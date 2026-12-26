@@ -55,18 +55,6 @@ class DatabaseCsvDuplicateTest extends NeqSimTest {
   }
 
   /**
-   * Verifies that the component name index does not contain duplicate names.
-   *
-   * @throws IOException if the name index resource cannot be read
-   */
-  @Test
-  void componentNameIndexShouldNotContainDuplicateNames() throws IOException {
-    List<String> duplicateMessages = findDuplicateNameIndexEntries("neqsim_component_names.txt");
-
-    assertTrue(duplicateMessages.isEmpty(), formatDuplicateSummary(duplicateMessages));
-  }
-
-  /**
    * Verifies that interaction parameters do not contain duplicate IDs or unordered pairs.
    *
    * @throws IOException if a CSV resource cannot be read

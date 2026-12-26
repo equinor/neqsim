@@ -91,10 +91,23 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
    * spurious straight chord across a discontinuity (e.g. between a near-critical sub-branch and the low-pressure tail).
    */
   private static final double JUMP_BREAK_FACTOR = 3.0;
+  /**
+   * Multiple of the highest dew point pressure that the pressure limit must have before a bubble line that reaches the
+   * limit is called open. With a lower limit the line can still turn down again just above it.
+   */
+  private static final double OPEN_LINE_PRESSURE_RATIO = 2.0;
+  /**
+   * Highest critical temperature in K of the gases that make a bubble line open: hydrogen, helium and neon. They are
+   * far above their critical temperature along the whole line, so the line gives the pressure that keeps them
+   * dissolved. A rising line without such a gas is a liquid-liquid boundary, and still gives an incomplete trace.
+   */
+  private static final double LIGHT_GAS_CRITICAL_TEMPERATURE = 60.0;
 
   // --- Configuration ---
   private double maxPressure = 1000.0;
   private double minPressure = 1.0;
+  /** Temperature in K where a bubble line that rises towards low temperature is cut. */
+  private double minOpenLineTemperature = 100.0;
   private double lowPres = 1.0;
   private double dTmax = 10.0;
   private double dPmax = 10.0;
@@ -112,6 +125,8 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   private volatile boolean reachedTraceLimit = false;
   /** True only when the caller requested the initial dew branch and the trace turned back. */
   private volatile boolean stoppedAtDewTurn;
+  /** Temperature in K where a rising bubble line was cut, or NaN when the bubble line is not open. */
+  private volatile double openBubbleLineTemperature = Double.NaN;
 
   // --- Results: dynamic storage ---
   private ArrayList<Double> dewPointTemperatures = new ArrayList<Double>();
@@ -239,7 +254,8 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
    * avoids the recursive restart used in legacy implementations.
    * </p>
    *
-   * @throws IllegalStateException if no point converges or a pressure/point limit truncates the trace
+   * @throws IllegalStateException if no point converges, or if a pressure or point limit cuts the trace in another
+   * place than on an open bubble line, see {@link #isBubbleLineOpen()}
    */
   @Override
   public void run() {
@@ -266,6 +282,26 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   }
 
   /**
+   * Tells if the bubble line rises towards low temperature and does not close. This is normal for mixtures with
+   * hydrogen, helium or neon. The dew line, the critical point and the cricondentherm are complete. The cricondenbar is
+   * the highest pressure before the last rise, and NaN when the bubble line rises all the way from the critical point.
+   *
+   * @return true if the bubble line was cut while it was rising
+   */
+  public boolean isBubbleLineOpen() {
+    return Double.isFinite(openBubbleLineTemperature);
+  }
+
+  /**
+   * Gets the temperature where an open bubble line was cut.
+   *
+   * @return temperature in K, or NaN when the bubble line is not open
+   */
+  public double getOpenBubbleLineTemperature() {
+    return openBubbleLineTemperature;
+  }
+
+  /**
    * Allocate the cricondentherm and cricondenbar composition arrays for the current fluid.
    *
    * <p>
@@ -286,6 +322,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   private void clearResults() {
     reachedTraceLimit = false;
     stoppedAtDewTurn = false;
+    openBubbleLineTemperature = Double.NaN;
     dewPointTemperatures.clear();
     dewPointPressures.clear();
     bubblePointTemperatures.clear();
@@ -392,7 +429,6 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
       system.setPressure(lowPres);
 
       // Converge first point using saturation flash
-      ThermodynamicOperations testOps = new ThermodynamicOperations(system);
       boolean firstPointConverged = false;
       for (int attempt = 0; attempt < FIRST_POINT_ATTEMPTS; attempt++) {
         try {
@@ -401,11 +437,11 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
           if (beta < 0.5) {
             temp += attempt * FIRST_POINT_STEP;
             system.setTemperature(temp);
-            testOps.bubblePointTemperatureFlash();
+            EnvelopeStartPoint.solve(system, true);
           } else {
             temp += attempt * FIRST_POINT_STEP;
             system.setTemperature(temp);
-            testOps.dewPointTemperatureFlash();
+            EnvelopeStartPoint.solve(system, false);
           }
         } catch (Exception ex) {
           continue;
@@ -439,6 +475,9 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
       int stalledPoints = 0;
       double previousT = Double.NaN;
       double previousP = Double.NaN;
+      boolean bubbleLineFalls = false;
+      double[][] barBeforeRise = null;
+      boolean hasLightGas = hasLightGas();
 
       // === Main continuation loop ===
       int np;
@@ -462,6 +501,21 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
 
         double currentT = system.getTemperature();
         double currentP = system.getPressure();
+
+        // === Bubble line that rises towards low temperature ===
+        boolean onBubbleLine = hasLightGas && !isDewPhase && !criticalPoints.isEmpty();
+        boolean rises = onBubbleLine && currentT < previousT && currentP > previousP;
+        if (rises && bubbleLineFalls) {
+          barBeforeRise = new double[][] {cricondenBar.clone(), cricondenBarX.clone(), cricondenBarY.clone()};
+        }
+        bubbleLineFalls = onBubbleLine && currentP < previousP;
+        if (rises && (currentT < minOpenLineTemperature
+            || currentP > maxPressure && maxPressure > OPEN_LINE_PRESSURE_RATIO * maximumDewPressure())) {
+          openBubbleLineTemperature = previousT;
+          useCricondenBarBeforeRise(barBeforeRise);
+          needRestart = false;
+          break;
+        }
         if (currentP > maxPressure) {
           reachedTraceLimit = true;
           needRestart = pass == 0 || needRestart;
@@ -596,13 +650,56 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   }
 
   /**
+   * Checks if the fluid has a gas that makes the bubble line open.
+   *
+   * @return true with hydrogen, helium or neon
+   */
+  private boolean hasLightGas() {
+    for (int i = 0; i < system.getPhase(0).getNumberOfComponents(); i++) {
+      if (system.getComponent(i).getz() > 1e-10
+          && system.getPhase(0).getComponent(i).getTC() < LIGHT_GAS_CRITICAL_TEMPERATURE) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Finds the highest pressure of the dew line.
+   *
+   * @return pressure in bara, or infinity when there are too few points for a dew line
+   */
+  private double maximumDewPressure() {
+    java.util.DoubleSummaryStatistics pressures = dewPointPressures.stream().filter(Double::isFinite)
+        .mapToDouble(Double::doubleValue).summaryStatistics();
+    return pressures.getCount() < 3 ? Double.POSITIVE_INFINITY : pressures.getMax();
+  }
+
+  /**
+   * Puts back the cricondenbar from before the open part of the bubble line.
+   *
+   * @param values point and phase compositions, or {@code null} when the line rises from the critical point
+   */
+  private void useCricondenBarBeforeRise(double[][] values) {
+    if (values == null) {
+      cricondenBar = new double[] {Double.NaN, Double.NaN, Double.NaN};
+      java.util.Arrays.fill(cricondenBarX, Double.NaN);
+      java.util.Arrays.fill(cricondenBarY, Double.NaN);
+      return;
+    }
+    cricondenBar = values[0];
+    cricondenBarX = values[1];
+    cricondenBarY = values[2];
+  }
+
+  /**
    * Check whether the phase envelope is closed, meaning both dew and bubble branches have been successfully traced with
    * at least 3 points each.
    *
-   * @return true if both branches have at least 3 points
+   * @return true if both branches have at least 3 points, and the bubble line is not open
    */
   public boolean isEnvelopeClosed() {
-    return !stoppedAtDewTurn && !reachedTraceLimit
+    return !stoppedAtDewTurn && !reachedTraceLimit && !isBubbleLineOpen()
         && java.util.Arrays.stream(dewTempArray).filter(Double::isFinite).count() >= 3
         && java.util.Arrays.stream(bubTempArray).filter(Double::isFinite).count() >= 3;
   }
@@ -655,7 +752,6 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
       clonedSystem.setPressure(lowPres);
 
       // Converge first point using saturation flash
-      ThermodynamicOperations flashOps = new ThermodynamicOperations(clonedSystem);
       boolean converged = false;
       for (int attempt = 0; attempt < FIRST_POINT_ATTEMPTS; attempt++) {
         try {
@@ -664,9 +760,9 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
           double tempAttempt = temp + attempt * FIRST_POINT_STEP;
           clonedSystem.setTemperature(tempAttempt);
           if (beta < 0.5) {
-            flashOps.bubblePointTemperatureFlash();
+            EnvelopeStartPoint.solve(clonedSystem, true);
           } else {
-            flashOps.dewPointTemperatureFlash();
+            EnvelopeStartPoint.solve(clonedSystem, false);
           }
         } catch (Exception ex) {
           continue;
@@ -1497,6 +1593,16 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
    */
   public void setMinPressure(double minPressure) {
     this.minPressure = minPressure;
+  }
+
+  /**
+   * Sets the temperature where a bubble line that rises towards low temperature is cut. It has no effect on a line that
+   * falls, so envelopes of cold gases are traced to the end.
+   *
+   * @param temperature temperature in K, 100 K by default
+   */
+  public void setMinOpenLineTemperature(double temperature) {
+    this.minOpenLineTemperature = temperature;
   }
 
   /**

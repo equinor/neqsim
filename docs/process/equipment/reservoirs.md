@@ -94,6 +94,13 @@ order. The tank scales each phase present after the initial flash to its request
 total EOS volume fixed during depletion. Use `getPhase("aqueous").getVolume("m3")` on the reservoir
 fluid to check the initial water volume. Standard volumes (Sm³) refer to a different temperature and pressure.
 
+Each volume is for a phase that the fluid has at the start. Oil above its bubble point has no gas, and a dry gas has no
+oil. A volume for such a missing phase is not a part of the tank: it gives a warning in the log and is in
+`getUnusedInitialVolumes()`. The volumes that are used are in `getInitialPhaseVolumes()`. If no volume fits a phase, the
+tank would be empty and `setReservoirFluid` stops with an error. In NeqSim 3.32.0 and older the volume of a missing
+phase made the tank larger without fluid in it, and the pressure fell at the first time step. Give 0 for missing phases
+with these versions.
+
 With volume translation enabled, mass divided by density and stream rates in m³/day use the corrected
 volume. The correction differs by phase. For example, the Peng–Robinson case in
 [LiquidWellRateTest](../../../src/test/java/neqsim/process/equipment/reservoir/LiquidWellRateTest.java)
@@ -126,7 +133,28 @@ pressure on mixing or phase redistribution even when the incoming and outgoing v
 
 ### Corrected volume basis, rock and aquifer support
 
-Three options make the tank usable for an oil reservoir with injection. All are off by default.
+The Java tank starts with all three options off. The MCP tool `runReservoir` enables corrected volumes
+by default. It uses mass divided by density for the tank balance. Set `volumeBasis` to `eos` to reproduce
+the uncorrected volume calculation. The legacy `_Sm3` tank inputs are phase volumes in m³ at reservoir
+conditions. Put injection wells in `producers` alongside the production wells.
+
+This five-year example uses an oil producer and a water injector.
+
+```json
+{
+  "components": {"methane": 0.40, "ethane": 0.06, "propane": 0.05, "n-butane": 0.04,
+    "n-hexane": 0.05, "n-heptane": 0.08, "nC10": 0.14, "nC16": 0.13, "water": 0.05},
+  "reservoirPressure_bara": 280, "reservoirTemperature_C": 85,
+  "volumeBasis": "corrected", "gasVolume_Sm3": 0, "oilVolume_Sm3": 9e7, "waterVolume_Sm3": 5e7,
+  "simulationYears": 5, "timeStepDays": 30,
+  "producers": [
+    {"name": "P", "type": "oil", "flowRate": {"value": 6000, "unit": "Sm3/day"}},
+    {"name": "W", "type": "waterInjector", "flowRate": {"value": 6800, "unit": "Sm3/day"}}
+  ]
+}
+```
+
+In Java, enable the corrected basis before loading the initial fluid.
 
 ```java
 SimpleReservoir reservoir = new SimpleReservoir("Oil Field");
@@ -149,6 +177,7 @@ reservoir.setPotAquifer(5.0e6, 1.0e-4);     // m3 and 1/bar
 | Method | Description |
 |--------|-------------|
 | `setReservoirFluid(SystemInterface, double, double, double)` | Set fluid and gas, oil, water volumes in reservoir EOS m³ |
+| `getInitialPhaseVolumes()` / `getUnusedInitialVolumes()` | Initial volumes in the tank, and given volumes without a phase, in m³ |
 | `setUseCorrectedVolume(boolean)` | Use volume-corrected m³ for the tank; call before `setReservoirFluid` |
 | `setRockCompressibility(double)` | Pore volume compressibility in 1/bar |
 | `setPotAquifer(double, double)` | Aquifer pore volume in m³ and total compressibility in 1/bar |
@@ -346,6 +375,11 @@ oilField.getWaterInjector(0).getStream().setFlowRate(6000, "bbl/day");
 // Run simulation
 oilField.run();
 ```
+
+All wells, also injectors, stop when the reservoir pressure is below the limit. The default is 50 bara. The
+well streams keep their last rate, so check `isLowPressureLimitReached()` before you use them downstream. The
+MCP tool `runReservoir` has the input `lowPressureLimit_bara`. When the limit is reached, the reply has a
+warning, `productionStopped_years`, and a rate of zero in `gasRate_Sm3_day` and `producers`.
 
 ### Integrated Reservoir-Process System
 

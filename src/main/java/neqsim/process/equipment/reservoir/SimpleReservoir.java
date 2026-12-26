@@ -7,7 +7,11 @@
 package neqsim.process.equipment.reservoir;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.apache.commons.lang3.SerializationUtils;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
@@ -55,6 +59,11 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
   // StreamInterface oilOutStream;
   double reservoirVolume = 0.0;
   double lowPressureLimit = 50.0;
+
+  /** Initial volume in m3 for each phase that is in the tank, by phase type name. */
+  private Map<String, Double> initialPhaseVolumes = new LinkedHashMap<>();
+  /** Given initial volume in m3 for each phase that the fluid does not have, by phase type name. */
+  private Map<String, Double> unusedInitialVolumes = new LinkedHashMap<>();
 
   /** True once a transient step was skipped because the reservoir pressure fell below the low pressure limit. */
   private boolean lowPressureLimitReached = false;
@@ -708,12 +717,23 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
    * The volumes are untranslated EOS volumes unless {@link #setUseCorrectedVolume(boolean)} is on.
    * </p>
    *
+   * <p>
+   * Each volume is for a phase that the fluid has at its present temperature and pressure. A volume for a phase that
+   * the fluid does not have, such as gas in an oil above its bubble point, is left out of the tank with a warning in
+   * the log. {@link #getUnusedInitialVolumes()} returns these volumes and {@link #getInitialPhaseVolumes()} the others.
+   * </p>
+   *
    * @param thermoSystem a {@link neqsim.thermo.system.SystemInterface} object
    * @param gasVolume initial gas volume in m3 at reservoir conditions
    * @param oilVolume initial oil volume in m3 at reservoir conditions
    * @param waterVolume initial water volume in m3 at reservoir conditions
+   * @throws IllegalArgumentException if a volume is negative or not a finite number, or if no volume is for a phase
+   * that the fluid has, so that the tank would be empty
    */
   public void setReservoirFluid(SystemInterface thermoSystem, double gasVolume, double oilVolume, double waterVolume) {
+    requireInitialVolume("gas", gasVolume);
+    requireInitialVolume("oil", oilVolume);
+    requireInitialVolume("water", waterVolume);
     externalReplayWaterVolumeM3 = 0.0;
     this.thermoSystem = thermoSystem;
     this.oilVolume = oilVolume;
@@ -734,19 +754,14 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
     }
 
     thermoSystem.initProperties();
+    Map<String, Double> flashedVolumes = getVolumeByTankPhase(thermoSystem);
+    sortInitialVolumes(flashedVolumes.keySet(), gasVolume, oilVolume, waterVolume);
     SystemInterface thermoSystem2 = thermoSystem.clone();
     thermoSystem.setEmptyFluid();
     for (int j = 0; j < thermoSystem.getNumberOfPhases(); j++) {
-      String phaseType = thermoSystem.getPhase(j).getPhaseTypeName();
-      double relFact = gasVolume / phaseVolume(thermoSystem2.getPhase(j));
-      if (phaseType.equals("oil")) {
-        relFact = oilVolume / phaseVolume(thermoSystem2.getPhase(j));
-        // totalliquidVolume += oilVolume / thermoSystem2.getPhase(j).getMolarVolume();
-      } else if (phaseType.equals("aqueous")) {
-        relFact = waterVolume / phaseVolume(thermoSystem2.getPhase(j));
-      } else {
-        relFact = gasVolume / phaseVolume(thermoSystem2.getPhase(j));
-      }
+      // Two phases of the same type share the given volume in the same ratio as in the flash.
+      String tankPhase = getTankPhase(thermoSystem.getPhase(j));
+      double relFact = initialPhaseVolumes.get(tankPhase) / flashedVolumes.get(tankPhase);
       for (int i = 0; i < thermoSystem.getPhase(j).getNumberOfComponents(); i++) {
         thermoSystem.addComponent(thermoSystem.getPhase(j).getComponent(i).getComponentNumber(),
             relFact * thermoSystem2.getPhase(j).getComponent(i).getNumberOfMolesInPhase(), j);
@@ -756,7 +771,11 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
     ThermodynamicOperations ops2 = new ThermodynamicOperations(thermoSystem);
     ops2.TPflash();
     thermoSystem.initProperties();
-    reservoirVolume = gasVolume + oilVolume + waterVolume;
+    // Only phases with fluid may add to the tank. An empty volume would make the pressure fall at the first time step.
+    reservoirVolume = 0.0;
+    for (double phaseVolume : initialPhaseVolumes.values()) {
+      reservoirVolume += phaseVolume;
+    }
     initialReservoirPressure = thermoSystem.getPressure("bara");
 
     OOIP = getOilInPlace("Sm3");
@@ -764,6 +783,107 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
     lowPressureLimit = 50.0;
     clearProductionHistory();
     recordProductionHistoryPoint();
+  }
+
+  /**
+   * Checks one initial volume.
+   *
+   * @param name phase name for the message
+   * @param volume volume in m3
+   * @throws IllegalArgumentException if the volume is negative or not a finite number
+   */
+  private void requireInitialVolume(String name, double volume) {
+    if (!(volume >= 0.0) || Double.isInfinite(volume)) {
+      throw new IllegalArgumentException("Reservoir " + getName() + ": the initial " + name
+          + " volume must be a finite number of zero or higher, but is " + volume + " m3");
+    }
+  }
+
+  /**
+   * Finds the initial volume that a phase belongs to. Every phase that is not oil or aqueous counts as gas.
+   *
+   * @param phase phase of the reservoir fluid
+   * @return gas, oil or aqueous
+   */
+  private static String getTankPhase(PhaseInterface phase) {
+    String phaseType = phase.getPhaseTypeName();
+    return phaseType.equals("oil") || phaseType.equals("aqueous") ? phaseType : "gas";
+  }
+
+  /**
+   * Adds the phase volumes of a fluid for gas, oil and aqueous.
+   *
+   * @param fluid flashed reservoir fluid
+   * @return volume in m3 for each of the three that the fluid has
+   */
+  private Map<String, Double> getVolumeByTankPhase(SystemInterface fluid) {
+    Map<String, Double> volumes = new LinkedHashMap<>();
+    for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
+      volumes.merge(getTankPhase(fluid.getPhase(i)), phaseVolume(fluid.getPhase(i)), Double::sum);
+    }
+    return volumes;
+  }
+
+  /**
+   * Splits the given volumes into those for phases that the fluid has and those without a phase.
+   *
+   * @param phaseNames phases that the fluid has: gas, oil or aqueous
+   * @param gasVolume given gas volume in m3
+   * @param oilVolume given oil volume in m3
+   * @param waterVolume given water volume in m3
+   * @throws IllegalArgumentException if no phase gets a volume
+   */
+  private void sortInitialVolumes(Set<String> phaseNames, double gasVolume, double oilVolume, double waterVolume) {
+    initialPhaseVolumes = new LinkedHashMap<>();
+    unusedInitialVolumes = new LinkedHashMap<>();
+    sortInitialVolume("gas", gasVolume, phaseNames.contains("gas"));
+    sortInitialVolume("oil", oilVolume, phaseNames.contains("oil"));
+    sortInitialVolume("aqueous", waterVolume, phaseNames.contains("aqueous"));
+
+    String state = String.format(Locale.ROOT, "%.1f bara and %.1f C", thermoSystem.getPressure("bara"),
+        thermoSystem.getTemperature("C"));
+    if (initialPhaseVolumes.values().stream().noneMatch(volume -> volume > 0.0)) {
+      throw new IllegalArgumentException("Reservoir " + getName() + " would be empty: the fluid has the phases "
+          + phaseNames + " at " + state + ", but the volumes in m3 are gas " + gasVolume + ", oil " + oilVolume
+          + " and water " + waterVolume + ". Give a volume for a phase that the fluid has.");
+    }
+    for (Map.Entry<String, Double> unused : unusedInitialVolumes.entrySet()) {
+      logger.warn("Reservoir {}: the fluid has no {} phase at {}, so the given volume of {} m3 is not used", getName(),
+          unused.getKey(), state, unused.getValue());
+    }
+  }
+
+  /**
+   * Stores one given volume as used or unused.
+   *
+   * @param phase phase type name
+   * @param volume given volume in m3
+   * @param present true if the fluid has the phase
+   */
+  private void sortInitialVolume(String phase, double volume, boolean present) {
+    if (present) {
+      initialPhaseVolumes.put(phase, volume);
+    } else if (volume > 0.0) {
+      unusedInitialVolumes.put(phase, volume);
+    }
+  }
+
+  /**
+   * Gets the initial volume of each phase in the tank.
+   *
+   * @return volume in m3 at reservoir conditions by phase type name: gas, oil and aqueous
+   */
+  public Map<String, Double> getInitialPhaseVolumes() {
+    return new LinkedHashMap<>(initialPhaseVolumes);
+  }
+
+  /**
+   * Gets the initial volumes that were given for a phase that the fluid did not have. They are not a part of the tank.
+   *
+   * @return volume in m3 by phase type name, empty if every given volume is used
+   */
+  public Map<String, Double> getUnusedInitialVolumes() {
+    return new LinkedHashMap<>(unusedInitialVolumes);
   }
 
   /** {@inheritDoc} */
@@ -892,8 +1012,8 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
     if (thermoSystem.getPressure("bara") < lowPressureLimit) {
       if (!lowPressureLimitReached) {
         logger.warn(
-            "Reservoir {} pressure {} bara is below the low pressure limit {} bara: production is stopped; "
-                + "lower it with setLowPressureLimit(...) to keep producing",
+            "Reservoir {} pressure {} bara is below the low pressure limit {} bara: production is stopped, and the "
+                + "well streams keep their last rate; lower it with setLowPressureLimit(...) to keep producing",
             getName(), thermoSystem.getPressure("bara"), lowPressureLimit);
       }
       lowPressureLimitReached = true;
@@ -1320,7 +1440,8 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Setter for the field <code>lowPressureLimit</code>.
+   * Sets the reservoir pressure where production and injection stop. The default is 50 bara. The well streams keep
+   * their last rate after the stop, so check {@link #isLowPressureLimitReached()} before they are used downstream.
    *
    * @param value a double
    * @param unit a {@link java.lang.String} object

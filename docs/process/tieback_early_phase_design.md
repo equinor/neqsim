@@ -202,18 +202,17 @@ double insulationForThinWall = design.getRequiredInsulationForWall(14.3);
 
 ### The fluid must carry water
 
-A fluid with no water cannot form hydrates, so `SurfCooldownAnalyzer` reports
-`NO_HYDRATE_RISK` with an unbounded no-touch time. That is correct for a
-deliberately dry gas — and it is the same answer a **wet** line gives when its
-fluid file simply has no water component. The verdict alone cannot tell the two
-apart.
+Without water no hydrate temperature can be calculated, so `SurfCooldownAnalyzer`
+reports `NOT_EVALUATED` and a no-touch time of NaN, with the reason in
+`getVerdictReason()`. It cannot tell a deliberately dry gas from a **wet** line whose
+fluid file simply has no water component.
 
-So check it explicitly, and in a design workflow make it a hard gate:
+In a design workflow, make it a hard gate:
 
 ```java
 analyzer.isWaterPresent();          // false for a dry gas AND for a wrong file
 analyzer.getWaterMoleFraction();
-analyzer.setRequireWater(true);     // throw rather than return an unbounded time
+analyzer.setRequireWater(true);     // throw rather than return NOT_EVALUATED
 ```
 
 `TiebackThermalDesign` sets `setRequireWater(true)` by default, because in a

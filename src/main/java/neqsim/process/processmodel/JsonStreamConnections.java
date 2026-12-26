@@ -23,6 +23,7 @@ import neqsim.process.equipment.EquipmentFactory;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.absorber.SimpleAmineAbsorber;
 import neqsim.process.equipment.absorber.SimpleTEGAbsorber;
+import neqsim.process.equipment.ejector.Ejector;
 import neqsim.process.equipment.heatexchanger.HeatExchanger;
 import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchangerInterface;
 import neqsim.process.equipment.splitter.ComponentSplitter;
@@ -264,6 +265,12 @@ public final class JsonStreamConnections {
           : new SimulationResult.ErrorDetail("INVALID_ABSORBER_INLETS",
               "Expected two inlets on absorber '" + name + "', got " + feeds.size(), name,
               "Supply gas first and solvent second in 'inlets'");
+    }
+    if (unit instanceof Ejector) {
+      return feeds.size() == 2 ? null
+          : new SimulationResult.ErrorDetail("INVALID_EJECTOR_INLETS",
+              "Expected two inlets on ejector '" + name + "', got " + feeds.size(), name,
+              "Supply the motive stream first and the suction stream second in 'inlets'");
     }
     boolean takesOneFeed = hasStreamMethod(unit, FEED_SETTERS) && !takesSeveralFeeds(unit);
     if (feeds.size() < 2 || !takesOneFeed) {

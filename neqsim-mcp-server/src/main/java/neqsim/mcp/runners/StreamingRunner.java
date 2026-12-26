@@ -3,6 +3,7 @@ package neqsim.mcp.runners;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -221,6 +222,8 @@ public final class StreamingRunner {
     if (componentError != null) {
       return componentError;
     }
+    Map<String, Double> amounts = componentAmounts(components);
+    String mixingRule = FluidDefaults.resolveMixingRule(input, model);
     if (points < 1 || points > MAX_SWEEP_POINTS) {
       return errorJson("INVALID_POINTS", "points must be between 1 and " + MAX_SWEEP_POINTS,
           "Choose a bounded positive sweep size");
@@ -268,11 +271,7 @@ public final class StreamingRunner {
             pressBar = convertToBara(val, unit);
           }
 
-          SystemInterface fluid = FlashRunner.createFluid(model, tempK, pressBar);
-          for (Map.Entry<String, JsonElement> entry : components.entrySet()) {
-            fluid.addComponent(entry.getKey(), entry.getValue().getAsDouble());
-          }
-          fluid.setMixingRule("classic");
+          SystemInterface fluid = FlashRunner.createMixture(model, tempK, pressBar, mixingRule, amounts);
           ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
           ops.TPflash();
           fluid.initProperties();
@@ -293,6 +292,11 @@ public final class StreamingRunner {
           if (fluid.getNumberOfPhases() > 0) {
             point.addProperty("phase0_type", fluid.getPhase(0).getPhaseTypeName());
             point.addProperty("phase0_fraction", fluid.getPhase(0).getBeta());
+          }
+
+          String unsplit = FlashRunner.unsplitWaterWarning(fluid);
+          if (unsplit != null) {
+            point.addProperty("warning", unsplit);
           }
 
           op.addResult(point);
@@ -439,6 +443,8 @@ public final class StreamingRunner {
     if (componentError != null) {
       return componentError;
     }
+    Map<String, Double> amounts = componentAmounts(baseComponents);
+    String mixingRule = FluidDefaults.resolveMixingRule(input, model);
     if (iterations < 1 || iterations > MAX_MONTE_CARLO_ITERATIONS) {
       return errorJson("INVALID_ITERATIONS", "iterations must be between 1 and " + MAX_MONTE_CARLO_ITERATIONS,
           "Choose a bounded positive Monte Carlo size");
@@ -468,11 +474,7 @@ public final class StreamingRunner {
           double pres = Math.max(1.0, presMean + presStd * rng.nextGaussian());
           double tempK = convertToKelvin(temp, "C");
 
-          SystemInterface fluid = FlashRunner.createFluid(model, tempK, pres);
-          for (Map.Entry<String, JsonElement> entry : baseComponents.entrySet()) {
-            fluid.addComponent(entry.getKey(), entry.getValue().getAsDouble());
-          }
-          fluid.setMixingRule("classic");
+          SystemInterface fluid = FlashRunner.createMixture(model, tempK, pres, mixingRule, amounts);
           ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
           ops.TPflash();
           fluid.initProperties();
@@ -700,6 +702,20 @@ public final class StreamingRunner {
       }
     }
     return active;
+  }
+
+  /**
+   * Reads a validated component map into the form that {@link FlashRunner} uses.
+   *
+   * @param components validated component amount map
+   * @return amounts by component name, in input order
+   */
+  private static Map<String, Double> componentAmounts(JsonObject components) {
+    Map<String, Double> amounts = new LinkedHashMap<String, Double>();
+    for (Map.Entry<String, JsonElement> entry : components.entrySet()) {
+      amounts.put(entry.getKey(), entry.getValue().getAsDouble());
+    }
+    return amounts;
   }
 
   /**

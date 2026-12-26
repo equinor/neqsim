@@ -34,6 +34,7 @@ import neqsim.thermo.phase.PhaseSolid;
 import neqsim.thermo.phase.PhaseSolidComplex;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.phase.PhaseWax;
+import neqsim.thermo.phase.StateOfMatter;
 import neqsim.thermo.tracer.AqueousTracerState;
 import neqsim.thermo.tracer.AqueousTracerPartition;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
@@ -140,6 +141,8 @@ public abstract class SystemThermo implements SystemInterface {
   // Class variables
   /** Capacity of the internal phase arrays. */
   private static final int MAX_PHASES = 6;
+  /** Relative volume change that is accepted as the same root when a solved phase is initialized again. */
+  private static final double SAME_VOLUME_ROOT_TOLERANCE = 0.01;
 
   protected int a;
   /** Whether phase shifts are permitted. */
@@ -378,14 +381,46 @@ public abstract class SystemThermo implements SystemInterface {
       return;
     }
 
+    double change = limitRemovalToInventory(index, moles);
     for (PhaseInterface tmpPhase : phaseArray) {
       // TODO: adding moles to all phases, not just the active ones.
       if (tmpPhase != null) {
-        tmpPhase.addMolesChemReac(index, moles, moles);
+        tmpPhase.addMolesChemReac(index, change, change);
       }
     }
-    setTotalNumberOfMolesRaw(getTotalNumberOfMoles() + moles);
+    setTotalNumberOfMolesRaw(getTotalNumberOfMoles() + change);
     // TODO: isInitialized = false;
+  }
+
+  /**
+   * Limits a removal to the amount of the component in the fluid.
+   *
+   * <p>
+   * A component stops at zero when more is removed than there is. The total must then be reduced by the amount that was
+   * really removed. Otherwise the total is smaller than the sum of the components, and the next initialization scales
+   * all other components down to it.
+   * </p>
+   *
+   * @param index component index
+   * @param moles requested change in mol or mol/s, negative for a removal
+   * @return the change that can be made; additions are returned unchanged
+   */
+  private double limitRemovalToInventory(int index, double moles) {
+    if (!(moles < 0.0)) {
+      return moles;
+    }
+    ComponentInterface component = getPhase(0).getComponent(index);
+    double available = Math.max(0.0, component.getNumberOfmoles());
+    double excess = -moles - available;
+    if (excess <= 0.0) {
+      return moles;
+    }
+    // Callers that remove a whole component can miss its amount by rounding. That is not worth a warning.
+    if (excess > 1.0e-12 + 1.0e-9 * available) {
+      logger.warn("Asked to remove {} mol of {}, but the fluid has {} mol. Only that amount is removed.", -moles,
+          component.getComponentName(), available);
+    }
+    return -available;
   }
 
   /** {@inheritDoc} */
@@ -444,6 +479,7 @@ public abstract class SystemThermo implements SystemInterface {
     componentName = ComponentInterface.getComponentNameFromAlias(componentName);
 
     int index = 0;
+    double change = moles;
 
     boolean addForFirstTime = true;
     for (int p = 0; p < componentNames.size(); p++) {
@@ -474,8 +510,9 @@ public abstract class SystemThermo implements SystemInterface {
       numberOfComponents++;
       markChemicalReactionStateStale();
     } else {
+      change = limitRemovalToInventory(index, moles);
       for (PhaseInterface tmpPhase : phaseArray) {
-        if (tmpPhase != null && (tmpPhase.getComponent(componentName).getNumberOfMolesInPhase() + moles) < 0.0) {
+        if (tmpPhase != null && (tmpPhase.getComponent(componentName).getNumberOfMolesInPhase() + change) < 0.0) {
           init(0);
           break;
         }
@@ -485,11 +522,11 @@ public abstract class SystemThermo implements SystemInterface {
       for (PhaseInterface tmpPhase : phaseArray) {
         // TODO: adding moles to all phases, not just the active ones.
         if (tmpPhase != null) {
-          tmpPhase.addMolesChemReac(index, moles, moles);
+          tmpPhase.addMolesChemReac(index, change, change);
         }
       }
     }
-    setTotalNumberOfMolesRaw(getTotalNumberOfMoles() + moles);
+    setTotalNumberOfMolesRaw(getTotalNumberOfMoles() + change);
     // TODO: isInitialized = false;
   }
 
@@ -4916,7 +4953,45 @@ public abstract class SystemThermo implements SystemInterface {
     newSystem.setNumberOfPhases(1);
     ((SystemThermo) newSystem).configureExtractedSinglePhase(getPhaseIndex(phaseNumber), sourcePhase.getType());
     newSystem.init(3);
+    keepSolvedVolumeRoot(newSystem, sourcePhase.getType(), sourcePhase.getMolarVolume(), 3);
     return newSystem;
+  }
+
+  /**
+   * Restore the volume root of an already solved phase after a single-phase system was initialized from its label.
+   *
+   * <p>
+   * The equation of state has two stable volumes where gas and liquid can coexist, and an initialization starts from
+   * the phase label to choose one. Near the critical point a label can disagree with the solved volume, for example a
+   * light liquid that is marked as gas. The initialization then silently returns the other root, with another density
+   * and enthalpy. When the volume has moved, the opposite trial type is tried, and the root nearest to the solved
+   * volume is kept. The normal case costs only one comparison.
+   * </p>
+   *
+   * @param system initialized single-phase system at the temperature, pressure and composition of the solved phase
+   * @param requestedType phase type that {@code system} was initialized from; solids are left unchanged
+   * @param solvedMolarVolume molar volume of the solved phase, in the internal unit of the phase
+   * @param initType initialization level used for {@code system}
+   */
+  public static void keepSolvedVolumeRoot(SystemInterface system, PhaseType requestedType, double solvedMolarVolume,
+      int initType) {
+    boolean isGas = requestedType == PhaseType.GAS;
+    boolean isFluid = isGas || StateOfMatter.isLiquid(requestedType);
+    if (!isFluid || !(solvedMolarVolume > 0.0) || Double.isInfinite(solvedMolarVolume)) {
+      return;
+    }
+    // Volumes compare on a logarithmic scale because the roots can differ by orders of magnitude.
+    double error = Math.abs(Math.log(system.getPhase(0).getMolarVolume() / solvedMolarVolume));
+    if (error < SAME_VOLUME_ROOT_TOLERANCE) {
+      return;
+    }
+    system.setPhaseType(0, isGas ? PhaseType.LIQUID : PhaseType.GAS);
+    system.init(initType);
+    double otherError = Math.abs(Math.log(system.getPhase(0).getMolarVolume() / solvedMolarVolume));
+    if (!(otherError < error)) {
+      system.setPhaseType(0, requestedType);
+      system.init(initType);
+    }
   }
 
   /**

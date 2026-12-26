@@ -32,12 +32,14 @@ import neqsim.process.equipment.compressor.DriverType;
 import neqsim.process.equipment.compressor.SafeSplineStoneWallCurve;
 import neqsim.process.equipment.compressor.SafeSplineSurgeCurve;
 import neqsim.process.equipment.distillation.DistillationColumn;
+import neqsim.process.equipment.ejector.Ejector;
 import neqsim.process.equipment.heatexchanger.HeatExchanger;
 import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchanger2;
 import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchangerInterface;
 import neqsim.process.equipment.manifold.Manifold;
 import neqsim.process.equipment.subsea.PLEM;
 import neqsim.process.equipment.subsea.SubseaManifold;
+import neqsim.process.equipment.membrane.MembraneSeparator;
 import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.powergeneration.gasturbine.GasTurbineCatalog;
 import neqsim.process.equipment.powergeneration.gasturbine.GasTurbineUnit;
@@ -102,6 +104,9 @@ public class JsonProcessBuilder {
    * real flow and converge; the loop stops early as soon as {@code solved()}.
    */
   private static final int MAX_AUTORUN_PASSES = 15;
+
+  /** Lowest critical temperature in K of a component that can be a liquid next to liquid water. */
+  private static final double MIN_CONDENSABLE_TC = 300.0;
 
   /** Port that selects an outlet by number, for example split1, hx0 or outlet1. */
   private static final java.util.regex.Pattern NUMBERED_PORT = java.util.regex.Pattern
@@ -462,6 +467,7 @@ public class JsonProcessBuilder {
       if (ran) {
         warnAboutDrainedRecycles(returnFlows);
         warnAboutGasInPumps(process);
+        warnAboutPumpSuction(process);
       }
       for (StreamTransition transition : transitions) {
         String problem = transition.getMappingError();
@@ -542,6 +548,32 @@ public class JsonProcessBuilder {
       if (gasFraction > toleratedGasFraction) {
         warnings.add("Pump '" + unit.getName() + "' has " + String.format(Locale.ROOT, "%.0f", 100.0 * gasFraction)
             + " vol% gas at the inlet. The pump model is for liquid. Separate the gas first, or use a Compressor.");
+      }
+    }
+  }
+
+  /**
+   * Warn about pumps with too little suction head. Without {@code checkNPSH}, a liquid at its boiling point only gives
+   * a note, because the height of the vessel is normally not in a simple flowsheet.
+   *
+   * @param process solved process
+   */
+  private void warnAboutPumpSuction(ProcessSystem process) {
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (!(unit instanceof Pump) || unit instanceof ESPPump || ((Pump) unit).getInletStream() == null
+          || !((Pump) unit).isActive()) {
+        continue;
+      }
+      Pump pump = (Pump) unit;
+      if (pump.isCheckNPSH()) {
+        String problem = pump.getCavitationMessage();
+        if (problem != null) {
+          warnings.add(problem);
+        }
+      } else if (pump.getSuctionLiquidHeight() <= 0.0 && pump.isInletAtBoilingPoint()) {
+        warnings
+            .add("Pump '" + unit.getName() + "' takes liquid at its boiling point. The suction head must come from the "
+                + "height of the vessel. Give suctionLiquidHeight in m and checkNPSH to check it.");
       }
     }
   }
@@ -1259,6 +1291,11 @@ public class JsonProcessBuilder {
         }
       }
 
+      if (fluid instanceof neqsim.thermo.system.SystemGERG2008Eos) {
+        warnings.addAll(neqsim.thermo.util.gerg.ReferenceFluidMapping.checkGergCoverage(fluid,
+            ((neqsim.thermo.system.SystemGERG2008Eos) fluid).getGergModelType()));
+      }
+
       if (!e300Source && fluidDef.has("componentProperties")) {
         applyComponentProperties(fluid, fluidDef.getAsJsonArray("componentProperties"));
       }
@@ -1348,30 +1385,71 @@ public class JsonProcessBuilder {
   }
 
   /**
-   * Checks whether a fluid can lose its aqueous phase upstream of a three-phase separator.
+   * Checks whether a fluid can lose its aqueous phase because the multiphase check is off.
    *
    * <p>
-   * {@link ThreePhaseSeparator} always looks for a third phase. A stream with the multiphase check off reports the same
-   * fluid as two phases, so the enthalpy does not close over the separator.
+   * A flash without the check stops at two phases. A fluid with gas, oil and water then reports one liquid with the
+   * water dissolved in the oil, and the gas from a separator holds several times too much water. This needs water and a
+   * component that can form a second liquid. {@link ThreePhaseSeparator} always looks for a third phase, so with that
+   * unit in the flowsheet the streams have to look for it as well, or the enthalpy does not close over the separator.
    * </p>
    *
    * @param fluid the fluid used by the flowsheet
-   * @return true when the flowsheet separates three phases, the fluid holds water and the multiphase check is off
+   * @return true when the multiphase check is off and the fluid can form an aqueous phase next to another liquid
    */
   private boolean needsMultiPhaseCheck(SystemInterface fluid) {
-    return hasThreePhaseSeparator && !fluid.doMultiPhaseCheck() && fluid.hasComponent("water");
+    if (fluid.doMultiPhaseCheck() || !fluid.hasComponent("water")) {
+      return false;
+    }
+    return hasThreePhaseSeparator || hasWaterAndCondensable(fluid);
   }
 
   /**
-   * Describes the energy gap caused by a fluid with the multiphase check off.
+   * Checks whether a fluid holds water and a component that can form its own liquid next to it.
+   *
+   * <p>
+   * A component counts as condensable when its critical temperature is above {@value #MIN_CONDENSABLE_TC} K. That
+   * covers ethane and heavier hydrocarbons, CO2 and H2S. It leaves out methane, nitrogen, hydrogen and other gases that
+   * stay gaseous wherever water is liquid, so that a methane and water case keeps the faster flash. Water, alcohols and
+   * glycols are not counted, because they mix with the water.
+   * </p>
+   *
+   * @param fluid the fluid used by the flowsheet
+   * @return true when both kinds of component are present in a positive amount
+   */
+  private static boolean hasWaterAndCondensable(SystemInterface fluid) {
+    boolean water = false;
+    boolean condensable = false;
+    for (int i = 0; i < fluid.getNumberOfComponents(); i++) {
+      ComponentInterface component = fluid.getPhase(0).getComponent(i);
+      if (component.getNumberOfmoles() <= 0.0) {
+        continue;
+      }
+      String name = component.getComponentName();
+      if ("water".equalsIgnoreCase(name)) {
+        water = true;
+      } else if (component.getTC() > MIN_CONDENSABLE_TC
+          && (component.isHydrocarbon() || "CO2".equalsIgnoreCase(name) || "H2S".equalsIgnoreCase(name))) {
+        condensable = true;
+      }
+    }
+    return water && condensable;
+  }
+
+  /**
+   * Describes what a fluid with the multiphase check off can miss.
    *
    * @param subject the start of the sentence naming the fluid
    * @return the warning text
    */
-  private static String multiPhaseCheckWarning(String subject) {
-    return subject + " with water has multiPhaseCheck off in a flowsheet with a three-phase separator. "
-        + "Streams may miss the aqueous phase that the separator finds, so enthalpy may not close over the separator. "
-        + "Set multiPhaseCheck to true.";
+  private String multiPhaseCheckWarning(String subject) {
+    String consequence = hasThreePhaseSeparator
+        ? " with water has multiPhaseCheck off in a flowsheet with a three-phase separator. "
+            + "Streams may miss the aqueous phase that the separator finds, "
+            + "so enthalpy may not close over the separator. "
+        : " with water has multiPhaseCheck off. Streams with gas, oil and water may miss the aqueous phase, "
+            + "so the gas can hold several times too much water. ";
+    return subject + consequence + "Set multiPhaseCheck to true.";
   }
 
   /**
@@ -2006,6 +2084,10 @@ public class JsonProcessBuilder {
       }
     }
     if (hasCondenser && props.has("refluxRatio")) {
+      if (props.has("condenserTemperature")) {
+        warnings.add("Column '" + name + "': condenserTemperature is not used, because refluxRatio is given. "
+            + "The condenser temperature is then a result, see condenserTemperature_C in the report.");
+      }
       try {
         column.getCondenser().setRefluxRatio(props.get("refluxRatio").getAsDouble());
       } catch (RuntimeException ex) {
@@ -2148,6 +2230,12 @@ public class JsonProcessBuilder {
           return false; // A wrong number of inlets is already reported by JsonStreamConnections.
         }
         wireAbsorber(equipment, resolved.get(0), resolved.get(1));
+      } else if (equipment instanceof Ejector) {
+        if (!allResolved || resolved.size() != 2) {
+          return false; // A wrong number of inlets is already reported by JsonStreamConnections.
+        }
+        ((Ejector) equipment).setMotiveStream(resolved.get(0));
+        ((Ejector) equipment).setSuctionStream(resolved.get(1));
       } else if (equipment instanceof Mixer || equipment instanceof Manifold) {
         if (allResolved) {
           for (StreamInterface stream : resolved) {
@@ -2805,6 +2893,10 @@ public class JsonProcessBuilder {
             // Beggs and Brill pipe heat transfer settings are applied by applyBeggsAndBrillsHeatTransfer
             "insulation", "formationTemperature", "heatTransferMode", "componentSplitFactors", "feedTrays",
             "condenserTemperature", "reboilerTemperature", "streamSpecs"));
+    if (equipment instanceof MembraneSeparator) {
+      applyMembraneProperties((MembraneSeparator) equipment, properties);
+      handledProps.addAll(java.util.Arrays.asList("permeateFractions", "permeabilities"));
+    }
     if (equipment instanceof Recycle) {
       applyRecycleProperties((Recycle) equipment, properties);
     }
@@ -2904,6 +2996,40 @@ public class JsonProcessBuilder {
     } catch (RuntimeException exception) {
       warnings.add("Error applying heat transfer settings on " + pipe.getName() + ": " + exception.getMessage());
     }
+  }
+
+  /**
+   * Applies the values for single components of a membrane.
+   *
+   * @param membrane membrane to configure
+   * @param props property definitions, where permeateFractions and permeabilities are objects by component name
+   */
+  private void applyMembraneProperties(MembraneSeparator membrane, JsonObject props) {
+    try {
+      if (props.has("permeateFractions")) {
+        membrane.setPermeateFractions(readNumbers(props.getAsJsonObject("permeateFractions")));
+      }
+      if (props.has("permeabilities")) {
+        membrane.setPermeabilities(readNumbers(props.getAsJsonObject("permeabilities")));
+      }
+    } catch (IllegalArgumentException | ClassCastException | IllegalStateException exception) {
+      errors.add(new SimulationResult.ErrorDetail("INVALID_MEMBRANE_VALUE", exception.getMessage(), membrane.getName(),
+          "Give an object with component names, with fractions from 0 to 1 or permeabilities in mol/(m2*s*Pa)"));
+    }
+  }
+
+  /**
+   * Reads an object with numbers.
+   *
+   * @param object JSON object
+   * @return numbers by name
+   */
+  private static Map<String, Double> readNumbers(JsonObject object) {
+    Map<String, Double> values = new HashMap<>();
+    for (Map.Entry<String, JsonElement> entry : object.entrySet()) {
+      values.put(entry.getKey(), entry.getValue().getAsDouble());
+    }
+    return values;
   }
 
   /**

@@ -192,7 +192,7 @@ public class ThermodynamicModelTest implements ThermodynamicConstantsInterface {
    *
    * <p>
    * Each active logical phase is checked on its retained root without flashing or mutating the supplied fluid. Two
-   * second-order estimates, at a step and half that step, must agree with each other and with the analytic derivative.
+   * independent estimates, at a step and half that step, must agree with each other and with the analytic derivative.
    * Finite unresolved estimates permit at most four step halvings, retaining the same tolerance and requiring agreement
    * for every component. A non-finite estimate fails immediately rather than being hidden by refinement. Their
    * tolerance is {@code maxError * max(1, abs(analytic), abs(numerical))}; callers must choose an accuracy that their
@@ -274,7 +274,7 @@ public class ThermodynamicModelTest implements ThermodynamicConstantsInterface {
   }
 
   /**
-   * Computes all logarithmic fugacity derivatives for one coordinate using an independent second-order stencil.
+   * Computes all logarithmic fugacity derivatives for one coordinate using a centered or forward stencil.
    *
    * @param snapshot serialized initialized reference state
    * @param phase logical phase index
@@ -287,9 +287,13 @@ public class ThermodynamicModelTest implements ThermodynamicConstantsInterface {
     double[] plus = evaluate(snapshot, phase, variable, step);
     double[] other = evaluate(snapshot, phase, variable, central ? -step : 2.0 * step);
     double[] origin = central ? null : evaluate(snapshot, phase, variable, 0.0);
+    // At a trace mole fraction, halving a one-sided step can reach roundoff before the curvature
+    // error has fallen far enough. Cancel the quadratic error with a third-order forward stencil.
+    double[] third = central ? null : evaluate(snapshot, phase, variable, 3.0 * step);
     for (int component = 0; component < plus.length; component++) {
       plus[component] = central ? (plus[component] - other[component]) / (2.0 * step)
-          : (-3.0 * origin[component] + 4.0 * plus[component] - other[component]) / (2.0 * step);
+          : (18.0 * (plus[component] - origin[component]) - 9.0 * (other[component] - origin[component])
+              + 2.0 * (third[component] - origin[component])) / (6.0 * step);
     }
     return plus;
   }

@@ -6,6 +6,8 @@
 
 package neqsim.thermo.component;
 
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.util.database.NeqSimDataBase;
@@ -40,8 +42,18 @@ public class ComponentSolid extends ComponentSrk {
   boolean AntoineSolidequation = true;
   double pureCompFug = 0.0;
 
+  /** Relative temperature step of the difference stencil for the caloric properties. */
+  private static final double CALORIC_TEMPERATURE_STEP = 5.0e-4;
+  /** Lowest accepted ratio of tabulated solid density to normal liquid density. Ice is the lightest case, 0.92. */
+  private static final double MINIMUM_SOLID_LIQUID_DENSITY_RATIO = 0.8;
+  /** Highest accepted ratio of tabulated solid density to normal liquid density. */
+  private static final double MAXIMUM_SOLID_LIQUID_DENSITY_RATIO = 2.2;
+
   /** Explicit opt-in to the sublimation-pressure reference; the liquid reference remains default. */
   private boolean useSolidVaporPressure = false;
+
+  /** Components whose missing solid density has been logged, to write one warning and not one per iteration. */
+  private static final Set<String> REPORTED_DENSITY_ESTIMATES = ConcurrentHashMap.newKeySet();
 
   /** Reference phase containing only this single component, i.e., mixing rules are not relevant. */
   PhaseInterface refPhase = null;
@@ -319,12 +331,134 @@ public class ComponentSolid extends ComponentSrk {
   // return dpdt;
   // }
   /**
-   * getMolarVolumeSolid.
+   * Return the pure solid fugacity coefficient and its temperature derivatives at the state of the solid phase.
    *
-   * @return a double
+   * <p>
+   * All caloric properties of the solid follow from this one function, so the heat balance and the freezing or
+   * sublimation line always belong to the same model:
+   * </p>
+   * <ul>
+   * <li>residual Gibbs energy: R T ln(phi)</li>
+   * <li>residual enthalpy (Gibbs-Helmholtz): -R T^2 dln(phi)/dT</li>
+   * <li>residual heat capacity: the temperature derivative of the residual enthalpy</li>
+   * </ul>
+   *
+   * <p>
+   * The coefficient is the one of the pure liquid multiplied by the fusion terms. The residual enthalpy is therefore
+   * the residual enthalpy of the liquid minus the heat of fusion, and contains the heat of vaporization. The
+   * derivatives are central differences, which also cover the wax models and the sublimation-pressure reference. The
+   * published fugacity coefficient and the state of the phases are restored before return.
+   * </p>
+   *
+   * @param solidPhase solid phase that holds this component
+   * @return ln(phi), dln(phi)/dT in 1/K and d2ln(phi)/dT2 in 1/K2
+   * @throws IllegalStateException if the reference fluid is not configured or a coefficient is not finite and positive
+   */
+  public double[] getLogFugacityTemperatureDerivatives(PhaseInterface solidPhase) {
+    if (refPhase == null) {
+      throw new IllegalStateException("Solid reference fluid phase is not configured for " + componentName);
+    }
+    double temperature = solidPhase.getTemperature();
+    double step = CALORIC_TEMPERATURE_STEP * temperature;
+    double center = temperature;
+    if (useSolidVaporPressure) {
+      // The sublimation correlation ends at the triple point, so the stencil must stay below it.
+      center = Math.min(temperature, getTriplePointTemperature() - step);
+    }
+    double publishedCoefficient = fugacityCoefficient;
+    double publishedTemperatureDerivative = dfugdt;
+    double publishedPressureDerivative = dfugdp;
+    double publishedSolidFugacity = SolidFug;
+    try {
+      double lower = solidLogFugacityCoefficient(solidPhase, center - step);
+      double upper = solidLogFugacityCoefficient(solidPhase, center + step);
+      double middle = solidLogFugacityCoefficient(solidPhase, center);
+      // Evaluate the requested temperature last to leave the reference phase in the state of the solid.
+      double value = center == temperature ? middle : solidLogFugacityCoefficient(solidPhase, temperature);
+      double second = (upper - 2.0 * middle + lower) / (step * step);
+      double first = (upper - lower) / (2.0 * step) + second * (temperature - center);
+      return new double[] {value, first, second};
+    } finally {
+      solidPhase.setTemperature(temperature);
+      fugacityCoefficient = publishedCoefficient;
+      dfugdt = publishedTemperatureDerivative;
+      dfugdp = publishedPressureDerivative;
+      SolidFug = publishedSolidFugacity;
+    }
+  }
+
+  /**
+   * Evaluate the logarithm of the selected solid fugacity coefficient at a trial temperature.
+   *
+   * @param solidPhase solid phase that holds this component; its temperature is changed
+   * @param trialTemperature temperature in K
+   * @return natural logarithm of the fugacity coefficient
+   * @throws IllegalStateException if the coefficient is not finite and positive
+   */
+  private double solidLogFugacityCoefficient(PhaseInterface solidPhase, double trialTemperature) {
+    solidPhase.setTemperature(trialTemperature);
+    double coefficient = useSolidVaporPressure
+        ? solidVaporPressureCoefficient(trialTemperature, solidPhase.getPressure())
+        : fugcoef2(solidPhase);
+    if (!Double.isFinite(coefficient) || coefficient <= 0.0) {
+      throw new IllegalStateException(
+          "Invalid solid fugacity coefficient for " + componentName + " at " + trialTemperature + " K");
+    }
+    return Math.log(coefficient);
+  }
+
+  /**
+   * Check whether the component database has a usable solid density at a temperature.
+   *
+   * <p>
+   * Several database rows have no solid density, or placeholder coefficients that give for example 100 kg/m3. The
+   * tabulated value is used only when it is between 0.8 and 2.2 times the normal liquid density.
+   * </p>
+   *
+   * @param temperature temperature in K
+   * @return true if the tabulated solid density can be used, false if {@link #getSolidDensity(double)} is an estimate
+   */
+  public boolean hasSolidDensityData(double temperature) {
+    double tabulated = getPureComponentSolidDensity(temperature);
+    if (!Double.isFinite(tabulated) || tabulated <= 0.0) {
+      return false;
+    }
+    double liquid = getNormalLiquidDensity() * 1000.0;
+    // Some light components have no normal liquid density to compare with.
+    return !(liquid > 0.0) || tabulated > MINIMUM_SOLID_LIQUID_DENSITY_RATIO * liquid
+        && tabulated < MAXIMUM_SOLID_LIQUID_DENSITY_RATIO * liquid;
+  }
+
+  /**
+   * Return the density of the pure solid.
+   *
+   * <p>
+   * Without usable solid data the normal liquid density is returned as an estimate. It is typically 5 to 20 % too low,
+   * because most substances contract when they freeze. {@link #hasSolidDensityData(double)} tells which one is used.
+   * </p>
+   *
+   * @param temperature temperature in K
+   * @return density in kg/m3, or NaN when neither a solid nor a liquid density is available
+   */
+  public double getSolidDensity(double temperature) {
+    if (hasSolidDensityData(temperature)) {
+      return getPureComponentSolidDensity(temperature);
+    }
+    double liquid = getNormalLiquidDensity() * 1000.0;
+    if (REPORTED_DENSITY_ESTIMATES.add(componentName)) {
+      logger.warn("No valid solid density for {}; the liquid density {} kg/m3 is used as an estimate", componentName,
+          liquid);
+    }
+    return liquid > 0.0 && Double.isFinite(liquid) ? liquid : Double.NaN;
+  }
+
+  /**
+   * Return the molar volume of the pure solid at the melting point.
+   *
+   * @return molar volume in m3/mol, or NaN without density data
    */
   public double getMolarVolumeSolid() {
-    return getPureComponentSolidDensity(getMeltingPointTemperature()) / molarMass;
+    return getMolarMass() / getSolidDensity(getMeltingPointTemperature());
   }
 
   /**

@@ -3,6 +3,7 @@ package neqsim.mcp.runners;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -339,5 +340,161 @@ class FlowAssuranceRunnerTest {
         .getAsJsonObject();
     assertEquals("success", fit.get("status").getAsString(), fit.toString());
     assertEquals(2, fit.getAsJsonObject("data").getAsJsonArray("calibrationHistory").size());
+  }
+
+  /** The emulsion viscosity tool gives a usable number or an error. */
+  @Nested
+  class EmulsionViscosityRunner {
+
+    private static JsonObject run(String fields) {
+      return JsonParser.parseString(FlowAssuranceRunner
+          .run(("{'analysis':'emulsionViscosity','components':{}," + "'waterViscosity_cP':0.5," + fields + "}")
+              .replace('\'', '"')))
+          .getAsJsonObject();
+    }
+
+    private static double viscosity(String fields) {
+      return run(fields).getAsJsonObject("data").getAsJsonObject("results").get("effectiveViscosity_cP").getAsDouble();
+    }
+
+    @Test
+    void mediumOilHasNoJump() {
+      assertTrue(viscosity("'oilViscosity_cP':100,'waterCut':0.20") < 200.0);
+      assertTrue(viscosity("'oilViscosity_cP':100,'waterCut':0.25") < 300.0);
+      JsonObject data = run("'oilViscosity_cP':100,'waterCut':0.25").getAsJsonObject("data");
+      assertEquals(21, data.getAsJsonArray("viscosityCurve").size());
+    }
+
+    @Test
+    void thermodynamicModelIsNotTheViscosityEquation() {
+      String input = "'oilViscosity_cP':30,'waterCut':0.15,";
+      assertEquals(viscosity(input + "'model':'SRK'"), viscosity(input + "'emulsionModel':'pal_rhodes'"), 1e-9);
+      assertEquals(viscosity(input + "'model':'woelflin'"), viscosity(input + "'emulsionModel':'woelflin'"), 1e-9);
+      assertEquals(54.7, viscosity(input + "'emulsionModel':'woelflin'"), 0.05);
+    }
+
+    @Test
+    void wrongInputGivesAnErrorThatNamesTheField() {
+      String[][] cases = {{"'oilViscosity_cP':30,'waterCut':30", "waterCut"},
+          {"'oilViscosity_cP':-5,'waterCut':0.2", "oilViscosity"},
+          {"'oilViscosity_cP':30,'waterCut':0.2,'emulsionModel':'unknown'", "pal_rhodes"},
+          {"'oilViscosity_cP':30,'waterCut':0.8,'inversionWaterCut':0.85", "0.80 of the volume"}};
+      for (String[] wrong : cases) {
+        JsonObject reply = run(wrong[0]);
+        assertEquals("error", reply.get("status").getAsString());
+        assertTrue(reply.get("errors").toString().contains(wrong[1]), reply.toString());
+      }
+    }
+  }
+
+  /**
+   * Runs an analysis.
+   *
+   * @param input lenient JSON without the outer braces
+   * @return the reply
+   */
+  private static JsonObject analyse(String input) {
+    return JsonParser.parseString(FlowAssuranceRunner.run("{" + input + "}")).getAsJsonObject();
+  }
+
+  /** The case of NeqSim-Colab issue 635, where 2 and 45 mol% CO2 gave the same 79.6 bar and 65 mm/yr. */
+  @Test
+  void corrosionUsesTheSuppliedComposition() {
+    String base = "analysis:'CO2Corrosion',model:'CPA',temperature_C:60,pressure_bara:80,flowVelocity_m_s:2,";
+    JsonObject lean = analyse(base + "components:{methane:0.93,CO2:0.02,water:0.05}");
+    JsonObject rich = analyse(base + "components:{methane:0.50,CO2:0.45,water:0.05}");
+    assertEquals(80.0 * 0.02 / 0.95, partialPressure(lean, "co2"), 0.03);
+    assertEquals(80.0 * 0.45 / 0.95, partialPressure(rich, "co2"), 0.6);
+    double leanRate = lean.getAsJsonObject("data").getAsJsonObject("corrosionResults").get("correctedRate_mmyr")
+        .getAsDouble();
+    double richRate = rich.getAsJsonObject("data").getAsJsonObject("corrosionResults").get("correctedRate_mmyr")
+        .getAsDouble();
+    assertTrue(leanRate > 0.0 && leanRate < 0.5 * richRate, leanRate + " and " + richRate);
+
+    JsonObject replaced = analyse(base + "components:{methane:0.50,CO2:0.45,water:0.05},CO2MoleFraction:0.02");
+    assertEquals(1.6, partialPressure(replaced, "co2"), 0.03);
+    assertTrue(replaced.get("warnings").toString().contains("replaces"));
+    JsonObject alone = analyse(base + "CO2MoleFraction:0.02,H2SMoleFraction:0.001");
+    assertEquals(1.6, partialPressure(alone, "co2"), 0.03);
+    assertEquals(0.08, partialPressure(alone, "h2s"), 0.002);
+    assertTrue(alone.get("warnings").toString().contains("Liquid water is assumed"));
+  }
+
+  /**
+   * Reads a partial pressure.
+   *
+   * @param reply reply of the corrosion analysis
+   * @param gas co2 or h2s
+   * @return partial pressure in bar
+   */
+  private static double partialPressure(JsonObject reply, String gas) {
+    assertEquals("success", reply.get("status").getAsString(), reply.toString());
+    return reply.getAsJsonObject("data").getAsJsonObject("flashResults").get(gas + "PartialPressure_bar").getAsDouble();
+  }
+
+  /** A supplied-fluid flash should keep both model limitations and missing input warnings. */
+  @Test
+  void erosionKeepsModelAndAssumptionWarnings() {
+    JsonObject reply = analyse("analysis:'erosion',mixtureVelocity_m_s:15,model:'GERG2008',"
+        + "components:{methane:0.999,benzene:0.001},temperature_C:25,pressure_bara:10");
+    assertEquals("success", reply.get("status").getAsString(), reply.toString());
+    String warnings = reply.getAsJsonArray("warnings").toString();
+    assertTrue(warnings.contains("does not have benzene"), warnings);
+    assertTrue(warnings.contains("sandRate_kg_day"), warnings);
+    assertEquals("warning", reply.getAsJsonObject("qualityGate").get("verdict").getAsString());
+  }
+
+  @Test
+  void cooldownAndErosionUseTheSuppliedFluid() {
+    String methane = "components:{methane:1.0},temperature_C:60,pressure_bara:80";
+    String decane = "components:{nC10:1.0},temperature_C:20,pressure_bara:10";
+    String cooldown = "analysis:'pipelineCooldown',targetTemperature_C:10,overallUValue_W_m2K:5,";
+    JsonObject gas = analyse(cooldown + methane).getAsJsonObject("data");
+    JsonObject oil = analyse(cooldown + decane).getAsJsonObject("data");
+    // CoolProp 8.0.0: methane 50.16 kg/m3 and 2722 J/kgK, n-decane 731.1 kg/m3
+    assertEquals(50.16, gas.getAsJsonObject("fluidProperties").get("density_kg_m3").getAsDouble(), 1.0);
+    assertEquals(2722.0, gas.getAsJsonObject("fluidProperties").get("specificHeat_J_kgK").getAsDouble(), 100.0);
+    assertEquals(731.1, oil.getAsJsonObject("fluidProperties").get("density_kg_m3").getAsDouble(), 40.0);
+    assertTrue(gas.get("timeToTargetTemperature_hours").getAsDouble() > 0.0);
+
+    String erosion = "analysis:'erosion',mixtureVelocity_m_s:15,";
+    JsonObject gasLine = analyse(erosion + methane);
+    // API RP 14E: 122 / sqrt(density)
+    assertEquals(122.0 / Math.sqrt(50.16), findNumber(gasLine.getAsJsonObject("data"), "erosionalVelocity"), 0.4);
+    assertTrue(findNumber(analyse(erosion + decane).getAsJsonObject("data"), "erosionalVelocity") < 5.0);
+    assertTrue(gasLine.get("warnings").toString().contains("sandRate_kg_day"));
+  }
+
+  /**
+   * Finds a number by the start of its name.
+   *
+   * @param object JSON object to search, with the objects inside it
+   * @param prefix start of the name
+   * @return value, NaN when it is not found
+   */
+  private static double findNumber(JsonObject object, String prefix) {
+    for (java.util.Map.Entry<String, com.google.gson.JsonElement> entry : object.entrySet()) {
+      if (entry.getValue().isJsonObject()) {
+        double inside = findNumber(entry.getValue().getAsJsonObject(), prefix);
+        if (!Double.isNaN(inside)) {
+          return inside;
+        }
+      } else if (entry.getKey().startsWith(prefix)) {
+        return entry.getValue().getAsDouble();
+      }
+    }
+    return Double.NaN;
+  }
+
+  @Test
+  void missingGoverningInputIsNamed() {
+    String fluid = "components:{methane:0.93,CO2:0.02,water:0.05},temperature_C:60,pressure_bara:80";
+    assertTrue(analyse("analysis:'CO2Corrosion'," + fluid).toString().contains("needs flowVelocity_m_s"));
+    assertTrue(analyse("analysis:'erosion'," + fluid).toString().contains("needs mixtureVelocity_m_s"));
+    assertTrue(analyse("analysis:'asphalteneStability'," + fluid).toString().contains("needs SARA"));
+    assertTrue(
+        analyse("analysis:'pipelineCooldown',components:{methane:1}").toString().contains("temperature_C is needed"));
+    assertTrue(analyse("analysis:'emulsionViscosity',waterCut:0.4").get("warnings").toString()
+        .contains("oilViscosity_cP is not given, 10 cP is assumed"));
   }
 }

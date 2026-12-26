@@ -12,7 +12,8 @@ The focused Java regression and packaged STDIO harness exercise:
 - equivalent bounded structure when the same canonical definition is supplied inline or through a registered model handle;
 - deterministic no-change comparison for an identical emitted snapshot;
 - explicit `version: 1.0 -> 1.1` reporting when only snapshot metadata changes;
-- fail-closed blank process input and blank first or second comparison input;
+- changed pressure, temperature, flow, composition, efficiency and outlet temperature, and renamed or added units, reported with unit, property, old and new value (`McpRunnerContractTest`);
+- fail-closed blank process input, blank first or second comparison input, JSON without a saved state, and states of different kinds;
 - current inventory `1.42 / 20 explicit + 42 contract-tested + 9 confirmed gaps`, with both records retaining applicability, evidence sources and limitations.
 
 The Java evidence is `McpRunnerContractTest`. The real packaged-MCP evidence is `neqsim-mcp-server/tests/protocol/test_simulation_state_snapshot_protocol.py`. The read-only `MCP protocol qualification` workflow runs both before the comprehensive protocol regression. `ProcessSystemStateTest` retains the underlying canonical lifecycle-state coverage.
@@ -27,7 +28,7 @@ The lifecycle layer introduces no engineering unit conversion. Units, bases and 
 
 This classification is deliberately limited to serialization, structural presence, route equivalence, identical and metadata-version comparison, fail-closed inputs, standard envelope evidence, and packaged transport. It does not establish:
 
-- complete process-state capture or complete stream-value, equipment-parameter or topology-difference detection;
+- complete process-state capture; differences in properties that the snapshot does not contain, such as vessel dimensions, are not found;
 - reconstruction, replay, restoration or application of a snapshot to a live model;
 - persistence across calls, processes, restarts, clients or deployments;
 - numerical accuracy, model fidelity, convergence adequacy or component, mass or energy closure;

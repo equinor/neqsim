@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import neqsim.mcp.catalog.ExampleCatalog;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -53,13 +56,115 @@ class ReportRunnerTest {
   @Test
   void reportOptionalSectionsFollowRequestFlags() {
     JsonObject report = JsonParser
-        .parseString(ReportRunner.run("{\"includeChartData\":false,\"includeValidation\":false,\"data\":{}}"))
+        .parseString(
+            ReportRunner.run("{\"includeChartData\":false,\"includeValidation\":false,\"data\":{\"power_kW\":1}}"))
         .getAsJsonObject();
 
     assertFalse(report.has("chartData"));
     assertFalse(report.has("validation"));
     assertTrue(report.has("tables"));
     assertTrue(report.has("summary"));
+  }
+
+  /**
+   * Reports the shipped examples from the reply of each tool, and from the results in it.
+   *
+   * @param runner runner that makes the reply
+   * @param category example category
+   * @param name example name
+   * @param expected text that must be in the results
+   */
+  @ParameterizedTest
+  @CsvSource({"process, simple-separation, '| HP Sep, gas | 25 | 50 | 10000 |'",
+      "pvt, cme-oil, saturationPressure_bara | 207.97", "flash, tp-simple-gas, density | 43.4168 | kg/m3",
+      "pipeline, multiphase-flow, pressureDropBar", "flow-assurance, hydrate-risk, overallRisk | CRITICAL",
+      "standards, iso6976-gas, superiorCalorificValue_MJ_Sm3 | 40.1564", "economics, norwegian-ncs, npv_Musd",
+      "reservoir, gas-depletion, reservoirPressure_bara", "batch, temperature-sweep, density",
+      "water-hammer, valve-closure, maxPressure_bara"})
+  void toolRepliesGiveResults(String category, String name, String expected) {
+    String example = ExampleCatalog.getExample(category, name);
+    String source;
+    switch (category) {
+    case "process":
+      source = ProcessRunner.run(example);
+      break;
+    case "pvt":
+      source = PVTRunner.run(example);
+      break;
+    case "flash":
+      source = FlashRunner.run(example);
+      break;
+    case "pipeline":
+      source = PipelineRunner.run(example);
+      break;
+    case "flow-assurance":
+      source = FlowAssuranceRunner.run(example);
+      break;
+    case "standards":
+      source = StandardsRunner.run(example);
+      break;
+    case "economics":
+      source = FieldDevelopmentRunner.run(example);
+      break;
+    case "reservoir":
+      source = ReservoirRunner.run(example);
+      break;
+    case "batch":
+      source = BatchRunner.run(example);
+      break;
+    default:
+      source = WaterHammerRunner.run(example);
+      break;
+    }
+    JsonObject reply = JsonParser.parseString(source).getAsJsonObject();
+    checkReport(reply, expected);
+    if (reply.has("data")) {
+      checkReport(reply.getAsJsonObject("data"), expected);
+    }
+  }
+
+  /**
+   * Makes a report and checks its result section.
+   *
+   * @param data data to report
+   * @param expected text that must be in the results
+   */
+  private static void checkReport(JsonObject data, String expected) {
+    JsonObject request = new JsonObject();
+    request.add("data", data);
+    JsonObject report = JsonParser.parseString(ReportRunner.run(request.toString())).getAsJsonObject();
+    assertTrue(report.has("markdown"), report.toString());
+    String text = report.get("markdown").getAsString();
+    String results = text.substring(text.indexOf("## 2. Results"), text.indexOf("## 3. Checks"));
+    assertTrue(results.contains(expected), results);
+    assertFalse(text.contains("within expected ranges"));
+    assertTrue(text.contains("No conclusions are given"));
+  }
+
+  @Test
+  void failedOrEmptySourceGivesNoReport() {
+    String failed = ReportRunner.run("{\"data\":{\"status\":\"error\",\"message\":\"did not converge\"}}");
+    assertTrue(failed.contains("SOURCE_FAILED") && failed.contains("did not converge"), failed);
+    assertTrue(ReportRunner.run("{\"data\":{}}").contains("NO_RESULTS"));
+    assertTrue(ReportRunner.run("{\"data\":{\"status\":\"success\"}}").contains("NO_RESULTS"));
+  }
+
+  @Test
+  void warningsOfTheSourceAreInTheReport() {
+    JsonObject report = JsonParser
+        .parseString(ReportRunner.run("{\"data\":{\"status\":\"success\",\"power_kW\":5,"
+            + "\"warnings\":[\"outside the map\"],\"qualityGate\":{\"verdict\":\"failed\",\"summary\":\"surge\"}}}"))
+        .getAsJsonObject();
+    assertEquals("failed", report.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    String text = report.get("markdown").getAsString();
+    assertTrue(text.contains("- outside the map") && text.contains("- Quality gate failed: surge"));
+  }
+
+  @Test
+  void shippedExampleRuns() {
+    JsonObject report = JsonParser.parseString(ReportRunner.run(ExampleCatalog.getToolExample("generate_report")))
+        .getAsJsonObject();
+    assertTrue(report.get("markdown").getAsString().contains("The power is below the 5 MW of the driver."));
   }
 
   @Test

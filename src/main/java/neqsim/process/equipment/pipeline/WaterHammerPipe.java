@@ -8,7 +8,10 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.WaterReferenceConstants;
+import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.StateOfMatter;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.util.steam.Iapws_if97;
 import neqsim.thermo.util.humidair.HumidAir;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -125,6 +128,12 @@ public class WaterHammerPipe extends Pipeline {
   private double pipeElasticModulus = 200e9; // Pa (steel)
   private double pipePoissonsRatio = 0.3;
 
+  /** Sound speed source for liquid water. */
+  public static final String REFERENCE_WATER = "IAPWS-IF97";
+
+  /** Sound speed source for all other fluids. */
+  public static final String EQUATION_OF_STATE = "equation of state";
+
   // Grid and time parameters
   private int numberOfNodes = 50;
   private double waveSpeed = -1; // m/s (-1 = auto-calculate)
@@ -210,6 +219,9 @@ public class WaterHammerPipe extends Pipeline {
   private double fluidDensity; // kg/m³
   private double fluidViscosity; // Pa·s
   private double fluidSoundSpeed; // m/s (from thermodynamics)
+
+  /** Origin of the sound speed of the fluid. */
+  private String soundSpeedSource = "";
 
   // Derived quantities
   private double area; // m²
@@ -1026,6 +1038,50 @@ public class WaterHammerPipe extends Pipeline {
   }
 
   /**
+   * Checks for liquid that is water, with at most one percent of other components.
+   *
+   * @param phase phase to check
+   * @return true for liquid water
+   */
+  private static boolean isLiquidWater(PhaseInterface phase) {
+    return StateOfMatter.isLiquid(phase.getType()) && phase.hasComponent("water")
+        && phase.getComponent("water").getx() >= 0.99;
+  }
+
+  /**
+   * Takes the sound speed of liquid water from IAPWS-IF97. Cubic equations of state give a value that is about 2.5
+   * times too high. The density stays that of the stream, so that the volume flow agrees with the stream.
+   *
+   * @param pressureMPa pressure in MPa
+   * @param temperature temperature in Kelvin
+   */
+  private void useReferenceSoundSpeed(double pressureMPa, double temperature) {
+    double speed = Iapws_if97.w_pt(pressureMPa, temperature, true);
+    if (speed > 0.0 && Double.isFinite(speed)) {
+      fluidSoundSpeed = speed;
+      soundSpeedSource = REFERENCE_WATER;
+    }
+  }
+
+  /**
+   * Gets the sound speed of the fluid, without the effect of the pipe wall.
+   *
+   * @return sound speed in m/s, zero before the pipe is run
+   */
+  public double getFluidSoundSpeed() {
+    return fluidSoundSpeed;
+  }
+
+  /**
+   * Gets the origin of the sound speed of the fluid.
+   *
+   * @return "IAPWS-IF97" for liquid water, else "equation of state"
+   */
+  public String getSoundSpeedSource() {
+    return soundSpeedSource;
+  }
+
+  /**
    * Calculate Joukowsky pressure surge for instantaneous velocity change.
    *
    * @param velocityChange Change in velocity (m/s)
@@ -1148,7 +1204,7 @@ public class WaterHammerPipe extends Pipeline {
       throw new IllegalArgumentException("WaterHammerPipe requires a single-phase inlet");
     }
     if ((valveBoundary != null || pumpBoundary != null || liftCheckValve != null)
-        && !neqsim.thermo.phase.StateOfMatter.isLiquid(system.getPhase(0).getType())) {
+        && !StateOfMatter.isLiquid(system.getPhase(0).getType())) {
       throw new IllegalArgumentException("Physical acoustic boundary requires a single liquid phase");
     }
 
@@ -1158,6 +1214,10 @@ public class WaterHammerPipe extends Pipeline {
     requirePositive(fluidDensity, "fluid density");
     requirePositive(fluidViscosity, "fluid viscosity");
     fluidSoundSpeed = system.getPhase(0).getSoundSpeed();
+    soundSpeedSource = EQUATION_OF_STATE;
+    if (isLiquidWater(system.getPhase(0))) {
+      useReferenceSoundSpeed(system.getPressure() / 10.0, system.getTemperature());
+    }
     requirePositive(fluidSoundSpeed, "fluid sound speed");
 
     // Calculate effective wave speed (with pipe elasticity)

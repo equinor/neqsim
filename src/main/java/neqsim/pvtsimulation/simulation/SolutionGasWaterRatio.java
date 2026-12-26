@@ -2,6 +2,7 @@ package neqsim.pvtsimulation.simulation;
 
 import neqsim.thermo.ThermodynamicConstantsInterface;
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.mixingrule.SoreideWhitsonParameterization;
 import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSoreideWhitson;
@@ -59,6 +60,13 @@ public class SolutionGasWaterRatio extends BasePVTsimulation {
   private double[] rsw = null;
   private double salinity = 0.0; // mol NaCl per kg water (molality)
   private CalculationMethod method = CalculationMethod.ELECTROLYTE_CPA;
+  private SoreideWhitsonParameterization soreideWhitsonParameterization = SoreideWhitsonParameterization.BURGOYNE_NIELSEN_2026;
+
+  /** Lowest methane content of the dry gas for the McCain method, as a mole fraction. */
+  private static final double MIN_METHANE_FOR_MCCAIN = 0.8;
+
+  /** Moles of gas for each 100 mol water in the flash. Far more than can be dissolved. */
+  private static final double GAS_MOLES = 100.0;
 
   /**
    * Constructor for SolutionGasWaterRatio.
@@ -114,11 +122,40 @@ public class SolutionGasWaterRatio extends BasePVTsimulation {
   }
 
   /**
+   * Selects the parameters for the Søreide-Whitson method.
+   *
+   * <p>
+   * The default is {@link SoreideWhitsonParameterization#BURGOYNE_NIELSEN_2026}. The set
+   * {@link SoreideWhitsonParameterization#LEGACY} gives 30 to 60 % too little dissolved methane.
+   * </p>
+   *
+   * @param parameterization parameter set
+   */
+  public void setSoreideWhitsonParameterization(SoreideWhitsonParameterization parameterization) {
+    if (parameterization == null) {
+      throw new IllegalArgumentException("The parameter set cannot be null");
+    }
+    this.soreideWhitsonParameterization = parameterization;
+  }
+
+  /**
+   * Gets the parameters for the Søreide-Whitson method.
+   *
+   * @return parameter set
+   */
+  public SoreideWhitsonParameterization getSoreideWhitsonParameterization() {
+    return soreideWhitsonParameterization;
+  }
+
+  /**
    * Set the salinity of the water.
    *
    * @param salinity salinity in mol NaCl per kg water (molality)
    */
   public void setSalinity(double salinity) {
+    if (!Double.isFinite(salinity) || salinity < 0.0) {
+      throw new IllegalArgumentException("Salinity must be finite and nonnegative");
+    }
     this.salinity = salinity;
   }
 
@@ -135,15 +172,18 @@ public class SolutionGasWaterRatio extends BasePVTsimulation {
     String normalizedUnit = unit.toLowerCase().trim();
     double molarMassNaCl = 58.44; // g/mol
     if (normalizedUnit.equals("molal") || normalizedUnit.equals("mol/kg")) {
-      this.salinity = salinity;
+      setSalinity(salinity);
     } else if (normalizedUnit.equals("wt%") || normalizedUnit.equals("weight%")) {
       // Convert wt% to molality: m = (wt% / 100) / (MNaCl/1000) / (1 - wt%/100)
       double wtFraction = salinity / 100.0;
-      this.salinity = (wtFraction / (molarMassNaCl / 1000.0)) / (1.0 - wtFraction);
+      if (wtFraction >= 1.0) {
+        throw new IllegalArgumentException("Salinity must be below 100 wt% to leave water in the solution");
+      }
+      setSalinity((wtFraction / (molarMassNaCl / 1000.0)) / (1.0 - wtFraction));
     } else if (normalizedUnit.equals("ppm") || normalizedUnit.equals("mg/l")) {
       // Approximate: ppm ≈ mg/L, assume water density ~1 kg/L
       // molality = (ppm/1e6) / (MNaCl/1000) ≈ ppm / (MNaCl * 1000)
-      this.salinity = salinity / (molarMassNaCl * 1000.0);
+      setSalinity(salinity / (molarMassNaCl * 1000.0));
     } else {
       throw new IllegalArgumentException("Unknown salinity unit: " + unit);
     }
@@ -190,6 +230,10 @@ public class SolutionGasWaterRatio extends BasePVTsimulation {
    * @return Rsw in Sm³ gas / Sm³ water at standard conditions
    */
   public double calculateRsw(double temperatureK, double pressureBara) {
+    if (!(temperatureK > 0.0) || !Double.isFinite(temperatureK) || !(pressureBara > 0.0)
+        || !Double.isFinite(pressureBara)) {
+      throw new IllegalArgumentException("Temperature in K and pressure in bara must be finite and positive");
+    }
     switch (method) {
     case MCCAIN:
       return calculateRswMcCain(temperatureK, pressureBara);
@@ -212,8 +256,18 @@ public class SolutionGasWaterRatio extends BasePVTsimulation {
    * @param temperatureK temperature in Kelvin
    * @param pressureBara pressure in bara
    * @return Rsw in Sm³ gas / Sm³ water
+   * @throws IllegalArgumentException if the dry gas has less than 80 mol% methane
    */
   private double calculateRswMcCain(double temperatureK, double pressureBara) {
+    SystemInterface source = getBaseThermoSystem();
+    double methane = source.hasComponent("methane") ? source.getComponent("methane").getNumberOfmoles() : 0.0;
+    double methaneFraction = methane / getDryGasMoles(source);
+    if (!(methaneFraction >= MIN_METHANE_FOR_MCCAIN)) {
+      throw new IllegalArgumentException(String.format(java.util.Locale.ROOT,
+          "The McCain method is for methane, and the dry gas has %.1f mol%% methane. Use ELECTROLYTE_CPA or "
+              + "SOREIDE_WHITSON",
+          100.0 * methaneFraction));
+    }
     // Convert to field units for correlation
     double temperatureF = (temperatureK - 273.15) * 9.0 / 5.0 + 32.0; // °F
     double pressurePsia = pressureBara * 14.5038; // psia
@@ -239,7 +293,7 @@ public class SolutionGasWaterRatio extends BasePVTsimulation {
     // Salinity effect: Rsw_brine = Rsw_pure * 10^(-Cs*S)
     // where S is salinity in wt% NaCl, Cs is temperature-dependent coefficient
     double salinityWtPercent = getSalinityWtPercent();
-    double cs = calculateSalinityCoefficient(temperatureF, pressurePsia);
+    double cs = calculateSalinityCoefficient(temperatureF);
     double salinityCorrection = Math.pow(10.0, -cs * salinityWtPercent);
 
     double rswBrine = rswPure * salinityCorrection;
@@ -252,20 +306,44 @@ public class SolutionGasWaterRatio extends BasePVTsimulation {
   }
 
   /**
-   * Calculate salinity coefficient for McCain correlation.
+   * Calculates the salinity coefficient of the McCain correlation, log10(Rsw_brine / Rsw_pure) = -0.0840655 S
+   * T<sup>-0.285854</sup> with S in wt% and T in °F.
    *
    * @param temperatureF temperature in Fahrenheit
-   * @param pressurePsia pressure in psia
-   * @return salinity coefficient Cs
+   * @return salinity coefficient for each wt% NaCl
    */
-  private double calculateSalinityCoefficient(double temperatureF, double pressurePsia) {
-    // McCain's salinity correction coefficient
-    // Cs = (S1 + S2*p + S3*p^2) * 1e-4
-    double s1 = 2.12 + 3.085e-3 * temperatureF - 3.878e-6 * temperatureF * temperatureF;
-    double s2 = -1.0071e-4 - 1.272e-6 * temperatureF + 9.46e-9 * temperatureF * temperatureF;
-    double s3 = (-5.0e-5 + 4.285e-7 * temperatureF - 1.14e-9 * temperatureF * temperatureF) * 1e-4;
+  private static double calculateSalinityCoefficient(double temperatureF) {
+    return 0.0840655 * Math.pow(Math.max(temperatureF, 32.0), -0.285854);
+  }
 
-    return (s1 + s2 * pressurePsia + s3 * pressurePsia * pressurePsia) * 1e-4;
+  /**
+   * Adds up the moles of all components except water.
+   *
+   * @param source fluid
+   * @return moles of dry gas
+   * @throws IllegalArgumentException if there is no gas
+   */
+  private static double getDryGasMoles(SystemInterface source) {
+    double moles = 0.0;
+    for (int i = 0; i < source.getNumberOfComponents(); i++) {
+      if (!isWater(source.getComponent(i).getComponentName())) {
+        moles += source.getComponent(i).getNumberOfmoles();
+      }
+    }
+    if (!(moles > 0.0)) {
+      throw new IllegalArgumentException("The fluid has no gas that can be dissolved in water");
+    }
+    return moles;
+  }
+
+  /**
+   * Tells whether a component is water.
+   *
+   * @param name component name
+   * @return true for water
+   */
+  private static boolean isWater(String name) {
+    return name.equalsIgnoreCase("water") || name.equalsIgnoreCase("H2O");
   }
 
   /**
@@ -297,28 +375,15 @@ public class SolutionGasWaterRatio extends BasePVTsimulation {
     // Create Søreide-Whitson system at reservoir conditions
     SystemSoreideWhitson system = new SystemSoreideWhitson(temperatureK, pressureBara);
 
-    // Get source system and calculate total moles for normalization
-    SystemInterface sourceSystem = getBaseThermoSystem();
-    double totalSourceMoles = sourceSystem.getTotalNumberOfMoles();
-    if (totalSourceMoles <= 0) {
-      // If total moles not available, calculate from components
-      totalSourceMoles = 0.0;
-      for (int i = 0; i < sourceSystem.getNumberOfComponents(); i++) {
-        totalSourceMoles += sourceSystem.getComponent(i).getNumberOfmoles();
-      }
-    }
+    system.setSoreideWhitsonParameterization(soreideWhitsonParameterization);
 
-    // Add gas components from the input system with proper scaling
-    double totalGasMoles = 0.0;
+    // Add dry gas, in excess. Water in the source fluid does not count.
+    SystemInterface sourceSystem = getBaseThermoSystem();
+    double scale = GAS_MOLES / getDryGasMoles(sourceSystem);
     for (int i = 0; i < sourceSystem.getNumberOfComponents(); i++) {
       String componentName = sourceSystem.getComponent(i).getComponentName();
-      double moles = sourceSystem.getComponent(i).getNumberOfmoles();
-      // Skip water as we add it separately
-      if (!componentName.equalsIgnoreCase("water") && !componentName.equalsIgnoreCase("H2O")) {
-        // Scale to reasonable amounts (use fraction * 10 for numerical stability)
-        double scaledMoles = (moles / totalSourceMoles) * 10.0;
-        system.addComponent(componentName, scaledMoles, "mole/sec");
-        totalGasMoles += scaledMoles;
+      if (!isWater(componentName)) {
+        system.addComponent(componentName, sourceSystem.getComponent(i).getNumberOfmoles() * scale, "mole/sec");
       }
     }
 
@@ -332,7 +397,7 @@ public class SolutionGasWaterRatio extends BasePVTsimulation {
     system.addSalinity(molesNaCl, "mole/sec");
 
     // Set total flow rate (required for Søreide-Whitson!)
-    system.setTotalFlowRate(totalGasMoles + waterMoles, "mole/sec");
+    system.setTotalFlowRate(GAS_MOLES + waterMoles, "mole/sec");
 
     // Set mixing rule
     system.setMixingRule(11); // Søreide-Whitson mixing rule
@@ -340,13 +405,7 @@ public class SolutionGasWaterRatio extends BasePVTsimulation {
 
     // Run flash calculation
     ThermodynamicOperations ops = new ThermodynamicOperations(system);
-    try {
-      ops.TPflashSoreideWhitson();
-    } catch (Exception e) {
-      // Log the exception and return 0 for now
-      System.err.println("Søreide-Whitson flash failed: " + e.getMessage());
-      return 0.0;
-    }
+    ops.TPflashSoreideWhitson();
 
     // Calculate Rsw from phase compositions
     return calculateRswFromFlash(system, temperatureK, pressureBara);
@@ -408,24 +467,11 @@ public class SolutionGasWaterRatio extends BasePVTsimulation {
    */
   private void addGasComponentsToSystem(SystemInterface targetSystem) {
     SystemInterface sourceSystem = getBaseThermoSystem();
-
-    // Calculate total moles for normalization
-    double totalSourceMoles = sourceSystem.getTotalNumberOfMoles();
-    if (totalSourceMoles <= 0) {
-      totalSourceMoles = 0.0;
-      for (int i = 0; i < sourceSystem.getNumberOfComponents(); i++) {
-        totalSourceMoles += sourceSystem.getComponent(i).getNumberOfmoles();
-      }
-    }
-
+    double scale = GAS_MOLES / getDryGasMoles(sourceSystem);
     for (int i = 0; i < sourceSystem.getNumberOfComponents(); i++) {
       String componentName = sourceSystem.getComponent(i).getComponentName();
-      double moles = sourceSystem.getComponent(i).getNumberOfmoles();
-      // Skip water as we add it separately
-      if (!componentName.equalsIgnoreCase("water") && !componentName.equalsIgnoreCase("H2O")) {
-        // Scale to reasonable amounts (use fraction * 10 for numerical stability)
-        double scaledMoles = (moles / totalSourceMoles) * 10.0;
-        targetSystem.addComponent(componentName, scaledMoles);
+      if (!isWater(componentName)) {
+        targetSystem.addComponent(componentName, sourceSystem.getComponent(i).getNumberOfmoles() * scale);
       }
     }
   }
@@ -472,7 +518,7 @@ public class SolutionGasWaterRatio extends BasePVTsimulation {
     }
 
     if (aqueousPhaseIndex < 0) {
-      return 0.0; // No aqueous phase found
+      throw new IllegalStateException("The flash did not yield a water-rich phase for dissolved gas");
     }
 
     // Calculate mole fractions of dissolved gas in aqueous phase
@@ -491,7 +537,11 @@ public class SolutionGasWaterRatio extends BasePVTsimulation {
       }
     }
 
-    if (waterMoleFrac <= 0 || gasMoleFrac <= 0) {
+    if (!(waterMoleFrac > 0.0) || !Double.isFinite(waterMoleFrac) || !Double.isFinite(gasMoleFrac)
+        || gasMoleFrac < 0.0) {
+      throw new IllegalStateException("Invalid aqueous composition in dissolved gas calculation");
+    }
+    if (gasMoleFrac == 0.0) {
       return 0.0;
     }
 

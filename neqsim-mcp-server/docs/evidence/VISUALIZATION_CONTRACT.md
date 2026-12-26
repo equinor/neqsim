@@ -29,16 +29,19 @@ media contracts, fail-closed inputs, and transport through the real server.
 
 `barChart` consumes same-length `labels` and numeric `values`.
 `pieChart` consumes same-length `categories` and numeric `values`.
-`lineChart` consumes same-length numeric `xValues` and `yValues`.
+`lineChart` consumes same-length numeric `xValues` and `yValues`, or `series` with `name`, `x` and `y`.
+`compressorMap` consumes `speeds`, `flows` and `heads`, also inside `compressorChart`, or `inletFlow` and
+`pressureRatio`. It gives an error without data. Line charts, phase envelopes and compressor maps also take
+`points` (`label`, `x`, `y`) and `limits` (`label`, `axis`, `value`).
 `propertyTable` consumes `headers`, `rows`, and optional `title` or
 `caption`. `flowsheet` consumes `equipment` and optional `connections`.
 
 Chart values are rendered exactly as supplied. Their physical meaning and
 units are caller-defined; the visualization contract performs no unit
 conversion, dimensional validation, or engineering interpretation.
-`phaseEnvelope` uses component fractions, temperature in degrees Celsius,
-and pressure in bar in its rendered data, but its numerical behavior is
-outside this qualification.
+`phaseEnvelope` draws the points of `getPhaseEnvelope`, with `temperature_C` and
+`pressure_bara`, a dew and a bubble branch and the critical points. The numerical
+behavior of that calculation is outside this qualification.
 
 ## Evidence and provenance
 

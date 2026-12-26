@@ -268,6 +268,8 @@ public class Compressor extends TwoPortEquipment
   private double lastInletFlowRate = Double.NaN;
   /** Inlet composition recorded for the last completed calculation. */
   private double[] lastInletComposition = null;
+  /** True when the machine is made for gas with liquid. */
+  private boolean wetGas = false;
   /** Outlet pressure recorded for the last completed calculation. */
   private double lastOutletPressure = Double.NaN;
   /** Unit of the cached pressure setpoint. */
@@ -1573,11 +1575,18 @@ public class Compressor extends TwoPortEquipment
   @Override
   public void run(UUID id) {
     synchronized (operatingPointLock) {
+      // The inputs are stored again when the run has finished, so a refused run is always followed by a new calculation
+      lastInletComposition = null;
       alternateEfficiency = null;
       DoubleUnaryOperator targetPressureHead = speedReplayHead;
       speedReplayHead = null;
       speedSolveConverged = false;
       speedSolvePressureResidual = Double.NaN;
+      double requestedPressure = new neqsim.util.unit.PressureUnit(pressure, pressureUnit).getValue("bara");
+      if (!Double.isFinite(requestedPressure) || requestedPressure < 0.0) {
+        throw new IllegalArgumentException("The outlet pressure of compressor " + getName()
+            + " must be a number above zero, was " + pressure + " " + pressureUnit);
+      }
       thermoSystem = inStream.getThermoSystem().clone();
       sanitizeEfficiencyStateForRun();
 
@@ -2199,6 +2208,8 @@ public class Compressor extends TwoPortEquipment
 
       boolean reportGasPath = !usePowerForOutlet && !compressorChart.isUseCompressorChart() && !useGERG2008
           && !useLeachman && !useVega && thermoSystem.getNumberOfPhases() == 1 && thermoSystem.hasPhaseType("gas");
+      Double wetInletEntropy = !reportGasPath && !usePowerForOutlet && !compressorChart.isUseCompressorChart()
+          && !useGERG2008 && !useLeachman && !useVega ? thermoSystem.getEntropy() : null;
       double idealWork = 0.0;
       double idealPVRatio = Double.NaN;
       double inletPV = reportGasPath && !usePolytropicCalc ? presinn * thermoSystem.getVolume() : Double.NaN;
@@ -2513,6 +2524,9 @@ public class Compressor extends TwoPortEquipment
         }
         // Independent PS and PH solves can differ slightly at unit efficiency. Do not hide larger violations.
         alternateEfficiency = result > 0.0 && result <= 1.0 + 1e-7 ? Math.min(result, 1.0) : Double.NaN;
+      } else if (usePolytropicCalc && wetInletEntropy != null && actualWork > 0.0) {
+        double result = overallIsentropicWork(wetInletEntropy, thermoSystem.getPressure()) / actualWork;
+        alternateEfficiency = result > 0.0 && result <= 1.0 + 1e-6 ? Math.min(result, 1.0) : Double.NaN;
       }
       polytropicFluidHead = actualWork / (chartFlowRatio * getThermoSystem().getFlowRate("kg/sec")) / 1000.0
           * getPolytropicEfficiency();
@@ -3253,6 +3267,24 @@ public class Compressor extends TwoPortEquipment
     } else {
       return multi * (getThermoSystem().getEnthalpy() - inletEnthalpy);
     }
+  }
+
+  /**
+   * Tells that the machine is made for gas with liquid. Checks of the flowsheet then accept liquid at the inlet.
+   *
+   * @param wetGas true for a wet gas compressor
+   */
+  public void setWetGas(boolean wetGas) {
+    this.wetGas = wetGas;
+  }
+
+  /**
+   * Checks whether the machine is made for gas with liquid.
+   *
+   * @return true for a wet gas compressor
+   */
+  public boolean isWetGas() {
+    return wetGas;
   }
 
   /** {@inheritDoc} */

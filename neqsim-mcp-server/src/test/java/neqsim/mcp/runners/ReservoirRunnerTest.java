@@ -1,9 +1,12 @@
 package neqsim.mcp.runners;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import neqsim.mcp.catalog.ExampleCatalog;
@@ -70,5 +73,236 @@ class ReservoirRunnerTest {
 
     String unknown = ReservoirRunner.run(input.replace("COMPOSITION", "'composition':{'methane':0.95,'CO2':0.05},"));
     assertTrue(unknown.contains("add CO2 to the reservoir fluid"), unknown);
+  }
+
+  /** Oil above its bubble point, with no gas cap. FIELDS is replaced by the volumes. */
+  private static final String UNDERSATURATED_OIL = "{'model':'SRK','reservoirTemperature_C':90,"
+      + "'reservoirPressure_bara':250,FIELDS'simulationYears':1,'timeStepDays':30,'components':{'nitrogen':0.005,"
+      + "'CO2':0.01,'methane':0.45,'ethane':0.07,'propane':0.05,'n-butane':0.04,'n-hexane':0.06,'n-heptane':0.06,"
+      + "'nC10':0.10,'nC16':0.105,'water':0.05},'producers':[{'name':'P1','type':'oil',"
+      + "'flowRate':{'value':300000,'unit':'kg/hr'}}]}";
+
+  /**
+   * Runs the undersaturated oil.
+   *
+   * @param fields volume fields in JSON, each followed by a comma
+   * @return reply of the runner
+   */
+  private static JsonObject runUndersaturatedOil(String fields) {
+    return JsonParser.parseString(ReservoirRunner.run(UNDERSATURATED_OIL.replace("FIELDS", fields))).getAsJsonObject();
+  }
+
+  /** A gas volume that is left out is zero when another volume is given. */
+  @Test
+  void oilReservoirHasNoDefaultGasVolume() {
+    String fields = "'oilVolume_Sm3':30000000,'waterVolume_Sm3':50000000,";
+    JsonObject reply = runUndersaturatedOil(fields);
+    JsonObject data = reply.getAsJsonObject("data");
+    JsonObject corrected = runUndersaturatedOil("'volumeBasis':'corrected'," + fields).getAsJsonObject("data");
+    assertEquals(corrected.get("reservoirPressure_bara"), data.get("reservoirPressure_bara"));
+    assertEquals(227.5, data.getAsJsonArray("reservoirPressure_bara").get(1).getAsDouble(), 0.1);
+    JsonObject eos = runUndersaturatedOil("'volumeBasis':'eos'," + fields).getAsJsonObject("data");
+    assertEquals(218.8, eos.getAsJsonArray("reservoirPressure_bara").get(1).getAsDouble(), 0.1);
+    JsonObject volumes = data.getAsJsonObject("initialPhaseVolumes_m3");
+    assertEquals(2, volumes.size());
+    assertEquals(3.0e7, volumes.get("oil").getAsDouble(), 0.0);
+    assertEquals(5.0e7, volumes.get("aqueous").getAsDouble(), 0.0);
+    assertFalse(reply.has("warnings"));
+    assertFalse(reply.has("qualityGate"));
+  }
+
+  /** A volume for a phase that the fluid does not have changes nothing and is reported. */
+  @Test
+  void unusedVolumeGivesWarning() {
+    String fields = "'gasVolume_Sm3':1e9,'oilVolume_Sm3':30000000,'waterVolume_Sm3':50000000,";
+    JsonObject reply = runUndersaturatedOil(fields);
+    assertEquals(227.5, reply.getAsJsonObject("data").getAsJsonArray("reservoirPressure_bara").get(1).getAsDouble(),
+        0.1);
+    JsonObject eos = runUndersaturatedOil("'volumeBasis':'eos'," + fields).getAsJsonObject("data");
+    assertEquals(218.8, eos.getAsJsonArray("reservoirPressure_bara").get(1).getAsDouble(), 0.1);
+    assertEquals("warning", reply.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    String warning = reply.getAsJsonArray("warnings").get(0).getAsString();
+    assertTrue(warning.startsWith("gasVolume_Sm3 of 1.000e+09 m3 is not used"), warning);
+  }
+
+  /** The default gas volume is only for an input without any volume, and is reported. */
+  @Test
+  void defaultVolumeGivesWarning() {
+    JsonObject input = JsonParser.parseString(ExampleCatalog.reservoirDepletion()).getAsJsonObject();
+    JsonObject given = JsonParser.parseString(ReservoirRunner.run(input.toString())).getAsJsonObject();
+    assertFalse(given.has("qualityGate"));
+    for (String field : new String[] {"gasVolume_Sm3", "oilVolume_Sm3", "waterVolume_Sm3"}) {
+      input.remove(field);
+    }
+    JsonObject reply = JsonParser.parseString(ReservoirRunner.run(input.toString())).getAsJsonObject();
+    assertEquals(given.getAsJsonObject("data").get("reservoirPressure_bara"),
+        reply.getAsJsonObject("data").get("reservoirPressure_bara"));
+    assertTrue(reply.getAsJsonArray("warnings").get(0).getAsString().contains("default"));
+    assertEquals("warning", reply.getAsJsonObject("qualityGate").get("verdict").getAsString());
+  }
+
+  /** A tank without fluid is an error and not a forecast. */
+  @Test
+  void emptyTankIsAnError() {
+    for (String fields : new String[] {"", "'gasVolume_Sm3':1e8,", "'oilVolume_Sm3':0,"}) {
+      JsonObject reply = runUndersaturatedOil(fields);
+      assertEquals("error", reply.get("status").getAsString());
+      assertTrue(reply.toString().contains("would be empty"), reply.toString());
+    }
+  }
+
+  /**
+   * Runs the gas field of NeqSim-Colab issue 688: 300 bara, 95 C, 40 million m3 with gas.
+   *
+   * @param rate gas rate in MSm3/day
+   * @param more more fields that start with a comma
+   * @return the reply
+   */
+  private static JsonObject gasField(double rate, String more) {
+    return JsonParser.parseString(ReservoirRunner.run("{'components':{'methane':0.90,'ethane':0.06,'propane':0.04},"
+        + "'reservoirPressure_bara':300,'reservoirTemperature_C':95,'gasVolume_Sm3':4e7,'simulationYears':10,"
+        + "'timeStepDays':30,'producers':[{'name':'P1','type':'gas','flowRate':{'value':" + rate
+        + ",'unit':'MSm3/day'}}]" + more + "}")).getAsJsonObject();
+  }
+
+  /**
+   * Adds the rates of a forecast.
+   *
+   * @param data data of the reply
+   * @return produced gas in GSm3
+   */
+  private static double producedGas(JsonObject data) {
+    double sum = 0.0;
+    for (int i = 0; i < data.getAsJsonArray("gasRate_Sm3_day").size() - 1; i++) {
+      sum += data.getAsJsonArray("gasRate_Sm3_day").get(i).getAsDouble() * 30.0 / 1.0e9;
+    }
+    return sum;
+  }
+
+  @Test
+  void stopAtLowPressureIsReported() {
+    JsonObject reply = gasField(5.0, "");
+    JsonObject data = reply.getAsJsonObject("data");
+    assertEquals(4.2, data.get("productionStopped_years").getAsDouble(), 0.1);
+    assertEquals("warning", reply.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertTrue(reply.getAsJsonArray("warnings").get(0).getAsString().contains("lowPressureLimit_bara 50.0"));
+    int last = data.getAsJsonArray("gasRate_Sm3_day").size() - 1;
+    assertEquals(0.0, data.getAsJsonArray("gasRate_Sm3_day").get(last).getAsDouble(), 0.0);
+    JsonObject well = data.getAsJsonArray("producers").get(0).getAsJsonObject();
+    assertEquals("stopped", well.get("status").getAsString());
+    assertEquals(0.0, well.get("gas_Sm3_day").getAsDouble(), 0.0);
+    double total = data.getAsJsonArray("cumulativeGasProduction_GSm3").get(last).getAsDouble();
+    // CoolProp 8.0.0 (GERG-2008) gives 7.98 GSm3 from 300 to 49.16 bara at 95 C, and SRK has 4 % less gas in place.
+    assertEquals(7.98, total, 0.05 * 7.98);
+    JsonArray inPlace = data.getAsJsonArray("gasInPlace_GSm3");
+    assertEquals(inPlace.get(0).getAsDouble() - inPlace.get(last).getAsDouble(), total, 1.0e-3 * total);
+    assertEquals(total, producedGas(data), 1.0e-6 * total);
+  }
+
+  @Test
+  void lowPressureLimitCanBeChanged() {
+    JsonObject lower = gasField(5.0, ",'lowPressureLimit_bara':20").getAsJsonObject("data");
+    assertTrue(lower.get("productionStopped_years").getAsDouble() > 4.6, lower.toString());
+    assertTrue(producedGas(lower) > 8.3);
+
+    JsonObject kept = gasField(1.0, "");
+    assertTrue(!kept.has("warnings") && !kept.getAsJsonObject("data").has("productionStopped_years"));
+    assertEquals("open",
+        kept.getAsJsonObject("data").getAsJsonArray("producers").get(0).getAsJsonObject().get("status").getAsString());
+    JsonObject refused = gasField(1.0, ",'lowPressureLimit_bara':310");
+    assertTrue(refused.toString().contains("is below lowPressureLimit_bara 310"), refused.toString());
+  }
+
+  /**
+   * Runs the subsea case of NeqSim-Colab issue 735.
+   *
+   * @param architecture layout
+   * @param wells number of wells
+   * @param depth water depth in m
+   * @param diameter line diameter in inches
+   * @return reply
+   */
+  private static JsonObject subseaCase(String architecture, int wells, double depth, double diameter) {
+    return JsonParser.parseString(ReservoirRunner.run(
+        "{'action':'subsea','model':'SRK','components':{'methane':0.85,'ethane':0.08,'propane':0.05,'CO2':0.02},'wellCount':"
+            + wells + ",'gasEquivalentSm3dPerWell':1.5e6,'wellhead_bara':140,'wellhead_C':60,'tieback_km':25,"
+            + "'waterDepth_m':" + depth + ",'seabed_C':4,'u_W_m2K':5,'diameter_in':" + diameter + ",'architecture':'"
+            + architecture + "'}"))
+        .getAsJsonObject();
+  }
+
+  /**
+   * The lines to the host must carry the flow of all wells.
+   *
+   * @param architecture layout
+   * @param wells number of wells
+   */
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({"MANIFOLD_CLUSTER, 1", "MANIFOLD_CLUSTER, 4", "MANIFOLD_CLUSTER, 8",
+      "TEMPLATE, 4", "DAISY_CHAIN, 1", "DAISY_CHAIN, 4", "DIRECT_TIEBACK, 4"})
+  void subseaLinesCarryTheFlowOfAllWells(String architecture, int wells) {
+    JsonObject reply = subseaCase(architecture, wells, 350, 20);
+    assertEquals("success", reply.get("status").getAsString(), reply::toString);
+    JsonObject data = reply.getAsJsonObject("data");
+    assertEquals(50559.0 * wells, data.get("hostFlow_kg_hr").getAsDouble(), 50.0 * wells);
+  }
+
+  /**
+   * Four wells keep the line much warmer than one, and the water depth does not change the pressure in a level line.
+   */
+  @Test
+  void subseaArrivalConditionsFollowTheFlow() {
+    JsonObject one = subseaCase("MANIFOLD_CLUSTER", 1, 350, 14).getAsJsonObject("data").getAsJsonArray("lines").get(0)
+        .getAsJsonObject();
+    JsonObject four = subseaCase("MANIFOLD_CLUSTER", 4, 350, 14).getAsJsonObject("data").getAsJsonArray("lines").get(0)
+        .getAsJsonObject();
+    // Hand calculation with CoolProp 8.0.0 and constant heat capacity: 5.84 and 23.26 C. With heat capacity and
+    // expansion followed in 250 steps it is 6.80 and 21.84 C.
+    assertEquals(5.84, one.get("outlet_C").getAsDouble(), 0.3);
+    assertEquals(23.26, four.get("outlet_C").getAsDouble(), 0.3);
+    assertTrue(one.get("pressure_bara").getAsDouble() > 130.0, one::toString);
+    JsonObject deep = subseaCase("MANIFOLD_CLUSTER", 4, 1500, 14).getAsJsonObject("data").getAsJsonArray("lines").get(0)
+        .getAsJsonObject();
+    assertEquals(four.get("pressure_bara").getAsDouble(), deep.get("pressure_bara").getAsDouble(), 1.0e-6);
+    String narrow = subseaCase("MANIFOLD_CLUSTER", 8, 350, 8).toString();
+    assertTrue(narrow.contains("pressure is too low for the flow"), narrow);
+  }
+
+  /**
+   * Runs the oil field of NeqSim-Colab issue 786: 90 million m3 oil at 280 bara and 85 C, 6,000 Sm3/d oil for five
+   * years.
+   *
+   * @param more more fields that start with a comma
+   * @param injectionRate water injection in Sm3/d, or 0 for none
+   * @return the reply
+   */
+  private static JsonObject oilField(String more, double injectionRate) {
+    String water = injectionRate > 0.0
+        ? ",{'name':'W','type':'waterInjector','flowRate':{'value':" + injectionRate + ",'unit':'Sm3/day'}}"
+        : "";
+    return JsonParser.parseString(ReservoirRunner.run("{'components':{'methane':0.4,'ethane':0.06,'propane':0.05,"
+        + "'n-butane':0.04,'n-hexane':0.05,'n-heptane':0.08,'nC10':0.14,'nC16':0.13,'water':0.05},"
+        + "'reservoirPressure_bara':280,'reservoirTemperature_C':85,'gasVolume_Sm3':0,'oilVolume_Sm3':9e7,"
+        + "'waterVolume_Sm3':5e7,'simulationYears':5,'timeStepDays':30,'producers':[{'name':'P','type':'oil',"
+        + "'flowRate':{'value':6000,'unit':'Sm3/day'}}" + water + "]" + more + "}")).getAsJsonObject();
+  }
+
+  @Test
+  void balancedWaterInjectionHoldsThePressure() {
+    JsonObject reply = oilField("", 6800.0);
+    JsonArray pressures = reply.getAsJsonObject("data").getAsJsonArray("reservoirPressure_bara");
+    // Steam tables: 6,763 Sm3/d replaces the oil. SRK water is still 3 % too light after the volume correction.
+    for (JsonElement pressure : pressures) {
+      assertEquals(290.0, pressure.getAsDouble(), 20.0, reply.toString());
+    }
+    JsonArray before = oilField(",'volumeBasis':'eos'", 6800.0).getAsJsonObject("data")
+        .getAsJsonArray("reservoirPressure_bara");
+    assertTrue(before.get(before.size() - 1).getAsDouble() > 370.0);
+  }
+
+  @Test
+  void wellsInAnUnknownListAreRefused() {
+    String reply = oilField(",'injectors':[{'name':'W','flowRate':{'value':6800,'unit':'Sm3/day'}}]", 0.0).toString();
+    assertTrue(reply.contains("injectors") && reply.contains("waterInjector"), reply);
   }
 }

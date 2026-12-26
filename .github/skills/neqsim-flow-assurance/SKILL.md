@@ -1,7 +1,7 @@
 ---
 name: neqsim-flow-assurance
 description: "Flow assurance patterns for NeqSim. USE WHEN: predicting hydrate, wax, asphaltene, CO2/H2S corrosion (NORSOK M-506), mineral scale and brine mixing, valve scale drift and remediation, sulfur S8 deposition, metal-loss screening, pipeline hydraulics, DNV-RP-F109/F105/F104/F110/F114 screening, water hammer, slug flow, thermal analysis or inhibitor dosing. Code patterns plus the governing standards for every threat."
-last_verified: "2026-12-24"
+last_verified: "2026-12-26"
 ---
 
 # Flow Assurance Analysis with NeqSim
@@ -193,6 +193,11 @@ Call `setHydrateCheck(true)`. Since 21 Nov 2026 `hydrateFormationTemperature()` 
 contain `water`. `HydrateRiskMapper` (and MCP `runFlowAssurance` `hydrateRiskMap`) now sets the
 flag itself and returns `RiskLevel.UNKNOWN` / `RESULT_NOT_AVAILABLE` with `failureReasons` when
 no equilibrium temperature exists — never treat an unavailable hydrate temperature as safe.
+
+MCP `runFlowAssurance` `CO2Corrosion` uses CO2 and H2S of the gas phase of `components` and needs
+`flowVelocity_m_s`. `CO2MoleFraction` and `H2SMoleFraction` replace the values of the gas phase.
+`pipelineCooldown` and `erosion` take density and heat capacity from `components`. Read `warnings`: it
+lists every assumed input. Servers up to 3.32.0 ignore `components` here and use 95 mol% CO2.
 
 ### Hydrate Equilibrium Curve (Multiple Pressures)
 

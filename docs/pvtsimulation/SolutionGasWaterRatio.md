@@ -21,6 +21,7 @@ statement.
 | Salinity | `setSalinity(double)` | mol NaCl per kg water |
 | Salinity with unit | `setSalinity(double, String)` | `molal`, `mol/kg`, `wt%`, `weight%`, `ppm`, or `mg/l` |
 | Calculation path | `setCalculationMethod` | enum or recognized method-name string |
+| Søreide–Whitson parameters | `setSoreideWhitsonParameterization` | default `BURGOYNE_NIELSEN_2026` |
 | Vector result | `getRsw()` | Sm³ gas per Sm³ water |
 | Indexed result | `getRsw(int)` | Sm³ gas per Sm³ water |
 
@@ -37,14 +38,32 @@ unless the selected model and input system have been independently qualified for
 
 | Method | Current implementation | Use boundary |
 | --- | --- | --- |
-| `MCCAIN` | Culberson–McKetta methane-in-water polynomial plus the implemented McCain salinity correction | The source gas composition is ignored. Use only as a methane/brine correlation screen inside its documented source range. |
-| `SOREIDE_WHITSON` | Builds a new `SystemSoreideWhitson`, normalizes non-water source components, adds excess water and NaCl, applies mixing rule 11, and performs a multiphase TP flash | Requires a meaningful positive source-gas inventory. A caught flash exception returns zero. |
+| `MCCAIN` | Culberson–McKetta methane-in-water polynomial plus the implemented McCain salinity correction | The correlation requires at least 80 mol% methane in the dry gas. Once that check passes, it treats the gas as methane. |
+| `SOREIDE_WHITSON` | Builds a new `SystemSoreideWhitson` with the 2026 parameters, adds the dry source gas in excess, water and NaCl, applies mixing rule 11, and performs a multiphase TP flash | Requires a positive source-gas inventory. Flash exceptions propagate. |
 | `ELECTROLYTE_CPA` | Uses `SystemSrkCPAstatoil` at zero salinity or `SystemElectrolyteCPAstatoil` with explicit Na⁺/Cl⁻ at positive salinity, applies mixing rule 10, and performs a multiphase TP flash | Model availability is not evidence of accuracy for every gas, salt, temperature, or pressure. Flash exceptions propagate. |
 
 The EoS-based paths identify an aqueous phase by phase type or, as a fallback, by water mole
-fraction above 0.5. They return zero when no aqueous phase or no dissolved non-water gas is found.
-For Søreide–Whitson, zero can also mean that the caught TP flash failed. A returned zero is therefore
-not distinguishable from a physical zero without independent phase and convergence diagnostics.
+fraction above 0.5. A missing water-rich phase or invalid aqueous composition raises an error.
+A valid aqueous phase with no dissolved gas gives zero. Both methods normalize the dry gas inventory
+before adding the specified water and salt. Temperature and pressure must be finite and positive.
+Salinity must be finite and nonnegative, with mass percentages strictly below 100.
+
+Dissolved methane compared with PHREEQC (`phreeqc.dat`), in Sm³/Sm³:
+
+| State | Salt, mol/kg | PHREEQC | `MCCAIN` | `SOREIDE_WHITSON` | `ELECTROLYTE_CPA` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 25 °C, 50 bara | 0 | 1.54 | 1.55 | 1.41 | 1.49 |
+| 25 °C, 50 bara | 1 | 1.22 | 1.14 | 1.04 | 1.40 |
+| 25 °C, 50 bara | 4 | 0.61 | 0.54 | 0.41 | 1.13 |
+| 71.1 °C, 100 bara | 0 | 1.78 | 1.59 | 1.67 | 1.70 |
+| 71.1 °C, 100 bara | 1 | 1.41 | 1.24 | 1.29 | 1.58 |
+| 71.1 °C, 100 bara | 4 | 0.71 | 0.67 | 0.58 | 1.32 |
+| 100 °C, 200 bara | 0 | 3.11 | 2.68 | 2.85 | 2.61 |
+| 100 °C, 200 bara | 1 | 2.47 | 2.13 | 2.20 | 2.41 |
+| 100 °C, 200 bara | 4 | 1.24 | 1.21 | 0.99 | 1.99 |
+
+The salt effect of electrolyte CPA is too weak. Prefer the other two methods for methane in salt water.
+At 4 mol/kg the 2026 parameters are 18 to 33 % below the reference.
 
 The class defaults to `ELECTROLYTE_CPA`. Select the method explicitly in auditable workflows.
 
@@ -123,9 +142,9 @@ The implementation converts kelvin to degrees Fahrenheit and bara to psia, then 
 
 $$R_{sw,mathrm{pure}}=A(T_F)+B(T_F)P_{mathrm{psia}}+C(T_F)P_{mathrm{psia}}^2$$
 
-and applies
+and applies the salinity correction of McCain, with $C_s=0.0840655\,T_F^{-0.285854}$ and $S$ in wt% NaCl:
 
-$$R_{sw,mathrm{brine}}=R_{sw,mathrm{pure}}10^{-C_s(T_F,P_{mathrm{psia}})S_{mathrm{wt%}}}$$
+$$R_{sw,mathrm{brine}}=R_{sw,mathrm{pure}}10^{-C_s(T_F)S_{mathrm{wt%}}}$$
 
 before multiplying the scf/STB result by 0.178108 to report Sm³/Sm³. The class source documents
 the methane-correlation range as 60–350 °F and up to 10,000 psia. That source boundary is not a

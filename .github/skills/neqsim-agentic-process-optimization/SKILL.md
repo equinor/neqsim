@@ -1,8 +1,8 @@
 ---
 name: neqsim-agentic-process-optimization
-version: "1.0.0"
+version: "1.0.1"
 description: "Agentic closed-loop optimization of large multi-area NeqSim ProcessModel plants with convergence gating and equipment introspection. USE WHEN: an agent must optimize a live full-plant flowsheet (setpoints, compressor pressures, heater temperatures, routing fractions) across years/scenarios with surge/RVP/spec constraints and per-trial feasibility gating. Covers getAdjustableParameters, runUntilConverged, RunStatus, getOperatingPoint surge margins, RVP, copy() sweeps."
-last_verified: "2026-12-22"
+last_verified: "2026-12-26"
 requires:
   java_packages:
     - neqsim.process.automation
@@ -179,9 +179,10 @@ def apply_setpoints(plant, sp):
     # convergence happens in converge() via runUntilConverged
 ```
 
-If addresses are uncertain, self-heal: `auto.setVariableValueSafe(addr, val, unit)`
-returns JSON with an auto-corrected address instead of throwing. Use
-`auto.validateAddress(addr)` (returns `None` when valid) as a pre-flight check.
+If addresses are uncertain, use `auto.validateAddress(addr)` (returns `None` when the unit
+and port exist) as a pre-flight check. `auto.setVariableValueSafe(addr, val, unit)` returns JSON
+with suggestions instead of throwing. It corrects case and spaces only; a similar name is never
+used, because HP and LP compressor or 23-KA-001 and 23-KA-003 are different equipment.
 
 When the plant is built imperatively (handles in Python scope), it is equally
 valid to set levers directly on the unit and let `converge()` settle them:
@@ -427,6 +428,8 @@ one side-effect-free snapshot:
   `maxUtilization`, `limitingConstraint`, `feasible`, `power_kW`, and a plant
   `bottleneck` + `anyOverloaded`. Drive the search with `ProcessAutomation.evaluate()`
   or `AgenticProcessOptimizer`.
+  `evaluate()` gives `feasible: false` with `limitsExceeded` for a compressor in surge, past choke or outside
+  the speeds of its map. Versions up to 3.32.0 call such points feasible, so check the surge distance there.
 
 **Native max-throughput-at-capacity (one call, both ProcessSystem and ProcessModel).**
 `ProcessAutomation.findMaxThroughputJson(feedAddresses, minRate, maxRate, rateUnit,

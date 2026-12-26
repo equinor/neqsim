@@ -43,7 +43,7 @@ def test_front_matter_and_markers():
             assert marker and marker.strip() in (
                 "run",
                 "parse",
-            ), "unmarked %s block: %s" % (lang, code[:60])
+            ), f"unmarked {lang} block: {code[:60]}"
 
 
 def test_documented_commands_use_existing_options():
@@ -64,7 +64,8 @@ def test_run_blocks_execute(monkeypatch):
     monkeypatch.chdir(REPO)
     for marker, lang, code in blocks():
         if (marker or "").strip() == "run" and lang == "python":
-            exec(compile(code, "<doc-snippet>", "exec"), {"__name__": "__doc__"})
+            # The code comes from the documentation page of this repository.
+            exec(compile(code, "<doc-snippet>", "exec"), {"__name__": "__doc__"})  # noqa: S102
 
 
 def test_relative_links_resolve():
@@ -94,3 +95,21 @@ def test_documented_output_layout_matches_the_code():
         "validation_report",
     ):
         assert token in src, token
+
+
+def test_documented_case_pressure_per_well_is_accepted_by_the_example():
+    import surf_spec
+    import yaml
+
+    spec = yaml.safe_load(Path(surf_study.DEMO_SPEC).read_text(encoding="utf-8"))
+    documented = [
+        case
+        for _marker, lang, code in blocks()
+        if lang == "yaml"
+        for case in yaml.safe_load(code)["cases"]
+    ]
+    assert documented
+    for update in documented:
+        next(c for c in spec["cases"] if c["id"] == update["id"]).update(update)
+    findings, _model = surf_spec.check_spec(spec)
+    assert not [f for f in findings if f["level"] == "error"], findings

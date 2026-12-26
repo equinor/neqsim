@@ -387,6 +387,10 @@ public class SubseaProductionSystemTest {
       }
     }
     assertEquals(2, pricedManifoldCount);
+    assertEquals(2, clustered.getFlowlines().size());
+    assertEquals(20000.0, clustered.getFlowlines().get(0).getPipeline().getLength(), 1.0e-6);
+    assertEquals(clustered.getWells().get(0).getInletStream().getPressure("bara"),
+        clustered.getTrees().get(0).getInletStream().getPressure("bara"), 1.0e-9);
 
     SubseaProductionSystem direct = new SubseaProductionSystem("Direct tiebacks");
     direct.setArchitecture(SubseaArchitecture.DIRECT_TIEBACK).setWaterDepthM(300.0).setTiebackDistanceKm(20.0)

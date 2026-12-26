@@ -139,11 +139,34 @@ class EquilibriumSelectedSolidReleaseModelTest extends neqsim.NeqSimTest {
     }
   }
 
-  /** Verifies that retained entropy and carrier-root gaps expose no numeric payload. */
+  /**
+   * A mixture close to pure CO2 ends close to the sublimation point of CO2, 194.7 K at 1.013 bara, and the solid
+   * fraction changes little with composition.
+   */
   @Test
-  void discontinuousOrUnclosedSolidRootsFailClosed() {
+  void co2RichReleasesEndNearTheSublimationLine() {
+    ReleaseState nearlyPure = calculate(mixture(0.98), 1.01325e5).getStations().get(Station.AMBIENT_EXPANDED);
+    assertEquals(194.7, nearlyPure.getTemperatureK(), 1.0);
     for (double co2MoleFraction : new double[] {0.70, 0.90}) {
       ReleaseFlowResult result = calculate(mixture(co2MoleFraction), 1.5e5);
+      assertTrue(result.isUsable(), result.getDiagnostics().get(0).getMessage());
+      ReleaseState ambient = result.getStations().get(Station.AMBIENT_EXPANDED);
+      assertEquals(0.194, ambient.getPhaseMassFractions().get(PhaseType.SOLID.name()), 0.005);
+    }
+  }
+
+  /** An entropy inside a jump, here where a liquid appears next to gas and solid, gives no result. */
+  @Test
+  void discontinuousOrUnclosedSolidRootsFailClosed() {
+    for (double backPressurePa : new double[] {1.0e5, 2.0e5}) {
+      SystemInterface fluid = new SystemSrkEos(300.0, 60.0);
+      fluid.addComponent("ethane", 0.60);
+      fluid.addComponent("CO2", 0.40);
+      fluid.setMixingRule("classic");
+      if (backPressurePa < 1.5e5) {
+        fluid.setTemperature(260.0);
+      }
+      ReleaseFlowResult result = calculate(fluid, backPressurePa);
       Diagnostic diagnostic = result.getDiagnostics().get(0);
       String message = diagnostic.getMessage();
       assertEquals(ReleaseFlowResult.Status.INVALID, result.getStatus(), message);
@@ -151,13 +174,7 @@ class EquilibriumSelectedSolidReleaseModelTest extends neqsim.NeqSimTest {
       assertTrue(result.getStations().isEmpty());
       assertThrows(IllegalStateException.class, result::getMassFlowRateKgS);
       assertNull(result.getThroatSoundSpeedMs());
-
-      boolean entropyUnclosed = message
-          .startsWith("Selected-solid entropy solve did not satisfy its closure tolerance");
-      // Java 8 can reach the entropy residual check at 90 mol% before encountering a carrier-root rejection.
-      boolean carrierRootUnresolved = co2MoleFraction == 0.90
-          && message.equals("Single-fluid solid equilibrium is not bracketed on a gas or liquid carrier root");
-      assertTrue(entropyUnclosed || carrierRootUnresolved, () -> "CO2=" + co2MoleFraction + ": " + message);
+      assertTrue(message.startsWith("Selected-solid entropy solve did not satisfy its closure tolerance"), message);
     }
   }
 

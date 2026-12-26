@@ -77,6 +77,7 @@ import neqsim.process.equipment.pump.Pump;
 import neqsim.process.equipment.reactor.FurnaceBurner;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.equipment.subsea.SubseaBooster;
 import neqsim.process.equipment.util.Adjuster;
 import neqsim.process.equipment.util.Calculator;
 import neqsim.process.equipment.util.MultiVariableAdjuster;
@@ -2349,6 +2350,13 @@ public class ProcessSystem extends SimulationBaseClass {
     if (pending.isEmpty()) {
       return result;
     }
+    // A product with a tolerance is read after every pass, so the units that make it must run in every pass.
+    for (StreamInterface product : recycleController.getToleranceProducts()) {
+      ProcessNode producer = graph.getNode(findProducer(product));
+      if (producer != null && upstreamOfRecycle.add(producer)) {
+        pending.add(producer);
+      }
+    }
     for (ProcessEdge edge : graph.getEdges()) {
       if (edge.getEdgeType() != ProcessEdge.EdgeType.MATERIAL && edge.getEdgeType() != ProcessEdge.EdgeType.RECYCLE) {
         return result;
@@ -2369,6 +2377,71 @@ public class ProcessSystem extends SimulationBaseClass {
       }
     }
     return result;
+  }
+
+  /**
+   * Accepts the recycle loops when a product stream is close enough to its final flow.
+   *
+   * <p>
+   * Use it when small return streams need many passes that no longer change the product, for example "export oil within
+   * 1e-4". The remaining error is estimated from how fast the product flow changes shrink from pass to pass, so a
+   * slowly creeping loop is not accepted too early. The products then replace the flow, composition and temperature
+   * tolerances of each {@link Recycle}. Tolerances on pressure, selected components and aqueous tracers still apply.
+   * Products can be added for several streams; all of them must converge.
+   * </p>
+   *
+   * <p>
+   * Only the listed product flows and the overall mass balance are controlled. Set tolerances for all products that
+   * matter.
+   * </p>
+   *
+   * @param product an outlet stream of a unit in this process
+   * @param relativeTolerance accepted relative error of the product mass flow, for example 1e-4
+   * @throws IllegalArgumentException if no unit in this process has the stream as outlet, or if the tolerance is not
+   * between 0 and 1
+   */
+  public void setRecycleProductTolerance(StreamInterface product, double relativeTolerance) {
+    if (findProducer(product) == null) {
+      throw new IllegalArgumentException("Product tolerance needs an outlet stream of a unit in process " + getName());
+    }
+    recycleController.setProductTolerance(product, relativeTolerance);
+    cachedHybridPlan = null;
+  }
+
+  /** Removes all product tolerances, so that the tolerances of each {@link Recycle} decide the convergence again. */
+  public void clearRecycleProductTolerances() {
+    recycleController.clearProductTolerances();
+    cachedHybridPlan = null;
+  }
+
+  /**
+   * Finds the unit that has a stream as outlet.
+   *
+   * @param stream the stream to look for, compared by identity
+   * @return the unit, or null if no unit in this process produces the stream
+   */
+  private ProcessEquipmentInterface findProducer(StreamInterface stream) {
+    for (ProcessEquipmentInterface unit : unitOperations) {
+      if (unit == stream) {
+        return unit;
+      }
+      for (StreamInterface outlet : unit.getOutletStreams()) {
+        if (outlet == stream) {
+          return unit;
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Checks whether a unit is solved. A recycle also counts as solved when the loops were accepted on the products.
+   *
+   * @param unit the unit to check
+   * @return true if the unit needs no more passes
+   */
+  private boolean isUnitSolved(ProcessEquipmentInterface unit) {
+    return unit.solved() || (unit instanceof Recycle && recycleController.isConvergedOnProducts());
   }
 
   /**
@@ -2673,6 +2746,7 @@ public class ProcessSystem extends SimulationBaseClass {
           recycleController.runSimultaneousAcceleration();
         }
 
+        recycleController.recordProductFlows();
         if (!recycleController.solvedAll() || recycleController.hasHigherPriorityLevel()) {
           isConverged = false;
         }
@@ -3545,7 +3619,7 @@ public class ProcessSystem extends SimulationBaseClass {
       // Active states were prepared before dispatch. Reuse them here instead of
       // calling solved(), which would repeat the locked-inactive scan.
       for (ProcessEquipmentInterface unit : unitOperations) {
-        if (unit.isActive() && !unit.solved()) {
+        if (unit.isActive() && !isUnitSolved(unit)) {
           converged = false;
           break;
         }
@@ -3922,6 +3996,7 @@ public class ProcessSystem extends SimulationBaseClass {
           }
         }
       }
+      recycleController.recordProductFlows();
       if (!recycleController.solvedAll() || recycleController.hasHigherPriorityLevel()) {
         isConverged = false;
       }
@@ -5348,6 +5423,7 @@ public class ProcessSystem extends SimulationBaseClass {
       }
 
       // Check convergence
+      recycleController.recordProductFlows();
       if (!recycleController.solvedAll() || recycleController.hasHigherPriorityLevel()) {
         isConverged = false;
       }
@@ -6181,7 +6257,7 @@ public class ProcessSystem extends SimulationBaseClass {
         if (logger.isDebugEnabled()) {
           logger.debug("unit " + unit.getName() + " solved: " + unit.solved());
         }
-        if (!unit.solved()) {
+        if (!isUnitSolved(unit)) {
           return false;
         }
       }
@@ -6204,7 +6280,7 @@ public class ProcessSystem extends SimulationBaseClass {
   public List<String> getOpenRecycles() {
     List<String> names = new ArrayList<String>();
     for (ProcessEquipmentInterface unit : unitOperations) {
-      if (unit instanceof Recycle && !unit.isLockedInactive() && unit.isActive() && !unit.solved()) {
+      if (unit instanceof Recycle && !unit.isLockedInactive() && unit.isActive() && !isUnitSolved(unit)) {
         names.add(unit.getName());
       }
     }
@@ -7918,6 +7994,8 @@ public class ProcessSystem extends SimulationBaseClass {
         power += ((neqsim.process.equipment.compressor.MinimumFlowSpill) unitOp).getPower("W");
       } else if (unitOp instanceof Pump) {
         power += ((Pump) unitOp).getPower();
+      } else if (unitOp instanceof SubseaBooster) {
+        power += ((SubseaBooster) unitOp).getPower();
       } else if (unitOp instanceof FieldWellNetworkProcessUnit) {
         power += ((FieldWellNetworkProcessUnit) unitOp).getPower("W");
       } else if (unitOp instanceof LoopedPipeNetwork) {
@@ -10635,6 +10713,9 @@ public class ProcessSystem extends SimulationBaseClass {
       }
       if (unit instanceof neqsim.process.equipment.pump.Pump) {
         return Double.valueOf(((neqsim.process.equipment.pump.Pump) unit).getPower("kW"));
+      }
+      if (unit instanceof SubseaBooster) {
+        return Double.valueOf(((SubseaBooster) unit).getPower("kW"));
       }
     } catch (Exception e) {
       return null;

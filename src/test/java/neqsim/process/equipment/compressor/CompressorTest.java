@@ -695,4 +695,49 @@ class CompressorTest extends neqsim.NeqSimTest {
     Assertions.assertTrue(sawExtrapolated, "Expected at least one extrapolated point in the sweep");
     Assertions.assertTrue(sawInRange, "Expected at least one in-range point in the sweep");
   }
+
+  /**
+   * Compares the isentropic efficiency with liquid at the inlet with values from the calculated power in NeqSim-Colab
+   * issue 709. The getter gave 1.0 before.
+   *
+   * @param liquidOutlet true for only liquid, false for gas with 33 mass% liquid
+   * @param expected expected efficiency
+   */
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({"false, 0.773", "true, 0.804"})
+  void isentropicEfficiencyWithLiquidAtTheInlet(boolean liquidOutlet, double expected) {
+    SystemSrkEos fluid = new SystemSrkEos(313.15, 70.0);
+    fluid.addComponent("methane", 0.85);
+    fluid.addComponent("propane", 0.08);
+    fluid.addComponent("n-heptane", 0.07);
+    fluid.setMixingRule("classic");
+    Stream feed = new Stream("feed", fluid);
+    feed.setFlowRate(100000.0, "kg/hr");
+    feed.run();
+    neqsim.process.equipment.separator.Separator scrubber = new neqsim.process.equipment.separator.Separator("scrubber",
+        feed);
+    scrubber.run();
+    Compressor compressor = new Compressor("wet", liquidOutlet ? scrubber.getLiquidOutStream() : feed);
+    compressor.setOutletPressure(120.0, "bara");
+    compressor.setUsePolytropicCalc(true);
+    compressor.setPolytropicEfficiency(0.78);
+    compressor.run();
+    assertEquals(expected, compressor.getIsentropicEfficiency(), 0.003);
+  }
+
+  /** A refused outlet pressure must not change the next calculation (NeqSim-Colab issue 715). */
+  @Test
+  void refusedOutletPressureDoesNotChangeTheNextRun() {
+    processOps.run();
+    double power = compressor1.getPower();
+    double temperature = compressor1.getOutletStream().getTemperature();
+    for (double refused : new double[] {-5.0, Double.NaN}) {
+      compressor1.setOutletPressure(refused);
+      Assertions.assertThrows(RuntimeException.class, compressor1::run);
+      compressor1.setOutletPressure(pressure_Out);
+      processOps.run();
+      assertEquals(power, compressor1.getPower(), 1e-9 * power);
+      assertEquals(temperature, compressor1.getOutletStream().getTemperature(), 1e-9);
+    }
+  }
 }

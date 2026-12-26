@@ -24,6 +24,35 @@ import neqsim.thermo.system.SystemSrkEos;
  * @version 1.0
  */
 class OilVapourPressureWaterBasisTest extends NeqSimTest {
+  /** Fluid that fails during one of the two initial trial flashes. */
+  private static final class InterruptedTrial extends SystemSrkEos {
+    private static final long serialVersionUID = 1000L;
+    private double failedPressure;
+
+    /** {@inheritDoc} */
+    @Override
+    public void init(int level) {
+      if (failedPressure > 0.0 && Math.abs(getPressure() - failedPressure) < 1.0e-9) {
+        throw new IllegalStateException("Trial flash unavailable");
+      }
+      super.init(level);
+    }
+  }
+
+  /** Neither side of a failed bracket may be interpreted as a measured gas fraction. */
+  @Test
+  void unavailableTrialCannotEstablishVaporPressure() {
+    InterruptedTrial fluid = new InterruptedTrial();
+    fluid.addComponent("propane", 1.0);
+    fluid.setMixingRule("classic");
+    double estimate = 10.0;
+    assertTrue(Double.isFinite(VaporPressureSolver.pressureAtGasVolumeFraction(fluid, 300.0, estimate, 0.8)));
+    for (double multiplier : new double[] {1.01, 0.95}) {
+      fluid.failedPressure = multiplier * estimate;
+      assertTrue(Double.isNaN(VaporPressureSolver.pressureAtGasVolumeFraction(fluid, 300.0, estimate, 0.8)));
+    }
+  }
+
   /** Verifies the documented partial-pressure arithmetic using rounded external inputs in bar. */
   @Test
   void waterContributionIsScaledForRvpeButNotForTvp() {
@@ -116,10 +145,9 @@ class OilVapourPressureWaterBasisTest extends NeqSimTest {
         1.0e-6);
     assertNotEquals(wetStandard.getRvpResult().getValue(), dryStandard.getRvpResult().getValue(), 1.0e-6);
     wetWorking.initPhysicalProperties("density");
-    // At 10 mol% water this fixture returns oil/aqueous, not a valid gas/liquid VPCR4 state.
-    // Keep this rejection visible: a positive structured result is not a convergence certificate.
-    assertFalse(wetWorking.hasPhaseType("gas"));
-    assertNotEquals(0.8, wetWorking.getCorrectedVolumeFraction(0), 1.0e-6);
+    // With free water, the gas has 80 % of the volume of gas, oil and water
+    assertTrue(wetWorking.hasPhaseType("gas"));
+    assertEquals(0.8, wetWorking.getPhase("gas").getCorrectedVolume() / wetWorking.getCorrectedVolume(), 1.0e-4);
     dry.initPhysicalProperties("density");
     assertTrue(dry.hasPhaseType("gas") && dry.hasPhaseType("oil"));
     assertEquals(0.8, dry.getCorrectedVolumeFraction(0), 1.0e-6);
@@ -155,7 +183,8 @@ class OilVapourPressureWaterBasisTest extends NeqSimTest {
       assertTrue(oil.hasPhaseType("gas") && oil.hasPhaseType("oil"));
       oil.initPhysicalProperties("density");
       assertEquals(0.8, oil.getCorrectedVolumeFraction(0), 1.0e-6);
-      assertEquals(4.0, oil.getCorrectedVolumeFraction(0) / oil.getCorrectedVolumeFraction(1), 3.0e-5);
+      // At 1 mol% water a trace of free water is part of the liquid
+      assertEquals(4.0, oil.getCorrectedVolumeFraction(0) / (1.0 - oil.getCorrectedVolumeFraction(0)), 3.0e-5);
     }
   }
 

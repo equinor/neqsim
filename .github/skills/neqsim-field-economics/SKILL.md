@@ -1,7 +1,7 @@
 ---
 name: neqsim-field-economics
 description: "Oil & gas field economics, NPV, IRR, cash flow, and fiscal regime modeling with NeqSim. USE WHEN: calculating project economics (NPV, IRR, payback), evaluating tax regimes (Norwegian NCS, UK, generic), building cost estimates (CAPEX/OPEX), or running Monte Carlo sensitivity analysis on economic outcomes."
-last_verified: "2026-12-24"
+last_verified: "2026-12-26"
 ---
 
 # NeqSim Field Economics Skill
@@ -136,44 +136,35 @@ double irr = dcf.calculateIRR(cashFlows);
 
 ### Norwegian Continental Shelf (NCS)
 
-The Norwegian petroleum tax regime has three key components:
+`CashFlowEngine("NO")` uses the rules from income year 2022:
 
 | Component | Rate | Base |
 |-----------|------|------|
-| Corporate tax | 22% | Revenue - OPEX - Depreciation |
-| Special petroleum tax | 56% | Revenue - OPEX - Depreciation - Uplift |
+| Corporate tax | 22% | Revenue - OPEX - depreciation (6 years, straight line), losses carried forward |
+| Special petroleum tax | 71.8% | Revenue - OPEX - CAPEX - calculated corporate tax |
 | **Total marginal rate** | **78%** | — |
 
-Additional features:
-- **Uplift**: 5.5% of investment per year for 4 years (deductible only against special tax)
-- **Depreciation**: 6-year straight-line for offshore investments
-- **Loss carry-forward**: Losses can be carried forward indefinitely (with interest)
-- **Exploration refund**: 78% of exploration costs refunded
+The tax value of a loss in the special tax is paid out the year after. The delay has a large effect on NPV: 36.9 MUSD with
+one year and 142.9 MUSD without delay in the example `norwegian-ncs` (separate cash flow in Python, 2026-12-26). State the
+delay in the report. Set it with `FiscalParameters.builder(...).cashFlowResourceTax(delayYears)`.
 
-```java
-NorwegianTaxModel taxModel = new NorwegianTaxModel();
-// Automatically applied when CashFlowEngine("NO") is used
+`NO-PRE2022` and `NorwegianTaxModel` have the rules before 2022: 56% special tax, 6 years of depreciation, uplift of 5.5%
+for 4 years, losses carried forward. Results from NeqSim 3.32.0 and older used these rules for `NO`. The temporary rules
+with uplift for plans submitted before 2023 are not included.
 
-// Direct tax calculation
-TaxResult tax = taxModel.calculateTax(
-    grossRevenue,    // NOK
-    opex,            // NOK
-    depreciation,    // NOK
-    uplift           // NOK
-);
-double corporateTax = tax.getCorporateTax();
-double specialTax = tax.getSpecialTax();
-double totalTax = tax.getTotalTax();
-double effectiveRate = tax.getEffectiveRate();
-```
+`FiscalParameters.norwegianCashFlowTax2022()` is a simpler form, where both taxes use the net cash flow and are refunded
+in the same year, so after-tax cash flow is 22 % of pre-tax. It gives a higher NPV than the act.
 
-**Regime gotcha (verified in task 2026-10-09 Havis screening):** the registry `"NO"` model is the
-pre-2022 uplift regime (6-year depreciation, uplift, loss carry-forward). Projects approved under
-the current 2022 cash-flow tax (78 % on net cash flow, immediate expensing, immediate loss refund,
-so after-tax cash flow = 22 % of pre-tax) must use
-`new GenericTaxModel(FiscalParameters.norwegianCashFlowTax2022())` (`lossRefund(true)`, IMMEDIATE
-depreciation). `CashFlowEngine` discounts at year end; state the convention (mid-year raises NPV by
-about half a year of discounting) or discount outside the engine.
+`CashFlowEngine` discounts at year end; state the convention (mid-year raises NPV by about half a year of discounting).
+
+### Royalty and production sharing
+
+`CashFlowEngine` takes royalty and the State share of profit oil out of the cash flow (`AnnualCashFlow.getRoyalty()`,
+`getStateProfitShare()`; `royalty_Musd` and `stateProfitShare_Musd` in `runFieldEconomics`). NeqSim 3.32.0 and older did
+not, so NPV was far too high outside Norway and the UK. State participation is not calculated.
+
+`runFieldEconomics` lists the defaults it used in `assumptions`, for example tariffs of 2.0 USD/bbl and 0.02 USD/Sm3, and
+4 % of CAPEX in OPEX from the first year. Set `opex.startYear` when the investment comes before production.
 
 ### UK Continental Shelf (UKCS)
 
@@ -271,17 +262,21 @@ Map<String, double[]> tornado = sensitivity.runTornado();
 ### Monte Carlo
 
 ```java
-MonteCarloRunner mc = new MonteCarloRunner(engine);
-mc.addTriangularInput("oilPrice", 50.0, 70.0, 90.0);
-mc.addTriangularInput("capex", 4000.0, 5000.0, 7000.0);
-mc.addTriangularInput("recoveryFactor", 0.45, 0.55, 0.65);
+MonteCarloRunner mc = new MonteCarloRunner(engine, 42);   // project and random seed
+mc.addTriangular("oilPrice", 50.0, 70.0, 90.0);           // USD/bbl
+mc.addTriangular("capex", 400.0, 500.0, 700.0);           // total in MUSD, the years stay as they are
+mc.addTriangular("productionFactor", 0.8, 1.0, 1.2);      // factor for all years
+mc.setIterations(1000);
+mc.run();
 
-MonteCarloResult result = mc.run(1000);
-double p10 = result.getPercentile(10);
-double p50 = result.getPercentile(50);
-double p90 = result.getPercentile(90);
-double probNegative = result.getProbabilityBelow(0.0);
+double p10 = mc.getP10("npv");                            // low case
+double p50 = mc.getP50("npv");
+double p90 = mc.getP90("npv");                            // high case
+double probabilityOfLoss = 1.0 - mc.getProbabilityPositiveNpv();
 ```
+
+Other names are `gasPrice`, `nglPrice`, `fixedOpex`, `variableOpex` and `opexPercentOfCapex`. An unknown name is an
+error. Use `productionFactor` for an uncertain recovery factor. The project is not changed by the run.
 
 ---
 
@@ -289,11 +284,11 @@ double probNegative = result.getProbabilityBelow(0.0);
 
 ```java
 // Breakeven oil price (NPV = 0)
-double breakevenPrice = engine.calculateBreakevenPrice(0.0);
+double breakevenPrice = engine.calculateBreakevenOilPrice(0.08);
 
 // Breakeven at different discount rates
 for (double rate : new double[]{0.05, 0.08, 0.10, 0.12}) {
-    double be = engine.calculateBreakevenPrice(rate);
+    double be = engine.calculateBreakevenOilPrice(rate);   // NaN when no price gives NPV = 0
     System.out.println("Breakeven at " + (rate*100) + "%: " + be + " USD/bbl");
 }
 ```
@@ -361,7 +356,6 @@ double decomCost = decom.estimate();  // MUSD
 | Using nominal discount rate with real cash flows | Wrong NPV | Be consistent: real-real or nominal-nominal |
 | Ignoring decommissioning | Missing 10-30% lifecycle cost | Always include ABEX in project economics |
 | Oil price in wrong currency | Wrong revenue | NOK on NCS, USD internationally; use consistent FX |
-| `runFieldEconomics`/`FiscalRegime` `NO` is the pre-2022 uplift model | A post-2022 NCS project (22 % ordinary, 56 % special tax on cash flow, immediate expensing, refunded losses) gave NPV 0.09 vs 6.3 MUSD in a cross-check (NIP-1, BRP South Breidablikk) | For post-2022 NCS incremental projects build the annual cash flow yourself (7 % real, 6-year straight-line ordinary depreciation, special tax on cash flow) and use NeqSim only as a cross-check; state the regime used |
 
 ---
 

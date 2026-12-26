@@ -174,6 +174,12 @@ public final class FiscalParameters implements Serializable {
    */
   private final boolean lossRefund;
 
+  /** Whether the resource tax is a cash-flow tax, see {@link Builder#cashFlowResourceTax(int)}. */
+  private final boolean cashFlowResourceTax;
+
+  /** Years from a loss in the cash-flow resource tax until its tax value is paid out. */
+  private final int refundDelayYears;
+
   /** Whether losses can be carried back. */
   private final boolean lossCarryBack;
 
@@ -240,6 +246,8 @@ public final class FiscalParameters implements Serializable {
     this.lossCarryForwardYears = builder.lossCarryForwardYears;
     this.lossCarryForwardInterest = builder.lossCarryForwardInterest;
     this.lossRefund = builder.lossRefund;
+    this.cashFlowResourceTax = builder.cashFlowResourceTax;
+    this.refundDelayYears = builder.refundDelayYears;
     this.lossCarryBack = builder.lossCarryBack;
     this.lossCarryBackYears = builder.lossCarryBackYears;
     this.ringFenced = builder.ringFenced;
@@ -272,7 +280,7 @@ public final class FiscalParameters implements Serializable {
    * @return sum of corporate and resource tax rates
    */
   public double getTotalMarginalTaxRate() {
-    return corporateTaxRate + resourceTaxRate;
+    return corporateTaxRate + resourceTaxRate * (cashFlowResourceTax ? 1.0 - corporateTaxRate : 1.0);
   }
 
   /**
@@ -416,9 +424,29 @@ public final class FiscalParameters implements Serializable {
   }
 
   /**
-   * Creates the Norwegian petroleum cash-flow tax regime in force from 2022: 22 % corporate tax plus a 56 % special tax
-   * on the same net cash-flow base (78 % marginal rate in total), immediate expensing of investments, no uplift and
-   * immediate refund of negative tax bases.
+   * Whether the resource tax is a cash-flow tax: investments are deducted at once, corporate tax is deducted, and the
+   * tax value of a loss is paid out.
+   *
+   * @return true for a cash-flow resource tax
+   */
+  public boolean isCashFlowResourceTax() {
+    return cashFlowResourceTax;
+  }
+
+  /**
+   * Gets the time from a loss in the cash-flow resource tax until its tax value is paid out.
+   *
+   * @return delay in years, zero for the same year
+   */
+  public int getRefundDelayYears() {
+    return refundDelayYears;
+  }
+
+  /**
+   * Creates a simple form of the Norwegian petroleum tax from 2022, where both taxes use the net cash flow: 22 %
+   * corporate tax plus a 56 % special tax (78 % in total), immediate expensing of investments, no uplift and immediate
+   * refund of negative tax bases. The rules in the act are in the registry as "NO": corporate tax with 6 years of
+   * depreciation, 71.8 % special tax after calculated corporate tax, and a refund the year after.
    *
    * <p>
    * Because both taxes share one base, the after-tax cash flow equals 22 % of the pre-tax cash flow. CashFlowEngine
@@ -499,6 +527,8 @@ public final class FiscalParameters implements Serializable {
     private int lossCarryForwardYears = 0; // 0 = unlimited
     private double lossCarryForwardInterest = 0.0;
     private boolean lossRefund = false;
+    private boolean cashFlowResourceTax = false;
+    private int refundDelayYears = 0;
     private boolean lossCarryBack = false;
     private int lossCarryBackYears = 0;
     private boolean ringFenced = false;
@@ -630,6 +660,27 @@ public final class FiscalParameters implements Serializable {
      */
     public Builder lossRefund(boolean refund) {
       this.lossRefund = refund;
+      return this;
+    }
+
+    /**
+     * Makes the resource tax a cash-flow tax, as the Norwegian special petroleum tax from income year 2022.
+     *
+     * <p>
+     * Investments are deducted in the year they are made, the calculated corporate tax is deducted, and the tax value
+     * of a loss is paid out. The corporate tax keeps its own depreciation and loss carry-forward.
+     * </p>
+     *
+     * @param delayYears years from the loss until the payment, zero for the same year
+     * @return this builder
+     * @throws IllegalArgumentException if the delay is negative
+     */
+    public Builder cashFlowResourceTax(int delayYears) {
+      if (delayYears < 0) {
+        throw new IllegalArgumentException("Refund delay must be zero or higher, was " + delayYears);
+      }
+      this.cashFlowResourceTax = true;
+      this.refundDelayYears = delayYears;
       return this;
     }
 

@@ -1,7 +1,7 @@
 ---
 name: neqsim-vfp-lift-curves
 description: "Generate deliverable VFPPROD and VFPINJ lift curve tables (vertical lift performance, tubing performance, THP and BHP tables) for Eclipse and OPM Flow from calibrated well, flowline and topside models with NeqSim VfpTableBuilder, TubingVlpProvider, ForwardVlpProvider and EclipseVFPExporter. USE WHEN: a simulator needs lift curves, a VFP table is built from tubing, flowline or full-system models and validated by IPR x VFP, or an existing deck shows U-shaped BHP, extrapolation or a dry-gas jump."
-last_verified: "2026-12-25"
+last_verified: "2026-12-26"
 ---
 
 # VFP lift curves (VFPPROD / VFPINJ) for Eclipse and OPM Flow
@@ -90,10 +90,12 @@ exporter uses a placeholder correlation and logs a warning. The JSON face is `ne
 
 - **Gas and gas-condensate wells: `GRAY`** (`TubingVlpProvider` default). Beggs-Brill over-predicts lean-gas
   tubing pressure drop by about 2x in near-vertical flow (holdup of the order of 2x the no-slip value); NeqSim now
-  logs a warning for gas fraction above 0.97 and inclination above 30 degrees. Hagedorn-Brown, Hasan-Kabir and
-  Duns-Ros currently address phases by index and can fail on 20+ component fluids; test before use.
+  logs a warning for gas fraction above 0.97 and inclination above 30 degrees. All correlations read
+  gas and liquid by phase type, combine oil and water by volume, and give the same pressure when only one phase flows.
 - **Oil wells**: `HASAN_KABIR` or `BEGGS_BRILL_FLOW_MAP` (same regime map as `PipeBeggsAndBrills`). `BEGGS_BRILL` uses
-  segregated-flow holdup in every regime and over-predicted a synthetic live-oil well by 20 bar in 80. Either way, validated against test points; calibrate roughness and a liquid
+  segregated-flow holdup in every regime and over-predicted a synthetic live-oil well by 20 bar in 80. `HAGEDORN_BROWN`
+  uses the published chart fits and gave the lowest pressure of the correlations for a 2,500 m oil well (131 bara
+  without water and 182 with 58 wt% water; the others gave 144-163 and 193-207; no-slip column 121 and 177). Either way, validated against test points; calibrate roughness and a liquid
   holdup/friction multiplier on well tests, not on the VFP.
 - **Deviated wells**: give a survey (`md`, `tvd`, interval ID) instead of chained instances. Inclination follows from
   dTVD/dMD per interval; `TubingVlpProvider` temperature is linear in TVD between bottomhole and wellhead

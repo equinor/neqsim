@@ -298,7 +298,8 @@ FireProtectionDesign fireDesign = new FireProtectionDesign(vessel);
 
 ```java
 // For flashing liquids or two-phase flow:
-// Use omega method (API 520 Appendix D) or HNE-DS method
+// Area of a boiling mixture: ReliefValveSizing.calculateTwoPhaseReliefArea(...) (omega method). Areas from
+// NeqSim 3.32.0 and earlier are 2 to 15 times too small. Not for liquid below its boiling point.
 // NeqSim provides thermodynamic properties at each isentropic condition
 
 // Calculate isentropic flash at back-pressure

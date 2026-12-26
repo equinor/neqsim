@@ -1,8 +1,8 @@
 ---
 name: neqsim-hazid-fmea-eta-fta
-version: "1.1.0"
+version: "1.1.1"
 description: "Structured hazard identification - IEC 61882 HAZOP worksheets with deviation-to-NeqSim-calculator mapping, FMEA with RPN scoring, event trees, fault trees with beta-factor common cause and minimal cut sets, escalation (domino) screening. USE WHEN: a task needs systematic hazard identification, quantified HAZOP/HAZID deviations, top-event decomposition or domino analysis. Anchors on neqsim.process.safety.hazid, .risk.eta, .risk.fta and .escalation."
-last_verified: "2026-06-24"
+last_verified: "2026-12-26"
 requires:
   java_packages:
     - neqsim.process.safety.hazid
@@ -172,7 +172,7 @@ import neqsim.process.safety.hazid.MahCatalogue;
 import neqsim.process.safety.hazid.MahBowTieBuilder;
 import neqsim.process.safety.risk.bowtie.BowTieModel;
 
-// One call builds a complete bow-tie with default threat freq + barrier PFD
+// One call builds a bow-tie skeleton. Frequencies, PFD values and severities are placeholders.
 BowTieModel bt = MahBowTieBuilder.build(MahType.TOPSIDE_HYDROCARBON_RELEASE);
 bt.getThreats();        // ≥ 4 standard threats
 bt.getConsequences();   // ≥ 3 standard consequences
@@ -188,9 +188,10 @@ MahCatalogue.barriersFor(MahType.TOXIC_RELEASE);
 `RISER_LEAK`, `WELL_BLOWOUT`, `STRUCTURAL_COLLAPSE`, `DROPPED_OBJECT`,
 `HELICOPTER_LOSS`, `SHIP_COLLISION`, `FIRE_EXPLOSION`, `TOXIC_RELEASE`,
 `LOSS_OF_BUOYANCY`, `EXTREME_WEATHER`. Defaults exposed as
-`MahBowTieBuilder.DEFAULT_THREAT_FREQUENCY` and `DEFAULT_BARRIER_PFD`. Quantify
-the assembled `BowTieModel` with the bow-tie analyzer (see
-`neqsim-process-safety`). Verified by `MahBowTieBuilderTest`.
+`MahBowTieBuilder.DEFAULT_THREAT_FREQUENCY` and `DEFAULT_BARRIER_PFD`.
+`calculateRisk()` gives NaN until every placeholder is replaced with `setFrequency`
+and `setPfd`. Link each barrier to the threats or consequences it acts on before
+you quantify the model (see `neqsim-process-safety`). Verified by `MahBowTieBuilderTest`.
 
 ## Method 7 — EI AVIFF Flow-Induced-Vibration Screening
 
@@ -271,6 +272,11 @@ collapse (`VacuumCollapseAnalyzer`), pump deadhead / min-flow
 (`PumpDeadheadAnalyzer`), settle-out and gas blow-by
 (`SettleOutPressureAnalyzer`, `GasBlowbyAnalyzer`), and runaway reaction
 (`RunawayReactionAnalyzer`). Verified by `HazopConsequenceAutoPopulatorTest`.
+
+For settle-out, give the gas with `setGas`. Use `getRatingCheckPressureBara()` for the pressure rating (gas heated again
+by the steel) and `getSettleOutTemperatureK()` for low temperature (right after the trip). Without a gas the
+temperature is only an average, which can be 40 °C too high at a large pressure ratio. Guide:
+`docs/safety/settle_out_pressure.md`.
 
 ## Workflow — From STID to Simulation-backed HAZOP
 

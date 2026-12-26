@@ -166,18 +166,19 @@ public final class OverpressureProtectionStudy implements Serializable {
     ReliefValveSizing.PSVSizingResult sizing = null;
     double requiredAreaM2 = Double.NaN;
     double requiredAreaIn2 = Double.NaN;
-    String recommendedOrifice = null;
-    double selectedAreaIn2 = Double.NaN;
+    ReliefValveSizing.OrificeSelection selection;
 
     if (governing.getPhase() == ReliefPhase.VAPOUR) {
       double temperatureK = governing.getReliefTemperatureK();
       sizing = ReliefValveSizing.calculateRequiredArea(governing.getReliefRateKgPerS(), setPressurePa,
           overpressureFraction, backPressurePa, temperatureK, governing.getMolarMassKgPerMol(),
           governing.getCompressibility(), governing.getSpecificHeatRatio(), false, false);
+      // The protected item gives the total back pressure only, so the built-up part is not known here.
+      warnings.addAll(ReliefValveSizing.backPressureWarnings(setPressurePa, overpressureFraction, backPressurePa,
+          Double.NaN, false, false));
       requiredAreaM2 = sizing.getRequiredArea();
       requiredAreaIn2 = sizing.getRequiredAreaIn2();
-      recommendedOrifice = sizing.getRecommendedOrifice();
-      selectedAreaIn2 = sizing.getSelectedAreaIn2();
+      selection = sizing.getOrificeSelection();
     } else if (governing.getPhase() == ReliefPhase.LIQUID) {
       double density = positive(governing.getDensityKgPerM3()) ? governing.getDensityKgPerM3()
           : governing.getLiquidDensityKgPerM3();
@@ -187,8 +188,7 @@ public final class OverpressureProtectionStudy implements Serializable {
           density, setPressurePa, overpressureFraction, backPressurePa, viscosity, false);
       requiredAreaM2 = liquidSizing.getRequiredAreaM2();
       requiredAreaIn2 = liquidSizing.getRequiredAreaIn2();
-      recommendedOrifice = liquidSizing.getRecommendedOrifice();
-      selectedAreaIn2 = liquidSizing.getSelectedAreaIn2();
+      selection = liquidSizing.getOrificeSelection();
     } else {
       // TWO_PHASE governing case sized with the Leung omega method (API 520 Appendix D).
       double temperatureK = governing.getReliefTemperatureK();
@@ -197,25 +197,16 @@ public final class OverpressureProtectionStudy implements Serializable {
           governing.getGasDensityKgPerM3(), governing.getLiquidDensityKgPerM3(), governing.getLatentHeatJPerKg(),
           governing.getLiquidHeatCapacityJPerKgK());
       requiredAreaIn2 = requiredAreaM2 / 6.4516e-4;
-      selectedAreaIn2 = ReliefValveSizing.STANDARD_ORIFICE_AREAS_IN2[ReliefValveSizing.STANDARD_ORIFICE_AREAS_IN2.length
-          - 1];
-      recommendedOrifice = ReliefValveSizing.STANDARD_ORIFICE_LETTERS[ReliefValveSizing.STANDARD_ORIFICE_LETTERS.length
-          - 1];
-      for (int i = 0; i < ReliefValveSizing.STANDARD_ORIFICE_AREAS_IN2.length; i++) {
-        if (ReliefValveSizing.STANDARD_ORIFICE_AREAS_IN2[i] >= requiredAreaIn2) {
-          recommendedOrifice = ReliefValveSizing.STANDARD_ORIFICE_LETTERS[i];
-          selectedAreaIn2 = ReliefValveSizing.STANDARD_ORIFICE_AREAS_IN2[i];
-          break;
-        }
-      }
+      selection = ReliefValveSizing.selectOrifices(requiredAreaIn2);
     }
 
-    boolean capacityAdequate = positive(requiredAreaIn2) && selectedAreaIn2 >= requiredAreaIn2;
-    double selectedCapacity = positive(requiredAreaIn2)
-        ? governing.getReliefRateKgPerS() * (selectedAreaIn2 / requiredAreaIn2)
-        : Double.NaN;
+    // Orifice, area and capacity describe one valve. The study does not accept several valves by itself, because their
+    // set pressures and accumulation basis have to be decided first.
+    boolean capacityAdequate = selection.isSingleOrificeAdequate();
+    double selectedCapacity = selection.massFlowCapacityPerValve(governing.getReliefRateKgPerS());
     if (!capacityAdequate) {
-      warnings.add("A single standard orifice cannot be selected for this relief demand");
+      warnings.add("A single standard orifice cannot be selected for this relief demand. "
+          + ReliefValveSizing.undersizedMessage(requiredAreaIn2, selection).trim());
     }
 
     AcceptanceResult acceptance = acceptanceChecker.check(peakPressureBara, item, governing.getCause(),
@@ -224,8 +215,9 @@ public final class OverpressureProtectionStudy implements Serializable {
       warnings.add("Relieving pressure exceeds the allowable accumulated pressure: " + acceptance.getBasis());
     }
 
-    return new OverpressureStudyResult(item, governing, singleCase, requiredAreaM2, requiredAreaIn2, recommendedOrifice,
-        selectedAreaIn2, selectedCapacity, capacityAdequate, acceptance, warnings, sizing);
+    return new OverpressureStudyResult(item, governing, singleCase, requiredAreaM2, requiredAreaIn2,
+        selection.getOrifice(), selection.getAreaIn2(), selectedCapacity, capacityAdequate, acceptance, warnings,
+        sizing);
   }
 
   /**
@@ -246,8 +238,10 @@ public final class OverpressureProtectionStudy implements Serializable {
     }
     return scenario.getPhase() == ReliefPhase.TWO_PHASE && positive(scenario.getReliefTemperatureK())
         && scenario.getGasMassFraction() >= 0.0 && scenario.getGasMassFraction() <= 1.0
-        && positive(scenario.getGasDensityKgPerM3()) && positive(scenario.getLiquidDensityKgPerM3())
-        && positive(scenario.getLatentHeatJPerKg()) && positive(scenario.getLiquidHeatCapacityJPerKgK());
+        && positive(scenario.getGasDensityKgPerM3())
+        && scenario.getLiquidDensityKgPerM3() > scenario.getGasDensityKgPerM3()
+        && Double.isFinite(scenario.getLiquidDensityKgPerM3()) && positive(scenario.getLatentHeatJPerKg())
+        && positive(scenario.getLiquidHeatCapacityJPerKgK());
   }
 
   /**

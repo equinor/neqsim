@@ -1,7 +1,9 @@
 package neqsim.mcp.runners;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import com.google.gson.Gson;
@@ -12,6 +14,18 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.ResultProvenance;
+import neqsim.standards.SpecificationLimit;
+import neqsim.standards.StandardInterface;
+import neqsim.standards.gasquality.Standard_AGA3;
+import neqsim.standards.gasquality.Standard_AGA7;
+import neqsim.standards.gasquality.Standard_EN16723;
+import neqsim.standards.gasquality.Standard_EN16726;
+import neqsim.standards.gasquality.Standard_ISO13443;
+import neqsim.standards.gasquality.Standard_ISO14687;
+import neqsim.standards.gasquality.Standard_ISO15112;
+import neqsim.standards.gasquality.Standard_ISO18453;
+import neqsim.standards.oilquality.Standard_ASTM_D6377;
+import neqsim.standards.oilquality.Standard_BSW;
 import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPCSAFT;
@@ -42,9 +56,117 @@ public class StandardsRunner {
           "ASTM_D2500", "ASTM_D4052", "ASTM_D4294", "ASTM_D6377", "ASTM_D97", "BSW"));
 
   /**
+   * Result fields of the standards that are read with {@code getValue}: field name and parameter of the class. All must
+   * be finite, except those that end with a question mark.
+   */
+  private static final Map<String, String[][]> RESULT_FIELDS = createResultFields();
+
+  /** Fields of {@code standardConfig} for each standard. Those that end with an exclamation mark are required. */
+  private static final Map<String, List<String>> CONFIG_FIELDS = createConfigFields();
+
+  /**
    * Private constructor — all methods are static.
    */
   private StandardsRunner() {
+  }
+
+  /**
+   * Lists the result fields.
+   *
+   * @return pairs of field name and parameter by standard
+   */
+  private static Map<String, String[][]> createResultFields() {
+    Map<String, String[][]> fields = new HashMap<>();
+    fields.put("ISO12213", new String[][] {{"compressionFactor", "Z"}, {"density_kg_m3", "density"},
+        {"molarDensity_mol_m3", "molarDensity"}, {"molarMass_g_mol", "molarMass"}});
+    fields.put("ISO13443",
+        new String[][] {{"volumeConversionFactor", "volumeConversionFactor"}, {"fromTemperature_K", "refTemp1"},
+            {"toTemperature_K", "refTemp2"}, {"fromCompressionFactor", "Z1"}, {"toCompressionFactor", "Z2"},
+            {"fromMolarVolume_m3_mol", "molarVolume1"}, {"toMolarVolume_m3_mol", "molarVolume2"}});
+    fields.put("ISO18453", new String[][] {{"waterDewPoint_C", "dewPointTemperature"}, {"pressure_bara", "pressure"}});
+    fields.put("ISO14687",
+        new String[][] {{"hydrogenPurity_molPercent", "purity"}, {"totalNonHydrogen_umol_mol", "totalNonH2"},
+            {"water_umol_mol", "water"}, {"totalHydrocarbons_umol_mol", "totalHC"}, {"oxygen_umol_mol", "O2"},
+            {"nitrogen_umol_mol", "N2"}, {"CO2_umol_mol", "CO2"}, {"CO_umol_mol", "CO"},
+            {"totalSulfur_umol_mol", "totalSulfur"}});
+    fields.put("ISO15112",
+        new String[][] {{"energyFlowRate_MJ_h", "energyFlowRate"}, {"accumulatedEnergy_GJ", "accumulatedEnergy"},
+            {"grossCalorificValue_MJ_m3", "GCV"}, {"netCalorificValue_MJ_m3", "NCV"},
+            {"standardVolumeFlowRate_Sm3_h", "standardVolumeFlowRate"}});
+    fields.put("ISO6578", new String[][] {{"density_kg_m3", "density"}});
+    fields.put("AGA3",
+        new String[][] {{"massFlowRate_kg_s", "massFlowRate"},
+            {"standardVolumeFlowRate_Sm3_h", "standardVolumeFlowRate"}, {"dischargeCoefficient", "Cd"},
+            {"expansionFactor", "Y"}, {"diameterRatio", "betaRatio"}, {"reynoldsNumber", "Re"},
+            {"flowingDensity_kg_m3", "flowingDensity"}, {"isentropicExponent", "isentropicExponent"}});
+    fields.put("AGA7",
+        new String[][] {{"massFlowRate_kg_h", "massFlowRate"}, {"lineVolumeFlowRate_m3_h", "lineVolumeFlowRate"},
+            {"standardVolumeFlowRate_Sm3_h", "standardVolumeFlowRate"}, {"flowingDensity_kg_m3", "flowingDensity"},
+            {"standardDensity_kg_m3", "standardDensity"}, {"speedOfSound_m_s", "SOS"}, {"reynoldsNumber", "Re"},
+            {"speedOfSoundDeviation_percent", "sosDeviation"}});
+    fields.put("GPA2145",
+        new String[][] {{"idealGrossHeatingValue_BTU_ft3", "idealGrossHV"},
+            {"idealNetHeatingValue_BTU_ft3", "idealNetHV"}, {"molarMass_g_mol", "molarMass"},
+            {"relativeDensity", "relativeDensity"}, {"componentsInTable", "matchedComponents"}});
+    fields.put("GPA2172",
+        new String[][] {{"idealGrossHeatingValue_BTU_ft3", "idealGrossHV"},
+            {"realGrossHeatingValue_BTU_ft3", "realGrossHV"}, {"relativeDensity", "relativeDensity"},
+            {"compressionFactor", "Z"}, {"molarMass_g_mol", "molarMass"}, {"C2PlusLiquids_gal_Mcf", "GPMC2Plus"},
+            {"C3PlusLiquids_gal_Mcf", "GPMC3Plus"}});
+    fields.put("EN16723",
+        new String[][] {{"superiorWobbeIndex_MJ_m3", "WI"}, {"methane_molPercent", "methane"},
+            {"CO2_molPercent", "CO2"}, {"oxygen_molPercent", "O2"}, {"hydrogen_molPercent", "H2"},
+            {"totalInerts_molPercent", "totalInerts"}});
+    fields.put("EN16726",
+        new String[][] {{"superiorWobbeIndex_MJ_m3", "WI"}, {"grossCalorificValue_MJ_m3", "GCV"},
+            {"relativeDensity", "relativeDensity"}, {"CO2_molPercent", "CO2"}, {"oxygen_molPercent", "O2"},
+            {"hydrogen_molPercent", "H2"}, {"H2S_mg_m3", "H2S"}, {"totalSulfur_mg_m3", "totalSulfur"},
+            {"water_mg_m3", "water"}});
+    fields.put("ASTM_D445",
+        new String[][] {{"kinematicViscosity40C_mm2_s", "KV40"}, {"kinematicViscosity100C_mm2_s", "KV100"},
+            {"dynamicViscosity40C_mPas", "dynamicViscosity40C"}, {"dynamicViscosity100C_mPas", "dynamicViscosity100C"},
+            {"density40C_kg_m3", "density40C"}, {"density100C_kg_m3", "density100C"}, {"viscosityIndex?", "VI"}});
+    fields.put("ASTM_D2500", new String[][] {{"cloudPoint_C", "cloudPoint"}});
+    fields.put("ASTM_D4052", new String[][] {{"density15C_kg_m3", "density15C"}, {"density60F_kg_m3", "density60F"},
+        {"specificGravity", "SG"}, {"apiGravity", "API"}});
+    fields.put("ASTM_D4294", new String[][] {{"totalSulfur_wtPercent", "sulfur"}, {"H2SSulfur_wtPercent", "H2S_sulfur"},
+        {"mercaptanSulfur_wtPercent", "mercaptanSulfur"}});
+    fields.put("ASTM_D6377", new String[][] {{"TVP_bara", "TVP"}, {"RVP_bara", "RVP"}});
+    fields.put("ASTM_D97", new String[][] {{"pourPoint_C", "pourPoint"}});
+    fields.put("BSW", new String[][] {{"BSW_volPercent", "BSW"}});
+    return fields;
+  }
+
+  /**
+   * Lists the fields that {@code standardConfig} can have.
+   *
+   * @return field names by standard
+   */
+  private static Map<String, List<String>> createConfigFields() {
+    Map<String, List<String>> fields = new HashMap<>();
+    fields.put("ISO13443", Arrays.asList("fromTemperature_C", "toTemperature_C"));
+    fields.put("ISO18453", Arrays.asList("maxWaterDewPoint_C"));
+    fields.put("ISO14687", Arrays.asList("grade"));
+    fields.put("ISO15112", Arrays.asList("volumeFlowRate_Sm3_h!", "accumulationPeriod_h"));
+    fields.put("AGA3",
+        Arrays.asList("orificeDiameter_mm!", "pipeDiameter_mm!", "differentialPressure_mbar!", "tapType"));
+    fields.put("AGA7", Arrays.asList("pipeDiameter_mm!", "velocity_m_s!", "measuredSpeedOfSound_m_s",
+        "maxSpeedOfSoundDeviation_percent"));
+    fields.put("EN16723", Arrays.asList("part"));
+    fields.put("EN16726", Arrays.asList("networkType", "maxHydrogen_molPercent"));
+    fields.put("ASTM_D6377", Arrays.asList("referenceTemperature_C"));
+    fields.put("BSW", Arrays.asList("maxBSW_volPercent", "measurementTemperature_C"));
+    return fields;
+  }
+
+  /**
+   * Returns the fields of {@code standardConfig} for a standard.
+   *
+   * @param standard standard name
+   * @return field names, where required fields end with an exclamation mark
+   */
+  public static List<String> getConfigFields(String standard) {
+    return CONFIG_FIELDS.getOrDefault(standard, Collections.emptyList());
   }
 
   /**
@@ -119,6 +241,7 @@ public class StandardsRunner {
     }
 
     try {
+      java.util.List<String> modelWarnings = FlashRunner.modelWarnings(fluid);
       // Run flash to initialize the fluid
       ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
       ops.TPflash();
@@ -132,6 +255,12 @@ public class StandardsRunner {
       result.add("data", data);
       result.add("results", data);
       addComponentWarnings(result, data);
+      if (!modelWarnings.isEmpty()) {
+        JsonArray warnings = result.has("warnings") ? result.getAsJsonArray("warnings") : new JsonArray();
+        modelWarnings.forEach(warnings::add);
+        result.add("warnings", warnings);
+        result.add("qualityGate", ApiEnvelope.qualityGate("warning", modelWarnings.get(0), true));
+      }
 
       ResultProvenance provenance = new ResultProvenance();
       provenance.setCalculationType("standards: " + standard);
@@ -160,51 +289,238 @@ public class StandardsRunner {
       return runISO6976(fluid, input, false);
     case "ISO6976_2016":
       return runISO6976(fluid, input, true);
-    case "ISO12213":
-      return runGenericGasStandard(fluid, "ISO12213");
-    case "ISO13443":
-      return runGenericGasStandard(fluid, "ISO13443");
-    case "ISO18453":
-      return runGenericGasStandard(fluid, "ISO18453");
-    case "ISO14687":
-      return runGenericGasStandard(fluid, "ISO14687");
-    case "ISO15112":
-      return runGenericGasStandard(fluid, "ISO15112");
-    case "ISO6578":
-      return runGenericGasStandard(fluid, "ISO6578");
-    case "AGA3":
-      return runAGA3(fluid, input);
-    case "AGA7":
-      return runGenericGasStandard(fluid, "AGA7");
-    case "GPA2145":
-      return runGenericGasStandard(fluid, "GPA2145");
-    case "GPA2172":
-      return runGenericGasStandard(fluid, "GPA2172");
-    case "EN16723":
-      return runGenericGasStandard(fluid, "EN16723");
-    case "EN16726":
-      return runGenericGasStandard(fluid, "EN16726");
     case "ASTM_D86":
-      return runASTM_D86(fluid, input);
-    case "ASTM_D445":
-      return runGenericOilStandard(fluid, "D445");
-    case "ASTM_D2500":
-      return runGenericOilStandard(fluid, "D2500");
-    case "ASTM_D4052":
-      return runGenericOilStandard(fluid, "D4052");
-    case "ASTM_D4294":
-      return runGenericOilStandard(fluid, "D4294");
-    case "ASTM_D6377":
-      return runGenericOilStandard(fluid, "D6377");
-    case "ASTM_D97":
-      return runGenericOilStandard(fluid, "D97");
-    case "BSW":
-      return runGenericOilStandard(fluid, "BSW");
+      readConfig(standard, input);
+      return runASTM_D86(fluid);
     default:
-      JsonObject err = new JsonObject();
-      err.addProperty("error", "Standard not yet implemented: " + standard);
-      return err;
+      return runWithFields(fluid, standard, input);
     }
+  }
+
+  /**
+   * Runs a standard and reads its result fields.
+   *
+   * @param fluid the initialized fluid
+   * @param standard the standard name
+   * @param input the full JSON input
+   * @return named values, and the limits of the specification when the standard has any
+   */
+  private static JsonObject runWithFields(SystemInterface fluid, String standard, JsonObject input) {
+    JsonObject config = readConfig(standard, input);
+    StandardInterface calculation = createStandard(standard, fluid);
+    configure(calculation, fluid, config, input.has("pressure") || input.has("pressure_bara"));
+    calculation.calculate();
+
+    JsonObject data = new JsonObject();
+    List<String> missing = new ArrayList<>();
+    for (String[] field : RESULT_FIELDS.get(standard)) {
+      double value = calculation.getValue(field[1]);
+      boolean optional = field[0].endsWith("?");
+      String name = optional ? field[0].substring(0, field[0].length() - 1) : field[0];
+      if (Double.isFinite(value)) {
+        data.addProperty(name, value);
+      } else if (!optional) {
+        missing.add(name);
+      }
+    }
+    if (!missing.isEmpty()) {
+      throw new IllegalArgumentException(
+          standard + " gave no value for " + String.join(", ", missing) + ". " + adviceForMissingValue(standard));
+    }
+    if ("ISO6578".equals(standard) && data.get("density_kg_m3").getAsDouble() < 350.0) {
+      throw new IllegalArgumentException("ISO 6578 is for LNG, and the fluid is not liquid at "
+          + (fluid.getTemperature() - 273.15) + " C. Give the temperature of the LNG, for example -162 C");
+    }
+    addLimits(data, calculation, standard);
+    return data;
+  }
+
+  /**
+   * Explains why a standard can lack a value.
+   *
+   * @param standard the standard name
+   * @return advice for the user
+   */
+  private static String adviceForMissingValue(String standard) {
+    switch (standard) {
+    case "ISO18453":
+      return "The gas must have water";
+    case "ASTM_D2500":
+    case "ASTM_D97":
+      return "The oil must have wax-forming components";
+    default:
+      return "Check the composition and the conditions";
+    }
+  }
+
+  /**
+   * Adds the result of the specification check.
+   *
+   * @param data result to extend
+   * @param calculation calculated standard
+   * @param standard the standard name
+   */
+  private static void addLimits(JsonObject data, StandardInterface calculation, String standard) {
+    List<SpecificationLimit> limits = calculation.getSpecificationLimits();
+    if (limits.isEmpty()) {
+      data.addProperty("specificationCheck", "not evaluated: " + standard + " has no specification limits");
+      if (standard.startsWith("AGA")) {
+        data.addProperty("withinMethodRange", calculation.isOnSpec());
+      }
+      return;
+    }
+    JsonArray rows = new JsonArray();
+    for (SpecificationLimit limit : limits) {
+      JsonObject row = new JsonObject();
+      row.addProperty("property", limit.getProperty());
+      row.addProperty("value", limit.getValue());
+      row.addProperty("unit", limit.getUnit());
+      if (!Double.isNaN(limit.getMinimum())) {
+        row.addProperty("minimum", limit.getMinimum());
+      }
+      if (!Double.isNaN(limit.getMaximum())) {
+        row.addProperty("maximum", limit.getMaximum());
+      }
+      row.addProperty("pass", limit.isMet());
+      rows.add(row);
+    }
+    data.addProperty("isOnSpec", calculation.isOnSpec());
+    data.add("specificationLimits", rows);
+  }
+
+  /**
+   * Reads {@code standardConfig} and refuses unknown and missing fields.
+   *
+   * @param standard the standard name
+   * @param input the full JSON input
+   * @return configuration, empty when it is not given
+   */
+  private static JsonObject readConfig(String standard, JsonObject input) {
+    if (input.has("standardConfig") && !input.get("standardConfig").isJsonObject()) {
+      throw new IllegalArgumentException(standard + " standardConfig must be an object");
+    }
+    JsonObject config = input.has("standardConfig") ? input.getAsJsonObject("standardConfig") : new JsonObject();
+    List<String> known = new ArrayList<>();
+    for (String field : getConfigFields(standard)) {
+      boolean required = field.endsWith("!");
+      String name = required ? field.substring(0, field.length() - 1) : field;
+      known.add(name);
+      if (required && !config.has(name)) {
+        throw new IllegalArgumentException(standard + " needs standardConfig." + name);
+      }
+    }
+    for (String field : config.keySet()) {
+      if (!known.contains(field)) {
+        throw new IllegalArgumentException("Unknown " + standard + " standardConfig field: " + field + ". "
+            + (known.isEmpty() ? "This standard has no options" : "Use " + String.join(", ", known)));
+      }
+    }
+    return config;
+  }
+
+  /**
+   * Reads a number that must be above zero.
+   *
+   * @param config configuration
+   * @param field field name
+   * @return value
+   */
+  private static double positive(JsonObject config, String field) {
+    double value = config.get(field).getAsDouble();
+    if (!(value > 0.0) || Double.isInfinite(value)) {
+      throw new IllegalArgumentException("standardConfig." + field + " must be above zero, was " + value);
+    }
+    return value;
+  }
+
+  /**
+   * Sets the options of a standard.
+   *
+   * @param calculation standard to configure
+   * @param fluid fluid at the conditions of the request
+   * @param config checked configuration
+   * @param pressureGiven true when the request has a pressure
+   */
+  private static void configure(StandardInterface calculation, SystemInterface fluid, JsonObject config,
+      boolean pressureGiven) {
+    if (calculation instanceof Standard_AGA3) {
+      Standard_AGA3 meter = (Standard_AGA3) calculation;
+      meter.setOrificeDimensions(positive(config, "orificeDiameter_mm") / 1000.0,
+          positive(config, "pipeDiameter_mm") / 1000.0);
+      meter.setDifferentialPressure(positive(config, "differentialPressure_mbar") * 100.0);
+      meter.setStaticPressure(fluid.getPressure() * 1.0e5);
+      meter.setFlowingTemperature(fluid.getTemperature());
+      if (config.has("tapType")) {
+        meter.setTapType(choice(config, "tapType", "flange", "corner", "D-D/2"));
+      }
+    } else if (calculation instanceof Standard_AGA7) {
+      Standard_AGA7 meter = (Standard_AGA7) calculation;
+      meter.setPipeDiameter(positive(config, "pipeDiameter_mm") / 1000.0);
+      meter.setMeasuredVelocity(positive(config, "velocity_m_s"));
+      meter.setFlowingConditions(fluid.getPressure(), fluid.getTemperature());
+      if (config.has("measuredSpeedOfSound_m_s")) {
+        meter.setMeasuredSpeedOfSound(positive(config, "measuredSpeedOfSound_m_s"));
+      }
+      if (config.has("maxSpeedOfSoundDeviation_percent")) {
+        meter.setSOSDeviationLimit(positive(config, "maxSpeedOfSoundDeviation_percent"));
+      }
+    } else if (calculation instanceof Standard_ISO15112) {
+      Standard_ISO15112 energy = (Standard_ISO15112) calculation;
+      energy.setVolumeFlowRate(positive(config, "volumeFlowRate_Sm3_h"));
+      if (config.has("accumulationPeriod_h")) {
+        energy.setAccumulationPeriod(positive(config, "accumulationPeriod_h"));
+      }
+    } else if (calculation instanceof Standard_ISO13443) {
+      double from = config.has("fromTemperature_C") ? config.get("fromTemperature_C").getAsDouble() : 15.0;
+      double to = config.has("toTemperature_C") ? config.get("toTemperature_C").getAsDouble() : 0.0;
+      ((Standard_ISO13443) calculation).setConversionConditions(from + 273.15, 101.325, to + 273.15, 101.325);
+    } else if (calculation instanceof Standard_ISO18453) {
+      Standard_ISO18453 dewPoint = (Standard_ISO18453) calculation;
+      if (pressureGiven) {
+        dewPoint.setPressure(fluid.getPressure());
+      }
+      if (config.has("maxWaterDewPoint_C")) {
+        dewPoint.setDewPointTemperatureSpec(config.get("maxWaterDewPoint_C").getAsDouble());
+      }
+    } else if (calculation instanceof Standard_ISO14687 && config.has("grade")) {
+      ((Standard_ISO14687) calculation).setGrade(choice(config, "grade", "A", "B", "C", "D", "E"));
+    } else if (calculation instanceof Standard_EN16723 && config.has("part")) {
+      ((Standard_EN16723) calculation).setPart(Integer.parseInt(choice(config, "part", "1", "2")));
+    } else if (calculation instanceof Standard_EN16726) {
+      if (config.has("networkType")) {
+        ((Standard_EN16726) calculation).setNetworkType(choice(config, "networkType", "transmission", "distribution"));
+      }
+      if (config.has("maxHydrogen_molPercent")) {
+        ((Standard_EN16726) calculation).setH2Limit(config.get("maxHydrogen_molPercent").getAsDouble());
+      }
+    } else if (calculation instanceof Standard_ASTM_D6377 && config.has("referenceTemperature_C")) {
+      ((Standard_ASTM_D6377) calculation).setReferenceTemperature(config.get("referenceTemperature_C").getAsDouble(),
+          "C");
+    } else if (calculation instanceof Standard_BSW) {
+      if (config.has("maxBSW_volPercent")) {
+        ((Standard_BSW) calculation).setMaxBSW(config.get("maxBSW_volPercent").getAsDouble());
+      }
+      if (config.has("measurementTemperature_C")) {
+        ((Standard_BSW) calculation).setMeasurementTemperatureC(config.get("measurementTemperature_C").getAsDouble());
+      }
+    }
+  }
+
+  /**
+   * Reads a text that must be one of a few.
+   *
+   * @param config configuration
+   * @param field field name
+   * @param allowed accepted values
+   * @return value
+   */
+  private static String choice(JsonObject config, String field, String... allowed) {
+    String value = config.get(field).getAsString();
+    if (!Arrays.asList(allowed).contains(value)) {
+      throw new IllegalArgumentException(
+          "standardConfig." + field + " must be one of " + String.join(", ", allowed) + ", was " + value);
+    }
+    return value;
   }
 
   /**
@@ -320,42 +636,12 @@ public class StandardsRunner {
   }
 
   /**
-   * Runs AGA 3 orifice metering calculation.
-   *
-   * @param fluid the initialized fluid
-   * @param input the JSON input with metering parameters
-   * @return JSON with flow rate and metering results
-   */
-  private static JsonObject runAGA3(SystemInterface fluid, JsonObject input) {
-    neqsim.standards.gasquality.Standard_AGA3 aga = new neqsim.standards.gasquality.Standard_AGA3(fluid);
-    // No custom methods exposed beyond calculate in some versions
-    aga.calculate();
-    JsonObject data = new JsonObject();
-    data.addProperty("isOnSpec", aga.isOnSpec());
-    // Return the standard table
-    String[][] table = aga.createTable("AGA3 Results");
-    JsonArray tableArr = new JsonArray();
-    if (table != null) {
-      for (String[] row : table) {
-        JsonArray rowArr = new JsonArray();
-        for (String cell : row) {
-          rowArr.add(cell);
-        }
-        tableArr.add(rowArr);
-      }
-    }
-    data.add("resultsTable", tableArr);
-    return data;
-  }
-
-  /**
    * Runs ASTM D86 distillation curve calculation.
    *
    * @param fluid the initialized fluid
-   * @param input the JSON input
    * @return JSON with distillation curve and temperatures
    */
-  private static JsonObject runASTM_D86(SystemInterface fluid, JsonObject input) {
+  private static JsonObject runASTM_D86(SystemInterface fluid) {
     neqsim.standards.oilquality.Standard_ASTM_D86 d86 = new neqsim.standards.oilquality.Standard_ASTM_D86(fluid);
     d86.calculate();
     JsonObject data = new JsonObject();
@@ -364,7 +650,6 @@ public class StandardsRunner {
     data.addProperty("T50_C", d86.getValue("T50", "C"));
     data.addProperty("T90_C", d86.getValue("T90", "C"));
     data.addProperty("FBP_C", d86.getValue("FBP", "C"));
-    data.addProperty("isOnSpec", d86.isOnSpec());
     // Distillation curve
     double[][] curve = d86.getDistillationCurve();
     if (curve != null) {
@@ -372,75 +657,11 @@ public class StandardsRunner {
       for (int i = 0; i < curve.length; i++) {
         JsonObject pt = new JsonObject();
         pt.addProperty("volumePercent", curve[i][0]);
-        pt.addProperty("temperature_K", curve[i][1]);
-        pt.addProperty("temperature_C", curve[i][1] - 273.15);
+        pt.addProperty("temperature_K", curve[i][1] + 273.15);
+        pt.addProperty("temperature_C", curve[i][1]);
         curveArr.add(pt);
       }
       data.add("distillationCurve", curveArr);
-    }
-    return data;
-  }
-
-  /**
-   * Runs a generic gas quality standard calculation.
-   *
-   * @param fluid the initialized fluid
-   * @param standardName the standard name for factory lookup
-   * @return JSON with standard results
-   */
-  private static JsonObject runGenericGasStandard(SystemInterface fluid, String standardName) {
-    neqsim.standards.StandardInterface std = createGasStandard(standardName, fluid);
-    if (std == null) {
-      JsonObject err = new JsonObject();
-      err.addProperty("error", "Standard not found: " + standardName);
-      return err;
-    }
-    std.calculate();
-    JsonObject data = new JsonObject();
-    data.addProperty("isOnSpec", std.isOnSpec());
-    String[][] table = std.createTable(standardName + " Results");
-    if (table != null) {
-      JsonArray tableArr = new JsonArray();
-      for (String[] row : table) {
-        JsonArray rowArr = new JsonArray();
-        for (String cell : row) {
-          rowArr.add(cell);
-        }
-        tableArr.add(rowArr);
-      }
-      data.add("resultsTable", tableArr);
-    }
-    return data;
-  }
-
-  /**
-   * Runs a generic oil quality standard calculation.
-   *
-   * @param fluid the initialized fluid
-   * @param standardName the standard name suffix (e.g. D445, D2500, BSW)
-   * @return JSON with standard results
-   */
-  private static JsonObject runGenericOilStandard(SystemInterface fluid, String standardName) {
-    neqsim.standards.StandardInterface std = createOilStandard(standardName, fluid);
-    if (std == null) {
-      JsonObject err = new JsonObject();
-      err.addProperty("error", "Standard not found: " + standardName);
-      return err;
-    }
-    std.calculate();
-    JsonObject data = new JsonObject();
-    data.addProperty("isOnSpec", std.isOnSpec());
-    String[][] table = std.createTable(standardName + " Results");
-    if (table != null) {
-      JsonArray tableArr = new JsonArray();
-      for (String[] row : table) {
-        JsonArray rowArr = new JsonArray();
-        for (String cell : row) {
-          rowArr.add(cell);
-        }
-        tableArr.add(rowArr);
-      }
-      data.add("resultsTable", tableArr);
     }
     return data;
   }
@@ -492,8 +713,10 @@ public class StandardsRunner {
       return value + 273.15;
     case "F":
       return (value - 32.0) * 5.0 / 9.0 + 273.15;
-    default:
+    case "K":
       return value;
+    default:
+      throw new IllegalArgumentException("Unknown temperature unit " + unit + ". Use K, C or F");
     }
   }
 
@@ -520,11 +743,14 @@ public class StandardsRunner {
     case "MPa":
       return value * 10.0;
     case "psi":
-      return value / 14.696;
+      return value / 14.503774;
     case "atm":
       return value * 1.01325;
-    default:
+    case "bara":
       return value;
+    default:
+      throw new IllegalArgumentException(
+          "Unknown pressure unit " + unit + ". Use bara, barg, Pa, kPa, MPa, psi or atm");
     }
   }
 
@@ -550,58 +776,38 @@ public class StandardsRunner {
   }
 
   /**
-   * Creates a gas quality standard instance by name.
+   * Creates a standard by name.
    *
-   * @param name the standard name (e.g. "ISO6976", "AGA3")
+   * @param name the standard name (e.g. "AGA3" or "ASTM_D445")
    * @param fluid the fluid system
-   * @return the standard instance, or null if not found
+   * @return the standard
    */
-  private static neqsim.standards.StandardInterface createGasStandard(String name, SystemInterface fluid) {
+  private static StandardInterface createStandard(String name, SystemInterface fluid) {
     switch (name) {
-    case "ISO6976":
-      return new neqsim.standards.gasquality.Standard_ISO6976(fluid);
-    case "ISO6976_2016":
-      return new neqsim.standards.gasquality.Standard_ISO6976_2016(fluid);
     case "ISO12213":
       return new neqsim.standards.gasquality.Standard_ISO12213(fluid);
     case "ISO13443":
-      return new neqsim.standards.gasquality.Standard_ISO13443(fluid);
+      return new Standard_ISO13443(fluid);
     case "ISO18453":
-      return new neqsim.standards.gasquality.Standard_ISO18453(fluid);
+      return new Standard_ISO18453(fluid);
     case "ISO14687":
-      return new neqsim.standards.gasquality.Standard_ISO14687(fluid);
+      return new Standard_ISO14687(fluid);
     case "ISO15112":
-      return new neqsim.standards.gasquality.Standard_ISO15112(fluid);
+      return new Standard_ISO15112(fluid);
     case "ISO6578":
       return new neqsim.standards.gasquality.Standard_ISO6578(fluid);
     case "AGA3":
-      return new neqsim.standards.gasquality.Standard_AGA3(fluid);
+      return new Standard_AGA3(fluid);
     case "AGA7":
-      return new neqsim.standards.gasquality.Standard_AGA7(fluid);
+      return new Standard_AGA7(fluid);
     case "GPA2145":
       return new neqsim.standards.gasquality.Standard_GPA2145(fluid);
     case "GPA2172":
       return new neqsim.standards.gasquality.Standard_GPA2172(fluid);
     case "EN16723":
-      return new neqsim.standards.gasquality.Standard_EN16723(fluid);
+      return new Standard_EN16723(fluid);
     case "EN16726":
-      return new neqsim.standards.gasquality.Standard_EN16726(fluid);
-    default:
-      return null;
-    }
-  }
-
-  /**
-   * Creates an oil quality standard instance by name.
-   *
-   * @param name the standard name (e.g. "ASTM_D86", "BSW")
-   * @param fluid the fluid system
-   * @return the standard instance, or null if not found
-   */
-  private static neqsim.standards.StandardInterface createOilStandard(String name, SystemInterface fluid) {
-    switch (name) {
-    case "ASTM_D86":
-      return new neqsim.standards.oilquality.Standard_ASTM_D86(fluid);
+      return new Standard_EN16726(fluid);
     case "ASTM_D445":
       return new neqsim.standards.oilquality.Standard_ASTM_D445(fluid);
     case "ASTM_D2500":
@@ -611,13 +817,13 @@ public class StandardsRunner {
     case "ASTM_D4294":
       return new neqsim.standards.oilquality.Standard_ASTM_D4294(fluid);
     case "ASTM_D6377":
-      return new neqsim.standards.oilquality.Standard_ASTM_D6377(fluid);
+      return new Standard_ASTM_D6377(fluid);
     case "ASTM_D97":
       return new neqsim.standards.oilquality.Standard_ASTM_D97(fluid);
     case "BSW":
-      return new neqsim.standards.oilquality.Standard_BSW(fluid);
+      return new Standard_BSW(fluid);
     default:
-      return null;
+      throw new IllegalArgumentException("Unknown standard: " + name);
     }
   }
 }

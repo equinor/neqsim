@@ -18,7 +18,7 @@ import jpype.imports
 # Start JVM if not running
 if not jpype.isJVMStarted():
     try:
-        import neqsim
+        import neqsim  # noqa: F401 (starts the JVM)
 
         # JVM should be started by neqsim import
     except ImportError:
@@ -152,36 +152,46 @@ def example_bowtie_analysis():
     """
     print("\n--- P4: Bow-Tie Analysis ---")
 
-    from neqsim.process.safety.risk.bowtie import BowTieAnalyzer
+    from neqsim.process.safety.risk.bowtie import BowTieModel
 
-    # Create analyzer
-    analyzer = BowTieAnalyzer("Loss of Containment")
-    analyzer.setTopEvent("Hydrocarbon Release")
+    model = BowTieModel("H1", "Hydrocarbon release")
 
-    # Add threats
-    analyzer.addThreat("T1", "Corrosion", 0.001)
-    analyzer.addThreat("T2", "Overpressure", 0.01)
+    # Threats: ID, name, frequency per year
+    model.addThreat(BowTieModel.Threat("T1", "Corrosion", 0.001))
+    model.addThreat(BowTieModel.Threat("T2", "Overpressure", 0.01))
 
-    # Add prevention barriers
-    analyzer.addPreventionBarrier("B1", "Inspection Program", 0.1, ["T1"])
-    analyzer.addPreventionBarrier("B2", "PSV Protection", 0.01, ["T2"])
+    # Consequences: ID, name, severity class
+    model.addConsequence(BowTieModel.Consequence("C1", "Fire", 5))
+    model.addConsequence(BowTieModel.Consequence("C2", "Environmental damage", 3))
 
-    # Add consequences
-    analyzer.addConsequence("C1", "Fire", "Safety", 1000000)
-    analyzer.addConsequence("C2", "Environmental Damage", "Environmental", 500000)
+    # Barriers: ID, name, probability of failure on demand, side of the diagram
+    prevention = BowTieModel.BarrierType.PREVENTION
+    mitigation = BowTieModel.BarrierType.MITIGATION
+    for barrier_id, name, pfd, side in (
+        ("B1", "Inspection program", 0.1, prevention),
+        ("B2", "PSV protection", 0.01, prevention),
+        ("M1", "Fire detection", 0.1, mitigation),
+        ("M2", "ESD system", 0.05, mitigation),
+    ):
+        barrier = BowTieModel.Barrier(barrier_id, name, pfd)
+        barrier.setBarrierType(side)
+        model.addBarrier(barrier)
 
-    # Add mitigation barriers
-    analyzer.addMitigationBarrier("M1", "Fire Detection", 0.1, ["C1"])
-    analyzer.addMitigationBarrier("M2", "ESD System", 0.05, ["C1", "C2"])
+    # A barrier reduces only what it is linked to
+    model.linkBarrierToThreat("T1", "B1")
+    model.linkBarrierToThreat("T2", "B2")
+    model.linkBarrierToConsequence("C1", "M1")
+    model.linkBarrierToConsequence("C1", "M2")
+    model.linkBarrierToConsequence("C2", "M2")
 
-    # Analyze
-    model = analyzer.analyze()
+    model.calculateRisk()
 
-    print(f"Top Event: {model.getTopEvent()}")
-    print(f"Unmitigated frequency: {model.getUnmitigatedFrequency():.2e}")
-    print(f"Mitigated frequency: {model.getMitigatedFrequency():.2e}")
-    print(f"Prevention barriers: {model.getPreventionBarriers().size()}")
-    print(f"Mitigation barriers: {model.getMitigationBarriers().size()}")
+    print(f"Top event: {model.getHazardDescription()}")
+    print(f"Unmitigated frequency: {model.getUnmitigatedFrequency():.2e} per year")
+    print(f"Mitigated frequency: {model.getMitigatedFrequency():.2e} per year")
+    for consequence in model.getConsequences():
+        frequency = model.getFrequencyForConsequence(consequence.getId())
+        print(f"{consequence.getDescription()}: {frequency:.2e} per year")
 
 
 def example_portfolio_risk():
@@ -281,7 +291,7 @@ def example_ml_integration():
     model.setAccuracy(0.92)
 
     # Create anomaly detection model
-    anomaly_model = ml_interface.createAnomalyDetectionModel(
+    ml_interface.createAnomalyDetectionModel(
         "anomaly-v1", "Process Anomaly Detector"
     )
 

@@ -197,7 +197,11 @@ class ReactiveElectrolyteCPAMMFlashTest extends neqsim.NeqSimTest {
   void coupledGasBrinePreservesSpectators() {
     for (String gas : new String[] {"CO2", "H2S"}) {
       SystemElectrolyteCPAMM original = reactiveFeed(gas, 5.0, 0.05, 1.0);
+      double sulfur = "H2S".equals(gas) ? sulfurInventory(original) : 0.0;
       ReactiveElectrolyteCPAMMFlash.solveCoupled(original);
+      if ("H2S".equals(gas)) {
+        assertEquals(sulfur, sulfurInventory(original), 5.0e-10);
+      }
       SystemElectrolyteCPAMM copy = original.clone();
       for (int step = 0; step < 2; step++) {
         if (step == 1) {
@@ -220,6 +224,17 @@ class ReactiveElectrolyteCPAMMFlashTest extends neqsim.NeqSimTest {
       assertEquals(298.15, original.getTemperature(), 1.0e-12);
       assertEquals(10.0, original.getPressure(), 1.0e-12);
     }
+  }
+
+  /**
+   * Counts every sulfur-bearing species in the overall feed or the committed two-phase solution.
+   *
+   * @param fluid initialized hydrogen sulfide feed
+   * @return total moles of sulfur
+   */
+  private static double sulfurInventory(SystemElectrolyteCPAMM fluid) {
+    return fluid.getComponent("H2S").getNumberOfmoles() + fluid.getComponent("HS-").getNumberOfmoles()
+        + fluid.getComponent("S--").getNumberOfmoles();
   }
 
   /** The larger carbonic acid extent still exceeds the mass tolerance and must roll back. */

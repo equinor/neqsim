@@ -629,7 +629,7 @@ ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
 
 // Calculate inhibitor concentration needed to prevent hydrate at 5°C
 ops.hydrateInhibitorConcentration("MEG", 273.15 + 5.0);
-double requiredMEGwt = fluid.getPhase("aqueous").getComponent("MEG").getwtfrac();
+double requiredMEGwt = fluid.getPhase("aqueous").getWtFrac("MEG");
 ```
 
 ---

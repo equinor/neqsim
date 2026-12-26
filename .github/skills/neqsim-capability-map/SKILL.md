@@ -124,6 +124,7 @@ and campaign #3153 completion gates.
 | Cricondenbar | `ops.calcPTphaseEnvelope()` → `.get("cricondenbar")` | Max pressure on envelope |
 | Cricondentherm | `ops.calcPTphaseEnvelope()` → `.get("cricondentherm")` | Max temperature on envelope |
 | Solid flash | `ops.TPSolidflash()` | Wax, hydrate, ice, S8 precipitation |
+| Solid flash at given enthalpy | `ops.PHsolidFlash(H)` | Let-down with dry ice or ice: temperature and amount of solid from the heat balance |
 | Hydrate T | `ops.hydrateEquilibriumTemperature()` | Hydrate formation temperature |
 | Hydrate P | `ops.hydrateFormationPressure()` | Hydrate formation pressure |
 | Wax T | `ops.calcWAT()` | Wax appearance temperature |

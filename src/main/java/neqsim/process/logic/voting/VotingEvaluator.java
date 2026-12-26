@@ -2,6 +2,8 @@ package neqsim.process.logic.voting;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 /**
  * Generic voting logic evaluator for redundant sensors or conditions.
@@ -15,6 +17,14 @@ import java.util.List;
  * <li>Configurable voting patterns</li>
  * <li>Sensor fault detection and exclusion</li>
  * </ul>
+ *
+ * <p>
+ * A faulty input is left out of the vote and the required number of votes stays the same, as in
+ * {@link neqsim.process.logic.hipps.HIPPSLogic}. A 2oo3 group with one faulty input therefore needs both of the others.
+ * When fewer valid inputs are left than the pattern requires, the vote cannot be met:
+ * {@link #setTripOnLostVotingCapacity(boolean)} decides the answer. {@link #isDegraded()} tells whether any input is
+ * lost. A value that is null, NaN or infinite counts as faulty.
+ * </p>
  *
  * <p>
  * Common applications:
@@ -49,8 +59,12 @@ import java.util.List;
  * @version 1.0
  */
 public class VotingEvaluator<T> {
+  /** Logger object for class. */
+  private static final Logger logger = LogManager.getLogger(VotingEvaluator.class);
+
   private final VotingPattern pattern;
   private final List<VotingInput<T>> inputs = new ArrayList<>();
+  private boolean tripOnLostVotingCapacity = false;
 
   /**
    * Creates a voting evaluator with specified pattern.
@@ -72,6 +86,25 @@ public class VotingEvaluator<T> {
   }
 
   /**
+   * Selects the digital answer when too few valid inputs are left to meet the pattern.
+   *
+   * @param enabled true to trip on lost voting capacity (the safe choice for a shutdown function), false for no trip.
+   * The default is false, as in {@link neqsim.process.logic.hipps.HIPPSLogic}
+   */
+  public void setTripOnLostVotingCapacity(boolean enabled) {
+    this.tripOnLostVotingCapacity = enabled;
+  }
+
+  /**
+   * Tells whether at least one input is lost, so that the group has less redundancy than its pattern.
+   *
+   * @return true if any input is faulty
+   */
+  public boolean isDegraded() {
+    return getFaultyInputCount() > 0;
+  }
+
+  /**
    * Clears all inputs.
    */
   public void clearInputs() {
@@ -85,28 +118,35 @@ public class VotingEvaluator<T> {
    * Counts how many non-faulty inputs are TRUE and applies voting pattern.
    * </p>
    *
-   * @return true if voting condition is met
-   * @throws IllegalStateException if inputs are not Boolean type
+   * @return true if voting condition is met, or if voting capacity is lost and
+   * {@link #setTripOnLostVotingCapacity(boolean)} is enabled
+   * @throws IllegalStateException if inputs are not Boolean type, or if the number of inputs does not match the pattern
    */
   public boolean evaluateDigital() {
+    if (inputs.size() != pattern.getTotalSensors()) {
+      throw new IllegalStateException(pattern.getNotation() + " voting needs " + pattern.getTotalSensors()
+          + " inputs, but " + inputs.size() + " were added. Add a lost sensor as a faulty input");
+    }
     int trueCount = 0;
     int validCount = 0;
 
     for (VotingInput<T> input : inputs) {
-      if (!input.faulty) {
+      if (input.isValid()) {
+        if (!(input.value instanceof Boolean)) {
+          throw new IllegalStateException("Digital voting needs Boolean inputs");
+        }
         validCount++;
-        if (input.value instanceof Boolean && (Boolean) input.value) {
+        if ((Boolean) input.value) {
           trueCount++;
         }
       }
     }
 
-    // Check if we have enough valid inputs
-    if (validCount < pattern.getTotalSensors()) {
-      // Not enough valid sensors - voting degraded
-      return false;
+    if (validCount < pattern.getRequiredTrue()) {
+      logger.warn("{} voting has only {} valid inputs and cannot be met; answer is {}", pattern.getNotation(),
+          validCount, tripOnLostVotingCapacity);
+      return tripOnLostVotingCapacity;
     }
-
     return pattern.evaluate(trueCount);
   }
 
@@ -122,13 +162,7 @@ public class VotingEvaluator<T> {
    * @throws IllegalStateException if inputs are not Double type or insufficient valid inputs
    */
   public double evaluateMedian() {
-    List<Double> validValues = new ArrayList<>();
-
-    for (VotingInput<T> input : inputs) {
-      if (!input.faulty && input.value instanceof Double) {
-        validValues.add((Double) input.value);
-      }
-    }
+    List<Double> validValues = getValidValues();
 
     if (validValues.isEmpty()) {
       throw new IllegalStateException("No valid inputs for median calculation");
@@ -151,21 +185,17 @@ public class VotingEvaluator<T> {
    * @throws IllegalStateException if no valid inputs
    */
   public double evaluateAverage() {
-    double sum = 0.0;
-    int count = 0;
+    List<Double> validValues = getValidValues();
 
-    for (VotingInput<T> input : inputs) {
-      if (!input.faulty && input.value instanceof Double) {
-        sum += (Double) input.value;
-        count++;
-      }
-    }
-
-    if (count == 0) {
+    if (validValues.isEmpty()) {
       throw new IllegalStateException("No valid inputs for average calculation");
     }
 
-    return sum / count;
+    double sum = 0.0;
+    for (double value : validValues) {
+      sum += value;
+    }
+    return sum / validValues.size();
   }
 
   /**
@@ -180,13 +210,7 @@ public class VotingEvaluator<T> {
    * @throws IllegalStateException if insufficient valid inputs
    */
   public double evaluateMidValue() {
-    List<Double> validValues = new ArrayList<>();
-
-    for (VotingInput<T> input : inputs) {
-      if (!input.faulty && input.value instanceof Double) {
-        validValues.add((Double) input.value);
-      }
-    }
+    List<Double> validValues = getValidValues();
 
     if (validValues.size() < 3) {
       throw new IllegalStateException("Mid-value select requires at least 3 valid inputs");
@@ -195,6 +219,21 @@ public class VotingEvaluator<T> {
     validValues.sort(Double::compareTo);
     // Return middle value
     return validValues.get(validValues.size() / 2);
+  }
+
+  /**
+   * Collects the values of all valid analog inputs.
+   *
+   * @return new list with the finite values of non-faulty inputs, in the order they were added
+   */
+  private List<Double> getValidValues() {
+    List<Double> validValues = new ArrayList<>();
+    for (VotingInput<T> input : inputs) {
+      if (input.isValid() && input.value instanceof Double) {
+        validValues.add((Double) input.value);
+      }
+    }
+    return validValues;
   }
 
   /**
@@ -214,7 +253,7 @@ public class VotingEvaluator<T> {
   public int getValidInputCount() {
     int count = 0;
     for (VotingInput<T> input : inputs) {
-      if (!input.faulty) {
+      if (input.isValid()) {
         count++;
       }
     }
@@ -229,7 +268,7 @@ public class VotingEvaluator<T> {
   public int getFaultyInputCount() {
     int count = 0;
     for (VotingInput<T> input : inputs) {
-      if (input.faulty) {
+      if (!input.isValid()) {
         count++;
       }
     }
@@ -257,6 +296,15 @@ public class VotingEvaluator<T> {
     VotingInput(T value, boolean faulty) {
       this.value = value;
       this.faulty = faulty;
+    }
+
+    /**
+     * Tells whether this input can take part in the vote.
+     *
+     * @return false if the input is marked faulty or has no finite value
+     */
+    boolean isValid() {
+      return !faulty && value != null && !(value instanceof Double && !Double.isFinite((Double) value));
     }
   }
 }

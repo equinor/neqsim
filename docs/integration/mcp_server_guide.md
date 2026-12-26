@@ -297,6 +297,7 @@ reactive speciation, or experimental accuracy for a particular brine.
     "model": "SRK",
     "flashType": "TP",
     "numberOfPhases": 1,
+    "multiPhaseCheck": true,
     "phases": ["gas"]
   },
   "fluid": {

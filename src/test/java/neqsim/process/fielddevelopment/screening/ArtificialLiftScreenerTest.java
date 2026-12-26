@@ -320,21 +320,25 @@ class ArtificialLiftScreenerTest {
         .setFormationGOR(119.0).setOilViscosity(0.38, "cP").setGasLiftAvailable(true).setElectricityAvailable(true)
         .setGasLiftPressure(145.0).setElectricityPower(1800.0).setOilPrice(75.0);
     MethodResult lift = liftResult();
+    double injection = new GasLiftCalculator().setReservoirPressure(245.0, "bara").setReservoirTemperature(82.0, "C")
+        .setWellheadPressure(18.0, "bara").setWellDepth(2738.0, "m").setProductivityIndex(11.8)
+        .setOilGravity(37.6, "API").setWaterCut(0.6).setFormationGOR(119.0).setInjectionPressure(145.0, "bara")
+        .calculate().getInjectionRate();
     SystemSrkEos gas = new SystemSrkEos(313.15, 5.0);
     gas.addComponent("methane", 0.88);
     gas.addComponent("ethane", 0.08);
     gas.addComponent("propane", 0.04);
     gas.setMixingRule("classic");
     Stream feed = new Stream("lift gas", gas);
-    feed.setFlowRate(640000.0, "Sm3/day");
+    feed.setFlowRate(injection * 1.0e6, "Sm3/day");
     feed.run();
     Compressor compressor = new Compressor("lift compressor", feed);
     compressor.setOutletPressure(145.0);
     compressor.setIsentropicEfficiency(0.75);
     compressor.run();
-    // Allow 5% for the rounded injection rate, fixed heat capacity ratio and real-gas effects.
+    // Allow 5% for the fixed heat capacity ratio and real-gas effects.
     double referenceKw = compressor.getPower() / 1000.0;
-    assertTrue(referenceKw > 5000.0 && referenceKw < 5300.0);
+    assertEquals(8000.0, referenceKw / injection, 300.0, "kW per MSm3/day");
     assertEquals(referenceKw, lift.powerConsumption, 0.05 * referenceKw);
 
     // A higher supply pressure changes compression and daily electricity cost only.

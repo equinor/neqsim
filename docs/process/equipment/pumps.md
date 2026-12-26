@@ -247,6 +247,10 @@ boolean cavitationRisk = pump.isCavitating();
 
 The getter methods do not accept unit strings; both values are returned in metres.
 
+The suction pressure is that of the inlet stream. `setSuctionLiquidHeight(height)` adds the height of the liquid level
+above the pump in metres, and `setSuctionLinePressureDrop(drop)` subtracts the loss in the suction line in bar. Both are
+zero when they are not given, and neither changes the pump power.
+
 ## API 610 mechanical-design screening
 
 `PumpMechanicalDesign` combines the simulated duty with purchaser inputs and vendor curve data.

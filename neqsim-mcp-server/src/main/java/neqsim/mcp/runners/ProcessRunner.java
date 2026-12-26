@@ -33,6 +33,7 @@ import neqsim.process.processmodel.JsonProcessBuilder;
 import neqsim.process.processmodel.JsonProcessExporter;
 import neqsim.process.processmodel.ProcessModel;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.process.util.report.ProcessValidator;
 import neqsim.process.processmodel.SimulationResult;
 import neqsim.process.processmodel.diagram.DrawioPfdExporter;
 
@@ -65,7 +66,8 @@ public class ProcessRunner {
    * reported for each.
    */
   private static final Map<String, String> SOLVED_PROCESS_PHASES = Map.of("VALVE_PRESSURE_RISE", "valvePressure",
-      Validator.SINGLE_PHASE_PIPE_MODEL, "pipePhases", Validator.HX_TEMPERATURE_CROSS, "exchangerTemperatures");
+      "EJECTOR_BREAKDOWN", "ejectorPressure", Validator.SINGLE_PHASE_PIPE_MODEL, "pipePhases",
+      Validator.HX_TEMPERATURE_CROSS, "exchangerTemperatures", Validator.PUMP_CAVITATION, "pumpSuction");
 
   /**
    * Private constructor — all methods are static.
@@ -325,8 +327,12 @@ public class ProcessRunner {
    */
   private static JsonObject typedQualityGate(UnsolvedUnits unsolved, List<Validator.Issue> solvedWarnings,
       String completedSummary) {
-    if (unsolved.isEmpty() && !solvedWarnings.isEmpty()) {
-      return ApiEnvelope.qualityGate("warning", solvedWarnings.get(0).message, true);
+    if (unsolved.isEmpty()) {
+      for (Validator.Issue issue : solvedWarnings) {
+        if (solvedPhase(issue.code) != null) {
+          return ApiEnvelope.qualityGate("warning", issue.message, true);
+        }
+      }
     }
     if (unsolved.isEmpty()) {
       return ApiEnvelope.qualityGate("passed", completedSummary, true);
@@ -428,6 +434,7 @@ public class ProcessRunner {
       }
       if (request.has("reliefCases")) {
         simObj.add("reliefCases", processReliefCases(request, process, null));
+        copyReliefWarnings(simObj);
       }
       attachProcessDesignData(simObj, process, request);
       if (request.has("includeDrawio") && request.get("includeDrawio").getAsBoolean()) {
@@ -536,8 +543,7 @@ public class ProcessRunner {
     boolean solvedIssueFailed = solvedIssue != null && "error".equals(solvedIssue.get("severity").getAsString());
     if (solvedIssueFailed) {
       summary = solvedIssue.get("message").getAsString();
-      validation = ApiEnvelope.validationStatus(false, SOLVED_PROCESS_PHASES.get(solvedIssue.get("code").getAsString()),
-          summary);
+      validation = ApiEnvelope.validationStatus(false, solvedPhase(solvedIssue.get("code").getAsString()), summary);
       validation.add("issues", validationIssues);
     } else if (solvedIssue != null && !simulationFailed && !balanceFailed && !unitsUnsolved) {
       summary = solvedIssue.get("message").getAsString();
@@ -546,6 +552,19 @@ public class ProcessRunner {
     String verdict = failed ? "failed" : unitsUnsolved || solvedIssue != null ? "warning" : "passed";
     ApiEnvelope.applyStandardFields(simObj, "runProcess", provenance, validation,
         ApiEnvelope.qualityGate(verdict, summary, true));
+  }
+
+  /**
+   * Finds the check of the solved process that an issue belongs to.
+   *
+   * @param code issue code
+   * @return name of the check, or {@code null} when the issue does not decide the quality gate
+   */
+  private static String solvedPhase(String code) {
+    if (ProcessValidator.COMPRESSOR_NEAR_SURGE.equals(code)) {
+      return null;
+    }
+    return Validator.DUTY_REMEDIATION.containsKey(code) ? "equipmentDuty" : SOLVED_PROCESS_PHASES.get(code);
   }
 
   /**
@@ -560,7 +579,7 @@ public class ProcessRunner {
     if (validationIssues != null) {
       for (JsonElement element : validationIssues) {
         JsonObject issue = element.getAsJsonObject();
-        if (issue.has("code") && SOLVED_PROCESS_PHASES.containsKey(issue.get("code").getAsString())) {
+        if (issue.has("code") && solvedPhase(issue.get("code").getAsString()) != null) {
           if ("error".equals(issue.get("severity").getAsString())) {
             return issue;
           }
@@ -651,6 +670,27 @@ public class ProcessRunner {
       results.add(ReliefRunner.fromProcess(area, definition));
     }
     return results;
+  }
+
+  /**
+   * Copies the warnings of the relief cases to the reply level, with the load stream or vessel in front.
+   *
+   * @param response process response that contains the relief cases
+   */
+  private static void copyReliefWarnings(JsonObject response) {
+    for (JsonElement element : response.getAsJsonArray("reliefCases")) {
+      JsonObject reliefCase = element.getAsJsonObject();
+      if (!reliefCase.has("warnings")) {
+        continue;
+      }
+      if (!response.has("warnings")) {
+        response.add("warnings", new JsonArray());
+      }
+      for (JsonElement warning : reliefCase.getAsJsonArray("warnings")) {
+        response.getAsJsonArray("warnings")
+            .add("Relief case " + reliefCase.get("source").getAsString() + ": " + warning.getAsString());
+      }
+    }
   }
 
   /**
@@ -1385,6 +1425,7 @@ public class ProcessRunner {
     }
     if (request.has("reliefCases")) {
       result.add("reliefCases", processReliefCases(request, null, buildResult.model));
+      copyReliefWarnings(result);
     }
     attachProcessModelDesignData(result, buildResult.model, JsonParser.parseString(normalizedJson).getAsJsonObject());
     if (request.has("includeDrawio") && request.get("includeDrawio").getAsBoolean()) {

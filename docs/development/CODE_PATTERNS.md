@@ -732,18 +732,20 @@ auto.setVariableValue("Compressor.outletPressure", 150.0, "bara")
 process.run()
 ```
 
-### Self-Healing: Fuzzy Matching and Auto-Correction
+### Self-Healing: Suggestions and Auto-Correction
 
-When agents use wrong names (typos, case differences, partial names), the safe
-accessors automatically diagnose the error and attempt correction:
+When agents use wrong names, the safe accessors explain the error and suggest names.
+Unit names are corrected for case and spaces only, because similar names are often
+different equipment (HP and LP compressor, 23-KA-001 and 23-KA-003). A misspelled
+property is corrected when reading if only one property fits, never when writing:
 
 ```java
 ProcessAutomation auto = process.getAutomation();
 
 // Safe get — returns JSON with value on success, or diagnostics + suggestions on failure
-String result = auto.getVariableValueSafe("hp separator.temperature", "C");
-// If "HP Sep" exists: {"status":"auto_corrected","originalAddress":"hp separator.temperature",
-//                      "correctedAddress":"HP Sep.temperature","value":25.0,"unit":"C"}
+String result = auto.getVariableValueSafe("HP Sep.temprature", "C");
+// {"status":"auto_corrected","originalAddress":"HP Sep.temprature",
+//  "correctedAddress":"HP Sep.temperature","value":25.0,"unit":"C"}
 
 // Safe set — also validates physical bounds before writing
 String setResult = auto.setVariableValueSafe("Compressor.outletPressure", 150.0, "bara");
@@ -751,10 +753,10 @@ String setResult = auto.setVariableValueSafe("Compressor.outletPressure", 150.0,
 // Access diagnostics for insights and learning
 AutomationDiagnostics diag = auto.getDiagnostics();
 
-// Fuzzy name matching
+// Suggestions for an unknown name
 List<String> suggestions = diag.findClosestNames("HP Separator", auto.getUnitList(), 5);
 
-// Auto-correction (case, whitespace, partial names, edit distance ≤ 2)
+// Correction of case and spaces; null for a name that is only similar
 String corrected = diag.autoCorrectName("hp sep", auto.getUnitList());
 
 // Physical bounds validation
@@ -771,13 +773,13 @@ String report = diag.getLearningReport();  // JSON with stats, error patterns, r
 auto = process.getAutomation()
 
 # Safe accessors return JSON (not exceptions)
-result = auto.getVariableValueSafe("hp separator.temperature", "C")
+result = auto.getVariableValueSafe("HP Sep.temprature", "C")
 import json
 data = json.loads(str(result))
-if data["status"] == "auto_corrected":
+if data.get("status") == "auto_corrected":
     print(f"Corrected: {data['originalAddress']} -> {data['correctedAddress']}")
     print(f"Value: {data['value']}")
-elif data["status"] == "success":
+elif data.get("status") == "success":
     print(f"Value: {data['value']}")
 else:
     print(f"Error: {data['errorMessage']}")
@@ -835,6 +837,7 @@ v2.setVersion("2.0");
 ProcessModelState.ModelDiff diff = ProcessModelState.compare(v1, v2);
 if (diff.hasChanges()) {
     // diff.getModifiedParameters()   — what changed
+    // diff.getChanges()              — the same as unit, property, old and new value
     // diff.getAddedEquipment()       — new equipment in v2
     // diff.getRemovedEquipment()     — removed from v1
 }
@@ -996,35 +999,13 @@ double wobbe = iso.getValue("WobbeIndex");
 ### Norwegian Petroleum Tax Model
 
 ```java
-// Norwegian tax: corporate (22%) + special petroleum (56%) on INDEPENDENT bases
-double corporateTaxRate = 0.22;
-double specialTaxRate = 0.56;
-double upliftRate = 0.055;  // 5.5% per year for 4 years
-int upliftYears = 4;
-int depreciationYears = 6;  // Straight-line
-
-// Depreciation (straight-line over 6 years)
-double annualDepreciation = (year >= 1 && year <= depreciationYears)
-    ? totalCapex / depreciationYears : 0.0;
-
-// Uplift (only for special petroleum tax base)
-double uplift = (year >= 1 && year <= upliftYears)
-    ? totalCapex * upliftRate : 0.0;
-
-// INDEPENDENT taxable incomes (NOT cascaded)
-double taxableIncomeCorp = revenue - opex - annualDepreciation - tariff;
-double taxableIncomePetro = revenue - opex - annualDepreciation - tariff - uplift;
-
-// Loss carry-forward per pool (no interest on carried losses)
-double corpLoss = Math.max(0, -taxableIncomeCorp + carriedCorpLoss);
-double petroLoss = Math.max(0, -taxableIncomePetro + carriedPetroLoss);
-
-double corpTax = Math.max(0, taxableIncomeCorp - carriedCorpLoss) * corporateTaxRate;
-double petroTax = Math.max(0, taxableIncomePetro - carriedPetroLoss) * specialTaxRate;
-double totalTax = corpTax + petroTax;
-
-// Cash flow: Year 0 = CAPEX only, revenue starts Year 1
-double cashFlow = (year == 0) ? -totalCapex : revenue - opex - tariff - totalTax;
+// Rules from income year 2022: 22% corporate tax with 6 years of depreciation, and 71.8% special tax on the
+// cash flow after calculated corporate tax. The tax value of a special tax loss is paid out the year after.
+CashFlowEngine engine = new CashFlowEngine("NO"); // "NO-PRE2022" for 56% special tax with uplift
+engine.setCapex(2000.0, 2025);
+engine.setOpexPercentStartYear(2027); // no operating cost before production
+engine.addAnnualProduction(2027, 15.0e6, 5.0e8, 0.0); // bbl, Sm3, bbl
+CashFlowEngine.CashFlowResult result = engine.calculate(0.08);
 ```
 
 ### Production Profile (Plateau + Decline)

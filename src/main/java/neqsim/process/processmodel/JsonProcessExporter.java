@@ -23,6 +23,7 @@ import neqsim.process.equipment.compressor.CompressorDriver;
 import neqsim.process.equipment.distillation.DistillationColumn;
 import neqsim.process.equipment.expander.Expander;
 import neqsim.process.equipment.filter.Filter;
+import neqsim.process.equipment.ejector.Ejector;
 import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.heatexchanger.HeatExchanger;
 import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchanger;
@@ -30,6 +31,7 @@ import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchanger2;
 import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchangerInterface;
 import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.manifold.Manifold;
+import neqsim.process.equipment.membrane.MembraneSeparator;
 import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.pipeline.AdiabaticPipe;
 import neqsim.process.equipment.pipeline.PipeBeggsAndBrills;
@@ -678,6 +680,9 @@ public class JsonProcessExporter {
 
     if (fluid.doMultiPhaseCheck()) {
       fluidJson.addProperty("multiPhaseCheck", true);
+    } else if (fluid.hasComponent("water")) {
+      // The builder switches the check on for wet fluids when the field is missing, so keep an explicit off.
+      fluidJson.addProperty("multiPhaseCheck", false);
     }
 
     if (fluid.getPhase(0) != null) {
@@ -1012,7 +1017,7 @@ public class JsonProcessExporter {
       // Resolve the inlet references. Units that accept several inlets, such as columns, separators, absorbers and
       // recycles, are exported with all of them.
       List<StreamInterface> inlets = getInletStreams(unit);
-      boolean multiInlet = JsonStreamConnections.takesSeveralFeeds(unit);
+      boolean multiInlet = JsonStreamConnections.takesSeveralFeeds(unit) || unit instanceof Ejector;
       JsonArray inletRefs = new JsonArray();
       for (StreamInterface inlet : inlets) {
         String ref = streamRefMap.get(inlet);
@@ -1229,6 +1234,30 @@ public class JsonProcessExporter {
   }
 
   /**
+   * Exports the settings of a membrane.
+   *
+   * @param membrane membrane
+   * @param props JSON object to add the settings to
+   */
+  private static void exportMembraneProperties(MembraneSeparator membrane, JsonObject props) {
+    props.addProperty("membraneArea", membrane.getMembraneArea());
+    props.addProperty("pressureDrop", membrane.getPressureDrop());
+    props.addProperty("defaultPermeateFraction", membrane.getDefaultPermeateFraction());
+    if (!Double.isNaN(membrane.getPermeatePressure())) {
+      JsonArray pressure = new JsonArray();
+      pressure.add(membrane.getPermeatePressure());
+      pressure.add("bara");
+      props.add("permeatePressure", pressure);
+    }
+    JsonObject fractions = new JsonObject();
+    membrane.getPermeateFractions().forEach(fractions::addProperty);
+    props.add("permeateFractions", fractions);
+    JsonObject permeabilities = new JsonObject();
+    membrane.getPermeabilities().forEach(permeabilities::addProperty);
+    props.add("permeabilities", permeabilities);
+  }
+
+  /**
    * Exports HeatExchanger inlets as an "inlets" array (shell-side + tube-side).
    *
    * @param json the unit JSON object
@@ -1330,6 +1359,18 @@ public class JsonProcessExporter {
       }
       if (separator.getSeparatorLength() > 0.0) {
         props.addProperty("separatorLength", separator.getSeparatorLength());
+      }
+    } else if (unit instanceof MembraneSeparator) {
+      exportMembraneProperties((MembraneSeparator) unit, props);
+    } else if (unit instanceof Ejector) {
+      Ejector ejector = (Ejector) unit;
+      props.addProperty("dischargePressure", ejector.getDischargePressure());
+      props.addProperty("efficiencyIsentropic", ejector.getEfficiencyIsentropic());
+      props.addProperty("suctionNozzleEfficiency", ejector.getSuctionNozzleEfficiency());
+      props.addProperty("mixingEfficiency", ejector.getMixingEfficiency());
+      props.addProperty("diffuserEfficiency", ejector.getDiffuserEfficiency());
+      if (ejector.isFixedGeometryMode()) {
+        exportWarnings.add("The fixed geometry of ejector '" + ejector.getName() + "' is not exported");
       }
     } else if (unit instanceof MultiStreamHeatExchanger2) {
       MultiStreamHeatExchanger2 hx = (MultiStreamHeatExchanger2) unit;

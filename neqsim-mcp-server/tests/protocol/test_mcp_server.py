@@ -1982,8 +1982,8 @@ def test_capabilities():
     guides = evidence.get("guides", {})
     limitations = evidence.get("knownLimitations", {})
     check(
-        "evidence inventory freezes 100 Java test classes",
-        tests.get("javaTestClassCount") == 100,
+        "evidence inventory freezes 101 Java test classes",
+        tests.get("javaTestClassCount") == 101,
         str(tests),
     )
     check(
@@ -3474,6 +3474,25 @@ def test_relief_screening_contract():
         and sizing.get("selectedArea_mm2", 0.0) >= sizing.get("requiredArea_mm2"),
         str(sizing),
     )
+    large = call_tool(
+        "runRelief",
+        {
+            "case": "gas",
+            "massFlowRate_kg_s": 200.0,
+            "setPressure_bara": 20.0,
+            "temperature_K": 350.0,
+            "molecularWeight_kg_mol": 0.020,
+            "compressibility": 0.95,
+            "specificHeatRatio": 1.3,
+        },
+    )
+    check(
+        "relief demand above one orifice gives the number of valves and a warning",
+        large.get("sizing", {}).get("valveArrangement") == "3 x T"
+        and large.get("qualityGate", {}).get("verdict") == "warning"
+        and len(large.get("warnings", [])) == 1,
+        str(large),
+    )
     invalid = call_tool(
         "runRelief",
         {
@@ -3727,13 +3746,16 @@ def test_compose_workflow():
         "composeWorkflow",
         {
             "workflow": "test-workflow",
-            "fluid": json.dumps({"methane": 0.9, "ethane": 0.1}),
+            "fluid": json.dumps({"components": {"methane": 0.9, "ethane": 0.1}}),
             "steps": json.dumps(
                 [
                     {
                         "runner": "flash",
                         "name": "step1",
-                        "input": {"temperature_C": 25.0, "pressure_bara": 50.0},
+                        "input": {
+                            "temperature": {"value": 25.0, "unit": "C"},
+                            "pressure": {"value": 50.0, "unit": "bara"},
+                        },
                     },
                 ]
             ),

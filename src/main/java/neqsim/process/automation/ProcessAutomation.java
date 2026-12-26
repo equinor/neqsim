@@ -5,6 +5,9 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import neqsim.process.util.report.ProcessValidator;
 import neqsim.process.automation.SimulationVariable.VariableType;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.TwoPortEquipment;
@@ -95,6 +98,8 @@ import neqsim.process.processmodel.ProcessSystem;
  */
 public class ProcessAutomation {
 
+  private static final Logger logger = LogManager.getLogger(ProcessAutomation.class);
+
   /** Separator between area name and unit address in multi-area mode. */
   public static final String AREA_SEPARATOR = "::";
 
@@ -171,9 +176,9 @@ public class ProcessAutomation {
   }
 
   /**
-   * Reads a variable value with self-healing: if the exact address fails, attempts auto-correction via fuzzy matching
-   * against known unit names and variable addresses. Returns a JSON string with the value on success, or a diagnostic
-   * result with suggestions on failure.
+   * Reads a variable value with self-healing: a property name with a spelling error is corrected when only one property
+   * fits, and the response then has status {@code auto_corrected} with both addresses. Unit names are never replaced by
+   * similar ones. Returns a JSON string with the value on success, or a diagnostic result with suggestions on failure.
    *
    * @param address the dot-notation address, e.g. "separator-1.gasOutStream.temperature"
    * @param unitOfMeasure the desired unit
@@ -201,8 +206,9 @@ public class ProcessAutomation {
   }
 
   /**
-   * Sets a variable value with self-healing: if the exact address fails, attempts auto-correction via fuzzy matching.
-   * Also validates the value against physical bounds before setting.
+   * Sets a variable value and explains a failure. Only differences in upper and lower case and in spaces are corrected
+   * in the address. For a name that is only similar, no value is set and the response has suggestions. Also validates
+   * the value against physical bounds before setting.
    *
    * @param address the dot-notation address
    * @param value the value to set
@@ -228,6 +234,9 @@ public class ProcessAutomation {
       return buildSetSuccessJson(address, value, unitOfMeasure, warningJson);
     } catch (IllegalArgumentException e) {
       AutomationDiagnostics.DiagnosticResult diag = diagnoseAndAttemptRecovery(address, e);
+      if (diag.hasAutoCorrection() && !AutomationDiagnostics.isSameName(address, diag.getAutoCorrection())) {
+        diag = withoutCorrection(diag);
+      }
       if (diag.hasAutoCorrection()) {
         try {
           setVariableValue(diag.getAutoCorrection(), value, unitOfMeasure);
@@ -240,6 +249,19 @@ public class ProcessAutomation {
       diagnostics.recordFailure("set", address, diag.getCategory(), null);
       return diag.toJson();
     }
+  }
+
+  /**
+   * Turns a proposed correction into a suggestion.
+   *
+   * @param diagnosis diagnosis with a proposed correction
+   * @return the diagnosis without the correction
+   */
+  private static AutomationDiagnostics.DiagnosticResult withoutCorrection(
+      AutomationDiagnostics.DiagnosticResult diagnosis) {
+    return new AutomationDiagnostics.DiagnosticResult(diagnosis.getCategory(), diagnosis.getOriginalInput(),
+        diagnosis.getErrorMessage(), diagnosis.getSuggestions(), null,
+        "No value was set. Did you mean '" + diagnosis.getAutoCorrection() + "'?", diagnosis.getContext());
   }
 
   /**
@@ -752,7 +774,7 @@ public class ProcessAutomation {
       if (areaName != null) {
         ProcessSystem area = processModel.get(areaName);
         if (area == null) {
-          // Try fuzzy area matching
+          // Accept other case and spacing
           List<String> areaNames = processModel.getProcessSystemNames();
           String corrected = diagnostics.autoCorrectName(areaName, areaNames);
           if (corrected != null) {
@@ -766,7 +788,7 @@ public class ProcessAutomation {
         }
         ProcessEquipmentInterface unit = area.getUnit(unitName);
         if (unit == null) {
-          // Try fuzzy unit matching within the area
+          // Accept other case and spacing
           List<String> unitNames = getPlainUnitNames(area);
           String corrected = diagnostics.autoCorrectName(unitName, unitNames);
           if (corrected != null) {
@@ -788,7 +810,7 @@ public class ProcessAutomation {
           return unit;
         }
       }
-      // Fuzzy search across all areas
+      // Accept other case and spacing
       List<String> allNames = new ArrayList<String>();
       for (String name : processModel.getProcessSystemNames()) {
         allNames.addAll(getPlainUnitNames(processModel.get(name)));
@@ -810,7 +832,7 @@ public class ProcessAutomation {
     // Single ProcessSystem mode
     ProcessEquipmentInterface unit = processSystem.getUnit(unitName);
     if (unit == null) {
-      // Try fuzzy matching
+      // Accept other case and spacing
       List<String> unitNames = getPlainUnitNames(processSystem);
       String corrected = diagnostics.autoCorrectName(unitName, unitNames);
       if (corrected != null) {
@@ -1121,6 +1143,19 @@ public class ProcessAutomation {
     if (unit instanceof DistillationColumn) {
       vars.add(new SimulationVariable(unitName + ".condenserRefluxRatio", "condenserRefluxRatio", VariableType.INPUT,
           "", "Condenser reflux ratio"));
+      DistillationColumn column = (DistillationColumn) unit;
+      if (column.hasReboiler()) {
+        vars.add(new SimulationVariable(unitName + ".reboilerTemperature", "reboilerTemperature", VariableType.INPUT,
+            "K", "Reboiler temperature"));
+        vars.add(new SimulationVariable(unitName + ".reboilerDuty", "reboilerDuty", VariableType.OUTPUT, "W",
+            "Heat added in the reboiler"));
+      }
+      if (column.hasCondenser()) {
+        vars.add(new SimulationVariable(unitName + ".condenserTemperature", "condenserTemperature", VariableType.INPUT,
+            "K", "Condenser temperature, only without a reflux ratio"));
+        vars.add(new SimulationVariable(unitName + ".condenserDuty", "condenserDuty", VariableType.OUTPUT, "W",
+            "Heat added in the condenser, negative for cooling"));
+      }
       handledOutlets = true;
     }
 
@@ -1837,6 +1872,28 @@ public class ProcessAutomation {
         return ((DistillationColumn) unit).getCondenser().getRefluxRatio();
       }
       break;
+    case "reboilerDuty":
+      if (unit instanceof DistillationColumn && ((DistillationColumn) unit).hasReboiler()) {
+        return ((DistillationColumn) unit).getReboiler().getDuty(hasUnit ? uom : "W");
+      }
+      break;
+    case "condenserDuty":
+      if (unit instanceof DistillationColumn && ((DistillationColumn) unit).hasCondenser()) {
+        return ((DistillationColumn) unit).getCondenser().getDuty(hasUnit ? uom : "W");
+      }
+      break;
+    case "reboilerTemperature":
+      if (unit instanceof DistillationColumn && ((DistillationColumn) unit).hasReboiler()) {
+        return new neqsim.util.unit.TemperatureUnit(((DistillationColumn) unit).getReboiler().getTemperature(), "K")
+            .getValue(hasUnit ? uom : "K");
+      }
+      break;
+    case "condenserTemperature":
+      if (unit instanceof DistillationColumn && ((DistillationColumn) unit).hasCondenser()) {
+        return new neqsim.util.unit.TemperatureUnit(((DistillationColumn) unit).getCondenser().getTemperature(), "K")
+            .getValue(hasUnit ? uom : "K");
+      }
+      break;
     case "length":
       if (unit instanceof Pipeline) {
         return ((Pipeline) unit).getLength();
@@ -2189,6 +2246,22 @@ public class ProcessAutomation {
         return;
       }
       break;
+    case "reboilerTemperature":
+      if (unit instanceof DistillationColumn && ((DistillationColumn) unit).hasReboiler()) {
+        ((DistillationColumn) unit).setReboilerTemperature(value, hasUnit ? uom : "K");
+        return;
+      }
+      break;
+    case "condenserTemperature":
+      if (unit instanceof DistillationColumn && ((DistillationColumn) unit).hasCondenser()) {
+        if (((DistillationColumn) unit).getCondenser().isRefluxSet()) {
+          throw new IllegalArgumentException("condenserTemperature of " + unit.getName()
+              + " is not used, because the column has a reflux ratio. Change condenserRefluxRatio instead");
+        }
+        ((DistillationColumn) unit).setCondenserTemperature(value, hasUnit ? uom : "K");
+        return;
+      }
+      break;
     default:
       break;
     }
@@ -2409,7 +2482,8 @@ public class ProcessAutomation {
     // Property not found (Unknown property, Unknown stream property)
     if (msg.contains("Unknown property") || msg.contains("Unknown stream property")) {
       try {
-        List<SimulationVariable> vars = getVariableList(unitName);
+        String areaPrefix = address.substring(0, address.length() - localAddress.length());
+        List<SimulationVariable> vars = getVariableList(areaPrefix + unitName);
         String propertyName = parts.length > 1 ? parts[parts.length - 1] : "";
         return diagnostics.diagnosePropertyNotFound(address, unitName, propertyName, vars);
       } catch (Exception e) {
@@ -2421,6 +2495,17 @@ public class ProcessAutomation {
     if (msg.contains("Cannot set property") || msg.contains("Cannot set stream")
         || msg.toLowerCase(java.util.Locale.ROOT).contains("read-only")
         || msg.toLowerCase(java.util.Locale.ROOT).contains("read only")) {
+      // Setting a property that does not exist gives the same message as setting a computed one; reading tells them
+      // apart
+      try {
+        getVariableValue(address, null);
+      } catch (IllegalArgumentException unreadable) {
+        if (String.valueOf(unreadable.getMessage()).startsWith("Unknown ")) {
+          return diagnoseAndAttemptRecovery(address, unreadable);
+        }
+      } catch (RuntimeException notCalculated) {
+        logger.debug("Could not read {}", address, notCalculated);
+      }
       java.util.Map<String, Object> ctx = new java.util.LinkedHashMap<String, Object>();
       ctx.put("errorMessage", msg);
       return new AutomationDiagnostics.DiagnosticResult(AutomationDiagnostics.ErrorCategory.READ_ONLY_VARIABLE, address,
@@ -2789,13 +2874,16 @@ public class ProcessAutomation {
    * </p>
    * <ul>
    * <li>{@code schemaVersion} &mdash; stable schema version</li>
-   * <li>{@code feasible} &mdash; {@code true} only when every setpoint was applied, the run did not fail, and the model
-   * converged</li>
+   * <li>{@code feasible} &mdash; {@code true} only when every setpoint was applied, the run did not fail, the model
+   * converged, and no compressor is outside its map</li>
+   * <li>{@code withinEquipmentLimits}, {@code limitsExceeded} &mdash; compressors in surge, past choke or outside the
+   * speeds of their map, in plain words</li>
    * <li>{@code converged}, {@code runSucceeded}, {@code failedUnitName}, {@code failedUnitError}, {@code iterations},
    * {@code maxError}</li>
    * <li>{@code setpointsApplied} &mdash; map of address &rarr; value that were set</li>
    * <li>{@code setpointsRejected} &mdash; map of address &rarr; rejection reason</li>
-   * <li>{@code readbacks} &mdash; map of address &rarr; value for successfully read outputs</li>
+   * <li>{@code readbacks} &mdash; map of address &rarr; value for successfully read outputs, empty after a failed
+   * run</li>
    * <li>{@code readbackErrors} &mdash; map of address &rarr; reason for unreadable outputs</li>
    * </ul>
    *
@@ -2865,14 +2953,35 @@ public class ProcessAutomation {
     mergeRunStatus(root);
 
     boolean runFailed = root.has("failedUnitName") && !root.get("failedUnitName").isJsonNull();
-    boolean feasible = runSucceeded && converged && !runFailed && rejected.size() == 0;
+    boolean usable = runSucceeded && !runFailed;
+    com.google.gson.JsonArray exceeded = new com.google.gson.JsonArray();
+    if (usable) {
+      for (ProcessSystem area : processModel != null ? processModel.getAllProcesses()
+          : java.util.Collections.singletonList(processSystem)) {
+        for (ProcessValidator.ValidationIssue issue : ProcessValidator.compressorMapIssues(area)) {
+          if (issue.severity != ProcessValidator.Severity.INFO) {
+            exceeded.add(issue.message);
+          }
+        }
+      }
+    }
+    root.addProperty("withinEquipmentLimits", usable && exceeded.size() == 0);
+    root.add("limitsExceeded", exceeded);
+    boolean feasible = usable && converged && rejected.size() == 0 && exceeded.size() == 0;
     root.addProperty("feasible", feasible);
+    if (exceeded.size() > 0) {
+      root.add("infeasibleReason", exceeded.get(0));
+    }
 
     // 3) Read back objectives / constraints, capturing per-address failures.
     com.google.gson.JsonObject reads = new com.google.gson.JsonObject();
     com.google.gson.JsonObject readErrors = new com.google.gson.JsonObject();
     if (readbacks != null) {
       for (String addr : readbacks) {
+        if (!usable) {
+          readErrors.addProperty(addr, "not available, because the run failed");
+          continue;
+        }
         try {
           reads.addProperty(addr, getVariableValue(addr, readbackUnit));
         } catch (RuntimeException ex) {
@@ -3790,8 +3899,12 @@ public class ProcessAutomation {
       std.setReferenceTemperature(referenceTemperatureC, "C");
       std.setMethodRVP("RVP_ASTM_D6377");
       std.calculate();
-      root.addProperty("rvp_bara", std.getValue("RVP", "bara"));
-      root.addProperty("tvp_bara", std.getValue("TVP", "bara"));
+      if (Double.isFinite(std.getValue("RVP"))) {
+        root.addProperty("rvp_bara", std.getValue("RVP", "bara"));
+        root.addProperty("tvp_bara", std.getValue("TVP", "bara"));
+      } else {
+        root.addProperty("rvpError", "The fluid has no bubble point at " + referenceTemperatureC + " C");
+      }
       root.addProperty("referenceTemperatureC", referenceTemperatureC);
     } catch (Exception ex) {
       root.addProperty("rvpError", ex.getMessage());
@@ -3809,7 +3922,7 @@ public class ProcessAutomation {
       ops.calcPTphaseEnvelope();
       double[] ccb = ops.getOperation().get("cricondenbar");
       double[] cct = ops.getOperation().get("cricondentherm");
-      if (ccb != null && ccb.length > 1) {
+      if (ccb != null && ccb.length > 1 && Double.isFinite(ccb[1])) {
         root.addProperty("cricondenbar_bara", ccb[1]);
       }
       if (cct != null && cct.length > 0) {

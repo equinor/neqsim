@@ -253,21 +253,29 @@ Adsorption isotherm and dose-for-efficiency lookup. Standards: NACE SP0775.
 
 ### `packedBedScavenger`
 
-1D plug-flow H2S scavenger breakthrough simulator. Standards: NACE TM0169.
+Breakthrough of a solid H2S scavenger bed, from the exact 1D plug-flow solution. Standards: NACE TM0169.
 
 | Field | Unit | Default |
 |-------|------|---------|
 | `diameter_m`, `height_m` | m | 0.5 / 2.0 |
 | `voidage` | – | 0.4 |
-| `loading_mol_kg` | mol H2S / kg media | 5.0 |
-| `bulkDensity_kgm3` | kg/m³ | 1100 |
-| `stoichiometricRatio` | mol H2S / mol active site | 1.0 |
-| `k_per_s` | 1/s | 5.0 |
+| `loading_mol_kg` | mol active sites / kg media | 5.0 |
+| `bulkDensity_kgm3` | kg/m³ of packed bed, voids included | 1100 |
+| `stoichiometricRatio` | mol H2S / mol active site (1 if the loading is already mol H2S/kg) | 1.0 |
+| `k_per_s` | 1/s, per second of gas residence time in the voids | 5.0 |
 | `cInlet_molm3` | mol/m³ | 1.0 |
 | `flow_m3s` | m³/s | 0.005 |
-| `nCells`, `nTimeSteps` | – | 50 / auto |
+| `nCells`, `nTimeSteps` | – | accepted, but do not change the reply |
 | `simTime_s` | s | 30 days |
 | `breakthroughFraction` | – | 0.05 |
+
+Use `breakthroughTimeS`, `h2sRemovedAtBreakthroughKg` and `bedUtilisationAtBreakthrough` for bed sizing.
+`totalH2sRemovedKg` and `finalBedUtilisation` are values at the end of `simTime_s`, which can be long after
+breakthrough. When `breakthroughReached` is `false`, breakthrough comes later than `simTime_s`: the two values at
+breakthrough are `null` and `breakthroughTimeS` is the text `Infinity`.
+
+Zero, negative or non-finite input, and a voidage or breakthrough fraction outside 0 to 1, gives an error. A bed that
+is too short to hold the limit from the start gives a warning.
 
 ## See also
 

@@ -1,7 +1,7 @@
 ---
 name: neqsim-power-generation
 description: "Power generation patterns for NeqSim. USE WHEN: modeling gas turbines, steam turbines, HRSG, combined cycle systems, waste heat recovery, or calculating fuel gas consumption and thermal efficiency. Covers GasTurbine, SteamTurbine, HRSG, CombinedCycleSystem classes and heat integration with PinchAnalysis."
-last_verified: "2026-12-19"
+last_verified: "2026-12-26"
 ---
 
 # Power Generation with NeqSim
@@ -315,7 +315,7 @@ with `ProcessSystem` and link to `Compressor.getPower()` via the
 |-------|---------|
 | `GasTurbineCatalog` | Loads the bundled `gas_turbine_catalog.csv` (14 aero + industrial models: LM2500, LM2500PLUS_G4, LM6000PF/PG, RB211_6562, Trent 60, SGT-700/750, Centaur 50, Taurus 60/70, Mars 100, Titan 130/250) |
 | `GasTurbineSpec` | Immutable rating point (rated MW, ISO heat rate, exhaust flow/T, NOx, mass) |
-| `GasTurbinePerformanceMap` | Part-load + ambient correction (aero vs industrial polynomials, min-load fraction) |
+| `GasTurbinePerformanceMap` | Part-load + ambient correction (straight fuel line with 20 % idle fuel for aero and 14 % for industrial, min-load fraction) |
 | `GasTurbineDegradation` | Recoverable + non-recoverable fouling vs fired hours, `offlineWash()` full reset and `onlineWash(effectiveness)` partial recovery |
 | `GasTurbineWashPlanner` | Wash-interval economics: sawtooth with partial recovery, extra fuel/CO2/cost per interval, optimal interval, payback of a permanent on-line wash installation |
 | `GasTurbineEmissions` | Full-carbon-balance CO2, NOx, methane slip from fuel composition |
@@ -670,5 +670,5 @@ Related: [`neqsim-heat-integration`](../neqsim-heat-integration/SKILL.md) for ut
 | Steam below saturation in turbine outlet | Check for wet steam — may need superheat or extraction |
 | Pinch analysis with wrong units | HeatStream uses °C for temperature, kW for duty |
 | Ambient derate "does nothing" for a capped turbine | `min(site rating, operating cap)`: a fixed cap (e.g. a 27.5 MW user/mechanical cap, an island-balance rating) hides the lapse until the site rating falls below it (Oseberg: never at 0-20 °C ambient). Ask whether the cap is an ISO rating (derate it with `site factor`) or a hard limit, and report both |
-| Efficiency "improves" on a hot day at fixed MW | The part-load polynomial uses load = P / *available* power; at the same MW a hot-day turbine is at higher load fraction, so its heat rate can drop. Compare at a fixed load fraction (`0.8 * getAvailablePowerAtAmbient(T)`) when judging ambient effects |
+| Efficiency "improves" on a hot day at fixed MW | The part-load curve uses load = P / *available* power; at the same MW a hot-day turbine is at higher load fraction, so its heat rate can drop. Compare at a fixed load fraction (`0.8 * getAvailablePowerAtAmbient(T)`) when judging ambient effects |
 | Exhaust/WHRU duty independent of load and ambient | WHRU = m·cp·(T_exh − T_stack)·eff with m ∝ (0.5 + 0.5 load) and T_exh = full-load(T) + part-load shape; a generator in hot standby at 30 % load gives a small fraction of the nameplate WHRU duty, so "kept as backup" HKs give no heat unless run (power-from-shore plants) |

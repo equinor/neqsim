@@ -1,8 +1,8 @@
 ---
 name: neqsim-process-safety
-version: "1.7.0"
+version: "1.7.1"
 description: "Process safety methodology - barriers, PSFs/SCEs, HAZOP, LOPA, SIL per IEC 61511, integrated safety response, change revalidation, bow-tie, risk matrix, TR3001 overpressure studies, trapped-liquid rupture. USE WHEN: a task needs barrier registers, hazard identification, LOPA, SIF SIL assignment, ESD/blowdown/relief/flare evidence, safety revalidation, overpressure governing cases, PFP demand or risk evaluation. Anchors on neqsim.process.safety.barrier, .risk, .overpressure, .rupture."
-last_verified: "2026-12-15"
+last_verified: "2026-12-25"
 requires:
   java_packages: [neqsim.process.safety.barrier, neqsim.process.safety.risk, neqsim.process.safety.overpressure, neqsim.process.safety.rupture, neqsim.process.safety.risk.sis.nog070, neqsim.process.safety.esd, neqsim.process.safety.api14c, neqsim.process.safety.compliance]
 ---
@@ -142,7 +142,12 @@ limit is a data-sheet value or a screening default. Equipment design limits
 (`neqsim.process.mechanicaldesign.DesignConditions`) round-trip into DEXPI as a
 `GenericAttributes Set="DesignConditions"` group, and blocked-outlet MORE
 PRESSURE deviations can be screened with
-`neqsim.process.safety.depressurization.BlockedOutletOverpressureAnalyzer`. See
+`neqsim.process.safety.depressurization.BlockedOutletOverpressureAnalyzer`. It
+accepts gas, liquid or both. The inflow is constant until the vessel is at the
+supply pressure, so give the highest pressure the feed can deliver (well shut-in,
+pump shut-off). Read `supplyCanReachSetPressure`, `finalLiquidVolumeFraction` and
+`warnings` with `reliefDemand`. NeqSim 3.32.0 and older ignore the supply pressure
+as a limit and give wrong pressures for a vessel with liquid. See
 `docs/safety/ai_hazop_input_format.md` for the full input-data format.
 
 ### Method 1b — Quantify the governing deviations of a separator node
@@ -414,18 +419,31 @@ Use [`BowTieModel`](../../../src/main/java/neqsim/process/safety/risk/bowtie/Bow
 
 ```java
 import neqsim.process.safety.risk.bowtie.BowTieModel;
+import neqsim.process.safety.risk.bowtie.BowTieModel.Barrier;
+import neqsim.process.safety.risk.bowtie.BowTieModel.BarrierType;
+import neqsim.process.safety.risk.bowtie.BowTieModel.Consequence;
 import neqsim.process.safety.risk.bowtie.BowTieModel.Threat;
-import neqsim.process.safety.risk.bowtie.BowTieAnalyzer;
 
-BowTieModel bt = new BowTieModel("Loss of containment — V-100 gas phase");
-bt.addThreat(new Threat("Overpressure", 0.1));
-bt.addThreat(new Threat("Corrosion-induced rupture", 0.01));
-// preventive barriers reduce threat → top-event frequency
-// mitigative barriers reduce consequence severity
-
-BowTieAnalyzer analyzer = new BowTieAnalyzer(bt);
-double topEventFreq = analyzer.calculateTopEventFrequency();
+BowTieModel bt = new BowTieModel("H1", "Loss of containment - V-100 gas phase");
+bt.addThreat(new Threat("T1", "Overpressure", 0.1));                 // per year
+bt.addThreat(new Threat("T2", "Corrosion-induced rupture", 0.01));
+bt.addConsequence(new Consequence("C1", "Jet fire", 5));
+bt.addBarrier(new Barrier("B1", "HIPPS", 0.001));                    // PFD, type PREVENTION
+Barrier shutdown = new Barrier("B2", "Gas detection and ESD", 0.05);
+shutdown.setBarrierType(BarrierType.MITIGATION);
+bt.addBarrier(shutdown);
+bt.linkBarrierToThreat("T1", "B1");                                  // no credit for T2
+bt.linkBarrierToConsequence("C1", "B2");
+bt.calculateRisk();
+double topEventFrequency = bt.getMitigatedFrequency();               // 0.1 * 0.001 + 0.01 = 0.0101
+double fireFrequency = bt.getFrequencyForConsequence("C1");          // 0.0101 * 0.05
 ```
+
+Link every barrier to the threats or consequences it acts on. A barrier without a link is counted on every path of its
+side, which is often too optimistic. Always report `getCalculationNotes()`: it lists such barriers and placeholder
+values. A result that needs a placeholder is NaN. The PFD values are multiplied, so check that the barriers are
+independent. NeqSim 3.32.0 and older ignored the links and gave every threat credit for every barrier; with these
+versions, calculate each threat with LOPA and add the results.
 
 Export to SVG with `BowTieSvgExporter` for the report.
 
@@ -538,7 +556,7 @@ OverpressureStudyResult result = new OverpressureProtectionStudy(item)
 result.getGoverningScenario().getName();   // worst credible case
 result.getRequiredAreaIn2();               // API 526 required orifice area
 result.getRecommendedOrifice();            // orifice letter
-result.isCapacityAdequate();               // area-based adequacy
+result.isCapacityAdequate();               // false when one orifice is not enough; see getWarnings()
 result.getAcceptance().getAccumulationFraction();
 
 // 3. TR3001 compliance findings (PASS / FAIL / NEEDS_REVIEW)

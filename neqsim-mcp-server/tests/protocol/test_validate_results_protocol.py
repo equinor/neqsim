@@ -279,6 +279,24 @@ def test_nested_fields_are_discovered(client):
     )
 
 
+def test_unchecked_and_failed_results_are_not_approved(client):
+    empty = assert_report(client.validate({}, "process"), "process")
+    require(empty.get("passed") is False, "empty result was approved", empty)
+    require(empty.get("checksRun") == 0, "empty result counts checks", empty)
+    require(
+        empty.get("verdict", "").startswith("NOT_CHECKED"),
+        "empty result has another verdict",
+        empty,
+    )
+    for failed in (
+        {"status": "error", "errors": [{"code": "X", "message": "flash failed"}]},
+        {"qualityGate": {"verdict": "failed"}, "temperature": 25.0},
+        {"data": {"converged": False}, "temperature": 25.0},
+    ):
+        result = assert_report(client.validate(failed, "process"), "process")
+        require(result.get("passed") is False, "failed result was approved", result)
+
+
 def test_malformed_json_fails_closed(client):
     result = assert_report(client.validate("{bad json}", "general"), "general")
     require(result.get("passed") is False, "malformed JSON was accepted", result)
@@ -320,6 +338,10 @@ def main():
         ("warning remains non-blocking", test_warning_remains_non_blocking),
         ("blocking findings fail", test_blocking_findings_fail),
         ("nested fields are discovered", test_nested_fields_are_discovered),
+        (
+            "unchecked and failed results are not approved",
+            test_unchecked_and_failed_results_are_not_approved,
+        ),
         ("malformed JSON fails closed", test_malformed_json_fails_closed),
         (
             "Phase 0 inventory promotes contract atomically",

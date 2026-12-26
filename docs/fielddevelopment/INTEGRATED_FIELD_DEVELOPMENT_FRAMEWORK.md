@@ -262,15 +262,11 @@ $$Tax_{total} = Tax_{corporate} + Tax_{petroleum}$$
 **Corporate Tax (22%):**
 $$Tax_{corporate} = \max(0, (R - OPEX - D) \times 0.22)$$
 
-**Petroleum Tax (71.8% marginal, 49.8% net after deductions):**
-$$Tax_{petroleum} = \max(0, (R - OPEX - D - U) \times 0.498)$$
+**Petroleum Tax (71.8%, from income year 2022):**
+$$Tax_{petroleum} = (R - OPEX - CAPEX - Tax_{corporate}) \times 0.718$$
 
-where:
-- $D$ = Depreciation (6-year straight-line for offshore)
-- $U$ = Uplift deduction (5.2% of CAPEX for 4 years)
-
-**Uplift Calculation:**
-$$U_t = CAPEX \times 0.052 \quad \text{for } t = 1,2,3,4$$
+where $D$ is depreciation (6-year straight-line). The petroleum tax is a cash-flow tax: investments are deducted at once,
+and the tax value of a loss is paid out the year after.
 
 **Effective Government Take:**
 $$\text{Gov Take} = \frac{Tax_{corporate} + Tax_{petroleum}}{R - OPEX} \approx 78\%$$
@@ -444,7 +440,7 @@ $$\Delta T = \frac{K_H \times w}{M(100-w)}$$
 
 where:
 - $\Delta T$ = Hydrate depression temperature (°C)
-- $K_H$ = Constant (2335 for methanol, 1297 for MEG)
+- $K_H$ = 1297 for $\Delta T$ in °C, for methanol and glycols (2335 is the same constant for °F)
 - $w$ = Inhibitor concentration (wt%)
 - $M$ = Inhibitor molecular weight (32 for methanol, 62 for MEG)
 
@@ -733,6 +729,11 @@ integrating wells, flowlines, manifolds, and tieback analysis into the field dev
 | `DAISY_CHAIN` | Wells connected in series | Long, narrow reservoir |
 | `TEMPLATE` | Multiple wells from single structure | Compact field development |
 
+Each line to the host carries the flow of all wells connected to it. With more than one manifold, each manifold has its
+own line of the full tieback distance. In a daisy chain the first well is farthest away, and each new well is mixed into
+the line. `setWellheadConditions` gives the pressure and temperature at the tree, so the tubing is only used for design
+and cost. The pipeline cost uses the lengths of the modelled lines.
+
 ### SURF Equipment Classes
 
 NeqSim provides comprehensive SURF (Subsea, Umbilical, Riser, Flowline) equipment modeling
@@ -885,7 +886,7 @@ umbilical.run(null);
 SubseaBooster mpPump = new SubseaBooster("MP Pump", manifold.getProductionOutputStream());
 mpPump.setBoosterType(SubseaBooster.BoosterType.MULTIPHASE_PUMP);
 mpPump.setPumpType(SubseaBooster.PumpType.HELICO_AXIAL);
-mpPump.setDriveType(SubseaBooster.DriveType.ELECTRIC);
+mpPump.setDriveType(SubseaBooster.DriveType.PERMANENT_MAGNET);
 mpPump.setNumberOfStages(6);
 mpPump.setDesignInletPressure(80.0);
 mpPump.setDifferentialPressure(50.0);

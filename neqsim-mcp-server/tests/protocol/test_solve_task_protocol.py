@@ -253,7 +253,8 @@ def test_required_failure_stops(client):
     require(
         result.get("taskType") == "compression"
         and result.get("totalSteps") == 3
-        and result.get("completedSteps") == 1
+        and result.get("attemptedSteps") == 1
+        and result.get("completedSteps") == 0
         and result.get("success") is False,
         "required-step failure accounting drifted",
         result,

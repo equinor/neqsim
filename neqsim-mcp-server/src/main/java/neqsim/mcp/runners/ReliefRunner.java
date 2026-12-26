@@ -2,15 +2,20 @@ package neqsim.mcp.runners;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import neqsim.mcp.model.ApiEnvelope;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.processmodel.JsonProcessExporter;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.process.util.fire.OmegaMethodNozzle;
 import neqsim.process.util.fire.ReliefValveSizing;
 import neqsim.process.util.fire.ReliefValveSizing.LiquidPSVSizingResult;
+import neqsim.process.util.fire.ReliefValveSizing.OrificeSelection;
 import neqsim.process.util.fire.ReliefValveSizing.PSVSizingResult;
 
 /**
@@ -156,9 +161,14 @@ public final class ReliefRunner {
     validateBackPressure(setPressureBara, overpressureFraction, backPressureBara);
     boolean balancedBellows = input.has("balancedBellows") && input.get("balancedBellows").getAsBoolean();
     boolean ruptureDisk = input.has("ruptureDisk") && input.get("ruptureDisk").getAsBoolean();
+    double builtUpBar = optional(input, "builtUpBackPressure_bar");
+    double suppliedKb = optional(input, "bellowsBackPressureFactor");
 
     PSVSizingResult res = ReliefValveSizing.calculateRequiredArea(massFlow, setPressureBara * 1.0e5,
-        overpressureFraction, backPressureBara * 1.0e5, tempK, mwKgPerMol, z, gamma, balancedBellows, ruptureDisk);
+        overpressureFraction, backPressureBara * 1.0e5, tempK, mwKgPerMol, z, gamma, balancedBellows, ruptureDisk,
+        suppliedKb);
+    List<String> backPressureWarnings = ReliefValveSizing.backPressureWarnings(setPressureBara * 1.0e5,
+        overpressureFraction, backPressureBara * 1.0e5, builtUpBar * 1.0e5, balancedBellows, !Double.isNaN(suppliedKb));
 
     JsonObject out = new JsonObject();
     out.addProperty("status", "success");
@@ -168,10 +178,7 @@ public final class ReliefRunner {
     JsonObject sizing = new JsonObject();
     sizing.addProperty("requiredArea_mm2", round(res.getRequiredArea() * 1.0e6, 2));
     sizing.addProperty("requiredArea_in2", round(res.getRequiredAreaIn2(), 4));
-    sizing.addProperty("recommendedOrifice", res.getRecommendedOrifice());
-    sizing.addProperty("selectedArea_mm2", round(res.getSelectedArea() * 1.0e6, 2));
-    sizing.addProperty("selectedArea_in2", round(res.getSelectedAreaIn2(), 4));
-    sizing.addProperty("massFlowCapacity_kg_s", round(res.getMassFlowCapacity(), 4));
+    addOrificeSelection(sizing, res.getOrificeSelection(), massFlow);
     out.add("sizing", sizing);
 
     JsonObject factors = new JsonObject();
@@ -181,10 +188,54 @@ public final class ReliefRunner {
     factors.addProperty("overpressureFraction", res.getOverpressureFraction());
     factors.addProperty("backPressureFraction", round(res.getBackPressureFraction(), 3));
     out.add("correctionFactors", factors);
+    out.add("backPressure", describeBackPressure(res, gamma, suppliedKb));
 
-    out.addProperty("validation", ReliefValveSizing.validateSizing(res, false));
+    String validation = ReliefValveSizing.validateSizing(res, false);
+    out.addProperty("validation", validation);
+    publishWarning(out,
+        backPressureWarnings.isEmpty() ? validation : ReliefValveSizing.validateSizing(res, false, false));
+    addBackPressureWarnings(out, backPressureWarnings);
     applyBoundary(out);
     return GSON.toJson(out);
+  }
+
+  /**
+   * Tells whether the flow through the valve is critical, and where the back pressure factor comes from.
+   *
+   * @param result gas sizing result
+   * @param specificHeatRatio Cp/Cv ratio used in the sizing
+   * @param suppliedKb supplied factor for a bellows valve, or NaN when not given
+   * @return back pressure block of the reply
+   */
+  private static JsonObject describeBackPressure(PSVSizingResult result, double specificHeatRatio, double suppliedKb) {
+    double criticalRatio = ReliefValveSizing.criticalPressureRatio(specificHeatRatio);
+    boolean supplied = result.getBackPressureCorrectionFactor() == suppliedKb;
+    JsonObject block = new JsonObject();
+    block.addProperty("flowRegime", result.getBackPressureFraction() <= criticalRatio ? "critical" : "subcritical");
+    block.addProperty("criticalPressureRatio", round(criticalRatio, 3));
+    block.addProperty("KbBasis", supplied ? "bellowsBackPressureFactor from the input"
+        : "isentropic nozzle flow at the back pressure divided by critical flow, full valve lift assumed");
+    return block;
+  }
+
+  /**
+   * Adds back pressure warnings to the reply and lowers the quality gate, so that a client that reads only the envelope
+   * sees them. A reply without warnings is left unchanged.
+   *
+   * @param out reply to extend
+   * @param backPressureWarnings warnings in plain words
+   */
+  private static void addBackPressureWarnings(JsonObject out, List<String> backPressureWarnings) {
+    if (backPressureWarnings.isEmpty()) {
+      return;
+    }
+    JsonArray warnings = out.has("warnings") ? out.getAsJsonArray("warnings") : new JsonArray();
+    for (String warning : backPressureWarnings) {
+      warnings.add(warning);
+    }
+    out.add("warnings", warnings);
+    out.add("qualityGate",
+        ApiEnvelope.qualityGate("warning", "Relief sizing completed with back pressure warnings", true));
   }
 
   /**
@@ -218,8 +269,7 @@ public final class ReliefRunner {
     JsonObject sizing = new JsonObject();
     sizing.addProperty("requiredArea_mm2", round(res.getRequiredAreaM2() * 1.0e6, 2));
     sizing.addProperty("requiredArea_in2", round(res.getRequiredAreaIn2(), 4));
-    sizing.addProperty("recommendedOrifice", res.getRecommendedOrifice());
-    sizing.addProperty("selectedArea_in2", round(res.getSelectedAreaIn2(), 4));
+    addOrificeSelection(sizing, res.getOrificeSelection(), res.getMassFlowRate());
     sizing.addProperty("massFlowRate_kg_s", round(res.getMassFlowRate(), 4));
     sizing.addProperty("volumeFlowRate_m3_s", round(res.getVolumeFlowRate(), 6));
     out.add("sizing", sizing);
@@ -229,9 +279,43 @@ public final class ReliefRunner {
     factors.addProperty("Kw_backPressureCorrection", round(res.getBackPressureCorrectionFactor(), 3));
     factors.addProperty("Kv_viscosityCorrection", round(res.getViscosityCorrectionFactor(), 3));
     out.add("correctionFactors", factors);
+    publishWarning(out, ReliefValveSizing.validateSizing(res));
 
     applyBoundary(out);
     return GSON.toJson(out);
+  }
+
+  /**
+   * Reads the gas mass fraction. Zero is allowed: it is liquid at its boiling point, which boils in the nozzle.
+   *
+   * @param input JSON with sizing inputs
+   * @return gas mass fraction from 0 to 1
+   */
+  private static double readGasMassFraction(JsonObject input) {
+    if (!input.has("gasMassFraction")) {
+      throw new IllegalArgumentException("Missing required field: gasMassFraction");
+    }
+    double gasMassFraction = input.get("gasMassFraction").getAsDouble();
+    requireFraction("gasMassFraction", gasMassFraction, true);
+    return gasMassFraction;
+  }
+
+  /**
+   * Lists the intermediate results of the omega method, so that a reader can check the area by hand.
+   *
+   * @param nozzle calculated nozzle flow
+   * @return nozzle block of the reply
+   */
+  private static JsonObject describeNozzle(OmegaMethodNozzle nozzle) {
+    JsonObject block = new JsonObject();
+    block.addProperty("omega", round(nozzle.getOmega(), 4));
+    block.addProperty("criticalPressureRatio", round(nozzle.getCriticalPressureRatio(), 4));
+    block.addProperty("throatPressureRatio", round(nozzle.getThroatPressureRatio(), 4));
+    block.addProperty("flowRegime", nozzle.isChoked() ? "critical" : "subcritical");
+    block.addProperty("massFlux_kg_m2_s", round(nozzle.getMassFlux(), 2));
+    block.addProperty("Kd_dischargeCoefficient", ReliefValveSizing.TWO_PHASE_DISCHARGE_COEFFICIENT);
+    block.addProperty("validity", "Inlet at boiling conditions; not for liquid below its boiling point");
+    return block;
   }
 
   /**
@@ -247,16 +331,17 @@ public final class ReliefRunner {
         : 0.10;
     double backPressureBara = input.has("backPressure_bara") ? input.get("backPressure_bara").getAsDouble() : 1.0;
     double tempK = req(input, "temperature_K");
-    double xGas = req(input, "gasMassFraction");
+    double xGas = readGasMassFraction(input);
     double rhoGas = req(input, "gasDensity_kg_m3");
     double rhoLiq = req(input, "liquidDensity_kg_m3");
     double latentHeat = req(input, "latentHeat_J_kg");
     double cpLiq = req(input, "liquidCp_J_kgK");
     requireFraction("overpressureFraction", overpressureFraction, false);
     requireNonNegativeFinite("backPressure_bara", backPressureBara);
-    requireFraction("gasMassFraction", xGas, true);
     validateBackPressure(setPressureBara, overpressureFraction, backPressureBara);
 
+    OmegaMethodNozzle nozzle = ReliefValveSizing.calculateTwoPhaseNozzle(setPressureBara * 1.0e5, overpressureFraction,
+        backPressureBara * 1.0e5, tempK, xGas, rhoGas, rhoLiq, latentHeat, cpLiq);
     double area = ReliefValveSizing.calculateTwoPhaseReliefArea(massFlow, setPressureBara * 1.0e5, overpressureFraction,
         backPressureBara * 1.0e5, tempK, xGas, rhoGas, rhoLiq, latentHeat, cpLiq);
 
@@ -264,13 +349,59 @@ public final class ReliefRunner {
     out.addProperty("status", "success");
     out.addProperty("case", "twoPhase");
     out.addProperty("standard", "API 520 Appendix D-oriented Leung omega screening");
+    out.add("nozzleFlow", describeNozzle(nozzle));
     JsonObject sizing = new JsonObject();
     sizing.addProperty("requiredArea_m2", round(area, 8));
     sizing.addProperty("requiredArea_mm2", round(area * 1.0e6, 2));
-    sizing.addProperty("requiredArea_in2", round(area / 6.4516e-4, 4));
+    double areaIn2 = area / 6.4516e-4;
+    sizing.addProperty("requiredArea_in2", round(areaIn2, 4));
+    OrificeSelection selection = ReliefValveSizing.selectOrifices(areaIn2);
+    addOrificeSelection(sizing, selection, massFlow);
     out.add("sizing", sizing);
+    publishWarning(out, ReliefValveSizing.undersizedMessage(areaIn2, selection));
     applyBoundary(out);
     return GSON.toJson(out);
+  }
+
+  /**
+   * Adds the orifice, the number of valves and their capacity to the sizing block. The fields
+   * {@code recommendedOrifice}, {@code selectedArea} and {@code massFlowCapacity} describe one valve, and the fields
+   * that start with {@code total} describe all valves together.
+   *
+   * @param sizing sizing block to extend
+   * @param selection orifice and number of valves
+   * @param requiredMassFlow mass flow that all valves together have to relieve [kg/s]
+   */
+  private static void addOrificeSelection(JsonObject sizing, OrificeSelection selection, double requiredMassFlow) {
+    double capacityPerValve = selection.massFlowCapacityPerValve(requiredMassFlow);
+    sizing.addProperty("recommendedOrifice", selection.getOrifice());
+    sizing.addProperty("selectedArea_mm2", round(selection.getAreaIn2() * 645.16, 2));
+    sizing.addProperty("selectedArea_in2", round(selection.getAreaIn2(), 4));
+    sizing.addProperty("singleOrificeAdequate", selection.isSingleOrificeAdequate());
+    sizing.addProperty("numberOfValves", selection.getNumberOfValves());
+    sizing.addProperty("valveArrangement", selection.getArrangement());
+    sizing.addProperty("totalSelectedArea_in2", round(selection.getTotalAreaIn2(), 4));
+    sizing.addProperty("requiredMassFlow_kg_s", round(requiredMassFlow, 4));
+    sizing.addProperty("massFlowCapacity_kg_s", round(capacityPerValve, 4));
+    sizing.addProperty("totalMassFlowCapacity_kg_s", round(selection.getNumberOfValves() * capacityPerValve, 4));
+  }
+
+  /**
+   * Copies a sizing finding to the reply level and lowers the quality gate, so that a client that reads only the
+   * envelope sees it. A reply without a finding is left unchanged.
+   *
+   * @param out reply to extend
+   * @param finding validation text, empty when there is nothing to report
+   */
+  private static void publishWarning(JsonObject out, String finding) {
+    if (finding.isEmpty()) {
+      return;
+    }
+    JsonArray warnings = out.has("warnings") ? out.getAsJsonArray("warnings") : new JsonArray();
+    warnings.add(finding.trim());
+    out.add("warnings", warnings);
+    out.add("qualityGate",
+        ApiEnvelope.qualityGate("warning", "Relief sizing completed with findings; see warnings", true));
   }
 
   /**
@@ -315,6 +446,22 @@ public final class ReliefRunner {
     }
     double value = input.get(field).getAsDouble();
     requirePositiveFinite(field, value);
+    return value;
+  }
+
+  /**
+   * Reads an optional number from JSON.
+   *
+   * @param input JSON object
+   * @param field field name
+   * @return field value, or NaN when the field is absent
+   */
+  private static double optional(JsonObject input, String field) {
+    if (!input.has(field)) {
+      return Double.NaN;
+    }
+    double value = input.get(field).getAsDouble();
+    requireNonNegativeFinite(field, value);
     return value;
   }
 

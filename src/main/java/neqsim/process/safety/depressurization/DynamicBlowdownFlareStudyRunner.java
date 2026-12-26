@@ -197,11 +197,19 @@ public final class DynamicBlowdownFlareStudyRunner implements Serializable {
     map.put("recommendedOrifice", sizing.getRecommendedOrifice());
     map.put("selectedAreaM2", Double.valueOf(sizing.getSelectedArea()));
     map.put("selectedAreaIn2", Double.valueOf(sizing.getSelectedAreaIn2()));
+    map.put("numberOfValves", Integer.valueOf(sizing.getNumberOfValves()));
+    map.put("valveArrangement", sizing.getOrificeSelection().getArrangement());
+    map.put("singleOrificeAdequate", Boolean.valueOf(sizing.isSingleOrificeAdequate()));
+    map.put("massFlowCapacityPerValveKgPerS", Double.valueOf(sizing.getMassFlowCapacity()));
     map.put("backPressureFraction", Double.valueOf(sizing.getBackPressureFraction()));
     map.put("dischargeCoefficient", Double.valueOf(sizing.getDischargeCoefficient()));
     map.put("backPressureCorrectionFactor", Double.valueOf(sizing.getBackPressureCorrectionFactor()));
     map.put("combinationCorrectionFactor", Double.valueOf(sizing.getCombinationCorrectionFactor()));
     map.put("validationMessage", ReliefValveSizing.validateSizing(sizing, scenario.getCause() == ReliefCause.FIRE));
+    map.put("backPressureWarnings",
+        ReliefValveSizing.backPressureWarnings(source.getPsvSetPressureBara() * 1.0e5,
+            source.getPsvOverpressureFraction(), source.getPsvBackPressureBara() * 1.0e5, Double.NaN,
+            source.isBalancedBellowsPsv(), false));
     return map;
   }
 

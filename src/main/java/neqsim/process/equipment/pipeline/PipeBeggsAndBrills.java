@@ -730,9 +730,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
   // Retained for serialized configurations and bean accessors.
   private boolean includeJouleThomsonEffect = false;
 
-  // Friction heating parameters for viscous dissipation
-  // When enabled, friction pressure losses are converted to thermal energy in the
-  // fluid
+  // Retained for serialized configurations and bean accessors.
   private boolean includeFrictionHeating = false;
 
   /**
@@ -2714,8 +2712,13 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
    * <ul>
    * <li>Gravitational potential energy, with static enthalpy decreasing as elevation increases</li>
    * <li>Wall heat transfer (LMTD method) - when not adiabatic</li>
-   * <li>Friction heating - viscous dissipation</li>
+   * <li>Direct electrical heating, when given</li>
    * </ul>
+   *
+   * <p>
+   * Friction turns pressure into heat inside the fluid and does not change its enthalpy. The flash at the lower
+   * pressure and the same enthalpy therefore contains the friction heat already.
+   * </p>
    *
    * <p>
    * The final PHflash operation determines the equilibrium state at the new enthalpy and pressure, which inherently
@@ -2750,17 +2753,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
     // A temperature change at constant enthalpy is not a heat source. Adding m Cp mu_JT dP
     // here would count expansion twice, even when the wall also exchanges heat.
 
-    // 2. Friction heating: viscous dissipation adds energy to the fluid
-    // Q_friction = dP_friction * volumetric_flow_rate
-    // Note: Use only friction pressure drop, not total (which includes hydrostatic)
-    // Hydrostatic pressure change is reversible work, not dissipation
-    if (includeFrictionHeating) {
-      // frictionPressureLoss is already in bar (after convertSystemUnitToMetric)
-      double frictionPressureDropPa = Math.abs(frictionPressureLoss) * 1e5; // bar to Pa
-      double volumetricFlowRate = massFlowRate / system.getDensity("kg/m3");
-      double frictionHeat = frictionPressureDropPa * volumetricFlowRate;
-      enthalpy = enthalpy + frictionHeat;
-    }
+    // The same applies to friction heat: friction does not change the enthalpy of a flowing fluid.
 
     // PHflash finds equilibrium at new enthalpy - this inherently handles
     // heat of vaporization/condensation for two-phase flow
@@ -2792,20 +2785,10 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
   }
 
   /**
-   * Sets whether to include friction heating in energy calculations.
+   * Stores the legacy friction heating flag for configuration round trips. The pressure-enthalpy flash includes the
+   * friction heat for either setting.
    *
-   * <p>
-   * Friction heating accounts for viscous dissipation, where mechanical energy lost to friction is converted to thermal
-   * energy in the fluid. The heat added is calculated as: Q_friction = ΔP_friction × Q_volumetric
-   * </p>
-   *
-   * <p>
-   * For typical pipeline conditions, friction heating is a small effect (typically 0.01-0.1 K per bar of friction
-   * pressure drop) compared to wall heat transfer or Joule-Thomson cooling. However, for high-velocity or long
-   * pipelines, it may become significant.
-   * </p>
-   *
-   * @param include true to include friction heating, false otherwise
+   * @param include legacy preference, with no additional heat term
    */
   public void setIncludeFrictionHeating(boolean include) {
     this.includeFrictionHeating = include;
@@ -2981,14 +2964,9 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
   }
 
   /**
-   * Gets whether friction heating is included in energy calculations.
+   * Returns the stored legacy preference. Friction heat is always included in the energy balance.
    *
-   * <p>
-   * When enabled, the energy equation accounts for viscous dissipation, where friction pressure losses are converted to
-   * thermal energy in the fluid.
-   * </p>
-   *
-   * @return true if friction heating is included in the energy balance
+   * @return the last configured flag
    * @see #setIncludeFrictionHeating(boolean)
    */
   public boolean isIncludeFrictionHeating() {

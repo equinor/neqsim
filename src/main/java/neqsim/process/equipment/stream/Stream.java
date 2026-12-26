@@ -24,6 +24,7 @@ import neqsim.process.util.report.ReportConfig;
 import neqsim.process.util.report.ReportConfig.DetailLevel;
 import neqsim.standards.gasquality.Standard_ISO6976;
 import neqsim.standards.oilquality.Standard_ASTM_D6377;
+import neqsim.standards.oilquality.VaporPressureSolver;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.component.attractiveeosterm.AttractiveTermInterface;
 import neqsim.thermo.mixingrule.EosMixingRulesInterface;
@@ -1216,14 +1217,7 @@ public class Stream extends ProcessEquipmentBaseClass
   public double TVP(double temperature, String unit) {
     SystemInterface localSyst = getFluid().clone();
     localSyst.setTemperature(temperature, unit);
-    ThermodynamicOperations ops = new ThermodynamicOperations(localSyst);
-    try {
-      ops.bubblePointPressureFlash(false);
-    } catch (Exception ex) {
-      logger.error(ex.getMessage(), ex);
-      return 0.0;
-    }
-    return localSyst.getPressure();
+    return VaporPressureSolver.bubblePressure(localSyst, localSyst.getTemperature());
   }
 
   /**
@@ -1236,13 +1230,11 @@ public class Stream extends ProcessEquipmentBaseClass
   public double getTVP(double referenceTemperature, String unit, String returnUnit) {
     SystemInterface localSyst = getFluid().clone();
     localSyst.setTemperature(referenceTemperature, unit);
-    ThermodynamicOperations ops = new ThermodynamicOperations(localSyst);
-    try {
-      ops.bubblePointPressureFlash(false);
-    } catch (Exception ex) {
-      logger.error(ex.getMessage(), ex);
-      return 0.0;
+    double pressure = VaporPressureSolver.bubblePressure(localSyst, localSyst.getTemperature());
+    if (Double.isNaN(pressure)) {
+      return Double.NaN;
     }
+    localSyst.setPressure(pressure);
     return localSyst.getPressure(returnUnit);
   }
 
@@ -1300,7 +1292,7 @@ public class Stream extends ProcessEquipmentBaseClass
   public double getRVP(double referenceTemperature, String unit, String returnUnit) {
     Standard_ASTM_D6377 standard = getVapourPressureStandard(referenceTemperature, unit);
     if (standard == null) {
-      return 0.0;
+      return Double.NaN;
     }
     standard.setMethodRVP(Standard_ASTM_D6377.RvpMethod.VPCR4);
     return standard.getValue("RVP", returnUnit);
@@ -1316,7 +1308,7 @@ public class Stream extends ProcessEquipmentBaseClass
   public double getRVP(double referenceTemperature, String unit, String returnUnit, String rvpMethod) {
     Standard_ASTM_D6377 standard = getVapourPressureStandard(referenceTemperature, unit);
     if (standard == null) {
-      return 0.0;
+      return Double.NaN;
     }
     standard.setMethodRVP(rvpMethod);
     return standard.getValue("RVP", returnUnit);

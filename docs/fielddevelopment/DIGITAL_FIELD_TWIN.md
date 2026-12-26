@@ -237,7 +237,7 @@ convergence and sizing failure contracts.
 
 ### Norwegian Petroleum Tax Model
 
-The `NorwegianTaxModel` implements the 2022+ tax regime:
+`CashFlowEngine("NO")` uses the rules from income year 2022. `NorwegianTaxModel` has the rules before 2022:
 
 #### Tax Calculation
 
@@ -254,7 +254,7 @@ $$Tax_{special} = 0.56 \times (Revenue - OPEX - Uplift \times CAPEX - Special DD
 | Corporate Rate | 22% | Standard Norwegian corporate tax |
 | Special Petroleum Tax | 56% | Additional petroleum sector tax |
 | Marginal Rate | 78% | Combined marginal rate |
-| Uplift | 20.8% | CAPEX deduction for special tax |
+| Uplift | 5.5% for 4 years | CAPEX deduction for special tax |
 | Depreciation Period | 6 years | Linear depreciation |
 
 ```java
@@ -528,37 +528,24 @@ Map<String, Double> breakdown = decom.getCostBreakdown();
 
 ## Monte Carlo Uncertainty Analysis
 
-The framework supports probabilistic analysis across all lifecycle phases:
+`MonteCarloRunner` finds the spread in the economics of a `CashFlowEngine` project:
 
 ```java
-MonteCarloRunner mc = new MonteCarloRunner(1000);
+MonteCarloRunner mc = new MonteCarloRunner(engine, 42);   // project and random seed
+mc.addTriangular("oilPrice", 50.0, 70.0, 90.0);           // USD/bbl
+mc.addTriangular("capex", 400.0, 500.0, 700.0);           // total in MUSD, the years stay as they are
+mc.addTriangular("productionFactor", 0.8, 1.0, 1.2);      // factor for all years
+mc.setIterations(1000);
+mc.run();
 
-// Define uncertain parameters
-mc.addParameter("oilPrice", Distribution.triangular(50.0, 75.0, 120.0));
-mc.addParameter("recoveryFactor", Distribution.normal(0.45, 0.05));
-mc.addParameter("capexMultiplier", Distribution.lognormal(1.0, 0.15));
-mc.addParameter("opexMultiplier", Distribution.triangular(0.9, 1.0, 1.3));
-mc.addParameter("firstOilDelay", Distribution.discrete(0, 0.7, 6, 0.2, 12, 0.1));
-
-// Define model function
-mc.setModel((params) -> {
-    FieldConcept concept = createConcept(params);
-    ConceptEvaluator evaluator = new ConceptEvaluator();
-    return evaluator.evaluate(concept);
-});
-
-// Run simulation
-MonteCarloResults results = mc.run();
-
-// Statistical analysis
-System.out.println("NPV P10: " + results.getPercentile("npv", 10));
-System.out.println("NPV P50: " + results.getPercentile("npv", 50));
-System.out.println("NPV P90: " + results.getPercentile("npv", 90));
-System.out.println("Probability NPV > 0: " + results.probabilityAbove("npv", 0.0));
-
-// Sensitivity (tornado) analysis
-Map<String, Double> sensitivities = results.computeSensitivities("npv");
+double p10 = mc.getP10("npv");                            // low case
+double p50 = mc.getP50("npv");
+double p90 = mc.getP90("npv");                            // high case
+double probabilityOfLoss = 1.0 - mc.getProbabilityPositiveNpv();
 ```
+
+Each trial uses a copy of the project. The allowed names are those of `MonteCarloRunner.Input`, and an unknown name is
+an error. For one input at a time, use `SensitivityAnalyzer`.
 
 ---
 

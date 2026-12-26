@@ -1,8 +1,8 @@
 ---
 name: neqsim-relief-flare-network
-version: "1.3.0"
+version: "1.3.1"
 description: "Relief and flare design - PSV sizing per API 520 (gas/liquid/two-phase, fire), API 521 fire heat input, flare load summation, tip sizing, radiation contours, flare header network hydraulics (back pressure, Mach, rho v2), and the TR3001 overpressure-study engine. USE WHEN: PSV sizing, relief contingencies, thermal relief of trapped liquid, flare hydraulics or radiation, or a TR3001/API 521 study. Anchors on ReliefValveSizing, safety.overpressure, FlareHeaderNetwork, Flare, SafetyValve."
-last_verified: "2026-12-24"
+last_verified: "2026-12-25"
 requires:
   java_packages: [neqsim.process.util.fire, neqsim.process.safety.overpressure, neqsim.process.equipment.flare, neqsim.process.equipment.flare.network, neqsim.process.equipment.valve]
 ---
@@ -112,13 +112,23 @@ PSVSizingResult psv = ReliefValveSizing.calculateRequiredArea(
 );
 
 double area_m2 = psv.getRequiredArea();
-String orifice = psv.getRecommendedOrifice();
+String orifice = psv.getRecommendedOrifice(); // orifice of ONE valve
+int valves = psv.getNumberOfValves();         // above 1 when the area is larger than T, 26 in2
+double capacity_kg_s = psv.getTotalMassFlowCapacity(); // real capacity of all valves, not the input flow
 ```
+
+Never report the orifice letter without `getNumberOfValves()`: a demand of 74 in² needs `3 x T`, not one T.
 
 This exact gas call and the following liquid, two-phase and fire calls are exercised
 by `ReliefValveSizingDocumentationTest`. See the complete tested unit contract in
 [`relief_valve_sizing_api.md`](../../../docs/safety/relief_valve_sizing_api.md).
 The selected standard area is a screening result, not a vendor capacity certificate.
+
+The gas area assumes full valve lift. At high back pressure, check
+`ReliefValveSizing.backPressureWarnings(...)` (in `runRelief`: `warnings`). For a
+balanced-bellows valve, give the supplier's back pressure factor (`suppliedKb` in
+Java, `bellowsBackPressureFactor` in `runRelief`). Give the built-up part of the
+back pressure separately when it is known (`builtUpBackPressure_bar`).
 
 ## Pattern 2 — Wetted-area fire heat-input screening
 
@@ -168,6 +178,11 @@ double area = ReliefValveSizing.calculateTwoPhaseReliefArea(
 );
 ```
 
+This gives 906 mm2. Use it only for a mixture at boiling conditions, or liquid at its boiling point (gas fraction 0),
+not for liquid below its boiling point. `calculateTwoPhaseNozzle(...)` gives omega, the critical pressure ratio and the
+mass flux for a check; `runRelief` returns them in `nozzleFlow`. Two-phase areas from NeqSim 3.32.0 and earlier are 2 to
+15 times too small: calculate them again.
+
 ## Pattern 4b — Integrated Overpressure Study (TR3001 / API 521)
 
 For a full overpressure-protection study on one protected item — enumerate
@@ -198,7 +213,7 @@ OverpressureStudyResult result = new OverpressureProtectionStudy(item)
 result.getGoverningScenario().getName();   // worst credible case
 result.getRequiredAreaIn2();               // API 526 required orifice area
 result.getRecommendedOrifice();            // orifice letter
-result.isCapacityAdequate();               // area-based adequacy
+result.isCapacityAdequate();               // false when one orifice is not enough; see getWarnings()
 result.getAcceptance().getAccumulationFraction();  // vs 1.10 / 1.16 / 1.21
 
 // 3. TR3001 compliance findings (PASS/FAIL/NEEDS_REVIEW)
@@ -224,9 +239,11 @@ disposal.getGoverningContributor();
   governing edition and project-approved accumulation criterion separately.
 - Verified by `OverpressureProtectionStudyTest` + `OverpressureExtensionsTest`.
 
-> **Adequacy is judged by AREA**, not by re-plugging the selected area into the
-> nozzle equation: `calculateRequiredArea` (API 520 empirical) and the nozzle
-> capacity formula use different coefficient bases and are not inverses.
+> **Adequacy is judged by AREA.** For gas, `calculateRequiredArea` and
+> `calculateMassFlowCapacity` use the same nozzle equation, so the required area
+> passes the required flow within 0.1% (no rupture disk or supplied `Kb`). NeqSim
+> 3.32.0 and older gave up to about 3 times too large area in subcritical flow.
+> The liquid and two-phase methods have no matching capacity method.
 
 ## Pattern 5 — Flare Tip & Stack (API 537 + 521 §6)
 
@@ -290,14 +307,15 @@ finite fraction in [0, 1]. Invalid values throw `IllegalArgumentException`.
 
 For each contingency (general power failure, total reflux failure, fire zone):
 1. List PSVs that lift simultaneously
-2. Sum mass flows at each PSV at its **relieving** conditions
+2. Sum mass flows at each PSV at its **relieving** conditions. Use the total capacity of the selected
+   orifices, which is larger than the required relief rate
 3. Pick the **governing** contingency (highest header load)
 4. Size the flare for that load
 
 ```java
 double totalReliefLoad = psvs.stream()
     .filter(p -> isActiveDuring(p, contingency))
-    .mapToDouble(p -> p.getMassFlowCapacity())
+    .mapToDouble(p -> p.getTotalMassFlowCapacity())
     .sum();
 ```
 

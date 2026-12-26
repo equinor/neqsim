@@ -55,6 +55,20 @@ public class Validator {
   static final String SINGLE_PHASE_PIPE_MODEL = "SINGLE_PHASE_PIPE_MODEL";
   /** Issue code for a heat exchanger where the cold stream gets warmer than the hot stream. */
   static final String HX_TEMPERATURE_CROSS = "HX_TEMPERATURE_CROSS";
+  /** Issue code for a pump with too little suction head. */
+  static final String PUMP_CAVITATION = "PUMP_CAVITATION";
+
+  /** How to correct equipment that is used outside its duty, by code. */
+  static final Map<String, String> DUTY_REMEDIATION = Map.of(ProcessValidator.COMPRESSOR_LIQUID_INLET,
+      "Put a scrubber before the compressor and use its gas outlet, or set wetGas to true for a wet gas compressor",
+      ProcessValidator.COMPRESSOR_PRESSURE_DROP, "Raise the outlet pressure, or use an Expander or a valve",
+      ProcessValidator.COMPRESSOR_DISCHARGE_TEMPERATURE, "Use more stages with cooling, or check the outlet pressure",
+      ProcessValidator.COMPRESSOR_OUTSIDE_MAP,
+      "Change flow, recycle, pressure or the map. Head, efficiency and power are extended outside the data",
+      ProcessValidator.COMPRESSOR_NEAR_SURGE, "Check the surge control margin, and use recycle if it is needed",
+      ProcessValidator.COOLER_HEATS, "Check the outlet temperature, or use a Heater", ProcessValidator.HEATER_COOLS,
+      "Check the outlet temperature, or use a Cooler", ProcessValidator.PUMP_GAS_INLET,
+      "Use the liquid outlet of a separator, or cool the liquid before the pump");
 
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
@@ -975,10 +989,8 @@ public class Validator {
 
       // Validate component name
       if (!ComponentQuery.isValid(name)) {
-        String suggestion = ComponentQuery.closestMatch(name);
-        String hint = suggestion == null ? "" : ". Did you mean '" + suggestion + "'?";
-        String msg = "Unknown component: '" + name + "'" + hint;
-        issues.add(Issue.error("UNKNOWN_COMPONENT", msg, "Use ComponentQuery.search() to find valid component names"));
+        issues.add(Issue.error("UNKNOWN_COMPONENT", ComponentQuery.unknownMessage(name),
+            "Use searchComponents to find valid component names"));
       }
 
       // Validate value
@@ -1078,7 +1090,7 @@ public class Validator {
   }
 
   /**
-   * Checks valve pressure direction after solving the upstream equipment.
+   * Checks after solving that no valve raises the pressure and that each ejector can reach its discharge pressure.
    *
    * @param process solved process
    * @return errors for the public validation envelope
@@ -1088,6 +1100,10 @@ public class Validator {
     for (ProcessValidator.ValidationIssue issue : ProcessValidator.valvePressureIssues(process)) {
       issues.add(Issue.error("VALVE_PRESSURE_RISE", issue.message,
           "Lower the outlet pressure or use a pump or compressor for pressure gain"));
+    }
+    for (ProcessValidator.ValidationIssue issue : ProcessValidator.ejectorPressureIssues(process)) {
+      issues.add(Issue.error("EJECTOR_BREAKDOWN", issue.message,
+          "Lower the discharge pressure or the suction flow, or use more motive gas or a higher motive pressure"));
     }
     return issues;
   }
@@ -1102,7 +1118,36 @@ public class Validator {
     List<Issue> issues = valvePressureIssues(process);
     issues.addAll(singlePhasePipeIssues(process));
     issues.addAll(temperatureCrossIssues(process));
+    issues.addAll(equipmentDutyIssues(process));
+    for (neqsim.process.equipment.ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      String problem = unit instanceof neqsim.process.equipment.pump.Pump && unit.isActive()
+          ? ((neqsim.process.equipment.pump.Pump) unit).getCavitationMessage()
+          : null;
+      if (problem != null) {
+        issues.add(Issue.warning(PUMP_CAVITATION, problem,
+            "Give suctionLiquidHeight and suctionLinePressureDrop when they are known"));
+      }
+    }
     issues.sort(Comparator.comparing(issue -> !"error".equals(issue.severity)));
+    return issues;
+  }
+
+  /**
+   * Checks the solved process for equipment outside its duty and compressors outside their map.
+   *
+   * @param process solved process
+   * @return an error or a warning for each finding
+   */
+  static List<Issue> equipmentDutyIssues(ProcessSystem process) {
+    // Outside the map, head and temperature are extended values, so that finding comes first.
+    List<ProcessValidator.ValidationIssue> found = ProcessValidator.compressorMapIssues(process);
+    found.addAll(ProcessValidator.equipmentDutyIssues(process));
+    List<Issue> issues = new ArrayList<>();
+    for (ProcessValidator.ValidationIssue issue : found) {
+      String severity = issue.severity == ProcessValidator.Severity.ERROR ? "error"
+          : issue.severity == ProcessValidator.Severity.INFO ? "info" : "warning";
+      issues.add(new Issue(severity, issue.code, issue.message, DUTY_REMEDIATION.get(issue.code)));
+    }
     return issues;
   }
 

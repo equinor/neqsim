@@ -140,7 +140,7 @@ public class ChemistryRunner {
       provenance.setCalculationType("chemistry: " + analysis);
       provenance.setConverged(true);
       provenance.setComputationTimeMs(System.currentTimeMillis() - start);
-      if ("mechanisticCorrosion".equals(analysis)) {
+      if ("mechanisticCorrosion".equals(analysis) || "packedBedScavenger".equals(analysis)) {
         publishModelWarnings(result, data.getAsJsonArray("warnings"), provenance);
       }
       result.add("provenance", GSON.toJsonTree(provenance));
@@ -323,6 +323,13 @@ public class ChemistryRunner {
     return data;
   }
 
+  /**
+   * Calculates the breakthrough of a solid H2S scavenger bed. Input that is not physically possible throws an
+   * exception, which {@link #run(String)} returns as an error.
+   *
+   * @param input analysis input
+   * @return bed capacity, breakthrough, H2S removed, utilisation and warnings
+   */
   private static JsonObject runPackedBedScavenger(JsonObject input) {
     PackedBedScavengerReactor bed = new PackedBedScavengerReactor()
         .setGeometry(d(input, "diameter_m", 0.5), d(input, "height_m", 2.0), d(input, "voidage", 0.4))

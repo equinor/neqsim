@@ -572,7 +572,7 @@ is *“which turbines, how many, and at what load over 20 years?”*
 |-------|---------|
 | `GasTurbineCatalog` | Bundled `gas_turbine_catalog.csv` (14 aero + industrial models: LM2500, LM2500PLUS_G4, LM6000PF/PG, RB211_6562, Trent 60, SGT-700/750, Centaur 50, Taurus 60/70, Mars 100, Titan 130/250) |
 | `GasTurbineSpec` | Immutable rating point (rated MW, ISO heat rate, exhaust flow/T, NOx, mass) |
-| `GasTurbinePerformanceMap` | Part-load + ambient correction (aero vs industrial polynomials, min-load fraction) |
+| `GasTurbinePerformanceMap` | Part-load + ambient correction (straight fuel line with 20 % idle fuel for aero and 14 % for industrial, min-load fraction) |
 | `GasTurbineDegradation` | Recoverable + non-recoverable fouling vs fired hours, water-wash and overhaul reset |
 | `GasTurbineEmissions` | Full-carbon-balance CO₂, NOx, methane slip from fuel composition |
 | `CO2TaxSchedule` | Loads `co2_tax_norway.csv` (2020–2040 NOK/tonne, CO₂ tax + EU ETS), linear interpolation |
@@ -796,6 +796,20 @@ double availMW = driver.getAvailablePower(driver.getRatedSpeed()) / 1000.0; // k
 boolean ok = driver.canSupplyPower(exportCompressor.getPower("kW"),
         driver.getRatedSpeed());
 ```
+
+**Fuel at part load.** The fuel of `GasTurbineDriver` follows a straight line in load: 20 % of the full load fuel when idling, and the rest follows the load. With
+30 MW, 38 % efficiency and 50 MJ/kg fuel this gives:
+
+| Load | Fuel | Efficiency |
+|---|---|---|
+| 100 % | 5,684 kg/hr | 38.0 % |
+| 75 % | 4,547 kg/hr | 35.6 % |
+| 50 % | 3,411 kg/hr | 31.7 % |
+| 30 % | 2,501 kg/hr | 25.9 % |
+
+Use `setEfficiencyCurve(a, b, c)` for a vendor curve. `getFuelConsumption` throws an `IllegalArgumentException` when the
+power is more than 120 % of the available power, or when the speed is outside the range of the turbine. For fuel and CO2
+studies, use `GasTurbineUnit`, which also has ambient corrections, emissions and vendor tables.
 
 `getCapacityMax()` resolves the limit in priority order:
 

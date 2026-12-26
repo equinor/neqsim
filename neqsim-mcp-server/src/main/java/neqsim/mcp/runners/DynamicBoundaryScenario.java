@@ -7,6 +7,7 @@ import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.valve.ESDValve;
 import neqsim.process.equipment.valve.BlowdownValve;
+import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.processmodel.JsonProcessExporter;
 import neqsim.process.processmodel.ProcessSystem;
 
@@ -31,6 +32,14 @@ final class DynamicBoundaryScenario {
   private final JsonArray openingSeries = new JsonArray();
   private final JsonArray feedPressures = new JsonArray();
   private final JsonArray feedFlows = new JsonArray();
+  private final JsonArray actualFlows = new JsonArray();
+  private final JsonArray blowdownFlows = new JsonArray();
+  private double largestFlowDeviation;
+  private double previousTime;
+  private double blowdownMass;
+  private double blowdownPeak;
+  private boolean blowdownWithoutFlow;
+  private String feedValve;
 
   /**
    * Resolves scenario references before integrating the first step.
@@ -60,6 +69,11 @@ final class DynamicBoundaryScenario {
       flows = scheduleValues(schedule, "massFlow_kg_h", false);
       if (pressures == null && flows == null) {
         throw new IllegalArgumentException("boundarySchedule requires pressure_bara or massFlow_kg_h");
+      }
+      for (ProcessEquipmentInterface user : process.getUnitOperations()) {
+        if (user instanceof ThrottlingValve && ((ThrottlingValve) user).getInletStream() == feed) {
+          feedValve = user.getName();
+        }
       }
     }
     if (definition.has("highPressureTrip")) {
@@ -151,6 +165,12 @@ final class DynamicBoundaryScenario {
    */
   void sample(double time) {
     if (feed != null) {
+      double actual = feed.getFlowRate("kg/hr");
+      if (flows != null && actualFlows.size() > 0) {
+        double requested = feedFlows.get(feedFlows.size() - 1).getAsDouble();
+        double scale = Math.max(requested, 0.01 * Arrays.stream(flows).max().getAsDouble());
+        largestFlowDeviation = Math.max(largestFlowDeviation, Math.abs(actual - requested) / Math.max(scale, 1.0e-12));
+      }
       if (pressures != null) {
         feed.setPressure(interpolate(pressures, time), "bara");
         feedPressures.add(feed.getPressure("bara"));
@@ -159,6 +179,7 @@ final class DynamicBoundaryScenario {
         feed.setFlowRate(interpolate(flows, time), "kg/hr");
         feedFlows.add(feed.getFlowRate("kg/hr"));
       }
+      actualFlows.add(actualFlows.size() > 0 ? actual : feed.getFlowRate("kg/hr"));
     }
     if (valve != null) {
       double pressure = sensor.getPressure("bara");
@@ -173,10 +194,34 @@ final class DynamicBoundaryScenario {
         }
       }
       if (blowdown != null) {
+        double flow = blowdown.getOutletStream().getFlowRate("kg/hr");
+        blowdownFlows.add(flow);
+        blowdownPeak = Math.max(blowdownPeak, flow);
+        blowdownMass += flow * (time - previousTime) / 3600.0;
+        blowdownWithoutFlow |= time > previousTime && blowdown.getPercentValveOpening() > 0.0 && flow <= 1.0e-9
+            && blowdown.getInletStream().getPressure("bara") > 1.01 * blowdown.getOutletStream().getPressure("bara");
         blowdownOpening.add(blowdown.getPercentValveOpening());
       }
       pressureSeries.add(pressure);
       openingSeries.add(valve.getPercentValveOpening());
+    }
+    previousTime = time;
+  }
+
+  /**
+   * Warns when the scheduled feed flow was not used, or when an open blowdown valve had no flow.
+   *
+   * @param warnings warnings of the run
+   */
+  void addWarnings(JsonArray warnings) {
+    if (largestFlowDeviation > 0.01) {
+      warnings.add("boundarySchedule.massFlow_kg_h was not used: the flow of " + feed.getName() + " is decided by "
+          + (feedValve == null ? "the equipment after it" : "valve " + feedValve)
+          + ", see actualMassFlow_kg_h. Schedule pressure_bara or the valve opening instead, or remove the valve.");
+    }
+    if (blowdownWithoutFlow) {
+      warnings.add("Blowdown valve " + blowdown.getName() + " was open with pressure in front of it, but had no flow. "
+          + "Do not use this run for the depressurization or the flare load.");
     }
   }
 
@@ -195,6 +240,7 @@ final class DynamicBoundaryScenario {
       if (flows != null) {
         boundary.add("massFlow_kg_h", feedFlows);
       }
+      boundary.add("actualMassFlow_kg_h", actualFlows);
       data.add("boundarySchedule", boundary);
     }
     if (valve != null) {
@@ -208,6 +254,9 @@ final class DynamicBoundaryScenario {
       if (blowdown != null) {
         trip.addProperty("blowdownValve", blowdown.getName());
         trip.add("blowdownOpening_percent", blowdownOpening);
+        trip.add("blowdownFlow_kg_h", blowdownFlows);
+        trip.addProperty("blowdownPeakFlow_kg_h", blowdownPeak);
+        trip.addProperty("blowdownMass_kg", blowdownMass);
       }
       data.add("highPressureTrip", trip);
     }

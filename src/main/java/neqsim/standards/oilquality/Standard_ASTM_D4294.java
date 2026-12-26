@@ -2,6 +2,8 @@ package neqsim.standards.oilquality;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -19,6 +21,11 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * <li>Sales contract specification</li>
  * <li>Corrosion assessment (H2S, mercaptans)</li>
  * </ul>
+ *
+ * <p>
+ * The sulfur content is that of the hydrocarbon liquid at the measurement conditions. Gas and free water that separate
+ * from the sample are not part of it. The result is NaN when the sample has no hydrocarbon liquid.
+ * </p>
  *
  * <p>
  * Sulfur-bearing components tracked:
@@ -60,10 +67,10 @@ public class Standard_ASTM_D4294 extends neqsim.standards.Standard {
   private double totalSulfurWtPct = Double.NaN;
 
   /** H2S contribution to sulfur in weight percent. */
-  private double h2sSulfurWtPct = 0.0;
+  private double h2sSulfurWtPct = Double.NaN;
 
   /** Mercaptan sulfur contribution in weight percent. */
-  private double mercaptanSulfurWtPct = 0.0;
+  private double mercaptanSulfurWtPct = Double.NaN;
 
   /** Molar mass of sulfur in g/mol. */
   private static final double SULFUR_MOLAR_MASS = 32.065;
@@ -100,66 +107,72 @@ public class Standard_ASTM_D4294 extends neqsim.standards.Standard {
   /** {@inheritDoc} */
   @Override
   public void calculate() {
+    // Forget an earlier result, so that a failed calculation can not look like a measured value.
+    totalSulfurWtPct = Double.NaN;
+    h2sSulfurWtPct = Double.NaN;
+    mercaptanSulfurWtPct = Double.NaN;
     try {
       SystemInterface fluid = thermoSystem.clone();
       fluid.setTemperature(273.15 + measurementTemperatureC);
       fluid.setPressure(measurementPressure);
-
-      ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-      ops.TPflash();
-
-      totalSulfurWtPct = 0.0;
-      h2sSulfurWtPct = 0.0;
-      mercaptanSulfurWtPct = 0.0;
-
-      // Find oil/liquid phase
-      int oilPhase = -1;
-      for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
-        String phaseType = fluid.getPhase(i).getType().toString();
-        if ("oil".equals(phaseType) || "liquid".equals(phaseType)) {
-          oilPhase = i;
-          break;
-        }
+      if (fluid.hasComponent("water")) {
+        // Keep free water out of the oil, also when the multiphase check of the given fluid is off.
+        fluid.setMultiPhaseCheck(true);
       }
-      if (oilPhase < 0 && fluid.getNumberOfPhases() > 0) {
-        oilPhase = 0;
+      new ThermodynamicOperations(fluid).TPflash();
+
+      PhaseInterface oil = findHydrocarbonLiquid(fluid);
+      if (oil == null) {
+        logger.warn("Sulfur content is not defined: the sample has no hydrocarbon liquid at {} C and {} bara",
+            measurementTemperatureC, measurementPressure);
+        return;
       }
-
-      if (oilPhase >= 0) {
-        double totalMass = 0.0;
-        // Calculate total mass of the liquid phase
-        for (int j = 0; j < fluid.getPhase(oilPhase).getNumberOfComponents(); j++) {
-          totalMass += fluid.getPhase(oilPhase).getComponent(j).getx()
-              * fluid.getPhase(oilPhase).getComponent(j).getMolarMass() * 1000.0;
-        }
-
-        if (totalMass <= 0) {
-          totalSulfurWtPct = 0.0;
-          return;
-        }
-
-        for (int j = 0; j < fluid.getPhase(oilPhase).getNumberOfComponents(); j++) {
-          String compName = fluid.getPhase(oilPhase).getComponent(j).getName().toLowerCase();
-          double moleFraction = fluid.getPhase(oilPhase).getComponent(j).getx();
-
-          int sulfurAtoms = getSulfurAtoms(compName);
-          if (sulfurAtoms > 0) {
-            double sulfurMassContribution = moleFraction * sulfurAtoms * SULFUR_MOLAR_MASS;
-            double sulfurWt = sulfurMassContribution / totalMass * 100.0;
-            totalSulfurWtPct += sulfurWt;
-
-            if (compName.contains("h2s") || compName.contains("hydrogen sulfide")) {
-              h2sSulfurWtPct += sulfurWt;
-            } else if (compName.contains("mercaptan")) {
-              mercaptanSulfurWtPct += sulfurWt;
-            }
-          }
-        }
-      }
+      calculateSulfur(oil);
     } catch (Exception ex) {
       logger.error("Sulfur calculation failed: {}", ex.getMessage());
-      totalSulfurWtPct = Double.NaN;
     }
+  }
+
+  /**
+   * Finds the hydrocarbon liquid of a flashed sample.
+   *
+   * @param fluid flashed sample
+   * @return the first oil or unspecified liquid phase, or null when there is only gas or free water
+   */
+  private static PhaseInterface findHydrocarbonLiquid(SystemInterface fluid) {
+    for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
+      PhaseType phaseType = fluid.getPhase(i).getType();
+      if (phaseType == PhaseType.OIL || phaseType == PhaseType.LIQUID) {
+        return fluid.getPhase(i);
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Adds up the mass of the sulfur atoms in all components and divides it by the mass of the phase.
+   *
+   * @param oil hydrocarbon liquid
+   */
+  private void calculateSulfur(PhaseInterface oil) {
+    double gramsPerMoleOil = oil.getMolarMass() * 1000.0;
+    double totalSulfur = 0.0;
+    double h2sSulfur = 0.0;
+    double mercaptanSulfur = 0.0;
+    for (int j = 0; j < oil.getNumberOfComponents(); j++) {
+      String compName = oil.getComponent(j).getName().toLowerCase();
+      double sulfurWtPct = oil.getComponent(j).getx() * getSulfurAtoms(compName) * SULFUR_MOLAR_MASS / gramsPerMoleOil
+          * 100.0;
+      totalSulfur += sulfurWtPct;
+      if (compName.contains("h2s") || compName.contains("hydrogen sulfide")) {
+        h2sSulfur += sulfurWtPct;
+      } else if (compName.contains("mercaptan")) {
+        mercaptanSulfur += sulfurWtPct;
+      }
+    }
+    totalSulfurWtPct = totalSulfur;
+    h2sSulfurWtPct = h2sSulfur;
+    mercaptanSulfurWtPct = mercaptanSulfur;
   }
 
   /**

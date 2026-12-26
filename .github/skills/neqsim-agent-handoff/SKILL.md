@@ -1,7 +1,7 @@
 ---
 name: neqsim-agent-handoff
 description: "Agent-to-agent communication schema for NeqSim. USE WHEN: composing multi-agent pipelines where one agent's output feeds another agent's input. Defines structured result formats for fluid definitions, simulation results, and design outputs that agents can pass to each other."
-last_verified: "2026-07-04"
+last_verified: "2026-12-25"
 ---
 
 # NeqSim Agent Handoff Schema
@@ -267,5 +267,5 @@ When multiple agents produce states at different design iterations, compare them
 ProcessModelState v1 = ProcessModelState.fromJson(handoff1.state_json);
 ProcessModelState v2 = ProcessModelState.fromJson(handoff2.state_json);
 ProcessModelState.ModelDiff diff = ProcessModelState.compare(v1, v2);
-// diff.getModifiedParameters(), diff.getAddedEquipment(), diff.getRemovedEquipment()
+// diff.getChanges() (unit, property, old and new value), diff.getAddedEquipment(), diff.getRemovedEquipment()
 ```

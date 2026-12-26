@@ -101,7 +101,7 @@ class CapabilitiesRunnerTest {
     assertTrue(processContract.getAsJsonArray("supportedEquipmentTypes").toString().contains("ElectricMotor"));
     assertTrue(
         processContract.getAsJsonArray("supportedEquipmentTypes").toString().contains("ClausCatalyticConverter"));
-    assertFalse(processContract.getAsJsonArray("supportedEquipmentTypes").toString().contains("Ejector"));
+    assertTrue(processContract.getAsJsonArray("supportedEquipmentTypes").toString().contains("Ejector"));
     assertTrue(processContract.has("equipmentTypeDiscovery"));
     assertTrue(processContract.has("equipmentSupportScope"));
     assertTrue(processContract.has("commonPropertiesByEquipment"));
@@ -168,7 +168,7 @@ class CapabilitiesRunnerTest {
     JsonObject inventory = root.getAsJsonObject("phase0EvidenceInventory");
 
     JsonObject tests = inventory.getAsJsonObject("tests");
-    assertEquals(100, tests.get("javaTestClassCount").getAsInt());
+    assertEquals(101, tests.get("javaTestClassCount").getAsInt());
     assertEquals(103, tests.get("protocolScenarioCount").getAsInt());
 
     JsonObject guides = inventory.getAsJsonObject("guides");

@@ -217,7 +217,11 @@ def test_structured_report(client):
 
 def test_report_switches_and_fail_closed_input(client):
     response = client.report(
-        {"includeChartData": False, "includeValidation": False, "data": {}}
+        {
+            "includeChartData": False,
+            "includeValidation": False,
+            "data": {"power_kW": 1.0},
+        }
     )
     report = response.get("data", response)
     result = payload(response)
@@ -227,6 +231,18 @@ def test_report_switches_and_fail_closed_input(client):
         "validation" not in report, "disabled report validation was emitted", report
     )
     require(isinstance(result.get("tables"), list), "tables field is absent", result)
+
+    for data, code in (
+        ({}, "NO_RESULTS"),
+        ({"status": "error", "message": "did not converge"}, "SOURCE_FAILED"),
+    ):
+        error = payload(client.report({"data": data}))
+        require(
+            error.get("status") == "error"
+            and error.get("errors", [{}])[0].get("code") == code,
+            "report without results was accepted",
+            error,
+        )
 
     for malformed in ("{bad json}", "[]"):
         error = payload(client.report(malformed))

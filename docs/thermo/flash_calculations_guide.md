@@ -365,7 +365,7 @@ For dry vapor–liquid flashes, standard SRK can retain a small phase using a
 [direct tangent-plane test](../thermodynamicoperations/TPflash_algorithm.md#23-stationary-points-and-stability-criterion).
 For example, 67.321748 mol% methane in propane at 188.98 K and 29.533 bara
 with classic mixing yields about 0.265 kg/h of vapor per 1000 kg/h of feed.
-Above the bubble pressure the vapor disappears. The SRK model identifies
+Above the bubble pressure the vapor disappears. The SRK and Peng-Robinson models identify
 [compressed liquid roots](mathematical_models.md#dense-roots-in-standard-srk)
 even if the gas and liquid trials reach the same volume. The stability tolerance
 sets the resolution of phase appearance. There is no universal vapor mass cutoff.
@@ -1169,10 +1169,26 @@ half the Wilson pressure estimate. For nonreactive SRK and PR mixtures close to
 critical conditions this can fall outside the two-root region. If that retry
 fails, the solver tries the full Wilson pressure once. A trivial dew-pressure
 root can likewise trigger one retry from the reciprocal Wilson sum. Both
-operations still require EOS convergence. For nonreactive, water-free mixtures, the
-non-derivative dew-temperature solver can retry from the Wilson temperature estimate
-and two nearby lower temperatures (95% and 90% of the estimate). These bounded retries
-do not suppress exceptions or accept failed equilibrium calculations.
+operations still require EOS convergence.
+
+For nonreactive mixtures without water and ions, `bubblePointTemperatureFlash()` and
+`dewPointTemperatureFlash()` check every answer with a TP flash on each side. The number of
+phases must change there, and the new phase must be a gas at a bubble point and a liquid at a
+dew point. If the direct solver fails this check from the present temperature and from the
+Wilson estimate, the boundary is searched with TP flashes from the hot side. The answer does
+not depend on the start temperature:
+
+- The dew point is the hot end of the two-phase region. A dense gas can have a second, colder
+  dew point at the same pressure. It is not returned.
+- The bubble point is the cold end of the same region.
+- When the point does not exist, for example above the cricondenbar, the call throws
+  `IsNaNException` and the fluid keeps its start temperature.
+- Very close to the critical pressure the region can be narrower than the search step of 3 % in
+  temperature. The call can then throw although a point exists. It never returns an unchecked one.
+
+Other mixtures are solved without this check. With water in the fluid, the dew temperature call
+returns the water dew point, also when hydrocarbon liquid forms at a higher temperature.
+The derivative solver `dewPointTemperatureFlash(true)` is not checked either.
 
 **Temperature flash (find T at given P):**
 ```java
@@ -1232,9 +1248,8 @@ below the database value. The dew-pressure call uses the same search for a pure 
 
 The result is the vapor pressure of the selected model. For propane at 340 K, where the
 reference value is 24.31 bara, CPA gives 23.95 bara, PC-SAFT 24.32 bara and
-`SystemRKEos` 26.04 bara. `SystemSrkPenelouxEos` gives 19.86 bara, because its correction
-changes the covolume and therefore also the vapor pressure. Do not use that class for
-vapor pressures of pure components.
+`SystemRKEos` 26.04 bara. `SystemSrkPenelouxEos` gives the same vapor pressure as
+`SystemSrkEos`, 24.65 bara, because its correction only shifts the volume.
 
 **Example:**
 ```java
@@ -1494,7 +1509,10 @@ void freezingPointTemperatureFlash()
 Without an enabled solid selection it checks all components. Its `SolidFlash1`
 solver supports one pure solid alongside the fluid phases and rejects multiple
 precipitating candidates with `UnsupportedOperationException` before adding a solid
-phase. See the [sulfur precipitation guide](../chemicalreactions/sulfur_deposition_analysis.md#2-tpsolidflash--sulfur-solubility-and-precipitation)
+phase. `PHsolidFlash` returns fluid and solid together
+for a pure component on its freezing or sublimation line, see
+[solid enthalpy and density](empirical_solid_fugacity.md#enthalpy-entropy-heat-capacity-and-density).
+See the [sulfur precipitation guide](../chemicalreactions/sulfur_deposition_analysis.md#2-tpsolidflash--sulfur-solubility-and-precipitation)
 for a selected-S8 example and component-balance checks.
 
 For trace CO2 in LNG, explicitly select `setSolidPhaseCheck("CO2")`. Check

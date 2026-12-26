@@ -87,8 +87,10 @@ A JSON process definition has three top-level sections:
 | `temperature` | number | `288.15` | Temperature in Kelvin |
 | `pressure` | number | `1.01325` | Pressure in bara |
 | `mixingRule` | string | `"classic"` | Mixing rule name |
-| `multiPhaseCheck` | boolean | `false`; `true` for a fluid with water when the flowsheet has a three-phase separator | Enable multi-phase detection |
+| `multiPhaseCheck` | boolean | `true` for a fluid with water and ethane, a heavier hydrocarbon, CO2 or H2S, and for any fluid with water when the flowsheet has a three-phase separator; else `false` | Look for a third phase, such as water next to gas and oil |
 | `components` | object | — | Map of component name to mole fraction |
+
+Without the check a flash stops at two phases. A fluid with gas, oil and water then gets one liquid with the water dissolved in the oil, and the gas from a separator holds several times too much water. The builder therefore switches the check on for such fluids.
 
 A three-phase separator always looks for an aqueous phase. With `multiPhaseCheck` off, the streams that feed it can report the same fluid as two phases, and enthalpy does not close over the separator. An explicit `false` is kept, and the result then carries a warning. A fluid passed in from Java or an API is never changed, so call `setMultiPhaseCheck(true)` on it first.
 
@@ -234,6 +236,11 @@ Properties are applied via reflection using setter methods. Two formats are supp
 `Expander` stops the build with the error `INVALID_EFFICIENCY`. A `Pump` with more than 1 vol% gas at the inlet runs,
 but gives a warning.
 
+**Pump suction:** a `Pump` on liquid at its boiling point, such as the liquid from a separator, gives a note, because
+the height of the vessel is not in the model. Give `suctionLiquidHeight` (m), `suctionLinePressureDrop` (bar) and
+`checkNPSH: true` to check it. Too little suction head then gives a warning with the available and the required value,
+and the quality gate `warning` in `runProcess`. The two values are only used for the suction head, not for the pump power.
+
 ### Compressor Driver Limits
 
 Compressor `properties` may include a nested `driver` object. It is imported into
@@ -330,6 +337,11 @@ bara; pairs carry their own pressure units. Here the bottom pressure is 3.5 bara
 on older builds such as 3.32.0, try plain pressures in bara. Current builds report
 `INVALID_COLUMN_PRESSURE` with the column and property for invalid pressure inputs.
 
+The report of a column has `reboilerDuty_kW`, `condenserDuty_kW` (negative for cooling), `reboilerTemperature_C`,
+`condenserTemperature_C`, the given ratios, and the solver with its status. Studies can read
+`stab.reboilerDuty` and `stab.condenserDuty`. A partial condenser has one free choice: with `refluxRatio`, a
+`condenserTemperature` is not used, and the reply has a warning.
+
 ## 2. Stream Wiring API
 
 ### Dot-Notation References
@@ -370,6 +382,7 @@ Units with one inlet, such as `Cooler`, `Compressor`, `ThrottlingValve`, `Pump` 
 stop the build with `TOO_MANY_INLETS`. Add a `Mixer` in front of them, so that the pressure and
 temperature of the mixing point are visible. NeqSim 3.32.0 and older keep only the last feed.
 
+An `Ejector` needs exactly two `inlets`: the motive stream first, the suction stream second.
 `SimpleTEGAbsorber` and `SimpleAmineAbsorber` need exactly two `inlets`: gas first, lean solvent
 second. Use `gasOut` for the treated gas and `liquidOut` for the rich solvent.
 `SimpleAmineRegenerator` takes the rich amine as `inlet` and has the ports `leanAmineOut` and
@@ -879,9 +892,25 @@ screening flags, not design limits or proof of steady-state stability.
 ```sh
 jq '{processJson: ., duration_seconds: 5, timeStep_seconds: 0.5,
      boundarySchedule: {stream: "Feed", time_seconds: [0, 3],
-       pressure_bara: [60, 65], massFlow_kg_h: [50000, 51000]}}' \
+       pressure_bara: [60, 65]}}' \
   examples/process-json/three-stage-recompression.json > dynamic-request.json
 ```
+
+Schedule `massFlow_kg_h` only for a feed without a valve after it. A valve decides
+the flow from its opening and the pressures, so a scheduled flow has no effect there.
+`data.boundarySchedule.actualMassFlow_kg_h` gives the flow in each step, and the reply
+has a warning when it differs more than 1% from the schedule.
+
+Without `controlPhilosophy`, pressure and level controllers are added on the separator
+outlet valves. A valve without `percentValveOpening`, Cv or Kv is then sized for 50%
+opening at the steady flow, so that the controller can act both ways. `data.controllers`
+gives set point, measured value, output, Cv and valve opening (start, end, minimum,
+maximum). There is a warning when a pressure ends more than 1% from its set point, a level
+more than 0.05 of the vessel, or a valve is fully open for more than five samples in a row.
+
+Each valve needs its own inlet stream. Use a `Splitter` for a control valve and a blowdown
+valve on the same outlet. With a `blowdownValve` in `highPressureTrip`, the reply gives
+`blowdownFlow_kg_h`, `blowdownPeakFlow_kg_h` and `blowdownMass_kg`.
 
 Boundary values are linearly interpolated at integration boundaries, held over the next
 interval, and held at the final value after the last knot. A trip is evaluated on the

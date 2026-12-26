@@ -1,7 +1,7 @@
 ---
 name: neqsim-field-development
 description: "Field development workflows, concept selection, and integrated project evaluation using NeqSim. USE WHEN: performing field development studies, concept screening, tieback analysis, production forecasting, or integrated field planning. Covers the full lifecycle from discovery through operations with NeqSim's field development classes."
-last_verified: "2026-12-22"
+last_verified: "2026-12-26"
 ---
 
 # NeqSim Field Development Skill
@@ -176,7 +176,8 @@ See `docs/fielddevelopment/FIELD_LIFECYCLE_SIMULATION.md` for the connection poi
 ```java
 SimpleReservoir reservoir = new SimpleReservoir("Main Reservoir");
 reservoir.setUseCorrectedVolume(true);  // before setReservoirFluid; same basis as stream volume rates
-// Gas, oil and water volumes in m3 at reservoir conditions
+// Gas, oil and water volumes in m3 at reservoir conditions. Give 0 for a phase that the fluid does not have
+// at the start, such as gas in oil above its bubble point. Check getUnusedInitialVolumes() afterwards.
 reservoir.setReservoirFluid(fluid.clone(), gasVolume, oilVolume, waterVolume);
 reservoir.setRockCompressibility(5.0e-5);     // 1/bar, optional
 reservoir.setPotAquifer(5.0e6, 1.0e-4);       // m3 and 1/bar, optional
@@ -529,7 +530,7 @@ class, search the source to confirm:
 | HP/HT reservoir | `SystemPrEos` or `SystemSrkEos` | `"classic"` | Validate against PVT data |
 
 ### Fiscal Regime
-- Norwegian NCS: 22% corporate + 56% special petroleum tax = 78% marginal rate
+- Norwegian NCS (from 2022): 22% corporate + 71.8% special tax on the cash flow after corporate tax = 78% marginal rate
 - UK UKCS: 30% ring-fence CT + 10% supplementary charge = 40% marginal rate
 - Generic: Configurable via `GenericTaxModel`
 - Always use `CashFlowEngine` with the correct country code

@@ -179,13 +179,13 @@ be used as a surrogate fuel for a loaded turbine.
 ## Supplied turbine data
 
 `GasTurbinePerformanceMap.setPartLoadHeatRateTable(loadFractions, factors)` replaces
-the default polynomial. Load is relative to **site-available shaft power**, and
+the default curve. Load is relative to **site-available shaft power**, and
 heat-rate factors are relative to full-load heat rate at that ambient condition.
 The table must cover minimum stable load and end at load 1 with factor 1. Data
 must be finite, load strictly increasing, factors positive. Interpolation is linear
 and queries beyond the table are endpoint-clamped; a below-minimum-load result
 remains infeasible. Arrays are copied. Use `clearPartLoadHeatRateTable()` to return
-to the polynomial. Ambient heat-rate corrections remain separate, so do not apply
+to the default curve. Ambient heat-rate corrections remain separate, so do not apply
 an ambient correction twice to an already site-corrected table.
 
 ## Engineering limits and qualification roadmap

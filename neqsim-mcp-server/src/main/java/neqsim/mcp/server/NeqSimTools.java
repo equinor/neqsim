@@ -133,7 +133,7 @@ public class NeqSimTools {
       @ToolArg(description = "Pressure unit: bara, barg, Pa, kPa, MPa, psi, or atm") String pressureUnit,
       @ToolArg(description = "Equation of state: SRK (Soave-Redlich-Kwong, general purpose), "
           + "PR (Peng-Robinson), CPA (CPA-SRK for associating fluids like water/methanol/glycol), "
-          + "GERG2008 (high-accuracy natural gas), PCSAFT (PC-SAFT), "
+          + "GERG2008 (high-accuracy natural gas, only for its 21 components: C1 to nC10, N2, CO2, H2, O2, CO, water, H2S, He, Ar), PCSAFT (PC-SAFT), "
           + "UMRPRU (UMR-PRU with Mathias-Copeman), ECPA (nonreactive TP or hydrateTP only, "
           + "water and charge-balanced ions such as Na+ and Cl-, rule 10). "
           + "See fluid.properties.aqueous for activities and molality per kg water.") String eos,
@@ -963,8 +963,10 @@ public class NeqSimTools {
       @ToolArg(description = "JSON specification with: 'baseProcess' (standard process JSON), "
           + "'models' (array of EoS names, e.g. [\"SRK\",\"PR\",\"CPA\",\"GERG2008\"]), "
           + "'compareVariables' (array of {address, unit} to track across models), and "
-          + "optional 'tolerances' ({\"temperature\": 2.0, \"density\": 5.0, \"default\": 10.0} "
-          + "as percent thresholds).") String crossValidationJson) {
+          + "optional 'tolerances' ({\"temperature\": 2.0, \"density\": 5.0, \"default\": 10.0}: "
+          + "temperature in K, others in percent). Each model gets its own mixing rule, unless "
+          + "'mixingRules' ({\"CPA\": \"10\"}) gives one. Not for fluids from E300 files, where the file "
+          + "decides the model.") String crossValidationJson) {
     String policyBlocked = enforceToolAccess("crossValidateModels");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -1071,7 +1073,9 @@ public class NeqSimTools {
       + "demulsifierDoseOptimization). For hydrateRiskMap use a single pressure_bara and temperature_C "
       + "or ordered profilePoints with km, pressure_bara and temperature_C. Include water and any "
       + "inhibitor in components on the same mole basis. Do not use analysisConfig for this map. "
-      + "Verify the returned feed, model and mixingRule before comparing margins.") String flowAssuranceJson) {
+      + "Verify the returned feed, model and mixingRule before comparing margins. "
+      + "CO2Corrosion needs flowVelocity_m_s, erosion needs mixtureVelocity_m_s, and asphalteneStability needs SARA "
+      + "or reservoir data. Assumed input is listed in warnings.") String flowAssuranceJson) {
     String policyBlocked = enforceToolAccess("runFlowAssurance");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -1226,7 +1230,7 @@ public class NeqSimTools {
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Calculate gas or oil properties per industry standards. "
       + "Supports 22 standards: ISO 6976 (calorific value, Wobbe index), "
-      + "ISO 12213 (compressibility), ISO 13443 (energy), ISO 18453 (cricondentherm), "
+      + "ISO 12213 (compressibility), ISO 13443 (volume conversion), ISO 18453 (water dew point), "
       + "ISO 14687 (hydrogen fuel), ISO 15112 (energy determination), "
       + "ISO 6578 (LNG custody), AGA 3 (flow measurement), AGA 7 (ultrasonic), "
       + "GPA 2145/2172 (physical constants), EN 16723/16726 (gas quality), "
@@ -1235,7 +1239,9 @@ public class NeqSimTools {
   public String calculateStandard(@ToolArg(description = "JSON specification with: 'components' (composition map), "
       + "'model' (SRK/PR), 'temperature_C', 'pressure_bara', and "
       + "'standard' (ISO6976, ISO12213, AGA3, ASTM_D86, etc.). "
-      + "Some standards require additional parameters in 'standardConfig'.") String standardJson) {
+      + "'standardConfig' has the options. AGA3 needs orificeDiameter_mm, pipeDiameter_mm and "
+      + "differentialPressure_mbar, AGA7 needs pipeDiameter_mm and velocity_m_s, and ISO15112 needs "
+      + "volumeFlowRate_Sm3_h. Unknown options are refused.") String standardJson) {
     String policyBlocked = enforceToolAccess("calculateStandard");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -1344,9 +1350,12 @@ public class NeqSimTools {
           + "wellType, survey and axes. For material balance use JSON with: 'components' (composition map), "
           + "'model' (SRK/PR), 'reservoirTemperature_C', 'reservoirPressure_bara', "
           + "'gasVolume_Sm3', 'oilVolume_Sm3', 'waterVolume_Sm3', "
-          + "volumes in reservoir m3, types gas (default), oil, water, waterInjector or gasInjector, "
+          + "volumes in reservoir m3 for phases that the fluid has at the start (a volume for another phase is not used and gives a warning), "
+          + "types gas (default), oil, water, waterInjector or gasInjector, "
           + "'producers' (array of {name, type, flowRate: {value, unit}}, with composition for a gasInjector), "
-          + "'simulationYears' (optional), 'timeStepDays' (optional).") String reservoirJson) {
+          + "'volumeBasis' (optional, corrected or eos), "
+          + "'simulationYears' (optional), 'timeStepDays' (optional), 'lowPressureLimit_bara' (optional, all wells "
+          + "stop below this reservoir pressure, default 50).") String reservoirJson) {
     String policyBlocked = enforceToolAccess("runReservoir");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -1635,13 +1644,15 @@ public class NeqSimTools {
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Compose a multi-domain workflow by chaining simulation steps. "
       + "Define a sequence of runners (flash, process, pipeline, pvt, flow_assurance, "
-      + "reservoir, economics, dynamic, standards, bioprocess) and chain them together — "
-      + "results from each step flow to the next. Example: Reservoir → Process → "
-      + "Pipeline → Economics for a full field development evaluation.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Compose workflow", readOnlyHint = false, destructiveHint = false, idempotentHint = false, openWorldHint = true))
+      + "reservoir, economics, dynamic, standards, bioprocess). A step starts from a solved stream of an "
+      + "earlier process or pipeline step only when it names it, for example 'inletFrom': 'plant.cooler'. "
+      + "Otherwise it uses its own input and the shared fluid.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Compose workflow", readOnlyHint = false, destructiveHint = false, idempotentHint = false, openWorldHint = true))
   public String composeWorkflow(@ToolArg(description = "JSON with: 'workflow' (name), 'fluid' (shared fluid), "
-      + "'steps' array of {runner, name, input} objects. Runners: flash, process, "
+      + "'steps' array of {runner, name, inletFrom, input} objects. Runners: flash, process, "
       + "pipeline, pvt, flow_assurance, reservoir, economics, dynamic, standards, "
-      + "bioprocess. Each step's output is available to subsequent steps.") String workflowJson) {
+      + "bioprocess. 'inletFrom' is '<step>.<unit>' or '<step>.<unit>.gasOut' and gives composition, "
+      + "temperature, pressure and flow to a process, flash, pipeline, pvt, flow_assurance or standards step. "
+      + "Values in the step's own input always win.") String workflowJson) {
     String policyBlocked = enforceToolAccess("composeWorkflow");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -1702,8 +1713,9 @@ public class NeqSimTools {
       + "compression ratio (<4.5 per stage per API 617), separator residence time "
       + "(>60s per NORSOK P-001), heat exchanger approach temperature (>3C per TEMA), "
       + "pipeline erosional velocity (<25 m/s per API RP 14E), mass/energy balance closure, "
-      + "convergence status, hydrate risk, and material selection limits. "
-      + "Returns PASS / PASS_WITH_WARNINGS / FAIL verdict with remediation hints.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Validate results", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
+      + "convergence status, and temperatures below -40 C. "
+      + "Returns PASS / PASS_WITH_WARNINGS / FAIL verdict with remediation hints and the list of checks that ran, "
+      + "or NOT_CHECKED when no rule covers the result.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Validate results", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String validateResults(
       @ToolArg(description = "JSON with simulation results to validate. Can be output "
           + "from any runner (flash, process, pipeline, etc.).") String resultsJson,
@@ -1740,7 +1752,8 @@ public class NeqSimTools {
       + "flow_assurance, equipment_design, custom.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Generate report", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String generateReport(@ToolArg(description = "JSON with: 'reportType' (process_summary|pvt_study|"
       + "parametric_sweep|flow_assurance|equipment_design|custom), 'title' (report "
-      + "title), 'data' (simulation results to report on), optional 'author', "
+      + "title), 'data' (the whole reply of runProcess, runPVT, runFlash or another NeqSim tool), "
+      + "optional 'inputs', 'conclusions', 'author', "
       + "'includeValidation' (true/false), 'includeChartData' (true/false).") String reportJson) {
     String policyBlocked = enforceToolAccess("generateReport");
     if (policyBlocked != null) {
@@ -1924,7 +1937,10 @@ public class NeqSimTools {
       + "lineChart. Aliases: flowsheetDiagram, styledTable, table.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Generate visualization", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String generateVisualization(
       @ToolArg(description = "JSON with 'type'. Chart inputs: barChart labels/values, pieChart "
-          + "categories/values, lineChart xValues/yValues. Flowsheet accepts equipment and "
+          + "categories/values, lineChart xValues/yValues or series [{name, x, y}]. phaseEnvelope takes components "
+          + "and model. compressorMap needs speeds, flows and heads (or compressorChart), or inletFlow and "
+          + "pressureRatio. Line, envelope and map also take points [{label, x, y}] and limits "
+          + "[{label, axis, value}]. Flowsheet accepts equipment and "
           + "connections. propertyTable accepts headers, rows, and title or caption. "
           + "Aliases: flowsheetDiagram, styledTable, table.") String vizJson) {
     String policyBlocked = enforceToolAccess("generateVisualization");
@@ -2211,8 +2227,9 @@ public class NeqSimTools {
       + "(boiler|deaerator|refrigeration|nitrogen|steamNetwork) and the matching parameters. "
       + "boiler: 'duties' [{name,dutyKW}] or 'dutyKW', 'boilerEfficiency'. "
       + "deaerator: 'feedwaterFlowKgh', 'feedwaterInletTempC', 'operatingPressureBara'. "
-      + "refrigeration: 'duties' or 'dutyKW', 'evaporatorTempC', 'condenserTempC'. "
-      + "nitrogen: 'nitrogenDemandNm3h', 'purityPercent', 'generationMethod'. "
+      + "refrigeration: 'duties' or 'dutyKW', 'evaporatorTempC', 'condenserTempC', 'refrigerant'. "
+      + "nitrogen: 'nitrogenDemandNm3h', 'purityPercent', 'generationMethod', 'deliveryPressureBarg'. "
+      + "Both: 'co2GridFactorKgPerKWh'. "
       + "steamNetwork: 'levels', 'demands', 'localGeneration'.") String utilityJson) {
     String policyBlocked = enforceToolAccess("designUtilities");
     if (policyBlocked != null) {
@@ -2269,14 +2286,16 @@ public class NeqSimTools {
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run bounded pressure-relief sizing screening (maximum 16384 UTF-8 bytes) "
       + "using NeqSim's canonical API 520/API 521-oriented equations. Supports gas, liquid, "
-      + "twoPhase, and fireHeatInput cases. Returns sizing evidence and explicit advisory "
+      + "twoPhase, and fireHeatInput cases. When one standard orifice is not enough, numberOfValves gives the "
+      + "number of valves, and the reply has a warning. Returns sizing evidence and explicit advisory "
       + "boundaries; it does not establish scenario completeness, certify standard-edition "
       + "conformance or installation acceptability, authorize plant action, or replace "
       + "qualified pressure-relief/process-safety review.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Run relief", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runRelief(@ToolArg(description = "JSON with: 'case' (gas|liquid|twoPhase|fireHeatInput). "
       + "For gas: 'massFlowRate_kg_s', 'setPressure_bara', 'temperature_K', "
       + "'molecularWeight_kg_mol', optional 'overpressureFraction' (default 0.21), "
-      + "'backPressure_bara', 'compressibility', 'specificHeatRatio', " + "'balancedBellows', 'ruptureDisk'. "
+      + "'backPressure_bara', 'compressibility', 'specificHeatRatio', " + "'balancedBellows', 'ruptureDisk', "
+      + "'builtUpBackPressure_bar', 'bellowsBackPressureFactor'. "
       + "For liquid: 'volumeFlowRate_m3_s', 'liquidDensity_kg_m3', 'setPressure_bara', " + "optional 'viscosity_Pa_s'. "
       + "For twoPhase: 'massFlowRate_kg_s', 'gasMassFraction', 'gasDensity_kg_m3', "
       + "'liquidDensity_kg_m3', 'latentHeat_J_kg', 'liquidCp_J_kgK', 'temperature_K'. "

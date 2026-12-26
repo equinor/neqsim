@@ -174,6 +174,9 @@ public class SubseaWell extends TwoPortEquipment {
     }
   }
 
+  /** Whether the inlet stream is at the bottom of the well, so that the tubing is calculated. */
+  private boolean tubingCalculated = true;
+
   // ============ Well Geometry ============
   /** Height (elevation change) in meters. */
   public double height = 1000.0;
@@ -385,9 +388,33 @@ public class SubseaWell extends TwoPortEquipment {
     return mechanicalDesign;
   }
 
+  /**
+   * Tells whether the pressure and temperature change in the tubing is calculated.
+   *
+   * @return true when the inlet stream is the flow at the bottom of the well
+   */
+  public boolean isTubingCalculated() {
+    return tubingCalculated;
+  }
+
+  /**
+   * Selects whether the pressure and temperature change in the tubing is calculated.
+   *
+   * @param tubingCalculated true (standard) when the inlet stream is the flow at the bottom of the well, false when it
+   * is the flow at the wellhead. The tubing data are then only used for design and cost
+   */
+  public void setTubingCalculated(boolean tubingCalculated) {
+    this.tubingCalculated = tubingCalculated;
+  }
+
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
+    if (!tubingCalculated) {
+      getOutletStream().setFluid(getInletStream().getFluid().clone());
+      setCalculationIdentifier(id);
+      return;
+    }
     pipeline.run(id);
     getOutletStream().setFluid(pipeline.getOutletStream().getFluid());
 

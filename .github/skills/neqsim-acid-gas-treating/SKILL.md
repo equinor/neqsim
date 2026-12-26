@@ -1,7 +1,7 @@
 ---
 name: neqsim-acid-gas-treating
 description: "Guides NeqSim agents through acid-gas and contaminant removal with SimpleAmineAbsorber, SimpleAmineRegenerator, SystemKentEisenberg, SystemDesmukhMather, RateBasedAbsorber, MembraneSeparator, and PressureSwingAdsorptionBed. USE WHEN: screening CO2/H2S sweetening, setting up amine absorption and regeneration, comparing reactive amine thermodynamics, estimating H2S scavenger demand, or comparing membrane, adsorption, and staged-column alternatives."
-last_verified: "2026-12-23"
+last_verified: "2026-12-26"
 ---
 
 # Acid-Gas Treating with NeqSim
@@ -38,7 +38,7 @@ when their different physical basis fits the question, and state remaining valid
 | `SimpleAbsorber` | same | Shortcut absorber base with convergence diagnostics | `setNumberOfTheoreticalStages(double)`, `getLastRunExitReason()`, `getOutletStream(int)` |
 | `SystemKentEisenberg` | `neqsim.thermo.system` | SRK gas/oil plus Kent-Eisenberg aqueous amine/electrolyte phase | `SystemKentEisenberg(double,double)`, `setMixingRule(4)`, `chemicalReactionInit()` |
 | `SystemDesmukhMather` | same | SRK gas/oil plus Desmukh-Mather aqueous amine/electrolyte phase | `SystemDesmukhMather(double,double)`, `chemicalReactionInit()`, `createDatabase(true)` |
-| `MembraneSeparator` | `neqsim.process.equipment.membrane` | Per-component permeate split or simplified permeability calculation | `setPermeateFraction(String,double)`, `setPermeability(String,double)`, permeate/retentate getters |
+| `MembraneSeparator` | `neqsim.process.equipment.membrane` | Per-component permeate split or simplified permeability calculation | `setPermeateFraction(String,double)`, `setPermeability(String,double,String)`, `setPermeatePressure(double,String)`, `getStageCut()`, `getPermeateRecovery(String)`, permeate/retentate getters |
 | `PressureSwingAdsorptionBed` | `neqsim.process.equipment.adsorber` | Equilibrium-NTU adsorption with H2 recovery target | `setSorbent(SorbentType)`, `setRecoveryTarget(double)`, `getH2Purity()`, `getH2Recovery()` |
 | `PSACascade` | same | PSA cascade with configurable equalisation/recovery uplift | `setConfiguration(CascadeConfiguration)`, `setCycleTime(double)`, `getH2Purity()`, `getTailGasStream()` |
 | `AdsorptionBed` | same | Isotherm/LDF adsorption bed with spatial and transient state | geometry/material setters, `getAverageLoading(int)`, `getBedUtilization(int)`, `validateSetup()` |
@@ -205,9 +205,11 @@ psa.run();
   can therefore exist after a failed flash; check phase/composition results and finite properties.
 - `RateBasedAbsorberTest` allows KGa, KLa, wetted area, and HTU to be zero. Treat zero, NaN, or
   non-finite transfer metrics as an unusable calculation, not a successful separation.
-- `MembraneSeparator` defaults component permeate fractions to zero. Its permeability option uses
-  `permeability * area * feed partial pressure`, capped at available component moles; it is a
-  simplified split calculation, not a pressure-driven multi-stage membrane design.
+- `MembraneSeparator` defaults component permeate fractions to zero. Its permeability option is a cross-flow
+  calculation with `setMembraneArea`, `setPermeatePressure(value, unit)` and `setPermeability` in mol/(m2 s Pa) or GPU.
+  With fractions, set the permeate pressure too: without it the permeate leaves at feed pressure and recompression
+  power is zero. In NeqSim 3.32.0 and older the permeabilities were 100,000 times too small for the documented unit and
+  there was no permeate pressure.
 - `PressureSwingAdsorptionBed` recovery target is enforced by venting excess product hydrogen to
   tail gas; it is not the result of simulating industrial cycle sequencing. Use `PSACascade` or
   `AdsorptionCycleController` for the corresponding simplified cycle abstractions.

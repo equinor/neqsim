@@ -157,7 +157,7 @@ public final class ShahCondensation {
       sum += (i % 2 == 0) ? 2.0 * h : 4.0 * h;
     }
 
-    return sum * Math.abs(dx) / 3.0 / Math.abs(xOut - xIn) * Math.abs(xOut - xIn);
+    return sum / (3.0 * n);
   }
 
   /**

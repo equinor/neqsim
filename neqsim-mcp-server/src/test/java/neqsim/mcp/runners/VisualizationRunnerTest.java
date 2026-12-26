@@ -86,6 +86,73 @@ class VisualizationRunnerTest {
     assertError(VisualizationRunner.run("{\"type\":\"lineChart\",\"xValues\":[0,1],\"yValues\":[1]}"));
   }
 
+  /** The gas of NeqSim-Colab issue 637, where kelvin was plotted as pressure. */
+  @Test
+  void phaseEnvelopeAgreesWithTheEnvelopeTool() {
+    String gas = "\"model\":\"SRK\",\"components\":{\"methane\":0.85,\"ethane\":0.10,\"propane\":0.05}}";
+    JsonObject chart = run("{\"type\":\"phaseEnvelope\"," + gas);
+    assertSuccess(chart, "phaseEnvelope", "image/svg+xml", "svg");
+    JsonObject extremes = chart.getAsJsonObject("criticalPoints");
+    double cricondenbar = extremes.getAsJsonObject("cricondenbar").get("pressure_bara").getAsDouble();
+    double cricondentherm = extremes.getAsJsonObject("cricondentherm").get("temperature_C").getAsDouble();
+    assertEquals(75.1, cricondenbar, 0.2);
+    assertEquals(-27.7, cricondentherm, 0.2);
+    double highestPressure = 0.0;
+    double highestTemperature = -300.0;
+    for (com.google.gson.JsonElement element : chart.getAsJsonArray("dataPoints")) {
+      highestPressure = Math.max(highestPressure, element.getAsJsonObject().get("pressure_bara").getAsDouble());
+      highestTemperature = Math.max(highestTemperature, element.getAsJsonObject().get("temperature_C").getAsDouble());
+    }
+    assertEquals(cricondenbar, highestPressure, 0.5);
+    assertEquals(cricondentherm, highestTemperature, 0.5);
+    String svg = chart.get("svg").getAsString();
+    assertTrue(svg.contains("Dew point") && svg.contains("Bubble point") && svg.contains("Critical point"));
+    assertEquals(2, svg.split("<polyline").length - 1);
+  }
+
+  @Test
+  void compressorMapShowsOnlySuppliedData() {
+    assertError(VisualizationRunner.run("{\"type\":\"compressorMap\"}"));
+    assertError(VisualizationRunner
+        .run("{\"type\":\"compressorMap\",\"speeds\":[9000,10000],\"flows\":[[1,2]]," + "\"heads\":[[3,2]]}"));
+    String curves = "\"speeds\":[9000,10000],\"flows\":[[3000,4000,5000],[3300,4400,5500]],"
+        + "\"heads\":[[90,85,70],[110,104,86]],\"surgeCurve\":{\"flow\":[3000,3300],\"head\":[90,110]}";
+    for (String input : new String[] {curves, "\"compressorChart\":{" + curves + "}"}) {
+      JsonObject map = run("{\"type\":\"compressorMap\"," + input + "}");
+      String svg = map.get("svg").getAsString();
+      assertEquals(3, svg.split("<polyline").length - 1);
+      assertTrue(svg.contains("9000 rpm") && svg.contains("Surge line"));
+      assertFalse(svg.contains("Operating point"));
+    }
+    String point = run("{\"type\":\"compressorMap\",\"inletFlow\":5000,\"pressureRatio\":3}").get("svg").getAsString();
+    assertTrue(point.contains("Operating point"));
+    assertFalse(point.contains("kW") || point.contains("Surge"));
+  }
+
+  @Test
+  void negativeBarIsDrawnBelowZero() {
+    String svg = run("{\"type\":\"barChart\",\"labels\":[\"Heater\",\"Cooler\"],\"values\":[1200,-900]}").get("svg")
+        .getAsString();
+    java.util.regex.Matcher bars = java.util.regex.Pattern
+        .compile("class='bar' x='[-.0-9]+' y='([-.0-9]+)' width='[-.0-9]+' height='([-.0-9]+)'").matcher(svg);
+    assertTrue(bars.find());
+    double zero = Double.parseDouble(bars.group(1)) + Double.parseDouble(bars.group(2));
+    double up = Double.parseDouble(bars.group(2));
+    assertTrue(bars.find());
+    assertEquals(zero, Double.parseDouble(bars.group(1)), 0.11);
+    assertEquals(up * 0.75, Double.parseDouble(bars.group(2)), 0.2);
+  }
+
+  @Test
+  void lineChartTakesSeveralSeriesAndLimits() {
+    String svg = run("{\"type\":\"lineChart\",\"xValues\":[0,1,2],\"series\":[{\"name\":\"SRK\",\"y\":[17.5,41,58.2]},"
+        + "{\"name\":\"PR\",\"y\":[18,40,57]}],\"limits\":[{\"label\":\"Design\",\"value\":95}]}").get("svg")
+        .getAsString();
+    assertEquals(2, svg.split("<polyline").length - 1);
+    assertTrue(svg.contains(">SRK<") && svg.contains(">PR<") && svg.contains(">Design<"));
+    assertTrue(svg.contains(">20<") && svg.contains(">100<"), svg);
+  }
+
   private static JsonObject run(String json) {
     return JsonParser.parseString(VisualizationRunner.run(json)).getAsJsonObject();
   }

@@ -76,7 +76,8 @@ public final class CO2FlowCorrections {
       for (int i = 0; i < system.getNumberOfComponents(); i++) {
         String name = system.getPhase(0).getComponent(i).getComponentName();
         if ("CO2".equals(name)) {
-          return system.getPhase(0).getComponent(i).getz();
+          // The amounts are known before the first flash, unlike getz().
+          return system.getPhase(0).getComponent(i).getNumberOfmoles() / system.getTotalNumberOfMoles();
         }
       }
       return 0.0;

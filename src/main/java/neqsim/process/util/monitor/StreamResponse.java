@@ -180,26 +180,15 @@ public class StreamResponse extends BaseResponse {
         newdata.put("vapor pressure reference temperature",
             new Value(Double.toString(VAPOR_PRESSURE_TEMPERATURE_C), "C"));
         newdata.put("vapor pressure composition", new Value("overall stream", ""));
-        newdata.put("TVP method", new Value("two-phase bubble pressure", ""));
+        newdata.put("TVP method", new Value("bubble pressure, beside free water when present", ""));
         newdata.put("RVP method", new Value("VPCR4", ""));
-        try {
-          newdata.put("TVP",
-              new Value(Double.toString(
-                  inputStream.getTVP(VAPOR_PRESSURE_TEMPERATURE_C, "C", neqsim.util.unit.Units.getSymbol("pressure"))),
-                  neqsim.util.unit.Units.getSymbol("pressure")));
-        } catch (Exception ex) {
-          logger.debug("TVP calculation failed: {}", ex.getMessage());
-        }
-        try {
-          newdata.put("RVP",
-              new Value(Double.toString(
-                  inputStream.getRVP(VAPOR_PRESSURE_TEMPERATURE_C, "C", neqsim.util.unit.Units.getSymbol("pressure"))),
-                  neqsim.util.unit.Units.getSymbol("pressure")));
-          newdata.put("relative density",
-              new Value(Double.toString(inputStream.getFluid().getPhase(name).getDensity("kg/m3") / 1000.0), "-"));
-        } catch (Exception ex) {
-          logger.debug("RVP calculation failed: {}", ex.getMessage());
-        }
+        String pressureUnit = neqsim.util.unit.Units.getSymbol("pressure");
+        putVaporPressure(newdata, "TVP", inputStream.getTVP(VAPOR_PRESSURE_TEMPERATURE_C, "C", pressureUnit),
+            pressureUnit);
+        putVaporPressure(newdata, "RVP", inputStream.getRVP(VAPOR_PRESSURE_TEMPERATURE_C, "C", pressureUnit),
+            pressureUnit);
+        newdata.put("relative density",
+            new Value(Double.toString(inputStream.getFluid().getPhase(name).getDensity("kg/m3") / 1000.0), "-"));
       } else if (name.equals("gas")) {
         // Only the vapour contributes to sales-gas quality and standard gas volume.
         Standard_ISO6976 standard;
@@ -224,6 +213,24 @@ public class StreamResponse extends BaseResponse {
             new Value(Double.toString(inputStream.getFluid().getPhase(name).getFlowRate("Sm3/hr")), "Sm3/hr"));
       }
       properties.put(name, newdata);
+    }
+  }
+
+  /**
+   * Adds a vapor pressure, or the reason why the stream does not have it.
+   *
+   * @param values properties to extend
+   * @param name TVP or RVP
+   * @param pressure calculated value, NaN when it is not available
+   * @param unit pressure unit
+   */
+  private static void putVaporPressure(HashMap<String, Value> values, String name, double pressure, String unit) {
+    if (Double.isFinite(pressure)) {
+      values.put(name, new Value(Double.toString(pressure), unit));
+    } else {
+      values.put(name + " status", new Value(
+          "not available: no bubble point at " + VAPOR_PRESSURE_TEMPERATURE_C + " C for the overall stream composition",
+          ""));
     }
   }
 

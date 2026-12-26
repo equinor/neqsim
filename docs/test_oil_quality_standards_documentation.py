@@ -88,7 +88,7 @@ class OilQualityStandardsDocumentationContractTest(unittest.TestCase):
             r'addTBPfraction\("[^"]+",\s*[0-9.]+,\s*([0-9.]+),\s*([0-9.]+)\)',
             self.guide,
         )
-        self.assertEqual(14, len(calls))
+        self.assertEqual(15, len(calls))
         for molar_mass, density in calls:
             with self.subTest(molar_mass=molar_mass, density=density):
                 self.assertGreater(float(molar_mass), 0.05)

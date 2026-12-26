@@ -90,6 +90,18 @@ public class PhasePrEosvolcor extends PhasePrEos {
   }
 
   /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * The liquid test is valid for the root of the cubic, so the translation is removed from the phase volume first.
+   * </p>
+   */
+  @Override
+  boolean isSubcriticalLiquidRoot(double volumeOverB) {
+    return getClass() == PhasePrEosvolcor.class && isPrLiquidRoot(volumeOverB + loc_C / getB());
+  }
+
+  /**
    * getCT.
    *
    * @return a double

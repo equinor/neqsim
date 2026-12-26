@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -83,6 +85,21 @@ class SolvedProcessChecksTest {
    */
   private static String verdict(JsonObject response) {
     return response.getAsJsonObject("qualityGate").get("verdict").getAsString();
+  }
+
+  /** The highest pressure is about 16 bara, so 60 bara is impossible although the ejector gives an outlet stream. */
+  @Test
+  void ejectorAboveItsHighestPressureFailsTheGate() {
+    String model = ("{'fluid':{'model':'SRK','temperature':313.15,'pressure':100.0,'mixingRule':'classic',"
+        + "'components':{'methane':1.0}},'process':["
+        + "{'type':'Stream','name':'hp','properties':{'flowRate':[10000.0,'kg/hr']}},"
+        + "{'type':'Stream','name':'lp','properties':{'flowRate':[3000.0,'kg/hr'],'pressure':[10.0,'bara']}},"
+        + "{'type':'Ejector','name':'E1','inlets':['hp','lp'],'properties':{'dischargePressure':[14.0,'bara']}}]}")
+        .replace('\'', '"');
+    assertEquals("passed", verdict(parse(ProcessRunner.run(model))));
+    JsonObject tooHigh = parse(ProcessRunner.run(model.replace("14.0", "60.0")));
+    assertEquals("failed", verdict(tooHigh));
+    assertTrue(tooHigh.toString().contains("EJECTOR_BREAKDOWN"), tooHigh.toString());
   }
 
   /** The fully open valve is the best possible point. A higher pressure would be free compression. */
@@ -292,5 +309,138 @@ class SolvedProcessChecksTest {
     checks.applyToTrial(trial);
     assertEquals("passed", checks.getVerdict());
     assertEquals(1, trial.size());
+  }
+
+  /** Gas with 33 mass% liquid at 70 bara and 40 C, and a scrubber (NeqSim-Colab issue 709). */
+  private static final String WET_FEED = "{'fluid':{'model':'SRK','temperature':313.15,'pressure':70.0,"
+      + "'mixingRule':'classic','components':{'methane':0.85,'propane':0.08,'n-heptane':0.07}},'process':["
+      + "{'type':'Stream','name':'Feed','properties':{'flowRate':[100000.0,'kg/hr']}},"
+      + "{'type':'Separator','name':'Scrubber','inlet':'Feed'},";
+
+  /**
+   * Runs one unit after the scrubber.
+   *
+   * @param unit unit definition in single quotes
+   * @return process response
+   */
+  private static JsonObject withUnit(String unit) {
+    return parse(ProcessRunner.run((WET_FEED + unit + "]}").replace('\'', '"')));
+  }
+
+  /**
+   * Checks the finding for equipment that is used outside its duty.
+   *
+   * @param type equipment type
+   * @param inlet inlet of the unit
+   * @param properties properties in single quotes
+   * @param code expected code, or "none"
+   * @param verdict expected verdict of the quality gate
+   */
+  @ParameterizedTest
+  @CsvSource(delimiter = ';', quoteCharacter = '`', value = {
+      "Compressor; Scrubber.gasOut; 'outletPressure':[120,'bara'],'polytropicEfficiency':0.78; none; passed",
+      "Compressor; Feed; 'outletPressure':[120,'bara'],'polytropicEfficiency':0.78; COMPRESSOR_LIQUID_INLET; failed",
+      "Compressor; Feed; 'outletPressure':[120,'bara'],'polytropicEfficiency':0.78,'wetGas':true; none; passed",
+      "Compressor; Scrubber.liquidOut; 'outletPressure':[120,'bara']; COMPRESSOR_LIQUID_INLET; failed",
+      "Compressor; Scrubber.gasOut; 'outletPressure':[30,'bara']; COMPRESSOR_PRESSURE_DROP; failed",
+      "Compressor; Scrubber.gasOut; 'outletPressure':[1000,'bara'],'polytropicEfficiency':0.78; COMPRESSOR_DISCHARGE_TEMPERATURE; warning",
+      "Cooler; Scrubber.gasOut; 'outTemperature':[90,'C']; COOLER_HEATS; warning",
+      "Heater; Scrubber.gasOut; 'outTemperature':[5,'C']; HEATER_COOLS; warning",
+      "Cooler; Scrubber.gasOut; 'outTemperature':[20,'C']; none; passed"})
+  void equipmentOutsideItsDutyIsReported(String type, String inlet, String properties, String code, String verdict) {
+    JsonObject result = withUnit(
+        "{'type':'" + type + "','name':'U','inlet':'" + inlet + "','properties':{" + properties + "}}");
+    assertEquals(verdict, verdict(result), result.getAsJsonObject("qualityGate")::toString);
+    String issues = result.getAsJsonObject("validation").toString();
+    if ("none".equals(code)) {
+      assertFalse(issues.contains("COMPRESSOR_") || issues.contains("COOLER_") || issues.contains("HEATER_"), issues);
+    } else {
+      assertTrue(issues.contains(code), issues);
+    }
+  }
+
+  /**
+   * Gas compressor from 30 to 65 bara with a map and a surge line (NeqSim-Colab issue 717).
+   *
+   * @param flow feed flow in kg/hr
+   * @return process definition
+   */
+  private static String mapped(double flow) {
+    String efficiency = "[74,78,79,73]";
+    return ("{'fluid':{'model':'SRK','temperature':303.15,'pressure':30.0,'mixingRule':'classic',"
+        + "'components':{'methane':0.9,'ethane':0.07,'propane':0.03}},'process':[{'type':'Stream','name':'feed',"
+        + "'properties':{'flowRate':[" + flow + ",'kg/hr']}},{'type':'Compressor','name':'K','inlet':'feed',"
+        + "'properties':{'outletPressure':[65.0,'bara'],'usePolytropicCalc':true,'compressorChart':{"
+        + "'useCompressorChart':true,'headUnit':'kJ/kg','speeds':[8000,9000,10000],'flows':[[2400,2900,3400,3900],"
+        + "[2700,3262,3825,4387],[3000,3625,4250,4875]],'heads':[[96,90,80,64],[121.5,113.9,101.25,81],"
+        + "[150,140.6,125,100]],'polytropicEfficiencies':[" + efficiency + "," + efficiency + "," + efficiency + "],"
+        + "'surgeCurve':{'active':true,'flow':[2400,2700,3000],'head':[96,121.5,150]}},'solveSpeed':true}}]}")
+        .replace('\'', '"');
+  }
+
+  @Test
+  void compressorOutsideItsMapDoesNotPass() {
+    assertEquals("passed", verdict(parse(ProcessRunner.run(mapped(85000)))));
+
+    JsonObject near = parse(ProcessRunner.run(mapped(62000)));
+    assertEquals("passed", verdict(near));
+    assertTrue(near.toString().contains("above its surge flow"));
+
+    for (double flow : new double[] {50000, 30000}) {
+      JsonObject surge = parse(ProcessRunner.run(mapped(flow)));
+      assertEquals("warning", verdict(surge));
+      assertTrue(surge.getAsJsonObject("qualityGate").get("summary").getAsString().contains("below its surge flow"));
+    }
+  }
+
+  /** A sweep must not choose a point in surge, and a refused trial must not change the next one (issue 715). */
+  @Test
+  void loopRejectsSurgeAndRecoversFromARefusedTrial() {
+    ProcessSystem process = ProcessSystem.fromJsonAndRun(mapped(85000)).getProcessSystem();
+    JsonObject good = trial(process, "feed.flowRate", 85000, "kg/hr");
+    assertTrue(good.get("feasible").getAsBoolean() && good.get("withinEquipmentLimits").getAsBoolean());
+    JsonObject surge = trial(process, "feed.flowRate", 30000, "kg/hr");
+    assertFalse(surge.get("feasible").getAsBoolean());
+    assertTrue(surge.get("converged").getAsBoolean());
+    assertTrue(surge.getAsJsonArray("limitsExceeded").toString().contains("below its surge flow"));
+
+    ProcessSystem plain = ProcessSystem.fromJsonAndRun(model(20)).getProcessSystem();
+    double power = trial(plain, "K.outletPressure", 80, "bara").getAsJsonObject("readbacks").get("K.power")
+        .getAsDouble();
+    for (double refused : new double[] {-5.0, Double.NaN}) {
+      JsonObject bad = trial(plain, "K.outletPressure", refused, "bara");
+      assertFalse(bad.get("feasible").getAsBoolean());
+      assertEquals(0, bad.getAsJsonObject("readbacks").size());
+      JsonObject again = trial(plain, "K.outletPressure", 80, "bara");
+      assertTrue(again.get("feasible").getAsBoolean(), again::toString);
+      assertEquals(power, again.getAsJsonObject("readbacks").get("K.power").getAsDouble(), 1e-6 * power);
+    }
+  }
+
+  /** The optimization has the lowest power in surge, and must not choose it. */
+  @Test
+  void optimizationDoesNotChooseSurge() {
+    JsonObject result = parse(FlowsheetStudy.run("{\"model\":" + mapped(85000)
+        + ",\"variables\":[{\"path\":\"feed.flowRate\",\"min\":30000,\"max\":80000,\"points\":2,\"unit\":\"kg/hr\"}],"
+        + "\"objective\":[{\"path\":\"K\",\"method\":\"shaftKW\",\"weight\":1}]}"));
+    assertEquals("success", result.get("status").getAsString(), result::toString);
+    assertEquals(80000.0,
+        result.getAsJsonObject("best").getAsJsonObject("settings").getAsJsonArray("feed.flowRate").get(0).getAsDouble(),
+        1.0);
+    assertEquals(1, result.get("invalidTrialCount").getAsInt());
+  }
+
+  /**
+   * Evaluates one trial and reads the compressor power.
+   *
+   * @param process process to change
+   * @param address setpoint address
+   * @param value setpoint
+   * @param unit unit of the setpoint
+   * @return trial result
+   */
+  private static JsonObject trial(ProcessSystem process, String address, double value, String unit) {
+    return parse(process.getAutomation().evaluate(java.util.Collections.singletonMap(address, value), unit,
+        java.util.Collections.singletonList("K.power"), "kW", 30, 5.0e-3));
   }
 }

@@ -59,6 +59,61 @@ the pressure derivative includes the bar-to-Pa factor in the Poynting term.
 The pure reference coefficient has zero composition derivatives. The public
 derivative entry points use this selected reference during higher-level initialization.
 
+## Enthalpy, entropy, heat capacity and density
+
+The solid phase takes its caloric properties from the selected fugacity
+coefficient. For a component in the solid, relative to the ideal gas:
+
+$$H^{res}=-RT^2\left(\frac{\partial\ln\phi_s}{\partial T}\right)_P,\qquad
+S^{res}=\frac{H^{res}-RT\ln\phi_s}{T},\qquad
+C_p^{res}=\left(\frac{\partial H^{res}}{\partial T}\right)_P$$
+
+With the liquid reference this is the enthalpy of the pure **liquid** minus the
+heat of fusion. The solid and the fluid have the same Gibbs energy where the
+solid forms, so the heat balance and the freezing line always agree. The wax
+models use the same relation.
+
+| Pure component, SRK | Phase change | Heat given off, kJ/kg | Table value |
+|---|---|---|---|
+| Water, 1.013 bara | liquid to ice | 334 | 334 |
+| CO2, 1.013 bara | gas to dry ice | 589 | 571 |
+| CO2, 20 bara | liquid to dry ice | 205 | 205 |
+| Benzene, 1.013 bara | liquid to solid | 126 | 126 |
+
+For benzene, the standard component table supplies the heat of fusion measured by
+[Oliver, Eaton et al. (1948)](https://webbook.nist.gov/cgi/cbook.cgi?ID=C71432&Mask=4#Thermo-Phase)
+at 278.69 K. The measured 9.8663 kJ/mol corresponds to 126.3 kJ/kg at
+78.114 g/mol. The triple-point temperature and density inputs are unchanged.
+
+`ComponentSolid.getSolidDensity(T)` returns the tabulated solid density in kg/m3.
+Many database rows have no solid density or a placeholder. Then the normal liquid
+density is used as an estimate, a warning is logged once, and
+`hasSolidDensityData(T)` returns `false`.
+
+`PHsolidFlash(H)` finds temperature and phases for a given total enthalpy. For a
+pure component between two phases it returns the phase-change temperature and
+the amount of each phase from the heat balance:
+
+```java
+SystemInterface co2 = new SystemSrkEos(283.15, 100.0);
+co2.addComponent("CO2", 1.0);
+co2.setMixingRule("classic");
+co2.setSolidPhaseCheck("CO2");
+ThermodynamicOperations operations = new ThermodynamicOperations(co2);
+operations.TPflash();
+co2.init(3);
+double enthalpy = co2.getEnthalpy();
+co2.setPressure(1.5);
+operations.PHsolidFlash(enthalpy); // -73.3 C, gas with 36 % dry ice
+```
+
+`PHsolidFlashTest` runs this example. The flash throws `IllegalStateException` when no state has the specified enthalpy.
+
+**Limits.** The heat capacity of the solid is that of the liquid from the equation
+of state, corrected only for components with solid and liquid heat capacities in
+the database. The heat of forming a solid complex is not included. Hydrate phases
+have their own model.
+
 ## Compatibility and boundaries
 
 - The default phase entry point retains the liquid-reference model. Explicitly

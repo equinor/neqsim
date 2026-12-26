@@ -69,6 +69,7 @@ accountable review remain mandatory.
 | [Flare flame, hazardous area, and PFP demand](flare_flame_hazardous_area_pfp) | API 537, IEC 60079-10-1, and API 521 screening |
 | [Open-drain review with NeqSim evidence](open_drain_review) | NORSOK S-001 open-drain review using calculated leak and firewater loads |
 | [Minimum design metal temperature assessment](mdmt_assessment) | MDMT evidence and low-temperature screening |
+| [Compressor settle-out](settle_out_pressure) | Pressure and temperature after a compressor trip |
 
 ## Relief systems and trapped inventory
 

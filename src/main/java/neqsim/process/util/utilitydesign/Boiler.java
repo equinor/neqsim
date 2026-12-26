@@ -135,10 +135,16 @@ public class Boiler implements Serializable {
    * @param dutyKW thermal duty in kW (must be non-negative)
    */
   public void addSteamDuty(String name, double dutyKW) {
-    if (dutyKW < 0.0) {
+    if (!(dutyKW >= 0.0) || Double.isInfinite(dutyKW)) {
       throw new IllegalArgumentException("steam duty must be non-negative, got " + dutyKW);
     }
     duties.add(new SteamDuty(name, dutyKW));
+    calculated = false;
+  }
+
+  /** Removes all steam duties. */
+  void clearSteamDuties() {
+    duties.clear();
     calculated = false;
   }
 
@@ -221,7 +227,7 @@ public class Boiler implements Serializable {
    * @param value fuel-to-steam efficiency in the range (0, 1]
    */
   public void setBoilerEfficiency(double value) {
-    this.boilerEfficiency = value;
+    this.boilerEfficiency = UtilityInput.fraction("boilerEfficiency", value);
     calculated = false;
   }
 
@@ -231,7 +237,7 @@ public class Boiler implements Serializable {
    * @param value lower heating value in MJ/kg
    */
   public void setFuelLowHeatingValueMJperKg(double value) {
-    this.fuelLowHeatingValueMJperKg = value;
+    this.fuelLowHeatingValueMJperKg = UtilityInput.positive("fuelLowHeatingValueMJperKg", value);
     calculated = false;
   }
 
@@ -251,7 +257,7 @@ public class Boiler implements Serializable {
    * @param value enthalpy rise in kJ/kg
    */
   public void setSteamEnthalpyRiseKJperKg(double value) {
-    this.steamEnthalpyRiseKJperKg = value;
+    this.steamEnthalpyRiseKJperKg = UtilityInput.positive("steamEnthalpyRiseKJperKg", value);
     calculated = false;
   }
 

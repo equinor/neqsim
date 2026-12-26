@@ -36,7 +36,7 @@ engineering question first; the classes do not represent interchangeable fidelit
 | `SimpleTEGAbsorber` | Fast TEG dehydration screening and Fs-factor sizing | Shortcut rather than a rigorous tray or rate-based model |
 | `SimpleAmineAbsorber` | User-specified CO2/H2S removal and preliminary amine sizing | Removal efficiencies are inputs, not reaction-rate predictions |
 | `SimpleAbsorber` | Compatibility with the legacy single-feed MDEA/CO2 shortcut | Not a general two-stream absorber; do not use for new rigorous studies |
-| `WaterStripperColumn` | Compatibility with the legacy water-specific shortcut | Does not expose the rigorous tray MESH and residual contracts |
+| `WaterStripperColumn` | Compatibility with the legacy water-specific shortcut (Kremser equation with the stripping factor S = K V/L) | Does not expose the rigorous tray MESH and residual contracts |
 | `RateBasedAbsorber` | Compatibility with the earlier one-direction film model | Prefer `RateBasedPackedColumn` for new packed-column studies |
 | `H2SScavenger` | H2S scavenger screening | Separate from staged or packed solvent columns |
 

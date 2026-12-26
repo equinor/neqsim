@@ -217,7 +217,7 @@ def test_shared_fluid_flash(client):
 
 
 def test_unknown_runner_stops(client):
-    result = assert_standard_success(
+    result = assert_error(
         client.call_workflow(
             {
                 "workflow": "fail-closed",
@@ -226,11 +226,18 @@ def test_unknown_runner_stops(client):
                     {"runner": "flash", "name": "skipped", "input": {}},
                 ],
             }
-        )
+        ),
+        "WORKFLOW_STEP_FAILED",
+    )
+    require(
+        result.get("qualityGate", {}).get("verdict") == "failed",
+        "a stopped workflow passed its software gate",
+        result,
     )
     require(
         result.get("totalSteps") == 2
-        and result.get("completedSteps") == 1
+        and result.get("attemptedSteps") == 1
+        and result.get("completedSteps") == 0
         and result.get("success") is False,
         "workflow did not stop on the first failed step",
         result,

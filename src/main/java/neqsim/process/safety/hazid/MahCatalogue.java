@@ -25,6 +25,8 @@ public final class MahCatalogue implements Serializable {
   private static final Map<MahType, List<String>> THREATS;
   private static final Map<MahType, List<String>> CONSEQUENCES;
   private static final Map<MahType, List<String>> BARRIERS;
+  /** The part of {@link #BARRIERS} that acts after the top event. */
+  private static final Map<MahType, List<String>> MITIGATION_BARRIERS;
 
   static {
     EnumMap<MahType, List<String>> t = new EnumMap<MahType, List<String>>(MahType.class);
@@ -89,9 +91,23 @@ public final class MahCatalogue implements Serializable {
     b.put(MahType.EXTREME_WEATHER,
         ulist("Met-ocean monitoring", "Weather operational limits", "Disconnection procedures (turret)"));
 
+    // These barriers do not stop the event. They limit what happens after it.
+    EnumMap<MahType, List<String>> m = new EnumMap<MahType, List<String>>(MahType.class);
+    m.put(MahType.TOPSIDE_HYDROCARBON_RELEASE, ulist("ESD / SDV isolation", "Blowdown", "Gas detection",
+        "Fire detection", "Deluge", "PFP", "Emergency response"));
+    m.put(MahType.RISER_LEAK, ulist("ESV / SSIV", "Topside ESD"));
+    m.put(MahType.DROPPED_OBJECT, ulist("Drop-zone barriers", "Helideck arrangement"));
+    m.put(MahType.HELICOPTER_LOSS, ulist("Foam system", "Helideck fire team"));
+    m.put(MahType.SHIP_COLLISION, ulist("Hull design margins"));
+    m.put(MahType.FIRE_EXPLOSION, ulist("Fire detection", "PFP", "Blast walls"));
+    m.put(MahType.TOXIC_RELEASE, ulist("Personal monitors", "Escape masks", "Ventilation"));
+    // The top event is the weather itself, so nothing on board can prevent it.
+    m.put(MahType.EXTREME_WEATHER, b.get(MahType.EXTREME_WEATHER));
+
     THREATS = Collections.unmodifiableMap(t);
     CONSEQUENCES = Collections.unmodifiableMap(c);
     BARRIERS = Collections.unmodifiableMap(b);
+    MITIGATION_BARRIERS = Collections.unmodifiableMap(m);
   }
 
   private MahCatalogue() {
@@ -124,5 +140,16 @@ public final class MahCatalogue implements Serializable {
    */
   public static List<String> barriersFor(MahType type) {
     return BARRIERS.get(type);
+  }
+
+  /**
+   * Gets the barriers that limit the damage after the top event. All other entries of {@link #barriersFor(MahType)} act
+   * before it. The split is a screening default that the project team must confirm.
+   *
+   * @param type the MAH
+   * @return immutable list, empty if all typical barriers act before the event
+   */
+  public static List<String> mitigationBarriersFor(MahType type) {
+    return MITIGATION_BARRIERS.getOrDefault(type, Collections.<String>emptyList());
   }
 }

@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
 
@@ -87,6 +89,19 @@ public class SolutionGasWaterRatioTest {
   void testInvalidMethodName() {
     SolutionGasWaterRatio rswCalc = new SolutionGasWaterRatio(gasSystem);
     assertThrows(IllegalArgumentException.class, () -> rswCalc.setCalculationMethod("InvalidMethod"));
+  }
+
+  /** Invalid brine and pressure inputs must not produce plausible solubility values. */
+  @Test
+  void rejectsInvalidBrineAndFlashInputs() {
+    SolutionGasWaterRatio calculator = new SolutionGasWaterRatio(gasSystem);
+    calculator.setSalinity(1.0);
+    assertThrows(IllegalArgumentException.class, () -> calculator.setSalinity(100.0, "wt%"));
+    assertThrows(IllegalArgumentException.class, () -> calculator.setSalinity(-1.0, "ppm"));
+    assertThrows(IllegalArgumentException.class, () -> calculator.setSalinity(Double.NaN));
+    assertEquals(1.0, calculator.getSalinity(), 0.0);
+    assertThrows(IllegalArgumentException.class, () -> calculator.calculateRsw(298.15, 0.0));
+    assertThrows(IllegalArgumentException.class, () -> calculator.calculateRsw(Double.POSITIVE_INFINITY, 50.0));
   }
 
   @Test
@@ -219,5 +234,77 @@ public class SolutionGasWaterRatioTest {
   void testNullSalinityUnit() {
     SolutionGasWaterRatio rswCalc = new SolutionGasWaterRatio(gasSystem);
     assertThrows(IllegalArgumentException.class, () -> rswCalc.setSalinity(1.0, null));
+  }
+
+  /**
+   * Compares dissolved methane with PHREEQC and phreeqc.dat, from the table in NeqSim-Colab issue 764.
+   *
+   * @param temperature temperature in C
+   * @param pressure pressure in bara
+   * @param fresh reference in fresh water in Sm3/Sm3
+   * @param one reference with 1 mol/kg NaCl
+   * @param four reference with 4 mol/kg NaCl
+   */
+  @ParameterizedTest
+  @CsvSource({"25, 50, 1.54, 1.22, 0.61", "71.1, 100, 1.78, 1.41, 0.71", "100, 200, 3.11, 2.47, 1.24"})
+  void dissolvedMethaneAndSaltEffect(double temperature, double pressure, double fresh, double one, double four) {
+    SolutionGasWaterRatio calculator = new SolutionGasWaterRatio(gas(new double[] {1.0, 0.0, 0.0}));
+    for (SolutionGasWaterRatio.CalculationMethod method : SolutionGasWaterRatio.CalculationMethod.values()) {
+      calculator.setCalculationMethod(method);
+      calculator.setSalinity(0.0);
+      double pure = calculator.calculateRsw(temperature + 273.15, pressure);
+      assertEquals(fresh, pure, 0.17 * fresh, method.name());
+      calculator.setSalinity(1.0);
+      double brine = calculator.calculateRsw(temperature + 273.15, pressure);
+      assertTrue(brine < pure, method.name());
+      if (method != SolutionGasWaterRatio.CalculationMethod.ELECTROLYTE_CPA) {
+        assertEquals(one / fresh, brine / pure, 0.07, method.name());
+        calculator.setSalinity(4.0);
+        assertEquals(four / fresh, calculator.calculateRsw(temperature + 273.15, pressure) / pure, 0.11, method.name());
+      }
+    }
+  }
+
+  /**
+   * Makes a gas, with or without water.
+   *
+   * @param moles moles of methane, CO2 and water
+   * @return the fluid
+   */
+  private static SystemInterface gas(double[] moles) {
+    SystemInterface fluid = new SystemSrkCPAstatoil(323.15, 100.0);
+    String[] names = {"methane", "CO2", "water"};
+    for (int i = 0; i < names.length; i++) {
+      if (moles[i] > 0.0) {
+        fluid.addComponent(names[i], moles[i]);
+      }
+    }
+    fluid.setMixingRule(10);
+    return fluid;
+  }
+
+  @Test
+  void mcCainIsOnlyForMethane() {
+    SolutionGasWaterRatio calculator = new SolutionGasWaterRatio(gas(new double[] {0.0, 1.0, 0.0}));
+    calculator.setCalculationMethod(SolutionGasWaterRatio.CalculationMethod.MCCAIN);
+    IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+        () -> calculator.calculateRsw(323.15, 100.0));
+    assertTrue(refused.getMessage().contains("is for methane"), refused.getMessage());
+  }
+
+  @Test
+  void waterInTheSourceFluidDoesNotChangeTheAnswer() {
+    for (SolutionGasWaterRatio.CalculationMethod method : new SolutionGasWaterRatio.CalculationMethod[] {
+        SolutionGasWaterRatio.CalculationMethod.SOREIDE_WHITSON,
+        SolutionGasWaterRatio.CalculationMethod.ELECTROLYTE_CPA}) {
+      SolutionGasWaterRatio dry = new SolutionGasWaterRatio(gas(new double[] {0.0, 1.0, 0.0}));
+      SolutionGasWaterRatio wet = new SolutionGasWaterRatio(gas(new double[] {0.0, 1.0, 10.0}));
+      dry.setCalculationMethod(method);
+      wet.setCalculationMethod(method);
+      double expected = dry.calculateRsw(323.15, 100.0);
+      // PHREEQC in the issue: 27 Sm3/Sm3 for CO2 at 50 C and 100 bara. The wet fluid gave 11.9.
+      assertEquals(27.0, expected, 0.15 * 27.0, method.name());
+      assertEquals(expected, wet.calculateRsw(323.15, 100.0), 1.0e-6 * expected, method.name());
+    }
   }
 }

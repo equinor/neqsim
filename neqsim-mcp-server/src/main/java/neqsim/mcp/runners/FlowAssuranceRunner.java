@@ -3,6 +3,7 @@ package neqsim.mcp.runners;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -11,13 +12,17 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.ResultProvenance;
 import neqsim.process.equipment.watertreatment.ChemicalDoseLagModel;
 import neqsim.process.equipment.watertreatment.DemulsifierDoseResponseModel;
 import neqsim.process.equipment.watertreatment.OilInWaterAnalyzerDriftModel;
 import neqsim.process.equipment.watertreatment.OilInWaterDoseOptimizer;
 import neqsim.process.equipment.watertreatment.OilInWaterMonthlyComplianceMonitor;
+import neqsim.pvtsimulation.flowassurance.EmulsionViscosityCalculator;
 import neqsim.pvtsimulation.flowassurance.HydrateRiskMapper;
+import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPCSAFT;
@@ -52,6 +57,13 @@ public class FlowAssuranceRunner {
   private static final List<String> HYDRATE_STATION_FIELDS = Collections
       .unmodifiableList(Arrays.asList("km", "pressure_bara", "temperature_C"));
 
+  /** Liquid water per mole of gas in the corrosion model. */
+  private static final double CORROSION_LIQUID_WATER = 0.05;
+
+  /** Input that has a default value in the models. */
+  private static final Map<String, String[][]> ASSUMED_INPUT = createAssumedInput();
+
+  /** Supported analyses. */
   private static final List<String> SUPPORTED_ANALYSES = Collections.unmodifiableList(Arrays.asList("hydrateRiskMap",
       "hydrateDose", "waxAppearance", "asphalteneStability", "CO2Corrosion", "scalePrediction", "erosion",
       "pipelineCooldown", "shutInRestart", "emulsionViscosity", "demulsifierDoseOptimization", "waterPhaseBoundaries"));
@@ -60,6 +72,41 @@ public class FlowAssuranceRunner {
    * Private constructor — all methods are static.
    */
   private FlowAssuranceRunner() {
+  }
+
+  /**
+   * Lists the input that has a default value in the models.
+   *
+   * @return pairs of field name and assumed value by analysis
+   */
+  private static Map<String, String[][]> createAssumedInput() {
+    Map<String, String[][]> assumed = new java.util.HashMap<>();
+    assumed.put("CO2Corrosion", new String[][] {{"pipeDiameter_m", "0.254 m"}});
+    assumed.put("pipelineCooldown", new String[][] {{"internalDiameter_m", "0.254 m"}, {"wallThickness_m", "0.0127 m"},
+        {"ambientTemperature_C", "4 C"}});
+    assumed.put("scalePrediction",
+        new String[][] {{"temperature_C", "80 C"}, {"pressure_bara", "100 bara"}, {"calcium_mgL", "1000 mg/L"},
+            {"barium_mgL", "0 mg/L"}, {"strontium_mgL", "0 mg/L"}, {"iron_mgL", "0 mg/L"},
+            {"bicarbonate_mgL", "500 mg/L"}, {"sulphate_mgL", "100 mg/L"}, {"TDS_mgL", "50000 mg/L"},
+            {"CO2PartialPressure_bara", "2 bara"}, {"pH", "6.5"}});
+    assumed.put("emulsionViscosity", new String[][] {{"oilViscosity_cP", "10 cP"}, {"waterViscosity_cP", "0.5 cP"},
+        {"waterCut", "0.30"}, {"temperature_C", "60 C"}});
+    return assumed;
+  }
+
+  /**
+   * Adds a warning for each input that is not given and has a default value.
+   *
+   * @param analysis analysis name
+   * @param input the JSON input
+   * @param warnings list to extend
+   */
+  private static void addAssumedInput(String analysis, JsonObject input, List<String> warnings) {
+    for (String[] field : ASSUMED_INPUT.getOrDefault(analysis, new String[0][])) {
+      if (!input.has(field[0])) {
+        warnings.add(field[0] + " is not given, " + field[1] + " is assumed");
+      }
+    }
   }
 
   /**
@@ -106,34 +153,36 @@ public class FlowAssuranceRunner {
       result.addProperty("status", "success");
       result.addProperty("analysis", analysis);
 
+      List<String> warnings = new java.util.ArrayList<>();
+      addAssumedInput(analysis, input, warnings);
       JsonObject data;
       switch (analysis) {
       case "hydrateDose":
-        data = hydrateDose(input);
+        data = hydrateDose(input, warnings);
         break;
       case "hydrateRiskMap":
-        data = runHydrateRiskMap(input);
+        data = runHydrateRiskMap(input, warnings);
         break;
       case "waxAppearance":
-        data = input.has("waxCalibration") ? calibrateWax(input) : runWaxAppearance(input);
+        data = input.has("waxCalibration") ? calibrateWax(input, warnings) : runWaxAppearance(input, warnings);
         break;
       case "asphalteneStability":
-        data = runAsphalteneStability(input);
+        data = runAsphalteneStability(input, warnings);
         break;
       case "CO2Corrosion":
-        data = runCO2Corrosion(input);
+        data = runCO2Corrosion(input, warnings);
         break;
       case "scalePrediction":
         data = runScalePrediction(input);
         break;
       case "erosion":
-        data = runErosion(input);
+        data = runErosion(input, warnings);
         break;
       case "shutInRestart":
-        data = PipeShutdownStudy.run(input, createFluidFromInput(input));
+        data = PipeShutdownStudy.run(input, createFluidFromInput(input, warnings));
         break;
       case "pipelineCooldown":
-        data = runPipelineCooldown(input);
+        data = runPipelineCooldown(input, warnings);
         break;
       case "emulsionViscosity":
         data = runEmulsionViscosity(input);
@@ -142,7 +191,7 @@ public class FlowAssuranceRunner {
         data = runDemulsifierDoseOptimization(input);
         break;
       case "waterPhaseBoundaries":
-        data = runWaterPhaseBoundaries(input);
+        data = runWaterPhaseBoundaries(input, warnings);
         if (!data.get("complete").getAsBoolean()) {
           result.addProperty("status", "partial");
         }
@@ -157,9 +206,11 @@ public class FlowAssuranceRunner {
       if (!unresolved.isEmpty()) {
         return errorJson("RESULT_NOT_AVAILABLE",
             analysis + " produced no usable result: " + String.join("; ", unresolved),
-            "For hydrateRiskMap the fluid must contain 'water' (use model 'CPA' for polar systems); check that "
-                + "pressure_bara/temperature_C or profilePoints are inside the hydrate-forming range. "
-                + "An unavailable value is reported as an error rather than as LOW risk.",
+            "emulsionViscosity".equals(analysis)
+                ? "Check inversionWaterCut and waterCut, or use an emulsionModel without a packing limit, such as woelflin."
+                : "For hydrateRiskMap the fluid must contain 'water' (use model 'CPA' for polar systems); check that "
+                    + "pressure_bara/temperature_C or profilePoints are inside the hydrate-forming range. "
+                    + "An unavailable value is reported as an error rather than as LOW risk.",
             data);
       }
 
@@ -180,6 +231,14 @@ public class FlowAssuranceRunner {
           provenance.addLimitation(reason.getAsString());
         }
       }
+      if (!warnings.isEmpty()) {
+        for (String warning : warnings) {
+          provenance.addApplicabilityWarning(warning);
+        }
+        result.add("warnings", GSON.toJsonTree(warnings));
+        result.add("qualityGate",
+            ApiEnvelope.qualityGate("warning", "Some input is assumed or outside the model, see warnings", true));
+      }
       result.add("provenance", GSON.toJsonTree(provenance));
 
       return "waterPhaseBoundaries".equals(analysis) ? BOUNDARY_GSON.toJson(result) : GSON.toJson(result);
@@ -193,9 +252,10 @@ public class FlowAssuranceRunner {
    * Calculates the three CPA boundaries while retaining inhibitors and characterized oil components.
    *
    * @param input CPA fluid specification with explicit absolute pressure
+   * @param warnings list to extend with model limitations
    * @return independent liquid-water, ice and hydrate outcomes, including partial failures
    */
-  private static JsonObject runWaterPhaseBoundaries(JsonObject input) {
+  private static JsonObject runWaterPhaseBoundaries(JsonObject input, List<String> warnings) {
     if (!input.has("pressure_bara")) {
       throw new IllegalArgumentException("waterPhaseBoundaries requires explicit pressure_bara");
     }
@@ -206,7 +266,7 @@ public class FlowAssuranceRunner {
     if (!"CPA".equalsIgnoreCase(configured.get("model").getAsString())) {
       throw new IllegalArgumentException("waterPhaseBoundaries requires Statoil CPA with mixing rule 10");
     }
-    SystemInterface fluid = createFluidFromInput(configured);
+    SystemInterface fluid = createFluidFromInput(configured, warnings);
     if (input.has("pressure_bara")) {
       fluid.setPressure(input.get("pressure_bara").getAsDouble());
     }
@@ -310,9 +370,10 @@ public class FlowAssuranceRunner {
    * Runs hydrate risk mapping along a pipeline profile.
    *
    * @param input the JSON input with fluid and profile data
+   * @param warnings list to extend with model limitations
    * @return JSON object with hydrate risk results
    */
-  private static JsonObject runHydrateRiskMap(JsonObject input) {
+  private static JsonObject runHydrateRiskMap(JsonObject input, List<String> warnings) {
     if (input.has("analysisConfig")
         && (!input.get("analysisConfig").isJsonObject() || input.getAsJsonObject("analysisConfig").size() != 0)) {
       throw new IllegalArgumentException("hydrateRiskMap does not apply analysisConfig. Include inhibitors in "
@@ -324,7 +385,7 @@ public class FlowAssuranceRunner {
             + "'. Include inhibitors in components on the same mole basis as the wet feed.");
       }
     }
-    SystemInterface fluid = createFluidFromInput(input);
+    SystemInterface fluid = createFluidFromInput(input, warnings);
     HydrateRiskMapper mapper = new HydrateRiskMapper(fluid);
     addHydrateStations(mapper, input);
     HydrateRiskMapper.RiskProfile riskProfile = mapper.calculate();
@@ -411,10 +472,11 @@ public class FlowAssuranceRunner {
    * Runs wax appearance temperature calculation.
    *
    * @param input the JSON input with fluid definition
+   * @param warnings list to extend with model limitations
    * @return JSON object with WAT results
    */
-  private static JsonObject runWaxAppearance(JsonObject input) {
-    SystemInterface fluid = createFluidFromInput(input);
+  private static JsonObject runWaxAppearance(JsonObject input, List<String> warnings) {
+    SystemInterface fluid = createFluidFromInput(input, warnings);
     if (input.has("tbpFractions"))
       for (JsonElement cut : input.getAsJsonArray("tbpFractions"))
         addWaterBoundaryFraction(fluid, cut.getAsJsonObject(), false);
@@ -505,7 +567,7 @@ public class FlowAssuranceRunner {
           h.remove("profilePoints");
           h.addProperty("pressure_bara", pressure);
           h.addProperty("temperature_C", temperature);
-          SystemInterface water = createFluidFromInput(h);
+          SystemInterface water = createFluidFromInput(h, warnings);
           double ht = new HydrateRiskMapper(water).addProfilePoint(0, pressure, temperature).calculate().getPoints()
               .get(0).hydrateTemperatureC;
           if (!Double.isFinite(ht))
@@ -532,7 +594,7 @@ public class FlowAssuranceRunner {
         JsonObject plus = trial.getAsJsonObject("plusFraction");
         double mass = plus.get("molarMass_kg_mol").getAsDouble() * factor;
         plus.addProperty("molarMass_kg_mol", mass);
-        double t = runWaxAppearance(trial).get("waxAppearanceTemperature_C").getAsDouble();
+        double t = runWaxAppearance(trial, warnings).get("waxAppearanceTemperature_C").getAsDouble();
         JsonObject row = new JsonObject();
         row.addProperty("molarMass_kg_mol", mass);
         addFiniteProperty(row, "wat_C", t);
@@ -546,67 +608,240 @@ public class FlowAssuranceRunner {
   }
 
   /**
-   * Runs asphaltene stability assessment.
+   * Runs asphaltene stability assessment. Only the screenings that have their input are made.
    *
-   * @param input the JSON input with fluid and reservoir conditions
+   * @param input the JSON input with SARA fractions, reservoir conditions or both
+   * @param warnings list to extend with the screening that is left out
    * @return JSON object with asphaltene stability results
    */
-  private static JsonObject runAsphalteneStability(JsonObject input) {
+  private static JsonObject runAsphalteneStability(JsonObject input, List<String> warnings) {
     neqsim.pvtsimulation.flowassurance.AsphalteneStabilityAnalyzer analyzer = new neqsim.pvtsimulation.flowassurance.AsphalteneStabilityAnalyzer();
-    if (input.has("components")) {
-      SystemInterface fluid = createFluidFromInput(input);
-      analyzer.setSystem(fluid);
+    boolean reservoir = input.has("reservoirPressure_bara") && input.has("saturationPressure_bara")
+        && input.has("density_kg_m3");
+    if (!reservoir && !input.has("SARA")) {
+      throw new IllegalArgumentException(
+          "asphalteneStability needs SARA (saturates, aromatics, resins, asphaltenes), or "
+              + "reservoirPressure_bara, saturationPressure_bara and density_kg_m3 of the oil at reservoir conditions");
+    }
+    JsonObject data = new JsonObject();
+    if (reservoir) {
+      data.addProperty("deBoerRisk", analyzer.deBoerScreening(input.get("reservoirPressure_bara").getAsDouble(),
+          input.get("saturationPressure_bara").getAsDouble(), input.get("density_kg_m3").getAsDouble()).name());
+    } else {
+      warnings.add("De Boer screening is not made. It needs reservoirPressure_bara, saturationPressure_bara and "
+          + "density_kg_m3");
     }
     if (input.has("SARA")) {
       JsonObject sara = input.getAsJsonObject("SARA");
       analyzer.setSARAFractions(sara.get("saturates").getAsDouble(), sara.get("aromatics").getAsDouble(),
           sara.get("resins").getAsDouble(), sara.get("asphaltenes").getAsDouble());
+      data.addProperty("colloidalInstabilityIndex", analyzer.getColloidalInstabilityIndex());
+      data.addProperty("resinToAsphalteneRatio", analyzer.getResinToAsphalteneRatio());
+      data.addProperty("saraStability", analyzer.evaluateSARAStability().name());
+    } else {
+      warnings.add("SARA screening is not made. It needs SARA with saturates, aromatics, resins and asphaltenes");
     }
-    double resPressure = input.has("reservoirPressure_bara") ? input.get("reservoirPressure_bara").getAsDouble()
-        : 300.0;
-    double satPressure = input.has("saturationPressure_bara") ? input.get("saturationPressure_bara").getAsDouble()
-        : 200.0;
-    double density = input.has("density_kg_m3") ? input.get("density_kg_m3").getAsDouble() : 800.0;
-
-    JsonObject data = new JsonObject();
-    data.addProperty("deBoerRisk", analyzer.deBoerScreening(resPressure, satPressure, density).name());
-    data.addProperty("colloidalInstabilityIndex", analyzer.getColloidalInstabilityIndex());
-    data.addProperty("resinToAsphalteneRatio", analyzer.getResinToAsphalteneRatio());
-    data.addProperty("saraStability", analyzer.evaluateSARAStability().name());
     return data;
   }
 
   /**
-   * Runs CO2 corrosion rate prediction.
+   * Flashes the supplied composition at the supplied conditions.
+   *
+   * @param input the JSON input
+   * @param temperatureC temperature in Celsius
+   * @param warnings list to extend with model limitations
+   * @return flashed fluid with physical properties, or null when no composition is given
+   */
+  private static SystemInterface flashSuppliedFluid(JsonObject input, double temperatureC, List<String> warnings) {
+    if (!input.has("components") || input.getAsJsonObject("components").size() == 0) {
+      return null;
+    }
+    JsonObject molecular = input.deepCopy();
+    for (String name : input.getAsJsonObject("components").keySet()) {
+      if (name.endsWith("+") || name.endsWith("-")) {
+        molecular.getAsJsonObject("components").remove(name);
+      }
+    }
+    SystemInterface fluid = createFluidFromInput(molecular, warnings);
+    fluid.setTemperature(temperatureC + 273.15);
+    fluid.setPressure(suppliedPressure(input));
+    new ThermodynamicOperations(fluid).TPflash();
+    fluid.initProperties();
+    return fluid;
+  }
+
+  /**
+   * Reads the temperature.
+   *
+   * @param input the JSON input
+   * @return temperature in Celsius
+   */
+  private static double suppliedTemperature(JsonObject input) {
+    if (input.has("temperature_C")) {
+      return input.get("temperature_C").getAsDouble();
+    }
+    if (input.has("temperature")) {
+      return parseTemperature(input.get("temperature")) - 273.15;
+    }
+    throw new IllegalArgumentException("temperature_C is needed");
+  }
+
+  /**
+   * Reads the pressure.
+   *
+   * @param input the JSON input
+   * @return pressure in bara
+   */
+  private static double suppliedPressure(JsonObject input) {
+    if (input.has("pressure_bara")) {
+      return input.get("pressure_bara").getAsDouble();
+    }
+    if (input.has("pressure")) {
+      return parsePressure(input.get("pressure"));
+    }
+    throw new IllegalArgumentException("pressure_bara is needed");
+  }
+
+  /**
+   * Runs CO2 corrosion rate prediction. The gas is the gas phase of the supplied fluid. {@code CO2MoleFraction} and
+   * {@code H2SMoleFraction} replace its values.
    *
    * @param input the JSON input with operating conditions
-   * @return JSON object with corrosion rate results
+   * @param warnings list to extend with assumptions and model warnings
+   * @return JSON object with corrosion rate results and the gas composition that is used
    */
-  private static JsonObject runCO2Corrosion(JsonObject input) {
+  private static JsonObject runCO2Corrosion(JsonObject input, List<String> warnings) {
+    if (!input.has("flowVelocity_m_s")) {
+      throw new IllegalArgumentException("CO2Corrosion needs flowVelocity_m_s");
+    }
+    double temperatureC = suppliedTemperature(input);
     neqsim.pvtsimulation.flowassurance.CO2CorrosionAnalyzer analyzer = new neqsim.pvtsimulation.flowassurance.CO2CorrosionAnalyzer();
-    if (input.has("temperature_C")) {
-      analyzer.setTemperatureCelsius(input.get("temperature_C").getAsDouble());
-    }
-    if (input.has("pressure_bara")) {
-      analyzer.setPressureBara(input.get("pressure_bara").getAsDouble());
-    }
-    if (input.has("CO2MoleFraction")) {
-      analyzer.setCO2MoleFractionInGas(input.get("CO2MoleFraction").getAsDouble());
-    }
-    if (input.has("flowVelocity_m_s")) {
-      analyzer.setFlowVelocity(input.get("flowVelocity_m_s").getAsDouble());
-    }
+    analyzer.setTemperatureCelsius(temperatureC);
+    analyzer.setPressureBara(suppliedPressure(input));
+    analyzer.setFlowVelocity(input.get("flowVelocity_m_s").getAsDouble());
     if (input.has("pipeDiameter_m")) {
       analyzer.setPipeDiameter(input.get("pipeDiameter_m").getAsDouble());
     }
     if (input.has("inhibitorEfficiency")) {
       analyzer.setInhibitorEfficiency(input.get("inhibitorEfficiency").getAsDouble());
     }
+
+    SystemInterface fluid = flashSuppliedFluid(input, temperatureC, warnings);
+    PhaseInterface gas = fluid == null ? null : findCorrosiveGas(fluid);
+    if (gas == null && !input.has("CO2MoleFraction")) {
+      throw new IllegalArgumentException(fluid == null ? "CO2Corrosion needs components or CO2MoleFraction"
+          : "The fluid has no gas at these conditions. Give CO2MoleFraction of the gas in equilibrium with the liquid, "
+              + "for example at the bubble point pressure");
+    }
+    double carbonDioxide = moleFraction(gas, "CO2");
+    double hydrogenSulfide = moleFraction(gas, "H2S");
+    if (input.has("CO2MoleFraction")) {
+      carbonDioxide = input.get("CO2MoleFraction").getAsDouble();
+      if (gas != null) {
+        warnings.add("CO2MoleFraction " + carbonDioxide + " replaces " + moleFraction(gas, "CO2")
+            + " of the gas phase of the supplied fluid");
+      }
+    }
     if (input.has("H2SMoleFraction")) {
-      analyzer.setH2SMoleFractionInGas(input.get("H2SMoleFraction").getAsDouble());
+      hydrogenSulfide = input.get("H2SMoleFraction").getAsDouble();
+    }
+    double nitrogen = moleFraction(gas, "nitrogen");
+    double vapor = moleFraction(gas, "water");
+    double balance = 1.0 - carbonDioxide - hydrogenSulfide - nitrogen - vapor;
+    if (carbonDioxide < 0.0 || hydrogenSulfide < 0.0 || balance < -1.0e-6) {
+      throw new IllegalArgumentException("The mole fractions of CO2 and H2S must be 0 to 1 and not above 1 together");
+    }
+
+    // The phases are in equilibrium, so a small amount of the liquid water is enough and does not change the gas.
+    double liquidWater = CORROSION_LIQUID_WATER;
+    if (fluid != null && fluid.hasComponent("water") && !fluid.hasPhaseType(PhaseType.AQUEOUS)) {
+      liquidWater = 0.0;
+      warnings
+          .add("The supplied fluid has no liquid water at these conditions. The rate is for a wet surface, and does "
+              + "not apply where the pipe is dry");
+    } else if (fluid == null || !fluid.hasComponent("water")) {
+      warnings.add("No water is given. Liquid water is assumed");
+    }
+    analyzer.setCO2MoleFractionInGas(carbonDioxide);
+    analyzer.setH2SMoleFractionInGas(hydrogenSulfide);
+    analyzer.setN2MoleFractionInGas(nitrogen);
+    analyzer.setMethaneMoleFractionInGas(Math.max(0.0, balance));
+    analyzer.setWaterMoleFractionInGas(vapor + liquidWater);
+    if (liquidWater > 0.0 && fluid != null && fluid.hasPhaseType(PhaseType.AQUEOUS)) {
+      setAqueousPhase(analyzer, fluid, input.getAsJsonObject("components"), liquidWater);
     }
     analyzer.run();
-    return JsonParser.parseString(analyzer.toJson()).getAsJsonObject();
+
+    JsonObject data = JsonParser.parseString(analyzer.toJson()).getAsJsonObject();
+    JsonObject used = new JsonObject();
+    used.addProperty("source",
+        gas == null ? "CO2MoleFraction with methane as balance"
+            : input.has("CO2MoleFraction") ? "CO2MoleFraction and the gas phase of the supplied fluid"
+                : "gas phase of the supplied fluid");
+    used.addProperty("CO2", carbonDioxide);
+    used.addProperty("H2S", hydrogenSulfide);
+    used.addProperty("nitrogen", nitrogen);
+    used.addProperty("water", vapor);
+    used.addProperty("methaneAndOtherComponents", Math.max(0.0, balance));
+    data.add("gasComposition", used);
+    warnings.addAll(analyzer.getWarnings());
+    return data;
+  }
+
+  /**
+   * Finds the phase that gives the CO2 partial pressure.
+   *
+   * @param fluid flashed fluid
+   * @return the gas, or a dense phase with mostly CO2, or null
+   */
+  private static PhaseInterface findCorrosiveGas(SystemInterface fluid) {
+    if (fluid.hasPhaseType(PhaseType.GAS)) {
+      return fluid.getPhase(PhaseType.GAS);
+    }
+    for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
+      if (moleFraction(fluid.getPhase(i), "CO2") > 0.5) {
+        return fluid.getPhase(i);
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Reads a mole fraction.
+   *
+   * @param phase phase, can be null
+   * @param component component name
+   * @return mole fraction, zero when the phase or the component is missing
+   */
+  private static double moleFraction(PhaseInterface phase, String component) {
+    return phase != null && phase.hasComponent(component) ? phase.getComponent(component).getx() : 0.0;
+  }
+
+  /**
+   * Gives the salt and the glycol of the liquid water to the corrosion model.
+   *
+   * @param analyzer corrosion model
+   * @param fluid flashed fluid with an aqueous phase
+   * @param components supplied amounts
+   * @param liquidWater amount of liquid water in the model
+   */
+  private static void setAqueousPhase(neqsim.pvtsimulation.flowassurance.CO2CorrosionAnalyzer analyzer,
+      SystemInterface fluid, JsonObject components, double liquidWater) {
+    PhaseInterface aqueous = fluid.getPhase(PhaseType.AQUEOUS);
+    double scale = liquidWater / aqueous.getComponent("water").getNumberOfMolesInPhase();
+    if (components.has("Na+")) {
+      analyzer.setSodiumMoleFraction(components.get("Na+").getAsDouble() * scale);
+    }
+    if (components.has("Cl-")) {
+      analyzer.setChlorideMoleFraction(components.get("Cl-").getAsDouble() * scale);
+    }
+    double glycol = 0.0;
+    for (String name : new String[] {"MEG", "DEG", "TEG"}) {
+      if (aqueous.hasComponent(name)) {
+        glycol += aqueous.getComponent(name).getx() * aqueous.getComponent(name).getMolarMass();
+      }
+    }
+    analyzer.setGlycolFraction(glycol / aqueous.getMolarMass());
   }
 
   /**
@@ -658,12 +893,37 @@ public class FlowAssuranceRunner {
    * Runs erosion prediction calculation.
    *
    * @param input the JSON input with flow conditions
+   * @param warnings list to extend with assumptions
    * @return JSON object with erosion results
    */
-  private static JsonObject runErosion(JsonObject input) {
+  private static JsonObject runErosion(JsonObject input, List<String> warnings) {
+    if (!input.has("mixtureVelocity_m_s")) {
+      throw new IllegalArgumentException("erosion needs mixtureVelocity_m_s");
+    }
     neqsim.pvtsimulation.flowassurance.ErosionPredictionCalculator calc = new neqsim.pvtsimulation.flowassurance.ErosionPredictionCalculator();
+    String densitySource = "mixtureDensity_kg_m3";
     if (input.has("mixtureDensity_kg_m3")) {
       calc.setMixtureDensity(input.get("mixtureDensity_kg_m3").getAsDouble());
+    } else {
+      SystemInterface fluid = flashSuppliedFluid(input, suppliedTemperature(input), warnings);
+      if (fluid == null) {
+        throw new IllegalArgumentException("erosion needs components or mixtureDensity_kg_m3");
+      }
+      calc.setMixtureDensity(fluid.getDensity("kg/m3"));
+      calc.setMixtureViscosity(fluid.getViscosity("kg/msec"));
+      densitySource = "supplied fluid, same velocity in all phases";
+    }
+    if (!input.has("sandRate_kg_day")) {
+      warnings.add("sandRate_kg_day is not given, so sand erosion is not calculated");
+    } else {
+      for (String[] field : new String[][] {{"pipeDiameter_m", "0.1524 m"}, {"geometry", "elbow"}}) {
+        if (!input.has(field[0])) {
+          warnings.add(field[0] + " is not given, " + field[1] + " is assumed");
+        }
+      }
+    }
+    if (!input.has("wallThickness_mm")) {
+      warnings.add("wallThickness_mm is not given, 10 mm is assumed");
     }
     if (input.has("gasDensity_kg_m3")) {
       calc.setGasDensity(input.get("gasDensity_kg_m3").getAsDouble());
@@ -687,16 +947,22 @@ public class FlowAssuranceRunner {
       calc.setGeometry(input.get("geometry").getAsString());
     }
     calc.calculate();
-    return JsonParser.parseString(calc.toJson()).getAsJsonObject();
+    JsonObject data = JsonParser.parseString(calc.toJson()).getAsJsonObject();
+    data.addProperty("mixtureDensitySource", densitySource);
+    return data;
   }
 
   /**
    * Runs pipeline cooldown calculation.
    *
    * @param input the JSON input with pipeline thermal parameters
+   * @param warnings list to extend with assumptions
    * @return JSON object with cooldown results
    */
-  private static JsonObject runPipelineCooldown(JsonObject input) {
+  private static JsonObject runPipelineCooldown(JsonObject input, List<String> warnings) {
+    double startTemperatureC = input.has("initialFluidTemperature_C")
+        ? input.get("initialFluidTemperature_C").getAsDouble()
+        : suppliedTemperature(input);
     neqsim.pvtsimulation.flowassurance.PipelineCooldownCalculator calc = new neqsim.pvtsimulation.flowassurance.PipelineCooldownCalculator();
     if (input.has("internalDiameter_m")) {
       calc.setInternalDiameter(input.get("internalDiameter_m").getAsDouble());
@@ -712,41 +978,66 @@ public class FlowAssuranceRunner {
     }
     if (input.has("overallUValue_W_m2K")) {
       calc.setOverallUValue(input.get("overallUValue_W_m2K").getAsDouble());
+    } else if (input.has("insulationThickness_m")) {
+      calc.useLayerCalculation();
+      if (!input.has("insulationConductivity_W_mK")) {
+        warnings.add("insulationConductivity_W_mK is not given, 0.17 W/mK is assumed");
+      }
+    } else {
+      warnings.add("overallUValue_W_m2K and insulationThickness_m are not given, 3 W/m2K is assumed");
     }
-    if (input.has("initialFluidTemperature_C")) {
-      calc.setInitialFluidTemperature(input.get("initialFluidTemperature_C").getAsDouble() + 273.15);
-    }
+    calc.setInitialFluidTemperature(startTemperatureC + 273.15);
     if (input.has("ambientTemperature_C")) {
       calc.setAmbientTemperature(input.get("ambientTemperature_C").getAsDouble() + 273.15);
     }
-    if (input.has("fluidDensity_kg_m3")) {
-      calc.setFluidDensity(input.get("fluidDensity_kg_m3").getAsDouble());
+    SystemInterface fluid = null;
+    if (!input.has("fluidDensity_kg_m3") || !input.has("fluidSpecificHeat_J_kgK")) {
+      fluid = flashSuppliedFluid(input, startTemperatureC, warnings);
+      if (fluid == null) {
+        throw new IllegalArgumentException(
+            "pipelineCooldown needs components with pressure_bara, or fluidDensity_kg_m3 and fluidSpecificHeat_J_kgK");
+      }
     }
-    if (input.has("fluidSpecificHeat_J_kgK")) {
-      calc.setFluidSpecificHeat(input.get("fluidSpecificHeat_J_kgK").getAsDouble());
-    }
+    double density = input.has("fluidDensity_kg_m3") ? input.get("fluidDensity_kg_m3").getAsDouble()
+        : fluid.getDensity("kg/m3");
+    double specificHeat = input.has("fluidSpecificHeat_J_kgK") ? input.get("fluidSpecificHeat_J_kgK").getAsDouble()
+        : fluid.getCp("J/kgK");
+    calc.setFluidDensity(density);
+    calc.setFluidSpecificHeat(specificHeat);
     if (input.has("totalTimeHours")) {
       calc.setTotalTimeHours(input.get("totalTimeHours").getAsDouble());
     }
-    if (input.has("targetTemperature_C")) {
-      calc.calculate();
-      double targetK = input.get("targetTemperature_C").getAsDouble() + 273.15;
-      JsonObject data = JsonParser.parseString(calc.toJson()).getAsJsonObject();
-      data.addProperty("timeToTargetTemperature_hours", calc.getTimeToReachTemperature(targetK));
-      return data;
-    }
     calc.calculate();
-    return JsonParser.parseString(calc.toJson()).getAsJsonObject();
+    JsonObject data = JsonParser.parseString(calc.toJson()).getAsJsonObject();
+    JsonObject used = new JsonObject();
+    used.addProperty("source", fluid == null ? "input" : "supplied fluid at the start temperature");
+    used.addProperty("density_kg_m3", density);
+    used.addProperty("specificHeat_J_kgK", specificHeat);
+    data.add("fluidProperties", used);
+    if (input.has("targetTemperature_C")) {
+      double hours = calc.getTimeToReachTemperature(input.get("targetTemperature_C").getAsDouble() + 273.15);
+      if (hours < 0.0) {
+        warnings.add("targetTemperature_C is not reached within the calculated time");
+      } else {
+        data.addProperty("timeToTargetTemperature_hours", hours);
+      }
+    }
+    return data;
   }
 
   /**
    * Runs emulsion viscosity calculation.
    *
+   * <p>
+   * {@code emulsionModel} selects the viscosity equation. {@code model} is the thermodynamic model in this tool. It is
+   * read as the viscosity equation only when it has the name of one, as in earlier versions.
+   * </p>
+   *
    * @param input the JSON input with emulsion parameters
    * @return JSON object with emulsion viscosity results
    */
   private static JsonObject runEmulsionViscosity(JsonObject input) {
-    neqsim.pvtsimulation.flowassurance.EmulsionViscosityCalculator calc = new neqsim.pvtsimulation.flowassurance.EmulsionViscosityCalculator();
+    EmulsionViscosityCalculator calc = new EmulsionViscosityCalculator();
     if (input.has("oilViscosity_cP")) {
       calc.setOilViscosity(input.get("oilViscosity_cP").getAsDouble());
     }
@@ -756,14 +1047,35 @@ public class FlowAssuranceRunner {
     if (input.has("waterCut")) {
       calc.setWaterCut(input.get("waterCut").getAsDouble());
     }
-    if (input.has("model")) {
+    if (input.has("inversionWaterCut")) {
+      calc.setMeasuredInversionWaterCut(input.get("inversionWaterCut").getAsDouble());
+    }
+    if (input.has("emulsionModel")) {
+      calc.setModel(input.get("emulsionModel").getAsString());
+    } else if (input.has("model") && EmulsionViscosityCalculator.getModels()
+        .contains(input.get("model").getAsString().toLowerCase(Locale.ROOT))) {
       calc.setModel(input.get("model").getAsString());
     }
     if (input.has("temperature_C")) {
       calc.setTemperatureC(input.get("temperature_C").getAsDouble());
     }
     calc.calculate();
-    return JsonParser.parseString(calc.toJson()).getAsJsonObject();
+    JsonObject data = JsonParser.parseString(calc.toJson()).getAsJsonObject();
+    JsonArray curve = new JsonArray();
+    for (double[] point : calc.calculateViscosityCurve(0.0, 1.0, 21)) {
+      JsonObject row = new JsonObject();
+      row.addProperty("waterCut", point[0]);
+      row.addProperty("viscosity_cP", Double.isNaN(point[1]) ? null : point[1]);
+      curve.add(row);
+    }
+    data.add("viscosityCurve", curve);
+    JsonArray notes = new JsonArray();
+    notes.add("The temperature is not used. Give the oil and water viscosity at the operating temperature.");
+    notes.add(
+        "The viscosity is highest just below the inversion water cut. A measured value (inversionWaterCut) is better "
+            + "than the correlation, because crude oils often invert at a higher water cut.");
+    data.add("notes", notes);
+    return data;
   }
 
   /**
@@ -913,9 +1225,10 @@ public class FlowAssuranceRunner {
    * Creates a fluid system from the JSON input.
    *
    * @param input the JSON object containing components, model, temperature, pressure
+   * @param warnings list to extend with model limitations
    * @return the configured fluid system
    */
-  private static SystemInterface createFluidFromInput(JsonObject input) {
+  private static SystemInterface createFluidFromInput(JsonObject input, List<String> warnings) {
     String model = input.has("model") ? input.get("model").getAsString().toUpperCase(java.util.Locale.ROOT) : "SRK";
     double tempK = 288.15;
     if (input.has("temperature")) {
@@ -939,6 +1252,11 @@ public class FlowAssuranceRunner {
     }
     if (hydrateMap && (!Double.isFinite(fluid.getTotalNumberOfMoles()) || fluid.getTotalNumberOfMoles() <= 0.0)) {
       throw new IllegalArgumentException("hydrateRiskMap requires a finite, positive total number of moles.");
+    }
+    for (String warning : FlashRunner.modelWarnings(fluid)) {
+      if (!warnings.contains(warning)) {
+        warnings.add(warning);
+      }
     }
     String mixingRule = FluidDefaults.resolveMixingRule(input, model);
     fluid.setMixingRule(mixingRule);
@@ -1073,6 +1391,11 @@ public class FlowAssuranceRunner {
       if (isNaN(data, "waxAppearanceTemperature_C")) {
         reasons.add("wax appearance temperature is NaN (no wax-forming components or non-converged wax flash)");
       }
+    } else if ("emulsionViscosity".equals(analysis)) {
+      JsonObject results = data.getAsJsonObject("results");
+      if (!results.get("valid").getAsBoolean()) {
+        reasons.add(results.get("invalidReason").getAsString());
+      }
     }
     return reasons;
   }
@@ -1136,9 +1459,10 @@ public class FlowAssuranceRunner {
    * Searches on added inhibitor mass per unit of feed water. The partition is evaluated at operating conditions.
    *
    * @param input wet feed at one minimum-temperature station
+   * @param warnings list to extend with model limitations
    * @return bounded dose and phase partition
    */
-  private static JsonObject hydrateDose(JsonObject input) {
+  private static JsonObject hydrateDose(JsonObject input, List<String> warnings) {
     String inhibitor = input.get("inhibitor").getAsString();
     if (!Arrays.asList("MEG", "methanol", "ethanol").contains(inhibitor))
       throw new IllegalArgumentException("Use MEG, methanol or ethanol");
@@ -1155,7 +1479,7 @@ public class FlowAssuranceRunner {
     JsonObject config = input.deepCopy();
     if (!config.has("model"))
       config.addProperty("model", "CPA");
-    SystemInterface feed = createFluidFromInput(config);
+    SystemInterface feed = createFluidFromInput(config, warnings);
     if (!"CPA".equalsIgnoreCase(config.get("model").getAsString()) || feed.getMixingRule().getValue() != 10
         || !feed.hasComponent("water") || feed.hasComponent(inhibitor))
       throw new IllegalArgumentException("Use wet CPA feed with mixing rule 10 and no initial dose");
@@ -1246,9 +1570,10 @@ public class FlowAssuranceRunner {
    * Scores caller-selected wax parameter sets against measured WAT and DSC mass fractions.
    *
    * @param input wax specification and calibration grid
+   * @param warnings list to extend with model limitations
    * @return selected raw curve with baseline and candidate diagnostics
    */
-  private static JsonObject calibrateWax(JsonObject input) {
+  private static JsonObject calibrateWax(JsonObject input, List<String> warnings) {
     JsonObject lab = input.getAsJsonObject("waxCalibration");
     JsonArray candidates = lab.getAsJsonArray("candidates");
     if (candidates.size() == 0 || candidates.size() > 24 || input.has("profilePoints"))
@@ -1261,7 +1586,7 @@ public class FlowAssuranceRunner {
       spec.remove("waxCalibration");
       if (i >= 0)
         spec.add("waxParameters", candidates.get(i));
-      JsonObject curve = runWaxAppearance(spec);
+      JsonObject curve = runWaxAppearance(spec, warnings);
       double prediction = curve.get("waxAppearanceTemperature_C").getAsDouble();
       if (!Double.isFinite(prediction))
         throw new IllegalArgumentException("Unbracketed WAT during calibration");
