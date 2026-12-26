@@ -153,6 +153,9 @@ public class SolutionGasWaterRatio extends BasePVTsimulation {
    * @param salinity salinity in mol NaCl per kg water (molality)
    */
   public void setSalinity(double salinity) {
+    if (!Double.isFinite(salinity) || salinity < 0.0) {
+      throw new IllegalArgumentException("Salinity must be finite and nonnegative");
+    }
     this.salinity = salinity;
   }
 
@@ -169,15 +172,18 @@ public class SolutionGasWaterRatio extends BasePVTsimulation {
     String normalizedUnit = unit.toLowerCase().trim();
     double molarMassNaCl = 58.44; // g/mol
     if (normalizedUnit.equals("molal") || normalizedUnit.equals("mol/kg")) {
-      this.salinity = salinity;
+      setSalinity(salinity);
     } else if (normalizedUnit.equals("wt%") || normalizedUnit.equals("weight%")) {
       // Convert wt% to molality: m = (wt% / 100) / (MNaCl/1000) / (1 - wt%/100)
       double wtFraction = salinity / 100.0;
-      this.salinity = (wtFraction / (molarMassNaCl / 1000.0)) / (1.0 - wtFraction);
+      if (wtFraction >= 1.0) {
+        throw new IllegalArgumentException("Salinity must be below 100 wt% to leave water in the solution");
+      }
+      setSalinity((wtFraction / (molarMassNaCl / 1000.0)) / (1.0 - wtFraction));
     } else if (normalizedUnit.equals("ppm") || normalizedUnit.equals("mg/l")) {
       // Approximate: ppm ≈ mg/L, assume water density ~1 kg/L
       // molality = (ppm/1e6) / (MNaCl/1000) ≈ ppm / (MNaCl * 1000)
-      this.salinity = salinity / (molarMassNaCl * 1000.0);
+      setSalinity(salinity / (molarMassNaCl * 1000.0));
     } else {
       throw new IllegalArgumentException("Unknown salinity unit: " + unit);
     }
@@ -224,6 +230,10 @@ public class SolutionGasWaterRatio extends BasePVTsimulation {
    * @return Rsw in Sm³ gas / Sm³ water at standard conditions
    */
   public double calculateRsw(double temperatureK, double pressureBara) {
+    if (!(temperatureK > 0.0) || !Double.isFinite(temperatureK) || !(pressureBara > 0.0)
+        || !Double.isFinite(pressureBara)) {
+      throw new IllegalArgumentException("Temperature in K and pressure in bara must be finite and positive");
+    }
     switch (method) {
     case MCCAIN:
       return calculateRswMcCain(temperatureK, pressureBara);
@@ -508,7 +518,7 @@ public class SolutionGasWaterRatio extends BasePVTsimulation {
     }
 
     if (aqueousPhaseIndex < 0) {
-      return 0.0; // No aqueous phase found
+      throw new IllegalStateException("The flash did not yield a water-rich phase for dissolved gas");
     }
 
     // Calculate mole fractions of dissolved gas in aqueous phase
@@ -527,7 +537,11 @@ public class SolutionGasWaterRatio extends BasePVTsimulation {
       }
     }
 
-    if (waterMoleFrac <= 0 || gasMoleFrac <= 0) {
+    if (!(waterMoleFrac > 0.0) || !Double.isFinite(waterMoleFrac) || !Double.isFinite(gasMoleFrac)
+        || gasMoleFrac < 0.0) {
+      throw new IllegalStateException("Invalid aqueous composition in dissolved gas calculation");
+    }
+    if (gasMoleFrac == 0.0) {
       return 0.0;
     }
 

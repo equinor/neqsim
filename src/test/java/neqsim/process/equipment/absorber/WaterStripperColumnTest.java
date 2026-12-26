@@ -82,8 +82,18 @@ class WaterStripperColumnTest {
   @CsvSource({"1, 98.853", "20, 99.394", "60, 99.703", "150, 99.901", "400, 99.981"})
   void leanGlycolFollowsTheStrippingGas(double gasRate, double expected) {
     double lean = teg(strip(gasRate).getLiquidOutStream());
+    assertEquals(expected, lean, 0.1);
     // The shortcut uses one gas and liquid flow for the whole column: within 16 % of the water that is left.
     assertEquals(100.0 - expected, 100.0 - lean, 0.16 * (100.0 - expected) + 0.002);
+  }
+
+  /** The limit at unit stripping factor is finite and varies smoothly with stage count. */
+  @Test
+  void strippingFactorLimits() {
+    for (int stages : new int[] {1, 3, 6}) {
+      assertEquals(stages / (stages + 1.0), SimpleTEGAbsorber.kremserEfficiency(1.0, stages), 1.0e-12);
+      assertEquals(0.0, SimpleTEGAbsorber.kremserEfficiency(1.0e-12, stages), 2.0e-12);
+    }
   }
 
   @Test

@@ -91,6 +91,19 @@ public class SolutionGasWaterRatioTest {
     assertThrows(IllegalArgumentException.class, () -> rswCalc.setCalculationMethod("InvalidMethod"));
   }
 
+  /** Invalid brine and pressure inputs must not produce plausible solubility values. */
+  @Test
+  void rejectsInvalidBrineAndFlashInputs() {
+    SolutionGasWaterRatio calculator = new SolutionGasWaterRatio(gasSystem);
+    calculator.setSalinity(1.0);
+    assertThrows(IllegalArgumentException.class, () -> calculator.setSalinity(100.0, "wt%"));
+    assertThrows(IllegalArgumentException.class, () -> calculator.setSalinity(-1.0, "ppm"));
+    assertThrows(IllegalArgumentException.class, () -> calculator.setSalinity(Double.NaN));
+    assertEquals(1.0, calculator.getSalinity(), 0.0);
+    assertThrows(IllegalArgumentException.class, () -> calculator.calculateRsw(298.15, 0.0));
+    assertThrows(IllegalArgumentException.class, () -> calculator.calculateRsw(Double.POSITIVE_INFINITY, 50.0));
+  }
+
   @Test
   void testInvalidSalinityUnit() {
     SolutionGasWaterRatio rswCalc = new SolutionGasWaterRatio(gasSystem);

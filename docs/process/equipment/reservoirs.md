@@ -133,7 +133,28 @@ pressure on mixing or phase redistribution even when the incoming and outgoing v
 
 ### Corrected volume basis, rock and aquifer support
 
-Three options make the tank usable for an oil reservoir with injection. All are off by default.
+The Java tank starts with all three options off. The MCP tool `runReservoir` enables corrected volumes
+by default. It uses mass divided by density for the tank balance. Set `volumeBasis` to `eos` to reproduce
+the uncorrected volume calculation. The legacy `_Sm3` tank inputs are phase volumes in m³ at reservoir
+conditions. Put injection wells in `producers` alongside the production wells.
+
+This five-year example uses an oil producer and a water injector.
+
+```json
+{
+  "components": {"methane": 0.40, "ethane": 0.06, "propane": 0.05, "n-butane": 0.04,
+    "n-hexane": 0.05, "n-heptane": 0.08, "nC10": 0.14, "nC16": 0.13, "water": 0.05},
+  "reservoirPressure_bara": 280, "reservoirTemperature_C": 85,
+  "volumeBasis": "corrected", "gasVolume_Sm3": 0, "oilVolume_Sm3": 9e7, "waterVolume_Sm3": 5e7,
+  "simulationYears": 5, "timeStepDays": 30,
+  "producers": [
+    {"name": "P", "type": "oil", "flowRate": {"value": 6000, "unit": "Sm3/day"}},
+    {"name": "W", "type": "waterInjector", "flowRate": {"value": 6800, "unit": "Sm3/day"}}
+  ]
+}
+```
+
+In Java, enable the corrected basis before loading the initial fluid.
 
 ```java
 SimpleReservoir reservoir = new SimpleReservoir("Oil Field");
