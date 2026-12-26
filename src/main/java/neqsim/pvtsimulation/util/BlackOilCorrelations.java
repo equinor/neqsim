@@ -112,6 +112,9 @@ public final class BlackOilCorrelations {
   /**
    * Glaso correlation for bubble point pressure.
    *
+   * <p>
+   * log10(Pb) = 1.7669 + 1.7447 log10(x) - 0.30218 log10(x)^2, with x = (Rs / gammaG)^0.816 T^0.172 / api^0.989.
+   *
    * @param Rs Solution GOR (scf/STB)
    * @param gammaG Gas specific gravity (air = 1)
    * @param api API gravity
@@ -119,9 +122,9 @@ public final class BlackOilCorrelations {
    * @return Bubble point pressure (psia)
    */
   public static double bubblePointGlaso(double Rs, double gammaG, double api, double T) {
-    double gammaO = specificGravityFromAPI(api);
-    double a = Math.pow(Rs / gammaG, 0.816) * Math.pow(T, 0.172) / Math.pow(gammaO, 0.989);
-    double logPb = 1.7669 + 1.7447 * Math.log10(a) - 0.30218 * Math.pow(Math.log10(a), 2);
+    double x = Math.pow(Rs / gammaG, 0.816) * Math.pow(T, 0.172) / Math.pow(api, 0.989);
+    double logX = Math.log10(x);
+    double logPb = 1.7669 + 1.7447 * logX - 0.30218 * logX * logX;
     return Math.pow(10, logPb);
   }
 
@@ -647,17 +650,25 @@ public final class BlackOilCorrelations {
   }
 
   /**
-   * Kartoatmodjo-Schmidt correlation for saturated oil viscosity.
+   * Kartoatmodjo-Schmidt (1994) correlation for saturated oil viscosity.
+   *
+   * <p>
+   * The dissolved gas first reduces the dead oil viscosity to an intermediate value f, which is then adjusted with a
+   * second degree polynomial:
+   *
+   * <p>
+   * f = (0.2001 + 0.8428 * 10^(-0.000845 Rs)) * muOD^(0.43 + 0.5165 * 10^(-0.00081 Rs)), muO = -0.06821 + 0.9824 f +
+   * 40.34e-5 f^2.
    *
    * @param muOD Dead oil viscosity (cP)
    * @param Rs Solution GOR (scf/STB)
    * @return Saturated oil viscosity (cP)
    */
   public static double saturatedOilViscosityKartoatmodjo(double muOD, double Rs) {
-    double a = -0.06821 + 0.9824 / (Rs + 100) + 40.34e-5 * Rs;
-    double b = 0.2001 + 0.8428 / (Rs + 100) - 0.000845 * Rs;
-    double muO = Math.pow(10, a) * Math.pow(muOD, b);
-    return muO;
+    double gasFactor = 0.2001 + 0.8428 * Math.pow(10, -0.000845 * Rs);
+    double gasExponent = 0.43 + 0.5165 * Math.pow(10, -0.00081 * Rs);
+    double f = gasFactor * Math.pow(muOD, gasExponent);
+    return -0.06821 + 0.9824 * f + 40.34e-5 * f * f;
   }
 
   // ==================== SATURATED OIL VISCOSITY - UNIT-AWARE METHODS ====================
