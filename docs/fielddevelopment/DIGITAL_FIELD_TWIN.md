@@ -237,7 +237,7 @@ convergence and sizing failure contracts.
 
 ### Norwegian Petroleum Tax Model
 
-The `NorwegianTaxModel` implements the 2022+ tax regime:
+`CashFlowEngine("NO")` uses the rules from income year 2022. `NorwegianTaxModel` has the rules before 2022:
 
 #### Tax Calculation
 
@@ -254,7 +254,7 @@ $$Tax_{special} = 0.56 \times (Revenue - OPEX - Uplift \times CAPEX - Special DD
 | Corporate Rate | 22% | Standard Norwegian corporate tax |
 | Special Petroleum Tax | 56% | Additional petroleum sector tax |
 | Marginal Rate | 78% | Combined marginal rate |
-| Uplift | 20.8% | CAPEX deduction for special tax |
+| Uplift | 5.5% for 4 years | CAPEX deduction for special tax |
 | Depreciation Period | 6 years | Linear depreciation |
 
 ```java

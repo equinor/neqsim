@@ -32,7 +32,8 @@ import com.google.gson.JsonParser;
  *
  * <h2>Predefined Countries</h2>
  * <ul>
- * <li><b>NO</b> - Norway (Norwegian Continental Shelf)</li>
+ * <li><b>NO</b> - Norway (Norwegian Continental Shelf, rules from income year 2022)</li>
+ * <li><b>NO-PRE2022</b> - Norway (rules with uplift, before income year 2022)</li>
  * <li><b>UK</b> - United Kingdom (UKCS)</li>
  * <li><b>US-GOM</b> - United States (Gulf of Mexico)</li>
  * <li><b>BR</b> - Brazil (Concession regime)</li>
@@ -335,11 +336,15 @@ public final class TaxModelRegistry {
         .costRecoveryLimit(getDoubleOrDefault(json, "costRecoveryLimit", 1.0))
         .profitSharing(getDoubleOrDefault(json, "profitShareGovernment", 0.0),
             getDoubleOrDefault(json, "profitShareContractor", 1.0))
+        .lossRefund(getBooleanOrDefault(json, "lossRefund", false))
         .lossCarryForward(getIntOrDefault(json, "lossCarryForwardYears", 0),
             getDoubleOrDefault(json, "lossCarryForwardInterest", 0.0))
         .ringFenced(parseRingFenceLevel(getStringOrDefault(json, "ringFenceLevel", "COMPANY")))
         .decommissioning(getBooleanOrDefault(json, "decommissioningDeductible", true),
             getBooleanOrDefault(json, "decommissioningFundDeductible", false));
+    if (getBooleanOrDefault(json, "cashFlowResourceTax", false)) {
+      builder.cashFlowResourceTax(getIntOrDefault(json, "refundDelayYears", 1));
+    }
 
     return builder.build();
   }
@@ -394,7 +399,13 @@ public final class TaxModelRegistry {
   private static void initializeHardcodedDefaults() {
     // Norway (Norwegian Continental Shelf)
     register(FiscalParameters.builder("NO").countryName("Norway")
-        .description("Norwegian Continental Shelf petroleum tax regime (2024)").validFromYear(2024)
+        .description("Norwegian Continental Shelf, cash-flow special tax from income year 2022").validFromYear(2022)
+        .fiscalSystemType(FiscalParameters.FiscalSystemType.CONCESSIONARY).corporateTaxRate(0.22).resourceTaxRate(0.718)
+        .royaltyRate(0.0).depreciation(FiscalParameters.DepreciationMethod.STRAIGHT_LINE, 6).cashFlowResourceTax(1)
+        .lossCarryForward(0, 0.0).ringFenced(FiscalParameters.RingFenceLevel.COMPANY).decommissioning(true, false)
+        .build());
+    register(FiscalParameters.builder("NO-PRE2022").countryName("Norway (before 2022)")
+        .description("Norwegian Continental Shelf, special tax with uplift before income year 2022").validFromYear(2017)
         .fiscalSystemType(FiscalParameters.FiscalSystemType.CONCESSIONARY).corporateTaxRate(0.22).resourceTaxRate(0.56)
         .royaltyRate(0.0).depreciation(FiscalParameters.DepreciationMethod.STRAIGHT_LINE, 6).uplift(0.055, 4)
         .lossCarryForward(0, 0.0).ringFenced(FiscalParameters.RingFenceLevel.COMPANY).decommissioning(true, false)

@@ -54,8 +54,10 @@ public class TaxModelTest {
     assertEquals("NO", params.getCountryCode());
     assertEquals("Norway", params.getCountryName());
     assertEquals(0.22, params.getCorporateTaxRate(), TOLERANCE);
-    assertEquals(0.56, params.getResourceTaxRate(), TOLERANCE);
-    assertEquals(0.78, params.getTotalMarginalTaxRate(), TOLERANCE);
+    assertEquals(0.718, params.getResourceTaxRate(), TOLERANCE);
+    assertEquals(0.78, params.getTotalMarginalTaxRate(), 1e-4);
+    assertTrue(params.isCashFlowResourceTax());
+    assertEquals(1, params.getRefundDelayYears());
     assertEquals(0.0, params.getRoyaltyRate(), TOLERANCE);
     assertEquals(FiscalParameters.FiscalSystemType.CONCESSIONARY, params.getFiscalSystemType());
   }
@@ -202,14 +204,15 @@ public class TaxModelTest {
 
     // Total tax at 78% marginal rate on (revenue - opex - depreciation)
     // = 1,000,000 - 200,000 - 100,000 = 700,000
-    double expectedTax = 700000.0 * 0.78;
+    // 22 % corporate tax, and 71.8 % special tax after the corporate tax
+    double expectedTax = 700000.0 * (0.22 + 0.718 * 0.78);
     assertEquals(expectedTax, result.getTotalTax(), 1.0);
   }
 
   @Test
   @DisplayName("Norway with loss carry-forward")
   void testNorwayLossCarryForward() {
-    TaxModel model = TaxModelRegistry.createModel("NO");
+    TaxModel model = TaxModelRegistry.createModel("NO-PRE2022");
 
     // Year 1: Loss (opex > revenue)
     TaxModel.TaxResult result1 = model.calculateTax(100000.0, 200000.0, 0.0, 0.0);
@@ -405,7 +408,7 @@ public class TaxModelTest {
   @Test
   @DisplayName("Norway uplift calculation")
   void testNorwayUplift() {
-    TaxModel model = TaxModelRegistry.createModel("NO");
+    TaxModel model = TaxModelRegistry.createModel("NO-PRE2022");
 
     double capex = 1000000.0;
 
@@ -550,7 +553,7 @@ public class TaxModelTest {
     // Get parameters via the factory
     FiscalParameters params = NorwegianTaxModel.getFiscalParameters();
     assertNotNull(params);
-    assertEquals("NO", params.getCountryCode());
+    assertEquals("NO-PRE2022", params.getCountryCode());
     assertEquals(0.22, params.getCorporateTaxRate(), TOLERANCE);
     assertEquals(0.56, params.getResourceTaxRate(), TOLERANCE);
 

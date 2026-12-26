@@ -227,25 +227,31 @@ $$CF_t = Revenue_t - OPEX_t - CAPEX_t - Tax_t$$
 
 ### 4.2 Norwegian Petroleum Tax
 
-**Corporate Tax (22%)**:
-$$Tax_C = 0.22 \times (Revenue - OPEX - DD\&A - Interest)$$
+Rules from income year 2022 (`NO` in `TaxModelRegistry`).
 
-**Special Petroleum Tax (56%)**:
-$$Tax_S = 0.56 \times (Revenue - OPEX - Uplift - Special\ DD\&A)$$
+**Corporate tax (22%)**, with 6 years of straight-line depreciation $D$ and losses carried forward:
+$$Tax_C = 0.22 \times (Revenue - OPEX - D)$$
 
-**Uplift Calculation**:
-$$Uplift = 0.208 \times CAPEX_{eligible}$$
+**Special petroleum tax (71.8%)**, a cash-flow tax after calculated corporate tax:
+$$Tax_S = 0.718 \times (Revenue - OPEX - CAPEX - Tax_C)$$
 
-**Depreciation** (6-year linear):
-$$DD\&A_t = \frac{CAPEX_{t-6} + CAPEX_{t-5} + ... + CAPEX_{t-1}}{6}$$
+A negative $Tax_S$ is paid out the year after. The marginal rate is $0.22 + 0.718 \times (1 - 0.22) = 78\%$.
 
 **After-Tax Cash Flow**:
 $$CF_{at} = Revenue - OPEX - CAPEX - Tax_C - Tax_S$$
+
+The rules before 2022 (`NO-PRE2022`, `NorwegianTaxModel`) had 56% special tax, depreciation also in the special tax base,
+and uplift of 5.5% of the investment a year for 4 years.
 
 ### 4.3 Internal Rate of Return (IRR)
 
 Find $r$ such that:
 $$\sum_{t=0}^{n} \frac{CF_t}{(1+r)^t} = 0$$
+
+The solver searches from −99% to 1,000% per year. It uses the stationary points of the cash-flow
+polynomial in the discount factor to separate nearby roots and detect repeated roots. When several
+rates exist, the reported rate is the one closest to the supplied discount rate. A missing rate means
+that no root was identified in this interval.
 
 ### 4.4 Payback Period
 

@@ -12,6 +12,7 @@ import neqsim.mcp.model.ResultProvenance;
 import neqsim.process.fielddevelopment.economics.CashFlowEngine;
 import neqsim.process.fielddevelopment.economics.CashFlowEngine.AnnualCashFlow;
 import neqsim.process.fielddevelopment.economics.CashFlowEngine.CashFlowResult;
+import neqsim.process.fielddevelopment.economics.FiscalParameters;
 import neqsim.process.fielddevelopment.economics.ProductionProfileGenerator;
 import neqsim.process.fielddevelopment.economics.ProductionProfileGenerator.DeclineType;
 
@@ -19,8 +20,8 @@ import neqsim.process.fielddevelopment.economics.ProductionProfileGenerator.Decl
  * Stateless field development economics runner for MCP integration.
  *
  * <p>
- * Supports cash flow analysis with multiple fiscal regimes (Norwegian NCS, UK, Brazil, US-GOM), production profile
- * generation with exponential/hyperbolic/harmonic decline, and breakeven analysis.
+ * Supports cash flow analysis with the fiscal regimes in {@code TaxModelRegistry}, production profile generation with
+ * exponential/hyperbolic/harmonic decline, and breakeven analysis.
  * </p>
  *
  * @author Even Solbraa
@@ -114,6 +115,10 @@ public class FieldDevelopmentRunner {
         if (opex.has("variablePerBoe")) {
           engine.setVariableOpexPerBoe(opex.get("variablePerBoe").getAsDouble());
         }
+        if (opex.has("startYear")) {
+          engine.setFixedOpexStartYear(opex.get("startYear").getAsInt());
+          engine.setOpexPercentStartYear(opex.get("startYear").getAsInt());
+        }
       }
 
       // --- Prices ---
@@ -161,6 +166,12 @@ public class FieldDevelopmentRunner {
       data.addProperty("projectDuration_years", result.getProjectDuration());
       data.addProperty("country", country);
       data.addProperty("discountRate", discountRate);
+      JsonArray warnings = new JsonArray();
+      addFiscalTerms(data, engine, warnings);
+      data.add("assumptions", listAssumptions(input, engine));
+      double totalTariff = 0.0;
+      double totalRoyalty = 0.0;
+      double totalStateShare = 0.0;
 
       // Annual cash flows
       JsonArray cashflows = new JsonArray();
@@ -168,6 +179,12 @@ public class FieldDevelopmentRunner {
         JsonObject row = new JsonObject();
         row.addProperty("year", acf.getYear());
         row.addProperty("grossRevenue_Musd", acf.getGrossRevenue());
+        row.addProperty("tariff_Musd", acf.getTariff());
+        row.addProperty("royalty_Musd", acf.getRoyalty());
+        row.addProperty("stateProfitShare_Musd", acf.getStateProfitShare());
+        totalTariff += acf.getTariff();
+        totalRoyalty += acf.getRoyalty();
+        totalStateShare += acf.getStateProfitShare();
         row.addProperty("capex_Musd", acf.getCapex());
         row.addProperty("opex_Musd", acf.getOpex());
         row.addProperty("depreciation_Musd", acf.getDepreciation());
@@ -180,6 +197,9 @@ public class FieldDevelopmentRunner {
         cashflows.add(row);
       }
       data.add("annualCashFlows", cashflows);
+      data.addProperty("totalTariff_Musd", totalTariff);
+      data.addProperty("totalRoyalty_Musd", totalRoyalty);
+      data.addProperty("totalStateProfitShare_Musd", totalStateShare);
 
       // --- Breakeven prices ---
       if (input.has("calculateBreakeven") && input.get("calculateBreakeven").getAsBoolean()) {
@@ -198,6 +218,9 @@ public class FieldDevelopmentRunner {
       JsonObject response = new JsonObject();
       response.addProperty("status", "success");
       response.add("data", data);
+      if (!warnings.isEmpty()) {
+        response.add("warnings", warnings);
+      }
 
       ResultProvenance provenance = new ResultProvenance();
       provenance.setCalculationType("field development economics (NPV/IRR)");
@@ -210,6 +233,59 @@ public class FieldDevelopmentRunner {
       return errorJson("ECONOMICS_ERROR", "Cash flow calculation failed: " + e.getMessage(),
           "Check CAPEX, production, and price inputs");
     }
+  }
+
+  /**
+   * Adds the name and the main terms of the fiscal regime.
+   *
+   * @param data result data
+   * @param engine cash flow engine
+   * @param warnings warnings about terms that are not calculated
+   */
+  private static void addFiscalTerms(JsonObject data, CashFlowEngine engine, JsonArray warnings) {
+    FiscalParameters terms = engine.getTaxModel().getParameters();
+    JsonObject regime = new JsonObject();
+    regime.addProperty("code", terms.getCountryCode());
+    regime.addProperty("description", terms.getDescription());
+    regime.addProperty("validFromYear", terms.getValidFromYear());
+    regime.addProperty("corporateTaxRate", terms.getCorporateTaxRate());
+    regime.addProperty("resourceTaxRate", terms.getResourceTaxRate());
+    regime.addProperty("royaltyRate", terms.getRoyaltyRate());
+    if (terms.isPscSystem()) {
+      regime.addProperty("costRecoveryLimit", terms.getCostRecoveryLimit());
+      regime.addProperty("stateShareOfProfit", terms.getProfitShareGovernment());
+    }
+    if (terms.isCashFlowResourceTax()) {
+      regime.addProperty("lossRefundDelayYears", terms.getRefundDelayYears());
+    }
+    data.add("fiscalRegime", regime);
+    if (terms.getStateParticipation() > 0.0) {
+      warnings.add("The State participates with " + Math.round(100.0 * terms.getStateParticipation())
+          + " % in this regime. The cash flow is for 100 % of the project");
+    }
+  }
+
+  /**
+   * Lists the inputs that were not given, with the default value that was used.
+   *
+   * @param input request
+   * @param engine cash flow engine after the inputs are set
+   * @return default values by input name
+   */
+  private static JsonObject listAssumptions(JsonObject input, CashFlowEngine engine) {
+    JsonObject defaults = new JsonObject();
+    defaults.addProperty("oilPrice_usdPerBbl", engine.getOilPrice());
+    defaults.addProperty("gasPrice_usdPerSm3", engine.getGasPrice());
+    defaults.addProperty("nglPrice_usdPerBbl", engine.getNglPrice());
+    defaults.addProperty("oilTariff_usdPerBbl", engine.getOilTariff());
+    defaults.addProperty("gasTariff_usdPerSm3", engine.getGasTariff());
+    defaults.addProperty("discountRate", 0.08);
+    defaults.addProperty("country", engine.getCountryCode());
+    defaults.keySet().removeAll(input.keySet());
+    if (!input.has("opex") || !input.getAsJsonObject("opex").has("percentOfCapex")) {
+      defaults.addProperty("opex.percentOfCapex", engine.getOpexPercentOfCapex());
+    }
+    return defaults;
   }
 
   /**

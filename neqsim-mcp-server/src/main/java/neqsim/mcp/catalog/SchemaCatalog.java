@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import neqsim.process.equipment.EquipmentFactory;
+import neqsim.process.fielddevelopment.economics.TaxModelRegistry;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 
@@ -1752,10 +1753,14 @@ public final class SchemaCatalog {
 
     Map<String, Object> properties = new LinkedHashMap<String, Object>();
     properties.put("mode", enumProp("Calculation mode", Arrays.asList("cashflow", "productionProfile")));
-    properties.put("country", enumProp("Fiscal regime", Arrays.asList("NO", "UK", "BR", "US-GOM", "GENERIC")));
+    properties.put("country", enumProp("Fiscal regime", TaxModelRegistry.getAvailableCountries()));
     properties.put("discountRate", numberProp("Discount rate (e.g. 0.08 = 8%)"));
     properties.put("oilPrice_usdPerBbl", numberProp("Oil price USD/bbl"));
     properties.put("gasPrice_usdPerSm3", numberProp("Gas price USD/Sm3"));
+    properties.put("oilTariff_usdPerBbl", numberProp("Oil transport tariff USD/bbl, default 2.0"));
+    properties.put("gasTariff_usdPerSm3", numberProp("Gas transport tariff USD/Sm3, default 0.02"));
+    properties.put("opex", objectProp(
+        "percentOfCapex (default 0.04 per year), fixedPerYearMusd, variablePerBoe, startYear (default first project year)"));
 
     schema.put("properties", properties);
     schema.put("required", Collections.singletonList("mode"));

@@ -262,15 +262,11 @@ $$Tax_{total} = Tax_{corporate} + Tax_{petroleum}$$
 **Corporate Tax (22%):**
 $$Tax_{corporate} = \max(0, (R - OPEX - D) \times 0.22)$$
 
-**Petroleum Tax (71.8% marginal, 49.8% net after deductions):**
-$$Tax_{petroleum} = \max(0, (R - OPEX - D - U) \times 0.498)$$
+**Petroleum Tax (71.8%, from income year 2022):**
+$$Tax_{petroleum} = (R - OPEX - CAPEX - Tax_{corporate}) \times 0.718$$
 
-where:
-- $D$ = Depreciation (6-year straight-line for offshore)
-- $U$ = Uplift deduction (5.2% of CAPEX for 4 years)
-
-**Uplift Calculation:**
-$$U_t = CAPEX \times 0.052 \quad \text{for } t = 1,2,3,4$$
+where $D$ is depreciation (6-year straight-line). The petroleum tax is a cash-flow tax: investments are deducted at once,
+and the tax value of a loss is paid out the year after.
 
 **Effective Government Take:**
 $$\text{Gov Take} = \frac{Tax_{corporate} + Tax_{petroleum}}{R - OPEX} \approx 78\%$$

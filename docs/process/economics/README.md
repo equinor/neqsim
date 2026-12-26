@@ -31,7 +31,7 @@ The economics module is located in `neqsim.process.fielddevelopment.economics` a
 | `FiscalParameters` | Data class for fiscal regime configuration |
 | `ProductionProfileGenerator` | Arps decline curve production forecasts |
 | `SensitivityAnalyzer` | Monte Carlo and tornado chart analysis |
-| `NorwegianTaxModel` | Legacy Norwegian petroleum tax model |
+| `NorwegianTaxModel` | Norwegian petroleum tax before income year 2022 |
 
 ## Tax Models
 
@@ -64,7 +64,8 @@ The following countries are available in `TaxModelRegistry`:
 
 | Code | Country | Fiscal System | Marginal Rate |
 |------|---------|---------------|---------------|
-| NO | Norway | Concessionary | 78% (22% corp + 56% resource) |
+| NO | Norway, from income year 2022 | Concessionary | 78% (22% corp + 71.8% resource after corp) |
+| NO-PRE2022 | Norway, before income year 2022 | Concessionary | 78% (22% corp + 56% resource) |
 | UK | United Kingdom | Concessionary | 40% (30% corp + 10% resource) |
 | US-GOM | Gulf of Mexico | Concessionary + Royalty | 21% + 18.75% royalty |
 | BR | Brazil (Concession) | Concessionary + Royalty | 34% + 10% royalty |
@@ -80,6 +81,30 @@ The following countries are available in `TaxModelRegistry`:
 | GY | Guyana | PSC | 25% |
 | EG | Egypt | PSC | 40.5% |
 | KZ | Kazakhstan | Concessionary | 37.5% |
+
+### Norway
+
+| Rule | `NO` | `NO-PRE2022` |
+|------|------|--------------|
+| Corporate tax | 22%, 6 years of depreciation, losses carried forward | The same |
+| Special tax rate | 71.8% | 56% |
+| Investment in the special tax base | Deducted at once | 6 years of depreciation |
+| Uplift | None | 5.5% a year for 4 years |
+| Corporate tax in the special tax base | Deducted | Not deducted |
+| Loss in the special tax base | Tax value paid out the year after | Carried forward |
+
+The source for `NO` is [norskpetroleum.no](https://www.norskpetroleum.no/en/economy/petroleum-tax/). The time of the
+refund matters: in the example `norwegian-ncs` NPV is 36.9 MUSD with a refund the year after and 142.9 MUSD with a refund
+in the same year. Set it with `FiscalParameters.Builder.cashFlowResourceTax(delayYears)`. The temporary rules with uplift
+for plans submitted before 2023 are not included. A refund for a loss in the last project year is not included either.
+
+### Royalty and production sharing
+
+`CashFlowEngine` takes royalty out of the cash flow. It is a share of the revenue after tariffs and processing fees. For
+production sharing (`PSC`), investment and operating costs are recovered up to `costRecoveryLimit` of the revenue after
+royalty, the rest is carried to the next year, and the State gets `profitShareGovernment` of what is left. Tax is on the
+income of the contractor. State participation (carried or paying equity) is not calculated: the cash flow is for 100 % of
+the project.
 
 ### Custom Tax Parameters
 

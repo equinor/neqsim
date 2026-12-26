@@ -57,7 +57,7 @@ class FieldDevelopmentWorkflowCashFlowTest {
 
     // 1 year of ramp-up and 5 of plateau at 4 MSm3/d, and then 9 years of decline
     assertEquals(4.0e6 * 365.25, result.gasProfile.get(2030), 1.0);
-    assertEquals(17.3e9, total(result.gasProfile), 0.01e9);
+    assertEquals(16.8e9, total(result.gasProfile), 0.01e9);
     assertEquals(total(result.gasProfile) * GAS_PRICE / 1.0e6, result.cashFlowResult.getTotalRevenue(), 1.0e-6);
     assertTrue(result.oilProfile.isEmpty());
     assertTrue(result.gasSold);
@@ -112,7 +112,7 @@ class FieldDevelopmentWorkflowCashFlowTest {
         FidelityLevel.DETAILED}) {
       WorkflowResult result = gasField(50.0).setFidelityLevel(level).setMonteCarloIterations(20).run();
       assertEquals(result.economicsReport.getTotalCapexMUSD(), result.cashFlowResult.getTotalCapex(), 1.0e-6);
-      assertEquals(17.3e9, total(result.gasProfile), 0.01e9, level.toString());
+      assertEquals(16.8e9, total(result.gasProfile), 0.01e9, level.toString());
     }
   }
 
@@ -160,7 +160,7 @@ class FieldDevelopmentWorkflowCashFlowTest {
   void summaryAndTableShowDailyRatesAndTotals() {
     WorkflowResult gas = gasField(50.0).run();
     assertTrue(gas.getSummary().contains("Peak gas rate: " + String.format("%.2f", 4.0)), gas.getSummary());
-    assertTrue(gas.getSummary().contains("Total gas: " + String.format("%.2f", 17.30)), gas.getSummary());
+    assertTrue(gas.getSummary().contains("Total gas: " + String.format("%.2f", 16.81)), gas.getSummary());
     assertTrue(gas.getProductionTable().contains("| 2030 | " + String.format("%.2f", 4.0) + " | "));
 
     WorkflowResult oil = oilField(1000.0).run();

@@ -290,4 +290,32 @@ class GeneralCapabilityRunnerTest {
 
     assertEquals("INPUT_TOO_LARGE", result.get("code").getAsString());
   }
+
+  /** Every deduction is in the reply, so that the cash flow of a year adds up, and defaults are listed. */
+  @Test
+  void fieldEconomicsShowsAllDeductions() {
+    JsonObject response = JsonParser
+        .parseString(FieldDevelopmentRunner.run("{\"mode\":\"cashflow\",\"country\":\"BR-PSA\","
+            + "\"capex\":{\"totalMusd\":600,\"year\":2027},\"oilPrice_usdPerBbl\":75,\"opex\":{\"startYear\":2028},"
+            + "\"production\":{\"oil\":{\"2028\":5e6,\"2029\":5e6,\"2030\":5e6}}}"))
+        .getAsJsonObject();
+    JsonObject data = response.getAsJsonObject("data");
+    for (com.google.gson.JsonElement element : data.getAsJsonArray("annualCashFlows")) {
+      JsonObject row = element.getAsJsonObject();
+      double sum = row.get("grossRevenue_Musd").getAsDouble();
+      for (String cost : new String[] {"tariff_Musd", "capex_Musd", "opex_Musd", "royalty_Musd",
+          "stateProfitShare_Musd", "totalTax_Musd"}) {
+        sum -= row.get(cost).getAsDouble();
+      }
+      assertEquals(sum, row.get("afterTaxCashFlow_Musd").getAsDouble(), 1e-9);
+    }
+    assertTrue(data.get("totalRoyalty_Musd").getAsDouble() > 0.0);
+    assertTrue(data.get("totalStateProfitShare_Musd").getAsDouble() > 0.0);
+    JsonObject assumptions = data.getAsJsonObject("assumptions");
+    assertEquals(2.0, assumptions.get("oilTariff_usdPerBbl").getAsDouble());
+    assertEquals(0.04, assumptions.get("opex.percentOfCapex").getAsDouble());
+    assertTrue(!assumptions.has("oilPrice_usdPerBbl"));
+    assertEquals("BR-PSA", data.getAsJsonObject("fiscalRegime").get("code").getAsString());
+    assertTrue(response.get("warnings").toString().contains("30 %"));
+  }
 }

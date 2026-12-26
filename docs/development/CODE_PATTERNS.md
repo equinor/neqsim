@@ -999,35 +999,13 @@ double wobbe = iso.getValue("WobbeIndex");
 ### Norwegian Petroleum Tax Model
 
 ```java
-// Norwegian tax: corporate (22%) + special petroleum (56%) on INDEPENDENT bases
-double corporateTaxRate = 0.22;
-double specialTaxRate = 0.56;
-double upliftRate = 0.055;  // 5.5% per year for 4 years
-int upliftYears = 4;
-int depreciationYears = 6;  // Straight-line
-
-// Depreciation (straight-line over 6 years)
-double annualDepreciation = (year >= 1 && year <= depreciationYears)
-    ? totalCapex / depreciationYears : 0.0;
-
-// Uplift (only for special petroleum tax base)
-double uplift = (year >= 1 && year <= upliftYears)
-    ? totalCapex * upliftRate : 0.0;
-
-// INDEPENDENT taxable incomes (NOT cascaded)
-double taxableIncomeCorp = revenue - opex - annualDepreciation - tariff;
-double taxableIncomePetro = revenue - opex - annualDepreciation - tariff - uplift;
-
-// Loss carry-forward per pool (no interest on carried losses)
-double corpLoss = Math.max(0, -taxableIncomeCorp + carriedCorpLoss);
-double petroLoss = Math.max(0, -taxableIncomePetro + carriedPetroLoss);
-
-double corpTax = Math.max(0, taxableIncomeCorp - carriedCorpLoss) * corporateTaxRate;
-double petroTax = Math.max(0, taxableIncomePetro - carriedPetroLoss) * specialTaxRate;
-double totalTax = corpTax + petroTax;
-
-// Cash flow: Year 0 = CAPEX only, revenue starts Year 1
-double cashFlow = (year == 0) ? -totalCapex : revenue - opex - tariff - totalTax;
+// Rules from income year 2022: 22% corporate tax with 6 years of depreciation, and 71.8% special tax on the
+// cash flow after calculated corporate tax. The tax value of a special tax loss is paid out the year after.
+CashFlowEngine engine = new CashFlowEngine("NO"); // "NO-PRE2022" for 56% special tax with uplift
+engine.setCapex(2000.0, 2025);
+engine.setOpexPercentStartYear(2027); // no operating cost before production
+engine.addAnnualProduction(2027, 15.0e6, 5.0e8, 0.0); // bbl, Sm3, bbl
+CashFlowEngine.CashFlowResult result = engine.calculate(0.08);
 ```
 
 ### Production Profile (Plateau + Decline)

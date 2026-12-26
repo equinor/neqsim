@@ -99,7 +99,7 @@ You are an expert in these field development disciplines:
 - Breakeven oil/gas price
 - Monte Carlo uncertainty analysis (P10/P50/P90 NPV)
 - Sensitivity (tornado diagram)
-- Norwegian NCS tax model (22% + 56% = 78% marginal rate)
+- Norwegian NCS tax from 2022 (22% + 71.8% after corporate tax = 78% marginal rate)
 
 ### 7. Production Optimization
 - Decline curve modeling (exponential, hyperbolic, harmonic)
@@ -335,7 +335,7 @@ conditions, constraints) using the structured handoff format from the
 | Class | Purpose |
 |-------|---------|
 | `CashFlowEngine` | Year-by-year cash flow with tax |
-| `NorwegianTaxModel` | NCS 22%+56% tax regime |
+| `NorwegianTaxModel` | NCS tax regime before 2022; use `CashFlowEngine("NO")` for current rules |
 | `GenericTaxModel` | Configurable tax model |
 | `DCFCalculator` | Low-level NPV/IRR calculation |
 | `SensitivityAnalyzer` | Tornado and parametric analysis |
