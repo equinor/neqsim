@@ -83,6 +83,12 @@ public class ReservoirRunner {
         return errorJson("MISSING_COMPONENTS", "No 'components' specified",
             "Provide a components map for the reservoir fluid");
       }
+      for (String list : new String[] {"injectors", "waterInjectors", "gasInjectors", "wells"}) {
+        if (input.has(list)) {
+          throw new IllegalArgumentException("'" + list + "' is not an input. Put all wells in 'producers', with type "
+              + "waterInjector or gasInjector for the injection wells");
+        }
+      }
       SystemInterface fluid = createFluidFromInput(input);
 
       // --- Reservoir volumes ---
@@ -96,6 +102,11 @@ public class ReservoirRunner {
       }
       // --- Create reservoir ---
       SimpleReservoir reservoir = new SimpleReservoir("Reservoir");
+      String volumeBasis = input.has("volumeBasis") ? input.get("volumeBasis").getAsString() : "corrected";
+      if (!"corrected".equals(volumeBasis) && !"eos".equals(volumeBasis)) {
+        throw new IllegalArgumentException("Use corrected or eos for volumeBasis, not " + volumeBasis);
+      }
+      reservoir.setUseCorrectedVolume("corrected".equals(volumeBasis));
       reservoir.setReservoirFluid(fluid, gasVolume, oilVolume, waterVolume);
       if (input.has("lowPressureLimit_bara")) {
         double limit = input.get("lowPressureLimit_bara").getAsDouble();
@@ -193,7 +204,10 @@ public class ReservoirRunner {
 
       // --- Run transient if timeSteps specified ---
       JsonObject data = new JsonObject();
-      data.addProperty("volumeBasis", "Legacy *_Sm3 inputs are phase volumes in m3 at reservoir conditions");
+      data.addProperty("volumeBasis",
+          "Legacy *_Sm3 inputs are phase volumes in m3 at reservoir conditions. Basis " + volumeBasis + ": "
+              + (reservoir.isUseCorrectedVolume() ? "mass divided by density, with volume correction"
+                  : "volume of the equation of state without volume correction, about 30 % too high for water"));
       data.addProperty("rateBasis",
           "Initial settings, fixed mass basis. Reported phase rates at 15 C and 1.01325 bara");
       if (input.has("simulationYears") || input.has("timeSteps")) {
