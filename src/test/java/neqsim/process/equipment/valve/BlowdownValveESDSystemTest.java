@@ -727,4 +727,56 @@ public class BlowdownValveESDSystemTest {
     logger.info("║          PRESSURE RELIEF TEST COMPLETED SUCCESSFULLY           ║");
     logger.info("╚════════════════════════════════════════════════════════════════╝");
   }
+
+  /**
+   * Runs the example in the description of {@link BlowdownValve}: the valve starts closed without flow, and must empty
+   * the vessel after activation (NeqSim-Colab issue 679).
+   *
+   * @param activated whether the blowdown is activated
+   */
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+  void closedValveStartsToFlowWhenActivated(boolean activated) {
+    SystemInterface gas = new SystemSrkEos(300.0, 58.0);
+    gas.addComponent("methane", 1.0);
+    gas.setMixingRule("classic");
+    Stream feed = new Stream("feed", gas);
+    feed.setFlowRate(20000.0, "kg/hr");
+    Separator vessel = new Separator("vessel", feed);
+    vessel.setInternalDiameter(1.5);
+    vessel.setSeparatorLength(5.0);
+    Splitter splitter = new Splitter("splitter", vessel.getGasOutStream());
+    splitter.setSplitFactors(new double[] {1.0, 0.0});
+    ThrottlingValve process = new ThrottlingValve("process valve", splitter.getSplitStream(0));
+    process.setOutletPressure(30.0);
+    BlowdownValve blowdown = new BlowdownValve("BD-101", splitter.getSplitStream(1));
+    blowdown.setOpeningTime(5.0);
+    blowdown.setCv(60.0);
+    blowdown.setOutletPressure(1.5);
+    neqsim.process.processmodel.ProcessSystem system = new neqsim.process.processmodel.ProcessSystem();
+    system.add(feed);
+    system.add(vessel);
+    system.add(splitter);
+    system.add(process);
+    system.add(blowdown);
+    system.run();
+    system.getUnitOperations().forEach(unit -> unit.setCalculateSteadyState(false));
+    feed.setFlowRate(1.0, "kg/hr");
+    if (activated) {
+      blowdown.activate();
+    }
+    double largestFlow = 0.0;
+    for (int i = 0; i < 300; i++) {
+      system.runTransient(1.0, java.util.UUID.randomUUID());
+      largestFlow = Math.max(largestFlow, blowdown.getOutletStream().getFlowRate("kg/hr"));
+    }
+    if (activated) {
+      assertTrue(largestFlow > 20000.0, "blowdown flow " + largestFlow);
+      assertEquals(1.5, vessel.getGasOutStream().getPressure("bara"), 0.05);
+    } else {
+      assertEquals(0.0, largestFlow, 1.0e-9);
+      // The process valve closes towards 30 bara. One second steps give a last step that goes somewhat below.
+      assertEquals(28.0, vessel.getGasOutStream().getPressure("bara"), 3.0);
+    }
+  }
 }

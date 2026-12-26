@@ -199,6 +199,7 @@ public class DynamicRunner {
             "Use positive finite values with at most 10000 distinct integration steps.");
       }
 
+      DynamicLoops.requireOneValvePerStream(process);
       for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
         if (unit instanceof Separator) {
           ((Separator) unit).prepareDryGasStartup();
@@ -232,12 +233,14 @@ public class DynamicRunner {
       DynamicBoundaryScenario scenario = new DynamicBoundaryScenario(input, definition, process);
       helper.instrumentAndControl(!definition.has("controlPhilosophy"));
       DynamicControlPhilosophy philosophy = new DynamicControlPhilosophy(process, helper, definition);
+      DynamicLoops loops = new DynamicLoops(process, helper.getControllers(), definition);
       DynamicValveEvents events = new DynamicValveEvents(process,
           input.has("events") ? input.getAsJsonArray("events") : new JsonArray(), timeGrid);
       timeGrid = events.times();
       events.sample(0);
       scenario.sample(0.0);
       philosophy.record();
+      loops.record();
       DynamicVesselHistory vessels = new DynamicVesselHistory(process, preparation != null || input.has("events"));
       vessels.record();
 
@@ -273,6 +276,7 @@ public class DynamicRunner {
         events.sample(t);
         scenario.sample(t);
         philosophy.record();
+        loops.record();
         vessels.record();
         timeArr.add(t);
         for (java.util.Map.Entry<String, MeasurementDeviceInterface> entry : transmitters.entrySet()) {
@@ -301,6 +305,7 @@ public class DynamicRunner {
 
       JsonObject seriesObj = new JsonObject();
       JsonArray warnings = philosophy.recycleWarnings();
+      scenario.addWarnings(warnings);
       JsonObject capabilities = new JsonObject();
       for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
         capabilities.addProperty(unit.getName(), unit.getDynamicCapability().name());
@@ -320,17 +325,7 @@ public class DynamicRunner {
       data.add("transmitters", seriesObj);
       checkControllerLimits(data, warnings);
 
-      // Controller info
-      java.util.Map<String, neqsim.process.controllerdevice.ControllerDeviceInterface> controllers = helper
-          .getControllers();
-      JsonArray controllerArr = new JsonArray();
-      for (java.util.Map.Entry<String, neqsim.process.controllerdevice.ControllerDeviceInterface> entry : controllers
-          .entrySet()) {
-        JsonObject ctrl = new JsonObject();
-        ctrl.addProperty("tag", entry.getKey());
-        controllerArr.add(ctrl);
-      }
-      data.add("controllers", controllerArr);
+      data.add("controllers", loops.results(warnings));
 
       JsonObject response = new JsonObject();
       response.addProperty("status", "success");
