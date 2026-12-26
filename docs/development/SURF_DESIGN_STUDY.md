@@ -54,6 +54,37 @@ concept. `COOLDOWN-NO-TRUNK` warns before simulation if a concept has none after
 overrides. Cooldown remains `NOT ASSESSED` and that concept cannot enter the cost
 ranking. Check the topology; do not relabel a flowline just to obtain a ranking.
 
+### Reservoir pressure of each well
+
+Every case gives one common pressure for the producers (`production_reservoir_pressure_bara`) and one for the
+injectors (`injection_reservoir_pressure_bara`). A case can give another value for single wells:
+
+<!-- parse -->
+```yaml
+cases:
+  - id: BASE
+    production_reservoir_pressure_bara: 300.0
+    well_reservoir_pressure_bara: {P1: 150.0}   # P1 uses 150 bara, the other producers 300
+```
+
+`reservoir_pressure_bara` in the `well` block is optional and states the pressure of the design basis. It does not
+replace a case value. `WELL-PRESSURE-CONFLICT` stops the run when the block and the case differ and the case has no
+value for that well. One difference is accepted: a case that does not have role `design` may move all wells of a
+service together, as in late-life depletion, when their blocks all state the common pressure of the design case. Chapter 4 of the report
+prints the pressure used for each well and case.
+
+`WELL-INPUT` stops the run when a reservoir pressure, `productivity_index_msm3d_per_bar2` or
+`injectivity_kg_s_per_bar` is not a number above zero, or when a productivity index or injectivity is missing.
+
+### Closed-in pressure
+
+`pressure_to_design_ratio_max` uses the highest flowing pressure from the solver. When the host closes, the lines rise
+towards the pressure of the strongest well instead. `CLOSED-IN-PRESSURE` warns before solving when the design pressure
+of a production line is below the highest reservoir pressure of any producer in any case. The validation report repeats
+it as `V-CLOSED-IN` and chapter 7 prints the comparison. The weight of the fluid in the well is not subtracted, so the
+estimate is on the safe side. The warning does not stop the run. Lines without a design pressure give `DESIGN-LIMITS`
+and are not compared. Closed-in pressure in the injection system is not checked.
+
 ### Service and layout limits
 
 When the umbilical is outside scope, omit `umbilical` and the associated margin criterion.
