@@ -4,6 +4,7 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
 import com.google.gson.GsonBuilder;
+import neqsim.process.safety.settleout.SettleOutPressureAnalyzer.SettleOutTemperatureBasis;
 import neqsim.process.safety.settleout.SettleOutPressureAnalyzer.SettleOutVerdict;
 
 /**
@@ -35,9 +36,13 @@ public class SettleOutPressureResult implements Serializable {
   private final SettleOutVerdict verdict;
   private final List<CompartmentResult> compartments;
   private final List<String> warnings;
+  private final double ratingCheckPressureBara;
+  private final double ratingCheckTemperatureK;
+  private final SettleOutTemperatureBasis temperatureBasis;
+  private final int numberOfPhases;
 
   /**
-   * Construct a settle-out pressure result.
+   * Construct a settle-out pressure result without a separate state for the rating check.
    *
    * @param settleOutPressureBara common settle-out pressure in bara
    * @param settleOutTemperatureK settle-out temperature in K
@@ -58,6 +63,40 @@ public class SettleOutPressureResult implements Serializable {
       double totalMoles, double totalVolumeM3, double maxCompartmentPressureBara, double minCompartmentPressureBara,
       double protectedRatingBara, boolean ratingProvided, double marginToRatingBar, boolean exceedsRating,
       SettleOutVerdict verdict, List<CompartmentResult> compartments, List<String> warnings) {
+    this(settleOutPressureBara, settleOutTemperatureK, settleOutZFactor, totalMoles, totalVolumeM3,
+        maxCompartmentPressureBara, minCompartmentPressureBara, protectedRatingBara, ratingProvided, marginToRatingBar,
+        exceedsRating, verdict, compartments, warnings, settleOutPressureBara, settleOutTemperatureK,
+        SettleOutTemperatureBasis.SPECIFIED, 1);
+  }
+
+  /**
+   * Construct a settle-out pressure result.
+   *
+   * @param settleOutPressureBara common pressure right after the trip in bara
+   * @param settleOutTemperatureK common temperature right after the trip in K
+   * @param settleOutZFactor compressibility factor at the settle-out condition
+   * @param totalMoles total conserved inventory in mol
+   * @param totalVolumeM3 combined connected volume in m3
+   * @param maxCompartmentPressureBara highest initial compartment pressure in bara
+   * @param minCompartmentPressureBara lowest initial compartment pressure in bara
+   * @param protectedRatingBara protected-system design / relief set pressure in bara
+   * @param ratingProvided true if the protected-system rating was supplied
+   * @param marginToRatingBar protected rating minus rating check pressure in bar; NaN when no rating supplied
+   * @param exceedsRating true if the rating check pressure exceeds the protected rating
+   * @param verdict the screening verdict
+   * @param compartments per-compartment inventory breakdown
+   * @param warnings list of warnings; never null
+   * @param ratingCheckPressureBara highest pressure, also after the gas is heated by the steel, in bara
+   * @param ratingCheckTemperatureK temperature that belongs to the rating check pressure in K
+   * @param temperatureBasis where the settle-out temperature comes from
+   * @param numberOfPhases number of phases at the settle-out condition
+   */
+  public SettleOutPressureResult(double settleOutPressureBara, double settleOutTemperatureK, double settleOutZFactor,
+      double totalMoles, double totalVolumeM3, double maxCompartmentPressureBara, double minCompartmentPressureBara,
+      double protectedRatingBara, boolean ratingProvided, double marginToRatingBar, boolean exceedsRating,
+      SettleOutVerdict verdict, List<CompartmentResult> compartments, List<String> warnings,
+      double ratingCheckPressureBara, double ratingCheckTemperatureK, SettleOutTemperatureBasis temperatureBasis,
+      int numberOfPhases) {
     this.settleOutPressureBara = settleOutPressureBara;
     this.settleOutTemperatureK = settleOutTemperatureK;
     this.settleOutZFactor = settleOutZFactor;
@@ -72,10 +111,15 @@ public class SettleOutPressureResult implements Serializable {
     this.verdict = verdict;
     this.compartments = compartments != null ? compartments : new ArrayList<CompartmentResult>();
     this.warnings = warnings != null ? warnings : new ArrayList<String>();
+    this.ratingCheckPressureBara = ratingCheckPressureBara;
+    this.ratingCheckTemperatureK = ratingCheckTemperatureK;
+    this.temperatureBasis = temperatureBasis;
+    this.numberOfPhases = numberOfPhases;
   }
 
   /**
-   * Gets the common settle-out pressure.
+   * Gets the common pressure right after the trip. The gas is then heated by the steel and the pressure rises, so use
+   * {@link #getRatingCheckPressureBara()} for a comparison with a pressure rating.
    *
    * @return settle-out pressure in bara
    */
@@ -84,7 +128,45 @@ public class SettleOutPressureResult implements Serializable {
   }
 
   /**
-   * Gets the settle-out temperature.
+   * Gets the highest pressure of the connected volumes, also after the gas is heated by the steel and the surroundings.
+   * The verdict and the margin use this pressure.
+   *
+   * @return pressure for the rating check in bara
+   */
+  public double getRatingCheckPressureBara() {
+    return ratingCheckPressureBara;
+  }
+
+  /**
+   * Gets the temperature that belongs to {@link #getRatingCheckPressureBara()}.
+   *
+   * @return temperature for the rating check in K
+   */
+  public double getRatingCheckTemperatureK() {
+    return ratingCheckTemperatureK;
+  }
+
+  /**
+   * Tells where the settle-out temperature comes from.
+   *
+   * @return basis of the settle-out temperature
+   */
+  public SettleOutTemperatureBasis getTemperatureBasis() {
+    return temperatureBasis;
+  }
+
+  /**
+   * Gets the number of phases at the settle-out condition. More than one means that there is liquid.
+   *
+   * @return number of phases; 1 without a gas model
+   */
+  public int getNumberOfPhases() {
+    return numberOfPhases;
+  }
+
+  /**
+   * Gets the common temperature right after the trip. Use it for the check of low temperature. The gas can locally be
+   * colder.
    *
    * @return settle-out temperature in K
    */
@@ -156,7 +238,7 @@ public class SettleOutPressureResult implements Serializable {
   }
 
   /**
-   * Gets the margin between the protected rating and the settle-out pressure.
+   * Gets the margin between the protected rating and the rating check pressure.
    *
    * @return margin in bar; negative when the rating is exceeded, NaN when no rating supplied
    */
@@ -165,7 +247,7 @@ public class SettleOutPressureResult implements Serializable {
   }
 
   /**
-   * Indicates whether the settle-out pressure exceeds the protected rating.
+   * Indicates whether the rating check pressure exceeds the protected rating.
    *
    * @return true if the rating is exceeded
    */

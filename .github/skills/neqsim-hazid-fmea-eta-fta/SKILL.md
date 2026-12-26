@@ -2,7 +2,7 @@
 name: neqsim-hazid-fmea-eta-fta
 version: "1.1.1"
 description: "Structured hazard identification - IEC 61882 HAZOP worksheets with deviation-to-NeqSim-calculator mapping, FMEA with RPN scoring, event trees, fault trees with beta-factor common cause and minimal cut sets, escalation (domino) screening. USE WHEN: a task needs systematic hazard identification, quantified HAZOP/HAZID deviations, top-event decomposition or domino analysis. Anchors on neqsim.process.safety.hazid, .risk.eta, .risk.fta and .escalation."
-last_verified: "2026-12-25"
+last_verified: "2026-12-26"
 requires:
   java_packages:
     - neqsim.process.safety.hazid
@@ -272,6 +272,11 @@ collapse (`VacuumCollapseAnalyzer`), pump deadhead / min-flow
 (`PumpDeadheadAnalyzer`), settle-out and gas blow-by
 (`SettleOutPressureAnalyzer`, `GasBlowbyAnalyzer`), and runaway reaction
 (`RunawayReactionAnalyzer`). Verified by `HazopConsequenceAutoPopulatorTest`.
+
+For settle-out, give the gas with `setGas`. Use `getRatingCheckPressureBara()` for the pressure rating (gas heated again
+by the steel) and `getSettleOutTemperatureK()` for low temperature (right after the trip). Without a gas the
+temperature is only an average, which can be 40 °C too high at a large pressure ratio. Guide:
+`docs/safety/settle_out_pressure.md`.
 
 ## Workflow — From STID to Simulation-backed HAZOP
 
