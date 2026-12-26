@@ -12,6 +12,7 @@ import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.ResultProvenance;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.thermodynamicoperations.phaseenvelopeops.multicomponentenvelopeops.PTPhaseEnvelopeMichelsen;
 
 /**
  * Stateless phase envelope runner for MCP integration.
@@ -124,6 +125,9 @@ public class PhaseEnvelopeRunner {
       addExtremum(criticalPoints, "cricondentherm", ops.get("cricondentherm"));
       addExtremum(criticalPoints, "criticalPoint", ops.get("criticalPoint1"));
 
+      PTPhaseEnvelopeMichelsen tracer = (PTPhaseEnvelopeMichelsen) ops.getOperation();
+      String openLine = tracer.isBubbleLineOpen() ? describeOpenLine(tracer, criticalPoints.has("cricondenbar")) : null;
+
       // Build provenance
       ResultProvenance provenance = ResultProvenance.forPhaseEnvelope(model);
       provenance.setComputationTimeMs(System.currentTimeMillis() - startTime);
@@ -151,21 +155,50 @@ public class PhaseEnvelopeRunner {
       if (criticalPoints.size() > 0) {
         data.add("criticalPoints", criticalPoints.deepCopy());
       }
+      data.addProperty("bubbleLineOpen", openLine != null);
       result.add("data", data);
+      if (openLine != null) {
+        JsonArray warnings = new JsonArray();
+        warnings.add(openLine);
+        result.add("warnings", warnings);
+        provenance.addLimitation(openLine);
+        result.add("provenance", GSON.toJsonTree(provenance));
+      }
 
-      String gateVerdict = envelopePoints.size() > 0 ? "passed" : "warning";
-      String gateSummary = envelopePoints.size() > 0 ? "Phase envelope calculation completed"
-          : "Phase envelope calculation returned no data points";
+      String gateVerdict = envelopePoints.size() > 0 && openLine == null ? "passed" : "warning";
+      String gateSummary = openLine != null ? openLine
+          : envelopePoints.size() > 0 ? "Phase envelope calculation completed"
+              : "Phase envelope calculation returned no data points";
       ApiEnvelope.applyStandardFields(result, "getPhaseEnvelope", provenance,
           ApiEnvelope.validationStatus(true, "calculation", gateSummary),
           ApiEnvelope.qualityGate(gateVerdict, gateSummary, true));
 
       return GSON.toJson(result);
+    } catch (IllegalStateException e) {
+      return errorJson("CALCULATION_ERROR", "Phase envelope calculation failed: " + e.getMessage(),
+          "The fluid may have no closed envelope below 1000 bara. For a dew point at one pressure, use "
+              + "getHydrocarbonDewPoint or runFlash with flashType dewPointT.");
     } catch (Exception e) {
       return errorJson("CALCULATION_ERROR", "Phase envelope calculation failed: " + e.getMessage(),
           "Check component names. Ensure the mixture has at least 2 components "
               + "or a single component with vapor-liquid equilibrium.");
     }
+  }
+
+  /**
+   * Explains an open bubble line to the caller.
+   *
+   * @param tracer solved envelope
+   * @param hasBar true when there is a highest pressure before the line rises
+   * @return warning text
+   */
+  private static String describeOpenLine(PTPhaseEnvelopeMichelsen tracer, boolean hasBar) {
+    return String.format(java.util.Locale.ROOT,
+        "Hydrogen, helium or neon makes the bubble line rise at low temperature, so the envelope does not close. The "
+            + "line was cut at %.1f °C. %s",
+        tracer.getOpenBubbleLineTemperature() - 273.15,
+        hasBar ? "The cricondenbar is the highest pressure before the line rises again."
+            : "The pressure rises all the way from the critical point, so there is no cricondenbar.");
   }
 
   /**

@@ -1,7 +1,7 @@
 ---
 name: neqsim-phase-envelope
 description: "Generate, plot, interpret, validate, and troubleshoot NeqSim PT phase envelopes. USE WHEN: calculating phase envelopes, dew and bubble curves, cricondenbar, cricondentherm, critical points, retrograde regions, envelope segments, or fixing Michelsen continuation and singular-Jacobian failures caused by zero or trace components."
-last_verified: "2026-11-18"
+last_verified: "2026-12-26"
 ---
 
 # NeqSim PT Phase Envelopes
@@ -127,7 +127,9 @@ after a critical crossing; legacy dew/bubble labels alone do not identify that
 phase topology. A pressure- or point-limit exception retains converged diagnostic
 segments, makes `isEnvelopeClosed()` false and leaves overall extrema NaN. Do not
 silently publish retained maxima as cricondenbar/cricondentherm or remove a real
-liquid-liquid branch to obtain closure. The methane/n-hexane/nC10 SRK regression
+liquid-liquid branch to obtain closure. With hydrogen, helium or neon the trace does not throw: the bubble line is
+open (`PTPhaseEnvelopeMichelsen.isBubbleLineOpen()`), the cricondentherm is complete, and the cricondenbar is the
+highest pressure before the line rises again at low temperature (`NaN` when it never falls). Report it with that note. The methane/n-hexane/nC10 SRK regression
 and its independent direct-equation onset reference are in
 `AsymmetricSrkLiquidLiquidEnvelopeTest` and
 `src/test/resources/neqsim/thermodynamicoperations/phaseenvelopeops/asymmetric-srk-liquid-liquid/`.
