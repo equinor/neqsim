@@ -124,8 +124,10 @@ gasVolume_Sm3 to zero, or leave it out, when there is no gas cap. The
 default of 1e9 m³ gas is only for an input without any volume. The reply shows
 the volumes in the tank as initialPhaseVolumes_m3. A volume for a phase that
 the fluid does not have at the start is not used, and gives a warning and the
-quality gate `warning`. Positive water volume
-requires water in components. Each entry in producers has a unique name
+quality gate `warning`. Use `volumeBasis` set to `corrected` (the default) for tank volumes
+based on mass divided by density, or `eos` for the uncorrected equation of state.
+Positive water volume requires water in components. Specify every well, including
+injectors, in producers. Each entry in producers has a unique name
 and a type of gas (default), oil, water, gasInjector or waterInjector.
 A gasInjector uses the reservoir gas, or its own composition map. The map is
 required when the reservoir has no gas phase.

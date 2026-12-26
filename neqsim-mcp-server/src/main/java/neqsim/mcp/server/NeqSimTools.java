@@ -1353,6 +1353,7 @@ public class NeqSimTools {
           + "volumes in reservoir m3 for phases that the fluid has at the start (a volume for another phase is not used and gives a warning), "
           + "types gas (default), oil, water, waterInjector or gasInjector, "
           + "'producers' (array of {name, type, flowRate: {value, unit}}, with composition for a gasInjector), "
+          + "'volumeBasis' (optional, corrected or eos), "
           + "'simulationYears' (optional), 'timeStepDays' (optional), 'lowPressureLimit_bara' (optional, all wells "
           + "stop below this reservoir pressure, default 50).") String reservoirJson) {
     String policyBlocked = enforceToolAccess("runReservoir");

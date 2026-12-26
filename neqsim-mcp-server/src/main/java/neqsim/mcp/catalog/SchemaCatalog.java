@@ -1736,6 +1736,10 @@ public final class SchemaCatalog {
     properties.put("oilVolume_Sm3", numberProp("Oil phase volume at reservoir conditions (m3). Zero if left out"));
     properties.put("waterVolume_Sm3",
         numberProp("Water phase volume at reservoir conditions (m3), requires water. Zero if left out"));
+    properties.put("volumeBasis",
+        enumProp(
+            "corrected (default) uses mass divided by density in the tank, eos the volume without volume correction",
+            Arrays.asList("corrected", "eos")));
     properties.put("simulationYears", intProp("Years to simulate"));
     properties.put("timeStepDays", intProp("Time step in days"));
     properties.put("lowPressureLimit_bara",
@@ -1743,7 +1747,7 @@ public final class SchemaCatalog {
 
     Map<String, Object> producers = new LinkedHashMap<String, Object>();
     producers.put("type", "array");
-    producers.put("description", "List of producer wells");
+    producers.put("description", "List of all wells, producers and injectors");
     Map<String, Object> prodItem = new LinkedHashMap<String, Object>();
     prodItem.put("type", "object");
     Map<String, Object> prodProps = new LinkedHashMap<String, Object>();
