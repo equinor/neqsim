@@ -1,11 +1,18 @@
 package neqsim.process.equipment.pipeline;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.thermo.ThermodynamicConstantsInterface;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -43,6 +50,24 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  */
 public class CO2InjectionWellAnalyzer {
 
+  /** Logger object for class. */
+  private static final Logger logger = LogManager.getLogger(CO2InjectionWellAnalyzer.class);
+
+  /** Default heat transfer coefficient in W/m2K for tubing, annulus, cement and rock together. */
+  private static final double DEFAULT_HEAT_TRANSFER_COEFFICIENT = 20.0;
+
+  /** Number of depth steps in the well with injection. */
+  private static final int INJECTION_STEPS = 50;
+
+  /** Number of depth steps in the shut-in well. */
+  private static final int DEPTH_STEPS = 20;
+
+  /** Highest pressure in bara in the search for the boiling limit. */
+  private static final double HIGHEST_SEARCH_PRESSURE = 150.0;
+
+  /** Lowest pressure in bara in the search for the boiling limit. */
+  private static final double LOWEST_SEARCH_PRESSURE = 5.0;
+
   /** Well name/tag. */
   private final String name;
 
@@ -72,6 +97,9 @@ public class CO2InjectionWellAnalyzer {
 
   /** Formation temperature at bottom-hole in Celsius. */
   private double formationTempBottomC = 43.0;
+
+  /** Overall heat transfer coefficient between the CO2 and the undisturbed rock in W/m2K. */
+  private double overallHeatTransferCoefficient = DEFAULT_HEAT_TRANSFER_COEFFICIENT;
 
   /** Components to track for impurity enrichment. */
   private final List<String> trackedComponents = new ArrayList<>();
@@ -145,6 +173,22 @@ public class CO2InjectionWellAnalyzer {
   }
 
   /**
+   * Sets the overall heat transfer coefficient between the CO2 and the undisturbed rock. It is for the resistance of
+   * tubing, annulus, cement and rock together, with the inside of the tubing as area. A typical range is 15 to 30
+   * W/m2K; it is highest in the first days of injection.
+   *
+   * @param coefficient heat transfer coefficient in W/m2K, default 20; zero gives no heat transfer
+   * @throws IllegalArgumentException if the value is negative or not finite
+   */
+  public void setOverallHeatTransferCoefficient(double coefficient) {
+    if (!(coefficient >= 0.0) || Double.isInfinite(coefficient)) {
+      throw new IllegalArgumentException("Heat transfer coefficient must be zero or higher, was " + coefficient);
+    }
+    this.overallHeatTransferCoefficient = coefficient;
+    analysisComplete = false;
+  }
+
+  /**
    * Adds a component to track for impurity enrichment analysis.
    *
    * @param componentName the component name (e.g., "hydrogen")
@@ -188,17 +232,73 @@ public class CO2InjectionWellAnalyzer {
   }
 
   /**
-   * Runs the steady-state design case using PipeBeggsAndBrills. Returns BHP, BHT, flow regime.
+   * Runs the design case with the given heat transfer coefficient, and the two limits without heat transfer and with
+   * the tubing wall at rock temperature. The phase and impurity checks are for the whole well.
    *
    * @return map of design case results
    */
   private Map<String, Object> runDesignCase() {
     Map<String, Object> result = new LinkedHashMap<>();
+    PipeBeggsAndBrills pipe = runWell(overallHeatTransferCoefficient);
+    StreamInterface outlet = pipe.getOutletStream();
+    result.put("BHP_bara", outlet.getPressure());
+    result.put("BHT_C", outlet.getTemperature() - 273.15);
+    result.put("n_phases", outlet.getThermoSystem().getNumberOfPhases());
+    result.put("flow_regime", pipe.getFlowRegime().toString());
 
+    result.put("overall_heat_transfer_coefficient_W_m2K", overallHeatTransferCoefficient);
+    StreamInterface cold = runWell(0.0).getOutletStream();
+    result.put("BHP_no_heat_transfer_bara", cold.getPressure());
+    result.put("BHT_no_heat_transfer_C", cold.getTemperature() - 273.15);
+    StreamInterface warm = runWell(Double.POSITIVE_INFINITY).getOutletStream();
+    result.put("BHP_wall_at_formation_temperature_bara", warm.getPressure());
+    result.put("BHT_wall_at_formation_temperature_C", warm.getTemperature() - 273.15);
+    if (CO2FlowCorrections.isCO2DominatedFluid(fluid) && !fluid.getModelName().contains("GERG")) {
+      result.put("density_note", "The density of dense CO2 from " + fluid.getModelName()
+          + " can be several percent wrong, and the bottom-hole pressure with it. Compare with GERG-2008");
+    }
+
+    double[] pressures = pipe.getPressureProfile();
+    double[] temperatures = pipe.getTemperatureProfile();
+    WellCheck check = new WellCheck();
+    for (int i = 0; i < pressures.length; i++) {
+      check.add(i * wellDepth / (pressures.length - 1), flash(temperatures[i] - 273.15, pressures[i]));
+    }
+    result.put("single_phase_along_well", check.flashed && !check.twoPhase && !check.phaseChange);
+    result.put("gas_at_wellhead", check.gasAtTop);
+    result.put("max_gas_mole_fraction", check.maxGasFraction);
+    result.put("max_gas_depth_m", check.gasDepth);
+
+    Map<String, Object> alarms = new LinkedHashMap<>();
+    boolean anyAlarmExceeded = false;
+    boolean alarmsEvaluable = check.flashed;
+    for (Map.Entry<String, Double> entry : alarmThresholds.entrySet()) {
+      Map<String, Object> alarm = new LinkedHashMap<>();
+      String status = check.compare(entry.getKey(), entry.getValue());
+      alarm.put("threshold_mol_frac", entry.getValue());
+      alarm.put("gas_mol_frac", check.gasComposition.get(entry.getKey()));
+      alarm.put("alarm_exceeded", "exceeded".equals(status));
+      alarm.put("status", status);
+      alarms.put(entry.getKey(), alarm);
+      anyAlarmExceeded |= "exceeded".equals(status);
+      alarmsEvaluable &= !"component_missing".equals(status) && !"unavailable".equals(status);
+    }
+    result.put("alarm_results", alarms);
+    result.put("any_alarm_exceeded", anyAlarmExceeded);
+    result.put("alarms_evaluable", alarmsEvaluable);
+    return result;
+  }
+
+  /**
+   * Calculates the well with injection.
+   *
+   * @param coefficient heat transfer coefficient in W/m2K; infinite gives the tubing wall the temperature of the rock
+   * @return pipe that has been run
+   */
+  private PipeBeggsAndBrills runWell(double coefficient) {
     SystemInterface wellFluid = fluid.clone();
     wellFluid.setTemperature(273.15 + wellheadTemperatureC);
     wellFluid.setPressure(wellheadPressure);
-
     Stream feed = new Stream("design-feed", wellFluid);
     feed.setFlowRate(designFlowRate, "kg/hr");
     feed.run();
@@ -208,68 +308,170 @@ public class CO2InjectionWellAnalyzer {
     pipe.setLength(wellDepth);
     pipe.setElevation(-wellDepth); // downward injection
     pipe.setDiameter(tubingID);
-    pipe.setNumberOfIncrements(20);
-
-    // Set formation temperature gradient
+    pipe.setNumberOfIncrements(INJECTION_STEPS);
     double geothermalGrad = (formationTempBottomC - formationTempTopC) / wellDepth;
     pipe.setFormationTemperatureGradient(formationTempTopC, -geothermalGrad, "C");
-    pipe.setHeatTransferMode(PipeBeggsAndBrills.HeatTransferMode.ESTIMATED_INNER_H);
-
-    pipe.run();
-
-    StreamInterface outlet = pipe.getOutletStream();
-    result.put("BHP_bara", outlet.getPressure());
-    result.put("BHT_C", outlet.getTemperature() - 273.15);
-    result.put("n_phases", outlet.getThermoSystem().getNumberOfPhases());
-    result.put("flow_regime", pipe.getFlowRegime().toString());
-
-    // Evaluate the registered limits at the actual design outlet, not at a point in the
-    // independent cold-pressure envelope scan. A missing component makes the verdict unknown.
-    SystemInterface outletFluid = outlet.getThermoSystem();
-    Map<String, Object> alarms = new LinkedHashMap<>();
-    boolean anyAlarmExceeded = false;
-    boolean alarmsEvaluable = true;
-    for (Map.Entry<String, Double> entry : alarmThresholds.entrySet()) {
-      String component = entry.getKey();
-      double threshold = entry.getValue();
-      Map<String, Object> alarm = new LinkedHashMap<>();
-      alarm.put("threshold_mol_frac", threshold);
-      alarm.put("gas_mol_frac", null);
-      alarm.put("alarm_exceeded", false);
-      String status;
-      try {
-        if (!outletFluid.hasComponent(component)) {
-          status = "component_missing";
-          alarmsEvaluable = false;
-        } else if (threshold <= 0.0) {
-          status = "disabled";
-        } else if (!outletFluid.hasPhaseType("gas")) {
-          status = "no_gas_phase";
-        } else {
-          double gasFraction = outletFluid.getPhase("gas").getComponent(component).getx();
-          alarm.put("gas_mol_frac", gasFraction);
-          if (!Double.isFinite(gasFraction) || !Double.isFinite(threshold)) {
-            status = "unavailable";
-            alarmsEvaluable = false;
-          } else {
-            boolean exceeded = gasFraction > threshold;
-            alarm.put("alarm_exceeded", exceeded);
-            anyAlarmExceeded |= exceeded;
-            status = exceeded ? "exceeded" : "within_limit";
-          }
-        }
-      } catch (RuntimeException e) {
-        status = "unavailable";
-        alarmsEvaluable = false;
-      }
-      alarm.put("status", status);
-      alarms.put(component, alarm);
+    if (Double.isInfinite(coefficient)) {
+      pipe.setHeatTransferMode(PipeBeggsAndBrills.HeatTransferMode.ESTIMATED_INNER_H);
+    } else if (coefficient > 0.0) {
+      pipe.setHeatTransferCoefficient(coefficient);
+    } else {
+      pipe.setHeatTransferMode(PipeBeggsAndBrills.HeatTransferMode.ADIABATIC);
     }
-    result.put("alarm_results", alarms);
-    result.put("any_alarm_exceeded", anyAlarmExceeded);
-    result.put("alarms_evaluable", alarmsEvaluable);
+    pipe.run();
+    return pipe;
+  }
 
-    return result;
+  /**
+   * Flashes the fluid at one point.
+   *
+   * @param temperatureC temperature in Celsius
+   * @param pressure pressure in bara
+   * @return flashed fluid, or null when the flash fails
+   */
+  private SystemInterface flash(double temperatureC, double pressure) {
+    SystemInterface point = fluid.clone();
+    point.setTemperature(273.15 + temperatureC);
+    point.setPressure(pressure);
+    try {
+      new ThermodynamicOperations(point).TPflash();
+      return point;
+    } catch (RuntimeException e) {
+      logger.warn("Flash failed at {} C and {} bara", temperatureC, pressure, e);
+      return null;
+    }
+  }
+
+  /**
+   * Finds the gas phase. A pure component has one phase in a flash on both sides of the boiling point, so a single
+   * phase is gas when it is below the critical pressure and its molar volume is above the critical one, R Tc / (3 Pc).
+   *
+   * @param point flashed fluid
+   * @return gas phase, or null for liquid and dense phase
+   */
+  private static PhaseInterface findGas(SystemInterface point) {
+    if (point.getNumberOfPhases() > 1) {
+      return point.hasPhaseType("gas") ? point.getPhase("gas") : null;
+    }
+    return point.getPressure() < estimateCriticalPoint(point)[1] && reducedVolume(point) > 1.0 ? point.getPhase(0)
+        : null;
+  }
+
+  /**
+   * Calculates the molar volume of the first phase, divided by the critical molar volume of a cubic equation of state.
+   *
+   * @param point flashed fluid
+   * @return reduced volume, above one for a gas-like fluid
+   */
+  private static double reducedVolume(SystemInterface point) {
+    double[] critical = estimateCriticalPoint(point);
+    return 3.0 * point.getPhase(0).getZ() * point.getTemperature() / critical[0] * critical[1] / point.getPressure();
+  }
+
+  /**
+   * Estimates the critical point of the first phase as the average of the components (Kay).
+   *
+   * @param point flashed fluid
+   * @return temperature in K and pressure in bara
+   */
+  private static double[] estimateCriticalPoint(SystemInterface point) {
+    PhaseInterface phase = point.getPhase(0);
+    double[] critical = new double[2];
+    for (int i = 0; i < point.getNumberOfComponents(); i++) {
+      critical[0] += phase.getComponent(i).getx() * phase.getComponent(i).getTC();
+      critical[1] += phase.getComponent(i).getx() * phase.getComponent(i).getPC();
+    }
+    return critical;
+  }
+
+  /**
+   * Tells whether the fluid has boiled. Above the critical temperature a single phase has not.
+   *
+   * @param point flashed fluid
+   * @return true when the fluid has gas and is below the critical temperature or has several phases
+   */
+  private static boolean hasBoiled(SystemInterface point) {
+    return findGas(point) != null
+        && (point.getNumberOfPhases() > 1 || point.getTemperature() < estimateCriticalPoint(point)[0]);
+  }
+
+  /** Collects the gas in the well, from the top and down. */
+  private static final class WellCheck {
+    /** False when a flash failed. */
+    private boolean flashed = true;
+    /** True when a point has gas and liquid. */
+    private boolean twoPhase = false;
+    /** True when a point has gas, also without liquid. */
+    private boolean gas = false;
+    /** True when the wellhead has gas. */
+    private boolean gasAtTop = false;
+    /** True when the well goes between gas and liquid without a point that has both. */
+    private boolean phaseChange = false;
+    /** Highest mole fraction of gas. */
+    private double maxGasFraction = 0.0;
+    /** Largest depth with gas in m. */
+    private double gasDepth = 0.0;
+    /** Highest content of each component in the gas. */
+    private final Map<String, Double> gasComposition = new LinkedHashMap<>();
+    /** Components in the fluid. */
+    private final Set<String> components = new HashSet<>();
+    /** State of the point above: gas, liquid or dense. */
+    private String previous = "";
+
+    /**
+     * Adds a point.
+     *
+     * @param depth depth in m
+     * @param point flashed fluid, or null when the flash failed
+     */
+    private void add(double depth, SystemInterface point) {
+      if (point == null) {
+        flashed = false;
+        return;
+      }
+      components.addAll(Arrays.asList(point.getComponentNames()));
+      PhaseInterface gasPhase = findGas(point);
+      String state = gasPhase != null ? "gas" : reducedVolume(point) < 1.0 ? "liquid" : "dense";
+      phaseChange |= "gas".equals(state) && "liquid".equals(previous)
+          || "liquid".equals(state) && "gas".equals(previous);
+      previous = state;
+      if (gasPhase == null) {
+        return;
+      }
+      gas = true;
+      gasAtTop |= depth == 0.0;
+      gasDepth = depth;
+      boolean severalPhases = point.getNumberOfPhases() > 1;
+      twoPhase |= severalPhases;
+      maxGasFraction = Math.max(maxGasFraction, severalPhases ? gasPhase.getBeta() : 1.0);
+      for (int i = 0; i < gasPhase.getNumberOfComponents(); i++) {
+        gasComposition.merge(gasPhase.getComponent(i).getComponentName(), gasPhase.getComponent(i).getx(), Math::max);
+      }
+    }
+
+    /**
+     * Compares the highest content in the gas with a limit.
+     *
+     * @param component component name
+     * @param limit highest accepted mole fraction, zero or lower for no limit
+     * @return status of the limit
+     */
+    private String compare(String component, double limit) {
+      if (!components.contains(component)) {
+        return components.isEmpty() ? "unavailable" : "component_missing";
+      }
+      if (limit <= 0.0) {
+        return "disabled";
+      }
+      if (!gas) {
+        return "no_gas_phase";
+      }
+      double content = gasComposition.get(component);
+      if (!Double.isFinite(content) || !Double.isFinite(limit)) {
+        return "unavailable";
+      }
+      return content > limit ? "exceeded" : "within_limit";
+    }
   }
 
   /**
@@ -307,6 +509,10 @@ public class CO2InjectionWellAnalyzer {
     }
 
     result.put("two_phase_points_found", twoPhaseCount);
+    if (twoPhaseCount == 0) {
+      result.put("note", "No point in the scan has two phases. A pure or nearly pure fluid boils at one pressure, so "
+          + "this does not show that the well has no gas. See min_safe_WHP_cold_bara");
+    }
     if (twoPhaseCount > 0) {
       result.put("P_range_bara_min", minTwoPhaseP);
       result.put("P_range_bara_max", maxTwoPhaseP);
@@ -379,133 +585,167 @@ public class CO2InjectionWellAnalyzer {
   }
 
   /**
-   * Assesses the wellbore safety after shutdown at various trapped pressures.
+   * Checks a shut-in well at rock temperature for a set of wellhead pressures. The pressure down the well follows from
+   * the density of the fluid.
    *
    * @return map of shutdown assessment results
    */
   private Map<String, Object> runShutdownAssessment() {
     Map<String, Object> result = new LinkedHashMap<>();
-
-    double seabedTempC = formationTempTopC;
-    double geothermalGrad = (formationTempBottomC - formationTempTopC) / wellDepth;
-
     double[] testWHPs = {90, 80, 70, 60, 55, 50, 45};
     for (double whp : testWHPs) {
-      Map<String, Object> whpResult = new LinkedHashMap<>();
-      boolean hasTwoPhase = false;
-      double maxImpurity = 0;
-      double twoPhaseDepthMax = 0;
-
-      // Check conditions at 20 depth points
-      for (int seg = 0; seg <= 20; seg++) {
-        double depth = seg * wellDepth / 20.0;
-        double tempC = seabedTempC + geothermalGrad * depth;
-
-        SystemInterface testFluid = fluid.clone();
-        // Approximate density for hydrostatic
-        testFluid.setTemperature(273.15 + tempC);
-        testFluid.setPressure(whp + 800.0 * 9.81 * depth / 1.0e5); // rough estimate
-        ThermodynamicOperations ops = new ThermodynamicOperations(testFluid);
-        try {
-          ops.TPflash();
-          if (testFluid.getNumberOfPhases() > 1 && testFluid.hasPhaseType("gas")) {
-            hasTwoPhase = true;
-            twoPhaseDepthMax = depth;
-            for (String comp : trackedComponents) {
-              try {
-                double yi = testFluid.getPhase("gas").getComponent(comp).getx();
-                if (yi > maxImpurity) {
-                  maxImpurity = yi;
-                }
-              } catch (Exception e) {
-                // component not found
-              }
-            }
-          }
-        } catch (Exception e) {
-          // skip
+      WellCheck check = new WellCheck();
+      double pressure = whp;
+      SystemInterface point = flash(formationTempTopC, pressure);
+      check.add(0.0, point);
+      double step = wellDepth / DEPTH_STEPS;
+      for (int i = 1; i <= DEPTH_STEPS && point != null; i++) {
+        double temperature = formationTempTopC + (formationTempBottomC - formationTempTopC) * i / DEPTH_STEPS;
+        double weightAbove = weight(point, step);
+        point = flash(temperature, pressure + weightAbove);
+        if (point != null) {
+          pressure += 0.5 * (weightAbove + weight(point, step));
+          point = flash(temperature, pressure);
         }
+        check.add(i * step, point);
       }
 
-      whpResult.put("has_two_phase", hasTwoPhase);
+      double maxImpurity = 0.0;
+      for (String component : trackedComponents) {
+        maxImpurity = Math.max(maxImpurity, check.gasComposition.getOrDefault(component, 0.0));
+      }
+      String reason = findShutInProblem(check);
+      Map<String, Object> whpResult = new LinkedHashMap<>();
+      whpResult.put("has_two_phase", check.twoPhase || check.phaseChange);
+      whpResult.put("has_gas", check.gas);
       whpResult.put("max_impurity_mol_frac", maxImpurity);
-      whpResult.put("two_phase_max_depth_m", twoPhaseDepthMax);
-      whpResult.put("safe", !hasTwoPhase || maxImpurity < 0.01);
+      whpResult.put("two_phase_max_depth_m", check.gasDepth);
+      whpResult.put("bottom_pressure_bara", check.flashed ? pressure : null);
+      whpResult.put("safe", reason.isEmpty());
+      whpResult.put("reason", !reason.isEmpty() ? reason
+          : check.gas ? "The well has gas, and each registered component is within its limit" : "The well has no gas");
       result.put("WHP_" + (int) whp + "_bara", whpResult);
     }
     return result;
   }
 
   /**
-   * Determines the safe operating envelope: minimum WHP to avoid two-phase conditions.
+   * Calculates the pressure from the weight of a fluid column.
+   *
+   * @param point flashed fluid
+   * @param height height in m
+   * @return pressure in bar
+   */
+  private static double weight(SystemInterface point, double height) {
+    point.initPhysicalProperties("density");
+    return point.getDensity("kg/m3") * ThermodynamicConstantsInterface.gravity * height / 1.0e5;
+  }
+
+  /**
+   * Finds the reason why a shut-in well is not safe.
+   *
+   * @param check gas in the well
+   * @return reason, empty when the well is safe
+   */
+  private String findShutInProblem(WellCheck check) {
+    if (!check.flashed) {
+      return "Not evaluated, a flash failed";
+    }
+    if (!check.gas) {
+      return "";
+    }
+    boolean hasLimit = false;
+    for (Map.Entry<String, Double> entry : alarmThresholds.entrySet()) {
+      String status = check.compare(entry.getKey(), entry.getValue());
+      if ("exceeded".equals(status)) {
+        return "The gas has " + entry.getKey() + " above the limit";
+      }
+      if ("component_missing".equals(status) || "unavailable".equals(status)) {
+        return "Not evaluated, " + entry.getKey() + " is not in the fluid";
+      }
+      hasLimit |= "within_limit".equals(status);
+    }
+    return hasLimit ? "" : "The well has gas, and no limit for the gas is registered";
+  }
+
+  /**
+   * Finds the lowest wellhead pressure without gas at the temperature of the rock at the top.
    *
    * @return map with safe envelope parameters
    */
   private Map<String, Object> determineSafeEnvelope() {
     Map<String, Object> result = new LinkedHashMap<>();
-
-    // Find minimum WHP at seabed temperature
-    double seabedTempC = formationTempTopC;
-    double safeMinWHP = 0;
-
-    for (double whp = 100; whp >= 20; whp -= 1) {
-      SystemInterface testFluid = fluid.clone();
-      testFluid.setTemperature(273.15 + seabedTempC);
-      testFluid.setPressure(whp);
-      ThermodynamicOperations ops = new ThermodynamicOperations(testFluid);
-      try {
-        ops.TPflash();
-        if (testFluid.getNumberOfPhases() > 1) {
-          safeMinWHP = whp + 1;
-          break;
-        }
-      } catch (Exception e) {
-        // skip
-      }
+    double limit = findBoilingPressure(formationTempTopC);
+    result.put("min_safe_WHP_cold_bara", Double.isFinite(limit) ? limit : null);
+    if (Double.isInfinite(limit)) {
+      result.put("min_safe_WHP_reason",
+          "The fluid has gas at all pressures up to " + HIGHEST_SEARCH_PRESSURE + " bara");
+    } else if (Double.isNaN(limit)) {
+      result.put("min_safe_WHP_reason",
+          "The fluid does not boil down to " + LOWEST_SEARCH_PRESSURE + " bara, or a flash failed on the way");
     }
-
-    result.put("min_safe_WHP_cold_bara", safeMinWHP);
-    result.put("seabed_temp_C", seabedTempC);
+    result.put("seabed_temp_C", formationTempTopC);
     result.put("co2_dominated", CO2FlowCorrections.isCO2DominatedFluid(fluid));
 
-    // Check alarms
+    // The first gas has the highest content of light components.
     boolean anyAlarmExceeded = false;
     Map<String, Object> alarmResults = new LinkedHashMap<>();
+    SystemInterface firstGas = Double.isFinite(limit) ? flash(formationTempTopC, limit - 0.1) : null;
+    WellCheck check = new WellCheck();
+    check.add(0.0, firstGas);
     for (Map.Entry<String, Double> entry : alarmThresholds.entrySet()) {
-      String comp = entry.getKey();
-      double threshold = entry.getValue();
-      // Check worst case (seabed T, lowest safe P)
-      SystemInterface testFluid = fluid.clone();
-      testFluid.setTemperature(273.15 + seabedTempC);
-      testFluid.setPressure(Math.max(20, safeMinWHP - 5));
-      ThermodynamicOperations ops = new ThermodynamicOperations(testFluid);
-      try {
-        ops.TPflash();
-        if (testFluid.getNumberOfPhases() > 1 && testFluid.hasPhaseType("gas")) {
-          double yi = testFluid.getPhase("gas").getComponent(comp).getx();
-          boolean exceeded = yi > threshold;
-          alarmResults.put(comp + "_max_gas_frac", yi);
-          alarmResults.put(comp + "_alarm_exceeded", exceeded);
-          if (exceeded) {
-            anyAlarmExceeded = true;
-          }
-        }
-      } catch (Exception e) {
-        // skip
+      Double content = check.gasComposition.get(entry.getKey());
+      if (content != null) {
+        boolean exceeded = "exceeded".equals(check.compare(entry.getKey(), entry.getValue()));
+        alarmResults.put(entry.getKey() + "_max_gas_frac", content);
+        alarmResults.put(entry.getKey() + "_alarm_exceeded", exceeded);
+        anyAlarmExceeded |= exceeded;
       }
     }
     result.put("alarm_results", alarmResults);
     result.put("any_alarm_exceeded", anyAlarmExceeded);
-
     return result;
   }
 
   /**
-   * Whether the design outlet is single-phase and all registered gas-phase impurity alarms are evaluable and within
-   * their thresholds. A missing component or unavailable reading fails the screening verdict closed. This does not
-   * qualify casing, cement, or other well integrity.
+   * Finds the pressure where the first gas comes when the pressure falls.
    *
-   * @return true if the design outlet is single-phase with no registered alarm exceeded
+   * @param temperatureC temperature in Celsius
+   * @return pressure in bara; infinite when gas is present at all pressures, NaN when the fluid does not boil
+   */
+  private double findBoilingPressure(double temperatureC) {
+    double high = HIGHEST_SEARCH_PRESSURE;
+    double low = high;
+    SystemInterface point = flash(temperatureC, low);
+    while (point != null && !hasBoiled(point)) {
+      high = low;
+      low -= 1.0;
+      point = low < LOWEST_SEARCH_PRESSURE ? null : flash(temperatureC, low);
+    }
+    if (point == null) {
+      return Double.NaN;
+    }
+    if (low == high) {
+      return Double.POSITIVE_INFINITY;
+    }
+    while (high - low > 0.005) {
+      double middle = 0.5 * (low + high);
+      point = flash(temperatureC, middle);
+      if (point == null || hasBoiled(point)) {
+        low = middle;
+      } else {
+        high = middle;
+      }
+    }
+    return high;
+  }
+
+  /**
+   * Whether the whole well, wellhead included, has one phase in the design case, and all registered gas-phase impurity
+   * alarms are evaluable and within their thresholds. A missing component or unavailable reading fails the screening
+   * verdict closed. This does not qualify a shut-in well, casing, cement, or other well integrity.
+   *
+   * @return true if the well has one phase in the design case with no registered alarm exceeded
    */
   @SuppressWarnings("unchecked")
   public boolean isSafeToOperate() {
@@ -516,8 +756,8 @@ public class CO2InjectionWellAnalyzer {
     if (designCase == null) {
       return false;
     }
-    int nPhases = (int) designCase.getOrDefault("n_phases", 0);
-    return nPhases == 1 && Boolean.TRUE.equals(designCase.get("alarms_evaluable"))
+    return Boolean.TRUE.equals(designCase.get("single_phase_along_well"))
+        && Boolean.TRUE.equals(designCase.get("alarms_evaluable"))
         && !Boolean.TRUE.equals(designCase.get("any_alarm_exceeded"));
   }
 

@@ -54,6 +54,7 @@ analyzer.setFluid(co2Fluid);
 analyzer.setWellGeometry(1300.0, 0.1571, 4.5e-5);        // depth, ID, roughness [m]
 analyzer.setOperatingConditions(90.0, 25.0, 150000.0);    // WHP [bara], WHT [C], flow [kg/hr]
 analyzer.setFormationTemperature(4.0, 43.0);               // top C, bottom C
+analyzer.setOverallHeatTransferCoefficient(20.0);          // tubing to rock [W/m2K], default 20
 analyzer.addTrackedComponent("hydrogen", 0.04);            // name, alarm mol frac
 
 // Run
@@ -66,37 +67,67 @@ Map<String, Object> designCase = (Map<String, Object>) results.get("design_case"
 Map<String, Object> alarms = (Map<String, Object>) designCase.get("alarm_results");
 ```
 
-`isSafeToOperate()` is a **design-outlet screening result**: it requires one phase,
-no exceeded registered gas-phase impurity alarm, and an evaluable reading for
-every registered component. It returns `false` before analysis, after a
-configuration change until analysis is rerun, or when a registered component is
-missing or its reading is unavailable. A positive result does not establish
-well integrity, including casing and cement condition, or shutdown safety.
-The separate cold-pressure `safe_operating_envelope` scan does not determine this
-design-outlet verdict. Thresholds are mole fractions, with `0` disabling an
-alarm as in `ImpurityMonitor`; an absent gas phase has no applicable gas alarm.
+`isSafeToOperate()` is a **screening result for the design case**. It requires one phase in the whole well, wellhead
+included, no exceeded registered gas-phase impurity alarm, and an evaluable reading for every registered component. It
+returns `false` before analysis, after a configuration change until analysis is rerun, or when a registered component is
+missing or its reading is unavailable. A positive result does not establish well integrity, including casing and cement
+condition, or shutdown safety. The separate `safe_operating_envelope` and `shutdown_assessment` do not determine this
+verdict. Thresholds are mole fractions, with `0` disabling an alarm as in `ImpurityMonitor`; an absent gas phase has no
+applicable gas alarm.
+
+### Heat from the rock
+
+Cold CO2 passes the well in a few minutes and arrives cold and dense. The bottom-hole pressure is then higher than for
+CO2 at rock temperature, 18 to 30 bar in three examples with a 2000 m well. `setOverallHeatTransferCoefficient` gives the heat transfer for
+tubing, annulus, cement and rock together. The default is 20 W/m2K, and 15 to 30 is a typical range. The value is
+constant; the slow cooling of the rock during injection is not calculated.
+
+`design_case` also has the two limits: no heat transfer, and the tubing wall at rock temperature. Use the **highest**
+pressure against the fracture pressure, and the **lowest** against the reservoir pressure. The low temperature at the
+bottom also matters for thermal fracturing and hydrate in the reservoir.
+
+A cubic equation of state can give a density of dense CO2 that is several percent wrong. In the same examples
+Peng-Robinson gave 6 bar less than a solution with the reference equation of state for CO2, and 9 bar less in a 1300 m
+well with CO2 at 25 °C. `density_note` reminds of this.
+
+### Gas in the well
+
+Pure CO2 boils at one pressure, so a flash never shows two phases. The analyzer therefore also finds gas in a single
+phase: the pressure is below the critical pressure, and the molar volume is above the critical one.
+
+- `min_safe_WHP_cold_bara` is the pressure where the first gas comes at the rock temperature at the top, without margin.
+  It is `null` when no such pressure is found, and `min_safe_WHP_reason` then says why.
+- In `shutdown_assessment`, `safe` is true when the well has no gas, or when the gas is within the limit of each
+  registered component. With gas and no registered limit, `safe` is false. `reason` explains the answer.
 
 ### Results Map Keys
 
 | Key | Type | Description |
 |-----|------|-------------|
-| `design_case` | Map | Outlet BHP, BHT, phase count, and registered design alarm status |
+| `design_case` | Map | Bottom-hole pressure and temperature with limits, gas in the well, and registered alarms |
 | `phase_boundary_scan` | Map | Two-phase counts and pressure/temperature bounds in the scan |
 | `enrichment_map` | Map | Impurity scan by temperature |
 | `shutdown_assessment` | Map | Approximate shutdown results at sampled pressures |
 | `safe_operating_envelope` | Map | Separate cold-pressure phase and impurity screen |
 
-The returned map currently groups the results under `design_case`,
-`phase_boundary_scan`, `enrichment_map`, `shutdown_assessment`, and
-`safe_operating_envelope`. The `design_case` contains `BHP_bara`, `BHT_C`,
-`n_phases`, `flow_regime`, `any_alarm_exceeded`, `alarms_evaluable`, and
-`alarm_results`. For each registered component, `alarm_results` contains
-`threshold_mol_frac`, `gas_mol_frac` (null if unavailable or inapplicable),
-`alarm_exceeded`, and `status` (`within_limit`, `exceeded`, `no_gas_phase`,
-`disabled`, `component_missing`, or `unavailable`). A missing component or
-unavailable reading makes `alarms_evaluable` false and the screening verdict
-false. Call `analyzer.isSafeToOperate()` for the verdict; the map does not
-currently have a top-level `safe_to_operate` key.
+The `design_case` contains:
+
+| Key | Description |
+|-----|-------------|
+| `BHP_bara`, `BHT_C` | Pressure and temperature at the bottom with the given heat transfer |
+| `overall_heat_transfer_coefficient_W_m2K` | Heat transfer coefficient that was used |
+| `BHP_no_heat_transfer_bara`, `BHT_no_heat_transfer_C` | The same without heat from the rock |
+| `BHP_wall_at_formation_temperature_bara`, `BHT_wall_at_formation_temperature_C` | The same with the tubing wall at rock temperature |
+| `n_phases`, `flow_regime` | At the bottom of the well |
+| `single_phase_along_well`, `gas_at_wellhead` | For the whole well |
+| `max_gas_mole_fraction`, `max_gas_depth_m` | Most gas in the well, and the largest depth with gas |
+| `any_alarm_exceeded`, `alarms_evaluable`, `alarm_results` | Registered limits |
+
+For each registered component, `alarm_results` contains `threshold_mol_frac`, `gas_mol_frac` (the highest in the well,
+null without gas), `alarm_exceeded`, and `status` (`within_limit`, `exceeded`, `no_gas_phase`, `disabled`,
+`component_missing`, or `unavailable`). A missing component or unavailable reading makes `alarms_evaluable` false and the
+screening verdict false. Call `analyzer.isSafeToOperate()` for the verdict; the map does not have a top-level
+`safe_to_operate` key.
 
 ---
 
@@ -309,8 +340,8 @@ analyzer.addTrackedComponent("hydrogen", 0.04)
 analyzer.runFullAnalysis()
 
 print("Safe:", analyzer.isSafeToOperate())
-results = dict(analyzer.getResults())
-print("Min safe WHP:", results.get("min_safe_WHP_bara"), "bara")
+envelope = analyzer.getResults().get("safe_operating_envelope")
+print("Min safe WHP:", envelope.get("min_safe_WHP_cold_bara"), "bara")
 ```
 
 ---
