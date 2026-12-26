@@ -13,6 +13,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.model.ApiEnvelope;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.processmodel.ProcessSystem;
@@ -23,6 +24,7 @@ import neqsim.process.safety.scenario.AutomaticScenarioGenerator;
 import neqsim.process.safety.scenario.AutomaticScenarioGenerator.EquipmentFailure;
 import neqsim.process.safety.scenario.AutomaticScenarioGenerator.FailureMode;
 import neqsim.process.safety.scenario.AutomaticScenarioGenerator.HazopDeviation;
+import neqsim.process.safety.scenario.AutomaticScenarioGenerator.ScenarioStatus;
 
 /**
  * MCP runner for simulation-backed HAZOP study generation.
@@ -39,6 +41,10 @@ import neqsim.process.safety.scenario.AutomaticScenarioGenerator.HazopDeviation;
  */
 public final class HAZOPStudyRunner {
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
+  /** Names of the scenario statuses in the response. */
+  private static final Map<ScenarioStatus, String> STATUS_NAMES = Map.of(ScenarioStatus.SIMULATED, "success",
+      ScenarioStatus.NO_EFFECT, "no_effect", ScenarioStatus.NOT_SIMULATED, "not_simulated", ScenarioStatus.FAILED,
+      "error");
 
   /**
    * Private constructor for utility class.
@@ -88,12 +94,31 @@ public final class HAZOPStudyRunner {
     context.baselineReportJson = simulation.getReportJson();
     context.warnings.addAll(simulation.getWarnings());
     context.nodes = parseNodes(input, context.process);
-    context.enabledFailureModes = parseFailureModes(input, context.warnings);
+    checkEquipment(context);
+    context.enabledFailureModes = parseFailureModes(input);
     if (context.enabledFailureModes.isEmpty()) {
       context.enabledFailureModes.addAll(Arrays.asList(FailureMode.values()));
     }
     context.runSimulations = optBoolean(input, "runSimulations", true);
     return context;
+  }
+
+  /**
+   * Checks that the nodes name units of the process.
+   *
+   * @param context study context with nodes and process
+   * @throws IllegalArgumentException if a node names a unit that does not exist
+   */
+  private static void checkEquipment(StudyContext context) {
+    List<String> names = context.process.getAllUnitNames();
+    for (HazopNode node : context.nodes) {
+      for (String equipment : node.equipmentNames) {
+        if (!names.contains(equipment) && !"Process".equals(equipment)) {
+          throw new IllegalArgumentException("Node '" + node.nodeId + "' names the unit '" + equipment
+              + "', which is not in the process. Units: " + names);
+        }
+      }
+    }
   }
 
   /**
@@ -151,7 +176,8 @@ public final class HAZOPStudyRunner {
     out.add("nodes", nodesOut);
     out.add("hazopRows", rows);
     out.add("scenarioResults", scenarioResultsToJson(scenarioResults));
-    out.add("qualityGates", buildQualityGates(context, rows));
+    out.add("qualityGates", buildQualityGates(context, rows, scenarioResults));
+    addQualityGate(out, context, rows, scenarioResults);
     addBarrierRegisterHandoff(input, out);
     out.addProperty("reportMarkdown", buildReportMarkdown(context, worksheets, rows));
     out.add("documentExtractionTemplate", buildDocumentExtractionTemplate());
@@ -271,10 +297,10 @@ public final class HAZOPStudyRunner {
    * Parses enabled failure modes from input.
    *
    * @param input HAZOP study input JSON
-   * @param warnings mutable warning list
    * @return selected failure modes
+   * @throws IllegalArgumentException if a failure mode does not exist
    */
-  private static Set<FailureMode> parseFailureModes(JsonObject input, List<String> warnings) {
+  private static Set<FailureMode> parseFailureModes(JsonObject input) {
     Set<FailureMode> modes = new LinkedHashSet<FailureMode>();
     if (optBoolean(input, "enableAllFailureModes", false)) {
       modes.addAll(Arrays.asList(FailureMode.values()));
@@ -286,9 +312,10 @@ public final class HAZOPStudyRunner {
     for (JsonElement element : input.getAsJsonArray("failureModes")) {
       String modeName = element.getAsString();
       try {
-        modes.add(FailureMode.valueOf(modeName.trim().toUpperCase()));
+        modes.add(FailureMode.valueOf(modeName.trim().toUpperCase(java.util.Locale.ROOT)));
       } catch (IllegalArgumentException e) {
-        warnings.add("Unknown failure mode ignored: " + modeName);
+        throw new IllegalArgumentException(
+            "Unknown failure mode '" + modeName + "'. Use one of " + Arrays.toString(FailureMode.values()), e);
       }
     }
     return modes;
@@ -400,15 +427,22 @@ public final class HAZOPStudyRunner {
    */
   private static String buildConsequence(EquipmentFailure failure,
       AutomaticScenarioGenerator.ScenarioRunResult result) {
-    String base = "Potential " + failure.getMode().getHazopDeviation().name().toLowerCase() + " deviation at "
-        + failure.getEquipmentName();
+    String base = "Potential "
+        + failure.getMode().getHazopDeviation().name().toLowerCase(java.util.Locale.ROOT).replace('_', ' ')
+        + " deviation at " + failure.getEquipmentName();
     if (result == null) {
       return base + "; simulation not run.";
     }
-    if (!result.isSuccessful()) {
+    switch (result.getStatus()) {
+    case SIMULATED:
+      return base + ". Simulated: " + result.describeChanges(4) + ".";
+    case FAILED:
       return base + "; scenario simulation failed: " + result.getErrorMessage();
+    case NOT_SIMULATED:
+      return base + ". Not simulated: " + result.getErrorMessage();
+    default:
+      return base + ". " + result.getErrorMessage();
     }
-    return base + "; scenario simulation completed with " + result.getResultValues().size() + " captured KPI values.";
   }
 
   /**
@@ -420,7 +454,7 @@ public final class HAZOPStudyRunner {
    */
   private static String buildRecommendation(EquipmentFailure failure,
       AutomaticScenarioGenerator.ScenarioRunResult result) {
-    if (result != null && !result.isSuccessful()) {
+    if (result != null && result.getStatus() == ScenarioStatus.FAILED) {
       return "Review scenario model setup and define a manual HAZOP action for " + failure.getEquipmentName();
     }
     return "Confirm safeguards, barrier credit, and action owner for " + failure.getEquipmentName();
@@ -498,15 +532,58 @@ public final class HAZOPStudyRunner {
     summary.addProperty("identifiedFailureCount", failures.size());
     summary.addProperty("enabledFailureModeCount", context.enabledFailureModes.size());
     summary.addProperty("hazopRowCount", rows.size());
-    summary.addProperty("simulationRunCount", scenarioResults.size());
-    int failed = 0;
-    for (AutomaticScenarioGenerator.ScenarioRunResult result : scenarioResults.values()) {
-      if (!result.isSuccessful()) {
-        failed++;
-      }
-    }
-    summary.addProperty("failedSimulationCount", failed);
+    int notSimulated = count(scenarioResults, ScenarioStatus.NOT_SIMULATED);
+    summary.addProperty("scenarioCount", scenarioResults.size());
+    summary.addProperty("simulationRunCount", scenarioResults.size() - notSimulated);
+    summary.addProperty("simulatedCount", count(scenarioResults, ScenarioStatus.SIMULATED));
+    summary.addProperty("noEffectCount", count(scenarioResults, ScenarioStatus.NO_EFFECT));
+    summary.addProperty("notSimulatedCount", notSimulated);
+    summary.addProperty("failedSimulationCount", count(scenarioResults, ScenarioStatus.FAILED));
     return summary;
+  }
+
+  /**
+   * Counts the scenarios with a status.
+   *
+   * @param results scenario results by name
+   * @param status status to count
+   * @return number of scenarios
+   */
+  private static int count(Map<String, AutomaticScenarioGenerator.ScenarioRunResult> results, ScenarioStatus status) {
+    int count = 0;
+    for (AutomaticScenarioGenerator.ScenarioRunResult result : results.values()) {
+      count += result.getStatus() == status ? 1 : 0;
+    }
+    return count;
+  }
+
+  /**
+   * Adds the quality gate of the tool, which is a warning when the simulations do not cover all rows.
+   *
+   * @param out response to change
+   * @param context study context
+   * @param rows generated rows
+   * @param results scenario results by name
+   */
+  private static void addQualityGate(JsonObject out, StudyContext context, JsonArray rows,
+      Map<String, AutomaticScenarioGenerator.ScenarioRunResult> results) {
+    String warning = null;
+    if (rows.size() == 0) {
+      warning = "No rows were made. The nodes have no equipment with the selected failure modes.";
+    } else if (context.runSimulations && count(results, ScenarioStatus.SIMULATED) < results.size()) {
+      warning = String.format(java.util.Locale.ROOT,
+          "%d of %d failures were simulated with an effect. The other %d have no simulation result, so they do not show "
+              + "that the plant tolerates the failure.",
+          count(results, ScenarioStatus.SIMULATED), results.size(),
+          results.size() - count(results, ScenarioStatus.SIMULATED));
+    }
+    JsonArray warnings = new JsonArray();
+    if (warning != null) {
+      warnings.add(warning);
+    }
+    out.add("warnings", warnings);
+    out.add("qualityGate", ApiEnvelope.qualityGate(warning == null ? "passed" : "warning",
+        warning == null ? "HAZOP worksheet completed" : warning, true));
   }
 
   /**
@@ -557,10 +634,11 @@ public final class HAZOPStudyRunner {
       return obj;
     }
     obj.addProperty("scenario", result.getScenario().getName());
-    obj.addProperty("status", result.isSuccessful() ? "success" : "error");
+    obj.addProperty("status", STATUS_NAMES.get(result.getStatus()));
     obj.addProperty("executionTimeMs", result.getExecutionTimeMs());
     if (result.getErrorMessage() != null) {
-      obj.addProperty("errorMessage", result.getErrorMessage());
+      obj.addProperty(result.getStatus() == ScenarioStatus.FAILED ? "errorMessage" : "reason",
+          result.getErrorMessage());
     }
     JsonObject values = new JsonObject();
     for (Map.Entry<String, Double> entry : result.getResultValues().entrySet()) {
@@ -575,12 +653,14 @@ public final class HAZOPStudyRunner {
    *
    * @param context study context
    * @param rows generated HAZOP rows
+   * @param results scenario results by name
    * @return quality-gate JSON object
    */
-  private static JsonObject buildQualityGates(StudyContext context, JsonArray rows) {
+  private static JsonObject buildQualityGates(StudyContext context, JsonArray rows,
+      Map<String, AutomaticScenarioGenerator.ScenarioRunResult> results) {
     JsonObject gates = new JsonObject();
     gates.addProperty("humanReviewRequired", true);
-    gates.addProperty("hasProcessSimulation", true);
+    gates.addProperty("hasProcessSimulation", count(results, ScenarioStatus.SIMULATED) > 0);
     gates.addProperty("hasDocumentEvidence", hasDocumentEvidence(context.nodes));
     gates.addProperty("hasGeneratedRows", rows.size() > 0);
     gates.addProperty("reviewNote",
@@ -684,7 +764,7 @@ public final class HAZOPStudyRunner {
    * @return scenario name
    */
   private static String scenarioName(EquipmentFailure failure) {
-    return failure.getMode().getDescription() + " - " + failure.getEquipmentName();
+    return failure.getScenarioName();
   }
 
   /**

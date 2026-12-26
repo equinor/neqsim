@@ -1,10 +1,15 @@
 package neqsim.process.safety.scenario;
 
 import java.io.Serializable;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Deque;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -14,6 +19,7 @@ import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.pump.Pump;
 import neqsim.process.equipment.separator.Separator;
+import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.equipment.valve.ValveInterface;
 import neqsim.process.processmodel.ProcessSystem;
@@ -59,6 +65,12 @@ import neqsim.process.safety.ProcessSafetyScenario;
  */
 public class AutomaticScenarioGenerator implements Serializable {
   private static final long serialVersionUID = 1000L;
+  /** Relative difference below which a scenario is the same as normal operation. */
+  private static final double SAME_RESULT_TOLERANCE = 1.0e-4;
+  /** Headings of the summary. */
+  private static final Map<ScenarioStatus, String> HEADINGS = Map.of(ScenarioStatus.SIMULATED, "Simulated",
+      ScenarioStatus.NO_EFFECT, "No Effect", ScenarioStatus.NOT_SIMULATED, "Not Simulated", ScenarioStatus.FAILED,
+      "Failed");
 
   private final ProcessSystem processSystem;
   private final Set<FailureMode> enabledFailureModes;
@@ -70,10 +82,10 @@ public class AutomaticScenarioGenerator implements Serializable {
    */
   public enum FailureMode {
     /** Complete loss of cooling (air coolers, cooling water). */
-    COOLING_LOSS("Loss of Cooling", "No flow", HazopDeviation.NO_FLOW),
+    COOLING_LOSS("Loss of Cooling", "High temperature", HazopDeviation.HIGH_TEMPERATURE),
 
     /** Complete loss of heating. */
-    HEATING_LOSS("Loss of Heating", "No flow", HazopDeviation.NO_FLOW),
+    HEATING_LOSS("Loss of Heating", "Low temperature", HazopDeviation.LOW_TEMPERATURE),
 
     /** Valve stuck in closed position. */
     VALVE_STUCK_CLOSED("Valve Stuck Closed", "No flow", HazopDeviation.NO_FLOW),
@@ -306,8 +318,8 @@ public class AutomaticScenarioGenerator implements Serializable {
       identifiedFailures.add(new EquipmentFailure(name, type, FailureMode.COOLING_LOSS));
     }
 
-    // Heaters
-    if (equipment instanceof Heater) {
+    // Heaters. A Cooler is also a Heater in the class hierarchy.
+    if (equipment instanceof Heater && !(equipment instanceof Cooler)) {
       identifiedFailures.add(new EquipmentFailure(name, type, FailureMode.HEATING_LOSS));
     }
 
@@ -322,11 +334,9 @@ public class AutomaticScenarioGenerator implements Serializable {
   }
 
   private ProcessSafetyScenario createScenario(EquipmentFailure failure) {
-    String scenarioName = failure.mode.getDescription() + " - " + failure.equipmentName;
+    ProcessSafetyScenario.Builder builder = ProcessSafetyScenario.builder(failure.getScenarioName());
 
-    ProcessSafetyScenario.Builder builder = ProcessSafetyScenario.builder(scenarioName);
-
-    // Add appropriate manipulator based on failure mode
+    // Only failures that a steady model can show get a manipulator. The others are reported as not simulated.
     switch (failure.mode) {
     case VALVE_STUCK_CLOSED:
       builder.customManipulator(failure.equipmentName, eq -> {
@@ -360,16 +370,7 @@ public class AutomaticScenarioGenerator implements Serializable {
       });
       break;
 
-    case COMPRESSOR_TRIP:
-      // Compressor trip would require flow bypass or shutdown logic
-      break;
-
-    case PUMP_TRIP:
-      // Pump trip would require flow bypass or shutdown logic
-      break;
-
     default:
-      // Other failure modes may need custom handling
       break;
     }
 
@@ -423,10 +424,33 @@ public class AutomaticScenarioGenerator implements Serializable {
       return mode;
     }
 
+    /**
+     * Gets the name of the scenario for this single failure.
+     *
+     * @return scenario name
+     */
+    public String getScenarioName() {
+      return mode.getDescription() + " - " + equipmentName;
+    }
+
     @Override
     public String toString() {
       return equipmentName + ": " + mode.getDescription();
     }
+  }
+
+  /**
+   * What a scenario run can tell.
+   */
+  public enum ScenarioStatus {
+    /** The failure was calculated, and the result differs from normal operation. */
+    SIMULATED,
+    /** The failure was calculated, but the steady model gives the same result as normal operation. */
+    NO_EFFECT,
+    /** The steady model can not show the failure, so nothing was calculated. */
+    NOT_SIMULATED,
+    /** The calculation failed. */
+    FAILED
   }
 
   /**
@@ -436,9 +460,10 @@ public class AutomaticScenarioGenerator implements Serializable {
     private static final long serialVersionUID = 1000L;
 
     private final ProcessSafetyScenario scenario;
-    private final boolean successful;
+    private final ScenarioStatus status;
     private final String errorMessage;
     private final Map<String, Double> resultValues;
+    private final Map<String, Double> normalValues;
     private final long executionTimeMs;
 
     /**
@@ -449,10 +474,26 @@ public class AutomaticScenarioGenerator implements Serializable {
      * @param executionTimeMs execution time in milliseconds
      */
     public ScenarioRunResult(ProcessSafetyScenario scenario, Map<String, Double> resultValues, long executionTimeMs) {
+      this(scenario, ScenarioStatus.SIMULATED, null, resultValues, new HashMap<>(), executionTimeMs);
+    }
+
+    /**
+     * Creates a result with a status.
+     *
+     * @param scenario the scenario
+     * @param status what the run can tell
+     * @param message reason or error, or {@code null} for a simulated scenario
+     * @param resultValues values with the failure
+     * @param normalValues values in normal operation
+     * @param executionTimeMs execution time in milliseconds
+     */
+    private ScenarioRunResult(ProcessSafetyScenario scenario, ScenarioStatus status, String message,
+        Map<String, Double> resultValues, Map<String, Double> normalValues, long executionTimeMs) {
       this.scenario = scenario;
-      this.successful = true;
-      this.errorMessage = null;
+      this.status = status;
+      this.errorMessage = message;
       this.resultValues = resultValues;
+      this.normalValues = normalValues;
       this.executionTimeMs = executionTimeMs;
     }
 
@@ -464,23 +505,76 @@ public class AutomaticScenarioGenerator implements Serializable {
      * @param executionTimeMs execution time in milliseconds
      */
     public ScenarioRunResult(ProcessSafetyScenario scenario, String errorMessage, long executionTimeMs) {
-      this.scenario = scenario;
-      this.successful = false;
-      this.errorMessage = errorMessage;
-      this.resultValues = new HashMap<>();
-      this.executionTimeMs = executionTimeMs;
+      this(scenario, ScenarioStatus.FAILED, errorMessage, new HashMap<>(), new HashMap<>(), executionTimeMs);
     }
 
     public ProcessSafetyScenario getScenario() {
       return scenario;
     }
 
+    /**
+     * Tells if the failure was calculated and changed the result.
+     *
+     * @return true when the values describe the failure
+     */
     public boolean isSuccessful() {
-      return successful;
+      return status == ScenarioStatus.SIMULATED;
     }
 
+    /**
+     * Gets what the run can tell.
+     *
+     * @return status
+     */
+    public ScenarioStatus getStatus() {
+      return status;
+    }
+
+    /**
+     * Gets the error, or the reason why the failure was not calculated or had no effect.
+     *
+     * @return message, or {@code null} for a simulated scenario
+     */
     public String getErrorMessage() {
       return errorMessage;
+    }
+
+    /**
+     * Gets the values in normal operation, with the same names as {@link #getResultValues()}.
+     *
+     * @return values by name, empty when they are not known
+     */
+    public Map<String, Double> getNormalValues() {
+      return normalValues;
+    }
+
+    /**
+     * Describes the largest changes from normal operation.
+     *
+     * @param maximum highest number of changes
+     * @return text such as {@code "Compressor 2 outlet temperature rises from 109 to 197 °C"}
+     */
+    public String describeChanges(int maximum) {
+      List<String> names = resultValues.keySet().stream().filter(normalValues::containsKey)
+          .filter(name -> differs(normalValues.get(name), resultValues.get(name)))
+          .sorted(Comparator
+              .comparingDouble((String name) -> -relativeChange(normalValues.get(name), resultValues.get(name)))
+              .thenComparing(Comparator.naturalOrder()))
+          .limit(maximum).collect(Collectors.toList());
+      List<String> texts = new ArrayList<>();
+      for (String name : names) {
+        double normal = normalValues.get(name);
+        double value = resultValues.get(name);
+        int dot = name.lastIndexOf('.');
+        String quantity = name.substring(dot + 1);
+        String text = quantity.replaceAll("([A-Z])", " $1").toLowerCase(Locale.ROOT);
+        double shift = text.endsWith("temperature") ? -273.15 : 0.0;
+        String unit = text.endsWith("temperature") ? "°C"
+            : text.endsWith("pressure") ? "bara" : text.endsWith("power") ? "kW" : "kg/hr";
+        texts.add(String.format(Locale.ROOT, "%s %s %s from %.4g to %.4g %s", name.substring(0, dot), text,
+            value > normal ? "rises" : "falls", normal + shift, value + shift, unit));
+      }
+      return String.join("; ", texts);
     }
 
     public Map<String, Double> getResultValues() {
@@ -496,17 +590,30 @@ public class AutomaticScenarioGenerator implements Serializable {
    * Runs all generated scenarios and collects results.
    *
    * <p>
-   * This method runs each scenario on a copy of the process system and captures key result values. Scenarios that fail
-   * to converge are recorded with their error messages.
+   * This method runs each scenario on a copy of the process system, captures key result values, and compares them with
+   * normal operation. A failure that a steady model can not show is not run, and gets the status
+   * {@link ScenarioStatus#NOT_SIMULATED} with a reason. Scenarios that fail to converge are recorded with their error
+   * messages.
    *
    * @param scenarios list of scenarios to run
    * @return list of results for each scenario
    */
   public List<ScenarioRunResult> runScenarios(List<ProcessSafetyScenario> scenarios) {
     List<ScenarioRunResult> results = new ArrayList<>();
+    if (scenarios.isEmpty()) {
+      return results;
+    }
+    ProcessSystem normal = processSystem.copy();
+    normal.run();
+    Map<String, Double> normalValues = captureKeyResults(normal);
 
     for (ProcessSafetyScenario scenario : scenarios) {
       long startTime = System.currentTimeMillis();
+      if (scenario.getTargetUnits().isEmpty()) {
+        results.add(new ScenarioRunResult(scenario, ScenarioStatus.NOT_SIMULATED, explain(scenario, normal),
+            new HashMap<>(), normalValues, 0L));
+        continue;
+      }
 
       try {
         // Clone the process system
@@ -519,7 +626,11 @@ public class AutomaticScenarioGenerator implements Serializable {
         // Capture key results
         Map<String, Double> resultValues = captureKeyResults(copy);
         long elapsed = System.currentTimeMillis() - startTime;
-        results.add(new ScenarioRunResult(scenario, resultValues, elapsed));
+        boolean changed = resultValues.keySet().stream().anyMatch(
+            name -> normalValues.containsKey(name) && differs(normalValues.get(name), resultValues.get(name)));
+        results.add(new ScenarioRunResult(scenario, changed ? ScenarioStatus.SIMULATED : ScenarioStatus.NO_EFFECT,
+            changed ? null : "No effect in the steady model. " + explain(scenario, normal), resultValues, normalValues,
+            elapsed));
 
       } catch (Exception e) {
         long elapsed = System.currentTimeMillis() - startTime;
@@ -540,6 +651,123 @@ public class AutomaticScenarioGenerator implements Serializable {
   }
 
   /**
+   * Compares two values.
+   *
+   * @param normal value in normal operation
+   * @param value value with the failure
+   * @return true when the difference is larger than the noise of the solver
+   */
+  private static boolean differs(double normal, double value) {
+    return relativeChange(normal, value) > SAME_RESULT_TOLERANCE;
+  }
+
+  /**
+   * Calculates the relative size of a change.
+   *
+   * @param normal value in normal operation
+   * @param value value with the failure
+   * @return absolute change divided by the largest of the two values
+   */
+  private static double relativeChange(double normal, double value) {
+    double scale = Math.max(Math.abs(normal), Math.abs(value));
+    return scale < 1.0e-12 ? 0.0 : Math.abs(value - normal) / scale;
+  }
+
+  /**
+   * Explains why the steady model does not show a failure, and what it can tell about it.
+   *
+   * @param scenario scenario
+   * @param normal solved process in normal operation
+   * @return explanation
+   */
+  private String explain(ProcessSafetyScenario scenario, ProcessSystem normal) {
+    for (EquipmentFailure failure : identifiedFailures) {
+      if (failure.getScenarioName().equals(scenario.getName())) {
+        return explain(failure.mode, normal.getUnit(failure.equipmentName), normal);
+      }
+    }
+    return "The model change does not affect a steady calculation. A dynamic study is needed.";
+  }
+
+  /**
+   * Explains why the steady model does not show a failure mode.
+   *
+   * @param mode failure mode
+   * @param unit failed unit
+   * @param normal solved process in normal operation
+   * @return explanation
+   */
+  private static String explain(FailureMode mode, ProcessEquipmentInterface unit, ProcessSystem normal) {
+    switch (mode) {
+    case COMPRESSOR_TRIP:
+    case PUMP_TRIP:
+      return "The flow stops, which a steady model with a fixed feed can not show. " + upstreamPressure(unit, normal)
+          + " A dynamic study is needed for the pressures after the trip.";
+    case BLOCKED_OUTLET:
+    case VALVE_STUCK_CLOSED:
+      return "The flow stops, which a steady model with a fixed feed or a fixed valve outlet pressure can not show. "
+          + upstreamPressure(unit, normal) + " Compare it with the design pressure.";
+    case VALVE_STUCK_OPEN:
+      return "The valve has a fixed outlet pressure in the model, so the opening has no effect. "
+          + (unit.getInletStreams().isEmpty() ? ""
+              : String.format(Locale.ROOT,
+                  "The pressure downstream can rise towards the valve inlet pressure, %.4g bara.",
+                  unit.getInletStreams().get(0).getPressure("bara")));
+    case POWER_FAILURE:
+      return "All units with electric drive stop at the same time, and the flow stops. A steady model can not show it. "
+          + "A dynamic study is needed.";
+    case EXTERNAL_FIRE:
+      return "Heating of trapped fluid is not a steady calculation. Use a fire case for the relief valve or a "
+          + "depressurization calculation.";
+    case LOSS_OF_CONTAINMENT:
+      return "A leak needs a source term calculation with hole size and pressure.";
+    case INSTRUMENT_FAILURE:
+    case VALVE_CONTROL_FAILURE:
+      return "The effect depends on which measurement or controller fails, and in which direction. Define the deviation "
+          + "and calculate it separately.";
+    default:
+      return "The model change does not affect the result. Check that the unit has a duty in normal operation.";
+    }
+  }
+
+  /**
+   * Finds the highest pressure upstream of a unit in normal operation.
+   *
+   * @param unit unit where the flow stops
+   * @param process solved process
+   * @return sentence with the pressure
+   */
+  private static String upstreamPressure(ProcessEquipmentInterface unit, ProcessSystem process) {
+    double highest = 0.0;
+    boolean pressureRise = false;
+    Set<ProcessEquipmentInterface> visited = new HashSet<>();
+    Deque<ProcessEquipmentInterface> queue = new ArrayDeque<>();
+    queue.add(unit);
+    while (!queue.isEmpty()) {
+      ProcessEquipmentInterface current = queue.remove();
+      if (!visited.add(current)) {
+        continue;
+      }
+      pressureRise |= current != unit && (current instanceof Compressor || current instanceof Pump);
+      for (StreamInterface inlet : current.getInletStreams()) {
+        highest = Math.max(highest, inlet.getPressure("bara"));
+        for (ProcessEquipmentInterface source : process.getUnitOperations()) {
+          if (source == inlet || source.getOutletStreams().contains(inlet)) {
+            queue.add(source);
+          }
+        }
+      }
+    }
+    if (highest == 0.0) {
+      return "";
+    }
+    return String.format(Locale.ROOT,
+        "The pressure upstream can rise to %s%.4g bara, the highest pressure upstream in " + "normal operation%s.",
+        pressureRise ? "at least " : "", highest,
+        pressureRise ? ", and higher because a compressor or pump upstream gives more pressure at low flow" : "");
+  }
+
+  /**
    * Captures key result values from a process system after running a scenario.
    *
    * @param process the process system after scenario execution
@@ -556,6 +784,14 @@ public class AutomaticScenarioGenerator implements Serializable {
         Separator sep = (Separator) equipment;
         results.put(name + ".pressure", sep.getPressure());
         results.put(name + ".temperature", sep.getTemperature());
+      } else {
+        List<StreamInterface> outlets = equipment.getOutletStreams();
+        for (int i = 0; i < outlets.size(); i++) {
+          String prefix = outlets.size() == 1 ? ".outlet" : ".outlet" + (i + 1);
+          results.put(name + prefix + "Pressure", outlets.get(i).getPressure("bara"));
+          results.put(name + prefix + "Temperature", outlets.get(i).getTemperature("K"));
+          results.put(name + prefix + "Flow", outlets.get(i).getFlowRate("kg/hr"));
+        }
       }
 
       if (equipment instanceof Compressor) {
@@ -564,6 +800,7 @@ public class AutomaticScenarioGenerator implements Serializable {
         results.put(name + ".power", comp.getPower("kW"));
       }
     }
+    results.values().removeIf(value -> !Double.isFinite(value));
 
     return results;
   }
@@ -579,20 +816,21 @@ public class AutomaticScenarioGenerator implements Serializable {
     sb.append("Scenario Execution Summary\n");
     sb.append("==========================\n\n");
 
-    long successCount = results.stream().filter(ScenarioRunResult::isSuccessful).count();
-    long failCount = results.size() - successCount;
-
     sb.append("Total scenarios: ").append(results.size()).append("\n");
-    sb.append("Successful: ").append(successCount).append("\n");
-    sb.append("Failed: ").append(failCount).append("\n\n");
-
-    if (failCount > 0) {
-      sb.append("Failed Scenarios:\n");
-      for (ScenarioRunResult result : results) {
-        if (!result.isSuccessful()) {
-          sb.append("  - ").append(result.getScenario().getName()).append(": ").append(result.getErrorMessage())
-              .append("\n");
-        }
+    for (ScenarioStatus status : ScenarioStatus.values()) {
+      sb.append(HEADINGS.get(status)).append(": ")
+          .append(results.stream().filter(result -> result.getStatus() == status).count()).append("\n");
+    }
+    for (ScenarioStatus status : ScenarioStatus.values()) {
+      List<ScenarioRunResult> group = results.stream().filter(result -> result.getStatus() == status)
+          .collect(Collectors.toList());
+      if (group.isEmpty()) {
+        continue;
+      }
+      sb.append("\n").append(HEADINGS.get(status)).append(" Scenarios:\n");
+      for (ScenarioRunResult result : group) {
+        sb.append("  - ").append(result.getScenario().getName()).append(": ")
+            .append(result.isSuccessful() ? result.describeChanges(3) : result.getErrorMessage()).append("\n");
       }
     }
 

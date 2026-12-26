@@ -155,7 +155,7 @@ public class AutomaticScenarioGeneratorTest {
     AutomaticScenarioGenerator.FailureMode mode = AutomaticScenarioGenerator.FailureMode.COOLING_LOSS;
 
     assertNotNull(mode.getHazopDeviation());
-    assertEquals(AutomaticScenarioGenerator.HazopDeviation.NO_FLOW, mode.getHazopDeviation());
+    assertEquals(AutomaticScenarioGenerator.HazopDeviation.HIGH_TEMPERATURE, mode.getHazopDeviation());
   }
 
   @Test
@@ -226,6 +226,45 @@ public class AutomaticScenarioGeneratorTest {
         .anyMatch(f -> f.getMode() == AutomaticScenarioGenerator.FailureMode.COOLING_LOSS);
 
     assertTrue(hasCoolingLoss);
+  }
+
+  /** Only a failure that changes the result counts as simulated. */
+  @Test
+  void onlyChangedResultsAreSimulated() {
+    List<AutomaticScenarioGenerator.ScenarioRunResult> results = generator.enableAllFailureModes()
+        .runAllSingleFailures();
+
+    int simulated = 0;
+    for (AutomaticScenarioGenerator.ScenarioRunResult result : results) {
+      if (result.isSuccessful()) {
+        simulated++;
+        assertEquals("Loss of Cooling - export-cooler", result.getScenario().getName());
+        assertTrue(result.describeChanges(1).contains("export-cooler outlet temperature"), result.describeChanges(1));
+      } else {
+        assertFalse(result.getStatus() == AutomaticScenarioGenerator.ScenarioStatus.FAILED);
+        assertFalse(result.getErrorMessage().isEmpty());
+      }
+      assertFalse(result.getScenario().getName().startsWith("Loss of Heating"), "a cooler has no heating to lose");
+    }
+    assertEquals(1, simulated);
+    AutomaticScenarioGenerator.ScenarioRunResult blocked = results.stream()
+        .filter(result -> "Blocked Outlet - hp-separator".equals(result.getScenario().getName())).findFirst().get();
+    assertEquals(AutomaticScenarioGenerator.ScenarioStatus.NOT_SIMULATED, blocked.getStatus());
+    assertTrue(blocked.getErrorMessage().contains("can rise to 50"), blocked.getErrorMessage());
+    String summary = AutomaticScenarioGenerator.summarizeResults(results);
+    assertTrue(summary.contains("Simulated: 1\n"), summary);
+    assertTrue(summary.contains("Failed: 0\n"), summary);
+  }
+
+  /** A valve that is calculated from its opening does show the failure. */
+  @Test
+  void combinationsWithoutEffectAreNotSimulated() {
+    generator.addFailureModes(AutomaticScenarioGenerator.FailureMode.BLOCKED_OUTLET,
+        AutomaticScenarioGenerator.FailureMode.EXTERNAL_FIRE);
+    List<ProcessSafetyScenario> combinations = generator.generateCombinations(2);
+    ProcessSafetyScenario last = combinations.get(combinations.size() - 1);
+    AutomaticScenarioGenerator.ScenarioRunResult result = generator.runScenarios(List.of(last)).get(0);
+    assertFalse(result.isSuccessful() && result.describeChanges(5).isEmpty());
   }
 
   @Test
