@@ -1,7 +1,9 @@
 package neqsim.process.equipment.subsea;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import neqsim.process.mechanicaldesign.subsea.UmbilicalElectricalCalculator;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -97,5 +99,110 @@ public class SubseaPowerCableTest extends neqsim.NeqSimTest {
     SubseaPowerCable cable = (SubseaPowerCable) neqsim.process.equipment.EquipmentFactory.createEquipment("cable",
         "subseapowercable");
     assertTrue(cable instanceof SubseaPowerCable);
+  }
+
+  /**
+   * Creates the 15 MW, 33 kV, 40 km copper cable that the electrical checks share.
+   *
+   * @param conductorArea conductor cross section of each core in mm2
+   * @return three-phase cable that is not yet calculated
+   */
+  private static SubseaPowerCable createStepOutCable(double conductorArea) {
+    SubseaPowerCable cable = new SubseaPowerCable("Step-out cable");
+    cable.setVoltage(33.0);
+    cable.setLength(40.0);
+    cable.setPowerRating(15.0);
+    cable.setPowerFactor(0.9);
+    cable.setConductorArea(conductorArea);
+    return cable;
+  }
+
+  /** The voltage drop follows from the complex voltages of one core, worked out by hand with 0.4 mH/km. */
+  @Test
+  public void testThreePhaseVoltageDropAgainstHandCalculation() {
+    double[] areas = {95.0, 150.0, 240.0, 400.0};
+    double[] expectedDropPercent = {16.4, 11.6, 8.6, 6.6};
+    for (int i = 0; i < areas.length; i++) {
+      SubseaPowerCable cable = createStepOutCable(areas[i]);
+      cable.run();
+      assertEquals(291.6, cable.getOperatingCurrent(), 0.1);
+      assertEquals(expectedDropPercent[i], cable.getVoltageDrop(), 0.06, areas[i] + " mm2");
+    }
+  }
+
+  /** A cable is thick enough only when the real voltage drop is within the limit. */
+  @Test
+  public void testSelectedConductorKeepsVoltageDropLimit() {
+    SubseaPowerCable cable = createStepOutCable(95.0);
+    double[] offeredAreas = {95.0, 120.0, 150.0, 185.0, 240.0, 300.0, 400.0};
+    assertEquals(240.0, cable.selectConductorArea(offeredAreas, 1.1, 10.0), 0.0);
+    assertThrows(IllegalStateException.class, () -> cable.selectConductorArea(offeredAreas, 1.1, 6.0));
+  }
+
+  /** The charging power of three cores is omega C V^2 with the voltage between two cores. */
+  @Test
+  public void testChargingPowerAndInsulationLoss() {
+    SubseaPowerCable cable = createStepOutCable(240.0);
+    cable.run();
+    double expectedChargingPower = 2.0 * Math.PI * 50.0 * 0.2e-6 * 40.0 * 33000.0 * 33000.0 / 1.0e6;
+    assertEquals(2.737, expectedChargingPower, 0.001);
+    assertEquals(expectedChargingPower, cable.getReactivePower(), 1.0e-9);
+    assertEquals(0.001 * expectedChargingPower, cable.getDielectricLoss(), 1.0e-12);
+    assertEquals(cable.getResistiveLoss() + cable.getDielectricLoss(), cable.getTotalPowerLoss(), 1.0e-12);
+
+    // Two parallel cables have twice the capacitance
+    cable.setNumberOfCables(2);
+    cable.run();
+    assertEquals(2.0 * expectedChargingPower, cable.getReactivePower(), 1.0e-9);
+  }
+
+  /**
+   * The long-line model of the umbilical calculator is an independent check. Its reactance and capacitance depend on the
+   * cable geometry. The insulation is chosen so that the reactance equals 0.4 mH/km, and the permittivity is almost zero
+   * because the free-standing cable model leaves out the charging current.
+   */
+  @Test
+  public void testVoltageDropAgainstUmbilicalLineModel() {
+    double conductorArea = 240.0;
+    double conductorDiameter = UmbilicalElectricalCalculator.conductorDiameterMm(conductorArea);
+    // reactance = omega * mu0 / (2 pi) * ln(spacing / (0.3894 d)), and mu0 / (2 pi) is 2e-7 H/m
+    double coreSpacing = 0.3894 * conductorDiameter * Math.exp(0.4e-6 / 2.0e-7);
+    double insulationThickness = 0.5 * (coreSpacing - conductorDiameter);
+    UmbilicalElectricalCalculator.PowerResult lineModel = UmbilicalElectricalCalculator
+        .threePhase(conductorArea, insulationThickness, 1.0e-6, 33000.0, 40000.0, 50.0, 90.0, 15.0, 0.9);
+
+    SubseaPowerCable cable = createStepOutCable(conductorArea);
+    cable.run();
+    assertEquals(2.0 * Math.PI * 50.0 * 0.4e-3, lineModel.getReactanceOhmPerKm(), 1.0e-6);
+    assertEquals(lineModel.getLoadCurrentA(), cable.getOperatingCurrent(), 1.0e-6);
+    // This class adds a fixed 2 % to the resistance for the skin effect, the line model uses the IEC 60287 formula
+    double coreResistance = cable.getResistiveLoss() * 1.0e6 / (3.0 * Math.pow(cable.getOperatingCurrent(), 2.0));
+    assertEquals(1.0, coreResistance / (40.0 * lineModel.getAcResistanceOhmPerKm()), 0.015);
+    assertEquals(1.0, cable.getVoltageDrop() / lineModel.getVoltageDropPercent(), 0.01);
+  }
+
+  /** At power factor 1 the drop is close to the resistive part, and the reactance adds only a little. */
+  @Test
+  public void testVoltageDropAtUnityPowerFactor() {
+    SubseaPowerCable cable = createStepOutCable(240.0);
+    cable.setPowerFactor(1.0);
+    cable.run();
+    double coreResistance = cable.getResistiveLoss() * 1.0e6 / (3.0 * Math.pow(cable.getOperatingCurrent(), 2.0));
+    double resistiveDrop = 100.0 * Math.sqrt(3.0) * cable.getOperatingCurrent() * coreResistance / 33000.0;
+    assertTrue(cable.getVoltageDrop() > resistiveDrop);
+    assertEquals(resistiveDrop, cable.getVoltageDrop(), 0.3);
+  }
+
+  /** Direct current keeps its own formula: the drop of one pole in percent of the pole voltage. */
+  @Test
+  public void testDirectCurrentVoltageDrop() {
+    SubseaPowerCable cable = createStepOutCable(240.0);
+    cable.setCableType(SubseaPowerCable.CableType.XLPE_HVDC);
+    cable.run();
+    double poleCurrent = 15.0e6 / (2.0 * 33000.0);
+    double poleResistance = 0.01724 * 40000.0 / 240.0 * (1.0 + 0.00393 * 70.0);
+    assertEquals(poleCurrent, cable.getOperatingCurrent(), 1.0e-9);
+    assertEquals(100.0 * poleCurrent * poleResistance / 33000.0, cable.getVoltageDrop(), 1.0e-9);
+    assertEquals(0.0, cable.getReactivePower(), 0.0);
   }
 }
