@@ -548,6 +548,7 @@ public abstract class PhysicalProperties implements Cloneable, ThermodynamicCons
       diffusivityCalc.calcDiffusionCoefficients(binaryDiffusionCoefficientMethod, multicomponentDiffusionMethod);
       // diffusivityCalc.calcEffectiveDiffusionCoefficients();
       conductivity = conductivityCalc.calcConductivity();
+      warnIfNegative(conductivity);
     } catch (Exception ex) {
       // Log the error but do not retry to avoid infinite recursion.
       // Previous code called phase.resetPhysicalProperties() and phase.initPhysicalProperties()
@@ -575,6 +576,7 @@ public abstract class PhysicalProperties implements Cloneable, ThermodynamicCons
     case THERMAL_CONDUCTIVITY:
       conductivityCalc.setPhase(this);
       conductivity = conductivityCalc.calcConductivity();
+      warnIfNegative(conductivity);
       break;
     // case DIFFUSIVITY:
     // diffusivityCalc.setPhase(this);
@@ -628,6 +630,18 @@ public abstract class PhysicalProperties implements Cloneable, ThermodynamicCons
    */
   public double getPureComponentViscosity(int i) {
     return viscosityCalc.getPureComponentViscosity(i);
+  }
+
+  /**
+   * Logs a warning when the conductivity model gives a negative value, which {@link #getConductivity()} replaces.
+   *
+   * @param value calculated conductivity in W/(m*K)
+   */
+  private void warnIfNegative(double value) {
+    if (value < 0.0) {
+      logger.warn("{} gives a negative thermal conductivity at {} K and {} bara; 1e-5 W/(m*K) is used",
+          conductivityCalc.getClass().getSimpleName(), getPhase().getTemperature(), getPhase().getPressure());
+    }
   }
 
   /**
