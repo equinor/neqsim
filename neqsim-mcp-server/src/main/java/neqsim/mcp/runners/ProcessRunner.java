@@ -65,7 +65,8 @@ public class ProcessRunner {
    * reported for each.
    */
   private static final Map<String, String> SOLVED_PROCESS_PHASES = Map.of("VALVE_PRESSURE_RISE", "valvePressure",
-      Validator.SINGLE_PHASE_PIPE_MODEL, "pipePhases", Validator.HX_TEMPERATURE_CROSS, "exchangerTemperatures");
+      Validator.SINGLE_PHASE_PIPE_MODEL, "pipePhases", Validator.HX_TEMPERATURE_CROSS, "exchangerTemperatures",
+      Validator.PUMP_CAVITATION, "pumpSuction");
 
   /**
    * Private constructor — all methods are static.

@@ -234,6 +234,11 @@ Properties are applied via reflection using setter methods. Two formats are supp
 `Expander` stops the build with the error `INVALID_EFFICIENCY`. A `Pump` with more than 1 vol% gas at the inlet runs,
 but gives a warning.
 
+**Pump suction:** a `Pump` on liquid at its boiling point, such as the liquid from a separator, gives a note, because
+the height of the vessel is not in the model. Give `suctionLiquidHeight` (m), `suctionLinePressureDrop` (bar) and
+`checkNPSH: true` to check it. Too little suction head then gives a warning with the available and the required value,
+and the quality gate `warning` in `runProcess`. The two values are only used for the suction head, not for the pump power.
+
 ### Compressor Driver Limits
 
 Compressor `properties` may include a nested `driver` object. It is imported into
@@ -329,6 +334,11 @@ bara; pairs carry their own pressure units. Here the bottom pressure is 3.5 bara
 `gasOut` is the overhead and `liquidOut` the bottoms. If a port appears unresolved
 on older builds such as 3.32.0, try plain pressures in bara. Current builds report
 `INVALID_COLUMN_PRESSURE` with the column and property for invalid pressure inputs.
+
+The report of a column has `reboilerDuty_kW`, `condenserDuty_kW` (negative for cooling), `reboilerTemperature_C`,
+`condenserTemperature_C`, the given ratios, and the solver with its status. Studies can read
+`stab.reboilerDuty` and `stab.condenserDuty`. A partial condenser has one free choice: with `refluxRatio`, a
+`condenserTemperature` is not used, and the reply has a warning.
 
 ## 2. Stream Wiring API
 

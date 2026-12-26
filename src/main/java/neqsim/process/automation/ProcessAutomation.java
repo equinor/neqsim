@@ -1121,6 +1121,19 @@ public class ProcessAutomation {
     if (unit instanceof DistillationColumn) {
       vars.add(new SimulationVariable(unitName + ".condenserRefluxRatio", "condenserRefluxRatio", VariableType.INPUT,
           "", "Condenser reflux ratio"));
+      DistillationColumn column = (DistillationColumn) unit;
+      if (column.hasReboiler()) {
+        vars.add(new SimulationVariable(unitName + ".reboilerTemperature", "reboilerTemperature", VariableType.INPUT,
+            "K", "Reboiler temperature"));
+        vars.add(new SimulationVariable(unitName + ".reboilerDuty", "reboilerDuty", VariableType.OUTPUT, "W",
+            "Heat added in the reboiler"));
+      }
+      if (column.hasCondenser()) {
+        vars.add(new SimulationVariable(unitName + ".condenserTemperature", "condenserTemperature", VariableType.INPUT,
+            "K", "Condenser temperature, only without a reflux ratio"));
+        vars.add(new SimulationVariable(unitName + ".condenserDuty", "condenserDuty", VariableType.OUTPUT, "W",
+            "Heat added in the condenser, negative for cooling"));
+      }
       handledOutlets = true;
     }
 
@@ -1837,6 +1850,28 @@ public class ProcessAutomation {
         return ((DistillationColumn) unit).getCondenser().getRefluxRatio();
       }
       break;
+    case "reboilerDuty":
+      if (unit instanceof DistillationColumn && ((DistillationColumn) unit).hasReboiler()) {
+        return ((DistillationColumn) unit).getReboiler().getDuty(hasUnit ? uom : "W");
+      }
+      break;
+    case "condenserDuty":
+      if (unit instanceof DistillationColumn && ((DistillationColumn) unit).hasCondenser()) {
+        return ((DistillationColumn) unit).getCondenser().getDuty(hasUnit ? uom : "W");
+      }
+      break;
+    case "reboilerTemperature":
+      if (unit instanceof DistillationColumn && ((DistillationColumn) unit).hasReboiler()) {
+        return new neqsim.util.unit.TemperatureUnit(((DistillationColumn) unit).getReboiler().getTemperature(), "K")
+            .getValue(hasUnit ? uom : "K");
+      }
+      break;
+    case "condenserTemperature":
+      if (unit instanceof DistillationColumn && ((DistillationColumn) unit).hasCondenser()) {
+        return new neqsim.util.unit.TemperatureUnit(((DistillationColumn) unit).getCondenser().getTemperature(), "K")
+            .getValue(hasUnit ? uom : "K");
+      }
+      break;
     case "length":
       if (unit instanceof Pipeline) {
         return ((Pipeline) unit).getLength();
@@ -2186,6 +2221,22 @@ public class ProcessAutomation {
     case "condenserRefluxRatio":
       if (unit instanceof DistillationColumn) {
         ((DistillationColumn) unit).setCondenserRefluxRatio(value);
+        return;
+      }
+      break;
+    case "reboilerTemperature":
+      if (unit instanceof DistillationColumn && ((DistillationColumn) unit).hasReboiler()) {
+        ((DistillationColumn) unit).setReboilerTemperature(value, hasUnit ? uom : "K");
+        return;
+      }
+      break;
+    case "condenserTemperature":
+      if (unit instanceof DistillationColumn && ((DistillationColumn) unit).hasCondenser()) {
+        if (((DistillationColumn) unit).getCondenser().isRefluxSet()) {
+          throw new IllegalArgumentException("condenserTemperature of " + unit.getName()
+              + " is not used, because the column has a reflux ratio. Change condenserRefluxRatio instead");
+        }
+        ((DistillationColumn) unit).setCondenserTemperature(value, hasUnit ? uom : "K");
         return;
       }
       break;

@@ -55,6 +55,8 @@ public class Validator {
   static final String SINGLE_PHASE_PIPE_MODEL = "SINGLE_PHASE_PIPE_MODEL";
   /** Issue code for a heat exchanger where the cold stream gets warmer than the hot stream. */
   static final String HX_TEMPERATURE_CROSS = "HX_TEMPERATURE_CROSS";
+  /** Issue code for a pump with too little suction head. */
+  static final String PUMP_CAVITATION = "PUMP_CAVITATION";
 
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
@@ -1102,6 +1104,15 @@ public class Validator {
     List<Issue> issues = valvePressureIssues(process);
     issues.addAll(singlePhasePipeIssues(process));
     issues.addAll(temperatureCrossIssues(process));
+    for (neqsim.process.equipment.ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      String problem = unit instanceof neqsim.process.equipment.pump.Pump && unit.isActive()
+          ? ((neqsim.process.equipment.pump.Pump) unit).getCavitationMessage()
+          : null;
+      if (problem != null) {
+        issues.add(Issue.warning(PUMP_CAVITATION, problem,
+            "Give suctionLiquidHeight and suctionLinePressureDrop when they are known"));
+      }
+    }
     issues.sort(Comparator.comparing(issue -> !"error".equals(issue.severity)));
     return issues;
   }
