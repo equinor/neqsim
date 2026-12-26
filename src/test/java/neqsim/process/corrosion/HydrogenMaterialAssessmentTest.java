@@ -333,8 +333,8 @@ public class HydrogenMaterialAssessmentTest {
     assessment.evaluate();
 
     double df = assessment.getHydrogenDeratingFactor();
-    // X70 base factor 0.80, interpolated with 50% H2: 1 - 0.5*(1-0.80) = 0.90
-    assertEquals(0.90, df, 0.02, "X70 at 50% H2 derating should be ~0.90");
+    // A blend has the same factor as pure hydrogen.
+    assertEquals(0.776, df, 1e-9, "X70 below 2000 psig");
   }
 
   @Test

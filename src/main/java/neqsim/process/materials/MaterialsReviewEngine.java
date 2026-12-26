@@ -33,6 +33,12 @@ import neqsim.process.processmodel.ProcessSystem;
  * @version 1.0
  */
 public class MaterialsReviewEngine {
+  /** Input names of the yield strength in MPa. */
+  private static final String[] YIELD_STRENGTH_KEYS = {"smysMPa", "yield_strength_MPa", "SMYS_MPa"};
+
+  /** Yield strength in MPa when neither the input nor the grade gives one. */
+  private static final double ASSUMED_YIELD_STRENGTH = 450.0;
+
   /** Standard atmospheric pressure in bar, used to convert gauge pressure to absolute pressure. */
   private static final double ATMOSPHERIC_PRESSURE_BAR = 1.01325;
 
@@ -493,7 +499,7 @@ public class MaterialsReviewEngine {
     sour.setTemperatureC(temperatureC);
     sour.setChlorideConcentrationMgL(chlorideMgL);
     sour.setMaterialGrade(material);
-    sour.setYieldStrengthMPa(value(service, 450.0, "yield_strength_MPa", "smysMPa", "SMYS_MPa"));
+    sour.setYieldStrengthMPa(findYieldStrength(service, material));
     sour.setHardnessHRC(value(service, 22.0, "hardness_HRC", "hardnessHRC"));
     sour.setPWHTApplied(service.getBoolean("pwht", service.getBoolean("pwhtApplied", false)));
     sour.setFreeWaterPresent(freeWater);
@@ -660,7 +666,7 @@ public class MaterialsReviewEngine {
     hydrogen.setDesignTemperatureC(value(service, temperatureC, "design_temperature_C", "designTemperatureC"));
     hydrogen.setMaxOperatingTemperatureC(temperatureC);
     hydrogen.setMaterialGrade(material);
-    hydrogen.setSmysMPa(value(service, 450.0, "smysMPa", "yield_strength_MPa"));
+    hydrogen.setSmysMPa(findYieldStrength(service, material));
     hydrogen.setHardnessHRC(value(service, 22.0, "hardness_HRC", "hardnessHRC"));
     hydrogen.setWallThicknessMm(value(service, 10.0, "nominal_wall_thickness_mm", "wallThicknessMm"));
     hydrogen.setPwhtApplied(service.getBoolean("pwht", service.getBoolean("pwhtApplied", false)));
@@ -683,8 +689,40 @@ public class MaterialsReviewEngine {
     assessment.addDetail("embrittlementRisk", hydrogen.getHydrogenEmbrittlementRisk());
     assessment.addDetail("hthaRisk", hydrogen.getHTHARisk());
     assessment.addDetail("hydrogenDeratingFactor", hydrogen.getHydrogenDeratingFactor());
+    assessment.addDetail("yieldStrength_MPa", findYieldStrength(service, material));
+    assessment.addDetail("yieldStrengthSource", describeYieldStrengthSource(service, material));
     assessment.addDetail("recommendedMaterial", hydrogen.getRecommendedMaterial());
     result.addAssessment(assessment);
+  }
+
+  /**
+   * Finds the yield strength for the checks: the given value, else the value of the grade, else 450 MPa.
+   *
+   * @param service service envelope
+   * @param material material grade/type
+   * @return yield strength in MPa
+   */
+  private double findYieldStrength(MaterialServiceEnvelope service, String material) {
+    double gradeStrength = HydrogenMaterialAssessment.findYieldStrength(material);
+    return value(service, Double.isNaN(gradeStrength) ? ASSUMED_YIELD_STRENGTH : gradeStrength, YIELD_STRENGTH_KEYS);
+  }
+
+  /**
+   * Tells where the yield strength comes from.
+   *
+   * @param service service envelope
+   * @param material material grade/type
+   * @return "input", "material grade", or a text that it was assumed
+   */
+  private String describeYieldStrengthSource(MaterialServiceEnvelope service, String material) {
+    for (String key : YIELD_STRENGTH_KEYS) {
+      if (service.has(key)) {
+        return "input";
+      }
+    }
+    return Double.isNaN(HydrogenMaterialAssessment.findYieldStrength(material))
+        ? "assumed, the strength of '" + material + "' is not known. Give smysMPa"
+        : "material grade";
   }
 
   /**
