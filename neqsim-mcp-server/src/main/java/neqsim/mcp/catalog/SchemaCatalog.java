@@ -1142,6 +1142,10 @@ public final class SchemaCatalog {
     properties.put("waterBasis", stringProp("hydrateDose requires freeWater"));
     properties.put("shutIn_s", numberProp("Closed inlet duration in seconds for shutInRestart"));
     properties.put("restart_s", numberProp("Restart duration in seconds"));
+    properties.put("wallThickness_m",
+        numberProp("shutInRestart: steel wall in m, default 0.02. The wall holds most of the heat of a gas line"));
+    properties.put("wallDensity_kg_m3", numberProp("shutInRestart: density of the pipe wall, default 7850"));
+    properties.put("wallHeatCapacity_J_kgK", numberProp("shutInRestart: heat capacity of the pipe wall, default 500"));
     properties.put("restart_kg_s", numberProp("Imposed restart mass flow"));
     properties.put("restartPressure_bara", numberProp("Restart outlet boundary"));
     properties.put("depressurizeTo_bara", numberProp("Optional lower outlet pressure during shut-in"));
