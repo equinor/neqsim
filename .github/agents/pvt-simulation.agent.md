@@ -97,6 +97,7 @@ All classes are in `neqsim.pvtsimulation.simulation`:
 | GOR | `GOR` | Gas-oil ratio vs pressure |
 | Swelling Test | `SwellingTest` | Gas injection into oil — swelling factor, saturation pressure |
 | Viscosity | `ViscositySim` | Oil/gas viscosity vs pressure |
+| Minimum miscibility pressure | `MMPCalculator` | Multiple mixing cells. Report `isUpperEstimate()`; NaN means not miscible in the range |
 | Slim Tube | `SlimTubeSim` | Legacy displacement simulation; no direct MMP-result API |
 | Wax Fraction | `WaxFractionSim` | Wax appearance and fraction vs temperature |
 
