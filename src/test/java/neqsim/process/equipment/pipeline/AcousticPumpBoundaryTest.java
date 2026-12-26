@@ -590,4 +590,63 @@ class AcousticPumpBoundaryTest {
     evidence("domain-transition-input.json", failedInput);
     evidence("domain-transition-rejected.json", rejected);
   }
+
+  /**
+   * Runs the example in docs/wiki/water_hammer_implementation.md, from NeqSim-Colab issue 776.
+   *
+   * @param pressure start pressure in bara, or NaN to leave it out
+   * @return the reply
+   */
+  private static JsonObject coastdown(double pressure) {
+    JsonObject input = JsonParser.parseString("{" + "\"model\": \"SRK\"," + "\"temperature_C\": 20,"
+        + "\"components\": {\"water\": 1.0}," + "\"flowRate\": {\"value\": 250000, \"unit\": \"kg/hr\"},"
+        + "\"pipe\": {\"length_m\": 2000, \"diameter_m\": 0.3, \"wallThickness_m\": 0.008, \"numberOfNodes\": 200},"
+        + "\"waveSpeed_m_s\": 1200," + "\"upstreamBoundary\": \"PUMP\"," + "\"downstreamBoundary\": \"RESERVOIR\","
+        + "\"eventSchedule\": []," + "\"simulationTime_s\": 20," + "\"pumpBoundary\": {"
+        + "\"referenceSpeed_rpm\": 2900," + "\"flow_m3_hr\": [0, 100, 200, 300, 400],"
+        + "\"head\": [120, 117.5, 110, 97.5, 80]," + "\"efficiency_percent\": [40, 60, 72, 78, 75],"
+        + "\"headUnit\": \"meter\"," + "\"minimumSpeed_rpm\": 500," + "\"maximumSpeed_rpm\": 3000,"
+        + "\"time_s\": [0, 1, 4]," + "\"actualSpeed_rpm\": [2900, 2900, 2700]," + "\"suctionPressure_bara\": 2.0,"
+        + "\"provenance\": \"invented\"" + "}" + "}").getAsJsonObject();
+    if (!Double.isNaN(pressure)) {
+      input.addProperty("pressure_bara", pressure);
+    }
+    return JsonParser.parseString(WaterHammerStudy.run(input.toString())).getAsJsonObject();
+  }
+
+  @Test
+  void pumpSetsTheStartPressure() {
+    JsonObject reply = coastdown(Double.NaN);
+    assertEquals("success", reply.get("status").getAsString(), reply.toString());
+    JsonObject start = reply.getAsJsonObject("inputSummary").getAsJsonObject("pumpStart");
+    assertEquals(12.326203998, start.get("usedPressure_bara").getAsDouble(), 1.0e-6);
+    // Separate method of characteristics in the issue.
+    double[][] expected = {{2.0, 11.896, 0.0665}, {4.0, 11.053, 0.0618}, {10.0, 11.584, 0.0463},
+        {20.0, 11.833, 0.0370}};
+    JsonObject series = reply.getAsJsonObject("timeSeries");
+    for (double[] row : expected) {
+      int nearest = 0;
+      for (int i = 0; i < series.getAsJsonArray("time_s").size(); i++) {
+        if (Math.abs(series.getAsJsonArray("time_s").get(i).getAsDouble() - row[0]) < Math
+            .abs(series.getAsJsonArray("time_s").get(nearest).getAsDouble() - row[0])) {
+          nearest = i;
+        }
+      }
+      assertEquals(row[1], series.getAsJsonArray("inletPressure_bara").get(nearest).getAsDouble(), 0.03);
+      assertEquals(row[2], series.getAsJsonArray("inletFlow_m3_s").get(nearest).getAsDouble(), 0.0004);
+    }
+  }
+
+  @Test
+  void givenStartPressureIsComparedWithThePumpCurve() {
+    JsonObject close = coastdown(12.33);
+    assertEquals("success", close.get("status").getAsString(), close.toString());
+    String warnings = close.getAsJsonArray("warnings").toString();
+    assertTrue(warnings.contains("12.33") && warnings.contains("12.3262"), warnings);
+    JsonObject far = coastdown(20.0);
+    assertEquals("error", far.get("status").getAsString());
+    assertTrue(far.get("message").getAsString().contains("is 20.0000,") && far.toString().contains("12.3262"),
+        far.toString());
+    assertTrue(far.get("remediation").getAsString().contains("leave out pressure_bara"));
+  }
 }
