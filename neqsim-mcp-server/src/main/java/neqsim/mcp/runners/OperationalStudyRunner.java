@@ -11,6 +11,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.model.ApiEnvelope;
 import neqsim.process.equipment.capacity.EquipmentDesignData;
 import neqsim.process.measurementdevice.InstrumentTagRole;
 import neqsim.process.operations.ControllerTuningResult;
@@ -143,12 +144,14 @@ public final class OperationalStudyRunner {
     binding.addProperty("historianTag", "optional private historian tag name");
     binding.addProperty("automationAddress", "optional NeqSim address such as Valve.percentValveOpening");
     binding.addProperty("unit", "engineering unit such as bara, C, kg/hr, or %");
-    binding.addProperty("role", "INPUT, BENCHMARK, or VIRTUAL");
+    binding.addProperty("role", "INPUT, BENCHMARK, or VIRTUAL. Only INPUT is written to the model");
     root.add("tagBindingFields", binding);
 
     JsonObject scenarioAction = new JsonObject();
     scenarioAction.addProperty("SET_VARIABLE", "target, value, unit");
-    scenarioAction.addProperty("SET_VALVE_OPENING", "target valve name and value percent open");
+    scenarioAction.addProperty("SET_VALVE_OPENING",
+        "target valve name and value percent open. The valve needs Cv and isCalcOutPressure true in processJson. "
+            + "With sizeCvFromBaseCase true, a valve with a given outlet pressure keeps the Cv of the base case");
     scenarioAction.addProperty("APPLY_FIELD_INPUTS", "no target required");
     scenarioAction.addProperty("RUN_STEADY_STATE", "no target required");
     scenarioAction.addProperty("RUN_TRANSIENT", "durationSeconds and timeStepSeconds");
@@ -172,7 +175,8 @@ public final class OperationalStudyRunner {
     JsonObject valveAction = new JsonObject();
     valveAction.addProperty("type", "SET_VALVE_OPENING");
     valveAction.addProperty("target", "Outlet Valve");
-    valveAction.addProperty("value", 15.0);
+    valveAction.addProperty("value", 60.0);
+    valveAction.addProperty("sizeCvFromBaseCase", true);
     exampleActions.add(valveAction);
     JsonObject runAction = new JsonObject();
     runAction.addProperty("type", "RUN_STEADY_STATE");
@@ -278,7 +282,7 @@ public final class OperationalStudyRunner {
     JsonObject result = new JsonObject();
     result.addProperty("status", "success");
     result.add("validation", validationToJson(validation));
-    result.add("applied", mapToJson(applied));
+    addApplied(result, process, tagMap, applied);
     result.add("modelValues", mapToJson(tagMap.readValues(process)));
     addProcessReport(process, result);
     return GSON.toJson(result);
@@ -303,15 +307,38 @@ public final class OperationalStudyRunner {
       }
       Map<String, Double> applied = tagMap.applyFieldData(process, parseFieldData(input));
       result.add("validation", validationToJson(validation));
-      result.add("applied", mapToJson(applied));
+      addApplied(result, process, tagMap, applied);
     }
 
     OperationalScenario scenario = buildScenario(input);
     OperationalScenarioResult scenarioResult = OperationalScenarioRunner.run(process, scenario);
     result.add("scenarioResult", JsonParser.parseString(scenarioResult.toJson()));
     result.addProperty("successful", scenarioResult.isSuccessful());
+    if (!scenarioResult.isSuccessful()) {
+      result.add("qualityGate", ApiEnvelope.qualityGate("failed", scenarioResult.getErrors().get(0), true));
+    }
     addProcessReport(process, result);
     return GSON.toJson(result);
+  }
+
+  /**
+   * Adds the field values, split in those that were written to the model and those that are only compared with it.
+   *
+   * @param result reply to add to
+   * @param process process system
+   * @param tagMap tag map
+   * @param values values for the logical tags
+   */
+  private static void addApplied(JsonObject result, ProcessSystem process, OperationalTagMap tagMap,
+      Map<String, Double> values) {
+    Map<String, Double> written = new LinkedHashMap<String, Double>(values);
+    Map<String, Double> compared = new LinkedHashMap<String, Double>(values);
+    written.keySet().removeIf(tag -> !tagMap.isWrittenToModel(process, tag));
+    compared.keySet().removeAll(written.keySet());
+    result.add("applied", mapToJson(written));
+    if (!compared.isEmpty()) {
+      result.add("comparedOnly", mapToJson(compared));
+    }
   }
 
   /**
@@ -618,7 +645,11 @@ public final class OperationalStudyRunner {
       return OperationalAction.setVariable(getString(action, "target", ""), getRequiredDouble(action, "value"),
           getString(action, "unit", ""));
     } else if ("SET_VALVE_OPENING".equalsIgnoreCase(type) || "setValveOpening".equalsIgnoreCase(type)) {
-      return OperationalAction.setValveOpening(getString(action, "target", ""), getRequiredDouble(action, "value"));
+      String valve = getString(action, "target", "");
+      double opening = getRequiredDouble(action, "value");
+      return getBoolean(action, "sizeCvFromBaseCase", false)
+          ? OperationalAction.setValveOpeningSizedFromBaseCase(valve, opening)
+          : OperationalAction.setValveOpening(valve, opening);
     } else if ("APPLY_FIELD_INPUTS".equalsIgnoreCase(type) || "applyFieldInputs".equalsIgnoreCase(type)) {
       return OperationalAction.applyFieldInputs();
     } else if ("RUN_STEADY_STATE".equalsIgnoreCase(type) || "runSteadyState".equalsIgnoreCase(type)) {
@@ -636,12 +667,15 @@ public final class OperationalStudyRunner {
    *
    * @param roleText role text
    * @return instrument tag role
+   * @throws IllegalArgumentException if the role does not exist
    */
   private static InstrumentTagRole parseRole(String roleText) {
     try {
       return InstrumentTagRole.valueOf(roleText.trim().toUpperCase());
     } catch (RuntimeException ex) {
-      return InstrumentTagRole.VIRTUAL;
+      throw new IllegalArgumentException(
+          "Unknown tag role '" + roleText + "'. Use one of " + java.util.Arrays.toString(InstrumentTagRole.values()),
+          ex);
     }
   }
 

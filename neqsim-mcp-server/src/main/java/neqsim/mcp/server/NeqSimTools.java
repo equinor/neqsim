@@ -722,7 +722,8 @@ public class NeqSimTools {
   public String runOperationalStudy(
       @ToolArg(description = "JSON with 'action'. For validateTagMap/applyFieldData/runScenario: "
           + "include 'processJson' plus optional 'tagBindings' and 'fieldData'. Scenario actions "
-          + "support SET_VARIABLE, SET_VALVE_OPENING, APPLY_FIELD_INPUTS, RUN_STEADY_STATE, and "
+          + "support SET_VARIABLE, SET_VALVE_OPENING (add sizeCvFromBaseCase true for a valve that has a "
+          + "given outlet pressure and no Cv), APPLY_FIELD_INPUTS, RUN_STEADY_STATE, and "
           + "RUN_TRANSIENT. For runEvidencePackage, include optional scenarios, evidenceReferences, "
           + "assumptions, and benchmarkToleranceFraction. For controller response: include setPoint, "
           + "timeSeconds, processValue, controllerOutput, outputMin, outputMax, and "
