@@ -77,6 +77,7 @@ import neqsim.process.equipment.pump.Pump;
 import neqsim.process.equipment.reactor.FurnaceBurner;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.equipment.subsea.SubseaBooster;
 import neqsim.process.equipment.util.Adjuster;
 import neqsim.process.equipment.util.Calculator;
 import neqsim.process.equipment.util.MultiVariableAdjuster;
@@ -7918,6 +7919,8 @@ public class ProcessSystem extends SimulationBaseClass {
         power += ((neqsim.process.equipment.compressor.MinimumFlowSpill) unitOp).getPower("W");
       } else if (unitOp instanceof Pump) {
         power += ((Pump) unitOp).getPower();
+      } else if (unitOp instanceof SubseaBooster) {
+        power += ((SubseaBooster) unitOp).getPower();
       } else if (unitOp instanceof FieldWellNetworkProcessUnit) {
         power += ((FieldWellNetworkProcessUnit) unitOp).getPower("W");
       } else if (unitOp instanceof LoopedPipeNetwork) {
@@ -10635,6 +10638,9 @@ public class ProcessSystem extends SimulationBaseClass {
       }
       if (unit instanceof neqsim.process.equipment.pump.Pump) {
         return Double.valueOf(((neqsim.process.equipment.pump.Pump) unit).getPower("kW"));
+      }
+      if (unit instanceof SubseaBooster) {
+        return Double.valueOf(((SubseaBooster) unit).getPower("kW"));
       }
     } catch (Exception e) {
       return null;

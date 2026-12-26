@@ -64,6 +64,10 @@ Reservoir → Wells → Subsea Trees → Jumpers → Manifold → Flowlines → 
 | Floating production | `FloatingSubstructure` | `process.equipment.subsea` |
 | Mooring | `MooringSystem` | `process.equipment.subsea` |
 
+`SubseaBooster` runs a NeqSim `Compressor` or `Pump`. The pressure setting given last decides the discharge pressure
+(`setOutletPressure`, `setPressureRatio` or `setDifferentialPressure`), and `getPower("MW")` is the shaft power. NeqSim
+3.32.0 and older ignore the ratio and the differential pressure and give a wrong power: use `Compressor` or `Pump` there.
+
 ---
 
 ## Well Design

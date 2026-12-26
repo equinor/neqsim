@@ -50,11 +50,14 @@ TwoPortEquipment
 
 ### Key Features
 
-- **Multiple Booster Types**: Multiphase pump, liquid pump, wet/dry compressor
-- **Pump Type Selection**: Helico-axial, twin-screw, ESP, centrifugal
-- **Power Modeling**: Electrical power consumption
-- **Efficiency Curves**: Performance mapping
-- **Turndown Capability**: Variable speed operation
+- **Multiple Booster Types**: Multiphase pump, liquid pump, wet/dry gas compressor
+- **Rigorous Calculation**: Runs a NeqSim `Compressor` or `Pump` for outlet state and power
+- **Pressure Settings**: Outlet pressure, pressure ratio or differential pressure
+- **Mechanical Design**: Motor size, pressure containment, weight and cost
+
+Performance curves, slug tolerance and speed control are not part of `SubseaBooster`. Use a `Compressor` or
+`Pump` with a chart when they are needed. Pump type, compressor type, stages and speed are information for the
+mechanical design. They do not change outlet state or shaft power.
 
 ### Constructor
 
@@ -141,47 +144,44 @@ booster.setPumpType(SubseaBooster.PumpType.ESP);
 
 ### Setting Operating Point
 
+Give one of three pressure settings. If you give more than one, the last one decides.
+
 ```java
-// Set target outlet pressure
-booster.setOutletPressure(180.0);  // bara
-
-// Or set differential pressure
-booster.setDifferentialPressure(80.0);  // bar
-
-// Set speed (% of rated)
-booster.setSpeed(95.0);  // 95% speed
+booster.setOutletPressure(180.0);        // bara
+booster.setOutletPressure(179.0, "barg"); // or with a unit
+booster.setPressureRatio(2.0);           // outlet pressure / inlet pressure
+booster.setDifferentialPressure(80.0);   // bar, added to the inlet pressure
 ```
 
-### Power and Efficiency
+The ratio and the differential pressure refer to the pressure of the inlet stream, so the outlet pressure follows
+when the inlet pressure changes. `getOutletPressure()`, `getPressureRatio()` and `getDifferentialPressure()` always
+agree with each other. Without any setting the outlet pressure is 150 bara. In process JSON, the last property in the
+list decides.
+
+### How Outlet State and Power Are Calculated
+
+| Booster type | Calculation | `setEfficiency` is |
+|--------------|-------------|--------------------|
+| `WET_GAS_COMPRESSOR`, `DRY_GAS_COMPRESSOR` | `Compressor`, polytropic | polytropic efficiency |
+| `MULTIPHASE_PUMP`, `LIQUID_PUMP`, `SEPARATOR_BOOSTER` | `Pump`, isentropic, also with gas at the inlet | isentropic efficiency |
+
+Outlet temperature and power come from the same energy balance: the shaft power equals the increase in enthalpy flow.
+Motor and drive losses are not included.
 
 ```java
-// Set power rating
-booster.setPowerRatingMW(5.0);  // 5 MW motor
-
-// Set efficiency
-booster.setEfficiency(0.75);  // 75% hydraulic efficiency
-
-// After running
+booster.setEfficiency(0.75);  // fraction, 0.75 for 75 %
 booster.run();
 
-// Get actual power consumption
-double power = booster.getPower("MW");
-System.out.println("Power consumption: " + power + " MW");
+double shaftPower = booster.getPower("MW");
 ```
 
-### Performance Curves
+`getPower` gives the result of the last run. `calculateRequiredPower()` gives the power in MW for the present settings,
+and runs the machine first if the settings have changed. `ProcessSystem.getPower` includes boosters.
 
-```java
-// Set performance curve (flow vs head)
-double[] flows = {0, 500, 1000, 1500, 2000};  // m³/hr
-double[] heads = {200, 195, 180, 155, 120};   // m
+### Invalid Input
 
-booster.setPerformanceCurve(flows, heads);
-
-// Set efficiency curve
-double[] efficiencies = {0, 0.65, 0.75, 0.72, 0.60};
-booster.setEfficiencyCurve(flows, efficiencies);
-```
+`run()` stops with an `IllegalArgumentException` when the outlet pressure is below the inlet pressure of a flowing
+booster, or when the efficiency is not above 0 and at most 1.
 
 ---
 
@@ -195,7 +195,7 @@ import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.subsea.SubseaBooster;
 
 // Create well fluid
-SystemSrkEos fluid = new SystemSrkEos(353.15, 100.0);
+SystemSrkEos fluid = new SystemSrkEos(333.15, 80.0);
 fluid.addComponent("methane", 60.0);
 fluid.addComponent("ethane", 8.0);
 fluid.addComponent("propane", 5.0);
@@ -216,17 +216,16 @@ booster.setBoosterType(SubseaBooster.BoosterType.MULTIPHASE_PUMP);
 booster.setPumpType(SubseaBooster.PumpType.HELICO_AXIAL);
 booster.setWaterDepth(500.0);
 booster.setOutletPressure(150.0);  // Boost to 150 bara
-booster.setPowerRatingMW(4.0);
 booster.setEfficiency(0.72);
 
 // Run booster
 booster.run();
 
 // Results
-System.out.println("Inlet pressure: " + manifoldStream.getPressure() + " bara");
-System.out.println("Outlet pressure: " + booster.getOutletStream().getPressure() + " bara");
-System.out.println("Power: " + booster.getPower("MW") + " MW");
-System.out.println("ΔP: " + booster.getDifferentialPressure() + " bar");
+double outletPressure = booster.getOutletStream().getPressure("bara");
+double outletTemperature = booster.getOutletStream().getTemperature("C");
+double power = booster.getPower("MW");
+double pressureIncrease = booster.getDifferentialPressure();  // 70 bar
 ```
 
 ### Example 2: Long-Distance Tieback with Boosting
@@ -235,7 +234,7 @@ System.out.println("ΔP: " + booster.getDifferentialPressure() + " bar");
 import neqsim.process.equipment.pipeline.AdiabaticPipe;
 
 // Well stream at remote location
-Stream wellStream = new Stream("Remote Well", fluid);
+Stream wellStream = new Stream("Remote Well", fluid.clone());
 wellStream.setFlowRate(30000.0, "kg/hr");
 wellStream.setPressure(120.0, "bara");
 wellStream.run();
@@ -246,46 +245,22 @@ pipe1.setLength(25000.0);
 pipe1.setDiameter(0.254);  // 10"
 pipe1.run();
 
-System.out.println("Pressure at booster inlet: " + pipe1.getOutletPressure() + " bara");
-
 // Subsea booster station
-SubseaBooster booster = new SubseaBooster("Mid-Line Booster", pipe1.getOutletStream());
-booster.setBoosterType(SubseaBooster.BoosterType.MULTIPHASE_PUMP);
-booster.setPumpType(SubseaBooster.PumpType.HELICO_AXIAL);
-booster.setOutletPressure(150.0);
-booster.run();
-
-System.out.println("Pressure after booster: " + booster.getOutletPressure() + " bara");
+SubseaBooster midLineBooster = new SubseaBooster("Mid-Line Booster", pipe1.getOutletStream());
+midLineBooster.setBoosterType(SubseaBooster.BoosterType.MULTIPHASE_PUMP);
+midLineBooster.setOutletPressure(150.0);
+midLineBooster.run();
 
 // Second pipeline segment (35 km to platform)
-AdiabaticPipe pipe2 = new AdiabaticPipe("Flowline 2", booster.getOutletStream());
+AdiabaticPipe pipe2 = new AdiabaticPipe("Flowline 2", midLineBooster.getOutletStream());
 pipe2.setLength(35000.0);
 pipe2.setDiameter(0.254);
 pipe2.run();
 
-System.out.println("Arrival pressure: " + pipe2.getOutletPressure() + " bara");
+double arrivalPressure = pipe2.getOutletStream().getPressure("bara");
 ```
 
-### Example 3: Twin-Screw Pump for Slugging Flow
-
-```java
-// Twin-screw pump handles slugs better than helico-axial
-SubseaBooster booster = new SubseaBooster("Slug Handler", manifoldStream);
-booster.setBoosterType(SubseaBooster.BoosterType.MULTIPHASE_PUMP);
-booster.setPumpType(SubseaBooster.PumpType.TWIN_SCREW);
-booster.setWaterDepth(300.0);
-booster.setOutletPressure(120.0);
-
-// Twin-screw specific parameters
-booster.setMaxGVF(0.98);           // Can handle 98% GVF
-booster.setSlugTolerance(true);    // Designed for slugging
-
-booster.run();
-
-System.out.println("Differential pressure: " + booster.getDifferentialPressure() + " bar");
-```
-
-### Example 4: Wet Gas Compressor
+### Example 3: Wet Gas Compressor
 
 ```java
 // High GVF stream from gas well
@@ -301,51 +276,34 @@ Stream gasStream = new Stream("Gas Well", gasFluid);
 gasStream.setFlowRate(100000.0, "kg/hr");
 gasStream.run();
 
-// Wet gas compressor
-SubseaBooster compressor = new SubseaBooster("Subsea Compressor", gasStream);
-compressor.setBoosterType(SubseaBooster.BoosterType.WET_GAS_COMPRESSOR);
+// Wet gas compressor, 60 to 120 bara
+SubseaBooster compressor = SubseaBooster.createWetGasCompressor("Subsea Compressor", gasStream, 2.0);
 compressor.setWaterDepth(800.0);
-compressor.setOutletPressure(120.0);
-compressor.setCompressionRatio(2.0);
-compressor.setPolytropicEfficiency(0.80);
-
+compressor.setEfficiency(0.80);  // polytropic
 compressor.run();
 
-System.out.println("Outlet temperature: " + (compressor.getOutletTemperature() - 273.15) + " °C");
-System.out.println("Power: " + compressor.getPower("MW") + " MW");
+double dischargeTemperature = compressor.getOutletStream().getTemperature("C");
+double compressorPower = compressor.getPower("MW");
 ```
 
-### Example 5: Booster with Mechanical Design
+### Example 4: Booster with Mechanical Design
 
 ```java
 import neqsim.process.mechanicaldesign.subsea.SubseaBoosterMechanicalDesign;
 
-// Create booster
-SubseaBooster booster = new SubseaBooster("Export Booster", stream);
-booster.setBoosterType(SubseaBooster.BoosterType.MULTIPHASE_PUMP);
-booster.setPumpType(SubseaBooster.PumpType.HELICO_AXIAL);
-booster.setWaterDepth(600.0);
-booster.setDesignPressure(250.0);
-booster.setDesignTemperature(150.0);
-booster.setPowerRatingMW(6.0);
+SubseaBooster exportBooster = SubseaBooster.createMultiphasePump("Export Booster", manifoldStream, 150.0);
+exportBooster.setWaterDepth(600.0);
+exportBooster.setNumberOfStages(8);
+exportBooster.run();
 
-// Get mechanical design
-SubseaBoosterMechanicalDesign design = booster.getMechanicalDesign();
-
-// Configure design parameters
-design.setDesignLife(25);          // years
-design.setMaterialGrade("6Mo");
-design.setServiceType("Sour");
-design.setCorrosionAllowance(3.0); // mm
-
-// Calculate design
+SubseaBoosterMechanicalDesign design = exportBooster.getMechanicalDesign();
 design.calcDesign();
+design.calculateCostEstimate();
 
-// Get weight estimate
-System.out.println("Booster dry weight: " + design.getDryWeight() + " tonnes");
-System.out.println("Foundation weight: " + design.getFoundationWeight() + " tonnes");
-
-// Get JSON report
+double motorPower = design.getRequiredMotorPower();  // MW, next standard size above shaft power + 20 %
+double wallThickness = design.getHousingWallThickness();  // mm
+double dryWeight = exportBooster.getModuleDryWeight();  // tonnes
+double cost = design.getTotalCostUSD();
 String report = design.toJson();
 ```
 
@@ -384,45 +342,6 @@ String report = design.toJson();
 
 ---
 
-## Turndown and Operating Envelope
-
-### Speed Variation
-
-```java
-// Variable speed operation
-double[] speeds = {60, 70, 80, 90, 100};  // % of rated
-
-for (double speed : speeds) {
-    booster.setSpeed(speed);
-    booster.run();
-    
-    double flow = booster.getOutletStream().getFlowRate("m3/hr");
-    double dp = booster.getDifferentialPressure();
-    double power = booster.getPower("MW");
-    
-    System.out.printf("Speed: %.0f%%, Flow: %.0f m³/hr, ΔP: %.1f bar, Power: %.2f MW%n",
-        speed, flow, dp, power);
-}
-```
-
-### Affinity Laws
-
-For centrifugal-type boosters:
-
-$$\frac{Q_2}{Q_1} = \frac{N_2}{N_1}$$
-
-$$\frac{H_2}{H_1} = \left(\frac{N_2}{N_1}\right)^2$$
-
-$$\frac{P_2}{P_1} = \left(\frac{N_2}{N_1}\right)^3$$
-
-Where:
-- $Q$ = Flow rate
-- $H$ = Head
-- $P$ = Power
-- $N$ = Speed
-
----
-
 ## Related Documentation
 
 - [Subsea Trees](subsea_trees) - Christmas tree modeling
@@ -447,24 +366,22 @@ void setBoosterType(BoosterType type)
 BoosterType getBoosterType()
 void setPumpType(PumpType type)
 PumpType getPumpType()
+void setCompressorType(CompressorType type)
+void setDriveType(DriveType type)
 
 // Design parameters
 void setWaterDepth(double depth)
-void setDesignPressure(double pressure)
+void setDesignInletPressure(double pressure)
 void setDesignTemperature(double temperature)
 void setPowerRatingMW(double power)
+void setNumberOfStages(int stages)
 
-// Operating parameters
+// Operating point: the last pressure setting decides
 void setOutletPressure(double pressure)
+void setOutletPressure(double pressure, String unit)
+void setPressureRatio(double ratio)
 void setDifferentialPressure(double dp)
-void setSpeed(double percentOfRated)
 void setEfficiency(double efficiency)
-void setCompressionRatio(double ratio)
-void setPolytropicEfficiency(double efficiency)
-
-// Performance curves
-void setPerformanceCurve(double[] flows, double[] heads)
-void setEfficiencyCurve(double[] flows, double[] efficiencies)
 
 // Mechanical design
 SubseaBoosterMechanicalDesign getMechanicalDesign()
@@ -476,9 +393,11 @@ void run(UUID id)
 // Results
 StreamInterface getOutletStream()
 double getOutletPressure()
-double getOutletTemperature()
+double getPressureRatio()
 double getDifferentialPressure()
+double getPower()
 double getPower(String unit)
+double calculateRequiredPower()
 ```
 
 ### BoosterType Enum
