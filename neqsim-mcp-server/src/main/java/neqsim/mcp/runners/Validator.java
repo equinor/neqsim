@@ -55,6 +55,8 @@ public class Validator {
   static final String SINGLE_PHASE_PIPE_MODEL = "SINGLE_PHASE_PIPE_MODEL";
   /** Issue code for a heat exchanger where the cold stream gets warmer than the hot stream. */
   static final String HX_TEMPERATURE_CROSS = "HX_TEMPERATURE_CROSS";
+  /** Issue code for a pump with too little suction head. */
+  static final String PUMP_CAVITATION = "PUMP_CAVITATION";
 
   /** How to correct equipment that is used outside its duty, by code. */
   static final Map<String, String> DUTY_REMEDIATION = Map.of(ProcessValidator.COMPRESSOR_LIQUID_INLET,
@@ -1117,6 +1119,15 @@ public class Validator {
     issues.addAll(singlePhasePipeIssues(process));
     issues.addAll(temperatureCrossIssues(process));
     issues.addAll(equipmentDutyIssues(process));
+    for (neqsim.process.equipment.ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      String problem = unit instanceof neqsim.process.equipment.pump.Pump && unit.isActive()
+          ? ((neqsim.process.equipment.pump.Pump) unit).getCavitationMessage()
+          : null;
+      if (problem != null) {
+        issues.add(Issue.warning(PUMP_CAVITATION, problem,
+            "Give suctionLiquidHeight and suctionLinePressureDrop when they are known"));
+      }
+    }
     issues.sort(Comparator.comparing(issue -> !"error".equals(issue.severity)));
     return issues;
   }

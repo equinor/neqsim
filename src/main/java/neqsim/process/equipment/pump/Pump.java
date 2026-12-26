@@ -137,6 +137,10 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
   /** Safety factor applied to required NPSH in the cavitation check. */
   private double npshMargin = 1.3; // Safety margin for NPSH (NPSHa should be > npshMargin *
   // NPSHr)
+  /** Height of the liquid level above the pump in m, used for the available NPSH only. */
+  private double suctionLiquidHeight = 0.0;
+  /** Pressure drop in the suction line in bar, used for the available NPSH only. */
+  private double suctionLinePressureDrop = 0.0;
   /** Inlet temperature recorded after the previous run. */
   private double lastInletTemperature = Double.NaN;
   /** Inlet pressure recorded after the previous run. */
@@ -1528,7 +1532,9 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
    * </p>
    *
    * <p>
-   * Formula: NPSHa = (P_suction - P_vapor) / (ρ·g) + v²/(2·g) + z
+   * Formula: NPSHa = (P_suction - P_vapor - dP_line) / (ρ·g) + v²/(2·g) + z, with the liquid height z from
+   * {@link #setSuctionLiquidHeight(double)} and the line loss from {@link #setSuctionLinePressureDrop(double)}. Both
+   * are zero when they are not given.
    * </p>
    *
    * @return NPSHa in meters
@@ -1545,10 +1551,10 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
       // For conservative estimate, assume low velocity contribution
       double velocity = 0.0; // m/s - velocity head contribution typically small
 
-      // NPSH_a = (P_suction - P_vapor)/(ρ·g) + v²/(2·g)
-      // Elevation term (z) is typically handled in the system layout
-      double npsha = (pressureSuction - pressureVapor) / (density * ThermodynamicConstantsInterface.gravity)
-          + (velocity * velocity) / (2.0 * ThermodynamicConstantsInterface.gravity);
+      // NPSH_a = (P_suction - P_vapor)/(ρ·g) + v²/(2·g) + z - suction line loss
+      double npsha = (pressureSuction - pressureVapor - suctionLinePressureDrop * 1.0e5)
+          / (density * ThermodynamicConstantsInterface.gravity)
+          + (velocity * velocity) / (2.0 * ThermodynamicConstantsInterface.gravity) + suctionLiquidHeight;
 
       return npsha;
     } catch (Exception e) {
@@ -1620,6 +1626,79 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
           + String.format("%.2f", npshMargin) + " × NPSHr=" + String.format("%.2f", npshr) + " m");
     }
     return cavitating;
+  }
+
+  /**
+   * Describes a cavitation risk for reports.
+   *
+   * @return message with available and required NPSH, or null when there is no risk or {@code checkNPSH} is off
+   */
+  public String getCavitationMessage() {
+    if (!isCavitating()) {
+      return null;
+    }
+    boolean curve = pumpChart != null && pumpChart.isUsePumpChart() && pumpChart.hasNPSHCurve();
+    return String.format(java.util.Locale.ROOT,
+        "Pump '%s': NPSH available %.1f m, required %.1f m (%s) with margin %.2g. Raise the vessel, cool the liquid or "
+            + "choose another pump.",
+        getName(), getNPSHAvailable(), getNPSHRequired(), curve ? "from the pump curve" : "estimate", npshMargin);
+  }
+
+  /**
+   * Checks whether the inlet liquid starts to boil at a slightly lower pressure.
+   *
+   * @return true when 1 % lower pressure gives gas
+   */
+  public boolean isInletAtBoilingPoint() {
+    SystemInterface liquid = inStream.getThermoSystem().clone();
+    if (liquid.getNumberOfPhases() > 1 && liquid.hasPhaseType("gas")) {
+      return false;
+    }
+    liquid.setPressure(0.99 * liquid.getPressure("bara"), "bara");
+    new ThermodynamicOperations(liquid).TPflash();
+    return liquid.hasPhaseType("gas");
+  }
+
+  /**
+   * Sets the height of the liquid level above the pump, which gives suction head.
+   *
+   * @param height height in m, negative when the level is below the pump
+   */
+  public void setSuctionLiquidHeight(double height) {
+    if (!Double.isFinite(height)) {
+      throw new IllegalArgumentException("suctionLiquidHeight must be a number in m, got " + height);
+    }
+    this.suctionLiquidHeight = height;
+  }
+
+  /**
+   * Gets the height of the liquid level above the pump.
+   *
+   * @return height in m
+   */
+  public double getSuctionLiquidHeight() {
+    return suctionLiquidHeight;
+  }
+
+  /**
+   * Sets the pressure drop in the suction line. It is only used for the available NPSH, not for the pump power.
+   *
+   * @param pressureDrop pressure drop in bar, zero or more
+   */
+  public void setSuctionLinePressureDrop(double pressureDrop) {
+    if (!(pressureDrop >= 0.0) || Double.isInfinite(pressureDrop)) {
+      throw new IllegalArgumentException("suctionLinePressureDrop must be zero or more bar, got " + pressureDrop);
+    }
+    this.suctionLinePressureDrop = pressureDrop;
+  }
+
+  /**
+   * Gets the pressure drop in the suction line.
+   *
+   * @return pressure drop in bar
+   */
+  public double getSuctionLinePressureDrop() {
+    return suctionLinePressureDrop;
   }
 
   /**

@@ -464,6 +464,7 @@ public class JsonProcessBuilder {
       if (ran) {
         warnAboutDrainedRecycles(returnFlows);
         warnAboutGasInPumps(process);
+        warnAboutPumpSuction(process);
       }
       for (StreamTransition transition : transitions) {
         String problem = transition.getMappingError();
@@ -544,6 +545,32 @@ public class JsonProcessBuilder {
       if (gasFraction > toleratedGasFraction) {
         warnings.add("Pump '" + unit.getName() + "' has " + String.format(Locale.ROOT, "%.0f", 100.0 * gasFraction)
             + " vol% gas at the inlet. The pump model is for liquid. Separate the gas first, or use a Compressor.");
+      }
+    }
+  }
+
+  /**
+   * Warn about pumps with too little suction head. Without {@code checkNPSH}, a liquid at its boiling point only gives
+   * a note, because the height of the vessel is normally not in a simple flowsheet.
+   *
+   * @param process solved process
+   */
+  private void warnAboutPumpSuction(ProcessSystem process) {
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (!(unit instanceof Pump) || unit instanceof ESPPump || ((Pump) unit).getInletStream() == null
+          || !((Pump) unit).isActive()) {
+        continue;
+      }
+      Pump pump = (Pump) unit;
+      if (pump.isCheckNPSH()) {
+        String problem = pump.getCavitationMessage();
+        if (problem != null) {
+          warnings.add(problem);
+        }
+      } else if (pump.getSuctionLiquidHeight() <= 0.0 && pump.isInletAtBoilingPoint()) {
+        warnings
+            .add("Pump '" + unit.getName() + "' takes liquid at its boiling point. The suction head must come from the "
+                + "height of the vessel. Give suctionLiquidHeight in m and checkNPSH to check it.");
       }
     }
   }
@@ -2013,6 +2040,10 @@ public class JsonProcessBuilder {
       }
     }
     if (hasCondenser && props.has("refluxRatio")) {
+      if (props.has("condenserTemperature")) {
+        warnings.add("Column '" + name + "': condenserTemperature is not used, because refluxRatio is given. "
+            + "The condenser temperature is then a result, see condenserTemperature_C in the report.");
+      }
       try {
         column.getCondenser().setRefluxRatio(props.get("refluxRatio").getAsDouble());
       } catch (RuntimeException ex) {
