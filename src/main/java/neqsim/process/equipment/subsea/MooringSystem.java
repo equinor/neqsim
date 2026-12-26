@@ -683,8 +683,7 @@ public class MooringSystem extends ProcessEquipmentBaseClass {
       if (force > 0.0) {
         double cosine = toAnchorX / distance;
         designExternalForce += force * cosine;
-        restoringStiffness += line.getStiffness(force) * cosine * cosine
-            + force / distance * (1.0 - cosine * cosine);
+        restoringStiffness += line.getStiffness(force) * cosine * cosine + force / distance * (1.0 - cosine * cosine);
       }
     }
   }

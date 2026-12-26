@@ -182,8 +182,7 @@ final class CatenaryMooringLine {
    * <p>
    * The derivative of the distance is {@code dx/dH = 2 (asinh(z) - z / sqrt(1 + z^2)) / w} with {@code z = c / (2 a)},
    * both with and without line on the seabed. The two terms are almost equal for a tight line, so the first terms of
-   * the series
-   * {@code z^3/3 - 3 z^5/10} are used there.
+   * the series {@code z^3/3 - 3 z^5/10} are used there.
    * </p>
    *
    * @param force horizontal force [kN], above zero
