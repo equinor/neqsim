@@ -7,6 +7,7 @@
 package neqsim.process.equipment.reservoir;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -637,6 +638,33 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
       return volume / 1.0e6;
     }
     return volume;
+  }
+
+  /**
+   * Gets all gas producers.
+   *
+   * @return unmodifiable list of the gas producers, in the order they were added
+   */
+  public List<Well> getGasProducers() {
+    return Collections.unmodifiableList(gasProducer);
+  }
+
+  /**
+   * Gets all oil producers.
+   *
+   * @return unmodifiable list of the oil producers, in the order they were added
+   */
+  public List<Well> getOilProducers() {
+    return Collections.unmodifiableList(oilProducer);
+  }
+
+  /**
+   * Gets all water producers.
+   *
+   * @return unmodifiable list of the water producers, in the order they were added
+   */
+  public List<Well> getWaterProducers() {
+    return Collections.unmodifiableList(waterProducer);
   }
 
   /**
