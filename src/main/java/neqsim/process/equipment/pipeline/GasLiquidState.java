@@ -127,7 +127,7 @@ final class GasLiquidState {
       oilFlow = fluid.getPhase("oil").getFlowRate("m3/sec");
       oilTension = fluid.getInterphaseProperties().getSurfaceTension(fluid.getPhaseNumberOfPhase("oil"),
           fluid.getPhaseNumberOfPhase("gas"));
-      if (oilTension < 1e-6) {
+      if (!(oilTension >= 1e-6)) { // also when it is not a number
         oilTension = 0.02;
       }
       if (!fluid.hasPhaseType("aqueous")) {

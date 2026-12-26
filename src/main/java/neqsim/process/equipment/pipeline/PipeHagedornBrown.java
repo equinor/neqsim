@@ -30,18 +30,19 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * </p>
  *
  * <pre>
- * dP/dz = (rho_m * g + f * rho_m * v_m^2 / (2 * D)) / (1 - rho_m * v_m * v_sg / P)
+ * dP/dz = (rho_m * g + f * rho_n * v_m^2 / (2 * D)) / (1 - rho_m * v_m * v_sg / P)
  * </pre>
  *
  * <p>
- * where rho_m is the mixture density accounting for slip between phases via the empirical liquid holdup correlation.
- * The denominator accounts for the acceleration pressure gradient (kinetic energy changes).
+ * where rho_m is the mixture density accounting for slip between phases via the empirical liquid holdup correlation,
+ * and rho_n is the density without slip. The original method uses rho_n^2 / rho_m in the friction term. The denominator
+ * accounts for the acceleration pressure gradient (kinetic energy changes).
  * </p>
  *
  * <h2>Liquid Holdup Determination</h2>
  * <p>
- * Liquid holdup (H_L) is determined from three dimensionless groups using empirical charts (correlations fitted to
- * Hagedorn-Brown experimental data):
+ * Liquid holdup (H_L) is read from the three charts of Hagedorn and Brown with published polynomials, and with the
+ * Griffith correlation in bubble flow. {@link TubingPerformance} uses the same holdup. The charts use these groups:
  * </p>
  * <ul>
  * <li>Liquid velocity number: N_vL = v_sL * (rho_L / (g * sigma))^0.25</li>
@@ -73,7 +74,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * PipeHagedornBrown tubing = new PipeHagedornBrown("production_tubing", inlet);
  * tubing.setDiameter(0.0762); // 3 inch tubing
  * tubing.setLength(3000.0); // 3000 m TVD
- * tubing.setElevation(-3000.0); // vertical downward (production)
+ * tubing.setElevation(3000.0); // positive = upward (production)
  * tubing.setNumberOfIncrements(30);
  * tubing.run();
  * }</pre>
@@ -243,6 +244,9 @@ public class PipeHagedornBrown extends Pipeline {
       double fGas = calcFrictionFactor(reGas);
       double dpFric = fGas * segLength * rhoG * vGas * vGas / (2.0 * diameter) / 1e5;
       double dpGrav = rhoG * GRAVITY * segElev / 1e5;
+      calculatedHoldup = 0.0;
+      liquidHoldup = calculatedHoldup;
+      mixtureDensity = rhoG;
       return dpFric + dpGrav;
     } else {
       // Single-phase liquid
@@ -253,6 +257,9 @@ public class PipeHagedornBrown extends Pipeline {
       double fLiq = calcFrictionFactor(reLiq);
       double dpFric = fLiq * segLength * rhoL * vLiq * vLiq / (2.0 * diameter) / 1e5;
       double dpGrav = rhoL * GRAVITY * segElev / 1e5;
+      calculatedHoldup = 1.0;
+      liquidHoldup = calculatedHoldup;
+      mixtureDensity = rhoL;
       return dpFric + dpGrav;
     }
 
@@ -267,19 +274,10 @@ public class PipeHagedornBrown extends Pipeline {
 
     double lambdaL = superficialLiquidVelocity / mixtureVelocity; // No-slip liquid fraction
 
-    // Dimensionless groups
-    double fourthRoot = Math.pow(rhoL / (GRAVITY * sigmaL), 0.25);
-    double nVl = superficialLiquidVelocity * fourthRoot;
-    double nVg = superficialGasVelocity * fourthRoot;
-    double nD = diameter * Math.sqrt(rhoL * GRAVITY / sigmaL);
-    double nL = muL * Math.pow(GRAVITY / (rhoL * sigmaL * sigmaL * sigmaL), 0.25);
-
-    // Liquid holdup from Hagedorn-Brown correlation (curve-fit approximation)
-    calculatedHoldup = calcLiquidHoldup(nVl, nVg, nD, nL, lambdaL);
-
-    // Ensure holdup is between no-slip fraction and 1.0
-    calculatedHoldup = Math.max(calculatedHoldup, lambdaL);
-    calculatedHoldup = Math.min(calculatedHoldup, 1.0);
+    // The charts are read in one place, shared with TubingPerformance, so that both give the same holdup. The result is
+    // between the no-slip fraction and one.
+    calculatedHoldup = HagedornBrownHoldup.calculate(superficialLiquidVelocity, superficialGasVelocity, rhoL, muL,
+        sigmaL, diameter, sys.getPressure());
     liquidHoldup = calculatedHoldup;
 
     // Mixture density with slip
@@ -305,101 +303,6 @@ public class PipeHagedornBrown extends Pipeline {
 
     // Pressure drop for segment (bar)
     return dpdzTotal * segLength / 1e5;
-  }
-
-  /**
-   * Calculate liquid holdup using the Hagedorn-Brown empirical correlation.
-   *
-   * <p>
-   * Uses curve-fit approximations to the original Hagedorn-Brown charts. The holdup is determined from a correlation
-   * function of dimensionless velocity, diameter, and viscosity numbers.
-   * </p>
-   *
-   * @param nVl liquid velocity number
-   * @param nVg gas velocity number
-   * @param nD pipe diameter number
-   * @param nL liquid viscosity number
-   * @param lambdaL no-slip liquid fraction
-   * @return predicted liquid holdup (0 to 1)
-   */
-  private double calcLiquidHoldup(double nVl, double nVg, double nD, double nL, double lambdaL) {
-    // Griffith-Wallis bubble flow check: if v_sg < 0.15 m/s, use bubble flow holdup
-    if (superficialGasVelocity < 0.15 && lambdaL > 0.5) {
-      // Bubble flow regime: use Griffith correction
-      double vSlip = 0.244; // m/s (Taylor bubble rise velocity)
-      double hl = 1.0 - 0.5 * (1.0 + mixtureVelocity / vSlip
-          - Math.sqrt(Math.pow(1.0 + mixtureVelocity / vSlip, 2) - 4.0 * superficialGasVelocity / vSlip));
-      return Math.max(lambdaL, Math.min(1.0, hl));
-    }
-
-    // Hagedorn-Brown correlation (curve-fit to charts)
-    // Step 1: Get CNL from liquid viscosity number
-    double cNl = calcCNL(nL);
-
-    // Step 2: Calculate holdup parameter
-    // (NvL * P^0.1 * CNL) / (NvG^0.575 * P_atm^0.1 * ND)
-    double pBara = system.getPressure();
-    double pAtm = 1.01325;
-    double holdupParam = (nVl * Math.pow(pBara, 0.1) * cNl) / (Math.pow(nVg, 0.575) * Math.pow(pAtm, 0.1) * nD + 1e-10);
-
-    // Step 3: Get holdup from correlation curve
-    double hl = calcHoldupFromParam(holdupParam);
-
-    // Step 4: Secondary correction factor psi
-    double secondParam = nVg * Math.pow(nL, 0.38) / Math.pow(nD, 2.14);
-    double psi = calcSecondaryCorrection(secondParam);
-
-    return hl * psi;
-  }
-
-  /**
-   * Calculate CNL coefficient from liquid viscosity number.
-   *
-   * @param nL liquid viscosity number
-   * @return CNL coefficient
-   */
-  private double calcCNL(double nL) {
-    // Curve fit to Hagedorn-Brown CNL chart
-    if (nL <= 0.002) {
-      return 0.0019;
-    } else if (nL <= 0.4) {
-      return 0.0019 + 0.0322 * Math.log10(nL / 0.002) / Math.log10(0.4 / 0.002);
-    } else {
-      return 0.0322 + 0.01 * Math.log10(nL / 0.4);
-    }
-  }
-
-  /**
-   * Calculate liquid holdup from the holdup parameter using curve-fit to chart.
-   *
-   * @param param holdup parameter
-   * @return liquid holdup fraction
-   */
-  private double calcHoldupFromParam(double param) {
-    // Curve-fit approximation to Hagedorn-Brown holdup chart
-    if (param <= 0) {
-      return 0.0;
-    }
-    // Logistic-type fit
-    double logParam = Math.log10(Math.max(param, 1e-10));
-    double hl = -0.10307 + 0.61777 * (logParam + 6.0) / (logParam + 6.0 + 0.5);
-    return Math.max(0.0, Math.min(1.0, hl));
-  }
-
-  /**
-   * Calculate secondary correction factor psi.
-   *
-   * @param param secondary parameter
-   * @return correction factor psi
-   */
-  private double calcSecondaryCorrection(double param) {
-    // psi is close to 1.0 for most conditions
-    if (param < 0.01) {
-      return 1.0;
-    }
-    double logParam = Math.log10(param);
-    double psi = 1.0 + 0.3 * logParam;
-    return Math.max(0.5, Math.min(1.5, psi));
   }
 
   /**
