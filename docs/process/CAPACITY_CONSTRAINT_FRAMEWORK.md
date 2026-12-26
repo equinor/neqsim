@@ -601,6 +601,17 @@ CapacityConstraint speedConstraint = new CapacityConstraint("speed", "RPM", Cons
 | `getConfidence()` | `double` | Evidence-quality score in [0, 1], or `NaN` when unset |
 | `isCurrentValueWithinValidityRange()` | `boolean` | Whether the current value is inside the explicitly assigned range |
 
+> **Other scales:** A ratio to the limit has no meaning for temperatures and for margins that can be zero or negative.
+> Give such a constraint its own scale with `setUtilizationFunction`. The function gets the value and the limit that applies, and must give 1 at the limit. Two built-in groups
+> do this:
+>
+> - Outlet temperature limits of heaters and coolers: the temperature change that is needed to reach the limit, divided
+>   by the change that the unit gives. A cooler from 80 °C to 40 °C with a limit of 50 °C is at 75 %. Outside the limit
+>   it is 100 % plus 1 % for each K.
+> - Surge and stonewall margin of `Compressor`: the smallest allowed margin divided by the margin. Outside the limit it
+>   is 100 % plus the missing margin, so a surge margin of 0 % with a limit of 10 % is 110 %. `isViolated()` tells that
+>   the limit is broken.
+
 > **Minimum constraints:** Set `minValue` and leave `designValue` unset. This makes utilization
 > `minimum/current`, so safe values above the minimum remain below 100%. Setting the same value as
 > both design and minimum changes the direction to `current/design` and is incorrect for minimum
