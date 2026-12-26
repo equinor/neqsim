@@ -5152,14 +5152,16 @@ public class TwoFluidPipe extends Pipeline {
       double slugFriction = Double.NaN;
       if (unit.valid || unit.stratified) {
         double separated = separatedFrictionGradient(sec);
-        double bridging = 0.0;
-        if (unit.valid) {
-          double stratified = calculateStratifiedHoldupOLGA(vsG, vsL, rhoG, rhoL, muG, muL, sec.getSurfaceTension(),
-              diameter, sec.getInclination());
-          bridging = slugBridgingWeight(stratified, sec.getInclination());
-        }
-        slugFriction = bridging > 0.0 && !Double.isFinite(separated) ? unit.frictionGradient
-            : bridging * unit.frictionGradient + (1.0 - bridging) * separated;
+        double stratified = calculateStratifiedHoldupOLGA(vsG, vsL, rhoG, rhoL, muG, muL, sec.getSurfaceTension(),
+            diameter, sec.getInclination());
+        double bridging = slugBridgingWeight(stratified, sec.getInclination());
+        // A layer that can bridge the bore without developed slugs is elongated bubbles or short plugs.
+        // The phases are then mixed on the scale of the pipe, so the mixture friction above applies.
+        double mixture = fTP * rhoMix * vMix * vMix / (2.0 * diameter);
+        double developed = unit.valid ? developedSlugWeight(vMix, sec.getInclination()) : 0.0;
+        double bridged = developed > 0.0 ? developed * unit.frictionGradient + (1.0 - developed) * mixture : mixture;
+        slugFriction = bridging > 0.0 && !Double.isFinite(separated) ? bridged
+            : bridging * bridged + (1.0 - bridging) * separated;
       }
       if (Double.isFinite(slugFriction)) {
         // The slug share was charged the mixture friction above; replace it with the unit value.
@@ -5257,6 +5259,27 @@ public class TwoFluidPipe extends Pipeline {
     double lower = ANNULAR_FILM_BRIDGING_HOLDUP - SLUG_BRIDGING_BAND;
     double weight = (stratifiedHoldup - lower) / (2.0 * SLUG_BRIDGING_BAND);
     return Math.max(0.0, Math.min(1.0, weight));
+  }
+
+  /**
+   * Share of the slug friction that comes from the slug unit, and not from the mixture correlation.
+   *
+   * <p>
+   * On a flat line the unit counts only wall shear below a mixture Froude number of 2.3. For gas and oil that is 35 to
+   * 45 per cent below the correlations of Beggs and Brill, Friedel and Mueller-Steinhagen and Heck, which are made from
+   * measured data. The share follows the front loss of the unit: zero at 2.3 and one from 3.0. On a slope of more than
+   * 2 degrees the unit is used at all rates.
+   * </p>
+   *
+   * @param mixtureVelocity mixture velocity in m/s
+   * @param inclination inclination in radians
+   * @return share between zero and one
+   */
+  private double developedSlugWeight(double mixtureVelocity, double inclination) {
+    double froude = Math.abs(mixtureVelocity) / Math.sqrt(9.81 * diameter);
+    double onset = Math.max(0.0, Math.min(1.0, (froude - 2.3) / 0.7));
+    double slope = Math.min(1.0, Math.abs(Math.sin(inclination)) / 0.035);
+    return Math.max(onset, slope);
   }
 
   /**
