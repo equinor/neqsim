@@ -1645,6 +1645,16 @@ public class ThrottlingValve extends TwoPortEquipment
   }
 
   /**
+   * Tells whether the outlet pressure is calculated from Kv, opening and flow. When it is not, the opening does not
+   * change a steady-state result.
+   *
+   * @return true when the outlet pressure is calculated
+   */
+  public boolean isCalcOutPressure() {
+    return isCalcPressure;
+  }
+
+  /**
    * setIsCalcOutPressure.
    *
    * @param isSetPres a boolean
