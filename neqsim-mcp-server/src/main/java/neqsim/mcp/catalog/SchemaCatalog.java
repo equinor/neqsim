@@ -2833,6 +2833,10 @@ public final class SchemaCatalog {
     properties.put("feedwaterInletTempC", numberProp("Feedwater inlet temperature [C] (deaerator)"));
     properties.put("operatingPressureBara", numberProp("Deaerator operating pressure [bara]"));
     properties.put("refrigerant", stringProp("Refrigerant name, e.g. propane (refrigeration)"));
+    properties.put("compressorEfficiency", numberProp("Isentropic efficiency of the refrigeration compressor 0-1"));
+    properties.put("co2GridFactorKgPerKWh",
+        numberProp("CO2 factor of the electricity [kg/kWh]. Without it, CO2 is not calculated"));
+    properties.put("carbonTaxPerTonne", numberProp("Carbon tax per tonne CO2"));
     properties.put("evaporatorTempC", numberProp("Evaporator temperature [C]"));
     properties.put("condenserTempC", numberProp("Condenser temperature [C]"));
     properties.put("cycleEfficiency", numberProp("Cycle efficiency relative to Carnot 0-1"));

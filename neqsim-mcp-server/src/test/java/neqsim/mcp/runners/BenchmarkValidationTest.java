@@ -280,4 +280,27 @@ class BenchmarkValidationTest {
       assertTrue(trust.has("description"), toolName + " trust must have description");
     }
   }
+
+  /**
+   * Utility input that can not work, or is not used, must be told (NeqSim-Colab issue 742).
+   *
+   * @param fields request after the utility type
+   * @param expected text in the reply
+   */
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+      "refrigeration|'dutyKW':3000,'evaporatorTempC':50,'condenserTempC':40|condenser must be warmer",
+      "refrigeration|'dutyKW':3000,'refrigerant':'xyz'|\"status\":\"error\"",
+      "refrigeration|'dutyKW':3000,'evapTempC':-20|Not used by refrigeration: evapTempC",
+      "refrigeration|'evaporatorTempC':-20|Give 'dutyKW'", "boiler|'dutyKW':13500,'boilerEfficiency':88|0.88",
+      "boiler|'boilerEfficiency':0.88|Give 'dutyKW'",
+      "boiler|'dutyKW':13500,'efficiency':0.7|Not used by boiler: efficiency",
+      "nitrogen|'nitrogenDemandNm3h':1500,'purityPercent':150|78 (air) to 100",
+      "nitrogen|'nitrogenDemandNm3h':1500,'purityPercent':99.999|does not normally give this purity",
+      "nitrogen|'nitrogenDemandNm3h':1500,'co2GridFactorKgPerKWh':0.4|co2_tonne_per_year"})
+  void utilityInputIsChecked(String type, String fields, String expected) {
+    String reply = UtilityDesignRunner.run("{\"utilityType\":\"" + type + "\"," + fields.replace('\'', '"') + "}")
+        .replace("\\u0027", "'");
+    assertTrue(reply.contains(expected), reply);
+  }
 }
