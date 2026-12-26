@@ -874,7 +874,7 @@ NEQSIM_MCP_ADMIN_TOKEN=<secret> \
 NEQSIM_MCP_ALLOWED_ORIGINS=https://copilotstudio.microsoft.com \
 QUARKUS_OIDC_AUTH_SERVER_URL=https://login.microsoftonline.com/<tenant-id>/v2.0 \
 QUARKUS_OIDC_CLIENT_ID=<client-id> \
-java -jar target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar
+java -jar target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar
 ```
 
 Never widen the CORS allowlist to `*` — it is the Origin gate that prevents
@@ -930,7 +930,7 @@ cd neqsim-mcp-server
 > repository using the configured revision, so you can test MCP server changes
 > against unreleased NeqSim core changes without publishing a release.
 
-This produces: `target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar`.
+This produces: `target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar`.
 The runner filename uses the MCP POM's version. Combined core and MCP releases
 use exactly the same version; a separately dispatched MCP release may use a
 higher patch version on the same core major/minor line. Prerelease images do not
@@ -940,7 +940,7 @@ replace the stable `latest` tag.
 
 ```bash
 echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1.0.0"}}}' \
-  | java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dquarkus.profile=stdio -jar target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar 2>/dev/null
+  | java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dquarkus.profile=stdio -jar target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar 2>/dev/null
 ```
 
 **4. Run the comprehensive test suite:**
@@ -952,7 +952,7 @@ python tests/protocol/test_mcp_server.py
 **5. (Optional) Test with MCP Inspector:**
 
 ```bash
-npx @modelcontextprotocol/inspector java -jar target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar
+npx @modelcontextprotocol/inspector java -jar target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar
 ```
 
 ---
@@ -969,7 +969,7 @@ For other clients, use the same config snippets from [Connect to Your LLM](#conn
 replacing the jar path with your local build output:
 
 ```
-target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar
+target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar
 ```
 
 ---

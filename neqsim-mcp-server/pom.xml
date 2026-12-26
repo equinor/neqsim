@@ -6,7 +6,7 @@
 
     <groupId>com.equinor.neqsim</groupId>
     <artifactId>neqsim-mcp-server</artifactId>
-    <version>4.0.0-alpha.1</version>
+    <version>4.0.0-alpha.2</version>
     <name>NeqSim MCP Server</name>
     <description>Model Context Protocol (MCP) server exposing NeqSim thermodynamic calculations and process simulation to LLMs</description>
 
@@ -14,7 +14,7 @@
         <quarkus.version>4.0.2.1</quarkus.version>
         <mcp-server.version>3.0.0.Beta1</mcp-server.version>
         <!-- Keep in sync with ../pom.xml <revision> property until a parent/module build is used. -->
-        <revision>4.0.0-alpha.1</revision>
+        <revision>4.0.0-alpha.2</revision>
         <neqsim.version>${revision}</neqsim.version>
         <maven.compiler.source>21</maven.compiler.source>
         <maven.compiler.target>21</maven.compiler.target>
