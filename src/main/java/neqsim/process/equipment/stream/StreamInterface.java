@@ -228,7 +228,8 @@ public interface StreamInterface extends ProcessEquipmentInterface {
    * @param referenceTemperature reference temperature within the fluid model's validity range
    * @param unit temperature unit, for example "C" or "K"
    * @param returnUnit pressure unit; use an absolute unit such as "bara" or "kPa" for reporting
-   * @return bubble-point pressure in the requested unit; the Stream implementation returns zero on flash exception
+   * @return bubble-point pressure in the requested unit, with free water the pressure where gas forms beside oil and
+   * water; NaN when there is no bubble point
    */
   public double getTVP(double referenceTemperature, String unit, String returnUnit);
 
@@ -237,13 +238,12 @@ public interface StreamInterface extends ProcessEquipmentInterface {
    *
    * <p>
    * Despite the method name, this overload defaults to "VPCR4", not "RVP_ASTM_D6377". It uses the supplied composition
-   * without independent water-saturation addition. A positive value is not a convergence certificate or laboratory
-   * compliance result; verify the corrected volume ratio.
+   * without independent water-saturation addition. It is a model value, not a laboratory result.
    *
    * @param referenceTemperature reference temperature, normally 37.8 degrees Celsius
    * @param unit temperature unit, for example "C" or "K"
    * @param returnUnit pressure unit; use an absolute unit such as "bara" or "kPa" for reporting
-   * @return raw VPCR4 in the requested unit, or zero if standard evaluation throws
+   * @return raw VPCR4 in the requested unit, NaN when it is not found
    * @see #getRVP(double, String, String, String)
    */
   public double getRVP(double referenceTemperature, String unit, String returnUnit);
@@ -262,7 +262,7 @@ public interface StreamInterface extends ProcessEquipmentInterface {
    * @param unit temperature unit, for example "C" or "K"
    * @param returnUnit pressure unit; use an absolute unit such as "bara" or "kPa" for reporting
    * @param rvpMethod legacy method label from Standard_ASTM_D6377.RvpMethod; use its getLabel() value
-   * @return selected result in the requested unit; check validity and convergence before interpretation
+   * @return selected result in the requested unit, NaN when it is not found
    * @see neqsim.standards.oilquality.Standard_ASTM_D6377
    */
   public double getRVP(double referenceTemperature, String unit, String returnUnit, String rvpMethod);
