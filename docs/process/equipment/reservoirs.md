@@ -355,6 +355,11 @@ oilField.getWaterInjector(0).getStream().setFlowRate(6000, "bbl/day");
 oilField.run();
 ```
 
+All wells, also injectors, stop when the reservoir pressure is below the limit. The default is 50 bara. The
+well streams keep their last rate, so check `isLowPressureLimitReached()` before you use them downstream. The
+MCP tool `runReservoir` has the input `lowPressureLimit_bara`. When the limit is reached, the reply has a
+warning, `productionStopped_years`, and a rate of zero in `gasRate_Sm3_day` and `producers`.
+
 ### Integrated Reservoir-Process System
 
 ```java

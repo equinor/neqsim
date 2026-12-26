@@ -1012,8 +1012,8 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
     if (thermoSystem.getPressure("bara") < lowPressureLimit) {
       if (!lowPressureLimitReached) {
         logger.warn(
-            "Reservoir {} pressure {} bara is below the low pressure limit {} bara: production is stopped; "
-                + "lower it with setLowPressureLimit(...) to keep producing",
+            "Reservoir {} pressure {} bara is below the low pressure limit {} bara: production is stopped, and the "
+                + "well streams keep their last rate; lower it with setLowPressureLimit(...) to keep producing",
             getName(), thermoSystem.getPressure("bara"), lowPressureLimit);
       }
       lowPressureLimitReached = true;
@@ -1440,7 +1440,8 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Setter for the field <code>lowPressureLimit</code>.
+   * Sets the reservoir pressure where production and injection stop. The default is 50 bara. The well streams keep
+   * their last rate after the stop, so check {@link #isLowPressureLimitReached()} before they are used downstream.
    *
    * @param value a double
    * @param unit a {@link java.lang.String} object

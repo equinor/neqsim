@@ -1738,6 +1738,8 @@ public final class SchemaCatalog {
         numberProp("Water phase volume at reservoir conditions (m3), requires water. Zero if left out"));
     properties.put("simulationYears", intProp("Years to simulate"));
     properties.put("timeStepDays", intProp("Time step in days"));
+    properties.put("lowPressureLimit_bara",
+        numberProp("Reservoir pressure where all wells stop, default 50. See productionStopped_years in the reply"));
 
     Map<String, Object> producers = new LinkedHashMap<String, Object>();
     producers.put("type", "array");
