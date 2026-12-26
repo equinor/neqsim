@@ -12,7 +12,7 @@ import org.apache.logging.log4j.Logger;
  * </p>
  * <ul>
  * <li>Flooding velocity — Fair correlation (Souders-Brown with tray spacing and FLV correction)</li>
- * <li>Weeping — Sinnott correlation (minimum vapor velocity to prevent liquid weeping)</li>
+ * <li>Weeping of sieve trays — Eduljee correlation as given by Sinnott (minimum hole velocity)</li>
  * <li>Entrainment — Fair entrainment correlation (fractional entrainment vs percent flood)</li>
  * <li>Downcomer backup — Francis weir formula and backup height calculation</li>
  * <li>Pressure drop — dry tray + liquid head + residual head</li>
@@ -33,6 +33,29 @@ public class TrayHydraulicsCalculator implements Serializable {
   private static final long serialVersionUID = 1000;
   /** Logger object for class. */
   private static final Logger logger = LogManager.getLogger(TrayHydraulicsCalculator.class);
+
+  /** Smallest hole diameter for which the weeping correlation is used [mm]. */
+  private static final double MIN_WEEPING_HOLE_DIAMETER_MM = 1.0;
+
+  /** Largest hole diameter for which the weeping correlation is used [mm], where its hole term becomes zero. */
+  private static final double MAX_WEEPING_HOLE_DIAMETER_MM = 25.4;
+
+  /**
+   * Outcome of the weeping check.
+   *
+   * @author NeqSim
+   * @version 1.0
+   */
+  public enum WeepingStatus {
+    /** The hole velocity is above the weep point. */
+    OK,
+    /** The hole velocity is below the weep point. */
+    WEEPING,
+    /** Bubble-cap trays hold the liquid with their risers, so the check is not needed. */
+    NOT_APPLICABLE,
+    /** No correlation is available for the tray type or the input. The tray may weep. */
+    NOT_ASSESSED
+  }
 
   // ======================== Tray geometry inputs ========================
 
@@ -112,11 +135,11 @@ public class TrayHydraulicsCalculator implements Serializable {
   /** Percent of flooding [%]. */
   private double percentFlood = 0.0;
 
-  /** Minimum vapor velocity before weeping [m/s] (sieve trays). */
+  /** Minimum vapor velocity before weeping, net area basis [m/s] (sieve trays). NaN when not assessed. */
   private double minimumVaporVelocity = 0.0;
 
-  /** Weeping check: true if actual velocity is above minimum. */
-  private boolean weepingOk = true;
+  /** Outcome of the weeping check. */
+  private WeepingStatus weepingStatus = WeepingStatus.NOT_ASSESSED;
 
   /** Fractional liquid entrainment (mol liquid/mol vapor). */
   private double entrainment = 0.0;
@@ -151,7 +174,7 @@ public class TrayHydraulicsCalculator implements Serializable {
   /** Tray efficiency (O'Connell). */
   private double trayEfficiency = 0.0;
 
-  /** Turndown ratio (min vapor/design vapor). */
+  /** Actual vapor velocity divided by the velocity at the weep point, NaN when weeping is not assessed. */
   private double turndownRatio = 0.0;
 
   /** F-factor = u_v * sqrt(rho_v) [Pa^0.5]. */
@@ -185,7 +208,6 @@ public class TrayHydraulicsCalculator implements Serializable {
     calculatePressureDrop();
     calculateDowncommerBackup();
     calculateTrayEfficiency();
-    calculateTurndownRatio();
     assessDesign();
   }
 
@@ -322,65 +344,63 @@ public class TrayHydraulicsCalculator implements Serializable {
   }
 
   /**
-   * Check for weeping condition (sieve and valve trays).
+   * Check for weeping, which is liquid that falls through the holes when the vapor velocity is too low.
    *
    * <p>
-   * Uses the Sinnott correlation: minimum vapor velocity through holes to prevent weeping: u_min = [K_w - 0.90 * (25.4
-   * - d_h)] / sqrt(rho_v), where K_w is from the weeping chart.
+   * The correlation is made for sieve trays. Bubble-cap trays do not need the check. Valves close at low load, so the
+   * sieve tray correlation would give a false alarm for them, and the check is reported as not assessed.
    * </p>
    */
   private void calculateWeepingCheck() {
+    double liquidVolFlow = liquidMassFlow / liquidDensity; // m3/s
+    weirCrest = liquidVolFlow / Math.max(calculatedWeirLength, 0.01);
+    turndownRatio = Double.NaN;
+
     if ("bubble-cap".equalsIgnoreCase(trayType)) {
-      // Bubble-cap trays have positive liquid seal — weeping is not a concern
       minimumVaporVelocity = 0.0;
-      weepingOk = true;
+      weepingStatus = WeepingStatus.NOT_APPLICABLE;
+      return;
+    }
+    double minimumHoleVelocity = "sieve".equalsIgnoreCase(trayType) ? calculateMinimumHoleVelocity(liquidVolFlow)
+        : Double.NaN;
+    double netArea = totalArea - downcommerArea;
+    double actualHoleVelocity = vaporMassFlow / vaporDensity / holeArea;
+    if (!(minimumHoleVelocity > 0.0) || !(netArea > 0.0) || !(actualHoleVelocity >= 0.0)) {
+      minimumVaporVelocity = Double.NaN;
+      weepingStatus = WeepingStatus.NOT_ASSESSED;
       return;
     }
 
-    // Weir crest (Francis weir formula): h_ow = 750 * (Q_L / L_w)^(2/3) [mm]
-    double liquidVolFlow = liquidMassFlow / liquidDensity; // m3/s
-    double howMm = 0.0;
-    if (calculatedWeirLength > 0) {
-      howMm = 750.0 * Math.pow(liquidVolFlow / calculatedWeirLength, 2.0 / 3.0);
+    // The same vapor passes the holes and the net area, so the minimum velocity scales with the area ratio
+    minimumVaporVelocity = minimumHoleVelocity * holeArea / netArea;
+    weepingStatus = actualHoleVelocity >= minimumHoleVelocity ? WeepingStatus.OK : WeepingStatus.WEEPING;
+    turndownRatio = actualHoleVelocity / minimumHoleVelocity;
+  }
+
+  /**
+   * Calculate the hole velocity at the weep point of a sieve tray.
+   *
+   * <p>
+   * The Eduljee correlation is u_min = (K2 - 0.90 * (25.4 - d_h)) / sqrt(rho_v), with the hole diameter d_h in mm.
+   * Sinnott gives K2 in a chart as a function of the clear liquid depth, which is weir height plus weir crest. The fit
+   * K2 = 24 + 0.75 * sqrt(depth in mm) gives 29.3 at 50 mm, 30.4 at 72 mm and 31.5 at 100 mm. A deeper liquid needs a
+   * higher vapor velocity.
+   * </p>
+   *
+   * @param liquidVolumeFlow liquid flow over the weir [m3/s]
+   * @return minimum hole velocity [m/s], or NaN when the input is outside the range of the correlation
+   */
+  private double calculateMinimumHoleVelocity(double liquidVolumeFlow) {
+    boolean holeDiameterInRange = holeDiameter >= MIN_WEEPING_HOLE_DIAMETER_MM
+        && holeDiameter <= MAX_WEEPING_HOLE_DIAMETER_MM;
+    if (!holeDiameterInRange || !(vaporDensity > 0.0) || !(calculatedWeirLength > 0.0)) {
+      return Double.NaN;
     }
-    weirCrest = liquidVolFlow / Math.max(calculatedWeirLength, 0.01);
-
-    // hw + how in mm
-    double hwPlusHow = weirHeight * 1000.0 + howMm;
-
-    // K_w from Sinnott weeping chart (simplified fit)
-    // For hw+how = 5-100 mm, K_w ≈ 7 + 0.27 * (hw+how)^0.5
-    double kw;
-    if (hwPlusHow < 5.0) {
-      kw = 7.0;
-    } else {
-      kw = 7.0 + 0.27 * Math.sqrt(hwPlusHow);
-    }
-
-    // Minimum hole velocity
-    double dhMm = holeDiameter;
-    double numerator = kw - 0.90 * (25.4 - dhMm);
-    if (numerator < 0) {
-      numerator = 0.5; // Minimum fallback
-    }
-    double uMinHole = numerator / Math.sqrt(Math.max(vaporDensity, 0.01));
-
-    // Actual hole velocity
-    double actualHoleVelocity = 0.0;
-    if (holeArea > 0 && vaporDensity > 0) {
-      actualHoleVelocity = (vaporMassFlow / vaporDensity) / holeArea;
-    }
-
-    // Convert minimum to net area basis for comparison
-    if (holeArea > 0) {
-      double netArea = totalArea - downcommerArea;
-      minimumVaporVelocity = uMinHole * holeArea / netArea;
-    } else {
-      minimumVaporVelocity = 0.0;
-    }
-
-    weepingOk = actualHoleVelocity >= uMinHole;
-    turndownRatio = (uMinHole > 0) ? actualHoleVelocity / uMinHole : 1.0;
+    // Weir crest from the Francis weir formula [mm]
+    double weirCrestMm = 750.0 * Math.pow(liquidVolumeFlow / calculatedWeirLength, 2.0 / 3.0);
+    double liquidDepthMm = weirHeight * 1000.0 + weirCrestMm;
+    double chartConstant = 24.0 + 0.75 * Math.sqrt(liquidDepthMm);
+    return (chartConstant - 0.90 * (MAX_WEEPING_HOLE_DIAMETER_MM - holeDiameter)) / Math.sqrt(vaporDensity);
   }
 
   /**
@@ -556,23 +576,23 @@ public class TrayHydraulicsCalculator implements Serializable {
   }
 
   /**
-   * Calculate turndown ratio.
-   */
-  private void calculateTurndownRatio() {
-    if (actualVaporVelocity > 0 && minimumVaporVelocity > 0) {
-      turndownRatio = actualVaporVelocity / minimumVaporVelocity;
-    }
-  }
-
-  /**
    * Assess overall design feasibility.
+   *
+   * <p>
+   * A sieve tray must pass the weeping check. A valve tray can not be checked for weeping here, so the verdict covers
+   * only the other checks, and {@link #getWeepingStatus()} tells that weeping is open.
+   * </p>
    */
   private void assessDesign() {
-    designOk = weepingOk && entrainmentOk && downcommerBackupOk && percentFlood >= 50.0 && percentFlood <= 85.0;
+    boolean weepingAccepted = weepingStatus != WeepingStatus.WEEPING
+        && !(weepingStatus == WeepingStatus.NOT_ASSESSED && "sieve".equalsIgnoreCase(trayType));
+    designOk = weepingAccepted && entrainmentOk && downcommerBackupOk && percentFlood >= 50.0 && percentFlood <= 85.0;
     if (!designOk) {
       StringBuilder sb = new StringBuilder("Tray hydraulics issues: ");
-      if (!weepingOk) {
+      if (weepingStatus == WeepingStatus.WEEPING) {
         sb.append("[WEEPING: vapor velocity below minimum] ");
+      } else if (weepingStatus == WeepingStatus.NOT_ASSESSED) {
+        sb.append("[WEEPING: not assessed for this tray type or input] ");
       }
       if (!entrainmentOk) {
         sb.append("[ENTRAINMENT: > 10%, tray spacing or diameter too small] ");
@@ -863,7 +883,7 @@ public class TrayHydraulicsCalculator implements Serializable {
   /**
    * Get minimum vapor velocity to prevent weeping [m/s].
    *
-   * @return minimum velocity based on net area
+   * @return minimum velocity based on net area, 0 for bubble-cap trays, or NaN when weeping is not assessed
    */
   public double getMinimumVaporVelocity() {
     return minimumVaporVelocity;
@@ -872,10 +892,20 @@ public class TrayHydraulicsCalculator implements Serializable {
   /**
    * Check if tray is above the weeping point.
    *
-   * @return true if no weeping
+   * @return true if the check is passed or not needed, false if the tray weeps or the check could not be made. Use
+   *         {@link #getWeepingStatus()} to see the difference
    */
   public boolean isWeepingOk() {
-    return weepingOk;
+    return weepingStatus == WeepingStatus.OK || weepingStatus == WeepingStatus.NOT_APPLICABLE;
+  }
+
+  /**
+   * Get the outcome of the weeping check.
+   *
+   * @return weeping status
+   */
+  public WeepingStatus getWeepingStatus() {
+    return weepingStatus;
   }
 
   /**
@@ -987,9 +1017,9 @@ public class TrayHydraulicsCalculator implements Serializable {
   }
 
   /**
-   * Get the turndown ratio (min velocity / actual velocity).
+   * Get the turndown ratio (actual vapor velocity / velocity at the weep point).
    *
-   * @return turndown ratio
+   * @return turndown ratio, or NaN when there is no weep point
    */
   public double getTurndownRatio() {
     return turndownRatio;

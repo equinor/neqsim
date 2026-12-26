@@ -1,6 +1,10 @@
 package neqsim.process.equipment.distillation.internals;
 
 import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -12,15 +16,21 @@ import org.apache.logging.log4j.Logger;
  * </p>
  * <ul>
  * <li>Flooding velocity — Eckert generalized correlation (GPDC chart)</li>
- * <li>Pressure drop — Leva correlation for wet packing</li>
- * <li>HETP — Onda correlation for mass transfer coefficients, then HETP from HTU</li>
+ * <li>Pressure drop — Robbins correlation, limited to the Kister and Gill pressure drop at flooding</li>
+ * <li>HETP of random packing — Onda correlation for mass transfer coefficients, then HETP from HTU</li>
+ * <li>HETP of structured packing — Kister rule of thumb, because Onda was made for random packing</li>
  * <li>Liquid distribution — minimum wetting rate check</li>
  * <li>Loading/flooding transition</li>
  * </ul>
  *
  * <p>
- * References: Eckert, J.S. Chem. Eng. Prog. (1970); Leva, M. Chem. Eng. Prog. (1954); Onda, K. J. Chem. Eng. Japan
- * (1968); Kister, H.Z. "Distillation Design" (1992); Billet, R. "Packed Towers" (1995).
+ * References: Eckert, J.S. Chem. Eng. Prog. (1970); Robbins, L.A. Chem. Eng. Prog. 87 (May 1991); Kister, H.Z. and
+ * Gill, D.R. Chem. Eng. Prog. 87 (February 1991); Onda, K. J. Chem. Eng. Japan (1968); Kister, H.Z. "Distillation
+ * Design" (1992).
+ * </p>
+ *
+ * <p>
+ * Results that are estimated, limited or outside the range of a correlation are listed by {@link #getWarnings()}.
  * </p>
  *
  * @author NeqSim
@@ -31,6 +41,33 @@ public class PackingHydraulicsCalculator implements Serializable {
   private static final long serialVersionUID = 1000;
   /** Logger object for class. */
   private static final Logger logger = LogManager.getLogger(PackingHydraulicsCalculator.class);
+
+  /** Gravitational acceleration [m/s2]. */
+  private static final double GRAVITY = 9.81;
+
+  /** Factor from kg/(m2.s) to lb/(h.ft2), the mass velocity unit of the Robbins correlation. */
+  private static final double KG_M2S_TO_LB_HFT2 = 737.33812;
+
+  /** Factor from kg/m3 to lb/ft3. */
+  private static final double KG_M3_TO_LB_FT3 = 0.062427961;
+
+  /** Factor from inches of water per foot of packing to Pa/m. */
+  private static final double IN_H2O_PER_FT_TO_PA_PER_M = 817.22083;
+
+  /** Feet per metre, used to convert a packing factor from 1/m to 1/ft. */
+  private static final double FEET_PER_METRE = 3.28084;
+
+  /** Highest Robbins liquid loading factor [lb/(h.ft2)] for which the correlation is recommended. */
+  private static final double ROBBINS_MAX_LIQUID_LOADING = 20000.0;
+
+  /** Ratio between calculated HETP and rule of thumb above which a warning is given. */
+  private static final double HETP_WARNING_RATIO = 2.0;
+
+  /** Basis text for HETP from the Onda mass transfer coefficients. */
+  private static final String HETP_BASIS_ONDA = "Onda (1968) mass transfer";
+
+  /** Basis text for HETP from a rule of thumb. */
+  private static final String HETP_BASIS_RULE_OF_THUMB = "rule of thumb";
 
   // ======================== Packing specification ========================
 
@@ -118,10 +155,10 @@ public class PackingHydraulicsCalculator implements Serializable {
   /** Total pressure drop [Pa]. */
   private double totalPressureDrop = 0.0;
 
-  /** Gas-phase mass transfer coefficient [mol/(m2.s.Pa)] or [1/s]. */
+  /** Volumetric gas-phase mass transfer coefficient kG*aw [1/s]. */
   private double kGa = 0.0;
 
-  /** Liquid-phase mass transfer coefficient [m/s]. */
+  /** Volumetric liquid-phase mass transfer coefficient kL*aw [1/s]. */
   private double kLa = 0.0;
 
   /** Wetted specific area [m2/m3]. */
@@ -138,6 +175,21 @@ public class PackingHydraulicsCalculator implements Serializable {
 
   /** HETP — Height Equivalent to a Theoretical Plate [m]. */
   private double hetp = 0.0;
+
+  /** HETP from the Onda mass transfer coefficients [m], NaN when it can not be calculated. */
+  private double massTransferHetp = Double.NaN;
+
+  /** HETP from the rule of thumb for the packing category [m]. */
+  private double ruleOfThumbHetp = 0.0;
+
+  /** Method behind the reported HETP. */
+  private String hetpBasis = "";
+
+  /** Warnings from the last calculation. */
+  private List<String> warnings = new ArrayList<String>();
+
+  /** Warnings about the input, given by the class that filled in the operating conditions. */
+  private List<String> inputWarnings = new ArrayList<String>();
 
   /** Number of theoretical stages in packed height. */
   private double numberOfTheoreticalStages = 0.0;
@@ -172,6 +224,7 @@ public class PackingHydraulicsCalculator implements Serializable {
    * </p>
    */
   public void calculate() {
+    resetResults();
     calculateFloodingVelocity();
     calculateActualVelocity();
     calculatePressureDrop();
@@ -179,6 +232,46 @@ public class PackingHydraulicsCalculator implements Serializable {
     calculateHETP();
     calculateWettingCheck();
     assessDesign();
+  }
+
+  /**
+   * Clear the results of an earlier calculation, so that a calculator that is used again never reports old numbers.
+   */
+  private void resetResults() {
+    warnings = new ArrayList<String>(inputWarnings);
+    percentFlood = 0.0;
+    fsFactor = 0.0;
+    actualLiquidVelocity = 0.0;
+    kGa = 0.0;
+    kLa = 0.0;
+    wettedArea = 0.0;
+    htuG = 0.0;
+    htuL = 0.0;
+    htuOG = 0.0;
+    massTransferHetp = Double.NaN;
+  }
+
+  /**
+   * Add a warning to the result.
+   *
+   * <p>
+   * The log only gets it at debug level, because iterative columns rate the packing many times in one solve.
+   * </p>
+   *
+   * @param message warning text
+   */
+  private void warn(String message) {
+    warnings.add(message);
+    logger.debug("{}: {}", packingName, message);
+  }
+
+  /**
+   * Add a warning about the input that is repeated in the result of every calculation.
+   *
+   * @param message warning text
+   */
+  void addInputWarning(String message) {
+    inputWarnings.add(message);
   }
 
   /**
@@ -209,8 +302,7 @@ public class PackingHydraulicsCalculator implements Serializable {
     double yFlood = Math.pow(10.0, logYflood);
 
     // Solve for u_v_flood from Y
-    double g = 9.81;
-    double rhoFactor = vaporDensity / (g * (liquidDensity - vaporDensity));
+    double rhoFactor = vaporDensity / (GRAVITY * (liquidDensity - vaporDensity));
     double muFactor = Math.pow(liquidViscosity / 0.001, 0.1); // Reference: water viscosity
 
     double uFloodSq = yFlood / (packingFactor * rhoFactor * muFactor);
@@ -238,43 +330,81 @@ public class PackingHydraulicsCalculator implements Serializable {
   }
 
   /**
-   * Calculate pressure drop using the Leva correlation for irrigated packing.
+   * Calculate the pressure drop of the irrigated packing.
    *
    * <p>
-   * Uses the dry packing Ergun-type equation with a Leva wet correction factor that increases with liquid loading.
+   * The Robbins correlation is used up to the point where it reaches the pressure drop at flooding of Kister and Gill.
+   * A bed can not hold more than that before it floods, and Robbins rises with the eighth power of the gas rate there.
+   * The limit is therefore the better estimate close to flooding. A warning tells when it is used.
    * </p>
    */
   private void calculatePressureDrop() {
-
-    // Dry packing pressure drop (Ergun equation adapted for packing):
-    // dP/dz = (a1 * Fp * rho_v * uv^2 / epsilon^3) * (1 + a2 * (uL/uV))
-    double a1 = 1.0; // Empirical coefficient
-
-    // Simplified Leva approach: dP/dz_wet = dP/dz_dry * 10^(C * L)
-    // where L is liquid mass rate per unit area [kg/(m2.s)]
     double columnArea = Math.PI / 4.0 * columnDiameter * columnDiameter;
-    double liquidLoading = (columnArea > 0) ? liquidMassFlow / columnArea : 0.0;
+    double robbins = calculateRobbinsPressureDrop(vaporMassFlow / columnArea, liquidMassFlow / columnArea);
+    double atFlooding = calculateFloodingPressureDrop();
 
-    // Dry pressure drop per meter
-    double dryDp = a1 * packingFactor * vaporDensity * actualVelocity * actualVelocity / Math.pow(voidFraction, 3)
-        * 0.01; // Pa/m, empirical scale
-
-    // Wet correction factor (Leva): increases exponentially with liquid loading
-    double levaC = 0.015; // Typical for metal packing
-    if ("structured".equalsIgnoreCase(packingCategory)) {
-      levaC = 0.010; // Lower for structured packing
+    if (percentFlood > 100.0) {
+      pressureDropPerMeter = atFlooding;
+      warn(String.format(Locale.ROOT,
+          "The bed is flooded (%.0f %% of flooding). The pressure drop %.0f Pa/m is for the flooding point and too low",
+          percentFlood, atFlooding));
+    } else if (robbins > atFlooding) {
+      pressureDropPerMeter = atFlooding;
+      warn(String.format(Locale.ROOT,
+          "The Robbins pressure drop %.0f Pa/m is above the value at flooding, so %.0f Pa/m is used (Kister and Gill)",
+          robbins, atFlooding));
+    } else {
+      pressureDropPerMeter = robbins;
     }
-    double wetFactor = Math.pow(10.0, levaC * liquidLoading);
-
-    pressureDropPerMeter = dryDp * wetFactor;
-
-    // Clamp to reasonable range (100-3000 Pa/m for normal operation)
-    pressureDropPerMeter = Math.max(pressureDropPerMeter, 0.0);
-    if (pressureDropPerMeter > 3000.0) {
-      logger.warn("Packing pressure drop exceeds 3000 Pa/m — likely at or above flooding");
-    }
-
     totalPressureDrop = pressureDropPerMeter * packedHeight;
+  }
+
+  /**
+   * Calculate the pressure drop with the correlation of Robbins (1991).
+   *
+   * <p>
+   * With the loading factors Gf = G (0.075 / rhoV)^0.5 (Fpd / 20)^0.5 and Lf = L (62.4 / rhoL) (Fpd / 20)^0.5 muL^0.1
+   * the pressure drop in inches of water per foot of packing is dP = x + 0.4 (Lf / 20000)^0.1 x^4, where x = 7.4e-8
+   * Gf^2 10^(2.7e-5 Lf). The first term is the pressure drop of the gas through the wetted bed. The second term is the
+   * extra pressure drop from the liquid that the gas holds back when the bed gets close to flooding.
+   * </p>
+   *
+   * <p>
+   * The correlation has its own US units: mass velocities in lb/(h.ft2), densities in lb/ft3, viscosity in cP and the
+   * packing factor in 1/ft. The packing factor of the flooding correlation is used for the dry packing factor Fpd.
+   * </p>
+   *
+   * @param vaporMassVelocity vapor mass velocity based on the empty column [kg/(m2.s)]
+   * @param liquidMassVelocity liquid mass velocity based on the empty column [kg/(m2.s)]
+   * @return pressure drop [Pa/m]
+   */
+  private double calculateRobbinsPressureDrop(double vaporMassVelocity, double liquidMassVelocity) {
+    double packingTerm = Math.sqrt(packingFactor / FEET_PER_METRE / 20.0);
+    double gasLoading = vaporMassVelocity * KG_M2S_TO_LB_HFT2 * Math.sqrt(0.075 / (vaporDensity * KG_M3_TO_LB_FT3))
+        * packingTerm;
+    double liquidLoading = liquidMassVelocity * KG_M2S_TO_LB_HFT2 * 62.4 / (liquidDensity * KG_M3_TO_LB_FT3)
+        * packingTerm * Math.pow(liquidViscosity * 1000.0, 0.1);
+    if (liquidLoading > ROBBINS_MAX_LIQUID_LOADING) {
+      warn("The liquid load is above the range of the Robbins correlation, so the pressure drop is uncertain");
+    }
+    double wettedBedTerm = 7.4e-8 * gasLoading * gasLoading * Math.pow(10.0, 2.7e-5 * liquidLoading);
+    double liquidHoldupTerm = 0.4 * Math.pow(liquidLoading / 20000.0, 0.1) * Math.pow(wettedBedTerm, 4.0);
+    return (wettedBedTerm + liquidHoldupTerm) * IN_H2O_PER_FT_TO_PA_PER_M;
+  }
+
+  /**
+   * Calculate the pressure drop at flooding with the correlation of Kister and Gill (1991).
+   *
+   * <p>
+   * The pressure drop at flooding is 0.12 Fp^0.7 inches of water per foot, with the packing factor Fp in 1/ft. It is
+   * constant, 2 inches of water per foot, for small packings with a packing factor above 60 1/ft.
+   * </p>
+   *
+   * @return pressure drop at flooding [Pa/m]
+   */
+  private double calculateFloodingPressureDrop() {
+    double inchesOfWaterPerFoot = Math.min(0.12 * Math.pow(packingFactor / FEET_PER_METRE, 0.7), 2.0);
+    return inchesOfWaterPerFoot * IN_H2O_PER_FT_TO_PA_PER_M;
   }
 
   /**
@@ -282,11 +412,10 @@ public class PackingHydraulicsCalculator implements Serializable {
    *
    * <p>
    * The Onda correlation (1968) predicts gas and liquid phase mass transfer coefficients and the effective wetted area
-   * for random and structured packings.
+   * for random packings. For structured packing the coefficients are a rough estimate, based on the hydraulic diameter.
    * </p>
    */
   private void calculateMassTransfer() {
-    double g = 9.81;
     double columnArea = Math.PI / 4.0 * columnDiameter * columnDiameter;
     if (columnArea <= 0) {
       return;
@@ -306,7 +435,7 @@ public class PackingHydraulicsCalculator implements Serializable {
     // aw/a = 1 - exp(-1.45 * (sigma_c/sigma)^0.75 * (uL*a*rhoL/(muL*g))^0.1
     // * (uL^2*a/g)^(-0.05) * (uL^2*rhoL/(sigma*a))^0.2)
     double reL = uL * liquidDensity / (liquidViscosity * specificSurfaceArea); // Modified Re_L
-    double frL = uL * uL * specificSurfaceArea / g;
+    double frL = uL * uL * specificSurfaceArea / GRAVITY;
     double weL = uL * uL * liquidDensity / (surfaceTension * specificSurfaceArea);
     double sigmaRatio = criticalSurfaceTension / surfaceTension;
 
@@ -318,15 +447,17 @@ public class PackingHydraulicsCalculator implements Serializable {
     wettedArea = awRatio * specificSurfaceArea;
 
     // === Gas-phase mass transfer coefficient (Onda) ===
-    // kG * (a * dp)^2 / D_G = C * (G_V/(a*mu_V))^0.7 * (mu_V/(rho_V*D_G))^(1/3) * (a*dp)^(-2)
-    // Simplified for engineering use:
+    // kG / (a * D_G) = C * (G_V / (a * mu_V))^0.7 * (mu_V / (rho_V * D_G))^(1/3) * (a * dp)^(-2)
+    // where kG is a velocity [m/s]. Multiplied by the wetted area it becomes kG*aw [1/s].
     double reV = gV / (specificSurfaceArea * vaporViscosity);
     double scV = vaporViscosity / (vaporDensity * vaporDiffusivity);
     double dp = getEffectivePackingDiameter();
 
-    // kG*a = C * (a * D_G / dp^2) * Re_V^0.7 * Sc_V^(1/3)
-    double cKg = 5.23; // Onda constant for metal packing
-    kGa = cKg * (specificSurfaceArea * vaporDiffusivity / (dp * dp)) * Math.pow(reV, 0.7) * Math.pow(scV, 1.0 / 3.0);
+    // Onda found a lower constant for packings of 15 mm and smaller
+    double ondaConstant = dp > 0.015 ? 5.23 : 2.0;
+    double gasFilmCoefficient = ondaConstant * vaporDiffusivity / (specificSurfaceArea * dp * dp) * Math.pow(reV, 0.7)
+        * Math.pow(scV, 1.0 / 3.0);
+    kGa = gasFilmCoefficient * wettedArea;
 
     // === Liquid-phase mass transfer coefficient (Onda) ===
     // kL * (rho_L / (mu_L * g))^(1/3) = 0.0051 * (L/(aw*mu_L))^(2/3) * (mu_L/(rho_L*D_L))^(-1/2) *
@@ -334,72 +465,82 @@ public class PackingHydraulicsCalculator implements Serializable {
     double reL2 = gL / (wettedArea * liquidViscosity);
     double scL = liquidViscosity / (liquidDensity * liquidDiffusivity);
 
-    double lhsFactor = Math.pow(liquidDensity / (liquidViscosity * g), 1.0 / 3.0);
+    double lhsFactor = Math.pow(liquidDensity / (liquidViscosity * GRAVITY), 1.0 / 3.0);
     kLa = 0.0051 * Math.pow(reL2, 2.0 / 3.0) * Math.pow(scL, -0.5) * Math.pow(specificSurfaceArea * dp, 0.4)
         / lhsFactor;
     kLa = kLa * wettedArea; // volumetric coefficient [1/s]
   }
 
   /**
-   * Calculate HETP from mass transfer coefficients.
+   * Calculate HETP and the number of theoretical stages.
    *
    * <p>
-   * Uses the two-resistance model: 1/KOG = 1/kG + m/kL, then HTU_OG = G/(KOG * a * P), and HETP = HTU_OG * ln(lambda) /
-   * (lambda - 1), where lambda = m * G_m / L_m is the stripping factor.
+   * Random packing gets the HETP from the Onda mass transfer coefficients. Structured packing gets the rule of thumb,
+   * because Onda has no data for it and gives a too low HETP. Both values are kept, and a warning tells when they
+   * differ by more than a factor of two. The result is never cut to the rule of thumb.
    * </p>
    */
   private void calculateHETP() {
-    double columnArea = Math.PI / 4.0 * columnDiameter * columnDiameter;
-    if (columnArea <= 0 || vaporDensity <= 0 || liquidDensity <= 0) {
-      hetp = estimateHETP();
-      numberOfTheoreticalStages = (hetp > 0) ? packedHeight / hetp : 0;
-      return;
-    }
+    ruleOfThumbHetp = estimateHETP();
+    massTransferHetp = calculateMassTransferHetp();
 
-    double gV = (columnArea > 0) ? vaporMassFlow / columnArea : 0;
-    double gL = (columnArea > 0) ? liquidMassFlow / columnArea : 0;
-
-    if (kGa <= 0 || kLa <= 0 || gV <= 0 || gL <= 0) {
-      hetp = estimateHETP();
-      numberOfTheoreticalStages = (hetp > 0) ? packedHeight / hetp : 0;
-      return;
-    }
-
-    // HTU_G = G_V / (kG * a * rho_V)
-    htuG = gV / (kGa * vaporDensity);
-
-    // HTU_L = L_V / (kL * a * rho_L)
-    htuL = gL / kLa;
-
-    // Stripping factor lambda = m * V_m / L_m (approximate m ≈ 1 for middle of column)
-    // Use a typical stripping factor of ~1.0 for distillation
-    double lambda = 1.0;
-
-    // HTU_OG = HTU_G + (1/lambda) * HTU_L
-    htuOG = htuG + (1.0 / lambda) * htuL;
-
-    // HETP = HTU_OG * ln(lambda) / (lambda - 1)
-    // For lambda close to 1.0: HETP ≈ HTU_OG (limit of the formula)
-    if (Math.abs(lambda - 1.0) < 0.01) {
-      hetp = htuOG;
+    boolean massTransferAvailable = massTransferHetp > 0.0 && !Double.isInfinite(massTransferHetp);
+    if ("structured".equalsIgnoreCase(packingCategory)) {
+      hetp = ruleOfThumbHetp;
+      hetpBasis = HETP_BASIS_RULE_OF_THUMB;
+    } else if (massTransferAvailable) {
+      hetp = massTransferHetp;
+      hetpBasis = HETP_BASIS_ONDA;
+      warnWhenHetpDiffersFromRuleOfThumb();
     } else {
-      hetp = htuOG * Math.log(lambda) / (lambda - 1.0);
+      hetp = ruleOfThumbHetp;
+      hetpBasis = HETP_BASIS_RULE_OF_THUMB;
+      warn("HETP is a rule of thumb, because the flows or properties for mass transfer are not positive");
     }
-
-    // Clamp HETP to reasonable range
-    hetp = Math.max(hetp, 0.1);
-
-    // Apply empirical bounds by packing type
-    double maxHetp = estimateHETP() * 2.0;
-    if (hetp > maxHetp) {
-      hetp = maxHetp;
-    }
-
-    numberOfTheoreticalStages = (hetp > 0) ? packedHeight / hetp : 0;
+    numberOfTheoreticalStages = packedHeight / hetp;
   }
 
   /**
-   * Estimate HETP from empirical rules of thumb when mass transfer calculation is not feasible.
+   * Calculate HETP from the heights of the gas and liquid transfer units.
+   *
+   * <p>
+   * The two film resistances are in series, so HTU_OG = HTU_G + lambda * HTU_L, and HETP = HTU_OG * ln(lambda) /
+   * (lambda - 1). The stripping factor lambda = m * G / L is close to 1 on average in a distillation column. For
+   * lambda = 1 the last factor is 1, and HETP = HTU_G + HTU_L.
+   * </p>
+   *
+   * @return HETP [m], or NaN when flows or coefficients are not positive
+   */
+  private double calculateMassTransferHetp() {
+    double columnArea = Math.PI / 4.0 * columnDiameter * columnDiameter;
+    if (!(kGa > 0.0 && kLa > 0.0)) {
+      return Double.NaN;
+    }
+    // Height of a transfer unit = superficial velocity [m/s] / volumetric coefficient [1/s]
+    htuG = vaporMassFlow / columnArea / vaporDensity / kGa;
+    htuL = liquidMassFlow / columnArea / liquidDensity / kLa;
+    htuOG = htuG + htuL;
+    return htuOG;
+  }
+
+  /**
+   * Warn when the calculated HETP and the rule of thumb disagree by more than a factor of two.
+   */
+  private void warnWhenHetpDiffersFromRuleOfThumb() {
+    double ratio = Math.max(massTransferHetp / ruleOfThumbHetp, ruleOfThumbHetp / massTransferHetp);
+    if (ratio > HETP_WARNING_RATIO) {
+      warn(String.format(Locale.ROOT,
+          "HETP is %.2f m from Onda and %.2f m from the rule of thumb. Check it with supplier data", massTransferHetp,
+          ruleOfThumbHetp));
+    }
+  }
+
+  /**
+   * Estimate HETP from empirical rules of thumb.
+   *
+   * <p>
+   * The rules are for organic liquids with a low surface tension. Water-rich liquids can need a clearly higher bed.
+   * </p>
    *
    * @return estimated HETP [m]
    */
@@ -887,12 +1028,48 @@ public class PackingHydraulicsCalculator implements Serializable {
   }
 
   /**
-   * Get HETP [m].
+   * Get HETP [m]. {@link #getHetpBasis()} tells which method it comes from.
    *
    * @return height equivalent to a theoretical plate
    */
   public double getHETP() {
     return hetp;
+  }
+
+  /**
+   * Get HETP from the Onda mass transfer coefficients [m]. For structured packing this is only a rough lower estimate.
+   *
+   * @return HETP from mass transfer, or NaN when it could not be calculated
+   */
+  public double getMassTransferHETP() {
+    return massTransferHetp;
+  }
+
+  /**
+   * Get HETP from the rule of thumb for the packing category [m].
+   *
+   * @return HETP from the rule of thumb
+   */
+  public double getRuleOfThumbHETP() {
+    return ruleOfThumbHetp;
+  }
+
+  /**
+   * Get the method behind the value from {@link #getHETP()}.
+   *
+   * @return "Onda (1968) mass transfer" or "rule of thumb"
+   */
+  public String getHetpBasis() {
+    return hetpBasis;
+  }
+
+  /**
+   * Get warnings from the last calculation, for example a limited pressure drop or an estimated HETP.
+   *
+   * @return unmodifiable list of warnings, empty when there are none
+   */
+  public List<String> getWarnings() {
+    return Collections.unmodifiableList(warnings);
   }
 
   /**
