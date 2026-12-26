@@ -289,6 +289,15 @@ public class CompressorAntiSurgeApplication implements Serializable {
         "Add at least one compressor stage"));
     for (StageApplication stage : stages) {
       checks.add(checkStage(stage));
+      StageScanInput point = operatingPoint(stage);
+      if (stage.hasMeasuredOrDesignBasis() && point.getInletFlow() > 0.0 && point.getSurgeFlow() > 1.0e-6) {
+        checks.add(checkSurgeMargin(stage));
+      } else {
+        checks.add(new CommissioningCheck("Operating basis " + stage.getName(), CheckStatus.WARN,
+            stage.hasMeasuredOrDesignBasis() ? "The inlet flow or the surge flow is missing"
+                : "No compressor and no design basis are given, so default flows are used",
+            "Bind a compressor or give the design basis"));
+      }
       checks.add(checkRecycleSizing(stage));
       checks.add(checkValveStroke(stage));
       checks.add(checkTransmitters(stage));
@@ -517,6 +526,12 @@ public class CompressorAntiSurgeApplication implements Serializable {
     }
     DualRecycleValveCommand split = supervisor.splitDualRecycleCommand(totalDemand, input.getMargin(),
         input.getMarginRate());
+    TopologyBinding binding = stage.getTopologyBinding();
+    if (binding != null && binding.hasOnlyOneRecycleValve()) {
+      // The demand goes to the valve that exists.
+      split = binding.hotRecycleValve == null ? new DualRecycleValveCommand(0.0, totalDemand)
+          : new DualRecycleValveCommand(totalDemand, 0.0);
+    }
     RecycleSizingResult sizing = AdvancedAntiSurgeControlSystem.sizeRecycleSystem(input.getInletFlow(),
         input.getSurgeFlow(), stage.getControlMargin(), Math.max(input.getSuctionDensity(), 1.0e-6),
         Math.max(stage.getValvePressureDrop(), 1.0e-6), stage.getRecyclePipingVolume(),
@@ -671,27 +686,62 @@ public class CompressorAntiSurgeApplication implements Serializable {
   }
 
   /**
-   * Create recycle sizing commissioning check.
+   * Gets the operating point for the checks: the bound compressor when there is one, otherwise the design basis.
+   *
+   * @param stage stage configuration
+   * @return operating point
+   */
+  private static StageScanInput operatingPoint(StageApplication stage) {
+    return stage.getTopologyBinding() == null ? StageScanInput.fromStage(stage)
+        : StageScanInput.fromTopology(stage, stage.getTopologyBinding());
+  }
+
+  /**
+   * Create surge margin commissioning check.
+   *
+   * @param stage stage configuration
+   * @return PASS at or above the control margin, WARN below it and FAIL in surge
+   */
+  private CommissioningCheck checkSurgeMargin(StageApplication stage) {
+    double margin = operatingPoint(stage).getMargin();
+    CheckStatus status = CheckStatus.PASS;
+    if (margin <= 0.0) {
+      status = CheckStatus.FAIL;
+    } else if (margin < stage.getControlMargin()) {
+      status = CheckStatus.WARN;
+    }
+    return new CommissioningCheck(
+        "Surge margin " + stage.getName(), status, String.format(java.util.Locale.ROOT,
+            "Surge margin: %.3f, control margin: %.3f", margin, stage.getControlMargin()),
+        "Increase the flow through the compressor or open the recycle valve");
+  }
+
+  /**
+   * Create recycle sizing commissioning check. When the operating point needs no recycle, the response is calculated
+   * for a compressor at its surge flow.
    *
    * @param stage stage configuration
    * @return commissioning check
    */
   private CommissioningCheck checkRecycleSizing(StageApplication stage) {
-    StageScanInput input = stage.getTopologyBinding() != null
-        ? StageScanInput.fromTopology(stage, stage.getTopologyBinding())
-        : StageScanInput.fromStage(stage);
+    StageScanInput input = operatingPoint(stage);
     if (!(input.getInletFlow() > 0.0) || !(input.getSurgeFlow() > 1.0e-6)) {
       return new CommissioningCheck("Recycle response " + stage.getName(), CheckStatus.WARN,
           "Not checked, because the inlet flow or the surge flow is missing",
           "Run the compressor with a map, or set the design basis of the stage");
     }
-    RecycleSizingResult sizing = AdvancedAntiSurgeControlSystem.sizeRecycleSystem(input.getInletFlow(),
-        input.getSurgeFlow(), stage.getControlMargin(), Math.max(input.getSuctionDensity(), 1.0e-6),
-        Math.max(stage.getValvePressureDrop(), 1.0e-6), stage.getRecyclePipingVolume(),
-        stage.getRequiredResponseTime());
+    double controlFlow = input.getSurgeFlow() * (1.0 + Math.max(stage.getControlMargin(), 0.0));
+    boolean needsRecycle = input.getInletFlow() < controlFlow;
+    RecycleSizingResult sizing = AdvancedAntiSurgeControlSystem.sizeRecycleSystem(
+        needsRecycle ? input.getInletFlow() : input.getSurgeFlow(), input.getSurgeFlow(), stage.getControlMargin(),
+        Math.max(input.getSuctionDensity(), 1.0e-6), Math.max(stage.getValvePressureDrop(), 1.0e-6),
+        stage.getRecyclePipingVolume(), stage.getRequiredResponseTime());
     CheckStatus status = sizing.isVolumeResponseAcceptable() ? CheckStatus.PASS : CheckStatus.WARN;
     return new CommissioningCheck("Recycle response " + stage.getName(), status,
-        "Response time: " + sizing.getVolumeResponseTime() + " s", "Reduce recycle volume or increase valve capacity");
+        String.format(java.util.Locale.ROOT, "Response time: %.1f s %s, required: %.1f s",
+            sizing.getVolumeResponseTime(), needsRecycle ? "at the present flow" : "at the surge flow",
+            stage.getRequiredResponseTime()),
+        "Reduce recycle volume or increase valve capacity");
   }
 
   /**
@@ -704,7 +754,8 @@ public class CompressorAntiSurgeApplication implements Serializable {
     boolean ok = stage.getHotValveStrokeTime() <= stage.getRequiredResponseTime()
         && stage.getColdValveStrokeTime() <= 2.0 * stage.getRequiredResponseTime();
     return new CommissioningCheck("Recycle valve stroke " + stage.getName(), ok ? CheckStatus.PASS : CheckStatus.WARN,
-        "Hot/cold stroke time: " + stage.getHotValveStrokeTime() + "/" + stage.getColdValveStrokeTime() + " s",
+        "Hot/cold stroke time: " + stage.getHotValveStrokeTime() + "/" + stage.getColdValveStrokeTime() + " s, limits "
+            + stage.getRequiredResponseTime() + "/" + 2.0 * stage.getRequiredResponseTime() + " s",
         "Verify actuator sizing and stroke-test results");
   }
 
@@ -793,6 +844,8 @@ public class CompressorAntiSurgeApplication implements Serializable {
     private double hotValveStrokeTime = 2.0;
     /** Cold recycle valve stroke time in seconds. */
     private double coldValveStrokeTime = 6.0;
+    /** True when the design basis was given, and is not the default. */
+    private boolean designBasisGiven;
     /** Last hot valve opening. */
     private double lastHotValveOpening = 0.0;
     /** Last cold valve opening. */
@@ -926,6 +979,7 @@ public class CompressorAntiSurgeApplication implements Serializable {
      * @param designSuctionDensity design suction density in kg/m3
      */
     public void setDesignBasis(double designInletFlow, double designSurgeFlow, double designSuctionDensity) {
+      this.designBasisGiven = true;
       this.designInletFlow = designInletFlow;
       this.designSurgeFlow = Math.max(designSurgeFlow, 1.0e-9);
       this.designSuctionDensity = Math.max(designSuctionDensity, 1.0e-9);
@@ -1049,6 +1103,15 @@ public class CompressorAntiSurgeApplication implements Serializable {
     }
 
     /**
+     * Tells whether the operating point is known from a compressor or a design basis.
+     *
+     * @return false when only the default flows are available
+     */
+    private boolean hasMeasuredOrDesignBasis() {
+      return designBasisGiven || topologyBinding != null && topologyBinding.getCompressor() != null;
+    }
+
+    /**
      * Get required response time.
      *
      * @return required response time in seconds
@@ -1163,6 +1226,15 @@ public class CompressorAntiSurgeApplication implements Serializable {
         this.minimumSpeed = Math.max(0.0, compressor.getSpeed() * 0.5);
         this.maximumSpeed = Math.max(compressor.getSpeed() * 1.5, this.minimumSpeed + 1.0);
       }
+    }
+
+    /**
+     * Tells whether the stage has a hot or a cold recycle valve, and not both.
+     *
+     * @return true when exactly one valve is bound
+     */
+    private boolean hasOnlyOneRecycleValve() {
+      return (hotRecycleValve == null) != (coldRecycleValve == null);
     }
 
     /**
@@ -1525,7 +1597,16 @@ public class CompressorAntiSurgeApplication implements Serializable {
       if (!Double.isFinite(surgeFlow) || surgeFlow <= 0.0) {
         surgeFlow = fallback.getSurgeFlow();
       }
-      return new StageScanInput(margin, 0.0, inletFlow, surgeFlow, fallback.getSuctionDensity());
+      double density = fallback.getSuctionDensity();
+      try {
+        double measuredDensity = compressor.getInletStream().getFluid().getDensity("kg/m3");
+        if (Double.isFinite(measuredDensity) && measuredDensity > 0.0) {
+          density = measuredDensity;
+        }
+      } catch (RuntimeException ex) {
+        density = fallback.getSuctionDensity();
+      }
+      return new StageScanInput(margin, 0.0, inletFlow, surgeFlow, density);
     }
 
     /**
