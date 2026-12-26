@@ -725,8 +725,8 @@ public class FlowAssuranceRunner {
    */
   private static double requirePositive(String name, double value) {
     if (Double.isNaN(value)) {
-      throw new IllegalArgumentException(name + " could not be calculated for this fluid, which may be a gas. "
-          + "Give it in the input");
+      throw new IllegalArgumentException(
+          name + " could not be calculated for this fluid, which may be a gas. " + "Give it in the input");
     }
     if (Double.isInfinite(value) || value <= 0.0) {
       throw new IllegalArgumentException(name + " must be a positive number, but is " + value);

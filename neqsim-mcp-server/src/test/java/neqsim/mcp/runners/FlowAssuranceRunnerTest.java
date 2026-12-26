@@ -532,7 +532,8 @@ class FlowAssuranceRunnerTest {
 
     JsonObject heavier = screenAsphaltenes(
         "components:{methane:0.2,'n-heptane':0.3,'n-decane':0.2,nC16:0.3},temperature_C:100,pressure_bara:400,"
-            + STABLE_SARA).getAsJsonObject("data").getAsJsonObject("deBoerBasis");
+            + STABLE_SARA)
+        .getAsJsonObject("data").getAsJsonObject("deBoerBasis");
     assertTrue(heavier.get("saturationPressure_bara").getAsDouble() < 100.0, heavier.toString());
     assertTrue(heavier.get("density_kg_m3").getAsDouble() > 650.0, heavier.toString());
   }
