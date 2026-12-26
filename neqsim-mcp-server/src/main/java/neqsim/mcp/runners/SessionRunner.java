@@ -274,6 +274,31 @@ public final class SessionRunner {
   }
 
   /**
+   * Runs a session after applying one or more parameters. The setters and the replay log have already changed, so a
+   * failed run must disclose the retained inputs and suppress stale process results.
+   *
+   * @param state session containing the updated process
+   * @return the error response on failure, or null on success
+   */
+  private static String runAfterUpdate(SessionState state) {
+    state.lastAccess = System.currentTimeMillis();
+    state.hasRun = false;
+    String failure = "The simulation did not complete successfully.";
+    try {
+      state.process.getAutomation().run();
+      if (state.process.getRunStatus().isSuccess()) {
+        state.hasRun = true;
+        state.runCount++;
+        return null;
+      }
+    } catch (RuntimeException ex) {
+      failure = "The simulation failed. " + ex.getMessage();
+    }
+    return errorJson("RUN_ERROR", failure + " The session retains the applied setpoints. Its results are invalid.",
+        "Restore the previous values with modify or setValues and run the process again.");
+  }
+
+  /**
    * Modifies a parameter in the session process and optionally re-runs.
    *
    * @param input JSON with sessionId, address, value, unit, and optional autoRun flag
@@ -312,9 +337,10 @@ public final class SessionRunner {
     state.lastAccess = System.currentTimeMillis();
 
     if (autoRun) {
-      state.process.getAutomation().run();
-      state.hasRun = true;
-      state.runCount++;
+      String failure = runAfterUpdate(state);
+      if (failure != null) {
+        return failure;
+      }
     }
 
     JsonObject response = new JsonObject();
@@ -461,9 +487,10 @@ public final class SessionRunner {
     }
     boolean ran = runAfter && set > 0;
     if (ran) {
-      auto.run();
-      state.hasRun = true;
-      state.runCount++;
+      String failure = runAfterUpdate(state);
+      if (failure != null) {
+        return failure;
+      }
     }
     state.lastAccess = System.currentTimeMillis();
 
