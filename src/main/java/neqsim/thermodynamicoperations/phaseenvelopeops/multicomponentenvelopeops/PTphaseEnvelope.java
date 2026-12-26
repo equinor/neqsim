@@ -206,8 +206,6 @@ public class PTphaseEnvelope extends BaseOperation {
     system.setTemperature(temp);
     system.setPressure(pres);
 
-    ThermodynamicOperations testOps = new ThermodynamicOperations(system);
-
     // this part converges the first phase envelope point.
     // if the plasefraction is more than 0.5 it does a dew point initiallization
     // else a bubble point initiallization
@@ -217,11 +215,11 @@ public class PTphaseEnvelope extends BaseOperation {
         if (branchFraction < 0.5) {
           temp += attempt * FIRST_POINT_STEP;
           system.setTemperature(temp);
-          testOps.bubblePointTemperatureFlash();
+          EnvelopeStartPoint.solve(system, true);
         } else {
           temp += attempt * FIRST_POINT_STEP;
           system.setTemperature(temp);
-          testOps.dewPointTemperatureFlash();
+          EnvelopeStartPoint.solve(system, false);
         }
       } catch (Exception ex) {
         // Ignore and try next attempt

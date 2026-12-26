@@ -1169,10 +1169,26 @@ half the Wilson pressure estimate. For nonreactive SRK and PR mixtures close to
 critical conditions this can fall outside the two-root region. If that retry
 fails, the solver tries the full Wilson pressure once. A trivial dew-pressure
 root can likewise trigger one retry from the reciprocal Wilson sum. Both
-operations still require EOS convergence. For nonreactive, water-free mixtures, the
-non-derivative dew-temperature solver can retry from the Wilson temperature estimate
-and two nearby lower temperatures (95% and 90% of the estimate). These bounded retries
-do not suppress exceptions or accept failed equilibrium calculations.
+operations still require EOS convergence.
+
+For nonreactive mixtures without water and ions, `bubblePointTemperatureFlash()` and
+`dewPointTemperatureFlash()` check every answer with a TP flash on each side. The number of
+phases must change there, and the new phase must be a gas at a bubble point and a liquid at a
+dew point. If the direct solver fails this check from the present temperature and from the
+Wilson estimate, the boundary is searched with TP flashes from the hot side. The answer does
+not depend on the start temperature:
+
+- The dew point is the hot end of the two-phase region. A dense gas can have a second, colder
+  dew point at the same pressure. It is not returned.
+- The bubble point is the cold end of the same region.
+- When the point does not exist, for example above the cricondenbar, the call throws
+  `IsNaNException` and the fluid keeps its start temperature.
+- Very close to the critical pressure the region can be narrower than the search step of 3 % in
+  temperature. The call can then throw although a point exists. It never returns an unchecked one.
+
+Other mixtures are solved without this check. With water in the fluid, the dew temperature call
+returns the water dew point, also when hydrocarbon liquid forms at a higher temperature.
+The derivative solver `dewPointTemperatureFlash(true)` is not checked either.
 
 **Temperature flash (find T at given P):**
 ```java
