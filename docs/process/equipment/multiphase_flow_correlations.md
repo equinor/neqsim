@@ -27,6 +27,10 @@ The Hagedorn-Brown (1965) method is an empirical holdup correlation developed fo
 vertical wells. It does not predict flow patterns but uses dimensionless correlations
 to estimate liquid holdup as a function of flow rates, fluid properties, and pipe geometry.
 
+With gas, oil and water together, `PipeHagedornBrown` and `PipeGray` combine oil and water to one liquid: the volume
+flows are added, and density, viscosity and surface tension are weighted by volume. The model does not include the
+extra viscosity of an oil-water emulsion.
+
 ### Pressure Gradient
 
 The total pressure gradient combines hydrostatic, friction, and acceleration terms:
