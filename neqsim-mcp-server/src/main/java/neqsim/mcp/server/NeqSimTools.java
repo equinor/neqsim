@@ -1071,7 +1071,9 @@ public class NeqSimTools {
       + "demulsifierDoseOptimization). For hydrateRiskMap use a single pressure_bara and temperature_C "
       + "or ordered profilePoints with km, pressure_bara and temperature_C. Include water and any "
       + "inhibitor in components on the same mole basis. Do not use analysisConfig for this map. "
-      + "Verify the returned feed, model and mixingRule before comparing margins.") String flowAssuranceJson) {
+      + "Verify the returned feed, model and mixingRule before comparing margins. "
+      + "CO2Corrosion needs flowVelocity_m_s, erosion needs mixtureVelocity_m_s, and asphalteneStability needs SARA "
+      + "or reservoir data. Assumed input is listed in warnings.") String flowAssuranceJson) {
     String policyBlocked = enforceToolAccess("runFlowAssurance");
     if (policyBlocked != null) {
       return policyBlocked;
