@@ -261,7 +261,7 @@ public class CompressorMechanicalLosses implements Serializable {
    * </p>
    *
    * @return primary seal leakage rate in Nm³/hr (total for all seals), zero if the vent pressure is above the seal
-   *         pressure
+   * pressure
    */
   public double calculatePrimarySealLeakage() {
     double differentialPressure = getSealDifferentialPressure();
@@ -489,7 +489,7 @@ public class CompressorMechanicalLosses implements Serializable {
    * </p>
    *
    * @return lube oil flow rate in L/min, zero for bearings without oil, or NaN if the outlet temperature is not above
-   *         the inlet temperature
+   * the inlet temperature
    */
   public double calculateLubeOilFlowRate() {
     double temperatureRise = lubeOilOutletTemp - lubeOilInletTemp;
