@@ -359,7 +359,10 @@ public final class SchemaCatalog {
         "oilOut", "oil", "waterOut", "water", "split0", "split1", "splitStream_0", "splitStream_1", "hx0", "hx1"));
     Map<String, Object> subsea = new LinkedHashMap<>();
     subsea.put("SubseaWell", "inlet, properties.length and diameter as metres or [value,unit]");
-    subsea.put("SimpleFlowLine", "inlet, properties.length and diameter as metres or [value,unit], adiabatic");
+    subsea.put("SubseaWell", "inlet at the bottom, properties.length, diameter and height as metres or [value,unit]."
+        + " height is the rise to the wellhead; without it the well is vertical");
+    subsea.put("SimpleFlowLine", "inlet, properties.length, diameter and height as metres or [value,unit]."
+        + " height is the rise from inlet to outlet and 0 when left out");
     subsea.put("SubseaManifold",
         "inlets, properties.numberOfSlots, hasTestHeader, wellRouting keyed by inlet stream name"
             + " (production, test or shut), ports .production and .test");
