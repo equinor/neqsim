@@ -1268,6 +1268,14 @@ split and viscosity after a corrected interfacial tension changed the film solut
 Thin films retain the annular closure. These local closure changes require validation for the specific fluid,
 inclination, and rate range; they do not qualify transient severe-slug loads.
 
+The friction of an intermittent section depends on the mixture Froude number
+$Fr = U_M/\sqrt{gD}$, where $U_M$ is mixture velocity (m/s). On lines of less than about 2 degrees
+the mixture friction correlation applies below $Fr = 2.3$, the slug unit from $Fr = 3.0$, and a
+linear mix between them. On steeper lines the slug unit applies at all rates where it has slugs.
+For a light oil and gas at 80 bara in flat pipes of 0.10 to 0.40 m, the pressure gradient is 4 to
+10 % below Beggs and Brill up to $Fr = 2.3$ and 22 to 27 % below it at higher rates.
+Use the higher of the two for line sizing.
+
 New slug-unit models reduce slip at high mixture Froude number (transition 2.5–4.5), weighted
 by the squared cosine of inclination, and include an automatic share of front-mixing loss only
 near horizontal. `setSlugHighFroudeSlipReductionEnabled(false)` restores the original velocity
