@@ -246,10 +246,7 @@ public class PLET extends TwoPortEquipment {
 
     // Apply any pressure drop through PLET (typically minimal)
     double pletPressureDrop = calculatePressureDrop();
-    double outPressure = outFluid.getPressure() - pletPressureDrop;
-    if (outPressure > 0) {
-      outFluid.setPressure(outPressure);
-    }
+    SubseaPipeHydraulics.subtractPressureDrop(outFluid, pletPressureDrop, getName());
 
     outStream.setFluid(outFluid);
     setCalculationIdentifier(id);
