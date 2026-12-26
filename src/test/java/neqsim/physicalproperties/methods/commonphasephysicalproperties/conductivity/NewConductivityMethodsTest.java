@@ -214,14 +214,13 @@ public class NewConductivityMethodsTest {
     assertTrue(cond > 0.0, "H2Model conductivity should be positive: " + cond);
   }
 
-  // ========================= PFCT HIGH-T CORRECTION =========================
+  // ========================= PFCT HIGH TEMPERATURE ==========================
 
   /**
-   * Methane gas at 600 K, 1 bar. Before correction: PFCT overpredicted by ~26%. After correction (threshold=400K,
-   * slope=-9e-4): should be within 15%.
+   * Methane gas at 600 K, 1 bar. The reference is CoolProp (Friend, Ely and Ingham 1989).
    */
   @Test
-  void testPFCTMethane600KHighTCorrection() {
+  void testPFCTMethane600K() {
     SystemInterface system = new SystemSrkEos(600.0, 1.0);
     system.addComponent("methane", 1.0);
     system.setMixingRule("classic");
@@ -230,15 +229,13 @@ public class NewConductivityMethodsTest {
     system.initProperties();
 
     double cond = getConductivity(system, 0);
-    double nist = 0.0681; // NIST methane 600 K 1 bar
+    double nist = 0.0889;
     double error = Math.abs(cond - nist) / nist * 100.0;
-    // After high-T correction, error should be reduced from 26% to <15%
-    assertTrue(error < 15.0, "PFCT CH4 600K error too large after correction: " + error + "% (calc=" + cond + ")");
+    assertTrue(error < 7.0, "PFCT CH4 600K error too large: " + error + "% (calc=" + cond + ")");
   }
 
   /**
-   * Methane gas at 350 K, 1 bar (below correction threshold of 400K, should be unchanged). NIST reference: ~0.04042
-   * W/(m*K).
+   * Methane gas at 350 K, 1 bar (the equations for methane alone). NIST reference: ~0.04042 W/(m*K).
    */
   @Test
   void testPFCTMethane350KUnchanged() {

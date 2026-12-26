@@ -75,7 +75,7 @@ public class PFCTAccuracyTest {
   }
 
   /**
-   * PFCT methane gas temperature series at 1 bar. Note: error increases above 400 K.
+   * PFCT methane gas temperature series at 1 bar.
    */
   @Test
   void testPFCTMethaneGasTemperatureSeries() {
@@ -270,14 +270,14 @@ public class PFCTAccuracyTest {
   }
 
   /**
-   * PFCT high-temperature methane - documents known degradation above 400 K.
+   * PFCT high-temperature methane against CoolProp (Friend, Ely and Ingham 1989).
    */
   @Test
   void testPFCTMethaneHighTemperature() {
-    logger.info("\n=== PFCT Methane High Temperature (known limitation) ===");
+    logger.info("\n=== PFCT Methane High Temperature ===");
     logger.printf(org.apache.logging.log4j.Level.INFO, "%-8s %-12s %-12s %-10s%n", "T(K)", "PFCT", "NIST", "Error%");
 
-    double[][] cases = {{500.0, 1.0, 0.05722}, {600.0, 1.0, 0.06810}};
+    double[][] cases = {{500.0, 1.0, 0.0685}, {600.0, 1.0, 0.0889}};
 
     for (double[] c : cases) {
       SystemInterface system = new SystemSrkEos(c[0], c[1]);
@@ -293,9 +293,63 @@ public class PFCTAccuracyTest {
       logger.printf(org.apache.logging.log4j.Level.INFO, "%-8.0f %-12.5f %-12.5f %-10.1f%n", c[0], lambda, nist,
           errPct);
 
-      // High-T: larger tolerance - known limitation of methane reference correlation
-      assertEquals(nist, lambda, nist * 0.30, "CH4 high-T at " + c[0] + "K: PFCT=" + lambda + " vs NIST=" + nist);
+      assertEquals(nist, lambda, nist * 0.07, "CH4 high-T at " + c[0] + "K: PFCT=" + lambda + " vs NIST=" + nist);
     }
+  }
+
+  /**
+   * NeqSim-Colab issue 789: light gases are scaled to methane far above its critical temperature. References from
+   * CoolProp, for mixtures combined with the Wassiljewa equation.
+   */
+  @Test
+  void lightAndHotGasesFollowTheReference() {
+    assertGas(0.0258, 0.05, 25.0, 1.0, "nitrogen", 1.0);
+    assertGas(0.0373, 0.05, 200.0, 1.0, "nitrogen", 1.0);
+    assertGas(0.0489, 0.05, 400.0, 1.0, "nitrogen", 1.0);
+    assertGas(0.0437, 0.05, 200.0, 200.0, "nitrogen", 1.0);
+    assertGas(0.0530, 0.05, 400.0, 200.0, "nitrogen", 1.0);
+    assertGas(0.0496, 0.05, 400.0, 1.0, "nitrogen", 0.79, "oxygen", 0.21);
+    assertGas(0.0497, 0.06, 400.0, 1.0, "nitrogen", 0.76, "CO2", 0.04, "water", 0.08, "oxygen", 0.12);
+    assertGas(0.0515, 0.05, 25.0, 1.0, "hydrogen", 0.2, "methane", 0.8);
+    assertGas(0.0861, 0.05, 25.0, 1.0, "hydrogen", 0.5, "methane", 0.5);
+    assertGas(0.1596, 0.10, 25.0, 1.0, "hydrogen", 0.9, "methane", 0.1);
+    assertGas(0.1722, 0.10, 25.0, 1.0, "hydrogen", 0.95, "methane", 0.05);
+    assertGas(0.1804, 0.10, 200.0, 1.0, "hydrogen", 0.75, "nitrogen", 0.25);
+  }
+
+  /** The dilute part changes method between 400 and 500 K for methane, and with the hydrogen content. */
+  @Test
+  void theChangeOfMethodIsGradual() {
+    double previous = 0.0;
+    for (double celsius = 20.0; celsius <= 500.0; celsius += 5.0) {
+      double value = gas(celsius, 1.0, "nitrogen", 1.0);
+      assertTrue(value > previous, "nitrogen at " + celsius + " C");
+      assertTrue(previous == 0.0 || value < 1.05 * previous, "nitrogen at " + celsius + " C");
+      previous = value;
+    }
+    previous = 0.0;
+    for (double hydrogen = 0.01; hydrogen < 0.99; hydrogen += 0.02) {
+      double value = gas(25.0, 50.0, "hydrogen", hydrogen, "methane", 1.0 - hydrogen);
+      assertTrue(value > previous, "hydrogen fraction " + hydrogen);
+      assertTrue(previous == 0.0 || value < 1.07 * previous, "hydrogen fraction " + hydrogen);
+      previous = value;
+    }
+  }
+
+  private static void assertGas(double reference, double tolerance, double celsius, double bara, Object... gas) {
+    assertEquals(reference, gas(celsius, bara, gas), tolerance * reference,
+        java.util.Arrays.toString(gas) + " at " + celsius + " C and " + bara + " bara");
+  }
+
+  private static double gas(double celsius, double bara, Object... gas) {
+    SystemInterface system = new SystemSrkEos(celsius + 273.15, bara);
+    for (int i = 0; i < gas.length; i += 2) {
+      system.addComponent((String) gas[i], (Double) gas[i + 1]);
+    }
+    system.setMixingRule("classic");
+    new ThermodynamicOperations(system).TPflash();
+    system.initProperties();
+    return system.getPhase(0).getThermalConductivity("W/mK");
   }
 
   /** Verify both default and explicitly selected PFCT models across the 20 bara propane boiling point. */
