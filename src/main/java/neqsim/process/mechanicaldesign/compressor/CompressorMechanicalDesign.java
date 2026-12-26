@@ -339,6 +339,13 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
     // Calculate shaft diameter
     calculateShaftDiameter(shaftPowerKW, compressor.getSpeed());
 
+    // The driver must also cover the mechanical losses, so update them for this shaft and operating point first
+    mechanicalLosses = compressor.getMechanicalLosses();
+    if (mechanicalLosses != null) {
+      mechanicalLosses.setShaftDiameter(shaftDiameter);
+      compressor.updateMechanicalLosses();
+    }
+
     // Calculate driver sizing
     calculateDriverSizing(shaftPowerKW);
 
@@ -350,12 +357,6 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
 
     // Calculate module dimensions
     calculateModuleDimensions();
-
-    // Get or create mechanical losses model
-    if (compressor.getMechanicalLosses() != null) {
-      mechanicalLosses = compressor.getMechanicalLosses();
-      mechanicalLosses.setShaftDiameter(shaftDiameter);
-    }
 
     // Run casing mechanical design per API 617 / ASME Section VIII
     calculateCasingDesign(compressor, shaftPowerKW);
