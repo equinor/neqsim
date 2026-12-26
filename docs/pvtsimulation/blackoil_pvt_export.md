@@ -120,7 +120,11 @@ earlier table generated with those conditions.
 
 In `runReservoir`, the legacy gasVolume_Sm3, oilVolume_Sm3 and
 waterVolume_Sm3 keys denote **reservoir phase volumes in m³**. Set
-gasVolume_Sm3 to zero when there is no gas cap. Positive water volume
+gasVolume_Sm3 to zero, or leave it out, when there is no gas cap. The
+default of 1e9 m³ gas is only for an input without any volume. The reply shows
+the volumes in the tank as initialPhaseVolumes_m3. A volume for a phase that
+the fluid does not have at the start is not used, and gives a warning and the
+quality gate `warning`. Positive water volume
 requires water in components. Each entry in producers has a unique name
 and a type of gas (default), oil, water, gasInjector or waterInjector.
 A gasInjector uses the reservoir gas, or its own composition map. The map is

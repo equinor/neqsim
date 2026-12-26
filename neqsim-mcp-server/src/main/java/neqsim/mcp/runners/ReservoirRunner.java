@@ -1,6 +1,7 @@
 package neqsim.mcp.runners;
 
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import neqsim.process.equipment.reservoir.Well;
@@ -10,6 +11,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.ResultProvenance;
 import neqsim.process.equipment.reservoir.SimpleReservoir;
 import neqsim.process.equipment.stream.StreamInterface;
@@ -33,6 +35,13 @@ import neqsim.thermo.system.SystemSrkEos;
 public class ReservoirRunner {
 
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
+
+  /** Gas volume in m3 when the input has no volume at all. */
+  private static final double DEFAULT_GAS_VOLUME_M3 = 1.0e9;
+
+  /** Input field for each phase of the tank. */
+  private static final Map<String, String> VOLUME_FIELDS = Map.of("gas", "gasVolume_Sm3", "oil", "oilVolume_Sm3",
+      "aqueous", "waterVolume_Sm3");
 
   /**
    * Private constructor — all methods are static.
@@ -85,9 +94,11 @@ public class ReservoirRunner {
       SystemInterface fluid = createFluidFromInput(input);
 
       // --- Reservoir volumes ---
-      double gasVolume = input.has("gasVolume_Sm3") ? input.get("gasVolume_Sm3").getAsDouble() : 1e9;
-      double oilVolume = input.has("oilVolume_Sm3") ? input.get("oilVolume_Sm3").getAsDouble() : 0;
-      double waterVolume = input.has("waterVolume_Sm3") ? input.get("waterVolume_Sm3").getAsDouble() : 0;
+      // The default is only for an input without any volume. A user who gives oil or water has no gas cap.
+      boolean useDefaultVolume = VOLUME_FIELDS.values().stream().noneMatch(input::has);
+      double gasVolume = useDefaultVolume ? DEFAULT_GAS_VOLUME_M3 : readVolume(input, "gas");
+      double oilVolume = readVolume(input, "oil");
+      double waterVolume = readVolume(input, "aqueous");
 
       if (waterVolume > 0 && !fluid.hasComponent("water")) {
         return errorJson("MISSING_WATER", "Positive waterVolume_Sm3 requires water in components",
@@ -96,6 +107,7 @@ public class ReservoirRunner {
       // --- Create reservoir ---
       SimpleReservoir reservoir = new SimpleReservoir("Reservoir");
       reservoir.setReservoirFluid(fluid, gasVolume, oilVolume, waterVolume);
+      JsonArray warnings = createVolumeWarnings(reservoir, useDefaultVolume);
 
       // --- Add producers ---
       JsonArray producers = input.has("producers") ? input.getAsJsonArray("producers") : null;
@@ -181,6 +193,7 @@ public class ReservoirRunner {
       // --- Run transient if timeSteps specified ---
       JsonObject data = new JsonObject();
       data.addProperty("volumeBasis", "Legacy *_Sm3 inputs are phase volumes in m3 at reservoir conditions");
+      data.add("initialPhaseVolumes_m3", GSON.toJsonTree(reservoir.getInitialPhaseVolumes()));
       data.addProperty("rateBasis",
           "Initial settings, fixed mass basis. Reported phase rates at 15 C and 1.01325 bara");
       if (input.has("simulationYears") || input.has("timeSteps")) {
@@ -260,12 +273,52 @@ public class ReservoirRunner {
       provenance.setConverged(true);
       provenance.setComputationTimeMs(System.currentTimeMillis() - startTime);
       result.add("provenance", GSON.toJsonTree(provenance));
+      if (warnings.size() > 0) {
+        result.add("warnings", warnings);
+        result.add("qualityGate", ApiEnvelope.qualityGate("warning",
+            "The reservoir volume is not as given, or is a default value. See warnings.", true));
+      }
 
       return GSON.toJson(result);
     } catch (Exception e) {
       return errorJson("RESERVOIR_ERROR", "Reservoir simulation failed: " + e.getMessage(),
           "Check fluid definition and reservoir parameters");
     }
+  }
+
+  /**
+   * Reads the volume of one phase.
+   *
+   * @param input the reservoir input
+   * @param phase gas, oil or aqueous
+   * @return volume in m3 at reservoir conditions, zero if it is not given
+   */
+  private static double readVolume(JsonObject input, String phase) {
+    String field = VOLUME_FIELDS.get(phase);
+    return input.has(field) ? input.get(field).getAsDouble() : 0.0;
+  }
+
+  /**
+   * Tells the user where the tank differs from the input.
+   *
+   * @param reservoir reservoir with its initial fluid
+   * @param defaultVolume true if the gas volume is the default value
+   * @return warnings, empty if every volume is given and used
+   */
+  private static JsonArray createVolumeWarnings(SimpleReservoir reservoir, boolean defaultVolume) {
+    JsonArray warnings = new JsonArray();
+    if (defaultVolume) {
+      warnings.add("No volume is given, so the default of " + DEFAULT_GAS_VOLUME_M3
+          + " m3 gas is used. Give gasVolume_Sm3, oilVolume_Sm3 or waterVolume_Sm3.");
+    }
+    SystemInterface fluid = reservoir.getReservoirFluid();
+    for (Map.Entry<String, Double> unused : reservoir.getUnusedInitialVolumes().entrySet()) {
+      warnings.add(String.format(Locale.ROOT,
+          "%s of %.4g m3 is not used, because the fluid has no %s phase at %.1f bara and %.1f C",
+          VOLUME_FIELDS.get(unused.getKey()), unused.getValue(), unused.getKey(), fluid.getPressure("bara"),
+          fluid.getTemperature("C")));
+    }
+    return warnings;
   }
 
   /**
