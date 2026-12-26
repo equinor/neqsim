@@ -3,14 +3,13 @@ package neqsim.mcp.runners;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import neqsim.thermo.system.SystemInterface;
-import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.mcp.model.SvgChart;
 
 /**
  * Generates inline visual content (SVG charts, Mermaid diagrams, HTML tables) that can be rendered directly in chat
@@ -78,142 +77,162 @@ public final class VisualizationRunner {
   }
 
   /**
-   * Generates an SVG phase envelope (PT diagram) for a fluid composition.
+   * Generates an SVG phase envelope (PT diagram) from the same calculation as the phase envelope tool.
    *
-   * @param input JSON with components and model
-   * @return JSON with SVG string and data points
+   * @param input JSON with components and model, and optional title, points and limits
+   * @return JSON with SVG string, data points and critical points
    */
   private static String generatePhaseEnvelopeSVG(JsonObject input) {
-    JsonObject components = input.has("components") ? input.getAsJsonObject("components") : new JsonObject();
-    String model = input.has("model") ? input.get("model").getAsString() : "SRK";
-
-    try {
-      // Calculate phase envelope points
-      double refTemp = 273.15 + 25.0;
-      double refPres = 50.0;
-      SystemInterface fluid = FlashRunner.createFluid(model, refTemp, refPres);
-      for (Map.Entry<String, com.google.gson.JsonElement> entry : components.entrySet()) {
-        fluid.addComponent(entry.getKey(), entry.getValue().getAsDouble());
-      }
-      fluid.setMixingRule("classic");
-
-      ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-      ops.calcPTphaseEnvelope(true, 1.0);
-
-      double[][] envData = ops.getData();
-      // envData[0] = pressure, envData[1] = temperature
-
-      if (envData == null || envData.length < 2 || envData[0].length < 3) {
-        return errorJson("Phase envelope calculation returned insufficient data points");
-      }
-
-      // Find bounds
-      double minT = Double.MAX_VALUE;
-      double maxT = -Double.MAX_VALUE;
-      double minP = Double.MAX_VALUE;
-      double maxP = -Double.MAX_VALUE;
-
-      List<double[]> validPoints = new ArrayList<double[]>();
-      for (int i = 0; i < envData[0].length; i++) {
-        double p = envData[0][i];
-        double t = envData[1][i] - 273.15; // Convert to Celsius
-        if (!Double.isNaN(p) && !Double.isNaN(t) && !Double.isInfinite(p) && !Double.isInfinite(t) && p > 0
-            && t > -274) {
-          validPoints.add(new double[] {t, p});
-          minT = Math.min(minT, t);
-          maxT = Math.max(maxT, t);
-          minP = Math.min(minP, p);
-          maxP = Math.max(maxP, p);
-        }
-      }
-
-      if (validPoints.size() < 3) {
-        return errorJson("Not enough valid phase envelope points");
-      }
-
-      // Generate SVG
-      int width = 600;
-      int height = 400;
-      int margin = 60;
-      int plotW = width - 2 * margin;
-      int plotH = height - 2 * margin;
-
-      StringBuilder svg = new StringBuilder();
-      svg.append("<svg xmlns='http://www.w3.org/2000/svg' ");
-      svg.append("width='").append(width).append("' height='").append(height).append("'>\n");
-      svg.append("<rect width='100%' height='100%' fill='white'/>\n");
-
-      // Title
-      svg.append("<text x='").append(width / 2).append("' y='20' ");
-      svg.append("text-anchor='middle' font-size='14' font-weight='bold'>");
-      svg.append("Phase Envelope</text>\n");
-
-      // Axes
-      svg.append("<line x1='").append(margin).append("' y1='").append(margin);
-      svg.append("' x2='").append(margin).append("' y2='").append(height - margin);
-      svg.append("' stroke='black'/>\n");
-      svg.append("<line x1='").append(margin).append("' y1='").append(height - margin);
-      svg.append("' x2='").append(width - margin).append("' y2='").append(height - margin);
-      svg.append("' stroke='black'/>\n");
-
-      // Axis labels
-      svg.append("<text x='").append(width / 2).append("' y='").append(height - 10);
-      svg.append("' text-anchor='middle' font-size='12'>Temperature (°C)</text>\n");
-      svg.append("<text x='15' y='").append(height / 2);
-      svg.append("' text-anchor='middle' font-size='12' ");
-      svg.append("transform='rotate(-90,15,").append(height / 2).append(")'>");
-      svg.append("Pressure (bar)</text>\n");
-
-      // Plot phase envelope curve
-      svg.append("<polyline points='");
-      for (double[] pt : validPoints) {
-        double x = margin + (pt[0] - minT) / (maxT - minT) * plotW;
-        double y = (height - margin) - (pt[1] - minP) / (maxP - minP) * plotH;
-        svg.append(String.format(Locale.US, "%.1f,%.1f ", x, y));
-      }
-      svg.append("' fill='none' stroke='#2196F3' stroke-width='2'/>\n");
-
-      // Axis tick labels (5 ticks each)
-      for (int i = 0; i <= 4; i++) {
-        double tVal = minT + (maxT - minT) * i / 4.0;
-        double x = margin + plotW * i / 4.0;
-        svg.append("<text x='").append(String.format(Locale.US, "%.0f", x));
-        svg.append("' y='").append(height - margin + 15);
-        svg.append("' text-anchor='middle' font-size='10'>");
-        svg.append(String.format(Locale.US, "%.0f", tVal)).append("</text>\n");
-
-        double pVal = minP + (maxP - minP) * i / 4.0;
-        double y = (height - margin) - plotH * i / 4.0;
-        svg.append("<text x='").append(margin - 5);
-        svg.append("' y='").append(String.format(Locale.US, "%.0f", y + 4));
-        svg.append("' text-anchor='end' font-size='10'>");
-        svg.append(String.format(Locale.US, "%.1f", pVal)).append("</text>\n");
-      }
-
-      svg.append("</svg>");
-
-      // Build response with both SVG and data
-      JsonObject response = new JsonObject();
-      response.addProperty("status", "success");
-      response.addProperty("visualizationType", "phaseEnvelope");
-      response.addProperty("svg", svg.toString());
-      response.addProperty("mimeType", "image/svg+xml");
-
-      JsonArray dataPoints = new JsonArray();
-      for (double[] pt : validPoints) {
-        JsonObject dp = new JsonObject();
-        dp.addProperty("temperature_C", pt[0]);
-        dp.addProperty("pressure_bar", pt[1]);
-        dataPoints.add(dp);
-      }
-      response.add("dataPoints", dataPoints);
-      response.addProperty("pointCount", validPoints.size());
-
-      return GSON.toJson(response);
-
-    } catch (Exception e) {
-      return errorJson("Phase envelope SVG generation failed: " + e.getMessage());
+    JsonObject reply = JsonParser.parseString(PhaseEnvelopeRunner.run(input.toString())).getAsJsonObject();
+    if (!"success".equals(reply.get("status").getAsString())) {
+      return errorJson("Phase envelope calculation failed: " + reply.get("message").getAsString());
     }
+    JsonObject data = reply.getAsJsonObject("data");
+    JsonArray envelope = data.getAsJsonArray("envelope");
+    if (envelope.size() < 3) {
+      return errorJson("Not enough valid phase envelope points");
+    }
+    String model = data.get("model").getAsString();
+    SvgChart chart = new SvgChart(text(input, "title", "Phase envelope, " + model), "Temperature (°C)",
+        "Pressure (bara)");
+    addBranch(chart, "Dew point", "dew", envelope);
+    addBranch(chart, "Bubble point", "bubble", envelope);
+    JsonObject extremes = data.has("criticalPoints") ? data.getAsJsonObject("criticalPoints") : new JsonObject();
+    String[][] names = {{"criticalPoint", "Critical point"}, {"cricondenbar", "Cricondenbar"},
+        {"cricondentherm", "Cricondentherm"}};
+    for (String[] name : names) {
+      if (extremes.has(name[0])) {
+        JsonObject point = extremes.getAsJsonObject(name[0]);
+        double temperature = point.get("temperature_C").getAsDouble();
+        double pressure = point.get("pressure_bara").getAsDouble();
+        chart.addPoint(String.format(Locale.US, "%s %.1f °C, %.1f bara", name[1], temperature, pressure), temperature,
+            pressure);
+      }
+    }
+    addPointsAndLimits(chart, input);
+    chart.setFooter("NeqSim, " + model);
+
+    JsonObject response = chartResponse(chart, "phaseEnvelope");
+    response.add("dataPoints", envelope);
+    response.addProperty("pointCount", envelope.size());
+    response.add("criticalPoints", extremes);
+    response.add("feed", data.get("feed"));
+    return GSON.toJson(response);
+  }
+
+  /**
+   * Adds one branch of the phase envelope.
+   *
+   * @param chart chart to extend
+   * @param name name in the legend
+   * @param branch branch name of the points
+   * @param envelope calculated points
+   */
+  private static void addBranch(SvgChart chart, String name, String branch, JsonArray envelope) {
+    List<double[]> values = new ArrayList<double[]>();
+    for (JsonElement element : envelope) {
+      JsonObject point = element.getAsJsonObject();
+      if (branch.equals(point.get("branch").getAsString())) {
+        values.add(new double[] {point.get("temperature_C").getAsDouble(), point.get("pressure_bara").getAsDouble()});
+      }
+    }
+    chart.addLine(name, column(values, 0), column(values, 1));
+  }
+
+  /**
+   * Reads one column.
+   *
+   * @param rows rows of values
+   * @param index column number
+   * @return values of the column
+   */
+  private static double[] column(List<double[]> rows, int index) {
+    double[] values = new double[rows.size()];
+    for (int i = 0; i < values.length; i++) {
+      values[i] = rows.get(i)[index];
+    }
+    return values;
+  }
+
+  /**
+   * Adds the operating points and limits of the user.
+   *
+   * @param chart chart to extend
+   * @param input JSON with optional "points" (label, x, y) and "limits" (label, axis, value)
+   */
+  private static void addPointsAndLimits(SvgChart chart, JsonObject input) {
+    if (input.has("points")) {
+      for (JsonElement element : input.getAsJsonArray("points")) {
+        JsonObject point = element.getAsJsonObject();
+        chart.addPoint(text(point, "label", "Point"), required(point, "x"), required(point, "y"));
+      }
+    }
+    if (input.has("limits")) {
+      for (JsonElement element : input.getAsJsonArray("limits")) {
+        JsonObject limit = element.getAsJsonObject();
+        chart.addLimit(text(limit, "label", "Limit"), text(limit, "axis", "y"), required(limit, "value"));
+      }
+    }
+  }
+
+  /**
+   * Reads a text.
+   *
+   * @param input JSON object
+   * @param field field name
+   * @param defaultValue value when the field is missing
+   * @return text
+   */
+  private static String text(JsonObject input, String field, String defaultValue) {
+    return input.has(field) ? input.get(field).getAsString() : defaultValue;
+  }
+
+  /**
+   * Reads a finite number that must be given.
+   *
+   * @param input JSON object
+   * @param field field name
+   * @return number
+   */
+  private static double required(JsonObject input, String field) {
+    if (!input.has(field)) {
+      throw new IllegalArgumentException("'" + field + "' is missing in " + input);
+    }
+    double value = input.get(field).getAsDouble();
+    if (!Double.isFinite(value)) {
+      throw new IllegalArgumentException("'" + field + "' must be a finite number");
+    }
+    return value;
+  }
+
+  /**
+   * Reads an array of numbers.
+   *
+   * @param array JSON array
+   * @return numbers
+   */
+  private static double[] numbers(JsonArray array) {
+    double[] values = new double[array.size()];
+    for (int i = 0; i < values.length; i++) {
+      values[i] = array.get(i).isJsonNull() ? Double.NaN : array.get(i).getAsDouble();
+    }
+    return values;
+  }
+
+  /**
+   * Makes the reply for a chart.
+   *
+   * @param chart finished chart
+   * @param type visualization type
+   * @return reply with the SVG text
+   */
+  private static JsonObject chartResponse(SvgChart chart, String type) {
+    JsonObject response = new JsonObject();
+    response.addProperty("status", "success");
+    response.addProperty("visualizationType", type);
+    response.addProperty("svg", chart.toSvg());
+    response.addProperty("mimeType", "image/svg+xml");
+    return response;
   }
 
   /**
@@ -311,70 +330,68 @@ public final class VisualizationRunner {
     }
 
     int n = labels.size();
-    double maxVal = 0;
     List<Double> vals = new ArrayList<Double>();
+    double lowest = 0.0;
+    double highest = 0.0;
     for (int i = 0; i < n; i++) {
       double v = values.get(i).getAsDouble();
+      if (!Double.isFinite(v)) {
+        return errorJson("Bar chart values must be finite numbers");
+      }
       vals.add(v);
-      maxVal = Math.max(maxVal, Math.abs(v));
+      lowest = Math.min(lowest, v);
+      highest = Math.max(highest, v);
     }
-    if (maxVal == 0) {
-      maxVal = 1;
-    }
+    double[] ticks = SvgChart.ticks(new double[] {lowest, highest});
+    double axisMin = ticks[0];
+    double axisSpan = ticks[ticks.length - 1] - axisMin;
 
-    int width = 100 + n * 80;
-    int height = 350;
-    int margin = 60;
-    int plotH = height - 2 * margin;
-    int barWidth = Math.min(50, (width - 2 * margin) / n - 10);
+    int longest = 0;
+    for (JsonElement label : labels) {
+      longest = Math.max(longest, label.getAsString().length());
+    }
+    int barPitch = Math.max(70, Math.min(180, 6 * longest + 14));
+    int left = 80;
+    int top = 45;
+    int plotH = 260;
+    int width = Math.max(360, left + 20 + n * barPitch + 20);
+    int height = top + plotH + 45;
+    double zero = top + plotH - (0.0 - axisMin) / axisSpan * plotH;
 
     StringBuilder svg = new StringBuilder();
-    svg.append("<svg xmlns='http://www.w3.org/2000/svg' ");
-    svg.append("width='").append(width).append("' height='").append(height).append("'>\n");
-    svg.append("<rect width='100%' height='100%' fill='white'/>\n");
-
-    // Title
-    svg.append("<text x='").append(width / 2).append("' y='20' ");
-    svg.append("text-anchor='middle' font-size='14' font-weight='bold'>");
+    svg.append("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ").append(width).append(' ').append(height);
+    svg.append("' width='").append(width).append("' height='").append(height);
+    svg.append("' font-family='Arial, sans-serif'>\n<rect width='100%' height='100%' fill='white'/>\n");
+    svg.append("<text x='").append(width / 2).append("' y='24' text-anchor='middle' font-size='15'>");
     svg.append(escapeXml(title)).append("</text>\n");
-
-    // Y axis
-    svg.append("<line x1='").append(margin).append("' y1='").append(margin);
-    svg.append("' x2='").append(margin).append("' y2='").append(height - margin);
-    svg.append("' stroke='black'/>\n");
-
-    // Y axis label
-    svg.append("<text x='15' y='").append(height / 2);
-    svg.append("' text-anchor='middle' font-size='11' ");
-    svg.append("transform='rotate(-90,15,").append(height / 2).append(")'>");
+    svg.append("<text x='18' y='").append(top + plotH / 2).append("' text-anchor='middle' font-size='12' ");
+    svg.append("transform='rotate(-90,18,").append(top + plotH / 2).append(")'>");
     svg.append(escapeXml(yLabel)).append("</text>\n");
-
-    // Bars
-    String[] colors = {"#2196F3", "#4CAF50", "#FF9800", "#E91E63", "#9C27B0", "#00BCD4", "#795548", "#607D8B"};
-
+    for (double tick : ticks) {
+      double y = top + plotH - (tick - axisMin) / axisSpan * plotH;
+      svg.append(
+          String.format(Locale.US,
+              "<line x1='%d' y1='%.1f' x2='%d' y2='%.1f' stroke='#dddddd'/>%n<text x='%d' y='%.1f' text-anchor='end' "
+                  + "font-size='11'>%s</text>%n",
+              left, y, width - 20, y, left - 6, y + 4, SvgChart.format(tick, ticks)));
+    }
     for (int i = 0; i < n; i++) {
       double v = vals.get(i);
-      int barH = (int) (Math.abs(v) / maxVal * plotH);
-      int x = margin + 15 + i * (barWidth + 10);
-      int y = (height - margin) - barH;
-
-      svg.append("<rect x='").append(x).append("' y='").append(y);
-      svg.append("' width='").append(barWidth).append("' height='").append(barH);
-      svg.append("' fill='").append(colors[i % colors.length]).append("'/>\n");
-
-      // Value label on bar
-      svg.append("<text x='").append(x + barWidth / 2).append("' y='").append(y - 5);
-      svg.append("' text-anchor='middle' font-size='10'>");
-      svg.append(String.format(Locale.US, "%.1f", v)).append("</text>\n");
-
-      // X axis label
-      String label = labels.get(i).getAsString();
-      svg.append("<text x='").append(x + barWidth / 2);
-      svg.append("' y='").append(height - margin + 15);
-      svg.append("' text-anchor='middle' font-size='9'>");
-      svg.append(escapeXml(label.length() > 12 ? label.substring(0, 12) : label));
-      svg.append("</text>\n");
+      double end = top + plotH - (v - axisMin) / axisSpan * plotH;
+      double centre = left + 20 + (i + 0.5) * barPitch;
+      double barWidth = Math.min(50.0, barPitch - 20.0);
+      svg.append(
+          String.format(Locale.US, "<rect class='bar' x='%.1f' y='%.1f' width='%.1f' height='%.1f' fill='#0072B2'/>%n",
+              centre - barWidth / 2, Math.min(zero, end), barWidth, Math.abs(zero - end)));
+      svg.append(String.format(Locale.US, "<text x='%.1f' y='%.1f' text-anchor='middle' font-size='11'>%s</text>%n",
+          centre, v < 0.0 ? end + 13 : end - 5, escapeXml(values.get(i).getAsString())));
+      svg.append(String.format(Locale.US, "<text x='%.1f' y='%d' text-anchor='middle' font-size='11'>%s</text>%n",
+          centre, top + plotH + 30, escapeXml(labels.get(i).getAsString())));
     }
+    svg.append(String.format(Locale.US, "<line x1='%d' y1='%.1f' x2='%d' y2='%.1f' stroke='black'/>%n", left, zero,
+        width - 20, zero));
+    svg.append(String.format(Locale.US, "<line x1='%d' y1='%d' x2='%d' y2='%d' stroke='black'/>%n", left, top, left,
+        top + plotH));
 
     svg.append("</svg>");
 
@@ -387,116 +404,87 @@ public final class VisualizationRunner {
   }
 
   /**
-   * Generates a compressor performance map SVG.
+   * Generates a compressor map. With speeds, flows and heads (also as "compressorChart" of a process definition) it
+   * draws the speed lines, the surge line and the stonewall line. Without them it needs the operating point.
    *
-   * @param input JSON with compressor data and operating point
-   * @return JSON with SVG and data
+   * @param input JSON with chart data, operating point or both
+   * @return JSON with SVG
    */
   private static String generateCompressorMapSVG(JsonObject input) {
-    double inletFlow = input.has("inletFlow") ? input.get("inletFlow").getAsDouble() : 5000;
-    double outletPressure = input.has("outletPressure") ? input.get("outletPressure").getAsDouble() : 100;
-    double inletPressure = input.has("inletPressure") ? input.get("inletPressure").getAsDouble() : outletPressure / 3.0;
-    double efficiency = input.has("efficiency") ? input.get("efficiency").getAsDouble() : 0.80;
-    double power = input.has("power_kW") ? input.get("power_kW").getAsDouble() : 2500;
-    double surgeFlow = input.has("surgeFlow") ? input.get("surgeFlow").getAsDouble() : inletFlow * 0.6;
-    double stonewall = input.has("stonewallFlow") ? input.get("stonewallFlow").getAsDouble() : inletFlow * 1.4;
-    double pressureRatio;
-    if (input.has("pressureRatio")) {
-      pressureRatio = input.get("pressureRatio").getAsDouble();
-    } else {
-      pressureRatio = outletPressure / Math.max(inletPressure, 1.0e-6);
+    JsonObject map = input.has("compressorChart") ? input.getAsJsonObject("compressorChart") : input;
+    boolean curves = map.has("flows") && map.has("heads");
+    boolean pressures = input.has("pressureRatio") || input.has("inletPressure") && input.has("outletPressure");
+    if (!curves && !(input.has("inletFlow") && pressures)) {
+      return errorJson("compressorMap needs data: 'speeds', 'flows' and 'heads' (one list per speed, also inside "
+          + "'compressorChart'), or 'inletFlow' and 'pressureRatio' of the operating point");
     }
-
-    int width = 600;
-    int height = 400;
-    int margin = 60;
-
-    StringBuilder svg = new StringBuilder();
-    svg.append("<svg xmlns='http://www.w3.org/2000/svg' ");
-    svg.append("width='").append(width).append("' height='").append(height).append("'>\n");
-    svg.append("<rect width='100%' height='100%' fill='white'/>\n");
-
-    svg.append("<text x='").append(width / 2).append("' y='20' ");
-    svg.append("text-anchor='middle' font-size='14' font-weight='bold'>");
-    svg.append("Compressor Performance Map</text>\n");
-
-    // Axes
-    svg.append("<line x1='").append(margin).append("' y1='").append(margin);
-    svg.append("' x2='").append(margin).append("' y2='").append(height - margin);
-    svg.append("' stroke='black'/>\n");
-    svg.append("<line x1='").append(margin).append("' y1='").append(height - margin);
-    svg.append("' x2='").append(width - margin).append("' y2='").append(height - margin);
-    svg.append("' stroke='black'/>\n");
-
-    // Axis labels
-    svg.append("<text x='").append(width / 2).append("' y='").append(height - 10);
-    svg.append("' text-anchor='middle' font-size='12'>Flow (Am3/hr)</text>\n");
-    svg.append("<text x='12' y='").append(height / 2);
-    svg.append("' text-anchor='middle' font-size='12' ");
-    svg.append("transform='rotate(-90,12,").append(height / 2).append(")'>");
-    svg.append("Pressure Ratio</text>\n");
-
-    int plotW = width - 2 * margin;
-    int plotH = height - 2 * margin;
-    double flowMin = surgeFlow * 0.7;
-    double flowMax = stonewall * 1.1;
-    double prMin = pressureRatio * 0.5;
-    double prMax = pressureRatio * 1.3;
-
-    // Surge line (vertical dashed)
-    double surgeX = margin + (surgeFlow - flowMin) / (flowMax - flowMin) * plotW;
-    svg.append("<line x1='").append(String.format(Locale.US, "%.0f", surgeX));
-    svg.append("' y1='").append(margin).append("' x2='");
-    svg.append(String.format(Locale.US, "%.0f", surgeX)).append("' y2='").append(height - margin);
-    svg.append("' stroke='red' stroke-dasharray='5,5'/>\n");
-    svg.append("<text x='").append(String.format(Locale.US, "%.0f", surgeX));
-    svg.append("' y='").append(margin - 5);
-    svg.append("' text-anchor='middle' font-size='10' fill='red'>Surge</text>\n");
-
-    // Stonewall line
-    double swX = margin + (stonewall - flowMin) / (flowMax - flowMin) * plotW;
-    svg.append("<line x1='").append(String.format(Locale.US, "%.0f", swX));
-    svg.append("' y1='").append(margin).append("' x2='");
-    svg.append(String.format(Locale.US, "%.0f", swX)).append("' y2='").append(height - margin);
-    svg.append("' stroke='orange' stroke-dasharray='5,5'/>\n");
-    svg.append("<text x='").append(String.format(Locale.US, "%.0f", swX));
-    svg.append("' y='").append(margin - 5);
-    svg.append("' text-anchor='middle' font-size='10' fill='orange'>Stonewall</text>\n");
-
-    // Operating point
-    double opX = margin + (inletFlow - flowMin) / (flowMax - flowMin) * plotW;
-    double opY = (height - margin) - (pressureRatio - prMin) / (prMax - prMin) * plotH;
-    svg.append("<circle cx='").append(String.format(Locale.US, "%.0f", opX));
-    svg.append("' cy='").append(String.format(Locale.US, "%.0f", opY));
-    svg.append("' r='8' fill='#4CAF50' stroke='#2E7D32' stroke-width='2'/>\n");
-    svg.append("<text x='").append(String.format(Locale.US, "%.0f", opX + 12));
-    svg.append("' y='").append(String.format(Locale.US, "%.0f", opY - 5));
-    svg.append("' font-size='11' font-weight='bold'>Operating Point</text>\n");
-
-    // Legend box
-    svg.append("<rect x='").append(width - margin - 140).append("' y='").append(margin + 5);
-    svg.append("' width='135' height='70' fill='#f5f5f5' stroke='#ccc'/>\n");
-    svg.append("<text x='").append(width - margin - 130).append("' y='").append(margin + 22);
-    svg.append("' font-size='10'>Flow: ").append(String.format(Locale.US, "%.0f", inletFlow));
-    svg.append(" Am3/hr</text>\n");
-    svg.append("<text x='").append(width - margin - 130).append("' y='").append(margin + 36);
-    svg.append("' font-size='10'>PR: ").append(String.format(Locale.US, "%.2f", pressureRatio));
-    svg.append("</text>\n");
-    svg.append("<text x='").append(width - margin - 130).append("' y='").append(margin + 50);
-    svg.append("' font-size='10'>Eff: ").append(String.format(Locale.US, "%.1f%%", efficiency * 100));
-    svg.append("</text>\n");
-    svg.append("<text x='").append(width - margin - 130).append("' y='").append(margin + 64);
-    svg.append("' font-size='10'>Power: ").append(String.format(Locale.US, "%.0f", power));
-    svg.append(" kW</text>\n");
-
-    svg.append("</svg>");
-
-    JsonObject response = new JsonObject();
-    response.addProperty("status", "success");
-    response.addProperty("visualizationType", "compressorMap");
-    response.addProperty("svg", svg.toString());
-    response.addProperty("mimeType", "image/svg+xml");
+    String title = text(input, "title", "Compressor map");
+    SvgChart chart;
+    List<String> notShown = new ArrayList<String>();
+    if (curves) {
+      chart = new SvgChart(title, "Inlet flow (Am3/hr)", "Polytropic head (" + text(map, "headUnit", "kJ/kg") + ")");
+      JsonArray speeds = map.has("speeds") ? map.getAsJsonArray("speeds") : new JsonArray();
+      JsonArray flows = map.getAsJsonArray("flows");
+      JsonArray heads = map.getAsJsonArray("heads");
+      if (flows.size() == 0 || flows.size() != heads.size() || flows.size() != speeds.size()) {
+        return errorJson("compressorMap needs one list of flows and one of heads for each speed, but has "
+            + speeds.size() + " speeds, " + flows.size() + " flows and " + heads.size() + " heads");
+      }
+      for (int i = 0; i < flows.size(); i++) {
+        chart.addLine(speeds.get(i).getAsString() + " rpm", numbers(flows.get(i).getAsJsonArray()),
+            numbers(heads.get(i).getAsJsonArray()));
+      }
+      addBoundary(chart, "Surge line", map, "surgeCurve");
+      addBoundary(chart, "Stonewall", map, "stoneWallCurve");
+      if (input.has("inletFlow") && input.has("polytropicHead")) {
+        chart.addPoint("Operating point", required(input, "inletFlow"), required(input, "polytropicHead"));
+      } else if (input.has("inletFlow")) {
+        notShown.add("The operating point is not drawn, because polytropicHead is not given");
+      }
+    } else {
+      double ratio = input.has("pressureRatio") ? required(input, "pressureRatio")
+          : required(input, "outletPressure") / required(input, "inletPressure");
+      chart = new SvgChart(title, "Inlet flow (Am3/hr)", "Pressure ratio");
+      chart.addPoint("Operating point", required(input, "inletFlow"), ratio);
+      notShown.add("Speed lines are not drawn, because speeds, flows and heads are not given");
+    }
+    if (input.has("surgeFlow")) {
+      chart.addLimit("Surge", "x", required(input, "surgeFlow"));
+    }
+    if (input.has("stonewallFlow")) {
+      chart.addLimit("Stonewall", "x", required(input, "stonewallFlow"));
+    }
+    addPointsAndLimits(chart, input);
+    StringBuilder operating = new StringBuilder();
+    if (input.has("efficiency")) {
+      operating.append(String.format(Locale.US, "Efficiency %.1f %%  ", 100.0 * required(input, "efficiency")));
+    }
+    if (input.has("power_kW")) {
+      operating.append(String.format(Locale.US, "Power %.0f kW", required(input, "power_kW")));
+    }
+    chart.setFooter(operating.toString().trim());
+    JsonObject response = chartResponse(chart, "compressorMap");
+    if (!notShown.isEmpty()) {
+      response.add("warnings", GSON.toJsonTree(notShown));
+    }
     return GSON.toJson(response);
+  }
+
+  /**
+   * Adds the surge line or the stonewall line of a compressor map.
+   *
+   * @param chart chart to extend
+   * @param name name in the legend
+   * @param map compressor map data
+   * @param field name of the curve in the data
+   */
+  private static void addBoundary(SvgChart chart, String name, JsonObject map, String field) {
+    if (map.has(field) && map.get(field).isJsonObject()) {
+      JsonObject curve = map.getAsJsonObject(field);
+      if (curve.has("flow") && curve.has("head") && curve.getAsJsonArray("flow").size() > 1) {
+        chart.addLine(name, numbers(curve.getAsJsonArray("flow")), numbers(curve.getAsJsonArray("head")));
+      }
+    }
   }
 
   /**
@@ -724,137 +712,44 @@ public final class VisualizationRunner {
   }
 
   /**
-   * Generates an SVG line chart for trend/time-series data.
+   * Generates an SVG line chart with one or several series.
    *
-   * @param input JSON with xValues, yValues arrays, labels, and optional series
+   * @param input JSON with xValues and yValues, or series (name, x, y), and optional title, axis titles, points and
+   * limits
    * @return JSON with SVG string
    */
   private static String generateLineChartSVG(JsonObject input) {
-    String title = input.has("title") ? input.get("title").getAsString() : "Line Chart";
-    String xLabel = input.has("xLabel") ? input.get("xLabel").getAsString() : "X";
-    String yLabel = input.has("yLabel") ? input.get("yLabel").getAsString() : "Y";
-
-    JsonArray xValues = input.has("xValues") ? input.getAsJsonArray("xValues") : new JsonArray();
-    JsonArray yValues = input.has("yValues") ? input.getAsJsonArray("yValues") : new JsonArray();
-
-    if (xValues.size() == 0 || yValues.size() == 0) {
-      return errorJson("Provide 'xValues' and 'yValues' arrays for line chart");
+    SvgChart chart = new SvgChart(text(input, "title", "Line chart"), text(input, "xLabel", "X"),
+        text(input, "yLabel", "Y"));
+    int count = 0;
+    JsonArray series = new JsonArray();
+    if (input.has("series")) {
+      series = input.getAsJsonArray("series");
+    } else if (input.has("xValues") && input.has("yValues")) {
+      JsonObject single = new JsonObject();
+      single.addProperty("name", text(input, "yLabel", "Y"));
+      single.add("x", input.get("xValues"));
+      single.add("y", input.get("yValues"));
+      series.add(single);
     }
-    if (xValues.size() != yValues.size()) {
-      return errorJson("Line chart 'xValues' and 'yValues' arrays must have the same length");
-    }
-
-    int n = xValues.size();
-    List<Double> xVals = new ArrayList<Double>();
-    List<Double> yVals = new ArrayList<Double>();
-    double xMin = Double.MAX_VALUE;
-    double xMax = -Double.MAX_VALUE;
-    double yMin = Double.MAX_VALUE;
-    double yMax = -Double.MAX_VALUE;
-
-    for (int i = 0; i < n; i++) {
-      double x = xValues.get(i).getAsDouble();
-      double y = yValues.get(i).getAsDouble();
-      xVals.add(x);
-      yVals.add(y);
-      xMin = Math.min(xMin, x);
-      xMax = Math.max(xMax, x);
-      yMin = Math.min(yMin, y);
-      yMax = Math.max(yMax, y);
-    }
-
-    if (xMax == xMin) {
-      xMax = xMin + 1;
-    }
-    if (yMax == yMin) {
-      yMax = yMin + 1;
-    }
-
-    int width = 600;
-    int height = 400;
-    int margin = 65;
-    int plotW = width - 2 * margin;
-    int plotH = height - 2 * margin;
-
-    StringBuilder svg = new StringBuilder();
-    svg.append("<svg xmlns='http://www.w3.org/2000/svg' ");
-    svg.append("width='").append(width).append("' height='").append(height).append("'>\n");
-    svg.append("<rect width='100%' height='100%' fill='white'/>\n");
-
-    // Title
-    svg.append("<text x='").append(width / 2).append("' y='20' ");
-    svg.append("text-anchor='middle' font-size='14' font-weight='bold'>");
-    svg.append(escapeXml(title)).append("</text>\n");
-
-    // Axes
-    svg.append("<line x1='").append(margin).append("' y1='").append(margin);
-    svg.append("' x2='").append(margin).append("' y2='").append(height - margin);
-    svg.append("' stroke='black'/>\n");
-    svg.append("<line x1='").append(margin).append("' y1='").append(height - margin);
-    svg.append("' x2='").append(width - margin).append("' y2='").append(height - margin);
-    svg.append("' stroke='black'/>\n");
-
-    // Axis labels
-    svg.append("<text x='").append(width / 2).append("' y='").append(height - 10);
-    svg.append("' text-anchor='middle' font-size='11'>").append(escapeXml(xLabel));
-    svg.append("</text>\n");
-    svg.append("<text x='12' y='").append(height / 2);
-    svg.append("' text-anchor='middle' font-size='11' ");
-    svg.append("transform='rotate(-90,12,").append(height / 2).append(")'>");
-    svg.append(escapeXml(yLabel)).append("</text>\n");
-
-    // Grid lines (5 horizontal)
-    for (int i = 0; i <= 4; i++) {
-      double yVal = yMin + (yMax - yMin) * i / 4.0;
-      int py = (height - margin) - (int) ((yVal - yMin) / (yMax - yMin) * plotH);
-      svg.append("<line x1='").append(margin).append("' y1='").append(py);
-      svg.append("' x2='").append(width - margin).append("' y2='").append(py);
-      svg.append("' stroke='#e0e0e0'/>\n");
-      svg.append("<text x='").append(margin - 5).append("' y='").append(py + 4);
-      svg.append("' text-anchor='end' font-size='9'>");
-      svg.append(String.format(Locale.US, "%.1f", yVal)).append("</text>\n");
-    }
-
-    // X-axis tick labels
-    for (int i = 0; i <= 4; i++) {
-      double xVal = xMin + (xMax - xMin) * i / 4.0;
-      int px = margin + (int) ((xVal - xMin) / (xMax - xMin) * plotW);
-      svg.append("<text x='").append(px).append("' y='").append(height - margin + 15);
-      svg.append("' text-anchor='middle' font-size='9'>");
-      svg.append(String.format(Locale.US, "%.1f", xVal)).append("</text>\n");
-    }
-
-    // Line
-    StringBuilder path = new StringBuilder();
-    for (int i = 0; i < n; i++) {
-      int px = margin + (int) ((xVals.get(i) - xMin) / (xMax - xMin) * plotW);
-      int py = (height - margin) - (int) ((yVals.get(i) - yMin) / (yMax - yMin) * plotH);
-      if (i == 0) {
-        path.append("M ").append(px).append(",").append(py);
-      } else {
-        path.append(" L ").append(px).append(",").append(py);
+    for (int i = 0; i < series.size(); i++) {
+      JsonObject one = series.get(i).getAsJsonObject();
+      if (!one.has("y") || !one.has("x") && !input.has("xValues")) {
+        return errorJson("Each series needs 'x' and 'y', or 'y' with a common 'xValues'");
       }
+      JsonArray x = one.has("x") ? one.getAsJsonArray("x") : input.getAsJsonArray("xValues");
+      JsonArray y = one.getAsJsonArray("y");
+      chart.addLine(text(one, "name", "Series " + (i + 1)), numbers(x), numbers(y));
+      count += y.size();
     }
-    svg.append("<path d='").append(path.toString());
-    svg.append("' fill='none' stroke='#2196F3' stroke-width='2'/>\n");
-
-    // Data point dots
-    for (int i = 0; i < n; i++) {
-      int px = margin + (int) ((xVals.get(i) - xMin) / (xMax - xMin) * plotW);
-      int py = (height - margin) - (int) ((yVals.get(i) - yMin) / (yMax - yMin) * plotH);
-      svg.append("<circle cx='").append(px).append("' cy='").append(py);
-      svg.append("' r='3' fill='#2196F3'/>\n");
+    if (chart.isEmpty()) {
+      return errorJson("Provide 'xValues' and 'yValues' arrays, or 'series' with x and y, for line chart");
     }
-
-    svg.append("</svg>");
-
-    JsonObject response = new JsonObject();
-    response.addProperty("status", "success");
-    response.addProperty("visualizationType", "lineChart");
-    response.addProperty("title", title);
-    response.addProperty("svg", svg.toString());
-    response.addProperty("mimeType", "image/svg+xml");
-    response.addProperty("dataPointCount", n);
+    addPointsAndLimits(chart, input);
+    chart.setFooter(text(input, "footer", ""));
+    JsonObject response = chartResponse(chart, "lineChart");
+    response.addProperty("title", text(input, "title", "Line chart"));
+    response.addProperty("dataPointCount", count);
     return GSON.toJson(response);
   }
 }

@@ -1746,7 +1746,8 @@ public class NeqSimTools {
       + "flow_assurance, equipment_design, custom.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Generate report", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String generateReport(@ToolArg(description = "JSON with: 'reportType' (process_summary|pvt_study|"
       + "parametric_sweep|flow_assurance|equipment_design|custom), 'title' (report "
-      + "title), 'data' (simulation results to report on), optional 'author', "
+      + "title), 'data' (the whole reply of runProcess, runPVT, runFlash or another NeqSim tool), "
+      + "optional 'inputs', 'conclusions', 'author', "
       + "'includeValidation' (true/false), 'includeChartData' (true/false).") String reportJson) {
     String policyBlocked = enforceToolAccess("generateReport");
     if (policyBlocked != null) {
@@ -1930,7 +1931,10 @@ public class NeqSimTools {
       + "lineChart. Aliases: flowsheetDiagram, styledTable, table.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Generate visualization", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String generateVisualization(
       @ToolArg(description = "JSON with 'type'. Chart inputs: barChart labels/values, pieChart "
-          + "categories/values, lineChart xValues/yValues. Flowsheet accepts equipment and "
+          + "categories/values, lineChart xValues/yValues or series [{name, x, y}]. phaseEnvelope takes components "
+          + "and model. compressorMap needs speeds, flows and heads (or compressorChart), or inletFlow and "
+          + "pressureRatio. Line, envelope and map also take points [{label, x, y}] and limits "
+          + "[{label, axis, value}]. Flowsheet accepts equipment and "
           + "connections. propertyTable accepts headers, rows, and title or caption. "
           + "Aliases: flowsheetDiagram, styledTable, table.") String vizJson) {
     String policyBlocked = enforceToolAccess("generateVisualization");

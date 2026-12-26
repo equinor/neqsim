@@ -1092,6 +1092,8 @@ public final class ExampleCatalog {
       return visualizationPhaseEnvelope();
     } else if ("run_hazop".equals(toolName)) {
       return safetyHazopStudy();
+    } else if ("generate_report".equals(toolName)) {
+      return reportSeparation();
     } else if ("run_barrier_register".equals(toolName)) {
       return safetyBarrierRegister();
     } else if ("run_safety_system_performance".equals(toolName)) {
@@ -1101,6 +1103,18 @@ public final class ExampleCatalog {
       return genericToolExample(toolName);
     }
     return null;
+  }
+
+  /**
+   * Returns an example for the report generator, with a short tool reply as data.
+   *
+   * @return JSON example string
+   */
+  private static String reportSeparation() {
+    return "{\n  \"reportType\": \"process_summary\",\n  \"title\": \"Export compressor\",\n"
+        + "  \"conclusions\": \"The power is below the 5 MW of the driver.\",\n  \"data\": {\n"
+        + "    \"status\": \"success\",\n    \"provenance\": {\"thermodynamicModel\": \"SRK\", \"converged\": true},\n"
+        + "    \"data\": {\"power_kW\": 4210.0, \"dischargeTemperature_C\": 128.4}\n  }\n}";
   }
 
   /**

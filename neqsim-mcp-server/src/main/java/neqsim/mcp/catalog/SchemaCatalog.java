@@ -3167,6 +3167,8 @@ public final class SchemaCatalog {
       return "input".equals(schemaType) ? riskMatrixInputSchema() : genericToolOutputSchema(toolName);
     } else if ("run_chemistry".equals(toolName)) {
       return "input".equals(schemaType) ? chemistryInputSchema() : genericToolOutputSchema(toolName);
+    } else if ("generate_report".equals(toolName)) {
+      return "input".equals(schemaType) ? reportInputSchema() : genericToolOutputSchema(toolName);
     } else if ("design_utilities".equals(toolName)) {
       return "input".equals(schemaType) ? utilityDesignInputSchema() : genericToolOutputSchema(toolName);
     } else if ("run_hazop_scenario".equals(toolName)) {
@@ -3178,6 +3180,33 @@ public final class SchemaCatalog {
       return "input".equals(schemaType) ? genericToolInputSchema(toolName) : genericToolOutputSchema(toolName);
     }
     return null;
+  }
+
+  /**
+   * Returns the JSON Schema for the report generator.
+   *
+   * @return JSON Schema string
+   */
+  private static String reportInputSchema() {
+    Map<String, Object> properties = new LinkedHashMap<String, Object>();
+    properties.put("reportType", enumProp("Report type", Arrays.asList("process_summary", "pvt_study",
+        "parametric_sweep", "flow_assurance", "equipment_design", "custom")));
+    properties.put("title", stringProp("Report title"));
+    properties.put("author", stringProp("Author"));
+    properties.put("data", objectProp("The whole reply of a NeqSim tool such as runProcess, runPVT, runFlash, "
+        + "runPipeline or runFlowAssurance, or an object with result names and values. A failed reply is refused"));
+    properties.put("inputs", objectProp("Optional input names and values for the basis section"));
+    properties.put("conclusions", stringProp("Optional conclusions of the author. None are made up"));
+    properties.put("includeValidation", boolProp("Add checks of the results, default true"));
+    properties.put("includeChartData", boolProp("Add lists of numbers for charts, default true"));
+    Map<String, Object> schema = new LinkedHashMap<String, Object>();
+    schema.put("$schema", "https://json-schema.org/draft/2020-12/schema");
+    schema.put("title", "ReportInput");
+    schema.put("description", "Input for generateReport");
+    schema.put("type", "object");
+    schema.put("properties", properties);
+    schema.put("required", Arrays.asList("data"));
+    return GSON.toJson(schema);
   }
 
   /**
