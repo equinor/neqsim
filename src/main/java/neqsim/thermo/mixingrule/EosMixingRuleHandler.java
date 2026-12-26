@@ -511,6 +511,7 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
                       double A0 = 1.112 - 1.7369 * Math.pow(acentricFactori, -0.1);
                       double A1 = 1.1001 + 0.83 * acentricFactori;
                       double A2 = -0.15742 - 1.0988 * acentricFactori;
+                      // The factor 0.777 is not in Soreide and Whitson (1992). It is kept in the LEGACY set.
                       kij = 0.777 * (((1 + a0 * salinityConcentration) * A0
                           + (1 + a1 * salinityConcentration) * A1 * reducedTemperaturei
                           + (1 + a2 * salinityConcentration) * A2 * Math.pow(reducedTemperaturei, 2)));
@@ -2899,6 +2900,7 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
           double A0 = 1.112 - 1.7369 * Math.pow(acentricFactori, -0.1);
           double A1 = 1.1001 + 0.83 * acentricFactori;
           double A2 = -0.15742 - 1.0988 * acentricFactori;
+          // The factor 0.777 is not in Soreide and Whitson (1992). It is kept in the LEGACY set.
           kij = 0.777
               * (((1 + a0 * salinityConcentration) * A0 + (1 + a1 * salinityConcentration) * A1 * reducedTemperaturei
                   + (1 + a2 * salinityConcentration) * A2 * Math.pow(reducedTemperaturei, 2)));
