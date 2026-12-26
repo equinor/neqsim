@@ -288,8 +288,14 @@ well.setWellheadPressure(50.0, "bara");
 well.run();
 
 double operatingRate = well.getOperatingFlowRate("Sm3/day");
-double operatingBHP = well.getOperatingBHP("bara");
+double operatingBHP = well.getBottomHolePressure("bara");
+boolean solved = well.isOperatingPointConverged();  // always check this
 ```
+
+Without a process unit, `TubingPerformance.findOperatingPoint(wellFlow, whp, "bara")` (reservoir package) gives the rate in
+Sm3/day and the bottom-hole pressure for every `WellFlow` inflow model. Rate 0 means that the well can not flow, and NaN
+that no solution was found. It also finds the flowing point of wells that can not start alone. In NeqSim 3.32.0 and older
+it always gives 0 for gas wells and for wells without a productivity index: use `WellSystem` there.
 
 ### Production Network
 
