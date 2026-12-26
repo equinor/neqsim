@@ -243,6 +243,53 @@ lists (`time`, `pressureBara`, `temperatureK`, `massKg`, `wallTempK`) and the
 scalar flags `maxFluidTemperatureK`, `minFluidTemperatureK`, `maxPressureBara`,
 `linerOverTemperature`, `linerUnderTemperature`, and `linerLimitsMet`.
 
+### When the filling stops
+
+The inflow is constant until the vessel reaches the target pressure or the supply
+pressure, whichever is lower. Nothing can flow in above the supply pressure. The
+last time step is shortened to end at that pressure. `stopReason` is
+`TARGET_PRESSURE`, `SUPPLY_PRESSURE`, `MAX_TIME` or `NOT_SOLVED`. With
+`NOT_SOLVED` (`isCompleted()` is false) the result is only valid up to the last
+recorded time. The start fluid is not changed by `run()`.
+
+In reality the flow falls as the pressure difference gets smaller. The time to
+reach the supply pressure is therefore too short, which is on the safe side for
+overpressure.
+
+### Vessels with liquid
+
+The vessel may hold gas, liquid or both. `initialLiquidVolumeFraction` and
+`finalLiquidVolumeFraction` show how much of the volume is liquid. When the last
+gas is gone, the pressure rises very fast. `warnings` then tells that the pressure
+changed by more than 20 % in one time step; use a shorter step to see the rise.
+
+Start pressure and pressure after 10 s of a small inflow at the vessel temperature
+(Peng-Robinson), compared with a mass and energy balance with CoolProp:
+
+| Vessel | Inflow | Start, bara | After 10 s, bara | CoolProp, bara |
+|--------|--------|-------------|------------------|----------------|
+| 5 m³ liquid CO₂, 5 °C | 0.01 kg/s from 100 bara | 60.0 | 60.04 | 60.06 |
+| 5 m³ liquid propane, 20 °C | 0.01 kg/s from 25 bara | 15.0 | 15.07 | 15.12 |
+
+The mass in the vessel follows the volume of the equation of state, without the
+volume correction. For a light oil this mass was 3 % (Peng-Robinson) and 16 %
+(SRK) lower than vessel volume times the corrected density. For a liquid-filled
+vessel, check how much the time to the set pressure depends on the equation of
+state.
+
+### Blocked outlet
+
+`BlockedOutletOverpressureAnalyzer` uses the same calculation. Give it the highest
+pressure that the feed can deliver. If this is below the relief set pressure,
+`supplyCanReachSetPressure` and `reliefDemand` are false. That answer is only for
+this feed. Fire and heating of trapped liquid need their own check. For a 20 m³ gas
+vessel at 30 bara, with 5 kg/s in and a relief valve set at 80 bara:
+
+| Supply pressure | Answer |
+|-----------------|--------|
+| 90 bara | reaches 80 bara in 130 s, relief demand |
+| 40 bara | stops at 40 bara, no relief demand from this source |
+
 ---
 
 ## Cryogenic Boil-Off
