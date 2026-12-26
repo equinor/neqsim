@@ -94,8 +94,10 @@ class HomogeneousEquilibriumRichardsonBenchmarkTest extends neqsim.NeqSimTest {
     double meanAbsoluteCoefficientDifference = absoluteCoefficientDifferenceSum / comparableCases;
     // The mean accumulates small flash differences across supported JDKs.
     assertEquals(0.035358313303078676, meanAbsoluteCoefficientDifference, 1.0e-10);
-    assertEquals(0.09556420167548318, maximumAbsoluteCoefficientDifference, 1.0e-12);
-    assertEquals(0.2460683265058093, maximumAbsoluteLiquidFractionDifference, 1.0e-12);
+    // On arm64 JDK 25, replaying the reference solver shifts both maxima by up to 2e-12. Allow for
+    // that numerical variation in the summary only. Every individual case must still pass the limits above.
+    assertEquals(0.09556420167548318, maximumAbsoluteCoefficientDifference, 5.0e-12);
+    assertEquals(0.2460683265058093, maximumAbsoluteLiquidFractionDifference, 5.0e-12);
     assertEquals(0, withinMeasuredFlowUncertainty);
     Path outputDirectory = Paths.get("target", "source-term-benchmarks");
     Files.createDirectories(outputDirectory);
