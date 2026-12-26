@@ -140,6 +140,7 @@ This documentation is organized into the following sections:
 |----------|-------------|
 | [dynamic-simulation.md](dynamic-simulation) | **Dynamic simulation helper — auto-instruments a sized steady-state process with transmitters and PID controllers for transient simulation** |
 | [severe-slug-analyser.md](severe-slug-analyser) | **Severe-slug analyser — lumped dynamic flowline–riser model: inputs, units, regime labels, pressure swing, limits, and relation to the Taitel diagnostic** |
+| [two-fluid-slugging-solver.md](two-fluid-slugging-solver) | **Two-fluid slugging solver — transient severe-slugging simulation of flowlines and risers: cycle period, pressure swing, surge volume, choke and gas-lift studies, validation and limits** |
 | [agent-rca-dynamic-fault-benchmark.md](agent-rca-dynamic-fault-benchmark) | **AgentRCA dynamic fault benchmark — normal-only evidence and ranked diagnoses for controlled sensor bias, gas leaks, blockage, and imposed multiphase slugging excitation** |
 
 **Key Features:**

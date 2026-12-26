@@ -1503,6 +1503,20 @@ Multiphase Flow 12(2), 203–217, [doi:10.1016/0301-9322(86)90026-1](https://doi
 
 ### Public severe-slugging benchmark
 
+**Use the semi-implicit slugging solver for severe-slugging transients.** `setSluggingSolverEnabled(true)` selects a
+separate transient kernel that reproduces the measured cycles of this benchmark. Run on its own with ideal air and
+an oil of 856 kg/m³ and 0.020 Pa s, and with an upstream gas volume of 0.0784 m³ fitted to the period of Test 3, it
+gives the twelve measured cycles of the report with a period error of 11.2 % mean absolute and cycle maximum and
+minimum pressures within 1.9 % and 6.8 % (2026-12-23). Through `TwoFluidPipe` with the SRK surrogate fluid of the
+fixture below, the Test 3 period is 42.3 s against 37.4 s measured. Model, validation and
+limits are in the [two-fluid slugging solver](two-fluid-slugging-solver.md) guide. The rest of this section records
+the explicit and coupled transient routes, which remain unqualified for this case.
+
+The report states that gas tanks could extend the effective pipeline length to 280 ft but not which volume was
+connected. The dynamic fixture below models only the 19.81 m pipe. With no upstream gas volume the slugging solver
+predicts steady flow at the Test 3 rates, so the missing gas volume is one reason the routes below cannot reach the
+measured amplitude and period.
+
 The diagnostic and transient solver are checked against Tengesdal's public 2002 air–mineral-oil
 experiments in a 3-inch, -3-degree flowline and 14.94 m riser. The source data and the assumptions
 needed to reproduce them are recorded with the tests instead of being treated as an undocumented

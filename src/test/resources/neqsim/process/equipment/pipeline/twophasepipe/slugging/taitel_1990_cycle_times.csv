@@ -1,0 +1,123 @@
+case_id,table,buffer_length_m,vsl_m_s,vsg_std_m_s,observed_type,observed_regime,x_max_m,period_s,model_type,model_x_max_m,model_period_s,model_period_error_pct
+taitel_t1_001,1,1.69,0.124,0.063,Cyc + fall,CYCLIC,,24,2-3,0.28,22,-8
+taitel_t1_002,1,1.69,0.209,0.064,Cyc + fall,CYCLIC,0.61,20,2,0.23,17,-17
+taitel_t1_003,1,1.69,0.183,0.123,Cyc + fall,CYCLIC,,15,2-3,0.15,14,-9
+taitel_t1_004,1,1.69,0.212,0.124,Cyc + fall,CYCLIC,,14,2-3,0.16,13,-9
+taitel_t1_005,1,1.69,0.679,0.062,Cyc no fall,CYCLIC,,6,2,0,6,-3
+taitel_t1_006,1,1.69,0.367,0.063,Cyc no fall,CYCLIC,0.53,13,2,0.1,11,-17
+taitel_t1_007,1,1.69,0.679,0.063,Cyc no fall,CYCLIC,,9,2,0,6,-36
+taitel_t1_008,1,1.69,0.535,0.064,Cyc no fall,CYCLIC,,10,2,0.03,7,-26
+taitel_t1_009,1,1.69,0.226,0.065,Cyc no fall,CYCLIC,0.63,19,2,0.21,16,-17
+taitel_t1_010,1,1.69,0.374,0.122,Cyc no fall,CYCLIC,,11,2,0.07,9,-19
+taitel_t1_011,1,1.69,0.621,0.123,Cyc no fall,CYCLIC,,8,1,0,,
+taitel_t1_012,1,1.69,0.228,0.126,Cyc no fall,CYCLIC,,13,2,0.15,12,-7
+taitel_t1_013,1,1.69,0.226,0.187,Cyc no fall,CYCLIC,,11,2-3,0.01,10,-8
+taitel_t1_014,1,1.69,0.466,0.188,Cyc no fall,CYCLIC,,8,2,0,7,-19
+taitel_t1_015,1,1.69,0.502,0.188,Cyc no fall,CYCLIC,,7,1,0,,
+taitel_t1_016,1,1.69,0.312,0.19,Cyc no fall,CYCLIC,,10,2,0.02,8,-16
+taitel_t1_017,1,1.69,0.705,0.058,Steady flow,STEADY,0,,1,0,,
+taitel_t1_018,1,1.69,0.698,0.063,Steady flow,STEADY,0,,1,0,,
+taitel_t1_019,1,1.69,0.730,0.122,Steady flow,STEADY,0,,1,0,,
+taitel_t1_020,1,1.69,0.673,0.126,Steady flow,STEADY,0,,1,0,,
+taitel_t1_021,1,1.69,0.085,0.126,Steady flow,STEADY,0,,4,0,,
+taitel_t1_022,1,1.69,0.127,0.184,Steady flow,STEADY,0,,4,0,,
+taitel_t1_023,1,1.69,0.161,0.185,Steady flow,STEADY,0,,4,0,,
+taitel_t1_024,1,1.69,0.551,0.187,Steady flow,STEADY,0,,1,0,,
+taitel_t1_025,1,1.69,0.755,0.188,Steady flow,STEADY,0,,1,0,,
+taitel_t1_026,1,1.69,0.685,0.19,Steady flow,STEADY,0,,1,0,,
+taitel_t1_027,1,1.69,0.433,0.313,Steady flow,STEADY,0,,1,0,,
+taitel_t1_028,1,1.69,0.347,0.314,Steady flow,STEADY,0,,1,0,,
+taitel_t1_029,1,1.69,0.614,0.319,Steady flow,STEADY,0,,1,0,,
+taitel_t1_030,1,1.69,0.744,0.321,Steady flow,STEADY,0,,1,0,,
+taitel_t1_031,1,1.69,0.604,0.43,Steady flow,STEADY,0,,1,0,,
+taitel_t1_032,1,1.69,0.701,0.433,Steady flow,STEADY,0,,1,0,,
+taitel_t2_033,2,5.1,0.252,0.060,Cyc + fall,CYCLIC,1.42,33,2-3,1.25,36,9
+taitel_t2_034,2,5.1,0.230,0.061,Cyc + fall,CYCLIC,1.35,32,2-3,1.26,38,18
+taitel_t2_035,2,5.1,0.206,0.063,Cyc + fall,CYCLIC,1.30,34,2-3,1.24,39,14
+taitel_t2_036,2,5.1,0.121,0.064,Cyc + fall,CYCLIC,0.94,39,3,0.96,45,16
+taitel_t2_037,2,5.1,0.187,0.064,Cyc + fall,CYCLIC,1.24,34,3,1.22,40,18
+taitel_t2_038,2,5.1,0.231,0.125,Cyc + fall,CYCLIC,0.77,19,3,0.87,21,12
+taitel_t2_039,2,5.1,0.184,0.126,Cyc + fall,CYCLIC,0.58,20,3,0.68,23,14
+taitel_t2_040,2,5.1,0.253,0.126,Cyc + fall,CYCLIC,0.84,19,2-3,0.93,21,8
+taitel_t2_041,2,5.1,0.254,0.187,Cyc + fall,CYCLIC,0.00,14,3,0.56,15,5
+taitel_t2_042,2,5.1,0.250,0.187,Cyc + fall,CYCLIC,0.00,14,3,0.55,15,6
+taitel_t2_043,2,5.1,0.063,0.066,Cyc + fall,CYCLIC,0.00,40,3,0.26,48,19
+taitel_t2_044,2,5.1,0.320,0.063,Cyc + fall,CYCLIC,1.24,27,2-3,1.12,28,5
+taitel_t2_045,2,5.1,0.301,0.064,Cyc + fall,CYCLIC,1.27,28,2-3,1.16,30,6
+taitel_t2_046,2,5.1,0.307,0.065,Cyc + fall,CYCLIC,1.24,27,2-3,1.15,29,8
+taitel_t2_047,2,5.1,0.314,0.127,Cyc + fall,CYCLIC,0.91,16,2-3,1.01,18,14
+taitel_t2_048,2,5.1,0.309,0.155,Cyc + fall,CYCLIC,0.76,14,2-3,0.88,16,14
+taitel_t2_049,2,5.1,0.229,0.186,Cyc + fall,CYCLIC,0.00,14,3,0.46,15,9
+taitel_t2_050,2,5.1,0.303,0.188,Cyc + fall,CYCLIC,0.65,14,2-3,0.7,14,-1
+taitel_t2_051,2,5.1,0.311,0.250,Cyc + fall,CYCLIC,0.00,11,3,0.43,11,-2
+taitel_t2_052,2,5.1,0.688,0.062,Cyc no fall,CYCLIC,0.81,11,2,0.39,10,-2
+taitel_t2_053,2,5.1,0.624,0.063,Cyc no fall,CYCLIC,0.84,12,2,0.47,12,1
+taitel_t2_054,2,5.1,0.378,0.064,Cyc no fall,CYCLIC,1.22,24,2-3,0.98,24,0
+taitel_t2_055,2,5.1,0.333,0.064,Cyc no fall,CYCLIC,1.23,26,2-3,1.1,27,4
+taitel_t2_056,2,5.1,0.546,0.065,Cyc no fall,CYCLIC,0.89,13,2,0.59,15,9
+taitel_t2_057,2,5.1,0.369,0.065,Cyc no fall,CYCLIC,1.22,24,2-3,1,24,0
+taitel_t2_058,2,5.1,0.433,0.066,Cyc no fall,CYCLIC,0.85,21,2,0.83,20,-5
+taitel_t2_059,2,5.1,0.342,0.126,Cyc no fall,CYCLIC,0.93,15,2-3,1.03,18,20
+taitel_t2_060,2,5.1,0.525,0.126,Cyc no fall,CYCLIC,0.99,11,2,0.79,12,5
+taitel_t2_061,2,5.1,0.662,0.126,Cyc no fall,CYCLIC,0.86,10,2,0.59,9,-9
+taitel_t2_062,2,5.1,0.321,0.188,Cyc no fall,CYCLIC,0.66,13,2-3,0.74,13,7
+taitel_t2_063,2,5.1,0.482,0.189,Cyc no fall,CYCLIC,0.97,11,2-3,0.84,10,-3
+taitel_t2_064,2,5.1,0.391,0.189,Cyc no fall,CYCLIC,0.86,12,2-3,0.85,12,5
+taitel_t2_065,2,5.1,0.324,0.189,Cyc no fall,CYCLIC,0.69,13,2-3,0.75,13,5
+taitel_t2_066,2,5.1,0.660,0.190,Cyc no fall,CYCLIC,0.84,9,2,0.62,8,-15
+taitel_t2_067,2,5.1,0.469,0.309,Cyc no fall,CYCLIC,0.57,9,2-3,0.53,8,-17
+taitel_t2_068,2,5.1,0.673,0.309,Cyc no fall,CYCLIC,0.53,8,2,0.48,6,-28
+taitel_t2_069,2,5.1,0.064,0.090,Steady flow,STEADY,0.00,,4,0,,
+taitel_t2_070,2,5.1,0.064,0.124,Steady flow,STEADY,0.00,,4,0,,
+taitel_t2_071,2,5.1,0.123,0.124,Steady flow,STEADY,0.00,,3,0.27,25,
+taitel_t2_072,2,5.1,0.065,0.182,Steady flow,STEADY,0.00,,4,0,,
+taitel_t2_073,2,5.1,0.184,0.185,Steady flow,STEADY,0.00,,3,0.24,16,
+taitel_t2_074,2,5.1,0.125,0.186,Steady flow,STEADY,0.00,,4,0,,
+taitel_t2_075,2,5.1,0.255,0.247,Steady flow,STEADY,0.00,,3,0.24,12,
+taitel_t2_076,2,5.1,0.230,0.248,Steady flow,STEADY,0.00,,3,0.12,12,
+taitel_t2_077,2,5.1,0.186,0.250,Steady flow,STEADY,0.00,,4,0,,
+taitel_t2_078,2,5.1,0.230,0.280,Steady flow,STEADY,0.00,,4,0,,
+taitel_t2_079,2,5.1,0.257,0.307,Steady flow,STEADY,0.00,,4,0,,
+taitel_t2_080,2,5.1,0.316,0.310,Steady flow,STEADY,0.00,,3,0.18,9,
+taitel_t2_081,2,5.1,0.309,0.338,Steady flow,STEADY,0.00,,3,0.05,8,
+taitel_t2_082,2,5.1,0.308,0.377,Steady flow,STEADY,0.00,,4,0,,
+taitel_t3_083,3,10.0,0.064,0.061,Cyc + fall,CYCLIC,0.85,56,3,0.94,73,31
+taitel_t3_084,3,10.0,0.191,0.062,Cyc + fall,CYCLIC,1.79,47,3,2.37,68,45
+taitel_t3_085,3,10.0,0.247,0.063,Cyc + fall,CYCLIC,1.98,47,3,2.64,66,39
+taitel_t3_086,3,10.0,0.405,0.063,Cyc + fall,CYCLIC,1.66,36,3,3.22,62,72
+taitel_t3_087,3,10.0,0.157,0.064,Cyc + fall,CYCLIC,1.80,50,3,2.09,67,34
+taitel_t3_088,3,10.0,0.064,0.094,Cyc + fall,CYCLIC,0.00,39,3,0.29,48,22
+taitel_t3_089,3,10.0,0.357,0.123,Cyc + fall,CYCLIC,1.42,23,3,2.40,32,39
+taitel_t3_090,3,10.0,0.157,0.124,Cyc + fall,CYCLIC,0.97,27,3,1.22,35,29
+taitel_t3_091,3,10.0,0.249,0.157,Cyc + fall,CYCLIC,1.17,21,3,1.58,27,26
+taitel_t3_092,3,10.0,0.118,0.185,Cyc + fall,CYCLIC,0.00,21,3,0.15,24,13
+taitel_t3_093,3,10.0,0.155,0.185,Cyc + fall,CYCLIC,0.00,20,3,0.57,23,17
+taitel_t3_094,3,10.0,0.351,0.186,Cyc + fall,CYCLIC,1.07,16,3,1.88,22,35
+taitel_t3_095,3,10.0,0.351,0.232,Cyc + fall,CYCLIC,0.97,14,3,1.52,17,23
+taitel_t3_096,3,10.0,0.147,0.233,Cyc + fall,CYCLIC,0.00,16,3,0.12,19,17
+taitel_t3_097,3,10.0,0.349,0.247,Cyc + fall,CYCLIC,0.94,14,3,1.41,16,15
+taitel_t3_098,3,10.0,0.246,0.249,Cyc + fall,CYCLIC,0.61,15,3,0.83,17,12
+taitel_t3_099,3,10.0,0.339,0.304,Cyc + fall,CYCLIC,0.77,12,3,1.03,13,11
+taitel_t3_100,3,10.0,0.247,0.311,Cyc + fall,CYCLIC,0.00,13,3,0.45,13,4
+taitel_t3_101,3,10.0,0.065,0.124,Unst. osc.,UNSTABLE_OSCILLATION,0.00,32,5,0.00,,
+taitel_t3_102,3,10.0,0.078,0.185,Unst. osc.,UNSTABLE_OSCILLATION,0.00,24,5,0.00,,
+taitel_t3_103,3,10.0,0.066,0.185,Unst. osc.,UNSTABLE_OSCILLATION,0.00,24,5,0.00,,
+taitel_t3_104,3,10.0,0.067,0.229,Unst. osc.,UNSTABLE_OSCILLATION,0.00,20,5,0.00,,
+taitel_t3_105,3,10.0,0.091,0.230,Unst. osc.,UNSTABLE_OSCILLATION,0.00,19,5,0.00,,
+taitel_t3_106,3,10.0,0.087,0.246,Unst. osc.,UNSTABLE_OSCILLATION,0.00,18,5,0.00,,
+taitel_t3_107,3,10.0,0.433,0.062,Cyc no fall,CYCLIC,1.65,36,3,3.32,62,73
+taitel_t3_108,3,10.0,0.538,0.064,Cyc no fall,CYCLIC,1.65,29,3,3.58,58,99
+taitel_t3_109,3,10.0,0.414,0.124,Cyc no fall,CYCLIC,1.47,20,3,2.64,31,57
+taitel_t3_110,3,10.0,0.523,0.124,Cyc no fall,CYCLIC,1.22,14,3,3.03,30,116
+taitel_t3_111,3,10.0,0.513,0.184,Cyc no fall,CYCLIC,1.22,12,3,2.52,21,71
+taitel_t3_112,3,10.0,0.375,0.187,Cyc no fall,CYCLIC,1.09,15,3,1.98,21,42
+taitel_t3_113,3,10.0,0.405,0.228,Cyc no fall,CYCLIC,1.14,13,3,1.80,17,33
+taitel_t3_114,3,10.0,0.543,0.230,Cyc no fall,CYCLIC,1.24,12,3,2.33,16,36
+taitel_t3_115,3,10.0,0.527,0.245,Cyc no fall,CYCLIC,1.22,11,3,2.18,15,40
+taitel_t3_116,3,10.0,0.416,0.247,Cyc no fall,CYCLIC,1.16,12,3,1.72,16,32
+taitel_t3_117,3,10.0,0.532,0.307,Cyc no fall,CYCLIC,1.09,11,3,1.85,12,12
+taitel_t3_118,3,10.0,0.385,0.313,Cyc no fall,CYCLIC,0.89,12,3,1.20,13,6
+taitel_t3_119,3,10.0,0.158,0.247,Steady flow,STEADY,0.00,,3,0.14,17,
+taitel_t3_120,3,10.0,0.071,0.280,Steady flow,STEADY,0.00,,4,0.00,,
+taitel_t3_121,3,10.0,0.149,0.308,Steady flow,STEADY,0.00,,4,0.00,,
+taitel_t3_122,3,10.0,0.108,0.327,Steady flow,STEADY,0.00,,4,0.00,,

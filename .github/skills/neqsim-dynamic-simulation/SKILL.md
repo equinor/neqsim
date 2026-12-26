@@ -1,7 +1,7 @@
 ---
 name: neqsim-dynamic-simulation
 description: "Dynamic simulation guidance for NeqSim. USE WHEN: running transient simulations, modeling startup/shutdown, tuning PID controllers, analyzing pressure/level dynamics, performing blowdown/depressurization, or setting up measurement devices and control loops. Covers runTransient, DynamicProcessHelper, controller tuning, and dynamic equipment configuration."
-last_verified: "2026-12-20"
+last_verified: "2026-12-23"
 ---
 
 # Dynamic Simulation Guidance
@@ -1196,9 +1196,15 @@ override unless it is classified or cites an explicit repository ADR. Custom/dow
 stability, conservation, benchmark parity, controls performance, or safety suitability. In particular,
 `PipeBeggsAndBrills` has distributed profile state but no conservative line-pack/storage term; do not use its capability
 label to claim severe-slugging or liquid-rich transient validity. Use `TwoFluidPipe` only when the requested
-configuration fits a numerically verified or experimentally qualified evidence-matrix row. Route failed or unsupported
-severe-slugging, slug-statistics, and boundary-composition cases to a separately qualified model or controlled
-experimental study.
+configuration fits a numerically verified or experimentally qualified evidence-matrix row. For flowline–riser and
+terrain severe slugging use the semi-implicit slugging solver (`pipe.setSluggingSolverEnabled(true)` after
+`pipe.run()`, or `SevereSluggingStudy`): on 2026-12-23 the solver, run with ideal air and constant
+liquid properties, reproduced twelve measured cycles of the Tengesdal 3 in. rig with a period error of 11.2 % mean
+absolute and one fitted input, the upstream gas volume; through `TwoFluidPipe` with an SRK surrogate fluid the fitted
+case is 13 % long
+(`docs/process/two-fluid-slugging-solver.md` gives the validation and the limits: isothermal, no mass transfer, one
+liquid velocity). Route other failed or unsupported slug-statistics and boundary-composition cases to a separately
+qualified model or controlled experimental study.
 
 For closed or near-static terrain initialization, the interior pressure operator is analytically well balanced for a
 common mixture pressure: 90 flat/affine/curved, constant/smooth/alternating-density, 12--192-cell pure-gas/oil cases
