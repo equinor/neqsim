@@ -433,7 +433,32 @@ public class ChemicalEquilibrium implements java.io.Serializable {
     DMatrixRMaj scaledMoles = columnVector(n_mol);
     CommonOps_DDRM.scale(x_solve.get(NELE, 0), scaledMoles);
     dn_matrix = add(M_inv_rhs, scaledMoles);
+    if (coupledCpa) {
+      restoreElementConstraints(nmol);
+    }
     d_n = dn_matrix.getData().clone();
+  }
+
+  /**
+   * Enforces the linearized balances before damping the Newton step for coupled CPA-MM. Element and charge rows may be
+   * dependent. A least-squares solve of A diag(n) y = b - A(n + dn) gives a minimum relative correction diag(n) y to
+   * the step. Weighting by amount avoids assigning solvent-scale roundoff to trace ions. The subsequent step length,
+   * positivity and independent equilibrium and inventory checks remain in force.
+   *
+   * @param amounts current mole numbers of reactive species as a column
+   */
+  private void restoreElementConstraints(DMatrixRMaj amounts) {
+    DMatrixRMaj residual = subtract(transpose(b_matrix), multiply(A_matrixDense, add(amounts, dn_matrix)));
+    DMatrixRMaj weighted = A_matrixDense.copy();
+    for (int i = 0; i < NELE; i++) {
+      for (int j = 0; j < NSPEC; j++) {
+        weighted.set(i, j, weighted.get(i, j) * amounts.get(j, 0));
+      }
+    }
+    DMatrixRMaj relative = solveLeastSquares(weighted, residual);
+    for (int j = 0; j < NSPEC; j++) {
+      dn_matrix.add(j, 0, amounts.get(j, 0) * relative.get(j, 0));
+    }
   }
 
   /**

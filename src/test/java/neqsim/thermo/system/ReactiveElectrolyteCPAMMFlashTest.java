@@ -226,6 +226,24 @@ class ReactiveElectrolyteCPAMMFlashTest extends neqsim.NeqSimTest {
     }
   }
 
+  /** Check the sulfur inventory in the individual phases at low H2S loading. */
+  @Test
+  void coupledFlashConservesSulfurAtLowLoading() {
+    for (double loading : new double[] {0.01, 0.05}) {
+      SystemElectrolyteCPAMM fluid = reactiveFeed("H2S", 5.0, loading, 1.0);
+      double initial = sulfurInventory(fluid);
+      ReactiveElectrolyteCPAMMFlash.solveCoupled(fluid);
+      double actual = 0.0;
+      for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
+        for (String name : new String[] {"H2S", "HS-", "S--"}) {
+          actual += fluid.getPhase(i).getComponent(name).getNumberOfMolesInPhase();
+        }
+      }
+      assertEquals(initial, actual, 1e-10);
+      assertTrue(fluid.getChemicalReactionOperations().getMaximumAbsoluteReactionLogResidual() <= 2e-6);
+    }
+  }
+
   /**
    * Counts every sulfur-bearing species in the overall feed or the committed two-phase solution.
    *
