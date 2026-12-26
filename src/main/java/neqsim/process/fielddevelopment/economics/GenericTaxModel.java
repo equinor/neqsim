@@ -50,6 +50,9 @@ public class GenericTaxModel implements TaxModel {
   private double corporateTaxLossCarryForward;
   private double resourceTaxLossCarryForward;
 
+  /** Tax value of losses in the cash-flow resource tax that is not paid out yet, first payment first. */
+  private double[] pendingRefunds;
+
   // ============================================================================
   // CONSTRUCTORS
   // ============================================================================
@@ -66,6 +69,7 @@ public class GenericTaxModel implements TaxModel {
     this.parameters = parameters;
     this.corporateTaxLossCarryForward = 0.0;
     this.resourceTaxLossCarryForward = 0.0;
+    this.pendingRefunds = new double[parameters.getRefundDelayYears()];
   }
 
   /**
@@ -131,9 +135,13 @@ public class GenericTaxModel implements TaxModel {
 
     // Resource/petroleum tax calculation (includes uplift deduction)
     double resourceTaxBase = revenueAfterRoyalty - opex - depreciation - uplift;
+    boolean cashFlowTax = parameters.isCashFlowResourceTax();
+    if (cashFlowTax) {
+      resourceTaxBase -= corporateTax;
+    }
 
     // Apply loss carry-forward for resource tax
-    if (parameters.isLossCarryForward() && !refund) {
+    if (parameters.isLossCarryForward() && !refund && !cashFlowTax) {
       if (resourceTaxBase > 0 && resourceTaxLossCarryForward > 0) {
         double usedLoss = Math.min(resourceTaxBase, resourceTaxLossCarryForward);
         resourceTaxBase -= usedLoss;
@@ -146,6 +154,9 @@ public class GenericTaxModel implements TaxModel {
     }
 
     double resourceTax = (refund ? resourceTaxBase : Math.max(0, resourceTaxBase)) * parameters.getResourceTaxRate();
+    if (cashFlowTax) {
+      resourceTax -= nextRefund(Math.max(0, -resourceTaxBase) * parameters.getResourceTaxRate());
+    }
 
     // Calculate windfall tax if applicable
     double windfallTax = 0;
@@ -200,8 +211,35 @@ public class GenericTaxModel implements TaxModel {
     }
   }
 
+  /**
+   * Adds the tax value of the loss of this year to the queue and takes out the refund that is paid this year.
+   *
+   * @param taxValue tax value of the loss of this year
+   * @return refund paid this year
+   */
+  private double nextRefund(double taxValue) {
+    if (pendingRefunds.length == 0) {
+      return taxValue;
+    }
+    double refund = pendingRefunds[0];
+    System.arraycopy(pendingRefunds, 1, pendingRefunds, 0, pendingRefunds.length - 1);
+    pendingRefunds[pendingRefunds.length - 1] = taxValue;
+    return refund;
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * For a cash-flow resource tax this is the investment less the depreciation. The resource tax base, which also has
+   * the depreciation, then gets the whole investment in the first year and nothing later.
+   * </p>
+   */
   @Override
   public double calculateUplift(double capex, int year) {
+    if (parameters.isCashFlowResourceTax()) {
+      return year < 1 ? 0.0 : (year == 1 ? capex : 0.0) - calculateDepreciation(capex, year);
+    }
     if (year < 1 || year > parameters.getUpliftYears()) {
       return 0.0;
     }
@@ -231,6 +269,7 @@ public class GenericTaxModel implements TaxModel {
   public void reset() {
     this.corporateTaxLossCarryForward = 0.0;
     this.resourceTaxLossCarryForward = 0.0;
+    java.util.Arrays.fill(pendingRefunds, 0.0);
   }
 
   @Override

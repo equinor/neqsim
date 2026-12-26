@@ -87,7 +87,7 @@ description: "Searchable database of practical engineering lessons extracted fro
 
 | Date | Lesson | Task Reference |
 |------|--------|----------------|
-| 2026-03-07 | Norwegian NCS post-2022 tax: corporate (22%) and petroleum (56%) taxes are on **independent** bases, not cascaded. Uplift deduction (5.5%/yr x 4 yrs) applies only to petroleum tax base. Getting this wrong changes NPV by billions. | npv_field_development |
+| 2026-03-07 | Norwegian NCS tax from income year 2022: 22% corporate tax, and 71.8% petroleum tax on the cash flow **after** calculated corporate tax, without uplift. Before 2022: 56% on an independent base with uplift (corrected 2026-12-26). | npv_field_development |
 | 2026-03-23 | FLNG at 3000m water depth: breakeven LNG price $27.1/MMBtu vs market $12/MMBtu — uneconomic. CAPEX $1772/tonne at upper end of FLNG benchmarks. Deepwater + fiscal regime can kill projects even with large reserves (3 Tcf). | flng_tanzania |
 | 2026-03-24 | Gas price is the dominant NPV uncertainty (Spearman rho = +0.75), followed by CAPEX factor (rho = -0.50). Gas-in-place only ranks 3rd. **Market risk dominates subsurface risk** for field development economics. | snohvit_npv_monte_carlo |
 | 2026-03-26 | H2 in CO2 injection streams: K_H2 reaches 11.9 at 50 bara/4 C. During shutdown when wellhead pressure drops below ~58 bara, two-phase forms and H2 enriches from 0.75% to 5-7% (exceeds 4% LFL). Manageable: re-dissolves when WHP raised above 60 bara on restart. | smeaheia_h2_wells |

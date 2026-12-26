@@ -1193,7 +1193,7 @@ capability routes, numerical evidence, measured-data gaps and gas-injection limi
 | Class                       | Package      | Purpose                                  |
 | --------------------------- | ------------ | ---------------------------------------- |
 | `CashFlowEngine`            | `economics`  | Full-lifecycle NPV with tax models       |
-| `NorwegianTaxModel`         | `economics`  | NCS fiscal regime (22% + 56%)            |
+| `NorwegianTaxModel`         | `economics`  | NCS fiscal regime before 2022 (22% + 56%) |
 | `SURFCostEstimator`         | `subsea`     | SURF CAPEX with regional factors         |
 | `PortfolioOptimizer`        | `economics`  | Multi-project investment optimization    |
 | `DevelopmentOptionRanker`   | `evaluation` | MCDA-based concept ranking               |

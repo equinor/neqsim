@@ -151,6 +151,9 @@ public class CashFlowEngine implements Serializable {
   /** First calendar year with fixed OPEX; zero preserves legacy all-project-year behavior. */
   private int fixedOpexStartYear = 0;
 
+  /** First calendar year with OPEX as a percentage of CAPEX; zero for all project years. */
+  private int opexPercentStartYear = 0;
+
   /** Variable OPEX per barrel of oil equivalent (USD/boe). */
   private double variableOpexPerBoe = 0.0;
 
@@ -306,6 +309,19 @@ public class CashFlowEngine implements Serializable {
   }
 
   /**
+   * Sets the first calendar year in which the OPEX as a percentage of CAPEX is charged.
+   *
+   * @param year first calendar year, or zero to charge it in all project years, also before production
+   * @throws IllegalArgumentException if the year is negative
+   */
+  public void setOpexPercentStartYear(int year) {
+    if (year < 0) {
+      throw new IllegalArgumentException("OPEX start year cannot be negative");
+    }
+    this.opexPercentStartYear = year;
+  }
+
+  /**
    * Sets variable OPEX per barrel of oil equivalent.
    *
    * <p>
@@ -445,6 +461,8 @@ public class CashFlowEngine implements Serializable {
     double cumulativeCashFlow = 0.0;
     double npv = 0.0;
     int paybackYear = -1;
+    double unrecoveredCosts = 0.0;
+    FiscalParameters fiscalTerms = taxModel.getParameters();
 
     for (int year = firstYear; year <= lastYear; year++) {
       int projectYear = year - firstYear + 1;
@@ -477,20 +495,31 @@ public class CashFlowEngine implements Serializable {
       // Calculate OPEX
       double boe = oilProd + nglProd + OilEquivalent.gasSm3ToBoe(gasProd);
       double fixedOpex = fixedOpexStartYear == 0 || year >= fixedOpexStartYear ? fixedOpexPerYear : 0.0;
-      double opex = fixedOpex + (totalCapex * opexPercentOfCapex) + (boe * variableOpexPerBoe / 1.0e6);
+      double capexOpex = year >= opexPercentStartYear ? totalCapex * opexPercentOfCapex : 0.0;
+      double opex = fixedOpex + capexOpex + (boe * variableOpexPerBoe / 1.0e6);
 
       // Calculate depreciation and uplift
       double depreciation = calculateDepreciation(year);
       double uplift = calculateUplift(year);
 
-      // Calculate taxes using country-specific tax model
-      TaxModel.TaxResult taxResult = taxModel.calculateTax(netRevenue, opex, depreciation, uplift);
+      // Production sharing: costs are recovered up to the limit, and the State gets its share of the rest
+      double stateProfitShare = 0.0;
+      if (fiscalTerms.isPscSystem()) {
+        double afterRoyalty = Math.max(0.0, netRevenue - taxModel.calculateRoyalty(netRevenue));
+        unrecoveredCosts += capex + opex;
+        double recovered = Math.min(fiscalTerms.getCostRecoveryLimit() * afterRoyalty, unrecoveredCosts);
+        unrecoveredCosts -= recovered;
+        stateProfitShare = fiscalTerms.getProfitShareGovernment() * (afterRoyalty - recovered);
+      }
 
-      // Cash flow (before tax = net revenue - opex - capex)
+      // Taxes from the country-specific tax model. The share of the State is not income for the contractor.
+      TaxModel.TaxResult taxResult = taxModel.calculateTax(netRevenue, opex + stateProfitShare, depreciation, uplift);
+      double royalty = taxResult.getRoyalty();
+
+      // Cash flow before royalty, State share and tax
       double preTaxCashFlow = netRevenue - opex - capex;
 
-      // After-tax cash flow = pre-tax cash flow - tax
-      double afterTaxCashFlow = preTaxCashFlow - taxResult.getTotalTax();
+      double afterTaxCashFlow = preTaxCashFlow - royalty - stateProfitShare - taxResult.getTotalTax();
 
       // Cumulative cash flow
       cumulativeCashFlow += afterTaxCashFlow;
@@ -508,7 +537,7 @@ public class CashFlowEngine implements Serializable {
       // Create annual record
       AnnualCashFlow annual = new AnnualCashFlow(year, grossRevenue, tariff, processingFee, netRevenue, capex, opex,
           depreciation, uplift, taxResult.getCorporateTax(), taxResult.getPetroleumTax(), taxResult.getTotalTax(),
-          preTaxCashFlow, afterTaxCashFlow, cumulativeCashFlow, discountedCashFlow);
+          preTaxCashFlow, afterTaxCashFlow, cumulativeCashFlow, discountedCashFlow, royalty, stateProfitShare);
       annualCashFlows.add(annual);
     }
 
@@ -684,7 +713,9 @@ public class CashFlowEngine implements Serializable {
 
   private double calculateUplift(int year) {
     double totalUplift = 0.0;
-    int upliftYears = taxModel.getParameters().getUpliftYears();
+    FiscalParameters parameters = taxModel.getParameters();
+    int upliftYears = parameters.isCashFlowResourceTax() ? lastYearOfDepreciationSchedule()
+        : parameters.getUpliftYears();
 
     for (Map.Entry<Integer, Double> entry : capexByYear.entrySet()) {
       int capexYear = entry.getKey();
@@ -1001,9 +1032,11 @@ public class CashFlowEngine implements Serializable {
     private final double afterTaxCashFlow;
     private final double cumulativeCashFlow;
     private final double discountedCashFlow;
+    private final double royalty;
+    private final double stateProfitShare;
 
     /**
-     * Creates a new annual cash flow record.
+     * Creates a new annual cash flow record without royalty and production sharing.
      *
      * @param year the year
      * @param grossRevenue gross revenue (MUSD)
@@ -1026,6 +1059,38 @@ public class CashFlowEngine implements Serializable {
         double capex, double opex, double depreciation, double uplift, double corporateTax, double petroleumTax,
         double totalTax, double preTaxCashFlow, double afterTaxCashFlow, double cumulativeCashFlow,
         double discountedCashFlow) {
+      this(year, grossRevenue, tariff, processingFee, netRevenue, capex, opex, depreciation, uplift, corporateTax,
+          petroleumTax, totalTax, preTaxCashFlow, afterTaxCashFlow, cumulativeCashFlow, discountedCashFlow, 0.0, 0.0);
+    }
+
+    /**
+     * Creates a new annual cash flow record.
+     *
+     * @param year the year
+     * @param grossRevenue gross revenue (MUSD)
+     * @param tariff tariff costs (MUSD)
+     * @param processingFee processing and service fees (MUSD)
+     * @param netRevenue net revenue after tariff and processing fees (MUSD)
+     * @param capex capital expenditure (MUSD)
+     * @param opex operating expenditure (MUSD)
+     * @param depreciation depreciation deduction (MUSD)
+     * @param uplift uplift deduction (MUSD)
+     * @param corporateTax corporate tax (MUSD)
+     * @param petroleumTax petroleum tax (MUSD)
+     * @param totalTax total tax (MUSD)
+     * @param preTaxCashFlow cash flow before royalty, State share and tax (MUSD)
+     * @param afterTaxCashFlow after-tax cash flow (MUSD)
+     * @param cumulativeCashFlow cumulative cash flow (MUSD)
+     * @param discountedCashFlow discounted cash flow (MUSD)
+     * @param royalty royalty (MUSD)
+     * @param stateProfitShare share of the State in the profit oil and gas (MUSD)
+     */
+    public AnnualCashFlow(int year, double grossRevenue, double tariff, double processingFee, double netRevenue,
+        double capex, double opex, double depreciation, double uplift, double corporateTax, double petroleumTax,
+        double totalTax, double preTaxCashFlow, double afterTaxCashFlow, double cumulativeCashFlow,
+        double discountedCashFlow, double royalty, double stateProfitShare) {
+      this.royalty = royalty;
+      this.stateProfitShare = stateProfitShare;
       this.year = year;
       this.grossRevenue = grossRevenue;
       this.tariff = tariff;
@@ -1046,6 +1111,24 @@ public class CashFlowEngine implements Serializable {
 
     public int getYear() {
       return year;
+    }
+
+    /**
+     * Gets the royalty. It is a share of the revenue after tariffs and processing fees.
+     *
+     * @return royalty (MUSD)
+     */
+    public double getRoyalty() {
+      return royalty;
+    }
+
+    /**
+     * Gets the share of the State in the profit oil and gas of a production sharing contract.
+     *
+     * @return State share (MUSD), zero without production sharing
+     */
+    public double getStateProfitShare() {
+      return stateProfitShare;
     }
 
     public double getGrossRevenue() {

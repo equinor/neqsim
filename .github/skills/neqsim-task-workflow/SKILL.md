@@ -1,7 +1,7 @@
 ---
 name: neqsim-task-workflow
 description: "The full NeqSim engineering task workflow that @solve-task orchestrates. USE WHEN: executing any Standard or Comprehensive task end to end - setup and scale classification, scope and research, deep analysis, notebooks with benchmark validation and uncertainty/risk, quality gates, report and work record, knowledge capture, task-type guidance, delegation, NeqSim Improvement Proposals and lessons learned. Load one phase section at a time."
-last_verified: "2026-12-21"
+last_verified: "2026-12-26"
 ---
 
 # NeqSim Task Workflow
@@ -1973,13 +1973,13 @@ Checklist item for every task that sizes or verifies pressure protection for a n
 When a task involves economic evaluation (NPV, IRR, cash flow, breakeven):
 
 1. **Tax model must match the jurisdiction's actual law.** Do not guess tax rules:
-   - **Norwegian petroleum tax**: Corporate tax (22%) and special petroleum tax (56%)
-     are calculated on **independent** taxable incomes (NOT cascaded). Uplift is 5.5%/yr
-     for 4 years on qualifying CAPEX. Depreciation is straight-line over 6 years.
-     Loss carry-forward is per tax pool (no interest on carried losses).
+   - **Norwegian petroleum tax** (from income year 2022): corporate tax 22% with 6 years of
+     straight-line depreciation, and special tax 71.8% on the cash flow **after** calculated
+     corporate tax. Investments are deducted at once in the special tax, there is no uplift, and
+     the tax value of a loss is paid out the year after. `CashFlowEngine("NO")` does this.
    - For other jurisdictions, research the actual regime before implementing.
-   - Common error: cascading taxes (applying petroleum tax to income after corporate tax)
-     gives wrong effective rate. The correct marginal rate is 22% + 56% = 78%.
+   - Common error: the rules before 2022 (56% special tax, uplift, `NO-PRE2022`). They have the
+     same marginal rate of 78%, so a check of the marginal rate does not show the error.
 
 2. **Use component-level CAPEX, not lump-sum estimates.** For subsea field development:
    - Use `SURFCostEstimator` for field-level SURF CAPEX breakdown (Subsea, Umbilicals, Risers, Flowlines)

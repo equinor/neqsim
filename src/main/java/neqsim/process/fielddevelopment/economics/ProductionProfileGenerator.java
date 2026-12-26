@@ -140,6 +140,62 @@ public class ProductionProfileGenerator implements Serializable {
     // Default constructor
   }
 
+  /** How the volume of a year follows from the decline curve. */
+  public enum RateConvention {
+    /** Average rate over the year, the integral of the decline curve. */
+    YEAR_AVERAGE,
+    /** Rate at the start of the year, used for the whole year. The volume is then too high. */
+    START_OF_YEAR
+  }
+
+  /** Rate convention for the decline curves. */
+  private RateConvention rateConvention = RateConvention.YEAR_AVERAGE;
+
+  /**
+   * Sets how the volume of a year follows from the decline curve.
+   *
+   * @param convention rate convention, default {@link RateConvention#YEAR_AVERAGE}
+   */
+  public void setRateConvention(RateConvention convention) {
+    this.rateConvention = java.util.Objects.requireNonNull(convention);
+  }
+
+  /**
+   * Gets the rate convention.
+   *
+   * @return rate convention
+   */
+  public RateConvention getRateConvention() {
+    return rateConvention == null ? RateConvention.START_OF_YEAR : rateConvention;
+  }
+
+  /**
+   * Integrates an Arps decline curve over one year, or takes its rate at the start of the year.
+   *
+   * @param initialRate rate at time zero
+   * @param declineRate initial decline rate per year
+   * @param bFactor Arps b-factor: 0 for exponential, 1 for harmonic, between for hyperbolic
+   * @param start start of the year, in years from time zero
+   * @return rate for the year in the unit of the initial rate
+   */
+  private double rateForYear(double initialRate, double declineRate, double bFactor, double start) {
+    boolean average = getRateConvention() == RateConvention.YEAR_AVERAGE && Math.abs(declineRate) > 1.0e-9;
+    if (bFactor == 0.0) {
+      double rate = initialRate * Math.exp(-declineRate * start);
+      return average ? rate * -Math.expm1(-declineRate) / declineRate : rate;
+    }
+    double from = 1.0 + bFactor * declineRate * start;
+    if (!average) {
+      return initialRate / Math.pow(from, 1.0 / bFactor);
+    }
+    double to = from + bFactor * declineRate;
+    if (bFactor == 1.0) {
+      return initialRate / declineRate * Math.log(to / from);
+    }
+    double exponent = (bFactor - 1.0) / bFactor;
+    return initialRate / ((1.0 - bFactor) * declineRate) * (Math.pow(from, exponent) - Math.pow(to, exponent));
+  }
+
   // ============================================================================
   // EXPONENTIAL DECLINE
   // ============================================================================
@@ -177,7 +233,7 @@ public class ProductionProfileGenerator implements Serializable {
         break;
       }
 
-      double annualVolume = ratePerDay * DAYS_PER_YEAR;
+      double annualVolume = rateForYear(initialRatePerDay, annualDeclineRate, 0.0, t) * DAYS_PER_YEAR;
       profile.put(year, annualVolume);
     }
 
@@ -242,7 +298,7 @@ public class ProductionProfileGenerator implements Serializable {
         break;
       }
 
-      double annualVolume = ratePerDay * DAYS_PER_YEAR;
+      double annualVolume = rateForYear(initialRatePerDay, initialDeclineRate, bFactor, t) * DAYS_PER_YEAR;
       profile.put(year, annualVolume);
     }
 
@@ -301,7 +357,7 @@ public class ProductionProfileGenerator implements Serializable {
         break;
       }
 
-      double annualVolume = ratePerDay * DAYS_PER_YEAR;
+      double annualVolume = rateForYear(initialRatePerDay, initialDeclineRate, 1.0, t) * DAYS_PER_YEAR;
       profile.put(year, annualVolume);
     }
 
@@ -610,7 +666,10 @@ public class ProductionProfileGenerator implements Serializable {
     int yearOffset = Math.max(0, forecastStartYear - declineCase.getFirstHistoryYear());
     double forecastRate = declineCase.getInitialRatePerDay()
         * Math.exp(-declineCase.getAnnualDeclineRate() * yearOffset);
-    return generateExponentialDecline(forecastRate, declineCase.getAnnualDeclineRate(), forecastStartYear,
+    // The case is fitted to yearly averages, so its rates already are averages of the year.
+    ProductionProfileGenerator fitted = new ProductionProfileGenerator();
+    fitted.setRateConvention(RateConvention.START_OF_YEAR);
+    return fitted.generateExponentialDecline(forecastRate, declineCase.getAnnualDeclineRate(), forecastStartYear,
         forecastYears, economicLimit);
   }
 

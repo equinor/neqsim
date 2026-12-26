@@ -612,7 +612,8 @@ public final class BenchmarkTrust {
         + "Fiscal regimes implemented per published tax laws.");
 
     JsonArray cases = new JsonArray();
-    cases.add(validationCase("Norwegian NCS tax model", "N/A", "Marginal tax rate matches 78% (22% + 56%) NCS regime",
+    cases.add(validationCase("Norwegian NCS tax model", "N/A",
+        "Rules from income year 2022: a separate cash flow gives the same NPV, 36.85 MUSD",
         "Norwegian Petroleum Tax Act"));
     trust.add("validationCases", cases);
 

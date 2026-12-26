@@ -1,7 +1,7 @@
 ---
 name: neqsim-field-development
 description: "Field development workflows, concept selection, and integrated project evaluation using NeqSim. USE WHEN: performing field development studies, concept screening, tieback analysis, production forecasting, or integrated field planning. Covers the full lifecycle from discovery through operations with NeqSim's field development classes."
-last_verified: "2026-12-22"
+last_verified: "2026-12-26"
 ---
 
 # NeqSim Field Development Skill
@@ -529,7 +529,7 @@ class, search the source to confirm:
 | HP/HT reservoir | `SystemPrEos` or `SystemSrkEos` | `"classic"` | Validate against PVT data |
 
 ### Fiscal Regime
-- Norwegian NCS: 22% corporate + 56% special petroleum tax = 78% marginal rate
+- Norwegian NCS (from 2022): 22% corporate + 71.8% special tax on the cash flow after corporate tax = 78% marginal rate
 - UK UKCS: 30% ring-fence CT + 10% supplementary charge = 40% marginal rate
 - Generic: Configurable via `GenericTaxModel`
 - Always use `CashFlowEngine` with the correct country code

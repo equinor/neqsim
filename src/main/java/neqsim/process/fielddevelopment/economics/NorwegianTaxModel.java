@@ -3,10 +3,10 @@ package neqsim.process.fielddevelopment.economics;
 import java.io.Serializable;
 
 /**
- * Norwegian Continental Shelf petroleum tax model.
+ * Norwegian Continental Shelf petroleum tax model for the rules before income year 2022.
  *
  * <p>
- * This class implements the Norwegian petroleum tax regime as of 2024, including:
+ * This class implements the Norwegian petroleum tax regime that applied before income year 2022, including:
  * </p>
  * <ul>
  * <li><b>Corporate tax (22%)</b>: Standard Norwegian corporate income tax applied to all net income</li>
@@ -52,7 +52,8 @@ import java.io.Serializable;
  *
  * <p>
  * <b>Note:</b> This class is maintained for backward compatibility. For new code, consider using
- * {@link GenericTaxModel} with {@link TaxModelRegistry#getParameters(String)} for "NO".
+ * {@link GenericTaxModel} with {@link TaxModelRegistry#getParameters(String)}: "NO" for the rules from income year
+ * 2022, and "NO-PRE2022" for the rules in this class.
  * </p>
  *
  * @author ESOL
@@ -69,13 +70,13 @@ public class NorwegianTaxModel implements TaxModel {
   // ============================================================================
 
   /**
-   * Corporate income tax rate (2024). This is the standard Norwegian corporate tax rate applied to all companies.
+   * Corporate income tax rate. This is the standard Norwegian corporate tax rate applied to all companies.
    */
   public static final double DEFAULT_CORPORATE_TAX_RATE = 0.22;
 
   /**
-   * Special petroleum tax rate (2024). This additional tax applies only to petroleum extraction activities on the
-   * Norwegian Continental Shelf.
+   * Special petroleum tax rate before income year 2022. This additional tax applies only to petroleum extraction
+   * activities on the Norwegian Continental Shelf.
    */
   public static final double DEFAULT_PETROLEUM_TAX_RATE = 0.56;
 
@@ -135,7 +136,7 @@ public class NorwegianTaxModel implements TaxModel {
    * Creates a tax model with default Norwegian petroleum tax parameters.
    *
    * <p>
-   * Default values (2024):
+   * Default values (before income year 2022):
    * </p>
    * <ul>
    * <li>Corporate tax rate: 22%</li>
@@ -458,7 +459,7 @@ public class NorwegianTaxModel implements TaxModel {
   // ============================================================================
 
   /**
-   * Creates a TaxModel instance for Norway using the registry.
+   * Creates a TaxModel instance with the rules before income year 2022 using the registry.
    *
    * <p>
    * This factory method provides integration with the country-independent tax model framework.
@@ -467,16 +468,16 @@ public class NorwegianTaxModel implements TaxModel {
    * @return TaxModel for Norway
    */
   public static TaxModel createTaxModel() {
-    return TaxModelRegistry.createModel("NO");
+    return TaxModelRegistry.createModel("NO-PRE2022");
   }
 
   /**
-   * Gets the fiscal parameters for Norway from the registry.
+   * Gets the fiscal parameters before income year 2022 from the registry.
    *
    * @return Norwegian fiscal parameters
    */
   public static FiscalParameters getFiscalParameters() {
-    return TaxModelRegistry.getParameters("NO");
+    return TaxModelRegistry.getParameters("NO-PRE2022");
   }
 
   /**
