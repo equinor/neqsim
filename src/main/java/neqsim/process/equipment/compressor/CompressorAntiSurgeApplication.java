@@ -677,7 +677,14 @@ public class CompressorAntiSurgeApplication implements Serializable {
    * @return commissioning check
    */
   private CommissioningCheck checkRecycleSizing(StageApplication stage) {
-    StageScanInput input = StageScanInput.fromStage(stage);
+    StageScanInput input = stage.getTopologyBinding() != null
+        ? StageScanInput.fromTopology(stage, stage.getTopologyBinding())
+        : StageScanInput.fromStage(stage);
+    if (!(input.getInletFlow() > 0.0) || !(input.getSurgeFlow() > 1.0e-6)) {
+      return new CommissioningCheck("Recycle response " + stage.getName(), CheckStatus.WARN,
+          "Not checked, because the inlet flow or the surge flow is missing",
+          "Run the compressor with a map, or set the design basis of the stage");
+    }
     RecycleSizingResult sizing = AdvancedAntiSurgeControlSystem.sizeRecycleSystem(input.getInletFlow(),
         input.getSurgeFlow(), stage.getControlMargin(), Math.max(input.getSuctionDensity(), 1.0e-6),
         Math.max(stage.getValvePressureDrop(), 1.0e-6), stage.getRecyclePipingVolume(),

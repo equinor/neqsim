@@ -407,6 +407,25 @@ def validate_all(
         )
     )
 
+    duty, worst = [], "PASS"
+    for unit in data["equipment"]:
+        for case, result in unit["results"].items():
+            for severity, message in result.get("duty_issues") or []:
+                duty.append("%s (%s)" % (message, case))
+                if severity == "ERROR":
+                    worst = "FAIL"
+                elif worst == "PASS":
+                    worst = "WARN"
+    checks.append(
+        _check(
+            "EQ-DUTY",
+            "Equipment is used for its duty: no liquid in compressors, compressors raise the pressure, coolers "
+            "cool and heaters heat",
+            worst,
+            "; ".join(duty),
+        )
+    )
+
     generic = [u["tag"] for u in data["equipment"] if u["category"] == "other"]
     checks.append(
         _check(

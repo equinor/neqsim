@@ -203,6 +203,21 @@ type to `PipeBeggsAndBrills`. A `HeatExchanger` where a specified `outTemperatur
 or `deltaT` makes the cold stream warmer than the hot stream fails the gate with
 `HX_TEMPERATURE_CROSS`.
 
+Equipment that is used outside its duty is reported in the same way:
+
+| Code | Finding | Gate |
+|------|---------|------|
+| `COMPRESSOR_LIQUID_INLET` | Liquid at the inlet: above 0.1 mass% / above 5 mass%. Set `wetGas: true` for a wet gas machine | `warning` / `failed` |
+| `COMPRESSOR_PRESSURE_DROP` | The compressor lowers the pressure | `failed` |
+| `COMPRESSOR_DISCHARGE_TEMPERATURE` | Above 180 °C | `warning` |
+| `COMPRESSOR_OUTSIDE_MAP` | In surge, past the choke line, or outside the speeds of its map | `warning` |
+| `COMPRESSOR_NEAR_SURGE` | Less than 10 % above the surge flow. A note only | not changed |
+| `COOLER_HEATS`, `HEATER_COOLS` | The duty has the wrong sign | `warning` |
+| `PUMP_GAS_INLET` | More than 0.1 mass% gas at the inlet | `warning` |
+
+A point outside a compressor map is not feasible in the study tools below. `runProcessLoop` also gives
+`withinEquipmentLimits` and `limitsExceeded` for each trial, and no readbacks after a failed run.
+
 The tools that change a model and run it again use the same check, together with the
 mass balances and estimated column products:
 

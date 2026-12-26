@@ -524,6 +524,7 @@ public class ParametricStudyRunner {
         limit.addProperty("nextValueStoppedBy", "case did not converge");
       } else if (isInvalid(next.getValue())) {
         limit.add("nextValueStoppedBy", next.getValue().get("invalidReason"));
+        limit.add("utilizationPercent", utilization.get("bottleneckUtilizationPercent"));
       } else {
         limit.add("nextValueStoppedBy", utilization.get("bottleneck"));
         limit.add("limitingConstraint", utilization.get("limitingConstraint"));

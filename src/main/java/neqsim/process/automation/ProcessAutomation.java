@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.process.util.report.ProcessValidator;
 import neqsim.process.automation.SimulationVariable.VariableType;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.TwoPortEquipment;
@@ -2822,13 +2823,16 @@ public class ProcessAutomation {
    * </p>
    * <ul>
    * <li>{@code schemaVersion} &mdash; stable schema version</li>
-   * <li>{@code feasible} &mdash; {@code true} only when every setpoint was applied, the run did not fail, and the model
-   * converged</li>
+   * <li>{@code feasible} &mdash; {@code true} only when every setpoint was applied, the run did not fail, the model
+   * converged, and no compressor is outside its map</li>
+   * <li>{@code withinEquipmentLimits}, {@code limitsExceeded} &mdash; compressors in surge, past choke or outside the
+   * speeds of their map, in plain words</li>
    * <li>{@code converged}, {@code runSucceeded}, {@code failedUnitName}, {@code failedUnitError}, {@code iterations},
    * {@code maxError}</li>
    * <li>{@code setpointsApplied} &mdash; map of address &rarr; value that were set</li>
    * <li>{@code setpointsRejected} &mdash; map of address &rarr; rejection reason</li>
-   * <li>{@code readbacks} &mdash; map of address &rarr; value for successfully read outputs</li>
+   * <li>{@code readbacks} &mdash; map of address &rarr; value for successfully read outputs, empty after a failed
+   * run</li>
    * <li>{@code readbackErrors} &mdash; map of address &rarr; reason for unreadable outputs</li>
    * </ul>
    *
@@ -2898,14 +2902,35 @@ public class ProcessAutomation {
     mergeRunStatus(root);
 
     boolean runFailed = root.has("failedUnitName") && !root.get("failedUnitName").isJsonNull();
-    boolean feasible = runSucceeded && converged && !runFailed && rejected.size() == 0;
+    boolean usable = runSucceeded && !runFailed;
+    com.google.gson.JsonArray exceeded = new com.google.gson.JsonArray();
+    if (usable) {
+      for (ProcessSystem area : processModel != null ? processModel.getAllProcesses()
+          : java.util.Collections.singletonList(processSystem)) {
+        for (ProcessValidator.ValidationIssue issue : ProcessValidator.compressorMapIssues(area)) {
+          if (issue.severity != ProcessValidator.Severity.INFO) {
+            exceeded.add(issue.message);
+          }
+        }
+      }
+    }
+    root.addProperty("withinEquipmentLimits", usable && exceeded.size() == 0);
+    root.add("limitsExceeded", exceeded);
+    boolean feasible = usable && converged && rejected.size() == 0 && exceeded.size() == 0;
     root.addProperty("feasible", feasible);
+    if (exceeded.size() > 0) {
+      root.add("infeasibleReason", exceeded.get(0));
+    }
 
     // 3) Read back objectives / constraints, capturing per-address failures.
     com.google.gson.JsonObject reads = new com.google.gson.JsonObject();
     com.google.gson.JsonObject readErrors = new com.google.gson.JsonObject();
     if (readbacks != null) {
       for (String addr : readbacks) {
+        if (!usable) {
+          readErrors.addProperty(addr, "not available, because the run failed");
+          continue;
+        }
         try {
           reads.addProperty(addr, getVariableValue(addr, readbackUnit));
         } catch (RuntimeException ex) {
