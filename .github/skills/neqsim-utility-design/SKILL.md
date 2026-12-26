@@ -2,7 +2,7 @@
 name: neqsim-utility-design
 version: "1.0.0"
 description: "Utility-system design with NeqSim and MCP designUtilities: Boiler, Deaerator, NitrogenSystem, SteamNetwork, UtilitySystemDesigner, and RefrigerationCycle or RefrigerationSystem. USE WHEN sizing duties, flows or power, estimating utility CO2 and cost, building a steam header balance, or modeling refrigeration and heat pumps. Covers economizers, intercooling, cascades, process chillers and p-h/p-s/T-s diagrams. Levels: neqsim-utilities-specification. Duties: neqsim-heat-integration."
-last_verified: "2026-11-26"
+last_verified: "2026-12-26"
 ---
 
 # NeqSim Utility Design Skill
@@ -36,8 +36,8 @@ All classes live in `neqsim.process.util.utilitydesign`, expose
 |-------|--------|-----------|-------------|
 | `Boiler` | Fired steam boiler package | steam duties (kW), efficiency, fuel LHV | fuel mass, steam generation, feedwater/blowdown, fan power, CO₂, OPEX |
 | `Deaerator` | Feedwater deaerator | feedwater flow, inlet T, pressure | deaerator T, heat duty, stripping steam, vent rate |
-| `RefrigerationCycle` | Vapour-compression chiller, screening (Carnot × efficiency) | duties (kW), evaporator/condenser T | COP, compressor power, condenser duty, CO₂, OPEX |
-| `NitrogenSystem` | On-site N₂ generation | demand (Nm³/h), purity, method | specific energy, power, air feed, CO₂, OPEX |
+| `RefrigerationCycle` | Single-stage chiller, screening | duties (kW), evaporator/condenser T, refrigerant | COP, compressor power, condenser duty, CO₂, OPEX |
+| `NitrogenSystem` | On-site N₂ generation, with a booster above 8 barg | demand (Nm³/h), purity, method, delivery pressure | specific energy, power, air feed, CO₂, OPEX |
 | `SteamNetwork` | Multi-pressure header cascade + embedded `Boiler`/`Deaerator` | levels, demands, local generation | per-header balance, boiler generation, totals |
 | `UtilitySystemDesigner` | Plant-wide aggregator | run `ProcessSystem`/`ProcessModel` | total heating/cooling/shaft/air, CW + air-cooler split |
 
@@ -59,7 +59,8 @@ String json = boiler.toJson();
 
 ## RefrigerationCycle
 
-COP is `(T_evap/ΔT) × cycleEfficiency` (Carnot fraction). Condenser duty is the
+The COP comes from a single-stage cycle with the properties of the refrigerant (`setCompressorEfficiency`, standard 0.75).
+After `setCycleEfficiency` it is `(T_evap/ΔT) × cycleEfficiency` (Carnot fraction) and the refrigerant is not used. Condenser duty is the
 evaporator duty plus compressor power.
 
 ```java
@@ -68,7 +69,7 @@ import neqsim.process.util.utilitydesign.RefrigerationCycle;
 RefrigerationCycle cycle = new RefrigerationCycle("Propane Chiller");
 cycle.setEvaporatorTempC(-35.0);
 cycle.setCondenserTempC(35.0);
-cycle.setCycleEfficiency(0.55);
+cycle.setRefrigerant("propane");
 cycle.addRefrigerationDuty("Gas Chilling", 3000.0); // kW
 cycle.calculate();
 double power = cycle.getCompressorPowerKW();

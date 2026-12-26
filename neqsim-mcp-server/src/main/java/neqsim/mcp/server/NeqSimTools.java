@@ -2222,8 +2222,9 @@ public class NeqSimTools {
       + "(boiler|deaerator|refrigeration|nitrogen|steamNetwork) and the matching parameters. "
       + "boiler: 'duties' [{name,dutyKW}] or 'dutyKW', 'boilerEfficiency'. "
       + "deaerator: 'feedwaterFlowKgh', 'feedwaterInletTempC', 'operatingPressureBara'. "
-      + "refrigeration: 'duties' or 'dutyKW', 'evaporatorTempC', 'condenserTempC'. "
-      + "nitrogen: 'nitrogenDemandNm3h', 'purityPercent', 'generationMethod'. "
+      + "refrigeration: 'duties' or 'dutyKW', 'evaporatorTempC', 'condenserTempC', 'refrigerant'. "
+      + "nitrogen: 'nitrogenDemandNm3h', 'purityPercent', 'generationMethod', 'deliveryPressureBarg'. "
+      + "Both: 'co2GridFactorKgPerKWh'. "
       + "steamNetwork: 'levels', 'demands', 'localGeneration'.") String utilityJson) {
     String policyBlocked = enforceToolAccess("designUtilities");
     if (policyBlocked != null) {
