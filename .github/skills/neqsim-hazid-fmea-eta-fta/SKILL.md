@@ -2,7 +2,7 @@
 name: neqsim-hazid-fmea-eta-fta
 version: "1.1.0"
 description: "Structured hazard identification - IEC 61882 HAZOP worksheets with deviation-to-NeqSim-calculator mapping, FMEA with RPN scoring, event trees, fault trees with beta-factor common cause and minimal cut sets, escalation (domino) screening. USE WHEN: a task needs systematic hazard identification, quantified HAZOP/HAZID deviations, top-event decomposition or domino analysis. Anchors on neqsim.process.safety.hazid, .risk.eta, .risk.fta and .escalation."
-last_verified: "2026-06-24"
+last_verified: "2026-12-26"
 requires:
   java_packages:
     - neqsim.process.safety.hazid
@@ -172,7 +172,7 @@ import neqsim.process.safety.hazid.MahCatalogue;
 import neqsim.process.safety.hazid.MahBowTieBuilder;
 import neqsim.process.safety.risk.bowtie.BowTieModel;
 
-// One call builds a complete bow-tie with default threat freq + barrier PFD
+// One call builds a bow-tie skeleton. Threat frequencies and barrier PFDs are placeholders
 BowTieModel bt = MahBowTieBuilder.build(MahType.TOPSIDE_HYDROCARBON_RELEASE);
 bt.getThreats();        // ≥ 4 standard threats
 bt.getConsequences();   // ≥ 3 standard consequences
@@ -188,9 +188,13 @@ MahCatalogue.barriersFor(MahType.TOXIC_RELEASE);
 `RISER_LEAK`, `WELL_BLOWOUT`, `STRUCTURAL_COLLAPSE`, `DROPPED_OBJECT`,
 `HELICOPTER_LOSS`, `SHIP_COLLISION`, `FIRE_EXPLOSION`, `TOXIC_RELEASE`,
 `LOSS_OF_BUOYANCY`, `EXTREME_WEATHER`. Defaults exposed as
-`MahBowTieBuilder.DEFAULT_THREAT_FREQUENCY` and `DEFAULT_BARRIER_PFD`. Quantify
-the assembled `BowTieModel` with the bow-tie analyzer (see
-`neqsim-process-safety`). Verified by `MahBowTieBuilderTest`.
+`MahBowTieBuilder.DEFAULT_THREAT_FREQUENCY` and `DEFAULT_BARRIER_PFD`. Before
+quantifying: set real values with `Threat.setFrequency` and `Barrier.setPfd`
+(`getMitigatedFrequency()` is NaN until all are set), check the barrier types, and
+link each barrier with `linkBarrierToThreat` or `linkBarrierToConsequence`. Credit
+follows the links; a barrier without a link acts on everything, which is
+optimistic (`getUnlinkedBarriers()`). `getMitigatedFrequencyForThreat` and
+`getFrequencyForConsequence` give the parts. Verified by `MahBowTieBuilderTest`.
 
 ## Method 7 — EI AVIFF Flow-Induced-Vibration Screening
 

@@ -318,7 +318,7 @@ public class RiskFrameworkQuickStart {
     double riskReduction = bowtie.getUnmitigatedFrequency() > 0
         ? bowtie.getUnmitigatedFrequency() / Math.max(bowtie.getMitigatedFrequency(), 1e-10)
         : 1.0;
-    System.out.println("  Risk Reduction: " + String.format("%.0fx", riskReduction));
+    System.out.println("  Risk Reduction: " + String.format("%.3gx", riskReduction));
     System.out.println("  Number of Threats: " + bowtie.getThreats().size());
     System.out.println();
   }

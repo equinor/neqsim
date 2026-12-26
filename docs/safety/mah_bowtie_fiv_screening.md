@@ -21,9 +21,11 @@ Classes live under `neqsim.process.safety.hazid`,
 
 ## MAH bow-tie from the ISO 17776 catalogue
 
-`MahBowTieBuilder.build(MahType)` returns a fully populated
-`BowTieModel` (threats on the left, consequences on the right, barriers in the
-middle) for a standard major-accident-hazard type:
+`MahBowTieBuilder.build(MahType)` returns a `BowTieModel` with threats on the
+left, consequences on the right and barriers in the middle for a standard
+major-accident-hazard type. The frequencies and PFD values are placeholders, so
+the model gives no mitigated frequency before you set real values and link the
+barriers. See [Bow-Tie Analysis](../risk/bowtie-analysis.md).
 
 ```java
 import neqsim.process.safety.hazid.MahType;

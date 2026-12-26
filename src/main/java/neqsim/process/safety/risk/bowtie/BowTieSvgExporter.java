@@ -387,12 +387,16 @@ public class BowTieSvgExporter implements Serializable {
    */
   private String getStatistics() {
     int statsY = height - 50;
+    if (model.hasPlaceholderValues()) {
+      return String.format("<!-- Statistics -->%n<text x=\"20\" y=\"%d\" class=\"stats\">No frequency: threats or "
+          + "barriers still have placeholder values</text>%n", statsY);
+    }
     double unmitigated = model.getUnmitigatedFrequency();
     double mitigated = model.getMitigatedFrequency();
     double riskReduction = mitigated > 0 ? unmitigated / mitigated : 0;
     return String.format(
         "<!-- Statistics -->%n" + "<text x=\"20\" y=\"%d\" class=\"stats\">Unmitigated Freq: %.4f /yr | "
-            + "Mitigated Freq: %.6f /yr | " + "Risk Reduction: %.0fx</text>%n",
+            + "Mitigated Freq: %.6f /yr | " + "Risk Reduction: %.3gx</text>%n",
         statsY, unmitigated, mitigated, riskReduction);
   }
 

@@ -3,8 +3,10 @@ package neqsim.process.safety.risk.bowtie;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import com.google.gson.GsonBuilder;
 import neqsim.process.safety.risk.sis.SafetyInstrumentedFunction;
 
@@ -68,11 +70,12 @@ public class BowTieModel implements Serializable {
     private double frequency;
     private List<String> linkedBarrierIds;
     private boolean active = true;
+    private boolean placeholder;
 
     public Threat(String id, String description, double frequency) {
       this.id = id;
       this.description = description;
-      this.frequency = frequency;
+      this.frequency = checkFrequency(frequency, id);
       this.linkedBarrierIds = new ArrayList<>();
     }
 
@@ -89,7 +92,26 @@ public class BowTieModel implements Serializable {
     }
 
     public void setFrequency(double frequency) {
-      this.frequency = frequency;
+      this.frequency = checkFrequency(frequency, id);
+      this.placeholder = false;
+    }
+
+    /**
+     * Tells whether the frequency is only a placeholder. {@link #setFrequency(double)} clears it.
+     *
+     * @return true when no real frequency is given yet
+     */
+    public boolean isPlaceholder() {
+      return placeholder;
+    }
+
+    /**
+     * Marks the frequency as a placeholder, so that the model gives no result before a real value is set.
+     *
+     * @param placeholder true for a placeholder
+     */
+    public void setPlaceholder(boolean placeholder) {
+      this.placeholder = placeholder;
     }
 
     public List<String> getLinkedBarrierIds() {
@@ -115,6 +137,7 @@ public class BowTieModel implements Serializable {
       map.put("frequency", frequency);
       map.put("linkedBarriers", linkedBarrierIds);
       map.put("active", active);
+      map.put("placeholder", placeholder);
       return map;
     }
   }
@@ -169,7 +192,7 @@ public class BowTieModel implements Serializable {
     }
 
     public void setProbability(double probability) {
-      this.probability = probability;
+      this.probability = checkProbability(probability, "probability of " + id);
     }
 
     public List<String> getLinkedBarrierIds() {
@@ -207,11 +230,12 @@ public class BowTieModel implements Serializable {
     private SafetyInstrumentedFunction sif;
     private String owner;
     private String verificationStatus;
+    private boolean placeholder;
 
     public Barrier(String id, String description, double pfd) {
       this.id = id;
       this.description = description;
-      this.pfd = pfd;
+      this.pfd = checkProbability(pfd, "PFD of " + id);
       this.effectiveness = 1.0 - pfd;
       this.barrierType = BarrierType.PREVENTION;
     }
@@ -237,8 +261,28 @@ public class BowTieModel implements Serializable {
     }
 
     public void setPfd(double pfd) {
-      this.pfd = pfd;
+      this.pfd = checkProbability(pfd, "PFD of " + id);
       this.effectiveness = 1.0 - pfd;
+      this.placeholder = false;
+    }
+
+    /**
+     * Tells whether the PFD is only a placeholder. {@link #setPfd(double)} and
+     * {@link #setSif(SafetyInstrumentedFunction)} clear it.
+     *
+     * @return true when no real PFD is given yet
+     */
+    public boolean isPlaceholder() {
+      return placeholder;
+    }
+
+    /**
+     * Marks the PFD as a placeholder, so that the model gives no result before a real value is set.
+     *
+     * @param placeholder true for a placeholder
+     */
+    public void setPlaceholder(boolean placeholder) {
+      this.placeholder = placeholder;
     }
 
     public double getEffectiveness() {
@@ -260,8 +304,7 @@ public class BowTieModel implements Serializable {
     public void setSif(SafetyInstrumentedFunction sif) {
       this.sif = sif;
       if (sif != null) {
-        this.pfd = sif.getPfdAvg();
-        this.effectiveness = 1.0 - pfd;
+        setPfd(sif.getPfdAvg());
       }
     }
 
@@ -294,6 +337,7 @@ public class BowTieModel implements Serializable {
       map.put("effectiveness", effectiveness);
       map.put("rrf", getRRF());
       map.put("functional", functional);
+      map.put("placeholder", placeholder);
       if (sif != null) {
         map.put("sifName", sif.getName());
         map.put("sil", sif.getSil());
@@ -302,6 +346,36 @@ public class BowTieModel implements Serializable {
       map.put("verificationStatus", verificationStatus);
       return map;
     }
+  }
+
+  /**
+   * Checks a frequency.
+   *
+   * @param frequency frequency in events per year
+   * @param id identifier for the message
+   * @return the frequency
+   * @throws IllegalArgumentException if the frequency is negative or not a number
+   */
+  private static double checkFrequency(double frequency, String id) {
+    if (!(frequency >= 0.0) || Double.isInfinite(frequency)) {
+      throw new IllegalArgumentException("The frequency of " + id + " must be zero or more, not " + frequency);
+    }
+    return frequency;
+  }
+
+  /**
+   * Checks a probability.
+   *
+   * @param value probability
+   * @param what what it is, for the message
+   * @return the probability
+   * @throws IllegalArgumentException if the value is outside 0 to 1
+   */
+  private static double checkProbability(double value, String what) {
+    if (!(value >= 0.0 && value <= 1.0)) {
+      throw new IllegalArgumentException("The " + what + " must be from 0 to 1, not " + value);
+    }
+    return value;
   }
 
   /**
@@ -350,14 +424,42 @@ public class BowTieModel implements Serializable {
    *
    * @param threatId threat ID
    * @param barrierId barrier ID
+   * @throws IllegalArgumentException if the threat does not exist
    */
   public void linkBarrierToThreat(String threatId, String barrierId) {
+    findThreat(threatId).linkBarrier(barrierId);
+  }
+
+  /**
+   * Finds a threat.
+   *
+   * @param threatId threat ID
+   * @return the threat
+   * @throws IllegalArgumentException if the threat does not exist
+   */
+  private Threat findThreat(String threatId) {
     for (Threat threat : threats) {
       if (threat.getId().equals(threatId)) {
-        threat.linkBarrier(barrierId);
-        break;
+        return threat;
       }
     }
+    throw new IllegalArgumentException("Bow-tie " + hazardId + " has no threat " + threatId);
+  }
+
+  /**
+   * Finds a consequence.
+   *
+   * @param consequenceId consequence ID
+   * @return the consequence
+   * @throws IllegalArgumentException if the consequence does not exist
+   */
+  private Consequence findConsequence(String consequenceId) {
+    for (Consequence consequence : consequences) {
+      if (consequence.getId().equals(consequenceId)) {
+        return consequence;
+      }
+    }
+    throw new IllegalArgumentException("Bow-tie " + hazardId + " has no consequence " + consequenceId);
   }
 
   /**
@@ -365,20 +467,127 @@ public class BowTieModel implements Serializable {
    *
    * @param consequenceId consequence ID
    * @param barrierId barrier ID
+   * @throws IllegalArgumentException if the consequence does not exist
    */
   public void linkBarrierToConsequence(String consequenceId, String barrierId) {
-    for (Consequence consequence : consequences) {
-      if (consequence.getId().equals(consequenceId)) {
-        consequence.linkBarrier(barrierId);
-        break;
-      }
-    }
+    findConsequence(consequenceId).linkBarrier(barrierId);
   }
 
   /**
-   * Calculates risk for this bow-tie.
+   * Gets the barriers that are not linked to any threat or consequence. They are taken to act on all threats
+   * (prevention) or all consequences (mitigation), which is optimistic when it is not so.
+   *
+   * @return barriers without a link
+   */
+  public List<Barrier> getUnlinkedBarriers() {
+    Set<String> linked = getLinkedIds();
+    List<Barrier> unlinked = new ArrayList<>();
+    for (Barrier barrier : barriers) {
+      if (!linked.contains(barrier.getId())) {
+        unlinked.add(barrier);
+      }
+    }
+    return unlinked;
+  }
+
+  /**
+   * Gets the identifiers of all linked barriers.
+   *
+   * @return barrier identifiers
+   */
+  private Set<String> getLinkedIds() {
+    Set<String> linked = new LinkedHashSet<>();
+    for (Threat threat : threats) {
+      linked.addAll(threat.getLinkedBarrierIds());
+    }
+    for (Consequence consequence : consequences) {
+      linked.addAll(consequence.getLinkedBarrierIds());
+    }
+    return linked;
+  }
+
+  /**
+   * Tells whether a frequency or a PFD is still a placeholder. The model then gives no mitigated frequency.
+   *
+   * @return true when a real value is missing
+   */
+  public boolean hasPlaceholderValues() {
+    return threats.stream().anyMatch(Threat::isPlaceholder) || barriers.stream().anyMatch(Barrier::isPlaceholder);
+  }
+
+  /**
+   * Multiplies the PFD of the functional barriers that act on one threat or consequence.
+   *
+   * @param candidates prevention or mitigation barriers
+   * @param ownLinks barriers that are linked to the threat or consequence
+   * @param linked barriers that are linked to anything
+   * @return the probability that all barriers fail
+   */
+  private static double failureProbability(List<Barrier> candidates, List<String> ownLinks, Set<String> linked) {
+    double probability = 1.0;
+    for (Barrier barrier : candidates) {
+      boolean acts = ownLinks.contains(barrier.getId()) || !linked.contains(barrier.getId());
+      if (acts && barrier.isFunctional()) {
+        probability *= barrier.getPfd();
+      }
+    }
+    return probability;
+  }
+
+  /**
+   * Calculates how often a threat leads to the top event, after its own prevention barriers.
+   *
+   * @param threatId threat ID
+   * @return events per year, 0 for a threat that is not active, NaN while placeholder values remain
+   * @throws IllegalArgumentException if the threat does not exist
+   */
+  public double getMitigatedFrequencyForThreat(String threatId) {
+    Threat threat = findThreat(threatId);
+    if (hasPlaceholderValues()) {
+      return Double.NaN;
+    }
+    return !threat.isActive() ? 0.0
+        : threat.getFrequency()
+            * failureProbability(getPreventionBarriers(), threat.getLinkedBarrierIds(), getLinkedIds());
+  }
+
+  /**
+   * Calculates how often a consequence occurs: the frequency of the top event times the probability of the consequence
+   * and the failure probability of its own mitigation barriers.
+   *
+   * @param consequenceId consequence ID
+   * @return events per year, NaN while placeholder values remain
+   * @throws IllegalArgumentException if the consequence does not exist
+   */
+  public double getFrequencyForConsequence(String consequenceId) {
+    Consequence consequence = findConsequence(consequenceId);
+    double topEvent = 0.0;
+    for (Threat threat : threats) {
+      topEvent += getMitigatedFrequencyForThreat(threat.getId());
+    }
+    return topEvent * consequence.getProbability()
+        * failureProbability(getMitigationBarriers(), consequence.getLinkedBarrierIds(), getLinkedIds());
+  }
+
+  /**
+   * Calculates the frequency of the top event.
+   *
+   * <p>
+   * Each active threat is reduced by the functional prevention barriers that are linked to it, and the results are
+   * summed. A barrier without any link acts on all threats, see {@link #getUnlinkedBarriers()}. The barriers are taken
+   * as independent. The mitigated frequency is NaN while {@link #hasPlaceholderValues()} is true.
+   * </p>
+   *
+   * @throws IllegalStateException if a link names a barrier that does not exist
    */
   public void calculateRisk() {
+    Set<String> unknown = getLinkedIds();
+    for (Barrier barrier : barriers) {
+      unknown.remove(barrier.getId());
+    }
+    if (!unknown.isEmpty()) {
+      throw new IllegalStateException("Bow-tie " + hazardId + " has links to barriers that do not exist: " + unknown);
+    }
     // Calculate unmitigated frequency (sum of active threat frequencies)
     unmitigatedFrequency = 0;
     for (Threat threat : threats) {
@@ -387,14 +596,9 @@ public class BowTieModel implements Serializable {
       }
     }
 
-    // Calculate mitigated frequency through prevention barriers
-    mitigatedFrequency = unmitigatedFrequency;
-    for (Barrier barrier : barriers) {
-      if (barrier.getBarrierType() == BarrierType.PREVENTION || barrier.getBarrierType() == BarrierType.BOTH) {
-        if (barrier.isFunctional()) {
-          mitigatedFrequency *= barrier.getPfd();
-        }
-      }
+    mitigatedFrequency = 0.0;
+    for (Threat threat : threats) {
+      mitigatedFrequency += getMitigatedFrequencyForThreat(threat.getId());
     }
 
     // Find maximum severity
@@ -595,8 +799,12 @@ public class BowTieModel implements Serializable {
     }
 
     sb.append("├─────────────────────────────────────────────────────────────────────┤\n");
-    sb.append(String.format("│ Unmitigated Freq: %.2e /yr    Mitigated Freq: %.2e /yr   RRF: %.0f │%n",
-        unmitigatedFrequency, mitigatedFrequency, getTotalRRF()));
+    if (hasPlaceholderValues()) {
+      sb.append("│ No frequency: threats or barriers still have placeholder values     │\n");
+    } else {
+      sb.append(String.format("│ Unmitigated Freq: %.2e /yr    Mitigated Freq: %.2e /yr   RRF: %.3g │%n",
+          unmitigatedFrequency, mitigatedFrequency, getTotalRRF()));
+    }
     sb.append("└─────────────────────────────────────────────────────────────────────┘\n");
 
     return sb.toString();
@@ -615,15 +823,20 @@ public class BowTieModel implements Serializable {
 
     // Threats
     List<Map<String, Object>> threatList = new ArrayList<>();
+    boolean placeholders = hasPlaceholderValues();
     for (Threat threat : threats) {
-      threatList.add(threat.toMap());
+      Map<String, Object> entry = threat.toMap();
+      entry.put("mitigatedFrequency", placeholders ? null : getMitigatedFrequencyForThreat(threat.getId()));
+      threatList.add(entry);
     }
     map.put("threats", threatList);
 
     // Consequences
     List<Map<String, Object>> consList = new ArrayList<>();
     for (Consequence cons : consequences) {
-      consList.add(cons.toMap());
+      Map<String, Object> entry = cons.toMap();
+      entry.put("frequency", placeholders ? null : getFrequencyForConsequence(cons.getId()));
+      consList.add(entry);
     }
     map.put("consequences", consList);
 
@@ -636,9 +849,15 @@ public class BowTieModel implements Serializable {
 
     // Risk metrics
     Map<String, Object> risk = new HashMap<>();
-    risk.put("unmitigatedFrequency", unmitigatedFrequency);
-    risk.put("mitigatedFrequency", mitigatedFrequency);
-    risk.put("totalRRF", getTotalRRF());
+    risk.put("placeholderValues", placeholders);
+    risk.put("unmitigatedFrequency", placeholders ? null : unmitigatedFrequency);
+    risk.put("mitigatedFrequency", placeholders ? null : mitigatedFrequency);
+    risk.put("totalRRF", placeholders ? null : getTotalRRF());
+    List<String> unlinked = new ArrayList<>();
+    for (Barrier barrier : getUnlinkedBarriers()) {
+      unlinked.add(barrier.getId());
+    }
+    risk.put("unlinkedBarriers", unlinked);
     risk.put("maxSeverity", maxSeverity);
     map.put("riskMetrics", risk);
 

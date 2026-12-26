@@ -35,6 +35,13 @@ public class MahBowTieBuilder implements Serializable {
   /**
    * Builds a bow-tie skeleton for the requested MAH.
    *
+   * <p>
+   * The frequencies and PFD values are placeholders, and the barriers have no links. The model therefore gives no
+   * mitigated frequency (NaN) before real values are set with {@link BowTieModel.Threat#setFrequency(double)} and
+   * {@link BowTieModel.Barrier#setPfd(double)}. Link the barriers to the threats and consequences they act on. The type
+   * of each barrier comes from {@link MahCatalogue#isMitigation(MahType, String)} and is a starting point.
+   * </p>
+   *
    * @param mah MAH type
    * @return populated {@link BowTieModel}
    */
@@ -46,7 +53,9 @@ public class MahBowTieBuilder implements Serializable {
 
     List<String> threats = MahCatalogue.threatsFor(mah);
     for (int i = 0; i < threats.size(); i++) {
-      model.addThreat(new BowTieModel.Threat("T" + (i + 1), threats.get(i), DEFAULT_THREAT_FREQUENCY));
+      BowTieModel.Threat threat = new BowTieModel.Threat("T" + (i + 1), threats.get(i), DEFAULT_THREAT_FREQUENCY);
+      threat.setPlaceholder(true);
+      model.addThreat(threat);
     }
 
     List<String> cons = MahCatalogue.consequencesFor(mah);
@@ -57,6 +66,9 @@ public class MahBowTieBuilder implements Serializable {
     List<String> barriers = MahCatalogue.barriersFor(mah);
     for (int i = 0; i < barriers.size(); i++) {
       BowTieModel.Barrier b = new BowTieModel.Barrier("B" + (i + 1), barriers.get(i), DEFAULT_BARRIER_PFD);
+      b.setBarrierType(MahCatalogue.isMitigation(mah, barriers.get(i)) ? BowTieModel.BarrierType.MITIGATION
+          : BowTieModel.BarrierType.PREVENTION);
+      b.setPlaceholder(true);
       model.addBarrier(b);
     }
 

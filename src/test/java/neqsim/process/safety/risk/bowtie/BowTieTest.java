@@ -2,6 +2,7 @@ package neqsim.process.safety.risk.bowtie;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Arrays;
 import org.junit.jupiter.api.BeforeEach;
@@ -416,5 +417,79 @@ class BowTieTest {
     assertNotNull(str);
     assertTrue(str.contains("Platform Safety Analysis"));
     assertTrue(str.contains("bowTies=1"));
+  }
+
+  /** Runs the example in docs/risk/bowtie-analysis.md, from NeqSim-Colab issue 780. */
+  @Test
+  void creditFollowsTheLinks() {
+    BowTieModel model = new BowTieModel("SEP-OVP", "Overpressure in separator");
+    model.addThreat(new BowTieModel.Threat("T1", "Blocked outlet", 0.1));
+    model.addThreat(new BowTieModel.Threat("T2", "External fire", 0.01));
+    model.addThreat(new BowTieModel.Threat("T3", "Corrosion leak", 0.02));
+    model.addConsequence(new BowTieModel.Consequence("C1", "Jet fire", 5));
+    model.addConsequence(new BowTieModel.Consequence("C2", "Oil spill", 3));
+
+    model.addBarrier(new BowTieModel.Barrier("B1", "HIPPS", 0.001));
+    model.addBarrier(new BowTieModel.Barrier("B2", "Passive fire protection", 0.1));
+    BowTieModel.Barrier detection = new BowTieModel.Barrier("B3", "Gas detection and shutdown", 0.05);
+    detection.setBarrierType(BowTieModel.BarrierType.MITIGATION);
+    model.addBarrier(detection);
+
+    model.linkBarrierToThreat("T1", "B1");
+    model.linkBarrierToThreat("T2", "B2");
+    model.linkBarrierToConsequence("C1", "B3");
+    model.calculateRisk();
+
+    double topEvent = model.getMitigatedFrequency(); // 0.0211 per year
+    double riskReduction = model.getTotalRRF(); // 6.2
+    double fromFire = model.getMitigatedFrequencyForThreat("T2"); // 0.001 per year
+    double jetFire = model.getFrequencyForConsequence("C1"); // 0.0211 x 0.05 per year
+    double spill = model.getFrequencyForConsequence("C2"); // 0.0211 per year, no barrier
+
+    // By hand: 0.1 x 0.001 + 0.01 x 0.1 + 0.02 = 0.0211, and 0.13 / 0.0211 = 6.16.
+    assertEquals(0.0211, topEvent, 1.0e-12);
+    assertEquals(6.16, riskReduction, 0.005);
+    assertEquals(0.001, fromFire, 1.0e-12);
+    assertEquals(0.0211 * 0.05, jetFire, 1.0e-12);
+    assertEquals(0.0211, spill, 1.0e-12);
+    assertTrue(model.getUnlinkedBarriers().isEmpty());
+    assertTrue(new BowTieSvgExporter(model).export().contains("Risk Reduction: 6.16x"));
+
+    // Two barriers on one threat multiply. One that does not work gives no credit. An inactive threat is not counted.
+    model.linkBarrierToThreat("T1", "B2");
+    assertEquals(1.0e-5, model.getMitigatedFrequencyForThreat("T1"), 1.0e-15);
+    model.getBarriers().get(0).setFunctional(false);
+    assertEquals(0.01, model.getMitigatedFrequencyForThreat("T1"), 1.0e-15);
+    model.getThreats().get(2).setActive(false);
+    model.calculateRisk();
+    assertEquals(0.011, model.getMitigatedFrequency(), 1.0e-12);
+    model.getConsequences().get(1).setProbability(0.2);
+    assertEquals(0.0022, model.getFrequencyForConsequence("C2"), 1.0e-12);
+  }
+
+  @Test
+  void unlinkedBarrierActsOnAllThreatsAndIsListed() {
+    BowTieModel model = new BowTieModel("H", "Hazard");
+    model.addThreat(new BowTieModel.Threat("T1", "One", 0.1));
+    model.addThreat(new BowTieModel.Threat("T2", "Two", 0.05));
+    model.addConsequence(new BowTieModel.Consequence("C1", "Fire", 5));
+    model.addBarrier(new BowTieModel.Barrier("B1", "Everywhere", 0.01));
+    model.addBarrier(new BowTieModel.Barrier("B2", "Type was forgotten", 0.01));
+    model.linkBarrierToConsequence("C1", "B2");
+    model.calculateRisk();
+    assertEquals(0.0015, model.getMitigatedFrequency(), 1.0e-12);
+    assertEquals(1, model.getUnlinkedBarriers().size());
+    assertTrue(model.toJson().contains("unlinkedBarriers"));
+  }
+
+  @Test
+  void wrongInputIsRefused() {
+    assertThrows(IllegalArgumentException.class, () -> new BowTieModel.Barrier("B", "Barrier", 5.0));
+    assertThrows(IllegalArgumentException.class, () -> new BowTieModel.Threat("T", "Threat", -1.0));
+    BowTieModel model = new BowTieModel("H", "Hazard");
+    model.addThreat(new BowTieModel.Threat("T1", "One", 0.1));
+    assertThrows(IllegalArgumentException.class, () -> model.linkBarrierToThreat("T9", "B1"));
+    model.linkBarrierToThreat("T1", "B1");
+    assertTrue(assertThrows(IllegalStateException.class, model::calculateRisk).getMessage().contains("B1"));
   }
 }

@@ -25,6 +25,7 @@ public final class MahCatalogue implements Serializable {
   private static final Map<MahType, List<String>> THREATS;
   private static final Map<MahType, List<String>> CONSEQUENCES;
   private static final Map<MahType, List<String>> BARRIERS;
+  private static final Map<MahType, List<String>> MITIGATION;
 
   static {
     EnumMap<MahType, List<String>> t = new EnumMap<MahType, List<String>>(MahType.class);
@@ -92,6 +93,18 @@ public final class MahCatalogue implements Serializable {
     THREATS = Collections.unmodifiableMap(t);
     CONSEQUENCES = Collections.unmodifiableMap(c);
     BARRIERS = Collections.unmodifiableMap(b);
+
+    Map<MahType, List<String>> m = new EnumMap<MahType, List<String>>(MahType.class);
+    m.put(MahType.TOPSIDE_HYDROCARBON_RELEASE, ulist("ESD / SDV isolation", "Blowdown", "Gas detection",
+        "Fire detection", "Deluge", "PFP", "Emergency response"));
+    m.put(MahType.RISER_LEAK, ulist("ESV / SSIV", "Topside ESD"));
+    m.put(MahType.DROPPED_OBJECT, ulist("Drop-zone barriers"));
+    m.put(MahType.HELICOPTER_LOSS, ulist("Foam system", "Helideck fire team"));
+    m.put(MahType.SHIP_COLLISION, ulist("Hull design margins"));
+    m.put(MahType.FIRE_EXPLOSION, ulist("Fire detection", "PFP", "Blast walls"));
+    m.put(MahType.TOXIC_RELEASE, ulist("Personal monitors", "Escape masks", "Ventilation"));
+    m.put(MahType.EXTREME_WEATHER, ulist("Disconnection procedures (turret)"));
+    MITIGATION = Collections.unmodifiableMap(m);
   }
 
   private MahCatalogue() {
@@ -124,5 +137,16 @@ public final class MahCatalogue implements Serializable {
    */
   public static List<String> barriersFor(MahType type) {
     return BARRIERS.get(type);
+  }
+
+  /**
+   * Tells whether a barrier acts after the top event and limits the damage, rather than preventing the event.
+   *
+   * @param type MAH type
+   * @param barrier barrier from {@link #barriersFor(MahType)}
+   * @return true for a mitigation barrier, false for a prevention barrier
+   */
+  public static boolean isMitigation(MahType type, String barrier) {
+    return MITIGATION.getOrDefault(type, Collections.<String>emptyList()).contains(barrier);
   }
 }

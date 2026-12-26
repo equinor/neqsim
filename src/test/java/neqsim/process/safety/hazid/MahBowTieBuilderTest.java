@@ -52,4 +52,31 @@ class MahBowTieBuilderTest {
       assertFalse(bt.getBarriers().isEmpty());
     }
   }
+
+  @Test
+  void placeholdersGiveNoFrequency() {
+    BowTieModel model = MahBowTieBuilder.build(MahType.HELICOPTER_LOSS);
+    model.calculateRisk();
+    assertTrue(Double.isNaN(model.getMitigatedFrequency()));
+    assertTrue(model.toVisualization().contains("placeholder values"));
+    assertTrue(!model.toJson().contains("NaN"), model.toJson());
+    assertEquals(2, model.getMitigationBarriers().size());
+
+    model.getThreats().forEach(threat -> threat.setFrequency(1.0e-4));
+    model.getBarriers().forEach(barrier -> barrier.setPfd(0.1));
+    model.calculateRisk();
+    // Four threats, and two prevention barriers that are not linked and act on all of them.
+    assertEquals(4.0e-6, model.getMitigatedFrequency(), 1.0e-15);
+  }
+
+  @Test
+  void mitigationBarriersAreInTheCatalogue() {
+    int mitigation = 0;
+    for (MahType type : MahType.values()) {
+      for (String barrier : MahCatalogue.barriersFor(type)) {
+        mitigation += MahCatalogue.isMitigation(type, barrier) ? 1 : 0;
+      }
+    }
+    assertEquals(20, mitigation);
+  }
 }
