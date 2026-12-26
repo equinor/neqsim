@@ -15,7 +15,9 @@ Merged #3440 qualifies the existing `generateReport` and `bridgeTaskWorkflow` so
 `NeqSimTools.generateReport` delegates to `ReportRunner.run(reportJson)` and applies the standard MCP response envelope
 and response-size guard. A successful response preserves the requested title, author and report type, and returns:
 
-- transient Markdown containing input, result and conclusion sections;
+- transient Markdown with basis, results, checks and warnings, and conclusions. The results of a whole tool reply, or
+  of an object with names and values, are written as tables. No conclusion is written unless the caller gives it;
+- the warnings and the quality gate of the source, when it has any;
 - a structured summary table of recursively discovered numeric fields, capped at 100 rows;
 - optional chart-ready records for numeric arrays, capped at 20 records;
 - optional embedded advisory `EngineeringValidator` output (separate from the always-present standard MCP envelope
@@ -28,7 +30,8 @@ and response-size guard. A successful response preserves the requested title, au
 empty reporting placeholders, and records MCP source metadata. Unsupported source runners receive only a generic status
 handoff. Neither route invokes a simulation or persists a file.
 
-Malformed/non-object report JSON returns `status: error` with `REPORT_ERROR`. The bridge returns `status: error` for
+Malformed/non-object report JSON returns `status: error` with `REPORT_ERROR`. A source with a failed status returns
+`SOURCE_FAILED`, and data without any result returns `NO_RESULTS`. The bridge returns `status: error` for
 malformed/non-object input, unknown actions, or a missing/non-object `toolOutput`. These errors remain structured through
 the packaged STDIO MCP transport.
 
