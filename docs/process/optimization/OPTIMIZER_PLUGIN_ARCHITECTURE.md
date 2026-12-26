@@ -328,6 +328,20 @@ double fuelGas = driver.getFuelConsumption(10000.0, driver.getRatedSpeed());
 logger.info("Available: {} kW; fuel at 10 MW: {} kg/hr", availablePower, fuelGas);
 ```
 
+The fuel follows a straight line in load: 20 % of the full load fuel when idling, and the rest follows the load. With
+30 MW, 38 % efficiency and 50 MJ/kg fuel this gives:
+
+| Load | Fuel | Efficiency |
+|---|---|---|
+| 100 % | 5,684 kg/hr | 38.0 % |
+| 75 % | 4,547 kg/hr | 35.6 % |
+| 50 % | 3,411 kg/hr | 31.7 % |
+| 30 % | 2,501 kg/hr | 25.9 % |
+
+Use `setEfficiencyCurve(a, b, c)` for a vendor curve. `getFuelConsumption` throws an `IllegalArgumentException` when the
+power is more than 120 % of the available power, or when the speed is outside the range of the turbine. For fuel and CO2
+studies, use `GasTurbineUnit`, which also has ambient corrections, emissions and vendor tables.
+
 ### ElectricMotorDriver
 
 Models electric motor drivers with VFD support:
