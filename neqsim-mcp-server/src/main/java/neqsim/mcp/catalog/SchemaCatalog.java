@@ -37,6 +37,11 @@ public final class SchemaCatalog {
       + "Read operatingReport.streams by stream name for a single system or operatingReport[area].streams for each named area. "
       + "Check truncation.omitted if the response exceeds the byte limit.";
 
+  /** For the tools that take several arguments instead of one JSON object. */
+  private static final String FLAT_ARGUMENTS = " The MCP tool takes these fields as separate arguments: eos for model, "
+      + "a number and a unit, such as temperature and temperatureUnit, for each {value, unit}, and no mixingRule. "
+      + "See getExample with category tool.";
+
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
   /**
@@ -56,7 +61,7 @@ public final class SchemaCatalog {
     Map<String, Object> schema = new LinkedHashMap<String, Object>();
     schema.put("$schema", "https://json-schema.org/draft/2020-12/schema");
     schema.put("title", "FlashInput");
-    schema.put("description", "Input for a flash calculation (run_flash tool)");
+    schema.put("description", "Input for a flash calculation (run_flash tool)." + FLAT_ARGUMENTS);
     schema.put("type", "object");
 
     Map<String, Object> properties = new LinkedHashMap<String, Object>();
@@ -460,12 +465,18 @@ public final class SchemaCatalog {
     Map<String, Object> schema = new LinkedHashMap<String, Object>();
     schema.put("$schema", "https://json-schema.org/draft/2020-12/schema");
     schema.put("title", "ValidateInput");
-    schema.put("description", "Input for validation (validate_input tool). Accepts either a flash or process JSON.");
+    schema.put("description", "Input for validateInput, sent as inputJson: a flash input, a process definition, "
+        + "or a tool name with the input for that tool");
     schema.put("type", "object");
 
     Map<String, Object> properties = new LinkedHashMap<String, Object>();
-    properties.put("components", stringProp("Present if validating flash input"));
-    properties.put("process", stringProp("Present if validating process input"));
+    properties.put("components", objectProp("Component names and mole fractions, for a flash input"));
+    properties.put("fluid", objectProp("Fluid, for a process definition"));
+    properties.put("process", typedArraySchema("Equipment, for a process definition"));
+    properties.put("areas", objectProp("Process areas by name, for a plant with several areas"));
+    properties.put("tool", stringProp("Tool name such as runRelief, to check the input of another tool"));
+    properties.put("input", objectProp("Input for that tool"));
+    properties.put("arguments", objectProp("Arguments for that tool as in tools/call, instead of input"));
     schema.put("properties", properties);
 
     return GSON.toJson(schema);
@@ -596,7 +607,8 @@ public final class SchemaCatalog {
     schema.put("$schema", "https://json-schema.org/draft/2020-12/schema");
     schema.put("title", "BatchInput");
     schema.put("description", "Input for batch flash calculations (run_batch tool). "
-        + "Shares a base fluid; each case can override T, P, components, or flashType.");
+        + "Shares a base fluid; each case can override T, P, components, or flashType. "
+        + "The MCP tool takes components, eos (the model), flashType and cases as separate arguments, no mixingRule.");
     schema.put("type", "object");
 
     Map<String, Object> properties = new LinkedHashMap<String, Object>();
@@ -692,8 +704,10 @@ public final class SchemaCatalog {
     Map<String, Object> schema = new LinkedHashMap<String, Object>();
     schema.put("$schema", "https://json-schema.org/draft/2020-12/schema");
     schema.put("title", "PropertyTableInput");
-    schema.put("description", "Input for property table sweep (get_property_table tool). "
-        + "Sweeps temperature or pressure and returns properties at each point.");
+    schema.put("description",
+        "Input for property table sweep (get_property_table tool). "
+            + "Sweeps temperature or pressure and returns properties at each point." + FLAT_ARGUMENTS
+            + " Use fixedValue and fixedUnit for fixedPressure or fixedTemperature. There is no properties argument.");
     schema.put("type", "object");
 
     Map<String, Object> properties = new LinkedHashMap<String, Object>();
@@ -788,7 +802,8 @@ public final class SchemaCatalog {
     Map<String, Object> schema = new LinkedHashMap<String, Object>();
     schema.put("$schema", "https://json-schema.org/draft/2020-12/schema");
     schema.put("title", "PhaseEnvelopeInput");
-    schema.put("description", "Input for phase envelope calculation (get_phase_envelope tool)");
+    schema.put("description", "Input for phase envelope calculation (get_phase_envelope tool). "
+        + "The MCP tool takes components and eos (the model) as separate arguments, no mixingRule.");
     schema.put("type", "object");
 
     Map<String, Object> properties = new LinkedHashMap<String, Object>();
@@ -2159,43 +2174,65 @@ public final class SchemaCatalog {
     Map<String, Object> schema = new LinkedHashMap<String, Object>();
     schema.put("$schema", "https://json-schema.org/draft/2020-12/schema");
     schema.put("title", "VisualizationInput");
-    schema.put("description", "Input for visualization generation (visualize tool)");
+    schema.put("description",
+        "Input for generateVisualization, sent as vizJson. The type decides which fields are used");
     schema.put("type", "object");
 
     Map<String, Object> properties = new LinkedHashMap<String, Object>();
     properties.put("type", enumProp("Visualization type", Arrays.asList("phaseEnvelope", "flowsheet", "compressorMap",
-        "propertyTable", "barChart", "pieChart", "lineChart")));
-    properties.put("title", stringProp("Chart title"));
-    properties.put("model", enumProp("Thermodynamic model (for phaseEnvelope)", Arrays.asList("SRK", "PR", "CPA")));
-
-    Map<String, Object> components = new LinkedHashMap<String, Object>();
-    components.put("type", "object");
-    components.put("description", "Components (for phaseEnvelope type)");
-    properties.put("components", components);
-
-    properties.put("xLabel", stringProp("X-axis label"));
-    properties.put("yLabel", stringProp("Y-axis label"));
-
-    Map<String, Object> categories = new LinkedHashMap<String, Object>();
-    categories.put("type", "array");
-    Map<String, Object> catItems = new LinkedHashMap<String, Object>();
-    catItems.put("type", "string");
-    categories.put("items", catItems);
-    categories.put("description", "Category labels (for barChart/pieChart)");
-    properties.put("categories", categories);
-
-    Map<String, Object> values = new LinkedHashMap<String, Object>();
-    values.put("type", "array");
-    Map<String, Object> valItems = new LinkedHashMap<String, Object>();
-    valItems.put("type", "number");
-    values.put("items", valItems);
-    values.put("description", "Data values (for barChart/pieChart)");
-    properties.put("values", values);
+        "propertyTable", "barChart", "pieChart", "lineChart", "flowsheetDiagram", "styledTable", "table")));
+    properties.put("title", stringProp("Title"));
+    properties.put("xLabel", stringProp("X-axis title (lineChart)"));
+    properties.put("yLabel", stringProp("Y-axis title (barChart, lineChart)"));
+    properties.put("model", enumProp("Thermodynamic model (phaseEnvelope)",
+        Arrays.asList("SRK", "PR", "CPA", "GERG2008", "PCSAFT", "UMRPRU")));
+    properties.put("components", objectProp("Component names and mole amounts (phaseEnvelope)"));
+    properties.put("labels", stringArraySchema("One name for each value (barChart, pieChart)"));
+    properties.put("categories", stringArraySchema("Other name for labels"));
+    properties.put("values", numberArraySchema("One number for each label (barChart, pieChart)"));
+    properties.put("xValues", numberArraySchema("X values of a single line (lineChart)"));
+    properties.put("yValues", numberArraySchema("Y values of a single line (lineChart)"));
+    properties.put("series", typedArraySchema("Several lines, each with name, x and y (lineChart)"));
+    properties.put("equipment", typedArraySchema("Units with name and type, in flow order (flowsheet)"));
+    properties.put("connections", typedArraySchema(
+        "Lines with from, to and optional label. Without them, units are joined in order (flowsheet)"));
+    properties.put("headers", stringArraySchema("Column titles (propertyTable)"));
+    properties.put("rows", untypedArraySchema("Rows, each a list with one value for each column (propertyTable)"));
+    properties.put("caption", stringProp("Other name for title (propertyTable)"));
+    properties.put("speeds", numberArraySchema("Speeds in rpm (compressorMap)"));
+    properties.put("flows", untypedArraySchema("One list of inlet flows in Am3/hr for each speed (compressorMap)"));
+    properties.put("heads", untypedArraySchema("One list of polytropic heads for each speed (compressorMap)"));
+    properties.put("headUnit", stringProp("Unit of the heads, default kJ/kg (compressorMap)"));
+    properties.put("compressorChart", objectProp("Object with speeds, flows and heads, instead of the three fields"));
+    properties.put("inletFlow", numberProp("Inlet flow of the operating point in Am3/hr (compressorMap)"));
+    properties.put("polytropicHead", numberProp("Head of the operating point, to show it with speed lines"));
+    properties.put("pressureRatio", numberProp("Pressure ratio of the operating point, without speed lines"));
+    properties.put("points", typedArraySchema("Extra points with label, x and y (line, envelope and map)"));
+    properties.put("limits",
+        typedArraySchema("Limit lines with label, axis (x or y) and value (line, envelope and map)"));
 
     schema.put("properties", properties);
     schema.put("required", Collections.singletonList("type"));
+    schema.put("allOf",
+        Arrays.asList(labelledValuesSchema("barChart"), labelledValuesSchema("pieChart"),
+            selectorRequiredSchema("type", "phaseEnvelope", "components"),
+            selectorRequiredSchema("type", "flowsheet", "equipment")));
 
     return GSON.toJson(schema);
+  }
+
+  /**
+   * Requires names and values for a chart.
+   *
+   * @param type chart type
+   * @return conditional schema
+   */
+  private static Map<String, Object> labelledValuesSchema(String type) {
+    Map<String, Object> fields = requiredSchema("values");
+    fields.put("anyOf", Arrays.asList(requiredSchema("labels"), requiredSchema("categories")));
+    Map<String, Object> rule = selectorRequiredSchema("type", type);
+    rule.put("then", fields);
+    return rule;
   }
 
   // ========== HAZOP Study Schemas ==========
@@ -2220,7 +2257,7 @@ public final class SchemaCatalog {
     properties.put("nodes",
         typedArraySchema("HAZOP nodes with nodeId, designIntent, equipment, safeguards, and evidenceRefs"));
     properties.put("failureModes",
-        typedArraySchema("AutomaticScenarioGenerator failure modes such as COOLING_LOSS or VALVE_STUCK_CLOSED"));
+        stringArraySchema("AutomaticScenarioGenerator failure modes such as COOLING_LOSS or VALVE_STUCK_CLOSED"));
     properties.put("enableAllFailureModes", boolProp("Enable every supported failure mode"));
     properties.put("runSimulations", boolProp("Run generated scenarios against copied processes"));
     properties.put("barrierRegister", objectProp("Optional register block accepted by run_barrier_register"));
@@ -3190,6 +3227,8 @@ public final class SchemaCatalog {
       return "input".equals(schemaType) ? utilityDesignInputSchema() : genericToolOutputSchema(toolName);
     } else if ("run_hazop_scenario".equals(toolName)) {
       return "input".equals(schemaType) ? hazopScenarioInputSchema() : genericToolOutputSchema(toolName);
+    } else if ("cross_validate_models".equals(toolName)) {
+      return "input".equals(schemaType) ? crossValidationInputSchema() : genericToolOutputSchema(toolName);
     } else if ("run_parametric_study".equals(toolName)) {
       return "input".equals(schemaType) ? parametricStudyInputSchema() : genericToolOutputSchema(toolName);
     }
@@ -3197,6 +3236,42 @@ public final class SchemaCatalog {
       return "input".equals(schemaType) ? genericToolInputSchema(toolName) : genericToolOutputSchema(toolName);
     }
     return null;
+  }
+
+  /**
+   * Returns the JSON Schema for the comparison of thermodynamic models.
+   *
+   * @return JSON Schema string
+   */
+  private static String crossValidationInputSchema() {
+    Map<String, Object> models = stringArraySchema("Two to ten models, such as SRK, PR, CPA and GERG2008");
+    models.put("minItems", 2);
+    models.put("maxItems", 10);
+    Map<String, Object> variableFields = new LinkedHashMap<String, Object>();
+    variableFields.put("address", stringProp("Address of the value, such as HP Sep.gasOutStream.temperature"));
+    variableFields.put("unit", stringProp("Unit of the value, such as C, bara or kW"));
+    Map<String, Object> variable = objectProp("Value to compare");
+    variable.put("properties", variableFields);
+    variable.put("required", Collections.singletonList("address"));
+    Map<String, Object> variables = typedArraySchema("Values to compare, each address once");
+    variables.put("items", variable);
+
+    Map<String, Object> properties = new LinkedHashMap<String, Object>();
+    properties.put("baseProcess", objectProp("Process definition in the format of runProcess, not from an E300 file"));
+    properties.put("models", models);
+    properties.put("compareVariables", variables);
+    properties.put("tolerances",
+        objectProp("Largest accepted difference by property name, and default. Temperature in K, others in percent"));
+    properties.put("mixingRules",
+        objectProp("Optional mixing rule by model name, when the standard one is not wanted"));
+    Map<String, Object> schema = new LinkedHashMap<String, Object>();
+    schema.put("$schema", "https://json-schema.org/draft/2020-12/schema");
+    schema.put("title", "CrossValidationInput");
+    schema.put("description", "Input for crossValidateModels, sent as crossValidationJson");
+    schema.put("type", "object");
+    schema.put("properties", properties);
+    schema.put("required", Arrays.asList("baseProcess", "models"));
+    return GSON.toJson(schema);
   }
 
   /**
@@ -3219,11 +3294,24 @@ public final class SchemaCatalog {
     Map<String, Object> schema = new LinkedHashMap<String, Object>();
     schema.put("$schema", "https://json-schema.org/draft/2020-12/schema");
     schema.put("title", "ReportInput");
-    schema.put("description", "Input for generateReport");
+    schema.put("description", "Input for generateReport, sent as reportJson");
     schema.put("type", "object");
     schema.put("properties", properties);
     schema.put("required", Arrays.asList("data"));
     return GSON.toJson(schema);
+  }
+
+  /**
+   * Explains why {@link #getSchema(String, String)} found nothing, with values that do exist.
+   *
+   * @param toolName tool name from the user, may be null
+   * @param schemaType schema type from the user, may be null
+   * @return message for the user
+   */
+  public static String notFoundMessage(String toolName, String schemaType) {
+    String message = "Schema not found: " + toolName + "/" + schemaType + ". ";
+    return getSchema(toolName, "input") != null ? message + "Use schemaType input or output"
+        : message + "The closest tool names are " + String.join(", ", ToolExamples.closest(toolName));
   }
 
   /**
@@ -3246,7 +3334,8 @@ public final class SchemaCatalog {
 
   /**
    * Maps an MCP tool name to the catalog key: {@code runRelief}, {@code run-relief} and {@code run_relief} all resolve
-   * to {@code run_relief}. Names already in snake_case are returned unchanged.
+   * to {@code run_relief}. Two tools have another catalog name: {@code searchComponents} is {@code list_components} and
+   * {@code generateVisualization} is {@code visualize}. Other names already in snake_case are returned unchanged.
    *
    * @param toolName tool name in any of the accepted spellings, may be null
    * @return snake_case catalog key, or null when the input is null
@@ -3270,7 +3359,11 @@ public final class SchemaCatalog {
         sb.append(ch);
       }
     }
-    return sb.toString();
+    String name = sb.toString();
+    if ("search_components".equals(name)) {
+      return "list_components";
+    }
+    return "generate_visualization".equals(name) ? "visualize" : name;
   }
 
   /**
