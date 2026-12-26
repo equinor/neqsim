@@ -247,9 +247,9 @@ public class ReconciliationResult implements java.io.Serializable {
   }
 
   /**
-   * Returns the error message if reconciliation failed.
+   * Returns the error message if reconciliation failed, or the reason why gross error elimination stopped early.
    *
-   * @return error message, or empty string if successful
+   * @return message, or empty string if there is nothing to report
    */
   public String getErrorMessage() {
     return errorMessage;
@@ -330,6 +330,9 @@ public class ReconciliationResult implements java.io.Serializable {
           v.isGrossError() ? "**GE**" : "ok"));
     }
 
+    if (!errorMessage.isEmpty()) {
+      sb.append("\n").append(errorMessage).append("\n");
+    }
     if (!grossErrors.isEmpty()) {
       sb.append("\nGross Errors Detected:\n");
       for (ReconciliationVariable ge : grossErrors) {

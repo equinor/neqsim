@@ -1,5 +1,8 @@
 package neqsim.process.util.reconciliation;
 
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -398,5 +401,114 @@ public class DataReconciliationEngineTest {
 
     double[] after = result.getConstraintResidualsAfter();
     assertEquals(0.0, after[0], 1e-8, "Residual after should be zero");
+  }
+
+  /**
+   * Builds three connected balances: a separator, a second stage and a gas mixer.
+   *
+   * @param feed measured feed, true value 1000
+   * @param oil measured oil, true value 250
+   * @return engine with six meters
+   */
+  private static DataReconciliationEngine threeBalances(double feed, double oil) {
+    DataReconciliationEngine network = new DataReconciliationEngine();
+    network.addVariable(new ReconciliationVariable("feed", feed, 10.0));
+    network.addVariable(new ReconciliationVariable("gas1", 598.0, 8.0));
+    network.addVariable(new ReconciliationVariable("liq1", 402.0, 6.0));
+    network.addVariable(new ReconciliationVariable("gas2", 149.0, 4.0));
+    network.addVariable(new ReconciliationVariable("oil", oil, 5.0));
+    network.addVariable(new ReconciliationVariable("gastot", 752.0, 9.0));
+    network.addConstraint(new double[] {1.0, -1.0, -1.0, 0.0, 0.0, 0.0});
+    network.addConstraint(new double[] {0.0, 0.0, 1.0, -1.0, -1.0, 0.0});
+    network.addConstraint(new double[] {0.0, 1.0, 0.0, 1.0, 0.0, -1.0});
+    return network;
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {1, 2, 3})
+  void eliminatedMeterDoesNotAffectTheResult(int maxEliminations) {
+    ReconciliationResult result = threeBalances(1003.0, 310.0).reconcileWithGrossErrorElimination(maxEliminations);
+
+    // Independent weighted least squares without the oil meter.
+    double[] expected = {1002.4, 600.2, 402.2, 149.5, 252.7, 749.7};
+    for (int i = 0; i < expected.length; i++) {
+      assertEquals(expected[i], result.getVariables().get(i).getReconciledValue(), 0.1);
+    }
+    assertTrue(result.isGlobalTestPassed());
+    assertEquals(2, result.getDegreesOfFreedom());
+    assertEquals(1, result.getGrossErrors().size());
+    assertEquals("oil", result.getGrossErrors().get(0).getName());
+    assertEquals(5.0, result.getVariables().get(4).getUncertainty(), 0.0);
+  }
+
+  @Test
+  void eliminationWithoutFaultyMeterIsPlainReconciliation() {
+    ReconciliationResult plain = threeBalances(1003.0, 251.0).reconcile();
+    ReconciliationResult result = threeBalances(1003.0, 251.0).reconcileWithGrossErrorElimination(2);
+
+    assertFalse(result.hasGrossErrors());
+    assertEquals(3, result.getDegreesOfFreedom());
+    for (int i = 0; i < 6; i++) {
+      assertEquals(plain.getVariables().get(i).getReconciledValue(), result.getVariables().get(i).getReconciledValue(),
+          1e-12);
+    }
+  }
+
+  @Test
+  void twoFaultyMetersAreEliminated() {
+    DataReconciliationEngine network = threeBalances(1100.0, 251.0);
+    network.getVariable("gas2").setMeasuredValue(200.0);
+    ReconciliationResult result = network.reconcileWithGrossErrorElimination(2);
+
+    assertEquals(2, result.getGrossErrors().size());
+    assertEquals("feed", result.getGrossErrors().get(0).getName());
+    assertEquals(-7.60, result.getGrossErrors().get(0).getNormalizedResidual(), 0.01);
+    assertEquals("gas2", result.getGrossErrors().get(1).getName());
+    assertEquals(-6.27, result.getGrossErrors().get(1).getNormalizedResidual(), 0.01);
+    assertTrue(result.isGlobalTestPassed());
+    assertEquals(1, result.getDegreesOfFreedom());
+    // Independent least squares on the null space of the balances, without the two meters.
+    double[] expected = {1001.46, 598.93, 402.52, 151.89, 250.64, 750.82};
+    for (int i = 0; i < expected.length; i++) {
+      assertEquals(expected[i], result.getVariables().get(i).getReconciledValue(), 0.01);
+    }
+    assertArrayEquals(new double[3], result.getConstraintResidualsAfter(), 1e-8);
+  }
+
+  @Test
+  void eliminationStopsWhenTwoMetersCannotBeSeparated() {
+    // Without the feed meter, liquid 1 and oil are only seen together in one balance.
+    ReconciliationResult result = threeBalances(1100.0, 190.0).reconcileWithGrossErrorElimination(2);
+
+    assertEquals("feed", result.getGrossErrors().get(0).getName());
+    assertFalse(result.isGlobalTestPassed());
+    assertTrue(result.getErrorMessage().contains("cannot be identified: liq1, oil"));
+  }
+
+  @Test
+  void singleBalanceCannotNameTheFaultyMeter() {
+    engine.addVariable(new ReconciliationVariable("feed", 1000.0, 10.0));
+    engine.addVariable(new ReconciliationVariable("gas", 600.0, 8.0));
+    engine.addVariable(new ReconciliationVariable("liquid", 300.0, 6.0));
+    engine.addConstraint(new double[] {1.0, -1.0, -1.0});
+
+    ReconciliationResult result = engine.reconcileWithGrossErrorElimination(2);
+
+    assertTrue(result.isConverged());
+    assertFalse(result.isGlobalTestPassed());
+    assertEquals(1, result.getDegreesOfFreedom());
+    assertTrue(result.getErrorMessage().contains("cannot be identified: feed, gas, liquid"));
+    assertTrue(result.toReport().contains("cannot be identified"));
+  }
+
+  @Test
+  void dependentBalancesAreExplained() {
+    DataReconciliationEngine network = threeBalances(1003.0, 251.0);
+    network.addConstraint(new double[] {1.0, 0.0, 0.0, 0.0, -1.0, -1.0});
+
+    ReconciliationResult result = network.reconcile();
+
+    assertFalse(result.isConverged());
+    assertTrue(result.getErrorMessage().contains("not independent (rank 3)"));
   }
 }
