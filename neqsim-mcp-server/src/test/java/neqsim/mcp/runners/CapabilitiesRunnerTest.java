@@ -101,7 +101,7 @@ class CapabilitiesRunnerTest {
     assertTrue(processContract.getAsJsonArray("supportedEquipmentTypes").toString().contains("ElectricMotor"));
     assertTrue(
         processContract.getAsJsonArray("supportedEquipmentTypes").toString().contains("ClausCatalyticConverter"));
-    assertFalse(processContract.getAsJsonArray("supportedEquipmentTypes").toString().contains("Ejector"));
+    assertTrue(processContract.getAsJsonArray("supportedEquipmentTypes").toString().contains("Ejector"));
     assertTrue(processContract.has("equipmentTypeDiscovery"));
     assertTrue(processContract.has("equipmentSupportScope"));
     assertTrue(processContract.has("commonPropertiesByEquipment"));
