@@ -136,10 +136,11 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
   public void addComponent(ComponentInterface inComponent);
 
   /**
-   * addComponent.
+   * Changes the amount of a component that is already in the fluid.
    *
    * @param index Component number to add
-   * @param moles number of moles (per second) of the component to be added to the fluid
+   * @param moles number of moles (per second) of the component to be added to the fluid. A negative number removes the
+   * component. Not more is removed than the fluid has, and a warning is logged if more was asked for.
    */
   public void addComponent(int index, double moles);
 
@@ -168,7 +169,8 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
    * add a component to a fluid. If component already exists, the moles will be added to the existing component.
    *
    * @param name Name of the component to add. See NeqSim database for component in the database.
-   * @param moles number of moles (per second) of the component to be added to the fluid
+   * @param moles number of moles (per second) of the component to be added to the fluid. A negative number removes an
+   * existing component. Not more is removed than the fluid has, and a warning is logged if more was asked for.
    */
   public void addComponent(String name, double moles);
 

@@ -458,8 +458,21 @@ ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
 // What MEG concentration prevents hydrate at 5°C?
 ops.hydrateInhibitorConcentration("MEG", 273.15 + 5.0);
 logger.info("Required MEG (wt%): {}",
-    fluid.getPhase("aqueous").getComponent("MEG").getwtfrac() * 100);
+    fluid.getPhase("aqueous").getWtFrac("MEG") * 100);
+
+// Dose for the injection pump, in kg MEG per kg water in the feed
+double kgMeg = fluid.getComponent("MEG").getNumberOfmoles() * fluid.getComponent("MEG").getMolarMass();
+double kgWater = fluid.getComponent("water").getNumberOfmoles() * fluid.getComponent("water").getMolarMass();
+double dose = kgMeg / kgWater;
 ```
+
+The two numbers are not the same. The weight percent is the concentration in the water phase. The dose
+also includes the inhibitor that goes to the gas and to the oil, so use the dose for pump rates. For
+methanol the difference can be large. Add your own safety margin.
+
+`hydrateInhibitorConcentration` changes only the amount of inhibitor. If the hydrate temperature is below
+the target without inhibitor, the amount becomes zero. If no amount gives the target temperature, the
+method throws an `IllegalStateException`, and the fluid keeps the amount it had.
 
 ### Hydrate Equilibrium Line
 
@@ -661,7 +674,7 @@ public class HydrateAnalysis {
         fluid.addComponent("MEG", 0.05);  // Add MEG
         fluid.createDatabase(true);
         ops.hydrateInhibitorConcentration("MEG", 273.15 + 5.0);
-        double megWt = fluid.getPhase("aqueous").getComponent("MEG").getwtfrac();
+        double megWt = fluid.getPhase("aqueous").getWtFrac("MEG");
         logger.info("Required MEG in aqueous phase: {} wt%", megWt * 100);
     }
 }
