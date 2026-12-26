@@ -1,7 +1,7 @@
 ---
 name: neqsim-subsea-and-wells
 description: "Subsea systems, DNV-RP-F109 on-bottom stability, DNV-RP-F105 free span, DNV-RP-F101 corroded pipe, well design, SURF cost and tieback analysis with NeqSim. USE WHEN: designing subsea fields, screening pipeline/cable/umbilical stability or metal loss, sizing flowlines and umbilicals, estimating well cost, casing design, comparing tiebacks, or configuring trees, manifolds, boosters and risers."
-last_verified: "2026-12-09"
+last_verified: "2026-12-26"
 ---
 
 # NeqSim Subsea & Wells Skill
@@ -704,7 +704,7 @@ Use this when a gas/condensate well + flowline + compressor model must give a pr
 - **IPR identifiability:** with no BHP data the Forchheimer `a` and a reservoir-pressure offset are confounded (recent years fit `a` to its lower bound with delta -4 bar).
   Constrain b >= 0, fit (a, b, delta) on the last 5-8 years, hold out the last 2-3, and anchor the per-well multipliers to the latest snapshot so the model reproduces today exactly.
   Parameterise tank uncertainty by the *remaining* volume (pressure at the start state fixed), otherwise a GIIP change moves today's pressure by 10 bar.
-- **`SimpleReservoir` stops producing below 50 bar by default:** call `setLowPressureLimit(1.0, "bara")` for depleted gas tanks (a warning is logged once and `isLowPressureLimitReached()` reports it). It is exact p/z with the NeqSim Z (0.004 bar vs a table tank over 3 years).
+- **`SimpleReservoir` stops producing below 50 bar by default:** call `setLowPressureLimit(1.0, "bara")` for depleted gas tanks (a warning is logged once and `isLowPressureLimitReached()` reports it). It is exact p/z with the NeqSim Z (0.004 bar vs a table tank over 3 years). In MCP `runReservoir`, set `lowPressureLimit_bara` and check `productionStopped_years`; servers up to 3.32.0 stop without a message.
 - **Compressor feasibility:** a charted `Compressor` with `setSolveSpeed(true)` throws when the duty is unreachable; treat the exception as "infeasible" in a capacity bisection,
   and retry once with a tiny flow or temperature perturbation because the trace-water TPflash repair can fail on a perfectly valid point.
 

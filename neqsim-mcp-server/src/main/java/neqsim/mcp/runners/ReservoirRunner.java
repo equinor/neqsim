@@ -10,6 +10,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.ResultProvenance;
 import neqsim.process.equipment.reservoir.SimpleReservoir;
 import neqsim.process.equipment.stream.StreamInterface;
@@ -96,6 +97,18 @@ public class ReservoirRunner {
       // --- Create reservoir ---
       SimpleReservoir reservoir = new SimpleReservoir("Reservoir");
       reservoir.setReservoirFluid(fluid, gasVolume, oilVolume, waterVolume);
+      if (input.has("lowPressureLimit_bara")) {
+        double limit = input.get("lowPressureLimit_bara").getAsDouble();
+        if (!(limit > 0.0) || Double.isInfinite(limit)) {
+          throw new IllegalArgumentException("lowPressureLimit_bara must be above zero");
+        }
+        reservoir.setLowPressureLimit(limit, "bara");
+      }
+      if (isBelowLimit(reservoir)) {
+        throw new IllegalArgumentException("The reservoir pressure " + reservoir.getReservoirFluid().getPressure()
+            + " bara is below lowPressureLimit_bara " + reservoir.getLowPressureLimit("bara")
+            + ", where all wells are stopped. Give a lower lowPressureLimit_bara");
+      }
 
       // --- Add producers ---
       JsonArray producers = input.has("producers") ? input.getAsJsonArray("producers") : null;
@@ -197,6 +210,9 @@ public class ReservoirRunner {
         JsonArray oilInPlaceArr = new JsonArray();
         JsonArray cumGasArr = new JsonArray();
         JsonArray cumOilArr = new JsonArray();
+        JsonArray gasRateArr = new JsonArray();
+        JsonArray oilRateArr = new JsonArray();
+        JsonArray waterRateArr = new JsonArray();
 
         for (int step = 0; step <= steps; step++) {
           double time_days = step * dtDays;
@@ -206,6 +222,13 @@ public class ReservoirRunner {
           oilInPlaceArr.add(reservoir.getOilInPlace("MSm3"));
           cumGasArr.add(reservoir.getGasProductionTotal("GSm3"));
           cumOilArr.add(reservoir.getOilProductionTotal("MSm3"));
+          boolean stopped = isBelowLimit(reservoir);
+          if (stopped && !data.has("productionStopped_years")) {
+            data.addProperty("productionStopped_years", time_days / 365.0);
+          }
+          gasRateArr.add(stopped ? 0.0 : reservoir.getGasProdution("Sm3/day"));
+          oilRateArr.add(stopped ? 0.0 : reservoir.getOilProdution("Sm3/day"));
+          waterRateArr.add(stopped ? 0.0 : reservoir.getWaterProdution("Sm3/day"));
 
           if (step < steps) {
             process.runTransient(dtDays * 24.0 * 3600.0);
@@ -218,6 +241,10 @@ public class ReservoirRunner {
         data.add("oilInPlace_MSm3", oilInPlaceArr);
         data.add("cumulativeGasProduction_GSm3", cumGasArr);
         data.add("cumulativeOilProduction_MSm3", cumOilArr);
+        data.add("gasRate_Sm3_day", gasRateArr);
+        data.add("oilRate_Sm3_day", oilRateArr);
+        data.add("waterRate_Sm3_day", waterRateArr);
+        data.addProperty("timeSeriesRateBasis", "Rate from this time to the next, at 15 C and 1.01325 bara");
       } else {
         // Single-step results
         data.addProperty("reservoirPressure_bara", reservoir.getReservoirFluid().getPressure());
@@ -226,16 +253,19 @@ public class ReservoirRunner {
       }
 
       // --- Producer stream results ---
+      boolean stopped = data.has("productionStopped_years");
+      data.addProperty("lowPressureLimit_bara", reservoir.getLowPressureLimit("bara"));
       JsonArray prodResults = new JsonArray();
       for (int i = 0; i < numProducers; i++) {
         JsonObject pr = new JsonObject();
         Well well = wells[i];
         pr.addProperty("name", well.getName());
         pr.addProperty("type", types[i]);
-        pr.addProperty("massRate_kg_hr", well.getStream().getFlowRate("kg/hr"));
-        double gas = well.getStdGasProduction() * 86400.0;
-        double oil = well.getStdOilProduction() * 86400.0;
-        double water = well.getStdWaterProduction() * 86400.0;
+        pr.addProperty("status", stopped ? "stopped" : "open");
+        pr.addProperty("massRate_kg_hr", stopped ? 0.0 : well.getStream().getFlowRate("kg/hr"));
+        double gas = stopped ? 0.0 : well.getStdGasProduction() * 86400.0;
+        double oil = stopped ? 0.0 : well.getStdOilProduction() * 86400.0;
+        double water = stopped ? 0.0 : well.getStdWaterProduction() * 86400.0;
         pr.addProperty("gas_Sm3_day", gas);
         pr.addProperty("oil_Sm3_day", oil);
         pr.addProperty("water_Sm3_day", water);
@@ -259,6 +289,17 @@ public class ReservoirRunner {
       provenance.setCalculationType("reservoir simulation (material balance)");
       provenance.setConverged(true);
       provenance.setComputationTimeMs(System.currentTimeMillis() - startTime);
+      if (stopped) {
+        String warning = String.format(java.util.Locale.ROOT,
+            "All wells, also injectors, are stopped from year %.2f, because the reservoir pressure is below "
+                + "lowPressureLimit_bara %.1f. Give a lower limit if the wells can produce at a lower pressure",
+            data.get("productionStopped_years").getAsDouble(), reservoir.getLowPressureLimit("bara"));
+        JsonArray warnings = new JsonArray();
+        warnings.add(warning);
+        result.add("warnings", warnings);
+        result.add("qualityGate", ApiEnvelope.qualityGate("warning", warning, true));
+        provenance.addApplicabilityWarning(warning);
+      }
       result.add("provenance", GSON.toJsonTree(provenance));
 
       return GSON.toJson(result);
@@ -266,6 +307,16 @@ public class ReservoirRunner {
       return errorJson("RESERVOIR_ERROR", "Reservoir simulation failed: " + e.getMessage(),
           "Check fluid definition and reservoir parameters");
     }
+  }
+
+  /**
+   * Tells whether the reservoir model stops its wells.
+   *
+   * @param reservoir reservoir model
+   * @return true when the pressure is below the limit
+   */
+  private static boolean isBelowLimit(SimpleReservoir reservoir) {
+    return reservoir.getReservoirFluid().getPressure("bara") < reservoir.getLowPressureLimit("bara");
   }
 
   /**
