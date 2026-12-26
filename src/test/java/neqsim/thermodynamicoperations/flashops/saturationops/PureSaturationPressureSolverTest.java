@@ -163,16 +163,14 @@ class PureSaturationPressureSolverTest {
   }
 
   /**
-   * Compares models with the value expected from each model. RK and the NeqSim form of SRK-Peneloux, where the
-   * correction changes the covolume and not only the volume, differ from the reference value 24.31 bara by themselves.
+   * Compares models with the value expected from each model. RK differs from the reference value 24.31 bara by itself.
    *
    * @param model short model name
    * @param expected expected vapor pressure in bara
    * @throws IsNaNException if no saturation pressure is found
    */
   @ParameterizedTest
-  @CsvSource({"electrolyte-CPA, 23.946", "PC-SAFT, 24.316", "PR-volcor, 24.450", "GERG-2008, 24.301", "RK, 26.038",
-      "SRK-Peneloux, 19.864"})
+  @CsvSource({"electrolyte-CPA, 23.946", "PC-SAFT, 24.316", "PR-volcor, 24.450", "GERG-2008, 24.301", "RK, 26.038"})
   void everyModelFindsItsOwnVaporPressure(String model, double expected) throws IsNaNException {
     for (Route route : Route.values()) {
       for (double start : new double[] {0.01, 5.0, 60.0}) {
@@ -180,6 +178,30 @@ class PureSaturationPressureSolverTest {
         solve(fluid, route);
         assertEquals(expected, fluid.getPressure(), 1.0e-3, route + " from " + start + " bara");
       }
+    }
+  }
+
+  /**
+   * A Peneloux correction only shifts the volume, so the vapor pressure is that of SRK. The liquid density is within 8
+   * %.
+   *
+   * @param component component name
+   * @param temperature temperature in kelvin
+   * @param density density of the saturated liquid from CoolProp 8.0.0 in kg/m3
+   * @throws IsNaNException if no saturation pressure is found
+   */
+  @ParameterizedTest
+  @CsvSource({"propane, 293.15, 500.1", "n-butane, 323.15, 542.3", "CO2, 273.15, 927.4", "n-hexane, 298.15, 654.8"})
+  void penelouxCorrectionKeepsTheVaporPressureOfSrk(String component, double temperature, double density)
+      throws IsNaNException {
+    SystemInterface srk = fluid("SRK", component, temperature, 5.0);
+    solve(srk, Route.BUBBLE);
+    for (Route route : Route.values()) {
+      SystemInterface fluid = fluid("SRK-Peneloux", component, temperature, 5.0);
+      solve(fluid, route);
+      assertEquals(srk.getPressure(), fluid.getPressure(), 1.0e-5 * srk.getPressure(), route.toString());
+      fluid.initProperties();
+      assertEquals(density, fluid.getPhase(1).getDensity("kg/m3"), 0.08 * density);
     }
   }
 

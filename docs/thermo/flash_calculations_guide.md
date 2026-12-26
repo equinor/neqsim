@@ -1232,9 +1232,8 @@ below the database value. The dew-pressure call uses the same search for a pure 
 
 The result is the vapor pressure of the selected model. For propane at 340 K, where the
 reference value is 24.31 bara, CPA gives 23.95 bara, PC-SAFT 24.32 bara and
-`SystemRKEos` 26.04 bara. `SystemSrkPenelouxEos` gives 19.86 bara, because its correction
-changes the covolume and therefore also the vapor pressure. Do not use that class for
-vapor pressures of pure components.
+`SystemRKEos` 26.04 bara. `SystemSrkPenelouxEos` gives the same vapor pressure as
+`SystemSrkEos`, 24.65 bara, because its correction only shifts the volume.
 
 **Example:**
 ```java
