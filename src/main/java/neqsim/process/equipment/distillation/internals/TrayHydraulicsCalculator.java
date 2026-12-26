@@ -893,7 +893,7 @@ public class TrayHydraulicsCalculator implements Serializable {
    * Check if tray is above the weeping point.
    *
    * @return true if the check is passed or not needed, false if the tray weeps or the check could not be made. Use
-   *         {@link #getWeepingStatus()} to see the difference
+   * {@link #getWeepingStatus()} to see the difference
    */
   public boolean isWeepingOk() {
     return weepingStatus == WeepingStatus.OK || weepingStatus == WeepingStatus.NOT_APPLICABLE;

@@ -505,8 +505,8 @@ public class PackingHydraulicsCalculator implements Serializable {
    *
    * <p>
    * The two film resistances are in series, so HTU_OG = HTU_G + lambda * HTU_L, and HETP = HTU_OG * ln(lambda) /
-   * (lambda - 1). The stripping factor lambda = m * G / L is close to 1 on average in a distillation column. For
-   * lambda = 1 the last factor is 1, and HETP = HTU_G + HTU_L.
+   * (lambda - 1). The stripping factor lambda = m * G / L is close to 1 on average in a distillation column. For lambda
+   * = 1 the last factor is 1, and HETP = HTU_G + HTU_L.
    * </p>
    *
    * @return HETP [m], or NaN when flows or coefficients are not positive
