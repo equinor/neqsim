@@ -149,9 +149,9 @@ class RvpAddWaterSaturatedTest extends NeqSimTest {
     assertEquals(expected, stream.getRVP(20.0, "C", "bara", "RVP_ASTM_D6377_add_water_saturated"), 1.0e-9);
   }
 
-  /** A dry flash that returns a pressure but misses the V/L = 4 target is reported as invalid, not as a number. */
+  /** The volume flash stops at a gas volume fraction of 0.826 here. The result must still have V/L = 4. */
   @Test
-  void missedVolumeRatioTargetIsInvalid() {
+  void missedVolumeRatioTargetIsCorrected() {
     SystemInterface binary = new SystemSrkEos(293.15, 5.0);
     binary.addComponent("n-pentane", 0.2);
     binary.addTBPfraction("C11", 0.8, 0.145, 0.82);
@@ -159,13 +159,26 @@ class RvpAddWaterSaturatedTest extends NeqSimTest {
     binary.init(0);
     Standard_ASTM_D6377 standard = new Standard_ASTM_D6377(binary);
     standard.calculate();
-    // The plain VPCR4 flash returns a positive pressure at a gas volume fraction of about 0.83, not 0.8.
-    assertTrue(standard.getRvpResult(RvpMethod.VPCR4).isValid());
+    double vpcr4 = standard.getRvpResult(RvpMethod.VPCR4).getValue();
     binary.initPhysicalProperties("density");
-    assertEquals(0.826, binary.getPhase("gas").getCorrectedVolume() / binary.getCorrectedVolume(), 1.0e-3);
+    assertEquals(0.8, binary.getPhase("gas").getCorrectedVolume() / binary.getCorrectedVolume(), 1.0e-4);
     RvpResult result = standard.getRvpResult(RvpMethod.RVP_ASTM_D6377_ADD_WATER_SATURATED);
-    assertTrue(Double.isNaN(result.getValue()));
-    assertFalse(result.isValid());
+    assertEquals(0.834 * (vpcr4 + WATER_PSAT_378_BARA), result.getValue(), 1.0e-6);
+  }
+
+  /** A gas has no bubble point at 37.8 C, so it has no vapor pressure either. */
+  @Test
+  void gasHasNoVaporPressure() {
+    SystemInterface gas = new SystemSrkEos(303.15, 30.0);
+    gas.addComponent("methane", 0.9);
+    gas.addComponent("ethane", 0.1);
+    gas.setMixingRule(2);
+    Standard_ASTM_D6377 standard = new Standard_ASTM_D6377(gas);
+    standard.calculate();
+    assertTrue(Double.isNaN(standard.getValue("TVP", "bara")));
+    for (RvpMethod method : RvpMethod.values()) {
+      assertFalse(standard.getRvpResult(method).isValid(), method.getLabel());
+    }
   }
 
   /**

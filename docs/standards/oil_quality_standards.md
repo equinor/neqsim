@@ -338,7 +338,7 @@ The `TVP` value can be returned in any pressure unit supported by `PressureUnit`
 
 ### How It Works
 
-`calculate()` clones the fluid, sets it to the reference temperature (default 37.8 &deg;C / 100 &deg;F), and performs a bubble-point pressure flash. The resulting pressure is the TVP. No empirical correlation is used &ndash; the value comes directly from the equation of state.
+`calculate()` clones the fluid, sets it to the reference temperature (default 37.8 &deg;C / 100 &deg;F), and performs a bubble-point pressure flash. The resulting pressure is the TVP. With free water it is the pressure where gas forms beside oil and water, and without a bubble point it is `NaN`. No empirical correlation is used &ndash; the value comes directly from the equation of state.
 
 ### Example
 

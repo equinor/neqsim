@@ -3790,8 +3790,12 @@ public class ProcessAutomation {
       std.setReferenceTemperature(referenceTemperatureC, "C");
       std.setMethodRVP("RVP_ASTM_D6377");
       std.calculate();
-      root.addProperty("rvp_bara", std.getValue("RVP", "bara"));
-      root.addProperty("tvp_bara", std.getValue("TVP", "bara"));
+      if (Double.isFinite(std.getValue("RVP"))) {
+        root.addProperty("rvp_bara", std.getValue("RVP", "bara"));
+        root.addProperty("tvp_bara", std.getValue("TVP", "bara"));
+      } else {
+        root.addProperty("rvpError", "The fluid has no bubble point at " + referenceTemperatureC + " C");
+      }
       root.addProperty("referenceTemperatureC", referenceTemperatureC);
     } catch (Exception ex) {
       root.addProperty("rvpError", ex.getMessage());
