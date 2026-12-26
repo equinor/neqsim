@@ -1449,7 +1449,8 @@ public final class SchemaCatalog {
     properties.put("components", components);
 
     properties.put("temperature_C", numberProp("Inlet temperature in Celsius"));
-    properties.put("pressure_bara", numberProp("Inlet pressure in bara"));
+    properties.put("pressure_bara",
+        numberProp("Inlet pressure in bara. Leave out with pumpBoundary: suction pressure plus pump head is used"));
     properties.put("designPressure_bara", numberProp("Pipe design pressure or MAOP in bara"));
     properties.put("simulationTime_s", numberProp("Simulation duration in seconds"));
     properties.put("timeStep_s", numberProp("Requested transient time step in seconds"));
