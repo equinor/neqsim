@@ -473,7 +473,18 @@ public class ReservoirRunner {
       lines.add(row);
     }
     data.add("lines", lines);
-    boolean converged = surf.getProcessSystem().solved() && lines.size() > 0;
+    double wellFlow = 0.0;
+    for (neqsim.process.equipment.subsea.SubseaWell well : surf.getWells()) {
+      wellFlow += well.getInletStream().getFlowRate("kg/hr");
+    }
+    double hostFlow = 0.0;
+    for (JsonElement line : lines) {
+      hostFlow += line.getAsJsonObject().get("flow_kg_hr").getAsDouble();
+    }
+    data.addProperty("wellFlow_kg_hr", wellFlow);
+    data.addProperty("hostFlow_kg_hr", hostFlow);
+    boolean converged = surf.getProcessSystem().solved() && lines.size() > 0
+        && Math.abs(hostFlow - wellFlow) <= 1.0e-3 * wellFlow;
     data.addProperty("converged", converged);
     data.addProperty("subseaCapex_MUSD", surf.getResult().getTotalSubseaCapexMusd());
     data.addProperty("basis", "Screening, gas-equivalent rates, constant inlet Cp. No DNV load cases evaluated.");
