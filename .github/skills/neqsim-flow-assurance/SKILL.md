@@ -573,9 +573,11 @@ m.calculateArnOnsetPH(); m.calculateCalciumSoapOnsetPH();
 
 For Mukherjee-Brill holdup, compare the final segment with the local gas and liquid
 velocity numbers. Horizontal and uphill flow share coefficients. Downhill flow
-uses separate stratified and non-stratified sets. In wet condensate with both
-oil and water present, this correlation uses gas and oil only. Treat the result
-as a two-phase screen. Beggs-Brill mixture viscosity profiles use cP.
+uses separate stratified and non-stratified sets. Oil and water are combined
+to one liquid (volume-weighted properties), as in `PipeHagedornBrown` and `PipeGray`;
+NeqSim 3.32.0 leaves the water out, so do not use Mukherjee-Brill with water there. For
+wells with much gas, `PipeHagedornBrown` in 3.32.0 holds about twice the right liquid
+(61 instead of 76 bara at the top of a 1,500 m well): use `PipeGray`. Beggs-Brill mixture viscosity profiles use cP.
 
 For a steady, source-free thermal `OnePhasePipeLine`, check the inlet and outlet
 mass rates and each cell's density times velocity times local area under mesh
