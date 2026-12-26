@@ -2,7 +2,7 @@
 name: neqsim-agentic-process-optimization
 version: "1.0.0"
 description: "Agentic closed-loop optimization of large multi-area NeqSim ProcessModel plants with convergence gating and equipment introspection. USE WHEN: an agent must optimize a live full-plant flowsheet (setpoints, compressor pressures, heater temperatures, routing fractions) across years/scenarios with surge/RVP/spec constraints and per-trial feasibility gating. Covers getAdjustableParameters, runUntilConverged, RunStatus, getOperatingPoint surge margins, RVP, copy() sweeps."
-last_verified: "2026-12-22"
+last_verified: "2026-12-26"
 requires:
   java_packages:
     - neqsim.process.automation
@@ -427,6 +427,8 @@ one side-effect-free snapshot:
   `maxUtilization`, `limitingConstraint`, `feasible`, `power_kW`, and a plant
   `bottleneck` + `anyOverloaded`. Drive the search with `ProcessAutomation.evaluate()`
   or `AgenticProcessOptimizer`.
+  `evaluate()` gives `feasible: false` with `limitsExceeded` for a compressor in surge, past choke or outside
+  the speeds of its map. Versions up to 3.32.0 call such points feasible, so check the surge distance there.
 
 **Native max-throughput-at-capacity (one call, both ProcessSystem and ProcessModel).**
 `ProcessAutomation.findMaxThroughputJson(feedAddresses, minRate, maxRate, rateUnit,

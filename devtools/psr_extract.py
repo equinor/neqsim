@@ -797,7 +797,22 @@ def unit_results(unit_rec, stream_res):
     for key in list(extras):
         if extras[key] is None:
             del extras[key]
+    res["duty_issues"] = duty_issues(obj)
     return res
+
+
+def duty_issues(obj):
+    """Return (severity, message) for a unit outside its duty, None if the model has no check."""
+    try:
+        import jpype
+
+        validator = jpype.JClass("neqsim.process.util.report.ProcessValidator")
+        return [
+            (str(issue.severity.name()), str(issue.message))
+            for issue in validator.equipmentDutyIssues(obj)
+        ]
+    except Exception:
+        return None
 
 
 def unit_design(unit_rec):

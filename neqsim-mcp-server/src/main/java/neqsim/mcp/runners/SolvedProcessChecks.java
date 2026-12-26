@@ -9,6 +9,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import neqsim.mcp.model.ApiEnvelope;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.process.util.report.ProcessValidator;
 
 /**
  * Checks that a completed process run is physically possible, for every tool that solves a flowsheet many times.
@@ -22,6 +23,7 @@ import neqsim.process.processmodel.ProcessSystem;
  * <ol>
  * <li>no throttling valve raises the pressure,</li>
  * <li>no heat exchanger has a cold stream that is warmer than the hot stream,</li>
+ * <li>no compressor gets much liquid, lowers the pressure or runs outside its map,</li>
  * <li>every unit closes its mass balance within the configured threshold,</li>
  * <li>no column publishes estimated products.</li>
  * </ol>
@@ -39,6 +41,8 @@ final class SolvedProcessChecks {
   static final String MASS_BALANCE_FAILED = "MASS_BALANCE_FAILED";
 
   private final List<Validator.Issue> issues = new ArrayList<Validator.Issue>();
+  /** Findings that need attention but do not make the point invalid, such as a hot compressor discharge. */
+  private final List<Validator.Issue> notes = new ArrayList<Validator.Issue>();
   private final UnsolvedUnits unsolved;
 
   /**
@@ -61,6 +65,13 @@ final class SolvedProcessChecks {
     SolvedProcessChecks checks = new SolvedProcessChecks(UnsolvedUnits.of(process));
     checks.issues.addAll(Validator.valvePressureIssues(process));
     checks.issues.addAll(Validator.temperatureCrossIssues(process));
+    for (Validator.Issue issue : Validator.equipmentDutyIssues(process)) {
+      if ("error".equals(issue.severity) || ProcessValidator.COMPRESSOR_OUTSIDE_MAP.equals(issue.code)) {
+        checks.issues.add(issue);
+      } else if ("warning".equals(issue.severity)) {
+        checks.notes.add(issue);
+      }
+    }
     checks.addMassBalanceIssue(process);
     if (checks.unsolved.hasEstimatedProducts()) {
       checks.issues.add(Validator.Issue.error(UnsolvedUnits.PRODUCTS_ESTIMATED, checks.unsolved.getSummary(),
@@ -110,13 +121,16 @@ final class SolvedProcessChecks {
   /**
    * Gets the most important finding in one sentence.
    *
-   * @return first failed check, else the unsolved units, else a confirmation
+   * @return first failed check, else the unsolved units, else the first note, else a confirmation
    */
   String getSummary() {
     if (!issues.isEmpty()) {
       return issues.get(0).message;
     }
-    return unsolved.isEmpty() ? "Process simulation completed" : unsolved.getSummary();
+    if (!unsolved.isEmpty()) {
+      return unsolved.getSummary();
+    }
+    return notes.isEmpty() ? "Process simulation completed" : notes.get(0).message;
   }
 
   /**
@@ -125,21 +139,24 @@ final class SolvedProcessChecks {
    * @return {@code failed}, {@code warning} or {@code passed}
    */
   String getVerdict() {
-    if (!issues.isEmpty()) {
+    if (issues.stream().anyMatch(issue -> "error".equals(issue.severity))) {
       return "failed";
     }
-    return unsolved.isEmpty() ? "passed" : "warning";
+    return issues.isEmpty() && notes.isEmpty() && unsolved.isEmpty() ? "passed" : "warning";
   }
 
   /**
-   * Gets the failed checks as response data.
+   * Gets the findings as response data.
    *
-   * @return one object for each failed check with severity, code, message and remediation
+   * @return one object for each failed check and each note, with severity, code, message and remediation
    */
   JsonArray issuesToJson() {
     JsonArray array = new JsonArray();
     for (Validator.Issue issue : issues) {
       array.add(issue.toJson());
+    }
+    for (Validator.Issue note : notes) {
+      array.add(note.toJson());
     }
     return array;
   }

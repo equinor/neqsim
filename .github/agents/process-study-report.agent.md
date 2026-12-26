@@ -117,6 +117,7 @@ Explain every WARN in one line. Typical warnings and what to say:
 | `DATA-ZERO-FLOW` | Streams without flow shown n/a | State which streams and why |
 | `MODEL-EOS-COMPONENTS` | Several EOS classes or conflicting pseudo-components | State per area in the basis |
 | `EQ-HX-CROSS` FAIL | A specified exchanger outlet or approach is impossible: the cold stream gets warmer than the hot stream | Correct the specification in the model and run again |
+| `EQ-DUTY` | Liquid in a compressor, a compressor that lowers the pressure, a cooler that heats or a heater that cools | Correct the inlet, the outlet value or the unit type in the model and run again |
 | `EQ-GENERIC-SYMBOL` | Unknown unit type drawn as generic box | List the tags |
 
 Use `--strict` in scripts and when handing over a package that is meant to pass.

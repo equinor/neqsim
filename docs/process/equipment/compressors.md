@@ -360,6 +360,9 @@ a chart, the no-argument getter follows the chart head unit. Request
   `detailed` path uses one additional pressure-entropy flash on a copy of
   the inlet for the overall efficiency. An unavailable detailed reference
   returns NaN.
+- With liquid at the inlet, the polytropic mode calculates the isentropic
+  efficiency from the same definition, with one extra pressure-entropy flash.
+  Versions up to 3.32.0 return 1.0 there.
 
 Calculated efficiencies above unity by at most 1e-7 are rounded to one.
 Larger violations return NaN. Read the result before changing the mode or efficiencies. The calculated

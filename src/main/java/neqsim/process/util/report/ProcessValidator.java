@@ -2,23 +2,32 @@ package neqsim.process.util.report;
 
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.function.DoubleSupplier;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.google.gson.GsonBuilder;
 import neqsim.process.equipment.ProcessEquipmentInterface;
+import neqsim.process.equipment.compressor.Compressor;
+import neqsim.process.equipment.expander.Expander;
+import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.heatexchanger.HeatExchanger;
 import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.pipeline.AdiabaticPipe;
+import neqsim.process.equipment.pump.Pump;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.splitter.Splitter;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.thermo.phase.StateOfMatter;
+import neqsim.thermo.system.SystemInterface;
 
 /**
  * Validates a process system for mass balance closure, energy balance closure, and operating limit violations.
@@ -31,6 +40,7 @@ import neqsim.process.processmodel.ProcessSystem;
  * <li>Extreme temperatures or pressures that may indicate errors</li>
  * <li>Negative flow rates</li>
  * <li>One-phase pipe models that hold both gas and liquid</li>
+ * <li>Equipment outside its duty, and compressors outside their map</li>
  * <li>Streams with zero flow</li>
  * <li>Overall process mass balance</li>
  * </ul>
@@ -58,6 +68,31 @@ public class ProcessValidator implements Serializable {
 
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(ProcessValidator.class);
+
+  /** Code for liquid in the inlet of a compressor. */
+  public static final String COMPRESSOR_LIQUID_INLET = "COMPRESSOR_LIQUID_INLET";
+  /** Code for a compressor that lowers the pressure. */
+  public static final String COMPRESSOR_PRESSURE_DROP = "COMPRESSOR_PRESSURE_DROP";
+  /** Code for a high discharge temperature. */
+  public static final String COMPRESSOR_DISCHARGE_TEMPERATURE = "COMPRESSOR_DISCHARGE_TEMPERATURE";
+  /** Code for a compressor outside its map. */
+  public static final String COMPRESSOR_OUTSIDE_MAP = "COMPRESSOR_OUTSIDE_MAP";
+  /** Code for a small distance to surge. */
+  public static final String COMPRESSOR_NEAR_SURGE = "COMPRESSOR_NEAR_SURGE";
+  /** Code for a cooler that heats. */
+  public static final String COOLER_HEATS = "COOLER_HEATS";
+  /** Code for a heater that cools. */
+  public static final String HEATER_COOLS = "HEATER_COOLS";
+  /** Code for gas in the inlet of a pump. */
+  public static final String PUMP_GAS_INLET = "PUMP_GAS_INLET";
+  /** Mass fraction of the wrong phase that gives a warning. */
+  private static final double SECOND_PHASE_WARNING = 0.001;
+  /** Mass fraction of liquid at a compressor inlet that gives an error. */
+  private static final double LIQUID_ERROR = 0.05;
+  /** Discharge temperature that gives a warning in Celsius. */
+  private static final double HIGH_DISCHARGE_TEMPERATURE_C = 180.0;
+  /** Distance to surge that gives a note. */
+  private static final double SMALL_SURGE_MARGIN = 0.10;
 
   private final ProcessSystem processSystem;
   private double massBalanceTolerance = 0.01; // 1% relative
@@ -95,6 +130,8 @@ public class ProcessValidator implements Serializable {
     public final String message;
     /** Current value that triggered the issue. */
     public final double value;
+    /** Machine-readable code, empty when the check has none. */
+    public final String code;
 
     /**
      * Creates a validation issue.
@@ -105,6 +142,20 @@ public class ProcessValidator implements Serializable {
      * @param value triggering value
      */
     public ValidationIssue(Severity severity, String location, String message, double value) {
+      this(severity, location, message, value, "");
+    }
+
+    /**
+     * Creates a validation issue with a code.
+     *
+     * @param severity issue severity
+     * @param location equipment or stream name
+     * @param message description
+     * @param value triggering value
+     * @param code machine-readable code
+     */
+    public ValidationIssue(Severity severity, String location, String message, double value, String code) {
+      this.code = code;
       this.severity = severity;
       this.location = location;
       this.message = message;
@@ -164,6 +215,8 @@ public class ProcessValidator implements Serializable {
     issues.addAll(valvePressureIssues(processSystem));
     issues.addAll(singlePhasePipeIssues(processSystem));
     issues.addAll(temperatureCrossIssues(processSystem));
+    issues.addAll(equipmentDutyIssues(processSystem));
+    issues.addAll(compressorMapIssues(processSystem));
     checkMassBalance();
     validated = true;
   }
@@ -194,6 +247,199 @@ public class ProcessValidator implements Serializable {
       }
     }
     return failures;
+  }
+
+  /**
+   * Finds equipment that is used outside its duty: compressors with liquid or with a pressure drop, coolers that heat,
+   * heaters that cool, and pumps with gas. The check reads the solved streams and needs no extra calculation.
+   *
+   * @param process solved process
+   * @return one issue for each finding, with a code
+   */
+  public static List<ValidationIssue> equipmentDutyIssues(ProcessSystem process) {
+    List<ValidationIssue> found = new ArrayList<>();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      found.addAll(equipmentDutyIssues(unit));
+    }
+    return found;
+  }
+
+  /**
+   * Checks the duty of one unit.
+   *
+   * @param unit solved unit
+   * @return issues with codes, empty when the unit has no such check
+   */
+  public static List<ValidationIssue> equipmentDutyIssues(ProcessEquipmentInterface unit) {
+    List<ValidationIssue> found = new ArrayList<>();
+    if (!unit.isActive() || unit.isLockedInactive()) {
+      return found;
+    }
+    if (unit instanceof Compressor && !(unit instanceof Expander)) {
+      checkCompressorDuty((Compressor) unit, found);
+    } else if (unit instanceof Pump) {
+      StreamInterface inlet = ((Pump) unit).getInletStream();
+      double gas = hasFluid(inlet) ? phaseMassFraction(inlet, true) : 0.0;
+      if (gas > SECOND_PHASE_WARNING) {
+        found.add(new ValidationIssue(Severity.WARNING, unit.getName(),
+            String.format(Locale.ROOT, "Pump %s gets %.2f mass%% gas at the inlet", unit.getName(), 100.0 * gas), gas,
+            PUMP_GAS_INLET));
+      }
+    } else if (unit instanceof Cooler || unit.getClass() == Heater.class) {
+      double duty = ((Heater) unit).getDuty() / 1000.0;
+      double change = hasFluid(((Heater) unit).getInletStream())
+          ? ((Heater) unit).getOutletStream().getTemperature() - ((Heater) unit).getInletStream().getTemperature()
+          : 0.0;
+      boolean cooler = unit instanceof Cooler;
+      if (cooler && duty > 1.0 && change > 0.1 || !cooler && duty < -1.0 && change < -0.1) {
+        found.add(new ValidationIssue(Severity.WARNING, unit.getName(),
+            String.format(Locale.ROOT, "%s %s changes the temperature by %+.1f C with a duty of %+.0f kW",
+                cooler ? "Cooler" : "Heater", unit.getName(), change, duty),
+            duty, cooler ? COOLER_HEATS : HEATER_COOLS));
+      }
+    }
+    return found;
+  }
+
+  /**
+   * Checks inlet phase, pressure rise and discharge temperature of a compressor.
+   *
+   * @param compressor solved compressor
+   * @param found list to extend
+   */
+  private static void checkCompressorDuty(Compressor compressor, List<ValidationIssue> found) {
+    StreamInterface inlet = compressor.getInletStream();
+    StreamInterface outlet = compressor.getOutletStream();
+    if (!hasFluid(inlet) || !hasFluid(outlet)) {
+      return;
+    }
+    String name = compressor.getName();
+    double liquid = phaseMassFraction(inlet, false);
+    if (!compressor.isWetGas() && liquid > SECOND_PHASE_WARNING) {
+      found.add(new ValidationIssue(liquid > LIQUID_ERROR ? Severity.ERROR : Severity.WARNING, name,
+          String.format(Locale.ROOT, "Compressor %s gets %.2f mass%% liquid at the inlet", name, 100.0 * liquid),
+          liquid, COMPRESSOR_LIQUID_INLET));
+    }
+    double rise = outlet.getPressure("bara") - inlet.getPressure("bara");
+    if (rise < -1.0e-6) {
+      found.add(new ValidationIssue(Severity.ERROR, name,
+          String.format(Locale.ROOT, "Compressor %s lowers the pressure from %.3f to %.3f bara", name,
+              inlet.getPressure("bara"), outlet.getPressure("bara")),
+          rise, COMPRESSOR_PRESSURE_DROP));
+    }
+    double temperature = outlet.getTemperature("C");
+    if (temperature > HIGH_DISCHARGE_TEMPERATURE_C) {
+      found.add(new ValidationIssue(Severity.WARNING, name,
+          String.format(Locale.ROOT, "Compressor %s has a discharge temperature of %.1f C, above %.0f C", name,
+              temperature, HIGH_DISCHARGE_TEMPERATURE_C),
+          temperature, COMPRESSOR_DISCHARGE_TEMPERATURE));
+    }
+  }
+
+  /**
+   * Finds compressors that run outside their map: in surge, past the choke line, or at a speed outside the speed lines.
+   * A distance to surge below 10 % is given with severity INFO.
+   *
+   * @param process solved process
+   * @return one issue for each finding, with a code and the distance to the limit as a fraction
+   */
+  public static List<ValidationIssue> compressorMapIssues(ProcessSystem process) {
+    List<ValidationIssue> found = new ArrayList<>();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (unit instanceof Compressor && unit.isActive() && !unit.isLockedInactive()
+          && ((Compressor) unit).getCompressorChart().isUseCompressorChart()
+          && hasFluid(((Compressor) unit).getInletStream())) {
+        checkCompressorMap((Compressor) unit, found);
+      }
+    }
+    return found;
+  }
+
+  /**
+   * Compares the operating point with the map.
+   *
+   * @param compressor solved compressor with a map
+   * @param found list to extend
+   */
+  private static void checkCompressorMap(Compressor compressor, List<ValidationIssue> found) {
+    String point = String.format(Locale.ROOT, "Compressor %s at %.0f m3/h and %.0f rpm", compressor.getName(),
+        compressor.getInletStream().getFlowRate("m3/hr"), compressor.getSpeed());
+    double toSurge = distance(compressor::getDistanceToSurge);
+    double toChoke = distance(compressor::getDistanceToStoneWall);
+    if (toSurge < 0.0) {
+      found.add(new ValidationIssue(
+          Severity.WARNING, compressor.getName(), String.format(Locale.ROOT,
+              "%s is %.0f %% below its surge flow. The map does not cover this point", point, -100.0 * toSurge),
+          toSurge, COMPRESSOR_OUTSIDE_MAP));
+    } else if (toSurge < SMALL_SURGE_MARGIN) {
+      found.add(new ValidationIssue(Severity.INFO, compressor.getName(),
+          String.format(Locale.ROOT, "%s is only %.1f %% above its surge flow", point, 100.0 * toSurge), toSurge,
+          COMPRESSOR_NEAR_SURGE));
+    }
+    if (toChoke < 0.0) {
+      found.add(new ValidationIssue(Severity.WARNING, compressor.getName(),
+          point + " is past the choke line of its map", toChoke, COMPRESSOR_OUTSIDE_MAP));
+    }
+    double[] speeds = compressor.getCompressorChart().getSpeeds();
+    if (speeds != null && speeds.length > 1) {
+      double lowest = Arrays.stream(speeds).min().getAsDouble();
+      double highest = Arrays.stream(speeds).max().getAsDouble();
+      if (compressor.getSpeed() > 1.0001 * highest || compressor.getSpeed() < 0.9999 * lowest) {
+        found.add(new ValidationIssue(Severity.WARNING, compressor.getName(),
+            String.format(Locale.ROOT, "%s is outside the speeds of its map, %.0f to %.0f rpm", point, lowest, highest),
+            compressor.getSpeed(), COMPRESSOR_OUTSIDE_MAP));
+      }
+    }
+  }
+
+  /**
+   * Reads a distance to a limit.
+   *
+   * @param source method to read
+   * @return distance as a fraction, infinite when the map has no such limit
+   */
+  private static double distance(DoubleSupplier source) {
+    try {
+      double value = source.getAsDouble();
+      return Double.isNaN(value) ? Double.POSITIVE_INFINITY : value;
+    } catch (RuntimeException ex) {
+      logger.debug("compressor map has no such limit", ex);
+      return Double.POSITIVE_INFINITY;
+    }
+  }
+
+  /**
+   * Checks that a stream has a solved fluid with flow.
+   *
+   * @param stream stream to check
+   * @return true when it can be used
+   */
+  private static boolean hasFluid(StreamInterface stream) {
+    return stream != null && stream.getFluid() != null && stream.getFlowRate("kg/hr") > 1.0e-6;
+  }
+
+  /**
+   * Calculates the mass fraction of gas or liquid.
+   *
+   * @param stream solved stream
+   * @param gas true for gas and false for liquid
+   * @return mass fraction
+   */
+  private static double phaseMassFraction(StreamInterface stream, boolean gas) {
+    SystemInterface fluid = stream.getFluid();
+    double total = 0.0;
+    double gasMass = 0.0;
+    for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
+      double mass = fluid.getPhase(i).getNumberOfMolesInPhase() * fluid.getPhase(i).getMolarMass();
+      total += mass;
+      if (StateOfMatter.isGas(fluid.getPhase(i).getType())) {
+        gasMass += mass;
+      }
+    }
+    if (!(total > 0.0)) {
+      return 0.0;
+    }
+    return gas ? gasMass / total : 1.0 - gasMass / total;
   }
 
   /**

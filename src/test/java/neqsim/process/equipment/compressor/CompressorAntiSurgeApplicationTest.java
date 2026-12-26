@@ -128,6 +128,40 @@ public class CompressorAntiSurgeApplicationTest {
     Assertions.assertTrue(report.getCertificationStatement().contains("not a certified"));
   }
 
+  /** The recycle check uses the flows of the bound compressor, and says when there are none. */
+  @Test
+  void recycleCheckNeedsFlows() {
+    CompressorAntiSurgeApplication missing = new CompressorAntiSurgeApplication("no flows");
+    missing.addStage("stage 1").setDesignBasis(0.0, 0.0, 35.0);
+    Assertions.assertTrue(recycleCheck(missing).contains("Not checked"));
+
+    Compressor compressor = buildTopologyCompressor();
+    ThrottlingValve valve = new ThrottlingValve("recycle valve", compressor.getOutletStream());
+    double flow = compressor.getInletStream().getFlowRate("m3/hr");
+    CompressorAntiSurgeApplication written = new CompressorAntiSurgeApplication("written flows");
+    StageApplication writtenStage = written.addStage("stage 1");
+    writtenStage.setDesignBasis(flow, flow / 1.05, 35.0);
+    writtenStage.setRecycleDesign(0.10, 4.0, 1.0, 10.0);
+    CompressorAntiSurgeApplication bound = new CompressorAntiSurgeApplication("bound flows");
+    StageApplication boundStage = bound.addStage("stage 1");
+    boundStage.setDesignBasis(10.5, 10.0, 35.0);
+    boundStage.setRecycleDesign(0.10, 4.0, 1.0, 10.0);
+    boundStage.bindTopology(null, compressor, valve, valve);
+    Assertions.assertEquals(recycleCheck(written), recycleCheck(bound));
+    Assertions.assertFalse(recycleCheck(bound).contains(" 0.0 s"));
+  }
+
+  /**
+   * Finds the recycle check of a commissioning report.
+   *
+   * @param application application with one stage
+   * @return evidence text
+   */
+  private static String recycleCheck(CompressorAntiSurgeApplication application) {
+    return application.runCommissioningChecks().getChecks().stream()
+        .filter(check -> check.getName().startsWith("Recycle response")).findFirst().get().getEvidence();
+  }
+
   @Test
   void testSensorFaultDegradesScanButKeepsDeterministicResult() {
     CompressorAntiSurgeApplication application = new CompressorAntiSurgeApplication("fault tolerant train");

@@ -56,6 +56,18 @@ public class Validator {
   /** Issue code for a heat exchanger where the cold stream gets warmer than the hot stream. */
   static final String HX_TEMPERATURE_CROSS = "HX_TEMPERATURE_CROSS";
 
+  /** How to correct equipment that is used outside its duty, by code. */
+  static final Map<String, String> DUTY_REMEDIATION = Map.of(ProcessValidator.COMPRESSOR_LIQUID_INLET,
+      "Put a scrubber before the compressor and use its gas outlet, or set wetGas to true for a wet gas compressor",
+      ProcessValidator.COMPRESSOR_PRESSURE_DROP, "Raise the outlet pressure, or use an Expander or a valve",
+      ProcessValidator.COMPRESSOR_DISCHARGE_TEMPERATURE, "Use more stages with cooling, or check the outlet pressure",
+      ProcessValidator.COMPRESSOR_OUTSIDE_MAP,
+      "Change flow, recycle, pressure or the map. Head, efficiency and power are extended outside the data",
+      ProcessValidator.COMPRESSOR_NEAR_SURGE, "Check the surge control margin, and use recycle if it is needed",
+      ProcessValidator.COOLER_HEATS, "Check the outlet temperature, or use a Heater", ProcessValidator.HEATER_COOLS,
+      "Check the outlet temperature, or use a Cooler", ProcessValidator.PUMP_GAS_INLET,
+      "Use the liquid outlet of a separator, or cool the liquid before the pump");
+
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /** Minimum physically reasonable temperature in Kelvin. */
@@ -1102,7 +1114,27 @@ public class Validator {
     List<Issue> issues = valvePressureIssues(process);
     issues.addAll(singlePhasePipeIssues(process));
     issues.addAll(temperatureCrossIssues(process));
+    issues.addAll(equipmentDutyIssues(process));
     issues.sort(Comparator.comparing(issue -> !"error".equals(issue.severity)));
+    return issues;
+  }
+
+  /**
+   * Checks the solved process for equipment outside its duty and compressors outside their map.
+   *
+   * @param process solved process
+   * @return an error or a warning for each finding
+   */
+  static List<Issue> equipmentDutyIssues(ProcessSystem process) {
+    // Outside the map, head and temperature are extended values, so that finding comes first.
+    List<ProcessValidator.ValidationIssue> found = ProcessValidator.compressorMapIssues(process);
+    found.addAll(ProcessValidator.equipmentDutyIssues(process));
+    List<Issue> issues = new ArrayList<>();
+    for (ProcessValidator.ValidationIssue issue : found) {
+      String severity = issue.severity == ProcessValidator.Severity.ERROR ? "error"
+          : issue.severity == ProcessValidator.Severity.INFO ? "info" : "warning";
+      issues.add(new Issue(severity, issue.code, issue.message, DUTY_REMEDIATION.get(issue.code)));
+    }
     return issues;
   }
 
