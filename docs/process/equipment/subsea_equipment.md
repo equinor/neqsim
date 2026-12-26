@@ -10,6 +10,7 @@ Documentation for subsea production equipment in NeqSim.
 - [SubseaWell](#subseawell)
 - [SimpleFlowLine](#simpleflowline)
 - [Subsea Production Systems](#subsea-production-systems)
+- [MooringSystem](#mooringsystem)
 - [Usage Examples](#usage-examples)
 
 ---
@@ -30,6 +31,7 @@ Subsea production systems require specialized modeling due to:
 |-------|-------------|
 | `SubseaWell` | Subsea well with integrated pipeline |
 | `SimpleFlowLine` | Basic subsea flowline |
+| `MooringSystem` | Anchor lines of a floating platform: tension, safety factor, offset and weight |
 
 ---
 
@@ -242,6 +244,68 @@ System.out.println("Arrival temperature: " +
 System.out.println("Arrival pressure: " + 
     mainFlowline.getOutletStream().getPressure() + " bara");
 ```
+
+---
+
+## MooringSystem
+
+`MooringSystem` checks the anchor lines of a floating platform. It is a simple calculation of lines at rest. Waves,
+vessel motion, current on the line, stretch and seabed friction are not included, so use it for concept screening and
+not in place of a mooring analysis.
+
+### Chain and Wire Rope
+
+The line hangs as a catenary. The weight of the hanging line is a large part of the pull in deep water. With a part of
+the line on the seabed the pull at the fairlead is
+
+$$T = H + w h$$
+
+where $H$ is the horizontal force (kN), $w$ is the weight in water (kN/m) and $h$ is the height from the seabed to the
+fairlead (m).
+
+```java
+MooringSystem mooring = new MooringSystem("mooring");
+mooring.setLineType(MooringSystem.LineType.CHAIN);
+mooring.setNumberOfLines(3);
+mooring.setWaterDepth(265.0);                  // m
+mooring.setFairleadDepth(15.0);                // m below the waterline
+mooring.setChainDiameter(0.127);               // m
+mooring.setAnchorRadius(1500.0);               // m, fairlead to anchor at design load
+mooring.setDesignHorizontalForce(2500.0);      // kN in the most loaded line
+mooring.setPretensionHorizontalForce(1000.0);  // kN in each line before the load
+mooring.run();
+
+double tension = mooring.getFairleadTension();                  // 3254 kN
+double safetyFactor = mooring.getBreakingStrengthSafetyFactor(); // 4.60
+double offset = mooring.getMaxOffset();                          // 30.6 m
+double outerForce = mooring.getDesignExternalForce();            // 1837 kN on the platform
+double stiffness = mooring.getRestoringStiffness();              // 96.3 kN/m, all lines together
+```
+
+The same chain and horizontal force in deeper water:
+
+| Water depth, m | Anchor radius, m | Tension, kN | Safety factor |
+|---|---|---|---|
+| 265 | 1500 | 3254 | 4.60 |
+| 500 | 2500 | 3962 | 3.77 |
+| 1000 | 3500 | 5469 | 2.73 |
+
+- **Vertical force:** it is calculated. `setDesignVerticalForce` is not used for chain and wire rope.
+- **Offset:** without `setPretensionHorizontalForce` the lines are taken as slack before the load. The offset is then an
+  upper limit (188 m in the example).
+- **Stiffness and outer force:** the lines are spread evenly, and the platform moves straight away from one anchor.
+  `getLineStiffness` gives the most loaded line alone.
+- **Short lines:** when no part of the line rests on the seabed, it also lifts the anchor. See
+  `getAnchorVerticalForce`. A normal drag anchor can not take uplift.
+- **Drawing:** `getCatenaryProfile` goes from the fairlead to the anchor.
+- `run` stops with an `IllegalArgumentException` when the input can not describe a mooring, for example when the water
+  is not deeper than the fairlead.
+
+### Polyester and Chain-Polyester-Chain
+
+Here the vertical force at the fairlead is an input, `setDesignVerticalForce`. If it is too low to carry the line, the
+tension is too low and the safety factor too high. Check `isVerticalForceSufficient` after `run`. Stiffness, outer force
+and offset depend on the stretch of the rope, which is not modelled, and are `NaN`.
 
 ---
 
