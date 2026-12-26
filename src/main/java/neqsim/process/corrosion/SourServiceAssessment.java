@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import neqsim.process.corrosion.SourServiceLimits.AlloyFamily;
 import neqsim.thermo.system.SystemInterface;
 
 /**
@@ -141,6 +142,9 @@ public class SourServiceAssessment implements Serializable {
 
   /** Whether SOHIC risk is acceptable. */
   private boolean sohicAcceptable = true;
+
+  /** False when there is no H2S limit for the material, so that SSC is not evaluated. */
+  private boolean sscEvaluated = true;
 
   /** SSC risk level. */
   private String sscRiskLevel = "";
@@ -342,7 +346,7 @@ public class SourServiceAssessment implements Serializable {
     double h2sKPa = h2sPartialPressureBar * 100.0;
 
     // Region 0: Non-sour
-    if (h2sKPa < 0.3) {
+    if (h2sPartialPressureBar < SourServiceLimits.SOUR_SERVICE_H2S_BAR) {
       sourRegion = 0;
       notes.add("Region 0 (non-sour): pH2S < 0.3 kPa. " + "ISO 15156 sour service requirements do not apply.");
       return;
@@ -375,14 +379,14 @@ public class SourServiceAssessment implements Serializable {
    * Evaluates SSC risk per ISO 15156-2.
    */
   private void evaluateSSC() {
+    sscEvaluated = true;
     if (sourRegion == 0) {
       sscAcceptable = true;
       sscRiskLevel = "None";
       return;
     }
 
-    boolean isCRA = isCRAMaterial(materialGrade);
-    if (isCRA) {
+    if (SourServiceLimits.familyOf(materialGrade).isCorrosionResistant()) {
       standardsApplied.add("ISO 15156-3:2020 — CRAs and other alloys");
       evaluateCRAForSSC();
       return;
@@ -423,38 +427,47 @@ public class SourServiceAssessment implements Serializable {
    * Evaluates CRA materials for SSC per ISO 15156-3.
    */
   private void evaluateCRAForSSC() {
-    String upperGrade = materialGrade.toUpperCase().trim();
-
-    if (upperGrade.contains("316") || upperGrade.contains("304") || upperGrade.contains("AUSTENITIC")) {
-      // Austenitic SS — generally resistant to SSC but susceptible to Cl-SCC
-      sscAcceptable = true;
-      sscRiskLevel = "Low";
+    AlloyFamily family = SourServiceLimits.familyOf(materialGrade);
+    double limit = family.getMaxH2SPartialPressureBar();
+    maxAllowableHardnessHRC = Double.NaN;
+    maxAllowableYieldStrengthMPa = Double.NaN;
+    if (family == AlloyFamily.AUSTENITIC) {
+      sscEvaluated = false;
+      sscAcceptable = false;
+      sscRiskLevel = "Not evaluated";
+      notes.add("SSC: no H2S limit is available here for " + materialGrade + ". Check the tables of ISO 15156-3.");
       if (chlorideConcentrationMgL > 50 && temperatureC > 60) {
         notes.add("Austenitic SS: chloride SCC risk at " + temperatureC + "°C with " + chlorideConcentrationMgL
             + " mg/L Cl⁻.");
       }
-    } else if (upperGrade.contains("22CR") || upperGrade.contains("DUPLEX") || upperGrade.contains("2205")) {
-      sscAcceptable = temperatureC <= 232;
-      sscRiskLevel = sscAcceptable ? "Low" : "Medium";
-      if (h2sPartialPressureBar > 1.0 && temperatureC > 150) {
-        sscAcceptable = false;
-        sscRiskLevel = "High";
-        notes.add("22Cr duplex: pH2S > 1 bar at " + temperatureC + "°C exceeds EFC 17 limits.");
-      }
-    } else if (upperGrade.contains("25CR") || upperGrade.contains("SUPER")) {
-      sscAcceptable = temperatureC <= 232;
-      sscRiskLevel = "Low";
-    } else if (upperGrade.contains("625") || upperGrade.contains("C276") || upperGrade.contains("NICKEL")
-        || upperGrade.contains("INCONEL")) {
+      return;
+    }
+    if (family == AlloyFamily.NICKEL_ALLOY) {
       sscAcceptable = true;
       sscRiskLevel = "None";
-    } else if (upperGrade.contains("13CR")) {
-      sscAcceptable = h2sPartialPressureBar <= 0.1 && temperatureC <= 150;
-      sscRiskLevel = sscAcceptable ? "Low" : "High";
-    } else {
-      sscAcceptable = hardnessHRC <= 22.0;
-      sscRiskLevel = sscAcceptable ? "Medium" : "High";
+      return;
     }
+    double maxTemperature = family == AlloyFamily.DUPLEX || family == AlloyFamily.SUPER_DUPLEX
+        ? SourServiceLimits.DUPLEX_MAX_TEMPERATURE_C
+        : 150.0;
+    sscAcceptable = h2sPartialPressureBar <= limit && temperatureC <= maxTemperature;
+    sscRiskLevel = sscAcceptable ? "Low" : "High";
+    if (!sscAcceptable) {
+      notes.add("SSC: " + materialGrade + " is limited to " + limit + " bar H2S and " + maxTemperature
+          + " C. The service has " + h2sPartialPressureBar + " bar and " + temperatureC + " C.");
+    }
+    if (family == AlloyFamily.DUPLEX) {
+      notes.add("The H2S limit for 22Cr duplex is for the solution annealed condition. Cold worked it is 0.02 bar.");
+    }
+  }
+
+  /**
+   * Tells whether SSC was evaluated. It is not for austenitic steels, where no H2S limit is available here.
+   *
+   * @return false when {@link #isSSCAcceptable()} is false because of a missing limit
+   */
+  public boolean isSSCEvaluated() {
+    return sscEvaluated;
   }
 
   /**
@@ -467,7 +480,7 @@ public class SourServiceAssessment implements Serializable {
       return;
     }
 
-    if (isCRAMaterial(materialGrade)) {
+    if (SourServiceLimits.familyOf(materialGrade).isCorrosionResistant()) {
       hicAcceptable = true;
       hicRiskLevel = "None";
       notes.add("CRA materials are immune to HIC.");
@@ -500,7 +513,8 @@ public class SourServiceAssessment implements Serializable {
    * Evaluates SOHIC risk.
    */
   private void evaluateSOHIC() {
-    if (sourRegion <= 1) {
+    // SOHIC is a mechanism of carbon steel.
+    if (sourRegion <= 1 || SourServiceLimits.familyOf(materialGrade).isCorrosionResistant()) {
       sohicAcceptable = true;
       return;
     }
@@ -527,6 +541,8 @@ public class SourServiceAssessment implements Serializable {
       overallRiskLevel = "High";
     } else if (risks.contains("Medium")) {
       overallRiskLevel = "Medium";
+    } else if (!sscEvaluated) {
+      overallRiskLevel = "Not evaluated";
     } else {
       overallRiskLevel = "Low";
     }
@@ -546,11 +562,14 @@ public class SourServiceAssessment implements Serializable {
     } else if (sourRegion == 2) {
       recommendedMaterial = "HIC-resistant carbon steel + PWHT (or 22Cr duplex for high Cl⁻)";
     } else {
-      if (chlorideConcentrationMgL > 50000 || temperatureC > 150) {
-        recommendedMaterial = "Nickel alloy (625/C276) or 25Cr super duplex";
-      } else {
-        recommendedMaterial = "22Cr duplex or HIC-resistant CS with PWHT + full NACE TM0284";
+      String alloy = "Nickel alloy (625/C276)";
+      if (h2sPartialPressureBar <= AlloyFamily.DUPLEX.getMaxH2SPartialPressureBar() && chlorideConcentrationMgL <= 50000
+          && temperatureC <= 150) {
+        alloy = "22Cr duplex";
+      } else if (h2sPartialPressureBar <= AlloyFamily.SUPER_DUPLEX.getMaxH2SPartialPressureBar()) {
+        alloy = "25Cr super duplex or nickel alloy (625/C276)";
       }
+      recommendedMaterial = alloy + ", or HIC-resistant CS with PWHT + full NACE TM0284";
     }
   }
 
@@ -667,20 +686,6 @@ public class SourServiceAssessment implements Serializable {
   // ─── Utility ────────────────────────────────────────────
 
   /**
-   * Determines if a material grade is a CRA.
-   *
-   * @param grade material grade string
-   * @return true if CRA
-   */
-  private boolean isCRAMaterial(String grade) {
-    String upper = grade.toUpperCase().trim();
-    return upper.contains("13CR") || upper.contains("22CR") || upper.contains("25CR") || upper.contains("DUPLEX")
-        || upper.contains("316") || upper.contains("304") || upper.contains("625") || upper.contains("C276")
-        || upper.contains("INCONEL") || upper.contains("HASTELLOY") || upper.contains("SUPER")
-        || upper.contains("AUSTENITIC") || upper.contains("NICKEL") || upper.contains("2205") || upper.contains("2507");
-  }
-
-  /**
    * Auto-sets yield strength from grade.
    *
    * @param grade material grade
@@ -719,6 +724,7 @@ public class SourServiceAssessment implements Serializable {
     map.put("chlorideConcentration_mgL", chlorideConcentrationMgL);
     map.put("materialGrade", materialGrade);
     map.put("yieldStrength_MPa", yieldStrengthMPa);
+    map.put("sscEvaluated", sscEvaluated);
     map.put("hardness_HRC", hardnessHRC);
     map.put("pwhtApplied", pwhtApplied);
     map.put("freeWaterPresent", freeWaterPresent);
