@@ -837,6 +837,7 @@ v2.setVersion("2.0");
 ProcessModelState.ModelDiff diff = ProcessModelState.compare(v1, v2);
 if (diff.hasChanges()) {
     // diff.getModifiedParameters()   — what changed
+    // diff.getChanges()              — the same as unit, property, old and new value
     // diff.getAddedEquipment()       — new equipment in v2
     // diff.getRemovedEquipment()     — removed from v1
 }
