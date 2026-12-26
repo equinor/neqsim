@@ -140,6 +140,8 @@ mpc.applyMoves()
 - `ProcessLinearizer` perturbs a local model; results can be misleading at hard bounds, discontinuities, phase transitions, or a non-converged base point. Re-check nonlinear behavior over the intended operating envelope.
 - MVs/CVs use the property access and unit behavior of the bound equipment variables. Use explicit physical bounds, rate limits, and compatible engineering units; don't assume a universal percent, bara, or temperature conversion.
 - `ModelPredictiveController` uses an internal first-order model and analytical constrained move calculation. It does not emulate a DCS, PLC, SIS, communications stack, alarm rationalization, or vendor controller execution environment.
+- `ModelPredictiveController` quality limits are soft. Control range, step limits, and `LinearMoveConstraint` always win. After each step, check `getUnreachableQualityConstraints()`: names in the list are predicted above limit minus margin even with the best allowed moves.
+- A single `ModelPredictiveController` loop has no integral action. With a wrong gain or bias it settles away from the setpoint; use `enableMovingHorizonEstimation(int)` to correct the model.
 - State-space, Industrial MPC, and SubrModl exporters produce files/configuration for integration; they do not deploy, authenticate, or validate a target controller.
 - `VirtualFlowMeter` implements a simplified differential-pressure multiplier (`sqrt(abs(dP))`) with a calibration factor, not a standards-based meter sizing/flow equation. Its output is an estimate; quality `HIGH` is not a custody-transfer approval.
 - VFM returns `INVALID` when stream/fluid is absent or a flash fails. Phase-absent rates remain zero; distinguish a physical zero from an unavailable phase/model result.
