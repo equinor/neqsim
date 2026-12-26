@@ -278,6 +278,10 @@ by the steel) and `getSettleOutTemperatureK()` for low temperature (right after 
 temperature is only an average, which can be 40 °C too high at a large pressure ratio. Guide:
 `docs/safety/settle_out_pressure.md`.
 
+For gas blow-by, `GasBlowbyAnalyzer.setGas` takes the gas or the whole separator content. Only the gas phase at
+upstream conditions is used, and a fluid without gas gives an error. The rate is a few percent low for dense gas and
+15 % low for CO2 at 60 bara, so do not accept a relief capacity that is only just large enough.
+
 ## Workflow — From STID to Simulation-backed HAZOP
 
 1. Retrieve STID/P&ID, C&E, SRS, line-list, and operating-data documents into
