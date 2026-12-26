@@ -11,6 +11,7 @@ import org.apache.logging.log4j.Logger;
 import com.google.gson.GsonBuilder;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.heatexchanger.AirCooler;
+import neqsim.process.equipment.ejector.Ejector;
 import neqsim.process.equipment.heatexchanger.HeatExchanger;
 import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.mixer.Mixer;
@@ -163,6 +164,7 @@ public class ProcessValidator implements Serializable {
     issues.clear();
     checkStreamConditions();
     issues.addAll(valvePressureIssues(processSystem));
+    issues.addAll(ejectorPressureIssues(processSystem));
     issues.addAll(singlePhasePipeIssues(processSystem));
     issues.addAll(temperatureCrossIssues(processSystem));
     checkMassBalance();
@@ -192,6 +194,28 @@ public class ProcessValidator implements Serializable {
               unit.getName() + " outlet pressure " + downstream + " bara exceeds inlet pressure " + upstream + " bara",
               upstream - downstream));
         }
+      }
+    }
+    return failures;
+  }
+
+  /**
+   * Finds ejectors with a discharge pressure that the motive gas can not give. An ejector with fixed geometry is not
+   * included, because its suction flow already follows from the discharge pressure.
+   *
+   * @param process solved process
+   * @return one error for each such ejector, with the missing pressure in bar as a negative value
+   */
+  public static List<ValidationIssue> ejectorPressureIssues(ProcessSystem process) {
+    List<ValidationIssue> failures = new ArrayList<>();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (unit instanceof Ejector && !((Ejector) unit).isFixedGeometryMode() && ((Ejector) unit).isInBreakdown()) {
+        Ejector ejector = (Ejector) unit;
+        failures.add(new ValidationIssue(Severity.ERROR, unit.getName(),
+            String.format(java.util.Locale.ROOT,
+                "%s discharge pressure %.2f bara is above the highest possible, %.2f bara", unit.getName(),
+                ejector.getDischargePressure(), ejector.getCriticalBackPressure()),
+            ejector.getCriticalBackPressure() - ejector.getDischargePressure()));
       }
     }
     return failures;

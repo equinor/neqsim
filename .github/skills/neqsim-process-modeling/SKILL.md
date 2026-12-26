@@ -1,7 +1,7 @@
 ---
 name: neqsim-process-modeling
 description: "Process modeling and flowsheet construction patterns for NeqSim. USE WHEN: building executable NeqSim process simulations, ProcessSystem flowsheets, or runnable process models with streams, separators, compressors, heat exchangers, valves, pumps, distillation columns, recycles, adjusters, topology checks, result extraction, and engineering validation - for example a multi-stage gas compression train with intercooling, an HP/LP separation train, or a gas treatment unit."
-last_verified: "2026-12-22"
+last_verified: "2026-12-26"
 ---
 
 # NeqSim Process Modeling Skill
@@ -442,6 +442,8 @@ installed ejector at a new year / motive pressure / gas MW use the **fixed-geome
 `autoSizeFixedGeometry(designSuctionFlow, 0.10)` to size it once, then `run()`; flows are results (`getOperatingPoint()`, `getOperatingWindowReport()`, `isInBreakdown()`,
 `getBreakdownMargin()`, `generateFixedGeometryCurve`). Pitfalls: stream flow rates are ignored in this mode (use `setLimitEntrainmentToSuctionSupply(true)` to cap by supply),
 only the vapour phase is used, the regimes are CRITICAL / SUBCRITICAL (entrainment falling) / BREAKDOWN (ER = 0), and a subcritical result is not a capacity guarantee.
+In process JSON: `{"type": "Ejector", "inlets": [motive, suction], "properties": {"dischargePressure": 14.0}}`. In the design-point model, always check
+`isInBreakdown()`: the outlet gets the asked pressure also when the motive gas can not give it (`runProcess` then fails with `EJECTOR_BREAKDOWN`).
 See `docs/process/equipment/ejectors.md`. Practical rules learned on an ejector off-design study:
 
 - **Outlet stream:** `run()` used to replace `mixedStream` (jneqsim 3.18: every run); wire downstream equipment to a `Mixer` outlet (adiabatic energy balance = the

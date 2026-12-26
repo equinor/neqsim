@@ -32,6 +32,7 @@ import neqsim.process.equipment.compressor.DriverType;
 import neqsim.process.equipment.compressor.SafeSplineStoneWallCurve;
 import neqsim.process.equipment.compressor.SafeSplineSurgeCurve;
 import neqsim.process.equipment.distillation.DistillationColumn;
+import neqsim.process.equipment.ejector.Ejector;
 import neqsim.process.equipment.heatexchanger.HeatExchanger;
 import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchanger2;
 import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchangerInterface;
@@ -2149,6 +2150,12 @@ public class JsonProcessBuilder {
           return false; // A wrong number of inlets is already reported by JsonStreamConnections.
         }
         wireAbsorber(equipment, resolved.get(0), resolved.get(1));
+      } else if (equipment instanceof Ejector) {
+        if (!allResolved || resolved.size() != 2) {
+          return false; // A wrong number of inlets is already reported by JsonStreamConnections.
+        }
+        ((Ejector) equipment).setMotiveStream(resolved.get(0));
+        ((Ejector) equipment).setSuctionStream(resolved.get(1));
       } else if (equipment instanceof Mixer || equipment instanceof Manifold) {
         if (allResolved) {
           for (StreamInterface stream : resolved) {

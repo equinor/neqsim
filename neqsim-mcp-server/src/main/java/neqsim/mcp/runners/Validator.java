@@ -1078,7 +1078,7 @@ public class Validator {
   }
 
   /**
-   * Checks valve pressure direction after solving the upstream equipment.
+   * Checks after solving that no valve raises the pressure and that each ejector can reach its discharge pressure.
    *
    * @param process solved process
    * @return errors for the public validation envelope
@@ -1088,6 +1088,10 @@ public class Validator {
     for (ProcessValidator.ValidationIssue issue : ProcessValidator.valvePressureIssues(process)) {
       issues.add(Issue.error("VALVE_PRESSURE_RISE", issue.message,
           "Lower the outlet pressure or use a pump or compressor for pressure gain"));
+    }
+    for (ProcessValidator.ValidationIssue issue : ProcessValidator.ejectorPressureIssues(process)) {
+      issues.add(Issue.error("EJECTOR_BREAKDOWN", issue.message,
+          "Lower the discharge pressure or the suction flow, or use more motive gas or a higher motive pressure"));
     }
     return issues;
   }
