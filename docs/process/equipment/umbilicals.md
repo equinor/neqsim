@@ -138,7 +138,40 @@ depth; tension amplification 1.3; conductor 90 C. Setters exist on `Umbilical`
 
 Not included: dynamic riser analysis, fatigue, torsion balance, crush, installation and burial
 design, proximity and armour loss and dielectric loss in the power cable, temperature variation
-along the line. For a free-standing power cable model see `SubseaPowerCable`.
+along the line.
+
+---
+
+## Free-standing power cable
+
+`SubseaPowerCable` is a simpler model for export and inter-array cables. It sizes one or more
+parallel cables from typical values instead of the cable geometry:
+
+| Topic | Basis for `XLPE_AC` | Basis for `XLPE_HVDC` and `MI_HVDC` |
+|-------|---------------------|-------------------------------------|
+| Voltage, `setVoltage` in kV | Between two cores | From one pole to earth |
+| Current | `P / (sqrt(3) V cos(phi))` | `P / (2 V)`, two poles |
+| Voltage drop | Supply voltage minus load voltage, in % of the load voltage. The voltages of one core are added as complex numbers, with 0.4 mH/km | Resistive drop of one pole, in % of the pole voltage |
+| Charging power | `2 pi f C V^2` for the three cores together, with 0.2 uF/km for each core | None |
+| Insulation loss | Charging power times a loss tangent of 0.001 | None |
+
+Example: 15 MW, 33 kV, 40 km, power factor 0.9, copper at 90 C.
+
+| Conductor, mm2 | Voltage drop, % |
+|---|---|
+| 95 | 16.4 |
+| 150 | 11.6 |
+| 240 | 8.6 |
+| 400 | 6.6 |
+
+`selectConductorArea` therefore chooses 240 mm2 for a limit of 10 %. The charging power is
+2.74 MVAr and the insulation loss is 2.7 kW.
+
+The charging power is reported, but its current is not included in the operating current, the
+conductor loss, the voltage drop or the choice of conductor. Check it for long cables at high
+voltage: the charging current is `Qc / (sqrt(3) V)` for each cable. When it is not small compared with
+the ampacity, use the long-line model above (`UmbilicalElectricalCalculator.threePhase`) with the
+cable data from the supplier.
 
 ---
 
