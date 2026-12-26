@@ -158,18 +158,29 @@ public class ReactiveStabilityAnalysis implements java.io.Serializable {
         // Unstable - this trial composition represents a new phase
         // A stationary trial of an equilibrated state is itself at reaction equilibrium with the present phases.
         double[] start = equilibrated ? getTrialComposition() : solveTrialChemicalEquilibrium(trial);
-        int position = equilibrated && !tpdValues.isEmpty() && tpd < tpdValues.get(0) ? 0 : tpdValues.size();
-        unstableTrialCompositions.add(position, start);
-        if (position == 0) {
-          mostUnstableRoot = root;
-        }
-        tpdValues.add(position, tpd);
+        recordUnstableTrial(start, root, tpd);
         logger.debug("ReactiveStabilityAnalysis: found unstable trial, TPD = " + tpd);
       }
     }
 
     testAqueousPhase();
     return !unstableTrialCompositions.isEmpty();
+  }
+
+  /**
+   * Keep the lowest tangent-plane distance and its root together for the equilibrated split solver.
+   *
+   * @param start trial composition
+   * @param root trial volume root
+   * @param tpd tangent-plane distance
+   */
+  void recordUnstableTrial(double[] start, PhaseType root, double tpd) {
+    int position = equilibrated && !tpdValues.isEmpty() && tpd < tpdValues.get(0) ? 0 : tpdValues.size();
+    unstableTrialCompositions.add(position, start);
+    tpdValues.add(position, tpd);
+    if (position == 0) {
+      mostUnstableRoot = root;
+    }
   }
 
   /**
@@ -193,9 +204,7 @@ public class ReactiveStabilityAnalysis implements java.io.Serializable {
     water[system.getPhase(0).getComponent("water").getComponentNumber()] = 1.0;
     double tpd = runStabilityTrial(water, PhaseType.LIQUID);
     if (tpd < TPD_THRESHOLD) {
-      unstableTrialCompositions.add(0, getTrialComposition());
-      tpdValues.add(0, tpd);
-      mostUnstableRoot = PhaseType.LIQUID;
+      recordUnstableTrial(getTrialComposition(), PhaseType.LIQUID, tpd);
     }
     trialSystem = otherTrials;
   }

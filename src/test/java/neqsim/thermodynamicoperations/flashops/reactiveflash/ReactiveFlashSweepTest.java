@@ -241,6 +241,110 @@ class ReactiveFlashSweepTest extends neqsim.NeqSimTest {
   }
 
   /**
+   * Check the phase inventory and caloric state without reinitializing the fluid.
+   *
+   * @param fluid returned feed
+   * @param feed original component amounts in mol
+   */
+  private static void assertRestoredFeed(SystemInterface fluid, double[] feed) {
+    assertEquals(1, fluid.getNumberOfPhases());
+    assertEquals(1.0, fluid.getBeta(0), 1.0e-14);
+    double total = 0.0;
+    for (int i = 0; i < feed.length; i++) {
+      total += feed[i];
+      assertEquals(feed[i], fluid.getPhase(0).getComponent(i).getNumberOfMolesInPhase(), 1.0e-12 * (1.0 + feed[i]));
+    }
+    assertEquals(total, fluid.getTotalNumberOfMoles(), 1.0e-12 * total);
+    assertEquals(total, fluid.getPhase(0).getNumberOfMolesInPhase(), 1.0e-12 * total);
+    assertTrue(Double.isFinite(fluid.getEnthalpy()));
+    assertTrue(Double.isFinite(fluid.getEntropy()));
+  }
+
+  /** Recover the CPA equilibrium from a starting temperature above the brine boiling point. */
+  @Test
+  void hotCpaEnergySearch() {
+    SystemInterface base = create("CPA", true, 340.0, 1.013, "CO2", 0.05, "water", 10.0, "Na+", 0.05, "Cl-", 0.05);
+    ReactiveMultiphaseTPflash initial = new ReactiveMultiphaseTPflash(base);
+    initial.run();
+    assertTrue(initial.isConverged(), initial.getFailureReason());
+    base.init(2);
+    for (boolean useEntropy : new boolean[] {false, true}) {
+      SystemInterface fluid = base.clone();
+      fluid.setTemperature(390.0);
+      ReactiveMultiphasePHflash flash = new ReactiveMultiphasePHflash(fluid, base.getEnthalpy());
+      if (useEntropy) {
+        flash.setEntropySpec(base.getEntropy());
+      }
+      flash.run();
+      assertTrue(flash.isConverged());
+      assertEquals(340.0, fluid.getTemperature(), 1.0e-3);
+      assertEquals(base.getBeta(0), fluid.getBeta(0), 1.0e-7);
+    }
+  }
+
+  /** Dissociating water must not expel a trace of dissolved methane into a new gas phase. */
+  @Test
+  void waterDissociationKeepsTraceMethaneDissolved() {
+    SystemPitzer fluid = (SystemPitzer) create("Pitzer", true, 298.15, 1.013, "water", 10.0, "methane", 1.0e-8);
+    ReactiveMultiphaseTPflash flash = new ReactiveMultiphaseTPflash(fluid);
+    flash.run();
+    assertTrue(flash.isConverged(), flash.getFailureReason());
+    assertEquals(1, fluid.getNumberOfPhases());
+    assertEquals(PhaseType.AQUEOUS, fluid.getPhase(0).getType());
+    assertEquals(1.0e-8, fluid.getPhase(0).getComponent("methane").getNumberOfMolesInPhase(), 1.0e-15);
+    assertEquals(neqsim.thermo.phase.PitzerGasSolubilityDiagnostic.HenryReference.IAPWS_WATER_SATURATION,
+        fluid.getGasSolubilityDiagnostic("methane").getHenryReference());
+  }
+
+  /** A less unstable aqueous trial cannot displace a stronger gas trial or change its root. */
+  @Test
+  void aqueousTrialRespectsMostUnstableRoot() {
+    SystemInterface fluid = create("Pitzer", true, 320.0, 40.0, "water", 10.0, "methane", 1.0);
+    ReactiveStabilityAnalysis stability = new ReactiveStabilityAnalysis(fluid, new FormulaMatrix(fluid));
+    stability.setEquilibrated(true);
+    double[] gas = {0.1, 0.9};
+    double[] liquid = {0.9, 0.1};
+    stability.recordUnstableTrial(gas, PhaseType.GAS, -0.2);
+    stability.recordUnstableTrial(liquid, PhaseType.LIQUID, -0.1);
+    assertEquals(PhaseType.GAS, stability.getMostUnstableRoot());
+    assertEquals(-0.2, stability.getTpdValues().get(0), 1.0e-14);
+    assertEquals(0.1, stability.getUnstableTrialCompositions().get(0)[0], 1.0e-14);
+    stability.recordUnstableTrial(liquid, PhaseType.LIQUID, -0.3);
+    assertEquals(PhaseType.LIQUID, stability.getMostUnstableRoot());
+    assertEquals(-0.3, stability.getTpdValues().get(0), 1.0e-14);
+  }
+
+  /** A hot, unsolved CPA trial must not corrupt the next temperature trial. */
+  @Test
+  void hotCpaTrialCanBeRetried() {
+    SystemInterface base = create("CPA", true, 340.0, 1.013, "CO2", 0.05, "water", 10.0, "Na+", 0.05, "Cl-", 0.05);
+    ReactiveMultiphaseTPflash initial = new ReactiveMultiphaseTPflash(base);
+    initial.run();
+    assertTrue(initial.isConverged(), initial.getFailureReason());
+    assertEquals(2, base.getNumberOfPhases());
+    base.init(2);
+    SystemInterface retry = base.clone();
+    double[] feed = readFeed(retry);
+    retry.setTemperature(390.0);
+    ReactiveMultiphaseTPflash hot = new ReactiveMultiphaseTPflash(retry);
+    hot.run();
+    assertFalse(hot.isConverged());
+    assertRestoredFeed(retry, feed);
+
+    SystemInterface fresh = base.clone();
+    for (SystemInterface fluid : new SystemInterface[] {fresh, retry}) {
+      fluid.setTemperature(370.0);
+      ReactiveMultiphaseTPflash flash = new ReactiveMultiphaseTPflash(fluid);
+      flash.run();
+      assertTrue(flash.isConverged(), flash.getFailureReason());
+      fluid.init(2);
+    }
+    assertEquals(fresh.getNumberOfPhases(), retry.getNumberOfPhases());
+    assertEquals(fresh.getBeta(0), retry.getBeta(0), 1.0e-7);
+    assertEquals(fresh.getEnthalpy(), retry.getEnthalpy(), 1.0e-2);
+  }
+
+  /**
    * All water of this brine evaporates, so no phase can hold the salt. The failed flash must leave the feed, because
    * the next flash would otherwise converge for another feed.
    */
@@ -254,6 +358,7 @@ class ReactiveFlashSweepTest extends neqsim.NeqSimTest {
     assertFalse(flash.isConverged());
     assertFalse(flash.getFailureReason().isEmpty());
     assertEquals(ReactiveStabilityStatus.NOT_TESTED, flash.getStabilityStatus());
+    assertRestoredFeed(fluid, feed);
     for (int i = 0; i < feed.length; i++) {
       assertEquals(feed[i], fluid.getComponent(i).getNumberOfmoles(), 1.0e-12 * (1.0 + feed[i]));
     }
@@ -407,6 +512,7 @@ class ReactiveFlashSweepTest extends neqsim.NeqSimTest {
     flash.run();
     assertFalse(flash.isConverged());
     assertEquals(303.15, fluid.getTemperature(), 0.0);
+    assertRestoredFeed(fluid, feed);
     for (int i = 0; i < feed.length; i++) {
       assertEquals(feed[i], fluid.getComponent(i).getNumberOfmoles(), 1.0e-12 * (1.0 + feed[i]));
     }

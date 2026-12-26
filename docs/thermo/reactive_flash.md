@@ -458,8 +458,10 @@ identical phases are merged. `getStabilityStatus()` tells how far the stability 
 | `NOT_TESTED` | No test was made, for example at the phase limit |
 
 `reactiveTPflash()` does not throw when the solver fails, so read the flag. A failed flash gives a reason in
-`getFailureReason()`, and a fluid with ions then holds its feed again, without a phase split. A failed PH or PS flash also
-returns the start temperature of such a fluid. Feeds with a net charge above 5 % of their ionic charge are refused:
+`getFailureReason()`. When the coupled ionic solver exhausts its starting points, it restores the feed in one
+active phase with unit phase fraction and evaluates its caloric properties. This is a starting state for a retry.
+Only a converged flash supplies equilibrium properties. A failed ionic PH or PS search also restores the starting
+temperature. Feeds with a net charge above 5 % of their ionic charge are refused:
 
 ```java
 SystemInterface brine = new SystemElectrolyteCPAstatoil(298.15, 1.0);
