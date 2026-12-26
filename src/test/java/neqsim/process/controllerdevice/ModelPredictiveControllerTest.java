@@ -1,6 +1,8 @@
 package neqsim.process.controllerdevice;
 
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -401,5 +403,200 @@ public class ModelPredictiveControllerTest extends neqsim.NeqSimTest {
       Assertions.assertEquals(expected, trajectory[sample], 1.0e-12, "Forecast at " + time + " s");
     }
     Assertions.assertArrayEquals(new double[] {trajectory[0]}, controller.getPredictedTrajectory(1, 2.0), 1.0e-12);
+  }
+
+  /**
+   * Creates a controller for equal valves with range 0 to 100 and one quality with upper limit 10.
+   *
+   * @param start start position and preferred position of each valve
+   * @param largestStep largest move of each valve in one step
+   * @param sensitivity change of the quality for a unit change of each valve
+   * @return controller with control weight 0.1 and move weight 0.1
+   */
+  private static ModelPredictiveController createQualityController(double start, double largestStep,
+      double... sensitivity) {
+    int count = sensitivity.length;
+    String[] names = new String[count];
+    double[] positions = new double[count];
+    double[] weights = new double[count];
+    Arrays.fill(positions, start);
+    Arrays.fill(weights, 0.1);
+    for (int i = 0; i < count; i++) {
+      names[i] = "valve" + i;
+    }
+    ModelPredictiveController controller = new ModelPredictiveController("qualityMpc");
+    controller.configureControls(names);
+    controller.setInitialControlValues(positions);
+    for (int i = 0; i < count; i++) {
+      controller.setControlLimits(i, 0.0, 100.0);
+      controller.setControlMoveLimits(i, -largestStep, largestStep);
+    }
+    controller.setControlWeights(weights);
+    controller.setMoveWeights(weights);
+    controller.setPreferredControlVector(positions);
+    controller.addQualityConstraint(ModelPredictiveController.QualityConstraint.builder("quality").limit(10.0)
+        .controlSensitivity(sensitivity).build());
+    return controller;
+  }
+
+  /**
+   * Runs one step with a new quality measurement.
+   *
+   * @param controller controller to run
+   * @param quality measured quality
+   */
+  private static void runQualityStep(ModelPredictiveController controller, double quality) {
+    Assertions.assertTrue(controller.updateQualityMeasurement("quality", quality));
+    controller.runTransient(Double.NaN, 60.0, UUID.randomUUID());
+  }
+
+  /** A quality far above the limit comes down with the largest allowed step until the limit is met. */
+  @Test
+  public void testQualityFarAboveLimitIsCorrectedInSeveralSteps() {
+    ModelPredictiveController controller = createQualityController(50.0, 2.0, 1.0);
+    Assertions.assertTrue(controller.getUnreachableQualityConstraints().isEmpty(), "Nothing is known before a step");
+    double[] expectedQuality = {18.0, 16.0, 14.0, 12.0, 10.0, 10.0};
+    double quality = 20.0;
+    for (int step = 0; step < expectedQuality.length; step++) {
+      double previousValve = controller.getControlValue(0);
+      runQualityStep(controller, quality);
+      quality += controller.getControlValue(0) - previousValve;
+      Assertions.assertEquals(expectedQuality[step], quality, 1.0e-9, "Quality after step " + (step + 1));
+      Assertions.assertEquals(quality, controller.getPredictedQuality("quality"), 1.0e-9);
+      Assertions.assertEquals(step < 4, controller.getUnreachableQualityConstraints().contains("quality"));
+    }
+  }
+
+  /** The valve goes to the end of its range when that is not enough to meet the limit. */
+  @Test
+  public void testValveGoesToEndOfRangeWhenLimitCannotBeReached() {
+    ModelPredictiveController controller = createQualityController(5.0, 100.0, 1.0);
+    runQualityStep(controller, 20.0);
+    Assertions.assertEquals(0.0, controller.getControlValue(0), 1.0e-12);
+    Assertions.assertEquals(15.0, controller.getPredictedQuality("quality"), 1.0e-9);
+    Assertions.assertEquals(Arrays.asList("quality"), controller.getUnreachableQualityConstraints());
+  }
+
+  /** The valve that is nine times cheaper to move takes nine tenths of the correction. */
+  @Test
+  public void testCorrectionIsSharedByMoveCost() {
+    ModelPredictiveController controller = createQualityController(50.0, 5.0, 1.0, 1.0);
+    controller.setControlWeights(0.0, 0.0);
+    controller.setMoveWeights(1.0, 9.0);
+    runQualityStep(controller, 11.0);
+    Assertions.assertArrayEquals(new double[] {49.1, 49.9}, controller.getControlVector(), 1.0e-9);
+  }
+
+  /** Twenty valves have 80 range and step limits, which was far too many for the old search. */
+  @Test
+  public void testManyValvesWithRangeAndStepLimits() {
+    double[] sensitivity = new double[20];
+    Arrays.fill(sensitivity, -1.0);
+    ModelPredictiveController controller = createQualityController(50.0, 5.0, sensitivity);
+    double[] preferred = new double[20];
+    Arrays.fill(preferred, 20.0);
+    controller.setPreferredControlVector(preferred);
+    Assertions.assertTimeoutPreemptively(Duration.ofSeconds(5), () -> runQualityStep(controller, -30.0));
+    // The valves want to close, and 40 units of room for 20 valves is 2 units for each
+    for (double value : controller.getControlVector()) {
+      Assertions.assertEquals(48.0, value, 1.0e-9);
+    }
+  }
+
+  /** Two quality limits that work against each other share the miss, and the valve stays within its limits. */
+  @Test
+  public void testConflictingQualityLimits() {
+    ModelPredictiveController controller = createQualityController(50.0, 20.0, 1.0);
+    controller.addQualityConstraint(ModelPredictiveController.QualityConstraint.builder("opposite").limit(10.0)
+        .controlSensitivity(-1.0).build());
+    controller.updateQualityMeasurement("opposite", 16.0);
+    // The first quality needs the valve at 40, the second needs it at 56
+    runQualityStep(controller, 20.0);
+    Assertions.assertEquals(48.0, controller.getControlValue(0), 1.0e-6);
+    Assertions.assertEquals(Arrays.asList("quality", "opposite"), controller.getUnreachableQualityConstraints());
+
+    controller.setControlMoveLimits(0, -1.0, 1.0);
+    controller.synchronizeAppliedControlValues(50.0);
+    controller.updateQualityMeasurement("opposite", 16.0);
+    runQualityStep(controller, 20.0);
+    Assertions.assertEquals(49.0, controller.getControlValue(0), 1.0e-9);
+  }
+
+  /** A shared move limit is always kept, also when the quality limit needs more. */
+  @Test
+  public void testLinearMoveLimitHasPriorityOverQuality() {
+    ModelPredictiveController controller = createQualityController(50.0, 5.0, 1.0, 1.0);
+    controller.addLinearMoveConstraint(
+        new ModelPredictiveController.LinearMoveConstraint("shared move", new double[] {1.0, 1.0}, -3.0, 3.0));
+    runQualityStep(controller, 18.0);
+    Assertions.assertArrayEquals(new double[] {48.5, 48.5}, controller.getControlVector(), 1.0e-9);
+    Assertions.assertEquals(15.0, controller.getPredictedQuality("quality"), 1.0e-9);
+  }
+
+  /** A quality that no valve can change is reported, and does not disturb the valves. */
+  @Test
+  public void testQualityWithoutSensitivityIsReported() {
+    ModelPredictiveController controller = createQualityController(50.0, 5.0, 0.0);
+    runQualityStep(controller, 12.0);
+    Assertions.assertEquals(50.0, controller.getControlValue(0), 1.0e-9);
+    Assertions.assertEquals(Arrays.asList("quality"), controller.getUnreachableQualityConstraints());
+  }
+
+  /** Valves without any cost stay where they are when the quality is at its limit. */
+  @Test
+  public void testValvesWithoutCostStayWhenNothingNeedsThem() {
+    ModelPredictiveController controller = createQualityController(50.0, 5.0, 1.0);
+    controller.setControlWeights(0.0);
+    controller.setMoveWeights(0.0);
+    runQualityStep(controller, 10.0);
+    Assertions.assertEquals(50.0, controller.getControlValue(0), 1.0e-9);
+    runQualityStep(controller, 13.0);
+    Assertions.assertEquals(47.0, controller.getControlValue(0), 1.0e-6);
+  }
+
+  /** Numbers that are not finite are refused and do not end up as a valve position. */
+  @Test
+  public void testNonFiniteInputIsRefused() {
+    Assertions.assertThrows(IllegalArgumentException.class,
+        () -> ModelPredictiveController.QualityConstraint.builder("quality").controlSensitivity(1.0, Double.NaN));
+    ModelPredictiveController controller = createQualityController(50.0, 5.0, 1.0);
+    controller.setPreferredControlVector(Double.NaN);
+    Assertions.assertThrows(IllegalStateException.class, () -> runQualityStep(controller, 11.0));
+    Assertions.assertEquals(50.0, controller.getControlValue(0), 0.0);
+  }
+
+  /** A wrong gain leaves a lasting deviation from the setpoint, and the estimation of the model removes it. */
+  @Test
+  public void testEstimationRemovesLastingDeviationFromWrongGain() {
+    double withoutEstimation = runLoopWithWrongGain(false);
+    double withEstimation = runLoopWithWrongGain(true);
+    Assertions.assertTrue(Math.abs(withoutEstimation - 60.0) > 2.0, "Ends at " + withoutEstimation + " C");
+    Assertions.assertEquals(60.0, withEstimation, 0.1);
+  }
+
+  /**
+   * Runs a heater loop with setpoint 60 C where the gain in the controller is 25 % too high.
+   *
+   * @param estimateModel true to let the controller estimate the model from the measurements
+   * @return temperature at the end
+   */
+  private static double runLoopWithWrongGain(boolean estimateModel) {
+    SimpleHeaterMeasurement heater = new SimpleHeaterMeasurement("heater", 25.0, 30.0, 0.4);
+    ModelPredictiveController controller = new ModelPredictiveController("wrongGainMpc");
+    controller.setTransmitter(heater);
+    controller.setControllerSetPoint(60.0, "C");
+    controller.setProcessModel(0.5, 30.0);
+    controller.setProcessBias(25.0);
+    controller.setPredictionHorizon(20);
+    controller.setWeights(1.0, 0.0, 0.0);
+    controller.setOutputLimits(0.0, 200.0);
+    if (estimateModel) {
+      controller.enableMovingHorizonEstimation(40);
+    }
+    for (int step = 0; step < 600; step++) {
+      controller.runTransient(controller.getResponse(), 1.0);
+      heater.advance(controller.getResponse(), 1.0);
+    }
+    return heater.getMeasuredValue();
   }
 }
