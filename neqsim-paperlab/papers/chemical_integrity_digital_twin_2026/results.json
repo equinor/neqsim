@@ -1,0 +1,23 @@
+{
+  "scope": "Section 7 only. Synthetic constant-feed calculation. This is a numerical regression check, without comparison to measured data or validation of other sections.",
+  "source": "examples/notebooks/chemical_integrity_digital_twin.ipynb",
+  "test": "neqsim.process.chemistry.PackedBedScavengerReactorTest#documentationExample",
+  "inputs": {
+    "bed_diameter_m": 0.5,
+    "bed_length_m": 2.0,
+    "void_fraction": 0.4,
+    "loading_mol_per_kg": 5.0,
+    "bulk_density_kg_per_m3": 1100.0,
+    "stoichiometric_ratio": 1.0,
+    "rate_constant_per_s": 8.0,
+    "inlet_h2s_mol_per_m3": 2.0,
+    "flow_m3_per_s": 0.005,
+    "breakthrough_fraction": 0.05
+  },
+  "key_results": {
+    "bed_capacity_kg_h2s": 73.60751587360886,
+    "breakthrough_time_days": 2.4705337695205687,
+    "removed_at_breakthrough_kg_h2s": 72.73014078399173,
+    "utilisation_at_breakthrough": 0.988080360012099
+  }
+}
