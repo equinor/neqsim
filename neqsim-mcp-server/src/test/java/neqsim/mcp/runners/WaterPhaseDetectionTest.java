@@ -13,6 +13,7 @@ import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.FlashRequest;
 import neqsim.mcp.model.FlashResult;
 import neqsim.mcp.model.ValueWithUnit;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -190,6 +191,37 @@ class WaterPhaseDetectionTest {
     JsonObject reply = flash("\"model\":\"" + model + "\"," + STATE + "," + WET_OIL);
     assertEquals("warning", verdict(reply));
     assertTrue(reply.getAsJsonArray("warnings").toString().contains("water phase is missing"));
+  }
+
+  /**
+   * The warning about a missing water phase recommends other models, and never the one that was used.
+   *
+   * @param model equation of state that was used
+   * @param advice models that the warning must name
+   */
+  @ParameterizedTest
+  @CsvSource({"CPA,'SRK, PR or UMRPRU'", "SRK,'CPA, PR or UMRPRU'", "PR,'CPA, SRK or UMRPRU'",
+      "UMRPRU,'CPA, SRK or PR'", "PCSAFT,'CPA, SRK, PR or UMRPRU'"})
+  void missingWaterWarningDoesNotRecommendTheUsedModel(String model, String advice) {
+    SystemInterface fluid = FlashRunner.createFluid(model, 293.15, 50.0);
+    fluid.addComponent("n-heptane", 0.5);
+    fluid.addComponent("water", 0.5);
+    fluid.setMixingRule("CPA".equals(model) ? 10 : 2);
+    // One liquid with the feed composition, as after a flash that missed the water phase.
+    fluid.init(0);
+    fluid.setNumberOfPhases(1);
+    fluid.getPhase(0).setType(PhaseType.LIQUID);
+    String warning = FlashRunner.unsplitWaterWarning(fluid);
+    assertTrue(warning != null && warning.contains("Use " + advice + " for this fluid"), warning);
+  }
+
+  /** CPA splits water from an aromatic oil that had the CPA parameters of water (EvenSol/NeqSim-Colab#802). */
+  @Test
+  void cpaSplitsAromaticOilFromWater() {
+    JsonObject reply = flash("\"model\":\"CPA\"," + STATE
+        + ",\"components\":{\"methane\":0.40,\"1,2,4-trimethylbenzene\":0.20,\"water\":0.40}");
+    assertEquals(3, reply.getAsJsonObject("flash").get("numberOfPhases").getAsInt());
+    assertEquals("passed", verdict(reply));
   }
 
   /** PC-SAFT keeps 10 % water in the gas at 20 °C, which has no liquid to check, so the model itself is reported. */
