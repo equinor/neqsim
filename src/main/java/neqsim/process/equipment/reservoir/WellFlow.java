@@ -22,6 +22,7 @@ import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.unit.PressureUnit;
+import neqsim.util.unit.RateUnit;
 
 /**
  * WellFlow class - Inflow Performance Relationship (IPR) model for reservoir-to-wellbore flow.
@@ -840,10 +841,7 @@ public class WellFlow extends TwoPortEquipment {
         double x = (-b + Math.sqrt(disc)) / (2.0 * a);
         outStream.setPressure(presRes * x, "bara");
       } else {
-        double pwf = thermoSystem.getPressure("bara");
-        double term = 1.0 - 0.2 * (pwf / presRes) - 0.8 * Math.pow(pwf / presRes, 2.0);
-        double flow = vogelQmax * term;
-        outStream.setFlowRate(flow, "MSm3/day");
+        outStream.setFlowRate(calculateStreamInflow(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
       }
       break;
     case FETKOVICH:
@@ -857,9 +855,7 @@ public class WellFlow extends TwoPortEquipment {
         }
         outStream.setPressure(Math.sqrt(Math.pow(presRes, 2.0) - delta), "bara");
       } else {
-        double pwf = thermoSystem.getPressure("bara");
-        double flow = fetkovichC * Math.pow(Math.pow(presRes, 2.0) - Math.pow(pwf, 2.0), fetkovichN);
-        outStream.setFlowRate(flow, "MSm3/day");
+        outStream.setFlowRate(calculateStreamInflow(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
       }
       break;
     case BACKPRESSURE:
@@ -873,10 +869,7 @@ public class WellFlow extends TwoPortEquipment {
         }
         outStream.setPressure(Math.sqrt(Math.pow(presRes, 2.0) - delta), "bara");
       } else {
-        double pwf = thermoSystem.getPressure("bara");
-        double delta = Math.pow(presRes, 2.0) - Math.pow(pwf, 2.0);
-        double flow = computeBackpressureFlow(delta);
-        outStream.setFlowRate(flow, "MSm3/day");
+        outStream.setFlowRate(calculateStreamInflow(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
       }
       break;
     case TABLE:
@@ -888,8 +881,7 @@ public class WellFlow extends TwoPortEquipment {
         double q = getInletStream().getFlowRate("MSm3/day");
         outStream.setPressure(interpolatePressureForFlow(q), "bara");
       } else {
-        double pwf = thermoSystem.getPressure("bara");
-        outStream.setFlowRate(interpolateFlowForPressure(pwf), "MSm3/day");
+        outStream.setFlowRate(calculateStreamInflow(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
       }
       break;
     case LIQUID_INFLOW:
@@ -922,9 +914,7 @@ public class WellFlow extends TwoPortEquipment {
           }
           outStream.setPressure(presout, "bara");
         } else {
-          double flow = wellProductionIndex
-              * (Math.pow(presRes, 2.0) - Math.pow(thermoSystem.getPressure("bara"), 2.0));
-          outStream.setFlowRate(flow, "MSm3/day");
+          outStream.setFlowRate(calculateStreamInflow(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
         }
       } else {
         wellProductionIndex = getInletStream().getFlowRate("MSm3/day")
@@ -933,6 +923,91 @@ public class WellFlow extends TwoPortEquipment {
       break;
     }
     outStream.run();
+  }
+
+  /**
+   * Evaluate the single-layer inflow models that give the rate of the complete well stream.
+   *
+   * @param pwf flowing bottom-hole pressure in bara
+   * @param presRes reservoir pressure in bara
+   * @return rate in MSm3/day
+   */
+  private double calculateStreamInflow(double pwf, double presRes) {
+    double squaredDrawdown = Math.pow(presRes, 2.0) - Math.pow(pwf, 2.0);
+    switch (inflowModel) {
+    case VOGEL:
+      return vogelQmax * (1.0 - 0.2 * (pwf / presRes) - 0.8 * Math.pow(pwf / presRes, 2.0));
+    case FETKOVICH:
+      return fetkovichC * Math.pow(squaredDrawdown, fetkovichN);
+    case BACKPRESSURE:
+      return computeBackpressureFlow(squaredDrawdown);
+    case TABLE:
+      return interpolateFlowForPressure(pwf);
+    default:
+      return wellProductionIndex * squaredDrawdown;
+    }
+  }
+
+  /**
+   * Calculate how much the reservoir delivers at a flowing bottom-hole pressure, with the inflow model that is set. No
+   * stream is changed or flashed, so this is fast enough for use inside an iteration. A liquid inflow model needs
+   * {@link #setProducedMassPerStockTankVolume(double)}, because the stock-tank volume alone does not give the rate of
+   * the complete well stream.
+   *
+   * @param pressure flowing bottom-hole pressure
+   * @param unit pressure unit
+   * @return standard gas-equivalent rate of the complete well stream in Sm3/day, zero at or above reservoir pressure
+   * @throws IllegalStateException if the well is an injector, or if no usable inflow model is set
+   */
+  public double calculateInflowRate(double pressure, String unit) {
+    if (flowMode == FlowMode.INJECTION) {
+      throw new IllegalStateException("Well '" + getName() + "' is an injector and has no inflow from the reservoir");
+    }
+    double pwf = PressureUnit.convert(pressure, unit, "bara");
+    double reservoirPressure = getShutInBottomHolePressure();
+    if (pwf >= reservoirPressure) {
+      return 0.0;
+    }
+    if (isMultiLayer) {
+      double rate = 0.0;
+      for (ReservoirLayer layer : layers) {
+        rate += Math.max(0.0,
+            layer.productivityIndex * (Math.pow(layer.reservoirPressure, 2.0) - Math.pow(pwf, 2.0)));
+      }
+      return rate * 1.0e6;
+    }
+    if (inflowModel == InflowPerformanceModel.LIQUID_INFLOW) {
+      if (!hasProducedMassPerStockTankVolume()) {
+        throw new IllegalStateException("Well '" + getName()
+            + "' has a liquid inflow model. Use setProducedMassPerStockTankVolume to give the rate of the well stream");
+      }
+      inflowPerformance.setReservoirPressure(reservoirPressure);
+      double massRate = Math.max(0.0, inflowPerformance.rate(pwf)) * producedMassPerStockTankVolumeKgPerSm3 / 86400.0;
+      return RateUnit.convert(massRate, "kg/sec", "Sm3/day", getInletStream().getThermoSystem().getMolarMass(), 0.0,
+          0.0);
+    }
+    if (inflowModel == InflowPerformanceModel.PRODUCTION_INDEX && !(wellProductionIndex > 0.0)) {
+      throw new IllegalStateException("Well '" + getName()
+          + "' has no inflow model. Use setWellProductionIndex, setVogelParameters or one of the other models");
+    }
+    return Math.max(0.0, calculateStreamInflow(pwf, reservoirPressure)) * 1.0e6;
+  }
+
+  /**
+   * Get the bottom-hole pressure where the inflow stops: the reservoir pressure, or the highest one when the well has
+   * several layers.
+   *
+   * @return pressure in bara
+   */
+  double getShutInBottomHolePressure() {
+    if (!isMultiLayer) {
+      return getInletStream().getPressure("bara");
+    }
+    double highest = 0.0;
+    for (ReservoirLayer layer : layers) {
+      highest = Math.max(highest, layer.reservoirPressure);
+    }
+    return highest;
   }
 
   /**

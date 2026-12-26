@@ -382,6 +382,9 @@ convergence flag and the physical pressure residual before accepting an integrat
 Its pressure, temperature, production-time and tubing length, diameter and roughness inputs
 use the unit utilities; unsupported unit names are rejected. Pressure-drop units are converted as differences, without a gauge offset.
 
+`findOperatingPoint` in the reservoir-package `TubingPerformance` finds the rate where any `WellFlow` inflow model meets
+the tubing. See the [example in the well guide](../../simulation/well_simulation_guide.md#operating-point-from-wellflow-and-tubingperformance).
+
 In `neqsim.process.equipment.reservoir.TubingPerformance`, selecting `HASAN_KABIR_ENERGY`
 produces the same temperature profile as `RAMEY`. This calculation omits the Joule–Thomson
 effect and frictional heating. The `HASAN_KABIR` pressure-drop correlation is configured independently.

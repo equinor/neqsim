@@ -1284,7 +1284,7 @@ System.out.println("IRR: " + result.getIrr() * 100 + "%");
 | IPR modeling | `WellFlow` | `process.equipment.reservoir` |
 | VLP modeling | `TubingPerformance` | `process.equipment.reservoir` |
 | Integrated well model | `WellSystem` | `process.equipment.reservoir` |
-| Nodal analysis | `WellSystem.findOperatingPoint()` | `process.equipment.reservoir` |
+| Nodal analysis | `WellSystem.getOperatingFlowRate()` | `process.equipment.reservoir` |
 | Material balance | `SimpleReservoir` | `process.equipment.reservoir` |
 | Process simulation | `ProcessSystem` | `process.processmodel` |
 | Facility builder | `FacilityBuilder` | `fielddevelopment.facility` |
