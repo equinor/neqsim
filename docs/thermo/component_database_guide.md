@@ -475,6 +475,21 @@ olefins and aromatics, light gases, CO2, water, alcohols, glycols and amines. Mo
 hydrocarbon and gas values are from Gross and Sadowski (2001). Components that exist
 only in the extended database have none.
 
+**Hydrogen bonding in PC-SAFT.** `associationsites` and `associationscheme` are shared with CPA. For water, CPA uses four
+sites (4C), but the PC-SAFT parameters are made for two (2B), so `SystemPCSAFTa` uses two. The table shows the sets and the
+vapour pressure they give:
+
+| Component | Sites | Source of the association parameters | Calculated / measured vapour pressure |
+|-----------|-------|--------------------------------------|---------------------------------------|
+| Water | 2B | Gross and Sadowski (2002) | 1.04 at 300 K, and 1.00 to 1.01 from 350 to 453 K |
+| Methanol | 2B | Gross and Sadowski (2002) | 0.97 at the normal boiling point |
+| Ethanol | 2B | Gross and Sadowski (2002) | 0.99 at the normal boiling point |
+| 1-propanol, `i-propanol` | 2B | Gross and Sadowski (2002) | 1.00 at the normal boiling points |
+| Ammonia, MEG, TEG | 2B, 4C, 4C | not documented | 0.10 for ammonia at 300 K, 0.18 for MEG at 470 K. Do not use |
+
+The liquid density of water is 8 % too low with this set (922 against 997 kg/m³ at 25 °C). That is a known weakness of it. Use CPA when the density
+of water matters.
+
 To use another component, set published values in every phase before the first
 calculation. Give the diameter in metres:
 
@@ -804,7 +819,7 @@ Complete parameter list with units and typical values:
 | `SystemSrkCPA` | aCPA_SRK, bCPA_SRK, mCPA_SRK, associationsites, associationenergy, associationboundingvolume_SRK |
 | `SystemPrCPA` | aCPA_PR, bCPA_PR, mCPA_PR, associationboundingvolume_PR |
 | `SystemPCSAFT` | mSAFT, sigmaSAFT, epsikSAFT |
-| `SystemPCSAFTa` | mSAFT, sigmaSAFT, epsikSAFT, associationsites, associationboundingvolume_PCSAFT, associationenergy_PCSAFT |
+| `SystemPCSAFTa` | mSAFT, sigmaSAFT, epsikSAFT, associationsites (2 for water), associationboundingvolume_PCSAFT, associationenergy_PCSAFT |
 | `SystemGERG2008Eos` | Uses internal GERG parameters, but TC/PC for initialization |
 | `SystemUNIFAC` | TC, PC (for vapor), UNIFAC groups from UNIFACcomp table |
 

@@ -31,6 +31,7 @@ public class ComponentPCSAFTa extends ComponentPCSAFT implements ComponentCPAInt
    */
   public ComponentPCSAFTa(String name, double moles, double molesInPhase, int compIndex) {
     super(name, moles, molesInPhase, compIndex);
+    useSitesOfParameterSet();
     xsite = new double[numberOfAssociationSites];
     xsitedV = new double[numberOfAssociationSites];
     xsiteOld = new double[numberOfAssociationSites];
@@ -70,6 +71,17 @@ public class ComponentPCSAFTa extends ComponentPCSAFT implements ComponentCPAInt
         setXsitedV(j, 0.0);
         setXsitedT(j, 0.0);
       }
+    }
+  }
+
+  /**
+   * Sets the number of association sites that the PC-SAFT parameters were fitted with. The database has one number of
+   * sites for all models, and it is made for CPA, which uses four sites for water. The PC-SAFT parameters of water are
+   * those of Gross and Sadowski (Ind. Eng. Chem. Res. 41, 2002, 5510), which are made for two sites (2B).
+   */
+  private void useSitesOfParameterSet() {
+    if ("water".equals(componentName) || "seawater".equals(componentName)) {
+      setAssociationSites(2, "2B");
     }
   }
 
