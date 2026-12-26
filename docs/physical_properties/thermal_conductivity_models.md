@@ -64,12 +64,13 @@ The Pedersen Corresponding States method uses methane as a reference fluid with 
 
 **Class:** `PFCTConductivityMethodMod86`
 
-For a pure subcritical hydrocarbon with the standard SRK equation of state, PFCT
-uses the denser methane root when the solved molar volume is below the SRK
-critical volume. The scaled methane state can cross saturation before the target
-fluid boils. For example, at 20 bara propane retains liquid conductivity and
-viscosity at 53 °C, even if its phase label reads `gas`. The root selection
-does not change the flash or the phase label.
+The scaled methane state can cross saturation before the target fluid boils.
+PFCT therefore takes the methane root on the same side as the solved phase, for
+every equation of state and for mixtures. The phase counts as a liquid when its
+molar volume is below the mole-weighted sum of the SRK critical volumes. For
+example, at 20 bara propane retains liquid conductivity and viscosity at 53 °C,
+even if its phase label reads `gas`. The root selection does not change the flash
+or the phase label.
 
 **Principle:**
 Uses corresponding states with methane as reference:
