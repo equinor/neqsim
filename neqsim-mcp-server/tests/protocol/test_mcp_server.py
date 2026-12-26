@@ -3727,13 +3727,16 @@ def test_compose_workflow():
         "composeWorkflow",
         {
             "workflow": "test-workflow",
-            "fluid": json.dumps({"methane": 0.9, "ethane": 0.1}),
+            "fluid": json.dumps({"components": {"methane": 0.9, "ethane": 0.1}}),
             "steps": json.dumps(
                 [
                     {
                         "runner": "flash",
                         "name": "step1",
-                        "input": {"temperature_C": 25.0, "pressure_bara": 50.0},
+                        "input": {
+                            "temperature": {"value": 25.0, "unit": "C"},
+                            "pressure": {"value": 50.0, "unit": "bara"},
+                        },
                     },
                 ]
             ),
