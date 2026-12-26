@@ -4130,32 +4130,6 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     }
   }
 
-  /** {@inheritDoc} */
-  @Override
-  public double getExergyChange(String unit, double surroundingTemperature) {
-    double exergy = 0.0;
-    for (int i = 0; i < numberOfInputStreams; i++) {
-      if (inletStreamMixer.getStream(i).getFlowRate(unit) > 1e-10) {
-        inletStreamMixer.getStream(i).getFluid().init(3);
-        exergy += inletStreamMixer.getStream(i).getFluid().getExergy(surroundingTemperature, unit);
-      }
-    }
-
-    double liquidExergy = 0.0;
-    if (thermoSystem.hasPhaseType("aqueous") || thermoSystem.hasPhaseType("oil")) {
-      getLiquidOutStream().getThermoSystem().init(3);
-      liquidExergy = getLiquidOutStream().getThermoSystem().getExergy(surroundingTemperature, unit);
-    }
-
-    double gasExergy = 0.0;
-    if (thermoSystem.hasPhaseType("gas")) {
-      getGasOutStream().getThermoSystem().init(3);
-      gasExergy = getGasOutStream().getThermoSystem().getExergy(surroundingTemperature, unit);
-    }
-
-    return liquidExergy + gasExergy - exergy;
-  }
-
   /**
    * getFeedStream.
    *

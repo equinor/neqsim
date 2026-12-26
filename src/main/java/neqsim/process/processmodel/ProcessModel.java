@@ -28,6 +28,7 @@ import neqsim.process.dynamics.EventScheduler;
 import neqsim.process.dynamics.IntegratorStrategy;
 import neqsim.process.dynamics.TransientStepTransaction;
 import neqsim.process.dynamics.TransientTransactionCoverage;
+import neqsim.process.equipment.ExergyBalance;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.capacity.EquipmentDesignData;
 import neqsim.process.equipment.heatexchanger.HeatExchanger;
@@ -1668,7 +1669,7 @@ public class ProcessModel implements Runnable, Serializable {
     for (ProcessSystem ps : processes.values()) {
       totalJ += ps.getExergyChange("J");
     }
-    return convertEnergy(totalJ, unit);
+    return ExergyBalance.convertEnergy(totalJ, unit);
   }
 
   /**
@@ -1683,7 +1684,7 @@ public class ProcessModel implements Runnable, Serializable {
     for (ProcessSystem ps : processes.values()) {
       totalJ += ps.getExergyDestruction("J");
     }
-    return convertEnergy(totalJ, unit);
+    return ExergyBalance.convertEnergy(totalJ, unit);
   }
 
   /**
@@ -1759,29 +1760,6 @@ public class ProcessModel implements Runnable, Serializable {
       e.getValue().populateExergyAnalysis(report, e.getValue().getSurroundingTemperature(), e.getKey());
     }
     return report;
-  }
-
-  /**
-   * Convert Joules to the requested energy / power unit.
-   *
-   * @param valueJ value in Joules (treated identically to watts for rate quantities)
-   * @param unit target unit (J, kJ, MJ, W, kW, MW)
-   * @return converted value
-   */
-  private static double convertEnergy(double valueJ, String unit) {
-    if (unit == null) {
-      return valueJ;
-    }
-    if ("J".equals(unit) || "W".equals(unit)) {
-      return valueJ;
-    }
-    if ("kJ".equals(unit) || "kW".equals(unit)) {
-      return valueJ / 1.0e3;
-    }
-    if ("MJ".equals(unit) || "MW".equals(unit)) {
-      return valueJ / 1.0e6;
-    }
-    return valueJ;
   }
 
   /**

@@ -31,7 +31,36 @@ where $\dot{S}_{\text{gen}}$ is the entropy production rate of the unit. This is
 
 Exergy destruction is always non-negative; NeqSim clamps small negative numerical noise to zero.
 
-**Caveat — heaters and coolers.** When the external heat source/sink temperature is not modelled, the default destruction uses only stream-side entropy production. This underestimates irreversibility caused by the finite temperature difference across the heat transfer surface. Model the utility side explicitly (e.g., using a heat exchanger with a utility stream) for a full picture.
+### Heaters and coolers
+
+A heater or cooler has only the process stream. The loss also depends on the temperature $T_m$ of the medium that gives or takes the heat:
+
+$$
+\dot{E}_{\text{destroyed}} \;=\; T_0 \left( \Delta \dot{S} - \frac{\Delta \dot{H}}{T_m} \right)
+$$
+
+$\Delta \dot{H}$ and $\Delta \dot{S}$ are outlet minus inlet of the process stream.
+
+| Case | Medium temperature used |
+|------|-------------------------|
+| Utility supply (and return) temperature is given | The supply temperature, or the logarithmic mean of the two |
+| Cooler, nothing given | $T_0$: the heat goes to the surroundings, and all exergy it carries is lost |
+| Cooler to below $T_0$, nothing given | The outlet temperature of the stream, which gives the lowest loss that is possible |
+| Heater, nothing given | Electric heat |
+
+```java
+heater.setUtilitySupplyTemperature(150.0, "C");
+heater.setUtilityReturnTemperature(110.0, "C");
+double loss = heater.getExergyDestruction("kW", 288.15);
+```
+
+If the given medium can not heat or cool the stream, the result is NaN and a warning is logged. Losses inside a fired heater or in a refrigeration cycle are not included.
+
+### What is not included
+
+- **Units that lose heat to the surroundings, such as pipes.** Their entropy balance does not have the heat, and the loss is too low or zero. The report writes a note when the entropy falls for this reason.
+- **Units without an entropy balance**, such as distillation columns, splitters and tanks. Their destruction is 0. Use the exergy change together with the work and heat of the unit.
+- **Reactions.** Exergy here is physical exergy. The exergy change of a unit is NaN when a reaction changes more than 0.1 % of the feed mass to other components, and the total of the process is then NaN too.
 
 ---
 
@@ -53,22 +82,29 @@ ExergyAnalysisReport report = process.getExergyAnalysis();
 System.out.println(report.toString("kW"));
 ```
 
-The ranked table lists every unit in the flowsheet, sorted by destruction:
+The ranked table lists every unit in the flowsheet, sorted by destruction. This example is 100 t/h rich gas that is throttled from 20 to 15 bara, separated, compressed to 60 bara and cooled to 30 °C. The liquid is heated with electricity, pumped and mixed with the gas:
 
 ```text
-Exergy analysis report (unit: kW)
-==================================================================
-#   Unit name              Type         Destruction   Change
-------------------------------------------------------------------
-1   MainCompressor         Compressor        42.18     -215.30
-2   JT-Valve               ThrottlingValve   18.72        0.00
-3   InterCooler            Cooler             5.31      -87.11
-...
-Total destruction: 66.21 kW
-Total change:     -302.41 kW
+Exergy analysis (T0 = 288.15 K, unit = kW)
+Unit                           Type                 Area                    dE (kW)      Destr (kW)
+----------------------------------------------------------------------------------------------------
+cooler                         Cooler                                     -1466.390        1466.390
+compressor                     Compressor                                  5037.468        1092.177
+valve                          ThrottlingValve                             -797.777         797.777
+heater                         Heater                                        33.891         256.194
+mixer                          Mixer                                        -35.925          35.925
+feed                           Stream                                         0.000           0.000
+separator                      Separator                                      0.000           0.000
+pump                           Pump                                          18.986           0.000
+----------------------------------------------------------------------------------------------------
+TOTAL                                                                      2790.253        3648.463
 ```
 
-Supported units: `J`, `kJ`, `MJ`, `W`, `kW`, `MW`.
+`dE` is the exergy of the outlet streams minus the inlet streams. It is positive for a compressor, which adds exergy, and negative for a cooler.
+
+Supported units: `J`, `kJ`, `MJ`, `W`, `kW`, `MW`. Other units give an error.
+
+A number that can not be calculated is `NaN` (`null` in JSON), and the row has a note that says why (`entry.getNote()`). The total is then also `NaN`, so that it is not mistaken for a full sum.
 
 ---
 
@@ -132,7 +168,7 @@ String json = report.toJson();
 
 | Method | Returns |
 |--------|---------|
-| `getEntries()` | All entries (unit, type, area, change, destruction) |
+| `getEntries()` | All entries (unit, type, area, change, destruction, note) |
 | `getTopDestructionHotspots(int n)` | Top-n entries sorted descending by destruction (`n ≤ 0` returns all) |
 | `getTotalExergyDestruction(String unit)` | Sum of destruction, converted |
 | `getTotalExergyChange(String unit)` | Sum of change, converted |
@@ -151,7 +187,7 @@ double d_kW = unit.getExergyDestruction("kW");
 double d_T0 = unit.getExergyDestruction("kW", 293.15);
 ```
 
-The default implementation uses $T_0 \cdot \dot{S}_{\text{gen}}$ from the equipment's entropy production, clamped at zero.
+The default implementation uses $T_0 \cdot \dot{S}_{\text{gen}}$ from the equipment's entropy production, clamped at zero. Heaters and coolers include the heating or cooling medium, see [above](#heaters-and-coolers).
 
 ---
 
