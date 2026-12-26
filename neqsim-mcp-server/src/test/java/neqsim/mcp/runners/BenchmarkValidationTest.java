@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -278,6 +279,117 @@ class BenchmarkValidationTest {
       JsonObject trust = root.getAsJsonObject("trust");
       assertTrue(trust.has("maturityLevel"), toolName + " trust must have maturityLevel");
       assertTrue(trust.has("description"), toolName + " trust must have description");
+    }
+  }
+
+  /**
+   * Runs {@code crossValidateModels} for a feed, valve and compressor.
+   *
+   * @param fluid fluid part of the process, with single quotes
+   * @param feed extra fields of the feed stream
+   * @param models model names
+   * @param variables compared variables
+   * @return parsed reply
+   */
+  private static JsonObject crossValidate(String fluid, String feed, String models, String variables) {
+    return JsonParser
+        .parseString(CrossValidationRunner.crossValidate(("{'baseProcess':{" + fluid
+            + ",'process':[{'type':'Stream','name':'feed','properties':{'flowRate':[50000.0,'kg/hr']}" + feed + "},"
+            + "{'type':'ThrottlingValve','name':'JT','inlet':'feed','properties':{'outletPressure':[35.0,'bara']}},"
+            + "{'type':'Compressor','name':'K1','inlet':'JT.outlet','properties':{'outletPressure':[105.0,'bara']}}]},"
+            + "'models':[" + models + "],'compareVariables':[" + variables + "]}").replace('\'', '"')))
+        .getAsJsonObject();
+  }
+
+  /** Dry gas of NeqSim-Colab issue 724. */
+  private static final String DRY_GAS = "{'model':'SRK','temperature':303.15,'pressure':70.0,'mixingRule':'classic',"
+      + "'components':{'methane':0.88,'ethane':0.08,'propane':0.04}}";
+
+  /** Temperature after the valve and compressor power. */
+  private static final String JT_AND_POWER = "{'address':'JT.outletTemperature','unit':'C'},{'address':'K1.power','unit':'kW'}";
+
+  /**
+   * Named fluids must change model as a plain fluid does (NeqSim-Colab issue 724).
+   *
+   * @param named whether the fluid is given by name
+   */
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+  void crossValidationChangesEveryFluid(boolean named) {
+    JsonObject reply = crossValidate(named ? "'fluids':{'gas':" + DRY_GAS + "}" : "'fluid':" + DRY_GAS,
+        named ? ",'fluidRef':'gas'" : "", "'SRK','PR'", JT_AND_POWER);
+    JsonArray comparisons = reply.getAsJsonArray("crossComparison");
+    JsonObject temperature = comparisons.get(0).getAsJsonObject();
+    assertEquals(12.35, temperature.getAsJsonObject("values").get("SRK").getAsDouble(), 0.05);
+    assertEquals(11.36, temperature.getAsJsonObject("values").get("PR").getAsDouble(), 0.05);
+    assertEquals(0.99, temperature.get("spreadK").getAsDouble(), 0.05);
+    assertEquals(1992.0, comparisons.get(1).getAsJsonObject().getAsJsonObject("values").get("PR").getAsDouble(), 5.0);
+    assertTrue(reply.getAsJsonObject("riskAssessment").get("overallRisk").getAsString().startsWith("LOW"));
+    assertEquals("passed", reply.getAsJsonObject("qualityGate").get("verdict").getAsString());
+  }
+
+  /** A comparison without different models or without values must not be called low risk. */
+  @Test
+  void crossValidationWithoutAComparisonIsNotAssessed() {
+    JsonObject misspelled = crossValidate("'fluid':" + DRY_GAS, "", "'SRK','PR'",
+        "{'address':'JT.outletTemprature','unit':'C'}");
+    JsonObject equal = crossValidate("'fluid':" + DRY_GAS, "", "'SRK','srk'", JT_AND_POWER);
+    JsonObject empty = crossValidate("'fluid':" + DRY_GAS, "", "'SRK','PR'", "");
+    for (JsonObject reply : new JsonObject[] {misspelled, equal, empty}) {
+      String risk = reply.getAsJsonObject("riskAssessment").get("overallRisk").getAsString();
+      assertTrue(risk.startsWith("NOT ASSESSED"), risk);
+    }
+    assertEquals("warning", misspelled.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    JsonObject deck = crossValidate("'fluid':{'e300FilePath':'fluid.e300','temperature':300,'pressure':70}", "",
+        "'SRK','PR'", JT_AND_POWER);
+    assertTrue(deck.toString().contains("which decides the equation of state"), deck::toString);
+    assertEquals(2, deck.getAsJsonObject("riskAssessment").get("failedModels").getAsInt());
+    JsonObject unknown = crossValidate("'fluid':" + DRY_GAS, "", "'SRK','PR','XYZ'", JT_AND_POWER);
+    assertTrue(unknown.getAsJsonObject("riskAssessment").get("overallRisk").getAsString().startsWith("LOW"));
+    assertTrue(unknown.getAsJsonArray("warnings").toString().contains("XYZ"));
+  }
+
+  /** CPA must not inherit the mixing rule of SRK: 773 ppm water in the gas, 958 with the wrong rule. */
+  @Test
+  void crossValidationUsesTheRuleOfEachModel() {
+    JsonObject reply = crossValidate(
+        "'fluid':{'model':'SRK','temperature':303.15,'pressure':70.0,'mixingRule':'classic',"
+            + "'multiPhaseCheck':true,'components':{'methane':0.90,'ethane':0.05,'water':0.05}}",
+        "", "'SRK','CPA'", "{'address':'JT.outletTemperature','unit':'K'}");
+    JsonObject cpa = reply.getAsJsonArray("modelResults").get(1).getAsJsonObject();
+    JsonObject srk = reply.getAsJsonArray("modelResults").get(0).getAsJsonObject();
+    assertTrue(cpa.get("equationOfStateUsed").getAsString().contains("CPA"), cpa::toString);
+    assertTrue(!cpa.get("mixingRuleUsed").equals(srk.get("mixingRuleUsed")), reply::toString);
+  }
+
+  /**
+   * GERG-2008 must not be used for components it does not have without telling (NeqSim-Colab issue 750).
+   *
+   * @param components composition
+   * @param verdict expected verdict, or refused
+   * @param named component that the message must name
+   */
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource(delimiter = ';', quoteCharacter = '`', value = {
+      "'benzene':1.0; refused; benzene", "'COS':1.0; refused; COS", "'methane':0.98,'methanol':0.02; refused; methanol",
+      "'methane':0.999,'benzene':0.001; warning; benzene", "'methane':0.9,'ethane':0.1; passed;"})
+  void gergWarnsAboutComponentsItDoesNotHave(String components, String verdict, String named) {
+    String fluid = components.replace('\'', '"');
+    String common = "{\"model\":\"GERG2008\",\"components\":{" + fluid
+        + "},\"temperature\":{\"value\":25,\"unit\":\"C\"}," + "\"pressure\":{\"value\":10,\"unit\":\"bara\"}";
+    for (String text : new String[] {FlashRunner.run(common + "}"), PipelineRunner.run(common
+        + ",\"flowRate\":{\"value\":1000,\"unit\":\"kg/hr\"}," + "\"pipe\":{\"diameter_m\":0.2,\"length_m\":100}}")}) {
+      JsonObject reply = JsonParser.parseString(text).getAsJsonObject();
+      if ("refused".equals(verdict)) {
+        assertEquals("error", reply.get("status").getAsString(), text);
+      } else {
+        assertEquals("success", reply.get("status").getAsString(), text);
+        assertEquals("warning".equals(verdict),
+            reply.has("warnings") && reply.get("warnings").toString().contains("GERG"), text);
+      }
+      if (named != null) {
+        assertTrue(text.contains("does not have " + named), text);
+      }
     }
   }
 }

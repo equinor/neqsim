@@ -11,6 +11,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.ResultProvenance;
 import neqsim.process.equipment.watertreatment.ChemicalDoseLagModel;
 import neqsim.process.equipment.watertreatment.DemulsifierDoseResponseModel;
@@ -163,6 +164,11 @@ public class FlowAssuranceRunner {
             data);
       }
 
+      if (input.has("modelWarnings")) {
+        JsonArray notes = input.getAsJsonArray("modelWarnings");
+        result.add("warnings", notes);
+        result.add("qualityGate", ApiEnvelope.qualityGate("warning", notes.get(0).getAsString(), true));
+      }
       ResultProvenance provenance = new ResultProvenance();
       provenance.setCalculationType("flow assurance: " + analysis);
       boolean converged = !"waterPhaseBoundaries".equals(analysis) || data.get("complete").getAsBoolean();
@@ -939,6 +945,13 @@ public class FlowAssuranceRunner {
     }
     if (hydrateMap && (!Double.isFinite(fluid.getTotalNumberOfMoles()) || fluid.getTotalNumberOfMoles() <= 0.0)) {
       throw new IllegalArgumentException("hydrateRiskMap requires a finite, positive total number of moles.");
+    }
+    for (String warning : FlashRunner.modelWarnings(fluid)) {
+      JsonArray notes = input.has("modelWarnings") ? input.getAsJsonArray("modelWarnings") : new JsonArray();
+      if (!notes.contains(new com.google.gson.JsonPrimitive(warning))) {
+        notes.add(warning);
+      }
+      input.add("modelWarnings", notes);
     }
     String mixingRule = FluidDefaults.resolveMixingRule(input, model);
     fluid.setMixingRule(mixingRule);

@@ -178,11 +178,13 @@ public class PVTRunner {
 
     // --- Create fluid ---
     SystemInterface fluid;
+    List<String> warnings = new ArrayList<>();
     try {
       fluid = createFluid(model, temperatureK, pressureBara);
       for (Map.Entry<String, Double> comp : components.entrySet()) {
         fluid.addComponent(comp.getKey(), comp.getValue());
       }
+      warnings.addAll(FlashRunner.modelWarnings(fluid));
       fluid.setMixingRule(mixingRule);
       fluid.setMultiPhaseCheck(!"swellingTest".equals(experiment));
     } catch (Exception e) {
@@ -198,7 +200,7 @@ public class PVTRunner {
       result.addProperty("experiment", experiment);
 
       JsonObject data;
-      List<String> warnings = new ArrayList<>();
+      int modelWarnings = warnings.size();
       switch (experiment) {
       case "CME":
         data = runCME(fluid, temperatureK, pressures, warnings);
@@ -248,7 +250,7 @@ public class PVTRunner {
       provenance.setThermodynamicModel(model);
       provenance.setMixingRule(mixingRule);
       provenance.setCalculationType("PVT " + experiment);
-      provenance.setConverged(warnings.isEmpty());
+      provenance.setConverged(warnings.size() == modelWarnings);
       provenance.setComputationTimeMs(System.currentTimeMillis() - startTime);
       provenance.setBenchmarkTrustLevel(BenchmarkTrust.getMaturityLevel("runPVT"));
       provenance.addValidationPassed("pvt_experiment_completed");
