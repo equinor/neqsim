@@ -150,8 +150,8 @@ public class ReliefLoadPhaseTest {
     assertTrue(size(tube).getRequiredAreaIn2() > 0.0);
 
     ReliefScenario leak = new CheckValveLeakRelief().setNominalDiameterInch(12.0).setUpstreamPressureBara(100.0)
-        .setUpstreamTemperatureC(20.0).setDownstreamPressureBara(20.0)
-        .setFluid(fluid(20.0, 100.0, "n-heptane", 1.0)).calculate();
+        .setUpstreamTemperatureC(20.0).setDownstreamPressureBara(20.0).setFluid(fluid(20.0, 100.0, "n-heptane", 1.0))
+        .calculate();
     assertEquals(ReliefPhase.LIQUID, leak.getPhase());
     double leakArea = 0.01 * Math.PI / 4.0 * Math.pow(12.0 * 0.0254, 2);
     // Density of heptane at 20 C and 100 bara is about 693 kg/m3.

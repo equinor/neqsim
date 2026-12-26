@@ -10,11 +10,11 @@ import neqsim.thermo.system.SystemInterface;
  * 521 section 4.4.13 using the API 521 Table 4 wetted-surface heat-input correlation.
  *
  * <p>
- * The fire heat absorption is obtained from {@link ReliefValveSizing#calculateAPI521FireHeatInput(double, boolean,
- * boolean)} as Q = C1 &times; F &times; A<sub>ws</sub><sup>0.82</sup>, where C1 is 21000 BTU/hr&middot;ft<sup>2</sup>
- * with adequate drainage and prompt firefighting and 34500 BTU/hr&middot;ft<sup>2</sup> without. The relief rate is the
- * vapour generation rate Q / h<sub>vap</sub>, where h<sub>vap</sub> is the latent heat of vaporization at the relieving
- * pressure.
+ * The fire heat absorption is obtained from
+ * {@link ReliefValveSizing#calculateAPI521FireHeatInput(double, boolean, boolean)} as Q = C1 &times; F &times;
+ * A<sub>ws</sub><sup>0.82</sup>, where C1 is 21000 BTU/hr&middot;ft<sup>2</sup> with adequate drainage and prompt
+ * firefighting and 34500 BTU/hr&middot;ft<sup>2</sup> without. The relief rate is the vapour generation rate Q /
+ * h<sub>vap</sub>, where h<sub>vap</sub> is the latent heat of vaporization at the relieving pressure.
  * </p>
  *
  * <p>
