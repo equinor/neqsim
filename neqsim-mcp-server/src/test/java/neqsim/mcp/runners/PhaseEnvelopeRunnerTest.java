@@ -124,4 +124,24 @@ class PhaseEnvelopeRunnerTest {
     JsonObject obj = JsonParser.parseString(result).getAsJsonObject();
     assertTrue("error".equals(obj.get("status").getAsString()));
   }
+
+  /** Hydrogen opens the bubble line: the points are returned with a warning. */
+  @org.junit.jupiter.api.Test
+  void hydrogenGivesPointsWithAWarning() {
+    com.google.gson.JsonObject result = com.google.gson.JsonParser
+        .parseString(PhaseEnvelopeRunner.run("{\"model\":\"SRK\",\"components\":{\"hydrogen\":0.001,"
+            + "\"methane\":0.899,\"ethane\":0.06,\"propane\":0.03,\"n-butane\":0.01}}"))
+        .getAsJsonObject();
+
+    org.junit.jupiter.api.Assertions.assertEquals("success", result.get("status").getAsString());
+    org.junit.jupiter.api.Assertions.assertEquals("warning",
+        result.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    org.junit.jupiter.api.Assertions
+        .assertTrue(result.getAsJsonArray("warnings").get(0).getAsString().contains("does not close"));
+    com.google.gson.JsonObject points = result.getAsJsonObject("criticalPoints");
+    org.junit.jupiter.api.Assertions.assertEquals(248.5,
+        points.getAsJsonObject("cricondentherm").get("temperature_K").getAsDouble(), 0.2);
+    org.junit.jupiter.api.Assertions.assertEquals(77.1,
+        points.getAsJsonObject("cricondenbar").get("pressure_bara").getAsDouble(), 0.3);
+  }
 }

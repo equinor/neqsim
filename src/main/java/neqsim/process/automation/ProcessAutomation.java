@@ -3809,7 +3809,7 @@ public class ProcessAutomation {
       ops.calcPTphaseEnvelope();
       double[] ccb = ops.getOperation().get("cricondenbar");
       double[] cct = ops.getOperation().get("cricondentherm");
-      if (ccb != null && ccb.length > 1) {
+      if (ccb != null && ccb.length > 1 && Double.isFinite(ccb[1])) {
         root.addProperty("cricondenbar_bara", ccb[1]);
       }
       if (cct != null && cct.length > 0) {

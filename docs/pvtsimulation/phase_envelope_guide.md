@@ -97,6 +97,14 @@ diagnostics after this exception. A partially traced envelope
 can still contain valid points: inspect its segments and `isEnvelopeClosed()`
 before treating it as a complete boundary. This method counts finite points,
 not segment separators, and is not proof that two restarted branches meet.
+
+**Hydrogen, helium and neon.** With one of these gases the bubble line turns up at low temperature and does not
+close. That is not an error: the trace is cut when the rising line passes 100 K
+(`PTPhaseEnvelopeMichelsen.setMinOpenLineTemperature`) or the pressure limit, `isBubbleLineOpen()` is true,
+`isEnvelopeClosed()` is false, and `getOpenBubbleLineTemperature()` tells where it was cut. The cricondentherm is
+complete. The cricondenbar is the highest pressure before the line turns up, so there are two phases above it at low
+temperature. It is `NaN` when the line rises all the way from the critical point, for example with 20 % hydrogen.
+
 The opposite-side restart is traced independently: its temperature can exceed
 the last temperature on the failed branch without indicating that the branches
 have met. The critical point is interpolated between accepted envelope points
