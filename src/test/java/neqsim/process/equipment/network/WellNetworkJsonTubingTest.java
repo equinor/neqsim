@@ -162,4 +162,46 @@ class WellNetworkJsonTubingTest {
     noLiftGas.remove("liftGas");
     assertTrue(WellNetworkJsonSolver.solve(noLiftGas.toString()).contains("needs a top-level liftGas"));
   }
+
+  /**
+   * NeqSim-Colab issue 676: gas well with tubing and a line. The hand values are a stepwise calculation with CoolProp
+   * density and viscosity and the Haaland friction factor.
+   */
+  @Test
+  void gasWellRateFollowsTheSinkPressure() {
+    double[][] cases = {{60.0, 19.55}, {30.0, 20.20}, {20.0, 20.32}, {15.0, 20.36}, {10.0, 20.39}, {5.0, 20.41}};
+    for (String model : new String[] {"SIMPLIFIED", "BEGGS_BRILL"}) {
+      double last = 0.0;
+      for (double[] row : cases) {
+        JsonObject result = solve(JsonParser
+            .parseString("{'fluid':{'temperature_C':60,'pressure_bara':200," + "'components':{'methane':1.0}},'nodes':["
+                + "{'name':'R','type':'source','pressure_bara':250,'temperature_C':60},"
+                + "{'name':'BH','type':'junction','elevation_m':-2500,'temperature_C':60},"
+                + "{'name':'WH','type':'junction','elevation_m':0,'temperature_C':60},"
+                + "{'name':'S','type':'sink','temperature_C':60,'pressure_bara':" + row[0] + "}],'elements':["
+                + "{'name':'ipr','type':'wellIPR','from':'R','to':'BH','productivityIndex_kg_s_bar':1},"
+                + "{'name':'tub','type':'tubing','from':'BH','to':'WH','length_m':2500,'diameter_m':0.1,'model':'"
+                + model + "'},{'name':'line','type':'pipe','from':'WH','to':'S','length_m':3000,'diameter_m':0.2}]}")
+            .getAsJsonObject());
+        double rate = element(result, "ipr").get("flow_kg_s").getAsDouble();
+        assertEquals(row[1], rate, 0.05 * row[1], model + " at " + row[0] + " bara");
+        assertTrue(rate > last, model + " at " + row[0] + " bara");
+        assertEquals("TUBING_" + model, element(result, "tub").get("status").getAsString());
+        assertEquals("BEGGS_BRILL", element(result, "line").get("status").getAsString());
+        last = rate;
+      }
+    }
+  }
+
+  /** The default tubing model warns when it has gas and liquid together, and not for dry gas. */
+  @Test
+  void simplifiedTubingWarnsAboutSlip() {
+    // Gas comes out of this oil in the tubing.
+    JsonObject oil = oilWell("");
+    oil.getAsJsonObject("fluid").getAsJsonObject("components").addProperty("methane", 0.3);
+    JsonObject wet = solve(oil);
+    assertTrue(wet.getAsJsonArray("warnings").toString().contains("no slip between them"), wet.toString());
+    JsonObject dry = solve(gasWell(",'length_m':2500,'diameter_m':0.1"));
+    assertTrue(!dry.getAsJsonArray("warnings").toString().contains("no slip"), dry.toString());
+  }
 }

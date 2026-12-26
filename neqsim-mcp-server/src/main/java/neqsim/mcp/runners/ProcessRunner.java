@@ -152,8 +152,16 @@ public class ProcessRunner {
               .parseString(neqsim.process.equipment.network.WellNetworkJsonSolver.solve(resolvedTrim))
               .getAsJsonObject();
           boolean ok = "success".equals(report.get("status").getAsString());
-          ApiEnvelope.applyStandardFields(report, "runProcess", null, null, ApiEnvelope
-              .qualityGate(ok ? "passed" : "failed", ok ? "Network converged" : "Network solve failed", true));
+          boolean fallback = false;
+          if (ok) {
+            for (com.google.gson.JsonElement element : report.getAsJsonArray("elements")) {
+              fallback = fallback || element.getAsJsonObject().has("fallbackReason");
+            }
+          }
+          ApiEnvelope.applyStandardFields(report, "runProcess", null, null,
+              fallback ? ApiEnvelope.qualityGate("warning", "An element did not use its selected hydraulic model", true)
+                  : ApiEnvelope.qualityGate(ok ? "passed" : "failed", ok ? "Network converged" : "Network solve failed",
+                      true));
           return GSON.toJson(report);
         }
       } catch (RuntimeException ex) {
