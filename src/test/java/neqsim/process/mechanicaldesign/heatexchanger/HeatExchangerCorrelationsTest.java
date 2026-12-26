@@ -80,6 +80,9 @@ public class HeatExchangerCorrelationsTest {
   void testShahAverageHTC() {
     double hLo = 3000.0;
     double hAvg = ShahCondensation.calcAverageHTC(hLo, 0.1, 0.9, 0.1, 20);
+    assertEquals(ShahCondensation.calcLocalHTC(hLo, 0.5, 0.1),
+        ShahCondensation.calcAverageHTC(hLo, 0.1, 0.51, 0.49, 20), 1e-3 * hAvg,
+        "the average over a short range is the local value");
     assertTrue(hAvg > 0, "Average HTC must be positive");
 
     // Average should be between the min and max local values

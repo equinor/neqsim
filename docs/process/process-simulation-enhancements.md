@@ -46,8 +46,29 @@ following the API 661 framework.
 |-------------|---------|-----------|
 | Briggs-Young | Air-side HTC for finned tubes | Chem. Eng. Prog. Symp. Ser. 59(41), 1963 |
 | Schmidt | Annular fin efficiency | VDI Heat Atlas method |
+| Gnielinski | Tube-side HTC, one phase | Int. Chem. Eng. 16(2), 1976 |
+| Shah, Bell-Ghaly | Tube-side HTC when liquid forms | Int. J. Heat Mass Transfer 22, 1979; AIChE Symp. Ser. 69, 1973 |
 | Robinson-Briggs | Air-side pressure drop | Empirical for staggered finned banks |
 | LMTD cross-flow | Mean temperature difference | TEMA standards |
+
+### Heat transfer inside the tubes
+
+The coefficient inside the tubes is calculated from flow, fluid properties and tube geometry. The fluid is distributed
+over all tubes in one pass (`setNumberOfTubePasses`).
+
+| Case | Method |
+|------|--------|
+| One phase | Gnielinski, average of inlet and outlet |
+| Liquid forms | Shah condensation, with the gas resistance from Bell and Ghaly |
+| `setProcessSideHTC` is used | The given value, for the inside area of the tubes |
+
+`getProcessSideHTCSource()` tells which one was used. `getOverallU()`, `getRequiredArea()` and `getInstalledArea()` are
+for the outside area of the bare tubes. The default geometry is one bay, so compare the two areas and set the geometry
+before you use the fan power or the face velocity.
+
+The process must be warmer than the air at both ends. If not, the required area is NaN, `getInfeasibilityReason()` tells
+why, and `runProcess` fails the quality gate. Relative humidity and fan efficiency are fractions; other values are
+refused.
 
 ### Java Example
 

@@ -100,9 +100,14 @@ public class FiredHeater extends Heater {
   /**
    * Sets the thermal efficiency of the fired heater.
    *
-   * @param efficiency thermal efficiency as fraction (0.0 to 1.0)
+   * @param efficiency thermal efficiency as fraction, above 0 and up to 1
+   * @throws IllegalArgumentException if the value is not above 0 and up to 1
    */
   public void setThermalEfficiency(double efficiency) {
+    if (!(efficiency > 0.0 && efficiency <= 1.0)) {
+      throw new IllegalArgumentException(
+          "Thermal efficiency must be a fraction above 0 and up to 1, was " + efficiency);
+    }
     this.thermalEfficiency = efficiency;
   }
 
