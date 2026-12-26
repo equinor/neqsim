@@ -32,7 +32,7 @@ import java.util.Map;
  *
  * <h2>Refitted ion-water parameters of the short-range form</h2>
  * <p>
- * The thesis parameters belong to the Huron-Vidal/NRTL form of e-CPA. NeqSim's default form uses them in the
+ * The thesis parameters belong to the Huron-Vidal/NRTL form of e-CPA. NeqSim's short-range form uses them in the
  * short-range term {@code F = W / (nT T (1 - η))}, and with the thermodynamically consistent amount derivatives of that
  * term they do not reproduce activity data. The parameters of Na+, K+, Ca2+ and Mg2+ were therefore refitted on
  * 2026-11-29, with Cl- kept at its thesis value: u⁰ at 298.15 K and uᵀ at 323.15 K, each by least squares on the
@@ -55,8 +55,8 @@ import java.util.Map;
  * the activity coefficients of mixed NaCl-KCl at 3 mol/kg. The reference is the PHREEQC pitzer.dat catalogue in
  * {@code PitzerParameterDatasets}. Average absolute deviations at 298.15 K, single salt and mixtures with NaCl: KCl 2.5
  * % in γ± and 0.6 % in φ, 2.2 % and 1.9 %; CaCl2 3.1 % and 2.2 %, 1.6 % and 1.7 %; MgCl2 3.7 % and 2.4 %, 1.6 % and 1.9
- * %. Density was not part of the fit for these three ions, because the repository holds no density reference for their
- * salts; their diameters are effective values.
+ * %. Density was not part of the fit for these three ions, so their default diameters are effective values. The
+ * optional density fit is documented separately.
  * </p>
  *
  * <h2>Born Radius Correlations (Maribo-Mogensen Table 6.6)</h2>
@@ -113,6 +113,11 @@ public final class IonParametersMM {
 
   /** Ion parameters of the Huron-Vidal form of e-CPA, by ion name. */
   private static final Map<String, HuronVidalIonData> HURON_VIDAL_DATA = new HashMap<String, HuronVidalIonData>();
+
+  /** Experimental joint fit of aqueous CaCl2 density and Pitzer activities. */
+  private static final HuronVidalIonData DENSITY_CA = new HuronVidalIonData(2.6616, 1.73, -5480.8, 2668.7, 1307.5);
+  /** Experimental joint fit of aqueous MgCl2 density and Pitzer activities. */
+  private static final HuronVidalIonData DENSITY_MG = new HuronVidalIonData(2.4967, 1.46, -8240.8, 2668.7, -7068.4);
 
   /** Map of (ion + solvent) key to solvent-specific interaction parameters. */
   private static final Map<String, SolventInteractionData> SOLVENT_SPECIFIC_DATA = new HashMap<String, SolventInteractionData>();
@@ -270,6 +275,27 @@ public final class IonParametersMM {
    */
   public static HuronVidalIonData getHuronVidalIonData(String ionName) {
     return HURON_VIDAL_DATA.get(ionName);
+  }
+
+  /**
+   * Selects the optional joint fit for divalent chlorides without modifying the shared parameter table. The diameter,
+   * reference energy and amplitude replace the activity-only fit for Ca and Mg. The Born radius and characteristic
+   * temperature remain fixed. See docs/thermo/electrolyte_cpa_mm.md for data, objective and transfer limits.
+   *
+   * @param ionName ion name or database alias
+   * @param densityFit true to use the joint activity and density calibration
+   * @return immutable parameters or null for an unsupported ion
+   */
+  public static HuronVidalIonData getHuronVidalIonData(String ionName, boolean densityFit) {
+    if (densityFit) {
+      if ("Ca++".equals(ionName) || "Ca2+".equals(ionName)) {
+        return DENSITY_CA;
+      }
+      if ("Mg++".equals(ionName) || "Mg2+".equals(ionName)) {
+        return DENSITY_MG;
+      }
+    }
+    return getHuronVidalIonData(ionName);
   }
 
   /**

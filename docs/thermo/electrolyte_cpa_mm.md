@@ -8,7 +8,7 @@ keywords: "electrolyte CPA, e-CPA, CPA-MM, SystemElectrolyteCPAMM, Debye-Hückel
 interaction. It handles brine in equilibrium with gas, oil, MEG and gas hydrate, and a calculation
 is 3 to 12 times faster than with `SystemElectrolyteCPAstatoil`.
 
-All numbers on this page were calculated with NeqSim on 2026-11-29 unless a source is given.
+The original benchmarks date from 2026-11-29. The joint density fit and screening comparison below use the 2026-12-26 assessment.
 
 ## When to use it
 
@@ -77,7 +77,7 @@ $$A^{res} = A^{SRK} + A^{assoc} + A^{DH} + A^{Born} + A^{ion-solvent}$$
 | Term | Form |
 |---|---|
 | SRK and association | as `SystemSrkCPAs`: simplified radial distribution function $g = 1/(1 - 1.9\eta)$, the CPA parameters of the NeqSim database, mixing rule 10 |
-| Debye-Hückel | extended form with the charge-weighted mean ion diameter (`DebyeHuckelDerivativeState`) |
+| Debye-Hückel | extended form with a charge-squared weighted mean diameter by default or individual ion diameters (`DebyeHuckelDerivativeState`) |
 | Born | ion solvation with the solvent permittivity and one Born radius per ion |
 | Ion-solvent | one of two forms, below |
 
@@ -114,12 +114,37 @@ hydrocarbons have no fitted interaction with the ions.
 
 ### Differences from the published e-CPA
 
-The Huron-Vidal form follows Olsen et al. (2023) except in three places:
+Three choices matter when comparing to [Olsen et al. (2023)](https://doi.org/10.1016/j.fluid.2023.113804).
 
-- The Debye-Hückel term uses the mean ion diameter. The publication uses each ion diameter.
+- The default uses the mean ion diameter. The individual-diameter option evaluates each ion separately.
 - The permittivity is that of the solvent at the temperature. The publication's other parameter
   sets use a permittivity that falls with salt concentration, with a matching Born term.
 - Ion pairing is not modelled.
+
+### Individual ion screening
+
+Call `fluid.setIonSpecificDebyeHuckel(true)` before initialization to evaluate the charging
+function at each ion diameter. With $X=\sum_i n_i z_i^2$, $w_i=n_i z_i^2/X$ and
+$\tau(x)=3[\ln(1+x)-x+x^2/2]/x^3$, the extensive reduced contribution is
+
+$$
+F_{DH}=-\frac{V\kappa^3}{12\pi N_A}\sum_i w_i\tau(\kappa\sigma_i).
+$$
+
+The default replaces the sum by $\tau(\kappa\sum_i w_i\sigma_i)$. Both use the same
+dilute limit and the same negative sign as [Maribo-Mogensen (2014), Eqs. 4.16–4.17](https://orbit.dtu.dk/en/publications/development-of-an-electrolyte-cpa-equationof-state-for-applicatio/).
+The sign printed in Olsen et al. (2023), Eq. 7 differs from the charging derivation. NeqSim uses
+$F=A/(RT)$ with total volume in cubic metres inside the screening calculation. Pressure, amount
+derivatives (including the derivatives of the weights) and reference phases use the same selection.
+The diameter option adds no fitted parameter. Keep it separate from the joint fit below, which
+uses the original screening. In 14 NaCl measurements at 298.15 K, individual screening reduced
+osmotic coefficient AARD from 1.68% to 1.33%. The 13 tabulated mean activity coefficients worsened
+from 1.93% to 3.64%.
+
+The Born and Debye-Hückel terms share the solvent permittivity and its amount and temperature
+derivatives for all five rules. For the binary Oster rule the signed permittivity contrast uses
+water first and otherwise lexical component order. This preserves the water-first convention
+when a feed is reordered. Other solvent counts use the existing volume-average fallback.
 
 ### Reactive qualification diagnostic
 
@@ -216,6 +241,62 @@ pitzer.dat catalogue (`PitzerParameterDatasets`). $T_\alpha$ = 2668.7 K for all 
 A fit to single KCl alone reproduced KCl to 0.5 % but gave up to 16 % in the activity coefficients
 of NaCl-KCl mixtures at 3 mol/kg, so mixtures are part of each fit.
 
+### Joint divalent chloride fit, opt-in
+
+For a homogeneous chloride brine when density is important, choose the fit explicitly.
+Automatic selection remains unchanged. Both pinned Huron-Vidal settings reject unsupported ions.
+
+```java
+SystemElectrolyteCPAMM fluid = new SystemElectrolyteCPAMM(298.15, 1.01);
+fluid.setIonSolventModel(PhaseElectrolyteCPAMM.IonSolventModel.HURON_VIDAL_DENSITY);
+fluid.addComponent("water", 1.0 / 0.01801528);
+fluid.addComponent("Na+", 1.2439);
+fluid.addComponent("Mg++", 2.7076);
+fluid.addComponent("Cl-", 1.2439 + 2 * 2.7076);
+fluid.setMixingRule(10);
+fluid.setForceSinglePhase(PhaseType.AQUEOUS);
+fluid.init(3);
+double rho = fluid.getPhase(0).getDensity(); // 1210.06 kg/m3
+```
+
+Following the density objective of [Olsen et al. (2021)](https://doi.org/10.1016/j.fluid.2021.113167),
+the fit adjusts the same three existing Huron-Vidal parameters per divalent cation. It retains
+the ion-specific structure of [Schlaikjer et al. (2018)](https://doi.org/10.1016/j.fluid.2017.12.008).
+These are NeqSim fits. The diameter also sets $b_i=N_A\pi\sigma_i^3/6$. There is no volume shift.
+The Born radii, $T_\alpha$, Na+, K+ and Cl- are unchanged.
+
+| Ion | $\sigma$ [Å] | $U_{ref}/R$ [K] | $\alpha$ [K] |
+|---|---:|---:|---:|
+| Ca2+ | 2.6616 | -5480.8 | 1307.5 |
+| Mg2+ | 2.4967 | -8240.8 | -7068.4 |
+
+For each cation, minimize the sum of squared log ratios of calculated to target properties.
+Multiply each log density residual by 8 before squaring. The density targets at 3 mol/kg
+from [Al Ghafri et al.](https://trc.nist.gov/ThermoML/10.1021/je2013704.html) are 1225.07 and
+1212.47 kg/m³ for CaCl2 at 10.5 bar and 1194.98 and 1185.53 kg/m³ for MgCl2 at 11 bar, at
+298.12 K and 323.07 K respectively. The other targets are NeqSim PHREEQC Pitzer osmotic
+coefficients and mean activities at 298.15 and 323.15 K and 1.01325 bar. Single chloride
+molalities are 0.1, 0.25, 0.5, 1, 1.5, 2, 3 and 4. Mixed (NaCl, divalent chloride) molalities
+are (0.5, 0.5), (1, 0.25), (1, 1) and (2, 0.5), with both mean activity coefficients included.
+The Pitzer values are model targets. Experimental comparisons follow.
+
+| Quantity and source | Rows | Default AARD | Joint fit AARD |
+|---|---:|---:|---:|
+| [Qiblawey and Abu-Jdayil](https://trc.nist.gov/ThermoML/10.1021/je100111w.html), NaCl + MgCl2 density | 250 | 2.11% | 0.32% |
+| [Zezin et al.](https://trc.nist.gov/ThermoML/10.1021/je500371u.html), density minus pure-water density at the same T and P | 1339 | 28.26% | 5.14% |
+| Al Ghafri et al., CaCl2 and MgCl2 excluding the four targets | 397 | 7.66% | 1.25% |
+| [El Guendouzi et al.](https://doi.org/10.1006/jcht.2000.0815), single CaCl2 and MgCl2 osmotic coefficient at or below 2 mol/kg | 12 | 2.44% | 5.64% |
+| Same source, above 2 mol/kg | 14 | 21.18% | 6.59% |
+| [Robinson and Bower](https://doi.org/10.6028/jres.070A.026), mixed CaCl2 + MgCl2 osmotic coefficient | 9 | 3.57% | 5.47% |
+| [Toner and Catling](https://trc.nist.gov/ThermoML/10.1021/acs.jced.6b00812.html), CaCl2 and MgCl2 heat capacity at 278–298 K | 60 | 15.57% | 18.57% |
+
+AARD is the arithmetic mean of absolute relative errors times 100. The first two studies were
+excluded from fit development. The other Al Ghafri rows are a within-study check. Keep the
+original fit for dilute activity work. Neither fit establishes reactive, caloric, scaling or solid
+equilibrium accuracy.
+
+### Short-range parameters
+
 **Short-range form.** The thesis ion-water energies do not reproduce activity data in this form.
 Those of Na+, K+, Ca2+ and Mg2+ were refitted on 2026-11-29 with Cl- kept at its thesis value.
 All other ions, sulfate and bromide included, keep thesis or estimated values and have not been
@@ -240,6 +321,59 @@ and the vapour pressure was 12 to 15 % low at every temperature.
 |---|---|---|---|---|---|---|---|
 | Vapour pressure | +2.3 % | +0.4 % | -0.4 % | -1.2 % | -1.2 % | -0.4 % | +0.5 % |
 | Liquid density | +1.9 % | +0.8 % | +0.2 % | -0.7 % | -0.9 % | -1.2 % | -1.0 % |
+
+### Liquid heat capacity with the caloric water alpha
+
+For liquid chloride heat capacities near ambient temperature, select the existing
+[CPA water calibration](cpa_water_caloric.md) before flashing the brine.
+
+```java
+SystemElectrolyteCPAMM brine = new SystemElectrolyteCPAMM(298.15, 1.0);
+brine.setUseCaloricWaterAlpha(true);
+brine.addComponent("water", 1.0 / 0.01801528);
+brine.addComponent("K+", 0.53);
+brine.addComponent("Cl-", 0.53);
+brine.setMixingRule(10);
+new ThermodynamicOperations(brine).TPflash();
+brine.initProperties();
+double cpMass = brine.getPhase("aqueous").getCp("J/kgK");
+```
+
+The switch changes the water attraction in the Helmholtz energy. This affects fugacity,
+entropy, enthalpy and heat capacity. The SRK attraction for every other species and the
+ion parameters are unchanged. The same water function enters pure-solvent and
+infinite-dilution references. Check the selection with `isUsingCaloricWaterAlpha()`.
+Use `setUseCaloricWaterAlpha(false)` to restore the default. Reflash after switching.
+
+The five coefficients were fitted to **pure water** at 278.15–333.15 K near 1 bar.
+At 298.15 K and 1 bar CPA-MM gives 3651.5 and 4181.6 J/(kg K) with the default and
+caloric alpha, respectively. IAPWS-IF97 gives 4181.9 J/(kg K) at this calibration condition.
+
+[Toner and Catling](https://trc.nist.gov/ThermoML/10.1021/acs.jced.6b00812.html)
+measured chloride solutions at 1 bar. The table reports mean absolute relative
+errors in solution heat capacity at 278.15, 288.15 and 298.15 K. Divide extensive
+phase heat capacity by moles of water plus moles of neutral salt formula units to
+compare with the experimental molar basis. The ion-count molar basis differs.
+
+| Brine | mol/kg water | Rows | Default | Caloric | Joint fit | Joint fit with caloric |
+|---|---:|---:|---:|---:|---:|---:|
+| KCl | 0.53–4.62 | 30 | 15.44% | 1.03% | 15.44% | 1.03% |
+| CaCl2 | 0.49–6.39 | 30 | 17.30% | 4.54% | 20.25% | 5.93% |
+| MgCl2 | 0.58–5.63 | 30 | 13.83% | 2.75% | 16.90% | 2.62% |
+| All three series | 0.49–6.39 | 90 | 15.52% | 2.77% | 17.53% | 3.19% |
+
+All 90 absolute errors decreased for each ion parameter set. With the original ions,
+52 of 90 predictions fall within the reported expanded uncertainties. The largest
+remaining error is 14.57% at 6.39 mol/kg CaCl2 and 298.15 K. Subtracting the pure-water
+contribution on each side gives an apparent molar salt heat capacity mean absolute error
+of 44.47 versus 44.65 J/(mol K). The improvement comes mainly from the water contribution.
+
+**Limits.** There is no temperature cutoff. Treat extrapolations with caution. On the
+63 MgCl2 measurements below 273.15 K the error increases from 15.76% to 23.95% with
+the original ions. These calculations use the liquid branch without testing ice or salt
+stability. On the 18 four-salt CO2 solubilities in
+[Mousavi et al., Table A24](https://doi.org/10.1002/ghg.2298) the corresponding errors
+are 61.32% and 60.86%. Use separate evidence for gas solubility and phase equilibrium.
 
 ### NaCl
 
@@ -279,8 +413,7 @@ for CaCl2 and MgCl2.
 Brines that were not part of any fit (Na-K-Ca, Na-Ca-Mg, K-Ca and Ca-Mg chlorides at 298.15 and
 348.15 K) deviate 1.4 to 6.3 % in the activity coefficients and at most 0.053 in the osmotic
 coefficient with the Huron-Vidal form, against 2.7 to 10.7 % and 0.069 with the short-range form.
-The catalogue has no K-Mg mixing parameter, so brines holding both are not checked. The repository
-has no density reference for KCl, CaCl2 or MgCl2 brines: their density is not validated.
+The catalogue has no K-Mg mixing parameter, so brines holding both are not checked. The joint density fit section gives separate experimental density checks for divalent salts.
 
 ### Gas, oil and brine
 
@@ -377,9 +510,9 @@ vapour pressure error.
 
 ## Limits
 
-- Huron-Vidal parameters exist for Na+, K+, Ca2+, Mg2+ and Cl- only. Any other ion switches the
-  fluid to the short-range form, whose parameters for that ion are unchecked.
-- Activity data were compared to 3 mol/kg (2 mol/kg for CaCl2 and MgCl2). Above 348 K only NaCl
+- Huron-Vidal parameters exist for Na+, K+, Ca2+, Mg2+ and Cl- only. Any other ion switches an
+  automatically configured fluid to the short-range form, whose parameters for that ion are unchecked.
+- The original activity comparison covered 3 mol/kg (2 mol/kg for CaCl2 and MgCl2). Above 348 K only NaCl
   was compared; its deviation grows to 9.4 % at 423 K and 6 mol/kg.
 - MEG, methanol and dissolved gases have no fitted interaction with the ions. The MEG results
   above are predictions, checked against other models only. With 40 wt% MEG and 5 wt% NaCl the
@@ -387,11 +520,16 @@ vapour pressure error.
 - Salt precipitation and ion pairing are not modelled.
 - Reactive CO2 and H2S speciation remains experimentally unqualified. Use
   `getReactiveEquilibriumQualification()` to retain the model-selection and species diagnostic.
-  Solid and scale equilibria, transport properties of brine, and caloric properties against
-  data are not qualified.
-- Density of KCl, CaCl2 and MgCl2 brines is not validated.
+  Solid and scale equilibria and brine transport properties are unqualified. The caloric
+  checks above cover liquid water and selected chlorides.
+- The density comparison above covers aqueous chlorides. Extrapolation to other salts or solvents is unqualified.
 
 ## Numerical behaviour
+
+During a coupled CPA-MM gas and water flash, each aqueous reaction solve conserves the inventory
+present after the phase split. The Newton system includes $b-A n$, and a relative least-squares
+correction removes residual imbalance in the proposed step before damping. This handles dependent
+element and charge rows. The final phase, mass, charge and reaction acceptance criteria are unchanged.
 
 - The five checks of `ThermodynamicModelTest` (Euler relation, composition, pressure and
   temperature derivatives of the fugacity coefficients) pass for both forms;

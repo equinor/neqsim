@@ -1,6 +1,6 @@
 ---
 name: thermo-fluid
-last_verified: "2026-12-25"
+last_verified: "2026-12-26"
 description: Creates NeqSim thermodynamic fluids, selects EOS and mixing rules (SRK, PR, CPA, Huron Vidal, NRTL), and runs flashes and PT phase envelopes. Handles oil characterization, polar systems, water-glycol freezing diagrams, multiphase checks, phase stability, dew/bubble curves and critical points. Selects physical-property models for density, viscosity, thermal conductivity, binary/effective diffusion and gas-oil-water interfacial tension, with phase guards and validation.
 context_skills:
 - neqsim-physics-explanations
@@ -255,6 +255,7 @@ For produced water, scale prediction, MEG/DEG injection, or any system with ions
 - For reactive CO₂/MEG/Na-Ca chloride separator feeds, report any electrolyte-CPA closure or Pitzer interaction failure and withhold the affected outlet and scale results.
 - Use `SystemElectrolyteCPAstatoil` with mixing rule `10`, or `SystemPitzer` with `"classic"` for Pitzer aqueous activities
 - For chloride brines of Na+, K+, Ca++ and Mg++ only, `SystemElectrolyteCPAMM` (mixing rule `10`) is 3–12× faster and closer to measured brine hydrate temperatures; not for sulfate, bicarbonate or reactive chemistry (`docs/thermo/electrolyte_cpa_mm.md`)
+- For CPA-MM liquid heat capacity at 5–25 °C, `setUseCaloricWaterAlpha(true)` cut mean absolute relative error from 15.52% to 2.77% on 90 chloride measurements. For NaCl + MgCl2 density, `IonSolventModel.HURON_VIDAL_DENSITY` cut it from 2.11% to 0.32% on 250 points. These independent options have separate limits. Keep mean-diameter screening for general use and check the 2026-12-26 comparisons in `docs/thermo/electrolyte_cpa_mm.md`.
 - Add ions with their charge: `fluid.addComponent("Na+", 0.01)`, `fluid.addComponent("Cl-", 0.01)`
 - Enable multi-phase check for correct aqueous phase behavior
 - Report species concentrations with `getMolalityPerKgWater(aqueous)` or `getMolesPerKgSolution(aqueous)` as appropriate. Both use the actual phase inventory; retain legacy `getMolality()` inside activity/reaction models.

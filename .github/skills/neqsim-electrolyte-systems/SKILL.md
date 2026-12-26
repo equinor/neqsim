@@ -60,12 +60,24 @@ components, `setMixingRule(10)`, `setMultiPhaseCheck(true)`; `setHydrateCheck(tr
 - NaCl activity and osmotic coefficients to 3 mol/kg: 2-5 % and 1-3 % at 273-423 K. Brine density: 0.1-0.4 %.
 - 10 wt% NaCl lowers methane solubility by 43-52 % (e-CPA: 19 %).
 
+Choose CPA-MM options by property before the flash. The 26 Dec 2026 comparison in
+`docs/thermo/electrolyte_cpa_mm.md` used the original screening unless stated otherwise.
+
+- For liquid heat capacity, `setUseCaloricWaterAlpha(true)` reduced mean absolute relative error from 15.52% to
+  2.77% on 90 KCl, CaCl2 and MgCl2 points at 5–25 °C. It changes phase equilibrium too. Avoid extrapolating
+  this result to cold brines or using it to qualify dissolved CO2.
+- For aqueous NaCl + MgCl2 density, `setIonSolventModel(PhaseElectrolyteCPAMM.IonSolventModel.HURON_VIDAL_DENSITY)`
+  reduced mean absolute relative error from 2.11% to 0.32% on 250 measurements. Keep the original parameters for
+  dilute divalent chloride activities. The explicit Huron-Vidal modes reject unsupported ions.
+- Keep mean-diameter screening by default. `setIonSpecificDebyeHuckel(true)` improved the osmotic coefficient
+  but increased mean ionic activity coefficient error from 1.93% to 3.64% on 13 NaCl points at 298.15 K.
+
 Phase-set fixes of 29 Nov 2026 that also affect e-CPA and Pitzer: e-CPA returned gas + aqueous instead of gas + oil +
 aqueous for some gas/oil/brine feeds (3.5 wt% NaCl or MEG brine at 40 °C), and `SystemPitzer` threw
 `Hybrid EOS-GE TPflash did not produce an acceptable state` for gas with ethane/propane and no oil. Both are fixed;
 after any brine flash compare the phase count with salt-free `SystemSrkCPAstatoil` on the same feed.
 
-Do not use it for sulfate, bromide, bicarbonate or other ions: one such ion switches the whole fluid to the
+Do not use it for sulfate, bromide, bicarbonate or other ions: one such ion in automatic mode switches the whole fluid to the
 short-range form (`getIonSolventModel()` returns `SHORT_RANGE`), its parameters are unchecked and the brine density
 drops by 1-3 %. For a reactive calculation, inspect `getReactiveEquilibriumQualification()` after
 `chemicalReactionInit()`: reaction ions change automatic model selection and the result remains unqualified.

@@ -9,6 +9,7 @@ package neqsim.thermo.system;
 import java.util.ArrayList;
 import java.util.List;
 import neqsim.thermo.component.ComponentInterface;
+import neqsim.thermo.component.ComponentSrkCPAMM;
 import neqsim.thermo.mixingrule.HVMixingRulesInterface;
 import neqsim.thermo.phase.PhaseElectrolyteCPAMM;
 import neqsim.thermo.phase.PhaseEos;
@@ -28,6 +29,11 @@ import neqsim.thermo.util.constants.IonParametersMM;
  * of the fluid: the Huron-Vidal form of Olsen et al. (2021, 2023) when every ion has Huron-Vidal parameters, otherwise
  * the short-range form. {@link #setIonSolventModel(PhaseElectrolyteCPAMM.IonSolventModel)} selects one explicitly. Ions
  * other than Na+, K+, Ca2+, Mg2+ and Cl- have short-range parameters that are not checked against data.
+ * </p>
+ *
+ * <p>
+ * For near-ambient liquid heat capacities, {@link #setUseCaloricWaterAlpha(boolean)} selects a pure-water calibration.
+ * It also changes water fugacity and phase equilibria. The default retains the original SRK alpha.
  * </p>
  *
  * <p>
@@ -117,6 +123,29 @@ public class SystemElectrolyteCPAMM extends SystemSrkCPA {
   }
 
   /**
+   * Select the caloric CPA water attraction function, retaining the CPA-MM SRK term for all other components.
+   *
+   * <p>
+   * The calibration covers pure liquid water at 278.15 to 333.15 K near 1 bar. It changes the full EOS, including phase
+   * equilibrium. Reinitialize or reflash after switching. No ion parameters are changed.
+   * </p>
+   *
+   * @param enabled true for the caloric water alpha, false for the original CPA-MM alpha
+   */
+  public void setUseCaloricWaterAlpha(boolean enabled) {
+    setAttractiveTermAndInvalidateReferences(enabled ? ComponentSrkCPAMM.CALORIC_WATER_ALPHA : 0);
+  }
+
+  /**
+   * Report whether the caloric water alpha is selected.
+   *
+   * @return true if the caloric water alpha is selected
+   */
+  public boolean isUsingCaloricWaterAlpha() {
+    return attractiveTermNumber == ComponentSrkCPAMM.CALORIC_WATER_ALPHA;
+  }
+
+  /**
    * {@inheritDoc}
    *
    * @throws IllegalStateException if a required part of the clone cannot be copied
@@ -202,12 +231,26 @@ public class SystemElectrolyteCPAMM extends SystemSrkCPA {
   }
 
   /**
+   * Switches all CPA-MM phases to screening each ion at its own diameter. This is an experimental option using the
+   * existing parameters. Set before initialization or flash.
+   *
+   * @param enabled true to average screening functions, false to average diameters (default)
+   */
+  public void setIonSpecificDebyeHuckel(boolean enabled) {
+    for (int i = 0; i < phaseArray.length; i++) {
+      if (phaseArray[i] instanceof PhaseElectrolyteCPAMM) {
+        ((PhaseElectrolyteCPAMM) phaseArray[i]).setIonSpecificDebyeHuckel(enabled);
+      }
+    }
+  }
+
+  /**
    * Enable or disable the Debye-Hückel electrostatic term.
    *
    * @param on true to enable, false to disable
    */
   public void setDebyeHuckelOn(boolean on) {
-    for (int i = 0; i < numberOfPhases; i++) {
+    for (int i = 0; i < phaseArray.length; i++) {
       if (phaseArray[i] instanceof PhaseElectrolyteCPAMM) {
         ((PhaseElectrolyteCPAMM) phaseArray[i]).setDebyeHuckelOn(on);
       }
@@ -220,7 +263,7 @@ public class SystemElectrolyteCPAMM extends SystemSrkCPA {
    * @param on true to enable, false to disable
    */
   public void setBornOn(boolean on) {
-    for (int i = 0; i < numberOfPhases; i++) {
+    for (int i = 0; i < phaseArray.length; i++) {
       if (phaseArray[i] instanceof PhaseElectrolyteCPAMM) {
         ((PhaseElectrolyteCPAMM) phaseArray[i]).setBornOn(on);
       }
@@ -283,7 +326,7 @@ public class SystemElectrolyteCPAMM extends SystemSrkCPA {
    * @param rule the dielectric mixing rule to use
    */
   public void setDielectricMixingRule(PhaseElectrolyteCPAMM.DielectricMixingRule rule) {
-    for (int i = 0; i < numberOfPhases; i++) {
+    for (int i = 0; i < phaseArray.length; i++) {
       if (phaseArray[i] instanceof PhaseElectrolyteCPAMM) {
         ((PhaseElectrolyteCPAMM) phaseArray[i]).setDielectricMixingRule(rule);
       }
@@ -308,7 +351,7 @@ public class SystemElectrolyteCPAMM extends SystemSrkCPA {
    * @param on true to enable, false to disable
    */
   public void setShortRangeOn(boolean on) {
-    for (int i = 0; i < numberOfPhases; i++) {
+    for (int i = 0; i < phaseArray.length; i++) {
       if (phaseArray[i] instanceof PhaseElectrolyteCPAMM) {
         ((PhaseElectrolyteCPAMM) phaseArray[i]).setShortRangeOn(on);
       }

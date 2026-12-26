@@ -34,8 +34,8 @@ import neqsim.thermo.util.constants.IonParametersMM;
  * <ul>
  * <li>SRK and association are those of {@link PhaseSrkCPAs}, with the simplified radial distribution function
  * {@code 1 / (1 - 1.9 eta)} that the CPA parameters of the database were fitted for.</li>
- * <li>The Debye-Hückel term is the extended form with the charge-weighted mean ion diameter
- * ({@link DebyeHuckelDerivativeState}).</li>
+ * <li>The Debye-Hückel term is the extended form with a charge-squared weighted mean diameter by default or individual
+ * ion diameters ({@link DebyeHuckelDerivativeState}).</li>
  * <li>The Born term uses the solvent permittivity and one Born radius per ion.</li>
  * <li>The ion-solvent term has two forms, {@link IonSolventModel}: a separate short-range term, or the Huron-Vidal
  * mixing rule in the SRK term as in the published e-CPA. The form follows the ions of the phase unless
@@ -48,8 +48,8 @@ import neqsim.thermo.util.constants.IonParametersMM;
  * </p>
  *
  * <p>
- * Differences from Olsen et al. (2023): the mean ion diameter in the Debye-Hückel term, a permittivity that does not
- * fall with salt concentration, and no ion pairing. Parameters and their origin are in
+ * Differences from Olsen et al. (2023): the mean ion diameter by default, a solvent permittivity that does not fall
+ * with salt concentration, and no ion pairing. Parameters and their origin are in
  * {@link neqsim.thermo.util.constants.IonParametersMM}; measured deviations are in
  * {@code docs/thermo/electrolyte_cpa_mm.md}.
  * </p>
@@ -135,6 +135,8 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
   protected double[][] wijT = null;
 
   // Control flags for electrolyte terms
+  /** Optional per-ion screening. Older serialized phases retain the calibrated mean-diameter model. */
+  private boolean ionSpecificDebyeHuckel;
   /** Flag to enable/disable Debye-Hückel term. */
   protected boolean debyeHuckelOn = true;
   /** Flag to enable/disable Born term. */
@@ -164,7 +166,22 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
      * non-randomness parameter of zero, as in published e-CPA. Ions have no SRK energy parameter and the co-volume of a
      * sphere of their diameter. Used automatically when every ion of the fluid has Huron-Vidal parameters.
      */
-    HURON_VIDAL
+    HURON_VIDAL,
+
+    /**
+     * Explicit Huron-Vidal model with the joint density and activity calibration for aqueous CaCl2 and MgCl2. The other
+     * parameters are unchanged. No volume translation is applied.
+     */
+    HURON_VIDAL_DENSITY;
+
+    /**
+     * Identifies both parameterizations of the Huron-Vidal mixing rule.
+     *
+     * @return true for either Huron-Vidal setting
+     */
+    private boolean usesHuronVidal() {
+      return this == HURON_VIDAL || this == HURON_VIDAL_DENSITY;
+    }
   }
 
   /** Form of the ion-solvent interaction in use. */
@@ -188,6 +205,8 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
   protected double srWT = 0.0;
   /** Second temperature derivative of W [m³·mol/K²]. */
   protected double srWTT = 0.0;
+  /** Shared solvent derivatives for the Born and screening contributions. */
+  private transient ElectrolyteCPAMMSolventState solventDerivatives;
   /** Exact derivative state for the extended Debye-Huckel scalar. */
   private transient DebyeHuckelDerivativeState debyeHuckelDerivativeState;
   /** Inputs of the Debye-Huckel term that are constant during a molar-volume iteration; null outside one. */
@@ -235,6 +254,7 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
     PhaseElectrolyteCPAMM clonedPhase = null;
     try {
       clonedPhase = (PhaseElectrolyteCPAMM) super.clone();
+      clonedPhase.solventDerivatives = null;
       clonedPhase.debyeHuckelDerivativeState = null;
       clonedPhase.debyeHuckelVolumeBasis = null;
     } catch (Exception ex) {
@@ -249,6 +269,7 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
   public void addComponent(String name, double moles, double molesInPhase, int compNumber) {
     validateNewIonSolventComponent(name);
     // Call grandparent's addComponent (PhaseSrkEos -> PhaseEos)
+    solventDerivatives = null;
     super.addComponent(name, moles, molesInPhase, compNumber);
     // Use the specialized MM component class
     ComponentSrkCPAMM component = new ComponentSrkCPAMM(name, moles, molesInPhase, compNumber, this);
@@ -257,7 +278,8 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
     if (preferred != ionSolventModel) {
       applyIonSolventModel(preferred);
     } else {
-      component.setHuronVidalIonSolventModel(ionSolventModel == IonSolventModel.HURON_VIDAL);
+      component.setHuronVidalIonSolventModel(ionSolventModel.usesHuronVidal(),
+          ionSolventModel == IonSolventModel.HURON_VIDAL_DENSITY);
     }
     // Resize xsitedni arrays for all CPA components
     for (int i = 0; i < numberOfComponents; i++) {
@@ -270,6 +292,7 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
   /** {@inheritDoc} */
   @Override
   public void removeComponent(String name, double moles, double molesInPhase) {
+    solventDerivatives = null;
     super.removeComponent(name, moles, molesInPhase);
     refPhase = null;
     if (ionSolventModelAutomatic) {
@@ -287,7 +310,7 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
    * @throws IllegalStateException if a pinned Huron-Vidal model cannot represent the ion
    */
   public void validateNewIonSolventComponent(String name) {
-    if (!ionSolventModelAutomatic && ionSolventModel == IonSolventModel.HURON_VIDAL
+    if (!ionSolventModelAutomatic && ionSolventModel.usesHuronVidal()
         && IonParametersMM.getHuronVidalIonData(name) == null) {
       validateHuronVidalIon(new ComponentSrk(name, 0.0, 0.0, 0));
     }
@@ -300,7 +323,7 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
    * @throws IllegalStateException if an ion lacks the required parameters
    */
   public void validateIonSolventModel(IonSolventModel model) {
-    if (Objects.requireNonNull(model, "Ion-solvent model") == IonSolventModel.HURON_VIDAL) {
+    if (Objects.requireNonNull(model, "Ion-solvent model").usesHuronVidal()) {
       for (int i = 0; i < numberOfComponents; i++) {
         validateHuronVidalIon(componentArray[i]);
       }
@@ -368,9 +391,11 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
   private void applyIonSolventModel(IonSolventModel model) {
     for (int i = 0; i < numberOfComponents; i++) {
       if (componentArray[i] instanceof ComponentSrkCPAMM) {
-        ((ComponentSrkCPAMM) componentArray[i]).setHuronVidalIonSolventModel(model == IonSolventModel.HURON_VIDAL);
+        ((ComponentSrkCPAMM) componentArray[i]).setHuronVidalIonSolventModel(model.usesHuronVidal(),
+            model == IonSolventModel.HURON_VIDAL_DENSITY);
       }
     }
+    debyeHuckelDerivativeState = null;
     ionSolventModel = model;
     shortRangeOn = model == IonSolventModel.SHORT_RANGE;
     refPhase = null;
@@ -416,6 +441,7 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
       if (refPhase[i] instanceof PhaseElectrolyteCPAMM) {
         PhaseElectrolyteCPAMM reference = (PhaseElectrolyteCPAMM) refPhase[i];
         reference.debyeHuckelOn = debyeHuckelOn;
+        reference.ionSpecificDebyeHuckel = ionSpecificDebyeHuckel;
         reference.bornOn = bornOn;
         reference.dielectricMixingRule = dielectricMixingRule;
         // Pin the model: a reference phase holding one ion would otherwise select its own form.
@@ -489,7 +515,7 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
    * @return contribution to the extensive SRK energy parameter or its temperature derivative
    */
   private double huronVidalTerm(PhaseInterface phase, double temperature, int numbcomp, int order) {
-    if (ionSolventModel != IonSolventModel.HURON_VIDAL || huronVidalSuppressed) {
+    if (!ionSolventModel.usesHuronVidal() || huronVidalSuppressed) {
       return 0.0;
     }
     double sum = 0.0;
@@ -520,7 +546,7 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
    * @return contribution to the amount derivative of the extensive SRK energy parameter
    */
   private double huronVidalTermDn(int compNumb, PhaseInterface phase, double temperature, int numbcomp, int order) {
-    if (ionSolventModel != IonSolventModel.HURON_VIDAL || huronVidalSuppressed) {
+    if (!ionSolventModel.usesHuronVidal() || huronVidalSuppressed) {
       return 0.0;
     }
     ComponentInterface component = phase.getComponent(compNumb);
@@ -579,7 +605,7 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
    */
   @Override
   public double calcAT(PhaseInterface phase, double temperature, double pressure, int numbcomp) {
-    if (ionSolventModel != IonSolventModel.HURON_VIDAL) {
+    if (!ionSolventModel.usesHuronVidal()) {
       return super.calcAT(phase, temperature, pressure, numbcomp);
     }
     double sum = 0.0;
@@ -642,7 +668,7 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
     } finally {
       huronVidalSuppressed = previous;
     }
-    if (ionSolventModel != IonSolventModel.HURON_VIDAL || huronVidalSuppressed) {
+    if (!ionSolventModel.usesHuronVidal() || huronVidalSuppressed) {
       return value;
     }
     ComponentInterface first = phase.getComponent(compNumb);
@@ -668,9 +694,10 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
    * volume. These are constant during a molar-volume iteration and are calculated once before it.
    */
   private void initCompositionDependentElectrolyteProperties() {
-    solventPermittivity = calcSolventPermittivity(temperature);
-    solventPermittivitydT = calcSolventPermittivitydT(temperature);
-    solventPermittivitydTdT = calcSolventPermittivitydTdT(temperature);
+    solventDerivatives = new ElectrolyteCPAMMSolventState(this, temperature);
+    solventPermittivity = solventDerivatives.value;
+    solventPermittivitydT = solventDerivatives.dT;
+    solventPermittivitydTdT = solventDerivatives.dTT;
     bornX = calcBornX();
     meanIonDiameter = calcMeanIonDiameter();
 
@@ -701,8 +728,22 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
     packingFraction = calcPackingFraction();
     packingFractiondV = calcPackingFractiondV();
 
-    // Extended Debye-Hückel screening factor for the mean ion diameter
-    if (meanIonDiameter > 1e-30 && kappa > 1e-30) {
+    if (ionSpecificDebyeHuckel && meanIonDiameter > 1e-30 && kappa > 1e-30) {
+      // Normalise the derivative to the same argument kappa * meanIonDiameter as the legacy API.
+      double strength = calcIonicStrengthSum();
+      tauDH = 0.0;
+      tauDHprime = 0.0;
+      for (int i = 0; i < numberOfComponents; i++) {
+        ComponentInterface ion = componentArray[i];
+        double z = ion.getIonicCharge();
+        if (z != 0.0) {
+          double weight = ion.getNumberOfMolesInPhase() * z * z / strength;
+          double diameter = ion.getLennardJonesMolecularDiameter() * 1e-10;
+          tauDH += weight * calcTauDH(kappa * diameter);
+          tauDHprime += weight * calcTauDHprime(kappa * diameter) * diameter / meanIonDiameter;
+        }
+      }
+    } else if (meanIonDiameter > 1e-30 && kappa > 1e-30) {
       double chi = kappa * meanIonDiameter;
       tauDH = calcTauDH(chi);
       tauDHprime = calcTauDHprime(chi);
@@ -1117,6 +1158,9 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
    */
   public void setDielectricMixingRule(DielectricMixingRule rule) {
     this.dielectricMixingRule = rule;
+    solventDerivatives = null;
+    debyeHuckelDerivativeState = null;
+    refPhase = null;
   }
 
   /**
@@ -1129,744 +1173,80 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
   }
 
   /**
-   * Calculate solvent static permittivity using the selected mixing rule.
+   * Returns the solvent state shared by the Born and Debye-Hückel terms.
    *
-   * <p>
-   * This method dispatches to the appropriate mixing rule implementation based on the {@link #dielectricMixingRule}
-   * setting.
-   * </p>
+   * @param temperature temperature in kelvin
+   * @return dielectric value and derivatives at the requested state
+   */
+  ElectrolyteCPAMMSolventState solventState(double temperature) {
+    if (solventDerivatives != null && solventDerivatives.matches(this, temperature)) {
+      return solventDerivatives;
+    }
+    return new ElectrolyteCPAMMSolventState(this, temperature);
+  }
+
+  /**
+   * Computes the solvent relative permittivity with the selected dielectric rule.
    *
-   * @param T temperature [K]
-   * @return solvent permittivity [-]
+   * @param T temperature in kelvin
+   * @return relative permittivity
    */
   public double calcSolventPermittivity(double T) {
-    switch (dielectricMixingRule) {
-    case VOLUME_AVERAGE:
-      return calcSolventPermittivityVolumeAvg(T);
-    case LOOYENGA:
-      return calcSolventPermittivityLooyenga(T);
-    case OSTER:
-      return calcSolventPermittivityOster(T);
-    case LICHTENECKER:
-      return calcSolventPermittivityLichtenecker(T);
-    case MOLAR_AVERAGE:
-    default:
-      return calcSolventPermittivityMolarAvg(T);
-    }
+    return solventState(T).value;
   }
 
   /**
-   * Calculate solvent permittivity using molar average mixing rule.
+   * Computes the solvent temperature derivative [1/K] with the selected dielectric rule.
    *
-   * <pre>
-   * ε_mix = Σ(x_i × ε_i) / Σ(x_i)
-   * </pre>
-   *
-   * @param T temperature [K]
-   * @return solvent permittivity [-]
-   */
-  private double calcSolventPermittivityMolarAvg(double T) {
-    double sumEps = 0.0;
-    double sumMoles = 1e-50;
-    for (int i = 0; i < numberOfComponents; i++) {
-      if (componentArray[i].getIonicCharge() == 0) {
-        sumEps += componentArray[i].getNumberOfMolesInPhase() * componentArray[i].getDielectricConstant(T);
-        sumMoles += componentArray[i].getNumberOfMolesInPhase();
-      }
-    }
-    return sumEps / sumMoles;
-  }
-
-  /**
-   * Calculate solvent permittivity using volume average mixing rule.
-   *
-   * <pre>
-   * ε_mix = Σ(φ_i × ε_i)
-   * where φ_i = (n_i × V_i) / Σ(n_j × V_j) is the volume fraction
-   * </pre>
-   *
-   * <p>
-   * This gives better accuracy for water-glycol mixtures (2.4% avg error vs 4.2% for molar average) based on Ma et al.
-   * (2010) data.
-   * </p>
-   *
-   * @param T temperature [K]
-   * @return solvent permittivity [-]
-   */
-  private double calcSolventPermittivityVolumeAvg(double T) {
-    double totalVolume = 1e-50;
-    double weightedSum = 0.0;
-
-    // First pass: calculate total molar volume
-    for (int i = 0; i < numberOfComponents; i++) {
-      if (componentArray[i].getIonicCharge() == 0) {
-        double moles = componentArray[i].getNumberOfMolesInPhase();
-        // Use critical volume as approximation for molar volume (Vc in L/mol)
-        double molarVolume = componentArray[i].getCriticalVolume();
-        if (molarVolume <= 0) {
-          molarVolume = 18.0; // Default to water-like
-        }
-        totalVolume += moles * molarVolume;
-      }
-    }
-
-    // Second pass: calculate volume-weighted average
-    for (int i = 0; i < numberOfComponents; i++) {
-      if (componentArray[i].getIonicCharge() == 0) {
-        double moles = componentArray[i].getNumberOfMolesInPhase();
-        double molarVolume = componentArray[i].getCriticalVolume();
-        if (molarVolume <= 0) {
-          molarVolume = 18.0;
-        }
-        double volumeFraction = (moles * molarVolume) / totalVolume;
-        weightedSum += volumeFraction * componentArray[i].getDielectricConstant(T);
-      }
-    }
-    return weightedSum;
-  }
-
-  /**
-   * Calculate solvent permittivity using Looyenga mixing rule.
-   *
-   * <pre>
-   * ε_mix^(1/3) = Σ(φ_i × ε_i^(1/3))
-   * </pre>
-   *
-   * <p>
-   * The Looyenga equation has theoretical basis for polar molecule mixtures and works well for water-organic systems.
-   * </p>
-   *
-   * @param T temperature [K]
-   * @return solvent permittivity [-]
-   */
-  private double calcSolventPermittivityLooyenga(double T) {
-    double totalVolume = 1e-50;
-    double cubicRootSum = 0.0;
-
-    // First pass: calculate total volume
-    for (int i = 0; i < numberOfComponents; i++) {
-      if (componentArray[i].getIonicCharge() == 0) {
-        double moles = componentArray[i].getNumberOfMolesInPhase();
-        double molarVolume = componentArray[i].getCriticalVolume();
-        if (molarVolume <= 0) {
-          molarVolume = 18.0;
-        }
-        totalVolume += moles * molarVolume;
-      }
-    }
-
-    // Second pass: calculate Looyenga sum
-    for (int i = 0; i < numberOfComponents; i++) {
-      if (componentArray[i].getIonicCharge() == 0) {
-        double moles = componentArray[i].getNumberOfMolesInPhase();
-        double molarVolume = componentArray[i].getCriticalVolume();
-        if (molarVolume <= 0) {
-          molarVolume = 18.0;
-        }
-        double volumeFraction = (moles * molarVolume) / totalVolume;
-        double eps_i = componentArray[i].getDielectricConstant(T);
-        cubicRootSum += volumeFraction * Math.pow(eps_i, 1.0 / 3.0);
-      }
-    }
-    return Math.pow(cubicRootSum, 3.0);
-  }
-
-  /**
-   * Calculate solvent permittivity using Oster mixing rule.
-   *
-   * <p>
-   * The Oster equation is specifically designed for water-alcohol mixtures. It accounts for the non-ideal mixing
-   * behavior of polar solvents.
-   * </p>
-   *
-   * <pre>
-   * ε_mix = ε₁×φ₁ + ε₂×φ₂ + k×φ₁×φ₂×(ε₁ - ε₂)
-   * </pre>
-   *
-   * <p>
-   * where k is an interaction parameter (typically -0.2 to -0.5 for water-alcohol).
-   * </p>
-   *
-   * @param T temperature [K]
-   * @return solvent permittivity [-]
-   */
-  private double calcSolventPermittivityOster(double T) {
-    // For systems with more than 2 solvents, fall back to volume average
-    int solventCount = 0;
-    for (int i = 0; i < numberOfComponents; i++) {
-      if (componentArray[i].getIonicCharge() == 0) {
-        solventCount++;
-      }
-    }
-    if (solventCount != 2) {
-      return calcSolventPermittivityVolumeAvg(T);
-    }
-
-    // Find the two solvents and their properties
-    double[] eps = new double[2];
-    double[] phi = new double[2];
-    double totalVolume = 0.0;
-    int idx = 0;
-
-    // Calculate volumes
-    for (int i = 0; i < numberOfComponents; i++) {
-      if (componentArray[i].getIonicCharge() == 0 && idx < 2) {
-        double moles = componentArray[i].getNumberOfMolesInPhase();
-        double molarVolume = componentArray[i].getCriticalVolume();
-        if (molarVolume <= 0) {
-          molarVolume = 18.0;
-        }
-        eps[idx] = componentArray[i].getDielectricConstant(T);
-        phi[idx] = moles * molarVolume;
-        totalVolume += phi[idx];
-        idx++;
-      }
-    }
-
-    // Normalize volume fractions
-    phi[0] /= totalVolume;
-    phi[1] /= totalVolume;
-
-    // Oster interaction parameter (empirical, typically -0.3 for water-methanol)
-    double k = -0.3;
-
-    // Oster equation
-    return eps[0] * phi[0] + eps[1] * phi[1] + k * phi[0] * phi[1] * (eps[0] - eps[1]);
-  }
-
-  /**
-   * Calculate solvent permittivity using Lichtenecker-Rother mixing rule.
-   *
-   * <pre>
-   * ln(ε_mix) = Σ(φ_i × ln(ε_i))
-   * </pre>
-   *
-   * <p>
-   * This is equivalent to: ε_mix = ε₁^φ₁ × ε₂^φ₂ × ...
-   * </p>
-   *
-   * @param T temperature [K]
-   * @return solvent permittivity [-]
-   */
-  private double calcSolventPermittivityLichtenecker(double T) {
-    double totalVolume = 1e-50;
-    double logSum = 0.0;
-
-    // First pass: calculate total volume
-    for (int i = 0; i < numberOfComponents; i++) {
-      if (componentArray[i].getIonicCharge() == 0) {
-        double moles = componentArray[i].getNumberOfMolesInPhase();
-        double molarVolume = componentArray[i].getCriticalVolume();
-        if (molarVolume <= 0) {
-          molarVolume = 18.0;
-        }
-        totalVolume += moles * molarVolume;
-      }
-    }
-
-    // Second pass: calculate log-weighted sum
-    for (int i = 0; i < numberOfComponents; i++) {
-      if (componentArray[i].getIonicCharge() == 0) {
-        double moles = componentArray[i].getNumberOfMolesInPhase();
-        double molarVolume = componentArray[i].getCriticalVolume();
-        if (molarVolume <= 0) {
-          molarVolume = 18.0;
-        }
-        double volumeFraction = (moles * molarVolume) / totalVolume;
-        double eps_i = componentArray[i].getDielectricConstant(T);
-        if (eps_i > 0) {
-          logSum += volumeFraction * Math.log(eps_i);
-        }
-      }
-    }
-    return Math.exp(logSum);
-  }
-
-  /**
-   * Calculate temperature derivative of solvent permittivity using the selected mixing rule.
-   *
-   * @param T temperature [K]
-   * @return dε/dT [1/K]
+   * @param T temperature in kelvin
+   * @return temperature derivative [1/K]
    */
   public double calcSolventPermittivitydT(double T) {
-    switch (dielectricMixingRule) {
-    case VOLUME_AVERAGE:
-      return calcSolventPermittivitydTVolumeAvg(T);
-    case LOOYENGA:
-      return calcSolventPermittivitydTLooyenga(T);
-    case LICHTENECKER:
-      return calcSolventPermittivitydTLichtenecker(T);
-    case OSTER:
-      return calcSolventPermittivitydTOster(T);
-    case MOLAR_AVERAGE:
-    default:
-      return calcSolventPermittivitydTMolarAvg(T);
-    }
+    return solventState(T).dT;
   }
 
   /**
-   * Molar average temperature derivative.
+   * Computes the solvent second temperature derivative [1/K²] with the selected dielectric rule.
    *
-   * @param T temperature [K]
-   * @return dε/dT [1/K]
-   */
-  private double calcSolventPermittivitydTMolarAvg(double T) {
-    double sumEpsdT = 0.0;
-    double sumMoles = 1e-50;
-    for (int i = 0; i < numberOfComponents; i++) {
-      if (componentArray[i].getIonicCharge() == 0) {
-        sumEpsdT += componentArray[i].getNumberOfMolesInPhase() * componentArray[i].getDielectricConstantdT(T);
-        sumMoles += componentArray[i].getNumberOfMolesInPhase();
-      }
-    }
-    return sumEpsdT / sumMoles;
-  }
-
-  /**
-   * Volume average temperature derivative.
-   *
-   * @param T temperature [K]
-   * @return dε/dT [1/K]
-   */
-  private double calcSolventPermittivitydTVolumeAvg(double T) {
-    double totalVolume = 1e-50;
-    double weightedSumdT = 0.0;
-
-    for (int i = 0; i < numberOfComponents; i++) {
-      if (componentArray[i].getIonicCharge() == 0) {
-        double moles = componentArray[i].getNumberOfMolesInPhase();
-        double molarVolume = componentArray[i].getCriticalVolume();
-        if (molarVolume <= 0) {
-          molarVolume = 18.0;
-        }
-        totalVolume += moles * molarVolume;
-      }
-    }
-
-    for (int i = 0; i < numberOfComponents; i++) {
-      if (componentArray[i].getIonicCharge() == 0) {
-        double moles = componentArray[i].getNumberOfMolesInPhase();
-        double molarVolume = componentArray[i].getCriticalVolume();
-        if (molarVolume <= 0) {
-          molarVolume = 18.0;
-        }
-        double volumeFraction = (moles * molarVolume) / totalVolume;
-        weightedSumdT += volumeFraction * componentArray[i].getDielectricConstantdT(T);
-      }
-    }
-    return weightedSumdT;
-  }
-
-  /**
-   * Looyenga temperature derivative.
-   *
-   * <pre>
-   * d(ε^(1/3))/dT = Σ(φ_i × (1/3) × ε_i^(-2/3) × dε_i/dT)
-   * dε/dT = 3 × ε^(2/3) × d(ε^(1/3))/dT
-   * </pre>
-   *
-   * @param T temperature [K]
-   * @return dε/dT [1/K]
-   */
-  private double calcSolventPermittivitydTLooyenga(double T) {
-    double totalVolume = 1e-50;
-    double cubicRootSum = 0.0;
-    double cubicRootSumdT = 0.0;
-
-    for (int i = 0; i < numberOfComponents; i++) {
-      if (componentArray[i].getIonicCharge() == 0) {
-        double moles = componentArray[i].getNumberOfMolesInPhase();
-        double molarVolume = componentArray[i].getCriticalVolume();
-        if (molarVolume <= 0) {
-          molarVolume = 18.0;
-        }
-        totalVolume += moles * molarVolume;
-      }
-    }
-
-    for (int i = 0; i < numberOfComponents; i++) {
-      if (componentArray[i].getIonicCharge() == 0) {
-        double moles = componentArray[i].getNumberOfMolesInPhase();
-        double molarVolume = componentArray[i].getCriticalVolume();
-        if (molarVolume <= 0) {
-          molarVolume = 18.0;
-        }
-        double volumeFraction = (moles * molarVolume) / totalVolume;
-        double eps_i = componentArray[i].getDielectricConstant(T);
-        double eps_i_dT = componentArray[i].getDielectricConstantdT(T);
-        cubicRootSum += volumeFraction * Math.pow(eps_i, 1.0 / 3.0);
-        cubicRootSumdT += volumeFraction * (1.0 / 3.0) * Math.pow(eps_i, -2.0 / 3.0) * eps_i_dT;
-      }
-    }
-
-    // ε_mix = (cubicRootSum)³, so dε/dT = 3 × (cubicRootSum)² × d(cubicRootSum)/dT
-    return 3.0 * Math.pow(cubicRootSum, 2.0) * cubicRootSumdT;
-  }
-
-  /**
-   * Lichtenecker temperature derivative.
-   *
-   * <pre>
-   * d(ln ε)/dT = Σ(φ_i × (1/ε_i) × dε_i/dT)
-   * dε/dT = ε × d(ln ε)/dT
-   * </pre>
-   *
-   * @param T temperature [K]
-   * @return dε/dT [1/K]
-   */
-  private double calcSolventPermittivitydTLichtenecker(double T) {
-    double totalVolume = 1e-50;
-    double logSum = 0.0;
-    double logSumdT = 0.0;
-
-    for (int i = 0; i < numberOfComponents; i++) {
-      if (componentArray[i].getIonicCharge() == 0) {
-        double moles = componentArray[i].getNumberOfMolesInPhase();
-        double molarVolume = componentArray[i].getCriticalVolume();
-        if (molarVolume <= 0) {
-          molarVolume = 18.0;
-        }
-        totalVolume += moles * molarVolume;
-      }
-    }
-
-    for (int i = 0; i < numberOfComponents; i++) {
-      if (componentArray[i].getIonicCharge() == 0) {
-        double moles = componentArray[i].getNumberOfMolesInPhase();
-        double molarVolume = componentArray[i].getCriticalVolume();
-        if (molarVolume <= 0) {
-          molarVolume = 18.0;
-        }
-        double volumeFraction = (moles * molarVolume) / totalVolume;
-        double eps_i = componentArray[i].getDielectricConstant(T);
-        double eps_i_dT = componentArray[i].getDielectricConstantdT(T);
-        if (eps_i > 0) {
-          logSum += volumeFraction * Math.log(eps_i);
-          logSumdT += volumeFraction * eps_i_dT / eps_i;
-        }
-      }
-    }
-
-    // ε = exp(logSum), so dε/dT = ε × d(logSum)/dT
-    return Math.exp(logSum) * logSumdT;
-  }
-
-  /**
-   * Oster temperature derivative.
-   *
-   * @param T temperature [K]
-   * @return dε/dT [1/K]
-   */
-  private double calcSolventPermittivitydTOster(double T) {
-    // For non-binary systems, fall back to volume average
-    int solventCount = 0;
-    for (int i = 0; i < numberOfComponents; i++) {
-      if (componentArray[i].getIonicCharge() == 0) {
-        solventCount++;
-      }
-    }
-    if (solventCount != 2) {
-      return calcSolventPermittivitydTVolumeAvg(T);
-    }
-
-    double[] eps = new double[2];
-    double[] epsdT = new double[2];
-    double[] phi = new double[2];
-    double totalVolume = 0.0;
-    int idx = 0;
-
-    for (int i = 0; i < numberOfComponents; i++) {
-      if (componentArray[i].getIonicCharge() == 0 && idx < 2) {
-        double moles = componentArray[i].getNumberOfMolesInPhase();
-        double molarVolume = componentArray[i].getCriticalVolume();
-        if (molarVolume <= 0) {
-          molarVolume = 18.0;
-        }
-        eps[idx] = componentArray[i].getDielectricConstant(T);
-        epsdT[idx] = componentArray[i].getDielectricConstantdT(T);
-        phi[idx] = moles * molarVolume;
-        totalVolume += phi[idx];
-        idx++;
-      }
-    }
-
-    phi[0] /= totalVolume;
-    phi[1] /= totalVolume;
-    double k = -0.3;
-
-    // dε/dT = dε₁/dT×φ₁ + dε₂/dT×φ₂ + k×φ₁×φ₂×(dε₁/dT - dε₂/dT)
-    return epsdT[0] * phi[0] + epsdT[1] * phi[1] + k * phi[0] * phi[1] * (epsdT[0] - epsdT[1]);
-  }
-
-  /**
-   * Calculate second temperature derivative of solvent permittivity.
-   *
-   * <p>
-   * Currently only implemented for molar average. Other mixing rules use an approximate second derivative based on the
-   * molar average.
-   * </p>
-   *
-   * @param T temperature [K]
-   * @return d²ε/dT² [1/K²]
+   * @param T temperature in kelvin
+   * @return second temperature derivative [1/K²]
    */
   public double calcSolventPermittivitydTdT(double T) {
-    // For now, use molar average for second derivative (most common case)
-    double sumEpsdTdT = 0.0;
-    double sumMoles = 1e-50;
-    for (int i = 0; i < numberOfComponents; i++) {
-      if (componentArray[i].getIonicCharge() == 0) {
-        sumEpsdTdT += componentArray[i].getNumberOfMolesInPhase() * componentArray[i].getDielectricConstantdTdT(T);
-        sumMoles += componentArray[i].getNumberOfMolesInPhase();
-      }
-    }
-    return sumEpsdTdT / sumMoles;
+    return solventState(T).dTT;
   }
 
-  // ==================== Composition Derivatives of Dielectric Constant ====================
-
   /**
-   * Calculate composition derivative of solvent permittivity for component k.
-   *
-   * <p>
-   * For molar average: dε/dn_k = (ε_k - ε_mix) / n_solvent
-   * </p>
+   * Computes the solvent amount derivative [1/mol] with the selected dielectric rule.
    *
    * @param k component index
-   * @param T temperature [K]
-   * @return dε/dn_k [-]
+   * @param T temperature in kelvin
+   * @return amount derivative [1/mol]
    */
   public double calcSolventPermittivitydn(int k, double T) {
-    // Only solvent components contribute
-    if (componentArray[k].getIonicCharge() != 0) {
-      return 0.0;
-    }
-
-    switch (dielectricMixingRule) {
-    case VOLUME_AVERAGE:
-      return calcSolventPermittivitydnVolumeAvg(k, T);
-    case LOOYENGA:
-      return calcSolventPermittivitydnLooyenga(k, T);
-    case LICHTENECKER:
-      return calcSolventPermittivitydnLichtenecker(k, T);
-    case MOLAR_AVERAGE:
-    default:
-      return calcSolventPermittivitydnMolarAvg(k, T);
-    }
+    return solventState(T).dN[k];
   }
 
   /**
-   * Molar average composition derivative.
-   *
-   * <pre>
-   * ε = Σ(n_i × ε_i) / Σ(n_i)
-   * dε/dn_k = (ε_k - ε) / n_solvent
-   * </pre>
+   * Computes the solvent amount-temperature derivative [1/(mol K)] with the selected dielectric rule.
    *
    * @param k component index
-   * @param T temperature [K]
-   * @return dε/dn_k [-]
-   */
-  private double calcSolventPermittivitydnMolarAvg(int k, double T) {
-    double sumMoles = 1e-50;
-    for (int i = 0; i < numberOfComponents; i++) {
-      if (componentArray[i].getIonicCharge() == 0) {
-        sumMoles += componentArray[i].getNumberOfMolesInPhase();
-      }
-    }
-    double eps_k = componentArray[k].getDielectricConstant(T);
-    return (eps_k - solventPermittivity) / sumMoles;
-  }
-
-  /**
-   * Volume average composition derivative.
-   *
-   * <pre>
-   * ε = Σ(φ_i × ε_i) where φ_i = (n_i × V_i) / Σ(n_j × V_j)
-   * dε/dn_k = V_k × (ε_k - ε) / Σ(n_j × V_j)
-   * </pre>
-   *
-   * @param k component index
-   * @param T temperature [K]
-   * @return dε/dn_k [-]
-   */
-  private double calcSolventPermittivitydnVolumeAvg(int k, double T) {
-    double totalVolume = 1e-50;
-    for (int i = 0; i < numberOfComponents; i++) {
-      if (componentArray[i].getIonicCharge() == 0) {
-        double moles = componentArray[i].getNumberOfMolesInPhase();
-        double molarVolume = componentArray[i].getCriticalVolume();
-        if (molarVolume <= 0) {
-          molarVolume = 18.0;
-        }
-        totalVolume += moles * molarVolume;
-      }
-    }
-
-    double V_k = componentArray[k].getCriticalVolume();
-    if (V_k <= 0) {
-      V_k = 18.0;
-    }
-    double eps_k = componentArray[k].getDielectricConstant(T);
-    return V_k * (eps_k - solventPermittivity) / totalVolume;
-  }
-
-  /**
-   * Looyenga composition derivative.
-   *
-   * <pre>
-   * ε^(1/3) = Σ(φ_i × ε_i^(1/3))
-   * d(ε^(1/3))/dn_k = V_k × (ε_k^(1/3) - ε^(1/3)) / Σ(n_j × V_j)
-   * dε/dn_k = 3 × ε^(2/3) × d(ε^(1/3))/dn_k
-   * </pre>
-   *
-   * @param k component index
-   * @param T temperature [K]
-   * @return dε/dn_k [-]
-   */
-  private double calcSolventPermittivitydnLooyenga(int k, double T) {
-    double totalVolume = 1e-50;
-    double cubicRootSum = 0.0;
-
-    for (int i = 0; i < numberOfComponents; i++) {
-      if (componentArray[i].getIonicCharge() == 0) {
-        double moles = componentArray[i].getNumberOfMolesInPhase();
-        double molarVolume = componentArray[i].getCriticalVolume();
-        if (molarVolume <= 0) {
-          molarVolume = 18.0;
-        }
-        totalVolume += moles * molarVolume;
-        double volumeFraction = moles * molarVolume; // Will normalize later
-        double eps_i = componentArray[i].getDielectricConstant(T);
-        cubicRootSum += volumeFraction * Math.pow(eps_i, 1.0 / 3.0) / totalVolume; // Placeholder
-      }
-    }
-
-    // Recalculate properly
-    cubicRootSum = 0.0;
-    for (int i = 0; i < numberOfComponents; i++) {
-      if (componentArray[i].getIonicCharge() == 0) {
-        double moles = componentArray[i].getNumberOfMolesInPhase();
-        double molarVolume = componentArray[i].getCriticalVolume();
-        if (molarVolume <= 0) {
-          molarVolume = 18.0;
-        }
-        double volumeFraction = (moles * molarVolume) / totalVolume;
-        double eps_i = componentArray[i].getDielectricConstant(T);
-        cubicRootSum += volumeFraction * Math.pow(eps_i, 1.0 / 3.0);
-      }
-    }
-
-    double V_k = componentArray[k].getCriticalVolume();
-    if (V_k <= 0) {
-      V_k = 18.0;
-    }
-    double eps_k = componentArray[k].getDielectricConstant(T);
-
-    // d(ε^(1/3))/dn_k
-    double dCubicRootSumdn_k = V_k * (Math.pow(eps_k, 1.0 / 3.0) - cubicRootSum) / totalVolume;
-
-    // dε/dn_k = 3 × (cubicRootSum)² × d(cubicRootSum)/dn_k
-    return 3.0 * Math.pow(cubicRootSum, 2.0) * dCubicRootSumdn_k;
-  }
-
-  /**
-   * Lichtenecker composition derivative.
-   *
-   * <pre>
-   * ln(ε) = Σ(φ_i × ln(ε_i))
-   * d(ln ε)/dn_k = V_k × (ln(ε_k) - ln(ε)) / Σ(n_j × V_j)
-   * dε/dn_k = ε × d(ln ε)/dn_k
-   * </pre>
-   *
-   * @param k component index
-   * @param T temperature [K]
-   * @return dε/dn_k [-]
-   */
-  private double calcSolventPermittivitydnLichtenecker(int k, double T) {
-    double totalVolume = 1e-50;
-    for (int i = 0; i < numberOfComponents; i++) {
-      if (componentArray[i].getIonicCharge() == 0) {
-        double moles = componentArray[i].getNumberOfMolesInPhase();
-        double molarVolume = componentArray[i].getCriticalVolume();
-        if (molarVolume <= 0) {
-          molarVolume = 18.0;
-        }
-        totalVolume += moles * molarVolume;
-      }
-    }
-
-    double V_k = componentArray[k].getCriticalVolume();
-    if (V_k <= 0) {
-      V_k = 18.0;
-    }
-    double eps_k = componentArray[k].getDielectricConstant(T);
-    if (eps_k <= 0 || solventPermittivity <= 0) {
-      return 0.0;
-    }
-
-    // d(ln ε)/dn_k
-    double dLogEpsdn_k = V_k * (Math.log(eps_k) - Math.log(solventPermittivity)) / totalVolume;
-
-    // dε/dn_k = ε × d(ln ε)/dn_k
-    return solventPermittivity * dLogEpsdn_k;
-  }
-
-  /**
-   * Calculate mixed composition-temperature derivative of solvent permittivity.
-   *
-   * @param k component index
-   * @param T temperature [K]
-   * @return d²ε/(dn_k dT) [-/K]
+   * @param T temperature in kelvin
+   * @return amount-temperature derivative [1/(mol K)]
    */
   public double calcSolventPermittivitydndT(int k, double T) {
-    // Only solvent components contribute
-    if (componentArray[k].getIonicCharge() != 0) {
-      return 0.0;
-    }
-
-    // Use molar average derivative for all mixing rules (approximate)
-    double sumMoles = 1e-50;
-    for (int i = 0; i < numberOfComponents; i++) {
-      if (componentArray[i].getIonicCharge() == 0) {
-        sumMoles += componentArray[i].getNumberOfMolesInPhase();
-      }
-    }
-    double eps_k_dT = componentArray[k].getDielectricConstantdT(T);
-    return (eps_k_dT - solventPermittivitydT) / sumMoles;
+    return solventState(T).dNT[k];
   }
 
   /**
-   * Calculate second composition derivative of solvent permittivity.
+   * Computes the solvent amount Hessian entry [1/mol²] with the selected dielectric rule.
    *
-   * <pre>
-   * For molar average: ε = Σ(n_i × ε_i) / Σ(n_i)
-   * dε/dn_k = (ε_k - ε) / n_solvent
-   * d²ε/(dn_k dn_l) = -dε/dn_k / n_solvent - dε/dn_l / n_solvent
-   *                 = -(ε_k - ε)/n_solvent² - (ε_l - ε)/n_solvent²
-   *                 = (2ε - ε_k - ε_l) / n_solvent²
-   * </pre>
-   *
-   * @param k first component index
-   * @param l second component index
-   * @param T temperature [K]
-   * @return d²ε/(dn_k dn_l) [-]
+   * @param k component index
+   * @param l component index
+   * @param T temperature in kelvin
+   * @return amount Hessian entry [1/mol²]
    */
   public double calcSolventPermittivitydndn(int k, int l, double T) {
-    // Only solvent-solvent pairs contribute
-    if (componentArray[k].getIonicCharge() != 0 || componentArray[l].getIonicCharge() != 0) {
-      return 0.0;
-    }
-
-    double sumMoles = 1e-50;
-    for (int i = 0; i < numberOfComponents; i++) {
-      if (componentArray[i].getIonicCharge() == 0) {
-        sumMoles += componentArray[i].getNumberOfMolesInPhase();
-      }
-    }
-    double eps_k = componentArray[k].getDielectricConstant(T);
-    double eps_l = componentArray[l].getDielectricConstant(T);
-
-    return (2.0 * solventPermittivity - eps_k - eps_l) / (sumMoles * sumMoles);
+    return solventState(T).dNN[k][l];
   }
 
   /**
@@ -1880,9 +1260,6 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
       return solventPermittivity;
     }
     double etaIon = calcIonicPackingFraction();
-    if (etaIon < 1e-10) {
-      return solventPermittivity;
-    }
     return solventPermittivity * (1.0 - etaIon) / (1.0 + etaIon / 2.0);
   }
 
@@ -2137,26 +1514,8 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
   // ==================== Helmholtz Free Energy Terms ====================
 
   /**
-   * Debye-Hückel contribution to Helmholtz free energy (extensive). From Maribo-Mogensen Eq. 4.19, the intensive form
-   * is:
-   *
-   * <pre>
-   * A^DH / (V k_B T) = -κ³ / (12π)
-   * </pre>
-   *
-   * <p>
-   * Converting to extensive F = A/(RT):
-   *
-   * <pre>
-   * A^DH = -κ³ V k_B T / (12π)
-   * F^DH = A^DH / (RT) = -κ³ V / (12π N_A)
-   * </pre>
-   *
-   * <p>
-   * The extended DH applies a screening factor τ(χ) = 3ψ(χ)/χ³ where χ = κd and d is the mean ion closest-approach
-   * diameter. This accounts for finite ion size and reduces the DH contribution by ~40% at 1 molal NaCl. F^DH_ext =
-   * F^DH_DHLL × τ(κd).
-   * </p>
+   * Extensive screening contribution. In the dilute limit F = -κ³V/(12πN_A). At finite concentration the factor is
+   * either τ(κ d_mean) or the charge-squared weighted average of τ(κ d_i), where τ(x) = 3 [ln(1+x) - x + x²/2] / x³.
    *
    * @return F^DH contribution to Helmholtz energy [-]
    */
@@ -2168,8 +1527,7 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
    * Temperature derivative of Debye-Hückel term at constant V. dF^DH/dT
    *
    * <p>
-   * Uses extended DH: dF/dT = -V/(12π N_A) × dκ³/dT × τ(κd). The dτ/dT correction is neglected since it is O(0.03%/K)
-   * relative to the main term.
+   * Includes the temperature response of the dielectric and the screening factor.
    * </p>
    *
    * @return dF^DH/dT [-/K]
@@ -2179,12 +1537,7 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
   }
 
   /**
-   * Volume derivative of Debye-Hückel term. dF^DH/dV = ∂F^DH/∂V at constant κ.
-   *
-   * <p>
-   * Uses extended DH: dF/dV = -κ³/(12π N_A) × τ(κd). Since τ is independent of V at constant κ, and F is linear in V,
-   * this is exact.
-   * </p>
+   * Volume derivative at fixed amounts and temperature, including the screening response.
    *
    * @return dF^DH/dV in NeqSim's {@code 1e-5 m3} volume coordinate
    */
@@ -3030,27 +2383,20 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
   // ==================== Helper methods for component derivatives ====================
 
   /**
-   * Partial derivative of F^DH with respect to X_DH = Σ(n_i z_i²). F^DH = -κ³V/(12πRTn_T), where κ² ∝ X_DH
+   * Derivative of the extensive DH term with respect to the charge-squared amount X, at fixed volume, permittivity and
+   * normalized diameter distribution. The full chemical potential also differentiates the distribution and
+   * permittivity.
    *
-   * @return ∂F^DH/∂X_DH
+   * @return partial derivative through screening alone
    */
   public double FDebyeHuckelX() {
-    if (kappa < 1e-30) {
+    double strength = calcIonicStrengthSum();
+    if (strength < 1e-30 || !(kappa > 0.0)) {
       return 0.0;
     }
-    // κ² = C * X_DH / V, so κ = sqrt(C * X_DH / V)
-    // κ³ = (C * X_DH / V)^(3/2)
-    // F = -κ³V/(12πRTn_T) = -(C/V)^(3/2) * X_DH^(3/2) * V / (12πRTn_T)
-    // ∂F/∂X_DH = -(3/2) * (C/V)^(3/2) * X_DH^(1/2) * V / (12πRTn_T)
-    // = -(3/2) * κ³ * V / (X_DH * 12πRTn_T)
-    // = -3κ³V / (2 * X_DH * 12πRTn_T)
-    double V = getMolarVolume() * numberOfMolesInPhase * 1e-5;
-    double kappa3 = kappa * kappa * kappa;
-    double X_DH = calcIonicStrengthSum();
-    if (X_DH < 1e-30) {
-      return 0.0;
-    }
-    return -3.0 * kappa3 * V / (2.0 * X_DH * 12.0 * Math.PI * R * temperature * numberOfMolesInPhase);
+    double volume = getMolarVolume() * numberOfMolesInPhase * 1e-5;
+    double chi = kappa * meanIonDiameter;
+    return -volume * kappa * kappa * kappa * (3.0 * tauDH + chi * tauDHprime) / (24.0 * Math.PI * AVOGADRO * strength);
   }
 
   /**
@@ -3068,34 +2414,21 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
   }
 
   /**
-   * Partial derivative of F^DH with respect to n_T (at constant κ).
+   * Explicit amount derivative at fixed total volume, screening and normalized diameter distribution.
    *
-   * @return ∂F^DH/∂n_T at constant κ
+   * @return zero because the extensive DH term has no further total-amount dependence
    */
   public double FDebyeHuckelN() {
-    if (kappa < 1e-30) {
-      return 0.0;
-    }
-    // F = -κ³V/(12πRTn_T), at constant κ and V
-    // ∂F/∂n_T = κ³V/(12πRTn_T²)
-    double V = getMolarVolume() * numberOfMolesInPhase * 1e-5;
-    double kappa3 = kappa * kappa * kappa;
-    return kappa3 * V / (12.0 * Math.PI * R * temperature * numberOfMolesInPhase * numberOfMolesInPhase);
+    return 0.0;
   }
 
   /**
-   * Partial derivative of F^Born with respect to n_T (at constant X_Born).
+   * Explicit amount derivative at fixed Born moment and permittivity.
    *
-   * @return ∂F^Born/∂n_T at constant X_Born
+   * @return zero because the extensive Born term has no further total-amount dependence
    */
   public double FBornN() {
-    if (bornX < 1e-30) {
-      return 0.0;
-    }
-    double prefactor = AVOGADRO * ELECTRON_CHARGE * ELECTRON_CHARGE
-        / (8.0 * Math.PI * VACUUM_PERMITTIVITY * R * temperature);
-    double solventTerm = 1.0 / solventPermittivity - 1.0;
-    return -prefactor * solventTerm * bornX / (numberOfMolesInPhase * numberOfMolesInPhase);
+    return 0.0;
   }
 
   /**
@@ -3107,10 +2440,28 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
     double prefactor = AVOGADRO * ELECTRON_CHARGE * ELECTRON_CHARGE / (8.0 * Math.PI * VACUUM_PERMITTIVITY * R);
     double solventTerm = 1.0 / solventPermittivity - 1.0;
     double dSolventTermdT = -solventPermittivitydT / (solventPermittivity * solventPermittivity);
-    // ∂/∂T [prefactor * solventTerm / (T * n_T)]
-    // = prefactor/(n_T) * [dSolventTerm/dT / T - solventTerm / T²]
-    return prefactor / numberOfMolesInPhase
-        * (dSolventTermdT / temperature - solventTerm / (temperature * temperature));
+    return prefactor * (dSolventTermdT / temperature - solventTerm / (temperature * temperature));
+  }
+
+  /**
+   * Selects the charge-squared weighted sum of individual screening functions (Maribo-Mogensen, 2014, equations 4.16
+   * and 4.17). Reinitialize the fluid after changing the setting.
+   *
+   * @param enabled true for individual ion diameters, false for the calibrated mean diameter
+   */
+  public void setIonSpecificDebyeHuckel(boolean enabled) {
+    ionSpecificDebyeHuckel = enabled;
+    debyeHuckelDerivativeState = null;
+    refPhase = null;
+  }
+
+  /**
+   * Reports the screening model used for both pressure and chemical potentials.
+   *
+   * @return true when screening is averaged after evaluating each ion
+   */
+  public boolean isIonSpecificDebyeHuckel() {
+    return ionSpecificDebyeHuckel;
   }
 
   /**
@@ -3120,6 +2471,7 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
    */
   public void setDebyeHuckelOn(boolean on) {
     this.debyeHuckelOn = on;
+    refPhase = null;
   }
 
   /**
@@ -3129,6 +2481,7 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
    */
   public void setBornOn(boolean on) {
     this.bornOn = on;
+    refPhase = null;
   }
 
   /**
@@ -3138,6 +2491,7 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
    */
   public void setShortRangeOn(boolean on) {
     this.shortRangeOn = on;
+    refPhase = null;
   }
 
   /**
