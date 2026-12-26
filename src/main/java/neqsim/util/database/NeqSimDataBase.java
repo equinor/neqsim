@@ -539,9 +539,9 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
    *
    * <p>
    * About 76,000 rows of the extended resource hold the CPA parameters of water, with four association sites. With zero
-   * the CPA models use the ordinary SRK or PR parameters from the critical data, as for methane and CO2. Rows with their
-   * own values, such as glucose, are kept. The co-volume identifies the copies. Water itself is restored from the standard
-   * table.
+   * the CPA models use the ordinary SRK or PR parameters from the critical data, as for methane and CO2. Rows with
+   * their own values, such as glucose, are kept. The co-volume identifies the copies. Water itself is restored from the
+   * standard table.
    * </p>
    *
    * @return SQL select items that start with a comma
