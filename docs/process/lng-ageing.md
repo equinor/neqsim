@@ -128,7 +128,29 @@ ship-to-ship transfer), layers with different densities can form. Key physics:
 - **Density inversion** — heavier liquid on top of lighter liquid
 - **Natural convection** — Rayleigh-number-based mixing criteria
 - **Inter-layer diffusion** — Fick's first law molecular diffusion between layers
-- **Layer merging** — layers within density threshold merge automatically
+- **Layer merging** — layers mix when the lower one is no longer heavier than the upper one by the threshold
+
+### Heat Balance and Rollover
+
+Each layer gets heat through its part of the tank wall, by volume.
+
+- **Lower layers** cannot boil, because the liquid above gives them a higher pressure. They get warmer and lighter.
+- **The top layer** boils off gas. The heat equals the liquid enthalpy after the step, plus the enthalpy of the gas,
+  minus the liquid enthalpy before. When nitrogen leaves, the boiling point of the rest rises, and that takes a part of
+  the heat. A calculation with heat divided by latent heat gives too much gas: 1,635 t against 1,512 t in 20 days for
+  LNG with 0.6 mol% nitrogen in a 137,200 m³ cargo.
+- **When the lower layer is as light as the upper one,** they mix. The heat that the lower layer had stored then gives
+  gas in one step. `LNGAgeingResult.getRolloverReleaseMass()` has this mass, and it is also part of the boil-off rate of
+  that step.
+
+`LNGRolloverDetector` reports `HIGH` when the lower layer is warmer and less than half of the warning limit heavier, and
+`CRITICAL` in the step where the layers mixed. Use one detector for the whole run, since it compares with the step before.
+
+For two layers of 60,000 m³ (92.5 and 94.0 % methane, 0.15 W/m²K, 35 °C outside), `HIGH` comes on day 13.5 and the
+layers mix on day 14.75 with about 570 t of gas.
+
+The model does not calculate how fast the layers mix. In a real tank the release takes hours, and the peak rate depends on
+that. Heat and mass transfer between the layers other than diffusion is not included, so use the time as an estimate.
 
 ### Boil-Off Gas (BOG) Handling
 
@@ -138,6 +160,24 @@ The `LNGBOGHandlingNetwork` allocates generated BOG across:
 2. **Reliquefaction** — partial or full BOG recondensation
 3. **Gas Combustion Unit (GCU)** — excess BOG combustion
 4. **Venting** — emergency only (last resort)
+
+### Layers, Heel and Events in a Scenario
+
+| Setting | Effect |
+|---------|--------|
+| `getHeelManager().setHeelState(...)` and `setHeelFraction(...)` | The heel is part of the first filling. With one layer it is mixed with the cargo |
+| `setNumberOfLayers(2)` | The heel stays as a layer below the cargo. Needs a heel state, and gives an error without it |
+| `UNLOADING` event with `setRateM3PerHour` | Takes LNG from the bottom |
+| `LOADING` event with `setRateM3PerHour` | Adds the cargo of the inlet stream to the bottom layer |
+| `COOLDOWN` and `CUSTOM` events | Not part of the model. They give a warning in the log |
+| Voyage and port events | Labels only. Use a voyage profile for the outside temperature |
+
+More than two layers from the start give an error. For that, build the layers with `LNGTankLayeredModel.createLayer` and
+`addLayerOnTop`, and call `step` yourself.
+
+`getBogOutletStream()` has the boil-off of the last step.
+
+The density is from ISO 6578 up to 130 K. A warmer cargo, for example at 5 bara, gets the density from GERG-2008.
 
 ## Advanced Features
 

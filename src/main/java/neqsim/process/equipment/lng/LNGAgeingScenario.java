@@ -190,6 +190,23 @@ public class LNGAgeingScenario extends ProcessEquipmentBaseClass {
     // Initialise from the inlet fluid
     double initialLiquidVolume = tankVolume * initialFillingRatio;
     tankModel.initialise(initialLiquidVolume);
+    if (!heelManager.getHeelComposition().isEmpty()) {
+      heelManager.setTankVolume(tankVolume);
+      SystemInterface cargo = lngFluid.clone();
+      cargo.setTemperature(tankModel.getBulkTemperature());
+      heelManager.createStratifiedInitialCondition(tankModel, cargo, initialLiquidVolume - heelManager.getHeelVolume());
+      if (numberOfLayers == 1) {
+        tankModel.mixAllLayers();
+      }
+    } else if (numberOfLayers > 1) {
+      throw new IllegalStateException(getName() + " has " + numberOfLayers + " layers, but only one cargo. "
+          + "Describe the bottom layer with getHeelManager().setHeelState(...) and setHeelFraction(...)");
+    }
+    if (numberOfLayers > 2) {
+      throw new IllegalStateException(
+          getName() + ": the scenario starts with one or two layers, not " + numberOfLayers);
+    }
+    rolloverDetector.clearHistory();
 
     // Configure vapor space
     vaporSpaceModel = new LNGVaporSpaceModel(tankVolume);
@@ -200,17 +217,9 @@ public class LNGAgeingScenario extends ProcessEquipmentBaseClass {
     vaporSpaceModel.setCurrentLiquidVolume(initialLiquidVolume);
 
     // Record initial state using step(0) equivalent
-    LNGAgeingResult initialResult = new LNGAgeingResult();
+    LNGAgeingResult initialResult = tankModel.snapshot();
     initialResult.setTimeHours(0);
-    initialResult.setTemperature(tankModel.getBulkTemperature());
-    initialResult.setPressure(tankPressure);
-    initialResult.setLiquidVolume(initialLiquidVolume);
-    initialResult.setLiquidMass(initialLiquidVolume * tankModel.getBulkDensity());
-    initialResult.setDensity(tankModel.getBulkDensity());
-    initialResult.setLiquidMoles(tankModel.getTotalLiquidMoles());
-    initialResult.setLiquidComposition(new LinkedHashMap<String, Double>(tankModel.getBulkLiquidComposition()));
     initialResult.setAmbientTemperature(getAmbientTemperatureAt(0));
-    initialResult.setNumberOfLayers(tankModel.getLayers().size());
     results.add(initialResult);
 
     // Time-stepping loop
@@ -220,6 +229,12 @@ public class LNGAgeingScenario extends ProcessEquipmentBaseClass {
 
       // Get ambient temperature (from profile or constant)
       double ambT = getAmbientTemperatureAt(currentTime);
+
+      applyOperationalEvents(currentTime - timeStepHours, currentTime, lngFluid);
+      if (tankModel.getLayers().isEmpty()) {
+        logger.warn("{} is empty after {} h. The ageing stops here", getName(), currentTime);
+        break;
+      }
 
       // Step the tank model — returns a fully populated result
       LNGAgeingResult stepResult = tankModel.step(timeStepHours, ambT);
@@ -259,6 +274,70 @@ public class LNGAgeingScenario extends ProcessEquipmentBaseClass {
   }
 
   /**
+   * Loads or unloads the part of each event that is inside a time step.
+   *
+   * @param from start of the step in hours
+   * @param to end of the step in hours
+   * @param cargo LNG that is loaded
+   */
+  private void applyOperationalEvents(double from, double to, SystemInterface cargo) {
+    for (OperationalEvent event : operationalEvents) {
+      double hours = Math.min(to, event.getStartTimeHours() + event.getDurationHours())
+          - Math.max(from, event.getStartTimeHours());
+      if (hours <= 0.0) {
+        continue;
+      }
+      double volume = hours * event.getRateM3PerHour();
+      switch (event.getEventType()) {
+      case UNLOADING:
+        tankModel.removeLiquid(volume);
+        break;
+      case LOADING:
+        Map<String, Double> composition = new LinkedHashMap<String, Double>();
+        for (int i = 0; i < cargo.getNumberOfComponents(); i++) {
+          composition.put(cargo.getComponent(i).getComponentName(), cargo.getComponent(i).getz());
+        }
+        if (volume > 0.0) {
+          tankModel.addLiquid(composition, results.get(0).getTemperature(), volume);
+        }
+        break;
+      case COOLDOWN:
+      case CUSTOM:
+        if (from <= event.getStartTimeHours()) {
+          logger.warn("{}: the event {} at {} h is not part of the ageing model", getName(), event.getEventType(),
+              event.getStartTimeHours());
+        }
+        break;
+      default:
+        break;
+      }
+    }
+  }
+
+  /**
+   * Make a stream with a composition from the results.
+   *
+   * @param name stream name
+   * @param baseFluid fluid with the components and the model
+   * @param composition mole fractions
+   * @param temperature temperature in K
+   * @param pressure pressure in bara
+   * @return stream
+   */
+  private static Stream resultStream(String name, SystemInterface baseFluid, Map<String, Double> composition,
+      double temperature, double pressure) {
+    SystemInterface fluid = baseFluid.clone();
+    double[] fractions = new double[fluid.getNumberOfComponents()];
+    for (int i = 0; i < fractions.length; i++) {
+      fractions[i] = composition.getOrDefault(fluid.getComponent(i).getComponentName(), 0.0);
+    }
+    fluid.setMolarComposition(fractions);
+    fluid.setTemperature(temperature);
+    fluid.setPressure(pressure);
+    return new Stream(name, fluid);
+  }
+
+  /**
    * Create outlet streams from final simulation state.
    *
    * @param baseFluid the base fluid to clone for stream creation
@@ -266,18 +345,15 @@ public class LNGAgeingScenario extends ProcessEquipmentBaseClass {
   private void createOutletStreams(SystemInterface baseFluid) {
     if (!results.isEmpty()) {
       LNGAgeingResult lastResult = results.get(results.size() - 1);
-      Map<String, Double> liqComp = lastResult.getLiquidComposition();
-
-      // Create aged LNG stream
-      SystemInterface agedFluid = baseFluid.clone();
-      for (int i = 0; i < agedFluid.getNumberOfComponents(); i++) {
-        String compName = agedFluid.getComponent(i).getComponentName();
-        double moleFrac = liqComp.containsKey(compName) ? liqComp.get(compName) : 0;
-        agedFluid.addComponent(i, moleFrac - agedFluid.getComponent(i).getz());
+      lngOutletStream = resultStream("aged LNG", baseFluid, lastResult.getLiquidComposition(),
+          lastResult.getTemperature(), lastResult.getPressure());
+      if (lastResult.getBogMassFlowRate() > 0.0) {
+        Stream boilOff = resultStream("boil-off gas", baseFluid, lastResult.getVaporComposition(),
+            lastResult.getTemperature(), lastResult.getPressure());
+        boilOff.setFlowRate(lastResult.getBogMassFlowRate(), "kg/hr");
+        boilOff.run();
+        bogOutletStream = boilOff;
       }
-      agedFluid.setTemperature(lastResult.getTemperature());
-      agedFluid.setPressure(lastResult.getPressure());
-      lngOutletStream = new Stream("aged LNG", agedFluid);
     }
   }
 
