@@ -5,7 +5,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
+import neqsim.util.validation.ValidationResult;
 
 /**
  * Mooring system design for floating offshore structures.
@@ -25,6 +28,22 @@ import neqsim.process.equipment.ProcessEquipmentBaseClass;
  * <li>Offset and restoring force characteristics</li>
  * <li>Breaking strength and safety factor checks</li>
  * </ul>
+ *
+ * <h2>Method and limits</h2>
+ *
+ * <p>
+ * Chain and wire rope are calculated as one catenary at rest. The pull at the fairlead then includes the weight of the
+ * hanging line: with a part of the line on the seabed it is {@code T = H + w h}, where {@code H} is the horizontal
+ * force, {@code w} the weight in water per metre and {@code h} the height from the seabed to the fairlead. Waves,
+ * vessel motion, current on the line, stretch and seabed friction are not included, so the result is a concept check
+ * and not a mooring analysis.
+ * </p>
+ *
+ * <p>
+ * For polyester and chain-polyester-chain lines the vertical force is an input, see
+ * {@link #setDesignVerticalForce(double)}. Their stiffness and offset are controlled by the stretch of the rope, which
+ * is not modelled, and are returned as {@code NaN}.
+ * </p>
  *
  * <h2>Line Types</h2>
  * <ul>
@@ -48,22 +67,32 @@ import neqsim.process.equipment.ProcessEquipmentBaseClass;
  * MooringSystem ms = new MooringSystem("Mooring Alpha");
  * ms.setWaterDepth(265.0); // m
  * ms.setNumberOfLines(3);
- * ms.setLineType(MooringSystem.LineType.CHAIN_POLYESTER_CHAIN);
+ * ms.setLineType(MooringSystem.LineType.CHAIN);
  * ms.setChainDiameter(0.127); // m (127 mm)
- * ms.setDesignHorizontalForce(2500.0); // kN (per line)
- * ms.setDesignVerticalForce(500.0); // kN
- * ms.setAnchorRadius(800.0); // m
+ * ms.setDesignHorizontalForce(2500.0); // kN in the most loaded line
+ * ms.setPretensionHorizontalForce(1000.0); // kN in each line before the load
+ * ms.setAnchorRadius(1500.0); // m
  * ms.run();
- * double tension = ms.getFairleadTension(); // kN
- * double safetyFactor = ms.getBreakingStrengthSafetyFactor();
+ * double tension = ms.getFairleadTension(); // 3254 kN
+ * double safetyFactor = ms.getBreakingStrengthSafetyFactor(); // 4.60
+ * double offset = ms.getMaxOffset(); // 30.6 m
  * }</pre>
  *
  * @author esol
- * @version 1.0
+ * @version 1.1
  */
 public class MooringSystem extends ProcessEquipmentBaseClass {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+
+  /** Logger object for class. */
+  private static final Logger logger = LogManager.getLogger(MooringSystem.class);
+
+  /** Standard gravity [m/s2]. */
+  private static final double GRAVITY = 9.81;
+
+  /** Part of the vertical force that may be missing before it is reported, because the line weight is an estimate. */
+  private static final double VERTICAL_FORCE_TOLERANCE = 0.01;
 
   /**
    * Mooring line material types.
@@ -152,8 +181,11 @@ public class MooringSystem extends ProcessEquipmentBaseClass {
   /** Design horizontal force per line at fairlead [kN]. */
   private double designHorizontalForce = 2500.0;
 
-  /** Design vertical force per line at fairlead [kN]. */
+  /** Design vertical force per line at fairlead [kN], used for polyester and hybrid lines only. */
   private double designVerticalForce = 500.0;
+
+  /** Horizontal force in each line before the platform is loaded [kN], or NaN when it is not known. */
+  private double pretensionHorizontalForce = Double.NaN;
 
   /** Anchor radius (horizontal distance fairlead to anchor) [m]. */
   private double anchorRadius = 800.0;
@@ -217,11 +249,23 @@ public class MooringSystem extends ProcessEquipmentBaseClass {
   /** Anchor holding capacity required [kN]. */
   private double requiredAnchorCapacity = 0.0;
 
-  /** Restoring force coefficient (horizontal stiffness) [kN/m]. */
-  private double restoringStiffness = 0.0;
+  /** Vertical force on the anchor per line [kN]. */
+  private double anchorVerticalForce = 0.0;
+
+  /** Whether the vertical force at the fairlead carries the line. */
+  private boolean verticalForceSufficient = true;
+
+  /** Horizontal stiffness of the most loaded line at design load [kN/m]. */
+  private double lineStiffness = Double.NaN;
+
+  /** Horizontal stiffness of all lines together at design load [kN/m]. */
+  private double restoringStiffness = Double.NaN;
+
+  /** Horizontal force on the platform that gives the design force in the most loaded line [kN]. */
+  private double designExternalForce = Double.NaN;
 
   /** Maximum vessel offset [m] (at design load). */
-  private double maxOffset = 0.0;
+  private double maxOffset = Double.NaN;
 
   /**
    * Default constructor.
@@ -239,9 +283,21 @@ public class MooringSystem extends ProcessEquipmentBaseClass {
     super(name);
   }
 
-  /** {@inheritDoc} */
+  /**
+   * {@inheritDoc}
+   *
+   * @throws IllegalArgumentException if the input can not describe a mooring line, see {@link #validateSetup()}
+   */
   @Override
   public void run(UUID id) {
+    ValidationResult setup = validateSetup();
+    if (!setup.isValid()) {
+      StringBuilder message = new StringBuilder("Mooring system '" + getName() + "' can not be calculated.");
+      for (ValidationResult.ValidationIssue error : setup.getErrors()) {
+        message.append(' ').append(error.getMessage()).append(". ").append(error.getRemediation()).append('.');
+      }
+      throw new IllegalArgumentException(message.toString());
+    }
     calculateLineProperties();
     calculateCatenary();
     calculateBreakingStrength();
@@ -249,6 +305,97 @@ public class MooringSystem extends ProcessEquipmentBaseClass {
     calculateRestoringForce();
     estimateCost();
     setCalculationIdentifier(id);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public ValidationResult validateSetup() {
+    ValidationResult result = new ValidationResult(getName());
+    if (lineType == null || anchorType == null) {
+      result.addError("type", "Line type and anchor type must be set", "Use setLineType and setAnchorType");
+      return result;
+    }
+    if (numberOfLines < 1) {
+      result.addError("numberOfLines", "Number of lines is " + numberOfLines, "Use one line or more");
+    }
+    requirePositive(result, "designHorizontalForce", designHorizontalForce, "kN");
+    requirePositive(result, "anchorRadius", anchorRadius, "m");
+    requirePositive(result, "requiredSafetyFactor", requiredSafetyFactor, "-");
+    if (!(fairleadDepth >= 0.0) || !(waterDepth > fairleadDepth) || Double.isInfinite(waterDepth)) {
+      result.addError("waterDepth",
+          "Water depth " + waterDepth + " m must be larger than the fairlead depth " + fairleadDepth + " m",
+          "Give both depths in metres below the waterline");
+    }
+    if (usesChain()) {
+      requireDiameter(result, "chainDiameter", chainDiameter);
+      if (chainGrade < 3 || chainGrade > 5) {
+        result.addError("chainGrade", "Chain grade " + chainGrade + " is not known", "Use 3, 4 or 5");
+      }
+    }
+    if (lineType == LineType.WIRE_ROPE) {
+      requireDiameter(result, "wireRopeDiameter", wireRopeDiameter);
+    }
+    if (lineType == LineType.POLYESTER || lineType == LineType.CHAIN_POLYESTER_CHAIN) {
+      requireDiameter(result, "polyesterDiameter", polyesterDiameter);
+    }
+    if (isCatenaryLine()) {
+      // NaN means that no pretension is given, and both comparisons are then false
+      if (pretensionHorizontalForce < 0.0 || pretensionHorizontalForce >= designHorizontalForce) {
+        result.addError("pretensionHorizontalForce",
+            "Horizontal pretension " + pretensionHorizontalForce + " kN must be from 0 to below the design force "
+                + designHorizontalForce + " kN",
+            "Give the horizontal force in each line before the platform is loaded");
+      }
+    } else if (!(designVerticalForce >= 0.0) || Double.isInfinite(designVerticalForce)) {
+      result.addError("designVerticalForce", "Vertical force is " + designVerticalForce + " kN",
+          "Give a vertical force of zero or more");
+    }
+    return result;
+  }
+
+  /**
+   * Adds an error when a value is not a positive, finite number.
+   *
+   * @param result validation result to add to
+   * @param field name of the input
+   * @param value value to check
+   * @param unit unit used in the message
+   */
+  private static void requirePositive(ValidationResult result, String field, double value, String unit) {
+    if (!(value > 0.0) || Double.isInfinite(value)) {
+      result.addError(field, field + " is " + value + " " + unit, "Use a value above zero");
+    }
+  }
+
+  /**
+   * Adds an error when a diameter is not positive, or so large that it was probably given in millimetres.
+   *
+   * @param result validation result to add to
+   * @param field name of the input
+   * @param diameter diameter to check [m]
+   */
+  private static void requireDiameter(ValidationResult result, String field, double diameter) {
+    if (!(diameter > 0.0) || diameter >= 1.0) {
+      result.addError(field, field + " is " + diameter + " m", "Give the diameter in metres, for example 0.127");
+    }
+  }
+
+  /**
+   * Checks if the line is one hanging catenary of chain or wire rope.
+   *
+   * @return true for chain and wire rope
+   */
+  private boolean isCatenaryLine() {
+    return lineType == LineType.CHAIN || lineType == LineType.WIRE_ROPE;
+  }
+
+  /**
+   * Checks if a part of the line is chain.
+   *
+   * @return true for chain and chain-polyester-chain
+   */
+  private boolean usesChain() {
+    return lineType == LineType.CHAIN || lineType == LineType.CHAIN_POLYESTER_CHAIN;
   }
 
   /**
@@ -269,13 +416,18 @@ public class MooringSystem extends ProcessEquipmentBaseClass {
       break;
 
     case WIRE_ROPE:
+      bottomChainLength = 0;
+      middleSegmentLength = 0;
+      topChainLength = 0;
       double dWireMm = wireRopeDiameter * 1000.0;
       lineWeightPerMeter = 0.034 * dWireMm * dWireMm / 1000.0; // kN/m approx
       break;
 
     case POLYESTER:
-      double dPolyMm = polyesterDiameter * 1000.0;
-      lineWeightPerMeter = 0.005 * dPolyMm * dPolyMm / 1000.0; // kN/m approx (nearly neutral)
+      bottomChainLength = 0;
+      middleSegmentLength = 0;
+      topChainLength = 0;
+      lineWeightPerMeter = getPolyesterWeightPerMeter();
       break;
 
     case CHAIN_POLYESTER_CHAIN:
@@ -305,104 +457,134 @@ public class MooringSystem extends ProcessEquipmentBaseClass {
    */
   private double getChainWeightPerMeter(double diameterMm) {
     // R4 studless: W_air ~ 21.9 * d^2 kg/m, submerged ~ 0.87 * W_air
-    double wAir = 21.9 * diameterMm * diameterMm / 1.0e6; // tonnes/m
-    double wSubmerged = wAir * 0.87; // buoyancy reduction
-    return wSubmerged * 9.81; // kN/m
+    double wSubmerged = getChainMassPerMeter(diameterMm) * 0.87; // buoyancy reduction
+    return wSubmerged * GRAVITY; // kN/m
   }
 
   /**
-   * Calculate catenary geometry and tensions.
+   * Calculate chain mass in air per meter.
+   *
+   * @param diameterMm chain diameter in mm
+   * @return mass in tonnes/m
+   */
+  private static double getChainMassPerMeter(double diameterMm) {
+    return 21.9 * diameterMm * diameterMm / 1.0e6;
+  }
+
+  /**
+   * Calculate polyester rope weight in water per meter. The rope is nearly neutral in water.
+   *
+   * @return submerged weight in kN/m
+   */
+  private double getPolyesterWeightPerMeter() {
+    double diameterMm = polyesterDiameter * 1000.0;
+    return 0.005 * diameterMm * diameterMm / 1000.0;
+  }
+
+  /**
+   * Calculate line geometry, tensions and total weight.
    */
   private void calculateCatenary() {
-    double effectiveDepth = waterDepth - fairleadDepth;
+    if (isCatenaryLine()) {
+      calculateHangingLine();
+    } else {
+      calculateLineWithGivenVerticalForce();
+    }
+    maxLineTension = fairleadTension; // the line is always most loaded at the top
+    totalWeight = calculateMassPerLine() * numberOfLines;
+  }
 
-    // Fairlead tension from components
-    fairleadTension = Math
-        .sqrt(designHorizontalForce * designHorizontalForce + designVerticalForce * designVerticalForce);
+  /**
+   * Calculate a chain or wire rope that hangs as a catenary. The vertical force is a result here: it is the weight of
+   * the hanging line, plus the uplift on the anchor when no part of the line rests on the seabed.
+   */
+  private void calculateHangingLine() {
+    CatenaryMooringLine line = createCatenaryLine();
+    double force = designHorizontalForce;
+    double verticalForce = line.getFairleadVerticalForce(force);
+
+    lineLength = line.getLength();
+    touchdownLength = line.getSeabedLength(force);
+    fairleadTension = Math.hypot(force, verticalForce);
+    fairleadAngle = Math.toDegrees(Math.atan2(verticalForce, force));
+    anchorVerticalForce = line.getAnchorVerticalForce(force);
+    anchorTension = Math.hypot(force, anchorVerticalForce);
+    verticalForceSufficient = true;
+
+    if (anchorVerticalForce > 0.0) {
+      logger.warn("{}: no part of the line rests on the seabed, and it lifts the anchor with {} kN. "
+          + "Use a larger anchor radius, or an anchor that can take uplift.", getName(), anchorVerticalForce);
+    }
+  }
+
+  /**
+   * Create the catenary of the most loaded line at design load.
+   *
+   * @return catenary with the length that fits the anchor radius
+   */
+  private CatenaryMooringLine createCatenaryLine() {
+    return CatenaryMooringLine.forDesignPoint(lineWeightPerMeter, waterDepth - fairleadDepth, designHorizontalForce,
+        anchorRadius);
+  }
+
+  /**
+   * Calculate a polyester or hybrid line, where the vertical force at the fairlead is an input.
+   */
+  private void calculateLineWithGivenVerticalForce() {
+    double height = waterDepth - fairleadDepth;
+    fairleadTension = Math.hypot(designHorizontalForce, designVerticalForce);
     fairleadAngle = Math.toDegrees(Math.atan2(designVerticalForce, designHorizontalForce));
 
-    if (lineType == LineType.CHAIN || lineType == LineType.WIRE_ROPE) {
-      // Classic catenary equations
-      // Horizontal tension H = T * cos(alpha)
-      // w = weight per unit length
-      // y = (H/w) * (cosh(w*x/H) - 1)
-      // At fairlead: depth = (H/w) * (cosh(w*L/H) - 1) where L is horizontal dist
+    double balancingVerticalForce;
+    if (lineType == LineType.CHAIN_POLYESTER_CHAIN) {
+      // Bottom chain takes the first metres above the seabed as a catenary
+      double bottomCatenaryDepth = 20.0;
+      double chainWeight = getChainWeightPerMeter(chainDiameter * 1000.0);
+      double parameter = designHorizontalForce / chainWeight;
+      double hangingChain = Math.sqrt(bottomCatenaryDepth * (bottomCatenaryDepth + 2.0 * parameter));
 
-      double h = designHorizontalForce; // kN (horizontal component)
-      double w = lineWeightPerMeter; // kN/m
-
-      if (w > 0 && h > 0) {
-        // Catenary parameter a = H/w
-        double a = h / w;
-
-        // Suspended line length: s = a * sinh(x_h / a)
-        // where x_h is horizontal distance of suspended line
-        // From depth: d = a * (cosh(x_h/a) - 1)
-        // Solve for x_h: x_h = a * acosh(d/a + 1)
-
-        double coshArg = effectiveDepth / a + 1.0;
-        double xSuspended = a * Math.log(coshArg + Math.sqrt(coshArg * coshArg - 1.0));
-
-        // Suspended line length
-        double sSuspended = a * Math.sinh(xSuspended / a);
-
-        // Touchdown length (line on seabed)
-        touchdownLength = Math.max(0, anchorRadius - xSuspended);
-
-        lineLength = sSuspended + touchdownLength;
-        maxLineTension = fairleadTension; // Max at fairlead for catenary
-
-        // Anchor tension (horizontal only if touchdown > 0)
-        if (touchdownLength > 0) {
-          anchorTension = h; // Pure horizontal at anchor
-        } else {
-          anchorTension = fairleadTension; // Taut mooring
-        }
-      }
-    } else if (lineType == LineType.CHAIN_POLYESTER_CHAIN) {
-      // Hybrid line: chain catenary at bottom, taut polyester in middle
-      double h = designHorizontalForce;
-      double dChainMm = chainDiameter * 1000.0;
-      double chainW = getChainWeightPerMeter(dChainMm);
-
-      // Bottom chain catenary
-      double aBottom = h / chainW;
-      double bottomCatenaryDepth = 20.0; // m of depth taken by bottom catenary
-      double coshArgB = bottomCatenaryDepth / aBottom + 1.0;
-      double xBottom = aBottom * Math.log(coshArgB + Math.sqrt(coshArgB * coshArgB - 1.0));
-      double sBottom = aBottom * Math.sinh(xBottom / aBottom);
-
-      touchdownLength = Math.max(0, bottomChainLength - sBottom);
-
-      // Middle polyester: nearly vertical (small catenary sag)
-      double polyDepth = effectiveDepth - bottomCatenaryDepth;
-      double polyLength = polyDepth * 1.02; // 2% stretch
-
-      // Top chain
-      double topLength = topChainLength;
-
-      lineLength = sBottom + touchdownLength + polyLength + topLength;
-      middleSegmentLength = polyLength;
-
-      maxLineTension = fairleadTension;
-      anchorTension = h;
+      touchdownLength = Math.max(0, bottomChainLength - hangingChain);
+      middleSegmentLength = (height - bottomCatenaryDepth) * 1.02; // 2% stretch
+      lineLength = hangingChain + touchdownLength + middleSegmentLength + topChainLength;
+      anchorTension = designHorizontalForce;
+      anchorVerticalForce = 0.0;
+      balancingVerticalForce = (hangingChain + topChainLength) * chainWeight
+          + middleSegmentLength * getPolyesterWeightPerMeter();
     } else {
-      // Polyester taut leg
-      lineLength = Math.sqrt(effectiveDepth * effectiveDepth + anchorRadius * anchorRadius);
-      maxLineTension = fairleadTension;
-      anchorTension = fairleadTension;
+      // Taut leg: the pull follows the straight line to the anchor, and the top also carries half of the weight
+      lineLength = Math.hypot(height, anchorRadius);
       touchdownLength = 0;
+      anchorTension = fairleadTension;
+      anchorVerticalForce = designVerticalForce;
+      balancingVerticalForce = designHorizontalForce * height / anchorRadius + 0.5 * lineLength * lineWeightPerMeter;
     }
 
-    // Total system weight
-    double dChainMm = chainDiameter * 1000.0;
-    double chainWeightAir = 21.9 * dChainMm * dChainMm / 1.0e6; // tonnes/m
-    totalWeight = lineLength * chainWeightAir * numberOfLines;
-    if (lineType == LineType.CHAIN_POLYESTER_CHAIN) {
-      // Polyester is much lighter
-      double polyWeightPerM = 0.02; // tonnes/m approx
-      totalWeight = (bottomChainLength + topChainLength) * chainWeightAir * numberOfLines
-          + middleSegmentLength * polyWeightPerM * numberOfLines;
+    verticalForceSufficient = designVerticalForce >= balancingVerticalForce * (1.0 - VERTICAL_FORCE_TOLERANCE);
+    if (!verticalForceSufficient) {
+      logger.warn("{}: the vertical force {} kN is less than the {} kN that the line needs. The tension is too low; "
+          + "use setDesignVerticalForce.", getName(), designVerticalForce, balancingVerticalForce);
+    }
+  }
+
+  /**
+   * Calculate the mass in air of one line. The factors for wire rope (steel core) and polyester are typical catalogue
+   * values that follow the square of the diameter.
+   *
+   * @return mass in tonnes
+   */
+  private double calculateMassPerLine() {
+    double chainMass = getChainMassPerMeter(chainDiameter * 1000.0);
+    double wireMass = 3.99 * wireRopeDiameter * wireRopeDiameter;
+    double polyesterMass = 0.80 * polyesterDiameter * polyesterDiameter;
+    switch (lineType) {
+    case WIRE_ROPE:
+      return lineLength * wireMass;
+    case POLYESTER:
+      return lineLength * polyesterMass;
+    case CHAIN_POLYESTER_CHAIN:
+      return (bottomChainLength + topChainLength) * chainMass + middleSegmentLength * polyesterMass;
+    default:
+      return lineLength * chainMass;
     }
   }
 
@@ -447,7 +629,8 @@ public class MooringSystem extends ProcessEquipmentBaseClass {
     requiredAnchorCapacity = anchorTension * anchorDesignFactor;
 
     // For suction piles: account for vertical component if taut mooring
-    if (anchorType == AnchorType.SUCTION_PILE && touchdownLength <= 0) {
+    // (for chain and wire rope the anchor tension already includes it)
+    if (!isCatenaryLine() && anchorType == AnchorType.SUCTION_PILE && touchdownLength <= 0) {
       double verticalAtAnchor = designVerticalForce;
       requiredAnchorCapacity = Math.sqrt(anchorTension * anchorTension + verticalAtAnchor * verticalAtAnchor)
           * anchorDesignFactor;
@@ -455,24 +638,53 @@ public class MooringSystem extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Calculate restoring force and maximum offset.
+   * Calculate stiffness, offset and the outer force that belong to the design force in the most loaded line.
+   *
+   * <p>
+   * The lines are spread evenly around the platform, and the outer force pulls the platform straight away from the
+   * anchor of line 1. All lines have the same length and the same horizontal force before the load:
+   * </p>
+   * <ol>
+   * <li>The offset is the distance to anchor 1 at design force minus the distance at pretension.</li>
+   * <li>The new distance to each of the other anchors gives the force in that line. A slack line gives zero.</li>
+   * <li>The outer force is the sum of the forces along the load direction. The stiffness is its derivative: a line at
+   * an angle adds its own stiffness times cos2, and force divided by distance times sin2 because it also turns.</li>
+   * </ol>
+   *
+   * <p>
+   * Without a pretension the lines are taken as slack before the load. The offset is then the largest one that is
+   * possible for this line length. Lines that are controlled by stretch give {@code NaN}.
+   * </p>
    */
   private void calculateRestoringForce() {
-    // Simplified restoring stiffness for catenary mooring
-    // k ~ n * w * (T_h / (T_h + w*h))^2 where h is depth
-    double h = designHorizontalForce;
-    double w = lineWeightPerMeter;
-    double depth = waterDepth - fairleadDepth;
-
-    if (w > 0 && h > 0) {
-      double denominatorTerm = h + w * depth;
-      restoringStiffness = numberOfLines * w * (h / denominatorTerm) * (h / denominatorTerm) * 1.5;
+    lineStiffness = Double.NaN;
+    restoringStiffness = Double.NaN;
+    designExternalForce = Double.NaN;
+    maxOffset = Double.NaN;
+    if (!isCatenaryLine()) {
+      return;
     }
 
-    if (restoringStiffness > 0) {
-      // Total horizontal design force from all lines
-      double totalHForce = designHorizontalForce * numberOfLines;
-      maxOffset = totalHForce / restoringStiffness;
+    CatenaryMooringLine line = createCatenaryLine();
+    double calmForce = Double.isNaN(pretensionHorizontalForce) ? 0.0 : pretensionHorizontalForce;
+    double calmDistance = line.getDistance(calmForce);
+    maxOffset = anchorRadius - calmDistance;
+    lineStiffness = line.getStiffness(designHorizontalForce);
+
+    // Line 1 lies along the x axis, and the platform has moved the distance maxOffset in negative x direction
+    restoringStiffness = lineStiffness;
+    designExternalForce = designHorizontalForce;
+    for (int i = 1; i < numberOfLines; i++) {
+      double direction = 2.0 * Math.PI * i / numberOfLines;
+      double toAnchorX = calmDistance * Math.cos(direction) + maxOffset;
+      double toAnchorY = calmDistance * Math.sin(direction);
+      double distance = Math.hypot(toAnchorX, toAnchorY);
+      double force = line.getHorizontalForce(distance, designHorizontalForce);
+      if (force > 0.0) {
+        double cosine = toAnchorX / distance;
+        designExternalForce += force * cosine;
+        restoringStiffness += line.getStiffness(force) * cosine * cosine + force / distance * (1.0 - cosine * cosine);
+      }
     }
   }
 
@@ -643,18 +855,60 @@ public class MooringSystem extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Get horizontal restoring stiffness [kN/m].
+   * Get the vertical force on the anchor per line [kN]. It is zero when a part of the line rests on the seabed.
    *
-   * @return restoring stiffness in kN/m
+   * @return uplift on the anchor in kN
+   */
+  public double getAnchorVerticalForce() {
+    return anchorVerticalForce;
+  }
+
+  /**
+   * Check that the vertical force at the fairlead is large enough to carry the line. It is always true for chain and
+   * wire rope, where the vertical force is calculated. For polyester and hybrid lines it is false when
+   * {@link #setDesignVerticalForce(double)} is too low, and then the tension is too low and the safety factor too high.
+   *
+   * @return true if the vertical force carries the line
+   */
+  public boolean isVerticalForceSufficient() {
+    return verticalForceSufficient;
+  }
+
+  /**
+   * Get the horizontal stiffness of the most loaded line alone at design load [kN/m].
+   *
+   * @return stiffness of one line in kN/m, or NaN for polyester and hybrid lines
+   */
+  public double getLineStiffness() {
+    return lineStiffness;
+  }
+
+  /**
+   * Get the horizontal force on the platform that gives the design force in the most loaded line [kN]. The lines on the
+   * other side pull back, so it is not the design force times the number of lines.
+   *
+   * @return outer force in kN, or NaN for polyester and hybrid lines
+   */
+  public double getDesignExternalForce() {
+    return designExternalForce;
+  }
+
+  /**
+   * Get horizontal restoring stiffness of all lines together at design load [kN/m]. The lines are spread evenly, and
+   * the platform moves straight away from one anchor.
+   *
+   * @return restoring stiffness in kN/m, or NaN for polyester and hybrid lines
    */
   public double getRestoringStiffness() {
     return restoringStiffness;
   }
 
   /**
-   * Get maximum vessel offset at design load [m].
+   * Get maximum vessel offset at design load [m], measured from the position before the load. Without
+   * {@link #setPretensionHorizontalForce(double)} the lines are taken as slack before the load, and this is the upper
+   * limit of the offset.
    *
-   * @return maximum offset in metres
+   * @return maximum offset in metres, or NaN for polyester and hybrid lines
    */
   public double getMaxOffset() {
     return maxOffset;
@@ -690,8 +944,13 @@ public class MooringSystem extends ProcessEquipmentBaseClass {
     results.put("safetyFactor", Math.round(safetyFactor * 100.0) / 100.0);
     results.put("safetyFactorAdequate", isSafetyFactorAdequate());
     results.put("requiredAnchorCapacity_kN", Math.round(requiredAnchorCapacity));
-    results.put("restoringStiffness_kN_per_m", Math.round(restoringStiffness));
-    results.put("maxOffset_m", Math.round(maxOffset * 10.0) / 10.0);
+    results.put("anchorVerticalForce_kN", Math.round(anchorVerticalForce));
+    results.put("verticalForceSufficient", verticalForceSufficient);
+    results.put("lineStiffness_kN_per_m", roundOrNull(lineStiffness));
+    results.put("restoringStiffness_kN_per_m", roundOrNull(restoringStiffness));
+    results.put("designExternalForce_kN", roundOrNull(designExternalForce));
+    results.put("maxOffset_m", roundOrNull(maxOffset));
+    results.put("maxOffsetBasis", getOffsetBasis());
     results.put("totalWeight_tonnes", Math.round(totalWeight));
     results.put("estimatedCost_MNOK", Math.round(estimatedCost));
 
@@ -705,52 +964,65 @@ public class MooringSystem extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Get catenary profile as list of (x, z) coordinate pairs. x is horizontal distance from fairlead [m], z is depth
-   * below waterline [m].
+   * Rounds a result to one decimal. Math.round changes NaN to zero, which would look like a calculated value.
    *
-   * @param nPoints number of points along the line
+   * @param value value to round
+   * @return rounded value, or null when it is not calculated
+   */
+  private static Double roundOrNull(double value) {
+    return Double.isNaN(value) ? null : Double.valueOf(Math.round(value * 10.0) / 10.0);
+  }
+
+  /**
+   * Describe what the maximum offset is measured from.
+   *
+   * @return short text for the design results
+   */
+  private String getOffsetBasis() {
+    if (!isCatenaryLine()) {
+      return "not calculated, controlled by the stretch of the rope";
+    }
+    return Double.isNaN(pretensionHorizontalForce) ? "upper limit, from slack lines" : "from the given pretension";
+  }
+
+  /**
+   * Get catenary profile as list of (x, z) coordinate pairs, from the fairlead to the anchor. x is horizontal distance
+   * from fairlead [m], z is depth below waterline [m]. The part on the seabed, if any, is added with ten extra points.
+   * Polyester is a straight line. A hybrid line is drawn as a chain that hangs from the fairlead, which is only a
+   * sketch.
+   *
+   * @param nPoints number of intervals along the hanging part of the line, one or more
    * @return list of double arrays [x, z]
+   * @throws IllegalArgumentException if nPoints is less than one
    */
   public List<double[]> getCatenaryProfile(int nPoints) {
+    if (nPoints < 1) {
+      throw new IllegalArgumentException("nPoints must be one or more, but is " + nPoints);
+    }
     List<double[]> profile = new ArrayList<double[]>();
-    double effectiveDepth = waterDepth - fairleadDepth;
-    double h = designHorizontalForce;
-    double w = lineWeightPerMeter;
+    double height = waterDepth - fairleadDepth;
 
-    if (w <= 0 || h <= 0 || lineType == LineType.POLYESTER) {
+    if (lineWeightPerMeter <= 0 || designHorizontalForce <= 0 || lineType == LineType.POLYESTER) {
       // Taut mooring — straight line
       for (int i = 0; i <= nPoints; i++) {
         double t = (double) i / nPoints;
-        double x = t * anchorRadius;
-        double z = fairleadDepth + t * effectiveDepth;
-        profile.add(new double[] {x, z});
+        profile.add(new double[] {t * anchorRadius, fairleadDepth + t * height});
       }
       return profile;
     }
 
-    double a = h / w;
-
-    // Catenary range
-    double coshArg = effectiveDepth / a + 1.0;
-    double xSuspended = a * Math.log(coshArg + Math.sqrt(coshArg * coshArg - 1.0));
-
+    CatenaryMooringLine line = createCatenaryLine();
+    double hangingDistance = line.getSuspendedDistance(designHorizontalForce);
     for (int i = 0; i <= nPoints; i++) {
-      double t = (double) i / nPoints;
-      double xCat = t * xSuspended;
-      double zCat = a * (Math.cosh(xCat / a) - 1.0);
-      // Convert to waterline reference
-      double x = xCat;
-      double z = waterDepth - zCat;
-      profile.add(new double[] {x, z});
+      double x = hangingDistance * i / nPoints;
+      double heightAboveSeabed = line.getHeight(hangingDistance - x, designHorizontalForce);
+      profile.add(new double[] {x, waterDepth - heightAboveSeabed});
     }
 
-    // Add touchdown segment
-    if (touchdownLength > 0) {
+    double seabedLength = line.getSeabedLength(designHorizontalForce);
+    if (seabedLength > 0) {
       for (int i = 1; i <= 10; i++) {
-        double t = (double) i / 10;
-        double x = xSuspended + t * touchdownLength;
-        double z = waterDepth;
-        profile.add(new double[] {x, z});
+        profile.add(new double[] {hangingDistance + seabedLength * i / 10.0, waterDepth});
       }
     }
 
@@ -823,7 +1095,27 @@ public class MooringSystem extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Set design horizontal force per line at fairlead [kN].
+   * Set wire rope diameter [m].
+   *
+   * @param diameter wire rope diameter in metres
+   */
+  public void setWireRopeDiameter(double diameter) {
+    this.wireRopeDiameter = diameter;
+  }
+
+  /**
+   * Set the horizontal force in each line before the platform is loaded [kN]. It is used for the offset, the stiffness
+   * and the outer force of chain and wire rope moorings. Without it, or with NaN, the lines are taken as slack before
+   * the load, which gives the largest possible offset.
+   *
+   * @param force horizontal pretension per line in kN, from zero to below the design horizontal force
+   */
+  public void setPretensionHorizontalForce(double force) {
+    this.pretensionHorizontalForce = force;
+  }
+
+  /**
+   * Set design horizontal force at the fairlead of the most loaded line [kN].
    *
    * @param force horizontal force in kN
    */
@@ -832,7 +1124,12 @@ public class MooringSystem extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Set design vertical force per line at fairlead [kN].
+   * Set design vertical force per line at fairlead [kN], for polyester and chain-polyester-chain lines. It must be at
+   * least the force that carries the line, see {@link #isVerticalForceSufficient()}.
+   *
+   * <p>
+   * It is not used for chain and wire rope, where the vertical force follows from the weight of the hanging line.
+   * </p>
    *
    * @param force vertical force in kN
    */
