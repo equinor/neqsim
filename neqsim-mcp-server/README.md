@@ -738,6 +738,12 @@ The `generateVisualization` tool returns inline visual content:
 | `pieChart`       | —                               | SVG     | Pie chart from categories and values              |
 | `lineChart`      | —                               | SVG     | Line chart from xValues and yValues               |
 
+Flowsheet diagrams take a non-empty `equipment` list. Give equipment unique names
+and use those exact names in connection `from` and `to` fields. Names can contain
+spaces, brackets, and punctuation. Omit `connections` to join adjacent equipment
+in list order, or pass an empty list to draw unconnected nodes. A `process`
+definition without an `equipment` list returns a warning instead of a diagram.
+
 ---
 
 ## Validation Profiles
