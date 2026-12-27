@@ -809,7 +809,7 @@ N_{OG} = \frac{V / G}{\frac{1}{k_G a \, c_G} + \frac{K_i}{k_L a \, c_L}}, \qquad
 R = \frac{K_i G}{L}
 $$
 
-where $y_i$ and $x_i$ are the mole fractions in the entering gas and liquid, $G$ and $L$ the molar flows, $c_G$ and $c_L$ the molar densities and $V$ the segment volume. This is the Colburn equation for a counter-current column. The transfer in a segment can therefore not pass equilibrium, and the number of segments has little influence on the result: it mainly follows changes in temperature, flow and properties. In the glycol example below, 1, 5 and 40 segments give 62, 59 and 58 ppm water. `setMaxTransferFractionPerSegment(...)` (default 0.99) only guards against an empty component inventory.
+where $y_i$ and $x_i$ are the mole fractions in the entering gas and liquid, $G$ and $L$ the molar flows, $c_G$ and $c_L$ the molar densities and $V$ the segment volume. This is the Colburn equation for a counter-current column. The transfer in a segment can therefore not pass equilibrium, and the number of segments has little influence on the result: it mainly follows changes in temperature, flow and properties. In the glycol example below, 1, 5 and 40 segments give 62, 59 and 58 ppm water. `setMaxTransferFractionPerSegment(...)` (default 0.99) only guards against an empty component inventory. When set to 1.0, the numerical debit guard retains one millionth of the donor inventory and the same bound is applied to the receiver credit and reported transfer.
 
 The model follows one gas and one liquid phase. A warning is logged if the gas feed contains liquid or the liquid feed contains free gas. Separate such feeds first.
 

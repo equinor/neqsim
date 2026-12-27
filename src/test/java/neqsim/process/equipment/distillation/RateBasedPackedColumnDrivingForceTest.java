@@ -203,6 +203,26 @@ class RateBasedPackedColumnDrivingForceTest {
     assertTrue(-column.getComponentTransferTotals().get("n-heptane") <= feed);
   }
 
+  /** The explicitly allowed unit inventory fraction must conserve the donor and receiver at complete evaporation. */
+  @Test
+  void fullInventoryFractionPreservesComponentBalance() {
+    Stream gas = stream(new SystemSrkEos(303.15, 70.0), 2, GAS_FLOW, "methane", 1.0);
+    Stream heptane = stream(new SystemSrkEos(303.15, 70.0), 2, 100.0, "n-heptane", 1.0);
+    RateBasedPackedColumn column = contactor(gas, heptane, 30.0, 5);
+    column.setTransferComponents("n-heptane");
+    column.setMaxTransferFractionPerSegment(1.0);
+    column.run();
+
+    double feed = heptane.getFluid().getTotalNumberOfMoles();
+    double gasOutlet = column.getGasOutStream().getFluid().getComponent("n-heptane").getNumberOfmoles();
+    double liquidOutlet = column.getLiquidOutStream().getFluid().getComponent("n-heptane").getNumberOfmoles();
+    double transferred = -column.getComponentTransferTotals().get("n-heptane");
+    assertTrue(transferred > 0.9 * feed);
+    assertTrue(liquidOutlet >= 0.0);
+    assertEquals(feed, gasOutlet + liquidOutlet, 1.0e-10 * feed);
+    assertEquals(gasOutlet, transferred, 1.0e-10 * feed);
+  }
+
   /** The glycol example in docs/process/equipment/absorbers.md. */
   @Test
   void documentedGlycolExampleGivesTheDocumentedResult() {

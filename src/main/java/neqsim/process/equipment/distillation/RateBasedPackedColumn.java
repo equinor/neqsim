@@ -127,6 +127,9 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
    */
   private double maxTransferFractionPerSegment = 0.99;
 
+  /** Numerical inventory guard shared by the transfer limits and the donor debit. */
+  private static final double MAX_DEBIT_FRACTION = 0.999999;
+
   /** Global correction factor for film mass-transfer coefficients. */
   private double massTransferCorrectionFactor = 1.0;
 
@@ -496,7 +499,8 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Set the maximum component transfer fraction per segment.
+   * Set the maximum component transfer fraction per segment. The donor retains a numerical trace (one millionth) when
+   * the requested fraction would otherwise remove the entire inventory.
    *
    * @param fraction maximum fraction from zero to one
    * @throws IllegalArgumentException if the fraction is outside zero to one
@@ -1531,7 +1535,7 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
         }
         String component = components.get(componentIndex);
         if (bounded[index] > 0.0) {
-          double available = Math.max(0.0, gasAvailable.get(component).doubleValue() * maxTransferFractionPerSegment);
+          double available = Math.max(0.0, gasAvailable.get(component).doubleValue() * effectiveTransferFraction());
           bounded[index] = Math.min(bounded[index], available);
           gasAvailable.put(component,
               Double.valueOf(Math.max(0.0, gasAvailable.get(component).doubleValue() - bounded[index])));
@@ -1544,8 +1548,7 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
         int index = columnFluxIndex(segment, componentIndex, components);
         String component = components.get(componentIndex);
         if (bounded[index] < 0.0) {
-          double available = Math.max(0.0,
-              liquidAvailable.get(component).doubleValue() * maxTransferFractionPerSegment);
+          double available = Math.max(0.0, liquidAvailable.get(component).doubleValue() * effectiveTransferFraction());
           bounded[index] = -Math.min(-bounded[index], available);
           liquidAvailable.put(component,
               Double.valueOf(Math.max(0.0, liquidAvailable.get(component).doubleValue() + bounded[index])));
@@ -1604,7 +1607,7 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
   private void addComponentDelta(SystemInterface system, String component, double deltaMoles) {
     double boundedDelta = deltaMoles;
     if (deltaMoles < 0.0) {
-      boundedDelta = -Math.min(-deltaMoles, componentMoles(system, component) * 0.999999);
+      boundedDelta = -Math.min(-deltaMoles, componentMoles(system, component) * MAX_DEBIT_FRACTION);
     }
     if (Math.abs(boundedDelta) > 0.0) {
       boolean newComponent = !getComponentNames(system).contains(component);
@@ -2406,6 +2409,15 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
   }
 
   /**
+   * Return the transfer fraction consistent with the numerical donor debit guard.
+   *
+   * @return effective maximum removable component fraction
+   */
+  private double effectiveTransferFraction() {
+    return Math.min(maxTransferFractionPerSegment, MAX_DEBIT_FRACTION);
+  }
+
+  /**
    * Limit transfer to available component inventory and configured stability fraction.
    *
    * @param component component name
@@ -2416,10 +2428,10 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
    */
   private double limitTransfer(String component, double proposedTransfer, SystemInterface gas, SystemInterface liquid) {
     if (proposedTransfer > 0.0) {
-      double available = componentMoles(gas, component) * maxTransferFractionPerSegment;
+      double available = componentMoles(gas, component) * effectiveTransferFraction();
       return Math.min(proposedTransfer, Math.max(0.0, available));
     } else if (proposedTransfer < 0.0) {
-      double available = componentMoles(liquid, component) * maxTransferFractionPerSegment;
+      double available = componentMoles(liquid, component) * effectiveTransferFraction();
       return -Math.min(-proposedTransfer, Math.max(0.0, available));
     }
     return 0.0;
