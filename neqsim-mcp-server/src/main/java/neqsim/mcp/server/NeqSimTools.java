@@ -1754,7 +1754,8 @@ public class NeqSimTools {
   public String generateReport(@ToolArg(description = "JSON with: 'reportType' (process_summary|pvt_study|"
       + "parametric_sweep|flow_assurance|equipment_design|custom), 'title' (report "
       + "title), 'data' (the whole reply of runProcess, runPVT, runFlash or another NeqSim tool), "
-      + "optional 'inputs', 'conclusions', 'author', "
+      + "optional 'units' (field name to unit; else the unit is read from the end of the field name, "
+      + "such as _K, _bara or _kg_s, and is never guessed), 'inputs', 'conclusions', 'author', "
       + "'includeValidation' (true/false), 'includeChartData' (true/false).") String reportJson) {
     String policyBlocked = enforceToolAccess("generateReport");
     if (policyBlocked != null) {

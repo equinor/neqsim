@@ -3331,6 +3331,9 @@ public final class SchemaCatalog {
     properties.put("data", objectProp("The whole reply of a NeqSim tool such as runProcess, runPVT, runFlash, "
         + "runPipeline or runFlowAssurance, or an object with result names and values. A failed reply is refused"));
     properties.put("inputs", objectProp("Optional input names and values for the basis section"));
+    properties.put("units", objectProp("Optional units by field name, or by path such as well.pressure. They win over "
+        + "the unit at the end of a field name such as temperature_K, pressure_bara or flow_kg_s. A quantity without "
+        + "any unit is reported as not stated, with a warning"));
     properties.put("conclusions", stringProp("Optional conclusions of the author. None are made up"));
     properties.put("includeValidation", boolProp("Add checks of the results, default true"));
     properties.put("includeChartData", boolProp("Add lists of numbers for charts, default true"));
