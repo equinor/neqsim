@@ -18,7 +18,7 @@ props.diffusivityCalc = MaxwellStefanDiffusivity.denseGas(props);
 // props.diffusivityCalc = MaxwellStefanDiffusivity.darken(props, 1e-9, 2e-9, 4e-9);
 // For a binary solid with illustrative exchange data
 // props.diffusivityCalc = MaxwellStefanDiffusivity.solid(props,
-//     new double[][] {{0, 1e-6}, {1e-6, 0}}, new double[][] {{0, 40000}, {40000, 0}});
+//     new double[][] { {0, 1e-6}, {1e-6, 0}}, new double[][] { {0, 40000}, {40000, 0}});
 double dij = props.getDiffusionCoefficient(0, 1);
 ```
 
