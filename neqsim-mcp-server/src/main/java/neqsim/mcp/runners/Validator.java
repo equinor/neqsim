@@ -1147,6 +1147,7 @@ public class Validator {
     issues.addAll(twoFluidPipeIssues(process));
     issues.addAll(temperatureCrossIssues(process));
     issues.addAll(equipmentDutyIssues(process));
+    issues.addAll(heatCapacityIssues(process));
     for (neqsim.process.equipment.ProcessEquipmentInterface unit : process.getUnitOperations()) {
       String problem = unit instanceof neqsim.process.equipment.pump.Pump && unit.isActive()
           ? ((neqsim.process.equipment.pump.Pump) unit).getCavitationMessage()
@@ -1175,6 +1176,21 @@ public class Validator {
       String severity = issue.severity == ProcessValidator.Severity.ERROR ? "error"
           : issue.severity == ProcessValidator.Severity.INFO ? "info" : "warning";
       issues.add(new Issue(severity, issue.code, issue.message, DUTY_REMEDIATION.get(issue.code)));
+    }
+    return issues;
+  }
+
+  /**
+   * Checks the solved process for components without ideal gas heat capacity.
+   *
+   * @param process solved process
+   * @return a warning for each such component
+   */
+  static List<Issue> heatCapacityIssues(ProcessSystem process) {
+    List<Issue> issues = new ArrayList<>();
+    for (ProcessValidator.ValidationIssue issue : ProcessValidator.heatCapacityIssues(process)) {
+      issues.add(Issue.warning(issue.code, issue.message,
+          "Do not use the duties or energy balances. Use a similar component that has the data"));
     }
     return issues;
   }

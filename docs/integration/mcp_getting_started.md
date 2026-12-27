@@ -215,6 +215,9 @@ Equipment that is used outside its duty is reported in the same way:
 | `COOLER_HEATS`, `HEATER_COOLS` | The duty has the wrong sign | `warning` |
 | `PUMP_GAS_INLET` | More than 0.1 mass% gas at the inlet | `warning` |
 
+`MISSING_HEAT_CAPACITY` gives `warning` when a neutral component has no ideal gas heat capacity in the
+component database. All duties with that component are too low. `runFlash` gives the same warning.
+
 A point outside a compressor map is not feasible in the study tools below. `runProcessLoop` also gives
 `withinEquipmentLimits` and `limitsExceeded` for each trial, and no readbacks after a failed run.
 

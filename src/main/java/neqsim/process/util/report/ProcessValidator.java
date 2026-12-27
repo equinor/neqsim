@@ -30,6 +30,7 @@ import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.phase.StateOfMatter;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.util.IdealGasHeatCapacityCheck;
 
 /**
  * Validates a process system for mass balance closure, energy balance closure, and operating limit violations.
@@ -44,6 +45,7 @@ import neqsim.thermo.system.SystemInterface;
  * <li>One-phase pipe models that hold both gas and liquid</li>
  * <li>Equipment outside its duty, and compressors outside their map</li>
  * <li>Streams with zero flow</li>
+ * <li>Components without ideal gas heat capacity, which give too low duties</li>
  * <li>Overall process mass balance</li>
  * </ul>
  *
@@ -87,6 +89,8 @@ public class ProcessValidator implements Serializable {
   public static final String HEATER_COOLS = "HEATER_COOLS";
   /** Code for gas in the inlet of a pump. */
   public static final String PUMP_GAS_INLET = "PUMP_GAS_INLET";
+  /** Code for a component without ideal gas heat capacity. */
+  public static final String MISSING_HEAT_CAPACITY = "MISSING_HEAT_CAPACITY";
   /** Mass fraction of the wrong phase that gives a warning. */
   private static final double SECOND_PHASE_WARNING = 0.001;
   /** Mass fraction of liquid at a compressor inlet that gives an error. */
@@ -220,6 +224,7 @@ public class ProcessValidator implements Serializable {
     issues.addAll(temperatureCrossIssues(processSystem));
     issues.addAll(equipmentDutyIssues(processSystem));
     issues.addAll(compressorMapIssues(processSystem));
+    issues.addAll(heatCapacityIssues(processSystem));
     checkMassBalance();
     validated = true;
   }
@@ -524,6 +529,27 @@ public class ProcessValidator implements Serializable {
       }
     }
     return found;
+  }
+
+  /**
+   * Finds components without ideal gas heat capacity in the streams of a process. All duties with them are too low.
+   *
+   * @param process solved process
+   * @return one warning for each component, at the first stream that contains it
+   */
+  public static List<ValidationIssue> heatCapacityIssues(ProcessSystem process) {
+    Map<String, ValidationIssue> found = new LinkedHashMap<>();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      SystemInterface fluid = unit instanceof StreamInterface ? ((StreamInterface) unit).getThermoSystem() : null;
+      if (fluid == null) {
+        continue;
+      }
+      for (String component : IdealGasHeatCapacityCheck.findMissing(fluid)) {
+        found.computeIfAbsent(component, name -> new ValidationIssue(Severity.WARNING, unit.getName(),
+            IdealGasHeatCapacityCheck.describe(Collections.singletonList(name)), 0.0, MISSING_HEAT_CAPACITY));
+      }
+    }
+    return new ArrayList<>(found.values());
   }
 
   /**
