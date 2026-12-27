@@ -163,6 +163,29 @@ class PVTRunnerTest {
     }
   }
 
+  /** The GOR experiment counts the gas dissolved in the oil, so it is constant above the bubble point. */
+  @Test
+  void gorIsDissolvedGasAndRefusesFluidWithoutOil() {
+    JsonObject request = JsonParser.parseString(ExampleCatalog.pvtCME()).getAsJsonObject();
+    request.addProperty("experiment", "GOR");
+    request.add("experimentConfig",
+        JsonParser.parseString("{\"stages\":[{\"pressure_bara\":600,\"temperature_C\":100},"
+            + "{\"pressure_bara\":500,\"temperature_C\":100},{\"pressure_bara\":50,\"temperature_C\":100},"
+            + "{\"pressure_bara\":10,\"temperature_C\":100}]}"));
+    JsonObject result = data(request);
+    JsonArray gor = result.getAsJsonArray("GOR");
+    JsonArray bo = result.getAsJsonArray("Bo");
+    assertEquals(gor.get(0).getAsDouble(), gor.get(1).getAsDouble(), 1e-3 * gor.get(0).getAsDouble());
+    assertTrue(gor.get(1).getAsDouble() > gor.get(2).getAsDouble());
+    assertTrue(gor.get(2).getAsDouble() > gor.get(3).getAsDouble());
+    assertTrue(gor.get(3).getAsDouble() > 0.0);
+    assertTrue(bo.get(0).getAsDouble() > 1.0);
+
+    request.add("components", JsonParser.parseString("{\"methane\":1.0}"));
+    JsonObject refused = JsonParser.parseString(PVTRunner.run(request.toString())).getAsJsonObject();
+    assertEquals("error", refused.get("status").getAsString());
+  }
+
   /** No malformed or conflicting grid may silently select the default pressures. */
   @Test
   void gridAliasesAndErrors() {
