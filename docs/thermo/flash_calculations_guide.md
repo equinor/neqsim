@@ -1635,26 +1635,56 @@ System.out.println("Critical T: " + mix.getTemperature("K") + " K");
 System.out.println("Critical P: " + mix.getPressure("bara") + " bara");
 ```
 
-**Method.** The critical point is located with the Heidemann &amp; Khalil (1980)
-criterion. Using temperature and total volume as independent variables, the
-algorithm builds the symmetric matrix $Q_{ij} = \sqrt{z_i z_j}\, \partial \ln
-f_i / \partial n_j$ (the Hessian of the reduced Helmholtz energy at constant
-$T$ and $V$). Two nested Newton loops are solved:
+The fluid is set to one phase at the critical point; its amount is not changed. An
+`IllegalStateException` is thrown if the composition has no critical point, and the
+fluid is then left as it was.
 
-1. **Temperature loop** &mdash; adjusts $T$ until the smallest eigenvalue of
-   $Q$ vanishes. The smallest eigenvalue (the Rayleigh quotient $v^{T} Q v$
-   along the unit eigenvector $v$) is used as the objective because it is far
-   better scaled than the determinant.
-2. **Volume loop** &mdash; adjusts $V$ until the cubic form along the
-   zero-eigenvalue eigenvector vanishes.
+**All critical points.** A mixture can have more than one critical point, or none:
 
-The $Q$ matrix is explicitly symmetrized after assembly and the eigenvalue
-problem is solved with a dedicated symmetric solver, which guarantees real
-eigenvalues and non-null eigenvectors. Newton steps are limited and guarded
-against `NaN`/non-physical excursions so the solver stays in a physical region.
+```java
+SystemInterface sourGas = new SystemSrkEos(300.0, 50.0);
+sourGas.addComponent("methane", 0.5);
+sourGas.addComponent("H2S", 0.5);
+sourGas.setMixingRule("classic");
 
-> **Reference:** Heidemann, R. A. and Khalil, A. M. (1980). "The calculation of
-> critical points." *AIChE Journal*, 26(5), 769&ndash;779.
+for (CriticalPointFlash.CriticalPoint point : new CriticalPointFlash(sourGas).findCriticalPoints()) {
+  double temperature = point.getTemperature(); // K
+  double pressure = point.getPressure(); // bara
+  double volume = point.getMolarVolume(); // m3/mol, equation of state volume
+  boolean stable = point.isStable(); // false if the fluid splits into other phases there
+}
+```
+
+`criticalPointFlash()` uses the first stable critical point found from a reduced density
+$B/v$ of 0.25. If all are unstable it uses the first one and logs a warning.
+
+**Method.** Temperature and volume are the independent variables. With one mole of feed
+$z$, the scaled Hessian of the Helmholtz energy is
+
+$$B_{ij} = \delta_{ij} + \sqrt{z_i z_j}\, \left(\frac{\partial^2 F}{\partial n_i \partial n_j}\right)_{T,V}$$
+
+where $F$ is the residual Helmholtz energy divided by $RT$. A critical point satisfies
+
+1. **Limit of stability:** the smallest eigenvalue $b$ of $B$ is zero.
+2. **Cubic form:** $c$, the third derivative of the Helmholtz energy along
+   $\Delta n_i = u_i \sqrt{z_i}$, is zero. $u$ is the eigenvector of $b$.
+
+The solver follows the spinodal $b(T, v) = 0$ in reduced density, from 0.03 to 0.95, and
+finds the sign changes of $c$. For a cubic equation of state with van der Waals mixing
+rules, $b$ is a concave function of $a/T$ and not negative at infinite temperature, so each
+volume has one spinodal temperature and a secant search in $1/T$ finds it from any starting
+point. A tangent plane test decides whether a critical point is stable.
+
+**Models.** The cubic equations, CPA, UMR-PRU, UMR-CPA and PC-SAFT are supported. PC-SAFT is
+slower because its composition derivatives are numerical. Models that cannot be evaluated at
+given temperature and volume (GERG-2008, EOS-CG, Span-Wagner, Leachman, Vega, Ammonia), or
+whose second derivatives do not satisfy Euler's theorem (SAFT-VR Mie), give an
+`UnsupportedOperationException`.
+
+> **References:** Heidemann, R. A. and Khalil, A. M. (1980). "The calculation of
+> critical points." *AIChE Journal*, 26(5), 769&ndash;779. Michelsen, M. L. (1984).
+> "Calculation of critical points and phase boundaries in the critical region."
+> *Fluid Phase Equilibria*, 16, 57&ndash;76.
 
 ---
 

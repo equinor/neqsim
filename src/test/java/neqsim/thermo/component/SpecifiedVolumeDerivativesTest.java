@@ -1,0 +1,129 @@
+package neqsim.thermo.component;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
+import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemPCSAFT;
+import neqsim.thermo.system.SystemSrkCPA;
+import neqsim.thermo.system.SystemSrkCPAstatoil;
+import neqsim.thermo.system.SystemUMRCPAEoS;
+
+/**
+ * Checks the composition derivatives of the residual Helmholtz energy at specified temperature and volume.
+ *
+ * @author esol
+ * @version 1.0
+ */
+public class SpecifiedVolumeDerivativesTest {
+  /** Moles of the two components. */
+  private static final double[] MOLES = {0.2, 0.8};
+  /** Temperature in Kelvin. */
+  private static final double TEMPERATURE = 390.0;
+
+  /**
+   * Initializes a phase at specified temperature and volume.
+   *
+   * @param phase the phase
+   * @param volume total volume
+   * @param moles moles of each component
+   */
+  private static void setState(PhaseInterface phase, double volume, double... moles) {
+    double sum = moles[0] + moles[1];
+    phase.getComponent(0).setx(moles[0] / sum);
+    phase.getComponent(1).setx(moles[1] / sum);
+    phase.setConstantPhaseVolume(true);
+    phase.calcMolarVolume(false);
+    phase.setTemperature(TEMPERATURE);
+    phase.setTotalVolume(volume);
+    phase.init(sum, 2, 3, PhaseType.GAS, 1.0);
+  }
+
+  /**
+   * Returns the derivative of F with respect to the moles of a component.
+   *
+   * @param phase the phase
+   * @param i component number
+   * @return the derivative
+   */
+  private static double dFdN(PhaseInterface phase, int i) {
+    return ((ComponentEosInterface) phase.getComponent(i)).dFdN(phase, 2, TEMPERATURE, phase.getPressure());
+  }
+
+  /**
+   * Compares second derivatives with central differences of the first and with Euler's theorem.
+   *
+   * @param fluid empty fluid
+   * @param first name of the first component
+   * @param mixingRule mixing rule number, or a negative number for the UMR mixing rule
+   */
+  private static void check(SystemInterface fluid, String first, int mixingRule) {
+    fluid.addComponent(first, MOLES[0]);
+    fluid.addComponent("propane", MOLES[1]);
+    if (mixingRule < 0) {
+      fluid.setMixingRule("HV", "UNIFAC_UMRPRU");
+    } else {
+      fluid.setMixingRule(mixingRule);
+    }
+    fluid.init(0);
+    fluid.setNumberOfPhases(1);
+    PhaseInterface phase = fluid.getPhase(0);
+    setState(phase, 1000.0, MOLES);
+    double volume = 4.0 * phase.getB();
+    setState(phase, volume, MOLES);
+    double[] dV = new double[2];
+    double[][] dN = new double[2][2];
+    for (int i = 0; i < 2; i++) {
+      ComponentEosInterface component = (ComponentEosInterface) phase.getComponent(i);
+      dV[i] = component.dFdNdV(phase, 2, TEMPERATURE, phase.getPressure());
+      double euler = volume * dV[i];
+      for (int j = 0; j < 2; j++) {
+        dN[i][j] = component.dFdNdN(j, phase, 2, TEMPERATURE, phase.getPressure());
+        euler += MOLES[j] * dN[i][j];
+      }
+      assertEquals(0.0, euler, 1.0e-7, "Euler's theorem for component " + i);
+    }
+    double h = 1.0e-4;
+    double[] upper = new double[2];
+    setState(phase, volume + h, MOLES);
+    upper[0] = dFdN(phase, 0);
+    upper[1] = dFdN(phase, 1);
+    setState(phase, volume - h, MOLES);
+    for (int i = 0; i < 2; i++) {
+      assertEquals((upper[i] - dFdN(phase, i)) / (2.0 * h), dV[i], 1.0e-6, "dFdNdV " + i);
+    }
+    h = 1.0e-5;
+    for (int j = 0; j < 2; j++) {
+      setState(phase, volume, MOLES[0] + (j == 0 ? h : 0.0), MOLES[1] + (j == 1 ? h : 0.0));
+      upper[0] = dFdN(phase, 0);
+      upper[1] = dFdN(phase, 1);
+      setState(phase, volume, MOLES[0] - (j == 0 ? h : 0.0), MOLES[1] - (j == 1 ? h : 0.0));
+      for (int i = 0; i < 2; i++) {
+        assertEquals((upper[i] - dFdN(phase, i)) / (2.0 * h), dN[i][j], 2.0e-6, "dFdNdN " + i + " " + j);
+      }
+    }
+  }
+
+  @Test
+  void srkCpa() {
+    check(new SystemSrkCPAstatoil(300.0, 50.0), "methanol", 10);
+    check(new SystemSrkCPA(300.0, 50.0), "methanol", 10);
+  }
+
+  @Test
+  void electrolyteCpa() {
+    check(new SystemElectrolyteCPAstatoil(300.0, 50.0), "methanol", 10);
+  }
+
+  @Test
+  void umrCpa() {
+    check(new SystemUMRCPAEoS(300.0, 50.0), "methanol", -1);
+  }
+
+  @Test
+  void pcSaft() {
+    check(new SystemPCSAFT(300.0, 50.0), "ethane", 1);
+  }
+}
