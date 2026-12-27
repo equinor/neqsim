@@ -100,8 +100,8 @@ public final class MaxwellStefanFlux {
     }
     double[] wall = new double[x.length];
     for (int i = 0; i < x.length; i++) {
-      wall[i] = 2 * positive(radius) / 3 * Math.sqrt(8 * 8.31446261815324 * positive(temperature)
-          / (Math.PI * positive(masses[i])));
+      wall[i] = 2 * positive(radius) / 3
+          * Math.sqrt(8 * 8.31446261815324 * positive(temperature) / (Math.PI * positive(masses[i])));
     }
     return surface(x, pairs, gradient, concentration * geometry, wall);
   }
