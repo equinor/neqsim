@@ -14325,7 +14325,7 @@ public class TwoFluidPipe extends Pipeline {
         || !Double.isFinite(heatCapacity) || heatCapacity <= 0.0) {
       throw new IllegalArgumentException("Wall thickness, density and heat capacity must be finite and positive");
     }
-    this.wallThickness = thickness;
+    setWallThickness(thickness);
     this.wallDensity = density;
     this.wallHeatCapacity = heatCapacity;
   }
@@ -14375,6 +14375,27 @@ public class TwoFluidPipe extends Pipeline {
    */
   public synchronized double[] getInitialWallTemperatureProfile() {
     return initialWallTemperatureProfile == null ? null : initialWallTemperatureProfile.clone();
+  }
+
+  /**
+   * Set the steel wall thickness used for heat capacity, outside diameter and mechanical design.
+   *
+   * <p>
+   * Layers that are already configured keep their thickness. Call this method before
+   * {@link #configureSubseaThermalModel(double, double, RadialThermalLayer.MaterialType)} or
+   * {@link #configureBuriedThermalModel(double, boolean)}, which read the wall thickness once.
+   * </p>
+   *
+   * @param thickness wall thickness [m], positive and finite
+   * @throws IllegalArgumentException if the thickness is not positive and finite
+   */
+  @Override
+  public void setWallThickness(double thickness) {
+    if (!Double.isFinite(thickness) || thickness <= 0.0) {
+      throw new IllegalArgumentException("Wall thickness must be finite and positive");
+    }
+    super.setWallThickness(thickness);
+    this.wallThickness = thickness;
   }
 
   /**
@@ -14526,7 +14547,9 @@ public class TwoFluidPipe extends Pipeline {
    * Calculate cooldown time from current state to a target temperature.
    *
    * <p>
-   * Estimates shutdown cooldown time, useful for hydrate prevention planning.
+   * Estimates shutdown cooldown time, useful for hydrate prevention planning. The heat in the fluid and in the pipe
+   * wall leaves through the overall resistance to the surroundings. With the multilayer model the heat in every layer
+   * is counted too, see {@link MultilayerThermalCalculator#calculateShutdownCooldownTime(double, double)}.
    * </p>
    *
    * @param targetTemperature Target temperature
@@ -14601,13 +14624,14 @@ public class TwoFluidPipe extends Pipeline {
     }
     if (useMultilayerThermalModel && thermalCalculator != null) {
       double configuredInnerHtc = thermalCalculator.getInnerHTC();
+      double configuredFluidTemperature = thermalCalculator.getFluidTemperature();
       thermalCalculator.setFluidTemperature(initialTemp);
       thermalCalculator.setInnerHTC(stagnantInnerHeatTransferCoefficient);
       try {
-        thermalCalculator.initializeLayerTemperaturesLinear();
-        return thermalCalculator.calculateCooldownTime(targetK);
+        return thermalCalculator.calculateShutdownCooldownTime(targetK, calculateFluidHeatCapacityPerLength());
       } finally {
         thermalCalculator.setInnerHTC(configuredInnerHtc);
+        thermalCalculator.setFluidTemperature(configuredFluidTemperature);
       }
     }
 
@@ -14620,11 +14644,8 @@ public class TwoFluidPipe extends Pipeline {
     double ambientTemp = surfaceTemperature;
 
     // Thermal mass per unit length (fluid + wall)
-    double fluidArea = Math.PI * diameter * diameter / 4.0;
     double wallArea = Math.PI * (Math.pow(diameter / 2 + wallThickness, 2) - Math.pow(diameter / 2, 2));
-    double fluidRho = getInletStream().getFluid().getDensity("kg/m3");
-    double fluidCp = getInletStream().getFluid().getCp("J/kgK");
-    double thermalMass = fluidArea * fluidRho * fluidCp + wallArea * wallDensity * wallHeatCapacity;
+    double thermalMass = calculateFluidHeatCapacityPerLength() + wallArea * wallDensity * wallHeatCapacity;
 
     // Heat transfer surface area per unit length
     double perimeter = Math.PI * diameter;
@@ -14637,6 +14658,18 @@ public class TwoFluidPipe extends Pipeline {
 
     double cooldownSeconds = -tau * Math.log(dT_target / dT0);
     return cooldownSeconds / 3600.0;
+  }
+
+  /**
+   * Heat capacity of the fluid that fills the bore, with density and specific heat capacity of the inlet stream.
+   *
+   * @return fluid heat capacity per unit pipe length in J/(m K)
+   */
+  private double calculateFluidHeatCapacityPerLength() {
+    double boreArea = Math.PI * diameter * diameter / 4.0;
+    double density = getInletStream().getFluid().getDensity("kg/m3");
+    double specificHeatCapacity = getInletStream().getFluid().getCp("J/kgK");
+    return boreArea * density * specificHeatCapacity;
   }
 
   /**

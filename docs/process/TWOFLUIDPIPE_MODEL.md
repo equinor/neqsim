@@ -1765,7 +1765,7 @@ starts at the steady conduction temperature for the selected split.
 TwoFluidPipe pipe = new TwoFluidPipe("subsea-export", inletStream);
 pipe.setLength(20000.0); // 20 km
 pipe.setDiameter(0.254); // 10 inch
-pipe.setWallThickness(0.015);
+pipe.setWallThickness(0.015); // before the layers, which read it once
 pipe.setSurfaceTemperature(4.0, "C"); // Cold seabed
 
 // Configure with 50mm PU foam + 40mm concrete
@@ -1778,7 +1778,7 @@ pipe.setStagnantInnerHeatTransferCoefficient(50.0);
 // Set hydrate formation temperature
 pipe.setHydrateFormationTemperature(20.0, "C");
 
-// Calculate cooldown time
+// Calculate cooldown time (30 hours for a gas at 60 °C and 100 bara)
 double cooldownHours = pipe.calculateHydrateCooldownTime();
 System.out.printf("Cooldown to hydrate: %.1f hours%n", cooldownHours);
 
@@ -1809,8 +1809,23 @@ System.out.println(pipe.getThermalSummary());
   transient link; this does not change the legacy steady zero-coefficient API conventions.
 - **Elevation work**: The simple and multi-layer routes include the same gravitational potential-energy source.
   Choosing a radial wall model must not remove uphill cooling or downhill heating from transported mass.
-- **Cooldown time**: Lumped capacitance approximation for shutdown scenarios. `calculateCooldownTime(...)` and
-  `calculateHydrateCooldownTime()` start from the inlet stream temperature. After a run, use
+- **Cooldown time**: The simple model has one time constant: the heat capacity of the fluid and the steel wall, divided
+  by the overall U-value. The multi-layer model divides every layer into thin rings, starts with the steady temperature
+  profile, and solves the heat balance of the fluid and all rings until the fluid reaches the target. It counts the
+  heat in the fluid, steel, coating, insulation and concrete or soil, and the resistance of the inner film, all layers
+  and the outer film. The fluid has the density and heat capacity of the inlet stream. Heat of condensation and heat
+  flow along the pipe are not included. For a gas line with 0.254 m inside diameter, 15 mm steel, PU foam and 40 mm
+  concrete, the time from 60 to 20 °C with sea at 4 °C is:
+
+  | PU foam | Multi-layer model | Simple model with the same U-value |
+  |---------|-------------------|------------------------------------|
+  | none    | 1.2 h             | 1.1 h                              |
+  | 10 mm   | 7.3 h             | 7.7 h                              |
+  | 25 mm   | 16.3 h            | 16.7 h                             |
+  | 50 mm   | 30.0 h            | 30.2 h                             |
+  | 100 mm  | 54.1 h            | 52.5 h                             |
+
+  `calculateCooldownTime(...)` and `calculateHydrateCooldownTime()` start from the inlet stream temperature. After a run, use
   `calculateColdestSectionCooldownTime(...)` and `calculateColdestSectionHydrateCooldownTime()`, which start from the
   coldest temperature in the current profile (typically the riser base of an insulated tie-back). In a 15 km tie-back
   case the inlet-based value overstated the no-touch time because the inlet was about 20 °C warmer than the riser base.
@@ -1876,7 +1891,7 @@ conditions. This implementation does not claim OLGA or LedaFlow equivalence.
 | Uphill fallback | Turner model | Critical gas velocity check |
 | **Thermal Model** |
 | Multi-layer heat transfer | Series resistance | RadialThermalLayer class |
-| Cooldown calculation | Lumped capacitance | MultilayerThermalCalculator |
+| Cooldown calculation | Transient radial conduction with fluid heat capacity | MultilayerThermalCalculator |
 | Hydrate/wax risk | Temperature tracking | Section-by-section monitoring |
 | **Numerical Methods** |
 | Time stepping | CFL-based | RK4 (default), IMEX, adaptive dt |
@@ -4310,7 +4325,7 @@ Remaining limitations:
 #### Integration Tests (TwoFluidPipeIntegrationTest)
 - `testVelocityDependentLiquidAccumulation` - Verifies holdup increases at low velocity
 - `testMultilayerThermalModel` - U-value calculation and layer configuration
-- `testCooldownTimeCalculation` - Hydrate cooldown time estimation
+- `testCooldownTimeCalculation` - Hydrate cooldown time estimation (reference times: `MultilayerCooldownTimeTest`)
 - `testBareVsInsulatedPipeThermal` - Comparison of thermal configurations
 
 #### Validation Tests (TwoFluidPipeValidationTest)
