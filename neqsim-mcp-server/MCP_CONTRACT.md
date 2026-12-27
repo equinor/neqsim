@@ -304,6 +304,11 @@ payload from `data` and use `tool` to identify the MCP operation that produced t
 | `qualityGate.verdict` | string | Present on standardized runner responses |
 | `warnings` | array | Always present on standardized runner responses |
 
+For `runMaterialsReview`, `runOpenDrainReview` and `runNorsokS001Clause10Review`, a completed review
+returns `status: success` even when `overallVerdict` is `FAIL`. In that case `qualityGate.verdict` is
+`warning`. Inspect the failed items before using the result. The convergence flag describes execution
+of the review and does not certify compliance or the convergence of an embedded simulation.
+
 Schema resource paths use snake_case tool names such as `run_flash`, but response `tool` values use
 the MCP method names such as `runFlash`. Schema lookups accept only `input` and `output` as schema
 types; any other type is treated as schema-not-found.
