@@ -935,8 +935,8 @@ public class Heater extends TwoPortEquipment
    *
    * <p>
    * The loss depends on the temperature of the heating or cooling medium. It is taken from
-   * {@link #getUtilitySpecification()} when a supply temperature is given there. Without it, a heater is electric, and a
-   * cooler gives its heat to the surroundings. A cooler that goes below the temperature of the surroundings needs a
+   * {@link #getUtilitySpecification()} when a supply temperature is given there. Without it, a heater is electric, and
+   * a cooler gives its heat to the surroundings. A cooler that goes below the temperature of the surroundings needs a
    * colder medium. It is then taken at the outlet temperature, which gives the lowest loss that is possible.
    * </p>
    *
@@ -962,8 +962,8 @@ public class Heater extends TwoPortEquipment
     double destruction = ExergyBalance.getHeatTransferDestruction(heatToStream, entropyChange, mediumTemperature,
         surroundingTemperature);
     if (utilitySpecification.hasSupplyTemperature() && destruction < -1.0e-3 * Math.abs(heatToStream)) {
-      logger.warn("No exergy loss for {}: a medium at {} K can not heat or cool the stream from {} to {} K",
-          getName(), mediumTemperature, inletFluid.getTemperature(), outletFluid.getTemperature());
+      logger.warn("No exergy loss for {}: a medium at {} K can not heat or cool the stream from {} to {} K", getName(),
+          mediumTemperature, inletFluid.getTemperature(), outletFluid.getTemperature());
       return Double.NaN;
     }
     return ExergyBalance.convertEnergy(Math.max(0.0, destruction), unit);
