@@ -40,12 +40,14 @@ the packaged STDIO MCP transport.
 The unit column of `tables` and of the Markdown results is never guessed. The unit comes from the first of these:
 
 1. the `units` object of the request, by field name or by path such as `well.pressure`. A name that is not in the
-   results gives a warning, and a unit that is not a text is refused;
+   results gives a warning, and a unit that is not non-blank text is refused. An explicit caller unit also replaces the
+   label of a numeric `{value, unit}` pair without changing the numeric value;
 2. the `unit` beside a `value`, or the `units` object of the group in the data. The plain temperature and pressure of a
    process definition's fluid are in `K` and `bara`;
 3. the end of the field name: `temperature_K`, `pressure_kPa`, `flow_kg_s`, `massFlowKgPerHr`,
    `water_content_lb_per_MMscf`, `heatCapacity_J_kg_K`. `FieldUnits` has the list. A name that can be read in two ways,
-   such as `_kg_m_s` or `_N_m`, gives an empty unit.
+   such as `_kg_m_s` or `_N_m`, gives an empty unit. Case-sensitive SI prefixes (for example `mW` and `MW`, or
+   `mPa` and `MPa`) must be written exactly; ambiguous lower-case labels such as `_mw` do not select a magnitude.
 
 A temperature, pressure, flow, power, duty, density, viscosity, velocity, length or diameter without a unit, and an
 efficiency above 1, is written as `not stated`. The report then has a warning with the field names, and its quality gate

@@ -192,7 +192,7 @@ class ReportRunnerTest {
   @CsvSource({"gas_temperature_K, K", "temperature_c, C", "outletTemperatureC, C", "pressure_kPa, kPa",
       "PRESSURE_BARA, bara", "pressureDropBar, bar", "designPressureBarg, barg", "pipe_diameter_mm, mm",
       "wallThicknessMm, mm", "diameter_in, inch", "pipeLengthM, m", "liquidInventoryM3, m3", "duty_MW, MW",
-      "shaftPowerKW, kW", "power_mw, MW", "flow_kg_s, kg/s", "flow_kg_h, kg/hr", "flowRate_kg_hr, kg/hr",
+      "shaftPowerKW, kW", "power_mW, mW", "flow_kg_s, kg/s", "flow_kg_h, kg/hr", "flowRate_kg_hr, kg/hr",
       "sandRate_kgPerDay, kg/day", "peakMassFlowKgPerS, kg/s", "minimumFlowKgPerSec, kg/s", "flow_m3hr, m3/hr",
       "gasRate_Sm3_day, Sm3/day", "gasFlowMSm3PerDay, MSm3/day", "density_kgm3, kg/m3", "impliedUpperKgPerM3, kg/m3",
       "waveSpeed_m_s, m/s", "mixtureVelocityMS, m/s", "computation_time_ms, ms", "water_content_lb_per_MMscf, lb/MMscf",
@@ -264,6 +264,43 @@ class ReportRunnerTest {
     assertTrue(text.contains("| trykk (barg) |"), text);
   }
 
+  /** Caller units override a value/unit pair consistently in structured and Markdown reports. */
+  @Test
+  void callerUnitOverridesAnExplicitValueUnitPair() {
+    JsonObject report = report("{\"units\":{\"level\":\"m\",\"well.pressure.value\":\"kPa\"},"
+        + "\"data\":{\"level\":{\"value\":2.0,\"unit\":\"ft\"},"
+        + "\"well\":{\"pressure\":{\"value\":4000.0,\"unit\":\"bara\"}}}}");
+    assertEquals("m", unitInTable(report, "level.value"));
+    assertEquals("kPa", unitInTable(report, "well.pressure.value"));
+    assertFalse(report.has("warnings"), report.toString());
+    String text = report.get("markdown").getAsString();
+    assertTrue(text.contains("| level | 2 | m |"), text);
+    assertTrue(text.contains("| pressure | 4000 | kPa |"), text);
+  }
+
+  /** Missing units are stated in both report formats, never replaced by a numerical conversion. */
+  @Test
+  void missingUnitAppearsInMarkdownAsWellAsTheTable() {
+    JsonObject report = report("{\"data\":{\"pressure\":4000.0,\"polytropic_efficiency\":0.78}}");
+    assertEquals("not stated", unitInTable(report, "pressure"));
+    assertTrue(report.get("markdown").getAsString().contains("| pressure | 4000 | not stated |"));
+    assertEquals("warning", report.getAsJsonObject("qualityGate").get("verdict").getAsString());
+  }
+
+  /** SI prefixes are case-sensitive: milli and mega differ by nine orders of magnitude. */
+  @Test
+  void siPrefixCaseCannotSilentlyChangeTheMagnitude() {
+    JsonObject report = report("{\"data\":{\"power_mW\":5.0,\"power_MW\":5.0,\"pressure_mPa\":5.0,"
+        + "\"pressure_MPa\":5.0,\"power_mw\":5.0,\"pressure_mpa\":5.0}}");
+    assertEquals("mW", unitInTable(report, "power_mW"));
+    assertEquals("MW", unitInTable(report, "power_MW"));
+    assertEquals("mPa", unitInTable(report, "pressure_mPa"));
+    assertEquals("MPa", unitInTable(report, "pressure_MPa"));
+    assertEquals("not stated", unitInTable(report, "power_mw"));
+    assertEquals("not stated", unitInTable(report, "pressure_mpa"));
+    assertEquals("warning", report.getAsJsonObject("qualityGate").get("verdict").getAsString());
+  }
+
   /** A misspelled name in the units is told, and units of another type are refused. */
   @Test
   void wrongUnitsOfTheCallerAreTold() {
@@ -272,6 +309,7 @@ class ReportRunnerTest {
     assertEquals("not stated", unitInTable(report, "pressure"));
     assertReportError(ReportRunner.run("{\"units\":[\"bara\"],\"data\":{\"pressure\":12.0}}"));
     assertReportError(ReportRunner.run("{\"units\":{\"pressure\":1},\"data\":{\"pressure\":12.0}}"));
+    assertReportError(ReportRunner.run("{\"units\":{\"pressure\":\" \"},\"data\":{\"pressure\":12.0}}"));
   }
 
   /** Units in the data are used: beside a value, and for the plain numbers of a process definition. */

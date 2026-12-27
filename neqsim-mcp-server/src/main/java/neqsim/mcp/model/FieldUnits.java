@@ -35,6 +35,9 @@ import java.util.Set;
  * @version 1.0
  */
 public final class FieldUnits {
+  /** Display text for a dimensional quantity with no unambiguous unit. */
+  public static final String NOT_STATED = "not stated";
+
   /** Word between numerator and denominator. */
   private static final String PER = "per";
 
@@ -92,9 +95,9 @@ public final class FieldUnits {
   private static final Set<String> ENERGY_AND_POWER = words("J kJ MJ GJ W kW MW GW");
 
   static {
-    String asWritten = "C K F bara barg bar mbar mbara Pa kPa MPa GPa psi psia psig atm mm cm m km um nm ft inch m2 mm2 "
+    String asWritten = "C K F bara barg bar mbar mbara Pa kPa MPa mPa GPa psi psia psig atm mm cm m km um nm ft inch m2 mm2 "
         + "cm2 ft2 in2 m3 cm3 rm3 Sm3 kSm3 MSm3 GSm3 Nm3 ft3 scf Mscf MMscf bbl stb L ug mg g kg t lb mol kmol s min "
-        + "day year W kW MW GW hp J kJ MJ GJ kWh MWh GWh Btu MMBtu N kN kVA MVA kVAr MVAr cP cSt rpm Hz dB deg ppm "
+        + "day year W kW MW mW GW hp J kJ MJ mJ GJ kWh MWh GWh Btu MMBtu N kN kVA MVA kVAr MVAr cP cSt rpm Hz dB deg ppm "
         + "ppmv ppmw ppb USD NOK MNOK";
     for (String unit : words(asWritten)) {
       UNITS.put(unit, unit);
@@ -113,7 +116,7 @@ public final class FieldUnits {
       }
     }
     // MW and mW, Nm and nm, mm and MM (million) and similar pairs need the right letters.
-    UNITS_ANY_CASE.keySet().removeAll(words("mw nm mm cm um pas cp"));
+    UNITS_ANY_CASE.keySet().removeAll(words("mw mj mpa nm mm cm um pas cp"));
 
     String[][] joined = {{"kghr", "kg/hr"}, {"kgh", "kg/hr"}, {"kgs", "kg/s"}, {"kgday", "kg/day"}, {"kgm3", "kg/m3"},
         {"kgmol", "kg/mol"}, {"gmol", "g/mol"}, {"kgkmol", "kg/kmol"}, {"m3hr", "m3/hr"}, {"m3h", "m3/hr"},
@@ -291,7 +294,7 @@ public final class FieldUnits {
 
   /**
    * Finds a unit whose letters have another meaning without the words before it: {@code temperature_c},
-   * {@code power_mw}, {@code diameter_in} and {@code velocity_ms}.
+   * {@code diameter_in} and {@code velocity_ms}.
    *
    * @param word word of a name
    * @param before words before it
@@ -301,9 +304,6 @@ public final class FieldUnits {
     Set<String> context = context(before);
     if (("c".equals(word) || "k".equals(word)) && context.stream().anyMatch(TEMPERATURES::contains)) {
       return word.toUpperCase(Locale.ROOT);
-    }
-    if ("mw".equals(word) && (context.contains("power") || context.contains("duty"))) {
-      return "MW";
     }
     if ("in".equals(word) && (context.contains("diameter") || context.contains("bore"))) {
       return "inch";

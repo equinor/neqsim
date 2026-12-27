@@ -401,7 +401,11 @@ public final class MarkdownResults {
    */
   private static String valueUnit(String name, JsonElement value, JsonObject units) {
     String given = unit(name, units);
-    return given.isEmpty() && isNumber(value) ? FieldUnits.fromName(name) : given;
+    if (!given.isEmpty() || !isNumber(value)) {
+      return given;
+    }
+    String stated = FieldUnits.fromName(name);
+    return stated.isEmpty() && FieldUnits.lacksUnit(name, value.getAsDouble()) ? FieldUnits.NOT_STATED : stated;
   }
 
   /**

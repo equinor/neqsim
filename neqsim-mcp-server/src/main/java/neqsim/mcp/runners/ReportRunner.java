@@ -32,9 +32,6 @@ public final class ReportRunner {
 
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
-  /** Text in the unit column of a quantity whose unit is not known. */
-  private static final String NOT_STATED = "not stated";
-
   /** Highest number of field names in one warning. */
   private static final int NAMES_IN_WARNING = 10;
 
@@ -512,7 +509,7 @@ public final class ReportRunner {
       return "bara";
     }
     String unit = FieldUnits.fromName(name);
-    return unit.isEmpty() && FieldUnits.lacksUnit(name, value) ? NOT_STATED : unit;
+    return unit.isEmpty() && FieldUnits.lacksUnit(name, value) ? FieldUnits.NOT_STATED : unit;
   }
 
   /**
@@ -538,8 +535,8 @@ public final class ReportRunner {
     }
     Set<String> unused = new LinkedHashSet<>();
     for (Map.Entry<String, JsonElement> entry : units.getAsJsonObject().entrySet()) {
-      if (!isText(entry.getValue())) {
-        throw new IllegalArgumentException("the unit of '" + entry.getKey() + "' in 'units' must be a text");
+      if (!isText(entry.getValue()) || entry.getValue().getAsString().isBlank()) {
+        throw new IllegalArgumentException("the unit of '" + entry.getKey() + "' in 'units' must be non-blank text");
       }
       unused.add(entry.getKey());
     }
@@ -562,7 +559,20 @@ public final class ReportRunner {
       String path = prefix + entry.getKey();
       JsonElement value = entry.getValue();
       if (value.isJsonObject()) {
-        addCallerUnits(value.getAsJsonObject(), value.getAsJsonObject(), path + ".", units, unused);
+        JsonObject child = value.getAsJsonObject();
+        if (child.size() == 2 && child.has("value") && child.get("value").isJsonPrimitive()
+            && child.get("value").getAsJsonPrimitive().isNumber() && isText(child.get("unit"))) {
+          // Keep the pair intact for MarkdownResults and the structured table. The caller's
+          // metadata replaces the unit label; it does not convert the numeric value.
+          String used = units.has(path + ".value") ? path + ".value"
+              : units.has(path) ? path : units.has(entry.getKey()) ? entry.getKey() : "value";
+          if (units.has(used)) {
+            child.add("unit", units.get(used));
+            unused.remove(used);
+          }
+        } else {
+          addCallerUnits(child, child, path + ".", units, unused);
+        }
         continue;
       }
       String used = units.has(path) ? path : entry.getKey();
@@ -593,7 +603,7 @@ public final class ReportRunner {
     List<String> names = new ArrayList<>();
     for (JsonElement table : tables) {
       for (JsonElement row : table.getAsJsonObject().getAsJsonArray("rows")) {
-        if (NOT_STATED.equals(row.getAsJsonArray().get(2).getAsString())) {
+        if (FieldUnits.NOT_STATED.equals(row.getAsJsonArray().get(2).getAsString())) {
           names.add(row.getAsJsonArray().get(0).getAsString());
         }
       }
