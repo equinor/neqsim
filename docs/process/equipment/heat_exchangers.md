@@ -105,6 +105,28 @@ Other supported modes are:
 The most recently selected temperature, duty, or energy-stream mode controls the calculation.
 After `run()`, read `getDuty()` in W or `getDuty(unit)` in a supported power unit such as `"kW"`.
 
+### Check a cooler after solving
+
+`ProcessValidator` and the MCP `runProcess` gate screen a standard `Cooler` that rejects heat.
+The following findings are warnings. Neither changes the solved duty or assigns a utility.
+
+* `COOLER_NEEDS_COLD_UTILITY` flags an outlet below 20 °C when the cooling supply
+  temperature is unknown. To screen against a site reference in Java, call
+  `validator.setCoolingSupplyReferenceK(298.15)` for 25 °C water or use 303.15 K for
+  30 °C air. At an ethane condenser outlet of 8 °C, check that an actual sink below
+  8 °C is available with sufficient approach margin. A cascade can provide that sink.
+* `COOLER_CRITICAL_REGION` checks a pure fluid whose gas mass fraction drops by more
+  than 0.001. A bubble-point calculation on a copy at outlet pressure detects
+  saturation within 5 K of the critical temperature even if the outlet is subcooled.
+  At or above critical pressure the warning instead identifies the absence of a
+  saturation boundary. A failed flash or a mixture gives no saturation estimate.
+
+The assumed-supply warning is suppressed for a specified supply temperature, a typed
+utility bus with a supply temperature or an active dynamic cooling model. Dedicated
+air and water coolers have their own models. A supplied temperature still needs a
+terminal-approach check. The [thermal utility network](../thermal_utility_quality)
+and the priced utility screen in `runOptimization` retain their own feasibility rules.
+
 ### Cooler control policy and utility loss
 
 `Cooler.configureDynamicTemperatureControl(...)` configures the native dynamic NTU model,

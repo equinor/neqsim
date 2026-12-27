@@ -72,7 +72,10 @@ public class Validator {
       ProcessValidator.COMPRESSOR_NEAR_SURGE, "Check the surge control margin, and use recycle if it is needed",
       ProcessValidator.COOLER_HEATS, "Check the outlet temperature, or use a Heater", ProcessValidator.HEATER_COOLS,
       "Check the outlet temperature, or use a Cooler", ProcessValidator.PUMP_GAS_INLET,
-      "Use the liquid outlet of a separator, or cool the liquid before the pump");
+      "Use the liquid outlet of a separator, or cool the liquid before the pump",
+      ProcessValidator.COOLER_NEEDS_COLD_UTILITY, "Specify a colder utility and check both terminal approaches",
+      ProcessValidator.COOLER_CRITICAL_REGION,
+      "Check the phase envelope and consider a cascade or another refrigerant");
 
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 

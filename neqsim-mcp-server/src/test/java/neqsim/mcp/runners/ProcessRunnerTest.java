@@ -772,6 +772,20 @@ class ProcessRunnerTest {
     throw new AssertionError("Process unit not found: " + name);
   }
 
+  /** Checks the runProcess gate for the ethane condenser in Colab #866. */
+  @Test
+  void coldCondenserWarnsWithoutFailing() {
+    String model = ("{'fluid':{'model':'SRK','temperature':353.15,'pressure':30.0,'mixingRule':'classic',"
+        + "'components':{'ethane':1.0}},'process':[{'type':'Stream','name':'feed',"
+        + "'properties':{'flowRate':[10000.0,'kg/hr']}},{'type':'Cooler','name':'Condenser','inlet':'feed',"
+        + "'properties':{'outTemperature':[8,'C']}}]}").replace('\'', '"');
+    JsonObject result = JsonParser.parseString(ProcessRunner.run(model)).getAsJsonObject();
+    assertEquals("warning", result.getAsJsonObject("qualityGate").get("verdict").getAsString(), result::toString);
+    String validation = result.getAsJsonObject("validation").toString();
+    assertTrue(validation.contains("COOLER_NEEDS_COLD_UTILITY"), validation);
+    assertTrue(validation.contains("8.00 C") && validation.contains("cascade"), validation);
+  }
+
   @Test
   void imposedOutletImbalanceFailsProcessGate() {
     String definition = "{\"fluid\":{\"model\":\"SRK\",\"components\":{\"methane\":0.7,\"n-heptane\":0.3}},"
