@@ -1544,8 +1544,30 @@ BiomassCharacterization wood = BiomassCharacterization.library("wood_chips");
 module.setBiomass(wood, 5000.0);
 module.setGasifierTemperatureC(850.0);
 module.setFtReactorTemperatureC(220.0);
+module.setFtConversion(0.5);   // requested CO conversion
+module.setFtAlpha(0.90);       // chain growth probability
 module.run();
+
+double liquid = module.getFtLiquidFlowKgPerHr();      // C5+ products
+double conversion = module.getActualFtConversion();   // below 0.5 if hydrogen ran out
 ```
+
+**Synthesis model.** Paraffins and water are made with n CO + (2n+1) H2 → CnH2n+2 + n H2O. The chain growth
+probability `ftAlpha` sets the products with the Anderson-Schulz-Flory distribution: chains with n carbon atoms get the
+share n (1 − α)² αⁿ⁻¹ of the reacted carbon. C1 to C19 are separate components, and all heavier products are lumped as
+`nC30`.
+
+**Outlets.** The FT liquid holds the products with five or more carbon atoms (C5+), as with an ideal product recovery.
+The tail gas holds everything else: unreacted hydrogen and CO, the nitrogen, CO2, H2S and water of the syngas, the C1 to
+C4 products and the water made by the synthesis. The two outlets together have the mass of the syngas. The module stops
+with an error if they differ by more than 1 %. Both streams are at the reactor temperature and pressure. A real
+separator at reactor temperature gives less liquid, because naphtha and diesel are mostly vapour there. To size a
+separator train, mix the two streams, cool the mixture and flash it.
+
+**Results.** `ftConversion` is the CO conversion that the run used, and `ftConversionRequested` the one that was asked
+for. When the hydrogen runs out first, `ftHydrogenLimited` is true and the conversion is lower. Wax needs about 2 mol
+hydrogen per mol CO and methane needs 3, so syngas from air gasification (H2/CO about 1.2) reaches at most about 55 %
+without a water-gas shift step. The module has no shift step.
 
 ### WasteToEnergyCHPModule
 
