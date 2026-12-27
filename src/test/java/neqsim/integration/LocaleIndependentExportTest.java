@@ -44,8 +44,8 @@ class LocaleIndependentExportTest {
     Locale.setDefault(Locale.Category.FORMAT, NORWEGIAN);
     assertEquals(csv, table.toCSV());
     assertEquals(json, table.toJson());
-    assertEquals(126.75, JsonParser.parseString(json).getAsJsonObject().getAsJsonArray("bhpValues")
-        .get(1).getAsJsonArray().get(1).getAsDouble());
+    assertEquals(126.75, JsonParser.parseString(json).getAsJsonObject().getAsJsonArray("bhpValues").get(1)
+        .getAsJsonArray().get(1).getAsDouble());
   }
 
   /** Numeric slug and mechanical-design JSON must parse under a comma-decimal locale. */
