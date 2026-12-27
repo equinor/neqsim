@@ -216,7 +216,9 @@ integrity review.
   uses the CO2-water correlation pH = 3.71 + 0.00417 T - 0.5 log10(pCO2), with T in Celsius and pCO2 in bar.
 - `getNorsokM506CorrosionRate()` gives the NORSOK M-506 Rev. 2 rate for the same pH, CO2 pressure, inhibitor
   and glycol, and the JSON report has it in `norsokM506`. The wall shear stress is that of water that fills
-  the pipe at the flow velocity. `norsokM506.warnings` lists inputs outside the range of the standard.
+  the pipe at the flow velocity. The PVT analyzer and process assessment share the same correlation and range checks.
+  Use `getNorsokM506Assessment()` for the PVT `M506Evaluation` before applying glycol and inhibitor factors.
+  `norsokM506.warnings` lists inputs outside the range of the standard.
 - Read `getWarnings()`. It reports the correlation fallback, H2S in the feed, hot gas in which only a
   concentrated brine could exist, and a difference of more than a factor of two between the two rates.
 

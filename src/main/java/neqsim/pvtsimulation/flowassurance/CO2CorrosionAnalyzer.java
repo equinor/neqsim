@@ -12,8 +12,6 @@ import org.apache.logging.log4j.Logger;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import neqsim.chemicalreactions.chemicalreaction.ChemicalReactionConcentrationBasis;
-import neqsim.process.corrosion.NorsokM506CorrosionRate;
-import neqsim.process.corrosion.NorsokM506Rev2Assessment;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
@@ -204,7 +202,7 @@ public class CO2CorrosionAnalyzer implements Serializable {
   private String corrosionSeverity = "";
 
   /** NORSOK M-506 Rev. 2 result for bare steel at the same conditions, null before the first run. */
-  private NorsokM506Rev2Assessment norsokAssessment;
+  private M506Evaluation norsokAssessment;
 
   /** NORSOK M-506 Rev. 2 rate with the inhibitor and glycol factors of the corrosion model (mm/yr). */
   private double norsokCorrosionRate = Double.NaN;
@@ -449,14 +447,11 @@ public class CO2CorrosionAnalyzer implements Serializable {
    * @param waterPH pH that the corrosion model used
    */
   private void compareWithNorsokM506(double waterPH) {
-    NorsokM506CorrosionRate norsok = new NorsokM506CorrosionRate();
-    norsok.setTemperatureCelsius(temperatureC);
-    norsok.setTotalPressureBara(pressureBara);
-    norsok.setCO2MoleFraction(Math.min(1.0, co2PartialPressure / pressureBara));
-    norsok.setActualPH(waterPH);
-    norsok.setFlowVelocityMs(flowVelocity);
-    norsok.setPipeDiameterM(pipeDiameter);
-    norsokAssessment = norsok.assessRev2();
+    // Match the process model's default water density (kg/m3), viscosity (Pa s) and diameter floor.
+    double shear = M506Evaluation.wallShearStress(Math.max(0.0, flowVelocity), Math.max(0.001, pipeDiameter), 1000.0,
+        0.001);
+    double gasFraction = Math.max(0.0, Math.min(1.0, co2PartialPressure / pressureBara));
+    norsokAssessment = new M506Evaluation(temperatureC, pressureBara, gasFraction, waterPH, true, shear, 1.0, 1.0);
     norsokCorrosionRate = norsokAssessment.getUnmitigatedRateMmPerYear() * corrosionModel.getGlycolCorrectionFactor()
         * (1.0 - inhibitorEfficiency);
 
@@ -985,7 +980,7 @@ public class CO2CorrosionAnalyzer implements Serializable {
    *
    * @return the assessment without inhibitor and glycol, or null before the first run
    */
-  public NorsokM506Rev2Assessment getNorsokM506Assessment() {
+  public M506Evaluation getNorsokM506Assessment() {
     return norsokAssessment;
   }
 

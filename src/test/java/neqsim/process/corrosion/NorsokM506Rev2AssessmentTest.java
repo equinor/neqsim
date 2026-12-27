@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import neqsim.pvtsimulation.flowassurance.CO2CorrosionAnalyzer;
 
 /** Checks the rate, the range handling and the pH basis of {@link NorsokM506Rev2Assessment}. */
 class NorsokM506Rev2AssessmentTest {
@@ -119,5 +120,23 @@ class NorsokM506Rev2AssessmentTest {
     double legacy = model.getCorrectedCorrosionRate();
     assertTrue(model.assessRev2().getRateMmPerYear() > 2.0 * legacy);
     assertEquals(legacy, model.getCorrectedCorrosionRate(), 0.0);
+  }
+
+  /** Both entry points should agree for the same gas partial pressure, aqueous pH and water-filled pipe. */
+  @Test
+  void processAndPvtUseTheSameWetGasAssessment() {
+    CO2CorrosionAnalyzer analyzer = new CO2CorrosionAnalyzer(120.0, 100.0);
+    analyzer.setCO2MoleFractionInGas(0.02);
+    analyzer.setWaterMoleFractionInGas(0.10);
+    analyzer.setMethaneMoleFractionInGas(0.88);
+    analyzer.setFlowVelocity(3.0);
+    analyzer.setPipeDiameter(0.25);
+    analyzer.run();
+    assertTrue(analyzer.isFreeWaterPresent());
+    NorsokM506Rev2Assessment process = model(120.0, 100.0, analyzer.getCO2PartialPressure() / 100.0,
+        analyzer.getAqueousPH()).assessRev2();
+    assertEquals(process.getWallShearStressPa(), analyzer.getNorsokM506Assessment().getWallShearStressPa(), 1.0e-12);
+    assertEquals(process.getUnmitigatedRateMmPerYear(), analyzer.getNorsokM506CorrosionRate(), 1.0e-12);
+    assertEquals(process.getWarnings(), analyzer.getNorsokM506Assessment().getWarnings());
   }
 }
