@@ -68,6 +68,21 @@ rejected input, `warning` for accepted input with warnings, and `passed` for cle
 `runProcess` includes per-unit mass-balance evidence in `report.massBalanceEvidence`. A failed
 configured unit threshold fails the quality gate even when the process run completes.
 
+For a compressor driver, put the catalogue model, the list of preceding compressors
+and the optional dynamic shaft settings on the `GasTurbineUnit` itself. For example,
+after defining a fuel stream and compressor K1, use
+
+```json
+{"type":"GasTurbineUnit","name":"GT1","inlet":"fuel","catalogModel":"TAURUS_60","compressors":["K1"]}
+```
+
+A loaded turbine requires a fuel inlet with a positive ISO 6976 lower heating value.
+The outlet represents consumed fuel. Reconcile the supplied flow with the reported
+`fuelMassFlowKgPerS` when checking the mass balance. Read `report.GT1.demandedPowerW`
+against `availablePowerW`. The delivered `shaftPowerW` may be capped even when
+`overloaded` is true. The optional `shaft` object takes `ratedRpm`, `minRpm`,
+`maxRpm`, `inertiaKgM2`, `droop` and `strokeRatePerS`.
+
 ## Stable Platform
 
 Automation and process-inspection tools. Advisory automation tools are also part
