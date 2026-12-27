@@ -245,6 +245,7 @@ public final class WaterHammerStudy {
     cells.add("flow_m3_s", toJsonArray(pipe.getCellFlowProfile()));
     result.add("finalCellState", cells);
     JsonObject vaporPressureCheck = buildVaporPressureCheck(pipe, bubblePointBar, boilingTime, warnings);
+    checkTimeStepLength(pipe, warnings);
     JsonObject validation = buildValidation(input, pipe, warnings);
     validation.addProperty("valveEventsCovered", eventsCovered);
     validation.add("vaporPressureCheck", vaporPressureCheck);
@@ -467,6 +468,23 @@ public final class WaterHammerStudy {
    */
   private static boolean hasWaveSpeed(JsonObject input) {
     return !Double.isNaN(readWaveSpeed(input));
+  }
+
+  /**
+   * Warn when the time steps are so short that the wave front is smeared. The peak pressure is then often still right,
+   * but forces from the pressure difference between two bends are too low.
+   *
+   * @param pipe pipe after the simulation
+   * @param warnings list to extend
+   */
+  private static void checkTimeStepLength(WaterHammerPipe pipe, List<String> warnings) {
+    if (pipe.isWaveFrontSmeared()) {
+      warnings.add(String.format(Locale.ROOT,
+          "The time steps move a wave only %.2g cells on average. This smears the wave front, and pipe forces from the "
+              + "pressures come out too low. Leave out timeStep_s if it is given, and use more nodes for better "
+              + "resolution.",
+          pipe.getAverageCourantNumber()));
+    }
   }
 
   /**
@@ -1137,6 +1155,7 @@ public final class WaterHammerStudy {
     JsonObject validation = new JsonObject();
     validation.addProperty("method", "Conservative cell-integrated acoustic characteristics; first order");
     validation.addProperty("timeStepWithinCourantLimit", true);
+    validation.addProperty("averageCourantNumber", pipe.getAverageCourantNumber());
     validation.addProperty("boundaryTimeQuadrature", "RIGHT_ENDPOINT_HOLD");
     if (pipe.getLiftCheckValve() != null) {
       validation.addProperty("liftTimeQuadrature", "PREVIOUS_ACCEPTED_LIFT_ORIFICE_WITH_BACKWARD_EULER_MECHANICS");
