@@ -389,7 +389,11 @@ conditions.
 
 ## Compressor Operating Envelope
 
-Track and validate compressor operation against surge/stonewall limits:
+Supply a single rated-speed flow curve for each limit. Head points may be in any order.
+The envelope interpolates between the nearest heads and holds the endpoint beyond the table.
+For polynomial inputs, supply head as a function of flow in ascending powers. The inverse must
+have a unique nonnegative real flow. Supply a table for the physical branch if multiple flows
+match. Both methods scale flow with speed and head with speed squared.
 
 <!-- optimization-example: 11 -->
 ```java
@@ -406,6 +410,8 @@ double flow = 1200.0;
 double head = 95.0;
 double speed = 9500.0;
 boolean withinEnvelope = envelope.isWithinEnvelope(flow, head, speed);
+// Surge flow is 900 m3/h at this head. The point below is outside.
+boolean belowSurgeLine = !envelope.isWithinEnvelope(700.0, 115.0, 10000.0);
 double surgeMargin = envelope.getSurgeMargin(flow, head, speed);
 double stonewallMargin = envelope.getStonewallMargin(flow, head, speed);
 logger.info("Within envelope: {}; surge {}%; stonewall {}%; limiting {}", withinEnvelope,
