@@ -175,6 +175,7 @@ compressor power or a non-finite separator duty downstream.
 | 2 | Build a mini ProcessSystem: `Stream → ThrottlingValve → run()` | Only 4 lines of code, always gives correct JT temperature |
 | 3 | If you must use PHflash, call it as `ops.PHflash(fluid.getEnthalpy())` without dividing by moles | PHflash expects the total system enthalpy at the reference state, not per-mole |
 | 4 | Cross-check: compare valve result with `ops.PHflash()` — if they differ by >2°C, the PHflash call is wrong | ThrottlingValve is the ground truth for isenthalpic expansion |
+| 5 | In NeqSim 3.32.0 and 4.0.0-alpha.1, call `fluid.init(0)` before a flash target in `J/kg`, `kJ/kg`, `J/kgK` or `kJ/kgK` on a new fluid | The mass was read as zero there, so the target became zero for every value. Newer versions do not need it |
 
 **Correct pattern (Python):**
 ```python

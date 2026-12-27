@@ -128,6 +128,9 @@ if (envelope.isSuccess()) {
 | `bubblePointP` | Bubble point pressure at given temperature | — |
 | `hydrateTP` | Hydrate equilibrium temperature at given pressure | — |
 
+A PH or PS flash is only reported as passed when the enthalpy or entropy of the result is equal to the target, within
+1 J/mol or 0.003 J/molK plus 0.0001 % of the target. If not, the reply is a `FLASH_ERROR` with both values.
+
 #### Temperature Unit Conversion
 
 FlashRunner converts all temperature units to Kelvin internally:

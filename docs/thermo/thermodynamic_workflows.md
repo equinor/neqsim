@@ -113,6 +113,7 @@ that fluid's state.
 | Bubble-point pressure | `operations.bubblePointPressureFlash()` | Uses the current composition and temperature; updates P |
 | PT phase envelope | `operations.calcPTphaseEnvelope()` | Inspect convergence and dedicated result accessors |
 
+The unit-aware overloads also work on a new fluid, and refuse a unit that they do not know.
 The one-argument PH and PS overloads use total extensive specifications. Prefer unit-aware
 overloads so a molar, mass, or total basis cannot be confused. Saturation and phase-envelope
 calculations can fail or become supercritical for some compositions and starting states; handle

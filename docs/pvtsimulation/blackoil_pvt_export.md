@@ -118,9 +118,11 @@ are `379.15, pressureGridBara, 1.01325, 288.15` after the fluid. Reversing
 the last pair requests a flash at 288.15 bara and 1.01325 K. Discard any
 earlier table generated with those conditions.
 
-In `runReservoir`, the legacy gasVolume_Sm3, oilVolume_Sm3 and
-waterVolume_Sm3 keys denote **reservoir phase volumes in m³**. Set
-gasVolume_Sm3 to zero, or leave it out, when there is no gas cap. The
+In `runReservoir`, give the volume in place at standard conditions as
+`gasInPlace_GSm3` or `oilInPlace_MSm3`, or the **reservoir phase volume in m³** as
+`gasVolume_m3`, `oilVolume_m3` or `waterVolume_m3`. The old names `gasVolume_Sm3`,
+`oilVolume_Sm3` and `waterVolume_Sm3` are also m³ in the reservoir, not standard m³,
+and give a warning for gas and oil. Leave gas out when there is no gas cap. The
 default of 1e9 m³ gas is only for an input without any volume. The reply shows
 the volumes in the tank as initialPhaseVolumes_m3. A volume for a phase that
 the fluid does not have at the start is not used, and gives a warning and the

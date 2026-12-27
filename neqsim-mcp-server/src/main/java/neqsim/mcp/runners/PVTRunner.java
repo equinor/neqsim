@@ -676,8 +676,9 @@ public class PVTRunner {
       gor.runCalc();
       data.add("GOR", toJsonArray(gor.getGOR()));
       data.add("Bo", toJsonArray(gor.getBofactor()));
-      addUnits(data, "pressures_bara", "bara", "temperatures_K", "K", "GOR", "Sm3/m3 stock-tank oil", "Bo",
-          "m3/m3 stock-tank oil");
+      addUnits(data, "pressures_bara", "bara", "temperatures_K", "K", "GOR",
+          "Sm3 gas dissolved in the oil/m3 stock-tank oil, without free gas", "Bo",
+          "m3 oil at the stage/m3 stock-tank oil from it");
     }
     return data;
   }

@@ -337,16 +337,16 @@ public class FlareStackTest {
     for (String name : fuels) {
       FlareGasCombustion analysis = new FlareGasCombustion(gas(1000.0, name, 1.0));
       assertTrue(analysis.lowerHeatingValue > 0.0, name);
-      assertTrue(analysis.fuel.oxygenDemand() > 0.0, name);
+      assertTrue(analysis.fuel.getOxygenDemand() > 0.0, name);
       assertTrue(analysis.componentsWithoutData.isEmpty(), name);
       // Fuels give roughly 400 kJ for each mole of O2 they use.
-      double heatPerOxygen = analysis.lowerHeatingValue / analysis.fuel.oxygenDemand() / 1000.0;
+      double heatPerOxygen = analysis.lowerHeatingValue / analysis.fuel.getOxygenDemand() / 1000.0;
       assertTrue(heatPerOxygen > 330.0 && heatPerOxygen < 520.0, name + " " + heatPerOxygen);
     }
     for (String name : new String[] {"nitrogen", "CO2", "water", "oxygen", "helium", "argon", "mercury", "SO2"}) {
       FlareGasCombustion analysis = new FlareGasCombustion(gas(1000.0, name, 1.0));
       assertEquals(0.0, analysis.lowerHeatingValue, 1.0e-9, name);
-      assertEquals(0.0, analysis.fuel.oxygenDemand(), 1.0e-12, name);
+      assertEquals(0.0, analysis.fuel.getOxygenDemand(), 1.0e-12, name);
       assertTrue(analysis.passingMass > 0.0, name);
       assertTrue(analysis.componentsWithoutData.isEmpty(), name);
     }

@@ -3,6 +3,7 @@ package neqsim.physicalproperties.methods.commonphasephysicalproperties.viscosit
 import java.io.IOException;
 import java.io.ObjectInputStream;
 import neqsim.physicalproperties.methods.commonphasephysicalproperties.PFCTReferencePhase;
+import neqsim.physicalproperties.methods.gasphysicalproperties.viscosity.DiluteGasViscosity;
 import neqsim.physicalproperties.system.PhysicalProperties;
 import neqsim.thermo.ThermodynamicConstantsInterface;
 import neqsim.thermo.system.SystemInterface;
@@ -42,6 +43,9 @@ public class PFCTViscosityMethodMod86 extends Viscosity {
 
   /** CSP viscosity correction factors for temperature, pressure, molar mass and alpha terms. */
   private double[] cspViscosityCorrectionFactors = {1.0, 1.0, 1.0, 1.0};
+
+  /** Part of the methane viscosity that comes from the density in the last evaluation, in Pa s. */
+  private double referencePressureEffect = 0.0;
 
   /**
    * Constructor for PFCTViscosityMethodMod86.
@@ -118,7 +122,9 @@ public class PFCTViscosityMethodMod86 extends Viscosity {
 
     double viscosity = calculateCorrespondingStatesViscosity(refVisosity, TCmix, Tc0, PCmix, Pc0, Mmix, M0, alfaMix,
         alfa0);
-    return viscosity;
+    double pressureEffect = calculateCorrespondingStatesViscosity(referencePressureEffect, TCmix, Tc0, PCmix, Pc0, Mmix,
+        M0, alfaMix, alfa0);
+    return DiluteGasViscosity.replaceHotReference(phase.getPhase(), T0, viscosity, pressureEffect);
   }
 
   /**
@@ -251,7 +257,8 @@ public class PFCTViscosityMethodMod86 extends Viscosity {
     double temp6 = Math.exp(temp4 + temp5);
     double viscRef3 = visRefG * Math.exp(viscRefK[0] + viscRefK[3] / temp) * (temp6 - 1.0);
 
-    double refVisc = (viscRefO + viscRef1 + viscRef2 + viscRef3) / 1.0e7;
+    referencePressureEffect = (viscRef1 + viscRef2 + viscRef3) / 1.0e7;
+    double refVisc = viscRefO / 1.0e7 + referencePressureEffect;
     return refVisc;
   }
 

@@ -454,8 +454,9 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
       // Load zero, which the SAFT models refuse. The update from the standard table below restores the real values.
       String saftColumns = "mSAFT,sigmaSAFT,epsikSAFT,associationboundingvolume_PCSAFT,associationenergy_PCSAFT";
       String emptySaftColumns = ", CAST('0' AS VARCHAR) AS " + saftColumns.replace(",", ", CAST('0' AS VARCHAR) AS ");
-      database.execute("CREATE TABLE COMP AS SELECT * EXCEPT (" + saftColumns + "," + CPA_COLUMNS + ")"
-          + emptySaftColumns + cpaColumnsWithoutWaterCopies() + extraColumns + " FROM " + extendedSource);
+      database.execute("CREATE TABLE COMP AS SELECT * EXCEPT (" + saftColumns + "," + CPA_COLUMNS
+          + ",DIPOLEMOMENT,VISCFACT)" + emptySaftColumns + cpaColumnsWithoutWaterCopies()
+          + transportColumnsWithoutWaterCopies() + extraColumns + " FROM " + extendedSource);
       // The merge and property updates probe NAME for every standard component. Names need not be unique.
       database.execute("CREATE INDEX COMP_NAME_IDX ON COMP(NAME)");
       database.execute("INSERT INTO COMP (" + names + ") SELECT " + values + " FROM " + source
@@ -552,6 +553,22 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
       items.append(", CASE WHEN bCPA_SRK='1.4515' THEN '0' ELSE ").append(column).append(" END AS ").append(column);
     }
     return items.toString();
+  }
+
+  /**
+   * Selects the dipole moment and viscosity correction factor of the extended resource, with zero where both are those
+   * of water.
+   *
+   * <p>
+   * About 75,000 rows of the extended resource hold this pair as a placeholder. Zero leaves the polar and hydrogen
+   * bonding terms out of the transport models, as for methane. Water itself is restored from the standard table.
+   * </p>
+   *
+   * @return SQL select items that start with a comma
+   */
+  private static String transportColumnsWithoutWaterCopies() {
+    String copy = ", CASE WHEN DIPOLEMOMENT='1.8' AND VISCFACT='0.076' THEN '0' ELSE ";
+    return copy + "DIPOLEMOMENT END AS DIPOLEMOMENT" + copy + "VISCFACT END AS VISCFACT";
   }
 
   /**

@@ -29,9 +29,20 @@ public class KTAViscosityMethod extends Viscosity {
       throw new Error("This method only supports PURE HELIUM.");
     }
 
-    double T = phase.getPhase().getTemperature();
-    // Source of KTA-model https://www.sciencedirect.com/science/article/pii/S0149197024004670#bib28
-    double visc = 3.674 * Math.pow(10, -7) * Math.pow(T, 0.7); // [Pa*s]
-    return visc;
+    return heliumViscosity(phase.getPhase().getTemperature());
+  }
+
+  /**
+   * Calculates the viscosity of helium gas with the KTA correlation, which has no effect of pressure.
+   *
+   * <p>
+   * Source: https://www.sciencedirect.com/science/article/pii/S0149197024004670#bib28
+   * </p>
+   *
+   * @param temperature temperature in K
+   * @return viscosity in Pa s
+   */
+  public static double heliumViscosity(double temperature) {
+    return 3.674e-7 * Math.pow(temperature, 0.7);
   }
 }

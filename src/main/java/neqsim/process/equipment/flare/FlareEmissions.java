@@ -2,6 +2,7 @@ package neqsim.process.equipment.flare;
 
 import java.util.HashMap;
 import java.util.Map;
+import neqsim.thermo.atomelement.MoleculeAtoms;
 
 /**
  * Mass flow of each gas that leaves a flare, from a balance of the carbon, hydrogen and sulfur atoms.
@@ -18,17 +19,17 @@ import java.util.Map;
  */
 final class FlareEmissions {
   /** Molar mass of CO2, g/mol. */
-  private static final double CO2_MASS = FlareGasCombustion.CARBON_MASS + 2.0 * FlareGasCombustion.OXYGEN_MASS;
+  private static final double CO2_MASS = MoleculeAtoms.CARBON_MASS + 2.0 * MoleculeAtoms.OXYGEN_MASS;
   /** Molar mass of CO, g/mol. */
-  private static final double CO_MASS = FlareGasCombustion.CARBON_MASS + FlareGasCombustion.OXYGEN_MASS;
+  private static final double CO_MASS = MoleculeAtoms.CARBON_MASS + MoleculeAtoms.OXYGEN_MASS;
   /** Molar mass of methane, g/mol. */
-  private static final double METHANE_MASS = FlareGasCombustion.CARBON_MASS + 4.0 * FlareGasCombustion.HYDROGEN_MASS;
+  private static final double METHANE_MASS = MoleculeAtoms.CARBON_MASS + 4.0 * MoleculeAtoms.HYDROGEN_MASS;
   /** Molar mass of water, g/mol. */
-  private static final double WATER_MASS = 2.0 * FlareGasCombustion.HYDROGEN_MASS + FlareGasCombustion.OXYGEN_MASS;
+  private static final double WATER_MASS = 2.0 * MoleculeAtoms.HYDROGEN_MASS + MoleculeAtoms.OXYGEN_MASS;
   /** Molar mass of SO2, g/mol. */
-  private static final double SO2_MASS = FlareGasCombustion.SULFUR_MASS + 2.0 * FlareGasCombustion.OXYGEN_MASS;
+  private static final double SO2_MASS = MoleculeAtoms.SULFUR_MASS + 2.0 * MoleculeAtoms.OXYGEN_MASS;
   /** Molar mass of O2, g/mol. */
-  static final double O2_MASS = 2.0 * FlareGasCombustion.OXYGEN_MASS;
+  static final double O2_MASS = 2.0 * MoleculeAtoms.OXYGEN_MASS;
 
   /** CO2, kg/s. */
   private final double co2;
@@ -64,25 +65,25 @@ final class FlareEmissions {
     double notBurnt = (1.0 - efficiency) * kmolPerSecond;
 
     // Products of the fuel that burns, kmol/s. CO holds no hydrogen, so it does not become methane.
-    double toMethane = burnt * methaneFraction * (gas.fuel.carbon - gas.carbonInMonoxide);
-    double toMonoxide = burnt * monoxideFraction * gas.fuel.carbon;
-    double toCo2 = burnt * gas.fuel.carbon - toMethane - toMonoxide;
-    double toWater = Math.max(0.0, 0.5 * (burnt * gas.fuel.hydrogen - 4.0 * toMethane));
-    double toSo2 = burnt * so2Fraction * gas.fuel.sulfur;
+    double toMethane = burnt * methaneFraction * (gas.fuel.getCarbon() - gas.carbonInMonoxide);
+    double toMonoxide = burnt * monoxideFraction * gas.fuel.getCarbon();
+    double toCo2 = burnt * gas.fuel.getCarbon() - toMethane - toMonoxide;
+    double toWater = Math.max(0.0, 0.5 * (burnt * gas.fuel.getHydrogen() - 4.0 * toMethane));
+    double toSo2 = burnt * so2Fraction * gas.fuel.getSulfur();
 
-    co2 = (toCo2 + kmolPerSecond * gas.passing.carbon) * CO2_MASS;
-    water = (toWater + 0.5 * kmolPerSecond * gas.passing.hydrogen) * WATER_MASS;
-    so2 = (toSo2 + kmolPerSecond * gas.passing.sulfur) * SO2_MASS;
+    co2 = (toCo2 + kmolPerSecond * gas.passing.getCarbon()) * CO2_MASS;
+    water = (toWater + 0.5 * kmolPerSecond * gas.passing.getHydrogen()) * WATER_MASS;
+    so2 = (toSo2 + kmolPerSecond * gas.passing.getSulfur()) * SO2_MASS;
     co = (toMonoxide + notBurnt * gas.carbonInMonoxide) * CO_MASS;
-    unburnt = (toMethane + notBurnt * (gas.fuel.carbon - gas.carbonInMonoxide)) * METHANE_MASS;
+    unburnt = (toMethane + notBurnt * (gas.fuel.getCarbon() - gas.carbonInMonoxide)) * METHANE_MASS;
     // J/mol * kmol/s = kW, and g/MJ * kW = 1e-6 kg/s.
     nox = noxGramPerMJ * gas.higherHeatingValue * burnt * 1.0e-6;
 
-    oxygenUsed = toCo2 + 0.5 * toMonoxide + 0.5 * toWater + toSo2 - 0.5 * burnt * gas.fuel.oxygen;
-    double sulfurLeft = burnt * gas.fuel.sulfur - toSo2;
+    oxygenUsed = toCo2 + 0.5 * toMonoxide + 0.5 * toWater + toSo2 - 0.5 * burnt * gas.fuel.getOxygen();
+    double sulfurLeft = burnt * gas.fuel.getSulfur() - toSo2;
     totalMass = kmolPerSecond * gas.passingMass + notBurnt * gas.fuelMass + toCo2 * CO2_MASS + toMonoxide * CO_MASS
-        + toMethane * METHANE_MASS + toWater * WATER_MASS + toSo2 * SO2_MASS
-        + sulfurLeft * FlareGasCombustion.SULFUR_MASS + burnt * gas.fuel.nitrogen * FlareGasCombustion.NITROGEN_MASS;
+        + toMethane * METHANE_MASS + toWater * WATER_MASS + toSo2 * SO2_MASS + sulfurLeft * MoleculeAtoms.SULFUR_MASS
+        + burnt * gas.fuel.getNitrogen() * MoleculeAtoms.NITROGEN_MASS;
   }
 
   /**

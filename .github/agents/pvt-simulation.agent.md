@@ -10,7 +10,7 @@ required_skills:
 - neqsim-professional-reporting
 - neqsim-pvt-fluid-study-report
 argument-hint: Describe the PVT experiment — e.g., "CME test at 100°C with pressures from 400 to 50 bara", "CVD for reservoir fluid with C7+ characterization", or "fit EOS to match experimental saturation pressure of 250 bara".
-last_verified: "2026-12-24"
+last_verified: "2026-12-27"
 ---
 Loaded skills: neqsim-phase-envelope, neqsim-api-patterns, neqsim-eos-regression, neqsim-input-validation, neqsim-notebook-patterns, neqsim-professional-reporting, neqsim-pvt-fluid-study-report
 
@@ -94,7 +94,7 @@ All classes are in `neqsim.pvtsimulation.simulation`:
 | Separator Test | `SeparatorTest` (total GOR with stock-tank gas: `getTotalGOR()`) or `MultiStageSeparatorTest` | Stage separation GOR, FVF, gas gravity; stock-tank oil density and API gravity |
 | Saturation Pressure | `SaturationPressure` | Bubble/dew point pressure calculation |
 | Saturation Temperature | `SaturationTemperature` | Bubble/dew point temperature |
-| GOR | `GOR` | Gas-oil ratio vs pressure |
+| GOR | `GOR` | Gas dissolved in the oil (no free gas) and Bo vs pressure, one-step flash to 15 °C and 1.01325 bara; NaN without oil. Not for 3.32.0 and earlier: GOR and Bo were 0 above the bubble point |
 | Swelling Test | `SwellingTest` | Gas injection into oil — swelling factor, saturation pressure |
 | Viscosity | `ViscositySim` | Oil/gas viscosity vs pressure |
 | Minimum miscibility pressure | `MMPCalculator` | Multiple mixing cells. Report `isUpperEstimate()`; check the mechanism for NaN. UNKNOWN means too few usable tie lines |

@@ -1756,12 +1756,23 @@ public final class SchemaCatalog {
 
     properties.put("reservoirTemperature_C", numberProp("Reservoir temperature (C)"));
     properties.put("reservoirPressure_bara", numberProp("Initial reservoir pressure (bara)"));
-    properties.put("gasVolume_Sm3",
-        numberProp("Gas phase volume at reservoir conditions (m3). Zero if left out, or 1e9 if no volume is given. "
+    properties.put("gasInPlace_GSm3",
+        numberProp("Gas in place at 15 C and 1.01325 bara (GSm3), counted for the gas phase in the reservoir. "
+            + "Give one volume for each phase that the fluid has. Without any volume the tank gets 1e9 m3 gas"));
+    properties.put("oilInPlace_MSm3",
+        numberProp("Oil in place at 15 C and 1.01325 bara (MSm3), counted for the oil phase in the reservoir"));
+    properties.put("gasVolume_m3",
+        numberProp("Gas phase volume at reservoir conditions (m3), instead of gasInPlace_GSm3. Zero if left out. "
             + "A volume for a phase that the fluid does not have is not used and gives a warning"));
-    properties.put("oilVolume_Sm3", numberProp("Oil phase volume at reservoir conditions (m3). Zero if left out"));
-    properties.put("waterVolume_Sm3",
+    properties.put("oilVolume_m3",
+        numberProp("Oil phase volume at reservoir conditions (m3), instead of oilInPlace_MSm3. Zero if left out"));
+    properties.put("waterVolume_m3",
         numberProp("Water phase volume at reservoir conditions (m3), requires water. Zero if left out"));
+    properties.put("gasVolume_Sm3",
+        numberProp("Old name of gasVolume_m3. It is m3 in the reservoir, not standard m3, and gives a warning"));
+    properties.put("oilVolume_Sm3",
+        numberProp("Old name of oilVolume_m3. It is m3 in the reservoir, not standard m3, and gives a warning"));
+    properties.put("waterVolume_Sm3", numberProp("Old name of waterVolume_m3. It is m3 in the reservoir"));
     properties.put("volumeBasis",
         enumProp(
             "corrected (default) uses mass divided by density in the tank, eos the volume without volume correction",
