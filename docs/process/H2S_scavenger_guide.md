@@ -173,9 +173,28 @@ print(
 
 ```java
 // Calculate required injection rate for a target spec
-scavenger.setTargetH2SConcentration(4.0);  // 4 ppm sales gas spec
-double requiredRate = scavenger.calculateRequiredInjectionRate();  // l/hr
+scavenger.setTargetH2SConcentration(2000.0);  // ppm in the treated gas
+double lowestPpm = scavenger.getLowestReachableH2SConcentration();  // limit at any dose
+if (lowestPpm < scavenger.getTargetH2SConcentration()) {
+  double requiredRate = scavenger.calculateRequiredInjectionRate();  // l/hr
+}
 ```
+
+Contact time, mixing, temperature and scavenger type set a limit for the removal. More chemical
+cannot pass this limit. With default contact time (30 s) and mixing (0.85), at 10-80 °C:
+
+| Type | Highest removal at any dose | Lowest outlet from 100 ppm |
+|------|-----------------------------|----------------------------|
+| `TRIAZINE` | 76.0% | 24.0 ppm |
+| `GLYOXAL` | 72.0% | 28.0 ppm |
+| `IRON_SPONGE` | 78.4% | 21.6 ppm |
+| `CAUSTIC` | 76.0% | 24.0 ppm |
+| `LIQUID_REDOX` | 79.6% | 20.4 ppm |
+
+A sales gas limit of 4 ppm can therefore not be reached from 100 ppm with these settings.
+`calculateRequiredInjectionRate()` throws an `IllegalStateException` with the lowest outlet when
+no dose reaches the target. It also throws for `LIQUID_REDOX`, which is catalytic and has no
+theoretical dose, and when the scavenger concentration is zero.
 
 ## Efficiency Correlation
 
@@ -187,7 +206,12 @@ $$D=\frac{\dot m_s}{S\,\dot m_{H_2S}}$$
 
 The reported excess is $D-1$; a negative value is an under-dose. The dose factor is piecewise:
 
-$$f_{dose}=\begin{cases}0.9D,&D<1\\1-\exp[-k(D-0.5)],&D\geq1\end{cases}$$
+$$f_{dose}=\begin{cases}D\,(1-\exp[-0.5k]),&D<1\\1-\exp[-k(D-0.5)],&D\geq1\end{cases}$$
+
+The two parts meet at the theoretical dose, so more chemical never gives less removal. NeqSim 3.32.0 and
+older used $0.9D$ below the theoretical dose. The removal then fell when the dose passed $D=1$, for
+triazine from 68% to 46%. The present line is the careful choice, because it gives a lower removal
+for an under-dose. No field or supplier data were used to choose it.
 
 The kinetic constant $k$ is 1.8 for triazine, 1.5 for glyoxal, 1.2 for iron sponge,
 2.5 for caustic, and 3.0 for liquid redox. The other implemented factors are
@@ -205,7 +229,7 @@ The final removal fraction is
 $$\eta=\operatorname{clamp}(\eta_{base}f_{dose}f_{contact}f_Tf_{mix},0,0.999)$$
 
 These equations document the current screening implementation; they are not independent vendor
-performance correlations. Pressure is accepted by the internal calculation interface but does not
+performance correlations. Pressure does not
 currently add a correction factor. Revalidate the guide and regression if the implementation changes.
 
 ## Output Methods
@@ -216,9 +240,13 @@ currently add a correction factor. Revalidate the guide and regression if the im
 |--------|-------------|-------|
 | `getInletH2SConcentration()` | Feed H2S content | ppm (molar) |
 | `getOutletH2SConcentration()` | Treated gas H2S | ppm (molar) |
+| `getLowestReachableH2SConcentration()` | Treated gas H2S at an unlimited dose | ppm (molar) |
 | `getH2SRemovalEfficiency()` | Removal fraction | 0-1 |
 | `getH2SRemovalEfficiencyPercent()` | Removal percentage | % |
-| `getH2SRemoved(unit)` | Mass of H2S removed | kg/hr, lb/hr, kg/day |
+| `getH2SRemoved(unit)` | Mass of H2S removed from all phases | kg/hr, lb/hr, kg/day |
+
+The dose is compared with the H2S in the whole stream. When the gas comes with oil or water, the H2S
+dissolved there is included.
 
 ### Scavenger Consumption
 
@@ -250,11 +278,11 @@ illustrative; calculate decisions from the configured case rather than this samp
   "injectionRateUnit": "l/hr",
   "concentration": 0.5,
   "inletH2Sppm": 5208.3,
-  "outletH2Sppm": 4560.0,
-  "removalEfficiencyPercent": 12.4,
-  "h2sRemovedKgPerHr": 4.1,
-  "scavengerConsumptionKgPerHr": 18.4,
-  "scavengerExcessPercent": -82.0
+  "outletH2Sppm": 4762.0,
+  "removalEfficiencyPercent": 8.6,
+  "h2sRemovedKgPerHr": 2.7,
+  "scavengerConsumptionKgPerHr": 12.1,
+  "scavengerExcessPercent": -81.0
 }
 ```
 
