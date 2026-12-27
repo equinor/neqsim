@@ -180,6 +180,13 @@ domain-specific runners with limited qualification evidence.
 | `runPlugin` | PLATFORM | v1.1 | Run or list registered MCP runner plugins |
 | `bridgeTaskWorkflow` | ADVISORY | v1.2 | Convert MCP tool output to task_solve results.json format |
 
+`solveTask` picks the first matching family in this order — compression, separation,
+dehydration (including the whole word TEG), pipeline, PVT, flow assurance,
+reservoir, economics and dynamic. A failed required step or required quality gate
+stops the task with an error. Optional failures and step warnings identify the
+affected step in `warnings` and raise the task gate to `warning` if required steps
+succeeded. Inspect `stepResults` for the original diagnostics.
+
 Execution tools (`solveTask`, `composeWorkflow`, `manageSession`) perform
 multi-step or stateful operations. They are **not part of any governed tier**
 and must not be used for engineering decisions without independent validation.
