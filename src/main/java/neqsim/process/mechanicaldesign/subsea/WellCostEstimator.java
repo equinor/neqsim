@@ -130,94 +130,99 @@ public class WellCostEstimator {
   /** Regional cost factor. */
   private double regionFactor = 1.0;
 
-  // ============ Rate Assumptions ============
+  // ============ Base Prices (USD, region factor 1.0) ============
+
+  // The prices are constants, and the region factor is multiplied in when a cost is calculated. The result then only
+  // depends on the region that is set, and not on earlier regions.
   /** Rig day rate in USD. */
-  private double rigDayRate = 400000.0;
+  private static final double BASE_RIG_DAY_RATE = 400000.0;
 
   /** Casing cost per tonne USD. */
-  private double casingCostPerTonne = 3000.0;
+  private static final double BASE_CASING_COST_PER_TONNE = 3000.0;
 
   /** Cement cost per m3 USD. */
-  private double cementCostPerM3 = 2000.0;
+  private static final double BASE_CEMENT_COST_PER_M3 = 2000.0;
 
   /** Mud cost per m3 USD. */
-  private double mudCostPerM3 = 1500.0;
+  private static final double BASE_MUD_COST_PER_M3 = 1500.0;
 
-  /** Completion equipment base cost USD (producer). */
-  private double completionBaseCostProducer = 5500000.0;
+  /** Completion equipment cost USD (producer). */
+  private static final double BASE_COMPLETION_COST_PRODUCER = 5500000.0;
 
-  /** Completion equipment base cost USD (injector). */
-  private double completionBaseCostInjector = 4000000.0;
+  /** Completion equipment cost USD (injector). */
+  private static final double BASE_COMPLETION_COST_INJECTOR = 4000000.0;
 
-  /** Wellhead and tree base cost USD. */
-  private double wellheadBaseCost = 2500000.0;
+  /** Wellhead and tree cost USD. */
+  private static final double BASE_WELLHEAD_COST = 2500000.0;
 
-  /** Logging base cost per day USD. */
-  private double loggingDayRate = 150000.0;
+  /** Logging cost per day USD. */
+  private static final double BASE_LOGGING_DAY_RATE = 150000.0;
 
   /** DHSV cost USD. */
-  private double dhsvCost = 350000.0;
+  private static final double BASE_DHSV_COST = 350000.0;
 
   /** Well test cost per day USD. */
-  private double wellTestDayRate = 250000.0;
+  private static final double BASE_WELL_TEST_DAY_RATE = 250000.0;
+
+  /** Rig day rate in USD given by the user, for the actual region. Zero means the default rate of the region. */
+  private double userRigDayRate = 0.0;
 
   /**
-   * Default constructor.
+   * Default constructor. Uses Norwegian prices.
    */
   public WellCostEstimator() {
-    applyRegionFactor();
+    this(SubseaCostEstimator.Region.NORWAY);
   }
 
   /**
    * Constructor with region.
    *
    * @param region cost estimation region
+   * @throws IllegalArgumentException if the region is null
    */
   public WellCostEstimator(SubseaCostEstimator.Region region) {
-    this.region = region;
-    applyRegionFactor();
+    this.region = requireRegion(region);
+    this.regionFactor = findRegionFactor(region);
   }
 
   /**
-   * Apply regional cost adjustment factor.
+   * Finds the regional cost factor.
    *
    * <p>
    * Regional factors reflect differences in rig markets, labor costs, logistics, and regulatory requirements.
    * </p>
+   *
+   * @param region cost region
+   * @return cost relative to the Gulf of Mexico
    */
-  private void applyRegionFactor() {
+  private static double findRegionFactor(SubseaCostEstimator.Region region) {
     switch (region) {
     case NORWAY:
-      regionFactor = 1.35;
-      break;
+      return 1.35;
     case UK:
-      regionFactor = 1.20;
-      break;
-    case GOM:
-      regionFactor = 1.0;
-      break;
+      return 1.20;
     case BRAZIL:
-      regionFactor = 0.90;
-      break;
+      return 0.90;
     case WEST_AFRICA:
-      regionFactor = 1.10;
-      break;
+      return 1.10;
+    case GOM:
     default:
-      regionFactor = 1.0;
-      break;
+      return 1.0;
     }
+  }
 
-    // Adjust base rates by region
-    rigDayRate *= regionFactor;
-    casingCostPerTonne *= regionFactor;
-    cementCostPerM3 *= regionFactor;
-    mudCostPerM3 *= regionFactor;
-    completionBaseCostProducer *= regionFactor;
-    completionBaseCostInjector *= regionFactor;
-    wellheadBaseCost *= regionFactor;
-    loggingDayRate *= regionFactor;
-    dhsvCost *= regionFactor;
-    wellTestDayRate *= regionFactor;
+  /**
+   * Checks that a region is given.
+   *
+   * @param region cost region
+   * @return the same region
+   * @throws IllegalArgumentException if the region is null
+   */
+  private static SubseaCostEstimator.Region requireRegion(SubseaCostEstimator.Region region) {
+    if (region == null) {
+      throw new IllegalArgumentException("Well cost region must not be null");
+    }
+    return region;
   }
 
   /**
@@ -264,7 +269,7 @@ public class WellCostEstimator {
     WellLocationType effectiveLocation = locationType == null ? WellLocationType.SUBSEA_WET_TREE : locationType;
     this.wellLocationType = effectiveLocation;
 
-    double effectiveRigRate = rigDayRateOverride > 0 ? rigDayRateOverride : rigDayRate;
+    double effectiveRigRate = rigDayRateOverride > 0 ? rigDayRateOverride : getDefaultRigDayRate();
 
     // Adjust rig rate by type
     effectiveRigRate *= getRigTypeFactor(rigType);
@@ -277,15 +282,15 @@ public class WellCostEstimator {
     // ---- Casing Material ----
     // Estimate casing weight from depth and number of strings
     double estimatedCasingTonnes = estimateCasingWeight(measuredDepth, numberOfCasingStrings);
-    casingMaterialCost = estimatedCasingTonnes * casingCostPerTonne;
+    casingMaterialCost = estimatedCasingTonnes * BASE_CASING_COST_PER_TONNE * regionFactor;
 
     // ---- Cement ----
     double estimatedCementVolume = estimateCementVolume(measuredDepth, numberOfCasingStrings);
-    cementCost = estimatedCementVolume * cementCostPerM3;
+    cementCost = estimatedCementVolume * BASE_CEMENT_COST_PER_M3 * regionFactor;
 
     // ---- Mud / Drilling Fluids ----
     double estimatedMudVolume = estimateMudVolume(measuredDepth);
-    mudCost = estimatedMudVolume * mudCostPerM3;
+    mudCost = estimatedMudVolume * BASE_MUD_COST_PER_M3 * regionFactor;
 
     // ---- Bits and Tools ----
     // Typically 3-5% of drilling cost
@@ -293,7 +298,7 @@ public class WellCostEstimator {
 
     // ---- Completion Cost ----
     boolean isProducer = "OIL_PRODUCER".equals(wellType) || "GAS_PRODUCER".equals(wellType);
-    double completionBase = isProducer ? completionBaseCostProducer : completionBaseCostInjector;
+    double completionBase = (isProducer ? BASE_COMPLETION_COST_PRODUCER : BASE_COMPLETION_COST_INJECTOR) * regionFactor;
 
     // Adjust for completion complexity
     completionBase *= getCompletionTypeFactor(completionType);
@@ -303,7 +308,7 @@ public class WellCostEstimator {
     completionCost = completionBase + effectiveRigRate * completionDays;
 
     // ---- Wellhead and Tree ----
-    wellheadCost = wellheadBaseCost * getTreeLocationFactor(effectiveLocation);
+    wellheadCost = BASE_WELLHEAD_COST * regionFactor * getTreeLocationFactor(effectiveLocation);
     // Wet subsea trees carry water-depth installation and connector premiums.
     if (effectiveLocation == WellLocationType.SUBSEA_WET_TREE && waterDepth > 500) {
       wellheadCost *= 1.15;
@@ -313,14 +318,14 @@ public class WellCostEstimator {
     }
 
     // ---- Safety Valves ----
-    safetyValveCost = hasDHSV ? dhsvCost * getLocationSafetyValveFactor(effectiveLocation) : 0.0;
+    safetyValveCost = hasDHSV ? BASE_DHSV_COST * regionFactor * getLocationSafetyValveFactor(effectiveLocation) : 0.0;
 
     // ---- Logging and Testing ----
     double loggingDays = isProducer ? 5.0 : 3.0;
-    loggingCost = loggingDayRate * loggingDays;
+    loggingCost = BASE_LOGGING_DAY_RATE * regionFactor * loggingDays;
 
     double wellTestDays = isProducer ? 3.0 : 1.0;
-    wellTestCost = wellTestDayRate * wellTestDays;
+    wellTestCost = BASE_WELL_TEST_DAY_RATE * regionFactor * wellTestDays;
 
     // ---- Contingency ----
     double subtotal = drillingCost + casingMaterialCost + cementCost + mudCost + bitsCost + completionCost
@@ -329,6 +334,15 @@ public class WellCostEstimator {
 
     // ---- Total ----
     totalCost = subtotal + contingencyCost;
+  }
+
+  /**
+   * Gets the rig day rate that is used when a calculation gives no rate of its own.
+   *
+   * @return rate given by the user, or else the default rate for the region, in USD per day
+   */
+  private double getDefaultRigDayRate() {
+    return userRigDayRate > 0.0 ? userRigDayRate : BASE_RIG_DAY_RATE * regionFactor;
   }
 
   /**
@@ -703,11 +717,17 @@ public class WellCostEstimator {
   /**
    * Set region.
    *
+   * <p>
+   * The prices of the new region replace the earlier ones. A rate from {@link #setRigDayRate(double)} is kept as given.
+   * Run the calculation again to get the cost for the new region.
+   * </p>
+   *
    * @param region the cost region
+   * @throws IllegalArgumentException if the region is null
    */
   public void setRegion(SubseaCostEstimator.Region region) {
-    this.region = region;
-    applyRegionFactor();
+    this.region = requireRegion(region);
+    this.regionFactor = findRegionFactor(region);
   }
 
   /**
@@ -720,12 +740,16 @@ public class WellCostEstimator {
   }
 
   /**
-   * Set rig day rate.
+   * Set rig day rate for the actual region. The region factor is not applied to it.
    *
-   * @param rigDayRate rig day rate in USD
+   * @param rigDayRate rig day rate in USD, or 0 to use the default rate of the region
+   * @throws IllegalArgumentException if the rate is negative, infinite or not a number
    */
   public void setRigDayRate(double rigDayRate) {
-    this.rigDayRate = rigDayRate;
+    if (!(rigDayRate >= 0.0) || Double.isInfinite(rigDayRate)) {
+      throw new IllegalArgumentException("Rig day rate must be zero or positive, but was " + rigDayRate);
+    }
+    this.userRigDayRate = rigDayRate;
   }
 
   /**
