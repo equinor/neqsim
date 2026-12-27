@@ -455,9 +455,9 @@ class TwoFluidPipeIntegrationTest {
     double cooldownHours = subseaPipe.calculateHydrateCooldownTime();
     logger.printf(org.apache.logging.log4j.Level.INFO, "Cooldown time to hydrate: %.1f hours%n", cooldownHours);
 
-    // Should have reasonable cooldown time (typically 8-24 hours for well-insulated pipe)
-    assertTrue(cooldownHours > 0, "Cooldown time should be positive");
-    assertTrue(cooldownHours < 168, "Cooldown time should be less than 1 week");
+    // The steel, foam and concrete store enough heat for about two days with 60 mm PU foam.
+    assertTrue(cooldownHours > 30.0 && cooldownHours < 60.0,
+        "Cooldown time should be 30 to 60 hours: " + cooldownHours + " hours");
 
     // Get thermal summary
     String summary = subseaPipe.getThermalSummary();
