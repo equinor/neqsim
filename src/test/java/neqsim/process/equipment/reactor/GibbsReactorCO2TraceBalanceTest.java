@@ -78,8 +78,8 @@ class GibbsReactorCO2TraceBalanceTest {
       double[] after = atoms(out);
       for (int i = 0; i < names.length; i++) {
         assertEquals(before[i], after[i], 0.001 * before[i], names[i]);
-        assertEquals(after[i] - before[i], reactor.getElementBalanceErrors().get(names[i]),
-            1.0e-12 * before[i], names[i]);
+        assertEquals(after[i] - before[i], reactor.getElementBalanceErrors().get(names[i]), 1.0e-12 * before[i],
+            names[i]);
       }
       if (reference == null) {
         reference = out;

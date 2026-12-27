@@ -197,7 +197,8 @@ public class GibbsReactorCO2 extends TwoPortEquipment {
     Stream normalized = new Stream("Normalized CO2 feed", working);
     normalized.run();
     double no2ppm = getComponentPpm(inlet, "NO2");
-    boolean combined = hasSignificantConcentration(no2ppm) && hasSignificantConcentration(getComponentPpm(inlet, "H2S"));
+    boolean combined = hasSignificantConcentration(no2ppm)
+        && hasSignificantConcentration(getComponentPpm(inlet, "H2S"));
     boolean firstStageConverged = true;
     GibbsReactor last;
     if (!combined && hasSignificantConcentration(getComponentPpm(inlet, "oxygen"))) {
@@ -220,9 +221,10 @@ public class GibbsReactorCO2 extends TwoPortEquipment {
     elementsBalanced = checkElements(last, inlet.getThermoSystem(), getOutletStream().getThermoSystem());
     converged = firstStageConverged && last.hasConverged() && elementsBalanced;
     if (!converged) {
-      logger.warn("GibbsReactorCO2 '{}' returned a diagnostic outlet. Stages converged={}, elements balanced={}, "
-          + "residuals (mol/s)={}", getName(), firstStageConverged && last.hasConverged(), elementsBalanced,
-          elementBalanceErrors);
+      logger.warn(
+          "GibbsReactorCO2 '{}' returned a diagnostic outlet. Stages converged={}, elements balanced={}, "
+              + "residuals (mol/s)={}",
+          getName(), firstStageConverged && last.hasConverged(), elementsBalanced, elementBalanceErrors);
     }
   }
 

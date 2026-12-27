@@ -265,8 +265,8 @@ public class GibbsReactorCO2ScenariosTest {
     SystemInterface smallOutlet = runReactor(small);
     assertSelectedPpm(smallOutlet, names, expectedPpm, 2.0, label + " at 1 mol/s");
     for (String name : names) {
-      Assertions.assertEquals(outSys.getComponent(name).getz() * 1e6, smallOutlet.getComponent(name).getz() * 1e6,
-          0.01, name + " ppm changed with flow in scenario " + label);
+      Assertions.assertEquals(outSys.getComponent(name).getz() * 1e6, smallOutlet.getComponent(name).getz() * 1e6, 0.01,
+          name + " ppm changed with flow in scenario " + label);
     }
     return outSys;
   }
