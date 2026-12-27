@@ -1120,14 +1120,17 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
   }
 
   /**
-   * Identifies the modified-NRTL HV rule whose calculation state can be copied independently.
+   * Identifies the HV rules whose calculation state can be copied independently.
    *
    * @param source configured rule
-   * @return true for the standard HV implementation and its modified-NRTL GE phase
+   * @return true for the standard HV implementation with a modified-NRTL or UNIFAC (also PSRK and UMR-PRU) GE phase
    */
   public boolean canCopyHuronVidalRule(EosMixingRulesInterface source) {
-    return source != null && source.getClass() == SRKHuronVidal2.class
-        && ((SRKHuronVidal2) source).gePhase.getClass() == PhaseGENRTLmodifiedHV.class;
+    if (source == null || source.getClass() != SRKHuronVidal2.class) {
+      return false;
+    }
+    PhaseGE gePhase = ((SRKHuronVidal2) source).gePhase;
+    return gePhase.getClass() == PhaseGENRTLmodifiedHV.class || gePhase instanceof PhaseGEUnifac;
   }
 
   /**
@@ -1138,14 +1141,14 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
    * performed. Other GE implementations require their own ownership contract and are rejected.
    * </p>
    *
-   * @param source standard modified-NRTL HV rule to copy
+   * @param source standard HV rule with a modified-NRTL or UNIFAC GE phase to copy
    * @param phase copied EOS phase that will own the rule
    * @return rule owned by this handler and bound to the copied phase
    * @throws IllegalArgumentException if the rule does not have the supported ownership contract
    */
   public EosMixingRulesInterface copyHuronVidalRule(EosMixingRulesInterface source, PhaseInterface phase) {
     if (!canCopyHuronVidalRule(source)) {
-      throw new IllegalArgumentException("Only standard modified-NRTL HV state can be copied");
+      throw new IllegalArgumentException("Only standard HV state with a modified-NRTL or UNIFAC phase can be copied");
     }
     return new SRKHuronVidal2((SRKHuronVidal2) source, phase);
   }
@@ -3446,8 +3449,13 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
      */
     private SRKHuronVidal2(SRKHuronVidal2 source, PhaseInterface phase) {
       orgPhase = phase;
-      gePhase = ((PhaseGENRTLmodifiedHV) source.gePhase).copyForHuronVidal(phase, HValpha, HVDij, HVDijT, classicOrHV,
-          intparam);
+      if (source.gePhase instanceof PhaseGEUnifac) {
+        // UNIFAC takes its parameters from the groups, so it needs no binding to the HV matrices of this handler.
+        gePhase = ((PhaseGEUnifac) source.gePhase).clone();
+      } else {
+        gePhase = ((PhaseGENRTLmodifiedHV) source.gePhase).copyForHuronVidal(phase, HValpha, HVDij, HVDijT, classicOrHV,
+            intparam);
+      }
       Q = source.Q;
       QT = source.QT;
       DDE2 = source.DDE2;
