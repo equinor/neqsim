@@ -198,6 +198,10 @@ MCP `runFlowAssurance` `CO2Corrosion` uses CO2 and H2S of the gas phase of `comp
 `flowVelocity_m_s`. `CO2MoleFraction` and `H2SMoleFraction` replace the values of the gas phase.
 `pipelineCooldown` and `erosion` take density and heat capacity from `components`. Read `warnings`: it
 lists every assumed input. Servers up to 3.32.0 ignore `components` here and use 95 mol% CO2.
+`corrosionResults` is the de Waard-Milliams rate and `norsokM506` the NORSOK M-506 Rev. 2 rate for the same
+water. A warning tells when they differ by more than a factor of two, which is common below 40 °C: report the
+higher one. Servers up to 3.32.0 give no `norsokM506`, and their rate above 80 °C is far too high (79 mm/yr
+at 120 °C where M-506 gives about 11): use `NorsokM506Rev2.rateMmPerYear` there.
 
 ### Hydrate Equilibrium Curve (Multiple Pressures)
 
