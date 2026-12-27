@@ -201,11 +201,13 @@ public final class ReliefRunner {
     addBackPressureWarnings(out, backPressureWarnings);
     warnAboutRelievingTemperature(out, tempK);
     if (mwKgPerMol >= 0.5) {
-      publishWarning(out, "molecularWeight_kg_mol is unusually high for gas sizing; verify kg/mol and fluid properties.");
+      publishWarning(out,
+          "molecularWeight_kg_mol is unusually high for gas sizing; verify kg/mol and fluid properties.");
     }
     // API 520 Part I, 5.6.1 uses approximately 0.8 and 1.1 as indicators of non-ideal behaviour.
     if (z < 0.8 || z > 1.1) {
-      publishWarning(out, "compressibility suggests significant non-ideal behaviour; verify gas nozzle model suitability.");
+      publishWarning(out,
+          "compressibility suggests significant non-ideal behaviour; verify gas nozzle model suitability.");
     }
     if (gamma > 1.67) {
       publishWarning(out, "specificHeatRatio is above the ideal gas range; verify the relieving property basis.");

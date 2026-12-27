@@ -50,8 +50,8 @@ class ReliefRunnerTest {
   }
 
   @ParameterizedTest
-  @CsvSource({ "molecularWeight_kg_mol, 0.5", "temperature_K, 25", "temperature_K, 1500",
-      "compressibility, 0.02", "compressibility, 5", "specificHeatRatio, 3.5" })
+  @CsvSource({"molecularWeight_kg_mol, 0.5", "temperature_K, 25", "temperature_K, 1500", "compressibility, 0.02",
+      "compressibility, 5", "specificHeatRatio, 3.5"})
   void unusualGasInputsLowerTheQualityGate(String field, double value) {
     JsonObject input = JsonParser.parseString(gasBasis()).getAsJsonObject();
     input.addProperty(field, value);
