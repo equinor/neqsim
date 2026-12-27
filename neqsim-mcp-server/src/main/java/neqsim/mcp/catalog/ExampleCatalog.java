@@ -619,8 +619,8 @@ public final class ExampleCatalog {
   public static String reservoirDepletion() {
     return "{\n" + "  \"model\": \"SRK\",\n" + "  \"reservoirTemperature_C\": 100.0,\n"
         + "  \"reservoirPressure_bara\": 200.0,\n" + "  \"components\": {\n" + "    \"methane\": 0.85,\n"
-        + "    \"ethane\": 0.10,\n" + "    \"propane\": 0.05\n" + "  },\n" + "  \"gasVolume_Sm3\": 1.0e9,\n"
-        + "  \"oilVolume_Sm3\": 0.0,\n" + "  \"waterVolume_Sm3\": 0.0,\n" + "  \"producers\": [\n"
+        + "    \"ethane\": 0.10,\n" + "    \"propane\": 0.05\n" + "  },\n" + "  \"gasInPlace_GSm3\": 12.0,\n"
+        + "  \"producers\": [\n"
         + "    {\"name\": \"Well-1\", \"flowRate\": {\"value\": 1.0, \"unit\": \"MSm3/day\"}}\n" + "  ],\n"
         + "  \"simulationYears\": 20,\n" + "  \"timeStepDays\": 30\n" + "}";
   }

@@ -2798,9 +2798,7 @@ def test_reservoir_simple_tank():
             "model": "SRK",
             "reservoirTemperature_C": 100.0,
             "reservoirPressure_bara": 200.0,
-            "gasVolume_Sm3": 1e9,
-            "oilVolume_Sm3": 0.0,
-            "waterVolume_Sm3": 0.0,
+            "gasInPlace_GSm3": 12.0,
             "producers": json.dumps(
                 [{"name": "well1", "flowRate": {"value": 100000.0, "unit": "Sm3/day"}}]
             ),
