@@ -1,8 +1,11 @@
 package neqsim.process.equipment.pipeline;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import com.google.gson.JsonParser;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.BeforeEach;
@@ -92,13 +95,288 @@ public class TopsidePipingTest {
     gasHeader.setValveType("Gate");
 
     double eqLength = gasHeader.getEquivalentLength();
-    // Base length: 50m
     // 2 x 90-deg elbows: 2 * 30 * 0.2032 = 12.19m
     // 1 x tee: 40 * 0.2032 = 8.13m
     // 1 x gate valve: 8 * 0.2032 = 1.63m
-    // Total: ~72m
-    assertTrue(eqLength > gasHeader.getLength());
-    assertTrue(eqLength < 100.0);
+    // The 50 m of pipe is not part of the equivalent length, but of the effective length.
+    assertEquals(21.95, eqLength, 0.01);
+    assertEquals(71.95, gasHeader.getEffectiveLength(), 0.01);
+
+    gasHeader.setUseFittings(false);
+    assertEquals(0.0, gasHeader.getEquivalentLength(), 1e-12);
+    assertEquals(50.0, gasHeader.getEffectiveLength(), 1e-12);
+  }
+
+  @Test
+  void inheritedFittingsAreAddedToTheCountedFittings() {
+    gasHeader.setFittings(1, 0, 0, 0);
+    gasHeader.addFitting("elbow", 30.0);
+    assertEquals(2 * 30.0 * 0.2032, gasHeader.getEquivalentLength(), 1e-9);
+  }
+
+  @Test
+  void valveTypeIsCaseInsensitiveAndUnknownTypesAreRefused() {
+    gasHeader.setFittings(0, 0, 0, 1);
+    String[] types = {"gate", " BALL ", "Globe", "check", "butterfly"};
+    double[] diameters = {8.0, 3.0, 340.0, 100.0, 45.0};
+    for (int i = 0; i < types.length; i++) {
+      gasHeader.setValveType(types[i]);
+      assertEquals(diameters[i] * 0.2032, gasHeader.getEquivalentLength(), 1e-9, types[i]);
+    }
+    assertThrows(IllegalArgumentException.class, () -> gasHeader.setValveType("needle"));
+    assertThrows(IllegalArgumentException.class, () -> gasHeader.setValveType(" "));
+    assertThrows(IllegalArgumentException.class, () -> gasHeader.setValveType(null));
+    assertEquals("Butterfly", gasHeader.getValveType(), "A refused type must not change the valve");
+  }
+
+  /**
+   * Create a stream of 90 % methane and 10 % ethane at 40 °C and 60 bara.
+   *
+   * @param flowKgPerHour mass flow in kg/hr
+   * @return calculated stream
+   */
+  private static Stream createGas(double flowKgPerHour) {
+    SystemInterface fluid = new SystemSrkEos(313.15, 60.0);
+    fluid.addComponent("methane", 0.9);
+    fluid.addComponent("ethane", 0.1);
+    fluid.setMixingRule("classic");
+    Stream stream = new Stream("feed", fluid);
+    stream.setFlowRate(flowKgPerHour, "kg/hr");
+    stream.run();
+    return stream;
+  }
+
+  /**
+   * Give a pipe the geometry used by the comparison tests: 200 m level pipe with 0.2 m inner diameter.
+   *
+   * @param <T> pipe class
+   * @param pipe pipe to configure
+   * @return the same pipe
+   */
+  private static <T extends PipeBeggsAndBrills> T levelPipe(T pipe) {
+    pipe.setLength(200.0);
+    pipe.setDiameter(0.2);
+    pipe.setPipeWallRoughness(4.5e-5);
+    pipe.setElevation(0.0);
+    pipe.setNumberOfIncrements(10);
+    return pipe;
+  }
+
+  @Test
+  void pressureLossIsTheSameAsForPipeBeggsAndBrills() {
+    Stream gas = createGas(100000.0);
+    PipeBeggsAndBrills bare = levelPipe(new PipeBeggsAndBrills("reference", gas));
+    bare.run();
+    TopsidePiping topside = levelPipe(new TopsidePiping("topside", gas));
+    topside.run();
+    assertEquals(bare.getOutletPressure(), topside.getOutletPressure(), 1e-9);
+    // Colebrook by hand: 1.24 bar
+    assertEquals(1.24, 60.0 - topside.getOutletPressure(), 0.03);
+
+    PipeBeggsAndBrills withFittings = levelPipe(new PipeBeggsAndBrills("reference", gas));
+    withFittings.addFittings("elbow", 30.0, 6);
+    withFittings.addFittings("gate valve", 8.0, 2);
+    withFittings.run();
+    topside.setFittings(6, 0, 0, 2);
+    topside.run();
+    assertEquals(withFittings.getOutletPressure(), topside.getOutletPressure(), 1e-9);
+  }
+
+  /**
+   * Calculate the outlet temperature of a slow gas flow with a detailed heat balance.
+   *
+   * @param pipe pipe with insulation and air temperature already set
+   * @return outlet temperature in Celsius
+   */
+  private static double outletTemperature(PipeBeggsAndBrills pipe) {
+    levelPipe(pipe);
+    pipe.setThickness(0.01);
+    pipe.setHeatTransferMode(PipeBeggsAndBrills.HeatTransferMode.DETAILED_U);
+    pipe.setOuterHeatTransferCoefficient(20.0);
+    pipe.run();
+    return pipe.getOutletStream().getTemperature("C");
+  }
+
+  @Test
+  void insulationAndAirTemperatureReachTheHeatBalance() {
+    Stream gas = createGas(5000.0);
+    double[][] cases = {{0.0, 15.0}, {0.05, 15.0}, {0.0, -20.0}, {0.05, -20.0}};
+    double[] expected = {27.6, 39.1, 10.4, 37.9};
+    for (int i = 0; i < cases.length; i++) {
+      double thickness = cases[i][0];
+      double airTemperature = cases[i][1];
+      PipeBeggsAndBrills reference = new PipeBeggsAndBrills("reference", gas);
+      reference.setInsulation(thickness, 0.04);
+      reference.setAmbientTemperature(airTemperature, "C");
+      TopsidePiping topside = new TopsidePiping("topside", gas);
+      topside.setInsulation(TopsidePiping.InsulationType.MINERAL_WOOL, thickness);
+      topside.setAmbientTemperature(airTemperature);
+
+      double temperature = outletTemperature(topside);
+      assertEquals(outletTemperature(reference), temperature, 1e-6);
+      assertEquals(expected[i], temperature, 0.2);
+    }
+  }
+
+  @Test
+  void ambientTemperatureIsInCelsiusUnlessAUnitIsGiven() {
+    assertEquals(15.0, gasHeader.getAmbientTemperature(), 1e-9);
+    gasHeader.setAmbientTemperature(-20.0);
+    assertEquals(-20.0, gasHeader.getAmbientTemperature(), 1e-9);
+    assertEquals(253.15, gasHeader.getConstantSurfaceTemperature(), 1e-9);
+    gasHeader.setAmbientTemperature(283.15, "K");
+    assertEquals(10.0, gasHeader.getAmbientTemperature(), 1e-9);
+    gasHeader.setAmbientTemperature(50.0, "F");
+    assertEquals(10.0, gasHeader.getAmbientTemperature(), 1e-9);
+    assertThrows(IllegalArgumentException.class, () -> gasHeader.setAmbientTemperature(-300.0));
+    assertThrows(IllegalArgumentException.class, () -> gasHeader.setAmbientTemperature(Double.NaN));
+    assertEquals(10.0, gasHeader.getAmbientTemperature(), 1e-9);
+  }
+
+  @Test
+  void insulationSettersCanBeUsedInAnyOrder() {
+    gasHeader.setInsulationThickness(0.05);
+    assertEquals(0.04, gasHeader.getInsulationThermalConductivity(), 1e-12);
+    gasHeader.setInsulationType(TopsidePiping.InsulationType.AEROGEL);
+    assertEquals(0.05, gasHeader.getInsulationThickness(), 1e-12);
+    assertEquals(0.015, gasHeader.getInsulationThermalConductivity(), 1e-12);
+    gasHeader.setInsulationConductivity(0.02);
+    assertEquals(0.02, gasHeader.getInsulationThermalConductivity(), 1e-12);
+    assertEquals(0.05, gasHeader.getInsulationThickness(), 1e-12);
+
+    assertThrows(IllegalArgumentException.class, () -> gasHeader.setInsulationThickness(-0.01));
+    assertThrows(IllegalArgumentException.class,
+        () -> gasHeader.setInsulation(TopsidePiping.InsulationType.MINERAL_WOOL, Double.NaN));
+    assertEquals(TopsidePiping.InsulationType.AEROGEL, gasHeader.getInsulationTypeEnum());
+
+    gasHeader.setInsulationType(TopsidePiping.InsulationType.NONE);
+    assertEquals(0.0, gasHeader.getInsulationThickness(), 1e-12);
+  }
+
+  /**
+   * Create a mechanical design for a level pipe, without calculating it.
+   *
+   * @param pipe calculated pipe
+   * @return mechanical design ready for calculation
+   */
+  private static TopsidePipingMechanicalDesign createDesign(TopsidePiping pipe) {
+    pipe.setOperatingEnvelope(5.0, 65.0, 0.0, 60.0);
+    TopsidePipingMechanicalDesign design = pipe.getTopsideMechanicalDesign();
+    design.setMaterialGrade("A106-B");
+    design.readDesignSpecifications();
+    return design;
+  }
+
+  @Test
+  void designUsesTheFlowAtTheTimeOfTheCalculation() {
+    Stream gas = createGas(10000.0);
+    TopsidePiping pipe = levelPipe(new TopsidePiping("header", gas));
+    pipe.run();
+    TopsidePipingMechanicalDesign design = createDesign(pipe);
+    TopsidePipingMechanicalDesignCalculator calculator = design.getTopsideCalculator();
+    design.calcDesign();
+    assertEquals(2.0, calculator.getActualVelocity(), 0.05);
+    assertTrue(calculator.isVelocityCheckPassed());
+
+    gas.setFlowRate(300000.0, "kg/hr");
+    gas.run();
+    pipe.run();
+    design.calcDesign();
+    assertEquals(59.6, calculator.getActualVelocity(), 0.5);
+    assertFalse(calculator.isVelocityCheckPassed());
+    assertTrue(fivScreeningNumber(calculator) > 0.0);
+
+    gas.setFlowRate(10000.0, "kg/hr");
+    gas.run();
+    pipe.run();
+    design.calcDesign();
+    assertTrue(calculator.isVelocityCheckPassed());
+    assertEquals(0.0, fivScreeningNumber(calculator), 0.0, "The screening of the higher flow must not remain");
+  }
+
+  /**
+   * Read the flow-induced vibration screening number from the design report.
+   *
+   * @param calculator calculator to read
+   * @return screening number
+   */
+  private static double fivScreeningNumber(TopsidePipingMechanicalDesignCalculator calculator) {
+    return JsonParser.parseString(calculator.toJson()).getAsJsonObject().getAsJsonObject("vibrationAnalysis")
+        .get("fivScreeningNumber").getAsDouble();
+  }
+
+  @Test
+  void designFollowsAChangeFromTwoPhaseFlowToGas() {
+    SystemInterface fluid = new SystemSrkEos(293.15, 40.0);
+    fluid.addComponent("methane", 0.7);
+    fluid.addComponent("n-heptane", 0.3);
+    fluid.setMixingRule("classic");
+    Stream feed = new Stream("feed", fluid);
+    feed.setFlowRate(20000.0, "kg/hr");
+    feed.run();
+    TopsidePiping pipe = levelPipe(new TopsidePiping("header", feed));
+    TopsidePipingMechanicalDesign design = createDesign(pipe);
+    design.calcDesign();
+    double liquidFraction = design.getTopsideCalculator().getLiquidFraction();
+    assertTrue(liquidFraction > 0.01 && liquidFraction < 0.99);
+
+    pipe.setInletStream(createGas(20000.0));
+    design.calcDesign();
+    assertEquals(0.0, design.getTopsideCalculator().getLiquidFraction(), 0.0);
+  }
+
+  @Test
+  void designIncludesTheWeightOfTheInsulation() {
+    TopsidePiping pipe = levelPipe(new TopsidePiping("header", createGas(10000.0)));
+    pipe.run();
+    TopsidePipingMechanicalDesign design = createDesign(pipe);
+    TopsidePipingMechanicalDesignCalculator calculator = design.getTopsideCalculator();
+    design.calcDesign();
+    double bareWeight = calculator.calculateTotalWeight();
+    double bareSpan = calculator.getSupportSpacing();
+
+    pipe.setInsulation(TopsidePiping.InsulationType.CALCIUM_SILICATE, 0.1);
+    design.calcDesign();
+    // Outer diameter 0.22 m with 0.1 m insulation of 240 kg/m3
+    double insulationWeight = Math.PI / 4.0 * (0.42 * 0.42 - 0.22 * 0.22) * 240.0;
+    assertEquals(bareWeight + insulationWeight, calculator.calculateTotalWeight(), 1e-6);
+    assertEquals(10.9, bareSpan, 0.1);
+    assertEquals(9.9, calculator.getSupportSpacing(), 0.1);
+
+    pipe.setInsulationType(TopsidePiping.InsulationType.NONE);
+    design.calcDesign();
+    assertEquals(bareWeight, calculator.calculateTotalWeight(), 1e-9);
+  }
+
+  @Test
+  void designWithoutAStreamKeepsTheValuesSetByTheUser() {
+    TopsidePiping pipe = levelPipe(new TopsidePiping("header"));
+    TopsidePipingMechanicalDesign design = createDesign(pipe);
+    design.getTopsideCalculator().setMassFlowRate(5.0);
+    design.getTopsideCalculator().setMixtureDensity(50.0);
+    design.calcDesign();
+    assertEquals(5.0 / 50.0 / (Math.PI / 4.0 * 0.04), design.getTopsideCalculator().getActualVelocity(), 1e-9);
+  }
+
+  /** The Java examples in docs/process/topside_piping_design.md and docs/process/equipment/pipelines.md. */
+  @Test
+  void documentationExamplesRun() {
+    TopsidePiping steamLine = TopsidePiping.createSteam("HP Steam", gasStream);
+    assertEquals(TopsidePiping.ServiceType.STEAM, steamLine.getServiceType());
+    TopsidePiping coolingLine = new TopsidePiping(TopsidePiping.ServiceType.COOLING_MEDIUM, "CM Supply", gasStream);
+    assertEquals(TopsidePiping.ServiceType.COOLING_MEDIUM, coolingLine.getServiceType());
+
+    gasHeader.setElevation(0.0);
+    gasHeader.setFittings(4, 2, 1, 2); // 4 elbows of 90 degrees, 2 of 45 degrees, 1 tee, 2 valves
+    gasHeader.setValveType("Ball");
+    gasHeader.setNumberOfReducers(1);
+    gasHeader.setInsulation(TopsidePiping.InsulationType.MINERAL_WOOL, 0.05);
+    gasHeader.setAmbientTemperature(5.0); // Celsius
+    gasHeader.setHeatTransferMode(PipeBeggsAndBrills.HeatTransferMode.DETAILED_U);
+    gasHeader.setOuterHeatTransferCoefficient(20.0);
+    gasHeader.run();
+    assertEquals((4 * 30 + 2 * 16 + 40 + 5 + 2 * 3) * 0.2032, gasHeader.getEquivalentLength(), 1e-9);
+    assertTrue(gasHeader.getOutletStream().getTemperature("C") < 30.0);
   }
 
   @Test

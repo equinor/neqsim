@@ -431,6 +431,15 @@ public class TopsidePipingMechanicalDesignCalculator extends PipeMechanicalDesig
   }
 
   /**
+   * Remove the result of an earlier flow-induced vibration screening, for a flow where the screening does not apply.
+   */
+  void clearFIVScreening() {
+    fivScreeningNumber = 0.0;
+    pipeNaturalFrequency = 0.0;
+    vortexSheddingFrequency = 0.0;
+  }
+
+  /**
    * Check for lock-in risk between vortex shedding and pipe natural frequency.
    *
    * @return true if lock-in risk exists
