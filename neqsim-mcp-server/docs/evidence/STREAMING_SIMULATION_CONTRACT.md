@@ -27,7 +27,7 @@ fixed bounds before registering background work:
 - at most 100 result records per poll.
 
 Sweeps require a non-empty, finite, non-negative component map with a positive
-total, an explicit temperature or pressure variable, documented units, finite
+total, a temperature or pressure variable (default temperature), documented units, finite
 conditions, temperature above absolute zero, and positive absolute pressure.
 Monte Carlo requests apply the same composition rules and require finite
 distribution parameters with non-negative standard deviations. Dynamic
@@ -49,6 +49,35 @@ Operation identifiers use 144 bits of secure randomness. Poll, cancel, and
 list resolve only operations owned by the current principal. Unknown and
 out-of-scope identifiers return the same non-disclosing response.
 
+## Sweep request basis and fail-closed fields
+
+The sweep, dynamic and Monte Carlo start actions (including aliases) reject
+unknown top-level fields with `UNKNOWN_FIELD`, the offending key and the
+allowed fields before allocating background work. Nested process and component
+objects retain their existing validation. For a temperature sweep at 60 bara:
+
+```json
+{
+  "action": "startSweep",
+  "components": {"methane": 0.85, "ethane": 0.10, "propane": 0.05},
+  "sweepVariable": "temperature",
+  "from": 260,
+  "to": 340,
+  "points": 5,
+  "unit": "K",
+  "fixedPressure": 60,
+  "fixedPressureUnit": "bara"
+}
+```
+
+Defaults remain SRK, model-dependent mixing rule, temperature sweep, range
+0–100, 20 points, unit C, fixed pressure 1 bara and fixed temperature 25 C.
+A pressure sweep requires a pressure unit. `fixedTemperature` and
+`fixedTemperatureUnit` apply to pressure sweeps; `fixedPressure` and
+`fixedPressureUnit` apply to temperature sweeps. The start reply reports the
+sweep variable, unit, range and active fixed condition in K or bara.
+The defaults are not inferred from other tools' field names.
+
 ## Direct evidence
 
 The focused Java contract in
@@ -56,15 +85,19 @@ The focused Java contract in
 discovery, malformed and unknown actions, missing or invalid compositions,
 non-positive and oversized work, invalid variables, units, physical ranges,
 distributions and timing, negative cursors, unknown cancellation, and a real
-two-point SRK sweep lifecycle. Existing
+two-point SRK sweep lifecycle. The field-validation regression also checks
+both sweep aliases, rejected state aliases and misspellings, the dynamic and
+Monte Carlo start actions, startup basis and a five-point SRK sweep against
+independent direct flashes. Existing
 `McpPrincipalScopingTest` independently verifies that one principal cannot
 poll, cancel, or list another principal's operation.
 
 The packaged `neqsim-mcp-server/tests/protocol/test_streaming_protocol.py` harness starts
-the shaded server over STDIO and repeats eight transport-level scenarios. It
+the shaded server over STDIO and includes nine transport-level scenarios. It
 checks discovery language, standard response evidence, fixed limit reporting,
 fail-closed requests, a canonical two-point NeqSim sweep, pagination metadata,
-and non-disclosing cancellation. The comprehensive MCP regression remains the
+non-disclosing cancellation, rejected unknown fields and visible startup
+basis. The comprehensive MCP regression remains the
 authoritative 71-tool surface check.
 
 ## Evidence and advisory boundary

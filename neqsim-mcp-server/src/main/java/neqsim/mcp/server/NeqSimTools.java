@@ -1904,9 +1904,13 @@ public class NeqSimTools {
       + "startWellNetwork, startDynamicStreaming, startMonteCarlo, pollResults, cancelOperation, listOperations.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Stream simulation", readOnlyHint = false, destructiveHint = true, idempotentHint = false, openWorldHint = false))
   public String streamSimulation(
       @ToolArg(description = "JSON with action. startWellNetwork takes a network object with fluid, nodes and elements. Sweep: components, sweepVariable "
-          + "(temperature|pressure), from, to, points and documented units. Dynamic: processJson, "
-          + "totalTime and timeStep. Monte Carlo: components, iterations and distribution "
-          + "parameters. Poll: operationId and non-negative lastIndex. List reports active "
+          + "(temperature|pressure, default temperature), model (SRK), mixingRule (model default), "
+          + "from (0), to (100), points (20), unit (C by default; for pressure choose an explicit pressure unit), "
+          + "fixedPressure (1), fixedPressureUnit (bara), fixedTemperature (25), fixedTemperatureUnit (C). "
+          + "Sweep, dynamic and Monte Carlo starts reject unknown top-level fields. Dynamic: processJson, "
+          + "totalTime and timeStep (seconds). Monte Carlo: components, model, mixingRule, iterations, "
+          + "temperatureMean and temperatureStd (C), pressureMean and pressureStd (bara). "
+          + "Poll: operationId and non-negative lastIndex. List reports active "
           + "execution and fixed request limits.") String streamJson) {
     String policyBlocked = enforceToolAccess("streamSimulation");
     if (policyBlocked != null) {
