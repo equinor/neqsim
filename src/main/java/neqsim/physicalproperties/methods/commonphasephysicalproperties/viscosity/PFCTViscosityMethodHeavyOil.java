@@ -198,7 +198,7 @@ public class PFCTViscosityMethodHeavyOil extends Viscosity {
    * pressure, with the Kouzel equation from the API Technical Data Book:
    *
    * <pre>
-   * log10(mu / mu0) = p / 1000 * (0.0239 + 0.01638 * mu0^0.278)
+   * log10(mu / mu0) = p / 1000 * (0.0239 + 0.01638 * mu0 ^ 0.278)
    * </pre>
    *
    * <p>

@@ -100,12 +100,12 @@ class PFCTHeavyOilPressureTest {
   }
 
   /** Light oil: name, mole fraction, molar mass in kg/mol and density in g/cm3 of each cut. */
-  private static final Object[][] LIGHT_OIL =
-      {{"C10", 0.40, 0.134, 0.790}, {"C15", 0.35, 0.206, 0.836}, {"C22", 0.25, 0.300, 0.875}};
+  private static final Object[][] LIGHT_OIL = {{"C10", 0.40, 0.134, 0.790}, {"C15", 0.35, 0.206, 0.836},
+      {"C22", 0.25, 0.300, 0.875}};
 
   /** Medium oil, same columns as the light oil. */
-  private static final Object[][] MEDIUM_OIL =
-      {{"C12", 0.30, 0.161, 0.810}, {"C20", 0.35, 0.275, 0.866}, {"C32", 0.35, 0.450, 0.920}};
+  private static final Object[][] MEDIUM_OIL = {{"C12", 0.30, 0.161, 0.810}, {"C20", 0.35, 0.275, 0.866},
+      {"C32", 0.35, 0.450, 0.920}};
 
   /**
    * Calculates the viscosity of a pure liquid with the default model.
