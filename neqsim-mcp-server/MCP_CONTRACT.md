@@ -143,6 +143,16 @@ be reviewed by a qualified engineer before operational use.
 
 ## Multi-area dynamic execution
 
+The steady-state library saves the `runProcess` response as `result.json`.
+With `includeStreamSummary` or `includeOperatingReport`, solved entries in
+`data.operatingReport.streams` include `specificEnthalpy_kJ_kg`,
+`specificEntropy_kJ_kg_K` and `density_kg_m3` where available. These are bulk
+stream properties from the model identified by `fluidModel`. Enthalpy and
+entropy use the model's own reference states. `includesFormationEnthalpy`
+records the stream's NeqSim formation enthalpy setting. Compare caloric
+properties only on a consistent model, composition and reference basis.
+Empty streams and unavailable properties omit the corresponding fields.
+
 `runDynamic` accepts the same compact top-level `areas` object as `runProcess`, both inline and through a
 principal-scoped registered `modelId`. Every physical interval is delegated to
 `ProcessModel.runTransientTransactional` with one shared calculation identifier. A successful response reports the
