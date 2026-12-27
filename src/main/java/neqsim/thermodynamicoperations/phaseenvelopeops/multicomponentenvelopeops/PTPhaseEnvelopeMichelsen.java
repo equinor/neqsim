@@ -621,7 +621,19 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
     if (reachedTraceLimit) {
       cricondenBar = new double[] {Double.NaN, Double.NaN, Double.NaN};
       cricondenTherm = new double[] {Double.NaN, Double.NaN, Double.NaN};
-      throw new IllegalStateException("Phase envelope tracing reached its pressure or point limit; "
+      throw new TraceLimitException();
+    }
+  }
+
+  /**
+   * Indicates that a trace limit was reached after finite equilibrium points were retained.
+   */
+  public static final class TraceLimitException extends IllegalStateException {
+    private static final long serialVersionUID = 1L;
+
+    /** Creates a failure describing the remaining trace limitation. */
+    private TraceLimitException() {
+      super("Phase envelope tracing reached its pressure or point limit; "
           + "the retained segments are incomplete and cannot define envelope extrema");
     }
   }

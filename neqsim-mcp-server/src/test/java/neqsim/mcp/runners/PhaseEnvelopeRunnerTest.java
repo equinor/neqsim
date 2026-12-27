@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -105,6 +107,44 @@ class PhaseEnvelopeRunnerTest {
     double cctT = crit.getAsJsonObject("cricondentherm").get("temperature_C").getAsDouble();
     assertTrue(ccbT > -120.0 && ccbT < 60.0, "Cricondenbar T unphysical: " + ccbT);
     assertTrue(cctT >= ccbT - 1.0, "Cricondentherm T should not be below cricondenbar T");
+  }
+
+  /**
+   * A trace limit preserves finite points for diagnosis while withholding global extrema.
+   *
+   * @param input gas mixture and equation of state
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"""
+      {"model":"SRK","components":{"hydrogen":0.60,"methane":0.20,"ethane":0.10,"propane":0.07,"n-butane":0.03}}
+      """, """
+      {"model":"SRK","components":{"nitrogen":0.50,"methane":0.43,"ethane":0.04,"propane":0.02,"n-hexane":0.01}}
+      """})
+  void returnsDiagnosticPointsForTruncatedEnvelope(String input) {
+    JsonObject response = JsonParser.parseString(PhaseEnvelopeRunner.run(input)).getAsJsonObject();
+    assertEquals("error", response.get("status").getAsString());
+    assertEquals("CALCULATION_ERROR", response.get("code").getAsString());
+    assertEquals("failed", response.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertFalse(response.has("criticalPoints"));
+    JsonObject data = response.getAsJsonObject("data");
+    assertNotNull(data, response::toString);
+    assertTrue(data.has("traceComplete"), response::toString);
+    assertFalse(data.get("traceComplete").getAsBoolean());
+    assertFalse(data.has("criticalPoints"));
+    assertEquals(data.getAsJsonArray("envelope").size(), data.get("numberOfPoints").getAsInt());
+
+    int dewPoints = 0;
+    for (JsonElement element : data.getAsJsonArray("envelope")) {
+      JsonObject point = element.getAsJsonObject();
+      double temperature = point.get("temperature_K").getAsDouble();
+      double pressure = point.get("pressure_bara").getAsDouble();
+      assertTrue(Double.isFinite(temperature) && temperature > 0.0);
+      assertTrue(Double.isFinite(pressure) && pressure > 0.0);
+      if ("dew".equals(point.get("branch").getAsString())) {
+        dewPoints++;
+      }
+    }
+    assertTrue(dewPoints >= 50, "The initial dew branch should remain available for diagnosis");
   }
 
   @Test
