@@ -94,8 +94,7 @@ class AmmoniaSynthesisEquilibriumTest extends neqsim.NeqSimTest {
    */
   private static void assertEquilibrium(SystemInterface gas) {
     double t = gas.getTemperature();
-    double k = Math.pow(10.0, -2.691122 * Math.log10(t) - 5.519265e-5 * t + 1.848863e-7 * t * t + 2001.6 / t
-        + 2.6899);
+    double k = Math.pow(10.0, -2.691122 * Math.log10(t) - 5.519265e-5 * t + 1.848863e-7 * t * t + 2001.6 / t + 2.6899);
     double[] f = new double[3];
     String[] names = {"nitrogen", "hydrogen", "ammonia"};
     for (int i = 0; i < names.length; i++) {
