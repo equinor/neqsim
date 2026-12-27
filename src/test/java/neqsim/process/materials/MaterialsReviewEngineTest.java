@@ -367,4 +367,28 @@ class MaterialsReviewEngineTest {
     assertTrue(unknown.toString().contains("water content, dissolved oxygen"), unknown.toString());
     assertEquals("PASS", ammoniaTank("anhydrous", Boolean.FALSE).get("status").getAsString());
   }
+
+  /** The chloride finding follows the alloy, and an unknown name is a warning and not the answer for another steel. */
+  @ParameterizedTest
+  @CsvSource({"13Cr, 200, 60000, 0, FAIL", "Super 13Cr, 200, 60000, 0, FAIL", "22Cr duplex, 120, 20000, 5000, FAIL",
+      "22Cr duplex, 120, 20000, 0, PASS", "6Mo, 60, 20000, 5000, PASS", "Super austenitic 6Mo, 170, 60000, 0, FAIL",
+      "Titanium, 60, 20000, 0, PASS", "Unobtainium 7, 60, 20000, 5000, WARNING", "Alloy 825, 60, 20000, 0, WARNING"})
+  void chlorideCrackingFollowsTheAlloyFamily(String material, double temperatureC, double chlorideMgL, double oxygenPpb,
+      String status) {
+    MaterialsReviewInput input = new MaterialsReviewInput();
+    input.addItem(new MaterialReviewItem().setTag("P-1").setEquipmentType("Pipeline").setExistingMaterial(material)
+        .setServiceEnvelope(new MaterialServiceEnvelope().set("temperature_C", temperatureC).set("pressure_bara", 100.0)
+            .set("chloride_mg_per_l", chlorideMgL).set("pH", 5.5).set("dissolved_o2_ppb", oxygenPpb)));
+    JsonObject json = JsonParser.parseString(new MaterialsReviewEngine().evaluate(input).toJson()).getAsJsonObject();
+    JsonObject finding = null;
+    for (JsonElement element : json.getAsJsonArray("items").get(0).getAsJsonObject()
+        .getAsJsonArray("damageMechanisms")) {
+      if ("Chloride SCC".equals(element.getAsJsonObject().get("mechanism").getAsString())) {
+        finding = element.getAsJsonObject();
+      }
+    }
+    assertNotNull(finding);
+    assertEquals(status, finding.get("status").getAsString(), finding.toString());
+    assertEquals("WARNING".equals(status), json.get("warnings").toString().contains("Chloride SCC is not assessed"));
+  }
 }

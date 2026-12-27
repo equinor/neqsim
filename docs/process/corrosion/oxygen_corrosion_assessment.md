@@ -26,6 +26,9 @@ The model estimates general corrosion rate and pitting rate based on dissolved O
 
 - **Base rate** proportional to O2 concentration (ppb) and temperature
 - **Pitting factor** increases with chloride concentration and flow velocity
+- **Material factor** relative to carbon steel: 13Cr and Super 13Cr 0.3, 304/316 0.2, 22Cr, 904L and alloy 825 0.1,
+  25Cr and 6Mo 0.05, nickel alloys and titanium 0.01. An unknown name gets the rate of carbon steel, a note, and
+  `isMaterialRecognised()` false. The names are in [ChlorideSCCAssessment](chloride_scc_assessment)
 - **Treatment credit** for deaeration and chemical scavenging
 
 ## Quick Start

@@ -1474,7 +1474,9 @@ the default data for fluids with H2S or amine reactions: check `isMolalityBasis(
 own `SystemElectrolyteCPAstatoil` carbonate fluid, call `setUseMolalCarbonateChemistry(true)` before
 `chemicalReactionInit()`. The bridge falls back to the correlation pH when the aqueous phase is suspect (water < 0.7 mol frac) or pH is outside 2.5-10;
 check `isElectrolytePhaseSuspect()` and compare with the correlation pH. `ChlorideSCCAssessment`
-reports carbon and low-alloy steels as "Not susceptible" (they used to fall through to 316L).
+reports carbon and low-alloy steels as "Not susceptible" (they used to fall through to 316L). For 904L, alloy 825
+and unknown names check `isAssessed()`: false means no verified limit, not a failure. NeqSim 3.32.0 and earlier read
+Super 13Cr as super duplex, 6Mo and titanium as 316L, and did not lower the duplex limit with oxygen.
 
 **FeCO3 film feedback (closes the corrosion↔scaling loop):** when the aqueous phase
 is supersaturated in siderite (SR>1), a protective film suppresses corrosion even
