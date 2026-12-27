@@ -244,10 +244,10 @@ public class DegradedOperationOptimizer implements Serializable {
       ProcessSystem optimizedProcess = processSystem.copy();
 
       // Apply failure
-      applyFailure(optimizedProcess, equipmentName, failureMode);
+      DegradedFlowLimit limit = applyFailure(optimizedProcess, equipmentName, failureMode);
 
       // Find optimal flow rate
-      OptimizationPoint optimal = findOptimalFlowRate(optimizedProcess, baselineProduction);
+      OptimizationPoint optimal = findOptimalFlowRate(optimizedProcess, limit);
 
       result.setOptimalFlowRate(optimal.flowRate);
       result.setOptimalProduction(optimal.production);
@@ -298,7 +298,7 @@ public class DegradedOperationOptimizer implements Serializable {
       }
 
       // Find optimal flow rate
-      OptimizationPoint optimal = findOptimalFlowRate(optimizedProcess, baselineProduction);
+      OptimizationPoint optimal = findOptimalFlowRate(optimizedProcess, null);
 
       result.setOptimalFlowRate(optimal.flowRate);
       result.setOptimalProduction(optimal.production);
@@ -311,6 +311,7 @@ public class DegradedOperationOptimizer implements Serializable {
 
     } catch (Exception e) {
       logger.error("Multi-failure optimization failed: {}", e.getMessage());
+      result.setNotes("Optimization failed: " + e.getMessage());
       result.setConverged(false);
     }
 
@@ -353,9 +354,12 @@ public class DegradedOperationOptimizer implements Serializable {
     // Get optimized operation
     DegradedOperationResult optimized = optimizeWithEquipmentDown(failedEquipment);
 
-    // Add immediate actions
+    if (!optimized.isConverged()) {
+      plan.addAction(new RecoveryAction(RecoveryAction.Phase.IMMEDIATE, "Manual review: " + optimized.getNotes(), 0.0));
+      return plan;
+    }
     plan.addAction(new RecoveryAction(RecoveryAction.Phase.IMMEDIATE,
-        "Reduce feed rate to " + String.format("%.0f", optimized.getOptimalFlowRate()) + " kg/hr", 0.0));
+        "Set feed rate to " + String.format("%.0f", optimized.getOptimalFlowRate()) + " kg/hr", 0.0));
 
     // Add setpoint changes
     for (Map.Entry<String, Double> entry : optimized.getOptimizedSetpoints().entrySet()) {
@@ -376,7 +380,7 @@ public class DegradedOperationOptimizer implements Serializable {
     plan.addAction(
         new RecoveryAction(RecoveryAction.Phase.RESTORATION, "Gradually increase feed rate to baseline", 1.0));
 
-    plan.setExpectedProductionDuringRecovery(optimized.isConverged() ? optimized.getOptimalProduction() : 0.0);
+    plan.setExpectedProductionDuringRecovery(optimized.getOptimalProduction());
     plan.setEstimatedRecoveryTime(mode.getMttr() + 2.0); // Add buffer
 
     return plan;
@@ -399,11 +403,8 @@ public class DegradedOperationOptimizer implements Serializable {
     }
   }
 
-  private void applyFailure(ProcessSystem process, String equipmentName, EquipmentFailureMode mode) {
-    ProcessEquipmentInterface equipment = process.getUnit(equipmentName);
-    if (equipment == null) {
-      return;
-    }
+  private DegradedFlowLimit applyFailure(ProcessSystem process, String equipmentName, EquipmentFailureMode mode) {
+    ProcessEquipmentInterface equipment = DegradedFlowLimit.failureTarget(process, equipmentName, mode);
 
     if (mode.isCompleteFailure()) {
       equipment.setSpecification("FAILED");
@@ -424,9 +425,10 @@ public class DegradedOperationOptimizer implements Serializable {
         ((Heater) equipment).setOutletTemperature(((Heater) equipment).getInletStream().getTemperature());
       }
     }
+    return DegradedFlowLimit.from(equipment, mode);
   }
 
-  private OptimizationPoint findOptimalFlowRate(ProcessSystem process, double baselineFlow) {
+  private OptimizationPoint findOptimalFlowRate(ProcessSystem process, DegradedFlowLimit limit) {
     OptimizationPoint best = new OptimizationPoint();
     best.flowRate = 0.0;
     best.production = 0.0;
@@ -434,20 +436,28 @@ public class DegradedOperationOptimizer implements Serializable {
 
     ProcessEquipmentInterface feedUnit = process.getUnit(feedStreamName);
     if (!(feedUnit instanceof StreamInterface)) {
-      return best;
+      throw new IllegalArgumentException("Feed stream not found: " + feedStreamName);
     }
     StreamInterface feed = (StreamInterface) feedUnit;
+    double baselineFlow = feed.getFlowRate("kg/hr");
+    if (!Double.isFinite(baselineFlow) || baselineFlow <= 0.0) {
+      throw new IllegalArgumentException("Expected a positive baseline feed flow");
+    }
+    double firstTrial = limit == null ? baselineFlow : limit.trialFeed(baselineFlow);
 
     boolean evaluated = false;
     // Search from high to low flow rates
     double[] flowFactors = {1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1};
 
     for (double factor : flowFactors) {
-      double testFlow = baselineFlow * factor;
+      double testFlow = firstTrial * factor;
       feed.setFlowRate(testFlow, "kg/hr");
 
       try {
         process.run();
+        if (limit != null && !limit.acceptsFlow()) {
+          continue;
+        }
         double production = getProductionRate(process);
         double power = getTotalPower(process);
         evaluated = true;
@@ -539,7 +549,7 @@ public class DegradedOperationOptimizer implements Serializable {
       return OperatingMode.NORMAL;
     } else if (ratio > 0.5) {
       return OperatingMode.REDUCED_CAPACITY;
-    } else if (ratio > 0.1) {
+    } else if (ratio > 0.0) {
       return OperatingMode.PARTIAL_SHUTDOWN;
     }
     return OperatingMode.FULL_SHUTDOWN;
