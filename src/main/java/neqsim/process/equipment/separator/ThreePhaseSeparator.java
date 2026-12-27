@@ -1343,23 +1343,23 @@ public class ThreePhaseSeparator extends Separator {
   public double getEntropyProduction(String unit) {
     double entrop = 0.0;
     for (int i = 0; i < numberOfInputStreams; i++) {
-      if (inletStreamMixer.getStream(i).getFlowRate(unit) > 1e-10) {
+      if (inletStreamMixer.getStream(i).getFlowRate("kg/hr") > 1e-10) {
         inletStreamMixer.getStream(i).getFluid().init(3);
-        entrop += inletStreamMixer.getStream(i).getFluid().getEntropy(unit);
+        entrop -= inletStreamMixer.getStream(i).getFluid().getEntropy(unit);
       }
     }
 
     if (thermoSystem.hasPhaseType("aqueous")) {
       getWaterOutStream().getThermoSystem().init(3);
-      entrop -= getWaterOutStream().getThermoSystem().getEntropy(unit);
+      entrop += getWaterOutStream().getThermoSystem().getEntropy(unit);
     }
     if (thermoSystem.hasPhaseType("oil")) {
       getOilOutStream().getThermoSystem().init(3);
-      entrop -= getOilOutStream().getThermoSystem().getEntropy(unit);
+      entrop += getOilOutStream().getThermoSystem().getEntropy(unit);
     }
     if (thermoSystem.hasPhaseType("gas")) {
       getGasOutStream().getThermoSystem().init(3);
-      entrop -= getGasOutStream().getThermoSystem().getEntropy(unit);
+      entrop += getGasOutStream().getThermoSystem().getEntropy(unit);
     }
 
     return entrop;
@@ -1370,33 +1370,6 @@ public class ThreePhaseSeparator extends Separator {
   protected void invalidateRunCache() {
     super.invalidateRunCache();
     lastEnthalpy = Double.NaN;
-  }
-
-  /** {@inheritDoc} */
-  @Override
-  public double getExergyChange(String unit, double surroundingTemperature) {
-    double exergy = 0.0;
-    for (int i = 0; i < numberOfInputStreams; i++) {
-      if (inletStreamMixer.getStream(i).getFlowRate(unit) > 1e-10) {
-        inletStreamMixer.getStream(i).getFluid().init(3);
-        exergy += inletStreamMixer.getStream(i).getFluid().getExergy(surroundingTemperature, unit);
-      }
-    }
-
-    if (thermoSystem.hasPhaseType("aqueous")) {
-      getWaterOutStream().getThermoSystem().init(3);
-      exergy -= getWaterOutStream().getThermoSystem().getExergy(surroundingTemperature, unit);
-    }
-    if (thermoSystem.hasPhaseType("oil")) {
-      getOilOutStream().getThermoSystem().init(3);
-      exergy -= getOilOutStream().getThermoSystem().getExergy(surroundingTemperature, unit);
-    }
-    if (thermoSystem.hasPhaseType("gas")) {
-      getGasOutStream().getThermoSystem().init(3);
-      exergy -= getGasOutStream().getThermoSystem().getExergy(surroundingTemperature, unit);
-    }
-
-    return exergy;
   }
 
   /** {@inheritDoc} */

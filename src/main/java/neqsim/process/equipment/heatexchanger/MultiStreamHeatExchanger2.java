@@ -170,6 +170,12 @@ public class MultiStreamHeatExchanger2 extends Heater implements MultiStreamHeat
 
   /** {@inheritDoc} */
   @Override
+  protected boolean usesExternalMedium() {
+    return false;
+  }
+
+  /** {@inheritDoc} */
+  @Override
   public List<StreamInterface> getInletStreams() {
     return new ArrayList<>(inStreams);
   }
