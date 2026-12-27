@@ -65,8 +65,7 @@ class WellFlowRadialGasIndexTest {
   @Test
   void missingInletRejected() {
     WellFlow well = new WellFlow("gas well");
-    assertThrows(IllegalArgumentException.class,
-        () -> well.setDarcyLawParameters(10.0, 20.0, 0.02, 500.0, 0.1, 0.0));
+    assertThrows(IllegalArgumentException.class, () -> well.setDarcyLawParameters(10.0, 20.0, 0.02, 500.0, 0.1, 0.0));
   }
 
   /** Positive skin decreases deliverability, and invalid input is rejected atomically. */

@@ -1635,17 +1635,18 @@ public class WellFlow extends TwoPortEquipment {
     SystemInterface fluid = getInletStream().getThermoSystem().clone();
     new ThermodynamicOperations(fluid).TPflash();
     if (fluid.getNumberOfPhases() != 1 || fluid.getPhase(0).getType() != PhaseType.GAS) {
-      throw new IllegalArgumentException("Radial gas Darcy index requires a single gas phase or explicit gas properties");
+      throw new IllegalArgumentException(
+          "Radial gas Darcy index requires a single gas phase or explicit gas properties");
     }
     setDarcyLawParameters(permeability, thickness, viscosity, reservoirRadius, wellRadius, skinFactor,
         fluid.getTemperature("K"), fluid.getPhase(0).getZ());
   }
 
   /**
-   * Estimate the constant gas production index J in MSm3/day/bar squared from steady radial Darcy flow,
-   * assuming constant viscosity and Z over the drawdown. Integration of Darcy's law with
-   * ideal standard-volume conversion gives q = pi*k*h*Tsc*(Pr^2-Pwf^2)/(mu*Z*T*Psc*(ln(re/rw)+skin)).
-   * This is a local pressure-squared approximation, not a real-gas pseudopressure or non-Darcy model.
+   * Estimate the constant gas production index J in MSm3/day/bar squared from steady radial Darcy flow, assuming
+   * constant viscosity and Z over the drawdown. Integration of Darcy's law with ideal standard-volume conversion gives
+   * q = pi*k*h*Tsc*(Pr^2-Pwf^2)/(mu*Z*T*Psc*(ln(re/rw)+skin)). This is a local pressure-squared approximation, not a
+   * real-gas pseudopressure or non-Darcy model.
    *
    * @param permeability reservoir permeability in mD
    * @param thickness net reservoir thickness in m
