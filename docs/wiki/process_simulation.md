@@ -233,7 +233,7 @@ Process modules are pre-configured collections of unit operations designed to pe
 
 | Module | Purpose |
 |--------|---------|
-| `GlycolDehydrationlModule` | TEG/MEG dehydration systems |
+| `GlycolDehydrationlModule` | Once-through TEG dehydration design estimate |
 | `SeparationTrainModule` | Multi-stage separation |
 | `CompressionModule` | Multi-stage compression with intercooling |
 
@@ -242,18 +242,34 @@ Process modules are pre-configured collections of unit operations designed to pe
 ```java
 import neqsim.process.processmodel.processmodules.GlycolDehydrationlModule;
 
-// Initialize the module
+// Both streams use CPA with methane, water and TEG present in the component list.
 GlycolDehydrationlModule tegModule = new GlycolDehydrationlModule("TEG Plant");
-tegModule.addInputStream("GasFeed", separator.getGasOutStream());
-tegModule.addInputStream("TEGFeed", tegFeedStream);
+tegModule.addInputStream("gasStreamToAbsorber", saturatedGas);
+tegModule.addInputStream("strippingGas", strippingGas);
+tegModule.setSpecification("number of theoretical stages", 1.5);
+tegModule.setSpecification("designStandardGasFlowRate", 5.0e6); // Sm3/day
+tegModule.setProperty("water dew point specification", -10.0, "C");
+tegModule.setProperty("reboilerTemperature", 205.0, "C");
+tegModule.setSpecification("regenerationPressure", 1.21325); // bara
+tegModule.run();
 
-// Configure module parameters
-tegModule.setSpecification("water content", 50.0); // ppm target
-
-// Add to process system
-process.add(tegModule);
-process.run();
+double waterPpm = 1.0e6 * tegModule.getOutputStream("gasStreamFromAbsorber")
+    .getFluid().getPhase(0).getComponent("water").getx();
+String warning = tegModule.getRegenerationWarning();
 ```
+
+Supply the design gas rate in Sm3/day. Both two-argument setters use kelvin
+for temperatures. Use the three-argument `setProperty` to specify degrees Celsius.
+The dew point sizes the lean solvent feed. Verify the actual product water content
+against the specification. For example, a synthetic 5 million Sm3/day saturated
+methane feed at 30 °C and 70 bara gave 77.8 ppm water for a −10 °C target
+(64.0 ppm at saturation).
+
+The absorber receives design solvent independently of the regenerator.
+Check `getRegenerationWarning()` for a mismatch between the TEG mass fractions
+in `liquidFromStripper` and the absorber feed. Use an explicit recycle with a
+convergence check to study how the reboiler affects the product dew point.
+
 
 ### Creating Custom Modules
 
