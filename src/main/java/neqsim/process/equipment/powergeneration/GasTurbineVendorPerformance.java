@@ -7,6 +7,7 @@ import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.standards.gasquality.Standard_ISO6976;
 import neqsim.thermo.ThermodynamicConstantsInterface;
+import neqsim.thermo.atomelement.MoleculeAtoms;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -255,88 +256,15 @@ public class GasTurbineVendorPerformance extends TwoPortEquipment {
    * Compute the stoichiometric CO2 produced per kg of fuel burned (all fuel carbon to CO2).
    *
    * @return kg CO2 per kg fuel, or 0 if no fuel stream is connected
+   * @throws IllegalArgumentException if the carbon of a fuel component is not known
    */
   private double stoichiometricCo2PerKg() {
     if (inStream == null) {
       return 0.0;
     }
     SystemInterface fluid = inStream.getThermoSystem();
-    double cMol = 0.0;
-    for (int i = 0; i < fluid.getNumberOfComponents(); i++) {
-      double c = carbonAtoms(fluid.getComponent(i));
-      cMol += fluid.getComponent(i).getz() * c;
-    }
     double mmKgPerMol = fluid.getMolarMass();
-    return mmKgPerMol > 0.0 ? cMol * 0.04401 / mmKgPerMol : 0.0;
-  }
-
-  /**
-   * Number of carbon atoms in a component, robust to components missing from the element database.
-   *
-   * <p>
-   * First tries the NeqSim element database; if the component is a pseudo/plus fraction or is otherwise not registered,
-   * falls back to a name-based lookup for common hydrocarbons and finally to a "Cn" pattern parse. Non-carbon
-   * components (water, nitrogen, oxygen) return zero.
-   * </p>
-   *
-   * @param comp the component to inspect
-   * @return number of carbon atoms per molecule (0 if none/unknown)
-   */
-  private static double carbonAtoms(neqsim.thermo.component.ComponentInterface comp) {
-    try {
-      return comp.getElements().getNumberOfElements("C");
-    } catch (Exception ex) {
-      // fall through to name-based estimate
-    }
-    String name = comp.getComponentName() == null ? "" : comp.getComponentName().toLowerCase().trim();
-    if (name.contains("water") || name.equals("nitrogen") || name.equals("oxygen") || name.equals("h2s")
-        || name.equals("hydrogen sulfide") || name.equals("hydrogen") || name.equals("argon")
-        || name.equals("helium")) {
-      return 0.0;
-    }
-    if (name.equals("co2") || name.equals("carbon dioxide") || name.equals("co") || name.equals("carbon monoxide")) {
-      return 1.0;
-    }
-    if (name.equals("methane")) {
-      return 1.0;
-    }
-    if (name.equals("ethane")) {
-      return 2.0;
-    }
-    if (name.equals("propane")) {
-      return 3.0;
-    }
-    if (name.contains("butane")) {
-      return 4.0;
-    }
-    if (name.contains("pentane") || name.equals("22-dim-c3")) {
-      return 5.0;
-    }
-    if (name.contains("hexane") || name.equals("benzene")) {
-      return 6.0;
-    }
-    if (name.contains("heptane") || name.equals("toluene")) {
-      return 7.0;
-    }
-    if (name.contains("octane")) {
-      return 8.0;
-    }
-    if (name.contains("nonane")) {
-      return 9.0;
-    }
-    if (name.contains("decane")) {
-      return 10.0;
-    }
-    // Parse a leading/embedded "C<n>" carbon-number label (pseudo/plus fractions such as "C7", "C20").
-    java.util.regex.Matcher m = java.util.regex.Pattern.compile("c\\s*(\\d+)").matcher(name.replace("-", ""));
-    if (m.find()) {
-      try {
-        return Double.parseDouble(m.group(1));
-      } catch (NumberFormatException nfe) {
-        return 0.0;
-      }
-    }
-    return 0.0;
+    return mmKgPerMol > 0.0 ? MoleculeAtoms.carbonPerMole(fluid) * 0.04401 / mmKgPerMol : 0.0;
   }
 
   /**

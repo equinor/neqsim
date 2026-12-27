@@ -3,6 +3,7 @@ package neqsim.process.equipment.powergeneration.gasturbine;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -13,6 +14,7 @@ import neqsim.process.dynamics.DynamicActivationResolver;
 import neqsim.process.dynamics.DynamicActivationStatus;
 import neqsim.process.dynamics.DynamicCapability;
 import neqsim.process.equipment.compressor.Compressor;
+import neqsim.process.equipment.powergeneration.GasTurbineVendorPerformance;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.processmodel.JsonProcessBuilder;
@@ -20,6 +22,8 @@ import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * Unit tests for the gas turbine fleet right-sizing and retrofit study stack.
@@ -188,6 +192,84 @@ public class GasTurbineUnitTest {
     // 85% CH4 (1C) + 8% C2H6 (2C) + 4% C3H8 (3C) + 2% CO2 (1C) = 1.15 C per mol
     // mass CO2 = 1.15 * 44.01 g/s = 50.6 g/s = 0.0506 kg/s
     assertEquals(0.0506, co2, 0.001, "CO2 carbon balance");
+  }
+
+  /**
+   * All carbon in the fuel becomes CO2, also carbon in olefins, rings, aromatics and alcohols.
+   *
+   * @param composition component names and mole fractions
+   * @param carbonPerMole carbon atoms for each molecule of the fuel
+   */
+  @ParameterizedTest
+  @CsvSource({"methane 0.90 ethane 0.08 CO2 0.02, 1.08", "methane 0.40 ethylene 0.20 propene 0.10 hydrogen 0.30, 1.10",
+      "methane 0.95 c-hexane 0.03 2-m-C5 0.02, 1.25", "methane 0.98 nC10 0.02, 1.18",
+      "methane 0.93 ethane 0.04 benzene 0.02 toluene 0.01, 1.20", "methane 0.90 methanol 0.10, 1.00"})
+  void co2FollowsTheCarbonOfEveryComponent(String composition, double carbonPerMole) {
+    SystemInterface fluid = fluid(composition);
+    double expected = carbonPerMole * 44.01;
+    assertEquals(expected, new GasTurbineEmissions().computeCO2KgPerS(fluid, 1000.0), 1e-6 * expected);
+
+    // The turbine with vendor data burns the same fuel, and must find the same carbon.
+    Stream stream = new Stream("fuel", fluid);
+    stream.setFlowRate(1000.0, "kg/hr");
+    stream.run();
+    GasTurbineVendorPerformance vendor = new GasTurbineVendorPerformance("GT", stream);
+    vendor.setVendorRating(20.0, "MW", 0.35);
+    vendor.setLoadDemand(20.0, "MW");
+    vendor.run(UUID.randomUUID());
+    assertEquals(carbonPerMole * 0.04401 / fluid.getMolarMass(),
+        vendor.getCO2EmissionRate("kg/hr") / vendor.getFuelFlowRate("kg/hr"), 1e-6);
+  }
+
+  /** A turbine on refinery gas reports the CO2 of the olefins in the fuel. */
+  @Test
+  void refineryGasTurbineClosesTheCarbonBalance() {
+    Stream stream = new Stream("fuel", fluid("methane 0.40 ethylene 0.20 propene 0.10 hydrogen 0.30"));
+    stream.setFlowRate(5000.0, "kg/hr");
+    stream.run();
+    GasTurbineUnit turbine = new GasTurbineUnit("GT", stream, GasTurbineCatalog.get("LM2500"));
+    turbine.setDemandedPower(20.0e6);
+    turbine.run();
+    double fuelMolPerS = turbine.getFuelMassFlowKgPerS() / stream.getFluid().getMolarMass();
+    assertEquals(1.10 * fuelMolPerS * 0.04401, turbine.getCO2EmissionKgPerS(), 1e-6);
+    assertTrue(turbine.getCO2EmissionKgPerS() > 2.5, "CO2 " + turbine.getCO2EmissionKgPerS());
+  }
+
+  /** A fuel component with unknown carbon gives an error with its name, and not a low CO2 number. */
+  @Test
+  void unknownFuelCarbonIsAnError() {
+    SystemInterface fluid = fluid("methane 0.90 propene 0.10");
+    fluid.getComponent(1).setComponentName("special fuel");
+    fluid.getComponent(1).setFormulae("special fuel");
+    IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+        () -> new GasTurbineEmissions().computeCO2KgPerS(fluid, 1.0));
+    assertTrue(error.getMessage().contains("special fuel"), error.getMessage());
+  }
+
+  /** Methane that slips through is not CO2, also when other components hold carbon. */
+  @Test
+  void methaneSlipIsLeftOutOfTheCo2() {
+    GasTurbineEmissions emissions = new GasTurbineEmissions();
+    emissions.setMethaneSlipFraction(0.05);
+    double carbon = 0.80 * 0.95 + 0.20 * 3.0;
+    assertEquals(carbon * 44.01, emissions.computeCO2KgPerS(fluid("propene 0.20 methane 0.80"), 1000.0), 1e-6);
+  }
+
+  /**
+   * Makes a fuel gas.
+   *
+   * @param composition component names and mole fractions, separated by spaces
+   * @return the fluid, ready for use in a stream
+   */
+  private static SystemInterface fluid(String composition) {
+    SystemInterface fluid = new SystemSrkEos(330.0, 25.0);
+    String[] parts = composition.trim().split(" ");
+    for (int i = 0; i < parts.length; i += 2) {
+      fluid.addComponent(parts[i], Double.parseDouble(parts[i + 1]));
+    }
+    fluid.setMixingRule("classic");
+    fluid.init(0);
+    return fluid;
   }
 
   @Test
