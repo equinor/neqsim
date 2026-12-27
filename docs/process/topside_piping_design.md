@@ -19,6 +19,7 @@ Comprehensive documentation for topside (offshore platform and onshore facility)
 - [Overview](#overview)
 - [Architecture](#architecture)
 - [Service Types](#service-types)
+- [Pressure Loss and Fittings](#pressure-loss-and-fittings)
 - [Design Standards](#design-standards)
 - [Velocity Analysis](#velocity-analysis)
 - [Support Spacing](#support-spacing)
@@ -87,20 +88,23 @@ TopsidePiping extends PipeBeggsAndBrills
 
 The `ServiceType` enum defines the piping service category, which affects velocity limits and material selection:
 
-| Service Type | Description | Max Velocity Factor | Typical Application |
-|--------------|-------------|---------------------|---------------------|
-| `PROCESS_GAS` | Hydrocarbon gas service | 1.0 | Production headers, export gas |
-| `PROCESS_LIQUID` | Hydrocarbon liquid service | 1.0 | Crude oil, condensate |
-| `MULTIPHASE` | Two-phase gas/liquid | 0.8 | Well flowlines, separators |
-| `STEAM` | Steam service | 1.2 | Process heating, turbines |
-| `FLARE` | Flare system | 1.5 | HP/LP flare headers |
-| `VENT` | Atmospheric vent | 1.5 | Tank vents, relief |
-| `FUEL_GAS` | Fuel gas system | 0.9 | Turbine fuel, heating |
-| `INSTRUMENT_AIR` | Instrument air | 1.0 | Control systems |
-| `HYDRAULIC` | Hydraulic fluid | 0.7 | Valve actuators |
-| `COOLING_WATER` | Cooling water | 1.0 | Heat exchangers |
-| `PRODUCED_WATER` | Produced water | 0.9 | Water treatment |
-| `CHEMICAL_INJECTION` | Chemical injection | 0.8 | MEG, corrosion inhibitor |
+| Service Type | Description | Velocity Factor | Typical Application |
+|--------------|-------------|-----------------|---------------------|
+| `PROCESS_GAS` | Hydrocarbon gas service | 0.72 | Production headers, export gas |
+| `PROCESS_LIQUID` | Hydrocarbon liquid service | 0.72 | Crude oil, condensate |
+| `MULTIPHASE` | Two-phase gas/liquid | 0.67 | Well flowlines, separators |
+| `PRODUCED_WATER` | Produced water | 0.72 | Water treatment |
+| `STEAM` | Steam service | 0.80 | Process heating, turbines |
+| `UTILITY_AIR` | Instrument and utility air | 0.72 | Control systems |
+| `FLARE` | Flare system | 0.67 | HP/LP flare headers |
+| `FUEL_GAS` | Fuel gas system | 0.72 | Turbine fuel, heating |
+| `COOLING_MEDIUM` | Cooling medium | 0.72 | Heat exchangers |
+| `CHEMICAL_INJECTION` | Chemical injection | 0.67 | MEG, corrosion inhibitor |
+| `VENT_DRAIN` | Vent and drain | 0.50 | Tank vents, drains |
+| `RELIEF` | Relief valve outlet | 0.67 | Tail pipes |
+
+The factor is a property of the service type (`getVelocityFactor()`). The velocity check does not multiply its limits by
+it.
 
 ### Factory Methods
 
@@ -114,11 +118,29 @@ gasHeader.setDiameter(0.2032); // 8 inch
 TopsidePiping flareHeader = TopsidePiping.createFlareHeader("HP Flare", feed);
 
 // Create steam line
-TopsidePiping steamLine = TopsidePiping.createSteamLine("HP Steam", feed);
+TopsidePiping steamLine = TopsidePiping.createSteam("HP Steam", feed);
 
-// Create cooling water line
-TopsidePiping cwLine = TopsidePiping.createCoolingWater("CW Supply", feed);
+// Service types without a factory method use the constructor
+TopsidePiping coolingLine = new TopsidePiping(TopsidePiping.ServiceType.COOLING_MEDIUM, "CM Supply", feed);
 ```
+
+## Pressure Loss and Fittings
+
+`TopsidePiping` uses the pressure-loss calculation of [`PipeBeggsAndBrills`](PipeBeggsAndBrills) on the effective length,
+which is the pipe length plus the equivalent length of the fittings. `getEquivalentLength()` returns the fittings only,
+and `getEffectiveLength()` returns the sum.
+
+| Fitting | Set with | Length in pipe diameters |
+|---------|----------|--------------------------|
+| 90° elbow | `setFittings`, `setNumberOfElbows90` | 30 |
+| 45° elbow | `setFittings`, `setNumberOfElbows45` | 16 |
+| Tee (average of run and branch) | `setFittings`, `setNumberOfTees` | 40 |
+| Reducer | `setNumberOfReducers` | 5 |
+| Valve | `setFittings` and `setValveType` | Gate 8, Ball 3, Globe 340, Check 100, Butterfly 45 |
+
+The arguments of `setFittings(elbows90, elbows45, tees, valves)` do not include reducers. Upper and lower case in the
+valve type are the same, and an unknown type gives an `IllegalArgumentException`. Other fittings are added with
+`addFitting(name, lengthOverDiameter)` and count on top of these. `setUseFittings(false)` leaves out all fittings.
 
 ---
 
@@ -481,6 +503,32 @@ System.out.println("Insulation conductivity: " + conductivity + " W/(m·K)");
 System.out.println("Insulation density: " + density + " kg/m³");
 ```
 
+### Heat Loss to the Air
+
+The insulation and the air temperature are used by the heat balance of the pipe. The insulation, the pipe wall and the
+outer film count only in the heat transfer mode `DETAILED_U`. The default mode uses only the inner film, so the insulation
+has no effect there.
+
+```java
+pipe.setThickness(0.01);                    // m, pipe wall in the heat balance
+pipe.setAmbientTemperature(5.0);            // °C in this class, or setAmbientTemperature(278.15, "K")
+pipe.setHeatTransferMode(PipeBeggsAndBrills.HeatTransferMode.DETAILED_U);
+pipe.setOuterHeatTransferCoefficient(20.0); // W/(m²·K), wind on the outer surface
+pipe.run();
+```
+
+The heat balance reads the wall from `setThickness`, and the mechanical design reads it from `setWallThickness` (10 mm when
+not set), so give both.
+
+`TopsidePiping` uses °C for `setAmbientTemperature(value)` and `getAmbientTemperature()`, while `PipeBeggsAndBrills` uses
+K. As an example, 5 t/h of gas (90 % methane, 10 % ethane) at 40 °C and 60 bara in 200 m of pipe with 0.2 m inner diameter
+and 10 mm wall leaves at:
+
+| Insulation (mineral wool) | Air at 15 °C | Air at -20 °C |
+|---------------------------|--------------|---------------|
+| none | 27.6 °C | 10.4 °C |
+| 50 mm | 39.1 °C | 37.9 °C |
+
 ---
 
 ## JSON Reporting
@@ -578,7 +626,7 @@ gasHeader.setLength(50.0);
 gasHeader.setDiameter(0.2032);  // 8 inch
 gasHeader.setElevation(0.0);
 gasHeader.setOperatingEnvelope(5.0, 55.0, -10.0, 60.0);
-gasHeader.setFittings(4, 2, 1, 2);  // 4 elbows, 2 tees, 1 reducer, 2 valves
+gasHeader.setFittings(4, 2, 1, 2);  // 4 elbows of 90°, 2 of 45°, 1 tee, 2 valves
 gasHeader.setInsulation(TopsidePiping.InsulationType.MINERAL_WOOL, 0.05);
 gasHeader.setFlangeRating(300);
 gasHeader.run();
@@ -607,6 +655,10 @@ System.out.println("Stress check: " + calc.isStressCheckPassed());
 String json = design.toJson();
 System.out.println(json);
 ```
+
+Each call of `calcDesign()` reads the flow, the densities, the liquid fraction and the insulation from the pipe and its
+inlet stream. After a change of the feed, run the stream and the pipe and call `calcDesign()` again. Values set directly on
+`getTopsideCalculator()` for these inputs are kept only when the pipe has no inlet stream with a valid flow.
 
 ### Velocity Sizing Example
 
