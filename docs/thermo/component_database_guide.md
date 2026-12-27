@@ -383,6 +383,32 @@ the neutral-component synchronization.
 | `LIQUIDCONDUCTIVITY1-3` | Liquid thermal conductivity | - | $k = A + BT + CT^2$ |
 | `PARACHOR` | Parachor | - | Surface tension: $\sigma^{1/4} = P[\rho_L - \rho_V]$ |
 | `PARACHOR_CPA` | Parachor for CPA model | - | CPA surface tension |
+
+The conventional `PARACHOR` unit used by the Macleod–Sugden implementation is
+`(mN/m)^(1/4)·cm³/mol` with molar densities in mol/cm³. The API returns N/m.
+For the eight compounds below, the table values are rounded effective
+parachors calculated as `(1000 σ)^(1/4) / (10⁻⁶ (ρL − ρV))`, with reference
+surface tension σ in N/m and saturated molar densities in mol/m³ at
+`T = 0.70 Tc` from CoolProp 8.1.0 (revision `4e19537788421`).
+The surface-tension correlations are from Mulero, Cachadiña and Parra (2012),
+[doi:10.1063/1.4768782](https://doi.org/10.1063/1.4768782).
+The regression checks the SRK result at a separate point, `T = 0.75 Tc`.
+
+| Database name | Reference fluid | Parachor |
+|---|---|---:|
+| hydrogen | Hydrogen | 34.07 |
+| argon | Argon | 54.07 |
+| oxygen | Oxygen | 53.66 |
+| CO | CarbonMonoxide | 62.84 |
+| ethylene | Ethylene | 100.22 |
+| propene | Propylene | 140.43 |
+| 1-butene | 1-Butene | 179.78 |
+| toluene | Toluene | 243.15 |
+
+These are single-temperature pure-fluid estimates. The density model affects
+predicted surface tension, especially near the critical point. Mixture
+accuracy, other component rows, and the separate CPA column require their
+own qualification.
 | `criticalViscosity` | Critical viscosity | Pa·s | Transport correlations |
 
 **Zero in `DIPOLEMOMENT` means "not polar" or "no value known".** The polar term is
