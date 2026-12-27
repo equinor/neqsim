@@ -25,6 +25,12 @@ class ReservoirRunnerTest {
     assertNotNull(result);
     JsonObject obj = JsonParser.parseString(result).getAsJsonObject();
     assertEquals("success", obj.get("status").getAsString(), "Reservoir failed: " + result);
+    assertFalse(obj.has("warnings"), result);
+    JsonObject data = obj.getAsJsonObject("data");
+    assertEquals(12.0, first(data, "gasInPlace_GSm3"), 1.0e-6);
+    // The example is meant to show a depletion.
+    assertEquals(200.0, first(data, "reservoirPressure_bara"), 1.0e-6);
+    assertTrue(last(data, "reservoirPressure_bara") < 100.0, result);
   }
 
   @Test
@@ -38,15 +44,15 @@ class ReservoirRunnerTest {
   @Test
   void missingWater() {
     JsonObject input = JsonParser.parseString(ExampleCatalog.reservoirDepletion()).getAsJsonObject();
-    input.addProperty("waterVolume_Sm3", 1.0);
+    input.addProperty("waterVolume_m3", 1.0);
     assertEquals(true, ReservoirRunner.run(input.toString()).contains("MISSING_WATER"));
   }
 
   /** Check the stock-tank conversion independently of gas standard volume units. */
   @Test
   void stockTankRate() {
-    String result = ReservoirRunner.run("{'components':{'methane':0.25,'nC10':0.75},'gasVolume_Sm3':0,"
-        + "'oilVolume_Sm3':50000000,'producers':[{'type':'oil','name':'OP1',"
+    String result = ReservoirRunner.run("{'components':{'methane':0.25,'nC10':0.75},'gasVolume_m3':0,"
+        + "'oilVolume_m3':50000000,'producers':[{'type':'oil','name':'OP1',"
         + "'flowRate':{'value':20000,'unit':'Sm3/day'}}]}");
     JsonObject obj = JsonParser.parseString(result).getAsJsonObject();
     assertEquals("success", obj.get("status").getAsString(), result);
@@ -58,8 +64,8 @@ class ReservoirRunnerTest {
   /** Inject lean gas into an undersaturated oil reservoir. */
   @Test
   void gasInjectionWithoutReservoirGas() {
-    String input = "{'components':{'methane':0.25,'ethane':0.01,'nC10':0.75},'gasVolume_Sm3':0,"
-        + "'oilVolume_Sm3':50000000,'simulationYears':1,'producers':[{'type':'gasInjector','name':'GI1',COMPOSITION"
+    String input = "{'components':{'methane':0.25,'ethane':0.01,'nC10':0.75},'gasVolume_m3':0,"
+        + "'oilVolume_m3':50000000,'simulationYears':1,'producers':[{'type':'gasInjector','name':'GI1',COMPOSITION"
         + "'flowRate':{'value':1.0,'unit':'MSm3/day'}}]}";
     String missing = ReservoirRunner.run(input.replace("COMPOSITION", ""));
     assertTrue(missing.contains("requires reservoir phase gas") && missing.contains("composition"), missing);
@@ -95,7 +101,7 @@ class ReservoirRunnerTest {
   /** A gas volume that is left out is zero when another volume is given. */
   @Test
   void oilReservoirHasNoDefaultGasVolume() {
-    String fields = "'oilVolume_Sm3':30000000,'waterVolume_Sm3':50000000,";
+    String fields = "'oilVolume_m3':30000000,'waterVolume_m3':50000000,";
     JsonObject reply = runUndersaturatedOil(fields);
     JsonObject data = reply.getAsJsonObject("data");
     JsonObject corrected = runUndersaturatedOil("'volumeBasis':'corrected'," + fields).getAsJsonObject("data");
@@ -114,7 +120,7 @@ class ReservoirRunnerTest {
   /** A volume for a phase that the fluid does not have changes nothing and is reported. */
   @Test
   void unusedVolumeGivesWarning() {
-    String fields = "'gasVolume_Sm3':1e9,'oilVolume_Sm3':30000000,'waterVolume_Sm3':50000000,";
+    String fields = "'gasVolume_m3':1e9,'oilVolume_m3':30000000,'waterVolume_m3':50000000,";
     JsonObject reply = runUndersaturatedOil(fields);
     assertEquals(227.5, reply.getAsJsonObject("data").getAsJsonArray("reservoirPressure_bara").get(1).getAsDouble(),
         0.1);
@@ -122,18 +128,18 @@ class ReservoirRunnerTest {
     assertEquals(218.8, eos.getAsJsonArray("reservoirPressure_bara").get(1).getAsDouble(), 0.1);
     assertEquals("warning", reply.getAsJsonObject("qualityGate").get("verdict").getAsString());
     String warning = reply.getAsJsonArray("warnings").get(0).getAsString();
-    assertTrue(warning.startsWith("gasVolume_Sm3 of 1.000e+09 m3 is not used"), warning);
+    assertTrue(warning.startsWith("gasVolume_m3 of 1.000e+09 m3 is not used"), warning);
   }
 
   /** The default gas volume is only for an input without any volume, and is reported. */
   @Test
   void defaultVolumeGivesWarning() {
     JsonObject input = JsonParser.parseString(ExampleCatalog.reservoirDepletion()).getAsJsonObject();
+    input.remove("gasInPlace_GSm3");
+    input.addProperty("gasVolume_m3", 1.0e9);
     JsonObject given = JsonParser.parseString(ReservoirRunner.run(input.toString())).getAsJsonObject();
     assertFalse(given.has("qualityGate"));
-    for (String field : new String[] {"gasVolume_Sm3", "oilVolume_Sm3", "waterVolume_Sm3"}) {
-      input.remove(field);
-    }
+    input.remove("gasVolume_m3");
     JsonObject reply = JsonParser.parseString(ReservoirRunner.run(input.toString())).getAsJsonObject();
     assertEquals(given.getAsJsonObject("data").get("reservoirPressure_bara"),
         reply.getAsJsonObject("data").get("reservoirPressure_bara"));
@@ -144,11 +150,134 @@ class ReservoirRunnerTest {
   /** A tank without fluid is an error and not a forecast. */
   @Test
   void emptyTankIsAnError() {
-    for (String fields : new String[] {"", "'gasVolume_Sm3':1e8,", "'oilVolume_Sm3':0,"}) {
+    for (String fields : new String[] {"", "'gasVolume_m3':1e8,", "'oilVolume_m3':0,"}) {
       JsonObject reply = runUndersaturatedOil(fields);
       assertEquals("error", reply.get("status").getAsString());
       assertTrue(reply.toString().contains("would be empty"), reply.toString());
     }
+  }
+
+  /**
+   * Reads the first value of a time series.
+   *
+   * @param data data of the reply
+   * @param name name of the series
+   * @return the first value
+   */
+  private static double first(JsonObject data, String name) {
+    return data.getAsJsonArray(name).get(0).getAsDouble();
+  }
+
+  /**
+   * Reads the last value of a time series.
+   *
+   * @param data data of the reply
+   * @param name name of the series
+   * @return the last value
+   */
+  private static double last(JsonObject data, String name) {
+    JsonArray series = data.getAsJsonArray(name);
+    return series.get(series.size() - 1).getAsDouble();
+  }
+
+  /**
+   * Runs the dry gas field of NeqSim-Colab issue 837: 265 bara, 92 C and 10 MSm3/day for eight years.
+   *
+   * @param volume volume field in JSON
+   * @return the reply
+   */
+  private static JsonObject dryGasField(String volume) {
+    return JsonParser.parseString(ReservoirRunner.run("{'model':'SRK','reservoirTemperature_C':92,"
+        + "'reservoirPressure_bara':265,'components':{'nitrogen':0.012,'CO2':0.018,'methane':0.915,'ethane':0.035,"
+        + "'propane':0.013,'n-butane':0.007}," + volume + ",'producers':[{'name':'Wells','flowRate':{'value':10,"
+        + "'unit':'MSm3/day'}}],'simulationYears':8,'timeStepDays':30}")).getAsJsonObject();
+  }
+
+  /** Gas in place at standard conditions gives the right tank and the right pressure fall. */
+  @Test
+  void gasInPlaceAtStandardConditions() {
+    JsonObject reply = dryGasField("'gasInPlace_GSm3':38");
+    assertFalse(reply.has("warnings"), reply.toString());
+    JsonObject data = reply.getAsJsonObject("data");
+    assertEquals(38.0, first(data, "gasInPlace_GSm3"), 1.0e-6);
+    assertEquals(1.8055e8, data.getAsJsonObject("initialPhaseVolumes_m3").get("gas").getAsDouble(), 2.0e4);
+    assertEquals(61.1, last(data, "reservoirPressure_bara"), 0.1);
+    assertEquals(0.0, first(data, "oilInPlace_MSm3"), 0.0);
+    assertFalse(data.toString().contains("NaN"), data.toString());
+  }
+
+  /** The old field keeps its result, but tells how much gas the tank holds. */
+  @Test
+  void oldVolumeFieldGivesWarning() {
+    JsonObject old = dryGasField("'gasVolume_Sm3':38e9");
+    JsonObject renamed = dryGasField("'gasVolume_m3':38e9");
+    assertEquals(renamed.getAsJsonObject("data").get("reservoirPressure_bara"),
+        old.getAsJsonObject("data").get("reservoirPressure_bara"));
+    assertEquals(263.8, last(old.getAsJsonObject("data"), "reservoirPressure_bara"), 0.1);
+    assertFalse(renamed.has("warnings"));
+    assertEquals("warning", old.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    String warning = old.getAsJsonArray("warnings").get(0).getAsString();
+    assertTrue(
+        warning.contains("not as standard m3") && warning.contains("7998 GSm3") && warning.contains("gasInPlace_GSm3"),
+        warning);
+  }
+
+  /** Oil in place at standard conditions, next to water given in the reservoir. */
+  @Test
+  void oilInPlaceAtStandardConditions() {
+    JsonObject data = runUndersaturatedOil("'oilInPlace_MSm3':40,").getAsJsonObject("data");
+    assertEquals(40.0, first(data, "oilInPlace_MSm3"), 1.0e-6);
+    assertTrue(data.getAsJsonObject("initialPhaseVolumes_m3").get("oil").getAsDouble() > 4.5e7, data.toString());
+    JsonObject withWater = runUndersaturatedOil("'oilInPlace_MSm3':40,'waterVolume_m3':5e7,").getAsJsonObject("data");
+    assertEquals(40.0, first(withWater, "oilInPlace_MSm3"), 0.02);
+    JsonObject eos = runUndersaturatedOil("'volumeBasis':'eos','oilInPlace_MSm3':40,").getAsJsonObject("data");
+    assertEquals(40.0, first(eos, "oilInPlace_MSm3"), 1.0e-6);
+  }
+
+  /** With both gas cap and oil, each input counts its own reservoir phase, and the reply counts everything. */
+  @Test
+  void gasCapAndOilInPlace() {
+    String fluid = "{'reservoirPressure_bara':150,'reservoirTemperature_C':80,'components':{'methane':0.6,"
+        + "'propane':0.1,'nC10':0.3},'producers':[{'name':'P','type':'oil','flowRate':{'value':1000,'unit':'Sm3/day'}}],";
+    JsonObject both = JsonParser.parseString(ReservoirRunner.run(fluid + "'gasInPlace_GSm3':5,'oilInPlace_MSm3':20}"))
+        .getAsJsonObject().getAsJsonObject("data");
+    String gasWell = fluid.replace("'oil'", "'gas'").replace("'value':1000", "'value':10000");
+    JsonObject gas = JsonParser.parseString(ReservoirRunner.run(gasWell + "'gasInPlace_GSm3':5}")).getAsJsonObject()
+        .getAsJsonObject("data");
+    JsonObject oil = JsonParser.parseString(ReservoirRunner.run(fluid + "'oilInPlace_MSm3':20}")).getAsJsonObject()
+        .getAsJsonObject("data");
+    assertEquals(5.0, gas.get("gasInPlace_GSm3").getAsDouble(), 1.0e-6);
+    assertEquals(20.0, oil.get("oilInPlace_MSm3").getAsDouble(), 1.0e-6);
+    double dissolvedGas = oil.get("gasInPlace_GSm3").getAsDouble();
+    assertTrue(dissolvedGas > 0.5, oil.toString());
+    assertEquals(5.0 + dissolvedGas, both.get("gasInPlace_GSm3").getAsDouble(), 0.05);
+    assertTrue(both.get("volumeBasis").getAsString().contains("also counts gas dissolved"), both.toString());
+  }
+
+  /**
+   * A volume that can not be used is an error that says what to do.
+   *
+   * @param fields volume fields in JSON
+   * @param message text in the error
+   */
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', quoteCharacter = '"', value = {
+      "'gasInPlace_GSm3':-1|zero or higher", "'gasInPlace_GSm3':'NaN'|zero or higher",
+      "'gasInPlace_GSm3':'much'|must be a number", "'gasInPlace_GSm3':null|must be a number",
+      "'oilInPlace_MSm3':40|has no oil phase", "'gasInPlace_GSm3':0|would be empty",
+      "'gasInPlace_GSm3':38,'gasVolume_m3':1e8|Give only one of gasVolume_m3 and gasInPlace_GSm3",
+      "'gasVolume_Sm3':38,'gasVolume_m3':1e8|Give only one of gasVolume_m3 and gasVolume_Sm3"})
+  void unusableVolumesAreErrors(String fields, String message) {
+    JsonObject reply = dryGasField(fields);
+    assertEquals("error", reply.get("status").getAsString());
+    assertTrue(reply.toString().contains(message), reply.toString());
+  }
+
+  /** Gas in place needs a gas phase. Gas dissolved in oil is part of the oil in place. */
+  @Test
+  void gasInPlaceNeedsReservoirGas() {
+    String reply = runUndersaturatedOil("'gasInPlace_GSm3':5,").toString();
+    assertTrue(reply.contains("has no gas phase") && reply.contains("oilInPlace_MSm3"), reply);
   }
 
   /**
@@ -160,7 +289,7 @@ class ReservoirRunnerTest {
    */
   private static JsonObject gasField(double rate, String more) {
     return JsonParser.parseString(ReservoirRunner.run("{'components':{'methane':0.90,'ethane':0.06,'propane':0.04},"
-        + "'reservoirPressure_bara':300,'reservoirTemperature_C':95,'gasVolume_Sm3':4e7,'simulationYears':10,"
+        + "'reservoirPressure_bara':300,'reservoirTemperature_C':95,'gasVolume_m3':4e7,'simulationYears':10,"
         + "'timeStepDays':30,'producers':[{'name':'P1','type':'gas','flowRate':{'value':" + rate
         + ",'unit':'MSm3/day'}}]" + more + "}")).getAsJsonObject();
   }
@@ -282,8 +411,8 @@ class ReservoirRunnerTest {
         : "";
     return JsonParser.parseString(ReservoirRunner.run("{'components':{'methane':0.4,'ethane':0.06,'propane':0.05,"
         + "'n-butane':0.04,'n-hexane':0.05,'n-heptane':0.08,'nC10':0.14,'nC16':0.13,'water':0.05},"
-        + "'reservoirPressure_bara':280,'reservoirTemperature_C':85,'gasVolume_Sm3':0,'oilVolume_Sm3':9e7,"
-        + "'waterVolume_Sm3':5e7,'simulationYears':5,'timeStepDays':30,'producers':[{'name':'P','type':'oil',"
+        + "'reservoirPressure_bara':280,'reservoirTemperature_C':85,'gasVolume_m3':0,'oilVolume_m3':9e7,"
+        + "'waterVolume_m3':5e7,'simulationYears':5,'timeStepDays':30,'producers':[{'name':'P','type':'oil',"
         + "'flowRate':{'value':6000,'unit':'Sm3/day'}}" + water + "]" + more + "}")).getAsJsonObject();
   }
 

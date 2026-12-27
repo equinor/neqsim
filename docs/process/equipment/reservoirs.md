@@ -135,8 +135,18 @@ pressure on mixing or phase redistribution even when the incoming and outgoing v
 
 The Java tank starts with all three options off. The MCP tool `runReservoir` enables corrected volumes
 by default. It uses mass divided by density for the tank balance. Set `volumeBasis` to `eos` to reproduce
-the uncorrected volume calculation. The legacy `_Sm3` tank inputs are phase volumes in m³ at reservoir
-conditions. Put injection wells in `producers` alongside the production wells.
+the uncorrected volume calculation. Put injection wells in `producers` alongside the production wells.
+
+Give the size of the reservoir with one field for each phase that the fluid has at the start:
+
+| Field | Meaning |
+|-------|---------|
+| `gasInPlace_GSm3`, `oilInPlace_MSm3` | Volume in place at 15 °C and 1.01325 bara, of the gas phase and of the oil phase in the reservoir |
+| `gasVolume_m3`, `oilVolume_m3`, `waterVolume_m3` | Volume of the phase at reservoir conditions |
+| `gasVolume_Sm3`, `oilVolume_Sm3`, `waterVolume_Sm3` | Old names of the row above. They are m³ in the reservoir, not standard m³. Gas and oil give a warning with the volume in place |
+
+The reply counts all gas and all oil at standard conditions. With both gas and oil in the reservoir, its
+`gasInPlace_GSm3` is therefore higher than the input, because it also has the gas that is dissolved in the oil.
 
 This five-year example uses an oil producer and a water injector.
 
@@ -145,7 +155,7 @@ This five-year example uses an oil producer and a water injector.
   "components": {"methane": 0.40, "ethane": 0.06, "propane": 0.05, "n-butane": 0.04,
     "n-hexane": 0.05, "n-heptane": 0.08, "nC10": 0.14, "nC16": 0.13, "water": 0.05},
   "reservoirPressure_bara": 280, "reservoirTemperature_C": 85,
-  "volumeBasis": "corrected", "gasVolume_Sm3": 0, "oilVolume_Sm3": 9e7, "waterVolume_Sm3": 5e7,
+  "volumeBasis": "corrected", "oilVolume_m3": 9e7, "waterVolume_m3": 5e7,
   "simulationYears": 5, "timeStepDays": 30,
   "producers": [
     {"name": "P", "type": "oil", "flowRate": {"value": 6000, "unit": "Sm3/day"}},
