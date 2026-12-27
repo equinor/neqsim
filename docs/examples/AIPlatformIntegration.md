@@ -215,7 +215,7 @@ Virtual Flow Meters use thermodynamic models to calculate multiphase flow rates 
 - Unreliable or degraded
 - Being validated against measurements
 
-The VFM provides oil, gas, and water rates with **uncertainty bounds** - critical for production allocation and optimization under uncertainty.
+The VFM scales the standard flash of a reference stream at 15 °C and 1.01325 bara. Rates depend on the reference flow and require oil calibration. The square-root relation does not model choking. Check quality before use.
 
 ### VFM Architecture
 
@@ -237,8 +237,11 @@ VFMResult = jneqsim.process.measurementdevice.vfm.VFMResult
 # Create a Virtual Flow Meter for the well stream
 vfm = VirtualFlowMeter("VFM-Well-A", well_stream)
 
-# Calculate flow rates
-vfm_result = vfm.calculate()
+# Example operating data in bara and K. Calibrate before using absolute rates.
+vfm.setUpstreamPressure(80.0)
+vfm.setDownstreamPressure(72.0)
+vfm.setTemperature(333.15)
+vfm_result = vfm.calculateFlowRates()
 
 print("=" * 60)
 print("VIRTUAL FLOW METER RESULTS")
@@ -250,12 +253,12 @@ print(f"  Oil Rate:   {vfm_result.getOilFlowRate():,.2f} Sm³/day")
 print(f"  Water Rate: {vfm_result.getWaterFlowRate():,.2f} Sm³/day")
 
 print("\nDerived Properties:")
-print(f"  GOR:        {vfm_result.getGOR():,.2f} Sm³/Sm³")
-print(f"  Water Cut:  {vfm_result.getWaterCut()*100:.2f}%")
+print(f"  GOR:        {vfm_result.getGasOilRatio():,.2f} Sm³/Sm³")
+print(f"  Water Cut:  {vfm_result.getWaterCut():.2f}%")
 print(f"  Quality:    {vfm_result.getQuality()}")
 
 # Get uncertainty bounds for gas rate
-gas_uncertainty = vfm_result.getGasFlowRateUncertainty()
+gas_uncertainty = vfm_result.getGasUncertainty()
 if gas_uncertainty:
     print("\nGas Rate Uncertainty (95% CI):")
     print(f"  Lower: {gas_uncertainty.getLower95():,.2f} Sm³/day")
@@ -301,7 +304,7 @@ print("-" * 50)
 
 for prop_type in property_types:
     sensor = SoftSensor(f"Sensor-{prop_type}", well_stream, prop_type)
-    value = sensor.getMeasuredValue()
+    value = sensor.estimate()
     unit = sensor.getUnit()
     soft_sensors[str(prop_type)] = sensor
     print(f"  {prop_type}:  {value:12.4f} {unit}")
@@ -309,8 +312,8 @@ for prop_type in property_types:
 # Demonstrate sensitivity analysis for GOR sensor
 gor_sensor = soft_sensors['GOR']
 print("\nGOR Sensitivity Analysis:")
-print(f"  Sensitivity to pressure:    {gor_sensor.getSensitivity('pressure'):.4f}")
-print(f"  Sensitivity to temperature: {gor_sensor.getSensitivity('temperature'):.4f}")
+print(f"  Sensitivity to pressure:    {gor_sensor.getSensitivity()[0]:.4f}")
+print(f"  Sensitivity to temperature: {gor_sensor.getSensitivity()[1]:.4f}")
 ```
 
 ## 7. Uncertainty Quantification
@@ -794,9 +797,10 @@ def run_complete_integration_example():
         well_stream = system.getUnit(name)
         if well_stream is not None:
             vfm = VirtualFlowMeter(f"VFM-{name}", well_stream)
-            vfm.setTemperatureUncertainty(0.5)
-            vfm.setPressureUncertainty(0.1)
-            vfm.setCalculationMethod("ORIFICE")
+            vfm.setUpstreamPressure(85.0)
+            vfm.setDownstreamPressure(76.5)
+            vfm.setTemperature(348.15)
+            vfm.setMeasurementUncertainties(0.01, 0.5)
             vfms[name] = vfm
             print(f"  ✓ VFM configured for {name}")
     
@@ -844,11 +848,11 @@ def run_complete_integration_example():
         
         # Calculate VFM results
         for name, vfm in vfms.items():
-            result = vfm.calculate()
+            result = vfm.calculateFlowRates()
             if result is not None:
                 gas_rate = result.getGasFlowRate()
                 oil_rate = result.getOilFlowRate()
-                gor = result.getGOR()
+                gor = result.getGasOilRatio()
                 
                 print(f"    {name}: Gas={gas_rate:.0f} Sm3/d, Oil={oil_rate:.1f} m3/d, GOR={gor:.0f}")
         
