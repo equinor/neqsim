@@ -213,6 +213,8 @@ Equipment that is used outside its duty is reported in the same way:
 | `COMPRESSOR_OUTSIDE_MAP` | In surge, past the choke line, or outside the speeds of its map | `warning` |
 | `COMPRESSOR_NEAR_SURGE` | Less than 10 % above the surge flow. A note only | not changed |
 | `COOLER_HEATS`, `HEATER_COOLS` | The duty has the wrong sign | `warning` |
+| `COOLER_NEEDS_COLD_UTILITY` | Standard cooler below the 20 °C screening reference without a specified cooling supply | `warning` |
+| `COOLER_CRITICAL_REGION` | Pure-fluid gas fraction falls near saturation within 5 K of criticality or at pressures at or above critical pressure | `warning` |
 | `PUMP_GAS_INLET` | More than 0.1 mass% gas at the inlet | `warning` |
 
 A point outside a compressor map is not feasible in the study tools below. `runProcessLoop` also gives
