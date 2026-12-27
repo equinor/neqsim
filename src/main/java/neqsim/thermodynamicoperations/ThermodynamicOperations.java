@@ -2284,6 +2284,99 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
+   * Calculate both vapor-liquid envelope maxima without a user seed or branch selection.
+   * The feed is unchanged. A failed direct search falls back to one shared envelope trace.
+   *
+   * @return extrema in K and bara, including whether tracing was required
+   * @throws IllegalArgumentException for a single active component
+   * @throws IllegalStateException if a consistent pair cannot be determined
+   */
+  public EnvelopeExtrema calcEnvelopeExtrema() {
+    return EnvelopeExtrema.calculate(system);
+  }
+
+  /**
+   * Locate a local pressure maximum directly from a nearby temperature and pressure.
+   *
+   * @param point initial and final temperature (K) and pressure (bara)
+   * @param dew true for a vapor bulk phase, false for a liquid bulk phase
+   * @throws IllegalStateException if the local maximum cannot be determined
+   */
+  public void calcCricoP(double[] point, boolean dew) {
+    directExtremum(point, dew, true);
+  }
+
+  /**
+   * Locate a local temperature maximum directly from a nearby temperature and pressure.
+   *
+   * @param point initial and final temperature (K) and pressure (bara)
+   * @param dew true for a vapor bulk phase, false for a liquid bulk phase
+   * @throws IllegalStateException if the local maximum cannot be determined
+   */
+  public void calcCricoT(double[] point, boolean dew) {
+    directExtremum(point, dew, false);
+  }
+
+  /**
+   * Initialize the missing incipient composition from Wilson ratios.
+   *
+   * @param point temperature and pressure seed
+   * @param dew true for the dew branch
+   * @param pressure true to maximize pressure
+   */
+  private void directExtremum(double[] point, boolean dew, boolean pressure) {
+    if (point == null || point.length < 2 || !(point[0] > 0.0 && point[1] > 0.0)
+        || !Double.isFinite(point[0]) || !Double.isFinite(point[1])) {
+      throw new IllegalArgumentException("Expected positive finite temperature (K) and pressure (bara)");
+    }
+    SystemInterface seed = system.clone();
+    seed.init(0);
+    int n = seed.getNumberOfComponents();
+    double[] bulk = seed.getMolarComposition();
+    double[] incipient = new double[n];
+    double sum = 0.0;
+    for (int i = 0; i < n; i++) {
+      ComponentInterface component = seed.getComponent(i);
+      double k = component.getPC() / point[1]
+          * Math.exp(5.373 * (1.0 + component.getAcentricFactor()) * (1.0 - component.getTC() / point[0]));
+      incipient[i] = dew ? bulk[i] / k : bulk[i] * k;
+      sum += incipient[i];
+    }
+    for (int i = 0; i < n; i++) {
+      incipient[i] /= sum;
+    }
+    double[] x = dew ? incipient : bulk;
+    double[] y = dew ? bulk : incipient;
+    // Relax the Wilson estimate at fixed T,P before applying the coupled Newton corrector.
+    seed.setTemperature(point[0]);
+    seed.setPressure(point[1]);
+    seed.setPhaseType(0, PhaseType.GAS);
+    seed.setPhaseType(1, PhaseType.OIL);
+    for (int step = 0; step < 4; step++) {
+      for (int i = 0; i < n; i++) {
+        seed.getPhase(0).getComponent(i).setx(y[i]);
+        seed.getPhase(1).getComponent(i).setx(x[i]);
+      }
+      seed.init(1);
+      sum = 0.0;
+      for (int i = 0; i < n; i++) {
+        double logK = seed.getPhase(1).getComponent(i).getLogFugacityCoefficient()
+            - seed.getPhase(0).getComponent(i).getLogFugacityCoefficient();
+        incipient[i] = bulk[i] * Math.exp(dew ? -logK : logK);
+        sum += incipient[i];
+      }
+      for (int i = 0; i < n; i++) {
+        incipient[i] /= sum;
+      }
+    }
+    if (pressure) {
+      calcCricoP(point, x, y);
+    } else {
+      calcCricoT(point, x, y);
+    }
+  }
+
+  /**
    * Refine a traced pressure maximum at equilibrium.
    *
    * @param cricondenBar an array of type double

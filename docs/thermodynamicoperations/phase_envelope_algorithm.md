@@ -476,9 +476,21 @@ implementation described in this guide.
 
 ## 11. Direct Cricondenbar and Cricondentherm Refinement
 
+Automatic initialization uses the difference between the Wilson dew temperature at the
+composition-weighted critical pressure and the weighted critical temperature. Empirical
+T,P predictors use this spread to initialize the local correctors. The dominant mole fraction
+sets the pressure branch search order. A second pressure seed for spreads below 50 K helps
+narrow envelopes. Temperature starts on the dew branch. Failed searches or inconsistent
+ordering trigger a single trace for both points. The calculation does not prove global
+maximality across disconnected branches.
+
 The maximum sampled by the tracer provides local starting coordinates and a tie line for the
 two-phase equilibrium. `calcCricoP` and `calcCricoT` refine that estimate using the same
 fugacity and phase-summation equations as the tracer.
+
+The two-argument overloads accept a local T,P estimate and a bulk-phase choice. They initialize
+the incipient composition using normalized Wilson ratios, then perform four fixed-T,P fugacity
+updates before the tangent solve. They skip continuation and cannot establish global maximality.
 
 Let $u=(\ln K_1,\ldots,\ln K_n,\ln T,\ln P)$ and let $F(u)=0$ denote the $n+1$
 equilibrium equations. Fix a log coordinate $s$ and add the row $u_j=s$. The corrector solves
