@@ -182,8 +182,8 @@ public final class MaxwellStefanDiffusivity extends Diffusivity {
       double entropy = positive(Math.log(positive(state.getZ()))
           - state.getSresTP() / (positive(state.getNumberOfMolesInPhase()) * 8.31446261815324));
       double density = 6.02214076e28 / positive(state.getMolarVolume());
-      double mass = 2 / (1 / positive(state.getComponent(0).getMolarMass())
-          + 1 / positive(state.getComponent(1).getMolarMass()));
+      double mass = 2
+          / (1 / positive(state.getComponent(0).getMolarMass()) + 1 / positive(state.getComponent(1).getMolarMass()));
       double pair = Math.sqrt(rt / mass) * Math.exp(entropyFit[0] + entropyFit[1] * entropy)
           / Math.cbrt(density * entropy * entropy);
       binaryDiffusionCoefficients[0][1] = positive(pair);
