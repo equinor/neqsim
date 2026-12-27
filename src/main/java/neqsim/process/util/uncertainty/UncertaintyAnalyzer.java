@@ -125,8 +125,7 @@ public class UncertaintyAnalyzer {
      * @throws IllegalArgumentException if the name is empty, the distribution is missing, or the standard deviation is
      * negative or not a number
      */
-    public InputUncertainty(String variableName, double standardDeviation, DistributionType distribution,
-        String unit) {
+    public InputUncertainty(String variableName, double standardDeviation, DistributionType distribution, String unit) {
       if (variableName == null || variableName.trim().isEmpty()) {
         throw new IllegalArgumentException("The name of an uncertain input must not be empty");
       }
@@ -310,8 +309,9 @@ public class UncertaintyAnalyzer {
 
       int failedSamples = run - sampleOutputs.size();
       if (sampleOutputs.size() < 2) {
-        throw new IllegalStateException(failedSamples + " of " + run + " Monte Carlo samples failed. Last failure: "
-            + lastFailure.getMessage(), lastFailure);
+        throw new IllegalStateException(
+            failedSamples + " of " + run + " Monte Carlo samples failed. Last failure: " + lastFailure.getMessage(),
+            lastFailure);
       }
       if (failedSamples > 0) {
         logger.warn("{} of {} Monte Carlo samples failed and are left out. Last failure: {}", failedSamples, samples,
