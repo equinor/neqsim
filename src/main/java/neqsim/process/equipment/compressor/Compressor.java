@@ -3064,8 +3064,8 @@ public class Compressor extends TwoPortEquipment
             + "' requires a speed map for MAP_FLOW_SOLVER. Supply compressorChart curves or select transientCalculationMode QUASI_STEADY.");
       }
       if (!Double.isFinite(head) || head <= 0.0 || !Double.isFinite(getSpeed()) || getSpeed() <= 0.0) {
-        throw new IllegalStateException("Compressor '" + getName()
-            + "' MAP_FLOW_SOLVER requires positive finite specific work and speed.");
+        throw new IllegalStateException(
+            "Compressor '" + getName() + "' MAP_FLOW_SOLVER requires positive finite specific work and speed.");
       }
       boolean headInMeters = "meter".equals(compressorChart.getHeadUnit());
       double chartWork = headInMeters ? head * 1000.0 / 9.81 : head;
@@ -3129,7 +3129,8 @@ public class Compressor extends TwoPortEquipment
     }
     double residual = mapHead / efficiency - chartWork;
     if (!Double.isFinite(residual) || Math.abs(residual) > 1.0e-6) {
-      throw new IllegalStateException(context + "specific work residual " + residual + " " + compressorChart.getHeadUnit());
+      throw new IllegalStateException(
+          context + "specific work residual " + residual + " " + compressorChart.getHeadUnit());
     }
     return efficiency;
   }

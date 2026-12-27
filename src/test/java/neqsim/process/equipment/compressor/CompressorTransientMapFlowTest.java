@@ -136,7 +136,8 @@ class CompressorTransientMapFlowTest {
     }
     CompressorChart invalid = new CompressorChart();
     invalid.setHeadUnit("kJ/kg");
-    invalid.setCurves(new double[] {0.3, 1.0, 1.0, 1.0}, original.getSpeeds(), original.getFlows(), heads, efficiencies);
+    invalid.setCurves(new double[] {0.3, 1.0, 1.0, 1.0}, original.getSpeeds(), original.getFlows(), heads,
+        efficiencies);
     invalid.setUseCompressorChart(true);
     compressor.setCompressorChart(invalid);
     IllegalStateException error = assertThrows(IllegalStateException.class, () -> compressor.runTransient(0.5));
