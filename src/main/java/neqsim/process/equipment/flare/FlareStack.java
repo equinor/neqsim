@@ -493,7 +493,7 @@ public class FlareStack extends ProcessEquipmentBaseClass {
     // 3) The part of the fuel that burns, and the heat it gives
     double assistOxygenKmolPerSec = assistOxygenKmolPerSec();
     double efficiency = burningEfficiency
-        * oxygenLimit(gas.fuel.oxygenDemand() * gasKmolPerSec, assistOxygenKmolPerSec);
+        * oxygenLimit(gas.fuel.getOxygenDemand() * gasKmolPerSec, assistOxygenKmolPerSec);
     this.heatReleaseMW = efficiency * gasKmolPerSec * 1000.0 * gas.lowerHeatingValue * 1.0e-6;
 
     // 4) Emissions

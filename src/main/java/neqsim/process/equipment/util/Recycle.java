@@ -1741,6 +1741,19 @@ public class Recycle extends ProcessEquipmentBaseClass
    * {@inheritDoc}
    *
    * <p>
+   * A recycle is a calculation step and not a physical unit. The difference between its streams is only what is left of
+   * the convergence error, so the exergy change is 0.
+   * </p>
+   */
+  @Override
+  public double getExergyChange(String unit, double surroundingTemperature) {
+    return 0.0;
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
    * Returns the tear (recycle) streams fed into this recycle unit via {@link #addStream(StreamInterface)}. Exposing
    * them through the standard inlet accessor lets topology walkers (DOT/Graphviz export, JSON DTO export, DEXPI,
    * auto-instrumentation) trace the recycle loop instead of rendering the recycle unit as an isolated node.

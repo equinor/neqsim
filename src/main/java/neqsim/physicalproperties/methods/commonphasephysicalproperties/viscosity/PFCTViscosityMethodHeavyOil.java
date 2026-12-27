@@ -5,6 +5,7 @@ import java.io.ObjectInputStream;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.physicalproperties.methods.commonphasephysicalproperties.PFCTReferencePhase;
+import neqsim.physicalproperties.methods.gasphysicalproperties.viscosity.DiluteGasViscosity;
 import neqsim.physicalproperties.system.PhysicalProperties;
 import neqsim.thermo.ThermodynamicConstantsInterface;
 import neqsim.thermo.phase.PhaseInterface;
@@ -77,6 +78,9 @@ public class PFCTViscosityMethodHeavyOil extends Viscosity {
 
   /** True when the warning about the limit of the pressure correction has been given for this fluid. */
   private boolean pressureLimitWarningGiven = false;
+
+  /** Part of the methane viscosity that comes from the density in the last evaluation, in Pa s. */
+  private double referencePressureEffect = 0.0;
 
   /**
    * Constructor for PFCTViscosityMethodHeavyOil.
@@ -188,9 +192,10 @@ public class PFCTViscosityMethodHeavyOil extends Viscosity {
     refVisosity = getRefComponentViscosity(T0, P0);
     double viscosity = calculateCorrespondingStatesViscosity(refVisosity, TCmix, Tc0, PCmix, Pc0, Mmix, M0, alfaMix,
         alfa0);
-    // System.out.println("viscosityLO " + viscosity);
 
-    return viscosity;
+    double pressureEffect = calculateCorrespondingStatesViscosity(referencePressureEffect, TCmix, Tc0, PCmix, Pc0, Mmix,
+        M0, alfaMix, alfa0);
+    return DiluteGasViscosity.replaceHotReference(phase.getPhase(), T0, viscosity, pressureEffect);
   }
 
   /**
@@ -380,7 +385,8 @@ public class PFCTViscosityMethodHeavyOil extends Viscosity {
     if (Double.isNaN(viscRef3)) {
       viscRef3 = 0.0;
     }
-    double refVisc = (viscRefO + viscRef1 + viscRef2 + viscRef3) / 1.0e7;
+    referencePressureEffect = (viscRef1 + viscRef2 + viscRef3) / 1.0e7;
+    double refVisc = viscRefO / 1.0e7 + referencePressureEffect;
     return refVisc;
   }
 

@@ -112,8 +112,9 @@ public final class SchemaCatalog {
         Arrays.asList("J/mol", "kJ/mol", "J/kg", "kJ/kg"), "J/mol"));
     properties.put("entropy", valueWithUnitSchema("Entropy spec for PS flash", "Entropy unit",
         Arrays.asList("J/molK", "kJ/molK", "J/kgK"), "J/molK"));
-    properties.put("volume", valueWithUnitSchema("Volume spec for TV flash", "Volume unit",
-        Arrays.asList("m3/mol", "m3", "L", "cm3"), "m3/mol"));
+    properties.put("volume",
+        valueWithUnitSchema("Volume spec for TV flash. It is the real volume: mass divided by the density in the reply",
+            "Volume unit", Arrays.asList("m3/mol", "m3", "L", "cm3"), "m3/mol"));
 
     schema.put("properties", properties);
     schema.put("required", Arrays.asList("components"));
@@ -1755,12 +1756,23 @@ public final class SchemaCatalog {
 
     properties.put("reservoirTemperature_C", numberProp("Reservoir temperature (C)"));
     properties.put("reservoirPressure_bara", numberProp("Initial reservoir pressure (bara)"));
-    properties.put("gasVolume_Sm3",
-        numberProp("Gas phase volume at reservoir conditions (m3). Zero if left out, or 1e9 if no volume is given. "
+    properties.put("gasInPlace_GSm3",
+        numberProp("Gas in place at 15 C and 1.01325 bara (GSm3), counted for the gas phase in the reservoir. "
+            + "Give one volume for each phase that the fluid has. Without any volume the tank gets 1e9 m3 gas"));
+    properties.put("oilInPlace_MSm3",
+        numberProp("Oil in place at 15 C and 1.01325 bara (MSm3), counted for the oil phase in the reservoir"));
+    properties.put("gasVolume_m3",
+        numberProp("Gas phase volume at reservoir conditions (m3), instead of gasInPlace_GSm3. Zero if left out. "
             + "A volume for a phase that the fluid does not have is not used and gives a warning"));
-    properties.put("oilVolume_Sm3", numberProp("Oil phase volume at reservoir conditions (m3). Zero if left out"));
-    properties.put("waterVolume_Sm3",
+    properties.put("oilVolume_m3",
+        numberProp("Oil phase volume at reservoir conditions (m3), instead of oilInPlace_MSm3. Zero if left out"));
+    properties.put("waterVolume_m3",
         numberProp("Water phase volume at reservoir conditions (m3), requires water. Zero if left out"));
+    properties.put("gasVolume_Sm3",
+        numberProp("Old name of gasVolume_m3. It is m3 in the reservoir, not standard m3, and gives a warning"));
+    properties.put("oilVolume_Sm3",
+        numberProp("Old name of oilVolume_m3. It is m3 in the reservoir, not standard m3, and gives a warning"));
+    properties.put("waterVolume_Sm3", numberProp("Old name of waterVolume_m3. It is m3 in the reservoir"));
     properties.put("volumeBasis",
         enumProp(
             "corrected (default) uses mass divided by density in the tank, eos the volume without volume correction",
@@ -1850,6 +1862,16 @@ public final class SchemaCatalog {
     properties.put("gasPrice_usdPerSm3", numberProp("Gas price USD/Sm3"));
     properties.put("oilTariff_usdPerBbl", numberProp("Oil transport tariff USD/bbl, default 2.0"));
     properties.put("gasTariff_usdPerSm3", numberProp("Gas transport tariff USD/Sm3, default 0.02"));
+    Map<String, Object> capex = objectProp("Investment in MUSD. Set schedule or set totalMusd and year.");
+    capex.put("properties",
+        Map.of("schedule",
+            Map.of("type", "object", "description", "Map of investment year to amount in MUSD", "additionalProperties",
+                Map.of("type", "number")),
+            "totalMusd", numberProp("Investment amount in MUSD"), "year",
+            Map.of("type", "integer", "description", "Investment year")));
+    capex.put("anyOf",
+        List.of(Map.of("required", List.of("schedule")), Map.of("required", List.of("totalMusd", "year"))));
+    properties.put("capex", capex);
     properties.put("opex", objectProp(
         "percentOfCapex (default 0.04 per year), fixedPerYearMusd, variablePerBoe, startYear (default first project year)"));
 

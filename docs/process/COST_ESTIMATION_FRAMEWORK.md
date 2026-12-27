@@ -536,6 +536,17 @@ The report JSON writes these buckets as `drilex_USD`, `surf_USD`,
 `facilities_USD`, and `total_USD`. Use `subsea_USD` only as the compatibility
 subtotal for DRILEX plus SURF.
 
+How the wells are priced:
+
+- Wells start from Gulf of Mexico prices, and `setLocationFactor` comes on top (1.35 for Norway).
+  The default factor is 1.0.
+- `setWellParameters` adds wells only. `setSubseaParameters` adds the subsea line, umbilical and riser.
+- Fixed platforms and tension leg platforms without a subsea line get platform wells (platform rig,
+  dry tree). Other offshore concepts, and wells at the end of a subsea line, get subsea wells drilled
+  from a semi-submersible rig.
+- There is no cost model for onshore wells. They are priced as platform wells, and
+  `report.getWarnings()` says so.
+
 ### Cost Breakdown by Category
 
 ```java

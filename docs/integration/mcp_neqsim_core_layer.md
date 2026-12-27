@@ -101,7 +101,7 @@ if (envelope.isSuccess()) {
 | `mixingRule` | string | `"classic"` | Mixing rule name |
 | `enthalpy` | object | — | Required for PH flash: `{"value": number, "unit": "J/mol"}` |
 | `entropy` | object | — | Required for PS flash: `{"value": number, "unit": "J/molK"}` |
-| `volume` | object | — | Required for TV flash: `{"value": number, "unit": "m3/mol"}` |
+| `volume` | object | — | Required for TV flash: `{"value": number, "unit": "m3/mol"}`. The real volume: mass divided by the density in the reply |
 
 #### Supported Equations of State
 
@@ -127,6 +127,9 @@ if (envelope.isSuccess()) {
 | `bubblePointT` | Bubble point temperature at given pressure; an error when there is none | — |
 | `bubblePointP` | Bubble point pressure at given temperature | — |
 | `hydrateTP` | Hydrate equilibrium temperature at given pressure | — |
+
+A PH or PS flash is only reported as passed when the enthalpy or entropy of the result is equal to the target, within
+1 J/mol or 0.003 J/molK plus 0.0001 % of the target. If not, the reply is a `FLASH_ERROR` with both values.
 
 #### Temperature Unit Conversion
 

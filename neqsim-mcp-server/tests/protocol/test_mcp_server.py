@@ -729,7 +729,7 @@ def test_flash_targets():
     for kind, key, value, unit, expected in [
         ("PH", "enthalpy", -1113.6352579027716, "J/mol", -8.042),
         ("PS", "entropy", get_phase_prop(reference, "gas", "entropy"), "J/molK", -36.329),
-        ("TV", "volume", 0.00028366408527, "m3/mol", 70.0),
+        ("TV", "volume", 0.000282612107688, "m3/mol", 70.0),
     ]:
         check(f"{key} optional", key not in schema.get("required", []))
         check(f"{key} shapes", {"number", "object"} <= set(schema["properties"][key]["type"]))
@@ -1967,8 +1967,8 @@ def test_capabilities():
     guides = evidence.get("guides", {})
     limitations = evidence.get("knownLimitations", {})
     check(
-        "evidence inventory freezes 101 Java test classes",
-        tests.get("javaTestClassCount") == 101,
+        "evidence inventory freezes 102 Java test classes",
+        tests.get("javaTestClassCount") == 102,
         str(tests),
     )
     check(
@@ -2798,9 +2798,7 @@ def test_reservoir_simple_tank():
             "model": "SRK",
             "reservoirTemperature_C": 100.0,
             "reservoirPressure_bara": 200.0,
-            "gasVolume_Sm3": 1e9,
-            "oilVolume_Sm3": 0.0,
-            "waterVolume_Sm3": 0.0,
+            "gasInPlace_GSm3": 12.0,
             "producers": json.dumps(
                 [{"name": "well1", "flowRate": {"value": 100000.0, "unit": "Sm3/day"}}]
             ),

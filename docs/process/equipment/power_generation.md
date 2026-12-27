@@ -574,11 +574,18 @@ is *“which turbines, how many, and at what load over 20 years?”*
 | `GasTurbineSpec` | Immutable rating point (rated MW, ISO heat rate, exhaust flow/T, NOx, mass) |
 | `GasTurbinePerformanceMap` | Part-load + ambient correction (straight fuel line with 20 % idle fuel for aero and 14 % for industrial, min-load fraction) |
 | `GasTurbineDegradation` | Recoverable + non-recoverable fouling vs fired hours, water-wash and overhaul reset |
-| `GasTurbineEmissions` | Full-carbon-balance CO₂, NOx, methane slip from fuel composition |
+| `GasTurbineEmissions` | CO₂ from the carbon of every fuel component, NOx, methane slip. Carbon that is not known gives an error, see below |
 | `CO2TaxSchedule` | Loads `co2_tax_norway.csv` (2020–2040 NOK/tonne, CO₂ tax + EU ETS), linear interpolation |
 | `GasTurbineUnit` | `TwoPortEquipment` — runs inside a `ProcessSystem`, accepts fuel `Stream`, aggregates `Compressor` shaft load via `addPowerConsumer` |
 | `TurbineDispatchOptimizer` | Picks the cheapest feasible on/off combination (brute-force ≤8 units, merit-order above) with N+1 reserve |
 | `LateLifeRetrofitStudy` | Year-by-year NPV / CO₂-avoided / payback for baseline vs retrofit fleet over a declining demand profile |
+
+`GasTurbineUnit`, `GasTurbineVendorPerformance` and `FlareStack` count the atoms in the fuel with the same class,
+`neqsim.thermo.atomelement.MoleculeAtoms`. It uses the formula in the component database when that agrees with the molar
+mass, then the element table. A TBP or plus fraction counts as the alkane with the same molar mass, so its name does not
+matter. The two gas turbine classes stop with an error that names the component when its carbon is not known. For a
+component you define yourself, set the molar mass and call `setFormulae`, or add it as a TBP fraction. A component is
+left out only when it can hold less than 1e-6 carbon atoms for each molecule of fuel.
 
 ### Catalog & site-corrected available power
 

@@ -16,6 +16,7 @@ import org.apache.logging.log4j.Logger;
 import com.google.gson.GsonBuilder;
 import neqsim.process.design.AutoSizeable;
 import neqsim.process.electricaldesign.heatexchanger.HeatExchangerElectricalDesign;
+import neqsim.process.equipment.ExergyBalance;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.EnergyBus;
@@ -929,17 +930,79 @@ public class Heater extends TwoPortEquipment
     return entrop;
   }
 
-  /** {@inheritDoc} */
+  /**
+   * Calculates the exergy that is lost when the stream is heated or cooled.
+   *
+   * <p>
+   * The loss depends on the temperature of the heating or cooling medium. It is taken from
+   * {@link #getUtilitySpecification()} when a supply temperature is given there. Without it, a heater is electric, and
+   * a cooler gives its heat to the surroundings. A cooler that goes below the temperature of the surroundings needs a
+   * colder medium. It is then taken at the outlet temperature, which gives the lowest loss that is possible.
+   * </p>
+   *
+   * @param unit J, kJ, MJ, W, kW or MW
+   * @param surroundingTemperature temperature of the surroundings in K
+   * @return lost exergy, never negative; NaN when the given medium can not heat or cool the stream
+   */
   @Override
-  public double getExergyChange(String unit, double surroundingTemperature) {
-    UUID id = UUID.randomUUID();
-    inStream.run(id);
-    inStream.getFluid().init(3);
-    outStream.run(id);
-    outStream.getFluid().init(3);
+  public double getExergyDestruction(String unit, double surroundingTemperature) {
+    if (!usesExternalMedium()) {
+      return super.getExergyDestruction(unit, surroundingTemperature);
+    }
+    if (!ExergyBalance.hasFlow(inStream) || !ExergyBalance.hasFlow(outStream)) {
+      return ExergyBalance.convertEnergy(0.0, unit);
+    }
+    SystemInterface inletFluid = inStream.getFluid();
+    SystemInterface outletFluid = outStream.getFluid();
+    inletFluid.init(2);
+    outletFluid.init(2);
+    double heatToStream = outletFluid.getEnthalpy() - inletFluid.getEnthalpy();
+    double entropyChange = outletFluid.getEntropy() - inletFluid.getEntropy();
+    double mediumTemperature = getMediumTemperature(heatToStream, surroundingTemperature);
+    double destruction = ExergyBalance.getHeatTransferDestruction(heatToStream, entropyChange, mediumTemperature,
+        surroundingTemperature);
+    if (utilitySpecification.hasSupplyTemperature() && destruction < -1.0e-3 * Math.abs(heatToStream)) {
+      logger.warn("No exergy loss for {}: a medium at {} K can not heat or cool the stream from {} to {} K", getName(),
+          mediumTemperature, inletFluid.getTemperature(), outletFluid.getTemperature());
+      return Double.NaN;
+    }
+    return ExergyBalance.convertEnergy(Math.max(0.0, destruction), unit);
+  }
 
-    return outStream.getThermoSystem().getExergy(surroundingTemperature, unit)
-        - inStream.getThermoSystem().getExergy(surroundingTemperature, unit);
+  /**
+   * Tells if the heat comes from or goes to a medium that is not one of the streams of this unit. Exchangers with both
+   * sides as streams return false, because their entropy balance is already complete.
+   *
+   * @return true for a heater or cooler with one stream
+   */
+  protected boolean usesExternalMedium() {
+    return true;
+  }
+
+  /**
+   * Finds the mean temperature at which the heating or cooling medium gives or takes the heat.
+   *
+   * <p>
+   * With both supply and return temperature it is the logarithmic mean, which is exact for a medium with constant heat
+   * capacity: the heat is C (Ts - Tr) and the entropy is C ln(Ts / Tr).
+   * </p>
+   *
+   * @param heatToStream heat that the stream takes up in W, negative for cooling
+   * @param surroundingTemperature temperature of the surroundings in K
+   * @return temperature in K, positive infinity for electric heat
+   */
+  private double getMediumTemperature(double heatToStream, double surroundingTemperature) {
+    if (utilitySpecification.hasSupplyTemperature()) {
+      double supply = utilitySpecification.getSupplyTemperature();
+      double returned = utilitySpecification.hasReturnTemperature() ? utilitySpecification.getReturnTemperature()
+          : supply;
+      boolean constantTemperature = Math.abs(supply - returned) < 1.0e-6 * supply;
+      return constantTemperature ? supply : (supply - returned) / Math.log(supply / returned);
+    }
+    if (heatToStream > 0.0) {
+      return Double.POSITIVE_INFINITY;
+    }
+    return Math.min(surroundingTemperature, outStream.getFluid().getTemperature());
   }
 
   /** {@inheritDoc} */

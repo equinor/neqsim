@@ -507,6 +507,27 @@ class ProcessRunnerTest {
     }
   }
 
+  /** Compare the report to the property getters on the same solved stream. */
+  @Test
+  void streamSummaryExportsSpecificThermodynamicProperties() {
+    JsonObject request = JsonParser.parseString(ExampleCatalog.processCompressionWithCooling()).getAsJsonObject();
+    request.addProperty("includeStreamSummary", true);
+    java.util.concurrent.atomic.AtomicReference<neqsim.process.processmodel.ProcessSystem> solved = new java.util.concurrent.atomic.AtomicReference<>();
+    JsonObject response = JsonParser.parseString(ProcessRunner.validateAndRun(request.toString(), solved::set))
+        .getAsJsonObject();
+    assertEquals("success", response.get("status").getAsString(), response.toString());
+    JsonObject rows = response.getAsJsonObject("data").getAsJsonObject("operatingReport").getAsJsonObject("streams");
+    assertTrue(rows.size() > 1, rows.toString());
+    JsonObject row = rows.getAsJsonObject("feed");
+    neqsim.thermo.system.SystemInterface fluid = solved.get().getAllStreams().stream()
+        .filter(stream -> "feed".equals(stream.getName())).findFirst().orElseThrow().getFluid();
+    assertEquals(fluid.getEnthalpy("kJ/kg"), row.get("specificEnthalpy_kJ_kg").getAsDouble(), 1e-9);
+    assertEquals(fluid.getEntropy("kJ/kgK"), row.get("specificEntropy_kJ_kg_K").getAsDouble(), 1e-9);
+    assertEquals(fluid.getDensity("kg/m3"), row.get("density_kg_m3").getAsDouble(), 1e-9);
+    assertEquals(fluid.getModelName(), row.get("fluidModel").getAsString());
+    assertEquals(fluid.isUsingIdealGasEnthalpyOfFormation(), row.get("includesFormationEnthalpy").getAsBoolean());
+  }
+
   /** Compare the gas split to the independent outlet molar flows. */
   @Test
   void compactFractionUsesTheGasPhaseEvenWhenTheFirstPhaseIsLiquid() {

@@ -69,6 +69,10 @@ public class WasteToEnergyCHPModule extends ProcessModule {
   private double electricalEfficiency = 0.38;
   /** Thermal efficiency of CHP engine (fraction, 0-1). */
   private double thermalEfficiency = 0.45;
+  /** Volume of one mole ideal gas at 0 °C and 1 atm in Nm3. */
+  private static final double NORMAL_MOLAR_VOLUME_NM3_PER_MOL = 22.414e-3;
+  /** Molar mass of CO2 in kg/mol. */
+  private static final double CO2_MOLAR_MASS_KG_PER_MOL = 44.01e-3;
   /** Methane lower heating value in kWh/Nm3. */
   private static final double CH4_LHV_KWH_PER_NM3 = 9.97;
 
@@ -97,11 +101,11 @@ public class WasteToEnergyCHPModule extends ProcessModule {
   private double heatOutputKW = 0.0;
   /** Total fuel input in kW (LHV). */
   private double fuelInputKW = 0.0;
-  /** Biogas flow rate in Nm3/hr. */
+  /** Dry biogas flow rate (methane and CO2) in Nm3/hr. */
   private double biogasFlowNm3PerHr = 0.0;
   /** Methane flow rate in Nm3/hr. */
   private double methaneFlowNm3PerHr = 0.0;
-  /** CO2 emissions from combustion in kg/hr. */
+  /** Biogenic CO2 in the exhaust in kg/hr: from burned methane and from the CO2 in the biogas. */
   private double co2EmissionsKgPerHr = 0.0;
   /** Annual electricity production in MWh/year (8000 hr/yr assumed). */
   private double annualElectricityMWh = 0.0;
@@ -215,7 +219,12 @@ public class WasteToEnergyCHPModule extends ProcessModule {
   }
 
   /**
-   * Returns the CO2 emissions from combustion.
+   * Returns the CO2 emissions with the engine exhaust.
+   *
+   * <p>
+   * This is the CO2 from the burned methane plus the CO2 that was already in the biogas. All of it comes from the
+   * organic waste (biogenic CO2), so do not add it to fossil emissions.
+   * </p>
    *
    * @return CO2 emissions in kg/hr
    */
@@ -297,27 +306,13 @@ public class WasteToEnergyCHPModule extends ProcessModule {
     StreamInterface biogasStream = digester.getBiogasOutStream();
     digestateStream = digester.getDigestateOutStream();
 
-    // ── Step 2: Extract biogas composition ──
-    SystemInterface biogasFluid = biogasStream.getFluid();
-    double methaneMoles = 0.0;
-    double co2BiogasMoles = 0.0;
-    try {
-      methaneMoles = biogasFluid.getPhase(0).getComponent("methane").getNumberOfMolesInPhase();
-    } catch (Exception e) {
-      // no methane
-    }
-    try {
-      co2BiogasMoles = biogasFluid.getPhase(0).getComponent("CO2").getNumberOfMolesInPhase();
-    } catch (Exception e) {
-      // no CO2
-    }
-    double totalBiogasMoles = methaneMoles + co2BiogasMoles;
-    double methaneContentFraction = totalBiogasMoles > 0 ? methaneMoles / totalBiogasMoles : 0.60;
+    // ── Step 2: Methane and CO2 in the biogas ──
+    double methaneMolPerHr = componentFlowMolPerHr(biogasStream, "methane");
+    double biogasCO2MolPerHr = componentFlowMolPerHr(biogasStream, "CO2");
 
     // ── Step 3: CHP Engine Calculation ──
-    // Methane flow in Nm3/hr: 1 mole ideal gas at 0C, 1 atm = 22.414 L
-    methaneFlowNm3PerHr = methaneMoles * 22.414 / 1000.0;
-    biogasFlowNm3PerHr = methaneFlowNm3PerHr / Math.max(methaneContentFraction, 0.01);
+    methaneFlowNm3PerHr = methaneMolPerHr * NORMAL_MOLAR_VOLUME_NM3_PER_MOL;
+    biogasFlowNm3PerHr = (methaneMolPerHr + biogasCO2MolPerHr) * NORMAL_MOLAR_VOLUME_NM3_PER_MOL;
 
     // Fuel energy input
     fuelInputKW = methaneFlowNm3PerHr * CH4_LHV_KWH_PER_NM3;
@@ -327,23 +322,23 @@ public class WasteToEnergyCHPModule extends ProcessModule {
     heatOutputKW = fuelInputKW * thermalEfficiency;
     totalCHPefficiency = electricalEfficiency + thermalEfficiency;
 
-    // CO2 emissions: CH4 + 2O2 -> CO2 + 2H2O
-    // 1 Nm3 CH4 -> 1 Nm3 CO2 -> 1.964 kg CO2 (at STP, 44.01 g/mol, 22.414 L/mol)
-    co2EmissionsKgPerHr = methaneFlowNm3PerHr * 1.964;
+    // CH4 + 2O2 -> CO2 + 2H2O gives one mole CO2 for each mole methane. The CO2 that is already in the biogas passes
+    // through the engine and leaves with the exhaust too.
+    double exhaustCO2MolPerHr = methaneMolPerHr + biogasCO2MolPerHr;
+    co2EmissionsKgPerHr = exhaustCO2MolPerHr * CO2_MOLAR_MASS_KG_PER_MOL;
 
     // Annual production
     annualElectricityMWh = electricalPowerKW * operatingHoursPerYear / 1000.0;
     annualHeatMWh = heatOutputKW * operatingHoursPerYear / 1000.0;
 
     // ── Step 4: Build exhaust gas stream ──
-    double exhaustCO2Moles = methaneMoles; // stoichiometric
-    double exhaustH2OMoles = methaneMoles * 2.0;
-    double exhaustN2Moles = methaneMoles * 2.0 * 3.76; // from air (O2 + 3.76 N2)
+    double exhaustH2OMolPerHr = methaneMolPerHr * 2.0;
+    double exhaustN2MolPerHr = methaneMolPerHr * 2.0 * 3.76; // from air (O2 + 3.76 N2)
 
     SystemSrkEos exhaustFluid = new SystemSrkEos(273.15 + exhaustTemperatureC, 1.01325);
-    exhaustFluid.addComponent("CO2", exhaustCO2Moles > 0 ? exhaustCO2Moles : 1.0e-10);
-    exhaustFluid.addComponent("water", exhaustH2OMoles > 0 ? exhaustH2OMoles : 1.0e-10);
-    exhaustFluid.addComponent("nitrogen", exhaustN2Moles > 0 ? exhaustN2Moles : 1.0e-10);
+    exhaustFluid.addComponent("CO2", Math.max(1.0e-10, exhaustCO2MolPerHr), "mole/hr");
+    exhaustFluid.addComponent("water", Math.max(1.0e-10, exhaustH2OMolPerHr), "mole/hr");
+    exhaustFluid.addComponent("nitrogen", Math.max(1.0e-10, exhaustN2MolPerHr), "mole/hr");
     exhaustFluid.setMixingRule("classic");
     exhaustFluid.init(0);
     exhaustFluid.init(3);
@@ -354,6 +349,21 @@ public class WasteToEnergyCHPModule extends ProcessModule {
     hasRun = true;
     setCalculationIdentifier(id);
     logger.info("WasteToEnergyCHPModule completed: " + getName());
+  }
+
+  /**
+   * Returns the flow of one component in a stream, summed over all phases.
+   *
+   * @param stream solved stream
+   * @param componentName component name
+   * @return component flow in mol/hr, zero if the stream does not have the component
+   */
+  private static double componentFlowMolPerHr(StreamInterface stream, String componentName) {
+    SystemInterface fluid = stream.getFluid();
+    if (!fluid.hasComponent(componentName)) {
+      return 0.0;
+    }
+    return stream.getFlowRate("mole/hr") * fluid.getComponent(componentName).getz();
   }
 
   /**
@@ -376,6 +386,7 @@ public class WasteToEnergyCHPModule extends ProcessModule {
     results.put("electricalPower_kW", electricalPowerKW);
     results.put("heatOutput_kW", heatOutputKW);
     results.put("CO2emissions_kg_per_hr", co2EmissionsKgPerHr);
+    results.put("CO2emissionsOrigin", "biogenic");
     results.put("annualElectricity_MWh", annualElectricityMWh);
     results.put("annualHeat_MWh", annualHeatMWh);
     results.put("operatingHoursPerYear", operatingHoursPerYear);

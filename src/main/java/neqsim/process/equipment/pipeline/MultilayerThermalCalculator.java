@@ -43,6 +43,12 @@ import java.util.Objects;
 public class MultilayerThermalCalculator implements Serializable {
   private static final long serialVersionUID = 1L;
 
+  /** Number of thin rings that each layer is divided into for a cooldown calculation. */
+  private static final int RINGS_PER_LAYER = 10;
+
+  /** Time step of a cooldown calculation as a fraction of the elapsed time. */
+  private static final double STEP_GROWTH = 0.005;
+
   /** List of thermal layers from inside to outside. */
   private List<RadialThermalLayer> layers = new ArrayList<RadialThermalLayer>();
 
@@ -719,63 +725,185 @@ public class MultilayerThermalCalculator implements Serializable {
   }
 
   /**
-   * Calculate cooldown time from current state to a target temperature.
+   * Calculate the time for the pipe wall to cool from the current layer temperatures to a target temperature.
    *
    * <p>
-   * Estimates time for pipe wall (first layer) to cool to target, assuming no flow. Uses lumped capacitance
-   * approximation.
+   * This method has no fluid: only the heat stored in the layers is counted, and no heat passes the inner surface. For
+   * the no-touch time of a filled pipe, use {@link #calculateShutdownCooldownTime(double, double)}. A gas or liquid
+   * filling makes the time longer. The calculator is not changed.
    * </p>
    *
-   * @param targetTemperature Target temperature in Kelvin
-   * @return Estimated cooldown time in hours
+   * @param targetTemperature target temperature of the innermost layer in Kelvin
+   * @return cooldown time in hours; zero if the wall is already at the target or no layers are configured, and positive
+   * infinity if the target is at or below ambient or if a layer or the outer surface passes no heat
+   * @throws IllegalArgumentException if the target or the thermal configuration is invalid
+   * @throws IllegalStateException if the cooldown calculation does not reach the target
    */
   public double calculateCooldownTime(double targetTemperature) {
-    if (layers.isEmpty()) {
+    requireThermalValue(targetTemperature, "target temperature", true);
+    MultilayerThermalCalculator rings = copyWithThinRings();
+    if (rings.layers.isEmpty()) {
       return 0.0;
     }
-
-    // Total thermal mass
-    double totalThermalMass = 0.0;
-    double meanTemperature = 0.0;
-    for (RadialThermalLayer layer : layers) {
-      double mass = layer.getThermalMassPerLength();
-      totalThermalMass += mass;
-      meanTemperature += layer.getTemperature() * mass;
-    }
-    if (totalThermalMass > 0) {
-      meanTemperature /= totalThermalMass;
-    } else {
-      meanTemperature = fluidTemperature;
-    }
-
-    // Outer thermal resistance (from pipe outer surface to ambient)
-    double ro = getOuterRadius();
-    double R_outer = 1.0 / (outerHTC * 2.0 * Math.PI * ro);
-
-    // Time constant: tau = m*Cp * R
-    double tau = totalThermalMass * R_outer;
-
-    // Exponential decay: T(t) = T_amb + (T_0 - T_amb) * exp(-t/tau)
-    // Solving for t: t = -tau * ln((T_target - T_amb)/(T_0 - T_amb))
-    double dT0 = meanTemperature - ambientTemperature;
-    double dT_target = targetTemperature - ambientTemperature;
-
-    if (targetTemperature >= fluidTemperature) {
-      return 0.0;
-    }
-    if (dT_target <= 0) {
-      return Double.POSITIVE_INFINITY;
-    }
-    if (dT_target >= dT0) {
-      return 0.0;
-    }
-
-    double cooldownSeconds = -tau * Math.log(dT_target / dT0);
-    return cooldownSeconds / 3600.0; // Convert to hours
+    rings.enableThermalMass = true;
+    rings.innerHTC = 0.0; // No heat passes between the wall and the bore.
+    return rings.marchToTarget(targetTemperature, 0.0);
   }
 
   /**
-   * Calculate cooldown time to hydrate formation temperature.
+   * Calculate the no-touch time after a shutdown: how long a filled pipe stays above a target temperature.
+   *
+   * <p>
+   * The pipe is in steady operation at the configured fluid temperature when the flow stops. The heat stored in the
+   * fluid and in every layer then leaves through all layers and the outer film. The calculation has these steps:
+   * </p>
+   * <ol>
+   * <li>Each layer is divided into thin rings. One temperature for a whole layer is too coarse for thick insulation and
+   * soil, where the inside cools long before the outside.</li>
+   * <li>The rings start with the steady temperature profile between fluid and ambient.</li>
+   * <li>Fluid and rings are advanced together with the implicit heat balance of
+   * {@link #advanceCoupledTransient(double, double, double)} until the fluid reaches the target.</li>
+   * </ol>
+   *
+   * <p>
+   * The fluid has one temperature over the cross-section and a constant heat capacity. Heat from condensation, hydrate
+   * or wax is not included, and there is no heat flow along the pipe. The calculator is not changed.
+   * </p>
+   *
+   * @param targetTemperature target fluid temperature in Kelvin
+   * @param fluidHeatCapacityPerLength heat capacity of the fluid in the bore in J/(m K): area times density times
+   * specific heat capacity
+   * @return time in hours; zero if the fluid is already at the target, and positive infinity if the target is at or
+   * below ambient or if no heat can leave the fluid
+   * @throws IllegalArgumentException if an argument or the thermal configuration is invalid
+   * @throws IllegalStateException if the cooldown calculation does not reach the target
+   */
+  public double calculateShutdownCooldownTime(double targetTemperature, double fluidHeatCapacityPerLength) {
+    requireThermalValue(targetTemperature, "target temperature", true);
+    requireThermalValue(fluidHeatCapacityPerLength, "fluid heat capacity", true);
+    MultilayerThermalCalculator rings = copyWithThinRings();
+    rings.initializeLayerTemperaturesLinear();
+    return innerHTC > 0.0 || targetTemperature >= fluidTemperature
+        ? rings.marchToTarget(targetTemperature, fluidHeatCapacityPerLength)
+        : Double.POSITIVE_INFINITY;
+  }
+
+  /**
+   * Copy this calculator with every layer divided into thin rings.
+   *
+   * <p>
+   * The ring radii form a geometric series, so all rings of a layer have the same thermal resistance. Total resistance
+   * and total heat capacity are the same as in the original layers. Each ring gets the temperature of its layer. Layers
+   * without thickness have no resistance and no heat capacity, and are left out.
+   * </p>
+   *
+   * @return independent calculator whose state can be advanced without changing this one
+   */
+  private MultilayerThermalCalculator copyWithThinRings() {
+    MultilayerThermalCalculator copy = new MultilayerThermalCalculator(innerRadius);
+    copy.innerHTC = innerHTC;
+    copy.outerHTC = outerHTC;
+    copy.fluidTemperature = fluidTemperature;
+    copy.ambientTemperature = ambientTemperature;
+    copy.enableThermalMass = enableThermalMass;
+    for (RadialThermalLayer layer : layers) {
+      if (layer.getThickness() == 0.0) {
+        continue;
+      }
+      double radiusRatio = Math.pow(layer.getOuterRadius() / layer.getInnerRadius(), 1.0 / RINGS_PER_LAYER);
+      double ringInnerRadius = layer.getInnerRadius();
+      for (int ring = 1; ring <= RINGS_PER_LAYER; ring++) {
+        double ringOuterRadius = ring == RINGS_PER_LAYER ? layer.getOuterRadius() : ringInnerRadius * radiusRatio;
+        RadialThermalLayer thinRing = new RadialThermalLayer(layer.getName(), ringInnerRadius,
+            ringOuterRadius - ringInnerRadius, layer.getThermalConductivity(), layer.getDensity(),
+            layer.getSpecificHeat());
+        thinRing.initializeTemperature(layer.getTemperature());
+        copy.layers.add(thinRing);
+        ringInnerRadius = ringOuterRadius;
+      }
+    }
+    return copy;
+  }
+
+  /**
+   * Advance this calculator in time until the pipe contents reach the target temperature.
+   *
+   * <p>
+   * The product of total heat capacity and total resistance is an upper limit for the slowest time constant. It sets
+   * the scale of the time steps. The first steps are a millionth of it, so that a fluid that cools much faster than
+   * thick soil is also resolved. The step then grows with the elapsed time, up to a thousandth of the time constant.
+   * The time within the last step is found with an exponential between its two end temperatures.
+   * </p>
+   *
+   * @param targetTemperature target temperature in Kelvin
+   * @param fluidCapacity fluid heat capacity in J/(m K), or zero to follow the innermost ring of an empty pipe
+   * @return elapsed time in hours, zero for a target that is already reached or infinity for one that is never reached
+   * @throws IllegalArgumentException if the thermal configuration is invalid
+   * @throws IllegalStateException if the target is not reached within the largest possible number of steps
+   */
+  private double marchToTarget(double targetTemperature, double fluidCapacity) {
+    boolean filled = fluidCapacity > 0.0;
+    double temperature = filled ? fluidTemperature : layers.get(0).getTemperature();
+    if (targetTemperature >= temperature) {
+      return 0.0;
+    }
+    if (targetTemperature <= ambientTemperature || !canLoseHeatToAmbient()) {
+      return Double.POSITIVE_INFINITY;
+    }
+
+    double totalCapacity = fluidCapacity + (enableThermalMass ? getTotalThermalMass() : 0.0);
+    double timeScale = totalCapacity * calculateTotalThermalResistance();
+    requireThermalValue(timeScale, "thermal time constant", true);
+    double shortestStep = timeScale * 1.0e-6;
+    double longestStep = timeScale * 1.0e-3;
+    double logarithmicDrop = Math.log((temperature - ambientTemperature) / (targetTemperature - ambientTemperature));
+    // The slowest mode needs about 1000 steps for each factor e. Twice that and the short first steps is a safe limit.
+    long largestStepCount = 10000L + (long) (2000.0 * logarithmicDrop);
+
+    double elapsed = 0.0;
+    for (long step = 0; step < largestStepCount; step++) {
+      double stepLength = Math.min(longestStep, Math.max(shortestStep, STEP_GROWTH * elapsed));
+      double previous = temperature;
+      if (filled) {
+        temperature = advanceCoupledTransient(fluidCapacity, 0.0, stepLength);
+      } else {
+        updateTransient(stepLength);
+        temperature = layers.get(0).getTemperature();
+      }
+      if (temperature <= targetTemperature) {
+        double fraction = Math.log((previous - ambientTemperature) / (targetTemperature - ambientTemperature))
+            / Math.log((previous - ambientTemperature) / (temperature - ambientTemperature));
+        return (elapsed + Math.min(1.0, fraction) * stepLength) / 3600.0;
+      }
+      elapsed += stepLength;
+    }
+    throw new IllegalStateException("Cooldown calculation did not reach " + targetTemperature + " K in "
+        + largestStepCount + " steps; last temperature " + temperature + " K");
+  }
+
+  /**
+   * Check that heat can pass every layer and the outer surface.
+   *
+   * @return true if no layer and no outer film is a perfect insulator
+   */
+  private boolean canLoseHeatToAmbient() {
+    if (!(outerHTC > 0.0)) {
+      return false;
+    }
+    for (RadialThermalLayer layer : layers) {
+      if (!(layer.getThermalConductivity() > 0.0)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Calculate the time for the pipe wall to cool to the hydrate formation temperature.
+   *
+   * <p>
+   * As {@link #calculateCooldownTime(double)}, this counts only the heat in the layers and not the fluid.
+   * </p>
    *
    * @param hydrateTemperature Hydrate formation temperature in Kelvin
    * @return Time to reach hydrate temperature in hours

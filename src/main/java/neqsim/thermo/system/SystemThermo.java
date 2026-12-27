@@ -3118,7 +3118,16 @@ public abstract class SystemThermo implements SystemInterface {
     double conversionFactor = 1.0;
     switch (exergyUnit) {
     case "J":
+    case "W":
       conversionFactor = 1.0;
+      break;
+    case "kJ":
+    case "kW":
+      conversionFactor = 1.0e-3;
+      break;
+    case "MJ":
+    case "MW":
+      conversionFactor = 1.0e-6;
       break;
     case "J/mol":
       conversionFactor = 1.0 / getTotalNumberOfMoles();
@@ -3130,7 +3139,8 @@ public abstract class SystemThermo implements SystemInterface {
       conversionFactor = 1.0 / getTotalNumberOfMoles() / getMolarMass() / 1000.0;
       break;
     default:
-      break;
+      throw new IllegalArgumentException(
+          "Exergy unit not supported: " + exergyUnit + ". Use J, kJ, MJ, W, kW, MW, J/mol, J/kg or kJ/kg");
     }
     return refExergy * conversionFactor;
   }

@@ -3,11 +3,20 @@ package neqsim.mcp.runners;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.model.ApiEnvelope;
+import neqsim.mcp.model.FlashRequest;
+import neqsim.mcp.model.FlashResult;
+import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.unit.Units;
 
 /**
@@ -179,6 +188,64 @@ class FlashRunnerTest {
     assertEquals("error", root.get("status").getAsString());
     JsonArray errors = root.getAsJsonArray("errors");
     assertEquals("MISSING_SPEC", errors.get(0).getAsJsonObject().get("code").getAsString());
+  }
+
+  /**
+   * PH and PS flashes with a target per mole, per kg or per 1000 kg go back to the TP state that gave the target.
+   *
+   * @param type PH or PS
+   * @param field name of the target in the request
+   * @param unit unit of the target
+   */
+  @ParameterizedTest
+  @CsvSource({"PH,enthalpy,J/mol", "PH,enthalpy,J/kg", "PH,enthalpy,kJ/kg", "PS,entropy,J/molK", "PS,entropy,J/kgK",
+      "PS,entropy,kJ/kgK"})
+  void stateFlashReachesTargetInEveryUnit(String type, String field, String unit) {
+    SystemInterface reference = new SystemSrkEos(243.15, 20.0);
+    reference.addComponent("methane", 0.75);
+    reference.addComponent("ethane", 0.10);
+    reference.addComponent("propane", 0.08);
+    reference.addComponent("n-butane", 0.07);
+    reference.setMixingRule("classic");
+    new ThermodynamicOperations(reference).TPflash();
+    reference.init(3);
+    double target = "PH".equals(type) ? reference.getEnthalpy(unit) : reference.getEntropy(unit);
+    String json = "{\"model\": \"SRK\", \"flashType\": \"" + type + "\", \"temperature\": {\"value\": 10.0,"
+        + " \"unit\": \"C\"}, \"pressure\": {\"value\": 20.0, \"unit\": \"bara\"}, \"components\": {\"methane\": 0.75,"
+        + " \"ethane\": 0.10, \"propane\": 0.08, \"n-butane\": 0.07}, \"" + field + "\": {\"value\": " + target
+        + ", \"unit\": \"" + unit + "\"}}";
+
+    JsonObject reply = JsonParser.parseString(FlashRunner.run(json)).getAsJsonObject();
+    assertEquals("success", reply.get("status").getAsString());
+    assertEquals("passed", reply.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    double temperature = reply.getAsJsonObject("fluid").getAsJsonObject("conditions").getAsJsonObject("overall")
+        .getAsJsonObject("temperature").get("value").getAsDouble();
+    assertEquals(-30.0, temperature, 0.01);
+
+    ApiEnvelope<FlashResult> typed = FlashRunner
+        .runTyped(FlashRequest.fromJson(JsonParser.parseString(json).getAsJsonObject()));
+    assertTrue(typed.isSuccess());
+  }
+
+  /** A unit that the flash does not know gives an error, and is not read as a total in J. */
+  @Test
+  void unknownEnthalpyUnitGivesError() {
+    String json = "{\"flashType\": \"PH\", \"pressure\": 50.0, \"components\": {\"methane\": 1.0},"
+        + " \"enthalpy\": {\"value\": -5.0, \"unit\": \"kJ/mol\"}}";
+    JsonObject reply = JsonParser.parseString(FlashRunner.run(json)).getAsJsonObject();
+    assertEquals("error", reply.get("status").getAsString());
+    assertTrue(reply.toString().contains("kJ/mol"));
+  }
+
+  /** The last check before a result is reported refuses a state that is not at the target. */
+  @Test
+  void stateAwayFromTargetIsRefused() {
+    FlashRunner.requireTarget("enthalpy", -203243.8, -203243.0, "J/kg", 1.0);
+    IllegalStateException failure = assertThrows(IllegalStateException.class,
+        () -> FlashRunner.requireTarget("enthalpy", -203243.8, 0.0, "J/kg", 44.0));
+    assertTrue(failure.getMessage().contains("-203243.8"));
+    assertThrows(IllegalStateException.class,
+        () -> FlashRunner.requireTarget("entropy", 1.0, Double.NaN, "J/kgK", 1.0));
   }
 
   // --- PS flash tests ---
@@ -382,6 +449,43 @@ class FlashRunnerTest {
 
     assertEquals("error", root.get("status").getAsString());
     assertEquals("MISSING_SPEC", root.getAsJsonArray("errors").get(0).getAsJsonObject().get("code").getAsString());
+  }
+
+  /**
+   * The volume from the density in a TP reply gives the pressure of that reply back.
+   *
+   * @param model thermodynamic model
+   * @param components components as JSON
+   * @param molarMass molar mass in kg/mol
+   */
+  @ParameterizedTest
+  @CsvSource(delimiter = ';', value = {"SRK;{\"propane\":1.0};0.0440962", "SRK;{\"CO2\":1.0};0.04401",
+      "CPA;{\"water\":1.0};0.018015", "SRK;{\"n-pentane\":0.5,\"n-heptane\":0.5};0.0861765"})
+  void tvFlashUsesTheVolumeOfTheReportedDensity(String model, String components, double molarMass) {
+    String state = "{\"model\":\"" + model + "\",\"components\":" + components
+        + ",\"temperature\":{\"value\":25,\"unit\":\"C\"},\"pressure\":{\"value\":";
+    JsonObject first = JsonParser.parseString(FlashRunner.run(state + "100,\"unit\":\"bara\"},\"flashType\":\"TP\"}"))
+        .getAsJsonObject();
+    double density = first.getAsJsonObject("fluid").getAsJsonObject("properties").get("density_kgm3").getAsDouble();
+    JsonObject reply = JsonParser.parseString(FlashRunner.run(state + "20,\"unit\":\"bara\"},\"flashType\":\"TV\","
+        + "\"volume\":{\"value\":" + molarMass / density + ",\"unit\":\"m3/mol\"}}")).getAsJsonObject();
+    assertEquals("success", reply.get("status").getAsString(), reply::toString);
+    double pressure = reply.getAsJsonObject("fluid").getAsJsonObject("conditions").getAsJsonObject("overall")
+        .getAsJsonObject("pressure").get("value").getAsDouble();
+    assertEquals(100.0, pressure, 1.0);
+    assertTrue(reply.getAsJsonObject("flash").get("volumeBasis").getAsString().contains("density"));
+    assertFalse(first.getAsJsonObject("flash").has("volumeBasis"));
+  }
+
+  /** Boiling propane in a vessel has gas and liquid with the volume that was asked for. */
+  @Test
+  void tvFlashOfBoilingPropaneHasTwoPhases() {
+    JsonObject reply = JsonParser.parseString(FlashRunner.run("{\"model\":\"SRK\",\"flashType\":\"TV\","
+        + "\"components\":{\"propane\":1.0},\"temperature\":{\"value\":25,\"unit\":\"C\"},"
+        + "\"volume\":{\"value\":0.000440962,\"unit\":\"m3/mol\"}}")).getAsJsonObject();
+    assertEquals(2, reply.getAsJsonObject("flash").get("numberOfPhases").getAsInt(), reply::toString);
+    assertEquals(100.0, reply.getAsJsonObject("fluid").getAsJsonObject("properties").get("density_kgm3").getAsDouble(),
+        0.01);
   }
 
   /**

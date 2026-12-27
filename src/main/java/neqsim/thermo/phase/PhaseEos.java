@@ -70,8 +70,9 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
       throw new IllegalStateException("Unable to complete clone of PhaseEos", ex);
     }
 
-    // Detach standard HV parameters and retained calculation state together. Other
-    // rules retain their existing sharing contract; no general concurrency promise is made.
+    // Detach HV parameters and retained calculation state together, for both NRTL and UNIFAC (PSRK, UMR-PRU) activity
+    // models. Units of a process run in parallel on copies of one fluid, so a shared rule would mix up their results.
+    // Other rules retain their existing sharing contract; no general concurrency promise is made.
     if (mixSelect.canCopyHuronVidalRule(mixRule)) {
       clonedPhase.mixSelect = mixSelect.clone();
       clonedPhase.mixRule = clonedPhase.mixSelect.copyHuronVidalRule(mixRule, clonedPhase);

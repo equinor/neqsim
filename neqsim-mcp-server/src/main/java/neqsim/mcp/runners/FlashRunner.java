@@ -68,6 +68,9 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  */
 public class FlashRunner {
 
+  /** Tells which volume a TV flash uses, because the equation of state also has one without volume correction. */
+  private static final String TV_VOLUME_BASIS = "volume with volume correction: mass divided by the reported density";
+
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   private static final List<String> SUPPORTED_FLASH_TYPES = Collections
@@ -86,6 +89,15 @@ public class FlashRunner {
 
   /** Highest temperature in K where water and liquid hydrocarbons are treated as immiscible. */
   private static final double MAX_IMMISCIBLE_TEMPERATURE_K = 473.15;
+
+  /** Largest accepted difference from a PH target in J/mol. It is at most about 0.05 K. */
+  private static final double ENTHALPY_TOLERANCE_J_PER_MOL = 1.0;
+
+  /** Largest accepted difference from a PS target in J/molK. It is about 1 J/mol at 300 K. */
+  private static final double ENTROPY_TOLERANCE_J_PER_MOL_K = 0.003;
+
+  /** Extra accepted difference relative to a PH or PS target, for targets with a large absolute value. */
+  private static final double RELATIVE_TARGET_TOLERANCE = 1.0e-6;
 
   /**
    * Private constructor — all methods are static.
@@ -260,7 +272,7 @@ public class FlashRunner {
           return errorJson("MISSING_SPEC", "TV flash requires 'volume' specification",
               "Provide volume as {\"value\": 0.001, \"unit\": \"m3/mol\"} or a number");
         }
-        ops.TVflash(volumeSpec, volumeUnit);
+        ops.TVflashCorrectedVolume(volumeSpec, volumeUnit);
         break;
       case "dewPointT":
         ops.dewPointTemperatureFlash();
@@ -288,6 +300,11 @@ public class FlashRunner {
         ElectrolyteFlash.checkPhase(fluid);
       }
       fluid.initProperties();
+      if ("PH".equals(flashType)) {
+        requireEnthalpy(fluid, enthalpySpec, enthalpyUnit);
+      } else if ("PS".equals(flashType)) {
+        requireEntropy(fluid, entropySpec, entropyUnit);
+      }
       addUnsplitWaterWarning(warnings, fluid, flashType);
     } catch (Exception e) {
       return errorJson("FLASH_ERROR", "Flash calculation failed (" + flashType + "): " + e.getMessage(),
@@ -312,6 +329,9 @@ public class FlashRunner {
       meta.addProperty("flashType", flashType);
       meta.addProperty("numberOfPhases", fluid.getNumberOfPhases());
       meta.addProperty("multiPhaseCheck", fluid.doMultiPhaseCheck());
+      if ("TV".equals(flashType)) {
+        meta.addProperty("volumeBasis", TV_VOLUME_BASIS);
+      }
       JsonArray phaseNames = new JsonArray();
       for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
         phaseNames.add(fluid.getPhase(i).getPhaseTypeName());
@@ -901,7 +921,7 @@ public class FlashRunner {
         if (volumeSpec == null) {
           return typedError("MISSING_SPEC", "TV flash requires volume specification", "Set volume via setVolume()");
         }
-        ops.TVflash(volumeSpec.getValue(), volumeSpec.getUnit());
+        ops.TVflashCorrectedVolume(volumeSpec.getValue(), volumeSpec.getUnit());
         break;
       case "dewPointT":
         ops.dewPointTemperatureFlash();
@@ -928,6 +948,11 @@ public class FlashRunner {
         ElectrolyteFlash.checkPhase(fluid);
       }
       fluid.initProperties();
+      if ("PH".equals(flashType)) {
+        requireEnthalpy(fluid, enthalpySpec.getValue(), enthalpySpec.getUnit());
+      } else if ("PS".equals(flashType)) {
+        requireEntropy(fluid, entropySpec.getValue(), entropySpec.getUnit());
+      }
       addUnsplitWaterWarning(warnings, fluid, flashType);
     } catch (Exception e) {
       return typedError("FLASH_ERROR", "Flash calculation failed (" + flashType + "): " + e.getMessage(),
@@ -968,6 +993,68 @@ public class FlashRunner {
       return typedError("RESPONSE_ERROR", "Failed to build response: " + e.getMessage(),
           "This is an internal error — please report it");
     }
+  }
+
+  /**
+   * Checks that a PH or PS flash ended at the requested enthalpy or entropy, before the result is reported as passed.
+   *
+   * @param quantity enthalpy or entropy, for the message
+   * @param target requested value
+   * @param reached value of the solved fluid in the same unit
+   * @param unit unit of both values
+   * @param tolerance largest accepted difference in the same unit
+   * @throws IllegalStateException if the difference is too large or not a number
+   */
+  static void requireTarget(String quantity, double target, double reached, String unit, double tolerance) {
+    if (!(Math.abs(reached - target) <= tolerance + RELATIVE_TARGET_TOLERANCE * Math.abs(target))) {
+      throw new IllegalStateException(
+          "The flash ended at " + quantity + " " + reached + " " + unit + ", but the target is " + target + " " + unit);
+    }
+  }
+
+  /**
+   * Converts a tolerance per mole to the unit of a flash target.
+   *
+   * @param fluid solved fluid
+   * @param molarTolerance tolerance in J/mol or J/molK
+   * @param unit unit of the target, for example J/kg, kJ/kgK or J
+   * @return tolerance in the unit of the target
+   */
+  private static double toleranceIn(SystemInterface fluid, double molarTolerance, String unit) {
+    if (unit.contains("/mol")) {
+      return molarTolerance;
+    }
+    double perKg = molarTolerance / fluid.getMolarMass();
+    if (unit.startsWith("kJ/kg")) {
+      return perKg / 1000.0;
+    }
+    return unit.startsWith("J/kg") ? perKg : molarTolerance * fluid.getTotalNumberOfMoles();
+  }
+
+  /**
+   * Checks that the solved fluid has the requested enthalpy.
+   *
+   * @param fluid solved fluid with calculated properties
+   * @param target requested enthalpy
+   * @param unit J, J/mol, J/kg or kJ/kg
+   * @throws IllegalStateException if the enthalpy differs from the target
+   */
+  private static void requireEnthalpy(SystemInterface fluid, double target, String unit) {
+    requireTarget("enthalpy", target, fluid.getEnthalpy(unit), unit,
+        toleranceIn(fluid, ENTHALPY_TOLERANCE_J_PER_MOL, unit));
+  }
+
+  /**
+   * Checks that the solved fluid has the requested entropy.
+   *
+   * @param fluid solved fluid with calculated properties
+   * @param target requested entropy
+   * @param unit J/K, J/molK, J/kgK or kJ/kgK
+   * @throws IllegalStateException if the entropy differs from the target
+   */
+  private static void requireEntropy(SystemInterface fluid, double target, String unit) {
+    requireTarget("entropy", target, fluid.getEntropy(unit), unit,
+        toleranceIn(fluid, ENTROPY_TOLERANCE_J_PER_MOL_K, unit));
   }
 
   /**

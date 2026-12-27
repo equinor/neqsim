@@ -116,10 +116,9 @@ class WaterPhaseDetectionTest {
     reference.setMixingRule(10);
     reference.setMultiPhaseCheck(true);
     new ThermodynamicOperations(reference).TPflash();
-    reference.init(3);
+    reference.initProperties();
     double specification = "PH".equals(type) ? reference.getEnthalpy("J/mol")
-        : "PS".equals(type) ? reference.getEntropy("J/molK")
-            : reference.getVolume("m3") / reference.getTotalNumberOfMoles();
+        : "PS".equals(type) ? reference.getEntropy("J/molK") : reference.getMolarMass() / reference.getDensity("kg/m3");
 
     JsonObject reply = flash("\"model\":\"CPA\",\"flashType\":\"" + type + "\"," + STATE + "," + WET_OIL + ",\"" + field
         + "\":{\"value\":" + specification + ",\"unit\":\"" + unit + "\"}");

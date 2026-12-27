@@ -255,7 +255,7 @@ public class SeparatorMassBalanceTest {
     procSys.add(sep);
     procSys.run();
 
-    double exergyChange = sep.getExergyChange("kg/hr", 288.15);
+    double exergyChange = sep.getExergyChange("kW", 288.15);
     assertNotNull(exergyChange, "Exergy change should be calculable");
   }
 
@@ -284,7 +284,7 @@ public class SeparatorMassBalanceTest {
     assertDoesNotThrow(() -> {
       sep.getMassBalance("kg/hr");
       sep.getEntropyProduction("kg/hr");
-      sep.getExergyChange("kg/hr", 288.15);
+      sep.getExergyChange("kW", 288.15);
     }, "Methods should handle any phase configuration without throwing");
   }
 }

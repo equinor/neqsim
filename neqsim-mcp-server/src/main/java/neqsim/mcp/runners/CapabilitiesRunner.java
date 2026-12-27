@@ -354,8 +354,9 @@ public class CapabilitiesRunner {
             "Two-fluid predictions require mesh, closure-model, convergence, and timestep review"));
     addToolCapability(tools, "runReservoir", "run_reservoir", "ReservoirRunner", "reservoir",
         "Material-balance reservoir simulation", Arrays.asList("components"),
-        Arrays.asList("gasVolume_Sm3", "oilVolume_Sm3", "producers", "simulationYears"), Arrays.asList("SRK", "PR"),
-        processUnits(), "reservoir-forecast",
+        Arrays.asList("gasInPlace_GSm3", "oilInPlace_MSm3", "gasVolume_m3", "oilVolume_m3", "waterVolume_m3",
+            "producers", "simulationYears"),
+        Arrays.asList("SRK", "PR"), processUnits(), "reservoir-forecast",
         Arrays.asList("Tank models are screening-level and do not replace reservoir simulation"));
     addToolCapability(tools, "runFieldEconomics", "run_field_economics", "FieldDevelopmentRunner", "economics",
         "Field-development economics and decline curves", Arrays.asList("mode"),

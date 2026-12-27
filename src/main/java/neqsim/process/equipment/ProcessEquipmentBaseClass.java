@@ -637,10 +637,17 @@ public abstract class ProcessEquipmentBaseClass extends SimulationBaseClass
     return getMassBalance("kg/sec");
   }
 
-  /** {@inheritDoc} */
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * The change is the exergy of all outlet streams minus the exergy of all inlet streams. It is 0 for a unit that has
+   * no inlets or no outlets, and NaN when a reaction has changed the components.
+   * </p>
+   */
   @Override
   public double getExergyChange(String unit, double surroundingTemperature) {
-    return 0.0;
+    return ExergyBalance.getStreamExergyChange(getInletStreams(), getOutletStreams(), unit, surroundingTemperature);
   }
 
   /** {@inheritDoc} */

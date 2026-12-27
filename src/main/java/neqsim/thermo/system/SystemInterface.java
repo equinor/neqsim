@@ -1330,9 +1330,14 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
   /**
    * method to return exergy in a specified unit.
    *
+   * <p>
+   * The fluid of a stream holds the amount per second, so J and W give the same number.
+   * </p>
+   *
    * @param temperatureOfSurroundings in Kelvin
-   * @param exergyUnit a {@link java.lang.String} object
+   * @param exergyUnit J, kJ, MJ, W, kW, MW, J/mol, J/kg or kJ/kg
    * @return exergy in specified unit
+   * @throws IllegalArgumentException if the unit is not supported
    */
   public double getExergy(double temperatureOfSurroundings, String exergyUnit);
 
@@ -2485,10 +2490,16 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
   public SystemInterface phaseToSystem(int phaseNumber1, int phaseNumber2);
 
   /**
-   * phaseToSystem.
+   * Change this fluid into a single-phase fluid with the content of one phase.
    *
-   * @param newPhase a {@link neqsim.thermo.phase.PhaseInterface} object
-   * @return a {@link neqsim.thermo.system.SystemInterface} object
+   * <p>
+   * This method changes the fluid it is called on and returns that same object. All other phases are lost. To take out
+   * more than one phase of a flashed fluid, use {@link #phaseToSystem(int)}, which returns an independent fluid and
+   * leaves the source unchanged, or make a clone for each phase first.
+   * </p>
+   *
+   * @param newPhase phase to keep
+   * @return this fluid, now with only the selected phase
    */
   public SystemInterface phaseToSystem(PhaseInterface newPhase);
 

@@ -1,10 +1,13 @@
 package neqsim.process.equipment.heatexchanger;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.DoubleUnaryOperator;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
@@ -18,14 +21,16 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * Multi-effect evaporator for concentration of solutions.
  *
  * <p>
- * Models a series of evaporator effects at decreasing pressures. Each effect uses the vapor from the previous effect as
- * the heating medium, achieving significant steam economy. Commonly used in sugar refining, dairy processing, and
- * bio-product concentration.
+ * Models a series of evaporator effects at decreasing pressures with forward feed. Heat is added only to the first
+ * effect. The vapor from each effect condenses and heats the next one, which saves steam. Commonly used in sugar
+ * refining, dairy processing, and bio-product concentration.
  * </p>
  *
  * <p>
- * The model performs sequential flash calculations at decreasing pressures, removing vapor at each stage to concentrate
- * the liquid product.
+ * Each effect is a flash at given pressure and enthalpy. The model finds the heat to the first effect that gives the
+ * target concentration factor. There is no heat loss, and the heating surface is large enough for the heat of
+ * condensation to be transferred. The outlet with vapor condensate has the condensate from all effects and the vapor
+ * from the last one, at the last pressure, so the energy balance over the whole unit is closed.
  * </p>
  *
  * <p>
@@ -37,7 +42,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * evap.setNumberOfEffects(3);
  * evap.setFirstEffectPressure(2.0); // bara
  * evap.setLastEffectPressure(0.2); // bara
- * evap.setTargetConcentrationFactor(5.0); // 5x concentration
+ * evap.setTargetConcentrationFactor(3.0); // feed mass divided by concentrate mass
  * evap.run();
  *
  * StreamInterface concentrate = evap.getConcentrateStream();
@@ -52,6 +57,27 @@ public class MultiEffectEvaporator extends ProcessEquipmentBaseClass {
   private static final long serialVersionUID = 1000L;
   /** Logger object for class. */
   private static final Logger logger = LogManager.getLogger(MultiEffectEvaporator.class);
+
+  /** Largest accepted relative error of the concentrate flow. */
+  private static final double CONCENTRATE_TOLERANCE = 1.0e-7;
+
+  /** Largest accepted relative error of the heat from a vapor that condenses in part. */
+  private static final double CONDENSATION_TOLERANCE = 1.0e-8;
+
+  /** Relative difference to the wanted concentrate flow when there is no concentrate. */
+  private static final double NEARLY_DRY = -1.0;
+
+  /** Largest number of steps to find a heat input that is too high. */
+  private static final int MAX_HEATING_STEPS = 60;
+
+  /** Critical temperature in K below which a component counts as gas. Such components boil below about 0 C. */
+  private static final double GAS_CRITICAL_TEMPERATURE = 430.0;
+
+  /** Vapor-liquid ratio in the boiling liquid without gas, below which a component stays in the concentrate. */
+  private static final double NON_VOLATILE_LIMIT = 1.0e-3;
+
+  /** Rough heat of evaporation in J/kg. Only used for the first guess. */
+  private static final double LATENT_HEAT_GUESS = 2.3e6;
 
   /** Inlet feed stream. */
   private StreamInterface inletStream;
@@ -86,11 +112,26 @@ public class MultiEffectEvaporator extends ProcessEquipmentBaseClass {
   /** Mechanical design view of the current effect basis. */
   private transient EvaporatorMechanicalDesign mechanicalDesign;
 
+  /** Heat given off by the heating steam in kJ/kg. */
+  private double steamHeatOfCondensation = 2200.0;
+
   /** Total steam consumption in kg/hr (calculated). */
   private double steamConsumption = 0.0;
 
-  /** Steam economy (kg water evaporated / kg steam used). */
-  private double steamEconomy = 0.0;
+  /** Steam economy (kg evaporated / kg steam used), NaN when no steam is used. */
+  private double steamEconomy = Double.NaN;
+
+  /** Heat to the first effect in W (calculated). */
+  private double heatDuty = 0.0;
+
+  /** Feed mass flow divided by concentrate mass flow (calculated). */
+  private double concentrationFactor = Double.NaN;
+
+  /** Heat to each effect in kW (calculated). */
+  private double[] effectDutiesKw = new double[0];
+
+  /** Temperature in each effect in K (calculated). */
+  private double[] effectTemperaturesK = new double[0];
 
   /** Pressures for each effect (calculated from first/last). */
   private List<Double> effectPressures = new ArrayList<Double>();
@@ -240,9 +281,13 @@ public class MultiEffectEvaporator extends ProcessEquipmentBaseClass {
   /**
    * Set the target concentration factor.
    *
-   * @param factor ratio of feed mass flow to concentrate mass flow
+   * @param factor ratio of feed mass flow to concentrate mass flow, at least 1
+   * @throws IllegalArgumentException if the factor is below 1 or not finite
    */
   public void setTargetConcentrationFactor(double factor) {
+    if (!(factor >= 1.0) || Double.isInfinite(factor)) {
+      throw new IllegalArgumentException("Target concentration factor must be at least 1 and finite, got " + factor);
+    }
     this.targetConcentrationFactor = factor;
   }
 
@@ -279,8 +324,8 @@ public class MultiEffectEvaporator extends ProcessEquipmentBaseClass {
   /**
    * Sizes the heating surface of each effect from its thermal design duty and net temperature difference. For
    * condensing and boiling fluids this is the corrected effective driving temperature difference, including
-   * boiling-point elevation and inter-effect losses. The process flashes alone do not determine the external heat input
-   * or the heating steam state.
+   * boiling-point elevation and inter-effect losses. The calculated duties are in {@link #getEffectDuties()}. The
+   * process calculation does not determine the temperature of the heating steam.
    *
    * @param dutiesKw nonnegative heat-transfer duty per effect in kW, with at least one active effect
    * @param approachesK positive net temperature difference per effect in K
@@ -366,21 +411,80 @@ public class MultiEffectEvaporator extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Get the steam economy.
+   * Get the steam economy: evaporated mass divided by the mass of heating steam.
    *
-   * @return kg water evaporated per kg steam
+   * @return kg evaporated per kg steam, or NaN when no steam is used or the unit has not been run
    */
   public double getSteamEconomy() {
     return steamEconomy;
   }
 
   /**
-   * Get the steam consumption.
+   * Get the steam consumption of the first effect.
    *
    * @return steam consumption in kg/hr
    */
   public double getSteamConsumption() {
     return steamConsumption;
+  }
+
+  /**
+   * Set the heat that one kilogram of heating steam gives off. It is used to calculate the steam consumption.
+   *
+   * @param heatOfCondensation heat in kJ/kg; the standard value 2200 is for saturated steam at about 2 bara
+   * @throws IllegalArgumentException if the value is not positive and finite
+   */
+  public void setSteamHeatOfCondensation(double heatOfCondensation) {
+    if (!(heatOfCondensation > 0.0) || Double.isInfinite(heatOfCondensation)) {
+      throw new IllegalArgumentException("Heat of condensation must be positive and finite, got " + heatOfCondensation);
+    }
+    this.steamHeatOfCondensation = heatOfCondensation;
+  }
+
+  /**
+   * Get the heat that one kilogram of heating steam gives off.
+   *
+   * @return heat in kJ/kg
+   */
+  public double getSteamHeatOfCondensation() {
+    return steamHeatOfCondensation;
+  }
+
+  /**
+   * Get the calculated heat to the first effect.
+   *
+   * @return heat in W
+   */
+  public double getHeatDuty() {
+    return heatDuty;
+  }
+
+  /**
+   * Get the calculated concentration factor. It is higher than the target if the feed is so hot that it evaporates more
+   * without added heat.
+   *
+   * @return feed mass flow divided by concentrate mass flow, or NaN if the unit has not been run
+   */
+  public double getConcentrationFactor() {
+    return concentrationFactor;
+  }
+
+  /**
+   * Get the calculated heat to each effect. The first is from the heating steam and the others from condensing vapor.
+   *
+   * @return new array with heat in kW, empty if the unit has not been run
+   */
+  public double[] getEffectDuties() {
+    return effectDutiesKw.clone();
+  }
+
+  /**
+   * Get the calculated temperature in each effect.
+   *
+   * @return new array with temperatures in K, empty if the unit has not been run
+   */
+  public double[] getEffectTemperatures() {
+    return effectTemperaturesK.clone();
   }
 
   /**
@@ -400,69 +504,396 @@ public class MultiEffectEvaporator extends ProcessEquipmentBaseClass {
     }
   }
 
-  /** {@inheritDoc} */
+  /**
+   * {@inheritDoc}
+   *
+   * @throws IllegalStateException if the pressures are not valid, if the target asks for more than the volatile part of
+   * the feed, or if no heat input gives the target
+   */
   @Override
   public void run(UUID id) {
+    validatePressures();
     calculateEffectPressures();
+    SystemInterface feed = inletStream.getThermoSystem().clone();
+    if (!(feed.getTotalNumberOfMoles() > 0.0)) {
+      setEmptyResult(feed);
+      setCalculationIdentifier(id);
+      return;
+    }
+    // Just above the bubble point the flash needs the stability check to see that vapor forms.
+    feed.setMultiPhaseCheck(true);
+    feed.init(3);
+    double feedMass = massFlow(feed);
+    double targetMass = feedMass / targetConcentrationFactor;
+    checkTargetIsPossible(feed, feedMass, targetMass);
 
-    SystemInterface currentLiquid = inletStream.getThermoSystem().clone();
-    SystemInterface totalVapor = null;
+    setResult(solveEffects(feed, feedMass, targetMass), feedMass);
+    setCalculationIdentifier(id);
+  }
 
-    // Process through each effect
-    for (int effect = 0; effect < numberOfEffects; effect++) {
-      double effectPressure = effectPressures.get(effect);
-      currentLiquid.setPressure(effectPressure);
+  /**
+   * Checks the pressures of the first and last effect.
+   */
+  private void validatePressures() {
+    boolean positive = firstEffectPressure > 0.0 && lastEffectPressure > 0.0;
+    if (!positive || numberOfEffects > 1 && lastEffectPressure > firstEffectPressure) {
+      throw new IllegalStateException("Evaporator '" + getName() + "' needs positive pressures that do not rise from "
+          + "the first effect (" + firstEffectPressure + " bara) to the last (" + lastEffectPressure + " bara)");
+    }
+  }
 
-      // Flash at the effect pressure (isenthalpic for realistic modeling)
-      ThermodynamicOperations ops = new ThermodynamicOperations(currentLiquid);
-      try {
-        ops.TPflash();
-      } catch (Exception ex) {
-        logger.warn("Flash failed at effect {} (P={} bara): {}", effect + 1, effectPressure, ex.getMessage());
-        continue;
+  /**
+   * Sets zero flow in both outlets for a feed without flow.
+   *
+   * @param feed feed fluid without flow
+   */
+  private void setEmptyResult(SystemInterface feed) {
+    concentrateStream.setThermoSystem(feed);
+    vaporCondensateStream.setThermoSystem(feed.clone());
+    heatDuty = 0.0;
+    steamConsumption = 0.0;
+    steamEconomy = Double.NaN;
+    concentrationFactor = Double.NaN;
+    effectDutiesKw = new double[numberOfEffects];
+    effectTemperaturesK = new double[0];
+  }
+
+  /**
+   * Stops a target that can only be reached by evaporating components that stay in the liquid, such as sugar.
+   *
+   * <p>
+   * A component stays in the liquid if its vapor-liquid ratio K is below 0.001 at the bubble point in the first effect.
+   * Gas such as carbon dioxide would give a much too low bubble point, so it is left out.
+   * </p>
+   *
+   * @param feed feed fluid
+   * @param feedMass feed mass flow in kg/s
+   * @param targetMass wanted concentrate mass flow in kg/s
+   */
+  private void checkTargetIsPossible(SystemInterface feed, double feedMass, double targetMass) {
+    double[] kValues = findBoilingKValues(feed);
+    double remainingMass = 0.0;
+    for (int i = 0; i < kValues.length; i++) {
+      if (kValues[i] < NON_VOLATILE_LIMIT) {
+        remainingMass += feed.getComponent(i).getNumberOfmoles() * feed.getComponent(i).getMolarMass();
       }
+    }
+    if (targetMass <= remainingMass) {
+      throw new IllegalStateException(String.format(Locale.ROOT,
+          "Evaporator '%s' cannot reach the concentration factor %.3g: %.1f %% of the feed mass does not evaporate, so "
+              + "the factor must be below %.3f",
+          getName(), targetConcentrationFactor, 100.0 * remainingMass / feedMass, feedMass / remainingMass));
+    }
+  }
 
-      currentLiquid.init(3);
+  /**
+   * Vapor-liquid ratios at the bubble point of the feed without gas.
+   *
+   * @param feed feed fluid
+   * @return K of each component; infinite for gas, and NaN for all if there is no bubble point
+   */
+  private double[] findBoilingKValues(SystemInterface feed) {
+    double[] moles = new double[feed.getNumberOfComponents()];
+    double[] kValues = new double[moles.length];
+    for (int i = 0; i < moles.length; i++) {
+      boolean isGas = feed.getComponent(i).getTC() < GAS_CRITICAL_TEMPERATURE;
+      moles[i] = isGas ? 0.0 : feed.getComponent(i).getNumberOfmoles();
+      kValues[i] = Double.POSITIVE_INFINITY;
+    }
+    SystemInterface boiling = feed.clone();
+    boiling.setMolarFlowRates(moles);
+    boiling.setPressure(effectPressures.get(0));
+    try {
+      new ThermodynamicOperations(boiling).bubblePointTemperatureFlash();
+    } catch (Exception ex) {
+      logger.warn("Evaporator '{}': no bubble point for the feed, so the target is not checked: {}", getName(),
+          ex.getMessage());
+      Arrays.fill(kValues, Double.NaN);
+      return kValues;
+    }
+    for (int i = 0; i < moles.length; i++) {
+      if (moles[i] > 0.0) {
+        kValues[i] = boiling.getPhase(0).getComponent(i).getx() / boiling.getPhase(1).getComponent(i).getx();
+      }
+    }
+    return kValues;
+  }
 
-      // Separate gas phase from liquid
-      if (currentLiquid.getNumberOfPhases() > 1 && currentLiquid.hasPhaseType("gas")) {
-        // Extract vapor phase
-        SystemInterface vaporPhase = currentLiquid.phaseToSystem(currentLiquid.getPhases()[0]);
+  /**
+   * Finds the heat to the first effect that gives the wanted concentrate flow.
+   *
+   * <p>
+   * More heat always gives less concentrate. The search starts without heat, goes up until the concentrate flow is too
+   * low, and then closes the interval.
+   * </p>
+   *
+   * @param feed feed fluid
+   * @param feedMass feed mass flow in kg/s
+   * @param targetMass wanted concentrate mass flow in kg/s
+   * @return the effects with this heat
+   */
+  private EffectTrain solveEffects(SystemInterface feed, double feedMass, double targetMass) {
+    // Without heat there is no search yet, so an error in the flash goes to the user.
+    EffectTrain[] latest = {new EffectTrain(feed, 0.0)};
+    double lower = 0.0;
+    double lowerExcess = latest[0].getConcentrateMass() / targetMass - 1.0;
+    if (lowerExcess <= CONCENTRATE_TOLERANCE) {
+      if (lowerExcess < -CONCENTRATE_TOLERANCE) {
+        logger.warn("Evaporator '{}': the feed is so hot that it evaporates more than the target without added heat",
+            getName());
+      }
+      return latest[0];
+    }
+    // The search always ends with the point it accepts, so the last calculated train is the solution.
+    DoubleUnaryOperator excess = duty -> {
+      try {
+        latest[0] = new EffectTrain(feed, duty);
+      } catch (IllegalStateException ex) {
+        // The flash fails in nearly dry effects, so the search continues with less heat. This guess cannot give a wrong
+        // result, because a solution must be a calculated train with the wanted concentrate flow.
+        logger.debug("No solution with {} W: {}", duty, ex.getMessage());
+        return NEARLY_DRY;
+      }
+      return latest[0].getConcentrateMass() / targetMass - 1.0;
+    };
+    double upper = (feedMass - targetMass) * LATENT_HEAT_GUESS / numberOfEffects;
+    double upperExcess = excess.applyAsDouble(upper);
+    for (int step = 0; upperExcess > CONCENTRATE_TOLERANCE && step < MAX_HEATING_STEPS; step++) {
+      lower = upper;
+      lowerExcess = upperExcess;
+      upper *= 1.5;
+      upperExcess = excess.applyAsDouble(upper);
+    }
+    if (Math.abs(upperExcess) <= CONCENTRATE_TOLERANCE) {
+      return latest[0];
+    }
+    double duty = upperExcess < 0.0
+        ? BracketedRootFinder.solve(excess, lower, lowerExcess, upper, upperExcess, CONCENTRATE_TOLERANCE)
+        : Double.NaN;
+    if (Double.isNaN(duty)) {
+      throw new IllegalStateException("Evaporator '" + getName() + "' found no heat input that gives the concentration "
+          + "factor " + targetConcentrationFactor + ". Check the feed, the pressures and the target.");
+    }
+    return latest[0];
+  }
 
-        // Keep only liquid for next effect
-        currentLiquid = currentLiquid.phaseToSystem(currentLiquid.getPhases()[1]);
+  /**
+   * Stores the results and sets the outlet streams.
+   *
+   * @param train solved effects
+   * @param feedMass feed mass flow in kg/s
+   */
+  private void setResult(EffectTrain train, double feedMass) {
+    if (train.hasIncompleteCondensation) {
+      logger.warn("Evaporator '{}': the vapor from an effect condenses only in part, because the next effect is warmer "
+          + "than its bubble point. Look for gas in the feed or a high boiling point elevation.", getName());
+    }
+    heatDuty = train.duties[0];
+    effectDutiesKw = new double[numberOfEffects];
+    for (int effect = 0; effect < numberOfEffects; effect++) {
+      effectDutiesKw[effect] = train.duties[effect] / 1000.0;
+    }
+    effectTemperaturesK = train.temperatures.clone();
+    double concentrateMass = train.getConcentrateMass();
+    concentrationFactor = feedMass / concentrateMass;
+    double steamMass = heatDuty / (steamHeatOfCondensation * 1000.0);
+    steamConsumption = steamMass * 3600.0;
+    steamEconomy = steamMass > 0.0 ? (feedMass - concentrateMass) / steamMass : Double.NaN;
 
-        // Accumulate total vapor
-        if (totalVapor == null) {
-          totalVapor = vaporPhase;
+    train.liquid.initProperties();
+    concentrateStream.setThermoSystem(train.liquid);
+    vaporCondensateStream.setThermoSystem(train.createVaporCondensate());
+  }
+
+  /**
+   * Mass flow of a fluid.
+   *
+   * @param fluid fluid
+   * @return mass flow in kg/s
+   */
+  private static double massFlow(SystemInterface fluid) {
+    double mass = 0.0;
+    for (int i = 0; i < fluid.getNumberOfComponents(); i++) {
+      mass += fluid.getComponent(i).getNumberOfmoles() * fluid.getComponent(i).getMolarMass();
+    }
+    return mass;
+  }
+
+  /** All effects, calculated one after the other for a given heat to the first effect. */
+  private final class EffectTrain {
+    /** Heat to each effect in W. */
+    private final double[] duties = new double[numberOfEffects];
+    /** Temperature in each effect in K, NaN after an effect that is dry. */
+    private final double[] temperatures = new double[numberOfEffects];
+    /** Moles of each component in the vapor from all effects. */
+    private final double[] evaporatedMoles;
+    /** Enthalpy of the condensate from all effects and the vapor from the last, in W. */
+    private double evaporatedEnthalpy;
+    /** Liquid from the last effect. */
+    private SystemInterface liquid;
+    /** False if an effect evaporated everything. */
+    private boolean hasLiquid = true;
+    /** True if the vapor from an effect can only condense in part. */
+    private boolean hasIncompleteCondensation;
+
+    /**
+     * Calculates all effects.
+     *
+     * @param feed feed fluid, initialized; not changed
+     * @param heatToFirstEffect heat in W
+     */
+    private EffectTrain(SystemInterface feed, double heatToFirstEffect) {
+      evaporatedMoles = new double[feed.getNumberOfComponents()];
+      Arrays.fill(temperatures, Double.NaN);
+      liquid = feed;
+      SystemInterface vapor = null;
+      for (int effect = 0; effect < numberOfEffects && hasLiquid; effect++) {
+        double pressure = effectPressures.get(effect);
+        SystemInterface boiling;
+        if (effect == 0) {
+          duties[0] = heatToFirstEffect;
+          boiling = BoilingFlash.run(liquid, pressure, liquid.getEnthalpy() + heatToFirstEffect);
         } else {
-          // Add the vapor components to total
-          for (int i = 0; i < vaporPhase.getNumberOfComponents(); i++) {
-            String compName = vaporPhase.getComponent(i).getComponentName();
-            double moles = vaporPhase.getComponent(i).getNumberOfmoles();
-            try {
-              totalVapor.addComponent(compName, moles);
-            } catch (Exception ex) {
-              // Skip if component can't be added
-            }
-          }
+          boiling = heatWithVapor(effect, vapor, pressure);
+          evaporatedEnthalpy -= duties[effect];
+        }
+        temperatures[effect] = boiling.getTemperature();
+        VaporLiquidSplit split = new VaporLiquidSplit(boiling);
+        liquid = split.getLiquid();
+        hasLiquid = split.hasLiquid();
+        vapor = split.hasVapor() ? split.getVapor() : null;
+        if (vapor != null) {
+          collect(vapor);
         }
       }
     }
 
-    // Set output streams
-    currentLiquid.initProperties();
-    concentrateStream.setThermoSystem(currentLiquid);
+    /**
+     * Heats the liquid in an effect with the vapor from the effect before, and stores the heat.
+     *
+     * <p>
+     * Normally all vapor condenses and leaves at its bubble point. Heat cannot flow to a warmer place, so this is only
+     * possible if the liquid boils at a lower temperature. If not, the vapor has gas that does not condense or the
+     * liquid has a high boiling point elevation. Then the vapor gives only the heat that is available down to the
+     * temperature of the liquid.
+     * </p>
+     *
+     * @param effect number of the effect, where 0 is the first
+     * @param vapor vapor from the effect before, or null if there is none
+     * @param pressure pressure of the effect in bara
+     * @return flashed content of the effect
+     */
+    private SystemInterface heatWithVapor(int effect, SystemInterface vapor, double pressure) {
+      double inletEnthalpy = liquid.getEnthalpy();
+      if (vapor == null) {
+        return BoilingFlash.run(liquid, pressure, inletEnthalpy);
+      }
+      double condensationTemperature = bubblePointTemperature(vapor);
+      // Just below the bubble point the flash gives only liquid.
+      double fullHeat = heatFromCooling(vapor, condensationTemperature - 0.001);
+      SystemInterface boiling = BoilingFlash.run(liquid, pressure, inletEnthalpy + fullHeat);
+      duties[effect] = fullHeat;
+      if (boiling.getTemperature() <= condensationTemperature) {
+        return boiling;
+      }
 
-    if (totalVapor != null) {
-      totalVapor.initProperties();
-      vaporCondensateStream.setThermoSystem(totalVapor);
+      hasIncompleteCondensation = true;
+      SystemInterface unheated = BoilingFlash.run(liquid, pressure, inletEnthalpy);
+      double heatToUnheated = heatFromCooling(vapor, unheated.getTemperature());
+      if (!(heatToUnheated > 0.0)) {
+        duties[effect] = 0.0;
+        return unheated;
+      }
+      // Find the heat where the condensate leaves at the temperature of the liquid that it heats.
+      DoubleUnaryOperator surplus = heat -> {
+        SystemInterface heated = BoilingFlash.run(liquid, pressure, inletEnthalpy + heat);
+        return (heatFromCooling(vapor, heated.getTemperature()) - heat) / heatToUnheated;
+      };
+      double heat = BracketedRootFinder.solve(surplus, 0.0, 1.0, heatToUnheated, surplus.applyAsDouble(heatToUnheated),
+          CONDENSATION_TOLERANCE);
+      if (Double.isNaN(heat)) {
+        throw new IllegalStateException(
+            "Evaporator '" + getName() + "' found no heat from the vapor to effect " + (effect + 1));
+      }
+      duties[effect] = heat;
+      return BoilingFlash.run(liquid, pressure, inletEnthalpy + heat);
     }
 
-    // Estimate steam economy (simplified: number of effects approximates economy)
-    steamEconomy = numberOfEffects * 0.8; // Typical: 0.8 * N
+    /**
+     * Heat that a vapor gives off when it is cooled at constant pressure.
+     *
+     * @param vapor vapor; not changed
+     * @param temperature final temperature in K
+     * @return heat in W, zero if the vapor is colder than this temperature
+     */
+    private double heatFromCooling(SystemInterface vapor, double temperature) {
+      if (temperature >= vapor.getTemperature()) {
+        return 0.0;
+      }
+      SystemInterface condensate = vapor.clone();
+      condensate.setTemperature(temperature);
+      new ThermodynamicOperations(condensate).TPflash();
+      condensate.init(3);
+      return vapor.getEnthalpy() - condensate.getEnthalpy();
+    }
 
-    setCalculationIdentifier(id);
+    /**
+     * Bubble point of a vapor at its own pressure.
+     *
+     * @param vapor vapor; not changed
+     * @return temperature in K
+     */
+    private double bubblePointTemperature(SystemInterface vapor) {
+      SystemInterface boiling = vapor.clone();
+      try {
+        new ThermodynamicOperations(boiling).bubblePointTemperatureFlash();
+      } catch (Exception ex) {
+        throw new IllegalStateException("Evaporator '" + getName() + "' found no bubble point for the vapor at "
+            + vapor.getPressure() + " bara: " + ex.getMessage(), ex);
+      }
+      return boiling.getTemperature();
+    }
+
+    /**
+     * Adds the vapor of one effect to the sum.
+     *
+     * @param vapor vapor from the effect
+     */
+    private void collect(SystemInterface vapor) {
+      for (int i = 0; i < evaporatedMoles.length; i++) {
+        evaporatedMoles[i] += vapor.getComponent(i).getNumberOfmoles();
+      }
+      evaporatedEnthalpy += vapor.getEnthalpy();
+    }
+
+    /**
+     * Mass flow of the concentrate.
+     *
+     * @return mass flow in kg/s, zero if an effect evaporated everything
+     */
+    private double getConcentrateMass() {
+      return hasLiquid ? massFlow(liquid) : 0.0;
+    }
+
+    /**
+     * Mixes the condensate from all effects and the vapor from the last effect at the last pressure.
+     *
+     * @return new fluid with physical properties
+     */
+    private SystemInterface createVaporCondensate() {
+      double total = 0.0;
+      for (double moles : evaporatedMoles) {
+        total += moles;
+      }
+      if (!(total > 0.0)) {
+        return liquid.getEmptySystemClone();
+      }
+      SystemInterface mixture = liquid.clone();
+      mixture.setMolarFlowRates(evaporatedMoles);
+      mixture = BoilingFlash.run(mixture, lastEffectPressure, evaporatedEnthalpy);
+      mixture.initProperties();
+      return mixture;
+    }
   }
 
   /** {@inheritDoc} */
@@ -484,9 +915,14 @@ public class MultiEffectEvaporator extends ProcessEquipmentBaseClass {
     map.put("firstEffectPressure_bara", firstEffectPressure);
     map.put("lastEffectPressure_bara", lastEffectPressure);
     map.put("targetConcentrationFactor", targetConcentrationFactor);
+    map.put("concentrationFactor", concentrationFactor);
+    map.put("heatDuty_W", heatDuty);
+    map.put("steamConsumption_kg_hr", steamConsumption);
     map.put("steamEconomy", steamEconomy);
     map.put("overallHeatTransferCoefficient_W_m2K", overallHeatTransferCoefficient);
     map.put("effectPressures_bara", effectPressures);
+    map.put("effectDuties_kW", effectDutiesKw.clone());
+    map.put("effectTemperatures_K", effectTemperaturesK.clone());
     if (designDutiesKw != null) {
       map.put("designDuties_kW", designDutiesKw.clone());
       map.put("designApproaches_K", designApproachesK.clone());

@@ -611,6 +611,11 @@ methane case. The result is an equation-of-state example, not experimental valid
 ops.PHflash(-150.0, "kJ/kg");
 ```
 
+The fluid can be new: no `init` or flash is needed before a target per mole or per kg. An unknown unit gives an
+`IllegalArgumentException`, and a target per mole or per kg for an empty fluid gives an `IllegalStateException`. The same
+is true for the PS, PU, TS, TH, TU, VH, VS and VU flashes. In NeqSim 3.32.0 and 4.0.0-alpha.1, call `fluid.init(0)` before a
+flash with a target per kg. Without it the target is read as zero, without a message.
+
 ---
 
 ### PS Flash (Pressure-Entropy)
@@ -686,7 +691,31 @@ vessel. Repeated TV flashes therefore do not accumulate trace-phase inventory lo
 ```java
 void TVflash(double Vspec)                    // internal total volume, 1e5 per m3
 void TVflash(double Vspec, String unit)       // m3, L, cm3 (total) or m3/mol
+void TVflashCorrectedVolume(double volume, String unit)  // the same units, real volume
 ```
+
+**Which volume to use.** A cubic equation of state gives liquid volumes that are some percent
+wrong, so NeqSim corrects the reported density. The two methods use different volumes:
+
+| Method | Volume | Use it for |
+|--------|--------|------------|
+| `TVflash` | `getVolume("m3")`, without volume correction | states that come from `getVolume` |
+| `TVflashCorrectedVolume` | mass divided by `getDensity("kg/m3")` | measured volumes and densities |
+
+For a gas the difference is small. For a liquid it is large: propane at 25 °C and 50 bara has
+496.5 kg/m³ with SRK. `TVflashCorrectedVolume` with this volume gives 50.0 bara back, and
+`TVflash` gives 135.7 bara. The MCP tool `runFlash` with `flashType` `TV` uses the corrected volume.
+
+**Boiling pure fluids.** A pure fluid that boils has the same pressure for every gas fraction, so
+the pressure does not decide the state. The flash then finds the vapour pressure $P^{sat}(T)$ first,
+and the gas fraction from the volumes of saturated liquid and gas:
+
+$$\beta = \frac{v - v^{liq}}{v^{gas} - v^{liq}}$$
+
+**The volume is always checked.** The flash returns a state only when its volume is within a relative
+error of $10^{-6}$. Otherwise it throws `IllegalStateException`. This happens when more than 5000 bara is
+needed, and it can happen for a boiling fluid that is almost pure, with an impurity of about
+$10^{-7}$ mole fraction or less. Leave such a trace out.
 
 **Example - Fixed volume vessel:**
 ```java
@@ -705,6 +734,23 @@ fluid.setTemperature(400.0, "K");
 ops.TVflash(vesselVolume, "m3");
 
 System.out.println("New pressure: " + fluid.getPressure("bara") + " bara");
+```
+
+**Example - Boiling propane, and the volume from a density:**
+```java
+SystemInterface propane = new SystemSrkEos(298.15, 10.0);
+propane.addComponent("propane", 1.0);
+propane.setMixingRule("classic");
+propane.setTotalFlowRate(5000.0, "kg/sec");  // here only a way to set the amount, 5000 kg
+
+ThermodynamicOperations propaneOps = new ThermodynamicOperations(propane);
+propaneOps.TPflash();
+propaneOps.TVflash(50.0, "m3");
+double vesselPressure = propane.getPressure("bara");              // 9.62 bara
+double gasFraction = propane.getPhaseFraction("gas", "mole");     // 0.168
+
+propaneOps.TVflashCorrectedVolume(5000.0 / 496.5, "m3");          // liquid with 496.5 kg/m3
+double liquidPressure = propane.getPressure("bara");              // about 50 bara
 ```
 
 A volume residual alone does not qualify the phase split. The quadratic-covolume UMR-PRU

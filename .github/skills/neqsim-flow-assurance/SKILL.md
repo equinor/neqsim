@@ -1,7 +1,7 @@
 ---
 name: neqsim-flow-assurance
 description: "Flow assurance patterns for NeqSim. USE WHEN: predicting hydrate, wax, asphaltene, CO2/H2S corrosion (NORSOK M-506), mineral scale and brine mixing, valve scale drift and remediation, sulfur S8 deposition, metal-loss screening, pipeline hydraulics, DNV-RP-F109/F105/F104/F110/F114 screening, water hammer, slug flow, thermal analysis or inhibitor dosing. Code patterns plus the governing standards for every threat."
-last_verified: "2026-12-26"
+last_verified: "2026-12-27"
 ---
 
 # Flow Assurance Analysis with NeqSim
@@ -52,7 +52,10 @@ gates until it passes; completion and an enforced sign alone are not physical qu
 - Thermal insulation sizing for subsea pipelines
 - Arrival temperature and cooldown calculations
   (for `TwoFluidPipe` no-touch times use `calculateColdestSectionHydrateCooldownTime()` after `run()`;
-  `calculateHydrateCooldownTime()` starts from the inlet temperature and overstates the time for the riser base)
+  `calculateHydrateCooldownTime()` starts from the inlet temperature and overstates the time for the riser base.
+  Call `setWallThickness()` before `configureSubseaThermalModel()`. The layered model counts the heat in fluid, steel,
+  insulation and concrete; it agrees with a separate conduction solution within 1 %, 5 cases, 2026-12-27. NeqSim
+  3.32.0 and older give far too short times with the layered model, 0.2 h instead of 30 h with 50 mm PU foam)
 
 ## Applicable Standards
 
@@ -1471,7 +1474,9 @@ the default data for fluids with H2S or amine reactions: check `isMolalityBasis(
 own `SystemElectrolyteCPAstatoil` carbonate fluid, call `setUseMolalCarbonateChemistry(true)` before
 `chemicalReactionInit()`. The bridge falls back to the correlation pH when the aqueous phase is suspect (water < 0.7 mol frac) or pH is outside 2.5-10;
 check `isElectrolytePhaseSuspect()` and compare with the correlation pH. `ChlorideSCCAssessment`
-reports carbon and low-alloy steels as "Not susceptible" (they used to fall through to 316L).
+reports carbon and low-alloy steels as "Not susceptible" (they used to fall through to 316L). For 904L, alloy 825
+and unknown names check `isAssessed()`: false means no verified limit, not a failure. NeqSim 3.32.0 and earlier read
+Super 13Cr as super duplex, 6Mo and titanium as 316L, and did not lower the duplex limit with oxygen.
 
 **FeCO3 film feedback (closes the corrosion↔scaling loop):** when the aqueous phase
 is supersaturated in siderite (SR>1), a protective film suppresses corrosion even
@@ -1967,6 +1972,7 @@ compressors and to recommend a wash fluid.
 // A = pipe surface area per unit length (m2/m)
 // m = fluid mass per unit length (kg/m)
 // Cp = fluid heat capacity (J/kgK)
+// For gas, add the heat capacity of the steel wall to m * Cp. It is often several times that of the gas.
 ```
 
 ### Burial, trenching and rock dump change the thermal basis

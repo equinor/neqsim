@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Tests that carbon and low-alloy steels are not assessed against stainless-steel chloride SCC limits, and that the
- * oxygen derating applies to 304/316 grades.
+ * limit of 304/316 grades falls by 25 degrees C with oxygen. Other alloys are in {@link ChlorideSCCAlloyFamilyTest}.
  */
 public class ChlorideSCCCarbonSteelTest {
 

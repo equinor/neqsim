@@ -3,6 +3,7 @@ package neqsim.mcp.runners;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -111,7 +112,12 @@ public final class TaskSolverRunner {
           } else {
             carryForward.add(step.name + "_result", parsed);
           }
-          result.success = isSuccessfulResponse(parsed);
+          String verdict = gateVerdict(parsed);
+          result.success = isSuccessfulResponse(parsed) && !"failed".equals(verdict);
+          if ("warning".equals(verdict) || "failed".equals(verdict)) {
+            JsonElement summary = parsed.getAsJsonObject("qualityGate").get("summary");
+            result.gateSummary = summary != null && summary.isJsonPrimitive() ? summary.getAsString() : verdict;
+          }
         } catch (Exception e) {
           result.success = false;
           result.errorMessage = e.getMessage();
@@ -283,7 +289,7 @@ public final class TaskSolverRunner {
    * @return the task category, or {@code null} when no fixed plan is supported
    */
   private static String classifyTask(String task) {
-    String lower = task.toLowerCase();
+    String lower = task.toLowerCase(Locale.ROOT);
 
     if (lower.contains("compress") || lower.contains("compressor")) {
       return "compression";
@@ -291,7 +297,7 @@ public final class TaskSolverRunner {
     if (lower.contains("separat")) {
       return "separation";
     }
-    if (lower.contains("dehydra") || lower.contains("teg") || lower.contains("glycol")) {
+    if (lower.contains("dehydra") || lower.matches("(?s).*\\bteg\\b.*") || lower.contains("glycol")) {
       return "dehydration";
     }
     if (lower.contains("pipeline") || lower.contains("flowline") || lower.contains("pipe")) {
@@ -590,18 +596,30 @@ public final class TaskSolverRunner {
     report.addProperty("attemptedSteps", results.size());
     report.addProperty("completedSteps", countSuccessful(results));
 
-    // Overall success
-    boolean allSuccess = true;
-    for (StepResult r : results) {
-      if (!r.success) {
-        allSuccess = false;
+    JsonArray warnings = new JsonArray();
+    StepResult failure = null;
+    for (int i = 0; i < results.size(); i++) {
+      StepResult result = results.get(i);
+      if (!result.success && !plan.get(i).optional) {
+        failure = result;
         break;
       }
+      if (!result.success || result.gateSummary != null) {
+        String detail = result.gateSummary == null ? "optional step failed" : result.gateSummary;
+        warnings.add("Step '" + result.stepName + "': " + detail);
+      }
     }
-    report.addProperty("status", allSuccess ? "success" : "error");
-    report.addProperty("success", allSuccess);
-    if (!allSuccess) {
-      report.add("errors", stepErrors("TASK_STEP_FAILED", "A required task step failed", results));
+    report.addProperty("status", failure == null ? "success" : "error");
+    report.addProperty("success", failure == null);
+    report.add("warnings", warnings);
+    if (failure != null) {
+      String reason = failure.gateSummary == null ? "A required task step failed" : failure.gateSummary;
+      report.add("errors", stepErrors("TASK_STEP_FAILED", reason, List.of(failure)));
+      report.add("qualityGate", ApiEnvelope.qualityGate("failed", reason, true));
+    } else if (warnings.size() > 0) {
+      report.add("qualityGate", ApiEnvelope.qualityGate("warning", warnings.get(0).getAsString(), true));
+    } else {
+      report.add("qualityGate", ApiEnvelope.qualityGate("passed", "All task steps completed", true));
     }
 
     // Plan
@@ -744,6 +762,8 @@ public final class TaskSolverRunner {
     final long timeMs;
     /** Whether the step succeeded. */
     boolean success = true;
+    /** Summary of a warning or failed gate on the task step. */
+    String gateSummary;
     /** Error message if failed. */
     String errorMessage;
     /** Workflow input with the origin of its values, or {@code null}. */

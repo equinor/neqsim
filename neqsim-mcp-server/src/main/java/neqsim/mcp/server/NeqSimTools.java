@@ -144,7 +144,7 @@ public class NeqSimTools {
           + "hydrateTP (hydrate equilibrium T at given P)") String flashType,
       @ToolArg(required = false, description = "PH: number in J/mol or {value, unit} (J/mol, J/kg, kJ/kg, J)") String enthalpy,
       @ToolArg(required = false, description = "PS: number in J/molK or {value, unit} (J/molK, J/kgK, kJ/kgK, J/K)") String entropy,
-      @ToolArg(required = false, description = "TV: number in m3/mol or {value, unit} (m3/mol, m3, L, cm3)") String volume) {
+      @ToolArg(required = false, description = "TV: real volume (mass / density) as number in m3/mol or {value, unit} (m3/mol, m3, L, cm3)") String volume) {
     String policyBlocked = enforceToolAccess("runFlash");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -1349,7 +1349,8 @@ public class NeqSimTools {
           + "For VFPINJ use action=vfp and wellType=waterInjector. For VFPPROD use action=vfp with gasComposition, optional liquidComposition, "
           + "wellType, survey and axes. For material balance use JSON with: 'components' (composition map), "
           + "'model' (SRK/PR), 'reservoirTemperature_C', 'reservoirPressure_bara', "
-          + "'gasVolume_Sm3', 'oilVolume_Sm3', 'waterVolume_Sm3', "
+          + "'gasInPlace_GSm3' or 'oilInPlace_MSm3' (volume in place at standard conditions), "
+          + "or 'gasVolume_m3', 'oilVolume_m3', 'waterVolume_m3', "
           + "volumes in reservoir m3 for phases that the fluid has at the start (a volume for another phase is not used and gives a warning), "
           + "types gas (default), oil, water, waterInjector or gasInjector, "
           + "'producers' (array of {name, type, flowRate: {value, unit}}, with composition for a gasInjector), "

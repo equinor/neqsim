@@ -143,6 +143,16 @@ be reviewed by a qualified engineer before operational use.
 
 ## Multi-area dynamic execution
 
+The steady-state library saves the `runProcess` response as `result.json`.
+With `includeStreamSummary` or `includeOperatingReport`, solved entries in
+`data.operatingReport.streams` include `specificEnthalpy_kJ_kg`,
+`specificEntropy_kJ_kg_K` and `density_kg_m3` where available. These are bulk
+stream properties from the model identified by `fluidModel`. Enthalpy and
+entropy use the model's own reference states. `includesFormationEnthalpy`
+records the stream's NeqSim formation enthalpy setting. Compare caloric
+properties only on a consistent model, composition and reference basis.
+Empty streams and unavailable properties omit the corresponding fields.
+
 `runDynamic` accepts the same compact top-level `areas` object as `runProcess`, both inline and through a
 principal-scoped registered `modelId`. Every physical interval is delegated to
 `ProcessModel.runTransientTransactional` with one shared calculation identifier. A successful response reports the
@@ -179,6 +189,13 @@ domain-specific runners with limited qualification evidence.
 | `manageValidationProfile` | PLATFORM | v1.2 | Jurisdiction-specific validation profiles (NCS, UKCS, GoM, Brazil) |
 | `runPlugin` | PLATFORM | v1.1 | Run or list registered MCP runner plugins |
 | `bridgeTaskWorkflow` | ADVISORY | v1.2 | Convert MCP tool output to task_solve results.json format |
+
+`solveTask` picks the first matching family in this order — compression, separation,
+dehydration (including the whole word TEG), pipeline, PVT, flow assurance,
+reservoir, economics and dynamic. A failed required step or required quality gate
+stops the task with an error. Optional failures and step warnings identify the
+affected step in `warnings` and raise the task gate to `warning` if required steps
+succeeded. Inspect `stepResults` for the original diagnostics.
 
 Execution tools (`solveTask`, `composeWorkflow`, `manageSession`) perform
 multi-step or stateful operations. They are **not part of any governed tier**
@@ -303,6 +320,11 @@ payload from `data` and use `tool` to identify the MCP operation that produced t
 | `validation.valid` | boolean | Present on standardized runner responses |
 | `qualityGate.verdict` | string | Present on standardized runner responses |
 | `warnings` | array | Always present on standardized runner responses |
+
+For `runMaterialsReview`, `runOpenDrainReview` and `runNorsokS001Clause10Review`, a completed review
+returns `status: success` even when `overallVerdict` is `FAIL`. In that case `qualityGate.verdict` is
+`warning`. Inspect the failed items before using the result. The convergence flag describes execution
+of the review and does not certify compliance or the convergence of an embedded simulation.
 
 Schema resource paths use snake_case tool names such as `run_flash`, but response `tool` values use
 the MCP method names such as `runFlash`. Schema lookups accept only `input` and `output` as schema

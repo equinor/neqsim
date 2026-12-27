@@ -30,6 +30,11 @@ the `pvt-simulation` agent. For APIs absent from this recipe list, follow
 For TV/PV flashes pass explicit total volume (`m3`, `L`, `cm3`) or molar
 volume (`m3/mol`). On 3.32.0 use total `m3` only. The one-argument overload
 expects internal volume, not SI. Reject a pressure-limit failure.
+`TVflash` uses `getVolume`, without volume correction. For a measured volume or a
+volume from a reported density use `TVflashCorrectedVolume`; for liquids the pressure
+differs by up to 100 bar or more. MCP `runFlash` `TV` uses the corrected volume.
+NeqSim 3.32.0 can return a TV state with a wrong volume for boiling pure fluids, LPG
+and LNG: compare `getVolume("m3")` with the target. Later versions throw instead.
 
 **Default policy: prefer MCP** for a bounded calculation when its capabilities
 and version fit the request. Reproducible Python or Java is also appropriate
