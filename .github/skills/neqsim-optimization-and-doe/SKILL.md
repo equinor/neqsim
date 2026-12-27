@@ -167,11 +167,14 @@ SQPoptimizer.OptimizationResult r = sqp.solve();
 double[] xStar  = r.getOptimalPoint();
 double   fStar  = r.getOptimalValue();
 boolean  ok     = r.isConverged();
+double   broken = r.getMaxConstraintViolation();      // 0 when all constraints are met
 ```
 
 **SQP rules of thumb:**
 - Always set tight, physically meaningful bounds — SQP is fragile without them.
 - Scale variables to ~ unit magnitude (use `x_scaled = (x - x_low) / (x_up - x_low)` if needed).
+- Choose units that give an objective of about 1 to 10,000 (power in kW or MW, not W or GW), because the KKT tolerance is absolute.
+- Check `isConverged()` and `getMaxConstraintViolation()` before using the answer. In 3.32.0 and older, a large objective could return the infeasible start point.
 - For ≤ 20 decision variables FD gradients are fine; provide analytical when available.
 - If SQP fails to converge, escalate to Particle Swarm to find a good starting point, then re-run SQP from there.
 
