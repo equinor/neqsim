@@ -3,6 +3,7 @@ package neqsim.process.mechanicaldesign;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -1016,20 +1017,20 @@ public class SystemMechanicalDesign implements java.io.Serializable {
   public String generateJsonSummary() {
     StringBuilder sb = new StringBuilder();
     sb.append("{\n");
-    sb.append(String.format("  \"processName\": \"%s\",\n", processSystem.getName()));
-    sb.append(String.format("  \"totalWeight\": %.1f,\n", totalWeight));
-    sb.append(String.format("  \"totalVolume\": %.1f,\n", totalVolume));
-    sb.append(String.format("  \"totalPlotSpace\": %.1f,\n", totalPlotSpace));
-    sb.append(String.format("  \"equipmentCount\": %d,\n", numberOfModules));
-    sb.append(String.format("  \"powerRequired\": %.1f,\n", totalPowerRequired));
-    sb.append(String.format("  \"powerRecovered\": %.1f,\n", totalPowerRecovered));
-    sb.append(String.format("  \"heatingDuty\": %.1f,\n", totalHeatingDuty));
-    sb.append(String.format("  \"coolingDuty\": %.1f,\n", totalCoolingDuty));
+    sb.append(String.format(Locale.ROOT, "  \"processName\": \"%s\",\n", processSystem.getName()));
+    sb.append(String.format(Locale.ROOT, "  \"totalWeight\": %.1f,\n", totalWeight));
+    sb.append(String.format(Locale.ROOT, "  \"totalVolume\": %.1f,\n", totalVolume));
+    sb.append(String.format(Locale.ROOT, "  \"totalPlotSpace\": %.1f,\n", totalPlotSpace));
+    sb.append(String.format(Locale.ROOT, "  \"equipmentCount\": %d,\n", numberOfModules));
+    sb.append(String.format(Locale.ROOT, "  \"powerRequired\": %.1f,\n", totalPowerRequired));
+    sb.append(String.format(Locale.ROOT, "  \"powerRecovered\": %.1f,\n", totalPowerRecovered));
+    sb.append(String.format(Locale.ROOT, "  \"heatingDuty\": %.1f,\n", totalHeatingDuty));
+    sb.append(String.format(Locale.ROOT, "  \"coolingDuty\": %.1f,\n", totalCoolingDuty));
 
     sb.append("  \"weightByType\": {\n");
     int i = 0;
     for (Map.Entry<String, Double> entry : weightByEquipmentType.entrySet()) {
-      sb.append(String.format("    \"%s\": %.1f", entry.getKey(), entry.getValue()));
+      sb.append(String.format(Locale.ROOT, "    \"%s\": %.1f", entry.getKey(), entry.getValue()));
       sb.append((++i < weightByEquipmentType.size()) ? ",\n" : "\n");
     }
     sb.append("  },\n");
@@ -1037,7 +1038,7 @@ public class SystemMechanicalDesign implements java.io.Serializable {
     sb.append("  \"weightByDiscipline\": {\n");
     i = 0;
     for (Map.Entry<String, Double> entry : weightByDiscipline.entrySet()) {
-      sb.append(String.format("    \"%s\": %.1f", entry.getKey(), entry.getValue()));
+      sb.append(String.format(Locale.ROOT, "    \"%s\": %.1f", entry.getKey(), entry.getValue()));
       sb.append((++i < weightByDiscipline.size()) ? ",\n" : "\n");
     }
     sb.append("  }\n");

@@ -7,6 +7,7 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -675,9 +676,9 @@ public class SubrModlExporter implements Serializable {
    */
   private String formatValue(double value) {
     if (value == Math.floor(value) && value < 1e10) {
-      return String.format("%.0f", value);
+      return String.format(Locale.ROOT, "%.0f", value);
     } else {
-      return String.format("%.6g", value);
+      return String.format(Locale.ROOT, "%.6g", value);
     }
   }
 
