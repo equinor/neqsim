@@ -28,8 +28,8 @@ public class ProbitModel implements Serializable {
   private final double n;
 
   /**
-   * Construct a probit model with constants Y = a + b · ln(D). The toxic concentration exponent is used when
-   * converting a constant exposure to a dose. Use 1 for hazards that supply a dose directly.
+   * Construct a probit model with constants Y = a + b · ln(D). The toxic concentration exponent is used when converting
+   * a constant exposure to a dose. Use 1 for hazards that supply a dose directly.
    *
    * @param a probit intercept
    * @param b probit slope
