@@ -144,7 +144,7 @@ public class NeqSimTools {
           + "hydrateTP (hydrate equilibrium T at given P)") String flashType,
       @ToolArg(required = false, description = "PH: number in J/mol or {value, unit} (J/mol, J/kg, kJ/kg, J)") String enthalpy,
       @ToolArg(required = false, description = "PS: number in J/molK or {value, unit} (J/molK, J/kgK, kJ/kgK, J/K)") String entropy,
-      @ToolArg(required = false, description = "TV: number in m3/mol or {value, unit} (m3/mol, m3, L, cm3)") String volume) {
+      @ToolArg(required = false, description = "TV: real volume (mass / density) as number in m3/mol or {value, unit} (m3/mol, m3, L, cm3)") String volume) {
     String policyBlocked = enforceToolAccess("runFlash");
     if (policyBlocked != null) {
       return policyBlocked;

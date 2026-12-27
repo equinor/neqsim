@@ -1,7 +1,7 @@
 ---
 name: neqsim-capability-map
 description: "Structured inventory of NeqSim's capabilities by engineering discipline. USE WHEN: checking what NeqSim can do, planning implementations, assessing gaps for engineering tasks, or routing work to the right agent. Covers thermodynamics, process equipment, PVT, standards, mechanical design, flow assurance, safety, and economics."
-last_verified: "2026-12-25"
+last_verified: "2026-12-27"
 ---
 
 # NeqSim Capability Map
@@ -114,7 +114,7 @@ and campaign #3153 completion gates.
 | TP flash | `ops.TPflash()` | Standard pressure-temperature |
 | PH flash | `ops.PHflash()` | Pressure-enthalpy |
 | PS flash | `ops.PSflash()` | Pressure-entropy |
-| TV flash | `ops.TVflash()` | Temperature-volume |
+| TV flash | `ops.TVflash()`, `ops.TVflashCorrectedVolume()` | Temperature-volume, without and with volume correction |
 | UV flash | `ops.UVflash()` | Internal energy-volume |
 | Dew point P | `ops.dewPointPressureFlash()` | At given T |
 | Dew point T | `ops.dewPointTemperatureFlash()` | At given P |

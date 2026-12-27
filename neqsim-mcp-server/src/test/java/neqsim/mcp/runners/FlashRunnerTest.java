@@ -452,6 +452,43 @@ class FlashRunnerTest {
   }
 
   /**
+   * The volume from the density in a TP reply gives the pressure of that reply back.
+   *
+   * @param model thermodynamic model
+   * @param components components as JSON
+   * @param molarMass molar mass in kg/mol
+   */
+  @ParameterizedTest
+  @CsvSource(delimiter = ';', value = {"SRK;{\"propane\":1.0};0.0440962", "SRK;{\"CO2\":1.0};0.04401",
+      "CPA;{\"water\":1.0};0.018015", "SRK;{\"n-pentane\":0.5,\"n-heptane\":0.5};0.0861765"})
+  void tvFlashUsesTheVolumeOfTheReportedDensity(String model, String components, double molarMass) {
+    String state = "{\"model\":\"" + model + "\",\"components\":" + components
+        + ",\"temperature\":{\"value\":25,\"unit\":\"C\"},\"pressure\":{\"value\":";
+    JsonObject first = JsonParser.parseString(FlashRunner.run(state + "100,\"unit\":\"bara\"},\"flashType\":\"TP\"}"))
+        .getAsJsonObject();
+    double density = first.getAsJsonObject("fluid").getAsJsonObject("properties").get("density_kgm3").getAsDouble();
+    JsonObject reply = JsonParser.parseString(FlashRunner.run(state + "20,\"unit\":\"bara\"},\"flashType\":\"TV\","
+        + "\"volume\":{\"value\":" + molarMass / density + ",\"unit\":\"m3/mol\"}}")).getAsJsonObject();
+    assertEquals("success", reply.get("status").getAsString(), reply::toString);
+    double pressure = reply.getAsJsonObject("fluid").getAsJsonObject("conditions").getAsJsonObject("overall")
+        .getAsJsonObject("pressure").get("value").getAsDouble();
+    assertEquals(100.0, pressure, 1.0);
+    assertTrue(reply.getAsJsonObject("flash").get("volumeBasis").getAsString().contains("density"));
+    assertFalse(first.getAsJsonObject("flash").has("volumeBasis"));
+  }
+
+  /** Boiling propane in a vessel has gas and liquid with the volume that was asked for. */
+  @Test
+  void tvFlashOfBoilingPropaneHasTwoPhases() {
+    JsonObject reply = JsonParser.parseString(FlashRunner.run("{\"model\":\"SRK\",\"flashType\":\"TV\","
+        + "\"components\":{\"propane\":1.0},\"temperature\":{\"value\":25,\"unit\":\"C\"},"
+        + "\"volume\":{\"value\":0.000440962,\"unit\":\"m3/mol\"}}")).getAsJsonObject();
+    assertEquals(2, reply.getAsJsonObject("flash").get("numberOfPhases").getAsInt(), reply::toString);
+    assertEquals(100.0, reply.getAsJsonObject("fluid").getAsJsonObject("properties").get("density_kgm3").getAsDouble(),
+        0.01);
+  }
+
+  /**
    * PC-SAFT without association warns for water, but not for hydrocarbons and CO2.
    */
   @Test

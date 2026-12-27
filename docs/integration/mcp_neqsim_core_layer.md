@@ -99,9 +99,9 @@ if (envelope.isSuccess()) {
 | `flashType` | string | `"TP"` | Flash algorithm |
 | `components` | object | — | Map of component name to mole fraction |
 | `mixingRule` | string | `"classic"` | Mixing rule name |
-| `enthalpy` | object | — | Required for PH flash: `{"value": number, "unit": "J/mol"\|"J/kg"\|"kJ/kg"\|"J"}`. A plain number is J/mol |
-| `entropy` | object | — | Required for PS flash: `{"value": number, "unit": "J/molK"\|"J/kgK"\|"kJ/kgK"\|"J/K"}`. A plain number is J/molK |
-| `volume` | object | — | Required for TV flash: `{"value": number, "unit": "m3/mol"}` |
+| `enthalpy` | object | — | Required for PH flash: `{"value": number, "unit": "J/mol"}` |
+| `entropy` | object | — | Required for PS flash: `{"value": number, "unit": "J/molK"}` |
+| `volume` | object | — | Required for TV flash: `{"value": number, "unit": "m3/mol"}`. The real volume: mass divided by the density in the reply |
 
 #### Supported Equations of State
 

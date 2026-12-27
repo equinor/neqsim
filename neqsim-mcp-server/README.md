@@ -1032,7 +1032,9 @@ For `PH`, `PS` or `TV`, keep the same starting inputs and add the corresponding
 top-level target: `enthalpy` (J/mol), `entropy` (J/molK) or `volume` (m3/mol).
 Pass a number in the default unit or an object such as
 `"volume": {"value": 0.28366408527, "unit": "L"}`. Litres specify total
-volume, not molar volume. Missing required targets return `MISSING_SPEC`.
+volume, not molar volume. For `TV`, the volume is the real one: mass divided by
+the density in the reply, so a volume from a `TP` reply gives its pressure back.
+`flash.volumeBasis` in the reply repeats this. Missing required targets return `MISSING_SPEC`.
 
 **LLM responds:** "The gas density is approximately 62.3 kg/m³ at 80 bara and 35°C
 (SRK equation of state, single gas phase, Z-factor = 0.88)."

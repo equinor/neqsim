@@ -18,15 +18,15 @@ class BatchRunnerTest {
   void tvBatchConvertsVolumesAndRejectsUnreachableTargets() {
     String input = "{\"model\":\"SRK\",\"flashType\":\"TV\",\"components\":{\"methane\":0.88,\"ethane\":0.06,"
         + "\"propane\":0.025,\"n-butane\":0.007,\"i-butane\":0.005,\"n-pentane\":0.002,\"nitrogen\":0.01,\"CO2\":0.011},"
-        + "\"cases\":[{\"temperature\":288.15,\"pressure\":30,\"volume\":0.00028366408527},"
-        + "{\"temperature\":288.15,\"pressure\":30,\"volume\":{\"value\":0.28366408527,\"unit\":\"L\"}},"
+        + "\"cases\":[{\"temperature\":288.15,\"pressure\":30,\"volume\":0.000282612107688},"
+        + "{\"temperature\":288.15,\"pressure\":30,\"volume\":{\"value\":0.282612107688,\"unit\":\"L\"}},"
         + "{\"temperature\":288.15,\"pressure\":30,\"volume\":1e-10}]}";
     JsonArray results = JsonParser.parseString(BatchRunner.run(input)).getAsJsonObject().getAsJsonArray("results");
     for (int i = 0; i < 2; i++) {
       JsonObject item = results.get(i).getAsJsonObject();
       assertEquals("success", item.get("status").getAsString(), item::toString);
-      assertEquals(65.92, item.getAsJsonObject("fluid").getAsJsonObject("properties").get("density_kgm3").getAsDouble(),
-          0.05);
+      assertEquals(65.92246,
+          item.getAsJsonObject("fluid").getAsJsonObject("properties").get("density_kgm3").getAsDouble(), 1.0e-4);
     }
     assertEquals("error", results.get(2).getAsJsonObject().get("status").getAsString());
   }

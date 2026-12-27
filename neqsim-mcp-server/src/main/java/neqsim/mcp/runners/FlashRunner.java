@@ -68,6 +68,9 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  */
 public class FlashRunner {
 
+  /** Tells which volume a TV flash uses, because the equation of state also has one without volume correction. */
+  private static final String TV_VOLUME_BASIS = "volume with volume correction: mass divided by the reported density";
+
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   private static final List<String> SUPPORTED_FLASH_TYPES = Collections
@@ -269,7 +272,7 @@ public class FlashRunner {
           return errorJson("MISSING_SPEC", "TV flash requires 'volume' specification",
               "Provide volume as {\"value\": 0.001, \"unit\": \"m3/mol\"} or a number");
         }
-        ops.TVflash(volumeSpec, volumeUnit);
+        ops.TVflashCorrectedVolume(volumeSpec, volumeUnit);
         break;
       case "dewPointT":
         ops.dewPointTemperatureFlash();
@@ -326,6 +329,9 @@ public class FlashRunner {
       meta.addProperty("flashType", flashType);
       meta.addProperty("numberOfPhases", fluid.getNumberOfPhases());
       meta.addProperty("multiPhaseCheck", fluid.doMultiPhaseCheck());
+      if ("TV".equals(flashType)) {
+        meta.addProperty("volumeBasis", TV_VOLUME_BASIS);
+      }
       JsonArray phaseNames = new JsonArray();
       for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
         phaseNames.add(fluid.getPhase(i).getPhaseTypeName());
@@ -915,7 +921,7 @@ public class FlashRunner {
         if (volumeSpec == null) {
           return typedError("MISSING_SPEC", "TV flash requires volume specification", "Set volume via setVolume()");
         }
-        ops.TVflash(volumeSpec.getValue(), volumeSpec.getUnit());
+        ops.TVflashCorrectedVolume(volumeSpec.getValue(), volumeSpec.getUnit());
         break;
       case "dewPointT":
         ops.dewPointTemperatureFlash();

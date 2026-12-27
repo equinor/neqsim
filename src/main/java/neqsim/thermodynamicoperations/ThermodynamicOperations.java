@@ -20,6 +20,7 @@ import neqsim.thermo.system.SystemProperties;
 import neqsim.thermo.system.SystemSAFTVRMie;
 import neqsim.thermo.system.SystemSoreideWhitson;
 import neqsim.thermo.system.SystemWaterIF97;
+import neqsim.thermodynamicoperations.flashops.CorrectedVolumeTVflash;
 import neqsim.thermodynamicoperations.flashops.WaterIF97Flash;
 import neqsim.thermodynamicoperations.flashops.CalcIonicComposition;
 import neqsim.thermodynamicoperations.flashops.CriticalPointFlash;
@@ -1059,12 +1060,37 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   /**
    * Solves for pressure at fixed temperature and volume.
    *
-   * @param Vspec positive volume
+   * <p>
+   * The volume is the one of the equation of state, {@link SystemInterface#getVolume()}, without volume correction. Use
+   * {@link #TVflashCorrectedVolume(double, String)} for a measured volume or a volume calculated from a density.
+   * </p>
+   *
+   * @param Vspec positive volume without volume correction
    * @param unit total volume in m3, L or cm3, or molar volume in m3/mol
    * @throws IllegalArgumentException for an invalid volume or unsupported unit
+   * @throws IllegalStateException if no state with the volume is found. A state with another volume is never returned.
    */
   public void TVflash(double Vspec, String unit) {
     TVflash(flashVolume(Vspec, unit));
+  }
+
+  /**
+   * Solves for pressure at fixed temperature and real volume.
+   *
+   * <p>
+   * The volume includes the volume correction, so it belongs to the density from {@code getDensity("kg/m3")}. A volume
+   * calculated from the density after a TP flash gives the pressure of that flash back. For a gas the difference from
+   * {@link #TVflash(double, String)} is small, but for a liquid it can be more than 100 bar.
+   * </p>
+   *
+   * @param volume positive volume with volume correction
+   * @param unit total volume in m3, L or cm3, or molar volume in m3/mol
+   * @throws IllegalArgumentException for an invalid volume or unsupported unit
+   * @throws IllegalStateException if no state with the volume is found
+   */
+  public void TVflashCorrectedVolume(double volume, String unit) {
+    operation = new CorrectedVolumeTVflash(system, flashVolume(volume, unit));
+    getOperation().run();
   }
 
   /**
@@ -1105,7 +1131,9 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   /**
    * TVflash.
    *
-   * @param Vspec total volume in internal units (100000 per cubic metre)
+   * @param Vspec total volume without volume correction in internal units (100000 per cubic metre)
+   * @throws IllegalArgumentException if the volume is not finite and positive
+   * @throws IllegalStateException if no state with the volume is found
    */
   public void TVflash(double Vspec) {
     operation = new TVflash(system, Vspec);

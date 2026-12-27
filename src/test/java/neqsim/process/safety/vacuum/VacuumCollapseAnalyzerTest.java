@@ -102,4 +102,36 @@ public class VacuumCollapseAnalyzerTest {
 
     assertThrows(IllegalArgumentException.class, () -> new VacuumCollapseAnalyzer(gas, 0.0));
   }
+
+  /** Propane gas condenses little by little while the vessel cools. It does not turn into only liquid at once. */
+  @Test
+  void coolingPropaneCondensesGradually() {
+    SystemInterface propane = new SystemSrkEos(300.15, 6.0);
+    propane.addComponent("propane", 1.0);
+    propane.setMixingRule("classic");
+    VacuumCollapseResult result = new VacuumCollapseAnalyzer(propane, 50.0).setInitialConditions(6.0, "bara", 27.0, "C")
+        .setColdEndTemperature(-16.0, "C").setCoolingSteps(40).analyze();
+
+    List<CoolingPoint> curve = result.getCoolingCurve();
+    assertEquals(41, curve.size());
+    for (int i = 1; i < curve.size(); i++) {
+      double change = curve.get(i - 1).vaporMoleFraction - curve.get(i).vaporMoleFraction;
+      assertTrue(change >= -1.0e-9 && change < 0.05, "gas fraction changes by " + change + " in step " + i);
+      assertTrue(curve.get(i).pressureBara < curve.get(i - 1).pressureBara);
+    }
+    // CoolProp (Lemmon equation of state for propane) gives 0.52 for the same mass and volume.
+    assertEquals(0.52, curve.get(40).vaporMoleFraction, 0.02);
+  }
+
+  /** With SRK the vapour pressure of n-pentane at 17 C is 0.496 bara, which is below a rating of 0.5 bara. */
+  @Test
+  void coolingPentaneExceedsHalfBarRating() {
+    SystemInterface pentane = new SystemSrkEos(333.15, 1.5);
+    pentane.addComponent("n-pentane", 1.0);
+    pentane.setMixingRule("classic");
+    VacuumCollapseResult result = new VacuumCollapseAnalyzer(pentane, 50.0).setInitialConditions(1.5, "bara", 60.0, "C")
+        .setColdEndTemperature(17.0, "C").setExternalPressureRating(0.5, "bara").analyze();
+    assertEquals(0.4958, result.getMinimumPressureBara(), 0.0005);
+    assertEquals(VacuumVerdict.VACUUM_EXCEEDS_RATING, result.getVerdict());
+  }
 }

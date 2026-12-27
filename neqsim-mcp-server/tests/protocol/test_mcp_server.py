@@ -729,7 +729,7 @@ def test_flash_targets():
     for kind, key, value, unit, expected in [
         ("PH", "enthalpy", -1113.6352579027716, "J/mol", -8.042),
         ("PS", "entropy", get_phase_prop(reference, "gas", "entropy"), "J/molK", -36.329),
-        ("TV", "volume", 0.00028366408527, "m3/mol", 70.0),
+        ("TV", "volume", 0.000282612107688, "m3/mol", 70.0),
     ]:
         check(f"{key} optional", key not in schema.get("required", []))
         check(f"{key} shapes", {"number", "object"} <= set(schema["properties"][key]["type"]))
