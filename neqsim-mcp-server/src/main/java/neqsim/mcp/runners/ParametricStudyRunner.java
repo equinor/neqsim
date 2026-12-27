@@ -531,8 +531,8 @@ public class ParametricStudyRunner {
   }
 
   /**
-   * Joins post-sweep capacity and mass-balance evidence without changing the original capacity ranking. Multiple
-   * units can share a tag, including a tag equal to another unit's fallback name.
+   * Joins post-sweep capacity and mass-balance evidence without changing the original capacity ranking. Multiple units
+   * can share a tag, including a tag equal to another unit's fallback name.
    *
    * @param result case response
    * @param snapshot capacity snapshot from this solved case
