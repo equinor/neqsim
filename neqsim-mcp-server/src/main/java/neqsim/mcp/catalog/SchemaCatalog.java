@@ -1241,9 +1241,8 @@ public final class SchemaCatalog {
     ecpaCondition.put("required", Arrays.asList("model"));
     ecpaCondition.put("properties", Collections.singletonMap("model", Collections.singletonMap("const", "ECPA")));
     ecpaAnalysis.put("if", ecpaCondition);
-    ecpaAnalysis.put("then",
-        Collections.singletonMap("properties", Collections.singletonMap("analysis",
-            Collections.singletonMap("const", "hydrateRiskMap"))));
+    ecpaAnalysis.put("then", Collections.singletonMap("properties",
+        Collections.singletonMap("analysis", Collections.singletonMap("const", "hydrateRiskMap"))));
     schema.put("allOf", Arrays.asList(boundaryAnalysis, ecpaAnalysis));
 
     return GSON.toJson(schema);

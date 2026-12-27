@@ -71,8 +71,8 @@ final class ElectrolyteFlash {
       }
       if (amount > 0) {
         if (isMolecularSalt(entry.getKey())) {
-          throw new IllegalArgumentException("ECPA requires explicit charge-balanced ions instead of "
-              + entry.getKey() + " (for NaCl, use equal amounts of Na+ and Cl-)");
+          throw new IllegalArgumentException("ECPA requires explicit charge-balanced ions instead of " + entry.getKey()
+              + " (for NaCl, use equal amounts of Na+ and Cl-)");
         }
         fluid.addComponent(entry.getKey(), amount);
       }

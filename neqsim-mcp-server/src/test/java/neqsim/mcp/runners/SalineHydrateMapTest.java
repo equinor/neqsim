@@ -75,15 +75,16 @@ class SalineHydrateMapTest {
       JsonObject data = result.getAsJsonObject("data");
       assertTrue(data.get("model").getAsString().contains("Electrolyte"));
       assertEquals(10, data.get("mixingRule").getAsInt());
-      double temperature = data.getAsJsonArray("profile").get(0).getAsJsonObject()
-          .get("hydrateTemperature_C").getAsDouble();
+      double temperature = data.getAsJsonArray("profile").get(0).getAsJsonObject().get("hydrateTemperature_C")
+          .getAsDouble();
       assertTrue(temperature < previous, "Hydrate trend at salt wt% " + dose);
       previous = temperature;
       if (dose == 0 || dose == 10 || dose == 20) {
         JsonObject flash = flash(request);
         assertEquals("success", flash.get("status").getAsString(), flash.toString());
-        assertEquals(flash.getAsJsonObject("fluid").getAsJsonObject("conditions").get("temperature_K").getAsDouble()
-            - 273.15, temperature, 0.05, "API parity at salt wt% " + dose);
+        assertEquals(
+            flash.getAsJsonObject("fluid").getAsJsonObject("conditions").get("temperature_K").getAsDouble() - 273.15,
+            temperature, 0.05, "API parity at salt wt% " + dose);
       }
     }
   }
@@ -109,8 +110,9 @@ class SalineHydrateMapTest {
       if (dose == 0 || dose == 10 || dose == 20) {
         JsonObject flash = flash(request);
         assertEquals("success", flash.get("status").getAsString(), flash.toString());
-        assertEquals(flash.getAsJsonObject("fluid").getAsJsonObject("conditions").get("temperature_K").getAsDouble()
-            - 273.15, temperature, 0.05, "Natural gas API parity at salt wt% " + dose);
+        assertEquals(
+            flash.getAsJsonObject("fluid").getAsJsonObject("conditions").get("temperature_K").getAsDouble() - 273.15,
+            temperature, 0.05, "Natural gas API parity at salt wt% " + dose);
       }
     }
   }
