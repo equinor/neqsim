@@ -104,7 +104,7 @@ cd neqsim-mcp-server
 ..\mvnw.cmd package -DskipTests "-Dmaven.javadoc.skip=true"
 ```
 
-Output: `target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar` (uber-jar)
+Output: `target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar` (uber-jar)
 
 ### Step 3: Verify
 
@@ -112,7 +112,7 @@ Output: `target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar` (uber-jar)
 
 ```bash
 echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1.0.0"}}}' \
-  | java -jar target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar 2>/dev/null
+  | java -jar target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar 2>/dev/null
 ```
 
 Expected: a JSON-RPC response with `serverInfo.name: "neqsim"` and tool capabilities.
@@ -133,7 +133,7 @@ Add to `.vscode/mcp.json` in your workspace:
       "command": "java",
       "args": [
         "-jar",
-        "${workspaceFolder}/neqsim-mcp-server/target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar"
+        "${workspaceFolder}/neqsim-mcp-server/target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar"
       ]
     }
   }
@@ -161,7 +161,7 @@ Edit the config file:
       "command": "java",
       "args": [
         "-jar",
-        "/absolute/path/to/neqsim-mcp-server/target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar"
+        "/absolute/path/to/neqsim-mcp-server/target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar"
       ]
     }
   }
@@ -175,7 +175,7 @@ Restart Claude Desktop to activate.
 Any client supporting MCP STDIO transport can connect:
 
 ```bash
-java -jar /path/to/neqsim-mcp-server-4.0.0-alpha.1-runner.jar
+java -jar /path/to/neqsim-mcp-server-4.0.0-alpha.2-runner.jar
 ```
 
 ### MCP Inspector (Development)
@@ -183,7 +183,7 @@ java -jar /path/to/neqsim-mcp-server-4.0.0-alpha.1-runner.jar
 For interactive testing with Node.js:
 
 ```bash
-npx @modelcontextprotocol/inspector java -jar target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar
+npx @modelcontextprotocol/inspector java -jar target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar
 ```
 
 ---
@@ -1062,7 +1062,7 @@ with DNV line design and SURF cost is not part of the server yet.
 
 ### LLM Doesn't See the Tools
 
-1. Ensure the JAR is built: check `target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar` exists
+1. Ensure the JAR is built: check `target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar` exists
 2. Verify `.vscode/mcp.json` (or equivalent config) points to the correct jar path
 3. Restart VS Code / Claude Desktop after configuration changes
 4. Open a **new** chat session — existing sessions don't see newly added MCP servers
