@@ -1,3 +1,8 @@
+---
+title: Maxwell-Stefan pair diffusion and fluxes
+description: "Phase-specific pair diffusivities, Maxwell-Stefan fluxes, dilute ions and porous transport."
+---
+
 # Maxwell-Stefan pair transport
 
 Use the phase's initialized PhysicalProperties object. Choose one assignment below.
@@ -47,7 +52,62 @@ zero for a component without partners. They cannot replace a coupled flux solve.
   The model evaluates D0 exp(-Q/RT). Include a matrix or vacancy explicitly
   if the site model requires one and impose its flux constraint separately.
   Tracer data alone do not establish pair exchange or adsorption friction.
-  This does not implement pore-wall Knudsen transport or lattice site balances.
+  See the separate flux closures below for wall and site constraints.
 
 The tests check analytical limits and synthetic inputs. No material-specific
 calibration or end-to-end film validation is implied.
+
+## From pairs to molar flux
+
+Initialize the system at level 3, bind the selected model to phase properties and recalculate transport at
+the same state. For a binary mixture use the following example with gradients in inverse metres.
+
+```java
+double[] gradient = {0.1, -0.1};
+double[] flux = MaxwellStefanFlux.fluid(phase, gradient, true);
+```
+
+The solver evaluates the reduced EOS thermodynamic factor with the last species dependent.
+It solves sum_j (x_j J_i - x_i J_j)/Dij = -c (Gamma grad x)_i at fixed T and pressure.
+The last row enforces sum M_i J_i = 0 for true or sum J_i = 0 for false. Both outputs are in mol/(m² s).
+Calculate a separate vector for each spatial direction. This opt-in solver leaves existing film integrations unchanged.
+
+* For predictiveDarken, supply the full directional table D[i][j] for tracer i in solvent j, including pure
+  self diffusion on the diagonal. Each composition update evaluates 1/Di = sum_j xj/D[i][j] before Darken
+  mixing. See Liu, equations 4.12–4.14. Supply new data for new temperature or pressure.
+* DiluteIonTransport.flux uses aqueous limiting diffusivities from
+  [Table VI](https://pmc.ncbi.nlm.nih.gov/articles/PMC4654740/) for Na+, K+, Cl- and Br- at 298.15 K.
+  The ideal dilute solvent-frame approximation eliminates the migration field by requiring zero net current.
+  Concentrated brines require additional ion friction and activity data.
+* MaxwellStefanFlux.lattice includes a vacancy component and conserves total sites.
+  For surface, use fractions normalized over adsorbates, chemical potential gradients weighted by these
+  fractions and loading-dependent exchange and matrix diffusivities on this basis. The caller supplies
+  the adsorption isotherm or chemical potentials. See [Krishna (1990)](https://www.sciencedirect.com/science/article/pii/000925099087055W).
+* porousGas adds Knudsen wall friction D_K = (2r/3) sqrt(8RT/(pi M)) to ideal gas pair friction at constant
+  pressure, then scales flux by porosity/tortuosity. Do not pre-scale the pair matrix. Pressure-driven
+  viscous flow, pore-size distributions and simultaneous surface transport require separate treatment.
+
+## Binary entropy scaling and high-pressure screening
+
+The experimental entropyScaled method is a two-parameter modified Rosenfeld fit.
+For s = -Sres(T,V)/(nR) = ln Z - Sres(T,P)/(nR), it evaluates
+D = exp(a + b s) sqrt(RT/M) / (rho_N s²)^(1/3), using molecular number density and the harmonic mean
+molar mass. Use an initialized EOS with consistent residual entropy and strictly positive s.
+This simplified fit is distinct from the [full mixture entropy scaling framework](https://arxiv.org/abs/2409.17615).
+
+Screening case from [CH4 in CO2, Table 1](https://doi.org/10.1038/s41598-019-44687-1).
+Use SystemSrkEos with classic mixing, one mole CO2 and 1e-8 mol methane, init(0) then init(3), phase 0.
+Fit ln(D_measured / D_scale) against s by ordinary least squares at 125 bar using temperatures
+317.85, 323.25, 328.25, 333.15, 338.15 and 343.15 K. Here D_scale is the above expression with a=b=0.
+The fitted a=-2.48613 and b=0.524175 are illustrative only. The measurements are Taylor dispersion Fick
+values from a finite injection. Using them as tracer proxies introduces uncertainty near the Widom line.
+The comparison uses the local NeqSim 3.29.0 EOS runtime with current transport code.
+
+| Held-out 90 bar, K | Measured Fick | Dense gas | Entropy fit |
+|---:|---:|---:|---:|
+| 313.45 | 2.40 | 4.67 | 2.59 |
+| 317.85 | 2.19 | 6.75 | 2.87 |
+| 323.25 | 2.02 | 8.60 | 3.15 |
+
+All entries are in 1e-8 m²/s. Both methods miss the decreasing trend. The final two states fall below
+the fitted entropy range. Neither correlation is qualified for design in this region.
