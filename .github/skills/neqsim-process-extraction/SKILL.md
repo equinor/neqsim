@@ -1381,9 +1381,11 @@ from individual equipment.
 | `AdsorptionDehydrationlModule` | Adsorption dehydration with multiple beds | `"gasStreamToAdsorber"` | `"gasStreamFromAdsorber"` |
 | `DPCUModule` | Dew Point Control Unit (expander + column) | `"feed stream"` | `"gas exit stream"`, `"oil exit stream"` |
 | `PropaneCoolingModule` | Single-stage propane refrigeration loop (legacy; for a multi-level plant bound to the chillers use the `RefrigerationSystem` equipment, `neqsim-utility-design`) | `"refrigerant"` | `"refrigerant"` |
-| `MEGReclaimerModule` | MEG reclamation | `"streamToReclaimer"` | `"streamToWaterRemoval"` |
+| `MEGReclaimerModule` | Vacuum evaporation screen for pre-desalted MEG | `"streamToReclaimer"` | `"streamToWaterRemoval"` |
 | `MixerGasProcessingModule` | Gas processing with glycol injection | `"feed stream"`, `"glycol feed stream"` | `"gas exit stream"`, `"oil exit stream"` |
 | `WellFluidModule` | Well fluid characterization & separation | `"feed stream"` | single outlet |
+
+The MEG reclaimer screen heats a pre-desalted feed to a single vapour phase at its specified vacuum pressure. `getDuty()` reports watts. The model rejects salt-bearing feeds and does not calculate salt removal, waste enthalpy or recirculation sizing.
 
 **Pattern — module as equipment in ProcessSystem:**
 
