@@ -624,12 +624,28 @@ The transient network modes make ownership of flow and pressure explicit:
 
 | Equipment | Mode | Use |
 |-----------|------|-----|
-| `Compressor` | `MAP_FLOW_SOLVER` (default) | The compressor map solves the upstream flow, preserving historical behavior. |
+| `Compressor` | `MAP_FLOW_SOLVER` (default) | The map solves upstream flow and checks the returned point before updating the streams. |
 | `Compressor` | `QUASI_STEADY` | Upstream dynamic equipment owns flow; the map evaluates discharge pressure, head, and power algebraically. |
 | `Splitter` | `DOWNSTREAM_DEMAND` (default) | Pressure-driven downstream branches calculate flow and the splitter aggregates their demand. |
 | `Splitter` | `PRESCRIBED_SPLIT` | The current inlet flow is distributed from configured split factors or branch flow rates. |
 | `Cooler` | dynamic temperature control disabled (default) | Historical specified-temperature behavior is retained. |
 | `Cooler` | configured dynamic temperature control | A bounded utility-valve/NTU model applies actuator and process thermal lags. |
+
+For a non-empty compressor step, `MAP_FLOW_SOLVER` evaluates the current
+outlet minus inlet specific enthalpy. It checks that the candidate flow lies
+within the digitized flow range when the chart provides that range. The flow
+and map head must be finite and positive, and the fractional efficiency must
+lie in (0, 1]. Dividing the map head by the efficiency must reproduce the
+specific work within 1e-6 in the chart's head unit (kJ/kg or metres).
+An extrapolated flow can meet this residual even with a negative head and
+efficiency. The range and physical checks therefore apply independently.
+
+The compressor throws `IllegalStateException` for a rejected point before
+writing the candidate flow to either stream or advancing its clock.
+Inspect the suction and discharge states, speed and applicable map before
+retrying. This check does not solve a separate pressure boundary condition,
+locate every possible root or simulate surge. Use `QUASI_STEADY` only when
+upstream equipment sets the flow.
 
 The dynamic cooler advances its actuator and thermal state once per physical
 timestep. Repeated evaluations with the same non-null calculation UUID reuse

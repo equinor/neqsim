@@ -109,7 +109,7 @@ public class Compressor extends TwoPortEquipment
    * Calculation strategy used when the compressor participates in a dynamic process.
    */
   public enum TransientCalculationMode {
-    /** Preserve the historical behavior where the compressor map solves the upstream flow. */
+    /** Solve upstream flow on the compressor map and reject off-map or unconverged trial flows. */
     MAP_FLOW_SOLVER,
     /** Preserve the upstream flow and evaluate the compressor map algebraically at each time step. */
     QUASI_STEADY
@@ -3063,12 +3063,14 @@ public class Compressor extends TwoPortEquipment
         throw new IllegalStateException("Compressor '" + getName()
             + "' requires a speed map for MAP_FLOW_SOLVER. Supply compressorChart curves or select transientCalculationMode QUASI_STEADY.");
       }
-      double actualFlowRateNew = getCompressorChart().getFlow(head, getSpeed(), guessFlow);
-      if (actualFlowRateNew < 0.0 || Double.isNaN(actualFlowRateNew)) {
-        logger.error("actual flow rate is negative or NaN and would lead to failure of calculation: actual flow rate "
-            + actualFlowRateNew + ", using previous flow rate: " + guessFlow);
-        actualFlowRateNew = guessFlow > 0.0 ? guessFlow : 1.0; // Use previous flow or fallback
+      if (!Double.isFinite(head) || head <= 0.0 || !Double.isFinite(getSpeed()) || getSpeed() <= 0.0) {
+        throw new IllegalStateException("Compressor '" + getName()
+            + "' MAP_FLOW_SOLVER requires positive finite specific work and speed.");
       }
+      boolean headInMeters = "meter".equals(compressorChart.getHeadUnit());
+      double chartWork = headInMeters ? head * 1000.0 / 9.81 : head;
+      double actualFlowRateNew = compressorChart.getFlow(chartWork, getSpeed(), guessFlow);
+      double efficiency = checkedTransientEfficiency(actualFlowRateNew, chartWork);
 
       // Store state for next iteration
       previousActualFlow = actualFlowRateNew;
@@ -3089,8 +3091,10 @@ public class Compressor extends TwoPortEquipment
       thermoSystem = outStream.getThermoSystem().clone();
       thermoSystem.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
 
-      setPolytropicEfficiency(compressorChart.getPolytropicEfficiency(inStream.getFlowRate("m3/hr"), speed) / 100.0);
-      polytropicFluidHead = head * polytropicEfficiency;
+      setPolytropicEfficiency(efficiency);
+      polytropicFluidHead = head * efficiency;
+      polytropicHeadMeter = polytropicFluidHead * 1000.0 / 9.81;
+      polytropicHead = headInMeters ? polytropicHeadMeter : polytropicFluidHead;
       dH = polytropicFluidHead * 1000.0 * thermoSystem.getMolarMass() / getPolytropicEfficiency()
           * inStream.getThermoSystem().getTotalNumberOfMoles();
       setCalculationIdentifier(id);
@@ -3098,6 +3102,36 @@ public class Compressor extends TwoPortEquipment
         increaseTime(dt);
       }
     }
+  }
+
+  /**
+   * Validate the inverse map result before changing either stream or saving the next initial guess. A small residual
+   * alone can represent an extrapolated root, including one where both head and efficiency are negative.
+   *
+   * @param flow candidate inlet volume rate in m3/h
+   * @param chartWork required enthalpy rise expressed in the chart's head unit
+   * @return polytropic efficiency as a fraction
+   * @throws IllegalStateException if the inverse result cannot be accepted
+   */
+  private double checkedTransientEfficiency(double flow, double chartWork) {
+    String context = "Compressor '" + getName() + "' MAP_FLOW_SOLVER at " + getSpeed() + " rpm, " + flow + " m3/h: ";
+    if (!Double.isFinite(flow) || flow <= 0.0) {
+      throw new IllegalStateException(context + "expected a positive finite flow");
+    }
+    String status = compressorChart.getFlowRangeStatus(flow, getSpeed());
+    if ("EXTRAPOLATED_LOW_FLOW".equals(status) || "EXTRAPOLATED_HIGH_FLOW".equals(status)) {
+      throw new IllegalStateException(context + status + " outside the digitized flow range");
+    }
+    double efficiency = compressorChart.getPolytropicEfficiency(flow, getSpeed()) / 100.0;
+    double mapHead = compressorChart.getPolytropicHead(flow, getSpeed());
+    if (!(efficiency > 0.0 && efficiency <= 1.0) || !Double.isFinite(mapHead) || mapHead <= 0.0) {
+      throw new IllegalStateException(context + "invalid map head " + mapHead + " or efficiency " + efficiency);
+    }
+    double residual = mapHead / efficiency - chartWork;
+    if (!Double.isFinite(residual) || Math.abs(residual) > 1.0e-6) {
+      throw new IllegalStateException(context + "specific work residual " + residual + " " + compressorChart.getHeadUnit());
+    }
+    return efficiency;
   }
 
   /**
