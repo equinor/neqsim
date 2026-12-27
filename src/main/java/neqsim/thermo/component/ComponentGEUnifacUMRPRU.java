@@ -23,6 +23,8 @@ public class ComponentGEUnifacUMRPRU extends ComponentGEUnifac {
 
   /** One more than the highest subgroup column (sub1..sub140) in the UMR-PRU group-assignment tables. */
   int numberOfUnifacSubGroups = 141;
+  // The four matrices depend on temperature only. A new temperature creates new matrices instead of changing the old
+  // ones, so copies of the component can keep using them without copying.
   double[][] aij = null;
   double[][] aijdT = null;
   double[][] aijdTdT = null;
@@ -104,6 +106,27 @@ public class ComponentGEUnifacUMRPRU extends ComponentGEUnifac {
   }
 
   /**
+   * Copies the component with its own groups and sums over groups.
+   *
+   * <p>
+   * The matrices for the current temperature are shared, because they are replaced and never changed.
+   * </p>
+   *
+   * @return independent copy of the component
+   */
+  @Override
+  public ComponentGEUnifacUMRPRU clone() {
+    ComponentGEUnifacUMRPRU copy = (ComponentGEUnifacUMRPRU) super.clone();
+    copy.sum2Comp = copyVector(sum2Comp);
+    copy.sum2Mix = copyVector(sum2Mix);
+    copy.sum2CompdT = copyVector(sum2CompdT);
+    copy.sum2CompdTdT = copyVector(sum2CompdTdT);
+    copy.sum2MixdT = copyVector(sum2MixdT);
+    copy.sum2MixdTdT = copyVector(sum2MixdTdT);
+    return copy;
+  }
+
+  /**
    * Replace the UNIFAC group assignment with the row for this component in an override table, when such a row exists.
    *
    * <p>
@@ -176,9 +199,8 @@ public class ComponentGEUnifacUMRPRU extends ComponentGEUnifac {
    * @param phase a {@link neqsim.thermo.phase.PhaseInterface} object
    */
   public void calcTempExpaij(PhaseInterface phase) {
+    double[][] boltzmannFactors = new double[getNumberOfUNIFACgroups()][getNumberOfUNIFACgroups()];
     if (tempExpaij == null) {
-      tempExpaij = new double[getNumberOfUNIFACgroups()][getNumberOfUNIFACgroups()];
-
       sum2Comp = new double[getNumberOfUNIFACgroups()];
       sum2Mix = new double[getNumberOfUNIFACgroups()];
 
@@ -190,10 +212,11 @@ public class ComponentGEUnifacUMRPRU extends ComponentGEUnifac {
     }
     for (int i = 0; i < getNumberOfUNIFACgroups(); i++) {
       for (int j = 0; j < getNumberOfUNIFACgroups(); j++) {
-        tempExpaij[i][j] = Math.exp(-1.0 / phase.getTemperature()
+        boltzmannFactors[i][j] = Math.exp(-1.0 / phase.getTemperature()
             * getaij(getUnifacGroup(i).getGroupIndex(), getUnifacGroup(j).getGroupIndex()));
       }
     }
+    tempExpaij = boltzmannFactors;
   }
 
   /**
@@ -501,14 +524,13 @@ public class ComponentGEUnifacUMRPRU extends ComponentGEUnifac {
    * @param phase a {@link neqsim.thermo.phase.PhaseInterface} object
    */
   public void calcUnifacGroupParams(PhaseInterface phase) {
-    if (aij == null) {
-      aij = new double[getNumberOfUNIFACgroups()][getNumberOfUNIFACgroups()];
-    }
+    double[][] interactions = new double[getNumberOfUNIFACgroups()][getNumberOfUNIFACgroups()];
     for (int i = 0; i < getNumberOfUNIFACgroups(); i++) {
       for (int j = 0; j < getNumberOfUNIFACgroups(); j++) {
-        aij[i][j] = calcaij(phase, i, j);
+        interactions[i][j] = calcaij(phase, i, j);
       }
     }
+    aij = interactions;
   }
 
   /**
@@ -517,16 +539,16 @@ public class ComponentGEUnifacUMRPRU extends ComponentGEUnifac {
    * @param phase a {@link neqsim.thermo.phase.PhaseInterface} object
    */
   public void calcUnifacGroupParamsdT(PhaseInterface phase) {
-    if (aijdT == null) {
-      aijdT = new double[getNumberOfUNIFACgroups()][getNumberOfUNIFACgroups()];
-      aijdTdT = new double[getNumberOfUNIFACgroups()][getNumberOfUNIFACgroups()];
-    }
+    double[][] firstDerivatives = new double[getNumberOfUNIFACgroups()][getNumberOfUNIFACgroups()];
+    double[][] secondDerivatives = new double[getNumberOfUNIFACgroups()][getNumberOfUNIFACgroups()];
     for (int i = 0; i < getNumberOfUNIFACgroups(); i++) {
       for (int j = 0; j < getNumberOfUNIFACgroups(); j++) {
-        aijdT[i][j] = calcaijdT(phase, i, j);
-        aijdTdT[i][j] = calcaijdTdT(phase, i, j);
+        firstDerivatives[i][j] = calcaijdT(phase, i, j);
+        secondDerivatives[i][j] = calcaijdTdT(phase, i, j);
       }
     }
+    aijdT = firstDerivatives;
+    aijdTdT = secondDerivatives;
   }
 
   /**
