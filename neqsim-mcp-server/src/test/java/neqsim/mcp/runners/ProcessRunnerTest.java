@@ -21,6 +21,57 @@ import neqsim.mcp.catalog.ExampleCatalog;
  */
 class ProcessRunnerTest {
 
+  /** The fuel feed is matched to the consumed fuel port for this particular driver and compressor load. */
+  private static final String DRIVER_TRAIN = """
+      {"fluid":{"model":"SRK","temperature":303.15,"pressure":30.0,"mixingRule":"classic",
+      "components":{"methane":0.95,"ethane":0.05}},"process":[
+      {"type":"Stream","name":"feed","properties":{"flowRate":[20000,"kg/hr"]}},
+      {"type":"Stream","name":"fuel","properties":{"flowRate":[285.97,"kg/hr"]}},
+      {"type":"Compressor","name":"K1","inlet":"feed","properties":{"outletPressure":60.0,"isentropicEfficiency":0.75}},
+      {"type":"GasTurbineUnit","name":"GT1","inlet":"fuel","catalogModel":"TAURUS_60","compressors":["K1"]}]}
+      """;
+
+  @Test
+  void gasTurbineDrivesCompressorAndSurvivesReplay() {
+    JsonObject response = JsonParser.parseString(ProcessRunner.validateAndRun(DRIVER_TRAIN)).getAsJsonObject();
+    assertEquals("success", response.get("status").getAsString(), response.toString());
+    assertEquals("passed", response.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    JsonObject report = response.getAsJsonObject("report");
+    JsonObject gt = report.getAsJsonObject("GT1");
+    double demand = report.getAsJsonObject("K1").get("power").getAsDouble() * 1000;
+    assertTrue(demand > 790000 && demand < 810000);
+    assertEquals(demand, gt.get("demandedPowerW").getAsDouble(), 1e-5);
+    assertEquals(5700000, gt.get("availablePowerW").getAsDouble(), 1e-5);
+    assertEquals(demand / 5700000, gt.get("loadFraction").getAsDouble(), 1e-9);
+    assertFalse(gt.get("overloaded").getAsBoolean());
+    String replay = ProcessRunner.validateAndRun(response.get("processDefinition").toString());
+    JsonObject rerun = JsonParser.parseString(replay).getAsJsonObject().getAsJsonObject("report");
+    assertEquals(demand, rerun.getAsJsonObject("GT1").get("demandedPowerW").getAsDouble(), 1.0);
+  }
+
+  @Test
+  void turbineConfigurationIsSpecificToTheDriverAndRequiresFuel() {
+    JsonObject train = JsonParser.parseString(DRIVER_TRAIN).getAsJsonObject();
+    JsonObject gt = train.getAsJsonArray("process").get(3).getAsJsonObject();
+    gt.add("shaft", JsonParser.parseString("""
+        {"ratedRpm":3000,"minRpm":1800,"maxRpm":3300,"inertiaKgM2":30,"droop":0.04,"strokeRatePerS":0.5}
+        """));
+    assertTrue(
+        JsonParser.parseString(Validator.validate(train.toString())).getAsJsonObject().get("valid").getAsBoolean());
+    gt.remove("shaft");
+    gt.remove("inlet");
+    assertTrue(ProcessRunner.validateAndRun(train.toString()).contains("MISSING_TURBINE_FUEL"));
+    gt.addProperty("inlet", "fuel");
+    gt.addProperty("type", "Compressor");
+    assertTrue(Validator.validate(train.toString()).contains("MISPLACED_UNIT_PARAMETERS"));
+    gt.addProperty("type", "GasTurbineUnit");
+    JsonObject nested = new JsonObject();
+    nested.add("catalogModel", gt.remove("catalogModel"));
+    nested.add("compressors", gt.remove("compressors"));
+    gt.add("properties", nested);
+    assertTrue(Validator.validate(train.toString()).contains("MISPLACED_TURBINE_CONFIGURATION"));
+  }
+
   /**
    * Exercises the same validation and execution paths as the MCP tools, including a JSON export round trip.
    */
