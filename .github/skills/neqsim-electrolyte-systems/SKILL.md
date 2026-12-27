@@ -1,7 +1,7 @@
 ---
 name: neqsim-electrolyte-systems
 description: "Electrolyte and brine chemistry guidance for NeqSim. USE WHEN: modeling produced water, scale prediction, CO2/H2S in aqueous systems, MEG/DEG injection, hydrate inhibitor dosing, or any system with ions, salts, or electrolytes. Covers SystemElectrolyteCPAstatoil setup, ion components, scale risk assessment, and brine handling patterns."
-last_verified: "2026-12-26"
+last_verified: "2026-12-27"
 ---
 
 # Electrolyte Systems Guide
@@ -491,7 +491,8 @@ to high pressure or multicomponent natural gas. Do not change default coefficien
 1. **Charge balance**: Total positive charges must equal total negative charges
 2. **Mixing rule is model-specific**: CPA requires numeric `10`; `SystemPitzer` uses `"classic"`
 3. **Ion names are case-sensitive**: `"Na+"` not `"na+"` or `"NA+"`
-4. **Multi-phase check**: Always enable for electrolyte systems (`setMultiPhaseCheck(true)`)
+4. **Multi-phase check**: Always enable for electrolyte systems (`setMultiPhaseCheck(true)`). Releases up to 3.32.0 can
+   lose all ions in the second flash of a gas-free brine; there, switch it off for such a brine and check the ion moles
 5. **Temperature limits**: Electrolyte models may have narrower valid T range than HC models
 6. **Convergence**: Electrolyte flashes can be slow — be patient or reduce component count. A slowdown of 10x or more
    that appears for one gas mixture only is usually a data error, not the solver: bisect by component, then print
