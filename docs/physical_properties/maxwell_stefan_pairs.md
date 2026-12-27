@@ -3,8 +3,6 @@ title: Maxwell-Stefan pair diffusion and fluxes
 description: "Phase-specific pair diffusivities, Maxwell-Stefan fluxes, dilute ions and porous transport."
 ---
 
-# Maxwell-Stefan pair transport
-
 Use the phase's initialized PhysicalProperties object. Choose one assignment below.
 Each factory calculates the matrix immediately. After state changes, initialize
 the EOS and recalculate transport. Rebuild the model if component order changes.
@@ -75,6 +73,10 @@ Calculate a separate vector for each spatial direction. This opt-in solver leave
 * For predictiveDarken, supply the full directional table D[i][j] for tracer i in solvent j, including pure
   self diffusion on the diagonal. Each composition update evaluates 1/Di = sum_j xj/D[i][j] before Darken
   mixing. See Liu, equations 4.12–4.14. Supply new data for new temperature or pressure.
+* WaterDiffusionData.at298K("methane") returns the directional tracer coefficient in pure water.
+  The catalog covers CO2, hydrogen, methane, nitrogen and oxygen from
+  [Cussler, Table 3.7A](https://wwwdisc.chimica.unipd.it/diego.frezzato/pubblica/STAm/Cap6.pdf#page=38)
+  and the four ions below. It does not supply the reverse solvent direction.
 * DiluteIonTransport.flux uses aqueous limiting diffusivities from
   [Table VI](https://pmc.ncbi.nlm.nih.gov/articles/PMC4654740/) for Na+, K+, Cl- and Br- at 298.15 K.
   The ideal dilute solvent-frame approximation eliminates the migration field by requiring zero net current.
