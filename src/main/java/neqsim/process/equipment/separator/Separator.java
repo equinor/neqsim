@@ -159,8 +159,8 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   }
 
   /**
-   * Initializes separator inventory for transient calculations. A gas-only flash fills the vessel with gas.
-   * An explicit positive liquid level is reported and discarded if there is no liquid phase to supply it.
+   * Initializes separator inventory for transient calculations. A gas-only flash fills the vessel with gas. An explicit
+   * positive liquid level is reported and discarded if there is no liquid phase to supply it.
    */
   public void initializeTransientCalculation() {
     requireNoTransientAqueousTracers();
@@ -240,9 +240,9 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   }
 
   /**
-   * Exposes zero liquid level before instrumentation samples a solved gas-only vessel. This optional preparation
-   * leaves explicit levels and initialized inventories untouched. The standard separator also checks the available
-   * phases at transient initialization, independently of this call.
+   * Exposes zero liquid level before instrumentation samples a solved gas-only vessel. This optional preparation leaves
+   * explicit levels and initialized inventories untouched. The standard separator also checks the available phases at
+   * transient initialization, independently of this call.
    */
   public void prepareDryGasStartup() {
     if (!isInitTransient && !operatingLevelSpecified && hasGasOnlyStartupBasis()) {
