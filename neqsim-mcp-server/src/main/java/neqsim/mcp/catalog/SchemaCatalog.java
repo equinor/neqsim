@@ -1951,8 +1951,12 @@ public final class SchemaCatalog {
     events.put("items", objectProp(
         "time_seconds, unit, action close or property percentValveOpening with value and optional rampSeconds"));
     properties.put("events", events);
-    properties.put("boundarySchedule", objectProp(
-        "Feed stream name in stream, increasing time_seconds starting at zero, and matching pressure_bara and/or massFlow_kg_h arrays. A flow is only used when no valve follows the feed; a valve decides the flow from the pressures. The reply gives actualMassFlow_kg_h. Linear interpolation sampled at integration boundaries."));
+    Map<String, Object> boundarySchedule = objectProp(
+        "Feed stream name in stream, increasing time_seconds starting at zero, and matching pressure_bara and/or massFlow_kg_h arrays. A list with one object {stream, time_seconds, massFlow_kg_h} for each point is also read. A flow is only used when no valve follows the feed; a valve decides the flow from the pressures. The reply gives actualMassFlow_kg_h. Linear interpolation sampled at integration boundaries.");
+    boundarySchedule.put("type", Arrays.asList("object", "array"));
+    properties.put("boundarySchedule", boundarySchedule);
+    properties.put("antiSurgeSystems", typedArraySchema(
+        "Same block as in runProcess. The equipment names are checked, but the block does not act in the transient and gives a warning. For surge protection add a controlPhilosophy loop with measurement surgeMargin to processJson."));
     properties.put("duration_seconds", numberProp("Total dynamic simulation duration (seconds)"));
     properties.put("timeStep_seconds", numberProp("Time step (seconds)"));
 

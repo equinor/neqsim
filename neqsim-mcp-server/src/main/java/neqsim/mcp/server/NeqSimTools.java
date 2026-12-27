@@ -1429,8 +1429,14 @@ public class NeqSimTools {
   public String runDynamic(@ToolArg(description = "JSON specification with: 'processJson' (standard process "
       + "definition or a modelId returned by manageModel), 'duration_seconds' "
       + "(simulation length), 'timeStep_seconds' (step size, default 1.0), and optional "
-      + "'tuning' ({pressure: {kp, ti}, "
-      + "level: {kp, ti}, flow: {kp, ti}, temperature: {kp, ti}}).") String dynamicJson) {
+      + "'tuning' ({pressure: {kp, ti}, level: {kp, ti}, flow: {kp, ti}, temperature: {kp, ti}}), "
+      + "'boundarySchedule' (feed disturbance, one object with lists of equal length: {stream: 'feed', "
+      + "time_seconds: [0, 120], massFlow_kg_h: [60000, 30000]} and/or pressure_bara; a list of points is also read), "
+      + "'events' (list of valve commands: [{time_seconds: 30, unit: 'XV', action: 'close'}, {time_seconds: 20, "
+      + "unit: 'PCV', property: 'percentValveOpening', value: 0, rampSeconds: 5}]) and 'dynamicPreparation' "
+      + "({autoSize, proposeControls, ...}). Put controlPhilosophy and highPressureTrip inside processJson. "
+      + "antiSurgeSystems does not act in a dynamic run; add a controlPhilosophy loop with measurement surgeMargin "
+      + "for surge protection. A field that is not read gives a warning.") String dynamicJson) {
     String policyBlocked = enforceToolAccess("runDynamic");
     if (policyBlocked != null) {
       return policyBlocked;

@@ -901,6 +901,12 @@ the flow from its opening and the pressures, so a scheduled flow has no effect t
 `data.boundarySchedule.actualMassFlow_kg_h` gives the flow in each step, and the reply
 has a warning when it differs more than 1% from the schedule.
 
+The schedule can also be a list with one object for each point, for example
+`[{"stream": "Feed", "time_seconds": 0, "massFlow_kg_h": 60000}, {"time_seconds": 120, "massFlow_kg_h": 30000}]`.
+Every point must give the same quantities. A block with a wrong JSON shape stops the run before the
+steady-state solve with `INPUT_ERROR`, the field name and the right shape. A field that `runDynamic`
+does not read gives a warning, and the quality gate becomes `warning`.
+
 Without `controlPhilosophy`, pressure and level controllers are added on the separator
 outlet valves. A valve without `percentValveOpening`, Cv or Kv is then sized for 50%
 opening at the steady flow, so that the controller can act both ways. `data.controllers`
@@ -935,6 +941,11 @@ this loop opens the recycle valve when suction flow approaches the surge curve.
   "kp": 30, "ti_seconds": 5, "minOutput": 0, "maxOutput": 100
 }
 ```
+
+Use this loop also when the model has `antiSurgeSystems`. That block checks the equipment names and
+the design in the steady state, but it does not move a valve in `runDynamic`. The reply then has
+`data.antiSurgeSystems.appliedInTransient: false`, the binding result of the steady state, and a warning
+for each compressor without an automatic `surgeMargin` loop.
 
 | Measurement | Source | Setpoint unit |
 | --- | --- | --- |

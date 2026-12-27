@@ -179,6 +179,12 @@ until their equipment references can be area-qualified. Native controllers alrea
 Automatic transmitter/controller instrumentation and tool-level event histories remain available for single-area
 requests. These limitations are returned as explicit warnings; they are never silently ignored.
 
+A `runDynamic` block with a wrong JSON shape returns `INPUT_ERROR` before the solve, with the field name in `message`
+and the right shape in `remediation`. `boundarySchedule` is one object with parallel lists or a list of points. A field
+that is not read adds a warning and sets the quality gate to `warning`. `antiSurgeSystems` is bound in the steady state
+only: `data.antiSurgeSystems.appliedInTransient` is false, and there is a warning for each compressor without an
+automatic `surgeMargin` loop in `controlPhilosophy`.
+
 ## Experimental Tools
 
 Functional but interfaces may evolve between minor versions. Includes
