@@ -228,6 +228,13 @@ thermal conductivities, heat capacities, compressibility factors, and compositio
 
 **Supported EOS models:** `SRK`, `PR`, `CPA`, `GERG2008`, `PCSAFT`, `UMRPRU`, `ECPA`
 
+For `runFlowAssurance` with `analysis: "hydrateRiskMap"`, use `model: "ECPA"` to account for dissolved
+salt on the same molar basis as the wet feed. Supply both counterions (for NaCl, equal moles of
+`Na+` and `Cl-`), not molecular salt names; rule 10 is selected by default. Other flow-assurance
+analyses do not accept ECPA through this adapter. Non-electrolyte model requests with dissolved
+salt species carry an applicability warning rather than a passed quality gate. No automatic salt
+dissociation, reactive speciation or validation outside the model's qualified domain is implied.
+
 `PCSAFT` has no association term, so `runFlash` and `getPropertyTable` give a warning
 for water, alcohols, glycols and amines. A component without PC-SAFT parameters gives
 an error in `runFlash`. In `getPropertyTable` its points are left out, and the warning

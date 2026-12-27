@@ -1145,7 +1145,8 @@ public final class SchemaCatalog {
     schema.put("type", "object");
 
     Map<String, Object> properties = new LinkedHashMap<String, Object>();
-    properties.put("model", enumProp("Thermodynamic model", Arrays.asList("SRK", "PR", "CPA", "PCSAFT")));
+    properties.put("model", enumProp("Thermodynamic model (ECPA for hydrateRiskMap only, with explicit ions)",
+        Arrays.asList("SRK", "PR", "CPA", "ECPA", "PCSAFT")));
     properties.put("analysis",
         enumProp("Analysis type",
             Arrays.asList("hydrateRiskMap", "hydrateDose", "waxAppearance", "asphalteneStability", "CO2Corrosion",
@@ -1235,7 +1236,15 @@ public final class SchemaCatalog {
     modelProperty.put("model", modelConstant);
     requirements.put("properties", modelProperty);
     boundaryAnalysis.put("then", requirements);
-    schema.put("allOf", Arrays.asList(boundaryAnalysis));
+    Map<String, Object> ecpaAnalysis = new LinkedHashMap<String, Object>();
+    Map<String, Object> ecpaCondition = new LinkedHashMap<String, Object>();
+    ecpaCondition.put("required", Arrays.asList("model"));
+    ecpaCondition.put("properties", Collections.singletonMap("model", Collections.singletonMap("const", "ECPA")));
+    ecpaAnalysis.put("if", ecpaCondition);
+    ecpaAnalysis.put("then",
+        Collections.singletonMap("properties", Collections.singletonMap("analysis",
+            Collections.singletonMap("const", "hydrateRiskMap"))));
+    schema.put("allOf", Arrays.asList(boundaryAnalysis, ecpaAnalysis));
 
     return GSON.toJson(schema);
   }
