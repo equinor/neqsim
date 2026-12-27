@@ -219,51 +219,63 @@ rollback and replay mechanics; it is not an accuracy or validation claim for any
 
 **Package:** `neqsim.process.util.uncertainty`
 
-Propagates measurement uncertainties through thermodynamic calculations.
+Finds how uncertain the results of a process model are when its inputs are uncertain.
 
 ### UncertaintyAnalyzer
 
+An input is the address of a variable that can be set, such as `feed.pressure` or `comp.isentropicEfficiency`
+(see `ProcessSystem.getAutomation()`). A measuring device can not be an input, because it only shows a value.
+An output is the name of a measuring device, or an address.
+
+Uncertainties are **absolute standard deviations**: 1.0 with the unit `bara` is 1 bar, not 1 %.
+
 ```java
+import neqsim.process.util.uncertainty.SensitivityMatrix;
 import neqsim.process.util.uncertainty.UncertaintyAnalyzer;
 import neqsim.process.util.uncertainty.UncertaintyResult;
 
-// Create analyzer for a process system
-ProcessSystem process = new ProcessSystem();
-// ... configure process ...
-
+// Process with a stream "feed", a compressor "comp" and a TemperatureTransmitter "TT-out" on the compressor outlet
 UncertaintyAnalyzer analyzer = new UncertaintyAnalyzer(process);
+analyzer.addInputUncertainty("feed.pressure", 1.0, "bara");
+analyzer.addInputUncertainty("feed.temperature", 2.0, "C");
+analyzer.addOutputVariable("TT-out");
+analyzer.addOutputVariable("comp.power");
 
-// Define input uncertainties (relative)
-analyzer.setInputUncertainty("inlet_pressure", 0.01);      // 1%
-analyzer.setInputUncertainty("inlet_temperature", 0.005);  // 0.5%
-analyzer.setInputUncertainty("inlet_flowrate", 0.02);      // 2%
-
-// Perform analytical (linear) uncertainty propagation
+// Linear propagation: two runs per input
 UncertaintyResult result = analyzer.analyzeAnalytical();
+double outletTemperature = result.getUncertainty("TT-out").getMean();
+double standardDeviation = result.getUncertainty("TT-out").getStandardDeviation();
 
-// Get output uncertainties
-Map<String, Double> outputUncertainties = result.getOutputUncertainties();
-
-// Get sensitivity matrix
-SensitivityMatrix sensMatrix = result.getSensitivityMatrix();
-double dP_dT = sensMatrix.getSensitivity("outlet_pressure", "inlet_temperature");
+// Change of the outlet temperature in K per bar inlet pressure
+SensitivityMatrix sensitivities = result.getSensitivityMatrix();
+double kelvinPerBar = sensitivities.getSensitivity("TT-out", "feed.pressure");
 ```
+
+For a compressor from 30 to 90 bara with 90 % methane and 10 % ethane at 30 °C and an isentropic efficiency of 0.75
+(SRK), this gives 409.1 K with a standard deviation of 4.07 K, and -3.33 K per bar.
+
+The analysis works on a copy, so the given process keeps its inputs and results. It stops with an error when an input or
+output does not exist, when the process calculates the input itself, or when the base case does not converge.
 
 ### Monte Carlo Analysis
 
-For nonlinear systems, use Monte Carlo:
+For nonlinear systems, use Monte Carlo. The inputs can be normal, uniform, triangular or lognormal.
 
 ```java
-// Configure Monte Carlo
-analyzer.setMonteCarloSamples(10000);
+UncertaintyAnalyzer.InputUncertainty efficiency = new UncertaintyAnalyzer.InputUncertainty(
+    "comp.isentropicEfficiency", 0.02, UncertaintyAnalyzer.InputUncertainty.DistributionType.TRIANGULAR);
+analyzer.addInputUncertainty(efficiency);
+analyzer.setRandomSeed(1L); // gives the same samples each time
 
-// Run Monte Carlo uncertainty propagation
-UncertaintyResult mcResult = analyzer.analyzeMonteCarlo(1000);
-
-// Get percentiles
-double p05 = mcResult.getPercentile("outlet_pressure", 0.05);
-double p95 = mcResult.getPercentile("outlet_pressure", 0.95);
+UncertaintyResult monteCarlo = analyzer.analyzeMonteCarlo(1000);
+double lower95 = monteCarlo.getUncertainty("TT-out").getLower95();
+double upper95 = monteCarlo.getUncertainty("TT-out").getUpper95();
+int failedSamples = monteCarlo.getFailedSamples();
 ```
+
+The 95 % limits are the mean plus and minus 1.96 standard deviations. They are not percentiles of the samples. Samples
+where the process fails or does not converge are left out. Check `getFailedSamples()`: with many failures the result is
+too narrow.
 
 ### SensitivityMatrix
 
@@ -281,11 +293,9 @@ for (String input : inputNames) {
     }
 }
 
-// Propagate input variances to output variances
-Map<String, Double> inputVariances = new HashMap<>();
-inputVariances.put("pressure", 0.01);
-inputVariances.put("temperature", 0.0025);
-Map<String, Double> outputVariances = matrix.propagateUncertainty(inputVariances);
+// Propagate standard deviations of the inputs, in the order of inputNames, to the outputs
+double[] inputStandardDeviations = {0.1, 0.05};
+double[] outputStandardDeviations = matrix.propagateUncertainty(inputStandardDeviations);
 ```
 
 ---
