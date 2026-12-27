@@ -107,6 +107,9 @@ equation, which adds an uncertainty of a few percent.
 | 90 to 95 % hydrogen in methane | 25 to 150 °C | -7 to -10 % |
 | 75 % hydrogen in nitrogen | 25 to 400 °C | -7 to -10 % |
 | Ethane | 25 °C | +16 % |
+| Helium, 1 to 100 bara | 20 °C | up to 3 % |
+| Helium, 20 bara | -73 to 427 °C | up to 2 % |
+| Para-hydrogen, 20 bara | -73 to 427 °C | -11 to -17 % |
 
 A warning is logged if a method gives a negative conductivity. The value is then replaced with 1e-5 W/(m·K).
 
@@ -134,7 +137,7 @@ The Chung method (1988) is a corresponding states correlation based on kinetic t
 $$\lambda_0 = \frac{7.452 \eta_0 \Psi}{M}$$
 
 where:
-- $\eta_0$ is the dilute gas viscosity
+- $\eta_0$ is the dilute gas viscosity from `DiluteGasViscosity`: the Chung equation, and the KTA correlation for helium
 - $\Psi$ is a correction factor
 - $M$ is molar mass
 

@@ -250,6 +250,25 @@ counts as a liquid when its molar volume is below the mole-weighted sum of the S
 critical volumes. This keeps viscosity on the same branch as
 [PFCT conductivity](thermal_conductivity_models#pfct-pedersen) near boiling.
 
+**Light and very hot gases.** Corresponding states scale helium at 20 °C to methane at more
+than 10,000 K, and hydrogen at 150 °C to 2,430 K. The methane polynomial falls above about
+1,500 K and becomes negative. From 1,500 K to 2,000 K for methane, both variants therefore
+change gradually to the dilute viscosity of the gas itself (`DiluteGasViscosity`), and keep
+the effect of pressure from the methane equation. Pure gases use the Chung equation, helium
+uses the KTA correlation, and mixtures use the rule of Wilke. Natural gas does not reach the limit.
+
+Difference from CoolProp with the default method:
+
+| Gas | Pressure | Temperature | Difference |
+|---|---|---|---|
+| Helium | 20 bara | -73 to 427 °C | up to 2 % |
+| Helium | 20 bara | -193 °C | -9 % |
+| Helium | 1,000 bara | 20 °C | -5 % |
+| Hydrogen | 20 bara | 20 °C | -8 % |
+| Hydrogen | 20 bara | 150 to 427 °C | -4 to -6 % |
+
+A warning is logged if a method gives a negative viscosity. The value is then replaced with 1e-5 Pa·s.
+
 PFCT, PFCT-Mod86 and PFCT-Heavy-Oil clones keep independent mutable methane
 reference fluids. This includes the default gas/oil transport models on cloned
 process streams, so parallel branches can evaluate viscosity at different

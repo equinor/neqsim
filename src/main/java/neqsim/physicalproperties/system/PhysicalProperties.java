@@ -544,11 +544,12 @@ public abstract class PhysicalProperties implements Cloneable, ThermodynamicCons
     try {
       density = densityCalc.calcDensity();
       viscosity = viscosityCalc.calcViscosity();
+      warnIfNegativeViscosity(viscosity);
       kinematicViscosity = this.calcKinematicViscosity();
       diffusivityCalc.calcDiffusionCoefficients(binaryDiffusionCoefficientMethod, multicomponentDiffusionMethod);
       // diffusivityCalc.calcEffectiveDiffusionCoefficients();
       conductivity = conductivityCalc.calcConductivity();
-      warnIfNegative(conductivity);
+      warnIfNegativeConductivity(conductivity);
     } catch (Exception ex) {
       // Log the error but do not retry to avoid infinite recursion.
       // Previous code called phase.resetPhysicalProperties() and phase.initPhysicalProperties()
@@ -572,11 +573,12 @@ public abstract class PhysicalProperties implements Cloneable, ThermodynamicCons
     case DYNAMIC_VISCOSITY:
       viscosityCalc.setPhase(this);
       viscosity = viscosityCalc.calcViscosity();
+      warnIfNegativeViscosity(viscosity);
       break;
     case THERMAL_CONDUCTIVITY:
       conductivityCalc.setPhase(this);
       conductivity = conductivityCalc.calcConductivity();
-      warnIfNegative(conductivity);
+      warnIfNegativeConductivity(conductivity);
       break;
     // case DIFFUSIVITY:
     // diffusivityCalc.setPhase(this);
@@ -633,11 +635,23 @@ public abstract class PhysicalProperties implements Cloneable, ThermodynamicCons
   }
 
   /**
+   * Logs a warning when the viscosity model gives a negative value, which {@link #getViscosity()} replaces.
+   *
+   * @param value calculated viscosity in Pa*s
+   */
+  private void warnIfNegativeViscosity(double value) {
+    if (value < 0.0) {
+      logger.warn("{} gives a negative viscosity at {} K and {} bara; 1e-5 Pa*s is used",
+          viscosityCalc.getClass().getSimpleName(), getPhase().getTemperature(), getPhase().getPressure());
+    }
+  }
+
+  /**
    * Logs a warning when the conductivity model gives a negative value, which {@link #getConductivity()} replaces.
    *
    * @param value calculated conductivity in W/(m*K)
    */
-  private void warnIfNegative(double value) {
+  private void warnIfNegativeConductivity(double value) {
     if (value < 0.0) {
       logger.warn("{} gives a negative thermal conductivity at {} K and {} bara; 1e-5 W/(m*K) is used",
           conductivityCalc.getClass().getSimpleName(), getPhase().getTemperature(), getPhase().getPressure());

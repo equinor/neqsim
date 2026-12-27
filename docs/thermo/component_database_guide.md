@@ -376,14 +376,34 @@ the neutral-component synchronization.
 
 | Column | Description | Unit | Model Usage |
 |--------|-------------|------|-------------|
-| `DIPOLEMOMENT` | Dipole moment | Debye | Polar corrections |
-| `VISCFACT` | Viscosity correction factor | - | Corresponding states |
+| `DIPOLEMOMENT` | Dipole moment | Debye | Polar term in the Chung and friction theory methods |
+| `VISCFACT` | Viscosity correction factor (Chung association factor, 0.076 for water) | - | Hydrogen bonding term in the same methods |
 | `LIQVISCMODEL` | Liquid viscosity model type | - | Model selection (1-4) |
 | `LIQVISC1-4` | Liquid viscosity parameters | - | Model 2 uses $A+B/T$ and model 3 uses $A+B/T+CT+DT^2$ for the natural log of viscosity in mPa·s, with $T$ in kelvin |
 | `LIQUIDCONDUCTIVITY1-3` | Liquid thermal conductivity | - | $k = A + BT + CT^2$ |
 | `PARACHOR` | Parachor | - | Surface tension: $\sigma^{1/4} = P[\rho_L - \rho_V]$ |
 | `PARACHOR_CPA` | Parachor for CPA model | - | CPA surface tension |
 | `criticalViscosity` | Critical viscosity | Pa·s | Transport correlations |
+
+**Zero in `DIPOLEMOMENT` means "not polar" or "no value known".** The polar term is
+$0.059\,\mu_r^4$ with $\mu_r = 131.3\,\mu / \sqrt{V_c T_c}$. For hydrocarbons with six or more carbon atoms it is
+below 0.3 % of the viscosity for a dipole moment up to 0.8 debye, so zero is safe for them. For a
+small molecule with a low critical temperature the term is large: with the 1.8 debye of water,
+helium got a thermal conductivity 1,100 times too high.
+
+Never copy these two values from another component. Up to 3.32.0, 161 rows held the dipole
+moment of water: helium, neon, para- and ortho-hydrogen, and hydrocarbons. They are now zero,
+except m-xylene (0.30), o-xylene (0.63) and 2-ethyltoluene (0.56), which use the values that the extended
+database has for them. `TransportParameterDatabaseTest` stops such copies. In the extended database, rows
+that hold both values of water are read as zero. Hydrogen and 74 other rows of non-associating
+components still have `VISCFACT` 0.076, which adds up to 8 % to these two methods.
+
+| Component | Column | Up to 3.32.0 | Now | Source |
+|---|---|---:|---:|---|
+| Helium | `CRITVOL` | 65.0 | 57.5 | CoolProp |
+| Neon | `CRITVOL` | 25.0 | 41.5 | CoolProp |
+| Neon | `ACSFACT` | -0.376 | -0.0355 | CoolProp. SRK gave 3.3 bara at the normal boiling point, now 1.0 bara |
+| Neon | `CPA` | 0 | 20.786 | 2.5 R for a monatomic gas. With zero, heating neon gas had no effect on the ideal-gas enthalpy |
 
 ### Equation of State Parameters
 
