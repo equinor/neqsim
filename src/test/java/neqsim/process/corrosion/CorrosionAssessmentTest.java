@@ -145,7 +145,10 @@ class CorrosionAssessmentTest {
         {"22Cr Duplex SS (UNS S31803)", "DUPLEX"}, {"Super 13Cr (UNS S41426)", "SUPER_13CR"},
         {"13Cr martensitic SS (UNS S41000)", "MARTENSITIC_13CR"}, {"SS316L", "AUSTENITIC"},
         {"Alloy C-276 (UNS N10276)", "NICKEL_ALLOY"}, {"API 5L X65", "CARBON_STEEL"}, {"13CrMo4-5", "CARBON_STEEL"},
-        {"25CrMo4", "CARBON_STEEL"}, {"2.25Cr-1Mo", "CARBON_STEEL"}};
+        {"25CrMo4", "CARBON_STEEL"}, {"16Mo3", "CARBON_STEEL"}, {"S13Cr", "SUPER_13CR"},
+        {"13CR SUPERMARTENSITIC", "SUPER_13CR"}, {"6Mo", "SUPER_AUSTENITIC_6MO"}, {"254 SMO", "SUPER_AUSTENITIC_6MO"},
+        {"Super austenitic 6Mo", "SUPER_AUSTENITIC_6MO"}, {"904L", "ALLOY_904L"}, {"Alloy 825", "ALLOY_825"},
+        {"Titanium Gr. 2", "TITANIUM"}, {"2.25Cr-1Mo", "CARBON_STEEL"}};
     for (String[] name : names) {
       assertEquals(name[1], SourServiceLimits.familyOf(name[0]).name(), name[0]);
     }

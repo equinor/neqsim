@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import neqsim.process.corrosion.SourServiceLimits.AlloyFamily;
 
 /**
  * Chloride stress corrosion cracking (Cl-SCC) assessment for austenitic and duplex stainless steels.
@@ -14,6 +15,13 @@ import com.google.gson.GsonBuilder;
  * <p>
  * Evaluates whether an alloy is susceptible to chloride-induced SCC based on temperature, chloride concentration, and
  * material type. Each alloy family has a defined temperature-chloride envelope beyond which SCC risk is unacceptable.
+ * </p>
+ *
+ * <p>
+ * With dissolved oxygen the limits for 22Cr and 25Cr duplex are at most 100 C and 110 C, and 6Mo has 120 C with and
+ * without oxygen. These are the safe limits for the worst conditions offshore in Drugli and Rogne, "Application limits
+ * for high alloy stainless steels with respect to chloride stress corrosion cracking". They were found for salt and air
+ * on the outside of equipment. Check the final selection against the project standard.
  * </p>
  *
  * <h2>Standards</h2>
@@ -51,6 +59,18 @@ public class ChlorideSCCAssessment implements Serializable {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1006L;
 
+  /** Highest temperature for 22Cr duplex with oxygen in C. */
+  private static final double MAX_DUPLEX_WITH_OXYGEN_C = 100.0;
+
+  /** Highest temperature for 25Cr super duplex with oxygen in C. */
+  private static final double MAX_SUPER_DUPLEX_WITH_OXYGEN_C = 110.0;
+
+  /** Highest temperature for 6Mo in C, found with oxygen and used also without it. */
+  private static final double MAX_6MO_C = 120.0;
+
+  /** Reduction of the limit for 304 and 316 type steels with oxygen in C. */
+  private static final double AUSTENITIC_OXYGEN_REDUCTION_C = 25.0;
+
   // ─── Input Parameters ───────────────────────────────────
 
   /** Temperature in degrees Celsius. */
@@ -75,6 +95,9 @@ public class ChlorideSCCAssessment implements Serializable {
 
   /** Whether SCC risk is acceptable. */
   private boolean sccAcceptable = true;
+
+  /** Whether the material has a limit here, or is known not to be susceptible. */
+  private boolean assessed = true;
 
   /** Risk level. */
   private String riskLevel = "";
@@ -126,7 +149,8 @@ public class ChlorideSCCAssessment implements Serializable {
   /**
    * Sets material type.
    *
-   * @param type material type (e.g., "316L", "304", "22Cr duplex", "25Cr super duplex", "Alloy 625")
+   * @param type material type (e.g., "316L", "13Cr", "Super 13Cr", "6Mo", "22Cr duplex", "25Cr super duplex", "Alloy
+   * 625", "Titanium")
    */
   public void setMaterialType(String type) {
     this.materialType = type;
@@ -163,54 +187,88 @@ public class ChlorideSCCAssessment implements Serializable {
 
   /**
    * Performs chloride SCC assessment.
+   *
+   * <p>
+   * The name gives the alloy family, and the family gives the highest temperature at the chloride content. A material
+   * without a limit here is not assessed: {@link #isAssessed()} is then false, the limits are NaN, and
+   * {@link #isSCCAcceptable()} is false, because nothing shows that the material is suitable.
+   * </p>
    */
   public void evaluate() {
     notes.clear();
+    assessed = true;
+    recommendedUpgrade = "";
+    AlloyFamily family = SourServiceLimits.familyOf(materialType);
 
-    String upperType = materialType.toUpperCase().trim();
-
-    if (isCarbonOrLowAlloySteel(upperType)) {
-      // Chloride SCC is a stainless-steel and nickel-alloy mechanism; carbon and low-alloy steels are not
-      // susceptible, so the austenitic limits must not be applied to them.
-      sccAcceptable = true;
-      riskLevel = "Not susceptible";
-      maxAllowableTemperatureC = Double.NaN;
-      maxAllowableChlorideMgL = Double.NaN;
-      temperatureMarginC = Double.NaN;
-      recommendedUpgrade = "";
-      notes.add("Carbon and low-alloy steels are not susceptible to chloride SCC; assess CO2 corrosion, sour cracking "
-          + "(ISO 15156-2) and pitting instead.");
-      evaluated = true;
-      return;
-    }
-
-    if (upperType.contains("625") || upperType.contains("C276") || upperType.contains("C-276")
-        || upperType.contains("INCONEL") || upperType.contains("HASTELLOY")) {
-      evaluateNickelAlloy();
-    } else if (upperType.contains("25CR") || upperType.contains("SUPER") || upperType.contains("2507")) {
-      evaluate25CrSuperDuplex();
-    } else if (upperType.contains("22CR") || upperType.contains("DUPLEX") || upperType.contains("2205")) {
-      evaluate22CrDuplex();
-    } else if (upperType.contains("13CR")) {
-      evaluate13Cr();
+    if (family == AlloyFamily.TITANIUM) {
+      setNotSusceptible("Titanium is resistant to chloride SCC in water. Crevice corrosion is possible above about "
+          + "80°C for unalloyed titanium and is not assessed here.");
+    } else if (SourServiceLimits.isKnownCarbonOrLowAlloySteel(materialType)) {
+      // Chloride SCC is a stainless-steel and nickel-alloy mechanism, so the austenitic limits must not be applied.
+      setNotSusceptible("Carbon and low-alloy steels are not susceptible to chloride SCC; assess CO2 corrosion, sour "
+          + "cracking (ISO 15156-2) and pitting instead.");
+    } else if (family == AlloyFamily.CARBON_STEEL) {
+      setNotAssessed("The material name \"" + materialType + "\" is not recognised.");
+    } else if (family == AlloyFamily.ALLOY_825 || family == AlloyFamily.ALLOY_904L) {
+      setNotAssessed("No verified chloride SCC limit is available here for " + materialType + ".");
     } else {
-      evaluateAustenitic();
+      assessAgainstLimit(family);
     }
-
-    temperatureMarginC = temperatureC - maxAllowableTemperatureC;
-    determineRisk();
-
-    if (oxygenPresent) {
-      notes.add("WARNING: Dissolved oxygen present — reduces SCC threshold temperature by "
-          + "approximately 20-30°C for austenitic grades.");
-      if (upperType.contains("316") || upperType.contains("304")) {
-        maxAllowableTemperatureC -= 25.0;
-        temperatureMarginC = temperatureC - maxAllowableTemperatureC;
-        determineRisk();
-      }
-    }
-
     evaluated = true;
+  }
+
+  /**
+   * Compares the temperature with the limit of an alloy family.
+   *
+   * @param family alloy family with a limit
+   */
+  private void assessAgainstLimit(AlloyFamily family) {
+    maxAllowableTemperatureC = maxTemperatureC(family, chlorideConcentrationMgL, oxygenPresent);
+    maxAllowableChlorideMgL = maxChlorideMgL(family);
+    temperatureMarginC = temperatureC - maxAllowableTemperatureC;
+    recommendedUpgrade = findUpgrade(family);
+    if (family == AlloyFamily.NICKEL_ALLOY) {
+      notes.add("Nickel alloys are essentially immune to chloride SCC.");
+    }
+    if (family == AlloyFamily.SUPER_13CR) {
+      notes.add("Super 13Cr uses the limits of 13Cr, because no chloride limit of its own is verified here.");
+    }
+    if (oxygenPresent) {
+      notes.add(oxygenNote(family));
+    }
+    determineRisk();
+  }
+
+  /**
+   * Sets the result for a material that does not get chloride SCC.
+   *
+   * @param reason explanation for the user
+   */
+  private void setNotSusceptible(String reason) {
+    sccAcceptable = true;
+    riskLevel = "Not susceptible";
+    clearLimits();
+    notes.add(reason);
+  }
+
+  /**
+   * Sets the result for a material that has no limit here. The limits of another steel are never used instead.
+   *
+   * @param reason explanation for the user
+   */
+  private void setNotAssessed(String reason) {
+    assessed = false;
+    sccAcceptable = false;
+    riskLevel = "Not assessed";
+    clearLimits();
+    notes.add(reason + " Chloride SCC is not assessed. Use the limits of ISO 21457, NORSOK M-001 or the supplier.");
+  }
+
+  /** Marks the limits as not available. */
+  private void clearLimits() {
+    maxAllowableTemperatureC = Double.NaN;
+    maxAllowableChlorideMgL = Double.NaN;
+    temperatureMarginC = Double.NaN;
   }
 
   /**
@@ -220,92 +278,137 @@ public class ChlorideSCCAssessment implements Serializable {
    * @return true for carbon and low-alloy steels
    */
   static boolean isCarbonOrLowAlloySteel(String upperType) {
-    if (upperType.contains("STAINLESS") || upperType.contains("DUPLEX") || upperType.matches(".*\\b(13|22|25)CR.*")) {
-      return false;
-    }
-    return upperType.contains("CARBON") || upperType.equals("CS") || upperType.startsWith("CS ")
-        || upperType.contains("LOW ALLOY") || upperType.contains("LOW-ALLOY") || upperType.contains("C-MN")
-        || upperType.contains("CMN") || upperType.contains("A106") || upperType.contains("A333")
-        || upperType.contains("API 5L") || upperType.contains("API5L")
-        || upperType.matches(".*\\bX(42|52|60|65|70|80)\\b.*");
+    return SourServiceLimits.isKnownCarbonOrLowAlloySteel(upperType);
   }
 
   /**
-   * Evaluates austenitic SS (304, 316L, 317L, etc.).
+   * Finds the highest temperature of an alloy family. The temperature falls in steps with the chloride content.
+   *
+   * @param family alloy family
+   * @param chlorideMgL chloride in mg/L
+   * @param oxygen true when the water has dissolved oxygen
+   * @return highest temperature in C, NaN when no limit is available here
    */
-  private void evaluateAustenitic() {
-    // NORSOK M-001 / MTI limits for 316L type
-    // Low Cl: safe up to ~60°C; very low Cl: up to 100°C
-    if (chlorideConcentrationMgL <= 50) {
-      maxAllowableTemperatureC = 100.0;
-    } else if (chlorideConcentrationMgL <= 200) {
-      maxAllowableTemperatureC = 80.0;
-    } else if (chlorideConcentrationMgL <= 1000) {
-      maxAllowableTemperatureC = 60.0;
-    } else if (chlorideConcentrationMgL <= 10000) {
-      maxAllowableTemperatureC = 50.0;
-    } else {
-      maxAllowableTemperatureC = 40.0;
+  private static double maxTemperatureC(AlloyFamily family, double chlorideMgL, boolean oxygen) {
+    switch (family) {
+    case NICKEL_ALLOY:
+      return 350.0;
+    case SUPER_AUSTENITIC_6MO:
+      return MAX_6MO_C;
+    case SUPER_DUPLEX:
+      double superDuplex = chlorideMgL <= 120000 ? 232.0 : 200.0;
+      return oxygen ? Math.min(superDuplex, MAX_SUPER_DUPLEX_WITH_OXYGEN_C) : superDuplex;
+    case DUPLEX:
+      // Per EFC 17 and NORSOK M-001
+      double duplex = chlorideMgL <= 50000 ? 232.0 : chlorideMgL <= 120000 ? 200.0 : 150.0;
+      return oxygen ? Math.min(duplex, MAX_DUPLEX_WITH_OXYGEN_C) : duplex;
+    case MARTENSITIC_13CR:
+    case SUPER_13CR:
+      return chlorideMgL <= 50000 ? 150.0 : chlorideMgL <= 100000 ? 120.0 : 90.0;
+    case AUSTENITIC:
+      return maxAusteniticTemperatureC(chlorideMgL) - (oxygen ? AUSTENITIC_OXYGEN_REDUCTION_C : 0.0);
+    default:
+      return Double.NaN;
     }
-
-    maxAllowableChlorideMgL = getMaxChlorideForAustenitic(temperatureC);
-    recommendedUpgrade = "22Cr duplex stainless steel";
   }
 
   /**
-   * Evaluates 13Cr martensitic.
+   * Finds the highest temperature of 304 and 316 type steels without oxygen (NORSOK M-001 / MTI).
+   *
+   * @param chlorideMgL chloride in mg/L
+   * @return highest temperature in C
    */
-  private void evaluate13Cr() {
-    if (chlorideConcentrationMgL <= 50000) {
-      maxAllowableTemperatureC = 150.0;
-    } else if (chlorideConcentrationMgL <= 100000) {
-      maxAllowableTemperatureC = 120.0;
-    } else {
-      maxAllowableTemperatureC = 90.0;
+  private static double maxAusteniticTemperatureC(double chlorideMgL) {
+    if (chlorideMgL <= 50) {
+      return 100.0;
+    } else if (chlorideMgL <= 200) {
+      return 80.0;
+    } else if (chlorideMgL <= 1000) {
+      return 60.0;
+    } else if (chlorideMgL <= 10000) {
+      return 50.0;
     }
-    maxAllowableChlorideMgL = getMaxChlorideFor13Cr(temperatureC);
-    recommendedUpgrade = "22Cr duplex stainless steel";
+    return 40.0;
   }
 
   /**
-   * Evaluates 22Cr duplex.
+   * Finds the highest chloride content at the present temperature.
+   *
+   * @param family alloy family with a limit
+   * @return chloride in mg/L, zero when the temperature is too high with oxygen at any chloride content
    */
-  private void evaluate22CrDuplex() {
-    // Per EFC 17 and NORSOK M-001
-    if (chlorideConcentrationMgL <= 50000) {
-      maxAllowableTemperatureC = 232.0;
-    } else if (chlorideConcentrationMgL <= 120000) {
-      maxAllowableTemperatureC = 200.0;
-    } else {
-      maxAllowableTemperatureC = 150.0;
+  private double maxChlorideMgL(AlloyFamily family) {
+    switch (family) {
+    case NICKEL_ALLOY:
+      return 300000;
+    case SUPER_AUSTENITIC_6MO:
+      return temperatureC < MAX_6MO_C ? 200000 : 0;
+    case SUPER_DUPLEX:
+      return oxygenPresent && temperatureC >= MAX_SUPER_DUPLEX_WITH_OXYGEN_C ? 0 : 200000;
+    case DUPLEX:
+      return oxygenPresent && temperatureC >= MAX_DUPLEX_WITH_OXYGEN_C ? 0 : getMaxChlorideFor22Cr(temperatureC);
+    case MARTENSITIC_13CR:
+    case SUPER_13CR:
+      return getMaxChlorideFor13Cr(temperatureC);
+    default:
+      return getMaxChlorideForAustenitic(temperatureC + (oxygenPresent ? AUSTENITIC_OXYGEN_REDUCTION_C : 0.0));
     }
-    maxAllowableChlorideMgL = getMaxChlorideFor22Cr(temperatureC);
-    recommendedUpgrade = "25Cr super duplex or Alloy 625";
   }
 
   /**
-   * Evaluates 25Cr super duplex.
+   * Finds the first stronger alloy that is suitable in this service. An alloy that would fail too is never returned.
+   *
+   * @param family present alloy family
+   * @return name of the alloy
    */
-  private void evaluate25CrSuperDuplex() {
-    if (chlorideConcentrationMgL <= 120000) {
-      maxAllowableTemperatureC = 232.0;
-    } else {
-      maxAllowableTemperatureC = 200.0;
+  private String findUpgrade(AlloyFamily family) {
+    if (family == AlloyFamily.NICKEL_ALLOY) {
+      return "N/A — highest resistance alloy";
     }
-    maxAllowableChlorideMgL = 200000;
-    recommendedUpgrade = "Nickel alloy (Alloy 625 or C-276)";
+    boolean below22Cr = family == AlloyFamily.AUSTENITIC || family == AlloyFamily.MARTENSITIC_13CR
+        || family == AlloyFamily.SUPER_13CR;
+    if (below22Cr && isBelowLimit(AlloyFamily.DUPLEX)) {
+      return "22Cr duplex stainless steel";
+    }
+    if ((below22Cr || family == AlloyFamily.DUPLEX) && isBelowLimit(AlloyFamily.SUPER_DUPLEX)) {
+      return "25Cr super duplex stainless steel";
+    }
+    return "Nickel alloy (Alloy 625 or C-276)";
   }
 
   /**
-   * Evaluates nickel alloys — essentially immune to Cl-SCC.
+   * Tells whether an alloy family is below its limit in the present service.
+   *
+   * @param family alloy family
+   * @return true when the temperature is below the limit
    */
-  private void evaluateNickelAlloy() {
-    maxAllowableTemperatureC = 350.0;
-    maxAllowableChlorideMgL = 300000;
-    sccAcceptable = true;
-    riskLevel = "None";
-    recommendedUpgrade = "N/A — highest resistance alloy";
-    notes.add("Nickel alloys are essentially immune to chloride SCC.");
+  private boolean isBelowLimit(AlloyFamily family) {
+    return temperatureC < maxTemperatureC(family, chlorideConcentrationMgL, oxygenPresent);
+  }
+
+  /**
+   * Explains what dissolved oxygen does to the limit.
+   *
+   * @param family alloy family with a limit
+   * @return note for the user
+   */
+  private static String oxygenNote(AlloyFamily family) {
+    String start = "WARNING: Dissolved oxygen present — ";
+    String crevice = " Pitting and crevice corrosion can start at a much lower temperature and are not assessed here.";
+    switch (family) {
+    case AUSTENITIC:
+      return start + "the limit for 304 and 316 type steels is reduced by 25°C." + crevice;
+    case DUPLEX:
+      return start + "the limit for 22Cr duplex is at most 100°C." + crevice;
+    case SUPER_DUPLEX:
+      return start + "the limit for 25Cr super duplex is at most 110°C." + crevice;
+    case MARTENSITIC_13CR:
+    case SUPER_13CR:
+      return start + "the limits for 13Cr steels are for water without oxygen, and no lower limit is available here."
+          + crevice;
+    default:
+      return start + "the limit is the same with and without oxygen." + crevice;
+    }
   }
 
   /**
@@ -392,9 +495,18 @@ public class ChlorideSCCAssessment implements Serializable {
   // ─── Getters ────────────────────────────────────────────
 
   /**
+   * Tells whether chloride SCC was assessed. It is not for an unknown name, 904L or alloy 825.
+   *
+   * @return false when {@link #isSCCAcceptable()} is false because of a missing limit
+   */
+  public boolean isAssessed() {
+    return assessed;
+  }
+
+  /**
    * Checks if SCC risk is acceptable.
    *
-   * @return true if acceptable
+   * @return true if acceptable, false if not or if the material is not assessed
    */
   public boolean isSCCAcceptable() {
     return sccAcceptable;
@@ -466,6 +578,7 @@ public class ChlorideSCCAssessment implements Serializable {
     map.put("temperature_C", temperatureC);
     map.put("chlorideConcentration_mgL", chlorideConcentrationMgL);
     map.put("oxygenPresent", oxygenPresent);
+    map.put("assessed", assessed);
     map.put("sccAcceptable", sccAcceptable);
     map.put("riskLevel", riskLevel);
     map.put("maxAllowableTemperature_C", maxAllowableTemperatureC);

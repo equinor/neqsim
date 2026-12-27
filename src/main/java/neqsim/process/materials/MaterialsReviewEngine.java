@@ -1,6 +1,7 @@
 package neqsim.process.materials;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -553,6 +554,13 @@ public class MaterialsReviewEngine {
         || service.getBoolean("oxygen_present", false));
     scc.setAqueousPH(pH);
     scc.evaluate();
+    if (!scc.isAssessed()) {
+      result.addAssessment(DamageMechanismAssessment
+          .warning("Chloride SCC", "NORSOK M-001 / ISO 21457", "MEDIUM", String.join(" ", scc.getNotes()),
+              "Give a known material name, or check the temperature limit of this alloy in the project standard.")
+          .addDetail("assessed", Boolean.FALSE).addDetail(DamageMechanismAssessment.WARNINGS_DETAIL, scc.getNotes()));
+      return;
+    }
     DamageMechanismAssessment assessment = scc.isSCCAcceptable()
         ? DamageMechanismAssessment.pass("Chloride SCC", "NORSOK M-001 / ISO 21457",
             "Chloride SCC risk is " + scc.getRiskLevel() + ".",
@@ -564,6 +572,7 @@ public class MaterialsReviewEngine {
     assessment.addDetail("maxAllowableTemperature_C", scc.getMaxAllowableTemperatureC());
     assessment.addDetail("temperatureMargin_C", scc.getTemperatureMarginC());
     assessment.addDetail("recommendedUpgrade", scc.getRecommendedUpgrade());
+    assessment.addDetail("notes", scc.getNotes());
     result.addAssessment(assessment);
   }
 
@@ -593,14 +602,21 @@ public class MaterialsReviewEngine {
     oxygen.setSystemType(service.getString("system_type", "closed"));
     oxygen.evaluate();
     String severity = normalizeSeverity(oxygen.getRiskLevel());
-    String status = oxygen.isMeetsO2Target() && !"HIGH".equals(severity) ? "PASS" : "WARNING";
-    result.addAssessment(new DamageMechanismAssessment("Oxygen corrosion", "NORSOK M-001", status, severity,
+    String status = oxygen.isMeetsO2Target() && !"HIGH".equals(severity) && oxygen.isMaterialRecognised() ? "PASS"
+        : "WARNING";
+    DamageMechanismAssessment assessment = new DamageMechanismAssessment("Oxygen corrosion", "NORSOK M-001", status,
+        severity,
         "Dissolved oxygen risk is " + oxygen.getRiskLevel() + ", pitting rate " + round(oxygen.getPittingRateMmYr())
             + " mm/year.",
         oxygen.getRecommendedTreatment()).addDetail("dissolvedO2_ppb", o2Ppb)
         .addDetail("corrosionRate_mm_per_year", oxygen.getCorrosionRateMmYr())
         .addDetail("pittingRate_mm_per_year", oxygen.getPittingRateMmYr())
-        .addDetail("targetO2_ppb", oxygen.getTargetO2Ppb()));
+        .addDetail("targetO2_ppb", oxygen.getTargetO2Ppb());
+    if (!oxygen.isMaterialRecognised()) {
+      assessment.addDetail(DamageMechanismAssessment.WARNINGS_DETAIL, Collections.singletonList("The material name \""
+          + material + "\" is not recognised, so the oxygen corrosion rate is for carbon steel."));
+    }
+    result.addAssessment(assessment);
   }
 
   /**

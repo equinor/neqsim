@@ -1,7 +1,7 @@
 ---
 name: neqsim-flow-assurance
 description: "Flow assurance patterns for NeqSim. USE WHEN: predicting hydrate, wax, asphaltene, CO2/H2S corrosion (NORSOK M-506), mineral scale and brine mixing, valve scale drift and remediation, sulfur S8 deposition, metal-loss screening, pipeline hydraulics, DNV-RP-F109/F105/F104/F110/F114 screening, water hammer, slug flow, thermal analysis or inhibitor dosing. Code patterns plus the governing standards for every threat."
-last_verified: "2026-12-26"
+last_verified: "2026-12-27"
 ---
 
 # Flow Assurance Analysis with NeqSim
@@ -1471,7 +1471,9 @@ the default data for fluids with H2S or amine reactions: check `isMolalityBasis(
 own `SystemElectrolyteCPAstatoil` carbonate fluid, call `setUseMolalCarbonateChemistry(true)` before
 `chemicalReactionInit()`. The bridge falls back to the correlation pH when the aqueous phase is suspect (water < 0.7 mol frac) or pH is outside 2.5-10;
 check `isElectrolytePhaseSuspect()` and compare with the correlation pH. `ChlorideSCCAssessment`
-reports carbon and low-alloy steels as "Not susceptible" (they used to fall through to 316L).
+reports carbon and low-alloy steels as "Not susceptible" (they used to fall through to 316L). For 904L, alloy 825
+and unknown names check `isAssessed()`: false means no verified limit, not a failure. NeqSim 3.32.0 and earlier read
+Super 13Cr as super duplex, 6Mo and titanium as 316L, and did not lower the duplex limit with oxygen.
 
 **FeCO3 film feedback (closes the corrosion↔scaling loop):** when the aqueous phase
 is supersaturated in siderite (SR>1), a protective film suppresses corrosion even
