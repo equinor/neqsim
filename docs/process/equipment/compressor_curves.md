@@ -2748,7 +2748,11 @@ comp.setDriver(driver);
 
 ### Startup/Shutdown Profiles
 
-Define sequenced startup and shutdown procedures:
+The default startup commands half idle speed after the pre-start delay. It ramps from there
+to idle at the warmup rate, holds idle and then ramps to the target at the normal rate.
+For 1,000 rpm idle, 10 s delay, 30 s hold and 50 rpm/s for both ramps, the final ramp starts
+at 50 s and reaches 10,000 rpm at 230 s. Shutdown timing setters rebuild the selected profile.
+Actual shaft response also depends on the driver and acceleration limits.
 
 ```java
 // Create startup profile
@@ -2790,7 +2794,7 @@ The enhanced `AntiSurge` class supports multiple control strategies:
 | `PROPORTIONAL` | Linear valve opening based on margin | Most applications |
 | `PID` | Full PID control with anti-windup | Precise control, variable load |
 | `PREDICTIVE` | Uses rate-of-change prediction | Rapid load changes |
-| `DUAL_LOOP` | Separate surge and capacity loops | Complex systems |
+| `DUAL_LOOP` | Same as proportional control, without a capacity loop | Compatibility only |
 
 ```java
 AntiSurge antiSurge = comp.getAntiSurge();

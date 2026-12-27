@@ -148,14 +148,14 @@ public class ShutdownProfile implements Serializable {
    * @param currentSpeed current speed in RPM
    */
   private void createNormalProfile(double currentSpeed) {
-    double rampDownTime = (currentSpeed - minimumIdleSpeed) / normalRampRate;
+    double idle = Math.min(currentSpeed, minimumIdleSpeed);
+    double rampDownTime = (currentSpeed - idle) / normalRampRate;
 
     profile.add(new ProfilePoint(0.0, currentSpeed, "Initiate shutdown, open antisurge valve"));
-    profile.add(new ProfilePoint(antisurgeOpenDelay, currentSpeed * 0.9, "Begin ramp down"));
-    profile.add(
-        new ProfilePoint(antisurgeOpenDelay + rampDownTime * 0.5, minimumIdleSpeed * 1.5, "Intermediate speed check"));
-    profile.add(
-        new ProfilePoint(antisurgeOpenDelay + rampDownTime, minimumIdleSpeed, "Idle speed reached, begin rundown"));
+    profile.add(new ProfilePoint(antisurgeOpenDelay, currentSpeed, "Begin ramp down"));
+    profile.add(new ProfilePoint(antisurgeOpenDelay + rampDownTime * 0.5, (currentSpeed + idle) * 0.5,
+        "Intermediate speed check"));
+    profile.add(new ProfilePoint(antisurgeOpenDelay + rampDownTime, idle, "Idle speed reached, begin rundown"));
     profile.add(new ProfilePoint(antisurgeOpenDelay + rampDownTime + idleRundownTime, 0.0, "Stop complete"));
   }
 
@@ -168,7 +168,7 @@ public class ShutdownProfile implements Serializable {
     double rampDownTime = currentSpeed / rapidRampRate;
 
     profile.add(new ProfilePoint(0.0, currentSpeed, "Rapid shutdown initiated, open antisurge"));
-    profile.add(new ProfilePoint(rampDownTime * 0.5, currentSpeed * 0.3, "Rapid deceleration"));
+    profile.add(new ProfilePoint(rampDownTime * 0.5, currentSpeed * 0.5, "Rapid deceleration"));
     profile.add(new ProfilePoint(rampDownTime, 0.0, "Stop complete"));
   }
 
@@ -344,7 +344,11 @@ public class ShutdownProfile implements Serializable {
    * @param rate rate in RPM/s
    */
   public void setNormalRampRate(double rate) {
+    if (!Double.isFinite(rate) || rate <= 0.0) {
+      throw new IllegalArgumentException("Invalid normalRampRate");
+    }
     this.normalRampRate = rate;
+    createProfile(shutdownType, profile.get(0).getTargetSpeed());
   }
 
   /**
@@ -362,7 +366,11 @@ public class ShutdownProfile implements Serializable {
    * @param rate rate in RPM/s
    */
   public void setRapidRampRate(double rate) {
+    if (!Double.isFinite(rate) || rate <= 0.0) {
+      throw new IllegalArgumentException("Invalid rapidRampRate");
+    }
     this.rapidRampRate = rate;
+    createProfile(shutdownType, profile.get(0).getTargetSpeed());
   }
 
   /**
@@ -380,7 +388,11 @@ public class ShutdownProfile implements Serializable {
    * @param rate rate in RPM/s
    */
   public void setEmergencyRampRate(double rate) {
+    if (!Double.isFinite(rate) || rate <= 0.0) {
+      throw new IllegalArgumentException("Invalid emergencyRampRate");
+    }
     this.emergencyRampRate = rate;
+    createProfile(shutdownType, profile.get(0).getTargetSpeed());
   }
 
   /**
@@ -398,7 +410,11 @@ public class ShutdownProfile implements Serializable {
    * @param time time in seconds
    */
   public void setCoastdownTime(double time) {
+    if (!Double.isFinite(time) || time <= 0.0) {
+      throw new IllegalArgumentException("Invalid coastdownTime");
+    }
     this.coastdownTime = time;
+    createProfile(shutdownType, profile.get(0).getTargetSpeed());
   }
 
   /**
@@ -416,7 +432,11 @@ public class ShutdownProfile implements Serializable {
    * @param speed speed in RPM
    */
   public void setMinimumIdleSpeed(double speed) {
+    if (!Double.isFinite(speed) || speed < 0.0) {
+      throw new IllegalArgumentException("Invalid minimumIdleSpeed");
+    }
     this.minimumIdleSpeed = speed;
+    createProfile(shutdownType, profile.get(0).getTargetSpeed());
   }
 
   /**
@@ -434,7 +454,11 @@ public class ShutdownProfile implements Serializable {
    * @param time time in seconds
    */
   public void setIdleRundownTime(double time) {
+    if (!Double.isFinite(time) || time < 0.0) {
+      throw new IllegalArgumentException("Invalid idleRundownTime");
+    }
     this.idleRundownTime = time;
+    createProfile(shutdownType, profile.get(0).getTargetSpeed());
   }
 
   /**
@@ -470,7 +494,11 @@ public class ShutdownProfile implements Serializable {
    * @param delay delay in seconds
    */
   public void setAntisurgeOpenDelay(double delay) {
+    if (!Double.isFinite(delay) || delay < 0.0) {
+      throw new IllegalArgumentException("Invalid antisurgeOpenDelay");
+    }
     this.antisurgeOpenDelay = delay;
+    createProfile(shutdownType, profile.get(0).getTargetSpeed());
   }
 
   /**
