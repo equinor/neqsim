@@ -226,6 +226,12 @@ for the quick contribution guide, and [community-skills.yaml](community-skills.y
 
 This project uses Google Java style formatting rules.
 
+### Machine-readable numbers
+
+Use `String.format(Locale.ROOT, ...)` or `DecimalFormatSymbols.getInstance(Locale.ROOT)` when a program
+will read the formatted numbers. Prefer Gson for JSON. Test file formats under a comma-decimal locale such
+as `nb-NO`, isolate tests that change the JVM format locale, and restore its previous value after each test.
+
 ### Visual Studio Code
 
 The checked-in `.vscode/settings.json` already configures the Red Hat Java and Checkstyle
