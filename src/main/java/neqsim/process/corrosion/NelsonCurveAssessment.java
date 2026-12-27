@@ -500,19 +500,19 @@ public class NelsonCurveAssessment implements Serializable {
    */
   public String getCurveName() {
     switch (materialType) {
-      case "carbon_steel":
-      case "c_0_5mo":
-        return "carbon steel";
-      case "1cr_0_5mo":
-        return "1Cr-0.5Mo";
-      case "1_25cr_0_5mo":
-        return "1.25Cr-0.5Mo";
-      case "2_25cr_1mo":
-        return "2.25Cr-1Mo";
-      case "austenitic_ss":
-        return "austenitic stainless steel";
-      default:
-        return "none";
+    case "carbon_steel":
+    case "c_0_5mo":
+      return "carbon steel";
+    case "1cr_0_5mo":
+      return "1Cr-0.5Mo";
+    case "1_25cr_0_5mo":
+      return "1.25Cr-0.5Mo";
+    case "2_25cr_1mo":
+      return "2.25Cr-1Mo";
+    case "austenitic_ss":
+      return "austenitic stainless steel";
+    default:
+      return "none";
     }
   }
 

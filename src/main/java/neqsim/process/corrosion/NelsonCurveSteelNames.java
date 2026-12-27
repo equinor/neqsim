@@ -43,8 +43,8 @@ final class NelsonCurveSteelNames {
 
   /** Carbon steel with 0.5 % molybdenum and no chromium. A grade number 1 counts only together with its standard. */
   private static final String C_0_5MO = "(?<![A-Z0-9.])C(?:ARBON)?[ _/-]*(?:0?\\.5 ?)?MO(?![A-Z0-9])|^0?\\.5 ?MO"
-      + "|16 ?MO ?3(?!\\d)|335[ -]*P1(?!\\d)|182[ -]*F1(?!\\d)|209[ -]*T1(?!\\d)|" + WORD_START
-      + "S?A[ -]?204(?!\\d)|" + WORD_START + "WC1(?!\\d)";
+      + "|16 ?MO ?3(?!\\d)|335[ -]*P1(?!\\d)|182[ -]*F1(?!\\d)|209[ -]*T1(?!\\d)|" + WORD_START + "S?A[ -]?204(?!\\d)|"
+      + WORD_START + "WC1(?!\\d)";
 
   /** Steel with 1 % chromium and 0.5 % molybdenum. */
   private static final String CR1_0_5MO = chromiumMolybdenum("1(?:\\.0)?", "0?\\.5") + "|" + gradeNumber("12")
