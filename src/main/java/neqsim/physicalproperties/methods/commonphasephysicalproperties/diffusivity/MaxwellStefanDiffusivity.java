@@ -5,8 +5,8 @@ import neqsim.physicalproperties.system.PhysicalProperties;
 import neqsim.thermo.phase.PhaseInterface;
 
 /**
- * Opt-in symmetric Maxwell-Stefan pairs in m2/s. No thermodynamic factor is applied.
- * Bind to PhysicalProperties.diffusivityCalc and recalculate after changing state.
+ * Opt-in symmetric Maxwell-Stefan pairs in m2/s. No thermodynamic factor is applied. Bind to
+ * PhysicalProperties.diffusivityCalc and recalculate after changing state.
  */
 public final class MaxwellStefanDiffusivity extends Diffusivity {
   private static final long serialVersionUID = 1L;
@@ -14,6 +14,8 @@ public final class MaxwellStefanDiffusivity extends Diffusivity {
   private final double[] self;
   private final double[][] prefactor;
   private final double[][] activation;
+  private final double[][] limits;
+  private final double[] entropyFit;
   private boolean valid;
 
   /**
@@ -23,9 +25,11 @@ public final class MaxwellStefanDiffusivity extends Diffusivity {
    * @param self mixture self diffusivities or null
    * @param prefactor pair prefactors or null
    * @param activation pair activation energies or null
+   * @param limits directional limiting diffusivities or null
+   * @param entropyFit binary entropy parameters or null
    */
   private MaxwellStefanDiffusivity(PhysicalProperties properties, double[] self, double[][] prefactor,
-      double[][] activation) {
+      double[][] activation, double[][] limits, double[] entropyFit) {
     super(properties);
     names = new String[properties.getPhase().getNumberOfComponents()];
     for (int i = 0; i < names.length; i++) {
@@ -33,6 +37,8 @@ public final class MaxwellStefanDiffusivity extends Diffusivity {
     }
     this.self = self == null ? null : self.clone();
     this.prefactor = copyCoefficientMatrix(prefactor);
+    this.limits = copyCoefficientMatrix(limits);
+    this.entropyFit = entropyFit == null ? null : entropyFit.clone();
     this.activation = copyCoefficientMatrix(activation);
     calcDiffusionCoefficients(0, 0);
   }
@@ -44,7 +50,7 @@ public final class MaxwellStefanDiffusivity extends Diffusivity {
    * @return calculated model
    */
   public static MaxwellStefanDiffusivity denseGas(PhysicalProperties properties) {
-    return new MaxwellStefanDiffusivity(properties, null, null, null);
+    return new MaxwellStefanDiffusivity(properties, null, null, null, null, null);
   }
 
   /**
@@ -58,7 +64,45 @@ public final class MaxwellStefanDiffusivity extends Diffusivity {
     if (selfDiffusion == null || selfDiffusion.length != properties.getPhase().getNumberOfComponents()) {
       throw new IllegalArgumentException("Supply one self diffusivity per component");
     }
-    return new MaxwellStefanDiffusivity(properties, selfDiffusion, null, null);
+    return new MaxwellStefanDiffusivity(properties, selfDiffusion, null, null, null, null);
+  }
+
+  /**
+   * Predict mixture self diffusion with the Liu-Bardow-Vlugt harmonic mixing rule.
+   *
+   * @param properties liquid properties
+   * @param limits row i in pure solvent j, diagonal pure self values, all in m2/s
+   * @return calculated model
+   */
+  public static MaxwellStefanDiffusivity predictiveDarken(PhysicalProperties properties, double[][] limits) {
+    int n = properties.getPhase().getNumberOfComponents();
+    if (limits == null || limits.length != n) {
+      throw new IllegalArgumentException("Missing limiting diffusivities");
+    }
+    for (double[] row : limits) {
+      if (row == null || row.length != n) {
+        throw new IllegalArgumentException("Expected directional square table");
+      }
+      for (double value : row) {
+        positive(value);
+      }
+    }
+    return new MaxwellStefanDiffusivity(properties, null, null, null, limits, null);
+  }
+
+  /**
+   * Fit-specific modified Rosenfeld scaling for a binary fluid. Use only within the calibration domain.
+   *
+   * @param properties initialized EOS properties with residual entropy
+   * @param intercept natural logarithm of scaled diffusion at zero reduced entropy
+   * @param slope coefficient of negative residual entropy divided by R
+   * @return calculated model
+   */
+  public static MaxwellStefanDiffusivity entropyScaled(PhysicalProperties properties, double intercept, double slope) {
+    if (properties.getPhase().getNumberOfComponents() != 2 || !Double.isFinite(intercept) || !Double.isFinite(slope)) {
+      throw new IllegalArgumentException("Binary entropy scaling requires two finite parameters");
+    }
+    return new MaxwellStefanDiffusivity(properties, null, null, null, null, new double[] {intercept, slope});
   }
 
   /**
@@ -84,7 +128,7 @@ public final class MaxwellStefanDiffusivity extends Diffusivity {
         }
       }
     }
-    return new MaxwellStefanDiffusivity(properties, null, d0, energy);
+    return new MaxwellStefanDiffusivity(properties, null, d0, energy, null, null);
   }
 
   /**
@@ -111,14 +155,22 @@ public final class MaxwellStefanDiffusivity extends Diffusivity {
     }
     double sum = 0;
     double inverse = 0;
+    double[] mobility = limits == null ? self : new double[n];
     for (int i = 0; i < n; i++) {
       double x = state.getComponent(i).getx();
       if (!names[i].equals(state.getComponent(i).getComponentName()) || !Double.isFinite(x) || x < 0) {
         throw new IllegalArgumentException("Invalid composition or component order");
       }
       sum += x;
-      if (self != null) {
-        inverse += x / positive(self[i]);
+      if (limits != null) {
+        double resistance = 0;
+        for (int j = 0; j < n; j++) {
+          resistance += state.getComponent(j).getx() / limits[i][j];
+        }
+        mobility[i] = 1 / positive(resistance);
+      }
+      if (mobility != null) {
+        inverse += x / positive(mobility[i]);
       }
       Arrays.fill(binaryDiffusionCoefficients[i], 0);
     }
@@ -126,12 +178,22 @@ public final class MaxwellStefanDiffusivity extends Diffusivity {
       throw new IllegalArgumentException("Expected normalized fractions");
     }
     double rt = 8.31446261815324 * positive(state.getTemperature());
-    if (self == null && prefactor == null) {
+    if (entropyFit != null) {
+      double entropy = positive(Math.log(positive(state.getZ()))
+          - state.getSresTP() / (positive(state.getNumberOfMolesInPhase()) * 8.31446261815324));
+      double density = 6.02214076e28 / positive(state.getMolarVolume());
+      double mass = 2 / (1 / positive(state.getComponent(0).getMolarMass())
+          + 1 / positive(state.getComponent(1).getMolarMass()));
+      double pair = Math.sqrt(rt / mass) * Math.exp(entropyFit[0] + entropyFit[1] * entropy)
+          / Math.cbrt(density * entropy * entropy);
+      binaryDiffusionCoefficients[0][1] = positive(pair);
+      binaryDiffusionCoefficients[1][0] = pair;
+    } else if (mobility == null && prefactor == null) {
       calculateGas(state, rt);
     } else {
       for (int i = 0; i < n; i++) {
         for (int j = 0; j < i; j++) {
-          double pair = self != null ? self[i] * self[j] * inverse
+          double pair = mobility != null ? mobility[i] * mobility[j] * inverse
               : prefactor[i][j] * Math.exp(-activation[i][j] / rt);
           binaryDiffusionCoefficients[i][j] = positive(pair);
           binaryDiffusionCoefficients[j][i] = pair;
