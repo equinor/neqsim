@@ -2485,10 +2485,16 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
   public SystemInterface phaseToSystem(int phaseNumber1, int phaseNumber2);
 
   /**
-   * phaseToSystem.
+   * Change this fluid into a single-phase fluid with the content of one phase.
    *
-   * @param newPhase a {@link neqsim.thermo.phase.PhaseInterface} object
-   * @return a {@link neqsim.thermo.system.SystemInterface} object
+   * <p>
+   * This method changes the fluid it is called on and returns that same object. All other phases are lost. To take out
+   * more than one phase of a flashed fluid, use {@link #phaseToSystem(int)}, which returns an independent fluid and
+   * leaves the source unchanged, or make a clone for each phase first.
+   * </p>
+   *
+   * @param newPhase phase to keep
+   * @return this fluid, now with only the selected phase
    */
   public SystemInterface phaseToSystem(PhaseInterface newPhase);
 
