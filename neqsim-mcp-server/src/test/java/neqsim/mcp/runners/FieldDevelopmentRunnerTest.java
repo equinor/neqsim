@@ -31,6 +31,26 @@ class FieldDevelopmentRunnerTest {
     assertEquals("success", obj.get("status").getAsString(), "Decline curve failed: " + result);
   }
 
+  /** An incomplete CAPEX record must not be silently converted to a zero-investment forecast. */
+  @Test
+  void rejectsIncompleteCapexAtPreflightAndRuntime() {
+    JsonObject input = JsonParser.parseString(ExampleCatalog.economicsNorwegianNCS()).getAsJsonObject();
+    JsonObject capex = new JsonObject();
+    capex.addProperty("totalMusd", 500.0);
+    input.add("capex", capex);
+    org.junit.jupiter.api.Assertions
+        .assertFalse(neqsim.mcp.catalog.SchemaChecker.checkToolInput("run_field_economics", input).isEmpty());
+    JsonObject response = JsonParser.parseString(FieldDevelopmentRunner.run(input.toString())).getAsJsonObject();
+    assertEquals("error", response.get("status").getAsString());
+    assertEquals("INVALID_CAPEX", response.getAsJsonArray("errors").get(0).getAsJsonObject().get("code").getAsString());
+
+    capex.addProperty("year", 2026);
+    org.junit.jupiter.api.Assertions
+        .assertTrue(neqsim.mcp.catalog.SchemaChecker.checkToolInput("run_field_economics", input).isEmpty());
+    assertEquals("success", JsonParser.parseString(FieldDevelopmentRunner.run(input.toString())).getAsJsonObject()
+        .get("status").getAsString());
+  }
+
   @Test
   void testNullInput() {
     String result = FieldDevelopmentRunner.run(null);

@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import neqsim.process.equipment.ExergyBalance;
 
 /**
  * Structured result of an exergy analysis over a {@code ProcessSystem} or {@code ProcessModel}. Contains one row per
@@ -35,9 +36,10 @@ public class ExergyAnalysisReport implements Serializable {
     private final String area;
     private final double exergyChangeJ;
     private final double exergyDestructionJ;
+    private final String note;
 
     /**
-     * Create a new entry.
+     * Create a new entry without a note.
      *
      * @param name unit name
      * @param type simple class name of the unit
@@ -46,11 +48,33 @@ public class ExergyAnalysisReport implements Serializable {
      * @param exergyDestructionJ exergy destruction rate in Joules (always non-negative)
      */
     public Entry(String name, String type, String area, double exergyChangeJ, double exergyDestructionJ) {
+      this(name, type, area, exergyChangeJ, exergyDestructionJ, null);
+    }
+
+    /**
+     * Create a new entry with a note.
+     *
+     * @param name unit name
+     * @param type simple class name of the unit
+     * @param area process area name (may be {@code null} for flat ProcessSystem)
+     * @param exergyChangeJ net change in stream exergy across the unit in Joules, NaN when it is not known
+     * @param exergyDestructionJ exergy destruction rate in Joules, NaN when it is not known
+     * @param note what is missing in the numbers, or {@code null} when nothing is missing
+     */
+    public Entry(String name, String type, String area, double exergyChangeJ, double exergyDestructionJ, String note) {
       this.name = name;
       this.type = type;
       this.area = area;
       this.exergyChangeJ = exergyChangeJ;
       this.exergyDestructionJ = Math.max(0.0, exergyDestructionJ);
+      this.note = note;
+    }
+
+    /**
+     * @return what is missing in the numbers of this unit, or {@code null} when nothing is missing
+     */
+    public String getNote() {
+      return note;
     }
 
     /**
@@ -151,7 +175,7 @@ public class ExergyAnalysisReport implements Serializable {
 
   /**
    * Returns the top-N entries with the largest exergy destruction. Useful for hot-spot identification on large
-   * processes.
+   * processes. Entries where the destruction is not known (NaN) come last.
    *
    * @param n number of entries to return; values &lt;= 0 return the full list sorted
    * @return a new list of entries sorted by descending destruction
@@ -161,7 +185,7 @@ public class ExergyAnalysisReport implements Serializable {
     Collections.sort(sorted, new Comparator<Entry>() {
       @Override
       public int compare(Entry a, Entry b) {
-        return Double.compare(b.exergyDestructionJ, a.exergyDestructionJ);
+        return Double.compare(sortValue(b), sortValue(a));
       }
     });
     if (n <= 0 || n >= sorted.size()) {
@@ -171,8 +195,18 @@ public class ExergyAnalysisReport implements Serializable {
   }
 
   /**
+   * Returns the destruction used for ranking. An unknown value is below all real ones, which are never negative.
+   *
+   * @param entry report row
+   * @return destruction in J, or -1 when it is not known
+   */
+  private static double sortValue(Entry entry) {
+    return Double.isNaN(entry.exergyDestructionJ) ? -1.0 : entry.exergyDestructionJ;
+  }
+
+  /**
    * @param unit energy unit ("J", "kJ", "MJ", "W", "kW", "MW")
-   * @return total exergy destruction summed over all entries
+   * @return total exergy destruction summed over all entries, NaN when it is not known for one of them
    */
   public double getTotalExergyDestruction(String unit) {
     double sum = 0.0;
@@ -184,7 +218,7 @@ public class ExergyAnalysisReport implements Serializable {
 
   /**
    * @param unit energy unit
-   * @return total exergy change summed over all entries
+   * @return total exergy change summed over all entries, NaN when it is not known for one of them
    */
   public double getTotalExergyChange(String unit) {
     double sum = 0.0;
@@ -252,6 +286,11 @@ public class ExergyAnalysisReport implements Serializable {
     sb.append(repeat('-', 100)).append('\n');
     sb.append(
         String.format("%-67s %15.3f %15.3f%n", "TOTAL", getTotalExergyChange(unit), getTotalExergyDestruction(unit)));
+    for (Entry e : entries) {
+      if (e.note != null) {
+        sb.append("Note: ").append(e.name).append(": ").append(e.note).append('\n');
+      }
+    }
     return sb.toString();
   }
 
@@ -261,7 +300,8 @@ public class ExergyAnalysisReport implements Serializable {
   }
 
   /**
-   * Serialize the report to JSON. Output contains surrounding temperature, totals and an array of per-unit rows.
+   * Serialize the report to JSON. Output contains surrounding temperature, totals and an array of per-unit rows. A
+   * number that is not known is written as {@code null}. A row has a {@code note} only when something is missing.
    *
    * @return a JSON string
    */
@@ -269,8 +309,8 @@ public class ExergyAnalysisReport implements Serializable {
     StringBuilder sb = new StringBuilder();
     sb.append('{');
     sb.append("\"surroundingTemperatureK\":").append(surroundingTemperatureK).append(',');
-    sb.append("\"totalExergyDestructionJ\":").append(getTotalExergyDestruction("J")).append(',');
-    sb.append("\"totalExergyChangeJ\":").append(getTotalExergyChange("J")).append(',');
+    sb.append("\"totalExergyDestructionJ\":").append(toJsonNumber(getTotalExergyDestruction("J"))).append(',');
+    sb.append("\"totalExergyChangeJ\":").append(toJsonNumber(getTotalExergyChange("J"))).append(',');
     sb.append("\"entries\":[");
     for (int i = 0; i < entries.size(); i++) {
       Entry e = entries.get(i);
@@ -280,8 +320,12 @@ public class ExergyAnalysisReport implements Serializable {
       sb.append('{').append("\"name\":\"").append(escape(e.name)).append('\"').append(',').append("\"type\":\"")
           .append(escape(e.type == null ? "" : e.type)).append('\"').append(',').append("\"area\":")
           .append(e.area == null ? "null" : ("\"" + escape(e.area) + "\"")).append(',').append("\"exergyChangeJ\":")
-          .append(e.exergyChangeJ).append(',').append("\"exergyDestructionJ\":").append(e.exergyDestructionJ)
-          .append('}');
+          .append(toJsonNumber(e.exergyChangeJ)).append(',').append("\"exergyDestructionJ\":")
+          .append(toJsonNumber(e.exergyDestructionJ));
+      if (e.note != null) {
+        sb.append(",\"note\":\"").append(escape(e.note)).append('"');
+      }
+      sb.append('}');
     }
     sb.append("]}");
     return sb.toString();
@@ -299,19 +343,17 @@ public class ExergyAnalysisReport implements Serializable {
    * @return converted value
    */
   private static double convert(double valueJ, String unit) {
-    if (unit == null) {
-      return valueJ;
-    }
-    if (unit.equals("J") || unit.equals("W")) {
-      return valueJ;
-    }
-    if (unit.equals("kJ") || unit.equals("kW")) {
-      return valueJ / 1.0e3;
-    }
-    if (unit.equals("MJ") || unit.equals("MW")) {
-      return valueJ / 1.0e6;
-    }
-    return valueJ;
+    return ExergyBalance.convertEnergy(valueJ, unit);
+  }
+
+  /**
+   * Writes a number for JSON, which has no NaN or infinity.
+   *
+   * @param value number to write
+   * @return the number, or {@code null} as text when it is not finite
+   */
+  private static String toJsonNumber(double value) {
+    return Double.isFinite(value) ? Double.toString(value) : "null";
   }
 
   /**

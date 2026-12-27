@@ -522,11 +522,19 @@ deterministic temperature/composition interleaving, tuned methanol/water and
 parallel sibling flashes of neutral methane/decane/water with MEG or methanol. Each worker owns its
 fluid and operations object. Configure and finish cloning before launching workers;
 concurrent mutation or cloning of the same live fluid is outside this contract.
-Other mixing rules, HV with other GE implementations, reactive fluids, hydrate/solid
-coupling and whole-process concurrency retain their separate ownership requirements.
+Other mixing rules, reactive fluids, hydrate/solid coupling and other whole-process
+concurrency retain their separate ownership requirements.
 Independently constructed and configured worker fluids remain a safe alternative.
 The reproducer, scope and measured copy-cost follow-up are tracked in
 [#4575](https://github.com/equinor/neqsim/issues/4575).
+
+HV rules with a UNIFAC activity model (`"UNIFAC"`, `"UNIFAC_PSRK"` and `"UNIFAC_UMRPRU"`, used by
+UMR-PRU, UMR-PRU-MC, UMR-CPA and PSRK) follow the same rule: each copy of the fluid owns its
+UNIFAC phase, components and groups. NeqSim 3.32.0 and older versions shared them between copies.
+`ProcessSystem.run()` calculates independent units in parallel, so in those versions a process with
+parallel lines can give a different, wrong result from one run to the next. There, run the units one
+at a time with `process.runSequential(UUID.randomUUID())`. `UnifacCloneIsolationTest` and
+`ParallelUnifacProcessTest` check the copies and two processes with units in parallel.
 
 See the [clone qualification and raw cost matrix](../../src/test/resources/neqsim/thermo/mixingrule/hv-clone-performance/README.md)
 for the executed ownership contract and timing limitations. The

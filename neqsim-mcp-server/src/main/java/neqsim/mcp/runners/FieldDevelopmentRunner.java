@@ -91,18 +91,12 @@ public class FieldDevelopmentRunner {
       String country = input.has("country") ? input.get("country").getAsString() : "NO";
       CashFlowEngine engine = new CashFlowEngine(country);
 
-      // --- CAPEX ---
       if (input.has("capex")) {
-        JsonObject capex = input.getAsJsonObject("capex");
-        if (capex.has("schedule")) {
-          Map<Integer, Double> schedule = new HashMap<Integer, Double>();
-          JsonObject sched = capex.getAsJsonObject("schedule");
-          for (Map.Entry<String, JsonElement> entry : sched.entrySet()) {
-            schedule.put(Integer.parseInt(entry.getKey()), entry.getValue().getAsDouble());
-          }
-          engine.setCapexSchedule(schedule);
-        } else if (capex.has("totalMusd") && capex.has("year")) {
-          engine.setCapex(capex.get("totalMusd").getAsDouble(), capex.get("year").getAsInt());
+        try {
+          applyCapex(input.get("capex").getAsJsonObject(), engine);
+        } catch (IllegalArgumentException | IllegalStateException | UnsupportedOperationException ex) {
+          return errorJson("INVALID_CAPEX", "CAPEX requires a schedule or totalMusd and an integer year.",
+              "Supply a schedule of finite amounts keyed by year or a total and its investment year.");
         }
       }
 
@@ -246,6 +240,47 @@ public class FieldDevelopmentRunner {
       return errorJson("ECONOMICS_ERROR", "Cash flow calculation failed: " + e.getMessage(),
           "Check CAPEX, production, and price inputs");
     }
+  }
+
+  /**
+   * Reads the investment schedule or amount before evaluating a forecast.
+   *
+   * @param capex capital expenditure input
+   * @param engine cash flow engine
+   */
+  private static void applyCapex(JsonObject capex, CashFlowEngine engine) {
+    if (capex.has("schedule")) {
+      Map<Integer, Double> schedule = new HashMap<>();
+      for (Map.Entry<String, JsonElement> entry : capex.getAsJsonObject("schedule").entrySet()) {
+        schedule.put(Integer.parseInt(entry.getKey()), finiteCapex(entry.getValue()));
+      }
+      engine.setCapexSchedule(schedule);
+    } else {
+      if (!capex.has("totalMusd") || !capex.has("year")) {
+        throw new IllegalArgumentException("Incomplete single-year CAPEX");
+      }
+      int year;
+      try {
+        year = capex.get("year").getAsBigDecimal().intValueExact();
+      } catch (ArithmeticException ex) {
+        throw new IllegalArgumentException("CAPEX year must be an integer", ex);
+      }
+      engine.setCapex(finiteCapex(capex.get("totalMusd")), year);
+    }
+  }
+
+  /**
+   * Reads a finite investment amount without changing the engine's sign convention.
+   *
+   * @param value investment in MUSD
+   * @return parsed investment
+   */
+  private static double finiteCapex(JsonElement value) {
+    double amount = value.getAsDouble();
+    if (!Double.isFinite(amount)) {
+      throw new IllegalArgumentException("CAPEX must be finite");
+    }
+    return amount;
   }
 
   /**

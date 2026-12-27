@@ -5,7 +5,6 @@ import java.util.Objects;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.ThermodynamicConstantsInterface;
-import neqsim.thermo.ThermodynamicModelSettings;
 import neqsim.thermo.component.ComponentGEUnifac;
 import neqsim.thermo.phase.PhaseGEUnifac;
 
@@ -15,7 +14,7 @@ import neqsim.thermo.phase.PhaseGEUnifac;
  * @author Even Solbraa
  * @version $Id: $Id
  */
-public class UNIFACgroup implements ThermodynamicConstantsInterface, Comparable<UNIFACgroup> {
+public class UNIFACgroup implements ThermodynamicConstantsInterface, Comparable<UNIFACgroup>, Cloneable {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
   /** Logger object for class. */
@@ -35,8 +34,11 @@ public class UNIFACgroup implements ThermodynamicConstantsInterface, Comparable<
   double QMix = 0.0;
   /** Derivatives of mixture group surface fraction with respect to component amounts. */
   public double[] QMixdN = null; // , xMixdN = null;
-  /** Component-amount derivatives of the mixture group activity coefficient logarithm. */
-  double[] lnGammaMixdn = new double[ThermodynamicModelSettings.MAX_NUMBER_OF_COMPONENTS];
+  /**
+   * Component-amount derivatives of the mixture group activity coefficient logarithm. The array grows when derivatives
+   * are stored, so that the many groups of a fluid stay cheap to copy. Entries beyond the end are zero.
+   */
+  double[] lnGammaMixdn = new double[0];
   /** Group activity coefficient logarithm in the component. */
   double lnGammaComp = 0.0;
   /** Group activity coefficient logarithm in the mixture. */
@@ -228,6 +230,27 @@ public class UNIFACgroup implements ThermodynamicConstantsInterface, Comparable<
       return 0;
     } else {
       return -1;
+    }
+  }
+
+  /**
+   * Copies the group with its own calculation results.
+   *
+   * <p>
+   * A group stores results for one component in one phase, so two fluids must never share it.
+   * </p>
+   *
+   * @return independent copy of the group
+   */
+  @Override
+  public UNIFACgroup clone() {
+    try {
+      UNIFACgroup copy = (UNIFACgroup) super.clone();
+      copy.lnGammaMixdn = lnGammaMixdn.clone();
+      copy.QMixdN = QMixdN == null ? null : QMixdN.clone();
+      return copy;
+    } catch (CloneNotSupportedException ex) {
+      throw new AssertionError("Clone failed for UNIFACgroup", ex);
     }
   }
 
@@ -517,7 +540,7 @@ public class UNIFACgroup implements ThermodynamicConstantsInterface, Comparable<
    * @return a double
    */
   public double getLnGammaMixdn(int compNumb) {
-    return lnGammaMixdn[compNumb];
+    return compNumb < lnGammaMixdn.length ? lnGammaMixdn[compNumb] : 0.0;
   }
 
   /**
@@ -527,6 +550,10 @@ public class UNIFACgroup implements ThermodynamicConstantsInterface, Comparable<
    * @param compNumb a int
    */
   public void setLnGammaMixdn(double lnGammaMixdn1, int compNumb) {
+    if (compNumb >= lnGammaMixdn.length) {
+      // Doubling keeps the number of reallocations small when components are filled in one by one.
+      lnGammaMixdn = Arrays.copyOf(lnGammaMixdn, Math.max(compNumb + 1, 2 * lnGammaMixdn.length));
+    }
     lnGammaMixdn[compNumb] = lnGammaMixdn1;
   }
 

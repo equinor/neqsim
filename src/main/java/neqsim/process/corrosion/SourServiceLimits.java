@@ -1,9 +1,10 @@
 package neqsim.process.corrosion;
 
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
- * Limits for materials in sour service, shared by the corrosion classes.
+ * Alloy families and their limits in sour service, shared by the corrosion classes.
  *
  * <p>
  * The limits for duplex steels are for the solution annealed and rapidly cooled condition up to 232 C. They are from
@@ -22,6 +23,9 @@ public final class SourServiceLimits {
   /** Highest temperature for duplex steels in sour service in C. */
   public static final double DUPLEX_MAX_TEMPERATURE_C = 232.0;
 
+  /** 6Mo as a grade name, and not as the end of 16Mo3 or of a content such as 0.6Mo. */
+  private static final Pattern GRADE_6MO = Pattern.compile("(?<![0-9.])6MO");
+
   /** Alloy family of a material. */
   public enum AlloyFamily {
     /** Carbon and low alloy steel, and everything that is not recognised. */
@@ -36,8 +40,16 @@ public final class SourServiceLimits {
     SUPER_DUPLEX(0.2),
     /** Austenitic stainless steel. No limit is available here. */
     AUSTENITIC(Double.NaN),
-    /** Nickel alloy. */
-    NICKEL_ALLOY(Double.POSITIVE_INFINITY);
+    /** Austenitic stainless steel with 6 % molybdenum, such as 254 SMO. No limit is available here. */
+    SUPER_AUSTENITIC_6MO(Double.NaN),
+    /** Austenitic steel 904L, between 316L and 6Mo. No limit is available here. */
+    ALLOY_904L(Double.NaN),
+    /** Alloy 825 and other iron-nickel-chromium alloys, with less nickel and molybdenum than alloy 625. */
+    ALLOY_825(Double.POSITIVE_INFINITY),
+    /** Nickel alloy, such as 625 and C-276. */
+    NICKEL_ALLOY(Double.POSITIVE_INFINITY),
+    /** Titanium. No limit is available here. */
+    TITANIUM(Double.NaN);
 
     /** Highest H2S partial pressure in bar, NaN when it is not available here. */
     private final double maxH2SBar;
@@ -88,23 +100,56 @@ public final class SourServiceLimits {
         || name.startsWith("25CR") && !name.contains("MO") || name.contains("SUPER25CR")) {
       return AlloyFamily.SUPER_DUPLEX;
     }
-    if (containsAny(name, "SUPER13CR", "S13CR", "S41426", "S41425", "13CR5NI")) {
+    if (containsAny(name, "SUPER13CR", "S13CR", "SUPERMARTENSITIC", "S41426", "S41425", "13CR5NI", "13CR6NI")) {
       return AlloyFamily.SUPER_13CR;
     }
     if (containsAny(name, "DUPLEX", "22CR", "2205", "S31803", "S32205")) {
       return AlloyFamily.DUPLEX;
     }
-    if (containsAny(name, "625", "825", "C276", "C22", "INCONEL", "INCOLOY", "HASTELLOY", "NICKEL", "N06", "N08825",
-        "N10276")) {
+    if (containsAny(name, "254SMO", "S31254", "N08367", "N08926", "AL6XN", "SUPERAUSTENITIC")
+        || GRADE_6MO.matcher(name).find()) {
+      return AlloyFamily.SUPER_AUSTENITIC_6MO;
+    }
+    if (containsAny(name, "904L", "N08904")) {
+      return AlloyFamily.ALLOY_904L;
+    }
+    if (containsAny(name, "TITANIUM", "TIGR") || name.matches("R5[0-9]{4}")) {
+      return AlloyFamily.TITANIUM;
+    }
+    if (containsAny(name, "825", "INCOLOY")) {
+      return AlloyFamily.ALLOY_825;
+    }
+    if (containsAny(name, "625", "C276", "C22", "INCONEL", "HASTELLOY", "NICKEL", "N06", "N10276")) {
       return AlloyFamily.NICKEL_ALLOY;
     }
-    if (containsAny(name, "316", "304", "321", "347", "AUSTENITIC", "6MO", "254SMO", "S31254", "904L")) {
+    if (containsAny(name, "316", "304", "321", "347", "AUSTENITIC")) {
       return AlloyFamily.AUSTENITIC;
     }
     if (name.contains("13CR") && !name.contains("13CRMO") || name.contains("S41000")) {
       return AlloyFamily.MARTENSITIC_13CR;
     }
     return AlloyFamily.CARBON_STEEL;
+  }
+
+  /**
+   * Tells whether a name is known as a carbon or low alloy steel. {@link #familyOf(String)} also returns carbon steel
+   * for a name it does not know, so a check that must not guess asks here.
+   *
+   * @param grade material name
+   * @return true for a known carbon or low alloy steel, false for an alloy and for an unknown name
+   */
+  static boolean isKnownCarbonOrLowAlloySteel(String grade) {
+    if (grade == null || familyOf(grade).isCorrosionResistant()) {
+      return false;
+    }
+    String upper = grade.toUpperCase(Locale.ROOT).trim();
+    String name = upper.replaceAll("[\\s_-]", "");
+    if (name.contains("STAINLESS")) {
+      return false;
+    }
+    return containsAny(name, "CARBON", "LOWALLOY", "CMN", "CRMO", "16MO3", "API5L", "A105", "A106", "A216", "A333",
+        "A350", "A352", "A516", "S235", "S275", "S355") || upper.equals("CS") || upper.startsWith("CS ")
+        || upper.matches(".*\\b(1\\.25|2\\.25)CR.*") || upper.matches(".*\\bX(42|52|60|65|70|80)\\b.*");
   }
 
   /**

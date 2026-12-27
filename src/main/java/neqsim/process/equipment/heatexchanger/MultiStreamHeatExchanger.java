@@ -288,6 +288,12 @@ public class MultiStreamHeatExchanger extends Heater implements MultiStreamHeatE
 
   /** {@inheritDoc} */
   @Override
+  protected boolean usesExternalMedium() {
+    return false;
+  }
+
+  /** {@inheritDoc} */
+  @Override
   public double getEntropyProduction(String unit) {
     double entropyProduction = 0.0;
 

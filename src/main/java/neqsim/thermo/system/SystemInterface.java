@@ -1330,9 +1330,14 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
   /**
    * method to return exergy in a specified unit.
    *
+   * <p>
+   * The fluid of a stream holds the amount per second, so J and W give the same number.
+   * </p>
+   *
    * @param temperatureOfSurroundings in Kelvin
-   * @param exergyUnit a {@link java.lang.String} object
+   * @param exergyUnit J, kJ, MJ, W, kW, MW, J/mol, J/kg or kJ/kg
    * @return exergy in specified unit
+   * @throws IllegalArgumentException if the unit is not supported
    */
   public double getExergy(double temperatureOfSurroundings, String exergyUnit);
 

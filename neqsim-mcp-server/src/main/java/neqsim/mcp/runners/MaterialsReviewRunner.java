@@ -84,10 +84,14 @@ public final class MaterialsReviewRunner {
       }
       ResultProvenance provenance = new ResultProvenance();
       provenance.setCalculationType("materials review");
-      provenance.setConverged(!"FAIL".equals(report.getOverallVerdict()));
+      provenance.setConverged(true);
       provenance.setComputationTimeMs(System.currentTimeMillis() - startTime);
       root.add("provenance", GSON.toJsonTree(provenance));
-      if (root.getAsJsonArray("warnings").size() > 0) {
+      if ("FAIL".equals(report.getOverallVerdict())) {
+        root.add("qualityGate",
+            ApiEnvelope.qualityGate("warning", "Materials review completed with verdict FAIL. Failed items: "
+                + root.get("failedItems").getAsInt() + ". See items for details.", true));
+      } else if (root.getAsJsonArray("warnings").size() > 0) {
         root.add("qualityGate", ApiEnvelope.qualityGate("warning",
             "Review completed with assumed input or a model outside its range. See warnings.", true));
       }

@@ -431,18 +431,18 @@ public class SourServiceAssessment implements Serializable {
     double limit = family.getMaxH2SPartialPressureBar();
     maxAllowableHardnessHRC = Double.NaN;
     maxAllowableYieldStrengthMPa = Double.NaN;
-    if (family == AlloyFamily.AUSTENITIC) {
+    if (Double.isNaN(limit)) {
       sscEvaluated = false;
       sscAcceptable = false;
       sscRiskLevel = "Not evaluated";
       notes.add("SSC: no H2S limit is available here for " + materialGrade + ". Check the tables of ISO 15156-3.");
-      if (chlorideConcentrationMgL > 50 && temperatureC > 60) {
+      if (family == AlloyFamily.AUSTENITIC && chlorideConcentrationMgL > 50 && temperatureC > 60) {
         notes.add("Austenitic SS: chloride SCC risk at " + temperatureC + "°C with " + chlorideConcentrationMgL
             + " mg/L Cl⁻.");
       }
       return;
     }
-    if (family == AlloyFamily.NICKEL_ALLOY) {
+    if (Double.isInfinite(limit)) {
       sscAcceptable = true;
       sscRiskLevel = "None";
       return;
@@ -462,7 +462,8 @@ public class SourServiceAssessment implements Serializable {
   }
 
   /**
-   * Tells whether SSC was evaluated. It is not for austenitic steels, where no H2S limit is available here.
+   * Tells whether SSC was evaluated. It is not for austenitic steels and titanium, where no H2S limit is available
+   * here.
    *
    * @return false when {@link #isSSCAcceptable()} is false because of a missing limit
    */

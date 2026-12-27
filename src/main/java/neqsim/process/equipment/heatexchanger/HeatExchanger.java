@@ -1391,6 +1391,12 @@ public class HeatExchanger extends Heater
 
   /** {@inheritDoc} */
   @Override
+  protected boolean usesExternalMedium() {
+    return false;
+  }
+
+  /** {@inheritDoc} */
+  @Override
   public double getEntropyProduction(String unit) {
     // Both streams lie inside one adiabatic control volume. Their entropy changes already
     // include the effect of internal heat transfer. Reflashing at TP would lose wet quality.

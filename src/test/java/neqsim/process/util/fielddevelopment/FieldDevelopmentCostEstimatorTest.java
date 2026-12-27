@@ -2,6 +2,7 @@ package neqsim.process.util.fielddevelopment;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Collections;
 import org.junit.jupiter.api.Test;
@@ -11,6 +12,8 @@ import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.valve.ThrottlingValve;
+import neqsim.process.mechanicaldesign.subsea.SubseaCostEstimator;
+import neqsim.process.mechanicaldesign.subsea.WellCostEstimator;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.util.fielddevelopment.FieldDevelopmentCostEstimator.ConceptType;
 import neqsim.process.util.fielddevelopment.FieldDevelopmentCostEstimator.FidelityLevel;
@@ -64,6 +67,99 @@ class FieldDevelopmentCostEstimatorTest {
 
     process.run();
     return process;
+  }
+
+  /**
+   * Estimates the costs of a field with wells, without a subsea line.
+   *
+   * @param concept development concept
+   * @param producers number of production wells
+   * @param injectors number of injection wells
+   * @param locationFactor location factor
+   * @return cost report
+   */
+  private FieldDevelopmentCostReport estimateWells(ConceptType concept, int producers, int injectors,
+      double locationFactor) {
+    FieldDevelopmentCostEstimator estimator = new FieldDevelopmentCostEstimator(buildFacility());
+    estimator.setConceptType(concept);
+    estimator.setLocationFactor(locationFactor);
+    estimator.setWellParameters(producers, injectors, 3000.0);
+    return estimator.estimateDevelopmentCosts();
+  }
+
+  /** Injectors are counted once, also when there are no producers. */
+  @Test
+  void testInjectorsWithoutProducersAreCountedOnce() {
+    double producers = estimateWells(ConceptType.SUBSEA_TIEBACK, 4, 0, 1.0).getDrilexCapex();
+    double injectors = estimateWells(ConceptType.SUBSEA_TIEBACK, 0, 4, 1.0).getDrilexCapex();
+    double both = estimateWells(ConceptType.SUBSEA_TIEBACK, 4, 4, 1.0).getDrilexCapex();
+    assertTrue(injectors > 0.0 && injectors < producers, "A water injector costs less than a producer");
+    assertEquals(both, producers + injectors, both * 1.0e-12);
+    assertEquals(0.0, estimateWells(ConceptType.SUBSEA_TIEBACK, 0, 0, 1.0).getDrilexCapex(), 0.0);
+  }
+
+  /** A location factor of 1.35 gives the same well cost as the Norwegian region, and not 1.35 times more. */
+  @Test
+  void testRegionalPriceLevelIsCountedOnce() {
+    WellCostEstimator norway = new WellCostEstimator(SubseaCostEstimator.Region.NORWAY);
+    norway.calculateWellCost("OIL_PRODUCER", "SEMI_SUBMERSIBLE", "CASED_PERFORATED", 3000.0, 100.0, 45.0, 25.0, 0.0,
+        true, 4);
+    double expected = 2.0 * norway.getTotalCost();
+    double actual = estimateWells(ConceptType.SUBSEA_TIEBACK, 2, 0, 1.35).getDrilexCapex();
+    assertEquals(expected, actual, expected * 1.0e-12);
+  }
+
+  /** Platforms without a subsea line get dry trees, and wells on a subsea line get wet trees. */
+  @Test
+  void testConceptAndSubseaLineDecideWellType() {
+    double subsea = estimateWells(ConceptType.FPSO, 2, 0, 1.0).getDrilexCapex();
+    assertEquals(subsea, estimateWells(ConceptType.SEMI_SUBMERSIBLE, 2, 0, 1.0).getDrilexCapex(), subsea * 1.0e-12);
+
+    WellCostEstimator platformWell = new WellCostEstimator(SubseaCostEstimator.Region.GOM);
+    platformWell.calculateWellCost("OIL_PRODUCER", "PLATFORM_RIG", "CASED_PERFORATED", 3000.0, 100.0, 45.0, 25.0, 0.0,
+        true, 4, WellCostEstimator.WellLocationType.PLATFORM_DRY_TREE);
+    double platform = 2.0 * platformWell.getTotalCost();
+    assertTrue(platform < subsea);
+    assertEquals(platform, estimateWells(ConceptType.FIXED_PLATFORM, 2, 0, 1.0).getDrilexCapex(), platform * 1.0e-12);
+    assertEquals(platform, estimateWells(ConceptType.TLP, 2, 0, 1.0).getDrilexCapex(), platform * 1.0e-12);
+
+    FieldDevelopmentCostEstimator tieIn = new FieldDevelopmentCostEstimator(buildFacility());
+    tieIn.setConceptType(ConceptType.FIXED_PLATFORM);
+    tieIn.setSubseaParameters(15.0, 100.0);
+    tieIn.setWellParameters(2, 0, 3000.0);
+    assertEquals(subsea, tieIn.estimateDevelopmentCosts().getDrilexCapex(), subsea * 1.0e-12);
+  }
+
+  /** Wells alone add no riser, and an onshore field tells that its well cost is not for onshore wells. */
+  @Test
+  void testWellsAloneAddNoRiserAndOnshoreGivesWarning() {
+    FieldDevelopmentCostReport onshore = estimateWells(ConceptType.ONSHORE, 3, 1, 1.0);
+    assertEquals(0.0, onshore.getSurfCapex(), 0.0);
+    assertEquals(onshore.getDrilexCapex(), onshore.getSubseaCapex(), 0.0);
+    assertEquals(1, onshore.getWarnings().size());
+    assertTrue(onshore.toJson().contains("no cost model for onshore wells"));
+    assertTrue(onshore.toMarkdownTable().contains("**Warning:** There is no cost model for onshore wells"));
+    assertTrue(estimateWells(ConceptType.ONSHORE, 0, 0, 1.0).getWarnings().isEmpty());
+    assertTrue(estimateWells(ConceptType.FIXED_PLATFORM, 3, 1, 1.0).getWarnings().isEmpty());
+  }
+
+  /** Concept comparison keeps wells that are given without a subsea line. */
+  @Test
+  void testCompareConceptCostsKeepsWellsWithoutSubseaLine() {
+    FieldDevelopmentCostEstimator estimator = new FieldDevelopmentCostEstimator(buildFacility());
+    estimator.setWellParameters(2, 1, 3000.0);
+    double expected = estimator.estimateDevelopmentCosts().getDrilexCapex();
+    double actual = estimator.compareConceptCosts(Collections.singletonList(buildFacility())).get(0).getDrilexCapex();
+    assertTrue(expected > 0.0);
+    assertEquals(expected, actual, 0.0);
+  }
+
+  /** A negative number of wells is refused. */
+  @Test
+  void testNegativeNumberOfWellsIsRefused() {
+    FieldDevelopmentCostEstimator estimator = new FieldDevelopmentCostEstimator(buildFacility());
+    assertThrows(IllegalArgumentException.class, () -> estimator.setWellParameters(-1, 4, 3000.0));
+    assertThrows(IllegalArgumentException.class, () -> estimator.setWellParameters(4, -1, 3000.0));
   }
 
   /**

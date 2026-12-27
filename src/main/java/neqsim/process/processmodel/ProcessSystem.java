@@ -55,6 +55,7 @@ import neqsim.process.dynamics.TransientStepTransaction;
 import neqsim.process.dynamics.TransientTransactionCoverage;
 import neqsim.process.equipment.EquipmentEnum;
 import neqsim.process.equipment.EquipmentFactory;
+import neqsim.process.equipment.ExergyBalance;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.TwoPortEquipment;
@@ -7848,7 +7849,7 @@ public class ProcessSystem extends SimulationBaseClass {
   /**
    * Net change in stream exergy (outlet minus inlet) aggregated over all unit operations, using this system's
    * {@link #getSurroundingTemperature() surrounding temperature} as the dead state. The returned value is in the
-   * requested {@code unit} (supported values: {@code J, kJ, MJ, W, kW, MW}); unknown units fall back to J.
+   * requested {@code unit} (supported values: {@code J, kJ, MJ, W, kW, MW}); other units are refused.
    *
    * @param unit energy / power unit of the returned value
    * @return total exergy change across all units in the requested unit
@@ -7869,7 +7870,7 @@ public class ProcessSystem extends SimulationBaseClass {
     for (int i = 0; i < unitOperations.size(); i++) {
       exergyChangeJ += unitOperations.get(i).getExergyChange("J", surroundingTemperature);
     }
-    return convertEnergy(exergyChangeJ, unit);
+    return ExergyBalance.convertEnergy(exergyChangeJ, unit);
   }
 
   /**
@@ -7895,7 +7896,7 @@ public class ProcessSystem extends SimulationBaseClass {
     for (int i = 0; i < unitOperations.size(); i++) {
       destructionJ += unitOperations.get(i).getExergyDestruction("J", surroundingTemperature);
     }
-    return convertEnergy(destructionJ, unit);
+    return ExergyBalance.convertEnergy(destructionJ, unit);
   }
 
   /**
@@ -7938,44 +7939,61 @@ public class ProcessSystem extends SimulationBaseClass {
     }
     for (int i = 0; i < unitOperations.size(); i++) {
       ProcessEquipmentInterface op = unitOperations.get(i);
-      double dEJ = 0.0;
-      double dDestJ = 0.0;
-      try {
-        dEJ = op.getExergyChange("J", surroundingTemperature);
-      } catch (RuntimeException ex) {
-        logger.debug("getExergyChange failed for {}: {}", op.getName(), ex.getMessage());
-      }
-      try {
-        dDestJ = op.getExergyDestruction("J", surroundingTemperature);
-      } catch (RuntimeException ex) {
-        logger.debug("getExergyDestruction failed for {}: {}", op.getName(), ex.getMessage());
-      }
-      report.addEntry(new neqsim.process.util.exergy.ExergyAnalysisReport.Entry(op.getName(),
-          op.getClass().getSimpleName(), areaName, dEJ, dDestJ));
+      report.addEntry(createExergyEntry(op, surroundingTemperature, areaName));
     }
   }
 
   /**
-   * Convert a value in Joules to the requested unit.
+   * Calculates the row of one unit in the exergy report. A number that can not be calculated becomes NaN with a note,
+   * so that it is not mistaken for a unit without loss.
    *
-   * @param valueJ value in Joules (or watts, treated identically)
-   * @param unit target unit: J, kJ, MJ, W, kW, MW (unknown falls back to J)
-   * @return converted value
+   * @param unit unit operation
+   * @param surroundingTemperature dead-state temperature in K
+   * @param areaName area name, may be {@code null}
+   * @return row for the report
    */
-  private static double convertEnergy(double valueJ, String unit) {
-    if (unit == null) {
-      return valueJ;
+  private static neqsim.process.util.exergy.ExergyAnalysisReport.Entry createExergyEntry(ProcessEquipmentInterface unit,
+      double surroundingTemperature, String areaName) {
+    double exergyChange = Double.NaN;
+    double exergyDestruction = Double.NaN;
+    java.util.List<String> notes = new ArrayList<String>();
+    try {
+      exergyChange = unit.getExergyChange("J", surroundingTemperature);
+      if (Double.isNaN(exergyChange)) {
+        notes.add("exergy change has no value for this unit");
+      }
+    } catch (RuntimeException ex) {
+      logger.warn("Exergy change of {} could not be calculated", unit.getName(), ex);
+      notes.add("exergy change failed: " + ex.getMessage());
     }
-    if ("J".equals(unit) || "W".equals(unit)) {
-      return valueJ;
+    try {
+      exergyDestruction = unit.getExergyDestruction("J", surroundingTemperature);
+      if (Double.isNaN(exergyDestruction)) {
+        notes.add("exergy destruction has no value for this unit");
+      } else if (exergyDestruction == 0.0 && losesHeatOutsideBalance(unit, exergyChange, surroundingTemperature)) {
+        notes.add("entropy falls because heat leaves the unit; the loss is not included");
+      }
+    } catch (RuntimeException ex) {
+      logger.warn("Exergy destruction of {} could not be calculated", unit.getName(), ex);
+      notes.add("exergy destruction failed: " + ex.getMessage());
     }
-    if ("kJ".equals(unit) || "kW".equals(unit)) {
-      return valueJ / 1.0e3;
-    }
-    if ("MJ".equals(unit) || "MW".equals(unit)) {
-      return valueJ / 1.0e6;
-    }
-    return valueJ;
+    return new neqsim.process.util.exergy.ExergyAnalysisReport.Entry(unit.getName(), unit.getClass().getSimpleName(),
+        areaName, exergyChange, exergyDestruction, notes.isEmpty() ? null : String.join("; ", notes));
+  }
+
+  /**
+   * Tells if a unit has a loss of zero only because the heat it gives off is missing in its entropy balance. The
+   * entropy of the streams then falls. Falls below 10 % of the exergy change are taken as numerical noise.
+   *
+   * @param unit unit operation with a calculated loss of zero
+   * @param exergyChange exergy change of the unit in J
+   * @param surroundingTemperature dead-state temperature in K
+   * @return true if the zero should be explained in the report
+   */
+  private static boolean losesHeatOutsideBalance(ProcessEquipmentInterface unit, double exergyChange,
+      double surroundingTemperature) {
+    double entropyFall = -surroundingTemperature * unit.getEntropyProduction("J/K");
+    return entropyFall > Math.max(1.0, 0.1 * Math.abs(exergyChange));
   }
 
   /**

@@ -65,6 +65,39 @@ public class PhaseGEUnifac extends PhaseGEUniquac {
     }
   }
 
+  /**
+   * Copies the phase with its own components, groups and interaction tables.
+   *
+   * <p>
+   * No database is read and no activity coefficient is calculated, so the copy holds the same results as this phase.
+   * The classical mixing rule of the phase is not copied, because UNIFAC never uses it in a calculation.
+   * </p>
+   *
+   * @return independent copy of the phase
+   */
+  @Override
+  public PhaseGEUnifac clone() {
+    PhaseGEUnifac copy = (PhaseGEUnifac) super.clone();
+    copy.aij = copyTable(aij);
+    copy.bij = copyTable(bij);
+    copy.cij = copyTable(cij);
+    return copy;
+  }
+
+  /**
+   * Copies an interaction table.
+   *
+   * @param table table to copy
+   * @return independent copy
+   */
+  private static double[][] copyTable(double[][] table) {
+    double[][] copy = new double[table.length][];
+    for (int row = 0; row < table.length; row++) {
+      copy[row] = table[row].clone();
+    }
+    return copy;
+  }
+
   /** {@inheritDoc} */
   @Override
   public void addComponent(String name, double moles, double molesInPhase, int compNumber) {

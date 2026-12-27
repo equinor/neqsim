@@ -99,6 +99,9 @@ public class OxygenCorrosionAssessment implements Serializable {
   /** Recommended treatment. */
   private String recommendedTreatment = "";
 
+  /** Whether the material name is known. */
+  private boolean materialRecognised = true;
+
   /** Notes. */
   private List<String> notes = new ArrayList<String>();
 
@@ -192,6 +195,11 @@ public class OxygenCorrosionAssessment implements Serializable {
    */
   public void evaluate() {
     notes.clear();
+    materialRecognised = SourServiceLimits.familyOf(materialType).isCorrosionResistant()
+        || SourServiceLimits.isKnownCarbonOrLowAlloySteel(materialType);
+    if (!materialRecognised) {
+      notes.add("The material name \"" + materialType + "\" is not recognised. The rate is for carbon steel.");
+    }
 
     determineTargetO2();
     meetsO2Target = dissolvedO2Ppb <= targetO2Ppb;
@@ -285,23 +293,29 @@ public class OxygenCorrosionAssessment implements Serializable {
   }
 
   /**
-   * Gets material corrosion factor.
+   * Gets the corrosion rate of the material relative to carbon steel. 6Mo has the factor of 25Cr super duplex and 904L
+   * and alloy 825 that of 22Cr duplex, because their pitting resistance is about the same or better.
    *
    * @return material factor
    */
   private double getMaterialFactor() {
-    String upper = materialType.toUpperCase().trim();
-    if (upper.contains("625") || upper.contains("C276") || upper.contains("C-276")) {
+    switch (SourServiceLimits.familyOf(materialType)) {
+    case NICKEL_ALLOY:
+    case TITANIUM:
       return 0.01;
-    } else if (upper.contains("25CR") || upper.contains("SUPER")) {
+    case SUPER_DUPLEX:
+    case SUPER_AUSTENITIC_6MO:
       return 0.05;
-    } else if (upper.contains("22CR") || upper.contains("DUPLEX")) {
+    case DUPLEX:
+    case ALLOY_904L:
+    case ALLOY_825:
       return 0.1;
-    } else if (upper.contains("316") || upper.contains("304")) {
+    case AUSTENITIC:
       return 0.2;
-    } else if (upper.contains("13CR")) {
+    case MARTENSITIC_13CR:
+    case SUPER_13CR:
       return 0.3;
-    } else {
+    default:
       return 1.0; // Carbon steel baseline
     }
   }
@@ -420,6 +434,15 @@ public class OxygenCorrosionAssessment implements Serializable {
   }
 
   /**
+   * Tells whether the material name is known. The rate of carbon steel is used for an unknown name.
+   *
+   * @return true for a known material
+   */
+  public boolean isMaterialRecognised() {
+    return materialRecognised;
+  }
+
+  /**
    * Gets notes.
    *
    * @return list of notes
@@ -438,6 +461,7 @@ public class OxygenCorrosionAssessment implements Serializable {
     map.put("standard", "NORSOK M-001 / NACE SP0499 / DNV-RP-B401");
     map.put("systemType", systemType);
     map.put("materialType", materialType);
+    map.put("materialRecognised", materialRecognised);
     map.put("dissolvedO2_ppb", dissolvedO2Ppb);
     map.put("targetO2_ppb", targetO2Ppb);
     map.put("meetsO2Target", meetsO2Target);
