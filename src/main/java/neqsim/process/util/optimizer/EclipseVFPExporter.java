@@ -347,7 +347,7 @@ public class EclipseVFPExporter implements Serializable {
     sb.append("/\n\n");
 
     sb.append("WCONPROD\n");
-    sb.append(String.format("  '%s' 'OPEN' 'ORAT' 1* 4* %.2f /\n", wellName,
+    sb.append(String.format(Locale.ROOT, "  '%s' 'OPEN' 'ORAT' 1* 4* %.2f /\n", wellName,
         flowRates != null && flowRates.length > 0 ? flowRates[flowRates.length - 1] : 10000));
     sb.append("/\n\n");
 
