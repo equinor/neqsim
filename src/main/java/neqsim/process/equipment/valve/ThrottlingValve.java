@@ -499,8 +499,8 @@ public class ThrottlingValve extends TwoPortEquipment
    * Run the isenthalpic flash with solid equilibrium for a pure component when requested.
    *
    * <p>
-   * For a fluid-only flash, a NaN in the first-order solver triggers a retry with the second-order solver. The
-   * last fallback retries with multiphase checking disabled.
+   * For a fluid-only flash, a NaN in the first-order solver triggers a retry with the second-order solver. The last
+   * fallback retries with multiphase checking disabled.
    *
    * @param thermoOps thermodynamic operations bound to the valve thermo system
    * @param enthalpy target total enthalpy in J
