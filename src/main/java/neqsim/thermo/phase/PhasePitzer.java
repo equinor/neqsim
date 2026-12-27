@@ -12,6 +12,7 @@ import org.apache.logging.log4j.Logger;
 import neqsim.physicalproperties.system.PhysicalPropertyModel;
 import neqsim.thermo.component.ComponentGEInterface;
 import neqsim.thermo.component.ComponentGePitzer;
+import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.mixingrule.MixingRuleTypeInterface;
 import neqsim.util.exception.IsNaNException;
 import neqsim.util.exception.TooManyIterationsException;
@@ -1291,6 +1292,38 @@ public class PhasePitzer extends PhaseGE {
   @Override
   public double getActivityCoefficient(int k) {
     return ((ComponentGEInterface) getComponent(k)).getGamma();
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * The Pitzer equations give the coefficients of the solutes on the molality scale, so the mole fraction scale is the
+   * one that needs a conversion here: {@code gamma_x = gamma_m / x_w}. The coefficient of water always refers to pure
+   * water and mole fraction.
+   * </p>
+   */
+  @Override
+  public double getActivityCoefficient(int k, String scale) {
+    double nativeCoefficient = getActivityCoefficient(k);
+    if (!scale.equalsIgnoreCase("molefraction") || !hasComponent("water")) {
+      return nativeCoefficient;
+    }
+    ComponentInterface water = getComponent("water");
+    boolean isWater = k == water.getComponentNumber();
+    return isWater || water.getx() < 1e-12 ? nativeCoefficient : nativeCoefficient / water.getx();
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * The Pitzer standard state is 1 mol/kg water, so the default pH is the molal pH of {@link #getPitzerPH()}.
+   * </p>
+   */
+  @Override
+  protected double getHydroniumActivity(int hydronium) {
+    return getPitzerActivity(hydronium);
   }
 
   /**
