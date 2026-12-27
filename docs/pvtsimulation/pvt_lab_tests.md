@@ -50,6 +50,7 @@ label such as `C20`, not `C20+`, before calling `characterisePlusFraction()`.
 | Constant volume depletion (CVD) | `ConstantVolumeDepletion` | Saturation pressure, relative volume, liquid volume as percent of saturation volume, cumulative mole-percent depletion |
 | Differential liberation (DL) | `DifferentialLiberation` | Saturation pressure, Bo, Bg, Rs, oil density, gas Z-factor |
 | Legacy separator test | `SeparatorTest` | Per-stage GOR, oil formation-volume factor and gas gravity; stock-tank oil density, API gravity and gas gravity |
+| Solution GOR at chosen pressures | `GOR` | Gas dissolved in the oil and oil formation-volume factor at each point, one-step flash to the stock tank |
 | Swelling test | `SwellingTest` | Pressure and relative-oil-volume arrays |
 | Pressure/temperature viscosity grid | `ViscositySim` | Gas, oil, and aqueous viscosity arrays in Pa·s |
 
@@ -344,6 +345,33 @@ its physical properties were re-initialised, so every row reported the previous 
 density (the first row reported the reservoir oil). Regression evidence:
 `MultiStageSeparatorTestTest.testStageOilPropertiesMatchIndependentFlash`, which compares
 each row with an independent sequential flash.
+
+### Solution GOR at chosen pressures
+
+`GOR` calculates each point on its own. It flashes the fluid at the point, takes the oil phase
+alone to 288.15 K and 1.01325 bara in one step, and divides by the stock-tank oil that is left:
+
+- `getGOR()` is the gas given off in that step. Free gas at the point is not included. GOR is
+  constant above the bubble point and falls with falling pressure below it.
+- `getBofactor()` is the oil volume at the point divided by the same stock-tank oil volume.
+
+Both are NaN for a point without oil, such as a dry gas, and the PVT report then shows `-`.
+Gas and oil volumes follow the same conventions as `SeparatorTest`. The fluid is not changed.
+
+```java
+GOR simulation = new GOR(oil);
+simulation.setTemperaturesAndPressures(new double[] {363.15, 363.15}, new double[] {200.0, 50.0});
+simulation.runCalc();
+double[] solutionGor = simulation.getGOR(); // Sm3/m3
+double[] oilVolumeFactor = simulation.getBofactor(); // m3/m3
+```
+
+This is a flash GOR. `DifferentialLiberation` removes the gas at each pressure and gives another
+Rs and Bo for the same oil. Use `SeparatorTest` when the oil passes separators before the tank.
+
+**Migration from 3.32.0.** `getGOR()` was the free gas at the point, which is zero above the bubble
+point and rises when the pressure falls, and Bo was zero without free gas. Do not compare the
+two. Evidence: [`GORTest`](../../src/test/java/neqsim/pvtsimulation/simulation/GORTest.java).
 
 ### Swelling tests
 
