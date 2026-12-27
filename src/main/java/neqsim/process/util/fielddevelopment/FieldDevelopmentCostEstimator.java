@@ -17,7 +17,9 @@ import neqsim.process.costestimation.topsides.TopsidesFacilityCostEstimator.Faci
 import neqsim.process.costestimation.topsides.TopsidesFacilityCostEstimator.ProjectContext;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.mechanicaldesign.MechanicalDesign;
+import neqsim.process.mechanicaldesign.subsea.SubseaCostEstimator;
 import neqsim.process.mechanicaldesign.subsea.WellCostEstimator;
+import neqsim.process.mechanicaldesign.subsea.WellCostEstimator.WellLocationType;
 import neqsim.process.processmodel.ProcessSystem;
 
 /**
@@ -217,7 +219,7 @@ public class FieldDevelopmentCostEstimator implements Serializable {
   /** Reference year for costs. */
   private int referenceYear = 2024;
 
-  /** Include subsea costs. */
+  /** Include costs of the subsea line, umbilical and riser. Well costs only depend on the number of wells. */
   private boolean includeSubseaCosts = false;
 
   /** Subsea tieback length in km. */
@@ -226,7 +228,7 @@ public class FieldDevelopmentCostEstimator implements Serializable {
   /** Water depth in meters. */
   private double waterDepth = 100.0;
 
-  /** Number of subsea wells for cost estimation. */
+  /** Number of wells, producers and injectors together. */
   private int numberOfWells = 0;
 
   /** Number of production wells. */
@@ -309,18 +311,28 @@ public class FieldDevelopmentCostEstimator implements Serializable {
   }
 
   /**
-   * Set well parameters for subsea cost estimation.
+   * Set the wells to include in the cost estimate.
+   *
+   * <p>
+   * This adds drilling and completion only. Use {@link #setSubseaParameters(double, double)} for a subsea line,
+   * umbilical and riser. The wells are platform wells for a fixed platform or tension leg platform without a subsea
+   * line, and subsea wells otherwise.
+   * </p>
    *
    * @param producers number of production wells
    * @param injectors number of injection wells
    * @param avgDepthM average measured depth in meters
+   * @throws IllegalArgumentException if a number of wells is negative
    */
   public void setWellParameters(int producers, int injectors, double avgDepthM) {
+    if (producers < 0 || injectors < 0) {
+      throw new IllegalArgumentException("The number of wells must not be negative, but was " + producers
+          + " producers and " + injectors + " injectors");
+    }
     this.numberOfProducers = producers;
     this.numberOfInjectors = injectors;
     this.numberOfWells = producers + injectors;
     this.averageWellDepth = avgDepthM;
-    this.includeSubseaCosts = true;
   }
 
   /**
@@ -383,12 +395,14 @@ public class FieldDevelopmentCostEstimator implements Serializable {
     }
 
     // Add DRILEX and SURF costs if applicable. The legacy subsea bucket remains the sum.
-    if (includeSubseaCosts) {
-      double surfCost = estimateSurfCosts();
-      double drilexCost = estimateDrilexCosts();
-      report.setSurfCapex(surfCost);
-      report.setDrilexCapex(drilexCost);
-      report.setSubseaCapex(surfCost + drilexCost);
+    double surfCost = includeSubseaCosts ? estimateSurfCosts() : 0.0;
+    double drilexCost = estimateDrilexCosts();
+    report.setSurfCapex(surfCost);
+    report.setDrilexCapex(drilexCost);
+    report.setSubseaCapex(surfCost + drilexCost);
+    if (numberOfWells > 0 && conceptType == ConceptType.ONSHORE) {
+      report.addWarning("There is no cost model for onshore wells. The well cost is for platform wells with dry trees, "
+          + "which normally cost more than onshore wells.");
     }
 
     // Calculate totals
@@ -536,45 +550,60 @@ public class FieldDevelopmentCostEstimator implements Serializable {
    * @return DRILEX CAPEX in USD
    */
   private double estimateDrilexCosts() {
-    if (numberOfWells > 0 || numberOfProducers > 0 || numberOfInjectors > 0) {
+    if (numberOfWells > 0) {
       return estimateWellCosts() * locationFactor;
     }
     return 0.0;
   }
 
   /**
-   * Estimate drilling and completion costs for all wells.
+   * Estimate drilling and completion costs for all wells before the location factor.
    *
    * <p>
-   * Uses {@link WellCostEstimator} for detailed well cost estimation with regional cost factors and well-type-specific
-   * parameters.
+   * Uses {@link WellCostEstimator} with Gulf of Mexico prices. That is the same base as the location factor, so the
+   * regional price level is counted once.
    * </p>
    *
-   * @return total well CAPEX in USD
+   * @return total well CAPEX in USD at Gulf of Mexico prices
    */
   private double estimateWellCosts() {
-    double totalWellCosts = 0.0;
+    return numberOfProducers * estimateCostPerWell("OIL_PRODUCER", 45.0, 25.0)
+        + numberOfInjectors * estimateCostPerWell("WATER_INJECTOR", 35.0, 15.0);
+  }
 
-    int producers = numberOfProducers > 0 ? numberOfProducers : numberOfWells;
-    int injectors = numberOfInjectors;
+  /**
+   * Estimate the cost of one well.
+   *
+   * @param wellType well type name
+   * @param drillingDays number of drilling days
+   * @param completionDays number of completion days
+   * @return well cost in USD at Gulf of Mexico prices
+   */
+  private double estimateCostPerWell(String wellType, double drillingDays, double completionDays) {
+    boolean dryTree = hasDryTreeWells();
+    String rigType = dryTree ? "PLATFORM_RIG" : "SEMI_SUBMERSIBLE";
+    WellLocationType location = dryTree ? WellLocationType.PLATFORM_DRY_TREE : WellLocationType.SUBSEA_WET_TREE;
+    WellCostEstimator estimator = new WellCostEstimator(SubseaCostEstimator.Region.GOM);
+    estimator.calculateWellCost(wellType, rigType, "CASED_PERFORATED", averageWellDepth, waterDepth, drillingDays,
+        completionDays, 0.0, true, 4, location);
+    return estimator.getTotalCost();
+  }
 
-    // Estimate producer costs
-    if (producers > 0) {
-      WellCostEstimator prodEstimator = new WellCostEstimator();
-      prodEstimator.calculateWellCost("OIL_PRODUCER", "SEMI_SUBMERSIBLE", "CASED_PERFORATED", averageWellDepth,
-          waterDepth, 45.0, 25.0, 0.0, true, 4);
-      totalWellCosts += prodEstimator.getTotalCost() * producers;
+  /**
+   * Tells whether the wells have their trees on the facility and not on the seabed.
+   *
+   * <p>
+   * Wells at the end of a subsea line are always subsea wells. Without a line, wells of fixed platforms and tension leg
+   * platforms are drilled from the platform. Onshore wells have no cost model of their own, and dry trees are closest.
+   * </p>
+   *
+   * @return true for wells with dry trees
+   */
+  private boolean hasDryTreeWells() {
+    if (conceptType == ConceptType.ONSHORE) {
+      return true;
     }
-
-    // Estimate injector costs
-    if (injectors > 0) {
-      WellCostEstimator injEstimator = new WellCostEstimator();
-      injEstimator.calculateWellCost("WATER_INJECTOR", "SEMI_SUBMERSIBLE", "CASED_PERFORATED", averageWellDepth,
-          waterDepth, 35.0, 15.0, 0.0, true, 4);
-      totalWellCosts += injEstimator.getTotalCost() * injectors;
-    }
-
-    return totalWellCosts;
+    return subseaTiebackLength <= 0.0 && (conceptType == ConceptType.FIXED_PLATFORM || conceptType == ConceptType.TLP);
   }
 
   /**
@@ -599,11 +628,11 @@ public class FieldDevelopmentCostEstimator implements Serializable {
         estimator.includeSubseaCosts = true;
         estimator.subseaTiebackLength = this.subseaTiebackLength;
         estimator.waterDepth = this.waterDepth;
-        estimator.numberOfWells = this.numberOfWells;
-        estimator.numberOfProducers = this.numberOfProducers;
-        estimator.numberOfInjectors = this.numberOfInjectors;
-        estimator.averageWellDepth = this.averageWellDepth;
       }
+      estimator.numberOfWells = this.numberOfWells;
+      estimator.numberOfProducers = this.numberOfProducers;
+      estimator.numberOfInjectors = this.numberOfInjectors;
+      estimator.averageWellDepth = this.averageWellDepth;
 
       reports.add(estimator.estimateDevelopmentCosts());
     }
@@ -676,6 +705,25 @@ public class FieldDevelopmentCostEstimator implements Serializable {
     private final List<EquipmentCostItem> equipmentItems = new ArrayList<EquipmentCostItem>();
     private final Map<String, Double> costByCategory = new LinkedHashMap<String, Double>();
     private final Map<String, Double> equipmentCostByCategory = new LinkedHashMap<String, Double>();
+    private final List<String> warnings = new ArrayList<String>();
+
+    /**
+     * Adds a warning about how the costs are estimated.
+     *
+     * @param warning text for the user
+     */
+    public void addWarning(String warning) {
+      warnings.add(warning);
+    }
+
+    /**
+     * Gets the warnings about how the costs are estimated.
+     *
+     * @return copy of the warnings, empty if there are none
+     */
+    public List<String> getWarnings() {
+      return new ArrayList<String>(warnings);
+    }
 
     /**
      * Set concept name.
@@ -1000,6 +1048,7 @@ public class FieldDevelopmentCostEstimator implements Serializable {
       capex.put("lowEstimate_USD", getLowEstimate());
       capex.put("highEstimate_USD", getHighEstimate());
       data.put("capex", capex);
+      data.put("warnings", warnings);
 
       if (topsidesDetailedEstimateResult != null) {
         data.put("topsidesDetailedEstimateResult", topsidesDetailedEstimateResult.toMap());
@@ -1055,6 +1104,10 @@ public class FieldDevelopmentCostEstimator implements Serializable {
       sb.append(String.format("| Low Estimate | $%,.0f | $%.1f M |\n", getLowEstimate(), getLowEstimate() / 1e6));
       sb.append(String.format("| High Estimate | $%,.0f | $%.1f M |\n", getHighEstimate(), getHighEstimate() / 1e6));
       sb.append("\n");
+
+      for (String warning : warnings) {
+        sb.append("**Warning:** ").append(warning).append("\n\n");
+      }
 
       if (topsidesDetailedEstimateResult != null
           && topsidesDetailedEstimateResult.getProjectCostSummary().containsKey("totalTopsidesCapex")) {
