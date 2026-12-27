@@ -92,6 +92,14 @@ class MaxwellStefanFluxTest {
     assertEquals(-j[0], j[1], 1e-16);
   }
 
+  /** Reference values are directional and missing solutes must be explicit. */
+  @Test
+  void waterData() {
+    assertEquals(1.49e-9, WaterDiffusionData.at298K("methane"));
+    assertEquals(1.334e-9, WaterDiffusionData.at298K("Na+"));
+    assertThrows(IllegalArgumentException.class, () -> WaterDiffusionData.at298K("unknown"));
+  }
+
   /** Recover Nernst-Hartley salt diffusivity under zero current. */
   @Test
   void saltLimit() {
