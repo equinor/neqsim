@@ -19,9 +19,9 @@ class EnvelopeExtremaTest {
   @Test
   void automaticStartsMatchTrace() {
     String[] names = {"methane", "ethane", "propane", "n-butane", "n-pentane", "n-heptane"};
-    double[][] mixtures = {{80, 10, 5, 3, 2}, {50, 0, 0, 50}, {40, 0, 0, 30, 0, 30}, {90, 0, 10}, {50, 50},
-        {95, 5}, {90, 6, 3, 1}, {98, 0, 0, 0, 0, 2}, {20, 0, 80}, {70, 30}, {80, 15, 4, 0.9, 0.1},
-        {50, 0, 50}, {95, 4, 0.9, 0.1}, {10, 10, 10, 10, 30, 30}};
+    double[][] mixtures = {{80, 10, 5, 3, 2}, {50, 0, 0, 50}, {40, 0, 0, 30, 0, 30}, {90, 0, 10}, {50, 50}, {95, 5},
+        {90, 6, 3, 1}, {98, 0, 0, 0, 0, 2}, {20, 0, 80}, {70, 30}, {80, 15, 4, 0.9, 0.1}, {50, 0, 50},
+        {95, 4, 0.9, 0.1}, {10, 10, 10, 10, 30, 30}};
     for (boolean srk : new boolean[] {true, false}) {
       for (double[] composition : mixtures) {
         SystemInterface fluid = srk ? new SystemSrkEos(300, 10) : new SystemPrEos(300, 10);

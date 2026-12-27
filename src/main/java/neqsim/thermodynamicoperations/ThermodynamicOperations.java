@@ -2284,8 +2284,8 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * Calculate both vapor-liquid envelope maxima without a user seed or branch selection.
-   * The feed is unchanged. A failed direct search falls back to one shared envelope trace.
+   * Calculate both vapor-liquid envelope maxima without a user seed or branch selection. The feed is unchanged. A
+   * failed direct search falls back to one shared envelope trace.
    *
    * @return extrema in K and bara, including whether tracing was required
    * @throws IllegalArgumentException for a single active component
@@ -2325,8 +2325,8 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * @param pressure true to maximize pressure
    */
   private void directExtremum(double[] point, boolean dew, boolean pressure) {
-    if (point == null || point.length < 2 || !(point[0] > 0.0 && point[1] > 0.0)
-        || !Double.isFinite(point[0]) || !Double.isFinite(point[1])) {
+    if (point == null || point.length < 2 || !(point[0] > 0.0 && point[1] > 0.0) || !Double.isFinite(point[0])
+        || !Double.isFinite(point[1])) {
       throw new IllegalArgumentException("Expected positive finite temperature (K) and pressure (bara)");
     }
     SystemInterface seed = system.clone();
