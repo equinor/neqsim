@@ -420,6 +420,23 @@ class FlowAssuranceRunnerTest {
     assertTrue(alone.get("warnings").toString().contains("Liquid water is assumed"));
   }
 
+  /** The rate was 79 mm/yr at 120 Celsius with a passed quality gate. */
+  @Test
+  void corrosionInHotWaterIsLimitedByTheFilm() {
+    String base = "analysis:'CO2Corrosion',flowVelocity_m_s:3,pipeDiameter_m:0.25,pressure_bara:100,"
+        + "components:{methane:0.88,CO2:0.02,water:0.10},temperature_C:";
+    JsonObject hot = analyse(base + "120");
+    JsonObject data = hot.getAsJsonObject("data");
+    double rate = data.getAsJsonObject("corrosionResults").get("correctedRate_mmyr").getAsDouble();
+    double norsokRate = data.getAsJsonObject("norsokM506").get("correctedRate_mmyr").getAsDouble();
+    assertTrue(rate < 2.0 * norsokRate && rate > 0.5 * norsokRate, rate + " and " + norsokRate);
+    assertTrue(!data.toString().contains("feCO3"));
+
+    JsonObject cold = analyse(base + "25");
+    assertTrue(cold.get("warnings").toString().contains("corrosion rate is uncertain"), cold.toString());
+    assertEquals("warning", cold.getAsJsonObject("qualityGate").get("verdict").getAsString());
+  }
+
   /**
    * Reads a partial pressure.
    *

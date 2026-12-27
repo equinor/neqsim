@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -19,6 +21,9 @@ import neqsim.thermo.phase.PhaseInterface;
  * @version 1.0
  */
 class CO2CorrosionAnalyzerPHTest {
+  /** Start of the warning that compares the two corrosion models. */
+  private static final String MODELS_DISAGREE = "corrosion rate is uncertain";
+
   /** Moles of water in one kilogram. */
   private static final double MOLES_PER_KG_WATER = 55.508;
 
@@ -38,6 +43,18 @@ class CO2CorrosionAnalyzerPHTest {
     analyzer.setMethaneMoleFractionInGas(Math.max(0.0, 1.0 - co2 - water));
     analyzer.run();
     return analyzer;
+  }
+
+  /**
+   * Finds the warnings about the pH and the chemistry.
+   *
+   * @param analyzer analyzer after a run
+   * @return the warnings without the one that compares two corrosion models
+   */
+  private static List<String> chemistryWarnings(CO2CorrosionAnalyzer analyzer) {
+    List<String> warnings = new ArrayList<String>(analyzer.getWarnings());
+    warnings.removeIf(warning -> warning.contains(MODELS_DISAGREE));
+    return warnings;
   }
 
   /**
@@ -70,7 +87,7 @@ class CO2CorrosionAnalyzerPHTest {
     double dissolvedCO2 = molality(analyzer.getAqueousPhase(), "CO2");
     double handCalculation = 0.5 * (6.35 - Math.log10(dissolvedCO2));
     assertEquals(handCalculation, analyzer.getAqueousPH(), 0.1);
-    assertTrue(analyzer.getWarnings().isEmpty());
+    assertTrue(chemistryWarnings(analyzer).isEmpty());
   }
 
   /** The default reaction data gave a pH of 4.73 and 1.55 mm/yr here, about half of the rate for the correct pH. */
@@ -83,7 +100,8 @@ class CO2CorrosionAnalyzerPHTest {
     JsonObject flash = json.getAsJsonObject("flashResults");
     assertTrue(flash.get("pHMethod").getAsString().contains("molality-scale"));
     assertEquals("SOLUTE_MOLALITY", flash.get("aqueousPHBasis").getAsString());
-    assertEquals(0, json.getAsJsonArray("warnings").size());
+    assertEquals(analyzer.getWarnings().size(), json.getAsJsonArray("warnings").size());
+    assertTrue(chemistryWarnings(analyzer).isEmpty());
   }
 
   /**
@@ -145,7 +163,7 @@ class CO2CorrosionAnalyzerPHTest {
 
     assertFalse(analyzer.isFreeWaterPresent());
     assertTrue(Double.isNaN(analyzer.getAqueousPH()));
-    assertEquals(expectedWarnings, analyzer.getWarnings().size());
+    assertEquals(expectedWarnings, chemistryWarnings(analyzer).size());
   }
 
   /** The carbonate reaction set has no H2S dissociation, so the result must say so. */
@@ -159,12 +177,12 @@ class CO2CorrosionAnalyzerPHTest {
     analyzer.run();
 
     assertEquals(3.85, analyzer.getAqueousPH(), 0.05);
-    assertEquals(1, analyzer.getWarnings().size());
-    assertTrue(analyzer.getWarnings().get(0).contains("H2S"));
+    assertEquals(1, chemistryWarnings(analyzer).size());
+    assertTrue(chemistryWarnings(analyzer).get(0).contains("H2S"));
 
     analyzer.setH2SMoleFractionInGas(0.0);
     analyzer.run();
-    assertTrue(analyzer.getWarnings().isEmpty(), "a new run must clear old warnings");
+    assertTrue(chemistryWarnings(analyzer).isEmpty(), "a new run must clear old warnings");
   }
 
   /**
@@ -177,7 +195,7 @@ class CO2CorrosionAnalyzerPHTest {
     for (int decade = 1; decade <= 2; decade++) {
       CO2CorrosionAnalyzer analyzer = analyze(25.0, 100.0, 1.0e-4 * Math.pow(10.0, -decade), 0.2);
       assertEquals(reference + 0.5 * decade, analyzer.getAqueousPH(), 0.03);
-      assertTrue(analyzer.getWarnings().isEmpty());
+      assertTrue(chemistryWarnings(analyzer).isEmpty());
     }
   }
 
@@ -188,7 +206,7 @@ class CO2CorrosionAnalyzerPHTest {
     assertTrue(analyzer.isFreeWaterPresent());
     assertTrue(Double.isNaN(analyzer.getAqueousPH()));
     assertNull(analyzer.getAqueousPhase());
-    assertEquals(1, analyzer.getWarnings().size());
+    assertEquals(1, chemistryWarnings(analyzer).size());
     assertTrue(analyzer.toJson().contains("not converged"));
   }
 
@@ -218,5 +236,70 @@ class CO2CorrosionAnalyzerPHTest {
     expected.setPipeDiameter(0.254);
     expected.setPH(3.71 + 0.00417 * 60.0 - 0.5 * Math.log10(50.0));
     assertEquals(expected.calculateCorrosionRate(), analyzer.getCorrosionRate(), 1.0e-9);
+  }
+
+  /**
+   * Hot water: the rate was 79 mm/yr at 120 Celsius without any warning, about six times the NORSOK M-506 rate.
+   *
+   * @param temperatureC temperature in Celsius
+   */
+  @ParameterizedTest
+  @CsvSource({"60", "80", "100", "120"})
+  void hotWaterAgreesWithNorsokM506(double temperatureC) {
+    CO2CorrosionAnalyzer analyzer = analyze(temperatureC, 100.0, 0.02, 0.10);
+    assertTrue(analyzer.isFreeWaterPresent());
+    double ratio = analyzer.getCorrosionRate() / analyzer.getNorsokM506CorrosionRate();
+    assertTrue(ratio > 0.5 && ratio < 2.0, "ratio " + ratio);
+    assertTrue(analyzer.getWarnings().isEmpty(), analyzer.getWarnings().toString());
+
+    JsonObject norsok = JsonParser.parseString(analyzer.toJson()).getAsJsonObject().getAsJsonObject("norsokM506");
+    assertEquals(analyzer.getNorsokM506CorrosionRate(), norsok.get("correctedRate_mmyr").getAsDouble(), 1.0e-12);
+    assertEquals(analyzer.getAqueousPH(), norsok.get("pH").getAsDouble(), 1.0e-12);
+  }
+
+  /** In cold water de Waard-Milliams gives less than half of the NORSOK M-506 rate, which is on the unsafe side. */
+  @Test
+  void coldWaterGivesAWarningAboutTheModels() {
+    CO2CorrosionAnalyzer analyzer = analyze(25.0, 100.0, 0.02, 0.2);
+    assertTrue(analyzer.getCorrosionRate() < 0.5 * analyzer.getNorsokM506CorrosionRate());
+    assertEquals(1, analyzer.getWarnings().size());
+    assertTrue(analyzer.getWarnings().get(0).contains(MODELS_DISAGREE));
+  }
+
+  /** The inhibitor and the glycol lower both rates by the same factor, so they do not change the comparison. */
+  @Test
+  void inhibitorAndGlycolLowerBothRatesEqually() {
+    CO2CorrosionAnalyzer analyzer = analyze(80.0, 100.0, 0.02, 0.10);
+    double rate = analyzer.getCorrosionRate();
+    double norsokRate = analyzer.getNorsokM506CorrosionRate();
+    analyzer.setInhibitorEfficiency(0.9);
+    analyzer.setGlycolFraction(0.6);
+    analyzer.run();
+    assertEquals(0.04 * rate, analyzer.getCorrosionRate(), 1.0e-9 * rate);
+    assertEquals(0.04 * norsokRate, analyzer.getNorsokM506CorrosionRate(), 1.0e-9 * norsokRate);
+
+    analyzer.setInhibitorEfficiency(1.0);
+    analyzer.run();
+    assertEquals(0.0, analyzer.getCorrosionRate(), 0.0);
+    assertTrue(analyzer.getWarnings().isEmpty());
+  }
+
+  /** Dense CO2 is outside the range of NORSOK M-506, and the report must not give the name of the standard alone. */
+  @Test
+  void conditionsOutsideTheStandardAreNamed() {
+    CO2CorrosionAnalyzer analyzer = analyze(40.0, 100.0, 0.5, 0.5);
+    assertFalse(analyzer.getNorsokM506Assessment().isInsideStandardRange());
+    JsonObject norsok = JsonParser.parseString(analyzer.toJson()).getAsJsonObject().getAsJsonObject("norsokM506");
+    assertTrue(norsok.get("rateModel").getAsString().contains("outside the range"));
+    assertTrue(norsok.getAsJsonArray("warnings").size() > 0);
+  }
+
+  /** Before the first run there is no NORSOK result, and the report leaves it out. */
+  @Test
+  void noNorsokResultBeforeTheFirstRun() {
+    CO2CorrosionAnalyzer analyzer = new CO2CorrosionAnalyzer(60.0, 50.0);
+    assertNull(analyzer.getNorsokM506Assessment());
+    assertTrue(Double.isNaN(analyzer.getNorsokM506CorrosionRate()));
+    assertFalse(analyzer.toJson().contains("norsokM506"));
   }
 }
