@@ -81,6 +81,7 @@ class ReferenceEosFixedVolumeGuardTest {
     assertEquals(requested, fluid.getPhase(0).getMolarVolume(), 1.0e-9);
     assertTrue(fluid.getPressure() < 50.0 && fluid.getPressure() > 0.0);
   }
+
   /** Preserve the GERG-2008 ordinary single-phase fixed-volume case in the original report. */
   @Test
   void initializedGergSinglePhaseFixedVolumeCaseRemainsAvailable() {
