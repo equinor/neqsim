@@ -112,8 +112,9 @@ public final class SchemaCatalog {
         Arrays.asList("J/mol", "kJ/mol", "J/kg", "kJ/kg"), "J/mol"));
     properties.put("entropy", valueWithUnitSchema("Entropy spec for PS flash", "Entropy unit",
         Arrays.asList("J/molK", "kJ/molK", "J/kgK"), "J/molK"));
-    properties.put("volume", valueWithUnitSchema("Volume spec for TV flash", "Volume unit",
-        Arrays.asList("m3/mol", "m3", "L", "cm3"), "m3/mol"));
+    properties.put("volume",
+        valueWithUnitSchema("Volume spec for TV flash. It is the real volume: mass divided by the density in the reply",
+            "Volume unit", Arrays.asList("m3/mol", "m3", "L", "cm3"), "m3/mol"));
 
     schema.put("properties", properties);
     schema.put("required", Arrays.asList("components"));

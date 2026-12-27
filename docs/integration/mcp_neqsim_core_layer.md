@@ -101,7 +101,7 @@ if (envelope.isSuccess()) {
 | `mixingRule` | string | `"classic"` | Mixing rule name |
 | `enthalpy` | object | — | Required for PH flash: `{"value": number, "unit": "J/mol"}` |
 | `entropy` | object | — | Required for PS flash: `{"value": number, "unit": "J/molK"}` |
-| `volume` | object | — | Required for TV flash: `{"value": number, "unit": "m3/mol"}` |
+| `volume` | object | — | Required for TV flash: `{"value": number, "unit": "m3/mol"}`. The real volume: mass divided by the density in the reply |
 
 #### Supported Equations of State
 
