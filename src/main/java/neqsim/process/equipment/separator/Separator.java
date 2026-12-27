@@ -159,7 +159,8 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   }
 
   /**
-   * Initializes separator for transient calculations.
+   * Initializes separator inventory for transient calculations. A gas-only flash fills the vessel with gas.
+   * An explicit positive liquid level is reported and discarded if there is no liquid phase to supply it.
    */
   public void initializeTransientCalculation() {
     requireNoTransientAqueousTracers();
@@ -181,7 +182,17 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       resetTransientEnergyBalanceTracking();
     }
     try {
-      liquidVolume = calcLiquidVolume();
+      // Scale the gas to the volume it will occupy in the first VU flash. A level alone cannot
+      // supply a liquid inventory, even when the caller specified it explicitly.
+      if (hasGasOnlyStartupBasis()) {
+        if (operatingLevelSpecified && liquidLevel > 0.0) {
+          logger.warn("Separator '{}' has only gas at transient initialization. Ignoring specified liquid level "
+              + "fraction {} and filling the entire vessel with gas.", getName(), getLiquidLevel());
+        }
+        liquidVolume = 0.0;
+      } else {
+        liquidVolume = calcLiquidVolume();
+      }
       enforceHeadspace();
 
       thermoSystem = thermoSystem2.clone();
@@ -229,14 +240,19 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   }
 
   /**
-   * Prepare a solved gas-only vessel for an empty-liquid startup unless an operating level was specified. Call before
-   * transient initialization; existing inventories and explicit levels are left unchanged.
+   * Exposes zero liquid level before instrumentation samples a solved gas-only vessel. This optional preparation
+   * leaves explicit levels and initialized inventories untouched. The standard separator also checks the available
+   * phases at transient initialization, independently of this call.
    */
   public void prepareDryGasStartup() {
-    if (!isInitTransient && !operatingLevelSpecified && thermoSystem2 != null && thermoSystem2.getNumberOfPhases() == 1
-        && thermoSystem2.hasPhaseType("gas")) {
+    if (!isInitTransient && !operatingLevelSpecified && hasGasOnlyStartupBasis()) {
       liquidLevel = 0.0;
     }
+  }
+
+  /** @return true when the solved separator flash has gas and no other phase */
+  private boolean hasGasOnlyStartupBasis() {
+    return thermoSystem2 != null && thermoSystem2.getNumberOfPhases() == 1 && thermoSystem2.hasPhaseType("gas");
   }
 
   /** Serialization version UID. */
@@ -1772,25 +1788,21 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
           return;
         }
         thermoSystem.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
+        // An open liquid outlet can carry gas from a dry vessel. Initialize its enthalpy on the same
+        // basis as the energy and component balances, including a first withdrawal after zero flow.
+        boolean hasliq = thermoSystem.hasPhaseType("oil") || thermoSystem.hasPhaseType("aqueous")
+            || hasTransientFlow(liquidOutStream);
         try {
           if (gasOutStream.getThermoSystem().getTotalNumberOfMoles() != 0.0) {
             gasOutStream.getThermoSystem().init(2);
           }
-          if ((thermoSystem.hasPhaseType("oil") || thermoSystem.hasPhaseType("aqueous"))
-              && liquidOutStream.getThermoSystem().getTotalNumberOfMoles() != 0.0) {
+          if (hasliq && liquidOutStream.getThermoSystem().getTotalNumberOfMoles() != 0.0) {
             liquidOutStream.getThermoSystem().init(2);
           }
         } catch (Exception e) {
           logger.error(e.getMessage());
         }
-        boolean hasliq = false;
-        double deliq = 0.0;
-        // Without liquid in the vessel, gas leaves through a liquid outlet that is open.
-        if (thermoSystem.hasPhaseType("oil") || thermoSystem.hasPhaseType("aqueous")
-            || hasTransientFlow(liquidOutStream)) {
-          hasliq = true;
-          deliq = -transientBoundaryEnthalpy(liquidOutStream);
-        }
+        double deliq = hasliq ? -transientBoundaryEnthalpy(liquidOutStream) : 0.0;
         double inletEnthalpyRate = transientBoundaryEnthalpy(inletStreamMixer.getOutletStream());
         double gasEnthalpyRate = transientBoundaryEnthalpy(gasOutStream);
         double deltaEnergy = inletEnthalpyRate - gasEnthalpyRate + deliq;

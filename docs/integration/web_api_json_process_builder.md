@@ -881,8 +881,10 @@ For a transient, pass the same object in `processJson`. This command creates the
 
 `data.dynamicCapabilities` reports each unit's declared capability. Gas-only
 separators in `runDynamic` start at zero liquid level unless explicitly set.
-Direct Java simulations retain their startup convention; call `prepareDryGasStartup()`
-after the steady solve and before transient initialization to opt in. A completed run
+For a standard `Separator`, direct Java calls also fill the whole vessel with gas
+at transient initialization when gas is the only phase. Initialization warns and
+discards a positive level without a liquid phase. The optional `prepareDryGasStartup()`
+clears an unspecified level before instrumentation samples it. A completed run
 can return `qualityGate.verdict: warning`: check `warnings` for non-finite
 measurements, nonpositive pressure, pressure changes over 50% from the start,
 liquid levels reaching 90% or falling from positive to zero, and explicitly
