@@ -244,6 +244,44 @@ fluid.getPhase("oil").initPhysicalProperties();
 Use `"CSP"` as an equivalent alias for `"PFCT"`, or select `"PFCT-Heavy-Oil"` for
 characterized heavy fractions. Reinitialize the phase after any selection.
 
+#### PFCT-Heavy-Oil: default for liquids, and how pressure is included
+
+`PFCT-Heavy-Oil` is the default viscosity model for oil and other non-aqueous liquids. It maps the
+fluid to methane at a reference temperature $T_0$, and $T_0$ decides the equation:
+
+| $T_0$ | Equation |
+|-------|----------|
+| 75 K and above | Corresponding states with methane, as PFCT |
+| 65 to 75 K | Linear blend of the two |
+| Below 65 K | Heavy oil equation |
+
+Most stabilized oils, and n-decane at room temperature, use the heavy oil equation. It gives the
+viscosity $\eta_0$ at atmospheric pressure. The Kouzel equation (API Technical Data Book) then gives
+the viscosity at the actual pressure:
+
+$$\log_{10}\frac{\eta}{\eta_0} = \frac{p}{1000}\left(0.0239 + 0.01638\,\eta_0^{0.278}\right)$$
+
+Here $p$ is the gauge pressure in psi and $\eta_0$ is in cP. Thick oils get a larger pressure effect
+than thin ones. NeqSim uses at most 1000 cP for $\eta_0$ in the bracket, which gives a factor of 3.9
+at 300 bara. For thicker oils a warning is written to the log (the log is off in the default
+configuration), and the viscosity at high pressure should be measured.
+
+Pure liquids at 20 °C with SRK, in cP. The reference is CoolProp 8.1.0:
+
+| Liquid | Model | 5 bara | 150 bara | 300 bara | 300 bara / 5 bara |
+|--------|-------|--------|----------|----------|-------------------|
+| n-Decane | PFCT-Heavy-Oil | 1.220 | 1.538 | 1.911 | 1.57 |
+| n-Decane | PFCT | 1.047 | 1.313 | 1.548 | 1.48 |
+| n-Decane | friction theory | 0.896 | 1.071 | 1.256 | 1.40 |
+| n-Decane | CoolProp | 0.918 | 1.084 | 1.267 | 1.38 |
+| n-Dodecane | PFCT-Heavy-Oil | 2.456 | 3.052 | 3.822 | 1.56 |
+| n-Dodecane | PFCT | 1.593 | 2.033 | 2.421 | 1.52 |
+| n-Dodecane | friction theory | 1.453 | 1.761 | 2.096 | 1.44 |
+| n-Dodecane | CoolProp | 1.496 | 1.784 | 2.109 | 1.41 |
+
+The default is still 33 to 81 % too high for these light liquids, because the heavy oil equation
+overestimates $\eta_0$. Friction theory is within 3 %.
+
 The Mod86 and HeavyOil variants take the methane reference root on the same side
 as the solved phase, for every equation of state and for mixtures. The phase
 counts as a liquid when its molar volume is below the mole-weighted sum of the SRK

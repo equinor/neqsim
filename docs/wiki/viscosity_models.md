@@ -45,6 +45,8 @@ A variant of the CSP model specifically tuned for heavy oil systems with additio
 
 *   **Keyword**: `"PFCT-Heavy-Oil"`
 *   **Best for**: Heavy oils, systems with significant TBP (True Boiling Point) fractions, bitumen.
+*   **Default**: This model is used for oil and other non-aqueous liquids unless you select another one.
+*   **Pressure**: The heavy oil equation takes over when the scaled methane temperature $T_0$ is below 75 K. It gives the viscosity at atmospheric pressure, and the Kouzel equation corrects it for pressure. See [equations, limits and a comparison with reference data](../physical_properties/viscosity_models#pfct-heavy-oil-default-for-liquids-and-how-pressure-is-included).
 
 ### 4. Friction Theory
 The **Friction Theory** (f-theory) model links viscosity to the equation of state (EOS) by separating total viscosity into a dilute gas contribution and a residual friction contribution.

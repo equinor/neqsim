@@ -2,6 +2,8 @@ package neqsim.physicalproperties.methods.commonphasephysicalproperties.viscosit
 
 import java.io.IOException;
 import java.io.ObjectInputStream;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import neqsim.physicalproperties.methods.commonphasephysicalproperties.PFCTReferencePhase;
 import neqsim.physicalproperties.system.PhysicalProperties;
 import neqsim.thermo.ThermodynamicConstantsInterface;
@@ -10,7 +12,19 @@ import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 
 /**
- * PFCTViscosityMethodHeavyOil class.
+ * Corresponding states viscosity (Pedersen) with a separate equation for heavy oil. This is the default model for
+ * liquids.
+ *
+ * <p>
+ * The fluid is mapped to a methane reference state with temperature {@code T0}. Methane freezes near 91 K, so the
+ * mapping is not useful for heavy or cold liquids. The method therefore depends on {@code T0}:
+ * </p>
+ * <ul>
+ * <li>75 K and above: corresponding states with methane, where pressure is part of the reference state.</li>
+ * <li>Below 65 K: the heavy oil equation. It gives the viscosity at atmospheric pressure from temperature and molar
+ * mass, and the Kouzel equation then corrects it for pressure.</li>
+ * <li>65 to 75 K: a linear blend, so the viscosity has no jump.</li>
+ * </ul>
  *
  * @author esol
  * @version Method was checked on 2.8.2001 - seems to be correct - Even Solbraa
@@ -18,6 +32,18 @@ import neqsim.thermo.system.SystemSrkEos;
 public class PFCTViscosityMethodHeavyOil extends Viscosity {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+
+  /** Logger object for class. */
+  private static final Logger logger = LogManager.getLogger(PFCTViscosityMethodHeavyOil.class);
+
+  /** Number of psi in one bar. The Kouzel equation uses pressure in psi. */
+  private static final double PSI_PER_BAR = 14.503774;
+
+  /**
+   * Highest atmospheric viscosity used in the exponent of the Kouzel equation, in Pa s (1000 cP). The equation is not
+   * intended for thicker oils, where its pressure effect would keep growing.
+   */
+  private static final double MAX_KOUZEL_VISCOSITY = 1.0;
 
   // SystemInterface referenceSystem = new SystemBWRSEos(273.15,
   // ThermodynamicConstantsInterface.referencePressure);
@@ -48,6 +74,9 @@ public class PFCTViscosityMethodHeavyOil extends Viscosity {
 
   /** CSP viscosity correction factors for temperature, pressure, molar mass and alpha terms. */
   private double[] cspViscosityCorrectionFactors = {1.0, 1.0, 1.0, 1.0};
+
+  /** True when the warning about the limit of the pressure correction has been given for this fluid. */
+  private boolean pressureLimitWarningGiven = false;
 
   /**
    * Constructor for PFCTViscosityMethodHeavyOil.
@@ -142,9 +171,8 @@ public class PFCTViscosityMethodHeavyOil extends Viscosity {
       double termm = -0.07955 - sign * 0.01101 * molM - 371.8 / phase.getPhase().getTemperature()
           + 6.215 * molM / phase.getPhase().getTemperature();
       double HOviscosity = Math.pow(10.0, termm) * 1.0e-3;
-      HOviscosity += HOviscosity * 0.008 * (phase.getPhase().getPressure() - 1.0);
-      // refVisosity = refVisosity * Math.exp(0.00384 *
-      // (Math.pow(phase.getPhase().getPressure(),0.8226) - 1.0) / 0.8226);
+      warnOutsidePressureCorrectionRange(HOviscosity, phase.getPhase().getPressure());
+      HOviscosity *= calcKouzelPressureFactor(HOviscosity, phase.getPhase().getPressure());
 
       if (T0 < 65) {
         return HOviscosity;
@@ -163,6 +191,49 @@ public class PFCTViscosityMethodHeavyOil extends Viscosity {
     // System.out.println("viscosityLO " + viscosity);
 
     return viscosity;
+  }
+
+  /**
+   * Calculates how many times the viscosity of a dead oil or heavy liquid rises from atmospheric pressure to the given
+   * pressure, with the Kouzel equation from the API Technical Data Book:
+   *
+   * <pre>
+   * log10(mu / mu0) = p / 1000 * (0.0239 + 0.01638 * mu0^0.278)
+   * </pre>
+   *
+   * <p>
+   * Here {@code mu0} is the viscosity at atmospheric pressure in cP and {@code p} is the gauge pressure in psi. The
+   * logarithm is linear in pressure, as measured for liquids, and thick oils get a larger factor than thin ones. At and
+   * below atmospheric pressure the factor is one. The factor uses at most 1000 cP for {@code mu0}, so it stays finite
+   * and moderate for bitumen.
+   * </p>
+   *
+   * @param atmosphericViscosity viscosity at atmospheric pressure in Pa s
+   * @param pressure pressure in bara
+   * @return viscosity at the given pressure divided by the viscosity at atmospheric pressure
+   */
+  static double calcKouzelPressureFactor(double atmosphericViscosity, double pressure) {
+    double gaugePressurePsi = Math.max(0.0, pressure - ThermodynamicConstantsInterface.referencePressure) * PSI_PER_BAR;
+    double viscosityInCentipoise = Math.min(atmosphericViscosity, MAX_KOUZEL_VISCOSITY) * 1.0e3;
+    return Math.pow(10.0, gaugePressurePsi / 1000.0 * (0.0239 + 0.01638 * Math.pow(viscosityInCentipoise, 0.278)));
+  }
+
+  /**
+   * Warns once per model object when the oil is thicker than the range of the pressure correction and the pressure is
+   * high enough for the correction to matter.
+   *
+   * @param atmosphericViscosity viscosity at atmospheric pressure in Pa s
+   * @param pressure pressure in bara
+   */
+  private void warnOutsidePressureCorrectionRange(double atmosphericViscosity, double pressure) {
+    // At 10 bara the correction is still below 5 %, so the limit has no practical effect there.
+    if (!pressureLimitWarningGiven && atmosphericViscosity > MAX_KOUZEL_VISCOSITY && pressure > 10.0) {
+      pressureLimitWarningGiven = true;
+      logger.warn(
+          "PFCT-Heavy-Oil: the oil has {} cP at atmospheric pressure. The pressure correction is limited to the effect "
+              + "for 1000 cP. Use measured data for the viscosity at {} bara.",
+          atmosphericViscosity * 1.0e3, pressure);
+    }
   }
 
   /**
