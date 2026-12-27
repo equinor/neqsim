@@ -12,6 +12,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.process.corrosion.NelsonCurveAssessment;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.processmodel.ProcessSystem;
@@ -366,5 +367,60 @@ class MaterialsReviewEngineTest {
     assertEquals("WARNING", unknown.get("status").getAsString());
     assertTrue(unknown.toString().contains("water content, dissolved oxygen"), unknown.toString());
     assertEquals("PASS", ammoniaTank("anhydrous", Boolean.FALSE).get("status").getAsString());
+  }
+
+  /** The steel names of NeqSim-Colab issue 849 find their own Nelson curve, in both hydrogen findings. */
+  @ParameterizedTest
+  @CsvSource({"Carbon steel, 380, FAIL, 199.1, 1.25Cr-0.5Mo", "1.25Cr-0.5Mo, 380, PASS, 399.1, ''",
+      "2.25Cr-1Mo, 380, PASS, 476.9, ''", "2_25cr_1mo, 380, PASS, 476.9, ''", "316L, 380, PASS, 588.0, ''",
+      "1.25Cr-0.5Mo, 450, FAIL, 399.1, 2.25Cr-1Mo", "C-0.5Mo, 230, FAIL, 199.1, 1Cr-0.5Mo"})
+  void testHotHydrogenSteelNames(String steel, double temperatureC, String status, double limitC, String upgrade) {
+    JsonObject attack = reactorFinding(steel, temperatureC, "High-temperature hydrogen attack");
+    assertEquals(status, attack.get("status").getAsString());
+    JsonObject details = attack.getAsJsonObject("details");
+    assertEquals(limitC, details.get("maxAllowableTemperature_C").getAsDouble(), 0.1);
+    assertEquals(upgrade, details.get("recommendedUpgrade").getAsString());
+    assertEquals("C-0.5Mo".equals(steel), details.has("warnings"));
+    String risk = reactorFinding(steel, temperatureC, "Hydrogen service").getAsJsonObject("details").get("hthaRisk")
+        .getAsString();
+    assertEquals("FAIL".equals(status), "Very High".equals(risk), risk);
+  }
+
+  @Test
+  void testHotHydrogenWithoutCurveIsNotChecked() {
+    for (String material : new String[] {"9Cr-1Mo", "Inconel 625"}) {
+      for (String mechanism : new String[] {"High-temperature hydrogen attack", "Hydrogen service"}) {
+        JsonObject finding = reactorFinding(material, 380.0, mechanism);
+        assertEquals("WARNING", finding.get("status").getAsString(), finding.toString());
+        assertTrue(finding.get("message").getAsString().contains("was not checked"), finding.toString());
+      }
+    }
+  }
+
+  /**
+   * Reviews a 60 bara reactor with 48 bar hydrogen. A material without a curve gets 1.2 bar, so that only the curve is
+   * missing and no other hydrogen check fails.
+   *
+   * @param material steel name
+   * @param temperatureC temperature in Celsius
+   * @param mechanism name of the finding
+   * @return the finding
+   */
+  private static JsonObject reactorFinding(String material, double temperatureC, String mechanism) {
+    boolean known = NelsonCurveAssessment.findMaterialType(material) != null;
+    MaterialServiceEnvelope service = new MaterialServiceEnvelope().set("temperature_C", temperatureC)
+        .set("pressure_bara", 60.0).set("h2_mole_fraction", known ? 0.8 : 0.02).set("smysMPa", 275.0)
+        .set("hardness_HRC", 18.0).set("pwht", Boolean.TRUE);
+    MaterialsReviewInput input = new MaterialsReviewInput();
+    input.addItem(new MaterialReviewItem().setTag("R-1").setEquipmentType("Reactor").setExistingMaterial(material)
+        .setServiceEnvelope(service));
+    JsonObject item = JsonParser.parseString(new MaterialsReviewEngine().evaluate(input).toJson()).getAsJsonObject()
+        .getAsJsonArray("items").get(0).getAsJsonObject();
+    for (JsonElement assessment : item.getAsJsonArray("damageMechanisms")) {
+      if (mechanism.equals(assessment.getAsJsonObject().get("mechanism").getAsString())) {
+        return assessment.getAsJsonObject();
+      }
+    }
+    throw new AssertionError("No finding " + mechanism + " in " + item);
   }
 }
