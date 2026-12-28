@@ -2402,6 +2402,7 @@ public final class ProfessionalPidDiagramRenderer {
   private void finishPipingItems(Scene scene) {
     scene.text(25, 522, "NOT SIMULATED: declared by the project. The simulation holds no pressure drop, volume or "
         + "thermal effect for these items.", 3, null);
+    scene.detailedLines.clear();
     scene.finish();
   }
 
@@ -4479,6 +4480,9 @@ public final class ProfessionalPidDiagramRenderer {
       return instrument(element, x, y, 18);
     }
 
+    /** Drawn lines with declared piping items: line number to the first item. */
+    private final Map<String, String> detailedLines = new LinkedHashMap<String, String>();
+
     /** True on compact band sheets: study annotations go above the incoming signal instead of below the symbol. */
     boolean compactAnnotations;
 
@@ -4894,6 +4898,12 @@ public final class ProfessionalPidDiagramRenderer {
      * @param owner source unit
      */
     void lineLabel(String stream, double x, double y, String owner) {
+      for (PidElement item : model.getElements()) {
+        if (PidPipingItem.isPipingItem(item) && stream.equals(item.getLineTag())) {
+          detailedLines.putIfAbsent(lineNumber(stream, owner), item.getTag());
+          break;
+        }
+      }
       LineDesignInput found = null;
       for (LineDesignInput line : project.getLineDesignInputs()) {
         if (stream.equals(line.getLineTag())) {
@@ -5348,8 +5358,27 @@ public final class ProfessionalPidDiagramRenderer {
       return false;
     }
 
+    /** Points from the lines on this sheet to the sheets with their items that are not simulated. */
+    private void referToLineDetails() {
+      StringBuilder row = new StringBuilder("LINE DETAILS:");
+      double y = 511;
+      for (Map.Entry<String, String> line : detailedLines.entrySet()) {
+        if (displayLength(row.toString()) > 170 && y < 525) {
+          text(25, y, row.toString(), 2.5, null);
+          row = new StringBuilder();
+          y += 5;
+        }
+        row.append(' ').append(line.getKey()).append(" /PID-").append(SHEET_REF_START).append(line.getValue())
+            .append("|001@@;");
+      }
+      if (!detailedLines.isEmpty()) {
+        text(25, y, row.toString(), 2.5, null);
+      }
+    }
+
     /** Finishes one controlled page without discarding unsupported scope. */
     void finish() {
+      referToLineDetails();
       placeCallout();
       resolveSignals(this);
       for (Map<String, Object> node : new ArrayList<Map<String, Object>>(nodes)) {

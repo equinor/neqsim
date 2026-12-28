@@ -183,7 +183,26 @@ final class ModelledValveMatcher {
         free.add(valve);
       }
     }
-    return free.size() == 1 && found.size() == 1 ? free.get(0) : null;
+    boolean clear = found.size() == 1 || kind(element.getType()) == Kind.RELIEF && parallelSet(found);
+    return clear && free.size() == found.size() && !free.isEmpty() ? free.get(0) : null;
+  }
+
+  /**
+   * Tells whether valves are installed spares of each other, such as PSV-101A and PSV-101B.
+   *
+   * @param valves valves at the same distance
+   * @return true when the tags differ only in the last letter
+   */
+  private static boolean parallelSet(List<ThrottlingValve> valves) {
+    String stem = null;
+    for (ThrottlingValve valve : valves) {
+      String tag = valve.getName();
+      if (!tag.matches(".*[0-9][A-Z]") || stem != null && !stem.equals(tag.substring(0, tag.length() - 1))) {
+        return false;
+      }
+      stem = tag.substring(0, tag.length() - 1);
+    }
+    return stem != null;
   }
 
   /**
@@ -312,14 +331,19 @@ final class ModelledValveMatcher {
   /**
    * Finds control valves that return discharge flow to the inlet of the same machine.
    *
+   * <p>
+   * The return may pass a cooler or a suction vessel. The search ends where the return joins another flow, so a control
+   * valve in the common suction line is not taken for the recycle valve.
+   * </p>
+   *
    * @param machine compressor or pump
    * @param discharge discharge lines
    * @return recycle valves
    */
   private List<ThrottlingValve> recycleValves(ProcessEquipmentInterface machine, List<StreamInterface> discharge) {
     List<ThrottlingValve> result = new ArrayList<ThrottlingValve>();
-    for (ProcessEquipmentInterface unit : downstream(discharge, machine)) {
-      if (kind(unit) == Kind.CONTROL && downstream(unit.getOutletStreams(), null).contains(machine)
+    for (ProcessEquipmentInterface unit : downstream(discharge, machine, true)) {
+      if (kind(unit) == Kind.CONTROL && downstream(unit.getOutletStreams(), null, false).contains(machine)
           && !onlyThroughOthers(unit, machine)) {
         result.add((ThrottlingValve) unit);
       }
@@ -335,9 +359,10 @@ final class ModelledValveMatcher {
    * @return true when the candidate only throttles upstream of the real recycle valve
    */
   private boolean onlyThroughOthers(ProcessEquipmentInterface valve, ProcessEquipmentInterface machine) {
-    List<ProcessEquipmentInterface> after = downstream(valve.getOutletStreams(), machine);
+    List<ProcessEquipmentInterface> after = downstream(valve.getOutletStreams(), machine, true);
     for (ProcessEquipmentInterface unit : after) {
-      if (unit != valve && kind(unit) == Kind.CONTROL && downstream(unit.getOutletStreams(), null).contains(machine)) {
+      if (unit != valve && kind(unit) == Kind.CONTROL
+          && downstream(unit.getOutletStreams(), null, false).contains(machine)) {
         return true;
       }
     }
@@ -349,9 +374,11 @@ final class ModelledValveMatcher {
    *
    * @param start first lines
    * @param stop unit that ends the walk, or null
+   * @param endAtJoin true to end the walk at units with more than one inlet
    * @return units in flow order
    */
-  private List<ProcessEquipmentInterface> downstream(List<StreamInterface> start, ProcessEquipmentInterface stop) {
+  private List<ProcessEquipmentInterface> downstream(List<StreamInterface> start, ProcessEquipmentInterface stop,
+      boolean endAtJoin) {
     List<ProcessEquipmentInterface> result = new ArrayList<ProcessEquipmentInterface>();
     Map<ProcessEquipmentInterface, Boolean> seen = new IdentityHashMap<ProcessEquipmentInterface, Boolean>();
     List<StreamInterface> open = new ArrayList<StreamInterface>(start);
@@ -359,7 +386,8 @@ final class ModelledValveMatcher {
       for (ProcessEquipmentInterface unit : neighbours(open.remove(0), false)) {
         if (seen.put(unit, Boolean.TRUE) == null) {
           result.add(unit);
-          if (unit != stop && !(unit instanceof Compressor) && !(unit instanceof Pump)) {
+          if (unit != stop && !(unit instanceof Compressor) && !(unit instanceof Pump)
+              && !(endAtJoin && unit.getInletStreams().size() > 1)) {
             open.addAll(unit.getOutletStreams());
           }
         }

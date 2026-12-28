@@ -78,6 +78,8 @@ public class ProfessionalPidPackageExporterTest extends NeqSimTest {
     ProcessSystem process = process();
     ((Separator) process.getUnit("20-VG-001")).getGasOutStream().setName("20-G-002");
     ((Separator) process.getUnit("20-VG-001")).getLiquidOutStream().setName("20-L-003");
+    ((Separator) process.getUnit("20-VG-001")).setInternalDiameter(3.3);
+    ((Separator) process.getUnit("20-VG-001")).setSeparatorLength(7.7);
     process.run();
     EngineeringProject project = NorsokOffshoreEngineeringBuilder.from("Inlet separation", process, "2.0.1")
         .projectId("PID-20-002").registerProposedInstruments(false).build().setRevision("A");
@@ -98,6 +100,8 @@ public class ProfessionalPidPackageExporterTest extends NeqSimTest {
     pid.add(PidPipingItem.heatTracing("20-HT-101", unit, "20-L-003", "ELECTRICAL", null));
     Path target = ProfessionalPidPackageExporter.export(project, pid, PidSimulationBindings.from(project, pid),
         metadata(), temporaryDirectory.resolve("piping-items"));
+    assertEquals(3.3, ((Separator) process.getUnit("20-VG-001")).getInternalDiameter(), 1.0e-12);
+    assertEquals(7.7, ((Separator) process.getUnit("20-VG-001")).getSeparatorLength(), 1.0e-12);
     JsonObject readiness = JsonParser.parseString(text(target.resolve("professional-pid-readiness.json")))
         .getAsJsonObject();
     assertTrue(readiness.get("drawingHasNoErrors").getAsBoolean(), readiness.get("drawingDiagnostics").toString());

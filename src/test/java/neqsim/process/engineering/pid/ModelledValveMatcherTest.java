@@ -51,6 +51,61 @@ class ModelledValveMatcherTest {
     assertEquals(PidPhysicalProjection.Kind.EXISTING_EQUIPMENT, projection.getAttachments().get("PSV-1").getKind());
   }
 
+  /** Finds the recycle valve behind a cooler and a scrubber, also with a control valve in the common suction line. */
+  @Test
+  void reusesAntisurgeValveThatReturnsThroughCoolerAndScrubber() {
+    SystemSrkEos fluid = new SystemSrkEos(303.15, 40.0);
+    fluid.addComponent("methane", 0.9);
+    fluid.addComponent("n-heptane", 0.1);
+    fluid.setMixingRule("classic");
+    Stream feed = new Stream("FEED", fluid);
+    feed.setFlowRate(20000.0, "kg/hr");
+    Stream recycled = feed.clone("RETURN");
+    recycled.setFlowRate(500.0, "kg/hr");
+    neqsim.process.equipment.mixer.Mixer mixer = new neqsim.process.equipment.mixer.Mixer("MIX-1");
+    mixer.addStream(feed);
+    mixer.addStream(recycled);
+    Separator scrubber = new Separator("V-1", mixer.getOutletStream());
+    ControlValve suction = new ControlValve("PV-1", scrubber.getGasOutStream());
+    suction.setOutletPressure(38.0);
+    Compressor compressor = new Compressor("K-1", suction.getOutletStream());
+    compressor.setOutletPressure(80.0);
+    neqsim.process.equipment.heatexchanger.Cooler cooler = new neqsim.process.equipment.heatexchanger.Cooler("E-1",
+        compressor.getOutletStream());
+    cooler.setOutTemperature(303.15);
+    Splitter split = new Splitter("TEE-1", cooler.getOutletStream(), 2);
+    split.setFlowRates(new double[] {-1.0, 500.0}, "kg/hr");
+    ControlValve antisurge = new ControlValve("FV-1", split.getSplitStream(1));
+    antisurge.setOutletPressure(40.0);
+    neqsim.process.equipment.util.Recycle recycle = new neqsim.process.equipment.util.Recycle("REC-1");
+    recycle.addStream(antisurge.getOutletStream());
+    recycle.setOutletStream(recycled);
+    ProcessSystem process = new ProcessSystem();
+    for (neqsim.process.equipment.ProcessEquipmentInterface unit : new neqsim.process.equipment.ProcessEquipmentInterface[] {
+        feed, recycled, mixer, scrubber, suction, compressor, cooler, split, antisurge, recycle}) {
+      process.add(unit);
+    }
+    process.run();
+    EngineeringProject project = NorsokOffshoreEngineeringBuilder.from("Recycle", process, "2.0.1").projectId("RECYCLE")
+        .registerProposedInstruments(false).build().setRevision("A");
+    PidElement reused = element(synthesize(project), "FV-1");
+    assertEquals("K-1", reused.getEquipmentTag());
+    assertEquals("ANTISURGE-VALVE", reused.getAttributes().get("proposalPurpose"));
+  }
+
+  /** A duty and spare pair counts as one installation: the first valve is reused and no third one is proposed. */
+  @Test
+  void reusesDutyAndSpareReliefValves() {
+    EngineeringProject project = project(true);
+    ProcessSystem process = project.getEngineeringProcessSystem();
+    process.getUnit("PSV-1").setName("PSV-1A");
+    process.run();
+    PidDesignModel model = synthesize(project);
+    assertTrue(tags(model).contains("PSV-1A"));
+    assertEquals(0, model.getElementsForEquipment("V-1").stream()
+        .filter(e -> e.getType() == PidElementType.SAFETY_RELIEF_VALVE && !"PSV-1A".equals(e.getTag())).count());
+  }
+
   /** Two equally near relief valves are ambiguous, so the proposal stays. */
   @Test
   void keepsProposalWhenTwoValvesAreEquallyNear() {
