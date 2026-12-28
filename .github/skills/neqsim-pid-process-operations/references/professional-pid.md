@@ -93,6 +93,12 @@ and dynamic tests based on the final drawing."
    projection loss and named receiving-tool qualification visible. Legacy
    DEXPI 2.0.0 and Proteus compatibility outputs retain their own profile labels.
 
+## Design rule screening
+
+`PidDesignRuleCheck.run(process, pid)` screens vessel relief, drains and vents, blocked-in segments between valves,
+unique tags, fail positions and independence of trip sensors from control. Each result is `PASS`, `FAIL` or
+`NOT_EVALUATED`. These are NeqSim engineering rules, not a licensed-standard check; report them as such.
+
 ## External symbol libraries
 
 When PCA or another symbol library is requested, follow the
