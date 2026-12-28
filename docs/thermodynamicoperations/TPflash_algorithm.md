@@ -599,6 +599,16 @@ can repeat the same substitution step, as observed in electrolyte CPA. Existing
 recovery remains responsible for these iterates. A discarded step triggers
 successive substitution.
 
+**Steps that are not finite.** In brines with divalent ions such as Ca²⁺ or
+Mg²⁺, the liquid fugacity coefficient of the ion can underflow to zero. Its
+logarithm then makes the complete Newton step NaN. The solver discards such a
+step, keeps the last finite split and reports it through
+`wasLastStepNonFinite()`. `TPflash` ends the two-phase stage there, because the
+next Newton step would fail in the same way. With the multiphase check on, the
+multiphase stage continues from that split. NaN therefore never reaches the
+unknowns that a later `run()` of the same instance starts from, and a PH flash
+of such a brine can repeat its TP flash at each trial temperature.
+
 **Fresh-state stability recovery.** A fresh TP flash runs composition-perturbation
 tangent-plane trials when all of the following hold: pressure is below 50 bar; at least four active
 components are hydrocarbon or inert; methane is at least 0.5 mole fraction;
