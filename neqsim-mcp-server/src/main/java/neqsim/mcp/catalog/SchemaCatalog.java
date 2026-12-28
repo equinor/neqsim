@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import neqsim.mcp.runners.StandardsRunner;
+import neqsim.mcp.runners.TransportModels;
 import neqsim.process.equipment.EquipmentFactory;
 import neqsim.process.fielddevelopment.economics.TaxModelRegistry;
 import com.google.gson.Gson;
@@ -116,6 +117,10 @@ public final class SchemaCatalog {
         valueWithUnitSchema("Volume spec for TV flash. It is the real volume: mass divided by the density in the reply",
             "Volume unit", Arrays.asList("m3/mol", "m3", "L", "cm3"), "m3/mol"));
 
+    properties.put("viscosityModel", enumProp("Phase viscosity model", TransportModels.VISCOSITY_MODELS));
+    properties.put("conductivityModel",
+        enumProp("Phase thermal conductivity model", TransportModels.CONDUCTIVITY_MODELS));
+
     schema.put("properties", properties);
     schema.put("required", Arrays.asList("components"));
 
@@ -158,6 +163,7 @@ public final class SchemaCatalog {
     phases.put("items", phaseItems);
     phases.put("description", "Phase type names");
     flashProps.put("phases", phases);
+    flashProps.put("transportModels", transportModelSchema());
     flash.put("properties", flashProps);
     properties.put("flash", flash);
 
@@ -757,6 +763,10 @@ public final class SchemaCatalog {
     propsArray.put("description", "Properties to include in table (default: all available)");
     properties.put("properties", propsArray);
 
+    properties.put("viscosityModel", enumProp("Phase viscosity model", TransportModels.VISCOSITY_MODELS));
+    properties.put("conductivityModel",
+        enumProp("Phase thermal conductivity model", TransportModels.CONDUCTIVITY_MODELS));
+
     schema.put("properties", properties);
     schema.put("required", Arrays.asList("components", "sweep"));
 
@@ -786,6 +796,7 @@ public final class SchemaCatalog {
     table.put("description", "Array of data rows, one per sweep point, each containing requested properties");
     Map<String, Object> rowItem = new LinkedHashMap<String, Object>();
     rowItem.put("type", "object");
+    rowItem.put("properties", Map.of("transportModels", transportModelSchema()));
     table.put("items", rowItem);
     properties.put("table", table);
 
@@ -793,6 +804,19 @@ public final class SchemaCatalog {
     schema.put("required", Arrays.asList("status", "table"));
 
     return GSON.toJson(schema);
+  }
+
+  /**
+   * Describes the transport models reported for each active phase.
+   *
+   * @return schema for the phase-indexed array
+   */
+  private static Map<String, Object> transportModelSchema() {
+    return Map.of("type", "array", "items",
+        Map.of("type", "object", "properties",
+            Map.of("phaseIndex", intProp("Zero-based phase index"), "phase", stringProp("Phase type"), "viscosityModel",
+                stringProp("Viscosity selection or default class"), "conductivityModel",
+                stringProp("Thermal conductivity selection or default class"))));
   }
 
   // ========== Phase Envelope Schemas ==========

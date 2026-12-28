@@ -359,6 +359,23 @@ top-level and canonical `data` views are reduced together. For `getCapabilities`
 equivalent selective-retrieval route; larger catalog sections may be queried through `getSchema`,
 `getExample`, `getBenchmarkTrust`, and the MCP catalog resources.
 
+### Viscosity and thermal conductivity
+
+The `runFlash` and `getPropertyTable` tools accept optional, case-sensitive
+`viscosityModel` and `conductivityModel` strings. The input schemas list valid values.
+Omitting either field keeps the corresponding phase default. The flash metadata and
+each sweep row include `transportModels`, with the selected name or default method
+class for each active phase. An explicit property-table selection includes that
+property in the table. Applicability warnings appear in the response `warnings`
+and the quality gate reports `warning`.
+
+Use `Muzny` or `Muzny_mod` for pure hydrogen when selecting a viscosity method
+explicitly. Friction-theory viscosity emits an applicability warning on
+hydrogen- or helium-rich phases. Pure-CO₂ `CO2Model` transport uses reference
+density where supported. The conductivity fit has a high-temperature limitation
+and does not model critical enhancement. The equation of state still determines
+the thermodynamic phase state and the density reported to the caller.
+
 ### Warning taxonomy
 
 Warnings in the root `warnings` array, and any tool-specific warning details, use these standard

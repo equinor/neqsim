@@ -288,11 +288,7 @@ public abstract class PhysicalProperties implements Cloneable, ThermodynamicCons
     } else if ("polynom".equals(model)) {
       viscosityCalc = new neqsim.physicalproperties.methods.liquidphysicalproperties.viscosity.Viscosity(this);
     } else if ("friction theory".equals(model)) {
-      FrictionTheoryViscosityMethod frictionTheory = new FrictionTheoryViscosityMethod(this);
-      viscosityCalc = frictionTheory;
-      if (!frictionTheory.getApplicabilityWarning().isEmpty()) {
-        logger.warn("{}", frictionTheory.getApplicabilityWarning());
-      }
+      viscosityCalc = new FrictionTheoryViscosityMethod(this);
     } else if ("LBC".equals(model)) {
       viscosityCalc = new LBCViscosityMethod(this);
     } else if ("PFCT".equals(model) || "CSP".equals(model)) {
@@ -335,6 +331,12 @@ public abstract class PhysicalProperties implements Cloneable, ThermodynamicCons
     }
     if (phase == null) {
       return "";
+    }
+    if (viscosityCalc instanceof FrictionTheoryViscosityMethod frictionTheory) {
+      String warning = frictionTheory.getApplicabilityWarning();
+      if (!warning.isEmpty()) {
+        return warning;
+      }
     }
     if (viscosityCalc instanceof FrictionTheoryViscosityMethod && isMultiparameterEos(phase)) {
       // The method scales on the repulsive and attractive pressure of a cubic equation. For CO2 at 10 C with

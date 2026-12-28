@@ -116,6 +116,8 @@ public class NeqSimTools {
    * @param enthalpy PH target as a number in J/mol or a value and unit object
    * @param entropy PS target as a number in J/molK or a value and unit object
    * @param volume TV target as a number in m3/mol or a value and unit object
+   * @param viscosityModel optional phase viscosity model
+   * @param conductivityModel optional phase thermal conductivity model
    * @return JSON string with phase equilibrium results
    */
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
@@ -144,7 +146,9 @@ public class NeqSimTools {
           + "hydrateTP (hydrate equilibrium T at given P)") String flashType,
       @ToolArg(required = false, description = "PH: number in J/mol or {value, unit} (J/mol, J/kg, kJ/kg, J)") String enthalpy,
       @ToolArg(required = false, description = "PS: number in J/molK or {value, unit} (J/molK, J/kgK, kJ/kgK, J/K)") String entropy,
-      @ToolArg(required = false, description = "TV: real volume (mass / density) as number in m3/mol or {value, unit} (m3/mol, m3, L, cm3)") String volume) {
+      @ToolArg(required = false, description = "TV: real volume (mass / density) as number in m3/mol or {value, unit} (m3/mol, m3, L, cm3)") String volume,
+      @ToolArg(required = false, description = "Case-sensitive viscosity model: PFCT, PFCT-Heavy-Oil, LBC, friction theory, Muzny, Muzny_mod or CO2Model. Omit to retain the phase default.") String viscosityModel,
+      @ToolArg(required = false, description = "Case-sensitive conductivity model: PFCT, Chung, Chung-dense, friction theory, CO2Model, WaterModel or H2Model. Omit to retain the phase default.") String conductivityModel) {
     String policyBlocked = enforceToolAccess("runFlash");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -175,12 +179,40 @@ public class NeqSimTools {
         json.add("volume", flashTarget("volume", volume, "m3/mol", "m3", "L", "cm3"));
       }
 
+      if (viscosityModel != null) {
+        json.addProperty("viscosityModel", viscosityModel);
+      }
+      if (conductivityModel != null) {
+        json.addProperty("conductivityModel", conductivityModel);
+      }
+
       return standardizeResponse("runFlash", withAutoValidation(FlashRunner.run(json.toString()), "flash"), "general");
     } catch (Exception e) {
       return errorJson("Flash calculation failed: " + e.getMessage());
     } finally {
       McpRequestContext.clear();
     }
+  }
+
+  /**
+   * Runs a flash with default transport methods.
+   *
+   * @param components fluid composition as JSON
+   * @param temperature temperature value
+   * @param temperatureUnit temperature unit
+   * @param pressure pressure value
+   * @param pressureUnit pressure unit
+   * @param eos equation of state
+   * @param flashType flash type
+   * @param enthalpy optional PH target
+   * @param entropy optional PS target
+   * @param volume optional TV target
+   * @return JSON string with phase equilibrium results
+   */
+  public String runFlash(String components, double temperature, String temperatureUnit, double pressure,
+      String pressureUnit, String eos, String flashType, String enthalpy, String entropy, String volume) {
+    return runFlash(components, temperature, temperatureUnit, pressure, pressureUnit, eos, flashType, enthalpy, entropy,
+        volume, null, null);
   }
 
   /**
@@ -757,6 +789,8 @@ public class NeqSimTools {
    * @param fixedUnit the fixed condition unit
    * @param points number of data points
    * @param eos equation of state
+   * @param viscosityModel optional phase viscosity model
+   * @param conductivityModel optional phase thermal conductivity model
    * @return JSON property table
    */
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
@@ -779,7 +813,9 @@ public class NeqSimTools {
       @ToolArg(description = "Unit for fixed condition: bara/barg/Pa/kPa/MPa/psi "
           + "(if fixed pressure) or C/K/F (if fixed temperature)") String fixedUnit,
       @ToolArg(description = "Number of data points (2-200, default 20)") int points,
-      @ToolArg(description = "Equation of state: SRK, PR, CPA, GERG2008, " + "PCSAFT, UMRPRU") String eos) {
+      @ToolArg(description = "Equation of state: SRK, PR, CPA, GERG2008, " + "PCSAFT, UMRPRU") String eos,
+      @ToolArg(required = false, description = "Case-sensitive viscosity model: PFCT, PFCT-Heavy-Oil, LBC, friction theory, Muzny, Muzny_mod or CO2Model. Omit to retain the phase default.") String viscosityModel,
+      @ToolArg(required = false, description = "Case-sensitive conductivity model: PFCT, Chung, Chung-dense, friction theory, CO2Model, WaterModel or H2Model. Omit to retain the phase default.") String conductivityModel) {
     String policyBlocked = enforceToolAccess("getPropertyTable");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -814,12 +850,40 @@ public class NeqSimTools {
         json.add("fixedTemperature", fixedT);
       }
 
+      if (viscosityModel != null) {
+        json.addProperty("viscosityModel", viscosityModel);
+      }
+      if (conductivityModel != null) {
+        json.addProperty("conductivityModel", conductivityModel);
+      }
+
       return standardizeResponse("getPropertyTable", PropertyTableRunner.run(json.toString()), "general");
     } catch (Exception e) {
       return errorJson("Property table calculation failed: " + e.getMessage());
     } finally {
       McpRequestContext.clear();
     }
+  }
+
+  /**
+   * Gets a property table with default transport methods.
+   *
+   * @param components fluid composition as JSON
+   * @param sweep sweep variable
+   * @param sweepFrom start value
+   * @param sweepFromUnit start unit
+   * @param sweepTo end value
+   * @param sweepToUnit end unit
+   * @param fixedValue fixed condition value
+   * @param fixedUnit fixed condition unit
+   * @param points number of points
+   * @param eos equation of state
+   * @return JSON property table
+   */
+  public String getPropertyTable(String components, String sweep, double sweepFrom, String sweepFromUnit,
+      double sweepTo, String sweepToUnit, double fixedValue, String fixedUnit, int points, String eos) {
+    return getPropertyTable(components, sweep, sweepFrom, sweepFromUnit, sweepTo, sweepToUnit, fixedValue, fixedUnit,
+        points, eos, null, null);
   }
 
   /**
