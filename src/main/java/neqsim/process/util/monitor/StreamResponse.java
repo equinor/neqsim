@@ -180,6 +180,10 @@ public class StreamResponse extends BaseResponse {
         newdata.put("vapor pressure reference temperature",
             new Value(Double.toString(VAPOR_PRESSURE_TEMPERATURE_C), "C"));
         newdata.put("vapor pressure composition", new Value("overall stream", ""));
+        if (inputStream.getFluid().hasPhaseType("gas")) {
+          newdata.put("vapor pressure note", new Value("The stream has gas. TVP and RVP include that gas and are not "
+              + "values of a liquid sample. Use the separated liquid stream for a product limit.", ""));
+        }
         newdata.put("TVP method", new Value("bubble pressure, beside free water when present", ""));
         newdata.put("RVP method", new Value("VPCR4", ""));
         String pressureUnit = neqsim.util.unit.Units.getSymbol("pressure");

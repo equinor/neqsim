@@ -28,6 +28,12 @@ public final class VaporPressureSolver {
   /** Smallest gas volume fraction that counts as gas. */
   private static final double FIRST_GAS = 1.0e-9;
 
+  /**
+   * Highest bubble point pressure that is accepted in bara. It is far above any real oil. With much free water the
+   * bubble point flash, which sees one liquid, can end at a pressure such as 1e12 bara.
+   */
+  private static final double MAX_BUBBLE_PRESSURE = 1.0e4;
+
   /** Not in use. */
   private VaporPressureSolver() {
   }
@@ -48,16 +54,12 @@ public final class VaporPressureSolver {
       new ThermodynamicOperations(copy).bubblePointPressureFlash(false);
     } catch (Exception ex) {
       logger.debug("no bubble point at {} K: {}", temperature, ex.getMessage());
-      if (!hasWater(fluid)) {
-        return Double.NaN;
-      }
-      // With much water there is no bubble point with one liquid. The oil without water gives the start of the search.
-      double dry = bubblePressure(Standard_ASTM_D6377.createWaterFreeFluid(fluid), temperature);
-      return Double.isNaN(dry) ? Double.NaN : pressureAtGasVolumeFraction(fluid, temperature, dry, FIRST_GAS);
+      return hasWater(fluid) ? bubblePressureBesideWater(fluid, temperature) : Double.NaN;
     }
     double pressure = copy.getPressure();
-    if (!(pressure > 0.0) || Double.isInfinite(pressure)) {
-      return Double.NaN;
+    if (!isPossibleBubblePressure(pressure)) {
+      logger.debug("impossible bubble point pressure {} bara at {} K", pressure, temperature);
+      return hasWater(fluid) ? bubblePressureBesideWater(fluid, temperature) : Double.NaN;
     }
     // The bubble point flash sees one liquid. Free water must not be counted as dissolved in the oil.
     if (hasWater(fluid)) {
@@ -70,6 +72,29 @@ public final class VaporPressureSolver {
       }
     }
     return pressure;
+  }
+
+  /**
+   * Finds the true vapor pressure of oil with so much free water that there is no bubble point with one liquid. The oil
+   * without water gives the start of the search.
+   *
+   * @param fluid fluid with water, which is not changed
+   * @param temperature temperature in Kelvin
+   * @return pressure in bara, NaN when it is not found
+   */
+  private static double bubblePressureBesideWater(SystemInterface fluid, double temperature) {
+    double dry = bubblePressure(Standard_ASTM_D6377.createWaterFreeFluid(fluid), temperature);
+    return Double.isNaN(dry) ? Double.NaN : pressureAtGasVolumeFraction(fluid, temperature, dry, FIRST_GAS);
+  }
+
+  /**
+   * Checks that a bubble point pressure is a number that a real fluid can have.
+   *
+   * @param pressure pressure in bara
+   * @return true if the pressure is above zero and at most 10000 bara
+   */
+  static boolean isPossibleBubblePressure(double pressure) {
+    return pressure > 0.0 && pressure <= MAX_BUBBLE_PRESSURE;
   }
 
   /**
