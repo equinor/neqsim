@@ -155,6 +155,18 @@ class FireModelsTest {
     }
   }
 
+  /** The 12.5 kW/m² contour exists for the reported 10 m pool and matches the independent surface integral. */
+  @Test
+  void reportedPoolFireFluxContourMatchesSurfaceIntegral() {
+    PoolFireModel pool = new PoolFireModel(10.0, 0.055);
+    double targetFlux = 12500.0;
+    double distance = pool.distanceToFlux(targetFlux);
+    assertTrue(Double.isFinite(distance));
+    double independentFlux = pool.surfaceEmissivePowerWPerM2()
+        * integrateViewFactor(5.0, pool.flameHeightM(), distance);
+    assertEquals(targetFlux, independentFlux, 0.002 * targetFlux);
+  }
+
   /**
    * The view factor must approach one half at a tall flame and follow the inverse-square law far away.
    */

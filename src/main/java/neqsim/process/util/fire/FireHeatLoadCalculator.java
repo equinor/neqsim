@@ -18,7 +18,7 @@ public final class FireHeatLoadCalculator {
 
   /**
    * Coefficient of the API 521 pool-fire correlation with adequate drainage and firefighting, in W/m^1.64. It is the SI
-   * form of 21,000 Btu/(h·ft^1.64): 21,000 · 0.29307107 W per Btu/h · 10.7639104^0.82 = 43,200.
+   * form of 21,000 Btu/(h·ft^1.64): 21,000 · 0.29307107 W per Btu/h · 10.7639104^0.82 ≈ 43,200.
    */
   public static final double API_521_POOL_FIRE_COEFFICIENT = 43200.0;
 
@@ -26,16 +26,17 @@ public final class FireHeatLoadCalculator {
    * Calculates total heat input from a pool fire using the API 521 correlation.
    *
    * <p>
-   * The heat absorbed through the wetted surface with adequate drainage and firefighting is
+   * API Standard 521, 7th ed. (2020), Eq. (7), gives the heat absorbed through the wetted surface with adequate
+   * drainage and firefighting as
    *
    * <p>
    * Q = 43,200 · F · A^0.82 [W]
    *
    * <p>
-   * where F is the environmental factor and A is the wetted surface area [m2]. This is the SI form of
-   * 21,000 · F · A^0.82 [Btu/h] with A in ft2. For facilities without adequate drainage and firefighting use
-   * {@link ReliefValveSizing#calculateAPI521FireHeatInput(double, boolean, boolean)}, which has the higher
-   * coefficient, and multiply by F.
+   * where F is the environmental factor and A is the wetted surface area [m2]. This is the SI form of 21,000 · F ·
+   * A^0.82 [Btu/h] with A in ft2. For facilities without adequate drainage and firefighting use
+   * {@link ReliefValveSizing#calculateAPI521FireHeatInput(double, boolean, boolean)}, which has the higher coefficient,
+   * and multiply by F.
    *
    * @param wettedArea Wetted surface area exposed to fire [m2]
    * @param environmentalFactor API 521 environmental factor, unitless (e.g., insulation quality)
