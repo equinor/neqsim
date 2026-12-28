@@ -11,7 +11,7 @@ Six utilities for process design, optimization, and analysis tasks.
 
 **Package:** `neqsim.process.util.heatintegration`
 
-Performs pinch analysis on a process system: identifies hot/cold streams, builds composite curves, finds the pinch point, calculates minimum utility duties, and suggests heat exchanger matches.
+Performs pinch analysis on a process system: identifies hot/cold streams, builds composite curves, finds the pinch point, calculates minimum utility duties, and suggests heat exchanger matches. Sensible-heat utility targets and the grand composite cascade use the canonical `neqsim.process.equipment.heatexchanger.heatintegration.PinchAnalysis` implementation; its public temperatures are supplied in Celsius and its heat capacities in kW/K. `PinchAnalyzer` accepts Kelvin and watts, and retains its own composite plotting and greedy matching. Matches and their recovery fraction are screening suggestions, not a guaranteed optimal or feasible heat-exchanger network. Nonzero isothermal/latent duty cannot be represented by a uniform sensible heat capacity; use a qualified segmented stream study instead.
 
 ### Usage
 
@@ -28,7 +28,7 @@ analyzer.addColdStream("Cold1", 293.15, 393.15, 100000.0);
 analyzer.analyze();
 
 // Results
-double pinchT = analyzer.getPinchTemperature();        // K
+double pinchT = analyzer.getPinchTemperature();        // shifted K
 double minHot = analyzer.getMinHotUtilityDuty();       // W
 double minCold = analyzer.getMinColdUtilityDuty();     // W
 double recovery = analyzer.getEnergyRecoveryFraction(); // 0.0-1.0
@@ -49,9 +49,17 @@ PinchAnalyzer = jneqsim.process.util.heatintegration.PinchAnalyzer
 analyzer = PinchAnalyzer(process)
 analyzer.setMinApproachTemperature(10.0)
 analyzer.analyze()
-print(f"Pinch: {analyzer.getPinchTemperature() - 273.15:.1f} C")
+print(f"Shifted pinch: {analyzer.getPinchTemperatureC():.1f} C")
 print(f"Min hot utility: {analyzer.getMinHotUtilityDuty()/1000:.0f} kW")
 ```
+
+For the four-stream benchmark (temperature in °C, heat capacity flow in kW/K),
+use hot 170→60 at 3.0, hot 150→30 at 1.5, cold 20→135 at 2.0
+and cold 80→140 at 4.0. With a 10 K minimum approach, the hot and cold
+utilities are 20 and 60 kW. The shifted pinch is 85 °C (hot 90 °C,
+cold 80 °C); total stream duties are 510 kW hot and 470 kW cold.
+The cold-minus-hot utility must equal 40 kW, and the grand composite
+curve must start at 20 kW, reach zero at the pinch, and end at 60 kW.
 
 ---
 
