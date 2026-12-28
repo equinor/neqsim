@@ -1865,18 +1865,23 @@ public final class SchemaCatalog {
     Map<String, Object> properties = new LinkedHashMap<String, Object>();
     properties.put("mode", enumProp("Calculation mode", Arrays.asList("cashflow", "productionProfile")));
     properties.put("country", enumProp("Fiscal regime", TaxModelRegistry.getAvailableCountries()));
-    properties.put("discountRate", numberProp("Discount rate (e.g. 0.08 = 8%)"));
-    properties.put("oilPrice_usdPerBbl", numberProp("Oil price USD/bbl"));
-    properties.put("gasPrice_usdPerSm3", numberProp("Gas price USD/Sm3"));
+    properties.put("discountRate", Map.of("type", "number", "minimum", 0, "maximum", 1, "description",
+        "Nonnegative annual discount fraction (0.08 = 8%; not 8). End-of-year discounting starts at period 1."));
+    properties.put("oilPrice_usdPerBbl",
+        Map.of("type", "number", "minimum", 0, "description", "Nonnegative oil price USD/bbl"));
+    properties.put("gasPrice_usdPerSm3",
+        Map.of("type", "number", "minimum", 0, "description", "Nonnegative gas price USD/Sm3"));
+    properties.put("nglPrice_usdPerBbl",
+        Map.of("type", "number", "minimum", 0, "description", "Nonnegative NGL price USD/bbl"));
     properties.put("oilTariff_usdPerBbl", numberProp("Oil transport tariff USD/bbl, default 2.0"));
     properties.put("gasTariff_usdPerSm3", numberProp("Gas transport tariff USD/Sm3, default 0.02"));
     Map<String, Object> capex = objectProp("Investment in MUSD. Set schedule or set totalMusd and year.");
     capex.put("properties",
         Map.of("schedule",
-            Map.of("type", "object", "description", "Map of investment year to amount in MUSD", "additionalProperties",
-                Map.of("type", "number")),
-            "totalMusd", numberProp("Investment amount in MUSD"), "year",
-            Map.of("type", "integer", "description", "Investment year")));
+            Map.of("type", "object", "description", "Map of investment year to nonnegative amount in MUSD",
+                "additionalProperties", Map.of("type", "number", "minimum", 0)),
+            "totalMusd", Map.of("type", "number", "minimum", 0, "description", "Nonnegative investment amount in MUSD"),
+            "year", Map.of("type", "integer", "description", "Investment year")));
     capex.put("anyOf",
         List.of(Map.of("required", List.of("schedule")), Map.of("required", List.of("totalMusd", "year"))));
     properties.put("capex", capex);
