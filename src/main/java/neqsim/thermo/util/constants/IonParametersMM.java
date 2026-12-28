@@ -119,6 +119,9 @@ public final class IonParametersMM {
   /** Experimental joint fit of aqueous MgCl2 density and Pitzer activities. */
   private static final HuronVidalIonData DENSITY_MG = new HuronVidalIonData(2.4967, 1.46, -8240.8, 2668.7, -7068.4);
 
+  /** Fitted Huron-Vidal energies of ions with MEG and methanol, by ion name, a vertical bar and the solvent name. */
+  private static final Map<String, HuronVidalSolventEnergy> HURON_VIDAL_COSOLVENT_DATA = new HashMap<String, HuronVidalSolventEnergy>();
+
   /** Map of (ion + solvent) key to solvent-specific interaction parameters. */
   private static final Map<String, SolventInteractionData> SOLVENT_SPECIFIC_DATA = new HashMap<String, SolventInteractionData>();
 
@@ -143,6 +146,22 @@ public final class IonParametersMM {
     HURON_VIDAL_DATA.put("Ca++", new HuronVidalIonData(3.756, 1.73, -1478.0, 2668.7, -8675.1)); // NeqSim alias
     HURON_VIDAL_DATA.put("Mg2+", new HuronVidalIonData(3.749, 1.46, -2154.9, 2668.7, -14650.4));
     HURON_VIDAL_DATA.put("Mg++", new HuronVidalIonData(3.749, 1.46, -2154.9, 2668.7, -14650.4)); // NeqSim alias
+
+    // Ion-MEG and ion-methanol energies, fitted 2026-12-28 with the ion-water values above fixed. Only the energy at
+    // 298.15 K is fitted; the temperature amplitude is that of the ion with water. Na+ and Cl- share one value. No
+    // hydrate data were used. Data and deviations: docs/thermo/electrolyte_cpa_mm.md. Mg2+ with MEG has no data.
+    putCosolventEnergy("Na+", "MEG", -1092.6);
+    putCosolventEnergy("Cl-", "MEG", -1092.6);
+    putCosolventEnergy("K+", "MEG", 277.0);
+    putCosolventEnergy("Ca2+", "MEG", -4648.4);
+    putCosolventEnergy("Ca++", "MEG", -4648.4); // NeqSim alias
+    putCosolventEnergy("Na+", "methanol", -863.6);
+    putCosolventEnergy("Cl-", "methanol", -863.6);
+    putCosolventEnergy("K+", "methanol", 987.0);
+    putCosolventEnergy("Ca2+", "methanol", -3095.5);
+    putCosolventEnergy("Ca++", "methanol", -3095.5); // NeqSim alias
+    putCosolventEnergy("Mg2+", "methanol", -3760.8);
+    putCosolventEnergy("Mg++", "methanol", -3760.8); // NeqSim alias
 
     // Monovalent cations - Maribo-Mogensen Table 6.11
     ION_DATA.put("Li+", new IonData(1.800, -1070.0, -8.94, 1));
@@ -258,6 +277,34 @@ public final class IonParametersMM {
   }
 
   /**
+   * Stores a fitted ion-solvent energy with the temperature function of the ion-water energy.
+   *
+   * @param ionName ion name, already present in the Huron-Vidal table
+   * @param solventName component name of the solvent
+   * @param uRef interaction energy over R at 298.15 K in kelvin
+   */
+  private static void putCosolventEnergy(String ionName, String solventName, double uRef) {
+    HuronVidalIonData water = HURON_VIDAL_DATA.get(ionName);
+    HURON_VIDAL_COSOLVENT_DATA.put(ionName + "|" + solventName,
+        new HuronVidalSolventEnergy(uRef, water.tAlpha, water.alpha));
+  }
+
+  /**
+   * Get the fitted Huron-Vidal energy between an ion and MEG or methanol.
+   *
+   * <p>
+   * The values belong to the default Huron-Vidal ion parameters, not to the density fit.
+   * </p>
+   *
+   * @param ionName component name of the ion
+   * @param solventName component name of the solvent
+   * @return the fitted energy, or null if there is none
+   */
+  public static HuronVidalSolventEnergy getFittedCosolventEnergy(String ionName, String solventName) {
+    return HURON_VIDAL_COSOLVENT_DATA.get(ionName + "|" + solventName);
+  }
+
+  /**
    * Get ion data for a given ion name.
    *
    * @param ionName the name of the ion (e.g., "Na+", "Cl-", "Ca2+")
@@ -303,7 +350,8 @@ public final class IonParametersMM {
    *
    * <p>
    * The temperature function is that of the water-ion energy, see {@link HuronVidalIonData}. An amplitude of zero gives
-   * a constant energy. NeqSim supplies no values: without an explicit setting the energy is zero.
+   * a constant energy. Without an explicit setting in the fluid the energy is zero. Fitted values for MEG and methanol
+   * are returned by {@link #getFittedCosolventEnergy}.
    * </p>
    *
    * @author Even Solbraa
