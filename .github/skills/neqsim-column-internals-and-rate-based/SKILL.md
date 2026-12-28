@@ -1,7 +1,7 @@
 ---
 name: neqsim-column-internals-and-rate-based
 description: "Guides agents in choosing equilibrium-stage versus rate-based packed columns, selecting solvers, sizing trays/packing, and checking hydraulic limits. USE WHEN: a user asks about tray or packing selection, column diameter, flooding, weeping, pressure drop, HETP, mass-transfer rates, or solver choice. Anchors: DistillationColumn, ShortcutDistillationColumn, PackedColumn, RateBasedPackedColumn, ColumnInternalsDesigner, TrayHydraulicsCalculator, and PackingHydraulicsCalculator."
-last_verified: "2026-12-26"
+last_verified: "2026-12-27"
 ---
 
 # Column Internals and Rate-Based Contactors
@@ -135,6 +135,8 @@ For a tray column, use `ColumnInternalsDesigner` after a converged column run. F
 
 - **Model-class boundary:** `PackedColumn` subclasses the equilibrium `DistillationColumn`. Its `getTheoreticalStages()` is a post-solve hydraulic height/HETP equivalent; `getNumberOfTrays()` is the stage topology actually solved. Neither is a segmented rate-based mass-transfer result.
 - **Rate-based is not a general distillation column:** `RateBasedPackedColumn` is counter-current and segmented, with configured transfer species and mass/heat transfer correlations. It requires gas and liquid inlet streams. It is not a general multicomponent crude tower with a condenser, reboiler, side products, tray equilibrium, or an automatic mass-transfer coefficient fitted to vendor data.
+- **Do not tune the rate-based column to one stage:** `setMassTransferCorrectionFactor` stays at 1.0 unless plant or vendor data justify another value. Compare the outlet with one equilibrium stage (mix and flash both feeds). For 50 t/h methane with 700 ppm water and 3 t/h of 99 wt% TEG at 30 °C and 70 bara, 8 m of the default packing gives 58-59 ppm and one stage 78 ppm (CPA, mixing rule 10, checked 2026-12-27). Results from NeqSim 3.32.0 and older are far too wet (665 ppm in this case); use `AbsorptionColumn` there.
+- **Few segments are enough:** each segment is solved with the counter-current Colburn equation. 1, 5 and 40 segments give 62, 59 and 58 ppm in the case above, while the run time grows from 0.1 to 44 s. Use 5 to 10, and raise `setMaxIterations` with the number of segments.
 - **Convergence is a result gate:** do not consume outlet composition merely because `run()` returned. Require `solved()`, finite `getLastConvergenceResidual() <= getConvergenceTolerance()`, and component balances. An exhausted fixed-point run throws `IllegalStateException`; tests verify it does not publish the previous profile as a solved new run.
 - **Unqualified simultaneous solver path:** the source test for simultaneous-segment enthalpy conservation is disabled as tracked issue 4094. Keep the default fixed-point segment solver for the tested path unless the alternative is independently validated; do not claim its energy closure based on convergence alone.
 - **Hydraulic inputs are SI:** standalone calculators take mass flows in kg/s, density kg/m3, viscosity Pa s, surface tension N/m, diffusivity m2/s, geometric dimensions m except tray hole diameter in mm. Their setters are not NeqSim unit-converting setters.

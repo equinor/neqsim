@@ -550,6 +550,12 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
 
   // ===== Volume initialization =====
 
+  /** {@inheritDoc} */
+  @Override
+  void initSpecifiedVolume() {
+    volInit();
+  }
+
   /**
    * Initializes all SAFT variables for the current molar volume. Called at each iteration of the volume solver and
    * after volume is converged.
@@ -1733,11 +1739,13 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
     double F0 = F_ASSOC_SAFT();
 
     PhaseSAFTVRMie clonePlus = this.clone();
+    clonePlus.setConstantPhaseVolume(false);
     clonePlus.setMolarVolume(vm + dvm);
     clonePlus.volInit();
     double FPlus = clonePlus.F_ASSOC_SAFT();
 
     PhaseSAFTVRMie cloneMinus = this.clone();
+    cloneMinus.setConstantPhaseVolume(false);
     cloneMinus.setMolarVolume(vm - dvm);
     cloneMinus.volInit();
     double FMinus = cloneMinus.F_ASSOC_SAFT();

@@ -14,6 +14,20 @@ class ProbitModelTest {
   }
 
   @Test
+  void preIntegratedDoseIsUsedAsSupplied() {
+    ProbitModel model = new ProbitModel(5.0 - Math.log(12.0), 1.0, 2.0);
+    assertEquals(5.0, model.probit(12.0), 1.0e-12);
+    assertEquals(0.5, model.probabilityFromDose(12.0), 1.0e-7);
+  }
+
+  @Test
+  void thermalAndBlastProbitsUseTheirDocumentedLoads() {
+    double thermalDose = 30.0 * Math.pow(12000.0, 4.0 / 3.0) / 1.0e4;
+    assertEquals(-14.9 + 2.56 * Math.log(thermalDose), ProbitModel.thermalFatality().probit(thermalDose), 1.0e-12);
+    assertEquals(-77.1 + 6.91 * Math.log(2.0e5), ProbitModel.blastLungFatality().probit(2.0e5), 1.0e-12);
+  }
+
+  @Test
   void h2sProbitMonotonicInDose() {
     ProbitModel h2s = ProbitModel.h2sFatality();
     // Dose D = C^1.43 * t with C in ppm, t in min.

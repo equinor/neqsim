@@ -16,18 +16,28 @@ import org.apache.logging.log4j.Logger;
  * </p>
  *
  * <p>
- * <b>Governing control-volume momentum balance</b> for a segment with inlet (1) and outlet (2), equal flow area
- * {@code A}, turning through bend angle {@code theta}:
+ * <b>Force on a straight leg</b> between two bends, with inlet (1), outlet (2) and equal flow area {@code A}. The fluid
+ * pushes the pipe with the thrust {@code p A + rho A v^2} at each end, in opposite directions:
  * </p>
  *
  * <pre>
- *   F(t) = (p1 A - p2 A) cos(theta) + mdot (v1 - v2) + rho A L (dv/dt)
+ *   thrust(t) = (p2 - p1) A + rho A (v2^2 - v1^2)
+ *   F(t)      = thrust(t) - thrust(0)
  * </pre>
  *
  * <p>
- * where {@code mdot = rho A vbar} and {@code vbar} is the segment-average velocity. The first term is the pressure
- * thrust projection, the second the steady momentum change, and the third the unsteady (inertial) contribution that
- * dominates during a hammer event.
+ * In steady flow the friction on the pipe wall, and the weight of the fluid in a sloping leg, balance the thrust, so
+ * the net force is zero. This is why the thrust at the first time point is taken out. The inertia of the fluid is not a
+ * separate term: Newton's law for the fluid in the leg is {@code rho A L dv/dt = -F(t)}, so the inertia is the same
+ * force seen from the other side, and adding it would count the force twice. The angle of the bends does not matter for
+ * the force along the leg. The force on one bend is given by {@link #bendForce(double, double)}.
+ * </p>
+ *
+ * <p>
+ * <b>Limits:</b> the first time point must be steady flow. The friction is held at its steady value, so the error is up
+ * to the steady friction loss over the leg times the flow area. The pressures must resolve the wave front: with
+ * {@link WaterHammerPipe}, use a time step of {@link WaterHammerPipe#getMaxStableTimeStep()}, because shorter steps
+ * smear the front and can hide more than half of the force.
  * </p>
  *
  * <p>
@@ -46,14 +56,20 @@ public class TransientForceCalculator {
   /** Flow area of the segment [m2]. */
   private final double area;
 
-  /** Bend turning angle [deg]; 0 for a straight segment, 90 for a right-angle bend. */
+  /** Bend turning angle [deg] for {@link #bendForce(double, double)}; 90 for a right-angle bend. */
   private double bendAngleDeg = 90.0;
 
   /** Fluid density [kg/m3]. */
   private double fluidDensity = 1000.0;
 
-  /** Segment length used for the unsteady inertial term [m]. */
+  /** Length of the straight leg [m]. */
   private double segmentLength = 1.0;
+
+  /** Pipe node at the start of the leg, or -1 when the leg was not taken from a pipe. */
+  private int inletNode = -1;
+
+  /** Pipe node at the end of the leg, or -1 when the leg was not taken from a pipe. */
+  private int outletNode = -1;
 
   /** Support natural period for the DLF estimate [s]; negative means unknown. */
   private double supportNaturalPeriod = -1.0;
@@ -67,7 +83,7 @@ public class TransientForceCalculator {
   /** Force history corresponding to {@link #timeSeries} [N]. */
   private double[] forceSeries;
 
-  /** Peak absolute unbalanced force of the most recent history [N]. */
+  /** Force with the largest absolute value in the most recent history, with its sign [N]. */
   private double peakForce = 0.0;
 
   /** Time at which the peak unbalanced force occurs [s]. */
@@ -94,27 +110,56 @@ public class TransientForceCalculator {
   }
 
   /**
-   * Capture geometry and density from an initialised {@link WaterHammerPipe} (bend angle defaults to 90 deg).
+   * Create a calculator for a straight leg that is as long as the whole pipe. Use
+   * {@link #fromWaterHammerPipe(WaterHammerPipe, double, double)} for a leg between two bends.
    *
    * @param pipe an initialised water hammer pipe (after {@code run()})
-   * @return a calculator seeded with the pipe geometry and fluid density
+   * @return a calculator with the area, fluid density, length and end nodes of the pipe
    * @throws IllegalArgumentException if the pipe is null
    */
   public static TransientForceCalculator fromWaterHammerPipe(WaterHammerPipe pipe) {
+    return fromWaterHammerPipe(pipe, 0.0, pipe == null ? 0.0 : pipe.getLength());
+  }
+
+  /**
+   * Create a calculator for the straight leg between two bends of a pipe. The bends are moved to the nearest nodes.
+   * Read the pressures and velocities for {@link #computeForceHistory} at {@link #getInletNode()} and
+   * {@link #getOutletNode()} in the profiles of the pipe.
+   *
+   * @param pipe an initialised water hammer pipe (after {@code run()})
+   * @param legStart distance from the pipe inlet to the first bend [m]
+   * @param legEnd distance from the pipe inlet to the second bend [m]; larger than {@code legStart}
+   * @return a calculator with the area and fluid density of the pipe, and the length and end nodes of the leg
+   * @throws IllegalArgumentException if the pipe is null, or the leg is outside it or too short for the grid
+   */
+  public static TransientForceCalculator fromWaterHammerPipe(WaterHammerPipe pipe, double legStart, double legEnd) {
     if (pipe == null) {
       throw new IllegalArgumentException("pipe must not be null");
+    }
+    if (!(legStart >= 0.0 && legStart < legEnd && legEnd <= pipe.getLength())) {
+      throw new IllegalArgumentException("The leg must be inside the pipe, 0 <= legStart < legEnd <= "
+          + pipe.getLength() + " m, but it is " + legStart + " to " + legEnd + " m");
+    }
+    double cellLength = pipe.getLength() / (pipe.getNumberOfNodes() - 1);
+    int firstNode = (int) Math.round(legStart / cellLength);
+    int lastNode = (int) Math.round(legEnd / cellLength);
+    if (firstNode == lastNode) {
+      throw new IllegalArgumentException("The leg of " + (legEnd - legStart) + " m is shorter than the grid can show ("
+          + cellLength + " m between nodes). Use more nodes.");
     }
     double density = 1000.0;
     if (pipe.getInletStream() != null && pipe.getInletStream().getThermoSystem() != null) {
       density = pipe.getInletStream().getThermoSystem().getDensity("kg/m3");
     }
     TransientForceCalculator calc = new TransientForceCalculator(pipe.getDiameter(), 90.0, density);
-    calc.setSegmentLength(pipe.getLength() / Math.max(1, pipe.getNumberOfNodes()));
+    calc.setSegmentLength((lastNode - firstNode) * cellLength);
+    calc.inletNode = firstNode;
+    calc.outletNode = lastNode;
     return calc;
   }
 
   /**
-   * Set the bend turning angle.
+   * Set the bend turning angle used by {@link #bendForce(double, double)}. It does not change the force along a leg.
    *
    * @param bendAngleDeg bend angle [deg] in the range [0, 180]
    */
@@ -123,7 +168,8 @@ public class TransientForceCalculator {
   }
 
   /**
-   * Set the segment length used for the unsteady inertial term.
+   * Set the length of the straight leg. It describes the leg and does not change the force, because the end pressures
+   * already hold the effect of the fluid that slows down in the leg.
    *
    * @param segmentLength segment length [m]; must be positive
    * @throws IllegalArgumentException if segmentLength is non-positive
@@ -133,6 +179,33 @@ public class TransientForceCalculator {
       throw new IllegalArgumentException("segmentLength must be positive");
     }
     this.segmentLength = segmentLength;
+  }
+
+  /**
+   * Get the length of the straight leg.
+   *
+   * @return leg length [m]
+   */
+  public double getSegmentLength() {
+    return segmentLength;
+  }
+
+  /**
+   * Get the pipe node at the start of the leg, for reading the profiles of the {@link WaterHammerPipe}.
+   *
+   * @return node index from 0, or -1 when the calculator was not made from a pipe
+   */
+  public int getInletNode() {
+    return inletNode;
+  }
+
+  /**
+   * Get the pipe node at the end of the leg, for reading the profiles of the {@link WaterHammerPipe}.
+   *
+   * @return node index from 0, or -1 when the calculator was not made from a pipe
+   */
+  public int getOutletNode() {
+    return outletNode;
   }
 
   /**
@@ -178,80 +251,94 @@ public class TransientForceCalculator {
   }
 
   /**
-   * Compute the unbalanced axial force history for the segment from end pressure and velocity time-series. The peak
-   * force and time of peak are stored and accessible via the getters.
+   * Compute the force history along a straight leg from the pressures and velocities at its two ends. A positive force
+   * pulls the pipe in the flow direction. The peak force and its time are stored and accessible via the getters.
    *
-   * @param time monotonically increasing time grid [s]; length n &ge; 2
+   * @param time strictly increasing time grid [s]; length n &ge; 2, starting in steady flow
    * @param inletPressurePa inlet pressure series [Pa]; length n
    * @param outletPressurePa outlet pressure series [Pa]; length n
    * @param inletVelocity inlet velocity series [m/s]; length n
    * @param outletVelocity outlet velocity series [m/s]; length n
-   * @return the unbalanced force history [N]
-   * @throws IllegalArgumentException if the arrays are null, shorter than 2, or different lengths
+   * @return the unbalanced force history [N], zero at the first time point
+   * @throws IllegalArgumentException if the series do not match, hold a non-finite value, or time does not increase
    */
   public double[] computeForceHistory(double[] time, double[] inletPressurePa, double[] outletPressurePa,
       double[] inletVelocity, double[] outletVelocity) {
-    if (time == null || inletPressurePa == null || outletPressurePa == null || inletVelocity == null
-        || outletVelocity == null) {
-      throw new IllegalArgumentException("input arrays must not be null");
-    }
-    int n = time.length;
-    if (n < 2) {
-      throw new IllegalArgumentException("time series must contain at least 2 points");
-    }
-    if (inletPressurePa.length != n || outletPressurePa.length != n || inletVelocity.length != n
-        || outletVelocity.length != n) {
-      throw new IllegalArgumentException("all input arrays must have the same length");
-    }
+    validateSeries(time, inletPressurePa, outletPressurePa, inletVelocity, outletVelocity);
 
-    double cosTheta = Math.cos(Math.toRadians(bendAngleDeg));
+    int n = time.length;
     double[] force = new double[n];
-    double[] vbar = new double[n];
+    double steadyThrust = 0.0;
+    double peak = 0.0;
+    double peakTime = time[0];
     for (int i = 0; i < n; i++) {
-      vbar[i] = 0.5 * (inletVelocity[i] + outletVelocity[i]);
-    }
-    for (int i = 0; i < n; i++) {
-      double dvdt = computeDerivative(time, vbar, i);
-      double pressureTerm = (inletPressurePa[i] - outletPressurePa[i]) * area * cosTheta;
-      double momentumTerm = fluidDensity * area * vbar[i] * (inletVelocity[i] - outletVelocity[i]);
-      double unsteadyTerm = fluidDensity * area * segmentLength * dvdt;
-      force[i] = pressureTerm + momentumTerm + unsteadyTerm;
+      double pressureThrust = (outletPressurePa[i] - inletPressurePa[i]) * area;
+      double momentumThrust = fluidDensity * area
+          * (outletVelocity[i] * outletVelocity[i] - inletVelocity[i] * inletVelocity[i]);
+      double thrust = pressureThrust + momentumThrust;
+      if (i == 0) {
+        // Wall friction and fluid weight balance this part, so the supports do not see it.
+        steadyThrust = thrust;
+      }
+      force[i] = thrust - steadyThrust;
+      if (Math.abs(force[i]) > Math.abs(peak)) {
+        peak = force[i];
+        peakTime = time[i];
+      }
     }
 
     this.timeSeries = time.clone();
     this.forceSeries = force;
-    this.peakForce = 0.0;
-    this.timeOfPeak = time[0];
-    for (int i = 0; i < n; i++) {
-      if (Math.abs(force[i]) > Math.abs(peakForce)) {
-        peakForce = force[i];
-        timeOfPeak = time[i];
-      }
-    }
+    this.peakForce = peak;
+    this.timeOfPeak = peakTime;
     logger.debug("Peak unbalanced force {} N at t={} s", peakForce, timeOfPeak);
-    return force;
+    return force.clone();
   }
 
   /**
-   * Central-difference time derivative with one-sided differences at the array ends.
+   * Check that the time grid and the end series can be used together.
    *
    * @param time time grid [s]
-   * @param values value series to differentiate
-   * @param i index at which to evaluate the derivative
-   * @return time derivative of {@code values} at index {@code i}
+   * @param series pressure and velocity series that must have the length of the time grid
+   * @throws IllegalArgumentException if the series do not match, hold a non-finite value, or time does not increase
    */
-  private double computeDerivative(double[] time, double[] values, int i) {
-    int n = time.length;
-    if (i == 0) {
-      double dt = time[1] - time[0];
-      return dt == 0.0 ? 0.0 : (values[1] - values[0]) / dt;
+  private static void validateSeries(double[] time, double[]... series) {
+    if (time == null) {
+      throw new IllegalArgumentException("input arrays must not be null");
     }
-    if (i == n - 1) {
-      double dt = time[n - 1] - time[n - 2];
-      return dt == 0.0 ? 0.0 : (values[n - 1] - values[n - 2]) / dt;
+    if (time.length < 2) {
+      throw new IllegalArgumentException("time series must contain at least 2 points");
     }
-    double dt = time[i + 1] - time[i - 1];
-    return dt == 0.0 ? 0.0 : (values[i + 1] - values[i - 1]) / dt;
+    requireFinite(time);
+    for (int i = 1; i < time.length; i++) {
+      if (time[i] <= time[i - 1]) {
+        throw new IllegalArgumentException("time must increase, but point " + i + " is not later than the one before");
+      }
+    }
+    for (double[] values : series) {
+      if (values == null) {
+        throw new IllegalArgumentException("input arrays must not be null");
+      }
+      if (values.length != time.length) {
+        throw new IllegalArgumentException("all input arrays must have the same length");
+      }
+      requireFinite(values);
+    }
+  }
+
+  /**
+   * Reject a series with a value that is not finite, since it would hide the peak force.
+   *
+   * @param values series to check
+   * @throws IllegalArgumentException if a value is NaN or infinite
+   */
+  private static void requireFinite(double[] values) {
+    for (int i = 0; i < values.length; i++) {
+      if (Double.isNaN(values[i]) || Double.isInfinite(values[i])) {
+        throw new IllegalArgumentException(
+            "input arrays must hold finite numbers, but point " + i + " is " + values[i]);
+      }
+    }
   }
 
   /**
@@ -275,7 +362,8 @@ public class TransientForceCalculator {
   }
 
   /**
-   * Get the peak absolute unbalanced force of the most recent history.
+   * Get the unbalanced force with the largest absolute value in the most recent history. The sign is kept: positive
+   * pulls the pipe in the flow direction.
    *
    * @param unit force unit, one of "N", "kN", or "lbf"
    * @return peak unbalanced force in the requested unit

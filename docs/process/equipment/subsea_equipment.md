@@ -10,6 +10,7 @@ Documentation for subsea production equipment in NeqSim.
 - [SubseaWell](#subseawell)
 - [SimpleFlowLine](#simpleflowline)
 - [Subsea Production Systems](#subsea-production-systems)
+- [FloatingSubstructure](#floatingsubstructure)
 - [MooringSystem](#mooringsystem)
 - [Usage Examples](#usage-examples)
 
@@ -31,6 +32,7 @@ Subsea production systems require specialized modeling due to:
 |-------|-------------|
 | `SubseaWell` | Subsea well with integrated pipeline |
 | `SimpleFlowLine` | Basic subsea flowline |
+| `FloatingSubstructure` | Floating hull screening and hydrostatic stability |
 | `MooringSystem` | Anchor lines of a floating platform: tension, safety factor, offset and weight |
 
 ---
@@ -246,6 +248,27 @@ System.out.println("Arrival pressure: " +
 ```
 
 ---
+
+## FloatingSubstructure
+
+The semi-submersible screening geometry uses fully submerged rectangular pontoons
+and vertical cylindrical columns extending above the pontoon tops. `getDraft()`
+is the keel-to-waterline distance in metres. `setColumnHeight()` specifies the
+column height above the pontoon top in this geometry. The submerged volume
+equals the total mass divided by seawater density (with mass converted from
+tonnes to kg); subtracting the pontoon volume and dividing by the total
+column area gives the submerged column height. Draft is the pontoon depth
+plus that height, while freeboard is the remaining column height.
+The buoyancy centroid uses the same submerged volumes measured from the keel.
+
+Automatic ballast continues to target 65% column submergence. At explicit
+ballast or lightship loads that would expose the pontoons or submerge the
+column tops, the column-only waterplane approximation does not apply;
+`run()` now throws an exception instead of returning a clipped draft that
+cannot support the specified mass. This is a simplified intact hydrostatic
+screen, not an approved floating structure design. The shared TLP geometry
+uses the same draft datum; the existing simplified tendon-pretension model
+is not newly qualified by this correction.
 
 ## MooringSystem
 

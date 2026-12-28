@@ -135,7 +135,7 @@ public class FloatingSubstructure extends ProcessEquipmentBaseClass {
   /** Column diameter [m] (semi-sub/spar). */
   private double columnDiameter = 15.0;
 
-  /** Column height [m]. */
+  /** Column height [m], measured from the pontoon top for the semi-submersible geometry. */
   private double columnHeight = 35.0;
 
   /** Column spacing (center-to-center) [m] (semi-sub). */
@@ -273,6 +273,8 @@ public class FloatingSubstructure extends ProcessEquipmentBaseClass {
 
   /**
    * Calculate semi-submersible hydrostatics.
+   *
+   * @throws IllegalStateException if the waterplane does not intersect the columns above fully submerged pontoons
    */
   private void calculateSemiSubmersible() {
     // Column geometry
@@ -320,20 +322,19 @@ public class FloatingSubstructure extends ProcessEquipmentBaseClass {
     totalMass = lightshipMass + ballastMass;
     displacement = totalMass;
 
-    // Draft from equilibrium: displacement = rho * (submerged column vol + pontoon vol)
-    // Solving for draft (pontoons assumed fully submerged)
-    double pontoonDisplacement = seawaterDensity * pontoonVolume / 1000.0;
-    double columnDisplacementNeeded = displacement - pontoonDisplacement;
-    if (columnDisplacementNeeded > 0) {
-      draft = columnDisplacementNeeded * 1000.0 / (seawaterDensity * numberOfColumns * colArea);
-      draft = Math.min(draft, columnHeight);
-    } else {
-      draft = pontoonHeight;
+    // Archimedes equilibrium: mass = density * (pontoon volume + submerged column volume).
+    // The column starts at the pontoon top. Solve the submerged column height first, then convert to the keel datum.
+    double requiredVolume = displacement * 1000.0 / seawaterDensity;
+    double submergedColumnHeight = (requiredVolume - pontoonVolume) / (numberOfColumns * colArea);
+    // Only the columns may pierce the waterplane in the geometry used below. Clamping draft outside this interval
+    // would report an apparent equilibrium with an inconsistent submerged volume and waterplane inertia.
+    if (!(submergedColumnHeight > 0.0 && submergedColumnHeight < columnHeight)) {
+      throw new IllegalStateException(
+          "Column-piercing hydrostatics require fully submerged pontoons and positive " + "column freeboard");
     }
-    draft = Math.max(draft, pontoonHeight);
-
-    displacedVolume = displacement * 1000.0 / seawaterDensity;
-    freeboard = columnHeight - draft;
+    draft = pontoonHeight + submergedColumnHeight;
+    displacedVolume = requiredVolume;
+    freeboard = columnHeight - submergedColumnHeight;
 
     // Waterplane area (only columns pierce waterplane)
     waterplaneArea = numberOfColumns * colArea;
@@ -346,9 +347,9 @@ public class FloatingSubstructure extends ProcessEquipmentBaseClass {
 
     // Center of buoyancy (KB) — approximate as centroid of submerged volume
     double pontoonCB = pontoonHeight / 2.0;
-    double columnSubmergedCB = pontoonHeight + (draft - pontoonHeight) / 2.0;
+    double columnSubmergedCB = pontoonHeight + submergedColumnHeight / 2.0;
     double volPontoons = pontoonVolume;
-    double volColumnsSubmerged = numberOfColumns * colArea * (draft - pontoonHeight);
+    double volColumnsSubmerged = numberOfColumns * colArea * submergedColumnHeight;
     double totalSubmergedVol = volPontoons + volColumnsSubmerged;
     if (totalSubmergedVol > 0) {
       centerOfBuoyancy = (volPontoons * pontoonCB + volColumnsSubmerged * columnSubmergedCB) / totalSubmergedVol;
@@ -596,9 +597,9 @@ public class FloatingSubstructure extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Get operating draft [m].
+   * Get operating draft measured from the keel to the waterline [m].
    *
-   * @return draft in metres
+   * @return keel-to-waterline draft in metres
    */
   public double getDraft() {
     return draft;
@@ -886,7 +887,7 @@ public class FloatingSubstructure extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Set column height [m].
+   * Set column height [m], measured above the pontoon top for a semi-submersible.
    *
    * @param height column height in metres
    */

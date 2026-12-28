@@ -20,7 +20,7 @@ The `neqsim.process.corrosion` package provides industry-standard corrosion asse
 | [`DensePhaseCO2Corrosion`](dense_phase_co2_corrosion) | Legacy heuristic; related to DNV-RP-J202 / ISO 27913 | CCS pipeline impurity/free-water screening; not exact-edition F104 evidence |
 | [`AmmoniaCompatibility`](ammonia_compatibility) | CGA G-2.1 / ASME B31.3 | Ammonia service material compatibility and SCC assessment |
 | `HydrogenMaterialAssessment` *(API reference)* | API 941 / ASME B31.12 | Hydrogen embrittlement and HTHA assessment |
-| `NelsonCurveAssessment` *(API reference)* | API 941 8th Ed | High-temperature hydrogen attack (HTHA) Nelson curve check |
+| `NelsonCurveAssessment` *(API reference)* | API 941 8th Ed | High-temperature hydrogen attack (HTHA) Nelson curve check, with [common steel names](materials_review.md#steel-names-for-high-temperature-hydrogen-attack) |
 
 ## Integration
 

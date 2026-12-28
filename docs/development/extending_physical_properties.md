@@ -455,8 +455,11 @@ public void setViscosityModel(String model) {
     // ADD YOUR MODEL HERE
     } else if ("ABC".equals(model)) {
         viscosityCalc = new ABCViscosityMethod(this);
-    }
     // ... other models
+    } else {
+        // Keep this last: it reports an unknown name in getViscosityModelWarning()
+        unknownViscosityModel = String.valueOf(model);
+    }
 }
 ```
 

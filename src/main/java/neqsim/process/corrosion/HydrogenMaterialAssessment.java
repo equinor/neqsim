@@ -167,6 +167,9 @@ public class HydrogenMaterialAssessment implements Serializable {
   /** Whether HTHA is acceptable (below Nelson curve). */
   private boolean hthaAcceptable = true;
 
+  /** Whether HTHA could be checked. False when it is relevant, but the material has no Nelson curve. */
+  private boolean hthaAssessed = true;
+
   /** HIC risk (sour service). */
   private String hicRisk = "";
 
@@ -577,6 +580,14 @@ public class HydrogenMaterialAssessment implements Serializable {
     if (maxTemp < 200.0) {
       hthaRisk = "Not applicable (T < 200°C)";
       hthaAcceptable = true;
+      hthaAssessed = true;
+      return;
+    }
+
+    if (h2PartialPressureBar <= 0.0) {
+      hthaRisk = "Not applicable (no H2)";
+      hthaAcceptable = true;
+      hthaAssessed = true;
       return;
     }
 
@@ -586,13 +597,15 @@ public class HydrogenMaterialAssessment implements Serializable {
     }
     nelsonCurve.setTemperatureC(maxTemp);
     nelsonCurve.setH2PartialPressurePsia(h2PartialPressureBar * 14.5038);
-    nelsonCurve.setMaterialType(mapGradeToNelsonMaterial());
+    nelsonCurve.setMaterialType(materialGrade);
     nelsonCurve.evaluate();
 
     hthaAcceptable = nelsonCurve.isBelowNelsonCurve();
     hthaRisk = nelsonCurve.getRiskLevel();
+    hthaAssessed = nelsonCurve.isAssessed();
+    warnings.addAll(nelsonCurve.getNotes());
 
-    if (!hthaAcceptable) {
+    if (hthaAssessed && !hthaAcceptable) {
       warnings.add("Operating point ABOVE API 941 Nelson curve for " + materialGrade + " at " + maxTemp + "°C, "
           + h2PartialPressureBar + " bar H2. " + "Risk of high-temperature hydrogen attack (decarburisation).");
       warnings
@@ -676,7 +689,7 @@ public class HydrogenMaterialAssessment implements Serializable {
     if (!"Negligible".equals(heRisk) && !"Not applicable (T < 200°C)".equals(heRisk)) {
       activeMechanisms++;
     }
-    if (!"Not applicable (T < 200°C)".equals(hthaRisk) && !"Not applicable (no H2S)".equals(hthaRisk)) {
+    if (hthaAssessed && !hthaRisk.startsWith("Not applicable")) {
       activeMechanisms++;
     }
     if (!"Not applicable (no H2S)".equals(hicRisk)) {
@@ -689,9 +702,11 @@ public class HydrogenMaterialAssessment implements Serializable {
 
     overallRiskLevel = scoreToRisk(maxRiskScore);
 
-    if (!heAcceptable || !hthaAcceptable || !sourServiceOk) {
+    // A check that could not be made gives a medium risk through its score, but it is not a failed check.
+    boolean aboveNelsonCurve = hthaAssessed && !hthaAcceptable;
+    if (!heAcceptable || aboveNelsonCurve || !sourServiceOk) {
       overallRiskLevel = "High";
-      if (!heAcceptable && !hthaAcceptable) {
+      if (!heAcceptable && aboveNelsonCurve) {
         overallRiskLevel = "Very High";
       }
     }
@@ -772,34 +787,6 @@ public class HydrogenMaterialAssessment implements Serializable {
   }
 
   /**
-   * Maps material grade to Nelson curve material type.
-   *
-   * @return Nelson curve material identifier
-   */
-  private String mapGradeToNelsonMaterial() {
-    if (materialGrade == null) {
-      return "carbon_steel";
-    }
-    String grade = materialGrade.toUpperCase();
-    if (grade.contains("316") || grade.contains("304") || grade.contains("AUSTENITIC")) {
-      return "austenitic_ss";
-    }
-    if (grade.contains("2.25CR") || grade.contains("F22") || grade.contains("P22")) {
-      return "2_25cr_1mo";
-    }
-    if (grade.contains("1.25CR") || grade.contains("F11") || grade.contains("P11")) {
-      return "1_25cr_0_5mo";
-    }
-    if (grade.contains("1CR") || grade.contains("F12") || grade.contains("P12")) {
-      return "1cr_0_5mo";
-    }
-    if (grade.contains("0.5MO") || grade.contains("C_0_5MO")) {
-      return "c_0_5mo";
-    }
-    return "carbon_steel";
-  }
-
-  /**
    * Updates SMYS from material grade string. An unknown grade keeps the previous strength.
    */
   private void updateSmysFromGrade() {
@@ -872,7 +859,7 @@ public class HydrogenMaterialAssessment implements Serializable {
     if (risk.startsWith("Low") || risk.startsWith("SSC Region 1") || risk.startsWith("Trace")) {
       return 1;
     }
-    if (risk.startsWith("Medium") || risk.startsWith("SSC Region 2")) {
+    if (risk.startsWith("Medium") || risk.startsWith("Not assessed") || risk.startsWith("SSC Region 2")) {
       return 2;
     }
     if (risk.startsWith("High") || risk.startsWith("SSC Region 3")) {
@@ -947,10 +934,20 @@ public class HydrogenMaterialAssessment implements Serializable {
   /**
    * Checks whether HTHA is acceptable per API 941 Nelson curves.
    *
-   * @return true if operating point is below Nelson curve
+   * @return true if operating point is below Nelson curve, false if above or if it could not be checked, see
+   * {@link #isHTHAAssessed()}
    */
   public boolean isHTHAAcceptable() {
     return hthaAcceptable;
+  }
+
+  /**
+   * Checks whether HTHA could be assessed.
+   *
+   * @return false when hydrogen and temperature make HTHA relevant, but there is no Nelson curve for the material
+   */
+  public boolean isHTHAAssessed() {
+    return hthaAssessed;
   }
 
   /**
@@ -1089,6 +1086,7 @@ public class HydrogenMaterialAssessment implements Serializable {
     assessment.put("hydrogenEmbrittlement_acceptable", heAcceptable);
     assessment.put("htha_risk", hthaRisk);
     assessment.put("htha_acceptable", hthaAcceptable);
+    assessment.put("htha_assessed", hthaAssessed);
     assessment.put("hic_risk", hicRisk);
     assessment.put("sourService_ok", sourServiceOk);
     assessment.put("hydrogenDeratingFactor", hydrogenDeratingFactor);

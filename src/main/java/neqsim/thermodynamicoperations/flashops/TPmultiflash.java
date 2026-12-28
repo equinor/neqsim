@@ -2822,6 +2822,8 @@ public class TPmultiflash extends TPflash {
    * @return index of the aqueous phase that received the ion inventory, or {@code -1} when no aqueous phase exists
    */
   private int restoreIonsToAqueousPhase(double[] overallZ) {
+    // Also when no aqueous phase was found: a later flash of the same fluid must start from the complete feed.
+    restoreOverallInventoryInAllPhaseSlots(overallZ);
     int aqueousPhase = findPreferredAqueousPhase();
     if (aqueousPhase < 0) {
       logger.warn("Cannot restore ionic inventory because the flash has no aqueous phase");
@@ -2868,6 +2870,32 @@ public class TPmultiflash extends TPflash {
       throw new IllegalStateException("Failed to initialize the ion-restored phase inventory", ex);
     }
     return aqueousPhase;
+  }
+
+  /**
+   * Writes the overall composition back to every allocated phase slot, active or not.
+   *
+   * <p>
+   * The ion-free flash sets the ions to a numerical trace in the slots that are active when it starts. A slot can be
+   * merged or removed before the ions are restored. It is then no longer reachable through {@code system.getPhase(i)},
+   * but the next flash activates it again and reads the feed from it. A trace left there would replace the salt of the
+   * brine, so the slots are visited directly.
+   * </p>
+   *
+   * @param overallZ overall mole fractions captured before the ion-free flash calculation
+   */
+  private void restoreOverallInventoryInAllPhaseSlots(double[] overallZ) {
+    double totalMoles = system.getTotalNumberOfMoles();
+    for (PhaseInterface slot : system.getPhases()) {
+      if (slot == null || slot.getNumberOfComponents() != overallZ.length) {
+        continue;
+      }
+      for (int component = 0; component < overallZ.length; component++) {
+        ComponentInterface slotComponent = slot.getComponent(component);
+        slotComponent.setz(overallZ[component]);
+        slotComponent.setNumberOfmoles(overallZ[component] * totalMoles);
+      }
+    }
   }
 
   /**
@@ -3055,30 +3083,251 @@ public class TPmultiflash extends TPflash {
    * water fugacity and the calculated hydrate temperature. A failed bounded refinement restores the prior conservative
    * endpoint.
    * </p>
+   *
+   * @return {@code false} when the refinement failed; {@code true} when it converged or there was nothing to refine
    */
-  private void refineRestoredNonReactiveIonicEquilibrium() {
+  private boolean refineRestoredNonReactiveIonicEquilibrium() {
     if (system.isChemicalSystem() || system.getNumberOfPhases() < 2 || !hasPositiveIonicOverallFraction()) {
-      return;
+      return true;
     }
     PhaseSplitSnapshot restoredState = new PhaseSplitSnapshot(system);
+    if (convergeRestoredNonReactiveIonicEquilibrium(2)) {
+      return true;
+    }
+    restorePhaseSplit(restoredState);
+    return false;
+  }
+
+  /**
+   * Solves the active phase set on the complete non-reactive inventory, with the ions confined to the aqueous phase.
+   *
+   * @param maximumDriedOutSolves number of consecutive phase-fraction solves without water left in the brine that ends
+   * the calculation. Use 1 for a start with much water and 2 for a start where the brine can still grow.
+   * @return {@code true} when the phase equilibrium and the material balance converged; otherwise the system holds the
+   * last iterate and the caller has to restore or repair it
+   */
+  private boolean convergeRestoredNonReactiveIonicEquilibrium(int maximumDriedOutSolves) {
     refiningRestoredNonReactiveIons = true;
     try {
       double residual = Double.POSITIVE_INFINITY;
+      int driedOutSolves = 0;
       setDoubleArrays();
       for (int refinement = 0; refinement < 50; refinement++) {
         residual = solveBeta();
         if (Double.isFinite(residual) && residual <= 1.0e-10
             && applyConservativeNonReactiveIonicCompositions() <= 1.0e-10) {
-          return;
+          return true;
+        }
+        driedOutSolves = isBrineAtIonicCapacity() ? driedOutSolves + 1 : 0;
+        if (driedOutSolves == maximumDriedOutSolves) {
+          logger.debug("All water has left the brine; the salt has no liquid to dissolve in");
+          return false;
         }
       }
-      logger.debug("Restored non-reactive ionic phase split did not converge; retaining conservative fallback");
+      logger.debug("Restored non-reactive ionic phase split did not converge");
     } catch (Exception ex) {
       logger.debug("Restored non-reactive ionic phase refinement failed: {}", ex.getMessage());
     } finally {
       refiningRestoredNonReactiveIons = false;
     }
-    restorePhaseSplit(restoredState);
+    return false;
+  }
+
+  /**
+   * Checks whether the aqueous phase has shrunk to the amount of its ions, so that no water is left in it.
+   *
+   * @return {@code true} when the aqueous phase fraction is at the limit that
+   * {@link #enforceNonReactiveIonicAqueousCapacity(double)} keeps
+   */
+  private boolean isBrineAtIonicCapacity() {
+    int aqueousPhase = findPreferredAqueousPhase();
+    return aqueousPhase >= 0
+        && system.getBeta(aqueousPhase) <= getNonReactiveIonicFraction() + 10.0 * NON_REACTIVE_ION_CAPACITY_MARGIN;
+  }
+
+  /**
+   * Solves a fluid with salt from a start with enough water in the brine.
+   *
+   * <p>
+   * The ion-free calculation can stop at a gas and oil split that holds far more water than its saturation amount. For
+   * a fluid without ions, {@link #rescueMetastableOilMissingAqueous()} repairs that endpoint. A fluid with ions needs
+   * the aqueous phase at this point, because no other phase can hold them. The calculation can also find so little
+   * liquid water that the brine is mostly salt after the ions are restored, and the refinement then fails.
+   * </p>
+   *
+   * <p>
+   * In both cases, half of the water in the other phases is moved to the aqueous phase, all ions are put there, and the
+   * complete fluid is solved. The start is material balanced and contains the salt, so it also finds a small brine that
+   * exists only because salt lowers the water fugacity. A gas or oil phase that shrinks to the numerical minimum is
+   * removed, and the remaining phases are solved again. Only a converged and material-balanced solution is kept. The
+   * ion-free calculation can hold one gas or oil phase twice, so equal phases are merged before and after the solve.
+   * </p>
+   *
+   * @param overallZ overall mole fractions captured before the ion-free flash calculation
+   * @return {@code true} when the brine was found; otherwise the phase split is the same as before the call, except
+   * that equal phases are merged
+   */
+  private boolean recoverBrineFromWaterInventory(double[] overallZ) {
+    mergeEqualNonAqueousPhases();
+    boolean missingAqueousPhase = findPreferredAqueousPhase() < 0;
+    int phasesNeeded = system.getNumberOfPhases() + (missingAqueousPhase ? 1 : 0);
+    if (phasesNeeded > 3 || phasesNeeded > system.getMaxNumberOfPhases() || !system.allowPhaseShift()
+        || !hasMaterialWaterInventoryForAqueousRecovery(system)) {
+      return false;
+    }
+    PhaseSplitSnapshot original = new PhaseSplitSnapshot(system);
+    try {
+      if (missingAqueousPhase) {
+        addEmptyAqueousPhase();
+      }
+      moveHalfOfWaterToAqueousPhase();
+      if (missingAqueousPhase) {
+        restoreIonsToAqueousPhase(overallZ);
+      }
+      while (system.getNumberOfPhases() > 1) {
+        if (convergeRestoredNonReactiveIonicEquilibrium(1)) {
+          mergeEqualNonAqueousPhases();
+          return true;
+        }
+        if (!removeVanishingNonAqueousPhase()) {
+          break;
+        }
+      }
+    } catch (RuntimeException ex) {
+      logger.debug("Brine recovery failed: {}", ex.getMessage());
+    }
+    restorePhaseSplit(original);
+    return false;
+  }
+
+  /**
+   * Merges two non-aqueous phases that have the same composition and the same molar volume, since they are one phase.
+   */
+  private void mergeEqualNonAqueousPhases() {
+    for (int first = 0; first < system.getNumberOfPhases(); first++) {
+      for (int second = system.getNumberOfPhases() - 1; second > first; second--) {
+        PhaseInterface firstPhase = system.getPhase(first);
+        PhaseInterface secondPhase = system.getPhase(second);
+        double volume = firstPhase.getMolarVolume();
+        if (firstPhase.getType() != PhaseType.AQUEOUS && secondPhase.getType() != PhaseType.AQUEOUS
+            && hasSameMolecularComposition(first, second)
+            && Math.abs(secondPhase.getMolarVolume() - volume) <= 1.0e-4 * volume) {
+          mergeAndRemoveDuplicatePhase(first, second);
+          system.init(1);
+        }
+      }
+    }
+  }
+
+  /**
+   * Activates an unused phase slot as an aqueous phase of pure water with zero phase fraction.
+   */
+  private void addEmptyAqueousPhase() {
+    int aqueousPhase = system.getNumberOfPhases();
+    int water = system.getComponent("water").getComponentNumber();
+    // A removed phase can leave the next logical index on a slot that is in use.
+    system.setPhaseIndex(aqueousPhase, findUnusedPhaseSlot());
+    system.addPhase();
+    system.setPhaseType(aqueousPhase, PhaseType.AQUEOUS);
+    system.getPhase(aqueousPhase).setType(PhaseType.AQUEOUS);
+    for (int component = 0; component < system.getNumberOfComponents(); component++) {
+      ComponentInterface aqueousComponent = system.getPhase(aqueousPhase).getComponent(component);
+      aqueousComponent.setx(component == water ? 1.0 : 0.0);
+      aqueousComponent.setz(system.getPhase(0).getComponent(component).getz());
+    }
+    system.setBeta(aqueousPhase, 0.0);
+  }
+
+  /**
+   * Moves half of the water in every other phase to the aqueous phase, with phase fractions and compositions updated so
+   * that the amount of each component is unchanged.
+   */
+  private void moveHalfOfWaterToAqueousPhase() {
+    int aqueousPhase = findPreferredAqueousPhase();
+    int water = system.getComponent("water").getComponentNumber();
+    double movedWater = 0.0;
+    for (int phase = 0; phase < system.getNumberOfPhases(); phase++) {
+      if (phase != aqueousPhase) {
+        double waterFromPhase = 0.5 * system.getBeta(phase) * system.getPhase(phase).getComponent(water).getx();
+        addWaterToPhase(phase, water, -waterFromPhase);
+        movedWater += waterFromPhase;
+      }
+    }
+    if (!(movedWater > 0.0) || !Double.isFinite(movedWater)) {
+      throw new IllegalStateException("No water to move to the aqueous phase: " + movedWater);
+    }
+    addWaterToPhase(aqueousPhase, water, movedWater);
+    system.normalizeBeta();
+    system.init(1);
+  }
+
+  /**
+   * Changes the amount of water in one phase and keeps the amounts of all other components.
+   *
+   * @param phase phase index
+   * @param water component index of water
+   * @param addedWater water to add per mole of feed, negative to remove water
+   */
+  private void addWaterToPhase(int phase, int water, double addedWater) {
+    double oldBeta = system.getBeta(phase);
+    double newBeta = oldBeta + addedWater;
+    for (int component = 0; component < system.getNumberOfComponents(); component++) {
+      ComponentInterface phaseComponent = system.getPhase(phase).getComponent(component);
+      double amount = oldBeta * phaseComponent.getx() + (component == water ? addedWater : 0.0);
+      // A component that is absent starts as a trace, because the fugacity calculation takes its logarithm.
+      phaseComponent.setx(Math.max(amount / newBeta, 1.0e-16));
+    }
+    system.setBeta(phase, newBeta);
+  }
+
+  /**
+   * Finds a phase slot that no active phase uses.
+   *
+   * @return index of the first unused slot
+   */
+  private int findUnusedPhaseSlot() {
+    int slot = 0;
+    while (isPhaseSlotInUse(slot)) {
+      slot++;
+    }
+    return slot;
+  }
+
+  /**
+   * Checks whether an active phase is stored in a phase slot.
+   *
+   * @param slot index of the phase slot
+   * @return {@code true} when the slot is in use
+   */
+  private boolean isPhaseSlotInUse(int slot) {
+    for (int phase = 0; phase < system.getNumberOfPhases(); phase++) {
+      if (system.getPhaseIndex(phase) == slot) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Removes the smallest non-aqueous phase when its fraction is only the numerical minimum.
+   *
+   * @return {@code true} when a phase was removed
+   */
+  private boolean removeVanishingNonAqueousPhase() {
+    int smallestPhase = -1;
+    for (int phase = 0; phase < system.getNumberOfPhases(); phase++) {
+      if (system.getPhase(phase).getType() != PhaseType.AQUEOUS
+          && (smallestPhase < 0 || system.getBeta(phase) < system.getBeta(smallestPhase))) {
+        smallestPhase = phase;
+      }
+    }
+    if (smallestPhase < 0 || system.getBeta(smallestPhase) >= 100.0 * phaseFractionMinimumLimit) {
+      return false;
+    }
+    system.removePhaseKeepTotalComposition(smallestPhase);
+    system.normalizeBeta();
+    system.init(1);
+    return true;
   }
 
   /**
@@ -4047,8 +4296,14 @@ public class TPmultiflash extends TPflash {
           }
         }
       }
-      restoreIonsToAqueousPhase(ionFreeOverallZ);
-      refineRestoredNonReactiveIonicEquilibrium();
+      boolean brineSolved = false;
+      if (findPreferredAqueousPhase() >= 0) {
+        restoreIonsToAqueousPhase(ionFreeOverallZ);
+        brineSolved = refineRestoredNonReactiveIonicEquilibrium();
+      }
+      if (!brineSolved && !recoverBrineFromWaterInventory(ionFreeOverallZ) && findPreferredAqueousPhase() < 0) {
+        restoreIonsToAqueousPhase(ionFreeOverallZ);
+      }
     }
     if (!hasIons && system.getNumberOfPhases() == 2) {
       collapseDuplicateFeedPhases();

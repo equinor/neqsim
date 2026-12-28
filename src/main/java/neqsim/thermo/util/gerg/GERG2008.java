@@ -64,6 +64,20 @@ public class GERG2008 {
 
   double[][] taup = new double[MaxFlds + 1][MaxTrmP + 1];
   double[][] taupijk = new double[MaxFlds + 1][MaxTrmM + 1];
+  /**
+   * Density range, relative to the pseudo-critical density, that is checked for an unphysical root. A search over the
+   * 21 pure fluids and random mixtures from 0.55 times the critical temperature found these roots between 0.98 and
+   * 1.44.
+   */
+  private static final double MIDDLE_ROOT_MIN_REDUCED_DENSITY = 0.8;
+  private static final double MIDDLE_ROOT_MAX_REDUCED_DENSITY = 1.6;
+  /** Range below the pseudo-critical point where the liquid solve can step over the unstable interval. */
+  private static final double NEAR_CRITICAL_REDUCED_TEMPERATURE = 0.99;
+  private static final double NEAR_CRITICAL_MIN_REDUCED_DENSITY = 0.6;
+  /** Reduced density where the walk along an isotherm stops. */
+  private static final double GAS_BRANCH_REDUCED_DENSITY = 0.05;
+  /** Density step of a walk along an isotherm. */
+  private static final double BRANCH_WALK_FACTOR = 0.98;
   double dPdDsave;
   private final doubleW[][] pressureWork = newDerivativeArray();
   private final doubleW[][] energyWork = newDerivativeArray();
@@ -188,6 +202,9 @@ public class GERG2008 {
         PressureGERG(temperature, trialDensity, composition, calculatedPressure, compressibility);
         return calculatedPressure.val;
       }, legacyRefinement ? null : () -> dPdDsave);
+      if (density.val > 0.0) {
+        density.val = recoverNearCriticalLiquidRoot(density.val, temperature, pressure, composition);
+      }
     }
     if (!(density.val > 0.0) || !Double.isFinite(density.val)) {
       density.val = 0.0;
@@ -199,6 +216,8 @@ public class GERG2008 {
               + " K and P=" + pressure + " kPa");
         }
         density.val = phaseDensity(2, temperature, pressure, composition, legacyRefinement);
+      } else if (flag == 0) {
+        density.val = replaceUnphysicalMiddleRoot(density.val, temperature, pressure, composition, legacyRefinement);
       }
     }
     densityTemperatures[branch] = temperature;
@@ -207,6 +226,231 @@ public class GERG2008 {
     densityLegacyRefinement[branch] = legacyRefinement;
     System.arraycopy(composition, 0, densityCompositions[branch], 0, composition.length);
     return density.val;
+  }
+
+  /**
+   * Replaces a density root that lies between the gas and the liquid branch of the isotherm.
+   *
+   * <p>
+   * A cubic equation has one unstable interval below the critical temperature. The polynomial and exponential terms of
+   * GERG-2008 can give two, with a narrow stable interval near the critical density in between. A root there closes the
+   * pressure and has a positive pressure slope, but it is a fitting artefact without physical meaning, and its Gibbs
+   * energy can be lower than that of the real liquid. Newton's method for a gas root can end there when the pressure is
+   * above the gas spinodal.
+   * </p>
+   *
+   * <p>
+   * The gas branch starts at zero density. The method therefore walks from the root towards lower density. A real gas
+   * root meets no unstable interval on the way and is kept. Otherwise the gas root is solved on the gas branch if the
+   * branch reaches the pressure, and the liquid root is returned if it does not. Only states below the pseudo-critical
+   * temperature and near the pseudo-critical density are checked, so ordinary gas and liquid states cost nothing extra.
+   * </p>
+   *
+   * @param density pressure-closed root found for a gas request, in mol/L
+   * @param temperature temperature in K
+   * @param pressure pressure in kPa
+   * @param composition normalized GERG mole fractions
+   * @param legacyRefinement root refinement passed on to the liquid solve
+   * @return the same root, the gas-branch root or the liquid root, in mol/L
+   */
+  private double replaceUnphysicalMiddleRoot(double density, double temperature, double pressure, double[] composition,
+      boolean legacyRefinement) {
+    doubleW criticalTemperature = new doubleW(0.0);
+    doubleW criticalDensity = new doubleW(0.0);
+    PseudoCriticalPointGERG(composition, criticalTemperature, criticalDensity);
+    if (!(temperature < criticalTemperature.val) || density < MIDDLE_ROOT_MIN_REDUCED_DENSITY * criticalDensity.val
+        || density > MIDDLE_ROOT_MAX_REDUCED_DENSITY * criticalDensity.val) {
+      return density;
+    }
+    double liquidDensity = phaseDensity(2, temperature, pressure, composition, legacyRefinement);
+    if (Math.abs(density - liquidDensity) <= 1.0e-6 * liquidDensity) {
+      return density;
+    }
+    boolean crossedUnstableInterval = false;
+    double lowestTrial = GAS_BRANCH_REDUCED_DENSITY * criticalDensity.val;
+    for (double trial = density; trial > lowestTrial; trial *= BRANCH_WALK_FACTOR) {
+      double trialPressure = pressureAt(temperature, trial, composition);
+      if (dPdDsave < 0.0) {
+        crossedUnstableInterval = true;
+      } else if (crossedUnstableInterval) {
+        // The first stable density below the unstable interval is the top of the gas branch.
+        return trialPressure > pressure ? gasBranchDensity(trial, temperature, pressure, composition, liquidDensity)
+            : liquidDensity;
+      }
+    }
+    return crossedUnstableInterval ? gasBranchDensity(lowestTrial, temperature, pressure, composition, liquidDensity)
+        : density;
+  }
+
+  /**
+   * Solves the gas root by bisection. Pressure rises steadily with density on the gas branch, so the root is unique.
+   *
+   * @param upperDensity density on the gas branch, in mol/L
+   * @param temperature temperature in K
+   * @param pressure pressure in kPa
+   * @param composition normalized GERG mole fractions
+   * @param liquidDensity value to return if the gas branch ends below the pressure, in mol/L
+   * @return gas density, or the liquid density if no gas root exists, in mol/L
+   */
+  private double gasBranchDensity(double upperDensity, double temperature, double pressure, double[] composition,
+      double liquidDensity) {
+    double root = ReferenceEosLiquidDensitySolver.bisect(pressure, 0.1 * pressure / (RGERG * temperature), upperDensity,
+        trialDensity -> pressureAt(temperature, trialDensity, composition));
+    return Double.isFinite(root) ? root : liquidDensity;
+  }
+
+  /**
+   * Finds the liquid root that the liquid solve steps over close below the critical temperature.
+   *
+   * <p>
+   * The liquid solve searches downwards in density steps of ten per cent. The unstable interval is narrower than that
+   * close to the critical temperature, so the search can pass it and return the gas root.
+   * </p>
+   *
+   * @param density root found for a liquid request, in mol/L
+   * @param temperature temperature in K
+   * @param pressure pressure in kPa
+   * @param composition normalized GERG mole fractions
+   * @return liquid root if the isotherm has one at this pressure, otherwise the given root, in mol/L
+   */
+  private double recoverNearCriticalLiquidRoot(double density, double temperature, double pressure,
+      double[] composition) {
+    doubleW criticalTemperature = new doubleW(0.0);
+    doubleW criticalDensity = new doubleW(0.0);
+    PseudoCriticalPointGERG(composition, criticalTemperature, criticalDensity);
+    if (!(temperature < criticalTemperature.val
+        && temperature > NEAR_CRITICAL_REDUCED_TEMPERATURE * criticalTemperature.val) || density > criticalDensity.val
+        || density < NEAR_CRITICAL_MIN_REDUCED_DENSITY * criticalDensity.val) {
+      return density;
+    }
+    double[] spinodals = nearCriticalSpinodalDensities(temperature, composition);
+    if (spinodals == null || pressureAt(temperature, spinodals[1], composition) >= pressure) {
+      return density;
+    }
+    double root = ReferenceEosLiquidDensitySolver.bisect(pressure, spinodals[1], 3.0 * criticalDensity.val,
+        trialDensity -> pressureAt(temperature, trialDensity, composition));
+    return Double.isFinite(root) ? root : density;
+  }
+
+  /**
+   * Densities at the two ends of the unstable interval close below the critical temperature.
+   *
+   * <p>
+   * The pressure of a subcritical isotherm has a maximum at the gas spinodal and a minimum at the liquid spinodal. The
+   * vapour pressure lies between these two pressures, and both density roots exist only there. The interval shrinks to
+   * a point at the critical temperature: it is 0.04 bar wide for ethane 0.3 K below it and 0.00002 bar 2 mK below it.
+   * </p>
+   *
+   * <p>
+   * The method finds the lowest pressure slope around the reducing density, walks from there in both directions until
+   * the slope is positive, and bisects the slope.
+   * </p>
+   *
+   * @param temperature temperature in K
+   * @param composition normalized GERG mole fractions
+   * @return gas and liquid spinodal density in mol/L, or null if the isotherm has no unstable interval there
+   */
+  double[] nearCriticalSpinodalDensities(double temperature, double[] composition) {
+    doubleW criticalDensity = new doubleW(0.0);
+    PseudoCriticalPointGERG(composition, new doubleW(0.0), criticalDensity);
+    double unstableDensity = lowestSlopeDensity(temperature, criticalDensity.val, composition);
+    if (!(pressureSlope(temperature, unstableDensity, composition) < 0.0)) {
+      return null;
+    }
+    return new double[] {spinodalDensity(temperature, unstableDensity, BRANCH_WALK_FACTOR, composition),
+        spinodalDensity(temperature, unstableDensity, 1.0 / BRANCH_WALK_FACTOR, composition)};
+  }
+
+  /**
+   * Finds the density with the lowest pressure slope near the reducing density.
+   *
+   * <p>
+   * The critical density of the equation can differ by a few per cent from the reducing density. A scan in steps of one
+   * per cent locates the minimum and a ternary search refines it.
+   * </p>
+   *
+   * @param temperature temperature in K
+   * @param reducingDensity reducing density in mol/L
+   * @param composition normalized GERG mole fractions
+   * @return density in mol/L
+   */
+  private double lowestSlopeDensity(double temperature, double reducingDensity, double[] composition) {
+    double step = 0.01 * reducingDensity;
+    double best = reducingDensity;
+    double lowestSlope = Double.POSITIVE_INFINITY;
+    for (int i = -15; i <= 15; i++) {
+      double slope = pressureSlope(temperature, reducingDensity + i * step, composition);
+      if (slope < lowestSlope) {
+        lowestSlope = slope;
+        best = reducingDensity + i * step;
+      }
+    }
+    double low = best - step;
+    double high = best + step;
+    for (int iteration = 0; iteration < 30; iteration++) {
+      double third = (high - low) / 3.0;
+      if (pressureSlope(temperature, low + third, composition) < pressureSlope(temperature, high - third,
+          composition)) {
+        high -= third;
+      } else {
+        low += third;
+      }
+    }
+    return 0.5 * (low + high);
+  }
+
+  /**
+   * Finds the end of the unstable interval in one direction.
+   *
+   * @param temperature temperature in K
+   * @param unstableDensity density with a negative pressure slope, in mol/L
+   * @param stepFactor factor on density per step, below one towards gas and above one towards liquid
+   * @param composition normalized GERG mole fractions
+   * @return spinodal density on the stable side, in mol/L
+   */
+  private double spinodalDensity(double temperature, double unstableDensity, double stepFactor, double[] composition) {
+    double unstable = unstableDensity;
+    double stable = unstableDensity * stepFactor;
+    while (pressureSlope(temperature, stable, composition) < 0.0) {
+      unstable = stable;
+      stable *= stepFactor;
+    }
+    for (int iteration = 0; iteration < 50; iteration++) {
+      double middle = 0.5 * (unstable + stable);
+      if (pressureSlope(temperature, middle, composition) < 0.0) {
+        unstable = middle;
+      } else {
+        stable = middle;
+      }
+    }
+    return stable;
+  }
+
+  /**
+   * Pressure of the isotherm at a density.
+   *
+   * @param temperature temperature in K
+   * @param density density in mol/L
+   * @param composition normalized GERG mole fractions
+   * @return pressure in kPa
+   */
+  double pressureAt(double temperature, double density, double[] composition) {
+    doubleW calculatedPressure = new doubleW(0.0);
+    PressureGERG(temperature, density, composition, calculatedPressure, new doubleW(0.0));
+    return calculatedPressure.val;
+  }
+
+  /**
+   * Pressure slope of the isotherm.
+   *
+   * @param temperature temperature in K
+   * @param density density in mol/L
+   * @param composition normalized GERG mole fractions
+   * @return derivative of pressure with respect to density, in kPa per mol/L
+   */
+  private double pressureSlope(double temperature, double density, double[] composition) {
+    pressureAt(temperature, density, composition);
+    return dPdDsave;
   }
 
   /**

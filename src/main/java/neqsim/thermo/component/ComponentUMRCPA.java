@@ -590,8 +590,14 @@ public class ComponentUMRCPA extends ComponentPR implements ComponentCPAInterfac
   public double calc_lngij(int j, PhaseInterface phase) {
     double V = phase.getTotalVolume();
     double B = phase.getB();
-    double denom = (8.0 * V - B) * (4.0 * V - B);
-    return 2.0 * getBij(j) * (10.0 * V - B) / denom;
+    double temp1 = 8.0 * V - B;
+    double temp2 = 4.0 * V - B;
+    double temp3 = 10.0 * V - B;
+    double denom = temp1 * temp2;
+    // B changes with the moles of j both through Bi and through the density dependence of g.
+    double dBdnj = ((ComponentEosInterface) phase.getComponent(j)).getBi();
+    double tempj = dBdnj * (temp3 * (temp1 + temp2) - denom) / (denom * denom);
+    return 2.0 * (getBij(j) * temp3 / denom + getBi() * tempj);
   }
 
   /** {@inheritDoc} */

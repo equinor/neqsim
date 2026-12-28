@@ -698,16 +698,7 @@ public class MaterialsReviewEngine {
     hydrogen.setDesignLifeYears(designLifeYears);
     hydrogen.setCyclicService(service.getBoolean("cyclic_service", false));
     hydrogen.evaluate();
-    boolean acceptable = hydrogen.isHydrogenEmbrittlementAcceptable() && hydrogen.isHTHAAcceptable()
-        && hydrogen.isSourServiceOk();
-    DamageMechanismAssessment assessment = acceptable
-        ? DamageMechanismAssessment.pass("Hydrogen service", "API 941 / ASME B31.12 / ISO 15156",
-            "Hydrogen material assessment risk is " + hydrogen.getOverallRiskLevel() + ".",
-            "Track hydrogen derating and material certification for the selected material.")
-        : DamageMechanismAssessment.fail("Hydrogen service", "API 941 / ASME B31.12 / ISO 15156",
-            normalizeSeverity(hydrogen.getOverallRiskLevel()),
-            "Hydrogen material assessment risk is " + hydrogen.getOverallRiskLevel() + ".",
-            "Review material upgrade, hardness limits, PWHT, and hydrogen derating.");
+    DamageMechanismAssessment assessment = createHydrogenFinding(hydrogen);
     assessment.addDetail("h2PartialPressure_bar", hydrogen.getH2PartialPressureBar());
     assessment.addDetail("embrittlementRisk", hydrogen.getHydrogenEmbrittlementRisk());
     assessment.addDetail("hthaRisk", hydrogen.getHTHARisk());
@@ -716,6 +707,32 @@ public class MaterialsReviewEngine {
     assessment.addDetail("yieldStrengthSource", describeYieldStrengthSource(service, material));
     assessment.addDetail("recommendedMaterial", hydrogen.getRecommendedMaterial());
     result.addAssessment(assessment);
+  }
+
+  /**
+   * Creates the hydrogen service finding. A failed check gives FAIL. When only the high-temperature hydrogen attack
+   * check is missing, because the material has no Nelson curve, the finding is WARNING and not PASS.
+   *
+   * @param hydrogen evaluated hydrogen assessment
+   * @return finding without details
+   */
+  private DamageMechanismAssessment createHydrogenFinding(HydrogenMaterialAssessment hydrogen) {
+    String standard = "API 941 / ASME B31.12 / ISO 15156";
+    String message = "Hydrogen material assessment risk is " + hydrogen.getOverallRiskLevel() + ".";
+    boolean attackAcceptable = hydrogen.isHTHAAcceptable() || !hydrogen.isHTHAAssessed();
+    if (!hydrogen.isHydrogenEmbrittlementAcceptable() || !attackAcceptable || !hydrogen.isSourServiceOk()) {
+      return DamageMechanismAssessment.fail("Hydrogen service", standard,
+          normalizeSeverity(hydrogen.getOverallRiskLevel()), message,
+          "Review material upgrade, hardness limits, PWHT, and hydrogen derating.");
+    }
+    if (!hydrogen.isHTHAAssessed()) {
+      return DamageMechanismAssessment.warning("Hydrogen service", standard,
+          normalizeSeverity(hydrogen.getOverallRiskLevel()),
+          message + " High-temperature hydrogen attack was not checked.",
+          "Check high-temperature hydrogen attack for this material in API 941 or with the supplier.");
+    }
+    return DamageMechanismAssessment.pass("Hydrogen service", standard, message,
+        "Track hydrogen derating and material certification for the selected material.");
   }
 
   /**
@@ -769,13 +786,26 @@ public class MaterialsReviewEngine {
     nelson.setH2PartialPressureBar(h2PartialPressure);
     nelson.setMaterialType(material);
     nelson.evaluate();
+    if (!nelson.isAssessed()) {
+      result.addAssessment(DamageMechanismAssessment
+          .warning("High-temperature hydrogen attack", "API 941", "MEDIUM", String.join(" ", nelson.getNotes()),
+              "Give a known steel name, or check the limit of this material in API 941 or with the supplier.")
+          .addDetail("assessed", Boolean.FALSE)
+          .addDetail(DamageMechanismAssessment.WARNINGS_DETAIL, nelson.getNotes()));
+      return;
+    }
+    String curve = nelson.getCurveName();
     DamageMechanismAssessment assessment = nelson.isBelowNelsonCurve()
         ? DamageMechanismAssessment.pass("High-temperature hydrogen attack", "API 941",
-            "Service is below the selected Nelson curve.",
+            "Service is below the Nelson curve for " + curve + ".",
             "Maintain design temperature and hydrogen partial pressure envelope.")
         : DamageMechanismAssessment.fail("High-temperature hydrogen attack", "API 941",
-            normalizeSeverity(nelson.getRiskLevel()), "Service exceeds the selected Nelson curve.",
+            normalizeSeverity(nelson.getRiskLevel()), "Service exceeds the Nelson curve for " + curve + ".",
             nelson.getRecommendedUpgrade());
+    assessment.addDetail("curve", curve);
+    if (!nelson.getNotes().isEmpty()) {
+      assessment.addDetail(DamageMechanismAssessment.WARNINGS_DETAIL, nelson.getNotes());
+    }
     assessment.addDetail("temperatureMargin_C", nelson.getTemperatureMarginC());
     assessment.addDetail("maxAllowableTemperature_C", nelson.getMaxAllowableTemperatureC());
     assessment.addDetail("recommendedUpgrade", nelson.getRecommendedUpgrade());

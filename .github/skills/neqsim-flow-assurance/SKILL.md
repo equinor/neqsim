@@ -2205,6 +2205,10 @@ from density, holdup, cross-sectional area and phase velocity at zero time.
 Inspect the full pressure and velocity profiles after advancing. The inherited
 `isSimulationValid()` check alone cannot establish numerical stability. Compare
 CFL 0.5 with 0.1. Values below 0.1 are clamped to 0.1.
+Check `getMassResidual()` (kg in, minus kg out, minus change in content, for the last call) against the mass
+that entered, and compare the outlet stream with the feed. They are equal only at steady state. The residual
+is large for vertical pipes and pipes with a low point, where the accumulation model adds liquid. Do not use
+those results.
 
 ### TwoFluidPipe static terrain initialization
 

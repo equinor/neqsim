@@ -1,8 +1,8 @@
 ---
 name: neqsim-depressurization-mdmt
-version: "1.1.0"
+version: "1.1.1"
 description: "Emergency depressurization (blowdown) per API 521 and MDMT assessment per ASME UCS-66 / API 579 / EN 13445 with a VU-flash transient model. USE WHEN: sizing a blowdown valve, producing a P-vs-time curve under fire or depressurization, checking MDMT against blowdown end-temperature, supplying relief/flare source terms, or separating blowdown from trapped-liquid rupture. Anchors on DepressurizationSimulator and MDMTCalculator."
-last_verified: "2026-12-23"
+last_verified: "2026-12-27"
 requires:
   java_packages:
     - neqsim.process.safety.depressurization
@@ -224,6 +224,11 @@ boolean twoPhase = res.vapourWithdrawalUsed;  // true when a step discharged vap
   with $\eta \approx 0.98$ combustion efficiency. Clone first if you need the start state later.
 - A pip-installed `neqsim` older than 3.20 has no `setWithdrawalMode` (AttributeError);
   load the workspace classes through `devtools/neqsim_dev_setup.py` instead.
+
+From `TrappedInventoryCalculator`, use `createTotalInventoryFluid()` with `getTotalVolumeM3()` for a segment
+with liquid. `createDepressurizationFluid()` is the gas only, for `getTotalGasVolumeM3()`. For a rich gas vessel
+with 30 % liquid at 40 bara, the time to 7 bara was 415 s with the liquid and 210 s with the gas only, and the
+lowest temperature 1.3 °C and -88.8 °C (PR, 20 mm orifice, 2026-12-27). Run both when the level is uncertain.
 
 ### Cross-check the transient against a decomposed inventory
 
