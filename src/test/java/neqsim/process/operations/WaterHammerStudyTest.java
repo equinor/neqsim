@@ -63,6 +63,92 @@ class WaterHammerStudyTest {
     return opening.get(opening.size() - 1).getAsDouble();
   }
 
+  /**
+   * Synthetic forward-pump coastdown reported in EvenSol/NeqSim-Colab#969.
+   *
+   * @param speed final prescribed speed in rpm
+   * @param duration planned duration in seconds
+   * @return study result
+   */
+  private static JsonObject pumpCoastdown(double speed, double duration) {
+    return run("""
+        {"studyName":"synthetic pump coastdown","temperature_C":20,
+         "flowRate":{"value":40.0,"unit":"kg/sec"},
+         "pipe":{"length_m":1500,"diameter_m":0.25,"numberOfNodes":101,"waveSpeed_m_s":1200},
+         "upstreamBoundary":"PUMP","downstreamBoundary":"RESERVOIR","eventSchedule":[],
+         "simulationTime_s":%s,"timeStep_s":0.004,
+         "pumpBoundary":{"referenceSpeed_rpm":1500,"flow_m3_hr":[0,72,144,216],"head":[180,170,140,90],
+           "efficiency_percent":[60,75,78,70],"headUnit":"meter","minimumSpeed_rpm":150,"maximumSpeed_rpm":1650,
+           "time_s":[0,2,%s],"actualSpeed_rpm":[1500,%s,%s],"suctionPressure_bara":8.0,
+           "provenance":"synthetic curve from Colab issue 969"}}
+        """.formatted(duration, duration, speed, speed));
+  }
+
+  @ParameterizedTest
+  @ValueSource(doubles = {5.0, 6.0})
+  void rejectedCoastdownReportsOnlyAcceptedResults(double duration) {
+    JsonObject result = pumpCoastdown(1200.0, duration);
+    assertEquals("error", result.get("status").getAsString());
+    assertEquals("failed", result.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertFalse(result.getAsJsonObject("validation").get("completeStudy").getAsBoolean());
+    assertEquals("FAIL", result.getAsJsonObject("validation").get("requestedInterval").getAsString());
+    assertTrue(result.get("message").getAsString().contains("No admissible forward pump root"));
+    assertTrue(result.get("warnings").toString().contains("incoming line characteristic"));
+    assertFalse(result.has("keyResults"));
+    JsonObject partial = result.getAsJsonObject("partialResults");
+    assertEquals("ACCEPTED_INTERVALS_ONLY", partial.get("coverage").getAsString());
+    assertEquals(duration, partial.get("plannedDuration_s").getAsDouble(), 0.0);
+    assertEquals(4.996, partial.get("coveredThrough_s").getAsDouble(), 1.0e-9);
+    assertEquals(result.get("lastAcceptedTime_s"), partial.get("coveredThrough_s"));
+    JsonObject series = partial.getAsJsonObject("timeSeries");
+    JsonArray time = series.getAsJsonArray("time_s");
+    JsonArray pressure = series.getAsJsonArray("outletPressure_bara");
+    JsonArray rawTime = result.getAsJsonArray("acceptedInternalTime_s");
+    JsonArray rawPressure = result.getAsJsonArray("acceptedOutletPressure_Pa");
+    assertEquals(1249, rawTime.size());
+    assertEquals(rawTime.size(), partial.get("acceptedIntervals").getAsInt());
+    assertTrue(time.size() > 1 && time.size() <= 501);
+    assertEquals(time.size(), pressure.size());
+    assertEquals(0.0, time.get(0).getAsDouble(), 0.0);
+    int rawIndex = 0;
+    for (int i = 1; i < time.size(); i++) {
+      assertTrue(time.get(i).getAsDouble() > time.get(i - 1).getAsDouble());
+      while (rawIndex < rawTime.size() && rawTime.get(rawIndex).getAsDouble() < time.get(i).getAsDouble()) {
+        rawIndex++;
+      }
+      assertTrue(rawIndex < rawTime.size());
+      assertEquals(rawTime.get(rawIndex), time.get(i));
+      assertEquals(rawPressure.get(rawIndex).getAsDouble() / 1.0e5, pressure.get(i).getAsDouble(), 1.0e-12);
+    }
+    assertEquals(partial.get("coveredThrough_s"), time.get(time.size() - 1));
+    JsonObject metrics = partial.getAsJsonObject("keyResults");
+    assertEquals(21.8790, metrics.get("maxPressure_bara").getAsDouble(), 0.01);
+    assertEquals(0.33105, metrics.get("pressureSurge_bar").getAsDouble(), 0.01);
+    JsonObject envelope = partial.getAsJsonObject("pressureEnvelope");
+    JsonArray maximum = envelope.getAsJsonArray("maxPressure_bara");
+    JsonArray minimum = envelope.getAsJsonArray("minPressure_bara");
+    JsonArray finalPressure = envelope.getAsJsonArray("finalPressure_bara");
+    assertEquals(101, maximum.size());
+    assertEquals(maximum.size(), minimum.size());
+    assertEquals(maximum.size(), finalPressure.size());
+    for (int i = 0; i < maximum.size(); i++) {
+      assertTrue(minimum.get(i).getAsDouble() <= finalPressure.get(i).getAsDouble());
+      assertTrue(maximum.get(i).getAsDouble() >= finalPressure.get(i).getAsDouble());
+    }
+    assertEquals(pressure.get(pressure.size() - 1).getAsDouble(),
+        finalPressure.get(finalPressure.size() - 1).getAsDouble(), 1.0e-12);
+  }
+
+  @Test
+  void completedCoastdownKeepsTheNormalResultContract() {
+    for (JsonObject result : new JsonObject[] {pumpCoastdown(1200.0, 4.99), pumpCoastdown(1225.0, 5.0)}) {
+      assertEquals("success", result.get("status").getAsString());
+      assertEquals(0.33105, result.getAsJsonObject("keyResults").get("pressureSurge_bar").getAsDouble(), 0.01);
+      assertFalse(result.has("partialResults"));
+      assertTrue(result.getAsJsonObject("timeSeries").has("inletFlow_m3_s"));
+    }
+  }
+
   @Test
   void shortTimeStepsGiveAWarning() {
     JsonObject normal = oilLine(closure(0.1, 0.1));

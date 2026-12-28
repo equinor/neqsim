@@ -82,6 +82,10 @@ and ESD handoff; this boundary adds no independent scheduler or solver.
    For the force between two bends use `TransientForceCalculator.fromWaterHammerPipe(pipe, start, end)`, see
    [force on pipe supports](../../../docs/wiki/water_hammer_implementation.md#force-on-pipe-supports). Servers up to
    3.32.0 give about twice the right force: use the change in `(p2 - p1) * area` from the start instead.
+   If a dynamic boundary rejects an interval, report the failed gate and the
+   `partialResults.coveredThrough_s` horizon. The partial pressure envelope and
+   outlet series are useful for diagnosing the stop. For a forward pump, check the
+   curve against the changing incident characteristic before qualifying the continuation.
 6. Recommend detailed surge analysis when peak pressure approaches design
    pressure, the route has varying diameters/branches, vapor cavities are likely,
    or support loads/stress checks are required.
