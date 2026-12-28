@@ -321,7 +321,7 @@ with `ProcessSystem` and link to `Compressor.getPower()` via the
 | `GasTurbineEmissions` | CO2 from the carbon of every fuel component, NOx, methane slip. Stops with the component name when its carbon is not known (`MoleculeAtoms`): set molar mass and formula, or use a TBP fraction |
 | `CO2TaxSchedule` | Loads `co2_tax_norway.csv` (2020–2040 NOK/tonne, CO2 tax + EU ETS), linear interpolation |
 | `GasTurbineUnit` | `TwoPortEquipment` — runs inside a `ProcessSystem`, accepts fuel `Stream`, aggregates `Compressor` shaft load via `addPowerConsumer` |
-| `TurbineDispatchOptimizer` | Picks the cheapest feasible on/off combination (brute-force ≤8 units, merit-order above) with N+1 reserve |
+| `TurbineDispatchOptimizer` | Selects the least-cost feasible enumerated on/off combination (≤8 units; heuristic merit order above) with static N+1 capacity screening |
 | `LateLifeRetrofitStudy` | Year-by-year NPV / CO2-avoided / payback for baseline vs retrofit fleet over a declining demand profile |
 
 ### Water-wash interval and permanent-wash business case
@@ -425,6 +425,23 @@ plant.run();   // gt sums Compressor.getPower() automatically
 ```
 
 ### Fleet dispatch with N+1 redundancy
+
+With `setRequireNplusOne(true)`, both dispatch paths require a standby
+unit **and** enough site-corrected capacity, including the standby fleet,
+to meet demand after losing the largest running turbine. For example,
+30 + 30 + 5 MW cannot meet a 45 MW N+1 demand: only 35 MW survives
+the loss of either 30 MW machine. Actual ambient and degradation
+deratings are included. For a feasible dispatch, including when the N+1
+constraint is disabled, read `spareAvailablePowerW`,
+`postContingencyAvailablePowerW`, and `nPlusOneMarginW` (all W;
+a negative margin indicates a capacity shortfall). The selected units
+have their actual running/stopped duties applied.
+
+This is a static capacity screen assuming all candidate turbines are
+serviceable and standby machines can eventually start and share load.
+It is not a spinning-reserve, response-time, frequency-transient,
+or post-trip minimum stable load qualification. A fixed percentage reserve
+is a separate criterion and can select a different fleet.
 
 ```java
 List<GasTurbineUnit> fleet = Arrays.asList(gt1, gt2, gt3);  // each is a GasTurbineUnit
