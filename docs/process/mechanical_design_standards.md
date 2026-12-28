@@ -175,8 +175,21 @@ demand equations or tables, size a vent, derive scenarios, or qualify installati
 [API 2000 tank-venting guide](mechanical_design/api_2000_tank_venting.md).
 
 The API 617 adapter defensively copies a compressor-casing configuration before evaluating pressure
-containment, hydrotest, flange-rating, nozzle-load allowance, and thermal-growth screens. The API
-12J adapter uses explicitly unit-tagged cut diameter together with K-factor and liquid residence
+containment, hydrotest, flange-rating, nozzle-load allowance, and thermal-growth screens.
+For the implemented 8th edition, use `StandardEdition.of(StandardType.API_617, "8th Ed")`,
+equipment type `"Compressor"` (not a descriptive equipment-name phrase), and a configured
+`CompressorCasingDesignCalculator` with positive design/operating pressures, ordered operating
+and design temperatures, positive casing diameter/length and nozzle sizes, registered material
+(e.g. `SA-516-70`), corrosion allowance and joint efficiency. Construct
+`Api617CompressorDesignKernel.Input(edition, "Compressor", configuration)` and call
+`calculate(input, context)` on the kernel. The context is an `EngineeringCalculationContext`;
+null supplies its default. The adapter retains explicit barrel end-cover bolt input and
+returns the pressure-only bolt evidence in `getBarrelEndCoverBoltScreen()`.
+A successful calculation remains `CALCULATED_REVIEW_REQUIRED`; verify the purchased edition, vendor
+joint design and rotor dynamics separately. Check installed NeqSim API availability if
+the typed kernel is missing from a released wheel.
+
+The API 12J adapter uses explicitly unit-tagged cut diameter together with K-factor and liquid residence
 time. Passing either result is not a package, vessel, or performance certification.
 
 The ISO 5167-2 adapter makes liquid versus gas/vapour service explicit, iterates the existing

@@ -3,6 +3,7 @@ package neqsim.process.mechanicaldesign.compressor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -327,6 +328,64 @@ public class CompressorCasingDesignCalculatorTest {
     assertTrue(calc.getSplitLineBoltDiameterMm() >= 16.0,
         "Bolt diameter should be >= M16, got: " + calc.getSplitLineBoltDiameterMm());
     assertTrue(calc.isSplitLineBoltsAdequate(), "Bolt design should be adequate");
+  }
+
+  /**
+   * A reported high-stress barrel screen can be investigated with an explicit synthetic bolt group. This independent
+   * pressure-force check does not establish joint adequacy.
+   */
+  @Test
+  void explicitBarrelBoltsUseDeclaredAreaCountAndLimit() {
+    CompressorCasingDesignCalculator calc = new CompressorCasingDesignCalculator();
+    calc.setDesignPressureMPa(16.5);
+    calc.setCasingInnerDiameterMm(500.0);
+    calc.setMaterialGrade("SA-516-70");
+    calc.setCasingType(CompressorMechanicalDesign.CasingType.BARREL);
+    calc.calculate();
+    Map<String, Object> legacy = calc.getBarrelEndCoverBoltScreen();
+    assertEquals(36.0, (Double) legacy.get("nominalDiameter_mm"), 0.0);
+    assertEquals(false, legacy.get("projectInput"));
+    assertTrue(calc.getDesignIssues().stream().anyMatch(issue -> issue.contains("Barrel end-cover bolt")));
+    double force = 16.5 * Math.PI * 250.0 * 250.0;
+
+    calc.setBarrelEndCoverBoltInput(new CompressorCasingDesignCalculator.BarrelEndCoverBoltInput(48.0, 20, 1200.0,
+        172.0, "Synthetic verification inputs, not a code table"));
+    calc.calculate();
+    Map<String, Object> explicit = calc.getBarrelEndCoverBoltScreen();
+    assertEquals(force, (Double) explicit.get("pressureForce_N"), 1.0e-8);
+    assertEquals(force / 24000.0, (Double) explicit.get("averagePressureOnlyStress_MPa"), 1.0e-9);
+    assertEquals(20, calc.getBarrelEndCoverBoltCount());
+    assertEquals(true, explicit.get("pressureOnlyPass"));
+    assertEquals(true, explicit.get("engineeringApprovalRequired"));
+    assertEquals("Synthetic verification inputs, not a code table", explicit.get("basisSource"));
+    assertThrows(UnsupportedOperationException.class, () -> explicit.clear());
+
+    calc.setBarrelEndCoverBoltInput(new CompressorCasingDesignCalculator.BarrelEndCoverBoltInput(48.0, 10, 1200.0,
+        172.0, "Synthetic verification inputs, not a code table"));
+    calc.calculate();
+    assertEquals(false, calc.getBarrelEndCoverBoltScreen().get("pressureOnlyPass"));
+    assertTrue(calc.getDesignIssues().stream().anyMatch(issue -> issue.contains("Barrel end-cover bolt")));
+
+    calc.setBarrelEndCoverBoltInput(null);
+    assertTrue(calc.getBarrelEndCoverBoltScreen().isEmpty());
+    calc.calculate();
+    assertEquals(legacy, calc.getBarrelEndCoverBoltScreen());
+    calc.setCasingType(CompressorMechanicalDesign.CasingType.HORIZONTALLY_SPLIT);
+    calc.calculate();
+    assertTrue(calc.getBarrelEndCoverBoltScreen().isEmpty());
+  }
+
+  /** Invalid bolting inputs must fail rather than silently substituting the defaults. */
+  @Test
+  void rejectsInvalidBarrelBoltBasis() {
+    assertThrows(IllegalArgumentException.class,
+        () -> new CompressorCasingDesignCalculator.BarrelEndCoverBoltInput(36.0, 0, 800.0, 172.0, "test"));
+    assertThrows(IllegalArgumentException.class,
+        () -> new CompressorCasingDesignCalculator.BarrelEndCoverBoltInput(36.0, 20, 1600.0, 172.0, "test"));
+    assertThrows(IllegalArgumentException.class,
+        () -> new CompressorCasingDesignCalculator.BarrelEndCoverBoltInput(36.0, 20, 800.0, Double.NaN, "test"));
+    assertThrows(IllegalArgumentException.class,
+        () -> new CompressorCasingDesignCalculator.BarrelEndCoverBoltInput(36.0, 20, 800.0, 172.0, " "));
   }
 
   /**
