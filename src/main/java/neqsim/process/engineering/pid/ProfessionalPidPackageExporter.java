@@ -226,6 +226,8 @@ public final class ProfessionalPidPackageExporter {
         }
         sheetFiles.put(svg.getKey(), "drawings/" + name);
       }
+      InteractivePidHtmlExporter.write(project, model, sizing, rendering.getSvgBySheetId(),
+          drawings.resolve("pid-viewer.html"));
       if (project.getPidSizingSchedule() != null) {
         writeJson(staging.resolve("pid-sizing.json"), new GsonBuilder().setPrettyPrinting().create().toJson(sizing));
       }
