@@ -184,8 +184,8 @@ class FieldDevelopmentRunnerTest {
   @Test
   void validCashFlowsRetainTheirEndOfYearDiscountConvention() {
     double[] rates = {0.0, 0.08, 0.20, 1.0};
-    // Replayed from the unchanged current-master engine for this input.
-    double[] expected = {1524.619598264236, 615.8604157283021, -17.77059384760901, -505.5354008797374};
+    // Replayed from the unchanged engine with the bundled fiscal parameter resource.
+    double[] expected = {1376.5292747009164, 611.4750964966054, 87.79050523819826, -364.87305835891027};
     for (int i = 0; i < rates.length; i++) {
       JsonObject input = ncsReference();
       input.addProperty("discountRate", rates[i]);
