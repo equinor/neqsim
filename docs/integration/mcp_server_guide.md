@@ -581,7 +581,8 @@ port with fluid reports pressure (bara), temperature (K), mass flow (kg/h)
 and molar flow (mol/s). For a flowing stream, `vaporMoleFraction` is the sum
 of the gas phase mole fractions of the total stream. It is unavailable for an
 empty outlet. Read `operatingReport.equipment` for compressor and pump
-`power_kW` and heater or cooler `duty_kW`. Cooling duty is negative.
+`power_kW` and heater or cooler `duty_kW`. Cooling duty is negative. The warnings of
+the operating report are also in the top-level `warnings` of the reply.
 
 Successful compact responses omit composition and phase arrays, the bulk
 `report`, `processDefinition` and `pythonScript`. Add `includeDesignReport: true`
@@ -914,6 +915,37 @@ The LLM uses `eos: "CPA"` which is the correct choice for associating fluids:
 > the water content in the gas phase.
 
 ---
+
+## Reusable SVG chart data
+
+`generateVisualization` returns the existing SVG and MIME type plus `chartData` and
+`chartProvenance` for line charts, phase envelopes, compressor maps, bar charts and
+pie charts. The JSON is suitable for redrawing a figure without reading rounded pixel
+coordinates from the SVG.
+
+- XY data contains the title, axis labels (include units in supplied labels), series
+  with exact numeric `x`/`y` arrays, labelled points and limits. A null coordinate
+  marks a missing sample; the SVG does not join the line across the gap.
+- Category data contains `labels`, signed numeric `values` for bars, and
+  `valueLabel`. Pie data must be non-negative with a finite positive total; a sole
+  positive category is drawn as a full circle.
+- `chartProvenance.rendererNeqSimVersion` is the version generating the chart.
+  `dataOrigin: phaseEnvelopeCalculation` reports the actual model; other chart data
+  are `callerSupplied`. Rendering does not establish the calculation method or
+  suitability of externally supplied values. Include source/date details in the
+  optional line-chart `footer` when known.
+- The existing phase-envelope `dataPoints` and `criticalPoints` fields remain.
+  PNG export and additional ready-made engineering figure adapters are separate.
+
+Example (supplied data, not a NeqSim fluid calculation):
+
+```json
+{"type":"lineChart","title":"Pipeline pressure","xLabel":"Distance (km)",
+ "yLabel":"Pressure (bara)","xValues":[0,10,20,30],
+ "series":[{"name":"Case A","y":[80,77,null,72]},
+           {"name":"Case B","y":[80,78,76,74]}],
+ "limits":[{"label":"Minimum operating pressure","axis":"y","value":70}]}
+```
 
 ## Testing
 

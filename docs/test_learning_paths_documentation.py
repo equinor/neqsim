@@ -36,25 +36,27 @@ class LearningPathsDocumentationTest(unittest.TestCase):
             resolved = (LEARNING_PATH.parent / path_text).resolve()
             self.assertTrue(resolved.is_file(), target)
 
-    def test_notebook_statuses_match_the_examples_catalog(self):
-        expected = {
-            "ReadingFluidProperties.ipynb": "Executed",
-            "PVT_Simulation_and_Tuning.ipynb": "Source only",
-            "NetworkSolverTutorial.ipynb": "Source only",
-            "ProductionOptimizer_Tutorial.ipynb": "Executed",
-        }
-        for notebook, status in expected.items():
-            catalog_row = next(
-                line for line in self.catalog.splitlines() if notebook in line
-            )
-            page_line = next(
-                line for line in self.page.splitlines() if notebook in line
-            )
-            self.assertIn(f"| **{status}** |", catalog_row)
-            self.assertIn(status, page_line)
+    def test_referenced_notebooks_are_in_examples_catalog_with_rerun_guidance(self):
+        expected = (
+            "ReadingFluidProperties.ipynb",
+            "PVT_Simulation_and_Tuning.ipynb",
+            "NetworkSolverTutorial.ipynb",
+            "ProductionOptimizer_Tutorial.ipynb",
+        )
+        for notebook in expected:
+            with self.subTest(notebook=notebook):
+                catalog_rows = [
+                    line for line in self.catalog.splitlines() if notebook in line
+                ]
+                page_lines = [
+                    line for line in self.page.splitlines() if notebook in line
+                ]
+                self.assertEqual(1, len(catalog_rows))
+                self.assertEqual(1, len(page_lines))
+                self.assertIn("rerun all cells", page_lines[0])
 
         self.assertIn(
-            "Rerun either kind against the current `master` branch", self.page
+            "Rerun every notebook against the current `master` branch", self.page
         )
         self.assertNotIn("**Run**: [PVT Simulation", self.page)
         self.assertNotIn("**Run**: [Network Solver", self.page)

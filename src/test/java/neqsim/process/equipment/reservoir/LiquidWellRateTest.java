@@ -138,4 +138,35 @@ class LiquidWellRateTest {
       assertEquals(180.0, tank.getReservoirFluid().getPressure("bara"), 1e-6);
     }
   }
+
+  /**
+   * Stock-tank production queried directly after {@code addOilProducer(...).setFlowRate(..., "Sm3/day")}, before the
+   * first {@code tank.run()}, must match the value after {@code tank.run()} and deliver the requested oil rate.
+   */
+  @Test
+  void producerStockTankProductionBeforeFirstRunMatchesAfterRun() {
+    SystemInterface oil = new SystemSrkEos(373.15, 250.0);
+    oil.addComponent("methane", 30.0);
+    oil.addComponent("propane", 5.0);
+    oil.addComponent("n-heptane", 20.0);
+    oil.addComponent("nC10", 40.0);
+    oil.addComponent("water", 10.0);
+    oil.setMixingRule("classic");
+    oil.setMultiPhaseCheck(true);
+
+    SimpleReservoir tank = new SimpleReservoir("Oil");
+    tank.setReservoirFluid(oil, 0.0, 5.0e7, 1.0e6);
+    tank.addOilProducer("O-1").setFlowRate(5000.0, "Sm3/day");
+
+    Well producer = tank.getOilProducer(0);
+    double oilBeforeRun = producer.getStdOilProduction() * 86400.0;
+    double gasBeforeRun = producer.getStdGasProduction() * 86400.0;
+    assertEquals(5000.0, oilBeforeRun, 1.0e-4);
+
+    tank.run();
+    double oilAfterRun = producer.getStdOilProduction() * 86400.0;
+    double gasAfterRun = producer.getStdGasProduction() * 86400.0;
+    assertEquals(oilAfterRun, oilBeforeRun, 1.0e-6 * oilAfterRun);
+    assertEquals(gasAfterRun, gasBeforeRun, 1.0e-6 * gasAfterRun);
+  }
 }

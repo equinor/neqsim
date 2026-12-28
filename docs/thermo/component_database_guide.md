@@ -112,12 +112,12 @@ compatibility with component tables that have no `InChIKey` column.
 
 When adding standard components, also update the case-insensitive canonical-name
 index in `ComponentNameResolver`. Loading the extended database also imports any
-standard component names and optional columns absent from `COMP_EXT.csv`.
+standard component names and optional columns absent from `COMP_EXT.csv.gz`.
 For names shared with the standard table, neutral components use `COMP.csv` as
 the source of their common pure-component parameters. The extended table keeps
 its own unique `ID` and `COMPINDEX`, and ion rows retain their electrolyte model
 parameters. Newly imported standard names receive unique IDs. The stored
-`COMP_EXT.csv` is synchronized with the neutral rows by
+`COMP_EXT.csv.gz` is synchronized with the neutral rows by
 `uv run --project devtools --locked devtools/repair_water_cp_placeholders.py --write`; the database loader
 also reapplies the standard values on switching modes so future additions to
 `COMP.csv` cannot silently revive stale extended values.
@@ -359,7 +359,7 @@ Pure MEA is 15 % too high with CPA, because the residual part from its CPA param
 
 The 130 non-water hydrocarbon rows in `COMP.csv` that previously contained
 water's exact five ideal-gas Cp coefficients now have component-specific
-polynomials. The 121 corresponding rows present in `COMP_EXT.csv` have the same
+polynomials. The 121 corresponding rows present in `COMP_EXT.csv.gz` have the same
 replacement. Other shared neutral pure-component fields have likewise been
 aligned between the two stored tables; their row IDs remain independent.
 Water's own coefficients are retained. The full list of Cp names,
@@ -788,7 +788,7 @@ existing property and its temperature derivatives follow the liquid data.
   [Mopsik, Table 1](https://doi.org/10.6028/jres.071A.035) ·
   [NBS Circular 514, section 2.5 and p. 16](https://nvlpubs.nist.gov/nistpubs/Legacy/circ/nbscircular514.pdf)
 
-Both raw tables carry the same coefficients for shared names. In `COMP_EXT.csv`,
+Both raw tables carry the same coefficients for shared names. In `COMP_EXT.csv.gz`,
 `hexane`, `pentane`, `isopentane` and `isopropanol` follow their respective
 isomers. The glycol names `MEGPVTsim18`, `MEGPVTsim19` and the extended-only
 `ethylene glycol` use the existing `MEG` curve $-18.46+16744/T$.
@@ -983,7 +983,7 @@ Register the canonical name in `ComponentNameResolver` so case-insensitive input
 consistent with the catalog. Verify both standard and extended loading routes and run
 `ComponentNameResolverTest`, `ComponentDatabaseIntegrityTest` and
 `FormationEnthalpyDatabaseTest` alongside the model-specific regressions. The extended
-loader already appends missing standard names; duplicating a new row in `COMP_EXT.csv`
+loader already appends missing standard names; duplicating a new row in `COMP_EXT.csv.gz`
 is unnecessary. `FORMATIONENTHALPYSOURCE` certifies a reviewed **gas-phase** formation
 enthalpy. Leave it blank for aqueous-ion reference values and document their source
 separately, as in [Pitzer parameter provenance](pitzer_parameter_provenance.md).
@@ -1209,7 +1209,7 @@ produced infinity. Its liquid-vapor correlation is now explicitly unavailable.
 Unverified copied tuples for PG, SF6, R12, R134a, COS, 3-methyl-1-butene and eight
 branched/cyclic hydrocarbons are also unavailable, as are the all-zero sulfuric
 acid, nitric acid and NO2 tuples. The standard `COMP.csv` records the corrections. The existing extended-database
-loader applies the same reviewed standard correlations when `COMP_EXT.csv` is
+loader applies the same reviewed standard correlations when `COMP_EXT.csv.gz` is
 selected, preserving unrelated extended data. This does not remove the components or their EOS parameters.
 Species aliases and deliberate seawater/water or MEG variants are not automatically
 rejected merely because their coefficients coincide.
@@ -1270,7 +1270,7 @@ Migration of these model parameters remains unqualified and must include model-s
 assessment and physical validation, rather than changing expected test results alone.
 
 The repeated `LIQVISC` tuple formerly assigned to unrelated components has been removed
-from both `COMP.csv` and `COMP_EXT.csv` pending component-specific provenance or fitting.
+from both `COMP.csv` and `COMP_EXT.csv.gz` pending component-specific provenance or fitting.
 For aqueous brine, the default aqueous-property family selects the Laliberté correlation
 only for NaCl, including a stoichiometrically balanced `Na+`/`Cl-` pair. Other active
 solutes retain the general liquid-mixture calculation. This does not qualify isolated
@@ -1438,7 +1438,7 @@ properties.
 
 ## Glycerol identity and data reconstruction (#4069)
 
-Until #4069 the `glycerol` row in `COMP.csv` and `COMP_EXT.csv` was a copy of
+Until #4069 the `glycerol` row in `COMP.csv` and `COMP_EXT.csv.gz` was a copy of
 `TEG`: CAS 112-27-6, formula C6H14O4, molar mass 150.175 g/mol and TEG's
 vapour-pressure, caloric and transport correlations. Every mass-based result for
 a fluid with glycerol was 63 % wrong. The row now describes glycerol

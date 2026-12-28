@@ -59,8 +59,6 @@ public class Validator {
   static final String PIPE_NO_PRESSURE_LEFT = "PIPE_NO_PRESSURE_LEFT";
   /** Issue code for a two-fluid pipe that did not converge. */
   static final String PIPE_NOT_CONVERGED = "PIPE_NOT_CONVERGED";
-  /** Issue code for a pump with too little suction head. */
-  static final String PUMP_CAVITATION = "PUMP_CAVITATION";
 
   /** How to correct equipment that is used outside its duty, by code. */
   static final Map<String, String> DUTY_REMEDIATION = Map.of(ProcessValidator.COMPRESSOR_LIQUID_INLET,
@@ -1169,14 +1167,9 @@ public class Validator {
     issues.addAll(temperatureCrossIssues(process));
     issues.addAll(equipmentDutyIssues(process));
     issues.addAll(heatCapacityIssues(process));
-    for (neqsim.process.equipment.ProcessEquipmentInterface unit : process.getUnitOperations()) {
-      String problem = unit instanceof neqsim.process.equipment.pump.Pump && unit.isActive()
-          ? ((neqsim.process.equipment.pump.Pump) unit).getCavitationMessage()
-          : null;
-      if (problem != null) {
-        issues.add(Issue.warning(PUMP_CAVITATION, problem,
-            "Give suctionLiquidHeight and suctionLinePressureDrop when they are known"));
-      }
+    for (ProcessValidator.ValidationIssue issue : ProcessValidator.pumpSuctionIssues(process)) {
+      issues.add(Issue.warning(issue.code, issue.message,
+          "Give suctionLiquidHeight and suctionLinePressureDrop when they are known"));
     }
     issues.sort(Comparator.comparing(issue -> !"error".equals(issue.severity)));
     return issues;

@@ -429,6 +429,20 @@ class SchemaCatalogTest {
   }
 
   @Test
+  void visualizationSchemasAdvertiseChartDataProvenanceAndNullableCoordinates() {
+    JsonObject chart = JsonParser.parseString("""
+        {"type":"lineChart","xValues":[0,1,2],"yValues":[2,null,3],"footer":"Source dataset"}
+        """).getAsJsonObject();
+    assertTrue(SchemaChecker.checkToolInput("generateVisualization", chart).isEmpty());
+    chart.getAsJsonArray("yValues").set(1, new com.google.gson.JsonPrimitive("not a number"));
+    assertFalse(SchemaChecker.checkToolInput("generateVisualization", chart).isEmpty());
+    JsonObject output = JsonParser.parseString(SchemaCatalog.getSchema("generateVisualization", "output"))
+        .getAsJsonObject().getAsJsonObject("properties");
+    assertTrue(output.has("chartData"));
+    assertTrue(output.has("chartProvenance"));
+  }
+
+  @Test
   void testReliefSchemaMirrorsRunnerFieldNames() {
     JsonObject root = JsonParser.parseString(SchemaCatalog.reliefInputSchema()).getAsJsonObject();
     JsonObject props = root.getAsJsonObject("properties");

@@ -1,6 +1,6 @@
 ---
 name: thermo-fluid
-last_verified: "2026-12-26"
+last_verified: "2026-12-28"
 description: Creates NeqSim thermodynamic fluids, selects EOS and mixing rules (SRK, PR, CPA, Huron Vidal, NRTL), and runs flashes and PT phase envelopes. Handles oil characterization, polar systems, water-glycol freezing diagrams, multiphase checks, phase stability, dew/bubble curves and critical points. Selects physical-property models for density, viscosity, thermal conductivity, binary/effective diffusion and gas-oil-water interfacial tension, with phase guards and validation.
 context_skills:
 - neqsim-physics-explanations
@@ -78,7 +78,7 @@ retain their source in model documentation. See the
 [component database guide](../../docs/thermo/component_database_guide.md#adding-custom-components)
 and `BisulfateDatabaseTest` for the identity and reference-boundary regression.
 When correcting an existing component's identity (for example glycerol, which was a TEG copy until #4069), update
-`COMP.csv` and `COMP_EXT.csv` together. Also update `src/test/resources/data/comp_known_issues.tsv` and the Henry-water
+`COMP.csv` and `COMP_EXT.csv.gz` together. Also update `src/test/resources/data/comp_known_issues.tsv` and the Henry-water
 dispositions with `devtools/check_henry_water_data.py`, and re-express CPA `a0`/`c1` if `TC` changes (see the
 `neqsim-eos-regression` skill). `GlycerolIdentityDataTest` shows the regression pattern.
 

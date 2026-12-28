@@ -216,6 +216,7 @@ Equipment that is used outside its duty is reported in the same way:
 | `COOLER_NEEDS_COLD_UTILITY` | Standard cooler below the 20 °C screening reference without a specified cooling supply | `warning` |
 | `COOLER_CRITICAL_REGION` | Pure-fluid gas fraction falls near saturation within 5 K of criticality or at pressures at or above critical pressure | `warning` |
 | `PUMP_GAS_INLET` | More than 0.1 mass% gas at the inlet | `warning` |
+| `PUMP_NPSH_MARGIN` | Available NPSH below 1.3 times the required NPSH, or unknown. Give `suctionLiquidHeight` when the pump stands below a vessel. The code is `PUMP_CAVITATION` with `checkNPSH: true` | `warning` |
 
 `MISSING_HEAT_CAPACITY` gives `warning` when a neutral component has no ideal gas heat capacity in the
 component database. All duties with that component are too low. `runFlash` gives the same warning.

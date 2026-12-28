@@ -5,7 +5,7 @@ description: Structured learning paths for PVT engineers, process engineers, and
 
 Choose the learning path that matches your role and goals.
 
-Notebook labels below mirror the [examples catalog](../examples/index.md). **Executed** means the committed notebook contains stored execution counts and outputs; **Source only** means it contains source cells but no stored execution. Rerun either kind against the current `master` branch before treating its results as current validation evidence.
+Notebooks linked below mirror the [examples catalog](../examples/index.md). Rerun every notebook against the current `master` branch before treating its results as current validation evidence.
 
 ## Choose your path
 
@@ -25,7 +25,7 @@ Notebook labels below mirror the [examples catalog](../examples/index.md). **Exe
 
 1. **[Python Quickstart](../quickstart/python-quickstart.md)** - Get NeqSim running
 2. **[Reading Fluid Properties](../thermo/reading_fluid_properties.md)** - Understanding init levels
-3. **Run — Executed**: [Reading Fluid Properties Notebook](https://colab.research.google.com/github/equinor/neqsim/blob/master/docs/examples/ReadingFluidProperties.ipynb) — stored outputs are available; rerun all cells for current-master evidence
+3. **Notebook**: [Reading Fluid Properties Notebook](https://colab.research.google.com/github/equinor/neqsim/blob/master/docs/examples/ReadingFluidProperties.ipynb) — rerun all cells against current `master` before relying on results
 
 ### Level 2: Thermodynamic Models (1.5 hours)
 
@@ -61,7 +61,7 @@ Notebook labels below mirror the [examples catalog](../examples/index.md). **Exe
 
 1. **[PVT Fluid Characterization](../thermo/pvt_fluid_characterization.md)** - Plus fraction handling
 2. **[Fluid Characterization Math](../pvtsimulation/fluid_characterization_mathematics.md)** - Lumping details
-3. **Inspect or run — Source only**: [PVT Simulation and Tuning Notebook](https://colab.research.google.com/github/equinor/neqsim/blob/master/docs/examples/PVT_Simulation_and_Tuning.ipynb) — no stored execution; run all cells before relying on results
+3. **Notebook**: [PVT Simulation and Tuning Notebook](https://colab.research.google.com/github/equinor/neqsim/blob/master/docs/examples/PVT_Simulation_and_Tuning.ipynb) — rerun all cells against current `master` before relying on results
 
 ### Level 5: Advanced Topics (1 hour)
 
@@ -107,7 +107,7 @@ The AI workflow automates the process around PVT calculations — scoping, runni
 1. **[Mixers and Splitters](../process/equipment/mixers_splitters.md)** - Stream combining/splitting
 2. **[Recycles](../process/equipment/util/recycles.md)** - Handling recycle streams
 3. **[Adjusters](../process/equipment/util/adjusters.md)** - Specification adjustments
-4. **Inspect or run — Source only**: [Network Solver Tutorial](https://colab.research.google.com/github/equinor/neqsim/blob/master/docs/examples/NetworkSolverTutorial.ipynb) — no stored execution; run all cells before relying on results
+4. **Notebook**: [Network Solver Tutorial](https://colab.research.google.com/github/equinor/neqsim/blob/master/docs/examples/NetworkSolverTutorial.ipynb) — rerun all cells against current `master` before relying on results
 
 ### Level 4: Advanced Equipment (1.5 hours)
 
@@ -120,7 +120,7 @@ The AI workflow automates the process around PVT calculations — scoping, runni
 
 1. **[Optimization Overview](../process/optimization/OPTIMIZATION_OVERVIEW.md)** - Process optimization
 2. **[Controllers](../process/controllers.md)** - Process control
-3. **Run — Executed**: [Production Optimizer Tutorial](https://colab.research.google.com/github/equinor/neqsim/blob/master/docs/examples/ProductionOptimizer_Tutorial.ipynb) — stored outputs and physical assertions are available; use the notebook's corrected-source setup and rerun all cells
+3. **Notebook**: [Production Optimizer Tutorial](https://colab.research.google.com/github/equinor/neqsim/blob/master/docs/examples/ProductionOptimizer_Tutorial.ipynb) — use the notebook's setup cell and rerun all cells against current `master` before relying on results
 
 ### Level 6: AI-Assisted Studies (30 min)
 

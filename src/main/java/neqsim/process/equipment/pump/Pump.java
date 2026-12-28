@@ -1634,14 +1634,39 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
    * @return message with available and required NPSH, or null when there is no risk or {@code checkNPSH} is off
    */
   public String getCavitationMessage() {
-    if (!isCavitating()) {
+    return isCavitating() ? getSuctionMarginMessage() : null;
+  }
+
+  /**
+   * Describes a suction head that is too small or unknown, also when {@code checkNPSH} is off.
+   *
+   * <p>
+   * The margin is NPSHa - {@code npshMargin} x NPSHr, the same number as in the operating report. Each NPSHa costs one
+   * bubble point flash, so both values are calculated once and used for the decision and for the text.
+   * </p>
+   *
+   * @return message with available and required NPSH and the shortage, or null when the suction head is sufficient
+   */
+  public String getSuctionMarginMessage() {
+    double available = getNPSHAvailable();
+    double required = getNPSHRequired();
+    double margin = available - npshMargin * required;
+    if (!Double.isFinite(margin) || required <= 0.0 || npshMargin <= 0.0) {
+      return "Pump '" + getName() + "': the suction margin is unknown, because the available NPSH, the required NPSH "
+          + "or the margin factor has no usable value. Check the vapour pressure of the inlet and NPSHMargin.";
+    }
+    if (margin >= 0.0) {
       return null;
     }
     boolean curve = pumpChart != null && pumpChart.isUsePumpChart() && pumpChart.hasNPSHCurve();
+    // Without a height, a pump under a separator always looks short. Say which input is missing.
+    String height = suctionLiquidHeight == 0.0
+        ? " The height of the liquid level above the pump is not given. Give suctionLiquidHeight in m."
+        : "";
     return String.format(java.util.Locale.ROOT,
-        "Pump '%s': NPSH available %.1f m, required %.1f m (%s) with margin %.2g. Raise the vessel, cool the liquid or "
-            + "choose another pump.",
-        getName(), getNPSHAvailable(), getNPSHRequired(), curve ? "from the pump curve" : "estimate", npshMargin);
+        "Pump '%s': NPSH available %.1f m, required %.1f m (%s) with margin %.2g, which is %.2f m short.%s Raise the "
+            + "vessel, cool the liquid or choose another pump.",
+        getName(), available, required, curve ? "from the pump curve" : "estimate", npshMargin, -margin, height);
   }
 
   /**

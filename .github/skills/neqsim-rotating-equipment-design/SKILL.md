@@ -204,7 +204,7 @@ power_kw = train.getPower("kW")
 | Train power | `CompressorTrain.getPower("kW")` |
 | Pump map | `PumpChart.getHead(flow,speed)`, `getEfficiency(flow,speed)`, `getNPSHRequired(flow,speed)` |
 | Fixed-impeller vendor pump data | `PumpReferenceCurve.polynomial(...)` or `table(...)` with `getPumpChart().setReferenceCurve(...)`. Supply actual m³/h, rpm, head unit, optional NPSHr in metres, and either percent efficiency or shaft watts with test density. Polynomial coefficients start at the constant term. |
-| Pump NPSH/hydraulics | `PumpHydraulicsNpshCalculator.getNpshAvailable()`, `getNpshMargin()`, `getHydraulicPower()`, `getBrakePower()` |
+| Pump NPSH/hydraulics | `PumpHydraulicsNpshCalculator.getNpshAvailable()`, `getNpshMargin()`, `getHydraulicPower()`, `getBrakePower()`. In a flowsheet, `ProcessValidator.pumpSuctionIssues(process)` and the `runProcess` gate report `PUMP_NPSH_MARGIN`; give `suctionLiquidHeight` for a pump below a vessel |
 | API 610 review | `PumpApi610DesignCalculator.getAssessmentStatus()`, `getChecks()` and per-check unit/limit/status |
 | Expander/compressor power | `getPowerExpander("kW")`, `getPowerCompressor("kW")`; coupled machine residual from `getPowerBalanceResidual()` |
 | Mechanical screens | Check units on each result class; examples include casing thickness mm/pressure MPa, thrust N, and unbalance g·mm |

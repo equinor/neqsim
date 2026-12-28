@@ -35,27 +35,34 @@ def write_notebook(path: Path, title: str, documentation_metadata=None) -> None:
 
 
 class ConvertNotebooksTest(unittest.TestCase):
-    def test_partial_execution_notice_tracks_saved_counts(self):
+    def test_source_only_notebook_converts_and_indexes_without_stored_status(self):
         with tempfile.TemporaryDirectory() as temp_dir:
-            path = Path(temp_dir) / "Example.ipynb"
+            examples_dir = Path(temp_dir)
+            path = examples_dir / "Example.ipynb"
             write_notebook(path, "Example")
             notebook = json.loads(path.read_text(encoding="utf-8"))
             notebook["cells"].extend(
-                {"cell_type": "code", "source": [], "outputs": []} for _ in range(2)
+                {
+                    "cell_type": "code",
+                    "execution_count": None,
+                    "metadata": {},
+                    "source": ["x = 1\n"],
+                    "outputs": [],
+                }
+                for _ in range(2)
             )
-            for counts, expected_partial in [
-                ((None, None), False),
-                ((0, None), True),
-                ((1, 2), False),
-            ]:
-                with self.subTest(counts=counts):
-                    for cell, count in zip(notebook["cells"][1:], counts):
-                        cell["execution_count"] = count
-                    path.write_text(json.dumps(notebook), encoding="utf-8")
-                    page = notebook_to_markdown(path)
-                    self.assertEqual(expected_partial, "**Execution status:** Partial" in page)
-                    if expected_partial:
-                        self.assertIn("1 of 2 code cells retain execution counts", page)
+            path.write_text(json.dumps(notebook), encoding="utf-8")
+
+            page = notebook_to_markdown(path)
+            self.assertIn("```python\nx = 1\n```", page)
+            self.assertNotIn("**Execution status:**", page)
+            self.assertNotIn("<summary>Output</summary>", page)
+
+            create_examples_index(examples_dir)
+            index_content = (examples_dir / "index.md").read_text(encoding="utf-8")
+            self.assertIn("| **Example** |", index_content)
+            self.assertNotIn("| Stored status |", index_content)
+            self.assertNotIn("**Source only**", index_content)
 
     def test_conversion_preserves_hand_maintained_risk_guide(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -253,7 +260,7 @@ class ConvertNotebooksTest(unittest.TestCase):
                 generated_content,
             )
             self.assertIn(
-                "Partially executed reservoir-to-market process-equipment",
+                "Reservoir-to-market process-equipment workflow",
                 generated_content,
             )
             self.assertIn(
@@ -573,11 +580,12 @@ class ConvertNotebooksTest(unittest.TestCase):
                 generated_content,
             )
             self.assertIn(
-                "| **Executed** | **Notebook title** | "
+                "| **Notebook title** | "
                 "Notebook for Notebook title, including NeqSim Python "
                 "examples and workflow context. |",
                 generated_content,
             )
+            self.assertNotIn("| Stored status |", generated_content)
             self.assertNotIn("See notebook for details", generated_content)
             self.assertIn(
                 "[Example](Example.java) | **Build-verified source** |",
@@ -589,7 +597,7 @@ class ConvertNotebooksTest(unittest.TestCase):
             )
             self.assertNotIn("no installation needed", generated_content.lower())
             self.assertIn(
-                "dependency installation and stored execution status vary",
+                "dependency installation varies by notebook",
                 generated_content,
             )
 

@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.zip.GZIPInputStream;
 import org.junit.jupiter.api.Test;
 import neqsim.NeqSimTest;
 
@@ -35,7 +36,7 @@ class DatabaseCsvDuplicateTest extends NeqSimTest {
   void componentTablesShouldNotContainDuplicateNames() throws IOException {
     List<String> duplicateMessages = new ArrayList<String>();
     duplicateMessages.addAll(findDuplicateKeys("data/COMP.csv", false, "NAME"));
-    duplicateMessages.addAll(findDuplicateKeys("data/COMP_EXT.csv", false, "NAME"));
+    duplicateMessages.addAll(findDuplicateKeys("data/COMP_EXT.csv.gz", false, "NAME"));
 
     assertTrue(duplicateMessages.isEmpty(), formatDuplicateSummary(duplicateMessages));
   }
@@ -49,7 +50,7 @@ class DatabaseCsvDuplicateTest extends NeqSimTest {
   void componentTableIdsShouldNotReferToDifferentComponentNames() throws IOException {
     List<String> duplicateMessages = new ArrayList<String>();
     duplicateMessages.addAll(findDuplicateKeysWithDifferentValues("data/COMP.csv", "ID", "NAME"));
-    duplicateMessages.addAll(findDuplicateKeysWithDifferentValues("data/COMP_EXT.csv", "ID", "NAME"));
+    duplicateMessages.addAll(findDuplicateKeysWithDifferentValues("data/COMP_EXT.csv.gz", "ID", "NAME"));
 
     assertTrue(duplicateMessages.isEmpty(), formatDuplicateSummary(duplicateMessages));
   }
@@ -342,6 +343,14 @@ class DatabaseCsvDuplicateTest extends NeqSimTest {
     InputStream inputStream = DatabaseCsvDuplicateTest.class.getClassLoader().getResourceAsStream(resourcePath);
     if (inputStream == null) {
       throw new IOException("Missing CSV resource: " + resourcePath);
+    }
+    if (resourcePath.endsWith(".gz")) {
+      try {
+        inputStream = new GZIPInputStream(inputStream);
+      } catch (IOException ex) {
+        inputStream.close();
+        throw ex;
+      }
     }
     try (BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8))) {
       String line;

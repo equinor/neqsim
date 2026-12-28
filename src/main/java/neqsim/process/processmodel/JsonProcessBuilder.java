@@ -59,6 +59,7 @@ import neqsim.process.equipment.util.Recycle;
 import neqsim.process.equipment.util.StreamTransition;
 import neqsim.process.equipment.util.SetPoint;
 import neqsim.process.equipment.util.UnisimCalculator;
+import neqsim.process.util.report.ProcessValidator;
 import neqsim.thermo.component.ComponentEos;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.mixingrule.EosMixingRuleType;
@@ -553,28 +554,13 @@ public class JsonProcessBuilder {
   }
 
   /**
-   * Warn about pumps with too little suction head. Without {@code checkNPSH}, a liquid at its boiling point only gives
-   * a note, because the height of the vessel is normally not in a simple flowsheet.
+   * Warn about pumps with too little or unknown suction head. The same check decides the quality gate of the MCP tools.
    *
    * @param process solved process
    */
   private void warnAboutPumpSuction(ProcessSystem process) {
-    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
-      if (!(unit instanceof Pump) || unit instanceof ESPPump || ((Pump) unit).getInletStream() == null
-          || !((Pump) unit).isActive()) {
-        continue;
-      }
-      Pump pump = (Pump) unit;
-      if (pump.isCheckNPSH()) {
-        String problem = pump.getCavitationMessage();
-        if (problem != null) {
-          warnings.add(problem);
-        }
-      } else if (pump.getSuctionLiquidHeight() <= 0.0 && pump.isInletAtBoilingPoint()) {
-        warnings
-            .add("Pump '" + unit.getName() + "' takes liquid at its boiling point. The suction head must come from the "
-                + "height of the vessel. Give suctionLiquidHeight in m and checkNPSH to check it.");
-      }
+    for (ProcessValidator.ValidationIssue issue : ProcessValidator.pumpSuctionIssues(process)) {
+      warnings.add(issue.message);
     }
   }
 

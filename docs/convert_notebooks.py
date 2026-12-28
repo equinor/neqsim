@@ -40,9 +40,8 @@ NOTEBOOK_DOCUMENTATION_OVERRIDES = {
     "process equipmentutl": {
         "title": ("Reservoir-to-Market Optimisation with NeqSim Process Equipment"),
         "description": (
-            "Partially executed reservoir-to-market process-equipment "
-            "workflow; rerun all cells against current master before relying "
-            "on the retained results."
+            "Reservoir-to-market process-equipment workflow; rerun all cells "
+            "against current master before relying on the results."
         ),
         "show_generated_title": False,
     },
@@ -210,16 +209,6 @@ def repair_local_heading_links(content):
     return "".join(repaired)
 
 
-def stored_execution_counts(notebook):
-    """Return the number of code cells with saved execution counts and the total."""
-    counts = [
-        cell.get("execution_count")
-        for cell in notebook.get("cells", [])
-        if cell.get("cell_type") == "code"
-    ]
-    return sum(count is not None for count in counts), len(counts)
-
-
 def notebook_to_markdown(notebook_path):
     """
     Convert a notebook to Jekyll Markdown and extract stored PNG outputs.
@@ -261,15 +250,6 @@ def notebook_to_markdown(notebook_path):
         safe="",
     )
 
-    executed, total = stored_execution_counts(nb)
-    execution_note = ""
-    if 0 < executed < total:
-        execution_note = (
-            f"\n>\n> **Execution status:** Partial — {executed} of {total} code cells "
-            "retain execution counts. Rerun all cells against current `master` "
-            "before relying on the results."
-        )
-
     # Jekyll front matter
     front_matter = f"""---
 layout: default
@@ -282,7 +262,7 @@ nav_order: 1
 {generated_title}> **Note:** This is an auto-generated Markdown version of the Jupyter notebook
 > [`{notebook_name}.ipynb`](https://github.com/equinor/neqsim/blob/master/docs/examples/{encoded_notebook_filename}).
 > You can also [view it on nbviewer](https://nbviewer.org/github/equinor/neqsim/blob/master/docs/examples/{encoded_notebook_filename})
-> or [{colab_link_text}](https://colab.research.google.com/github/equinor/neqsim/blob/master/docs/examples/{encoded_notebook_filename}).{execution_note}
+> or [{colab_link_text}](https://colab.research.google.com/github/equinor/neqsim/blob/master/docs/examples/{encoded_notebook_filename}).
 
 ---
 
@@ -468,7 +448,7 @@ CURATED_NOTEBOOKS = (
     {
         "title": "Full DEXPI Engineering ProcessSystem",
         "description": (
-            "Executed line-list, relief, SIL/PFD/voting, shutdown, PSV, "
+            "Line-list, relief, SIL/PFD/voting, shutdown, PSV, "
             "blowdown/flare, materials, readiness, and governed DEXPI workflow"
         ),
         "path": ("examples/notebooks/" "dexpi_engineering_full_processsystem.ipynb"),
@@ -477,7 +457,7 @@ CURATED_NOTEBOOKS = (
     {
         "title": "DEXPI Engineering ProcessModel",
         "description": (
-            "Executed multi-area packages with area-specific engineering "
+            "Multi-area packages with area-specific engineering "
             "inputs and readiness comparison"
         ),
         "path": ("examples/notebooks/" "dexpi_engineering_processmodel.ipynb"),
@@ -486,7 +466,7 @@ CURATED_NOTEBOOKS = (
     {
         "title": "DEXPI P&ID Visualization",
         "description": (
-            "Executed, dependency-light native DEXPI/Proteus parser and "
+            "Dependency-light native DEXPI/Proteus parser and "
             "deterministic structural P&ID PNG/SVG renderer with a committed "
             "figure"
         ),
@@ -496,7 +476,7 @@ CURATED_NOTEBOOKS = (
     {
         "title": "Energy Network Dispatch and Reporting",
         "description": (
-            "Executed multi-source and multi-load electrical dispatch with "
+            "Multi-source and multi-load electrical dispatch with "
             "priorities, shortage and curtailment allocation, cost, emissions, "
             "and auditable network reports"
         ),
@@ -509,7 +489,7 @@ CURATED_NOTEBOOKS = (
     {
         "title": "Rotating Equipment and Converter Maps",
         "description": (
-            "Executed motor and VFD part-load performance, shaft coupling, "
+            "Motor and VFD part-load performance, shaft coupling, "
             "and load-dependent generator and prime-mover efficiency maps"
         ),
         "path": (
@@ -521,7 +501,7 @@ CURATED_NOTEBOOKS = (
     {
         "title": "Thermal Utilities and Hydraulics",
         "description": (
-            "Executed utility mass-flow, temperature-quality, exergy, cooling-"
+            "Utility mass-flow, temperature-quality, exergy, cooling-"
             "water pressure-drop, and pump-power screening workflow"
         ),
         "path": (
@@ -533,7 +513,7 @@ CURATED_NOTEBOOKS = (
     {
         "title": "Chronological Offshore Energy Benchmark",
         "description": (
-            "Executed time-series energy balance, generator commitment, "
+            "Time-series energy balance, generator commitment, "
             "operating-cost and CO2 accounting, and offshore wind-gas benchmark"
         ),
         "path": (
@@ -589,27 +569,6 @@ def notebook_view_links(repository_path, markdown_path=None, guide=None):
     return r" \| ".join(links)
 
 
-def notebook_stored_status(notebook):
-    """Describe the execution evidence stored in one notebook."""
-
-    code_cells = [
-        cell for cell in notebook.get("cells", []) if cell.get("cell_type") == "code"
-    ]
-    outputs = [output for cell in code_cells for output in cell.get("outputs", [])]
-
-    has_error = any(output.get("output_type") == "error" for output in outputs)
-    has_stderr = any(output.get("name") == "stderr" for output in outputs)
-    if has_error or has_stderr:
-        raise ValueError("Notebook retains an exception or stderr output")
-
-    executed_count, total = stored_execution_counts(notebook)
-    if executed_count == total:
-        return "Executed"
-    if executed_count:
-        return "Partial"
-    return "Source only"
-
-
 def create_examples_index(examples_dir):
     """
     Create an index.md file listing all notebooks.
@@ -642,8 +601,8 @@ This section contains tutorials, code examples, and Jupyter notebooks demonstrat
 ## Maintained workflow notebooks
 
 These repository workflows live under `examples/notebooks/` and are maintained
-with their engineering guides. Their rows describe the validation evidence stored
-with each notebook; follow the linked guide for exact scope and limitations.
+with their engineering guides. Follow the linked guide for exact scope,
+verification evidence, and limitations.
 
 | Notebook | Description | View Options |
 |----------|-------------|--------------|
@@ -659,20 +618,13 @@ with each notebook; follow the linked guide for exact scope and limitations.
     content += """
 ## Local notebook catalog
 
-Stored status describes the committed notebook only; it is not a rerun against the
-current `master` branch:
+For engineering use, rerun every notebook from a clean environment against the
+current `master` branch, inspect all outputs, and validate the model, units,
+assumptions, and operating range. A rendered Markdown page is a reading aid,
+not execution evidence.
 
-- **Executed** — every code cell has a stored execution count and there is no stored
-  exception or standard-error stream.
-- **Partial** — some, but not all, code cells have stored execution counts.
-- **Source only** — no code cell has a stored execution count.
-
-For engineering use, rerun from a clean environment, inspect all outputs, and validate
-the model, units, assumptions, and operating range. A rendered Markdown page is a
-reading aid, not execution evidence.
-
-| Stored status | Notebook | Description | View options |
-|---------------|----------|-------------|--------------|
+| Notebook | Description | View options |
+|----------|-------------|--------------|
 """
 
     for nb in notebooks:
@@ -687,10 +639,8 @@ reading aid, not execution evidence.
             f"docs/examples/{name}.ipynb",
             f"{name}.md",
         )
-        stored_status = notebook_stored_status(notebook)
         content += (
-            f"| **{stored_status}** | "
-            f"**{markdown_table_cell(title)}** | "
+            f"| **{markdown_table_cell(title)}** | "
             f"{markdown_table_cell(description)} | {links} |\n"
         )
 
@@ -742,7 +692,7 @@ Additional documentation and guides:
    pip install neqsim
    ```
 
-2. Or open a Google Colab link above. Run and inspect the notebook's setup cell first; dependency installation and stored execution status vary by notebook.
+2. Or open a Google Colab link above. Run and inspect the notebook's setup cell first; dependency installation varies by notebook, and all cells should be rerun before relying on results.
 
 ### Local Jupyter Setup
 
