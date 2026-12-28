@@ -1656,31 +1656,58 @@ public class FlowAssuranceRunner {
    * @return bounded dose and phase partition
    */
   private static JsonObject hydrateDose(JsonObject input, List<String> warnings) {
-    String inhibitor = input.get("inhibitor").getAsString();
+    String inhibitor = doseString(input, "inhibitor");
     if (!Arrays.asList("MEG", "methanol", "ethanol").contains(inhibitor))
-      throw new IllegalArgumentException("Use MEG, methanol or ethanol");
-    if (!"freeWater".equals(input.get("waterBasis").getAsString()))
+      throw new IllegalArgumentException("inhibitor must be MEG, methanol or ethanol");
+    if (!"freeWater".equals(doseString(input, "waterBasis")))
       throw new IllegalArgumentException("Supply explicit feed water and waterBasis=freeWater");
-    double pressure = input.get("pressure_bara").getAsDouble();
-    double temperature = input.get("temperature_C").getAsDouble();
-    double margin = input.get("requiredMargin_C").getAsDouble();
-    double flow = input.get("waterKgPerHour").getAsDouble();
-    double upper = input.get("maxKgPerKgWater").getAsDouble();
-    if (!(pressure > 0 && temperature > -273.15 && margin >= 0 && flow > 0 && upper > 0 && upper <= 2
-        && Double.isFinite(pressure + temperature + margin + flow)))
-      throw new IllegalArgumentException("Invalid pressure, temperature, margin, water rate or upper dose");
+    double pressure = doseNumber(input, "pressure_bara");
+    if (pressure <= 0)
+      throw new IllegalArgumentException("pressure_bara must be positive");
+    double temperature = doseNumber(input, "temperature_C");
+    if (temperature <= -273.15)
+      throw new IllegalArgumentException("temperature_C must be above -273.15");
+    double margin = doseNumber(input, "requiredMargin_C");
+    double target = temperature - margin;
+    if (margin < 0 || target <= -273.15)
+      throw new IllegalArgumentException("requiredMargin_C must be nonnegative and leave a target above -273.15 C");
+    double flow = doseNumber(input, "waterKgPerHour");
+    if (flow <= 0)
+      throw new IllegalArgumentException("waterKgPerHour must be positive");
+    double totalCap = doseNumber(input, "maxKgPerKgWater");
+    if (totalCap <= 0 || totalCap > 2)
+      throw new IllegalArgumentException(
+          "maxKgPerKgWater must be greater than 0 and at most 2 kg per kg total feed water");
+    if (!Double.isFinite(totalCap * flow))
+      throw new IllegalArgumentException("waterKgPerHour and maxKgPerKgWater produce an unrepresentable mass rate");
     JsonObject config = input.deepCopy();
     if (!config.has("model"))
       config.addProperty("model", "CPA");
+    JsonElement components = config.get("components");
+    if (components == null || !components.isJsonObject())
+      throw new IllegalArgumentException("components must contain the wet feed mole amounts");
+    for (String component : components.getAsJsonObject().keySet()) {
+      if (doseNumber(components.getAsJsonObject(), component) < 0)
+        throw new IllegalArgumentException("components must contain nonnegative mole amounts: " + component);
+    }
     SystemInterface feed = createFluidFromInput(config, warnings);
     if (!"CPA".equalsIgnoreCase(config.get("model").getAsString()) || feed.getMixingRule().getValue() != 10
-        || !feed.hasComponent("water") || feed.hasComponent(inhibitor))
-      throw new IllegalArgumentException("Use wet CPA feed with mixing rule 10 and no initial dose");
+        || !feed.hasComponent("water"))
+      throw new IllegalArgumentException("Use wet CPA feed with mixing rule 10");
+    for (String other : Arrays.asList("MEG", "methanol", "ethanol")) {
+      if (!other.equals(inhibitor) && feed.hasComponent(other) && feed.getComponent(other).getNumberOfmoles() > 0)
+        throw new IllegalArgumentException("hydrateDose supports only one inhibitor; feed also contains " + other);
+    }
     double waterMass = feed.getComponent("water").getNumberOfmoles() * feed.getComponent("water").getMolarMass();
-    if (!(waterMass > 0))
-      throw new IllegalArgumentException("Positive water inventory required");
+    if (!(waterMass > 0 && Double.isFinite(waterMass)))
+      throw new IllegalArgumentException("Positive finite water inventory required");
+    double initial = feed.hasComponent(inhibitor)
+        ? feed.getComponent(inhibitor).getNumberOfmoles() * feed.getComponent(inhibitor).getMolarMass() / waterMass
+        : 0;
+    if (!(initial >= 0 && initial <= totalCap))
+      throw new IllegalArgumentException("Initial inhibitor exceeds maxKgPerKgWater total dose bound");
     double lower = 0;
-    double target = temperature - margin;
+    double upper = totalCap - initial;
     double zero = hydrateAt(feed, pressure, temperature);
     double achieved = zero;
     if (zero <= target)
@@ -1706,24 +1733,64 @@ public class FlowAssuranceRunner {
     if (!finalFluid.hasPhaseType("aqueous"))
       throw new IllegalArgumentException("No aqueous phase at operating point");
     neqsim.thermo.phase.PhaseInterface aqueous = finalFluid.getPhase("aqueous");
-    double wt = upper == 0 ? 0 : aqueous.getWtFrac(inhibitor);
-    double retained = upper == 0 ? 0
+    double total = initial + upper;
+    double wt = total == 0 ? 0 : aqueous.getWtFrac(inhibitor);
+    double retained = total == 0 ? 0
         : aqueous.getComponent(inhibitor).getNumberOfMolesInPhase() * aqueous.getComponent(inhibitor).getMolarMass()
             / waterMass;
-    if (!(wt >= 0 && wt <= 1 && retained >= 0 && retained <= upper + 1e-7))
+    if (!(wt >= 0 && wt <= 1 && retained >= 0 && retained <= total + 1e-7))
       throw new IllegalStateException("Unresolved inhibitor partition");
     JsonObject result = new JsonObject();
     result.addProperty("inhibitor", inhibitor);
     result.addProperty("basis",
-        "Pure inhibitor per total feed water, CPA rule 10. Free water required. Screening only, no measured validation or ice check.");
-    result.addProperty("uninhibited_C", zero);
+        "Pure inhibitor per total feed water, CPA rule 10. Free water required. Dose and injection are additional; "
+            + "partition and cap are total inhibitor (initial plus added). Screening only, no measured validation or ice check.");
+    result.addProperty("initialHydrateTemperature_C", zero);
+    if (initial == 0)
+      result.addProperty("uninhibited_C", zero);
     result.addProperty("inhibited_C", achieved);
     result.addProperty("margin_C", temperature - achieved);
     result.addProperty("kgPerKgWater", upper);
     result.addProperty("injectionKgPerHour", upper * flow);
+    result.addProperty("initialKgPerKgWater", initial);
+    result.addProperty("totalKgPerKgWater", total);
+    result.addProperty("totalInhibitorKgPerHour", total * flow);
     result.addProperty("aqueousWtPct", 100 * wt);
-    result.addProperty("nonAqueousKgPerHour", Math.max(0, upper - retained) * flow);
+    result.addProperty("aqueousInhibitorKgPerHour", retained * flow);
+    result.addProperty("nonAqueousKgPerHour", Math.max(0, total - retained) * flow);
     return result;
+  }
+
+  /**
+   * Reads a required hydrate dose string without coercing JSON numbers or nulls.
+   *
+   * @param input dose specification
+   * @param field required field name
+   * @return string value
+   */
+  private static String doseString(JsonObject input, String field) {
+    JsonElement value = input.get(field);
+    if (value == null || value.isJsonNull())
+      throw new IllegalArgumentException(field + " is required");
+    if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString())
+      throw new IllegalArgumentException(field + " must be a string");
+    return value.getAsString();
+  }
+
+  /**
+   * Reads a required finite hydrate dose number.
+   *
+   * @param input dose specification
+   * @param field required field name
+   * @return finite numeric value
+   */
+  private static double doseNumber(JsonObject input, String field) {
+    JsonElement value = input.get(field);
+    if (value == null || value.isJsonNull())
+      throw new IllegalArgumentException(field + " is required");
+    if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber() || !Double.isFinite(value.getAsDouble()))
+      throw new IllegalArgumentException(field + " must be a finite number");
+    return value.getAsDouble();
   }
 
   /**
@@ -1736,7 +1803,8 @@ public class FlowAssuranceRunner {
    */
   private static SystemInterface dosed(SystemInterface feed, String name, double kg) {
     SystemInterface copy = feed.clone();
-    copy.addComponent(name, 0.0);
+    if (!copy.hasComponent(name))
+      copy.addComponent(name, 0.0);
     copy.addComponent(name, kg / copy.getComponent(name).getMolarMass());
     copy.setMixingRule(10);
     copy.init(0);

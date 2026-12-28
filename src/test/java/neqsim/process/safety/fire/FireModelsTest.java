@@ -102,7 +102,8 @@ class FireModelsTest {
     PoolFireModel pool = new PoolFireModel(10.0, 0.06);
     BLEVECalculator bleve = new BLEVECalculator(1000.0, 46.0e6, 0.30).setHumidity(0.0);
     VCEModel vce = new VCEModel(1000.0, 46.0e6, 4);
-    assertTrue(Double.isNaN(pool.distanceToFlux(12500.0)));
+    // A vertical target sees at most half of the hemisphere, so the surface emissive power itself is out of reach.
+    assertTrue(Double.isNaN(pool.distanceToFlux(pool.surfaceEmissivePowerWPerM2())));
     assertTrue(Double.isNaN(bleve.distanceToFlux(1.0e6)));
     assertTrue(Double.isNaN(vce.distanceToOverpressure(20700.0)));
     assertTrue(Double.isNaN(pool.distanceToFlux(pool.incidentHeatFlux(1000.0) / 2.0)));
@@ -140,5 +141,70 @@ class FireModelsTest {
     assertEquals(1000.0, pool.distanceToFlux(pool.incidentHeatFlux(1000.0)), 1.0e-8);
     double plateauEdge = Math.cbrt(vce.combustionEnergyJ() / 101325.0);
     assertEquals(plateauEdge, vce.distanceToOverpressure(vce.overpressurePa(0.1)), 1.0e-8);
+  }
+
+  /**
+   * Compares the closed-form view factor with direct integration over the visible flame surface.
+   */
+  @Test
+  void poolFireViewFactorMatchesSurfaceIntegral() {
+    PoolFireModel pool = new PoolFireModel(10.0, 0.055);
+    for (double distance : new double[] {6.0, 7.5, 10.0, 20.0, 50.0, 100.0}) {
+      double expected = integrateViewFactor(5.0, pool.flameHeightM(), distance);
+      assertEquals(expected, pool.viewFactorVertical(distance), 2.0e-3 * expected);
+    }
+  }
+
+  /** The 12.5 kW/m² contour exists for the reported 10 m pool and matches the independent surface integral. */
+  @Test
+  void reportedPoolFireFluxContourMatchesSurfaceIntegral() {
+    PoolFireModel pool = new PoolFireModel(10.0, 0.055);
+    double targetFlux = 12500.0;
+    double distance = pool.distanceToFlux(targetFlux);
+    assertTrue(Double.isFinite(distance));
+    double independentFlux = pool.surfaceEmissivePowerWPerM2()
+        * integrateViewFactor(5.0, pool.flameHeightM(), distance);
+    assertEquals(targetFlux, independentFlux, 0.002 * targetFlux);
+  }
+
+  /**
+   * The view factor must approach one half at a tall flame and follow the inverse-square law far away.
+   */
+  @Test
+  void poolFireViewFactorHasCorrectLimits() {
+    PoolFireModel tall = new PoolFireModel(1.0, 0.10);
+    assertEquals(0.5, tall.viewFactorVertical(0.5005), 0.02);
+    PoolFireModel pool = new PoolFireModel(10.0, 0.055);
+    assertEquals(4.0, pool.viewFactorVertical(300.0) / pool.viewFactorVertical(600.0), 0.05);
+    // projected flame area D*H over pi*x^2
+    double farField = 10.0 * pool.flameHeightM() / (Math.PI * 600.0 * 600.0);
+    assertEquals(farField, pool.viewFactorVertical(600.0), 0.01 * farField);
+  }
+
+  /**
+   * Integrates cos(b1)·cos(b2)/(π·r²) over the part of a cylinder that a vertical ground-level target can see.
+   *
+   * @param radius cylinder radius in m
+   * @param height cylinder height in m
+   * @param distance distance from the axis to the target in m
+   * @return view factor
+   */
+  private static double integrateViewFactor(double radius, double height, double distance) {
+    int nPhi = 600;
+    int nZ = 600;
+    double limit = Math.acos(radius / distance);
+    double sum = 0.0;
+    for (int i = 0; i < nPhi; i++) {
+      double phi = limit * (i + 0.5) / nPhi;
+      double dx = distance - radius * Math.cos(phi);
+      double dy = radius * Math.sin(phi);
+      double flameSide = dx * Math.cos(phi) - dy * Math.sin(phi);
+      for (int j = 0; j < nZ; j++) {
+        double z = height * (j + 0.5) / nZ;
+        double r2 = dx * dx + dy * dy + z * z;
+        sum += flameSide * dx / (Math.PI * r2 * r2);
+      }
+    }
+    return 2.0 * sum * radius * limit / nPhi * height / nZ;
   }
 }

@@ -51,16 +51,18 @@ class DynamicInputTest {
    * @return parsed reply
    */
   private static JsonObject compressor(String definition, String extra) {
-    String chart = "{'chartType':'interpolate and extrapolate','headUnit':'kJ/kg','speeds':[8550,9500],"
-        + "'flows':[[7000,9958,11452],[7745,11065,15491]],'heads':[[91.3,83.0,74.7],[112.8,102.5,71.8]],"
-        + "'polytropicEfficiencies':[[69,78,74],[69,78,66]],"
-        + "'surgeCurve':{'active':true,'flow':[7000,7745],'head':[91.3,112.8]},"
-        + "'stoneWallCurve':{'active':true,'flow':[11452,15491],'head':[74.7,71.8]},'useCompressorChart':true}";
+    // The synthetic chart includes the 3000 rpm transient and its suction flows,
+    // while the surge boundary still lets the controller demonstrate recovery.
+    String chart = "{'chartType':'interpolate and extrapolate','headUnit':'kJ/kg','speeds':[3000,3500],"
+        + "'flows':[[2800,7000,9958,11452],[3100,7745,11065,15491]],'heads':[[35.6,32.0,29.1,26.2],[45.7,41.6,37.8,26.5]],"
+        + "'polytropicEfficiencies':[[65,69,78,74],[65,69,78,66]],"
+        + "'surgeCurve':{'active':true,'flow':[4780,5200],'head':[27.2,39.3]},"
+        + "'stoneWallCurve':{'active':true,'flow':[11452,15491],'head':[26.2,26.5]},'useCompressorChart':true}";
     return run("'fluid':{'model':'SRK','temperature':298.15,'pressure':20.0,'components':{'methane':0.9,'ethane':0.1}},"
         + "'process':[{'type':'Stream','name':'feed','properties':{'flowRate':[60000.0,'kg/hr']}},"
         + "{'type':'Mixer','name':'Suction Mixer','inlets':['feed','Cold Recycle.out']},"
         + "{'type':'Compressor','name':'Comp','inlet':'Suction Mixer.out','properties':{'outletPressure':[40.0,'bara'],"
-        + "'compressorChart':" + chart + "}},"
+        + "'speed':3000,'compressorChart':" + chart + "}},"
         + "{'type':'Cooler','name':'Aftercooler','inlet':'Comp.out','properties':{'outTemperature':[303.15,'K']}},"
         + "{'type':'Splitter','name':'Split','inlet':'Aftercooler.out','properties':{'splitFactors':[0.95,0.05]}},"
         + "{'type':'ThrottlingValve','name':'Cold ASV','inlet':'Split.splitStream_1',"
@@ -295,6 +297,11 @@ class DynamicInputTest {
         SURGE_LOOP.replace("'maxOutput':100", "'maxOutput':100,'mode':'MANUAL','manualOutput':0")
             + ",'antiSurgeSystems':" + SYSTEMS,
         "");
+    assertEquals("success", manual.get("status").getAsString(), manual::toString);
     assertTrue(warnings(manual).contains("no surge protection for Comp"), manual::toString);
+    JsonArray manualMargin = manual.getAsJsonObject("data").getAsJsonObject("transmitters").getAsJsonObject("ASC-PV")
+        .getAsJsonArray("values");
+    assertEquals(margin.get(0).getAsDouble(), manualMargin.get(0).getAsDouble(), 1.0e-8);
+    assertTrue(margin.get(20).getAsDouble() > manualMargin.get(20).getAsDouble() + 0.1, manualMargin::toString);
   }
 }

@@ -285,13 +285,28 @@ unit does not matter. The first step is 10 % of the range. The tolerance is in t
 
 | Value | Meaning |
 |-------|---------|
-| `CONVERGED` | The point no longer moves more than the tolerance |
+| `CONVERGED` | The configured convergence criterion was met (interval width or gradient step) |
 | `HARD_LIMIT` | Several variables, and a hard limit is in the way |
 | `NO_FEASIBLE_POINT` | No point that keeps all hard limits was found. Start from a feasible point |
 | `STAGNATED` | The score no longer improves |
 | `NO_IMPROVING_STEP` | No step from the start value gave a better score |
-| `ITERATION_LIMIT` | All iterations were used before the search converged |
-| `NOT_REPORTED` | Another search mode was used |
+| `ITERATION_LIMIT` | The iteration budget was consumed; convergence was not established by a stopping criterion |
+| `NOT_REPORTED` | A result outside the native search dispatch did not report a reason |
+
+
+For the native `ProductionOptimizer`, binary and golden-section searches report `CONVERGED`
+when the interval reaches the configured tolerance and a feasible candidate was found, or
+`ITERATION_LIMIT` when the budget is exhausted first. Nelder-Mead currently executes its full
+budget (even when the final simplex is small), so it reports `ITERATION_LIMIT`. Particle swarm
+reports `STAGNATED` on its existing early score-stagnation exit, otherwise `ITERATION_LIMIT`.
+These are stopping reasons, not certificates of a global optimum.
+
+`getFinalSearchWidths()` returns an immutable map of terminal scalar bracket widths or final
+simplex coordinate spans, keyed by variable name and expressed in the configured variable units.
+For gradient and swarm searches the map is empty: neither produces such a bracket. The final
+selected point is still independently replayed; inspect `isFeasible()` separately.
+MCP `runOptimization` currently executes its own bounded Cartesian grid, not these Java searches;
+do not infer a native search termination reason from its status.
 
 `result.isStartValueReturned()` is true when nothing better than the start value was found. Check such a result: the
 start value can be the optimum, but the objective can also be independent of the variables.

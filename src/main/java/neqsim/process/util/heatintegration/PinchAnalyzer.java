@@ -12,6 +12,7 @@ import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.heatexchanger.HeatExchanger;
 import neqsim.process.equipment.heatexchanger.Heater;
+import neqsim.process.equipment.heatexchanger.heatintegration.PinchAnalysis;
 import neqsim.process.processmodel.ProcessSystem;
 
 /**
@@ -97,7 +98,7 @@ public class PinchAnalyzer implements Serializable {
       this.targetTemperature = targetT;
       this.duty = Math.abs(duty);
       double deltaT = Math.abs(supplyT - targetT);
-      this.heatCapacityFlowRate = deltaT > 0.01 ? this.duty / deltaT : 0.0;
+      this.heatCapacityFlowRate = deltaT > 0.0 ? this.duty / deltaT : 0.0;
       this.isHot = isHot;
     }
   }
@@ -229,8 +230,9 @@ public class PinchAnalyzer implements Serializable {
       extractStreams();
     }
 
-    buildCompositeCurves();
+    analyzed = false;
     calculatePinchAndUtilities();
+    buildCompositeCurves();
     generateMatches();
     analyzed = true;
   }
@@ -304,113 +306,77 @@ public class PinchAnalyzer implements Serializable {
    * Calculates pinch temperature and minimum utility duties using the problem table algorithm.
    */
   private void calculatePinchAndUtilities() {
-    if (hotStreams.isEmpty() || coldStreams.isEmpty()) {
-      pinchTemperature = Double.NaN;
-      minHotUtilityDuty = 0.0;
-      minColdUtilityDuty = 0.0;
+    grandCompositeCurve.clear();
+    pinchTemperature = Double.NaN;
+    minHotUtilityDuty = 0.0;
+    minColdUtilityDuty = 0.0;
+    if (!Double.isFinite(minApproachTemperature) || minApproachTemperature < 0.0) {
+      throw new IllegalArgumentException("Minimum approach must be finite and nonnegative");
+    }
+
+    // Use the canonical sensible-heat cascade: Celsius and kW/K at its input, W and K here.
+    PinchAnalysis targeting = new PinchAnalysis(minApproachTemperature);
+    double totalHotDuty = 0.0;
+    double totalColdDuty = 0.0;
+    for (HeatStream s : hotStreams) {
+      validateSensibleStream(s);
+      if (s.duty > 0.0) {
+        targeting.addHotStream(s.name, Math.max(s.supplyTemperature, s.targetTemperature) - 273.15,
+            Math.min(s.supplyTemperature, s.targetTemperature) - 273.15, s.heatCapacityFlowRate / 1000.0);
+        totalHotDuty += s.duty;
+      }
+    }
+    for (HeatStream s : coldStreams) {
+      validateSensibleStream(s);
+      if (s.duty > 0.0) {
+        targeting.addColdStream(s.name, Math.min(s.supplyTemperature, s.targetTemperature) - 273.15,
+            Math.max(s.supplyTemperature, s.targetTemperature) - 273.15, s.heatCapacityFlowRate / 1000.0);
+        totalColdDuty += s.duty;
+      }
+    }
+    if (totalHotDuty == 0.0 && totalColdDuty == 0.0) {
       return;
     }
-
-    // Collect all temperature intervals using shifted temperatures
-    List<Double> shiftedTemps = new ArrayList<>();
-    for (HeatStream s : hotStreams) {
-      double shifted1 = s.supplyTemperature - minApproachTemperature / 2.0;
-      double shifted2 = s.targetTemperature - minApproachTemperature / 2.0;
-      if (!containsDouble(shiftedTemps, shifted1)) {
-        shiftedTemps.add(shifted1);
+    targeting.run();
+    minHotUtilityDuty = targeting.getMinimumHeatingUtility() * 1000.0;
+    minColdUtilityDuty = targeting.getMinimumCoolingUtility() * 1000.0;
+    double tolerance = 1e-8 * Math.max(1.0, Math.max(totalHotDuty, totalColdDuty));
+    if (!Double.isFinite(minHotUtilityDuty) || !Double.isFinite(minColdUtilityDuty) || minHotUtilityDuty < -tolerance
+        || minColdUtilityDuty < -tolerance
+        || Math.abs(minColdUtilityDuty - minHotUtilityDuty - (totalHotDuty - totalColdDuty)) > tolerance) {
+      throw new IllegalStateException("Pinch utility targets do not close the stream heat balance");
+    }
+    // Suppress only roundoff below zero after checking the independent stream balance.
+    minHotUtilityDuty = Math.max(0.0, minHotUtilityDuty);
+    minColdUtilityDuty = Math.max(0.0, minColdUtilityDuty);
+    if (totalHotDuty > 0.0 && totalColdDuty > 0.0) {
+      pinchTemperature = targeting.getPinchTemperatureHot() - minApproachTemperature / 2.0;
+    }
+    Map<String, double[]> curve = targeting.getGrandCompositeCurve();
+    double[] heat = curve.get("Q_kW");
+    double[] temperatures = curve.get("T_K");
+    for (int i = 0; i < heat.length; i++) {
+      double watts = heat[i] * 1000.0;
+      if (!Double.isFinite(watts) || watts < -tolerance) {
+        throw new IllegalStateException("Grand composite curve has infeasible heat flow");
       }
-      if (!containsDouble(shiftedTemps, shifted2)) {
-        shiftedTemps.add(shifted2);
-      }
+      grandCompositeCurve.add(new double[] {Math.max(0.0, watts), temperatures[i]});
     }
-    for (HeatStream s : coldStreams) {
-      double shifted1 = s.supplyTemperature + minApproachTemperature / 2.0;
-      double shifted2 = s.targetTemperature + minApproachTemperature / 2.0;
-      if (!containsDouble(shiftedTemps, shifted1)) {
-        shiftedTemps.add(shifted1);
-      }
-      if (!containsDouble(shiftedTemps, shifted2)) {
-        shiftedTemps.add(shifted2);
-      }
+  }
+
+  /**
+   * Checks the uniform sensible-heat assumption before calculating utility targets.
+   *
+   * @param stream heat stream
+   */
+  private static void validateSensibleStream(HeatStream stream) {
+    if (!Double.isFinite(stream.supplyTemperature) || !Double.isFinite(stream.targetTemperature)
+        || !Double.isFinite(stream.duty) || !Double.isFinite(stream.heatCapacityFlowRate)
+        || stream.supplyTemperature <= 0.0 || stream.targetTemperature <= 0.0) {
+      throw new IllegalArgumentException("Invalid sensible heat stream: " + stream.name);
     }
-
-    Collections.sort(shiftedTemps);
-    Collections.reverse(shiftedTemps); // Highest first
-
-    // Problem table: calculate net heat deficit in each interval
-    List<Double> intervalDeficits = new ArrayList<>();
-    for (int i = 0; i < shiftedTemps.size() - 1; i++) {
-      double tHigh = shiftedTemps.get(i);
-      double tLow = shiftedTemps.get(i + 1);
-      double dt = tHigh - tLow;
-
-      double hotCpSum = 0.0;
-      for (HeatStream s : hotStreams) {
-        double sShiftedHigh = Math.max(s.supplyTemperature, s.targetTemperature) - minApproachTemperature / 2.0;
-        double sShiftedLow = Math.min(s.supplyTemperature, s.targetTemperature) - minApproachTemperature / 2.0;
-        if (sShiftedHigh >= tHigh - 0.001 && sShiftedLow <= tLow + 0.001) {
-          hotCpSum += s.heatCapacityFlowRate;
-        }
-      }
-
-      double coldCpSum = 0.0;
-      for (HeatStream s : coldStreams) {
-        double sShiftedHigh = Math.max(s.supplyTemperature, s.targetTemperature) + minApproachTemperature / 2.0;
-        double sShiftedLow = Math.min(s.supplyTemperature, s.targetTemperature) + minApproachTemperature / 2.0;
-        if (sShiftedHigh >= tHigh - 0.001 && sShiftedLow <= tLow + 0.001) {
-          coldCpSum += s.heatCapacityFlowRate;
-        }
-      }
-
-      double deficit = (coldCpSum - hotCpSum) * dt;
-      intervalDeficits.add(deficit);
-    }
-
-    // Cascade: find minimum cascade heat flow to determine hot utility and pinch
-    double cascadeHeat = 0.0;
-    double minCascade = 0.0;
-    int pinchIndex = 0;
-    List<Double> cascadeValues = new ArrayList<>();
-    cascadeValues.add(0.0);
-
-    for (int i = 0; i < intervalDeficits.size(); i++) {
-      cascadeHeat += intervalDeficits.get(i);
-      cascadeValues.add(cascadeHeat);
-      if (cascadeHeat < minCascade) {
-        minCascade = cascadeHeat;
-        pinchIndex = i + 1;
-      }
-    }
-
-    // Minimum hot utility = |minimum cascade value|
-    minHotUtilityDuty = Math.abs(minCascade);
-
-    // Adjusted cascade (add hot utility to make all values >= 0)
-    double totalHotDuty = 0.0;
-    for (HeatStream s : hotStreams) {
-      totalHotDuty += s.duty;
-    }
-    double totalColdDuty = 0.0;
-    for (HeatStream s : coldStreams) {
-      totalColdDuty += s.duty;
-    }
-    minColdUtilityDuty = totalColdDuty - totalHotDuty + minHotUtilityDuty;
-    if (minColdUtilityDuty < 0.0) {
-      minColdUtilityDuty = 0.0;
-    }
-
-    // Pinch temperature
-    if (pinchIndex >= 0 && pinchIndex < shiftedTemps.size()) {
-      pinchTemperature = shiftedTemps.get(pinchIndex);
-    }
-
-    // Build grand composite curve
-    grandCompositeCurve.clear();
-    double adjustedCascade = minHotUtilityDuty;
-    grandCompositeCurve.add(new double[] {adjustedCascade, shiftedTemps.get(0)});
-    for (int i = 0; i < intervalDeficits.size(); i++) {
-      adjustedCascade -= intervalDeficits.get(i);
-      grandCompositeCurve.add(new double[] {Math.max(0.0, adjustedCascade), shiftedTemps.get(i + 1)});
+    if (stream.duty > 0.0 && stream.supplyTemperature == stream.targetTemperature) {
+      throw new IllegalArgumentException("Nonzero isothermal duty is not a sensible heat stream: " + stream.name);
     }
   }
 
@@ -471,22 +437,6 @@ public class PinchAnalyzer implements Serializable {
   }
 
   /**
-   * Helper to check if a double list contains a value within tolerance.
-   *
-   * @param list the list to search
-   * @param value the value to find
-   * @return true if found within 0.001
-   */
-  private boolean containsDouble(List<Double> list, double value) {
-    for (Double d : list) {
-      if (Math.abs(d - value) < 0.001) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /**
    * Gets the pinch temperature (shifted).
    *
    * @return pinch temperature in K
@@ -496,6 +446,15 @@ public class PinchAnalyzer implements Serializable {
       analyze();
     }
     return pinchTemperature;
+  }
+
+  /**
+   * Gets the shifted pinch temperature in Celsius (not the hot-side temperature).
+   *
+   * @return shifted pinch temperature in Celsius
+   */
+  public double getPinchTemperatureC() {
+    return getPinchTemperature() - 273.15;
   }
 
   /**
@@ -605,7 +564,8 @@ public class PinchAnalyzer implements Serializable {
   }
 
   /**
-   * Gets the energy recovery percentage relative to total heating/cooling duty.
+   * Gets the recovery fraction of the suggested greedy matches relative to total heating/cooling duty. This is not the
+   * maximum heat recovery target from the utility cascade.
    *
    * @return energy recovery as a fraction (0.0 to 1.0)
    */
@@ -640,6 +600,7 @@ public class PinchAnalyzer implements Serializable {
     result.put("analysisType", "Pinch Analysis (Heat Integration)");
     result.put("minApproachTemperature_K", minApproachTemperature);
     result.put("pinchTemperature_K", pinchTemperature);
+    result.put("pinchTemperatureBasis", "shifted");
     result.put("minHotUtilityDuty_kW", minHotUtilityDuty / 1000.0);
     result.put("minColdUtilityDuty_kW", minColdUtilityDuty / 1000.0);
     result.put("totalRecoverableEnergy_kW", getTotalRecoverableEnergy() / 1000.0);

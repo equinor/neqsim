@@ -251,6 +251,23 @@ class PhaseEnvelopeRunnerTest {
     assertTrue("error".equals(obj.get("status").getAsString()));
   }
 
+  /** A split into two liquids opens the bubble line of methane and n-decane. The critical point is still returned. */
+  @Test
+  void liquidLiquidSplitGivesPointsWithAWarning() {
+    JsonObject result = JsonParser
+        .parseString(PhaseEnvelopeRunner.run("{\"model\":\"SRK\",\"components\":{\"methane\":0.7,\"nC10\":0.3}}"))
+        .getAsJsonObject();
+
+    assertEquals("success", result.get("status").getAsString(), result::toString);
+    assertEquals("warning", result.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertTrue(result.getAsJsonArray("warnings").get(0).getAsString().contains("two liquids"));
+    assertTrue(result.getAsJsonObject("data").get("bubbleLineOpen").getAsBoolean());
+    JsonObject points = result.getAsJsonObject("criticalPoints");
+    assertEquals(548.17, points.getAsJsonObject("criticalPoint").get("temperature_K").getAsDouble(), 0.01);
+    assertEquals(166.47, points.getAsJsonObject("criticalPoint").get("pressure_bara").getAsDouble(), 0.01);
+    assertEquals(298.6, points.getAsJsonObject("cricondenbar").get("pressure_bara").getAsDouble(), 0.1);
+  }
+
   /** Hydrogen opens the bubble line: the points are returned with a warning. */
   @org.junit.jupiter.api.Test
   void hydrogenGivesPointsWithAWarning() {

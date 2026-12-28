@@ -3,7 +3,7 @@ name: neqsim-compressor-antisurge-recycle
 calculation_basis: "neqsim-java"
 version: "1.0.0"
 description: "Anti-surge recycle for centrifugal compressors in NeqSim: chart generation, AntiSurgeRecycleCalculator, dynamic AntiSurgeController, CompressorAntiSurgeApplication binding, MinimumSpeedRecycleControllerStructure split-range control, speed-solve convergence and recycle power/CO2 savings. USE WHEN: a task must protect a compressor from surge with a recycle loop, coordinate speed and recycle at minimum speed, or value avoided recycle."
-last_verified: "2026-12-25"
+last_verified: "2026-12-27"
 requires:
   python_packages: []
   java_packages:
@@ -541,6 +541,11 @@ and `MinimumFlowSpillTest` for the executed synthetic material and energy checks
 
 ## Validation Checklist
 
+- For a transient compressor that sets upstream flow, check the inverse map
+  result. `MAP_FLOW_SOLVER` rejects extrapolated flows on charts with
+  digitized bounds, invalid head or efficiency and a failed specific work
+  residual. Review the stream states and chart before retrying a rejected
+  step. Use `QUASI_STEADY` when upstream equipment sets flow.
 - The compressor has a chart with an active surge curve before the loop runs;
   if not, generate one and confirm `getSurgeCurve().isActive()` is true.
 - For steady-state recycle initialization, use `AntiSurgeRecycleCalculator` when

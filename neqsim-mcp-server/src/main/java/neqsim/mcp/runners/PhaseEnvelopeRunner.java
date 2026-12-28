@@ -231,8 +231,8 @@ public class PhaseEnvelopeRunner {
    */
   private static String describeOpenLine(PTPhaseEnvelopeMichelsen tracer, boolean hasBar) {
     return String.format(java.util.Locale.ROOT,
-        "Hydrogen, helium or neon makes the bubble line rise at low temperature, so the envelope does not close. The "
-            + "line was cut at %.1f °C. %s",
+        "The bubble line rises at low temperature, so the envelope does not close. This happens with hydrogen, helium "
+            + "or neon, and when the fluid splits into two liquids. The line was cut at %.1f °C. %s",
         tracer.getOpenBubbleLineTemperature() - 273.15,
         hasBar ? "The cricondenbar is the highest pressure before the line rises again."
             : "The pressure rises all the way from the critical point, so there is no cricondenbar.");

@@ -481,6 +481,7 @@ public class ProductionOptimizer {
     private final List<IterationRecord> iterationHistory;
     private SearchTermination searchTermination = SearchTermination.NOT_REPORTED;
     private boolean startValueReturned = false;
+    private Map<String, Double> finalSearchWidths = Collections.emptyMap();
 
     public OptimizationResult(double optimalRate, String rateUnit, Map<String, Double> decisionVariables,
         ProcessEquipmentInterface bottleneck, double bottleneckUtilization, List<UtilizationRecord> utilizationRecords,
@@ -562,9 +563,31 @@ public class ProductionOptimizer {
     }
 
     /**
-     * Gets the reason why the search stopped. Only {@link SearchMode#GRADIENT_DESCENT_SCORE} reports it.
+     * Stores the final search interval or simplex coordinate widths in engineering units.
      *
-     * @return termination reason, {@link SearchTermination#NOT_REPORTED} for the other search modes
+     * @param widths width by manipulated variable name
+     * @return this result
+     */
+    private OptimizationResult withFinalSearchWidths(Map<String, Double> widths) {
+      this.finalSearchWidths = Collections.unmodifiableMap(new LinkedHashMap<>(widths));
+      return this;
+    }
+
+    /**
+     * Gets the final bracket width for scalar interval searches or the coordinate spans of the final Nelder-Mead
+     * simplex. These describe search resolution, not a global optimality or feasibility bound. Swarm and gradient
+     * searches do not have such a bracket or simplex; results from them return an empty map.
+     *
+     * @return immutable map of widths, each in its manipulated variable's configured unit
+     */
+    public Map<String, Double> getFinalSearchWidths() {
+      return finalSearchWidths;
+    }
+
+    /**
+     * Gets the actual termination reason for the search, independently of the feasibility of the replayed point.
+     *
+     * @return termination reason, or {@link SearchTermination#NOT_REPORTED} for externally constructed results
      */
     public SearchTermination getSearchTermination() {
       return searchTermination;
@@ -2475,7 +2498,8 @@ public class ProductionOptimizer {
     }
     return toResult(verifiedPoint[0], selected.getRateUnit(), selected.getIterations(), verified, iterationHistory)
         .withSearchTermination(selected.getSearchTermination(),
-            selected.isStartValueReturned() && verifiedPoint == selectedPoint);
+            selected.isStartValueReturned() && verifiedPoint == selectedPoint)
+        .withFinalSearchWidths(selected.getFinalSearchWidths());
   }
 
   /**
@@ -3560,7 +3584,8 @@ public class ProductionOptimizer {
     ManipulatedVariable variable = variables.get(0);
     double low = variable.getLowerBound();
     double high = variable.getUpperBound();
-    OptimizationResult bestResult = null;
+    Evaluation bestEvaluation = null;
+    double bestRate = low;
     int iteration = 0;
     String unit = variable.getUnit() != null ? variable.getUnit() : config.rateUnit;
 
@@ -3571,7 +3596,7 @@ public class ProductionOptimizer {
     boolean lowerFeasible = isFeasible(lowerEvaluation);
     recordIteration(iterationHistory, low, unit, lowerEvaluation, lowerFeasible);
     if (lowerFeasible) {
-      bestResult = toResult(low, unit, iteration, lowerEvaluation, iterationHistory);
+      bestEvaluation = lowerEvaluation;
     }
 
     // A compressor can fail at both ends (surge below, power above). Until a point passes, probe successive
@@ -3579,7 +3604,7 @@ public class ProductionOptimizer {
     // right neighbour or the original upper bound. Count every probe against the normal iteration budget.
     if (!lowerFeasible && config.probeInteriorWindow) {
       double span = high - low;
-      for (int divisions = 2; divisions <= 16 && bestResult == null && iteration < config.maxIterations
+      for (int divisions = 2; divisions <= 16 && bestEvaluation == null && iteration < config.maxIterations
           && span / (divisions / 2.0) > config.tolerance; divisions *= 2) {
         double step = span / divisions;
         for (int index = 1; index < divisions && iteration < config.maxIterations; index += 2) {
@@ -3590,13 +3615,14 @@ public class ProductionOptimizer {
           recordIteration(iterationHistory, rate, unit, trial, feasible);
           iteration++;
           if (feasible) {
-            bestResult = toResult(rate, unit, iteration, trial, iterationHistory);
+            bestEvaluation = trial;
+            bestRate = rate;
             high = Math.min(variable.getUpperBound(), low + (index + 1) * step);
             low = rate;
             break;
           }
         }
-        if (bestResult == null) {
+        if (bestEvaluation == null) {
           // Preserve the original low-end bisection path for windows narrower than the scan spacing.
           high = low + step;
         }
@@ -3610,7 +3636,8 @@ public class ProductionOptimizer {
       boolean feasible = evaluation.utilizationWithinLimits() && evaluation.hardOk();
       recordIteration(iterationHistory, candidateValue, unit, evaluation, feasible);
       if (feasible) {
-        bestResult = toResult(candidateValue, unit, iteration, evaluation, iterationHistory);
+        bestEvaluation = evaluation;
+        bestRate = candidateValue;
         low = candidateValue;
       } else {
         high = candidateValue;
@@ -3618,14 +3645,16 @@ public class ProductionOptimizer {
       iteration++;
     }
 
-    if (bestResult == null) {
+    if (bestEvaluation == null) {
       Evaluation evaluation = evaluateCandidate(process, variables, config, objectives, constraints, new double[] {low},
           cache);
       recordIteration(iterationHistory, low, unit, evaluation,
           evaluation.utilizationWithinLimits() && evaluation.hardOk());
-      bestResult = toResult(low, unit, iteration, evaluation, iterationHistory);
+      bestEvaluation = evaluation;
+      bestRate = low;
     }
-    return bestResult;
+    return intervalSearchResult(SearchMode.BINARY_FEASIBILITY, variable, bestRate, unit, iteration, bestEvaluation,
+        iterationHistory, Math.abs(high - low), config.tolerance);
   }
 
   private OptimizationResult goldenSectionSearch(ProcessSystem process, List<ManipulatedVariable> variables,
@@ -3704,7 +3733,30 @@ public class ProductionOptimizer {
       bestEval = feasibilityScore(evalC) > feasibilityScore(evalD) ? evalC : evalD;
       bestRate = feasibilityScore(evalC) > feasibilityScore(evalD) ? c : d;
     }
-    return toResult(bestRate, unit, iteration, bestEval, iterationHistory);
+    return intervalSearchResult(SearchMode.GOLDEN_SECTION_SCORE, variable, bestRate, unit, iteration, bestEval,
+        iterationHistory, Math.abs(high - low), config.tolerance);
+  }
+
+  /**
+   * Records the actual interval stopping criterion, rather than inferring it from the selected candidate.
+   */
+  private OptimizationResult intervalSearchResult(SearchMode mode, ManipulatedVariable variable, double bestRate,
+      String unit, int iteration, Evaluation evaluation, List<IterationRecord> history, double width,
+      double tolerance) {
+    SearchTermination termination = width <= tolerance
+        ? (isFeasible(evaluation) ? SearchTermination.CONVERGED : SearchTermination.NO_FEASIBLE_POINT)
+        : SearchTermination.ITERATION_LIMIT;
+    return reportTermination(mode, toResult(bestRate, unit, iteration, evaluation, history), termination)
+        .withFinalSearchWidths(Collections.singletonMap(variable.getName(), width));
+  }
+
+  /** Records nonconverged search stops without altering the selected point or performing more evaluations. */
+  private OptimizationResult reportTermination(SearchMode mode, OptimizationResult result,
+      SearchTermination termination) {
+    if (termination != SearchTermination.CONVERGED) {
+      logger.warn("{}: {}", mode, termination.getDescription());
+    }
+    return result.withSearchTermination(termination, false);
   }
 
   private OptimizationResult nelderMeadSearch(ProcessSystem process, List<ManipulatedVariable> variables,
@@ -3775,7 +3827,21 @@ public class ProductionOptimizer {
     }
 
     sortSimplexByScore(simplex, evaluations);
-    return toResult(simplex[0][0], unit, iteration, evaluations[0], iterationHistory);
+    // This implementation has no early convergence test. Small final coordinate spans are evidence, not proof
+    // that the algorithm stopped on a convergence criterion.
+    Map<String, Double> widths = new LinkedHashMap<>();
+    for (int j = 0; j < dim; j++) {
+      double min = simplex[0][j];
+      double max = min;
+      for (int i = 1; i < simplexSize; i++) {
+        min = Math.min(min, simplex[i][j]);
+        max = Math.max(max, simplex[i][j]);
+      }
+      widths.put(variables.get(j).getName(), max - min);
+    }
+    return reportTermination(SearchMode.NELDER_MEAD_SCORE,
+        toResult(simplex[0][0], unit, iteration, evaluations[0], iterationHistory), SearchTermination.ITERATION_LIMIT)
+        .withFinalSearchWidths(widths);
   }
 
   private OptimizationResult particleSwarmSearch(ProcessSystem process, List<ManipulatedVariable> variables,
@@ -3877,7 +3943,10 @@ public class ProductionOptimizer {
           cache);
     }
 
-    return toResult(globalBestPosition[0], unit, iteration, globalBestEvaluation, iterationHistory);
+    SearchTermination termination = iteration >= config.maxIterations ? SearchTermination.ITERATION_LIMIT
+        : SearchTermination.STAGNATED;
+    return reportTermination(SearchMode.PARTICLE_SWARM_SCORE,
+        toResult(globalBestPosition[0], unit, iteration, globalBestEvaluation, iterationHistory), termination);
   }
 
   /**

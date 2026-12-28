@@ -98,12 +98,18 @@ can still contain valid points: inspect its segments and `isEnvelopeClosed()`
 before treating it as a complete boundary. This method counts finite points,
 not segment separators, and is not proof that two restarted branches meet.
 
-**Hydrogen, helium and neon.** With one of these gases the bubble line turns up at low temperature and does not
+**Open bubble line.** With hydrogen, helium or neon the bubble line turns up at low temperature and does not
 close. That is not an error: the trace is cut when the rising line passes 100 K
 (`PTPhaseEnvelopeMichelsen.setMinOpenLineTemperature`) or the pressure limit, `isBubbleLineOpen()` is true,
 `isEnvelopeClosed()` is false, and `getOpenBubbleLineTemperature()` tells where it was cut. The cricondentherm is
 complete. The cricondenbar is the highest pressure before the line turns up, so there are two phases above it at low
 temperature. It is `NaN` when the line rises all the way from the critical point, for example with 20 % hydrogen.
+
+The same happens in fluids that split into two liquids at low temperature, such as 70 % methane with 30 % n-decane, or a
+hydrocarbon liquid with much nitrogen. The line is then followed to the pressure limit, which must be at least twice
+the highest dew point pressure. The rising part is a boundary between two liquids. It can lie inside another two-phase
+region, so confirm a point on it with a flash with `setMultiPhaseCheck(true)`. A line that reaches the pressure limit on
+the dew side, before a critical point, still throws.
 
 The opposite-side restart is traced independently: its temperature can exceed
 the last temperature on the failed branch without indicating that the branches

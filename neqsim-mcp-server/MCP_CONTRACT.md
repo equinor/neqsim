@@ -390,6 +390,7 @@ codes where a machine-readable code is available:
 | `NEAR_CRITICAL` | CAUTION | Operating within 10% of critical point |
 | `COLUMN_PRODUCTS_ESTIMATED` | ERROR | A distillation column did not converge and its products are an estimate. The quality gate is `failed` |
 | `UNIT_NOT_SOLVED` | WARNING | Another unit in the process did not converge. The quality gate is `warning` |
+| `EMPTY_FEED` | WARNING | A feed stream has no flow although other units carry flow. Given with an unsolved unit or an open mass balance, as the likely cause. Does not change the quality gate |
 | `CONVERGENCE_WARNING` | WARNING | Converged but residual above typical threshold |
 | `COMPOSITION_NORMALIZED` | INFO | Input composition did not sum to 1.0; was normalized |
 | `HYDRATE_APPROXIMATE` | INFO | Hydrate model is correlative, not rigorous |
@@ -1043,3 +1044,15 @@ a bracketed onset, a fluid without wax formers, and a failed flash search.
 `warmBoundary` and `coldBoundary` retain raw wax mass fractions. The onset is
 unavailable outside a valid bracket. Calibration and profile margins still
 require a numeric onset.
+
+
+## Parametric study status and unread outputs
+
+The cases decide the status of `runParametricStudy`. `status` is `error` only when no case converged
+(`NO_CASE_CONVERGED`) or when no requested output has a value in any converged case (`OUTPUT_NOT_READABLE`).
+Failed cases and single outputs without a value give `status: success` with the quality gate `warning`.
+
+`cases[].outputs` holds only requested addresses with a value. `cases[].outputErrors` maps the other addresses to the
+reason, and replaces the former `<address>_error` keys inside `outputs`. `unreadOutputs` lists each such address once
+with `reason`, `casesWithoutValue`, `closestAddresses` and `unitAddresses`. These fields are absent when every output
+was read. A swept value outside the physical limits of `runProcessLoop` fails its own case.

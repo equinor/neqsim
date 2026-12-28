@@ -157,6 +157,18 @@ For example, 150 m³/h of liquid with a density of 667 kg/m³ corresponds to abo
 Check both rates after `run()`. Standard gas volume (`Sm3/hr`) and ideal standard liquid volume
 (`idSm3/hr`) have different reference conditions. This TP conversion applies to the stream API.
 
+### Rates and pressures that a stream refuses
+
+`setFlowRate` throws an `IllegalArgumentException` for a rate that is negative or not finite, in every unit. The
+message names the stream, the value and the unit. `setPressure` does the same for a negative absolute pressure. A
+negative gauge pressure, such as -0.5 barg, is a vacuum and is allowed. The earlier value is kept. Until this check was
+added, a negative rate became zero without a message, and the units downstream reported 0 kW.
+
+A stream can not flow backwards. Where a calculation steps below zero, the stream is closed instead: a flow controller
+on a stream, a `SetPoint` (with a log warning), a `MultiVariableAdjuster`, a flow transmitter that writes a field
+value, and a `WellFlow` with a flowing pressure above the reservoir pressure. `SystemInterface.setTotalFlowRate`
+also uses zero for a negative rate and writes a log warning, because solvers call it.
+
 ### Zero throughput and restart
 
 For a fluid with an initialized phase state, `setFlowRate(0.0, unit)` clears the

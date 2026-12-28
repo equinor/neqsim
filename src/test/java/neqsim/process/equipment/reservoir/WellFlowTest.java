@@ -2,6 +2,10 @@ package neqsim.process.equipment.reservoir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.Arrays;
+import java.util.List;
+import java.util.function.Consumer;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.Test;
@@ -325,5 +329,30 @@ public class WellFlowTest {
     assertEquals(well.getLayer(0).getReservoirPressure("bara"), zone.getPressure("bara"), 1.0e-12);
     assertThrows(IllegalArgumentException.class, () -> well.getLayer(0).setReservoirPressure(Double.NaN, "bara"));
     assertThrows(IllegalArgumentException.class, () -> well.getLayer(0).setReservoirPressure(0.0, "bara"));
+  }
+
+  /** A well does not flow when the flowing pressure is above the reservoir pressure. */
+  @Test
+  void flowingPressureAboveReservoirPressureGivesNoFlow() {
+    neqsim.thermo.system.SystemInterface fluid = new neqsim.thermo.system.SystemSrkEos(320.0, 100.0);
+    fluid.addComponent("methane", 1.0);
+    fluid.setMixingRule("classic");
+    StreamInterface source = new neqsim.process.equipment.stream.Stream("reservoir", fluid);
+    source.setFlowRate(0.1, "MSm3/day");
+    source.run();
+    List<Consumer<WellFlow>> inflowModels = Arrays.asList(well -> well.setWellProductionIndex(1.0e-4),
+        well -> well.setVogelParameters(0.1, 60.0, 100.0), well -> well.setFetkovichParameters(1.0e-4, 0.8, 100.0));
+    for (int model = 0; model < inflowModels.size(); model++) {
+      WellFlow well = new WellFlow("producer");
+      well.setInletStream(source);
+      inflowModels.get(model).accept(well);
+      well.solveFlowFromOutletPressure(true);
+      well.setOutletPressure(60.0, "bara");
+      well.run();
+      assertTrue(well.getOutletStream().getFlowRate("MSm3/day") > 0.0, "model " + model);
+      well.setOutletPressure(120.0, "bara");
+      well.run();
+      assertEquals(0.0, well.getOutletStream().getFlowRate("MSm3/day"), 0.0, "model " + model);
+    }
   }
 }

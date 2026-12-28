@@ -273,7 +273,7 @@ public class NeqSimTools {
    * @return screened points and feasibility
    */
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
-  @Tool(description = "Evaluate a canonical single-area process model with constraints [{path: unit name, outletIndex, method, min and/or max as numbers, optional unit such as kPa}]. Limits are in the given unit, otherwise in the unit of the method. Use readOnly: true instead of a limit to only read a value. Unknown fields are refused. Methods TVP37_8Bara, VPCR4_37_8Bara, CCT_C, CCB_bara, CO2_molPct, ISO6976_WI_MJ_m3_0_15, HCdew_C and waterDew_C. Dew points require pressureBara. Published limits can be selected with specification: {set: easeeGasH or northDakotaCrude, path: unit name}. The reply has onSpec and specificationTable with pass, fail or not calculated for each limit. onSpec is left out when no limit is broken but one could not be calculated. status is error only when the process or every limit could not be calculated. Bounded screening only: this does not validate model or property accuracy, contractual specifications, safe operating limits, plant authority, or accountable engineering approval.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "checkProductSpecs", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true))
+  @Tool(description = "Evaluate a canonical single-area process model with constraints [{path: unit name, outletIndex, method, min and/or max as numbers, optional unit such as kPa}]. Limits are in the given unit, otherwise in the unit of the method. Use readOnly: true instead of a limit to only read a value. Unknown fields are refused. Methods TVP37_8Bara, VPCR4_37_8Bara, CCT_C, CCB_bara, CO2_molPct, ISO6976_WI_MJ_m3_0_15, HCdew_C and waterDew_C. Dew points require pressureBara. Published limits can be selected with specification: {set: easeeGasH or northDakotaCrude, path: unit name}. The reply has onSpec and specificationTable with pass, fail, screening only or not calculated for each limit. TVP37_8Bara and VPCR4_37_8Bara use the selected whole stream composition (VPCR4 is not ASTM D6377). The source phase count and sample basis are reported; with gas present the pressure is screening only, not a liquid-product specification check. onSpec is left out when no limit is broken but one could not be checked. status is error only when the process or every limit could not be calculated. Bounded screening only: this does not validate model or property accuracy, contractual specifications, safe operating limits, plant authority, or accountable engineering approval.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "checkProductSpecs", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true))
   public String checkProductSpecs(
       @ToolArg(description = "JSON object containing model and study parameters") String studyJson) {
     String blocked = enforceToolAccess("checkProductSpecs");
@@ -1060,7 +1060,8 @@ public class NeqSimTools {
       @ToolArg(description = "JSON specification with: 'baseProcess' (standard process JSON), "
           + "'sweeps' (array of sweep definitions with 'address', 'unit', and either "
           + "'values' array or 'from'/'to'/'steps' range), 'outputs' (array of {address, unit} "
-          + "to extract from each case), and optional 'mode' ('one_at_a_time' or "
+          + "to extract from each case, e.g. 'Compressor.power' or 'Compressor.outletTemperature'; listUnitVariables "
+          + "gives the names, and an unknown one gives a warning), and optional 'mode' ('one_at_a_time' or "
           + "'full_factorial', default one_at_a_time). For capacity studies set baseProcess.autoSizing.enabled=true: "
           + "equipment is sized at the base case, held through the sweep, and each case reports utilization and the "
           + "bottleneck. Optional 'includeUtilization' reports the same for supplied dimensions.") String studyJson) {
@@ -1138,6 +1139,11 @@ public class NeqSimTools {
       + "or ordered profilePoints with km, pressure_bara and temperature_C. Include water and any "
       + "inhibitor in components on the same mole basis. Do not use analysisConfig for this map. "
       + "Verify the returned feed, model and mixingRule before comparing margins. "
+      + "For hydrateDose supply inhibitor (MEG, methanol or ethanol), waterBasis=freeWater, pressure_bara, "
+      + "temperature_C, requiredMargin_C, waterKgPerHour (total feed water) and maxKgPerKgWater "
+      + "(total pure inhibitor, initial plus added, greater than 0 and at most 2 kg/kg total water). "
+      + "Include wet feed and any existing selected inhibitor in components. The reported injection is additional "
+      + "pure inhibitor; aqueous concentration and partition are total inhibitor. "
       + "For waxAppearance, temperatureRange is an object with startC, endC and optional stepC. "
       + "A range without a bracket can return partial results with waxOnsetStatus and boundary wax fractions. "
       + "CO2Corrosion needs flowVelocity_m_s, erosion needs mixtureVelocity_m_s, and asphalteneStability needs SARA "

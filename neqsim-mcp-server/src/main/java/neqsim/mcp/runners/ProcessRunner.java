@@ -442,6 +442,12 @@ public class ProcessRunner {
         validationIssues.add(issue.toJson());
         provenance.addLimitation(issue.message);
       }
+      if (!unsolved.isEmpty() || !process.getFailedMassBalance().isEmpty()) {
+        for (Validator.Issue issue : Validator.emptyFeedIssues(process)) {
+          validationIssues.add(issue.toJson());
+          addWarning.accept(issue.code + ": " + issue.message);
+        }
+      }
       if (request.has("reliefCases")) {
         simObj.add("reliefCases", processReliefCases(request, process, null));
         copyReliefWarnings(simObj);
@@ -545,7 +551,7 @@ public class ProcessRunner {
       }
     }
     if (balanceFailed) {
-      summary = "One or more units failed the configured mass-balance threshold";
+      summary = "One or more units failed the configured mass-balance threshold" + describeEmptyFeeds(validationIssues);
       validation = ApiEnvelope.validationStatus(false, "massBalance", summary);
       validation.add("issues", validationIssues != null ? validationIssues : new JsonArray());
     }
@@ -562,6 +568,25 @@ public class ProcessRunner {
     String verdict = failed ? "failed" : unitsUnsolved || solvedIssue != null ? "warning" : "passed";
     ApiEnvelope.applyStandardFields(simObj, "runProcess", provenance, validation,
         ApiEnvelope.qualityGate(verdict, summary, true));
+  }
+
+  /**
+   * Adds the feeds without flow to the summary of an open mass balance, because they are the likely cause.
+   *
+   * @param validationIssues all issues of the response, or {@code null}
+   * @return text to append, empty when every feed has flow
+   */
+  private static String describeEmptyFeeds(JsonArray validationIssues) {
+    StringBuilder text = new StringBuilder();
+    if (validationIssues != null) {
+      for (JsonElement element : validationIssues) {
+        JsonObject issue = element.getAsJsonObject();
+        if (issue.has("code") && ProcessValidator.EMPTY_FEED.equals(issue.get("code").getAsString())) {
+          text.append(". ").append(issue.get("message").getAsString());
+        }
+      }
+    }
+    return text.toString();
   }
 
   /**

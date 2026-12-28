@@ -6414,6 +6414,9 @@ public abstract class SystemThermo implements SystemInterface {
    */
   @Override
   public void setTotalFlowRate(double flowRate, String flowunit) {
+    if (flowRate < 0.0) {
+      logger.warn("Negative flow rate {} {} is set to zero", flowRate, flowunit);
+    }
     AqueousTracerState previousTracers = aqueousTracerState;
     if (previousTracers == null) {
       setCarrierFlowRate(flowRate, flowunit);
@@ -6535,10 +6538,8 @@ public abstract class SystemThermo implements SystemInterface {
   @Override
   public void setTotalNumberOfMoles(double totalNumberOfMoles) {
     if (totalNumberOfMoles < 0) {
-      /*
-       * throw new RuntimeException(new neqsim.util.exception.InvalidInputException(this, "setTotalNumberOfMoles",
-       * "totalNumberOfMoles", "can not be less than 0."));
-       */
+      // Solvers can step below zero, so the amount is limited here. The input is refused in Stream.setFlowRate.
+      logger.warn("Negative total number of moles {} is set to zero", totalNumberOfMoles);
       totalNumberOfMoles = 0;
     }
     if (aqueousTracerState != null) {
