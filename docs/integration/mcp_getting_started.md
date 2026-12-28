@@ -233,6 +233,33 @@ mass balances and estimated column products:
 | `runParametricStudy` | `valid: false` with `invalidReason`, left out of `outputSummary` and `capacityLimit`, counted in `invalidCases`. The gate is `warning`, or `failed` when no case can be used |
 | `setSimulationVariable` | Same quality gate as `runProcess`. `status` is `success`, because the variable was written |
 
+#### Addresses and status of a parametric study
+
+`runParametricStudy` uses addresses of the form `unit.property`, or `unit.port.property` for a connected stream.
+`listUnitVariables` lists the variables of a unit. Common ones are:
+
+| Unit | Sweep (input) | Output |
+|------|---------------|--------|
+| Stream | `flowRate`, `temperature`, `pressure` | the same |
+| Compressor | `outletPressure`, `isentropicEfficiency`, `polytropicEfficiency` | `power`, `outletTemperature`, `polytropicHead` |
+| Cooler, heater | `outletTemperature` | `duty`, `outletTemperature` |
+| Separator | | `gasOutStream.flowRate`, `liquidOutStream.flowRate` |
+
+An address uses `outletPressure` and `outletTemperature`, also where process JSON accepts `outPressure` and
+`outTemperature`.
+
+The cases decide the status:
+
+| Result | `status` | Quality gate |
+|--------|----------|--------------|
+| All cases converged and all outputs were read | `success` | `passed` |
+| Some cases failed, or an output could not be read | `success` | `warning`, with the reason in `warnings` |
+| No case converged (`NO_CASE_CONVERGED`), or no requested output had a value (`OUTPUT_NOT_READABLE`) | `error` | `failed` |
+
+`outputs` of a case holds only addresses with a value. The others are in `outputErrors` of the case. `unreadOutputs`
+lists each of them once, with similar addresses in `closestAddresses` and all addresses of the unit in `unitAddresses`.
+A swept value outside the physical limits, such as a negative flow or an efficiency of 1.2, fails only its own case.
+
 ### Pattern 6: Reuse One Model Across a Conversation
 
 > "Here's my separation train. What's the gas rate? ... Now raise the separator

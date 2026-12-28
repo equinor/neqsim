@@ -1498,4 +1498,20 @@ class JsonProcessBuilderTest {
     assertFalse(fluid.doMultiPhaseCheck());
     assertEquals(1, result.getWarnings().stream().filter(w -> w.contains("multiPhaseCheck off")).count());
   }
+
+  /** A negative stream rate is refused in all three notations, and a closed line with zero rate still runs. */
+  @Test
+  void negativeStreamRateIsRefused() {
+    String model = "{'fluid':{'model':'SRK','temperature':298.15,'pressure':20.0,'mixingRule':'classic',"
+        + "'components':{'methane':1.0}},'process':[{'type':'Stream','name':'feed','properties':{'flowRate':RATE}},"
+        + "{'type':'Compressor','name':'K','inlet':'feed','properties':{'outletPressure':[60.0,'bara']}}]}";
+    for (String rate : new String[] {"-1000.0", "[-1000.0,'kg/hr']", "{'value':-1000.0,'unit':'kg/hr'}"}) {
+      SimulationResult refused = ProcessSystem.fromJsonAndRun(model.replace("RATE", rate).replace('\'', '"'));
+      assertTrue(refused.isError(), rate);
+      assertEquals("NEGATIVE_FLOW_RATE", refused.getErrors().get(0).getCode(), rate);
+      assertEquals("feed", refused.getErrors().get(0).getUnit(), rate);
+    }
+    SimulationResult closed = ProcessSystem.fromJsonAndRun(model.replace("RATE", "[0.0,'kg/hr']").replace('\'', '"'));
+    assertFalse(closed.isError(), String.valueOf(closed.getErrors()));
+  }
 }

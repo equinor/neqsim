@@ -236,6 +236,8 @@ Properties are applied via reflection using setter methods. Two formats are supp
 `Expander` stops the build with the error `INVALID_EFFICIENCY`. A `Pump` with more than 1 vol% gas at the inlet runs,
 but gives a warning.
 
+**Flow rate** of a `Stream` is zero or positive. A negative value stops the build with the error `NEGATIVE_FLOW_RATE`.
+
 **Pump suction:** a `Pump` on liquid at its boiling point, such as the liquid from a separator, gives a note, because
 the height of the vessel is not in the model. Give `suctionLiquidHeight` (m), `suctionLinePressureDrop` (bar) and
 `checkNPSH: true` to check it. Too little suction head then gives a warning with the available and the required value,
