@@ -4384,8 +4384,8 @@ public final class ProfessionalPidDiagramRenderer {
       text(25, 55, "ISO 15519 / ISO 10628 basis | A1 | solid: material / sensing | dashed: control | NOT TO SCALE", 3,
           null);
       if ("pid".equals(kind) && project.getPidSizingSchedule() != null) {
-        text(490, 55, "MODEL = size in the model   |   PREL. = preliminary size   |   HOLD = project input required",
-            3, null);
+        text(490, 55, "MODEL = size in the model   |   PREL. = preliminary size   |   HOLD = project input required", 3,
+            null);
       }
       isoFrame();
       titleBlock(id, title, number, kind);
