@@ -578,6 +578,7 @@ public class AbsorberMechanicalDesign extends SeparatorMechanicalDesign {
       Separator tower = (Separator) getProcessEquipment();
       tower.setInternalDiameter(getInnerDiameter());
       tower.setSeparatorLength(getTantanLength());
+      tower.setGeometrySpecified(false, false);
       tower.setOrientation("vertical");
     }
   }

@@ -784,8 +784,12 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
     // Geometry is stored in MechanicalDesign; Separator delegates to us.
     // We still call setInternalDiameter/setSeparatorLength to trigger side effects
     // (liquidLevel update, holdup volume recalculation).
+    // The setters also mark a size as given by the user, so keep the origin it had before.
+    boolean diameterSpecified = separator.isInternalDiameterSpecified();
+    boolean lengthSpecified = separator.isSeparatorLengthSpecified();
     separator.setInternalDiameter(innerDiameter);
     separator.setSeparatorLength(tantanLength);
+    separator.setGeometrySpecified(diameterSpecified, lengthSpecified);
     // Preserve existing provenance when calcDesign already synchronized the rating.
     if (separator.getDesignGasLoadFactor() != gasLoadFactor) {
       separator.setDesignGasLoadFactor(gasLoadFactor);
@@ -1306,6 +1310,46 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
   }
 
   /**
+   * Sets the vessel internal diameter and records it as given by the user when it changes an existing vessel. Sizing
+   * calculations write the diameter field first and then set the same value, so they are not recorded.
+   *
+   * @param innerDiameter internal diameter in m
+   */
+  @Override
+  public void setInnerDiameter(double innerDiameter) {
+    double previousDiameter = this.innerDiameter;
+    super.setInnerDiameter(innerDiameter);
+    Separator separator = operatingSeparator();
+    if (separator != null && isNewSize(previousDiameter, innerDiameter)) {
+      separator.setGeometrySpecified(true, separator.isSeparatorLengthSpecified());
+    }
+  }
+
+  /**
+   * Finds the separator that operates with the dimensions of this design.
+   *
+   * @return the separator, or null when this design does not hold its geometry
+   */
+  private Separator operatingSeparator() {
+    if (getProcessEquipment() instanceof Separator) {
+      Separator separator = (Separator) getProcessEquipment();
+      return separator.getMechanicalDesign() == this ? separator : null;
+    }
+    return null;
+  }
+
+  /**
+   * Tells a new size from the first value of a new design, which is a default or is copied from an earlier design.
+   *
+   * @param previous dimension before the change in m, zero in a new design
+   * @param current dimension after the change in m
+   * @return true when an existing dimension was changed
+   */
+  private static boolean isNewSize(double previous, double current) {
+    return previous > 0.0 && previous != current;
+  }
+
+  /**
    * Sets the tan-tan length and moves the effective lengths with it, so that retention times and other length-based
    * results follow a changed vessel length. The liquid section keeps its unused end length (inlet device and weir), and
    * the gas section keeps its fraction of the vessel length. Effective lengths set after this call are used as given.
@@ -1316,6 +1360,10 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
   public void setTantanLength(double length) {
     double oldLength = getTantanLength();
     super.setTantanLength(length);
+    Separator separator = operatingSeparator();
+    if (separator != null && isNewSize(oldLength, length)) {
+      separator.setGeometrySpecified(separator.isInternalDiameterSpecified(), true);
+    }
     if (oldLength > 0.0 && length > 0.0 && length != oldLength) {
       // Zero means "not set": the getters then derive the value from the tan-tan length.
       if (effectiveLengthLiquid > 0.0) {

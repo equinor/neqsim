@@ -259,6 +259,9 @@ public final class ProfessionalPidDiagramRenderer {
     for (Map.Entry<String, String> entry : sizing.getEquipmentHolds().entrySet()) {
       hold("EQUIPMENT_SIZING", entry.getKey(), "Mechanical design", entry.getValue());
     }
+    for (Map.Entry<String, String> entry : sizing.getEquipmentWarnings().entrySet()) {
+      hold("EQUIPMENT_SIZE_CHECK", entry.getKey(), "Mechanical design", entry.getValue());
+    }
     List<List<ProcessEquipmentInterface>> materialPages = planReliefPaths();
     for (List<ProcessEquipmentInterface> path : materialPages) {
       for (ProcessEquipmentInterface member : path) {
@@ -4381,7 +4384,8 @@ public final class ProfessionalPidDiagramRenderer {
       text(25, 55, "ISO 15519 / ISO 10628 basis | A1 | solid: material / sensing | dashed: control | NOT TO SCALE", 3,
           null);
       if ("pid".equals(kind) && project.getPidSizingSchedule() != null) {
-        text(490, 55, "PREL. = preliminary size   |   HOLD = project input required", 3, null);
+        text(490, 55, "MODEL = size in the model   |   PREL. = preliminary size   |   HOLD = project input required",
+            3, null);
       }
       isoFrame();
       titleBlock(id, title, number, kind);

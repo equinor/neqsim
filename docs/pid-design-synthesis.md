@@ -78,6 +78,17 @@ from the applicable relief case. Missing piping classes and unavailable dimensio
 Review the design flow envelope, pressure loss, minimum velocity, mechanical wall, vibration
 and project piping class before accepting a proposed size.
 
+A separator whose diameter and length are given in the process model is drawn with those dimensions, because the
+simulation uses them. The callout starts with `MODEL` and ends with the calculated size as a check, for example
+`MODEL  ID 2400 mm / T/T 12000 mm (CALC. ID 1728 / T/T 8642 mm)`. A difference above 1 % is listed as
+`EQUIPMENT_SIZE_CHECK` in `pid-drawing-content-report.json`, under `equipmentWarnings` in `pid-sizing.json`, and in
+the DEXPI equipment description. When only one dimension is given, the other one is calculated, carries `PREL.` and is
+reported, since the simulation then uses the default. Without given dimensions the calculated size carries `PREL.`
+
+A size counts as given when it was set on the separator or on its mechanical design and is still in use.
+`getMechanicalDesign().calcDesign()` sizes the vessel and replaces its dimensions, also given ones, so a later
+drawing marks them `PREL.` Use `calcDesignForSpecifiedGeometry()` to rate the vessel with the dimensions it has.
+
 Mechanical calculations run on detached design objects, preserving the source process geometry.
 Each export uses the current solved case. Omitting the schedule retains controlled-only line sizing.
 Explicitly pinned legacy drawing layouts retain their existing annotation profile.

@@ -250,8 +250,12 @@ public class GasScrubberMechanicalDesign extends SeparatorMechanicalDesign {
   /** {@inheritDoc} */
   @Override
   public void setDesign() {
-    ((SeparatorInterface) getProcessEquipment()).setInternalDiameter(innerDiameter);
-    ((Separator) getProcessEquipment()).setSeparatorLength(tantanLength);
+    Separator scrubber = (Separator) getProcessEquipment();
+    boolean diameterSpecified = scrubber.isInternalDiameterSpecified();
+    boolean lengthSpecified = scrubber.isSeparatorLengthSpecified();
+    scrubber.setInternalDiameter(innerDiameter);
+    scrubber.setSeparatorLength(tantanLength);
+    scrubber.setGeometrySpecified(diameterSpecified, lengthSpecified);
   }
 
   // ============================================================================

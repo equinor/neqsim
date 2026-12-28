@@ -1,9 +1,13 @@
 package neqsim.process.engineering.pid;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.OptionalDouble;
 import java.util.Set;
@@ -28,6 +32,12 @@ import neqsim.process.processmodel.dexpi.DexpiStream;
 
 /**
  * Drawing and exchange values for one engineering case. Only the mechanical-design copy is sized.
+ *
+ * <p>
+ * A vessel size given in the process model is the size of the drawing, because the simulation uses it. The calculated
+ * size is then a check, and a difference is reported. Without a given size the calculated one is a preliminary
+ * proposal.
+ * </p>
  *
  * @author NeqSim development team
  * @version 1.0
@@ -71,7 +81,13 @@ public final class PidSizing {
     }
   }
 
+  /** Relative difference between the given and the calculated vessel size that is reported. */
+  private static final double SIZE_DIFFERENCE_TOLERANCE = 0.01;
+
   private final Map<String, Map<Dimension, Double>> equipment = new LinkedHashMap<>();
+  private final Map<String, Set<Dimension>> modelDimensions = new LinkedHashMap<>();
+  private final Map<String, Map<Dimension, Double>> calculatedChecks = new LinkedHashMap<>();
+  private final Map<String, String> equipmentWarnings = new LinkedHashMap<>();
   private final Map<String, String> nominal = new LinkedHashMap<>();
   private final Map<String, String> pipingClass = new LinkedHashMap<>();
   private final Map<String, String> calculatedSchedule = new LinkedHashMap<>();
@@ -205,6 +221,94 @@ public final class PidSizing {
    * @param unit source equipment; design and its owner are copied before calculation
    */
   private void sizeEquipment(ProcessEquipmentInterface unit) {
+    calculateEquipment(unit);
+    if (unit instanceof Separator) {
+      useModelDimensions((Separator) unit);
+    }
+  }
+
+  /**
+   * Replaces calculated vessel dimensions by the ones given in the process model and keeps the calculated ones as a
+   * check. A dimension that was not given keeps its calculated value. When the check cannot be calculated, a completely
+   * given size is still shown, since it does not depend on the calculation.
+   *
+   * @param vessel source separator, which is only read
+   */
+  private void useModelDimensions(Separator vessel) {
+    Map<Dimension, Double> given = new LinkedHashMap<>();
+    if (vessel.isInternalDiameterSpecified()) {
+      given.put(Dimension.INSIDE_DIAMETER, vessel.getInternalDiameter() * 1000);
+    }
+    if (vessel.isSeparatorLengthSpecified()) {
+      given.put(Dimension.TANGENT_LENGTH, vessel.getSeparatorLength() * 1000);
+    }
+    String tag = vessel.getName();
+    Map<Dimension, Double> calculated = dimensions(tag);
+    if (given.isEmpty() || (calculated.isEmpty() && given.size() < 2)) {
+      return;
+    }
+    // Diameter first and length second, also when only the length was given.
+    Map<Dimension, Double> shown = new LinkedHashMap<>(calculated);
+    shown.putAll(given);
+    equipment.put(tag, Collections.unmodifiableMap(shown));
+    modelDimensions.put(tag, Collections.unmodifiableSet(new LinkedHashSet<>(given.keySet())));
+    if (calculated.isEmpty()) {
+      equipmentWarnings.put(tag, "The size given in the model is not checked: " + equipmentHolds.remove(tag));
+      return;
+    }
+    calculatedChecks.put(tag, calculated);
+    String warning = compareWithCalculated(vessel, given, calculated);
+    if (!warning.isEmpty()) {
+      equipmentWarnings.put(tag, warning);
+    }
+  }
+
+  /**
+   * Describes where the vessel of the model and the calculated vessel are not the same.
+   *
+   * @param vessel source separator
+   * @param given dimensions given in the model in mm
+   * @param calculated dimensions calculated for the solved case in mm
+   * @return readable differences, empty when the sizes agree
+   */
+  private static String compareWithCalculated(Separator vessel, Map<Dimension, Double> given,
+      Map<Dimension, Double> calculated) {
+    List<String> differences = new ArrayList<>();
+    for (Map.Entry<Dimension, Double> entry : calculated.entrySet()) {
+      Dimension dimension = entry.getKey();
+      double check = entry.getValue();
+      if (given.containsKey(dimension)) {
+        double model = given.get(dimension);
+        if (Math.abs(model - check) > SIZE_DIFFERENCE_TOLERANCE * check) {
+          differences.add(dimension.label + " is " + rounded(model) + " mm in the model and " + rounded(check)
+              + " mm calculated for the simulated operating point.");
+        }
+      } else {
+        double simulated = 1000
+            * (dimension == Dimension.INSIDE_DIAMETER ? vessel.getInternalDiameter() : vessel.getSeparatorLength());
+        differences.add(dimension.label + " is not given in the model. The drawing shows the calculated "
+            + rounded(check) + " mm, the simulation uses " + rounded(simulated) + " mm.");
+      }
+    }
+    return String.join(" ", differences);
+  }
+
+  /**
+   * Formats a dimension for people.
+   *
+   * @param value finite value
+   * @return value with four significant digits
+   */
+  private static String rounded(double value) {
+    return BigDecimal.valueOf(value).round(new MathContext(4)).stripTrailingZeros().toPlainString();
+  }
+
+  /**
+   * Calculates equipment dimensions on a copy, or records why that is not possible.
+   *
+   * @param unit source equipment
+   */
+  private void calculateEquipment(ProcessEquipmentInterface unit) {
     if (!(unit instanceof Separator || unit instanceof HeatExchanger || unit instanceof Pump
         || unit instanceof Compressor)) {
       return;
@@ -293,17 +397,53 @@ public final class PidSizing {
 
   /**
    * @param tag equipment tag
-   * @return compact preliminary drawing callout
+   * @return dimensions that were given in the process model; the others are calculated
+   */
+  public Set<Dimension> modelDimensions(String tag) {
+    return modelDimensions.getOrDefault(tag, Collections.emptySet());
+  }
+
+  /**
+   * @param tag equipment tag
+   * @return calculated check of a size given in the model, empty when nothing was given or the check failed
+   */
+  public Map<Dimension, Double> calculatedCheck(String tag) {
+    return calculatedChecks.getOrDefault(tag, Collections.emptyMap());
+  }
+
+  /** @return size difference between model and calculation, or the reason for a missing check, by equipment tag */
+  public Map<String, String> getEquipmentWarnings() {
+    return Collections.unmodifiableMap(equipmentWarnings);
+  }
+
+  /**
+   * Writes given dimensions after MODEL and calculated ones after PREL. A given size is followed by its calculated
+   * check.
+   *
+   * @param tag equipment tag
+   * @return compact drawing callout
    */
   public String equipmentLabel(String tag) {
+    if (equipmentHolds.containsKey(tag)) {
+      return "EQUIPMENT SIZE: HOLD";
+    }
     StringBuilder label = new StringBuilder();
+    String previousOrigin = "";
     for (Map.Entry<Dimension, Double> entry : dimensions(tag).entrySet()) {
       Dimension dimension = entry.getKey();
-      label
-          .append(label.length() == 0 ? "PREL.  " : "  /  ").append(dimension.label).append(" ").append(BigDecimal
-              .valueOf(entry.getValue()).round(new java.math.MathContext(4)).stripTrailingZeros().toPlainString())
-          .append(" ").append(dimension.symbol);
+      String origin = modelDimensions(tag).contains(dimension) ? "MODEL  " : "PREL.  ";
+      label.append(label.length() == 0 ? "" : "  /  ").append(origin.equals(previousOrigin) ? "" : origin)
+          .append(dimension.label).append(" ").append(rounded(entry.getValue())).append(" ").append(dimension.symbol);
+      previousOrigin = origin;
     }
-    return equipmentHolds.containsKey(tag) ? "EQUIPMENT SIZE: HOLD" : label.toString();
+    Map<Dimension, Double> check = calculatedCheck(tag);
+    if (!check.isEmpty()) {
+      List<String> values = new ArrayList<>();
+      for (Dimension dimension : modelDimensions(tag)) {
+        values.add(dimension.label + " " + rounded(check.get(dimension)));
+      }
+      label.append("  (CALC. ").append(String.join(" / ", values)).append(" mm)");
+    }
+    return label.toString();
   }
 }
