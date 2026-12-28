@@ -146,6 +146,11 @@ parameterized `SystemPitzer`** so the salt
 thermodynamic (hydrate-suppression) effect is captured — plain
 `SystemSrkCPAstatoil` ignores ion activity and underestimates subcooling margin.
 
+For brine that also holds MEG or methanol, neither electrolyte CPA model is accurate by default: on 108 measured
+hydrate points `SystemElectrolyteCPAMM` is 5.0 K too cold on average and `SystemElectrolyteCPAstatoil` 4.0 K too warm
+(28 Dec 2026). Add the separate depressions of the salt and of the inhibitor, both relative to the water alone
+(mean -0.1 K, worst 1.7 K), and state this uncertainty with any dose.
+
 For Pitzer hydrate onset, load `neqsim-electrolyte-systems` and read
 `docs/thermo/pitzer_hydrate_equilibrium.md`. Accept its hand-off of salt mole basis, dataset,
 explicit CO2-chloride zeta values (and K-Mg theta when both ions are present), pressure grid and operating temperature. Use the standard

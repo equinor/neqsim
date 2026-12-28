@@ -299,6 +299,77 @@ public final class IonParametersMM {
   }
 
   /**
+   * Interaction energy between an ion and a neutral component other than water in the Huron-Vidal form of e-CPA.
+   *
+   * <p>
+   * The temperature function is that of the water-ion energy, see {@link HuronVidalIonData}. An amplitude of zero gives
+   * a constant energy. NeqSim supplies no values: without an explicit setting the energy is zero.
+   * </p>
+   *
+   * @author Even Solbraa
+   * @version 1.0
+   */
+  public static final class HuronVidalSolventEnergy implements java.io.Serializable {
+    /** Serialization version UID. */
+    private static final long serialVersionUID = 1000L;
+    /** Interaction energy over R at 298.15 K [K]. */
+    public final double uRef;
+    /** Temperature parameter of the interaction energy [K]. */
+    public final double tAlpha;
+    /** Amplitude of the temperature dependence of the interaction energy [K]. */
+    public final double alpha;
+
+    /**
+     * Constructor for HuronVidalSolventEnergy.
+     *
+     * @param uRef interaction energy over R at 298.15 K in kelvin
+     * @param tAlpha temperature parameter in kelvin, above zero
+     * @param alpha amplitude of the temperature dependence in kelvin
+     * @throws IllegalArgumentException if a value is not finite or the temperature parameter is not positive
+     */
+    public HuronVidalSolventEnergy(double uRef, double tAlpha, double alpha) {
+      if (!Double.isFinite(uRef) || !Double.isFinite(alpha) || !Double.isFinite(tAlpha) || tAlpha <= 0.0) {
+        throw new IllegalArgumentException(
+            "Ion-solvent energy needs finite uRef and alpha and a finite tAlpha above zero");
+      }
+      this.uRef = uRef;
+      this.tAlpha = tAlpha;
+      this.alpha = alpha;
+    }
+
+    /**
+     * Calculate the interaction energy over R.
+     *
+     * @param temperature temperature in kelvin
+     * @return interaction energy over R in kelvin
+     */
+    public double getInteractionEnergy(double temperature) {
+      double current = 1.0 - temperature / tAlpha;
+      double reference = 1.0 - T_REF / tAlpha;
+      return uRef + alpha * (current * current - reference * reference);
+    }
+
+    /**
+     * Calculate the temperature derivative of the interaction energy over R.
+     *
+     * @param temperature temperature in kelvin
+     * @return derivative in K/K
+     */
+    public double getInteractionEnergydT(double temperature) {
+      return -2.0 * alpha * (1.0 - temperature / tAlpha) / tAlpha;
+    }
+
+    /**
+     * Calculate the second temperature derivative of the interaction energy over R.
+     *
+     * @return second derivative in 1/K
+     */
+    public double getInteractionEnergydTdT() {
+      return 2.0 * alpha / (tAlpha * tAlpha);
+    }
+  }
+
+  /**
    * Ion parameters of e-CPA with the ion-water interaction in the Huron-Vidal mixing rule of the SRK term.
    *
    * <p>
