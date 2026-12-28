@@ -221,6 +221,7 @@ public class ProfessionalPidDiagramRendererTest extends NeqSimTest {
     inletTee.setSplitFactors(new double[] {0.01, 0.99});
     process.add(inletTee);
     SafetyValve inletRelief = new SafetyValve("RV-A", inletTee.getSplitStream(0));
+    inletRelief.setPressureSpec(66.5);
     process.add(inletRelief);
     ESDValve isolation = new ESDValve("ISOLATION", inletTee.getSplitStream(1));
     process.add(isolation);
@@ -267,6 +268,7 @@ public class ProfessionalPidDiagramRendererTest extends NeqSimTest {
       }
     }
     assertEquals(12, actual.size());
+    assertTrue(String.join("", result.getSvgBySheetId().values()).contains("SIM SET:66.50 bara"));
     assertTrue(actual.contains("SD"));
     assertTrue(actual.contains("PT-IN"));
     assertFalse(renderer.getContentReportJson().contains("SIGNAL_CONTINUATION_INCOMPLETE"));
@@ -396,6 +398,8 @@ public class ProfessionalPidDiagramRendererTest extends NeqSimTest {
     assertTrue(impact.getValueChanges().stream().anyMatch(c -> "20-V-101".equals(c.getTag())
         && "design.internalDiameter_m".equals(c.getName()) && Math.abs(c.getAfter() - c.getBefore() - 0.2) < 1e-9));
     String sheets = String.join("", renderer.render().getSvgBySheetId().values());
+    assertEquals(1,
+        impact.getValueChanges().stream().filter(c -> "design.internalDiameter_m".equals(c.getName())).count());
     assertTrue(sheets.contains("20-V-101:revision-cloud"));
     assertFalse(sheets.contains("20-K-101:revision-cloud"));
     assertTrue(sheets.contains("PREVIOUS ISSUE"));

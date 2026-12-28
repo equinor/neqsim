@@ -32,6 +32,7 @@ import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.controllerdevice.AntiSurgeController;
 import neqsim.process.equipment.splitter.Splitter;
 import neqsim.process.equipment.valve.SafetyReliefValve;
+import neqsim.process.equipment.valve.SafetyValve;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.processmodel.ProcessSystem;
@@ -2007,13 +2008,13 @@ public final class ProfessionalPidDiagramRenderer {
    * @param elements remaining proposal scope
    */
   private void renderHolds(List<PidElement> elements) {
-    for (int offset = 0; offset < elements.size(); offset += 12) {
+    for (int offset = 0; offset < elements.size(); offset += 24) {
       Scene scene = scene(project.getProjectId(), "Unresolved engineering inputs - HOLD register");
       scene.spec.put("kind", "register");
-      for (int index = offset; index < Math.min(offset + 12, elements.size()); index++) {
+      for (int index = offset; index < Math.min(offset + 24, elements.size()); index++) {
         PidElement element = elements.get(index);
         Attachment a = projection.getAttachments().get(element.getTag());
-        double y = 78 + (index - offset) * 34;
+        double y = 78 + (index - offset) * 17;
         scene.text(30, y, element.getTag(), 3.5, null);
         scene.text(135, y, element.getType().name(), 3, null);
         scene.text(245, y, element.getEquipmentTag(), 3, null);
@@ -2602,6 +2603,9 @@ public final class ProfessionalPidDiagramRenderer {
             ((Number) settings.get("setPressureBar")).doubleValue());
       }
     }
+    if (family == Family.RELIEF_VALVE && !(reliefSettings instanceof Map) && boundValve instanceof SafetyValve) {
+      valveNote = simulatedSetPressure((SafetyValve) boundValve);
+    }
     Object study = element.getAttributes().get(neqsim.process.engineering.pid.PidSafetyStudies.ANNOTATION);
     if (family == Family.RELIEF_VALVE && study != null) {
       valveNote = String.valueOf(study);
@@ -2797,7 +2801,22 @@ public final class ProfessionalPidDiagramRenderer {
     if (!previouslyRepresented) {
       represented.remove(valve.getName());
     }
+    if (valve instanceof SafetyValve && symbol.family == Family.RELIEF_VALVE) {
+      scene.text(x + 4, y + 16, simulatedSetPressure((SafetyValve) valve), 2.5, null);
+    }
     return symbol;
+  }
+
+  /**
+   * Writes the set pressure of a modelled safety valve.
+   *
+   * @param valve modelled valve
+   * @return note, on hold without a set pressure
+   */
+  private static String simulatedSetPressure(SafetyValve valve) {
+    double pressure = valve.getPressureSpec();
+    return pressure > 0.0 && !Double.isInfinite(pressure) ? String.format(Locale.ROOT, "SIM SET:%.2f bara", pressure)
+        : "SET:HOLD";
   }
 
   /** Labels the line leaving the last source device with its immediate consumer or battery limit. */
@@ -4676,7 +4695,21 @@ public final class ProfessionalPidDiagramRenderer {
      * @param box symbol bounds: left, top, width, height
      */
     private void revisionCloud(String tag, double[] box) {
-      double[] cloud = {box[0] - 5, box[1] - 5, box[2] + 10, box[3] + 10};
+      double left = box[0];
+      double top = box[1];
+      double right = box[0] + box[2];
+      double bottom = box[1] + box[3];
+      for (Map<String, Object> label : labels) {
+        double[] text = (double[]) label.get("bbox");
+        if (tag.equals(label.get("text")) && text[0] < right && text[0] + text[2] > left && text[1] < bottom + 15
+            && text[1] + text[3] > top - 15) {
+          left = Math.min(left, text[0]);
+          right = Math.max(right, text[0] + text[2]);
+          top = Math.min(top, text[1]);
+          bottom = Math.max(bottom, text[1] + text[3]);
+        }
+      }
+      double[] cloud = {left - 5, top - 5, right - left + 10, bottom - top + 10};
       double[][] corners = {{cloud[0], cloud[1]}, {cloud[0] + cloud[2], cloud[1]},
           {cloud[0] + cloud[2], cloud[1] + cloud[3]}, {cloud[0], cloud[1] + cloud[3]}, {cloud[0], cloud[1]}};
       List<Point> outline = new ArrayList<Point>();

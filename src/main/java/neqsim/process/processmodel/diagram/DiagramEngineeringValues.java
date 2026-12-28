@@ -80,7 +80,11 @@ final class DiagramEngineeringValues {
       put(values, "operating.duty_W", exchanger::getDuty);
     } else if (unit instanceof Heater) {
       Heater heater = (Heater) unit;
-      put(values, "design.outletTemperature_K", heater::getSpecifiedOutletTemperature);
+      if (heater.hasOutletTemperatureSpecification()) {
+        put(values, "design.outletTemperature_K",
+            () -> new neqsim.util.unit.TemperatureUnit(heater.getSpecifiedOutletTemperature(),
+                heater.getSpecifiedOutletTemperatureUnit()).getValue("K"));
+      }
       put(values, "design.outletPressure_bara", heater::getSpecifiedOutletPressure);
       put(values, "operating.duty_W", heater::getDuty);
     } else if (unit instanceof Compressor) {

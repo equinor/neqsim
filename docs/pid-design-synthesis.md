@@ -539,6 +539,49 @@ This is preparation for an IEC 61882 multidisciplinary workshop. It does not est
 IPL independence, residual risk, action closure, or approval. Reviewed outcomes can continue through the
 [HAZOP and LOPA to Draft SRS Handoff](process/safety/hazop-lopa-srs-handoff).
 
+## Items that the simulation does not hold
+
+`PidPipingItem` declares spec breaks, reducers, spectacle blinds, blind flanges, manual valves with a
+normal or locked position, drains, vents, sample points, insulation and heat tracing. Add them to the
+design model after synthesis and before the export:
+
+```java
+model.add(PidPipingItem.specBreak("20-BRK-101", "20-VG-001", "20-G-002", 1, "HC-A", "HC-B", 100.0, 50.0));
+model.add(PidPipingItem.manualValve("20-HV-101", "20-VG-001", "20-G-002", 2, "LO"));
+model.add(PidPipingItem.branch(PidElementType.DRAIN, "20-HV-102", "20-VG-001", "20-G-002", 3, "LC", "CLOSED DRAIN"));
+```
+
+The number is the order along the line. Pressures are design pressures in barg. Every item is marked
+`NOT_SIMULATED`: it adds no pressure drop, volume or heat loss to the results. The items are drawn on
+"Line details" sheets, and equipment and piping sheets refer to those sheets by line number. They are not
+drawn inline on the equipment sheets.
+
+DEXPI 2.0.1 has a class for each of them except the sample point, which is written as its take-off valve. It has no
+property for a locked valve, so the position is written as the component name.
+`PidDesignRuleCheck` counts the items and checks spec breaks, reducer sizes, insulation, tracing and normal
+positions. A rule without enough data returns `NOT_EVALUATED`.
+
+## Modelled valves, line names and coverage
+
+- A proposal is replaced by the valve in the simulation when exactly one valve does that duty. An anti-surge valve is
+  found when its return passes a cooler or a suction vessel. Relief valves whose tags differ only in the last letter
+  count as one installation. If the choice is not clear, the proposal stays.
+- `LineDesignInput.setLineNumber` prints a project line number instead of the stream name. Several streams may share it.
+- Streams that share a name keep their line size on hold. Call `PidLineNames.assignUniqueNames(process)` before the
+  project is built to give them unique names.
+- The export stops with an error that lists the tags if a process unit or a design item is on no sheet.
+
+## Revisions and the interactive drawing file
+
+`ProfessionalPidPackageExporter.exportRevision` compares the case with a baseline document set and design model. Changed
+design values and changed items get a cloud and a revision mark. A register sheet lists design changes first and changed
+simulation results after them; results alone give no cloud. The comparison is also written to `revision-impact.json`.
+
+`drawings/pid-viewer.html` is one file without network access. It shows every sheet with zoom and tag search, and the
+simulated values, sizes, proposal data and rule results for the selected tag.
+
+`plant-pydexpi.xml` is the Proteus file for pyDEXPI. `plant-proteus.xml` has an XML namespace that pyDEXPI does not read.
+
 ## Package contents
 
 The package contains the native DEXPI document, Proteus and PyDEXPI exchange documents,

@@ -189,7 +189,8 @@ public final class EngineeringDiagramRevisionImpact implements Serializable {
   }
 
   /**
-   * Compares recorded values of objects that exist in both revisions.
+   * Compares recorded values of objects that exist in both revisions. Nozzles repeat the values of their equipment and
+   * are left out, so one change is reported once.
    *
    * @param baseline baseline revision
    * @param revised revised revision
@@ -204,7 +205,7 @@ public final class EngineeringDiagramRevisionImpact implements Serializable {
     for (Map.Entry<String, Map<String, Double>> entry : after.entrySet()) {
       Map<String, Double> old = before.get(entry.getKey());
       EngineeringDiagramDocumentSet.SemanticObject object = objects.get(entry.getKey());
-      if (old == null || object == null) {
+      if (old == null || object == null || entry.getKey().startsWith("nozzle:")) {
         continue;
       }
       Set<String> names = new TreeSet<String>(old.keySet());
