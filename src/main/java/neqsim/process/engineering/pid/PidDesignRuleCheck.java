@@ -227,7 +227,8 @@ public final class PidDesignRuleCheck {
   }
 
   /**
-   * Checks that tags are unique across the model and the proposal.
+   * Checks that tags are unique across the model and the proposal. An item that stands for a modelled valve has the tag
+   * of that valve and is not a duplicate.
    *
    * @param process source process
    * @param model proposal
@@ -238,9 +239,12 @@ public final class PidDesignRuleCheck {
     for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
       tags.add(unit.getName());
     }
+    Set<String> represented = new LinkedHashSet<String>();
     boolean unique = true;
     for (PidElement element : model.getElements()) {
-      if (!tags.add(element.getTag())) {
+      boolean modelled = element.getTag().equals(element.getAttributes().get(ModelledValveMatcher.EXISTING_DEVICE))
+          && represented.add(element.getTag());
+      if (!modelled && !tags.add(element.getTag())) {
         unique = false;
         add(results, "PID-TAG-UNIQUE", Result.FAIL, element.getTag(), "Tag is used more than once.");
       }

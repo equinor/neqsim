@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import neqsim.process.engineering.EngineeringProject;
@@ -18,8 +21,10 @@ import neqsim.process.equipment.valve.ControlValve;
 import neqsim.process.equipment.valve.ESDValve;
 import neqsim.process.equipment.valve.SafetyValve;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.process.processmodel.dexpi.Dexpi20PlantExportMetadata;
 import neqsim.thermo.system.SystemSrkEos;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** Tests that the P&amp;ID proposal uses valves of the process model. */
 class ModelledValveMatcherTest {
@@ -53,7 +58,7 @@ class ModelledValveMatcherTest {
 
   /** Finds the recycle valve behind a cooler and a scrubber, also with a control valve in the common suction line. */
   @Test
-  void reusesAntisurgeValveThatReturnsThroughCoolerAndScrubber() {
+  void reusesAntisurgeValveThatReturnsThroughCoolerAndScrubber(@TempDir Path folder) throws Exception {
     SystemSrkEos fluid = new SystemSrkEos(303.15, 40.0);
     fluid.addComponent("methane", 0.9);
     fluid.addComponent("n-heptane", 0.1);
@@ -88,9 +93,33 @@ class ModelledValveMatcherTest {
     process.run();
     EngineeringProject project = NorsokOffshoreEngineeringBuilder.from("Recycle", process, "2.0.1").projectId("RECYCLE")
         .registerProposedInstruments(false).build().setRevision("A");
-    PidElement reused = element(synthesize(project), "FV-1");
+    PidDesignModel model = synthesize(project);
+    PidElement reused = element(model, "FV-1");
     assertEquals("K-1", reused.getEquipmentTag());
     assertEquals("ANTISURGE-VALVE", reused.getAttributes().get("proposalPurpose"));
+    assertTrue(PidDesignRuleCheck.run(process, model).stream()
+        .noneMatch(r -> "PID-TAG-UNIQUE".equals(r.get("rule")) && "FAIL".equals(r.get("result"))));
+
+    // Items at a tee outlet and a mixer inlet reach their own native line, and the recycle solver is no plant item.
+    model.add(PidPipingItem.spectacleBlind("SB-1", "TEE-1", split.getSplitStream(1).getName(), 1, true));
+    model.add(PidPipingItem.spectacleBlind("SB-2", "MIX-1", "RETURN", 1, true));
+    Path target = ProfessionalPidPackageExporter.export(project, model, PidSimulationBindings.from(project, model),
+        Dexpi20PlantExportMetadata.builder("2026-01-01T00:00:00Z", "NeqSim", "NeqSim", "test")
+            .plantProperty(Dexpi20PlantExportMetadata.PlantProperty.PROCESS_PLANT_IDENTIFICATION_CODE, "T").build(),
+        folder.resolve("recycle"));
+    String projection = new String(Files.readAllBytes(target.resolve("plant.dexpi.xml.pid-projection.json")),
+        StandardCharsets.UTF_8);
+    com.google.gson.JsonObject unresolved = com.google.gson.JsonParser.parseString(projection).getAsJsonObject()
+        .getAsJsonObject("unresolvedTags");
+    assertFalse(unresolved.has("SB-1"), projection);
+    assertFalse(unresolved.has("SB-2"), projection);
+    String xml = new String(Files.readAllBytes(target.resolve("plant.dexpi.xml")), StandardCharsets.UTF_8);
+    assertTrue(xml.contains("<String>SB-1</String>") && xml.contains("<String>SB-2</String>"));
+    java.util.Map<String, Object> roundTrip = neqsim.process.engineering.dexpi.EngineeringDexpiRoundTripQualifier
+        .qualify(neqsim.process.engineering.model.EngineeringGraphBuilder.fromProject(project),
+            target.resolve("plant.dexpi.xml"), target.resolve("plant-proteus.xml"),
+            target.resolve("plant-pydexpi.xml"));
+    assertEquals("INTERNAL_STRUCTURAL_ROUNDTRIP_PASSED", roundTrip.get("status"), roundTrip.toString());
   }
 
   /** A duty and spare pair counts as one installation: the first valve is reused and no third one is proposed. */

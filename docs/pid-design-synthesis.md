@@ -556,7 +556,7 @@ The number is the order along the line. Pressures are design pressures in barg. 
 "Line details" sheets, and equipment and piping sheets refer to those sheets by line number. They are not
 drawn inline on the equipment sheets.
 
-DEXPI 2.0.1 has a class for each of them except the sample point, which is written as its take-off valve. It has no
+DEXPI 2.0.1 has a class or segment property for each of them except the sample point, which is written as its take-off valve. It has no
 property for a locked valve, so the position is written as the component name.
 `PidDesignRuleCheck` counts the items and checks spec breaks, reducer sizes, insulation, tracing and normal
 positions. A rule without enough data returns `NOT_EVALUATED`.

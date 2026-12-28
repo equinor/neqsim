@@ -947,6 +947,7 @@ public final class ProfessionalPidDiagramRenderer {
         }
       }
     }
+    Map<ProcessEquipmentInterface, Double> turns = new IdentityHashMap<ProcessEquipmentInterface, Double>();
     Map<ProcessEquipmentInterface, Integer> joins = new IdentityHashMap<ProcessEquipmentInterface, Integer>();
     for (PidPipingSheetPlan.Link link : ordered) {
       String tag = link.stream.getName();
@@ -959,9 +960,12 @@ public final class ProfessionalPidDiagramRenderer {
       double labelY = from.y;
       if (link.from != null && outlet.get(link.from) != link) {
         origin = from.family == Family.PIPE_JUNCTION ? new Point(from.x, from.y) : new Point(origin.x + 6, origin.y);
+        labelY = joining ? from.y + 23 : targetY;
+        if (turns.containsKey(link.from) && turns.get(link.from) > from.y && turns.get(link.from) < labelY) {
+          origin = new Point(origin.x, turns.get(link.from)); // The branch continues the riser of the one above it.
+        }
         scene.dot(origin, tag);
         path.add(origin);
-        labelY = joining ? from.y + 23 : targetY;
         path.add(new Point(origin.x, labelY));
       } else {
         path.add(origin);
@@ -989,6 +993,9 @@ public final class ProfessionalPidDiagramRenderer {
         } else {
           scene.strokeBroken(path, from.tag, to.tag, tag, false, true);
         }
+      }
+      if (path.size() > 1 && link.from != null && outlet.get(link.from) != link) {
+        turns.put(link.from, Double.valueOf(scene.lastTurn()));
       }
       double labelX = origin.x + (from.family == Family.RELIEF_VALVE ? 52 : 36);
       scene.lineLabel(tag, labelX, labelY + (to.family == Family.RELIEF_VALVE ? 19 : 7),
@@ -3384,7 +3391,10 @@ public final class ProfessionalPidDiagramRenderer {
     List<Map<String, Object>> text = (List<Map<String, Object>>) layout.get("labels");
     List<Map<String, Object>> symbols = (List<Map<String, Object>>) layout.get("nodes");
     List<Map<String, Object>> routes = (List<Map<String, Object>>) layout.get("edges");
-    List<double[]> dots = (List<double[]>) layout.get("junctions");
+    List<double[]> dots = new ArrayList<double[]>((List<double[]>) layout.get("junctions"));
+    if (layout.get("line_breaks") != null) {
+      dots.addAll((List<double[]>) layout.get("line_breaks")); // A gap in one line also declares the crossing.
+    }
     for (int index = 0; index < text.size(); index++) {
       Map<String, Object> label = text.get(index);
       double[] b = (double[]) label.get("bbox");
@@ -4843,8 +4853,10 @@ public final class ProfessionalPidDiagramRenderer {
       }
       pieces.add(current);
       for (int index = 0; index < pieces.size(); index++) {
-        stroke(pieces.get(index), from, to, id, signal, false, arrow && index == pieces.size() - 1);
+        draw(distinct(pieces.get(index)), id, signal, false, arrow && index == pieces.size() - 1);
       }
+      // One line stays one route in the layout record; its gaps are listed as line breaks.
+      record(distinct(path), from, to, id, signal, false, arrow);
     }
 
     /**
@@ -4873,6 +4885,33 @@ public final class ProfessionalPidDiagramRenderer {
      * @param arrow true to draw the direction arrow at the end
      */
     void stroke(List<Point> path, String from, String to, String id, boolean signal, boolean sensing, boolean arrow) {
+      List<Point> distinct = distinct(path);
+      draw(distinct, id, signal, sensing, arrow);
+      record(distinct, from, to, id, signal, sensing, arrow);
+    }
+
+    /**
+     * Gives the height of the first bend of the last recorded route.
+     *
+     * @return y coordinate
+     */
+    @SuppressWarnings("unchecked")
+    double lastTurn() {
+      List<double[]> points = (List<double[]>) edges.get(edges.size() - 1).get("points");
+      int index = 1;
+      while (index + 1 < points.size() && Math.abs(points.get(index + 1)[0] - points.get(0)[0]) < 1e-6) {
+        index++;
+      }
+      return points.get(index)[1];
+    }
+
+    /**
+     * Removes repeated points.
+     *
+     * @param path points
+     * @return points without repeats
+     */
+    private List<Point> distinct(List<Point> path) {
       List<Point> distinct = new ArrayList<Point>();
       for (Point point : path) {
         if (distinct.isEmpty() || Math.abs(point.x - distinct.get(distinct.size() - 1).x)
@@ -4880,6 +4919,19 @@ public final class ProfessionalPidDiagramRenderer {
           distinct.add(point);
         }
       }
+      return distinct;
+    }
+
+    /**
+     * Draws one polyline with an optional arrow.
+     *
+     * @param distinct points without repeats
+     * @param id route identity
+     * @param signal true for a dashed signal line
+     * @param sensing true for a sensing line
+     * @param arrow true for an arrow at the end
+     */
+    private void draw(List<Point> distinct, String id, boolean signal, boolean sensing, boolean arrow) {
       if (distinct.size() < 2) {
         return;
       }
@@ -4901,6 +4953,24 @@ public final class ProfessionalPidDiagramRenderer {
                 new Point(end.x - 2.8 * dx + 1.1 * dy, end.y - 2.8 * dy - 1.1 * dx)),
             "#111111", "#111111", .2, id + ":arrow"));
       }
+    }
+
+    /**
+     * Records one route in the layout specification.
+     *
+     * @param distinct points without repeats
+     * @param from source identity
+     * @param to target identity
+     * @param id route identity
+     * @param signal true for a signal line
+     * @param sensing true for a sensing line
+     * @param arrow true for an arrow at the end
+     */
+    private void record(List<Point> distinct, String from, String to, String id, boolean signal, boolean sensing,
+        boolean arrow) {
+      if (distinct.size() < 2) {
+        return;
+      }
       List<double[]> coordinates = new ArrayList<double[]>();
       for (Point point : distinct) {
         coordinates.add(new double[] {point.x, point.y});
@@ -4916,7 +4986,7 @@ public final class ProfessionalPidDiagramRenderer {
       edge.put("fluid", signal ? "signal" : sensing ? "sensing" : "process");
       Map<String, Object> style = new LinkedHashMap<String, Object>();
       style.put("color", "#111111");
-      style.put("dash", dash);
+      style.put("dash", signal ? "3 2" : "");
       style.put("width", signal || sensing ? "0.25" : "0.5");
       edge.put("style", style);
       edges.add(edge);
@@ -5178,12 +5248,12 @@ public final class ProfessionalPidDiagramRenderer {
             }
           }
         }
-        for (int attempt = 0; attempt < 16; attempt++) {
-          double laneX = start.x + 4 + 3 * lane + 5 * attempt;
+        for (int attempt = 0; attempt < 32; attempt++) {
+          double laneX = start.x + 4 + 3 * lane + 5 * (attempt % 16);
           if (laneX > WIDTH - 30) {
-            break;
+            continue;
           }
-          double laneY = topEntry ? end.y - 6 - 2 * lane : Math.min(end.y - 8 - 3 * lane, start.y - 4);
+          double laneY = topEntry ? end.y - 6 - 2.1 * lane : Math.min(end.y - 8 - 3 * lane, start.y - 4);
           for (int guard = 0; guard < 60; guard++) {
             // The return run must also clear the source symbol itself.
             double[] hit = firstHit(new Point(Math.min(laneX, end.x), laneY), new Point(Math.max(laneX, end.x), laneY),
@@ -5194,13 +5264,13 @@ public final class ProfessionalPidDiagramRenderer {
             laneY = hit[1] - 4 - 3 * lane;
           }
           if (laneY < 68 || topEntry && laneY <= start.y + 2) {
-            break;
+            continue;
           }
           boolean join = !Double.isNaN(joinY);
           Point last = join ? new Point(end.x, Math.max(laneY, joinY)) : end;
           List<Point> path = points(start, new Point(laneX, start.y), new Point(laneX, laneY), new Point(end.x, laneY),
               last);
-          if (clear(path, source.tag, target.tag)) {
+          if (clear(path, source.tag, target.tag) && (attempt >= 16 || !crowded(path, source.tag))) {
             directSignalLanes++;
             if (join) {
               // Signals to the same final element join the existing signal line at a junction dot.
@@ -5219,19 +5289,76 @@ public final class ProfessionalPidDiagramRenderer {
         return false;
       }
       Point end = target.left();
-      for (int attempt = 0; attempt < 8; attempt++) {
-        double midX = start.x + 4 + 3 * lane + 4 * attempt;
+      for (int attempt = 0; attempt < 16; attempt++) {
+        double midX = start.x + 4 + 3 * lane + 4 * (attempt % 8);
         if (midX > end.x - 3) {
-          break;
+          continue;
         }
         List<Point> path = points(start, new Point(midX, start.y), new Point(midX, end.y), end);
-        if (clear(path, source.tag, target.tag)) {
+        if (clear(path, source.tag, target.tag) && (attempt >= 8 || !crowded(path, source.tag))) {
           directSignalLanes++;
           strokeBroken(path, source.tag, target.tag, id);
           return true;
         }
       }
       return false;
+    }
+
+    /**
+     * Tells whether a signal path runs too close beside another signal.
+     *
+     * @param path orthogonal path
+     * @param sourceTag source symbol, whose signals may share their first run
+     * @return true when two parallel runs are closer than 2.5 mm over more than 6 mm
+     */
+    @SuppressWarnings("unchecked")
+    private boolean crowded(List<Point> path, String sourceTag) {
+      for (int index = 0; index + 1 < path.size(); index++) {
+        double[] a = {path.get(index).x, path.get(index).y};
+        double[] b = {path.get(index + 1).x, path.get(index + 1).y};
+        for (Map<String, Object> edge : edges) {
+          if (!"signal".equals(edge.get("fluid")) || index == 0 && sourceTag.equals(edge.get("from"))) {
+            continue;
+          }
+          List<double[]> points = (List<double[]>) edge.get("points");
+          for (int segment = 1; segment < points.size(); segment++) {
+            double[] c = points.get(segment - 1);
+            double[] d = points.get(segment);
+            for (int axis = 0; axis < 2; axis++) {
+              int along = 1 - axis;
+              if (Math.abs(a[axis] - b[axis]) < 1e-6 && Math.abs(c[axis] - d[axis]) < 1e-6
+                  && Math.abs(a[axis] - c[axis]) < 2.5
+                  && Math.min(Math.max(a[along], b[along]), Math.max(c[along], d[along]))
+                      - Math.max(Math.min(a[along], b[along]), Math.min(c[along], d[along])) > 6) {
+                return true;
+              }
+            }
+          }
+        }
+      }
+      return false;
+    }
+
+    /** Marks the points where signals from one function leave their common first run. */
+    @SuppressWarnings("unchecked")
+    void markSignalBranches() {
+      Map<String, List<double[]>> bends = new LinkedHashMap<String, List<double[]>>();
+      for (Map<String, Object> edge : edges) {
+        List<double[]> points = (List<double[]>) edge.get("points");
+        if ("signal".equals(edge.get("fluid")) && Math.abs(points.get(0)[1] - points.get(1)[1]) < 1e-6) {
+          bends.computeIfAbsent(edge.get("from") + "@" + points.get(0)[0] + "," + points.get(0)[1],
+              key -> new ArrayList<double[]>()).add(points.get(1));
+        }
+      }
+      for (Map.Entry<String, List<double[]>> entry : bends.entrySet()) {
+        List<double[]> list = entry.getValue();
+        list.sort(java.util.Comparator.comparingDouble(point -> point[0]));
+        for (int index = 0; index + 1 < list.size(); index++) {
+          if (list.get(index)[0] < list.get(index + 1)[0] - 1e-6) {
+            dot(new Point(list.get(index)[0], list.get(index)[1]), entry.getKey());
+          }
+        }
+      }
     }
 
     /**
@@ -5414,6 +5541,7 @@ public final class ProfessionalPidDiagramRenderer {
       referToLineDetails();
       placeCallout();
       resolveSignals(this);
+      markSignalBranches();
       for (Map<String, Object> node : new ArrayList<Map<String, Object>>(nodes)) {
         if (revisionMarks.containsKey(node.get("tag"))) {
           revisionCloud(String.valueOf(node.get("tag")), (double[]) node.get("bbox"));

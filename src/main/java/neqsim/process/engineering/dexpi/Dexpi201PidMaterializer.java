@@ -1114,10 +1114,34 @@ public final class Dexpi201PidMaterializer {
           candidates.add(value);
         }
       }
+      if (candidates.size() > 1) {
+        // A tee or header owns several pipes at one end; its nodes follow the port order, inlets first.
+        String node = portNode(port, "INLET".equals(direction) ? index : index + 1);
+        candidates.removeIf(value -> !node.equals(ref(value, "INLET".equals(direction) ? "TargetNode" : "SourceNode")));
+      }
       if (candidates.size() != 1) {
         throw new IllegalArgumentException("NO_UNAMBIGUOUS_NATIVE_PIPE_FOR_SOURCE_PORT");
       }
       return candidates.get(0);
+    }
+
+    /**
+     * Finds one connection node of a tee or header.
+     *
+     * @param component native piping component
+     * @param position zero-based node position
+     * @return node identity, or empty text when the component has fewer nodes
+     */
+    private String portNode(Element component, int position) {
+      NodeList objects = component.getElementsByTagName("Object");
+      int found = 0;
+      for (int i = 0; i < objects.getLength(); i++) {
+        Element value = (Element) objects.item(i);
+        if ("Plant/Piping.PipingNode".equals(value.getAttribute("type")) && found++ == position) {
+          return value.getAttribute("id");
+        }
+      }
+      return "";
     }
 
     /**
