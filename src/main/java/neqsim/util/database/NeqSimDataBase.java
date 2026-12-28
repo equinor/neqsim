@@ -54,6 +54,9 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
   private static final String CPA_COLUMNS = "associationsites,associationscheme,racketZCPA,volcorrCPA_T,"
       + "associationboundingvolume_SRK,associationenergy,aCPA_SRK,bCPA_SRK,mCPA_SRK,aCPA_PR,bCPA_PR,mCPA_PR,"
       + "associationboundingvolume_PR";
+  /** Columns of the component table that hold the volume shift and fitted alpha functions of cubic equations. */
+  private static final String CUBIC_COLUMNS = "RACKETZ,MC1,MC2,MC3,TwuCoon1,TwuCoon2,TwuCoon3,"
+      + "SCHWARTZENTRUBER1,SCHWARTZENTRUBER2,SCHWARTZENTRUBER3";
   private static String dataBaseType = "H2fromCSV";
   private static String connectionString = EMBEDDED_URL;
   /** True if h2 database has been initialized, i.e., populated with tables */
@@ -478,8 +481,9 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
       String saftColumns = "mSAFT,sigmaSAFT,epsikSAFT,associationboundingvolume_PCSAFT,associationenergy_PCSAFT";
       String emptySaftColumns = ", CAST('0' AS VARCHAR) AS " + saftColumns.replace(",", ", CAST('0' AS VARCHAR) AS ");
       database.execute("CREATE TABLE COMP AS SELECT * EXCEPT (" + saftColumns + "," + CPA_COLUMNS
-          + ",DIPOLEMOMENT,VISCFACT)" + emptySaftColumns + cpaColumnsWithoutWaterCopies()
-          + transportColumnsWithoutWaterCopies() + extraColumns + " FROM " + extendedSource);
+          + ",DIPOLEMOMENT,VISCFACT," + CUBIC_COLUMNS + ")" + emptySaftColumns + cpaColumnsWithoutWaterCopies()
+          + cubicColumnsWithoutWaterCopies() + transportColumnsWithoutWaterCopies() + extraColumns + " FROM "
+          + extendedSource);
       // The merge and property updates probe NAME for every standard component. Names need not be unique.
       database.execute("CREATE INDEX COMP_NAME_IDX ON COMP(NAME)");
       database.execute("INSERT INTO COMP (" + names + ") SELECT " + values + " FROM " + source
@@ -592,6 +596,27 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
     StringBuilder items = new StringBuilder();
     for (String column : CPA_COLUMNS.split(",")) {
       items.append(", CASE WHEN bCPA_SRK='1.4515' THEN '0' ELSE ").append(column).append(" END AS ").append(column);
+    }
+    return items.toString();
+  }
+
+  /**
+   * Selects the volume shift and alpha function columns of the extended resource, with zero where they are a copy of
+   * the values of water.
+   *
+   * <p>
+   * About 76,000 rows hold the whole set of water. With zero, the volume shift and the alpha function come from the
+   * acentric factor of the component. The Rackett factor of water identifies the copies. Ions are left as they are, and
+   * water is restored from the standard table.
+   * </p>
+   *
+   * @return SQL select items that start with a comma
+   */
+  private static String cubicColumnsWithoutWaterCopies() {
+    StringBuilder items = new StringBuilder();
+    for (String column : CUBIC_COLUMNS.split(",")) {
+      items.append(", CASE WHEN RACKETZ='0.235662374' AND COMPTYPE<>'ion' THEN '0' ELSE ").append(column)
+          .append(" END AS ").append(column);
     }
     return items.toString();
   }
