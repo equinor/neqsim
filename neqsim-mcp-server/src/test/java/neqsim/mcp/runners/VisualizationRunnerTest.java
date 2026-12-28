@@ -21,7 +21,70 @@ class VisualizationRunnerTest {
         + "\"equipment\":[{\"name\":\"Feed\",\"type\":\"Stream\"}," + "{\"name\":\"HP Sep\",\"type\":\"Separator\"}]}");
 
     assertSuccess(result, "flowsheet", "text/x-mermaid", "mermaid");
-    assertTrue(result.get("mermaid").getAsString().contains("Feed --> HP_Sep"));
+    assertTrue(result.get("mermaid").getAsString().contains("n0 --> n1"));
+  }
+
+  /** Preserve equipment text while keeping generated IDs distinct and free of keywords. */
+  @Test
+  void flowsheetUsesDistinctNodeIdsAndQuotesLabels() {
+    JsonObject result = run("""
+        {"type":"flowsheetDiagram","equipment":[
+          {"name":"Cooler (E-101)","type":"cooler"},
+          {"name":"end","type":"valve"},{"name":"V-1","type":"separator"},
+          {"name":"V 1","type":"separator"}],"connections":[
+          {"from":"Cooler (E-101)","to":"end"},{"from":"end","to":"V-1"},
+          {"from":"V-1","to":"V 1"}]}
+        """);
+    assertSuccess(result, "flowsheet", "text/x-mermaid", "mermaid");
+    String graph = result.get("mermaid").getAsString();
+    assertTrue(graph.contains("n0[[\"Cooler (E-101)\"]]"), graph);
+    assertTrue(graph.contains("n1{\"end\"}"), graph);
+    assertTrue(graph.contains("n2{{\"V-1\"}}"), graph);
+    assertTrue(graph.contains("n3{{\"V 1\"}}"), graph);
+    assertTrue(graph.contains("n0 --> n1\n    n1 --> n2\n    n2 --> n3\n"), graph);
+  }
+
+  /** Keep quotes, hashes, pipes and newlines from changing the Mermaid label delimiters. */
+  @Test
+  void flowsheetEscapesNodeAndEdgeLabelText() {
+    JsonObject result = run("""
+        {"type":"flowsheet","equipment":[{"name":"Feed #1","type":"stream"},{"name":"Cooler"}],
+          "connections":[{"from":"Feed #1","to":"Cooler","label":"A|B \\"quoted\\"\\nlabel"}]}
+        """);
+    assertSuccess(result, "flowsheet", "text/x-mermaid", "mermaid");
+    String graph = result.get("mermaid").getAsString();
+    assertTrue(graph.contains("n0([\"Feed #35;1\"])"), graph);
+    assertTrue(graph.contains("style n0 fill:"), graph);
+    assertTrue(graph.contains("n0 -->|\"A#124;B #quot;quoted#quot; label\"| n1"), graph);
+  }
+
+  /** Give the caller actionable feedback instead of an empty successful diagram. */
+  @Test
+  void flowsheetWithoutEquipmentReturnsWarning() {
+    for (String fields : new String[] {"\"process\":[{\"name\":\"Feed\"}]", "\"equipment\":[]", "\"equipment\":{}"}) {
+      JsonObject result = run("{\"type\":\"flowsheet\"," + fields + "}");
+      assertEquals("warning", result.getAsJsonObject("qualityGate").get("verdict").getAsString());
+      assertTrue(result.getAsJsonArray("warnings").get(0).getAsString().contains("equipment"), result.toString());
+      assertFalse(result.has("mermaid"), result.toString());
+    }
+  }
+
+  /** Reject ambiguous and unknown endpoints and preserve an explicit empty connection list. */
+  @Test
+  void flowsheetValidatesConnectionsAndEquipmentNames() {
+    assertError(VisualizationRunner.run("""
+        {"type":"flowsheet","equipment":[{"name":"Valve"},{"name":"Valve"}]}
+        """));
+    assertError(VisualizationRunner.run("""
+        {"type":"flowsheet","equipment":[{"name":"Valve"}],"connections":[{"from":"Valve","to":"Missing"}]}
+        """));
+    assertError(VisualizationRunner.run("""
+        {"type":"flowsheet","equipment":[{"name":"Valve"}],"connections":{}}
+        """));
+    JsonObject isolated = run("""
+        {"type":"flowsheet","equipment":[{"name":"Valve"},{"name":"Cooler"}],"connections":[]}
+        """);
+    assertFalse(isolated.get("mermaid").getAsString().contains("-->"));
   }
 
   @Test

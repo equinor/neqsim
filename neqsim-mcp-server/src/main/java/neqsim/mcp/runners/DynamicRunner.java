@@ -143,6 +143,9 @@ public class DynamicRunner {
    * <li>"duration_seconds" — total simulation duration</li>
    * <li>"timeStep_seconds" — time step for each transient step</li>
    * <li>"tuning" (optional) — controller tuning parameters</li>
+   * <li>"boundarySchedule" (optional) — pressure or mass flow of a feed against time</li>
+   * <li>"events" (optional) — list of valve commands</li>
+   * <li>"dynamicPreparation" (optional) — sizing before the run</li>
    * </ul>
    *
    * @param json the JSON dynamic simulation specification
@@ -162,8 +165,11 @@ public class DynamicRunner {
     }
 
     long startTime = System.currentTimeMillis();
+    // The simulated time that was reached, or a negative value before the transient starts.
+    double reachedTime = -1.0;
 
     try {
+      DynamicInput.normalize(input);
       // --- Build and run steady-state process first ---
       if (!input.has("processJson")) {
         return errorJson("MISSING_PROCESS", "No 'processJson' provided",
@@ -172,8 +178,9 @@ public class DynamicRunner {
 
       String processJsonStr = input.get("processJson").isJsonObject()
           ? GSON.toJson(input.getAsJsonObject("processJson"))
-          : ModelRegistry.resolve(input.get("processJson").getAsString());
-      String normalizedProcessJson = ProcessRunner.normalizeProcessJson(processJsonStr);
+          : ModelRegistry.resolve(DynamicInput.string(input, "processJson", "processJson",
+              "Give the process definition as an object, or the modelId of a registered model."));
+      String normalizedProcessJson = checkDefinition(input, ProcessRunner.normalizeProcessJson(processJsonStr));
 
       java.util.concurrent.atomic.AtomicReference<ProcessSystem> initialized = new java.util.concurrent.atomic.AtomicReference<ProcessSystem>();
       java.util.concurrent.atomic.AtomicReference<ProcessModel> initializedModel = new java.util.concurrent.atomic.AtomicReference<ProcessModel>();
@@ -205,7 +212,11 @@ public class DynamicRunner {
 
       ProcessModel processModel = initializedModel.get();
       if (processModel != null) {
-        return runProcessModelDynamic(input, processModel, startTime);
+        JsonArray areaWarnings = new JsonArray();
+        JsonObject areaResults = new JsonObject();
+        DynamicAntiSurge.addResults(JsonParser.parseString(normalizedProcessJson).getAsJsonObject(), ssResponse,
+            areaResults, areaWarnings);
+        return runProcessModelDynamic(input, processModel, startTime, areaResults, areaWarnings);
       }
 
       ProcessSystem process = initialized.get();
@@ -240,23 +251,7 @@ public class DynamicRunner {
 
       // Apply optional tuning
       if (input.has("tuning")) {
-        JsonObject tuning = input.getAsJsonObject("tuning");
-        if (tuning.has("pressure")) {
-          JsonObject pt = tuning.getAsJsonObject("pressure");
-          helper.setPressureTuning(pt.get("kp").getAsDouble(), pt.get("ti").getAsDouble());
-        }
-        if (tuning.has("level")) {
-          JsonObject lt = tuning.getAsJsonObject("level");
-          helper.setLevelTuning(lt.get("kp").getAsDouble(), lt.get("ti").getAsDouble());
-        }
-        if (tuning.has("flow")) {
-          JsonObject ft = tuning.getAsJsonObject("flow");
-          helper.setFlowTuning(ft.get("kp").getAsDouble(), ft.get("ti").getAsDouble());
-        }
-        if (tuning.has("temperature")) {
-          JsonObject tt = tuning.getAsJsonObject("temperature");
-          helper.setTemperatureTuning(tt.get("kp").getAsDouble(), tt.get("ti").getAsDouble());
-        }
+        applyTuning(helper, input.getAsJsonObject("tuning"));
       }
 
       JsonObject definition = JsonParser.parseString(normalizedProcessJson).getAsJsonObject();
@@ -277,6 +272,7 @@ public class DynamicRunner {
       // --- Run transient ---
       int steps = timeGrid.length - 1;
       double previousTime = 0.0;
+      reachedTime = 0.0;
 
       // Collect time-series for all transmitters
       java.util.Map<String, MeasurementDeviceInterface> transmitters = helper.getTransmitters();
@@ -303,6 +299,7 @@ public class DynamicRunner {
           throw new IllegalStateException("Transient step was interrupted at " + previousTime + " s");
         }
         previousTime = t;
+        reachedTime = t;
         events.sample(t);
         scenario.sample(t);
         philosophy.record();
@@ -336,6 +333,8 @@ public class DynamicRunner {
       JsonObject seriesObj = new JsonObject();
       JsonArray warnings = philosophy.recycleWarnings();
       scenario.addWarnings(warnings);
+      DynamicInput.warnUnusedFields(input, warnings);
+      DynamicAntiSurge.addResults(definition, ssResponse, data, warnings);
       JsonObject capabilities = new JsonObject();
       for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
         capabilities.addProperty(unit.getName(), unit.getDynamicCapability().name());
@@ -381,8 +380,10 @@ public class DynamicRunner {
               : ApiEnvelope.qualityGate("warning", "Dynamic trends require review", true));
 
       return GSON.toJson(response);
+    } catch (DynamicInput.InvalidField e) {
+      return errorJson("INPUT_ERROR", e.getMessage(), e.getRemediation());
     } catch (RuntimeException e) {
-      String hint = "Ensure process is valid and converges in steady-state first";
+      String hint = failureHint(e, reachedTime);
       String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
       if (msg != null
           && (msg.contains("gasOutStream") || msg.contains("liquidOutStream") || msg.contains("no inlet stream"))) {
@@ -397,6 +398,72 @@ public class DynamicRunner {
   }
 
   /**
+   * Checks the blocks of the process definition that only a dynamic run reads.
+   *
+   * @param input dynamic request
+   * @param processJson normalized process definition
+   * @return definition for the steady-state solve, with the anti-surge systems of the request
+   */
+  private static String checkDefinition(JsonObject input, String processJson) {
+    JsonObject definition;
+    try {
+      definition = JsonParser.parseString(processJson).getAsJsonObject();
+    } catch (JsonParseException | IllegalStateException e) {
+      // The steady-state solve explains a definition that is not valid JSON.
+      return processJson;
+    }
+    DynamicControlPhilosophy.checkShape(definition);
+    if (definition.has("highPressureTrip")) {
+      DynamicBoundaryScenario.checkTrip(definition);
+    }
+    return DynamicAntiSurge.moveIntoDefinition(input, definition) ? GSON.toJson(definition) : processJson;
+  }
+
+  /**
+   * Applies the gains that the request gives for the automatic controllers.
+   *
+   * @param helper instrument registry
+   * @param tuning checked tuning block
+   */
+  private static void applyTuning(DynamicProcessHelper helper, JsonObject tuning) {
+    for (String type : DynamicInput.TUNING_FIELDS) {
+      if (!tuning.has(type)) {
+        continue;
+      }
+      double kp = tuning.getAsJsonObject(type).get("kp").getAsDouble();
+      double ti = tuning.getAsJsonObject(type).get("ti").getAsDouble();
+      if ("pressure".equals(type)) {
+        helper.setPressureTuning(kp, ti);
+      } else if ("level".equals(type)) {
+        helper.setLevelTuning(kp, ti);
+      } else if ("flow".equals(type)) {
+        helper.setFlowTuning(kp, ti);
+      } else {
+        helper.setTemperatureTuning(kp, ti);
+      }
+    }
+  }
+
+  /**
+   * Gives advice that fits the point where the run stopped. A failed steady state has its own reply, so the steady
+   * state is not the cause of an error that reaches this method after the solve.
+   *
+   * @param error error that stopped the run
+   * @param reachedTime simulated time in seconds, or a negative value before the transient starts
+   * @return advice for the reply
+   */
+  private static String failureHint(RuntimeException error, double reachedTime) {
+    if (reachedTime >= 0.0) {
+      return "The steady state was solved. The dynamic run stopped after " + reachedTime
+          + " s. Correct what the message names. For a numerical failure, use a shorter timeStep_seconds.";
+    }
+    if (error instanceof IllegalArgumentException) {
+      return "Correct the field or the equipment that the message names.";
+    }
+    return "Ensure process is valid and converges in steady-state first";
+  }
+
+  /**
    * Runs coordinated native transient steps across every area in a ProcessModel.
    *
    * <p>
@@ -408,9 +475,12 @@ public class DynamicRunner {
    * @param input dynamic request
    * @param model initialized multi-area model retained from the steady-state build
    * @param startTime request start time in milliseconds
+   * @param areaResults extra results for the reply
+   * @param areaWarnings extra warnings for the reply
    * @return standard runDynamic response
    */
-  private static String runProcessModelDynamic(JsonObject input, ProcessModel model, long startTime) {
+  private static String runProcessModelDynamic(JsonObject input, ProcessModel model, long startTime,
+      JsonObject areaResults, JsonArray areaWarnings) {
     for (java.util.Map.Entry<String, JsonElement> field : input.entrySet()) {
       String name = field.getKey();
       if (!"processJson".equals(name) && !"duration_seconds".equals(name) && !"timeStep_seconds".equals(name)) {
@@ -490,6 +560,8 @@ public class DynamicRunner {
         + "instrumentation is currently single-area only.");
     warnings.add("Tool-level dynamicPreparation, events, tuning, and scenario fields require area-qualified "
         + "references and are rejected for multi-area requests.");
+    warnings.addAll(areaWarnings);
+    areaResults.entrySet().forEach(entry -> data.add(entry.getKey(), entry.getValue()));
 
     JsonObject response = new JsonObject();
     response.addProperty("status", "success");

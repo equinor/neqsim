@@ -414,7 +414,7 @@ class SchemaCatalogTest {
   void schemasAreFoundByMcpNameWithTheRealFields() {
     String[][] expected = {
         {"generateVisualization", "labels", "values", "xValues", "series", "rows", "heads", "limits"},
-        {"searchComponents", "query"}, {"generateReport", "reportType", "title", "data", "conclusions"},
+        {"searchComponents", "query"}, {"generateReport", "reportType", "title", "data", "units", "conclusions"},
         {"crossValidateModels", "baseProcess", "models", "compareVariables", "tolerances", "mixingRules"}};
     for (String[] tool : expected) {
       assertTrue(SchemaCatalog.hasDetailedInputSchema(tool[0]), tool[0]);

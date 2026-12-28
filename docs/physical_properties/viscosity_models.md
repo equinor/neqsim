@@ -248,6 +248,44 @@ fluid.getPhase("oil").initPhysicalProperties();
 Use `"CSP"` as an equivalent alias for `"PFCT"`, or select `"PFCT-Heavy-Oil"` for
 characterized heavy fractions. Reinitialize the phase after any selection.
 
+#### PFCT-Heavy-Oil: default for liquids, and how pressure is included
+
+`PFCT-Heavy-Oil` is the default viscosity model for oil and other non-aqueous liquids. It maps the
+fluid to methane at a reference temperature $T_0$, and $T_0$ decides the equation:
+
+| $T_0$ | Equation |
+|-------|----------|
+| 75 K and above | Corresponding states with methane, as PFCT |
+| 65 to 75 K | Linear blend of the two |
+| Below 65 K | Heavy oil equation |
+
+Most stabilized oils, and n-decane at room temperature, use the heavy oil equation. It gives the
+viscosity $\eta_0$ at atmospheric pressure. The Kouzel equation (API Technical Data Book) then gives
+the viscosity at the actual pressure:
+
+$$\log_{10}\frac{\eta}{\eta_0} = \frac{p}{1000}\left(0.0239 + 0.01638\,\eta_0^{0.278}\right)$$
+
+Here $p$ is the gauge pressure in psi and $\eta_0$ is in cP. Thick oils get a larger pressure effect
+than thin ones. NeqSim uses at most 1000 cP for $\eta_0$ in the bracket, which gives a factor of 3.9
+at 300 bara. For thicker oils a warning is written to the log (the log is off in the default
+configuration), and the viscosity at high pressure should be measured.
+
+Pure liquids at 20 °C with SRK, in cP. The reference is CoolProp 8.1.0:
+
+| Liquid | Model | 5 bara | 150 bara | 300 bara | 300 bara / 5 bara |
+|--------|-------|--------|----------|----------|-------------------|
+| n-Decane | PFCT-Heavy-Oil | 1.220 | 1.538 | 1.911 | 1.57 |
+| n-Decane | PFCT | 1.047 | 1.313 | 1.548 | 1.48 |
+| n-Decane | friction theory | 0.896 | 1.071 | 1.256 | 1.40 |
+| n-Decane | CoolProp | 0.918 | 1.084 | 1.267 | 1.38 |
+| n-Dodecane | PFCT-Heavy-Oil | 2.456 | 3.052 | 3.822 | 1.56 |
+| n-Dodecane | PFCT | 1.593 | 2.033 | 2.421 | 1.52 |
+| n-Dodecane | friction theory | 1.453 | 1.761 | 2.096 | 1.44 |
+| n-Dodecane | CoolProp | 1.496 | 1.784 | 2.109 | 1.41 |
+
+The default is still 33 to 81 % too high for these light liquids, because the heavy oil equation
+overestimates $\eta_0$. Friction theory is within 3 %.
+
 The Mod86 and HeavyOil variants take the methane reference root on the same side
 as the solved phase, for every equation of state and for mixtures. The phase
 counts as a liquid when its molar volume is below the mole-weighted sum of the SRK
@@ -361,8 +399,11 @@ transport only. They do not validate the EOS heat capacity.
 
 - Laesecke–Muzny (2017) **background viscosity**: dilute, initial-density Rainwater–Friend and residual terms.
 - The 2026 [NIST IR 8608, section 11](https://doi.org/10.6028/NIST.IR.8608) retains this reference formulation.
-- Pure CO₂ only, using the phase's current temperature and mass density. An unavailable or nonfinite phase
-  density uses the existing Span–Wagner density fallback. Wrong species and mixtures raise an argument exception.
+- Pure CO₂ only. Wrong species and mixtures raise an argument exception, and `getViscosityModelWarning()` reports them.
+- The correlation needs a reference density, because a density error of 6% at 10 °C and 100 bara becomes a viscosity
+  error of about 25%. Span–Wagner, GERG and EOS-CG phases use their own density. For every other equation of state
+  (SRK, PR, CPA and so on) the density is solved from Span–Wagner at the temperature and pressure of the phase. The
+  density that the phase reports is not changed.
 - `calculateViscosity(temperature, density)` accepts K and kg/m³ and returns **Pa s**. It supports 100–2000 K
   mathematically; callers must establish a physical gas, liquid or supercritical state inside the paper's range.
   Input checks do not enforce the melting curve or qualify every accepted temperature/density pair.
@@ -446,6 +487,45 @@ fluid.getPhase("gas").initPhysicalProperties();
 | Pure H₂ | Default, or Muzny | Reference correlation, selected automatically |
 | Pure helium | KTA | Reference-fluid correlation |
 | Aqueous systems | Salt Water | Water/brine correlation |
+
+---
+
+### Model and equation of state
+
+A density-based or pressure-based viscosity model depends on the equation of state of the phase. The table gives the
+deviation from CoolProp (Laesecke–Muzny) for pure CO₂ at 10 °C and 80 to 200 bara.
+
+| Model key | Made for | SRK phase | GERG-2008 phase |
+|---|---|---|---|
+| `CO2Model` | Pure CO₂, any equation of state | below 0.1% | 0.1% |
+| `PFCT-Heavy-Oil` (default) | Mixtures, any equation of state | 7 to 14% low | 7 to 14% low |
+| `friction theory` | Cubic equations of state only | 3 to 4% high | 43 to 59% low |
+
+`friction theory` uses the repulsive and attractive pressure of a cubic equation. Do not use it with GERG, EOS-CG,
+Span–Wagner or another multiparameter equation. For dense-phase CO₂, GERG-2008 with `CO2Model` gives both the density
+and the viscosity with reference quality:
+
+```java
+SystemInterface fluid = new SystemGERG2008Eos(283.15, 100.0);
+fluid.addComponent("CO2", 1.0);
+new ThermodynamicOperations(fluid).TPflash();
+fluid.initPhysicalProperties();
+fluid.getPhase(0).getPhysicalProperties().setViscosityModel("CO2Model");
+fluid.getPhase(0).initPhysicalProperties();
+double viscosityCp = fluid.getPhase(0).getViscosity("cP"); // 0.0982 cP
+```
+
+### Check the selected model
+
+Model names are case-sensitive. An unknown name keeps the current model. Read the warning after the selection and the
+flash; it also works when logging is disabled:
+
+```java
+String warning = fluid.getPhase(0).getPhysicalProperties().getViscosityModelWarning();
+```
+
+The text names an unknown model, friction theory on a multiparameter equation of state, or `CO2Model` on a phase that is
+not pure CO₂. An empty text does not prove that the result is accurate.
 
 ---
 

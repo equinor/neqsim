@@ -6,9 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import neqsim.thermo.phase.PhaseInterface;
-import neqsim.thermo.system.SystemInterface;
-import neqsim.thermo.system.SystemSrkEos;
 
 /**
  * Published check values from Laesecke and Muzny, JPCRD 46, 013107 (2017), Table 6.
@@ -42,17 +39,8 @@ public class CO2ViscosityReferenceValuesTest {
   @CsvSource({"220,3,0.011104,0.0000005", "225,1150,0.22218,0.000005", "300,65,0.015563,0.0000005",
       "300,1400,0.50594,0.000005", "700,100,0.033112,0.0000005", "700,1200,0.22980,0.000005"})
   void publishedTable6Values(double temperature, double density, double expectedMpas, double roundingMpas) {
-    SystemInterface fluid = new SystemSrkEos(temperature, 1.0);
-    fluid.addComponent("CO2", 1.0);
-    fluid.setMixingRule("classic");
-    fluid.init(0);
-    fluid.init(1);
-    PhaseInterface phase = fluid.getPhase(0);
-    // NeqSim's internal molar-volume unit is 1e-5 m3/mol. Fix density directly as specified by the paper.
-    phase.setMolarVolume(1e5 * phase.getMolarMass() / density);
-    assertEquals(density, phase.getDensity(), density * 1e-14);
-    CO2ViscosityMethod method = new CO2ViscosityMethod(phase.getPhysicalProperties());
-    assertEquals(expectedMpas * 1e-3, method.calcViscosity(), roundingMpas * 1e-3);
+    // The density is an input here. A phase-bound model takes it from the phase temperature and pressure instead, see
+    // CO2ReferenceDensityTest.
     assertEquals(expectedMpas * 1e-3, CO2ViscosityMethod.calculateViscosity(temperature, density), roundingMpas * 1e-3);
   }
 

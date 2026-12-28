@@ -45,6 +45,39 @@ public final class StreamingRunner {
   /** Max concurrent streaming operations. */
   private static final int MAX_OPERATIONS = 20;
 
+  /** Top-level fields consumed by each start action. Nested payloads retain their own validation. */
+  private static final List<String> SWEEP_FIELDS = List.of("action", "components", "model", "mixingRule",
+      "sweepVariable", "from", "to", "points", "unit", "fixedTemperature", "fixedTemperatureUnit", "fixedPressure",
+      "fixedPressureUnit");
+
+  private static final List<String> DYNAMIC_FIELDS = List.of("action", "processJson", "totalTime", "timeStep");
+
+  private static final List<String> MONTE_CARLO_FIELDS = List.of("action", "components", "model", "mixingRule",
+      "iterations", "temperatureMean", "temperatureStd", "pressureMean", "pressureStd");
+
+  /**
+   * Reject unused top-level fields before allocating or registering background work.
+   *
+   * @param input request object
+   * @param allowed fields consumed by the start action
+   * @return structured error, or null for known fields
+   */
+  private static String unknownFieldError(JsonObject input, List<String> allowed) {
+    for (String field : input.keySet()) {
+      if (!allowed.contains(field)) {
+        String hint = "";
+        if (allowed == SWEEP_FIELDS && "pressure_bara".equals(field)) {
+          hint = " Did you mean 'fixedPressure' with 'fixedPressureUnit' for a temperature sweep?";
+        } else if (allowed == SWEEP_FIELDS && "temperature_K".equals(field)) {
+          hint = " Did you mean 'fixedTemperature' with 'fixedTemperatureUnit' for a pressure sweep?";
+        }
+        return errorJson("UNKNOWN_FIELD", "Unknown field '" + field + "' in streaming request." + hint,
+            "Allowed fields: " + String.join(", ", allowed));
+      }
+    }
+    return null;
+  }
+
   /** Maximum points accepted for a parametric sweep. */
   static final int MAX_SWEEP_POINTS = 1000;
 
@@ -197,6 +230,10 @@ public final class StreamingRunner {
    * @return JSON with operation ID
    */
   private static String startParametricSweep(JsonObject input) {
+    String fieldError = unknownFieldError(input, SWEEP_FIELDS);
+    if (fieldError != null) {
+      return fieldError;
+    }
     cleanupOperations();
     String opId = newOperationId("sweep");
     StreamingOperation op = new StreamingOperation(opId, "parametric_sweep");
@@ -317,6 +354,15 @@ public final class StreamingRunner {
     response.addProperty("operationId", opId);
     response.addProperty("type", "parametric_sweep");
     response.addProperty("totalPoints", points);
+    response.addProperty("sweepVariable", "temperature".equalsIgnoreCase(sweepVar) ? "temperature" : "pressure");
+    response.addProperty("sweepUnit", unit);
+    response.addProperty("from", from);
+    response.addProperty("to", to);
+    if ("temperature".equalsIgnoreCase(sweepVar)) {
+      response.addProperty("fixedPressure_bara", convertToBara(fixedPressure, fixedPressureUnit));
+    } else {
+      response.addProperty("fixedTemperature_K", convertToKelvin(fixedTemp, fixedTempUnit));
+    }
     response.addProperty("message", "Use action 'poll' with this operationId to get incremental results");
     return GSON.toJson(response);
   }
@@ -328,6 +374,10 @@ public final class StreamingRunner {
    * @return JSON with operation ID
    */
   private static String startDynamicStreaming(JsonObject input) {
+    String fieldError = unknownFieldError(input, DYNAMIC_FIELDS);
+    if (fieldError != null) {
+      return fieldError;
+    }
     cleanupOperations();
     String opId = newOperationId("dynamic");
     StreamingOperation op = new StreamingOperation(opId, "dynamic_simulation");
@@ -423,6 +473,10 @@ public final class StreamingRunner {
    * @return JSON with operation ID
    */
   private static String startMonteCarlo(JsonObject input) {
+    String fieldError = unknownFieldError(input, MONTE_CARLO_FIELDS);
+    if (fieldError != null) {
+      return fieldError;
+    }
     cleanupOperations();
     String opId = newOperationId("mc");
     StreamingOperation op = new StreamingOperation(opId, "monte_carlo");

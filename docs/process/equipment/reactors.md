@@ -210,25 +210,25 @@ stoich.run();
 
 Specialized reactor for the Haber-Bosch process (N2 + 3 H2 &#8652; 2 NH3).
 
-The default is a specified nitrogen conversion per pass. For an isothermal
-equilibrium estimate, set both `setIsothermal(true)` and
-`setUseEquilibriumConversion(true)`. The reactor solves the ideal-gas
-mass-action equation for formation of one mole of ammonia using the
-[Gillespie–Beattie correlation](https://doi.org/10.1103/PhysRev.36.743)
-with inlet temperature in K and absolute pressure converted to atm.
-For fresh 3:1 hydrogen-to-nitrogen gas at 150 bara, the calculated nitrogen
-conversion falls from 45.9% at 400 °C to 23.8% at 500 °C.
+The default uses a specified nitrogen conversion in adiabatic mode.
+Set `setUseEquilibriumConversion(true)` to solve for the forward reaction
+extent. The reactor uses gas fugacities at the calculated outlet temperature
+with the [Gillespie–Beattie correlation](https://doi.org/10.1103/PhysRev.36.743).
+In adiabatic mode, trial states close the heat balance before evaluating the
+reaction quotient. With `setIsothermal(true)`, the heat duty includes the
+reaction heat and the change in stream enthalpy.
 
-Recycled ammonia and inert gases enter the mole balance. A feed already
-above equilibrium gives zero forward conversion. Adiabatic mode applies the
-heat balance after computing conversion at inlet conditions. Use a
-`GibbsReactor` for reverse reaction, real-gas effects at synthesis pressures
-or equilibrium coupled to the outlet temperature.
+Recycled ammonia and inert gases enter the mole balance. A product-rich
+feed gives zero forward conversion. The model assumes a single gas phase
+for the equilibrium solve. It does not model reverse reaction or catalyst
+kinetics. The adiabatic `getHeatDuty()` value reports reaction heat, rather
+than heat transferred to a utility.
 
 ```java
 import neqsim.process.equipment.reactor.AmmoniaSynthesisReactor;
 
 AmmoniaSynthesisReactor nh3 = new AmmoniaSynthesisReactor("NH3-Reactor", feedStream);
+nh3.setUseEquilibriumConversion(true);
 nh3.run();
 ```
 

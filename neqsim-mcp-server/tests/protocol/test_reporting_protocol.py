@@ -212,7 +212,30 @@ def test_structured_report(client):
     )
     rows = result["tables"][0].get("rows", [])
     require(rows[0] == ["temperature_C", 25.0, "C"], "temperature row drifted", rows)
-    require(rows[1] == ["pressure_bar", 50.0, "bara"], "pressure row drifted", rows)
+    require(rows[1] == ["pressure_bar", 50.0, "bar"], "pressure row drifted", rows)
+
+
+def test_report_units(client):
+    result = payload(
+        client.report(
+            {
+                "includeValidation": False,
+                "units": {"level": "m"},
+                "data": {"gas_temperature_K": 310.0, "level": 2.0, "pressure": 12.0},
+            }
+        )
+    )
+    units = {row[0]: row[2] for row in result["tables"][0].get("rows", [])}
+    require(
+        units == {"gas_temperature_K": "K", "level": "m", "pressure": "not stated"},
+        "report units drifted",
+        result,
+    )
+    require(
+        "The unit is not stated for pressure" in str(result.get("warnings")),
+        "missing unit was not reported",
+        result,
+    )
 
 
 def test_report_switches_and_fail_closed_input(client):
@@ -421,6 +444,7 @@ def main():
     client = McpClient()
     tests = [
         ("structured report", test_structured_report),
+        ("report units", test_report_units),
         (
             "report switches and fail-closed input",
             test_report_switches_and_fail_closed_input,

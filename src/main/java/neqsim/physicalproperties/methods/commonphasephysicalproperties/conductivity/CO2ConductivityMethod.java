@@ -1,11 +1,12 @@
 package neqsim.physicalproperties.methods.commonphasephysicalproperties.conductivity;
 
+import neqsim.physicalproperties.methods.commonphasephysicalproperties.CO2ReferenceDensity;
 import neqsim.physicalproperties.system.PhysicalProperties;
-import neqsim.thermo.util.spanwagner.NeqSimSpanWagner;
 
 /**
  * Reference thermal conductivity correlation for pure carbon dioxide. Based on correlations by Huber (JPCRD 2016) and
- * Scalabrin (JPCRD 2006).
+ * Scalabrin (JPCRD 2006). The density comes from {@link CO2ReferenceDensity}, so a cubic equation of state does not
+ * degrade the result.
  *
  * @author esol
  */
@@ -31,11 +32,9 @@ public class CO2ConductivityMethod extends Conductivity {
     }
 
     double T = phase.getPhase().getTemperature();
-    double rho = phase.getPhase().getDensity();
-    if (rho <= 0.0 || rho > 1.0e6) {
-      double[] props = NeqSimSpanWagner.getProperties(T, phase.getPhase().getPressure() * 1e5,
-          phase.getPhase().getType());
-      rho = props[0] * phase.getPhase().getComponent(0).getMolarMass();
+    double rho = CO2ReferenceDensity.getMassDensity(phase.getPhase());
+    if (!Double.isFinite(rho)) {
+      throw new IllegalArgumentException("CO2 conductivity requires a state with a fluid density: T = " + T + " K");
     }
 
     // Polynomial fit to reference thermal conductivity (CoolProp data)

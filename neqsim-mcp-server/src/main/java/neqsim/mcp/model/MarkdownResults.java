@@ -150,7 +150,7 @@ public final class MarkdownResults {
         continue;
       }
       if (value.isJsonPrimitive()) {
-        values.add(new String[] {entry.getKey(), show(value), unit(entry.getKey(), units)});
+        values.add(new String[] {entry.getKey(), show(value), valueUnit(entry.getKey(), value, units)});
       } else if (isValueWithUnit(value)) {
         JsonObject pair = value.getAsJsonObject();
         values.add(new String[] {entry.getKey(), show(pair.get("value")), show(pair.get("unit"))});
@@ -389,6 +389,23 @@ public final class MarkdownResults {
    */
   private static String unit(String name, JsonObject units) {
     return units.has(name) && units.get(name).isJsonPrimitive() ? units.get(name).getAsString() : "";
+  }
+
+  /**
+   * Finds the unit of a single value, given in the results or said by the field name.
+   *
+   * @param name field name
+   * @param value value of the field
+   * @param units units by field name
+   * @return unit, empty when it is not known
+   */
+  private static String valueUnit(String name, JsonElement value, JsonObject units) {
+    String given = unit(name, units);
+    if (!given.isEmpty() || !isNumber(value)) {
+      return given;
+    }
+    String stated = FieldUnits.fromName(name);
+    return stated.isEmpty() && FieldUnits.lacksUnit(name, value.getAsDouble()) ? FieldUnits.NOT_STATED : stated;
   }
 
   /**

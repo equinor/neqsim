@@ -2,6 +2,7 @@ package neqsim.mcp.runners;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -151,6 +152,10 @@ public class FlowAssuranceRunner {
     }
 
     try {
+      if (input.has("model") && "ECPA".equalsIgnoreCase(input.get("model").getAsString())
+          && !"hydrateRiskMap".equals(analysis)) {
+        throw new IllegalArgumentException("ECPA is supported only for hydrateRiskMap in flow assurance");
+      }
       JsonObject result = new JsonObject();
       result.addProperty("status", "success");
       result.addProperty("analysis", analysis);
@@ -1336,6 +1341,15 @@ public class FlowAssuranceRunner {
       pBara = parsePressure(input.get("pressure"));
     }
     boolean hydrateMap = input.has("analysis") && "hydrateRiskMap".equals(input.get("analysis").getAsString());
+    if (hydrateMap && "ECPA".equals(model)) {
+      Map<String, Double> feed = new LinkedHashMap<>();
+      if (input.has("components")) {
+        for (Map.Entry<String, JsonElement> entry : input.getAsJsonObject("components").entrySet()) {
+          feed.put(entry.getKey(), entry.getValue().getAsDouble());
+        }
+      }
+      return ElectrolyteFlash.create(tempK, pBara, "hydrateTP", FluidDefaults.resolveMixingRule(input, model), feed);
+    }
     SystemInterface fluid = createFluid(model, tempK, pBara, hydrateMap);
     if (input.has("components")) {
       JsonObject comps = input.getAsJsonObject("components");
@@ -1387,7 +1401,7 @@ public class FlowAssuranceRunner {
     default:
       if (requireKnownModel) {
         throw new IllegalArgumentException(
-            "Unsupported hydrateRiskMap model. Use SRK, PR, CPA, GERG2008, PCSAFT or UMRPRU.");
+            "Unsupported hydrateRiskMap model. Use SRK, PR, CPA, ECPA, GERG2008, PCSAFT or UMRPRU.");
       }
       return new SystemSrkEos(tempK, pBara);
     }

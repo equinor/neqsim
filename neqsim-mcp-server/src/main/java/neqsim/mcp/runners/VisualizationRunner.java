@@ -1,14 +1,17 @@
 package neqsim.mcp.runners;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.SvgChart;
 
 /**
@@ -242,71 +245,84 @@ public final class VisualizationRunner {
    * @return JSON with Mermaid diagram string
    */
   private static String generateFlowsheetDiagram(JsonObject input) {
-    StringBuilder mermaid = new StringBuilder();
-    mermaid.append("graph LR\n");
-
-    String title = input.has("title") ? input.get("title").getAsString() : "Process Flowsheet";
-
-    if (input.has("equipment") && input.get("equipment").isJsonArray()) {
-      JsonArray equipment = input.getAsJsonArray("equipment");
-
-      for (int i = 0; i < equipment.size(); i++) {
-        JsonObject eq = equipment.get(i).getAsJsonObject();
-        String name = eq.has("name") ? eq.get("name").getAsString() : "Unit" + i;
-        String type = eq.has("type") ? eq.get("type").getAsString() : "Equipment";
-        String safeName = name.replaceAll("[^a-zA-Z0-9]", "_");
-
-        // Use different shapes for different equipment types
-        String shape = getEquipmentShape(type);
-        mermaid.append("    ").append(safeName).append(shape.replace("NAME", name));
-        mermaid.append("\n");
-        if ("Stream".equalsIgnoreCase(type)) {
-          mermaid.append("    style ").append(safeName).append(" fill:#e3f2fd,stroke:#1976D2\n");
-        }
-      }
-
-      // Add connections if provided
-      if (input.has("connections") && input.get("connections").isJsonArray()) {
-        JsonArray connections = input.getAsJsonArray("connections");
-        for (int i = 0; i < connections.size(); i++) {
-          JsonObject conn = connections.get(i).getAsJsonObject();
-          String from = conn.has("from") ? conn.get("from").getAsString() : "";
-          String to = conn.has("to") ? conn.get("to").getAsString() : "";
-          String label = conn.has("label") ? conn.get("label").getAsString() : "";
-          String safeFrom = from.replaceAll("[^a-zA-Z0-9]", "_");
-          String safeTo = to.replaceAll("[^a-zA-Z0-9]", "_");
-
-          if (label.isEmpty()) {
-            mermaid.append("    ").append(safeFrom).append(" --> ").append(safeTo).append("\n");
-          } else {
-            mermaid.append("    ").append(safeFrom).append(" -->|").append(label).append("| ").append(safeTo)
-                .append("\n");
-          }
-        }
-      } else {
-        // Auto-connect sequentially
-        for (int i = 0; i < equipment.size() - 1; i++) {
-          String name1 = equipment.get(i).getAsJsonObject().has("name")
-              ? equipment.get(i).getAsJsonObject().get("name").getAsString()
-              : "Unit" + i;
-          String name2 = equipment.get(i + 1).getAsJsonObject().has("name")
-              ? equipment.get(i + 1).getAsJsonObject().get("name").getAsString()
-              : "Unit" + (i + 1);
-          mermaid.append("    ").append(name1.replaceAll("[^a-zA-Z0-9]", "_"));
-          mermaid.append(" --> ");
-          mermaid.append(name2.replaceAll("[^a-zA-Z0-9]", "_")).append("\n");
-        }
-      }
-    }
-
+    String title = text(input, "title", "Process Flowsheet");
     JsonObject response = new JsonObject();
     response.addProperty("status", "success");
     response.addProperty("visualizationType", "flowsheet");
     response.addProperty("title", title);
+
+    JsonElement equipmentElement = input.get("equipment");
+    if (equipmentElement == null || !equipmentElement.isJsonArray() || equipmentElement.getAsJsonArray().isEmpty()) {
+      String message = "Provide a non-empty 'equipment' array with name and type. "
+          + "The 'process' definition is not an equipment list.";
+      JsonArray warnings = new JsonArray();
+      warnings.add(message);
+      response.add("warnings", warnings);
+      response.add("qualityGate", ApiEnvelope.qualityGate("warning", message, true));
+      return GSON.toJson(response);
+    }
+
+    StringBuilder mermaid = new StringBuilder("graph LR\n");
+    JsonArray equipment = equipmentElement.getAsJsonArray();
+    Map<String, String> ids = new LinkedHashMap<>();
+    String previous = null;
+    for (int i = 0; i < equipment.size(); i++) {
+      JsonObject eq = equipment.get(i).getAsJsonObject();
+      String name = text(eq, "name", "Unit" + i);
+      if (name.isBlank() || ids.containsKey(name)) {
+        return errorJson("Equipment names must be non-blank and unique (equipment index " + i + ")");
+      }
+      String id = "n" + i;
+      ids.put(name, id);
+      String type = text(eq, "type", "Equipment");
+      mermaid.append("    ").append(id).append(getEquipmentShape(type).replace("NAME", mermaidLabel(name)))
+          .append("\n");
+      if ("Stream".equalsIgnoreCase(type)) {
+        mermaid.append("    style ").append(id).append(" fill:#e3f2fd,stroke:#1976D2\n");
+      }
+      if (!input.has("connections") && previous != null) {
+        mermaid.append("    ").append(previous).append(" --> ").append(id).append("\n");
+      }
+      previous = id;
+    }
+
+    if (input.has("connections")) {
+      if (!input.get("connections").isJsonArray()) {
+        return errorJson("'connections' must be an array of from/to objects");
+      }
+      JsonArray connections = input.getAsJsonArray("connections");
+      for (int i = 0; i < connections.size(); i++) {
+        JsonObject conn = connections.get(i).getAsJsonObject();
+        String from = ids.get(text(conn, "from", ""));
+        String to = ids.get(text(conn, "to", ""));
+        if (from == null || to == null) {
+          return errorJson("Connection " + i + " must reference declared equipment names in 'from' and 'to'");
+        }
+        String label = text(conn, "label", "");
+        mermaid.append("    ").append(from).append(" -->");
+        if (!label.isBlank()) {
+          mermaid.append("|").append(mermaidLabel(label)).append("|");
+        }
+        mermaid.append(" ").append(to).append("\n");
+      }
+    }
+
     response.addProperty("mermaid", mermaid.toString());
     response.addProperty("mimeType", "text/x-mermaid");
     response.addProperty("renderHint", "Render this Mermaid diagram in a Mermaid-capable viewer");
     return GSON.toJson(response);
+  }
+
+  /**
+   * Quotes label text and uses Mermaid entities for characters with special meaning.
+   *
+   * @param label equipment or connection label
+   * @return quoted Mermaid label
+   */
+  private static String mermaidLabel(String label) {
+    String escaped = label.replace("#", "#35;").replace("\"", "#quot;").replace("|", "#124;").replace("<", "#60;")
+        .replace(">", "#62;").replace("&", "#38;").replace("`", "#96;").replaceAll("\\R", " ");
+    return "\"" + escaped + "\"";
   }
 
   /**
@@ -558,7 +574,7 @@ public final class VisualizationRunner {
    * @return the Mermaid shape string with NAME placeholder
    */
   private static String getEquipmentShape(String type) {
-    String lower = type != null ? type.toLowerCase() : "";
+    String lower = type != null ? type.toLowerCase(Locale.ROOT) : "";
     if (lower.contains("stream") || lower.contains("feed")) {
       return "([NAME])";
     }

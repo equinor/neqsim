@@ -45,6 +45,8 @@ A variant of the CSP model specifically tuned for heavy oil systems with additio
 
 *   **Keyword**: `"PFCT-Heavy-Oil"`
 *   **Best for**: Heavy oils, systems with significant TBP (True Boiling Point) fractions, bitumen.
+*   **Default**: This model is used for oil and other non-aqueous liquids unless you select another one.
+*   **Pressure**: The heavy oil equation takes over when the scaled methane temperature $T_0$ is below 75 K. It gives the viscosity at atmospheric pressure, and the Kouzel equation corrects it for pressure. See [equations, limits and a comparison with reference data](../physical_properties/viscosity_models#pfct-heavy-oil-default-for-liquids-and-how-pressure-is-included).
 
 ### 4. Friction Theory
 The **Friction Theory** (f-theory) model links viscosity to the equation of state (EOS) by separating total viscosity into a dilute gas contribution and a residual friction contribution.
@@ -109,7 +111,7 @@ Reference-quality correlation for **pure carbon dioxide** based on Laesecke et a
 *   **Limitations**: Only valid for pure CO2 - throws error for mixtures.
 *   **Features**:
     *   Dilute-gas and residual contributions from JPCRD 2017.
-    *   Uses Span-Wagner EOS for density when needed.
+    *   Uses the density of a Span-Wagner, GERG or EOS-CG phase, and solves the Span-Wagner density for all other equations of state.
 
 ### 11. KTA Helium Viscosity
 Simple power-law correlation for **pure helium** viscosity.
@@ -457,7 +459,9 @@ System.out.println("Brine Viscosity: " + brine.getPhase("aqueous").getViscosity(
 
 3. **Phase selection**: Use `getPhase("oil")`, `getPhase("gas")`, or `getPhase("aqueous")` to select the correct phase, or use phase index (0, 1, 2).
 
-4. **Heavy oil predictions too low**: Try `"PFCT-Heavy-Oil"` or tune LBC parameters using `setLbcParameters()`.
+4. **Nothing changes after `setViscosityModel`**: An unknown name keeps the current model. Read `getPhysicalProperties().getViscosityModelWarning()`, which also reports `"friction theory"` with GERG and other multiparameter equations of state.
+
+5. **Heavy oil predictions too low**: Try `"PFCT-Heavy-Oil"` or tune LBC parameters using `setLbcParameters()`.
 
 ---
 

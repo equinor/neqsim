@@ -23,9 +23,12 @@ import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.util.readwrite.FluidResponse;
+import neqsim.thermo.system.SystemElectrolyteCPAMM;
+import neqsim.thermo.system.SystemFurstElectrolyteEos;
 import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPCSAFT;
+import neqsim.thermo.system.SystemPitzer;
 import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermo.system.SystemSrkEos;
@@ -599,10 +602,36 @@ public class FlashRunner {
    */
   static List<String> modelWarnings(SystemInterface fluid) {
     List<String> warnings = associationWarnings(fluid);
+    warnings.addAll(salinityWarnings(fluid));
     if (fluid instanceof SystemGERG2008Eos) {
       warnings.addAll(ReferenceFluidMapping.checkGergCoverage(fluid, ((SystemGERG2008Eos) fluid).getGergModelType()));
     }
     return warnings;
+  }
+
+  /**
+   * Warn when salt species are used without an ionic model, or when molecular salt was not dissociated.
+   *
+   * @param fluid fluid on its original molar basis
+   * @return warnings naming the unsupported species
+   */
+  private static List<String> salinityWarnings(SystemInterface fluid) {
+    boolean electrolyte = fluid instanceof SystemFurstElectrolyteEos || fluid instanceof SystemElectrolyteCPAMM
+        || fluid instanceof SystemPitzer;
+    List<String> unsupported = new ArrayList<>();
+    for (int i = 0; i < fluid.getNumberOfComponents(); i++) {
+      ComponentInterface component = fluid.getComponent(i);
+      if (component.getNumberOfmoles() > 0.0 && (ElectrolyteFlash.isMolecularSalt(component.getComponentName())
+          || (!electrolyte && component.getIonicCharge() != 0))) {
+        unsupported.add(component.getComponentName());
+      }
+    }
+    if (unsupported.isEmpty()) {
+      return Collections.emptyList();
+    }
+    return Collections.singletonList("Salt species " + String.join(", ", unsupported)
+        + " are not represented as dissolved ions by this model/input. Salinity and hydrate inhibition can be wrong. "
+        + "Use ECPA with explicit charge-balanced ions for supported TP or hydrate calculations.");
   }
 
   /**
