@@ -209,6 +209,7 @@ Equipment that is used outside its duty is reported in the same way:
 |------|---------|------|
 | `COMPRESSOR_LIQUID_INLET` | Liquid at the inlet: above 0.1 mass% / above 5 mass%. Set `wetGas: true` for a wet gas machine | `warning` / `failed` |
 | `COMPRESSOR_PRESSURE_DROP` | The compressor lowers the pressure | `failed` |
+| `EXPANDER_PRESSURE_RISE` | The expander raises the pressure | `failed` |
 | `COMPRESSOR_DISCHARGE_TEMPERATURE` | Above 180 °C | `warning` |
 | `COMPRESSOR_OUTSIDE_MAP` | In surge, past the choke line, or outside the speeds of its map | `warning` |
 | `COMPRESSOR_NEAR_SURGE` | Less than 10 % above the surge flow. A note only | not changed |

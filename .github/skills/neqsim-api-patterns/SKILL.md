@@ -711,7 +711,7 @@ The step count alone leaves Schultz power unchanged.
 ```java
 Compressor comp = new Compressor("Comp", gasStream);
 comp.setOutletPressure(120.0);
-// comp.setIsentropicEfficiency(0.75);
+// comp.setIsentropicEfficiency(0.75);  // fraction above 0 and at most 1; 75 throws
 Stream out = comp.getOutletStream();
 // After run: comp.getPower("kW")
 ```

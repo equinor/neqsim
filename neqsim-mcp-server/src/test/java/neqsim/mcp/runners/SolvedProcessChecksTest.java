@@ -387,6 +387,8 @@ class SolvedProcessChecksTest {
       "Compressor; Feed; 'outletPressure':[120,'bara'],'polytropicEfficiency':0.78,'wetGas':true; none; passed",
       "Compressor; Scrubber.liquidOut; 'outletPressure':[120,'bara']; COMPRESSOR_LIQUID_INLET; failed",
       "Compressor; Scrubber.gasOut; 'outletPressure':[30,'bara']; COMPRESSOR_PRESSURE_DROP; failed",
+      "Expander; Scrubber.gasOut; 'outletPressure':[120,'bara'],'isentropicEfficiency':0.85; EXPANDER_PRESSURE_RISE; failed",
+      "Expander; Scrubber.gasOut; 'outletPressure':[30,'bara'],'isentropicEfficiency':0.85; none; passed",
       "Compressor; Scrubber.gasOut; 'outletPressure':[1000,'bara'],'polytropicEfficiency':0.78; COMPRESSOR_DISCHARGE_TEMPERATURE; warning",
       "Cooler; Scrubber.gasOut; 'outTemperature':[90,'C']; COOLER_HEATS; warning",
       "Heater; Scrubber.gasOut; 'outTemperature':[5,'C']; HEATER_COOLS; warning",
@@ -397,7 +399,8 @@ class SolvedProcessChecksTest {
     assertEquals(verdict, verdict(result), result.getAsJsonObject("qualityGate")::toString);
     String issues = result.getAsJsonObject("validation").toString();
     if ("none".equals(code)) {
-      assertFalse(issues.contains("COMPRESSOR_") || issues.contains("COOLER_") || issues.contains("HEATER_"), issues);
+      assertFalse(issues.contains("COMPRESSOR_") || issues.contains("EXPANDER_") || issues.contains("COOLER_")
+          || issues.contains("HEATER_"), issues);
     } else {
       assertTrue(issues.contains(code), issues);
     }

@@ -65,6 +65,27 @@ class SensitivityAnalyzerTest {
         && !Double.isInfinite(g.get("Compressor.polytropicEfficiency")));
   }
 
+  /**
+   * At an efficiency of 1 only the lower step is allowed. Isentropic power is the ideal power divided by the efficiency,
+   * so the derivative is minus the ideal power.
+   */
+  @Test
+  void derivativeAtTheUpperBoundUsesTheAllowedSide() {
+    ProcessSystem ps = buildCompressorProcess();
+    ((Compressor) ps.getUnit("Compressor")).setIsentropicEfficiency(1.0);
+    ps.run();
+    double idealPower = ((Compressor) ps.getUnit("Compressor")).getPower("kW");
+    List<String> power = Arrays.asList("Compressor.power");
+    List<String> efficiency = Arrays.asList("Compressor.isentropicEfficiency");
+    for (SensitivityAnalyzer.Mode mode : SensitivityAnalyzer.Mode.values()) {
+      SensitivityAnalyzer sens = new SensitivityAnalyzer(ps.getAutomation()).setMode(mode);
+      double single = sens.partial(efficiency.get(0), null, power.get(0), "kW");
+      assertEquals(-idealPower, single, 0.001 * idealPower);
+      assertEquals(single, sens.jacobian(power, "kW", efficiency, null)[0][0], 1.0e-3 * idealPower);
+      assertEquals(1.0, ((Compressor) ps.getUnit("Compressor")).getIsentropicEfficiency(), 0.0);
+    }
+  }
+
   @Test
   void jacobianHasCorrectShape() {
     ProcessSystem ps = buildCompressorProcess();

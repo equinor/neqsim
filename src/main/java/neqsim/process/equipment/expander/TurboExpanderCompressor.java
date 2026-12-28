@@ -515,7 +515,7 @@ public class TurboExpanderCompressor extends Expander {
       // The coupled turbo-expander model may require an actual stage efficiency above 1.0 to
       // reproduce a requested outlet temperature after the map-correction back-calculation.
       // Replay that internal efficiency directly on the temporary expander instead of using the
-      // compressor-bound setter, which clamps at 1.0 for compressor robustness.
+      // setter, which refuses values above 1.0.
       expander.isentropicEfficiency = eta_s;
       expander.run();
       expanderOutletStream.setFluid(expander.getOutletStream().getFluid());
@@ -524,7 +524,8 @@ public class TurboExpanderCompressor extends Expander {
 
     Compressor tempCompressor = new Compressor("tempCompressor", compressorFeedStream);
     tempCompressor.setUsePolytropicCalc(true);
-    tempCompressor.setPolytropicEfficiency(eta_p);
+    // Calculated from the maps, so run() limits it to 1.0 instead of refusing it as a user input.
+    tempCompressor.polytropicEfficiency = eta_p;
     tempCompressor.setPower(W_compressor);
     tempCompressor.setCalcPressureOut(true);
     tempCompressor.run();
