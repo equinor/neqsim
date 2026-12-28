@@ -20,6 +20,7 @@
 package neqsim.thermodynamicoperations.phaseenvelopeops.multicomponentenvelopeops;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -30,6 +31,8 @@ import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.BaseOperation;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.thermodynamicoperations.flashops.CriticalPointFlash;
+import neqsim.thermodynamicoperations.flashops.CriticalPointFlash.CriticalPoint;
 
 /**
  * Unified PT phase envelope calculation using the Michelsen continuation method.
@@ -54,7 +57,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * <li>Dynamic ArrayList storage (no fixed 10,000-point limit)</li>
  * <li>Configurable step limits and pressure bounds</li>
  * <li>K-value reset and independent opposite-side restart</li>
- * <li>Dew and bubble branches share the interpolated critical point as end point</li>
+ * <li>Dew and bubble branches share the critical point as end point</li>
  * <li>Clean separated data output for bubble and dew point branches</li>
  * </ul>
  *
@@ -177,6 +180,8 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
 
   // --- Critical points (supports multiple CPs for complex mixtures) ---
   private ArrayList<double[]> criticalPoints = new ArrayList<double[]>();
+  /** Critical points confirmed by local fixed-volume refinement. */
+  private BitSet refinedCriticalPoints = new BitSet();
 
   // --- Quality line data (keyed by "qualityT_0.5", "qualityP_0.5", etc.) ---
   private Map<String, double[]> qualityLineData = new HashMap<String, double[]>();
@@ -336,6 +341,10 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
     dewPointEntropies.clear();
     bubblePointEntropies.clear();
     criticalPoints.clear();
+    if (refinedCriticalPoints == null) {
+      refinedCriticalPoints = new BitSet();
+    }
+    refinedCriticalPoints.clear();
     qualityLineData.clear();
     qualityBetaValues = new double[0];
     threePhaseRegionT = new double[0];
@@ -744,6 +753,17 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
    */
   public int getNumberOfCriticalPoints() {
     return criticalPoints.size();
+  }
+
+  /**
+   * Reports whether a critical point was refined with the fixed-volume stability equations.
+   *
+   * @param index zero-based index of the recorded critical point
+   * @return true when a stable refined point was accepted, false for a trace estimate
+   */
+  public boolean isCriticalPointRefined(int index) {
+    return index >= 0 && index < criticalPoints.size() && refinedCriticalPoints != null
+        && refinedCriticalPoints.get(index);
   }
 
   /**
@@ -1272,10 +1292,16 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
     }
     double[] critical = findCriticalPoint(temperature, pressure);
     if (critical == null) {
-      critical = new double[] {temperature, pressure};
+      CriticalPoint refined = passed ? refineCriticalPoint(temperature, pressure) : null;
+      if (refined != null) {
+        refinedCriticalPoints.set(criticalPoints.size());
+        critical = new double[] {refined.getTemperature(), refined.getPressure()};
+      } else {
+        critical = new double[] {temperature, pressure};
+      }
       criticalPoints.add(critical);
-      system.setTC(temperature);
-      system.setPC(pressure);
+      system.setTC(critical[0]);
+      system.setPC(critical[1]);
     }
 
     // The incipient phase becomes the feed at the critical point and its properties vary smoothly through it, so
@@ -1326,6 +1352,29 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
       addBranchBreak();
       addPoint(critical[0], critical[1], enthalpy, density, entropy);
     }
+  }
+
+  /**
+   * Confirms the traced state without changing the continuation state or searching remote density branches.
+   *
+   * @param temperature interpolated temperature in Kelvin
+   * @param pressure interpolated pressure in bara
+   * @return a stable fixed-volume solution within one continuation step, or null
+   */
+  private CriticalPoint refineCriticalPoint(double temperature, double pressure) {
+    double molarVolume = 0.5 * (system.getPhase(0).getMolarVolume() + system.getPhase(1).getMolarVolume()) * 1.0e-5;
+    try {
+      CriticalPoint candidate = new CriticalPointFlash(system).refineNear(temperature, molarVolume);
+      if (candidate != null && candidate.isStable() && candidate.getPressure() <= maxPressure
+          && Math.abs(candidate.getTemperature() - temperature) <= dTmax
+          && Math.abs(candidate.getPressure() - pressure) <= dPmax) {
+        return candidate;
+      }
+    } catch (RuntimeException e) {
+      logger.debug("Critical-point refinement unavailable at {} K and {} bara: {}", temperature, pressure,
+          e.getMessage());
+    }
+    return null;
   }
 
   /**
