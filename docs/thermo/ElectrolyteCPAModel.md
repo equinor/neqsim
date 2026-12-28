@@ -1254,7 +1254,7 @@ The recommended way to read the aqueous pH is `getpH()` on the aqueous phase (or
 
 | Method | Definition | Notes |
 |--------|-----------|-------|
-| `getpH()` / `getpH("activity")` | `-log10(a_H3O+)` | electrolyte CPA with the default reaction data uses mole-fraction activity, which is 1.74 above the molal pH. The molality carbonate option and `SystemPitzer` return the molal pH |
+| `getpH()` / `getpH("activity")` | `-log10(a_H3O+)` | electrolyte CPA with the default reaction data uses mole-fraction activity, which is 1.74 above the molal pH. The molality carbonate option, `SystemElectrolyteCPAMM` and `SystemPitzer` return the molal pH |
 | `getpH("molality")` | `-log10(γ_m · m_H3O+)` | IUPAC standard (mol H₃O⁺ / kg water) |
 | `getpH("molarity")` | `-log10(γ_c · c_H3O+)` | mol/L solution, with `γ_c` approximated by `γ_m` |
 | `getpH("acidgas")` | carbonic/hydrosulfuric acid dissociation estimate | screening in-situ pH from dissolved CO₂/H₂S |

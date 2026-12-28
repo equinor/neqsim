@@ -2520,4 +2520,20 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
   public boolean isBornOn() {
     return bornOn;
   }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * Converts the mole-fraction activity to the molality scale, the standard scale of pH. Molality is the mole fraction
+   * of the ion divided by the mole fraction and the molar mass of water, and the molal activity coefficient is the
+   * mole-fraction coefficient times the mole fraction of water. The mole fraction of water cancels in their product, so
+   * the conversion is a division by the molar mass of water in kg/mol.
+   * </p>
+   */
+  @Override
+  protected double getHydroniumActivity(int hydronium) {
+    double moleFractionActivity = super.getHydroniumActivity(hydronium);
+    return hasComponent("water") ? moleFractionActivity / getComponent("water").getMolarMass() : moleFractionActivity;
+  }
 }
