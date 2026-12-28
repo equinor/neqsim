@@ -1564,6 +1564,8 @@ public class EquipmentList {
     Separator separator = unit instanceof Separator ? (Separator) unit : null;
     double modelledDiameter = separator == null ? Double.NaN : separator.getInternalDiameter();
     double modelledLength = separator == null ? Double.NaN : separator.getSeparatorLength();
+    boolean diameterSpecified = separator != null && separator.isInternalDiameterSpecified();
+    boolean lengthSpecified = separator != null && separator.isSeparatorLengthSpecified();
     double modelledLevelFraction = separator == null ? Double.NaN : separator.getDesignLiquidLevelFraction();
     sizedVessel[0] = Double.NaN;
     sizedVessel[1] = Double.NaN;
@@ -1620,6 +1622,7 @@ public class EquipmentList {
         if (modelledLength > 0) {
           separator.setSeparatorLength(modelledLength);
         }
+        separator.setGeometrySpecified(diameterSpecified, lengthSpecified);
         if (!Double.isNaN(modelledLevelFraction)) {
           separator.setDesignLiquidLevelFraction(modelledLevelFraction);
         }

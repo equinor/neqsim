@@ -68,8 +68,7 @@ public final class Dexpi201SizingWriter {
     english.setAttribute("type", "Core/DataTypes.SingleLanguageString");
     property(description, "SingleLanguageStrings").appendChild(english);
     Dexpi20XmlWriter.data(source, english, "Language", "en");
-    Dexpi20XmlWriter.data(source, english, "Value",
-        "Preliminary mechanical sizing at the simulated operating point. Engineering review required.");
+    Dexpi20XmlWriter.data(source, english, "Value", sizingBasis(tag, sizes));
     Element owner = equipment;
     if (dimensions.containsKey(Dimension.INSIDE_DIAMETER)) {
       owner = part(equipment, "Chambers", "Chamber");
@@ -89,6 +88,24 @@ public final class Dexpi201SizingWriter {
       number.setTextContent(entry.getValue().toString());
       property(quantity, "Value").appendChild(number);
     }
+  }
+
+  /**
+   * States where the exported dimensions come from, since the native quantities have no field for it.
+   *
+   * @param tag equipment tag
+   * @param sizes case sizing values
+   * @return basis of the dimensions, with the difference from the calculated size if there is one
+   */
+  private static String sizingBasis(String tag, PidSizing sizes) {
+    if (sizes.modelDimensions(tag).isEmpty()) {
+      return "Preliminary mechanical sizing at the simulated operating point. Engineering review required.";
+    }
+    String warning = sizes.getEquipmentWarnings().getOrDefault(tag, "");
+    String basis = sizes.modelDimensions(tag).size() == sizes.dimensions(tag).size()
+        ? "Dimensions given in the process model."
+        : "Dimensions partly given in the process model and partly calculated.";
+    return basis + (warning.isEmpty() ? "" : " " + warning) + " Engineering review required.";
   }
 
   /**

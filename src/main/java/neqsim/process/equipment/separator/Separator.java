@@ -713,6 +713,16 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    */
   private transient SeparatorPhaseState flashedPhaseState;
 
+  /**
+   * Internal diameter that was given to the model [m], or NaN. The operating diameter itself is stored in the
+   * mechanical design, which a sizing calculation overwrites. Keeping the given value here shows whether the operating
+   * value is still the given one, whichever sizing route was used in between.
+   */
+  private double specifiedInternalDiameter = Double.NaN;
+
+  /** Tangent length that was given to the model [m], or NaN. */
+  private double specifiedSeparatorLength = Double.NaN;
+
   /** Id of the selected entrainment model; null means the default applies. */
   private String entrainmentProviderId = null;
 
@@ -2633,8 +2643,53 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     if (separatorMechanicalDesign != null) {
       separatorMechanicalDesign.setInnerDiameter(diameter);
     }
+    specifiedInternalDiameter = diameter;
     this.liquidLevel = clampLiquidHeight(levelFraction * getMaxLiquidHeight());
     updateHoldupVolumes();
+  }
+
+  /**
+   * Tells whether the current internal diameter was given to the model, and is not the constructor default or the
+   * result of a sizing calculation.
+   *
+   * @return true when {@link #setInternalDiameter(double)} gave the current value
+   */
+  public boolean isInternalDiameterSpecified() {
+    return isSpecified(specifiedInternalDiameter, getInternalDiameter());
+  }
+
+  /**
+   * Tells whether the current tangent length was given to the model, and is not the constructor default or the result
+   * of a sizing calculation.
+   *
+   * @return true when {@link #setSeparatorLength(double)} gave the current value
+   */
+  public boolean isSeparatorLengthSpecified() {
+    return isSpecified(specifiedSeparatorLength, getSeparatorLength());
+  }
+
+  /**
+   * Compares a given dimension with the operating one. A sizing calculation replaces the operating value, so the two
+   * are then no longer equal. Zero covers models saved before the given values were recorded.
+   *
+   * @param given value given to the model [m]
+   * @param current operating value [m]
+   * @return true for a finite positive given value that is still in use
+   */
+  private static boolean isSpecified(double given, double current) {
+    return Double.isFinite(given) && given > 0.0 && given == current;
+  }
+
+  /**
+   * Records where the current dimensions come from. Code that writes a calculated size, or puts back an earlier one,
+   * through the ordinary setters calls this afterwards, so that the size is not taken for one given by the user.
+   *
+   * @param diameterSpecified true if the current internal diameter was given by the user
+   * @param lengthSpecified true if the current tangent length was given by the user
+   */
+  public void setGeometrySpecified(boolean diameterSpecified, boolean lengthSpecified) {
+    specifiedInternalDiameter = diameterSpecified ? getInternalDiameter() : Double.NaN;
+    specifiedSeparatorLength = lengthSpecified ? getSeparatorLength() : Double.NaN;
   }
 
   /**
@@ -3197,7 +3252,9 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     double requiredTotalArea = requiredGasArea / gasAreaFraction;
     double requiredDiameter = Math.sqrt(4.0 * requiredTotalArea / Math.PI);
 
+    boolean lengthSpecified = isSeparatorLengthSpecified();
     setInternalDiameter(requiredDiameter);
+    setGeometrySpecified(false, lengthSpecified);
     logger.info("Separator " + getName() + " sized to diameter: " + String.format("%.3f", requiredDiameter) + " m");
   }
 
@@ -3853,6 +3910,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     if (separatorMechanicalDesign != null) {
       separatorMechanicalDesign.setTantanLength(length);
     }
+    specifiedSeparatorLength = length;
     this.liquidLevel = clampLiquidHeight(levelFraction * getMaxLiquidHeight());
     updateHoldupVolumes();
   }
@@ -5596,6 +5654,8 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     private String orientation = "horizontal";
     private double separatorLength = 5.0;
     private double internalDiameter = 1.0;
+    private boolean lengthSpecified = false;
+    private boolean diameterSpecified = false;
     private double liquidLevel = -1.0;
     private double designLiquidLevelFraction = 0.8;
     private double pressureDrop = 0.0;
@@ -5671,6 +5731,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
      */
     public Builder length(double length) {
       this.separatorLength = length;
+      this.lengthSpecified = true;
       return this;
     }
 
@@ -5682,6 +5743,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
      */
     public Builder diameter(double diameter) {
       this.internalDiameter = diameter;
+      this.diameterSpecified = true;
       return this;
     }
 
@@ -5848,6 +5910,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       sep.setOrientation(orientation);
       sep.setSeparatorLength(separatorLength);
       sep.setInternalDiameter(internalDiameter);
+      sep.setGeometrySpecified(diameterSpecified, lengthSpecified);
 
       if (liquidLevel >= 0) {
         sep.setLiquidLevel(liquidLevel);

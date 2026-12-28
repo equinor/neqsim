@@ -62,6 +62,15 @@ governed project; produce actual vector drawings, native exchange data,
 registers, P&ID-to-simulation bindings and validation evidence. Keep proposed
 engineering additions and unresolved design decisions explicit.
 
+For separator vessel sizing, retain the dimensions used by the runnable model.
+The drawing and native DEXPI 2.0.1 callout mark given dimensions `MODEL` and a
+calculated screening size `PREL.` or `CALC.` as applicable. Review
+`EQUIPMENT_SIZE_CHECK` in the drawing content report and the
+`equipmentWarnings` in `pid-sizing.json` before accepting discrepancies.
+Use `calcDesignForSpecifiedGeometry()` when rating an existing vessel;
+`calcDesign()` can replace the operating dimensions. Do not interpret either
+screening size or a missing check as approved mechanical design.
+
 ## P&ID Symbol Interpretation Model
 
 Read a P&ID as a process graph plus operational annotations:
