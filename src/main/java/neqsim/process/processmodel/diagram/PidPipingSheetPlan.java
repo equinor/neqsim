@@ -7,6 +7,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.ToDoubleFunction;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.stream.StreamInterface;
 
@@ -21,8 +22,10 @@ import neqsim.process.equipment.stream.StreamInterface;
 final class PidPipingSheetPlan {
   /** Most units in series on one sheet. */
   static final int MAX_COLUMNS = 6;
-  /** Most rows on one sheet. */
-  static final int MAX_ROWS = 8;
+  /** Space below a row for the tag, the fail position and a line label, in millimetres. */
+  static final double BELOW = 28;
+  /** Usable sheet height in millimetres. */
+  private static final double HEIGHT = 450;
 
   /** A line on a sheet; a null end is a connection to another sheet or a battery limit. */
   static final class Link {
@@ -52,6 +55,37 @@ final class PidPipingSheetPlan {
     final List<ProcessEquipmentInterface> units = new ArrayList<ProcessEquipmentInterface>();
     final List<Link> links = new ArrayList<Link>();
     int rows;
+
+    /**
+     * Finds the space needed above a row.
+     *
+     * @param row row
+     * @param clearance space needed above one unit
+     * @return largest need of the units on the row
+     */
+    double clearance(int row, ToDoubleFunction<ProcessEquipmentInterface> clearance) {
+      double result = 16;
+      for (ProcessEquipmentInterface unit : units) {
+        if (cells.get(unit)[1] == row) {
+          result = Math.max(result, clearance.applyAsDouble(unit));
+        }
+      }
+      return result;
+    }
+
+    /**
+     * Adds up the height of all rows.
+     *
+     * @param clearance space needed above one unit
+     * @return height in millimetres
+     */
+    private double height(ToDoubleFunction<ProcessEquipmentInterface> clearance) {
+      double result = 0;
+      for (int row = 0; row < rows; row++) {
+        result += clearance(row, clearance) + BELOW;
+      }
+      return result;
+    }
   }
 
   private final Map<ProcessEquipmentInterface, List<Link>> outgoing = new IdentityHashMap<ProcessEquipmentInterface, List<Link>>();
@@ -67,17 +101,19 @@ final class PidPipingSheetPlan {
    *
    * @param units units to place, in process order
    * @param consumers consumers of every stream by identity
+   * @param clearance space needed above a unit, in millimetres
    * @return sheets that together hold every unit exactly once
    */
   static List<Sheet> plan(Collection<ProcessEquipmentInterface> units,
-      Map<StreamInterface, List<ProcessEquipmentInterface>> consumers) {
+      Map<StreamInterface, List<ProcessEquipmentInterface>> consumers,
+      ToDoubleFunction<ProcessEquipmentInterface> clearance) {
     List<Sheet> result = new ArrayList<Sheet>();
     List<List<ProcessEquipmentInterface>> open = components(new ArrayList<ProcessEquipmentInterface>(units), consumers);
     while (!open.isEmpty()) {
       List<ProcessEquipmentInterface> members = open.remove(0);
       List<ProcessEquipmentInterface> rest = new ArrayList<ProcessEquipmentInterface>();
       Sheet part = new PidPipingSheetPlan().layout(members, consumers);
-      while (members.size() > 1 && !fits(part)) {
+      while (members.size() > 1 && !fits(part, clearance)) {
         // Continue the far end on a following sheet: drop the unit furthest downstream.
         ProcessEquipmentInterface last = part.units.get(0);
         for (ProcessEquipmentInterface unit : part.units) {
@@ -91,7 +127,7 @@ final class PidPipingSheetPlan {
       }
       open.addAll(0, components(rest, consumers));
       Sheet target = result.isEmpty() ? null : result.get(result.size() - 1);
-      if (target != null && target.rows + part.rows <= MAX_ROWS) {
+      if (target != null && target.height(clearance) + part.height(clearance) <= HEIGHT) {
         for (ProcessEquipmentInterface unit : part.units) {
           int[] cell = part.cells.get(unit);
           target.units.add(unit);
@@ -113,10 +149,11 @@ final class PidPipingSheetPlan {
    * Tells whether a layout stays within one sheet.
    *
    * @param part layout
+   * @param clearance space needed above one unit
    * @return true when it fits
    */
-  private static boolean fits(Sheet part) {
-    if (part.rows > MAX_ROWS) {
+  private static boolean fits(Sheet part, ToDoubleFunction<ProcessEquipmentInterface> clearance) {
+    if (part.height(clearance) > HEIGHT) {
       return false;
     }
     for (int[] cell : part.cells.values()) {

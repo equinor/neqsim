@@ -262,7 +262,8 @@ public final class ProfessionalPidDiagramRenderer {
     for (ProcessEquipmentInterface unit : pipingUnits) {
       materialPathTags.add(unit.getName());
     }
-    List<PidPipingSheetPlan.Sheet> pipingSheets = PidPipingSheetPlan.plan(pipingUnits, consumersByStream());
+    List<PidPipingSheetPlan.Sheet> pipingSheets = PidPipingSheetPlan.plan(pipingUnits, consumersByStream(),
+        this::clearance);
     List<ProcessEquipmentInterface> primary = new ArrayList<ProcessEquipmentInterface>();
     for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
       if (!(unit instanceof StreamInterface) && !(unit instanceof ThrottlingValve) && !supportedReliefTee(unit)
@@ -902,11 +903,7 @@ public final class ProfessionalPidDiagramRenderer {
     Map<String, List<PidElement>> sensors = pipingSensors(plan);
     double[] rowY = new double[plan.rows];
     for (int row = 0; row < plan.rows; row++) {
-      rowY[row] = (row == 0 ? 82 : rowY[row - 1] + 23) + rowClearance(plan, row, sensors);
-    }
-    double excess = rowY[plan.rows - 1] - 495;
-    for (int row = 1; excess > 0 && row < plan.rows; row++) {
-      rowY[row] -= excess * row / (plan.rows - 1);
+      rowY[row] = (row == 0 ? 72 : rowY[row - 1] + PidPipingSheetPlan.BELOW) + plan.clearance(row, this::clearance);
     }
     Map<ProcessEquipmentInterface, Node> symbols = new IdentityHashMap<ProcessEquipmentInterface, Node>();
     for (ProcessEquipmentInterface unit : plan.units) {
@@ -1038,33 +1035,25 @@ public final class ProfessionalPidDiagramRenderer {
   }
 
   /**
-   * Space needed above a row for actuators, signal flags and instruments.
+   * Space needed above a unit for its actuator, signal flag and the instruments of its lines.
    *
-   * @param plan sheet plan
-   * @param row row
-   * @param sensors instruments by stream name
+   * @param unit unit on a piping sheet
    * @return height in millimetres
    */
-  private double rowClearance(PidPipingSheetPlan.Sheet plan, int row, Map<String, List<PidElement>> sensors) {
+  private double clearance(ProcessEquipmentInterface unit) {
     double height = 22;
-    for (ProcessEquipmentInterface unit : plan.units) {
-      if (plan.cells.get(unit)[1] == row) {
-        for (Map<String, String> signal : projection.getSignals()) {
-          if (unit.getName().equals(signal.get("targetTag"))) {
-            height = Math.max(height, 62);
-          }
-        }
-        for (StreamInterface stream : unit.getInletStreams()) {
-          height = Math.max(height,
-              sensors.containsKey(stream.getName()) ? 24 + 20 * sensors.get(stream.getName()).size() : 0);
-        }
-        for (StreamInterface stream : unit.getOutletStreams()) {
-          height = Math.max(height,
-              sensors.containsKey(stream.getName()) ? 24 + 20 * sensors.get(stream.getName()).size() : 0);
-        }
+    for (Map<String, String> signal : projection.getSignals()) {
+      if (unit.getName().equals(signal.get("targetTag"))) {
+        height = 62;
       }
     }
-    return height;
+    int sensors = 0;
+    for (PidElement element : model.getElementsForEquipment(unit.getName())) {
+      if (projection.getAttachments().get(element.getTag()).getKind() == PidPhysicalProjection.Kind.SENSING) {
+        sensors++;
+      }
+    }
+    return sensors == 0 ? height : Math.max(height, 24 + 20 * sensors);
   }
 
   /**
@@ -1243,6 +1232,8 @@ public final class ProfessionalPidDiagramRenderer {
         continue;
       }
       Node last = body;
+      // The water valve stands beside the oil valve, so that its signal does not run through the oil valve.
+      double valveX = liquid && outlet >= 2 ? 580 : 500;
       String startSide = liquid ? "b" : unit instanceof Separator ? "t" : "r";
       List<PidElement> inline = inline(unit.getName(), stream.getName(), "OUTLET");
       Set<String> inlineTags = new LinkedHashSet<String>();
@@ -1258,7 +1249,7 @@ public final class ProfessionalPidDiagramRenderer {
       int index = 0;
       String physicalStream = stream.getName();
       for (PidElement element : inline) {
-        Node node = proposalValve(scene, element, 500 + index++ * 100, y);
+        Node node = proposalValve(scene, element, valveX + index++ * 100, y);
         valveNodes.put(element.getTag(), node);
         scene.route(last, startSide, node, "l", physicalStream, false,
             last == body ? outletRoute(unit, body, startSide, node.left(), y, outlet) : null);
@@ -1273,9 +1264,10 @@ public final class ProfessionalPidDiagramRenderer {
         if (inlineTags.contains(actual)) {
           continue;
         }
-        Node node = proposals.containsKey(actual) ? proposalValve(scene, proposals.get(actual), 500 + index++ * 100, y)
-            : scene.node(actual, ProfessionalPidSymbolLibrary.family(equipment.get(actual)), 500 + index++ * 100, y, 16,
-                10, actual);
+        Node node = proposals.containsKey(actual)
+            ? proposalValve(scene, proposals.get(actual), valveX + index++ * 100, y)
+            : scene.node(actual, ProfessionalPidSymbolLibrary.family(equipment.get(actual)), valveX + index++ * 100, y,
+                16, 10, actual);
         valveNodes.put(actual, node);
         scene.route(last, startSide, node, "l", physicalStream, false,
             last == body ? outletRoute(unit, body, startSide, node.left(), y, outlet) : null);
@@ -4959,8 +4951,9 @@ public final class ProfessionalPidDiagramRenderer {
           }
           double laneY = topEntry ? end.y - 6 - 2 * lane : Math.min(end.y - 8 - 3 * lane, start.y - 4);
           for (int guard = 0; guard < 60; guard++) {
+            // The return run must also clear the source symbol itself.
             double[] hit = firstHit(new Point(Math.min(laneX, end.x), laneY), new Point(Math.max(laneX, end.x), laneY),
-                source.tag, target.tag);
+                topEntry ? source.tag : "", target.tag);
             if (hit == null) {
               break;
             }
