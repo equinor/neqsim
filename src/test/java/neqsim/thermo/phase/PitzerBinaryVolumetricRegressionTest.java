@@ -65,6 +65,13 @@ class PitzerBinaryVolumetricRegressionTest extends neqsim.NeqSimTest {
 
     PitzerBinaryVolumetricRegression.FitResult forward = regression.fit(observations, TEMPERATURE_K, PRESSURE_PA,
         DEBYE_HUCKEL_VOLUME_SLOPE);
+    // Independent reference from the previous ojAlgo QR solve on this noisy grid.
+    assertEquals(1.759987274074686e-5, forward.getLimitingApparentMolarVolume(), 1.0e-17);
+    assertEquals(2.002535754030855e-10, forward.getStateParameters().getBeta0PressureDerivative(), 1.0e-21);
+    assertEquals(-7.048154471238792e-11, forward.getStateParameters().getBeta1PressureDerivative(), 1.0e-21);
+    assertEquals(1.092077694355956e-11, forward.getStateParameters().getCphiPressureDerivative(), 1.0e-21);
+    assertEquals(0.6268718026920295, forward.getChiSquare(), 1.0e-11);
+
     Collections.reverse(observations);
     PitzerBinaryVolumetricRegression.FitResult reversed = regression.fit(observations, TEMPERATURE_K, PRESSURE_PA,
         DEBYE_HUCKEL_VOLUME_SLOPE);
