@@ -1515,8 +1515,8 @@ public class Compressor extends TwoPortEquipment
    * Sanitize restored compressor efficiencies before using them in thermodynamic calculations.
    *
    * <p>
-   * XML deserialization may populate fields directly and bypass the setter checks. This method enforces physical
-   * bounds at the beginning of {@link #run(UUID)} so legacy artifacts do not seed unstable flash calculations.
+   * XML deserialization may populate fields directly and bypass the setter checks. This method enforces physical bounds
+   * at the beginning of {@link #run(UUID)} so legacy artifacts do not seed unstable flash calculations.
    * </p>
    */
   private void sanitizeEfficiencyStateForRun() {
@@ -3442,8 +3442,8 @@ public class Compressor extends TwoPortEquipment
     if (efficiency >= 10.0 && efficiency <= 100.0) {
       hint = " If " + efficiency + " % is meant, give " + efficiency / 100.0 + ".";
     }
-    throw new IllegalArgumentException(label + " " + efficiency + " on " + getName()
-        + " must be a fraction above 0 and at most 1." + hint);
+    throw new IllegalArgumentException(
+        label + " " + efficiency + " on " + getName() + " must be a fraction above 0 and at most 1." + hint);
   }
 
   /**

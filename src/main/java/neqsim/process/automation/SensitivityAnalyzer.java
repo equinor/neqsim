@@ -327,24 +327,33 @@ public class SensitivityAnalyzer {
     try {
       IllegalArgumentException refusal = null;
       double upperStep = h;
-      double[] upper;
+      double[] upper = y0;
+      // Only a refusal by the input setter permits a one-sided difference. A failure during a process
+      // solve or output read must still propagate rather than disguising an invalid operating point.
       try {
-        upper = probe(inputAddress, x0 + h, inputUnit, outputAddresses, outputUnit);
+        automation.setVariableValue(inputAddress, x0 + h, inputUnit);
       } catch (IllegalArgumentException ex) {
         refusal = ex;
         upperStep = 0.0;
-        upper = y0;
+      }
+      if (refusal == null) {
+        automation.run();
+        upper = readAll(outputAddresses, outputUnit);
       }
       double lowerStep = 0.0;
       double[] lower = y0;
       if (mode == Mode.CENTRAL || refusal != null) {
         try {
-          lower = probe(inputAddress, x0 - h, inputUnit, outputAddresses, outputUnit);
+          automation.setVariableValue(inputAddress, x0 - h, inputUnit);
           lowerStep = h;
         } catch (IllegalArgumentException ex) {
           if (refusal != null) {
             throw refusal;
           }
+        }
+        if (lowerStep > 0.0) {
+          automation.run();
+          lower = readAll(outputAddresses, outputUnit);
         }
       }
       double[] slopes = new double[y0.length];
@@ -361,24 +370,6 @@ public class SensitivityAnalyzer {
         // Suppress restore failures so the original exception (if any) is the one that surfaces.
       }
     }
-  }
-
-  /**
-   * Sets one input, runs the process and reads the outputs.
-   *
-   * @param inputAddress address of the input
-   * @param value value to set
-   * @param inputUnit unit of the input
-   * @param outputAddresses addresses of the outputs
-   * @param outputUnit unit of the outputs
-   * @return output values
-   * @throws IllegalArgumentException if the input does not accept the value
-   */
-  private double[] probe(String inputAddress, double value, String inputUnit, List<String> outputAddresses,
-      String outputUnit) {
-    automation.setVariableValue(inputAddress, value, inputUnit);
-    automation.run();
-    return readAll(outputAddresses, outputUnit);
   }
 
   /**

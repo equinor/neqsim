@@ -40,7 +40,8 @@ classes when machine matching is required.
 other value, such as `85` for 85 %, throws an `IllegalArgumentException`.
 Read temperature and pressure through `getOutletStream()`.
 
-The outlet pressure must be below the inlet pressure. The solver follows the
+For expansion duty the outlet pressure must be below the inlet pressure. Equal
+pressures are permitted as a zero-work operating point. The solver follows the
 entropy path in both directions, so an expander set to 120 bara with 80 bara at
 the inlet still runs, and reports positive power. Check the solved process with
 `ProcessValidator`, which gives the error `EXPANDER_PRESSURE_RISE`. The same

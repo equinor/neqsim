@@ -474,9 +474,9 @@ public class ProcessValidator implements Serializable {
     double upstream = inlet.getPressure("bara");
     double downstream = outlet.getPressure("bara");
     if (downstream - upstream > 1.0e-6) {
-      found.add(new ValidationIssue(Severity.ERROR, expander.getName(),
-          String.format(Locale.ROOT, "Expander %s raises the pressure from %.3f to %.3f bara", expander.getName(),
-              upstream, downstream),
+      found.add(new ValidationIssue(
+          Severity.ERROR, expander.getName(), String.format(Locale.ROOT,
+              "Expander %s raises the pressure from %.3f to %.3f bara", expander.getName(), upstream, downstream),
           upstream - downstream, EXPANDER_PRESSURE_RISE));
     }
   }
