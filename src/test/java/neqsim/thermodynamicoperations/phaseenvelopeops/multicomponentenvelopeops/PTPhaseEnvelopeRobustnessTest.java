@@ -1076,8 +1076,8 @@ public class PTPhaseEnvelopeRobustnessTest {
   /**
    * Methane + n-heptane (80/20) with SRK has one critical point, and below about 140 K its bubble curve continues as a
    * liquid-liquid boundary that rises with falling temperature. The trace follows that boundary to the pressure limit,
-   * so the envelope is open and is reported as such. A flash, which does not use the tracer, confirms two liquids below
-   * the boundary and one above.
+   * so the bubble line is open and is reported as such. A flash, which does not use the tracer, confirms two liquids
+   * below the boundary and one above.
    */
   @Test
   void testOneCP_MethaneHeptane() {
@@ -1087,10 +1087,11 @@ public class PTPhaseEnvelopeRobustnessTest {
     fluid.setMixingRule("classic");
 
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-    IllegalStateException open = assertThrows(IllegalStateException.class, ops::calcPTphaseEnvelope);
-    assertTrue(open.getMessage().contains("limit"));
+    ops.calcPTphaseEnvelope();
 
     PTPhaseEnvelopeMichelsen env = (PTPhaseEnvelopeMichelsen) ops.getOperation();
+    assertTrue(env.isBubbleLineOpen());
+    assertTrue(!env.isEnvelopeClosed());
     assertEquals(1, env.getNumberOfCriticalPoints());
     assertEquals(396.90, ops.get("criticalPoint1")[0], 0.05);
     assertEquals(240.15, ops.get("criticalPoint1")[1], 0.05);
@@ -1174,7 +1175,7 @@ public class PTPhaseEnvelopeRobustnessTest {
   /**
    * Highly asymmetric: methane/n-hexane/nC10 (80/10/10). The large size difference between CH4 and nC10 creates a very
    * wide boundary that continues into liquid-liquid equilibrium below its critical crossing. The low-temperature branch
-   * reaches the configured pressure bound, so retained segments must not be reported as a complete VLE loop. The
+   * reaches the configured pressure bound, so the bubble line is open and not reported as a complete VLE loop. The
    * independent SRK onset reference is qualified by {@link AsymmetricSrkLiquidLiquidEnvelopeTest}.
    */
   @Test
@@ -1186,9 +1187,11 @@ public class PTPhaseEnvelopeRobustnessTest {
     fluid.setMixingRule("classic");
 
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-    assertPressureLimitedEnvelope(ops);
+    ops.calcPTphaseEnvelope();
 
     PTPhaseEnvelopeMichelsen env = (PTPhaseEnvelopeMichelsen) ops.getOperation();
+    assertTrue(env.isBubbleLineOpen());
+    assertTrue(!env.isEnvelopeClosed());
     int numCPs = env.getNumberOfCriticalPoints();
 
     assertEquals(1, numCPs, "The liquid-liquid continuation must not create spurious critical crossings");

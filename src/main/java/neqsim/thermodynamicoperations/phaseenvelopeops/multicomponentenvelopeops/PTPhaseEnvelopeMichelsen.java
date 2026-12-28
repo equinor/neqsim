@@ -97,9 +97,10 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
    */
   private static final double OPEN_LINE_PRESSURE_RATIO = 2.0;
   /**
-   * Highest critical temperature in K of the gases that make a bubble line open: hydrogen, helium and neon. They are
-   * far above their critical temperature along the whole line, so the line gives the pressure that keeps them
-   * dissolved. A rising line without such a gas is a liquid-liquid boundary, and still gives an incomplete trace.
+   * Highest critical temperature in K of the gases for which a rising bubble line is cut at a low temperature:
+   * hydrogen, helium and neon. They are far above their critical temperature along the whole line, so the line gives
+   * the pressure that keeps them dissolved. Without such a gas the rising line is a boundary between two liquids, and
+   * it is followed to the pressure limit.
    */
   private static final double LIGHT_GAS_CRITICAL_TEMPERATURE = 60.0;
 
@@ -284,8 +285,10 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
 
   /**
    * Tells if the bubble line rises towards low temperature and does not close. This is normal for mixtures with
-   * hydrogen, helium or neon. The dew line, the critical point and the cricondentherm are complete. The cricondenbar is
-   * the highest pressure before the last rise, and NaN when the bubble line rises all the way from the critical point.
+   * hydrogen, helium or neon, and for mixtures that split into two liquids at low temperature, such as methane with
+   * n-decane or a hydrocarbon liquid with much nitrogen. The dew line, the critical point and the cricondentherm are
+   * complete. The cricondenbar is the highest pressure before the last rise, and NaN when the bubble line rises all the
+   * way from the critical point.
    *
    * @return true if the bubble line was cut while it was rising
    */
@@ -505,13 +508,19 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
         double currentP = system.getPressure();
 
         // === Bubble line that rises towards low temperature ===
-        boolean onBubbleLine = hasLightGas && !isDewPhase && !criticalPoints.isEmpty();
-        boolean rises = onBubbleLine && currentT < previousT && currentP > previousP;
-        if (rises && bubbleLineFalls) {
+        // The line past the critical point can rise without end. Everything before the rise is complete, so this is a
+        // result and not a failed trace. The pressure limit must be well above the dew line to tell it from a normal
+        // cricondenbar above the limit.
+        boolean onBubbleLine = !isDewPhase && !criticalPoints.isEmpty();
+        boolean rises = onBubbleLine && currentP > previousP;
+        boolean cools = currentT < previousT;
+        // The cricondenbar is the maximum before a minimum that is passed while the temperature falls. The line between
+        // two liquids can also fold back towards higher temperature. The top of such a fold is not a cricondenbar.
+        if (rises && cools && bubbleLineFalls) {
           barBeforeRise = new double[][] {cricondenBar.clone(), cricondenBarX.clone(), cricondenBarY.clone()};
         }
         bubbleLineFalls = onBubbleLine && currentP < previousP;
-        if (rises && (currentT < minOpenLineTemperature
+        if (rises && (hasLightGas && cools && currentT < minOpenLineTemperature
             || currentP > maxPressure && maxPressure > OPEN_LINE_PRESSURE_RATIO * maximumDewPressure())) {
           openBubbleLineTemperature = previousT;
           useCricondenBarBeforeRise(barBeforeRise);
@@ -681,7 +690,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   }
 
   /**
-   * Checks if the fluid has a gas that makes the bubble line open.
+   * Checks if the fluid has a gas for which a rising bubble line is cut at a low temperature.
    *
    * @return true with hydrogen, helium or neon
    */
@@ -1627,8 +1636,9 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   }
 
   /**
-   * Sets the temperature where a bubble line that rises towards low temperature is cut. It has no effect on a line that
-   * falls, so envelopes of cold gases are traced to the end.
+   * Sets the temperature where a bubble line that rises towards low temperature is cut in a fluid with hydrogen, helium
+   * or neon. It has no effect on a line that falls, so envelopes of cold gases are traced to the end, or on fluids
+   * without these gases, where a rising line is followed to the pressure limit.
    *
    * @param temperature temperature in K, 100 K by default
    */
