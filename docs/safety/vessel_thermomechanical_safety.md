@@ -92,12 +92,17 @@ flash each step; boil-off transfers moles from the liquid zone to the vapour
 zone; and the vapour discharges through a choked / subsonic orifice. This is a
 screening-grade non-equilibrium method (NEM): all flashes are guarded, so a
 transient property failure degrades a single step rather than aborting the run.
+Set the wall mass and specific heat before either a cold or fire-exposed run.
+The model requires an explicit finite, positive wall heat capacity.
 
 The `NemResult` exposes time-series lists (`timeS`, `pressureBara`,
 `gasTemperatureK`, `liquidTemperatureK`, `wallTemperatureK`, `gasMassKg`,
 `liquidMassKg`) and scalar summaries (`initialPressureBara`,
 `finalGasTemperatureK`, `finalLiquidTemperatureK`,
-`maxTemperatureBifurcationK`, `flashFallbackCount`).
+`maxTemperatureBifurcationK`, `flashFallbackCount`, `temperatureFloorStepCount`,
+`wallUpperLimitStepCount`). Nonzero temperature limit counts identify a
+trajectory in which the model clipped an integrated temperature. Review the
+wall inputs and confirm timestep convergence before using its temperature extrema.
 
 **Cold blowdown and expansion cooling.** The vapour energy balance includes the flow work of the discharged gas,
 $m c_v \, dT = Q - (h - u)\, dm_{out}$ with $h - u = Z R T / M$, so the vapour now cools on depressurization

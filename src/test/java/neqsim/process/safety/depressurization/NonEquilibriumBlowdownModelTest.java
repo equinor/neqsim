@@ -1,8 +1,12 @@
 package neqsim.process.safety.depressurization;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 
@@ -27,6 +31,61 @@ public class NonEquilibriumBlowdownModelTest {
     fluid.addComponent("n-butane", 0.2);
     fluid.setMixingRule("classic");
     return fluid;
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void rejectsMissingWallBeforeFlashing(boolean fireEnabled) {
+    SystemInterface fluid = twoPhaseFluid();
+    double initialMoles = fluid.getTotalNumberOfMoles();
+    NonEquilibriumBlowdownModel model = new NonEquilibriumBlowdownModel(fluid, 10.0, 0.025, 0.85, 1.0e5);
+    model.setFireEnabled(fireEnabled).setMaxTime(2.0);
+
+    IllegalStateException error = assertThrows(IllegalStateException.class, model::run);
+
+    assertTrue(error.getMessage().contains("setWall"));
+    assertEquals(initialMoles, fluid.getTotalNumberOfMoles());
+  }
+
+  @ParameterizedTest
+  @CsvSource({"0.0, 480.0", "NaN, 480.0", "12000.0, -1.0", "12000.0, Infinity", "1e308, 480.0"})
+  void rejectsInvalidWallHeatCapacity(double mass, double specificHeat) {
+    NonEquilibriumBlowdownModel model = new NonEquilibriumBlowdownModel(twoPhaseFluid(), 10.0, 0.025, 0.85, 1.0e5);
+    assertThrows(IllegalArgumentException.class, () -> model.setWall(mass, specificHeat));
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void realisticCondensateVesselWallDoesNotReachTemperatureLimits(boolean fireEnabled) {
+    NonEquilibriumBlowdownModel.NemResult result = condensateVessel(fireEnabled).setWall(12000.0, 480.0).run();
+
+    assertTrue(result.timeS.size() > 1);
+    assertTrue(result.pressureBara.get(result.timeS.size() - 1) < result.initialPressureBara);
+    assertEquals(0, result.temperatureFloorStepCount);
+    assertEquals(0, result.wallUpperLimitStepCount);
+    assertTrue(result.gasTemperatureK.stream().allMatch(temperature -> temperature > 100.0));
+    assertTrue(result.liquidTemperatureK.stream().allMatch(temperature -> temperature > 100.0));
+    assertTrue(result.wallTemperatureK.stream().allMatch(temperature -> temperature > 100.0 && temperature < 1100.0));
+  }
+
+  @Test
+  void extremeWallCaseReportsClippedTemperatures() {
+    NonEquilibriumBlowdownModel.NemResult result = condensateVessel(true).setWall(1.0, 480.0).run();
+    assertTrue(result.temperatureFloorStepCount > 0, "Numerical temperature floor must be visible");
+    assertTrue(result.wallUpperLimitStepCount > 0, "Wall temperature clipping must be visible");
+  }
+
+  private static NonEquilibriumBlowdownModel condensateVessel(boolean fireEnabled) {
+    SystemInterface fluid = new SystemSrkEos(293.15, 100.0);
+    fluid.addComponent("methane", 0.72);
+    fluid.addComponent("ethane", 0.08);
+    fluid.addComponent("propane", 0.07);
+    fluid.addComponent("n-butane", 0.05);
+    fluid.addComponent("n-heptane", 0.05);
+    fluid.addComponent("nC10", 0.03);
+    fluid.setMixingRule("classic");
+    return new NonEquilibriumBlowdownModel(fluid, 50.0, 0.050, 0.85, 1.013e5).setFireEnabled(fireEnabled)
+        .setTimeStep(0.5).setMaxTime(30.0).setStopPressure(5.0e5);
   }
 
   /**

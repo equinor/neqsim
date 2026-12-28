@@ -170,16 +170,23 @@ public class NonEquilibriumBlowdownModel implements Serializable {
   }
 
   /**
-   * Configures the lumped wall thermal mass.
+   * Configures the lumped wall thermal mass. Both fire-exposed and cold runs require this input.
    *
-   * @param wallMass total wall metal mass in kg; must be positive
-   * @param wallSpecificHeat metal specific heat in J/(kg·K)
+   * @param wallMass total wall metal mass in kg; must be finite and positive
+   * @param wallSpecificHeat metal specific heat in J/(kg·K); must be finite and positive
    * @return this model for chaining
-   * @throws IllegalArgumentException if {@code wallMass} is not positive
+   * @throws IllegalArgumentException if either input or their product is not finite and positive
    */
   public NonEquilibriumBlowdownModel setWall(double wallMass, double wallSpecificHeat) {
-    if (wallMass <= 0.0) {
-      throw new IllegalArgumentException("wallMass must be positive");
+    if (!(wallMass > 0.0) || !Double.isFinite(wallMass)) {
+      throw new IllegalArgumentException("wallMass must be finite and positive");
+    }
+    if (!(wallSpecificHeat > 0.0) || !Double.isFinite(wallSpecificHeat)) {
+      throw new IllegalArgumentException("wallSpecificHeat must be finite and positive");
+    }
+    double wallHeatCapacity = wallMass * wallSpecificHeat;
+    if (!(wallHeatCapacity > 0.0) || !Double.isFinite(wallHeatCapacity)) {
+      throw new IllegalArgumentException("wall heat capacity must be finite and positive");
     }
     this.wallMass = wallMass;
     this.wallCp = wallSpecificHeat;
@@ -282,9 +289,14 @@ public class NonEquilibriumBlowdownModel implements Serializable {
    * Runs the non-equilibrium blowdown transient.
    *
    * @return a {@link NemResult} with the vapour-zone and liquid-zone temperature, pressure and mass trajectories
-   * @throws IllegalStateException if the initial fluid does not flash into a coexisting vapour and liquid zone
+   * @throws IllegalStateException if the wall heat capacity is missing or invalid, or the initial fluid does not flash
+   * into coexisting vapour and liquid zones
    */
   public NemResult run() {
+    double wallHeatCapacity = wallMass * wallCp;
+    if (!(wallHeatCapacity > 0.0) || !Double.isFinite(wallHeatCapacity)) {
+      throw new IllegalStateException("Call setWall(mass, specificHeat) with explicit wall inputs before run()");
+    }
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
     ops.TPflash();
     fluid.initProperties();
@@ -315,7 +327,6 @@ public class NonEquilibriumBlowdownModel implements Serializable {
     double tWall = fluid.getTemperature();
     double effInterfaceArea = interfaceArea > 0.0 ? interfaceArea : Math.pow(vesselVolume, 2.0 / 3.0);
     double effExternalArea = fireExposedArea > 0.0 ? fireExposedArea : 4.0 * Math.pow(vesselVolume, 2.0 / 3.0);
-    double effWallMass = wallMass > 0.0 ? wallMass : 1.0;
     final double orificeArea = Math.PI * 0.25 * orificeDiameter * orificeDiameter;
 
     NemResult res = new NemResult();
@@ -455,8 +466,12 @@ public class NonEquilibriumBlowdownModel implements Serializable {
       double dmVap = Math.min(Math.max(qWallToLiq, 0.0) * timeStep / latentHeat, 0.5 * massLiq);
 
       // --- Wall energy balance ---
-      double dWall = (qFire - qWallToGas - qWallToLiq) * timeStep / (effWallMass * wallCp);
+      double dWall = (qFire - qWallToGas - qWallToLiq) * timeStep / wallHeatCapacity;
       tWall += dWall;
+      boolean floorApplied = tWall < MIN_ZONE_TEMPERATURE_K;
+      if (tWall > fireFlameTempK) {
+        res.wallUpperLimitStepCount++;
+      }
       // The wall cannot exceed the flame temperature that heats it, nor fall below the floor.
       tWall = Math.max(MIN_ZONE_TEMPERATURE_K, Math.min(tWall, fireFlameTempK));
 
@@ -471,6 +486,7 @@ public class NonEquilibriumBlowdownModel implements Serializable {
         tGas += dUgas / (massGas * cvGasMass);
       }
       // The vapour is heated only by the unwetted wall, so it cannot exceed the wall temperature.
+      floorApplied |= tGas < MIN_ZONE_TEMPERATURE_K;
       tGas = Math.max(MIN_ZONE_TEMPERATURE_K, Math.min(tGas, tWall));
 
       // --- Liquid energy balance (interfacial gain, wall heat consumed by latent vaporization) ---
@@ -479,6 +495,9 @@ public class NonEquilibriumBlowdownModel implements Serializable {
         tLiq += dUliq / (massLiq * cpLiqMass);
       }
       // The liquid is heated by the wetted wall and the warmer vapour, so it cannot exceed either.
+      if (floorApplied || tLiq < MIN_ZONE_TEMPERATURE_K) {
+        res.temperatureFloorStepCount++;
+      }
       tLiq = Math.max(MIN_ZONE_TEMPERATURE_K, Math.min(tLiq, Math.max(tWall, tGas)));
 
       // --- Mole bookkeeping: discharge from vapour, transfer boil-off liquid -> vapour ---
@@ -516,6 +535,10 @@ public class NonEquilibriumBlowdownModel implements Serializable {
     }
 
     res.recordFinal(tGas, tLiq);
+    if (res.temperatureFloorStepCount > 0 || res.wallUpperLimitStepCount > 0) {
+      logger.warn("Blowdown temperature limits applied: floor in {} steps, wall upper limit in {} steps",
+          res.temperatureFloorStepCount, res.wallUpperLimitStepCount);
+    }
     return res;
   }
 
@@ -635,6 +658,10 @@ public class NonEquilibriumBlowdownModel implements Serializable {
     public double initialPressureBara;
     /** Number of steps that hit the guarded flash fallback. */
     public int flashFallbackCount = 0;
+    /** Number of integration steps requiring the numerical temperature floor in any zone. */
+    public int temperatureFloorStepCount = 0;
+    /** Number of integration steps requiring the upper wall temperature limit. */
+    public int wallUpperLimitStepCount = 0;
     /** Final vapour-zone temperature in K. */
     public double finalGasTemperatureK;
     /** Final liquid-zone temperature in K. */
