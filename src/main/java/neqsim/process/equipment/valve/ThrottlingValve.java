@@ -1215,8 +1215,9 @@ public class ThrottlingValve extends TwoPortEquipment
     if (valveHysteresis > 0.0 && Math.abs(effectiveTarget - current) > 1e-12) {
       int direction = effectiveTarget > current ? 1 : -1;
       if (direction != lastMoveDirection && lastMoveDirection != 0) {
-        // Direction reversal — apply half hysteresis band as offset
-        effectiveTarget = effectiveTarget - direction * valveHysteresis / 2.0;
+        // On the reversal scan the half-band can absorb the entire requested movement, but never reverse it.
+        double offset = Math.min(valveHysteresis / 2.0, Math.abs(effectiveTarget - current));
+        effectiveTarget -= direction * offset;
       }
       lastMoveDirection = direction;
     }
@@ -1339,7 +1340,8 @@ public class ThrottlingValve extends TwoPortEquipment
 
   /**
    * Sets the valve hysteresis band in percent. This models the positional offset between increasing and decreasing
-   * signal directions.
+   * signal directions. On the first scan after a reversal, up to half the band is taken from the requested movement. A
+   * held target resumes normal travel on the next scan.
    *
    * @param hysteresis hysteresis band in percent (0 to 100)
    */
