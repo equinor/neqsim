@@ -1,5 +1,6 @@
 package neqsim.mcp.runners;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -13,6 +14,7 @@ import com.google.gson.JsonParser;
 import neqsim.mcp.model.ApiEnvelope;
 import neqsim.process.automation.AutomationDiagnostics;
 import neqsim.process.automation.ProcessAutomation;
+import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.processmodel.SimulationResult;
 
@@ -52,6 +54,9 @@ public class ParametricStudyRunner {
 
   /** Maximum total cases to prevent resource exhaustion. */
   private static final int MAX_TOTAL_CASES = 5000;
+
+  /** Cumulative budget for the optional tag reports, measured as individually serialized UTF-8 documents. */
+  private static final int MAX_TAG_REPORT_BYTES = 512 * 1024;
 
   private ParametricStudyRunner() {
   }
@@ -154,10 +159,13 @@ public class ParametricStudyRunner {
     int convergedCount = 0;
     int invalidCount = 0;
     int usableCount = 0;
+    int remainingTagBytes = MAX_TAG_REPORT_BYTES;
 
     for (int i = 0; i < cases.size(); i++) {
       Map<String, Double> inputValues = cases.get(i);
-      JsonObject caseResult = runCase(baseProcess, sweeps, inputValues, outputs, includeUtilization, i);
+      JsonObject caseResult = runCase(baseProcess, sweeps, inputValues, outputs, includeUtilization, i,
+          remainingTagBytes > 0);
+      remainingTagBytes = limitTagReport(caseResult, remainingTagBytes);
       if (caseResult.has("unknownAddress")) {
         return errorJson("UNKNOWN_ADDRESS", caseResult.get("unknownAddress").getAsString(),
             "No case was run. Use listSimulationUnits and listUnitVariables to find the addresses");
@@ -361,12 +369,16 @@ public class ParametricStudyRunner {
    * @param outputs the output definitions to collect
    * @param includeUtilization true to report the utilization of each unit
    * @param caseIndex the index of this case
+   * @param includeTags whether the study still has capacity for a tag report
    * @return a JsonObject containing the case results
    */
   private static JsonObject runCase(JsonObject baseProcess, List<SweepDef> sweeps, Map<String, Double> inputValues,
-      List<OutputDef> outputs, boolean includeUtilization, int caseIndex) {
+      List<OutputDef> outputs, boolean includeUtilization, int caseIndex, boolean includeTags) {
     JsonObject caseResult = new JsonObject();
     caseResult.addProperty("caseIndex", caseIndex);
+    if (includeUtilization) {
+      caseResult.addProperty("tagReportStatus", "not_evaluated");
+    }
 
     // Record input values
     JsonObject inputs = new JsonObject();
@@ -446,7 +458,13 @@ public class ParametricStudyRunner {
         caseResult.add("outputs", outputVals);
       }
       if (includeUtilization) {
-        caseResult.add("utilization", summarizeUtilization(auto.getUtilizationSnapshot()));
+        JsonObject snapshot = JsonParser.parseString(auto.getUtilizationSnapshot()).getAsJsonObject();
+        caseResult.add("utilization", summarizeUtilization(snapshot));
+        if (includeTags) {
+          addTagReport(caseResult, snapshot, process);
+        } else {
+          caseResult.addProperty("tagReportStatus", "omitted_size_limit");
+        }
       }
     } catch (Exception e) {
       caseResult.addProperty("converged", false);
@@ -459,11 +477,10 @@ public class ParametricStudyRunner {
   /**
    * Reduces a utilization snapshot to one line per unit and the unit closest to, or furthest above, its limit.
    *
-   * @param snapshotJson snapshot from {@link ProcessAutomation#getUtilizationSnapshot()}
+   * @param snapshot snapshot from {@link ProcessAutomation#getUtilizationSnapshot()}
    * @return bottleneck, limiting constraint and utilization in percent per unit
    */
-  private static JsonObject summarizeUtilization(String snapshotJson) {
-    JsonObject snapshot = JsonParser.parseString(snapshotJson).getAsJsonObject();
+  private static JsonObject summarizeUtilization(JsonObject snapshot) {
     JsonObject summary = new JsonObject();
     JsonObject units = new JsonObject();
     double highest = 0.0;
@@ -489,6 +506,128 @@ public class ParametricStudyRunner {
     summary.addProperty("anyHardLimitExceeded", snapshot.get("anyHardLimitExceeded").getAsBoolean());
     summary.add("units", units);
     return summary;
+  }
+
+  /**
+   * Keeps complete case reports in sweep order, never a partial set of equipment.
+   *
+   * @param result one case response
+   * @param remaining remaining UTF-8 bytes across this study
+   * @return remaining budget, zero after the first omission
+   */
+  static int limitTagReport(JsonObject result, int remaining) {
+    if (!result.has("byTag")) {
+      return remaining;
+    }
+    int bytes = GSON.toJson(result.get("byTag")).getBytes(StandardCharsets.UTF_8).length;
+    if (bytes > remaining) {
+      result.remove("byTag");
+      result.remove("massBalanceStatus");
+      result.remove("energyBalanceStatus");
+      result.addProperty("tagReportStatus", "omitted_size_limit");
+      return 0;
+    }
+    return remaining - bytes;
+  }
+
+  /**
+   * Joins post-sweep capacity and mass-balance evidence without changing the original capacity ranking. Multiple units
+   * can share a tag, including a tag equal to another unit's fallback name.
+   *
+   * @param result case response
+   * @param snapshot capacity snapshot from this solved case
+   * @param process process after applying this case's setpoints
+   */
+  private static void addTagReport(JsonObject result, JsonObject snapshot, ProcessSystem process) {
+    try {
+      JsonObject evidence = SimulationResult.buildMassBalanceEvidence(process);
+      JsonObject balances = evidence.getAsJsonObject("units");
+      JsonObject byTag = new JsonObject();
+      for (JsonElement entry : snapshot.getAsJsonArray("units")) {
+        JsonObject unit = entry.getAsJsonObject();
+        String name = unit.get("name").getAsString();
+        ProcessEquipmentInterface equipment = process.getUnit(name);
+        String tag = equipment == null ? null : equipment.getTagName();
+        boolean tagged = tag != null && !tag.isBlank();
+        String key = tagged ? tag : name;
+        JsonObject row = new JsonObject();
+        row.addProperty("name", name);
+        row.addProperty("keySource", tagged ? "tagName" : "name");
+        row.add("type", unit.get("type"));
+        if (finite(unit, "power_kW")) {
+          row.add("power_kW", unit.get("power_kW"));
+        }
+        if (balances.has(name)) {
+          row.add("massBalance", balances.get(name));
+        } else {
+          JsonObject missing = new JsonObject();
+          missing.addProperty("evaluated", false);
+          row.add("massBalance", missing);
+        }
+        boolean enabled = unit.get("capacityAnalysisEnabled").getAsBoolean() && equipment != null
+            && equipment.isActive() && !equipment.isLockedInactive();
+        JsonArray constraints = new JsonArray();
+        boolean evaluated = false;
+        for (JsonElement item : unit.getAsJsonArray("constraints")) {
+          JsonObject constraint = constraintReport(item.getAsJsonObject(), enabled);
+          evaluated |= constraint.has("utilizationPercent");
+          constraints.add(constraint);
+        }
+        row.addProperty("capacityStatus", evaluated ? "evaluated" : "not_evaluated");
+        row.add("constraints", constraints);
+        if (!byTag.has(key)) {
+          byTag.add(key, new JsonArray());
+        }
+        byTag.getAsJsonArray(key).add(row);
+      }
+      result.add("byTag", byTag);
+      result.addProperty("tagReportStatus", "reported");
+      result.add("massBalanceStatus", evidence.get("status"));
+      result.addProperty("energyBalanceStatus", "not_evaluated");
+    } catch (RuntimeException unavailable) {
+      // Reporting must not turn a valid calculation into a failed solve.
+      result.addProperty("tagReportStatus", "unavailable");
+    }
+  }
+
+  /**
+   * Keeps the native limit provenance even for disabled checks, without presenting an inactive value as a reading.
+   *
+   * @param constraint snapshot row
+   * @param active whether the unit participates in capacity analysis
+   * @return compact per-constraint report
+   */
+  private static JsonObject constraintReport(JsonObject constraint, boolean active) {
+    JsonObject row = new JsonObject();
+    for (String field : List.of("name", "unit", "enabled", "basis", "applicableLimitRole", "applicableLimitSource")) {
+      if (constraint.has(field)) {
+        row.add(field, constraint.get(field));
+      }
+    }
+    if (finite(constraint, "applicableLimit")) {
+      row.add("applicableLimit", constraint.get("applicableLimit"));
+    }
+    boolean evaluated = active && constraint.get("enabled").getAsBoolean() && row.has("applicableLimit")
+        && finite(constraint, "current") && finite(constraint, "utilizationPercent");
+    row.addProperty("status", evaluated ? "evaluated" : "not_evaluated");
+    if (evaluated) {
+      row.add("current", constraint.get("current"));
+      row.add("utilizationPercent", constraint.get("utilizationPercent"));
+    }
+    return row;
+  }
+
+  /**
+   * Checks that a numeric snapshot field can be transported as a JSON number.
+   *
+   * @param row snapshot row
+   * @param field field name
+   * @return true for a finite number
+   */
+  private static boolean finite(JsonObject row, String field) {
+    JsonElement value = row.get(field);
+    return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()
+        && Double.isFinite(value.getAsDouble());
   }
 
   /**
