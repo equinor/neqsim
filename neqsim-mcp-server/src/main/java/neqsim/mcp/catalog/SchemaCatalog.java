@@ -1110,6 +1110,9 @@ public final class SchemaCatalog {
     addProps.put("type", "number");
     components.put("additionalProperties", addProps);
     properties.put("components", components);
+    properties.put("e300", stringProp("Complete inline E300 deck (for example characterizeFluid data.e300). "
+        + "Supply this instead of components, model and mixingRule. The deck determines the EOS and interactions."));
+    properties.put("mixingRule", stringProp("Mixing rule for the component-map route."));
 
     properties.put("temperature_C", numberProp("Temperature in Celsius"));
     properties.put("pressure_bara", numberProp("Pressure in bara"));
@@ -1129,7 +1132,12 @@ public final class SchemaCatalog {
     properties.put("experimentConfig", config);
 
     schema.put("properties", properties);
-    schema.put("required", Arrays.asList("components", "experiment"));
+    schema.put("required", Collections.singletonList("experiment"));
+    schema.put("oneOf",
+        Arrays.asList(Map.of("required", List.of("components"), "not", Map.of("required", List.of("e300"))),
+            Map.of("required", List.of("e300"), "not",
+                Map.of("anyOf", Arrays.asList(Map.of("required", List.of("components")),
+                    Map.of("required", List.of("model")), Map.of("required", List.of("mixingRule")))))));
 
     return GSON.toJson(schema);
   }

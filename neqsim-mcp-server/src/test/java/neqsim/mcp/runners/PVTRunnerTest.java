@@ -21,6 +21,78 @@ import neqsim.thermo.system.SystemSrkEos;
  */
 class PVTRunnerTest {
 
+  /**
+   * Replays the characterized overall feed from Colab #942 through the PVT tool.
+   *
+   * @throws Exception if the characterization fails
+   */
+  @Test
+  void characterizedOilDeckReplaysBubblePressure() throws Exception {
+    JsonObject characterization = JsonParser.parseString(FluidCharacterizationRunner.run("""
+        {
+          "componentsMolPct":{"nitrogen":0.45,"CO2":1.20,"methane":52.10,"ethane":8.40,
+              "propane":5.60,"i-butane":1.10,"n-butane":2.40,"i-pentane":0.95,"n-pentane":1.25},
+          "tbp":[{"name":"C6","molPct":1.70,"gMol":84.0,"densityGcm3":0.685},
+                 {"name":"C7","molPct":2.60,"gMol":96.0,"densityGcm3":0.722},
+                 {"name":"C8","molPct":2.45,"gMol":107.0,"densityGcm3":0.745},
+                 {"name":"C9","molPct":1.80,"gMol":121.0,"densityGcm3":0.764}],
+          "plus":{"name":"C10+","molPct":18.00,"gMol":255.0,"densityGcm3":0.862},
+          "temperatureC":95.0,"eos":"PR","groups":12
+        }
+        """)).getAsJsonObject();
+    assertEquals("success", characterization.get("status").getAsString(), characterization::toString);
+    double reference = characterization.getAsJsonObject("after").get("pbBara").getAsDouble();
+    assertEquals(269.97, reference, 0.1);
+    JsonObject request = JsonParser.parseString("""
+        {"experiment":"saturationPressure","temperature_C":95.0,"pressure_bara":300.0}
+        """).getAsJsonObject();
+    request.add("e300", characterization.get("e300"));
+    JsonObject reply = JsonParser.parseString(PVTRunner.run(request.toString())).getAsJsonObject();
+    assertEquals("success", reply.get("status").getAsString(), reply::toString);
+    assertEquals("BUBBLE_POINT", reply.getAsJsonObject("data").get("saturationPointType").getAsString());
+    assertEquals(reference, reply.getAsJsonObject("data").get("saturationPressure_bara").getAsDouble(), 0.1);
+    request.addProperty("experiment", "CME");
+    request.add("experimentConfig", JsonParser.parseString("{\"pressures_bara\":[300.0,250.0]}"));
+    JsonObject cme = JsonParser.parseString(PVTRunner.run(request.toString())).getAsJsonObject();
+    assertEquals("success", cme.get("status").getAsString(), cme::toString);
+    JsonArray densities = cme.getAsJsonObject("data").getAsJsonArray("density");
+    assertEquals(2, densities.size());
+    for (com.google.gson.JsonElement density : densities) {
+      assertTrue(density.getAsDouble() > 0.0 && Double.isFinite(density.getAsDouble()));
+    }
+  }
+
+  /** Rejects conflicting or malformed E300 requests and gives cut-specific remediation. */
+  @Test
+  void validatesPvtFluidSource() {
+    for (String fields : new String[] {"\"e300\":null", "\"e300\":42", "\"e300\":\"   \"", "\"e300\":\"bad deck\"",
+        "\"e300\":\"bad deck\",\"components\":{\"methane\":1}", "\"e300\":\"bad deck\",\"model\":\"PR\"",
+        "\"e300\":\"bad deck\",\"mixingRule\":\"classic\""}) {
+      JsonObject reply = JsonParser.parseString(PVTRunner.run("{\"experiment\":\"saturationPressure\"," + fields + "}"))
+          .getAsJsonObject();
+      assertEquals("error", reply.get("status").getAsString(), reply::toString);
+      assertTrue(reply.toString().contains("E300"), reply::toString);
+    }
+    String cut = PVTRunner.run("""
+        {"experiment":"saturationPressure","components":{"methane":0.8,"C10-11_PC":0.2}}
+        """);
+    assertEquals("error", JsonParser.parseString(cut).getAsJsonObject().get("status").getAsString());
+    assertTrue(cut.contains("characterizeFluid") && cut.contains("e300"), cut);
+  }
+
+  /** Keeps the database-component control from Colab #942 at its original bubble pressure. */
+  @Test
+  void databaseComponentOilRetainsBubblePressure() {
+    JsonObject reply = JsonParser.parseString(PVTRunner.run("""
+        {"experiment":"saturationPressure","temperature_C":95.0,"pressure_bara":300.0,"model":"PR",
+         "components":{"methane":0.521,"ethane":0.084,"propane":0.056,"n-butane":0.024,
+           "n-pentane":0.0125,"n-hexane":0.017,"n-heptane":0.026,"n-octane":0.0245,
+           "n-nonane":0.018,"nC10":0.18,"nitrogen":0.0045,"CO2":0.012}}
+        """)).getAsJsonObject();
+    assertEquals("success", reply.get("status").getAsString(), reply::toString);
+    assertEquals(207.30389, reply.getAsJsonObject("data").get("saturationPressure_bara").getAsDouble(), 0.002);
+  }
+
   @Test
   void testCME() {
     String result = PVTRunner.run(ExampleCatalog.pvtCME());
