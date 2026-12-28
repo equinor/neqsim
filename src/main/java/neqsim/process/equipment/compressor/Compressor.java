@@ -199,6 +199,10 @@ public class Compressor extends TwoPortEquipment
   private static final int MAX_ANTI_SURGE_FLOW_ATTEMPTS = 32;
   /** Pressure target or result in the configured pressure unit. */
   public double pressure = 0.0;
+  /** Outlet pressure that was asked for, or null. A run with a map replaces {@link #pressure}, but never this value. */
+  private Double requestedOutletPressure = null;
+  /** Unit of {@link #requestedOutletPressure}. */
+  private String requestedOutletPressureUnit = "bara";
   /** Current compressor speed in rpm. */
   private double speed = 3000;
   /** False for an explicit or controlled speed and conservatively for older serialized units. */
@@ -747,7 +751,7 @@ public class Compressor extends TwoPortEquipment
   /** {@inheritDoc} */
   @Override
   public void setOutletPressure(double pressure) {
-    this.pressure = pressure;
+    setOutletPressure(pressure, pressureUnit);
   }
 
   /**
@@ -758,8 +762,54 @@ public class Compressor extends TwoPortEquipment
    */
   @Override
   public void setOutletPressure(double pressure, String unit) {
-    this.pressure = pressure;
-    this.pressureUnit = unit;
+    storeCalculatedOutletPressure(pressure, unit);
+    requestedOutletPressure = pressure;
+    requestedOutletPressureUnit = unit;
+  }
+
+  /**
+   * Stores an outlet pressure that this compressor has calculated, without changing the pressure that was asked for.
+   *
+   * @param calculatedPressure calculated outlet pressure
+   * @param unit unit of the calculated pressure
+   */
+  private void storeCalculatedOutletPressure(double calculatedPressure, String unit) {
+    pressure = calculatedPressure;
+    pressureUnit = unit;
+  }
+
+  /**
+   * Gets the outlet pressure that was last set with {@link #setOutletPressure(double, String)}.
+   *
+   * <p>
+   * With a map and a fixed speed the discharge pressure is a result, and {@link #getOutletPressure()} returns that
+   * result after a run. This method still returns the pressure that was asked for, so the two can be compared.
+   * </p>
+   *
+   * @param unit pressure unit of the returned value
+   * @return requested outlet pressure, or NaN when none was set
+   */
+  public double getRequestedOutletPressure(String unit) {
+    if (requestedOutletPressure == null) {
+      return Double.NaN;
+    }
+    return new neqsim.util.unit.PressureUnit(requestedOutletPressure, requestedOutletPressureUnit).getValue(unit);
+  }
+
+  /**
+   * Checks whether the map decides the outlet pressure, so that a pressure set by the user is not used.
+   *
+   * <p>
+   * This is the case with an active map and a fixed speed: flow and speed give the head, and the head gives the
+   * pressure. It is false when the speed is solved for the pressure, and when the user chose compression ratio, power
+   * or outlet temperature as the specification instead of a pressure.
+   * </p>
+   *
+   * @return true if a requested outlet pressure is ignored in favour of the map
+   */
+  public boolean isOutletPressureSetByMap() {
+    return compressorChart != null && compressorChart.isUseCompressorChart() && !solveSpeed && !useCompressionRatio
+        && !useOutTemperature && !calcPressureOut && !powerSet && !isSetEnergyStream();
   }
 
   /** {@inheritDoc} */
@@ -1741,7 +1791,7 @@ public class Compressor extends TwoPortEquipment
         if (isSetMaxOutletPressure && outpres > maxOutletPressure) {
           outpres = maxOutletPressure;
         }
-        setOutletPressure(outpres);
+        storeCalculatedOutletPressure(outpres, pressureUnit);
       }
       if (isCalcPressureOut()) {
         thermoSystem.getFlowRate("m3/hr");
@@ -1768,8 +1818,8 @@ public class Compressor extends TwoPortEquipment
                 + (n / (n - 1.0) * z_inlet * ThermodynamicConstantsInterface.R * (temperature_inlet) / MW))
                 / (n / (n - 1.0) * z_inlet * ThermodynamicConstantsInterface.R * (temperature_inlet) / MW),
             n / (n - 1.0));
-        setOutletPressure(chartPressureForHead(polytropicFluidHead, efficiency, pressureRatio * getInletPressure()),
-            "bara");
+        storeCalculatedOutletPressure(
+            chartPressureForHead(polytropicFluidHead, efficiency, pressureRatio * getInletPressure()), "bara");
       }
       if (useOutTemperature) {
         if (usePolytropicCalc && isPtcPolytropicMethod(polytropicMethod)) {
@@ -2219,7 +2269,7 @@ public class Compressor extends TwoPortEquipment
                 && pressure - presinn > 1.0e-7 * presinn && Math.abs(
                     targetPressureHead.applyAsDouble(getPolytropicEfficiency()) - polytropicFluidHead) <= headTolerance;
             if (!targetMatchesHead) {
-              setOutletPressure(chartPressureForHead(polytropicFluidHead, polytropEff / 100.0,
+              storeCalculatedOutletPressure(chartPressureForHead(polytropicFluidHead, polytropEff / 100.0,
                   thermoSystem.getPressure() * pressureRatio), "bara");
             }
           } while (inSurge);

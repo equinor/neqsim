@@ -395,6 +395,13 @@ compressor.setSpeed(10000);  // Operating speed
 
 ### Operating Point
 
+With a map and a fixed speed, flow and speed give the head, and the map sets the outlet pressure. A pressure from
+`setOutletPressure(...)` is then not used. After the run, `getOutletPressure()` returns the calculated pressure and
+`getRequestedOutletPressure("bara")` the one that was set. `isOutletPressureSetByMap()` tells whether this applies.
+`ProcessValidator` reports a difference above 0.5 % as `COMPRESSOR_PRESSURE_NOT_MET`. To meet a pressure, call
+`setSolveSpeed(true)`. If the compressor has already run at a fixed speed, call `setOutletPressure(...)` again first,
+because the solve uses the current `getOutletPressure()`.
+
 For fixed-speed map calculations, `run()` rejects nonfinite or negative head and
 nonfinite efficiencies outside `(0, 100]` percent before computing discharge
 pressure or requesting a PH flash. The exception includes the compressor name,

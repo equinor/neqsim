@@ -187,6 +187,11 @@ The extra solve applies only to requests for generated maps.
 - `ratedSpeed` defaults to the configured shaft speed in rpm. Keep it positive and
   within the compressor's speed limits. An explicit `speed` sets the operating
   speed or the initial guess when `solveSpeed` is true.
+- Without `solveSpeed`, flow and speed fix the head, so the map sets the outlet pressure and
+  `outletPressure` has no effect. A difference above 0.5 % gives the warning
+  `COMPRESSOR_PRESSURE_NOT_MET`, and the compressor report shows
+  `requestedDischargePressure` next to `dischargePressure`. Leave out `outletPressure`
+  when the speed is the specification.
 - `numberOfSpeeds` defaults to 5 and accepts integers from 1 to 100. The options
   are `normal curves` (default) and `mid range`. Only `operating` is supported as
   the design point. The generator includes a rated line even for uneven spacing.

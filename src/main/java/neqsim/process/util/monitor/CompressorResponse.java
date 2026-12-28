@@ -15,6 +15,11 @@ public class CompressorResponse extends BaseResponse {
   public Double dischargeTemperature;
   public Double suctionPressure;
   public Double dischargePressure;
+  /**
+   * Outlet pressure in bara that was set for a compressor with a map and a fixed speed, where the map decides the
+   * pressure. Compare it with {@link #dischargePressure}. Null in all other cases.
+   */
+  public Double requestedDischargePressure;
   public Double polytropicHead;
   public Double polytropicEfficiency;
   public Double power;
@@ -52,6 +57,10 @@ public class CompressorResponse extends BaseResponse {
     suctionTemperature = inputCompressor.getInletStream().getTemperature("C");
     dischargeTemperature = inputCompressor.getOutletStream().getTemperature("C");
     dischargePressure = inputCompressor.getOutletStream().getPressure("bara");
+    double requestedPressure = inputCompressor.getRequestedOutletPressure("bara");
+    if (inputCompressor.isOutletPressureSetByMap() && Double.isFinite(requestedPressure)) {
+      requestedDischargePressure = requestedPressure;
+    }
     polytropicHead = inputCompressor.getPolytropicFluidHead();
     polytropicEfficiency = inputCompressor.getPolytropicEfficiency();
     power = inputCompressor.getPower("kW");

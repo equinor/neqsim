@@ -63,19 +63,26 @@ public class Validator {
   static final String PUMP_CAVITATION = "PUMP_CAVITATION";
 
   /** How to correct equipment that is used outside its duty, by code. */
-  static final Map<String, String> DUTY_REMEDIATION = Map.of(ProcessValidator.COMPRESSOR_LIQUID_INLET,
-      "Put a scrubber before the compressor and use its gas outlet, or set wetGas to true for a wet gas compressor",
-      ProcessValidator.COMPRESSOR_PRESSURE_DROP, "Raise the outlet pressure, or use an Expander or a valve",
-      ProcessValidator.COMPRESSOR_DISCHARGE_TEMPERATURE, "Use more stages with cooling, or check the outlet pressure",
-      ProcessValidator.COMPRESSOR_OUTSIDE_MAP,
-      "Change flow, recycle, pressure or the map. Head, efficiency and power are extended outside the data",
-      ProcessValidator.COMPRESSOR_NEAR_SURGE, "Check the surge control margin, and use recycle if it is needed",
-      ProcessValidator.COOLER_HEATS, "Check the outlet temperature, or use a Heater", ProcessValidator.HEATER_COOLS,
-      "Check the outlet temperature, or use a Cooler", ProcessValidator.PUMP_GAS_INLET,
-      "Use the liquid outlet of a separator, or cool the liquid before the pump",
-      ProcessValidator.COOLER_NEEDS_COLD_UTILITY, "Specify a colder utility and check both terminal approaches",
-      ProcessValidator.COOLER_CRITICAL_REGION,
-      "Check the phase envelope and consider a cascade or another refrigerant");
+  static final Map<String, String> DUTY_REMEDIATION = Map.ofEntries(Map.entry(ProcessValidator.COMPRESSOR_LIQUID_INLET,
+      "Put a scrubber before the compressor and use its gas outlet, or set wetGas to true for a wet gas compressor"),
+      Map.entry(ProcessValidator.COMPRESSOR_PRESSURE_DROP, "Raise the outlet pressure, or use an Expander or a valve"),
+      Map.entry(ProcessValidator.COMPRESSOR_DISCHARGE_TEMPERATURE,
+          "Use more stages with cooling, or check the outlet pressure"),
+      Map.entry(ProcessValidator.COMPRESSOR_PRESSURE_NOT_MET,
+          "Set solveSpeed to true to find the speed for the outlet pressure, or leave out the outlet pressure to use the "
+              + "one from the map"),
+      Map.entry(ProcessValidator.COMPRESSOR_OUTSIDE_MAP,
+          "Change flow, recycle, pressure or the map. Head, efficiency and power are extended outside the data"),
+      Map.entry(ProcessValidator.COMPRESSOR_NEAR_SURGE,
+          "Check the surge control margin, and use recycle if it is needed"),
+      Map.entry(ProcessValidator.COOLER_HEATS, "Check the outlet temperature, or use a Heater"),
+      Map.entry(ProcessValidator.HEATER_COOLS, "Check the outlet temperature, or use a Cooler"),
+      Map.entry(ProcessValidator.PUMP_GAS_INLET,
+          "Use the liquid outlet of a separator, or cool the liquid before the pump"),
+      Map.entry(ProcessValidator.COOLER_NEEDS_COLD_UTILITY,
+          "Specify a colder utility and check both terminal approaches"),
+      Map.entry(ProcessValidator.COOLER_CRITICAL_REGION,
+          "Check the phase envelope and consider a cascade or another refrigerant"));
 
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 

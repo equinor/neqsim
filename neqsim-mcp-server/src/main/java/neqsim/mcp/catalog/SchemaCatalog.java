@@ -382,6 +382,16 @@ public final class SchemaCatalog {
     subsea.put("SubseaJumper", "inlet, properties.length as metres or [value,unit]");
     subsea.put("FlexiblePipe", "inlet, properties.length as metres or [value,unit]");
     schema.put("x-subseaEquipment", subsea);
+    Map<String, Object> mappedCompressor = new LinkedHashMap<>();
+    mappedCompressor.put("solveSpeed",
+        "true: the speed is found so that the map gives outletPressure. false (default): speed is fixed, the map gives "
+            + "the outlet pressure, and an outletPressure that is not met gives the warning COMPRESSOR_PRESSURE_NOT_MET");
+    mappedCompressor.put("speed", "Shaft speed in rpm, or the first guess with solveSpeed");
+    mappedCompressor.put("compressorChart",
+        "speeds in rpm, and one list per speed in flows (inlet m3/hr), heads (in headUnit) and polytropicEfficiencies "
+            + "(percent). headUnit is kJ/kg or meter. chartType is simple, interpolate or interpolate and extrapolate. "
+            + "Optional surgeCurve and stoneWallCurve with flow and head lists. Or use generate or template");
+    schema.put("x-mappedCompressor", mappedCompressor);
     schema.put("x-wellNetworkSchema", "getSchema(well_network,input) for fluid, nodes and elements");
     schema.put("x-recommendedWorkflow", Arrays.asList("getCapabilities", "getSchema(run_process,input)",
         "getExample(process,...)", "validateInput", "runProcess", "inspect convergence and balance evidence"));
