@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -219,5 +220,48 @@ public class ControlValveGasSizing_IEC_60534_2_1Test {
     assertTrue(calc.getRequiredCv() > 0.0, "Cv should be positive");
     assertTrue(calc.getPressureDropRatio() > 0.0, "Pressure drop ratio should be derived from the valve");
     assertNotNull(calc.toJson());
+  }
+
+  /** Reports the applied gas sizing basis for both the default and a supplied trim factor. */
+  @Test
+  void reportsDefaultAndSpecifiedXtForTheColabGasValve() {
+    SystemSrkEos gas = new SystemSrkEos(298.15, 80.0);
+    gas.addComponent("nitrogen", 0.012);
+    gas.addComponent("CO2", 0.018);
+    gas.addComponent("methane", 0.880);
+    gas.addComponent("ethane", 0.060);
+    gas.addComponent("propane", 0.030);
+    gas.setMixingRule(2);
+    Stream feed = new Stream("feed", gas);
+    feed.setFlowRate(120000.0, "kg/hr");
+    feed.run();
+    ThrottlingValve valve = new ThrottlingValve("valve", feed);
+    valve.setOutletPressure(40.0, "bara");
+    valve.setPercentValveOpening(100.0);
+    ValveMechanicalDesign design = valve.getMechanicalDesign();
+    design.setValveSizingStandard("IEC 60534");
+    valve.run();
+
+    Map<String, Object> legacy = design.calcValveSize();
+    assertEquals(255.858, (Double) legacy.get("Cv"), 0.02);
+    assertEquals(0.137, legacy.get("xT"));
+    assertEquals(true, legacy.get("xTFromDefault"));
+    assertEquals(true, legacy.get("choked"));
+    assertEquals(0.137 * (Double) legacy.get("Fgamma"), (Double) legacy.get("chokePressureDropRatio"), 1e-12);
+    assertTrue(((String) legacy.get("xTWarning")).contains("vendor"));
+
+    design.setxT(0.75);
+    valve.run();
+    Map<String, Object> specified = design.calcValveSize();
+    assertEquals(111.501, (Double) specified.get("Cv"), 0.02);
+    assertEquals(0.75, specified.get("xT"));
+    assertEquals(false, specified.get("xTFromDefault"));
+    assertEquals(false, specified.get("choked"));
+    assertEquals(0.75 * (Double) specified.get("Fgamma"), (Double) specified.get("chokePressureDropRatio"), 1e-12);
+    assertFalse(specified.containsKey("xTWarning"));
+
+    // A vendor may legitimately supply the same number as the legacy default.
+    design.getValveSizingMethod().setxT(0.137);
+    assertEquals(false, design.calcValveSize().get("xTFromDefault"));
   }
 }

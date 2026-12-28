@@ -31,6 +31,9 @@ import neqsim.util.unit.PressureUnit;
 /**
  * ThrottlingValve class.
  *
+ * For gas sizing, select the mechanical-design sizing method first and then supply the vendor's terminal pressure-drop
+ * ratio factor via {@link ValveMechanicalDesign#setxT(double)}.
+ *
  * @author esol
  * @version $Id: $Id
  */

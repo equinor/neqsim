@@ -606,7 +606,7 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
    * @param P2 Downstream pressure [Pa]
    * @param Q Volumetric flow rate at inlet conditions [m^3/s]
    * @param percentOpening Valve opening percentage (0-100)
-   * @return A map containing the sizing results (Kv, Kv, Y, choked, etc.).
+   * @return sizing results including Kv, Cv, Y, choking ratio and the applied xT basis
    */
   public Map<String, Object> sizeControlValveGas(double T, double MW, double gamma, double Z, double P1, double P2,
       double Q, double percentOpening) {
@@ -643,6 +643,13 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
     ans.put("choked", choked);
     ans.put("Y", Y);
     ans.put("Fgamma", Fgamma);
+    ans.put("xT", this.xT);
+    ans.put("chokePressureDropRatio", Fgamma * this.xT);
+    boolean xTFromDefault = isXtFromDefault();
+    ans.put("xTFromDefault", xTFromDefault);
+    if (xTFromDefault) {
+      ans.put("xTWarning", "Gas sizing uses the legacy xT of 0.137. Set the trim-specific xT from vendor data.");
+    }
     ans.put("Kv", Kv);
     ans.put("Cv", Kv_to_Cv(Kv));
 
