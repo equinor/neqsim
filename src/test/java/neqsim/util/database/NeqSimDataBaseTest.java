@@ -2,6 +2,7 @@ package neqsim.util.database;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.io.IOException;
 import java.sql.ResultSet;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -17,7 +18,7 @@ public class NeqSimDataBaseTest extends NeqSimTest {
   private static final Logger logger = LogManager.getLogger(NeqSimDataBaseTest.class);
 
   /**
-   * Verifies that the extended component database (COMP_EXT.csv) supplies a component that is not present in the
+   * Verifies that the extended component database (COMP_EXT.csv.gz) supplies a component that is not present in the
    * default component database (COMP.csv), and that a Peng-Robinson flash on that component produces physically
    * sensible results. The component 1-decene (C10H20) is a clean alpha-olefin that only exists in the extended
    * database.
@@ -33,7 +34,7 @@ public class NeqSimDataBaseTest extends NeqSimTest {
       // Switch to the extended component database.
       neqsim.util.database.NeqSimDataBase.useExtendedComponentDatabase(true);
       assertTrue(neqsim.util.database.NeqSimDataBase.hasComponent("1-decene"),
-          "1-decene should be present in the extended component database (COMP_EXT.csv)");
+          "1-decene should be present in the extended component database (COMP_EXT.csv.gz)");
 
       // Build a pure 1-decene fluid with the standard Peng-Robinson EOS and flash it at 25 C, 1
       // atm.
@@ -73,7 +74,7 @@ public class NeqSimDataBaseTest extends NeqSimTest {
     try {
       neqsim.util.database.NeqSimDataBase.useExtendedComponentDatabase(true);
       assertTrue(neqsim.util.database.NeqSimDataBase.hasComponent("1-decene"),
-          "1-decene should be present in the extended component database (COMP_EXT.csv)");
+          "1-decene should be present in the extended component database (COMP_EXT.csv.gz)");
 
       // Light + heavy mixture: methane (in COMP) and 1-decene (only in COMP_EXT).
       SystemInterface fluid = new SystemPrEos(298.15, 60.0);
@@ -130,6 +131,48 @@ public class NeqSimDataBaseTest extends NeqSimTest {
     Assertions.assertEquals(
         "neqsim.util.exception.InvalidInputException: NeqSimDataBase:updateTable - Input path - Resource file_does_not_exist.csv not found",
         thrown.getMessage());
+  }
+
+  @Test
+  void testUpdateTableCorruptGzipFailsAtLoad() {
+    assertTrue(NeqSimDataBase.hasComponent("methane"), "COMP table should be usable before failed gzip load");
+    RuntimeException thrown = Assertions.assertThrows(RuntimeException.class,
+        () -> NeqSimDataBase.updateTable("COMP", "data/corrupt_test.csv.gz"));
+    assertTrue(
+        thrown.getMessage()
+            .startsWith("neqsim.util.exception.InvalidInputException: NeqSimDataBase:updateTable "
+                + "- Input path - Failed to decompress gzip resource data/corrupt_test.csv.gz"),
+        "Unexpected exception message: " + thrown.getMessage());
+    Assertions.assertNotNull(thrown.getCause(), "Expected InvalidInputException cause");
+    Assertions.assertInstanceOf(IOException.class, thrown.getCause().getCause(),
+        "Original gzip IOException should be preserved as cause");
+    assertTrue(NeqSimDataBase.hasComponent("methane"),
+        "COMP table should remain usable when gzip decompression fails before replacing the table");
+  }
+
+  @Test
+  void testUpdateTableGzipExtendedIndexAndFallback() throws Exception {
+    try {
+      NeqSimDataBase.updateTable("COMP", "data/COMP_EXT.csv.gz");
+      try (NeqSimDataBase database = new NeqSimDataBase();
+          ResultSet plan = database.getResultSet("EXPLAIN SELECT * FROM COMP WHERE NAME='1-decene'")) {
+        boolean hasPlan = plan.next();
+        assertTrue(hasPlan && plan.getString(1).contains("COMP_NAME_IDX"),
+            "updateTable with data/COMP_EXT.csv.gz should create COMP_NAME_IDX");
+      }
+
+      NeqSimDataBase.updateTable("COMP_EXT");
+      try (NeqSimDataBase database = new NeqSimDataBase();
+          ResultSet rs = database.getResultSet("SELECT NAME FROM COMP_EXT WHERE NAME='1-decene'")) {
+        boolean found = rs.next();
+        assertTrue(found, "updateTable(\"COMP_EXT\") should fall back to data/COMP_EXT.csv.gz");
+      }
+    } finally {
+      try (NeqSimDataBase database = new NeqSimDataBase()) {
+        database.execute("DROP TABLE IF EXISTS COMP_EXT");
+      }
+      NeqSimDataBase.useExtendedComponentDatabase(false);
+    }
   }
 
   @Test

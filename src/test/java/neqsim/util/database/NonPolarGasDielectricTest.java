@@ -9,6 +9,7 @@ import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
+import java.util.zip.GZIPInputStream;
 import org.h2.tools.Csv;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -76,11 +77,19 @@ class NonPolarGasDielectricTest {
    * @throws Exception if the table cannot be read
    */
   @ParameterizedTest
-  @ValueSource(strings = {"data/COMP.csv", "data/COMP_EXT.csv"})
+  @ValueSource(strings = {"data/COMP.csv", "data/COMP_EXT.csv.gz"})
   void everyCorrelationIsPlausibleAtRoomTemperature(String resource) throws Exception {
     double temperature = 298.15;
     InputStream stream = getClass().getClassLoader().getResourceAsStream(resource);
     assertNotNull(stream, resource);
+    if (resource.endsWith(".gz")) {
+      try {
+        stream = new GZIPInputStream(stream);
+      } catch (Exception ex) {
+        stream.close();
+        throw ex;
+      }
+    }
     int checked = 0;
     try (Reader reader = new InputStreamReader(stream, StandardCharsets.UTF_8);
         ResultSet rows = new Csv().read(reader, null)) {
