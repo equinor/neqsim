@@ -117,7 +117,16 @@ two-phase split has room for the correction after reserving the aqueous ion
 inventory. Large corrections and three-phase splits use damped steps. Hydrate
 checks use the conservative ion-restored fluid split during temperature
 iterations. An ordinary TP flash also retains that split if the bounded
-refinement fails to converge.
+refinement and the recovery below both fail to converge.
+
+If the molecular calculation ends without an aqueous phase, or the refinement
+fails, the solver starts again from a brine that holds the salt and half of the
+water from the gas and oil. It keeps the result only when phase equilibrium and
+the material balance converge. When all the water evaporates, no brine is
+returned: these models have no solid salt, and the log says
+`Cannot restore ionic inventory because the flash has no aqueous phase`. Check
+`hasPhaseType("aqueous")` before you use ion results at low pressure and high
+temperature.
 
 For an already-equilibrated neutral two-phase endpoint containing at least 1 mol% water,
 TP flash can remove roundoff in the phase amounts by recovering the unique lever-rule
