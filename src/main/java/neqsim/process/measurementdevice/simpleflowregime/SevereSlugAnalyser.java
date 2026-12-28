@@ -45,6 +45,8 @@ public final class SevereSlugAnalyser extends MeasurementDeviceBaseClass {
   private double simulationTime = 200;
   private double usl = 3.0;
   private double usg = 0.5;
+  private boolean liquidVelocityOverridden;
+  private boolean gasVelocityOverridden;
   private double outletPressure = 100000.0;
   private double temperature = 20.0;
   private int numberOfTimeSteps = 20000;
@@ -257,9 +259,9 @@ public final class SevereSlugAnalyser extends MeasurementDeviceBaseClass {
   }
 
   /**
-   * Update the superficial velocities from a flashed fluid. Phases are identified by type, so the result does not
-   * depend on phase ordering. Oil and aqueous phases are summed into the liquid velocity. The gas reference pressure is
-   * set to the fluid pressure because the gas volume flow is evaluated there.
+   * Update the non-overridden superficial velocities from a flashed fluid. Phases are identified by type, so the result
+   * does not depend on phase ordering. Oil and aqueous phases are summed into the liquid velocity. For stream-derived
+   * gas velocity the reference pressure is set to the fluid pressure.
    *
    * @param fluid flashed fluid with initialised physical properties
    * @param pipe pipe geometry
@@ -272,9 +274,13 @@ public final class SevereSlugAnalyser extends MeasurementDeviceBaseClass {
     if (fluid.hasPhaseType("aqueous")) {
       liquidFlow += fluid.getPhase("aqueous").getFlowRate("m3/sec");
     }
-    usl = liquidFlow / pipe.getArea();
-    usg = fluid.hasPhaseType("gas") ? fluid.getPhase("gas").getFlowRate("m3/sec") / pipe.getArea() : 0.0;
-    gasReferencePressure = fluid.getPressure("Pa");
+    if (!liquidVelocityOverridden) {
+      usl = liquidFlow / pipe.getArea();
+    }
+    if (!gasVelocityOverridden) {
+      usg = fluid.hasPhaseType("gas") ? fluid.getPhase("gas").getFlowRate("m3/sec") / pipe.getArea() : 0.0;
+      gasReferencePressure = fluid.getPressure("Pa");
+    }
   }
 
   /**
@@ -313,12 +319,15 @@ public final class SevereSlugAnalyser extends MeasurementDeviceBaseClass {
   }
 
   /**
-   * setSuperficialLiquidVelocity.
+   * Set an explicit superficial liquid velocity in m/s. Both stream-based evaluation methods retain this value while
+   * refreshing fluid properties and any non-overridden gas velocity.
    *
-   * @param usl a double
+   * @param usl finite nonnegative liquid velocity in m/s
    */
   public void setSuperficialLiquidVelocity(double usl) {
+    validateVelocity(usl);
     this.usl = usl;
+    liquidVelocityOverridden = true;
   }
 
   /**
@@ -331,12 +340,36 @@ public final class SevereSlugAnalyser extends MeasurementDeviceBaseClass {
   }
 
   /**
-   * setSuperficialGasVelocity.
+   * Set an explicit superficial gas velocity in m/s at the current gas reference pressure. Both stream-based evaluation
+   * methods retain this value and its reference pressure. Use {@link #setGasReferencePressure(double)} for an explicit
+   * velocity at another pressure.
    *
-   * @param usg a double
+   * @param usg finite nonnegative gas velocity in m/s
    */
   public void setSuperficialGasVelocity(double usg) {
+    validateVelocity(usg);
     this.usg = usg;
+    gasVelocityOverridden = true;
+  }
+
+  /**
+   * Restore stream-driven velocities and gas reference pressure on the next stream-based evaluation. Explicit
+   * fluid/pipe evaluations still use the supplied analyser's velocities.
+   */
+  public void clearSuperficialVelocityOverrides() {
+    liquidVelocityOverridden = false;
+    gasVelocityOverridden = false;
+  }
+
+  /**
+   * Validate a superficial velocity before changing the configured operating point.
+   *
+   * @param velocity superficial velocity in m/s
+   */
+  private static void validateVelocity(double velocity) {
+    if (!Double.isFinite(velocity) || velocity < 0.0) {
+      throw new IllegalArgumentException("Superficial velocity must be finite and nonnegative");
+    }
   }
 
   /**
@@ -349,11 +382,15 @@ public final class SevereSlugAnalyser extends MeasurementDeviceBaseClass {
   }
 
   /**
-   * Getter for the field <code>flowPattern</code>.
+   * Get the last evaluated flow pattern.
    *
-   * @return a {@link java.lang.String} object
+   * @return flow regime label
+   * @throws IllegalStateException if no flow regime has been evaluated yet
    */
   public String getFlowPattern() {
+    if (flowPattern == null) {
+      throw new IllegalStateException("No flow regime has been evaluated. Run the analyser first.");
+    }
     return flowPattern;
   }
 
@@ -744,19 +781,7 @@ public final class SevereSlugAnalyser extends MeasurementDeviceBaseClass {
           "currently only supports \"m3/sec\""));
     }
 
-    SystemInterface fluid = streamS.getThermoSystem();
-    ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-    ops.TPflash();
-    fluid.initProperties();
-    if (!isSevereSlugGeometryAndFluid(fluid)) {
-      slugValue = 0.0;
-      pressureAmplitude = 0.0;
-      return slugValue;
-    }
-    fluidSevereS = new FluidSevereSlug(fluid);
-    updateSuperficialVelocities(fluid, pipe);
-    severeSlug = createWorker("tmp");
-    checkFlowRegime(fluidSevereS, pipe, severeSlug);
+    getPredictedFlowRegime();
     return slugValue;
   }
 
@@ -783,13 +808,13 @@ public final class SevereSlugAnalyser extends MeasurementDeviceBaseClass {
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
     ops.TPflash();
     fluid.initProperties();
+    updateSuperficialVelocities(fluid, pipe);
     if (!hasGasAndLiquid(fluid)) {
-      flowPattern = "Single Phase";
+      clearSimulationResult("Single Phase");
     } else if (pipe.getAngle("Radian") <= 0.0) {
-      flowPattern = "Regime cannot be detected (angle < or = 0.0). Severe slug is not possible";
+      clearSimulationResult("Regime cannot be detected (angle < or = 0.0). Severe slug is not possible");
     } else {
       fluidSevereS = new FluidSevereSlug(fluid);
-      updateSuperficialVelocities(fluid, pipe);
       severeSlug = createWorker("tmp");
       checkFlowRegime(fluidSevereS, pipe, severeSlug);
     }
@@ -807,13 +832,22 @@ public final class SevereSlugAnalyser extends MeasurementDeviceBaseClass {
   }
 
   /**
-   * Check that the lumped model can be run: gas and liquid present and a downward-inclined flowline.
+   * Record an inapplicable operating point without leaving statistics or trends from an earlier two-phase run.
    *
-   * @param fluid flashed fluid
-   * @return true when the severe-slug simulation is applicable
+   * @param pattern explanation of why no severe-slug simulation was performed
    */
-  private boolean isSevereSlugGeometryAndFluid(SystemInterface fluid) {
-    return hasGasAndLiquid(fluid) && pipe.getAngle("Radian") > 0.0;
+  private void clearSimulationResult(String pattern) {
+    flowPattern = pattern;
+    slugValue = 0.0;
+    pressureAmplitude = 0.0;
+    meanPressure = 0.0;
+    severeSlug = null;
+    fluidSevereS = null;
+    resPres = null;
+    resTime = null;
+    resLiqHoldUpRiser = null;
+    resLiqHeight = null;
+    resMixVelocity = null;
   }
 
   /**

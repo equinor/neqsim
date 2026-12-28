@@ -30,6 +30,80 @@ public class SevereSlugTest {
     return new FluidSevereSlug(1000.0, 0.001, 0.029);
   }
 
+  private static SevereSlugAnalyser heptaneLab(double methaneRate) {
+    SystemInterface fluid = new neqsim.thermo.system.SystemSrkEos(288.15, 10.0);
+    fluid.addComponent("methane", methaneRate, "MSm^3/day");
+    fluid.addComponent("n-heptane", 0.0055, "MSm^3/day");
+    fluid.setMixingRule(2);
+    fluid.init(0);
+    return new SevereSlugAnalyser("lab", new Stream("feed", fluid), 0.05, 167.0, 7.7, 2.0, 1.0e5, 20.0, 200.0, 20000);
+  }
+
+  @Test
+  void streamBasedVelocityOverridesReachBothPublicEvaluations() {
+    SevereSlugAnalyser analyser = heptaneLab(0.015);
+    assertThrows(IllegalStateException.class, analyser::getFlowPattern);
+    assertEquals("Stratified Flow", analyser.getPredictedFlowRegime());
+    assertEquals(8.6417, analyser.getSuperficialGasVelocity(), 0.01);
+    analyser.setSuperficialLiquidVelocity(0.2);
+    analyser.setSuperficialGasVelocity(0.1);
+    assertEquals("Severe Slug", analyser.getPredictedFlowRegime());
+    assertEquals(0.2, analyser.getSuperficialLiquidVelocity(), 0.0);
+    assertEquals(0.1, analyser.getSuperficialGasVelocity(), 0.0);
+    assertEquals(1.0e6, analyser.getGasReferencePressure(), 0.0);
+    double slugValue = analyser.getSlugValue();
+    assertTrue(slugValue > 0.1);
+    assertEquals(slugValue, analyser.getMeasuredValue(), 1.0e-12);
+    assertEquals(0.1, analyser.getSuperficialGasVelocity(), 0.0);
+    assertEquals("Severe Slug", analyser.getFlowPattern());
+
+    analyser.clearSuperficialVelocityOverrides();
+    assertEquals("Stratified Flow", analyser.getPredictedFlowRegime());
+    assertEquals(8.6417, analyser.getSuperficialGasVelocity(), 0.01);
+  }
+
+  @Test
+  void independentOverridesRetainReferencePressureAndDefaultsFollowLiveStream() {
+    SevereSlugAnalyser analyser = heptaneLab(0.015);
+    double autoLiquid = analyser.getSuperficialLiquidVelocity();
+    analyser.setSuperficialGasVelocity(0.4);
+    analyser.setGasReferencePressure(2.5e5);
+    analyser.streamS.setFlowRate(analyser.streamS.getFlowRate("kg/hr") * 2.0, "kg/hr");
+    analyser.getMeasuredValue();
+    assertEquals(2.0 * autoLiquid, analyser.getSuperficialLiquidVelocity(), 1.0e-6);
+    assertEquals(0.4, analyser.getSuperficialGasVelocity(), 0.0);
+    assertEquals(2.5e5, analyser.getGasReferencePressure(), 0.0);
+    assertThrows(IllegalArgumentException.class, () -> analyser.setSuperficialGasVelocity(Double.NaN));
+    assertThrows(IllegalArgumentException.class, () -> analyser.setSuperficialLiquidVelocity(-0.1));
+    assertEquals(0.4, analyser.getSuperficialGasVelocity(), 0.0);
+    analyser.clearSuperficialVelocityOverrides();
+    analyser.setSuperficialLiquidVelocity(0.2);
+    analyser.getPredictedFlowRegime();
+    assertEquals(0.2, analyser.getSuperficialLiquidVelocity(), 0.0);
+    assertEquals(17.2834, analyser.getSuperficialGasVelocity(), 0.02);
+    assertEquals(1.0e6, analyser.getGasReferencePressure(), 0.0);
+  }
+
+  @Test
+  void labCaseStillCyclesAndSinglePhaseClearsOldResults() {
+    SevereSlugAnalyser analyser = heptaneLab(0.0005);
+    assertEquals("Severe Slug", analyser.getPredictedFlowRegime());
+    assertEquals(0.4476, analyser.getPressureAmplitude(), 0.01);
+    double ceiling = analyser.fluidSevereS.getLiqDensity() * ThermodynamicConstantsInterface.gravity * 7.7 / 1.0e5;
+    assertTrue(analyser.getPressureAmplitude() < ceiling);
+    SystemInterface gas = new neqsim.thermo.system.SystemSrkEos(288.15, 10.0);
+    gas.addComponent("methane", 1.0);
+    gas.setMixingRule(2);
+    analyser.streamS.setThermoSystem(gas);
+    assertEquals(0.0, analyser.getMeasuredValue(), 0.0);
+    assertEquals("Single Phase", analyser.getFlowPattern());
+    assertEquals("Single Phase", analyser.getPredictedFlowRegime());
+    assertEquals(0.0, analyser.getPressureAmplitude(), 0.0);
+    assertEquals(0.0, analyser.getMeanPressure(), 0.0);
+    assertEquals(0, analyser.getPressureTrend().length);
+    assertEquals(0, analyser.getTimeTrend().length);
+  }
+
   @Test
   void testCheckFlowRegime1() {
     Stream inputStream = new Stream("test stream", threePhaseFluid());
