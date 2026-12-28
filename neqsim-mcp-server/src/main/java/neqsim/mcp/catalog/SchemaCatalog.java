@@ -3044,6 +3044,11 @@ public final class SchemaCatalog {
     properties.put("breakthroughFraction", numberProp("Outlet/inlet fraction defining breakthrough; default 0.05"));
     properties.put("temperature_K", numberProp("Temperature [K] (electrolyte equilibrium analyses)"));
     properties.put("components", objectProp("Component amounts in mol incl. water and ions (equilibrium analyses)"));
+    properties.put("ignoreIons", stringArraySchema("Names from 'components' to leave out, for example [\"Fe++\"]. Each "
+        + "gives a warning (electrolyte scale equilibrium analyses)"));
+    properties.put("chargeBalanceIon",
+        stringProp("Ion whose amount is changed until the charge is zero, for example Cl-. Default Cl- with "
+            + "'ignoreIons', otherwise the water must be electroneutral (electrolyte scale equilibrium analyses)"));
     properties.put("mineral",
         stringProp("COMPSALT mineral name: CaCO3, CaSO4_A (anhydrite), CaSO4_G (gypsum), BaSO4, SrSO4, NaCl "
             + "(electrolyteScaleEquilibrium)"));

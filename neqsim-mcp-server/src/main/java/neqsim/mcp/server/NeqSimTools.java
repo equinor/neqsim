@@ -1175,10 +1175,15 @@ public class NeqSimTools {
       + "Supports: electrolyteScale (Davies activity-coefficient saturation indices for "
       + "CaCO3/BaSO4/CaSO4/SrSO4), mechanisticCorrosion (NORSOK M-506 + Nesic mass-transfer "
       + "+ Langmuir inhibitor), langmuirInhibitor (adsorption isotherm and dose-for-efficiency), "
-      + "and packedBedScavenger (1D plug-flow H2S scavenger breakthrough curve). "
+      + "packedBedScavenger (1D plug-flow H2S scavenger breakthrough curve), "
+      + "multiMineralScale (all scale minerals of a produced water, from mg/L), "
+      + "electrolyteScaleEquilibrium and electrolyteMultiScaleEquilibrium (scale from amounts in mol: sulfate "
+      + "minerals in a water with Na, K, Ca, Mg, Ba, Sr, Cl, SO4 and HCO3, or calcite, gypsum and anhydrite in a "
+      + "water without Ba and Sr), and pitzerQualification. "
       + "Designed for chemical-integrity digital twins and inhibitor selection.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Run chemistry", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runChemistry(@ToolArg(description = "JSON specification with 'analysis' field "
-      + "(one of: electrolyteScale, mechanisticCorrosion, langmuirInhibitor, "
+      + "(one of: electrolyteScale, multiMineralScale, electrolyteScaleEquilibrium, "
+      + "electrolyteMultiScaleEquilibrium, pitzerQualification, mechanisticCorrosion, langmuirInhibitor, "
       + "packedBedScavenger) and analysis-specific parameters.") String chemistryJson) {
     String policyBlocked = enforceToolAccess("runChemistry");
     if (policyBlocked != null) {

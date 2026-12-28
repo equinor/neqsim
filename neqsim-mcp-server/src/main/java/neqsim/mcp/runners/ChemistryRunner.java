@@ -454,12 +454,15 @@ public class ChemistryRunner {
     }
 
     String mineral = input.get("mineral").getAsString().trim();
+    ScaleWaterInput water = new ScaleWaterInput(input, components, Collections.singletonList(mineral));
+    components = water.getComponents();
     String model = input.has("model") ? input.get("model").getAsString().trim().toLowerCase() : "pitzer";
     String datasetSelector = input.has("dataset") ? input.get("dataset").getAsString().trim().toLowerCase()
         : "pitzer".equals(model) ? defaultScaleDataset(components) : "not-applicable";
     if (usesClosedCarbonateRoute(components, Collections.singletonList(mineral), model)) {
-      return closedCarbonateScale(components, temperature, pressure, model, Collections.singletonList(mineral), true);
+      return closedCarbonateScale(water, temperature, pressure, model, Collections.singletonList(mineral), true);
     }
+    water.requireSolvable(Collections.singletonList(mineral), CLOSED_SCALE_MINERALS.keySet(), model, datasetSelector);
     SystemInterface system;
     PitzerParameterQualification pitzerQualification = null;
 
@@ -534,7 +537,9 @@ public class ChemistryRunner {
       data.addProperty("mineralTargetQualified",
           pitzerQualification.isValidatedFor(ValidationTarget.MINERAL_SATURATION_AND_PRECIPITATION));
       data.add("qualificationLimitations", GSON.toJsonTree(pitzerQualification.getLimitations()));
+      water.reportFixedBicarbonate(data, datasetSelector);
     }
+    water.report(data);
     addSaltyCpaWarning(data, components, model);
     data.addProperty("publicationReady", false);
     data.addProperty("publicationLimitation",
@@ -563,13 +568,16 @@ public class ChemistryRunner {
       throw new IllegalArgumentException("Electrolyte multi-scale equilibrium requires a positive water amount in mol");
     }
     String[] mineralNames = requiredMineralNames(input);
+    ScaleWaterInput water = new ScaleWaterInput(input, components, Arrays.asList(mineralNames));
+    components = water.getComponents();
 
     String model = input.has("model") ? input.get("model").getAsString().trim().toLowerCase() : "pitzer";
     String datasetSelector = input.has("dataset") ? input.get("dataset").getAsString().trim().toLowerCase()
         : "pitzer".equals(model) ? defaultScaleDataset(components) : "not-applicable";
     if (usesClosedCarbonateRoute(components, Arrays.asList(mineralNames), model)) {
-      return closedCarbonateScale(components, temperature, pressure, model, Arrays.asList(mineralNames), false);
+      return closedCarbonateScale(water, temperature, pressure, model, Arrays.asList(mineralNames), false);
     }
+    water.requireSolvable(Arrays.asList(mineralNames), CLOSED_SCALE_MINERALS.keySet(), model, datasetSelector);
     SystemInterface system;
     PitzerParameterQualification pitzerQualification = null;
 
@@ -670,12 +678,14 @@ public class ChemistryRunner {
       data.addProperty("mineralTargetQualified",
           pitzerQualification.isValidatedFor(ValidationTarget.MINERAL_SATURATION_AND_PRECIPITATION));
       data.add("qualificationLimitations", GSON.toJsonTree(pitzerQualification.getLimitations()));
+      water.reportFixedBicarbonate(data, datasetSelector);
     }
     if (containsCalciumSulfatePolymorphPair(equilibrium.getMineralResults().keySet())) {
       CalciumSulfatePhaseBoundaryQualification qualification = new ThermodynamicOperations(system)
           .qualifyCalciumSulfatePhaseBoundary();
       data.add("calciumSulfatePhaseBoundaryQualification", calciumSulfateBoundaryEvidence(qualification));
     }
+    water.report(data);
     addSaltyCpaWarning(data, components, model);
     data.addProperty("publicationReady", false);
     data.addProperty("publicationLimitation",
@@ -779,7 +789,8 @@ public class ChemistryRunner {
     if (!validation.get("valid").getAsBoolean()) {
       throw new IllegalArgumentException(
           "Electrolyte input is not electroneutral: residual " + validation.get("chargeResidual_mol").getAsDouble()
-              + " mol exceeds tolerance " + validation.get("chargeTolerance_mol").getAsDouble() + " mol");
+              + " mol exceeds tolerance " + validation.get("chargeTolerance_mol").getAsDouble()
+              + " mol. Set 'chargeBalanceIon', for example to Cl-, to change one ion until the charge is zero");
     }
   }
 
@@ -816,17 +827,15 @@ public class ChemistryRunner {
    * @return true for calcite, gypsum and anhydrite in a water with HCO3-, CO3-- or CO2
    */
   private static boolean usesClosedCarbonateRoute(Map<String, Double> components, List<String> minerals, String model) {
-    double carbon = components.getOrDefault("HCO3-", 0.0) + components.getOrDefault("CO3--", 0.0)
-        + components.getOrDefault("CO2", 0.0);
     boolean knownModel = "pitzer".equals(model) || "electrolyte-cpa".equals(model);
-    return knownModel && carbon > 0.0 && CLOSED_SCALE_MINERALS.keySet().containsAll(minerals)
-        && ClosedScaleEquilibrium.supports(components.keySet());
+    return knownModel && ScaleWaterInput.hasCarbonate(components)
+        && CLOSED_SCALE_MINERALS.keySet().containsAll(minerals) && ClosedScaleEquilibrium.supports(components.keySet());
   }
 
   /**
    * Calculates scale from a water with carbonate.
    *
-   * @param components amounts in mol
+   * @param water water to calculate with
    * @param temperature temperature in K
    * @param pressure pressure in bara
    * @param model activity model
@@ -834,8 +843,9 @@ public class ChemistryRunner {
    * @param single true for the reply with one mineral
    * @return data of the reply, with the same fields as for other minerals
    */
-  private static JsonObject closedCarbonateScale(Map<String, Double> components, double temperature, double pressure,
+  private static JsonObject closedCarbonateScale(ScaleWaterInput water, double temperature, double pressure,
       String model, List<String> minerals, boolean single) {
+    Map<String, Double> components = water.getComponents();
     double waterKg = components.get("water") * 0.01801528;
     Map<String, Double> molalities = new TreeMap<>();
     components.forEach((name, amount) -> molalities.put(name, amount / waterKg));
@@ -899,6 +909,7 @@ public class ChemistryRunner {
     data.addProperty("engineeringGatesPass", true);
     data.add("qualificationLimitations", GSON.toJsonTree(closed.getLimitations()));
     data.add("warnings", warnings);
+    water.report(data);
     addSaltyCpaWarning(data, components, model);
     data.addProperty("publicationReady", false);
     data.addProperty("publicationLimitation", "Compared with PHREEQC for four waters. Not compared with field data");
@@ -918,9 +929,8 @@ public class ChemistryRunner {
     }
     double strength = 0.0;
     for (Map.Entry<String, Double> entry : components.entrySet()) {
-      long plus = entry.getKey().chars().filter(c -> c == '+').count();
-      long minus = entry.getKey().chars().filter(c -> c == '-').count();
-      strength += 0.5 * (plus - minus) * (plus - minus) * entry.getValue();
+      int charge = ScaleWaterInput.charge(entry.getKey());
+      strength += 0.5 * charge * charge * entry.getValue();
     }
     strength /= components.get("water") * 0.01801528;
     if (strength > CPA_HIGHEST_IONIC_STRENGTH) {
@@ -936,15 +946,18 @@ public class ChemistryRunner {
   }
 
   private static void applyScalePitzerDataset(SystemPitzer system, String selector) {
-    if ("phreeqc-ca-mg-cl-so4".equals(selector)) {
-      system.applyPhreeqcCalciumMagnesiumChlorideSulfateParameters();
-    } else if ("phreeqc-catalog".equals(selector)) {
+    if ("phreeqc-ca-mg-cl-so4".equals(selector) || "phreeqc-catalog".equals(selector)) {
       try {
-        system.applyCompletePhreeqcPitzerCatalogParameters();
+        if ("phreeqc-catalog".equals(selector)) {
+          system.applyCompletePhreeqcPitzerCatalogParameters();
+        } else {
+          system.applyPhreeqcCalciumMagnesiumChlorideSulfateParameters();
+        }
       } catch (IllegalArgumentException exception) {
-        throw new IllegalArgumentException(exception.getMessage()
-            + ". For barite and strontium sulfate in a water with only Na, Ca, Ba, Sr, Cl and SO4, use dataset "
-            + "phreeqc-scale-sulfate. For other waters use model electrolyte-cpa", exception);
+        String covered = String.join(", ", PitzerParameterDatasets.getScaleSulfateIons());
+        throw new IllegalArgumentException(exception.getMessage() + ". For sulfate scale in a water with only "
+            + covered + ", use dataset phreeqc-scale-sulfate. Leave out other ions with 'ignoreIons', or use model "
+            + "electrolyte-cpa", exception);
       }
     } else if ("phreeqc-scale-sulfate".equals(selector)) {
       PitzerParameterDatasets.applyPhreeqcScaleSulfate((PhasePitzer) system.getPhase(1));

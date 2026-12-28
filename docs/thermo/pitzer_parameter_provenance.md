@@ -21,7 +21,8 @@ remain outside the aqueous neutral-interaction topology; other neutral solutes a
 not silently added to this family.
 
 The single-liquid scale API explicitly selects one of two additional source-mapped datasets.
-`PHREEQC_SCALE_SULFATE_ID` covers Na/Ca/Sr/Ba chloride-sulfate mixtures. `PHREEQC_SCALE_CARBONATE_ID`
+`PHREEQC_SCALE_SULFATE_ID` (v2) covers Na/K/Ca/Mg/Sr/Ba chloride-sulfate-bicarbonate mixtures. Bicarbonate has a
+fixed amount there and does not react, so the dataset is not for calcite. `PHREEQC_SCALE_CARBONATE_ID`
 covers Na/Ca/Mg chloride-sulfate-carbonate mixtures with acid-base species. Both use the same
 pinned `pitzer.dat` source and evaluate its omitted interaction terms as zero. The activity
 result lists the missing required rows for the active composition. The carbonate dataset evaluates
