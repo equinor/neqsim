@@ -1,5 +1,6 @@
 package neqsim.process.processmodel.dexpi;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -9,6 +10,8 @@ import java.io.IOException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.NeqSimTest;
+import neqsim.process.equipment.EquipmentEnum;
+import neqsim.process.equipment.filter.Filter;
 import neqsim.process.equipment.pump.Pump;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.system.SystemInterface;
@@ -220,6 +223,35 @@ public class DexpiSimulationBuilderTest extends NeqSimTest {
         .build();
 
     assertTrue(process.getUnit("E-2") instanceof Pump);
+  }
+
+  /**
+   * A generic Proteus Filter becomes a two-port filter and reports unqualified operating data.
+   *
+   * @throws Exception if build fails
+   */
+  @Test
+  public void testGenericFilterIsBuiltWithMissingSpecificationDiagnostic() throws Exception {
+    File source = writeSeparatorFeedingXml("Filter");
+    DexpiProcessUnit imported = DexpiXmlReader.read(source).getUnitOperations().stream()
+        .filter(DexpiProcessUnit.class::isInstance).map(DexpiProcessUnit.class::cast)
+        .filter(unit -> "Filter".equals(unit.getDexpiClass())).findFirst().orElseThrow();
+    assertEquals(EquipmentEnum.Filter, imported.getMappedEquipment());
+    neqsim.process.processmodel.DexpiProcessUnit legacy = neqsim.process.processmodel.DexpiXmlReader.read(source)
+        .getUnitOperations().stream().filter(neqsim.process.processmodel.DexpiProcessUnit.class::isInstance)
+        .map(neqsim.process.processmodel.DexpiProcessUnit.class::cast)
+        .filter(unit -> "Filter".equals(unit.getDexpiClass())).findFirst().orElseThrow();
+    assertEquals(EquipmentEnum.Filter, legacy.getMappedEquipment());
+    DexpiSimulationBuilder builder = new DexpiSimulationBuilder(source).setAutoInstrument(false);
+    ProcessSystem process = builder.build();
+
+    assertTrue(process.getUnit("E-2") instanceof Filter);
+    Filter filter = (Filter) process.getUnit("E-2");
+    assertNotNull(filter.getInletStream());
+    assertNotNull(filter.getOutletStream());
+    assertTrue(builder.getDiagnostics().stream()
+        .anyMatch(diagnostic -> "DEXPI_BUILD_FILTER_SPECIFICATION_MISSING".equals(diagnostic.getCode())
+            && "E-2".equals(diagnostic.getElementId())));
   }
 
   /**

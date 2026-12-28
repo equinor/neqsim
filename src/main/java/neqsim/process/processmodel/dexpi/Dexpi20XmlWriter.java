@@ -31,6 +31,7 @@ import neqsim.process.equipment.heatexchanger.HeatExchanger;
 import neqsim.process.equipment.heatexchanger.AirCooler;
 import neqsim.process.equipment.heatexchanger.FiredHeater;
 import neqsim.process.equipment.heatexchanger.Heater;
+import neqsim.process.equipment.filter.Filter;
 import neqsim.process.equipment.pump.Pump;
 import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.splitter.Splitter;
@@ -889,6 +890,9 @@ public final class Dexpi20XmlWriter {
     }
     if (unit instanceof Mixer) {
       return "Plant/ProcessEquipment.Mixer";
+    }
+    if (unit instanceof Filter) {
+      return "Plant/ProcessEquipment.Filter";
     }
     if (unit instanceof Splitter) {
       List<StreamInterface> outlets = unit.getOutletStreams();

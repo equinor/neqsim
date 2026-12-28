@@ -20,6 +20,7 @@ import neqsim.process.engineering.EngineeringProject;
 import neqsim.process.engineering.EngineeringRequirement;
 import neqsim.process.engineering.NorsokOffshoreEngineeringBuilder;
 import neqsim.process.engineering.dexpi.DexpiEngineeringExporter;
+import neqsim.process.equipment.filter.Filter;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.valve.ThrottlingValve;
@@ -35,6 +36,57 @@ import neqsim.thermo.system.SystemSrkEos;
 public class Dexpi201XmlWriterTest extends NeqSimTest {
   @TempDir
   Path temporaryDirectory;
+
+  /**
+   * Exports a generic process filter with its own native DEXPI 2.0.1 type and connected nozzles.
+   *
+   * @throws Exception if export or parsing fails
+   */
+  @Test
+  void exportsGenericFilterWithConnectedNozzles() throws Exception {
+    SystemSrkEos fluid = new SystemSrkEos(300.0, 40.0);
+    fluid.addComponent("methane", 1.0);
+    fluid.setMixingRule("classic");
+    Stream feed = new Stream("FEED", fluid);
+    feed.setFlowRate(1000.0, "kg/hr");
+    Filter filter = new Filter("F-101", feed);
+    ThrottlingValve valve = new ThrottlingValve("PV-101", filter.getOutletStream());
+    valve.setOutletPressure(35.0);
+    ProcessSystem process = new ProcessSystem();
+    process.add(feed);
+    process.add(filter);
+    process.add(valve);
+    process.run();
+    Path file = temporaryDirectory.resolve("generic-filter.xml");
+    Dexpi20ConformanceAssessment.Report report = Dexpi201XmlWriter.writeAndAssess(process, file.toFile(), metadata());
+    assertTrue(report.isSchemaAndProfileConformant(), report.getErrors().toString());
+    Document document = parse(file);
+    Element filterItem = object(document, "Plant/ProcessEquipment.Filter");
+    java.util.Set<String> nozzleIds = new java.util.LinkedHashSet<>();
+    NodeList children = filterItem.getElementsByTagName("Object");
+    for (int i = 0; i < children.getLength(); i++) {
+      Element child = (Element) children.item(i);
+      if ("Plant/ProcessEquipment.ProcessNozzle".equals(child.getAttribute("type"))) {
+        assertEquals(filterItem.getAttribute("id"), physicalOwner(child));
+        nozzleIds.add("#" + child.getAttribute("id"));
+      }
+    }
+    assertEquals(2, nozzleIds.size());
+    java.util.Set<String> connectedNozzles = new java.util.LinkedHashSet<>();
+    java.util.Set<String> roles = new java.util.LinkedHashSet<>();
+    NodeList references = document.getElementsByTagName("References");
+    for (int i = 0; i < references.getLength(); i++) {
+      Element reference = (Element) references.item(i);
+      String role = reference.getAttribute("property");
+      String endpoint = reference.getAttribute("objects");
+      if (nozzleIds.contains(endpoint) && ("SourceItem".equals(role) || "TargetItem".equals(role))) {
+        connectedNozzles.add(endpoint);
+        roles.add(role);
+      }
+    }
+    assertEquals(nozzleIds, connectedNozzles);
+    assertEquals(java.util.Set.of("SourceItem", "TargetItem"), roles);
+  }
 
   /**
    * Legacy null calls remain unambiguous and both entry points reject missing inputs.

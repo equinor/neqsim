@@ -6,6 +6,7 @@ import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.distillation.DistillationColumn;
 import neqsim.process.equipment.expander.Expander;
+import neqsim.process.equipment.filter.Filter;
 import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.heatexchanger.HeatExchanger;
 import neqsim.process.equipment.heatexchanger.Heater;
@@ -65,6 +66,8 @@ public final class DexpiEquipmentFactory {
       return createCompressor(name, inletStream, unit);
     case Pump:
       return createPump(name, inletStream, unit);
+    case Filter:
+      return new Filter(name, inletStream);
     case HeatExchanger:
       return createHeatExchanger(name, inletStream, unit);
     case Heater:
