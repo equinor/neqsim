@@ -211,6 +211,14 @@ double actuatorThrust = design.getRequiredActuatorThrust();
 double totalWeight = design.getWeightTotal();
 ```
 
+For the `IEC 60534` gas-sizing method, set the vendor's trim-specific factor with
+`design.setxT(factor)` after selecting the sizing method. The `calcValveSize()`
+result reports `xT`, `xTFromDefault` and the dimensionless
+`chokePressureDropRatio` (`Fgamma * xT`). The untouched legacy value 0.137
+returns an `xTWarning` because it can materially change the required flow
+coefficient and choking classification. Use the vendor's data for the actual
+trim and opening.
+
 Mechanical-design results are preliminary sizing estimates. Review the selected
 standard, service, correction factors, material requirements, vendor data, and
 project design basis before engineering use.
