@@ -633,6 +633,13 @@ public class ThrottlingValve extends TwoPortEquipment
         deltaP = Math.max(inStream.getPressure("bara") - outPres, 0.0);
       }
 
+      // No fluid crosses the valve without a forward pressure difference.
+      // Keep the downstream pressure boundary without flashing the upstream fluid to it.
+      if (!(deltaP > 0.0)) {
+        applyZeroTransientFlowState(id);
+        return;
+      }
+
       ThermodynamicOperations thermoOps = new ThermodynamicOperations(thermoSystem);
       if (isIsoThermal()) {
         thermoOps.TPflashForModel();
@@ -642,13 +649,8 @@ public class ThrottlingValve extends TwoPortEquipment
       thermoSystem.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
       outStream.setThermoSystem(thermoSystem);
 
-      if (deltaP > 0.0) {
-        molarFlow = ensureValidMolarFlow(calculateMolarFlow());
-        if (molarFlow <= 0.0) {
-          applyZeroTransientFlowState(id);
-          return;
-        }
-      } else {
+      molarFlow = ensureValidMolarFlow(calculateMolarFlow());
+      if (molarFlow <= 0.0) {
         applyZeroTransientFlowState(id);
         return;
       }
