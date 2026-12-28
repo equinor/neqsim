@@ -480,15 +480,18 @@ public class ComponentSAFTVRMie extends ComponentSrk {
 
     // Numerical dV derivative of dFdN: perturb total volume
     double totalVolume = v * n;
-    double dV = totalVolume * 1.0e-6;
+    // Same step as for the composition derivative, see dFdNdN.
+    double dV = totalVolume * 2.0e-4;
 
     PhaseSAFTVRMie pPlus = sp.clone();
+    pPlus.setConstantPhaseVolume(false);
     pPlus.setMolarVolume((totalVolume + dV) / n);
     pPlus.volInit();
     double dFdNplus = ((ComponentSAFTVRMie) pPlus.getComponent(getComponentNumber())).dFdN(pPlus, numberOfComponents,
         temperature, pressure);
 
     PhaseSAFTVRMie pMinus = sp.clone();
+    pMinus.setConstantPhaseVolume(false);
     pMinus.setMolarVolume((totalVolume - dV) / n);
     pMinus.volInit();
     double dFdNminus = ((ComponentSAFTVRMie) pMinus.getComponent(getComponentNumber())).dFdN(pMinus, numberOfComponents,
@@ -511,7 +514,10 @@ public class ComponentSAFTVRMie extends ComponentSrk {
     double nj = phase.getComponent(j).getNumberOfMolesInPhase();
     double totalVolume = phase.getMolarVolume() * phase.getNumberOfMolesInPhase();
     double totalMoles = phase.getNumberOfMolesInPhase();
-    double h = Math.max(Math.abs(nj) * 1.0e-6, 1.0e-15);
+    // The dispersion terms contain numerical density derivatives, whose roundoff is divided by the step. A relative
+    // step
+    // of 1e-6 gives errors of several percent; the truncation error at 2e-4 is of the order of 1e-8.
+    double h = Math.max(Math.abs(nj) * 2.0e-4, 1.0e-15);
     // Ensure h is small relative to total phase moles
     h = Math.min(h, Math.max(totalMoles * 0.4, 1.0e-20));
 
@@ -520,6 +526,7 @@ public class ComponentSAFTVRMie extends ComponentSrk {
     ((Component) plus.getComponent(j)).numberOfMolesInPhase = nj + h;
     double newTotalPlus = totalMoles + h;
     plus.numberOfMolesInPhase = newTotalPlus;
+    plus.setConstantPhaseVolume(false);
     plus.setMolarVolume(totalVolume / newTotalPlus);
     reinitSAFTOnPhase(plus, numberOfComponents, temperature, pressure);
     double dFdNplus = ((ComponentSAFTVRMie) plus.getComponent(getComponentNumber())).dFdN(plus, numberOfComponents,
@@ -531,6 +538,7 @@ public class ComponentSAFTVRMie extends ComponentSrk {
       ((Component) minus.getComponent(j)).numberOfMolesInPhase = nj - h;
       double newTotalMinus = totalMoles - h;
       minus.numberOfMolesInPhase = newTotalMinus;
+      minus.setConstantPhaseVolume(false);
       minus.setMolarVolume(totalVolume / newTotalMinus);
       reinitSAFTOnPhase(minus, numberOfComponents, temperature, pressure);
       double dFdNminus = ((ComponentSAFTVRMie) minus.getComponent(getComponentNumber())).dFdN(minus, numberOfComponents,
