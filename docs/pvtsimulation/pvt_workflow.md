@@ -20,6 +20,11 @@ reporting, see the [PVT fluid-study report workflow](pvt_fluid_study_report.md).
 Its narrower calibrated/exportable contract is explicit; simulation support does
 not imply that every fitting protocol is qualified.
 
+For MCP laboratory experiments, pass the `data.e300` string returned by
+`characterizeFluid` as `runPVT` input `e300`, with the laboratory temperature,
+pressure and experiment settings. The deck carries the characterized overall feed
+and its fluid parameters. See the [MCP PVT input contract](../../neqsim-mcp-server/MCP_CONTRACT.md#pvt-experiment-inputs-and-result-rows).
+
 ## Evidence boundary
 
 The workflow is bounded by current repository sources:

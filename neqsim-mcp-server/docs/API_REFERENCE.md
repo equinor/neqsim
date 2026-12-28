@@ -910,7 +910,7 @@ corrected bubble liquid volume over stock oil volume. Gas gravity uses a
 density (712 versus 701 kg/m³), stock oil density (887 versus 883 kg/m³)
 and gas gravity (0.882 versus 0.885). Flash composition errors are predicted
 minus observed mole percentage points after aggregating the plus groups.
-The result includes cut properties and an E300 deck with RTEMP. The regression
+The result includes cut properties and an E300 deck with RTEMP. Pass the complete `data.e300` string to `runPVT` as `e300` to run a PVT experiment on the characterized feed. The regression
 test reimports that deck and compares bubble pressure and GOR.
 
 Inventory 1.53 qualifies only this public bottle, its same-bottle holdouts,
