@@ -3110,7 +3110,10 @@ public final class SchemaCatalog {
     Map<String, Object> sweep = new LinkedHashMap<String, Object>();
     sweep.put("type", "object");
     Map<String, Object> sweepProps = new LinkedHashMap<String, Object>();
-    sweepProps.put("address", stringProp("Automation address, e.g. 'Compressor.outletPressure'"));
+    sweepProps.put("address",
+        stringProp("Address of a settable variable: '<unit>.<property>', e.g. "
+            + "'Compressor.outletPressure', 'Compressor.isentropicEfficiency' or 'Feed.flowRate'. The name is "
+            + "outletPressure, not outPressure as in process JSON. listUnitVariables lists them"));
     sweepProps.put("values", numberArraySchema("Explicit values to sweep"));
     sweepProps.put("from", numberProp("Range start (with to and steps instead of values)"));
     sweepProps.put("to", numberProp("Range end"));
@@ -3128,7 +3131,10 @@ public final class SchemaCatalog {
     Map<String, Object> output = new LinkedHashMap<String, Object>();
     output.put("type", "object");
     Map<String, Object> outputProps = new LinkedHashMap<String, Object>();
-    outputProps.put("address", stringProp("Automation address to record, e.g. 'Compressor.power'"));
+    outputProps.put("address", stringProp("Address to record: '<unit>.<property>' or "
+        + "'<unit>.<stream port>.<property>', e.g. 'Compressor.power', 'Cooler.duty', 'Compressor.outletTemperature' "
+        + "or 'Separator.gasOutStream.flowRate'. An address that cannot be read gives a warning and is listed in "
+        + "unreadOutputs"));
     outputProps.put("unit", stringProp("Unit for the recorded value, e.g. kW"));
     output.put("properties", outputProps);
     output.put("required", Collections.singletonList("address"));

@@ -1043,3 +1043,15 @@ a bracketed onset, a fluid without wax formers, and a failed flash search.
 `warmBoundary` and `coldBoundary` retain raw wax mass fractions. The onset is
 unavailable outside a valid bracket. Calibration and profile margins still
 require a numeric onset.
+
+
+## Parametric study status and unread outputs
+
+The cases decide the status of `runParametricStudy`. `status` is `error` only when no case converged
+(`NO_CASE_CONVERGED`) or when no requested output has a value in any converged case (`OUTPUT_NOT_READABLE`).
+Failed cases and single outputs without a value give `status: success` with the quality gate `warning`.
+
+`cases[].outputs` holds only requested addresses with a value. `cases[].outputErrors` maps the other addresses to the
+reason, and replaces the former `<address>_error` keys inside `outputs`. `unreadOutputs` lists each such address once
+with `reason`, `casesWithoutValue`, `closestAddresses` and `unitAddresses`. These fields are absent when every output
+was read. A swept value outside the physical limits of `runProcessLoop` fails its own case.
