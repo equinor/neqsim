@@ -22,13 +22,17 @@ public final class Dexpi20PlantExportOptions {
   private final Dexpi20PlantExportMetadata metadata;
   private final BoundaryConnectionMode boundaryConnectionMode;
   private final PidSizing sizing;
+  private final DexpiLineList lineList;
   private final boolean specification201;
+  private final boolean instrumentation;
 
   private Dexpi20PlantExportOptions(Builder builder) {
     sizing = builder.sizing;
+    lineList = builder.lineList;
     metadata = builder.metadata;
     boundaryConnectionMode = builder.boundaryConnectionMode;
     specification201 = builder.specification201;
+    instrumentation = builder.instrumentation;
   }
 
   /**
@@ -56,6 +60,25 @@ public final class Dexpi20PlantExportOptions {
     return specification201;
   }
 
+  /**
+   * Gives the compatibility-path options, without metadata, that write equipment and piping only.
+   *
+   * @return export options
+   */
+  static Dexpi20PlantExportOptions equipmentAndPipingOnly() {
+    return new Dexpi20PlantExportOptions(new Builder().instrumentation(false));
+  }
+
+  /** @return whether devices and controllers of the process system are written */
+  public boolean isInstrumentation() {
+    return instrumentation;
+  }
+
+  /** @return declared line data and utility lines, or null */
+  public DexpiLineList getLineList() {
+    return lineList;
+  }
+
   /** @return current engineering sizing projection, or null */
   public PidSizing getSizing() {
     return sizing;
@@ -67,6 +90,20 @@ public final class Dexpi20PlantExportOptions {
     private BoundaryConnectionMode boundaryConnectionMode = BoundaryConnectionMode.NONE;
     private boolean specification201;
     private PidSizing sizing;
+    private DexpiLineList lineList;
+    private boolean instrumentation = true;
+
+    /**
+     * Selects whether measurement devices, controllers and actuators of the process system are written. Turn off when
+     * instrumentation comes from a separate design register.
+     *
+     * @param value true (default) to write them
+     * @return this builder
+     */
+    public Builder instrumentation(boolean value) {
+      instrumentation = value;
+      return this;
+    }
 
     /**
      * Supplies engineering sizes for the native 2.0.1 path.
@@ -77,6 +114,21 @@ public final class Dexpi20PlantExportOptions {
     public Builder sizing(PidSizing sizing) {
       this.sizing = sizing;
       return this;
+    }
+
+    /**
+     * Adds declared line numbers, sizes and utility lines.
+     *
+     * @param value line list, or null for none
+     * @return this builder
+     */
+    public Builder lineList(DexpiLineList value) {
+      this.lineList = value;
+      return this;
+    }
+
+    private Builder() {
+      metadata = null;
     }
 
     private Builder(Dexpi20PlantExportMetadata metadata) {

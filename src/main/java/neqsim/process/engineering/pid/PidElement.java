@@ -95,6 +95,32 @@ public final class PidElement implements Serializable {
     return this;
   }
 
+  /**
+   * Copies this item under another identity.
+   *
+   * @param newId id of the copy
+   * @param newTag tag of the copy
+   * @param ids replaced ids of connected items
+   * @return copy with redirected connections
+   */
+  PidElement copy(String newId, String newTag, Map<String, String> ids) {
+    PidElement copy = new PidElement(newId, newTag, type);
+    copy.equipmentTag = equipmentTag;
+    copy.lineTag = lineTag;
+    copy.service = service;
+    copy.description = description;
+    copy.ruleId = ruleId;
+    copy.rationale = rationale;
+    copy.status = status;
+    copy.requirementIds.addAll(requirementIds);
+    copy.standardReferences.addAll(standardReferences);
+    for (String connected : connectedElementIds) {
+      addUnique(copy.connectedElementIds, ids.containsKey(connected) ? ids.get(connected) : connected);
+    }
+    copy.attributes.putAll(attributes);
+    return copy;
+  }
+
   private static void addUnique(List<String> values, String value) {
     if (!values.contains(value)) {
       values.add(value);

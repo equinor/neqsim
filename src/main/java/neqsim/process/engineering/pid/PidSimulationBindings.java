@@ -82,14 +82,29 @@ public final class PidSimulationBindings implements Serializable {
   }
 
   /**
-   * Creates an empty explicit binding register for the current engineering revision.
+   * Creates a binding register for the current engineering revision.
+   *
+   * <p>
+   * Valves that the synthesizer took from the process model are bound to that valve. Everything else needs an explicit
+   * binding.
+   * </p>
    *
    * @param project governed project owning the executable model
    * @param model P&amp;ID owning stable element IDs and tags
-   * @return empty binding register
+   * @return binding register
    */
   public static PidSimulationBindings from(EngineeringProject project, PidDesignModel model) {
-    return new PidSimulationBindings(project, model);
+    PidSimulationBindings result = new PidSimulationBindings(project, model);
+    for (PidElement element : model.getElements()) {
+      // An item that the synthesizer took from the process model is that device by construction.
+      Object device = element.getAttributes().get(ModelledValveMatcher.EXISTING_DEVICE);
+      Map<String, Object> source = device == null ? null
+          : result.sourceElements.get(key("EQUIPMENT", String.valueOf(device)));
+      if (source != null && ((List<?>) source.get("supportedPhysicalTypes")).contains(element.getType().name())) {
+        result.bindEquipment(element.getTag(), String.valueOf(device));
+      }
+    }
+    return result;
   }
 
   /**
@@ -105,7 +120,7 @@ public final class PidSimulationBindings implements Serializable {
       throw new IllegalArgumentException("binding JSON must not be null");
     }
     JsonObject root = JsonParser.parseString(json).getAsJsonObject();
-    PidSimulationBindings restored = from(project, model);
+    PidSimulationBindings restored = new PidSimulationBindings(project, model);
     Map<String, Object> expected = restored.toMap();
     for (String field : new String[] {"schemaVersion", "projectId", "revision", "pidFingerprint",
         "sourceFingerprint"}) {

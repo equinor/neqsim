@@ -226,6 +226,24 @@ def test_collinear_overlap():
     assert "LINE_OVERLAP" in codes(chk.check_spec(s), "ERROR")
 
 
+def test_line_that_joins_at_a_junction_shares_the_arrow():
+    spec = good_spec()
+    line = copy.deepcopy(spec["edges"][0])
+    line["id"] = "joining"
+    line["arrow_end"] = False
+    spec["edges"].append(line)
+
+    def missing():
+        findings = chk.review(spec).to_dict()["findings"]
+        return any(
+            f["code"] == "NO_ARROWHEAD" and "joining" in f["objects"] for f in findings
+        )
+
+    assert missing()
+    spec["junctions"] = [line["points"][-1]]
+    assert not missing()
+
+
 def test_arrowheads_and_direction():
     s = good_spec()
     s["edges"][0]["arrow_end"] = False

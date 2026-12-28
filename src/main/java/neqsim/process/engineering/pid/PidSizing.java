@@ -76,6 +76,7 @@ public final class PidSizing {
   private final Map<String, String> pipingClass = new LinkedHashMap<>();
   private final Map<String, String> calculatedSchedule = new LinkedHashMap<>();
   private final Map<String, String> equipmentHolds = new LinkedHashMap<>();
+  private final Map<String, String> lineHolds = new LinkedHashMap<>();
 
   /**
    * Resolves supplied line designations and, when enabled, screens the current solved case.
@@ -123,9 +124,11 @@ public final class PidSizing {
       String tag = entry.getKey();
       StreamInterface stream = entry.getValue();
       if (stream == null) {
-        if (schedule != null || inputs.containsKey(tag)) {
+        if (inputs.containsKey(tag)) {
           throw new IllegalArgumentException("Distinct material streams share P&ID line tag: " + tag);
         }
+        // A shared name cannot carry a size. The drawing shows a HOLD until the streams are named.
+        lineHolds.put(tag, "Several streams share this name; name them or use PidLineNames.assignUniqueNames");
         continue;
       }
       if (stream instanceof DexpiStream) {
@@ -276,6 +279,11 @@ public final class PidSizing {
    */
   public Map<Dimension, Double> dimensions(String tag) {
     return equipment.getOrDefault(tag, Collections.emptyMap());
+  }
+
+  /** @return line names that several streams share and that therefore have no size, with the reason */
+  public Map<String, String> getLineHolds() {
+    return Collections.unmodifiableMap(lineHolds);
   }
 
   /** @return unresolved mechanical sizing by equipment tag */

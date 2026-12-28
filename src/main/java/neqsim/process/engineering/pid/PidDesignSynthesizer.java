@@ -31,6 +31,6 @@ public final class PidDesignSynthesizer {
         }
       }
     }
-    return model;
+    return ModelledValveMatcher.reuse(model, project.getEngineeringProcessSystem());
   }
 }

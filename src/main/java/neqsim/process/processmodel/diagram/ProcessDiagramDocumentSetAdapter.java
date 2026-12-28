@@ -38,8 +38,8 @@ public final class ProcessDiagramDocumentSetAdapter {
       String revision, String drawingNumber, String title, ContentProfile profile) {
     ProcessDiagramGraphAdapter.Result topology = ProcessDiagramGraphAdapter.fromProcessSystem(processSystem, plantId,
         revision);
-    return EngineeringDiagramDocumentSet.fromGraph(topology.getGraph(), drawingNumber, title, profile,
-        convert(topology.getDiagnostics()));
+    return DiagramEngineeringValues.attach(EngineeringDiagramDocumentSet.fromGraph(topology.getGraph(), drawingNumber,
+        title, profile, convert(topology.getDiagnostics())), java.util.Collections.singletonMap("", processSystem));
   }
 
   /**
@@ -59,8 +59,10 @@ public final class ProcessDiagramDocumentSetAdapter {
       EngineeringDiagramDesignationRegister designationRegister) {
     ProcessDiagramGraphAdapter.Result topology = ProcessDiagramGraphAdapter.fromProcessSystem(processSystem, plantId,
         revision);
-    return EngineeringDiagramDocumentSet.fromGraph(topology.getGraph(), drawingNumber, title, profile,
-        convert(topology.getDiagnostics()), designationRegister);
+    return DiagramEngineeringValues.attach(
+        EngineeringDiagramDocumentSet.fromGraph(topology.getGraph(), drawingNumber, title, profile,
+            convert(topology.getDiagnostics()), designationRegister),
+        java.util.Collections.singletonMap("", processSystem));
   }
 
   /**
@@ -81,8 +83,10 @@ public final class ProcessDiagramDocumentSetAdapter {
       EngineeringDiagramDesignationRegister designationRegister, EngineeringDiagramLayoutRegister layoutRegister) {
     ProcessDiagramGraphAdapter.Result topology = ProcessDiagramGraphAdapter.fromProcessSystem(processSystem, plantId,
         revision);
-    return EngineeringDiagramDocumentSet.fromGraph(topology.getGraph(), drawingNumber, title, profile,
-        convert(topology.getDiagnostics()), designationRegister, layoutRegister);
+    return DiagramEngineeringValues.attach(
+        EngineeringDiagramDocumentSet.fromGraph(topology.getGraph(), drawingNumber, title, profile,
+            convert(topology.getDiagnostics()), designationRegister, layoutRegister),
+        java.util.Collections.singletonMap("", processSystem));
   }
 
   /**
@@ -101,8 +105,8 @@ public final class ProcessDiagramDocumentSetAdapter {
       String revision, String drawingNumber, String title, ContentProfile profile, String operatingCaseId) {
     ProcessDiagramGraphAdapter.Result topology = ProcessDiagramGraphAdapter.fromProcessSystem(processSystem, plantId,
         revision, operatingCaseId);
-    return EngineeringDiagramDocumentSet.fromGraph(topology.getGraph(), drawingNumber, title, profile,
-        convert(topology.getDiagnostics()));
+    return DiagramEngineeringValues.attach(EngineeringDiagramDocumentSet.fromGraph(topology.getGraph(), drawingNumber,
+        title, profile, convert(topology.getDiagnostics())), java.util.Collections.singletonMap("", processSystem));
   }
 
   /**
@@ -123,8 +127,10 @@ public final class ProcessDiagramDocumentSetAdapter {
       EngineeringDiagramDesignationRegister designationRegister) {
     ProcessDiagramGraphAdapter.Result topology = ProcessDiagramGraphAdapter.fromProcessSystem(processSystem, plantId,
         revision, operatingCaseId);
-    return EngineeringDiagramDocumentSet.fromGraph(topology.getGraph(), drawingNumber, title, profile,
-        convert(topology.getDiagnostics()), designationRegister);
+    return DiagramEngineeringValues.attach(
+        EngineeringDiagramDocumentSet.fromGraph(topology.getGraph(), drawingNumber, title, profile,
+            convert(topology.getDiagnostics()), designationRegister),
+        java.util.Collections.singletonMap("", processSystem));
   }
 
   /**
@@ -146,8 +152,10 @@ public final class ProcessDiagramDocumentSetAdapter {
       EngineeringDiagramDesignationRegister designationRegister, EngineeringDiagramLayoutRegister layoutRegister) {
     ProcessDiagramGraphAdapter.Result topology = ProcessDiagramGraphAdapter.fromProcessSystem(processSystem, plantId,
         revision, operatingCaseId);
-    return EngineeringDiagramDocumentSet.fromGraph(topology.getGraph(), drawingNumber, title, profile,
-        convert(topology.getDiagnostics()), designationRegister, layoutRegister);
+    return DiagramEngineeringValues.attach(
+        EngineeringDiagramDocumentSet.fromGraph(topology.getGraph(), drawingNumber, title, profile,
+            convert(topology.getDiagnostics()), designationRegister, layoutRegister),
+        java.util.Collections.singletonMap("", processSystem));
   }
 
   /**
@@ -165,8 +173,8 @@ public final class ProcessDiagramDocumentSetAdapter {
       String revision, String drawingNumber, String title, ContentProfile profile) {
     ProcessDiagramGraphAdapter.Result topology = ProcessDiagramGraphAdapter.fromProcessModel(processModel, plantId,
         revision);
-    return EngineeringDiagramDocumentSet.fromGraph(topology.getGraph(), drawingNumber, title, profile,
-        convert(topology.getDiagnostics()));
+    return DiagramEngineeringValues.attach(EngineeringDiagramDocumentSet.fromGraph(topology.getGraph(), drawingNumber,
+        title, profile, convert(topology.getDiagnostics())), areas(processModel));
   }
 
   /**
@@ -186,8 +194,8 @@ public final class ProcessDiagramDocumentSetAdapter {
       EngineeringDiagramDesignationRegister designationRegister) {
     ProcessDiagramGraphAdapter.Result topology = ProcessDiagramGraphAdapter.fromProcessModel(processModel, plantId,
         revision);
-    return EngineeringDiagramDocumentSet.fromGraph(topology.getGraph(), drawingNumber, title, profile,
-        convert(topology.getDiagnostics()), designationRegister);
+    return DiagramEngineeringValues.attach(EngineeringDiagramDocumentSet.fromGraph(topology.getGraph(), drawingNumber,
+        title, profile, convert(topology.getDiagnostics()), designationRegister), areas(processModel));
   }
 
   /**
@@ -208,8 +216,8 @@ public final class ProcessDiagramDocumentSetAdapter {
       EngineeringDiagramDesignationRegister designationRegister, EngineeringDiagramLayoutRegister layoutRegister) {
     ProcessDiagramGraphAdapter.Result topology = ProcessDiagramGraphAdapter.fromProcessModel(processModel, plantId,
         revision);
-    return EngineeringDiagramDocumentSet.fromGraph(topology.getGraph(), drawingNumber, title, profile,
-        convert(topology.getDiagnostics()), designationRegister, layoutRegister);
+    return DiagramEngineeringValues.attach(EngineeringDiagramDocumentSet.fromGraph(topology.getGraph(), drawingNumber,
+        title, profile, convert(topology.getDiagnostics()), designationRegister, layoutRegister), areas(processModel));
   }
 
   /**
@@ -228,8 +236,8 @@ public final class ProcessDiagramDocumentSetAdapter {
       String revision, String drawingNumber, String title, ContentProfile profile, String operatingCaseId) {
     ProcessDiagramGraphAdapter.Result topology = ProcessDiagramGraphAdapter.fromProcessModel(processModel, plantId,
         revision, operatingCaseId);
-    return EngineeringDiagramDocumentSet.fromGraph(topology.getGraph(), drawingNumber, title, profile,
-        convert(topology.getDiagnostics()));
+    return DiagramEngineeringValues.attach(EngineeringDiagramDocumentSet.fromGraph(topology.getGraph(), drawingNumber,
+        title, profile, convert(topology.getDiagnostics())), areas(processModel));
   }
 
   /**
@@ -250,8 +258,8 @@ public final class ProcessDiagramDocumentSetAdapter {
       EngineeringDiagramDesignationRegister designationRegister) {
     ProcessDiagramGraphAdapter.Result topology = ProcessDiagramGraphAdapter.fromProcessModel(processModel, plantId,
         revision, operatingCaseId);
-    return EngineeringDiagramDocumentSet.fromGraph(topology.getGraph(), drawingNumber, title, profile,
-        convert(topology.getDiagnostics()), designationRegister);
+    return DiagramEngineeringValues.attach(EngineeringDiagramDocumentSet.fromGraph(topology.getGraph(), drawingNumber,
+        title, profile, convert(topology.getDiagnostics()), designationRegister), areas(processModel));
   }
 
   /**
@@ -273,8 +281,24 @@ public final class ProcessDiagramDocumentSetAdapter {
       EngineeringDiagramDesignationRegister designationRegister, EngineeringDiagramLayoutRegister layoutRegister) {
     ProcessDiagramGraphAdapter.Result topology = ProcessDiagramGraphAdapter.fromProcessModel(processModel, plantId,
         revision, operatingCaseId);
-    return EngineeringDiagramDocumentSet.fromGraph(topology.getGraph(), drawingNumber, title, profile,
-        convert(topology.getDiagnostics()), designationRegister, layoutRegister);
+    return DiagramEngineeringValues.attach(EngineeringDiagramDocumentSet.fromGraph(topology.getGraph(), drawingNumber,
+        title, profile, convert(topology.getDiagnostics()), designationRegister, layoutRegister), areas(processModel));
+  }
+
+  /**
+   * Lists the process systems of a model.
+   *
+   * @param processModel process model
+   * @return process systems by area name
+   */
+  private static java.util.Map<String, ProcessSystem> areas(ProcessModel processModel) {
+    java.util.Map<String, ProcessSystem> result = new java.util.LinkedHashMap<String, ProcessSystem>();
+    for (String name : processModel.getProcessSystemNames()) {
+      if (processModel.get(name) != null) {
+        result.put(name, processModel.get(name));
+      }
+    }
+    return result;
   }
 
   private static List<Diagnostic> convert(List<ProcessDiagramGraphAdapter.Diagnostic> sourceDiagnostics) {

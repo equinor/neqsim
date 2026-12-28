@@ -69,6 +69,84 @@ public class ProfessionalPidPackageExporterTest extends NeqSimTest {
   }
 
   /**
+   * Declares every kind of piping item and follows it to the sheets, the DEXPI file and the rule checks.
+   *
+   * @throws Exception if exporting or inspecting the package fails
+   */
+  @Test
+  void exportsDeclaredPipingItemsThatAreNotSimulated() throws Exception {
+    ProcessSystem process = process();
+    ((Separator) process.getUnit("20-VG-001")).getGasOutStream().setName("20-G-002");
+    ((Separator) process.getUnit("20-VG-001")).getLiquidOutStream().setName("20-L-003");
+    ((Separator) process.getUnit("20-VG-001")).setInternalDiameter(3.3);
+    ((Separator) process.getUnit("20-VG-001")).setSeparatorLength(7.7);
+    process.run();
+    EngineeringProject project = NorsokOffshoreEngineeringBuilder.from("Inlet separation", process, "2.0.1")
+        .projectId("PID-20-002").registerProposedInstruments(false).build().setRevision("A");
+    project.addLineDesignInput(new LineDesignInput("20-L-003", "20-VG-001").setLineNumber("DN50-PL-77-HC-A"));
+    PidDesignModel pid = PidDesignSynthesizer.synthesize(project, new PidDesignBasis("COMPLETE-PROPOSALS", "20"),
+        NorsokPidRuleCatalog.controlAndInstrumentation());
+    String unit = "20-VG-001";
+    String gas = "20-G-002";
+    pid.add(PidPipingItem.manualValve("20-HV-101", unit, gas, 1, "LO"));
+    pid.add(PidPipingItem.reducer("20-RED-101", unit, gas, 3, "DN 200", "DN 150"));
+    pid.add(PidPipingItem.spectacleBlind("20-SB-101", unit, gas, 2, true));
+    pid.add(PidPipingItem.specBreak("20-BRK-101", unit, gas, 4, "HC-A", "HC-B", 100.0, 50.0));
+    pid.add(PidPipingItem.branch(PidElementType.DRAIN, "20-HV-102", unit, gas, 5, "LC", "CLOSED DRAIN"));
+    pid.add(PidPipingItem.branch(PidElementType.VENT, "20-HV-103", unit, gas, 6, "LC", "FLARE HEADER"));
+    pid.add(PidPipingItem.branch(PidElementType.SAMPLE_POINT, "20-SP-101", unit, gas, 7, "NC", "SAMPLE CABINET"));
+    pid.add(PidPipingItem.blindFlange("20-BF-101", unit, "20-L-003", 1));
+    pid.add(PidPipingItem.insulation("20-INS-101", unit, "20-L-003", "HEAT CONSERVATION", 50.0));
+    pid.add(PidPipingItem.heatTracing("20-HT-101", unit, "20-L-003", "ELECTRICAL", null));
+    Path target = ProfessionalPidPackageExporter.export(project, pid, PidSimulationBindings.from(project, pid),
+        metadata(), temporaryDirectory.resolve("piping-items"));
+    assertEquals(3.3, ((Separator) process.getUnit("20-VG-001")).getInternalDiameter(), 1.0e-12);
+    assertEquals(7.7, ((Separator) process.getUnit("20-VG-001")).getSeparatorLength(), 1.0e-12);
+    JsonObject readiness = JsonParser.parseString(text(target.resolve("professional-pid-readiness.json")))
+        .getAsJsonObject();
+    assertTrue(readiness.get("drawingHasNoErrors").getAsBoolean(), readiness.get("drawingDiagnostics").toString());
+    StringBuilder sheets = new StringBuilder();
+    try (java.util.stream.Stream<Path> files = Files.list(target.resolve("drawings"))) {
+      for (Path file : (Iterable<Path>) files.filter(path -> path.toString().endsWith(".svg"))::iterator) {
+        sheets.append(text(file));
+      }
+    }
+    String viewer = text(target.resolve("drawings/pid-viewer.html"));
+    assertTrue(viewer.contains("\"20-BRK-101\":{\"Type\":\"Spec break, not simulated\""));
+    assertTrue(viewer.contains("FAIL PID-SPEC-BREAK"));
+    assertFalse(viewer.contains("@@"));
+    assertFalse(viewer.contains("<?xml"));
+    Path native201 = target.resolve("plant.dexpi.xml");
+    String xml = text(native201);
+    int items = 0;
+    for (PidElement element : pid.getElements()) {
+      if (PidPipingItem.isPipingItem(element)) {
+        items++;
+        assertTrue(sheets.toString().contains(element.getTag()), element.getTag());
+        assertTrue(xml.contains("<String>" + element.getTag() + "</String>"), element.getTag());
+      }
+    }
+    assertEquals(10, items);
+    assertTrue(sheets.toString().contains("NOT SIMULATED"));
+    assertTrue(sheets.toString().contains("DN50-PL-77-HC-A / "));
+    for (String content : new String[] {"Piping.PropertyBreak", "Piping.PipeReducer", "Piping.LineBlind",
+        "Piping.BlindFlange", "LOCKED OPEN", "LOCKED CLOSED", "InsulationThickness", "ElectricalHeatTracingSystem"}) {
+      assertTrue(xml.contains(content), content);
+    }
+    assertTrue(Dexpi201XmlWriter.assess(native201).isSchemaAndProfileConformant(),
+        new com.google.gson.Gson().toJson(Dexpi201XmlWriter.assess(native201)));
+    java.util.Map<String, String> results = new java.util.LinkedHashMap<String, String>();
+    for (java.util.Map<String, String> row : PidDesignRuleCheck.run(process, pid)) {
+      results.put(row.get("rule") + ":" + row.get("subject"), row.get("result"));
+    }
+    assertEquals("FAIL", results.get("PID-SPEC-BREAK:20-BRK-101"));
+    assertEquals("PASS", results.get("PID-NORMAL-POSITION:20-HV-101"));
+    assertEquals("PASS", results.get("PID-INSULATION:20-INS-101"));
+    assertEquals("NOT_EVALUATED", results.get("PID-HEAT-TRACING:20-HT-101"));
+    assertEquals("PASS", results.get("PID-ITEM-COUNT:DRAIN"));
+  }
+
+  /**
    * Verifies the documented case across the issued PDF/SVG, native properties and independent screening evidence.
    *
    * @throws Exception if exporting or inspecting the package fails
