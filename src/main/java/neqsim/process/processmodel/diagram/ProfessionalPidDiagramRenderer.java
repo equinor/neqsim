@@ -399,6 +399,9 @@ public final class ProfessionalPidDiagramRenderer {
     if (!remaining.isEmpty()) {
       renderHolds(remaining);
     }
+    if (revisionImpact != null) {
+      renderRevisionRegister();
+    }
     for (Map<String, String> signal : projection.getSignals()) {
       String id = signalIds.get(signalKey(signal));
       if (!signalSources.contains(id) || !signalTargets.contains(id)) {
@@ -697,6 +700,134 @@ public final class ProfessionalPidDiagramRenderer {
     fillSheetTotals();
     return nativeRenderer.renderScenes(pages, diagnostics, Arrays.asList("DRAWING_SHEET_BOUNDS", "MATERIAL_ENDPOINTS",
         "TEXT_TEXT_AND_TEXT_ROUTE_INTERSECTIONS", "ORTHOGONAL_ROUTE_INTERSECTIONS"));
+  }
+
+  /**
+   * Marks what changed since a previous issue. Call before {@link #render(PidSizing)}.
+   *
+   * <p>
+   * New items and items with a changed design value get a revision cloud and a triangle with the revision. Changed
+   * simulation results are only listed on the revision register sheet, because one new set point moves most of them.
+   * </p>
+   *
+   * @param baseline document set of the previous issue, with the same drawing number
+   * @param baselineModel P&amp;ID items of the previous issue, or null to compare process units only
+   * @return comparison of the document sets
+   * @throws IllegalStateException if the drawing set is already rendered
+   */
+  public neqsim.process.engineering.model.EngineeringDiagramRevisionImpact setRevisionBaseline(
+      EngineeringDiagramDocumentSet baseline, PidDesignModel baselineModel) {
+    if (drawingVerified || revisionImpact != null) {
+      throw new IllegalStateException("Set the revision baseline once, before rendering");
+    }
+    revisionImpact = neqsim.process.engineering.model.EngineeringDiagramRevisionImpact.compare(baseline, documents);
+    for (neqsim.process.engineering.model.EngineeringDiagramRevisionImpact.ValueChange change : revisionImpact
+        .getValueChanges()) {
+      if (change.isDesignValue()) {
+        mark(change.getTag(), changeText(change));
+      }
+    }
+    for (EngineeringDiagramDocumentSet.SemanticObject object : documents.getSemanticObjects()) {
+      if (revisionImpact.getAddedSemanticObjectIds().contains(object.getId())
+          && equipment.containsKey(object.getLabel())) {
+        mark(object.getLabel(), "added");
+      }
+    }
+    for (EngineeringDiagramDocumentSet.SemanticObject object : baseline.getSemanticObjects()) {
+      if (revisionImpact.getRemovedSemanticObjectIds().contains(object.getId())
+          && object.getProperties().containsKey("equipmentName")) {
+        removedItems.add(object.getLabel());
+      }
+    }
+    if (baselineModel != null) {
+      Map<String, PidElement> before = new LinkedHashMap<String, PidElement>();
+      for (PidElement element : baselineModel.getElements()) {
+        before.put(element.getTag(), element);
+      }
+      for (PidElement element : model.getElements()) {
+        PidElement old = before.remove(element.getTag());
+        if (old == null) {
+          mark(element.getTag(), "added");
+        } else if (old.getType() != element.getType()
+            || !String.valueOf(old.getLineTag()).equals(String.valueOf(element.getLineTag()))
+            || !old.getConnectedElementIds().equals(element.getConnectedElementIds())) {
+          mark(element.getTag(), "type or connection changed");
+        }
+      }
+      for (String tag : before.keySet()) {
+        if (!removedItems.contains(tag)) {
+          removedItems.add(tag);
+        }
+      }
+    }
+    return revisionImpact;
+  }
+
+  /**
+   * Adds one reason for a revision cloud.
+   *
+   * @param tag changed tag
+   * @param reason change
+   */
+  private void mark(String tag, String reason) {
+    revisionMarks.computeIfAbsent(tag, key -> new ArrayList<String>()).add(reason);
+  }
+
+  /**
+   * Describes one changed value.
+   *
+   * @param change value change
+   * @return name without basis, and both values with the unit in the name
+   */
+  private static String changeText(
+      neqsim.process.engineering.model.EngineeringDiagramRevisionImpact.ValueChange change) {
+    return change.getName().substring(change.getName().indexOf('.') + 1) + ": " + number(change.getBefore()) + " to "
+        + number(change.getAfter());
+  }
+
+  /**
+   * Formats a value with four significant digits.
+   *
+   * @param value value, or null
+   * @return text
+   */
+  private static String number(Double value) {
+    return value == null ? "not set"
+        : new java.math.BigDecimal(value.doubleValue()).round(new java.math.MathContext(4)).stripTrailingZeros()
+            .toPlainString();
+  }
+
+  /** Lists every change since the previous issue on register sheets. */
+  private void renderRevisionRegister() {
+    List<String[]> rows = new ArrayList<String[]>();
+    for (Map.Entry<String, List<String>> entry : revisionMarks.entrySet()) {
+      rows.add(new String[] {entry.getKey(), "DESIGN", String.join("; ", entry.getValue())});
+    }
+    for (String tag : removedItems) {
+      rows.add(new String[] {tag, "REMOVED", "not in this revision"});
+    }
+    Map<String, List<String>> results = new LinkedHashMap<String, List<String>>();
+    for (neqsim.process.engineering.model.EngineeringDiagramRevisionImpact.ValueChange change : revisionImpact
+        .getValueChanges()) {
+      if (!change.isDesignValue()) {
+        results.computeIfAbsent(change.getTag(), key -> new ArrayList<String>()).add(changeText(change));
+      }
+    }
+    for (Map.Entry<String, List<String>> entry : results.entrySet()) {
+      rows.add(new String[] {entry.getKey(), "SIMULATION RESULT", String.join("; ", entry.getValue())});
+    }
+    for (int offset = 0; offset < rows.size(); offset += 42) {
+      Scene scene = scene(project.getProjectId(),
+          "Changes from revision " + revisionImpact.getBaselineRevision() + " to " + project.getRevision());
+      scene.spec.put("kind", "register");
+      for (int index = offset; index < Math.min(offset + 42, rows.size()); index++) {
+        double y = 78 + (index - offset) * 10.5;
+        scene.text(30, y, rows.get(index)[0], 3, null);
+        scene.text(130, y, rows.get(index)[1], 3, null);
+        scene.text(190, y, shorten(rows.get(index)[2], 330), 2.5, null);
+      }
+      scene.finish();
+    }
   }
 
   /**
@@ -3975,6 +4106,13 @@ public final class ProfessionalPidDiagramRenderer {
   private final PidSimulationBindings bindings;
   private final EngineeringDiagramConventionRegister conventions;
 
+  /** Comparison with the previous issue, or null for a first issue. */
+  private neqsim.process.engineering.model.EngineeringDiagramRevisionImpact revisionImpact;
+  /** Changed tags that get a revision cloud, with the reasons. */
+  private final Map<String, List<String>> revisionMarks = new LinkedHashMap<String, List<String>>();
+  /** Items of the previous issue that no longer exist. */
+  private final List<String> removedItems = new ArrayList<String>();
+
   /** True after the full P&amp;ID set has been rendered. */
   private boolean drawingVerified;
 
@@ -4345,6 +4483,82 @@ public final class ProfessionalPidDiagramRenderer {
     }
 
     /**
+     * Draws a revision cloud around a changed symbol and a triangle with the revision beside it.
+     *
+     * @param tag changed tag
+     * @param box symbol bounds: left, top, width, height
+     */
+    private void revisionCloud(String tag, double[] box) {
+      double[] cloud = {box[0] - 5, box[1] - 5, box[2] + 10, box[3] + 10};
+      double[][] corners = {{cloud[0], cloud[1]}, {cloud[0] + cloud[2], cloud[1]},
+          {cloud[0] + cloud[2], cloud[1] + cloud[3]}, {cloud[0], cloud[1] + cloud[3]}, {cloud[0], cloud[1]}};
+      List<Point> outline = new ArrayList<Point>();
+      for (int side = 0; side < 4; side++) {
+        double dx = corners[side + 1][0] - corners[side][0];
+        double dy = corners[side + 1][1] - corners[side][1];
+        int arcs = Math.max(2, (int) Math.round(Math.hypot(dx, dy) / 6));
+        double length = Math.hypot(dx, dy) / arcs;
+        double ux = Math.signum(dx);
+        double uy = Math.signum(dy);
+        for (int arc = 0; arc < arcs; arc++) {
+          for (int step = 0; step < 8; step++) {
+            double angle = Math.PI * step / 8;
+            double along = length * arc + length / 2 * (1 - Math.cos(angle));
+            double out = length * .4 * Math.sin(angle);
+            outline.add(new Point(corners[side][0] + ux * along + uy * out, corners[side][1] + uy * along - ux * out));
+          }
+        }
+      }
+      page.commands.add(Command.polygon(outline, "#b00020", "none", .5, tag + ":revision-cloud"));
+      double best = Double.POSITIVE_INFINITY;
+      double[] place = null;
+      for (double[] corner : new double[][] {{cloud[0] + cloud[2] + 7, cloud[1] - 2}, {cloud[0] - 7, cloud[1] - 2},
+          {cloud[0] + cloud[2] + 7, cloud[1] + cloud[3] + 4}, {cloud[0] - 7, cloud[1] + cloud[3] + 4},
+          {cloud[0] + cloud[2] / 2, cloud[1] - 8}}) {
+        double clash = clash(new double[] {corner[0] - 4, corner[1] - 5, 8, 8});
+        if (clash < best) {
+          best = clash;
+          place = corner;
+        }
+      }
+      page.commands.add(Command.polygon(Arrays.asList(new Point(place[0] - 4, place[1] + 2.5),
+          new Point(place[0] + 4, place[1] + 2.5), new Point(place[0], place[1] - 4.5)), "#b00020", "white", .4,
+          tag + ":revision-mark"));
+      page.commands.add(
+          Command.text(place[0], place[1] + 1.6, 3, project.getRevision(), "#b00020", tag + ":revision", "middle"));
+    }
+
+    /**
+     * Counts drawn items that a new mark would cover.
+     *
+     * @param box left, top, width, height
+     * @return number of overlapped symbols, texts and route segments
+     */
+    private int clash(double[] box) {
+      int count = 0;
+      for (List<Map<String, Object>> group : Arrays.asList(nodes, labels)) {
+        for (Map<String, Object> item : group) {
+          double[] other = (double[]) item.get("bbox");
+          if (other != null && box[0] < other[0] + other[2] && other[0] < box[0] + box[2]
+              && box[1] < other[1] + other[3] && other[1] < box[1] + box[3]) {
+            count++;
+          }
+        }
+      }
+      for (Command command : page.commands) {
+        for (int index = 1; index < command.points.size(); index++) {
+          Point a = command.points.get(index - 1);
+          Point b = command.points.get(index);
+          if (Math.min(a.x, b.x) < box[0] + box[2] && Math.max(a.x, b.x) > box[0]
+              && Math.min(a.y, b.y) < box[1] + box[3] && Math.max(a.y, b.y) > box[1]) {
+            count++;
+          }
+        }
+      }
+      return count;
+    }
+
+    /**
      * Marks a pipe connection.
      *
      * @param point junction
@@ -4658,9 +4872,22 @@ public final class ProfessionalPidDiagramRenderer {
         }
       }
       String date = issuedAt.length() >= 10 ? issuedAt.substring(0, 10) : issuedAt;
+      if (revisionImpact != null) {
+        text(21.5, headY - 3.2, revisionImpact.getBaselineRevision(), 2.5, null);
+        text(69.5, headY - 3.2, "PREVIOUS ISSUE", 2.5, null);
+        headY -= 9;
+        page.commands.add(Command.line(20, headY - 9, 250, headY - 9, "#111111", .25, "title-block", ""));
+        for (int index = 1; index < columns.length - 1; index++) {
+          page.commands
+              .add(Command.line(columns[index], headY - 9, columns[index], headY, "#111111", .25, "title-block", ""));
+        }
+      }
       text(21.5, headY - 3.2, project.getRevision(), 2.5, null);
       text(35.5, headY - 3.2, date, 2.5, null);
-      text(69.5, headY - 3.2, "ISSUED FOR REVIEW - ENGINEERING PROPOSAL", 2.5, null);
+      text(69.5, headY - 3.2,
+          revisionImpact == null ? "ISSUED FOR REVIEW - ENGINEERING PROPOSAL"
+              : "FOR REVIEW - " + (revisionMarks.size() + removedItems.size()) + " ITEMS CHANGED, SEE CHANGE REGISTER",
+          2.5, null);
       text(193.5, headY - 3.2, "NSIM", 2.5, null);
       text(212.5, headY - 3.2, "HOLD", 2.5, null);
       text(231.5, headY - 3.2, "HOLD", 2.5, null);
@@ -4941,6 +5168,11 @@ public final class ProfessionalPidDiagramRenderer {
     void finish() {
       placeCallout();
       resolveSignals(this);
+      for (Map<String, Object> node : new ArrayList<Map<String, Object>>(nodes)) {
+        if (revisionMarks.containsKey(node.get("tag"))) {
+          revisionCloud(String.valueOf(node.get("tag")), (double[]) node.get("bbox"));
+        }
+      }
       if (!nodes.isEmpty()) {
         double bottom = 0.0;
         double top = HEIGHT;

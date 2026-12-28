@@ -95,6 +95,52 @@ public final class ProfessionalPidPackageExporter {
   public static Path export(EngineeringProject project, PidDesignModel model, PidSimulationBindings bindings,
       Dexpi20PlantExportMetadata metadata, Path directory, String drawingNumber,
       EngineeringDiagramConventionRegister conventions, EngineeringDiagramLayoutRegister layouts) throws IOException {
+    return export(project, model, bindings, metadata, directory, drawingNumber, conventions, layouts, null, null);
+  }
+
+  /**
+   * Generates a new revision of a package and marks the changes since a previous issue on its sheets.
+   *
+   * @param project controlled engineering project with the new revision
+   * @param model P&amp;ID proposal of the new revision
+   * @param bindings explicit simulation binding register
+   * @param metadata controlled DEXPI export metadata
+   * @param directory new package directory
+   * @param baseline document set of the previous issue, created with drawing number {@code <projectId>-PID}
+   * @param baselineModel P&amp;ID items of the previous issue, or null to compare process units only
+   * @return absolute published directory
+   * @throws IOException if generation or publication fails
+   */
+  public static Path exportRevision(EngineeringProject project, PidDesignModel model, PidSimulationBindings bindings,
+      Dexpi20PlantExportMetadata metadata, Path directory, EngineeringDiagramDocumentSet baseline,
+      PidDesignModel baselineModel) throws IOException {
+    if (project == null || baseline == null) {
+      throw new IllegalArgumentException("project and baseline are required");
+    }
+    return export(project, model, bindings, metadata, directory, project.getProjectId() + "-PID",
+        proposedConventions(metadata), new EngineeringDiagramLayoutRegister(), baseline, baselineModel);
+  }
+
+  /**
+   * Generates a package, with change marks when a previous issue is given.
+   *
+   * @param project controlled engineering project
+   * @param model P&amp;ID proposal
+   * @param bindings explicit simulation binding register
+   * @param metadata controlled DEXPI export metadata
+   * @param directory new package directory
+   * @param drawingNumber controlled drawing number
+   * @param conventions evidence-bearing symbol conventions
+   * @param layouts persistent sheet assignments, positions and routes
+   * @param baseline previous issue, or null
+   * @param baselineModel P&amp;ID items of the previous issue, or null
+   * @return absolute published directory
+   * @throws IOException if generation or publication fails
+   */
+  private static Path export(EngineeringProject project, PidDesignModel model, PidSimulationBindings bindings,
+      Dexpi20PlantExportMetadata metadata, Path directory, String drawingNumber,
+      EngineeringDiagramConventionRegister conventions, EngineeringDiagramLayoutRegister layouts,
+      EngineeringDiagramDocumentSet baseline, PidDesignModel baselineModel) throws IOException {
     if (project == null || model == null || bindings == null || metadata == null || directory == null
         || conventions == null || layouts == null) {
       throw new IllegalArgumentException(
@@ -150,6 +196,10 @@ public final class ProfessionalPidPackageExporter {
           && layouts.getSheets().isEmpty()) {
         professional = new ProfessionalPidDiagramRenderer(project, model, bindings, documents, conventions,
             metadata.getExportDateTime());
+        if (baseline != null) {
+          writeJson(staging.resolve("revision-impact.json"),
+              professional.setRevisionBaseline(baseline, baselineModel).toJson());
+        }
         rendering = professional.render(sizing);
         List<String> undrawn = professional.getUndrawnItems();
         if (!undrawn.isEmpty()) {

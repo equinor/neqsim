@@ -369,6 +369,39 @@ public class ProfessionalPidDiagramRendererTest extends NeqSimTest {
     }
   }
 
+  /** A changed vessel size must be found, clouded on its sheet and listed; an unchanged rerun must stay unchanged. */
+  @Test
+  void marksChangedDesignValuesSincePreviousIssue() {
+    EngineeringProject project = project();
+    ProcessSystem process = project.getEngineeringProcessSystem();
+    Separator vessel = (Separator) process.getUnit("20-V-101");
+    PidDesignModel pid = PidDesignSynthesizer.synthesize(project, new PidDesignBasis("COMPLETE", "20"),
+        NorsokPidRuleCatalog.completeProposals());
+    EngineeringDiagramDocumentSet first = ProcessDiagramDocumentSetAdapter.fromProcessSystem(process,
+        project.getProjectId(), "A", "REV-001", project.getName(), ContentProfile.PID);
+    process.run();
+    EngineeringDiagramDocumentSet rerun = ProcessDiagramDocumentSetAdapter.fromProcessSystem(process,
+        project.getProjectId(), "A", "REV-001", project.getName(), ContentProfile.PID);
+    assertEquals(0, first.compareTo(rerun).getValueChanges().size(), first.compareTo(rerun).toJson());
+
+    double before = vessel.getInternalDiameter();
+    vessel.setInternalDiameter(before + 0.2);
+    process.run();
+    EngineeringDiagramDocumentSet second = ProcessDiagramDocumentSetAdapter.fromProcessSystem(process,
+        project.getProjectId(), "B", "REV-001", project.getName(), ContentProfile.PID);
+    ProfessionalPidDiagramRenderer renderer = new ProfessionalPidDiagramRenderer(project, pid,
+        PidSimulationBindings.from(project, pid), second, new EngineeringDiagramConventionRegister());
+    neqsim.process.engineering.model.EngineeringDiagramRevisionImpact impact = renderer.setRevisionBaseline(first, pid);
+    assertEquals(neqsim.process.engineering.model.EngineeringDiagramRevisionImpact.Status.CHANGED, impact.getStatus());
+    assertTrue(impact.getValueChanges().stream().anyMatch(c -> "20-V-101".equals(c.getTag())
+        && "design.internalDiameter_m".equals(c.getName()) && Math.abs(c.getAfter() - c.getBefore() - 0.2) < 1e-9));
+    String sheets = String.join("", renderer.render().getSvgBySheetId().values());
+    assertTrue(sheets.contains("20-V-101:revision-cloud"));
+    assertFalse(sheets.contains("20-K-101:revision-cloud"));
+    assertTrue(sheets.contains("PREVIOUS ISSUE"));
+    assertTrue(sheets.contains("Changes from revision A to "));
+  }
+
   /** A liquid sensing location must not be silently moved onto the gas outlet. */
   @Test
   void retainsUnsupportedLiquidOutletSensingAsExplicitHold() {
