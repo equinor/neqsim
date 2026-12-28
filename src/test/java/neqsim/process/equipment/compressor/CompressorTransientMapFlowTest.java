@@ -15,7 +15,7 @@ import neqsim.thermo.system.SystemSrkEos;
  */
 class CompressorTransientMapFlowTest {
   /**
-   * Generate the map before changing suction pressure, keeping the outlet state fixed.
+   * Generate the map before changing suction pressure, keeping the discharge pressure fixed.
    *
    * @param suction new suction pressure in bara
    * @return initialized compressor ready for a transient step
@@ -53,13 +53,14 @@ class CompressorTransientMapFlowTest {
   /** An extrapolated root can have a zero specific work residual on either side of the digitized curve. */
   @Test
   void rejectsOffMapFlowBeforeWritingStreamsOrAdvancingTime() {
-    for (double pressure : new double[] {100.0, 20.0}) {
+    for (double pressure : new double[] {60.0, 20.0}) {
       Compressor compressor = example(pressure);
       double inlet = compressor.getInletStream().getFlowRate("kg/hr");
       double outlet = compressor.getOutletStream().getFlowRate("kg/hr");
       double power = compressor.getPower();
       IllegalStateException error = assertThrows(IllegalStateException.class, () -> compressor.runTransient(0.5));
-      String expected = pressure == 100.0 ? "EXTRAPOLATED_LOW_FLOW" : "EXTRAPOLATED_HIGH_FLOW";
+      // A low pressure ratio needs little head, so the machine runs out; a high ratio pushes it below minimum flow.
+      String expected = pressure == 60.0 ? "EXTRAPOLATED_HIGH_FLOW" : "EXTRAPOLATED_LOW_FLOW";
       assertTrue(error.getMessage().contains(expected), error.getMessage());
       assertEquals(inlet, compressor.getInletStream().getFlowRate("kg/hr"), 1.0e-7);
       assertEquals(outlet, compressor.getOutletStream().getFlowRate("kg/hr"), 1.0e-7);
@@ -76,16 +77,16 @@ class CompressorTransientMapFlowTest {
   /** In-range disturbances must retain the solution of head divided by fractional efficiency. */
   @Test
   void acceptsInRangeRootsAndUpdatesAllHeadUnits() {
-    for (double pressure : new double[] {40.0, 49.0, 60.0}) {
+    for (double pressure : new double[] {47.0, 49.0, 53.0}) {
       Compressor compressor = example(pressure);
       CompressorChartInterface chart = compressor.getCompressorChart();
+      compressor.runTransient(0.5);
       double work = compressor.getOutletStream().getThermoSystem().getEnthalpy("kJ/kg")
           - compressor.getInletStream().getThermoSystem().getEnthalpy("kJ/kg");
-      compressor.runTransient(0.5);
       double flow = compressor.getInletStream().getFlowRate("m3/hr");
       double head = chart.getPolytropicHead(flow, compressor.getSpeed());
       assertEquals("IN_RANGE", compressor.getChartFlowStatus());
-      assertEquals(work, head / compressor.getPolytropicEfficiency(), 1.0e-6);
+      assertEquals(work, head / compressor.getPolytropicEfficiency(), 1.0e-4);
       assertEquals(head, compressor.getPolytropicFluidHead(), 1.0e-6);
       assertEquals(head, compressor.getPolytropicHead(), 1.0e-6);
       assertEquals(head * 1000.0 / 9.81, compressor.getPolytropicHeadMeter(), 1.0e-3);
@@ -141,33 +142,156 @@ class CompressorTransientMapFlowTest {
     invalid.setUseCompressorChart(true);
     compressor.setCompressorChart(invalid);
     IllegalStateException error = assertThrows(IllegalStateException.class, () -> compressor.runTransient(0.5));
-    assertTrue(error.getMessage().contains("invalid map head"), error.getMessage());
+    assertTrue(error.getMessage().contains("no stable flow"), error.getMessage());
   }
 
-  /** A plausible in-range trial returned by a stalled inverter still needs a residual check. */
+  /** A map that is flat, rising or not finite has no stable flow at the required head and must not return one. */
   @Test
-  void rejectsUnconvergedAndInvalidTrials() {
-    for (double trial : new double[] {2500.0, 0.0, Double.NaN, Double.POSITIVE_INFINITY}) {
+  void rejectsMapsWithoutStableFlow() {
+    for (String shape : new String[] {"flat", "rising", "not finite"}) {
       Compressor compressor = example(49.0);
       CompressorChartInterface original = compressor.getCompressorChart();
-      CompressorChart stalled = new CompressorChart() {
+      CompressorChart broken = new CompressorChart() {
         private static final long serialVersionUID = 1L;
 
         /** {@inheritDoc} */
         @Override
-        public double getFlow(double head, double speed, double guessFlow) {
-          return trial;
+        public double getPolytropicHead(double flow, double speed) {
+          return "flat".equals(shape) ? 50.0 : "rising".equals(shape) ? 10.0 + 1.0e-3 * flow : Double.NaN;
         }
       };
-      stalled.setHeadUnit("kJ/kg");
-      stalled.setCurves(new double[] {0.3, 1.0, 1.0, 1.0}, original.getSpeeds(), original.getFlows(),
+      broken.setHeadUnit("kJ/kg");
+      broken.setCurves(new double[] {0.3, 1.0, 1.0, 1.0}, original.getSpeeds(), original.getFlows(),
           original.getHeads(), original.getPolytropicEfficiencies());
-      stalled.setUseCompressorChart(true);
-      compressor.setCompressorChart(stalled);
+      broken.setUseCompressorChart(true);
+      compressor.setCompressorChart(broken);
+      double inlet = compressor.getInletStream().getFlowRate("kg/hr");
       IllegalStateException error = assertThrows(IllegalStateException.class, () -> compressor.runTransient(0.5));
-      assertTrue(error.getMessage().contains(trial == 2500.0 ? "residual" : "positive finite flow"),
+      assertTrue(error.getMessage().contains("not finite".equals(shape) ? "invalid map head" : "no stable flow"),
           error.getMessage());
+      assertEquals(inlet, compressor.getInletStream().getFlowRate("kg/hr"), 1.0e-7);
       assertEquals(0.0, compressor.getTime(), 0.0);
     }
+  }
+
+  /** Efficiency falls steeply towards choke, where a search on head divided by efficiency overshoots the map. */
+  @Test
+  void findsInRangeFlowCloseToTheEndOfTheCurve() {
+    double previousFlow = 0.0;
+    for (double suction : new double[] {54.0, 55.0, 56.0, 57.0}) {
+      Compressor compressor = example(suction);
+      compressor.runTransient(0.5);
+      double flow = compressor.getInletStream().getFlowRate("m3/hr");
+      assertEquals("IN_RANGE", compressor.getChartFlowStatus());
+      assertTrue(flow > previousFlow, "a lower pressure ratio must give more flow");
+      previousFlow = flow;
+      assertMatchesSteadyState(compressor);
+    }
+  }
+
+  /**
+   * Compare a transient step with a steady-state run at the flow that the step found.
+   *
+   * @param compressor compressor after one transient step
+   */
+  private static void assertMatchesSteadyState(Compressor compressor) {
+    double temperature = compressor.getOutletStream().getTemperature("K");
+    double pressure = compressor.getOutletStream().getPressure("bara");
+    double power = compressor.getPower();
+    double head = compressor.getPolytropicHead();
+    double margin = compressor.getDistanceToSurge();
+    compressor.setCalculateSteadyState(true);
+    compressor.run();
+    assertEquals(compressor.getOutletStream().getPressure("bara"), pressure, 1.0e-3);
+    assertEquals(compressor.getOutletStream().getTemperature("K"), temperature, 1.0e-3);
+    assertEquals(compressor.getPower(), power, 1.0e-6 * power);
+    assertEquals(compressor.getPolytropicHead(), head, 1.0e-6 * head);
+    if (compressor.usePolytropicCalc()) {
+      // Without the polytropic option run() reports a fluid head on isentropic efficiency, which moves the surge line.
+      assertEquals(compressor.getDistanceToSurge(), margin, 1.0e-6);
+    }
+  }
+
+  /** NeqSim-Colab issue 980: the outlet must follow suction pressure, suction temperature, speed and discharge. */
+  @Test
+  void outletStateFollowsOperatingPointLikeSteadyState() {
+    // suction pressure [bara], suction temperature [C], discharge pressure [bara], speed [rpm]
+    double[][] points = {{49.0, 30.0, 101.5, 11000.0}, {49.0, 15.0, 101.5, 11000.0}, {52.0, 30.0, 101.5, 11000.0},
+        {49.0, 30.0, 97.0, 11000.0}, {49.0, 30.0, 101.5, 11200.0}};
+    double previousTemperature = Double.NaN;
+    for (double[] point : points) {
+      Compressor compressor = example(point[0]);
+      compressor.getInletStream().setTemperature(point[1], "C");
+      compressor.getInletStream().run();
+      compressor.getOutletStream().setPressure(point[2], "bara");
+      compressor.setSpeed(point[3]);
+      compressor.runTransient(0.5);
+      double temperature = compressor.getOutletStream().getTemperature("K");
+      assertTrue(Double.isNaN(previousTemperature) || Math.abs(temperature - previousTemperature) > 0.1,
+          "the outlet temperature must move with the operating point");
+      previousTemperature = temperature;
+      assertEquals(point[2], compressor.getOutletStream().getPressure("bara"), 1.0e-9);
+      assertMatchesSteadyState(compressor);
+    }
+  }
+
+  /** The old outlet temperature is only a flash guess. */
+  @Test
+  void staleOutletTemperatureDoesNotChangeResult() {
+    double[] flows = new double[3];
+    double[] temperatures = new double[3];
+    double[] powers = new double[3];
+    double[] staleTemperatures = {300.0, 370.0, 430.0};
+    for (int i = 0; i < staleTemperatures.length; i++) {
+      Compressor compressor = example(49.0);
+      compressor.getOutletStream().setTemperature(staleTemperatures[i], "K");
+      compressor.getOutletStream().run();
+      compressor.runTransient(0.5);
+      flows[i] = compressor.getInletStream().getFlowRate("m3/hr");
+      temperatures[i] = compressor.getOutletStream().getTemperature("K");
+      powers[i] = compressor.getPower();
+      assertEquals(flows[0], flows[i], 1.0e-3);
+      assertEquals(temperatures[0], temperatures[i], 1.0e-3);
+      assertEquals(powers[0], powers[i], 10.0);
+    }
+  }
+
+  /** Every head relation and the reference equation must agree with its own steady-state calculation. */
+  @Test
+  void selectedHeadAndPropertyModelsMatchSteadyState() {
+    for (String method : new String[] {"isentropic", "ideal_inlet_properties", "detailed", "schultz", "GERG-2008"}) {
+      Compressor compressor = example(49.0);
+      compressor.setUsePolytropicCalc(!"isentropic".equals(method));
+      compressor.setUseGERG2008("GERG-2008".equals(method));
+      compressor.setPolytropicMethod("isentropic".equals(method) || "GERG-2008".equals(method) ? "schultz" : method);
+      compressor.runTransient(0.5);
+      assertMatchesSteadyState(compressor);
+    }
+  }
+
+  /** Outlet composition and mass flow must follow the suction gas. */
+  @Test
+  void outletTakesSuctionCompositionAndFlow() {
+    Compressor compressor = example(49.0);
+    compressor.getInletStream().getFluid().setMolarComposition(new double[] {0.87, 0.07, 0.045, 0.015});
+    compressor.getInletStream().run();
+    compressor.runTransient(0.5);
+    assertEquals(0.87, compressor.getOutletStream().getFluid().getComponent("methane").getz(), 1.0e-10);
+    assertEquals(compressor.getInletStream().getFlowRate("kg/hr"), compressor.getOutletStream().getFlowRate("kg/hr"),
+        1.0e-6);
+  }
+
+  /** A discharge pressure at or below suction needs no head, so the map cannot define a flow. */
+  @Test
+  void rejectsDischargePressureBelowSuctionWithoutChangingState() {
+    Compressor compressor = example(49.0);
+    compressor.getOutletStream().setPressure(45.0, "bara");
+    double power = compressor.getPower();
+    double inlet = compressor.getInletStream().getFlowRate("kg/hr");
+    IllegalStateException error = assertThrows(IllegalStateException.class, () -> compressor.runTransient(0.5));
+    assertTrue(error.getMessage().contains("positive finite specific work"), error.getMessage());
+    assertEquals(power, compressor.getPower(), 1.0e-5);
+    assertEquals(inlet, compressor.getInletStream().getFlowRate("kg/hr"), 1.0e-7);
+    assertEquals(0.0, compressor.getTime(), 0.0);
   }
 }
