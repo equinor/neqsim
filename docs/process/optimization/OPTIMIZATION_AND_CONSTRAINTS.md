@@ -749,7 +749,8 @@ List<ScenarioResult> results = new ProductionOptimizer().optimizeScenarios(scena
 | `getObjectiveValues()` | Map of all objective values |
 | `getDecisionVariables()` | Map of optimized variable values |
 | `getIterations()` | Number of iterations used |
-| `getSearchTermination()` | Why a `GRADIENT_DESCENT_SCORE` search stopped, for example `CONVERGED` or `HARD_LIMIT` |
+| `getSearchTermination()` | Why the native search stopped, for example `CONVERGED`, `ITERATION_LIMIT`, `STAGNATED` or `HARD_LIMIT` |
+| `getFinalSearchWidths()` | Terminal interval or simplex coordinate spans, keyed by variable name in its configured unit; empty if unavailable. Not a global optimality bound. |
 | `isStartValueReturned()` | True when that search found nothing better than the start value |
 | `getInfeasibilityDiagnosis()` | Detailed constraint violation report |
 
