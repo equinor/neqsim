@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.jboss.jandex.DotName;
 import org.jboss.jandex.Index;
 import org.jboss.jandex.MethodParameterInfo;
 import org.junit.jupiter.api.Test;
@@ -570,6 +571,20 @@ class ExampleCatalogTest {
   }
 
   /**
+   * Java compatibility overloads must not hide optional tool arguments.
+   *
+   * @throws IOException when the MCP tool class cannot be indexed
+   */
+  @Test
+  void catalogUsesAnnotatedTransportToolSignatures() throws IOException {
+    for (String tool : List.of("runFlash", "getPropertyTable")) {
+      List<String> names = parameterNames(tool);
+      assertEquals(method(tool).getParameterCount(), names.size(), tool);
+      assertEquals(List.of("viscosityModel", "conductivityModel"), names.subList(names.size() - 2, names.size()), tool);
+    }
+  }
+
+  /**
    * Reads the argument names in the same way as the MCP framework, which takes them from the compiled class.
    *
    * @param tool tool name
@@ -578,7 +593,7 @@ class ExampleCatalogTest {
    */
   private static List<String> parameterNames(String tool) throws IOException {
     return Index.of(NeqSimTools.class).getClassByName(NeqSimTools.class).methods().stream()
-        .filter(item -> item.name().equals(tool)).findFirst().orElseThrow().parameters().stream()
-        .map(MethodParameterInfo::name).toList();
+        .filter(item -> item.name().equals(tool) && item.hasAnnotation(DotName.createSimple(Tool.class.getName())))
+        .findFirst().orElseThrow().parameters().stream().map(MethodParameterInfo::name).toList();
   }
 }
