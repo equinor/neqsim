@@ -280,6 +280,20 @@ public abstract class ComponentEos extends Component implements ComponentEosInte
     attractiveTermNumber = i;
   }
 
+  /**
+   * Checks whether the component has fitted Twu-Coon parameters.
+   *
+   * @return true if at least one parameter is not zero
+   */
+  private boolean hasTwuCoonParams() {
+    for (double parameter : getTwuCoonParams()) {
+      if (parameter != 0.0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private AttractiveTermInterface selectAttractiveTerm(int i) {
     switch (i) {
     case 0:
@@ -307,7 +321,10 @@ public abstract class ComponentEos extends Component implements ComponentEosInte
     case 11:
       return new AttractiveTermTwuCoon(this);
     case 12:
-      return new AttractiveTermTwuCoonParam(this, getTwuCoonParams());
+      // Zero means "no fitted values". The function would then be 1 at all temperatures, which gives a vapour
+      // pressure that is several times too high. Use the ordinary SRK function of the acentric factor instead.
+      return hasTwuCoonParams() ? new AttractiveTermTwuCoonParam(this, getTwuCoonParams())
+          : new AttractiveTermSrk(this);
     case 13:
       return new AttractiveTermMatCopPR(this, getMatiascopemanParamsPR());
     case 14:

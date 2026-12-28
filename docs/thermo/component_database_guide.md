@@ -411,6 +411,12 @@ the neutral-component synchronization.
 | `STDDENS` | Standard density | g/cm³ | Reference conditions |
 | `LIQUIDDENSITYCOEFS1-5` | Liquid density correlation coefficients | - | Temperature-dependent density |
 
+**Zero in `RACKETZ` means "calculate it".** The SRK and PR volume shifts then use
+$Z_{RA} = 0.29056 - 0.08775\,\omega$. Never copy the value of another component. Up to 3.32.0, 130 branched,
+cyclic and unsaturated hydrocarbons had the value of water, 0.2357. Their SRK liquid density was 5 to 30 % too high, on
+average 15 %. With zero the average deviation is 3.7 %. In the extended database, rows with the value
+of water are read as zero, together with their alpha function parameters.
+
 ### Transport Properties
 
 | Column | Description | Unit | Model Usage |
@@ -422,6 +428,7 @@ the neutral-component synchronization.
 | `LIQUIDCONDUCTIVITY1-3` | Liquid thermal conductivity | - | $k = A + BT + CT^2$ |
 | `PARACHOR` | Parachor | - | Surface tension: $\sigma^{1/4} = P[\rho_L - \rho_V]$ |
 | `PARACHOR_CPA` | Parachor for CPA model | - | CPA surface tension |
+| `criticalViscosity` | Critical viscosity | Pa·s | Transport correlations |
 
 The conventional `PARACHOR` unit used by the Macleod–Sugden implementation is
 `(mN/m)^(1/4)·cm³/mol` with molar densities in mol/cm³. The API returns N/m.
@@ -448,7 +455,28 @@ These are single-temperature pure-fluid estimates. The density model affects
 predicted surface tension, especially near the critical point. Mixture
 accuracy, other component rows, and the separate CPA column require their
 own qualification.
-| `criticalViscosity` | Critical viscosity | Pa·s | Transport correlations |
+
+**Branched, cyclic and unsaturated hydrocarbons.** Up to 3.32.0, 130 of them, from
+1-pentene to biphenyl, had the parachor of water (52.9), and their surface tension was 80 to
+1,600 times too low. Both parachor columns now hold an estimate from the group contributions
+of Quayle, as tabulated by Poling, Prausnitz and O'Connell, *The Properties of Gases and Liquids*:
+
+`P = 9.0 C + 15.5 H + double bonds + triple bonds + rings`
+
+| Group | Contribution |
+|---|---:|
+| Double bond at the end of the chain, or in a ring | 19.1 |
+| Double bond in position 2 | 17.7 |
+| Double bond in position 3 or higher | 16.3 |
+| Triple bond | 40.6 |
+| Ring with five / six carbon atoms | 3.0 / 0.8 |
+
+Example: 1,2,4-trimethylbenzene, C9H12, with three double bonds and one ring of six gives
+81 + 186 + 57.3 + 0.8 = 325.1. Branching is not corrected for. For 19 of the 130 with measured
+surface tension at 25 °C, SRK gives from 30 % below to 43 % above the measured value, and
+12 of the 19 are within 20 %. Most of the error comes from the calculated density, because the
+surface tension goes with its fourth power. SRK-CPA has no volume shift for these
+components, so its density and surface tension are lower.
 
 **Zero in `DIPOLEMOMENT` means "not polar" or "no value known".** The polar term is
 $0.059\,\mu_r^4$ with $\mu_r = 131.3\,\mu / \sqrt{V_c T_c}$. For hydrocarbons with six or more carbon atoms it is
@@ -482,6 +510,10 @@ components still have `VISCFACT` 0.076, which adds up to 8 % to these two method
 | `TwuCoon1-3` | Twu-Coon alpha function parameters | - | Twu-Coon attractive term |
 | `SCHWARTZENTRUBER1-3` | Schwartzentruber parameters | - | Schwartzentruber EoS |
 | `MC1Solid-MC3Solid` | Solid phase Mathias-Copeman | - | Solid fugacity |
+
+**Zero means "no fitted values".** With zero in `MC1-3` or `TwuCoon1-3`, `SystemSrkMathiasCopeman` and
+`SystemSrkTwuCoonParamEos` use the ordinary SRK alpha function of the acentric factor. The 130 hydrocarbons
+that held the values of water have zero now.
 
 **Mathias-Copeman alpha function:**
 $$\alpha = [1 + c_1(1-\sqrt{T_r}) + c_2(1-\sqrt{T_r})^2 + c_3(1-\sqrt{T_r})^3]^2$$
