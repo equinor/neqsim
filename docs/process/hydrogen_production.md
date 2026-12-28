@@ -298,9 +298,24 @@ is at 1.2 bara.
 | `BEDS_10` | 10 | 4 | 0.11 |
 | `BEDS_12` | 12 | 5 | 0.12 |
 
-Cascade recovery is `perBedRecoveryTarget + uplift`, capped at 0.93. Purity is
-taken from the template bed because pressure equalisation mainly recovers H₂
-that would otherwise leave with tail gas; it does not change sorbent selectivity.
+The cascade uses a **specified screening recovery target**, `perBedRecoveryTarget
++ uplift`, capped at 0.93. This ceiling is a model assumption rather than a
+universal industrial limit. The default target of 0.85 reaches the ceiling for
+six or more beds. `getUncappedCascadeRecoveryTarget()` and
+`isRecoveryTargetCapped()` expose this distinction; a capped run logs the
+requested and applied target. Purity comes from the template bed's equilibrium
+and NTU approximation, not a cycle-resolved simulation.
+
+The feed pressure must exceed the cascade's 1.2 bara tail-gas pressure. When
+Ergun pressure-drop calculation is enabled (default), the calculated packed-bed
+loss must be smaller than the available feed-to-tail pressure head. The
+`getFeedSuperficialVelocity()` diagnostic reports actual feed volume divided by
+bed cross section in m/s. Above 0.5 m/s a screening advisory (upper end of the
+typical range in [Colab #978](https://github.com/EvenSol/NeqSim-Colab/issues/978))
+asks the user to check pressure loss and fluidisation against the actual
+sorbent. This is not a universal fluidisation limit. Cycle timing, sorbent
+working capacity and pressure equalisation require separate qualification to
+predict recovery rather than specify it.
 
 ## Benchmark validation
 
