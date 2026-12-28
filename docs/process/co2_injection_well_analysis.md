@@ -86,9 +86,19 @@ constant; the slow cooling of the rock during injection is not calculated.
 pressure against the fracture pressure, and the **lowest** against the reservoir pressure. The low temperature at the
 bottom also matters for thermal fracturing and hydrate in the reservoir.
 
-A cubic equation of state can give a density of dense CO2 that is several percent wrong. In the same examples
-Peng-Robinson gave 6 bar less than a solution with the reference equation of state for CO2, and 9 bar less in a 1300 m
-well with CO2 at 25 °C. `density_note` reminds of this.
+SRK, PR and CPA give a density of dense CO2 that is several percent too low, and then a bottom-hole pressure that is too
+low. That makes the margin to the fracture pressure look larger than it is. The analyzer compares the density along the
+well with GERG-2008. When it differs by 2 % or more, `design_case` also gives `density_note`,
+`max_density_deviation_percent` and `BHP_with_GERG2008_bara`. The last one is the same well calculated with GERG-2008:
+
+| Well with pure CO2, 150 t/h | SRK | PR | CPA | GERG-2008 |
+|-----------------------------|-----|----|-----|-----------|
+| 1300 m, 90 bara and 25 °C at the top, rock 4 to 43 °C | 181.6 bara | 183.4 | 175.9 | 192.2 |
+| 2000 m, 80 bara and 10 °C at the top, rock 10 to 70 °C | 245.7 bara | 247.6 | 234.0 | 255.9 |
+
+Use `SystemGERG2008Eos` as injection fluid to have all results with that density, also the two limits for heat transfer
+and the shut-in pressures. The comparison is left out when the fluid has more than 1 mol% of components that GERG-2008
+does not have, such as SO2.
 
 ### Gas in the well
 
@@ -119,6 +129,7 @@ The `design_case` contains:
 | `BHP_no_heat_transfer_bara`, `BHT_no_heat_transfer_C` | The same without heat from the rock |
 | `BHP_wall_at_formation_temperature_bara`, `BHT_wall_at_formation_temperature_C` | The same with the tubing wall at rock temperature |
 | `n_phases`, `flow_regime` | At the bottom of the well |
+| `density_note`, `max_density_deviation_percent`, `BHP_with_GERG2008_bara` | Only when the density differs from GERG-2008 by 2 % or more. The pressure is null when that calculation fails |
 | `single_phase_along_well`, `gas_at_wellhead` | For the whole well |
 | `max_gas_mole_fraction`, `max_gas_depth_m` | Most gas in the well, and the largest depth with gas |
 | `any_alarm_exceeded`, `alarms_evaluable`, `alarm_results` | Registered limits |

@@ -214,6 +214,17 @@ public class NeqSimGERG2008 {
   }
 
   /**
+   * Molar density on the liquid side, whatever the label of the phase is.
+   *
+   * @return density in mol/L; the only root when the state has just one
+   * @throws IllegalStateException when no mechanically stable root is found
+   */
+  public double getLiquidMolarDensity() {
+    return kernel().phaseDensity(2, phase.getTemperature(), phase.getPressure() * 100.0, normalizedGERGComposition,
+        false);
+  }
+
+  /**
    * Pressures between which a gas and a liquid root both exist, for a temperature close below the critical temperature.
    *
    * @return liquid and gas spinodal pressure in bara, or null if the temperature of the phase is not subcritical in the

@@ -96,7 +96,7 @@ public class CapabilitiesRunner {
         toJsonArray(Arrays.asList("SRK — Soave-Redlich-Kwong (general purpose, hydrocarbons + inorganics)",
             "PR — Peng-Robinson (general purpose, slightly better liquid density)",
             "CPA — CPA-SRK for associating fluids (water, methanol, glycols, MEG)",
-            "GERG2008 — High-accuracy reference EOS for natural gas (ISO 20765)",
+            "GERG2008 — High-accuracy reference EOS for natural gas (ISO 20765) and dense-phase CO2",
             "PCSAFT — PC-SAFT for hydrocarbons, CO2 and polymers (no association: not for water, alcohols, glycols)",
             "UMRPRU — UMR-PRU with Mathias-Copeman alpha function")));
     thermo.add("flashTypes",

@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -33,6 +34,7 @@ import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermo.system.SystemUMRPRUMCEos;
+import neqsim.thermo.util.DenseCo2DensityCheck;
 import neqsim.thermo.util.IdealGasHeatCapacityCheck;
 import neqsim.thermo.util.gerg.ReferenceFluidMapping;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -83,6 +85,10 @@ public class FlashRunner {
 
   private static final List<String> SUPPORTED_MODELS = Collections
       .unmodifiableList(Arrays.asList("SRK", "PR", "CPA", "ECPA", "GERG2008", "PCSAFT", "UMRPRU"));
+
+  /** What to do when the density of dense CO2 is poor. A CPA user needs the other model for the water. */
+  static final String DENSE_CO2_ADVICE = "Use GERG2008 for the density of dense CO2. With water, keep CPA for the "
+      + "water content and the phases";
 
   /** Flash types that find the stable phases at a given state, where a third phase can exist. */
   private static final List<String> STATE_FLASH_TYPES = Collections
@@ -318,6 +324,7 @@ public class FlashRunner {
         requireEntropy(fluid, entropySpec, entropyUnit);
       }
       addUnsplitWaterWarning(warnings, fluid, flashType);
+      denseCo2DensityWarning(fluid).ifPresent(warnings::add);
     } catch (Exception e) {
       return errorJson("FLASH_ERROR", "Flash calculation failed (" + flashType + "): " + e.getMessage(),
           "Check that inputs are physically reasonable. "
@@ -587,6 +594,17 @@ public class FlashRunner {
     }
     return "PCSAFT has no association term for water, alcohols or glycols here. It keeps far too much of them in the "
         + "gas and in the oil, and can miss the water phase. Use CPA for this fluid.";
+  }
+
+  /**
+   * Warns when the model gives a poor density for a dense CO2-rich phase.
+   *
+   * @param fluid fluid after the flash, with calculated physical properties
+   * @return warning with the density of the model and of GERG-2008, or empty
+   */
+  static Optional<String> denseCo2DensityWarning(SystemInterface fluid) {
+    return DenseCo2DensityCheck.findSignificant(fluid)
+        .map(comparison -> comparison.describe() + ". " + DENSE_CO2_ADVICE);
   }
 
   /**
@@ -997,6 +1015,7 @@ public class FlashRunner {
         requireEntropy(fluid, entropySpec.getValue(), entropySpec.getUnit());
       }
       addUnsplitWaterWarning(warnings, fluid, flashType);
+      denseCo2DensityWarning(fluid).ifPresent(warnings::add);
     } catch (Exception e) {
       return typedError("FLASH_ERROR", "Flash calculation failed (" + flashType + "): " + e.getMessage(),
           "Check that inputs are physically reasonable.");

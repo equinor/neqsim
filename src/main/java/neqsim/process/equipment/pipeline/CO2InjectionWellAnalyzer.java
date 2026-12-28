@@ -13,7 +13,11 @@ import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.ThermodynamicConstantsInterface;
 import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.util.DenseCo2DensityCheck;
+import neqsim.thermo.util.gerg.GERG2008Type;
+import neqsim.thermo.util.gerg.ReferenceFluidMapping;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
@@ -253,17 +257,16 @@ public class CO2InjectionWellAnalyzer {
     StreamInterface warm = runWell(Double.POSITIVE_INFINITY).getOutletStream();
     result.put("BHP_wall_at_formation_temperature_bara", warm.getPressure());
     result.put("BHT_wall_at_formation_temperature_C", warm.getTemperature() - 273.15);
-    if (CO2FlowCorrections.isCO2DominatedFluid(fluid) && !fluid.getModelName().contains("GERG")) {
-      result.put("density_note", "The density of dense CO2 from " + fluid.getModelName()
-          + " can be several percent wrong, and the bottom-hole pressure with it. Compare with GERG-2008");
-    }
-
     double[] pressures = pipe.getPressureProfile();
     double[] temperatures = pipe.getTemperatureProfile();
     WellCheck check = new WellCheck();
+    DenseCo2DensityCheck.Comparison worstDensity = null;
     for (int i = 0; i < pressures.length; i++) {
-      check.add(i * wellDepth / (pressures.length - 1), flash(temperatures[i] - 273.15, pressures[i]));
+      SystemInterface point = flash(temperatures[i] - 273.15, pressures[i]);
+      check.add(i * wellDepth / (pressures.length - 1), point);
+      worstDensity = findLargerDensityError(worstDensity, point);
     }
+    reportDensityError(result, worstDensity);
     result.put("single_phase_along_well", check.isSinglePhase());
     result.put("gas_at_wellhead", check.gasAtTop);
     result.put("max_gas_mole_fraction", check.maxGasFraction);
@@ -290,13 +293,81 @@ public class CO2InjectionWellAnalyzer {
   }
 
   /**
+   * Compares the density at one point of the well with GERG-2008.
+   *
+   * @param worst largest difference so far, or null
+   * @param point flashed fluid, or null when the flash failed
+   * @return the larger of the two differences, or null when none is large enough to report
+   */
+  private static DenseCo2DensityCheck.Comparison findLargerDensityError(DenseCo2DensityCheck.Comparison worst,
+      SystemInterface point) {
+    if (point == null) {
+      return worst;
+    }
+    point.initPhysicalProperties("density");
+    DenseCo2DensityCheck.Comparison found = DenseCo2DensityCheck.findSignificant(point).orElse(null);
+    return found == null || worst != null && Math.abs(worst.getDeviation()) >= Math.abs(found.getDeviation()) ? worst
+        : found;
+  }
+
+  /**
+   * Reports a poor density, and the bottom-hole pressure of the same well with GERG-2008. The well is calculated again,
+   * because an error in density also changes the temperature and the density further down.
+   *
+   * @param result map of design case results
+   * @param worst largest difference in density along the well, or null when the density is good
+   */
+  private void reportDensityError(Map<String, Object> result, DenseCo2DensityCheck.Comparison worst) {
+    if (worst == null) {
+      return;
+    }
+    result.put("density_note", worst.describe() + ". This is the largest difference along the well. Use "
+        + "BHP_with_GERG2008_bara, or run the analysis with SystemGERG2008Eos");
+    result.put("max_density_deviation_percent", 100.0 * worst.getDeviation());
+    try {
+      result.put("BHP_with_GERG2008_bara",
+          runWell(createGergFluid(), overallHeatTransferCoefficient).getOutletStream().getPressure());
+    } catch (RuntimeException e) {
+      logger.warn("The well could not be calculated with GERG-2008", e);
+      result.put("BHP_with_GERG2008_bara", null);
+    }
+  }
+
+  /**
+   * Creates a GERG-2008 fluid with the composition of the injection fluid.
+   *
+   * @return fluid without a flash
+   * @throws IllegalArgumentException when GERG-2008 does not cover the composition
+   */
+  private SystemInterface createGergFluid() {
+    SystemInterface gerg = new SystemGERG2008Eos(fluid.getTemperature(), fluid.getPressure());
+    for (int i = 0; i < fluid.getNumberOfComponents(); i++) {
+      gerg.addComponent(fluid.getComponent(i).getComponentName(), fluid.getComponent(i).getNumberOfmoles());
+    }
+    gerg.setMixingRule("classic");
+    ReferenceFluidMapping.checkGergCoverage(gerg, GERG2008Type.STANDARD);
+    return gerg;
+  }
+
+  /**
    * Calculates the well with injection.
    *
    * @param coefficient heat transfer coefficient in W/m2K; infinite gives the tubing wall the temperature of the rock
    * @return pipe that has been run
    */
   private PipeBeggsAndBrills runWell(double coefficient) {
-    SystemInterface wellFluid = fluid.clone();
+    return runWell(fluid, coefficient);
+  }
+
+  /**
+   * Calculates the well with injection of a given fluid.
+   *
+   * @param injected fluid to inject; it is cloned
+   * @param coefficient heat transfer coefficient in W/m2K; infinite gives the tubing wall the temperature of the rock
+   * @return pipe that has been run
+   */
+  private PipeBeggsAndBrills runWell(SystemInterface injected, double coefficient) {
+    SystemInterface wellFluid = injected.clone();
     wellFluid.setTemperature(273.15 + wellheadTemperatureC);
     wellFluid.setPressure(wellheadPressure);
     Stream feed = new Stream("design-feed", wellFluid);

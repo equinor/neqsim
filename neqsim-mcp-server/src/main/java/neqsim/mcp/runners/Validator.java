@@ -1189,6 +1189,7 @@ public class Validator {
     issues.addAll(temperatureCrossIssues(process));
     issues.addAll(equipmentDutyIssues(process));
     issues.addAll(heatCapacityIssues(process));
+    issues.addAll(denseCo2DensityIssues(process));
     for (ProcessValidator.ValidationIssue issue : ProcessValidator.pumpSuctionIssues(process)) {
       issues.add(Issue.warning(issue.code, issue.message,
           "Give suctionLiquidHeight and suctionLinePressureDrop when they are known"));
@@ -1227,6 +1228,20 @@ public class Validator {
     for (ProcessValidator.ValidationIssue issue : ProcessValidator.heatCapacityIssues(process)) {
       issues.add(Issue.warning(issue.code, issue.message,
           "Do not use the duties or energy balances. Use a similar component that has the data"));
+    }
+    return issues;
+  }
+
+  /**
+   * Checks the solved process for dense CO2 where the equation of state has a poor density.
+   *
+   * @param process solved process
+   * @return one warning for the stream with the largest difference from GERG-2008, or an empty list
+   */
+  static List<Issue> denseCo2DensityIssues(ProcessSystem process) {
+    List<Issue> issues = new ArrayList<>();
+    for (ProcessValidator.ValidationIssue issue : ProcessValidator.denseCo2DensityIssues(process)) {
+      issues.add(Issue.warning(issue.code, issue.message, FlashRunner.DENSE_CO2_ADVICE));
     }
     return issues;
   }
