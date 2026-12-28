@@ -76,6 +76,9 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
   /** True when the last step was discarded and the caller must supply a new iterate. */
   private boolean lastStepDiscarded = false;
 
+  /** True when the last step was discarded because the linear solve gave a NaN or infinite correction. */
+  private boolean lastStepNonFinite = false;
+
   /**
    * Constructor for sysNewtonRhapsonTPflash.
    *
@@ -377,13 +380,46 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
   /**
    * Reports whether the line search restored the previous iterate. Direct VLE seeds and constrained active sets require
    * an accepted trial. The ordinary path discards an unaccepted step if it is longer than the feasible composition
-   * interval, or if it newly crosses a component amount bound while both phases remain present. After a discard the
-   * caller should take a successive substitution step.
+   * interval, if it newly crosses a component amount bound while both phases remain present, or if it is not finite.
+   * After a discard the caller should take a successive substitution step, or stop if {@link #wasLastStepNonFinite()}
+   * is true.
    *
    * @return true if the last Newton step was discarded
    */
   public boolean wasLastStepDiscarded() {
     return lastStepDiscarded;
+  }
+
+  /**
+   * Reports whether the last step was discarded because it was NaN or infinite.
+   *
+   * <p>
+   * The system then holds the last finite split, and further Newton steps would fail in the same way. The usual reason
+   * is a component whose fugacity coefficient underflows to zero, such as Ca++ or Mg++ in a brine.
+   * </p>
+   *
+   * @return true if the last Newton step was not finite
+   */
+  boolean wasLastStepNonFinite() {
+    return lastStepNonFinite;
+  }
+
+  /**
+   * Check whether the Newton direction and its directional derivative are ordinary numbers.
+   *
+   * @param slope directional derivative of the reduced Gibbs energy along the Newton direction
+   * @return true if neither the slope nor any component of the direction is NaN or infinite
+   */
+  private boolean isFiniteStep(double slope) {
+    if (!Double.isFinite(slope)) {
+      return false;
+    }
+    for (int i = 0; i < neq; i++) {
+      if (!Double.isFinite(dxVector.get(i, 0))) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /**
@@ -463,6 +499,7 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
       setu();
       lastStepDiscarded = false;
     }
+    lastStepNonFinite = false;
     init();
 
     double qCurrent = computeQ(uVector);
@@ -509,6 +546,16 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
     double slope = 0.0;
     for (int i = 0; i < neq; i++) {
       slope += fvecVector.get(i, 0) * dxVector.get(i, 0);
+    }
+
+    // Every bound check below compares numbers, and a comparison with NaN is false. A NaN step
+    // would therefore pass them all, enter the saved phase amounts and read as converged. The
+    // saved amounts outlive this flash when the operation is reused, for example by a PH flash.
+    if (!useResidualFallback && !isFiniteStep(slope)) {
+      lastStepNonFinite = true;
+      lastStepDiscarded = true;
+      initWithLevel(1);
+      return 1.0;
     }
 
     // Near a critical point the Hessian can be indefinite. Reverse an uphill direction

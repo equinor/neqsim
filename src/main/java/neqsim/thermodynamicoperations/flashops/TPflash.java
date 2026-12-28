@@ -1561,6 +1561,8 @@ public class TPflash extends Flash {
     // with brine, retain the ionic K-value constraint until the multiphase refinement.
     boolean ionicHydrateTrial = system.getHydrateCheck() && system.doMultiPhaseCheck()
         && system instanceof neqsim.thermo.system.SystemElectrolyteCPAstatoil && system.hasIons();
+    // Set after a NaN or infinite Newton step. The two-phase stage then ends with the last finite split.
+    boolean newtonStepNonFinite = false;
     int timeFromLastGibbsFail = 0;
     int iterationLimit = gammaPhiModel == null ? maxNumberOfIterations
         : Math.max(maxNumberOfIterations, DIRECT_GAMMA_PHI_MAXIMUM_ITERATIONS);
@@ -1613,7 +1615,8 @@ public class TPflash extends Flash {
           }
           try {
             deviation = usingDirectVleSeed ? secondOrderSolver.solveDirectVleStep() : secondOrderSolver.solve();
-            if (secondOrderSolver.wasLastStepDiscarded()) {
+            newtonStepNonFinite = secondOrderSolver.wasLastStepNonFinite();
+            if (secondOrderSolver.wasLastStepDiscarded() && !newtonStepNonFinite) {
               sucsSubs();
             }
           } catch (Exception ex) {
@@ -1636,7 +1639,7 @@ public class TPflash extends Flash {
           timeFromLastGibbsFail++;
           setNewK();
         }
-      } while ((deviation > 1e-10) && (iterations < iterationLimit));
+      } while ((deviation > 1e-10) && (iterations < iterationLimit) && !newtonStepNonFinite);
 
       if (system.isChemicalSystem()) {
         oldChemDiff = chemdev;
