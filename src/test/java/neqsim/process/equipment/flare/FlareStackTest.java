@@ -63,22 +63,146 @@ public class FlareStackTest {
     reliefFluid.setPressure(2.0, "bara");
     new ThermodynamicOperations(reliefFluid).PHflash(inletEnthalpy);
 
-    SystemInterface independentlyInitialized = reliefFluid.clone();
-    independentlyInitialized.initPhysicalProperties();
-    double expectedDensity = independentlyInitialized.getDensity("kg/m3");
+    double density = tipGas(reliefFluid, 1.01325).getDensity("kg/m3");
 
     FlareStack stack = new FlareStack("density-aware flare stack");
     stack.setReliefInlet(relief);
-    stack.setTipDiameter(0.1);
+    stack.setTipDiameter(0.2);
     stack.setTipLossK(1.0);
     stack.run();
 
-    double area = Math.PI * 0.1 * 0.1 / 4.0;
-    double velocity = relief.getFlowRate("kg/sec") / expectedDensity / area;
-    double expectedBackpressure = 1.01325 + 0.5 * expectedDensity * velocity * velocity / 1.0e5;
+    double velocity = relief.getFlowRate("kg/sec") / density / (Math.PI * 0.01);
+    double expectedBackpressure = 1.01325 + 0.5 * density * velocity * velocity / 1.0e5;
 
     assertEquals(expectedBackpressure, stack.getTipBackpressureBar(), 1.0e-10,
-        "Tip backpressure must use density at the flashed relief state");
+        "Tip backpressure must use density at the flashed relief temperature and ambient pressure");
+    assertEquals(2.0, reliefFluid.getPressure("bara"), 0.0, "The relief stream must keep its own state");
+  }
+
+  /**
+   * Flashes a copy of a relief gas at another pressure and the same temperature.
+   *
+   * @param relief relief gas
+   * @param pressureBara pressure in bara
+   * @return the copy with density and speed of sound
+   */
+  private static SystemInterface tipGas(SystemInterface relief, double pressureBara) {
+    SystemInterface gas = relief.clone();
+    gas.setPressure(pressureBara, "bara");
+    new ThermodynamicOperations(gas).TPflash();
+    gas.initProperties();
+    return gas;
+  }
+
+  /**
+   * Creates the case of EvenSol/NeqSim-Colab#986: 20 kg/s at 40 C through a tip of 0.45 m, 80 m up, in 8 m/s wind.
+   *
+   * @param reliefPressure pressure of the relief stream in bara
+   * @return the flare, not run
+   */
+  private static FlareStack windyStack(double reliefPressure) {
+    SystemInterface fluid = new SystemSrkEos(313.15, reliefPressure);
+    fluid.addComponent("methane", 0.80);
+    fluid.addComponent("ethane", 0.12);
+    fluid.addComponent("propane", 0.08);
+    fluid.setMixingRule("classic");
+    FlareStack stack = new FlareStack("windy flare");
+    stack.setReliefInlet(solved(fluid, 72000.0));
+    stack.setTipDiameter(0.45);
+    stack.setTipElevation(80.0);
+    stack.setWindSpeed10m(8.0);
+    stack.setTipLossK(1.5);
+    return stack;
+  }
+
+  /** The gas has expanded before it leaves the tip, so the pressure of the relief stream does not matter. */
+  @Test
+  void tipFlowDoesNotDependOnReliefPressure() {
+    for (double pressure : new double[] {1.05, 1.2, 2.0, 5.0, 10.0, 20.0, 50.0}) {
+      String message = "Relief pressure " + pressure;
+      FlareStack stack = windyStack(pressure);
+      stack.run();
+      assertEquals(161.40, stack.getTipExitVelocity(), 0.01, message);
+      assertEquals(161.40 / 402.95, stack.getTipMachNumber(), 1.0e-4, message);
+      assertEquals(1.01325, stack.getTipExitPressureBar(), 0.0, message);
+      assertEquals(1.1655, stack.getTipBackpressureBar(), 1.0e-4, message);
+      assertEquals(904.71, stack.chamberlainHeatFlux(60.0), 0.01, message);
+      assertEquals(1380.60, stack.pointSourceHeatFlux(60.0), 0.01, message);
+      assertEquals(477.72, stack.pointSourceHeatFlux(150.0), 0.01, message);
+      assertEquals(143.22, stack.pointSourceHeatFlux(300.0), 0.01, message);
+      assertEquals(pressure, stack.getReliefInlet().getPressure("bara"), 1.0e-12, message);
+    }
+  }
+
+  /** A tip that is too small gets sonic flow, and the pressure in the opening rises above ambient. */
+  @Test
+  void smallTipIsSonic() {
+    for (double diameter : new double[] {0.28, 0.20, 0.10}) {
+      FlareStack stack = windyStack(50.0);
+      stack.setTipDiameter(diameter);
+      stack.run();
+      double exitPressure = stack.getTipExitPressureBar();
+      assertTrue(exitPressure > 1.01325, "Tip " + diameter);
+      assertEquals(1.0, stack.getTipMachNumber(), 1.0e-7);
+
+      // An independent flash at the exit pressure must give density times speed of sound equal to the mass flux.
+      SystemInterface exitGas = tipGas(stack.getReliefInlet().getThermoSystem(), exitPressure);
+      double soundSpeed = exitGas.getPhase("gas").getSoundSpeed();
+      double massFlux = 20.0 / (Math.PI * diameter * diameter / 4.0);
+      assertEquals(massFlux, exitGas.getDensity("kg/m3") * soundSpeed, 1.0e-6 * massFlux);
+      assertEquals(soundSpeed, stack.getTipExitVelocity(), 1.0e-5 * soundSpeed);
+      assertEquals(exitPressure + 1.5 * 0.5 * massFlux * soundSpeed / 1.0e5, stack.getTipBackpressureBar(), 1.0e-5);
+    }
+  }
+
+  /** The tip flow is continuous where the flow becomes sonic. */
+  @Test
+  void backPressureIsContinuousAtSonicFlow() {
+    FlareStack stack = windyStack(50.0);
+    stack.run();
+    double sonicDiameter = 0.45 * Math.sqrt(stack.getTipMachNumber());
+    stack.setTipDiameter(sonicDiameter * 1.0001);
+    stack.run();
+    assertEquals(1.01325, stack.getTipExitPressureBar(), 0.0);
+    double subsonic = stack.getTipBackpressureBar();
+    stack.setTipDiameter(sonicDiameter * 0.9999);
+    stack.run();
+    assertTrue(stack.getTipExitPressureBar() > 1.01325);
+    assertEquals(subsonic, stack.getTipBackpressureBar(), 0.002);
+  }
+
+  /** Liquid at the tip is accepted, with the mean density, and a stream without gas has no Mach number. */
+  @Test
+  void liquidAtTheTip() {
+    FlareStack wet = stack(gas(3600.0, "methane", 0.5, "nC10", 0.5));
+    wet.run();
+    SystemInterface mixture = tipGas(wet.getReliefInlet().getThermoSystem(), 1.01325);
+    assertEquals(2, mixture.getNumberOfPhases());
+    double area = Math.PI * 0.6 * 0.6 / 4.0;
+    assertEquals(1.0 / (mixture.getDensity("kg/m3") * area), wet.getTipExitVelocity(), 1.0e-6);
+    assertTrue(wet.getTipMachNumber() > 0.0);
+
+    FlareStack liquid = run(gas(3600.0, "nC10", 1.0));
+    assertTrue(Double.isNaN(liquid.getTipMachNumber()));
+    assertTrue(Double.isFinite(liquid.getTipBackpressureBar()));
+  }
+
+  /** Settings without meaning are refused, and results are not given before the first run. */
+  @Test
+  void refusesBadTipSettings() {
+    FlareStack stack = windyStack(5.0);
+    assertTrue(Double.isNaN(stack.getTipExitVelocity()));
+    assertTrue(Double.isNaN(stack.getTipMachNumber()));
+    assertTrue(Double.isNaN(stack.getTipExitPressureBar()));
+    for (double bad : new double[] {0.0, -1.0, Double.NaN, Double.POSITIVE_INFINITY}) {
+      assertThrows(IllegalArgumentException.class, () -> stack.setTipDiameter(bad));
+      assertThrows(IllegalArgumentException.class, () -> stack.setAmbient(288.15, bad));
+      assertThrows(IllegalArgumentException.class, () -> stack.setAmbient(bad, 1.01325));
+      assertThrows(IllegalArgumentException.class, () -> stack.setMaxTipMachNumber(bad));
+    }
+    stack.setMaxTipMachNumber(0.2);
+    stack.run();
+    assertEquals(161.40, stack.getTipExitVelocity(), 0.01);
   }
 
   /** Gross heat of methane, for the NOx factor: 891.51 kJ/mol in ISO 6976 at 15.55 C. */
@@ -290,7 +414,7 @@ public class FlareStackTest {
     stack.setRadiationModel(FlareStack.RadiationModel.CHAMBERLAIN);
     stack.setChamberlainTilt(1.0);
     double heatW = stack.getHeatReleaseMW() * 1.0e6;
-    double tipVelocity = 10.0 / (stack.getReliefInlet().getThermoSystem().getDensity("kg/m3") * Math.PI * 0.09);
+    double tipVelocity = stack.getTipExitVelocity();
     Api537FlareFlameModel reference = new Api537FlareFlameModel(10.0, heatW / 10.0, 0.18, tipVelocity)
         .setStackHeightM(60.0).setWindSpeedMPerS(2.0);
     assertEquals(reference.flameLengthM(), stack.getChamberlainFlameLength(), 0.05);
@@ -380,6 +504,9 @@ public class FlareStackTest {
     assertEquals(57.5, flareStack.getEmissionsKgPerHr().get("NOx_kg_h"), 0.3);
     assertEquals(980.0, flareStack.heatFlux_W_m2(60.0), 1.0);
     flareStack.setRadiationModel(FlareStack.RadiationModel.CHAMBERLAIN);
-    assertEquals(700.0, flareStack.heatFlux_W_m2(60.0), 1.0);
+    assertEquals(696.0, flareStack.heatFlux_W_m2(60.0), 1.0);
+    assertEquals(54.7, flareStack.getTipExitVelocity(), 0.1);
+    assertEquals(0.12, flareStack.getTipMachNumber(), 0.005);
+    assertEquals(1.023, flareStack.getTipBackpressureBar(), 0.001);
   }
 }
