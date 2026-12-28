@@ -10,6 +10,7 @@ import com.google.gson.JsonObject;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.distillation.DistillationColumn;
+import neqsim.process.equipment.electrolyzer.Electrolyzer;
 import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.pump.Pump;
 import neqsim.process.equipment.separator.Separator;
@@ -279,6 +280,16 @@ final class OperatingReport {
           row.addProperty("distanceToSurge", distance);
         }
         row.addProperty("controlLineFlow_m3_h", compressor.getControlLineFlow());
+      }
+    } else if (unit instanceof Electrolyzer) {
+      Electrolyzer stack = (Electrolyzer) unit;
+      addFinite(row, "stackPower_kW", stack.getStackPower() / 1000.0);
+      if (!stack.getOutletStreams().isEmpty()) {
+        addFinite(row, "hydrogenFlow_kg_h", stack.getHydrogenOutStream().getFlowRate("kg/hr"));
+        addFinite(row, "oxygenFlow_kg_h", stack.getOxygenOutStream().getFlowRate("kg/hr"));
+        if (stack.getHydrogenOutStream().getFlowRate("kg/hr") > 0.0) {
+          addFinite(row, "specificEnergy_kWh_per_kg_H2", stack.getSpecificEnergyConsumption_kWh_per_kg_H2());
+        }
       }
     } else if (unit instanceof Calculator) {
       Calculator calculator = (Calculator) unit;

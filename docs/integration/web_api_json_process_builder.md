@@ -374,6 +374,18 @@ Additional aliases accepted by the builder include `out`, `outStream`, `gasOutSt
 Other outlets are named after their getter: `getPermeateStream` gives `mem.permeate`,
 `getRetentateStream` gives `mem.retentate` and `getAcidGasOutStream` gives `reg.acidGasOut`.
 
+A water `Electrolyzer` exposes hydrogen as its default outlet, with aliases
+`hydrogen`, `hydrogenOut` and `hydrogenOutStream`. Use `oxygen`, `oxygenOut`
+or `oxygenOutStream` for the separate oxygen product. With positional ports,
+`outlet0` is hydrogen and `outlet1` is oxygen. In power-driven mode the water
+inlet is the consumed-water demand, not a residual-water product.
+
+With `includeOperatingReport` enabled, the equipment entry reports
+`stackPower_kW`, `hydrogenFlow_kg_h`, `oxygenFlow_kg_h` and, for positive
+hydrogen production, `specificEnergy_kWh_per_kg_H2` (stack electricity per mass
+of hydrogen, excluding balance-of-plant energy). Both products have separate
+stream entries, `<unit>.outlet` and `<unit>.oxygenOut`.
+
 A port that the unit does not have stops the build with `UNKNOWN_OUTLET_PORT`, and the message
 lists the ports of that unit. A two-phase `Separator` has no `oilOut` or `waterOut`; use
 `liquidOut`. Only a reference without a port, or with `outlet`, `out` or `outStream`, gives the
