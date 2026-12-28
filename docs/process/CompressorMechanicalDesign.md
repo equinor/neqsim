@@ -342,16 +342,22 @@ When sour service is flagged or H2S partial pressure exceeds 0.3 kPa, the calcul
 
 ### 6. Rotor Dynamics
 
-#### Critical Speeds
+#### Speed envelope and bare-shaft screening
 
 ```
 maxContinuousSpeed = operatingSpeed × 1.05
 tripSpeed = maxContinuousSpeed × 1.05
 ```
 
-The first lateral critical speed is estimated using simplified Rayleigh-Ritz formulation based on shaft geometry.
+The automatic mechanical design reports an ideal first bare-shaft bending frequency in Hz.
+It assumes a uniform solid steel shaft on simple supports and uses
+$f_1 = (\pi / L)^2 \sqrt{EI/(\rho A)} / (2\pi)$, with bearing span $L$ in m,
+Young's modulus $E$ in Pa, second area moment $I$ in m⁴ and linear mass
+$\rho A$ in kg/m. See [Egle (1969), NASA CR-1317, p. 6](https://ntrs.nasa.gov/citations/19690014678).
 
-**API 617 Requirement:** Separation margin from critical speed ≥ 15%
+The assembled rotor critical speed is unavailable from these inputs. The shaft screen excludes
+impeller masses and inertia, gyroscopic effects, bearings and seals. Use a qualified
+rotor-bearing analysis or vendor data for critical speeds and separation margins.
 
 #### Bearing Span
 
@@ -515,7 +521,8 @@ hard-coded conditions as example inputs, not a reusable design basis.
 | Driver power | `getDriverPower()` | kW |
 | Max continuous speed | `getMaxContinuousSpeed()` | rpm |
 | Trip speed | `getTripSpeed()` | rpm |
-| First critical speed | `getFirstCriticalSpeed()` | rpm |
+| First critical speed (unavailable from automatic sizing) | `getFirstCriticalSpeed()` | rpm |
+| Ideal bare-shaft first bending frequency | `getBareShaftFirstBendingFrequencyHz()` | Hz |
 | Casing weight | `getCasingWeight()` | kg |
 | Bundle weight | `getBundleWeight()` | kg |
 | Total skid weight | `getWeightTotal()` | kg |

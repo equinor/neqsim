@@ -326,3 +326,5 @@ Use `CompressorTrainTest`, `CompressorChartGeneratorTest`, `CompressorChartSpeed
 - `neqsim-vfp-lift-curves` — compressor capacity vs suction pressure as a VFP rate cap (scan the feasible flow band; a chart at low pressure ratio is not a bisection problem)
 
 For barrel end-cover bolt screening, use an explicit `BarrelEndCoverBoltInput` on the casing calculator when the project supplies the nominal size, count, tensile stress area, stress limit and provenance. Preserve the pressure-only screen and review-required status; do not infer joint approval or rotor dynamics from it.
+
+For preliminary compressor sizing, `getBareShaftFirstBendingFrequencyHz()` is the first mode of an ideal simply supported uniform shaft. The assembled rotor critical speed remains unavailable without qualified rotor-bearing evidence. Keep the feasibility report's rotor qualification warning visible.

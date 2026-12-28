@@ -74,8 +74,11 @@ public class CompressorMechanicalDesignResponse extends MechanicalDesignResponse
   /** Trip speed [rpm]. */
   private double tripSpeed = Double.NaN;
 
-  /** First lateral critical speed [rpm]. */
+  /** First lateral critical speed [rpm]; unavailable for the automatic shaft screen. */
   private double firstCriticalSpeed = Double.NaN;
+
+  /** First ideal bare-shaft bending frequency [Hz], for preliminary screening. */
+  private double bareShaftFirstBendingFrequencyHz = Double.NaN;
 
   /** Required driver power [kW]. */
   private double driverPower = Double.NaN;
@@ -201,6 +204,7 @@ public class CompressorMechanicalDesignResponse extends MechanicalDesignResponse
     this.maxContinuousSpeed = mecDesign.getMaxContinuousSpeed();
     this.tripSpeed = mecDesign.getTripSpeed();
     this.firstCriticalSpeed = mecDesign.getFirstCriticalSpeed();
+    this.bareShaftFirstBendingFrequencyHz = mecDesign.getBareShaftFirstBendingFrequencyHz();
     this.driverPower = mecDesign.getDriverPower();
     this.driverMargin = mecDesign.getDriverMargin();
     this.casingWeight = mecDesign.getCasingWeight();
@@ -332,6 +336,15 @@ public class CompressorMechanicalDesignResponse extends MechanicalDesignResponse
 
   public void setTripSpeed(double tripSpeed) {
     this.tripSpeed = tripSpeed;
+  }
+
+  /**
+   * Gets the ideal bare-shaft bending frequency.
+   *
+   * @return bare-shaft screening frequency in Hz
+   */
+  public double getBareShaftFirstBendingFrequencyHz() {
+    return bareShaftFirstBendingFrequencyHz;
   }
 
   public double getFirstCriticalSpeed() {

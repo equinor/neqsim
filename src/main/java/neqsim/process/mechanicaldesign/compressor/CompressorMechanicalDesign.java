@@ -140,8 +140,8 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
   /** Trip speed (typically 105% of max continuous) [rpm]. */
   private double tripSpeed = 0.0;
 
-  /** First lateral critical speed [rpm]. */
-  private double firstCriticalSpeed = 0.0;
+  /** First ideal bare-shaft bending frequency [Hz]. */
+  private double bareShaftFirstBendingFrequencyHz = Double.NaN;
 
   /** Polytropic head per stage [kJ/kg]. */
   private double headPerStage = 0.0;
@@ -212,9 +212,6 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
 
   /** Speed range requirement - maximum [% of rated]. */
   private double maxSpeedPercent = 105.0;
-
-  /** Separation margin from first critical speed [%]. */
-  private double criticalSpeedMarginPercent = 15.0;
 
   /** Anti-surge control response time requirement [seconds]. */
   private double antiSurgeResponseTimeSec = 2.0;
@@ -368,7 +365,7 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
     calculateDriverSizing(shaftPowerKW);
 
     // Calculate rotor dynamics (critical speeds)
-    calculateRotorDynamics(impellerSizingSpeedRPM);
+    calculateShaftScreening(impellerSizingSpeedRPM);
 
     // Calculate weights
     calculateWeights(massFlowRate, designPressure);
@@ -404,7 +401,7 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
     designTemperature = Double.NaN;
     maxContinuousSpeed = Double.NaN;
     tripSpeed = Double.NaN;
-    firstCriticalSpeed = Double.NaN;
+    bareShaftFirstBendingFrequencyHz = Double.NaN;
     bearingSpan = Double.NaN;
     casingWeight = Double.NaN;
     rotorWeight = Double.NaN;
@@ -667,11 +664,11 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
   }
 
   /**
-   * Calculate rotor dynamics parameters.
+   * Estimate the speed envelope, bearing span and ideal bare-shaft bending frequency.
    *
    * @param operatingSpeedRPM operating speed in rpm
    */
-  private void calculateRotorDynamics(double operatingSpeedRPM) {
+  private void calculateShaftScreening(double operatingSpeedRPM) {
     // Maximum continuous speed (typically 105% of rated)
     maxContinuousSpeed = operatingSpeedRPM * 1.05;
 
@@ -681,12 +678,17 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
     // Estimate bearing span based on number of stages and impeller diameter
     bearingSpan = numberOfStages * (impellerDiameter * 0.8) + impellerDiameter;
 
-    // Simplified first critical speed estimation (Rayleigh-Ritz)
-    double stiffnessFactor = 48.0 * 2.1e11 * Math.PI * Math.pow(shaftDiameter / 2000.0, 4) / 64.0;
-    double massPerLength = 7850.0 * Math.PI * Math.pow(shaftDiameter / 2000.0, 2);
-    if (bearingSpan > 0) {
-      firstCriticalSpeed = (946.0 / (2.0 * Math.PI))
-          * Math.sqrt(stiffnessFactor / (massPerLength * Math.pow(bearingSpan / 1000.0, 3))) * 60.0;
+    // Egle (1969), NASA CR-1317, p. 6 (https://ntrs.nasa.gov/citations/19690014678):
+    // omega_1 = (pi / L)^2 sqrt(EI / (rho A)), L [m], E [Pa], I [m^4], rho A [kg/m].
+    // The idealized uniform, non-rotating bare shaft excludes disk masses, bearing dynamics and seals.
+    double diameterM = shaftDiameter / 1000.0;
+    double spanM = bearingSpan / 1000.0;
+    if (Double.isFinite(diameterM) && diameterM > 0.0 && Double.isFinite(spanM) && spanM > 0.0) {
+      double area = Math.PI * diameterM * diameterM / 4.0;
+      double secondMoment = Math.PI * Math.pow(diameterM, 4) / 64.0;
+      double massPerLength = 7850.0 * area;
+      double angularFrequency = Math.pow(Math.PI / spanM, 2) * Math.sqrt(2.1e11 * secondMoment / massPerLength);
+      bareShaftFirstBendingFrequencyHz = angularFrequency / (2.0 * Math.PI);
     }
   }
 
@@ -879,9 +881,10 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
     table[row][2] = "rpm";
 
     row++;
-    table[row][0] = "First Critical Speed";
-    table[row][1] = String.format("%.0f", firstCriticalSpeed);
-    table[row][2] = "rpm";
+    table[row][0] = "Bare-shaft first bending frequency (screening)";
+    double bareShaftFrequency = getBareShaftFirstBendingFrequencyHz();
+    table[row][1] = Double.isFinite(bareShaftFrequency) ? String.format("%.1f", bareShaftFrequency) : "Unavailable";
+    table[row][2] = "Hz";
 
     row++;
     table[row][0] = "Casing Weight";
@@ -1185,12 +1188,23 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
   }
 
   /**
-   * Get first lateral critical speed.
+   * Gets the assembled rotor's first lateral critical speed.
    *
-   * @return first critical speed in rpm
+   * @return NaN, because this mechanical design has no assembled rotor-bearing model
    */
   public double getFirstCriticalSpeed() {
-    return firstCriticalSpeed;
+    return Double.NaN;
+  }
+
+  /**
+   * Gets the first bending frequency of an ideal uniform, simply supported and non-rotating bare shaft.
+   *
+   * @return shaft screening frequency in Hz, or NaN for unavailable geometry
+   */
+  public double getBareShaftFirstBendingFrequencyHz() {
+    return Double.isFinite(bareShaftFirstBendingFrequencyHz) && bareShaftFirstBendingFrequencyHz > 0.0
+        ? bareShaftFirstBendingFrequencyHz
+        : Double.NaN;
   }
 
   /**
