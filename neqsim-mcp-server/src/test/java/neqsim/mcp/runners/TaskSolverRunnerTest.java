@@ -395,4 +395,147 @@ class TaskSolverRunnerTest {
     JsonObject obj = JsonParser.parseString(result).getAsJsonObject();
     assertEquals("error", obj.get("status").getAsString());
   }
+
+  @Test
+  void compressorPressureDropFailsTask() {
+    String input = """
+        {
+          "task": "Export gas compressor",
+          "fluid": {
+            "model": "SRK",
+            "temperature": 303.15,
+            "pressure": 30,
+            "components": {
+              "methane": 0.9,
+              "ethane": 0.1
+            }
+          },
+          "process": [
+            {
+              "type": "Stream",
+              "name": "feed",
+              "properties": {
+                "flowRate": [
+                  50000,
+                  "kg/hr"
+                ]
+              }
+            },
+            {
+              "type": "Compressor",
+              "name": "K1",
+              "inlet": "feed",
+              "properties": {
+                "outletPressure": [
+                  20,
+                  "bara"
+                ]
+              }
+            }
+          ]
+        }
+        """;
+    JsonObject result = JsonParser.parseString(TaskSolverRunner.solveTask(input)).getAsJsonObject();
+    assertEquals("error", result.get("status").getAsString());
+    assertEquals("failed", result.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    JsonObject error = result.getAsJsonArray("errors").get(0).getAsJsonObject();
+    assertEquals("process_simulation", error.get("step").getAsString());
+    assertTrue(error.get("causeMessage").getAsString().contains("K1"));
+  }
+
+  @Test
+  void valvePressureRiseFailsTask() {
+    String input = """
+        {
+          "task": "Feed gas separation",
+          "fluid": {
+            "model": "SRK",
+            "temperature": 303.15,
+            "pressure": 30,
+            "components": {
+              "methane": 0.9,
+              "ethane": 0.1
+            }
+          },
+          "process": [
+            {
+              "type": "Stream",
+              "name": "feed",
+              "properties": {
+                "flowRate": [
+                  50000,
+                  "kg/hr"
+                ]
+              }
+            },
+            {
+              "type": "ThrottlingValve",
+              "name": "V1",
+              "inlet": "feed",
+              "properties": {
+                "outletPressure": [
+                  60,
+                  "bara"
+                ]
+              }
+            }
+          ]
+        }
+        """;
+    JsonObject result = JsonParser.parseString(TaskSolverRunner.solveTask(input)).getAsJsonObject();
+    assertEquals("error", result.get("status").getAsString());
+    assertEquals("failed", result.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    JsonObject error = result.getAsJsonArray("errors").get(0).getAsJsonObject();
+    assertEquals("process_simulation", error.get("step").getAsString());
+    assertTrue(error.get("causeMessage").getAsString().contains("V1"));
+  }
+
+  @Test
+  void optionalHydrateFailureWarns() {
+    String input = """
+        {
+          "task": "Pipeline pressure drop",
+          "fluid": {
+            "model": "SRK",
+            "components": {
+              "methane": 0.95,
+              "ethane": 0.05
+            }
+          },
+          "parameters": {
+            "temperature_C": 30,
+            "pressure_bara": 100,
+            "flowRate": {
+              "value": 100000,
+              "unit": "kg/hr"
+            },
+            "pipe": {
+              "diameter_m": 0.3,
+              "length_m": 20000,
+              "elevation_m": 0
+            }
+          }
+        }
+        """;
+    JsonObject result = JsonParser.parseString(TaskSolverRunner.solveTask(input)).getAsJsonObject();
+    assertEquals("success", result.get("status").getAsString());
+    assertEquals("warning", result.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertTrue(result.getAsJsonArray("warnings").toString().contains("flow_assurance_check"));
+    assertEquals(2, result.get("completedSteps").getAsInt());
+    assertFalse(result.has("errors"));
+  }
+
+  @Test
+  void embeddedTegDoesNotSelectDehydration() {
+    String input = """
+        {
+          "task": "NPV for an integrated field strategy"
+        }
+        """;
+    JsonObject result = JsonParser.parseString(TaskSolverRunner.solveTask(input)).getAsJsonObject();
+    assertEquals("economics", result.get("taskType").getAsString());
+    JsonObject teg = JsonParser.parseString(TaskSolverRunner.solveTask("{\"task\":\"TEG dehydration\"}"))
+        .getAsJsonObject();
+    assertEquals("dehydration", teg.get("taskType").getAsString());
+  }
 }

@@ -61,6 +61,28 @@ blend has the same factor as pure hydrogen. Below 10 mol% hydrogen no factor is 
 and a warning says so. `HydrogenPipelineDesign` uses the same factor for the wall thickness, together with the
 temperature derating factor above 121 °C.
 
+### Steel names for high-temperature hydrogen attack
+
+Above 200 °C with more than 0.1 bar hydrogen, the review compares the steel with its API 941 Nelson curve. The finding
+names the `curve` that was used. `NelsonCurveAssessment` and `HydrogenMaterialAssessment` use the same list of names:
+
+| Curve | Examples of understood names | Limit at 48 bar hydrogen |
+|---|---|---|
+| Carbon steel | `Carbon steel`, `X65`, `SA-516-70`, `A106`, `P265GH` | 199 °C |
+| Carbon steel, with a warning | `C-0.5Mo`, `SA-335 P1`, `16Mo3` | 199 °C |
+| 1Cr-0.5Mo | `1Cr-0.5Mo`, `P12`, `13CrMo4-5` | 366 °C |
+| 1.25Cr-0.5Mo | `1.25Cr-0.5Mo`, `1 1/4Cr-1/2Mo`, `P11`, `Grade 11` | 399 °C |
+| 2.25Cr-1Mo | `2.25Cr-1Mo`, `P22`, `F22`, `Grade 22`, `10CrMo9-10` | 477 °C |
+| Austenitic stainless steel | `304`, `316L`, `TP321`, `347H`, `1.4404` | 588 °C |
+
+- A material without a curve, such as `9Cr-1Mo` or `Inconel 625`, gives `WARNING` with the text "was not checked". It is
+  not read as carbon steel. `stainless steel` alone is not enough, because it does not tell the type.
+- A name with several steels, such as `Carbon steel clad with 316L`, gets the curve of the weakest steel.
+- API removed the curve for C-0.5Mo after damage in service. The carbon steel limit is used, and C-0.5Mo is never
+  recommended as a better steel.
+
+The curve points are NeqSim screening values. Check them against the current edition of API 941 before use in design.
+
 ### Reusing a hydrogen material assessment
 
 `HydrogenMaterialAssessment.setFluid(...)` replaces the extracted pressure, temperature,

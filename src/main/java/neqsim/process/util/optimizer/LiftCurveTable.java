@@ -2,6 +2,8 @@ package neqsim.process.util.optimizer;
 
 import java.io.Serializable;
 import java.util.Arrays;
+import java.util.Locale;
+import com.google.gson.Gson;
 
 /**
  * Represents a lift curve table for reservoir simulator integration.
@@ -52,6 +54,9 @@ public class LiftCurveTable implements Serializable {
 
   /** BHP (inlet pressure) matrix [flowIndex][thpIndex]. */
   private double[][] bhpValues;
+
+  /** Optional row and column diagnostics for generated tables. */
+  private String[][] infeasibilityReasons;
 
   /** Unit for THP and BHP pressures. */
   private String pressureUnit = "bara";
@@ -160,6 +165,16 @@ public class LiftCurveTable implements Serializable {
       sb.append("\n");
     }
 
+    if (infeasibilityReasons != null) {
+      for (int i = 0; i < flowRates.length; i++) {
+        for (int j = 0; j < thpValues.length; j++) {
+          if (infeasibilityReasons[i][j] != null) {
+            sb.append("[").append(i).append("][").append(j).append("] ").append(infeasibilityReasons[i][j])
+                .append("\n");
+          }
+        }
+      }
+    }
     return sb.toString();
   }
 
@@ -249,6 +264,9 @@ public class LiftCurveTable implements Serializable {
     }
     sb.append("  ]\n");
 
+    if (infeasibilityReasons != null) {
+      sb.append(",  \"infeasibilityReasons\": ").append(new Gson().toJson(infeasibilityReasons)).append("\n");
+    }
     sb.append("}");
     return sb.toString();
   }
@@ -312,6 +330,49 @@ public class LiftCurveTable implements Serializable {
    */
   public void setBHP(int flowIndex, int thpIndex, double bhp) {
     bhpValues[flowIndex][thpIndex] = bhp;
+    if (infeasibilityReasons != null) {
+      infeasibilityReasons[flowIndex][thpIndex] = null;
+    }
+  }
+
+  /**
+   * Returns the reason a generated cell is empty.
+   *
+   * @param row zero-based flow index
+   * @param column zero-based pressure index
+   * @return status and reason, or null if no failure was recorded
+   */
+  public String getInfeasibilityReason(int row, int column) {
+    return infeasibilityReasons == null ? null : infeasibilityReasons[row][column];
+  }
+
+  /**
+   * Marks a cell as unavailable.
+   *
+   * @param row flow index
+   * @param column pressure index
+   * @param reason status and diagnostic
+   */
+  void setInfeasibilityReason(int row, int column, String reason) {
+    if (infeasibilityReasons == null) {
+      infeasibilityReasons = new String[flowRates.length][thpValues.length];
+    }
+    bhpValues[row][column] = Double.NaN;
+    infeasibilityReasons[row][column] = reason;
+  }
+
+  /**
+   * Records an infeasible point. Errors in the model itself must stop table generation.
+   *
+   * @param row flow index
+   * @param column pressure index
+   * @param result unsuccessful optimization
+   */
+  void recordFailure(int row, int column, FlowRateOptimizationResult result) {
+    if (result.getStatus() == FlowRateOptimizationResult.Status.ERROR) {
+      throw new IllegalStateException(result.getInfeasibilityReason());
+    }
+    setInfeasibilityReason(row, column, result.getStatus() + ": " + result.getInfeasibilityReason());
   }
 
   /**
@@ -419,9 +480,9 @@ public class LiftCurveTable implements Serializable {
    */
   private String formatNumber(double value) {
     if (Math.abs(value) < 0.01 || Math.abs(value) >= 10000) {
-      return String.format("%.4e", value);
+      return String.format(Locale.ROOT, "%.4e", value);
     }
-    return String.format("%.4f", value);
+    return String.format(Locale.ROOT, "%.4f", value);
   }
 
   // ============ Getters and Setters ============
@@ -478,6 +539,7 @@ public class LiftCurveTable implements Serializable {
    */
   public void setBhpValues(double[][] bhpValues) {
     this.bhpValues = bhpValues;
+    infeasibilityReasons = null;
   }
 
   /**

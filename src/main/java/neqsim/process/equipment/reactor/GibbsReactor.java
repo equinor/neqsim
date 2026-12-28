@@ -1570,7 +1570,7 @@ public class GibbsReactor extends TwoPortEquipment {
    * @param elementBalance Array to store the element balance
    * @param inventory amounts in system component order, in mol/s
    */
-  private void calculateElementMoleBalance(SystemInterface system, double[] elementBalance, List<Double> inventory) {
+  void calculateElementMoleBalance(SystemInterface system, double[] elementBalance, List<Double> inventory) {
     // Reset balance
     for (int i = 0; i < elementBalance.length; i++) {
       elementBalance[i] = 0.0;

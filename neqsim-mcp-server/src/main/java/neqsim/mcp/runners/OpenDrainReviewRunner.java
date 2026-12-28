@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.ResultProvenance;
 import neqsim.process.safety.opendrain.OpenDrainReviewEngine;
 import neqsim.process.safety.opendrain.OpenDrainReviewInput;
@@ -61,11 +62,16 @@ public final class OpenDrainReviewRunner {
       JsonObject root = JsonParser.parseString(report.toJson()).getAsJsonObject();
       ResultProvenance provenance = new ResultProvenance();
       provenance.setCalculationType("open drain review");
-      provenance.setConverged(!"FAIL".equals(report.getOverallVerdict()));
+      provenance.setConverged(true);
       provenance.setComputationTimeMs(System.currentTimeMillis() - startTime);
       provenance.addAssumption("Normalized STID/P&ID evidence supplied by caller.");
       provenance.addLimitation("No direct STID or tagreader connection is opened by the Java runner.");
       root.add("provenance", GSON.toJsonTree(provenance));
+      if ("FAIL".equals(report.getOverallVerdict())) {
+        root.add("qualityGate",
+            ApiEnvelope.qualityGate("warning", "Open-drain review completed with verdict FAIL. Failed items: "
+                + root.get("failedItems").getAsInt() + ". See results for details.", true));
+      }
       return GSON.toJson(root);
     } catch (Exception ex) {
       return errorJson("OPEN_DRAIN_REVIEW_ERROR", "Open-drain review failed during evaluation.",

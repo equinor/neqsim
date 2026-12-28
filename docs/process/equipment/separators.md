@@ -34,6 +34,33 @@ Without an explicit retention-time setter, sizing enforces the loaded oil retent
 and the water minimum when an aqueous phase is present. These are preliminary cylindrical-volume
 checks; detailed level geometry and separation performance still require their dedicated methods.
 
+### Check gas capacity on the sizing basis
+
+For a standard horizontal separator, `calcDesign()` immediately applies new dimensions,
+the normal gas load factor and the final design gas area fraction. It logs replacement
+of the dimensions. Use the specified-geometry method below for an installed vessel.
+The sizing reports identify the last geometry calculation and distinguish two checks.
+
+* `gasLoadFactor` uses the design gas area unless an operating liquid height was supplied
+  with `setLiquidLevel()`. A vertical vessel uses the full cross section.
+* `kValue` uses the circular gas segment above the high liquid level (HLL) in a
+  horizontal vessel. A height of 70% of diameter leaves about 25% of the area for gas.
+  Enable this constraint **before** sizing to require the horizontal multiphase
+  diameter to satisfy the HLL limit as well.
+
+```java
+separator.enableConstraints("gasLoadFactor", "kValue");
+separator.getMechanicalDesign().calcDesign();
+System.out.println(separator.getSizingReportJson());
+```
+
+The two checks are disabled by default. When `capacityConstraintsEnabled` is false,
+`getMaxUtilization()` returns zero because it aggregates only enabled constraints.
+Read `kFactorUtilization` for the normal design K comparison and `hllKUtilization`
+for the independent HLL check. An inactive HLL screen can still be exceeded.
+Verify operating overrides, inlet momentum, separation performance and residence time
+separately. These calculations are preliminary sizing checks.
+
 ### Calculate a wall and weight at specified separator dimensions
 
 For a standard two- or three-phase separator, `calcDesign()` selects new dimensions.

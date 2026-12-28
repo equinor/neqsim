@@ -166,80 +166,39 @@ List<String> cascade = result.getCascadeEffects();
 
 ### Parallel Train Impact
 
-When one train of parallel equipment fails:
-
-```
-Normal: Train A (50%) + Train B (50%) = 100%
-Failure: Train A (0%) + Train B (50%) = 50%
-```
-
-```java
-// Parallel train analysis
-if (topology.hasParallelEquipment("Compressor A")) {
-    List<String> parallel = topology.getParallelEquipment("Compressor A");
-    // Can redistribute load to Train B
-}
-```
+A compressor or pump trip directly downstream of a multi-outlet splitter needs explicit isolation
+and remaining train capacities. The analyzer reports this case as unresolved. Check
+`isConverged()` before interpreting loss or revenue. The risk simulator flags unresolved
+equipment and gives no production credit during the unresolved outage.
 
 ---
 
 ## Analysis Methods
 
-### 1. Single Equipment Failure
-
 ```java
-EquipmentFailureMode failure = EquipmentFailureMode.trip("Equipment Name");
-ProductionImpactResult result = analyzer.analyzeFailureImpact(failure);
-```
+ProductionImpactAnalyzer analyzer = new ProductionImpactAnalyzer(processSystem, "feed", "export")
+    .setMinimumProductPressure(90.0, "bara");
 
-### 2. Multiple Equipment Failures
+ProductionImpactResult reduced = analyzer.analyzeFailureImpact(
+    "Compressor A", EquipmentFailureMode.degraded(50.0));
+if (reduced.isConverged()) {
+    System.out.println("Product (kg/h) " + reduced.getProductionWithFailure());
+} else {
+    System.out.println(reduced.getAnalysisNotes());
+}
 
-```java
-List<EquipmentFailureMode> failures = Arrays.asList(
-    EquipmentFailureMode.trip("Compressor A"),
-    EquipmentFailureMode.degraded("Pump B", 0.5)
-);
-
-ProductionImpactResult result = analyzer.analyzeMultipleFailures(failures);
-```
-
-### 3. Degraded Operation Analysis
-
-```java
-// What if compressor runs at 70% capacity?
-EquipmentFailureMode degraded = EquipmentFailureMode.builder()
-    .name("Compressor fouling")
-    .type(FailureType.DEGRADED)
-    .capacityFactor(0.7)
-    .build();
-
-ProductionImpactResult result = analyzer.analyzeFailureImpact(degraded);
-System.out.println("At 70% capacity: " + result.getPercentLoss() + "% production loss");
-```
-
-### 4. Sensitivity Analysis
-
-```java
-// How does production change with compressor capacity?
-double[] capacities = {1.0, 0.9, 0.8, 0.7, 0.6, 0.5};
-
-for (double cap : capacities) {
-    EquipmentFailureMode mode = EquipmentFailureMode.degraded("HP Compressor", cap);
-    ProductionImpactResult result = analyzer.analyzeFailureImpact(mode);
-    System.out.printf("Capacity %.0f%%: Production loss %.1f%%%n",
-        cap * 100, result.getPercentLoss());
+ProductionImpactResult trips = analyzer.analyzeMultipleFailures(
+    java.util.Arrays.asList("Compressor A", "Pump B"));
+if (!trips.isConverged()) {
+    System.out.println(trips.getAnalysisNotes());
 }
 ```
 
-Output:
-```
-Capacity 100%: Production loss 0.0%
-Capacity 90%: Production loss 8.5%
-Capacity 80%: Production loss 18.2%
-Capacity 70%: Production loss 28.9%
-Capacity 60%: Production loss 40.1%
-Capacity 50%: Production loss 50.0%
-```
+`degraded(50.0)` means 50% remaining capacity. For a partial failure, the analyzer uses the
+normal inlet mass rate of a two-port unit as its capacity basis. It scales the configured
+feed on a copy and checks the actual unit inlet after simulation. Other feeds or recycles may
+keep the inlet above the limit. An unresolved result requires further modeling.
+The multiple-failure API takes equipment names and models complete trips.
 
 ---
 

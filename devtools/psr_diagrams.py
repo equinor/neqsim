@@ -2109,6 +2109,7 @@ def _mid_arrows(edges, rects, marks_rects, min_h=22.0, min_v=26.0):
 class _Unit:
     def __init__(self, e):
         self.tag = str(e.get("tag"))
+        self.plant_tag = e.get("plant_tag") or self.tag
         self.name = e.get("name") or self.tag
         self.area = e.get("area")
         self.java_class = e.get("java_class") or ""
@@ -2371,7 +2372,7 @@ def _unit_node(model, u, scale):
     if u.tag in model.shaft_labels:
         sym.shaft_label = model.shaft_labels[u.tag]
         sym.loads = u.loads
-    lines = _wrap(u.tag, TAG_FS, 26.0, bold=True)
+    lines = _wrap(u.plant_tag, TAG_FS, 26.0, bold=True)
     tag_w = max(text_w(t, TAG_FS, True) for t, _ in lines)
     desc = _desc_word(u)
     data_lines = (getattr(model, "eq_data", None) or {}).get(u.tag, [])

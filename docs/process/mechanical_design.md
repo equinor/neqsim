@@ -41,7 +41,7 @@ MechanicalDesign (base class)
 ├── PumpMechanicalDesign           → API 610
 ├── ValveMechanicalDesign          → IEC 60534 / ANSI/ISA-75
 ├── ExpanderMechanicalDesign       → API 617
-├── TankMechanicalDesign           → API 650/620
+├── TankMechanicalDesign           → Vertical tank screening
 ├── HeatExchangerMechanicalDesign  → TEMA
 ├── PipelineMechanicalDesign       → ASME B31.3/B31.4/B31.8, DNV-OS-F101, API 5L
 │   └── PipeMechanicalDesignCalculator (wall thickness, stress, cost)
@@ -1039,14 +1039,28 @@ Design calculations include:
 
 ### Tanks (API 650/620)
 
-Design calculations include:
-- Shell course thickness
-- Bottom plate sizing
-- Roof type selection
-- Wind/seismic loads
-- Foundation requirements
+`TankMechanicalDesign.calcDesign()` screens vertical, flat-bottom liquid storage. Run the tank first
+and supply a positive finite volume in m³. The calculation uses the densest liquid in the simulated
+inventory for a 90% fill. It rejects missing or invalid liquid density, pressures below 1.0 bara,
+spherical or horizontal storage, and design pressures above 1.03 barg. Use a separate pressure vessel
+calculation for pressurised LPG. The pressure basis takes the largest of 1.03 bara, the operating
+pressure with a 10% margin on gauge pressure, and any higher explicit equipment design pressure.
+Gauge pressure is relative to 1.01325 bara.
 
-API 2000 venting is a separate process-safety interface, not part of the API 650/620 shell screen.
+The shell estimate compares full-head product hoop stress plus gas overpressure against a separate
+water fill at the same level. The product case retains 160 MPa allowable stress, 0.85 joint efficiency
+and 3 mm corrosion allowance. The [Colab #890 comparison](https://github.com/EvenSol/NeqSim-Colab/issues/890)
+supplies the preliminary 171 MPa water-test stress, minimum plate assumptions (5/6/8/10 mm at
+diameters below 15, 15 to below 36, 36 through 60 and above 60 m), and pressure limit. These inputs
+require project and licensed code verification. Above the 50 mm stock list the estimate rounds up
+to whole millimetres without assuming plate availability.
+
+The screen warns for diameter above 60 m, bottom course above 45 mm or pressure above 1.03 bara.
+Refer those cases for specialist review before using weight or cost estimates. Roof and bottom
+weights and the static foundation load are preliminary. The screen does not check roof pressure
+resistance, anchorage, wind, seismic loading, variable design points or API 650/620 compliance.
+
+API 2000 venting is a separate process-safety interface.
 Use the [API 2000 tank-venting guide](mechanical_design/api_2000_tank_venting.md) for the exact
 7th-edition caller-controlled normal/emergency demand and rated-capacity screen. Vent-demand
 derivation, detailed device sizing, and tank construction acceptance remain external.

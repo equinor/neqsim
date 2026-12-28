@@ -53,6 +53,7 @@ public class ReactiveWasteHeatBoiler extends SulfurHeatRecoveryEquipment {
   public void run(UUID id) {
     SystemInterface system = SulfurProcessUtil.prepareSystem(inStream.getThermoSystem());
     double inletTemperature = system.getTemperature();
+    double inletEnthalpyJ = new ClausGasInventory(system).enthalpyJ(inletTemperature, system.getPressure());
     double inletCos = SulfurProcessUtil.moles(system, "COS");
     double inletCs2 = SulfurProcessUtil.moles(system, "CS2");
     double cellTime = residenceTimeSeconds / Math.max(numberOfCells, 1);
@@ -91,11 +92,11 @@ public class ReactiveWasteHeatBoiler extends SulfurHeatRecoveryEquipment {
       SulfurProcessUtil.addMoles(system, "H2S", 2.0 * cs2Extent);
     }
 
-    double heatCapacityFlow = estimateHeatCapacityFlow(system);
-    heatDutyW = heatCapacityFlow * (outletTemperatureK - inletTemperature);
-    steamProductionKgPerSecond = Math.max(0.0, -heatDutyW / steamLatentHeatJPerKg);
     system.setTemperature(outletTemperatureK);
     system.setPressure(Math.max(0.1, system.getPressure() - pressureDropBar));
+    // The enthalpies have heats of formation. The duty therefore includes the reactions and S2 that becomes S6 and S8.
+    heatDutyW = new ClausGasInventory(system).enthalpyJ(outletTemperatureK, system.getPressure()) - inletEnthalpyJ;
+    steamProductionKgPerSecond = Math.max(0.0, -heatDutyW / steamLatentHeatJPerKg);
     SulfurProcessUtil.flash(system, getName());
     SulfurProcessUtil.updateOutlet(outStream, system, id);
 
@@ -113,14 +114,6 @@ public class ReactiveWasteHeatBoiler extends SulfurHeatRecoveryEquipment {
     double nonSulfurMoles = Math.max(1.0e-30, system.getTotalNumberOfMoles() - s8Equivalent);
     return SulfurProcessUtil.calculateElementalSulfurVapourPressureBar(system.getTemperature(), system.getPressure(),
         nonSulfurMoles, s8Equivalent);
-  }
-
-  private double estimateHeatCapacityFlow(SystemInterface system) {
-    try {
-      return system.getCp("J/molK") * system.getTotalNumberOfMoles();
-    } catch (Exception ex) {
-      return 35.0 * system.getTotalNumberOfMoles();
-    }
   }
 
   /** Set process-gas outlet temperature. */

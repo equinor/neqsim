@@ -1,6 +1,7 @@
 package neqsim.pvtsimulation.reservoirproperties.relpermeability;
 
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -203,7 +204,7 @@ public class RelativePermeabilityGenerator {
         if (c > 0) {
           sb.append("  ");
         }
-        sb.append(String.format("%.8f", table.get(columns[c])[i]));
+        sb.append(String.format(Locale.ROOT, "%.8f", table.get(columns[c])[i]));
       }
       sb.append('\n');
     }

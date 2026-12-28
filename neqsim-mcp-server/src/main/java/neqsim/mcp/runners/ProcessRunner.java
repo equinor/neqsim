@@ -645,6 +645,7 @@ public class ProcessRunner {
       String requestJson) {
     JsonObject exported = exporter.toJsonObject(process);
     JsonObject request = JsonParser.parseString(requestJson).getAsJsonObject();
+    retainTurbineConfiguration(request, exported);
     if (request.has("autoSizing")) {
       exported.add("autoSizing", request.get("autoSizing"));
     }
@@ -658,6 +659,36 @@ public class ProcessRunner {
       }
     }
     return GSON.toJson(exported);
+  }
+
+  /**
+   * Keep the builder-only turbine wiring in the replay definition. The generic exporter knows only its fuel inlet.
+   *
+   * @param request validated process definition
+   * @param exported live process definition
+   */
+  private static void retainTurbineConfiguration(JsonObject request, JsonObject exported) {
+    if (!request.has("process") || !exported.has("process")) {
+      return;
+    }
+    for (JsonElement element : request.getAsJsonArray("process")) {
+      JsonObject source = element.getAsJsonObject();
+      if (!"GasTurbineUnit".equalsIgnoreCase(source.get("type").getAsString()) || !source.has("name")) {
+        continue;
+      }
+      for (JsonElement item : exported.getAsJsonArray("process")) {
+        JsonObject target = item.getAsJsonObject();
+        if (source.get("name").equals(target.get("name"))
+            && "GasTurbineUnit".equals(target.get("type").getAsString())) {
+          for (String key : Validator.TURBINE_KEYS) {
+            if (source.has(key)) {
+              target.add(key, source.get(key));
+            }
+          }
+          break;
+        }
+      }
+    }
   }
 
   /**

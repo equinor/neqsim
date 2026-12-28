@@ -2,7 +2,7 @@
 name: neqsim-optimization-and-doe
 version: "1.0.0"
 description: "Flowsheet optimization and Design of Experiments with NeqSim's built-in stack - SQP, Particle Swarm, Nelder-Mead, ProductionOptimizer, MultiObjectiveOptimizer (Pareto), BatchStudy sweeps, MonteCarloSimulator, ProcessSimulationEvaluator for SciPy/Pyomo. USE WHEN: minimize/maximize over decision variables, sensitivity studies, Pareto trade-offs, max throughput, parameter screening or DoE (reservoir/gas-lift/network problems: neqsim-production-optimization)."
-last_verified: "2026-12-22"
+last_verified: "2026-12-27"
 requires:
   java_packages:
     - neqsim.process.util.optimizer
@@ -90,8 +90,8 @@ Need to OPTIMIZE something on a flowsheet?
 | Sensitivity / shadow prices | `SensitivityAnalysis`, `ProcessConstraintEvaluator` | Finite differences, marginal value | Mature |
 | External optimizer bridge | `ProcessSimulationEvaluator` | Generic black-box `evaluate(x)` + bounds + grads | Mature |
 | Bottleneck / debottleneck | `BottleneckAnalysisOptimizer`, `DebottleneckAnalyzer` | Constraint utilization ranking | Mature |
-| Off-design operation | `DegradedOperationOptimizer` | Constraint relaxation | Mature |
-| What-if / impact | `ProductionImpactAnalyzer` | Comparative simulation | Mature |
+| Off-design operation | `DegradedOperationOptimizer` | Feed-rate search with delivery pressure and partial inlet capacity | Screening |
+| What-if / impact | `ProductionImpactAnalyzer` | Check `isConverged()` before interpreting losses. Direct splitter-fed compressor/pump trips need isolation review | Screening |
 | Lift curves / VFP (deck-ready) | `PipeBeggsAndBrills` + `EclipseVFPExporter` | Surface-rate recombination loop, secant on inlet P — see `neqsim-production-optimization` | Mature |
 | Process capacity screening (kg/hr, not VFP) | `FlowRateOptimizer`, `LiftCurveGenerator`, `MultiScenarioVFPGenerator` | Grid sweep; diagnostic output, wipes E300 BIC via `setMixingRule` | Diagnostic |
 | Pressure boundary opt | `PressureBoundaryOptimizer` | Gradient + constraint-aware | Mature |
@@ -167,11 +167,14 @@ SQPoptimizer.OptimizationResult r = sqp.solve();
 double[] xStar  = r.getOptimalPoint();
 double   fStar  = r.getOptimalValue();
 boolean  ok     = r.isConverged();
+double   broken = r.getMaxConstraintViolation();      // 0 when all constraints are met
 ```
 
 **SQP rules of thumb:**
 - Always set tight, physically meaningful bounds — SQP is fragile without them.
 - Scale variables to ~ unit magnitude (use `x_scaled = (x - x_low) / (x_up - x_low)` if needed).
+- Choose units that give an objective of about 1 to 10,000 (power in kW or MW, not W or GW), because the KKT tolerance is absolute.
+- Check `isConverged()` and `getMaxConstraintViolation()` before using the answer. In 3.32.0 and older, a large objective could return the infeasible start point.
 - For ≤ 20 decision variables FD gradients are fine; provide analytical when available.
 - If SQP fails to converge, escalate to Particle Swarm to find a good starting point, then re-run SQP from there.
 

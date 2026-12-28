@@ -1862,6 +1862,16 @@ public final class SchemaCatalog {
     properties.put("gasPrice_usdPerSm3", numberProp("Gas price USD/Sm3"));
     properties.put("oilTariff_usdPerBbl", numberProp("Oil transport tariff USD/bbl, default 2.0"));
     properties.put("gasTariff_usdPerSm3", numberProp("Gas transport tariff USD/Sm3, default 0.02"));
+    Map<String, Object> capex = objectProp("Investment in MUSD. Set schedule or set totalMusd and year.");
+    capex.put("properties",
+        Map.of("schedule",
+            Map.of("type", "object", "description", "Map of investment year to amount in MUSD", "additionalProperties",
+                Map.of("type", "number")),
+            "totalMusd", numberProp("Investment amount in MUSD"), "year",
+            Map.of("type", "integer", "description", "Investment year")));
+    capex.put("anyOf",
+        List.of(Map.of("required", List.of("schedule")), Map.of("required", List.of("totalMusd", "year"))));
+    properties.put("capex", capex);
     properties.put("opex", objectProp(
         "percentOfCapex (default 0.04 per year), fixedPerYearMusd, variablePerBoe, startYear (default first project year)"));
 

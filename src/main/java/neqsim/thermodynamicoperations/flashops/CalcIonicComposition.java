@@ -8,6 +8,7 @@ package neqsim.thermodynamicoperations.flashops;
 
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
+import java.util.Locale;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.system.SystemInterface;
@@ -45,12 +46,8 @@ public class CalcIonicComposition extends Flash {
     resultTable[0][1] = "mmol/kgSolvent";
     resultTable[0][2] = "mg/kgSolvent";
     resultTable[0][3] = "Act.Coef";
-    DecimalFormatSymbols symbols = new DecimalFormatSymbols();
-    DecimalFormat nf = new DecimalFormat();
-    symbols.setDecimalSeparator('.');
-    nf.setDecimalFormatSymbols(symbols);
-    nf.setMaximumFractionDigits(5);
-    nf.applyPattern("#.#####E0");
+    // Double.valueOf requires ASCII digits and an ASCII exponent sign, including under nb-NO.
+    DecimalFormat nf = new DecimalFormat("#.#####E0", DecimalFormatSymbols.getInstance(Locale.ROOT));
     int ionNumber = 0;
     for (int i = 0; i < system.getPhase(phaseNumber).getNumberOfComponents(); i++) {
       // if (system.getPhase(phaseNumber).getComponent(i).isIsIon()) {

@@ -31,7 +31,7 @@ The `LNGHeatExchanger` class provides a production-grade model for **brazed alum
 | Two-phase pressure drop | P6 | Lockhart-Martinelli separated flow model |
 | Dynamic cool-down transient | P7 | Lumped thermal mass model for start-up |
 | Core sizing | P8 | BAHX L × W × H from duty and fin geometry |
-| Freeze-out detection | P9 | CO₂ and heavy hydrocarbon solid risk per zone |
+| Freeze-out detection | P9 | Temperature screen for CO₂-bearing passages |
 | Flow maldistribution | P10 | MITA correction factor for non-uniform distribution |
 | Thermal stress assessment | — | Gradient-based fatigue warning per API 662 Part II |
 | Mercury risk assessment | — | LME risk check for aluminium BAHX |
@@ -182,7 +182,7 @@ Holds the core dimensions from sizing or manual input.
 
 ### TransientPoint
 
-Immutable snapshot from cool-down transient analysis.
+Immutable snapshot from cool-down transient analysis. The lumped core approaches the imposed utility temperature analytically at constant UA. Duty is instantaneous at the reported time. The outlet temperature is a screening estimate without a coolant flow or utility capacity calculation.
 
 | Field | Unit | Description |
 |-------|------|-------------|
@@ -311,9 +311,11 @@ Reduces effective UA and MITA. A factor of 0.90 means 10% performance loss due t
 
 ### Freeze-Out (P9)
 
+This temperature screen checks each CO₂-bearing passage. It does not solve solid equilibrium or establish a safe CO₂ concentration.
+
 | Method | Returns | Description |
 |--------|---------|-------------|
-| `getFreezeOutRiskPerZone()` | `boolean[]` | True if zone below CO₂ triple point (-56.6 °C) |
+| `getFreezeOutRiskPerZone()` | `boolean[]` | True if a flowing CO₂-bearing passage is below -56.6 °C |
 | `hasFreezeOutRisk()` | `boolean` | True if any zone has risk |
 
 ### Temperature Profiles

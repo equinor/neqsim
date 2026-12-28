@@ -106,6 +106,12 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
 
   /** Shaft speed used for the last impeller sizing [rpm]. */
   private double impellerSizingSpeedRPM = Double.NaN;
+  /** Whether the shaft speed is a mechanical screening choice independent of the process speed. */
+  private boolean automaticSizingSpeed;
+  /** Configured speed limits at selection, used to detect stale results. */
+  private double sizingMinimumRPM;
+  /** Upper speed limit at selection in rpm. */
+  private double sizingMaximumRPM;
 
   /** Actual inlet volume flow used for the last sizing [m3/hr]. */
   private double impellerSizingFlowM3hr = Double.NaN;
@@ -326,6 +332,9 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
     calculateNumberOfStages(polytropicHead);
 
     // Calculate impeller sizing
+    automaticSizingSpeed = compressor.canSelectMechanicalDesignSpeed();
+    sizingMinimumRPM = compressor.getMinimumSpeed();
+    sizingMaximumRPM = compressor.getMaximumSpeed();
     calculateImpellerSizing(volumeFlowRate, polytropicHead, compressor.getSpeed());
     String warning = getImpellerSizingWarning();
     if (!warning.isEmpty() && !warning.equals(lastSizingWarning)) {
@@ -337,20 +346,29 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
     }
 
     // Calculate shaft diameter
-    calculateShaftDiameter(shaftPowerKW, compressor.getSpeed());
+    calculateShaftDiameter(shaftPowerKW, impellerSizingSpeedRPM);
 
     // The driver must also cover the mechanical losses, so update them for this shaft and operating point first
     mechanicalLosses = compressor.getMechanicalLosses();
     if (mechanicalLosses != null) {
-      mechanicalLosses.setShaftDiameter(shaftDiameter);
-      compressor.updateMechanicalLosses();
+      if (automaticSizingSpeed) {
+        // A preliminary selection must not change the process operating point or its loss model.
+        mechanicalLosses = org.apache.commons.lang3.SerializationUtils.clone(mechanicalLosses);
+        mechanicalLosses.setShaftDiameter(shaftDiameter);
+        mechanicalLosses.setOperatingConditions(compressor.getInletStream().getPressure("bara"), dischargePressure,
+            impellerSizingSpeedRPM, compressor.getInletStream().getFluid().getMolarMass() * 1000.0,
+            compressor.getInletStream().getFluid().getZ());
+      } else {
+        mechanicalLosses.setShaftDiameter(shaftDiameter);
+        compressor.updateMechanicalLosses();
+      }
     }
 
     // Calculate driver sizing
     calculateDriverSizing(shaftPowerKW);
 
     // Calculate rotor dynamics (critical speeds)
-    calculateRotorDynamics(compressor.getSpeed());
+    calculateRotorDynamics(impellerSizingSpeedRPM);
 
     // Calculate weights
     calculateWeights(massFlowRate, designPressure);
@@ -368,6 +386,7 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
    */
   private void clearCalculatedDesign() {
     impellerSizingCalculated = false;
+    automaticSizingSpeed = false;
     casingDesignCalculator = null;
     impellerSizingSpeedRPM = Double.NaN;
     impellerSizingFlowM3hr = Double.NaN;
@@ -494,11 +513,11 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
   }
 
   /**
-   * Size equal-head stages at the specified shaft speed using a fixed preliminary work coefficient.
+   * Size equal-head stages at a fixed or selected shaft speed using a preliminary work coefficient.
    *
    * <p>
-   * Additional stages may satisfy the diameter, tip-speed and inlet-flow limits. If no stage count up to
-   * {@link #getMaxStagesPerCasing()} is feasible, retain the head-based candidate without clamping its dimensions;
+   * For fixed speeds, additional stages may satisfy the diameter, tip-speed and inlet-flow limits. If no stage count up
+   * to {@link #getMaxStagesPerCasing()} is feasible, retain the head-based candidate without clamping its dimensions;
    * {@link #getImpellerSizingIssues()} reports the violated limits. This is a preliminary inlet-stage screen, not an
    * aerodynamic performance map or an API 617 qualification.
    * </p>
@@ -509,7 +528,7 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
    */
   private void calculateImpellerSizing(double volumeFlowM3hr, double polytropicHead, double speedRPM) {
     impellerSizingCalculated = true;
-    impellerSizingSpeedRPM = speedRPM;
+    impellerSizingSpeedRPM = automaticSizingSpeed ? Double.NaN : speedRPM;
     impellerSizingFlowM3hr = volumeFlowM3hr;
     impellerSizingHead = polytropicHead;
     impellerDiameter = Double.NaN;
@@ -522,6 +541,10 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
       return;
     }
 
+    if (automaticSizingSpeed) {
+      selectImpellerSpeed();
+      return;
+    }
     int headBasedStages = numberOfStages;
     // Larger stage counts decrease D and U and increase the inlet flow coefficient monotonically.
     for (int stages = headBasedStages; stages > 0 && stages <= maxStagesPerCasing; stages++) {
@@ -534,6 +557,41 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
       }
     }
     setImpellerCandidate(headBasedStages);
+  }
+
+  /**
+   * Intersect the diameter and inlet-flow intervals for each equal-head stage count. At fixed tip speed U, the flow
+   * coefficient is Q/(D^2 U), so both diameter bounds map directly to rpm. Use the geometric midpoint to leave equal
+   * multiplicative margins to the limiting speeds. This is a screening choice, not an optimum.
+   */
+  private void selectImpellerSpeed() {
+    if (Double.isFinite(sizingMinimumRPM) && Double.isFinite(sizingMaximumRPM) && sizingMinimumRPM >= 0.0
+        && sizingMaximumRPM > 0.0 && sizingMinimumRPM <= sizingMaximumRPM) {
+      double flow = impellerSizingFlowM3hr / 3600.0;
+      for (int stages = numberOfStages; stages > 0 && stages <= maxStagesPerCasing; stages++) {
+        double tip = Math.sqrt(impellerSizingHead / stages * 1000.0 / WORK_COEFFICIENT);
+        double minDiameter = Math.max(MIN_IMPELLER_DIAMETER / 1000.0, Math.sqrt(flow / (tip * FLOW_COEFFICIENT_MAX)));
+        double maxDiameter = Math.min(MAX_IMPELLER_DIAMETER / 1000.0, Math.sqrt(flow / (tip * FLOW_COEFFICIENT_MIN)));
+        double lower = Math.max(sizingMinimumRPM, 60.0 * tip / (Math.PI * maxDiameter));
+        double upper = Math.min(sizingMaximumRPM, 60.0 * tip / (Math.PI * minDiameter));
+        if (upper < sizingMinimumRPM || minDiameter > MAX_IMPELLER_DIAMETER / 1000.0) {
+          break;
+        }
+        if (tip <= MAX_TIP_SPEED && lower <= upper) {
+          impellerSizingSpeedRPM = lower == upper ? lower : Math.sqrt(lower * upper);
+          setImpellerCandidate(stages);
+          if (getImpellerSizingIssues().isEmpty()) {
+            return;
+          }
+        }
+      }
+    }
+    numberOfStages = 0;
+    headPerStage = Double.NaN;
+    impellerSizingSpeedRPM = Double.NaN;
+    impellerDiameter = Double.NaN;
+    flowCoefficient = Double.NaN;
+    tipSpeed = Double.NaN;
   }
 
   /**
@@ -941,7 +999,38 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
   }
 
   /**
-   * Get the fixed shaft speed used to size the impeller.
+   * Check whether mechanical sizing selected a preliminary shaft speed independently of the process.
+   *
+   * @return true for a selected speed, false for fixed or unavailable speed
+   */
+  public boolean isImpellerSpeedSelected() {
+    return impellerSizingCalculated && automaticSizingSpeed && Double.isFinite(impellerSizingSpeedRPM);
+  }
+
+  /**
+   * Check whether the impeller screen supports using the preliminary dimensions and weight.
+   *
+   * @return true only for a current feasible screen with calculated shaft and skid weight
+   */
+  public boolean isGeometryAndWeightValid() {
+    return isImpellerSizingFeasible() && Double.isFinite(shaftDiameter) && shaftDiameter > 0.0
+        && Double.isFinite(getWeightTotal()) && getWeightTotal() > 0.0;
+  }
+
+  /**
+   * Get the implied multiplier from a synchronous two-pole motor to the compressor shaft.
+   *
+   * @param frequencyHz positive supply frequency in Hz
+   * @return shaft rpm divided by synchronous motor rpm, or NaN for invalid inputs or infeasible sizing
+   */
+  public double getTwoPoleGearRatio(double frequencyHz) {
+    return Double.isFinite(frequencyHz) && frequencyHz > 0.0 && isImpellerSizingFeasible()
+        ? impellerSizingSpeedRPM / (60.0 * frequencyHz)
+        : Double.NaN;
+  }
+
+  /**
+   * Get the fixed or selected shaft speed used to size the impeller.
    *
    * @return sizing speed in rpm, or NaN before sizing
    */
@@ -959,8 +1048,7 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
   }
 
   /**
-   * Qualify weights derived from the fixed-speed impeller candidate. Preserve the shaft speed because changing it
-   * independently of the compressor would invalidate the common basis for diameter, torque and rotor dynamics.
+   * Qualify the geometry and weight from the last preliminary impeller screen.
    *
    * @return equipment, sizing speed and violated limits, or an empty string when the inlet screen passes
    */
@@ -970,6 +1058,9 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
       return "";
     }
     String name = getProcessEquipment() == null ? "Compressor" : getProcessEquipment().getName();
+    if (automaticSizingSpeed && !isImpellerSpeedSelected()) {
+      return name + ": impeller sizing failed. Geometry and weight unavailable. " + String.join(" ", issues);
+    }
     return name + ": impeller sizing failed at " + impellerSizingSpeedRPM
         + " rpm. Verify shaft speed before using the skid weight or weight-based estimates. "
         + String.join(" ", issues);
@@ -991,6 +1082,11 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
       issues.add("Impeller sizing has not been calculated or geometry was overridden; run calcDesign().");
       return issues;
     }
+    if (automaticSizingSpeed && !isImpellerSpeedSelected() && Double.isFinite(impellerSizingFlowM3hr)
+        && impellerSizingFlowM3hr > 0.0 && Double.isFinite(impellerSizingHead) && impellerSizingHead > 0.0) {
+      issues.add("No feasible stage count and shaft speed within the configured speed, casing and impeller limits.");
+      return issues;
+    }
     if (!Double.isFinite(impellerSizingSpeedRPM) || impellerSizingSpeedRPM <= 0.0
         || !Double.isFinite(impellerSizingFlowM3hr) || impellerSizingFlowM3hr <= 0.0
         || !Double.isFinite(impellerSizingHead) || impellerSizingHead <= 0.0) {
@@ -1003,8 +1099,11 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
       issues.add("Compressor is missing or not properly initialized; rerun the process and calcDesign().");
       return issues;
     }
-    if (Double.compare(compressor.getSpeed(), impellerSizingSpeedRPM) != 0
-        || Double.compare(compressor.getInletStream().getFlowRate("m3/hr"), impellerSizingFlowM3hr) != 0
+    boolean speedChanged = automaticSizingSpeed
+        ? !compressor.canSelectMechanicalDesignSpeed() || compressor.getMinimumSpeed() != sizingMinimumRPM
+            || compressor.getMaximumSpeed() != sizingMaximumRPM
+        : Double.compare(compressor.getSpeed(), impellerSizingSpeedRPM) != 0;
+    if (speedChanged || Double.compare(compressor.getInletStream().getFlowRate("m3/hr"), impellerSizingFlowM3hr) != 0
         || Double.compare(compressor.getPolytropicFluidHead(), impellerSizingHead) != 0) {
       issues.add("Compressor speed, inlet flow or head changed after sizing; rerun the process and calcDesign().");
     }

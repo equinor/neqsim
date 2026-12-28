@@ -117,6 +117,8 @@ Map<String, double[]> table = gen.generate();
 
 ### Export to Eclipse Format
 
+`toEclipseKeyword()` writes decimal points and eight fractional digits regardless of the JVM format locale.
+
 ```java
 RelativePermeabilityGenerator gen = new RelativePermeabilityGenerator();
 gen.setTableType(RelPermTableType.SWOF);

@@ -519,7 +519,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
    * @author Even Solbraa
    * @version 1.0
    */
-  private static class HydraulicDomainException extends IllegalStateException {
+  public static final class HydraulicDomainException extends IllegalStateException {
     private static final long serialVersionUID = 1L;
 
     /**

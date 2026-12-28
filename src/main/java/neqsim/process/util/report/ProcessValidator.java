@@ -17,7 +17,9 @@ import neqsim.process.equipment.heatexchanger.AirCooler;
 import neqsim.process.equipment.ejector.Ejector;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.expander.Expander;
+import neqsim.process.equipment.energy.UtilityEnergyBus;
 import neqsim.process.equipment.heatexchanger.Cooler;
+import neqsim.process.equipment.heatexchanger.UtilityStreamSpecification;
 import neqsim.process.equipment.heatexchanger.HeatExchanger;
 import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.mixer.Mixer;
@@ -28,7 +30,9 @@ import neqsim.process.equipment.splitter.Splitter;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.phase.StateOfMatter;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.util.IdealGasHeatCapacityCheck;
 
@@ -85,6 +89,13 @@ public class ProcessValidator implements Serializable {
   public static final String COMPRESSOR_NEAR_SURGE = "COMPRESSOR_NEAR_SURGE";
   /** Code for a cooler that heats. */
   public static final String COOLER_HEATS = "COOLER_HEATS";
+  /** Code for a cooler outlet below the assumed utility temperature without a specified cold supply. */
+  public static final String COOLER_NEEDS_COLD_UTILITY = "COOLER_NEEDS_COLD_UTILITY";
+  /** Code for pure-fluid condensation close to criticality or cooling above critical pressure. */
+  public static final String COOLER_CRITICAL_REGION = "COOLER_CRITICAL_REGION";
+  /** Screening reference only. No utility or equipment limit is assigned. */
+  private static final double DEFAULT_COOLING_SUPPLY_K = 293.15;
+  private static final double CRITICAL_MARGIN_K = 5.0;
   /** Code for a heater that cools. */
   public static final String HEATER_COOLS = "HEATER_COOLS";
   /** Code for gas in the inlet of a pump. */
@@ -106,6 +117,8 @@ public class ProcessValidator implements Serializable {
   private double maxPressure = 1500.0; // bara
   private double minTemperature = 100.0; // K (-173 C)
   private double maxTemperature = 1200.0; // K (927 C)
+
+  private Double coolingSupplyReferenceK;
 
   private final List<ValidationIssue> issues = new ArrayList<>();
   private boolean validated = false;
@@ -213,6 +226,19 @@ public class ProcessValidator implements Serializable {
   }
 
   /**
+   * Sets the screening temperature used only for coolers without a specified utility supply.
+   *
+   * @param temperatureK assumed cooling medium inlet in kelvin, default 293.15 K
+   */
+  public void setCoolingSupplyReferenceK(double temperatureK) {
+    if (!Double.isFinite(temperatureK) || temperatureK <= 0.0) {
+      throw new IllegalArgumentException("Cooling supply reference must be finite and positive in kelvin");
+    }
+    coolingSupplyReferenceK = temperatureK;
+    validated = false;
+  }
+
+  /**
    * Runs the validation checks.
    */
   public void validate() {
@@ -222,7 +248,10 @@ public class ProcessValidator implements Serializable {
     issues.addAll(ejectorPressureIssues(processSystem));
     issues.addAll(singlePhasePipeIssues(processSystem));
     issues.addAll(temperatureCrossIssues(processSystem));
-    issues.addAll(equipmentDutyIssues(processSystem));
+    double referenceK = coolingSupplyReferenceK == null ? DEFAULT_COOLING_SUPPLY_K : coolingSupplyReferenceK;
+    for (ProcessEquipmentInterface unit : processSystem.getUnitOperations()) {
+      issues.addAll(equipmentDutyIssues(unit, referenceK));
+    }
     issues.addAll(compressorMapIssues(processSystem));
     issues.addAll(heatCapacityIssues(processSystem));
     checkMassBalance();
@@ -281,7 +310,7 @@ public class ProcessValidator implements Serializable {
 
   /**
    * Finds equipment that is used outside its duty: compressors with liquid or with a pressure drop, coolers that heat,
-   * heaters that cool, and pumps with gas. The check reads the solved streams and needs no extra calculation.
+   * heaters that cool, and pumps with gas. Pure-fluid condensation can require a saturation calculation on a copy.
    *
    * @param process solved process
    * @return one issue for each finding, with a code
@@ -301,6 +330,17 @@ public class ProcessValidator implements Serializable {
    * @return issues with codes, empty when the unit has no such check
    */
   public static List<ValidationIssue> equipmentDutyIssues(ProcessEquipmentInterface unit) {
+    return equipmentDutyIssues(unit, DEFAULT_COOLING_SUPPLY_K);
+  }
+
+  /**
+   * Checks one solved unit with an assumed cooling supply for unspecified utilities.
+   *
+   * @param unit solved unit
+   * @param referenceK assumed supply temperature in K
+   * @return duty findings
+   */
+  private static List<ValidationIssue> equipmentDutyIssues(ProcessEquipmentInterface unit, double referenceK) {
     List<ValidationIssue> found = new ArrayList<>();
     if (!unit.isActive() || unit.isLockedInactive()) {
       return found;
@@ -326,9 +366,86 @@ public class ProcessValidator implements Serializable {
             String.format(Locale.ROOT, "%s %s changes the temperature by %+.1f C with a duty of %+.0f kW",
                 cooler ? "Cooler" : "Heater", unit.getName(), change, duty),
             duty, cooler ? COOLER_HEATS : HEATER_COOLS));
+      } else if (unit.getClass() == Cooler.class && duty < 0.0 && change <= 0.0) {
+        checkCoolingService((Cooler) unit, referenceK, found);
       }
     }
     return found;
+  }
+
+  /**
+   * Screens a standard single-stream cooler. Dedicated air and water coolers own their utility models.
+   *
+   * @param cooler solved cooler rejecting heat
+   * @param referenceK assumed supply temperature in K
+   * @param found list to extend with warnings only
+   */
+  private static void checkCoolingService(Cooler cooler, double referenceK, List<ValidationIssue> found) {
+    StreamInterface inlet = cooler.getInletStream();
+    StreamInterface outlet = cooler.getOutletStream();
+    if (!hasFluid(inlet) || !hasFluid(outlet)) {
+      return;
+    }
+    double temperature = outlet.getTemperature();
+    UtilityStreamSpecification utility = cooler.getUtilitySpecification();
+    boolean knownSupply = utility != null && Double.isFinite(utility.getSupplyTemperature())
+        && utility.getSupplyTemperature() > 0.0;
+    if (cooler.getEnergyPort("heatDuty") != null
+        && cooler.getEnergyPort("heatDuty").getEnergyStream() instanceof UtilityEnergyBus) {
+      UtilityEnergyBus bus = (UtilityEnergyBus) cooler.getEnergyPort("heatDuty").getEnergyStream();
+      knownSupply |= Double.isFinite(bus.getSupplyTemperature()) && bus.getSupplyTemperature() > 0.0;
+    }
+    boolean dynamicSupply = cooler.isDynamicTemperatureControlEnabled() && !cooler.getCalculateSteadyState();
+    if (!knownSupply && !dynamicSupply && temperature < referenceK) {
+      found.add(new ValidationIssue(Severity.WARNING, cooler.getName(),
+          String.format(Locale.ROOT,
+              "Cooler %s outlet %.2f C is below the assumed %.2f C cooling supply. No supply temperature was given. "
+                  + "Confirm a colder sink with approach margin or consider cascade refrigeration.",
+              cooler.getName(), temperature - 273.15, referenceK - 273.15),
+          temperature - 273.15, COOLER_NEEDS_COLD_UTILITY));
+    }
+
+    SystemInterface fluid = outlet.getFluid();
+    if (fluid.getNumberOfComponents() != 1
+        || !(phaseMassFraction(inlet, true) - phaseMassFraction(outlet, true) > SECOND_PHASE_WARNING)) {
+      return;
+    }
+    ComponentInterface component = fluid.getPhase(0).getComponent(0);
+    double pressure = outlet.getPressure("bara");
+    double criticalPressure = component.getPC();
+    double criticalTemperature = component.getTC();
+    if (!(criticalTemperature > 0.0 && criticalPressure > 0.0 && pressure > 0.0)) {
+      return;
+    }
+    if (pressure >= criticalPressure) {
+      found.add(new ValidationIssue(Severity.WARNING, cooler.getName(),
+          String.format(Locale.ROOT,
+              "Cooler %s outlet %.2f bara is at or above the critical pressure of %s (%.2f bara). "
+                  + "There is no saturation boundary here. Check gas cooling or choose another refrigerant.",
+              cooler.getName(), pressure, component.getComponentName(), criticalPressure),
+          pressure, COOLER_CRITICAL_REGION));
+      return;
+    }
+    // Subcooling can hide near-critical condensation. Evaluate saturation at outlet pressure without
+    // flashing either process stream. Do not infer a mixture critical point from the first component.
+    double saturation;
+    try {
+      SystemInterface copy = fluid.clone();
+      new ThermodynamicOperations(copy).bubblePointTemperatureFlash();
+      saturation = copy.getTemperature();
+    } catch (Exception ex) {
+      logger.debug("Could not screen saturation for cooler {}", cooler.getName(), ex);
+      return;
+    }
+    if (Double.isFinite(saturation) && criticalTemperature - saturation <= CRITICAL_MARGIN_K) {
+      found.add(new ValidationIssue(Severity.WARNING, cooler.getName(),
+          String.format(Locale.ROOT,
+              "Cooler %s has a %s saturation temperature of %.2f C at %.2f bara, close to the critical temperature "
+                  + "of %.2f C. Consider a cascade or another refrigerant.",
+              cooler.getName(), component.getComponentName(), saturation - 273.15, pressure,
+              criticalTemperature - 273.15),
+          criticalTemperature - saturation, COOLER_CRITICAL_REGION));
+    }
   }
 
   /**
