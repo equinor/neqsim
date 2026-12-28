@@ -32,14 +32,29 @@ public final class PitzerParameterDatasets {
 
   /** Exact-source PHREEQC free-ion dataset used by the sulfate scale screen. */
   public static final String PHREEQC_SCALE_SULFATE_ID = "usgs-phreeqc-pitzer-"
-      + PhreeqcPitzerParameterCatalog.SOURCE_COMMIT + "-nacabasr-clso4-exact-source-v1";
+      + PhreeqcPitzerParameterCatalog.SOURCE_COMMIT + "-nakcamgbasr-clso4hco3-exact-source-v2";
+
+  /** Ions of the sulfate scale dataset. */
+  private static final List<String> SCALE_SULFATE_IONS = Collections
+      .unmodifiableList(Arrays.asList("Na+", "K+", "Ca++", "Mg++", "Ba++", "Sr++", "Cl-", "SO4--", "HCO3-"));
 
   /**
-   * Sets the pinned PHREEQC ion terms for a water-only solvent containing Na, Ca, Ba, Sr, Cl and sulfate ions. The
-   * caller explicitly opts into the PHREEQC convention that an absent interaction contributes zero. In particular the
-   * source omits the Ba-sulfate binary rows. These zeros reproduce a database choice and have no independent
-   * experimental status. Call on a fresh phase after setting its components and before evaluation. The ordinary catalog
-   * selector and scientific qualification gate retain their existing rules.
+   * Returns the ions of the sulfate scale dataset, so that a caller can check a water before the calculation.
+   *
+   * @return unmodifiable list of component names
+   */
+  public static List<String> getScaleSulfateIons() {
+    return SCALE_SULFATE_IONS;
+  }
+
+  /**
+   * Sets the pinned PHREEQC ion terms for a water-only solvent containing Na, K, Ca, Mg, Ba, Sr, Cl, sulfate and
+   * bicarbonate ions. Bicarbonate is an ion with a fixed amount here. It changes the activity of the other ions, but it
+   * does not react to CO2 or carbonate, so the dataset is not for calcite. The caller explicitly opts into the PHREEQC
+   * convention that an absent interaction contributes zero. In particular the source omits the Ba-sulfate binary rows.
+   * These zeros reproduce a database choice and have no independent experimental status. Call on a fresh phase after
+   * setting its components and before evaluation. The ordinary catalog selector and scientific qualification gate
+   * retain their existing rules.
    *
    * @param phase newly constructed aqueous role
    * @throws IllegalArgumentException if the topology contains unsupported species or lacks water
@@ -49,14 +64,14 @@ public final class PitzerParameterDatasets {
       throw new IllegalArgumentException("A Pitzer phase with water solvent is required");
     }
     List<Integer> ions = new ArrayList<Integer>();
-    List<String> supported = Arrays.asList("Na+", "Ca++", "Ba++", "Sr++", "Cl-", "SO4--");
     for (int i = 0; i < phase.getNumberOfComponents(); i++) {
       String name = phase.getComponent(i).getComponentName();
       if ("water".equals(name)) {
         continue;
       }
-      if (!supported.contains(name)) {
-        throw new IllegalArgumentException("PHREEQC sulfate scale dataset does not cover " + name);
+      if (!SCALE_SULFATE_IONS.contains(name)) {
+        throw new IllegalArgumentException(
+            "PHREEQC sulfate scale dataset does not cover " + name + ". It covers " + SCALE_SULFATE_IONS);
       }
       ions.add(i);
     }

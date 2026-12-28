@@ -689,4 +689,63 @@ class PitzerParameterDatasetsTest extends neqsim.NeqSimTest {
   private static int index(PhasePitzer phase, String componentName) {
     return phase.getComponent(componentName).getComponentNumber();
   }
+
+  /**
+   * NeqSim-Colab issue 946: a produced water with K+, Mg++ and HCO3-. The activity coefficients are from IPhreeqc 3.7.3
+   * with the pinned pitzer.dat rows, MacInnes off, at 1 atm. For the water with bicarbonate the pH there is 7.
+   */
+  @Test
+  void scaleSulfateSetFollowsPhreeqcForProducedWater() {
+    String[] ions = {"Na+", "K+", "Ca++", "Mg++", "Ba++", "Sr++", "Cl-", "SO4--", "HCO3-"};
+    double[] potassiumRich = {0.5, 1.0, 0.05, 0.3, 0.0005, 0.004, 2.207, 0.001, 0.0};
+    double[] formationWater = {1.0657, 0.0123, 0.0524, 0.0156, 0.00045, 0.00354, 1.18968, 0.00099, 0.03032};
+    checkScaleSulfateActivities(298.15, ions, potassiumRich, new double[] {0.151496, 0.168131, 0.041386, 0.930838});
+    checkScaleSulfateActivities(353.15, ions, potassiumRich, new double[] {0.093938, 0.127459, 0.030797, 0.931578});
+    checkScaleSulfateActivities(298.15, ions, formationWater, new double[] {0.161655, 0.184981, 0.062925, 0.960400});
+    checkScaleSulfateActivities(353.15, ions, formationWater, new double[] {0.124458, 0.144989, 0.052971, 0.960394});
+  }
+
+  /** The set has no carbonate reactions and no iron, so these components are refused by name. */
+  @Test
+  void scaleSulfateSetNamesTheComponentItDoesNotCover() {
+    for (String name : new String[] {"Fe++", "CO3--", "CO2"}) {
+      SystemPitzer system = new SystemPitzer(298.15, 1.01325);
+      system.addComponent("water", 55.508);
+      system.addComponent(name, 0.01);
+      IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+          () -> PitzerParameterDatasets.applyPhreeqcScaleSulfate((PhasePitzer) system.getPhase(1)));
+      assertTrue(refused.getMessage().contains("does not cover " + name), refused.getMessage());
+    }
+    assertThrows(UnsupportedOperationException.class, () -> PitzerParameterDatasets.getScaleSulfateIons().clear());
+  }
+
+  /**
+   * Compares molal activity coefficients and the water activity with PHREEQC.
+   *
+   * @param temperature temperature in K
+   * @param ions component names
+   * @param amounts amounts in mol per 55.508 mol water
+   * @param expected activity coefficients of Ba++, Sr++ and SO4--, and the activity of water
+   */
+  private static void checkScaleSulfateActivities(double temperature, String[] ions, double[] amounts,
+      double[] expected) {
+    SystemPitzer system = new SystemPitzer(temperature, 1.01325);
+    system.addComponent("water", 55.508);
+    for (int i = 0; i < ions.length; i++) {
+      if (amounts[i] > 0.0) {
+        system.addComponent(ions[i], amounts[i]);
+      }
+    }
+    system.init(0);
+    PhasePitzer phase = (PhasePitzer) system.getPhase(1);
+    PitzerParameterDatasets.applyPhreeqcScaleSulfate(phase);
+    phase.init(phase.getNumberOfMolesInPhase(), phase.getNumberOfComponents(), 1, PhaseType.AQUEOUS, 1.0);
+    String[] checked = {"Ba++", "Sr++", "SO4--"};
+    for (int i = 0; i < checked.length; i++) {
+      assertEquals(expected[i], phase.getActivityCoefficient(phase.getComponent(checked[i]).getComponentNumber()),
+          0.03 * expected[i], checked[i] + " at " + temperature + " K");
+    }
+    assertEquals(expected[3], phase.getPitzerActivity(phase.getComponent("water").getComponentNumber()), 0.0005);
+    assertEquals(PitzerParameterDatasets.PHREEQC_SCALE_SULFATE_ID, phase.getParameterDatasetId());
+  }
 }

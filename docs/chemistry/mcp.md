@@ -105,6 +105,8 @@ than inserting a NeqSim solid phase.
 | `model` | – | `pitzer` (default) or `electrolyte-cpa` |
 | `dataset` | – | for Pitzer: `phreeqc-catalog`, `phreeqc-ca-mg-cl-so4` or `phreeqc-scale-sulfate`. The default is `phreeqc-scale-sulfate` for a water with Ba or Sr, otherwise `phreeqc-catalog`. Not applicable to electrolyte CPA |
 | `mineral` | – | required pure COMPSALT name, for example `CaSO4_A` |
+| `ignoreIons` | – | optional array of names from `components` to leave out |
+| `chargeBalanceIon` | – | optional ion whose amount is changed until the charge is zero |
 
 The response reports precipitated mol and g, initial/final saturation ratio,
 pure-phase complementarity violation, maximum ion-ledger residual, aqueous
@@ -146,7 +148,7 @@ Which model for which mineral:
 |---------|-------|-----------------------|
 | Gypsum and anhydrite (`CaSO4_G`, `CaSO4_A`) | `pitzer` | saturation ratio within 26 % up to 1 mol/kg NaCl |
 | Halite (`NaCl`) | `pitzer` | 0.99 against 0.98 at 25 °C, 0.72 against 0.77 at 90 °C |
-| Barite and strontium sulfate (`BaSO4`, `SrSO4`) | `pitzer` for a water with only Na, Ca, Ba, Sr, Cl and SO4, otherwise `electrolyte-cpa` | amounts agree |
+| Barite and strontium sulfate (`BaSO4`, `SrSO4`) | `pitzer` for a water with only Na, K, Ca, Mg, Ba, Sr, Cl, SO4 and HCO3, otherwise `electrolyte-cpa` | see the table for a produced water |
 | Calcite (`CaCO3`) | `pitzer` | see the table below |
 
 Electrolyte CPA gives a warning above an ionic strength of 4 mol/kg, since it can show salt that does not form.
@@ -162,7 +164,37 @@ Electrolyte CPA gives a warning above an ionic strength of 4 mol/kg, since it ca
 | Ca 0.01, HCO3 0.01, Na 1.0 | 60 | 6.5 to 24 | 19.3 | 21.5 | 1.5 to 1.8 | 1.64 | 1.42 |
 | Ca 0.05, HCO3 0.02, Na 2.0 | 90 | 48 to 306 | 258 | 507 | 7.3 to 7.6 | 7.46 | 7.58 |
 
-A water with barium or strontium and carbonate together is not covered by the Pitzer model.
+<a id="produced-water"></a>
+**A complete produced water.** No single calculation takes sulfate scale and calcite in the same water. Use two calls:
+
+| Analysis | Unit | Ions | Minerals | pH |
+|---|---|---|---|---|
+| `electrolyteMultiScaleEquilibrium`, sulfate | mol, electroneutral | Na, K, Ca, Mg, Ba, Sr, Cl, SO4, HCO3 | `BaSO4`, `SrSO4`, `CaSO4_A`, `CaSO4_G`, `NaCl` | not calculated. HCO3 has a fixed amount |
+| `electrolyteMultiScaleEquilibrium`, carbonate | mol, electroneutral | Na, K, Ca, Mg, Cl, SO4, HCO3, CO3, CO2 | `CaCO3`, `CaSO4_A`, `CaSO4_G` | from the charge balance |
+| `multiMineralScale` | mg/L, balances chloride itself | Na, Ca, Mg, Ba, Sr, Fe, SO4, HCO3 | barite, celestite, calcium sulfate, calcite and siderite together | given, or from the CO2 pressure |
+
+For calcite in a water with barium and strontium, set `"ignoreIons": ["Ba++", "Sr++"]`. The reply names each ion that
+is left out, with its share of the charge, and the quality gate is `warning`. An ion that is part of a mineral you ask
+for cannot be left out.
+
+A laboratory analysis is seldom electroneutral. Set `"chargeBalanceIon": "Cl-"` to change chloride until the charge is
+zero. With `ignoreIons` this is the default. `waterChanges` in the reply has the amount before and after. A water with
+more than 5 % error in the balance gives a warning.
+
+Barite in a water with Na 1.0657, K 0.0123, Ca 0.0524, Mg 0.0156, Ba 0.00045, Sr 0.00354, Cl 1.1897, SO4 0.00099 and
+HCO3 0.0303 mol per 55.508 mol water, against IPhreeqc 3.7.3 with the same `pitzer.dat` rows at pH 7:
+
+| Temperature, pressure | Saturation ratio, NeqSim | PHREEQC | Barite, mmol, NeqSim | PHREEQC |
+|---|---|---|---|---|
+| 25 °C, 1.013 bara | 38.4 | 31.6 | 0.429 | 0.425 |
+| 80 °C, 150 bara | 8.32 | 8.06 | 0.365 | 0.362 |
+| 120 °C, 150 bara | 5.81 | 4.73 | 0.334 | 0.312 |
+
+The activity coefficients of Ba, Sr and SO4 agree within 3 %. The rest of the difference is the solubility product, and
+is the same without K, Mg and HCO3.
+
+`electrolyte-cpa` refuses calcite in a water with Ba or Sr and carbonate. It gave a saturation ratio of 0.5 for the water
+above, where the carbonate calculation gives 250. For other carbonate minerals, such as `SrCO3`, it gives a warning.
 
 ### `electrolyteMultiScaleEquilibrium`
 
@@ -180,6 +212,8 @@ sorted internally, so caller order does not change the coupled result.
 | `model` | – | `pitzer` (default) or `electrolyte-cpa` |
 | `dataset` | – | as for `electrolyteScaleEquilibrium` |
 | `minerals` | – | required non-empty array of unique pure COMPSALT names |
+| `ignoreIons` | – | optional array of names from `components` to leave out |
+| `chargeBalanceIon` | – | optional ion whose amount is changed until the charge is zero |
 
 ```json
 {

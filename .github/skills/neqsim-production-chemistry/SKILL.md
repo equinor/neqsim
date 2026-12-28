@@ -653,6 +653,11 @@ Feed `p10/p50/p90` and `tornado` straight into the `uncertainty` block of `resul
 }
 ```
 
+For a complete produced water with `electrolyteMultiScaleEquilibrium` (mol), make two calls: sulfate minerals with all of
+Na, K, Ca, Mg, Ba, Sr, Cl, SO4 and HCO3, and `CaCO3` with `"ignoreIons": ["Ba++", "Sr++"]`. Set
+`"chargeBalanceIon": "Cl-"` when the analysis is not electroneutral, and report `waterChanges` and `warnings`. To screen
+all minerals together from mg/L, use `multiMineralScale`.
+
 `mechanisticCorrosion` uses NORSOK M-506 Rev. 2 at the supplied `pH` (default 5.5, so give the real
 in-situ value). Read `data.rateModel` and `warnings`: outside the correlation range (5-150 °C, 0.1-10 bar
 CO2 fugacity, pH 3.5-6.5, 1-150 Pa wall shear) the rate is evaluated at the range limit.
