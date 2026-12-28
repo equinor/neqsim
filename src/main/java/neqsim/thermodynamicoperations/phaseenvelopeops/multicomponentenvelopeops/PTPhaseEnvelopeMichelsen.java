@@ -123,6 +123,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
 
   /** True if a configured trace limit prevented completion. */
   private volatile boolean reachedTraceLimit = false;
+  private String traceLimitDetails = "";
   /** True only when the caller requested the initial dew branch and the trace turned back. */
   private volatile boolean stoppedAtDewTurn;
   /** Temperature in K where a rising bubble line was cut, or NaN when the bubble line is not open. */
@@ -321,6 +322,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   /** Clear previous results so a failed repeat cannot expose an earlier envelope or extrema. */
   private void clearResults() {
     reachedTraceLimit = false;
+    traceLimitDetails = "";
     stoppedAtDewTurn = false;
     openBubbleLineTemperature = Double.NaN;
     dewPointTemperatures.clear();
@@ -517,7 +519,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
           break;
         }
         if (currentP > maxPressure) {
-          reachedTraceLimit = true;
+          recordTraceLimit("pressure ceiling " + maxPressure + " bara");
           needRestart = pass == 0 || needRestart;
           break;
         }
@@ -586,7 +588,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
       }
 
       if (np >= MAX_ENVELOPE_ITERATIONS) {
-        reachedTraceLimit = true;
+        recordTraceLimit("continuation iteration limit " + MAX_ENVELOPE_ITERATIONS);
         needRestart = pass == 0 || needRestart;
       }
 
@@ -621,7 +623,20 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
     if (reachedTraceLimit) {
       cricondenBar = new double[] {Double.NaN, Double.NaN, Double.NaN};
       cricondenTherm = new double[] {Double.NaN, Double.NaN, Double.NaN};
-      throw new TraceLimitException();
+      throw new TraceLimitException(traceLimitDetails);
+    }
+  }
+
+  /**
+   * Retains the limiting condition and the active branch, including limits on both continuation passes.
+   *
+   * @param reason pressure or iteration limit reached
+   */
+  private void recordTraceLimit(String reason) {
+    reachedTraceLimit = true;
+    String detail = reason + " on " + (isDewPhase ? "dew" : "bubble") + " trace";
+    if (!traceLimitDetails.contains(detail)) {
+      traceLimitDetails += (traceLimitDetails.isEmpty() ? "" : "; ") + detail;
     }
   }
 
@@ -631,9 +646,13 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   public static final class TraceLimitException extends IllegalStateException {
     private static final long serialVersionUID = 1L;
 
-    /** Creates a failure describing the remaining trace limitation. */
-    private TraceLimitException() {
-      super("Phase envelope tracing reached its pressure or point limit; "
+    /**
+     * Creates a failure describing the observed limiting conditions.
+     *
+     * @param details limits and active branches
+     */
+    private TraceLimitException(String details) {
+      super("Phase envelope tracing reached its pressure or point limit (" + details + "); "
           + "the retained segments are incomplete and cannot define envelope extrema");
     }
   }
@@ -1174,7 +1193,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
       double pressure = system.getPressure();
       // A refined extremum can exceed the pressure limit even when both traced endpoints are below it.
       if (pressure > maxPressure) {
-        reachedTraceLimit = true;
+        recordTraceLimit("pressure ceiling " + maxPressure + " bara");
         return;
       }
       PhaseInterface incipient = system.getPhase(1);
@@ -1248,7 +1267,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
       return;
     }
     if (pressure > maxPressure) {
-      reachedTraceLimit = true;
+      recordTraceLimit("pressure ceiling " + maxPressure + " bara");
       return;
     }
     double[] critical = findCriticalPoint(temperature, pressure);

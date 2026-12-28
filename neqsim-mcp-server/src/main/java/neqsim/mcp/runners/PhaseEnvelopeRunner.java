@@ -201,15 +201,21 @@ public class PhaseEnvelopeRunner {
   private static String traceLimitError(ThermodynamicOperations ops, JsonObject feed, String model, String message) {
     JsonArray points = new JsonArray();
     addBranch(points, "dew", ops.get("dewT"), ops.get("dewP"));
+    int dewPoints = points.size();
     addBranch(points, "bubble", ops.get("bubT"), ops.get("bubP"));
+    int bubblePoints = points.size() - dewPoints;
 
-    JsonObject error = errorResponse("CALCULATION_ERROR", "Phase envelope calculation failed: " + message,
-        "For a dew point at one pressure, use getHydrocarbonDewPoint or runFlash with flashType dewPointT.");
-    error.add("validation", ApiEnvelope.validationStatus(false, "calculation", message));
+    String summary = model + ": " + message + "; retained " + dewPoints + " dew and " + bubblePoints + " bubble points";
+    JsonObject error = errorResponse("CALCULATION_ERROR", "Phase envelope calculation failed: " + summary,
+        "Retained samples are diagnostic only. For a dew point at one pressure, use getHydrocarbonDewPoint or "
+            + "runFlash with flashType dewPointT. Wet or inhibited fluids may require separate phase-boundary tracing.");
+    error.add("validation", ApiEnvelope.validationStatus(false, "calculation", summary));
     JsonObject data = new JsonObject();
     data.addProperty("model", model);
     data.add("feed", feed);
     data.addProperty("traceComplete", false);
+    data.addProperty("numberOfDewPoints", dewPoints);
+    data.addProperty("numberOfBubblePoints", bubblePoints);
     data.addProperty("numberOfPoints", points.size());
     data.add("envelope", points);
     error.add("data", data);
