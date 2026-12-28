@@ -883,10 +883,29 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
     this.totalElevation = elevation;
   }
 
-  /** {@inheritDoc} */
+  /**
+   * Sets the finite, positive physical length of the pipe.
+   *
+   * @param length pipe length in metres
+   * @throws RuntimeException if the length is not finite and positive, with an InvalidInputException cause
+   */
   @Override
   public void setLength(double length) {
+    validateLength(length, "setLength");
     this.totalLength = length;
+  }
+
+  /**
+   * Checks explicit, inferred and previously stored lengths before dividing the pipe into increments.
+   *
+   * @param length pipe length in metres
+   * @param method operation reporting the invalid input
+   */
+  private static void validateLength(double length, String method) {
+    if (!Double.isFinite(length) || length <= 0.0) {
+      throw new RuntimeException(new neqsim.util.exception.InvalidInputException("PipeBeggsAndBrills", method, "length",
+          "must be finite and positive in metres, got: " + length));
+    }
   }
 
   /** {@inheritDoc} */
@@ -956,12 +975,17 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
   }
 
   /**
-   * Setter for the field <code>numberOfIncrements</code>.
+   * Sets the positive number of hydraulic calculation increments.
    *
-   * @param numberOfIncrements a int
+   * @param numberOfIncrements number of increments
+   * @throws RuntimeException if the count is not positive, with an InvalidInputException cause
    */
   @Override
   public void setNumberOfIncrements(int numberOfIncrements) {
+    if (numberOfIncrements <= 0) {
+      throw new RuntimeException(new neqsim.util.exception.InvalidInputException("PipeBeggsAndBrills",
+          "setNumberOfIncrements", "numberOfIncrements", "must be positive, got: " + numberOfIncrements));
+    }
     this.numberOfIncrements = numberOfIncrements;
   }
 
@@ -1325,26 +1349,28 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
   }
 
   /**
-   * calculateMissingValue.
+   * Completes the pipe geometry from the supplied length, elevation and inclination.
    */
   public void calculateMissingValue() {
-    if (!Double.isNaN(totalLength) && Double.isNaN(totalElevation) && Double.isNaN(angle)) {
+    boolean inferLength = Double.isNaN(totalLength);
+    double resolvedLength = inferLength ? calculateLength() : totalLength;
+    validateLength(resolvedLength, "calculateMissingValue");
+    if (!inferLength && Double.isNaN(totalElevation) && Double.isNaN(angle)) {
       totalElevation = 0.0;
       angle = 0.0;
     }
-    if (Double.isNaN(totalLength)) {
-      totalLength = calculateLength();
+    if (inferLength) {
+      totalLength = resolvedLength;
     } else if (Double.isNaN(totalElevation)) {
       totalElevation = calculateElevation();
     } else if (Double.isNaN(angle)) {
       angle = calculateAngle();
     }
-    if (Math.abs(totalElevation) > Math.abs(totalLength)) {
+    if (Math.abs(totalElevation) > totalLength) {
       throw new RuntimeException(new neqsim.util.exception.InvalidInputException("PipeBeggsAndBrills",
           "calcMissingValue", "elevation", "- cannot be higher than length of the pipe" + length));
     }
-    if (Double.isNaN(totalElevation) || Double.isNaN(totalLength) || Double.isNaN(angle)
-        || Double.isNaN(insideDiameter)) {
+    if (Double.isNaN(totalElevation) || Double.isNaN(angle) || Double.isNaN(insideDiameter)) {
       throw new RuntimeException(new neqsim.util.exception.InvalidInputException("PipeBeggsAndBrills",
           "calcMissingValue", "elevation or length or angle or inlet diameter", "cannot be null"));
     }
