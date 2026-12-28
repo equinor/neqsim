@@ -16,9 +16,9 @@ import neqsim.process.mechanicaldesign.pipeline.Api5LGrade;
  *
  * <p>
  * The curve stores room-temperature yield and tensile strength together with a generic retained strength factor versus
- * metal temperature. The default carbon-steel curve is intended for screening studies based on industry practice where
- * detailed certified material data is not yet available. Project-specific studies should replace the curve with
- * verified values from the applicable material certificate, pressure-piping code, or finite-element assessment.
+ * metal temperature. The default carbon-steel factors are a legacy screening assumption with unverified
+ * elevated-temperature provenance. They apply equally to ambient yield and tensile strengths in this model. Supply
+ * grade- and model-specific elevated-temperature evidence for project studies.
  * </p>
  *
  * @author ESOL
@@ -31,6 +31,7 @@ public class MaterialStrengthCurve implements Serializable {
 
   private static final double PSI_TO_PA = 6894.76;
   private static final double MPA_TO_PA = 1.0e6;
+  private static final String GENERIC_FIRE_FACTOR_BASIS = "legacy generic fire-temperature reduction (elevated-temperature provenance unverified)";
 
   private final String materialName;
   private final double ambientYieldStrengthPa;
@@ -77,7 +78,7 @@ public class MaterialStrengthCurve implements Serializable {
   public static MaterialStrengthCurve carbonSteel(String materialName, double yieldStrengthPa,
       double tensileStrengthPa) {
     return new MaterialStrengthCurve(materialName, yieldStrengthPa, tensileStrengthPa, defaultCarbonSteelTemperatures(),
-        defaultCarbonSteelFactors(), "Generic carbon-steel retained-strength curve for fire screening");
+        defaultCarbonSteelFactors(), "User-supplied ambient strengths with " + GENERIC_FIRE_FACTOR_BASIS);
   }
 
   /**
@@ -85,7 +86,8 @@ public class MaterialStrengthCurve implements Serializable {
    *
    * <p>
    * If the database table is unavailable, a small built-in fallback table is used for common API 5L grades. Strengths
-   * from {@code MaterialPipeProperties} are stored in psi and converted to Pa.
+   * from {@code MaterialPipeProperties} are stored in psi and converted to Pa. The grade lookup supplies ambient
+   * properties. The elevated-temperature factors have a separate, unverified basis.
    * </p>
    *
    * @param grade API 5L grade, for example B, X52, X65, or X70
@@ -105,7 +107,7 @@ public class MaterialStrengthCurve implements Serializable {
     }
     return new MaterialStrengthCurve("API 5L " + normalizedGrade, strengths[0], strengths[1],
         defaultCarbonSteelTemperatures(), defaultCarbonSteelFactors(),
-        ambientDataSource + " with generic fire-temperature reduction");
+        ambientDataSource + " with " + GENERIC_FIRE_FACTOR_BASIS);
   }
 
   /**
@@ -313,7 +315,8 @@ public class MaterialStrengthCurve implements Serializable {
   }
 
   /**
-   * Gets the default retained-strength factors for carbon steel.
+   * Gets the legacy retained-strength assumptions for carbon steel. These factors predate a verified source for
+   * elevated-temperature strength.
    *
    * @return retained-strength factors
    */

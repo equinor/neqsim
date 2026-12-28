@@ -146,7 +146,9 @@ public class PipeFireRuptureMaterial implements Serializable {
   }
 
   /**
-   * Creates the carbon-steel 360 / API 5L X52 material curve from the benchmark workbook.
+   * Creates the carbon-steel 360 / API 5L X52 material curve from the benchmark workbook. The workbook values are
+   * absolute UTS in MPa and are used with the workbook's companion rupture model parameters. This is a specific
+   * benchmark basis rather than a grade-wide API 5L elevated-temperature table.
    *
    * @return carbon-steel 360 / API 5L X52 material curve
    */
