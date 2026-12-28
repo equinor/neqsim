@@ -268,10 +268,11 @@ int failedFlashes = waxCurve.getFailCount();
 This fragment assumes that `waxFluid` is already characterized with a suitable wax model. The
 calculator scans from high to low temperature. When monotonicity enforcement is enabled, it
 replaces decreases in wax mass fraction with the preceding maximum and reports the number of
-corrections. A failed flash is retained as a diagnostic and the curve substitutes the previous
-fraction; therefore inspect `getSuccessCount()`, `getFailCount()`, raw values, and corrected values
-before accepting a curve. `calculateWAT()` runs the separate built-in WAT operation and returns
-degrees Celsius.
+corrections. A failed flash remains a missing point. Inspect `getSuccessCount()`, `getFailCount()`,
+raw values, and corrected values before accepting a curve. `getOnsetStatus()` distinguishes a
+bracketed onset, wax at the warm boundary, no wax on the sampled grid, and a failed onset search.
+The grid WAT is unavailable in the last three cases. `calculateWAT()` runs the separate built-in WAT
+operation and returns degrees Celsius.
 
 See [wax characterization](../../thermo/characterization/wax_characterization.md) for fluid setup,
 calibration, and interpretation. Neither the WAT nor wax-fraction curve predicts deposition rate,
