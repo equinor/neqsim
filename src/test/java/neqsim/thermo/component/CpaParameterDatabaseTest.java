@@ -32,9 +32,9 @@ class CpaParameterDatabaseTest {
    * published set in {@link ComponentSrkCPAs}. NaCl and CaCl2 are salts. MEA and DEA belong to the amine models. The
    * other names have the critical temperature of acetic acid in their row, so SRK and CPA are both wrong for them.
    */
-  private static final Set<String> KNOWN_SHARED = new HashSet<>(Arrays.asList("seawater", "NaCl", "CaCl2",
-      "methanolPVTsim", "ammonia", "MEGPVTsim18", "MEGPVTsim19", "MEA", "DEA", "NO", "N2O5", "N2O3", "S", "SO3", "HNO2",
-      "NH4NO3", "NH4HSO4", "NH2OH", "N2H4", "HCN", "CS2", "CH2O", "C2H4O", "C2H4"));
+  private static final Set<String> KNOWN_SHARED = new HashSet<>(
+      Arrays.asList("seawater", "NaCl", "CaCl2", "methanolPVTsim", "ammonia", "MEGPVTsim18", "MEGPVTsim19", "MEA",
+          "DEA", "N2O5", "N2O3", "S", "HNO2", "NH4NO3", "NH4HSO4", "NH2OH"));
 
   /**
    * Calculates the bubble point pressure of a pure component.
@@ -162,6 +162,55 @@ class CpaParameterDatabaseTest {
     assertEquals(3, fluid.getNumberOfPhases());
     assertTrue(fluid.hasPhaseType("oil"));
     assertTrue(fluid.getPhase("aqueous").getComponent(name).getx() < 1.0e-4);
+  }
+
+  /**
+   * These rows had the critical temperature and CPA parameters of acetic acid. NO, for example, had a critical
+   * temperature of 631 K in place of 180 K, and was dissolved in liquid CO2 as a heavy component.
+   *
+   * @param name component name
+   * @param criticalTemperature critical temperature in K
+   * @param boilingPoint normal boiling point in K
+   * @throws Exception if the calculation fails
+   */
+  @ParameterizedTest
+  @CsvSource({"NO, 180.0, 121.41", "SO3, 491.0, 317.65", "HCN, 456.8, 298.78", "CS2, 552.0, 319.35",
+      "CH2O, 408.0, 254.05", "N2H4, 653.0, 386.70", "C2H4O, 468.92, 283.66", "C2H4, 282.35, 169.38"})
+  void smallMoleculesHaveTheirOwnCriticalTemperature(String name, double criticalTemperature, double boilingPoint)
+      throws Exception {
+    SystemInterface srk = new SystemSrkEos(boilingPoint, 1.0);
+    double srkPressure = vapourPressure(srk, name, 2);
+    assertEquals(criticalTemperature, srk.getComponent(name).getTC(), 0.01);
+    assertEquals(1.013, srkPressure, 0.25);
+    assertEquals(srkPressure, vapourPressure(new SystemSrkCPAstatoil(boilingPoint, 1.0), name, 10), 0.01);
+  }
+
+  /** A trace of NO must not condense out of CO2 gas, and it collects in the gas above liquid CO2. */
+  @Test
+  void nitricOxideIsMoreVolatileThanCarbonDioxide() {
+    // The gas is just above its dew point. 100 ppm NO gave a liquid phase here before.
+    assertEquals(1, carbonDioxideWithTraceOfNitricOxide(20.0).getNumberOfPhases());
+    SystemInterface fluid = carbonDioxideWithTraceOfNitricOxide(26.0);
+    assertEquals(2, fluid.getNumberOfPhases());
+    double gas = fluid.getPhase(0).getComponent("NO").getx();
+    double liquid = fluid.getPhase(1).getComponent("NO").getx();
+    assertTrue(gas > 2.0 * liquid, "NO in the gas " + gas + ", in the liquid " + liquid);
+  }
+
+  /**
+   * Flashes CO2 with 5 % nitrogen and 100 ppm NO at -20 °C.
+   *
+   * @param pressure pressure in bara
+   * @return the fluid after the flash
+   */
+  private static SystemInterface carbonDioxideWithTraceOfNitricOxide(double pressure) {
+    SystemInterface fluid = new SystemSrkEos(253.15, pressure);
+    fluid.addComponent("CO2", 0.95);
+    fluid.addComponent("nitrogen", 0.05);
+    fluid.addComponent("NO", 1.0e-4);
+    fluid.setMixingRule(2);
+    new ThermodynamicOperations(fluid).TPflash();
+    return fluid;
   }
 
   /**
