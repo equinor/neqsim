@@ -7,6 +7,7 @@ import neqsim.util.exception.IsNaNException;
 import neqsim.thermo.phase.PhaseHydrate;
 import neqsim.thermo.phase.PhasePureComponentSolid;
 import neqsim.thermo.util.gerg.GERG2008Type;
+import neqsim.thermo.util.gerg.NeqSimGERG2008;
 import neqsim.thermo.util.gerg.ReferenceFluidMapping;
 
 /**
@@ -29,6 +30,11 @@ import neqsim.thermo.util.gerg.ReferenceFluidMapping;
 public class SystemGERG2008Eos extends SystemEos {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+
+  /** Fraction of the critical temperature above which the bubble pressure is searched between the spinodals. */
+  private static final double NEAR_CRITICAL_REDUCED_TEMPERATURE = 0.99;
+  /** Margin for a critical temperature of the equation of state above the database value. It is 0.1 % for n-octane. */
+  private static final double MAX_CRITICAL_TEMPERATURE_RATIO = 1.01;
 
   /** The GERG-2008 model variant to use. Default is STANDARD. */
   private GERG2008Type gergModelType = GERG2008Type.STANDARD;
@@ -89,7 +95,8 @@ public class SystemGERG2008Eos extends SystemEos {
 
   /**
    * Solve the pure-fluid bubble pressure by equating the fugacities of two distinct GERG density roots. The residual
-   * uses the GERG-2008 Helmholtz model of Kunz and Wagner (2012), doi:10.1021/je300655b.
+   * uses the GERG-2008 Helmholtz model of Kunz and Wagner (2012), doi:10.1021/je300655b. Close to the critical
+   * temperature the search is limited to the pressures between the two spinodals, where both roots exist.
    *
    * @param fixedTemperature true for a pressure calculation at specified temperature
    * @return true when the pure-fluid pressure solve was handled here
@@ -103,7 +110,7 @@ public class SystemGERG2008Eos extends SystemEos {
     }
     ComponentInterface component = getComponent(0);
     double temperature = getTemperature();
-    if (!(temperature > 0.0 && temperature < component.getTC())) {
+    if (!(temperature > 0.0 && temperature < MAX_CRITICAL_TEMPERATURE_RATIO * component.getTC())) {
       throw new IsNaNException(this, "tryDirectBubblePoint", "A subcritical temperature is required");
     }
     // Wilson's K correlation at K = 1 supplies only the starting pressure. The database vapor-pressure
@@ -119,6 +126,18 @@ public class SystemGERG2008Eos extends SystemEos {
     double low = 0.0;
     // Leave a margin above the tabulated critical pressure for differences between database and EOS constants.
     double high = 1.1 * component.getPC();
+    if (temperature > NEAR_CRITICAL_REDUCED_TEMPERATURE * component.getTC()) {
+      // Close to Tc both roots exist only in a pressure interval that is too narrow to find by trial: 0.04 bar for
+      // ethane 0.3 K below Tc. The spinodal pressures are the ends of that interval.
+      double[] spinodals = new NeqSimGERG2008(vapor, gergModelType).getNearCriticalSpinodalPressures();
+      if (spinodals == null) {
+        throw new IsNaNException(this, "tryDirectBubblePoint",
+            "saturation pressure at or above the critical temperature of the equation of state");
+      }
+      low = Math.max(low, spinodals[0]);
+      high = spinodals[1];
+      pressureGuess = 0.5 * (low + high);
+    }
     for (int iteration = 0; iteration < 40 && pressureGuess > low && pressureGuess < high; iteration++) {
       setPressure(pressureGuess);
       init(1);
