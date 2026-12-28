@@ -1066,7 +1066,8 @@ public class NeqSimTools {
       + "pipelineCooldown (temperature profile during shutdown), and "
       + "emulsionViscosity calculation. Essential for pipeline design and operation.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Run flow assurance", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runFlowAssurance(@ToolArg(description = "JSON specification with: 'components' (composition map), "
-      + "'model' (SRK/PR/CPA), 'temperature_C', 'pressure_bara', "
+      + "'model' (SRK/PR/CPA; ECPA for hydrateRiskMap with explicit charge-balanced ions), "
+      + "'temperature_C', 'pressure_bara', "
       + "'analysis' (hydrateRiskMap, hydrateDose, waxAppearance, asphalteneStability, CO2Corrosion, "
       + "scalePrediction, erosion, pipelineCooldown, emulsionViscosity, "
       + "demulsifierDoseOptimization). For hydrateRiskMap use a single pressure_bara and temperature_C "
