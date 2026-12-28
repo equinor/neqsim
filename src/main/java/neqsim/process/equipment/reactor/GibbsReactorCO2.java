@@ -1,11 +1,17 @@
 package neqsim.process.equipment.reactor;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import neqsim.process.mechanicaldesign.reactor.ReactorMechanicalDesign;
 import neqsim.process.equipment.TwoPortEquipment;
+import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.mechanicaldesign.reactor.ReactorMechanicalDesign;
 import neqsim.thermo.system.SystemInterface;
 
 /**
@@ -40,7 +46,7 @@ import neqsim.thermo.system.SystemInterface;
  * Stream feed = new Stream("feed", thermoSystem);
  * GibbsReactorCO2 reactor = new GibbsReactorCO2("acid gas reactor", feed);
  * reactor.run();
- * Stream outlet = reactor.getOutletStream();
+ * StreamInterface outlet = reactor.getOutletStream();
  * </pre>
  *
  * @author NeqSim Team
@@ -70,6 +76,20 @@ public class GibbsReactorCO2 extends TwoPortEquipment {
 
   /** Threshold in ppm for considering a component present in the mixture. */
   private static final double PPM_THRESHOLD = 0.01;
+
+  /** Preserve the existing stage-two oxygen participation rule separately from the ppm routing threshold. */
+  private static final double STAGE_TWO_OXYGEN_MOLE_FRACTION = 0.01;
+
+  /** One ppm is 100 mol/s on this basis, well above the fixed Newton and species seed tolerances. */
+  private static final double SOLVER_BASIS_MOL_PER_SECOND = 1.0e8;
+
+  /** Maximum relative error in each inlet element inventory. */
+  private static final double ELEMENT_TOLERANCE = 1.0e-3;
+
+  private boolean converged;
+  private boolean reactionSkipped;
+  private boolean elementsBalanced;
+  private Map<String, Double> elementBalanceErrors = Collections.emptyMap();
 
   /** Default damping factor for composition updates during iteration. */
   private static final double DEFAULT_DAMPING = 0.01;
@@ -106,21 +126,106 @@ public class GibbsReactorCO2 extends TwoPortEquipment {
     super(name, inlet);
   }
 
-  /** {@inheritDoc} */
+  /**
+   * Reports the last reaction solve separately from the low-density bypass.
+   *
+   * @return true only when all stages converged and the published outlet passed the element audit
+   */
+  public boolean hasConverged() {
+    return converged;
+  }
+
+  /**
+   * Check whether the latest feed bypassed the reaction calculation.
+   *
+   * @return true for a low-density or zero-flow bypass
+   */
+  public boolean isReactionSkipped() {
+    return reactionSkipped;
+  }
+
+  /**
+   * Check conservation independently of the Newton stopping criterion.
+   *
+   * @return true if each supported element balanced within 0.1 percent of its inlet amount
+   */
+  public boolean isElementBalanceSatisfied() {
+    return elementsBalanced;
+  }
+
+  /**
+   * Get signed outlet minus inlet rates after restoring the physical flow and flashing the outlet.
+   *
+   * @return residuals in mol/s by Gibbs database element, empty if no reaction result was audited
+   */
+  public Map<String, Double> getElementBalanceErrors() {
+    return elementBalanceErrors == null ? Collections.emptyMap() : Collections.unmodifiableMap(elementBalanceErrors);
+  }
+
+  /**
+   * Run the selected chemistry on a normalized feed copy, then audit the outlet on its physical basis.
+   *
+   * @param id calculation identifier
+   * @throws IllegalArgumentException for a negative or non-finite inlet mass rate
+   */
   @Override
   public void run(UUID id) {
+    converged = false;
+    reactionSkipped = false;
+    elementsBalanced = false;
+    elementBalanceErrors = Collections.emptyMap();
     StreamInterface inlet = getInletStream();
     if (inlet == null) {
       logger.warn("Cannot run GibbsReactorCO2 '{}': inlet stream is null", getName());
       return;
     }
 
-    SystemInterface outletSystem = computeEquilibrium(inlet);
-
-    if (outletSystem != null) {
-      getOutletStream().setThermoSystem(outletSystem);
+    double massRate = inlet.getFlowRate("kg/hr");
+    if (!Double.isFinite(massRate) || massRate < 0.0) {
+      throw new IllegalArgumentException("GibbsReactorCO2 requires a finite, nonnegative inlet mass rate");
     }
-    getOutletStream().run();
+    if (massRate == 0.0 || getCO2Density(inlet) < MIN_CO2_DENSITY) {
+      reactionSkipped = true;
+      getOutletStream().setThermoSystem(inlet.getThermoSystem().clone());
+      getOutletStream().run(id);
+      return;
+    }
+
+    // Fixed molar seeds and step tolerances in the homogeneous solver must not depend on pipeline throughput.
+    SystemInterface working = inlet.getThermoSystem().clone();
+    working.setTotalFlowRate(SOLVER_BASIS_MOL_PER_SECOND, "mole/sec");
+    Stream normalized = new Stream("Normalized CO2 feed", working);
+    normalized.run();
+    double no2ppm = getComponentPpm(inlet, "NO2");
+    boolean combined = hasSignificantConcentration(no2ppm)
+        && hasSignificantConcentration(getComponentPpm(inlet, "H2S"));
+    boolean firstStageConverged = true;
+    GibbsReactor last;
+    if (!combined && hasSignificantConcentration(getComponentPpm(inlet, "oxygen"))) {
+      GibbsReactor first = createH2SReactor(normalized, no2ppm);
+      first.run();
+      firstStageConverged = first.hasConverged();
+      last = createSO2Reactor(first.getOutletStream());
+    } else {
+      last = createConfiguredReactor("Primary Reactor", normalized);
+      if (!combined) {
+        last.setComponentAsInert("SO2");
+      }
+    }
+    last.run();
+
+    SystemInterface outlet = last.getOutletStream().getThermoSystem().clone();
+    outlet.setTotalFlowRate(massRate, "kg/hr");
+    getOutletStream().setThermoSystem(outlet);
+    getOutletStream().run(id);
+    elementsBalanced = checkElements(last, inlet.getThermoSystem(), getOutletStream().getThermoSystem());
+    converged = firstStageConverged && last.hasConverged() && elementsBalanced;
+    if (!converged) {
+      logger.warn(
+          "GibbsReactorCO2 '{}' returned a diagnostic outlet. Stages converged={}, elements balanced={}, "
+              + "residuals (mol/s)={}",
+          getName(), firstStageConverged && last.hasConverged(), elementsBalanced, elementBalanceErrors);
+    }
   }
 
   /** {@inheritDoc} */
@@ -130,91 +235,42 @@ public class GibbsReactorCO2 extends TwoPortEquipment {
   }
 
   /**
-   * Computes the chemical equilibrium based on inlet composition.
+   * Audit actual stream inventories using the same atom counts as the solver.
    *
-   * <p>
-   * Note: Only bulk (homogeneous) phase reactions are considered. Surface reactions and heterogeneous catalysis are not
-   * modeled. Reactions are disabled if CO2 density is below {@value #MIN_CO2_DENSITY} kg/m³.
-   * </p>
-   *
-   * @param inlet the inlet stream
-   * @return the equilibrated thermo system, or null if calculation fails or reactions are skipped
+   * @param reactor last reactor with the initialized Gibbs database
+   * @param feed physical feed
+   * @param outlet published physical outlet
+   * @return whether every element satisfies the relative balance
    */
-  private SystemInterface computeEquilibrium(StreamInterface inlet) {
-    // Check CO2 density - skip reactions if below threshold
-    double co2Density = getCO2Density(inlet);
-    if (co2Density < MIN_CO2_DENSITY) {
-      logger.info(
-          "CO2 density ({} kg/m³) is below threshold ({} kg/m³). " + "Bulk phase reactions skipped for reactor '{}'.",
-          co2Density, MIN_CO2_DENSITY, getName());
-      return inlet.getThermoSystem().clone();
+  private boolean checkElements(GibbsReactor reactor, SystemInterface feed, SystemInterface outlet) {
+    String[] names = reactor.getElementNames();
+    double[] before = new double[names.length];
+    double[] after = new double[names.length];
+    reactor.calculateElementMoleBalance(feed, before, inventory(feed));
+    reactor.calculateElementMoleBalance(outlet, after, inventory(outlet));
+    Map<String, Double> residuals = new LinkedHashMap<>();
+    boolean balanced = true;
+    for (int i = 0; i < names.length; i++) {
+      double residual = after[i] - before[i];
+      residuals.put(names[i], residual);
+      balanced &= Double.isFinite(residual) && Math.abs(residual) <= ELEMENT_TOLERANCE * Math.abs(before[i]);
     }
+    elementBalanceErrors = residuals;
+    return balanced;
+  }
 
-    double no2ppm = getComponentPpm(inlet, "NO2");
-    double h2sppm = getComponentPpm(inlet, "H2S");
-    double oxyppm = getComponentPpm(inlet, "oxygen");
-
-    try {
-      if (hasSignificantConcentration(no2ppm) && hasSignificantConcentration(h2sppm)) {
-        return runSingleReactor(inlet);
-      } else if (hasSignificantConcentration(oxyppm)) {
-        return runTwoStageOxidation(inlet, no2ppm, h2sppm);
-      } else {
-        return runSingleReactorWithSO2Inert(inlet);
-      }
-    } catch (Exception e) {
-      logger.error("Equilibrium calculation failed for reactor '{}': {}", getName(), e.getMessage());
-      return null;
+  /**
+   * Collect bulk component rates in stream order.
+   *
+   * @param fluid actual process fluid
+   * @return component inventories in mol/s
+   */
+  private List<Double> inventory(SystemInterface fluid) {
+    List<Double> rates = new ArrayList<>(fluid.getNumberOfComponents());
+    for (int i = 0; i < fluid.getNumberOfComponents(); i++) {
+      rates.add(fluid.getComponent(i).getNumberOfmoles());
     }
-  }
-
-  /**
-   * Runs a single-stage reactor for systems with both NO2 and H2S.
-   *
-   * @param inlet the inlet stream
-   * @return the outlet thermo system
-   */
-  private SystemInterface runSingleReactor(StreamInterface inlet) {
-    GibbsReactor reactor = createConfiguredReactor("Primary Reactor", inlet);
-    reactor.run();
-    return reactor.getOutletStream().getThermoSystem();
-  }
-
-  /**
-   * Runs a single-stage reactor with SO2 set as inert.
-   *
-   * @param inlet the inlet stream
-   * @return the outlet thermo system
-   */
-  private SystemInterface runSingleReactorWithSO2Inert(StreamInterface inlet) {
-    GibbsReactor reactor = createConfiguredReactor("Primary Reactor", inlet);
-    reactor.setComponentAsInert("SO2");
-    reactor.run();
-    return reactor.getOutletStream().getThermoSystem();
-  }
-
-  /**
-   * Runs a two-stage oxidation sequence for systems containing oxygen.
-   *
-   * <p>
-   * Stage 1: H2S oxidation reactions Stage 2: SO2 processing based on remaining oxygen
-   * </p>
-   *
-   * @param inlet the inlet stream
-   * @param no2ppm NO2 concentration in ppm
-   * @param h2sppm H2S concentration in ppm (unused but kept for API consistency)
-   * @return the outlet thermo system
-   */
-  private SystemInterface runTwoStageOxidation(StreamInterface inlet, double no2ppm, double h2sppm) {
-    // Stage 1: H2S oxidation
-    GibbsReactor h2sReactor = createH2SReactor(inlet, no2ppm);
-    h2sReactor.run();
-
-    // Stage 2: SO2 processing
-    GibbsReactor so2Reactor = createSO2Reactor(h2sReactor.getOutletStream());
-    so2Reactor.run();
-
-    return so2Reactor.getOutletStream().getThermoSystem();
+    return rates;
   }
 
   /**
@@ -258,7 +314,7 @@ public class GibbsReactorCO2 extends TwoPortEquipment {
     // Configure based on remaining oxygen content
     double outletOxygenFraction = getComponentMoleFraction(h2sOutlet, "oxygen");
 
-    if (outletOxygenFraction > PPM_THRESHOLD) {
+    if (outletOxygenFraction > STAGE_TWO_OXYGEN_MOLE_FRACTION) {
       reactor.setComponentAsInert("SO2");
     } else {
       reactor.setComponentAsInert("oxygen");

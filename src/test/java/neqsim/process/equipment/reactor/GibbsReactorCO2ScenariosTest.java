@@ -76,7 +76,7 @@ public class GibbsReactorCO2ScenariosTest {
    */
   private SystemSrkEos createBaseSystem(double temperatureK, double pressureBara) {
     SystemSrkEos sys = new SystemSrkEos(temperatureK, pressureBara);
-    // CO2 must be 1e6 moles/sec in all cases
+    // Use a million-mole reference to specify the trace feeds before rescaling.
     sys.addComponent("CO2", 1e6, "mole/sec");
     // Initialize other common components to 0 explicitly
     String[] comps = new String[] {"hydrogen", "N2O3", "N2O", "nitrogen", "N2H4", "COS", "ammonia", "SO2", "SO3", "NO2",
@@ -260,6 +260,14 @@ public class GibbsReactorCO2ScenariosTest {
     SystemInterface outSys = runReactor(system);
     printComposition(outSys, label);
     assertSelectedPpm(outSys, names, expectedPpm, 2.0, label);
+    SystemInterface small = system.clone();
+    small.setTotalFlowRate(1.0, "mole/sec");
+    SystemInterface smallOutlet = runReactor(small);
+    assertSelectedPpm(smallOutlet, names, expectedPpm, 2.0, label + " at 1 mol/s");
+    for (String name : names) {
+      Assertions.assertEquals(outSys.getComponent(name).getz() * 1e6, smallOutlet.getComponent(name).getz() * 1e6, 0.01,
+          name + " ppm changed with flow in scenario " + label);
+    }
     return outSys;
   }
 
