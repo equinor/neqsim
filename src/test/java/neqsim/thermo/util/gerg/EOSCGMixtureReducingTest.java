@@ -80,4 +80,68 @@ class EOSCGMixtureReducingTest {
     IllegalStateException failure = assertThrows(IllegalStateException.class, () -> eos.getMolarDensity(phaseType));
     assertTrue(failure.getMessage().contains("ideal gas density returned"));
   }
+
+  @Test
+  void eoscgExtendsGergWithoutChangingGergConstantsOrSlotSizing() {
+    GERG2008 gerg = new GERG2008();
+    gerg.SetupGERG();
+    EOSCGModel eoscg = new EOSCGModel();
+    eoscg.SetupEOSCG();
+
+    assertEquals(21, gerg.NcGERG);
+    assertEquals(22, gerg.MaxFlds);
+    assertEquals(23, gerg.xold.length);
+    assertEquals(8.314472, gerg.RGERG, 0.0);
+
+    assertEquals(28, eoscg.NcGERG);
+    assertEquals(28, eoscg.MaxFlds);
+    assertEquals(29, eoscg.xold.length);
+    assertEquals(8.314462618, eoscg.RGERG, 0.0);
+  }
+
+  @Test
+  void repeatedSetupPreservesSo2IdealAndAddedPureFluidProperties() {
+    EOSCGModel first = new EOSCGModel();
+    first.SetupEOSCG();
+    EOSCGModel repeated = new EOSCGModel();
+    repeated.SetupEOSCG();
+    repeated.SetupEOSCG();
+
+    double[] so2 = new double[29];
+    so2[22] = 1.0;
+    doubleW[] a0First = {new doubleW(0.0), new doubleW(0.0), new doubleW(0.0)};
+    doubleW[] a0Repeated = {new doubleW(0.0), new doubleW(0.0), new doubleW(0.0)};
+    first.Alpha0EOSCG(450.0, 3.0, so2, a0First);
+    repeated.Alpha0EOSCG(450.0, 3.0, so2, a0Repeated);
+    for (int i = 0; i < 3; i++) {
+      assertEquals(a0First[i].val, a0Repeated[i].val, 0.0);
+    }
+
+    // Verify SO2 special ideal-gas term matches finite-difference tau derivative of a0[0].
+    double t = 450.0;
+    double dt = 1.0e-4;
+    doubleW[] a0Plus = {new doubleW(0.0), new doubleW(0.0), new doubleW(0.0)};
+    doubleW[] a0Minus = {new doubleW(0.0), new doubleW(0.0), new doubleW(0.0)};
+    first.Alpha0EOSCG(t + dt, 3.0, so2, a0Plus);
+    first.Alpha0EOSCG(t - dt, 3.0, so2, a0Minus);
+    double numericTauDerivative = -t * (a0Plus[0].val - a0Minus[0].val) / (2.0 * dt);
+    assertEquals(numericTauDerivative, a0First[1].val, 1.0e-7);
+
+    // Verify repeated setup preserves pressure for all added pure fluids (slots 22-28).
+    for (int slot = 22; slot <= 28; slot++) {
+      double[] pure = new double[29];
+      pure[slot] = 1.0;
+      doubleW pFirst = new doubleW(0.0);
+      doubleW zFirst = new doubleW(0.0);
+      doubleW pRepeated = new doubleW(0.0);
+      doubleW zRepeated = new doubleW(0.0);
+      double temperature = 1.1 * first.Tc[slot];
+      double density = 0.5 * first.Dc[slot];
+      first.PressureEOSCG(temperature, density, pure, pFirst, zFirst);
+      repeated.PressureEOSCG(temperature, density, pure, pRepeated, zRepeated);
+      assertTrue(Double.isFinite(pFirst.val) && pFirst.val > 0.0);
+      assertEquals(pFirst.val, pRepeated.val, 0.0);
+      assertEquals(zFirst.val, zRepeated.val, 0.0);
+    }
+  }
 }
