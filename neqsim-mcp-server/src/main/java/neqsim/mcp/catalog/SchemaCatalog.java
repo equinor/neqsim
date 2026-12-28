@@ -2231,9 +2231,10 @@ public final class SchemaCatalog {
     properties.put("xValues", numberArraySchema("X values of a single line (lineChart)"));
     properties.put("yValues", numberArraySchema("Y values of a single line (lineChart)"));
     properties.put("series", typedArraySchema("Several lines, each with name, x and y (lineChart)"));
-    properties.put("equipment", typedArraySchema("Units with name and type, in flow order (flowsheet)"));
+    properties.put("equipment",
+        typedArraySchema("Non-empty list of units with unique names and types in flow order (flowsheet)"));
     properties.put("connections", typedArraySchema(
-        "Lines with from, to and optional label. Without them, units are joined in order (flowsheet)"));
+        "Lines reference exact unit names in from/to and may include a label. Omit connections to join units in order (flowsheet)"));
     properties.put("headers", stringArraySchema("Column titles (propertyTable)"));
     properties.put("rows", untypedArraySchema("Rows, each a list with one value for each column (propertyTable)"));
     properties.put("caption", stringProp("Other name for title (propertyTable)"));
