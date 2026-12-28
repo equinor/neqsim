@@ -405,24 +405,6 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
   }
 
   /**
-   * Check whether the Newton direction and its directional derivative are ordinary numbers.
-   *
-   * @param slope directional derivative of the reduced Gibbs energy along the Newton direction
-   * @return true if neither the slope nor any component of the direction is NaN or infinite
-   */
-  private boolean isFiniteStep(double slope) {
-    if (!Double.isFinite(slope)) {
-      return false;
-    }
-    for (int i = 0; i < neq; i++) {
-      if (!Double.isFinite(dxVector.get(i, 0))) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  /**
    * Set compositions from trial u vector and compute fugacities only (init level 1). Used for line search Q evaluation
    * at trial points.
    *
@@ -548,13 +530,14 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
       slope += fvecVector.get(i, 0) * dxVector.get(i, 0);
     }
 
-    // Every bound check below compares numbers, and a comparison with NaN is false. A NaN step
-    // would therefore pass them all, enter the saved phase amounts and read as converged. The
+    // Every correction enters the dot product. Even zero times infinity is NaN, so a finite
+    // slope guarantees a finite direction without a second scan. A NaN step would
+    // pass the bound checks, enter the saved phase amounts and read as converged. The
     // saved amounts outlive this flash when the operation is reused, for example by a PH flash.
-    if (!useResidualFallback && !isFiniteStep(slope)) {
+    if (!useResidualFallback && !Double.isFinite(slope)) {
       lastStepNonFinite = true;
       lastStepDiscarded = true;
-      initWithLevel(1);
+      // No trial has changed the split since init() evaluated it at level 3.
       return 1.0;
     }
 
