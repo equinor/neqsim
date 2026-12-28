@@ -2322,7 +2322,12 @@ public class ProcessSystem extends SimulationBaseClass {
    * @return equipment that can be omitted for the rest of this invocation, compared by identity
    */
   private java.util.Set<ProcessEquipmentInterface> stationaryRecycleUnits(List<ProcessEquipmentInterface> section) {
-    if (!deferPostRecycleUnits || recycleController.isUseCoordinatedAcceleration()) {
+    // Compressor deferral finishes its units outside the pass loop and a product tolerance replaces the bulk recycle
+    // criteria. Neither has been qualified together with omitted loops. Registered controllers are not process units,
+    // so the equipment check below cannot see what they change.
+    if (!deferPostRecycleUnits || deferLoopCompressors || recycleController.isUseCoordinatedAcceleration()
+        || !recycleController.getToleranceProducts().isEmpty()
+        || (controllerDevices != null && !controllerDevices.isEmpty())) {
       return Collections.emptySet();
     }
     Map<ProcessEquipmentInterface, Integer> order = new IdentityHashMap<>();
@@ -2332,7 +2337,7 @@ public class ProcessSystem extends SimulationBaseClass {
       ProcessEquipmentInterface unit = section.get(i);
       if (unit instanceof Recycle) {
         Recycle recycle = (Recycle) unit;
-        if (unit.getClass() != Recycle.class || recycle.isAdaptiveAcceleration()
+        if (unit.getClass() != Recycle.class || recycle.isAdaptiveAcceleration() || recycle.isFlowAcceleration()
             || recycle.getAccelerationMethod() != neqsim.process.equipment.util.AccelerationMethod.DIRECT_SUBSTITUTION
             || (recycles > 0 && priority != recycle.getPriority())) {
           return Collections.emptySet();
@@ -2350,6 +2355,12 @@ public class ProcessSystem extends SimulationBaseClass {
     for (ProcessEquipmentInterface unit : unitOperations) {
       if ((unit.getClass() != Recycle.class && !STREAM_ONLY_EQUIPMENT.contains(unit.getClass()))
           || graph.getNode(unit) == null || ((ProcessEquipmentBaseClass) unit).isSetEnergyStream()) {
+        return Collections.emptySet();
+      }
+      // A stream that wraps another stream writes its flashed fluid back to it, and the graph has no edge for that.
+      // With a specification other than TP the write changes the wrapped stream after its loop was judged settled.
+      if (unit instanceof neqsim.process.equipment.stream.Stream && !unit.getInletStreams().isEmpty()
+          && !"TP".equals(unit.getSpecification())) {
         return Collections.emptySet();
       }
     }
@@ -2419,10 +2430,11 @@ public class ProcessSystem extends SimulationBaseClass {
     if (loop.size() == 1) {
       return tear == null;
     }
-    // The controller supplies an accepted seed only for a previously confirmed state. A current
-    // observation must also pass the configured convergence checks, even with stricter tolerances.
+    // The controller's accepted-state test also covers selected components and aqueous tracers, which can still move
+    // while the bulk residuals are zero. It scales with the configured tolerances, so the absolute floor is kept too:
+    // a loop is omitted only when another pass could not change it.
     final double floor = 1e-12;
-    return tear != null && tear.getIterations() > 1 && tear.solved() && Math.abs(tear.getErrorFlow()) <= floor
+    return tear != null && RecycleController.hasReusableAcceptedState(tear) && Math.abs(tear.getErrorFlow()) <= floor
         && Math.abs(tear.getErrorComposition()) <= floor && Math.abs(tear.getErrorTemperature()) <= floor
         && Math.abs(tear.getErrorPressure()) <= floor;
   }

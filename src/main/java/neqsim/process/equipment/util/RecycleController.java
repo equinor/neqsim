@@ -409,7 +409,7 @@ public class RecycleController implements Serializable {
    * @param recycle recycle to inspect before its iteration counter is reset
    * @return true when its accepted state is effectively unchanged
    */
-  private static boolean hasReusableAcceptedState(Recycle recycle) {
+  public static boolean hasReusableAcceptedState(Recycle recycle) {
     return recycle.getIterations() > 1 && recycle.solved()
         && recycle.getMaxNormalizedComponentError() <= ACCEPTED_STATE_TOLERANCE_FRACTION
         && recycle.getMaxNormalizedAqueousTracerError() <= ACCEPTED_STATE_TOLERANCE_FRACTION

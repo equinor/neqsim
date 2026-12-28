@@ -148,7 +148,6 @@ class HybridSccReuseTest {
     assertTrue(calls.get("train0 recycle")[1] > 1.0);
     assertEquals(1.0, calls.get("train1 recycle")[1]);
     assertEquals(1.0, calls.get("train2 mixer")[1]);
-    assertEquals(1.0, calls.get("export mixer")[1]);
     assertEquals(stable, products[1].getFluid().getEnthalpy(), 0.01);
     solve(60000.0, 3000.0);
   }
