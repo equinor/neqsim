@@ -102,6 +102,13 @@ public final class EngineeringDexpiRoundTripQualifier {
       if ((type.startsWith("Plant/ProcessEquipment.") || type.startsWith("Plant/Piping."))
           && !type.endsWith(".Nozzle")) {
         String tag = directDataValue(object, "TagName");
+        if (tag.isEmpty()) {
+          // DEXPI 2.0.1 piping components carry their tag as a component number, not as a TagName.
+          tag = directDataValue(object, "PipingComponentNumber");
+        }
+        if (tag.isEmpty() && type.endsWith(".SafetyValveOrFitting")) {
+          tag = directDataValue(object, "PositionNumber");
+        }
         if (!tag.isEmpty()) {
           result.equipmentTags.add(tag);
         }
