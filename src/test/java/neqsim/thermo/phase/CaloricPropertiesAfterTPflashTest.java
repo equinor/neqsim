@@ -108,4 +108,47 @@ public class CaloricPropertiesAfterTPflashTest {
     double cpAqueous = fluid.getPhase("aqueous").getCp("J/kgK");
     assertEquals(3800.0, cpAqueous, 400.0);
   }
+
+  /**
+   * Rescaling a tank-scale EOS fluid down to well scale and initializing only to level 1 leaves stale tank-scale
+   * {@code loc_AT} derivatives. {@link PhaseEos#getGibbsEnergy()} must still match the level-2 value rather than
+   * suffering catastrophic {@code H - T*S} cancellation, and a subsequent low-pressure multiphase flash must retain all
+   * three equilibrium phases.
+   */
+  @Test
+  void eosGibbsEnergyAtInit1IgnoresStaleMolarScaleTemperatureDerivatives() {
+    SystemInterface fluid = new SystemSrkEos(373.15, 250.0);
+    fluid.addComponent("methane", 30.0);
+    fluid.addComponent("propane", 5.0);
+    fluid.addComponent("n-heptane", 20.0);
+    fluid.addComponent("nC10", 40.0);
+    fluid.addComponent("water", 10.0);
+    fluid.setMixingRule("classic");
+    fluid.setMultiPhaseCheck(true);
+
+    // Initialize at reservoir-tank scale (~3.3e11 mol) so phase 0 caches tank-scale loc_AT.
+    fluid.setTotalFlowRate(3.0e10, "kg/sec");
+    fluid.init(0);
+    fluid.init(3);
+
+    // Rescale down by ~9 orders of magnitude to the exact rate that previously triggered 1e22 - 1e22 cancellation.
+    fluid.setTotalFlowRate(0x1.320f689c932fep5, "kg/sec");
+    fluid.setTemperature(288.15);
+    fluid.setPressure(1.01325);
+    fluid.init(0);
+    fluid.init(1);
+
+    double gibbsAtInit1 = fluid.getPhase(0).getGibbsEnergy();
+    assertEquals(1, fluid.getPhase(0).getInitType(), "getGibbsEnergy must not trigger lazy init(2)");
+
+    SystemInterface reference = fluid.clone();
+    reference.init(2);
+    double gibbsAtInit2 = reference.getPhase(0).getEnthalpy()
+        - reference.getPhase(0).getTemperature() * reference.getPhase(0).getEntropy();
+    assertEquals(gibbsAtInit2, gibbsAtInit1, 1.0e-9 * Math.abs(gibbsAtInit2),
+        "EOS Gibbs energy at init(1) must not be corrupted by stale tank-scale dFdT");
+
+    new ThermodynamicOperations(fluid).TPflash();
+    assertEquals(3, fluid.getNumberOfPhases(), "Low-pressure flash must keep gas, oil, and aqueous phases");
+  }
 }
