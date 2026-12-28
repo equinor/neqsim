@@ -115,6 +115,15 @@ public class Compressor extends TwoPortEquipment
     QUASI_STEADY
   }
 
+  /** Largest number of efficiency trials in one transient map-flow solution. */
+  private static final int MAX_TRANSIENT_EFFICIENCY_ITERATIONS = 30;
+  /** Accepted difference between trial and map efficiency (fraction) in the transient map-flow solution. */
+  private static final double TRANSIENT_EFFICIENCY_TOLERANCE = 1.0e-8;
+  /** Largest number of flow trials when one head is looked up on the map. */
+  private static final int MAX_MAP_FLOW_ITERATIONS = 200;
+  /** Accepted head difference in the chart's head unit when one head is looked up on the map. */
+  private static final double MAP_HEAD_TOLERANCE = 1.0e-7;
+
   /** Minimum total entropy residual accepted by compressor PS fallback calculations. */
   private static final double MIN_ENTROPY_FLASH_TOLERANCE = 1.0e-4;
 
@@ -201,6 +210,10 @@ public class Compressor extends TwoPortEquipment
   private static final int MAX_ANTI_SURGE_FLOW_ATTEMPTS = 32;
   /** Pressure target or result in the configured pressure unit. */
   public double pressure = 0.0;
+  /** Outlet pressure that was asked for, or null. A run with a map replaces {@link #pressure}, but never this value. */
+  private Double requestedOutletPressure = null;
+  /** Unit of {@link #requestedOutletPressure}. */
+  private String requestedOutletPressureUnit = "bara";
   /** Current compressor speed in rpm. */
   private double speed = 3000;
   /** False for an explicit or controlled speed and conservatively for older serialized units. */
@@ -749,7 +762,7 @@ public class Compressor extends TwoPortEquipment
   /** {@inheritDoc} */
   @Override
   public void setOutletPressure(double pressure) {
-    this.pressure = pressure;
+    setOutletPressure(pressure, pressureUnit);
   }
 
   /**
@@ -760,8 +773,54 @@ public class Compressor extends TwoPortEquipment
    */
   @Override
   public void setOutletPressure(double pressure, String unit) {
-    this.pressure = pressure;
-    this.pressureUnit = unit;
+    storeCalculatedOutletPressure(pressure, unit);
+    requestedOutletPressure = pressure;
+    requestedOutletPressureUnit = unit;
+  }
+
+  /**
+   * Stores an outlet pressure that this compressor has calculated, without changing the pressure that was asked for.
+   *
+   * @param calculatedPressure calculated outlet pressure
+   * @param unit unit of the calculated pressure
+   */
+  private void storeCalculatedOutletPressure(double calculatedPressure, String unit) {
+    pressure = calculatedPressure;
+    pressureUnit = unit;
+  }
+
+  /**
+   * Gets the outlet pressure that was last set with {@link #setOutletPressure(double, String)}.
+   *
+   * <p>
+   * With a map and a fixed speed the discharge pressure is a result, and {@link #getOutletPressure()} returns that
+   * result after a run. This method still returns the pressure that was asked for, so the two can be compared.
+   * </p>
+   *
+   * @param unit pressure unit of the returned value
+   * @return requested outlet pressure, or NaN when none was set
+   */
+  public double getRequestedOutletPressure(String unit) {
+    if (requestedOutletPressure == null) {
+      return Double.NaN;
+    }
+    return new neqsim.util.unit.PressureUnit(requestedOutletPressure, requestedOutletPressureUnit).getValue(unit);
+  }
+
+  /**
+   * Checks whether the map decides the outlet pressure, so that a pressure set by the user is not used.
+   *
+   * <p>
+   * This is the case with an active map and a fixed speed: flow and speed give the head, and the head gives the
+   * pressure. It is false when the speed is solved for the pressure, and when the user chose compression ratio, power
+   * or outlet temperature as the specification instead of a pressure.
+   * </p>
+   *
+   * @return true if a requested outlet pressure is ignored in favour of the map
+   */
+  public boolean isOutletPressureSetByMap() {
+    return compressorChart != null && compressorChart.isUseCompressorChart() && !solveSpeed && !useCompressionRatio
+        && !useOutTemperature && !calcPressureOut && !powerSet && !isSetEnergyStream();
   }
 
   /** {@inheritDoc} */
@@ -1766,7 +1825,7 @@ public class Compressor extends TwoPortEquipment
         if (isSetMaxOutletPressure && outpres > maxOutletPressure) {
           outpres = maxOutletPressure;
         }
-        setOutletPressure(outpres);
+        storeCalculatedOutletPressure(outpres, pressureUnit);
       }
       if (isCalcPressureOut()) {
         thermoSystem.getFlowRate("m3/hr");
@@ -1793,8 +1852,8 @@ public class Compressor extends TwoPortEquipment
                 + (n / (n - 1.0) * z_inlet * ThermodynamicConstantsInterface.R * (temperature_inlet) / MW))
                 / (n / (n - 1.0) * z_inlet * ThermodynamicConstantsInterface.R * (temperature_inlet) / MW),
             n / (n - 1.0));
-        setOutletPressure(chartPressureForHead(polytropicFluidHead, efficiency, pressureRatio * getInletPressure()),
-            "bara");
+        storeCalculatedOutletPressure(
+            chartPressureForHead(polytropicFluidHead, efficiency, pressureRatio * getInletPressure()), "bara");
       }
       if (useOutTemperature) {
         if (usePolytropicCalc && isPtcPolytropicMethod(polytropicMethod)) {
@@ -2244,7 +2303,7 @@ public class Compressor extends TwoPortEquipment
                 && pressure - presinn > 1.0e-7 * presinn && Math.abs(
                     targetPressureHead.applyAsDouble(getPolytropicEfficiency()) - polytropicFluidHead) <= headTolerance;
             if (!targetMatchesHead) {
-              setOutletPressure(chartPressureForHead(polytropicFluidHead, polytropEff / 100.0,
+              storeCalculatedOutletPressure(chartPressureForHead(polytropicFluidHead, polytropEff / 100.0,
                   thermoSystem.getPressure() * pressureRatio), "bara");
             }
           } while (inSurge);
@@ -3071,64 +3130,264 @@ public class Compressor extends TwoPortEquipment
       // An earlier step without flow may have marked the machine as stopped
       isActive(true);
 
-      inStream.getThermoSystem().init(3);
-      outStream.getThermoSystem().init(3);
-      double head = (outStream.getThermoSystem().getEnthalpy("kJ/kg")
-          - inStream.getThermoSystem().getEnthalpy("kJ/kg"));
-
-      // Use state memory for better initial guess - improves reversibility
-      double guessFlow;
-      if (previousActualFlow > 0.0) {
-        // Use previous converged solution as initial guess
-        guessFlow = previousActualFlow;
-      } else {
-        // Fallback to current stream flow
-        guessFlow = inStream.getFluid().getFlowRate("m3/hr");
-      }
-
       if (!getCompressorChart().isUseCompressorChart() && getCompressorChart().getSpeeds() == null) {
         throw new IllegalStateException("Compressor '" + getName()
             + "' requires a speed map for MAP_FLOW_SOLVER. Supply compressorChart curves or select transientCalculationMode QUASI_STEADY.");
       }
-      if (!Double.isFinite(head) || head <= 0.0 || !Double.isFinite(getSpeed()) || getSpeed() <= 0.0) {
+      if (!Double.isFinite(getSpeed()) || getSpeed() <= 0.0) {
         throw new IllegalStateException(
             "Compressor '" + getName() + "' MAP_FLOW_SOLVER requires positive finite specific work and speed.");
       }
-      boolean headInMeters = "meter".equals(compressorChart.getHeadUnit());
-      double chartWork = headInMeters ? head * 1000.0 / 9.81 : head;
-      double actualFlowRateNew = compressorChart.getFlow(chartWork, getSpeed(), guessFlow);
-      double efficiency = checkedTransientEfficiency(actualFlowRateNew, chartWork);
-
-      // Store state for next iteration
-      previousActualFlow = actualFlowRateNew;
-      previousPolyHead = head;
-
-      inStream.setFlowRate(actualFlowRateNew, "Am3/hr");
-
-      inStream.getThermoSystem().init(3);
-      inStream.getThermoSystem().initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
-      inStream.run(id);
-      inStream.getThermoSystem().init(3);
-
-      outStream.setFlowRate(inStream.getFlowRate("kg/hr"), "kg/hr");
-      outStream.run();
-      outStream.getThermoSystem().init(3);
-
-      inletEnthalpy = inStream.getFluid().getEnthalpy();
-      thermoSystem = outStream.getThermoSystem().clone();
-      thermoSystem.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
-
-      storePolytropicEfficiency(efficiency);
-      polytropicFluidHead = head * efficiency;
-      polytropicHeadMeter = polytropicFluidHead * 1000.0 / 9.81;
-      polytropicHead = headInMeters ? polytropicHeadMeter : polytropicFluidHead;
-      dH = polytropicFluidHead * 1000.0 * thermoSystem.getMolarMass() / getPolytropicEfficiency()
-          * inStream.getThermoSystem().getTotalNumberOfMoles();
+      solveMapFlowAtDischargePressure(id);
       setCalculationIdentifier(id);
       if (!alreadyEvaluatedForStep) {
         increaseTime(dt);
       }
     }
+  }
+
+  /**
+   * Finds the flow that the map delivers between the present suction state and discharge pressure, and writes the
+   * matching outlet state.
+   *
+   * <p>
+   * The downstream inventory owns the discharge pressure; the discharge temperature is a result. For a trial efficiency
+   * the selected steady-state head relation gives the head needed to reach that pressure, and the map gives the flow at
+   * that head. The solution is the efficiency that the map also returns at that flow. The outlet then follows from a
+   * pressure-enthalpy flash with the shaft work added to the suction enthalpy. The old outlet temperature is only used
+   * as the first guess in the flash, so it cannot influence the result. Both streams are written after every check has
+   * passed, so a rejected step leaves streams, power and time as they were.
+   *
+   * @param id calculation identifier
+   * @throws IllegalStateException if the map has no accepted flow at the discharge pressure
+   */
+  private void solveMapFlowAtDischargePressure(UUID id) {
+    SystemInterface previousThermoSystem = thermoSystem;
+    double previousInletEnthalpy = inletEnthalpy;
+    boolean accepted = false;
+    try {
+      double dischargePressure = outStream.getThermoSystem().getPressure("bara");
+      thermoSystem = inStream.getThermoSystem().clone();
+      thermoSystem.init(2);
+      thermoSystem.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
+      double[] inlet = selectedModelInletProperties();
+      inletEnthalpy = inlet[0];
+      // The map reads the volume flow of the selected property model, the stream that of the cubic equation of state.
+      double volumeRatio = inlet[3] / thermoSystem.getZ();
+      DoubleUnaryOperator requiredHead = createTargetHeadFunction(dischargePressure, inlet[1], inlet[2]);
+      if (requiredHead == null) {
+        double pressureInUnit = new neqsim.util.unit.PressureUnit(dischargePressure, "bara").getValue(pressureUnit);
+        requiredHead = trialEfficiency -> idealInletPolytropicHead(pressureInUnit, trialEfficiency);
+      }
+
+      double guessFlow = previousActualFlow > 0.0 ? previousActualFlow
+          : thermoSystem.getFlowRate("m3/hr") * volumeRatio;
+      double mapFlow = solveMapFlow(requiredHead, guessFlow);
+      double efficiency = compressorChart.getPolytropicEfficiency(mapFlow, getSpeed()) / 100.0;
+      boolean headInMeters = "meter".equals(compressorChart.getHeadUnit());
+      double chartHead = compressorChart.getPolytropicHead(mapFlow, getSpeed());
+      double fluidHead = headInMeters ? chartHead * 9.81 / 1000.0 : chartHead;
+      double specificWork = fluidHead / efficiency;
+
+      double suctionFlow = mapFlow / volumeRatio;
+      double flowChange = suctionFlow / thermoSystem.getFlowRate("m3/hr");
+      SystemInterface outlet = flashTransientOutlet(suctionFlow, dischargePressure, specificWork);
+
+      inStream.setFlowRate(suctionFlow, "Am3/hr");
+      inStream.run(id);
+      inStream.getThermoSystem().init(3);
+      inStream.getThermoSystem().initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
+      outStream.setThermoSystem(outlet);
+      outStream.setCalculationIdentifier(id);
+      thermoSystem = outlet.clone();
+      // Total enthalpy grows with the flow, and getPower() subtracts it from the outlet enthalpy.
+      inletEnthalpy *= flowChange;
+      accepted = true;
+
+      previousActualFlow = mapFlow;
+      previousPolyHead = specificWork;
+      storePolytropicEfficiency(efficiency);
+      polytropicFluidHead = fluidHead;
+      polytropicHeadMeter = fluidHead * 1000.0 / 9.81;
+      polytropicHead = chartHead;
+      actualCompressionRatio = dischargePressure / inStream.getThermoSystem().getPressure("bara");
+      dH = specificWork * 1000.0 * outlet.getFlowRate("kg/sec");
+    } finally {
+      if (!accepted) {
+        thermoSystem = previousThermoSystem;
+        inletEnthalpy = previousInletEnthalpy;
+      }
+    }
+  }
+
+  /**
+   * Solves the map flow for a head requirement that depends weakly on efficiency.
+   *
+   * <p>
+   * The inner step reads the flow at a fixed head from the map, which costs only map lookups. The outer step then
+   * updates the head with the map efficiency at that flow. Head for a given pressure ratio changes much less than
+   * efficiency, so the outer substitution contracts quickly: one evaluation of the head relation when the operating
+   * point stands still, and a few when it moves.
+   *
+   * @param requiredHead head in kJ/kg needed to reach the discharge pressure, as a function of fractional efficiency
+   * @param guessFlow first flow estimate in m3/h
+   * @return accepted flow in m3/h at the map's inlet conditions
+   * @throws IllegalStateException if no in-range converged flow exists
+   */
+  private double solveMapFlow(DoubleUnaryOperator requiredHead, double guessFlow) {
+    boolean headInMeters = "meter".equals(compressorChart.getHeadUnit());
+    double trial = polytropicEfficiency > 0.0 && polytropicEfficiency <= 1.0 ? polytropicEfficiency : 0.75;
+    double flow = guessFlow;
+    double change = Double.NaN;
+    for (int iteration = 0; iteration < MAX_TRANSIENT_EFFICIENCY_ITERATIONS; iteration++) {
+      double head = requiredHead.applyAsDouble(trial);
+      if (!Double.isFinite(head) || head <= 0.0) {
+        throw new IllegalStateException("Compressor '" + getName()
+            + "' MAP_FLOW_SOLVER requires positive finite specific work and speed. The head was " + head
+            + " kJ/kg from " + inStream.getThermoSystem().getPressure("bara") + " to "
+            + outStream.getThermoSystem().getPressure("bara") + " bara.");
+      }
+      double chartHead = headInMeters ? head * 1000.0 / 9.81 : head;
+      flow = findMapFlowForHead(chartHead, flow);
+      double mapEfficiency = compressorChart.getPolytropicEfficiency(flow, getSpeed()) / 100.0;
+      checkedTransientEfficiency(flow, chartHead / mapEfficiency);
+      change = mapEfficiency - trial;
+      if (Math.abs(change) <= TRANSIENT_EFFICIENCY_TOLERANCE) {
+        return flow;
+      }
+      trial = mapEfficiency;
+    }
+    throw new IllegalStateException("Compressor '" + getName() + "' MAP_FLOW_SOLVER at " + getSpeed()
+        + " rpm did not converge on the map efficiency; last change " + change);
+  }
+
+  /**
+   * Finds the flow on the falling (stable) branch of the speed curve where the map gives the requested head.
+   *
+   * <p>
+   * Newton steps with a local slope are limited to 20 percent of the flow and kept inside the bracket found so far. On
+   * the rising branch left of the head maximum the search moves right, because a compressor is not stable there. The
+   * search stops as soon as the root is known to lie outside the digitized curve.
+   *
+   * @param targetHead requested head in the chart's head unit
+   * @param guessFlow first flow estimate in m3/h
+   * @return flow in m3/h
+   * @throws IllegalStateException if the curve does not give this head inside its digitized flow range
+   */
+  private double findMapFlowForHead(double targetHead, double guessFlow) {
+    double flow = guessFlow > 0.0 && Double.isFinite(guessFlow) ? guessFlow : 1000.0;
+    double lower = 0.0;
+    double upper = Double.POSITIVE_INFINITY;
+    String context = "Compressor '" + getName() + "' MAP_FLOW_SOLVER at " + getSpeed() + " rpm: ";
+    for (int iteration = 0; iteration < MAX_MAP_FLOW_ITERATIONS; iteration++) {
+      double head = compressorChart.getPolytropicHead(flow, getSpeed());
+      double step = 1.0e-4 * flow;
+      double slope = (compressorChart.getPolytropicHead(flow + step, getSpeed()) - head) / step;
+      if (!Double.isFinite(head) || !Double.isFinite(slope)) {
+        throw new IllegalStateException(context + "invalid map head " + head + " at " + flow + " m3/h");
+      }
+      double residual = head - targetHead;
+      if (Math.abs(residual) <= MAP_HEAD_TOLERANCE) {
+        return flow;
+      }
+      double next;
+      if (slope < 0.0) {
+        String status = compressorChart.getFlowRangeStatus(flow, getSpeed());
+        boolean belowRange = "EXTRAPOLATED_LOW_FLOW".equals(status) && residual < 0.0;
+        boolean aboveRange = "EXTRAPOLATED_HIGH_FLOW".equals(status) && residual > 0.0;
+        if (belowRange || aboveRange) {
+          throw new IllegalStateException(
+              context + status + " outside the digitized flow range. The discharge pressure "
+                  + outStream.getThermoSystem().getPressure("bara") + " bara needs a head of " + targetHead + " "
+                  + compressorChart.getHeadUnit() + "; the map gives " + head + " at " + flow + " m3/h.");
+        }
+        if (residual > 0.0) {
+          lower = Math.max(lower, flow);
+        } else {
+          upper = Math.min(upper, flow);
+        }
+        next = flow - Math.max(-0.2 * flow, Math.min(0.2 * flow, residual / slope));
+      } else {
+        lower = Math.max(lower, flow);
+        next = 1.1 * flow;
+      }
+      if (next <= lower || next >= upper) {
+        next = Double.isInfinite(upper) ? 1.1 * flow : 0.5 * (lower + upper);
+      }
+      if (!Double.isInfinite(upper) && upper - lower <= 1.0e-13 * upper) {
+        break;
+      }
+      flow = next;
+    }
+    throw new IllegalStateException(
+        context + "the map gives no stable flow at a head of " + targetHead + " " + compressorChart.getHeadUnit()
+            + ", which the discharge pressure " + outStream.getThermoSystem().getPressure("bara") + " bara needs");
+  }
+
+  /**
+   * Flashes the discharge state from the suction fluid held in {@code thermoSystem}.
+   *
+   * @param inletFlow suction flow in m3/h on the stream's own volume basis
+   * @param dischargePressure discharge pressure in bara
+   * @param specificWork shaft work in kJ/kg
+   * @return initialized outlet fluid with the inlet composition and the new flow
+   */
+  private SystemInterface flashTransientOutlet(double inletFlow, double dischargePressure, double specificWork) {
+    double flowRatio = inletFlow / thermoSystem.getFlowRate("m3/hr");
+    double massFlow = thermoSystem.getFlowRate("kg/sec") * flowRatio;
+    double outletEnthalpy = inletEnthalpy * flowRatio + specificWork * 1000.0 * massFlow;
+    boolean singlePhaseInlet = thermoSystem.getNumberOfPhases() == 1;
+    SystemInterface outlet = thermoSystem.clone();
+    boolean multiPhaseCheck = outlet.doMultiPhaseCheck();
+    if (singlePhaseInlet) {
+      // As in run(): heating a single-phase gas by compression cannot form another phase.
+      outlet.setMultiPhaseCheck(false);
+    }
+    outlet.setTotalFlowRate(massFlow, "kg/sec");
+    outlet.setPressure(dischargePressure, "bara");
+    outlet.setTemperature(outStream.getThermoSystem().getTemperature());
+
+    // The PH helper retries on the compressor's own fluid, so make the outlet current while it runs.
+    SystemInterface suction = thermoSystem;
+    thermoSystem = outlet;
+    try {
+      ThermodynamicOperations operations = new ThermodynamicOperations(outlet);
+      runPHflashWithNaNRetry(operations, outletEnthalpy);
+      if (singlePhaseInlet && useGERG2008) {
+        operations.PHflashGERG2008(outletEnthalpy);
+      } else if (singlePhaseInlet && useLeachman) {
+        operations.PHflashLeachman(outletEnthalpy);
+      } else if (singlePhaseInlet && useVega) {
+        operations.PHflashVega(outletEnthalpy);
+      }
+    } finally {
+      thermoSystem = suction;
+    }
+    outlet.setMultiPhaseCheck(multiPhaseCheck);
+    outlet.init(3);
+    outlet.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
+    return outlet;
+  }
+
+  /**
+   * Reads the suction enthalpy, entropy, density and compressibility factor from the property model selected for this
+   * compressor.
+   *
+   * @return total enthalpy in J, total entropy in J/K, density in kg/m3 and compressibility factor
+   */
+  private double[] selectedModelInletProperties() {
+    if (thermoSystem.getNumberOfPhases() == 1 && (useGERG2008 || useLeachman || useVega)) {
+      neqsim.thermo.phase.PhaseInterface phase = thermoSystem.getPhase(0);
+      double[] properties = useGERG2008 ? phase.getProperties_GERG2008()
+          : useLeachman ? phase.getProperties_Leachman() : phase.getProperties_Vega();
+      double density = useGERG2008 ? phase.getDensity_GERG2008()
+          : useLeachman ? phase.getDensity_Leachman() : phase.getDensity_Vega();
+      double moles = phase.getNumberOfMolesInPhase();
+      return new double[] {properties[7] * moles, properties[8] * moles, density, properties[1]};
+    }
+    // run() uses the same density call, so both calculations give the same head for the same suction state.
+    return new double[] {thermoSystem.getEnthalpy(), thermoSystem.getEntropy(), thermoSystem.getDensity(),
+        thermoSystem.getZ()};
   }
 
   /**

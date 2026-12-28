@@ -9,6 +9,7 @@ import java.io.IOException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.NeqSimTest;
+import neqsim.process.equipment.pump.Pump;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
@@ -181,5 +182,63 @@ public class DexpiSimulationBuilderTest extends NeqSimTest {
     assertNotNull(builder);
     ProcessSystem process = builder.build();
     assertNotNull(process);
+  }
+
+  /**
+   * Writes a two-item plant where a separator feeds an item of the given class.
+   *
+   * @param componentClass DEXPI component class of the downstream item
+   * @return the temp file
+   * @throws IOException if file creation fails
+   */
+  private File writeSeparatorFeedingXml(String componentClass) throws IOException {
+    String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + "<PlantModel>\n" + "  <Equipment ID=\"E-1\" "
+        + "ComponentClass=\"Separator\" TagName=\"V-100\">\n" + "    <Nozzle ID=\"N-1\"/>\n"
+        + "    <Nozzle ID=\"N-2\"/>\n" + "  </Equipment>\n" + "  <Equipment ID=\"E-2\" ComponentClass=\""
+        + componentClass + "\" TagName=\"P-200\">\n" + "    <Nozzle ID=\"N-3\"/>\n" + "    <Nozzle ID=\"N-4\"/>\n"
+        + "  </Equipment>\n" + "  <PipingNetworkSystem>\n" + "    <PipingNetworkSegment ID=\"PNS-1\">\n"
+        + "      <Connection FromID=\"N-2\" ToID=\"N-3\"/>\n" + "    </PipingNetworkSegment>\n"
+        + "  </PipingNetworkSystem>\n" + "</PlantModel>";
+    File file = new File(tempDir, componentClass + ".xml");
+    FileWriter writer = new FileWriter(file);
+    try {
+      writer.write(xml);
+    } finally {
+      writer.close();
+    }
+    return file;
+  }
+
+  /**
+   * The generic DEXPI class Pump is built as a pump.
+   *
+   * @throws Exception if build fails
+   */
+  @Test
+  public void testGenericPumpClassIsBuilt() throws Exception {
+    ProcessSystem process = new DexpiSimulationBuilder(writeSeparatorFeedingXml("Pump")).setAutoInstrument(false)
+        .build();
+
+    assertTrue(process.getUnit("E-2") instanceof Pump);
+  }
+
+  /**
+   * Equipment without a NeqSim mapping is reported, not dropped silently.
+   *
+   * @throws Exception if build fails
+   */
+  @Test
+  public void testUnsupportedEquipmentIsReported() throws Exception {
+    DexpiSimulationBuilder builder = new DexpiSimulationBuilder(writeSeparatorFeedingXml("CustomEquipment"))
+        .setAutoInstrument(false);
+    builder.build();
+
+    boolean reported = false;
+    for (DexpiSimulationBuilder.BuildDiagnostic diagnostic : builder.getDiagnostics()) {
+      reported |= "DEXPI_BUILD_EQUIPMENT_UNSUPPORTED".equals(diagnostic.getCode())
+          && "E-2".equals(diagnostic.getElementId())
+          && diagnostic.getSeverity() == DexpiSimulationBuilder.BuildDiagnostic.Severity.WARNING;
+    }
+    assertTrue(reported);
   }
 }

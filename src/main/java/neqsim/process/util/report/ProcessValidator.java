@@ -88,6 +88,8 @@ public class ProcessValidator implements Serializable {
   public static final String COMPRESSOR_DISCHARGE_TEMPERATURE = "COMPRESSOR_DISCHARGE_TEMPERATURE";
   /** Code for a compressor outside its map. */
   public static final String COMPRESSOR_OUTSIDE_MAP = "COMPRESSOR_OUTSIDE_MAP";
+  /** Code for a compressor with a map and a fixed speed that does not deliver the outlet pressure that was set. */
+  public static final String COMPRESSOR_PRESSURE_NOT_MET = "COMPRESSOR_PRESSURE_NOT_MET";
   /** Code for a small distance to surge. */
   public static final String COMPRESSOR_NEAR_SURGE = "COMPRESSOR_NEAR_SURGE";
   /** Code for a cooler that heats. */
@@ -99,6 +101,8 @@ public class ProcessValidator implements Serializable {
   /** Screening reference only. No utility or equipment limit is assigned. */
   private static final double DEFAULT_COOLING_SUPPLY_K = 293.15;
   private static final double CRITICAL_MARGIN_K = 5.0;
+  /** Code for a basic IEC gas valve using the inherited terminal pressure ratio. */
+  public static final String VALVE_XT_DEFAULT = "VALVE_XT_DEFAULT";
   /** Code for a heater that cools. */
   public static final String HEATER_COOLS = "HEATER_COOLS";
   /** Code for gas in the inlet of a pump. */
@@ -113,6 +117,8 @@ public class ProcessValidator implements Serializable {
   public static final String EMPTY_FEED = "EMPTY_FEED";
   /** Mass fraction of the wrong phase that gives a warning. */
   private static final double SECOND_PHASE_WARNING = 0.001;
+  /** Accepted difference between requested and delivered compressor pressure, as a fraction of the requested value. */
+  private static final double PRESSURE_REQUEST_TOLERANCE = 0.005;
   /** Mass fraction of liquid at a compressor inlet that gives an error. */
   private static final double LIQUID_ERROR = 0.05;
   /** Discharge temperature that gives a warning in Celsius. */
@@ -409,6 +415,12 @@ public class ProcessValidator implements Serializable {
             String.format(Locale.ROOT, "Pump %s gets %.2f mass%% gas at the inlet", unit.getName(), 100.0 * gas), gas,
             PUMP_GAS_INLET));
       }
+    } else if (unit instanceof ThrottlingValve) {
+      Map<String, Object> basis = ((ThrottlingValve) unit).getMechanicalDesign().getCurrentIecGasSizingBasis();
+      if (basis.containsKey("xTWarning")) {
+        found.add(new ValidationIssue(Severity.WARNING, unit.getName(), unit.getName() + ": " + basis.get("xTWarning"),
+            ((Number) basis.get("xT")).doubleValue(), VALVE_XT_DEFAULT));
+      }
     } else if (unit instanceof Cooler || unit.getClass() == Heater.class) {
       double duty = ((Heater) unit).getDuty() / 1000.0;
       double change = hasFluid(((Heater) unit).getInletStream())
@@ -530,7 +542,7 @@ public class ProcessValidator implements Serializable {
   }
 
   /**
-   * Checks inlet phase, pressure rise and discharge temperature of a compressor.
+   * Checks inlet phase, pressure rise, requested pressure and discharge temperature of a compressor.
    *
    * @param compressor solved compressor
    * @param found list to extend
@@ -555,12 +567,42 @@ public class ProcessValidator implements Serializable {
               inlet.getPressure("bara"), outlet.getPressure("bara")),
           rise, COMPRESSOR_PRESSURE_DROP));
     }
+    checkRequestedPressure(compressor, found);
     double temperature = outlet.getTemperature("C");
     if (temperature > HIGH_DISCHARGE_TEMPERATURE_C) {
       found.add(new ValidationIssue(Severity.WARNING, name,
           String.format(Locale.ROOT, "Compressor %s has a discharge temperature of %.1f C, above %.0f C", name,
               temperature, HIGH_DISCHARGE_TEMPERATURE_C),
           temperature, COMPRESSOR_DISCHARGE_TEMPERATURE));
+    }
+  }
+
+  /**
+   * Finds a requested outlet pressure that the compressor did not deliver.
+   *
+   * <p>
+   * Flow and speed fix the head of a compressor with a map, so an outlet pressure that is also set has no effect. The
+   * tolerance accepts a speed that was rounded after a speed solve.
+   * </p>
+   *
+   * @param compressor solved compressor
+   * @param found list to extend
+   */
+  private static void checkRequestedPressure(Compressor compressor, List<ValidationIssue> found) {
+    if (!compressor.isOutletPressureSetByMap()) {
+      return;
+    }
+    double requested = compressor.getRequestedOutletPressure("bara");
+    double delivered = compressor.getOutletStream().getPressure("bara");
+    double miss = delivered - requested;
+    // The comparison is false for NaN, which means that no pressure was requested.
+    if (Math.abs(miss) > PRESSURE_REQUEST_TOLERANCE * Math.abs(requested)) {
+      found.add(new ValidationIssue(Severity.WARNING, compressor.getName(),
+          String.format(Locale.ROOT,
+              "Compressor %s delivers %.3f bara, not the requested %.3f bara. At the fixed speed of %.0f rpm the map "
+                  + "sets the pressure",
+              compressor.getName(), delivered, requested, compressor.getSpeed()),
+          miss, COMPRESSOR_PRESSURE_NOT_MET));
     }
   }
 

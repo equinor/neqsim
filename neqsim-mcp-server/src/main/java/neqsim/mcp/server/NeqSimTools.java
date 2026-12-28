@@ -1094,8 +1094,9 @@ public class NeqSimTools {
       + "differentialLiberation, saturationPressure, saturationTemperature, "
       + "separatorTest, swellingTest, GOR (gas-oil ratio), and viscosity measurements. "
       + "Requires fluid composition, experiment type, and conditions.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Run PVT", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
-  public String runPVT(@ToolArg(description = "JSON specification with: 'components' (composition map), "
-      + "'model' (SRK/PR/CPA), 'temperature_C' and 'pressure_bara' for the reservoir "
+  public String runPVT(@ToolArg(description = "JSON specification with 'components' (composition map) "
+      + "or 'e300' (inline deck from characterizeFluid, with no components, model or mixingRule overrides), "
+      + "optional 'model' (SRK/PR/CPA) for a component map, 'temperature_C' and 'pressure_bara' for the reservoir "
       + "conditions, 'experiment' (CME, CVD, differentialLiberation, saturationPressure, "
       + "saturationTemperature, separatorTest, swellingTest, GOR, viscosity), and "
       + "'experimentConfig' with experiment-specific parameters like 'pressures_bara' "

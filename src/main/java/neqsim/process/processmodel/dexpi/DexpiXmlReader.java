@@ -398,6 +398,7 @@ public final class DexpiXmlReader {
       equipmentMap.put("ShellAndTubeHeatExchanger", EquipmentEnum.HeatExchanger);
       equipmentMap.put("TubularHeatExchanger", EquipmentEnum.HeatExchanger);
       equipmentMap.put("AirCooledHeatExchanger", EquipmentEnum.HeatExchanger);
+      equipmentMap.put("Pump", EquipmentEnum.Pump);
       equipmentMap.put("CentrifugalPump", EquipmentEnum.Pump);
       equipmentMap.put("ReciprocatingPump", EquipmentEnum.Pump);
       equipmentMap.put("CentrifugalCompressor", EquipmentEnum.Compressor);

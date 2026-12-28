@@ -309,6 +309,10 @@ tank.setCalculateSteadyState(false);
 tank.runTransient(dt, id);
 ```
 
+This tank is a closed vessel. For an atmospheric storage tank, where the level is
+the result, call `setVentPressure` and `setInitialLiquidLevel` before the first
+`run()`. See [Storage tanks](../process/equipment/tanks).
+
 ### Compressors
 
 ```java

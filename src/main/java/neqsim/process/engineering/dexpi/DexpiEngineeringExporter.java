@@ -210,7 +210,7 @@ public final class DexpiEngineeringExporter {
     }
     neqsim.process.processmodel.dexpi.Dexpi201XmlWriter.writeAndAssess(project.getEngineeringProcessSystem(),
         file.toFile(),
-        Dexpi20PlantExportOptions.builder(metadata).specification201(true).sizing(sizing)
+        Dexpi20PlantExportOptions.builder(metadata).specification201(true).sizing(sizing).instrumentation(false)
             .boundaryConnectionMode(Dexpi20PlantExportOptions.BoundaryConnectionMode.EXPLICIT_OFF_PAGE_CONNECTORS)
             .build());
     Dexpi20EngineeringMaterializer.materialize(project, file, includeRequirementProposals);
@@ -255,7 +255,7 @@ public final class DexpiEngineeringExporter {
     Files.createDirectories(datasets);
 
     Path dexpi20File = outputDirectory.resolve("plant.dexpi.xml");
-    Dexpi20XmlWriter.write(project.getEngineeringProcessSystem(), dexpi20File.toFile());
+    Dexpi20XmlWriter.writeWithoutInstrumentation(project.getEngineeringProcessSystem(), dexpi20File.toFile());
     Dexpi20EngineeringMaterializer.materialize(project, dexpi20File);
 
     Path dexpiFile = outputDirectory.resolve("plant-proteus.xml");

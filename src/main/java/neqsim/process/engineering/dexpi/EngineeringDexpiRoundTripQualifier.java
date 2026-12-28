@@ -35,7 +35,10 @@ public final class EngineeringDexpiRoundTripQualifier {
     Set<String> expectedEquipment = new LinkedHashSet<String>();
     Map<String, Integer> expectedSemantics = new LinkedHashMap<String, Integer>();
     for (EngineeringNode node : graph.getNodes().values()) {
-      if (node.getKind() == EngineeringNode.Kind.EQUIPMENT) {
+      // Recycle, adjuster and calculator units solve the model; they are not plant items.
+      String type = String.valueOf(node.getProperties().get("javaClass"));
+      boolean helper = type.matches("neqsim\\.process\\.equipment\\.util\\.(Recycle|Adjuster|Calculator)");
+      if (node.getKind() == EngineeringNode.Kind.EQUIPMENT && !helper) {
         expectedEquipment.add(node.getExternalKey());
       }
       String kind = node.getKind().name();
@@ -102,6 +105,13 @@ public final class EngineeringDexpiRoundTripQualifier {
       if ((type.startsWith("Plant/ProcessEquipment.") || type.startsWith("Plant/Piping."))
           && !type.endsWith(".Nozzle")) {
         String tag = directDataValue(object, "TagName");
+        if (tag.isEmpty()) {
+          // DEXPI 2.0.1 piping components carry their tag as a component number, not as a TagName.
+          tag = directDataValue(object, "PipingComponentNumber");
+        }
+        if (tag.isEmpty() && type.endsWith(".SafetyValveOrFitting")) {
+          tag = directDataValue(object, "PositionNumber");
+        }
         if (!tag.isEmpty()) {
           result.equipmentTags.add(tag);
         }

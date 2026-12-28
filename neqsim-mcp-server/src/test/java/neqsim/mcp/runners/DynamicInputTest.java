@@ -51,6 +51,20 @@ class DynamicInputTest {
    * @return parsed reply
    */
   private static JsonObject compressor(String definition, String extra) {
+    return run(compressorProcess(false) + (definition.isEmpty() ? "" : "," + definition), extra);
+  }
+
+  /**
+   * Writes the compressor loop, with or without gas volume on the discharge side.
+   *
+   * <p>
+   * Without volume nothing lowers the discharge pressure when the recycle valve opens, so at constant speed the map
+   * flow stays where it is and an anti-surge loop cannot show any effect.
+   *
+   * @param dischargeVolume true for a discharge drum with an export valve
+   * @return fluid and process fields of the process definition
+   */
+  private static String compressorProcess(boolean dischargeVolume) {
     // The synthetic chart includes the 3000 rpm transient and its suction flows,
     // while the surge boundary still lets the controller demonstrate recovery.
     String chart = "{'chartType':'interpolate and extrapolate','headUnit':'kJ/kg','speeds':[3000,3500],"
@@ -58,17 +72,21 @@ class DynamicInputTest {
         + "'polytropicEfficiencies':[[65,69,78,74],[65,69,78,66]],"
         + "'surgeCurve':{'active':true,'flow':[4780,5200],'head':[27.2,39.3]},"
         + "'stoneWallCurve':{'active':true,'flow':[11452,15491],'head':[26.2,26.5]},'useCompressorChart':true}";
-    return run("'fluid':{'model':'SRK','temperature':298.15,'pressure':20.0,'components':{'methane':0.9,'ethane':0.1}},"
+    String drum = "{'type':'Separator','name':'Drum','inlet':'Aftercooler.out','properties':{'internalDiameter':4.0,"
+        + "'separatorLength':16.0}},";
+    String export = ",{'type':'ThrottlingValve','name':'Export','inlet':'Split.splitStream_0',"
+        + "'properties':{'outletPressure':[22.0,'bara']}}";
+    return "'fluid':{'model':'SRK','temperature':298.15,'pressure':20.0,'components':{'methane':0.9,'ethane':0.1}},"
         + "'process':[{'type':'Stream','name':'feed','properties':{'flowRate':[60000.0,'kg/hr']}},"
         + "{'type':'Mixer','name':'Suction Mixer','inlets':['feed','Cold Recycle.out']},"
         + "{'type':'Compressor','name':'Comp','inlet':'Suction Mixer.out','properties':{'outletPressure':[40.0,'bara'],"
         + "'speed':3000,'compressorChart':" + chart + "}},"
         + "{'type':'Cooler','name':'Aftercooler','inlet':'Comp.out','properties':{'outTemperature':[303.15,'K']}},"
-        + "{'type':'Splitter','name':'Split','inlet':'Aftercooler.out','properties':{'splitFactors':[0.95,0.05]}},"
+        + (dischargeVolume ? drum : "") + "{'type':'Splitter','name':'Split','inlet':'"
+        + (dischargeVolume ? "Drum.gasOut" : "Aftercooler.out") + "','properties':{'splitFactors':[0.95,0.05]}},"
         + "{'type':'ThrottlingValve','name':'Cold ASV','inlet':'Split.splitStream_1',"
-        + "'properties':{'outletPressure':[20.0,'bara'],'cv':5000.0}},"
-        + "{'type':'Recycle','name':'Cold Recycle','inlet':'Cold ASV.out'}]"
-        + (definition.isEmpty() ? "" : "," + definition), extra);
+        + "'properties':{'outletPressure':[20.0,'bara'],'cv':" + (dischargeVolume ? "400.0" : "5000.0") + "}},"
+        + "{'type':'Recycle','name':'Cold Recycle','inlet':'Cold ASV.out'}" + (dischargeVolume ? export : "") + "]";
   }
 
   /**
@@ -287,16 +305,15 @@ class DynamicInputTest {
   /** A surgeMargin loop does protect the compressor, so the warning about missing protection must not appear. */
   @Test
   void surgeMarginLoopReplacesTheWarning() {
-    JsonObject reply = compressor(SURGE_LOOP + ",'antiSurgeSystems':" + SYSTEMS, "");
+    JsonObject reply = run(compressorProcess(true) + "," + SURGE_LOOP + ",'antiSurgeSystems':" + SYSTEMS, "");
     assertEquals("success", reply.get("status").getAsString(), reply::toString);
     assertFalse(warnings(reply).contains("no surge protection"), warnings(reply));
     JsonArray margin = reply.getAsJsonObject("data").getAsJsonObject("transmitters").getAsJsonObject("ASC-PV")
         .getAsJsonArray("values");
     assertTrue(margin.get(20).getAsDouble() > margin.get(0).getAsDouble() + 0.1, margin::toString);
-    JsonObject manual = compressor(
-        SURGE_LOOP.replace("'maxOutput':100", "'maxOutput':100,'mode':'MANUAL','manualOutput':0")
-            + ",'antiSurgeSystems':" + SYSTEMS,
-        "");
+    JsonObject manual = run(compressorProcess(true) + ","
+        + SURGE_LOOP.replace("'maxOutput':100", "'maxOutput':100,'mode':'MANUAL','manualOutput':0")
+        + ",'antiSurgeSystems':" + SYSTEMS, "");
     assertEquals("success", manual.get("status").getAsString(), manual::toString);
     assertTrue(warnings(manual).contains("no surge protection for Comp"), manual::toString);
     JsonArray manualMargin = manual.getAsJsonObject("data").getAsJsonObject("transmitters").getAsJsonObject("ASC-PV")

@@ -2,6 +2,7 @@ package neqsim.process.processmodel.diagram;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -166,9 +167,9 @@ public class ProfessionalPidDiagramRendererTest extends NeqSimTest {
     assertFalse(svg.contains("data-symbol-family=\"FIELD_INSTRUMENT\""));
   }
 
-  /** Unsupported serial source equipment must be reported instead of becoming a false product boundary. */
+  /** Serial valves without an equipment sheet are drawn on a piping connection sheet. */
   @Test
-  void rejectsUnrepresentedSerialSourceValves() {
+  void drawsSerialSourceValvesOnPipingSheet() {
     ProcessSystem process = project().getEngineeringProcessSystem();
     neqsim.process.equipment.valve.ThrottlingValve first = new neqsim.process.equipment.valve.ThrottlingValve("V1",
         process.getUnit("20-K-101").getOutletStreams().get(0));
@@ -185,9 +186,12 @@ public class ProfessionalPidDiagramRendererTest extends NeqSimTest {
     ProfessionalPidDiagramRenderer renderer = new ProfessionalPidDiagramRenderer(project, pid,
         PidSimulationBindings.from(project, pid), documents, new EngineeringDiagramConventionRegister());
     NativeEngineeringDiagramRenderer.Result result = renderer.render();
-    assertFalse(result.isComplete());
-    assertTrue(result.getDiagnostics().stream()
-        .anyMatch(d -> "DRAWING_SOURCE_EQUIPMENT_UNREPRESENTED".equals(d.getCode()) && "V2".equals(d.getSubjectId())));
+    assertEquals(java.util.Collections.emptyList(), renderer.getUndrawnItems());
+    assertTrue(result.getDiagnostics().stream().noneMatch(d -> "ERROR".equals(String.valueOf(d.getSeverity()))),
+        new com.google.gson.Gson().toJson(result.getDiagnostics()));
+    String piping = String.join("", result.getSvgBySheetId().values());
+    assertTrue(piping.contains("Piping connections"));
+    assertTrue(piping.contains(">V2<"));
     renderer = new ProfessionalPidDiagramRenderer(project, pid, PidSimulationBindings.from(project, pid), documents,
         new EngineeringDiagramConventionRegister());
     result = renderer.renderProcessFlowOverview();
@@ -217,6 +221,7 @@ public class ProfessionalPidDiagramRendererTest extends NeqSimTest {
     inletTee.setSplitFactors(new double[] {0.01, 0.99});
     process.add(inletTee);
     SafetyValve inletRelief = new SafetyValve("RV-A", inletTee.getSplitStream(0));
+    inletRelief.setPressureSpec(66.5);
     process.add(inletRelief);
     ESDValve isolation = new ESDValve("ISOLATION", inletTee.getSplitStream(1));
     process.add(isolation);
@@ -263,6 +268,7 @@ public class ProfessionalPidDiagramRendererTest extends NeqSimTest {
       }
     }
     assertEquals(12, actual.size());
+    assertTrue(String.join("", result.getSvgBySheetId().values()).contains("SIM SET:66.50 bara"));
     assertTrue(actual.contains("SD"));
     assertTrue(actual.contains("PT-IN"));
     assertFalse(renderer.getContentReportJson().contains("SIGNAL_CONTINUATION_INCOMPLETE"));
@@ -302,7 +308,7 @@ public class ProfessionalPidDiagramRendererTest extends NeqSimTest {
     assertTrue(sheets.contains("V3 / PID-002"));
     assertTrue(sheets.contains("V4 / PID-003"));
 
-    // An added, independently consuming normal branch is ambiguous. Preserve the equipment coverage error.
+    // An added, independently consuming normal branch is not a relief takeoff; it is drawn as ordinary piping.
     process.add(new ESDValve("OTHER", inletTee.getSplitStream(1)));
     process.run();
     EngineeringProject splitProject = NorsokOffshoreEngineeringBuilder.from("Ambiguous branch", process, "2.0.1")
@@ -312,8 +318,92 @@ public class ProfessionalPidDiagramRendererTest extends NeqSimTest {
         splitProject.getProjectId(), splitProject.getRevision(), "TR-002", splitProject.getName(), ContentProfile.PID);
     ProfessionalPidDiagramRenderer splitRenderer = new ProfessionalPidDiagramRenderer(splitProject, splitPid,
         PidSimulationBindings.from(splitProject, splitPid), splitDocuments, new EngineeringDiagramConventionRegister());
-    assertTrue(splitRenderer.render().getDiagnostics().stream()
-        .anyMatch(d -> "PID_SYMBOL_UNMAPPED".equals(d.getCode()) && "INLET-TEE".equals(d.getSubjectId())));
+    NativeEngineeringDiagramRenderer.Result split = splitRenderer.render();
+    assertEquals(java.util.Collections.emptyList(), splitRenderer.getUndrawnItems());
+    assertTrue(split.getDiagnostics().stream().noneMatch(d -> "PID_SYMBOL_UNMAPPED".equals(d.getCode())));
+    assertTrue(String.join("", split.getSvgBySheetId().values()).contains(">OTHER<"));
+  }
+
+  /** Every unit and every proposed item of a branched process must be on a sheet, with each material line drawn. */
+  @Test
+  void showsEveryUnitAndItemOfBranchedProcess() {
+    ProcessSystem process = project().getEngineeringProcessSystem();
+    StreamInterface gas = process.getUnit("20-K-101").getOutletStreams().get(0);
+    neqsim.process.equipment.splitter.Splitter tee = new neqsim.process.equipment.splitter.Splitter("TEE-3", gas, 3);
+    tee.setSplitFactors(new double[] {0.8, 0.15, 0.05});
+    process.add(tee);
+    neqsim.process.equipment.valve.ThrottlingValve second = new neqsim.process.equipment.valve.ThrottlingValve("PV-2",
+        tee.getSplitStream(1));
+    second.setOutletPressure(20.0);
+    process.add(second);
+    neqsim.process.equipment.valve.ThrottlingValve third = new neqsim.process.equipment.valve.ThrottlingValve("PV-3",
+        tee.getSplitStream(2));
+    third.setOutletPressure(20.0);
+    process.add(third);
+    neqsim.process.equipment.mixer.Mixer mixer = new neqsim.process.equipment.mixer.Mixer("MIX-1");
+    mixer.addStream(second.getOutletStream());
+    mixer.addStream(third.getOutletStream());
+    process.add(mixer);
+    process.add(new neqsim.process.equipment.valve.RuptureDisk("RD-1", mixer.getOutletStream()));
+    process.run();
+    EngineeringProject project = NorsokOffshoreEngineeringBuilder.from("Branched process", process, "2.0.1")
+        .projectId("BRANCHED").registerProposedInstruments(false).build();
+    PidDesignModel pid = PidDesignSynthesizer.synthesize(project, new PidDesignBasis("COMPLETE", "20"),
+        NorsokPidRuleCatalog.completeProposals());
+    EngineeringDiagramDocumentSet documents = ProcessDiagramDocumentSetAdapter.fromProcessSystem(process,
+        project.getProjectId(), project.getRevision(), "BR-001", project.getName(), ContentProfile.PID);
+    ProfessionalPidDiagramRenderer renderer = new ProfessionalPidDiagramRenderer(project, pid,
+        PidSimulationBindings.from(project, pid), documents, new EngineeringDiagramConventionRegister());
+    assertThrows(IllegalStateException.class, renderer::getUndrawnItems);
+    NativeEngineeringDiagramRenderer.Result result = renderer.render();
+    assertEquals(java.util.Collections.emptyList(), renderer.getUndrawnItems());
+    String sheets = String.join("", result.getSvgBySheetId().values());
+    for (neqsim.process.equipment.ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (!(unit instanceof StreamInterface)) {
+        assertTrue(sheets.contains("data-semantic-id=\"" + unit.getName() + "\""), unit.getName());
+        for (StreamInterface outlet : unit.getOutletStreams()) {
+          assertTrue(sheets.contains("data-semantic-id=\"" + outlet.getName()), outlet.getName());
+        }
+      }
+    }
+    for (neqsim.process.engineering.pid.PidElement element : pid.getElements()) {
+      assertTrue(sheets.contains(element.getTag()), element.getTag());
+    }
+  }
+
+  /** A changed vessel size must be found, clouded on its sheet and listed; an unchanged rerun must stay unchanged. */
+  @Test
+  void marksChangedDesignValuesSincePreviousIssue() {
+    EngineeringProject project = project();
+    ProcessSystem process = project.getEngineeringProcessSystem();
+    Separator vessel = (Separator) process.getUnit("20-V-101");
+    PidDesignModel pid = PidDesignSynthesizer.synthesize(project, new PidDesignBasis("COMPLETE", "20"),
+        NorsokPidRuleCatalog.completeProposals());
+    EngineeringDiagramDocumentSet first = ProcessDiagramDocumentSetAdapter.fromProcessSystem(process,
+        project.getProjectId(), "A", "REV-001", project.getName(), ContentProfile.PID);
+    process.run();
+    EngineeringDiagramDocumentSet rerun = ProcessDiagramDocumentSetAdapter.fromProcessSystem(process,
+        project.getProjectId(), "A", "REV-001", project.getName(), ContentProfile.PID);
+    assertEquals(0, first.compareTo(rerun).getValueChanges().size(), first.compareTo(rerun).toJson());
+
+    double before = vessel.getInternalDiameter();
+    vessel.setInternalDiameter(before + 0.2);
+    process.run();
+    EngineeringDiagramDocumentSet second = ProcessDiagramDocumentSetAdapter.fromProcessSystem(process,
+        project.getProjectId(), "B", "REV-001", project.getName(), ContentProfile.PID);
+    ProfessionalPidDiagramRenderer renderer = new ProfessionalPidDiagramRenderer(project, pid,
+        PidSimulationBindings.from(project, pid), second, new EngineeringDiagramConventionRegister());
+    neqsim.process.engineering.model.EngineeringDiagramRevisionImpact impact = renderer.setRevisionBaseline(first, pid);
+    assertEquals(neqsim.process.engineering.model.EngineeringDiagramRevisionImpact.Status.CHANGED, impact.getStatus());
+    assertTrue(impact.getValueChanges().stream().anyMatch(c -> "20-V-101".equals(c.getTag())
+        && "design.internalDiameter_m".equals(c.getName()) && Math.abs(c.getAfter() - c.getBefore() - 0.2) < 1e-9));
+    String sheets = String.join("", renderer.render().getSvgBySheetId().values());
+    assertEquals(1,
+        impact.getValueChanges().stream().filter(c -> "design.internalDiameter_m".equals(c.getName())).count());
+    assertTrue(sheets.contains("20-V-101:revision-cloud"));
+    assertFalse(sheets.contains("20-K-101:revision-cloud"));
+    assertTrue(sheets.contains("PREVIOUS ISSUE"));
+    assertTrue(sheets.contains("Changes from revision A to "));
   }
 
   /** A liquid sensing location must not be silently moved onto the gas outlet. */

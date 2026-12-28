@@ -16,35 +16,34 @@ public class GERG2008 {
   // Variables containing the common parameters in the GERG-2008 equations
   double RGERG;
   int NcGERG = 21;
-  int MaxFlds = 22;
+  int MaxFlds;
   int MaxMdl = 14;
   int MaxTrmM = 12;
   int MaxTrmP = 24;
   double epsilon = 1e-15;
-  int[][] intcoik = new int[MaxFlds + 1][MaxTrmP + 1];
-  int[][] coik = new int[MaxFlds + 1][MaxTrmP + 1];
-  int[][] doik = new int[MaxFlds + 1][MaxTrmP + 1];
+  int[][] coik;
+  int[][] doik;
   int[][] dijk = new int[MaxMdl + 1][MaxTrmM + 1];
 
   double Drold;
   double Trold;
   double Told;
   double Trold2;
-  double[] xold = new double[MaxFlds + 1];
-  int[][] mNumb = new int[MaxFlds + 1][MaxFlds + 1];
-  int[] kpol = new int[MaxFlds + 1];
-  int[] kexp = new int[MaxFlds + 1];
+  double[] xold;
+  int[][] mNumb;
+  int[] kpol;
+  int[] kexp;
   int[] kpolij = new int[MaxMdl + 1];
   int[] kexpij = new int[MaxMdl + 1];
 
-  double[] Dc = new double[MaxFlds + 1];
-  double[] Tc = new double[MaxFlds + 1];
-  double[] MMiGERG = new double[MaxFlds + 1];
-  double[] Vc3 = new double[MaxFlds + 1];
-  double[] Tc2 = new double[MaxFlds + 1];
+  double[] Dc;
+  double[] Tc;
+  double[] MMiGERG;
+  double[] Vc3;
+  double[] Tc2;
 
-  double[][] noik = new double[MaxFlds + 1][MaxTrmP + 1];
-  double[][] toik = new double[MaxFlds + 1][MaxTrmP + 1];
+  double[][] noik;
+  double[][] toik;
 
   double[][] cijk = new double[MaxMdl + 1][MaxTrmM + 1];
 
@@ -53,17 +52,17 @@ public class GERG2008 {
   double[][] nijk = new double[MaxMdl + 1][MaxTrmM + 1];
   double[][] tijk = new double[MaxMdl + 1][MaxTrmM + 1];
 
-  double[][] btij = new double[MaxFlds + 1][MaxFlds + 1];
-  double[][] bvij = new double[MaxFlds + 1][MaxFlds + 1];
-  double[][] gtij = new double[MaxFlds + 1][MaxFlds + 1];
-  double[][] gvij = new double[MaxFlds + 1][MaxFlds + 1];
+  double[][] btij;
+  double[][] bvij;
+  double[][] gtij;
+  double[][] gvij;
 
-  double[][] fij = new double[MaxFlds + 1][MaxFlds + 1];
-  double[][] th0i = new double[MaxFlds + 1][7 + 1];
-  double[][] n0i = new double[MaxFlds + 1][7 + 1];
+  double[][] fij;
+  double[][] th0i;
+  double[][] n0i;
 
-  double[][] taup = new double[MaxFlds + 1][MaxTrmP + 1];
-  double[][] taupijk = new double[MaxFlds + 1][MaxTrmM + 1];
+  double[][] taup;
+  double[][] taupijk;
   /**
    * Density range, relative to the pseudo-critical density, that is checked for an unphysical root. A search over the
    * 21 pure fluids and random mixtures from 0.55 times the critical temperature found these roots between 0.98 and
@@ -81,11 +80,50 @@ public class GERG2008 {
   double dPdDsave;
   private final doubleW[][] pressureWork = newDerivativeArray();
   private final doubleW[][] energyWork = newDerivativeArray();
-  private final double[][] densityCompositions = new double[2][MaxFlds + 1];
+  private final double[][] densityCompositions;
   private final double[] densityTemperatures = {Double.NaN, Double.NaN};
   private final double[] densityPressures = new double[2];
   private final double[] phaseDensities = new double[2];
   private final boolean[] densityLegacyRefinement = new boolean[2];
+
+  /**
+   * Default constructor for the standard 21-component GERG-2008 kernel (22 fluid slots).
+   */
+  public GERG2008() {
+    this(22);
+  }
+
+  /**
+   * Construct a GERG-family multi-fluid kernel sized for the given number of 1-based fluid slots.
+   *
+   * @param maxFluids maximum fluid slot index supported by this kernel
+   */
+  protected GERG2008(int maxFluids) {
+    this.MaxFlds = maxFluids;
+    this.coik = new int[maxFluids + 1][MaxTrmP + 1];
+    this.doik = new int[maxFluids + 1][MaxTrmP + 1];
+    this.xold = new double[maxFluids + 1];
+    this.mNumb = new int[maxFluids + 1][maxFluids + 1];
+    this.kpol = new int[maxFluids + 1];
+    this.kexp = new int[maxFluids + 1];
+    this.Dc = new double[maxFluids + 1];
+    this.Tc = new double[maxFluids + 1];
+    this.MMiGERG = new double[maxFluids + 1];
+    this.Vc3 = new double[maxFluids + 1];
+    this.Tc2 = new double[maxFluids + 1];
+    this.noik = new double[maxFluids + 1][MaxTrmP + 1];
+    this.toik = new double[maxFluids + 1][MaxTrmP + 1];
+    this.btij = new double[maxFluids + 1][maxFluids + 1];
+    this.bvij = new double[maxFluids + 1][maxFluids + 1];
+    this.gtij = new double[maxFluids + 1][maxFluids + 1];
+    this.gvij = new double[maxFluids + 1][maxFluids + 1];
+    this.fij = new double[maxFluids + 1][maxFluids + 1];
+    this.th0i = new double[maxFluids + 1][7 + 1];
+    this.n0i = new double[maxFluids + 1][7 + 1];
+    this.taup = new double[maxFluids + 1][MaxTrmP + 1];
+    this.taupijk = new double[maxFluids + 1][MaxTrmM + 1];
+    this.densityCompositions = new double[2][maxFluids + 1];
+  }
 
   /**
    * Allocate the fixed derivative workspace required by the GERG kernel.
@@ -1141,7 +1179,7 @@ public class GERG2008 {
     }
     for (i = 1; i <= NcGERG; ++i) {
       if (x[i] > epsilon) {
-        if (i > 4 && i != 15 && i != 18 && i != 20) {
+        if (i > 4 && i <= 21 && i != 15 && i != 18 && i != 20) {
           for (int k = 1; k <= kpol[i] + kexp[i]; ++k) {
             taup[i][k] = noik[i][k] * taup0[k];
           }
@@ -1193,6 +1231,24 @@ public class GERG2008 {
     }
   }
 
+  /**
+   * Gas constant of the equation of state, in J/(mol K).
+   *
+   * @return molar gas constant in J/(mol K)
+   */
+  double gasConstant() {
+    return 8.314472;
+  }
+
+  /**
+   * Reference gas constant used to scale the ideal-gas heat-capacity parameters, in J/(mol K).
+   *
+   * @return ideal-gas reference constant in J/(mol K)
+   */
+  double idealGasConstant() {
+    return 8.31451;
+  }
+
   /** Allows variants to set raw parameters before reducing weights are computed. */
   void configureMixture() {
   }
@@ -1214,8 +1270,8 @@ public class GERG2008 {
 
     double d0;
     // ThermodynamicConstantsInterface.R
-    RGERG = 8.314472;
-    Rs = 8.31451;
+    RGERG = gasConstant();
+    Rs = idealGasConstant();
     Rsr = Rs / RGERG;
     o13 = 1.0 / 3.0;
 

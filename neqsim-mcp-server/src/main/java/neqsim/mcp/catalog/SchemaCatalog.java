@@ -382,6 +382,16 @@ public final class SchemaCatalog {
     subsea.put("SubseaJumper", "inlet, properties.length as metres or [value,unit]");
     subsea.put("FlexiblePipe", "inlet, properties.length as metres or [value,unit]");
     schema.put("x-subseaEquipment", subsea);
+    Map<String, Object> mappedCompressor = new LinkedHashMap<>();
+    mappedCompressor.put("solveSpeed",
+        "true: the speed is found so that the map gives outletPressure. false (default): speed is fixed, the map gives "
+            + "the outlet pressure, and an outletPressure that is not met gives the warning COMPRESSOR_PRESSURE_NOT_MET");
+    mappedCompressor.put("speed", "Shaft speed in rpm, or the first guess with solveSpeed");
+    mappedCompressor.put("compressorChart",
+        "speeds in rpm, and one list per speed in flows (inlet m3/hr), heads (in headUnit) and polytropicEfficiencies "
+            + "(percent). headUnit is kJ/kg or meter. chartType is simple, interpolate or interpolate and extrapolate. "
+            + "Optional surgeCurve and stoneWallCurve with flow and head lists. Or use generate or template");
+    schema.put("x-mappedCompressor", mappedCompressor);
     schema.put("x-wellNetworkSchema", "getSchema(well_network,input) for fluid, nodes and elements");
     schema.put("x-recommendedWorkflow", Arrays.asList("getCapabilities", "getSchema(run_process,input)",
         "getExample(process,...)", "validateInput", "runProcess", "inspect convergence and balance evidence"));
@@ -1100,6 +1110,9 @@ public final class SchemaCatalog {
     addProps.put("type", "number");
     components.put("additionalProperties", addProps);
     properties.put("components", components);
+    properties.put("e300", stringProp("Complete inline E300 deck (for example characterizeFluid data.e300). "
+        + "Supply this instead of components, model and mixingRule. The deck determines the EOS and interactions."));
+    properties.put("mixingRule", stringProp("Mixing rule for the component-map route."));
 
     properties.put("temperature_C", numberProp("Temperature in Celsius"));
     properties.put("pressure_bara", numberProp("Pressure in bara"));
@@ -1119,7 +1132,12 @@ public final class SchemaCatalog {
     properties.put("experimentConfig", config);
 
     schema.put("properties", properties);
-    schema.put("required", Arrays.asList("components", "experiment"));
+    schema.put("required", Collections.singletonList("experiment"));
+    schema.put("oneOf",
+        Arrays.asList(Map.of("required", List.of("components"), "not", Map.of("required", List.of("e300"))),
+            Map.of("required", List.of("e300"), "not",
+                Map.of("anyOf", Arrays.asList(Map.of("required", List.of("components")),
+                    Map.of("required", List.of("model")), Map.of("required", List.of("mixingRule")))))));
 
     return GSON.toJson(schema);
   }

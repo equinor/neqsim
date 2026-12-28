@@ -482,16 +482,14 @@ public class Dexpi201XmlWriterTest extends NeqSimTest {
    * @throws Exception if fixture setup fails
    */
   @Test
-  void rejectsUnsupportedFanoutAndAmbiguousRecycleAliases() throws Exception {
+  void exportsMultiOutletTeesAndRejectsAmbiguousRecycleAliases() throws Exception {
     ProcessSystem process = process();
     Stream feed = (Stream) process.getUnit("FEED");
-    neqsim.process.equipment.splitter.Splitter splitter = new neqsim.process.equipment.splitter.Splitter(
-        "UNSUPPORTED-THREE-WAY", feed, 3);
+    neqsim.process.equipment.splitter.Splitter splitter = new neqsim.process.equipment.splitter.Splitter("THREE-WAY",
+        feed, 3);
     process.add(splitter);
-    Path file = temporaryDirectory.resolve("unsupported.xml");
-    IllegalArgumentException fanout = assertThrows(IllegalArgumentException.class,
-        () -> Dexpi201XmlWriter.writeAndAssess(process, file.toFile(), metadata()));
-    assertTrue(fanout.getMessage().contains("two-outlet Splitter"));
+    Path file = temporaryDirectory.resolve("three-way.xml");
+    assertTrue(Dexpi201XmlWriter.writeAndAssess(process, file.toFile(), metadata()).isSchemaAndProfileConformant());
     ProcessSystem ambiguous = process();
     neqsim.process.equipment.util.Recycle recycle = new neqsim.process.equipment.util.Recycle("AMBIGUOUS-TEAR");
     recycle.addStream(((Separator) ambiguous.getUnit("V-101")).getGasOutStream());

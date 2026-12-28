@@ -812,7 +812,8 @@ public class DexpiSimulationBuilder {
         equipEnum = pipingMapping.get(componentClass);
       }
       if (equipEnum == null) {
-        logger.debug("No mapping for ComponentClass '{}', skipping '{}'", componentClass, equipId);
+        addDiagnostic(BuildDiagnostic.Severity.WARNING, "DEXPI_BUILD_EQUIPMENT_UNSUPPORTED", equipId,
+            "no NeqSim equipment mapping for ComponentClass '" + componentClass + "'; the item is not simulated");
         continue;
       }
 

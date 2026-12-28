@@ -1,5 +1,6 @@
 package neqsim.mcp.runners;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -34,6 +35,7 @@ import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermo.system.SystemUMRPRUMCEos;
+import neqsim.thermo.util.readwrite.EclipseFluidReadWrite;
 
 /**
  * Stateless PVT simulation runner for MCP integration.
@@ -105,7 +107,7 @@ public class PVTRunner {
   public static String run(String json) {
     if (json == null || json.trim().isEmpty()) {
       return errorJson("INPUT_ERROR", "JSON input is null or empty",
-          "Provide a valid JSON PVT specification with 'experiment', 'components', etc.");
+          "Provide experiment and either components or an inline E300 deck as e300");
     }
 
     JsonObject input;
@@ -143,7 +145,12 @@ public class PVTRunner {
           "Use one of: " + SUPPORTED_EXPERIMENTS);
     }
 
-    // --- Parse model ---
+    boolean useE300 = input.has("e300");
+    if (useE300 && (input.has("components") || input.has("model") || input.has("mixingRule"))) {
+      throw new IllegalArgumentException("Use an inline E300 deck or components with model and mixingRule");
+    }
+
+    // The deck branch replaces these component-map defaults with the imported fluid metadata.
     String model = input.has("model") ? input.get("model").getAsString().trim().toUpperCase(Locale.ROOT) : "SRK";
     if (!SUPPORTED_MODELS.contains(model)) {
       return errorJson("UNKNOWN_MODEL", "Unknown thermodynamic model: " + model, "Use one of: " + SUPPORTED_MODELS);
@@ -165,31 +172,47 @@ public class PVTRunner {
     JsonObject config = configuration(input, experiment);
     double[] pressures = pressureGrid(config, experiment, pressureBara);
 
-    // --- Parse components ---
-    if (!input.has("components")) {
-      return errorJson("MISSING_COMPONENTS", "No 'components' specified",
-          "Provide a components map, e.g. {\"methane\": 0.85, \"ethane\": 0.15}");
-    }
-    JsonObject componentsJson = input.getAsJsonObject("components");
-    Map<String, Double> components = new HashMap<>();
-    for (Map.Entry<String, JsonElement> entry : componentsJson.entrySet()) {
-      components.put(entry.getKey(), entry.getValue().getAsDouble());
+    if (!useE300 && !input.has("components")) {
+      return errorJson("MISSING_COMPONENTS", "No fluid was specified",
+          "Provide a components mole-fraction map or an inline E300 deck as e300");
     }
 
-    // --- Create fluid ---
+    Map<String, Double> components = new HashMap<>();
+    if (!useE300) {
+      JsonObject componentsJson = input.getAsJsonObject("components");
+      for (Map.Entry<String, JsonElement> entry : componentsJson.entrySet()) {
+        if (entry.getKey().toUpperCase(Locale.ROOT).endsWith("_PC")) {
+          return errorJson("PSEUDOCOMPONENT_REQUIRES_DECK",
+              "Cannot reconstruct the characterized cut " + entry.getKey() + " from its name and amount",
+              "Pass the E300 deck from characterizeFluid as e300 and omit components, model and mixingRule");
+        }
+        components.put(entry.getKey(), entry.getValue().getAsDouble());
+      }
+    }
+
     SystemInterface fluid;
     List<String> warnings = new ArrayList<>();
     try {
-      fluid = createFluid(model, temperatureK, pressureBara);
-      for (Map.Entry<String, Double> comp : components.entrySet()) {
-        fluid.addComponent(comp.getKey(), comp.getValue());
+      if (useE300) {
+        fluid = readEmbeddedDeck(input.get("e300"), temperatureK, pressureBara);
+        model = fluid.getModelName();
+        mixingRule = fluid.getMixingRuleName();
+        warnings.addAll(FlashRunner.modelWarnings(fluid));
+      } else {
+        fluid = createFluid(model, temperatureK, pressureBara);
+        for (Map.Entry<String, Double> comp : components.entrySet()) {
+          fluid.addComponent(comp.getKey(), comp.getValue());
+        }
+        warnings.addAll(FlashRunner.modelWarnings(fluid));
+        fluid.setMixingRule(mixingRule);
       }
-      warnings.addAll(FlashRunner.modelWarnings(fluid));
-      fluid.setMixingRule(mixingRule);
       fluid.setMultiPhaseCheck(!"swellingTest".equals(experiment));
     } catch (Exception e) {
-      return errorJson("FLUID_ERROR", "Failed to create fluid: " + e.getMessage(),
-          "Check component names and compositions");
+      return useE300
+          ? errorJson("FLUID_ERROR", "Failed to create fluid from E300: " + e.getMessage(),
+              "Pass a complete inline E300 deck from characterizeFluid as e300")
+          : errorJson("FLUID_ERROR", "Failed to create fluid: " + e.getMessage(),
+              "Check component names and compositions");
     }
 
     try {
@@ -774,6 +797,28 @@ public class PVTRunner {
   // ═══════════════════════════════════════════════════════════════════════════
   // Utility methods
   // ═══════════════════════════════════════════════════════════════════════════
+
+  /**
+   * Imports the deck in memory using the bounded process-fluid reader and applies the experiment conditions.
+   *
+   * @param value inline deck string
+   * @param temperatureK experiment starting temperature in kelvin
+   * @param pressureBara experiment starting pressure in bara
+   * @return independent fluid with the deck EOS and binary interactions
+   */
+  private static SystemInterface readEmbeddedDeck(JsonElement value, double temperatureK, double pressureBara) {
+    if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString() || value.getAsString().isBlank()) {
+      throw new IllegalArgumentException("Expected a nonempty E300 deck string");
+    }
+    String deck = value.getAsString();
+    if (deck.length() > EclipseFluidReadWrite.MAX_PROCESS_DECK_BYTES) {
+      throw new IllegalArgumentException("E300 deck exceeds the process deck size limit");
+    }
+    SystemInterface fluid = EclipseFluidReadWrite.readForProcess(deck.getBytes(StandardCharsets.UTF_8));
+    fluid.setTemperature(temperatureK);
+    fluid.setPressure(pressureBara);
+    return fluid;
+  }
 
   /**
    * Creates a fluid system for the given EOS model.

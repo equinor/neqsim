@@ -8,9 +8,10 @@ package neqsim.physicalproperties.methods.commonphasephysicalproperties.viscosit
 
 import java.io.IOException;
 import java.io.ObjectInputStream;
+import neqsim.physicalproperties.methods.commonphasephysicalproperties.PFCTReferencePhase;
 import neqsim.physicalproperties.system.PhysicalProperties;
 import neqsim.thermo.ThermodynamicConstantsInterface;
-import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 
@@ -101,17 +102,15 @@ public class PFCTViscosityMethod extends Viscosity {
         .setPressure(phase.getPhase().getPressure() * referenceSystem.getPhase(0).getComponent(0).getPC() / PCmix);
     referenceSystem.init(1);
 
-    PhaseType phaseType = phase.getPhase().getType();
-    if (phaseType != PhaseType.GAS) {
-      phaseType = PhaseType.LIQUID;
-    }
-    double molDens = 1.0 / referenceSystem.getPhase(phaseType).getMolarVolume() * 100.0;
+    PhaseInterface referencePhase = PFCTReferencePhase.select(phase, referenceSystem);
+    double molDens = 1.0 / referencePhase.getMolarVolume() * 100.0;
     double critMolDens = 10.15; // 1.0/referenceSystem.getPhase(0).getComponent(0).getCriticalVolume();
     double redDens = molDens / critMolDens;
 
-    alfaMix = 1.0 + 7.475e-5 * Math.pow(redDens, 4.265) * Math.pow(Mmix, 0.8579);
-    alfa0 = 1.0 + 8.374e-4 * Math.pow(redDens, 4.265);
-    // System.out.println("func " + 7.475e-5*Math.pow(16.043, 0.8579));
+    // Pedersen et al. (1984), with Mmix in g/mol.
+    double densityTerm = Math.pow(redDens, 4.265);
+    alfaMix = 1.0 + 7.747e-5 * densityTerm * Math.pow(Mmix, 0.8579);
+    alfa0 = 1.0 + 8.374e-4 * densityTerm;
     double T0 = phase.getPhase().getTemperature() * referenceSystem.getPhase(0).getComponent(0).getTC() / TCmix * alfa0
         / alfaMix;
     double P0 = phase.getPhase().getPressure() * referenceSystem.getPhase(0).getComponent(0).getPC() / PCmix * alfa0
@@ -232,17 +231,14 @@ public class PFCTViscosityMethod extends Viscosity {
     referenceSystem.setPressure(pres);
     // System.out.println("ref pres " + pres);
     referenceSystem.init(1);
-    PhaseType phaseType = phase.getPhase().getType();
-    if (phaseType != PhaseType.GAS) {
-      phaseType = PhaseType.LIQUID;
-    }
-    double molDens = 1.0 / referenceSystem.getPhase(phaseType).getMolarVolume() * 100.0;
+    PhaseInterface referencePhase = PFCTReferencePhase.select(phase, referenceSystem);
+    double molDens = 1.0 / referencePhase.getMolarVolume() * 100.0;
     // System.out.println("mol dens " + molDens);
     double critMolDens = 10.15; // 1.0/referenceSystem.getPhase(0).getComponent(0).getCriticalVolume();
     double redMolDens = (molDens - critMolDens) / critMolDens;
     // System.out.println("gv1 " +GVcoef[0]);
 
-    molDens = referenceSystem.getPhase(phaseType).getDensity() * 1e-3;
+    molDens = referencePhase.getDensity() * 1e-3;
 
     double viscRefO = GVcoef[0] * Math.pow(temp, -1.0) + GVcoef[1] * Math.pow(temp, -2.0 / 3.0)
         + GVcoef[2] * Math.pow(temp, -1.0 / 3.0) + GVcoef[3] + GVcoef[4] * Math.pow(temp, 1.0 / 3.0)

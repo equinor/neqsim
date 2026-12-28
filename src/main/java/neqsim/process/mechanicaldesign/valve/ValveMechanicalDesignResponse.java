@@ -3,6 +3,7 @@ package neqsim.process.mechanicaldesign.valve;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import neqsim.process.equipment.valve.ValveInterface;
 import neqsim.process.mechanicaldesign.MechanicalDesignResponse;
 
@@ -127,6 +128,9 @@ public class ValveMechanicalDesignResponse extends MechanicalDesignResponse {
   /** Pressure ratio factor (xT). */
   private double xtFactor = Double.NaN;
 
+  /** Current basic IEC gas sizing basis, distinct from historical design dimensions. */
+  private Map<String, Object> currentIecGasSizingBasis;
+
   /** Flow regime (subcritical, critical, choked). */
   private String flowRegime;
 
@@ -200,6 +204,8 @@ public class ValveMechanicalDesignResponse extends MechanicalDesignResponse {
     this.pressureDrop = mecDesign.getDp();
     this.flFactor = mecDesign.getFL();
     this.xtFactor = mecDesign.getxT();
+    Map<String, Object> basis = mecDesign.getCurrentIecGasSizingBasis();
+    currentIecGasSizingBasis = basis.isEmpty() ? null : basis;
 
     if (mecDesign.getProcessEquipment() instanceof ValveInterface) {
       this.valveOpening = ((ValveInterface) mecDesign.getProcessEquipment()).getPercentValveOpening();

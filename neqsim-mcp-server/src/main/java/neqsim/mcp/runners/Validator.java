@@ -106,6 +106,9 @@ public class Validator {
     advice.put(ProcessValidator.EXPANDER_PRESSURE_RISE, "Lower the outlet pressure, or use a Compressor");
     advice.put(ProcessValidator.COMPRESSOR_DISCHARGE_TEMPERATURE,
         "Use more stages with cooling, or check the outlet pressure");
+    advice.put(ProcessValidator.COMPRESSOR_PRESSURE_NOT_MET,
+        "Set solveSpeed to true to find the speed for the outlet pressure, or leave out the outlet pressure to use the "
+            + "one from the map");
     advice.put(ProcessValidator.COMPRESSOR_OUTSIDE_MAP,
         "Change flow, recycle, pressure or the map. Head, efficiency and power are extended outside the data");
     advice.put(ProcessValidator.COMPRESSOR_NEAR_SURGE,
@@ -118,6 +121,8 @@ public class Validator {
         "Specify a colder utility and check both terminal approaches");
     advice.put(ProcessValidator.COOLER_CRITICAL_REGION,
         "Check the phase envelope and consider a cascade or another refrigerant");
+    advice.put(ProcessValidator.VALVE_XT_DEFAULT,
+        "Supply the trim-specific xT in mechanicalDesign when the vendor data is available");
     return Collections.unmodifiableMap(advice);
   }
 

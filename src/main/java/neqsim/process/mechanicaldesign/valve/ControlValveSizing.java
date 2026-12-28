@@ -94,6 +94,27 @@ public class ControlValveSizing implements ControlValveSizingInterface, Serializ
   }
 
   /**
+   * Whether the current terminal pressure ratio is the inherited legacy value, rather than a supplied value.
+   *
+   * @return true if the applied xT is the legacy default and no explicit setting is recorded
+   */
+  public boolean usesLegacyDefaultXt() {
+    return isXtFromDefault();
+  }
+
+  /**
+   * Restore both the value and its provenance from a transient checkpoint. Older checkpoints have no separate
+   * provenance, so the legacy number is conservatively treated as the default.
+   *
+   * @param factor saved dimensionless xT
+   * @param fromDefault saved default provenance, or null for an older checkpoint
+   */
+  public void restoreXt(double factor, Boolean fromDefault) {
+    setxT(factor);
+    xTExplicitlySet = !(fromDefault == null ? factor == LEGACY_DEFAULT_XT : fromDefault.booleanValue());
+  }
+
+  /**
    * isAllowChoked.
    *
    * @return a boolean

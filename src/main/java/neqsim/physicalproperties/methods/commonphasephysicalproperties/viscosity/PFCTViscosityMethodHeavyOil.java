@@ -155,7 +155,6 @@ public class PFCTViscosityMethodHeavyOil extends Viscosity {
     alfaMix = 1.0 + 7.378e-3 * Math.pow(redDens, 1.847) * Math.pow(Mmix, 0.5173);
     alfa0 = 1.0 + 7.378e-3 * Math.pow(redDens, 1.847) * Math.pow(referenceSystem.getMolarMass() * 1.0e3, 0.5173);
     // alfa0 = 1.0 + 8.374e-4 * Math.pow(redDens, 4.265);
-    // System.out.println("func " + 7.475e-5*Math.pow(16.043, 0.8579));
     double T0 = phase.getPhase().getTemperature() * referenceSystem.getPhase(0).getComponent(0).getTC() / TCmix * alfa0
         / alfaMix;
     double P0 = phase.getPhase().getPressure() * referenceSystem.getPhase(0).getComponent(0).getPC() / PCmix * alfa0

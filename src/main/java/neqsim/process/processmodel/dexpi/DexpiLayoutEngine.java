@@ -109,6 +109,14 @@ final class DexpiLayoutEngine {
    * target column, which reduces line crossings on multi-branch diagrams.
    */
   private static final double BRANCH_APPROACH = 18.0;
+  /** Half width of the area kept free around a unit symbol. */
+  private static final double SYMBOL_HALF_WIDTH = 12.0;
+  /** Half height of the area kept free around a unit symbol. */
+  private static final double SYMBOL_HALF_HEIGHT = 8.0;
+  /** Horizontal stub before a detour leaves its port. */
+  private static final double DETOUR_STUB = 8.0;
+  /** Vertical offset increment tried for a detour. */
+  private static final double DETOUR_STEP = 20.0;
 
   // ---- Stream table constants ----
   /** Height of the stream data table header row. */
@@ -554,6 +562,68 @@ final class DexpiLayoutEngine {
     }
     double riserX = computeBranchRiserX(fromX, toX);
     return new double[][] {{fromX, fromY}, {riserX, fromY}, {riserX, toY}, {toX, toY}};
+  }
+
+  /**
+   * Routes a connection like {@link #routeConnection}, taking a detour when that route would run through the symbol of
+   * a unit it does not connect to.
+   *
+   * @param fromX source X coordinate
+   * @param fromY source Y coordinate
+   * @param toX target X coordinate
+   * @param toY target Y coordinate
+   * @param positions unit positions by name
+   * @param source source unit name, may be null
+   * @param target target unit name, may be null
+   * @return ordered route coordinates
+   */
+  static double[][] routeAvoiding(double fromX, double fromY, double toX, double toY,
+      Map<String, EquipmentPosition> positions, String source, String target) {
+    double[][] direct = routeConnection(fromX, fromY, toX, toY);
+    if (clear(direct, positions, source, target)) {
+      return direct;
+    }
+    double exit = fromX + DETOUR_STUB;
+    double entry = toX - DETOUR_STUB;
+    for (int step = 1; step <= 6; step++) {
+      for (int side = -1; side <= 1; side += 2) {
+        double y = fromY + side * step * DETOUR_STEP;
+        double[][] route = {{fromX, fromY}, {exit, fromY}, {exit, y}, {entry, y}, {entry, toY}, {toX, toY}};
+        if (clear(route, positions, source, target)) {
+          return route;
+        }
+      }
+    }
+    return direct;
+  }
+
+  /**
+   * Checks that no route leg crosses the symbol of an unrelated unit.
+   *
+   * @param route orthogonal route
+   * @param positions unit positions by name
+   * @param source source unit name
+   * @param target target unit name
+   * @return true when clear
+   */
+  private static boolean clear(double[][] route, Map<String, EquipmentPosition> positions, String source,
+      String target) {
+    for (Map.Entry<String, EquipmentPosition> entry : positions.entrySet()) {
+      if (entry.getKey().equals(source) || entry.getKey().equals(target)) {
+        continue;
+      }
+      EquipmentPosition p = entry.getValue();
+      for (int i = 0; i + 1 < route.length; i++) {
+        boolean crossesX = Math.max(route[i][0], route[i + 1][0]) > p.x - SYMBOL_HALF_WIDTH
+            && Math.min(route[i][0], route[i + 1][0]) < p.x + SYMBOL_HALF_WIDTH;
+        boolean crossesY = Math.max(route[i][1], route[i + 1][1]) > p.y - SYMBOL_HALF_HEIGHT
+            && Math.min(route[i][1], route[i + 1][1]) < p.y + SYMBOL_HALF_HEIGHT;
+        if (crossesX && crossesY) {
+          return false;
+        }
+      }
+    }
+    return true;
   }
 
   /**

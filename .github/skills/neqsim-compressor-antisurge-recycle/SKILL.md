@@ -3,7 +3,7 @@ name: neqsim-compressor-antisurge-recycle
 calculation_basis: "neqsim-java"
 version: "1.0.0"
 description: "Anti-surge recycle for centrifugal compressors in NeqSim: chart generation, AntiSurgeRecycleCalculator, dynamic AntiSurgeController, CompressorAntiSurgeApplication binding, MinimumSpeedRecycleControllerStructure split-range control, speed-solve convergence and recycle power/CO2 savings. USE WHEN: a task must protect a compressor from surge with a recycle loop, coordinate speed and recycle at minimum speed, or value avoided recycle."
-last_verified: "2026-12-27"
+last_verified: "2026-12-28"
 requires:
   python_packages: []
   java_packages:
@@ -443,6 +443,10 @@ response.
 
 ## Compressor Pressure-Target Solves
 
+With a map and a fixed speed the map sets the outlet pressure, and a value from `setOutletPressure(...)` or JSON
+`outletPressure` is not used. `COMPRESSOR_PRESSURE_NOT_MET` reports a difference above 0.5 %. Use
+`setSolveSpeed(true)` or JSON `solveSpeed: true` when the pressure is the specification.
+
 For `Compressor.setSolveSpeed(true)`, check `isSpeedSolveConverged()` after `run()`
 before accepting an optimization point. Read actual pressure from the outlet
 stream and the signed pressure error in bar from `getSpeedSolvePressureResidual()`.
@@ -545,7 +549,10 @@ and `MinimumFlowSpillTest` for the executed synthetic material and energy checks
   result. `MAP_FLOW_SOLVER` rejects extrapolated flows on charts with
   digitized bounds, invalid head or efficiency and a failed specific work
   residual. Review the stream states and chart before retrying a rejected
-  step. Use `QUASI_STEADY` when upstream equipment sets flow.
+  step. Outlet temperature, head and power follow the current suction state,
+  speed and discharge pressure. If a small discharge volume oscillates, use a
+  shorter time step. Use `QUASI_STEADY` when upstream equipment sets flow, and
+  do not pair it with a speed controller on suction pressure.
 - The compressor has a chart with an active surge curve before the loop runs;
   if not, generate one and confirm `getSurgeCurve().isActive()` is true.
 - For steady-state recycle initialization, use `AntiSurgeRecycleCalculator` when

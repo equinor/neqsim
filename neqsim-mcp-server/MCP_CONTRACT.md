@@ -973,8 +973,12 @@ and [screening examples](../devtools/process_capacity_basis.md).
 
 ## PVT experiment inputs and result rows
 
-Pass a JSON object as `pvtJson` to `runPVT`. Use `model`, a `components` mole-fraction map,
-`temperature_C`, `pressure_bara` and `experiment`. The two reservoir conditions default to
+Pass a JSON object as `pvtJson` to `runPVT`. Set `experiment`, `temperature_C` and `pressure_bara`.
+For database fluids, provide a `components` mole-fraction map and optionally `model` and `mixingRule`.
+For a characterized fluid, pass the complete `characterizeFluid` result's `data.e300` string as `e300`
+and omit `components`, `model` and `mixingRule`. The inline deck carries the overall feed, EOS and
+binary interactions. Reported phase compositions such as `after.oilMolPct` lack the cut properties.
+The experiment uses its request temperature and pressure. The two reservoir conditions default to
 100 °C and 100 bara. Legacy `temperature` and `pressure` accept values in K and bara or
 objects with value and unit. Use just one spelling for each condition.
 

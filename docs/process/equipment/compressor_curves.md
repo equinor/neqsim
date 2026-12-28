@@ -1114,6 +1114,10 @@ Distance to Stone Wall = (Single Stone Wall Flow Point / Operating Flow) - 1
 
 ## Speed Calculation from Operating Point
 
+With a fixed speed, the map sets the outlet pressure and a pressure from `setOutletPressure(...)` is not used.
+`ProcessValidator` reports a difference above 0.5 % as `COMPRESSOR_PRESSURE_NOT_MET`. Read the achieved
+pressure from the outlet stream, or use `setSolveSpeed(true)` to make the pressure the target.
+
 When `Compressor.setSolveSpeed(true)` solves an outlet-pressure target, the
 accepted speed is retained once the pressure residual is within 0.001 bar.
 The reported speed, chart head, efficiency and power therefore describe the same

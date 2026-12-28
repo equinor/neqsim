@@ -22,6 +22,9 @@ steady LNG heat-leak/BOG screen described below.
 `getGasOutStream()` and `getLiquidOutStream()`.
 
 - `setVolume(double)` takes a volume in m³. There is no unit-string overload.
+  `getVolume()`, `setVolume(double)`, `setTotalVolume(volume, diameter)`,
+  `setSeparatorDiameter(double)` and `setSeparatorLength(double)` describe one
+  vessel. A new diameter keeps the length, so set the total volume last.
 - The public API does not provide `setLiquidLevel` or `setPressure` methods.
   Pressure and temperature enter through the connected stream state.
 - `setDesignResidenceTime(double)` uses seconds, and
@@ -30,6 +33,35 @@ steady LNG heat-leak/BOG screen described below.
   A dynamic study must provide consistent inlet/outlet streams, a time step,
   initialization, and controls; it is not created by setting a level and calling
   a no-argument transient loop.
+
+### Closed vessel or open vent
+
+A dynamic `Tank` is a closed vessel by default. The pressure follows from the
+fixed volume, and a vessel full of liquid gets a very high pressure when more
+liquid enters. Use an open vent for a storage tank at constant pressure:
+
+| Method | Quantity and unit |
+| --- | --- |
+| `setVentPressure(value)` | Constant pressure in the vapour space, in bara |
+| `setInitialLiquidLevel(value)` | Start level as a fraction from 0 (empty) to 1 (full) |
+| `getLiquidLevel()` | Liquid volume divided by vessel volume |
+| `getLiquidHeight()` | Level times vessel length in m, for a vertical cylinder |
+| `getOverflowMass()` | Liquid that did not fit, in kg |
+
+To fill a tank, set the vent pressure and the start level, call `run()` once on
+the process, and set `setCalculateSteadyState(false)` on the feed, the pump, the
+valves and the tank. Without the last step every time step is a steady state and
+the level does not change. The flow of `getLiquidOutStream()` is the liquid
+product: set it to 0 to close the outlet, or connect a valve.
+
+Each time step adds the feed to the content, flashes the mixture at the vent
+pressure and its enthalpy, sends the vapour to the gas outlet, and takes out the
+liquid product. When the tank runs empty the liquid outlet is reduced to what
+there is. For water at 15 °C into a tank of 20 m², a feed of 50.1 m³/h gives a
+height of 2.51 m after one hour.
+
+The content is one well mixed liquid. The model does not include the static head
+of the liquid, air in the vapour space or the pressure loss in the vent.
 
 `LNGTank` adds the following explicit inputs and outputs:
 
