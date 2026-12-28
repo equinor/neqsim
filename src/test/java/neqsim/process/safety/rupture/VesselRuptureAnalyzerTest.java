@@ -1,5 +1,6 @@
 package neqsim.process.safety.rupture;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -18,6 +19,28 @@ import org.junit.jupiter.api.Test;
  * @version 1.0
  */
 public class VesselRuptureAnalyzerTest {
+
+  /** Preserves both temperature bases and exposes that the generic factors are unqualified. */
+  @Test
+  void identifiesTheGenericTemperatureBasisAlongsideTheWorkbookBenchmark() {
+    MaterialStrengthCurve generic = MaterialStrengthCurve.carbonSteel("CS", 360.0e6, 545.0e6);
+    MaterialStrengthCurve grade = MaterialStrengthCurve.forApi5LPipeGrade("X52");
+
+    for (MaterialStrengthCurve curve : new MaterialStrengthCurve[] {generic, grade}) {
+      assertEquals(1.0, curve.retainedStrengthFactor(293.15), 1e-12);
+      assertEquals(0.52, curve.retainedStrengthFactor(673.15), 1e-12);
+      assertEquals(0.32, curve.retainedStrengthFactor(773.15), 1e-12);
+      assertTrue(curve.getDataSource().contains("elevated-temperature provenance unverified"));
+      assertEquals(curve.getDataSource(), curve.toMap().get("dataSource"));
+    }
+    assertTrue(grade.getDataSource().contains("API 5L ambient SMYS/SMTS"));
+
+    PipeFireRuptureMaterial benchmark = PipeFireRuptureMaterial.spreadsheetCarbonSteel360Api5lX52();
+    assertEquals(545.0, benchmark.ultimateTensileStrengthAt(0.0), 1e-10);
+    assertEquals(480.0, benchmark.ultimateTensileStrengthAt(400.0), 1e-10);
+    assertEquals(400.0, benchmark.ultimateTensileStrengthAt(500.0), 1e-10);
+    assertTrue(benchmark.getDataSource().contains("workbook Rev4.02"));
+  }
 
   /** Build a high-pressure, fire-heated ramp that should cross the rupture limit. */
   private static VesselRuptureAnalyzer.VesselRuptureResult runSevereCase() {
