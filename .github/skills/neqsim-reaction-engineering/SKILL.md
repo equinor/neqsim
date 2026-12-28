@@ -301,7 +301,7 @@ upgrader.run();
 | Module | Purpose | Key Methods |
 |--------|---------|-------------|
 | `BiogasToGridModule` | AD → upgrading → compression → grid | `setGridPressureBara()`, `setGridTemperatureC()`, `getResults()` |
-| `GasificationSynthesisModule` | Biomass → syngas → FT liquids | `setBiomass(BiomassCharacterization, kgPerHr)` |
+| `GasificationSynthesisModule` | Biomass → syngas → FT liquids | `setBiomass(BiomassCharacterization, kgPerHr)`, `setFtConversion()`, `setFtAlpha()` (product distribution; FT liquid is C5+), `getActualFtConversion()` (lower than requested when hydrogen runs out) |
 | `WasteToEnergyCHPModule` | AD → gas engine CHP | `setElectricalEfficiency()`, `getElectricalPowerKW()`, `getHeatOutputKW()` |
 
 ### SustainabilityMetrics
