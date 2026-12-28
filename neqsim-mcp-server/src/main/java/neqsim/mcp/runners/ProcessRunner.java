@@ -68,9 +68,8 @@ public class ProcessRunner {
   private static final Map<String, String> SOLVED_PROCESS_PHASES = Map.of("VALVE_PRESSURE_RISE", "valvePressure",
       "EJECTOR_BREAKDOWN", "ejectorPressure", Validator.SINGLE_PHASE_PIPE_MODEL, "pipePhases",
       Validator.HX_TEMPERATURE_CROSS, "exchangerTemperatures", ProcessValidator.PUMP_CAVITATION, "pumpSuction",
-      ProcessValidator.PUMP_NPSH_MARGIN, "pumpSuction",
-      Validator.PIPE_NO_PRESSURE_LEFT, "pipePressure", Validator.PIPE_NOT_CONVERGED, "pipeConvergence",
-      ProcessValidator.MISSING_HEAT_CAPACITY, "heatCapacity");
+      ProcessValidator.PUMP_NPSH_MARGIN, "pumpSuction", Validator.PIPE_NO_PRESSURE_LEFT, "pipePressure",
+      Validator.PIPE_NOT_CONVERGED, "pipeConvergence", ProcessValidator.MISSING_HEAT_CAPACITY, "heatCapacity");
 
   /**
    * Private constructor — all methods are static.
