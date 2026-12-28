@@ -4,10 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import neqsim.mcp.catalog.SchemaCatalog;
@@ -491,6 +493,201 @@ class FlowsheetStudyTest {
       String[] allowed = message.substring(message.indexOf("Allowed fields: ") + 16).split(", ");
       assertEquals(new java.util.TreeSet<String>(java.util.Arrays.asList(allowed)),
           new java.util.TreeSet<String>(item.getAsJsonObject("properties").keySet()));
+    }
+  }
+
+  /**
+   * Checks that the characterization input is used as written, or refused with a message that names the problem.
+   *
+   * @author NeqSim Development Team
+   * @version 1.0
+   */
+  @Nested
+  class FluidCharacterizationInput {
+    /** Invented near-critical oil. */
+    private static final String OIL = "{componentsMolPct:{nitrogen:0.45,CO2:1.20,methane:52.10,ethane:8.40,propane:5.60,"
+        + "'i-butane':1.10,'n-butane':2.40,'i-pentane':0.95,'n-pentane':1.25},"
+        + "tbp:[{name:'C6',molPct:1.70,gMol:84,densityGcm3:0.685},{name:'C7',molPct:2.60,gMol:96,densityGcm3:0.722},"
+        + "{name:'C8',molPct:2.45,gMol:107,densityGcm3:0.745},{name:'C9',molPct:1.80,gMol:121,densityGcm3:0.764}],"
+        + "plus:{name:'C10+',molPct:18,gMol:255,densityGcm3:0.862},temperatureC:95,eos:'PR',groups:12}";
+    /** Number of measured components and cuts in the oil. */
+    private static final int MEASURED = 13;
+
+    /**
+     * Creates the oil with some changed fields.
+     *
+     * @param changes fields that replace those of the oil
+     * @return laboratory data
+     */
+    private static JsonObject oil(String changes) {
+      JsonObject input = JsonParser.parseString(OIL).getAsJsonObject();
+      merge(input, JsonParser.parseString(changes).getAsJsonObject());
+      return input;
+    }
+
+    /**
+     * Replaces fields. An object is merged field by field.
+     *
+     * @param target record to change
+     * @param changes new fields
+     */
+    private static void merge(JsonObject target, JsonObject changes) {
+      for (String field : changes.keySet()) {
+        JsonElement value = changes.get(field);
+        if (value.isJsonObject() && target.has(field) && target.get(field).isJsonObject()) {
+          merge(target.getAsJsonObject(field), value.getAsJsonObject());
+        } else {
+          target.add(field, value);
+        }
+      }
+    }
+
+    /**
+     * Characterizes the oil with some changed fields.
+     *
+     * @param changes fields that replace those of the oil
+     * @return reply of the runner
+     * @throws Exception if the characterization fails
+     */
+    private static JsonObject run(String changes) throws Exception {
+      return JsonParser.parseString(FluidCharacterizationRunner.run(oil(changes).toString())).getAsJsonObject();
+    }
+
+    /**
+     * Requires that an input is refused.
+     *
+     * @param input laboratory data
+     * @return message to the user
+     */
+    private static String refusal(JsonObject input) {
+      return assertThrows(IllegalArgumentException.class, () -> FluidCharacterizationRunner.run(input.toString()))
+          .getMessage();
+    }
+
+    /**
+     * The checks must not change an ordinary oil.
+     *
+     * @throws Exception if the characterization fails
+     */
+    @Test
+    void ordinaryOilIsUnchanged() throws Exception {
+      JsonObject reply = run("{}");
+      assertEquals(269.97, reply.getAsJsonObject("after").get("pbBara").getAsDouble(), 0.01);
+      assertEquals(258.88, reply.getAsJsonObject("after").get("gor").getAsDouble(), 0.01);
+      assertFalse(reply.has("qualityGate"));
+      assertEquals(1, reply.getAsJsonArray("warnings").size());
+    }
+
+    /**
+     * Every group count in the stated range gives that number of groups.
+     *
+     * @param groups requested group count
+     * @param bubblePoint expected bubble point in bara
+     * @throws Exception if the characterization fails
+     */
+    @ParameterizedTest
+    @CsvSource({"1,254.15", "2,269.20", "3,271.20", "40,269.24"})
+    void groupCountIsUsedAsWritten(int groups, double bubblePoint) throws Exception {
+      JsonObject reply = run("{groups:" + groups + "}");
+      assertEquals(MEASURED + groups, reply.getAsJsonObject("characterizedComponents").size());
+      assertEquals(bubblePoint, reply.getAsJsonObject("after").get("pbBara").getAsDouble(), 0.01);
+      assertEquals(groups == 1, reply.getAsJsonArray("warnings").toString().contains("coarse split"));
+    }
+
+    /**
+     * A group count outside the range, or not a whole number, is refused by name.
+     *
+     * @param groups requested group count
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "41", "2.5", "'12'", "null"})
+    void impossibleGroupCountIsRefused(String groups) {
+      assertTrue(refusal(oil("{groups:" + groups + "}")).contains("groups"));
+    }
+
+    /**
+     * A density that no hydrocarbon of this molar mass has is refused for the plus fraction and for a TBP cut.
+     *
+     * @param density density in g/cm3
+     */
+    @ParameterizedTest
+    @ValueSource(doubles = {0.50, 1.60, 862.0})
+    void impossibleDensityIsRefused(double density) {
+      String message = refusal(oil("{plus:{densityGcm3:" + density + "}}"));
+      assertTrue(message.contains("densityGcm3") && message.contains("0.69 and 1.29"), message);
+      assertEquals(density > 100, message.contains("kg/m3"));
+
+      JsonObject input = oil("{}");
+      input.getAsJsonArray("tbp").get(1).getAsJsonObject().addProperty("densityGcm3", density);
+      assertTrue(refusal(input).contains("C7"));
+    }
+
+    /**
+     * A possible but unusual density gives the result with a warning.
+     *
+     * @param density density in g/cm3
+     * @throws Exception if the characterization fails
+     */
+    @ParameterizedTest
+    @ValueSource(doubles = {0.72, 1.05})
+    void unusualDensityGivesWarning(double density) throws Exception {
+      JsonObject reply = run("{plus:{densityGcm3:" + density + "}}");
+      assertEquals("warning", reply.getAsJsonObject("qualityGate").get("verdict").getAsString());
+      assertTrue(reply.getAsJsonArray("warnings").toString().contains("Watson factor"));
+    }
+
+    /**
+     * Pure hydrocarbons at both ends of the range must be possible: naphthalene, benzene, n-hexane and n-octacosane.
+     */
+    @Test
+    void watsonFactorOfPureHydrocarbons() {
+      assertEquals(9.3, CharacterizationRequest.watsonFactor(128.17, 1.0275), 0.05);
+      assertEquals(9.8, CharacterizationRequest.watsonFactor(78.11, 0.886), 0.05);
+      assertEquals(12.7, CharacterizationRequest.watsonFactor(86.18, 0.664), 0.05);
+      assertEquals(13.7, CharacterizationRequest.watsonFactor(394.77, 0.7976), 0.05);
+    }
+
+    /** An unknown field is refused at every level, with the field that was probably meant. */
+    @Test
+    void unknownFieldsAreRefused() {
+      assertTrue(refusal(oil("{plusModel:'Whitson'}")).contains("Unknown field 'plusModel'"));
+      assertTrue(refusal(oil("{groupss:12}")).contains("Did you mean 'groups'"));
+      assertTrue(refusal(oil("{plus:{density:0.9}}")).contains("Unknown field 'density' in plus"));
+      assertTrue(refusal(oil("{lab:{pbbara:270}}")).contains("Did you mean 'pbBara'"));
+      assertTrue(refusal(oil("{fit:{minMass:200}}")).contains("Unknown field 'minMass' in fit"));
+      assertTrue(refusal(oil("{flashLabMolPct:{oil:{}}}")).contains("Unknown field 'oil'"));
+    }
+
+    /** A missing or unusable field is named. */
+    @Test
+    void missingFieldsAreNamed() {
+      for (String field : new String[] {"componentsMolPct", "plus", "groups", "eos", "temperatureC"}) {
+        JsonObject input = oil("{}");
+        input.remove(field);
+        assertTrue(refusal(input).contains(field), field);
+      }
+      assertTrue(refusal(oil("{eos:'CPA'}")).contains("PR or SRK"));
+      assertTrue(refusal(oil("{tbp:{name:'C6'}}")).contains("tbp"));
+      assertTrue(refusal(oil("{plus:{name:'heavy'}}")).contains("C7+ or C10+"));
+      assertTrue(refusal(oil("{plus:{gMol:-255}}")).contains("gMol of C10+ must be positive"));
+    }
+
+    /** A plus fraction that can not be split is refused with the reason. */
+    @Test
+    void plusFractionThatCanNotBeSplitIsRefused() {
+      assertTrue(refusal(oil("{plus:{gMol:120}}")).contains("too low for C10+"));
+      assertTrue(refusal(oil("{plus:{gMol:700,densityGcm3:0.95}}")).contains("605"));
+      assertTrue(
+          refusal(oil("{plus:{name:'C50+',gMol:600,densityGcm3:0.95},groups:35}")).contains("30 carbon numbers"));
+      // The group boundaries follow equal mass, so a flat distribution can run out of carbon numbers.
+      assertTrue(refusal(oil("{plus:{gMol:600,densityGcm3:0.95},groups:40}")).contains("gave 38 groups"));
+    }
+
+    /** The total is reported when it is wrong. */
+    @Test
+    void wrongTotalIsRefused() {
+      String message = refusal(oil("{componentsMolPct:{methane:46.10}}"));
+      assertTrue(message.contains("100 mol%") && message.contains("94.000"), message);
     }
   }
 }

@@ -1587,7 +1587,7 @@ public class JsonProcessBuilder {
       addCut(fluid, plus, true);
       double total = fluid.getTotalNumberOfMoles();
       fluid.getCharacterization().setPlusFractionModel("Pedersen");
-      fluid.getCharacterization().configureLumping().model("PVTlumpingModel").plusFractionGroups(groups).build();
+      fluid.getCharacterization().configureLumping().model("PVTlumpingModel").exactPlusFractionGroups(groups).build();
       fluid.getCharacterization().characterisePlusFraction();
       if (fluid.getNumberOfComponents() != count + groups || Math.abs(fluid.getTotalNumberOfMoles() - total) > 1.0e-7) {
         throw new IllegalArgumentException("Pedersen split did not preserve group count and total moles");

@@ -156,7 +156,7 @@ The lumping model has two configuration parameters:
 | Model | Recommended Method | Reason |
 |-------|-------------------|--------|
 | `"standard"` | `setNumberOfPseudoComponents(n)` | Directly controls total pseudo-components |
-| `"PVTlumpingModel"` | `setNumberOfLumpedComponents(n)` | Directly controls C10+ grouping without side effects |
+| `"PVTlumpingModel"` | `setNumberOfLumpedComponents(n)` | Controls C10+ grouping. A small `n` can be raised, see the note in 3.3 |
 
 ---
 
@@ -180,6 +180,17 @@ fluid.getCharacterization().configureLumping()
 // No lumping: keep all individual SCN components
 fluid.getCharacterization().configureLumping()
     .noLumping()
+    .build();
+```
+
+**Few groups:** with `plusFractionGroups(n)` and `setNumberOfLumpedComponents(n)` there are at least
+7 pseudo-components in total, TBP fractions included. After 4 TBP fractions, 1 group therefore becomes 3 groups.
+Use `exactPlusFractionGroups(n)` to get the number you ask for:
+
+```java
+fluid.getCharacterization().configureLumping()
+    .model("PVTlumpingModel")
+    .exactPlusFractionGroups(1)
     .build();
 ```
 

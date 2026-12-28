@@ -3516,7 +3516,8 @@ public final class SchemaCatalog {
     Map<String, Object> properties = new LinkedHashMap<String, Object>();
     if ("characterize_fluid".equals(toolName)) {
       properties.put("reportJson",
-          objectProp("componentsMolPct, plus, optional tbp, temperatureC, groups, eos, optional lab and fit"));
+          objectProp("componentsMolPct, plus, optional tbp, temperatureC, groups (1 to 40), eos, optional lab and fit. "
+              + "Unknown fields are refused"));
       schema.put("required", Arrays.asList("reportJson"));
       schema.put("properties", properties);
       return GSON.toJson(schema);
