@@ -2,6 +2,7 @@ package neqsim.process.mechanicaldesign.compressor;
 
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +46,73 @@ import com.google.gson.GsonBuilder;
 public class CompressorCasingDesignCalculator implements Serializable {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1001L;
+
+  /**
+   * Explicit, immutable bolt-group basis for the barrel end-cover pressure-only tensile screening. Areas and allowable
+   * stresses are project/vendor inputs, not values selected from a code table.
+   */
+  public static final class BarrelEndCoverBoltInput implements Serializable {
+    private static final long serialVersionUID = 1001L;
+    private final double nominalDiameterMm;
+    private final int count;
+    private final double tensileStressAreaMm2;
+    private final double allowableStressMPa;
+    private final String source;
+
+    /**
+     * Configures the actual tensile stress area of each bolt rather than assuming a thread pitch.
+     *
+     * @param nominalDiameterMm nominal bolt diameter in mm
+     * @param count actual number of equally loaded bolts
+     * @param tensileStressAreaMm2 effective thread tensile stress area per bolt in mm2
+     * @param allowableStressMPa project-approved tensile stress limit in MPa for the stated temperature
+     * @param source source identifying the area and allowable stress basis
+     * @throws IllegalArgumentException for nonphysical inputs or a missing source
+     */
+    public BarrelEndCoverBoltInput(double nominalDiameterMm, int count, double tensileStressAreaMm2,
+        double allowableStressMPa, String source) {
+      double grossAreaMm2 = Math.PI * nominalDiameterMm * nominalDiameterMm / 4.0;
+      if (!Double.isFinite(nominalDiameterMm) || nominalDiameterMm <= 0.0 || !Double.isFinite(grossAreaMm2)
+          || count <= 0 || !Double.isFinite(tensileStressAreaMm2) || tensileStressAreaMm2 <= 0.0
+          || tensileStressAreaMm2 > grossAreaMm2 || !Double.isFinite(count * tensileStressAreaMm2)
+          || !Double.isFinite(allowableStressMPa) || allowableStressMPa <= 0.0 || source == null
+          || source.trim().isEmpty()) {
+        throw new IllegalArgumentException("Barrel cover bolts require a positive diameter, count, tensile area "
+            + "no greater than the gross area, allowable stress, and traceable source");
+      }
+      this.nominalDiameterMm = nominalDiameterMm;
+      this.count = count;
+      this.tensileStressAreaMm2 = tensileStressAreaMm2;
+      this.allowableStressMPa = allowableStressMPa;
+      this.source = source.trim();
+    }
+  }
+
+  /** Explicit project bolt input, or null to retain the legacy preliminary default. */
+  private BarrelEndCoverBoltInput barrelEndCoverBoltInput;
+
+  /** Immutable snapshot of pressure-only bolt screening; empty for other casing types. */
+  private Map<String, Object> barrelEndCoverBoltScreen;
+
+  /**
+   * Sets an explicit barrel bolt-group basis; null restores the legacy default.
+   *
+   * @param input immutable bolt-group inputs
+   */
+  public void setBarrelEndCoverBoltInput(BarrelEndCoverBoltInput input) {
+    barrelEndCoverBoltInput = input;
+    barrelEndCoverBoltScreen = null;
+  }
+
+  /** @return explicit bolt-group basis, or null for legacy default */
+  public BarrelEndCoverBoltInput getBarrelEndCoverBoltInput() {
+    return barrelEndCoverBoltInput;
+  }
+
+  /** @return immutable pressure-only bolt calculation evidence, empty if not calculated or not applicable */
+  public Map<String, Object> getBarrelEndCoverBoltScreen() {
+    return barrelEndCoverBoltScreen == null ? Collections.emptyMap() : barrelEndCoverBoltScreen;
+  }
 
   // ============================================================================
   // Input Parameters
@@ -361,6 +429,7 @@ public class CompressorCasingDesignCalculator implements Serializable {
   public void calculate() {
     appliedStandards.clear();
     designIssues.clear();
+    barrelEndCoverBoltScreen = null;
 
     updateMaterialProperties();
     calculateWallThickness();
@@ -867,31 +936,57 @@ public class CompressorCasingDesignCalculator implements Serializable {
     // Force on end cover = P * A_cover
     double endCoverForceN = designPressureMPa * Math.PI * Math.pow(barrelOuterIDMm / 2.0 / 1000.0, 2.0) * 1e6;
 
-    // Select bolt size (typically M30-M48 for barrel covers)
-    double boltSize = 36.0; // M36 default
-    double threadPitch = 4.0;
-    double tensileArea = 0.7854 * Math.pow(boltSize - 0.9382 * threadPitch, 2.0);
-
-    // Number of bolts on bolt circle
-    double boltCircleDiameter = barrelOuterIDMm + barrelOuterWallThicknessMm;
-    double boltPitch = boltSize * 3.5;
-    barrelEndCoverBoltCount = (int) Math.ceil(Math.PI * boltCircleDiameter / boltPitch);
-    barrelEndCoverBoltCount = Math.max(barrelEndCoverBoltCount, 12);
-
-    // Even number of bolts
-    if (barrelEndCoverBoltCount % 2 != 0) {
-      barrelEndCoverBoltCount++;
+    // Legacy preliminary M36 configuration is retained only when a project bolt group is not provided.
+    double tensileArea;
+    double allowable;
+    String source;
+    if (barrelEndCoverBoltInput == null) {
+      double boltSize = 36.0;
+      double threadPitch = 4.0;
+      tensileArea = 0.7854 * Math.pow(boltSize - 0.9382 * threadPitch, 2.0);
+      double boltCircleDiameter = barrelOuterIDMm + barrelOuterWallThicknessMm;
+      barrelEndCoverBoltCount = Math.max(12, (int) Math.ceil(Math.PI * boltCircleDiameter / (boltSize * 3.5)));
+      if (barrelEndCoverBoltCount % 2 != 0) {
+        barrelEndCoverBoltCount++;
+      }
+      barrelEndCoverBoltDiameterMm = boltSize;
+      // Do not inherit the split-line bolt stress limit from a preceding calculation on this calculator.
+      allowable = 172.0;
+      source = "Legacy illustrative M36/4 mm pitch and 172 MPa screening assumption; not code-qualified";
+    } else {
+      barrelEndCoverBoltDiameterMm = barrelEndCoverBoltInput.nominalDiameterMm;
+      barrelEndCoverBoltCount = barrelEndCoverBoltInput.count;
+      tensileArea = barrelEndCoverBoltInput.tensileStressAreaMm2;
+      allowable = barrelEndCoverBoltInput.allowableStressMPa;
+      source = barrelEndCoverBoltInput.source;
     }
 
-    barrelEndCoverBoltDiameterMm = boltSize;
+    // Direct force balance: pressure in N/mm2 times projected bore area gives the axial force in N.
+    // Dividing by the sum of the tensile stress areas gives a uniform pressure-only average in MPa.
+    // This is not a flange/bolted-joint design: preload, bending, prying, gasket seating, joint
+    // separation, fatigue, temperature effects, thread engagement and geometric fit require review.
+    // See R. T. Barrett, Fastener Design Manual, NASA RP-1228 (1990), Design Criteria, external
+    // and thermal cyclic loading of bolts: https://ntrs.nasa.gov/citations/19900009424.
+    double totalBoltArea = barrelEndCoverBoltCount * tensileArea;
+    double boltStress = endCoverForceN / totalBoltArea;
+    boolean pressureOnlyPass = Double.isFinite(boltStress) && boltStress >= 0.0 && boltStress <= allowable;
+    Map<String, Object> screen = new LinkedHashMap<>();
+    screen.put("nominalDiameter_mm", barrelEndCoverBoltDiameterMm);
+    screen.put("boltCount", barrelEndCoverBoltCount);
+    screen.put("tensileAreaPerBolt_mm2", tensileArea);
+    screen.put("pressureForce_N", endCoverForceN);
+    screen.put("averagePressureOnlyStress_MPa", boltStress);
+    screen.put("allowableStress_MPa", allowable);
+    screen.put("basisSource", source);
+    screen.put("projectInput", barrelEndCoverBoltInput != null);
+    screen.put("pressureOnlyPass", pressureOnlyPass);
+    screen.put("engineeringApprovalRequired", true);
+    barrelEndCoverBoltScreen = Collections.unmodifiableMap(screen);
 
-    // Verify bolt stress
-    double totalBoltArea = barrelEndCoverBoltCount * tensileArea; // mm2
-    double boltStress = endCoverForceN / (totalBoltArea * 1e-6) / 1e6;
-
-    if (boltStress > boltAllowableStressMPa) {
-      designIssues.add("WARNING: Barrel end-cover bolt stress " + String.format("%.0f", boltStress)
-          + " MPa exceeds allowable " + String.format("%.0f", boltAllowableStressMPa) + " MPa. Increase bolt size.");
+    if (!pressureOnlyPass) {
+      designIssues.add("WARNING: Barrel end-cover bolt pressure-only stress " + String.format("%.0f", boltStress)
+          + " MPa exceeds allowable " + String.format("%.0f", allowable)
+          + " MPa or is invalid. Review the specified bolt group and joint design.");
     }
 
     appliedStandards.add("ASME VIII UG-34 - Flat Head (Barrel End Cover)");
@@ -1143,6 +1238,7 @@ public class CompressorCasingDesignCalculator implements Serializable {
       barrel.put("endCoverThickness_mm", barrelEndCoverThicknessMm);
       barrel.put("endCoverBoltDiameter_mm", barrelEndCoverBoltDiameterMm);
       barrel.put("endCoverBoltCount", barrelEndCoverBoltCount);
+      barrel.put("endCoverBoltScreen", getBarrelEndCoverBoltScreen());
       result.put("barrelCasing", barrel);
     }
 

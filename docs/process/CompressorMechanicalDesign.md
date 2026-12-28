@@ -311,7 +311,25 @@ For barrel casings, the calculator also sizes:
 - **Outer barrel**: cylindrical shell wall thickness via the same ASME VIII UG-27 formula
 - **Inner bundle**: 2 mm radial clearance from casing ID
 - **End cover**: flat head per ASME VIII UG-34 formula $t = d\sqrt{C \times P / (S \times E)}$ with $C = 0.33$
-- **End cover bolting**: M36 bolts on bolt circle, minimum 12 bolts (even count)
+- **End cover bolting**: legacy preliminary default M36 on a bolt circle, minimum 12 bolts (even count).
+
+For a project configuration, provide a `CompressorCasingDesignCalculator.BarrelEndCoverBoltInput`
+to `setBarrelEndCoverBoltInput(input)` before `calculate()`. It requires the nominal diameter
+(mm), bolt count, effective thread tensile stress area per bolt (mm²), tensile stress limit
+(MPa at the governing temperature), and a source label for the area and stress basis.
+A null input restores the legacy default. Invalid values are rejected rather than replaced.
+
+The `getBarrelEndCoverBoltScreen()` result (also in `barrelCasing.endCoverBoltScreen`)
+reports the selected input, pressure force, average pressure-only tensile stress, stated
+allowable, basis source and `pressureOnlyPass`. The calculation distributes
+the pressure force $F=P\pi D^2/4$ uniformly over the total tensile area: $\sigma=F/(N A_t)$.
+Use a differential design pressure in MPa with the diameter and area in mm and mm².
+The default 172 MPa is an illustrative legacy assumption, not a verified code-table value.
+This screen does not calculate gasket seating, preload, prying or bending, joint separation,
+thread engagement, fatigue, thermal effects, bolt-circle fit or vendor conformity.
+See [Barrett, Fastener Design Manual, NASA RP-1228 (1990)](https://ntrs.nasa.gov/citations/19900009424)
+for general bolted-joint loading considerations. A passing pressure-only screen does not
+approve the design.
 
 #### NACE MR0175 / ISO 15156 Sour Service
 
