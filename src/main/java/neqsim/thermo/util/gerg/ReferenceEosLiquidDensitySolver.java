@@ -228,8 +228,16 @@ public final class ReferenceEosLiquidDensitySolver {
     return Double.NaN;
   }
 
-  /** Refine a positive-slope pressure crossing by bisection. */
-  private static double bisect(double targetPressure, double lowerDensity, double upperDensity,
+  /**
+   * Refine a positive-slope pressure crossing by bisection.
+   *
+   * @param targetPressure target pressure in kPa
+   * @param lowerDensity density with a pressure below the target, in mol/L
+   * @param upperDensity density with a pressure above the target, in mol/L
+   * @param pressureFunction pressure in kPa as a function of molar density in mol/L
+   * @return density in mol/L, or NaN if the pressure does not close
+   */
+  static double bisect(double targetPressure, double lowerDensity, double upperDensity,
       DoubleUnaryOperator pressureFunction) {
     double lowerResidual = residual(targetPressure, lowerDensity, pressureFunction);
     for (int iteration = 0; iteration < MAX_BISECTION_ITERATIONS; iteration++) {

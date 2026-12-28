@@ -112,6 +112,30 @@ and global phase stability require additional calculations.
 Density results are reused at identical states. The cache is isolated by model,
 thread and phase branch.
 
+#### Unphysical density root below the critical temperature
+
+At about 0.55 to 0.97 times the critical temperature a GERG-2008 isotherm can have
+three stable pressure roots: gas, liquid, and one near the critical density. The
+last one comes from the terms of the equation and is not a real state, but its
+Gibbs energy can be lower than that of the liquid. For ethane at 250 K and 25.48 bara
+it has 6.86 mol/L, where the liquid has 15.03 mol/L. A gas request does not accept
+this root. NeqSim follows the isotherm from the root towards lower density. If it
+meets an unstable interval on the way, the root is not on the gas branch, and
+NeqSim uses the gas root, or the liquid root if the pressure is above the gas branch.
+
+#### Close to the critical temperature
+
+`bubblePointPressureFlash(false)` works for a pure fluid in standard GERG-2008 up to
+a few millikelvin below the critical temperature of the equation. Both density roots
+exist only between the pressures of the two spinodals, so NeqSim finds these first
+and searches between them. At a higher temperature the method throws
+`IsNaNException`. For ethane (305.322 K) it gives 48.387 bara at 305.0 K and
+48.716 bara at 305.32 K.
+
+The heat capacity has a very high peak at the critical point. A fast change of entropy
+and enthalpy there is correct: for ethane at 48.72 bara the entropy rises by
+3.8 J/(mol K) from 305.30 to 305.34 K, which equals the integral of $C_p/T$.
+
 #### Pure CO₂ on an SRK phase
 
 Calling `phase.getDensity_GERG2008()` on an SRK phase evaluates the GERG density
