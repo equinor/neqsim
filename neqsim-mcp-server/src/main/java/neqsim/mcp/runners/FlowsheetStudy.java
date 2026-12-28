@@ -166,6 +166,12 @@ public final class FlowsheetStudy {
             reading.addProperty("value", actual);
             reading.addProperty("unit", FlowsheetStudyRequest.reportedUnit(spec));
             readings.add(reading);
+            // Whole-stream vapour pressure may be useful for screening but cannot certify a liquid product.
+            if (vars.size() == 0 && addVapourPressureBasis(process, spec, reading)
+                && (spec.has("min") || spec.has("max"))) {
+              feasible = false;
+              continue;
+            }
             for (String side : new String[] {"min", "max"}) {
               if (spec.has(side)) {
                 double limit = number(spec, side);
@@ -484,6 +490,38 @@ public final class FlowsheetStudy {
   }
 
   /**
+   * Records the source phase inventory for the two available vapour-pressure methods.
+   *
+   * @param process solved flowsheet
+   * @param spec measurement definition
+   * @param reading result row
+   * @return true if gas is present and the reported whole-stream value cannot certify a liquid sample
+   */
+  private static boolean addVapourPressureBasis(ProcessSystem process, JsonObject spec, JsonObject reading) {
+    if (!spec.has("method"))
+      return false;
+    String method = spec.get("method").getAsString();
+    if (!"TVP37_8Bara".equals(method) && !"VPCR4_37_8Bara".equals(method))
+      return false;
+    SystemInterface fluid = productStream(process, spec).getFluid();
+    boolean hasGas = fluid.hasPhaseType("gas");
+    int phaseCount = fluid.getNumberOfPhases();
+    reading.addProperty("sourcePhaseCount", phaseCount);
+    reading.addProperty("sourceHasGas", hasGas);
+    reading.addProperty("sampleBasis", "whole selected stream composition; no laboratory sample conditioning");
+    if (hasGas) {
+      reading.addProperty("sampleBasisWarning",
+          "Source stream contains gas (" + phaseCount + " phase(s)). This whole-stream vapour pressure is screening "
+              + "only; select a representative separated liquid sample before comparing a liquid-product limit.");
+    } else if (phaseCount > 1) {
+      reading.addProperty("sampleBasisWarning",
+          "Source stream has " + phaseCount + " phases without gas. Confirm the whole-stream water and liquid "
+              + "sample basis matches the specified method and product agreement.");
+    }
+    return hasGas;
+  }
+
+  /**
    * Reads a product property and names the property when it has no result.
    *
    * @param stream product with flow
@@ -566,6 +604,7 @@ public final class FlowsheetStudy {
     JsonObject reading = spec.deepCopy();
     reading.addProperty("unit", FlowsheetStudyRequest.reportedUnit(spec));
     reading.addProperty("notCalculated", reason);
+    addVapourPressureBasis(process, spec, reading);
     if (!spec.has("method") || !"CCT_C".equals(spec.get("method").getAsString()))
       return reading;
     StreamInterface product = productStream(process, spec);
