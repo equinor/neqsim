@@ -13,6 +13,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import neqsim.mcp.model.ApiEnvelope;
+import neqsim.mcp.model.FieldUnits;
 import neqsim.mcp.model.MarkdownResults;
 
 /**
@@ -30,6 +31,9 @@ import neqsim.mcp.model.MarkdownResults;
 public final class ReportRunner {
 
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
+
+  /** Highest number of field names in one warning. */
+  private static final int NAMES_IN_WARNING = 10;
 
   /**
    * Private constructor — all methods are static.
@@ -51,11 +55,18 @@ public final class ReportRunner {
    *   "title": "HP Compression System Design",
    *   "author": "NeqSim MCP",
    *   "data": { ... the whole reply of a NeqSim tool, or its results ... },
+   *   "units": { "wellhead": "bara", "separator.level": "m" },
    *   "conclusions": "text of the author",
    *   "includeValidation": true,
    *   "includeChartData": true
    * }
    * </pre>
+   *
+   * <p>
+   * The unit of a number comes from {@code units}, then from a unit in the data, then from the end of the field name
+   * such as {@code _K} or {@code _kg_s}. It is never made up: a temperature, pressure or other quantity without a unit
+   * is marked as not stated and gives a warning.
+   * </p>
    *
    * @param json the report request JSON
    * @return JSON containing markdown report, tables, chart data, and metadata
@@ -83,6 +94,11 @@ public final class ReportRunner {
       }
       JsonObject results = reply && data.has("data") && data.get("data").isJsonObject() ? data.getAsJsonObject("data")
           : data;
+      List<String> unusedUnits = new ArrayList<>();
+      if (input.has("units")) {
+        results = results.deepCopy();
+        unusedUnits = addCallerUnits(results, input.get("units"));
+      }
       StringBuilder resultText = new StringBuilder();
       if (new MarkdownResults(resultText).write(results) == 0) {
         return errorJson("NO_RESULTS",
@@ -90,6 +106,11 @@ public final class ReportRunner {
                 + "with result names and values");
       }
       List<String> warnings = findWarnings(data);
+      if (!unusedUnits.isEmpty()) {
+        warnings.add("'units' has names that are not in the results: " + shortList(unusedUnits));
+      }
+      JsonArray tables = extractTables(results, reportType);
+      addUnitWarning(warnings, tables);
 
       // Build the report
       JsonObject report = new JsonObject();
@@ -104,7 +125,6 @@ public final class ReportRunner {
       report.addProperty("markdown", markdown);
 
       // Generate structured tables
-      JsonArray tables = extractTables(results, reportType);
       report.add("tables", tables);
 
       // Generate chart data arrays (for AI to render)
@@ -130,7 +150,7 @@ public final class ReportRunner {
       if (!warnings.isEmpty() || !"passed".equals(verdict)) {
         report.add("warnings", GSON.toJsonTree(warnings));
         report.add("qualityGate", ApiEnvelope.qualityGate("failed".equals(verdict) ? "failed" : "warning",
-            "The report has the warnings of the calculation", true));
+            "The report has warnings, see its section on checks and warnings", true));
       }
 
       return GSON.toJson(report);
@@ -456,9 +476,7 @@ public final class ReportRunner {
         row.add(key);
         row.add(val.getAsNumber());
 
-        // Try to infer unit from key name
-        String unit = inferUnit(entry.getKey());
-        row.add(unit);
+        row.add(findUnit(obj, key, entry.getKey(), val.getAsDouble()));
         rows.add(row);
       } else if (val.isJsonObject() && rows.size() < 100) {
         // Limit depth to avoid huge tables
@@ -468,41 +486,144 @@ public final class ReportRunner {
   }
 
   /**
-   * Infers a unit from a field name suffix.
+   * Finds the unit of a number: beside the value, in the {@code units} of its group, or in the field name.
    *
-   * @param key the field name
-   * @return the inferred unit or empty string
+   * @param group object with the number
+   * @param path names of the groups and the field, with a point between them
+   * @param name field name
+   * @param value the number
+   * @return unit, "not stated" for a quantity without one, or empty
    */
-  private static String inferUnit(String key) {
-    String lower = key.toLowerCase();
-    if (lower.endsWith("_c") || lower.contains("temperature")) {
-      return "C";
+  private static String findUnit(JsonObject group, String path, String name, double value) {
+    if ("value".equals(name) && isText(group.get("unit"))) {
+      return group.get("unit").getAsString();
     }
-    if (lower.endsWith("_bar") || lower.contains("pressure")) {
+    if (group.has("units") && group.get("units").isJsonObject() && isText(group.getAsJsonObject("units").get(name))) {
+      return group.getAsJsonObject("units").get(name).getAsString();
+    }
+    // The fluid of a process definition has fixed units: a plain number is in kelvin or bara.
+    if (path.matches("processDefinition\\.(fluid|fluids\\..+)\\.temperature")) {
+      return "K";
+    }
+    if (path.matches("processDefinition\\.(fluid|fluids\\..+)\\.pressure")) {
       return "bara";
     }
-    if (lower.endsWith("_kw") || lower.contains("power")) {
-      return "kW";
+    String unit = FieldUnits.fromName(name);
+    return unit.isEmpty() && FieldUnits.lacksUnit(name, value) ? FieldUnits.NOT_STATED : unit;
+  }
+
+  /**
+   * Checks for a text.
+   *
+   * @param element JSON value, may be null
+   * @return true for a text
+   */
+  private static boolean isText(JsonElement element) {
+    return element != null && element.isJsonPrimitive() && element.getAsJsonPrimitive().isString();
+  }
+
+  /**
+   * Writes the units of the caller into the {@code units} of each group, where the tables and the text look for them.
+   *
+   * @param results results to change
+   * @param units units by field name, or by the path of a field with points between the names
+   * @return names that are not in the results
+   */
+  private static List<String> addCallerUnits(JsonObject results, JsonElement units) {
+    if (!units.isJsonObject()) {
+      throw new IllegalArgumentException("'units' must be an object with field names and units");
     }
-    if (lower.contains("flow") && lower.contains("kg")) {
-      return "kg/hr";
+    Set<String> unused = new LinkedHashSet<>();
+    for (Map.Entry<String, JsonElement> entry : units.getAsJsonObject().entrySet()) {
+      if (!isText(entry.getValue()) || entry.getValue().getAsString().isBlank()) {
+        throw new IllegalArgumentException("the unit of '" + entry.getKey() + "' in 'units' must be non-blank text");
+      }
+      unused.add(entry.getKey());
     }
-    if (lower.contains("density")) {
-      return "kg/m3";
+    addCallerUnits(results, results, "", units.getAsJsonObject(), unused);
+    return new ArrayList<>(unused);
+  }
+
+  /**
+   * Writes the units for one object and the objects in it.
+   *
+   * @param group object whose {@code units} apply. For an entry of a list it is the object with the list
+   * @param object object with the fields
+   * @param prefix path of the object, empty or with a point at the end
+   * @param units units of the caller
+   * @param unused names that are not found yet
+   */
+  private static void addCallerUnits(JsonObject group, JsonObject object, String prefix, JsonObject units,
+      Set<String> unused) {
+    for (Map.Entry<String, JsonElement> entry : new ArrayList<>(object.entrySet())) {
+      String path = prefix + entry.getKey();
+      JsonElement value = entry.getValue();
+      if (value.isJsonObject()) {
+        JsonObject child = value.getAsJsonObject();
+        if (child.size() == 2 && child.has("value") && child.get("value").isJsonPrimitive()
+            && child.get("value").getAsJsonPrimitive().isNumber() && isText(child.get("unit"))) {
+          // Keep the pair intact for MarkdownResults and the structured table. The caller's
+          // metadata replaces the unit label; it does not convert the numeric value.
+          String used = units.has(path + ".value") ? path + ".value"
+              : units.has(path) ? path : units.has(entry.getKey()) ? entry.getKey() : "value";
+          if (units.has(used)) {
+            child.add("unit", units.get(used));
+            unused.remove(used);
+          }
+        } else {
+          addCallerUnits(child, child, path + ".", units, unused);
+        }
+        continue;
+      }
+      String used = units.has(path) ? path : entry.getKey();
+      if (units.has(used)) {
+        if (!group.has("units") || !group.get("units").isJsonObject()) {
+          group.add("units", new JsonObject());
+        }
+        group.getAsJsonObject("units").add(entry.getKey(), units.get(used));
+        unused.remove(used);
+      }
+      if (value.isJsonArray()) {
+        for (JsonElement part : value.getAsJsonArray()) {
+          if (part.isJsonObject()) {
+            addCallerUnits(group, part.getAsJsonObject(), path + ".", units, unused);
+          }
+        }
+      }
     }
-    if (lower.contains("viscosity")) {
-      return "cP";
+  }
+
+  /**
+   * Adds a warning with the quantities that have no unit.
+   *
+   * @param warnings warnings to extend
+   * @param tables tables of the report
+   */
+  private static void addUnitWarning(List<String> warnings, JsonArray tables) {
+    List<String> names = new ArrayList<>();
+    for (JsonElement table : tables) {
+      for (JsonElement row : table.getAsJsonObject().getAsJsonArray("rows")) {
+        if (FieldUnits.NOT_STATED.equals(row.getAsJsonArray().get(2).getAsString())) {
+          names.add(row.getAsJsonArray().get(0).getAsString());
+        }
+      }
     }
-    if (lower.contains("efficiency") || lower.contains("_pct")) {
-      return "%";
+    if (!names.isEmpty()) {
+      warnings.add("The unit is not stated for " + shortList(names)
+          + ". Give it in 'units' of the report, or at the end of the field name such as temperature_C");
     }
-    if (lower.contains("velocity")) {
-      return "m/s";
-    }
-    if (lower.contains("length") || lower.contains("diameter")) {
-      return "m";
-    }
-    return "";
+  }
+
+  /**
+   * Writes the first names of a list.
+   *
+   * @param names names to write
+   * @return text with the names and the number of names that are left out
+   */
+  private static String shortList(List<String> names) {
+    int shown = Math.min(names.size(), NAMES_IN_WARNING);
+    String text = String.join(", ", names.subList(0, shown));
+    return shown < names.size() ? text + " and " + (names.size() - shown) + " more" : text;
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
