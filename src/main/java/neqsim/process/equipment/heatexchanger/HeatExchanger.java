@@ -827,13 +827,15 @@ public class HeatExchanger extends Heater
    */
   private record OutletStart(double kelvin, Class<?> model, String[] components, PhaseType phase) {
     /**
-     * Remember only a finite single-phase solution.
+     * Remember only a finite single-phase solution. The IF97 flash starts from its own temperature bracket, so a
+     * previous temperature cannot shorten it.
      *
      * @param fluid calculated outlet
      * @return numerical start or null if not eligible
      */
     static OutletStart from(SystemInterface fluid) {
-      if (fluid.getNumberOfPhases() != 1 || !Double.isFinite(fluid.getTemperature())) {
+      if (fluid instanceof neqsim.thermo.system.SystemWaterIF97 || fluid.getNumberOfPhases() != 1
+          || !Double.isFinite(fluid.getTemperature())) {
         return null;
       }
       return new OutletStart(fluid.getTemperature(), fluid.getClass(), fluid.getComponentNames(),

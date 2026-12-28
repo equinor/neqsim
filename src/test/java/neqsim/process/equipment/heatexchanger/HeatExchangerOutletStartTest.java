@@ -11,6 +11,7 @@ import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermo.system.SystemWaterIF97;
 
 /**
  * Compares repeated steady outlet flashes with independent first-pass calculations.
@@ -29,6 +30,23 @@ class HeatExchangerOutletStartTest {
     private double temperature = Double.NaN;
     private int hits;
     private boolean fail;
+    private Object trial;
+
+    /**
+     * Count a fluid that receives the watched temperature.
+     *
+     * @param fluid fluid being changed
+     * @param kelvin new temperature
+     * @return true when the watched temperature was set
+     */
+    private boolean sees(Object fluid, double kelvin) {
+      if (kelvin != temperature) {
+        return false;
+      }
+      hits++;
+      trial = fluid;
+      return true;
+    }
   }
 
   /**
@@ -45,12 +63,39 @@ class HeatExchangerOutletStartTest {
     @Override
     public void setTemperature(double temperature) {
       super.setTemperature(temperature);
-      if (probe != null && temperature == probe.temperature) {
-        probe.hits++;
-        if (probe.fail) {
-          super.setTemperature(180.0);
-          throw new IllegalStateException("Rejected outlet estimate");
-        }
+      if (probe != null && probe.sees(this, temperature) && probe.fail) {
+        super.setTemperature(180.0);
+        throw new IllegalStateException("Rejected outlet estimate");
+      }
+    }
+  }
+
+  /**
+   * Watch an IF97 water stream for a previous outlet temperature.
+   *
+   * @author NeqSim contributors
+   * @version 1.0
+   */
+  private static final class ObservedWater extends SystemWaterIF97 {
+    private static final long serialVersionUID = 1L;
+    private final transient Probe probe = new Probe();
+
+    /**
+     * Create liquid water at the feed state.
+     *
+     * @param t kelvin
+     * @param p bara
+     */
+    ObservedWater(double t, double p) {
+      super(t, p);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public void setTemperature(double temperature) {
+      super.setTemperature(temperature);
+      if (probe != null) {
+        probe.sees(this, temperature);
       }
     }
   }
@@ -162,7 +207,43 @@ class HeatExchangerOutletStartTest {
     repeated.getInStream(0).setTemperature(359.5, "K");
     repeated.run();
     assertEquals(1, fluid.probe.hits);
+    // An accepted trial becomes the outlet, so no second flash ran. A rejected one is replaced by the ordinary flash.
+    assertEquals(!fail, fluid.probe.trial == repeated.getOutStream(0).getFluid());
     compare(run("SRK", 359.5, new ObservedFluid()), repeated);
+  }
+
+  /** The IF97 flash ignores the starting temperature, so a previous outlet is never tried. */
+  @Test
+  void skipsIf97Water() {
+    ObservedWater water = new ObservedWater(360, 10);
+    HeatExchanger hx = water(water);
+    water.probe.temperature = hx.getOutStream(0).getTemperature();
+    hx.getInStream(0).setTemperature(360.5, "K");
+    hx.run();
+    assertEquals(0, water.probe.hits);
+    HeatExchanger fresh = water(new ObservedWater(360.5, 10));
+    assertEquals(fresh.getDuty(), hx.getDuty(), 0.01);
+    assertEquals(fresh.getOutStream(0).getTemperature(), hx.getOutStream(0).getTemperature(), 1e-5);
+    assertEquals(fresh.getOutStream(1).getTemperature(), hx.getOutStream(1).getTemperature(), 1e-5);
+  }
+
+  /**
+   * Exchange heat between two liquid IF97 water streams at a fixed effectiveness.
+   *
+   * @param hotWater hot side fluid
+   * @return calculated exchanger
+   */
+  private static HeatExchanger water(SystemWaterIF97 hotWater) {
+    Stream hot = new Stream("hot", hotWater);
+    hot.setFlowRate(20000, "kg/hr");
+    Stream cold = new Stream("cold", new SystemWaterIF97(300, 10));
+    cold.setFlowRate(25000, "kg/hr");
+    HeatExchanger hx = new HeatExchanger("HX", hot, cold);
+    hx.setThermalEffectiveness(.53);
+    hot.run();
+    cold.run();
+    hx.run();
+    return hx;
   }
 
   /** A large step leaves the old outlet outside the inlet temperature interval. */
