@@ -585,7 +585,7 @@ In `neqsim.standards.oilquality`:
 | ASTM D86 | `Standard_ASTM_D86` | Distillation of petroleum products |
 | ASTM D1160 | `Standard_ASTM_D1160` | Vacuum distillation |
 | ASTM D2887 | `Standard_ASTM_D2887` | Simulated distillation (GC) |
-| ASTM D6377 | `Standard_ASTM_D6377` | Stream report RVP is raw VPCR4 at 37.8 C, not correlated RVPE. Match the overall stream composition and EOS. |
+| ASTM D6377 | `Standard_ASTM_D6377` | Stream report RVP is raw VPCR4 at 37.8 C, not correlated RVPE. Match the overall stream composition and EOS. Only the labels in `RvpMethod` are accepted; `D6377` alone throws. |
 
 ## Typical Standards by Task Type
 

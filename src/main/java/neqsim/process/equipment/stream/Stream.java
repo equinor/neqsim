@@ -1306,11 +1306,13 @@ public class Stream extends ProcessEquipmentBaseClass
    */
   @Override
   public double getRVP(double referenceTemperature, String unit, String returnUnit, String rvpMethod) {
+    // Refuse a wrong label first, also when the calculation itself fails.
+    Standard_ASTM_D6377.RvpMethod method = Standard_ASTM_D6377.RvpMethod.fromLabel(rvpMethod);
     Standard_ASTM_D6377 standard = getVapourPressureStandard(referenceTemperature, unit);
     if (standard == null) {
       return Double.NaN;
     }
-    standard.setMethodRVP(rvpMethod);
+    standard.setMethodRVP(method);
     return standard.getValue("RVP", returnUnit);
   }
 
