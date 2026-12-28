@@ -420,6 +420,54 @@ public class SystemElectrolyteCPAMM extends SystemSrkCPA {
   }
 
   /**
+   * Sets the Huron-Vidal interaction energy between an ion and a neutral component other than water, such as MEG or
+   * methanol, in this fluid.
+   *
+   * <p>
+   * {@code ΔU(T)/R = uRef + alpha [(1 - T/tAlpha)² - (1 - 298.15/tAlpha)²]}, the function used for water. NeqSim has no
+   * fitted values: without a call to this method the energy is zero, and the hydrate temperature of a fluid with salt
+   * and MEG or methanol comes out too low. The setting belongs to this fluid and its clones. Add both components first.
+   * It is used by the Huron-Vidal forms only, and is therefore rejected while the short-range form is in use.
+   * </p>
+   *
+   * @param ionName component name of an ion in the fluid, for example "Na+"
+   * @param solventName component name of a neutral component in the fluid, for example "MEG"
+   * @param uRef interaction energy over R at 298.15 K in kelvin
+   * @param tAlpha temperature parameter in kelvin, above zero
+   * @param alpha amplitude of the temperature dependence in kelvin, zero for a constant energy
+   * @throws IllegalArgumentException if a component is missing or of the wrong kind, or a value is not valid
+   * @throws IllegalStateException if the fluid uses the short-range form
+   */
+  public void setIonCosolventEnergy(String ionName, String solventName, double uRef, double tAlpha, double alpha) {
+    if (!hasComponent(ionName, false) || getComponent(ionName).getIonicCharge() == 0) {
+      throw new IllegalArgumentException("The fluid has no ion named " + ionName);
+    }
+    if (!hasComponent(solventName, false) || getComponent(solventName).getIonicCharge() != 0) {
+      throw new IllegalArgumentException("The fluid has no neutral component named " + solventName);
+    }
+    if (getIonSolventModel() == PhaseElectrolyteCPAMM.IonSolventModel.SHORT_RANGE) {
+      throw new IllegalStateException("The short-range ion-solvent model does not use Huron-Vidal energies");
+    }
+    IonParametersMM.HuronVidalSolventEnergy energy = new IonParametersMM.HuronVidalSolventEnergy(uRef, tAlpha, alpha);
+    for (int i = 0; i < phaseArray.length; i++) {
+      if (phaseArray[i] instanceof PhaseElectrolyteCPAMM) {
+        ((PhaseElectrolyteCPAMM) phaseArray[i]).setIonCosolventEnergy(ionName, solventName, energy);
+      }
+    }
+  }
+
+  /**
+   * Get the Huron-Vidal interaction energy between an ion and a neutral component other than water.
+   *
+   * @param ionName component name of the ion
+   * @param solventName component name of the neutral component
+   * @return the interaction energy, or null if none is set and zero is used
+   */
+  public IonParametersMM.HuronVidalSolventEnergy getIonCosolventEnergy(String ionName, String solventName) {
+    return ((PhaseElectrolyteCPAMM) phaseArray[0]).getIonCosolventEnergy(ionName, solventName);
+  }
+
+  /**
    * Initialize Huron-Vidal parameters for ion-solvent interactions.
    *
    * <p>

@@ -109,8 +109,39 @@ across versions that also changed the underlying equations.
 
 In the Huron-Vidal form the mixing rule adds
 $\sum_s \sum_{ion} n_s n_{ion}\,[(a_s/b_s)\,b_{ion} - (b_{ion}+b_s)\,\Delta U_{s,ion}/\ln 2]$
-to the SRK energy parameter. $\Delta U$ is non-zero for water only: MEG, methanol, CO2 and
+to the SRK energy parameter. By default $\Delta U$ is non-zero for water only: MEG, methanol, CO2 and
 hydrocarbons have no fitted interaction with the ions.
+
+### Ion energies with MEG and methanol
+
+An energy between an ion and a neutral component other than water can be set for one fluid. It uses
+the same temperature function as water, $\Delta U/R = U_{ref} + \alpha[(1-T/T_\alpha)^2 - (1-T_{ref}/T_\alpha)^2]$,
+and an amplitude $\alpha$ of zero gives a constant energy.
+
+```java
+SystemElectrolyteCPAMM fluid = new SystemElectrolyteCPAMM(280.0, 73.5);
+fluid.addComponent("methane", 5.0);
+fluid.addComponent("water", 33.52);
+fluid.addComponent("methanol", 9.363);   // 30 wt%
+fluid.addComponent("Mg++", 1.0093);      // 9.61 wt% MgCl2
+fluid.addComponent("Cl-", 2.0187);
+fluid.setMixingRule(10);
+fluid.setMultiPhaseCheck(true);
+// ion, solvent, energy/R at 298.15 K, T_alpha, amplitude (all in K)
+fluid.setIonCosolventEnergy("Mg++", "methanol", -2979.0, 2668.7, 0.0);
+fluid.setIonCosolventEnergy("Cl-", "methanol", -730.0, 2668.7, 0.0);
+
+fluid.setHydrateCheck(true);
+new ThermodynamicOperations(fluid).hydrateFormationTemperature();
+double hydrateTemperature = fluid.getTemperature();   // 254.4 K; measured 255.49 K, 244.4 K without the energies
+```
+
+**NeqSim has no fitted values.** The numbers in the example come from a trial fit to a few hydrate
+points and only show that the term works. Without a setting the energy is zero and results are
+unchanged. The setting follows clones, and applies to the Huron-Vidal forms only: it is rejected
+while the short-range form is in use, and ignored if an added ion switches the fluid to that form.
+Fitting parameters for MEG and methanol is tracked in
+[NeqSim-Colab #987](https://github.com/EvenSol/NeqSim-Colab/issues/987).
 
 ### Differences from the published e-CPA
 
@@ -558,6 +589,11 @@ The calculation needs liquid water. It stops with an error if the flash gives on
   automatically configured fluid to the short-range form, whose parameters for that ion are unchecked.
 - The original activity comparison covered 3 mol/kg (2 mol/kg for CaCl2 and MgCl2). Above 348 K only NaCl
   was compared; its deviation grows to 9.4 % at 423 K and 6 mol/kg.
+- **Salt together with MEG or methanol: the default hydrate temperature is too low**, so it overstates the
+  hydrate protection. On 108 measured points the mean deviation is -5.0 K and the largest 13.4 K
+  (master 3eb7bc7, December 2026). The short-range form gives +0.6 K on average and 3.7 K at most. Adding the
+  separate depressions of the salt and of the inhibitor, both relative to the water alone, gives -0.1 K
+  and 1.7 K. Salt alone, and MEG or methanol alone up to 50 wt%, do not have this error.
 - MEG, methanol and dissolved gases have no fitted interaction with the ions. The MEG results
   above are predictions, checked against other models only. With 40 wt% MEG and 5 wt% NaCl the
   three models span 2 K. Salt solubility in MEG-water is not modelled.

@@ -8,6 +8,8 @@
 
 package neqsim.thermo.phase;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -192,6 +194,12 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
    * short-range. False once a form has been selected with {@link #setIonSolventModel}.
    */
   private boolean ionSolventModelAutomatic = true;
+
+  /**
+   * Huron-Vidal energies of ions with neutral components other than water, by ion name and component name. Replaced as
+   * a whole on every change, because clones share it. Null when nothing is set and in older serialized phases.
+   */
+  private Map<String, Map<String, IonParametersMM.HuronVidalSolventEnergy>> ionCosolventEnergies = null;
 
   /** True while the mixing rule is evaluated without the Huron-Vidal term; see {@link #calcA}. */
   private transient boolean huronVidalSuppressed = false;
@@ -444,6 +452,7 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
         reference.ionSpecificDebyeHuckel = ionSpecificDebyeHuckel;
         reference.bornOn = bornOn;
         reference.dielectricMixingRule = dielectricMixingRule;
+        reference.ionCosolventEnergies = ionCosolventEnergies;
         // Pin the model: a reference phase holding one ion would otherwise select its own form.
         reference.setIonSolventModel(ionSolventModel);
         reference.shortRangeOn = shortRangeOn;
@@ -464,7 +473,7 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
    * </pre>
    *
    * <p>
-   * to the SRK energy parameter. ΔU is non-zero for water only.
+   * to the SRK energy parameter. ΔU is non-zero for water, and for the pairs set with {@link #setIonCosolventEnergy}.
    * </p>
    *
    * @param solvent neutral component
@@ -473,26 +482,103 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
    * @param order 0 for the coefficient, 1 for its temperature derivative, 2 for the second temperature derivative
    * @return coefficient or its temperature derivative, in the units of the SRK energy parameter
    */
-  private static double huronVidalCoefficient(ComponentEosInterface solvent, ComponentSrkCPAMM ion, double temperature,
+  private double huronVidalCoefficient(ComponentEosInterface solvent, ComponentSrkCPAMM ion, double temperature,
       int order) {
-    IonParametersMM.HuronVidalIonData data = ion.getHuronVidalData();
     double solventAttraction;
-    double energy;
-    boolean water = "water".equals(((ComponentInterface) solvent).getComponentName());
     if (order == 0) {
       solventAttraction = solvent.getaT();
-      energy = water ? data.getInteractionEnergy(temperature) : 0.0;
     } else if (order == 1) {
       solventAttraction = solvent.getaDiffT();
-      energy = water ? data.getInteractionEnergydT(temperature) : 0.0;
     } else {
       solventAttraction = solvent.getaDiffDiffT();
-      energy = water ? data.getInteractionEnergydTdT() : 0.0;
     }
+    double energy = huronVidalEnergy(((ComponentInterface) solvent).getComponentName(), ion, temperature, order);
     double solventCovolume = solvent.getb();
     double ionCovolume = ion.getb();
     return solventAttraction / solventCovolume * ionCovolume
         - (ionCovolume + solventCovolume) * R * energy / Math.log(2.0);
+  }
+
+  /**
+   * Interaction energy over R between an ion and a neutral component, or a temperature derivative of it.
+   *
+   * @param solventName name of the neutral component
+   * @param ion ion with Huron-Vidal parameters
+   * @param temperature temperature in kelvin
+   * @param order 0 for the energy, 1 for its temperature derivative, 2 for the second temperature derivative
+   * @return energy over R in K, or its derivative; zero for a component other than water without an energy
+   */
+  private double huronVidalEnergy(String solventName, ComponentSrkCPAMM ion, double temperature, int order) {
+    if ("water".equals(solventName)) {
+      IonParametersMM.HuronVidalIonData data = ion.getHuronVidalData();
+      if (order == 0) {
+        return data.getInteractionEnergy(temperature);
+      }
+      return order == 1 ? data.getInteractionEnergydT(temperature) : data.getInteractionEnergydTdT();
+    }
+    IonParametersMM.HuronVidalSolventEnergy data = getIonCosolventEnergy(ion.getComponentName(), solventName);
+    if (data == null) {
+      return 0.0;
+    }
+    if (order == 0) {
+      return data.getInteractionEnergy(temperature);
+    }
+    return order == 1 ? data.getInteractionEnergydT(temperature) : data.getInteractionEnergydTdT();
+  }
+
+  /**
+   * Sets the Huron-Vidal interaction energy between an ion and a neutral component other than water, such as MEG or
+   * methanol.
+   *
+   * <p>
+   * The energy is used by the Huron-Vidal forms only. The short-range form has its own ion-solvent parameters and
+   * ignores it. Reference phases for activity coefficients are discarded, because they have to be rebuilt.
+   * </p>
+   *
+   * @param ionName component name of an ion with Huron-Vidal parameters
+   * @param solventName component name of the neutral component
+   * @param energy interaction energy, or null to remove it
+   * @throws IllegalArgumentException if the ion has no Huron-Vidal parameters or the solvent is water
+   */
+  public void setIonCosolventEnergy(String ionName, String solventName,
+      IonParametersMM.HuronVidalSolventEnergy energy) {
+    if (IonParametersMM.getHuronVidalIonData(ionName) == null) {
+      throw new IllegalArgumentException("No Huron-Vidal e-CPA parameters for ion " + ionName);
+    }
+    if ("water".equals(Objects.requireNonNull(solventName, "Solvent name"))) {
+      throw new IllegalArgumentException("The ion-water energy is part of the ion parameters and cannot be set here");
+    }
+    Map<String, Map<String, IonParametersMM.HuronVidalSolventEnergy>> updated = new HashMap<String, Map<String, IonParametersMM.HuronVidalSolventEnergy>>();
+    if (ionCosolventEnergies != null) {
+      updated.putAll(ionCosolventEnergies);
+    }
+    Map<String, IonParametersMM.HuronVidalSolventEnergy> ofIon = new HashMap<String, IonParametersMM.HuronVidalSolventEnergy>();
+    if (updated.get(ionName) != null) {
+      ofIon.putAll(updated.get(ionName));
+    }
+    if (energy == null) {
+      ofIon.remove(solventName);
+    } else {
+      ofIon.put(solventName, energy);
+    }
+    updated.put(ionName, ofIon);
+    ionCosolventEnergies = updated;
+    refPhase = null;
+  }
+
+  /**
+   * Get the Huron-Vidal interaction energy between an ion and a neutral component other than water.
+   *
+   * @param ionName component name of the ion
+   * @param solventName component name of the neutral component
+   * @return the interaction energy, or null if none is set and zero is used
+   */
+  public IonParametersMM.HuronVidalSolventEnergy getIonCosolventEnergy(String ionName, String solventName) {
+    if (ionCosolventEnergies == null) {
+      return null;
+    }
+    Map<String, IonParametersMM.HuronVidalSolventEnergy> ofIon = ionCosolventEnergies.get(ionName);
+    return ofIon == null ? null : ofIon.get(solventName);
   }
 
   /**
