@@ -65,6 +65,13 @@ import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.tank.Tank;
 import neqsim.process.equipment.valve.HIPPSValve;
+import neqsim.process.equipment.valve.SafetyValve;
+import neqsim.process.equipment.valve.SafetyReliefValve;
+import neqsim.process.equipment.valve.RuptureDisk;
+import neqsim.process.equipment.valve.PSDValve;
+import neqsim.process.equipment.valve.ESDValve;
+import neqsim.process.equipment.valve.CheckValve;
+import neqsim.process.equipment.valve.BlowdownValve;
 import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.measurementdevice.LevelTransmitter;
 import neqsim.process.measurementdevice.MeasurementDeviceInterface;
@@ -239,7 +246,28 @@ public final class DexpiXmlWriter {
     return SCHEMA_VERSION.get();
   }
 
+  /** Declared line data applied by the current thread's export. */
+  private static final ThreadLocal<DexpiLineList> LINE_LIST = new ThreadLocal<DexpiLineList>();
+
   private DexpiXmlWriter() {
+  }
+
+  /**
+   * Writes a process system with declared line numbers, sizes, fluid codes and piping classes. Utility lines of the
+   * list are written by the DEXPI 2.0 writers only.
+   *
+   * @param processSystem source process system
+   * @param file destination file
+   * @param lineList declared line data
+   * @throws IOException if writing fails
+   */
+  public static void write(ProcessSystem processSystem, File file, DexpiLineList lineList) throws IOException {
+    LINE_LIST.set(Objects.requireNonNull(lineList, "lineList"));
+    try {
+      write(processSystem, file, null, null);
+    } finally {
+      LINE_LIST.remove();
+    }
   }
 
   /**
@@ -695,7 +723,8 @@ public final class DexpiXmlWriter {
       RefrigerationPipeRouting routing = expandedRefrigeration
           ? new RefrigerationPipeRouting(nozzlePositions, drawingExtents)
           : null;
-      appendConnectionSystem(document, root, connections, usedIds, valvePipingComponents, nozzlePositions, routing);
+      appendConnectionSystem(document, root, connections, usedIds, valvePipingComponents, nozzlePositions, routing,
+          layoutPositions);
     }
 
     // Off-page connectors (ISO 10628): mark battery-limit feeds and products that are not wired to
@@ -1830,7 +1859,7 @@ public final class DexpiXmlWriter {
    */
   private static void appendConnectionSystem(Document document, Element parent, List<NozzleConnection> connections,
       Set<String> usedIds, Map<String, Element> valvePipingComponents, Map<String, double[]> nozzlePositions,
-      RefrigerationPipeRouting routing) {
+      RefrigerationPipeRouting routing, Map<String, DexpiLayoutEngine.EquipmentPosition> layoutPositions) {
     Element systemElement = document.createElement("PipingNetworkSystem");
     systemElement.setAttribute("ComponentClass", "PipingNetworkSystem");
     systemElement.setAttribute("ID", uniqueIdentifier("PipingNetworkSystem", "Connections", usedIds));
@@ -1855,7 +1884,8 @@ public final class DexpiXmlWriter {
       LineMetadata lineMetadata = resolveLineMetadata(conn, service, streamCounter);
       if (fromPos != null && toPos != null) {
         double[][] route = routing == null
-            ? DexpiLayoutEngine.routeConnection(fromPos[0], fromPos[1], toPos[0], toPos[1])
+            ? DexpiLayoutEngine.routeAvoiding(fromPos[0], fromPos[1], toPos[0], toPos[1], layoutPositions,
+                unitName(conn.sourceEquipment), unitName(conn.targetEquipment))
             : routing.route(fromPos, toPos);
         if (route.length == 6) {
           DexpiLayoutEngine.appendServiceRoute(document, segmentElement, route, service);
@@ -2030,6 +2060,11 @@ public final class DexpiXmlWriter {
     LineMetadata metadata = new LineMetadata();
     DexpiStream dexpiStream = connection.stream instanceof DexpiStream ? (DexpiStream) connection.stream : null;
     metadata.lineNumber = dexpiStream == null ? null : trimToNull(dexpiStream.getLineNumber());
+    DexpiLineList.Line declared = LINE_LIST.get() == null ? null
+        : LINE_LIST.get().find(unitName(connection.sourceEquipment), unitName(connection.targetEquipment));
+    if (metadata.lineNumber == null && declared != null) {
+      metadata.lineNumber = trimToNull(declared.getNumber());
+    }
     if (metadata.lineNumber == null) {
       metadata.lineNumber = String.format(Locale.ROOT, "%03d", streamCounter);
     }
@@ -2040,6 +2075,12 @@ public final class DexpiXmlWriter {
     metadata.nominalDiameter = dexpiStream == null ? null : trimToNull(dexpiStream.getNominalDiameterRepresentation());
     metadata.pipingClassCode = dexpiStream == null ? null : trimToNull(dexpiStream.getPipingClassCode());
     metadata.insulationType = dexpiStream == null ? null : trimToNull(dexpiStream.getInsulationType());
+
+    if (declared != null) {
+      metadata.fluidCode = firstNonBlank(declared.getFluidCode(), metadata.fluidCode);
+      metadata.nominalDiameter = firstNonBlank(declared.getNominalDiameter(), metadata.nominalDiameter);
+      metadata.pipingClassCode = firstNonBlank(declared.getPipingClass(), metadata.pipingClassCode);
+    }
 
     String sourceNominal = firstNonBlank(
         dexpiStream == null ? null : dexpiStream.getFlowInNominalDiameterRepresentation(),
@@ -2091,6 +2132,16 @@ public final class DexpiXmlWriter {
         metadata.targetInsulation);
     metadata.insulationChange = differentKnown(metadata.sourceInsulation, metadata.targetInsulation);
     return metadata;
+  }
+
+  /**
+   * Gets the name of a connected unit.
+   *
+   * @param unit unit, may be null
+   * @return the name, or null
+   */
+  private static String unitName(ProcessEquipmentInterface unit) {
+    return unit == null ? null : unit.getName();
   }
 
   private static String endpointNominalDiameter(ProcessEquipmentInterface equipment) {
@@ -3705,6 +3756,18 @@ public final class DexpiXmlWriter {
   private static String reverseMapValveClass(ProcessEquipmentInterface unit) {
     if (unit instanceof HIPPSValve) {
       return "GateValve";
+    }
+    if (unit instanceof RuptureDisk) {
+      return "RuptureDisc";
+    }
+    if (unit instanceof SafetyValve || unit instanceof SafetyReliefValve) {
+      return "SafetyValveOrFitting";
+    }
+    if (unit instanceof CheckValve) {
+      return "CheckValve";
+    }
+    if (unit instanceof ESDValve || unit instanceof BlowdownValve || unit instanceof PSDValve) {
+      return "OperatedValve";
     }
     String name = unit.getName();
     if (name != null) {

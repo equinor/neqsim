@@ -45,6 +45,8 @@ final class DexpiShapeCatalog {
   static final String BALL_VALVE_SHAPE = "BALL_VALVE_SHAPE";
   /** Shape name for check/non-return valves (ISO 10628:2012-X8072-A). */
   static final String CHECK_VALVE_SHAPE = "CHECK_VALVE_SHAPE";
+  /** Shape name for rupture discs. */
+  static final String RUPTURE_DISC_SHAPE = "RUPTURE_DISC_SHAPE";
   /** Shape name for butterfly valves (ISO 10628:2012-X8042-A). */
   static final String BUTTERFLY_VALVE_SHAPE = "BUTTERFLY_VALVE_SHAPE";
   /** Shape name for expanders / turbines. */
@@ -128,6 +130,7 @@ final class DexpiShapeCatalog {
     appendBallValveShape(document, catalogue);
     appendCheckValveShape(document, catalogue);
     appendButterflyValveShape(document, catalogue);
+    appendRuptureDiscShape(document, catalogue);
     appendExpanderShape(document, catalogue);
     appendMixerShape(document, catalogue);
     appendSplitterShape(document, catalogue);
@@ -186,6 +189,11 @@ final class DexpiShapeCatalog {
       return BALL_VALVE_SHAPE;
     case "CheckValve":
       return CHECK_VALVE_SHAPE;
+    case "SafetyValveOrFitting":
+      return RELIEF_VALVE_SHAPE;
+    case "RuptureDisc":
+      return RUPTURE_DISC_SHAPE;
+
     case "ButterflyValve":
       return BUTTERFLY_VALVE_SHAPE;
     case "Expander":
@@ -360,6 +368,22 @@ final class DexpiShapeCatalog {
   }
 
   // --- Check / non-return valve (ISO 10628:2012-X8072-A: triangle + bar) ---
+
+  /**
+   * Appends the rupture disc symbol.
+   *
+   * @param document catalogue document
+   * @param catalogue shape catalogue
+   */
+  private static void appendRuptureDiscShape(Document document, Element catalogue) {
+    Element shape = createShapeElement(document, "PipingComponent", "PipingComponentShape-RD", RUPTURE_DISC_SHAPE,
+        "ISO10628:2012-rupture-disc");
+    // Two holder flanges and a domed disc bulging towards the outlet
+    appendPolyLine(document, shape, new double[][] {{-2, -5}, {-2, 5}});
+    appendPolyLine(document, shape, new double[][] {{2, -5}, {2, 5}});
+    appendPolyLine(document, shape, new double[][] {{-2, -4}, {0, -2}, {1, 0}, {0, 2}, {-2, 4}});
+    catalogue.appendChild(shape);
+  }
 
   private static void appendCheckValveShape(Document document, Element catalogue) {
     Element shape = createShapeElement(document, "PipingComponent", "PipingComponentShape-CV", CHECK_VALVE_SHAPE,
