@@ -340,6 +340,30 @@ ASSESSMENTS = (
     ),
     (
         NEUTRAL_GAS_PRODUCER,
+        "h2-wolff2026-pure-water-pressure-scenario.csv",
+        28,
+        "h2_water_nacl_wolff2026.csv",
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "h2-wolff2026-pure-water-pressure-scenario-summary.csv",
+        2,
+        "h2_water_nacl_wolff2026.csv",
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "pitzer-h2-wolff2026-pure-water-pressure-scenario.csv",
+        12,
+        "h2_water_nacl_wolff2026.csv",
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "pitzer-h2-wolff2026-pure-water-pressure-scenario-summary.csv",
+        1,
+        "h2_water_nacl_wolff2026.csv",
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
         "neutral-gas-nacl-morrison-billett1952.csv",
         7,
         "h2_ch4_nacl_salt_effect_morrison_billett1952.csv",

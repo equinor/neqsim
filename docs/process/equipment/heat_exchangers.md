@@ -105,6 +105,28 @@ Other supported modes are:
 The most recently selected temperature, duty, or energy-stream mode controls the calculation.
 After `run()`, read `getDuty()` in W or `getDuty(unit)` in a supported power unit such as `"kW"`.
 
+### Check a cooler after solving
+
+`ProcessValidator` and the MCP `runProcess` gate screen a standard `Cooler` that rejects heat.
+The following findings are warnings. Neither changes the solved duty or assigns a utility.
+
+* `COOLER_NEEDS_COLD_UTILITY` flags an outlet below 20 °C when the cooling supply
+  temperature is unknown. To screen against a site reference in Java, call
+  `validator.setCoolingSupplyReferenceK(298.15)` for 25 °C water or use 303.15 K for
+  30 °C air. At an ethane condenser outlet of 8 °C, check that an actual sink below
+  8 °C is available with sufficient approach margin. A cascade can provide that sink.
+* `COOLER_CRITICAL_REGION` checks a pure fluid whose gas mass fraction drops by more
+  than 0.001. A bubble-point calculation on a copy at outlet pressure detects
+  saturation within 5 K of the critical temperature even if the outlet is subcooled.
+  At or above critical pressure the warning instead identifies the absence of a
+  saturation boundary. A failed flash or a mixture gives no saturation estimate.
+
+The assumed-supply warning is suppressed for a specified supply temperature, a typed
+utility bus with a supply temperature or an active dynamic cooling model. Dedicated
+air and water coolers have their own models. A supplied temperature still needs a
+terminal-approach check. The [thermal utility network](../thermal_utility_quality)
+and the priced utility screen in `runOptimization` retain their own feasibility rules.
+
 ### Cooler control policy and utility loss
 
 `Cooler.configureDynamicTemperatureControl(...)` configures the native dynamic NTU model,
@@ -181,6 +203,40 @@ API does not expose `getLMTD()` or `getNTU()`. `getSizingReport()` includes the 
 `getThermalEffectiveness()` returns the solved effectiveness. The array-valued `getEffectiveness()`
 and `getNtu()` methods belong to `FoulingScreeningResult`, not to `HeatExchanger` itself.
 
+### Condensation, evaporation and varying heat capacity
+
+UA mode uses two methods and selects one in every steady run:
+
+- **Effectiveness-NTU**, when both streams have a nearly constant heat capacity. Each stream then has one mean
+  heat-capacity rate between its inlet temperature and the inlet temperature of the other stream.
+- **Zones**, when a stream changes its amount of gas, or when its heat capacity at one of these two temperatures
+  differs by more than 5 % from the mean.
+
+The zone method first calculates the temperature of each stream as a function of transferred heat, with TP flashes at
+the inlet pressure. It adds points where the curve bends, such as at a dew point. It then finds the duty where
+
+$$UA=\sum_i \frac{\Delta Q_i}{\Delta T_{\mathrm{lm},i}}$$
+
+over all zones $i$. UA is therefore the total over the whole exchanger, with the same overall coefficient U in the
+desuperheating, condensing and subcooling parts. UA from the four terminal temperatures alone
+(`getEndPointUA()`) is a different number for a condenser. The sum becomes infinite when the two curves touch, so the
+streams cannot cross inside the exchanger, however large UA is.
+
+`isZoneMethodUsed()` tells which method gave the last duty. `getTemperatureProfile()` returns the heat and both
+temperatures along the exchanger, for example for a heat-curve figure, together with the smallest temperature
+difference and its position. `getMinimumInternalTemperatureDifference()` gives only the smallest difference in K. Both
+also work for a specified approach, outlet temperature or effectiveness. A specified outlet or effectiveness can make
+the streams cross, and a negative difference then shows it. `toJson()` contains
+`minimumInternalTemperatureDifference` when `isTemperatureProfileStored()` is true. That is so for zones and for a
+specified approach or outlet.
+
+If a heat curve cannot be calculated, the exchanger keeps the effectiveness-NTU duty, logs a warning and returns false
+from `solved()`. MCP `runProcess` then lists it under `unsolvedUnits`.
+
+Limits: pressure is constant at the inlet value along each stream. Every flow arrangement except
+`"concentric tube paralellflow"` is treated as counter-current, as in the effectiveness-NTU method. `foulingScreening`
+always assumes constant heat capacities.
+
 ### Estimating UA from measured temperatures
 
 Four terminal temperatures determine the LMTD, but do not determine UA without the transferred
@@ -195,6 +251,21 @@ or evaporating mixtures, use enthalpy changes rather than a constant heat-capaci
 and check the internal temperature profile for a pinch. This terminal-temperature estimate is an
 effective UA; it does not separately determine U and area. In UA mode, `getUAvalue()` returns the
 specified UA rather than a fit to independently measured temperatures.
+
+### Approach temperature
+
+`setDeltaT(value)` (`deltaT` in process JSON) specifies the smallest temperature difference between the streams, in K.
+The exchanger calculates the duty, both outlets and UA:
+
+1. Each outlet can at best come within the approach of the other inlet. The heat to this limit is calculated for both
+   streams, and the smaller heat is the largest possible duty.
+2. With condensation, evaporation or parallel flow the streams can be closest somewhere else. The duty is then reduced
+   until the smallest difference anywhere is the approach.
+
+For example, 40 t/h n-decane at 140 °C against 50 t/h n-heptane at 30 °C with an approach of 10 K gives outlets of 40
+and 110 °C. A negative approach throws an `IllegalArgumentException`. If the inlets are closer to each other than the
+approach, no heat is transferred and `solved()` is false. This is not an exception, because a recycle loop can start
+with equal temperatures.
 
 ### Fixed outlet temperature
 
@@ -211,7 +282,18 @@ This unit-bearing overload exists on `HeatExchanger`; do not confuse it with the
 solve. Its sign therefore depends on constructor ordering: positive when stream 1 gains enthalpy
 and negative when stream 1 loses enthalpy. Use `Math.abs(getDuty())` only when the magnitude is
 intended, and retain independent hot- and cold-side balance checks.
-`HeatExchangerSpecifiedOutletDutyTest` pins both stream orderings.
+`HeatExchangerSpecifiedOutletDutyTest` pins both stream orderings. The approach specification uses the same sign.
+
+### UA and impossible temperatures for a specified outlet or approach
+
+After a run with a specified outlet or approach, `getUAvalue()` returns the UA that belongs to the result, as the sum
+over zones described above. The mechanical design uses it for the area. A UA set by the caller is replaced.
+
+A specified outlet can be impossible: colder than the cold inlet, hotter than the hot inlet, or with a cross inside.
+No UA can give such a result, so `getUAvalue()` is then NaN, and `toJson()` leaves `UAvalue` out.
+`getInfeasibilityReason()` explains the problem in one sentence and is empty when none is found.
+`ProcessValidator` reports it as an error, and MCP `runProcess` fails the quality gate with `HX_TEMPERATURE_CROSS`.
+With a specified effectiveness only the outlets are checked. Use `getMinimumInternalTemperatureDifference()` there.
 
 ### Results and checks
 
@@ -220,7 +302,9 @@ After a successful run, inspect:
 - `getOutStream(0)` and `getOutStream(1)` for outlet states;
 - `getDuty()` for transferred duty in W;
 - `getThermalEffectiveness()` for the dimensionless solved effectiveness;
-- `getApproachTemperature()` for the current minimum approach in K;
+- `getInfeasibilityReason()` for streams that cross; it must be empty;
+- `getApproachTemperature()` for the current minimum approach at the ends in K;
+- `getMinimumInternalTemperatureDifference()` for the smallest difference anywhere in the exchanger in K;
 - `getHotColdDutyBalance()` as the exchanger's internal balance diagnostic; and
 - `getSizingReport()` or `toJson()` for reporting.
 

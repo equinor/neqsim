@@ -426,6 +426,11 @@ Regional factors affect all cost components (rig rates, materials, services):
 | US Gulf of Mexico | 1.00 | Baseline |
 | Brazil | 0.90 | Below average |
 
+`new WellCostEstimator()` uses Norwegian prices. `new WellCostEstimator(region)` and
+`setRegion(region)` give the same cost, also when the region is changed several times. Call
+`calculateWellCost` again after a change of region. A rate from `setRigDayRate` is used as given,
+without the regional factor.
+
 ### Bill of Materials
 
 ```java
@@ -506,6 +511,11 @@ costEst.setWellParameters(6, 3, 3800.0);      // 6 producers, 3 injectors, avg 3
 
 FieldDevelopmentCostReport report = costEst.estimateDevelopmentCosts();
 ```
+
+The wells start from Gulf of Mexico prices (factor 1.00), and `setLocationFactor` comes on top. The
+default location factor is 1.0, so set it for other regions, for example 1.35 for Norway. See
+[the cost estimation framework](COST_ESTIMATION_FRAMEWORK.md#field-development-split-drilex-surf-facilities)
+for which wells are platform wells and which are subsea wells.
 
 ## Class Reference
 

@@ -283,7 +283,7 @@ public final class EquipmentFactory {
    *
    * <p>
    * This combines recursively discovered classes with enum-backed types such as {@link DistillationColumn} that use
-   * specialized construction. Context-dependent equipment, such as an {@link Ejector} requiring two inlet streams, is
+   * specialized construction. Context-dependent equipment, such as a {@link GORfitter} requiring an inlet stream, is
    * excluded.
    * </p>
    *
@@ -308,7 +308,6 @@ public final class EquipmentFactory {
    */
   private static boolean isNameOnlyConstructible(EquipmentEnum equipmentType) {
     switch (equipmentType) {
-    case Ejector:
     case GORfitter:
     case ReservoirCVDsim:
     case ReservoirDiffLibsim:
@@ -380,7 +379,7 @@ public final class EquipmentFactory {
     case ThreePhaseGasScrubber:
       return new ThreePhaseGasScrubber(name);
     case Ejector:
-      throw new IllegalArgumentException("Ejector requires motive and suction streams. Use createEjector instead.");
+      return new Ejector(name);
     case GORfitter:
       throw new IllegalArgumentException("GORfitter requires an inlet stream. Use createGORfitter instead.");
     case Adjuster:

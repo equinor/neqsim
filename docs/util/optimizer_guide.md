@@ -272,6 +272,30 @@ Finite-difference gradients with line search for smooth objectives. The engine p
 flow or pressure search; use the manipulated-variable `ProductionOptimizer` overload or an
 external evaluator for a vector of decisions.
 
+`GRADIENT_DESCENT_SCORE` in `ProductionOptimizer` works with fractions of the range of each variable, so the
+unit does not matter. The first step is 10 % of the range. The tolerance is in the unit of the first variable.
+
+- With one variable it also finds the largest value that keeps a hard limit, such as the flow at full driver power.
+- With several variables it cannot follow a hard limit sideways. It stops there, and a better point can exist along
+  the limit. Use `NELDER_MEAD_SCORE` for such problems.
+- When the score is much more sensitive to one variable than to another, it needs many iterations, and the least
+  sensitive variable can be further from the optimum than the tolerance.
+
+`result.getSearchTermination()` tells why the search stopped:
+
+| Value | Meaning |
+|-------|---------|
+| `CONVERGED` | The point no longer moves more than the tolerance |
+| `HARD_LIMIT` | Several variables, and a hard limit is in the way |
+| `NO_FEASIBLE_POINT` | No point that keeps all hard limits was found. Start from a feasible point |
+| `STAGNATED` | The score no longer improves |
+| `NO_IMPROVING_STEP` | No step from the start value gave a better score |
+| `ITERATION_LIMIT` | All iterations were used before the search converged |
+| `NOT_REPORTED` | Another search mode was used |
+
+`result.isStartValueReturned()` is true when nothing better than the start value was found. Check such a result: the
+start value can be the optimum, but the objective can also be independent of the variables.
+
 ```java
 // Via ProcessOptimizationEngine for more control:
 ProcessOptimizationEngine engine = new ProcessOptimizationEngine(process);
@@ -660,7 +684,7 @@ side, not to one combined two-sided constraint.
 | 1 | Unimodal objective | Golden Section | `GOLDEN_SECTION_SCORE` | `GOLDEN_SECTION` |
 | Scalar or registered vector | Smooth, derivative-free | Nelder-Mead | `NELDER_MEAD_SCORE` | `NELDER_MEAD` (scalar) |
 | Scalar or registered vector | Non-convex, multi-modal | PSO | `PARTICLE_SWARM_SCORE` | `PARTICLE_SWARM` (scalar) |
-| Scalar or registered vector | Smooth, gradient-based | Gradient Descent | `GRADIENT_DESCENT_SCORE` | `GRADIENT_DESCENT` (scalar) |
+| Scalar or registered vector | Smooth, optimum inside the bounds | Gradient Descent | `GRADIENT_DESCENT_SCORE` | `GRADIENT_DESCENT` (scalar) |
 | 1 | Smooth, quasi-Newton | BFGS | - | `BFGS` |
 
 ---

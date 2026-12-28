@@ -1,8 +1,11 @@
 package neqsim.process.util.fire;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.List;
 import neqsim.process.safety.depressurization.PsvValveModel;
 import org.junit.jupiter.api.Test;
 
@@ -267,4 +270,256 @@ public class ReliefValveSizingTest {
         .calculateTwoPhaseReliefArea(1.0, 121325.0, 0.10, outletPa, 300.0, 0.3, 12.0, 800.0, 2e5, 2e3));
   }
 
+  /**
+   * Sizes a valve for 10 kg/s of gas with 18.5 g/mol, Z = 0.88 and 320 K, at 50 bara set pressure and 10% overpressure.
+   *
+   * @param backPressureBara total back pressure [bara]
+   * @param heatCapacityRatio Cp/Cv ratio
+   * @param balancedBellows true for a balanced-bellows valve
+   * @param suppliedKb supplied back pressure factor, or NaN
+   * @return sizing result
+   */
+  private static ReliefValveSizing.PSVSizingResult sizeAtBackPressure(double backPressureBara, double heatCapacityRatio,
+      boolean balancedBellows, double suppliedKb) {
+    return ReliefValveSizing.calculateRequiredArea(10.0, 50.0e5, 0.10, backPressureBara * 1.0e5, 320.0, 0.0185, 0.88,
+        heatCapacityRatio, balancedBellows, false, suppliedKb);
+  }
+
+  /** Areas from the isentropic nozzle equation, calculated by hand outside NeqSim (EvenSol/NeqSim-Colab#743). */
+  @Test
+  void requiredAreaFollowsNozzleEquationAtHighBackPressure() {
+    double[] backPressuresBara = {20.0, 30.0, 35.0, 40.0, 45.0, 50.0};
+    double[] expectedMm2 = {996.0, 996.0, 1016.0, 1085.0, 1242.0, 1661.0};
+    for (int i = 0; i < backPressuresBara.length; i++) {
+      for (boolean bellows : new boolean[] {false, true}) {
+        double areaMm2 = sizeAtBackPressure(backPressuresBara[i], 1.3, bellows, Double.NaN).getRequiredArea() * 1.0e6;
+        assertEquals(expectedMm2[i], areaMm2, 0.002 * expectedMm2[i], "Back pressure " + backPressuresBara[i]);
+      }
+    }
+  }
+
+  /** The required area must pass the required flow, also when k is close to 1 and close to the relieving pressure. */
+  @Test
+  void requiredAreaPassesTheRequiredFlow() {
+    for (double k : new double[] {1.001, 1.1, 1.3, 1.4, 1.67}) {
+      double previousArea = 0.0;
+      for (double backPressureBara = 1.0; backPressureBara <= 54.0; backPressureBara += 0.5) {
+        double area = sizeAtBackPressure(backPressureBara, k, false, Double.NaN).getRequiredArea();
+        double flow = ReliefValveSizing.calculateMassFlowCapacity(area, 50.0e5, 0.10, backPressureBara * 1.0e5, 320.0,
+            0.0185, 0.88, k, 0.975);
+        assertEquals(10.0, flow, 0.02, "k " + k + ", back pressure " + backPressureBara);
+        assertTrue(area >= previousArea * (1.0 - 1.0e-12), "Area must not fall when the back pressure rises");
+        previousArea = area;
+      }
+    }
+  }
+
+  @Test
+  void requiredAreaDoesNotJumpWhenFlowBecomesSubcritical() {
+    double relievingBara = ReliefValveSizing.relievingPressurePa(50.0e5, 0.10) / 1.0e5;
+    double criticalBara = ReliefValveSizing.criticalPressureRatio(1.3) * relievingBara;
+    for (boolean bellows : new boolean[] {false, true}) {
+      ReliefValveSizing.PSVSizingResult below = sizeAtBackPressure(criticalBara * 0.9999, 1.3, bellows, Double.NaN);
+      ReliefValveSizing.PSVSizingResult above = sizeAtBackPressure(criticalBara * 1.0001, 1.3, bellows, Double.NaN);
+      assertEquals(1.0, below.getBackPressureCorrectionFactor(), 1.0e-12);
+      assertEquals(below.getRequiredArea(), above.getRequiredArea(), 1.0e-6 * below.getRequiredArea());
+    }
+  }
+
+  @Test
+  void suppliedBellowsFactorReplacesTheCalculatedFactor() {
+    double fullLiftArea = sizeAtBackPressure(25.0, 1.3, true, Double.NaN).getRequiredArea();
+    ReliefValveSizing.PSVSizingResult supplied = sizeAtBackPressure(25.0, 1.3, true, 0.8);
+    assertEquals(0.8, supplied.getBackPressureCorrectionFactor(), 1.0e-12);
+    assertEquals(fullLiftArea / 0.8, supplied.getRequiredArea(), 1.0e-9 * fullLiftArea);
+
+    // At 50 bara the nozzle itself passes only about 60% of the critical flow, so a factor of 0.9 is not possible.
+    assertEquals(sizeAtBackPressure(50.0, 1.3, true, Double.NaN).getRequiredArea(),
+        sizeAtBackPressure(50.0, 1.3, true, 0.9).getRequiredArea(), 1.0e-15);
+  }
+
+  @Test
+  void invalidBackPressureInputIsRefused() {
+    assertThrows(IllegalArgumentException.class, () -> sizeAtBackPressure(25.0, 1.3, false, 0.8));
+    for (double factor : new double[] {0.0, -0.5, 1.01, Double.POSITIVE_INFINITY}) {
+      assertThrows(IllegalArgumentException.class, () -> sizeAtBackPressure(25.0, 1.3, true, factor));
+    }
+    for (double ratio : new double[] {1.0, 0.9, Double.NaN}) {
+      assertThrows(IllegalArgumentException.class, () -> sizeAtBackPressure(25.0, ratio, false, Double.NaN));
+    }
+    assertThrows(IllegalArgumentException.class, () -> ReliefValveSizing.calculateRequiredArea(10.0, 50.0e5, 0.10,
+        1.0e5, 320.0, 0.0185, 0.0, 1.3, false, false));
+    for (double builtUp : new double[] {-1.0, 11.0e5, Double.POSITIVE_INFINITY}) {
+      assertThrows(IllegalArgumentException.class,
+          () -> ReliefValveSizing.backPressureWarnings(50.0e5, 0.10, 10.0e5, builtUp, false, false));
+    }
+  }
+
+  /** Allowable built-up back pressure is 4.9 bar here: 10% of the 48.99 barg set pressure. */
+  @Test
+  void backPressureWarningsDependOnValveTypeAndBuiltUpPart() {
+    assertTrue(conventionalWarnings(5.0e5, Double.NaN).isEmpty());
+    assertTrue(conventionalWarnings(40.0e5, Double.NaN).get(0).contains("built-up part is not given"));
+    assertTrue(conventionalWarnings(40.0e5, 3.0e5).isEmpty());
+    assertTrue(conventionalWarnings(40.0e5, 6.0e5).get(0).contains("above the allowable overpressure 4.9 bar"));
+
+    assertTrue(ReliefValveSizing.backPressureWarnings(50.0e5, 0.10, 15.0e5, Double.NaN, true, false).isEmpty());
+    List<String> bellows = ReliefValveSizing.backPressureWarnings(50.0e5, 0.10, 20.0e5, Double.NaN, true, false);
+    assertTrue(bellows.get(0).contains("loses lift"));
+    assertTrue(ReliefValveSizing.backPressureWarnings(50.0e5, 0.10, 20.0e5, Double.NaN, true, true).isEmpty());
+  }
+
+  /**
+   * Gets the warnings for a conventional valve with 50 bara set pressure and 10% overpressure.
+   *
+   * @param backPressure total back pressure [Pa absolute]
+   * @param builtUp built-up part [Pa], or NaN when not known
+   * @return warnings
+   */
+  private static List<String> conventionalWarnings(double backPressure, double builtUp) {
+    return ReliefValveSizing.backPressureWarnings(50.0e5, 0.10, backPressure, builtUp, false, false);
+  }
+
+  /**
+   * Sizes a lean gas case with 21 % overpressure and 1 bara back pressure.
+   *
+   * @param massFlowRate required relief rate [kg/s]
+   * @param setPressureBara set pressure [bara]
+   * @return sizing result
+   */
+  private static ReliefValveSizing.PSVSizingResult gasCase(double massFlowRate, double setPressureBara) {
+    return ReliefValveSizing.calculateRequiredArea(massFlowRate, setPressureBara * 1e5, 0.21, 1e5, 350.0, 0.020, 0.95,
+        1.3, false, false);
+  }
+
+  /** A demand above the largest orifice gives the number of valves, and the real capacity of each of them. */
+  @Test
+  void largeGasDemandNeedsSeveralValves() {
+    ReliefValveSizing.PSVSizingResult result = gasCase(200.0, 20.0);
+    assertEquals(73.78, result.getRequiredAreaIn2(), 0.01);
+    assertFalse(result.isSingleOrificeAdequate());
+    assertEquals(3, result.getNumberOfValves());
+    assertEquals("3 x T", result.getOrificeSelection().getArrangement());
+    assertEquals("T", result.getRecommendedOrifice());
+    assertEquals(26.0, result.getSelectedAreaIn2(), 1e-12);
+    assertEquals(70.5, result.getMassFlowCapacity(), 0.1);
+    assertTrue(result.getTotalMassFlowCapacity() >= 200.0);
+    String issues = ReliefValveSizing.validateSizing(result, false);
+    assertTrue(issues.contains("undersized") && issues.contains("3 x T"), issues);
+  }
+
+  /** The capacity belongs to the selected orifice, and agrees with the independent nozzle equation for choked flow. */
+  @Test
+  void capacityFollowsSelectedOrifice() {
+    ReliefValveSizing.PSVSizingResult result = gasCase(13.9, 50.0);
+    assertEquals("L", result.getRecommendedOrifice());
+    assertEquals(1, result.getNumberOfValves());
+    assertEquals(19.4, result.getMassFlowCapacity(), 0.05);
+    double nozzle = ReliefValveSizing.calculateMassFlowCapacity(result.getSelectedArea(), 50e5, 0.21, 1e5, 350.0, 0.020,
+        0.95, 1.3, 0.975);
+    assertEquals(nozzle, result.getMassFlowCapacity(), 0.002 * nozzle);
+    assertEquals("", ReliefValveSizing.validateSizing(result, false));
+  }
+
+  /** The capacity must include the rupture disk factor that was used for the area. */
+  @Test
+  void capacityIncludesRuptureDiskFactor() {
+    ReliefValveSizing.PSVSizingResult plain = gasCase(200.0, 20.0);
+    ReliefValveSizing.PSVSizingResult disk = ReliefValveSizing.calculateRequiredArea(200.0, 20e5, 0.21, 1e5, 350.0,
+        0.020, 0.95, 1.3, false, true);
+    assertEquals(0.9 * plain.getMassFlowCapacity(), disk.getMassFlowCapacity(), 1e-9);
+  }
+
+  /** Four T orifices are needed for the liquid case. */
+  @Test
+  void largeLiquidDemandNeedsSeveralValves() {
+    ReliefValveSizing.LiquidPSVSizingResult result = ReliefValveSizing.calculateLiquidReliefArea(2.0, 800.0, 10e5, 0.10,
+        1e5, 1e-3, false);
+    assertEquals(95.85, result.getRequiredAreaIn2(), 0.01);
+    assertEquals(4, result.getNumberOfValves());
+    assertEquals(1600.0 * 26.0 / 95.85, result.getMassFlowCapacity(), 0.1);
+    assertTrue(result.getTotalMassFlowCapacity() >= 1600.0);
+    assertTrue(ReliefValveSizing.validateSizing(result).contains("4 x T"));
+  }
+
+  /** Smaller orifices have a lower Reynolds number, so viscous liquid needs more than an equal share of the area. */
+  @Test
+  void viscousLiquidIsSizedPerValve() {
+    ReliefValveSizing.LiquidPSVSizingResult result = ReliefValveSizing.calculateLiquidReliefArea(1.6, 900.0, 10e5, 0.10,
+        1e5, 5.0, false);
+    assertTrue(result.getViscosityCorrectionFactor() < 0.95);
+    int equalShare = (int) Math.ceil(result.getRequiredAreaIn2() / 26.0);
+    assertTrue(result.getNumberOfValves() >= equalShare);
+    // Independent check: each valve is sized as a single valve for its share of the flow.
+    ReliefValveSizing.LiquidPSVSizingResult one = ReliefValveSizing
+        .calculateLiquidReliefArea(1.6 / result.getNumberOfValves(), 900.0, 10e5, 0.10, 1e5, 5.0, false);
+    assertTrue(one.isSingleOrificeAdequate());
+    assertEquals(one.getMassFlowCapacity(), result.getMassFlowCapacity(), 1e-6);
+    ReliefValveSizing.LiquidPSVSizingResult oneLess = ReliefValveSizing
+        .calculateLiquidReliefArea(1.6 / (result.getNumberOfValves() - 1), 900.0, 10e5, 0.10, 1e5, 5.0, false);
+    assertFalse(oneLess.isSingleOrificeAdequate());
+  }
+
+  /** The limits of the standard sizes, rounding noise and the sizes between them. */
+  @Test
+  void orificeSelectionBoundaries() {
+    assertEquals("T", ReliefValveSizing.selectOrifices(26.0).getArrangement());
+    assertEquals("T", ReliefValveSizing.selectOrifices(Math.nextUp(26.0)).getArrangement());
+    assertEquals("2 x R", ReliefValveSizing.selectOrifices(26.001).getArrangement());
+    assertEquals(32.0, ReliefValveSizing.selectOrifices(26.001).getTotalAreaIn2(), 1e-12);
+    assertEquals("2 x T", ReliefValveSizing.selectOrifices(52.0).getArrangement());
+    assertEquals("3 x T", ReliefValveSizing.selectOrifices(52.1).getArrangement());
+    assertEquals("D", ReliefValveSizing.selectOrifices(1e-6).getArrangement());
+    for (int i = 0; i < ReliefValveSizing.STANDARD_ORIFICE_AREAS_IN2.length; i++) {
+      assertEquals(ReliefValveSizing.STANDARD_ORIFICE_LETTERS[i],
+          ReliefValveSizing.selectOrifices(ReliefValveSizing.STANDARD_ORIFICE_AREAS_IN2[i]).getArrangement());
+    }
+  }
+
+  /** A demand that needs exactly the largest orifice gets one valve and no finding. */
+  @Test
+  void exactlyOneLargestOrifice() {
+    double flow = 200.0 * 26.0 / gasCase(200.0, 20.0).getRequiredAreaIn2();
+    ReliefValveSizing.PSVSizingResult result = gasCase(flow, 20.0);
+    assertEquals("T", result.getOrificeSelection().getArrangement());
+    assertEquals("", ReliefValveSizing.validateSizing(result, false));
+  }
+
+  /** Areas that are not physical, or come from a wrong unit, are refused instead of answered with the largest size. */
+  @Test
+  void orificeSelectionRejectsInvalidArea() {
+    for (double area : new double[] {0.0, -1.0, Double.NaN, Double.POSITIVE_INFINITY, 26.0 * 1001}) {
+      assertThrows(IllegalArgumentException.class, () -> ReliefValveSizing.selectOrifices(area));
+    }
+    assertThrows(IllegalArgumentException.class, () -> gasCase(Double.NaN, 20.0));
+  }
+
+  /** A caller's choice of a valve must be checked as supplied, even when a larger size is available. */
+  @Test
+  void suppliedOrificesRetainTheirActualArea() {
+    double squareInch = 6.4516e-4;
+    ReliefValveSizing.PSVSizingResult gas = new ReliefValveSizing.PSVSizingResult(squareInch, 1.0, 1.1, "D",
+        0.110 * squareInch, 0.110, 0.10, 0.1, 0.975, 1.0, 1.0);
+    assertEquals("D", gas.getOrificeSelection().getArrangement());
+    assertFalse(gas.isSingleOrificeAdequate());
+    assertTrue(ReliefValveSizing.validateSizing(gas, false).contains("undersized"));
+
+    ReliefValveSizing.LiquidPSVSizingResult liquid = new ReliefValveSizing.LiquidPSVSizingResult(squareInch, 1.0, 10.0,
+        0.01, "D", 0.110, 0.65, 1.0, 1.0);
+    assertFalse(liquid.isSingleOrificeAdequate());
+    assertEquals(1.1, liquid.getMassFlowCapacity(), 1.0e-12);
+    assertTrue(ReliefValveSizing.validateSizing(liquid).contains("undersized"));
+
+    ReliefValveSizing.LiquidPSVSizingResult larger = new ReliefValveSizing.LiquidPSVSizingResult(squareInch, 1.0, 10.0,
+        0.01, "K", 1.838, 0.65, 1.0, 1.0);
+    assertEquals(18.38, larger.getMassFlowCapacity(), 1.0e-12);
+    assertEquals("", ReliefValveSizing.validateSizing(larger));
+  }
+
+  /** The valve count limit also applies when dividing viscous flow raises the required area. */
+  @Test
+  void viscousFlowCannotExceedValveLimit() {
+    assertThrows(IllegalArgumentException.class,
+        () -> ReliefValveSizing.calculateLiquidReliefArea(480.0, 900.0, 10e5, 0.10, 1e5, 5.0, false));
+  }
 }

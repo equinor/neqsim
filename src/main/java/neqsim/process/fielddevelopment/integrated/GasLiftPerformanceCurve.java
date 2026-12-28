@@ -26,6 +26,7 @@ import neqsim.process.equipment.reservoir.WellSystem;
  * @author NeqSim
  * @version 1.0
  * @see GasLiftNetworkOptimizer
+ * @see GasLiftResponse
  */
 public class GasLiftPerformanceCurve implements Serializable {
   private static final long serialVersionUID = 1000L;
@@ -95,16 +96,36 @@ public class GasLiftPerformanceCurve implements Serializable {
    * is returned so downstream allocators simply inject no gas into the well.
    * </p>
    *
+   * <p>
+   * The base rate is the stock-tank oil of the well stream, from one flash at 15 &deg;C and 1.01325 bara. It is not
+   * {@link WellSystem#getOperatingFlowRate(String)}, which is the standard gas volume of the whole stream. The base
+   * rate is zero if the inflow and tubing curves do not cross. To calculate the lift response instead of fitting it,
+   * use {@link GasLiftResponse}.
+   * </p>
+   *
    * @param well a configured well system (must be runnable); it is run by this method
    * @param optimumLiftRateSm3PerDay lift-gas rate in Sm3/day at which oil peaks (from a well test)
    * @param peakOilRateSm3PerDay peak oil rate in Sm3/day at the optimum lift
    * @param maxLiftRateSm3PerDay maximum lift-gas rate the well can accept in Sm3/day
    * @return a gas-lift performance curve with a NeqSim-rigorous base rate and a calibrated lift response
+   * @throws IllegalStateException if the well solve fails to converge
    */
   public static GasLiftPerformanceCurve fromWellSystem(neqsim.process.equipment.reservoir.WellSystem well,
       double optimumLiftRateSm3PerDay, double peakOilRateSm3PerDay, double maxLiftRateSm3PerDay) {
-    well.run();
-    double qBase = Math.max(0.0, well.getOperatingFlowRate("Sm3/day"));
+    return fitPeak(stockTankOilRate(well), optimumLiftRateSm3PerDay, peakOilRateSm3PerDay, maxLiftRateSm3PerDay);
+  }
+
+  /**
+   * Fits the parametric shape to a base rate and a peak.
+   *
+   * @param qBase oil rate without lift gas in Sm3/day
+   * @param optimumLiftRateSm3PerDay lift-gas rate at the peak in Sm3/day
+   * @param peakOilRateSm3PerDay peak oil rate in Sm3/day
+   * @param maxLiftRateSm3PerDay maximum lift-gas rate in Sm3/day
+   * @return fitted curve, flat if the peak is not above the base rate
+   */
+  private static GasLiftPerformanceCurve fitPeak(double qBase, double optimumLiftRateSm3PerDay,
+      double peakOilRateSm3PerDay, double maxLiftRateSm3PerDay) {
     double maxLift = Math.max(1.0, maxLiftRateSm3PerDay);
     if (optimumLiftRateSm3PerDay <= 0.0 || peakOilRateSm3PerDay <= qBase) {
       return new GasLiftPerformanceCurve(qBase, 0.0, 0.0, maxLift);
@@ -112,6 +133,30 @@ public class GasLiftPerformanceCurve implements Serializable {
     double b = (peakOilRateSm3PerDay - qBase) / optimumLiftRateSm3PerDay;
     double a = 2.0 * b * Math.sqrt(optimumLiftRateSm3PerDay);
     return new GasLiftPerformanceCurve(qBase, a, b, maxLift);
+  }
+
+  /**
+   * Runs a well and gets its stock-tank oil rate.
+   *
+   * @param well configured well system
+   * @return oil rate in Sm3/day at 15 &deg;C and 1.01325 bara, zero if the inflow and tubing curves do not cross
+   * @throws IllegalStateException if the well solve fails to converge
+   */
+  private static double stockTankOilRate(WellSystem well) {
+    well.run();
+    if (!well.isOperatingPointConverged()) {
+      // The tubing needs more pressure than the inflow offers. Without a crossing, the solver stops at a search limit
+      // or closes in on zero rate.
+      boolean noCrossing = well.getOperatingPointIterations() == 0 || well.getOperatingFlowRate("Sm3/day") < 1.0e-6;
+      if (noCrossing && well.getOperatingPointResidual("bar") < 0.0) {
+        return 0.0;
+      }
+      throw new IllegalStateException("Well " + well.getName() + " has no converged operating point");
+    }
+    if (!(well.getOperatingFlowRate("Sm3/day") > 0.0)) {
+      return 0.0;
+    }
+    return well.getOutletStream().getStandardLiquidFlowRate("oil", "Sm3/day");
   }
 
   /**
@@ -128,13 +173,13 @@ public class GasLiftPerformanceCurve implements Serializable {
    * @param optimumLiftRateSm3PerDay lift-gas rate in Sm3/day at which oil peaks
    * @param maxLiftRateSm3PerDay maximum lift-gas rate the well can accept in Sm3/day
    * @return a gas-lift performance curve with a NeqSim-rigorous base rate and a calibrated lift response
+   * @throws IllegalStateException if the well solve fails to converge
    */
   public static GasLiftPerformanceCurve fromWellSystemUplift(neqsim.process.equipment.reservoir.WellSystem well,
       double upliftFraction, double optimumLiftRateSm3PerDay, double maxLiftRateSm3PerDay) {
-    well.run();
-    double qBase = Math.max(0.0, well.getOperatingFlowRate("Sm3/day"));
+    double qBase = stockTankOilRate(well);
     double peak = qBase * (1.0 + Math.max(0.0, upliftFraction));
-    return fromWellSystem(well, optimumLiftRateSm3PerDay, peak, maxLiftRateSm3PerDay);
+    return fitPeak(qBase, optimumLiftRateSm3PerDay, peak, maxLiftRateSm3PerDay);
   }
 
   /**

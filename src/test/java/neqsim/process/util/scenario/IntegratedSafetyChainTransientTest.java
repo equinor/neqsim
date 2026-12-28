@@ -122,7 +122,17 @@ class IntegratedSafetyChainTransientTest {
     esdLogic.addAction(new CloseValveAction(hippsValve), 0.0);
     esdLogic.addAction(new SetSplitterAction(gasSplitter, new double[] {0.0, 0.0, 1.0}), 0.5);
     esdLogic.addAction(new EnergizeESDValveAction(blowdownValve, 100.0), 0.5);
-    esdLogic.addAction(new SetSeparatorModeAction(separator, false), 1.0);
+    // The splitter routes flow but cannot impose a withdrawal on the upstream vessel. Specify the
+    // blowdown load at the dynamic boundary so the test measures actual inventory loss.
+    esdLogic.addAction(new SetSeparatorModeAction(separator, false) {
+      private static final long serialVersionUID = 1L;
+
+      @Override
+      public void execute() {
+        super.execute();
+        IntegratedSafetyChainTransientTest.this.separator.getGasOutStream().setFlowRate(30000.0, "kg/hr");
+      }
+    }, 1.0);
 
     hippsLogic.linkToEscalationLogic(esdLogic, 3.0);
 
@@ -223,8 +233,7 @@ class IntegratedSafetyChainTransientTest {
         feed.setFlowRate(11000.0, "kg/hr");
       }
 
-      separator.getGasOutStream().setPressure(separatorPressure, "bara");
-      separator.getGasOutStream().getThermoSystem().setPressure(separatorPressure);
+      // Inject the high signal into the instruments only. The vessel balance owns gas pressure.
 
       separatorPT.evaluateAlarm(separatorPressure, timeStep, timeSeconds);
 

@@ -96,13 +96,45 @@ public class AIVCalculationTest {
 
     // With 50 bar pressure drop and high flow, AIV should be significant
     assertTrue(aivPower > 0.0, "AIV power should be positive with pressure drop");
+    double molarMass = stream.getFluid().getMolarMass() * 1000.0;
+    double level = 10.0
+        * Math.log10(Math.pow(0.5, 3.6) * Math.pow(50000.0 / 3600.0, 2.0) * Math.pow(298.15 / molarMass, 1.2)) + 126.1;
+    assertEquals(level, 10.0 * Math.log10(aivPower * 1000.0 / 1.0e-12), 0.05);
 
     // Verify constraint is present
     assertTrue(valve.getCapacityConstraints().containsKey("AIV"), "AIV should be in valve capacity constraints");
 
     // Check AIV LOF with typical downstream pipe geometry
     double aivLOF = valve.calculateAIVLikelihoodOfFailure(0.2, 0.015); // 200mm OD, 15mm wall
-    assertTrue(aivLOF >= 0.0 && aivLOF <= 1.0, "AIV LOF should be between 0 and 1");
+    assertEquals(0.1, aivLOF, 1.0e-9);
+    // A thinner wall tolerates less sound power: 173.6 - 0.125 * 200 = 148.6 dB, which is below the source level.
+    assertEquals(0.6, valve.calculateAIVLikelihoodOfFailure(0.6, 0.003), 1.0e-9);
+
+    // The pipe gets its sound power from the valve and not from its own friction.
+    PipeBeggsAndBrills pipe = new PipeBeggsAndBrills("downstream", valve.getOutletStream());
+    pipe.setDiameter(0.6);
+    pipe.setThickness(0.003);
+    pipe.setLength(50.0);
+    pipe.run();
+    assertEquals(0.0, pipe.calculateAIV(), 0.0);
+    pipe.setAcousticSource(valve);
+    assertEquals(aivPower, pipe.calculateAIV(), 1.0e-9);
+    assertEquals("HIGH", pipe.getFIVAnalysis().get("AIV_risk"));
+  }
+
+  @Test
+  @DisplayName("Liquid does not generate AIV")
+  void testLiquidValveHasNoAIV() {
+    SystemInterface water = new SystemSrkEos(298.15, 50.0);
+    water.addComponent("water", 1.0);
+    water.setMixingRule("classic");
+    Stream stream = new Stream("water", water);
+    stream.setFlowRate(100000.0, "kg/hr");
+    stream.run();
+    ThrottlingValve valve = new ThrottlingValve("water valve", stream);
+    valve.setOutletPressure(10.0);
+    valve.run();
+    assertEquals(0.0, valve.calculateAIV(), 0.0);
   }
 
   @Test

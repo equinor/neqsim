@@ -34,6 +34,33 @@ Without an explicit retention-time setter, sizing enforces the loaded oil retent
 and the water minimum when an aqueous phase is present. These are preliminary cylindrical-volume
 checks; detailed level geometry and separation performance still require their dedicated methods.
 
+### Check gas capacity on the sizing basis
+
+For a standard horizontal separator, `calcDesign()` immediately applies new dimensions,
+the normal gas load factor and the final design gas area fraction. It logs replacement
+of the dimensions. Use the specified-geometry method below for an installed vessel.
+The sizing reports identify the last geometry calculation and distinguish two checks.
+
+* `gasLoadFactor` uses the design gas area unless an operating liquid height was supplied
+  with `setLiquidLevel()`. A vertical vessel uses the full cross section.
+* `kValue` uses the circular gas segment above the high liquid level (HLL) in a
+  horizontal vessel. A height of 70% of diameter leaves about 25% of the area for gas.
+  Enable this constraint **before** sizing to require the horizontal multiphase
+  diameter to satisfy the HLL limit as well.
+
+```java
+separator.enableConstraints("gasLoadFactor", "kValue");
+separator.getMechanicalDesign().calcDesign();
+System.out.println(separator.getSizingReportJson());
+```
+
+The two checks are disabled by default. When `capacityConstraintsEnabled` is false,
+`getMaxUtilization()` returns zero because it aggregates only enabled constraints.
+Read `kFactorUtilization` for the normal design K comparison and `hllKUtilization`
+for the independent HLL check. An inactive HLL screen can still be exceeded.
+Verify operating overrides, inlet momentum, separation performance and residence time
+separately. These calculations are preliminary sizing checks.
+
 ### Calculate a wall and weight at specified separator dimensions
 
 For a standard two- or three-phase separator, `calcDesign()` selects new dimensions.
@@ -942,6 +969,23 @@ for (int i = 0; i < 100; i++) {
 }
 ```
 
+### Starting a gas-only separator
+
+The standard `Separator` uses the solved phases to initialize transient inventory.
+When gas is the only phase, the gas fills the entire vessel at the solved pressure
+and temperature. This also applies to a gas containing traces of heavier components
+that remain in the gas phase. No liquid is created from a level setting.
+
+A positive `setLiquidLevel(...)` on a dry vessel remains visible before initialization.
+At initialization the separator logs a warning, uses the full gas volume and reports
+zero liquid level. For a level transmitter that samples **before** initialization,
+call `prepareDryGasStartup()` after the steady solve to clear an unspecified default
+level. That helper preserves explicit settings and previously initialized inventories.
+The inventory calculation itself needs no preparation call.
+
+This rule does not change sizing levels, wet separator initialization or the separate
+oil and water pad model in `ThreePhaseSeparator`.
+
 ### Time step and stability
 
 The separator integrates its inventory explicitly and solves a VU flash for pressure and temperature
@@ -988,6 +1032,33 @@ discharges becomes liquid-full; liquid overfill and carry-over into the gas outl
 and the separator then rejects the step with a message saying the vessel is liquid-full. Make sure the
 level control can make the liquid outflow exceed the inflow: setpoint below the maximum level, an inlet
 valve minimum opening that passes less than the liquid outlet capacity.
+
+### Oil and free water in a two-phase separator
+
+`Separator` has one liquid outlet. When the feed holds both oil and free water:
+
+- The level set with `setLiquidLevel` is the level of all liquid together. At the dynamic start, oil and
+  water share that volume in the same ratio as in the feed.
+- The liquid outlet takes oil and water in proportion to the moles of each in the vessel, as in the steady
+  state calculation. The vessel does not model a water layer that drains first. Use `ThreePhaseSeparator`
+  for separate oil and water outlets, an interface level or a separate start volume for each liquid.
+
+### Which volume the level is based on
+
+The dynamic level of `Separator` and `ThreePhaseSeparator` uses the phase volumes of the equation of state,
+`getPhase(i).getVolume("m3")`. The VU flash fills the vessel with the same volumes, so gas and liquid always add
+up to the vessel volume. The reported density, `getPhase(i).getPhysicalProperties().getDensity()`, has a volume
+correction for liquids and gives a smaller liquid volume.
+
+Example with SRK at 60 bara and 30 °C, n-heptane-rich oil in a vertical vessel of 2 m by 4 m at level 0.2:
+
+| Basis | Oil density, kg/m3 | Oil volume, m3 | Level |
+| --- | ---: | ---: | ---: |
+| Equation of state (reported level) | 545 | 2.51 | 0.200 |
+| Volume-corrected density | 616 | 2.22 | 0.177 |
+
+The mass balance is not affected. To compare the level with a measured level, calculate the liquid volume as
+phase mass divided by the reported density, and pass it to `levelFromVolume`, which gives the height in m.
 
 ### Independent initial oil and aqueous inventories
 

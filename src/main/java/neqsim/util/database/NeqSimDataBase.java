@@ -37,6 +37,10 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
   private static final String EMBEDDED_URL = "jdbc:h2:mem:neqsimthermodatabase";
   /** URL used to retain the populated database between connections. */
   private static final String EMBEDDED_PERSISTENT_URL = EMBEDDED_URL + ";DB_CLOSE_DELAY=-1";
+  /** Columns of the component table that hold parameters for the CPA equations of state. */
+  private static final String CPA_COLUMNS = "associationsites,associationscheme,racketZCPA,volcorrCPA_T,"
+      + "associationboundingvolume_SRK,associationenergy,aCPA_SRK,bCPA_SRK,mCPA_SRK,aCPA_PR,bCPA_PR,mCPA_PR,"
+      + "associationboundingvolume_PR";
   private static String dataBaseType = "H2fromCSV";
   private static String connectionString = EMBEDDED_URL;
   /** True if h2 database has been initialized, i.e., populated with tables */
@@ -395,9 +399,9 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
    * <p>
    * The standard resource is authoritative for shared neutral components. Existing extended rows retain their own ID
    * and COMPINDEX, while common pure-component fields are updated from the standard table. Ions retain their
-   * electrolyte-specific extended properties, except for the existing reviewed formation and vapor-pressure
-   * corrections. Newly added standard names are copied with fresh IDs. CSVREAD exposes columns as strings, including
-   * optional identity metadata.
+   * electrolyte-specific extended properties, except for the existing reviewed formation and vapor-pressure corrections
+   * and the heat capacity of amine ions. Newly added standard names are copied with fresh IDs. CSVREAD exposes columns
+   * as strings, including optional identity metadata.
    * </p>
    */
   @SuppressFBWarnings(value = {"SQL_NONCONSTANT_STRING_PASSED_TO_EXECUTE",
@@ -446,7 +450,13 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
       }
       // Project missing columns during import. H2 otherwise copies the entire extended table for each ALTER.
       database.execute("DROP TABLE IF EXISTS COMP");
-      database.execute("CREATE TABLE COMP AS SELECT *" + extraColumns + " FROM " + extendedSource);
+      // The PC-SAFT columns of the extended resource are copies of water and methane, not values for the component.
+      // Load zero, which the SAFT models refuse. The update from the standard table below restores the real values.
+      String saftColumns = "mSAFT,sigmaSAFT,epsikSAFT,associationboundingvolume_PCSAFT,associationenergy_PCSAFT";
+      String emptySaftColumns = ", CAST('0' AS VARCHAR) AS " + saftColumns.replace(",", ", CAST('0' AS VARCHAR) AS ");
+      database.execute("CREATE TABLE COMP AS SELECT * EXCEPT (" + saftColumns + "," + CPA_COLUMNS
+          + ",DIPOLEMOMENT,VISCFACT)" + emptySaftColumns + cpaColumnsWithoutWaterCopies()
+          + transportColumnsWithoutWaterCopies() + extraColumns + " FROM " + extendedSource);
       // The merge and property updates probe NAME for every standard component. Names need not be unique.
       database.execute("CREATE INDEX COMP_NAME_IDX ON COMP(NAME)");
       database.execute("INSERT INTO COMP (" + names + ") SELECT " + values + " FROM " + source
@@ -489,6 +499,22 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
         }
         update.executeBatch();
       }
+      // Amine ions carry the sensible heat of their amine. Without it, the heat of protonation would change with
+      // temperature, because the neutral amine above has its heat capacity from the standard table.
+      try (
+          ResultSet heatCapacity = database.getResultSet("SELECT NAME,CPA,CPB,CPC,CPD,CPE FROM " + source
+              + " WHERE COMPTYPE='ion' AND CAST(CPA AS DOUBLE PRECISION)<>0");
+          java.sql.PreparedStatement update = database.getConnection()
+              .prepareStatement("UPDATE COMP SET CPA=?,CPB=?,CPC=?,CPD=?,CPE=? WHERE NAME=?")) {
+        while (heatCapacity.next()) {
+          for (int i = 1; i <= 5; i++) {
+            update.setString(i, heatCapacity.getString(i + 1));
+          }
+          update.setString(6, heatCapacity.getString("NAME"));
+          update.addBatch();
+        }
+        update.executeBatch();
+      }
       // Copy reviewed gas-phase formation data as a value/provenance pair. Never label an
       // unrelated extended-table placeholder as reviewed merely because the name matches.
       try (
@@ -523,6 +549,42 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
     } catch (SQLException | RuntimeException ex) {
       throw new IllegalStateException("Failed to preserve standard components in the extended database", ex);
     }
+  }
+
+  /**
+   * Selects the CPA columns of the extended resource, with zero where they are a copy of the values of water.
+   *
+   * <p>
+   * About 76,000 rows of the extended resource hold the CPA parameters of water, with four association sites. With zero
+   * the CPA models use the ordinary SRK or PR parameters from the critical data, as for methane and CO2. Rows with
+   * their own values, such as glucose, are kept. The co-volume identifies the copies. Water itself is restored from the
+   * standard table.
+   * </p>
+   *
+   * @return SQL select items that start with a comma
+   */
+  private static String cpaColumnsWithoutWaterCopies() {
+    StringBuilder items = new StringBuilder();
+    for (String column : CPA_COLUMNS.split(",")) {
+      items.append(", CASE WHEN bCPA_SRK='1.4515' THEN '0' ELSE ").append(column).append(" END AS ").append(column);
+    }
+    return items.toString();
+  }
+
+  /**
+   * Selects the dipole moment and viscosity correction factor of the extended resource, with zero where both are those
+   * of water.
+   *
+   * <p>
+   * About 75,000 rows of the extended resource hold this pair as a placeholder. Zero leaves the polar and hydrogen
+   * bonding terms out of the transport models, as for methane. Water itself is restored from the standard table.
+   * </p>
+   *
+   * @return SQL select items that start with a comma
+   */
+  private static String transportColumnsWithoutWaterCopies() {
+    String copy = ", CASE WHEN DIPOLEMOMENT='1.8' AND VISCFACT='0.076' THEN '0' ELSE ";
+    return copy + "DIPOLEMOMENT END AS DIPOLEMOMENT" + copy + "VISCFACT END AS VISCFACT";
   }
 
   /**
@@ -637,6 +699,7 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
       updateTable("STOCCOEFDATA");
       updateTable("REACTIONDATA");
       updateTable("REACTIONDATAPITZER");
+      updateTable("REACTIONDATACPAMM");
       // Table ReactionKSPdata is not in use anywhere
       updateTable("ReactionKSPdata");
       updateTable("AdsorptionParameters");

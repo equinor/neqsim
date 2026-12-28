@@ -1,5 +1,7 @@
 package neqsim.process.equipment.compressor.driver;
 
+import neqsim.thermo.util.steam.Iapws_if97;
+
 /**
  * Steam turbine driver model.
  *
@@ -12,6 +14,16 @@ package neqsim.process.equipment.compressor.driver;
  * <li>Extraction steam for process use</li>
  * <li>Willans line efficiency characteristics</li>
  * </ul>
+ *
+ * <p>
+ * <strong>Steam consumption</strong>
+ * </p>
+ * <p>
+ * The theoretical steam rate comes from the isentropic enthalpy drop between inlet and exhaust in the IAPWS-IF97 steam
+ * tables, also when the exhaust is wet. The full-load steam rate is the theoretical rate divided by the design
+ * efficiency. A straight Willans line gives part load, with 10% of the full-load steam at no load. Lines from the
+ * supplier can be given with {@link #setWillansLineParameters(double, double)}.
+ * </p>
  *
  * <p>
  * <strong>Steam Turbine Types</strong>
@@ -67,11 +79,17 @@ public class SteamTurbineDriver extends DriverCurveBase {
   /** Extraction flow rate in kg/s. */
   private double extractionFlow = 0.0;
 
-  /** Steam rate at no-load in kg/kWh. */
-  private double noLoadSteamRate = 0.5;
+  /** Default steam flow at no load as a fraction of the steam flow at rated power. */
+  private static final double NO_LOAD_STEAM_FRACTION = 0.1;
 
-  /** Incremental steam rate in kg/kWh. */
-  private double incrementalSteamRate = 4.0;
+  /** Largest distance in K from the saturation temperature that is read as saturated steam (one-decimal input). */
+  private static final double SATURATION_TOLERANCE = 0.05;
+
+  /** Steam rate at no-load in kg per kWh of rated power from the supplier. NaN when it is calculated. */
+  private double noLoadSteamRate = Double.NaN;
+
+  /** Incremental steam rate in kg/kWh from the supplier. NaN when it is calculated. */
+  private double incrementalSteamRate = Double.NaN;
 
   /** Speed turndown capability. */
   private double speedTurndown = 0.6;
@@ -177,55 +195,119 @@ public class SteamTurbineDriver extends DriverCurveBase {
   }
 
   /**
-   * Gets the steam consumption for given power output.
+   * Gets the steam flow at the turbine inlet for a given power output.
    *
    * <p>
-   * Uses Willans line: Steam = no_load_rate * P_rated + incremental_rate * P_actual
+   * Uses the Willans line: steam = noLoadRate * ratedPower + incrementalRate * powerOutput. Without supplier data the
+   * line goes through the calculated full-load steam flow at rated power, with 10% of that flow at no load.
+   * </p>
+   *
+   * <p>
+   * An extraction turbine needs more inlet steam, because the extracted steam does not expand to the exhaust pressure.
+   * The addition is the extraction flow times the part of the enthalpy drop that is lost.
    * </p>
    *
    * @param powerOutput power output in kW
    * @param speed operating speed in RPM
-   * @return steam consumption in kg/hr
+   * @return steam consumption in kg/hr, zero without load or outside the speed range
+   * @throws IllegalArgumentException if the steam conditions, the design efficiency or the extraction can not be used
    */
   public double getSteamConsumption(double powerOutput, double speed) {
     if (powerOutput <= 0 || speed < minSpeed || speed > maxSpeed) {
       return 0.0;
     }
 
-    // Willans line calculation
-    double noLoadSteam = noLoadSteamRate * ratedPower;
-    double incrementalSteam = incrementalSteamRate * powerOutput;
-
-    return noLoadSteam + incrementalSteam;
+    double noLoadRate = noLoadSteamRate;
+    double incrementalRate = incrementalSteamRate;
+    if (Double.isNaN(incrementalRate)) {
+      double fullLoadRate = calculateFullLoadSteamRate();
+      noLoadRate = NO_LOAD_STEAM_FRACTION * fullLoadRate;
+      incrementalRate = (1.0 - NO_LOAD_STEAM_FRACTION) * fullLoadRate;
+    }
+    return addExtractionSteam(noLoadRate * ratedPower + incrementalRate * powerOutput);
   }
 
   /**
-   * Gets the theoretical steam rate.
+   * Gets the theoretical steam rate, which is the steam a turbine without losses needs.
    *
    * @return theoretical steam rate in kg/kWh
+   * @throws IllegalArgumentException if the steam conditions can not be used
    */
   public double getTheoreticalSteamRate() {
-    // Simplified calculation based on enthalpy drop
-    // Actual would use steam tables
-    double enthalpyDrop = calculateEnthalpyDrop();
-    if (enthalpyDrop <= 0) {
-      return Double.MAX_VALUE;
-    }
-    return 3600.0 / enthalpyDrop; // kg/kWh
+    return 3600.0 / calculateEnthalpyDrop(exhaustPressure, "Exhaust"); // kJ/kWh divided by kJ/kg
   }
 
   /**
-   * Calculates approximate enthalpy drop across turbine.
+   * Calculates the steam rate at rated power from the theoretical rate and the design efficiency.
    *
-   * @return enthalpy drop in kJ/kg
+   * @return steam rate in kg/kWh
+   * @throws IllegalArgumentException if the design efficiency is not above 0 and up to 1
    */
-  private double calculateEnthalpyDrop() {
-    // Simplified isentropic calculation (actual would use steam tables)
-    // Approximate: 3 kJ/kg per bar of pressure drop, adjusted for superheat
-    double pressDrop = inletPressure - exhaustPressure;
-    double superheat = Math.max(0, inletTemperature - 200.0); // Above saturation estimate
+  private double calculateFullLoadSteamRate() {
+    if (!(designEfficiency > 0.0 && designEfficiency <= 1.0)) {
+      throw new IllegalArgumentException(
+          "Design efficiency of the steam turbine must be above 0 and up to 1, but is " + designEfficiency + ".");
+    }
+    return getTheoreticalSteamRate() / designEfficiency;
+  }
 
-    return pressDrop * 3.0 + superheat * 0.5;
+  /**
+   * Adds the inlet steam that replaces the work lost by extraction.
+   *
+   * @param steamWithoutExtraction steam flow for the same power without extraction, in kg/hr
+   * @return inlet steam flow in kg/hr, unchanged for a turbine without extraction
+   * @throws IllegalArgumentException if the extraction can not be supplied at this power or pressure
+   */
+  private double addExtractionSteam(double steamWithoutExtraction) {
+    if (turbineType != TurbineType.EXTRACTION || extractionFlow <= 0.0) {
+      return steamWithoutExtraction;
+    }
+    if (!(extractionPressure > exhaustPressure)) {
+      throw new IllegalArgumentException("Extraction pressure " + extractionPressure
+          + " bara must be above the exhaust pressure " + exhaustPressure + " bara.");
+    }
+    double extracted = extractionFlow * 3600.0; // kg/s to kg/hr
+    double usedPart = calculateEnthalpyDrop(extractionPressure, "Extraction")
+        / calculateEnthalpyDrop(exhaustPressure, "Exhaust");
+    double inletSteam = steamWithoutExtraction + extracted * (1.0 - usedPart);
+    if (!(inletSteam >= extracted)) {
+      throw new IllegalArgumentException("Extraction of " + extracted + " kg/hr is more than the inlet steam of "
+          + inletSteam + " kg/hr at this power.");
+    }
+    return inletSteam;
+  }
+
+  /**
+   * Calculates the isentropic enthalpy drop from the inlet to a lower pressure with the IAPWS-IF97 steam tables.
+   *
+   * @param outletPressure outlet pressure in bara
+   * @param outletName name of the outlet for messages
+   * @return enthalpy drop in kJ/kg, above zero
+   * @throws IllegalArgumentException if the inlet is not steam or the outlet pressure is not below the inlet pressure
+   */
+  private double calculateEnthalpyDrop(double outletPressure, String outletName) {
+    double inletMPa = inletPressure / 10.0;
+    double inletKelvin = inletTemperature + 273.15;
+    double outletMPa = outletPressure / 10.0;
+    if (!(outletMPa < inletMPa)) {
+      throw new IllegalArgumentException(outletName + " pressure " + outletPressure
+          + " bara must be below the inlet pressure " + inletPressure + " bara.");
+    }
+    if (!(outletMPa >= Iapws_if97.TRIPLE_POINT_PRESSURE && outletMPa < Iapws_if97.PC
+        && inletMPa <= Iapws_if97.MAX_PRESSURE)) {
+      throw new IllegalArgumentException("Steam tables do not cover an expansion from " + inletPressure + " to "
+          + outletPressure + " bara. The outlet must be from " + Iapws_if97.TRIPLE_POINT_PRESSURE * 10.0 + " to "
+          + Iapws_if97.PC * 10.0 + " bara, and the inlet not above " + Iapws_if97.MAX_PRESSURE * 10.0 + " bara.");
+    }
+    double lowestKelvin = Iapws_if97.branchTemperature(inletMPa);
+    if (!(inletKelvin >= lowestKelvin - SATURATION_TOLERANCE && inletKelvin <= Iapws_if97.MAX_STEAM_TEMPERATURE)) {
+      throw new IllegalArgumentException("Inlet temperature " + inletTemperature + " C at " + inletPressure
+          + " bara is not steam in the range of the steam tables, " + (lowestKelvin - 273.15) + " to "
+          + (Iapws_if97.MAX_STEAM_TEMPERATURE - 273.15) + " C. Give the temperature in Celsius.");
+    }
+    inletKelvin = Math.max(inletKelvin, lowestKelvin);
+    double inletEntropy = Iapws_if97.s_pt(inletMPa, inletKelvin, false);
+    return Iapws_if97.h_pt(inletMPa, inletKelvin, false) - Iapws_if97.h_ps(outletMPa, inletEntropy);
   }
 
   // Steam condition setters
@@ -339,12 +421,18 @@ public class SteamTurbineDriver extends DriverCurveBase {
   }
 
   /**
-   * Sets the Willans line parameters.
+   * Sets the Willans line from supplier data. It replaces the line that is calculated from the steam conditions and the
+   * design efficiency, so later changes of these do not change the steam consumption.
    *
-   * @param noLoadRate no-load steam rate in kg/kWh
+   * @param noLoadRate no-load steam flow divided by rated power, in kg/kWh
    * @param incrementalRate incremental steam rate in kg/kWh
+   * @throws IllegalArgumentException if the no-load rate is negative or the incremental rate is not above zero
    */
   public void setWillansLineParameters(double noLoadRate, double incrementalRate) {
+    if (!(noLoadRate >= 0.0 && incrementalRate > 0.0 && Double.isFinite(noLoadRate + incrementalRate))) {
+      throw new IllegalArgumentException("Willans line needs a no-load rate of zero or more and an incremental rate "
+          + "above zero, but got " + noLoadRate + " and " + incrementalRate + " kg/kWh.");
+    }
     this.noLoadSteamRate = noLoadRate;
     this.incrementalSteamRate = incrementalRate;
   }

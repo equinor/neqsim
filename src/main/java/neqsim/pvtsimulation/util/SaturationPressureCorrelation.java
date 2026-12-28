@@ -4,6 +4,11 @@ package neqsim.pvtsimulation.util;
  * Saturation pressure (bubble point) correlations per Whitson wiki methodology.
  *
  * <p>
+ * Standing, Vasquez-Beggs and Glaso are calculated in {@link BlackOilCorrelations}, so both classes give the same
+ * answer. This class adds input checks (NaN for input that is not positive) and a lower limit of 14.7 psia.
+ * </p>
+ *
+ * <p>
  * This class provides empirical correlations for estimating bubble point pressure from easily measured field data such
  * as GOR, API gravity, gas specific gravity, and temperature.
  * </p>
@@ -65,10 +70,7 @@ public final class SaturationPressureCorrelation {
       return Double.NaN;
     }
 
-    double x = 0.00091 * T - 0.0125 * API;
-    double factor = Math.pow(Rs / gammaG, 0.83) * Math.pow(10, x);
-    double Pb = 18.2 * (factor - 1.4);
-
+    double Pb = BlackOilCorrelations.bubblePointStanding(Rs, gammaG, API, T, true);
     return Math.max(Pb, 14.7); // Cannot be below atmospheric
   }
 
@@ -76,7 +78,8 @@ public final class SaturationPressureCorrelation {
    * Vasquez-Beggs (1980) bubble point correlation.
    *
    * <p>
-   * Improved correlation that accounts for separator conditions. Uses temperature-corrected gas gravity.
+   * Equation: Pb = (Rs / (C1 * γg * exp(C3 * API / (T + 460))))^(1/C2), with one set of constants up to 30 °API and
+   * another above. The gas gravity is the one at a separator pressure of 100 psig. It is not corrected here.
    * </p>
    *
    * @param Rs solution gas-oil ratio at Pb (scf/STB)
@@ -90,22 +93,7 @@ public final class SaturationPressureCorrelation {
       return Double.NaN;
     }
 
-    // Coefficients depend on API gravity
-    double C1, C2, C3;
-    if (API <= 30) {
-      C1 = 0.0362;
-      C2 = 1.0937;
-      C3 = 25.724;
-    } else {
-      C1 = 0.0178;
-      C2 = 1.187;
-      C3 = 23.931;
-    }
-
-    // Calculate bubble point
-    double exponent = -C3 * API / (T + 459.67);
-    double Pb = Math.pow(Rs / (C1 * gammaG * Math.exp(exponent)), 1.0 / C2);
-
+    double Pb = BlackOilCorrelations.bubblePointVasquezBeggs(Rs, gammaG, API, T);
     return Math.max(Pb, 14.7);
   }
 
@@ -113,7 +101,8 @@ public final class SaturationPressureCorrelation {
    * Glaso (1980) bubble point correlation.
    *
    * <p>
-   * Developed for North Sea crude oils. Includes a two-step correlation with a characteristic function.
+   * Developed for North Sea crude oils. Equation: log10(Pb) = 1.7669 + 1.7447 * log10(x) - 0.30218 * log10(x)^2, with x
+   * = (Rs/γg)^0.816 * T^0.172 / API^0.989.
    * </p>
    *
    * @param Rs solution gas-oil ratio at Pb (scf/STB)
@@ -127,19 +116,7 @@ public final class SaturationPressureCorrelation {
       return Double.NaN;
     }
 
-    // Calculate Pb* (characteristic function)
-    double Tpower = Math.pow(T, 0.172);
-    double APIpower = Math.pow(API, 0.989);
-    double RsGgRatio = Rs / gammaG;
-    double RsGgPower = Math.pow(RsGgRatio, 0.816);
-
-    double pbStar = RsGgPower * Tpower / APIpower;
-
-    // Apply correlation
-    double logPbStar = Math.log10(pbStar);
-    double logPb = 1.7669 + 1.7447 * logPbStar - 0.30218 * logPbStar * logPbStar;
-    double Pb = Math.pow(10, logPb);
-
+    double Pb = BlackOilCorrelations.bubblePointGlaso(Rs, gammaG, API, T);
     return Math.max(Pb, 14.7);
   }
 
@@ -148,6 +125,11 @@ public final class SaturationPressureCorrelation {
    *
    * <p>
    * Developed for Gulf of Mexico oils. Provides improved accuracy for offshore Gulf Coast crude oils.
+   * </p>
+   *
+   * <p>
+   * Equation: Pb = 112.727 * (Rs^0.5774 / γg^0.8439 * 10^x - 12.340), with x = 4.561e-5 * T^1.3911 - 7.916e-4 *
+   * API^1.5410.
    * </p>
    *
    * @param Rs solution gas-oil ratio at Pb (scf/STB)
@@ -161,9 +143,10 @@ public final class SaturationPressureCorrelation {
       return Double.NaN;
     }
 
-    double x = 0.0007916 * Math.pow(API, 1.5410) - 0.0004561 * Math.pow(T, 1.3911);
-    double factor = Math.pow(Rs, 0.8439) * Math.pow(10, x);
-    double Pb = 112.727 * (factor / (Math.pow(gammaG, 0.8439)) - 12.340);
+    // More heat drives gas out of the oil (higher Pb), a lighter oil holds more gas (lower Pb)
+    double x = 4.561e-5 * Math.pow(T, 1.3911) - 7.916e-4 * Math.pow(API, 1.5410);
+    double factor = Math.pow(Rs, 0.5774) * Math.pow(10, x);
+    double Pb = 112.727 * (factor / Math.pow(gammaG, 0.8439) - 12.340);
 
     return Math.max(Pb, 14.7);
   }

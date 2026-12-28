@@ -10,6 +10,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.ResultProvenance;
 import neqsim.process.equipment.reservoir.SimpleReservoir;
 import neqsim.process.equipment.stream.StreamInterface;
@@ -82,20 +83,44 @@ public class ReservoirRunner {
         return errorJson("MISSING_COMPONENTS", "No 'components' specified",
             "Provide a components map for the reservoir fluid");
       }
+      for (String list : new String[] {"injectors", "waterInjectors", "gasInjectors", "wells"}) {
+        if (input.has(list)) {
+          throw new IllegalArgumentException("'" + list + "' is not an input. Put all wells in 'producers', with type "
+              + "waterInjector or gasInjector for the injection wells");
+        }
+      }
       SystemInterface fluid = createFluidFromInput(input);
 
       // --- Reservoir volumes ---
-      double gasVolume = input.has("gasVolume_Sm3") ? input.get("gasVolume_Sm3").getAsDouble() : 1e9;
-      double oilVolume = input.has("oilVolume_Sm3") ? input.get("oilVolume_Sm3").getAsDouble() : 0;
-      double waterVolume = input.has("waterVolume_Sm3") ? input.get("waterVolume_Sm3").getAsDouble() : 0;
+      String volumeBasis = input.has("volumeBasis") ? input.get("volumeBasis").getAsString() : "corrected";
+      if (!"corrected".equals(volumeBasis) && !"eos".equals(volumeBasis)) {
+        throw new IllegalArgumentException("Use corrected or eos for volumeBasis, not " + volumeBasis);
+      }
+      boolean correctedVolume = "corrected".equals(volumeBasis);
+      ReservoirVolumes volumes = new ReservoirVolumes(input, fluid, correctedVolume);
 
-      if (waterVolume > 0 && !fluid.hasComponent("water")) {
-        return errorJson("MISSING_WATER", "Positive waterVolume_Sm3 requires water in components",
-            "Include water in the fluid basis or set waterVolume_Sm3 to zero");
+      if (volumes.getWater() > 0 && !fluid.hasComponent("water")) {
+        return errorJson("MISSING_WATER", "A positive water volume requires water in components",
+            "Include water in components or set waterVolume_m3 to zero");
       }
       // --- Create reservoir ---
       SimpleReservoir reservoir = new SimpleReservoir("Reservoir");
-      reservoir.setReservoirFluid(fluid, gasVolume, oilVolume, waterVolume);
+      reservoir.setUseCorrectedVolume(correctedVolume);
+      reservoir.setReservoirFluid(fluid, volumes.getGas(), volumes.getOil(), volumes.getWater());
+      JsonArray warnings = new JsonArray();
+      volumes.createWarnings(reservoir).forEach(warnings::add);
+      if (input.has("lowPressureLimit_bara")) {
+        double limit = input.get("lowPressureLimit_bara").getAsDouble();
+        if (!(limit > 0.0) || Double.isInfinite(limit)) {
+          throw new IllegalArgumentException("lowPressureLimit_bara must be above zero");
+        }
+        reservoir.setLowPressureLimit(limit, "bara");
+      }
+      if (isBelowLimit(reservoir)) {
+        throw new IllegalArgumentException("The reservoir pressure " + reservoir.getReservoirFluid().getPressure()
+            + " bara is below lowPressureLimit_bara " + reservoir.getLowPressureLimit("bara")
+            + ", where all wells are stopped. Give a lower lowPressureLimit_bara");
+      }
 
       // --- Add producers ---
       JsonArray producers = input.has("producers") ? input.getAsJsonArray("producers") : null;
@@ -119,8 +144,13 @@ public class ReservoirRunner {
         String type = prod.has("type") ? prod.get("type").getAsString() : "gas";
         types[i] = type;
         String phase = type.startsWith("water") ? "aqueous" : type.startsWith("gas") ? "gas" : "oil";
-        if (!fluid.hasPhaseType(phase)) {
-          throw new IllegalArgumentException("Well " + name + " requires reservoir phase " + phase);
+        boolean ownComposition = prod.has("composition");
+        if (ownComposition && !"gasInjector".equals(type)) {
+          throw new IllegalArgumentException("composition is only for gasInjector, not for " + name);
+        }
+        if (!ownComposition && !fluid.hasPhaseType(phase)) {
+          throw new IllegalArgumentException("Well " + name + " requires reservoir phase " + phase
+              + ("gasInjector".equals(type) ? ". Give the injection gas in composition" : ""));
         }
         StreamInterface stream;
         switch (type) {
@@ -137,7 +167,9 @@ public class ReservoirRunner {
           stream = reservoir.addWaterInjector(name);
           break;
         case "gasInjector":
-          stream = reservoir.addGasInjector(name);
+          stream = ownComposition
+              ? reservoir.addGasInjector(name, createInjectionGas(input, prod.getAsJsonObject("composition")))
+              : reservoir.addGasInjector(name);
           break;
         default:
           throw new IllegalArgumentException("Use gas, oil, water, gasInjector or waterInjector for " + name);
@@ -173,7 +205,11 @@ public class ReservoirRunner {
 
       // --- Run transient if timeSteps specified ---
       JsonObject data = new JsonObject();
-      data.addProperty("volumeBasis", "Legacy *_Sm3 inputs are phase volumes in m3 at reservoir conditions");
+      data.addProperty("volumeBasis",
+          volumes.describeBasis() + " Basis " + volumeBasis + ": "
+              + (reservoir.isUseCorrectedVolume() ? "mass divided by density, with volume correction"
+                  : "volume of the equation of state without volume correction, about 30 % too high for water"));
+      data.add("initialPhaseVolumes_m3", GSON.toJsonTree(reservoir.getInitialPhaseVolumes()));
       data.addProperty("rateBasis",
           "Initial settings, fixed mass basis. Reported phase rates at 15 C and 1.01325 bara");
       if (input.has("simulationYears") || input.has("timeSteps")) {
@@ -190,15 +226,25 @@ public class ReservoirRunner {
         JsonArray oilInPlaceArr = new JsonArray();
         JsonArray cumGasArr = new JsonArray();
         JsonArray cumOilArr = new JsonArray();
+        JsonArray gasRateArr = new JsonArray();
+        JsonArray oilRateArr = new JsonArray();
+        JsonArray waterRateArr = new JsonArray();
 
         for (int step = 0; step <= steps; step++) {
           double time_days = step * dtDays;
           timeArr.add(time_days / 365.0);
           pressureArr.add(reservoir.getReservoirFluid().getPressure());
-          gasInPlaceArr.add(reservoir.getGasInPlace("GSm3"));
-          oilInPlaceArr.add(reservoir.getOilInPlace("MSm3"));
+          gasInPlaceArr.add(ReservoirVolumes.zeroIfAbsent(reservoir.getGasInPlace("GSm3")));
+          oilInPlaceArr.add(ReservoirVolumes.zeroIfAbsent(reservoir.getOilInPlace("MSm3")));
           cumGasArr.add(reservoir.getGasProductionTotal("GSm3"));
           cumOilArr.add(reservoir.getOilProductionTotal("MSm3"));
+          boolean stopped = isBelowLimit(reservoir);
+          if (stopped && !data.has("productionStopped_years")) {
+            data.addProperty("productionStopped_years", time_days / 365.0);
+          }
+          gasRateArr.add(stopped ? 0.0 : reservoir.getGasProdution("Sm3/day"));
+          oilRateArr.add(stopped ? 0.0 : reservoir.getOilProdution("Sm3/day"));
+          waterRateArr.add(stopped ? 0.0 : reservoir.getWaterProdution("Sm3/day"));
 
           if (step < steps) {
             process.runTransient(dtDays * 24.0 * 3600.0);
@@ -211,24 +257,31 @@ public class ReservoirRunner {
         data.add("oilInPlace_MSm3", oilInPlaceArr);
         data.add("cumulativeGasProduction_GSm3", cumGasArr);
         data.add("cumulativeOilProduction_MSm3", cumOilArr);
+        data.add("gasRate_Sm3_day", gasRateArr);
+        data.add("oilRate_Sm3_day", oilRateArr);
+        data.add("waterRate_Sm3_day", waterRateArr);
+        data.addProperty("timeSeriesRateBasis", "Rate from this time to the next, at 15 C and 1.01325 bara");
       } else {
         // Single-step results
         data.addProperty("reservoirPressure_bara", reservoir.getReservoirFluid().getPressure());
-        data.addProperty("gasInPlace_GSm3", reservoir.getGasInPlace("GSm3"));
-        data.addProperty("oilInPlace_MSm3", reservoir.getOilInPlace("MSm3"));
+        data.addProperty("gasInPlace_GSm3", ReservoirVolumes.zeroIfAbsent(reservoir.getGasInPlace("GSm3")));
+        data.addProperty("oilInPlace_MSm3", ReservoirVolumes.zeroIfAbsent(reservoir.getOilInPlace("MSm3")));
       }
 
       // --- Producer stream results ---
+      boolean stopped = data.has("productionStopped_years");
+      data.addProperty("lowPressureLimit_bara", reservoir.getLowPressureLimit("bara"));
       JsonArray prodResults = new JsonArray();
       for (int i = 0; i < numProducers; i++) {
         JsonObject pr = new JsonObject();
         Well well = wells[i];
         pr.addProperty("name", well.getName());
         pr.addProperty("type", types[i]);
-        pr.addProperty("massRate_kg_hr", well.getStream().getFlowRate("kg/hr"));
-        double gas = well.getStdGasProduction() * 86400.0;
-        double oil = well.getStdOilProduction() * 86400.0;
-        double water = well.getStdWaterProduction() * 86400.0;
+        pr.addProperty("status", stopped ? "stopped" : "open");
+        pr.addProperty("massRate_kg_hr", stopped ? 0.0 : well.getStream().getFlowRate("kg/hr"));
+        double gas = stopped ? 0.0 : well.getStdGasProduction() * 86400.0;
+        double oil = stopped ? 0.0 : well.getStdOilProduction() * 86400.0;
+        double water = stopped ? 0.0 : well.getStdWaterProduction() * 86400.0;
         pr.addProperty("gas_Sm3_day", gas);
         pr.addProperty("oil_Sm3_day", oil);
         pr.addProperty("water_Sm3_day", water);
@@ -252,13 +305,51 @@ public class ReservoirRunner {
       provenance.setCalculationType("reservoir simulation (material balance)");
       provenance.setConverged(true);
       provenance.setComputationTimeMs(System.currentTimeMillis() - startTime);
+      if (stopped) {
+        String warning = String.format(java.util.Locale.ROOT,
+            "All wells, also injectors, are stopped from year %.2f, because the reservoir pressure is below "
+                + "lowPressureLimit_bara %.1f. Give a lower limit if the wells can produce at a lower pressure",
+            data.get("productionStopped_years").getAsDouble(), reservoir.getLowPressureLimit("bara"));
+        warnings.add(warning);
+        result.add("warnings", warnings);
+        result.add("qualityGate", ApiEnvelope.qualityGate("warning", warning, true));
+        provenance.addApplicabilityWarning(warning);
+      }
       result.add("provenance", GSON.toJsonTree(provenance));
+      if (!stopped && warnings.size() > 0) {
+        result.add("warnings", warnings);
+        result.add("qualityGate", ApiEnvelope.qualityGate("warning",
+            "Check that the reservoir volume is what you meant. See warnings.", true));
+      }
 
       return GSON.toJson(result);
     } catch (Exception e) {
       return errorJson("RESERVOIR_ERROR", "Reservoir simulation failed: " + e.getMessage(),
           "Check fluid definition and reservoir parameters");
     }
+  }
+
+  /**
+   * Tells whether the reservoir model stops its wells.
+   *
+   * @param reservoir reservoir model
+   * @return true when the pressure is below the limit
+   */
+  private static boolean isBelowLimit(SimpleReservoir reservoir) {
+    return reservoir.getReservoirFluid().getPressure("bara") < reservoir.getLowPressureLimit("bara");
+  }
+
+  /**
+   * Creates the injection gas of a gas injector with the model and conditions of the reservoir.
+   *
+   * @param input the reservoir input
+   * @param composition component names and mole amounts of the injection gas
+   * @return the injection gas
+   */
+  private static SystemInterface createInjectionGas(JsonObject input, JsonObject composition) {
+    JsonObject gas = input.deepCopy();
+    gas.add("components", composition);
+    return createFluidFromInput(gas);
   }
 
   /**
@@ -453,7 +544,18 @@ public class ReservoirRunner {
       lines.add(row);
     }
     data.add("lines", lines);
-    boolean converged = surf.getProcessSystem().solved() && lines.size() > 0;
+    double wellFlow = 0.0;
+    for (neqsim.process.equipment.subsea.SubseaWell well : surf.getWells()) {
+      wellFlow += well.getInletStream().getFlowRate("kg/hr");
+    }
+    double hostFlow = 0.0;
+    for (JsonElement line : lines) {
+      hostFlow += line.getAsJsonObject().get("flow_kg_hr").getAsDouble();
+    }
+    data.addProperty("wellFlow_kg_hr", wellFlow);
+    data.addProperty("hostFlow_kg_hr", hostFlow);
+    boolean converged = surf.getProcessSystem().solved() && lines.size() > 0
+        && Math.abs(hostFlow - wellFlow) <= 1.0e-3 * wellFlow;
     data.addProperty("converged", converged);
     data.addProperty("subseaCapex_MUSD", surf.getResult().getTotalSubseaCapexMusd());
     data.addProperty("basis", "Screening, gas-equivalent rates, constant inlet Cp. No DNV load cases evaluated.");

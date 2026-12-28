@@ -37,6 +37,7 @@ public final class OperationalAction implements Serializable {
   private final double durationSeconds;
   private final double timeStepSeconds;
   private final String description;
+  private boolean valveSizedFromBaseCase;
 
   /**
    * Creates an action.
@@ -86,6 +87,34 @@ public final class OperationalAction implements Serializable {
   public static OperationalAction setValveOpening(String valveName, double percentOpen) {
     return new OperationalAction(ActionType.SET_VALVE_OPENING, valveName, percentOpen, "%", 0.0, 0.0,
         "Set valve " + clean(valveName) + " opening to " + percentOpen + "%");
+  }
+
+  /**
+   * Creates an action that sets a valve opening, and lets the opening decide the outlet pressure.
+   *
+   * <p>
+   * A valve with a given outlet pressure does not react to its opening. This action switches such a valve to a
+   * calculated outlet pressure, with the Kv that it has. That is the given Kv, or the one that the base case was sized
+   * to at its opening.
+   * </p>
+   *
+   * @param valveName valve unit name
+   * @param percentOpen target opening in percent from 0 to 100
+   * @return operational action
+   */
+  public static OperationalAction setValveOpeningSizedFromBaseCase(String valveName, double percentOpen) {
+    OperationalAction action = setValveOpening(valveName, percentOpen);
+    action.valveSizedFromBaseCase = true;
+    return action;
+  }
+
+  /**
+   * Tells whether a valve with a given outlet pressure shall be switched to a calculated one.
+   *
+   * @return true when the valve is switched
+   */
+  public boolean isValveSizedFromBaseCase() {
+    return valveSizedFromBaseCase;
   }
 
   /**

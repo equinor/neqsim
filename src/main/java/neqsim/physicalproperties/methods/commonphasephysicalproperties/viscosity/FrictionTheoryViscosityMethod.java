@@ -1,5 +1,6 @@
 package neqsim.physicalproperties.methods.commonphasephysicalproperties.viscosity;
 
+import java.util.Locale;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.physicalproperties.system.PhysicalProperties;
@@ -57,6 +58,8 @@ public class FrictionTheoryViscosityMethod extends Viscosity implements neqsim.t
   protected double kaprr_fconst = 1.35994e-8;
   private static final double MICRO_POISE_TO_PA_S = 1.0e-7;
   private static final double MIN_VISCOSITY_PA_S = 1.0e-6;
+  /** Mole fraction of hydrogen and helium above which the method is reported as not valid. */
+  private static final double MAX_LIGHT_GAS_FRACTION = 0.05;
 
   /**
    * Constructor for FrictionTheoryViscosityMethod.
@@ -123,6 +126,37 @@ public class FrictionTheoryViscosityMethod extends Viscosity implements neqsim.t
     kapa_fconst = kapa;
     kapr_fconst = kapr;
     kaprr_fconst = kaprr;
+  }
+
+  /**
+   * Reports whether the phase holds so much hydrogen or helium that the method is not valid. The check only reads the
+   * composition. An empty result does not certify the accuracy.
+   *
+   * <p>
+   * The constants were fitted to n-alkanes. Hydrogen and helium are far above their critical temperature at normal
+   * conditions, outside the fitted range. The term with the square of the repulsive pressure then grows much too fast
+   * with pressure.
+   * </p>
+   *
+   * @return warning text, or an empty string when the warning does not apply
+   */
+  public String getApplicabilityWarning() {
+    PhaseInterface localPhase = phase.getPhase();
+    double lightGasFraction = 0.0;
+    for (int i = 0; i < localPhase.getNumberOfComponents(); i++) {
+      String name = localPhase.getComponent(i).getComponentName().toLowerCase(Locale.ROOT);
+      if (name.endsWith("hydrogen") || "helium".equals(name)) {
+        lightGasFraction += localPhase.getComponent(i).getx();
+      }
+    }
+    if (!(lightGasFraction > MAX_LIGHT_GAS_FRACTION)) {
+      return "";
+    }
+    return String.format(Locale.ROOT,
+        "Friction theory viscosity is not fitted for hydrogen and helium, and this phase holds %.0f mol%% of them. At "
+            + "25 C pure hydrogen comes out 20 %% too high at 200 bara and 156 %% too high at 700 bara, and helium is "
+            + "worse. Use the default model or Muzny for pure hydrogen, and PFCT for a mixture.",
+        100.0 * lightGasFraction);
   }
 
   /** {@inheritDoc} */

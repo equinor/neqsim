@@ -135,4 +135,20 @@ public class PumpNPSHTest extends neqsim.NeqSimTest {
 
     Assertions.assertTrue(npsha > 0.0, "NPSH available should be positive for hydrocarbon fluid");
   }
+
+  /** The liquid height counts in full, and 0.5 bar in the suction line is about 5.1 m of water. */
+  @Test
+  void liquidHeightAndLineLossChangeTheSuctionHead() {
+    feedStream.setPressure(3.0, "bara");
+    feedStream.run();
+    double plain = pump.getNPSHAvailable();
+    Assertions.assertFalse(pump.isInletAtBoilingPoint());
+    pump.setSuctionLiquidHeight(6.0);
+    Assertions.assertEquals(plain + 6.0, pump.getNPSHAvailable(), 1.0e-9);
+    pump.setSuctionLinePressureDrop(0.5);
+    double density = feedStream.getFluid().getDensity("kg/m3");
+    Assertions.assertEquals(plain + 6.0 - 0.5e5 / (density * 9.80665), pump.getNPSHAvailable(), 0.01);
+    Assertions.assertThrows(IllegalArgumentException.class, () -> pump.setSuctionLinePressureDrop(-1.0));
+    Assertions.assertNull(pump.getCavitationMessage());
+  }
 }

@@ -37,6 +37,7 @@ public class LumpingConfigBuilder {
   private String modelName = "PVTlumpingModel";
   private int plusFractionGroups = -1;
   private int totalPseudoComponents = -1;
+  private boolean exactGroups = false;
 
   /**
    * Constructor for LumpingConfigBuilder.
@@ -89,8 +90,10 @@ public class LumpingConfigBuilder {
    * </p>
    *
    * <p>
-   * This method directly controls how many lumped groups are created from the plus fraction (C10 through C80). The TBP
-   * fractions (C6-C9) are kept as separate pseudo-components.
+   * This method controls how many lumped groups are created from the plus fraction (C10 through C80). The TBP fractions
+   * (C6-C9) are kept as separate pseudo-components. There are at least 7 pseudo-components in total, so a small number
+   * can be raised: 1 group after 4 TBP fractions becomes 3 groups. Use {@link #exactPlusFractionGroups(int)} to get the
+   * number that is asked for.
    * </p>
    *
    * <p>
@@ -102,6 +105,28 @@ public class LumpingConfigBuilder {
    */
   public LumpingConfigBuilder plusFractionGroups(int n) {
     this.plusFractionGroups = n;
+    this.exactGroups = false;
+    return this;
+  }
+
+  /**
+   * Set the number of groups to create from the plus fraction, and use it as it is.
+   *
+   * <p>
+   * <strong>Use with:</strong> {@code "PVTlumpingModel"}. This is {@link #plusFractionGroups(int)} without the lower
+   * limit of 7 pseudo-components in total. A plus fraction with few carbon numbers can still give fewer groups.
+   * </p>
+   *
+   * @param n number of groups to create from the plus fraction, at least 1
+   * @return this builder for method chaining
+   * @throws IllegalArgumentException if the number is below 1
+   */
+  public LumpingConfigBuilder exactPlusFractionGroups(int n) {
+    if (n < 1) {
+      throw new IllegalArgumentException("The plus fraction needs at least 1 group, got " + n);
+    }
+    this.plusFractionGroups = n;
+    this.exactGroups = true;
     return this;
   }
 
@@ -192,7 +217,10 @@ public class LumpingConfigBuilder {
       // No configuration needed for no lumping
       logger.debug("Configured 'no lumping' model - all SCN components will be preserved");
     } else if ("PVTlumpingModel".equalsIgnoreCase(modelName)) {
-      if (plusFractionGroups > 0) {
+      if (exactGroups && characterise.getLumpingModel() instanceof LumpingModel.PVTLumpingModel) {
+        ((LumpingModel.PVTLumpingModel) characterise.getLumpingModel()).setExactPlusFractionGroups(plusFractionGroups);
+        logger.debug("Configured PVTlumpingModel with exactly {} plus fraction groups", plusFractionGroups);
+      } else if (plusFractionGroups > 0) {
         characterise.getLumpingModel().setNumberOfLumpedComponents(plusFractionGroups);
         logger.debug("Configured PVTlumpingModel with {} plus fraction groups", plusFractionGroups);
       } else if (totalPseudoComponents > 0) {

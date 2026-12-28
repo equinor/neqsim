@@ -19,7 +19,8 @@ import neqsim.process.chemistry.util.StandardsRegistry.StandardReference;
  * <ol>
  * <li><strong>Hammerschmidt</strong> — engineering screening estimate of the wt% inhibitor in the water phase required
  * to suppress the hydrate equilibrium temperature by a target {@code dT}. Recommended only for first-pass sizing; for
- * FEED use a NeqSim hydrate flash.</li>
+ * FEED use a NeqSim hydrate flash. The constant is the one for a temperature reduction in °C (1297), not the one for °F
+ * (2335).</li>
  * <li><strong>Required injection rate</strong> — given the produced-water rate and a target lean/rich split, returns
  * the kg/h of aqueous commercial product. All active and carrier water remain in the aqueous phase.</li>
  * </ol>
@@ -42,17 +43,26 @@ public class ThermodynamicHydrateInhibitorPerformance implements Serializable {
   private static final long serialVersionUID = 1000L;
 
   /**
-   * Inhibitor chemistry.
+   * Hammerschmidt constant in °C g/mol. It belongs to a temperature reduction in °C and a molar mass in g/mol. The
+   * often printed value 2335 is the same constant for °F: 2335 / 1.8 = 1297.
+   */
+  private static final double HAMMERSCHMIDT_CONSTANT_CELSIUS = 1297.0;
+
+  /**
+   * Inhibitor chemistry. All inhibitors use the same Hammerschmidt constant, so they differ only in molar mass.
+   * Compared with the CPA hydrate temperature of a natural gas at 100 bara and 20 to 50 wt% inhibitor, the reduction is
+   * within 0.5 °C for MEG, up to 1.6 °C too large for DEG at 50 wt% (0.1 to 0.7 °C up to 40 wt%), and 1 to 6 °C too
+   * small for TEG, which gives a TEG dose on the safe side.
    */
   public enum InhibitorChemistry {
-    /** Methanol — molar mass 32.04 g/mol, Hammerschmidt constant K=1297. */
-    METHANOL(32.04, 1297.0),
-    /** Mono-ethylene glycol — molar mass 62.07 g/mol, K=2335. */
-    MEG(62.07, 2335.0),
-    /** Di-ethylene glycol — molar mass 106.12 g/mol, K=4370. */
-    DEG(106.12, 4370.0),
-    /** Tri-ethylene glycol — molar mass 150.17 g/mol, K=5400. */
-    TEG(150.17, 5400.0);
+    /** Methanol — molar mass 32.04 g/mol. */
+    METHANOL(32.04, HAMMERSCHMIDT_CONSTANT_CELSIUS),
+    /** Mono-ethylene glycol — molar mass 62.07 g/mol. */
+    MEG(62.07, HAMMERSCHMIDT_CONSTANT_CELSIUS),
+    /** Di-ethylene glycol — molar mass 106.12 g/mol. */
+    DEG(106.12, HAMMERSCHMIDT_CONSTANT_CELSIUS),
+    /** Tri-ethylene glycol — molar mass 150.17 g/mol. */
+    TEG(150.17, HAMMERSCHMIDT_CONSTANT_CELSIUS);
 
     private final double molarMassGmol;
     private final double hammerschmidtK;
@@ -72,9 +82,9 @@ public class ThermodynamicHydrateInhibitorPerformance implements Serializable {
     }
 
     /**
-     * Returns the Hammerschmidt constant K.
+     * Returns the Hammerschmidt constant K for a temperature reduction in °C.
      *
-     * @return Hammerschmidt constant
+     * @return Hammerschmidt constant in °C g/mol
      */
     public double getHammerschmidtK() {
       return hammerschmidtK;
@@ -162,7 +172,7 @@ public class ThermodynamicHydrateInhibitorPerformance implements Serializable {
     }
     double k = chemistry.getHammerschmidtK();
     double mw = chemistry.getMolarMassGmol();
-    // Hammerschmidt: dT = K * w / (MW * (100 - w)) ⇒ w = 100 * dT * MW / (K + dT * MW)
+    // Hammerschmidt, dT in °C: dT = K * w / (MW * (100 - w)) ⇒ w = 100 * dT * MW / (K + dT * MW)
     double w = targetSubcoolingC == 0.0 ? 0.0 : 100.0 / (1.0 + k / mw / targetSubcoolingC);
     requiredInhibitorWtPctInWater = w;
     if (w > 60.0) {

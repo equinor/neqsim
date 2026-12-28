@@ -146,6 +146,7 @@ public class PhasePCSAFTa extends PhasePCSAFT implements PhaseCPAInterface {
     // Perturb volume up
     PhasePCSAFTa plus = this.clone();
     double molarVolPlus = (totalV + h) / numberOfMolesInPhase;
+    plus.setConstantPhaseVolume(false);
     plus.setMolarVolume(molarVolPlus);
     plus.volInit();
     plus.hcpatotdT = plus.calc_hCPAdT();
@@ -154,6 +155,7 @@ public class PhasePCSAFTa extends PhasePCSAFT implements PhaseCPAInterface {
     // Perturb volume down
     PhasePCSAFTa minus = this.clone();
     double molarVolMinus = (totalV - h) / numberOfMolesInPhase;
+    minus.setConstantPhaseVolume(false);
     minus.setMolarVolume(molarVolMinus);
     minus.volInit();
     minus.hcpatotdT = minus.calc_hCPAdT();

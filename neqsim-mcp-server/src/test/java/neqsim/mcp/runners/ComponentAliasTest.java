@@ -65,7 +65,7 @@ class ComponentAliasTest {
       "1,2,3-TM-Benzene;1.2.3-TM-Benzene", "3-M-4,4-DE-heptane;3-M-4.4-DE-heptane",
       "1,2,4-TMcyC6;1.2.4-TMcyC6"}, delimiter = ';')
   void legacyCatalogLocantsResolveToDatabaseName(String catalogName, String canonical) {
-    assertTrue(ComponentQuery.getAllNames().contains(catalogName));
+    assertTrue(ComponentQuery.isValid(catalogName));
     supportedAliasesPreserveComponentIdentity(catalogName, canonical);
     assertTrue(ComponentQuery.isValid(canonical));
     assertEquals(canonical, ComponentQuery.closestMatch(canonical));
@@ -86,6 +86,61 @@ class ComponentAliasTest {
     assertFalse(ComponentQuery.isValid(name), name);
     JsonObject info = JsonParser.parseString(ComponentQuery.getInfo(name)).getAsJsonObject();
     assertEquals("error", info.get("status").getAsString(), info.toString());
+  }
+
+  /**
+   * Components of refrigeration, amine and flue gas cases must be accepted (NeqSim-Colab issue 653).
+   *
+   * @param name component or common formula
+   * @param canonical database name
+   */
+  @ParameterizedTest
+  @CsvSource({"ammonia, ammonia", "NH3, ammonia", "MEA, MEA", "SO2, SO2", "NO2, NO2", "ethylene, ethylene",
+      "ethene, ethylene", "propene, propene", "propylene, propene", "C3H6, propene", "asphaltene, asphaltene",
+      "sulfur(S8), sulfur(S8)"})
+  void databaseComponentsAreAccepted(String name, String canonical) {
+    assertTrue(ComponentQuery.isValid(name), name);
+    assertTrue(ComponentQuery.search(name).contains("\"" + canonical + "\""), ComponentQuery.search(name));
+  }
+
+  /** Every listed name must work in a fluid. */
+  @Test
+  void everyListedNameCanBeAddedToAFluid() {
+    assertTrue(ComponentQuery.getAllNames().size() > 330);
+    for (String name : ComponentQuery.getAllNames()) {
+      SystemSrkEos fluid = new SystemSrkEos(300.0, 1.0);
+      fluid.addComponent(name, 1.0);
+      assertEquals(1, fluid.getNumberOfComponents(), name);
+      assertTrue(ComponentQuery.isValid(name), name);
+    }
+  }
+
+  /**
+   * A suggestion must never be another substance.
+   *
+   * @param name name that is not accepted
+   * @param message text of the message
+   */
+  @ParameterizedTest
+  @CsvSource(delimiter = ';', value = {"SOx; Unknown component: 'SOx'", "CO3; Unknown component: 'CO3'",
+      "metane; Unknown component: 'metane'. Did you mean 'methane'?", "n-dekane; Unknown component: 'n-dekane'",
+      "nC61; Unknown component: 'nC61'",
+      "C2H4; Component 'C2H4' has no usable critical data in the NeqSim database. Use 'ethylene' for the same substance",
+      "HNO3; Component 'HNO3' has no usable critical data in the NeqSim database. Use 'nitric acid' for the same substance",
+      "HCN; Component 'HCN' has no usable critical data in the NeqSim database"})
+  void suggestionsAreSpellingMistakesOnly(String name, String message) {
+    assertFalse(ComponentQuery.isValid(name));
+    assertEquals(message, ComponentQuery.unknownMessage(name));
+  }
+
+  /** Vapour pressure of ammonia at 300 K: 10.61 bara in CoolProp, 10.78 with SRK in the issue. */
+  @Test
+  void ammoniaCanBeFlashed() {
+    String request = "{\"components\":{\"NH3\":1.0},\"temperature\":{\"value\":300,\"unit\":\"K\"},"
+        + "\"pressure\":{\"value\":%s,\"unit\":\"bara\"},\"model\":\"SRK\",\"flashType\":\"TP\"}";
+    assertTrue(FlashRunner.run(String.format(request, "10.4")).replaceAll("\\s", "").contains("\"phases\":[\"gas\"]"));
+    String liquid = FlashRunner.run(String.format(request, "11.2")).replaceAll("\\s", "");
+    assertFalse(liquid.contains("\"phases\":[\"gas\"]"), liquid);
   }
 
   /** Checks both flash input and process fluid blocks through the shared preflight validator. */

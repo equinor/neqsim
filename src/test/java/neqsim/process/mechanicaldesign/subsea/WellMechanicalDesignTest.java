@@ -2,11 +2,14 @@ package neqsim.process.mechanicaldesign.subsea;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.subsea.SubseaWell;
 import neqsim.thermo.system.SystemInterface;
@@ -304,6 +307,94 @@ public class WellMechanicalDesignTest {
         true, 4);
 
     assertTrue(norwayEst.getTotalCost() > gomEst.getTotalCost(), "Norway wells should cost more than GOM wells");
+  }
+
+  /**
+   * The cost depends on the region that is set last, and not on earlier regions or the number of calls.
+   *
+   * @param region cost region
+   */
+  @ParameterizedTest
+  @EnumSource(SubseaCostEstimator.Region.class)
+  void testRegionCanBeChangedAnyNumberOfTimes(SubseaCostEstimator.Region region) {
+    WellCostEstimator direct = new WellCostEstimator(region);
+    double expected = calculateProducerCost(direct);
+
+    WellCostEstimator changed = new WellCostEstimator();
+    changed.setRegion(region);
+    assertEquals(expected, calculateProducerCost(changed), 0.0);
+    changed.setRegion(region);
+    changed.setRegion(region);
+    assertEquals(expected, calculateProducerCost(changed), 0.0);
+    changed.setRegion(SubseaCostEstimator.Region.BRAZIL);
+    changed.setRegion(SubseaCostEstimator.Region.UK);
+    changed.setRegion(region);
+    assertEquals(expected, calculateProducerCost(changed), 0.0);
+    assertEquals(direct.getCostBreakdown(), changed.getCostBreakdown());
+  }
+
+  /** The region of the well design is counted once. The wellhead cost does not depend on the rig rate of the well. */
+  @Test
+  void testDesignRegionIsCountedOnce() {
+    WellCostEstimator direct = new WellCostEstimator(SubseaCostEstimator.Region.UK);
+    direct.calculateWellCost("OIL_PRODUCER", "SEMI_SUBMERSIBLE", "CASED_PERFORATED", 3000.0, well.getWaterDepth(), 45.0,
+        25.0, 0.0, true, 4);
+    well.initMechanicalDesign();
+    WellMechanicalDesign design = (WellMechanicalDesign) well.getMechanicalDesign();
+    design.setRegion(SubseaCostEstimator.Region.UK);
+    design.calculateCostEstimate();
+    assertEquals(direct.getWellheadCost(), design.getCostEstimator().getWellheadCost(), 0.0);
+  }
+
+  /** A rig rate from the user is kept when the region changes, and zero gives the default rate again. */
+  @Test
+  void testRigRateFromUserIsKeptWhenRegionChanges() {
+    WellCostEstimator estimator = new WellCostEstimator();
+    double defaultDrillingCost = drillingCost(estimator);
+    estimator.setRigDayRate(300000.0);
+    assertEquals(300000.0 * 45.0, drillingCost(estimator), 1.0e-6);
+    estimator.setRegion(SubseaCostEstimator.Region.UK);
+    assertEquals(300000.0 * 45.0, drillingCost(estimator), 1.0e-6);
+    estimator.setRegion(SubseaCostEstimator.Region.NORWAY);
+    estimator.setRigDayRate(0.0);
+    assertEquals(defaultDrillingCost, drillingCost(estimator), 0.0);
+  }
+
+  /** Bad input is refused, and the estimator keeps its earlier values. */
+  @Test
+  void testBadRegionAndRigRateAreRefused() {
+    WellCostEstimator estimator = new WellCostEstimator(SubseaCostEstimator.Region.UK);
+    double expected = calculateProducerCost(estimator);
+    assertThrows(IllegalArgumentException.class, () -> new WellCostEstimator(null));
+    assertThrows(IllegalArgumentException.class, () -> estimator.setRegion(null));
+    assertThrows(IllegalArgumentException.class, () -> estimator.setRigDayRate(-1.0));
+    assertThrows(IllegalArgumentException.class, () -> estimator.setRigDayRate(Double.NaN));
+    assertThrows(IllegalArgumentException.class, () -> estimator.setRigDayRate(Double.POSITIVE_INFINITY));
+    assertEquals(SubseaCostEstimator.Region.UK, estimator.getRegion());
+    assertEquals(expected, calculateProducerCost(estimator), 0.0);
+  }
+
+  /**
+   * Calculates the cost of a subsea oil producer that is 3000 m deep.
+   *
+   * @param estimator cost estimator
+   * @return total cost in USD
+   */
+  private static double calculateProducerCost(WellCostEstimator estimator) {
+    estimator.calculateWellCost("OIL_PRODUCER", "SEMI_SUBMERSIBLE", "CASED_PERFORATED", 3000.0, 100.0, 45.0, 25.0, 0.0,
+        true, 4);
+    return estimator.getTotalCost();
+  }
+
+  /**
+   * Calculates the rig cost during 45 days of drilling.
+   *
+   * @param estimator cost estimator
+   * @return drilling cost in USD
+   */
+  private static double drillingCost(WellCostEstimator estimator) {
+    calculateProducerCost(estimator);
+    return estimator.getDrillingCost();
   }
 
   @Test

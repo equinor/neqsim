@@ -11,6 +11,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 import psr_diagrams as pd
+import psr_extract
 
 
 def _stream(sid, label, kind, source, dest, mass, phases=None):
@@ -451,6 +452,38 @@ def test_empty_and_odd_input(tmp_path):
     data["equipment"].append(_unit("LOGIC-1", "logic", "Adjuster", "gas", [], []))
     man = pd.build_pfd(data, str(tmp_path / "y"))
     assert "LOGIC-1" not in _union(man)[0]
+
+
+def test_pfd_uses_explicit_plant_tag_without_rekeying_topology(tmp_path, monkeypatch):
+    """JSON equipment tags label the drawing without changing report identifiers."""
+
+    class Unit:
+        def getName(self):
+            return "cascade compressor"
+
+        def getTagName(self):
+            return "C-101"
+
+    class Process:
+        def getUnitOperations(self):
+            return [Unit()]
+
+    monkeypatch.setattr(psr_extract, "_Registry", object)
+    monkeypatch.setattr(psr_extract, "class_chain", lambda _unit: ["Compressor"])
+    units, streams, areas = psr_extract.discover_topology(Process())
+    assert units[0]["tag"] == "cascade compressor"
+    assert units[0]["plant_tag"] == "C-101"
+    assert areas[0]["units"] == ["cascade compressor"]
+
+    units[0]["results"] = {"A": {}}
+    data = {"equipment": units, "streams": streams, "areas": areas}
+    manifest = pd.build_pfd(data, str(tmp_path))
+    sheet = manifest["sheets"][0]
+    assert sheet["units"] == ["cascade compressor"]
+    with open(sheet["svg"], encoding="utf-8") as svg:
+        drawing = svg.read()
+    assert '>C-101</text>' in drawing
+    assert 'data-tag="cascade compressor"' in drawing
 
 
 def test_no_iso_conformance_claim(built):

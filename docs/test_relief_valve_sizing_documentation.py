@@ -109,7 +109,7 @@ class ReliefValveSizingDocumentationContractTest(unittest.TestCase):
 
     def test_complete_java_example_exercises_every_primary_helper(self):
         blocks = java_fences(self.guide)
-        self.assertEqual(1, len(blocks))
+        self.assertEqual(2, len(blocks))
         example = blocks[0]
         for contract in (
             "public final class ReliefValveSizingExample",
@@ -122,6 +122,19 @@ class ReliefValveSizingDocumentationContractTest(unittest.TestCase):
             with self.subTest(contract=contract):
                 self.assertIn(contract, example)
 
+        self.assertNotIn("System.out", example)
+
+    def test_relief_load_example_supplies_the_fluid(self):
+        # The numbers are checked by ReliefLoadPhaseTest.documentationExample.
+        example = java_fences(self.guide)[1]
+        for contract in (
+            "new TubeRuptureRelief()",
+            ".setHighPressureFluid(propane)",
+            "new FireCaseRelief()",
+            ".setFluid(propane)",
+        ):
+            with self.subTest(contract=contract):
+                self.assertIn(contract, example)
         self.assertNotIn("System.out", example)
 
     def test_safety_index_discovers_the_guide(self):

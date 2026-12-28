@@ -26,6 +26,13 @@ $$
 
 Negative margin = free water risk = potential for severe corrosion.
 
+The solubility limit comes from a flash of the CO2 with SRK-CPA and excess water, in gas, liquid and supercritical CO2.
+Nitrogen, argon and hydrogen are included; other impurities give a small reduction. If the flash fails, the vapour
+pressure of water divided by the pressure is used, which is a low estimate. `getWaterLimitSource()` tells which one was
+used. Examples: 396 ppmv at 4 °C and 35 bara (gas), 1,111 at 25 °C and 52 bara (gas), 3,127 at 25 °C and 100 bara.
+
+The phase state is that of pure CO2, from the vapour pressure equation of Span and Wagner.
+
 ## Impurity Specification Limits
 
 | Impurity | Typical Spec Limit | Risk |
@@ -90,11 +97,13 @@ print(f"Phase: {co2.getCo2PhaseState()}")
 ### Integration with NeqSim Fluid
 
 ```java
-// Auto-extract impurity levels from a NeqSim fluid
 DensePhaseCO2Corrosion co2 = new DensePhaseCO2Corrosion();
-co2.setFluid(flashedCO2System);  // auto-reads compositions
+co2.setFluid(co2System);  // reads temperature, pressure and composition
 co2.evaluate();
 ```
+
+`setFluid` replaces all inputs with the values of the fluid at that moment. A component that is not in the fluid becomes
+zero. A setter that is called afterwards replaces the value from the fluid.
 
 ## Input Parameters
 
@@ -112,7 +121,7 @@ co2.evaluate();
 | `setN2ContentMolPct(double)` | double | 0.0 | N2 content (mol%) |
 | `setArContentMolPct(double)` | double | 0.0 | Ar content (mol%) |
 | `setMaterialType(String)` | String | "Carbon steel" | Material type |
-| `setFluid(SystemInterface)` | SystemInterface | — | Auto-extract compositions from fluid |
+| `setFluid(SystemInterface)` | SystemInterface | — | Read temperature, pressure and composition from a fluid |
 
 ## Output Methods
 
@@ -120,12 +129,13 @@ co2.evaluate();
 |--------|-------------|-------------|
 | `isFreeWaterRisk()` | boolean | Whether free water may form |
 | `getWaterSolubilityLimitPpmv()` | double | Water solubility limit at conditions (ppmv) |
+| `getWaterLimitSource()` | String | How the solubility limit was found |
 | `getWaterMarginPpmv()` | double | Margin below solubility limit (negative = risk) |
 | `getRiskLevel()` | String | "Low", "Medium", "High", "Very High" |
 | `getWetCorrosionRateMmYr()` | double | Estimated corrosion rate if water present (mm/yr) |
 | `isMeetsImpuritySpecs()` | boolean | Whether all impurities are within spec |
 | `getImpurityIssues()` | List&lt;String&gt; | List of impurity limit exceedances |
-| `getCo2PhaseState()` | String | "Gas", "Liquid", "Supercritical", "Dense phase" |
+| `getCo2PhaseState()` | String | "Gas", "Liquid", "Dense liquid", "Supercritical" |
 | `getRecommendation()` | String | Corrosion management recommendation |
 | `getNotes()` | List&lt;String&gt; | Assessment notes |
 | `toMap()` | Map | All results as a LinkedHashMap |

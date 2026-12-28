@@ -34,17 +34,11 @@ public class ComponentSrkCPAMM extends ComponentSrkCPAs {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
-  // Physical constants
-  /** Vacuum permittivity [F/m]. */
-  private static final double EPSILON_0 = 8.854187817e-12;
-  /** Elementary charge [C]. */
-  private static final double E_CHARGE = 1.602176634e-19;
+  /** CPA water caloric selector shared with the other CPA systems. */
+  public static final int CALORIC_WATER_ALPHA = 23;
+
   /** Avogadro's number [1/mol]. */
   private static final double N_A = ThermodynamicConstantsInterface.avagadroNumber;
-  /** Boltzmann constant [J/K]. */
-  private static final double K_B = ThermodynamicConstantsInterface.R / N_A;
-  /** Gas constant [J/(mol·K)]. */
-  private static final double R = ThermodynamicConstantsInterface.R;
 
   /** Ion-solvent interaction parameter at reference temperature [K]. */
   private double u0_iw = 0.0;
@@ -73,6 +67,23 @@ public class ComponentSrkCPAMM extends ComponentSrkCPAs {
   public ComponentSrkCPAMM(String name, double moles, double molesInPhase, int compIndex, PhaseInterface phase) {
     super(name, moles, molesInPhase, compIndex, phase);
     initMMParameters(name);
+  }
+
+  /**
+   * Keep the standard SRK alpha for non-water components when selecting the caloric water fit.
+   *
+   * @param selector attractive term selector
+   */
+  @Override
+  public void setAttractiveTerm(int selector) {
+    if (selector == CALORIC_WATER_ALPHA && !"water".equals(getComponentName())) {
+      // The generic selector uses the Statoil alpha for non-water species. CPA-MM uses SRK.
+      super.setAttractiveTerm(0);
+      // Phase.initRefPhases copies the solute selector to the entire infinite-dilution reference, including water.
+      attractiveTermNumber = selector;
+    } else {
+      super.setAttractiveTerm(selector);
+    }
   }
 
   /**
@@ -146,6 +157,17 @@ public class ComponentSrkCPAMM extends ComponentSrkCPAs {
    * @throws IllegalStateException if the Huron-Vidal form is requested for an ion without parameters
    */
   public void setHuronVidalIonSolventModel(boolean huronVidal) {
+    setHuronVidalIonSolventModel(huronVidal, false);
+  }
+
+  /**
+   * Applies the ion parameters of this phase without altering the global parameter table.
+   *
+   * @param huronVidal true for Huron-Vidal, false for short-range
+   * @param densityFit select the density calibration for Huron-Vidal Ca and Mg
+   * @throws IllegalStateException for a Huron-Vidal ion without parameters
+   */
+  public void setHuronVidalIonSolventModel(boolean huronVidal, boolean densityFit) {
     if (getIonicCharge() == 0) {
       huronVidalData = null;
       return;
@@ -155,7 +177,7 @@ public class ComponentSrkCPAMM extends ComponentSrkCPAs {
       initMMParameters(getComponentName());
       return;
     }
-    IonParametersMM.HuronVidalIonData data = IonParametersMM.getHuronVidalIonData(getComponentName());
+    IonParametersMM.HuronVidalIonData data = IonParametersMM.getHuronVidalIonData(getComponentName(), densityFit);
     if (data == null) {
       throw new IllegalStateException(
           "No Huron-Vidal e-CPA parameters for ion " + getComponentName() + "; use the short-range ion-solvent model");
@@ -487,34 +509,12 @@ public class ComponentSrkCPAMM extends ComponentSrkCPAs {
       return 0.0;
     }
 
-    double prefactor = N_A * E_CHARGE * E_CHARGE / (8.0 * Math.PI * EPSILON_0 * R);
-    double solventTerm = 1.0 / eps - 1.0;
-    double dSolventTermdT = -epsdT / (eps * eps);
-
     double z = getIonicCharge();
-    double dXBorndni = 0.0;
-    if (bornRadius > 0 && z != 0) {
-      dXBorndni = z * z / (bornRadius * 1e-10);
-    }
-
-    // Term 1: d/dT of [FBornX * dX/dn_i]
-    // FBornX = prefactor/T * (1/ε - 1)
-    // d(FBornX)/dT = -prefactor/T² * (1/ε - 1) + prefactor/T * (-dε/dT/ε²)
-    double term1 = -prefactor / (temperature * temperature) * solventTerm * dXBorndni;
-    double term2 = prefactor / temperature * dSolventTermdT * dXBorndni;
-
-    // Term 2: d/dT of [FBornD * dε/dn_i]
-    // FBornD = -prefactor/T * X_Born / ε²
-    // For simplicity, use product rule approximation
-    double dEpsdni = mmPhase.calcSolventPermittivitydn(this.getComponentNumber(), temperature);
-    double dEpsdnidT = mmPhase.calcSolventPermittivitydndT(this.getComponentNumber(), temperature);
-    double bornX = mmPhase.getBornX();
-    // d(FBornD)/dT = prefactor/T² * X_Born / ε² - prefactor/T * X_Born * (-2/ε³) * dε/dT
-    double dFBornDdT = prefactor / (temperature * temperature) * bornX / (eps * eps)
-        + prefactor / temperature * bornX * 2.0 * epsdT / (eps * eps * eps);
-    double term3 = dFBornDdT * dEpsdni + mmPhase.FBornD() * dEpsdnidT;
-
-    return term1 + term2 + term3;
+    double momentN = bornRadius > 0.0 && z != 0.0 ? z * z / (bornRadius * 1e-10) : 0.0;
+    double epsN = mmPhase.calcSolventPermittivitydn(getComponentNumber(), temperature);
+    double epsNT = mmPhase.calcSolventPermittivitydndT(getComponentNumber(), temperature);
+    // FBornD is proportional to 1/(T epsilon²) at fixed amounts.
+    return mmPhase.FBornXT() * momentN + mmPhase.FBornD() * (epsNT - (1.0 / temperature + 2.0 * epsdT / eps) * epsN);
   }
 
   /**

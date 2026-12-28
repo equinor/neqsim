@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.valve.ThrottlingValve;
@@ -83,6 +84,68 @@ class OperationalWorkflowTest {
   }
 
   /**
+   * NeqSim-Colab issue 681: a scenario that closes a valve changes the result or says why it does not.
+   */
+  @Test
+  void valveOpeningChangesTheResultOrGivesAnError() {
+    double last = 50.0;
+    for (double opening : new double[] {100.0, 90.0, 80.0}) {
+      ProcessSystem process = createProcess();
+      process.run();
+      OperationalScenarioResult result = OperationalScenarioRunner.run(process,
+          OperationalScenario.builder("close")
+              .addAction(OperationalAction.setValveOpeningSizedFromBaseCase("Outlet Valve", opening))
+              .addAction(OperationalAction.runSteadyState()).build());
+      assertTrue(result.isSuccessful(), result.getErrors().toString());
+      assertTrue(result.getWarnings().toString().contains("from the base case"));
+      double outlet = ((ThrottlingValve) process.getUnit("Outlet Valve")).getOutletStream().getPressure("bara");
+      if (opening == 100.0) {
+        assertEquals(50.0, outlet, 0.2);
+      } else {
+        assertTrue(outlet < last - 1.0, opening + " % gives " + outlet);
+      }
+      last = outlet;
+    }
+
+    // The valve cannot pass the flow, is closed, has a fixed pressure, or gets an impossible opening.
+    Object[][] refused = {{true, 5.0, "cannot pass the given flow"}, {true, 0.0, "closed valve"},
+        {false, 50.0, "does not change the result"}, {false, 150.0, "between 0 and 100"}};
+    for (Object[] row : refused) {
+      ProcessSystem process = createProcess();
+      process.run();
+      double opening = (Double) row[1];
+      OperationalAction action = (Boolean) row[0]
+          ? OperationalAction.setValveOpeningSizedFromBaseCase("Outlet Valve", opening)
+          : OperationalAction.setValveOpening("Outlet Valve", opening);
+      OperationalScenarioResult result = OperationalScenarioRunner.run(process,
+          OperationalScenario.builder("close").addAction(action).addAction(OperationalAction.runSteadyState()).build());
+      assertFalse(result.isSuccessful());
+      assertTrue(result.getErrors().toString().contains((String) row[2]), result.getErrors().toString());
+    }
+  }
+
+  /**
+   * A response that does not settle gives a result with a null settling time (NeqSim-Colab issue 681).
+   */
+  @Test
+  void unsettledControllerResponseIsReported() {
+    double[] time = new double[60];
+    double[] value = new double[60];
+    double[] output = new double[60];
+    for (int i = 0; i < time.length; i++) {
+      time[i] = 10.0 * i;
+      value[i] = 60.0 + 5.0 * Math.sin(0.5 * i);
+      output[i] = 50.0;
+    }
+    ControllerTuningResult result = ControllerTuningStudy.evaluateStepResponse("LC", 60.0, time, value, output, 0.0,
+        100.0, 0.5);
+    JsonObject json = JsonParser.parseString(result.toJson()).getAsJsonObject();
+    assertFalse(json.get("settled").getAsBoolean());
+    assertTrue(json.get("settlingTimeSeconds").isJsonNull());
+    assertFalse(json.get("recommendation").getAsString().isEmpty());
+  }
+
+  /**
    * Verifies controller-response metrics and recommendations for acceptable and saturated cases.
    */
   @Test
@@ -121,7 +184,7 @@ class OperationalWorkflowTest {
     fieldData.put("outlet_pressure", 49.0);
 
     OperationalScenario scenario = OperationalScenario.builder("raise valve loading")
-        .addAction(OperationalAction.setValveOpening("Outlet Valve", 90.0))
+        .addAction(OperationalAction.setValveOpeningSizedFromBaseCase("Outlet Valve", 90.0))
         .addAction(OperationalAction.runSteadyState()).build();
     JsonObject report = OperationalEvidencePackage.buildReport("operations screen", process, tagMap, fieldData,
         Collections.singletonList(scenario), 0.05);

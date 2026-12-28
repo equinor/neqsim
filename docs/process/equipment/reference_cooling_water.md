@@ -140,14 +140,16 @@ supply state; pump power uses that volume and the separately specified hydraulic
 pressure drop. Tower-fan power remains a screening assumption: set its fraction
 to zero for a once-through seawater system without a tower.
 
-`HeatExchanger` retains its effectiveness/NTU method with secant heat-capacity
-rates. A saline utility capacity probe is bounded by its property envelope,
+`HeatExchanger` uses the effectiveness/NTU method with secant heat-capacity
+rates, or zones when the process stream changes phase or heat capacity; see
+[Heat exchangers](heat_exchangers.md). Seawater has a constant secant heat-capacity
+rate in both. A saline utility capacity probe is bounded by its property envelope,
 while maximum heat transfer uses the actual inlet temperature difference. This
 allows a 120 °C process inlet with a seawater outlet below 79.85 °C without
 evaluating seawater at a fictitious 120 °C endpoint. Fixed-UA operation, specified
 process outlet temperature, thermal/hydraulic rating and fouling screening have
 balance tests. An actual seawater outlet outside the model envelope is rejected.
-This does not qualify internal pinch profiles, boiling, transient hydraulic
+This does not qualify boiling of the utility, transient hydraulic
 response, material selection or exchanger mechanical design.
 
 ## Applicability and composition

@@ -12,7 +12,9 @@ import org.apache.logging.log4j.Logger;
 /**
  * Sequential Function Chart (SFC) implementation following the IEC 61131-3 standard concept. An SFC models a sequence
  * of discrete steps connected by transitions with guard conditions. Each step can have entry, active, and exit actions.
- * The chart advances when the active step's outgoing transition guard evaluates to true.
+ * The chart advances when the active step's outgoing transition guard evaluates to true. Step names are matched exactly
+ * (case sensitive). Steps and transitions may be declared in any order before starting; {@link #validate()} reports
+ * unknown transition endpoints and {@link #start()} refuses an invalid graph before invoking entry actions.
  *
  * <p>
  * Typical usage in NeqSim dynamic simulation:
@@ -64,31 +66,42 @@ public class SequentialFunctionChart implements Serializable {
   }
 
   /**
-   * Adds a transition between two steps.
+   * Adds a transition between two steps. Forward declarations are allowed while the chart is stopped; the complete
+   * graph is validated when starting. While running, both names must already exist.
    *
    * @param fromStep source step name
    * @param toStep target step name
    * @param guard the boolean condition that must be true to advance
+   * @throws IllegalArgumentException if a running chart is given an unknown source or target name
    */
   public void addTransition(String fromStep, String toStep, BooleanSupplier guard) {
+    if (running) {
+      List<String> problems = new ArrayList<>();
+      validateEndpoints(fromStep, toStep, problems);
+      if (!problems.isEmpty()) {
+        throw new IllegalArgumentException("SFC " + name + ": " + String.join("; ", problems));
+      }
+    }
     transitions.add(new SfcTransition(fromStep, toStep, guard));
   }
 
   /**
-   * Adds a timed transition that fires after the specified duration in the source step.
+   * Adds a timed transition that fires after the specified duration in the source step. The same endpoint rules as
+   * {@link #addTransition(String, String, BooleanSupplier)} apply.
    *
    * @param fromStep source step name
    * @param toStep target step name
    * @param delaySeconds time in seconds the step must be active before transition fires
+   * @throws IllegalArgumentException if a running chart is given an unknown source or target name
    */
   public void addTimedTransition(String fromStep, String toStep, double delaySeconds) {
     final double delay = delaySeconds;
-    transitions.add(new SfcTransition(fromStep, toStep, new BooleanSupplier() {
+    addTransition(fromStep, toStep, new BooleanSupplier() {
       @Override
       public boolean getAsBoolean() {
         return elapsedTimeInStep >= delay;
       }
-    }));
+    });
   }
 
   /**
@@ -103,9 +116,46 @@ public class SequentialFunctionChart implements Serializable {
   }
 
   /**
-   * Starts or restarts the SFC from the initial step.
+   * Checks that every declared transition refers to existing step names. Does not evaluate guards or actions and may be
+   * called before all steps have been declared to obtain a list of incomplete endpoints.
+   *
+   * @return transition endpoint problems in declaration order, or an empty list for a valid graph
+   */
+  public List<String> validate() {
+    List<String> problems = new ArrayList<>();
+    for (SfcTransition transition : transitions) {
+      validateEndpoints(transition.getFromStep(), transition.getToStep(), problems);
+    }
+    return problems;
+  }
+
+  /**
+   * Appends all unknown endpoint diagnostics for a transition.
+   *
+   * @param fromStep source name
+   * @param toStep target name
+   * @param problems diagnostic list
+   */
+  private void validateEndpoints(String fromStep, String toStep, List<String> problems) {
+    if (fromStep == null || !steps.containsKey(fromStep)) {
+      problems.add("transition from unknown step " + fromStep + " to " + toStep);
+    }
+    if (toStep == null || !steps.containsKey(toStep)) {
+      problems.add("transition from " + fromStep + " to unknown step " + toStep);
+    }
+  }
+
+  /**
+   * Starts or restarts the SFC from the initial step. The graph is validated before changing the chart state or
+   * executing any action.
+   *
+   * @throws IllegalStateException if a transition refers to an unknown step
    */
   public void start() {
+    List<String> problems = validate();
+    if (!problems.isEmpty()) {
+      throw new IllegalStateException("SFC " + name + ": " + String.join("; ", problems));
+    }
     if (initialStepName == null || !steps.containsKey(initialStepName)) {
       logger.warn("SFC {} has no valid initial step", name);
       return;
@@ -143,15 +193,20 @@ public class SequentialFunctionChart implements Serializable {
    * @param dt timestep in seconds
    */
   public void runStep(double dt) {
-    if (!running || activeStepName == null) {
+    if (!running) {
+      return;
+    }
+    // A chart saved by an older version may already refer to an unknown active step.
+    SfcStep currentStep = activeStepName == null ? null : steps.get(activeStepName);
+    if (currentStep == null) {
+      refuseInvalidStep("unknown active step " + activeStepName);
       return;
     }
     elapsedTimeInStep += dt;
     totalElapsedTime += dt;
 
     // Execute active action of current step
-    SfcStep currentStep = steps.get(activeStepName);
-    if (currentStep != null && currentStep.getActiveAction() != null) {
+    if (currentStep.getActiveAction() != null) {
       currentStep.getActiveAction().run();
     }
 
@@ -176,6 +231,11 @@ public class SequentialFunctionChart implements Serializable {
    * @param targetStepName target step name
    */
   private void advanceTo(String targetStepName) {
+    // Defence in depth: never exit the current step or update the active name to an unresolved target.
+    if (targetStepName == null || !steps.containsKey(targetStepName)) {
+      refuseInvalidStep("transition from " + activeStepName + " to unknown step " + targetStepName);
+      return;
+    }
     SfcStep current = steps.get(activeStepName);
     if (current != null && current.getExitAction() != null) {
       current.getExitAction().run();
@@ -192,9 +252,21 @@ public class SequentialFunctionChart implements Serializable {
   }
 
   /**
+   * Stops a malformed running chart without invoking exit or entry actions. The diagnostic is recorded once because
+   * subsequent time steps do not advance a stopped chart.
+   *
+   * @param reason explanation of the invalid step
+   */
+  private void refuseInvalidStep(String reason) {
+    running = false;
+    logger.warn("SFC {} stopped: {}", name, reason);
+    logEvent("STOPPED: " + reason);
+  }
+
+  /**
    * Gets the name of the currently active step.
    *
-   * @return the active step name, or null if not running
+   * @return the active or last active step name, or null before the first step is activated
    */
   public String getActiveStepName() {
     return activeStepName;

@@ -58,6 +58,17 @@ workflow.setProcessSystem(fullProcessModel);
 workflow.setMonteCarloIterations(1000);
 ```
 
+Production and cash flow in the workflow:
+
+- `WorkflowResult.gasProfile` (Sm3) and `oilProfile` (barrels) are volumes per calendar year.
+- The rate per well and the number of wells give the shape of the profile. Production stops when the recoverable volume
+  of the concept (resource estimate times recovery factor) is produced.
+- For an oil field the gas follows from the gas-oil ratio. It is not sold when the export type is `STABILIZED_OIL`.
+- With `setReservoir` and `addWell` at `DETAILED` level, the `SimpleReservoir` is depleted step by step, and each well is
+  solved at the falling reservoir pressure. The reservoir and wells that you give are not changed.
+- The investment is spread over the years before first production with `setInvestmentShares`. The default is 77 % and 23 %.
+- `WorkflowResult.notes` tells what limits the production and what is left out of the cash flow.
+
 | Study Phase | Typical Fidelity | NeqSim Features Used |
 |-------------|------------------|---------------------|
 | Discovery | SCREENING | PVT lab simulation, volumetrics, analogs |
@@ -251,15 +262,11 @@ $$Tax_{total} = Tax_{corporate} + Tax_{petroleum}$$
 **Corporate Tax (22%):**
 $$Tax_{corporate} = \max(0, (R - OPEX - D) \times 0.22)$$
 
-**Petroleum Tax (71.8% marginal, 49.8% net after deductions):**
-$$Tax_{petroleum} = \max(0, (R - OPEX - D - U) \times 0.498)$$
+**Petroleum Tax (71.8%, from income year 2022):**
+$$Tax_{petroleum} = (R - OPEX - CAPEX - Tax_{corporate}) \times 0.718$$
 
-where:
-- $D$ = Depreciation (6-year straight-line for offshore)
-- $U$ = Uplift deduction (5.2% of CAPEX for 4 years)
-
-**Uplift Calculation:**
-$$U_t = CAPEX \times 0.052 \quad \text{for } t = 1,2,3,4$$
+where $D$ is depreciation (6-year straight-line). The petroleum tax is a cash-flow tax: investments are deducted at once,
+and the tax value of a loss is paid out the year after.
 
 **Effective Government Take:**
 $$\text{Gov Take} = \frac{Tax_{corporate} + Tax_{petroleum}}{R - OPEX} \approx 78\%$$
@@ -433,7 +440,7 @@ $$\Delta T = \frac{K_H \times w}{M(100-w)}$$
 
 where:
 - $\Delta T$ = Hydrate depression temperature (°C)
-- $K_H$ = Constant (2335 for methanol, 1297 for MEG)
+- $K_H$ = 1297 for $\Delta T$ in °C, for methanol and glycols (2335 is the same constant for °F)
 - $w$ = Inhibitor concentration (wt%)
 - $M$ = Inhibitor molecular weight (32 for methanol, 62 for MEG)
 
@@ -699,8 +706,8 @@ EmissionsReport report = tracker.calculateEmissions();
 
 // Results by category
 System.out.println("Total CO2e: " + report.getTotalCO2e("ton/yr") + " ton/yr");
-System.out.println("Compression: " + report.getEmissionsByCategory().get("COMPRESSION"));
-System.out.println("Pumping: " + report.getEmissionsByCategory().get("PUMPING"));
+System.out.println("Compression: " + report.getEmissionsByCategory().get(EmissionsTracker.EmissionCategory.COMPRESSION));
+System.out.println("Pumping: " + report.getEmissionsByCategory().get(EmissionsTracker.EmissionCategory.PUMPING));
 
 // Export for regulatory reporting
 report.exportToCSV("emissions_report.csv");
@@ -721,6 +728,11 @@ integrating wells, flowlines, manifolds, and tieback analysis into the field dev
 | `MANIFOLD_CLUSTER` | Wells grouped at subsea manifold | Standard development, 4-8 wells |
 | `DAISY_CHAIN` | Wells connected in series | Long, narrow reservoir |
 | `TEMPLATE` | Multiple wells from single structure | Compact field development |
+
+Each line to the host carries the flow of all wells connected to it. With more than one manifold, each manifold has its
+own line of the full tieback distance. In a daisy chain the first well is farthest away, and each new well is mixed into
+the line. `setWellheadConditions` gives the pressure and temperature at the tree, so the tubing is only used for design
+and cost. The pipeline cost uses the lengths of the modelled lines.
 
 ### SURF Equipment Classes
 
@@ -874,7 +886,7 @@ umbilical.run(null);
 SubseaBooster mpPump = new SubseaBooster("MP Pump", manifold.getProductionOutputStream());
 mpPump.setBoosterType(SubseaBooster.BoosterType.MULTIPHASE_PUMP);
 mpPump.setPumpType(SubseaBooster.PumpType.HELICO_AXIAL);
-mpPump.setDriveType(SubseaBooster.DriveType.ELECTRIC);
+mpPump.setDriveType(SubseaBooster.DriveType.PERMANENT_MAGNET);
 mpPump.setNumberOfStages(6);
 mpPump.setDesignInletPressure(80.0);
 mpPump.setDifferentialPressure(50.0);
@@ -1272,7 +1284,7 @@ System.out.println("IRR: " + result.getIrr() * 100 + "%");
 | IPR modeling | `WellFlow` | `process.equipment.reservoir` |
 | VLP modeling | `TubingPerformance` | `process.equipment.reservoir` |
 | Integrated well model | `WellSystem` | `process.equipment.reservoir` |
-| Nodal analysis | `WellSystem.findOperatingPoint()` | `process.equipment.reservoir` |
+| Nodal analysis | `WellSystem.getOperatingFlowRate()` | `process.equipment.reservoir` |
 | Material balance | `SimpleReservoir` | `process.equipment.reservoir` |
 | Process simulation | `ProcessSystem` | `process.processmodel` |
 | Facility builder | `FacilityBuilder` | `fielddevelopment.facility` |
@@ -1388,17 +1400,21 @@ WellSystem.VFPTable vfp = well.generateLiftCurves(whPressures, waterCuts);
 vfp.exportToEclipse("VFP_WELL1.INC");
 
 // === PRODUCTION SCHEDULING ===
-FieldProductionScheduler scheduler = new FieldProductionScheduler();
+// The producers of the reservoir have their potential rate, and process is built on their streams.
+FieldProductionScheduler scheduler = new FieldProductionScheduler("Offshore field");
 scheduler.addReservoir(reservoir);
-scheduler.setFacilityModel(process);
-scheduler.setPlateauTarget(10.0e6, "Sm3/day");
-scheduler.setEconomicLimit(0.5e6, "Sm3/day");
-scheduler.setGasPrice(0.30);
+scheduler.setFacility(process);
+scheduler.setPlateauRate(10.0e6, "Sm3/day");
+scheduler.setPlateauDuration(5.0, "years");
+scheduler.setMinimumRate(0.5e6, "Sm3/day");
+scheduler.setGasPrice(0.30, "USD/Sm3");
 scheduler.setDiscountRate(0.08);
 
-ScheduleResult schedule = scheduler.runScheduling(2027, 2052);
-System.out.println(schedule.getProductionForecast());
-System.out.println(schedule.getEconomicSummary());
+FieldProductionScheduler.ProductionSchedule schedule =
+    scheduler.generateSchedule(LocalDate.of(2027, 1, 1), 25.0, 91.25); // years, days per step
+String table = schedule.toMarkdownTable();
+// Sales minus operating cost. Investment and tax are not included: use CashFlowEngine for NPV.
+double discountedCashFlow = schedule.getDiscountedOperatingCashFlow();
 
 // === MONTE CARLO ANALYSIS ===
 SensitivityAnalyzer analyzer = new SensitivityAnalyzer(engine, 0.08);
@@ -1648,8 +1664,10 @@ Use a compressor flowsheet for actual suction temperature, gas composition, stag
 
 2. **Full production scheduling**
    ```java
-   FieldProductionScheduler scheduler = new FieldProductionScheduler();
-   scheduler.runScheduling(2027, 2052);
+   FieldProductionScheduler scheduler = new FieldProductionScheduler("Offshore field");
+   scheduler.addReservoir(reservoir);
+   scheduler.setFacility(process);
+   scheduler.generateSchedule(LocalDate.of(2027, 1, 1), 25.0, 91.25);
    ```
 
 3. **Monte Carlo economics**

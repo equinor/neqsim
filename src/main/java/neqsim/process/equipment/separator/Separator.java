@@ -52,6 +52,8 @@ import neqsim.process.util.monitor.SeparatorResponse;
 import neqsim.process.util.report.ReportConfig;
 import neqsim.process.util.report.ReportConfig.DetailLevel;
 import neqsim.thermo.phase.StateOfMatter;
+import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.tracer.AqueousTracerPartition;
 import neqsim.thermo.tracer.AqueousTracerState;
@@ -158,7 +160,8 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   }
 
   /**
-   * Initializes separator for transient calculations.
+   * Initializes separator inventory for transient calculations. A gas-only flash fills the vessel with gas. An explicit
+   * positive liquid level is reported and discarded if there is no liquid phase to supply it.
    */
   public void initializeTransientCalculation() {
     requireNoTransientAqueousTracers();
@@ -172,24 +175,41 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    */
   private void initializeTransientCalculation(boolean newTrackingEpoch) {
     requireNoTransientAqueousTracers();
+    transientOwedMoles = null;
+    transientLedgerMass = Double.NaN;
+    transientMassWarningLogged = false;
     resetConservativeTransientEnergyIntegration();
     if (newTrackingEpoch && transientEnergyBalanceTracker != null) {
       resetTransientEnergyBalanceTracking();
     }
     try {
-      liquidVolume = calcLiquidVolume();
+      // Scale the gas to the volume it will occupy in the first VU flash. A level alone cannot
+      // supply a liquid inventory, even when the caller specified it explicitly.
+      if (hasGasOnlyStartupBasis()) {
+        if (operatingLevelSpecified && liquidLevel > 0.0) {
+          logger.warn("Separator '{}' has only gas at transient initialization. Ignoring specified liquid level "
+              + "fraction {} and filling the entire vessel with gas.", getName(), getLiquidLevel());
+        }
+        liquidVolume = 0.0;
+      } else {
+        liquidVolume = calcLiquidVolume();
+      }
       enforceHeadspace();
 
       thermoSystem = thermoSystem2.clone();
       thermoSystem.init(1);
       thermoSystem.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
       thermoSystem2.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
+      // The set level gives the volume of all liquid together. Every liquid phase is therefore scaled
+      // by the same factor, which keeps the oil to water ratio of the feed. Scaling each phase to the
+      // whole liquid volume would count the liquid once per phase and overfill the vessel.
+      double feedLiquidVolume = totalLiquidVolume(thermoSystem2);
       for (int j = 0; j < thermoSystem.getNumberOfPhases(); j++) {
         double relFact = 1.0;
         if (thermoSystem.getPhase(j).getPhaseTypeName().equals("gas")) {
           relFact = gasVolume / (thermoSystem2.getPhase(j).getVolume("m3"));
         } else {
-          relFact = liquidVolume / (thermoSystem2.getPhase(j).getVolume("m3"));
+          relFact = liquidVolume / feedLiquidVolume;
         }
         for (int i = 0; i < thermoSystem.getPhase(j).getNumberOfComponents(); i++) {
           thermoSystem.addComponent(i,
@@ -208,7 +228,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       thermoSystem.init(3);
       thermoSystem.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
       if (thermoSystem.hasPhaseType("oil") || thermoSystem.hasPhaseType("aqueous")) {
-        liquidLevel = levelFromVolume(thermoSystem.getPhase(1).getVolume("m3"));
+        liquidLevel = levelFromVolume(totalLiquidVolume(thermoSystem));
         liquidVolume = calcLiquidVolume();
       } else {
         liquidLevel = 0.0;
@@ -225,14 +245,19 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   }
 
   /**
-   * Prepare a solved gas-only vessel for an empty-liquid startup unless an operating level was specified. Call before
-   * transient initialization; existing inventories and explicit levels are left unchanged.
+   * Exposes zero liquid level before instrumentation samples a solved gas-only vessel. This optional preparation leaves
+   * explicit levels and initialized inventories untouched. The standard separator also checks the available phases at
+   * transient initialization, independently of this call.
    */
   public void prepareDryGasStartup() {
-    if (!isInitTransient && !operatingLevelSpecified && thermoSystem2 != null && thermoSystem2.getNumberOfPhases() == 1
-        && thermoSystem2.hasPhaseType("gas")) {
+    if (!isInitTransient && !operatingLevelSpecified && hasGasOnlyStartupBasis()) {
       liquidLevel = 0.0;
     }
+  }
+
+  /** @return true when the solved separator flash has gas and no other phase */
+  private boolean hasGasOnlyStartupBasis() {
+    return thermoSystem2 != null && thermoSystem2.getNumberOfPhases() == 1 && thermoSystem2.hasPhaseType("gas");
   }
 
   /** Serialization version UID. */
@@ -311,6 +336,19 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    * conservative sizing.
    */
   public static final double DEFAULT_LIQUID_DENSITY_FOR_SIZING = 1000.0;
+
+  /** Part of the mass in the vessel that a dynamic run may lose or create before a warning is logged. */
+  private static final double MASS_BALANCE_WARNING_FRACTION = 1.0e-3;
+
+  /** Time in which the liquid above the gas outlet leaves with the gas in s. A shorter time gives an unsteady flow. */
+  static final double CARRY_OVER_TIME = 10.0;
+
+  /** Moles of each component that have left through the outlets, but were not in the vessel yet. */
+  private double[] transientOwedMoles;
+  /** Mass from the start mass and all flow in and out of a dynamic run in kg, or NaN before the first step. */
+  private double transientLedgerMass = Double.NaN;
+  /** True after the warning about the mass balance is logged. */
+  private boolean transientMassWarningLogged;
 
   /** Liquid inventory volume in m3. */
   double liquidVolume;
@@ -669,6 +707,12 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    */
   private transient SeparatorPerformanceCalculator performanceCalculator;
 
+  /**
+   * Phase flows and properties of the last steady-state flash, read before the carry-over was moved between the phases.
+   * Only used while it belongs to the current {@code thermoSystem2}.
+   */
+  private transient SeparatorPhaseState flashedPhaseState;
+
   /** Id of the selected entrainment model; null means the default applies. */
   private String entrainmentProviderId = null;
 
@@ -981,6 +1025,12 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    * system is used. When no thermodynamic system is available the calculator is returned unchanged.
    * </p>
    *
+   * <p>
+   * Gas velocity, inlet nozzle velocity and residence times use the actual gas, oil and water volume flows of that
+   * flashed system. When the carry-over of the last {@code run()} was calculated, the flows from before the carry-over
+   * was moved are used, so a call right after {@code run()} repeats the numbers of the run.
+   * </p>
+   *
    * @return the performance calculator populated with the latest results
    */
   public SeparatorPerformanceCalculator computeSeparationPerformance() {
@@ -989,61 +1039,78 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     if (sys == null) {
       return calc;
     }
-    sys.initPhysicalProperties();
+    SeparatorPhaseState state = flashedPhaseState;
+    if (state == null || !state.isReadFrom(sys)) {
+      state = new SeparatorPhaseState(sys);
+    }
+    evaluatePerformance(calc, state, state.gas.volumeFlow, state.oil.volumeFlow, state.water.volumeFlow,
+        gasAreaForRating());
+    return calc;
+  }
 
-    double gasDensity = 0.0;
-    double gasViscosity = 0.0;
-    double oilDensity = 0.0;
-    double oilViscosity = 0.0;
-    double waterDensity = 0.0;
-    double waterViscosity = 0.0;
+  /**
+   * Runs the performance calculator with one consistent set of phase properties and actual volume flows.
+   *
+   * @param calc calculator to run
+   * @param state phase densities and viscosities
+   * @param gasVolumeFlow actual gas flow through the vessel [m3/s]
+   * @param oilVolumeFlow actual oil flow through the vessel [m3/s]
+   * @param waterVolumeFlow actual water flow through the vessel [m3/s]
+   * @param gasArea cross-section available for the gas [m2]
+   */
+  private void evaluatePerformance(SeparatorPerformanceCalculator calc, SeparatorPhaseState state, double gasVolumeFlow,
+      double oilVolumeFlow, double waterVolumeFlow, double gasArea) {
+    double gasVelocity = gasArea > 1e-10 ? gasVolumeFlow / gasArea : 0.0;
+    double liquidVolumeFlow = oilVolumeFlow + waterVolumeFlow;
+    if (liquidVolumeFlow > 1e-30) {
+      calc.setOilVolumeFraction(oilVolumeFlow / liquidVolumeFlow);
+    }
+    calc.setActualVolumeFlows(gasVolumeFlow, oilVolumeFlow, waterVolumeFlow);
+    // getLiquidLevel() is a fraction of the diameter (horizontal) or of the length (vertical), as the calculator needs.
+    double liquidLevelFraction = Math.max(0.0, Math.min(1.0, getLiquidLevel()));
+    calc.calculate(state.gas.density, state.oil.density, state.water.density, state.gas.viscosity, state.oil.viscosity,
+        state.water.viscosity, gasVelocity, getInternalDiameter(), getSeparatorLength(), orientation,
+        liquidLevelFraction);
+  }
 
-    if (sys.hasPhaseType("gas")) {
-      gasDensity = sys.getPhase("gas").getPhysicalProperties().getDensity();
-      gasViscosity = sys.getPhase("gas").getPhysicalProperties().getViscosity();
-    }
-    if (sys.hasPhaseType("oil")) {
-      oilDensity = sys.getPhase("oil").getPhysicalProperties().getDensity();
-      oilViscosity = sys.getPhase("oil").getPhysicalProperties().getViscosity();
-    }
-    if (sys.hasPhaseType("aqueous")) {
-      waterDensity = sys.getPhase("aqueous").getPhysicalProperties().getDensity();
-      waterViscosity = sys.getPhase("aqueous").getPhysicalProperties().getViscosity();
-    }
+  /**
+   * Reads the phase flows of the state that was just flashed and runs the performance calculator with them. Must be
+   * called before the carry-over is moved between the phases.
+   *
+   * @return the performance calculator with new results
+   */
+  SeparatorPerformanceCalculator evaluateFlashedPerformance() {
+    flashedPhaseState = new SeparatorPhaseState(thermoSystem2);
+    return computeSeparationPerformance();
+  }
 
-    double gasVelocity = 0.0;
-    if (gasDensity > 0) {
-      gasVelocity = getGasSuperficialVelocity();
+  /**
+   * Runs the performance calculator for the live vessel during a dynamic run.
+   *
+   * <p>
+   * {@code thermoSystem} is then the vessel inventory. It gives the phase properties, but its amounts are a hold-up and
+   * not a flow. The gas flow is therefore the gas outlet flow of the previous time step. The total liquid flow is that
+   * of the feed, which is also known while a level controller keeps the liquid outlet closed. It is split between oil
+   * and water as the liquid in the vessel, because that decides the height of the two layers.
+   * </p>
+   *
+   * @return the performance calculator with new results
+   */
+  SeparatorPerformanceCalculator evaluateTransientPerformance() {
+    SeparatorPerformanceCalculator calc = getPerformanceCalculator();
+    SeparatorPhaseState inventory = new SeparatorPhaseState(thermoSystem);
+    SeparatorPhaseState feed = new SeparatorPhaseState(inletStreamMixer.getOutletStream().getFluid());
+    double gasVolumeFlow = 0.0;
+    if (inventory.gas.density > 0.0 && gasOutStream != null) {
+      double outletFlow = gasOutStream.getFluid().getFlowRate("m3/sec");
+      gasVolumeFlow = Double.isFinite(outletFlow) ? Math.max(0.0, outletFlow) : 0.0;
     }
-
-    double liquidLevelFrac = liquidLevel / getInternalDiameter();
-    if (liquidLevelFrac < 0.0) {
-      liquidLevelFrac = 0.0;
-    }
-    if (liquidLevelFrac > 1.0) {
-      liquidLevelFrac = 1.0;
-    }
-
-    // Compute actual oil volume fraction for three-phase calculations.
-    // Using molar flow * molar volume (= volumetric flow) gives the correct split
-    // even when oil and water densities differ significantly.
-    double oilVolFlow = 0.0;
-    double waterVolFlow = 0.0;
-    if (sys.hasPhaseType("oil")) {
-      int oilPhaseIdx = sys.getPhaseIndex("oil");
-      oilVolFlow = sys.getPhase(oilPhaseIdx).getNumberOfMolesInPhase() * sys.getPhase(oilPhaseIdx).getMolarVolume();
-    }
-    if (sys.hasPhaseType("aqueous")) {
-      int aqPhaseIdx = sys.getPhaseIndex("aqueous");
-      waterVolFlow = sys.getPhase(aqPhaseIdx).getNumberOfMolesInPhase() * sys.getPhase(aqPhaseIdx).getMolarVolume();
-    }
-    double totalLiqVol = oilVolFlow + waterVolFlow;
-    if (totalLiqVol > 1e-30) {
-      calc.setOilVolumeFraction(oilVolFlow / totalLiqVol);
-    }
-
-    calc.calculate(gasDensity, oilDensity, waterDensity, gasViscosity, oilViscosity, waterViscosity, gasVelocity,
-        getInternalDiameter(), getSeparatorLength(), orientation, liquidLevelFrac);
+    double gasArea = "horizontal".equals(orientation) ? getSepCrossArea() - liquidArea(liquidLevel) : getSepCrossArea();
+    double liquidVolumeFlow = feed.oil.volumeFlow + feed.water.volumeFlow;
+    double liquidHoldUp = inventory.oil.volumeFlow + inventory.water.volumeFlow;
+    double oilShare = liquidHoldUp > 0.0 ? inventory.oil.volumeFlow / liquidHoldUp : 0.0;
+    evaluatePerformance(calc, inventory, gasVolumeFlow, liquidVolumeFlow * oilShare,
+        liquidVolumeFlow * (1.0 - oilShare), gasArea);
     return calc;
   }
 
@@ -1053,10 +1120,12 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    * runs the performance calculator.
    */
   protected void updateEntrainmentFromPerformanceCalculator() {
-    computeSeparationPerformance();
+    evaluateFlashedPerformance();
+    applyCalculatedEntrainment();
+  }
 
-    // Update entrainment fractions — use "volume" spec type for physics-based
-    // results
+  /** Copies the calculated carry-over to the entrainment fractions, as volume fractions. */
+  private void applyCalculatedEntrainment() {
     if (performanceCalculator.getOilInGasFraction() > 0) {
       oilInGas = performanceCalculator.getOilInGasFraction();
       oilInGasSpec = "volume";
@@ -1265,6 +1334,8 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     transientEnergyBalanceTracker = snapshot.energyBalanceTracker == null ? null : snapshot.energyBalanceTracker.copy();
     conservativeTransientEnergyIntegrationEnabled = snapshot.conservativeEnergyIntegrationEnabled;
     conservativeTransientEnergyTargetJ = snapshot.conservativeEnergyTargetJ;
+    transientOwedMoles = snapshot.owedMoles == null ? null : snapshot.owedMoles.clone();
+    transientLedgerMass = snapshot.ledgerMass;
     conservativeTransientEnergyScaleJ = snapshot.conservativeEnergyScaleJ;
     conservativeTransientEnergyTolerance = snapshot.conservativeEnergyTolerance;
   }
@@ -1402,6 +1473,8 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     private final double conservativeEnergyTargetJ;
     private final double conservativeEnergyScaleJ;
     private final double conservativeEnergyTolerance;
+    private final double[] owedMoles;
+    private final double ledgerMass;
 
     /**
      * Creates a checkpoint.
@@ -1444,6 +1517,8 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       conservativeEnergyTargetJ = source.conservativeTransientEnergyTargetJ;
       conservativeEnergyScaleJ = source.conservativeTransientEnergyScaleJ;
       conservativeEnergyTolerance = source.conservativeTransientEnergyTolerance;
+      owedMoles = source.transientOwedMoles == null ? null : source.transientOwedMoles.clone();
+      ledgerMass = source.transientLedgerMass;
     }
   }
 
@@ -1648,90 +1723,13 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   /**
    * Updates entrainment fractions from the performance calculator using the live vessel state. This method is used
    * during transient simulation where {@code thermoSystem} (the vessel inventory) is the post-VU-flash system, as
-   * opposed to steady-state which uses {@code thermoSystem2}. Gas velocity is estimated from the gas outlet stream
-   * throughput rather than the vessel inventory flow rate. The method updates {@code oilInGas}, {@code waterInGas}, and
-   * {@code gasInLiquid} fields in the same way as the steady-state version.
+   * opposed to steady-state which uses {@code thermoSystem2}. The gas flow is taken from the gas outlet stream and the
+   * liquid flows from the feed, never from the amounts in the vessel. The method updates {@code oilInGas},
+   * {@code waterInGas}, and {@code gasInLiquid} fields in the same way as the steady-state version.
    */
   protected void updateEntrainmentForTransient() {
-    thermoSystem.initPhysicalProperties();
-
-    double gasDensity = 0.0;
-    double gasViscosity = 0.0;
-    double oilDensity = 0.0;
-    double oilViscosity = 0.0;
-    double waterDensity = 0.0;
-    double waterViscosity = 0.0;
-
-    if (thermoSystem.hasPhaseType("gas")) {
-      gasDensity = thermoSystem.getPhase("gas").getPhysicalProperties().getDensity();
-      gasViscosity = thermoSystem.getPhase("gas").getPhysicalProperties().getViscosity();
-    }
-    if (thermoSystem.hasPhaseType("oil")) {
-      oilDensity = thermoSystem.getPhase("oil").getPhysicalProperties().getDensity();
-      oilViscosity = thermoSystem.getPhase("oil").getPhysicalProperties().getViscosity();
-    }
-    if (thermoSystem.hasPhaseType("aqueous")) {
-      waterDensity = thermoSystem.getPhase("aqueous").getPhysicalProperties().getDensity();
-      waterViscosity = thermoSystem.getPhase("aqueous").getPhysicalProperties().getViscosity();
-    }
-
-    // Estimate gas velocity from the outlet stream throughput (previous timestep).
-    // Using thermoSystem.getPhase(0).getFlowRate() would give the vessel inventory,
-    // not the throughput, so the outlet stream is a better proxy.
-    double gasVelocity = 0.0;
-    if (gasDensity > 0 && gasOutStream != null) {
-      try {
-        double gasVolFlow = gasOutStream.getFluid().getFlowRate("m3/sec");
-        double crossArea;
-        if (orientation.equals("horizontal")) {
-          crossArea = getSepCrossArea() - liquidArea(liquidLevel);
-        } else {
-          crossArea = getSepCrossArea();
-        }
-        if (crossArea > 1e-10) {
-          gasVelocity = gasVolFlow / crossArea;
-        }
-      } catch (Exception ex) {
-        gasVelocity = 0.0;
-      }
-    }
-
-    double liquidLevelFrac = liquidLevel / getInternalDiameter();
-    liquidLevelFrac = Math.max(0.0, Math.min(1.0, liquidLevelFrac));
-
-    // Compute oil volume fraction from vessel inventory phase volumes.
-    double oilVolFlow = 0.0;
-    double waterVolFlow = 0.0;
-    if (thermoSystem.hasPhaseType("oil")) {
-      int oilIdx = thermoSystem.getPhaseIndex("oil");
-      oilVolFlow = thermoSystem.getPhase(oilIdx).getNumberOfMolesInPhase()
-          * thermoSystem.getPhase(oilIdx).getMolarVolume();
-    }
-    if (thermoSystem.hasPhaseType("aqueous")) {
-      int aqIdx = thermoSystem.getPhaseIndex("aqueous");
-      waterVolFlow = thermoSystem.getPhase(aqIdx).getNumberOfMolesInPhase()
-          * thermoSystem.getPhase(aqIdx).getMolarVolume();
-    }
-    double totalLiqVol = oilVolFlow + waterVolFlow;
-    if (totalLiqVol > 1e-30) {
-      performanceCalculator.setOilVolumeFraction(oilVolFlow / totalLiqVol);
-    }
-
-    performanceCalculator.calculate(gasDensity, oilDensity, waterDensity, gasViscosity, oilViscosity, waterViscosity,
-        gasVelocity, getInternalDiameter(), getSeparatorLength(), orientation, liquidLevelFrac);
-
-    if (performanceCalculator.getOilInGasFraction() > 0) {
-      oilInGas = performanceCalculator.getOilInGasFraction();
-      oilInGasSpec = "volume";
-    }
-    if (performanceCalculator.getWaterInGasFraction() > 0) {
-      waterInGas = performanceCalculator.getWaterInGasFraction();
-      waterInGasSpec = "volume";
-    }
-    if (performanceCalculator.getGasInOilFraction() > 0) {
-      gasInLiquid = performanceCalculator.getGasInOilFraction();
-      gasInLiquidSpec = "volume";
-    }
+    evaluateTransientPerformance();
+    applyCalculatedEntrainment();
   }
 
   /** {@inheritDoc} */
@@ -1795,23 +1793,21 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
           return;
         }
         thermoSystem.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
+        // An open liquid outlet can carry gas from a dry vessel. Initialize its enthalpy on the same
+        // basis as the energy and component balances, including a first withdrawal after zero flow.
+        boolean hasliq = thermoSystem.hasPhaseType("oil") || thermoSystem.hasPhaseType("aqueous")
+            || hasTransientFlow(liquidOutStream);
         try {
           if (gasOutStream.getThermoSystem().getTotalNumberOfMoles() != 0.0) {
             gasOutStream.getThermoSystem().init(2);
           }
-          if ((thermoSystem.hasPhaseType("oil") || thermoSystem.hasPhaseType("aqueous"))
-              && liquidOutStream.getThermoSystem().getTotalNumberOfMoles() != 0.0) {
+          if (hasliq && liquidOutStream.getThermoSystem().getTotalNumberOfMoles() != 0.0) {
             liquidOutStream.getThermoSystem().init(2);
           }
         } catch (Exception e) {
           logger.error(e.getMessage());
         }
-        boolean hasliq = false;
-        double deliq = 0.0;
-        if (thermoSystem.hasPhaseType("oil") || thermoSystem.hasPhaseType("aqueous")) {
-          hasliq = true;
-          deliq = -transientBoundaryEnthalpy(liquidOutStream);
-        }
+        double deliq = hasliq ? -transientBoundaryEnthalpy(liquidOutStream) : 0.0;
         double inletEnthalpyRate = transientBoundaryEnthalpy(inletStreamMixer.getOutletStream());
         double gasEnthalpyRate = transientBoundaryEnthalpy(gasOutStream);
         double deltaEnergy = inletEnthalpyRate - gasEnthalpyRate + deliq;
@@ -1847,17 +1843,11 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
           }
           dncomp += -gasOutStream.getThermoSystem().getComponent(i).getNumberOfmoles() + dniliq;
 
-          double molesChange = dncomp * dt;
-          double currentMoles = thermoSystem.getComponent(i).getNumberOfmoles();
-          // Prevent negative moles - limit removal to what's available
-          if (currentMoles + molesChange < 1e-20) {
-            molesChange = -currentMoles + 1e-20;
-            if (transientEnergyBalanceTracker != null) {
-              transientEnergyBalanceTracker.recordRemovalLimited();
-            }
-          }
+          double molesChange = limitedMolesChange(i, dncomp * dt);
           thermoSystem.addComponent(i, molesChange);
         }
+        updateTransientMassLedger((inletStreamMixer.getOutletStream().getFlowRate("kg/sec")
+            - gasOutStream.getFlowRate("kg/sec") - (hasliq ? liquidOutStream.getFlowRate("kg/sec") : 0.0)) * dt);
 
         // Skip VU flash if system has too few moles (essentially empty separator)
         if (thermoSystem.getTotalNumberOfMoles() < 1e-10) {
@@ -1917,7 +1907,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
             }
             if (entrainedSystem.hasPhaseType("oil") || entrainedSystem.hasPhaseType("aqueous")) {
               if (entrainedSystem.getNumberOfPhases() > 1) {
-                setTransientOutletComposition(liquidOutStream, entrainedSystem.getPhase(1).getMolarComposition());
+                setTransientOutletComposition(liquidOutStream, totalLiquidComposition(entrainedSystem));
               }
             }
           } else {
@@ -1926,11 +1916,12 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
             }
             if (thermoSystem.hasPhaseType("oil") || thermoSystem.hasPhaseType("aqueous")) {
               if (thermoSystem.getNumberOfPhases() > 1) {
-                setTransientOutletComposition(liquidOutStream, thermoSystem.getPhase(1).getMolarComposition());
+                setTransientOutletComposition(liquidOutStream, totalLiquidComposition(thermoSystem));
               }
             }
           }
         }
+        mixOutletsNearEmptyOrFull(dt);
         setTempPres(thermoSystem.getTemperature(), thermoSystem.getPressure());
 
         // --- Separator internals: weir-controlled liquid outflow ---
@@ -1967,14 +1958,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
 
         liquidLevel = 0.0;
         if (thermoSystem.hasPhaseType("oil") || thermoSystem.hasPhaseType("aqueous")) {
-          double volumeLoc = 0.0;
-          if (thermoSystem.hasPhaseType("oil")) {
-            volumeLoc += thermoSystem.getPhase("oil").getVolume("m3");
-          }
-          if (thermoSystem.hasPhaseType("aqueous")) {
-            volumeLoc += thermoSystem.getPhase("aqueous").getVolume("m3");
-          }
-          liquidLevel = levelFromVolume(volumeLoc);
+          liquidLevel = levelFromVolume(totalLiquidVolume(thermoSystem));
         }
         liquidVolume = calcLiquidVolume();
         enforceHeadspace();
@@ -1996,6 +1980,198 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
         throw ex;
       }
     }
+  }
+
+  /**
+   * Tells whether an outlet had flow in the last step.
+   *
+   * @param stream outlet stream
+   * @return true when the stream takes material from the vessel
+   */
+  static boolean hasTransientFlow(StreamInterface stream) {
+    return stream.getThermoSystem().getTotalNumberOfMoles() > 1.0e-10;
+  }
+
+  /**
+   * Limits the change of a component to the moles in the vessel. The rest is remembered and taken in later steps, since
+   * it has already been sent to the equipment after the vessel. No mass is then created.
+   *
+   * @param component component number
+   * @param molesChange moles in minus moles out in the step
+   * @return change that leaves the vessel with a positive amount
+   */
+  final double limitedMolesChange(int component, double molesChange) {
+    int number = thermoSystem.getPhase(0).getNumberOfComponents();
+    if (transientOwedMoles == null || transientOwedMoles.length != number) {
+      transientOwedMoles = new double[number];
+    }
+    double available = thermoSystem.getComponent(component).getNumberOfmoles();
+    double change = molesChange - transientOwedMoles[component];
+    if (available + change < 1e-20) {
+      transientOwedMoles[component] = -(available + change);
+      if (transientEnergyBalanceTracker != null) {
+        transientEnergyBalanceTracker.recordRemovalLimited();
+      }
+      return -available + 1e-20;
+    }
+    transientOwedMoles[component] = 0.0;
+    return change;
+  }
+
+  /**
+   * Adds the flow of one step to the mass ledger, and warns when the vessel holds another mass than the flows give.
+   *
+   * @param netMass mass in minus mass out in the step in kg, after the moles in the vessel are changed
+   */
+  final void updateTransientMassLedger(double netMass) {
+    double vesselMass = vesselMass();
+    transientLedgerMass = Double.isNaN(transientLedgerMass) ? vesselMass : transientLedgerMass + netMass;
+    double error = getTransientMassBalanceError();
+    if (!transientMassWarningLogged && Math.abs(error) > MASS_BALANCE_WARNING_FRACTION * Math.max(vesselMass, 1.0e-3)) {
+      transientMassWarningLogged = true;
+      logger.warn("{}: the vessel holds {} kg more than the flows in and out give. The outlets take more than the "
+          + "vessel has. Use a shorter time step", getName(), error);
+    }
+  }
+
+  private double vesselMass() {
+    double mass = 0.0;
+    for (int i = 0; i < thermoSystem.getPhase(0).getNumberOfComponents(); i++) {
+      mass += thermoSystem.getComponent(i).getNumberOfmoles() * thermoSystem.getComponent(i).getMolarMass();
+    }
+    return mass;
+  }
+
+  /**
+   * Gets the error in the mass balance of the dynamic run: the mass in the vessel, minus the start mass and all flow in
+   * and out since the first step.
+   *
+   * @return error in kg, zero before the first dynamic step
+   */
+  public double getTransientMassBalanceError() {
+    return Double.isNaN(transientLedgerMass) ? 0.0 : vesselMass() - transientLedgerMass;
+  }
+
+  /**
+   * Gets the error in the mass balance of the dynamic run as part of the mass in the vessel.
+   *
+   * @return absolute error divided by the mass in the vessel
+   */
+  public double getTransientMassBalanceErrorFraction() {
+    return Math.abs(getTransientMassBalanceError()) / Math.max(vesselMass(), 1.0e-12);
+  }
+
+  /**
+   * Lets gas leave with the liquid when the vessel has less liquid than the outlet takes in one step (gas blow-by), and
+   * liquid leave with the gas when the liquid reaches the gas outlet (carry-over).
+   *
+   * @param dt time step in s
+   */
+  private void mixOutletsNearEmptyOrFull(double dt) {
+    PhaseInterface gas = thermoSystem.hasPhaseType("gas") ? thermoSystem.getPhase("gas") : null;
+    PhaseInterface liquid = null;
+    double liquidMoles = 0.0;
+    double liquidPhaseVolume = 0.0;
+    for (int i = 0; i < thermoSystem.getNumberOfPhases(); i++) {
+      PhaseInterface phase = thermoSystem.getPhase(i);
+      if (phase != gas) {
+        liquid = i == 1 || liquid == null ? phase : liquid;
+        liquidMoles += phase.getNumberOfMolesInPhase();
+        liquidPhaseVolume += phase.getVolume("m3");
+      }
+    }
+    if (hasTransientFlow(liquidOutStream) && gas != null) {
+      double needed = liquidOutStream.getThermoSystem().getTotalNumberOfMoles() * dt;
+      if (liquidMoles < needed) {
+        double[] composition = gas.getMolarComposition();
+        if (liquidMoles > 0.0) {
+          composition = mix(totalLiquidComposition(thermoSystem), composition, liquidMoles / needed);
+        }
+        setTransientOutletComposition(liquidOutStream, composition);
+      }
+    }
+    double excessVolume = liquidPhaseVolume - (getSeparatorVolume() - getMinGasVolume());
+    if (liquid != null && hasTransientFlow(gasOutStream) && getSeparatorVolume() > 0.0 && excessVolume > 0.0) {
+      double excess = liquidMoles * excessVolume / liquidPhaseVolume;
+      double needed = gasOutStream.getThermoSystem().getTotalNumberOfMoles() * Math.max(dt, CARRY_OVER_TIME);
+      double share = gas == null ? 1.0 : Math.min(1.0, excess / needed);
+      setTransientOutletComposition(gasOutStream, mix(liquid, gas, share));
+    }
+  }
+
+  /**
+   * Mixes the compositions of two phases.
+   *
+   * @param liquid first phase, or null
+   * @param gas second phase, or null
+   * @param liquidShare mole fraction of the first phase in the mixture
+   * @return mole fractions of the mixture
+   */
+  static double[] mix(PhaseInterface liquid, PhaseInterface gas, double liquidShare) {
+    if (liquid == null || gas == null) {
+      return (liquid == null ? gas : liquid).getMolarComposition();
+    }
+    return mix(liquid.getMolarComposition(), gas.getMolarComposition(), liquidShare);
+  }
+
+  /**
+   * Mixes two compositions.
+   *
+   * @param liquid mole fractions of the first part
+   * @param gas mole fractions of the second part
+   * @param liquidShare mole fraction of the first part in the mixture
+   * @return mole fractions of the mixture
+   */
+  private static double[] mix(double[] liquid, double[] gas, double liquidShare) {
+    double[] composition = gas.clone();
+    for (int i = 0; i < composition.length; i++) {
+      composition[i] += liquidShare * (liquid[i] - composition[i]);
+    }
+    return composition;
+  }
+
+  /**
+   * Adds the volumes of all phases except gas, for example oil and water. The volumes are those of the equation of
+   * state, without volume correction, because the VU flash fills the vessel with the same volumes.
+   *
+   * @param system fluid with calculated phase volumes
+   * @return total liquid volume in m3, zero when there is only gas
+   */
+  private static double totalLiquidVolume(SystemInterface system) {
+    double volume = 0.0;
+    for (int i = 0; i < system.getNumberOfPhases(); i++) {
+      if (system.getPhase(i).getType() != PhaseType.GAS) {
+        volume += system.getPhase(i).getVolume("m3");
+      }
+    }
+    return volume;
+  }
+
+  /**
+   * Gives the composition of all liquid in the vessel. This separator has one liquid outlet, so oil and water leave
+   * together, each in proportion to its amount in the vessel. The steady state calculation does the same.
+   *
+   * @param system fluid with at least one liquid phase
+   * @return mole fractions of the liquid phases taken together
+   */
+  private static double[] totalLiquidComposition(SystemInterface system) {
+    double[] composition = new double[system.getPhase(0).getNumberOfComponents()];
+    double liquidMoles = 0.0;
+    for (int i = 0; i < system.getNumberOfPhases(); i++) {
+      PhaseInterface phase = system.getPhase(i);
+      if (phase.getType() != PhaseType.GAS) {
+        double phaseMoles = phase.getNumberOfMolesInPhase();
+        double[] phaseComposition = phase.getMolarComposition();
+        for (int component = 0; component < composition.length; component++) {
+          composition[component] += phaseMoles * phaseComposition[component];
+        }
+        liquidMoles += phaseMoles;
+      }
+    }
+    for (int component = 0; component < composition.length; component++) {
+      composition[component] /= liquidMoles;
+    }
+    return composition;
   }
 
   /**
@@ -2111,7 +2287,9 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     gasOutStream.getThermoSystem().setTemperature(temp);
     gasOutStream.getThermoSystem().setPressure(pres);
 
-    if (thermoSystem.hasPhaseType("oil") || thermoSystem.hasPhaseType("aqueous")) {
+    boolean liquidOutlet = thermoSystem.hasPhaseType("oil") || thermoSystem.hasPhaseType("aqueous")
+        || !getCalculateSteadyState() && hasTransientFlow(liquidOutStream);
+    if (liquidOutlet) {
       liquidOutStream.getThermoSystem().setTemperature(temp);
       liquidOutStream.getThermoSystem().setPressure(pres);
     }
@@ -2123,12 +2301,12 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     inletStreamMixer.run(id);
     if (getThermoSystem().getNumberOfComponents() > 1) {
       refreshTransientOutlet(gasOutStream, id, true);
-      if (thermoSystem.hasPhaseType("oil") || thermoSystem.hasPhaseType("aqueous")) {
+      if (liquidOutlet) {
         refreshTransientOutlet(liquidOutStream, id, true);
       }
     } else {
       refreshTransientOutlet(gasOutStream, id, false);
-      if (thermoSystem.hasPhaseType("oil") || thermoSystem.hasPhaseType("aqueous")) {
+      if (liquidOutlet) {
         refreshTransientOutlet(liquidOutStream, id, false);
       }
     }
@@ -2406,9 +2584,11 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   }
 
   /**
-   * Getter for the field <code>liquidLevel</code> in percentage.
+   * Gets the level of all liquid in the vessel as a fraction of the available height. In a dynamic run the level comes
+   * from the phase volumes of the equation of state, without volume correction, so it is not the same as the liquid
+   * mass divided by the reported density.
    *
-   * @return a double
+   * @return liquid level from 0.0 to 1.0
    */
   public double getLiquidLevel() {
     double maxHeight = getMaxLiquidHeight();
@@ -3163,6 +3343,47 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     return autoSized;
   }
 
+  /**
+   * Reports the two independent gas screens even if excluded from aggregate utilization.
+   *
+   * @return area bases, activation and HLL operating margin
+   */
+  private Map<String, Object> gasRatingBasis() {
+    Map<String, Object> basis = new LinkedHashMap<>();
+    if (separatorMechanicalDesign != null) {
+      basis.put("lastGeometryCalculation", separatorMechanicalDesign.getLastGeometryCalculation());
+    }
+    CapacityConstraint normal = capacityConstraints.get("gasLoadFactor");
+    CapacityConstraint hll = capacityConstraints.get("kValue");
+    basis.put("capacityConstraintsEnabled",
+        capacityConstraints.values().stream().anyMatch(CapacityConstraint::isEnabled));
+    basis.put("gasLoadFactorEnabled", normal != null && normal.isEnabled());
+    if (normal != null) {
+      basis.put("gasLoadFactorLimit_mps", normal.getApplicableLimit());
+      basis.put("gasLoadFactorSource", normal.getApplicableLimitSource());
+    }
+    basis.put("gasLoadFactorBasis",
+        "horizontal".equals(orientation)
+            ? (operatingLevelSpecified ? "operating liquid height" : "design liquid area fraction")
+            : "full cross section");
+    basis.put("gasArea_m2", gasAreaForRating());
+    basis.put("hllKEnabled", hll != null && hll.isEnabled());
+    if (hll != null && thermoSystem != null && thermoSystem.hasPhaseType("gas")
+        && thermoSystem.getNumberOfPhases() > 1) {
+      double height = highLiquidLevelForRating();
+      double limit = hll.getApplicableLimit();
+      double k = calcKValue(height);
+      basis.put("hllHeight_m", height);
+      basis.put("hllGasArea_m2", calcGasAreaAboveLevel(height));
+      basis.put("hllKLimit_mps", limit);
+      if (limit > 0.0 && Double.isFinite(k / limit)) {
+        basis.put("hllKUtilization", k / limit);
+      }
+      basis.put("hllKExceeded", k > limit);
+    }
+    return basis;
+  }
+
   /** {@inheritDoc} */
   @Override
   public String getSizingReport() {
@@ -3188,9 +3409,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
 
       double gasVolumeFlow = thermoSystem.getPhase("gas").getFlowRate("m3/hr");
       double maxVelocity = designGasLoadFactor * Math.sqrt((liqDensity - gasDensity) / gasDensity);
-      double gasAreaFraction = orientation.equals("horizontal") ? 1.0 - designLiquidLevelFraction : 1.0;
-      double actualVelocity = gasVolumeFlow / 3600.0
-          / (Math.PI * Math.pow(getInternalDiameter() / 2, 2) * gasAreaFraction);
+      double actualVelocity = gasVolumeFlow / 3600.0 / gasAreaForRating();
 
       sb.append("\n--- Operating Conditions ---\n");
       sb.append("Gas Volume Flow: ").append(String.format("%.1f m3/hr", gasVolumeFlow)).append("\n");
@@ -3206,6 +3425,9 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
           .append("\n");
     }
 
+    for (Map.Entry<String, Object> basis : gasRatingBasis().entrySet()) {
+      sb.append(basis.getKey()).append(": ").append(basis.getValue()).append("\n");
+    }
     return sb.toString();
   }
 
@@ -3236,19 +3458,20 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
 
       double gasVolumeFlow = thermoSystem.getPhase("gas").getFlowRate("m3/hr");
       double maxVelocity = designGasLoadFactor * Math.sqrt((liqDensity - gasDensity) / gasDensity);
-      double gasAreaFraction = orientation.equals("horizontal") ? 1.0 - designLiquidLevelFraction : 1.0;
-      double actualVelocity = gasVolumeFlow / 3600.0
-          / (Math.PI * Math.pow(getInternalDiameter() / 2, 2) * gasAreaFraction);
+      double actualVelocity = gasVolumeFlow / 3600.0 / gasAreaForRating();
 
       report.put("gasVolumeFlow_m3hr", gasVolumeFlow);
       report.put("gasDensity_kgm3", gasDensity);
       report.put("liquidDensity_kgm3", liqDensity);
       report.put("liquidDensityAssumed", liquidDensityAssumed);
       report.put("maxGasVelocity_mps", maxVelocity);
-      report.put("actualGasVelocity_mps", actualVelocity);
-      report.put("kFactorUtilization", actualVelocity / maxVelocity);
+      if (Double.isFinite(actualVelocity) && maxVelocity > 0.0) {
+        report.put("actualGasVelocity_mps", actualVelocity);
+        report.put("kFactorUtilization", actualVelocity / maxVelocity);
+      }
     }
 
+    report.putAll(gasRatingBasis());
     return new GsonBuilder().setPrettyPrinting().create().toJson(report);
   }
 
@@ -4021,32 +4244,6 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     }
   }
 
-  /** {@inheritDoc} */
-  @Override
-  public double getExergyChange(String unit, double surroundingTemperature) {
-    double exergy = 0.0;
-    for (int i = 0; i < numberOfInputStreams; i++) {
-      if (inletStreamMixer.getStream(i).getFlowRate(unit) > 1e-10) {
-        inletStreamMixer.getStream(i).getFluid().init(3);
-        exergy += inletStreamMixer.getStream(i).getFluid().getExergy(surroundingTemperature, unit);
-      }
-    }
-
-    double liquidExergy = 0.0;
-    if (thermoSystem.hasPhaseType("aqueous") || thermoSystem.hasPhaseType("oil")) {
-      getLiquidOutStream().getThermoSystem().init(3);
-      liquidExergy = getLiquidOutStream().getThermoSystem().getExergy(surroundingTemperature, unit);
-    }
-
-    double gasExergy = 0.0;
-    if (thermoSystem.hasPhaseType("gas")) {
-      getGasOutStream().getThermoSystem().init(3);
-      gasExergy = getGasOutStream().getThermoSystem().getExergy(surroundingTemperature, unit);
-    }
-
-    return liquidExergy + gasExergy - exergy;
-  }
-
   /**
    * getFeedStream.
    *
@@ -4235,7 +4432,8 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    *
    * <p>
    * For separators, maximum capacity is defined by the mechanical design's maximum gas volume flow in m³/hr. If not
-   * set, the value is derived from the gas load factor design: {@code designGasLoadFactor * crossSectionalArea * 3600}.
+   * set, the value is the Souders-Brown gas rate {@code K * sqrt((rhoL - rhoG) / rhoG) * gasArea * 3600}, the same
+   * basis as {@link #getCapacityUtilization()}. Returns 0 when that rate cannot be calculated.
    * </p>
    *
    * @return maximum design gas volume flow in m³/hr
@@ -4249,8 +4447,10 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     }
     // Fall back to gas load factor based capacity if mechanical design not set
     if (designGasLoadFactor > 0 && getInternalDiameter() > 0) {
-      double area = Math.PI * Math.pow(getInternalDiameter() / 2.0, 2);
-      return designGasLoadFactor * area * 3600.0; // Convert m/s * m² to m³/hr
+      double maxFlow = getMaxAllowableGasFlowRate();
+      if (maxFlow > 0.0 && maxFlow < Double.MAX_VALUE) {
+        return maxFlow * 3600.0; // m3/s to m3/hr
+      }
     }
     return 0.0;
   }
@@ -4929,12 +5129,13 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    * @return K-value in m/s at HLL
    */
   public double calcKValueAtHLL() {
+    return calcKValue(highLiquidLevelForRating());
+  }
+
+  /** @return HLL in metres, defaulting to 70% of diameter when unset */
+  private double highLiquidLevelForRating() {
     double hll = getMechanicalDesign().getHLL();
-    if (hll <= 0) {
-      // Default to 70% of internal diameter if not set
-      hll = getInternalDiameter() * 0.70;
-    }
-    return calcKValue(hll);
+    return hll <= 0.0 ? getInternalDiameter() * 0.70 : hll;
   }
 
   /**

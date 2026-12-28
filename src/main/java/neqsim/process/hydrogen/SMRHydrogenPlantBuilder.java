@@ -36,8 +36,8 @@ public class SMRHydrogenPlantBuilder extends HydrogenPlantBuilderBase {
   /** Target reformer outlet temperature in Kelvin. */
   private double reformingTemperatureK = 1123.15;
 
-  /** Fuel methane fraction relative to process methane feed. */
-  private double fuelToFeedMethaneRatio = 0.25;
+  /** Fuel methane relative to process methane feed. The default gives enough heat for 850 C with a feed at 500 C. */
+  private double fuelToFeedMethaneRatio = 0.65;
 
   /** Whether to include PSA purification. */
   private boolean includePsa = true;
@@ -274,12 +274,11 @@ public class SMRHydrogenPlantBuilder extends HydrogenPlantBuilderBase {
         pressureBara);
     Stream fuel = createMethaneFuel(name + " furnace fuel", methaneFeedMolePerSec * fuelToFeedMethaneRatio, 298.15,
         pressureBara);
-    Stream air = createAir(name + " combustion air", 2.0 * methaneFeedMolePerSec * fuelToFeedMethaneRatio, 298.15,
-        pressureBara);
 
     ReformerFurnace furnace = new ReformerFurnace(name + " reformer furnace", feed);
     furnace.setFuelInletStream(fuel);
-    furnace.setAirInletStream(air);
+    Stream air = connectCombustionAir(furnace, name + " combustion air", methaneFeedMolePerSec * fuelToFeedMethaneRatio,
+        298.15, pressureBara);
     furnace.setTargetReformingTemperature(reformingTemperatureK);
 
     process.add(feed);

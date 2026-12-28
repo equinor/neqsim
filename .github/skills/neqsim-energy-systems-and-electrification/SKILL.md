@@ -1,7 +1,7 @@
 ---
 name: neqsim-energy-systems-and-electrification
 description: "Guides agents through NeqSim energy-bus coupling and facility electrification. USE WHEN: users ask to balance electrical or thermal buses, couple process demand to energy supply, screen power-from-shore, compare electric/gas/steam drivers, dispatch wind/solar/gas turbines, assess turbine degradation or wash intervals, or include carbon-price effects in dispatch. Anchors: EnergyBus, CoupledProcessEnergySolver, MotorDriveTrain, GasTurbineUnit, TurbineDispatchOptimizer, OffshoreEnergySystem."
-last_verified: "2026-10-03"
+last_verified: "2026-12-27"
 ---
 
 # Energy Systems and Electrification
@@ -108,7 +108,7 @@ For process feedback, create `CoupledProcessEnergySolver(process)`, call `addEne
 - `CoupledProcessEnergyResult.getIterations`, `getMaximumPowerResidual`, `getMaximumProcessResidual`, and `getTerminationReason` are solver diagnostics; compare residuals with configured tolerances.
 - `EnergyTimeSeriesResult.getServedEnergyMWh`, `getUnmetEnergyMWh`, and `getCurtailedEnergyMWh` are **MWh**; `getCo2EmissionsKg` is **kg**. `getOperatingCost` uses the energy-price inputs supplied to the ports.
 - `GasTurbineUnit.getAvailablePowerW()` is **W**, `getLoadFraction()` is dimensionless, and `getCO2EmissionKgPerS()` is **kg/s**.
-- `GasTurbineWashPlanner.WashPlan` reports annual fuel volume, extra CO2 tonnes, costs, and wash interval; `TurbineDispatchOptimizer.dispatch` accepts demanded power in W.
+- `GasTurbineWashPlanner.WashPlan` reports annual fuel volume, extra CO2 tonnes, costs, and wash interval; `TurbineDispatchOptimizer.dispatch` accepts demanded power in W. With N+1 enabled, it requires standby capacity and sufficient site-corrected capacity after the loss of the largest running turbine. For feasible dispatches, `spareAvailablePowerW`, `postContingencyAvailablePowerW` and `nPlusOneMarginW` are in W; this is a static capacity screen, not dynamic backup or spinning reserve qualification.
 - `SteamTurbine.getPower("kW")` accepts a power unit. `WindFarm.getPower("kW")` accepts a power unit; its no-argument `getPower()` is documented as W.
 
 ## Gotchas

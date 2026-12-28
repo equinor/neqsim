@@ -1,6 +1,6 @@
 ---
 name: thermo-fluid
-last_verified: "2026-12-21"
+last_verified: "2026-12-26"
 description: Creates NeqSim thermodynamic fluids, selects EOS and mixing rules (SRK, PR, CPA, Huron Vidal, NRTL), and runs flashes and PT phase envelopes. Handles oil characterization, polar systems, water-glycol freezing diagrams, multiphase checks, phase stability, dew/bubble curves and critical points. Selects physical-property models for density, viscosity, thermal conductivity, binary/effective diffusion and gas-oil-water interfacial tension, with phase guards and validation.
 context_skills:
 - neqsim-physics-explanations
@@ -55,7 +55,7 @@ aqueous activity keys and the water-mass basis. Keep reactive chemistry separate
 | Electrolyte systems | `SystemElectrolyteCPAstatoil` | `10` |
 | Chloride brine (Na+, K+, Ca++, Mg++) with gas, oil, MEG or hydrate, 3–12× faster | `SystemElectrolyteCPAMM` | `10` |
 | Pitzer aqueous activities / brine hydrate onset | `SystemPitzer` | `"classic"` |
-| PC-SAFT applications | `SystemPCSAFT` | `"classic"` |
+| PC-SAFT for hydrocarbons, CO2 and polymers (no water, alcohols, glycols; needs database parameters) | `SystemPCSAFT` | `"classic"` |
 | Volume-corrected SRK | `SystemSrkEosvolcor` | `"classic"` |
 
 ## Required Fluid Setup Sequence
@@ -174,12 +174,15 @@ Check component balance and fugacity equality after warm composition or temperat
 changes with `PhaseUMRCPAvolcorTest`; a plausible phase count alone misses stale
 translation data. See the [CPA mixing-rule guidance](../../docs/thermo/mixing_rules_guide.md#6-cpa-mixing-rules).
 
-For parallel standard modified-NRTL SRK/PR-HV calculations, finish configuring and
-cloning each worker fluid before launching its own operations object. The HV clone
-path detaches parameters, GE and derivative work state, including runtime-tuned
-pure-alpha coefficient arrays. Do not generalize this bounded contract to other GE
-models, mixing-rule families, hydrate/reactive systems or concurrent mutation of
-one live fluid. Use `HuronVidalCloneIsolationTest` and the concurrency/cost discussion
+For parallel HV calculations with a modified-NRTL or UNIFAC (UMR-PRU, UMR-CPA, PSRK)
+activity model, finish configuring and cloning each worker fluid before launching its
+own operations object. The HV clone path detaches parameters, GE and derivative work
+state, including UNIFAC groups and runtime-tuned pure-alpha coefficient arrays. Do not
+generalize this bounded contract to other mixing-rule families, hydrate/reactive systems
+or concurrent mutation of one live fluid. NeqSim 3.32.0 and older share the UNIFAC state
+between copies: there, repeat a UMR-PRU process with parallel lines, or run it with
+`process.runSequential(UUID.randomUUID())`. Use `HuronVidalCloneIsolationTest`,
+`UnifacCloneIsolationTest` and the concurrency/cost discussion
 in [the mixing-rule guide](../../docs/thermo/mixing_rules_guide.md) when extending
 this path; copying only the handler or rebuilding from the database is insufficient.
 ```java
@@ -255,6 +258,7 @@ For produced water, scale prediction, MEG/DEG injection, or any system with ions
 - For reactive CO₂/MEG/Na-Ca chloride separator feeds, report any electrolyte-CPA closure or Pitzer interaction failure and withhold the affected outlet and scale results.
 - Use `SystemElectrolyteCPAstatoil` with mixing rule `10`, or `SystemPitzer` with `"classic"` for Pitzer aqueous activities
 - For chloride brines of Na+, K+, Ca++ and Mg++ only, `SystemElectrolyteCPAMM` (mixing rule `10`) is 3–12× faster and closer to measured brine hydrate temperatures; not for sulfate, bicarbonate or reactive chemistry (`docs/thermo/electrolyte_cpa_mm.md`)
+- For CPA-MM liquid heat capacity at 5–25 °C, `setUseCaloricWaterAlpha(true)` cut mean absolute relative error from 15.52% to 2.77% on 90 chloride measurements. For NaCl + MgCl2 density, `IonSolventModel.HURON_VIDAL_DENSITY` cut it from 2.11% to 0.32% on 250 points. These independent options have separate limits. Keep mean-diameter screening for general use and check the 2026-12-26 comparisons in `docs/thermo/electrolyte_cpa_mm.md`.
 - Add ions with their charge: `fluid.addComponent("Na+", 0.01)`, `fluid.addComponent("Cl-", 0.01)`
 - Enable multi-phase check for correct aqueous phase behavior
 - Report species concentrations with `getMolalityPerKgWater(aqueous)` or `getMolesPerKgSolution(aqueous)` as appropriate. Both use the actual phase inventory; retain legacy `getMolality()` inside activity/reaction models.
@@ -302,7 +306,7 @@ physical dew side from the cricondentherm as described in `neqsim-phase-envelope
   Treat a failed refinement as unconfirmed even though the ordinary split is restored. This
   option excludes reactions, ions, solids, hydrates, wax and more than two phases; it does not
   establish global stability. See `neqsim-troubleshooting` and the TP flash algorithm guide.
-- **Three-phase (gas + oil + aqueous):** Set `fluid.setMultiPhaseCheck(true)` before flash
+- **Three-phase (gas + oil + aqueous):** Set `fluid.setMultiPhaseCheck(true)` before flash. MCP `runFlash`, `runBatch` and `getPropertyTable` do this for every mixture and show it as `flash.multiPhaseCheck`
 - **Aqueous seeds:** A phase label or seed beta does not establish equilibrium. For discontinuous
   entropy near water dropout, check component balances and fugacity equality after phase seeding;
   retain strict PS entropy closure. See `docs/thermodynamicoperations/TPflash_algorithm.md`

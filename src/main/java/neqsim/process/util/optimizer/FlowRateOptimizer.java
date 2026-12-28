@@ -22,6 +22,7 @@ import neqsim.process.equipment.capacity.CapacityConstraint;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.compressor.CompressorChartGenerator;
 import neqsim.process.equipment.compressor.CompressorChartInterface;
+import neqsim.process.equipment.pipeline.PipeBeggsAndBrills.HydraulicDomainException;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.processmodel.ProcessModel;
@@ -400,136 +401,43 @@ public class FlowRateOptimizer implements Serializable {
     try {
       // Use bisection to find flow rate
       double flowLow = minFlowRate;
-      double flowHigh = Math.min(maxFlowRate, initialFlowGuess * 1000.0);
-
-      // Evaluate at low flow - should give high outlet pressure (low pressure drop)
+      double flowHigh = Math.min(maxFlowRate, 2.0 * Math.max(flowLow, initialFlowGuess));
       double pOutLow = evaluateOutletPressure(flowLow, inletPressure, pressureUnit);
+      if (Double.isNaN(pOutLow) || pOutLow < outletPressure) {
+        result.setStatus(Status.INFEASIBLE_PRESSURE);
+        result.setInfeasibilityReason("Cannot reach target outlet pressure at minimum flow " + flowLow + " kg/hr");
+        result.setComputationTimeMs(System.currentTimeMillis() - startTime);
+        return result;
+      }
 
-      // Evaluate at high flow - should give low outlet pressure (high pressure drop)
+      // Keep a hydraulic domain failure as the upper bracket. Halving it could exclude the root.
       double pOutHigh = evaluateOutletPressure(flowHigh, inletPressure, pressureUnit);
-
-      // Handle NaN at boundaries
-      if (Double.isNaN(pOutLow)) {
-        // Try increasing the low bound to find valid region
-        int searchIter = 0;
-        while (Double.isNaN(pOutLow) && searchIter < 20) {
-          flowLow *= 2.0;
-          if (flowLow > flowHigh) {
-            result.setStatus(Status.ERROR);
-            result.setInfeasibilityReason("Cannot find valid flow region - calculation failed at all flow rates");
-            result.setComputationTimeMs(System.currentTimeMillis() - startTime);
-            return result;
-          }
-          pOutLow = evaluateOutletPressure(flowLow, inletPressure, pressureUnit);
-          searchIter++;
-        }
-      }
-
-      if (Double.isNaN(pOutHigh)) {
-        // Try decreasing the high bound to find valid region
-        int searchIter = 0;
-        while (Double.isNaN(pOutHigh) && searchIter < 20) {
-          flowHigh /= 2.0;
-          if (flowHigh < flowLow) {
-            result.setStatus(Status.ERROR);
-            result.setInfeasibilityReason("Cannot find valid flow region - calculation failed at high flow rates");
-            result.setComputationTimeMs(System.currentTimeMillis() - startTime);
-            return result;
-          }
-          pOutHigh = evaluateOutletPressure(flowHigh, inletPressure, pressureUnit);
-          searchIter++;
-        }
-      }
-
-      // Check bounds
-      // If even at minimum flow, outlet pressure is below target, target is infeasible
-      if (!Double.isNaN(pOutLow) && pOutLow < outletPressure) {
-        // Try even lower flow
-        int boundIter = 0;
-        while (pOutLow < outletPressure && boundIter < 20) {
-          flowLow /= 10.0;
-          if (flowLow < 1e-10) {
-            result.setStatus(Status.INFEASIBLE_PRESSURE);
-            result.setInfeasibilityReason("Cannot achieve target outlet pressure even at zero flow. "
-                + "Minimum outlet pressure at near-zero flow: " + String.format("%.4f", pOutLow) + " " + pressureUnit);
-            result.setComputationTimeMs(System.currentTimeMillis() - startTime);
-            return result;
-          }
-          pOutLow = evaluateOutletPressure(flowLow, inletPressure, pressureUnit);
-          if (Double.isNaN(pOutLow)) {
-            break; // Can't go lower
-          }
-          boundIter++;
-        }
-      }
-
-      // If at maximum flow, outlet pressure is still above target, need more flow
-      int boundIter = 0;
-      while (!Double.isNaN(pOutHigh) && pOutHigh > outletPressure && boundIter < 20) {
-        flowHigh *= 10.0;
-        if (flowHigh > maxFlowRate) {
-          result.setStatus(Status.INFEASIBLE_PRESSURE);
-          result.setInfeasibilityReason("Cannot achieve target outlet pressure within flow limits. "
-              + "Outlet pressure at max flow: " + String.format("%.4f", pOutHigh) + " " + pressureUnit);
-          result.setComputationTimeMs(System.currentTimeMillis() - startTime);
-          return result;
-        }
+      while (pOutHigh > outletPressure && flowHigh > 0.0 && flowHigh < maxFlowRate) {
+        flowLow = flowHigh;
+        flowHigh = Math.min(maxFlowRate, 2.0 * flowHigh);
         pOutHigh = evaluateOutletPressure(flowHigh, inletPressure, pressureUnit);
-        boundIter++;
+      }
+      if (pOutHigh > outletPressure) {
+        result.setStatus(Status.INFEASIBLE_PRESSURE);
+        result.setInfeasibilityReason("Cannot reach target outlet pressure at maximum flow " + flowHigh + " kg/hr");
+        result.setComputationTimeMs(System.currentTimeMillis() - startTime);
+        return result;
       }
 
       // Bisection iteration
       double flowMid = 0;
       double pOutMid = 0;
-      List<ConstraintViolation> violations = new ArrayList<ConstraintViolation>();
       int iter = 0;
-      int nanCount = 0;
-
       for (iter = 0; iter < maxIterations; iter++) {
         flowMid = (flowLow + flowHigh) / 2.0;
         pOutMid = evaluateOutletPressure(flowMid, inletPressure, pressureUnit);
-
-        // Handle NaN in bisection - move toward the valid region
         if (Double.isNaN(pOutMid)) {
-          nanCount++;
-          if (nanCount > 10) {
-            result.setStatus(Status.ERROR);
-            result.setInfeasibilityReason("Too many invalid evaluations during optimization");
-            result.setComputationTimeMs(System.currentTimeMillis() - startTime);
-            return result;
-          }
-          // Assume NaN means flow is too extreme, reduce range toward valid region
-          if (!Double.isNaN(pOutLow)) {
-            flowHigh = flowMid;
-          } else if (!Double.isNaN(pOutHigh)) {
-            flowLow = flowMid;
-          }
+          flowHigh = flowMid;
           continue;
         }
-
-        // Check constraints at this flow rate
-        violations = checkConstraints();
-
-        // Check for hard constraint violations
-        boolean hasHardViolation = false;
-        for (ConstraintViolation v : violations) {
-          if (v.isHardViolation()) {
-            hasHardViolation = true;
-            break;
-          }
-        }
-
         double relError = Math.abs(pOutMid - outletPressure) / outletPressure;
         result.setConvergenceError(relError);
-
         if (relError < tolerance) {
-          // Converged - check if constraints allow this solution
-          if (hasHardViolation) {
-            // Try to find a feasible region
-            // If high flow violates, search in lower range
-            // This is a simplified approach - could be more sophisticated
-            logger.debug("Converged but hard constraint violated at flow {}", flowMid);
-          }
           break;
         }
 
@@ -541,17 +449,17 @@ public class FlowRateOptimizer implements Serializable {
           // Outlet pressure too low, need less pressure drop, decrease flow
           flowHigh = flowMid;
         }
-
-        // Check for convergence by flow rate change
-        if (Math.abs(flowHigh - flowLow) / flowMid < tolerance) {
-          break;
-        }
       }
 
-      result.setIterationCount(iter + 1);
+      result.setIterationCount(Math.min(iter + 1, maxIterations));
+      if (iter == maxIterations) {
+        result.setStatus(Status.NOT_CONVERGED);
+        result.setInfeasibilityReason("Flow search exhausted its iteration budget without meeting target pressure");
+        result.setComputationTimeMs(System.currentTimeMillis() - startTime);
+        return result;
+      }
 
-      // Final constraint check
-      violations = checkConstraints();
+      List<ConstraintViolation> violations = checkConstraints();
       for (ConstraintViolation v : violations) {
         result.addConstraintViolation(v);
       }
@@ -559,9 +467,6 @@ public class FlowRateOptimizer implements Serializable {
       if (result.hasHardViolations()) {
         result.setStatus(Status.INFEASIBLE_CONSTRAINT);
         result.setInfeasibilityReason("Hard constraint violated: " + violations.get(0));
-      } else if (iter >= maxIterations - 1 && Math.abs(pOutMid - outletPressure) / outletPressure > tolerance) {
-        result.setStatus(Status.NOT_CONVERGED);
-        result.setInfeasibilityReason(String.format("Did not converge after %d iterations", maxIterations));
       } else {
         result.setStatus(Status.OPTIMAL);
         result.setFlowRate(flowMid);
@@ -571,7 +476,7 @@ public class FlowRateOptimizer implements Serializable {
     } catch (Exception e) {
       logger.error("Error during flow rate optimization", e);
       result.setStatus(Status.ERROR);
-      result.setInfeasibilityReason("Error: " + e.getMessage());
+      result.setInfeasibilityReason(failureDescription(e));
     }
 
     result.setComputationTimeMs(System.currentTimeMillis() - startTime);
@@ -582,8 +487,8 @@ public class FlowRateOptimizer implements Serializable {
    * Finds the inlet pressure required to achieve the specified outlet pressure at a given flow rate.
    *
    * <p>
-   * This is a simpler forward calculation - just run the process at the specified flow rate and read the inlet pressure
-   * required.
+   * Bisect inlet pressure at the specified flow. A non-positive pressure inside a Beggs and Brill pipe indicates that
+   * the trial inlet pressure is too low.
    * </p>
    *
    * @param flowRate flow rate
@@ -610,19 +515,25 @@ public class FlowRateOptimizer implements Serializable {
       // This requires iterating on inlet pressure to achieve outlet pressure
       // Use bisection on inlet pressure
 
-      double pInLow = outletPressure * 1.01; // Just above outlet
+      double pInLow = outletPressure;
       double pInHigh = outletPressure * 10.0; // Much higher
 
       // Evaluate bounds
-      evaluateOutletPressureAtFlow(flowRate, flowRateUnit, pInLow, pressureUnit);
       double pOutAtHigh = evaluateOutletPressureAtFlow(flowRate, flowRateUnit, pInHigh, pressureUnit);
 
       // Expand high bound if needed
       int boundIter = 0;
-      while (pOutAtHigh < outletPressure && boundIter < 20) {
+      while ((Double.isNaN(pOutAtHigh) || pOutAtHigh < outletPressure) && boundIter < 20) {
         pInHigh *= 2.0;
         pOutAtHigh = evaluateOutletPressureAtFlow(flowRate, flowRateUnit, pInHigh, pressureUnit);
         boundIter++;
+      }
+
+      if (Double.isNaN(pOutAtHigh) || pOutAtHigh < outletPressure) {
+        result.setStatus(Status.INFEASIBLE_PRESSURE);
+        result.setInfeasibilityReason("Could not bracket the target outlet pressure");
+        result.setComputationTimeMs(System.currentTimeMillis() - startTime);
+        return result;
       }
 
       // Bisection
@@ -633,6 +544,10 @@ public class FlowRateOptimizer implements Serializable {
       for (iter = 0; iter < maxIterations; iter++) {
         pInMid = (pInLow + pInHigh) / 2.0;
         pOutMid = evaluateOutletPressureAtFlow(flowRate, flowRateUnit, pInMid, pressureUnit);
+        if (Double.isNaN(pOutMid)) {
+          pInLow = pInMid;
+          continue;
+        }
 
         double relError = Math.abs(pOutMid - outletPressure) / outletPressure;
         result.setConvergenceError(relError);
@@ -649,7 +564,14 @@ public class FlowRateOptimizer implements Serializable {
         }
       }
 
-      result.setIterationCount(iter + 1);
+      result.setIterationCount(Math.min(iter + 1, maxIterations));
+      if (iter == maxIterations) {
+        result.setStatus(Status.NOT_CONVERGED);
+        result.setInfeasibilityReason(
+            "Inlet pressure search exhausted its iteration budget without meeting target pressure");
+        result.setComputationTimeMs(System.currentTimeMillis() - startTime);
+        return result;
+      }
 
       // Check constraints
       List<ConstraintViolation> violations = checkConstraints();
@@ -668,7 +590,7 @@ public class FlowRateOptimizer implements Serializable {
     } catch (Exception e) {
       logger.error("Error during inlet pressure calculation", e);
       result.setStatus(Status.ERROR);
-      result.setInfeasibilityReason("Error: " + e.getMessage());
+      result.setInfeasibilityReason(failureDescription(e));
     }
 
     result.setComputationTimeMs(System.currentTimeMillis() - startTime);
@@ -698,16 +620,37 @@ public class FlowRateOptimizer implements Serializable {
    */
   private double evaluateOutletPressureAtFlow(double flowRate, String flowRateUnit, double inletPressure,
       String pressureUnit) {
-    switch (mode) {
-    case PROCESS_SYSTEM:
-      return evaluateProcessSystem(flowRate, flowRateUnit, inletPressure, pressureUnit);
-
-    case PROCESS_MODEL:
-      return evaluateProcessModel(flowRate, flowRateUnit, inletPressure, pressureUnit);
-
-    default:
-      throw new IllegalStateException("Unknown mode: " + mode);
+    try {
+      double pressure = mode == Mode.PROCESS_SYSTEM
+          ? evaluateProcessSystem(flowRate, flowRateUnit, inletPressure, pressureUnit)
+          : evaluateProcessModel(flowRate, flowRateUnit, inletPressure, pressureUnit);
+      if (!Double.isFinite(pressure)) {
+        throw new IllegalStateException("Non-finite outlet pressure");
+      }
+      return pressure;
+    } catch (RuntimeException failure) {
+      // ProcessSystem wraps unit failures. Only a non-positive pipeline pressure bounds the search.
+      for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+        if (cause instanceof HydraulicDomainException) {
+          return Double.NaN;
+        }
+      }
+      throw failure;
     }
+  }
+
+  /**
+   * Preserves both the failed unit and the underlying error when the process wraps a failure.
+   *
+   * @param failure process exception
+   * @return diagnostic for the caller
+   */
+  private String failureDescription(Exception failure) {
+    Throwable root = failure;
+    while (root.getCause() != null && root.getCause() != root) {
+      root = root.getCause();
+    }
+    return "Error: " + failure.getMessage() + (root == failure ? "" : " (" + root + ")");
   }
 
   // ============ Process System Optimization Methods ============

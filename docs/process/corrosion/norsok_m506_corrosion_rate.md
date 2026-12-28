@@ -8,6 +8,8 @@ description: "Rev. 2 unmitigated CO2 corrosion correlation and the legacy engine
 Choose the calculation that matches the basis of the study.
 
 - `NorsokM506Rev2` evaluates the unmitigated Rev. 2 carbon-steel correlation.
+- `NorsokM506CorrosionRate.assessRev2()` gives the same rate with inhibitor and glycol factors, the pH basis and
+  warnings. The materials review, the pipeline mechanical design and `PipeSegmentIntegrity` use it.
 - `NorsokM506CorrosionDesignKernel` records findings and inputs for legacy screening studies.
 - `NorsokM506CorrosionAssessment` is an immutable, unit-explicit result snapshot.
 - `NorsokM506CorrosionRate` remains available for legacy mutable workflows and parameter sweeps.
@@ -15,9 +17,13 @@ Choose the calculation that matches the basis of the study.
   FeCO3 saturation ratio from a brine. It finds the aqueous phase also when the flash labels a
   water-rich phase as oil. If the aqueous phase is suspect (water mole fraction below 0.7) or the
   electrolyte pH is outside 2.5-10, it falls back to the M-506 correlation pH and
-  `isElectrolytePhaseSuspect()` returns true (also in `toMap()`/`toJson()`). The electrolyte CPA pH of
-  CO2-saturated water is known to be high (about 4.8 at 25 C and 1 bar CO2, against about 3.9 from the
-  literature and the "acidgas" method), so compare with the correlation pH before relying on it.
+  `isElectrolytePhaseSuspect()` returns true (also in `toMap()`/`toJson()`). For a
+  `SystemElectrolyteCPAstatoil` fluid with only water and carbonate reactions, the bridge selects the
+  [molality-scale carbonate chemistry](../../thermo/ElectrolyteCPAModel#molality-carbonate-chemistry-and-calcite-screening)
+  on its internal copy. At 25 C and about 1 bar CO2 this gives a pH of about 3.96; the default reaction
+  data give about 4.84. Fluids with other reactions, such as H2S or amines, keep the default data.
+  Then `isMolalityBasis()` is false and `getWarnings()` says that the pH can be about 0.9 too high:
+  compare it with the correlation pH.
 
 The optional FeCO3 saturation calculation in `NorsokM506ElectrolyteBridge` uses
 the [Sun, Nesic and Woollam (2009) correlation](https://doi.org/10.1016/j.corsci.2009.03.009),
@@ -50,6 +56,12 @@ CO2, equations (7)–(8) give a base-10 fugacity coefficient of 0.9034571. At pH
 and 19 Pa the resulting rate is **6.30919 mm/year**. Supplying an independently
 determined fugacity of 0.38275 bar gives **6.53795 mm/year** instead. The pressure
 cap of 250 bara applies only to the coefficient; partial pressure uses total pressure.
+
+`assessRev2()` on the same calculator is the tolerant route for screening many items. It takes the wall shear
+from the configured flow and estimates the pH when none is set. An input outside the range above is moved to
+the nearest limit, except the CO2 fugacity, where the rate at the limit is scaled with the fugacity exponent.
+Each change is listed in `getWarnings()`, and `getRateModel()` then says that the result is outside the range
+of the standard. For the case above with no pH set, read `getInSituPH()` and `getPHBasis()` before using the rate.
 
 This method evaluates the 2005 unmitigated uniform-corrosion correlation. The caller supplies
 the water-wetting, sour-service applicability, in-situ pH and local shear basis.
@@ -119,6 +131,7 @@ result maps retain `engineeringApprovalRequired = true`.
 | --- | --- |
 | Strict edition, range, applicability, and provenance checks | `NorsokM506CorrosionDesignKernel` |
 | Rigorous brine pH and FeCO3 saturation input | `NorsokM506ElectrolyteBridge`, then pass the derived values to the kernel |
+| M-506 Rev. 2 rate for screening, with pH estimate, factors and warnings | `NorsokM506CorrosionRate.assessRev2()` |
 | Legacy mutable calculation or temperature/pressure sweep | `NorsokM506CorrosionRate` |
 
 See also [Pipeline Corrosion Integration](pipeline_corrosion_integration) and

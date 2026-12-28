@@ -21,7 +21,7 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
   /** Constant for liquids (flow in m^3/h, pressure in kPa). */
   static final double N1 = 0.1;
   /** Constant for gases (flow in m^3/h, pressure in kPa, T in K @ 0°C ref). */
-  static final double N9 = 24.6;
+  static final double N9 = IecControlValveConstants.N9;
   /** Reference density of water [kg/m^3] used in the standard. */
   static final double rho0 = 999.103;
   /** Universal gas constant [J/(mol*K)]. */

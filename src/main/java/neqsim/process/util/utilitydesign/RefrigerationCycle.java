@@ -6,6 +6,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import com.google.gson.GsonBuilder;
+import neqsim.process.equipment.refrigeration.RefrigerantFluid;
+import neqsim.process.equipment.refrigeration.RefrigerationSystem;
 
 /**
  * Screening-level mechanical refrigeration cycle sizer for sub-ambient process cooling.
@@ -46,7 +48,7 @@ public class RefrigerationCycle implements Serializable {
   /** Equipment name. */
   private String name = "Refrigeration Cycle";
 
-  /** Refrigerant label (informational). */
+  /** Refrigerant, a NeqSim component name or ASHRAE designation. */
   private String refrigerant = "propane";
 
   /** Evaporator (cold-side) temperature [°C], default -35. */
@@ -55,8 +57,11 @@ public class RefrigerationCycle implements Serializable {
   /** Condenser (warm-side) temperature [°C], default 35. */
   private double condenserTempC = 35.0;
 
-  /** Cycle efficiency as a fraction of the Carnot COP, default 0.55. */
-  private double cycleEfficiency = 0.55;
+  /** Cycle efficiency as a fraction of the Carnot COP, or NaN to calculate the cycle with the refrigerant. */
+  private double cycleEfficiency = Double.NaN;
+
+  /** Isentropic efficiency of the compressor when the cycle is calculated with the refrigerant. */
+  private double compressorEfficiency = 0.75;
 
   /** Annual operating hours, default 8000. */
   private double annualOperatingHours = 8000.0;
@@ -64,8 +69,8 @@ public class RefrigerationCycle implements Serializable {
   /** Electricity cost [$/kWh], default 0.10. */
   private double electricityCostPerKWh = 0.10;
 
-  /** Grid CO2 emission factor [kg/kWh], default 0.0. */
-  private double co2GridFactorKgPerKWh = 0.0;
+  /** Grid CO2 emission factor [kg/kWh], NaN when not given. */
+  private double co2GridFactorKgPerKWh = Double.NaN;
 
   /** Carbon tax [$/tonne CO2], default 0.0. */
   private double carbonTaxPerTonne = 0.0;
@@ -129,7 +134,7 @@ public class RefrigerationCycle implements Serializable {
    * @param dutyKW refrigeration duty in kW (must be non-negative)
    */
   public void addRefrigerationDuty(String name, double dutyKW) {
-    if (dutyKW < 0.0) {
+    if (!(dutyKW >= 0.0) || Double.isInfinite(dutyKW)) {
       throw new IllegalArgumentException("refrigeration duty must be non-negative, got " + dutyKW);
     }
     duties.add(new RefrigerationDuty(name, dutyKW));
@@ -138,8 +143,20 @@ public class RefrigerationCycle implements Serializable {
 
   /**
    * Sizes the refrigeration cycle from the registered duties.
+   *
+   * <p>
+   * The standard is a single-stage cycle with saturated vapour from the evaporator, saturated liquid from the condenser
+   * and the properties of the refrigerant, see {@link RefrigerationSystem}. After {@link #setCycleEfficiency(double)}
+   * the COP is a fraction of the Carnot COP instead, and the refrigerant is not used.
+   * </p>
+   *
+   * @throws IllegalArgumentException for temperatures or a refrigerant that can not work
    */
   public void calculate() {
+    if (!(evaporatorTempC > -273.15) || !(condenserTempC > evaporatorTempC) || !Double.isFinite(condenserTempC)) {
+      throw new IllegalArgumentException("The condenser must be warmer than the evaporator, and both above -273.15 C. "
+          + "Evaporator " + evaporatorTempC + " C, condenser " + condenserTempC + " C");
+    }
     totalRefrigerationDutyKW = 0.0;
     for (RefrigerationDuty d : duties) {
       totalRefrigerationDutyKW += d.dutyKW;
@@ -147,17 +164,42 @@ public class RefrigerationCycle implements Serializable {
     double tEvapK = evaporatorTempC + 273.15;
     double tCondK = condenserTempC + 273.15;
     double deltaTK = tCondK - tEvapK;
-    carnotCop = deltaTK > 0.0 ? tEvapK / deltaTK : 0.0;
-    cop = carnotCop * cycleEfficiency;
-    compressorPowerKW = cop > 0.0 ? totalRefrigerationDutyKW / cop : 0.0;
+    carnotCop = tEvapK / deltaTK;
+    cop = Double.isNaN(cycleEfficiency) ? refrigerantCop() : carnotCop * cycleEfficiency;
+    compressorPowerKW = totalRefrigerationDutyKW / cop;
     condenserDutyKW = totalRefrigerationDutyKW + compressorPowerKW;
-    co2TonnePerYear = compressorPowerKW * annualOperatingHours * co2GridFactorKgPerKWh / 1000.0;
+    co2TonnePerYear = Double.isNaN(co2GridFactorKgPerKWh) ? 0.0
+        : compressorPowerKW * annualOperatingHours * co2GridFactorKgPerKWh / 1000.0;
     double powerCost = compressorPowerKW * annualOperatingHours * electricityCostPerKWh;
     double taxCost = co2TonnePerYear * carbonTaxPerTonne;
     annualOperatingCost = powerCost + taxCost;
     calculated = true;
   }
 
+  /**
+   * Calculates the COP of a single-stage cycle with the selected refrigerant.
+   *
+   * @return coefficient of performance
+   */
+  private double refrigerantCop() {
+    RefrigerantFluid fluid = RefrigerantFluid.of(refrigerant);
+    if (condenserTempC + 273.15 >= fluid.getCriticalTemperature()) {
+      throw new IllegalArgumentException(String.format(java.util.Locale.ROOT,
+          "The condenser temperature %.1f C is above the critical temperature of %s, %.1f C. Use another refrigerant "
+              + "or a colder condenser (cascade)",
+          condenserTempC, refrigerant, fluid.getCriticalTemperature() - 273.15));
+    }
+    RefrigerationSystem system = new RefrigerationSystem(name);
+    system.setRefrigerant(fluid);
+    system.setCondensingTemperature(condenserTempC, "C");
+    system.setIsentropicEfficiency(compressorEfficiency);
+    system.setEconomizerType(RefrigerationSystem.EconomizerType.NONE);
+    system.addLevel("evaporator", evaporatorTempC, "C").addFixedDuty("duty", 1000.0, "kW");
+    system.run(java.util.UUID.randomUUID());
+    return system.getCOP();
+  }
+
+  /** Calculates when an input has changed. */
   private void ensureCalculated() {
     if (!calculated) {
       calculate();
@@ -178,7 +220,13 @@ public class RefrigerationCycle implements Serializable {
     basis.put("refrigerant", refrigerant);
     basis.put("evaporatorTemp_C", evaporatorTempC);
     basis.put("condenserTemp_C", condenserTempC);
-    basis.put("cycleEfficiency", cycleEfficiency);
+    if (Double.isNaN(cycleEfficiency)) {
+      basis.put("method", "Single-stage cycle with the properties of the refrigerant");
+      basis.put("compressorEfficiency", compressorEfficiency);
+    } else {
+      basis.put("method", "Fraction of the Carnot COP. The refrigerant is not used");
+      basis.put("cycleEfficiency", cycleEfficiency);
+    }
     basis.put("annualOperatingHours", annualOperatingHours);
     root.put("designBasis", basis);
     Map<String, Object> results = new LinkedHashMap<String, Object>();
@@ -187,7 +235,7 @@ public class RefrigerationCycle implements Serializable {
     results.put("COP", cop);
     results.put("compressorPower_kW", compressorPowerKW);
     results.put("condenserDuty_kW", condenserDutyKW);
-    results.put("co2_tonne_per_year", co2TonnePerYear);
+    UtilityInput.putCo2(results, co2TonnePerYear, co2GridFactorKgPerKWh);
     results.put("annualOperatingCost", annualOperatingCost);
     root.put("results", results);
     return root;
@@ -207,12 +255,23 @@ public class RefrigerationCycle implements Serializable {
   // ==========================================================================
 
   /**
-   * Sets the refrigerant label.
+   * Sets the refrigerant.
    *
-   * @param value refrigerant name
+   * @param value NeqSim component name or ASHRAE designation, for example {@code "propane"} or {@code "R717"}
    */
   public void setRefrigerant(String value) {
     this.refrigerant = value;
+    calculated = false;
+  }
+
+  /**
+   * Sets the isentropic efficiency of the compressor, used when the cycle is calculated with the refrigerant.
+   *
+   * @param value isentropic efficiency in the range (0, 1]
+   */
+  public void setCompressorEfficiency(double value) {
+    this.compressorEfficiency = UtilityInput.fraction("compressorEfficiency", value);
+    calculated = false;
   }
 
   /**
@@ -236,12 +295,12 @@ public class RefrigerationCycle implements Serializable {
   }
 
   /**
-   * Sets the cycle efficiency as a fraction of the Carnot COP.
+   * Sets the cycle efficiency as a fraction of the Carnot COP. The refrigerant is then not used.
    *
    * @param value cycle efficiency in the range (0, 1]
    */
   public void setCycleEfficiency(double value) {
-    this.cycleEfficiency = value;
+    this.cycleEfficiency = UtilityInput.fraction("cycleEfficiency", value);
     calculated = false;
   }
 

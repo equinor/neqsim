@@ -35,6 +35,7 @@ NeqSim provides a suite of unit operations for modeling bio-processing and biore
   - [BioFeedstockPreparation](#biofeedstockpreparation)
   - [AnaerobicDigester](#anaerobicdigester)
   - [BiomassGasifier](#biomassgasifier)
+  - [PyrolysisReactor](#pyrolysisreactor)
   - [BiogasUpgrader](#biogasupgrader)
   - [FermentationReactor](#fermentationreactor)
   - [SustainabilityMetrics](#sustainabilitymetrics)
@@ -632,33 +633,33 @@ Mechanical dewatering via rotating screw compression. Lowest energy consumption.
 **Package:** `neqsim.process.equipment.separator`
 **Extends:** `ProcessEquipmentBaseClass` (two inlets, two outlets)
 
-Models liquid-liquid extraction by mixing a feed stream with a solvent stream and performing a thermodynamic LLE flash to separate into extract and raffinate phases.
+Models liquid-liquid extraction as a train of equilibrium stages in counter-current flow. The feed enters stage 1 and the solvent enters the last stage. The extract (solvent-rich) leaves stage 1, and the raffinate (feed-rich) leaves the last stage.
 
 #### Mathematical Model
 
-**Mixing step** — The feed and solvent systems are combined:
+**Stage balance** — Stage $n$ receives the raffinate $R_{n-1}$ and the extract $E_{n+1}$. For each component:
 
 $$
-n_{i,\text{mix}} = n_{i,\text{feed}} + n_{i,\text{solvent}}
+E_n = \eta \, \phi_n (R_{n-1} + E_{n+1}) + (1 - \eta) E_{n+1}
 $$
 
-**Equilibrium flash** — A TP-flash with `multiPhaseCheck = true` is performed on the combined system at:
+$$
+R_n = \eta \, (1 - \phi_n) (R_{n-1} + E_{n+1}) + (1 - \eta) R_{n-1}
+$$
+
+where $\phi_n$ is the fraction that goes to the extract phase at equilibrium and $\eta$ is the stage efficiency: the part of the inlet flows that takes part in the contact.
+
+**Equilibrium flash** — $\phi_n$ comes from a TP flash of the stage inlet with `multiPhaseCheck = true`. All stages have
 
 $$
 T = T_\text{feed}, \qquad P = P_\text{feed} - \Delta P
 $$
 
-NeqSim solves the multi-phase Rachford-Rice equations:
+Heat of mixing and a solvent with another temperature are not included.
 
-$$
-\sum_i \frac{z_i (K_i - 1)}{1 + \beta(K_i - 1)} = 0
-$$
+**Solution** — The balances are solved exactly for given $\phi_n$, and the flashes are repeated until the flows are constant. The mass balance is closed for each component.
 
-where $z_i$ are overall mole fractions, $K_i$ are equilibrium ratios, and $\beta$ is the phase fraction.
-
-**Phase separation** — The resulting phases are assigned:
-- Phase 0 (lighter) $\to$ extract stream (solvent-rich)
-- Phase 1 (heavier) $\to$ raffinate stream (feed-rich)
+**Phase names** — The main solvent component is the one that is most enriched in the solvent compared with the feed. The phase that is richest in it is the extract. All other phases follow the raffinate. If feed and solvent form only one phase, one of the outlets has zero flow and a warning is logged.
 
 #### Distribution Coefficient
 
@@ -676,54 +677,43 @@ This is computed rigorously from the equation of state (SRK, PR, CPA, etc.) — 
 |--------|-------------|
 | `setFeedStream(stream)` | Set aqueous/original feed |
 | `setSolventStream(stream)` | Set extraction solvent |
-| `setNumberOfStages(n)` | Theoretical stages (currently single-stage flash) |
-| `setStageEfficiency(eta)` | Stage efficiency [0-1] |
+| `setNumberOfStages(n)` | Number of counter-current equilibrium stages |
+| `setStageEfficiency(eta)` | Part of the stage inlet that reaches equilibrium [0-1] |
 | `setPressureDrop(dP)` | Pressure drop [bar] |
 | `getExtractStream()` | Get solvent-rich extract outlet |
 | `getRaffinateStream()` | Get feed-rich raffinate outlet |
 
-#### Important: Component Compatibility
-
-When combining feed and solvent systems, both systems must contain all the same components (use 0.0 moles for absent components). This ensures the mixing rule interaction parameter matrices are consistently sized.
-
-```java
-NeqSimDataBase.useExtendedComponentDatabase(true);
-
-// CORRECT: Both systems have all 3 components
-SystemInterface feedSys = new SystemSrkEos(298.15, 1.01325);
-feedSys.addComponent("water", 5.0);
-feedSys.addComponent("lactic acid", 0.5);
-feedSys.addComponent("1-butanol", 0.0);   // absent but declared
-feedSys.setMixingRule("classic");
-
-SystemInterface solventSys = new SystemSrkEos(298.15, 1.01325);
-solventSys.addComponent("water", 0.0);         // absent but declared
-solventSys.addComponent("lactic acid", 0.0);   // absent but declared
-solventSys.addComponent("1-butanol", 3.0);
-solventSys.setMixingRule("classic");
-```
+Feed and solvent do not have to declare the same components. A component that only one of them has is added to the mixture.
 
 #### Simulation Example
 
+Wash methanol out of butane with water. Use a model with association, such as CPA, for water, alcohols and glycols. The classic mixing rule can give wrong or extra liquid phases for them.
+
 ```java
-Stream feed = new Stream("Feed", feedSys);
-feed.setFlowRate(1000.0, "kg/hr");
+SystemInterface butane = new SystemSrkCPAstatoil(298.15, 10.0);
+butane.addComponent("n-butane", 0.97);
+butane.addComponent("methanol", 0.03);
+butane.setMixingRule(10);
+Stream feed = new Stream("Feed", butane);
+feed.setFlowRate(10000.0, "kg/hr");
 feed.run();
 
-Stream solvent = new Stream("Solvent", solventSys);
-solvent.setFlowRate(500.0, "kg/hr");
+SystemInterface water = new SystemSrkCPAstatoil(298.15, 10.0);
+water.addComponent("water", 1.0);
+water.setMixingRule(10);
+Stream solvent = new Stream("Wash water", water);
+solvent.setFlowRate(300.0, "kg/hr");
 solvent.run();
 
 LiquidLiquidExtractor lle = new LiquidLiquidExtractor("Extractor", feed, solvent);
-lle.setNumberOfStages(3);
+lle.setNumberOfStages(2);
 lle.run();
 
-StreamInterface extract = lle.getExtractStream();
-StreamInterface raffinate = lle.getRaffinateStream();
-
-System.out.println("Extract phases: " + extract.getThermoSystem().getNumberOfPhases());
-System.out.println("Raffinate phases: " + raffinate.getThermoSystem().getNumberOfPhases());
+StreamInterface extract = lle.getExtractStream();     // 466 kg/hr water with methanol
+StreamInterface raffinate = lle.getRaffinateStream(); // 9834 kg/hr butane
 ```
+
+Methanol taken out of the butane in this case: 91.4 % with one stage, 99.4 % with two and 99.96 % with three.
 
 ---
 
@@ -734,7 +724,7 @@ System.out.println("Raffinate phases: " + raffinate.getThermoSystem().getNumberO
 **Package:** `neqsim.process.equipment.heatexchanger`
 **Extends:** `ProcessEquipmentBaseClass` (two outlets: concentrate + vapor condensate)
 
-Models a series of evaporator effects at decreasing pressures. The vapor from each effect provides heating for the next, achieving significant steam economy.
+Models a series of evaporator effects at decreasing pressures with forward feed. Heat is added only to the first effect. The vapor from each effect condenses and heats the next one, which saves steam.
 
 #### Mathematical Model
 
@@ -744,27 +734,40 @@ $$
 P_k = P_1 \cdot \left(\frac{P_N}{P_1}\right)^{\frac{k-1}{N-1}}, \qquad k = 1, \ldots, N
 $$
 
-**Per-effect calculation** — At each effect $k$, the liquid from the previous effect is flashed at pressure $P_k$:
+One effect works at $P_N$.
+
+**Per-effect calculation** — Each effect $k$ is a flash at given pressure and enthalpy of the liquid from the effect before:
 
 $$
-\text{TP-flash}(T_k, P_k) \;\to\; \text{vapor}_k + \text{liquid}_k
+H_{\text{liquid},k-1} + Q_k = H_{\text{vapor},k} + H_{\text{liquid},k}
 $$
 
-The vapor is separated and accumulated; the liquid passes to the next effect.
-
-**Steam economy** — A simplified estimate of the overall steam economy:
+**Heat to the next effect** — The vapor condenses at its own pressure and leaves at its bubble point:
 
 $$
-\eta_\text{steam} \approx 0.8 \cdot N
+Q_{k+1} = H_{\text{vapor},k} - H_{\text{condensate},k}
 $$
 
-where $N$ is the number of effects. For example, a 3-effect evaporator evaporates approximately 2.4 kg water per kg of live steam.
+Heat cannot flow to a warmer place. If the next effect is warmer than the bubble point of the vapor, the condensate leaves at the temperature of that effect, and a warning is logged. This happens with gas in the feed and with a high boiling point elevation.
 
-**Overall energy:** The total vapor removed is the sum of vapor from all effects:
+**Target** — The heat $Q_1$ to the first effect is found so that the concentrate is the feed mass flow divided by the target concentration factor. The run stops with an error if the target needs more than the volatile part of the feed. A component counts as not volatile if its vapor mole fraction is less than 0.001 of its liquid mole fraction at the bubble point in the first effect. For a feed with 64 weight % sugar the factor must be below 1.57.
+
+**Steam** — Steam consumption and economy follow from the calculated heat:
 
 $$
-\dot{m}_\text{vapor} = \sum_{k=1}^{N} \dot{m}_{\text{vapor},k}
+\dot{m}_\text{steam} = \frac{Q_1}{\Delta h_\text{steam}}, \qquad
+\eta_\text{steam} = \frac{\dot{m}_\text{vapor}}{\dot{m}_\text{steam}}
 $$
+
+The heat of condensation of the steam, $\Delta h_\text{steam}$, is 2200 kJ/kg unless you set another value. The economy depends on the feed temperature as much as on the number of effects. For water with 0.1 mole % MEG, half evaporated between 1.5 and 0.2 bara:
+
+| Effects | Feed temperature | Steam economy |
+|---------|------------------|---------------|
+| 3 | 25 °C | 1.75 |
+| 4 | 25 °C | 2.07 |
+| 4 | 95 °C | 4.18 |
+
+**Outlets** — The vapor condensate outlet has the condensate from all effects and the vapor from the last one, at the last pressure. The energy balance is closed: the enthalpy of both outlets is the enthalpy of the feed plus $Q_1$. There is no heat loss.
 
 #### Heating surface
 
@@ -772,8 +775,9 @@ Supply one design heat duty and one net positive temperature approach per effect
 `sizeForEffectDuties(dutiesKw, approachesK)`. The thermal calculation uses
 $A_i = 1000 Q_i / (U \Delta T_i)$ with duty in kW, $U$ in W/(m² K), and area in m².
 Use the condensing-to-boiling temperature difference corrected for boiling point elevation,
-inter-effect pressure loss and the thermal design case. The steady-state pressure flashes
-alone do not establish either the live steam supply or the per-effect heat duties.
+inter-effect pressure loss and the thermal design case. The calculated duties are in
+`getEffectDuties()` and the boiling temperatures in `getEffectTemperatures()`. The temperature
+of the live steam is not part of the calculation.
 
 For three effects at 700, 600 and 500 kW, temperature approaches of 14, 10 and 5 K and
 $U = 2000$ W/(m² K), the individual surfaces are 25, 30 and 50 m². The total of 105 m²
@@ -801,13 +805,19 @@ K. A. Gavhane, *Unit Operations II*, chapter 6, equation (6.12).
 | `setNumberOfEffects(N)` | Number of effects |
 | `setFirstEffectPressure(P)` | Highest pressure [bara] |
 | `setLastEffectPressure(P)` | Lowest pressure [bara] |
-| `setTargetConcentrationFactor(f)` | Target feed/concentrate ratio |
+| `setTargetConcentrationFactor(f)` | Target feed/concentrate mass ratio, at least 1 (standard 3) |
+| `setSteamHeatOfCondensation(h)` | Heat from the live steam [kJ/kg] (standard 2200) |
 | `setOverallHeatTransferCoefficient(U)` | U-value [W/(m$^2$K)] |
 | `sizeForEffectDuties(dutiesKw, approachesK)` | Set an explicit thermal design basis and calculate total surface [m²] |
 | `getEffectHeatTransferAreas()` | Required heating surface per effect [m²] |
 | `getConcentrateStream()` | Concentrated product outlet |
 | `getVaporCondensateStream()` | Combined vapor/condensate outlet |
-| `getSteamEconomy()` | Steam economy after run |
+| `getHeatDuty()` | Heat to the first effect [W] |
+| `getEffectDuties()` | Heat to each effect [kW] |
+| `getEffectTemperatures()` | Temperature in each effect [K] |
+| `getConcentrationFactor()` | Calculated feed/concentrate mass ratio |
+| `getSteamConsumption()` | Live steam [kg/hr] |
+| `getSteamEconomy()` | Mass evaporated per mass of live steam, NaN without steam |
 
 #### Simulation Example
 
@@ -815,8 +825,8 @@ K. A. Gavhane, *Unit Operations II*, chapter 6, equation (6.12).
 NeqSimDataBase.useExtendedComponentDatabase(true);
 
 SystemInterface juice = new SystemSrkEos(273.15 + 80.0, 1.5);
-juice.addComponent("water", 0.85);
-juice.addComponent("glucose", 0.15);
+juice.addComponent("water", 0.98);
+juice.addComponent("glucose", 0.02); // 17 weight %
 juice.setMixingRule("classic");
 
 Stream feed = new Stream("Dilute Juice", juice);
@@ -827,10 +837,10 @@ MultiEffectEvaporator mee = new MultiEffectEvaporator("MEE-3", feed);
 mee.setNumberOfEffects(3);
 mee.setFirstEffectPressure(2.0);
 mee.setLastEffectPressure(0.2);
-mee.setTargetConcentrationFactor(5.0);
+mee.setTargetConcentrationFactor(3.0); // to 51 weight % glucose
 mee.run();
 
-System.out.println("Steam economy: " + mee.getSteamEconomy());
+double steamEconomy = mee.getSteamEconomy(); // 2.33
 StreamInterface concentrate = mee.getConcentrateStream();
 StreamInterface condensate = mee.getVaporCondensateStream();
 ```
@@ -842,7 +852,12 @@ StreamInterface condensate = mee.getVaporCondensateStream();
 **Package:** `neqsim.process.equipment.heatexchanger`
 **Extends:** `ProcessEquipmentBaseClass` (two outlets: dried product + vapor)
 
-Models drying equipment (drum, spray, flash, rotary) that removes moisture from a wet feed by heating and phase separation.
+Models drying equipment (drum, spray, flash, rotary) that removes moisture from a wet feed by heating and phase separation. Give one of these:
+
+- **No outlet temperature:** the dryer finds the temperature that gives the target moisture. The run stops with an error if the whole feed evaporates first. A feed that is dry enough is not heated.
+- **An outlet temperature:** the moisture is a result, see `getProductMoistureContent()`. A warning is logged if it is above the target.
+
+Product and vapor are in equilibrium. Drying air and the drying rate are not included.
 
 #### Mathematical Model
 
@@ -862,7 +877,9 @@ where $\eta_\text{thermal}$ is the thermal efficiency (fraction of heat input us
 
 **Phase separation** — After the flash:
 - Gas phase $\to$ vapor stream (evaporated moisture)
-- Liquid phase $\to$ dried product stream
+- All other phases $\to$ dried product stream
+
+If the whole feed evaporates, the dried product has zero flow.
 
 #### Typical Operating Conditions
 
@@ -879,15 +896,18 @@ where $\eta_\text{thermal}$ is the thermal efficiency (fraction of heat input us
 |--------|-------------|
 | `setInletStream(stream)` | Set wet feed |
 | `setDryerType(type)` | "drum", "spray", "flash", "rotary" |
-| `setOutletTemperature(T)` | Target outlet temperature [K] |
+| `setOutletTemperature(T)` | Outlet temperature [K]. Leave it out to use the target moisture |
 | `setOutletTemperature(T, unit)` | With unit ("K", "C", "F") |
-| `setTargetMoistureContent(wt)` | Target moisture mass fraction |
+| `setTargetMoistureContent(wt)` | Target moisture mass fraction (standard 0.10) |
+| `setMoistureComponent(name)` | Component that counts as moisture (standard water) |
 | `setThermalEfficiency(eta)` | Thermal efficiency [0-1] |
 | `setPressureDrop(dP)` | Pressure drop [bar] |
 | `getDriedProductStream()` | Dried product outlet |
 | `getVaporStream()` | Vapor/moisture outlet |
 | `getHeatDuty()` | Heat duty [W] after run |
 | `getHeatDuty(unit)` | Heat duty in "W", "kW", "MW" |
+| `getProductMoistureContent()` | Calculated moisture mass fraction of the product |
+| `getSpecificEnergy()` | Heat per evaporated moisture [kWh/kg], NaN without evaporation |
 
 #### Simulation Example
 
@@ -905,13 +925,12 @@ feed.run();
 
 Dryer dryer = new Dryer("Drum Dryer", feed);
 dryer.setDryerType("drum");
-dryer.setOutletTemperature(105.0, "C");
 dryer.setTargetMoistureContent(0.05);
 dryer.setThermalEfficiency(0.85);
 dryer.run();
 
-System.out.println("Heat duty: " + dryer.getHeatDuty("kW") + " kW");
-StreamInterface dried = dryer.getDriedProductStream();
+double heatDuty = dryer.getHeatDuty("kW");
+StreamInterface dried = dryer.getDriedProductStream(); // 684 kg/hr at 131 C
 StreamInterface vapor = dryer.getVaporStream();
 ```
 ---
@@ -1283,27 +1302,95 @@ kinetics with methane-yield uncertainty. Temperature-only variation at one reten
 parameters.
 
 The thermodynamic digestate stream represents the aqueous carrier. Nonvolatile residual solids are reported explicitly
-in `AnaerobicDigestionResult.getDigestateSolidsKgPerDay()` because they are not conventional fluid components.
+in `AnaerobicDigestionResult.getDigestateSolidsKgPerDay()` because they are not conventional fluid components. Biogas,
+digestate stream and these solids add up to the wet feed.
 
 ### BiomassGasifier
 
 **Package:** `neqsim.process.equipment.reactor`
-**Extends:** `StirredTankReactor`
+**Extends:** `ProcessEquipmentBaseClass`
 
-Thermochemical gasification of biomass, producing syngas (H2, CO, CO2, CH4, N2).
+Thermochemical gasification of biomass, producing syngas (H2, CO, CO2, CH4, H2O, N2, H2S).
 
 ```java
 BiomassGasifier gasifier = new BiomassGasifier("Gasifier-1");
-BiomassCharacterization wood = new BiomassCharacterization("wood_chips");
-// set proximate/ultimate analysis on wood...
-wood.calculate();
-gasifier.setBiomass(wood, 5000.0);  // 5 t/hr
+BiomassCharacterization wood = BiomassCharacterization.library("wood_chips");
+gasifier.setBiomass(wood, 1000.0);  // kg/hr, dry basis
+gasifier.setEquivalenceRatio(0.3);
 gasifier.setGasificationTemperature(273.15 + 850.0);
 gasifier.run();
 
 StreamInterface syngas = gasifier.getSyngasOutStream();
-StreamInterface charAsh = gasifier.getCharAshOutStream();
+double yield = gasifier.getSyngasYieldNm3PerKg();       // 3.10 Nm3 wet syngas per kg dry biomass
+double efficiency = gasifier.getColdGasEfficiency();    // 0.78
+List<String> warnings = gasifier.getWarnings();         // empty for this case
 ```
+
+**How it works**
+
+1. The dry-ash-free biomass, its moisture and the agent are converted to flows of C, H, O, N and S.
+2. The equivalence ratio is the supplied oxygen divided by the oxygen for complete combustion of the dry biomass,
+   C + H/4 + S - O/2 in mol O2.
+3. Carbon that is not converted (`setCarbonConversionEfficiency`, default 0.95) leaves with the ash.
+4. The rest is brought to gas-phase equilibrium at the gasification temperature.
+
+If no temperature is set, it is calculated from an energy balance without heat loss. Air, oxygen and biomass enter at
+25 °C, and agent steam enters as vapour at 25 °C. The example above then gives 923 K. The balance covers 700 to 2500 K;
+outside this range `run()` throws an exception. It also throws an exception when the equilibrium does not converge, or
+when the carbon has too little oxygen and hydrogen to become a gas.
+
+**Limits**
+
+- Tar and solid carbon are not product species. Equilibrium gives less methane than most real gasifiers below about
+  900 °C.
+- The gasifier type and `setAgentInletStream` do not change the result.
+- A cold gas efficiency outside 0.1 to 1 gives a warning. Above 1, the set temperature needs external heat that the
+  efficiency does not include.
+- The char stream carries its carbon as the same molar flow of methane. Use `getCharYieldFraction()` for the mass.
+
+### PyrolysisReactor
+
+**Package:** `neqsim.process.equipment.reactor`
+**Extends:** `ProcessEquipmentBaseClass`
+
+Slow, fast or flash pyrolysis of biomass to gas, bio-oil and char.
+
+```java
+PyrolysisReactor reactor = new PyrolysisReactor("Pyrolysis-1");
+reactor.setBiomass(BiomassCharacterization.library("wood_chips"), 1000.0);  // kg/hr, dry basis
+reactor.setPyrolysisMode(PyrolysisReactor.PyrolysisMode.FAST);
+reactor.setPyrolysisTemperature(500.0, "C");
+reactor.run();
+
+double gas = reactor.getGasOutStream().getFlowRate("kg/hr");       // 555, of which 333 is moisture in the feed
+double oil = reactor.getBioOilOutStream().getFlowRate("kg/hr");    // 600
+double biochar = reactor.getBiocharOutStream().getFlowRate("kg/hr");  // 178
+double heatingValue = reactor.getGasLHVMjPerNm3();                 // 4.1 MJ per Nm3 wet gas
+List<String> warnings = reactor.getWarnings();                     // empty for this case
+```
+
+**How it works**
+
+1. The yields come from the mode, the temperature and the volatile matter, or from `setProductYields`. The estimates
+   apply to the ash-free biomass, and all ash is added to the char.
+2. Char and bio-oil get an assumed composition. Ash-free char has 86 % C, 3 % H and 11 % O. Bio-oil is 25 % water, and
+   its dry part has 55 % C, 7 % H, 37 % O and up to 1 % N.
+3. The gas gets the elements that are left. If they hold less than one oxygen atom per carbon atom, the bio-oil is made
+   richer in carbon and poorer in oxygen until they do. A dry bio-oil with more than 65 % C gives a warning.
+4. The gas and the moisture of the biomass are brought to equilibrium at the pyrolysis temperature.
+
+The three streams add up to the dry feed and its moisture. `run()` throws an exception when the yields do not fit the
+composition or the ash of the biomass, or when the equilibrium does not converge.
+
+**Limits**
+
+- Real pyrolysis gas is not at equilibrium, and tar and light olefins are not included. Use measured yields and gas data
+  for design.
+- The gas heating value is per Nm3 of wet gas, so it falls with the moisture of the biomass.
+- The bio-oil stream is water and n-pentane, and the char stream is methane. They have the mass of the product, but not
+  its composition or its volume.
+- The energy yield does not include the heat supplied to the reactor. It can be slightly above 1 at very high
+  temperature.
 
 ### BiogasUpgrader
 
@@ -1453,14 +1540,34 @@ Biomass gasification + syngas cooling + Fischer-Tropsch synthesis + product sepa
 
 ```java
 GasificationSynthesisModule module = new GasificationSynthesisModule("GTL");
-BiomassCharacterization wood = new BiomassCharacterization("wood_chips");
-// configure biomass...
-wood.calculate();
+BiomassCharacterization wood = BiomassCharacterization.library("wood_chips");
 module.setBiomass(wood, 5000.0);
-module.setGasificationTemperatureC(850.0);
+module.setGasifierTemperatureC(850.0);
 module.setFtReactorTemperatureC(220.0);
+module.setFtConversion(0.5);   // requested CO conversion
+module.setFtAlpha(0.90);       // chain growth probability
 module.run();
+
+double liquid = module.getFtLiquidFlowKgPerHr();      // C5+ products
+double conversion = module.getActualFtConversion();   // below 0.5 if hydrogen ran out
 ```
+
+**Synthesis model.** Paraffins and water are made with n CO + (2n+1) H2 → CnH2n+2 + n H2O. The chain growth
+probability `ftAlpha` sets the products with the Anderson-Schulz-Flory distribution: chains with n carbon atoms get the
+share n (1 − α)² αⁿ⁻¹ of the reacted carbon. C1 to C19 are separate components, and all heavier products are lumped as
+`nC30`.
+
+**Outlets.** The FT liquid holds the products with five or more carbon atoms (C5+), as with an ideal product recovery.
+The tail gas holds everything else: unreacted hydrogen and CO, the nitrogen, CO2, H2S and water of the syngas, the C1 to
+C4 products and the water made by the synthesis. The two outlets together have the mass of the syngas. The module stops
+with an error if they differ by more than 1 %. Both streams are at the reactor temperature and pressure. A real
+separator at reactor temperature gives less liquid, because naphtha and diesel are mostly vapour there. To size a
+separator train, mix the two streams, cool the mixture and flash it.
+
+**Results.** `ftConversion` is the CO conversion that the run used, and `ftConversionRequested` the one that was asked
+for. When the hydrogen runs out first, `ftHydrogenLimited` is true and the conversion is lower. Wax needs about 2 mol
+hydrogen per mol CO and methane needs 3, so syngas from air gasification (H2/CO about 1.2) reaches at most about 55 %
+without a water-gas shift step. The module has no shift step.
 
 ### WasteToEnergyCHPModule
 
@@ -1479,3 +1586,18 @@ double powerKW = module.getElectricalPowerKW();
 double heatKW = module.getHeatOutputKW();
 double co2 = module.getCO2EmissionsKgPerHr();
 ```
+
+The module takes the mass flow from the feed stream and counts 25 % of it as solids. Results for food waste with the
+default settings (37 °C, electrical efficiency 0.38, thermal efficiency 0.45, 8000 hours per year):
+
+| Result | 1 t/h wet waste | 10 t/h wet waste |
+|--------|-----------------|------------------|
+| Methane | 82.8 Nm³/h | 828 Nm³/h |
+| Electricity | 314 kW | 3,137 kW |
+| Heat | 371 kW | 3,715 kW |
+| CO₂ with the exhaust | 271 kg/h | 2,710 kg/h |
+| Electricity per year | 2,510 MWh | 25,095 MWh |
+
+The CO₂ is the sum of the CO₂ from burned methane and the CO₂ that was already in the biogas. All of it is biogenic, so
+do not add it to fossil emissions. The exhaust stream holds the products of burning with exactly enough air. Excess air
+and the water vapour in the biogas are not included.

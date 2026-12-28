@@ -1,7 +1,7 @@
 ---
 name: neqsim-subsea-and-wells
 description: "Subsea systems, DNV-RP-F109 on-bottom stability, DNV-RP-F105 free span, DNV-RP-F101 corroded pipe, well design, SURF cost and tieback analysis with NeqSim. USE WHEN: designing subsea fields, screening pipeline/cable/umbilical stability or metal loss, sizing flowlines and umbilicals, estimating well cost, casing design, comparing tiebacks, or configuring trees, manifolds, boosters and risers."
-last_verified: "2026-12-09"
+last_verified: "2026-12-27"
 ---
 
 # NeqSim Subsea & Wells Skill
@@ -63,6 +63,18 @@ Reservoir → Wells → Subsea Trees → Jumpers → Manifold → Flowlines → 
 | PLEM | `PLEM` | `process.equipment.subsea` |
 | Floating production | `FloatingSubstructure` | `process.equipment.subsea` |
 | Mooring | `MooringSystem` | `process.equipment.subsea` |
+
+`SubseaBooster` runs a NeqSim `Compressor` or `Pump`. The pressure setting given last decides the discharge pressure
+(`setOutletPressure`, `setPressureRatio` or `setDifferentialPressure`), and `getPower("MW")` is the shaft power. NeqSim
+3.32.0 and older ignore the ratio and the differential pressure and give a wrong power: use `Compressor` or `Pump` there.
+
+`MooringSystem` is a check of lines at rest, without waves, vessel motion, current on the line or stretch. For chain and
+wire rope it calculates the tension from the horizontal force and the weight of the hanging line. Set
+`setPretensionHorizontalForce` to get the offset; without it the offset is an upper limit. For polyester and
+chain-polyester-chain, `setDesignVerticalForce` is an input: check `isVerticalForceSufficient()`. Stiffness and offset are
+`NaN` for these. NeqSim 3.32.0 and older leave out the line weight, so the safety factor is too high (5.87 in place of
+2.73 in 1,000 m of water): use `T = H + w h` there, and do not use the stiffness and the offset. See
+`docs/process/equipment/subsea_equipment.md`.
 
 ---
 
@@ -242,37 +254,29 @@ rates are Java screening assumptions; `SubseaLaborRates.csv` and
 ### Usage
 
 ```java
-TiebackAnalyzer analyzer = new TiebackAnalyzer();
+FieldConcept discovery = FieldConcept.builder("Satellite")
+    .reservoir(ReservoirInput.richGas().resourceEstimate(30.0, "GSm3").recoveryFactor(0.70).build())
+    .wells(WellsInput.builder().producerCount(4).ratePerWell(1.5, "MSm3/d").tubeheadPressure(180.0).build())
+    .infrastructure(InfrastructureInput.subseaTieback().waterDepth(350.0).build()).build();
 
-// Define host
-HostFacility host = new HostFacility("Platform Alpha");
-host.setAvailableCapacity(30000.0);   // boe/d spare capacity
-host.setProcessingPressure(70.0);     // bara
-host.setLocation(61.5, 2.5);         // lat, lon
+List<HostFacility> hosts = Arrays.asList(
+    HostFacility.builder("Platform A").location(61.18, 3.0).waterDepth(300.0).spareGasCapacity(10.0)
+        .minTieInPressure(60.0).build(),
+    HostFacility.builder("Platform B").location(61.81, 3.0).waterDepth(300.0).spareGasCapacity(10.0)
+        .minTieInPressure(60.0).build());
 
-// Define options
-TiebackOption opt1 = new TiebackOption("Direct Tieback");
-opt1.setFlowlineLength(15.0);
-opt1.setFlowlineDiameter(10.0);
-opt1.setWaterDepth(350.0);
-opt1.setInsulationType("wet_insulation");
-
-TiebackOption opt2 = new TiebackOption("Boosted Tieback");
-opt2.setFlowlineLength(30.0);
-opt2.setFlowlineDiameter(12.0);
-opt2.setWaterDepth(450.0);
-opt2.setHasBooster(true);
-opt2.setBoosterType("multiphase_pump");
-
-analyzer.setHost(host);
-analyzer.addOption(opt1);
-analyzer.addOption(opt2);
-analyzer.setFluid(reservoirFluid);
-
-TiebackReport report = analyzer.analyze();
-// report contains: pressure drop, arrival temperature, hydrate margin,
-// SURF cost, NPV ranking, flow assurance verdict per option
+TiebackReport report = new TiebackAnalyzer().analyze(discovery, hosts, 61.0, 3.0);
+TiebackOption best = report.getBestFeasibleOption();
+String table = report.getSummary();
 ```
+
+- Give the rate per well in `Sm3/d` or `MSm3/d` for gas, and in `bbl/d` or `Sm3/d` for oil. Other units give an error.
+- With more than one host, each host gets the distance from its own coordinates. The tie-back length in the concept is
+  used for a single host, or when a location is missing. `getDistanceBasis()` tells which one was used.
+- Production stops at the resource estimate times the recovery factor. `getProductionBasis()` tells whether the wells or
+  the volume limit it.
+- `Hydraulics` is `CHECK` when the arrival conditions did not pass. Such a host is still ranked by value, so read the
+  reason in the summary before you recommend it.
 
 ---
 
@@ -512,10 +516,10 @@ supported edition, environmental transformations, generalized tables, soils, or 
 
 ### CRITICAL: the fluid must carry water
 
-A fluid with no water cannot form hydrates, so `SurfCooldownAnalyzer` reports
-`NO_HYDRATE_RISK` with an **unbounded** no-touch time. Correct for a deliberately
-dry gas — and identical to what a **wet** line gives when its fluid file has no
-water component. The verdict cannot separate the two, so check explicitly:
+Without water no hydrate temperature can be calculated, so `SurfCooldownAnalyzer`
+reports `NOT_EVALUATED`, a no-touch time of NaN, and the reason in
+`getVerdictReason()`. It cannot tell a deliberately dry gas from a **wet** line whose
+fluid file has no water component. A design workflow should stop on it:
 
 ```java
 analyzer.isWaterPresent();        // false for a dry gas AND for the wrong file
@@ -579,7 +583,7 @@ analyzer.setOverallUValue(2.5);             // W/m²·K  (skip for layer calc)
 
 analyzer.calculate();
 double noTouch = analyzer.getNoTouchTimeHours();
-String verdict = analyzer.getVerdict();     // OK / MARGINAL / CRITICAL / NO_HYDRATE_RISK
+String verdict = analyzer.getVerdict();     // OK / MARGINAL / CRITICAL / NO_HYDRATE_RISK / NOT_EVALUATED
 double hydrateTeqC = analyzer.getHydrateEquilibriumTemperatureK() - 273.15;
 double tau = analyzer.getTimeConstantHours();
 String json = analyzer.toJson();
@@ -589,7 +593,9 @@ String json = analyzer.toJson();
 - Clones the fluid, runs `TPflash` + `initProperties`, and reads `getDensity("kg/m3")`
   and `getCp("J/kgK")` for the lumped thermal mass.
 - Computes the hydrate equilibrium temperature via `hydrateFormationTemperature()`.
-  If the fluid has no free water (no hydrate risk), the verdict is `NO_HYDRATE_RISK`.
+  Without water, or when this calculation fails, the verdict is `NOT_EVALUATED`.
+- `NO_HYDRATE_RISK` needs the full hydrate margin at the seabed temperature. When the line
+  cools into the margin but not to the hydrate temperature, the verdict is `MARGINAL`.
 - Delegates the transient to `PipelineCooldownCalculator` (exponential lumped
   cooldown, layer or direct U-value). No-touch time is the time to reach
   `hydrateTeq + margin`.
@@ -700,10 +706,10 @@ Use this when a gas/condensate well + flowline + compressor model must give a pr
 
 - **Tubing correlation:** for lean gas with traces of condensate/water use `TubingPerformance` with `CorrelationType.GRAY`.
   `PipeBeggsAndBrills` over-predicts the vertical pressure drop 2x in the same case (liquid holdup of a 3 % mass-fraction heavy tail at 4 m/s);
-  `HAGEDORN_BROWN`, `HASAN_KABIR`, `DUNS_ROS` threw NaN-Z / absurd results with a 26-component PR78 fluid. Check each correlation on one point first.
+  `HAGEDORN_BROWN`, `HASAN_KABIR` and `DUNS_ROS` gave absurd results with a 26-component PR78 fluid while they read phases by number. They now read them by type. Check each correlation on one point first.
 - **One inclination per instance (single-section mode):** `TubingPerformance` (pipeline package) takes one length/diameter/inclination unless a survey is set. For a deviated well call
   `setSurvey(md, tvd, innerDiameter)` (wellhead first, one ID per interval); it integrates section by section and `calculateInletPressureForOutlet(fluid, whp, tol)` gives the BHP for a wellhead pressure.
-  Chained instances (inclination from `asin(dTVD/dMD)`, outlet pressure carried forward) agree with the survey within 0.05 bar. Gray and Beggs-Brill now read gas and liquid by phase type, so a trace of water no longer jumps the pressure drop.
+  Chained instances (inclination from `asin(dTVD/dMD)`, outlet pressure carried forward) agree with the survey within 0.05 bar. All correlations read gas and liquid by phase type, so a trace of water no longer jumps the pressure drop.
 - **VFP tables from this chain:** see `neqsim-vfp-lift-curves` (builder, axes, rate cap, validation).
 - **Calibrate roughness, nothing else, on gauge rows:** 173 TWGP downhole-gauge rows gave roughness 1.2e-5 m, wellhead-pressure bias 0.0 bar, RMSE 0.4 bar.
   Reuse the same roughness for wells without gauges and flag it.
@@ -712,7 +718,7 @@ Use this when a gas/condensate well + flowline + compressor model must give a pr
 - **IPR identifiability:** with no BHP data the Forchheimer `a` and a reservoir-pressure offset are confounded (recent years fit `a` to its lower bound with delta -4 bar).
   Constrain b >= 0, fit (a, b, delta) on the last 5-8 years, hold out the last 2-3, and anchor the per-well multipliers to the latest snapshot so the model reproduces today exactly.
   Parameterise tank uncertainty by the *remaining* volume (pressure at the start state fixed), otherwise a GIIP change moves today's pressure by 10 bar.
-- **`SimpleReservoir` stops producing below 50 bar by default:** call `setLowPressureLimit(1.0, "bara")` for depleted gas tanks (a warning is logged once and `isLowPressureLimitReached()` reports it). It is exact p/z with the NeqSim Z (0.004 bar vs a table tank over 3 years).
+- **`SimpleReservoir` stops producing below 50 bar by default:** call `setLowPressureLimit(1.0, "bara")` for depleted gas tanks (a warning is logged once and `isLowPressureLimitReached()` reports it). It is exact p/z with the NeqSim Z (0.004 bar vs a table tank over 3 years). In MCP `runReservoir`, set `lowPressureLimit_bara` and check `productionStopped_years`; servers up to 3.32.0 stop without a message. Give the size as `gasInPlace_GSm3` or `oilInPlace_MSm3` (15 °C and 1.01325 bara); `gasVolume_m3` and the old `gasVolume_Sm3` are both m3 in the reservoir. Servers without `gasInPlace_GSm3` in `getSchema` take only the reservoir volume, so compare the first `gasInPlace_GSm3` in the reply with the field.
 - **Compressor feasibility:** a charted `Compressor` with `setSolveSpeed(true)` throws when the duty is unreachable; treat the exception as "infeasible" in a capacity bisection,
   and retry once with a tiny flow or temperature perturbation because the trace-water TPflash repair can fail on a perfectly valid point.
 
@@ -746,7 +752,7 @@ Use this when a gas/condensate well + flowline + compressor model must give a pr
 | Wrong water depth for cost curve | Non-physical costs | Verify depth matches field data |
 | Ignoring slugging in riser | Separator flooding, trips | Include slug catcher sizing, check riser stability |
 | No pipeline end expansion | Structural failure | Account for thermal expansion, expansion loops |
-| Cooldown run on a dry E300 fluid | `NO_HYDRATE_RISK` and unbounded no-touch time — indistinguishable from a genuinely dry gas | `EclipseFluidReadWrite.read(file, true)`; check `isWaterPresent()`; `setRequireWater(true)` in design |
+| Cooldown run on a dry E300 fluid | `NOT_EVALUATED` and a no-touch time of NaN | `EclipseFluidReadWrite.read(file, true)`; check `isWaterPresent()`; `setRequireWater(true)` in design |
 | `setMixingRule` after `EclipseFluidReadWrite.read` | Silently wipes the file BIC block and the regressed kij | Never call it after `read`; `read` installs the mixing rule already |
 | Beggs & Brill on a wet-gas tie-back | Pressure drop over-predicted; concept looks infeasible | Use `TwoFluidPipe`; assert `getSteadyStateIterationsUsed() > 1` |
 | Sizing the flowline on inlet density | Under-sized line — velocity peaks where the mixture is least dense | Evaluate API RP 14E at the arrival condition |

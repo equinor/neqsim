@@ -316,6 +316,45 @@ temperature points. The NASA7 and Joback coefficients are direct conversions.
 The fit intervals apply to each polynomial individually. NeqSim evaluates the
 stored coefficients without enforcing these limits.
 
+#### Components that had no heat capacity (NeqSim-Colab issue 843)
+
+**Five zeros mean "no data".** Only the residual part of the equation of state is then left, and all duties with the
+component are too low. Up to 3.32.0, 38 neutral rows had zeros, among them MDEA, MEA, DEA, piperazine, COS and SF6, and
+3-methylpentane (`3-m-C5`) had coefficients in calories. Heating 100 t/h of water with 50 weight % MDEA from 50 to
+110 °C with CPA gave 4,461 kW, and now gives 5,769 kW.
+
+| Components | Source | Range of the source (K) | Largest error of the fit |
+|---|---|---|---:|
+| COS, H2O2 | NIST-JANAF tables | COS 150-1500, H2O2 200-1500 | 2.6 % |
+| SF6 | NIST-JANAF tables | 200-2000 | 3.1 % |
+| `3-m-C5`, `3-M-C6`, `3-E-C6`, `11-DM-cy-C5`, `234-TM-C5`, `3-M-C8`, `2.2-DM-C7`, `2.6-DM-C7`, `o-E-toluene`, `nC5-Benzene` to `nC10-Benzene`, `nC10-cy-C5`, `nC12-cy-C5`, `nC14-cy-C5` | TRC tables (Frenkel et al., 1994) | 200-1500 (`11-DM-cy-C5` from 298) | 3.3 % |
+| `nC17-cy-C5` | `nC14-cy-C5` plus three CH2 groups, from the difference between `nC14-cy-C5` and `nC12-cy-C5` | - | estimate |
+| MEA, DEA | Ideal gas part of the REFPROP equations of state. Joback, scaled to meet them, above 674 K (MEA) and 739 K (DEA) | 284 and 302 to 1500 | 1.5 % |
+| MDEA, `Piperazine`, `i-p-cy-C5`, `1.cis-2.trans-4-TMcyC5`, `1.1.3-TM-cy-C6`, `1.2.3-TMcyC6`, `cy-C9`, `2-E-p-xylene`, `3-M-4.4-DE-heptane` | Joback group contribution | - | **estimate** |
+| `methanolPVTsim`, `ethanolPVTsim`, `propanePVTsim`, `nbutanePVTsim`, `MEGPVTsim18`, `MEGPVTsim19` | Same values as the component they copy | - | - |
+
+The tables were read with the Python packages `chemicals` 1.5.2 and `thermo`. Joback is 3 to 7 % low at 25 °C for
+cyclooctane and cycloheptane, so expect a similar error for `cy-C9`.
+
+The ions of the four amines have the coefficients of the amine itself. An ion has no ideal gas, but the reaction then
+keeps the same heat at all temperatures. With zero for the ion only, each mole of MDEA that takes up a proton at 110 °C
+would lose 19 kJ of sensible heat. The other ions and the salts still have zeros.
+
+The solid acid `NH2SO3H` has no value. `ProcessValidator` and the MCP tools `runFlash` and `runProcess` give a warning
+(`MISSING_HEAT_CAPACITY`) for a neutral component without heat capacity. `IdealGasHeatCapacityDataTest` stops new
+rows with five zeros. Calculated liquid heat capacity at 40 °C and 5 bara, in kJ/(kg K):
+
+| Liquid | Model | Up to 3.32.0 | Now | Measured |
+|---|---|---:|---:|---:|
+| MDEA | CPA | 0.88 | 2.31 | 2.34 |
+| MEA | CPA | 1.74 | 3.18 | 2.77 |
+| DEA | SRK | 0.80 | 2.51 | 2.51 |
+| Water/MDEA/piperazine 0.90/0.08/0.02 (mole), 30 °C | CPA | 2.77 | 3.32 | 3.46 |
+
+The measured values are from Mundhwa and Henni (2007, MDEA), Zábranský et al. (MEA and DEA, as given by the
+package `thermo`) and [NIST ThermoML](https://trc.nist.gov/ThermoML/10.1016/j.jct.2009.07.005.html) (the blend).
+Pure MEA is 15 % too high with CPA, because the residual part from its CPA parameters is too large.
+
 #### Repaired water Cp placeholders (issue #4049)
 
 The 130 non-water hydrocarbon rows in `COMP.csv` that previously contained
@@ -376,14 +415,60 @@ the neutral-component synchronization.
 
 | Column | Description | Unit | Model Usage |
 |--------|-------------|------|-------------|
-| `DIPOLEMOMENT` | Dipole moment | Debye | Polar corrections |
-| `VISCFACT` | Viscosity correction factor | - | Corresponding states |
+| `DIPOLEMOMENT` | Dipole moment | Debye | Polar term in the Chung and friction theory methods |
+| `VISCFACT` | Viscosity correction factor (Chung association factor, 0.076 for water) | - | Hydrogen bonding term in the same methods |
 | `LIQVISCMODEL` | Liquid viscosity model type | - | Model selection (1-4) |
 | `LIQVISC1-4` | Liquid viscosity parameters | - | Model 2 uses $A+B/T$ and model 3 uses $A+B/T+CT+DT^2$ for the natural log of viscosity in mPa·s, with $T$ in kelvin |
 | `LIQUIDCONDUCTIVITY1-3` | Liquid thermal conductivity | - | $k = A + BT + CT^2$ |
 | `PARACHOR` | Parachor | - | Surface tension: $\sigma^{1/4} = P[\rho_L - \rho_V]$ |
 | `PARACHOR_CPA` | Parachor for CPA model | - | CPA surface tension |
+
+The conventional `PARACHOR` unit used by the Macleod–Sugden implementation is
+`(mN/m)^(1/4)·cm³/mol` with molar densities in mol/cm³. The API returns N/m.
+For the eight compounds below, the table values are rounded effective
+parachors calculated as `(1000 σ)^(1/4) / (10⁻⁶ (ρL − ρV))`, with reference
+surface tension σ in N/m and saturated molar densities in mol/m³ at
+`T = 0.70 Tc` from CoolProp 8.1.0 (revision `4e19537788421`).
+The surface-tension correlations are from Mulero, Cachadiña and Parra (2012),
+[doi:10.1063/1.4768782](https://doi.org/10.1063/1.4768782).
+The regression checks the SRK result at a separate point, `T = 0.75 Tc`.
+
+| Database name | Reference fluid | Parachor |
+|---|---|---:|
+| hydrogen | Hydrogen | 34.07 |
+| argon | Argon | 54.07 |
+| oxygen | Oxygen | 53.66 |
+| CO | CarbonMonoxide | 62.84 |
+| ethylene | Ethylene | 100.22 |
+| propene | Propylene | 140.43 |
+| 1-butene | 1-Butene | 179.78 |
+| toluene | Toluene | 243.15 |
+
+These are single-temperature pure-fluid estimates. The density model affects
+predicted surface tension, especially near the critical point. Mixture
+accuracy, other component rows, and the separate CPA column require their
+own qualification.
 | `criticalViscosity` | Critical viscosity | Pa·s | Transport correlations |
+
+**Zero in `DIPOLEMOMENT` means "not polar" or "no value known".** The polar term is
+$0.059\,\mu_r^4$ with $\mu_r = 131.3\,\mu / \sqrt{V_c T_c}$. For hydrocarbons with six or more carbon atoms it is
+below 0.3 % of the viscosity for a dipole moment up to 0.8 debye, so zero is safe for them. For a
+small molecule with a low critical temperature the term is large: with the 1.8 debye of water,
+helium got a thermal conductivity 1,100 times too high.
+
+Never copy these two values from another component. Up to 3.32.0, 161 rows held the dipole
+moment of water: helium, neon, para- and ortho-hydrogen, and hydrocarbons. They are now zero,
+except m-xylene (0.30), o-xylene (0.63) and 2-ethyltoluene (0.56), which use the values that the extended
+database has for them. `TransportParameterDatabaseTest` stops such copies. In the extended database, rows
+that hold both values of water are read as zero. Hydrogen and 74 other rows of non-associating
+components still have `VISCFACT` 0.076, which adds up to 8 % to these two methods.
+
+| Component | Column | Up to 3.32.0 | Now | Source |
+|---|---|---:|---:|---|
+| Helium | `CRITVOL` | 65.0 | 57.5 | CoolProp |
+| Neon | `CRITVOL` | 25.0 | 41.5 | CoolProp |
+| Neon | `ACSFACT` | -0.376 | -0.0355 | CoolProp. SRK gave 3.3 bara at the normal boiling point, now 1.0 bara |
+| Neon | `CPA` | 0 | 20.786 | 2.5 R for a monatomic gas. With zero, heating neon gas had no effect on the ideal-gas enthalpy |
 
 ### Equation of State Parameters
 
@@ -422,12 +507,38 @@ Parameters for Cubic-Plus-Association (CPA) and PC-SAFT models.
 | `associationenergy` | Association energy (ε^AB) | J/mol | CPA association term |
 | `associationboundingvolume_SRK` | Association volume (β) for SRK-CPA | - | SRK-CPA |
 | `associationboundingvolume_PR` | Association volume (β) for PR-CPA | - | PR-CPA |
-| `aCPA_SRK` | CPA a parameter (SRK base) | Pa·m⁶/mol² | SRK-CPA |
-| `bCPA_SRK` | CPA b parameter (SRK base) | m³/mol | SRK-CPA |
+| `aCPA_SRK` | CPA a parameter (SRK base) | 10⁻⁵ Pa·m⁶/mol² | SRK-CPA |
+| `bCPA_SRK` | CPA b parameter (SRK base) | 10⁻⁵ m³/mol | SRK-CPA |
 | `mCPA_SRK` | CPA m parameter (SRK base) | - | SRK-CPA |
-| `aCPA_PR` | CPA a parameter (PR base) | Pa·m⁶/mol² | PR-CPA |
-| `bCPA_PR` | CPA b parameter (PR base) | m³/mol | PR-CPA |
+| `aCPA_PR` | CPA a parameter (PR base) | 10⁻⁵ Pa·m⁶/mol² | PR-CPA |
+| `bCPA_PR` | CPA b parameter (PR base) | 10⁻⁵ m³/mol | PR-CPA |
 | `mCPA_PR` | CPA m parameter (PR base) | - | PR-CPA |
+
+**Zero means "use the ordinary cubic parameters".** When `aCPA_SRK` is zero, SRK-CPA
+calculates a, b and m from the critical temperature, critical pressure and acentric factor,
+as SRK does. PR-CPA does the same with `aCPA_PR`. This is right for a component that does
+not form hydrogen bonds, and it is what methane, CO2 and nC20 use. Set `associationsites`
+to zero too, or give the sites a scheme from the list below: sites without a scheme stop
+the calculation.
+
+Never copy CPA values from another component. Up to 3.32.0, 178 rows held the values of
+water, propylbenzene, H2S, formic acid or acetic acid. The vapour pressure was from 14 times
+too low to 720 times too high. `CpaParameterDatabaseTest` now stops such copies. In the
+extended database, rows with the values of water are read as zero.
+
+| Components | CPA parameters in the database |
+|------------|--------------------------------|
+| Water, methanol, ethanol, 1-propanol, i-propanol, MEG, DEG, TEG, PG, glycerol | Own values with association sites |
+| H2S, benzene, toluene, m- and p-xylene | Own values, with sites for solvation in water |
+| Propane to nC13 with i-butane, c-hexane, ethylbenzene, propylbenzene | Own values without sites |
+| Ammonia | The row is a copy of methanol. `ComponentSrkCPAs` replaces it with a published set; PR-CPA does not |
+| Acetone, MEA | Not reliable. The liquid density of acetone is about 80 % too high, and the vapour pressure of MEA is 8 times too low |
+| DEA | Stops with an error, because the row has sites without a scheme |
+| Acetic and formic acid | Zero. The boiling point is right, but hydrogen bonding is left out: the liquid density is 30 to 55 % too low, and too much acid goes to a gas above water |
+| HCN, CS2, SO3, NO, N2O3, N2O5, HNO2, N2H4, NH2OH, CH2O, `C2H4O`, `C2H4`, S, NH4NO3, NH4HSO4 | Not reliable with any equation of state. The rows also have the critical temperature of acetic acid. Use `ethylene` in place of `C2H4` |
+
+In PR-CPA, the alcohols, acetone and ammonia share one set of values, and MEG and PG
+another. Use SRK-CPA for these components.
 
 #### PC-SAFT Parameters
 
@@ -437,7 +548,47 @@ Parameters for Cubic-Plus-Association (CPA) and PC-SAFT models.
 | `sigmaSAFT` | Segment diameter | Å | Hard-sphere term |
 | `epsikSAFT` | Segment energy | K | ε/k_B |
 | `associationboundingvolume_PCSAFT` | Association volume | - | PC-SAFT association |
-| `associationenergy_PCSAFT` | Association energy | K | PC-SAFT association |
+| `associationenergy_PCSAFT` | Association energy | J/mol | PC-SAFT association (`SystemPCSAFTa`) |
+
+Zero in `mSAFT`, `sigmaSAFT` and `epsikSAFT` means that the database has no PC-SAFT
+parameters for the component. `SystemPCSAFT`, `SystemPCSAFTa` and `SystemSAFTVRMie`
+(which uses these columns when it has no values of its own) then stop with an
+`IllegalStateException` that names the component, also when it is only a small part of
+a mixture. A component with zero moles is allowed. About 85 components have
+parameters: n-alkanes to nC24 except nC21, common branched alkanes, naphthenes,
+olefins and aromatics, light gases, CO2, water, alcohols, glycols and amines. Most
+hydrocarbon and gas values are from Gross and Sadowski (2001). Components that exist
+only in the extended database have none.
+
+**Hydrogen bonding in PC-SAFT.** `associationsites` and `associationscheme` are shared with CPA. For water, CPA uses four
+sites (4C), but the PC-SAFT parameters are made for two (2B), so `SystemPCSAFTa` uses two. The table shows the sets and the
+vapour pressure they give:
+
+| Component | Sites | Source of the association parameters | Calculated / measured vapour pressure |
+|-----------|-------|--------------------------------------|---------------------------------------|
+| Water | 2B | Gross and Sadowski (2002) | 1.04 at 300 K, and 1.00 to 1.01 from 350 to 453 K |
+| Methanol | 2B | Gross and Sadowski (2002) | 0.97 at the normal boiling point |
+| Ethanol | 2B | Gross and Sadowski (2002) | 0.99 at the normal boiling point |
+| 1-propanol, `i-propanol` | 2B | Gross and Sadowski (2002) | 1.00 at the normal boiling points |
+| Ammonia, MEG, TEG | 2B, 4C, 4C | not documented | 0.10 for ammonia at 300 K, 0.18 for MEG at 470 K. Do not use |
+
+The liquid density of water is 8 % too low with this set (922 against 997 kg/m³ at 25 °C). That is a known weakness of it. Use CPA when the density
+of water matters.
+
+To use another component, set published values in every phase before the first
+calculation. Give the diameter in metres:
+
+```java
+for (int i = 0; i < fluid.getMaxNumberOfPhases(); i++) {
+  fluid.getPhase(i).getComponent("cumene").setmSAFTi(3.25816);
+  fluid.getPhase(i).getComponent("cumene").setSigmaSAFTi(3.88643e-10);
+  fluid.getPhase(i).getComponent("cumene").setEpsikSAFT(287.706);
+}
+```
+
+These values for cumene are from Esper et al. (2023), *Ind. Eng. Chem. Res.* 62,
+15300. `PcSaftParameterDatabaseTest` runs this case and gets a liquid density within
+3 % of 858 kg/m³ at 25 °C.
 
 **Association schemes:**
 | Scheme | Sites | Example Molecules |
@@ -673,6 +824,13 @@ calculations. Gas and compressed-fluid permittivity depend on density, and
 experimental gas solubility in brine requires separate validation.
 [NeqSim issue #4334](https://github.com/equinor/neqsim/issues/4334)
 
+TBP and plus fractions have no database value. `getDielectricConstant` estimates
+theirs from the normal liquid density $\rho$ in g/cm³ with the Lorentz-Lorenz form
+$(\varepsilon-1)/(\varepsilon+2) = 0.335\,\rho$, without temperature dependence. This
+gives 1.97 at 0.73 g/cm³ and 2.36 at 0.93 g/cm³, and is within 4 % of the squared
+refractive index for n-hexane, n-decane, cyclohexane and toluene. Polar heavy ends
+such as asphaltenes have higher values that the estimate does not cover.
+
 ### Henry's Law Parameters
 
 | Column | Description | Unit |
@@ -745,7 +903,8 @@ Complete parameter list with units and typical values:
 | `SystemPrEos` | TC, PC, ACSFACT, MCPR1-3 |
 | `SystemSrkCPA` | aCPA_SRK, bCPA_SRK, mCPA_SRK, associationsites, associationenergy, associationboundingvolume_SRK |
 | `SystemPrCPA` | aCPA_PR, bCPA_PR, mCPA_PR, associationboundingvolume_PR |
-| `SystemPCSAFT` | mSAFT, sigmaSAFT, epsikSAFT, associationboundingvolume_PCSAFT |
+| `SystemPCSAFT` | mSAFT, sigmaSAFT, epsikSAFT |
+| `SystemPCSAFTa` | mSAFT, sigmaSAFT, epsikSAFT, associationsites (2 for water), associationboundingvolume_PCSAFT, associationenergy_PCSAFT |
 | `SystemGERG2008Eos` | Uses internal GERG parameters, but TC/PC for initialization |
 | `SystemUNIFAC` | TC, PC (for vapor), UNIFAC groups from UNIFACcomp table |
 

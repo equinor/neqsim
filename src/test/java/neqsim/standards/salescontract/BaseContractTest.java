@@ -1,8 +1,11 @@
 package neqsim.standards.salescontract;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import java.util.Arrays;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import neqsim.standards.gasquality.Standard_ISO6976;
 import neqsim.thermo.system.SystemGERGwaterEos;
 import neqsim.thermo.system.SystemInterface;
 
@@ -42,5 +45,22 @@ class BaseContractTest extends neqsim.NeqSimTest {
     ContractInterface standard = new BaseContract(testSystem, "central", "Brazil");
     standard.runCheck();
     assertEquals(2.18817727816606, Double.parseDouble(standard.getResultTable()[1][1]), 1e-6);
+  }
+
+  /** The bundled GCV row declares 15 C metering and 0 C combustion. */
+  @Test
+  void testDeclaredGcvReferenceConditions() {
+    BaseContract contract = new BaseContract(testSystem.clone(), "central", "Brazil");
+    contract.runCheck();
+    String[] row = Arrays.stream(contract.getResultTable()).filter(r -> "GCV".equals(r[0])).findFirst().orElse(null);
+    assertNotNull(row);
+    Standard_ISO6976 reference = new Standard_ISO6976(testSystem.clone());
+    reference.setVolRefT(15.0);
+    reference.setEnergyRefT(0.0);
+    reference.calculate();
+    assertEquals("kJ/Sm^3", row[6]);
+    assertEquals(15.0, Double.parseDouble(row[8]), 0.0);
+    assertEquals(0.0, Double.parseDouble(row[9]), 0.0);
+    assertEquals(reference.getValue("SuperiorCalorificValue"), Double.parseDouble(row[1]), 1.0e-8);
   }
 }

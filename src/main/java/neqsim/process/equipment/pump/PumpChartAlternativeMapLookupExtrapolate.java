@@ -264,11 +264,8 @@ public class PumpChartAlternativeMapLookupExtrapolate extends CompressorChartAlt
   /** {@inheritDoc} */
   @Override
   public double getCorrectedHead(double flow, double speed, double actualDensity) {
-    double chartHead = getHead(flow, speed);
-    if (referenceDensity > 0 && actualDensity > 0) {
-      return chartHead * (referenceDensity / actualDensity);
-    }
-    return chartHead;
+    // Head in metres or kJ/kg is independent of density; pressure rise and power are not.
+    return getHead(flow, speed);
   }
 
   /** {@inheritDoc} */
@@ -292,19 +289,18 @@ public class PumpChartAlternativeMapLookupExtrapolate extends CompressorChartAlt
     }
     double paramB = 26.6 * Math.pow(viscosity, 0.5) * Math.pow(hFt, 0.0625)
         / (Math.pow(qGpm, 0.375) * Math.pow(speed, 0.25));
+    // ANSI/HI 9.6.7 correction factors. At best efficiency the head factor equals the flow factor.
     if (paramB <= 1.0) {
       cQ = 1.0;
-      cH = 1.0;
       cEta = 1.0;
-    } else if (paramB <= 40.0) {
-      cQ = Math.max(0.6, 1.0 - 0.01 * Math.pow(paramB, 0.9));
-      cH = Math.max(0.7, 1.0 - 0.008 * paramB);
-      cEta = Math.max(0.4, 1.0 - 0.015 * Math.pow(paramB, 0.85));
     } else {
-      cQ = 0.6;
-      cH = 0.7;
-      cEta = 0.4;
+      cQ = Math.pow(2.71, -0.165 * Math.pow(Math.log10(paramB), 3.15));
+      cEta = Math.pow(paramB, -0.0547 * Math.pow(paramB, 0.69));
+      if (paramB >= 40.0) {
+        logger.warn("Viscosity parameter B={} is outside the range of the correlation (B below 40)", paramB);
+      }
     }
+    cH = cQ;
     lastViscosity = viscosity;
     useViscosityCorrection = true;
   }
@@ -320,11 +316,10 @@ public class PumpChartAlternativeMapLookupExtrapolate extends CompressorChartAlt
       }
       double waterFlow = flow / cQ;
       double waterHead = getHead(waterFlow, speed);
-      double corrHead = waterHead * cH;
-      if (referenceDensity > 0 && actualDensity > 0) {
-        return corrHead * (referenceDensity / actualDensity);
-      }
-      return corrHead;
+      // Away from best efficiency the head factor approaches 1 as the flow approaches zero.
+      double flowRatio = waterFlow / getBestEfficiencyFlowRate();
+      return waterHead
+          * (flowRatio >= 0.0 && Double.isFinite(flowRatio) ? 1.0 - (1.0 - cQ) * Math.pow(flowRatio, 0.75) : cH);
     }
     return getCorrectedHead(flow, speed, actualDensity);
   }

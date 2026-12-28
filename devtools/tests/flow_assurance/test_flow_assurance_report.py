@@ -93,6 +93,13 @@ def test_lean_injection_mass_balance_round_trip():
         fa_units.lean_injection_rate(100.0, 0.95, 0.90)
 
 
+def test_hammerschmidt_gives_kelvin():
+    # 1297 * 20 / (62.07 * 80); CPA gives 5.4 K for 20 wt% MEG in an invented natural gas at 100 bara.
+    # The constant for degrees Fahrenheit (2335) would give 9.4.
+    assert fa_units.hammerschmidt_depression_k(0.2) == pytest.approx(5.22, abs=0.01)
+    assert fa_units.hammerschmidt_depression_k(0.0) == 0.0
+
+
 def test_hammerschmidt_is_monotonic_and_bounded():
     assert (
         fa_units.hammerschmidt_depression_k(0.4)

@@ -38,6 +38,16 @@ final class ElectrolyteFlash {
   }
 
   /**
+   * Check the molecular salt names for which explicit ionic input is required.
+   *
+   * @param name component name
+   * @return whether the component is a molecular salt shorthand
+   */
+  static boolean isMolecularSalt(String name) {
+    return "NaCl".equalsIgnoreCase(name) || "KCl".equalsIgnoreCase(name) || "CaCl2".equalsIgnoreCase(name);
+  }
+
+  /**
    * Build the system for a TP or hydrate boundary calculation without adding reaction species.
    *
    * @param temperature absolute temperature in K
@@ -60,6 +70,10 @@ final class ElectrolyteFlash {
         throw new IllegalArgumentException("Invalid molar amount for " + entry.getKey());
       }
       if (amount > 0) {
+        if (isMolecularSalt(entry.getKey())) {
+          throw new IllegalArgumentException("ECPA requires explicit charge-balanced ions instead of " + entry.getKey()
+              + " (for NaCl, use equal amounts of Na+ and Cl-)");
+        }
         fluid.addComponent(entry.getKey(), amount);
       }
     }

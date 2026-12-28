@@ -1268,6 +1268,14 @@ split and viscosity after a corrected interfacial tension changed the film solut
 Thin films retain the annular closure. These local closure changes require validation for the specific fluid,
 inclination, and rate range; they do not qualify transient severe-slug loads.
 
+The friction of an intermittent section depends on the mixture Froude number
+$Fr = U_M/\sqrt{gD}$, where $U_M$ is mixture velocity (m/s). On lines of less than about 2 degrees
+the mixture friction correlation applies below $Fr = 2.3$, the slug unit from $Fr = 3.0$, and a
+linear mix between them. On steeper lines the slug unit applies at all rates where it has slugs.
+For a light oil and gas at 80 bara in flat pipes of 0.10 to 0.40 m, the pressure gradient is 4 to
+10 % below Beggs and Brill up to $Fr = 2.3$ and 22 to 27 % below it at higher rates.
+Use the higher of the two for line sizing.
+
 New slug-unit models reduce slip at high mixture Froude number (transition 2.5–4.5), weighted
 by the squared cosine of inclination, and include an automatic share of front-mixing loss only
 near horizontal. `setSlugHighFroudeSlipReductionEnabled(false)` restores the original velocity
@@ -1710,11 +1718,17 @@ phase state using a laminar constant-Nusselt or turbulent Dittus–Boelter corre
 the remaining resistance outside the wall. Gas, oil, and water contribute their absolute local
 mass throughputs separately, so oil/water counterflow cannot cancel into an apparently stagnant
 liquid. This remains an approximate mixture film model using representative thermal conductivity
-and heat capacity; it does not resolve phase-specific wetting or natural convection. At zero
-local throughput, the configured stagnant inner coefficient is used.
+and heat capacity; it does not resolve phase-specific wetting or natural convection. The
+configured stagnant inner coefficient is the lowest value of the film, also in laminar flow.
 
-The estimated film is used only when it exceeds twice the overall $U$. Otherwise, or when
-`setPhysicalWallFilmSplit(false)` is selected, the two bore-referenced resistances are equal:
+After a shut-in the insulation is the same as before, and the steel wall holds most of the heat of a gas line.
+At rest, all of the resistance $1/U$ is therefore placed outside the wall: $h_o = U D/D_o$, with the film inside it. Up to a mean velocity
+of 0.1 m/s the split changes gradually to the one above. This is for insulated lines, where the film is at least 2.5
+times $U$. Between 2.0 and 2.5 times the change is also gradual, and below that the split is always as for flow. A shut-in line with much insulation then cools as one
+body, with the time constant $C/(U \pi D)$, where $C$ is the heat capacity of the steel and the fluid per metre.
+
+The film is never set below twice the overall $U$. When the estimate is lower, or when
+`setPhysicalWallFilmSplit(false)` is selected, the two bore-referenced resistances of a flowing line are equal:
 $h_f = 2U$ and $h_o = 2U D/D_o$. Both splits preserve the same steady overall heat loss, but
 predict different wall temperatures and transient time scales. Choose the split and stagnant
 coefficient against the fluid, insulation, and shutdown conditions being studied. This option
@@ -1751,7 +1765,7 @@ starts at the steady conduction temperature for the selected split.
 TwoFluidPipe pipe = new TwoFluidPipe("subsea-export", inletStream);
 pipe.setLength(20000.0); // 20 km
 pipe.setDiameter(0.254); // 10 inch
-pipe.setWallThickness(0.015);
+pipe.setWallThickness(0.015); // before the layers, which read it once
 pipe.setSurfaceTemperature(4.0, "C"); // Cold seabed
 
 // Configure with 50mm PU foam + 40mm concrete
@@ -1764,7 +1778,7 @@ pipe.setStagnantInnerHeatTransferCoefficient(50.0);
 // Set hydrate formation temperature
 pipe.setHydrateFormationTemperature(20.0, "C");
 
-// Calculate cooldown time
+// Calculate cooldown time (30 hours for a gas at 60 °C and 100 bara)
 double cooldownHours = pipe.calculateHydrateCooldownTime();
 System.out.printf("Cooldown to hydrate: %.1f hours%n", cooldownHours);
 
@@ -1783,8 +1797,8 @@ System.out.println(pipe.getThermalSummary());
 - **Closed-flow inner HTC**: `setStagnantInnerHeatTransferCoefficient(...)` controls the zero-throughput fluid-to-wall
   film coefficient independently. The default is 50 W/(m²·K), a pragmatic gas-rich shutdown assumption; set a
   case-specific value for the fluid inventory and natural-convection regime being studied.
-- **Flowing inner HTC**: Cells with local face throughput use the model's laminar constant-Nusselt or turbulent
-  Dittus-Boelter correlation instead of the stagnant value.
+- **Flowing inner HTC**: Cells with local face throughput use the model's turbulent Dittus-Boelter correlation, or in
+  laminar flow the larger of the constant-Nusselt correlation and the stagnant value.
 - **Transient response**: Backward-Euler radial conduction with thermal mass in each layer. The pipe includes
   fluid thermal inertia in the same tridiagonal solve, so a thin coating or small fluid inventory does not impose
   an explicit fluid/wall stability restriction. Advective and other non-wall sources retain their existing treatment.
@@ -1795,8 +1809,23 @@ System.out.println(pipe.getThermalSummary());
   transient link; this does not change the legacy steady zero-coefficient API conventions.
 - **Elevation work**: The simple and multi-layer routes include the same gravitational potential-energy source.
   Choosing a radial wall model must not remove uphill cooling or downhill heating from transported mass.
-- **Cooldown time**: Lumped capacitance approximation for shutdown scenarios. `calculateCooldownTime(...)` and
-  `calculateHydrateCooldownTime()` start from the inlet stream temperature. After a run, use
+- **Cooldown time**: The simple model has one time constant: the heat capacity of the fluid and the steel wall, divided
+  by the overall U-value. The multi-layer model divides every layer into thin rings, starts with the steady temperature
+  profile, and solves the heat balance of the fluid and all rings until the fluid reaches the target. It counts the
+  heat in the fluid, steel, coating, insulation and concrete or soil, and the resistance of the inner film, all layers
+  and the outer film. The fluid has the density and heat capacity of the inlet stream. Heat of condensation and heat
+  flow along the pipe are not included. For a gas line with 0.254 m inside diameter, 15 mm steel, PU foam and 40 mm
+  concrete, the time from 60 to 20 °C with sea at 4 °C is:
+
+  | PU foam | Multi-layer model | Simple model with the same U-value |
+  |---------|-------------------|------------------------------------|
+  | none    | 1.2 h             | 1.1 h                              |
+  | 10 mm   | 7.3 h             | 7.7 h                              |
+  | 25 mm   | 16.3 h            | 16.7 h                             |
+  | 50 mm   | 30.0 h            | 30.2 h                             |
+  | 100 mm  | 54.1 h            | 52.5 h                             |
+
+  `calculateCooldownTime(...)` and `calculateHydrateCooldownTime()` start from the inlet stream temperature. After a run, use
   `calculateColdestSectionCooldownTime(...)` and `calculateColdestSectionHydrateCooldownTime()`, which start from the
   coldest temperature in the current profile (typically the riser base of an insulated tie-back). In a 15 km tie-back
   case the inlet-based value overstated the no-touch time because the inlet was about 20 °C warmer than the riser base.
@@ -1862,7 +1891,7 @@ conditions. This implementation does not claim OLGA or LedaFlow equivalence.
 | Uphill fallback | Turner model | Critical gas velocity check |
 | **Thermal Model** |
 | Multi-layer heat transfer | Series resistance | RadialThermalLayer class |
-| Cooldown calculation | Lumped capacitance | MultilayerThermalCalculator |
+| Cooldown calculation | Transient radial conduction with fluid heat capacity | MultilayerThermalCalculator |
 | Hydrate/wax risk | Temperature tracking | Section-by-section monitoring |
 | **Numerical Methods** |
 | Time stepping | CFL-based | RK4 (default), IMEX, adaptive dt |
@@ -4007,6 +4036,7 @@ is converged:
 | `isSteadyStateConverged()` | The sweep met the tolerance and the profile is a solution |
 | `isSteadyStateWallClockLimited()` | The wall-clock guard stopped the sweep early |
 | `isSteadyStatePressureFloorLimited()` | One or more sections rest on the internal 1 bara pressure floor |
+| `getPressureFloorPosition()`, `getPressureFloorMessage()` | Where the line has no pressure left, and a text with flow, pressure and position |
 
 The immutable report distinguishes `CONVERGED`, `ITERATION_LIMIT`, `WALL_CLOCK_LIMIT`, and
 `PRESSURE_FLOOR_LIMIT` (or `NOT_RUN` before initialization). Its dimensionless residuals cover the
@@ -4295,7 +4325,7 @@ Remaining limitations:
 #### Integration Tests (TwoFluidPipeIntegrationTest)
 - `testVelocityDependentLiquidAccumulation` - Verifies holdup increases at low velocity
 - `testMultilayerThermalModel` - U-value calculation and layer configuration
-- `testCooldownTimeCalculation` - Hydrate cooldown time estimation
+- `testCooldownTimeCalculation` - Hydrate cooldown time estimation (reference times: `MultilayerCooldownTimeTest`)
 - `testBareVsInsulatedPipeThermal` - Comparison of thermal configurations
 
 #### Validation Tests (TwoFluidPipeValidationTest)

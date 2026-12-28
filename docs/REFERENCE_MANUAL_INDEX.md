@@ -576,6 +576,7 @@ See the [property method alignment audit](physical_properties/method_alignment_a
 | **Buried-Pipe Restraint** | [Buried restraint and transitions](process/buried_pipe_restraint_analysis.md) | Signed anchor force, soil-friction envelope, end movement and operation/test/shut-in/cold load cases |
 | **Native Hydrotest Planning** | [Hydrotest planning](process/pipeline_hydrotest_planning.md) | Minimum section partition including both sides of material transitions; fill volume and sealed-liquid thermal response |
 | **Decompression and Fracture Screening** | [Decompression and fracture](process/pipeline_decompression_fracture_screening.md) | Equilibrium acoustic derivative and wave curve, bounded Battelle comparison and explicit CO2/hydrogen/high-strength referrals |
+| **Lined Pipe Gas Permeation** | [Lined pipe annulus](process/lined_pipe_annulus_permeation.md) | Transient gas permeation through a thermoplastic liner, annulus pressure, depressurisation rate limit and liner collapse screening |
 | **Onshore Route Checks** | [Crossings, buoyancy and upheaval](process/mechanical_design/onshore_route_screening.md) | Explicit API RP 1102 chart factors, coating/restraint sizing and elastic overbend screening |
 | **DNV-RP-F109 On-Bottom Stability** | [docs/process/dnv_rp_f109_on_bottom_stability.md](process/dnv_rp_f109_on_bottom_stability.md)                                                           | **Fail-closed vertical, transparent absolute-static lateral, and external-response displacement screening for pipelines, cables, and umbilicals** |
 | **DNV-ST-F101 Pipeline Screening** | [docs/process/dnv_st_f101_pipeline_screening.md](process/dnv_st_f101_pipeline_screening.md)                                                               | **Fail-closed 2021 screening for containment, collapse, propagation, load interaction, fatigue, pressure cases, ovality, fabrication, and installation strain** |
@@ -649,7 +650,7 @@ See the [property method alignment audit](physical_properties/method_alignment_a
 | **Chloride SCC Assessment**           | [docs/process/corrosion/chloride_scc_assessment.md](process/corrosion/chloride_scc_assessment.md)                   | **Chloride stress corrosion cracking risk for austenitic and duplex stainless steels per NORSOK M-001/MTI 15**  |
 | **Oxygen Corrosion Assessment**       | [docs/process/corrosion/oxygen_corrosion_assessment.md](process/corrosion/oxygen_corrosion_assessment.md)           | **Dissolved O2 corrosion/pitting for injection water and utility systems per NORSOK M-001 / NACE SP0499**       |
 | **Dense Phase CO2 Corrosion**         | [docs/process/corrosion/dense_phase_co2_corrosion.md](process/corrosion/dense_phase_co2_corrosion.md)               | **CCS pipeline corrosion — impurity specs, free water risk, water solubility per DNV-RP-J202 / ISO 27913**      |
-| **Ammonia Compatibility**             | [docs/process/corrosion/ammonia_compatibility.md](process/corrosion/ammonia_compatibility.md)                       | **NH3 service material assessment — SCC, O2 inhibitor, copper restriction per CGA G-2.1 / ASME B31.3**         |
+| **Ammonia Compatibility**             | [docs/process/corrosion/ammonia_compatibility.md](process/corrosion/ammonia_compatibility.md)                       | **NH3 service material assessment — SCC, water and oxygen limits, copper restriction per CGA G-2.1 / ASME B31.3**         |
 
 ### Chapter 24: Serialization & Persistence
 
@@ -672,7 +673,8 @@ See the [property method alignment audit](physical_properties/method_alignment_a
 | --- | --- | --- |
 | NeqSim Requests for Comments | [docs/rfcs/index.md](rfcs/index.md) | Architecture proposals, recorded decisions and qualification boundaries |
 | NRC-2937: TP-flash state contracts | [docs/rfcs/2937-tpflash-state-contracts.md](rfcs/2937-tpflash-state-contracts.md) | Proposed shared fluid, hydrate and process-consumer contracts; not accepted |
-| NRC-4707: Safety Shutdown acoustic inventory | [docs/rfcs/4707-conservative-acoustic-inventory.md](rfcs/4707-conservative-acoustic-inventory.md) | Proposed conservative characteristics and checkpoint migration; not accepted |
+| NRC-4707: Safety Shutdown acoustic inventory | [docs/rfcs/4707-conservative-acoustic-inventory.md](rfcs/4707-conservative-acoustic-inventory.md) | Accepted conservative characteristics and checkpoint migration |
+| NRC-5372: Retire the legacy PropertyGenerator API | [docs/rfcs/5372-property-generator-removal.md](rfcs/5372-property-generator-removal.md) | Accepted 4.0 API removal, property mapping and migration gates |
 | NRC-5953: NeqSim 4.0 Java 17 library and MCP distribution | [docs/rfcs/5953-java-17-core-and-mcp.md](rfcs/5953-java-17-core-and-mcp.md) | Proposed ownership, packaging and migration |
 | **Engineering Hub** | [docs/engineering/index.md](engineering/index.md) | **Dedicated entry point for design cases, closed-loop sizing, discipline verification, safety, handover, and lifecycle evidence** |
 | **Engineering Guide** | [docs/engineering/guide.md](engineering/guide.md) | **Practical, gated workflow from a validated process model to review-ready deliverables** |
@@ -853,7 +855,8 @@ See the [property method alignment audit](physical_properties/method_alignment_a
 | Document                   | Path                                                                                | Description                                                                       |
 | -------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | Depressurization (API 521) | [docs/safety/depressurization_per_API_521.md](safety/depressurization_per_API_521.md) | Transient blowdown via VU-flash, BDV sizing, fire heat input                      |
-| MDMT Assessment            | [docs/safety/mdmt_assessment.md](safety/mdmt_assessment.md)                           | UCS-66 / API 579 / EN 13445 minimum design metal temperature                      |
+| MDMT Assessment            | [docs/safety/mdmt_assessment.md](safety/mdmt_assessment.md)                           | UCS-66 minimum design metal temperature screening and blowdown check              |
+| Compressor settle-out      | [docs/safety/settle_out_pressure.md](safety/settle_out_pressure.md)                   | Pressure and temperature after a compressor trip, from an energy balance          |
 | Dispersion & Consequence   | [docs/safety/dispersion_and_consequence.md](safety/dispersion_and_consequence.md)     | Gaussian/heavy-gas dispersion, jet/pool/VCE/BLEVE, probit, IRPA roll-up           |
 | HAZOP Worksheet            | [docs/safety/HAZOP.md](safety/HAZOP.md)                                               | IEC 61882 guidewords, process parameters, deviation rows, and text reports        |
 | FMEA / FMECA               | [docs/safety/FMEA.md](safety/FMEA.md)                                                 | IEC 60812 RPN = S·O·D, criticality threshold filtering                            |
@@ -1191,7 +1194,7 @@ capability routes, numerical evidence, measured-data gaps and gas-injection limi
 | Class                       | Package      | Purpose                                  |
 | --------------------------- | ------------ | ---------------------------------------- |
 | `CashFlowEngine`            | `economics`  | Full-lifecycle NPV with tax models       |
-| `NorwegianTaxModel`         | `economics`  | NCS fiscal regime (22% + 56%)            |
+| `NorwegianTaxModel`         | `economics`  | NCS fiscal regime before 2022 (22% + 56%) |
 | `SURFCostEstimator`         | `subsea`     | SURF CAPEX with regional factors         |
 | `PortfolioOptimizer`        | `economics`  | Multi-project investment optimization    |
 | `DevelopmentOptionRanker`   | `evaluation` | MCDA-based concept ranking               |
@@ -1304,7 +1307,7 @@ capability routes, numerical evidence, measured-data gaps and gas-injection limi
 | CO2 transport reaction kinetics | [docs/chemicalreactions/co2_transport_reaction_kinetics.md](chemicalreactions/co2_transport_reaction_kinetics.md) | Qualified kinetic evidence and Damköhler transport-timescale screening |
 | Sulfur Deposition Analysis | [docs/chemicalreactions/sulfur_deposition_analysis.md](chemicalreactions/sulfur_deposition_analysis.md)       | Sulfur formation, solubility, deposition, and FeS corrosion |
 | Chemistry & Integrity      | [docs/chemistry/index.md](chemistry/index.md)                                                                      | Open standards-traceable chemical integrity stack (scale, corrosion, scavengers, RCA, MCP) |
-| Electrolyte Scale (Davies) | [docs/chemistry/electrolyte_scale.md](chemistry/electrolyte_scale.md)                                         | Davies SI math, ion conventions, North-Sea worked example   |
+| Electrolyte Scale | [docs/chemistry/electrolyte_scale.md](chemistry/electrolyte_scale.md)                                         | Saturation index with Davies or Pitzer, North Sea example   |
 | High-salinity scale & chemicals | [docs/pvtsimulation/mineral_scale_chemical_treatment_validation.md](pvtsimulation/mineral_scale_chemical_treatment_validation.md) | Pitzer validation, production-chemical scenarios and RCA |
 | Mechanistic CO2 Corrosion  | [docs/chemistry/mechanistic_corrosion.md](chemistry/mechanistic_corrosion.md)                                 | NORSOK + Nesic + Langmuir inhibitor with worked example     |
 | Packed-bed Scavenger       | [docs/chemistry/packed_bed_scavenger.md](chemistry/packed_bed_scavenger.md)                                   | 1D PFR PDE for H2S scavenger sizing and breakthrough        |

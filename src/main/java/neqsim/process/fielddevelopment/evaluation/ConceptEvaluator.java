@@ -1,7 +1,10 @@
 package neqsim.process.fielddevelopment.evaluation;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import neqsim.process.fielddevelopment.concept.FieldConcept;
+import neqsim.process.fielddevelopment.concept.OilEquivalent;
 import neqsim.process.fielddevelopment.concept.ReservoirInput;
 import neqsim.process.fielddevelopment.economics.ProductionProfileGenerator;
 import neqsim.process.fielddevelopment.facility.FacilityBuilder;
@@ -44,7 +47,8 @@ import neqsim.process.fielddevelopment.screening.SafetyScreener;
  * </p>
  * <ul>
  * <li><b>Technical Score (35%)</b>: Based on flow assurance and safety outcomes</li>
- * <li><b>Economic Score (40%)</b>: Based on CAPEX relative to baseline</li>
+ * <li><b>Economic Score (40%)</b>: Based on net present value for each invested USD when {@link #setPrices} is used,
+ * and on cost for each produced barrel of oil equivalent when it is not</li>
  * <li><b>Environmental Score (25%)</b>: Based on CO2 intensity</li>
  * </ul>
  *
@@ -87,8 +91,8 @@ import neqsim.process.fielddevelopment.screening.SafetyScreener;
  *
  * <h2>Thread Safety</h2>
  * <p>
- * This class is stateless and thread-safe. Multiple concepts can be evaluated concurrently using the same evaluator
- * instance, though thermodynamic database operations may require synchronization.
+ * This class is thread-safe when prices are set before the first evaluation. Multiple concepts can be evaluated
+ * concurrently using the same evaluator instance, though thermodynamic database operations may require synchronization.
  * </p>
  *
  * @author ESOL
@@ -109,6 +113,18 @@ public class ConceptEvaluator {
 
   /** Economics estimator for CAPEX/OPEX calculations. */
   private final EconomicsEstimator economicsEstimator;
+
+  /** Unit cost in USD/boe that gives the economic score 0.5 when no prices are set. */
+  private static final double MEDIUM_UNIT_COST = 20.0;
+
+  /** Discount rate for the net present value. */
+  private static final double DISCOUNT_RATE = 0.10;
+
+  /** Gas price in USD/Sm3, or NaN when no prices are set. */
+  private volatile double gasPriceUSDPerSm3 = Double.NaN;
+
+  /** Oil price in USD/bbl, or NaN when no prices are set. */
+  private volatile double oilPriceUSDPerBbl = Double.NaN;
 
   /**
    * Creates a new concept evaluator with default screeners.
@@ -147,6 +163,28 @@ public class ConceptEvaluator {
   }
 
   /**
+   * Sets prices, so that concepts are scored on net present value instead of cost per barrel.
+   *
+   * <p>
+   * The value is before tax, at 10 % discount rate, with the investment in the year before production starts. Only the
+   * main product is sold: gas for gas and condensate fields, and oil for oil fields.
+   * </p>
+   *
+   * @param gasPrice gas price in USD/Sm3
+   * @param oilPrice oil price in USD/bbl
+   * @return this evaluator
+   * @throws IllegalArgumentException if a price is negative or not finite
+   */
+  public ConceptEvaluator setPrices(double gasPrice, double oilPrice) {
+    if (!(gasPrice >= 0.0 && oilPrice >= 0.0) || Double.isInfinite(gasPrice + oilPrice)) {
+      throw new IllegalArgumentException("Prices must be finite and not negative");
+    }
+    this.gasPriceUSDPerSm3 = gasPrice;
+    this.oilPriceUSDPerBbl = oilPrice;
+    return this;
+  }
+
+  /**
    * Evaluates a concept with auto-generated facility configuration.
    *
    * <p>
@@ -180,7 +218,7 @@ public class ConceptEvaluator {
     ConceptKPIs.Builder builder = ConceptKPIs.builder(concept.getName());
 
     // Production estimates
-    calculateProductionKPIs(builder, concept);
+    List<Double> yearlyVolumes = calculateProductionKPIs(builder, concept);
 
     // Run flow assurance screening
     FlowAssuranceReport faReport = flowAssuranceScreener.quickScreen(concept);
@@ -210,7 +248,8 @@ public class ConceptEvaluator {
     builder.annualOpex(economicsReport.getAnnualOpexMUSD());
 
     // Calculate scores
-    calculateScores(builder, faReport, safetyReport, emissionsReport, economicsReport);
+    double economicScore = calculateValue(builder, concept, yearlyVolumes, economicsReport);
+    calculateScores(builder, faReport, safetyReport, emissionsReport, economicScore);
 
     // Add warnings for issues
     addWarnings(builder, faReport, safetyReport, emissionsReport);
@@ -243,7 +282,7 @@ public class ConceptEvaluator {
     ConceptKPIs.Builder builder = ConceptKPIs.builder(concept.getName());
 
     // Production estimates
-    calculateProductionKPIs(builder, concept);
+    List<Double> yearlyVolumes = calculateProductionKPIs(builder, concept);
 
     // Quick screens
     FlowAssuranceReport faReport = flowAssuranceScreener.quickScreen(concept);
@@ -259,6 +298,7 @@ public class ConceptEvaluator {
     EconomicsReport economicsReport = economicsEstimator.quickEstimate(concept);
     builder.economicsReport(economicsReport);
     builder.totalCapex(economicsReport.getTotalCapexMUSD());
+    calculateValue(builder, concept, yearlyVolumes, economicsReport);
 
     builder.addNote("fidelity", "Quick screening - reduced fidelity");
 
@@ -270,38 +310,94 @@ public class ConceptEvaluator {
    *
    * @param builder KPI builder to update
    * @param concept concept to evaluate
+   * @return produced volume for each year, in Sm3 for gas and barrels for oil; empty when nothing is produced
    */
-  private void calculateProductionKPIs(ConceptKPIs.Builder builder, FieldConcept concept) {
+  private List<Double> calculateProductionKPIs(ConceptKPIs.Builder builder, FieldConcept concept) {
+    List<Double> yearlyVolumes = new ArrayList<Double>();
     ReservoirInput reservoir = concept.getReservoir();
     boolean gasConcept = isGasConcept(reservoir);
     double peakRatePerDay = getPeakRatePerDay(concept, gasConcept);
-    if (peakRatePerDay <= 0.0) {
+    if (!(peakRatePerDay > 0.0)) {
       builder.fieldLife(0.0);
       builder.estimatedRecovery(0.0);
-      builder.addWarning("production", "No producer rate specified for production forecast");
-      return;
+      builder.addWarning("production", "Not evaluated: the concept has no producing wells or no rate");
+      return yearlyVolumes;
     }
 
-    double plateauRateMsm3d = gasConcept ? peakRatePerDay / 1.0e6 : peakRatePerDay * 0.158987 / 1.0e6;
+    double plateauRateMsm3d = gasConcept ? peakRatePerDay / 1.0e6
+        : OilEquivalent.barrelsToOilSm3(peakRatePerDay) / 1.0e6;
     builder.plateauRate(plateauRateMsm3d);
 
-    ProductionProfileGenerator generator = new ProductionProfileGenerator();
-    Map<Integer, Double> profile = generator.generateFromReservoirInput(reservoir, peakRatePerDay, gasConcept, 2026,
-        30);
+    // Only a volume in a unit that fits the fluid limits the production.
+    double recoverable = Double.NaN;
+    if (reservoir != null) {
+      recoverable = gasConcept ? reservoir.getRecoverableGasSm3() : reservoir.getRecoverableOilBarrels();
+    }
+    double limit = recoverable > 0.0 ? recoverable : Double.POSITIVE_INFINITY;
 
-    double targetRecoverable = reservoir != null ? reservoir.getRecoverableResourceEstimate() : 0.0;
-    String resourceUnit = reservoir != null ? reservoir.getResourceUnit() : "";
-    double cumulativeInResourceUnit = calculateCumulativeInResourceUnit(profile, gasConcept, resourceUnit,
-        targetRecoverable);
-    double resourceEstimate = reservoir != null ? reservoir.getResourceEstimate() : 0.0;
-    double recoveryPercent = resourceEstimate > 0.0
-        ? Math.min(cumulativeInResourceUnit / resourceEstimate * 100.0, 100.0)
-        : defaultRecoveryFactor(reservoir) * 100.0;
+    Map<Integer, Double> profile = new ProductionProfileGenerator().generateFromReservoirInput(reservoir,
+        peakRatePerDay, gasConcept, 2026, 30);
+    double produced = 0.0;
+    for (Double volume : profile.values()) {
+      double left = limit - produced;
+      if (!(left > 1.0e-6 * limit) && !Double.isInfinite(limit)) {
+        break;
+      }
+      yearlyVolumes.add(Math.min(volume, left));
+      produced += Math.min(volume, left);
+    }
+    double recoveryPercent = defaultRecoveryFactor(reservoir) * 100.0;
+    if (!Double.isInfinite(limit)) {
+      recoveryPercent = Math.min(100.0,
+          produced / limit * reservoir.getRecoverableResourceEstimate() / reservoir.getResourceEstimate() * 100.0);
+    }
 
-    builder.fieldLife(estimateFieldLifeYears(profile, gasConcept, resourceUnit, targetRecoverable));
+    builder.producedVolume((gasConcept ? OilEquivalent.gasSm3ToBoe(produced) : produced) / 1.0e6);
+    builder.fieldLife(yearlyVolumes.size());
     builder.estimatedRecovery(recoveryPercent);
     builder.addNote("production_forecast",
         String.format("Arps forecast with 2-year ramp-up, 5-year plateau, %.0f%% recovery target", recoveryPercent));
+    return yearlyVolumes;
+  }
+
+  /**
+   * Calculates unit cost, net present value and the economic score.
+   *
+   * @param builder KPI builder to update
+   * @param concept concept to evaluate
+   * @param yearlyVolumes produced volume for each year, in Sm3 for gas and barrels for oil
+   * @param economics cost estimate
+   * @return economic score from 0 to 1, higher is better
+   */
+  private double calculateValue(ConceptKPIs.Builder builder, FieldConcept concept, List<Double> yearlyVolumes,
+      EconomicsReport economics) {
+    double produced = 0.0;
+    for (double volume : yearlyVolumes) {
+      produced += volume;
+    }
+    if (!(produced > 0.0)) {
+      return 0.0;
+    }
+    boolean gasConcept = isGasConcept(concept.getReservoir());
+    double mmboe = (gasConcept ? OilEquivalent.gasSm3ToBoe(produced) : produced) / 1.0e6;
+    double unitCost = (economics.getTotalCapexMUSD() + economics.getAnnualOpexMUSD() * yearlyVolumes.size()) / mmboe;
+    builder.unitCost(unitCost);
+
+    double price = gasConcept ? gasPriceUSDPerSm3 : oilPriceUSDPerBbl;
+    if (Double.isNaN(price)) {
+      builder.addNote("economic_score",
+          "Based on investment and operating cost per produced barrel of oil equivalent. No prices are given");
+      return 1.0 / (1.0 + unitCost / MEDIUM_UNIT_COST);
+    }
+    double value = -economics.getTotalCapexMUSD();
+    for (int year = 0; year < yearlyVolumes.size(); year++) {
+      value += (yearlyVolumes.get(year) * price / 1.0e6 - economics.getAnnualOpexMUSD())
+          / Math.pow(1.0 + DISCOUNT_RATE, year + 1.0);
+    }
+    builder.npv10(value);
+    builder.addNote("economic_score",
+        "Based on net present value before tax at 10 % for each invested USD, from the main product only");
+    return 1.0 / (1.0 + Math.exp(-value / economics.getTotalCapexMUSD()));
   }
 
   /**
@@ -346,90 +442,6 @@ public class ConceptEvaluator {
   }
 
   /**
-   * Calculates cumulative production in the resource unit.
-   *
-   * @param profile annual production profile
-   * @param gasConcept true for gas concepts
-   * @param resourceUnit resource unit
-   * @param targetRecoverable target recoverable resource in the resource unit
-   * @return cumulative production in the resource unit
-   */
-  private double calculateCumulativeInResourceUnit(Map<Integer, Double> profile, boolean gasConcept,
-      String resourceUnit, double targetRecoverable) {
-    double cumulative = 0.0;
-    for (Double annualVolume : profile.values()) {
-      cumulative += convertAnnualVolumeToResourceUnit(annualVolume, gasConcept, resourceUnit);
-      if (targetRecoverable > 0.0 && cumulative >= targetRecoverable) {
-        return targetRecoverable;
-      }
-    }
-    return cumulative;
-  }
-
-  /**
-   * Estimates field life from the profile and recoverable-resource target.
-   *
-   * @param profile annual production profile
-   * @param gasConcept true for gas concepts
-   * @param resourceUnit resource unit
-   * @param targetRecoverable target recoverable resource in the resource unit
-   * @return field life in years
-   */
-  private double estimateFieldLifeYears(Map<Integer, Double> profile, boolean gasConcept, String resourceUnit,
-      double targetRecoverable) {
-    if (targetRecoverable <= 0.0) {
-      return profile.size();
-    }
-    double cumulative = 0.0;
-    int years = 0;
-    for (Double annualVolume : profile.values()) {
-      cumulative += convertAnnualVolumeToResourceUnit(annualVolume, gasConcept, resourceUnit);
-      years++;
-      if (cumulative >= targetRecoverable) {
-        return years;
-      }
-    }
-    return years;
-  }
-
-  /**
-   * Converts an annual profile volume to the reservoir resource unit.
-   *
-   * @param annualVolume annual volume in Sm3 for gas or bbl for oil
-   * @param gasConcept true for gas concepts
-   * @param resourceUnit resource unit
-   * @return annual volume in the resource unit
-   */
-  private double convertAnnualVolumeToResourceUnit(double annualVolume, boolean gasConcept, String resourceUnit) {
-    if (resourceUnit == null) {
-      return annualVolume;
-    }
-    String normalizedUnit = resourceUnit.toLowerCase();
-    if (gasConcept) {
-      if (normalizedUnit.contains("gsm3")) {
-        return annualVolume / 1.0e9;
-      }
-      if (normalizedUnit.contains("msm3")) {
-        return annualVolume / 1.0e6;
-      }
-      if (normalizedUnit.contains("mmboe")) {
-        return annualVolume / 1000.0 / 1.0e6;
-      }
-      return annualVolume;
-    }
-    if (normalizedUnit.contains("mmbbl")) {
-      return annualVolume / 1.0e6;
-    }
-    if (normalizedUnit.contains("mmboe")) {
-      return annualVolume / 1.0e6;
-    }
-    if (normalizedUnit.contains("sm3") || normalizedUnit.contains("m3")) {
-      return annualVolume * 0.158987;
-    }
-    return annualVolume;
-  }
-
-  /**
    * Gets a default recovery factor when no explicit resource estimate exists.
    *
    * @param reservoir reservoir input, or null
@@ -455,8 +467,17 @@ public class ConceptEvaluator {
     }
   }
 
+  /**
+   * Calculates the scores.
+   *
+   * @param builder KPI builder to update
+   * @param faReport flow assurance results
+   * @param safetyReport safety results
+   * @param emissionsReport emission results
+   * @param economicScore economic score from 0 to 1
+   */
   private void calculateScores(ConceptKPIs.Builder builder, FlowAssuranceReport faReport, SafetyReport safetyReport,
-      EmissionsReport emissionsReport, EconomicsReport economicsReport) {
+      EmissionsReport emissionsReport, double economicScore) {
     // Technical score (0-1) based on flow assurance and safety
     double technicalScore = 1.0;
     switch (faReport.getOverallResult()) {
@@ -481,11 +502,6 @@ public class ConceptEvaluator {
     }
     builder.technicalScore(Math.max(0, technicalScore));
 
-    // Economic score based on CAPEX (lower is better, normalized)
-    // Assume 500 MUSD is baseline, score decreases as CAPEX increases
-    double capex = economicsReport.getTotalCapexMUSD();
-    double economicScore = Math.max(0, 1.0 - (capex - 500) / 2000.0);
-    economicScore = Math.min(1.0, economicScore);
     builder.economicScore(economicScore);
 
     // Environmental score based on emissions intensity

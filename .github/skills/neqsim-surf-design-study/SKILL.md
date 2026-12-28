@@ -2,7 +2,7 @@
 name: neqsim-surf-design-study
 version: "1.0.0"
 description: "End-to-end SURF (subsea umbilicals, risers, flowlines) design study: request plus structured inputs become a generated, solved NeqSim field network, concept comparison with feasibility before cost, checks with explicit maturity, drawings, MTO/cost and a validated report via `neqsim surf-study`. USE WHEN: a subsea tieback, template cluster, daisy chain, injection distribution or SURF design report is requested."
-last_verified: "2026-12-19"
+last_verified: "2026-12-24"
 requires:
   python_packages: [python-docx, matplotlib, pymupdf, pyyaml, jpype1]
 ---
@@ -58,6 +58,8 @@ Exit codes: 0 ok, 1 strict validation failure, 2 input or usage error (nothing i
 - **Optional umbilical**: omit the block and margin criterion only when out of scope. Distribution remains unassessed, DWG-10 is omitted and the package is excluded from cost. `umbilical.spare` is optional text.
 - **Reuse, do not rebuild**: no new pressure-flow solver, optimizer, mechanical kernel, cost estimator or report framework. Hydraulics = `LoopedPipeNetwork` with per-edge `PipeModelType`; wells = live `WellFlow` through `FieldWellNetworkCoupler`; cost = `SubseaProductionSystem.estimateSurfCosts`.
 - **Wells**: producers are solved (productivity-index inflow, VLP not modelled); injectors use the explicit liquid mass-injectivity contract. Do not use the legacy gas-standard-volume injection law for liquid injectivity.
+- **Reservoir pressure per well**: the case pressure applies to all producers or injectors. Wells with another pressure need `well_reservoir_pressure_bara: {P1: 150.0}` in each case; `WELL-PRESSURE-CONFLICT` stops the run when the `well` block and the case disagree.
+- **Closed-in pressure**: `CR-DP` covers flowing pressure only. Resolve `CLOSED-IN-PRESSURE` / `V-CLOSED-IN` with a higher design pressure or a pressure protection system, or keep it as an open point in the report.
 - **Geometry**: hydraulic ID = OD - 2 x nominal wall; corrosion allowance is reported separately; installed length = route length x (1 + stated allowance) used once; elevations in metres above MSL.
 - **Pressure/flow conventions**: absolute pressure (bara); edge rate positive from the from-node to the to-node; kg/s mass rates; standard and actual volumes are never mixed.
 - **Hydrate/FA**: equilibrium onset is not plugging time; aqueous inhibitor mass fraction is not an overall mole fraction; cooldown is time to a temperature. `cooldown_time_h` uses the first active production trunkline per concept. Resolve `COOLDOWN-NO-TRUNK` against the actual topology or retain `NOT ASSESSED` and exclude that concept from cost ranking.

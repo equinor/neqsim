@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.model.ApiEnvelope;
 
 /**
  * Tests for the open-drain MCP runner.
@@ -35,6 +36,8 @@ class OpenDrainReviewRunnerTest {
     assertEquals("success", output.get("status").getAsString());
     assertEquals("open_drain_review", output.get("reviewType").getAsString());
     assertEquals("PASS", output.get("overallVerdict").getAsString());
+    ApiEnvelope.applyStandardFields(output, null, null, null, null);
+    assertEquals("passed", output.getAsJsonObject("qualityGate").get("verdict").getAsString());
     assertTrue(output.has("provenance"));
   }
 

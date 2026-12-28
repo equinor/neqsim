@@ -1,12 +1,20 @@
 package neqsim.mcp.runners;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.model.ApiEnvelope;
+import neqsim.mcp.model.FieldUnits;
+import neqsim.mcp.model.MarkdownResults;
 
 /**
  * Report generator that transforms simulation results into structured engineering reports.
@@ -23,6 +31,9 @@ import com.google.gson.JsonParser;
 public final class ReportRunner {
 
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
+
+  /** Highest number of field names in one warning. */
+  private static final int NAMES_IN_WARNING = 10;
 
   /**
    * Private constructor — all methods are static.
@@ -43,11 +54,19 @@ public final class ReportRunner {
    *                  "flow_assurance" | "equipment_design" | "custom",
    *   "title": "HP Compression System Design",
    *   "author": "NeqSim MCP",
-   *   "data": { ... results from previous simulation ... },
+   *   "data": { ... the whole reply of a NeqSim tool, or its results ... },
+   *   "units": { "wellhead": "bara", "separator.level": "m" },
+   *   "conclusions": "text of the author",
    *   "includeValidation": true,
    *   "includeChartData": true
    * }
    * </pre>
+   *
+   * <p>
+   * The unit of a number comes from {@code units}, then from a unit in the data, then from the end of the field name
+   * such as {@code _K} or {@code _kg_s}. It is never made up: a temperature, pressure or other quantity without a unit
+   * is marked as not stated and gives a warning.
+   * </p>
    *
    * @param json the report request JSON
    * @return JSON containing markdown report, tables, chart data, and metadata
@@ -68,6 +87,31 @@ public final class ReportRunner {
       boolean includeValidation = !input.has("includeValidation") || input.get("includeValidation").getAsBoolean();
       boolean includeChartData = !input.has("includeChartData") || input.get("includeChartData").getAsBoolean();
 
+      boolean reply = isToolReply(data);
+      String failure = findFailure(data);
+      if (failure != null) {
+        return errorJson("SOURCE_FAILED", "The calculation to report has failed: " + failure);
+      }
+      JsonObject results = reply && data.has("data") && data.get("data").isJsonObject() ? data.getAsJsonObject("data")
+          : data;
+      List<String> unusedUnits = new ArrayList<>();
+      if (input.has("units")) {
+        results = results.deepCopy();
+        unusedUnits = addCallerUnits(results, input.get("units"));
+      }
+      StringBuilder resultText = new StringBuilder();
+      if (new MarkdownResults(resultText).write(results) == 0) {
+        return errorJson("NO_RESULTS",
+            "No results found in 'data'. Give the whole reply of a NeqSim tool, or an object "
+                + "with result names and values");
+      }
+      List<String> warnings = findWarnings(data);
+      if (!unusedUnits.isEmpty()) {
+        warnings.add("'units' has names that are not in the results: " + shortList(unusedUnits));
+      }
+      JsonArray tables = extractTables(results, reportType);
+      addUnitWarning(warnings, tables);
+
       // Build the report
       JsonObject report = new JsonObject();
       report.addProperty("title", title);
@@ -77,16 +121,15 @@ public final class ReportRunner {
           new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new java.util.Date()));
 
       // Generate markdown
-      String markdown = generateMarkdown(reportType, title, author, data);
+      String markdown = generateMarkdown(reportType, title, author, input, results, resultText, warnings);
       report.addProperty("markdown", markdown);
 
       // Generate structured tables
-      JsonArray tables = extractTables(data, reportType);
       report.add("tables", tables);
 
       // Generate chart data arrays (for AI to render)
       if (includeChartData) {
-        JsonArray chartData = extractChartData(data, reportType);
+        JsonArray chartData = extractChartData(results, reportType);
         report.add("chartData", chartData);
       }
 
@@ -103,6 +146,12 @@ public final class ReportRunner {
       // Summary statistics
       JsonObject summary = computeSummary(data);
       report.add("summary", summary);
+      String verdict = verdict(data);
+      if (!warnings.isEmpty() || !"passed".equals(verdict)) {
+        report.add("warnings", GSON.toJsonTree(warnings));
+        report.add("qualityGate", ApiEnvelope.qualityGate("failed".equals(verdict) ? "failed" : "warning",
+            "The report has warnings, see its section on checks and warnings", true));
+      }
 
       return GSON.toJson(report);
 
@@ -121,65 +170,242 @@ public final class ReportRunner {
    * @param reportType the report type
    * @param title the report title
    * @param author the author
-   * @param data the simulation data
+   * @param input the report request
+   * @param results the results to report
+   * @param resultText the results as Markdown
+   * @param warnings warnings of the calculation
    * @return Markdown string
    */
-  private static String generateMarkdown(String reportType, String title, String author, JsonObject data) {
+  private static String generateMarkdown(String reportType, String title, String author, JsonObject input,
+      JsonObject results, StringBuilder resultText, List<String> warnings) {
+    JsonObject data = input.getAsJsonObject("data");
     StringBuilder md = new StringBuilder();
 
     md.append("# ").append(title).append("\n\n");
     md.append("**Author:** ").append(author).append("  \n");
     md.append("**Date:** ").append(new java.text.SimpleDateFormat("yyyy-MM-dd").format(new java.util.Date()))
         .append("  \n");
-    md.append("**Engine:** NeqSim (Java-based thermodynamic simulator)  \n");
-    md.append("**Report Type:** ").append(reportType).append("\n\n");
+    md.append("**Report type:** ").append(reportType).append("\n\n");
     md.append("---\n\n");
 
-    // Section: Input Summary
-    md.append("## 1. Input Summary\n\n");
-    if (data.has("fluid")) {
-      md.append("### Fluid Definition\n\n");
+    md.append("## 1. Basis\n\n");
+    appendJsonAsTable(md, calculationBasis(data), "Item", "Value");
+    if (!isToolReply(data) && data.has("fluid") && data.get("fluid").isJsonObject()) {
+      md.append("### Fluid\n\n");
       appendJsonAsTable(md, data.getAsJsonObject("fluid"), "Property", "Value");
     }
-    if (data.has("parameters")) {
-      md.append("### Operating Parameters\n\n");
-      appendJsonAsTable(md, data.getAsJsonObject("parameters"), "Parameter", "Value");
+    for (String field : new String[] {"parameters", "inputs", "input", "inputSummary", "feed"}) {
+      JsonObject source = input.has(field) ? input : results;
+      if (source.has(field) && source.get(field).isJsonObject()) {
+        md.append("### Input\n\n");
+        appendJsonAsTable(md, source.getAsJsonObject(field), "Parameter", "Value");
+      }
+    }
+    if (results.has("processDefinition") && results.get("processDefinition").isJsonObject()) {
+      appendProcessInput(md, results.getAsJsonObject("processDefinition"));
     }
 
-    // Section: Results
     md.append("## 2. Results\n\n");
+    md.append(resultText);
 
-    // Process summary specifics
-    if (data.has("streams") || data.has("equipment")) {
-      md.append("### Stream Table\n\n");
-      md.append("_(See structured table data in the 'tables' section)_\n\n");
+    md.append("## 3. Checks and warnings\n\n");
+    if (warnings.isEmpty()) {
+      md.append("The calculation gave no warnings.\n\n");
+    } else {
+      for (String warning : warnings) {
+        md.append("- ").append(warning.replace('\n', ' ')).append('\n');
+      }
+      md.append('\n');
     }
 
-    // Key results as table
-    if (data.has("key_results")) {
-      md.append("### Key Results\n\n");
-      appendJsonAsTable(md, data.getAsJsonObject("key_results"), "Result", "Value");
-    }
-
-    // Phase envelope / PVT results
-    if ("pvt_study".equals(reportType) && data.has("results")) {
-      md.append("### PVT Results\n\n");
-      md.append("_(See chart data for phase envelope, CME, CVD curves)_\n\n");
-    }
-
-    // Section: Conclusions
-    md.append("## 3. Conclusions\n\n");
-    if (data.has("conclusions")) {
+    md.append("## 4. Conclusions\n\n");
+    if (input.has("conclusions")) {
+      md.append(input.get("conclusions").getAsString()).append("\n\n");
+    } else if (data.has("conclusions")) {
       md.append(data.get("conclusions").getAsString()).append("\n\n");
     } else {
-      md.append("Simulation completed successfully. Results are within expected ranges.\n\n");
+      md.append("No conclusions are given. The results have not been compared with design limits or expected values "
+          + "in this report.\n\n");
     }
 
-    // Section: Notes
     md.append("---\n\n");
-    md.append("*Report generated by NeqSim MCP Server.*\n");
+    md.append("*Generated by the NeqSim MCP server. An engineer must review it before use.*\n");
 
     return md.toString();
+  }
+
+  /**
+   * Checks for the reply of a NeqSim tool, which has information about the calculation beside the results.
+   *
+   * @param data supplied data
+   * @return true for a whole reply
+   */
+  private static boolean isToolReply(JsonObject data) {
+    return data.has("provenance") || data.has("apiVersion") || data.has("qualityGate");
+  }
+
+  /**
+   * Finds out whether the calculation has failed.
+   *
+   * @param data supplied data
+   * @return reason, or null when it has not failed
+   */
+  private static String findFailure(JsonObject data) {
+    String status = data.has("status") && data.get("status").isJsonPrimitive() ? data.get("status").getAsString() : "";
+    if (!Arrays.asList("error", "failed", "failure", "not_converged").contains(status)) {
+      return null;
+    }
+    if (data.has("message")) {
+      return data.get("message").getAsString();
+    }
+    if (data.has("errors") && data.get("errors").isJsonArray() && data.getAsJsonArray("errors").size() > 0) {
+      JsonElement first = data.getAsJsonArray("errors").get(0);
+      return first.isJsonObject() && first.getAsJsonObject().has("message")
+          ? first.getAsJsonObject().get("message").getAsString()
+          : first.toString();
+    }
+    return "status " + status;
+  }
+
+  /**
+   * Reads the verdict of the quality gate.
+   *
+   * @param data supplied data
+   * @return verdict, "passed" when there is no quality gate
+   */
+  private static String verdict(JsonObject data) {
+    return data.has("qualityGate") && data.get("qualityGate").isJsonObject()
+        && data.getAsJsonObject("qualityGate").has("verdict")
+            ? data.getAsJsonObject("qualityGate").get("verdict").getAsString()
+            : "passed";
+  }
+
+  /**
+   * Collects the warnings, limitations and assumptions of a calculation.
+   *
+   * @param data supplied data
+   * @return texts without repeats
+   */
+  private static List<String> findWarnings(JsonObject data) {
+    Set<String> found = new LinkedHashSet<>();
+    if (!"passed".equals(verdict(data))) {
+      JsonObject gate = data.getAsJsonObject("qualityGate");
+      found
+          .add("Quality gate " + verdict(data) + (gate.has("summary") ? ": " + gate.get("summary").getAsString() : ""));
+    }
+    addTexts(found, data, "warnings", "");
+    if (data.has("data") && data.get("data").isJsonObject()) {
+      addTexts(found, data.getAsJsonObject("data"), "warnings", "");
+    }
+    if (data.has("provenance") && data.get("provenance").isJsonObject()) {
+      JsonObject provenance = data.getAsJsonObject("provenance");
+      addTexts(found, provenance, "applicabilityWarnings", "");
+      if (provenance.has("converged") && !provenance.get("converged").getAsBoolean()) {
+        found.add("The calculation has not converged");
+      }
+    }
+    return new ArrayList<>(found);
+  }
+
+  /**
+   * Adds the texts of a list.
+   *
+   * @param target texts to extend
+   * @param source JSON object
+   * @param field field with the list
+   * @param prefix text before each entry
+   */
+  private static void addTexts(Set<String> target, JsonObject source, String field, String prefix) {
+    if (source.has(field) && source.get(field).isJsonArray()) {
+      for (JsonElement entry : source.getAsJsonArray(field)) {
+        if (entry.isJsonPrimitive()) {
+          target.add(prefix + entry.getAsString());
+        } else if (entry.isJsonObject() && entry.getAsJsonObject().has("message")) {
+          target.add(prefix + entry.getAsJsonObject().get("message").getAsString());
+        }
+      }
+    }
+  }
+
+  /**
+   * Describes the calculation.
+   *
+   * @param data supplied data
+   * @return tool, model, version, status and assumptions
+   */
+  private static JsonObject calculationBasis(JsonObject data) {
+    JsonObject basis = new JsonObject();
+    copyText(basis, "Tool", data, "tool");
+    JsonObject provenance = data.has("provenance") && data.get("provenance").isJsonObject()
+        ? data.getAsJsonObject("provenance")
+        : new JsonObject();
+    copyText(basis, "Calculation", provenance, "calculationType");
+    copyText(basis, "Thermodynamic model", provenance, "thermodynamicModel");
+    copyText(basis, "Mixing rule", provenance, "mixingRule");
+    copyText(basis, "Calculated", provenance, "timestamp");
+    copyText(basis, "Converged", provenance, "converged");
+    copyText(basis, "Status", data, "status");
+    if (data.has("qualityGate")) {
+      basis.addProperty("Quality gate", verdict(data));
+    }
+    basis.addProperty("NeqSim version of this report", neqsim.util.NeqSimVersion.get());
+    Set<String> notes = new LinkedHashSet<>();
+    addTexts(notes, provenance, "assumptions", "");
+    if (!notes.isEmpty()) {
+      basis.addProperty("Assumptions", String.join("; ", notes));
+    }
+    notes.clear();
+    addTexts(notes, provenance, "limitations", "");
+    if (!notes.isEmpty()) {
+      basis.addProperty("Limitations", String.join("; ", notes));
+    }
+    return basis;
+  }
+
+  /**
+   * Copies a value when it is there.
+   *
+   * @param target object to extend
+   * @param name new name
+   * @param source source object
+   * @param field field in the source
+   */
+  private static void copyText(JsonObject target, String name, JsonObject source, String field) {
+    if (source.has(field) && source.get(field).isJsonPrimitive() && !source.get(field).getAsString().isEmpty()) {
+      target.addProperty(name, source.get(field).getAsString());
+    }
+  }
+
+  /**
+   * Writes the fluid and the unit settings of a process definition.
+   *
+   * @param md text to extend
+   * @param definition process definition
+   */
+  private static void appendProcessInput(StringBuilder md, JsonObject definition) {
+    if (definition.has("fluid") && definition.getAsJsonObject("fluid").has("components")) {
+      md.append("### Fluid, mole fractions\n\n");
+      appendJsonAsTable(md, definition.getAsJsonObject("fluid").getAsJsonObject("components"), "Component",
+          "Mole fraction");
+    }
+    if (definition.has("process") && definition.get("process").isJsonArray()) {
+      JsonObject units = new JsonObject();
+      for (JsonElement element : definition.getAsJsonArray("process")) {
+        JsonObject unit = element.getAsJsonObject();
+        List<String> settings = new ArrayList<>();
+        if (unit.has("properties") && unit.get("properties").isJsonObject()) {
+          for (Map.Entry<String, JsonElement> entry : unit.getAsJsonObject("properties").entrySet()) {
+            if (!entry.getValue().isJsonObject()) {
+              settings.add(entry.getKey() + " " + MarkdownResults.show(entry.getValue()).replace(", ", " "));
+            }
+          }
+        }
+        units.addProperty(unit.get("name").getAsString() + " (" + unit.get("type").getAsString() + ")",
+            String.join(", ", settings));
+      }
+      md.append("### Units\n\n");
+      appendJsonAsTable(md, units, "Unit", "Settings");
+    }
   }
 
   /**
@@ -194,15 +420,7 @@ public final class ReportRunner {
     md.append("| ").append(keyHeader).append(" | ").append(valueHeader).append(" |\n");
     md.append("|---|---|\n");
     for (Map.Entry<String, JsonElement> entry : obj.entrySet()) {
-      JsonElement val = entry.getValue();
-      String displayVal;
-      if (val.isJsonPrimitive()) {
-        displayVal = val.getAsString();
-      } else if (val.isJsonNull()) {
-        displayVal = "-";
-      } else {
-        displayVal = val.toString();
-      }
+      String displayVal = MarkdownResults.show(entry.getValue()).replace("|", "\\|").replace('\n', ' ');
       md.append("| ").append(entry.getKey()).append(" | ").append(displayVal).append(" |\n");
     }
     md.append("\n");
@@ -258,9 +476,7 @@ public final class ReportRunner {
         row.add(key);
         row.add(val.getAsNumber());
 
-        // Try to infer unit from key name
-        String unit = inferUnit(entry.getKey());
-        row.add(unit);
+        row.add(findUnit(obj, key, entry.getKey(), val.getAsDouble()));
         rows.add(row);
       } else if (val.isJsonObject() && rows.size() < 100) {
         // Limit depth to avoid huge tables
@@ -270,41 +486,144 @@ public final class ReportRunner {
   }
 
   /**
-   * Infers a unit from a field name suffix.
+   * Finds the unit of a number: beside the value, in the {@code units} of its group, or in the field name.
    *
-   * @param key the field name
-   * @return the inferred unit or empty string
+   * @param group object with the number
+   * @param path names of the groups and the field, with a point between them
+   * @param name field name
+   * @param value the number
+   * @return unit, "not stated" for a quantity without one, or empty
    */
-  private static String inferUnit(String key) {
-    String lower = key.toLowerCase();
-    if (lower.endsWith("_c") || lower.contains("temperature")) {
-      return "C";
+  private static String findUnit(JsonObject group, String path, String name, double value) {
+    if ("value".equals(name) && isText(group.get("unit"))) {
+      return group.get("unit").getAsString();
     }
-    if (lower.endsWith("_bar") || lower.contains("pressure")) {
+    if (group.has("units") && group.get("units").isJsonObject() && isText(group.getAsJsonObject("units").get(name))) {
+      return group.getAsJsonObject("units").get(name).getAsString();
+    }
+    // The fluid of a process definition has fixed units: a plain number is in kelvin or bara.
+    if (path.matches("processDefinition\\.(fluid|fluids\\..+)\\.temperature")) {
+      return "K";
+    }
+    if (path.matches("processDefinition\\.(fluid|fluids\\..+)\\.pressure")) {
       return "bara";
     }
-    if (lower.endsWith("_kw") || lower.contains("power")) {
-      return "kW";
+    String unit = FieldUnits.fromName(name);
+    return unit.isEmpty() && FieldUnits.lacksUnit(name, value) ? FieldUnits.NOT_STATED : unit;
+  }
+
+  /**
+   * Checks for a text.
+   *
+   * @param element JSON value, may be null
+   * @return true for a text
+   */
+  private static boolean isText(JsonElement element) {
+    return element != null && element.isJsonPrimitive() && element.getAsJsonPrimitive().isString();
+  }
+
+  /**
+   * Writes the units of the caller into the {@code units} of each group, where the tables and the text look for them.
+   *
+   * @param results results to change
+   * @param units units by field name, or by the path of a field with points between the names
+   * @return names that are not in the results
+   */
+  private static List<String> addCallerUnits(JsonObject results, JsonElement units) {
+    if (!units.isJsonObject()) {
+      throw new IllegalArgumentException("'units' must be an object with field names and units");
     }
-    if (lower.contains("flow") && lower.contains("kg")) {
-      return "kg/hr";
+    Set<String> unused = new LinkedHashSet<>();
+    for (Map.Entry<String, JsonElement> entry : units.getAsJsonObject().entrySet()) {
+      if (!isText(entry.getValue()) || entry.getValue().getAsString().isBlank()) {
+        throw new IllegalArgumentException("the unit of '" + entry.getKey() + "' in 'units' must be non-blank text");
+      }
+      unused.add(entry.getKey());
     }
-    if (lower.contains("density")) {
-      return "kg/m3";
+    addCallerUnits(results, results, "", units.getAsJsonObject(), unused);
+    return new ArrayList<>(unused);
+  }
+
+  /**
+   * Writes the units for one object and the objects in it.
+   *
+   * @param group object whose {@code units} apply. For an entry of a list it is the object with the list
+   * @param object object with the fields
+   * @param prefix path of the object, empty or with a point at the end
+   * @param units units of the caller
+   * @param unused names that are not found yet
+   */
+  private static void addCallerUnits(JsonObject group, JsonObject object, String prefix, JsonObject units,
+      Set<String> unused) {
+    for (Map.Entry<String, JsonElement> entry : new ArrayList<>(object.entrySet())) {
+      String path = prefix + entry.getKey();
+      JsonElement value = entry.getValue();
+      if (value.isJsonObject()) {
+        JsonObject child = value.getAsJsonObject();
+        if (child.size() == 2 && child.has("value") && child.get("value").isJsonPrimitive()
+            && child.get("value").getAsJsonPrimitive().isNumber() && isText(child.get("unit"))) {
+          // Keep the pair intact for MarkdownResults and the structured table. The caller's
+          // metadata replaces the unit label; it does not convert the numeric value.
+          String used = units.has(path + ".value") ? path + ".value"
+              : units.has(path) ? path : units.has(entry.getKey()) ? entry.getKey() : "value";
+          if (units.has(used)) {
+            child.add("unit", units.get(used));
+            unused.remove(used);
+          }
+        } else {
+          addCallerUnits(child, child, path + ".", units, unused);
+        }
+        continue;
+      }
+      String used = units.has(path) ? path : entry.getKey();
+      if (units.has(used)) {
+        if (!group.has("units") || !group.get("units").isJsonObject()) {
+          group.add("units", new JsonObject());
+        }
+        group.getAsJsonObject("units").add(entry.getKey(), units.get(used));
+        unused.remove(used);
+      }
+      if (value.isJsonArray()) {
+        for (JsonElement part : value.getAsJsonArray()) {
+          if (part.isJsonObject()) {
+            addCallerUnits(group, part.getAsJsonObject(), path + ".", units, unused);
+          }
+        }
+      }
     }
-    if (lower.contains("viscosity")) {
-      return "cP";
+  }
+
+  /**
+   * Adds a warning with the quantities that have no unit.
+   *
+   * @param warnings warnings to extend
+   * @param tables tables of the report
+   */
+  private static void addUnitWarning(List<String> warnings, JsonArray tables) {
+    List<String> names = new ArrayList<>();
+    for (JsonElement table : tables) {
+      for (JsonElement row : table.getAsJsonObject().getAsJsonArray("rows")) {
+        if (FieldUnits.NOT_STATED.equals(row.getAsJsonArray().get(2).getAsString())) {
+          names.add(row.getAsJsonArray().get(0).getAsString());
+        }
+      }
     }
-    if (lower.contains("efficiency") || lower.contains("_pct")) {
-      return "%";
+    if (!names.isEmpty()) {
+      warnings.add("The unit is not stated for " + shortList(names)
+          + ". Give it in 'units' of the report, or at the end of the field name such as temperature_C");
     }
-    if (lower.contains("velocity")) {
-      return "m/s";
-    }
-    if (lower.contains("length") || lower.contains("diameter")) {
-      return "m";
-    }
-    return "";
+  }
+
+  /**
+   * Writes the first names of a list.
+   *
+   * @param names names to write
+   * @return text with the names and the number of names that are left out
+   */
+  private static String shortList(List<String> names) {
+    int shown = Math.min(names.size(), NAMES_IN_WARNING);
+    String text = String.join(", ", names.subList(0, shown));
+    return shown < names.size() ? text + " and " + (names.size() - shown) + " more" : text;
   }
 
   // ═══════════════════════════════════════════════════════════════════════════

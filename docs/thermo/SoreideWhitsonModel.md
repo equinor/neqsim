@@ -297,6 +297,10 @@ modified_brine = jneqsim.thermo.system.SystemSoreideWhitson(342.82, 100.910)
 modified_brine.setSoreideWhitsonParameterization("BURGOYNE_NIELSEN_2026")
 ```
 
+> **Dissolved methane:** `LEGACY` is still the default of the fluid. It has a factor 0.777 on the water-hydrocarbon
+> parameter that is not in the original paper, and gives 30 to 60 % too little methane in water between 25 and 100 °C.
+> Use `BURGOYNE_NIELSEN_2026` for gas in produced water. `SolutionGasWaterRatio` does so by default.
+
 Supported values are `LEGACY`, `CHABAB_2019`, and `BURGOYNE_NIELSEN_2026`. Aliases `M_SW` and
 `m-sw` select Chabab; `BN_2026` and `bn-2026` select Burgoyne-Nielsen. The selector is copied
 with the thermodynamic system. The historical `setAqueousCO2Parameterization(...)` and

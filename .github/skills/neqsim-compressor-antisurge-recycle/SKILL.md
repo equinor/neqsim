@@ -3,7 +3,7 @@ name: neqsim-compressor-antisurge-recycle
 calculation_basis: "neqsim-java"
 version: "1.0.0"
 description: "Anti-surge recycle for centrifugal compressors in NeqSim: chart generation, AntiSurgeRecycleCalculator, dynamic AntiSurgeController, CompressorAntiSurgeApplication binding, MinimumSpeedRecycleControllerStructure split-range control, speed-solve convergence and recycle power/CO2 savings. USE WHEN: a task must protect a compressor from surge with a recycle loop, coordinate speed and recycle at minimum speed, or value avoided recycle."
-last_verified: "2026-12-19"
+last_verified: "2026-12-25"
 requires:
   python_packages: []
   java_packages:
@@ -17,7 +17,8 @@ requires:
 For JSON studies use the same process definition with `runProcess` and inside
 `runDynamic.processJson`. Declare named PID loops and pressure protection in
 `controlPhilosophy`. Inspect actual valve travel, measured surge margin and
-controller command on the same time grid. See the
+controller command on the same time grid. `antiSurgeSystems` does not act in
+`runDynamic`; declare a `surgeMargin` loop for surge protection. See the
 [JSON separation and control example](../../../docs/integration/web_api_json_process_builder.md#dynamic-separation-anti-surge-control-and-pressure-protection).
 
 This skill explains how to protect a centrifugal compressor against surge in a
@@ -446,8 +447,10 @@ For `Compressor.setSolveSpeed(true)`, check `isSpeedSolveConverged()` after `run
 before accepting an optimization point. Read actual pressure from the outlet
 stream and the signed pressure error in bar from `getSpeedSolvePressureResidual()`.
 `getOutletPressure()` retains the requested setpoint, including after failure.
-The returned state uses the fixed-speed forward calculation, including anti-surge
-flow changes; these can leave the requested pressure unmet. `setLimitSpeed(false)`
+The returned state uses the fixed-speed forward calculation. With the embedded
+anti-surge control active, the search evaluates the map at the recycled gross flow,
+so the target is also met inside surge. Releases up to 3.32.0 searched on the net
+flow and missed the target there. `setLimitSpeed(false)`
 allows extrapolation, so pressure convergence does not establish mechanical
 feasibility. Check speed and operating-envelope constraints separately.
 `ProductionOptimizer` treats `Compressor.SpeedSolveException` as an infeasible
@@ -674,6 +677,10 @@ chart at each opening (and bypasses the parametric model). Use the parametric
 `InletGuideVaneModel` for screening / fixed-speed discharge control, and
 `CompressorChartIGV` to supply real per-position vendor maps.
 
+`process.run()` sees a changed vane opening, vane model, anti-surge setting or chart and
+calculates the compressor again. The 3.32.0 release skips it: call `comp.run()` first,
+then `process.run()`.
+
 **Single body.** A `CompressorShaft` with one compressor also works: `solveSpeed`
 just finds that one machine's speed for its discharge target. So export /
 re-injection / gas-lift machines (one body each on their own shaft) use the same
@@ -828,6 +835,10 @@ report = shaft.getOperatingReport()     # per member: speed, power, surge/stonew
 - `neqsim.process.equipment.compressor.CompressorChartGenerator` —
   `setChartType(...)`, `enableAdvancedCorrections(...)`,
   `generateCompressorChart(...)`.
+- `neqsim.process.equipment.compressor.AntiSurgeValveSizing` — sizes the recycle valve
+  from the surge points of all speed lines (IEC 60534-2-1), and checks an installed valve.
+  `applyTo(valve)` sets the design Kv and its xT; select the valve sizing standard before it, because
+  `setValveSizingStandard` resets xT.
 - `neqsim.process.equipment.compressor.AntiSurgeRecycleCalculator` — preferred
   steady-state recycle helper for charted compressors
   (`setSurgeControlMargin`, `setRecycleCoolerTemperature`, `solve`).

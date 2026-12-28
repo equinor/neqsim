@@ -59,6 +59,15 @@ public class SubseaPowerCable extends ProcessEquipmentBaseClass {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
+  /** Typical capacitance from one core to its screen for XLPE insulation [F/km]. */
+  private static final double CAPACITANCE_PER_KM = 0.2e-6;
+
+  /** Typical inductance of one core for three cores in trefoil [H/km]. */
+  private static final double INDUCTANCE_PER_KM = 0.4e-3;
+
+  /** Loss tangent of XLPE insulation, tan(delta): dielectric loss divided by charging power. */
+  private static final double INSULATION_LOSS_TANGENT = 0.001;
+
   /**
    * Cable insulation type.
    */
@@ -89,7 +98,7 @@ public class SubseaPowerCable extends ProcessEquipmentBaseClass {
   /** Cable type. */
   private CableType cableType = CableType.XLPE_AC;
 
-  /** Rated voltage [kV]. */
+  /** Rated voltage [kV]: between two cores for AC, from pole to earth for HVDC. */
   private double voltage = 66.0;
 
   /** Cable length [km]. */
@@ -205,19 +214,10 @@ public class SubseaPowerCable extends ProcessEquipmentBaseClass {
     }
     resistiveLoss = resistiveLossPerCable * numberOfCables / 1.0e6;
 
-    // Dielectric losses (AC only)
+    // Charging power and dielectric loss of the insulation (AC only)
     if (cableType == CableType.XLPE_AC) {
-      // Simplified: Wd = 2*pi*f * C * V^2 * tan(delta)
-      // Capacitance ~ 0.2 uF/km for XLPE
-      double capPerKm = 0.2e-6;
-      double tanDelta = 0.001;
-      double dielectricPerCable = 2.0 * Math.PI * frequency * capPerKm * length * (voltage * 1000.0)
-          * (voltage * 1000.0) * tanDelta * numberOfCores;
-      dielectricLoss = dielectricPerCable * numberOfCables / 1.0e6;
-
-      // Reactive power from cable capacitance
-      double qcPerKm = 2.0 * Math.PI * frequency * capPerKm * (voltage * 1000.0) * (voltage * 1000.0) / 1.0e6;
-      reactivepower = qcPerKm * length * numberOfCables * numberOfCores;
+      reactivepower = calculateChargingPowerPerCable() * numberOfCables;
+      dielectricLoss = reactivepower * INSULATION_LOSS_TANGENT;
     } else {
       dielectricLoss = 0.0;
       reactivepower = 0.0;
@@ -228,16 +228,9 @@ public class SubseaPowerCable extends ProcessEquipmentBaseClass {
 
     // Voltage drop
     if (cableType == CableType.XLPE_AC) {
-      // dV = I * (R*cos(phi) + X*sin(phi)) * L
-      // Inductance ~ 0.4 mH/km for trefoil
-      double inductancePerKm = 0.4e-3;
-      double xL = 2.0 * Math.PI * frequency * inductancePerKm * length;
-      double rTotal = rAC;
-      double cosP = powerFactor;
-      double sinP = Math.sqrt(1.0 - cosP * cosP);
-      double dropV = operatingCurrent * (rTotal * cosP + xL * sinP);
-      voltageDrop = 100.0 * dropV / (voltage * 1000.0);
+      voltageDrop = calculateThreePhaseVoltageDrop(rAC);
     } else {
+      // One pole of the bipole: the rated voltage is between the pole and earth
       voltageDrop = 100.0 * operatingCurrent * rAC / (voltage * 1000.0);
     }
 
@@ -263,6 +256,54 @@ public class SubseaPowerCable extends ProcessEquipmentBaseClass {
     cableCost = costPerKm * length * numberOfCables;
 
     setCalculationIdentifier(id);
+  }
+
+  /**
+   * Calculate the reactive power that the insulation capacitance of one three-core cable generates.
+   *
+   * <p>
+   * Each core has the phase voltage V / sqrt(3) to its earthed screen. The sum for three cores is therefore 3 * omega *
+   * C * (V / sqrt(3))^2 = omega * C * V^2, where V is the voltage between two cores. The number of cores is already
+   * included and must not be multiplied in again.
+   * </p>
+   *
+   * @return charging power of one cable at rated voltage [MVAr]
+   */
+  private double calculateChargingPowerPerCable() {
+    double angularFrequency = 2.0 * Math.PI * frequency;
+    double voltageBetweenCores = voltage * 1000.0;
+    return angularFrequency * CAPACITANCE_PER_KM * length * voltageBetweenCores * voltageBetweenCores / 1.0e6;
+  }
+
+  /**
+   * Calculate the voltage drop of a three-phase cable that delivers the rated power at the rated voltage.
+   *
+   * <p>
+   * The calculation follows one core. The load end has the phase voltage V / sqrt(3), and the load current lags it by
+   * the power factor angle phi. The voltage at the supply end is the sum of the load voltage and I * (R + jX), added as
+   * complex numbers:
+   * </p>
+   * <ul>
+   * <li>the part in line with the load voltage is I * (R cos(phi) + X sin(phi))</li>
+   * <li>the part at a right angle to it is I * (X cos(phi) - R sin(phi))</li>
+   * </ul>
+   * <p>
+   * The usual short formula keeps only the first part, which gives a slightly low drop. The drop in percent is the same
+   * from core to earth and between two cores, because both voltages have the factor sqrt(3). The charging current of
+   * the cable is not included.
+   * </p>
+   *
+   * @param coreResistance AC resistance of one core over the cable length [ohm]
+   * @return difference between supply and load voltage in percent of the load voltage
+   */
+  private double calculateThreePhaseVoltageDrop(double coreResistance) {
+    double coreReactance = 2.0 * Math.PI * frequency * INDUCTANCE_PER_KM * length;
+    double sinPhi = Math.sqrt(1.0 - powerFactor * powerFactor);
+    double loadPhaseVoltage = voltage * 1000.0 / Math.sqrt(3.0);
+    double dropInLine = operatingCurrent * (coreResistance * powerFactor + coreReactance * sinPhi);
+    double dropAtRightAngle = operatingCurrent * (coreReactance * powerFactor - coreResistance * sinPhi);
+    double supplyPhaseVoltage = Math.hypot(loadPhaseVoltage + dropInLine, dropAtRightAngle);
+    return 100.0 * (supplyPhaseVoltage - loadPhaseVoltage) / loadPhaseVoltage;
   }
 
   /**
@@ -293,7 +334,8 @@ public class SubseaPowerCable extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Get voltage drop [%].
+   * Get voltage drop [%] at rated power. For AC the value is in percent of the voltage at the load end and leaves out
+   * the charging current of the cable.
    *
    * @return voltage drop [%]
    */
@@ -367,7 +409,7 @@ public class SubseaPowerCable extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Get reactive power generated [MVAr].
+   * Get the reactive power that the capacitance of all cables generates at rated voltage [MVAr], zero for HVDC.
    *
    * @return reactive power [MVAr]
    */
@@ -442,7 +484,7 @@ public class SubseaPowerCable extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Set rated voltage [kV].
+   * Set rated voltage [kV]. For AC this is the voltage between two cores, for HVDC the voltage from one pole to earth.
    *
    * @param voltage rated voltage [kV]
    */

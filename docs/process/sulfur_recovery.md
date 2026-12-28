@@ -1,9 +1,9 @@
 ---
-title: Rigorous sulfur-recovery process simulation
+title: Sulfur-recovery process simulation
 description: Claus SRU, sulfur allotropes, catalytic conversion, tail-gas treatment, air control, and validation in NeqSim.
 ---
 
-# Rigorous sulfur-recovery process simulation
+# Sulfur-recovery process simulation
 
 NeqSim's sulfur-recovery package provides a complete steady-state Claus flowsheet plus the
 stateful core needed for sub-dew-point bed cycling. Public thermochemistry and correlations provide
@@ -63,14 +63,51 @@ vapor distribution.
 ## Reaction models
 
 The reduced furnace mechanism balances H2S oxidation, the thermal Claus reaction, ammonia and
-methane destruction, H2S dissociation, and COS/CS2 formation. Elemental Gibbs minimization is also
-available through `ClausReactionFurnace.ModelMode`. The reduced mechanism is the default because
-residence time, contaminants, and calibration factors remain explicit.
+methane destruction, H2S dissociation, and COS/CS2 formation. It is the default because residence
+time, contaminants, and calibration factors remain explicit. The full gas equilibrium of all species,
+with S2-S8, is available with `ClausReactionFurnace.ModelMode.EQUILIBRIUM`.
+
+The equilibrium of the Claus reaction limits its conversion in the reduced furnace mechanism. It is
+calculated at the outlet temperature. `setThermalClausApproach` is the fraction of this equilibrium
+conversion that is reached after a long residence time, and the default is 1. The dissociation of H2S
+and the formation of COS and CS2 are fixed fractions, not calculated from the temperature.
 
 The reactive waste-heat boiler advances thermal Claus recombination and COS/CS2 hydrolysis through
 finite cells at local temperature. Catalytic converters use Arrhenius kinetics, GHSV contact time,
 catalyst activity, pellet effectiveness, an equilibrium approach, and catalyst-specific hydrolysis
 activity.
+
+## Energy balances
+
+All temperatures and duties come from enthalpy balances. The enthalpies include heats of formation,
+so there are no separate heats of reaction. NASA polynomials are used for the gas and for liquid
+sulfur, because the heat capacities in the component database are not valid at furnace temperature.
+Sulfur vapour is the equilibrium mixture of S2-S8 at each temperature. The heat it gives off when S2
+becomes S6 and S8 is therefore included, and also the heat of condensation in the condensers.
+
+| Unit | Balance |
+|---|---|
+| Furnace | Outlet enthalpy = feed enthalpy - heat loss. `setHeatLossFraction` is the fraction of the released heat, 0.05 by default, in both model modes |
+| Waste-heat boiler | Duty = outlet enthalpy - inlet enthalpy |
+| Condenser | Duty = outlet gas + liquid sulfur - inlet gas |
+| Converter | Outlet enthalpy = inlet enthalpy |
+
+`getHeatDuty` is negative when heat is removed. The furnace logs a warning below 900 °C, where a real
+flame is not stable, and above 1600 °C. A feed that cannot reach a solution gives an error.
+
+The furnace compared with the adiabatic equilibrium from Cantera 3.2.0, for acid gas with 4.5 % water,
+0.5 % methane and the rest CO2, burned with air at 40 °C and 1.7 bara. The oxygen is half of the H2S
+plus what the methane needs:
+
+| H2S in the acid gas | Cantera | `EQUILIBRIUM`, no heat loss | `REDUCED_KINETIC`, no heat loss | `REDUCED_KINETIC`, default 5 % |
+|---|---:|---:|---:|---:|
+| 90 % | 1,269 °C | 1,269 °C | 1,341 °C | 1,272 °C |
+| 50 % | 995 °C | 995 °C | 1,041 °C | 989 °C |
+| 20 % | 642 °C | 642 °C | 639 °C | 610 °C |
+
+The converter and condenser duties have not been compared with plant data. The enthalpy of an outlet
+stream from the equation of state uses the component database, so differences between stream
+enthalpies do not give these duties at high temperature or with sulfur in the gas.
 
 ## Basic use
 
@@ -152,6 +189,12 @@ alone because that produces a non-identifiable model.
 
 ## Current limits
 
+- Hydrocarbons other than methane, and BTEX, do not burn in the furnace model. They pass through, and
+  a warning is logged above 0.1 % of the feed.
+- The reduced mechanism destroys little ammonia and methane when the feed is cold, because these rates
+  use the inlet temperature. Calibrate them, or use `EQUILIBRIUM`, when ammonia or methane matters.
+- The maximum Claus conversion in a converter is a correlation of the inlet temperature. It is not the
+  equilibrium at the outlet temperature.
 - S2-S8 equilibrium is ideal-gas based and is not yet seven native EOS components.
 - Kinetic defaults are public reduced mechanisms, not proprietary simulator or catalyst-vendor
   databanks.
@@ -160,11 +203,19 @@ alone because that produces a non-identifiable model.
 - Detailed furnace CFD, burner hydraulics, WHB tube mechanics, sulfur-pit degassing, and distributed
   catalyst aging are outside the current process model.
 
+Results from versions before this correction, up to 3.32.0, should not be used for temperatures, steam
+or duties: the furnace was often at 427 °C, a lower limit in the code, and duties could be millions of
+times too large.
+
 This offers commercial-style topology, convergence, balances, and calibration hooks. Commercial
 rating parity still requires appropriate licensed or plant-specific kinetic and equipment data.
 
 ## Public references
 
+- B. J. McBride, S. Gordon and M. A. Reno, *Coefficients for Calculating Thermodynamic and Transport
+  Properties of Individual Species*, NASA TM-4513, 1993, as distributed with Cantera in `nasa_gas.yaml`.
+- S. Gordon and B. J. McBride, *Computer Program for Calculation of Complex Chemical Equilibrium
+  Compositions and Applications*, NASA RP-1311, 1994.
 - M. W. Chase, [*NIST-JANAF Thermochemical Tables*, fourth
   edition](https://webbook.nist.gov/cgi/cbook.cgi?ID=C10544500&Mask=1), 1998.
 - NIST Computational Chemistry Comparison and Benchmark Database,

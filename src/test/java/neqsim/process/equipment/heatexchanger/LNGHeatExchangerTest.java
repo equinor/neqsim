@@ -315,6 +315,9 @@ class LNGHeatExchangerTest {
 
     // Metal temperature should decrease over time
     LNGHeatExchanger.TransientPoint tLast = results.get(results.size() - 1);
+    assertTrue(tLast.metalTempC >= -150.0, "Metal must not overshoot the cold-fluid temperature");
+    double uaKWK = java.util.Arrays.stream(hx.getUAPerZone()).sum() / 1000.0;
+    assertEquals(-150.0 + 170.0 * Math.exp(-uaKWK * tLast.timeHours * 3600.0 / 4500.0), tLast.metalTempC, 1e-8);
     assertTrue(tLast.metalTempC < 20.0, "Metal temp should decrease during cool-down, got: " + tLast.metalTempC);
   }
 
@@ -362,6 +365,21 @@ class LNGHeatExchangerTest {
   // ══════════════════════════════════════════════════════════════════
   // P9: Freeze-out detection
   // ══════════════════════════════════════════════════════════════════
+
+  @Test
+  void coldCarbonDioxideFreePassageDoesNotTriggerFreezeOut() {
+    Stream hot = createHotStream();
+    Stream cold = createColdStream();
+    cold.setTemperature(-80.0, "C");
+    LNGHeatExchanger hx = new LNGHeatExchanger("CO2-free");
+    hx.addInStream(hot);
+    hx.addInStream(cold);
+    hx.setNumberOfZones(10);
+    runHX(hx, hot, cold);
+    assertEquals(10, hx.getFreezeOutRiskPerZone().length);
+    assertTrue(java.util.Arrays.stream(hx.getZoneTempProfileColdC()).min().orElseThrow() < -56.6);
+    assertFalse(hx.hasFreezeOutRisk());
+  }
 
   @Test
   void testFreezeOutDetection() {

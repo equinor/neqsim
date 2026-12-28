@@ -22,6 +22,7 @@ public class FlashResult {
   private final int numberOfPhases;
   private final List<String> phases;
   private final FluidResponse fluidResponse;
+  private final boolean multiPhaseCheck;
 
   /**
    * Creates a flash result.
@@ -34,11 +35,27 @@ public class FlashResult {
    */
   public FlashResult(String model, String flashType, int numberOfPhases, List<String> phases,
       FluidResponse fluidResponse) {
+    this(model, flashType, numberOfPhases, phases, fluidResponse, false);
+  }
+
+  /**
+   * Creates a flash result that also tells whether the flash looked for a third phase.
+   *
+   * @param model the thermodynamic model name
+   * @param flashType the flash type performed
+   * @param numberOfPhases the number of phases found
+   * @param phases the list of phase names
+   * @param fluidResponse the full fluid response
+   * @param multiPhaseCheck true when the flash looked for more than two phases
+   */
+  public FlashResult(String model, String flashType, int numberOfPhases, List<String> phases,
+      FluidResponse fluidResponse, boolean multiPhaseCheck) {
     this.model = model;
     this.flashType = flashType;
     this.numberOfPhases = numberOfPhases;
     this.phases = phases != null ? phases : new ArrayList<String>();
     this.fluidResponse = fluidResponse;
+    this.multiPhaseCheck = multiPhaseCheck;
   }
 
   /**
@@ -84,5 +101,14 @@ public class FlashResult {
    */
   public FluidResponse getFluidResponse() {
     return fluidResponse;
+  }
+
+  /**
+   * Tells whether the flash looked for more than two phases.
+   *
+   * @return true when the multiphase check was on
+   */
+  public boolean isMultiPhaseCheck() {
+    return multiPhaseCheck;
   }
 }

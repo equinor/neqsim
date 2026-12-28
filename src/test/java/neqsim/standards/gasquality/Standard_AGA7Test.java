@@ -1,5 +1,6 @@
 package neqsim.standards.gasquality;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -45,8 +46,8 @@ class Standard_AGA7Test extends neqsim.NeqSimTest {
     standard.calculate();
 
     double sos = standard.getValue("calculatedSpeedOfSound");
-    // Speed of sound in natural gas at 70 bara, 15C is typically 350-450 m/s
-    assertTrue(sos > 300 && sos < 500, "Speed of sound should be 300-500 m/s but was " + sos);
+    // GERG-2008 (CoolProp 8.0.0) gives 396.2 m/s
+    assertEquals(396.2, sos, 0.4);
   }
 
   /**
@@ -64,8 +65,8 @@ class Standard_AGA7Test extends neqsim.NeqSimTest {
     double massFlow = standard.getValue("massFlowRate");
     // Mass flow should definitely be positive
     assertTrue(massFlow > 0, "Mass flow rate should be positive");
-    // Standard volume flow should be non-negative
-    assertTrue(svf >= 0.0, "Standard volume flow rate should be non-negative");
+    // Standard density from GERG-2008 (CoolProp 8.0.0) is 0.7556 kg/m3
+    assertEquals(massFlow / 0.7556, svf, 0.01 * svf);
   }
 
   /**

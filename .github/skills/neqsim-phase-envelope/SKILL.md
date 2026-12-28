@@ -1,7 +1,7 @@
 ---
 name: neqsim-phase-envelope
 description: "Generate, plot, interpret, validate, and troubleshoot NeqSim PT phase envelopes. USE WHEN: calculating phase envelopes, dew and bubble curves, cricondenbar, cricondentherm, critical points, retrograde regions, envelope segments, or fixing Michelsen continuation and singular-Jacobian failures caused by zero or trace components."
-last_verified: "2026-11-18"
+last_verified: "2026-12-26"
 ---
 
 # NeqSim PT Phase Envelopes
@@ -127,7 +127,9 @@ after a critical crossing; legacy dew/bubble labels alone do not identify that
 phase topology. A pressure- or point-limit exception retains converged diagnostic
 segments, makes `isEnvelopeClosed()` false and leaves overall extrema NaN. Do not
 silently publish retained maxima as cricondenbar/cricondentherm or remove a real
-liquid-liquid branch to obtain closure. The methane/n-hexane/nC10 SRK regression
+liquid-liquid branch to obtain closure. With hydrogen, helium or neon the trace does not throw: the bubble line is
+open (`PTPhaseEnvelopeMichelsen.isBubbleLineOpen()`), the cricondentherm is complete, and the cricondenbar is the
+highest pressure before the line rises again at low temperature (`NaN` when it never falls). Report it with that note. The methane/n-hexane/nC10 SRK regression
 and its independent direct-equation onset reference are in
 `AsymmetricSrkLiquidLiquidEnvelopeTest` and
 `src/test/resources/neqsim/thermodynamicoperations/phaseenvelopeops/asymmetric-srk-liquid-liquid/`.
@@ -190,8 +192,8 @@ rather than `System.out` or `System.err`.
 | Unrealistic critical point | Wrong EOS, uncharacterized heavy end, bad composition, or unit error | Validate inputs, characterize plus fractions, and benchmark independently |
 | Trace impurity disappears | Fraction is below the numerical filter threshold | Decide whether it is physically relevant; if so, use a defensible non-negligible composition and document sensitivity |
 | Envelope reports a cricondentherm far colder than a direct flash finds liquid at | Michelsen continuation truncated the dew branch | Verify with a flash scan (below) before trusting any envelope on a lean gas with a small heavy tail |
-| `dewPointTemperatureFlash` returns the initial temperature guess unchanged | Degenerate incipient-liquid seed | Fixed for zero-fraction water (see below). Otherwise reseed the flash near the expected root |
-| Point dew point sits above the cricondentherm | Flash converged on the low-temperature retrograde root | Seed the flash at the cricondentherm temperature and assert `T_dew <= T_cricondentherm` |
+| `dewPointTemperatureFlash` returns the initial temperature guess unchanged | Degenerate incipient-liquid seed | Fixed for zero-fraction water (see below). Water-free mixtures are checked with TP flashes and either give the right dew point or throw. For wet fluids, reseed near the expected root |
+| Point dew point is on the cold (retrograde) branch, or above the cricondentherm | NeqSim up to 3.32.0: the flash took a false root | Newer versions always return the warm branch. With 3.32.0, seed the flash at the cricondentherm temperature, assert `T_dew <= T_cricondentherm`, and check with a TP flash 1 K on each side |
 
 ### Always Cross-Check a Lean Gas With a Flash Scan
 
@@ -240,8 +242,10 @@ liquid whenever water carries moles, so on a wet gas it returns the **water** de
 point. For a hydrocarbon dew point, clone the fluid and
 `removeComponent("water")` first.
 
-Seed the flash at the cricondentherm temperature so it descends onto the upper
-(physical) dew branch rather than a low-temperature retrograde root:
+Versions after 3.32.0 check the answer for water-free, nonreactive mixtures and return the upper
+(warm) dew branch from any start temperature, or throw when no dew point exists. With 3.32.0,
+seed the flash at the cricondentherm temperature so it descends onto the upper branch rather than
+a low-temperature root:
 
 ```java
 double[] cct = envOps.get("cricondentherm"); // [T (K), P (bara)]

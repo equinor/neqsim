@@ -34,7 +34,7 @@ import neqsim.thermo.system.SystemSrkEos;
  * Input fields: {@code wellType} (gas or oil), {@code tableNumber}, {@code datumDepth_m}, {@code unitSystem} (METRIC or
  * FIELD), {@code model} (SRK or PR), {@code gasComposition} and optional {@code liquidComposition} (mole amounts by
  * component), {@code includeWater}, {@code survey} (md_m, tvd_m, innerDiameter_m) or {@code tvd_m} with
- * {@code innerDiameter_m}, {@code correlation} (GRAY, BEGGS_BRILL, HASAN_KABIR, ...), {@code roughness_m},
+ * {@code innerDiameter_m}, {@code correlation} (GRAY, BEGGS_BRILL_FLOW_MAP, HASAN_KABIR, ...), {@code roughness_m},
  * {@code numberOfSegments}, {@code bottomholeTemperature_C}, {@code wellheadTemperature_C}, {@code axes} (rates_Sm3d,
  * outletPressures_bara, waterRatios, gasRatios), optional {@code rateCap} (maxRate_Sm3d, penaltyBarPer100Percent),
  * {@code failurePolicy}, {@code zeroRatioFloor}, {@code title} and {@code provenance}.

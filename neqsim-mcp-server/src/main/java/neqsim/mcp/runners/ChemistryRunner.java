@@ -9,14 +9,19 @@ import java.util.TreeMap;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.ResultProvenance;
 import neqsim.process.chemistry.corrosion.LangmuirInhibitorIsotherm;
 import neqsim.process.chemistry.corrosion.MechanisticCorrosionModel;
 import neqsim.process.chemistry.scale.ElectrolyteScaleCalculator;
 import neqsim.process.chemistry.scavenger.PackedBedScavengerReactor;
+import neqsim.pvtsimulation.flowassurance.ClosedScaleEquilibrium;
 import neqsim.pvtsimulation.flowassurance.MultiMineralScaleEquilibrium;
+import neqsim.pvtsimulation.flowassurance.ReactiveScaleEquilibrium;
+import neqsim.pvtsimulation.flowassurance.ScaleBrineActivities;
 import neqsim.pvtsimulation.flowassurance.ScalePredictionCalculator;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.phase.PhaseInterface;
@@ -59,6 +64,25 @@ public class ChemistryRunner {
   private static final List<String> SUPPORTED_ANALYSES = Collections.unmodifiableList(Arrays.asList("electrolyteScale",
       "multiMineralScale", "mechanisticCorrosion", "langmuirInhibitor", "packedBedScavenger",
       "electrolyteScaleEquilibrium", "electrolyteMultiScaleEquilibrium", "pitzerQualification"));
+
+  /** Pitzer parameter sets for the scale equilibrium analyses. */
+  public static final List<String> SCALE_DATASETS = Collections
+      .unmodifiableList(Arrays.asList("phreeqc-catalog", "phreeqc-ca-mg-cl-so4", "phreeqc-scale-sulfate"));
+
+  /** Activity models for the scale equilibrium analyses. */
+  public static final List<String> SCALE_MODELS = Collections
+      .unmodifiableList(Arrays.asList("pitzer", "electrolyte-cpa"));
+
+  /** Highest ionic strength in mol/kg where electrolyte CPA is used without a warning. */
+  private static final double CPA_HIGHEST_IONIC_STRENGTH = 4.0;
+
+  /** COMPSALT names of the minerals in {@link ClosedScaleEquilibrium}, with the names there. */
+  private static final Map<String, String> CLOSED_SCALE_MINERALS = Map.of("CaCO3", "CaCO3", "CaSO4_A", "CaSO4",
+      "CaSO4_G", "CaSO4.2H2O");
+
+  /** Molar mass in g/mol of the minerals in {@link ClosedScaleEquilibrium}. */
+  private static final Map<String, Double> CLOSED_SCALE_GRAM_PER_MOL = Map.of("CaCO3", 100.087, "CaSO4_A", 136.14,
+      "CaSO4_G", 172.17);
 
   /**
    * Private constructor — static utility class.
@@ -138,6 +162,9 @@ public class ChemistryRunner {
       provenance.setCalculationType("chemistry: " + analysis);
       provenance.setConverged(true);
       provenance.setComputationTimeMs(System.currentTimeMillis() - start);
+      if (data.has("warnings") && data.get("warnings").isJsonArray()) {
+        publishModelWarnings(result, data.getAsJsonArray("warnings"), provenance);
+      }
       result.add("provenance", GSON.toJsonTree(provenance));
       return GSON.toJson(result);
     } catch (Exception e) {
@@ -212,6 +239,7 @@ public class ChemistryRunner {
     JsonObject data = JsonParser.parseString(eq.toJson()).getAsJsonObject();
     if (!input.has("sulfateBrineModel")) {
       data.add("screening", JsonParser.parseString(p.toJson()));
+      data.add("warnings", GSON.toJsonTree(p.getActivityWarnings()));
     }
     if (input.has("inhibitorDose_mgL")) {
       double dose = d(input, "inhibitorDose_mgL", -1);
@@ -253,6 +281,32 @@ public class ChemistryRunner {
     return data;
   }
 
+  /**
+   * Copies the warnings of a model to the reply level and lowers the quality gate, so that a client that reads only the
+   * envelope sees them. A reply without warnings is left unchanged.
+   *
+   * @param result reply to extend
+   * @param modelWarnings warnings reported by the model
+   * @param provenance provenance block of the reply
+   */
+  private static void publishModelWarnings(JsonObject result, JsonArray modelWarnings, ResultProvenance provenance) {
+    if (modelWarnings.isEmpty()) {
+      return;
+    }
+    for (JsonElement warning : modelWarnings) {
+      provenance.addApplicabilityWarning(warning.getAsString());
+    }
+    result.add("warnings", modelWarnings.deepCopy());
+    result.add("qualityGate",
+        ApiEnvelope.qualityGate("warning", "Calculation completed with model applicability warnings", true));
+  }
+
+  /**
+   * Runs the corrosion screening model with an optional Langmuir inhibitor.
+   *
+   * @param input analysis input
+   * @return model result, including the rate model used and its warnings
+   */
   private static JsonObject runMechanisticCorrosion(JsonObject input) {
     LangmuirInhibitorIsotherm iso = new LangmuirInhibitorIsotherm();
     if (input.has("kAdsRef")) {
@@ -292,6 +346,13 @@ public class ChemistryRunner {
     return data;
   }
 
+  /**
+   * Calculates the breakthrough of a solid H2S scavenger bed. Input that is not physically possible throws an
+   * exception, which {@link #run(String)} returns as an error.
+   *
+   * @param input analysis input
+   * @return bed capacity, breakthrough, H2S removed, utilisation and warnings
+   */
   private static JsonObject runPackedBedScavenger(JsonObject input) {
     PackedBedScavengerReactor bed = new PackedBedScavengerReactor()
         .setGeometry(d(input, "diameter_m", 0.5), d(input, "height_m", 2.0), d(input, "voidage", 0.4))
@@ -395,13 +456,19 @@ public class ChemistryRunner {
     String mineral = input.get("mineral").getAsString().trim();
     String model = input.has("model") ? input.get("model").getAsString().trim().toLowerCase() : "pitzer";
     String datasetSelector = input.has("dataset") ? input.get("dataset").getAsString().trim().toLowerCase()
-        : "pitzer".equals(model) ? "phreeqc-ca-mg-cl-so4" : "not-applicable";
+        : "pitzer".equals(model) ? defaultScaleDataset(components) : "not-applicable";
+    if (usesClosedCarbonateRoute(components, Collections.singletonList(mineral), model)) {
+      return closedCarbonateScale(components, temperature, pressure, model, Collections.singletonList(mineral), true);
+    }
     SystemInterface system;
     PitzerParameterQualification pitzerQualification = null;
 
     if ("pitzer".equals(model)) {
       SystemPitzer pitzer = new SystemPitzer(temperature, pressure);
       addComponents(pitzer, components);
+      if ("phreeqc-ca-mg-cl-so4".equals(datasetSelector)) {
+        addMissingIons(pitzer);
+      }
       requireElectroneutralInput(pitzer.getPhase(1), components);
       pitzer.init(0);
       applyScalePitzerDataset(pitzer, datasetSelector);
@@ -468,6 +535,7 @@ public class ChemistryRunner {
           pitzerQualification.isValidatedFor(ValidationTarget.MINERAL_SATURATION_AND_PRECIPITATION));
       data.add("qualificationLimitations", GSON.toJsonTree(pitzerQualification.getLimitations()));
     }
+    addSaltyCpaWarning(data, components, model);
     data.addProperty("publicationReady", false);
     data.addProperty("publicationLimitation",
         "Numerical engineering gates pass, but no exact mixed-brine mineral evidence envelope is registered for this "
@@ -498,13 +566,19 @@ public class ChemistryRunner {
 
     String model = input.has("model") ? input.get("model").getAsString().trim().toLowerCase() : "pitzer";
     String datasetSelector = input.has("dataset") ? input.get("dataset").getAsString().trim().toLowerCase()
-        : "pitzer".equals(model) ? "phreeqc-catalog" : "not-applicable";
+        : "pitzer".equals(model) ? defaultScaleDataset(components) : "not-applicable";
+    if (usesClosedCarbonateRoute(components, Arrays.asList(mineralNames), model)) {
+      return closedCarbonateScale(components, temperature, pressure, model, Arrays.asList(mineralNames), false);
+    }
     SystemInterface system;
     PitzerParameterQualification pitzerQualification = null;
 
     if ("pitzer".equals(model)) {
       SystemPitzer pitzer = new SystemPitzer(temperature, pressure);
       addComponents(pitzer, components);
+      if ("phreeqc-ca-mg-cl-so4".equals(datasetSelector)) {
+        addMissingIons(pitzer);
+      }
       requireElectroneutralInput(pitzer.getPhase(1), components);
       pitzer.init(0);
       applyScalePitzerDataset(pitzer, datasetSelector);
@@ -602,6 +676,7 @@ public class ChemistryRunner {
           .qualifyCalciumSulfatePhaseBoundary();
       data.add("calciumSulfatePhaseBoundaryQualification", calciumSulfateBoundaryEvidence(qualification));
     }
+    addSaltyCpaWarning(data, components, model);
     data.addProperty("publicationReady", false);
     data.addProperty("publicationLimitation",
         "Numerical engineering gates pass, but competitive mixed-brine absolute-solubility and high-pressure "
@@ -708,14 +783,174 @@ public class ChemistryRunner {
     }
   }
 
+  /**
+   * Selects the Pitzer parameters for a scale calculation.
+   *
+   * @param components amounts in mol
+   * @return the sulfate set for a water with barium or strontium, otherwise the catalog
+   */
+  private static String defaultScaleDataset(Map<String, Double> components) {
+    return components.getOrDefault("Ba++", 0.0) + components.getOrDefault("Sr++", 0.0) > 0.0 ? "phreeqc-scale-sulfate"
+        : "phreeqc-catalog";
+  }
+
+  /**
+   * Adds the ions that the calcium-magnesium-chloride-sulfate set needs, with no amount.
+   *
+   * @param system fluid with the components of the user
+   */
+  private static void addMissingIons(SystemPitzer system) {
+    for (String ion : new String[] {"Na+", "Ca++", "Mg++", "Cl-", "SO4--"}) {
+      if (!system.hasComponent(ion)) {
+        system.addComponent(ion, 0.0);
+      }
+    }
+  }
+
+  /**
+   * Tells whether the water has carbonate and the minerals can be calculated with the pH from the charge balance.
+   *
+   * @param components amounts in mol
+   * @param minerals names of the minerals
+   * @param model activity model
+   * @return true for calcite, gypsum and anhydrite in a water with HCO3-, CO3-- or CO2
+   */
+  private static boolean usesClosedCarbonateRoute(Map<String, Double> components, List<String> minerals, String model) {
+    double carbon = components.getOrDefault("HCO3-", 0.0) + components.getOrDefault("CO3--", 0.0)
+        + components.getOrDefault("CO2", 0.0);
+    boolean knownModel = "pitzer".equals(model) || "electrolyte-cpa".equals(model);
+    return knownModel && carbon > 0.0 && CLOSED_SCALE_MINERALS.keySet().containsAll(minerals)
+        && ClosedScaleEquilibrium.supports(components.keySet());
+  }
+
+  /**
+   * Calculates scale from a water with carbonate.
+   *
+   * @param components amounts in mol
+   * @param temperature temperature in K
+   * @param pressure pressure in bara
+   * @param model activity model
+   * @param minerals minerals that the user asked for
+   * @param single true for the reply with one mineral
+   * @return data of the reply, with the same fields as for other minerals
+   */
+  private static JsonObject closedCarbonateScale(Map<String, Double> components, double temperature, double pressure,
+      String model, List<String> minerals, boolean single) {
+    double waterKg = components.get("water") * 0.01801528;
+    Map<String, Double> molalities = new TreeMap<>();
+    components.forEach((name, amount) -> molalities.put(name, amount / waterKg));
+    molalities.remove("water");
+    ClosedScaleEquilibrium closed = ClosedScaleEquilibrium.solve(
+        "pitzer".equals(model) ? ScaleBrineActivities.Model.PITZER : ScaleBrineActivities.Model.ELECTROLYTE_CPA,
+        temperature, pressure, molalities);
+    ReactiveScaleEquilibrium end = closed.getEquilibrium();
+
+    JsonObject data = new JsonObject();
+    data.addProperty("model", model);
+    data.addProperty("authoritativeJavaOperation", "ClosedScaleEquilibrium.solve");
+    data.addProperty("temperature_K", temperature);
+    data.addProperty("pressure_bara", pressure);
+    data.addProperty("compositionBasis", "component amount in mol; aqueous molality derived from water mass");
+    data.addProperty("datasetId", end.getDatasetId());
+    data.addProperty("initialPH", closed.getFeedPH());
+    data.addProperty("finalPH", closed.getFinalPH());
+    JsonObject results = new JsonObject();
+    JsonArray warnings = new JsonArray();
+    double totalMass = 0.0;
+    int solids = 0;
+    for (Map.Entry<String, String> entry : CLOSED_SCALE_MINERALS.entrySet()) {
+      double moles = waterKg * end.getSolidsMolPerL().get(entry.getValue());
+      double mass = moles * CLOSED_SCALE_GRAM_PER_MOL.get(entry.getKey());
+      if (minerals.contains(entry.getKey())) {
+        JsonObject mineral = new JsonObject();
+        mineral.addProperty("precipitatedSolid", moles > 0.0);
+        mineral.addProperty("precipitatedMoles_mol", moles);
+        mineral.addProperty("precipitatedMass_g", mass);
+        mineral.addProperty("initialSaturationRatio",
+            Math.pow(10.0, closed.getFeedSaturationIndices().get(entry.getValue())));
+        mineral.addProperty("finalSaturationRatio",
+            Math.pow(10.0, end.getFinalSaturationIndices().get(entry.getValue())));
+        mineral.addProperty("complementarityViolation_log10SR", end.getMaximumComplementarityViolation());
+        results.add(entry.getKey(), mineral);
+        totalMass += mass;
+        solids += moles > 0.0 ? 1 : 0;
+      } else if (moles > 0.0) {
+        warnings.add(String.format(java.util.Locale.ROOT,
+            "%s also forms, %.3g g. The amounts are for all the solids together", entry.getKey(), mass));
+      }
+    }
+    if (single) {
+      data.addProperty("mineral", minerals.get(0));
+      results.getAsJsonObject(minerals.get(0)).entrySet().forEach(field -> data.add(field.getKey(), field.getValue()));
+      data.addProperty("maximumIonBalanceResidual_mol", waterKg * end.getMaximumElementBalanceResidualMolPerL());
+    } else {
+      data.addProperty("requestedMineralCount", minerals.size());
+      data.addProperty("presentSolidCount", solids);
+      data.addProperty("maximumComplementarityViolation_log10SR", end.getMaximumComplementarityViolation());
+      data.addProperty("maximumComponentBalanceResidual_mol", waterKg * end.getMaximumElementBalanceResidualMolPerL());
+      data.addProperty("totalPrecipitatedMass_g", totalMass);
+      data.add("mineralResults", results);
+    }
+    JsonObject phase = new JsonObject();
+    phase.addProperty("chargeResidual_molPerKgWater", end.getChargeResidualEqPerL() / end.getResidualSolventKgPerL());
+    phase.addProperty("waterActivity", end.getWaterActivity());
+    phase.add("speciesMolality_molPerKgWater", GSON.toJsonTree(end.getSpeciesMolalities()));
+    data.add("aqueousPhaseState", phase);
+    data.addProperty("engineeringGatesPass", true);
+    data.add("qualificationLimitations", GSON.toJsonTree(closed.getLimitations()));
+    data.add("warnings", warnings);
+    addSaltyCpaWarning(data, components, model);
+    data.addProperty("publicationReady", false);
+    data.addProperty("publicationLimitation", "Compared with PHREEQC for four waters. Not compared with field data");
+    return data;
+  }
+
+  /**
+   * Warns when electrolyte CPA is used for a water with much salt.
+   *
+   * @param data data of the reply
+   * @param components amounts in mol
+   * @param model activity model
+   */
+  private static void addSaltyCpaWarning(JsonObject data, Map<String, Double> components, String model) {
+    if (!"electrolyte-cpa".equals(model)) {
+      return;
+    }
+    double strength = 0.0;
+    for (Map.Entry<String, Double> entry : components.entrySet()) {
+      long plus = entry.getKey().chars().filter(c -> c == '+').count();
+      long minus = entry.getKey().chars().filter(c -> c == '-').count();
+      strength += 0.5 * (plus - minus) * (plus - minus) * entry.getValue();
+    }
+    strength /= components.get("water") * 0.01801528;
+    if (strength > CPA_HIGHEST_IONIC_STRENGTH) {
+      if (!data.has("warnings")) {
+        data.add("warnings", new JsonArray());
+      }
+      data.getAsJsonArray("warnings")
+          .add(String.format(java.util.Locale.ROOT,
+              "The ionic strength is %.1f mol/kg. Above %.0f mol/kg electrolyte CPA gives too high activity, so it can "
+                  + "show salt that does not form. Use model pitzer",
+              strength, CPA_HIGHEST_IONIC_STRENGTH));
+    }
+  }
+
   private static void applyScalePitzerDataset(SystemPitzer system, String selector) {
     if ("phreeqc-ca-mg-cl-so4".equals(selector)) {
       system.applyPhreeqcCalciumMagnesiumChlorideSulfateParameters();
     } else if ("phreeqc-catalog".equals(selector)) {
-      system.applyCompletePhreeqcPitzerCatalogParameters();
+      try {
+        system.applyCompletePhreeqcPitzerCatalogParameters();
+      } catch (IllegalArgumentException exception) {
+        throw new IllegalArgumentException(exception.getMessage()
+            + ". For barite and strontium sulfate in a water with only Na, Ca, Ba, Sr, Cl and SO4, use dataset "
+            + "phreeqc-scale-sulfate. For other waters use model electrolyte-cpa", exception);
+      }
+    } else if ("phreeqc-scale-sulfate".equals(selector)) {
+      PitzerParameterDatasets.applyPhreeqcScaleSulfate((PhasePitzer) system.getPhase(1));
     } else {
       throw new IllegalArgumentException(
-          "Unknown scale Pitzer dataset selector '" + selector + "'; use phreeqc-ca-mg-cl-so4 or phreeqc-catalog");
+          "Unknown scale Pitzer dataset selector '" + selector + "'; use one of " + SCALE_DATASETS);
     }
   }
 

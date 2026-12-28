@@ -320,11 +320,13 @@ The reference portfolio gives the following reproducible screening result at the
 
 | Concept | NPV (MUSD) | IRR (%) | Oil break-even (USD/bbl) | Oil (MSm3) | Deferred oil (MSm3) | Peak utilization (%) |
 |---|---:|---:|---:|---:|---:|---:|
-| New FPSO with gas injection | -281 | 6.2 | 85.3 | 25.1 | 0.2 | 97.2 |
-| New FPSO, natural depletion | -959 | 1.2 | 108.4 | 16.6 | 1.2 | 94.7 |
-| Tieback, host priority | 247 | 11.9 | 58.9 | 16.3 | 13.6 | 100.0 |
-| Tieback, managed allocation | 335 | 14.0 | 53.0 | 16.6 | 6.6 | 100.0 |
-| Tieback, remote host B | 193 | 10.8 | 62.7 | 16.5 | 7.1 | 100.0 |
+| New FPSO with gas injection | -328 | 5.9 | 86.9 | 25.1 | 0.0 | 100.0 |
+| New FPSO, natural depletion | -1107 | -0.1 | 109.6 | 16.6 | 0.0 | 100.0 |
+| Tieback, host priority | 181 | 10.7 | 63.3 | 16.3 | 13.6 | 100.0 |
+| Tieback, managed allocation | 277 | 12.7 | 57.0 | 16.6 | 6.6 | 100.0 |
+| Tieback, remote host B | 109 | 9.4 | 68.2 | 16.5 | 7.1 | 100.0 |
+
+The variable operating cost is per barrel of oil equivalent. Exported gas counts 6.29 boe per 1000 Sm3.
 
 These are synthetic concept-screening results, not data for a named field. Their purpose is to show how facility
 design and host-allocation choices change production timing and project economics on a consistent basis.

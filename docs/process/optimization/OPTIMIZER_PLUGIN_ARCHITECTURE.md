@@ -328,6 +328,20 @@ double fuelGas = driver.getFuelConsumption(10000.0, driver.getRatedSpeed());
 logger.info("Available: {} kW; fuel at 10 MW: {} kg/hr", availablePower, fuelGas);
 ```
 
+The fuel follows a straight line in load: 20 % of the full load fuel when idling, and the rest follows the load. With
+30 MW, 38 % efficiency and 50 MJ/kg fuel this gives:
+
+| Load | Fuel | Efficiency |
+|---|---|---|
+| 100 % | 5,684 kg/hr | 38.0 % |
+| 75 % | 4,547 kg/hr | 35.6 % |
+| 50 % | 3,411 kg/hr | 31.7 % |
+| 30 % | 2,501 kg/hr | 25.9 % |
+
+Use `setEfficiencyCurve(a, b, c)` for a vendor curve. `getFuelConsumption` throws an `IllegalArgumentException` when the
+power is more than 120 % of the available power, or when the speed is outside the range of the turbine. For fuel and CO2
+studies, use `GasTurbineUnit`, which also has ambient corrections, emissions and vendor tables.
+
 ### ElectricMotorDriver
 
 Models electric motor drivers with VFD support:
@@ -346,7 +360,7 @@ logger.info("Motor efficiency at 3000 rpm and 75% load: {}%", efficiency * 100.0
 
 ### SteamTurbineDriver
 
-Models steam turbine drivers with Willans line:
+Calculates the steam flow from the steam conditions and the design efficiency:
 
 <!-- optimization-example: 10 -->
 ```java
@@ -360,11 +374,26 @@ double steamFlow = turbine.getSteamConsumption(6000.0, turbine.getRatedSpeed());
 logger.info("Steam consumption at 6 MW: {} kg/hr", steamFlow);
 ```
 
+The example gives 54,187 kg/hr. The isentropic enthalpy drop from the IAPWS-IF97 steam tables is 528 kJ/kg, so a
+turbine without losses needs 6.82 kg/kWh. Dividing by the design efficiency gives 8.74 kg/kWh at rated power. At part
+load the steam flow follows a straight Willans line with 10% of the full-load flow at no load. This 10% is a default,
+not a property of your machine. Use `setWillansLineParameters(noLoadRate, incrementalRate)` when you have supplier
+data; the steam conditions and the design efficiency then no longer change the steam flow.
+
+With `TurbineType.EXTRACTION`, the inlet flow includes the extra steam that replaces the work lost by the extracted
+flow. Conditions that do not describe expanding steam, such as an exhaust pressure above the inlet pressure or an inlet
+below saturation, stop with an `IllegalArgumentException`. `getAvailablePower` and `getEfficiency` do not use the steam
+conditions.
+
 ---
 
 ## Compressor Operating Envelope
 
-Track and validate compressor operation against surge/stonewall limits:
+Supply a single rated-speed flow curve for each limit. Head points may be in any order.
+The envelope interpolates between the nearest heads and holds the endpoint beyond the table.
+For polynomial inputs, supply head as a function of flow in ascending powers. The inverse must
+have a unique nonnegative real flow. Supply a table for the physical branch if multiple flows
+match. Both methods scale flow with speed and head with speed squared.
 
 <!-- optimization-example: 11 -->
 ```java
@@ -381,6 +410,8 @@ double flow = 1200.0;
 double head = 95.0;
 double speed = 9500.0;
 boolean withinEnvelope = envelope.isWithinEnvelope(flow, head, speed);
+// Surge flow is 900 m3/h at this head. The point below is outside.
+boolean belowSurgeLine = !envelope.isWithinEnvelope(700.0, 115.0, 10000.0);
 double surgeMargin = envelope.getSurgeMargin(flow, head, speed);
 double stonewallMargin = envelope.getStonewallMargin(flow, head, speed);
 logger.info("Within envelope: {}; surge {}%; stonewall {}%; limiting {}", withinEnvelope,

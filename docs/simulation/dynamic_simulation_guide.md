@@ -239,6 +239,22 @@ separator.runTransient(dt, id);
 double newLevel = separator.getLiquidLevel();
 ```
 
+#### Empty and full vessel
+
+A `Separator` or `ThreePhaseSeparator` keeps the mass balance when it runs empty or full:
+
+- **Empty (gas blow-by):** when the liquid outlet takes more than the liquid in the vessel, gas fills the rest of
+  the flow. The valve after the vessel then gets two-phase flow or gas, and the pressure in the vessel falls. In a
+  three-phase separator, oil follows the water through the water outlet, and gas follows the oil.
+- **Full (carry-over):** when the liquid fills more than 95 % of the volume, the liquid above that leaves
+  with the gas, spread over 10 s. The reported level stops at this point.
+
+An outlet stream that was dry from the start stays dry.
+
+`getTransientMassBalanceError()` gives the mass in the vessel minus the start mass and all flow in and out, in kg.
+`getTransientMassBalanceErrorFraction()` gives it as part of the mass in the vessel. A warning is logged above
+0.1 %. The MCP tool `runDynamic` has the values in `separatorMassBalance`.
+
 #### Entrainment in Transient Mode
 
 When enhanced entrainment calculation is enabled, the separator recalculates entrainment

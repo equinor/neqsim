@@ -57,6 +57,21 @@ class Standard_ISO6976Test extends neqsim.NeqSimTest {
   }
 
   /**
+   * Check the UK propane number against the closed-form solution of its two-component carbon balance.
+   */
+  @Test
+  void ukPropaneNumberMatchesCarbonBalance() {
+    SystemInterface fluid = testSystem.clone();
+    Standard_ISO6976 reference = new Standard_ISO6976(fluid.clone(), 15, 15, "volume");
+    reference.calculate();
+    double hydrocarbonMoles = fluid.getTotalNumberOfMoles() - reference.getTotalMolesOfInerts();
+    double propaneMoles = hydrocarbonMoles * (reference.getAverageCarbonNumber() - 1.0) / 2.0;
+    UKspecifications_ICF_SI uk = new UKspecifications_ICF_SI(fluid);
+    uk.calculate();
+    assertEquals(uk.calcWithNitrogenAsInert() + propaneMoles, uk.getValue("PropaneNumber", "-"), 1.0e-10);
+  }
+
+  /**
    * ISO 6976 anchor test for pure methane. Verifies that the calculator reproduces published reference values within
    * 0.5 % at the canonical reference conditions (vol-ref 0 degC, energy-ref 25 degC, real gas, volume basis).
    *
@@ -183,7 +198,8 @@ class Standard_ISO6976Test extends neqsim.NeqSimTest {
     standard.calculate();
     double GCV = standard.getValue("GCV");
     standard.getValue("WI");
-    assertEquals(42377.76099372482, GCV, 0.01);
+    // The 90 g/mol fraction counts as an alkane of that size, and not as n-heptane (100 g/mol).
+    assertEquals(42041.0956377144, GCV, 0.01);
   }
 
   @Test

@@ -47,6 +47,33 @@ exist. Choose the equipment above or an explicit well-network model instead.
 
 ## IPR Curves
 
+### Gas radial Darcy production index
+
+`WellFlow.setDarcyLawParameters(k, h, mu, re, rw, skin)` estimates a **gas**
+pressure-squared production index in MSm3/day/bar² from permeability (mD),
+net thickness (m), representative viscosity (cP), drainage and wellbore radii
+(m), and dimensionless skin. The inlet must contain a single gas phase; the
+method evaluates temperature and Z on a private copy without changing the inlet.
+The overload with two additional arguments takes the representative temperature
+in kelvin and dimensionless Z explicitly.
+
+Integrating steady radial Darcy flow at constant viscosity, Z and temperature,
+and converting to NeqSim's ideal standard-volume basis (288.15 K and 1.01325 bara),
+gives:
+
+$
+J=7.61814\\times10^{-6}\\frac{k h}{\\mu Z T[\\ln(r_e/r_w)+s]},
+\\qquad q_{sc}=J(p_r^2-p_{wf}^2).
+$
+
+For 10 mD, 20 m, 0.02 cP, 500 m drainage radius, 0.1 m well radius,
+zero skin, 363.15 K and Z = 0.9, J is approximately 2.737e-5
+MSm3/day/bar². A gas rate of 1 MSm3/day at 250 bara then gives a flowing
+bottom-hole pressure of approximately 161.1 bara. This is a constant-property
+gas screening model; for large variations in gas properties use a pseudopressure
+or calibrated inflow model. It is not the linear liquid productivity index.
+Invalid inputs are rejected rather than assigning a non-finite index.
+
 ### Layered-well copying and saved definitions
 
 `WellFlow.copy()` and a containing `ProcessSystem.copy()` preserve the ordered
@@ -381,6 +408,9 @@ select the matching `setVLPSolverMode` as described in the well guide. Check the
 convergence flag and the physical pressure residual before accepting an integrated solution.
 Its pressure, temperature, production-time and tubing length, diameter and roughness inputs
 use the unit utilities; unsupported unit names are rejected. Pressure-drop units are converted as differences, without a gauge offset.
+
+`findOperatingPoint` in the reservoir-package `TubingPerformance` finds the rate where any `WellFlow` inflow model meets
+the tubing. See the [example in the well guide](../../simulation/well_simulation_guide.md#operating-point-from-wellflow-and-tubingperformance).
 
 In `neqsim.process.equipment.reservoir.TubingPerformance`, selecting `HASAN_KABIR_ENERGY`
 produces the same temperature profile as `RAMEY`. This calculation omits the Joule–Thomson

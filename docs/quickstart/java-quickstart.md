@@ -6,7 +6,8 @@ description: Get started with NeqSim in Java. Maven setup, first flash calculati
 # Java Quickstart
 
 Get NeqSim running in a Java project with one thermodynamic calculation and one composable
-process simulation. The examples use NeqSim 3.32.0; check
+process simulation. The examples use the stable NeqSim 3.32.0 release, which can differ
+from the source checkout's revision; check
 [Maven Central](https://central.sonatype.com/artifact/com.equinor.neqsim/neqsim) for a newer
 published version before starting a new project.
 

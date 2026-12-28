@@ -50,6 +50,30 @@ public class CompressorMechanicalDesignTest {
   }
 
   @Test
+  void driverPowerIncludesMechanicalLossOfTheDesignedShaft() {
+    SystemInterface gas = new SystemSrkEos(300.0, 10.0);
+    gas.addComponent("methane", 1.0);
+    gas.setMixingRule(2);
+    Stream inlet = new Stream("inlet", gas);
+    inlet.setFlowRate(50000.0, "kg/hr");
+    inlet.run();
+    Compressor comp = new Compressor("comp", inlet);
+    comp.setOutletPressure(40.0);
+    comp.setPolytropicEfficiency(0.75);
+    comp.setSpeed(8000);
+    comp.run();
+    comp.initMechanicalLosses(30.0); // replaced by the calculated shaft diameter
+
+    CompressorMechanicalDesign design = comp.getMechanicalDesign();
+    design.calcDesign();
+
+    double lossKW = comp.getBearingLoss();
+    assertEquals(design.getShaftDiameter(), comp.getMechanicalLosses().getShaftDiameter(), 1.0e-9);
+    assertTrue(lossKW > 10.0, "Bearing loss: " + lossKW);
+    assertEquals((comp.getPower("kW") + lossKW) * design.getDriverMargin(), design.getDriverPower(), 1.0e-6);
+  }
+
+  @Test
   void testHighPressureBarrelCasing() {
     SystemInterface gas = new SystemSrkEos(300.0, 50.0);
     gas.addComponent("methane", 0.9);

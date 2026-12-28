@@ -3,7 +3,6 @@ package neqsim.standards.oilquality;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.system.SystemInterface;
-import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * True Vapor Pressure (TVP) - API MPMS Chapter 19 / GPA TP-15.
@@ -82,9 +81,7 @@ public class Standard_TVP extends neqsim.standards.Standard {
     try {
       SystemInterface fluid = thermoSystem.clone();
       fluid.setTemperature(referenceTemperature, referenceTemperatureUnit);
-      thermoOps = new ThermodynamicOperations(fluid);
-      thermoOps.bubblePointPressureFlash(false);
-      tvp = fluid.getPressure();
+      tvp = VaporPressureSolver.bubblePressure(fluid, fluid.getTemperature());
     } catch (Exception ex) {
       logger.error("TVP bubble-point calculation failed: {}", ex.getMessage());
       tvp = Double.NaN;

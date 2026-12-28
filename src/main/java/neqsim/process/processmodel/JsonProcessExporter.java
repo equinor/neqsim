@@ -11,6 +11,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.absorber.SimpleAbsorber;
+import neqsim.process.equipment.absorber.SimpleAmineAbsorber;
+import neqsim.process.equipment.absorber.SimpleAmineRegenerator;
 import neqsim.process.equipment.absorber.SimpleTEGAbsorber;
 import neqsim.process.equipment.absorber.WaterStripperColumn;
 import neqsim.process.equipment.compressor.AntiSurge;
@@ -21,6 +23,7 @@ import neqsim.process.equipment.compressor.CompressorDriver;
 import neqsim.process.equipment.distillation.DistillationColumn;
 import neqsim.process.equipment.expander.Expander;
 import neqsim.process.equipment.filter.Filter;
+import neqsim.process.equipment.ejector.Ejector;
 import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.heatexchanger.HeatExchanger;
 import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchanger;
@@ -28,6 +31,7 @@ import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchanger2;
 import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchangerInterface;
 import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.manifold.Manifold;
+import neqsim.process.equipment.membrane.MembraneSeparator;
 import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.pipeline.AdiabaticPipe;
 import neqsim.process.equipment.pipeline.PipeBeggsAndBrills;
@@ -615,6 +619,12 @@ public class JsonProcessExporter {
       List<StreamInterface> outlets = unit.getOutletStreams();
       if (outlets != null && !outlets.isEmpty() && outlets.get(0) != null) {
         streamRefMap.put(outlets.get(0), name + ".outlet");
+        for (StreamInterface outlet : outlets.subList(1, outlets.size())) {
+          String port = outlet == null ? null : JsonStreamConnections.portOf(unit, outlet);
+          if (port != null) {
+            streamRefMap.putIfAbsent(outlet, name + "." + port);
+          }
+        }
       }
     }
   }
@@ -670,6 +680,9 @@ public class JsonProcessExporter {
 
     if (fluid.doMultiPhaseCheck()) {
       fluidJson.addProperty("multiPhaseCheck", true);
+    } else if (fluid.hasComponent("water")) {
+      // The builder switches the check on for wet fluids when the field is missing, so keep an explicit off.
+      fluidJson.addProperty("multiPhaseCheck", false);
     }
 
     if (fluid.getPhase(0) != null) {
@@ -1001,10 +1014,10 @@ public class JsonProcessExporter {
     } else if (unit instanceof HeatExchanger || unit instanceof MultiStreamHeatExchangerInterface) {
       exportHeatExchangerInlets(json, unit);
     } else {
-      // Single-inlet equipment — resolve inlet stream reference. Columns and recycles accept several inlets
-      // (feeds, tear streams) that the builder attaches one by one, so all of them are exported.
+      // Resolve the inlet references. Units that accept several inlets, such as columns, separators, absorbers and
+      // recycles, are exported with all of them.
       List<StreamInterface> inlets = getInletStreams(unit);
-      boolean multiInlet = unit instanceof DistillationColumn || unit instanceof Recycle;
+      boolean multiInlet = JsonStreamConnections.takesSeveralFeeds(unit) || unit instanceof Ejector;
       JsonArray inletRefs = new JsonArray();
       for (StreamInterface inlet : inlets) {
         String ref = streamRefMap.get(inlet);
@@ -1060,6 +1073,9 @@ public class JsonProcessExporter {
     // as their concrete type instead of being collapsed to a plain Separator.
     if (unit instanceof SimpleTEGAbsorber) {
       return "SimpleTEGAbsorber";
+    }
+    if (unit instanceof SimpleAmineAbsorber) {
+      return "SimpleAmineAbsorber";
     }
     if (unit instanceof WaterStripperColumn) {
       return "WaterStripperColumn";
@@ -1218,6 +1234,30 @@ public class JsonProcessExporter {
   }
 
   /**
+   * Exports the settings of a membrane.
+   *
+   * @param membrane membrane
+   * @param props JSON object to add the settings to
+   */
+  private static void exportMembraneProperties(MembraneSeparator membrane, JsonObject props) {
+    props.addProperty("membraneArea", membrane.getMembraneArea());
+    props.addProperty("pressureDrop", membrane.getPressureDrop());
+    props.addProperty("defaultPermeateFraction", membrane.getDefaultPermeateFraction());
+    if (!Double.isNaN(membrane.getPermeatePressure())) {
+      JsonArray pressure = new JsonArray();
+      pressure.add(membrane.getPermeatePressure());
+      pressure.add("bara");
+      props.add("permeatePressure", pressure);
+    }
+    JsonObject fractions = new JsonObject();
+    membrane.getPermeateFractions().forEach(fractions::addProperty);
+    props.add("permeateFractions", fractions);
+    JsonObject permeabilities = new JsonObject();
+    membrane.getPermeabilities().forEach(permeabilities::addProperty);
+    props.add("permeabilities", permeabilities);
+  }
+
+  /**
    * Exports HeatExchanger inlets as an "inlets" array (shell-side + tube-side).
    *
    * @param json the unit JSON object
@@ -1310,6 +1350,8 @@ public class JsonProcessExporter {
       props.addProperty("percentValveOpening", valve.getPercentValveOpening());
     } else if (unit instanceof DistillationColumn) {
       exportDistillationColumnProperties((DistillationColumn) unit, props);
+    } else if (unit instanceof SimpleAmineAbsorber || unit instanceof SimpleAmineRegenerator) {
+      exportAmineProperties(unit, props);
     } else if (unit instanceof Separator) {
       Separator separator = (Separator) unit;
       if (separator.getInternalDiameter() > 0.0) {
@@ -1317,6 +1359,18 @@ public class JsonProcessExporter {
       }
       if (separator.getSeparatorLength() > 0.0) {
         props.addProperty("separatorLength", separator.getSeparatorLength());
+      }
+    } else if (unit instanceof MembraneSeparator) {
+      exportMembraneProperties((MembraneSeparator) unit, props);
+    } else if (unit instanceof Ejector) {
+      Ejector ejector = (Ejector) unit;
+      props.addProperty("dischargePressure", ejector.getDischargePressure());
+      props.addProperty("efficiencyIsentropic", ejector.getEfficiencyIsentropic());
+      props.addProperty("suctionNozzleEfficiency", ejector.getSuctionNozzleEfficiency());
+      props.addProperty("mixingEfficiency", ejector.getMixingEfficiency());
+      props.addProperty("diffuserEfficiency", ejector.getDiffuserEfficiency());
+      if (ejector.isFixedGeometryMode()) {
+        exportWarnings.add("The fixed geometry of ejector '" + ejector.getName() + "' is not exported");
       }
     } else if (unit instanceof MultiStreamHeatExchanger2) {
       MultiStreamHeatExchanger2 hx = (MultiStreamHeatExchanger2) unit;
@@ -1343,7 +1397,10 @@ public class JsonProcessExporter {
       }
     } else if (unit instanceof HeatExchanger) {
       HeatExchanger hx = (HeatExchanger) unit;
-      props.addProperty("UAvalue", hx.getUAvalue());
+      // No finite UA exists when a specified outlet makes the streams touch or cross.
+      if (Double.isFinite(hx.getUAvalue())) {
+        props.addProperty("UAvalue", hx.getUAvalue());
+      }
       JsonArray guessOutTemperature = new JsonArray();
       guessOutTemperature.add(hx.getGuessOutTemperature());
       guessOutTemperature.add(hx.guessOutTemperatureUnit);
@@ -1441,6 +1498,9 @@ public class JsonProcessExporter {
       if (accelerationMethod != null) {
         props.addProperty("accelerationMethod", accelerationMethod.name());
       }
+      if (recycle.isFlowAcceleration()) {
+        props.addProperty("flowAcceleration", true);
+      }
       props.addProperty("wegsteinQMin", recycle.getWegsteinQMin());
       props.addProperty("wegsteinQMax", recycle.getWegsteinQMax());
       props.addProperty("wegsteinDelayIterations", recycle.getWegsteinDelayIterations());
@@ -1514,6 +1574,31 @@ public class JsonProcessExporter {
     }
 
     return props.size() > 0 ? props : null;
+  }
+
+  /**
+   * Exports the settings that decide the result of the amine units. A rebuilt unit would otherwise use the defaults.
+   *
+   * @param unit amine absorber or regenerator
+   * @param props exported properties
+   */
+  private void exportAmineProperties(ProcessEquipmentInterface unit, JsonObject props) {
+    if (unit instanceof SimpleAmineAbsorber) {
+      SimpleAmineAbsorber absorber = (SimpleAmineAbsorber) unit;
+      props.addProperty("amineType", absorber.getAmineType());
+      props.addProperty("amineConcentrationWtPct", absorber.getAmineConcentrationWtPct());
+      props.addProperty("CO2RemovalEfficiency", absorber.getCO2RemovalEfficiency());
+      props.addProperty("H2SRemovalEfficiency", absorber.getH2SRemovalEfficiency());
+      return;
+    }
+    SimpleAmineRegenerator regenerator = (SimpleAmineRegenerator) unit;
+    props.addProperty("amineType", regenerator.getAmineType());
+    props.addProperty("amineConcentrationWtPct", regenerator.getAmineConcentrationWtPct());
+    props.addProperty("leanLoadingTarget", regenerator.getLeanLoadingTarget());
+    props.addProperty("regenerationEfficiency", regenerator.getRegenerationEfficiency());
+    props.addProperty("reboilerTemperatureC", regenerator.getReboilerTemperatureC());
+    props.addProperty("condenserTemperatureC", regenerator.getCondenserTemperatureC());
+    props.addProperty("strippingSteamMolRatio", regenerator.getStrippingSteamMolRatio());
   }
 
   /**
@@ -1716,7 +1801,8 @@ public class JsonProcessExporter {
   }
 
   /**
-   * Exports the tray layout, feed trays, pressures and condenser/reboiler specifications of a distillation column.
+   * Exports the tray layout, solver, feed trays, pressures and condenser/reboiler specifications of a distillation
+   * column.
    *
    * @param column the column to export
    * @param props the property object to add to
@@ -1726,6 +1812,10 @@ public class JsonProcessExporter {
     props.addProperty("numberOfTrays", localTrays);
     props.addProperty("hasReboiler", column.hasReboiler());
     props.addProperty("hasCondenser", column.hasCondenser());
+    // The default solver is left out, so definitions that never named a solver stay unchanged.
+    if (column.getSolverType() != DistillationColumn.SolverType.DIRECT_SUBSTITUTION) {
+      props.addProperty("solverType", column.getSolverType().name());
+    }
     if (column.getTopPressure() > 0.0) {
       props.addProperty("topPressure", column.getTopPressure());
     }

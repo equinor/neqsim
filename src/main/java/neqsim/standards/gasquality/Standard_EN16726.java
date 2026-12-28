@@ -1,5 +1,8 @@
 package neqsim.standards.gasquality;
 
+import java.util.Arrays;
+import java.util.List;
+import neqsim.standards.SpecificationLimit;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.system.SystemInterface;
@@ -281,6 +284,20 @@ public class Standard_EN16726 extends neqsim.standards.Standard {
     default:
       throw new IllegalArgumentException("Unknown EN 16726 result key: " + returnParameter);
     }
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public List<SpecificationLimit> getSpecificationLimits() {
+    double oxygenMax = "transmission".equals(networkType) ? o2MaxTransmission : o2MaxDistribution;
+    return Arrays.asList(
+        new SpecificationLimit("superiorWobbeIndex", wobbeIndex, "MJ/m3", wobbeIndexMin, wobbeIndexMax),
+        new SpecificationLimit("relativeDensity", relativeDensity, "-", relativeDensityMin, relativeDensityMax),
+        new SpecificationLimit("CO2", co2Content, "mol%", Double.NaN, co2Max),
+        new SpecificationLimit("H2S", h2sContent, "mg/m3", Double.NaN, h2sMax),
+        new SpecificationLimit("totalSulfur", totalSulfur, "mg/m3", Double.NaN, totalSulfurMax),
+        new SpecificationLimit("oxygen", o2Content, "mol%", Double.NaN, oxygenMax),
+        new SpecificationLimit("hydrogen", h2Content, "mol%", Double.NaN, h2Max));
   }
 
   /** {@inheritDoc} */

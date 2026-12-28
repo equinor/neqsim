@@ -1,5 +1,6 @@
 package neqsim.process.mechanicaldesign.valve;
 
+import neqsim.process.sandmanagement.DnvO501ErosionModel;
 import java.awt.BorderLayout;
 import java.awt.Container;
 import java.util.ArrayList;
@@ -1197,5 +1198,18 @@ public class ValveMechanicalDesign extends MechanicalDesign {
   @Override
   public String toJson() {
     return getResponse().toJson();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  protected double calcErosionRate(DnvO501ErosionModel model) {
+    // A choke has no straight pipe of its own: it needs the gallery geometry or an explicit bend radius.
+    if (hasErosionChokeGallery()) {
+      return super.calcErosionRate(model);
+    }
+    if (Double.isFinite(getErosionBendRadiusRatio())) {
+      return model.bend(getErosionBendRadiusRatio()).getAnnualLossMmPerYear();
+    }
+    return Double.NaN;
   }
 }

@@ -13,8 +13,9 @@ import com.google.gson.GsonBuilder;
  *
  * <p>
  * The de Waard-Milliams model is the industry-standard empirical correlation for estimating internal CO2 corrosion
- * rates in carbon steel pipelines carrying wet gas or multiphase fluids. It is referenced in NORSOK M-506 and widely
- * used in subsea pipeline flow assurance studies.
+ * rates in carbon steel pipelines carrying wet gas or multiphase fluids. It is a screening model and not the NORSOK
+ * M-506 calculation. Compare with {@link neqsim.process.corrosion.NorsokM506Rev2}, most of all above 80 degrees Celsius
+ * and below 60 degrees Celsius, where this model can be too low.
  * </p>
  *
  * <p>
@@ -35,7 +36,7 @@ import com.google.gson.GsonBuilder;
  * Correction factors can be applied for:
  * </p>
  * <ul>
- * <li>Protective FeCO3 scale (at high temperature/pH)</li>
+ * <li>Protective FeCO3 film above the scaling temperature</li>
  * <li>pH effect</li>
  * <li>Glycol / inhibitor efficiency</li>
  * <li>Flow velocity / shear stress (erosion-corrosion)</li>
@@ -281,25 +282,36 @@ public class DeWaardMilliamsCorrosion implements Serializable {
   }
 
   /**
-   * Calculates the protective scale correction factor.
+   * Calculates the factor for the protective iron carbonate film in hot water.
    *
    * <p>
-   * At temperatures above approximately 60-80 C and adequate pH, protective FeCO3 scale forms which reduces corrosion
-   * rate. The maximum corrosion rate occurs around 60-80 C; above this the scale becomes protective.
+   * The base rate rises with temperature without a limit. In reality iron carbonate precipitates faster than the steel
+   * corrodes above the scaling temperature, and the film slows the corrosion down. The model of de Waard, Lotz and
+   * Milliams (1991) describes this with
    * </p>
    *
-   * @return scale correction factor (less than 1 at high temperature/pH)
+   * <pre>
+   * {@code
+   * log10(F_scale) = 2400 / T - 0.6 * log10(pCO2) - 6.7,   F_scale at most 1
+   * }
+   * </pre>
+   *
+   * <p>
+   * with T in kelvin and pCO2 in bar. The factor is 1 up to the scaling temperature T = 2400 / (6.7 + 0.6 log10(pCO2)),
+   * which is 76 degrees Celsius at 2 bar CO2, and falls faster above it than the base rate rises. The corrected rate
+   * therefore has its maximum at the scaling temperature. The published equation uses the CO2 fugacity. This class uses
+   * the partial pressure, as in the base rate. The film can be missing where the flow or solids remove it.
+   * </p>
+   *
+   * @return film factor, above 0 and at most 1
    */
   public double getScaleCorrectionFactor() {
-    if (temperatureC < 60.0) {
-      return 1.0;
+    if (co2PartialPressure <= 0.0) {
+      return 1.0; // no CO2, so there is no carbonate film and no CO2 corrosion to correct
     }
-    // de Waard-Lotz scale factor: reduction above ~80 C
-    if (temperatureC > 80.0 && pH > 5.0) {
-      double reduction = Math.min(0.7, (temperatureC - 80.0) * 0.01 * (pH - 4.0));
-      return Math.max(0.1, 1.0 - reduction);
-    }
-    return 1.0;
+    double temperatureK = temperatureC + 273.15;
+    double logFactor = 2400.0 / temperatureK - 0.6 * Math.log10(co2PartialPressure) - 6.7;
+    return Math.pow(10.0, Math.min(0.0, logFactor));
   }
 
   /**
@@ -328,7 +340,8 @@ public class DeWaardMilliamsCorrosion implements Serializable {
    *
    * <p>
    * At higher flow velocities, mass transfer of CO2 to the steel surface increases and protective scale (FeCO3) can be
-   * removed by wall shear stress. Based on the de Waard-Lotz flow-dependent factor using wall shear stress.
+   * removed by wall shear stress. The factor is a NeqSim estimate, v^0.8 with v in m/s and at most 5. It is not part of
+   * NORSOK M-506, which uses the wall shear stress.
    * </p>
    *
    * @return flow correction factor (greater than or equal to 1)
@@ -338,7 +351,7 @@ public class DeWaardMilliamsCorrosion implements Serializable {
       return 1.0;
     }
     // Enhanced mass transfer at higher velocity: f_flow ~ (v / v_ref)^0.8
-    // where v_ref = 1 m/s. Capped at factor of 5 per NORSOK M-506 guidance.
+    // where v_ref = 1 m/s. The cap of 5 is a NeqSim choice.
     double factor = Math.pow(flowVelocity / 1.0, 0.8);
     return Math.min(factor, 5.0);
   }
@@ -369,25 +382,20 @@ public class DeWaardMilliamsCorrosion implements Serializable {
   }
 
   /**
-   * Estimates the FeCO3 (siderite) scale formation tendency.
+   * Returned an iron carbonate saturation index without knowing how much iron the water holds.
    *
    * <p>
-   * FeCO3 forms when the ionic product of Fe2+ and CO3-2 exceeds the solubility product. At higher temperatures (&gt;
-   * 60 C) and pH (&gt; 5), the scale is protective and slows corrosion.
+   * The index needs the concentration of dissolved iron, which is not an input of this model. The earlier estimate used
+   * a solubility constant that was several orders of magnitude too high, and reported a protective scale that was not
+   * calculated. The method now always returns NaN, and the reports of this class no longer contain the index.
    * </p>
    *
-   * @return FeCO3 saturation index estimate (greater than 1 indicates scale-forming conditions)
+   * @return NaN, because the index can not be calculated from the inputs of this model
+   * @deprecated use {@link ScalePredictionCalculator#getFeCO3SaturationIndex()} with the dissolved iron of the water
    */
+  @Deprecated
   public double getFeCO3SaturationIndex() {
-    // Simplified Langelier-type saturation index for FeCO3
-    // Ksp_FeCO3 decreases with temperature (more scale forms at higher T)
-    // log10(Ksp) ~ -10.5 + 2000/T (approximate)
-    double T = temperatureC + 273.15;
-    double logKsp = -10.5 + 2000.0 / T;
-    // Approximate ionic product from pH and CO2 partial pressure
-    double logIP = 2.0 * (pH - 7.0) + Math.log10(Math.max(co2PartialPressure, 0.001));
-    // SI = log10(IP/Ksp)
-    return Math.pow(10, logIP - logKsp);
+    return Double.NaN;
   }
 
   /**
@@ -450,8 +458,6 @@ public class DeWaardMilliamsCorrosion implements Serializable {
     assessment.put("sulfurCorrosionRate_mmyr", getSulfurCorrosionRate());
     assessment.put("totalCorrosionRate_mmyr", calculateCorrosionRate() + getFeSCorrosionRate());
     assessment.put("isSourService", isSourService());
-    assessment.put("feCO3SaturationIndex", getFeCO3SaturationIndex());
-    assessment.put("feCO3ScaleForming", getFeCO3SaturationIndex() > 1.0);
     assessment.put("feSMorphology", getFeSScaleMorphology());
     assessment.put("severity", getCorrosionSeverity());
     return assessment;
@@ -602,11 +608,9 @@ public class DeWaardMilliamsCorrosion implements Serializable {
     rates.put("corrosionAllowance_25yr_mm", estimateCorrosionAllowance(25.0));
     rates.put("isSourService", isSourService());
 
-    // FeS and FeCO3 assessment
+    // FeS assessment
     rates.put("feSCorrosionRate_mmyr", getFeSCorrosionRate());
     rates.put("sulfurCorrosionRate_mmyr", getSulfurCorrosionRate());
-    rates.put("feCO3SaturationIndex", getFeCO3SaturationIndex());
-    rates.put("feCO3ScaleForming", getFeCO3SaturationIndex() > 1.0);
     rates.put("feSMorphology", getFeSScaleMorphology());
     result.put("results", rates);
 
@@ -616,7 +620,7 @@ public class DeWaardMilliamsCorrosion implements Serializable {
     model.put("reference", "de Waard, C. and Milliams, D.E., Carbonic acid corrosion of steel, Corrosion 31(5), 1975");
     model.put("revisedReference",
         "de Waard, C., Lotz, U., and Milliams, D.E., Predictive model for CO2 corrosion, CORROSION/91, Paper 577, NACE, 1991");
-    model.put("applicableStandards", "NORSOK M-506, NACE SP0775");
+    model.put("applicableStandards", "NACE SP0775");
     result.put("modelInfo", model);
 
     Gson gson = new GsonBuilder().serializeSpecialFloatingPointValues().setPrettyPrinting().create();

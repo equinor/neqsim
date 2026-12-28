@@ -1,7 +1,11 @@
 package neqsim.standards.oilquality;
 
+import java.util.Arrays;
+import java.util.List;
+import neqsim.standards.SpecificationLimit;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -21,7 +25,9 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  *
  * <p>
  * This implementation determines the water volume fraction in the liquid phase at given conditions via thermodynamic
- * flash and reports it as BS&amp;W percentage.
+ * flash and reports it as BS&amp;W percentage. Only free water counts. Water that is dissolved in the oil stays in the
+ * oil volume. The flash always looks for a separate water phase, also when the multiphase check of the given fluid is
+ * off. The result is NaN, and not zero, when the sample has no liquid or the calculation fails.
  * </p>
  *
  * <p>
@@ -75,10 +81,17 @@ public class Standard_BSW extends neqsim.standards.Standard {
   /** {@inheritDoc} */
   @Override
   public void calculate() {
+    // Forget an earlier result, so that a failed calculation can not look like a measured value.
+    bswVolPct = Double.NaN;
+    waterCutVolPct = Double.NaN;
     try {
       SystemInterface fluid = thermoSystem.clone();
       fluid.setTemperature(273.15 + measurementTemperatureC);
       fluid.setPressure(measurementPressure);
+      if (fluid.hasComponent("water")) {
+        // A two-phase flash can hide the free water when the sample also has gas.
+        fluid.setMultiPhaseCheck(true);
+      }
 
       ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
       ops.TPflash();
@@ -88,7 +101,7 @@ public class Standard_BSW extends neqsim.standards.Standard {
       double oilVolume = 0.0;
 
       for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
-        String phaseType = fluid.getPhase(i).getType().toString();
+        PhaseType phaseType = fluid.getPhase(i).getType();
         double phaseMoles = fluid.getPhase(i).getNumberOfMolesInPhase();
         double phaseMolarMass = fluid.getPhase(i).getMolarMass(); // kg/mol
         double phaseDensity = fluid.getPhase(i).getDensity("kg/m3");
@@ -96,9 +109,9 @@ public class Standard_BSW extends neqsim.standards.Standard {
         if (phaseDensity > 0) {
           double phaseVolume = phaseMoles * phaseMolarMass / phaseDensity;
 
-          if ("aqueous".equals(phaseType) || "water".equals(phaseType)) {
+          if (phaseType == PhaseType.AQUEOUS) {
             waterVolume += phaseVolume;
-          } else if ("oil".equals(phaseType) || "liquid".equals(phaseType)) {
+          } else if (phaseType == PhaseType.OIL || phaseType == PhaseType.LIQUID) {
             oilVolume += phaseVolume;
           }
         }
@@ -110,8 +123,8 @@ public class Standard_BSW extends neqsim.standards.Standard {
         // BS&W approximates water cut for thermodynamic calculation (no sediment model)
         bswVolPct = waterCutVolPct;
       } else {
-        bswVolPct = 0.0;
-        waterCutVolPct = 0.0;
+        logger.warn("BS&W is not defined: the sample has no liquid at {} C and {} bara", measurementTemperatureC,
+            measurementPressure);
       }
     } catch (Exception ex) {
       logger.error("BS&W calculation failed: {}", ex.getMessage());
@@ -143,6 +156,12 @@ public class Standard_BSW extends neqsim.standards.Standard {
   @Override
   public String getUnit(String returnParameter) {
     return "vol%";
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public List<SpecificationLimit> getSpecificationLimits() {
+    return Arrays.asList(new SpecificationLimit("BSW", bswVolPct, "vol%", Double.NaN, maxBSW));
   }
 
   /** {@inheritDoc} */

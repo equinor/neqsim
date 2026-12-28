@@ -670,54 +670,77 @@ chemistry, alkalinity assumptions, sampling, or sensor accuracy.
 
 ### MultiPhaseMeter
 
-Simulates multi-phase flow meter measurements.
+Flashes a copy of the measured stream at the configured reference conditions and reports
+phase flow rates or a gas-to-oil volume ratio. Set both reference conditions before requesting
+a phase-specific measurement; the measurement names are case-sensitive.
 
 ```java
 import neqsim.process.measurementdevice.MultiPhaseMeter;
 
 MultiPhaseMeter mpm = new MultiPhaseMeter("MPFM-1", multiphaseStream);
+mpm.setTemperature(15.0, "C");
+mpm.setPressure(1.01325, "bara");
 
-double gasFlow = mpm.getGasFlowRate("Sm3/hr");
-double oilFlow = mpm.getOilFlowRate("m3/hr");
-double waterFlow = mpm.getWaterFlowRate("m3/hr");
-double waterCut = mpm.getWaterCut();
-double gor = mpm.getGOR("Sm3/Sm3");
+double gasFlow = mpm.getMeasuredValue("Gas Flow Rate", "Sm3/hr");
+double oilFlow = mpm.getMeasuredValue("Oil Flow Rate", "m3/hr");
+double waterFlow = mpm.getMeasuredValue("Water Flow Rate", "m3/hr");
+double liquidVolumeFlow = oilFlow + waterFlow;
+double waterCut =
+    liquidVolumeFlow > 0.0 ? waterFlow / liquidVolumeFlow : Double.NaN;
+double gor = mpm.getMeasuredValue("GOR", "");
 ```
+
+`GOR` is dimensionless; the second argument is retained by the generic measurement
+signature and is not used for that calculation. Water cut is derived from compatible oil and
+water volume-flow units because `MultiPhaseMeter` has no dedicated water-cut method.
 
 ## Compressor Monitoring
 
 ### CompressorMonitor
 
-Monitors compressor performance parameters.
+Exposes the compressor's distance to surge through the measurement-device interface. Read
+other calculated performance values from the compressor after the compressor has run.
 
 ```java
 import neqsim.process.measurementdevice.CompressorMonitor;
 
-CompressorMonitor cm = new CompressorMonitor(compressor);
+CompressorMonitor cm = new CompressorMonitor("CM-1", compressor);
 
-double polyEff = cm.getPolytropicEfficiency();
-double isenEff = cm.getIsentropicEfficiency();
-double head = cm.getPolytropicHead("kJ/kg");
-double power = cm.getPower("kW");
-double surgeMargin = cm.getSurgeMargin();
+double distanceToSurge = cm.getMeasuredValue("distance to surge");
+double polyEff = compressor.getPolytropicEfficiency();
+double head = compressor.getPolytropicHead("kJ/kg");
+double power = compressor.getPower("kW");
 ```
+
+`CompressorMonitor` currently returns distance to surge for every unit string; use the
+explicit `"distance to surge"` value so the intended measurement remains visible.
 
 ## Well Allocation
 
 ### WellAllocator
 
-Allocates production to individual wells based on test data.
+Allocates one monitored well stream between gas and oil export using component split factors
+derived from representative export streams. Use one allocator per well; this class does not
+store a table of well tests.
 
 ```java
 import neqsim.process.measurementdevice.WellAllocator;
 
-WellAllocator allocator = new WellAllocator("Allocation System");
-allocator.addWellTest("Well-A", oilRate, gasRate, waterRate);
-allocator.addWellTest("Well-B", oilRate2, gasRate2, waterRate2);
-allocator.allocateProduction(totalOil, totalGas, totalWater);
+WellAllocator allocator = new WellAllocator("Well-A allocation", wellStream);
+allocator.setExportGasStream(exportGasStream);
+allocator.setExportOilStream(exportOilStream);
 
-double wellAOil = allocator.getAllocatedOil("Well-A");
+double allocatedGas =
+    allocator.getMeasuredValue("gas export rate", "kg/hr");
+double allocatedOil =
+    allocator.getMeasuredValue("oil export rate", "kg/hr");
+double allocatedTotal =
+    allocator.getMeasuredValue("total export rate", "kg/hr");
 ```
+
+The monitored well and both export streams must expose the same component ordering. Each
+component's gas/oil export ratio supplies its split factor; this is an allocation calculation,
+not a separator or a multi-well reconciliation model.
 
 ## Python Usage
 

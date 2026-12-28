@@ -108,7 +108,8 @@ is a primary example of a more detailed hydraulic check-valve model and measured
 lift comparison. Its hydrodynamic/contact details and measured parameters were
 not copied, fitted or used to claim pipeline-slam qualification here. Real valve
 geometry, force correlations, added mass and contact behavior need separate data
-and validation. NRC-4707 remains PROPOSED; executed tests do not record its approval.
+and validation. NRC-4707 acceptance does not qualify this model or replace its
+independent engineering review.
 
 `unrepresentable-interval-reproduction.txt.gz` retains the failing regression for
 a finite-parameter implicit-denominator overflow. The corrected interval wrapper

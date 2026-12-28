@@ -212,6 +212,7 @@ def discover_topology(process):
             raw_units.append(
                 {
                     "tag": tag,
+                    "plant_tag": str(_try(unit, ["getTagName"]) or "").strip() or None,
                     "name": name,
                     "area": area_name,
                     "java_class": chain[0],
@@ -726,6 +727,10 @@ def unit_results(unit_rec, stream_res):
     outs = [r for r in outs if r and r.get("available")]
     if category in ("heater", "cooler", "exchanger"):
         res["duty_kw"] = _watts_to_kw(_try(obj, ["getDuty"]))
+    if category == "exchanger":
+        # Empty text: possible temperatures. None: the unit or the NeqSim version has no such check.
+        reason = _try(obj, ["getInfeasibilityReason"])
+        res["infeasibility"] = None if reason is None else str(reason)
     if category == "column":
         # DistillationColumn: external heat is the reboiler plus the condenser duty (absorber-type columns have none)
         duties = []
@@ -793,7 +798,22 @@ def unit_results(unit_rec, stream_res):
     for key in list(extras):
         if extras[key] is None:
             del extras[key]
+    res["duty_issues"] = duty_issues(obj)
     return res
+
+
+def duty_issues(obj):
+    """Return (severity, message) for a unit outside its duty, None if the model has no check."""
+    try:
+        import jpype
+
+        validator = jpype.JClass("neqsim.process.util.report.ProcessValidator")
+        return [
+            (str(issue.severity.name()), str(issue.message))
+            for issue in validator.equipmentDutyIssues(obj)
+        ]
+    except Exception:
+        return None
 
 
 def unit_design(unit_rec):

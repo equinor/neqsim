@@ -1,8 +1,12 @@
 package neqsim.thermo.util.gerg;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.component.ComponentInterface;
+import neqsim.thermo.system.SystemInterface;
 
 /**
  * Named fluid slots shared by the GERG-2008 and EOS-CG composition adapters. Slots 1-21 follow the GERG-2008 order
@@ -13,6 +17,9 @@ import neqsim.thermo.component.ComponentInterface;
  */
 public final class ReferenceFluidMapping {
   private static final Logger logger = LogManager.getLogger(ReferenceFluidMapping.class);
+
+  /** Largest mole fraction of database components without an own fluid. */
+  private static final double LARGEST_UNCOVERED_FRACTION = 0.01;
 
   private ReferenceFluidMapping() {
   }
@@ -32,6 +39,60 @@ public final class ReferenceFluidMapping {
     } else if (slot == 0) {
       warnUnmapped(name, variant.getName());
     }
+  }
+
+  /**
+   * Tells whether a GERG-2008 model has its own fluid for a component.
+   *
+   * @param name canonical component name
+   * @param variant selected GERG model
+   * @return false when the component is left out or replaced by an alkane
+   */
+  public static boolean isCoveredByGerg(String name, GERG2008Type variant) {
+    int slot = namedSlot(name, false);
+    return slot > 0 && (slot != 22 || variant == GERG2008Type.AMMONIA_EXTENDED);
+  }
+
+  /**
+   * Finds the components of a fluid that a GERG-2008 model does not have.
+   *
+   * <p>
+   * Small amounts give a warning. With more than 1 mol% of such a database component the result is not a GERG-2008
+   * result, so the fluid is refused. Petroleum fractions only give a warning, because an alkane is a common
+   * approximation for them.
+   * </p>
+   *
+   * @param fluid fluid with all components added
+   * @param variant selected GERG model
+   * @return one warning that names the components, or an empty list
+   * @throws IllegalArgumentException when the fluid has more than 1 mol% of components that the model does not have
+   */
+  public static List<String> checkGergCoverage(SystemInterface fluid, GERG2008Type variant) {
+    double total = 0.0;
+    double uncovered = 0.0;
+    List<String> names = new ArrayList<>();
+    for (int i = 0; i < fluid.getNumberOfComponents(); i++) {
+      ComponentInterface component = fluid.getComponent(i);
+      double moles = component.getNumberOfmoles();
+      total += moles;
+      if (moles > 0.0 && !isCoveredByGerg(component.getComponentName(), variant)) {
+        names.add(component.getComponentName());
+        if (!component.isIsTBPfraction() && !component.isIsPlusFraction()) {
+          uncovered += moles;
+        }
+      }
+    }
+    if (names.isEmpty()) {
+      return new ArrayList<>();
+    }
+    String message = variant.getName() + " does not have " + String.join(", ", names)
+        + ". NeqSim uses an alkane of about the same molar mass instead, or leaves the component out. ";
+    if (uncovered > LARGEST_UNCOVERED_FRACTION * total) {
+      throw new IllegalArgumentException(message + "This is more than 1 mol% of the fluid. Use SRK, PR or CPA. "
+          + "GERG-2008 has methane, nitrogen, CO2, ethane, propane, butanes, pentanes, n-hexane to n-decane, hydrogen, "
+          + "oxygen, CO, water, H2S, helium and argon.");
+    }
+    return new ArrayList<>(Collections.singletonList(message + "Compare with SRK or PR before using the result."));
   }
 
   /**

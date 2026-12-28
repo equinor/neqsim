@@ -39,7 +39,7 @@ public class VibrationAssessment implements Serializable {
   }
 
   /**
-   * Acoustic-induced vibration (AIV) screening per Energy Institute guidelines.
+   * Acoustic-induced vibration (AIV) screening with the sound power level of Carucci and Mueller.
    *
    * <p>
    * Calculates the acoustic power level downstream of a pressure-let-down device and compares it to the pipe's
@@ -76,8 +76,7 @@ public class VibrationAssessment implements Serializable {
    * Calculate acoustic power level (PWL) downstream of a pressure-let-down device.
    *
    * <p>
-   * Based on Energy Institute method: PWL = 126.1 + 10*log10(W * eta) where W is the mechanical stream power and eta is
-   * the acoustic efficiency.
+   * Uses {@link LetDownSoundPower#level}. Zero is returned without flow or pressure drop.
    * </p>
    *
    * @param massFlowKgS mass flow rate in kg/s
@@ -89,36 +88,18 @@ public class VibrationAssessment implements Serializable {
    */
   public static double acousticPowerLevel(double massFlowKgS, double upstreamPressureBar, double downstreamPressureBar,
       double temperatureK, double molecularWeight) {
-    double p1 = upstreamPressureBar * 1.0e5;
-    double p2 = Math.max(downstreamPressureBar * 1.0e5, 1.0e3);
-    double rho = p1 * molecularWeight / (8314.0 * temperatureK);
-
-    // Mechanical stream power
-    double deltaP = p1 - p2;
-    double volume = massFlowKgS / Math.max(rho, 0.01);
-    double streamPowerW = volume * deltaP;
-
-    // Acoustic efficiency
-    double pressureRatio = p1 / p2;
-    double eta;
-    if (pressureRatio < 2.0) {
-      eta = 1.0e-4 * Math.pow(pressureRatio - 1.0, 2);
-    } else if (pressureRatio < 3.5) {
-      eta = 1.0e-3;
-    } else {
-      eta = 3.0e-3;
+    if (!(massFlowKgS > 0.0) || !(upstreamPressureBar > downstreamPressureBar)) {
+      return 0.0;
     }
-
-    double acousticPowerW = streamPowerW * eta;
-    return 10.0 * Math.log10(Math.max(acousticPowerW, 1.0e-12) / 1.0e-12);
+    return LetDownSoundPower.level(massFlowKgS, upstreamPressureBar, Math.max(0.0, downstreamPressureBar), temperatureK,
+        molecularWeight);
   }
 
   /**
    * Calculate AIV screening limit for a given pipe diameter and wall thickness.
    *
    * <p>
-   * Energy Institute correlation: L_screen = 173.6 + 10*log10(D * t^2.5) where D is outer diameter in inches and t is
-   * wall thickness in inches.
+   * Uses {@link LetDownSoundPower#acceptanceLevel} with the inside diameter: 173.6 - 0.125 Di/t.
    * </p>
    *
    * @param pipeDiameterMm pipe outer diameter in mm
@@ -126,9 +107,7 @@ public class VibrationAssessment implements Serializable {
    * @return screening limit in dB
    */
   public static double aivScreeningLimit(double pipeDiameterMm, double pipeWallThicknessMm) {
-    double dInch = pipeDiameterMm / 25.4;
-    double tInch = pipeWallThicknessMm / 25.4;
-    return 173.6 + 10.0 * Math.log10(Math.max(dInch * Math.pow(tInch, 2.5), 1.0e-10));
+    return LetDownSoundPower.acceptanceLevel(pipeDiameterMm - 2.0 * pipeWallThicknessMm, pipeWallThicknessMm);
   }
 
   /**

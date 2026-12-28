@@ -174,12 +174,21 @@ public class SubseaWell extends TwoPortEquipment {
     }
   }
 
-  // ============ Well Geometry ============
-  /** Height (elevation change) in meters. */
-  public double height = 1000.0;
+  /** Whether the inlet stream is at the bottom of the well, so that the tubing is calculated. */
+  private boolean tubingCalculated = true;
 
-  /** Well length (measured depth of tubing) in meters. */
-  public double length = 1200.0;
+  // ============ Well Geometry ============
+  /**
+   * Rise from the inlet to the outlet of the tubing in meters, negative for an injector. NaN when it is not given, see
+   * {@link #getHeight()}.
+   */
+  public double height = Double.NaN;
+
+  /** Length of the tubing in meters. Zero when it is not given here but with {@link #setLength(double)}. */
+  public double length = 0.0;
+
+  /** True when the vertical depth was given, and is not the default. */
+  private boolean trueVerticalDepthGiven;
 
   /** Measured depth (MD) of the well in meters. */
   private double measuredDepth = 3800.0;
@@ -287,7 +296,7 @@ public class SubseaWell extends TwoPortEquipment {
   private double shutInWellheadPressure = Double.NaN;
 
   /** Internal pipeline for tubing flow model. */
-  AdiabaticTwoPhasePipe pipeline;
+  SubseaPipeHydraulics pipeline;
 
   /** Mechanical design instance. */
   private WellMechanicalDesign mechanicalDesign;
@@ -299,7 +308,7 @@ public class SubseaWell extends TwoPortEquipment {
    */
   public SubseaWell(String name) {
     super(name);
-    pipeline = new AdiabaticTwoPhasePipe(name + " pipeline");
+    pipeline = new SubseaPipeHydraulics(name + " pipeline");
   }
 
   /** {@inheritDoc} */
@@ -325,6 +334,7 @@ public class SubseaWell extends TwoPortEquipment {
    * @param length length in metres
    */
   public void setLength(double length) {
+    this.length = length;
     pipeline.setLength(length);
   }
 
@@ -359,6 +369,48 @@ public class SubseaWell extends TwoPortEquipment {
   }
 
   /**
+   * Set the rise from the inlet to the outlet of the tubing.
+   *
+   * @param height rise in m, negative for an injector
+   */
+  public void setHeight(double height) {
+    this.height = height;
+  }
+
+  /**
+   * Set the rise from the inlet to the outlet of the tubing in a specified unit.
+   *
+   * @param height rise, negative for an injector
+   * @param unit length unit
+   */
+  public void setHeight(double height, String unit) {
+    setHeight(new neqsim.util.unit.LengthUnit(height, unit).getValue("m"));
+  }
+
+  /**
+   * Get the rise that the pressure calculation uses.
+   *
+   * <p>
+   * It is the first of these that is given: the height, the elevations of {@link #getPipeline()}, the true vertical
+   * depth. When none is given, the well is vertical and the rise is the length. Injectors have the opposite sign for
+   * the last two.
+   * </p>
+   *
+   * @return rise in m from inlet to outlet
+   */
+  public double getHeight() {
+    if (!Double.isNaN(height)) {
+      return height;
+    }
+    double given = pipeline.getOutletElevation() - pipeline.getInletElevation();
+    if (given != 0.0) {
+      return given;
+    }
+    double depth = trueVerticalDepthGiven ? Math.min(trueVerticalDepth, pipeline.getLength()) : pipeline.getLength();
+    return wellType == WellType.WATER_INJECTOR || wellType == WellType.GAS_INJECTOR ? -depth : depth;
+  }
+
+  /**
    * Getter for the field <code>pipeline</code>.
    *
    * @return a {@link neqsim.process.equipment.pipeline.AdiabaticTwoPhasePipe} object
@@ -385,28 +437,39 @@ public class SubseaWell extends TwoPortEquipment {
     return mechanicalDesign;
   }
 
+  /**
+   * Tells whether the pressure and temperature change in the tubing is calculated.
+   *
+   * @return true when the inlet stream is the flow at the bottom of the well
+   */
+  public boolean isTubingCalculated() {
+    return tubingCalculated;
+  }
+
+  /**
+   * Selects whether the pressure and temperature change in the tubing is calculated.
+   *
+   * @param tubingCalculated true (standard) when the inlet stream is the flow at the bottom of the well, false when it
+   * is the flow at the wellhead. The tubing data are then only used for design and cost
+   */
+  public void setTubingCalculated(boolean tubingCalculated) {
+    this.tubingCalculated = tubingCalculated;
+  }
+
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
+    if (!tubingCalculated) {
+      getOutletStream().setFluid(getInletStream().getFluid().clone());
+      setCalculationIdentifier(id);
+      return;
+    }
+    if (length > 0.0) {
+      pipeline.setLength(length);
+    }
+    pipeline.setRise(getHeight());
     pipeline.run(id);
     getOutletStream().setFluid(pipeline.getOutletStream().getFluid());
-
-    /*
-     * System.out.println("stary P " ); SystemInterface fluidIn = (inStream.getFluid()).clone();
-     * fluidIn.initProperties();
-     *
-     * double density = fluidIn.getDensity("kg/m3");
-     *
-     * double deltaP = density*height*neqsim.thermo.ThermodynamicConstantsInterface.gravity/1.0e5;
-     *
-     * System.out.println("density " +density + " delta P " + deltaP);
-     *
-     * fluidIn.setPressure(fluidIn.getPressure("bara")-deltaP);
-     *
-     * ThermodynamicOperations ops = new ThermodynamicOperations(fluidIn); ops.TPflash();
-     *
-     * getOutStream().setFluid(fluidIn);
-     */
     setCalculationIdentifier(id);
   }
 
@@ -518,6 +581,7 @@ public class SubseaWell extends TwoPortEquipment {
    */
   public void setTrueVerticalDepth(double trueVerticalDepth) {
     this.trueVerticalDepth = trueVerticalDepth;
+    this.trueVerticalDepthGiven = true;
   }
 
   /**

@@ -1,8 +1,8 @@
 ---
 name: neqsim-hazid-fmea-eta-fta
-version: "1.1.0"
+version: "1.1.2"
 description: "Structured hazard identification - IEC 61882 HAZOP worksheets with deviation-to-NeqSim-calculator mapping, FMEA with RPN scoring, event trees, fault trees with beta-factor common cause and minimal cut sets, escalation (domino) screening. USE WHEN: a task needs systematic hazard identification, quantified HAZOP/HAZID deviations, top-event decomposition or domino analysis. Anchors on neqsim.process.safety.hazid, .risk.eta, .risk.fta and .escalation."
-last_verified: "2026-06-24"
+last_verified: "2026-12-26"
 requires:
   java_packages:
     - neqsim.process.safety.hazid
@@ -102,15 +102,15 @@ eta.addBranch("Immediate ignition?", 0.05);
 eta.addBranch("Confined?", 0.30);
 eta.addBranch("Delayed ignition?", 0.10);
 
-double fJet  = eta.outcomeFrequency(new boolean[] {true,  false, false});
-double fVCE  = eta.outcomeFrequency(new boolean[] {false, true,  true});
-double fFlash = eta.outcomeFrequency(new boolean[] {false, false, true});
-double fSafe = eta.outcomeFrequency(new boolean[] {false, false, false});
-String tree = eta.toTextTree();
+for (EventTreeAnalyzer.Outcome outcome : eta.evaluate()) { // all 2^3 outcomes
+  String path = outcome.path;                 // "Immediate ignition?=N; Confined?=Y; Delayed ignition?=Y"
+  double frequency = outcome.frequencyPerYear;
+}
+String table = eta.report();
 ```
 
 Branches multiply: `f_outcome = f_init · Π p_branch` (or 1-p) along the path. The
-text-tree output is suitable for embedding in HAZOP reports.
+text report is suitable for embedding in HAZOP reports.
 
 ## Method 4 — Fault Tree (FTA)
 
@@ -130,16 +130,21 @@ java.util.Set<java.util.List<String>> cuts =
 ```
 
 Gate types: `AND`, `OR`, `VOTING (k-of-n)`. Common-cause is applied via
-`withCCF(β)`. Minimal cut sets are returned by brute-force enumeration up to a
-user-specified cardinality (sufficient for typical < 20-basic-event trees).
+`withCCF(β)` on all gate types. The example gives 5.225e-4 with common cause and 2.5e-5 without.
+
+- **Basic events with the same name are the same part.** Reuse the name for a shared power supply,
+  and give different parts different names. One name with two probabilities gives an error.
+- Shared parts are counted once. More than 20 shared parts below one gate give an
+  error; group them in one gate object and reuse it.
+- The common cause is not shown in the cut sets. A redundant pair with a β-factor is listed as a pair.
 
 ### β-factor common-cause semantics
 
 The implementation uses the IEC 61508 convex-combination form:
 
-`P(top with CCF) = (1 − β) · P_independent + β · max(P_basic_i)`
+`P(gate with CCF) = (1 − β) · P_independent + β · max(P_input_i)`
 
-For redundant (AND) configurations this *increases* the failure probability —
+For redundant (AND, voting) configurations this *increases* the failure probability —
 the dominant safety effect. For series (OR) configurations it *decreases* the
 disjunction probability because the common-mode replaces independent
 co-occurrence.
@@ -172,7 +177,7 @@ import neqsim.process.safety.hazid.MahCatalogue;
 import neqsim.process.safety.hazid.MahBowTieBuilder;
 import neqsim.process.safety.risk.bowtie.BowTieModel;
 
-// One call builds a complete bow-tie with default threat freq + barrier PFD
+// One call builds a bow-tie skeleton. Frequencies, PFD values and severities are placeholders.
 BowTieModel bt = MahBowTieBuilder.build(MahType.TOPSIDE_HYDROCARBON_RELEASE);
 bt.getThreats();        // ≥ 4 standard threats
 bt.getConsequences();   // ≥ 3 standard consequences
@@ -188,9 +193,10 @@ MahCatalogue.barriersFor(MahType.TOXIC_RELEASE);
 `RISER_LEAK`, `WELL_BLOWOUT`, `STRUCTURAL_COLLAPSE`, `DROPPED_OBJECT`,
 `HELICOPTER_LOSS`, `SHIP_COLLISION`, `FIRE_EXPLOSION`, `TOXIC_RELEASE`,
 `LOSS_OF_BUOYANCY`, `EXTREME_WEATHER`. Defaults exposed as
-`MahBowTieBuilder.DEFAULT_THREAT_FREQUENCY` and `DEFAULT_BARRIER_PFD`. Quantify
-the assembled `BowTieModel` with the bow-tie analyzer (see
-`neqsim-process-safety`). Verified by `MahBowTieBuilderTest`.
+`MahBowTieBuilder.DEFAULT_THREAT_FREQUENCY` and `DEFAULT_BARRIER_PFD`.
+`calculateRisk()` gives NaN until every placeholder is replaced with `setFrequency`
+and `setPfd`. Link each barrier to the threats or consequences it acts on before
+you quantify the model (see `neqsim-process-safety`). Verified by `MahBowTieBuilderTest`.
 
 ## Method 7 — EI AVIFF Flow-Induced-Vibration Screening
 
@@ -272,6 +278,15 @@ collapse (`VacuumCollapseAnalyzer`), pump deadhead / min-flow
 (`SettleOutPressureAnalyzer`, `GasBlowbyAnalyzer`), and runaway reaction
 (`RunawayReactionAnalyzer`). Verified by `HazopConsequenceAutoPopulatorTest`.
 
+For settle-out, give the gas with `setGas`. Use `getRatingCheckPressureBara()` for the pressure rating (gas heated again
+by the steel) and `getSettleOutTemperatureK()` for low temperature (right after the trip). Without a gas the
+temperature is only an average, which can be 40 °C too high at a large pressure ratio. Guide:
+`docs/safety/settle_out_pressure.md`.
+
+For gas blow-by, `GasBlowbyAnalyzer.setGas` takes the gas or the whole separator content. Only the gas phase at
+upstream conditions is used, and a fluid without gas gives an error. The rate is a few percent low for dense gas and
+15 % low for CO2 at 60 bara, so do not accept a relief capacity that is only just large enough.
+
 ## Workflow — From STID to Simulation-backed HAZOP
 
 1. Retrieve STID/P&ID, C&E, SRS, line-list, and operating-data documents into
@@ -307,8 +322,8 @@ A reference end-to-end workflow lives in the test class
   used (CCPS 1–10 vs IEC 60812 1–10) at the top of every FMEA.
 - **β-factor for OR gates** — does not represent "more failure" the way it does
   for AND gates. See semantics box above.
-- **Cut-set explosion** — limit `maxCardinality` to 4–6 for trees with > 15
-  basics; the enumeration is `O(2^n)` in basic-event count.
+- **Cut-set explosion** — limit `maxCardinality` to 4–6 for large trees with many
+  AND and voting gates. Too many cut sets give an error, never a shortened list.
 
 ## Verification Tests
 

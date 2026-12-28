@@ -57,6 +57,11 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * horizontal).
  * </p>
  *
+ * <p>
+ * With gas, oil and water together, oil and water are combined to one liquid: the volume flows are added, and density,
+ * viscosity and surface tension are weighted by volume.
+ * </p>
+ *
  * <h2>Friction Factor</h2>
  * <p>
  * Uses the Moody friction factor for no-slip Reynolds number, with a two-phase multiplier based on holdup ratio to
@@ -270,26 +275,16 @@ public class PipeMukherjeeAndBrill extends Pipeline {
     double volFlowL;
     double volFlowG;
 
-    if (sys.hasPhaseType("gas") && sys.hasPhaseType("oil")) {
-      rhoL = sys.getPhase("oil").getDensity("kg/m3");
-      rhoG = sys.getPhase("gas").getDensity("kg/m3");
-      muL = sys.getPhase("oil").getViscosity("kg/msec");
-      muG = sys.getPhase("gas").getViscosity("kg/msec");
-      sigmaL = sys.getInterphaseProperties().getSurfaceTension(sys.getPhaseNumberOfPhase("oil"),
-          sys.getPhaseNumberOfPhase("gas"));
-      if (sigmaL < 1e-6) {
-        sigmaL = 0.02;
-      }
-      volFlowL = sys.getPhase("oil").getFlowRate("m3/sec");
-      volFlowG = sys.getPhase("gas").getFlowRate("m3/sec");
-    } else if (sys.hasPhaseType("gas") && sys.hasPhaseType("aqueous")) {
-      rhoL = sys.getPhase("aqueous").getDensity("kg/m3");
-      rhoG = sys.getPhase("gas").getDensity("kg/m3");
-      muL = sys.getPhase("aqueous").getViscosity("kg/msec");
-      muG = sys.getPhase("gas").getViscosity("kg/msec");
-      sigmaL = 0.072;
-      volFlowL = sys.getPhase("aqueous").getFlowRate("m3/sec");
-      volFlowG = sys.getPhase("gas").getFlowRate("m3/sec");
+    if (sys.hasPhaseType("gas") && sys.getNumberOfPhases() > 1) {
+      // The correlation knows one liquid, so oil and water are combined.
+      GasLiquidState state = new GasLiquidState(sys);
+      rhoL = state.getLiquidDensity();
+      rhoG = state.getGasDensity();
+      muL = state.getLiquidViscosity();
+      muG = state.getGasViscosity();
+      sigmaL = GasLiquidState.surfaceTension(sys);
+      volFlowL = state.getLiquidFlow();
+      volFlowG = state.getGasFlow();
     } else if (sys.hasPhaseType("gas")) {
       rhoG = sys.getPhase("gas").getDensity("kg/m3");
       muG = sys.getPhase("gas").getViscosity("kg/msec");

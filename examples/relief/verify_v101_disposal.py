@@ -269,9 +269,10 @@ def verify(
 def assess(folder, revision):
     control = verify(folder / "fixed-.1.json", "psv", 0.1, True, revision, "reference")
     verify(folder / "fixed-conservative-.1.json", "psv", 0.1, True, revision)
+    # From master at #6344. Before the bumpless first controller step: 5.495517794 and 42.36368588.
     for key, value, time in (
-        ("psv_kg_s", 5.495517794, 3.2),
-        ("vessel_bara", 42.36368588, 2.4),
+        ("psv_kg_s", 5.495516061, 3.2),
+        ("vessel_bara", 42.36367565, 2.4),
     ):
         peak = control["peaks"][key]
         require(

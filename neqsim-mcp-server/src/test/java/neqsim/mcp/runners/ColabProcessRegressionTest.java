@@ -9,13 +9,18 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.model.ApiEnvelope;
+import neqsim.mcp.model.ProcessResult;
+import neqsim.process.equipment.util.Recycle;
+import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.util.readwrite.EclipseFluidReadWrite;
 
 /**
- * Regression cases from NeqSim-Colab issues 231, 234 through 236, 271 and 306.
+ * Regression cases from NeqSim-Colab issues 231, 234 through 236, 271, 306, 669 and 713.
  *
  * @author Even Solbraa
  * @version 1.0
@@ -114,6 +119,114 @@ class ColabProcessRegressionTest {
   }
 
   /**
+   * Builds a flowline case for one pipe type.
+   *
+   * @param type equipment type in the process JSON
+   * @param components component object with single quotes
+   * @return process JSON
+   */
+  private static String flowline(String type, String components) {
+    return ("{'fluid':{'model':'SRK','temperature':323.15,'pressure':60,'components':" + components
+        + ",'mixingRule':'classic'},'process':["
+        + "{'type':'Stream','name':'feed','properties':{'flowRate':[200000,'kg/hr']}},{'type':'" + type
+        + "','name':'line','inlet':'feed','properties':{'length':5000,'diameter':0.3,'pipeWallRoughness':5e-5}}]}")
+        .replace('\'', '"');
+  }
+
+  /** The short pipe names give a one-phase model, so gas and oil must fail the gate and name the right model. */
+  @Test
+  void onePhasePipeWithGasAndOilFailsTheGate() {
+    String gasAndOil = "{'methane':0.70,'ethane':0.08,'propane':0.05,'n-heptane':0.17}";
+    for (String type : new String[] {"pipe", "pipeline", "AdiabaticPipe"}) {
+      JsonObject result = JsonParser.parseString(ProcessRunner.run(flowline(type, gasAndOil))).getAsJsonObject();
+      assertEquals("success", result.get("status").getAsString(), result::toString);
+      assertEquals("failed", result.getAsJsonObject("qualityGate").get("verdict").getAsString());
+      assertEquals("pipePhases", result.getAsJsonObject("validation").get("phase").getAsString());
+      JsonObject issue = result.getAsJsonArray("validationIssues").get(0).getAsJsonObject();
+      assertEquals("SINGLE_PHASE_PIPE_MODEL", issue.get("code").getAsString());
+      assertTrue(issue.get("remediation").getAsString().contains("PipeBeggsAndBrills"));
+    }
+    assertEquals("SINGLE_PHASE_PIPE_MODEL",
+        ProcessRunner.runTyped(flowline("pipeline", gasAndOil)).getErrors().get(0).getCode());
+
+    JsonObject right = JsonParser.parseString(ProcessRunner.run(flowline("PipeBeggsAndBrills", gasAndOil)))
+        .getAsJsonObject();
+    assertEquals("passed", right.getAsJsonObject("qualityGate").get("verdict").getAsString());
+  }
+
+  /** One phase passes without a message, and a trace of liquid gives a warning on both API routes. */
+  @Test
+  void onePhasePipeGateFollowsTheLiquidAmount() {
+    JsonObject gas = JsonParser.parseString(ProcessRunner.run(flowline("pipeline", "{'methane':0.9,'ethane':0.1}")))
+        .getAsJsonObject();
+    assertEquals("passed", gas.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertFalse(gas.toString().contains("SINGLE_PHASE_PIPE_MODEL"));
+
+    String trace = flowline("pipeline", "{'methane':0.9985,'nC10':0.0015}").replace("200000", "50000");
+    JsonObject wet = JsonParser.parseString(ProcessRunner.run(trace)).getAsJsonObject();
+    assertEquals("warning", wet.getAsJsonObject("qualityGate").get("verdict").getAsString(), wet::toString);
+    assertTrue(wet.getAsJsonObject("qualityGate").get("summary").getAsString().contains("line"));
+    ApiEnvelope<ProcessResult> typed = ProcessRunner.runTyped(trace);
+    assertEquals("warning", typed.getQualityGate().get("verdict").getAsString());
+    assertTrue(typed.getWarnings().get(0).startsWith("SINGLE_PHASE_PIPE_MODEL"));
+  }
+
+  /**
+   * Builds two invented liquid streams, 40 t/h at 140 C and 50 t/h at 30 C, that meet in an exchanger.
+   *
+   * @param specification properties of the exchanger, with single quotes
+   * @return process definition
+   */
+  private static String liquidExchanger(String specification) {
+    return ("{'fluid':{'model':'SRK','temperature':413.15,'pressure':10.0,'mixingRule':'classic',"
+        + "'components':{'nC10':1.0}},'process':["
+        + "{'type':'Stream','name':'hot','properties':{'flowRate':[40000,'kg/hr'],'temperature':[140,'C']}},"
+        + "{'type':'Stream','name':'cold','properties':{'flowRate':[50000,'kg/hr'],'temperature':[30,'C']}},"
+        + "{'type':'HeatExchanger','name':'E1','inlets':['hot','cold'],'properties':{" + specification + "}}]}")
+        .replace('\'', '"');
+  }
+
+  /** An approach temperature gives possible outlets and the UA that belongs to them. */
+  @Test
+  void exchangerApproachGivesPossibleTemperatures() {
+    JsonObject result = JsonParser.parseString(ProcessRunner.run(liquidExchanger("'deltaT':10"))).getAsJsonObject();
+    assertEquals("passed", result.getAsJsonObject("qualityGate").get("verdict").getAsString(), result::toString);
+    JsonObject exchanger = result.getAsJsonObject("report").getAsJsonObject("E1");
+    assertEquals(40.0, exchanger.get("dischargeTemperature1").getAsDouble(), 0.1);
+    double coldOutlet = exchanger.get("dischargeTemperature2").getAsDouble();
+    assertTrue(coldOutlet > 100.0 && coldOutlet < 130.0, "cold outlet " + coldOutlet);
+    assertTrue(exchanger.get("UAvalue").getAsDouble() > 100000.0);
+  }
+
+  /** Outlets that no exchanger can give fail the gate on both API routes and in studies. */
+  @Test
+  void impossibleExchangerTemperaturesFailTheGate() {
+    for (String specification : new String[] {"'outTemperature':[20,'C']", "'outTemperature':[150,'C']",
+        "'deltaT':120"}) {
+      String input = liquidExchanger(specification);
+      JsonObject result = JsonParser.parseString(ProcessRunner.run(input)).getAsJsonObject();
+      assertEquals("failed", result.getAsJsonObject("qualityGate").get("verdict").getAsString(), result::toString);
+      assertEquals("exchangerTemperatures", result.getAsJsonObject("validation").get("phase").getAsString());
+      JsonObject issue = result.getAsJsonArray("validationIssues").get(0).getAsJsonObject();
+      assertEquals("HX_TEMPERATURE_CROSS", issue.get("code").getAsString());
+      assertTrue(issue.get("message").getAsString().contains("E1"));
+      assertEquals("HX_TEMPERATURE_CROSS", ProcessRunner.runTyped(input).getErrors().get(0).getCode());
+      ProcessSystem process = ProcessSystem.fromJsonAndRun(input).getProcessSystem();
+      assertEquals("failed", SolvedProcessChecks.of(process).getVerdict());
+    }
+  }
+
+  /** Every area of a plant model is checked, and the message names the area. */
+  @Test
+  void onePhasePipeIsCheckedInEachArea() {
+    String input = "{\"areas\":{\"subsea\":" + flowline("pipe", "{'methane':0.7,'n-heptane':0.3}") + "}}";
+    JsonObject result = JsonParser.parseString(ProcessRunner.run(input)).getAsJsonObject();
+    assertEquals("failed", result.getAsJsonObject("qualityGate").get("verdict").getAsString(), result::toString);
+    assertTrue(result.getAsJsonObject("qualityGate").get("summary").getAsString().startsWith("subsea: Pipe 'line'"));
+    assertEquals("SINGLE_PHASE_PIPE_MODEL", ProcessRunner.runTyped(input).getErrors().get(0).getCode());
+  }
+
+  /**
    * Executes a session action and checks the result.
    *
    * @param request action fields
@@ -156,7 +269,8 @@ class ColabProcessRegressionTest {
     String input = "{'type':'flowsheet','equipment':[{'type':'Stream','name':'feed gas'}]}";
     String graph = JsonParser.parseString(VisualizationRunner.run(input.replace('\'', '"'))).getAsJsonObject()
         .get("mermaid").getAsString();
-    assertTrue(graph.contains("style feed_gas "));
+    assertTrue(graph.contains("n0([\"feed gas\"])"));
+    assertTrue(graph.contains("style n0 "));
     assertFalse(graph.contains("style Feed "));
   }
 
@@ -232,5 +346,237 @@ class ColabProcessRegressionTest {
     assertTrue(rejected.contains("ZI sum"), rejected);
     assertTrue(assertThrows(IllegalArgumentException.class, () -> EclipseFluidReadWrite.readForProcess(sum.toString()))
         .getMessage().contains("ZI sum"));
+  }
+
+  /**
+   * Builds an invented depropanizer. It converges at 16.5 bara. At 30 bara the feed has no vapor at the specified
+   * reboiler temperature, so the column falls back to estimated products.
+   *
+   * @param topPressure column top pressure in bara
+   * @param refluxRatio condenser reflux ratio
+   * @return single-area process definition
+   */
+  private static JsonObject depropanizer(double topPressure, double refluxRatio) {
+    String input = "{'fluid':{'model':'PR','temperature':323.15,'pressure':17.0,'mixingRule':'classic',"
+        + "'components':{'ethane':0.03,'propane':0.42,'i-butane':0.12,'n-butane':0.25,'n-pentane':0.18}},'process':["
+        + "{'type':'Stream','name':'ngl','properties':{'flowRate':[50000,'kg/hr'],'temperature':[60,'C'],'pressure':["
+        + (topPressure + 1.0) + ",'bara']}},"
+        + "{'type':'DistillationColumn','name':'col','inlet':'ngl','properties':{'numberOfTrays':18,"
+        + "'hasReboiler':true,'hasCondenser':true,'feedTray':9,'topPressure':" + topPressure + ",'bottomPressure':"
+        + (topPressure + 0.5) + ",'refluxRatio':" + refluxRatio + ",'reboilerTemperature':[383.15,'K']}}]}";
+    return JsonParser.parseString(input).getAsJsonObject();
+  }
+
+  /**
+   * Runs a process and checks its verdict and convergence flag.
+   *
+   * @param input process definition
+   * @param verdict expected quality gate verdict
+   * @return process response
+   */
+  private static JsonObject runWithVerdict(JsonObject input, String verdict) {
+    JsonObject response = JsonParser.parseString(ProcessRunner.validateAndRun(input.toString())).getAsJsonObject();
+    assertEquals("success", response.get("status").getAsString(), response::toString);
+    assertEquals(verdict, response.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertEquals("passed".equals(verdict), response.getAsJsonObject("provenance").get("converged").getAsBoolean());
+    return response;
+  }
+
+  /** Estimated column products conserve mass, so only the solve status can reveal them. */
+  @Test
+  void estimatedColumnProductsFailTheGate() {
+    JsonObject input = depropanizer(30.0, 2.5);
+    input.addProperty("includeStreamSummary", true);
+    JsonObject response = runWithVerdict(input, "failed");
+    assertFalse(response.getAsJsonObject("validation").get("valid").getAsBoolean());
+    assertEquals(1, response.getAsJsonArray("warnings").size(), response.get("warnings").toString());
+    String warning = response.getAsJsonArray("warnings").get(0).getAsString();
+    assertTrue(warning.startsWith("COLUMN_PRODUCTS_ESTIMATED: col: "), warning);
+
+    JsonObject unsolved = response.getAsJsonArray("unsolvedUnits").get(0).getAsJsonObject();
+    assertEquals("col", unsolved.get("name").getAsString());
+    assertEquals("FALLBACK_PRODUCTS", unsolved.get("solveStatus").getAsString());
+    assertTrue(unsolved.get("productsEstimated").getAsBoolean());
+
+    JsonObject column = response.getAsJsonObject("operatingReport").getAsJsonObject("equipment").getAsJsonObject("col");
+    assertFalse(column.get("solved").getAsBoolean());
+    assertEquals("FALLBACK_PRODUCTS", column.get("solveStatus").getAsString());
+    assertTrue(column.has("reboilerDuty_kW") && column.has("condenserDuty_kW"), column.toString());
+
+    ApiEnvelope<ProcessResult> typed = ProcessRunner.runTyped(input.toString());
+    assertTrue(typed.getWarnings().contains(warning), typed.getWarnings().toString());
+    assertFalse(typed.getProvenance().isConverged());
+  }
+
+  /** A converged column gives a clean reply, and a column that stopped early gives a warning, not a failure. */
+  @Test
+  void columnVerdictFollowsItsSolveStatus() {
+    JsonObject converged = runWithVerdict(depropanizer(16.5, 2.5), "passed");
+    assertEquals(0, converged.getAsJsonArray("warnings").size(), converged.get("warnings").toString());
+    assertFalse(converged.has("unsolvedUnits"));
+
+    JsonObject stopped = runWithVerdict(depropanizer(16.5, 5.0), "warning");
+    assertTrue(stopped.getAsJsonObject("validation").get("valid").getAsBoolean());
+    JsonObject unsolved = stopped.getAsJsonArray("unsolvedUnits").get(0).getAsJsonObject();
+    assertEquals("FAILED", unsolved.get("solveStatus").getAsString());
+    assertFalse(unsolved.get("productsEstimated").getAsBoolean());
+    assertTrue(stopped.getAsJsonArray("warnings").get(0).getAsString().startsWith("UNIT_NOT_SOLVED: col "));
+  }
+
+  /** The unsolved column is named with its area. A model with one area is checked like a single process. */
+  @Test
+  void unsolvedColumnIsNamedWithItsArea() {
+    JsonObject areas = new JsonObject();
+    areas.add("NGL", depropanizer(30.0, 2.5));
+    JsonObject input = new JsonObject();
+    input.add("areas", areas);
+    JsonObject response = runWithVerdict(input, "failed");
+    assertEquals("NGL", response.getAsJsonArray("unsolvedUnits").get(0).getAsJsonObject().get("area").getAsString());
+    assertTrue(response.getAsJsonArray("warnings").toString().contains("NGL: col"));
+  }
+
+  /** Studies and comparisons must not count a completed but unsolved case as converged. */
+  @Test
+  void studiesReportUnsolvedCases() {
+    JsonObject study = JsonParser.parseString("{'sweeps':[{'address':'ngl.temperature','unit':'C','values':[60]}],"
+        + "'outputs':[{'address':'ngl.temperature','unit':'C'}]}").getAsJsonObject();
+    study.add("baseProcess", depropanizer(30.0, 2.5));
+    JsonObject result = JsonParser.parseString(ParametricStudyRunner.run(study.toString())).getAsJsonObject();
+    assertEquals(0, result.get("convergedCases").getAsInt(), result::toString);
+    JsonObject studyCase = result.getAsJsonArray("cases").get(0).getAsJsonObject();
+    assertFalse(studyCase.has("error"), studyCase::toString);
+    assertEquals("col", studyCase.getAsJsonArray("unsolvedUnits").get(0).getAsJsonObject().get("name").getAsString());
+
+    JsonArray cases = new JsonArray();
+    for (double pressure : new double[] {30.0, 16.5}) {
+      JsonObject entry = depropanizer(pressure, 2.5);
+      entry.addProperty("name", "top " + pressure);
+      cases.add(entry);
+    }
+    JsonObject comparison = new JsonObject();
+    comparison.add("cases", cases);
+    JsonArray compared = JsonParser.parseString(ProcessComparisonRunner.run(comparison.toString())).getAsJsonObject()
+        .getAsJsonArray("cases");
+    assertFalse(compared.get(0).getAsJsonObject().get("converged").getAsBoolean());
+    assertTrue(compared.get(1).getAsJsonObject().get("converged").getAsBoolean());
+  }
+
+  /** An open recycle is listed with its residuals. A bypassed one is not part of the solution. */
+  @Test
+  void openRecycleIsListedUnlessBypassed() {
+    Recycle recycle = new Recycle("loop");
+    ProcessSystem process = new ProcessSystem();
+    process.add(recycle);
+    UnsolvedUnits open = UnsolvedUnits.of(process);
+    assertFalse(open.isEmpty());
+    assertFalse(open.hasEstimatedProducts());
+    assertTrue(open.getWarnings().get(0).startsWith("UNIT_NOT_SOLVED: loop did not converge. The loop is still open"),
+        open.getWarnings().get(0));
+
+    recycle.setLockedInactive(true);
+    assertTrue(UnsolvedUnits.of(process).isEmpty());
+    assertTrue(UnsolvedUnits.of((ProcessSystem) null).isEmpty());
+  }
+
+  /**
+   * Builds the depropanizer of NeqSim-Colab issue 727.
+   *
+   * @param top condenser specification in single quotes
+   * @return process definition
+   */
+  private static String columnCase(String top) {
+    return ("{'fluid':{'model':'SRK','temperature':330.0,'pressure':16.0,'mixingRule':'classic','components':{"
+        + "'ethane':0.03,'propane':0.40,'i-butane':0.15,'n-butane':0.25,'n-pentane':0.17}},'process':["
+        + "{'type':'Stream','name':'feed','properties':{'flowRate':[50000.0,'kg/hr'],'temperature':[60.0,'C'],"
+        + "'pressure':[16.0,'bara']}},{'type':'DistillationColumn','name':'col','inlet':'feed','properties':{"
+        + "'numberOfTrays':14,'hasReboiler':true,'hasCondenser':true,'feedTray':7,'topPressure':14.0,"
+        + "'bottomPressure':14.4,'reboilerTemperature':[390.0,'K']," + top + "}}]}").replace('\'', '"');
+  }
+
+  /** The report must have the duties of a column, and they must close its energy balance. */
+  @Test
+  void columnReportHasTheDuties() {
+    JsonObject reply = JsonParser.parseString(ProcessRunner.run(columnCase("'refluxRatio':1.5"))).getAsJsonObject();
+    JsonObject column = reply.getAsJsonObject("report").getAsJsonObject("col");
+    assertEquals(7592.0, column.get("reboilerDuty_kW").getAsDouble(), 0.01 * 7592.0, column::toString);
+    assertEquals(-4205.0, column.get("condenserDuty_kW").getAsDouble(), 0.01 * 4205.0);
+    assertEquals(62.1, column.get("condenserTemperature_C").getAsDouble(), 0.3);
+    assertEquals(116.85, column.get("reboilerTemperature_C").getAsDouble(), 0.01);
+    assertEquals(16, column.get("numberOfTrays").getAsInt());
+    assertEquals(1.5, column.get("specifiedRefluxRatio").getAsDouble(), 1.0e-9);
+    assertFalse(reply.has("warnings") && reply.get("warnings").toString().contains("condenserTemperature"));
+
+    ProcessSystem process = ProcessSystem.fromJsonAndRun(columnCase("'refluxRatio':1.5")).getProcessSystem();
+    neqsim.process.equipment.distillation.DistillationColumn solved = (neqsim.process.equipment.distillation.DistillationColumn) process
+        .getUnit("col");
+    double products = solved.getGasOutStream().getFluid().getEnthalpy("J")
+        + solved.getLiquidOutStream().getFluid().getEnthalpy("J");
+    double feed = ((neqsim.process.equipment.stream.StreamInterface) process.getUnit("feed")).getFluid()
+        .getEnthalpy("J");
+    double duties = process.getAutomation().getVariableValue("col.reboilerDuty", "kW")
+        + process.getAutomation().getVariableValue("col.condenserDuty", "kW");
+    assertEquals((products - feed) / 1000.0, duties, 5.0);
+  }
+
+  /** Reflux ratio and condenser temperature together give a warning, and one of them alone does not. */
+  @Test
+  void unusedCondenserTemperatureIsTold() {
+    String both = ProcessRunner.run(columnCase("'refluxRatio':1.5,'condenserTemperature':[280.0,'K']"));
+    assertTrue(both.contains("condenserTemperature is not used, because refluxRatio is given"), both);
+    ProcessSystem process = ProcessSystem.fromJsonAndRun(columnCase("'refluxRatio':1.5")).getProcessSystem();
+    assertThrows(IllegalArgumentException.class,
+        () -> process.getAutomation().setVariableValue("col.condenserTemperature", 300.0, "K"));
+  }
+
+  /** A sweep of the reflux ratio must give both duties. */
+  @Test
+  void refluxSweepGivesTheDuties() {
+    JsonObject study = JsonParser.parseString(ParametricStudyRunner.run("{\"baseProcess\":"
+        + columnCase("'refluxRatio':1.5") + ",\"sweeps\":[{\"address\":\"col.condenserRefluxRatio\",\"unit\":\"\","
+        + "\"values\":[1.5,2.0]}],\"outputs\":[{\"address\":\"col.reboilerDuty\",\"unit\":\"kW\"},"
+        + "{\"address\":\"col.condenserDuty\",\"unit\":\"kW\"}]}")).getAsJsonObject();
+    JsonArray cases = study.getAsJsonArray("cases");
+    double[] reboiler = new double[2];
+    for (int i = 0; i < 2; i++) {
+      JsonObject outputs = cases.get(i).getAsJsonObject().getAsJsonObject("outputs");
+      reboiler[i] = outputs.get("col.reboilerDuty").getAsDouble();
+      assertTrue(outputs.get("col.condenserDuty").getAsDouble() < -4000.0, study::toString);
+    }
+    assertTrue(reboiler[1] > reboiler[0] && reboiler[0] > 7000.0, study::toString);
+  }
+
+  /**
+   * Runs the pump of NeqSim-Colab issue 729 on the liquid of a separator.
+   *
+   * @param properties more pump properties in single quotes
+   * @return reply of runProcess
+   */
+  private static JsonObject pumpCase(String properties) {
+    return JsonParser.parseString(ProcessRunner.run(("{'fluid':{'model':'SRK','temperature':318.15,'pressure':10.0,"
+        + "'mixingRule':'classic','components':{'methane':0.05,'ethane':0.03,'propane':0.05,'n-butane':0.05,"
+        + "'n-hexane':0.2,'n-heptane':0.3,'nC10':0.32}},'process':[{'type':'Stream','name':'feed','properties':{"
+        + "'flowRate':[100000.0,'kg/hr'],'temperature':[45.0,'C'],'pressure':[10.0,'bara']}},"
+        + "{'type':'ThrottlingValve','name':'V','inlet':'feed','properties':{'outletPressure':[3.0,'bara']}},"
+        + "{'type':'Separator','name':'sep','inlet':'V.outlet'},{'type':'Pump','name':'P1','inlet':'sep.liquidOut',"
+        + "'properties':{'outletPressure':[25.0,'bara'],'isentropicEfficiency':0.7" + properties + "}}]}")
+        .replace('\'', '"'))).getAsJsonObject();
+  }
+
+  /** A pump on boiling liquid must be told, and the height of the vessel must count. */
+  @Test
+  void pumpWithoutSuctionHeadIsTold() {
+    JsonObject checked = pumpCase(",'checkNPSH':true");
+    assertEquals("warning", checked.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    String summary = checked.getAsJsonObject("qualityGate").get("summary").getAsString();
+    assertTrue(summary.startsWith("Pump 'P1': NPSH available") && summary.contains("required 8.0 m (estimate)"),
+        summary);
+
+    JsonObject unchecked = pumpCase("");
+    assertEquals("passed", unchecked.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertTrue(unchecked.get("warnings").toString().contains("takes liquid at its boiling point"));
+
+    JsonObject raised = pumpCase(",'checkNPSH':true,'suctionLiquidHeight':15.0");
+    assertEquals("passed", raised.getAsJsonObject("qualityGate").get("verdict").getAsString(), raised::toString);
+    assertFalse(raised.has("warnings") && raised.get("warnings").toString().contains("P1"));
   }
 }

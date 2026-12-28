@@ -209,6 +209,9 @@ for (int i = 0; i < nSteps; i++) {
 | PI | 0.9τ/(Kθ) | 3.3θ | — |
 | PID | 1.2τ/(Kθ) | 2.0θ | 0.5θ |
 
+`autoTuneStepResponse(K, τ, θ, tuneDerivative)` uses these values. Give K with its sign: it sets
+the controller direction (`setReverseActing`). Prefer `StepResponseTuningMethod.SIMC` for a calm loop.
+
 ### Lambda Tuning (for Averaging Level Control)
 
 $$K_c = \frac{\tau}{\lambda K}$$

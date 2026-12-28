@@ -29,6 +29,7 @@ public class SeparatorTest extends BasePVTsimulation {
   private double[] gasGravity = null;
   private double stockTankOilDensity = Double.NaN;
   private double stockTankGasGravity = Double.NaN;
+  private double stockTankGOR = Double.NaN;
 
   /**
    * Constructor for SeparatorTest.
@@ -62,6 +63,7 @@ public class SeparatorTest extends BasePVTsimulation {
     java.util.Arrays.fill(gasGravity, Double.NaN);
     stockTankOilDensity = Double.NaN;
     stockTankGasGravity = Double.NaN;
+    stockTankGOR = Double.NaN;
     for (int i = 0; i < pressure.length; i++) {
       thermoOps.setSystem(getThermoSystem());
       getThermoSystem().setPressure(pressure[i]);
@@ -89,7 +91,11 @@ public class SeparatorTest extends BasePVTsimulation {
     oilVolumeStdCond = getThermoSystem().getPhase("oil").getCorrectedVolume();
     stockTankOilDensity = getThermoSystem().getPhase("oil").getDensity("kg/m3");
     if (getThermoSystem().hasPhaseType(PhaseType.GAS)) {
-      stockTankGasGravity = relativeGasDensity(getThermoSystem().getPhase(PhaseType.GAS));
+      PhaseInterface tankGas = getThermoSystem().getPhase(PhaseType.GAS);
+      stockTankGasGravity = relativeGasDensity(tankGas);
+      stockTankGOR = tankGas.getFlowRate("Sm3/sec") / oilVolumeStdCond;
+    } else {
+      stockTankGOR = 0.0;
     }
 
     for (int i = 0; i < pressure.length; i++) {
@@ -150,6 +156,40 @@ public class SeparatorTest extends BasePVTsimulation {
    */
   public double[] getGOR() {
     return GOR;
+  }
+
+  /**
+   * Gas released when the liquid from the last stage is brought to the stock tank at 288.15 K and 1.01325 bara, per
+   * unit volume of stock-tank oil. {@link #getGOR()} does not include this gas.
+   *
+   * @return stock-tank GOR in Sm3/m3, zero when the tank releases no gas; NaN before {@link #runCalc()}
+   */
+  public double getStockTankGOR() {
+    return stockTankGOR;
+  }
+
+  /**
+   * Gas from all stages and from the stock tank per unit volume of stock-tank oil.
+   *
+   * @return total GOR in Sm3/m3; NaN before {@link #runCalc()}
+   */
+  public double getTotalGOR() {
+    double total = stockTankGOR;
+    if (GOR != null) {
+      for (double stageGOR : GOR) {
+        total += stageGOR;
+      }
+    }
+    return total;
+  }
+
+  /**
+   * Volume of stock-tank oil from the fluid amount that entered the test.
+   *
+   * @return oil volume at 288.15 K and 1.01325 bara in m3
+   */
+  public double getStockTankOilVolume() {
+    return oilVolumeStdCond;
   }
 
   /**

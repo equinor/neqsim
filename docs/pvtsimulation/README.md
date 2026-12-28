@@ -26,7 +26,7 @@ capture and fresh-process E300 replay, use the
 | Differential liberation (DL) | `DifferentialLiberation` | Oil FVF, solution GOR, gas FVF, and oil density |
 | Surface-separation study | `SeparatorTest`, `MultiStageSeparatorTest` | Stage and total GOR, oil FVF, stock-tank density, and API gravity |
 | Injection-gas swelling | `SwellingTest` | Saturation pressure and relative oil volume versus injected gas |
-| Minimum miscibility pressure | `MMPCalculator` | MMP, recovery curve, and interpreted miscibility mechanism |
+| Minimum miscibility pressure | `MMPCalculator` | MMP from multiple mixing cells, tie line lengths and miscibility mechanism |
 | Viscosity pressure sweep | `ViscositySim` | Gas, oil, and aqueous viscosities |
 
 The CCE, CVD, DL, single-stage separator, swelling, and viscosity classes use

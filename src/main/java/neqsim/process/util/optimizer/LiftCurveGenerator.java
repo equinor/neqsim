@@ -143,23 +143,18 @@ public class LiftCurveGenerator implements Serializable {
         double flowRate = flowRates[i];
         double thp = thpValues[j];
 
-        try {
-          // Use optimizer to find required inlet pressure
-          FlowRateOptimizationResult result = optimizer.findInletPressure(flowRate, flowRateUnit, thp, pressureUnit);
+        // Use optimizer to find required inlet pressure
+        FlowRateOptimizationResult result = optimizer.findInletPressure(flowRate, flowRateUnit, thp, pressureUnit);
 
-          if (result.isFeasible()) {
-            table.setBHP(i, j, result.getInletPressure());
-            feasibleCount++;
-            logger.debug("Flow={} {}, THP={} {} -> BHP={} {}", flowRate, flowRateUnit, thp, pressureUnit,
-                result.getInletPressure(), pressureUnit);
-          } else {
-            table.setBHP(i, j, Double.NaN);
-            logger.debug("Flow={} {}, THP={} {} -> INFEASIBLE: {}", flowRate, flowRateUnit, thp, pressureUnit,
-                result.getInfeasibilityReason());
-          }
-        } catch (Exception e) {
-          logger.warn("Error calculating BHP for flow={}, THP={}: {}", flowRate, thp, e.getMessage());
-          table.setBHP(i, j, Double.NaN);
+        if (result.isFeasible()) {
+          table.setBHP(i, j, result.getInletPressure());
+          feasibleCount++;
+          logger.debug("Flow={} {}, THP={} {} -> BHP={} {}", flowRate, flowRateUnit, thp, pressureUnit,
+              result.getInletPressure(), pressureUnit);
+        } else {
+          table.recordFailure(i, j, result);
+          logger.debug("Flow={} {}, THP={} {} -> INFEASIBLE: {}", flowRate, flowRateUnit, thp, pressureUnit,
+              result.getInfeasibilityReason());
         }
       }
     }
@@ -209,28 +204,23 @@ public class LiftCurveGenerator implements Serializable {
 
         // Skip if BHP <= THP (no positive flow possible)
         if (bhp <= thp) {
-          table.setBHP(i, j, Double.NaN);
+          table.setInfeasibilityReason(i, j, "INFEASIBLE_PRESSURE: BHP must exceed THP");
           continue;
         }
 
-        try {
-          // Use optimizer to find flow rate
-          FlowRateOptimizationResult result = optimizer.findFlowRate(bhp, thp, pressureUnit);
+        // Use optimizer to find flow rate
+        FlowRateOptimizationResult result = optimizer.findFlowRate(bhp, thp, pressureUnit);
 
-          if (result.isFeasible()) {
-            // Store flow rate in the BHP matrix (reusing the structure)
-            table.setBHP(i, j, result.getFlowRate());
-            feasibleCount++;
-            logger.debug("BHP={} {}, THP={} {} -> Flow={} {}", bhp, pressureUnit, thp, pressureUnit,
-                result.getFlowRate(), result.getFlowRateUnit());
-          } else {
-            table.setBHP(i, j, Double.NaN);
-            logger.debug("BHP={} {}, THP={} {} -> INFEASIBLE: {}", bhp, pressureUnit, thp, pressureUnit,
-                result.getInfeasibilityReason());
-          }
-        } catch (Exception e) {
-          logger.warn("Error calculating flow for BHP={}, THP={}: {}", bhp, thp, e.getMessage());
-          table.setBHP(i, j, Double.NaN);
+        if (result.isFeasible()) {
+          // Store flow rate in the BHP matrix (reusing the structure)
+          table.setBHP(i, j, result.getFlowRate());
+          feasibleCount++;
+          logger.debug("BHP={} {}, THP={} {} -> Flow={} {}", bhp, pressureUnit, thp, pressureUnit, result.getFlowRate(),
+              result.getFlowRateUnit());
+        } else {
+          table.recordFailure(i, j, result);
+          logger.debug("BHP={} {}, THP={} {} -> INFEASIBLE: {}", bhp, pressureUnit, thp, pressureUnit,
+              result.getInfeasibilityReason());
         }
       }
     }

@@ -24,9 +24,9 @@ exposed over the [Model Context Protocol](../integration/mcp_getting_started.md)
 | Pipeline deposition | `scale.ScaleDepositionAccumulator` | Calcite risk or material-balanced sulfate transport | NACE SP0775 |
 | Closed-loop deposition | `scale.ClosedLoopDepositionSolver` | Iterates effective diameter against deposition | NACE SP0775 |
 | CO2 corrosion | `corrosion.CorrosionCalculator` | NORSOK M-506 base | NORSOK M-506 |
-| CO2 corrosion (mechanistic) | `corrosion.MechanisticCorrosionModel` | NORSOK + Nesic Sherwood mass-transfer + Langmuir inhibitor | NORSOK M-506, NACE SP0775 |
+| CO2 corrosion (mechanistic) | `corrosion.MechanisticCorrosionModel` | NORSOK M-506 Rev. 2 + CO2 diffusion limit (Sherwood) + Langmuir inhibitor | NORSOK M-506, NACE SP0775 |
 | Inhibitor selection | `corrosion.LangmuirInhibitorIsotherm` | Van't Hoff temperature-dependent Langmuir | NACE SP0775 |
-| H2S scavenging | `scavenger.PackedBedScavengerReactor` | 1D plug-flow with capacity tracking | NACE TM0169 |
+| H2S scavenging | `scavenger.PackedBedScavengerReactor` | Exact 1D plug-flow solution with capacity tracking | NACE TM0169 |
 | Acid gas chemistry | `acid.AcidGasCalculator` | Equilibrium-based H2S/CO2 partitioning | NACE MR0175 / ISO 15156 |
 | Hydrate / wax / asphaltene | `hydrate.*`, `wax.*`, `asphaltene.*` | NeqSim thermo + flash | API RP 87 |
 | [Flocculant response](flocculant_response.md) | `flocculation.FlocculantResponseModel` | Bridging flocculation, shear break-up and settling, fitted to bottle tests with held-out validation; no built-in product parameters | ASTM D2035 (jar test practice) |
@@ -59,7 +59,7 @@ PackedBedScavengerReactor bed = new PackedBedScavengerReactor()
     .setSimulationTime(60.0 * 24 * 3600.0, 0.05)
     .evaluate();
 double tBreak = bed.getBreakthroughTimeS();
-double removedKg = bed.getTotalH2sRemovedKg();
+double removedKg = bed.getH2sRemovedAtBreakthroughKg();
 ```
 
 ## MCP integration
@@ -100,7 +100,7 @@ release, 47 chemistry tests pass and serve as the regression baseline.
 
 ## Deep-dive references
 
-- [Electrolyte scale prediction (Davies)](electrolyte_scale.md) — ion table conventions, SI math, worked North-Sea mixing example.
+- [Electrolyte scale prediction](electrolyte_scale.md) — ion table conventions, SI math, worked North-Sea mixing example.
 - [High-salinity scale and chemical treatment](../pvtsimulation/mineral_scale_chemical_treatment_validation.md) — Pitzer validation, pH/H2S scenarios and RCA.
 - [Mechanistic CO2 corrosion](mechanistic_corrosion.md) — NORSOK + Nesic mass-transfer + Langmuir inhibitor with worked export-line example.
 - [Closed-loop deposition coupling](closed_loop_deposition.md) — how `ClosedLoopDepositionSolver` iterates `PipeBeggsAndBrills` against `ScaleDepositionAccumulator`.

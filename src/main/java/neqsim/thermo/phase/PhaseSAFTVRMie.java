@@ -320,6 +320,8 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
   public void init(double totalNumberOfMoles, int numberOfComponents, int initType, PhaseType pt, double beta) {
     if (initType == 0) {
       initAssociationSchemes(numberOfComponents);
+    } else {
+      SaftSegmentParameterCheck.requireParameters(this, numberOfComponents, "SAFT-VR Mie");
     }
 
     // Note: PhaseEos.init() (via super) calls molarVolume() then Finit() for each component.
@@ -547,6 +549,12 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
   }
 
   // ===== Volume initialization =====
+
+  /** {@inheritDoc} */
+  @Override
+  void initSpecifiedVolume() {
+    volInit();
+  }
 
   /**
    * Initializes all SAFT variables for the current molar volume. Called at each iteration of the volume solver and
@@ -1731,11 +1739,13 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
     double F0 = F_ASSOC_SAFT();
 
     PhaseSAFTVRMie clonePlus = this.clone();
+    clonePlus.setConstantPhaseVolume(false);
     clonePlus.setMolarVolume(vm + dvm);
     clonePlus.volInit();
     double FPlus = clonePlus.F_ASSOC_SAFT();
 
     PhaseSAFTVRMie cloneMinus = this.clone();
+    cloneMinus.setConstantPhaseVolume(false);
     cloneMinus.setMolarVolume(vm - dvm);
     cloneMinus.volInit();
     double FMinus = cloneMinus.F_ASSOC_SAFT();

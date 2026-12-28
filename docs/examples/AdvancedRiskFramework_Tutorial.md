@@ -150,8 +150,8 @@ management, systematic-capability evidence, and the applicable IEC 61508/61511 l
 
 ### Bow-tie screening
 
-`BowTieModel.calculateRisk()` sums active threat frequencies and multiplies the result by the PFD
-of each functional prevention barrier. In this example, `1.0e-2 / year` multiplied by `0.005`
+`BowTieModel.calculateRisk()` multiplies the frequency of each active threat by the PFD of the
+functional prevention barriers linked to it, and adds the threats. In this example, `1.0e-2 / year` multiplied by `0.005`
 gives `5.0e-5 / year`.
 
 The implementation is a screening model. Confirm barrier independence, applicability, failure

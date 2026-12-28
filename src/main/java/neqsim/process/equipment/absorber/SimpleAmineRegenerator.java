@@ -10,7 +10,6 @@ import org.apache.logging.log4j.Logger;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.system.SystemInterface;
-import neqsim.thermo.util.amines.AmineHeatOfAbsorption;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
@@ -28,10 +27,17 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * estimated from three physically meaningful contributions:
  * </p>
  * <ul>
- * <li><b>Heat of desorption</b> of CO2 from the amine (from {@link AmineHeatOfAbsorption});</li>
+ * <li><b>Heat of desorption</b> of CO2 and H2S from the amine (from
+ * {@link neqsim.thermo.util.amines.AmineHeatOfAbsorption});</li>
  * <li><b>Sensible heat</b> to raise the rich amine from its inlet temperature to the reboiler temperature;</li>
  * <li><b>Stripping steam</b> latent heat needed to generate the stripping vapour.</li>
  * </ul>
+ *
+ * <p>
+ * The sensible heat is needed whenever solvent flows, also when no acid gas is stripped. Water that leaves with the
+ * acid gas is taken from the lean amine, so each component balances over the unit. A closed solvent loop therefore
+ * needs make-up water, or {@link #setOverheadWaterMolRatio(double)} set to zero for a condenser that returns all water.
+ * </p>
  *
  * <h2>Design Parameters</h2>
  * <ul>
@@ -52,6 +58,9 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
 
   /** Molar mass of CO2 in kg/mol. */
   private static final double CO2_MOLAR_MASS_KG_PER_MOL = 0.04401;
+
+  /** Molar mass of H2S in kg/mol. */
+  private static final double H2S_MOLAR_MASS_KG_PER_MOL = 0.03408;
 
   /** Latent heat of vaporization of water in kJ/mol (approximate, near reboiler conditions). */
   private static final double WATER_LATENT_HEAT_KJ_PER_MOL = 40.7;
@@ -104,10 +113,10 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
   /** Overhead condenser temperature (degrees C) for the acid gas stream. */
   private double condenserTemperatureC = 50.0;
 
-  /** Moles of stripping steam generated per mole of CO2 stripped. */
+  /** Moles of stripping steam generated per mole of acid gas (CO2 and H2S) stripped. */
   private double strippingSteamMolRatio = 1.5;
 
-  /** Moles of water vapour carried overhead per mole of CO2 stripped. */
+  /** Moles of water vapour carried overhead per mole of acid gas (CO2 and H2S) stripped. */
   private double overheadWaterMolRatio = 0.10;
 
   // ============================================================================
@@ -135,8 +144,11 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
   /** Total reboiler duty (kW). */
   private double reboilerDutyKW = 0.0;
 
-  /** Specific reboiler duty (MJ per kg CO2 stripped). */
+  /** Specific reboiler duty (MJ per kg CO2 stripped), NaN when no CO2 is stripped. */
   private double specificReboilerDutyMJperKgCO2 = 0.0;
+
+  /** Specific reboiler duty (MJ per kg CO2 and H2S stripped), NaN when nothing is stripped. */
+  private double specificReboilerDutyMJperKgAcidGas = 0.0;
 
   // ============================================================================
   // CONSTRUCTORS
@@ -217,10 +229,11 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
   /**
    * Sets the amine type.
    *
-   * @param type amine type identifier ("MDEA", "DEA", "MEA", "AMDEA")
+   * @param type amine type identifier ("MDEA", "DEA", "MEA", "AMDEA"), upper or lower case
+   * @throws IllegalArgumentException if there is no data for the amine
    */
   public void setAmineType(String type) {
-    this.amineType = type;
+    this.amineType = AmineSolvent.fromName(type).name();
   }
 
   /**
@@ -251,9 +264,10 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Sets the target lean amine loading after regeneration.
+   * Sets the target lean amine loading after regeneration. The target limits how much CO2 is stripped. H2S is stripped
+   * with the regeneration efficiency alone.
    *
-   * @param loading mol acid gas per mol amine in the regenerated solvent
+   * @param loading mol CO2 per mol amine in the regenerated solvent
    */
   public void setLeanLoadingTarget(double loading) {
     this.leanLoadingTarget = Math.max(0.0, loading);
@@ -323,21 +337,43 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Sets the stripping steam to CO2 molar ratio.
+   * Sets the stripping steam to acid gas molar ratio.
    *
-   * @param ratio moles of stripping steam per mole of CO2 stripped
+   * @param ratio moles of stripping steam per mole of acid gas (CO2 and H2S) stripped
    */
   public void setStrippingSteamMolRatio(double ratio) {
     this.strippingSteamMolRatio = Math.max(0.0, ratio);
   }
 
   /**
-   * Gets the stripping steam to CO2 molar ratio.
+   * Gets the stripping steam to acid gas molar ratio.
    *
-   * @return moles of stripping steam per mole of CO2 stripped
+   * @return moles of stripping steam per mole of acid gas (CO2 and H2S) stripped
    */
   public double getStrippingSteamMolRatio() {
     return strippingSteamMolRatio;
+  }
+
+  /**
+   * Sets how much water leaves with the acid gas. The water is taken from the lean amine.
+   *
+   * @param ratio moles of water per mole of acid gas (CO2 and H2S) stripped, zero when all water is returned
+   * @throws IllegalArgumentException if the ratio is negative or not a finite number
+   */
+  public void setOverheadWaterMolRatio(double ratio) {
+    if (!Double.isFinite(ratio) || ratio < 0.0) {
+      throw new IllegalArgumentException("Overhead water ratio must be zero or a positive number, got " + ratio);
+    }
+    this.overheadWaterMolRatio = ratio;
+  }
+
+  /**
+   * Gets how much water leaves with the acid gas.
+   *
+   * @return moles of water per mole of acid gas (CO2 and H2S) stripped
+   */
+  public double getOverheadWaterMolRatio() {
+    return overheadWaterMolRatio;
   }
 
   // ============================================================================
@@ -345,7 +381,7 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
   // ============================================================================
 
   /**
-   * Gets the calculated rich amine loading.
+   * Gets the calculated rich amine loading, with CO2 and H2S counted together.
    *
    * @return rich amine loading (mol acid gas / mol amine)
    */
@@ -354,7 +390,7 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Gets the calculated lean amine loading after regeneration.
+   * Gets the calculated lean amine loading after regeneration, with CO2 and H2S counted together.
    *
    * @return lean amine loading (mol acid gas / mol amine)
    */
@@ -401,10 +437,19 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
   /**
    * Gets the specific reboiler duty per unit mass of CO2 stripped.
    *
-   * @return specific reboiler duty in MJ per kg CO2
+   * @return specific reboiler duty in MJ per kg CO2, or NaN when no CO2 is stripped
    */
   public double getSpecificReboilerDutyMJperKgCO2() {
     return specificReboilerDutyMJperKgCO2;
+  }
+
+  /**
+   * Gets the specific reboiler duty per unit mass of CO2 and H2S stripped.
+   *
+   * @return specific reboiler duty in MJ per kg acid gas, or NaN when nothing is stripped
+   */
+  public double getSpecificReboilerDutyMJperKgAcidGas() {
+    return specificReboilerDutyMJperKgAcidGas;
   }
 
   // ============================================================================
@@ -429,80 +474,65 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Maps the amine type string to a heat-of-absorption amine type.
-   *
-   * @return matching {@link AmineHeatOfAbsorption.AmineType}, defaulting to MDEA
-   */
-  private AmineHeatOfAbsorption.AmineType mapHeatType() {
-    if (amineType == null) {
-      return AmineHeatOfAbsorption.AmineType.MDEA;
-    }
-    String upper = amineType.trim().toUpperCase();
-    if (upper.startsWith("MEA")) {
-      return AmineHeatOfAbsorption.AmineType.MEA;
-    }
-    if (upper.startsWith("DEA")) {
-      return AmineHeatOfAbsorption.AmineType.DEA;
-    }
-    if (upper.startsWith("AMDEA")) {
-      return AmineHeatOfAbsorption.AmineType.AMDEA;
-    }
-    return AmineHeatOfAbsorption.AmineType.MDEA;
-  }
-
-  /**
    * Calculates the reboiler duty from the desorption, sensible and stripping contributions.
    *
-   * @param co2StripMolesSystemBasis moles of CO2 stripped on the system-mole basis
+   * <p>
+   * The amounts come on the mole basis of the inlet fluid and are scaled to flows with the inlet stream rate. The
+   * sensible heat does not depend on the acid gas, so it is calculated for any solvent flow.
+   * </p>
+   *
+   * @param co2Moles CO2 stripped, on the mole basis of the inlet fluid
+   * @param h2sMoles H2S stripped, on the mole basis of the inlet fluid
+   * @param co2Loading CO2 loading of the rich amine in mol/mol, for the heat of absorption of CO2
    */
-  private void calcReboilerDuty(double co2StripMolesSystemBasis) {
+  private void calcReboilerDuty(double co2Moles, double h2sMoles, double co2Loading) {
     desorptionDutyKW = 0.0;
     sensibleDutyKW = 0.0;
     strippingDutyKW = 0.0;
     reboilerDutyKW = 0.0;
-    specificReboilerDutyMJperKgCO2 = 0.0;
-
-    if (richAmineInStream == null || co2StripMolesSystemBasis <= 0.0) {
-      return;
-    }
+    specificReboilerDutyMJperKgCO2 = Double.NaN;
+    specificReboilerDutyMJperKgAcidGas = Double.NaN;
 
     SystemInterface richSystem = richAmineInStream.getThermoSystem();
     double totalSystemMoles = richSystem.getTotalNumberOfMoles();
-    if (totalSystemMoles <= 0.0) {
-      return;
-    }
-
-    // Convert the system-mole stripped quantity to a molar rate (mol/s) using the stream flow rate.
     double molarFlowMolPerSec = richAmineInStream.getFlowRate("mole/sec");
-    double co2StripMolPerSec = co2StripMolesSystemBasis * (molarFlowMolPerSec / totalSystemMoles);
-    if (co2StripMolPerSec <= 0.0) {
+    if (!(totalSystemMoles > 0.0) || !(molarFlowMolPerSec > 0.0)) {
       return;
     }
+    double flowPerSystemMole = molarFlowMolPerSec / totalSystemMoles;
+    double co2MolPerSec = co2Moles * flowPerSystemMole;
+    double h2sMolPerSec = h2sMoles * flowPerSystemMole;
 
-    // 1) Heat of desorption (endothermic on the reboiler side).
-    AmineHeatOfAbsorption hoa = new AmineHeatOfAbsorption(mapHeatType(), amineConcentrationWtPct / 100.0,
-        Math.max(leanLoadingTarget, richLoading), reboilerTemperatureC + 273.15);
-    double heatAbsKJperMol = Math.abs(hoa.calcHeatOfAbsorptionCO2());
-    desorptionDutyKW = heatAbsKJperMol * co2StripMolPerSec;
+    // 1) Heat of desorption: the heat that was released when the same gas was absorbed.
+    double reboilerTemperatureK = reboilerTemperatureC + 273.15;
+    desorptionDutyKW = AmineSolvent.fromName(amineType).heatOfAbsorption(co2MolPerSec, h2sMolPerSec,
+        amineConcentrationWtPct / 100.0, Math.max(leanLoadingTarget, co2Loading), reboilerTemperatureK);
 
     // 2) Sensible heat to raise the rich amine to the reboiler temperature.
-    double massFlowKgPerSec = richAmineInStream.getFlowRate("kg/sec");
-    double inletTemperatureK = richSystem.getTemperature();
-    double deltaTK = (reboilerTemperatureC + 273.15) - inletTemperatureK;
-    if (deltaTK > 0.0 && massFlowKgPerSec > 0.0) {
-      sensibleDutyKW = massFlowKgPerSec * AMINE_CP_KJ_PER_KG_K * deltaTK;
-    }
+    double heatingK = Math.max(0.0, reboilerTemperatureK - richSystem.getTemperature());
+    sensibleDutyKW = richAmineInStream.getFlowRate("kg/sec") * AMINE_CP_KJ_PER_KG_K * heatingK;
 
     // 3) Stripping steam latent heat.
-    strippingDutyKW = strippingSteamMolRatio * WATER_LATENT_HEAT_KJ_PER_MOL * co2StripMolPerSec;
+    strippingDutyKW = strippingSteamMolRatio * WATER_LATENT_HEAT_KJ_PER_MOL * (co2MolPerSec + h2sMolPerSec);
 
     reboilerDutyKW = desorptionDutyKW + sensibleDutyKW + strippingDutyKW;
 
-    double co2MassRateKgPerSec = co2StripMolPerSec * CO2_MOLAR_MASS_KG_PER_MOL;
-    if (co2MassRateKgPerSec > 0.0) {
-      // kW (kJ/s) divided by kg/s gives kJ/kg; divide by 1000 for MJ/kg.
-      specificReboilerDutyMJperKgCO2 = reboilerDutyKW / co2MassRateKgPerSec / 1000.0;
-    }
+    double co2KgPerSec = co2MolPerSec * CO2_MOLAR_MASS_KG_PER_MOL;
+    double acidGasKgPerSec = co2KgPerSec + h2sMolPerSec * H2S_MOLAR_MASS_KG_PER_MOL;
+    specificReboilerDutyMJperKgCO2 = specificDuty(reboilerDutyKW, co2KgPerSec);
+    specificReboilerDutyMJperKgAcidGas = specificDuty(reboilerDutyKW, acidGasKgPerSec);
+  }
+
+  /**
+   * Divides a duty by the mass flow it is spent on.
+   *
+   * @param dutyKW duty in kW
+   * @param massFlowKgPerSec mass flow in kg/s
+   * @return specific duty in MJ/kg, or NaN when there is no mass flow
+   */
+  private static double specificDuty(double dutyKW, double massFlowKgPerSec) {
+    // kW (kJ/s) divided by kg/s gives kJ/kg; divide by 1000 for MJ/kg.
+    return massFlowKgPerSec > 0.0 ? dutyKW / massFlowKgPerSec / 1000.0 : Double.NaN;
   }
 
   // ============================================================================
@@ -559,10 +589,16 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
       co2ToStrip = Math.max(0.0, co2Moles - targetCO2Moles) * regenerationEfficiency;
     }
     double h2sToStrip = h2sMoles * regenerationEfficiency;
+    double acidGasToStrip = co2ToStrip + h2sToStrip;
+
+    // Water that follows the acid gas comes from the solvent, which cannot give more than it has.
+    double waterOverhead = Math.min(acidGasToStrip * overheadWaterMolRatio,
+        AmineSolvent.componentMoles(richSystem, "water"));
 
     strippedCO2Moles = co2ToStrip;
-    richLoading = amineMoles > 0.0 ? co2Moles / amineMoles : 0.0;
-    leanLoading = amineMoles > 0.0 ? (co2Moles - co2ToStrip) / amineMoles : 0.0;
+    double acidGasMoles = co2Moles + h2sMoles;
+    richLoading = amineMoles > 0.0 ? acidGasMoles / amineMoles : 0.0;
+    leanLoading = amineMoles > 0.0 ? (acidGasMoles - acidGasToStrip) / amineMoles : 0.0;
 
     // --- Lean amine outlet: rich solvent with acid gas removed, heated to reboiler temperature ---
     SystemInterface leanSystem = richSystem.clone();
@@ -571,6 +607,9 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
     }
     if (leanSystem.hasComponent("H2S") && h2sToStrip > 0.0) {
       leanSystem.addComponent("H2S", -h2sToStrip);
+    }
+    if (waterOverhead > 0.0) {
+      leanSystem.addComponent("water", -waterOverhead);
     }
     leanSystem.setTemperature(reboilerTemperatureC + 273.15);
     leanSystem.init(0);
@@ -593,8 +632,8 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
     if (acidSystem.hasComponent("H2S") && h2sToStrip > 0.0) {
       acidSystem.addComponent("H2S", h2sToStrip);
     }
-    if (acidSystem.hasComponent("water") && co2ToStrip > 0.0) {
-      acidSystem.addComponent("water", co2ToStrip * overheadWaterMolRatio);
+    if (waterOverhead > 0.0) {
+      acidSystem.addComponent("water", waterOverhead);
     }
     acidSystem.setTemperature(condenserTemperatureC + 273.15);
     acidSystem.init(0);
@@ -609,7 +648,7 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
     acidGasOutStream.setCalculationIdentifier(id);
 
     // --- Reboiler duty estimate ---
-    calcReboilerDuty(co2ToStrip);
+    calcReboilerDuty(co2ToStrip, h2sToStrip, amineMoles > 0.0 ? co2Moles / amineMoles : 0.0);
 
     setCalculationIdentifier(id);
   }
@@ -630,6 +669,7 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
     sb.append(String.format("Regeneration efficiency: %.1f%%\n", regenerationEfficiency * 100.0));
     sb.append(String.format("Reboiler duty: %.1f kW\n", reboilerDutyKW));
     sb.append(String.format("Specific reboiler duty: %.2f MJ/kg CO2\n", specificReboilerDutyMJperKgCO2));
+    sb.append(String.format("Specific reboiler duty: %.2f MJ/kg acid gas\n", specificReboilerDutyMJperKgAcidGas));
     return sb.toString();
   }
 }

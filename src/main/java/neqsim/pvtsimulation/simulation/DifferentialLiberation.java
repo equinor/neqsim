@@ -140,45 +140,35 @@ public class DifferentialLiberation extends BasePVTsimulation {
   }
 
   /**
-   * calcSaturationConditions.
+   * Finds the upper saturation pressure and the cell volume there, NaN when there is none between 1 and 1000 bara.
    */
   public void calcSaturationConditions() {
-    getThermoSystem().setPressure(1.0);
-    do {
-      getThermoSystem().setPressure(getThermoSystem().getPressure() + 10.0);
-    } while (getThermoSystem().getNumberOfPhases() == 1 && getThermoSystem().getPressure() < 1000.0);
-    do {
-      getThermoSystem().setPressure(getThermoSystem().getPressure() + 10.0);
-      thermoOps.TPflash();
-    } while (getThermoSystem().getNumberOfPhases() > 1 && getThermoSystem().getPressure() < 1000.0);
-    double minPres = getThermoSystem().getPressure() - 10.0;
-    double maxPres = getThermoSystem().getPressure();
-    do {
-      getThermoSystem().setPressure((minPres + maxPres) / 2.0);
-      thermoOps.TPflash();
-      if (getThermoSystem().getNumberOfPhases() > 1) {
-        minPres = getThermoSystem().getPressure();
-      } else {
-        maxPres = getThermoSystem().getPressure();
-      }
-    } while (Math.abs(maxPres - minPres) > 1e-5);
-    // Finish on the single-phase side of the bracket: the last midpoint can lie just below the
-    // saturation pressure and hold a trace incipient phase as phase 0 (#5209).
-    getThermoSystem().setPressure(maxPres);
-    thermoOps.TPflash();
-    getThermoSystem().initPhysicalProperties();
-    // The saturation volume is the volume of the whole cell, summed over every phase present, so it
-    // never depends on which phase happens to be stored first.
-    saturationVolume = getThermoSystem().getCorrectedVolume();
-    saturationPressure = getThermoSystem().getPressure();
-    saturationConditionFound = true;
+    SaturationPressureSearch search = new SaturationPressureSearch(getThermoSystem(), this::runSaturationTPflash);
+    saturationConditionFound = search.findFromBelow();
+    saturationPointType = search.getType();
+    saturationPressure = search.getSaturationPressure();
+    saturationVolume = Double.NaN;
+    if (saturationConditionFound) {
+      getThermoSystem().initPhysicalProperties();
+      // The saturation volume is the volume of the whole cell, summed over every phase present, so it
+      // never depends on which phase happens to be stored first.
+      saturationVolume = getThermoSystem().getCorrectedVolume();
+    }
   }
 
   /**
-   * runCalc.
+   * Runs the liberation at the configured pressures.
+   *
+   * <p>
+   * Differential liberation is an oil experiment: at each pressure the gas is removed and the oil stays. A fluid that
+   * is a gas at its saturation pressure, or that stays a gas down to 1 bara, is refused, because Bo and Rs relative to
+   * the few drops of condensate have no meaning. Without a saturation pressure between 1 and 1000 bara the relative
+   * volume is NaN.
+   * </p>
+   *
+   * @throws IllegalStateException if the fluid is a gas or gas condensate, or if a flash fails
    */
   public void runCalc() {
-    saturationConditionFound = false;
     depletionSnapshots = recordDepletionSnapshots ? new DepletionSnapshot[pressures.length] : new DepletionSnapshot[0];
     double[] previousInventory = recordDepletionSnapshots ? DepletionSnapshot.inventory(getThermoSystem()) : null;
     relativeVolume = new double[pressures.length];
@@ -195,6 +185,7 @@ public class DifferentialLiberation extends BasePVTsimulation {
     relGasGravity = new double[pressures.length];
     oilDensity = new double[pressures.length];
     double totalGasStandardVolume = 0;
+    boolean saturationSearched = false;
 
     if (!Double.isNaN(temperature)) {
       getThermoSystem().setTemperature(temperature, temperatureUnit);
@@ -215,8 +206,10 @@ public class DifferentialLiberation extends BasePVTsimulation {
       liquidVolume[i] = totalVolume[i];
       SystemInterface equilibriumSnapshot = null;
       if (getThermoSystem().getNumberOfPhases() > 1) {
-        if (!saturationConditionFound) {
+        if (!saturationSearched) {
           calcSaturationConditions();
+          saturationSearched = true;
+          requireOil();
           getThermoSystem().setPressure(pressures[i]);
           try {
             thermoOps.TPflash();
@@ -263,6 +256,11 @@ public class DifferentialLiberation extends BasePVTsimulation {
         previousInventory = DepletionSnapshot.inventory(getThermoSystem());
       }
     }
+    if (!saturationSearched) {
+      // Every requested pressure is above the bubble point. No gas is removed yet, so the fluid is still the feed.
+      calcSaturationConditions();
+      requireOil();
+    }
     getThermoSystem().setPressure(ThermodynamicConstantsInterface.referencePressure);
     getThermoSystem().setTemperature(288.15);
     try {
@@ -291,6 +289,39 @@ public class DifferentialLiberation extends BasePVTsimulation {
        * + " oil density " + getOilDensity()[i] + "  gas gracvity " + getRelGasGravity()[i] + " Zgas " + getZgas()[i] +
        * " gasstdvol " + getGasStandardVolume()[i]);
        */
+    }
+  }
+
+  /**
+   * Runs a TP flash for the saturation search, and names the experiment and pressure if it fails.
+   *
+   * @throws IllegalStateException if the flash fails
+   */
+  private void runSaturationTPflash() {
+    try {
+      thermoOps.TPflash();
+    } catch (Exception ex) {
+      throw new IllegalStateException(
+          "DLE saturation search flash failed at " + getThermoSystem().getPressure() + " bara", ex);
+    }
+  }
+
+  /**
+   * Refuses fluids that are a gas at the experiment temperature.
+   *
+   * @throws IllegalStateException if the saturation point is a dew point, or the fluid is a gas at 1 bara without any
+   * saturation point
+   */
+  private void requireOil() {
+    boolean isGas = saturationPointType == SaturationPointType.DEW_POINT;
+    if (saturationPointType == SaturationPointType.NOT_FOUND) {
+      getThermoSystem().setPressure(SaturationPressureSearch.MINIMUM_PRESSURE_BARA);
+      runSaturationTPflash();
+      isGas = getThermoSystem().getNumberOfPhases() == 1 && getThermoSystem().hasPhaseType(PhaseType.GAS);
+    }
+    if (isGas) {
+      throw new IllegalStateException("Differential liberation needs an oil, but this fluid is a gas at "
+          + getThermoSystem().getTemperature() + " K; use constant volume depletion for a gas condensate");
     }
   }
 

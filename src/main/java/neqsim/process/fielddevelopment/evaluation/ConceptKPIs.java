@@ -35,6 +35,8 @@ public final class ConceptKPIs implements Serializable {
   private final double annualOpexMUSD;
   private final double breakEvenOilPriceUSD;
   private final double npv10MUSD;
+  private final double producedMMboe;
+  private final double unitCostUSDPerBoe;
 
   // Flow assurance KPIs
   private final FlowAssuranceResult flowAssuranceOverall;
@@ -77,6 +79,8 @@ public final class ConceptKPIs implements Serializable {
     this.annualOpexMUSD = builder.annualOpexMUSD;
     this.breakEvenOilPriceUSD = builder.breakEvenOilPriceUSD;
     this.npv10MUSD = builder.npv10MUSD;
+    this.producedMMboe = builder.producedMMboe;
+    this.unitCostUSDPerBoe = builder.unitCostUSDPerBoe;
     this.flowAssuranceOverall = builder.flowAssuranceOverall;
     this.hydrateMarginC = builder.hydrateMarginC;
     this.waxMarginC = builder.waxMarginC;
@@ -138,6 +142,33 @@ public final class ConceptKPIs implements Serializable {
 
   public double getNpv10MUSD() {
     return npv10MUSD;
+  }
+
+  /**
+   * Gets the volume that is produced over the field life.
+   *
+   * @return produced volume in million barrels of oil equivalent, zero when nothing is produced
+   */
+  public double getProducedMMboe() {
+    return producedMMboe;
+  }
+
+  /**
+   * Gets investment and operating cost over the field life for each barrel of oil equivalent, without discounting.
+   *
+   * @return unit cost in USD/boe, or NaN when nothing is produced
+   */
+  public double getUnitCostUSDPerBoe() {
+    return unitCostUSDPerBoe;
+  }
+
+  /**
+   * Tells whether the concept can be ranked. A concept without wells, rate or volume has nothing to sell.
+   *
+   * @return true when the concept produces something
+   */
+  public boolean isEvaluated() {
+    return producedMMboe > 0.0;
   }
 
   // Flow assurance KPIs
@@ -253,10 +284,17 @@ public final class ConceptKPIs implements Serializable {
     sb.append("PRODUCTION:\n");
     sb.append(String.format("  Plateau rate: %.2f MSm3/d\n", plateauRateMsm3d));
     sb.append(String.format("  Field life: %.0f years\n", fieldLifeYears));
+    sb.append(String.format("  Produced: %.1f MMboe\n", producedMMboe));
 
     sb.append("\nECONOMICS:\n");
     sb.append(String.format("  CAPEX: %.0f MUSD\n", totalCapexMUSD));
     sb.append(String.format("  OPEX: %.1f MUSD/year\n", annualOpexMUSD));
+    if (isEvaluated()) {
+      sb.append(String.format("  Unit cost: %.1f USD/boe\n", unitCostUSDPerBoe));
+    }
+    if (!Double.isNaN(npv10MUSD)) {
+      sb.append(String.format("  NPV at 10 %% before tax: %.0f MUSD\n", npv10MUSD));
+    }
 
     sb.append("\nFLOW ASSURANCE: ").append(flowAssuranceOverall.getDisplayName()).append("\n");
     sb.append(String.format("  Hydrate margin: %.1f°C\n", hydrateMarginC));
@@ -303,7 +341,9 @@ public final class ConceptKPIs implements Serializable {
     private double totalCapexMUSD;
     private double annualOpexMUSD;
     private double breakEvenOilPriceUSD;
-    private double npv10MUSD;
+    private double npv10MUSD = Double.NaN;
+    private double producedMMboe;
+    private double unitCostUSDPerBoe = Double.NaN;
     private FlowAssuranceResult flowAssuranceOverall = FlowAssuranceResult.PASS;
     private double hydrateMarginC;
     private double waxMarginC;
@@ -365,6 +405,28 @@ public final class ConceptKPIs implements Serializable {
 
     public Builder npv10(double musd) {
       this.npv10MUSD = musd;
+      return this;
+    }
+
+    /**
+     * Sets the volume that is produced over the field life.
+     *
+     * @param mmboe volume in million barrels of oil equivalent
+     * @return this builder
+     */
+    public Builder producedVolume(double mmboe) {
+      this.producedMMboe = mmboe;
+      return this;
+    }
+
+    /**
+     * Sets investment and operating cost for each barrel of oil equivalent.
+     *
+     * @param usdPerBoe unit cost in USD/boe
+     * @return this builder
+     */
+    public Builder unitCost(double usdPerBoe) {
+      this.unitCostUSDPerBoe = usdPerBoe;
       return this;
     }
 

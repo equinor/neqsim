@@ -501,6 +501,11 @@ public class DryGasSealAnalyzer {
    * $$\mu_{JT} = \left(\frac{\partial T}{\partial P}\right)_H = \frac{1}{C_p}\left[T \left(\frac{\partial V}{\partial
    * T}\right)_P - V\right]$$
    *
+   * <p>
+   * The coefficients are in K/bar. With one phase they are the slope of the expansion path. With more phases they are
+   * the mole average of the phases and leave out the heat of condensation, so read the temperature path instead.
+   * </p>
+   *
    * @return map with outlet temperatures, liquid fractions, and JT coefficients at each pressure step
    */
   private Map<String, Object> runIsenthalpicExpansionAnalysis() {
@@ -516,12 +521,14 @@ public class DryGasSealAnalyzer {
     inletOps.TPflash();
     inletFluid.initProperties();
     double inletEnthalpy = inletFluid.getEnthalpy("J/mol");
-    double inletJTCoeff = inletFluid.getJouleThomsonCoefficient();
+    double inletJTCoeff = inletFluid.getJouleThomsonCoefficient("K/bar");
 
     result.put("inlet_pressure_bara", sealCavityPressureBara);
     result.put("inlet_temperature_C", sealCavityTemperatureK - 273.15);
     result.put("inlet_enthalpy_J_per_mol", inletEnthalpy);
-    result.put("inlet_JT_coefficient_K_per_bar", inletJTCoeff * 1e5);
+    result.put("inlet_JT_coefficient_K_per_bar", inletJTCoeff);
+    result.put("jt_coefficient_basis",
+        "Slope of the expansion path with one phase; mole average of the phases without heat of condensation with more");
 
     // Sweep outlet pressures from seal cavity down to vent pressure
     List<Map<String, Object>> expansionPath = new ArrayList<>();
@@ -563,7 +570,7 @@ public class DryGasSealAnalyzer {
           liquidDensity = expandedFluid.getPhase("oil").getDensity("kg/m3");
         }
 
-        double jtCoeff = expandedFluid.getJouleThomsonCoefficient();
+        double jtCoeff = expandedFluid.getJouleThomsonCoefficient("K/bar");
 
         Map<String, Object> point = new LinkedHashMap<>();
         point.put("pressure_bara", pOut);
@@ -571,7 +578,7 @@ public class DryGasSealAnalyzer {
         point.put("liquid_vol_pct", liquidVolFraction);
         point.put("liquid_mol_fraction", liquidMolFraction);
         point.put("liquid_density_kg_m3", liquidDensity);
-        point.put("jt_coefficient_K_per_bar", jtCoeff * 1e5);
+        point.put("jt_coefficient_K_per_bar", jtCoeff);
         point.put("number_of_phases", expandedFluid.getNumberOfPhases());
         expansionPath.add(point);
 

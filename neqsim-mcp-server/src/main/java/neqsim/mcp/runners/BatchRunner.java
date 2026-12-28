@@ -68,7 +68,7 @@ public class BatchRunner {
 
     JsonObject input;
     try {
-      input = JsonParser.parseString(json).getAsJsonObject();
+      input = FlatArguments.toRunnerInput(JsonParser.parseString(json).getAsJsonObject());
     } catch (Exception e) {
       return errorJson("JSON_PARSE_ERROR", "Failed to parse JSON: " + e.getMessage(), "Ensure the JSON is well-formed");
     }

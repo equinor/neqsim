@@ -86,7 +86,7 @@ This document provides guidance for calculating and reporting greenhouse gas (GH
 > **Implementation Note:** All emission sources shown above are supported in NeqSim. Key classes include:
 > - **Combustion:** `GasTurbine`, `Flare`, `FlareStack`, `FurnaceBurner`, `DetailedEmissionsCalculator`
 > - **Venting:** `ProducedWaterDegassingSystem` (multi-stage CPA-EoS), `EmissionsCalculator`, `Tank`
-> - **Fugitive:** `CompressorMechanicalLosses` (API 692 dry gas seals), EPA component count methods
+> - **Fugitive:** `CompressorMechanicalLosses` (dry gas seal estimate), EPA component count methods
 >
 > See `DetailedEmissionsCalculator` for facility-level emission inventory calculations.
 

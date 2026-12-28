@@ -1,6 +1,8 @@
 package neqsim.process.mechanicaldesign.tank;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -15,7 +17,7 @@ import neqsim.thermo.system.SystemSrkEos;
  * Tests for TankMechanicalDesign class.
  *
  * <p>
- * Tests API 650/620 tank sizing calculations.
+ * Tests preliminary tank sizing and its operating limits.
  * </p>
  *
  * @author NeqSim Development Team
@@ -134,5 +136,109 @@ public class TankMechanicalDesignTest {
     assertTrue(bottomWeight >= 0, "Bottom weight should be non-negative");
     assertTrue(roofWeight >= 0, "Roof weight should be non-negative");
     logger.info("Shell: " + shellWeight + " kg, Bottom: " + bottomWeight + " kg, Roof: " + roofWeight + " kg");
+  }
+
+  /**
+   * Build the pure-fluid storage cases from Colab issue 890.
+   *
+   * @param component fluid component
+   * @param celsius temperature in degrees Celsius
+   * @param pressure absolute pressure in bar
+   * @return simulated tank
+   */
+  private Tank storageTank(String component, double celsius, double pressure) {
+    SystemInterface fluid = new SystemSrkEos(celsius + 273.15, pressure);
+    fluid.addComponent(component, 1.0);
+    fluid.setMixingRule("classic");
+    Stream stream = new Stream("feed", fluid);
+    stream.setFlowRate(100000.0, "kg/hr");
+    stream.run();
+    Tank storage = new Tank("storage", stream);
+    storage.setVolume(1000.0);
+    storage.run();
+    return storage;
+  }
+
+  /** A pressure vessel needs a different design calculation. */
+  @Test
+  void rejectsPressurizedStorage() {
+    Tank propane = storageTank("propane", 20.0, 10.0);
+    Tank ethane = storageTank("ethane", 0.0, 40.0);
+    for (Tank storage : new Tank[] {propane, ethane}) {
+      IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+          () -> storage.getMechanicalDesign().calcDesign());
+      assertTrue(error.getMessage().contains("pressure vessel"));
+    }
+  }
+
+  /** Invalid capacities must never produce a default tank. */
+  @Test
+  void rejectsInvalidVolume() {
+    for (double volume : new double[] {0.0, -5.0, Double.NaN, Double.POSITIVE_INFINITY}) {
+      tank.setVolume(volume);
+      assertThrows(IllegalArgumentException.class, mechDesign::calcDesign);
+    }
+  }
+
+  /** An empty outlet should not imply zero inventory mass. */
+  @Test
+  void pureHeptaneHasLiquidHeadAndFoundationLoad() {
+    Tank storage = storageTank("n-heptane", 20.0, 1.013);
+    storage.setVolume(10000.0);
+    TankMechanicalDesign design = storage.getMechanicalDesign();
+    design.calcDesign();
+    assertEquals(1.03, design.getDesignPressure(), 1e-6);
+    assertTrue(design.getShellThicknesses()[0] >= 12.0);
+    double density = (design.getFoundationLoad() * 1000.0 / 9.81 - design.getWeightTotal())
+        / design.getWorkingCapacity();
+    assertTrue(density > 600.0 && density < 750.0, "Heptane density in kg/m3 was " + density);
+  }
+
+  /** A hydrostatic check beyond the last stock plate must not clip the requirement. */
+  @Test
+  void largeStorageRetainsFullShellRequirement() {
+    Tank storage = storageTank("n-heptane", 20.0, 1.013);
+    storage.setVolume(150000.0);
+    TankMechanicalDesign design = storage.getMechanicalDesign();
+    design.calcDesign();
+    assertTrue(design.getShellThicknesses()[0] >= 71.5);
+    assertTrue(design.getShellThicknesses()[design.getNumberOfCourses() - 1] >= 10.0);
+  }
+
+  /** Keep the specified roof and reject unsupported geometries. */
+  @Test
+  void honorsExplicitGeometry() {
+    tank.setVolume(1000.0);
+    mechDesign.setTankType(TankMechanicalDesign.TankType.FIXED_DOME_ROOF);
+    mechDesign.calcDesign();
+    assertEquals(TankMechanicalDesign.RoofType.DOME, mechDesign.getRoofType());
+    assertTrue(mechDesign.getDesignPressure() > 1.5);
+    mechDesign.setTankType(TankMechanicalDesign.TankType.SPHERICAL);
+    assertThrows(IllegalArgumentException.class, mechDesign::calcDesign);
+  }
+
+  /** Water at the design fill needs over 40 mm for this diameter even with a light product. */
+  @Test
+  void waterTestControlsLightOilTank() {
+    Tank storage = storageTank("n-heptane", 20.0, 1.013);
+    storage.setVolume(60000.0);
+    TankMechanicalDesign design = storage.getMechanicalDesign();
+    design.calcDesign();
+    assertEquals(50.5, design.getTankDiameter(), 1e-8);
+    assertEquals(45.0, design.getShellThicknesses()[0], 1e-8);
+  }
+
+  /** A higher specified design pressure must be checked even if the operating pressure is low. */
+  @Test
+  void rejectsUnsupportedDesignBasis() {
+    tank.getDesignConditions().setDesignPressure(10.0);
+    assertThrows(IllegalArgumentException.class, mechDesign::calcDesign);
+  }
+
+  /** No liquid weight may be inferred from the density of a vapour. */
+  @Test
+  void rejectsGasOnlyInventory() {
+    Tank gas = storageTank("methane", 20.0, 1.013);
+    assertThrows(IllegalArgumentException.class, () -> gas.getMechanicalDesign().calcDesign());
   }
 }

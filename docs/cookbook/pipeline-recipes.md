@@ -1322,7 +1322,8 @@ pipe.run()
 print(f"Hydrate risk: {pipe.hasHydrateRisk()}")
 print(f"Wax risk: {pipe.hasWaxRisk()}")
 print(f"Distance to hydrate risk: {pipe.getDistanceToHydrateRisk():.0f} m")
-print(f"Hydrate cooldown time: {pipe.calculateHydrateCooldownTime():.1f} hours")
+# Hours from shutdown until the coldest section reaches the hydrate temperature. Counts the heat in fluid and wall.
+print(f"Hydrate cooldown time: {pipe.calculateColdestSectionHydrateCooldownTime():.1f} hours")
 print(pipe.getThermalSummary())
 ```
 

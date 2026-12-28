@@ -239,10 +239,10 @@ public class SubseaBoosterMechanicalDesign extends MechanicalDesign {
       costEstimator = new SubseaCostEstimator();
     }
 
-    boolean isCompressor = booster.getBoosterType() == SubseaBooster.BoosterType.WET_GAS_COMPRESSOR;
     boolean hasRedundancy = booster.hasRedundantMotor();
 
-    costEstimator.calculateBoosterCost(requiredMotorPower / 1000.0, isCompressor, booster.getWaterDepth(),
+    // Both the motor power and the cost correlation use MW
+    costEstimator.calculateBoosterCost(requiredMotorPower, booster.isCompressor(), booster.getWaterDepth(),
         hasRedundancy);
 
     totalCostUSD = costEstimator.getTotalCost();

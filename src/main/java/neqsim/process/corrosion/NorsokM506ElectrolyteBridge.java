@@ -1,12 +1,19 @@
 package neqsim.process.corrosion;
 
 import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import neqsim.chemicalreactions.chemicalreaction.ChemicalReaction;
+import neqsim.chemicalreactions.chemicalreaction.ChemicalReactionConcentrationBasis;
+import neqsim.chemicalreactions.chemicalreaction.ChemicalReactionDataSource;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -156,6 +163,12 @@ public class NorsokM506ElectrolyteBridge implements Serializable {
   /** The configured and calculated corrosion model. */
   private NorsokM506CorrosionRate model;
 
+  /** Whether the pH and the speciation use equilibrium constants on the molality scale. */
+  private boolean molalityBasis = false;
+
+  /** Limitations that apply to the last run. */
+  private List<String> warnings = new ArrayList<String>();
+
   /** Whether {@link #run()} has completed. */
   private boolean hasBeenRun = false;
 
@@ -217,7 +230,10 @@ public class NorsokM506ElectrolyteBridge implements Serializable {
    * and calculates the legacy screening corrosion rate with the electrolyte pH.
    *
    * <p>
-   * The caller's fluid object is not modified; the flash is performed on {@link SystemInterface#clone()}.
+   * The caller's fluid object is not modified; the flash is performed on {@link SystemInterface#clone()}. For a
+   * {@link SystemElectrolyteCPAstatoil} fluid with only water and carbonate reactions the clone uses the molality-scale
+   * carbonate chemistry, also when the caller's fluid does not. The default reaction data give a pH that is about 0.9
+   * too high. Fluids with other reactions, such as H2S or amines, keep the default data and get a warning.
    * </p>
    */
   public void run() {
@@ -229,7 +245,10 @@ public class NorsokM506ElectrolyteBridge implements Serializable {
     boolean acidGasPresent = work.getPhase(0).hasComponent("CO2") || work.getPhase(0).hasComponent("H2S");
     if (waterPresent && acidGasPresent) {
       work.chemicalReactionInit();
+      selectMolalCarbonateChemistry(work);
     }
+    molalityBasis = work.getChemicalReactionConcentrationBasis() == ChemicalReactionConcentrationBasis.SOLUTE_MOLALITY;
+    warnings = new ArrayList<String>();
     work.init(0);
     ThermodynamicOperations ops = new ThermodynamicOperations(work);
     ops.TPflash();
@@ -294,8 +313,35 @@ public class NorsokM506ElectrolyteBridge implements Serializable {
       pHFromElectrolyteModel = false;
     }
 
+    if (pHFromElectrolyteModel && !molalityBasis) {
+      warnings.add("The electrolyte pH uses the default mole-fraction reaction data, which gave a pH about 0.9 too high"
+          + " for CO2 and water. The corrosion rate can be too low. Compare with the correlation pH.");
+    }
+
     model.calculate();
     hasBeenRun = true;
+  }
+
+  /**
+   * Switches an electrolyte CPA fluid to the molality-scale carbonate chemistry when that set covers all its reactions.
+   *
+   * @param work fluid with initialized reactions; changed in place
+   */
+  private static void selectMolalCarbonateChemistry(SystemInterface work) {
+    if (!(work instanceof SystemElectrolyteCPAstatoil)
+        || work.getChemicalReactionDataSource() == ChemicalReactionDataSource.MOLAL_CARBONATE) {
+      return;
+    }
+    for (ChemicalReaction reaction : work.getChemicalReactionOperations().getReactionList().getChemicalReactionList()) {
+      if (!ChemicalReactionDataSource.isCarbonateReaction(reaction.getName())) {
+        return;
+      }
+    }
+    ((SystemElectrolyteCPAstatoil) work).setUseMolalCarbonateChemistry(true);
+    // New reaction data require a rebuild of the chemistry, the component database and the mixing rule.
+    work.chemicalReactionInit();
+    work.createDatabase(true);
+    work.setMixingRule(work.getMixingRule());
   }
 
   /**
@@ -509,6 +555,24 @@ public class NorsokM506ElectrolyteBridge implements Serializable {
   }
 
   /**
+   * Indicates whether the pH and the speciation use equilibrium constants on the molality scale.
+   *
+   * @return true for the molality scale, false for the default mole-fraction reaction data
+   */
+  public boolean isMolalityBasis() {
+    return molalityBasis;
+  }
+
+  /**
+   * Gets the limitations that apply to the last run.
+   *
+   * @return unmodifiable list of messages, empty if there are none
+   */
+  public List<String> getWarnings() {
+    return Collections.unmodifiableList(warnings);
+  }
+
+  /**
    * Serialises the extracted state and the corrosion result to a JSON string.
    *
    * @return a pretty-printed JSON representation of the bridge result
@@ -524,11 +588,13 @@ public class NorsokM506ElectrolyteBridge implements Serializable {
     map.put("co2MoleFraction", co2MoleFraction);
     map.put("h2sMoleFraction", h2sMoleFraction);
     map.put("inSituPH", inSituPH);
+    map.put("pHMolalityBasis", molalityBasis);
     map.put("bicarbonateMgL", bicarbonateMgL);
     map.put("feCO3SaturationRatio", feCO3SaturationRatio);
     if (model != null) {
       map.put("correctedCorrosionRateMmYr", model.getCorrectedCorrosionRate());
     }
+    map.put("warnings", warnings);
     Gson gson = new GsonBuilder().serializeSpecialFloatingPointValues().setPrettyPrinting().create();
     return gson.toJson(map);
   }

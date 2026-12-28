@@ -73,11 +73,38 @@ flow. `TeeMethod` selects the coefficients:
 **Knock-out drum.** Each inlet pipe expands into the vapour space of the drum; the outlet pipe is a contraction from
 the vapour space.
 
-**Tip.** A vendor pressure-drop curve (mass flow against pressure drop, scaled with absolute gas temperature), a loss
-coefficient on the dynamic pressure of the last pipe, or an open pipe end. With the inside diameter of the tip exit
-(`setExitDiameter`) the network also gives the Mach number of the gas leaving the tip at atmospheric pressure,
-`getTipExitMach()`; it is 1 with a warning if the exit is choked. A limit set with `setExitMachLimit` is checked
-with the pipe limits.
+**Tip.** Three descriptions, from the most to the least certain:
+
+- A vendor pressure-drop curve: mass flow against pressure drop, scaled with absolute gas temperature.
+- An open pipe end with the inside diameter of the tip exit (`setExitDiameter`). Give it whenever the exit is narrower
+  than the stack and there is no curve.
+- An open pipe end without an exit diameter: the exit is as wide as the last pipe.
+
+The last two can have a loss coefficient on the dynamic pressure of the last pipe.
+
+With an exit diameter the calculation starts in the exit. The pressure there, `getTipExitPressure()`, is atmospheric, or
+the pressure at which the gas reaches the speed of sound if that is higher. The pressure at the end of the stack follows
+from the acceleration to the exit in a loss-free nozzle,
+
+$$\frac{p}{p_e} = \left[1 + \frac{k-1}{2}\left(M_e^2 - \frac{v^2}{c_e^2}\right)\right]^{k/(k-1)}$$
+
+with $p_e$, $M_e$ and $c_e$ the pressure, Mach number and speed of sound in the exit, $v$ the velocity in the stack and
+$k$ the isentropic exponent of the real gas. The loss coefficient is added to that, so it must not include the
+acceleration to the exit. A real tip has more loss than the nozzle. An exit wider than the stack gives no pressure
+recovery.
+
+`getTipExitMach()` is the Mach number in the exit; it is 1 with a warning if the exit is choked. A limit set with
+`setExitMachLimit` is checked with the pipe limits. A vendor curve sets the pressure also when an exit diameter is given;
+the network then warns if the curve gives a lower pressure than a sonic exit of that diameter needs.
+
+Back pressure at a relief valve for an invented case, 50 kg/s through a 250 m header and a 70 m stack of 0.59 m:
+
+| Tip exit diameter (m) | Pressure in the exit (bara) | Pressure at the end of the stack (bara) | Back pressure (bara) |
+| --- | --- | --- | --- |
+| 0.59 | 1.01 | 1.01 | 2.17 |
+| 0.45 | 1.04 (sonic) | 1.77 | 2.54 |
+| 0.35 | 1.72 (sonic) | 3.06 | 3.54 |
+| 0.25 | 3.37 (sonic) | 6.10 | 6.36 |
 
 **Choked flow.** The pressure at a pipe outlet is never below the pressure at which the gas reaches the speed of
 sound. A choked pipe is flagged (`isChoked()`) and reported in `getWarnings()`.
@@ -133,7 +160,7 @@ network.addPipe(new FlareNetworkPipe("stack", "drum", "tip", 0.30, 40.0).setElev
     .setWallThickness(0.0095).setMachLimit(0.6));
 network.addNode(FlareNetworkNode.tee("tee", "tail B", 90.0)); // tail B is on the branch of the tee
 network.addNode(FlareNetworkNode.horizontalKnockOutDrum("drum", 2.5, 0.5)); // diameter and liquid level, m
-// open pipe end with a 0.25 m tip exit, checked against Mach 1
+// open pipe end with a 0.25 m tip exit, which raises the pressure in the stack, checked against Mach 1
 network.addNode(FlareNetworkNode.tip("tip").setExitDiameter(0.25).setExitMachLimit(1.0));
 
 network.run();
@@ -141,6 +168,7 @@ double backPressure = network.getSource("PSV-A").getBackPressure(); // static pr
 double totalBackPressure = network.getSource("PSV-A").getTotalBackPressure(); // static plus dynamic pressure, bara
 double mach = network.getPipe("stack").getOutletMach();
 double tipExitMach = network.getTipExitMach();
+double tipExitPressure = network.getTipExitPressure(); // bara, above atmospheric if the exit is sonic
 List<String> reversed = network.getReversedPipes(); // pipes that flow against the direction given
 double rhoV2 = network.getPipe("header").getMaxRhoV2(); // kg/(m s2)
 List<String> violations = network.getLimitViolations(); // empty when all limits are met
@@ -303,6 +331,10 @@ in the comparison case.
 - The energy balance has no kinetic-energy term, so the gas temperature does not fall as the gas accelerates. The
   pipe gradient is limited where the momentum balance of that model becomes singular (above Mach about 0.9); the
   inlet pressure of a choked pipe is approximate.
+- For the same reason the pressure needed by a sonic tip exit is on the high (safe) side: 7 % above the perfect-gas
+  relation for natural gas at 30 °C.
+- The tip exit is a loss-free nozzle unless a loss coefficient or a vendor curve is given, so without them the back
+  pressure is the lowest a tip with that exit can give.
 - Size changes are sudden. A gradual reducer or expander is treated as a sudden one.
 - The flow direction is found for networks where each tee joins three pipes with at most two outlets. If no set of
   directions converges, the solution is flagged as not converged with a warning that names the pipe; with

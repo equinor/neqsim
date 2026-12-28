@@ -97,7 +97,7 @@ public class CapabilitiesRunner {
             "PR — Peng-Robinson (general purpose, slightly better liquid density)",
             "CPA — CPA-SRK for associating fluids (water, methanol, glycols, MEG)",
             "GERG2008 — High-accuracy reference EOS for natural gas (ISO 20765)",
-            "PCSAFT — PC-SAFT for polymers and complex molecules",
+            "PCSAFT — PC-SAFT for hydrocarbons, CO2 and polymers (no association: not for water, alcohols, glycols)",
             "UMRPRU — UMR-PRU with Mathias-Copeman alpha function")));
     thermo.add("flashTypes",
         toJsonArray(Arrays.asList("TP — Temperature-Pressure (most common)", "PH — Pressure-Enthalpy",
@@ -126,7 +126,8 @@ public class CapabilitiesRunner {
         "DistillationColumn — Multi-stage distillation (standard, damped, inside-out solvers)",
         "Pump, Expander, Tank, Manifold, Flare, FlareStack, and SimpleReservoir",
         "FuelCell, Electrolyzer, CO2Electrolyzer, wind/solar/battery power equipment",
-        "AdiabaticPipe — Adiabatic pipeline flow", "PipeBeggsAndBrills — Beggs & Brill multiphase flow correlation",
+        "AdiabaticPipe (also types pipe and pipeline) — Pipe model for one phase only",
+        "PipeBeggsAndBrills — Flowlines, risers and wells with gas and liquid, or one phase (Beggs & Brill)",
         "Recycle — Convergence of recycle loops", "Adjuster — Set-point adjustment (design spec)",
         "GasTurbine — Gas turbine with fuel consumption", "SteamTurbine — Steam power generation",
         "HRSG — Heat recovery steam generator", "SubseaWell — Subsea well with casing design")));
@@ -353,8 +354,9 @@ public class CapabilitiesRunner {
             "Two-fluid predictions require mesh, closure-model, convergence, and timestep review"));
     addToolCapability(tools, "runReservoir", "run_reservoir", "ReservoirRunner", "reservoir",
         "Material-balance reservoir simulation", Arrays.asList("components"),
-        Arrays.asList("gasVolume_Sm3", "oilVolume_Sm3", "producers", "simulationYears"), Arrays.asList("SRK", "PR"),
-        processUnits(), "reservoir-forecast",
+        Arrays.asList("gasInPlace_GSm3", "oilInPlace_MSm3", "gasVolume_m3", "oilVolume_m3", "waterVolume_m3",
+            "producers", "simulationYears"),
+        Arrays.asList("SRK", "PR"), processUnits(), "reservoir-forecast",
         Arrays.asList("Tank models are screening-level and do not replace reservoir simulation"));
     addToolCapability(tools, "runFieldEconomics", "run_field_economics", "FieldDevelopmentRunner", "economics",
         "Field-development economics and decline curves", Arrays.asList("mode"),

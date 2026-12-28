@@ -212,22 +212,18 @@ public class Standard_ISO6974 extends GasChromotograpyhBase {
 
       for (int i = 0; i < nComp; i++) {
         String name = thermoSystem.getPhase(0).getComponent(i).getName();
-        double z = thermoSystem.getPhase(0).getComponent(i).getz();
+        double z = normalisedComposition.get(name);
         double u = getStdUncertainty(name);
 
-        if (u <= 0.0 || z <= 0.0) {
+        if (u <= 0.0 || z <= 0.0 || z >= 1.0) {
           continue;
         }
 
         // Perturbation step
-        double delta = u;
-        if (delta > z * 0.5) {
-          delta = z * 0.5;
-        }
+        double delta = Math.min(u, 0.5 * Math.min(z, 1.0 - z));
 
         // Forward perturbation
         SystemInterface pertSys = thermoSystem.clone();
-        pertSys.getPhase(0).getComponent(i).setz(z + delta);
         renormaliseAfterPerturbation(pertSys, i, z + delta);
         Standard_ISO6976 pertCalc = new Standard_ISO6976(pertSys);
         pertCalc.setReferenceType("volume");
@@ -238,7 +234,6 @@ public class Standard_ISO6974 extends GasChromotograpyhBase {
 
         // Backward perturbation
         pertSys = thermoSystem.clone();
-        pertSys.getPhase(0).getComponent(i).setz(z - delta);
         renormaliseAfterPerturbation(pertSys, i, z - delta);
         pertCalc = new Standard_ISO6976(pertSys);
         pertCalc.setReferenceType("volume");
@@ -278,22 +273,20 @@ public class Standard_ISO6974 extends GasChromotograpyhBase {
    */
   private void renormaliseAfterPerturbation(SystemInterface sys, int pertIndex, double newZ) {
     int nComp = sys.getPhase(0).getNumberOfComponents();
+    double[] composition = new double[nComp];
     double sumOthers = 0.0;
     for (int j = 0; j < nComp; j++) {
       if (j != pertIndex) {
-        sumOthers += sys.getPhase(0).getComponent(j).getz();
+        composition[j] = normalisedComposition.get(sys.getPhase(0).getComponent(j).getName());
+        sumOthers += composition[j];
       }
     }
-    double remaining = 1.0 - newZ;
-    if (sumOthers > 0.0 && remaining > 0.0) {
-      double scale = remaining / sumOthers;
-      for (int j = 0; j < nComp; j++) {
-        if (j != pertIndex) {
-          double oldZ = sys.getPhase(0).getComponent(j).getz();
-          sys.getPhase(0).getComponent(j).setz(oldZ * scale);
-        }
-      }
+    double scale = (1.0 - newZ) / sumOthers;
+    for (int j = 0; j < nComp; j++) {
+      composition[j] = j == pertIndex ? newZ : composition[j] * scale;
     }
+    // Update the actual component amounts on the clone, not just the cached z values.
+    sys.setMolarComposition(composition);
   }
 
   /**

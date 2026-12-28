@@ -65,6 +65,9 @@ public class DeBoerAsphalteneScreening {
   /** Asphaltene content (weight fraction). */
   private double asphalteneContent = 0.0;
 
+  /** Relative distance from a calculated bubble point where the number of phases is checked. */
+  private static final double BUBBLE_POINT_CHECK_STEP = 0.02;
+
   /** Reference to thermodynamic system for property calculations. */
   private SystemInterface system;
 
@@ -296,9 +299,14 @@ public class DeBoerAsphalteneScreening {
   }
 
   /**
-   * Calculates the bubble point pressure from the thermodynamic system.
+   * Calculates the bubble point pressure from the thermodynamic system at the reservoir temperature.
    *
-   * @return bubble point pressure (bara)
+   * <p>
+   * The result is checked with a flash just above and just below it, because the solver can stop at a pressure that is
+   * no bubble point, for example for a gas.
+   * </p>
+   *
+   * @return bubble point pressure (bara), or NaN if the fluid has no bubble point at this temperature
    */
   public double calculateSaturationPressure() {
     if (system == null) {
@@ -311,18 +319,63 @@ public class DeBoerAsphalteneScreening {
       workSystem.setTemperature(reservoirTemperature);
       ThermodynamicOperations ops = new ThermodynamicOperations(workSystem);
       ops.bubblePointPressureFlash(false);
-      saturationPressure = workSystem.getPressure();
-      return saturationPressure;
+      double pressure = workSystem.getPressure();
+      saturationPressure = isBubblePoint(pressure) ? pressure : Double.NaN;
     } catch (Exception e) {
       logger.error("Failed to calculate bubble point: {}", e.getMessage());
-      return Double.NaN;
+      saturationPressure = Double.NaN;
     }
+    return saturationPressure;
+  }
+
+  /**
+   * Checks that a small amount of gas forms when the pressure falls through a candidate bubble point.
+   *
+   * <p>
+   * The phases are counted and compared by density, not by their names, because a light oil near its critical point can
+   * be named gas. At a dew point the new phase is the heavy one, so the light phase then holds most of the moles.
+   * </p>
+   *
+   * @param pressure candidate pressure (bara)
+   * @return true if the pressure is a bubble point
+   */
+  private boolean isBubblePoint(double pressure) {
+    if (!Double.isFinite(pressure) || pressure <= 0.0) {
+      return false;
+    }
+    SystemInterface above = flashAtReservoirTemperature(pressure * (1.0 + BUBBLE_POINT_CHECK_STEP));
+    SystemInterface below = flashAtReservoirTemperature(pressure * (1.0 - BUBBLE_POINT_CHECK_STEP));
+    if (below.getNumberOfPhases() <= above.getNumberOfPhases()) {
+      return false;
+    }
+    int lightest = 0;
+    for (int i = 1; i < below.getNumberOfPhases(); i++) {
+      if (below.getPhase(i).getDensity("kg/m3") < below.getPhase(lightest).getDensity("kg/m3")) {
+        lightest = i;
+      }
+    }
+    return below.getBeta(lightest) < 0.5;
+  }
+
+  /**
+   * Flashes a copy of the fluid at the reservoir temperature.
+   *
+   * @param pressure pressure (bara)
+   * @return flashed copy with densities
+   */
+  private SystemInterface flashAtReservoirTemperature(double pressure) {
+    SystemInterface workSystem = system.clone();
+    workSystem.setTemperature(reservoirTemperature);
+    workSystem.setPressure(pressure);
+    new ThermodynamicOperations(workSystem).TPflash();
+    workSystem.initPhysicalProperties("density");
+    return workSystem;
   }
 
   /**
    * Calculates the in-situ density from the thermodynamic system.
    *
-   * @return in-situ oil density (kg/m3)
+   * @return in-situ oil density (kg/m3), or NaN if the flash fails
    */
   public double calculateInSituDensity() {
     if (system == null) {
@@ -331,12 +384,7 @@ public class DeBoerAsphalteneScreening {
     }
 
     try {
-      SystemInterface workSystem = system.clone();
-      workSystem.setTemperature(reservoirTemperature);
-      workSystem.setPressure(reservoirPressure);
-      ThermodynamicOperations ops = new ThermodynamicOperations(workSystem);
-      ops.TPflash();
-      workSystem.initPhysicalProperties();
+      SystemInterface workSystem = flashAtReservoirTemperature(reservoirPressure);
 
       // Get oil phase density (usually phase 0 or 1 depending on conditions)
       if (workSystem.hasPhaseType("oil")) {
@@ -344,11 +392,11 @@ public class DeBoerAsphalteneScreening {
       } else if (workSystem.getNumberOfPhases() > 0) {
         inSituDensity = workSystem.getPhase(0).getDensity("kg/m3");
       }
-      return inSituDensity;
     } catch (Exception e) {
       logger.error("Failed to calculate density: {}", e.getMessage());
-      return Double.NaN;
+      inSituDensity = Double.NaN;
     }
+    return inSituDensity;
   }
 
   /**
@@ -384,6 +432,12 @@ public class DeBoerAsphalteneScreening {
       result.append(String.format("  Asphaltene Content: %.1f wt%%%n", asphalteneContent * 100));
     }
     result.append("\n");
+
+    if (Double.isNaN(saturationPressure) || Double.isNaN(inSituDensity)) {
+      result.append("RISK ASSESSMENT:\n");
+      result.append("  Not available. The saturation pressure or the density could not be calculated.\n");
+      return result.toString();
+    }
 
     // Risk assessment
     DeBoerRisk risk = evaluateRisk();

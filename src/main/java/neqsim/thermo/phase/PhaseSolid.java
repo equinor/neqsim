@@ -28,11 +28,18 @@ public abstract class PhaseSolid extends PhaseSrkEos {
    * </p>
    *
    * <p>
-   * When false (default), solid-specific literature values are used for properties like density (e.g., 1150 kg/m³ for
-   * asphaltene), and residual properties return 0 as is typical for solids.
+   * When false (default), solid densities are used (e.g., 1150 kg/m³ for asphaltene), and the residual enthalpy,
+   * entropy and heat capacity follow from the solid fugacity coefficient.
    * </p>
    */
   private boolean useEosProperties = false;
+
+  /** Mole fractions at or below this value are placeholders for components that are not in the solid. */
+  private static final double MINIMUM_SOLID_FRACTION = 1.0e-15;
+  /** Typical asphaltene density in kg/m3, literature 1100 to 1200. */
+  private static final double ASPHALTENE_DENSITY = 1150.0;
+  /** Typical resin density in kg/m3. */
+  private static final double RESIN_DENSITY = 1080.0;
 
   /**
    * Constructor for PhaseSolid.
@@ -84,14 +91,55 @@ public abstract class PhaseSolid extends PhaseSrkEos {
     componentArray[compNumber] = new ComponentSolid(name, moles, molesInPhase, compNumber);
   }
 
-  /** {@inheritDoc} */
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * The enthalpy is the ideal gas value plus {@link #getHresTP()}, which contains the heat of vaporization and the heat
+   * of fusion. With EOS properties the phase is a heavy liquid and the heat of fusion is subtracted here.
+   * </p>
+   */
   @Override
   public double getEnthalpy() {
+    if (!useEosProperties) {
+      return super.getEnthalpy();
+    }
     double fusionHeat = 0.0;
     for (int i = 0; i < numberOfComponents; i++) {
       fusionHeat += getComponent(i).getNumberOfMolesInPhase() * getComponent(i).getHeatOfFusion();
     }
     return super.getEnthalpy() - fusionHeat;
+  }
+
+  /**
+   * Sum the residual Gibbs energy, enthalpy and heat capacity of the solid components.
+   *
+   * <p>
+   * Each property is a temperature derivative of the solid fugacity coefficient that also decides if the solid forms.
+   * At equilibrium the solid and the fluid therefore have the same chemical potential, and the enthalpy step is the
+   * heat of fusion or sublimation of that model. Trace fractions that a flash keeps for components outside the solid
+   * are left out, because their coefficient is only a large exclusion number.
+   * </p>
+   *
+   * @return residual Gibbs energy in J, residual enthalpy in J and residual heat capacity in J/K of the phase
+   */
+  private double[] calcSolidResiduals() {
+    double gibbs = 0.0;
+    double enthalpy = 0.0;
+    double heatCapacity = 0.0;
+    double t = temperature;
+    for (int i = 0; i < numberOfComponents; i++) {
+      double fraction = componentArray[i].getx();
+      if (!(fraction > MINIMUM_SOLID_FRACTION)) {
+        continue;
+      }
+      double[] logPhi = ((ComponentSolid) componentArray[i]).getLogFugacityTemperatureDerivatives(this);
+      gibbs += fraction * R * t * logPhi[0];
+      enthalpy -= fraction * R * t * t * logPhi[1];
+      heatCapacity -= fraction * R * (2.0 * t * logPhi[1] + t * t * logPhi[2]);
+    }
+    return new double[] {gibbs * numberOfMolesInPhase, enthalpy * numberOfMolesInPhase,
+        heatCapacity * numberOfMolesInPhase};
   }
 
   /**
@@ -106,18 +154,42 @@ public abstract class PhaseSolid extends PhaseSrkEos {
   }
 
   /**
-   * Get density of a phase note: at the moment return density of water (997 kg/m3).
+   * Calculate the density and update the molar volume from the additive volumes of the pure solids.
    *
-   * @return density with unit kg/m3
+   * @return density in kg/m3, or NaN when a component has no density data
    */
   public double getDensityTemp() {
-    double density = 0.0;
+    double volume = 0.0;
+    double mass = 0.0;
     for (int i = 0; i < numberOfComponents; i++) {
-      density += getWtFrac(i) * ((ComponentSolid) componentArray[i]).getPureComponentSolidDensity(getTemperature())
-          * 1000.0;
+      double fraction = componentArray[i].getx();
+      if (!(fraction > MINIMUM_SOLID_FRACTION)) {
+        continue;
+      }
+      double componentMass = fraction * componentArray[i].getMolarMass();
+      mass += componentMass;
+      volume += componentMass / getSolidComponentDensity(i);
     }
-    molarVolume = density / getMolarMass() * 1e-5;
-    return density;
+    // NeqSim stores molar volume in 1e-5 m3/mol. A solid has no liquid EOS volume translation.
+    molarVolume = volume > 0.0 ? volume * 1.0e5 : Double.NaN;
+    return mass / volume;
+  }
+
+  /**
+   * Return the pure solid density of one component, with literature values for asphaltenes and resins.
+   *
+   * @param index component index
+   * @return density in kg/m3
+   */
+  private double getSolidComponentDensity(int index) {
+    String name = componentArray[index].getComponentName().toLowerCase(java.util.Locale.ROOT);
+    if (name.contains("asphaltene")) {
+      return ASPHALTENE_DENSITY;
+    }
+    if (name.contains("resin")) {
+      return RESIN_DENSITY;
+    }
+    return ((ComponentSolid) componentArray[index]).getSolidDensity(getTemperature());
   }
 
   /**
@@ -137,40 +209,6 @@ public abstract class PhaseSolid extends PhaseSrkEos {
     if (isAsphaltenePhase()) {
       setType(PhaseType.ASPHALTENE);
     }
-  }
-
-  /**
-   * Get asphaltene density based on literature values. Asphaltene density is typically 1100-1200 kg/m³.
-   *
-   * @return asphaltene density in kg/m3
-   */
-  private double getAsphaltenePhaseAltDensity() {
-    double density = 0.0;
-    for (int i = 0; i < numberOfComponents; i++) {
-      String compName = getComponent(i).getComponentName().toLowerCase();
-      double compDensity;
-
-      // For asphaltene, use literature values since database values are unreliable
-      if (compName.contains("asphaltene")) {
-        compDensity = 1150.0; // Typical asphaltene density kg/m3 (literature: 1100-1200)
-      } else if (compName.contains("resin")) {
-        compDensity = 1080.0; // Typical resin density kg/m3
-      } else {
-        // Try database value for other components
-        compDensity = ((ComponentSolid) componentArray[i]).getPureComponentSolidDensity(getTemperature()) * 1000.0;
-
-        // Check for invalid values
-        if (compDensity <= 0.0 || Double.isNaN(compDensity) || compDensity > 2000.0 || compDensity < 500.0) {
-          compDensity = 1100.0; // Default
-        }
-      }
-      density += getWtFrac(i) * compDensity;
-    }
-    // Ensure positive and realistic density
-    if (density <= 500.0 || density > 2000.0 || Double.isNaN(density)) {
-      density = 1150.0; // Default asphaltene density
-    }
-    return density;
   }
 
   /**
@@ -201,8 +239,8 @@ public abstract class PhaseSolid extends PhaseSrkEos {
    * {@inheritDoc}
    *
    * <p>
-   * For solids, the residual entropy is approximated as zero since there is no PVT contribution for incompressible
-   * solids at their reference state. When {@link #isUseEosProperties()} is true, EOS-based calculation is used instead.
+   * Follows from the residual enthalpy and Gibbs energy, S = (H - G) / T, and contains the entropy of vaporization and
+   * fusion. When {@link #isUseEosProperties()} is true, EOS-based calculation is used instead.
    * </p>
    */
   @Override
@@ -210,15 +248,16 @@ public abstract class PhaseSolid extends PhaseSrkEos {
     if (useEosProperties) {
       return super.getSresTP();
     }
-    return 0.0;
+    double[] residuals = calcSolidResiduals();
+    return (residuals[1] - residuals[0]) / temperature;
   }
 
   /**
    * {@inheritDoc}
    *
    * <p>
-   * For solids, the residual enthalpy is approximated as zero since the PVT contribution for incompressible solids is
-   * negligible. When {@link #isUseEosProperties()} is true, EOS-based calculation is used instead.
+   * For a freezing component this is the residual enthalpy of the pure liquid minus the heat of fusion. When
+   * {@link #isUseEosProperties()} is true, EOS-based calculation is used instead.
    * </p>
    */
   @Override
@@ -226,15 +265,16 @@ public abstract class PhaseSolid extends PhaseSrkEos {
     if (useEosProperties) {
       return super.getHresTP();
     }
-    return 0.0;
+    return calcSolidResiduals()[1];
   }
 
   /**
    * {@inheritDoc}
    *
    * <p>
-   * For solids, the residual heat capacity at constant pressure is approximated as zero. When
-   * {@link #isUseEosProperties()} is true, EOS-based calculation is used instead.
+   * The temperature derivative of {@link #getHresTP()}. It is the residual heat capacity of the liquid, corrected with
+   * the liquid and solid heat capacities where the component database has them. When {@link #isUseEosProperties()} is
+   * true, EOS-based calculation is used instead.
    * </p>
    */
   @Override
@@ -242,7 +282,7 @@ public abstract class PhaseSolid extends PhaseSrkEos {
     if (useEosProperties) {
       return super.getCpres();
     }
-    return 0.0;
+    return calcSolidResiduals()[2];
   }
 
   /**
@@ -265,12 +305,15 @@ public abstract class PhaseSolid extends PhaseSrkEos {
    * {@inheritDoc}
    *
    * <p>
-   * For solids, the heat capacity is taken as the sum of component heat capacities.
+   * The temperature derivative of {@link #getEnthalpy()} at constant pressure and composition.
    * </p>
    */
   @Override
   public double getCp() {
-    return getCp0() * numberOfMolesInPhase;
+    if (useEosProperties) {
+      return getCp0() * numberOfMolesInPhase;
+    }
+    return super.getCp();
   }
 
   /**
@@ -328,28 +371,5 @@ public abstract class PhaseSolid extends PhaseSrkEos {
       return super.getJouleThomsonCoefficient();
     }
     return 0.0;
-  }
-
-  /**
-   * {@inheritDoc}
-   *
-   * <p>
-   * For asphaltene phases, returns a realistic density based on literature values. For other solid phases, uses the
-   * standard EOS-based calculation. When {@link #isUseEosProperties()} is true, always uses EOS-based calculation
-   * regardless of phase type.
-   * </p>
-   */
-  @Override
-  public double getDensity() {
-    // When EOS properties are enabled, always use EOS calculation
-    if (useEosProperties) {
-      return super.getDensity();
-    }
-    // For asphaltene phases, use literature-based density since EOS gives unrealistic values
-    if (isAsphaltenePhase()) {
-      return getAsphaltenePhaseAltDensity();
-    }
-    // For other solid phases (wax, hydrate), use the standard calculation
-    return super.getDensity();
   }
 }

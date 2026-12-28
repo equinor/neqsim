@@ -39,7 +39,8 @@ public class EquipmentFactoryTest extends neqsim.NeqSimTest {
 
   @Test
   public void ejectorRequiresStreams() {
-    assertThrows(IllegalArgumentException.class, () -> EquipmentFactory.createEquipment("ej", "ejector"));
+    ProcessEquipmentInterface unconnected = EquipmentFactory.createEquipment("ej", "ejector");
+    assertThrows(IllegalStateException.class, unconnected::run);
 
     StreamInterface motive = new Stream("motive");
     StreamInterface suction = new Stream("suction");
@@ -115,12 +116,12 @@ public class EquipmentFactoryTest extends neqsim.NeqSimTest {
   public void supportedEquipmentInventoryExcludesContextDependentTypes() {
     assertTrue(EquipmentFactory.supportsEquipmentType("ElectricMotor"));
     assertTrue(EquipmentFactory.supportsEquipmentType("DistillationColumn"));
-    assertFalse(EquipmentFactory.supportsEquipmentType("Ejector"));
+    assertTrue(EquipmentFactory.supportsEquipmentType("Ejector"));
     assertFalse(EquipmentFactory.supportsEquipmentType("GORfitter"));
     assertFalse(EquipmentFactory.supportsEquipmentType("ReservoirCVDsim"));
     assertTrue(EquipmentFactory.getSupportedEquipmentTypes().contains("ElectricMotor"));
     assertTrue(EquipmentFactory.getSupportedEquipmentTypes().contains("DistillationColumn"));
-    assertFalse(EquipmentFactory.getSupportedEquipmentTypes().contains("Ejector"));
+    assertTrue(EquipmentFactory.getSupportedEquipmentTypes().contains("Ejector"));
   }
 
   @Test

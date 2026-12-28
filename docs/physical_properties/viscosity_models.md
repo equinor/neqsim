@@ -181,6 +181,10 @@ where:
 - SRK and PR friction constants are selected automatically.
 - The dilute-gas baseline now uses **Wilke mixing**, which is the standard state-of-practice for mixture dilute viscosities.
 - The Chung correction factor $F_c$ includes acentric factor, dipole moment, and component viscosity correction term to better handle polar species.
+- The constants were fitted to n-alkanes. **Do not use the method for gas with more than about 5 mol% hydrogen or
+  helium.** Pure hydrogen at 25 °C comes out 20% too high at 200 bara and 156% too high at 700 bara, and helium at 25 °C
+  and 200 bara is 2.2 times too high. NeqSim logs a warning when the method is selected for such a phase, and
+  `FrictionTheoryViscosityMethod.getApplicabilityWarning()` returns the text when logging is disabled.
 - If friction theory is called for a non-EoS phase, NeqSim falls back to total pressure as repulsive contribution and zero attractive contribution, with a warning in logs.
 
 **Usage:**
@@ -244,10 +248,70 @@ fluid.getPhase("oil").initPhysicalProperties();
 Use `"CSP"` as an equivalent alias for `"PFCT"`, or select `"PFCT-Heavy-Oil"` for
 characterized heavy fractions. Reinitialize the phase after any selection.
 
-For pure subcritical hydrocarbons with standard SRK, the Mod86 and HeavyOil
-variants use the denser methane reference root when the solved molar volume
-is below the SRK critical volume. This keeps viscosity on the same branch as
+#### PFCT-Heavy-Oil: default for liquids, and how pressure is included
+
+`PFCT-Heavy-Oil` is the default viscosity model for oil and other non-aqueous liquids. It maps the
+fluid to methane at a reference temperature $T_0$, and $T_0$ decides the equation:
+
+| $T_0$ | Equation |
+|-------|----------|
+| 75 K and above | Corresponding states with methane, as PFCT |
+| 65 to 75 K | Linear blend of the two |
+| Below 65 K | Heavy oil equation |
+
+Most stabilized oils, and n-decane at room temperature, use the heavy oil equation. It gives the
+viscosity $\eta_0$ at atmospheric pressure. The Kouzel equation (API Technical Data Book) then gives
+the viscosity at the actual pressure:
+
+$$\log_{10}\frac{\eta}{\eta_0} = \frac{p}{1000}\left(0.0239 + 0.01638\,\eta_0^{0.278}\right)$$
+
+Here $p$ is the gauge pressure in psi and $\eta_0$ is in cP. Thick oils get a larger pressure effect
+than thin ones. NeqSim uses at most 1000 cP for $\eta_0$ in the bracket, which gives a factor of 3.9
+at 300 bara. For thicker oils a warning is written to the log (the log is off in the default
+configuration), and the viscosity at high pressure should be measured.
+
+Pure liquids at 20 °C with SRK, in cP. The reference is CoolProp 8.1.0:
+
+| Liquid | Model | 5 bara | 150 bara | 300 bara | 300 bara / 5 bara |
+|--------|-------|--------|----------|----------|-------------------|
+| n-Decane | PFCT-Heavy-Oil | 1.220 | 1.538 | 1.911 | 1.57 |
+| n-Decane | PFCT | 1.047 | 1.313 | 1.548 | 1.48 |
+| n-Decane | friction theory | 0.896 | 1.071 | 1.256 | 1.40 |
+| n-Decane | CoolProp | 0.918 | 1.084 | 1.267 | 1.38 |
+| n-Dodecane | PFCT-Heavy-Oil | 2.456 | 3.052 | 3.822 | 1.56 |
+| n-Dodecane | PFCT | 1.593 | 2.033 | 2.421 | 1.52 |
+| n-Dodecane | friction theory | 1.453 | 1.761 | 2.096 | 1.44 |
+| n-Dodecane | CoolProp | 1.496 | 1.784 | 2.109 | 1.41 |
+
+The default is still 33 to 81 % too high for these light liquids, because the heavy oil equation
+overestimates $\eta_0$. Friction theory is within 3 %.
+
+The Mod86 and HeavyOil variants take the methane reference root on the same side
+as the solved phase, for every equation of state and for mixtures. The phase
+counts as a liquid when its molar volume is below the mole-weighted sum of the SRK
+critical volumes. This keeps viscosity on the same branch as
 [PFCT conductivity](thermal_conductivity_models#pfct-pedersen) near boiling.
+
+**Light and very hot gases.** Corresponding states scale helium at 20 °C to methane at more
+than 10,000 K, and hydrogen at 150 °C to 2,430 K. The methane polynomial falls above about
+1,500 K and becomes negative. From 1,500 K to 2,000 K for methane, both variants therefore
+change gradually to the dilute viscosity of the gas itself (`DiluteGasViscosity`), and keep
+the effect of pressure from the methane equation. Pure gases use the Chung equation, helium
+uses the KTA correlation, and mixtures use the rule of Wilke. Natural gas does not reach the limit.
+
+Difference from CoolProp with the default method:
+
+| Gas | Pressure | Temperature | Difference |
+|---|---|---|---|
+| Helium | 20 bara | -73 to 427 °C | up to 2 % |
+| Helium | 20 bara | -193 °C | -9 % |
+| Helium | 1,000 bara | 20 °C | -5 % |
+| Hydrogen, `PFCT-Heavy-Oil` selected | 20 bara | 20 °C | -8 % |
+| Hydrogen, `PFCT-Heavy-Oil` selected | 20 bara | 150 to 427 °C | -4 to -6 % |
+
+Pure hydrogen does not use corresponding states by default. It uses the [reference correlation](#hydrogen).
+
+A warning is logged if a method gives a negative viscosity. The value is then replaced with 1e-5 Pa·s.
 
 PFCT, PFCT-Mod86 and PFCT-Heavy-Oil clones keep independent mutable methane
 reference fluids. This includes the default gas/oil transport models on cloned
@@ -335,8 +399,11 @@ transport only. They do not validate the EOS heat capacity.
 
 - Laesecke–Muzny (2017) **background viscosity**: dilute, initial-density Rainwater–Friend and residual terms.
 - The 2026 [NIST IR 8608, section 11](https://doi.org/10.6028/NIST.IR.8608) retains this reference formulation.
-- Pure CO₂ only, using the phase's current temperature and mass density. An unavailable or nonfinite phase
-  density uses the existing Span–Wagner density fallback. Wrong species and mixtures raise an argument exception.
+- Pure CO₂ only. Wrong species and mixtures raise an argument exception, and `getViscosityModelWarning()` reports them.
+- The correlation needs a reference density, because a density error of 6% at 10 °C and 100 bara becomes a viscosity
+  error of about 25%. Span–Wagner, GERG and EOS-CG phases use their own density. For every other equation of state
+  (SRK, PR, CPA and so on) the density is solved from Span–Wagner at the temperature and pressure of the phase. The
+  density that the phase reports is not changed.
 - `calculateViscosity(temperature, density)` accepts K and kg/m³ and returns **Pa s**. It supports 100–2000 K
   mathematically; callers must establish a physical gas, liquid or supercritical state inside the paper's range.
   Input checks do not enforce the melting curve or qualify every accepted temperature/density pair.
@@ -360,10 +427,33 @@ and computation-cost evidence.
 
 #### Hydrogen
 
-**Classes:** `MuznyViscosityMethod`, `MuznyModViscosityMethod`
+**Classes:** `MuznyViscosityMethod`, `MuznyModViscosityMethod`, `HydrogenDefaultViscosityMethod`
 
-- High-accuracy hydrogen viscosity
-- Important for hydrogen energy applications
+- Muzny, Huber and Kazakov (2013): dilute gas, a term linear in density (Rainwater–Friend) and a residual term. The
+  correlation covers the triple point to 1000 K and up to 2000 bar.
+- **Default for a fluid with hydrogen as its only component**, in gas and liquid, with every equation of state except
+  BNS. No model selection is needed. Mixtures, `para-hydrogen` and `ortho-hydrogen` keep the corresponding-states
+  default.
+- The density is solved from the Leachman reference equation at the temperature and pressure of the phase. The density
+  that the phase reports is not changed. Below the critical temperature the density of the phase selects the gas or the
+  liquid root.
+- `Muzny` and `Muzny_mod` give the same result, and refuse a mixture with an error.
+- `MuznyViscosityMethod.calculateViscosity(temperature, density)` takes K and kg/m³ and returns Pa·s, without a flash.
+- Tuning the corresponding-states factors of the default, or selecting `PFCT-Heavy-Oil`, gives corresponding states.
+
+Deviation from CoolProp 8.2.0 for pure hydrogen with SRK:
+
+| Temperature | Pressure | Reference | Default | `PFCT-Heavy-Oil` |
+|---|---|---|---|---|
+| 25 °C | 1 bara | 8.900 µPa·s | below 0.01% | -8% |
+| 25 °C | 350 bara | 9.713 µPa·s | below 0.01% | -6% |
+| 25 °C | 900 bara | 11.873 µPa·s | below 0.01% | -10% |
+| 77 K | 350 bara | 9.858 µPa·s | below 0.01% | -21% |
+| 20.3 K | 13 bara | 14.82 µPa·s | below 0.01% | +3% |
+
+Until December 2026 the `Muzny` implementation lacked the conversion $N_A/M$ in the term that is linear in density. It
+was 6% too high at 25 °C and 900 bara, and up to 40% too high at 60 K. `Muzny_mod` compensated for this near room
+temperature with extra terms, but became negative for cold compressed hydrogen. Results from those versions differ.
 
 The implemented case-sensitive keys and their constraints are:
 
@@ -389,14 +479,53 @@ fluid.getPhase("gas").initPhysicalProperties();
 | Application | Recommended Model | Notes |
 |-------------|-------------------|-------|
 | Reservoir simulation | LBC | Tunable, industry standard |
-| Wide P-T range | Friction Theory | Good near critical |
+| Wide P-T range | Friction Theory | Good near critical; not for gas with hydrogen or helium |
 | Heavy oils | PFCT-Heavy-Oil | Extended for high MW |
 | Characterized crudes | PFCT | Works with pseudo-components |
 | General gas processing | Friction theory or PFCT | Validate against representative data |
 | Pure CO₂ | CO2Model | Reference background correlation; critical enhancement excluded |
-| Pure H₂ | Muzny | Reference accuracy |
+| Pure H₂ | Default, or Muzny | Reference correlation, selected automatically |
 | Pure helium | KTA | Reference-fluid correlation |
 | Aqueous systems | Salt Water | Water/brine correlation |
+
+---
+
+### Model and equation of state
+
+A density-based or pressure-based viscosity model depends on the equation of state of the phase. The table gives the
+deviation from CoolProp (Laesecke–Muzny) for pure CO₂ at 10 °C and 80 to 200 bara.
+
+| Model key | Made for | SRK phase | GERG-2008 phase |
+|---|---|---|---|
+| `CO2Model` | Pure CO₂, any equation of state | below 0.1% | 0.1% |
+| `PFCT-Heavy-Oil` (default) | Mixtures, any equation of state | 7 to 14% low | 7 to 14% low |
+| `friction theory` | Cubic equations of state only | 3 to 4% high | 43 to 59% low |
+
+`friction theory` uses the repulsive and attractive pressure of a cubic equation. Do not use it with GERG, EOS-CG,
+Span–Wagner or another multiparameter equation. For dense-phase CO₂, GERG-2008 with `CO2Model` gives both the density
+and the viscosity with reference quality:
+
+```java
+SystemInterface fluid = new SystemGERG2008Eos(283.15, 100.0);
+fluid.addComponent("CO2", 1.0);
+new ThermodynamicOperations(fluid).TPflash();
+fluid.initPhysicalProperties();
+fluid.getPhase(0).getPhysicalProperties().setViscosityModel("CO2Model");
+fluid.getPhase(0).initPhysicalProperties();
+double viscosityCp = fluid.getPhase(0).getViscosity("cP"); // 0.0982 cP
+```
+
+### Check the selected model
+
+Model names are case-sensitive. An unknown name keeps the current model. Read the warning after the selection and the
+flash; it also works when logging is disabled:
+
+```java
+String warning = fluid.getPhase(0).getPhysicalProperties().getViscosityModelWarning();
+```
+
+The text names an unknown model, friction theory on a multiparameter equation of state, or `CO2Model` on a phase that is
+not pure CO₂. An empty text does not prove that the result is accurate.
 
 ---
 
@@ -570,3 +699,4 @@ $$\eta_{mix} = \frac{\sum_i x_i \sqrt{M_i} \eta_i}{\sum_i x_i \sqrt{M_i}}$$
 2. Quiñones-Cisneros, S.E., Firoozabadi, A. (2000). One Parameter Friction Theory. AIChE J.
 3. Pedersen, K.S., et al. (1987). Viscosity of Crude Oils. Chem. Eng. Sci.
 4. Chung, T.H., et al. (1988). Generalized Multiparameter Correlation for Nonpolar and Polar Fluid Transport Properties. I&EC Res.
+5. Muzny, C.D., Huber, M.L., Kazakov, A.F. (2013). Correlation for the Viscosity of Normal Hydrogen Obtained from Symbolic Regression. J. Chem. Eng. Data 58, 969–979. [doi:10.1021/je301273j](https://doi.org/10.1021/je301273j)

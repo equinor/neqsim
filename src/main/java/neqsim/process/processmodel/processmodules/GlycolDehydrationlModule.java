@@ -17,7 +17,8 @@ import neqsim.process.processmodel.ProcessModuleBaseClass;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
 
 /**
- * GlycolDehydrationlModule class.
+ * One-pass TEG dehydration estimate. The absorber uses a design solvent feed. The regenerator is calculated downstream
+ * without recycling its liquid or iterating circulation to meet a guaranteed dew point.
  *
  * @author ESOL
  * @version $Id: $Id
@@ -60,6 +61,7 @@ public class GlycolDehydrationlModule extends ProcessModuleBaseClass {
   String glycolTypeName = "TEG";
   double reboilerTemperature = 273.15 + 204.0;
   double regenerationPressure = 1.4;
+  private String regenerationWarning;
 
   /**
    * Constructor for GlycolDehydrationlModule.
@@ -90,9 +92,6 @@ public class GlycolDehydrationlModule extends ProcessModuleBaseClass {
     }
     if (streamName.equals("gasStreamFromAbsorber")) {
       return this.gasStreamFromAbsorber;
-    }
-    if (streamName.equals("liquidFromStripper")) {
-      return this.stripperColumn.getLiquidOutStream();
     }
     if (streamName.equals("liquidFromStripper")) {
       return this.stripperColumn.getLiquidOutStream();
@@ -145,9 +144,40 @@ public class GlycolDehydrationlModule extends ProcessModuleBaseClass {
     if (!isCalcDesign()) {
       calcDesign();
     }
+    regenerationWarning = null;
     getOperations().run(id);
-
+    double supplied = tegMassFraction(leanTEGStreamToAbsorber);
+    double regenerated = tegMassFraction(stripperColumn.getLiquidOutStream());
+    if (!Double.isFinite(regenerated) || !Double.isFinite(supplied) || Math.abs(regenerated - supplied) > 1.0e-6) {
+      regenerationWarning = "Regenerated TEG mass fraction " + regenerated + " differs from absorber feed " + supplied
+          + ". Regeneration is not recycled. Check the actual gas outlet before accepting the dew point.";
+      logger.warn("{}: {}", getName(), regenerationWarning);
+    }
     setCalculationIdentifier(id);
+  }
+
+  /**
+   * Returns the regeneration mismatch from the last run.
+   *
+   * @return diagnostic text or null when no mismatch was recorded
+   */
+  public String getRegenerationWarning() {
+    return regenerationWarning;
+  }
+
+  /**
+   * Compare the total TEG mass fraction across all phases, independent of phase ordering.
+   *
+   * @param stream glycol stream
+   * @return TEG mass fraction or NaN for an empty stream
+   */
+  private static double tegMassFraction(StreamInterface stream) {
+    double flow = stream.getFlowRate("kg/sec");
+    if (!(flow > 0.0)) {
+      return Double.NaN;
+    }
+    neqsim.thermo.component.ComponentInterface teg = stream.getFluid().getComponent("TEG");
+    return teg.getNumberOfmoles() * teg.getMolarMass() / flow;
   }
 
   /** {@inheritDoc} */
@@ -180,6 +210,8 @@ public class GlycolDehydrationlModule extends ProcessModuleBaseClass {
 
     absorbtionColumn = new SimpleTEGAbsorber("absorbtionColumn");
     absorbtionColumn.addGasInStream(gasStreamToAbsorber);
+    // Retain the outlet object that downstream equipment may already hold before the first run.
+    absorbtionColumn.setGasOutStream(gasStreamFromAbsorber);
     absorbtionColumn.addSolventInStream(leanTEGStreamToAbsorber);
 
     valveHP = new ThrottlingValve("valveHP", absorbtionColumn.getLiquidOutStream());
@@ -196,7 +228,7 @@ public class GlycolDehydrationlModule extends ProcessModuleBaseClass {
      * stripperColumn.getReboiler()).setRefluxRatio(11.7);
      */
 
-    Heater reboiler = new Heater("reboiler", valveMP.getOutletStream());
+    reboiler = new Heater("reboiler", valveMP.getOutletStream());
     reboiler.setOutletTemperature(reboilerTemperature);
 
     strippingGas.setTemperature(reboilerTemperature, "K");
@@ -238,46 +270,71 @@ public class GlycolDehydrationlModule extends ProcessModuleBaseClass {
     // operations.add(leanTEGStreamToAbsorber);
   }
 
-  /** {@inheritDoc} */
+  /**
+   * Sets a design input with an explicit unit. Temperatures accept K and C. Pressures are absolute.
+   *
+   * @param specificationName module setting
+   * @param value setting value
+   * @param unit K, C, bara, Sm3/day, kg/hr, or an empty string for the default unit
+   */
   @Override
   public void setProperty(String specificationName, double value, String unit) {
-    if ("".equals(unit)) {
-      setProperty(specificationName, value);
-    } else {
-      setProperty(specificationName, value);
+    if (unit == null || unit.isEmpty()) {
+      setSpecification(specificationName, value);
+      return;
     }
+    String expected = switch (specificationName) {
+    case "water dew point specification", "designGasFeedTemperature", "reboilerTemperature" -> "K";
+    case "flashPressure", "maxAbsorberDesignPressure", "regenerationPressure" -> "bara";
+    case "designStandardGasFlowRate" -> "Sm3/day";
+    case "maxglycolFlowRate" -> "kg/hr";
+    case "number of theoretical stages" -> "-";
+    default -> throw new IllegalArgumentException("Unknown TEG specification: " + specificationName);
+    };
+    if ("K".equals(expected) && "C".equals(unit)) {
+      value += 273.15;
+    } else if (!expected.equals(unit)) {
+      throw new IllegalArgumentException("Unsupported unit '" + unit + "' for " + specificationName);
+    }
+    setSpecification(specificationName, value);
   }
 
-  /** {@inheritDoc} */
+  /**
+   * Sets a design input in K, bara, Sm3/day, kg/hr or dimensionless stages, as appropriate.
+   *
+   * @param specificationName module setting
+   * @param value positive finite input in the default unit
+   */
   @Override
-  public void setProperty(String specificationName, double value) {
-    if (specificationName.equals("water dew point specification")) {
-      waterDewPontSpecification = value;
+  public void setSpecification(String specificationName, double value) {
+    if (!Double.isFinite(value) || value <= 0.0) {
+      throw new IllegalArgumentException("Expected a positive finite value for " + specificationName);
     }
-    if (specificationName.equals("number of theoretical stages")) {
-      numberOfTheoreticalEquilibriumStages = value;
-    }
-    if (specificationName.equals("designStandardGasFlowRate")) {
-      designStandardGasFlowRate = value;
-    }
-    if (specificationName.equals("designGasFeedTemperature")) {
-      designGasFeedTemperature = value;
-    }
-    if (specificationName.equals("maxAbsorberDesignPressure")) {
-      maxAbsorberDesignPressure = value;
-    }
-    if (specificationName.equals("maxglycolFlowRate")) {
-      maxglycolFlowRate = value;
-    }
-    if (specificationName.equals("flashPressure")) {
-      flashPressure = value;
-    }
-    if (specificationName.equals("reboilerTemperature")) {
+    switch (specificationName) {
+    case "water dew point specification" -> waterDewPontSpecification = value;
+    case "number of theoretical stages" -> numberOfTheoreticalEquilibriumStages = value;
+    case "designStandardGasFlowRate" -> designStandardGasFlowRate = value;
+    case "designGasFeedTemperature" -> designGasFeedTemperature = value;
+    case "maxAbsorberDesignPressure" -> maxAbsorberDesignPressure = value;
+    case "maxglycolFlowRate" -> maxglycolFlowRate = value;
+    case "flashPressure" -> setFlashPressure(value);
+    case "reboilerTemperature" -> {
       reboilerTemperature = value;
+      if (reboiler != null) {
+        reboiler.setOutletTemperature(value);
+        strippingGas.setTemperature(value, "K");
+      }
     }
-    if (specificationName.equals("regenerationPressure")) {
+    case "regenerationPressure" -> {
       regenerationPressure = value;
+      if (valveMP != null) {
+        valveMP.setOutletPressure(value);
+        strippingGas.setPressure(value, "bara");
+      }
     }
+    default -> throw new IllegalArgumentException("Unknown TEG specification: " + specificationName);
+    }
+    setIsCalcDesign(false);
   }
 
   /**
@@ -312,7 +369,7 @@ public class GlycolDehydrationlModule extends ProcessModuleBaseClass {
       } else {
         dn = -error / derrordn;
       }
-      System.out.println("error " + error);
+      logger.debug("Glycol concentration residual {}", error);
     } while (Math.abs(error) > 1e-8 && iter < 100);
     leanGlycolMolarFraction = tempStream.getThermoSystem().getPhase(1).getComponent("TEG").getx();
     leanGlycolwtFraction = tempStream.getThermoSystem().getPhase(1).getComponent("TEG").getx()
@@ -354,48 +411,23 @@ public class GlycolDehydrationlModule extends ProcessModuleBaseClass {
   /** {@inheritDoc} */
   @Override
   public void calcDesign() {
-    setIsCalcDesign(true);
     double yN = gasStreamToAbsorber.getThermoSystem().getPhase(0).getComponent("water").getx();
-
-    // Estimates K value
-    double K = calcKglycol(); // gasStreamToAbsorber.getThermoSystem().getPhase(1).getComponent("water").getFugacityCoefficient()
-    // /
-    // gasStreamToAbsorber.getThermoSystem().getPhase(0).getComponent("water").getFugacityCoefficient();
-    gasStreamFromAbsorber = gasStreamToAbsorber.clone();
-    // gasStreamFromAbsorber.getThermoSystem().addComponent("water", 1.0);
-    gasStreamFromAbsorber.getThermoSystem().setTemperature(waterDewPontSpecification);
-
+    double K = calcKglycol();
+    // These two saturation flashes size the solvent. Neither state is the absorber product.
+    StreamInterface designGas = gasStreamToAbsorber.clone();
     UUID id = UUID.randomUUID();
-    gasStreamFromAbsorber.run(id);
-    double y1 = gasStreamFromAbsorber.getThermoSystem().getPhase(0).getComponent("water").getx();
-    gasStreamFromAbsorber.getThermoSystem().setTemperature(waterDewPontSpecification - 10.0);
-    gasStreamFromAbsorber.run(id);
-    double y0 = gasStreamFromAbsorber.getThermoSystem().getPhase(0).getComponent("water").getx();
-    gasStreamFromAbsorber.run(id);
+    designGas.setTemperature(waterDewPontSpecification, "K");
+    designGas.run(id);
+    double y1 = designGas.getThermoSystem().getPhase(0).getComponent("water").getx();
+    designGas.setTemperature(waterDewPontSpecification - 10.0, "K");
+    designGas.run(id);
+    double y0 = designGas.getThermoSystem().getPhase(0).getComponent("water").getx();
     calcGlycolConcentration(y0);
 
     double Ea = (yN - y1) / (yN - y0);
 
     double absorptionFactor = solveAbsorptionFactor(Ea);
-    leanGlycolMolarFlowRate = absorptionFactor * K * designStandardGasFlowRate * 42.28981 / 24.0 / 3600; // kg
-    // TEG/hr
-    // gasStreamFromAbsorber.displayResult();
-    // double kgWater =
-    // gasStreamToAbsorber.getThermoSystem().getPhase(0).getComponent("water").getx()
-    // * designStandardGasFlowRate*1e6 * 42.28981 / 24.0 /3600 *
-    // gasStreamFromAbsorber.getThermoSystem().getPhase(0).getComponent("water").getMolarMass();
-    // double kgTEGperkgWater = leanGlycolMolarFlowRate / kgWater;
-
-    gasStreamFromAbsorber.getThermoSystem().removePhase(1);
-    gasStreamFromAbsorber.getThermoSystem().setTemperature(designGasFeedTemperature);
-    gasStreamFromAbsorber.run(id);
-    /*
-     * absorbtionColumn.setNumberOfTheoreticalStages( numberOfTheoreticalEquilibriumStages);
-     * absorbtionColumn.getMechanicalDesign().setMaxDesignGassVolumeFlow( designStandardGasFlowRate);
-     * absorbtionColumn.getMechanicalDesign().setMaxDesignVolumeFlow( designStandardGasFlowRate);
-     * absorbtionColumn.getMechanicalDesign().setMaxOperationPressure( maxAbsorberDesignPressure);
-     * absorbtionColumn.getMechanicalDesign().calcDesign();
-     */
+    leanGlycolMolarFlowRate = absorptionFactor * K * designStandardGasFlowRate * 42.28981 / 24.0 / 3600;
     this.leanTEGStreamToAbsorber.getThermoSystem().setEmptyFluid();
     this.leanTEGStreamToAbsorber.getThermoSystem().addComponent("methane", 1e-15);
     this.leanTEGStreamToAbsorber.getThermoSystem().addComponent("water",
@@ -403,6 +435,7 @@ public class GlycolDehydrationlModule extends ProcessModuleBaseClass {
     this.leanTEGStreamToAbsorber.getThermoSystem().addComponent("TEG",
         leanGlycolMolarFlowRate * leanGlycolMolarFraction);
     this.leanTEGStreamToAbsorber.run(id);
+    setIsCalcDesign(true);
   }
 
   /** {@inheritDoc} */
@@ -522,5 +555,8 @@ public class GlycolDehydrationlModule extends ProcessModuleBaseClass {
    */
   public void setFlashPressure(double flashPressure) {
     this.flashPressure = flashPressure;
+    if (valveHP != null) {
+      valveHP.setOutletPressure(flashPressure);
+    }
   }
 }

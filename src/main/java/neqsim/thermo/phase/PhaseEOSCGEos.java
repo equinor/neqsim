@@ -44,9 +44,26 @@ public class PhaseEOSCGEos extends PhaseGERG2008Eos {
     componentArray[componentNumber] = new ComponentEOSCGEos(name, moles, molesInPhase, componentNumber);
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * @throws UnsupportedOperationException if fixed-density evaluation is requested
+   */
+  @Override
+  public void setConstantPhaseVolume(boolean constantPhaseVolume) {
+    if (constantPhaseVolume) {
+      throw new UnsupportedOperationException("EOS-CG EOS does not support fixed-volume phase initialization");
+    }
+    super.setConstantPhaseVolume(false);
+  }
+
   /** {@inheritDoc} */
   @Override
   public void init(double totalNumberOfMoles, int numberOfComponents, int initType, PhaseType phaseType, double beta) {
+    // Also reject old serialized phases that were marked constant-volume before this guard existed.
+    if (isConstantPhaseVolume()) {
+      throw new UnsupportedOperationException("EOS-CG EOS does not support fixed-volume phase initialization");
+    }
     resolvedRootType = referenceRootType(phaseType);
     initializationInProgress = true;
     try {

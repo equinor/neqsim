@@ -115,13 +115,15 @@ System.out.println("Liquid Holdup: " + result.getLiquidHoldup());
 
 ### Portfolio Optimization
 
-The `PortfolioOptimizer` solves the capital-constrained project selection problem:
+The `PortfolioOptimizer` uses greedy strategies to screen the capital-constrained project selection problem (not an exact binary optimizer):
 
 $$\max \sum_{i=1}^{n} x_i \cdot NPV_i$$
 
 Subject to:
 $$\sum_{i=1}^{n} x_i \cdot CAPEX_{i,t} \leq Budget_t \quad \forall t$$
 $$x_i \in \{0, 1\}$$
+
+The selection also enforces total and project-type maximum CAPEX, includes mandatory projects and their prerequisites before optional spending, and rejects any result that misses a requested type minimum. A rejected greedy result does not establish that the mathematical problem has no feasible solution.
 
 #### Optimization Strategies
 
@@ -237,7 +239,7 @@ convergence and sizing failure contracts.
 
 ### Norwegian Petroleum Tax Model
 
-The `NorwegianTaxModel` implements the 2022+ tax regime:
+`CashFlowEngine("NO")` uses the rules from income year 2022. `NorwegianTaxModel` has the rules before 2022:
 
 #### Tax Calculation
 
@@ -254,7 +256,7 @@ $$Tax_{special} = 0.56 \times (Revenue - OPEX - Uplift \times CAPEX - Special DD
 | Corporate Rate | 22% | Standard Norwegian corporate tax |
 | Special Petroleum Tax | 56% | Additional petroleum sector tax |
 | Marginal Rate | 78% | Combined marginal rate |
-| Uplift | 20.8% | CAPEX deduction for special tax |
+| Uplift | 5.5% for 4 years | CAPEX deduction for special tax |
 | Depreciation Period | 6 years | Linear depreciation |
 
 ```java
@@ -303,35 +305,7 @@ $$\frac{1}{\sqrt{f}} = -2 \log_{10}\left(\frac{\epsilon/D}{3.7} + \frac{2.51}{Re
 | Flow Assurance | Hydrate, wax, scale | Temperature-dependent |
 | Capacity Availability | Host spare capacity | Processing constraints |
 
-```java
-TiebackAnalyzer analyzer = new TiebackAnalyzer();
-
-// Define satellite field
-analyzer.setSatelliteLocation(61.2, 2.1);  // lat/lon
-analyzer.setWaterDepth(320.0);
-analyzer.setProductionRateSm3d(8000.0);
-analyzer.setFluidType(FluidType.LIGHT_OIL);
-analyzer.setGOR(200.0);
-
-// Add potential hosts
-HostFacility host1 = HostFacility.builder("Troll C")
-    .location(60.8, 3.5)
-    .facilityType(FacilityType.PLATFORM)
-    .waterDepth(340.0)
-    .processingCapacity(150000.0)
-    .currentThroughput(120000.0)
-    .maxWaterCut(0.90)
-    .build();
-
-analyzer.addHost(host1);
-
-// Quick screening
-TiebackScreeningResult screening = analyzer.quickScreen(
-    host1, 25000.0, 320.0, 8000.0, FluidType.LIGHT_OIL, 200.0);
-
-// Full analysis
-TiebackReport report = analyzer.analyze(host1);
-```
+See [Compare several hosts](DECISION_ENGINE_WORKFLOWS.md#compare-several-hosts) for a tested example with two hosts.
 
 ---
 
@@ -556,37 +530,24 @@ Map<String, Double> breakdown = decom.getCostBreakdown();
 
 ## Monte Carlo Uncertainty Analysis
 
-The framework supports probabilistic analysis across all lifecycle phases:
+`MonteCarloRunner` finds the spread in the economics of a `CashFlowEngine` project:
 
 ```java
-MonteCarloRunner mc = new MonteCarloRunner(1000);
+MonteCarloRunner mc = new MonteCarloRunner(engine, 42);   // project and random seed
+mc.addTriangular("oilPrice", 50.0, 70.0, 90.0);           // USD/bbl
+mc.addTriangular("capex", 400.0, 500.0, 700.0);           // total in MUSD, the years stay as they are
+mc.addTriangular("productionFactor", 0.8, 1.0, 1.2);      // factor for all years
+mc.setIterations(1000);
+mc.run();
 
-// Define uncertain parameters
-mc.addParameter("oilPrice", Distribution.triangular(50.0, 75.0, 120.0));
-mc.addParameter("recoveryFactor", Distribution.normal(0.45, 0.05));
-mc.addParameter("capexMultiplier", Distribution.lognormal(1.0, 0.15));
-mc.addParameter("opexMultiplier", Distribution.triangular(0.9, 1.0, 1.3));
-mc.addParameter("firstOilDelay", Distribution.discrete(0, 0.7, 6, 0.2, 12, 0.1));
-
-// Define model function
-mc.setModel((params) -> {
-    FieldConcept concept = createConcept(params);
-    ConceptEvaluator evaluator = new ConceptEvaluator();
-    return evaluator.evaluate(concept);
-});
-
-// Run simulation
-MonteCarloResults results = mc.run();
-
-// Statistical analysis
-System.out.println("NPV P10: " + results.getPercentile("npv", 10));
-System.out.println("NPV P50: " + results.getPercentile("npv", 50));
-System.out.println("NPV P90: " + results.getPercentile("npv", 90));
-System.out.println("Probability NPV > 0: " + results.probabilityAbove("npv", 0.0));
-
-// Sensitivity (tornado) analysis
-Map<String, Double> sensitivities = results.computeSensitivities("npv");
+double p10 = mc.getP10("npv");                            // low case
+double p50 = mc.getP50("npv");
+double p90 = mc.getP90("npv");                            // high case
+double probabilityOfLoss = 1.0 - mc.getProbabilityPositiveNpv();
 ```
+
+Each trial uses a copy of the project. The allowed names are those of `MonteCarloRunner.Input`, and an unknown name is
+an error. For one input at a time, use `SensitivityAnalyzer`.
 
 ---
 

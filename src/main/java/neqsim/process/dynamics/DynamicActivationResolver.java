@@ -3,6 +3,7 @@ package neqsim.process.dynamics;
 import neqsim.process.ProcessElementInterface;
 import neqsim.process.SimulationInterface;
 import neqsim.process.equipment.battery.BatteryStorage;
+import neqsim.process.equipment.energy.ElectricMotor;
 import neqsim.process.equipment.expander.Expander;
 import neqsim.process.equipment.heatexchanger.HeatExchanger;
 import neqsim.process.equipment.powergeneration.gasturbine.GasTurbineUnit;
@@ -59,6 +60,15 @@ public final class DynamicActivationResolver {
           : DynamicActivationStatus.INCOMPLETE_CONFIGURATION;
     }
 
+    if (element instanceof ElectricMotor && !((ElectricMotor) element).getDrivenCompressors().isEmpty()) {
+      ElectricMotor motor = (ElectricMotor) element;
+      if (motor.getCalculateSteadyState()) {
+        return DynamicActivationStatus.INACTIVE;
+      }
+      return motor.isShaftConfigured() ? DynamicActivationStatus.ACTIVE
+          : DynamicActivationStatus.INCOMPLETE_CONFIGURATION;
+    }
+
     return DynamicActivationStatus.UNVERIFIED;
   }
 
@@ -94,6 +104,15 @@ public final class DynamicActivationResolver {
       }
       return turbine.isShaftConfigured() ? "direct shaft inertia and governor enabled"
           : "configure shaft, fuel, specification and synchronized compressor loads without steady demand or power overrides";
+    }
+
+    if (element instanceof ElectricMotor && !((ElectricMotor) element).getDrivenCompressors().isEmpty()) {
+      ElectricMotor motor = (ElectricMotor) element;
+      if (motor.getCalculateSteadyState()) {
+        return "calculateSteadyState selects demand-following operation";
+      }
+      return motor.isShaftConfigured() ? "motor shaft inertia and speed control enabled"
+          : "configure shaft, performance model and compressors with inertia and speeds that match the gear ratios";
     }
 
     if (element instanceof SimulationInterface) {

@@ -1,7 +1,7 @@
 ---
 name: neqsim-engineering-design-package
 description: "Guides agents through NeqSim EngineeringProject, EngineeringDesignLoop, PidDesignSynthesizer, DexpiEngineeringExporter, EngineeringDeliverableCompiler, and EngineeringApprovalLedger. USE WHEN: building a governed engineering design basis, producing equipment datasheets and weight registers, iterating equipment design modules over cases, synthesizing and checking P&IDs, exporting DEXPI or CFIHOS handovers, validating package numerics, assessing change impact, or recording review decisions."
-last_verified: "2026-12-21"
+last_verified: "2026-12-26"
 ---
 
 # Engineering Design Package
@@ -25,6 +25,9 @@ Run stages in this order:
    the original case sheet. Preserve the declared mixer order and validate `materialPaths` and `measurements`.
    For controlled-line taps, inspect `measurementEvidence` and follow the segment IDs back to material edges.
    Resolve a conflicting line source or equipment class in the register before preparing the case again.
+   For either register route check `valveEvidence` by asset ID and runtime name. For a declared
+   `pidElementType` only a control valve can represent a fixed letdown. Check normal position separately
+   from the fail action. Retain off-path standby devices in the omission register with reasons.
    Never infer an equipment bypass or a controller from an excluded asset.
 2. Run the case envelope and the `EngineeringDesignLoop` with only the typed design modules needed for the question.
 3. Synthesize P&ID proposals from the approved proposal profile; check references, coverage, and evidence completeness.
@@ -35,6 +38,11 @@ Run stages in this order:
    Record drawing occurrences and case-local bindings before calling `toNode`. Check `validateAssetOccurrences()`
    and `affectedDesignCaseIds` across revisions. Report missing mappings separately. Never infer register
    identity from a normalized tag or silently rebind a replacement to an earlier case.
+   Use `neqsim.process.engineering.model.EngineeringCaseReview` for complete graph and case-sheet snapshots.
+   Call `compare` with both graphs and both overlay collections. Report invalidated, held and retained IDs
+   with reasons. Resolve `getUnresolvedNodeIds()` before reuse. For each retained case call `assertCurrent`
+   and `requireBindings` on its `PidSimulationBindings` with the proposed project, drawing and required
+   study tags. Preserve approvals.
 
 For process topology construction, operating actions, and DEXPI context, use `neqsim-pid-process-operations` and `neqsim-process-modeling`. This skill adds the typed design loop, package coordination, qualification, change, and approval APIs; it does not replace those workflows.
 

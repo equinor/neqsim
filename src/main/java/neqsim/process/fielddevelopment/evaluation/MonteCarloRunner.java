@@ -4,7 +4,9 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import org.apache.logging.log4j.LogManager;
@@ -32,8 +34,9 @@ import neqsim.process.fielddevelopment.economics.CashFlowEngine.CashFlowResult;
  * <pre>
  * {@code
  * MonteCarloRunner mc = new MonteCarloRunner(cashFlowEngine);
- * mc.addVariable("oilPrice", DistributionType.TRIANGULAR, 50.0, 70.0, 120.0);
- * mc.addVariable("capex", DistributionType.NORMAL, 500.0, 75.0);
+ * mc.addTriangular("oilPrice", 50.0, 70.0, 120.0);
+ * mc.addNormal("capex", 500.0, 75.0);
+ * mc.addTriangular("productionFactor", 0.8, 1.0, 1.2);
  * mc.setIterations(10000);
  * mc.run();
  *
@@ -42,6 +45,11 @@ import neqsim.process.fielddevelopment.economics.CashFlowEngine.CashFlowResult;
  * double p90 = mc.getPercentile("npv", 90);
  * }
  * </pre>
+ *
+ * <p>
+ * Each trial uses its own copy of the project, so the project itself is never changed. The variables are the values of
+ * {@link Input}. An unknown name is an error, because a variable without effect would look like a project without risk.
+ * </p>
  *
  * @author AGAS
  * @version 1.0
@@ -68,6 +76,70 @@ public class MonteCarloRunner implements Serializable {
     UNIFORM,
     /** Fixed value (no uncertainty). */
     FIXED
+  }
+
+  /**
+   * Inputs of the project that can be uncertain.
+   */
+  public enum Input {
+    /** Oil price in USD/bbl. */
+    OIL_PRICE("oilPrice"),
+    /** Gas price in USD/Sm3. */
+    GAS_PRICE("gasPrice"),
+    /** NGL price in USD/bbl. */
+    NGL_PRICE("nglPrice"),
+    /** Total investment in MUSD. The spending in each year is scaled to this total. */
+    CAPEX("capex"),
+    /** Fixed operating cost in MUSD per year. */
+    FIXED_OPEX("fixedOpex"),
+    /** Variable operating cost in USD per barrel of oil equivalent. */
+    VARIABLE_OPEX("variableOpex"),
+    /** Operating cost per year as a share of the investment, with the unit of setOpexPercentOfCapex. */
+    OPEX_PERCENT("opexPercentOfCapex"),
+    /** Factor for the oil, gas and NGL production of all years, 1.0 for the base case. */
+    PRODUCTION_FACTOR("productionFactor");
+
+    private final String key;
+
+    /**
+     * Creates an input.
+     *
+     * @param key name of the variable
+     */
+    Input(String key) {
+      this.key = key;
+    }
+
+    /**
+     * Gets the name to use in {@code addVariable}.
+     *
+     * @return name
+     */
+    public String getKey() {
+      return key;
+    }
+
+    /**
+     * Finds the input for a name. Capital letters, spaces, underscores and hyphens do not matter.
+     *
+     * @param name name of the variable
+     * @return input
+     * @throws IllegalArgumentException if the name is unknown
+     */
+    public static Input of(String name) {
+      String plain = name == null ? "" : name.toLowerCase(Locale.ROOT).replaceAll("[ _-]", "");
+      List<String> names = new ArrayList<String>();
+      for (Input input : values()) {
+        if (input.key.toLowerCase(Locale.ROOT).equals(plain)) {
+          return input;
+        }
+        names.add(input.key);
+      }
+      if ("opex".equals(plain) || "opexpercent".equals(plain)) {
+        return OPEX_PERCENT;
+      }
+      throw new IllegalArgumentException("Unknown uncertain variable '" + name + "'. Use one of " + names);
+    }
   }
 
   /**
@@ -322,7 +394,7 @@ public class MonteCarloRunner implements Serializable {
   /**
    * Add an uncertain variable with triangular distribution.
    *
-   * @param name variable name (e.g., "oilPrice", "capex", "opex")
+   * @param name variable name, one of {@link Input}, for example "oilPrice" or "capex"
    * @param min minimum value
    * @param mode most likely value
    * @param max maximum value
@@ -372,8 +444,10 @@ public class MonteCarloRunner implements Serializable {
    * @param param1 first parameter (min for triangular/uniform, mean for normal/lognormal)
    * @param param2 second parameter (mode for triangular, max for uniform, stddev for normal)
    * @param param3 third parameter (max for triangular, unused for others)
+   * @throws IllegalArgumentException if the name is not one of {@link Input}
    */
   public void addVariable(String name, DistributionType distribution, double param1, double param2, double param3) {
+    Input.of(name);
     variables.add(new UncertainVariable(name, distribution, param1, param2, param3));
   }
 
@@ -506,10 +580,10 @@ public class MonteCarloRunner implements Serializable {
    *
    * <p>
    * Executes the specified number of iterations, sampling from each uncertain variable and calculating NPV for each
-   * scenario.
+   * scenario. Every trial starts from a copy of the project.
    * </p>
    *
-   * @return true if simulation completed successfully
+   * @return true if more than 90 % of the trials were solved
    */
   public boolean run() {
     results.clear();
@@ -519,19 +593,17 @@ public class MonteCarloRunner implements Serializable {
 
     for (int i = 0; i < iterations; i++) {
       IterationResult result = new IterationResult();
-
-      // Sample all variables
       for (UncertainVariable var : variables) {
-        double value = sample(var);
-        result.setInput(var.getName(), value);
-
-        // Apply to cash flow engine
-        applyVariable(var.getName(), value);
+        result.setInput(var.getName(), sample(var));
       }
 
       // Calculate economics
       try {
-        CashFlowResult cfResult = cashFlowEngine.calculate(discountRate);
+        CashFlowEngine trial = cashFlowEngine.copy();
+        for (UncertainVariable var : variables) {
+          applyVariable(trial, var.getName(), result.getInputs().get(var.getName()));
+        }
+        CashFlowResult cfResult = trial.calculate(discountRate);
         result.setNpv(cfResult.getNpv());
         result.setIrr(cfResult.getIrr());
         result.setPaybackYears(cfResult.getPaybackYears());
@@ -542,7 +614,7 @@ public class MonteCarloRunner implements Serializable {
         result.setConverged(true);
         convergedCount++;
       } catch (Exception e) {
-        logger.debug("Iteration {} failed: {}", i, e.getMessage());
+        logger.debug("Trial {} failed: {}", i, e.getMessage());
         result.setConverged(false);
         result.setNpv(Double.NaN);
       }
@@ -550,34 +622,78 @@ public class MonteCarloRunner implements Serializable {
       results.add(result);
     }
 
-    logger.info("Monte Carlo complete: {} of {} iterations converged", convergedCount, iterations);
+    if (convergedCount < iterations) {
+      logger.warn("Monte Carlo: {} of {} trials could not be solved", iterations - convergedCount, iterations);
+    }
     return convergedCount > iterations * 0.9;
   }
 
   /**
-   * Apply a sampled variable value to the cash flow engine.
+   * Applies a sampled value to the project of one trial.
    *
-   * @param name variable name
+   * @param engine copy of the project that this trial can change
+   * @param name name of the variable
    * @param value sampled value
    */
-  private void applyVariable(String name, double value) {
-    String lowerName = name.toLowerCase();
-
-    if (lowerName.contains("oilprice") || lowerName.contains("oil_price")) {
-      cashFlowEngine.setOilPrice(value);
-    } else if (lowerName.contains("gasprice") || lowerName.contains("gas_price")) {
-      cashFlowEngine.setGasPrice(value);
-    } else if (lowerName.contains("capex")) {
-      // Apply CAPEX multiplier to year 0 as default
-      cashFlowEngine.setCapex(value, 0);
-    } else if (lowerName.contains("opex")) {
-      // Use opex percent of capex - assume value is a percentage
-      cashFlowEngine.setOpexPercentOfCapex(value);
-    } else if (lowerName.contains("production") || lowerName.contains("rate")) {
-      // For production rate scaling, we'd need to adjust the profile
-      // This is a placeholder for custom implementations
-      logger.debug("Production variable {} = {} (custom handling required)", name, value);
+  private static void applyVariable(CashFlowEngine engine, String name, double value) {
+    switch (Input.of(name)) {
+    case OIL_PRICE:
+      engine.setOilPrice(value);
+      break;
+    case GAS_PRICE:
+      engine.setGasPrice(value);
+      break;
+    case NGL_PRICE:
+      engine.setNglPrice(value);
+      break;
+    case CAPEX:
+      scaleCapex(engine, value);
+      break;
+    case FIXED_OPEX:
+      engine.setFixedOpexPerYear(value);
+      break;
+    case VARIABLE_OPEX:
+      engine.setVariableOpexPerBoe(value);
+      break;
+    case OPEX_PERCENT:
+      engine.setOpexPercentOfCapex(value);
+      break;
+    default:
+      engine.setProductionProfile(scale(engine.getOilProductionProfile(), value),
+          scale(engine.getGasProductionProfile(), value), scale(engine.getNglProductionProfile(), value));
+      break;
     }
+  }
+
+  /**
+   * Scales the investment schedule to a new total, so that the spending stays in the years of the project.
+   *
+   * @param engine project to change
+   * @param total total investment in MUSD
+   * @throws IllegalArgumentException if the project has no investment to scale
+   */
+  private static void scaleCapex(CashFlowEngine engine, double total) {
+    double current = engine.getTotalCapex();
+    if (!(current > 0.0)) {
+      throw new IllegalArgumentException(
+          "The project has no CAPEX, so an uncertain 'capex' has no year to be spent in");
+    }
+    engine.setCapexSchedule(scale(engine.getCapexSchedule(), total / current));
+  }
+
+  /**
+   * Scales the values of each year.
+   *
+   * @param profile values by year
+   * @param factor factor
+   * @return new map with scaled values
+   */
+  private static Map<Integer, Double> scale(Map<Integer, Double> profile, double factor) {
+    Map<Integer, Double> scaled = new LinkedHashMap<Integer, Double>();
+    for (Map.Entry<Integer, Double> entry : profile.entrySet()) {
+      scaled.put(entry.getKey(), entry.getValue() * factor);
+    }
+    return scaled;
   }
 
   /**
@@ -735,6 +851,22 @@ public class MonteCarloRunner implements Serializable {
   }
 
   /**
+   * Gets the probability that the rate of return is above a limit. A trial without a rate of return, because it never
+   * earns back the investment, counts as below.
+   *
+   * @param threshold rate of return as a fraction, for example 0.08
+   * @return probability (0-1)
+   */
+  public double getProbabilityIrrExceeds(double threshold) {
+    int solved = getConvergedCount();
+    if (solved == 0) {
+      return Double.NaN;
+    }
+    long above = results.stream().filter(result -> result.isConverged() && result.getIrr() > threshold).count();
+    return (double) above / solved;
+  }
+
+  /**
    * Get the probability that NPV exceeds a threshold.
    *
    * @param threshold NPV threshold in MUSD
@@ -830,7 +962,7 @@ public class MonteCarloRunner implements Serializable {
     }
     sb.append("\n");
 
-    sb.append("NPV Results (MUSD):\n");
+    sb.append("NPV Results (MUSD), P10 is the low case and P90 the high case:\n");
     sb.append(String.format("  P10:  %.1f%n", getP10("npv")));
     sb.append(String.format("  P50:  %.1f%n", getP50("npv")));
     sb.append(String.format("  P90:  %.1f%n", getP90("npv")));
@@ -840,7 +972,8 @@ public class MonteCarloRunner implements Serializable {
 
     sb.append("Risk Metrics:\n");
     sb.append(String.format("  P(NPV > 0): %.1f%%%n", getProbabilityPositiveNpv() * 100));
-    sb.append(String.format("  P(IRR > 8%%): N/A%n"));
+    sb.append(
+        String.format("  P(IRR > %.1f%%): %.1f%%%n", discountRate * 100, getProbabilityIrrExceeds(discountRate) * 100));
     sb.append("\n");
 
     return sb.toString();

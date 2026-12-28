@@ -1,13 +1,23 @@
 package neqsim.process.equipment.heatexchanger;
 
+import java.util.Arrays;
+import java.util.Locale;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
+import neqsim.fluidmechanics.flownode.HeatTransferCoefficientCalculator;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.mechanicaldesign.heatexchanger.ShahCondensation;
+import neqsim.process.util.monitor.HeaterResponse;
+import neqsim.process.util.report.ReportConfig;
+import neqsim.process.util.report.ReportConfig.DetailLevel;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.util.humidair.HumidAir;
+import neqsim.thermo.util.readwrite.Value;
+import neqsim.util.unit.TemperatureUnit;
 
 /**
  * Air-cooled heat exchanger (fin-fan cooler) model.
@@ -134,6 +144,15 @@ public class AirCooler extends Cooler {
   private double airSideHTC = 0.0;
   /** Process-side heat transfer coefficient [W/m2-K]. */
   private double processSideHTC = 200.0;
+
+  /** Settings that were used in the last run. */
+  private double[] calculatedSettings = null;
+
+  /** Where the process-side heat transfer coefficient comes from, "input" when the user has set it. */
+  private String processSideHTCSource = "";
+
+  /** Why the cooler can not be sized, or an empty text. */
+  private String infeasibilityReason = "";
   /** Fin efficiency [-]. */
   private double finEfficiency = 0.0;
   /** Fan power (total, all fans) [W]. */
@@ -182,28 +201,34 @@ public class AirCooler extends Cooler {
    * Set air inlet temperature.
    *
    * @param temperature temperature value
-   * @param unit "C" for Celsius, "K" for Kelvin
+   * @param unit temperature unit: K, C, F or R
+   * @throws IllegalArgumentException if the unit is not known
    */
   public void setAirInletTemperature(double temperature, String unit) {
-    airInletTemperature = unit.equalsIgnoreCase("C") ? temperature + 273.15 : temperature;
+    airInletTemperature = new TemperatureUnit(temperature, unit).getValue("K");
   }
 
   /**
    * Set air outlet temperature.
    *
    * @param temperature temperature value
-   * @param unit "C" for Celsius, "K" for Kelvin
+   * @param unit temperature unit: K, C, F or R
+   * @throws IllegalArgumentException if the unit is not known
    */
   public void setAirOutletTemperature(double temperature, String unit) {
-    airOutletTemperature = unit.equalsIgnoreCase("C") ? temperature + 273.15 : temperature;
+    airOutletTemperature = new TemperatureUnit(temperature, unit).getValue("K");
   }
 
   /**
    * Set relative humidity fraction (0-1).
    *
    * @param rh relative humidity
+   * @throws IllegalArgumentException if the value is outside 0 to 1
    */
   public void setRelativeHumidity(double rh) {
+    if (!(rh >= 0.0 && rh <= 1.0)) {
+      throw new IllegalArgumentException("Relative humidity must be a fraction from 0 to 1, was " + rh);
+    }
     relativeHumidity = rh;
   }
 
@@ -377,28 +402,39 @@ public class AirCooler extends Cooler {
    * Set overall fan efficiency (fan * belt * motor).
    *
    * @param efficiency overall efficiency (0-1)
+   * @throws IllegalArgumentException if the value is not above 0 and up to 1
    */
   public void setFanEfficiency(double efficiency) {
+    if (!(efficiency > 0.0 && efficiency <= 1.0)) {
+      throw new IllegalArgumentException("Fan efficiency must be a fraction above 0 and up to 1, was " + efficiency);
+    }
     this.fanEfficiency = efficiency;
   }
 
   /**
-   * Set process-side heat transfer coefficient [W/m2-K]. If not set, a default of 200 is used.
+   * Set the heat transfer coefficient inside the tubes, on the inside area [W/m2-K]. If not set, it is calculated from
+   * flow, properties and tube geometry.
    *
    * @param htc process-side HTC
+   * @throws IllegalArgumentException if the value is not above zero
    */
   public void setProcessSideHTC(double htc) {
+    if (!(htc > 0.0) || Double.isInfinite(htc)) {
+      throw new IllegalArgumentException("Heat transfer coefficient must be above zero, was " + htc);
+    }
     this.processSideHTC = htc;
+    this.processSideHTCSource = "input";
   }
 
   /**
    * Set design ambient temperature (for ambient correction).
    *
    * @param temperature temperature value
-   * @param unit "C" or "K"
+   * @param unit temperature unit: K, C, F or R
+   * @throws IllegalArgumentException if the unit is not known
    */
   public void setDesignAmbientTemperature(double temperature, String unit) {
-    designAmbientTemperature = unit.equalsIgnoreCase("C") ? temperature + 273.15 : temperature;
+    designAmbientTemperature = new TemperatureUnit(temperature, unit).getValue("K");
   }
 
   // ======================== Fan curve ========================
@@ -466,6 +502,42 @@ public class AirCooler extends Cooler {
    */
   public double getRequiredArea() {
     return requiredArea;
+  }
+
+  /**
+   * Get the bare tube area of the given bundle geometry [m2].
+   *
+   * @return installed area in m2, on the same basis as {@link #getRequiredArea()}
+   */
+  public double getInstalledArea() {
+    return bareTubeArea;
+  }
+
+  /**
+   * Get the heat transfer coefficient inside the tubes, on the inside area [W/m2-K].
+   *
+   * @return process-side heat transfer coefficient
+   */
+  public double getProcessSideHTC() {
+    return processSideHTC;
+  }
+
+  /**
+   * Get the source of the process-side heat transfer coefficient.
+   *
+   * @return "input", or the name of the method
+   */
+  public String getProcessSideHTCSource() {
+    return processSideHTCSource;
+  }
+
+  /**
+   * Get the reason why the cooler can not be sized. The required area is then NaN.
+   *
+   * @return reason, or an empty text when the temperatures are possible
+   */
+  public String getInfeasibilityReason() {
+    return infeasibilityReason == null ? "" : infeasibilityReason;
   }
 
   /**
@@ -633,11 +705,14 @@ public class AirCooler extends Cooler {
   private void calcLMTD(double tProcessIn, double tProcessOut) {
     double dt1 = tProcessIn - airOutletTemperature;
     double dt2 = tProcessOut - airInletTemperature;
-    if (dt1 <= 0 || dt2 <= 0) {
-      lmtd = Math.max(dt1, dt2);
-      if (lmtd <= 0) {
-        lmtd = 1.0;
-      }
+    itd = tProcessIn - airInletTemperature;
+    infeasibilityReason = "";
+    if (!(dt1 > 0.0 && dt2 > 0.0)) {
+      infeasibilityReason = String.format(Locale.ROOT,
+          "The process is cooled from %.1f to %.1f C with air from %.1f to %.1f C. The process must be warmer than the air "
+              + "at both ends. Set airInletTemperature and airOutletTemperature, or a higher outlet temperature",
+          tProcessIn - 273.15, tProcessOut - 273.15, airInletTemperature - 273.15, airOutletTemperature - 273.15);
+      lmtd = Double.NaN;
       return;
     }
     if (Math.abs(dt1 - dt2) < 0.01) {
@@ -646,7 +721,6 @@ public class AirCooler extends Cooler {
       lmtd = (dt1 - dt2) / Math.log(dt1 / dt2);
     }
     lmtd *= lmtdCorrectionFactor;
-    itd = tProcessIn - airInletTemperature;
   }
 
   /**
@@ -726,27 +800,33 @@ public class AirCooler extends Cooler {
   }
 
   /**
-   * Calculate overall U, required area, and bundle sizing.
+   * Calculate overall U and required area.
    *
    * @param duty heat duty [W]
    */
   private void calcThermalDesign(double duty) {
-    if (lmtd <= 0 || duty <= 0) {
-      return;
-    }
-
-    // Air-side HTC
     calcAirSideHTC();
 
-    // Overall U (bare tube basis): 1/U = 1/h_air + R_air + R_process + 1/h_process
+    // Overall U on the outside of the bare tube. The process-side coefficient is for the inside area.
     double resistance = 1.0 / Math.max(airSideHTC, 1.0) + airFoulingResistance + processFoulingResistance
-        + 1.0 / Math.max(processSideHTC, 1.0);
+        + tubeOuterDiameter / (getTubeInnerDiameter() * processSideHTC);
     overallU = 1.0 / resistance;
-
-    // Required area
     requiredArea = duty / (overallU * lmtd);
+  }
 
-    // Bundle geometry
+  /**
+   * Get the inside diameter of the tubes.
+   *
+   * @return diameter in m
+   */
+  private double getTubeInnerDiameter() {
+    return tubeOuterDiameter - 2.0 * tubeWallThickness;
+  }
+
+  /**
+   * Calculate the bundle geometry and the face velocity of the air.
+   */
+  private void calcBundle() {
     tubesPerRow = (int) Math.ceil(bayWidth / transversePitch);
     if (tubesPerRow < 1) {
       tubesPerRow = 1;
@@ -846,10 +926,35 @@ public class AirCooler extends Cooler {
 
   /** {@inheritDoc} */
   @Override
+  public boolean needRecalculation() {
+    return !Arrays.equals(calculatedSettings, getSettings()) || super.needRecalculation();
+  }
+
+  /**
+   * Collects the settings that the size depends on, so that a change gives a new calculation.
+   *
+   * @return values of the settings
+   */
+  private double[] getSettings() {
+    return new double[] {airInletTemperature, airOutletTemperature, relativeHumidity, atmosphericPressure,
+        tubeOuterDiameter, tubeWallThickness, finHeight, finThickness, finPitch, finConductivity, numberOfTubeRows,
+        numberOfTubePasses, transversePitch, tubeLength, bayWidth, numberOfBays, numberOfFansPerBay,
+        processFoulingResistance, airFoulingResistance, lmtdCorrectionFactor, fanEfficiency, designAmbientTemperature,
+        "input".equals(processSideHTCSource) ? processSideHTC : 0.0, fanCurveActive ? 1.0 : 0.0, fanCurveA0, fanCurveA1,
+        fanCurveA2, fanCurveA3};
+  }
+
+  /** {@inheritDoc} */
+  @Override
   public void run(UUID id) {
     super.run(id);
+    calculatedSettings = getSettings();
     double duty = -getDuty();
-    if (duty <= 0) {
+    if (!(duty > 0.0) || !(airOutletTemperature > airInletTemperature)) {
+      clearThermalDesign();
+      if (duty > 0.0) {
+        infeasibilityReason = "Cooling requires an air outlet temperature above the air inlet temperature";
+      }
       return;
     }
 
@@ -870,10 +975,13 @@ public class AirCooler extends Cooler {
     }
     calcLMTD(tProcessIn, tProcessOut);
 
-    // 4. Process-side HTC estimate from fluid properties
-    estimateProcessSideHTC();
+    // 4. Bundle, before the coefficients that need the velocities
+    calcBundle();
 
-    // 5. Thermal design (U, area, bundle)
+    // 5. Heat transfer (U, area)
+    if (!"input".equals(processSideHTCSource)) {
+      estimateProcessSideHTC(duty);
+    }
     calcThermalDesign(duty);
 
     // 6. Air-side pressure drop
@@ -883,26 +991,174 @@ public class AirCooler extends Cooler {
     calcFanPower();
   }
 
+  /** Discards flow and sizing results when a new operating point cannot be sized. */
+  private void clearThermalDesign() {
+    infeasibilityReason = "";
+    airMassFlow = 0.0;
+    airVolumeFlow = 0.0;
+    fanPower = 0.0;
+    airSidePressureDrop = 0.0;
+    faceVelocity = 0.0;
+    airSideHTC = 0.0;
+    overallU = 0.0;
+    requiredArea = Double.NaN;
+    lmtd = Double.NaN;
+    finEfficiency = Double.NaN;
+    ambientCorrectionFactor = Double.NaN;
+    itd = Double.NaN;
+    if (!"input".equals(processSideHTCSource)) {
+      processSideHTC = Double.NaN;
+      processSideHTCSource = "";
+    }
+    calcBundle();
+  }
+
   /**
-   * Estimate process-side HTC from fluid properties if not explicitly set.
+   * Calculate the heat transfer coefficient inside the tubes from flow, properties and tube geometry. The fluid is
+   * distributed over all tubes in one pass.
+   *
+   * @param duty heat duty [W]
    */
-  private void estimateProcessSideHTC() {
-    if (getOutletStream() == null) {
-      return;
+  private void estimateProcessSideHTC(double duty) {
+    SystemInterface inlet = getInletStream().getFluid().clone();
+    SystemInterface outlet = getOutletStream().getFluid().clone();
+    inlet.initProperties();
+    outlet.initProperties();
+    double diameter = getTubeInnerDiameter();
+    double flowArea = (double) totalTubes / numberOfTubePasses * Math.PI / 4.0 * diameter * diameter;
+    double massFlux = getInletStream().getFlowRate("kg/sec") / flowArea;
+    boolean liquidForms = outlet.hasPhaseType("gas") ? outlet.getNumberOfPhases() > 1 : inlet.hasPhaseType("gas");
+    double coefficient;
+    if (liquidForms || inlet.hasPhaseType("gas") && inlet.getNumberOfPhases() > 1) {
+      coefficient = calcCondensingHTC(inlet, outlet, massFlux, duty);
+      processSideHTCSource = "Shah condensation with Bell-Ghaly gas resistance";
+    } else {
+      coefficient = 0.5 * (calcSinglePhaseHTC(inlet, massFlux) + calcSinglePhaseHTC(outlet, massFlux));
+      processSideHTCSource = "Gnielinski";
     }
-    try {
-      SystemInterface fluid = getOutletStream().getFluid();
-      if (fluid != null) {
-        fluid.initProperties();
-        if (fluid.hasPhaseType("gas") && !fluid.hasPhaseType("oil") && !fluid.hasPhaseType("aqueous")) {
-          processSideHTC = 120.0;
-        } else if (fluid.hasPhaseType("oil") || fluid.hasPhaseType("aqueous")) {
-          processSideHTC = 500.0;
-        }
-      }
-    } catch (Exception ex) {
-      logger.debug("Could not estimate process HTC: " + ex.getMessage());
+    if (coefficient > 0.0 && !Double.isInfinite(coefficient)) {
+      processSideHTC = coefficient;
+    } else {
+      processSideHTC = outlet.hasPhaseType("gas") && outlet.getNumberOfPhases() == 1 ? 120.0 : 500.0;
+      processSideHTCSource = "typical value, the properties could not be calculated";
+      logger.warn("{}: no fluid properties for the process side, a typical coefficient of {} W/m2K is used", getName(),
+          processSideHTC);
     }
+  }
+
+  /**
+   * Calculate the coefficient for flow of one phase in a smooth tube.
+   *
+   * @param massFlux mass flow for each area of tube [kg/m2-s]
+   * @param viscosity viscosity [kg/m-s]
+   * @param heatCapacity specific heat capacity [J/kg-K]
+   * @param conductivity thermal conductivity [W/m-K]
+   * @return heat transfer coefficient [W/m2-K]
+   */
+  private double calcTubeHTC(double massFlux, double viscosity, double heatCapacity, double conductivity) {
+    double diameter = getTubeInnerDiameter();
+    double reynolds = massFlux * diameter / viscosity;
+    double prandtl = heatCapacity * viscosity / conductivity;
+    double turbulentReynolds = Math.max(reynolds, 4000.0);
+    double friction = Math.pow(1.82 * Math.log10(turbulentReynolds) - 1.64, -2.0);
+    double nusselt = HeatTransferCoefficientCalculator.calculateGnielinskiNusselt(turbulentReynolds, prandtl, friction);
+    if (reynolds < 4000.0) {
+      double laminar = HeatTransferCoefficientCalculator.calculateLaminarNusselt(true);
+      nusselt = laminar + Math.max(0.0, (reynolds - 2300.0) / 1700.0) * (nusselt - laminar);
+    }
+    return nusselt * conductivity / diameter;
+  }
+
+  /**
+   * Calculate the coefficient for a fluid without phase change.
+   *
+   * @param fluid fluid with properties
+   * @param massFlux mass flow for each area of tube [kg/m2-s]
+   * @return heat transfer coefficient [W/m2-K]
+   */
+  private double calcSinglePhaseHTC(SystemInterface fluid, double massFlux) {
+    return calcTubeHTC(massFlux, fluid.getViscosity("kg/msec"), fluid.getCp("J/kgK"),
+        fluid.getThermalConductivity("W/mK"));
+  }
+
+  /**
+   * Calculate the coefficient when liquid forms. The gas that is cooled together with the condensation adds a
+   * resistance (Bell and Ghaly), which decides for a gas with little condensate.
+   *
+   * @param inlet inlet fluid with properties
+   * @param outlet outlet fluid with properties
+   * @param massFlux mass flow for each area of tube [kg/m2-s]
+   * @param duty heat duty [W]
+   * @return heat transfer coefficient [W/m2-K]
+   */
+  private double calcCondensingHTC(SystemInterface inlet, SystemInterface outlet, double massFlux, double duty) {
+    double inletQuality = calcGasMassFraction(inlet);
+    double outletQuality = calcGasMassFraction(outlet);
+    double criticalPressure = 0.0;
+    for (int i = 0; i < inlet.getNumberOfComponents(); i++) {
+      criticalPressure += inlet.getComponent(i).getz() * inlet.getComponent(i).getPC();
+    }
+    SystemInterface liquidFluid = outletQuality < 1.0 ? outlet : inlet;
+    PhaseInterface liquid = liquidFluid.getPhase(liquidFluid.getNumberOfPhases() - 1);
+    double liquidOnly = calcTubeHTC(massFlux, liquid.getViscosity("kg/msec"), liquid.getCp("J/kgK"),
+        liquid.getThermalConductivity("W/mK"));
+    double condensation = ShahCondensation.calcAverageHTC(liquidOnly, outlet.getPressure() / criticalPressure,
+        inletQuality, outletQuality, 20);
+    if (!inlet.hasPhaseType("gas")) {
+      return condensation;
+    }
+    PhaseInterface gas = inlet.getPhase("gas");
+    double meanQuality = 0.5 * (inletQuality + outletQuality);
+    double gasCoefficient = calcTubeHTC(meanQuality * massFlux, gas.getViscosity("kg/msec"), gas.getCp("J/kgK"),
+        gas.getThermalConductivity("W/mK"));
+    double gasHeat = meanQuality * getInletStream().getFlowRate("kg/sec") * gas.getCp("J/kgK")
+        * (inlet.getTemperature() - outlet.getTemperature());
+    return 1.0 / (1.0 / condensation + Math.min(1.0, gasHeat / duty) / gasCoefficient);
+  }
+
+  /**
+   * Calculate the mass fraction of gas.
+   *
+   * @param fluid flashed fluid
+   * @return mass fraction from 0 to 1
+   */
+  private static double calcGasMassFraction(SystemInterface fluid) {
+    if (!fluid.hasPhaseType("gas")) {
+      return 0.0;
+    }
+    return fluid.getNumberOfPhases() == 1 ? 1.0 : fluid.getWtFraction(fluid.getPhaseNumberOfPhase("gas"));
+  }
+
+  /** {@inheritDoc} The report also has the size of the cooler. */
+  @Override
+  public String toJson(ReportConfig cfg) {
+    if (cfg != null && cfg.getDetailLevel(getName()) == DetailLevel.HIDE) {
+      return null;
+    }
+    HeaterResponse response = new HeaterResponse(this);
+    if (overallU > 0.0) {
+      addResult(response, "required area", requiredArea, "m2");
+      addResult(response, "installed area", bareTubeArea, "m2");
+      addResult(response, "overall heat transfer coefficient", overallU, "W/m2K");
+      addResult(response, "process side heat transfer coefficient", processSideHTC, "W/m2K");
+      addResult(response, "log mean temperature difference", lmtd, "K");
+      addResult(response, "air mass flow", airMassFlow, "kg/sec");
+      addResult(response, "fan power", fanPower / 1000.0, "kW");
+    }
+    response.applyConfig(cfg);
+    return new GsonBuilder().serializeSpecialFloatingPointValues().create().toJson(response);
+  }
+
+  /**
+   * Add a result to the report.
+   *
+   * @param response report of the cooler
+   * @param name name of the result
+   * @param value value
+   * @param unit unit
+   */
+  private static void addResult(HeaterResponse response, String name, double value, String unit) {
+    response.data.put(name, new Value(Double.toString(value), unit));
   }
 
   /**
@@ -946,6 +1202,12 @@ public class AirCooler extends Cooler {
     thermal.addProperty("requiredArea_m2", requiredArea);
     thermal.addProperty("airSideHTC_W_m2K", airSideHTC);
     thermal.addProperty("processSideHTC_W_m2K", processSideHTC);
+    thermal.addProperty("processSideHTCSource", processSideHTCSource);
+    thermal.addProperty("installedArea_m2", bareTubeArea);
+    thermal.addProperty("areaMargin", bareTubeArea / requiredArea - 1.0);
+    if (!getInfeasibilityReason().isEmpty()) {
+      thermal.addProperty("infeasibilityReason", infeasibilityReason);
+    }
     thermal.addProperty("finEfficiency", finEfficiency);
     thermal.addProperty("ambientCorrectionFactor", ambientCorrectionFactor);
     root.add("thermalDesign", thermal);

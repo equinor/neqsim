@@ -9,6 +9,8 @@ import json
 import os
 import re
 
+import surf_spec
+
 BAD_TOKENS = re.compile(
     r"(?<![A-Za-z0-9_])(nan|NaN|-?inf|None)(?![A-Za-z0-9_])|\[\[|\]\]"
 )
@@ -44,6 +46,33 @@ def _check(cid, description, status, detail=""):
     return {"id": cid, "description": description, "status": status, "detail": detail}
 
 
+def closed_in_messages(ds):
+    """One sentence for each concept that has a design pressure below the closed-in pressure."""
+    found = []
+    for cid, register in ds["registers"].items():
+        lines = [
+            (r["id"], r["service"], r["design_pressure_bara"])
+            for r in register["lines"]
+        ]
+        exceedance = surf_spec.closed_in_exceedance(
+            register["equipment"], lines, ds["cases"]
+        )
+        if exceedance:
+            found.append("Concept %s: %s" % (cid, exceedance["text"]))
+    return found
+
+
+def closed_in_check(ds):
+    """Compare design pressures with the closed-in pressure; CR-DP covers flowing pressures only."""
+    found = closed_in_messages(ds)
+    return _check(
+        "V-CLOSED-IN",
+        "Production lines with a stated design pressure withstand the highest reservoir pressure",
+        "WARN" if found else "PASS",
+        " ".join(found),
+    )
+
+
 def check_data(ds):
     """Checks on the canonical dataset (inputs, model identity, solver evidence, design assessment)."""
     out = []
@@ -58,6 +87,7 @@ def check_data(ds):
             or ("%d warning(s)" % len(warns) if warns else ""),
         )
     )
+    out.append(closed_in_check(ds))
     out.append(
         _check(
             "V-CONCEPTS",

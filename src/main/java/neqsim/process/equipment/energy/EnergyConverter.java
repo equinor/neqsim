@@ -394,7 +394,7 @@ public class EnergyConverter extends ProcessEquipmentBaseClass {
    *
    * @return available input in W
    */
-  private double readAvailableInput() {
+  protected final double readAvailableInput() {
     if (tripped || !getEnergyPort(INPUT_PORT).isConnected()) {
       return 0.0;
     }
@@ -418,7 +418,7 @@ public class EnergyConverter extends ProcessEquipmentBaseClass {
    * @param input realized input power in W
    * @param output useful output in W
    */
-  private void publish(double input, double output) {
+  protected final void publish(double input, double output) {
     if (!Double.isFinite(input) || input < 0.0 || !Double.isFinite(output) || output < 0.0 || output > input) {
       throw new IllegalStateException("Energy converter result violates finite non-negative energy conservation");
     }
@@ -437,12 +437,24 @@ public class EnergyConverter extends ProcessEquipmentBaseClass {
     }
   }
 
+  /**
+   * Check whether power is transferred only through connected energy ports.
+   *
+   * @return true when missing port connections are setup errors
+   */
+  protected boolean requiresPortConnections() {
+    return true;
+  }
+
   /** {@inheritDoc} */
   @Override
   public ValidationResult validateSetup() {
     ValidationResult result = new ValidationResult(getName());
     if (getName() == null || getName().trim().isEmpty()) {
       result.addError("equipment", "Energy converter has no name", "Set a name in the constructor");
+    }
+    if (!requiresPortConnections()) {
+      return result;
     }
     if (!getEnergyPort(INPUT_PORT).isConnected()) {
       result.addError("energy", "Input energy port is not connected",

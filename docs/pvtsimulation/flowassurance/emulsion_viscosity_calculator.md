@@ -34,14 +34,39 @@ Where $\mu_r$ is relative viscosity and $\phi$ is dispersed phase volume fractio
 
 ## Phase Inversion
 
-The calculator automatically detects phase inversion using the Arirachakaran correlation:
+The calculator finds the phase inversion point with the correlation of Arirachakaran et al. (1989), with the
+oil viscosity in mPa.s:
 
-$$f_{inv} = \frac{1}{1 + \left(\frac{\mu_o}{\mu_w}\right)^{0.25} \left(\frac{\rho_w}{\rho_o}\right)^{0.5}}$$
+$$WC_{inv} = 0.5 - 0.1108 \log_{10}(\mu_o)$$
+
+| Oil viscosity, cP | 3 | 10 | 30 | 100 |
+|---|---|---|---|---|
+| Inversion water cut | 0.45 | 0.39 | 0.34 | 0.28 |
 
 - Below inversion point: **W/O** (water-in-oil) emulsion - oil is continuous phase
 - Above inversion point: **O/W** (oil-in-water) emulsion - water is continuous phase
 
-The inversion is adjusted by the tightness factor (emulsifier/surfactant effect).
+The viscosity is highest just below the inversion point, so a too low inversion point hides the highest pressure
+drop. Crude oils with natural emulsifiers often invert at a higher water cut than the correlation gives. Use a
+measured value when there is one:
+
+```java
+calc.setMeasuredInversionWaterCut(0.60);
+```
+
+`getInversionSource()` tells what was used:
+
+| Value | Meaning |
+|---|---|
+| `measured` | The value given with `setMeasuredInversionWaterCut` |
+| `Arirachakaran et al. (1989)` | The correlation, moved by up to 0.05 by the tightness factor (a rule of thumb) |
+| `packing limit` | The correlation gives a so low value that the oil drops could not move. The lowest possible value is used |
+
+### Packing Limit
+
+In the Pal-Rhodes model the drops can not fill more than the maximum packing fraction (0.74). Above it there is no
+viscosity: `getEffectiveViscosity()` is NaN and `getInvalidReason()` tells why. This can happen with a measured
+inversion point above 0.74. The other models have no packing limit, but they are not made for so many drops.
 
 ---
 
@@ -159,17 +184,21 @@ Tight emulsions (high surfactant, asphaltene, or fine solid content) have higher
 | Parameter | Method | Unit | Default |
 |-----------|--------|------|---------|
 | Oil viscosity | `setOilViscosity()` | mPa.s (cP) | 10.0 |
-| Water viscosity | `setWaterViscosity()` | mPa.s (cP) | 1.0 |
+| Water viscosity | `setWaterViscosity()` | mPa.s (cP) | 0.5 |
 | Oil density | `setOilDensity()` | kg/m3 | 850.0 |
 | Water density | `setWaterDensity()` | kg/m3 | 1020.0 |
-| Water cut | `setWaterCut()` | fraction (0-1) | 0.0 |
-| Temperature | `setTemperatureC()` | °C | 60.0 |
-| Pressure | `setPressureBara()` | bara | 10.0 |
+| Water cut | `setWaterCut()` | fraction (0-1) | 0.30 |
+| Temperature, not used in the calculation | `setTemperatureC()` | °C | 60.0 |
+| Pressure, not used in the calculation | `setPressureBara()` | bara | 50.0 |
 | Model | `setModel()` | string | `"pal_rhodes"` |
+| Measured inversion water cut | `setMeasuredInversionWaterCut()` | fraction (0-1) | calculated |
 | Max packing fraction | `setMaxPackingFraction()` | fraction | 0.74 |
 | Tightness factor | `setTightnessFactor()` | 0-1 | 0.5 |
 | Demulsifier present | `setDemulsifierPresent()` | boolean | false |
 | Demulsifier efficiency | `setDemulsifierEfficiency()` | 0-1 | 0.0 |
+
+A water cut outside 0 to 1, a viscosity that is not positive and an unknown model name give an
+`IllegalArgumentException`. Give the viscosities at the operating temperature.
 
 ## Output Values
 
@@ -181,6 +210,8 @@ Tight emulsions (high surfactant, asphaltene, or fine solid content) have higher
 | Emulsion type | `getEmulsionType()` | "W/O" or "O/W" |
 | Phase inverted? | `isInverted()` | boolean |
 | Inversion water cut | `getInversionWaterCut()` | fraction |
+| Source of the inversion water cut | `getInversionSource()` | text |
+| Reason why there is no viscosity | `getInvalidReason()` | text, empty when valid |
 
 ---
 

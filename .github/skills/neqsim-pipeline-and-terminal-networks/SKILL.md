@@ -1,7 +1,7 @@
 ---
 name: neqsim-pipeline-and-terminal-networks
 description: "Guides agents through NeqSim pipeline and terminal networks. USE WHEN: users ask to solve a looped gathering/export network, optimize well and choke settings, apply nominations or quality limits, track gas linepack or transient composition, blend crude, or schedule terminal tanks and cargoes. Anchors: LoopedPipeNetwork, NetworkOptimizer, TransientGasNetwork, TransientCompositionalPipeNetwork, NetworkQualityProfile, OilNetworkSchedule."
-last_verified: "2026-12-19"
+last_verified: "2026-12-26"
 ---
 
 # Pipeline and Terminal Networks
@@ -38,10 +38,12 @@ plus a tubing element. Select the tubing VLP with
 `HAGEDORN_BROWN` (vertical oil), `GRAY` (gas/condensate), `BEGGS_BRILL` or
 `MUKHERJEE_BRILL` (deviated multiphase). Use `addTubingVfp(bottom, top, name, VfpTable)`
 for an Eclipse VFPPROD lift curve (GAS rate, WGR, GOR/OGR, THP, METRIC).
-The default `SIMPLIFIED` model is homogeneous single-density Darcy and ignores gas
-liberation, so do not use it for oil wells below the bubble point. Always report
+The default `SIMPLIFIED` model has gravity and Darcy friction in segments without slip between
+gas and liquid. It is within 1 % of a hand calculation for a dry gas well (2026-12-26, 5 to
+60 bara sink), but select a correlation for oil and wet gas. Always report
 `NetworkPipe.getTubingModelStatus()`: `*_FALLBACK_SIMPLIFIED` means the correlation
-failed at that point, and `TUBING_VFP_TABLE_EXTRAPOLATED` means the table was
+failed at that point, `*_FLOW_ABOVE_CAPACITY` means the pressure ran out at the last trial
+flow (not a solution), and `TUBING_VFP_TABLE_EXTRAPOLATED` means the table was
 extrapolated linearly in rate/THP (WGR and gas ratio are held at the axis ends).
 With a correlation model, gas lift (`setArtificialLiftType(GAS_LIFT)`, `setGasLiftRate`
 kg/s, `setGasLiftInjectionDepth` m below the tubing top, `network.setLiftGasFluid`) is
@@ -75,12 +77,21 @@ stand-alone `PipeHagedornBrown` within 0.5 bar; linear VFP table reproduced to 0
   temperatures from `getNodeFluid(name)`. Expect the coupled solve to take minutes with correlation models.
 - Report the hydraulic model with every rate. On one 8 inch, 6 km wellstream line Beggs-Brill gave 46.5 bar and the
   two-fluid model 26.2 bar; Darcy-Weisbach with the template density gave a 19 % higher field rate than Beggs-Brill.
+- Petroleum cuts in a JSON network go in `fluid.tbpFractions`. Versions up to 3.32.0 ignored them without a message, so
+  check the composition in `arrivalProcess`.
 - `WellNetworkJsonSolver.solve(json)` builds and solves a network from one JSON definition (fluid, nodes,
   elements with `wellIPR`, `tubing`, `choke`, `pipe`) and returns status, node pressures and temperatures, element
   rates and well states (`FLOWING`, `NO_FLOW`, `CROSS_FLOW`). Through MCP call it with `runCapability`
   `action: "invoke"`; that route has a 5 s limit, so keep to `SIMPLIFIED` tubing and `DARCY_WEISBACH` pipes there.
   The schema is in `docs/process/equipment/production_well_networks.md`.
+- A thermal or multi-fluid JSON network that ends as `not_converged`: read `coupling.unmetCriteria`. When only
+  `couplingFlow` or `couplingPressure` is listed, the hydraulics closed and the outer loop is limited by correlation and
+  flash noise. Set `settings.couplingFlowTolerance_kg_s` and `settings.couplingPressureTolerance_Pa` (for example 0.02
+  and 2000) and report the residuals with the result.
 - `toJson()`/`fromJson()` now keep inflow parameters and tubing inclination/model. A VFP table must be bound again.
+- In JSON, tubing accepts `gasLiftRate_kg_hr` or `gasLiftRate_Sm3_day` with `gasLiftDepth_m` and a top-level `liftGas`,
+  and `model: VFP_TABLE` with the deck text in `vfpTable`. Versions up to 3.32.0 ignored gas lift without a message.
+  Downstream pipes exclude the lift gas.
 
 Evidence: `WellNetworkSolverRobustnessTest`, `WellNetworkJsonSolverTest` (synthetic two-well template, 2026-12-09).
 These are solver and contract checks, not field qualification.

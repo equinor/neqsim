@@ -1,87 +1,170 @@
 package neqsim.pvtsimulation.simulation;
 
+import java.util.Arrays;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import neqsim.physicalproperties.PhysicalPropertyType;
 import neqsim.thermo.ThermodynamicConstantsInterface;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
 
 /**
- * GOR class.
+ * Solution gas-oil ratio and oil formation volume factor of the oil at given pressures and temperatures.
+ *
+ * <p>
+ * Each point is independent. The fluid is flashed at the point, and the oil phase alone is then taken to the stock tank
+ * at 288.15 K and 1.01325 bara in <b>one</b> separation step:
+ * </p>
+ * <ul>
+ * <li>GOR is the gas that this oil gives off, per volume of the stock-tank oil it leaves. Free gas at the point is not
+ * counted. GOR is therefore constant above the bubble point and falls with falling pressure below it.</li>
+ * <li>Bo is the oil volume at the point per volume of the same stock-tank oil.</li>
+ * </ul>
+ *
+ * <p>
+ * Gas volumes use Z = 1 at standard conditions, and oil volumes are mass divided by the volume-corrected density, as in
+ * {@link SeparatorTest}. Use {@link SeparatorTest} or {@link MultiStageSeparatorTest} for several separator stages, and
+ * {@link DifferentialLiberation} when the liberated gas is removed at each pressure.
+ * </p>
  *
  * @author esol
  * @version $Id: $Id
  */
 public class GOR extends BasePVTsimulation {
-  double[] temperature = null;
-  double[] pressure = null;
-  double[] Sm3gas, m3oil;
-  private double[] Bofactor;
+  /** Logger object for class. */
+  private static final Logger logger = LogManager.getLogger(GOR.class);
+
+  /** Temperature of the stock tank [K]. */
+  private static final double STANDARD_TEMPERATURE = 288.15;
+
+  private double[] pointTemperatures;
+  private double[] Bofactor = null;
   private double[] GOR = null;
-  double oilVolumeStdCond = 0;
 
   /**
-   * Constructor for GOR.
+   * Constructor for GOR. Without {@link #setTemperaturesAndPressures(double[], double[])} the only point is the
+   * temperature and pressure of the fluid.
    *
    * @param tempSystem a {@link neqsim.thermo.system.SystemInterface} object
    */
   public GOR(SystemInterface tempSystem) {
     super(tempSystem);
-    temperature = new double[1];
-    pressure = new double[1];
-    temperature[0] = tempSystem.getTemperature();
-    pressure[0] = tempSystem.getPressure();
+    pointTemperatures = new double[] {tempSystem.getTemperature()};
+    // The base class starts with a list of default pressures. The report reads it, so it must hold the real points.
+    pressures = new double[] {tempSystem.getPressure()};
   }
 
   /**
-   * setTemperaturesAndPressures.
+   * Sets the points to calculate.
    *
-   * @param temperature an array of type double
-   * @param pressure an array of type double
+   * @param temperature temperatures in K
+   * @param pressure pressures in bara, one for each temperature; also returned by {@link #getPressures()}
    */
   public void setTemperaturesAndPressures(double[] temperature, double[] pressure) {
-    this.pressure = pressure;
-    this.temperature = temperature;
+    this.pressures = pressure;
+    this.pointTemperatures = temperature;
   }
 
   /**
-   * runCalc.
+   * Calculates GOR and Bo for every point. The fluid given to the constructor is not changed.
+   *
+   * <p>
+   * A point without an oil phase, or where the oil leaves no liquid in the stock tank, has no GOR and no Bo. Both are
+   * then NaN.
+   * </p>
+   *
+   * @throws IllegalArgumentException if the points are missing, differ in number, or are not finite and positive
    */
   public void runCalc() {
-    Sm3gas = new double[pressure.length];
-    m3oil = new double[pressure.length];
-    GOR = new double[pressure.length];
-    Bofactor = new double[pressure.length];
-    for (int i = 0; i < pressure.length; i++) {
-      thermoOps.setSystem(getThermoSystem());
-      getThermoSystem().setPressure(pressure[i]);
-      getThermoSystem().setTemperature(temperature[i]);
-      thermoOps.TPflash();
-      if (getThermoSystem().getNumberOfPhases() > 1) {
-        m3oil[i] = getThermoSystem().getPhase(1).getVolume();
-      } else {
-        m3oil[i] = getThermoSystem().getVolume();
-      }
-      if (getThermoSystem().getNumberOfPhases() > 1 && getThermoSystem().getPhase(0).getType() == PhaseType.GAS) {
-        getThermoSystem().getPhase(0).setPressure(ThermodynamicConstantsInterface.referencePressure);
-        getThermoSystem().getPhase(0).setTemperature(288.15);
-        getThermoSystem().init(1);
-        Sm3gas[i] = getThermoSystem().getPhase(0).getVolume();
-        // setThermoSystem(getThermoSystem().phaseToSystem(1));
-      }
-    }
-    getThermoSystem().setPressure(ThermodynamicConstantsInterface.referencePressure);
-    getThermoSystem().setTemperature(288.15);
-    thermoOps.TPflash();
-    oilVolumeStdCond = getThermoSystem().getPhase("oil").getVolume();
+    // Results of an earlier run do not belong to the new points, also not when this run fails.
+    GOR = null;
+    Bofactor = null;
+    requireValidPoints();
+    double[] calculatedGor = new double[pressures.length];
+    double[] calculatedBo = new double[pressures.length];
+    Arrays.fill(calculatedGor, Double.NaN);
+    Arrays.fill(calculatedBo, Double.NaN);
 
-    for (int i = 0; i < pressure.length; i++) {
-      if (Sm3gas[i] > 1e-10) {
-        GOR[i] = Sm3gas[i] / oilVolumeStdCond;
-        Bofactor[i] = m3oil[i] / oilVolumeStdCond;
+    SystemInterface cell = getThermoSystem().clone();
+    for (int i = 0; i < pressures.length; i++) {
+      flash(cell, pointTemperatures[i], pressures[i]);
+      if (!cell.hasPhaseType(PhaseType.OIL)) {
+        logger.warn("No oil phase at {} K and {} bara, so GOR and Bo are NaN", pointTemperatures[i], pressures[i]);
+        continue;
       }
-      System.out.println("GOR " + getGOR()[i] + " Bo " + Bofactor[i]);
+      double oilVolume = correctedVolume(cell.getPhase(PhaseType.OIL));
+
+      // Only the oil goes on to the tank. The gas it gives off there is the gas that was dissolved at the point.
+      SystemInterface tank = cell.phaseToSystem(cell.getPhaseNumberOfPhase(PhaseType.OIL));
+      flash(tank, STANDARD_TEMPERATURE, ThermodynamicConstantsInterface.referencePressure);
+      if (!tank.hasPhaseType(PhaseType.OIL)) {
+        logger.warn("The liquid at {} K and {} bara leaves no stock-tank oil, so GOR and Bo are NaN",
+            pointTemperatures[i], pressures[i]);
+        continue;
+      }
+      double tankOilVolume = correctedVolume(tank.getPhase(PhaseType.OIL));
+      double tankGasVolume = tank.hasPhaseType(PhaseType.GAS) ? tank.getPhase(PhaseType.GAS).getFlowRate("Sm3/sec")
+          : 0.0;
+      calculatedGor[i] = tankGasVolume / tankOilVolume;
+      calculatedBo[i] = oilVolume / tankOilVolume;
     }
+    GOR = calculatedGor;
+    Bofactor = calculatedBo;
+  }
+
+  /**
+   * Checks the points before any flash, so that a wrong input can not give a partly filled result.
+   */
+  private void requireValidPoints() {
+    if (pointTemperatures == null || pressures == null || pointTemperatures.length != pressures.length) {
+      throw new IllegalArgumentException("GOR needs one temperature for each pressure");
+    }
+    for (int i = 0; i < pressures.length; i++) {
+      if (!isFinitePositive(pointTemperatures[i]) || !isFinitePositive(pressures[i])) {
+        throw new IllegalArgumentException(
+            "GOR needs finite, positive temperatures in K and pressures in bara, but point " + (i + 1) + " is "
+                + pointTemperatures[i] + " K and " + pressures[i] + " bara");
+      }
+    }
+  }
+
+  /**
+   * Tells whether a value can be an absolute temperature or pressure.
+   *
+   * @param value value to check
+   * @return true if the value is finite and above zero
+   */
+  private static boolean isFinitePositive(double value) {
+    return value > 0.0 && !Double.isInfinite(value);
+  }
+
+  /**
+   * Flashes a fluid at new conditions.
+   *
+   * @param fluid fluid to flash
+   * @param temperatureK temperature in K
+   * @param pressureBara pressure in bara
+   */
+  private static void flash(SystemInterface fluid, double temperatureK, double pressureBara) {
+    fluid.setTemperature(temperatureK);
+    fluid.setPressure(pressureBara);
+    new ThermodynamicOperations(fluid).TPflashForModel();
+  }
+
+  /**
+   * Volume of a flashed phase from its mass and density, with the volume correction of the fluid.
+   *
+   * @param phase flashed phase
+   * @return volume in m3
+   */
+  private static double correctedVolume(PhaseInterface phase) {
+    // Only the density is needed, so viscosity and the other transport properties are not calculated.
+    phase.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
+    return phase.getCorrectedVolume();
   }
 
   /**
@@ -128,18 +211,19 @@ public class GOR extends BasePVTsimulation {
   }
 
   /**
-   * getGOR.
+   * Gas released when the oil at each point is taken to 288.15 K and 1.01325 bara in one step, per volume of stock-tank
+   * oil. Free gas at the point is not included.
    *
-   * @return the GOR
+   * @return solution GOR in Sm3/m3; NaN for a point without oil; null before {@link #runCalc()}
    */
   public double[] getGOR() {
     return GOR;
   }
 
   /**
-   * getBofactor.
+   * Oil volume at each point per volume of the stock-tank oil it leaves.
    *
-   * @return the Bofactor
+   * @return oil formation volume factor in m3/m3; NaN for a point without oil; null before {@link #runCalc()}
    */
   public double[] getBofactor() {
     return Bofactor;

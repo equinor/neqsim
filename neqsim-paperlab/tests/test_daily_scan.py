@@ -34,7 +34,10 @@ class DailyScanPublicationTest(unittest.TestCase):
         self.github_output = self.workspace / "github-output"
         self.workflow = yaml.safe_load(
             (
-                REPO_ROOT / ".github" / "workflows" / "ai-daily-research-scan.yml"
+                REPO_ROOT
+                / ".github"
+                / "workflows"
+                / "ai-research-scan-and-issue-creation.yml"
             ).read_text()
         )
         self.pick = {

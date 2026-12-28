@@ -5,8 +5,6 @@ import java.util.ArrayList;
 import java.util.List;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.measurementdevice.StreamMeasurementDeviceBaseClass;
-import neqsim.thermo.system.SystemInterface;
-import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * Virtual Flow Meter for calculating multiphase flow rates from pressure and temperature measurements.
@@ -60,9 +58,28 @@ public class VirtualFlowMeter extends StreamMeasurementDeviceBaseClass {
     private final double pressure;
     private final double temperature;
     private final double chokeOpening;
+    private final double downstreamPressure;
 
     public WellTestData(Instant timestamp, double oilRate, double gasRate, double waterRate, double pressure,
         double temperature, double chokeOpening) {
+      this(timestamp, oilRate, gasRate, waterRate, pressure, temperature, chokeOpening, pressure * 0.9);
+    }
+
+    /**
+     * Creates a well test with measured downstream pressure. The shorter constructor assumes a 10% drop.
+     *
+     * @param timestamp test time
+     * @param oilRate oil rate in Sm3/day
+     * @param gasRate gas rate in Sm3/day
+     * @param waterRate water rate in Sm3/day
+     * @param pressure upstream pressure in bara
+     * @param temperature temperature in K
+     * @param chokeOpening opening in percent
+     * @param downstreamPressure downstream pressure in bara
+     */
+    public WellTestData(Instant timestamp, double oilRate, double gasRate, double waterRate, double pressure,
+        double temperature, double chokeOpening, double downstreamPressure) {
+      this.downstreamPressure = downstreamPressure;
       this.timestamp = timestamp;
       this.oilRate = oilRate;
       this.gasRate = gasRate;
@@ -90,6 +107,11 @@ public class VirtualFlowMeter extends StreamMeasurementDeviceBaseClass {
 
     public double getPressure() {
       return pressure;
+    }
+
+    /** @return downstream pressure in bara */
+    public double getDownstreamPressure() {
+      return downstreamPressure;
     }
 
     public double getTemperature() {
@@ -164,7 +186,7 @@ public class VirtualFlowMeter extends StreamMeasurementDeviceBaseClass {
    * @return VFM result with flow rates and uncertainties
    */
   public VFMResult calculateFlowRates() {
-    return calculateFlowRates(upstreamPressure, downstreamPressure, temperature);
+    return calculateFlowRates(upstreamPressure, upstreamPressure - downstreamPressure, temperature);
   }
 
   /**
@@ -176,43 +198,33 @@ public class VirtualFlowMeter extends StreamMeasurementDeviceBaseClass {
    * @return VFM result with flow rates and uncertainties
    */
   public VFMResult calculateFlowRates(double pressure, double differentialPressure, double temperature) {
+    lastResult = evaluate(pressure, differentialPressure, temperature, chokeOpening, calibrationFactor);
+    return lastResult;
+  }
+
+  private VFMResult evaluate(double pressure, double differentialPressure, double temperature, double opening,
+      double factor) {
     StreamInterface str = getStream();
-    if (str == null || str.getFluid() == null) {
+    if (str == null || str.getFluid() == null || !Double.isFinite(pressure) || pressure <= 0.0
+        || !Double.isFinite(temperature) || temperature <= 0.0 || differentialPressure >= pressure
+        || !Double.isFinite(differentialPressure) || differentialPressure < 0.0 || !Double.isFinite(opening)
+        || opening < 0.0 || opening > 100.0 || !Double.isFinite(flowCoefficient) || flowCoefficient < 0.0) {
       return VFMResult.builder().quality(VFMResult.Quality.INVALID).build();
     }
 
-    // Clone the fluid and set conditions
-    SystemInterface fluid = str.getFluid().clone();
-    fluid.setTemperature(temperature);
-    fluid.setPressure(pressure);
-
-    // Flash calculation
-    ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
+    StandardPhaseVolumes volumes;
     try {
-      ops.TPflash();
-    } catch (Exception e) {
+      volumes = new StandardPhaseVolumes(str.getFluid().clone());
+    } catch (RuntimeException e) {
       return VFMResult.builder().quality(VFMResult.Quality.INVALID).build();
     }
+    double multiplier = flowCoefficient * factor * Math.sqrt(differentialPressure) * (opening / 100.0);
+    double oilRate = volumes.oil * 86400.0 * multiplier;
+    double gasRate = volumes.gas * 86400.0 * multiplier;
+    double waterRate = volumes.water * 86400.0 * multiplier;
 
-    // Calculate phase flow rates based on differential pressure
-    double dpRatio = Math.sqrt(Math.abs(differentialPressure));
-
-    // Apply flow coefficient and calibration
-    double flowMultiplier = flowCoefficient * calibrationFactor * dpRatio * (chokeOpening / 100.0);
-
-    // Get phase fractions and calculate rates
-    double oilRate = 0;
-    double gasRate = 0;
-    double waterRate = 0;
-
-    if (fluid.hasPhaseType("oil")) {
-      oilRate = fluid.getPhase("oil").getFlowRate("Sm3/day") * flowMultiplier;
-    }
-    if (fluid.hasPhaseType("gas")) {
-      gasRate = fluid.getPhase("gas").getFlowRate("Sm3/day") * flowMultiplier;
-    }
-    if (fluid.hasPhaseType("aqueous")) {
-      waterRate = fluid.getPhase("aqueous").getFlowRate("Sm3/day") * flowMultiplier;
+    if (!Double.isFinite(oilRate) || !Double.isFinite(gasRate) || !Double.isFinite(waterRate)) {
+      return VFMResult.builder().quality(VFMResult.Quality.INVALID).build();
     }
 
     // Calculate uncertainties using error propagation
@@ -223,12 +235,10 @@ public class VirtualFlowMeter extends StreamMeasurementDeviceBaseClass {
     // Determine quality based on calibration recency and conditions
     VFMResult.Quality quality = determineQuality(pressure, temperature);
 
-    lastResult = VFMResult.builder().timestamp(Instant.now()).oilFlowRate(oilRate, oilStdDev, "Sm3/d")
+    return VFMResult.builder().timestamp(Instant.now()).oilFlowRate(oilRate, oilStdDev, "Sm3/d")
         .gasFlowRate(gasRate, gasStdDev, "Sm3/d").waterFlowRate(waterRate, waterStdDev, "Sm3/d").quality(quality)
-        .addProperty("pressure", pressure).addProperty("temperature", temperature)
-        .addProperty("chokeOpening", chokeOpening).build();
-
-    return lastResult;
+        .addProperty("pressure", pressure).addProperty("temperature", temperature).addProperty("chokeOpening", opening)
+        .addProperty("differentialPressure", differentialPressure).build();
   }
 
   /**
@@ -254,7 +264,7 @@ public class VirtualFlowMeter extends StreamMeasurementDeviceBaseClass {
    * @return quality indicator based on calibration range and age
    */
   private VFMResult.Quality determineQuality(double pressure, double temperature) {
-    if (calibrationHistory.isEmpty()) {
+    if (calibrationHistory == null || calibrationHistory.isEmpty()) {
       return VFMResult.Quality.LOW;
     }
 
@@ -296,23 +306,26 @@ public class VirtualFlowMeter extends StreamMeasurementDeviceBaseClass {
       return;
     }
 
-    calibrationHistory.addAll(wellTests);
-
-    // Simple calibration: adjust calibration factor based on average error
-    double sumError = 0;
-    int count = 0;
-
+    List<WellTestData> accepted = new ArrayList<>();
+    double mean = 0.0;
     for (WellTestData test : wellTests) {
-      VFMResult calculated = calculateFlowRates(test.getPressure(), test.getPressure() * 0.1, test.getTemperature());
-
-      if (calculated.isUsable() && calculated.getOilFlowRate() > 0 && test.getOilRate() > 0) {
-        sumError += test.getOilRate() / calculated.getOilFlowRate();
-        count++;
+      if (test == null || !Double.isFinite(test.getOilRate()) || test.getOilRate() <= 0.0) {
+        continue;
+      }
+      VFMResult raw = evaluate(test.getPressure(), test.getPressure() - test.getDownstreamPressure(),
+          test.getTemperature(), test.getChokeOpening(), 1.0);
+      if (raw.getQuality() != VFMResult.Quality.INVALID && raw.getOilFlowRate() > 0.0) {
+        double ratio = test.getOilRate() / raw.getOilFlowRate();
+        if (Double.isFinite(ratio) && ratio > 0.0) {
+          accepted.add(test);
+          mean += (ratio - mean) / accepted.size();
+        }
       }
     }
 
-    if (count > 0) {
-      calibrationFactor = sumError / count;
+    if (!accepted.isEmpty()) {
+      calibrationHistory = accepted;
+      calibrationFactor = mean;
       lastCalibration = Instant.now();
     }
   }

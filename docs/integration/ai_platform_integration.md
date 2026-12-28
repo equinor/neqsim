@@ -118,28 +118,39 @@ Virtual Flow Meters calculate multiphase flow rates using thermodynamic models w
 
 ### VirtualFlowMeter
 
+The model scales the stream's single-stage flash rates at 15 °C and 1.01325 bara by
+the flow coefficient, opening fraction, square root of pressure drop in bar, and
+an oil calibration factor. Set upstream and downstream pressures in bara.
+Use a consistent reference flow in the model stream across calibration and use.
+Absolute rates depend on that reference. This screening relation does not model
+critical flow. Use a qualified choke model when choking is possible.
+
 ```java
 import neqsim.process.measurementdevice.vfm.VirtualFlowMeter;
 import neqsim.process.measurementdevice.vfm.VFMResult;
+import neqsim.process.measurementdevice.vfm.UncertaintyBounds;
 
 // Create VFM from a stream
 StreamInterface wellStream = new Stream("Well-A", fluid);
 wellStream.run();
 
 VirtualFlowMeter vfm = new VirtualFlowMeter("VFM-Well-A", wellStream);
+vfm.setUpstreamPressure(80.0);
+vfm.setDownstreamPressure(72.0);
+vfm.setTemperature(343.15);
 
 // Calculate flow rates with uncertainty
-VFMResult result = vfm.calculate();
+VFMResult result = vfm.calculateFlowRates();
 
 // Access results
 double gasRate = result.getGasFlowRate();      // Sm3/day
 double oilRate = result.getOilFlowRate();      // Sm3/day
 double waterRate = result.getWaterFlowRate();  // Sm3/day
-double gor = result.getGOR();                  // Sm3/Sm3
-double waterCut = result.getWaterCut();        // fraction
+double gor = result.getGasOilRatio();                  // Sm3/Sm3
+double waterCut = result.getWaterCut();        // percent
 
 // Get uncertainties
-UncertaintyBounds gasUncertainty = result.getGasFlowRateUncertainty();
+UncertaintyBounds gasUncertainty = result.getGasUncertainty();
 double lower95 = gasUncertainty.getLower95();
 double upper95 = gasUncertainty.getUpper95();
 ```
@@ -149,26 +160,26 @@ double upper95 = gasUncertainty.getUpper95();
 VFMs can be calibrated using well test data:
 
 ```java
-// Create calibration from well test
-VFMCalibration calibration = new VFMCalibration();
-calibration.setWellTestGasRate(50000);   // Sm3/day
-calibration.setWellTestOilRate(500);     // Sm3/day
-calibration.setWellTestWaterRate(100);   // Sm3/day
-calibration.setWellTestDate(Instant.now());
-
-vfm.setCalibration(calibration);
+// Oil, gas and water in Sm3/day, upstream bara, K, percent open and downstream bara
+VirtualFlowMeter.WellTestData test = new VirtualFlowMeter.WellTestData(
+    java.time.Instant.now(), 500, 50000, 100, 80, 343.15, 100, 72);
+vfm.calibrate(java.util.List.of(test));
+VFMResult calibrated = vfm.calculateFlowRates();
 ```
+
+The seven-argument constructor assumes a pressure drop of 10% of upstream pressure.
+Only positive oil rates at valid flowing conditions contribute to calibration.
+The same fitted multiplier scales all three phase rates.
 
 ### VFMResult Builder
 
 ```java
 VFMResult result = VFMResult.builder()
-    .gasFlowRate(45000)
-    .oilFlowRate(450)
-    .waterFlowRate(95)
-    .gasFlowRateUncertainty(new UncertaintyBounds(42000, 48000, 2000))
-    .timestamp(Instant.now())
-    .quality(VFMResult.Quality.GOOD)
+    .gasFlowRate(45000, 2000, "Sm3/d")
+    .oilFlowRate(450, "Sm3/d")
+    .waterFlowRate(95, "Sm3/d")
+    .timestamp(java.time.Instant.now())
+    .quality(VFMResult.Quality.NORMAL)
     .build();
 ```
 
@@ -189,11 +200,11 @@ import neqsim.process.measurementdevice.vfm.SoftSensor;
 SoftSensor gorSensor = new SoftSensor("GOR-Sensor", stream, SoftSensor.PropertyType.GOR);
 
 // Get estimated value
-double gor = gorSensor.getMeasuredValue();
+double gor = gorSensor.estimate();
 String unit = gorSensor.getUnit();
 
 // Get sensitivity to input changes
-double sensitivity = gorSensor.getSensitivity("pressure");
+double sensitivity = gorSensor.getSensitivity()[0];
 ```
 
 When a concrete local `SoftSensor` is registered as a process measurement device, transient
@@ -203,15 +214,11 @@ copies for mutable collections and arrays, and support Java-serialization restar
 rollback and replay mechanics; it is not an accuracy or validation claim for any estimate.
 
 **Available Property Types:**
-- `GOR` - Gas-Oil Ratio
-- `WATER_CUT` - Water Cut
-- `DENSITY` - Fluid Density
-- `VISCOSITY` - Dynamic Viscosity
-- `MOLECULAR_WEIGHT` - Molecular Weight
-- `Z_FACTOR` - Compressibility Factor
-- `ENTHALPY` - Specific Enthalpy
-- `ENTROPY` - Specific Entropy
-- `HEAT_CAPACITY` - Heat Capacity
+- `GOR` and `WATER_CUT` use a whole-stream standard flash. Water cut is a percentage.
+- `SOLUTION_GOR` and `OIL_FVF` use only the oil separated at the input conditions.
+- `BUBBLE_POINT` and `DEW_POINT` report saturation pressure in bara.
+- `HEATING_VALUE` reports gross gas heating value in MJ/Sm³ using ISO 6976 at 15/15 °C.
+- `DENSITY`, `OIL_VISCOSITY`, `GAS_VISCOSITY`, `Z_FACTOR` and `GAS_FVF` are also available.
 
 ---
 
@@ -219,51 +226,63 @@ rollback and replay mechanics; it is not an accuracy or validation claim for any
 
 **Package:** `neqsim.process.util.uncertainty`
 
-Propagates measurement uncertainties through thermodynamic calculations.
+Finds how uncertain the results of a process model are when its inputs are uncertain.
 
 ### UncertaintyAnalyzer
 
+An input is the address of a variable that can be set, such as `feed.pressure` or `comp.isentropicEfficiency`
+(see `ProcessSystem.getAutomation()`). A measuring device can not be an input, because it only shows a value.
+An output is the name of a measuring device, or an address.
+
+Uncertainties are **absolute standard deviations**: 1.0 with the unit `bara` is 1 bar, not 1 %.
+
 ```java
+import neqsim.process.util.uncertainty.SensitivityMatrix;
 import neqsim.process.util.uncertainty.UncertaintyAnalyzer;
 import neqsim.process.util.uncertainty.UncertaintyResult;
 
-// Create analyzer for a process system
-ProcessSystem process = new ProcessSystem();
-// ... configure process ...
-
+// Process with a stream "feed", a compressor "comp" and a TemperatureTransmitter "TT-out" on the compressor outlet
 UncertaintyAnalyzer analyzer = new UncertaintyAnalyzer(process);
+analyzer.addInputUncertainty("feed.pressure", 1.0, "bara");
+analyzer.addInputUncertainty("feed.temperature", 2.0, "C");
+analyzer.addOutputVariable("TT-out");
+analyzer.addOutputVariable("comp.power");
 
-// Define input uncertainties (relative)
-analyzer.setInputUncertainty("inlet_pressure", 0.01);      // 1%
-analyzer.setInputUncertainty("inlet_temperature", 0.005);  // 0.5%
-analyzer.setInputUncertainty("inlet_flowrate", 0.02);      // 2%
-
-// Perform analytical (linear) uncertainty propagation
+// Linear propagation: two runs per input
 UncertaintyResult result = analyzer.analyzeAnalytical();
+double outletTemperature = result.getUncertainty("TT-out").getMean();
+double standardDeviation = result.getUncertainty("TT-out").getStandardDeviation();
 
-// Get output uncertainties
-Map<String, Double> outputUncertainties = result.getOutputUncertainties();
-
-// Get sensitivity matrix
-SensitivityMatrix sensMatrix = result.getSensitivityMatrix();
-double dP_dT = sensMatrix.getSensitivity("outlet_pressure", "inlet_temperature");
+// Change of the outlet temperature in K per bar inlet pressure
+SensitivityMatrix sensitivities = result.getSensitivityMatrix();
+double kelvinPerBar = sensitivities.getSensitivity("TT-out", "feed.pressure");
 ```
+
+For a compressor from 30 to 90 bara with 90 % methane and 10 % ethane at 30 °C and an isentropic efficiency of 0.75
+(SRK), this gives 409.1 K with a standard deviation of 4.07 K, and -3.33 K per bar.
+
+The analysis works on a copy, so the given process keeps its inputs and results. It stops with an error when an input or
+output does not exist, when the process calculates the input itself, or when the base case does not converge.
 
 ### Monte Carlo Analysis
 
-For nonlinear systems, use Monte Carlo:
+For nonlinear systems, use Monte Carlo. The inputs can be normal, uniform, triangular or lognormal.
 
 ```java
-// Configure Monte Carlo
-analyzer.setMonteCarloSamples(10000);
+UncertaintyAnalyzer.InputUncertainty efficiency = new UncertaintyAnalyzer.InputUncertainty(
+    "comp.isentropicEfficiency", 0.02, UncertaintyAnalyzer.InputUncertainty.DistributionType.TRIANGULAR);
+analyzer.addInputUncertainty(efficiency);
+analyzer.setRandomSeed(1L); // gives the same samples each time
 
-// Run Monte Carlo uncertainty propagation
-UncertaintyResult mcResult = analyzer.analyzeMonteCarlo(1000);
-
-// Get percentiles
-double p05 = mcResult.getPercentile("outlet_pressure", 0.05);
-double p95 = mcResult.getPercentile("outlet_pressure", 0.95);
+UncertaintyResult monteCarlo = analyzer.analyzeMonteCarlo(1000);
+double lower95 = monteCarlo.getUncertainty("TT-out").getLower95();
+double upper95 = monteCarlo.getUncertainty("TT-out").getUpper95();
+int failedSamples = monteCarlo.getFailedSamples();
 ```
+
+The 95 % limits are the mean plus and minus 1.96 standard deviations. They are not percentiles of the samples. Samples
+where the process fails or does not converge are left out. Check `getFailedSamples()`: with many failures the result is
+too narrow.
 
 ### SensitivityMatrix
 
@@ -281,11 +300,9 @@ for (String input : inputNames) {
     }
 }
 
-// Propagate input variances to output variances
-Map<String, Double> inputVariances = new HashMap<>();
-inputVariances.put("pressure", 0.01);
-inputVariances.put("temperature", 0.0025);
-Map<String, Double> outputVariances = matrix.propagateUncertainty(inputVariances);
+// Propagate standard deviations of the inputs, in the order of inputNames, to the outputs
+double[] inputStandardDeviations = {0.1, 0.05};
+double[] outputStandardDeviations = matrix.propagateUncertainty(inputStandardDeviations);
 ```
 
 ---
@@ -694,6 +711,9 @@ ProcessDataPublisher publisher = new ProcessDataPublisher(process);
 
 // Setup VFM
 VirtualFlowMeter vfm = new VirtualFlowMeter("VFM-1", inlet);
+vfm.setUpstreamPressure(80.0);
+vfm.setDownstreamPressure(72.0);
+vfm.setTemperature(343.15);
 
 // Setup online calibration
 OnlineCalibrator calibrator = new OnlineCalibrator(process);
@@ -721,7 +741,7 @@ while (running) {
     publisher.publishFromProcessSystem();
     
     // Get VFM estimate
-    VFMResult vfmResult = vfm.calculate();
+    VFMResult vfmResult = vfm.calculateFlowRates();
     
     // Check for deviations
     if (Math.abs(vfmResult.getGasFlowRate() - measuredGasRate) / measuredGasRate > 0.1) {

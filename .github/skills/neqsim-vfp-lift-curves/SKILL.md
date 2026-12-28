@@ -1,7 +1,7 @@
 ---
 name: neqsim-vfp-lift-curves
 description: "Generate deliverable VFPPROD and VFPINJ lift curve tables (vertical lift performance, tubing performance, THP and BHP tables) for Eclipse and OPM Flow from calibrated well, flowline and topside models with NeqSim VfpTableBuilder, TubingVlpProvider, ForwardVlpProvider and EclipseVFPExporter. USE WHEN: a simulator needs lift curves, a VFP table is built from tubing, flowline or full-system models and validated by IPR x VFP, or an existing deck shows U-shaped BHP, extrapolation or a dry-gas jump."
-last_verified: "2026-12-25"
+last_verified: "2026-12-26"
 ---
 
 # VFP lift curves (VFPPROD / VFPINJ) for Eclipse and OPM Flow
@@ -58,6 +58,9 @@ class FullSystemVlp:
         return my_chain_inlet_pressure(rate, thp, wr, gr, alq)   # NaN = infeasible
 ```
 
+Topside, booster or subsea-compression branches have inlet pressure below outlet pressure: call
+`setBoostedBranch(true)` so the builder does not raise the table to the THP axis.
+
 For a chain that only knows "outlet pressure from inlet pressure" (pipes, valves, a `ProcessSystem`), wrap it in
 `ForwardVlpProvider(model)` and the inverse solve (unit slope, secant, bisection) is done for you.
 `ReservoirCouplingExporter.setVlpProvider(...)` plugs the same provider into the legacy exporter; without it that
@@ -87,9 +90,12 @@ exporter uses a placeholder correlation and logs a warning. The JSON face is `ne
 
 - **Gas and gas-condensate wells: `GRAY`** (`TubingVlpProvider` default). Beggs-Brill over-predicts lean-gas
   tubing pressure drop by about 2x in near-vertical flow (holdup of the order of 2x the no-slip value); NeqSim now
-  logs a warning for gas fraction above 0.97 and inclination above 30 degrees. Hagedorn-Brown, Hasan-Kabir and
-  Duns-Ros currently address phases by index and can fail on 20+ component fluids; test before use.
-- **Oil wells**: `HASAN_KABIR` or `BEGGS_BRILL`, validated against test points; calibrate roughness and a liquid
+  logs a warning for gas fraction above 0.97 and inclination above 30 degrees. All correlations read
+  gas and liquid by phase type, combine oil and water by volume, and give the same pressure when only one phase flows.
+- **Oil wells**: `HASAN_KABIR` or `BEGGS_BRILL_FLOW_MAP` (same regime map as `PipeBeggsAndBrills`). `BEGGS_BRILL` uses
+  segregated-flow holdup in every regime and over-predicted a synthetic live-oil well by 20 bar in 80. `HAGEDORN_BROWN`
+  uses the published chart fits and gave the lowest pressure of the correlations for a 2,500 m oil well (131 bara
+  without water and 182 with 58 wt% water; the others gave 144-163 and 193-207; no-slip column 121 and 177). Either way, validated against test points; calibrate roughness and a liquid
   holdup/friction multiplier on well tests, not on the VFP.
 - **Deviated wells**: give a survey (`md`, `tvd`, interval ID) instead of chained instances. Inclination follows from
   dTVD/dMD per interval; `TubingVlpProvider` temperature is linear in TVD between bottomhole and wellhead
@@ -129,6 +135,9 @@ exporter uses a placeholder correlation and logs a warning. The JSON face is `ne
 
 ## Units, datum and deck conventions
 
+- `ReservoirCouplingExporter` writes decimal points in its VFP keywords and CSV files regardless of the JVM format
+  locale. Its schedule dates use English month abbreviations. Keep decimal points when importing or editing these files.
+
 - Inputs to `VfpTableBuilder`: Sm3/day of the table rate basis, bara, ratios in Sm3/Sm3, datum in m TVD. Output
   `setUnitSystem("METRIC")` or `"FIELD"`; the exporter converts rates (stb/d, Mscf/d for gas), psia, datum in ft and
   ratios (stb/Mscf for WGR and OGR in FIELD). Standard conditions must equal the deck's surface conditions.
@@ -141,7 +150,9 @@ exporter uses a placeholder correlation and logs a warning. The JSON face is `ne
 - BHP above THP, strictly increasing axes and finite values are mandatory; the builder raises BHP to THP and
   enforces slope `>= 0.5` bar/bar in THP (`setMinThpSlope`) and records each repair.
 - **OPM Flow**: a table that is U-shaped in rate (high BHP at low rate) makes the well flip between rate and THP
-  control ("Oscillating behavior detected", steps shrink to 0.02 day). Use `RateMonotoneMode.FULL`, keep the raw
+  control ("Oscillating behavior detected", steps shrink to 0.02 day). Use `RateMonotoneMode.HOLD_MINIMUM`: it lowers
+  the unstable low-rate branch to the curve minimum and leaves the stable branch alone. `FULL` instead raises the stable
+  branch (up to 76 bar for one U-shaped oil well); use it only when the low-rate rise is small. Keep the raw
   curve for the minimum stable rate report. **Eclipse** is more tolerant; `ABOVE_MINIMUM` (default) keeps the
   loading side.
 - A rate cap penalty is not a physical limit; also set group or well rate limits in the deck.
@@ -194,6 +205,9 @@ exporter uses a placeholder correlation and logs a warning. The JSON face is `ne
 - **Forward model that jumps across the target** (flow-regime switch or a riser going from liquid-loaded to flowing): no inlet pressure gives the target outlet pressure, and
   the secant and bisection used to end in NaN ("Infeasible VFP coordinate"; a 1050-point riser table failed after 51 minutes). `ForwardVlpProvider` returns the bracket midpoint only when finite forward evaluations straddle the target
   and the inlet interval is narrower than `setBracketTolerance(bar)` (default 0.001 bar). A collapsed evaluation guides the search only. If the target remains below the feasible outlets, the provider returns `NaN`. Report `getDiscontinuousRoots()` with the table.
+- **Oil wells and `RateMonotoneMode.FULL`.** The mode raises the stable branch to the low-rate pressure: 115 points and up to 76 bar for one 2950 m oil-well
+  tubing. Hold the unstable branch down at the minimum instead (running minimum from the high-rate end, then `build` again), and keep the raw curve for the
+  minimum stable rate. OPM Flow ran such tables for eight wells with its network option; the raw U-shape stalled one run.
 - **Monotonicity repairs change the physics at low rates.** For a 3.1 km riser with 100 m rise, `RateMonotoneMode.FULL` raised 253 of 1050 points (largest 4.5 bar) and the
   outlet-pressure repair another 97 (largest 10.7 bar). The table then overstated the riser inlet pressure by up to 4.1 bar against the live `PipeBeggsAndBrills` model at
   late-life rates, worth 17 % on field oil rate in a coupled well-network solution (measured 2026-11). The simulator needs the monotone table; report the repair count and

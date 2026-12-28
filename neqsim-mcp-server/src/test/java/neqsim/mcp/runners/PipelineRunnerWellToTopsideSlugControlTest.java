@@ -47,8 +47,9 @@ class PipelineRunnerWellToTopsideSlugControlTest {
   @Test
   @Tag("slow")
   void returnsMatchedComparisonAndConservativeTimeSeries() {
+    // The start-up of the line is a large part of the first 90 s, and hides much of the effect of the controller.
     JsonObject result = JsonParser
-        .parseString(PipelineRunner.run("{\"analysis\":\"wellToTopsideSlugControl\",\"durationSeconds\":90,"
+        .parseString(PipelineRunner.run("{\"analysis\":\"wellToTopsideSlugControl\",\"durationSeconds\":180,"
             + "\"timeStepSeconds\":0.25,\"sampleIntervalSeconds\":1,\"meshRefinement\":1}"))
         .getAsJsonObject();
     assertEquals("success", result.get("status").getAsString(), result.toString());

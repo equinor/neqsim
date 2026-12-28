@@ -118,11 +118,21 @@ are `379.15, pressureGridBara, 1.01325, 288.15` after the fluid. Reversing
 the last pair requests a flash at 288.15 bara and 1.01325 K. Discard any
 earlier table generated with those conditions.
 
-In `runReservoir`, the legacy gasVolume_Sm3, oilVolume_Sm3 and
-waterVolume_Sm3 keys denote **reservoir phase volumes in m³**. Set
-gasVolume_Sm3 to zero when there is no gas cap. Positive water volume
-requires water in components. Each entry in producers has a unique name
+In `runReservoir`, give the volume in place at standard conditions as
+`gasInPlace_GSm3` or `oilInPlace_MSm3`, or the **reservoir phase volume in m³** as
+`gasVolume_m3`, `oilVolume_m3` or `waterVolume_m3`. The old names `gasVolume_Sm3`,
+`oilVolume_Sm3` and `waterVolume_Sm3` are also m³ in the reservoir, not standard m³,
+and give a warning for gas and oil. Leave gas out when there is no gas cap. The
+default of 1e9 m³ gas is only for an input without any volume. The reply shows
+the volumes in the tank as initialPhaseVolumes_m3. A volume for a phase that
+the fluid does not have at the start is not used, and gives a warning and the
+quality gate `warning`. Use `volumeBasis` set to `corrected` (the default) for tank volumes
+based on mass divided by density, or `eos` for the uncorrected equation of state.
+Positive water volume requires water in components. Specify every well, including
+injectors, in producers. Each entry in producers has a unique name
 and a type of gas (default), oil, water, gasInjector or waterInjector.
+A gasInjector uses the reservoir gas, or its own composition map. The map is
+required when the reservoir has no gas phase.
 Specify an explicit flowRate value and unit. For liquid wells, Sm3/day
 uses the flashed stock-tank phase at 15 °C and 1.01325 bara to set the
 initial mass rate. In Java use `Well.setStandardPhaseRate("oil", rate)`.

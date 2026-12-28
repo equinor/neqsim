@@ -73,6 +73,8 @@ public class AmineCaptureProcessTest {
     regenerator.setReboilerTemperatureC(120.0);
     regenerator.setLeanLoadingTarget(0.01);
     regenerator.setRegenerationEfficiency(0.95);
+    // The loop has no make-up water, so the overhead condenser must return all water.
+    regenerator.setOverheadWaterMolRatio(0.0);
 
     // --- Lean amine cooler back to absorber temperature ---
     Cooler leanCooler = new Cooler("lean cooler", regenerator.getLeanAmineOutStream());
@@ -99,6 +101,7 @@ public class AmineCaptureProcessTest {
     process.add(leanPump);
     process.add(recycle);
     process.run();
+    assertTrue(recycle.solved(), "The solvent loop should converge");
     absorber.calcPackingHeight(0.85, 6.0);
     org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
         () -> absorber.getMechanicalDesign().calcDesign(),

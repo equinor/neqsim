@@ -204,7 +204,7 @@ def build_plan(spec, model, concept_id, case_id, domain, segment_factor=1):
                         "wellhead_temperature_c", w["wellhead_temperature_c"]
                     ),
                     initial_p_bara=round(
-                        0.5 * case["production_reservoir_pressure_bara"], 3
+                        0.5 * surf_spec.reservoir_pressure_bara(case, n), 3
                     ),
                 )
             )
@@ -295,7 +295,7 @@ def build_plan(spec, model, concept_id, case_id, domain, segment_factor=1):
                     "reservoir_t_c": case.get(
                         "wellhead_temperature_c", w["wellhead_temperature_c"]
                     ),
-                    "reservoir_p_bara": case["production_reservoir_pressure_bara"],
+                    "reservoir_p_bara": surf_spec.reservoir_pressure_bara(case, n),
                     "pi_msm3d_per_bar2": w["productivity_index_msm3d_per_bar2"]
                     * case["productivity_scale"],
                     "fluid": copy.deepcopy(fluid),
@@ -312,7 +312,7 @@ def build_plan(spec, model, concept_id, case_id, domain, segment_factor=1):
                         "injection_supply_temperature_c", 30.0
                     ),
                     "feed_p_bara": case["injection_pump_discharge_bara"],
-                    "reservoir_p_bara": case["injection_reservoir_pressure_bara"],
+                    "reservoir_p_bara": surf_spec.reservoir_pressure_bara(case, n),
                     "jm_kg_s_per_bar": w["injectivity_kg_s_per_bar"],
                     "fracture_bara": w["fracture_pressure_bara"],
                     "fluid": copy.deepcopy(fluid),

@@ -39,6 +39,16 @@ energy/volume, covolume, and existing physical-property volume correction remain
 unchanged. Mixtures containing water can nevertheless change because the water
 attraction participates in the mixing rule.
 
+## Electrolyte CPA-MM
+
+`SystemElectrolyteCPAMM` also supports `setUseCaloricWaterAlpha(true)`.
+Its non-water components retain the CPA-MM SRK attraction function, including ions
+and glycols. Switching it off restores the original SRK water alpha. Reflash after
+changing the option. The water calibration is independent of the choice of ion
+parameters. See the [CPA-MM heat-capacity checks](electrolyte_cpa_mm.md#liquid-heat-capacity-with-the-caloric-water-alpha)
+for KCl, CaCl2 and MgCl2, the experimental molar basis and low-temperature limits.
+The benchmarks in the next section apply to the Statoil electrolyte model.
+
 ## Electrolyte CPA and dissolved salts
 
 `SystemElectrolyteCPAstatoil` exposes the same opt-in in Java and through JPype.

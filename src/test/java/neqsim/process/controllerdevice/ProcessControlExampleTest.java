@@ -135,13 +135,13 @@ public class ProcessControlExampleTest extends neqsim.NeqSimTest {
 
     controller.autoTuneStepResponse(1.0, 8.0, 2.0, false);
     Assertions.assertEquals(0.0, controller.getTd(), 1e-12);
-    Assertions.assertEquals(1.2 * (8.0 / 2.0), controller.getKp(), 1e-12);
-    Assertions.assertEquals(2.0 * 2.0, controller.getTi(), 1e-12);
+    Assertions.assertEquals(0.9 * (8.0 / 2.0), controller.getKp(), 1e-12);
+    Assertions.assertEquals(2.0 / 0.3, controller.getTi(), 1e-12);
 
     controller.autoTune(2.0, 5.0, false);
     Assertions.assertEquals(0.0, controller.getTd(), 1e-12);
-    Assertions.assertEquals(0.6 * 2.0, controller.getKp(), 1e-12);
-    Assertions.assertEquals(0.5 * 5.0, controller.getTi(), 1e-12);
+    Assertions.assertEquals(0.45 * 2.0, controller.getKp(), 1e-12);
+    Assertions.assertEquals(5.0 / 1.2, controller.getTi(), 1e-12);
 
     controller.resetEventLog();
     List<ControllerEvent> log = controller.getEventLog();
@@ -159,7 +159,7 @@ public class ProcessControlExampleTest extends neqsim.NeqSimTest {
     boolean tuned = controller.autoTuneFromEventLog(false);
     Assertions.assertTrue(tuned);
     Assertions.assertEquals(0.0, controller.getTd(), 1e-12);
-    Assertions.assertEquals(2.4, controller.getKp(), 1e-12);
-    Assertions.assertEquals(8.0, controller.getTi(), 1e-12);
+    Assertions.assertEquals(1.8, controller.getKp(), 1e-12);
+    Assertions.assertEquals(4.0 / 0.3, controller.getTi(), 1e-12);
   }
 }

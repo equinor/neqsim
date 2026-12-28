@@ -1,6 +1,7 @@
 package neqsim.mcp.runners;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
@@ -68,6 +69,33 @@ class SessionRunnerTest {
     JsonObject obj = JsonParser.parseString(createResult).getAsJsonObject();
     assertEquals("success", obj.get("status").getAsString(), "Session create failed: " + createResult);
     return obj.get("sessionId").getAsString();
+  }
+
+  /** A refused compressor run must identify retained inputs and allow a subsequent valid run. */
+  @Test
+  void failedUpdatesDiscloseRetainedSetpointsAndSuppressStaleResults() {
+    String sessionId = createCompressorSession();
+    String args = "{'sessionId':'" + sessionId + "','unit':'bara',";
+    String modify = args + "'action':'modify','address':'Compressor.outletPressure','value':";
+    String valid = modify + "90}";
+    try {
+      assertEquals("success",
+          JsonParser.parseString(SessionRunner.run(valid)).getAsJsonObject().get("status").getAsString());
+      for (String invalid : new String[] {modify + "-5}",
+          args + "'action':'setValues','updates':{'Compressor.outletPressure':-5}}"}) {
+        JsonObject failed = JsonParser.parseString(SessionRunner.run(invalid)).getAsJsonObject();
+        assertEquals("error", failed.get("status").getAsString(), failed.toString());
+        assertFalse(failed.has("results"));
+        JsonObject error = failed.getAsJsonArray("errors").get(0).getAsJsonObject();
+        assertEquals("RUN_ERROR", error.get("code").getAsString());
+        assertTrue(error.get("message").getAsString().contains("retains the applied setpoints"));
+        JsonObject recovered = JsonParser.parseString(SessionRunner.run(valid)).getAsJsonObject();
+        assertEquals("success", recovered.get("status").getAsString(), recovered.toString());
+        assertTrue(recovered.has("results"));
+      }
+    } finally {
+      SessionRunner.run(args + "'action':'close'}");
+    }
   }
 
   @Test

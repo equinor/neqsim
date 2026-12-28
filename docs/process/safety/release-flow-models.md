@@ -633,12 +633,12 @@ is outside scope because ice/hydrate coexistence is not represented.
 
 Repository analytical-closure evidence covers methane/CO2 feeds at 300 K and 60 bara with 40--90
 mol% CO2, a 15 bara declared restriction boundary and 1--3 bara selected receiving pressures. Six
-resolved cases produce 0.7136--0.9349 kg/s, 111.69--130.96 K and 0.6465--0.9611 modeled solid mass
-fraction. The maximum absolute entropy residual is 0.0844 J/(kg K); stagnation-energy residual is
-at most $5.9\times10^{-11}$ J/kg. A separate 50 mol% pressure sweep retains the same choked rate,
-while the 70 and 90 mol% cases at 1.5 bara both return `INVALID` with no stations or release
-rate. The 90 mol% case can report either a missing carrier-root bracket during a TP-solid flash
-or an entropy residual outside tolerance, depending on the Java runtime.
+resolved cases produce 0.7136--0.9349 kg/s, 181.46--205.24 K and 0.1632--0.2296 modeled solid mass
+fraction. The maximum absolute entropy residual is 0.0577 J/(kg K); stagnation-energy residual is
+at most $2.9\times10^{-11}$ J/kg. At 98 mol% CO2 and 1.013 bara the ambient temperature is within
+1 K of the CO2 sublimation point, 194.7 K. A separate 50 mol% pressure sweep retains the same choked
+rate. An ethane feed with 40 mol% CO2 returns `INVALID` with no stations or release rate, because its
+entropy lies inside a jump.
 
 These results test conservation and numerical boundaries only. No mixture solid-fraction,
 particle-size, particle-slip, nucleation, deposition or transport data are available, and no solid

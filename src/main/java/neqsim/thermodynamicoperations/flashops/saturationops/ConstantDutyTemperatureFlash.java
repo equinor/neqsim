@@ -49,6 +49,26 @@ public class ConstantDutyTemperatureFlash extends ConstantDutyFlash {
     return system.getPhase(0).getComponent("water").getz() > TRACE_MOLE_FRACTION;
   }
 
+  /**
+   * Check whether an iteration for a mixture ended with two copies of the feed instead of a gas and a liquid.
+   *
+   * <p>
+   * All K-values are one in that trivial solution, for any temperature. The iteration stops a little before it, so the
+   * K-values alone do not separate it from a real point close to the critical point. Nearly equal molar volumes do.
+   * </p>
+   *
+   * @param system fluid with both phases initialized
+   * @param kValueDeviation sum of the absolute deviations of the K-values from one
+   * @return true when the two phases are the same
+   */
+  protected static boolean isTrivialSolution(SystemInterface system, double kValueDeviation) {
+    if (kValueDeviation < 1.0e-3) {
+      return true;
+    }
+    double volumeRatio = system.getPhase(0).getMolarVolume() / system.getPhase(1).getMolarVolume();
+    return kValueDeviation < 0.2 && Math.abs(volumeRatio - 1.0) < 0.02;
+  }
+
   /** {@inheritDoc} */
   @Override
   public void run() {

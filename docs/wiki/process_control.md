@@ -105,9 +105,8 @@ structures expecting a single output.
 ### Quality constraints and product specifications
 
 MPC quality constraints describe how key product indicators respond to each
-manipulated variable and to feed composition/rate changes. Limits are handled
-as soft constraints, letting the optimiser trade off specification margin and
-energy usage.
+manipulated variable and to feed composition/rate changes. The controller finds
+the cheapest moves that keep each quality at or below its limit minus the margin.
 
 ```java
 ModelPredictiveController.QualityConstraint wobbeConstraint =
@@ -128,6 +127,32 @@ The controller stores predicted specification values for diagnostics via
 `getPredictedQuality`. Call `clearQualityConstraints()` when the control
 structure changes or before reconfiguring sensitivities.
 
+The limits have different priority. A limit with lower priority never breaks one
+with higher priority:
+
+| Priority | Limit | Set with |
+| --- | --- | --- |
+| 1 | Range and largest step of each control | `setControlLimits`, `setControlMoveLimits` |
+| 2 | Shared move limits | `addLinearMoveConstraint` |
+| 3 | Quality limits | `addQualityConstraint` |
+| 4 | Lowest cost | `setControlWeights`, `setMoveWeights` |
+
+When a quality limit cannot be reached in one step, the controls go as far as
+the other limits allow and continue in the next steps. For example, a quality of
+20 with limit 10 and one valve that can change it by 2 in each step gives 18, 16,
+14, 12 and 10. Use `getUnreachableQualityConstraints()` after a step to see which
+limits were out of reach. The controller also writes a warning to the log the
+first time this happens.
+
+When several quality limits conflict, the controller makes the sum of the squared
+distances to the limits as small as possible. The distance is the cost of the
+moves that would remove the excess, so it does not depend on the units of the
+qualities.
+
+A quality that is below its limit is moved up to the limit, because the room to
+the limit is normally worth money. This part of the move is shared by the
+sensitivities and does not use the control weights.
+
 ### Feedforward updates
 
 `updateFeedConditions` injects the expected upstream composition and rate into
@@ -143,6 +168,11 @@ controller.updateFeedConditions(composition, 12.4);    // kmol/hr
 ```
 
 ### Moving horizon estimation
+
+A single loop has no integral action. When the gain or the bias in the model is
+wrong, the process therefore settles away from the setpoint and stays there. The
+moving horizon estimator corrects the model from the measurements and removes
+this deviation.
 
 When the underlying process characteristics drift, enable the embedded moving
 horizon estimator so the internal model follows the plant:

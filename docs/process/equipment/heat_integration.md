@@ -151,6 +151,11 @@ pinch.addStream(h1); // auto-routes to hot or cold list based on type
 
 PinchAnalysis can extract stream data directly from NeqSim process equipment, eliminating the need to manually specify temperatures and MCp values.
 
+A stream that condenses, evaporates or has a varying heat capacity is divided into straight pieces, named
+`stream (1/7)` and so on. The pieces come from flashes along the stream, with heat and pressure linear between inlet
+and outlet, and follow the real temperature within 0.2 K. `getNumberOfHotStreams()` still counts such a stream as one.
+Streams from `addHotStream` and `addColdStream` have constant MCp. Divide them yourself when they change phase.
+
 ### From a ProcessSystem (recommended)
 
 The `fromProcessSystem` factory method scans all unit operations in a `ProcessSystem` and automatically extracts heat streams from Heaters, Coolers, HeatExchangers, and MultiStreamHeatExchanger2 (including LNGHeatExchanger):
@@ -206,7 +211,7 @@ For fine-grained control, add individual NeqSim streams with a specified outlet 
 ```java
 PinchAnalysis pinch = new PinchAnalysis(10.0);
 pinch.addProcessStream("Feed cooler", feedStream, 40.0);
-// Extracts inlet temperature, computes MCp from enthalpy difference
+// Uses the enthalpy difference to 40 C at the inlet pressure
 ```
 
 ### Equipment type mapping

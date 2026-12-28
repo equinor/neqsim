@@ -179,13 +179,13 @@ be used as a surrogate fuel for a loaded turbine.
 ## Supplied turbine data
 
 `GasTurbinePerformanceMap.setPartLoadHeatRateTable(loadFractions, factors)` replaces
-the default polynomial. Load is relative to **site-available shaft power**, and
+the default curve. Load is relative to **site-available shaft power**, and
 heat-rate factors are relative to full-load heat rate at that ambient condition.
 The table must cover minimum stable load and end at load 1 with factor 1. Data
 must be finite, load strictly increasing, factors positive. Interpolation is linear
 and queries beyond the table are endpoint-clamped; a below-minimum-load result
 remains infeasible. Arrays are copied. Use `clearPartLoadHeatRateTable()` to return
-to the polynomial. Ambient heat-rate corrections remain separate, so do not apply
+to the default curve. Ambient heat-rate corrections remain separate, so do not apply
 an ambient correction twice to an already site-corrected table.
 
 ## Engineering limits and qualification roadmap
@@ -199,7 +199,8 @@ rotor inertia, torsional analysis, AC power flow or electrical protection studie
 
 `GasTurbineUnit`'s outlet represents consumed fuel, not a material exhaust stream.
 For a closed process mass balance, extract the calculated fuel with a real process
-splitter and converge that flow with the process model. Do not connect the fuel
+splitter and converge that flow with the process model.
+[`FuelGasBalance`](util/fuel_gas_system.md#gas-turbine-fuel-taken-from-the-process) does this automatically. Do not connect the fuel
 outlet to an HRSG as if it were exhaust. The adapter calculates supply conversion
 requirements without changing motor/generator port allocation. Use the existing
 typed energy buses and `CoupledProcessEnergySolver` for shared generation,

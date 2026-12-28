@@ -82,7 +82,7 @@ public class SurfCooldownAnalyzerTest extends neqsim.NeqSimTest {
   }
 
   @Test
-  public void testDryGasReportsNoHydrateRisk() {
+  public void testDryGasIsNotEvaluated() {
     SystemInterface dryGas = new SystemSrkEos(273.15 + 65.0, 120.0);
     dryGas.addComponent("methane", 0.90);
     dryGas.addComponent("ethane", 0.07);
@@ -94,7 +94,7 @@ public class SurfCooldownAnalyzerTest extends neqsim.NeqSimTest {
     analyzer.setSeabedTemperature(4.0);
     analyzer.calculate();
 
-    assertEquals(SurfCooldownAnalyzer.VERDICT_NO_HYDRATE_RISK, analyzer.getVerdict(),
-        "a dry gas without free water should report no hydrate risk");
+    assertEquals(SurfCooldownAnalyzer.VERDICT_NOT_EVALUATED, analyzer.getVerdict(),
+        "without water the hydrate temperature is unknown");
   }
 }

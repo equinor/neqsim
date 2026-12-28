@@ -19,6 +19,7 @@ Comprehensive documentation for topside (offshore platform and onshore facility)
 - [Overview](#overview)
 - [Architecture](#architecture)
 - [Service Types](#service-types)
+- [Pressure Loss and Fittings](#pressure-loss-and-fittings)
 - [Design Standards](#design-standards)
 - [Velocity Analysis](#velocity-analysis)
 - [Support Spacing](#support-spacing)
@@ -87,20 +88,23 @@ TopsidePiping extends PipeBeggsAndBrills
 
 The `ServiceType` enum defines the piping service category, which affects velocity limits and material selection:
 
-| Service Type | Description | Max Velocity Factor | Typical Application |
-|--------------|-------------|---------------------|---------------------|
-| `PROCESS_GAS` | Hydrocarbon gas service | 1.0 | Production headers, export gas |
-| `PROCESS_LIQUID` | Hydrocarbon liquid service | 1.0 | Crude oil, condensate |
-| `MULTIPHASE` | Two-phase gas/liquid | 0.8 | Well flowlines, separators |
-| `STEAM` | Steam service | 1.2 | Process heating, turbines |
-| `FLARE` | Flare system | 1.5 | HP/LP flare headers |
-| `VENT` | Atmospheric vent | 1.5 | Tank vents, relief |
-| `FUEL_GAS` | Fuel gas system | 0.9 | Turbine fuel, heating |
-| `INSTRUMENT_AIR` | Instrument air | 1.0 | Control systems |
-| `HYDRAULIC` | Hydraulic fluid | 0.7 | Valve actuators |
-| `COOLING_WATER` | Cooling water | 1.0 | Heat exchangers |
-| `PRODUCED_WATER` | Produced water | 0.9 | Water treatment |
-| `CHEMICAL_INJECTION` | Chemical injection | 0.8 | MEG, corrosion inhibitor |
+| Service Type | Description | Velocity Factor | Typical Application |
+|--------------|-------------|-----------------|---------------------|
+| `PROCESS_GAS` | Hydrocarbon gas service | 0.72 | Production headers, export gas |
+| `PROCESS_LIQUID` | Hydrocarbon liquid service | 0.72 | Crude oil, condensate |
+| `MULTIPHASE` | Two-phase gas/liquid | 0.67 | Well flowlines, separators |
+| `PRODUCED_WATER` | Produced water | 0.72 | Water treatment |
+| `STEAM` | Steam service | 0.80 | Process heating, turbines |
+| `UTILITY_AIR` | Instrument and utility air | 0.72 | Control systems |
+| `FLARE` | Flare system | 0.67 | HP/LP flare headers |
+| `FUEL_GAS` | Fuel gas system | 0.72 | Turbine fuel, heating |
+| `COOLING_MEDIUM` | Cooling medium | 0.72 | Heat exchangers |
+| `CHEMICAL_INJECTION` | Chemical injection | 0.67 | MEG, corrosion inhibitor |
+| `VENT_DRAIN` | Vent and drain | 0.50 | Tank vents, drains |
+| `RELIEF` | Relief valve outlet | 0.67 | Tail pipes |
+
+The factor is a property of the service type (`getVelocityFactor()`). The velocity check does not multiply its limits by
+it.
 
 ### Factory Methods
 
@@ -114,11 +118,29 @@ gasHeader.setDiameter(0.2032); // 8 inch
 TopsidePiping flareHeader = TopsidePiping.createFlareHeader("HP Flare", feed);
 
 // Create steam line
-TopsidePiping steamLine = TopsidePiping.createSteamLine("HP Steam", feed);
+TopsidePiping steamLine = TopsidePiping.createSteam("HP Steam", feed);
 
-// Create cooling water line
-TopsidePiping cwLine = TopsidePiping.createCoolingWater("CW Supply", feed);
+// Service types without a factory method use the constructor
+TopsidePiping coolingLine = new TopsidePiping(TopsidePiping.ServiceType.COOLING_MEDIUM, "CM Supply", feed);
 ```
+
+## Pressure Loss and Fittings
+
+`TopsidePiping` uses the pressure-loss calculation of [`PipeBeggsAndBrills`](PipeBeggsAndBrills) on the effective length,
+which is the pipe length plus the equivalent length of the fittings. `getEquivalentLength()` returns the fittings only,
+and `getEffectiveLength()` returns the sum.
+
+| Fitting | Set with | Length in pipe diameters |
+|---------|----------|--------------------------|
+| 90° elbow | `setFittings`, `setNumberOfElbows90` | 30 |
+| 45° elbow | `setFittings`, `setNumberOfElbows45` | 16 |
+| Tee (average of run and branch) | `setFittings`, `setNumberOfTees` | 40 |
+| Reducer | `setNumberOfReducers` | 5 |
+| Valve | `setFittings` and `setValveType` | Gate 8, Ball 3, Globe 340, Check 100, Butterfly 45 |
+
+The arguments of `setFittings(elbows90, elbows45, tees, valves)` do not include reducers. Upper and lower case in the
+valve type are the same, and an unknown type gives an `IllegalArgumentException`. Other fittings are added with
+`addFitting(name, lengthOverDiameter)` and count on top of these. `setUseFittings(false)` leaves out all fittings.
 
 ---
 
@@ -273,35 +295,28 @@ System.out.println("Number of supports: " + numSupports);
 
 ### Acoustic Induced Vibration (AIV)
 
-AIV screening per Energy Institute Guidelines uses acoustic power level:
+The sound power level of a let-down source is calculated from gas flow and pressure ratio (Carucci and Mueller):
 
-$$P_{acoustic} = 3.2 \times 10^{-9} \cdot \dot{m} \cdot P_1 \cdot \left(\frac{\Delta P}{P_1}\right)^{3.6} \cdot \left(\frac{T}{273}\right)^{0.8}$$
+$$L_W = 10 \log_{10}\left[\left(\frac{\Delta P}{P_1}\right)^{3.6} \dot{m}^2 \left(\frac{T_1}{M}\right)^{1.2}\right] + 126.1$$
 
-Where:
-- $\dot{m}$ = Mass flow rate (kg/s)
-- $P_1$ = Upstream pressure (Pa)
-- $\Delta P$ = Pressure drop (Pa)
-- $T$ = Temperature (K)
+with $L_W$ in dB (reference $10^{-12}$ W), $\dot{m}$ gas flow in kg/s, $T_1$ in K and $M$ in g/mol. The sound power in W is
+$10^{-12} \cdot 10^{L_W/10}$. For example, 14 kg/s of natural gas let down from 100 to 50 bara gives about 1.8 kW (152 dB).
 
 > **Note:** AIV is also available as a capacity constraint on `PipeBeggsAndBrills` and `ThrottlingValve` classes via `calculateAIV()` and `setMaxDesignAIV()` methods. See [Capacity Constraint Framework](CAPACITY_CONSTRAINT_FRAMEWORK#acoustic-induced-vibration-aiv-analysis) for details.
 
-### AIV Risk Levels (Acoustic Power Based)
-
-| Acoustic Power (kW) | Risk Level | Action Required |
-|---------------------|------------|-----------------|
-| < 1 | LOW | No action required |
-| 1 - 10 | MEDIUM | Review piping layout |
-| 10 - 25 | HIGH | Detailed analysis required |
-| > 25 | VERY HIGH | Mitigation required |
-
 ### Likelihood of Failure Assessment
 
-| Screening Parameter | LOF Category | Action Required |
-|---------------------|--------------|-----------------|
-| < 10⁴ | Low (0.1) | No action |
-| 10⁴ - 10⁵ | Medium-Low (0.3) | Monitor |
-| 10⁵ - 10⁶ | Medium-High (0.6) | Detailed analysis |
-| > 10⁶ | High (0.9) | Mitigation required |
+The likelihood of failure score compares $L_W$ with the acceptance level $173.6 - 0.125\,D_i/t$ dB of the downstream pipe:
+
+| Margin to acceptance level | Score | Risk |
+|---|---|---|
+| More than 10 dB below | 0.1 | LOW |
+| 0 to 10 dB below | 0.3 | MEDIUM |
+| 0 to 10 dB above | 0.6 | HIGH |
+| 10 dB or more above | 0.9 | VERY HIGH |
+
+The limit set with `setMaxDesignAIV` is a sound power in kW and does not depend on the wall thickness. A pipe with
+$D_i/t$ = 100 accepts about 13 kW, and one with $D_i/t$ = 40 about 72 kW.
 
 ### Flow Induced Vibration (FIV)
 
@@ -488,6 +503,32 @@ System.out.println("Insulation conductivity: " + conductivity + " W/(m·K)");
 System.out.println("Insulation density: " + density + " kg/m³");
 ```
 
+### Heat Loss to the Air
+
+The insulation and the air temperature are used by the heat balance of the pipe. The insulation, the pipe wall and the
+outer film count only in the heat transfer mode `DETAILED_U`. The default mode uses only the inner film, so the insulation
+has no effect there.
+
+```java
+pipe.setThickness(0.01);                    // m, pipe wall in the heat balance
+pipe.setAmbientTemperature(5.0);            // °C in this class, or setAmbientTemperature(278.15, "K")
+pipe.setHeatTransferMode(PipeBeggsAndBrills.HeatTransferMode.DETAILED_U);
+pipe.setOuterHeatTransferCoefficient(20.0); // W/(m²·K), wind on the outer surface
+pipe.run();
+```
+
+The heat balance reads the wall from `setThickness`, and the mechanical design reads it from `setWallThickness` (10 mm when
+not set), so give both.
+
+`TopsidePiping` uses °C for `setAmbientTemperature(value)` and `getAmbientTemperature()`, while `PipeBeggsAndBrills` uses
+K. As an example, 5 t/h of gas (90 % methane, 10 % ethane) at 40 °C and 60 bara in 200 m of pipe with 0.2 m inner diameter
+and 10 mm wall leaves at:
+
+| Insulation (mineral wool) | Air at 15 °C | Air at -20 °C |
+|---------------------------|--------------|---------------|
+| none | 27.6 °C | 10.4 °C |
+| 50 mm | 39.1 °C | 37.9 °C |
+
 ---
 
 ## JSON Reporting
@@ -547,7 +588,7 @@ System.out.println(json);
     "API-RP-14E - Erosional Velocity",
     "ASME B31.3 Table A-1 - Allowable Stress",
     "NORSOK L-002 - Pipe Support Spacing",
-    "Energy Institute Guidelines - AIV Assessment"
+    "Carucci-Mueller sound power, TR1951 acceptance level - AIV Assessment"
   ]
 }
 ```
@@ -585,7 +626,7 @@ gasHeader.setLength(50.0);
 gasHeader.setDiameter(0.2032);  // 8 inch
 gasHeader.setElevation(0.0);
 gasHeader.setOperatingEnvelope(5.0, 55.0, -10.0, 60.0);
-gasHeader.setFittings(4, 2, 1, 2);  // 4 elbows, 2 tees, 1 reducer, 2 valves
+gasHeader.setFittings(4, 2, 1, 2);  // 4 elbows of 90°, 2 of 45°, 1 tee, 2 valves
 gasHeader.setInsulation(TopsidePiping.InsulationType.MINERAL_WOOL, 0.05);
 gasHeader.setFlangeRating(300);
 gasHeader.run();
@@ -614,6 +655,10 @@ System.out.println("Stress check: " + calc.isStressCheckPassed());
 String json = design.toJson();
 System.out.println(json);
 ```
+
+Each call of `calcDesign()` reads the flow, the densities, the liquid fraction and the insulation from the pipe and its
+inlet stream. After a change of the feed, run the stream and the pipe and call `calcDesign()` again. Values set directly on
+`getTopsideCalculator()` for these inputs are kept only when the pipe has no inlet stream with a valid flow.
 
 ### Velocity Sizing Example
 

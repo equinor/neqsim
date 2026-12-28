@@ -160,18 +160,21 @@ public class HeatExchangerTest extends neqsim.NeqSimTest {
     operations.add(heatExchanger1);
 
     operations.run();
-    assertEquals(heatExchanger1.getDuty(), -9674.051890272862, 1e-1);
+    // The heat capacity of the gas varies by more than 5 %, so the zone method is used. PH flashes at 400 equal heat
+    // steps give a UA of 500.0 W/K for this duty, which is the default UA.
+    assertEquals(-9655.315193242197, heatExchanger1.getDuty(), 1e-1);
 
     heatExchanger1.setDeltaT(1.0);
     heatExchanger1.run();
 
-    assertEquals(15779.617417809137, heatExchanger1.getUAvalue(), 1e-3);
+    // The UA of this duty from PH flashes at 400 equal heat steps is 171426 W/K.
+    assertEquals(171426.0, heatExchanger1.getUAvalue(), 200.0);
 
     heatExchanger1 = new neqsim.process.equipment.heatexchanger.HeatExchanger("heatEx", stream_Hot, stream_Cold);
     heatExchanger1.setDeltaT(1.0);
     heatExchanger1.run();
 
-    assertEquals(15779.617417809137, heatExchanger1.getUAvalue(), 1e-3);
+    assertEquals(171426.0, heatExchanger1.getUAvalue(), 200.0);
   }
 
   /**

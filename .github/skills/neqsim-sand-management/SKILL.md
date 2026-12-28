@@ -2,7 +2,7 @@
 name: neqsim-sand-management
 version: "1.0.0"
 description: "Screen DNV-RP-O501 particle erosion and tolerable sand rates in piping, fittings, probes, flexible pipe and choke galleries. Assess deposition in horizontal liquid lines, interpret erosion probes and calibrate acoustic sand detectors. Use for sand management, erosion allowance, minimum transport velocity or sand monitoring with neqsim.process.sandmanagement."
-last_verified: "2026-12-05"
+last_verified: "2026-12-23"
 requires:
   java_packages: [neqsim.process.sandmanagement]
 ---
@@ -44,6 +44,13 @@ properties. Docs: [docs/process/sand_management.md](../../../docs/process/sand_m
    (invalid below 5 m/s). For ASD: `calibrate` with injection points, `fitVelocityExponent` when
    injections span velocities, then `quantifySandRateGPerS` and `detectionLimitGPerS`.
 6. **Transport.** `SandTransportCalculator.assess(v)` for deposition risk in horizontal liquid lines.
+
+## Capacity utilization
+
+For production optimization give the inputs to the equipment's `MechanicalDesign` (allowable erosion
+rate, sand rate or content, API RP 14E C-factor, minimum transport velocity) and call
+`applyMechanicalDesignCapacityConstraints()`. Declared `DesignConditions` pressure and temperature
+become hard limits. Checks without inputs are not added.
 
 ## Gotchas
 

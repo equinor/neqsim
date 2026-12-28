@@ -3,6 +3,7 @@ package neqsim.mcp.runners;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +19,7 @@ import neqsim.mcp.catalog.SchemaChecker;
 import neqsim.process.equipment.EquipmentFactory;
 import neqsim.process.equipment.util.StreamTransition;
 import neqsim.process.processmodel.JsonProcessBuilder;
+import neqsim.process.processmodel.JsonStreamConnections;
 import neqsim.process.processmodel.ProcessJsonValidator;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.processmodel.SimulationResult;
@@ -49,6 +51,31 @@ import neqsim.process.util.report.ProcessValidator;
  * @version 1.0
  */
 public class Validator {
+  /** Issue code for a one-phase pipe model that holds both gas and liquid. */
+  static final String SINGLE_PHASE_PIPE_MODEL = "SINGLE_PHASE_PIPE_MODEL";
+  /** Issue code for a heat exchanger where the cold stream gets warmer than the hot stream. */
+  static final String HX_TEMPERATURE_CROSS = "HX_TEMPERATURE_CROSS";
+  /** Issue code for a pipe that has no pressure left before its end. */
+  static final String PIPE_NO_PRESSURE_LEFT = "PIPE_NO_PRESSURE_LEFT";
+  /** Issue code for a two-fluid pipe that did not converge. */
+  static final String PIPE_NOT_CONVERGED = "PIPE_NOT_CONVERGED";
+  /** Issue code for a pump with too little suction head. */
+  static final String PUMP_CAVITATION = "PUMP_CAVITATION";
+
+  /** How to correct equipment that is used outside its duty, by code. */
+  static final Map<String, String> DUTY_REMEDIATION = Map.of(ProcessValidator.COMPRESSOR_LIQUID_INLET,
+      "Put a scrubber before the compressor and use its gas outlet, or set wetGas to true for a wet gas compressor",
+      ProcessValidator.COMPRESSOR_PRESSURE_DROP, "Raise the outlet pressure, or use an Expander or a valve",
+      ProcessValidator.COMPRESSOR_DISCHARGE_TEMPERATURE, "Use more stages with cooling, or check the outlet pressure",
+      ProcessValidator.COMPRESSOR_OUTSIDE_MAP,
+      "Change flow, recycle, pressure or the map. Head, efficiency and power are extended outside the data",
+      ProcessValidator.COMPRESSOR_NEAR_SURGE, "Check the surge control margin, and use recycle if it is needed",
+      ProcessValidator.COOLER_HEATS, "Check the outlet temperature, or use a Heater", ProcessValidator.HEATER_COOLS,
+      "Check the outlet temperature, or use a Cooler", ProcessValidator.PUMP_GAS_INLET,
+      "Use the liquid outlet of a separator, or cool the liquid before the pump",
+      ProcessValidator.COOLER_NEEDS_COLD_UTILITY, "Specify a colder utility and check both terminal approaches",
+      ProcessValidator.COOLER_CRITICAL_REGION,
+      "Check the phase envelope and consider a cascade or another refrigerant");
 
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
@@ -112,7 +139,7 @@ public class Validator {
     // Detect input type: "areas" object -> ProcessModel, "process" array -> ProcessSystem,
     // otherwise flash.
     String toolScope = resolveToolScope(root);
-    root = unwrapEnvelope(root, issues);
+    root = FlatArguments.toRunnerInput(unwrapEnvelope(root, issues));
     if (toolScope != null) {
       validateAgainstToolSchema(toolScope, root, issues);
       if (!"run_process".equals(toolScope) && !"run_flash".equals(toolScope) && !"validate_input".equals(toolScope)) {
@@ -308,12 +335,16 @@ public class Validator {
       .unmodifiableSet(new HashSet<String>(Arrays.asList("type", "name", "tagName", "inlet", "inlets", "properties",
           "fluidRef", "composition", "description", "comment", "flowRate", "temperature", "pressure")));
 
+  /** Configuration read directly by JsonProcessBuilder for a catalogue gas turbine only. */
+  static final Set<String> TURBINE_KEYS = Set.of("catalogModel", "compressors", "shaft");
+
   /** Wrapper keys under which callers sometimes nest the actual definition. */
   private static final List<String> WRAPPER_KEYS = Collections
       .unmodifiableList(Arrays.asList("input", "inputJson", "processJson", "flashJson", "definition", "payload"));
 
   /**
-   * Unwraps a definition nested under a wrapper key such as {@code {"tool": "run_process", "input": {...}}}.
+   * Unwraps a definition nested under a wrapper key such as {@code {"tool": "run_process", "input": {...}}}, or an MCP
+   * call such as {@code {"tool": "runProcess", "arguments": {"processJson": {...}}}}.
    *
    * @param root parsed root object
    * @param issues issue list; receives a warning when an envelope was unwrapped
@@ -324,6 +355,9 @@ public class Validator {
       return root;
     }
     boolean toolScoped = root.has("tool");
+    if (toolScoped && root.has("arguments") && root.get("arguments").isJsonObject()) {
+      return callInput(root.get("tool").getAsString(), root.getAsJsonObject("arguments"));
+    }
     for (String key : WRAPPER_KEYS) {
       if (root.has(key) && root.get(key).isJsonObject()) {
         JsonObject inner = root.getAsJsonObject(key);
@@ -338,6 +372,25 @@ public class Validator {
       }
     }
     return root;
+  }
+
+  /**
+   * Finds the input that the schema of a tool describes in the arguments of an MCP call. This is the value of the one
+   * JSON argument, except for the tools with a schema that names this argument.
+   *
+   * @param toolName name of the tool
+   * @param arguments arguments of the call
+   * @return object to validate
+   */
+  private static JsonObject callInput(String toolName, JsonObject arguments) {
+    if (arguments.size() != 1) {
+      return arguments;
+    }
+    String name = arguments.keySet().iterator().next();
+    String schema = SchemaCatalog.getSchema(toolName, "input");
+    boolean inSchema = schema != null
+        && JsonParser.parseString(schema).getAsJsonObject().getAsJsonObject("properties").has(name);
+    return arguments.get(name).isJsonObject() && !inSchema ? arguments.getAsJsonObject(name) : arguments;
   }
 
   /**
@@ -478,6 +531,7 @@ public class Validator {
    */
   private static void validateProcessDefinition(JsonObject root, List<Issue> issues) {
     validateProcessDefinition(root, issues, Collections.<String>emptySet());
+    warnUnusedFeeds(root.get("process"), root, issues);
   }
 
   /**
@@ -558,7 +612,41 @@ public class Validator {
               "Use a single inlet reference or an inter-area link"));
         }
       }
+      if (unit.has("type") && "GasTurbineUnit".equalsIgnoreCase(unit.get("type").getAsString())) {
+        String name = unit.has("name") ? unit.get("name").getAsString() : "GasTurbineUnit_" + (i + 1);
+        if (unit.has("properties") && unit.get("properties").isJsonObject()
+            && !Collections.disjoint(unit.getAsJsonObject("properties").keySet(), TURBINE_KEYS)) {
+          issues.add(Issue.error("MISPLACED_TURBINE_CONFIGURATION", "Turbine '" + name + "' has nested configuration",
+              "Put catalogModel, compressors and shaft beside type and name, outside properties."));
+        }
+        if (unit.has("compressors") && unit.get("compressors").isJsonArray()
+            && !unit.getAsJsonArray("compressors").isEmpty() && !unit.has("inlet") && !unit.has("inlets")
+            && !externallyFedUnits.contains(name)) {
+          issues.add(Issue.error("MISSING_TURBINE_FUEL", "Loaded turbine '" + name + "' needs a fuel stream",
+              "Set inlet to a fuel stream with a positive lower heating value. The compressors list supplies shaft demand."));
+        }
+      }
       validateInletReferences(unit, i, allNames, externallyFedUnits, issues);
+    }
+    for (SimulationResult.ErrorDetail problem : JsonStreamConnections.check(processArray)) {
+      issues.add(Issue.error(problem.getCode(), problem.getMessage(), problem.getRemediation()));
+    }
+  }
+
+  /**
+   * Warns about feed streams that nothing uses. The balance of each unit cannot show that their flow is missing.
+   *
+   * @param process process array with the feeds
+   * @param definition whole request, so that a use in another area or section counts
+   * @param issues issue list to populate
+   */
+  private static void warnUnusedFeeds(JsonElement process, JsonObject definition, List<Issue> issues) {
+    if (process == null || !process.isJsonArray()) {
+      return;
+    }
+    for (String feed : JsonStreamConnections.findUnusedFeeds(process.getAsJsonArray(), definition)) {
+      issues.add(Issue.warning("UNUSED_FEED", "Feed stream '" + feed + "' is not used by any unit",
+          "Use it as the inlet of a unit, or remove it"));
     }
   }
 
@@ -747,6 +835,7 @@ public class Validator {
       List<Issue> areaIssues = new ArrayList<Issue>();
       Set<String> fed = linkTargets.containsKey(areaName) ? linkTargets.get(areaName) : Collections.<String>emptySet();
       validateProcessDefinition(entry.getValue().getAsJsonObject(), areaIssues, fed);
+      warnUnusedFeeds(entry.getValue().getAsJsonObject().get("process"), root, areaIssues);
       for (Issue issue : areaIssues) {
         issues.add(issue.withPrefix("Area '" + areaName + "': "));
       }
@@ -903,7 +992,8 @@ public class Validator {
     for (Map.Entry<String, JsonElement> entry : unit.entrySet()) {
       String key = entry.getKey();
       boolean recycleOutlet = "outlet".equals(key) && "Recycle".equalsIgnoreCase(type);
-      if (!UNIT_LEVEL_KEYS.contains(key) && !key.startsWith("_") && !recycleOutlet) {
+      boolean turbineSetting = "GasTurbineUnit".equalsIgnoreCase(type) && TURBINE_KEYS.contains(key);
+      if (!UNIT_LEVEL_KEYS.contains(key) && !key.startsWith("_") && !recycleOutlet && !turbineSetting) {
         misplaced.add(key);
       }
     }
@@ -947,10 +1037,8 @@ public class Validator {
 
       // Validate component name
       if (!ComponentQuery.isValid(name)) {
-        String suggestion = ComponentQuery.closestMatch(name);
-        String hint = suggestion == null ? "" : ". Did you mean '" + suggestion + "'?";
-        String msg = "Unknown component: '" + name + "'" + hint;
-        issues.add(Issue.error("UNKNOWN_COMPONENT", msg, "Use ComponentQuery.search() to find valid component names"));
+        issues.add(Issue.error("UNKNOWN_COMPONENT", ComponentQuery.unknownMessage(name),
+            "Use searchComponents to find valid component names"));
       }
 
       // Validate value
@@ -1050,7 +1138,7 @@ public class Validator {
   }
 
   /**
-   * Checks valve pressure direction after solving the upstream equipment.
+   * Checks after solving that no valve raises the pressure and that each ejector can reach its discharge pressure.
    *
    * @param process solved process
    * @return errors for the public validation envelope
@@ -1060,6 +1148,127 @@ public class Validator {
     for (ProcessValidator.ValidationIssue issue : ProcessValidator.valvePressureIssues(process)) {
       issues.add(Issue.error("VALVE_PRESSURE_RISE", issue.message,
           "Lower the outlet pressure or use a pump or compressor for pressure gain"));
+    }
+    for (ProcessValidator.ValidationIssue issue : ProcessValidator.ejectorPressureIssues(process)) {
+      issues.add(Issue.error("EJECTOR_BREAKDOWN", issue.message,
+          "Lower the discharge pressure or the suction flow, or use more motive gas or a higher motive pressure"));
+    }
+    return issues;
+  }
+
+  /**
+   * Runs every check of a solved flowsheet that decides the quality gate. Errors come before warnings.
+   *
+   * @param process solved process
+   * @return issues for the public validation envelope
+   */
+  static List<Issue> solvedProcessIssues(ProcessSystem process) {
+    List<Issue> issues = valvePressureIssues(process);
+    issues.addAll(singlePhasePipeIssues(process));
+    issues.addAll(twoFluidPipeIssues(process));
+    issues.addAll(temperatureCrossIssues(process));
+    issues.addAll(equipmentDutyIssues(process));
+    issues.addAll(heatCapacityIssues(process));
+    for (neqsim.process.equipment.ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      String problem = unit instanceof neqsim.process.equipment.pump.Pump && unit.isActive()
+          ? ((neqsim.process.equipment.pump.Pump) unit).getCavitationMessage()
+          : null;
+      if (problem != null) {
+        issues.add(Issue.warning(PUMP_CAVITATION, problem,
+            "Give suctionLiquidHeight and suctionLinePressureDrop when they are known"));
+      }
+    }
+    issues.sort(Comparator.comparing(issue -> !"error".equals(issue.severity)));
+    return issues;
+  }
+
+  /**
+   * Checks the solved process for equipment outside its duty and compressors outside their map.
+   *
+   * @param process solved process
+   * @return an error or a warning for each finding
+   */
+  static List<Issue> equipmentDutyIssues(ProcessSystem process) {
+    // Outside the map, head and temperature are extended values, so that finding comes first.
+    List<ProcessValidator.ValidationIssue> found = ProcessValidator.compressorMapIssues(process);
+    found.addAll(ProcessValidator.equipmentDutyIssues(process));
+    List<Issue> issues = new ArrayList<>();
+    for (ProcessValidator.ValidationIssue issue : found) {
+      String severity = issue.severity == ProcessValidator.Severity.ERROR ? "error"
+          : issue.severity == ProcessValidator.Severity.INFO ? "info" : "warning";
+      issues.add(new Issue(severity, issue.code, issue.message, DUTY_REMEDIATION.get(issue.code)));
+    }
+    return issues;
+  }
+
+  /**
+   * Checks the solved process for components without ideal gas heat capacity.
+   *
+   * @param process solved process
+   * @return a warning for each such component
+   */
+  static List<Issue> heatCapacityIssues(ProcessSystem process) {
+    List<Issue> issues = new ArrayList<>();
+    for (ProcessValidator.ValidationIssue issue : ProcessValidator.heatCapacityIssues(process)) {
+      issues.add(Issue.warning(issue.code, issue.message,
+          "Do not use the duties or energy balances. Use a similar component that has the data"));
+    }
+    return issues;
+  }
+
+  /**
+   * Checks the solved process for heat exchangers with impossible temperatures.
+   *
+   * @param process solved process
+   * @return an error for each such exchanger
+   */
+  static List<Issue> temperatureCrossIssues(ProcessSystem process) {
+    List<Issue> issues = new ArrayList<>();
+    for (ProcessValidator.ValidationIssue issue : ProcessValidator.temperatureCrossIssues(process)) {
+      issues.add(Issue.error(HX_TEMPERATURE_CROSS, issue.message,
+          "Change the specified outlet or approach temperature (deltaT), or give UAvalue instead"));
+    }
+    return issues;
+  }
+
+  /**
+   * Checks the solved process for two-fluid pipes that can not deliver the flow or did not converge.
+   *
+   * @param process solved process
+   * @return an error for a pipe without pressure before its end, and a warning for one that did not converge
+   */
+  static List<Issue> twoFluidPipeIssues(ProcessSystem process) {
+    List<Issue> issues = new ArrayList<>();
+    for (neqsim.process.equipment.ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (!(unit instanceof neqsim.process.equipment.pipeline.TwoFluidPipe) || !unit.isActive()
+          || !unit.getCalculateSteadyState()) {
+        continue;
+      }
+      neqsim.process.equipment.pipeline.TwoFluidPipe pipe = (neqsim.process.equipment.pipeline.TwoFluidPipe) unit;
+      if (pipe.isSteadyStatePressureFloorLimited()) {
+        issues.add(Issue.error(PIPE_NO_PRESSURE_LEFT, pipe.getPressureFloorMessage(),
+            "Do not use the outlet of the pipe, or the units after it"));
+      } else if (!pipe.isSteadyStateConverged()) {
+        issues.add(Issue.warning(PIPE_NOT_CONVERGED, pipe.getName() + " did not converge",
+            "Use more or fewer sections, or compare with the Beggs and Brill pipe"));
+      }
+    }
+    return issues;
+  }
+
+  /**
+   * Checks the solved process for one-phase pipe models that hold both gas and liquid.
+   *
+   * @param process solved process
+   * @return an error for each such pipe, or a warning when the second phase is only a trace
+   */
+  static List<Issue> singlePhasePipeIssues(ProcessSystem process) {
+    String remediation = "Set the equipment type to PipeBeggsAndBrills. It calculates both one and two phases";
+    List<Issue> issues = new ArrayList<>();
+    for (ProcessValidator.ValidationIssue issue : ProcessValidator.singlePhasePipeIssues(process)) {
+      issues.add(issue.severity == ProcessValidator.Severity.ERROR
+          ? Issue.error(SINGLE_PHASE_PIPE_MODEL, issue.message, remediation)
+          : Issue.warning(SINGLE_PHASE_PIPE_MODEL, issue.message, remediation));
     }
     return issues;
   }

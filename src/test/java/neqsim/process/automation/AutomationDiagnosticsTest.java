@@ -4,11 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.Stream;
@@ -66,20 +69,21 @@ class AutomationDiagnosticsTest {
     assertEquals("HP Sep", corrected);
   }
 
-  @Test
-  void testAutoCorrectSubstring() {
-    List<String> valid = Arrays.asList("HP Separator", "Gas Compressor");
-    // "HP Sep" is contained in "HP Separator" — single match
-    String corrected = diagnostics.autoCorrectName("HP Sep", valid);
-    assertEquals("HP Separator", corrected);
+  @ParameterizedTest
+  @CsvSource({"23-KA-003, 23-KA-001;23-KA-002", "HP Sep, LP Sep;Cooler", "K12, K1;K2",
+      "Export cooler, Export compressor;Cooler", "Compressor train B, Compressor;V1", "HP Sap, HP Sep;LP Sep",
+      "HP Sep, HP Separator;Gas Compressor"})
+  void similarEquipmentIsNotTheSame(String input, String validNames) {
+    List<String> valid = Arrays.asList(validNames.split(";"));
+    String corrected = diagnostics.autoCorrectName(input, valid);
+    assertNull(corrected);
+    assertFalse(diagnostics.findClosestNames(input, valid, 3).isEmpty());
   }
 
   @Test
-  void testAutoCorrectCloseEditDistance() {
-    List<String> valid = Arrays.asList("HP Sep", "LP Sep");
-    // "HP Sap" is 1 edit from "HP Sep"
-    String corrected = diagnostics.autoCorrectName("HP Sap", valid);
-    assertEquals("HP Sep", corrected);
+  void caseIsNotCorrectedWhenTwoUnitsFit() {
+    assertNull(diagnostics.autoCorrectName("hp sep", Arrays.asList("HP Sep", "HP SEP")));
+    assertEquals("HP SEP", diagnostics.autoCorrectName("HP SEP", Arrays.asList("HP Sep", "HP SEP")));
   }
 
   @Test
@@ -276,6 +280,44 @@ class AutomationDiagnosticsTest {
     String result = auto.setVariableValueSafe("Compressor.outletPressure", 100.0, "bara");
     assertNotNull(result);
     assertTrue(result.contains("success") || result.contains("auto_corrected"));
+  }
+
+  @Test
+  void unknownUnitIsNeitherReadNorChanged() {
+    ProcessSystem process = buildTestProcess();
+    process.run();
+    ProcessAutomation auto = process.getAutomation();
+    double before = auto.getVariableValue("Compressor.outletPressure", "bara");
+
+    assertTrue(auto.getVariableValueSafe("LP Sep.temperature", "C").contains("UNIT_NOT_FOUND"));
+    String write = auto.setVariableValueSafe("Compressor 2.outletPressure", 77.0, "bara");
+    assertTrue(write.contains("UNIT_NOT_FOUND"), write);
+    assertThrows(IllegalArgumentException.class,
+        () -> auto.setVariableValue("Compressor 2.outletPressure", 77.0, "bara"));
+    assertEquals(before, auto.getVariableValue("Compressor.outletPressure", "bara"), 1e-9);
+  }
+
+  @Test
+  void misspelledPropertyIsReadButNotWritten() {
+    ProcessSystem process = buildTestProcess();
+    process.run();
+    ProcessAutomation auto = process.getAutomation();
+    double before = auto.getVariableValue("Compressor.outletPressure", "bara");
+
+    String read = auto.getVariableValueSafe("Compressor.outletPresure", "bara");
+    assertTrue(read.contains("auto_corrected") && read.contains("Compressor.outletPressure"), read);
+    String write = auto.setVariableValueSafe("Compressor.outletPresure", 77.0, "bara");
+    assertFalse(write.contains("auto_corrected"), write);
+    assertTrue(write.contains("No value was set. Did you mean"), write);
+    assertEquals(before, auto.getVariableValue("Compressor.outletPressure", "bara"), 1e-9);
+  }
+
+  @Test
+  void correctedPropertyStaysOnTheSamePort() {
+    ProcessSystem process = buildTestProcess();
+    process.run();
+    String read = process.getAutomation().getVariableValueSafe("HP Sep.gasOutStream.temprature", "C");
+    assertTrue(read.contains("\"correctedAddress\":\"HP Sep.gasOutStream.temperature\""), read);
   }
 
   @Test

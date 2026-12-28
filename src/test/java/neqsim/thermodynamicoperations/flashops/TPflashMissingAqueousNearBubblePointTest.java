@@ -162,8 +162,13 @@ class TPflashMissingAqueousNearBubblePointTest extends neqsim.NeqSimTest {
     assertAqueousEquilibrium(feed.getFluid());
     feed.getFluid().init(3);
     double inletEntropy = feed.getFluid().getEntropy();
-    // Enthalpy/entropy use the EOS volume; the volume-corrected transport density is a different reference.
-    double hydraulicPower = feed.getFluid().getVolume("m3") * (19.0 - 2.67) * 1.0e5 / 1000.0;
+    double inletEnthalpy = feed.getFluid().getEnthalpy();
+    // Power follows the reported density. Enthalpy and entropy use the EOS volume, which is larger.
+    SystemInterface inlet = feed.getFluid().clone();
+    inlet.initPhysicalProperties();
+    double pressureRise = (19.0 - 2.67) * 1.0e5;
+    double volume = feed.getFlowRate("kg/sec") / inlet.getDensity("kg/m3");
+    double hydraulicPower = volume * pressureRise / 1000.0;
     Pump pump = new Pump("pump", feed);
     pump.setOutletPressure(19.0);
     pump.run();
@@ -172,7 +177,10 @@ class TPflashMissingAqueousNearBubblePointTest extends neqsim.NeqSimTest {
     assertTrue(rise > 0.0 && rise < 1.0, "Pump temperature rise: " + rise);
     assertTrue(pump.getPower("kW") > 0.0);
     assertEquals(hydraulicPower, pump.getPower("kW"), 0.02 * hydraulicPower);
-    assertEquals(inletEntropy, outlet.getEntropy(), PSFlash.entropyTolerance(outlet, inletEntropy));
+    assertEquals(pump.getPower(), outlet.getEnthalpy() - inletEnthalpy, 1.0e-3);
+    // An ideal pump is isentropic for the corrected volume. The EOS entropy drops by the volume difference times dP/T.
+    double entropyDrop = (feed.getFluid().getVolume("m3") - volume) * pressureRise / feed.getTemperature();
+    assertEquals(inletEntropy - entropyDrop, outlet.getEntropy(), 0.02 * entropyDrop);
     assertAqueousEquilibrium(outlet);
     logger.info("Issue 3955 pump: power={} kW, hydraulic={} kW, outlet={} K", pump.getPower("kW"), hydraulicPower,
         outlet.getTemperature());

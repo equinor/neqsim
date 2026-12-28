@@ -11,13 +11,13 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.google.gson.GsonBuilder;
 import neqsim.process.equipment.ProcessEquipmentInterface;
-import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.heatexchanger.HeatExchanger;
 import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchanger2;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * Pinch analysis engine for heat integration of process streams.
@@ -76,6 +76,15 @@ public class PinchAnalysis implements Serializable {
   private List<HeatStream> hotStreams;
   private List<HeatStream> coldStreams;
   private double deltaTmin; // K (minimum approach temperature)
+  /** Pieces of the hot streams beyond the first one of each stream. */
+  private int extraHotPieces;
+  /** Pieces of the cold streams beyond the first one of each stream. */
+  private int extraColdPieces;
+
+  /** Largest accepted temperature error when a piece of a heat curve is a straight line, in K. */
+  private static final double CURVE_TOLERANCE = 0.2;
+  /** Smallest temperature change of a piece in K, used for boiling and condensation at constant temperature. */
+  private static final double SMALLEST_STEP = 1.0e-3;
 
   // Results
   private double minimumHeatingUtility; // kW
@@ -144,12 +153,12 @@ public class PinchAnalysis implements Serializable {
   }
 
   /**
-   * Add a process stream by extracting its inlet and outlet temperatures and computing the average heat capacity flow
-   * rate (MCp = duty / deltaT). The stream must have been run so that its fluid properties are available.
+   * Add a process stream from its inlet state to a target temperature at the same pressure. The heat is the enthalpy
+   * difference, and a stream with condensation or evaporation is divided into straight pieces. The stream must have
+   * been run.
    *
    * <p>
-   * The stream is classified as hot (needs cooling) or cold (needs heating) based on whether the inlet temperature is
-   * higher or lower than the specified target temperature.
+   * The stream is hot (needs cooling) or cold (needs heating) depending on the sign of the heat.
    * </p>
    *
    * @param name display name for this stream in the pinch analysis
@@ -161,43 +170,106 @@ public class PinchAnalysis implements Serializable {
       throw new IllegalArgumentException("Stream '" + name + "' is null or has no fluid");
     }
 
-    double inletTemp_C = stream.getTemperature("C");
-    double massFlow_kgPerSec = stream.getThermoSystem().getFlowRate("kg/sec");
-    double deltaT = Math.abs(inletTemp_C - outletTemperature_C);
-
-    if (deltaT < 1e-6) {
+    if (Math.abs(stream.getTemperature("C") - outletTemperature_C) < 1e-6) {
       logger.warn("Stream '{}' has zero temperature change, skipping", name);
       return;
     }
+    SystemInterface outlet = stream.getThermoSystem().clone();
+    outlet.setTemperature(outletTemperature_C + 273.15);
+    new ThermodynamicOperations(outlet).TPflash();
+    outlet.init(2);
+    addStreamBetween(name, stream.getThermoSystem(), outlet);
+  }
 
-    // Estimate Cp from the fluid at the inlet conditions
-    SystemInterface fluid = stream.getThermoSystem();
-    double cp_JperKgK;
-    try {
-      cp_JperKgK = fluid.getCp("J/kgK");
-    } catch (Exception ex) {
-      // Fall back to phase-weighted Cp
-      cp_JperKgK = 0.0;
-      for (int p = 0; p < fluid.getNumberOfPhases(); p++) {
-        double phaseFraction = fluid.getPhase(p).getBeta();
-        double phaseCp = fluid.getPhase(p).getCp("J/kgK");
-        cp_JperKgK += phaseFraction * phaseCp;
-      }
-    }
-
-    if (cp_JperKgK <= 0 || Double.isNaN(cp_JperKgK)) {
-      logger.warn("Stream '{}' has invalid Cp ({}), skipping", name, cp_JperKgK);
+  /**
+   * Adds a stream from its inlet and outlet fluid. A stream with a bent heat curve, for example with condensation, is
+   * divided into straight pieces.
+   *
+   * @param name stream name
+   * @param inlet fluid at the inlet, with initialized enthalpy
+   * @param outlet fluid at the outlet, with initialized enthalpy
+   */
+  private void addStreamBetween(String name, SystemInterface inlet, SystemInterface outlet) {
+    double inletHeat = inlet.getEnthalpy() / 1000.0;
+    double duty = outlet.getEnthalpy() / 1000.0 - inletHeat;
+    if (!(Math.abs(duty) > 1e-9) || !(inlet.getFlowRate("kg/sec") > 0.0)) {
       return;
     }
-
-    // MCp in kW/K = massFlow(kg/s) * Cp(J/kgK) / 1000
-    double mCp_kWperK = massFlow_kgPerSec * cp_JperKgK / 1000.0;
-
-    if (inletTemp_C > outletTemperature_C) {
-      addHotStream(name, inletTemp_C, outletTemperature_C, mCp_kWperK);
-    } else {
-      addColdStream(name, outletTemperature_C, inletTemp_C, mCp_kWperK);
+    List<double[]> points = new ArrayList<double[]>();
+    double[] first = {0.0, inlet.getTemperature() - 273.15};
+    double[] last = {1.0, outlet.getTemperature() - 273.15};
+    points.add(first);
+    try {
+      addCurvePoints(inlet.clone(), inlet, outlet, first, last, 8, points);
+    } catch (RuntimeException ex) {
+      logger.warn("The heat curve of '{}' failed, so a straight line is used: {}", name, ex.getMessage());
+      points.clear();
+      points.add(first);
     }
+    points.add(last);
+
+    // The temperature must change in the direction of the heat, also for boiling and when the pressure falls.
+    double direction = Math.signum(duty);
+    double temperature = first[1];
+    int pieces = points.size() - 1;
+    for (int k = 1; k <= pieces; k++) {
+      double next = points.get(k)[1];
+      if (!(direction * (next - temperature) > SMALLEST_STEP)) {
+        next = temperature + direction * SMALLEST_STEP;
+      }
+      double heat = Math.abs(duty) * (points.get(k)[0] - points.get(k - 1)[0]);
+      HeatStream piece = new HeatStream(pieces == 1 ? name : name + " (" + k + "/" + pieces + ")", temperature, next,
+          heat / Math.abs(next - temperature));
+      if (direction < 0.0) {
+        hotStreams.add(piece);
+      } else {
+        coldStreams.add(piece);
+      }
+      temperature = next;
+    }
+    if (direction < 0.0) {
+      extraHotPieces += pieces - 1;
+    } else {
+      extraColdPieces += pieces - 1;
+    }
+  }
+
+  /**
+   * Adds the points between two points of a heat curve where a straight line is not good enough. Heat and pressure are
+   * linear along the stream, and the temperature is from a flash.
+   *
+   * @param fluid working fluid
+   * @param inlet fluid at the inlet
+   * @param outlet fluid at the outlet
+   * @param left heat fraction and temperature in C at the left point
+   * @param right heat fraction and temperature in C at the right point
+   * @param halvings number of further halvings allowed
+   * @param points list that receives the points in order
+   */
+  private static void addCurvePoints(SystemInterface fluid, SystemInterface inlet, SystemInterface outlet,
+      double[] left, double[] right, int halvings, List<double[]> points) {
+    double[][] inner = new double[3][];
+    double error = 0.0;
+    for (int k = 0; k < inner.length; k++) {
+      double part = 0.25 * (k + 1);
+      double fraction = left[0] + part * (right[0] - left[0]);
+      double line = left[1] + part * (right[1] - left[1]);
+      fluid.setPressure(inlet.getPressure() + fraction * (outlet.getPressure() - inlet.getPressure()));
+      fluid.setTemperature(line + 273.15);
+      new ThermodynamicOperations(fluid)
+          .PHflash(inlet.getEnthalpy() + fraction * (outlet.getEnthalpy() - inlet.getEnthalpy()));
+      if (!Double.isFinite(fluid.getTemperature())) {
+        throw new IllegalStateException("no temperature at " + fraction + " of the heat");
+      }
+      inner[k] = new double[] {fraction, fluid.getTemperature() - 273.15};
+      error = Math.max(error, Math.abs(inner[k][1] - line));
+    }
+    if (error <= CURVE_TOLERANCE || halvings == 0) {
+      return;
+    }
+    addCurvePoints(fluid, inlet, outlet, left, inner[1], halvings - 1, points);
+    points.add(inner[1]);
+    addCurvePoints(fluid, inlet, outlet, inner[1], right, halvings - 1, points);
   }
 
   /**
@@ -232,27 +304,8 @@ public class PinchAnalysis implements Serializable {
         continue;
       }
 
-      double inletT_C = inletStream.getTemperature("C");
-      double outletT_C = outletStream.getTemperature("C");
-      double massFlow = inletStream.getThermoSystem().getFlowRate("kg/sec");
-      double deltaT = Math.abs(inletT_C - outletT_C);
-
-      if (deltaT < 1e-6 || massFlow <= 0) {
-        continue;
-      }
-
-      // Compute duty and MCp
-      double duty_kW = Math
-          .abs(inletStream.getThermoSystem().getEnthalpy() - outletStream.getThermoSystem().getEnthalpy()) / 1000.0;
-      double mCp_kWperK = duty_kW / deltaT;
-
-      String streamName = baseName + (i == 0 ? " hot-side" : " cold-side");
-
-      if (inletT_C > outletT_C) {
-        addHotStream(streamName, inletT_C, outletT_C, mCp_kWperK);
-      } else {
-        addColdStream(streamName, inletT_C, outletT_C, mCp_kWperK);
-      }
+      addStreamBetween(baseName + (i == 0 ? " hot-side" : " cold-side"), inletStream.getThermoSystem(),
+          outletStream.getThermoSystem());
     }
   }
 
@@ -285,26 +338,7 @@ public class PinchAnalysis implements Serializable {
         continue;
       }
 
-      double inletT_C = mshe.getInTemperature(i);
-      double outletT_C = mshe.getOutTemperature(i);
-      double deltaT = Math.abs(inletT_C - outletT_C);
-
-      if (deltaT < 1e-6) {
-        continue;
-      }
-
-      // Compute duty and MCp from enthalpy difference
-      double duty_kW = Math.abs(inStream.getThermoSystem().getEnthalpy() - outStream.getThermoSystem().getEnthalpy())
-          / 1000.0;
-      double mCp_kWperK = duty_kW / deltaT;
-
-      String streamName = mshe.getName() + " stream-" + i;
-
-      if (inletT_C > outletT_C) {
-        addHotStream(streamName, inletT_C, outletT_C, mCp_kWperK);
-      } else {
-        addColdStream(streamName, inletT_C, outletT_C, mCp_kWperK);
-      }
+      addStreamBetween(mshe.getName() + " stream-" + i, inStream.getThermoSystem(), outStream.getThermoSystem());
     }
   }
 
@@ -352,29 +386,7 @@ public class PinchAnalysis implements Serializable {
           continue;
         }
 
-        double inletT_C = inletStream.getTemperature("C");
-        double outletT_C = outletStream.getTemperature("C");
-        double massFlow = inletStream.getThermoSystem().getFlowRate("kg/sec");
-        double deltaT = Math.abs(inletT_C - outletT_C);
-
-        if (deltaT < 1e-6 || massFlow <= 0) {
-          continue;
-        }
-
-        double duty_kW = Math
-            .abs(inletStream.getThermoSystem().getEnthalpy() - outletStream.getThermoSystem().getEnthalpy()) / 1000.0;
-        double mCp_kWperK = duty_kW / deltaT;
-
-        String name = heater.getName();
-        boolean isCooler = equipment instanceof Cooler || inletT_C > outletT_C;
-
-        if (isCooler) {
-          // The process side needs cooling → hot stream in pinch analysis
-          pinch.addHotStream(name, inletT_C, outletT_C, mCp_kWperK);
-        } else {
-          // The process side needs heating → cold stream in pinch analysis
-          pinch.addColdStream(name, inletT_C, outletT_C, mCp_kWperK);
-        }
+        pinch.addStreamBetween(heater.getName(), inletStream.getThermoSystem(), outletStream.getThermoSystem());
       }
     }
 
@@ -672,21 +684,21 @@ public class PinchAnalysis implements Serializable {
   }
 
   /**
-   * Get the number of hot streams.
+   * Get the number of hot streams. A stream that is divided into pieces counts as one.
    *
    * @return number of hot streams
    */
   public int getNumberOfHotStreams() {
-    return hotStreams.size();
+    return hotStreams.size() - extraHotPieces;
   }
 
   /**
-   * Get the number of cold streams.
+   * Get the number of cold streams. A stream that is divided into pieces counts as one.
    *
    * @return number of cold streams
    */
   public int getNumberOfColdStreams() {
-    return coldStreams.size();
+    return coldStreams.size() - extraColdPieces;
   }
 
   /**
@@ -703,8 +715,8 @@ public class PinchAnalysis implements Serializable {
     results.put("maximumHeatRecovery_kW", getMaximumHeatRecovery());
     results.put("pinchTemperatureHot_C", pinchTemperatureHot - 273.15);
     results.put("pinchTemperatureCold_C", pinchTemperatureCold - 273.15);
-    results.put("numberOfHotStreams", hotStreams.size());
-    results.put("numberOfColdStreams", coldStreams.size());
+    results.put("numberOfHotStreams", getNumberOfHotStreams());
+    results.put("numberOfColdStreams", getNumberOfColdStreams());
 
     List<Map<String, Object>> streamData = new ArrayList<>();
     for (HeatStream hs : hotStreams) {

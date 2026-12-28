@@ -7,6 +7,7 @@ import java.util.UUID;
 import neqsim.process.dynamics.TransientStateParticipant;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.measurementdevice.StreamMeasurementDeviceBaseClass;
+import neqsim.standards.gasquality.Standard_ISO6976;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -175,11 +176,10 @@ public class SoftSensor extends StreamMeasurementDeviceBaseClass
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
     try {
       ops.TPflash();
+      lastEstimate = calculateProperty(fluid);
     } catch (Exception e) {
-      return Double.NaN;
+      lastEstimate = Double.NaN;
     }
-
-    lastEstimate = calculateProperty(fluid);
     return lastEstimate;
   }
 
@@ -221,36 +221,29 @@ public class SoftSensor extends StreamMeasurementDeviceBaseClass
   }
 
   private double calculateGOR(SystemInterface fluid) {
-    double gasRate = fluid.hasPhaseType("gas") ? fluid.getPhase("gas").getFlowRate("Sm3/day") : 0.0;
-    double oilRate = fluid.hasPhaseType("oil") ? fluid.getPhase("oil").getFlowRate("Sm3/day") : 0.0;
-    return (oilRate > 0) ? gasRate / oilRate : 0.0;
+    StandardPhaseVolumes volumes = new StandardPhaseVolumes(fluid);
+    return volumes.oil > 0.0 ? volumes.gas / volumes.oil : Double.NaN;
   }
 
   private double calculateWaterCut(SystemInterface fluid) {
-    double waterRate = fluid.hasPhaseType("aqueous") ? fluid.getPhase("aqueous").getFlowRate("Sm3/day") : 0.0;
-    double oilRate = fluid.hasPhaseType("oil") ? fluid.getPhase("oil").getFlowRate("Sm3/day") : 0.0;
-    double totalLiquid = waterRate + oilRate;
-    return (totalLiquid > 0) ? (waterRate / totalLiquid) * 100.0 : 0.0;
+    StandardPhaseVolumes volumes = new StandardPhaseVolumes(fluid);
+    double total = volumes.water + volumes.oil;
+    return total > 0.0 ? 100.0 * volumes.water / total : Double.NaN;
   }
 
   private double calculateHeatingValue(SystemInterface fluid) {
-    // Simplified heating value calculation based on composition
-    double hv = 0.0;
-    if (fluid.hasPhaseType("gas")) {
-      SystemInterface gas = fluid.phaseToSystem("gas");
-      // Approximate HHV based on methane content
-      if (gas.hasComponent("methane")) {
-        double methaneFrac = gas.getComponent("methane").getz();
-        hv = 37.0 * methaneFrac + 40.0 * (1 - methaneFrac); // MJ/Sm3
-      }
+    if (!fluid.hasPhaseType("gas")) {
+      return Double.NaN;
     }
-    return hv;
+    Standard_ISO6976 standard = new Standard_ISO6976(fluid.phaseToSystem("gas"), 15.0, 15.0, "volume");
+    standard.setReferenceState("real");
+    standard.calculate();
+    return standard.getValue("SuperiorCalorificValue") / 1000.0;
   }
 
   private double calculateBubblePoint(SystemInterface fluid) {
     try {
-      ThermodynamicOperations ops = new ThermodynamicOperations(fluid.clone());
-      ops.bubblePointPressureFlash(false);
+      new ThermodynamicOperations(fluid).bubblePointPressureFlash(false);
       return fluid.getPressure();
     } catch (Exception e) {
       return Double.NaN;
@@ -259,8 +252,7 @@ public class SoftSensor extends StreamMeasurementDeviceBaseClass
 
   private double calculateDewPoint(SystemInterface fluid) {
     try {
-      ThermodynamicOperations ops = new ThermodynamicOperations(fluid.clone());
-      ops.dewPointPressureFlash();
+      new ThermodynamicOperations(fluid).dewPointPressureFlash();
       return fluid.getPressure();
     } catch (Exception e) {
       return Double.NaN;
@@ -271,9 +263,9 @@ public class SoftSensor extends StreamMeasurementDeviceBaseClass
     if (!fluid.hasPhaseType("oil")) {
       return Double.NaN;
     }
-    double actualVolume = fluid.getPhase("oil").getVolume("m3");
-    double standardVolume = fluid.getPhase("oil").getFlowRate("Sm3/day") / 24.0 / 3600.0;
-    return (standardVolume > 0) ? actualVolume / standardVolume : 1.0;
+    double actualVolume = fluid.getPhase("oil").getFlowRate("m3/sec");
+    StandardPhaseVolumes volumes = new StandardPhaseVolumes(fluid.phaseToSystem("oil"));
+    return volumes.oil > 0.0 ? actualVolume / volumes.oil : Double.NaN;
   }
 
   private double calculateGasFVF(SystemInterface fluid) {
@@ -286,8 +278,7 @@ public class SoftSensor extends StreamMeasurementDeviceBaseClass
   }
 
   private double calculateSolutionGOR(SystemInterface fluid) {
-    // Rs is the GOR at bubble point conditions
-    return calculateGOR(fluid);
+    return fluid.hasPhaseType("oil") ? calculateGOR(fluid.phaseToSystem("oil")) : Double.NaN;
   }
 
   /**

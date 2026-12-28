@@ -275,6 +275,33 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
   }
 
   /**
+   * Get the streams that feed the wells of the network.
+   *
+   * <p>
+   * The process graph uses this list to run the reservoirs before the network. Without it, both are solved at the same
+   * time on different threads, and a well can read its inlet while the reservoir is still flashing it.
+   * </p>
+   *
+   * @return inlet streams of all branch wells, without duplicates
+   */
+  @Override
+  public List<StreamInterface> getInletStreams() {
+    List<StreamInterface> streams = new ArrayList<>();
+    // The manifolds are transient, so a deserialized network has none.
+    if (manifolds == null) {
+      return streams;
+    }
+    for (Branch branch : getBranches()) {
+      for (StreamInterface stream : branch.getWell().getInletStreams()) {
+        if (!streams.contains(stream)) {
+          streams.add(stream);
+        }
+      }
+    }
+    return streams;
+  }
+
+  /**
    * Get the configured manifolds in upstream-to-downstream order.
    *
    * @return manifolds

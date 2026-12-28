@@ -1606,7 +1606,7 @@ troubleshooting.
 | Not closing figures in loops | Memory grows, OOM | Always call `plt.close(fig)` after `savefig()` |
 | Hardcoded results in report text | Report drifts from simulation | Use f-strings: `f"{value:.1f}"` so text updates automatically |
 | Saving figures without `bbox_inches='tight'` | Axis labels clipped | Add `bbox_inches='tight'` to `savefig()` |
-| Cascaded tax model instead of independent | Effective tax rate wrong (e.g. 65% instead of 78%) | Norwegian petroleum tax: corporate (22%) + special (56%) on independent taxable incomes |
+| Old Norwegian tax rules | NPV wrong although the marginal rate is 78% | From income year 2022: 22% corporate tax, and 71.8% special tax on the cash flow after corporate tax. Use `CashFlowEngine("NO")` |
 | CAPEX double-counted in cash flow | NPV too negative, payback too long | Include CAPEX only once — either in investment line OR in operating costs, not both |
 | Year-0 includes revenue | NPV inflated | Year 0 is investment only; production revenue starts Year 1 |
 | Flat CAPEX lump sum for SURF | Cannot validate or break down costs | Use component-level estimators (SURFCostEstimator, SubseaCostEstimator) |

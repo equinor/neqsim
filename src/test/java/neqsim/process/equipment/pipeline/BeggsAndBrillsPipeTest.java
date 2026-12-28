@@ -431,11 +431,12 @@ public class BeggsAndBrillsPipeTest {
     Assertions.assertEquals(2, outlet.getNumberOfPhases());
     Assertions.assertEquals(-9.80665 * 1500.0, outlet.getEnthalpy("J/kg") - stream_3.getFluid().getEnthalpy("J/kg"),
         0.02);
-    Assertions.assertEquals(0.85491, outlet.getBeta(), 0.001);
-    // With the dense methane reference root for liquid ethane (PFCT, #5940), the friction loss changes.
-    // The SRK saturation pressure at -26.17876 C is about 12.0554 bara. Check coexistence independently below.
-    Assertions.assertEquals(-26.17876, temperatureOut3, 0.1);
-    Assertions.assertEquals(12.0554, pressureOut3, 0.1);
+    Assertions.assertEquals(0.84119, outlet.getBeta(), 0.001);
+    // The methane reference of PFCT is on the same side as the ethane. Ethane gas on the boiling line at 23.2 C then
+    // has 1.28e-5 kg/ms (CoolProp 1.29e-5, was 2.65e-5), so the friction loss is lower.
+    // The SRK saturation pressure at -20.4705 C is about 14.2065 bara. Check coexistence independently below.
+    Assertions.assertEquals(-20.4705, temperatureOut3, 0.1);
+    Assertions.assertEquals(14.2065, pressureOut3, 0.1);
     neqsim.thermo.system.SystemInterface inverse = new neqsim.thermo.system.SystemSrkEos(pipe3.getOutletTemperature(),
         1.0);
     inverse.addComponent("ethane", 1.0);

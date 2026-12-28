@@ -111,8 +111,8 @@ The current implementation includes:
   solid-free restriction pressure for a water-free, choked short opening. It solves the ambient
   selected-solid TP equilibrium against upstream entropy, exports EOS phase/component fractions,
   closes stagnation energy and independently refuses another stable solid. Analytical evidence
-  spans 40--90 mol% CO2 methane/CO2 feeds and retains nearby discontinuous entropy/carrier roots as
-  empty `INVALID` results. It does not support water, solid at the restriction or particle physics
+  spans 40--90 mol% CO2 methane/CO2 feeds. Discontinuous entropy roots, for example in ethane/CO2,
+  are empty `INVALID` results. It does not support water, solid at the restriction or particle physics
   and remains `UNQUALIFIED`.
 - A separate ideal-gas Fanno model for quasi-steady, one-sided full-bore release through a
   constant-area pipe with explicit length and specified Darcy friction. The same immutable

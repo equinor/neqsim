@@ -1,5 +1,8 @@
 package neqsim.standards.gasquality;
 
+import java.util.Arrays;
+import java.util.List;
+import neqsim.standards.SpecificationLimit;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.system.SystemInterface;
@@ -261,6 +264,29 @@ public class Standard_ISO14687 extends neqsim.standards.Standard {
       return "mol%";
     }
     return "umol/mol";
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public List<SpecificationLimit> getSpecificationLimits() {
+    if ("A".equals(grade) || "B".equals(grade) || "C".equals(grade)) {
+      return Arrays.asList(new SpecificationLimit("hydrogen", h2Purity, "mol%", GRADE_A_PURITY_MIN, Double.NaN),
+          new SpecificationLimit("water", waterContent, "umol/mol", Double.NaN, GRADE_A_WATER_MAX),
+          new SpecificationLimit("totalHydrocarbons", totalHC, "umol/mol", Double.NaN, GRADE_A_HC_MAX),
+          new SpecificationLimit("oxygen", o2Content, "umol/mol", Double.NaN, GRADE_A_O2_MAX),
+          new SpecificationLimit("nitrogen", n2Content, "umol/mol", Double.NaN, GRADE_A_N2_MAX),
+          new SpecificationLimit("CO2", co2Content, "umol/mol", Double.NaN, GRADE_A_CO2_MAX),
+          new SpecificationLimit("CO", coContent, "umol/mol", Double.NaN, GRADE_A_CO_MAX),
+          new SpecificationLimit("totalSulfur", totalSulfur, "umol/mol", Double.NaN, GRADE_A_SULFUR_MAX),
+          new SpecificationLimit("totalNonHydrogen", totalNonH2, "umol/mol", Double.NaN, GRADE_A_TOTAL_MAX));
+    }
+    if ("D".equals(grade)) {
+      return Arrays.asList(new SpecificationLimit("hydrogen", h2Purity, "mol%", GRADE_D_PURITY_MIN, Double.NaN),
+          new SpecificationLimit("water", waterContent, "umol/mol", Double.NaN, GRADE_D_WATER_MAX),
+          new SpecificationLimit("totalHydrocarbons", totalHC, "umol/mol", Double.NaN, GRADE_D_HC_MAX),
+          new SpecificationLimit("oxygen", o2Content, "umol/mol", Double.NaN, GRADE_D_O2_MAX));
+    }
+    return Arrays.asList(new SpecificationLimit("hydrogen", h2Purity, "mol%", 98.0, Double.NaN));
   }
 
   /** {@inheritDoc} */

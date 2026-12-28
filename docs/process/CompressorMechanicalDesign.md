@@ -56,8 +56,9 @@ headPerStage = totalPolytropicHead / numberOfStages
 Impeller sizing tries this stage count and then additional equal-head stages up to
 `getMaxStagesPerCasing()` (default 10). It selects the first count satisfying all the
 preliminary impeller limits below while keeping the specified shaft speed and total
-head unchanged. If none is feasible, it retains the initial head-based candidate for
-diagnostics and reports infeasibility.
+head unchanged. For a fixed speed, an infeasible screen retains the initial
+head-based candidate for diagnostics. With an unspecified speed the search also
+varies the preliminary mechanical speed as described below.
 
 ### 2. Impeller Sizing
 
@@ -94,7 +95,7 @@ inlet flow, not standard flow. Every candidate satisfies both identities:
 $$U=\frac{\pi D N}{60}$$
 $$H_{\mathrm{stage}}=\frac{0.50 U^2}{1000}\quad[\mathrm{kJ/kg}]$$
 
-`N` is the specified shaft speed in rpm. The diameter must be 100–1500 mm, tip speed
+`N` is the fixed or selected shaft speed in rpm. The diameter must be 100–1500 mm, tip speed
 must be at most 350 m/s, head per stage at most 30 kJ/kg, and inlet flow coefficient
 0.01–0.15. These are the model's preliminary screening limits, not a vendor map or
 universal API 617 acceptance criteria. The work coefficient remains fixed at 0.50.
@@ -109,10 +110,31 @@ inlet flow or head produces unavailable impeller quantities (`NaN` in Java, `nul
 in JSON), not a default diameter. Changes to sizing inputs or manual stage/diameter
 overrides invalidate qualification; rerun the process and `calcDesign()`.
 
-For an efficiency-only calculation, the compressor can retain its initial speed
-of 3000 rpm. Verify the shaft speed against the driver and compressor data before
-using the skid weight. A failed screen logs the equipment name, speed and violated
-limits. The system keeps the calculated weight in its totals and exposes the
+#### Preliminary speed selection
+
+When an efficiency-only compressor has no assigned speed, active map, driver,
+controller or speed solve, the process retains its initial 3000 rpm. Mechanical
+sizing considers each stage count in ascending order. For each tip speed `U`,
+it intersects the diameter bounds with the interval from
+`sqrt(Q / (0.15 U))` to `sqrt(Q / (0.01 U))`, using inlet flow in m³/s.
+It converts the resulting diameter interval to rpm and intersects it with
+`getMinimumSpeed()` and `getMaximumSpeed()`. The geometric mean of the first
+feasible speed interval gives equal multiplicative margins to its endpoints.
+The shaft, mechanical losses and rotor screening use this candidate without
+changing the process speed. Calling `setSpeed(3000.0)` or the builder's
+`speed(3000.0)` explicitly keeps the speed fixed.
+
+Read `isImpellerSpeedSelected()` and `getImpellerSizingSpeedRPM()` for the
+selection and speed. `getTwoPoleGearRatio(50.0)` and `getTwoPoleGearRatio(60.0)`
+report compressor rpm divided by synchronous motor rpm (3000 or 3600).
+A ratio above one implies a speed increase. This preliminary comparison assumes
+two poles and zero slip. Motor, gearbox, map and rotor qualification remain separate.
+
+If no speed and stage count pass, automatic sizing leaves dimensions and weights
+unavailable and returns no ratio. Check `isGeometryAndWeightValid()` or the JSON
+field `geometryAndWeightValid` before using the results. For a failed fixed-speed
+screen, diagnostic numbers remain available for compatibility and the flag is
+false. The system keeps that diagnostic weight in its totals and exposes the
 warning through `SystemMechanicalDesign.getSizingWarnings()` and the summary reports.
 In JSON, check `sizingWarnings` on the mechanical design and
 `detailedEstimateResult.qualityFlags` on the cost estimate. A power-based purchase
@@ -368,6 +390,8 @@ The mechanical design integrates with `CompressorMechanicalLosses` for:
 - **Lube oil system sizing** - Based on heat removal requirements
 
 When `setDesign()` is called, the mechanical losses model is automatically initialized with the calculated shaft diameter.
+
+When the compressor has a mechanical losses model, `calcDesign()` updates it with the calculated shaft diameter and the operating point, and adds the loss to the shaft power before the driver margin. Without the model the driver power contains no mechanical loss.
 
 ## Executable Casing-Design Example
 

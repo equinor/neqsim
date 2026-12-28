@@ -85,6 +85,9 @@ public class LNGAgeingResult implements Serializable {
   /** Maximum density difference between layers (kg/m3). Zero if single layer. */
   private double maxLayerDensityDifference;
 
+  /** Gas released when layers mixed in this time step (kg). */
+  private double rolloverReleaseMass;
+
   /** Rollover risk flag. */
   private boolean rolloverRisk;
 
@@ -444,6 +447,24 @@ public class LNGAgeingResult implements Serializable {
    */
   public boolean isRolloverRisk() {
     return rolloverRisk;
+  }
+
+  /**
+   * Get the gas released when layers mixed in this time step.
+   *
+   * @return mass in kg, part of the boil-off of the step
+   */
+  public double getRolloverReleaseMass() {
+    return rolloverReleaseMass;
+  }
+
+  /**
+   * Set the gas released when layers mixed in this time step.
+   *
+   * @param mass mass in kg
+   */
+  public void setRolloverReleaseMass(double mass) {
+    this.rolloverReleaseMass = mass;
   }
 
   /**

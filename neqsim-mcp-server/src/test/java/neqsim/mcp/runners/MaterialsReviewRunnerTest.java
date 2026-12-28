@@ -41,4 +41,42 @@ class MaterialsReviewRunnerTest {
     assertEquals("error", json.get("status").getAsString());
     assertTrue(result.contains("MISSING_MATERIALS_DATA"));
   }
+
+  /**
+   * Verifies that an estimated pH reaches the warnings and the quality gate.
+   */
+  @Test
+  void testEstimatedPHGivesQualityGateWarning() {
+    JsonObject json = JsonParser.parseString(MaterialsReviewRunner.run(singleItem("\"pressure_bara\": 100.0")))
+        .getAsJsonObject();
+
+    assertEquals("success", json.get("status").getAsString());
+    assertEquals("warning", json.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertTrue(json.getAsJsonArray("warnings").get(0).getAsString().contains("No water pH was given"));
+  }
+
+  /**
+   * Verifies that a value that is not possible is refused with its name.
+   */
+  @Test
+  void testImpossibleValueIsRefused() {
+    String result = MaterialsReviewRunner.run(singleItem("\"pressure_bara\": -5.0"));
+    JsonObject json = JsonParser.parseString(result).getAsJsonObject();
+
+    assertEquals("error", json.get("status").getAsString());
+    JsonObject error = json.getAsJsonArray("errors").get(0).getAsJsonObject();
+    assertEquals("INPUT_ERROR", error.get("code").getAsString());
+    assertTrue(error.get("message").getAsString().contains("DEMO-1: pressure_bara = -5.0"));
+  }
+
+  /**
+   * Creates a wet carbon steel item without a pH.
+   *
+   * @param pressure pressure as a JSON member
+   * @return review input
+   */
+  private static String singleItem(String pressure) {
+    return "{\"materialsRegister\": [{\"tag\": \"DEMO-1\", \"existingMaterial\": \"Carbon Steel\", \"service\": {"
+        + "\"temperature_C\": 60.0, \"co2_mole_fraction\": 0.02, \"free_water\": true, " + pressure + "}}]}";
+  }
 }

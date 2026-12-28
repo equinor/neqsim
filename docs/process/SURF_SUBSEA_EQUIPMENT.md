@@ -260,7 +260,7 @@ Subsea pumps and compressors for boosting production.
 SubseaBooster mpPump = new SubseaBooster("MP Pump", inletStream);
 mpPump.setBoosterType(SubseaBooster.BoosterType.MULTIPHASE_PUMP);
 mpPump.setPumpType(SubseaBooster.PumpType.HELICO_AXIAL);
-mpPump.setDriveType(SubseaBooster.DriveType.ELECTRIC);
+mpPump.setDriveType(SubseaBooster.DriveType.PERMANENT_MAGNET);
 mpPump.setNumberOfStages(6);
 mpPump.setDesignInletPressure(50.0);
 mpPump.setDifferentialPressure(30.0);
@@ -281,19 +281,27 @@ compressor.setBoosterType(SubseaBooster.BoosterType.WET_GAS_COMPRESSOR);
 compressor.setCompressorType(SubseaBooster.CompressorType.CENTRIFUGAL);
 compressor.setPressureRatio(2.0);
 compressor.run();
+double shaftPower = compressor.getPower("MW");
 ```
+
+The outlet pressure follows the pressure setting given last: `setOutletPressure`, `setPressureRatio` or
+`setDifferentialPressure`. Outlet state and power are those of a NeqSim `Compressor` or `Pump`, see
+[Subsea Boosters](equipment/subsea_boosters).
 
 **Booster Types:**
 - `MULTIPHASE_PUMP` - Multiphase pump
+- `LIQUID_PUMP` - Single-phase liquid pump
 - `WET_GAS_COMPRESSOR` - Wet gas compressor
-- `SUBSEA_SEPARATOR_PUMP` - Separation system pump
-- `INJECTION_PUMP` - Water/gas injection pump
+- `DRY_GAS_COMPRESSOR` - Dry gas compressor after separation
+- `SEPARATOR_BOOSTER` - Combined separator and booster, calculated as a pump
 
 **Pump Types:**
 - `HELICO_AXIAL` - Helico-axial multiphase pump
 - `TWIN_SCREW` - Twin-screw positive displacement
+- `COUNTER_ROTATING_AXIAL` - Counter-rotating axial pump
 - `ESP` - Electrical submersible pump
-- `CENTRIFUGAL` - Centrifugal pump
+- `CENTRIFUGAL_SINGLE` - Single-stage centrifugal pump
+- `CENTRIFUGAL_MULTI` - Multi-stage centrifugal pump
 
 ## Mechanical Design
 

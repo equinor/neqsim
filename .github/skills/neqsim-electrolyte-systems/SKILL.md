@@ -1,7 +1,7 @@
 ---
 name: neqsim-electrolyte-systems
 description: "Electrolyte and brine chemistry guidance for NeqSim. USE WHEN: modeling produced water, scale prediction, CO2/H2S in aqueous systems, MEG/DEG injection, hydrate inhibitor dosing, or any system with ions, salts, or electrolytes. Covers SystemElectrolyteCPAstatoil setup, ion components, scale risk assessment, and brine handling patterns."
-last_verified: "2026-12-15"
+last_verified: "2026-12-28"
 ---
 
 # Electrolyte Systems Guide
@@ -60,12 +60,24 @@ components, `setMixingRule(10)`, `setMultiPhaseCheck(true)`; `setHydrateCheck(tr
 - NaCl activity and osmotic coefficients to 3 mol/kg: 2-5 % and 1-3 % at 273-423 K. Brine density: 0.1-0.4 %.
 - 10 wt% NaCl lowers methane solubility by 43-52 % (e-CPA: 19 %).
 
+Choose CPA-MM options by property before the flash. The 26 Dec 2026 comparison in
+`docs/thermo/electrolyte_cpa_mm.md` used the original screening unless stated otherwise.
+
+- For liquid heat capacity, `setUseCaloricWaterAlpha(true)` reduced mean absolute relative error from 15.52% to
+  2.77% on 90 KCl, CaCl2 and MgCl2 points at 5–25 °C. It changes phase equilibrium too. Avoid extrapolating
+  this result to cold brines or using it to qualify dissolved CO2.
+- For aqueous NaCl + MgCl2 density, `setIonSolventModel(PhaseElectrolyteCPAMM.IonSolventModel.HURON_VIDAL_DENSITY)`
+  reduced mean absolute relative error from 2.11% to 0.32% on 250 measurements. Keep the original parameters for
+  dilute divalent chloride activities. The explicit Huron-Vidal modes reject unsupported ions.
+- Keep mean-diameter screening by default. `setIonSpecificDebyeHuckel(true)` improved the osmotic coefficient
+  but increased mean ionic activity coefficient error from 1.93% to 3.64% on 13 NaCl points at 298.15 K.
+
 Phase-set fixes of 29 Nov 2026 that also affect e-CPA and Pitzer: e-CPA returned gas + aqueous instead of gas + oil +
 aqueous for some gas/oil/brine feeds (3.5 wt% NaCl or MEG brine at 40 °C), and `SystemPitzer` threw
 `Hybrid EOS-GE TPflash did not produce an acceptable state` for gas with ethane/propane and no oil. Both are fixed;
 after any brine flash compare the phase count with salt-free `SystemSrkCPAstatoil` on the same feed.
 
-Do not use it for sulfate, bromide, bicarbonate or other ions: one such ion switches the whole fluid to the
+Do not use it for sulfate, bromide, bicarbonate or other ions: one such ion in automatic mode switches the whole fluid to the
 short-range form (`getIonSolventModel()` returns `SHORT_RANGE`), its parameters are unchecked and the brine density
 drops by 1-3 %. For a reactive calculation, inspect `getReactiveEquilibriumQualification()` after
 `chemicalReactionInit()`: reaction ions change automatic model selection and the result remains unqualified.
@@ -75,6 +87,22 @@ concentration convention in the report. Reactive CPA-MM TP flashes now validate 
 the caller unchanged when material, charge, reaction or molecular-fugacity checks fail. Do not catch this rejection
 and report the original feed as an equilibrium result. Explicit `reactiveTPflash()` also requires reaction
 initialization before execution; it rejects automatic discovery on an uninitialized CPA-MM fluid.
+For e-CPA (Statoil), Furst and Pitzer, call `chemicalReactionInit()` before `reactiveTPflash()`: the declared constants
+then define equilibrium and undeclared species are conserved. Without it, formation data apply (Furst and e-CPA only) and
+every element-balanced reaction is allowed, including hydrocarbon reforming. Amine ions need declared reactions.
+`reactivePHflash()` and `reactivePSflash()` support reacting ions with Furst and e-CPA, not Pitzer. These flashes do not
+throw: read `isConverged()` and `getFailureReason()` from `ThermodynamicOperations.getOperation()`. For CPA feeds `reactiveTPflash()` is also much
+faster than `TPflash()` (CO2 brine 37 ms against 161 ms, Dec 2026). Limits: "Ion reference states and supported
+electrolyte models" in `docs/thermo/reactive_flash.md`.
+Ordinary `TPflash()` on these fluids now checks fugacities and element balance, and falls back to the same coupled solver.
+Treat a non-empty `getReactiveEndpointWarning()` of the `TPflash` operation as a failed flash.
+For the pH of a reactive carbonate brine with e-CPA, select `setUseMolalCarbonateChemistry(true)`. Default data give
+`getpH()` 4.84 instead of about 3.9 for CO2-saturated water at 25 C and 1 bara (measured 2026-12-24, see "Known
+standard-state offsets" in `docs/thermo/reaction_model_audit.md`). Do not use the default data for MDEA loading.
+CPA-MM has its own mole-fraction carbonate constants and a molal `getpH()`. For a CO2 and bicarbonate brine at 65 C it gives
+m(H3O+) 4.1e-6 mol/kg against 2.8e-6 with Pitzer (measured 2026-12-28); releases up to 4.0.0-alpha.2 have wrong constants there.
+`SystemPitzer.getpH()` is on the molal scale. In releases up to 3.32.0 it and `getpH("molality")` are about 1.74 too
+high; there, use `PhasePitzer.getPitzerPH()` or compute `-log10(gamma_m * m)` yourself.
 Choose e-CPA or Pitzer only with their own applicable observable-specific
 validation; do not transfer interaction parameters or reaction constants between these formalisms.
 MEG has no fitted interaction with the ions: MEG + NaCl hydrate temperatures agree with Pitzer within 0.4 K at
@@ -203,7 +231,8 @@ Before hand-rolling the flash, note these ready-made helpers (see the
 `neqsim-flow-assurance` skill for full patterns):
 
 - `ElectrolyteScaleCalculator` — activity-corrected SI for CaCO3, BaSO4, CaSO4,
-  SrSO4 from ion mg/L (Davies + Ksp(T)).
+  SrSO4 from ion mg/L. Davies in fresh water, Pitzer from an ionic strength of 0.5 mol/L (within 0.2 of PHREEQC at
+  150 g/L and 80 C).
 - `ScaleKinetics` — induction time and reaction-vs-transport growth regime on top
   of an SI (SI says *if*, kinetics says *how fast*).
 - `BrineMixingScaleEvaluator` — seawater/formation-water mixing sweep; finds the
@@ -466,7 +495,8 @@ to high pressure or multicomponent natural gas. Do not change default coefficien
 1. **Charge balance**: Total positive charges must equal total negative charges
 2. **Mixing rule is model-specific**: CPA requires numeric `10`; `SystemPitzer` uses `"classic"`
 3. **Ion names are case-sensitive**: `"Na+"` not `"na+"` or `"NA+"`
-4. **Multi-phase check**: Always enable for electrolyte systems (`setMultiPhaseCheck(true)`)
+4. **Multi-phase check**: Always enable for electrolyte systems (`setMultiPhaseCheck(true)`). Releases up to 3.32.0 can
+   lose all ions in the second flash of a gas-free brine; there, switch it off for such a brine and check the ion moles
 5. **Temperature limits**: Electrolyte models may have narrower valid T range than HC models
 6. **Convergence**: Electrolyte flashes can be slow — be patient or reduce component count. A slowdown of 10x or more
    that appears for one gas mixture only is usually a data error, not the solver: bisect by component, then print
@@ -475,6 +505,9 @@ to high pressure or multicomponent natural gas. Do not change default coefficien
    constants of 1e5 to 1e7; a natural gas with 3.5 wt% NaCl took 30-45 s per hydrate temperature instead of about 1 s
    and returned an unrefined phase split. `NonPolarGasDielectricTest` now bounds every correlation to 1-1000 at
    298.15 K. Some database rows still carry water's polynomial (relative permittivity 78.33 at 298.15 K).
+   TBP and plus fractions use an estimate from liquid density (about 2). Up to 3.32.0 they had zero permittivity, and
+   oil with cuts and brine could stop with `requires a finite positive dielectric constant`. If nearly all water
+   evaporates, confirm that an aqueous phase holds the ions before using the split.
    Check the [gas–NaCl parameter reference](../../../docs/thermo/ElectrolyteCPAModel.md#light-gases-in-nacl-brine)
    for the fitted gases, experimental concentration basis and high-pressure hydrogen limitation.
 7. **Missing counter-ions**: Always add both cation and anion (e.g., Na+ with Cl-)

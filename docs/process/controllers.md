@@ -371,6 +371,22 @@ With an explicit engineering unit, the controller uses measurement minus set poi
 `setReverseActing(true)` reverses the output response. Select the action from the actual process
 and actuator response.
 
+If the set point has no unit, the error is in percent of the transmitter range
+(`setMinimumValue`, `setMaximumValue`). Output limits, anti-windup and the first step are the same
+in both cases: an error that is already there at the start only gives the integral part.
+
+`autoTuneStepResponse(processGain, timeConstant, deadTime, tuneDerivative)` tunes from a step test
+and `autoTune(ultimateGain, ultimatePeriod, tuneDerivative)` from a test with sustained swings.
+
+- With `tuneDerivative` false, the PI values of Ziegler and Nichols are used: `0.9 T/(K L)` and
+  `L/0.3` from a step test, `0.45 Ku` and `Pu/1.2` from sustained swings.
+- The sign of the process gain sets the direction. A positive gain means that the measured value
+  rises with the output, and gives reverse acting. Give a negative gain when the measured value
+  falls, for example pressure upstream of a valve that opens. `autoTune` cannot know the direction.
+- `setStepResponseTuningMethod(StepResponseTuningMethod.SIMC)` gives a much calmer loop. For a gain
+  of 0.5, a time constant of 20 s and a dead time of 4 s, PI control has 2 % overshoot after a set
+  point step with `SIMC`, and 58 % with the default `CLASSIC`.
+
 The example initializes a valve at 50% opening, then performs one dynamic step with pressure
 above set point. The controller opens the valve to 51%. The imposed feed pressure stays fixed:
 this verifies wiring and action, while pressure regulation requires upstream inventory dynamics.
