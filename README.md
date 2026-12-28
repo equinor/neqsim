@@ -79,13 +79,12 @@ The [3.31.0 migration notes](docs/development/release-notes-3.31.0.md),
 [3.27.0 migration notes](docs/development/release-notes-3.27.0.md) and
 [3.26.0 migration notes](docs/development/release-notes-3.26.0.md) remain relevant
 when upgrading from an older version.
-Release publishing retains the Maven 3.9.16 wrapper qualified for 3.25.0: the
-Java 8 release profile still uses Sonatype publishing plugin 0.11.0, whose
-bundles included local metadata with Maven 3.10.0. The standard release profile
-uses plugin 0.12.0. Both profiles wait for Sonatype to report `PUBLISHED`;
+Both release profiles use Sonatype publishing plugin 0.12.0, which removes
+the local Maven repository metadata that caused plugin 0.11.0 bundles to fail
+with Maven 3.10. Both profiles wait for Sonatype to report `PUBLISHED`;
 a successful build alone does not establish publication.
 
-The program below is complete Java 8-compatible source. Run it with assertions enabled
+The program below is complete source for Java 17 or newer. Run it with assertions enabled
 (`java -ea ReadmeQuickstart`) so invalid results fail visibly.
 
 ```java
@@ -565,7 +564,7 @@ code .
 
 ```mermaid
 graph TB
-    subgraph core["NeqSim Core (Java 8+)"]
+    subgraph core["NeqSim Core (Java 17+)"]
         THERMO["Thermodynamics<br/>60+ EOS models"]
         PROCESS["Process Simulation<br/>33+ equipment types"]
         PVT["PVT Simulation"]
@@ -595,7 +594,7 @@ graph TB
 |---|---|---|
 | Quick property lookup via LLM | [MCP Server](neqsim-mcp-server/) + any LLM client | Java 21+ (or Docker) |
 | Python scripting / Jupyter notebooks | `pip install neqsim` | Python 3.9+, JVM |
-| Embed in a Java application | Maven dependency | Java 17+ (default) or Java 8+ (use the `-Java8` artifact) |
+| Embed in a Java application | Maven dependency | Java 17+ |
 | Full engineering study with reports | `@solve-task` agent in VS Code | VS Code + GitHub Copilot |
 | .NET / MATLAB integration | [Language bindings](#other-language-bindings) | See linked repos |
 
@@ -603,8 +602,7 @@ graph TB
 
 | Component | Java Version | Notes |
 |---|---|---|
-| **NeqSim core library** | 17+ (default) | Default `neqsim` artifact targets Java 17 bytecode |
-| **NeqSim core library (`-Java8`)** | 8+ | Java 8 compatible artifact built from `pomJava8.xml` |
+| **NeqSim core library** | 17+ | The published `neqsim` artifact targets Java 17 bytecode |
 | **MCP server** | 21+ | Quarkus-based; thin wrapper around core |
 | **Python users** | No Java coding | JVM bundled via jpype |
 | **Running prebuilt MCP jar** | 21+ | Download from [releases](https://github.com/equinor/neqsim/releases) |

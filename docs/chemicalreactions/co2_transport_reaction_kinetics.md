@@ -26,7 +26,7 @@ $$
 $$
 
 The diagnostics object does not call the qualification object. The caller must enforce
-qualification first, as the complete Java 8 helper below does.
+qualification first, as the complete Java 17 helper below does.
 
 ## Safe Java helper
 

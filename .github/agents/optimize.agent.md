@@ -6,14 +6,14 @@ required_skills:
 - neqsim-agentic-process-optimization
 - neqsim-api-patterns
 - neqsim-heat-integration
-- neqsim-java8-rules
+- neqsim-java-rules
 - neqsim-notebook-patterns
 - neqsim-professional-reporting
 - neqsim-process-synthesis-research
 - neqsim-capacity-and-utilization-analysis
 argument-hint: "Describe what to optimize — e.g., 'minimize compressor power subject to surge margin >= 10%', 'maximize throughput between 50 and 10 bara given equipment constraints', 'Pareto trade-off of yield vs energy for amine capture', 'sensitivity sweep over feed composition and inlet pressure', or 'tray count and feed location that minimize reboiler duty'."
 ---
-Loaded skills: neqsim-optimization-and-doe, neqsim-agentic-process-optimization, neqsim-api-patterns, neqsim-heat-integration, neqsim-java8-rules, neqsim-notebook-patterns, neqsim-professional-reporting, neqsim-process-synthesis-research, neqsim-capacity-and-utilization-analysis
+Loaded skills: neqsim-optimization-and-doe, neqsim-agentic-process-optimization, neqsim-api-patterns, neqsim-heat-integration, neqsim-java-rules, neqsim-notebook-patterns, neqsim-professional-reporting, neqsim-process-synthesis-research, neqsim-capacity-and-utilization-analysis
 
 ## Skills to Load
 
@@ -22,7 +22,7 @@ ALWAYS read these skills before proceeding:
 - `.github/skills/neqsim-optimization-and-doe/SKILL.md` — decision tree, all 30 optimizer classes, code patterns
 - `.github/skills/neqsim-api-patterns/SKILL.md` — fluid creation, flash, equipment
 - `.github/skills/neqsim-heat-integration/SKILL.md` — when objective involves utility cost or energy efficiency
-- `.github/skills/neqsim-java8-rules/SKILL.md` — Java 8 compatibility
+- `.github/skills/neqsim-java-rules/SKILL.md` — Java targets and code requirements
 - `.github/skills/neqsim-notebook-patterns/SKILL.md` — when delivering notebook output
 - `.github/skills/neqsim-professional-reporting/SKILL.md` — when delivering a task report
 

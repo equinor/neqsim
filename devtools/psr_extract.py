@@ -44,6 +44,7 @@ _CATEGORY_KEYWORDS = [
         "Absorber",
         "column",
     ),  # SimpleAbsorber extends Separator: without this the contactor would be drawn as a vessel
+    ("GasTurbineUnit", "gas_turbine"),
     ("Compressor", "compressor"),
     ("Expander", "expander"),
     ("Pump", "pump"),
@@ -201,11 +202,17 @@ def discover_topology(process):
             tags_seen[tag] = True
             ins = list(_try(unit, ["getInletStreams"]) or [])
             outs = list(_try(unit, ["getOutletStreams"]) or [])
+            if category == "gas_turbine" and hasattr(unit, "getExhaustStream"):
+                # Preserve the actual supply connection: unmatched fuel demand
+                # must remain visible as a mass imbalance, not a phantom feed.
+                ins.append(unit.getAirInletStream())
+                outs = [unit.getExhaustStream()]
             if not ins and not outs and "SimpleAbsorber" in chain:
                 ins, outs = _absorber_ports(unit)
             raw_units.append(
                 {
                     "tag": tag,
+                    "plant_tag": str(_try(unit, ["getTagName"]) or "").strip() or None,
                     "name": name,
                     "area": area_name,
                     "java_class": chain[0],
@@ -277,6 +284,13 @@ def discover_topology(process):
         if unit["category"] == "stream":
             continue
         rec = {k: v for k, v in unit.items() if not k.startswith("_")}
+        if unit["category"] == "gas_turbine":
+            consumers = _try(unit["_obj"], ["getDrivenCompressors"]) or []
+            keys = {reg.key(c) for c in consumers}
+            rec["driven_tags"] = [
+                u["tag"] for u in raw_units
+                if u["category"] == "compressor" and reg.key(u["_obj"]) in keys
+            ]
         rec["inlet_streams"] = [
             stream_number(reg.get(resolve(o)), width) for o in unit["_ins"]
         ]
@@ -713,6 +727,10 @@ def unit_results(unit_rec, stream_res):
     outs = [r for r in outs if r and r.get("available")]
     if category in ("heater", "cooler", "exchanger"):
         res["duty_kw"] = _watts_to_kw(_try(obj, ["getDuty"]))
+    if category == "exchanger":
+        # Empty text: possible temperatures. None: the unit or the NeqSim version has no such check.
+        reason = _try(obj, ["getInfeasibilityReason"])
+        res["infeasibility"] = None if reason is None else str(reason)
     if category == "column":
         # DistillationColumn: external heat is the reboiler plus the condenser duty (absorber-type columns have none)
         duties = []
@@ -748,6 +766,19 @@ def unit_results(unit_rec, stream_res):
         if p_in is not None and p_out is not None:
             res["dp_bar"] = p_in - p_out
     extras = res["extras"]
+    if category == "gas_turbine":
+        power = _watts_to_kw(_try(obj, ["getShaftPowerW"]))
+        res["power_kw"] = -power if power is not None else None
+        extras.update(
+            shaft_power_kw=power,
+            fuel_energy_kw=_watts_to_kw(_try(obj, ["getFuelEnergyRateW"])),
+            unrecovered_kw=_watts_to_kw(_try(obj, ["getUnrecoveredPowerW"])),
+            load_fraction=_clean(_try(obj, ["getLoadFraction"])),
+            thermal_efficiency=_clean(_try(obj, ["getThermalEfficiency"])),
+            ambient_k=_clean(_try(obj, ["getAmbientTemperatureK"])),
+        )
+        if len(ins) == 2:
+            res["duty_kw"] = _watts_to_kw(_try(obj, ["getCombustionDutyW"]))
     if category == "compressor":
         extras["isentropic_efficiency"] = _clean(_try(obj, ["getIsentropicEfficiency"]))
         extras["polytropic_efficiency"] = _clean(_try(obj, ["getPolytropicEfficiency"]))
@@ -767,7 +798,22 @@ def unit_results(unit_rec, stream_res):
     for key in list(extras):
         if extras[key] is None:
             del extras[key]
+    res["duty_issues"] = duty_issues(obj)
     return res
+
+
+def duty_issues(obj):
+    """Return (severity, message) for a unit outside its duty, None if the model has no check."""
+    try:
+        import jpype
+
+        validator = jpype.JClass("neqsim.process.util.report.ProcessValidator")
+        return [
+            (str(issue.severity.name()), str(issue.message))
+            for issue in validator.equipmentDutyIssues(obj)
+        ]
+    except Exception:
+        return None
 
 
 def unit_design(unit_rec):

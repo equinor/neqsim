@@ -39,7 +39,12 @@ The solver implements a reduced SQP method for smooth local optimization:
 3. **L1 merit function:** An exact penalty merit function combines the objective
    and constraint violations to determine step acceptance:
 
-   $$\phi(x) = f(x) + \sum_i \mu_i |c_i(x)| + \sum_j \mu_j \max(0, -h_j(x))$$
+   $$\phi(x) = f(x) + \mu \left( \sum_i |c_i(x)| + \sum_j \max(0, -h_j(x)) \right)$$
+
+   The penalty $\mu$ starts at 10. After each sub-problem it is raised to at least 1.5 times the
+   largest Lagrange multiplier. A multiplier is how much the objective changes per unit of a
+   constraint, so the penalty follows the unit of the objective. In NeqSim 3.32.0 and older the
+   penalty was always 10, and a problem with power in kW could return its start point.
 
 4. **Armijo backtracking:** The step length is reduced until sufficient decrease
    in the merit function is achieved.
@@ -50,6 +55,23 @@ The solver implements a reduced SQP method for smooth local optimization:
 Check `isConverged()` and replay the selected process state before using the result.
 The reported KKT error checks stationarity and primal feasibility; independently
 check constraint values and solution quality for the intended application.
+
+When the solver does not converge, it returns the best point it has seen. A point that meets the
+constraints is better than one that breaks them. Among points that break them, the one with the
+smallest violation is returned, and a warning is logged. `getMaxConstraintViolation()` gives the
+largest violation at the returned point.
+
+### Scaling
+
+The convergence tolerance is absolute, so the size of the objective still matters:
+
+- With very large values (for example power in W with a limit in Pa), rounding in the
+  finite-difference gradients can keep the KKT error above the tolerance. The point can then be right
+  while `isConverged()` is false.
+- With very small values (for example power in GW), the KKT error can be below the tolerance before
+  the optimum is reached.
+
+Choose units that give an objective of about 1 to 10,000, and constraints of about 1 to 1,000.
 
 ## Basic Usage
 
@@ -208,6 +230,7 @@ SQPoptimizer sqp = new SQPoptimizer();
 | `getOptimalValue()` | `double` | Objective value at optimum |
 | `getIterations()` | `int` | Number of SQP iterations |
 | `getKktError()` | `double` | Final KKT error measure |
+| `getMaxConstraintViolation()` | `double` | Largest amount by which the point breaks a constraint, in the unit of that constraint |
 
 ### Functional Interfaces
 

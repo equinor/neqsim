@@ -1,0 +1,108 @@
+{
+  "fluid": {
+    "model": "SRK",
+    "temperature": 308.15,
+    "pressure": 60,
+    "mixingRule": "classic",
+    "components": {
+      "methane": 0.94,
+      "ethane": 0.06
+    }
+  },
+  "process": [
+    {
+      "type": "Stream",
+      "name": "Hot",
+      "properties": {
+        "flowRate": [
+          1000,
+          "kg/hr"
+        ],
+        "temperature": [
+          100,
+          "C"
+        ],
+        "pressure": [
+          40,
+          "bara"
+        ]
+      }
+    },
+    {
+      "type": "Stream",
+      "name": "Cold A",
+      "properties": {
+        "flowRate": [
+          310,
+          "kg/hr"
+        ],
+        "temperature": [
+          20,
+          "C"
+        ],
+        "pressure": [
+          36,
+          "bara"
+        ]
+      }
+    },
+    {
+      "type": "Stream",
+      "name": "Cold B",
+      "properties": {
+        "flowRate": [
+          50,
+          "kg/hr"
+        ],
+        "temperature": [
+          0,
+          "C"
+        ],
+        "pressure": [
+          30,
+          "bara"
+        ]
+      }
+    },
+    {
+      "type": "MultiStreamHeatExchanger2",
+      "name": "E",
+      "inlets": [
+        "Hot",
+        "Cold A",
+        "Cold B"
+      ],
+      "properties": {
+        "temperatureApproach": 5.0,
+        "streamSpecs": [
+          {
+            "role": "hot"
+          },
+          {
+            "role": "cold"
+          },
+          {
+            "role": "cold",
+            "outletTemperatureC": 65.0
+          }
+        ]
+      }
+    },
+    {
+      "type": "Stream",
+      "name": "Product 0",
+      "inlet": "E.hx0"
+    },
+    {
+      "type": "Stream",
+      "name": "Product 1",
+      "inlet": "E.hx1"
+    },
+    {
+      "type": "Stream",
+      "name": "Product 2",
+      "inlet": "E.hx2"
+    }
+  ],
+  "autoRun": true
+}

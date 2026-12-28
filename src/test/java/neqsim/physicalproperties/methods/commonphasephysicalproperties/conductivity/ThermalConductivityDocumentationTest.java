@@ -82,7 +82,7 @@ public class ThermalConductivityDocumentationTest {
   }
 
   /**
-   * Compiles the published Java 8 source and returns a class loader for it.
+   * Compiles the published Java 17 source and returns a class loader for it.
    *
    * @param source exact published Java source
    * @return class loader containing the compiled example
@@ -98,10 +98,9 @@ public class ThermalConductivityDocumentationTest {
     String classpath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
     StringWriter diagnostics = new StringWriter();
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
-      Boolean successful = compiler
-          .getTask(diagnostics, manager, null, Arrays.asList("-source", "8", "-target", "8", "-proc:none", "-classpath",
-              classpath, "-d", classes.toString()), null, manager.getJavaFileObjects(javaFile.toFile()))
-          .call();
+      Boolean successful = compiler.getTask(diagnostics, manager, null,
+          Arrays.asList("--release", "17", "-proc:none", "-classpath", classpath, "-d", classes.toString()), null,
+          manager.getJavaFileObjects(javaFile.toFile())).call();
       assertTrue(successful, diagnostics.toString());
     }
     return new URLClassLoader(new URL[] {classes.toUri().toURL()}, getClass().getClassLoader());

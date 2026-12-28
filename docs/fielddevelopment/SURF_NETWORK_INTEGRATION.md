@@ -1027,6 +1027,16 @@ residual below 0.1 bar, the configured outer pressure/rate tolerances and conser
 network mass balance. This qualifies unit preservation and numerical hand-off between
 the existing well and network solvers for the synthetic fixture; it is not an independent
 correlation, fluid-PVT or field well-performance qualification.
+The mixed-VLP production regression puts one Hagedorn-Brown and one Beggs-Brill
+`WellSystem` behind unequal typed flowline branches, a canonical manifold and one
+shared riser. It solves 45 and 65 bara host boundaries from separated low/high
+well-node pressure guesses. Acceptance requires both cold starts to reach the same
+per-well pressure/rate operating point, every inner well solve to close, the two
+branch rates to equal the shared-riser rate, conservative network mass closure and
+lower production from each well at higher host backpressure. This is synthetic
+implementation regression evidence; it does not independently qualify either VLP
+correlation, the fluid PVT, branch hydraulics or a field design.
+
 Production `WellFlow` bindings reuse the selected IPR model in pressure-to-rate mode.
 Liquid `InflowPerformance` bindings additionally require
 `WellFlow.setProducedMassPerStockTankVolume(kgPerSm3)`: their solved stock-tank liquid
@@ -1555,7 +1565,8 @@ finest pair must differ by less than 0.1%. Differences must remain above 1e-10 s
 roundoff-level comparison cannot be presented as resolved refinement evidence.
 
 On baseline `f5487f2cb13295fb20d30024b8d63697df927997`, Linux OpenJDK 17.0.20 with
-`pomJava8.xml` produced these observations (not replacement hard-coded targets):
+The historical `pomJava8.xml` build produced these observations (not replacement
+hard-coded targets); Java 8 build support has since been retired:
 
 | Compared step counts | Maximum common-time relative difference | As percent |
 | --- | --- | --- |

@@ -12,6 +12,8 @@ import neqsim.thermo.system.SystemInterface;
 public class DewPointTemperatureFlash extends ConstantDutyTemperatureFlash {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+  /** Whether the answer for a mixture is checked with TP flashes. */
+  private final boolean checkPhases;
 
   /**
    * Constructor for dewPointTemperatureFlash.
@@ -19,13 +21,37 @@ public class DewPointTemperatureFlash extends ConstantDutyTemperatureFlash {
    * @param system a {@link neqsim.thermo.system.SystemInterface} object
    */
   public DewPointTemperatureFlash(SystemInterface system) {
+    this(system, true);
+  }
+
+  /**
+   * Constructor that can switch off the check of the answer with TP flashes.
+   *
+   * <p>
+   * Without the check the answer can be a point where the fluid is not stable, for example a bubble point of an oil
+   * that splits into two liquids. A phase envelope trace may start from such a point. Do not use it as a result.
+   * </p>
+   *
+   * @param system a {@link neqsim.thermo.system.SystemInterface} object
+   * @param checkPhases false to accept every solution with equal fugacities and two different phases
+   */
+  public DewPointTemperatureFlash(SystemInterface system, boolean checkPhases) {
     super(system);
+    this.checkPhases = checkPhases;
   }
 
   /** {@inheritDoc} */
   @Override
   public void run() {
-    run(true);
+    if (checkPhases && SaturationTemperatureVerifier.appliesTo(system)) {
+      SaturationTemperatureVerifier verifier = new SaturationTemperatureVerifier(system, false);
+      setSuperCritical(!verifier.solve(system, () -> {
+        run(false);
+        return !isSuperCritical();
+      }));
+    } else {
+      run(true);
+    }
   }
 
   /**
@@ -143,7 +169,8 @@ public class DewPointTemperatureFlash extends ConstantDutyTemperatureFlash {
       // }
     } while (((Math.abs(xtotal - 1.0) > 1e-10) || Math.abs(oldTemp - system.getTemperature()) / oldTemp > 1e-8)
         && (iterations < maxNumberOfIterations));
-    if (Math.abs(xtotal - 1.0) > 1e-5 || ktot < 1.0e-3 && system.getPhase(0).getNumberOfComponents() > 1) {
+    if (Math.abs(xtotal - 1.0) > 1e-5
+        || system.getPhase(0).getNumberOfComponents() > 1 && isTrivialSolution(system, ktot)) {
       setSuperCritical(true);
     }
     if (ktot < 1.0e-3 && system.getPhase(0).getNumberOfComponents() == 1) {

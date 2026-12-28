@@ -134,9 +134,26 @@ public class PhaseVegaEos extends PhaseEos {
     componentArray[compNumber] = new ComponentVegaEos(name, moles, molesInPhase, compNumber);
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * @throws UnsupportedOperationException if fixed-density evaluation is requested
+   */
+  @Override
+  public void setConstantPhaseVolume(boolean constantPhaseVolume) {
+    if (constantPhaseVolume) {
+      throw new UnsupportedOperationException("Vega EOS does not support fixed-volume phase initialization");
+    }
+    super.setConstantPhaseVolume(false);
+  }
+
   /** {@inheritDoc} */
   @Override
   public void init(double totalNumberOfMoles, int numberOfComponents, int initType, PhaseType pt, double beta) {
+    // Also reject old serialized phases that were marked constant-volume before this guard existed.
+    if (isConstantPhaseVolume()) {
+      throw new UnsupportedOperationException("Vega EOS does not support fixed-volume phase initialization");
+    }
     IPHASE = pt == PhaseType.LIQUID ? -1 : -2;
     super.init(totalNumberOfMoles, numberOfComponents, initType, pt, beta);
     // PhaseEos infers a phase label from its cubic volume; Vega must use the requested root.

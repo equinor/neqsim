@@ -36,7 +36,7 @@ be interpreted as a hydrogen-fuel rating.
 
 ## Complete Java example
 
-This assertion-enabled Java 8 program uses the same one-mole composition basis
+This assertion-enabled Java 17 program uses the same one-mole composition basis
 for every case at 200 bara absolute. The sensitivity cases replace two mole
 percentage points of methane with either carbon dioxide or nitrogen instead of
 adding material to an existing system. Run it with assertions enabled (`java -ea`).
@@ -110,7 +110,7 @@ public final class Iso15403Example {
 
 The assertions are executable documentation of the current implementation, not
 ISO acceptance limits. The repository regression compiles this exact fence for
-Java 8 and invokes it with assertions enabled.
+Java 17 and invokes it with assertions enabled.
 For these three normalized compositions, the current source correlation gives:
 
 | Case | MON | NM | Engineering interpretation |

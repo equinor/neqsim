@@ -1,7 +1,7 @@
 ---
 name: neqsim-process-modeling
 description: "Process modeling and flowsheet construction patterns for NeqSim. USE WHEN: building executable NeqSim process simulations, ProcessSystem flowsheets, or runnable process models with streams, separators, compressors, heat exchangers, valves, pumps, distillation columns, recycles, adjusters, topology checks, result extraction, and engineering validation - for example a multi-stage gas compression train with intercooling, an HP/LP separation train, or a gas treatment unit."
-last_verified: "2026-12-17"
+last_verified: "2026-12-26"
 ---
 
 # NeqSim Process Modeling Skill
@@ -44,10 +44,27 @@ specialists such as mechanical design, safety, plant data, and reporting.
    `makeRecycles()` or `setAutoRecycles(true)` for supported mixer/manifold loops.
    For coupled models, check the boolean from `runUntilConverged(n)` and retain
    residual/iteration evidence. A returned `run()` call is not convergence proof.
+   A passing `runProcess` quality gate or external mass balance cannot prove
+   internal recycle closure. Compare each calculated return with the tear guess
+   used in that iteration (component rates, temperature and pressure). Do not
+   compare two aliases of the updated stream. If evidence is unavailable, mark
+   closure unverified. For abrupt circulation changes, repeat from an independent
+   initialization and check equipment capacity before accepting the point.
+   Where supported, use `Recycle.setComponentTolerance(name, fraction)` for a
+   circulating trace species. Check `getComponentFlowResidual(name)` after
+   solving. An unavailable value leaves that comparison unverified. See
+   [recycle diagnostics](../../../docs/process/equipment/util/recycles.md).
 6. **Validate each accepted case**: external total/component balances, energy
    closure where heat/work matters, phase identity, feasible equipment limits,
    independent benchmark and repeat/nearby-point behavior. Missing evidence
    stays incomplete; never insert zero as a closure result.
+   For a solved steady process, use `ComponentFateReport.forProcess(process, componentName)`
+   to discover external streams and read component and phase rates independently.
+   Review its undeclared-port and unconnected-stream diagnostics; use `forBoundary`
+   when the boundary must be explicitly selected. Undefined zero-inlet percentages
+   remain null. This snapshot does not prove internal recycle convergence or add
+   passive salt transport. See the [component fate guide](../../../docs/process/component_fate_report.md)
+   and its executable `ComponentFateReportDocumentationTest`.
 7. **Deliver reusable outputs** with explicit units, inputs, version, assumptions,
    data gaps, failed cases and validation evidence. Store notebooks/scripts in
    the task folder; publish sanitized examples only when requested.
@@ -58,7 +75,22 @@ screening case may use labeled assumptions; an asset-specific verdict must
 identify missing decision-critical data. A thermodynamic operating-point model
 can answer duties without establishing installed capacity or safe operation.
 
+## Native aqueous tracer workflows
+
+For conservative salt or aqueous markers in a molecular-EOS process, check runtime
+availability of `Stream.setAqueousTracer` and follow the
+[native tracer guide](../../../docs/process/aqueous_tracer_transport.md).
+Use `AqueousTracerProcessSupport.requireSupported(process)` before the solve;
+never substitute an external feed-minus-products salt ledger for native transport.
+Check all actual outlet tracer and water-component amounts, dry/rewet behavior,
+and raw `Recycle.getAqueousTracerResidual` evidence. Preserve the explicit
+concentration/reference-volume basis. Unsupported equipment, electrolyte properties,
+density coupling and dynamic vessel tracer residence times remain unqualified.
+
 ## Modeling Choices
+
+Use `waterOut` for the three-phase separator water product. Repeated references
+share the same stream after JSON reload; use a splitter to allocate flow.
 
 | Situation | Recommended Pattern |
 |-----------|---------------------|
@@ -206,6 +238,13 @@ Both switches are re-applied by `run(UUID)`, `run_step(UUID)`,
 > fluid — `clone()` it; never share one fluid, phase or wrapper across threads.
 > Details: `docs/thermo/gerg2008_eoscg.md` ("Thread safety").
 
+## Unit Order Around a Recycle
+
+Add each unit after the units that feed it, and the `Recycle` last. In releases up to 3.32.0 a mixer added before its
+feed valves could give `solved() == true` with an open mass balance after a feed change (12.8 % in a small test case).
+Later versions confirm such loops with extra passes, at about twice the cost. For any version, check
+`products - feeds` before you use a recycle solution.
+
 ## Closing Feedback Loops Automatically (`makeRecycles`)
 
 Do **not** hand-write a tear stream (`Stream` clone + `Recycle`) per feedback
@@ -230,6 +269,9 @@ plant.setAutoRecycles(True)             # or let run()/runUntilConverged() do it
   (never pin `setAccelerationMethod(...)` — that sets `accelerationMethodExplicit` and
   disables the self-upgrade) plus an absolute flow tolerance at 1e-6 of the area's
   largest flow, so a near-zero leg converges on absolute change.
+- Condensate returns that flash off again in a hot separator converge slowly in the return
+  **flow**. Use `setAccelerationMethod(AccelerationMethod.WEGSTEIN)` with
+  `setFlowAcceleration(true)` there; Wegstein alone extrapolates only the composition.
 - Self-seeding (runs once when streams have no fluid) and idempotent — call order is
   not your problem, repeat calls insert nothing.
 - Only `Mixer` and `Manifold` inlets are tearable (`replaceStream(int, StreamInterface)`).
@@ -368,6 +410,9 @@ of percent.
 - `neqsim-input-validation` — pre-simulation physical bounds and component checks.
 - `neqsim-troubleshooting` — flash and process convergence recovery.
 - `neqsim-process-extraction` — JSON builder and route extraction from documents.
+  For `SimpleTEGAbsorber` and `SimpleAmineAbsorber`, list gas then lean solvent in `inlets`; use
+  `gasOut` and `liquidOut`. Column `condenserTemperature` and `reboilerTemperature`
+  accept kelvin or a value/unit pair such as `[200, "C"]`.
 - `neqsim-notebook-patterns` — executable notebook structure and devtools setup.
 - `neqsim-process-safety` — barrier, HAZOP, LOPA and SIL framing for the safety
   step above.
@@ -380,7 +425,10 @@ of percent.
 
 After `ProcessSystem.runUntilConverged(n)`, inspect `getRunStatus().isConverged()`
 and `getOpenRecycles()`. `RunStatus.isSuccess()` means execution did not fail;
-it does not prove numerical convergence. The status also names open loops,
+it does not prove numerical convergence. Check `isMassBalanceClosed()` too:
+`getMassImbalances()` names units that lose or create mass although the run
+succeeded. `getLastRunDiagnostics().getTearStreams()` gives the residual history
+and the limiting variable of each recycle. The status also names open loops,
 reports their count, the full-process pass count and a termination reason.
 Never accept repeated mass-balance values as a convergence criterion while loops
 remain open. Separator constraints expose `getRawValue()`, `getDesignLimit()`,
@@ -394,6 +442,8 @@ installed ejector at a new year / motive pressure / gas MW use the **fixed-geome
 `autoSizeFixedGeometry(designSuctionFlow, 0.10)` to size it once, then `run()`; flows are results (`getOperatingPoint()`, `getOperatingWindowReport()`, `isInBreakdown()`,
 `getBreakdownMargin()`, `generateFixedGeometryCurve`). Pitfalls: stream flow rates are ignored in this mode (use `setLimitEntrainmentToSuctionSupply(true)` to cap by supply),
 only the vapour phase is used, the regimes are CRITICAL / SUBCRITICAL (entrainment falling) / BREAKDOWN (ER = 0), and a subcritical result is not a capacity guarantee.
+In process JSON: `{"type": "Ejector", "inlets": [motive, suction], "properties": {"dischargePressure": 14.0}}`. In the design-point model, always check
+`isInBreakdown()`: the outlet gets the asked pressure also when the motive gas can not give it (`runProcess` then fails with `EJECTOR_BREAKDOWN`).
 See `docs/process/equipment/ejectors.md`. Practical rules learned on an ejector off-design study:
 
 - **Outlet stream:** `run()` used to replace `mixedStream` (jneqsim 3.18: every run); wire downstream equipment to a `Mixer` outlet (adiabatic energy balance = the

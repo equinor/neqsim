@@ -33,7 +33,7 @@ with the input data.
 
 ## Executable late-life screen
 
-Compile and run this complete Java 8 program with assertions enabled, for example
+Compile and run this complete Java 17 program with assertions enabled, for example
 `java -ea LateLifeScreeningExample`.
 
 ```java

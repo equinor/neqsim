@@ -590,7 +590,14 @@ for the single-phase labelling convention.
 **Other Newton steps.** The ordinary iteration retains its fixed-weight trial
 comparison and endpoint recovery. When all eight trials fail, it can take
 a step of 1/256 unless that step exceeds the feasible interval of a component
-or of the phase fraction. A discarded step triggers successive substitution.
+or of the phase fraction. The step is also discarded when it crosses a component's amount bound while
+the phase fraction stays between zero and one. Clipping that mole fraction
+would break the material balance, and the next step could look converged.
+This additional guard does not reject a step simply for retaining an existing
+bound violation: restoring an already infeasible iterate cannot repair it and
+can repeat the same substitution step, as observed in electrolyte CPA. Existing
+recovery remains responsible for these iterates. A discarded step triggers
+successive substitution.
 
 **Fresh-state stability recovery.** A fresh TP flash runs composition-perturbation
 tangent-plane trials when all of the following hold: pressure is below 50 bar; at least four active
@@ -1747,6 +1754,9 @@ resets the clone to a fresh two-phase GAS/liquid estimate, calls `init(0)` and `
 `TPmultiflash`. The snapshot retains both logical phase roles and their physical phase-array slots. A thread-local guard
 and a per-operation one-shot flag prevent reciprocal recursion.
 
+The recovered vapour can occupy a storage slot that still carries a liquid label. When the trial has gained a phase but
+holds no GAS phase, its phases are therefore ordered by density and initialized again before the checks below.
+
 The trial replaces the retained endpoint only if it preserves every original phase role, adds GAS, stays within the
 configured phase-count limit, and lowers extensive Gibbs energy. An exception, missing phase, non-improving Gibbs
 energy, or rejected trial leaves the snapshot in place; beta, phase compositions, K-values, and initialized properties
@@ -2082,7 +2092,9 @@ Commercial process simulators do not publish all implementation details, but pub
 - Multiphase stability cleanup merges two same-type liquid phases when their maximum component-composition difference
   is below `1e-6` and they are either a supported CPA duplicate or the two hydrocarbon roots beside an aqueous phase in
   a neutral cubic-EOS three-phase trial. Their phase fractions are added before the redundant phase is removed, so the
-  resulting two-phase endpoint retains material balance. Compositionally distinct gas/oil/aqueous equilibria remain
+  resulting two-phase endpoint retains material balance. The earlier density check applies the same composition
+  criterion to duplicate oil roots beside neutral water, even when no vapour remains. Otherwise it could discard
+  the larger oil inventory before the composition check. Compositionally distinct gas/oil/aqueous equilibria remain
   three phase.
 - A water-rich ordinary two-phase endpoint that fails the strict equilibrium gate can retain useful phase-composition
   information even when its cold multiphase candidate collapses to one phase. After that cold candidate is rejected,

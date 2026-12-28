@@ -10,6 +10,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrEos;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * Tests for DryGasSealAnalyzer class.
@@ -264,6 +265,49 @@ class DryGasSealAnalyzerTest {
     } catch (IllegalStateException ex) {
       assertTrue(ex.getMessage().contains("Seal gas not set"));
     }
+  }
+
+  /**
+   * The reported Joule-Thomson coefficients must be in K/bar: they must match the temperature change of small
+   * isenthalpic steps, at the inlet and along the part of the path with one phase.
+   */
+  @Test
+  void testJouleThomsonCoefficientsMatchIsenthalpicSteps() {
+    analyzer.runFullAnalysis();
+    @SuppressWarnings("unchecked")
+    Map<String, Object> expansion = (Map<String, Object>) analyzer.getResults().get("isenthalpic_expansion");
+    double inletPressure = (Double) expansion.get("inlet_pressure_bara");
+    double inletTemperature = (Double) expansion.get("inlet_temperature_C");
+
+    SystemInterface gas = sealGas.clone();
+    gas.setTemperature(inletTemperature, "C");
+    gas.setPressure(inletPressure, "bara");
+    ThermodynamicOperations operations = new ThermodynamicOperations(gas);
+    operations.TPflash();
+    gas.init(2);
+    double enthalpy = gas.getEnthalpy("J/mol");
+    gas.setPressure(inletPressure - 1.0, "bara");
+    operations.PHflash(enthalpy, "J/mol");
+    double coolingPerBar = inletTemperature - gas.getTemperature("C");
+    assertEquals(coolingPerBar, (Double) expansion.get("inlet_JT_coefficient_K_per_bar"), 0.02 * coolingPerBar);
+    assertNotNull(expansion.get("jt_coefficient_basis"));
+
+    @SuppressWarnings("unchecked")
+    List<Map<String, Object>> path = (List<Map<String, Object>>) expansion.get("expansion_path");
+    int checkedPoints = 0;
+    for (int i = 1; i < path.size() - 1; i++) {
+      if ((Integer) path.get(i + 1).get("number_of_phases") > 1) {
+        break;
+      }
+      double temperatureStep = (Double) path.get(i - 1).get("temperature_C")
+          - (Double) path.get(i + 1).get("temperature_C");
+      double pressureStep = (Double) path.get(i - 1).get("pressure_bara")
+          - (Double) path.get(i + 1).get("pressure_bara");
+      double slope = temperatureStep / pressureStep;
+      assertEquals(slope, (Double) path.get(i).get("jt_coefficient_K_per_bar"), 0.01 * slope);
+      checkedPoints++;
+    }
+    assertTrue(checkedPoints > 20, "Most of the path from 422 bara has one phase");
   }
 
   /**

@@ -111,8 +111,8 @@ The current implementation includes:
   solid-free restriction pressure for a water-free, choked short opening. It solves the ambient
   selected-solid TP equilibrium against upstream entropy, exports EOS phase/component fractions,
   closes stagnation energy and independently refuses another stable solid. Analytical evidence
-  spans 40--90 mol% CO2 methane/CO2 feeds and retains nearby discontinuous entropy/carrier roots as
-  empty `INVALID` results. It does not support water, solid at the restriction or particle physics
+  spans 40--90 mol% CO2 methane/CO2 feeds. Discontinuous entropy roots, for example in ethane/CO2,
+  are empty `INVALID` results. It does not support water, solid at the restriction or particle physics
   and remains `UNQUALIFIED`.
 - A separate ideal-gas Fanno model for quasi-steady, one-sided full-bore release through a
   constant-area pipe with explicit length and specified Darcy friction. The same immutable
@@ -212,7 +212,8 @@ The current implementation includes:
   current built-in models still have no accountable qualification decisions.
   The [decision verifier](release-flow-models.md#accountable-qualification-decisions) can
   cross-check an imported scope and its selected evidence against a trusted model manifest.
-  The synthetic decision fixtures exercise the contract, not independent review.
+  Writer and reader use the same UTC years (0001–9999). Synthetic boundary and leap-day
+  fixtures exercise Java/Python interoperability, not independent review.
 - The ideal-gas Fanno model retains an independently published NASA GFSSP nitrogen benchmark
   (NTRS 20070036728) with exact SI inputs, a 1% mass-flux error bound, choked-exit assertion and a
   machine-readable comparison receipt. This is analytical evidence for one ideal-gas case, not
@@ -268,5 +269,3 @@ Do not close #3860 merely because initial PRs merged or focused CI passes.
 The [NRC](../../rfcs/3860-source-term-platform) retains design intent; current guidance is in
 [physics](release-flow-models), [contract](source-term-contract),
 [live sessions](live-source-term-sessions) and [uncertainty](source-term-uncertainty).
-
-

@@ -176,40 +176,119 @@ public final class GasPseudoCriticalProperties {
   private static final double TC_N2 = 227.16;
   /** N2 critical pressure (psia). */
   private static final double PC_N2 = 493.1;
+  /** H2S specific gravity, molar mass 34.08 over 28.96 g/mol (air = 1.0). */
+  private static final double GRAVITY_H2S = 1.1768;
+  /** CO2 specific gravity, molar mass 44.01 over 28.96 g/mol (air = 1.0). */
+  private static final double GRAVITY_CO2 = 1.5197;
+  /** N2 specific gravity, molar mass 28.01 over 28.96 g/mol (air = 1.0). */
+  private static final double GRAVITY_N2 = 0.9672;
 
   /**
    * Compute J and K Stewart-Burkhardt-Voo parameters using Piper-McCain-Corredor regression coefficients. All internal
    * calculations in Rankine/psia.
+   *
+   * <p>
+   * J stands for Tpc/Ppc and K for Tpc/sqrt(Ppc). Each acid gas and nitrogen adds its mole fraction times its own Tc/Pc
+   * (in J) or Tc/sqrt(Pc) (in K). The gravity terms use the gravity of the whole gas, not of the hydrocarbon part.
    *
    * @param gammaG Total gas specific gravity (air = 1.0)
    * @param yH2S Mole fraction of H2S
    * @param yCO2 Mole fraction of CO2
    * @param yN2 Mole fraction of N2
    * @return double array [J, K]
+   * @throws IllegalArgumentException if the gravity is not positive or the mole fractions are not possible
    */
   private static double[] piperJK(double gammaG, double yH2S, double yCO2, double yN2) {
-    double yHC = 1.0 - yH2S - yCO2 - yN2;
-    if (yHC <= 0.0) {
-      yHC = 1.0;
+    if (!Double.isFinite(gammaG) || gammaG <= 0.0) {
+      throw new IllegalArgumentException("Gas specific gravity must be finite and positive, got " + gammaG);
     }
-    double gammaGHC = (gammaG - 0.9672 * yN2 - 1.1765 * yCO2 - 1.5196 * yH2S) / yHC;
-    if (gammaGHC < 0.55) {
-      gammaGHC = 0.55;
-    }
+    validateNonHydrocarbonFractions(yH2S, yCO2, yN2);
 
-    double fH2SJ = yH2S * (TC_H2S / PC_H2S);
-    double fCO2J = yCO2 * (TC_CO2 / PC_CO2);
-    double fN2J = yN2 * (TC_N2 / PC_N2);
-    double j = 0.11582 - 0.45820 * fH2SJ - 0.90348 * fCO2J - 0.66026 * fN2J + 0.70729 * gammaGHC
-        - 0.099397 * gammaGHC * gammaGHC;
-
-    double fH2SK = yH2S * Math.sqrt(TC_H2S / PC_H2S);
-    double fCO2K = yCO2 * Math.sqrt(TC_CO2 / PC_CO2);
-    double fN2K = yN2 * Math.sqrt(TC_N2 / PC_N2);
-    double k = 3.8216 - 0.06534 * fH2SK - 0.42113 * fCO2K - 0.91249 * fN2K + 17.438 * gammaGHC
-        - 3.2191 * gammaGHC * gammaGHC;
+    double j = 0.11582 - 0.45820 * yH2S * (TC_H2S / PC_H2S) - 0.90348 * yCO2 * (TC_CO2 / PC_CO2)
+        - 0.66026 * yN2 * (TC_N2 / PC_N2) + 0.70729 * gammaG - 0.099397 * gammaG * gammaG;
+    double k = 3.8216 - 0.06534 * yH2S * (TC_H2S / Math.sqrt(PC_H2S)) - 0.42113 * yCO2 * (TC_CO2 / Math.sqrt(PC_CO2))
+        - 0.91249 * yN2 * (TC_N2 / Math.sqrt(PC_N2)) + 17.438 * gammaG - 3.2191 * gammaG * gammaG;
 
     return new double[] {j, k};
+  }
+
+  /**
+   * Check that the mole fractions of H2S, CO2 and N2 are possible.
+   *
+   * @param yH2S Mole fraction of H2S
+   * @param yCO2 Mole fraction of CO2
+   * @param yN2 Mole fraction of N2
+   * @throws IllegalArgumentException if a fraction is negative or not finite, or if the sum is above one
+   */
+  private static void validateNonHydrocarbonFractions(double yH2S, double yCO2, double yN2) {
+    double sum = yH2S + yCO2 + yN2;
+    boolean possible = yH2S >= 0.0 && yCO2 >= 0.0 && yN2 >= 0.0 && sum <= 1.0 + 1.0e-9;
+    if (!possible) {
+      throw new IllegalArgumentException("Mole fractions must be zero or higher with a sum of at most 1, got H2S "
+          + yH2S + ", CO2 " + yCO2 + " and N2 " + yN2);
+    }
+  }
+
+  // ==================== SUTTON WITH NON-HYDROCARBONS ====================
+
+  /**
+   * Pseudocritical properties of a sour gas from Sutton, mole fraction mixing and Wichert-Aziz.
+   *
+   * <p>
+   * The Sutton correlation is made for hydrocarbon gas. If it gets the gravity of the whole gas, heavy H2S and CO2 look
+   * like heavy hydrocarbons. The steps are therefore:
+   * <ol>
+   * <li>Find the gravity of the hydrocarbon part: subtract H2S, CO2 and N2 from the gravity of the whole gas.</li>
+   * <li>Use Sutton for the hydrocarbon part only.</li>
+   * <li>Mix in the critical properties of H2S, CO2 and N2 by mole fraction (Kay).</li>
+   * <li>Correct the mixture for H2S and CO2 with Wichert-Aziz.</li>
+   * </ol>
+   *
+   * @param gammaG Specific gravity of the whole gas (air = 1.0)
+   * @param yH2S Mole fraction of H2S [0, 1]
+   * @param yCO2 Mole fraction of CO2 [0, 1]
+   * @param yN2 Mole fraction of N2 [0, 1]
+   * @return double array: [corrected Tpc (Kelvin), corrected Ppc (bara)]
+   * @throws IllegalArgumentException if the mole fractions are not possible, or if the gravity does not fit them: the
+   * hydrocarbon part must be between methane (0.55) and 1.68
+   */
+  public static double[] pseudoCriticalPropertiesSourGas(double gammaG, double yH2S, double yCO2, double yN2) {
+    validateNonHydrocarbonFractions(yH2S, yCO2, yN2);
+    double tpcK = (yH2S * TC_H2S + yCO2 * TC_CO2 + yN2 * TC_N2) * R_TO_K;
+    double ppcBara = (yH2S * PC_H2S + yCO2 * PC_CO2 + yN2 * PC_N2) / PSIA_PER_BARA;
+
+    double yHydrocarbon = 1.0 - yH2S - yCO2 - yN2;
+    if (yHydrocarbon > 1.0e-9) {
+      double gammaHydrocarbon = hydrocarbonGravity(gammaG, yH2S, yCO2, yN2, yHydrocarbon);
+      tpcK += yHydrocarbon * pseudoCriticalTemperatureSutton(gammaHydrocarbon);
+      ppcBara += yHydrocarbon * pseudoCriticalPressureSutton(gammaHydrocarbon);
+    }
+    return wichertAzizCorrection(tpcK, ppcBara, yH2S, yCO2);
+  }
+
+  /**
+   * Gravity of the hydrocarbon part of a gas, for use in the Sutton correlation.
+   *
+   * <p>
+   * Pure methane has a gravity of 0.554, just below the lower limit of Sutton (0.57). Values from 0.54, which leaves
+   * room for rounded input, up to 0.57 are therefore set to 0.57. This changes Tpc and Ppc by about 2 % at most.
+   *
+   * @param gammaG Specific gravity of the whole gas
+   * @param yH2S Mole fraction of H2S
+   * @param yCO2 Mole fraction of CO2
+   * @param yN2 Mole fraction of N2
+   * @param yHydrocarbon Mole fraction of hydrocarbons, above zero
+   * @return Specific gravity of the hydrocarbon part, at least 0.57
+   * @throws IllegalArgumentException if the hydrocarbon part would be lighter than methane
+   */
+  private static double hydrocarbonGravity(double gammaG, double yH2S, double yCO2, double yN2, double yHydrocarbon) {
+    double gammaHydrocarbon = (gammaG - GRAVITY_H2S * yH2S - GRAVITY_CO2 * yCO2 - GRAVITY_N2 * yN2) / yHydrocarbon;
+    if (!(gammaHydrocarbon >= 0.54)) {
+      throw new IllegalArgumentException(
+          "Gas specific gravity " + gammaG + " does not fit H2S " + yH2S + ", CO2 " + yCO2 + " and N2 " + yN2
+              + ": the hydrocarbon part would have gravity " + gammaHydrocarbon + ", lighter than methane (0.554)");
+    }
+    return Math.max(gammaHydrocarbon, 0.57);
   }
 
   // ==================== WICHERT-AZIZ CORRECTION (1972) ====================

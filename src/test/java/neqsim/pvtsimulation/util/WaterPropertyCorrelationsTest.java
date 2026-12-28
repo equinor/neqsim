@@ -1,6 +1,7 @@
 package neqsim.pvtsimulation.util;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -147,5 +148,99 @@ class WaterPropertyCorrelationsTest {
 
     assertEquals(TEMP_K, summary.get("temperature_K"), 1e-6);
     assertEquals(PRESS_BARA, summary.get("pressure_bara"), 1e-6);
+  }
+
+  // ========== COMPARISON WITH REFERENCE DATA ==========
+
+  @Test
+  void testPureWaterAgreesWithIapws() {
+    // Temperature (K), pressure (bara), then IAPWS-95 from CoolProp 8.1.0: volume relative to water at 60 F and 1 atm,
+    // and
+    // compressibility (1/bara)
+    double[][] states = {{333.15, 100.0, 1.0117, 4.33e-5}, {366.15, 345.0, 1.0210, 4.31e-5},
+        {423.15, 500.0, 1.0597, 5.05e-5}};
+    for (double[] state : states) {
+      assertEquals(state[2], WaterPropertyCorrelations.waterFVFOsif(state[0], state[1], 0.0), 0.01 * state[2]);
+      assertEquals(state[3], WaterPropertyCorrelations.waterCompressibilityMcCain(state[0], state[1], 0.0),
+          0.09 * state[3]);
+    }
+  }
+
+  @Test
+  void testDeadWaterViscosityAgreesWithIapwsFromColdToHot() {
+    // Temperature (C) and IAPWS viscosity (cP) close to the lowest pressure where the water is liquid
+    double[][] states = {{5.0, 1.518}, {20.0, 1.002}, {37.0, 0.691}, {60.0, 0.466}, {93.0, 0.304}, {150.0, 0.183},
+        {200.0, 0.135}};
+    for (double[] state : states) {
+      assertEquals(state[1], WaterPropertyCorrelations.deadWaterViscosityMcCain(state[0] + 273.15, 0.0),
+          0.10 * state[1]);
+    }
+  }
+
+  @Test
+  void testDeadWaterViscosityIsContinuousAtLowerCorrelationLimit() {
+    double limitK = (100.0 + 459.67) * 5.0 / 9.0;
+    for (double salinity : new double[] {0.0, 100000.0}) {
+      double below = WaterPropertyCorrelations.deadWaterViscosityMcCain(limitK - 1.0e-6, salinity);
+      double above = WaterPropertyCorrelations.deadWaterViscosityMcCain(limitK + 1.0e-6, salinity);
+      assertEquals(above, below, 1.0e-6);
+    }
+  }
+
+  @Test
+  void testSurfaceTensionAgreesWithIapwsAtLowPressure() {
+    assertEquals(70.2, WaterPropertyCorrelations.waterGasSurfaceTension(310.15, 1.01325), 0.7);
+    assertEquals(60.3, WaterPropertyCorrelations.waterGasSurfaceTension(366.15, 1.01325), 0.7);
+    double lowPressure = WaterPropertyCorrelations.waterGasSurfaceTension(366.15, 20.0);
+    double highPressure = WaterPropertyCorrelations.waterGasSurfaceTension(366.15, 300.0);
+    assertTrue(highPressure < lowPressure, "Surface tension should decrease with pressure");
+    assertEquals(1.0, WaterPropertyCorrelations.waterGasSurfaceTension(420.0, 5000.0), 1.0e-12);
+  }
+
+  @Test
+  void testSolutionGasWaterRatioWithPressureTermAndSalt() {
+    assertEquals(7.9, WaterPropertyCorrelations.solutionGasWaterRatioCulberson(423.15, 600.0, 0.0), 0.05);
+    assertEquals(0.51, WaterPropertyCorrelations.solutionGasWaterRatioCulberson(333.15, 100.0, 250000.0), 0.01);
+  }
+
+  @Test
+  void testSaltLowersGasContentAndCompressibility() {
+    for (double temperature = 280.0; temperature <= 440.0; temperature += 20.0) {
+      for (double pressure = 1.0; pressure <= 701.0; pressure += 50.0) {
+        double previousGas = Double.POSITIVE_INFINITY;
+        double previousCompressibility = Double.POSITIVE_INFINITY;
+        for (double salinity = 0.0; salinity <= 250000.0; salinity += 50000.0) {
+          double gas = WaterPropertyCorrelations.solutionGasWaterRatioCulberson(temperature, pressure, salinity);
+          double compressibility = WaterPropertyCorrelations.waterCompressibilityMcCain(temperature, pressure,
+              salinity);
+          String state = temperature + " K, " + pressure + " bara, " + salinity + " ppm";
+          assertTrue(gas >= 0.0 && gas < previousGas, "Gas content at " + state + ": " + gas);
+          assertTrue(compressibility > 0.0 && compressibility < previousCompressibility,
+              "Compressibility at " + state + ": " + compressibility);
+          previousGas = gas;
+          previousCompressibility = compressibility;
+        }
+      }
+    }
+  }
+
+  @Test
+  void testSummaryUsesSalinityForDensity() {
+    Map<String, Double> summary = WaterPropertyCorrelations.waterPropertiesSummary(TEMP_K, PRESS_BARA, 100000.0);
+    assertEquals(WaterPropertyCorrelations.brineDensityBatzleWang(TEMP_K, PRESS_BARA, 0.10),
+        summary.get("rhoW_kgPerM3"), 1.0e-9);
+  }
+
+  @Test
+  void testInvalidInputIsRejected() {
+    assertThrows(IllegalArgumentException.class,
+        () -> WaterPropertyCorrelations.waterFVFOsif(Double.NaN, PRESS_BARA, 0.0));
+    assertThrows(IllegalArgumentException.class,
+        () -> WaterPropertyCorrelations.waterCompressibilityMcCain(TEMP_K, -1.0, 0.0));
+    assertThrows(IllegalArgumentException.class,
+        () -> WaterPropertyCorrelations.solutionGasWaterRatioCulberson(TEMP_K, PRESS_BARA, -1.0));
+    assertThrows(IllegalArgumentException.class,
+        () -> WaterPropertyCorrelations.waterGasSurfaceTension(0.0, PRESS_BARA));
+    assertThrows(IllegalArgumentException.class, () -> WaterPropertyCorrelations.deadWaterViscosityMcCain(250.0, 0.0));
   }
 }

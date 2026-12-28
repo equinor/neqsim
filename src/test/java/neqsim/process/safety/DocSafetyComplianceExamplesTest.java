@@ -178,6 +178,11 @@ public class DocSafetyComplianceExamplesTest {
     assertTrue(MahCatalogue.threatsFor(MahType.TOPSIDE_HYDROCARBON_RELEASE).size() > 0);
     assertTrue(MahCatalogue.consequencesFor(MahType.TOPSIDE_HYDROCARBON_RELEASE).size() > 0);
     assertTrue(MahCatalogue.barriersFor(MahType.TOPSIDE_HYDROCARBON_RELEASE).size() > 0);
+    assertTrue(MahCatalogue.mitigationBarriersFor(MahType.TOPSIDE_HYDROCARBON_RELEASE).size() > 0);
+
+    bowtie.calculateRisk();
+    assertTrue(Double.isNaN(bowtie.getMitigatedFrequency()));
+    assertTrue(bowtie.getCalculationNotes().size() > 0);
   }
 
   /** Example: Energy Institute AVIFF flow-induced-vibration screening. */

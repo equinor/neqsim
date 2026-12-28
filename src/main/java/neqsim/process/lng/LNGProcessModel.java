@@ -135,14 +135,18 @@ public final class LNGProcessModel implements Serializable {
 
     double mita = Double.POSITIVE_INFINITY;
     double exchangerExergyDestructionKW = 0.0;
+    boolean exchangerExergyBalanceValid = true;
     for (LNGHeatExchanger exchanger : cryogenicHeatExchangers) {
       double candidate = exchanger.getMITA();
       // An unreported exchanger approach prevents verification of the train minimum.
       mita = Double.isFinite(candidate) ? Math.min(mita, candidate) : Double.NaN;
       double exergy = exchanger.getTotalExergyDestruction();
-      if (Double.isFinite(exergy) && exergy > 0.0) {
+      if (Double.isFinite(exergy)) {
         exchangerExergyDestructionKW += exergy;
+      } else {
+        exchangerExergyDestructionKW = Double.NaN;
       }
+      exchangerExergyBalanceValid &= exchanger.isExergyBalanceValid();
     }
     if (propaneSystem != null) {
       // Pure propane boils isothermally. For a loaded chiller the minimum is at the hot-stream outlet.
@@ -160,8 +164,8 @@ public final class LNGProcessModel implements Serializable {
 
     return new Result(name, cycle, feedKgPerHour, lngKgPerHour, lngYield, mtpa, compressorPowerKW, expanderPowerKW,
         netPowerKW, specificEnergy, productStream.getTemperature("C"), productStream.getPressure("bara"),
-        productStream.getFluid().getDensity("kg/m3"), mita, exchangerExergyDestructionKW, lastRunTimeNanos / 1.0e6,
-        propanePowerKW);
+        productStream.getFluid().getDensity("kg/m3"), mita, exchangerExergyDestructionKW, exchangerExergyBalanceValid,
+        lastRunTimeNanos / 1.0e6, propanePowerKW);
   }
 
   /**
@@ -529,6 +533,7 @@ public final class LNGProcessModel implements Serializable {
     private final double productDensityKgPerM3;
     private final double minimumInternalTemperatureApproachC;
     private final double exchangerExergyDestructionKW;
+    private final boolean exchangerExergyBalanceValid;
     private final double runTimeMilliseconds;
 
     /**
@@ -549,14 +554,15 @@ public final class LNGProcessModel implements Serializable {
      * @param productDensityKgPerM3 product density in kg/m3
      * @param minimumInternalTemperatureApproachC minimum exchanger approach in Celsius
      * @param exchangerExergyDestructionKW exchanger exergy destruction in kW
-     * @param propaneCompressorPowerKW propane shaft power for C3MR, in kW
+     * @param exchangerExergyBalanceValid true when each cryogenic exchanger has a valid exergy balance
      * @param runTimeMilliseconds process execution time in milliseconds
+     * @param propaneCompressorPowerKW propane shaft power for C3MR, in kW
      */
     Result(String name, LNGProcessCycle cycle, double feedMassFlowKgPerHour, double lngMassFlowKgPerHour,
         double lngYield, double capacityMTPA, double compressorPowerKW, double expanderRecoveredPowerKW,
         double netPowerKW, double specificEnergyKWhPerKgLNG, double productTemperatureC, double productPressureBara,
         double productDensityKgPerM3, double minimumInternalTemperatureApproachC, double exchangerExergyDestructionKW,
-        double runTimeMilliseconds, double propaneCompressorPowerKW) {
+        boolean exchangerExergyBalanceValid, double runTimeMilliseconds, double propaneCompressorPowerKW) {
       this.propaneCompressorPowerKW = propaneCompressorPowerKW;
       this.name = name;
       this.cycle = cycle;
@@ -573,6 +579,7 @@ public final class LNGProcessModel implements Serializable {
       this.productDensityKgPerM3 = productDensityKgPerM3;
       this.minimumInternalTemperatureApproachC = minimumInternalTemperatureApproachC;
       this.exchangerExergyDestructionKW = exchangerExergyDestructionKW;
+      this.exchangerExergyBalanceValid = exchangerExergyBalanceValid;
       this.runTimeMilliseconds = runTimeMilliseconds;
     }
 
@@ -669,6 +676,15 @@ public final class LNGProcessModel implements Serializable {
     /** @return summed cryogenic-exchanger exergy destruction in kW */
     public double getExchangerExergyDestructionKW() {
       return exchangerExergyDestructionKW;
+    }
+
+    /**
+     * Check whether exergy destruction was valid for every cryogenic exchanger in the process.
+     *
+     * @return true when all cryogenic exchanger exergy balances are valid
+     */
+    public boolean isExchangerExergyBalanceValid() {
+      return exchangerExergyBalanceValid;
     }
 
     /** @return process execution time in milliseconds */

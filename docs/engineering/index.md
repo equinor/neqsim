@@ -114,9 +114,88 @@ remain controlled engineering decisions.
 
 ### Change management
 
+#### Preserve asset identity across P&ID revisions
+
+When the register supplies a persistent key, build one `EngineeringAssetIdentity` per asset. Use a stable source
+namespace and the exact register key. Both are case-sensitive after trimming. Keep leading zeros. Calling
+`toNode` captures the mapping in the node's register provenance and keeps the current tag in `externalKey`.
+The graph key is independent of the tag, drawing revision, runtime name and equipment classification.
+
+```java
+EngineeringAssetIdentity asset = new EngineeringAssetIdentity("example", "001")
+    .addOccurrence("P-02", "A", "42").addOccurrence("P-01", "B", "42")
+    .bind("normal", "train/vessel").bind("normal", "train/drain");
+EngineeringGraph original = new EngineeringGraph("demo", "01")
+    .addNode(asset.toNode(EngineeringNode.Kind.EQUIPMENT, "V-101", "Inlet vessel"));
+EngineeringGraph renamed = new EngineeringGraph("demo", "02")
+    .addNode(asset.toNode(EngineeringNode.Kind.EQUIPMENT, "V-201", "Inlet vessel"));
+Set<String> casesToReview = original.affectedDesignCaseIds(renamed);
+```
+
+This example uses `java.util.Set` and classes in `neqsim.process.engineering.model`. The comparison reports
+one modified node and the case `normal`. The executable example is in `EngineeringAssetIdentityTest`.
+
+- A drawing location consists of a sheet ID, sheet revision and local occurrence ID. Use project-qualified
+  sheet IDs. Call `validateAssetOccurrences()` after assembly. Validation also runs during graph export and
+  import. A single occurrence cannot identify two assets in the same namespace.
+- Pass the case ID and a case-local, area-qualified object ID to `bind`. Use `assetsForRuntime` to find all
+  contributors to a lumped object. These mappings are declarations. They do not resolve live process objects.
+- Review both the previous and current case links when a connection moves or an object disappears.
+  `affectedDesignCaseIds` reports explicit cases on impacted nodes. An empty set cannot establish that an
+  unmapped process is unaffected. No simulation object is rebound automatically.
+- Legacy graphs keep their original IDs and fingerprints. Assigning a register identity to a legacy node
+  requires explicit migration of its edges and case references. Never infer a match from similar tags.
+  Exchange identity-bearing snapshots with readers that understand the optional `assetIdentity` provenance
+  field. An older reader that drops this field cannot reproduce the fingerprint.
+
+#### Revision review
+
 A design is not complete when the first package is generated. NeqSim can retain revision identity, represent a model
 change as an event, traverse engineering dependencies, and identify calculations, documents, validations, and
 approvals that have become stale.
+
+Use `EngineeringCaseReview` when a changed segment, instrument or calculation has no direct case key.
+For example, changing the bore of an east-train segment from 100 to 150 mm can affect the pressure
+drop of its registered line. The west train can keep its previous result for review if the only
+connection is shared drawing membership.
+
+```java
+// With the original and renamed graph above, no case sheets are in use.
+EngineeringCaseReview review = EngineeringCaseReview.compare(
+    original, renamed, java.util.List.of(), java.util.List.of());
+System.out.println(review.getInvalidatedCaseIds());
+System.out.println(review.getHeldCaseIds());
+System.out.println(review.getRetainedCaseIds());
+System.out.println(review.toJson());
+```
+
+Supply the complete old and proposed `EngineeringCaseSheet` collections when using overlays. Match
+each target to its exact case-local runtime ID. Reordering rows preserves the result. Changes to a value,
+unit, source revision, assumption or approval assertion invalidate the corresponding case. Comparison
+uses the supplied value representation, so even equivalent unit conversions can trigger review.
+
+The graph comparison seeds a breadth-first search across both revisions. Material, energy, signal,
+measurement, protection and technical dependency links carry impact in both directions to account
+for feedback and back pressure. A moved connection can therefore affect both trains. A shared
+`CONTAINS` or `APPROVES` edge alone cannot carry impact. The traversal visits each reachable node
+and edge a bounded number of times, in addition to graph comparison, sheet indexing and evidence sorting.
+
+| Proposal | Reviewer action |
+| --- | --- |
+| Invalidated | Exclude stale results. Recalculate current cases and archive removed cases. |
+| Held | Resolve missing bindings, attribute disconnected changes or calculate a new case. |
+| Retained | Check that the register and input scope are complete before carrying results forward. |
+
+`getReasons()` reports one affected node per connected component or the changed target and field.
+Use `getGraphDiff()` for the full graph delta. An impacted component with no case link holds all
+otherwise reusable cases. Missing links in a partially mapped component cannot be inferred.
+This proposal leaves stored results, approved revisions and the canonical model untouched.
+
+Before using a retained result, match the project and proposed revision, then call
+`bindings.assertCurrent(project, pid)` and `bindings.requireBindings(requiredTags)` on the
+`PidSimulationBindings` for that study. Check inventory geometry, controller settings and protection
+logic independently. Binding checks alone establish neither dynamic operability nor safety performance.
+See `EngineeringCaseReviewTest` for the executable two-train example and shutdown and relief checks.
 
 | Topic | Documentation |
 | --- | --- |

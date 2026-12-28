@@ -3,15 +3,27 @@ package neqsim.process.equipment.powergeneration.gasturbine;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.Test;
+import java.util.UUID;
+import neqsim.process.dynamics.DynamicActivationResolver;
+import neqsim.process.dynamics.DynamicActivationStatus;
+import neqsim.process.dynamics.DynamicCapability;
+import neqsim.process.equipment.compressor.Compressor;
+import neqsim.process.equipment.powergeneration.GasTurbineVendorPerformance;
 import neqsim.process.equipment.stream.Stream;
+import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.processmodel.JsonProcessBuilder;
+import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * Unit tests for the gas turbine fleet right-sizing and retrofit study stack.
@@ -19,6 +31,81 @@ import neqsim.thermo.system.SystemSrkEos;
  * @author neqsim
  */
 public class GasTurbineUnitTest {
+
+  /** Check material balance and stable downstream connections across load changes. */
+  @Test
+  void combustionPorts() {
+    GasTurbineUnit gt = new GasTurbineUnit("GT", fuel().stream, GasTurbineCatalog.get("LM2500"));
+    StreamInterface exhaust = gt.getExhaustStream();
+    assertEquals(DynamicCapability.DYNAMIC_LUMPED, gt.getDynamicCapability());
+    assertEquals(DynamicActivationStatus.INACTIVE, DynamicActivationResolver.resolve(gt));
+    gt.setDemandedPower(12e6);
+    gt.runTransient(1, UUID.randomUUID());
+    assertEquals(12e6, gt.getShaftPowerW(), 1);
+    assertEquals(gt.getExhaustTemperatureK(), exhaust.getTemperature(), 1e-6);
+    assertEquals(gt.getExhaustMassFlowKgPerS(), exhaust.getFlowRate("kg/sec"), 1e-6);
+    assertEquals(gt.getAirInletStream().getFlowRate("kg/sec") + gt.getFuelMassFlowKgPerS(),
+        exhaust.getFlowRate("kg/sec"), 1e-6);
+    assertTrue(exhaust.getFluid().getComponent("CO2").getz() > 0);
+    assertTrue(exhaust.getFluid().getComponent("water").getz() > 0);
+    gt.setDemandedPower(0);
+    gt.run();
+    assertEquals(0, exhaust.getFlowRate("kg/sec"), 1e-8);
+    gt.setCalculateSteadyState(false);
+    assertEquals(DynamicActivationStatus.INCOMPLETE_CONFIGURATION, DynamicActivationResolver.resolve(gt));
+  }
+
+  /** Test a JSON-wired direct train with algebraic loads, feed disturbance and emergency fuel cut. */
+  @Test
+  void directTrainTrip() {
+    String json = "{\"fluid\":{\"model\":\"SRK\",\"temperature\":298.15,\"pressure\":5,"
+        + "\"components\":{\"methane\":1}},\"process\":["
+        + "{\"type\":\"Stream\",\"name\":\"feed\",\"properties\":{\"flowRate\":[10000,\"kg/hr\"]}},"
+        + "{\"type\":\"Stream\",\"name\":\"fuel\"},"
+        + "{\"type\":\"Compressor\",\"name\":\"A\",\"inlet\":\"feed\",\"properties\":{\"outletPressure\":10,\"speed\":10000}},"
+        + "{\"type\":\"Compressor\",\"name\":\"B\",\"inlet\":\"A\",\"properties\":{\"outletPressure\":20,\"speed\":10000}},"
+        + "{\"type\":\"Compressor\",\"name\":\"C\",\"inlet\":\"B\",\"properties\":{\"outletPressure\":40,\"speed\":10000}},"
+        + "{\"type\":\"GasTurbineUnit\",\"name\":\"GT\",\"inlet\":\"fuel\",\"catalogModel\":\"LM2500\","
+        + "\"compressors\":[\"A\",\"B\",\"C\"],\"shaft\":{\"ratedRpm\":10000,\"minRpm\":6000,"
+        + "\"maxRpm\":11000,\"inertiaKgM2\":30,\"droop\":0.04,\"strokeRatePerS\":0.5}}]}";
+    ProcessSystem ps = new JsonProcessBuilder().build(json).getProcessSystem();
+    GasTurbineUnit gt = (GasTurbineUnit) ps.getUnit("GT");
+    ps.run();
+    assertEquals(DynamicActivationStatus.ACTIVE, DynamicActivationResolver.resolve(gt));
+    double initial = gt.getShaftPowerW();
+    assertTrue(initial > 0);
+    ((Stream) ps.getUnit("feed")).setFlowRate(11000, "kg/hr");
+    for (int i = 0; i < 30; i++) {
+      ps.runTransient(0.02, UUID.randomUUID());
+      for (String tag : Arrays.asList("A", "B", "C")) {
+        assertEquals(gt.getShaftSpeedRpm(), ((Compressor) ps.getUnit(tag)).getSpeed(), 1e-8);
+      }
+    }
+    double rpm = gt.getShaftSpeedRpm();
+    assertTrue(rpm > 9600 && rpm < 10000);
+    assertTrue(gt.getShaftPowerW() > initial);
+    gt.trip();
+    UUID tripStep = UUID.randomUUID();
+    ps.runTransient(0.02, tripStep);
+    gt.runTransient(0.02, tripStep);
+    assertEquals(0.62, gt.getTime(), 1e-8);
+    assertEquals(0, gt.getShaftPowerW());
+    double omega = rpm * Math.PI / 30;
+    double inertia = 30;
+    for (String tag : Arrays.asList("A", "B", "C")) {
+      inertia += ((Compressor) ps.getUnit(tag)).getRotationalInertia();
+    }
+    assertEquals(-gt.getDemandedPowerW() / omega, gt.getNetTorqueNm(), 1e-6);
+    assertEquals(Math.sqrt(omega * omega - 2 * gt.getDemandedPowerW() * 0.02 / inertia) * 30 / Math.PI,
+        gt.getShaftSpeedRpm(), 1e-6);
+    gt.configureShaft(10000, 6000, 11000, 30, 0.04, 0.5);
+    for (Compressor c : gt.getDrivenCompressors()) {
+      c.setSpeed(11001);
+    }
+    gt.runTransient(0.01, UUID.randomUUID());
+    assertTrue(gt.isTripped());
+    assertEquals(0, gt.getFuelValveOpening());
+  }
 
   private static StreamInterfaceFuel fuel() {
     return new StreamInterfaceFuel();
@@ -105,6 +192,84 @@ public class GasTurbineUnitTest {
     // 85% CH4 (1C) + 8% C2H6 (2C) + 4% C3H8 (3C) + 2% CO2 (1C) = 1.15 C per mol
     // mass CO2 = 1.15 * 44.01 g/s = 50.6 g/s = 0.0506 kg/s
     assertEquals(0.0506, co2, 0.001, "CO2 carbon balance");
+  }
+
+  /**
+   * All carbon in the fuel becomes CO2, also carbon in olefins, rings, aromatics and alcohols.
+   *
+   * @param composition component names and mole fractions
+   * @param carbonPerMole carbon atoms for each molecule of the fuel
+   */
+  @ParameterizedTest
+  @CsvSource({"methane 0.90 ethane 0.08 CO2 0.02, 1.08", "methane 0.40 ethylene 0.20 propene 0.10 hydrogen 0.30, 1.10",
+      "methane 0.95 c-hexane 0.03 2-m-C5 0.02, 1.25", "methane 0.98 nC10 0.02, 1.18",
+      "methane 0.93 ethane 0.04 benzene 0.02 toluene 0.01, 1.20", "methane 0.90 methanol 0.10, 1.00"})
+  void co2FollowsTheCarbonOfEveryComponent(String composition, double carbonPerMole) {
+    SystemInterface fluid = fluid(composition);
+    double expected = carbonPerMole * 44.01;
+    assertEquals(expected, new GasTurbineEmissions().computeCO2KgPerS(fluid, 1000.0), 1e-6 * expected);
+
+    // The turbine with vendor data burns the same fuel, and must find the same carbon.
+    Stream stream = new Stream("fuel", fluid);
+    stream.setFlowRate(1000.0, "kg/hr");
+    stream.run();
+    GasTurbineVendorPerformance vendor = new GasTurbineVendorPerformance("GT", stream);
+    vendor.setVendorRating(20.0, "MW", 0.35);
+    vendor.setLoadDemand(20.0, "MW");
+    vendor.run(UUID.randomUUID());
+    assertEquals(carbonPerMole * 0.04401 / fluid.getMolarMass(),
+        vendor.getCO2EmissionRate("kg/hr") / vendor.getFuelFlowRate("kg/hr"), 1e-6);
+  }
+
+  /** A turbine on refinery gas reports the CO2 of the olefins in the fuel. */
+  @Test
+  void refineryGasTurbineClosesTheCarbonBalance() {
+    Stream stream = new Stream("fuel", fluid("methane 0.40 ethylene 0.20 propene 0.10 hydrogen 0.30"));
+    stream.setFlowRate(5000.0, "kg/hr");
+    stream.run();
+    GasTurbineUnit turbine = new GasTurbineUnit("GT", stream, GasTurbineCatalog.get("LM2500"));
+    turbine.setDemandedPower(20.0e6);
+    turbine.run();
+    double fuelMolPerS = turbine.getFuelMassFlowKgPerS() / stream.getFluid().getMolarMass();
+    assertEquals(1.10 * fuelMolPerS * 0.04401, turbine.getCO2EmissionKgPerS(), 1e-6);
+    assertTrue(turbine.getCO2EmissionKgPerS() > 2.5, "CO2 " + turbine.getCO2EmissionKgPerS());
+  }
+
+  /** A fuel component with unknown carbon gives an error with its name, and not a low CO2 number. */
+  @Test
+  void unknownFuelCarbonIsAnError() {
+    SystemInterface fluid = fluid("methane 0.90 propene 0.10");
+    fluid.getComponent(1).setComponentName("special fuel");
+    fluid.getComponent(1).setFormulae("special fuel");
+    IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+        () -> new GasTurbineEmissions().computeCO2KgPerS(fluid, 1.0));
+    assertTrue(error.getMessage().contains("special fuel"), error.getMessage());
+  }
+
+  /** Methane that slips through is not CO2, also when other components hold carbon. */
+  @Test
+  void methaneSlipIsLeftOutOfTheCo2() {
+    GasTurbineEmissions emissions = new GasTurbineEmissions();
+    emissions.setMethaneSlipFraction(0.05);
+    double carbon = 0.80 * 0.95 + 0.20 * 3.0;
+    assertEquals(carbon * 44.01, emissions.computeCO2KgPerS(fluid("propene 0.20 methane 0.80"), 1000.0), 1e-6);
+  }
+
+  /**
+   * Makes a fuel gas.
+   *
+   * @param composition component names and mole fractions, separated by spaces
+   * @return the fluid, ready for use in a stream
+   */
+  private static SystemInterface fluid(String composition) {
+    SystemInterface fluid = new SystemSrkEos(330.0, 25.0);
+    String[] parts = composition.trim().split(" ");
+    for (int i = 0; i < parts.length; i += 2) {
+      fluid.addComponent(parts[i], Double.parseDouble(parts[i + 1]));
+    }
+    fluid.setMixingRule("classic");
+    fluid.init(0);
+    return fluid;
   }
 
   @Test

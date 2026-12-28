@@ -11,6 +11,7 @@ import neqsim.process.equipment.mixer.StaticMixer;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.mixingrule.EosMixingRuleHandler;
 import neqsim.thermo.mixingrule.SoreideWhitsonParameterization;
 import neqsim.thermo.phase.PhaseInterface;
@@ -154,9 +155,9 @@ public class SoreideWhitsonSystemTest {
     }
 
     // Check salinity concentration in aqueous phase
-    double expectedSalinity = 1.8877351154938637;
+    double expectedSalinity = 0.05 / aqueousWaterMassFlow(testSystem.getPhase(1));
     double actualSalinity = ((PhaseSoreideWhitson) testSystem.getPhase(1)).getSalinityConcentration();
-    org.junit.jupiter.api.Assertions.assertEquals(expectedSalinity, actualSalinity, 0.01,
+    org.junit.jupiter.api.Assertions.assertEquals(expectedSalinity, actualSalinity, 1.0e-6,
         "Aqueous phase salinity concentration");
   }
 
@@ -198,7 +199,8 @@ public class SoreideWhitsonSystemTest {
     SystemSoreideWhitson mixedSystem = (SystemSoreideWhitson) mixer.getOutletStream().getFluid();
     double mixedSalinity = ((PhaseSoreideWhitson) mixedSystem.getPhase(1)).getSalinityConcentration();
 
-    assertEquals(0.95925575, mixedSalinity, 1e-6, "Mixed concentration with salinity-dependent water alpha");
+    assertEquals(0.05 / aqueousWaterMassFlow(mixedSystem.getPhase(1)), mixedSalinity, 1e-6,
+        "Mixed concentration must exclude the mass of dissolved gases");
 
     Separator separator = new Separator("Stream Separator");
     separator.addStream(mixer.getOutletStream());
@@ -288,7 +290,7 @@ public class SoreideWhitsonSystemTest {
       "H2S, 150, 300, 0.0, 8.570484e-02, 1.066951e-01", "H2S, 80, 100, 2.0, 3.264386e-02, 3.005893e-02",
       "methane, 80, 100, 0.0, 1.243985e-03, 6.248312e-03", "methane, 150, 300, 0.0, 3.812144e-03, 2.612455e-02",
       "methane, 80, 100, 2.0, 7.444597e-04, 5.781603e-03", "nitrogen, 80, 100, 0.0, 7.441271e-04, 5.895154e-03",
-      "nitrogen, 150, 300, 0.0, 2.444649e-03, 2.328153e-02", "nitrogen, 80, 100, 2.0, 4.361799e-04, 5.449174e-03",
+      "nitrogen, 150, 300, 0.0, 2.444649e-03, 2.328153e-02", "nitrogen, 80, 100, 2.0, 4.627907e-04, 5.449029e-03",
       "hydrogen, 80, 100, 0.0, 1.343956e-03, 5.512070e-03", "hydrogen, 150, 300, 0.0, 5.964519e-03, 2.147956e-02",
       "hydrogen, 80, 100, 2.0, 9.657500e-04, 5.092664e-03", "ethane, 80, 100, 0.0, 7.365275e-04, 5.586771e-03",
       "ethane, 150, 300, 0.0, 1.866783e-03, 2.631329e-02", "ethane, 80, 100, 2.0, 3.801125e-04, 5.186435e-03",
@@ -311,8 +313,7 @@ public class SoreideWhitsonSystemTest {
     PhaseSoreideWhitson aqueous = (PhaseSoreideWhitson) system.getPhase(PhaseType.AQUEOUS);
     // Match the reference phase molality through NeqSim's salt-flow input.
     for (int iteration = 0; molality > 0.0 && iteration < 6; iteration++) {
-      double aqueousMassFlow = aqueous.getNumberOfMolesInPhase() * aqueous.getMolarMass();
-      system.setSalinity(molality * aqueousMassFlow, "mole/sec");
+      system.setSalinity(molality * aqueousWaterMassFlow(aqueous), "mole/sec");
       operations.TPflash();
       aqueous = (PhaseSoreideWhitson) system.getPhase(PhaseType.AQUEOUS);
     }
@@ -326,10 +327,35 @@ public class SoreideWhitsonSystemTest {
         "vapour water mole fraction");
   }
 
+  /**
+   * Calculate water flow from phase composition and total molar flow.
+   *
+   * @param aqueous aqueous phase
+   * @return water mass flow in kg/s
+   */
+  private static double aqueousWaterMassFlow(PhaseInterface aqueous) {
+    ComponentInterface water = aqueous.getComponent("water");
+    return aqueous.getNumberOfMolesInPhase() * water.getx() * water.getMolarMass();
+  }
+
+  /** A phase marked aqueous without water must not retain a previous concentration. */
+  @Test
+  void clearsSalinityWithoutWaterComponent() {
+    SystemSoreideWhitson system = new SystemSoreideWhitson();
+    system.addComponent("CO2", 1.0);
+    system.setMixingRule(11);
+    system.setSalinity(0.05, "mole/sec");
+    PhaseSoreideWhitson phase = (PhaseSoreideWhitson) system.getPhase(0);
+    phase.setType(PhaseType.AQUEOUS);
+    phase.setSalinityConcentration(2.0);
+    assertTrue(system.calcSalinity());
+    assertEquals(0.0, phase.getSalinityConcentration(), 0.0);
+  }
+
   @Test
   public void testChabab2019Table2CO2Solubility() {
     // Columns: salt flow (1 kg/s water basis), T, P, Table 2 measurement,
-    // and NeqSim LEGACY regression with the salinity-dependent water alpha active.
+    // and historical NeqSim LEGACY regression using total aqueous mass as the denominator.
     double[][] points = {{1.13, 323.02, 53.450, 0.01030, 0.010427149}, {1.13, 322.97, 75.550, 0.01290, 0.013400356},
         {1.13, 323.03, 100.350, 0.01510, 0.015507269}, {1.13, 323.04, 145.080, 0.01700, 0.017211938},
         {3.01, 342.82, 30.391, 0.00441, 0.003179698}, {3.01, 342.81, 72.559, 0.00880, 0.006532422},
@@ -343,7 +369,13 @@ public class SoreideWhitsonSystemTest {
       double chababValue = calculateAqueousCO2MoleFraction(point[0], point[1], point[2],
           SoreideWhitsonParameterization.CHABAB_2019);
 
-      assertEquals(point[4], legacyValue, 2.0e-5, "Legacy correlation with salinity propagated to the water alpha");
+      // Reproduce the historical working concentration at its recorded CO2 mole fraction.
+      double waterMassFraction = (1.0 - point[4]) * WATER_MOLAR_MASS_KG_PER_MOL
+          / ((1.0 - point[4]) * WATER_MOLAR_MASS_KG_PER_MOL + point[4] * 0.04401);
+      double historicalValue = calculateAqueousCO2MoleFraction(point[0] * waterMassFraction, point[1], point[2],
+          SoreideWhitsonParameterization.LEGACY);
+      assertEquals(point[4], historicalValue, 2.0e-5, "Legacy correlation at unchanged working molality");
+      assertTrue(legacyValue < historicalValue, "Excluding dissolved CO2 increases molality and reduces solubility");
       assertEquals(point[3], chababValue, point[3] * 0.12,
           "Chabab parameterization should reproduce the Table 2 CO2 solubility point");
 

@@ -28,6 +28,27 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
 public class PTPhaseEnvelopeMichelsenTest {
 
   /**
+   * Refines the methane/H2S critical point locally without substituting a different critical branch.
+   */
+  @Test
+  void methaneHydrogenSulfideCriticalPointIsRefined() {
+    SystemInterface fluid = new SystemSrkEos(300.0, 50.0);
+    fluid.addComponent("methane", 0.5);
+    fluid.addComponent("H2S", 0.5);
+    fluid.setMixingRule(2);
+    fluid.init(0);
+
+    ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
+    operations.calcPTphaseEnvelope();
+    PTPhaseEnvelopeMichelsen envelope = (PTPhaseEnvelopeMichelsen) operations.getOperation();
+
+    double[] point = operations.get("criticalPoint1");
+    assertEquals(281.796827, point[0], 0.001, "fixed-volume critical temperature");
+    assertEquals(147.184670, point[1], 0.002, "fixed-volume critical pressure");
+    assertTrue(envelope.isCriticalPointRefined(0), "the endpoint must carry refinement evidence");
+  }
+
+  /**
    * Test with a simple 3-component gas (N2/CO2/CH4). Verifies that the dew and bubble arrays have reasonable length and
    * that cricondenbar and cricondentherm are physically meaningful.
    */

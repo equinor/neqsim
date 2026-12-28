@@ -14,6 +14,7 @@ import neqsim.pvtsimulation.simulation.DifferentialLiberation;
 import neqsim.pvtsimulation.simulation.GOR;
 import neqsim.pvtsimulation.simulation.MMPCalculator;
 import neqsim.pvtsimulation.simulation.MultiStageSeparatorTest;
+import neqsim.pvtsimulation.simulation.SaturationPointType;
 import neqsim.pvtsimulation.simulation.SaturationPressure;
 import neqsim.pvtsimulation.simulation.SaturationTemperature;
 import neqsim.pvtsimulation.simulation.SlimTubeSim;
@@ -36,7 +37,7 @@ import neqsim.thermo.system.SystemInterface;
  * <li>CVD (Constant Volume Depletion) results</li>
  * <li>Separator test results</li>
  * <li>Swelling test results</li>
- * <li>GOR (Gas-Oil Ratio) data</li>
+ * <li>Solution GOR (Gas-Oil Ratio) and Bo at each pressure</li>
  * <li>Viscosity data</li>
  * <li>Density data</li>
  * <li>MMP (Minimum Miscibility Pressure) results</li>
@@ -182,7 +183,16 @@ public class PVTReportGenerator {
    * @return this for chaining
    */
   public PVTReportGenerator addSaturationPressure(SaturationPressure satPress) {
+    if (!satPress.isSaturationPointFound()) {
+      this.saturationPressure = Double.NaN;
+      this.saturationPressureType = "Saturation";
+      return this;
+    }
     this.saturationPressure = satPress.getSaturationPressure();
+    if (satPress.getSaturationPointType() != SaturationPointType.OTHER) {
+      boolean isDewPoint = satPress.getSaturationPointType() == SaturationPointType.DEW_POINT;
+      this.saturationPressureType = isDewPoint ? "Dew Point" : "Bubble Point";
+    }
     return this;
   }
 
@@ -389,7 +399,11 @@ public class PVTReportGenerator {
     sb.append(String.format("|----------|-------|------|\n"));
     sb.append(String.format("| Reservoir Pressure | %.1f | bara |\n", reservoirPressure));
     sb.append(String.format("| Reservoir Temperature | %.1f | °C |\n", reservoirTemperature - 273.15));
-    sb.append(String.format("| %s Pressure | %.2f | bara |\n", saturationPressureType, saturationPressure));
+    if (Double.isNaN(saturationPressure)) {
+      sb.append("| Saturation Pressure | none between 1 and 1000 | bara |\n");
+    } else {
+      sb.append(String.format("| %s Pressure | %.2f | bara |\n", saturationPressureType, saturationPressure));
+    }
     sb.append("\n");
 
     // Fluid Composition
@@ -685,14 +699,21 @@ public class PVTReportGenerator {
     sb.append("| Pressure (bara) | GOR (Sm³/Sm³) | Bo (m³/Sm³) |\n");
     sb.append("|-----------------|---------------|-------------|\n");
 
+    double[] pressures = gorData.getPressures();
     double[] gor = gorData.getGOR();
     double[] bo = gorData.getBofactor();
+    if (gor == null || bo == null || pressures.length != gor.length) {
+      return sb.append("\nNo results: the GOR simulation has not been run for its present pressures.\n\n").toString();
+    }
 
     for (int i = 0; i < gor.length; i++) {
-      String gorStr = (gor != null && i < gor.length) ? String.format("%.1f", gor[i]) : "-";
-      String boStr = (bo != null && i < bo.length) ? String.format("%.4f", bo[i]) : "-";
-      sb.append(String.format(Locale.US, "| - | %s | %s |\n", gorStr, boStr));
+      // A point without oil has no GOR and no Bo. A dash can not be mistaken for a result, as zero can.
+      String gorText = Double.isFinite(gor[i]) ? String.format(Locale.US, "%.1f", gor[i]) : "-";
+      String boText = Double.isFinite(bo[i]) ? String.format(Locale.US, "%.4f", bo[i]) : "-";
+      sb.append(String.format(Locale.US, "| %.1f | %s | %s |\n", pressures[i], gorText, boText));
     }
+    sb.append("\nGOR is the gas that the oil at each pressure gives off in one step to 15 °C and 1.01325 bara, "
+        + "without the free gas at that pressure. Bo uses the same stock-tank oil. \"-\" means no oil.\n");
     sb.append("\n");
     return sb.toString();
   }
@@ -949,7 +970,7 @@ public class PVTReportGenerator {
   }
 
   /**
-   * Generate CSV output for GOR data.
+   * Generate CSV output for GOR data. A point without oil has NaN for GOR and Bo.
    *
    * @return CSV formatted string
    */
@@ -966,7 +987,7 @@ public class PVTReportGenerator {
 
     if (gor != null) {
       for (int i = 0; i < gor.length; i++) {
-        double boVal = (bo != null && i < bo.length) ? bo[i] : 0.0;
+        double boVal = (bo != null && i < bo.length) ? bo[i] : Double.NaN;
         sb.append(String.format(Locale.US, "%d,%.2f,%.4f\n", i + 1, gor[i], boVal));
       }
     }

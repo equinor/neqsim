@@ -1,5 +1,5 @@
 """
-Update LIQUIDCONDUCTIVITY parameters in COMP.csv and COMP_EXT.csv.
+Update LIQUIDCONDUCTIVITY parameters in COMP.csv and COMP_EXT.csv.gz.
 
 Source: NIST Chemistry WebBook + DIPPR 801 database.
 Form: k [W/(m*K)] = a0 + a1*T + a2*T^2,  T in Kelvin.
@@ -7,7 +7,10 @@ Form: k [W/(m*K)] = a0 + a1*T + a2*T^2,  T in Kelvin.
 Run: python devtools/update_liquid_conductivity.py
 """
 
+from contextlib import contextmanager
 import csv
+import gzip
+import io
 import os
 import shutil
 
@@ -98,6 +101,25 @@ ALIASES = {
 }
 
 
+@contextmanager
+def open_csv(filepath, mode="r", encoding="utf-8-sig"):
+    """Open a plain or gzip-compressed CSV file."""
+    if filepath.endswith(".gz"):
+        if "w" in mode:
+            with open(filepath, "wb") as raw:
+                with gzip.GzipFile(
+                    filename="", mode="wb", compresslevel=9, mtime=0, fileobj=raw
+                ) as gz:
+                    with io.TextIOWrapper(gz, encoding=encoding, newline="") as text:
+                        yield text
+        else:
+            with gzip.open(filepath, mode + "t", encoding=encoding, newline="") as text:
+                yield text
+    else:
+        with open(filepath, mode, encoding=encoding, newline="") as text:
+            yield text
+
+
 def update_csv(filepath):
     """Update LIQUIDCONDUCTIVITY columns in a CSV file."""
     if not os.path.exists(filepath):
@@ -105,7 +127,7 @@ def update_csv(filepath):
         return
 
     # Read all rows
-    with open(filepath, "r", encoding="utf-8-sig") as f:
+    with open_csv(filepath, "r", encoding="utf-8-sig") as f:
         reader = csv.DictReader(f)
         fieldnames = reader.fieldnames
         rows = list(reader)
@@ -148,7 +170,7 @@ def update_csv(filepath):
     backup = filepath + ".bak"
     shutil.copy2(filepath, backup)
 
-    with open(filepath, "w", encoding="utf-8-sig", newline="") as f:
+    with open_csv(filepath, "w", encoding="utf-8-sig") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
         writer.writerows(rows)
@@ -163,5 +185,7 @@ if __name__ == "__main__":
     base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     print("Updating liquid conductivity parameters...")
     update_csv(os.path.join(base, "src", "main", "resources", "data", "COMP.csv"))
-    update_csv(os.path.join(base, "src", "main", "resources", "data", "COMP_EXT.csv"))
+    update_csv(
+        os.path.join(base, "src", "main", "resources", "data", "COMP_EXT.csv.gz")
+    )
     print("Done. Backups saved as .bak files.")

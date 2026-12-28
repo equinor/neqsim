@@ -12,20 +12,20 @@ description: From git clone to first contribution in 30 minutes - environment se
 ### Prerequisites
 
 **Required:**
-- ☑️ Java 17+ (JDK, not just JRE) - [Download OpenJDK](https://adoptium.net/)
+- ☑️ JDK 21+ for the modern Maven build - [Download OpenJDK](https://adoptium.net/)
 - ☑️ Git - [Download](https://git-scm.com/downloads)
 
 **Recommended:**
 - VS Code with [Java Extension Pack](https://marketplace.visualstudio.com/items?itemName=vscjava.vscode-java-pack)
 - Python 3.11+ (for repository tooling, reports, and Jupyter notebook development)
 
-NeqSim source remains Java 8 compatible, and a separate Java 8 artifact is published for
-compatibility. The standard artifact, normal development build, and supported Python gateway use
-Java 17 or newer. Do not silently substitute the Java 8 artifact for the standard build.
+NeqSim core sources target Java 17, and the MCP server uses Java 21. All current
+artifacts require Java 17 or newer at runtime; building them requires JDK 21 or
+newer.
 
 **Verify Installation:**
 ```powershell
-java -version    # Should show 17 or newer for the standard build
+java -version    # Should show 21 or newer for the standard build
 git --version    # Should show 2.x or higher
 ```
 
@@ -132,7 +132,7 @@ Choose the contribution type that fits your goal:
 5. **Verify locally**:
    ```bash
    ./mvnw test -Dtest=YourTest
-   ./mvnw checkstyle:check spotbugs:check pmd:check
+   ./mvnw validate checkstyle:check spotbugs:check pmd:check
    ```
 
 6. **Submit PR**:
@@ -141,7 +141,7 @@ Choose the contribution type that fits your goal:
    - Describe what changed and why
 
 **Example PR checklist**:
-- [ ] Code compiles with Java 8
+- [ ] Core code targets Java 17; MCP server code targets Java 21
 - [ ] Tests added and passing
 - [ ] Static analysis passes (checkstyle, spotbugs, pmd)
 - [ ] JavaDoc added for public methods
@@ -366,7 +366,7 @@ Run these checks locally:
 ./mvnw test
 
 # 4. Static analysis
-./mvnw checkstyle:check spotbugs:check pmd:check
+./mvnw validate checkstyle:check spotbugs:check pmd:check
 
 # 5. If you modified docs, regenerate manual
 cd docs
@@ -375,15 +375,11 @@ python generate_manual.py
 
 **Fix any issues** before pushing. CI runs the same checks.
 
-### Java 8 Compatibility (CRITICAL)
+### Java Runtime Targets
 
-**All code MUST compile with Java 8.** Never use:
-- `var` → Use explicit types
-- `List.of()` → Use `Arrays.asList()`
-- `String.repeat()` → Use `StringUtils.repeat()`
-- Text blocks `"""..."""` → Regular strings with `\n`
-
-See [AGENT_REFERENCE.md](AGENT_REFERENCE.md) (Part B, Java 8 Compatibility) for complete list.
+Core sources compile for Java 17 and MCP server sources use Java 21. Build with
+JDK 21 or newer. Follow the [Java rules skill](../../.github/skills/neqsim-java-rules/SKILL.md)
+for the current module-specific targets.
 
 ---
 
@@ -564,7 +560,7 @@ Once you're comfortable with the basics:
 ./mvnw test -Dtest=ClassName#methodName
 
 # Format check
-./mvnw checkstyle:check
+./mvnw validate checkstyle:check
 
 # Create task
 neqsim new-task "Task description" --intake-pause always

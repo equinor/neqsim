@@ -6,7 +6,7 @@ description: EJML-only calculations, numerical qualification, and migration of f
 # JAMA to EJML migration and dependency retirement
 
 PR [#4416](https://github.com/equinor/neqsim/pull/4416) completes the removal of
-JAMA from production and test calculations. Both `pom.xml` and `pomJava8.xml`
+JAMA from production and test calculations. At the time, both the modern and Java 8 POMs
 remove `gov.nist.math:jama`. No JAMA implementation is vendored, shaded, or
 used as a fallback. The retired `JamaLinearAlgebra` backend is removed; select
 `EjmlLinearAlgebra` through the existing `LinearAlgebraOperations` array API.

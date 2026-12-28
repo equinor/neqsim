@@ -11,6 +11,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 import psr_diagrams as pd
+import psr_extract
 
 
 def _stream(sid, label, kind, source, dest, mass, phases=None):
@@ -382,6 +383,53 @@ def test_bfd(tmp_path):
     assert pd._import_mupdf().open(man["pdf"]).page_count == 1
 
 
+def test_single_area_blocks_preserve_recycle_direction(tmp_path):
+    data = _demo()
+    tags = [u["tag"] for u in data["equipment"]]
+    data["areas"] = [{"name": "train", "units": tags}]
+    for unit in data["equipment"]:
+        unit["area"] = "train"
+    blocks = [{"name": "Inlet", "tags": tags[:2]}, {"name": "Compression", "tags": tags[2:]}]
+    manifest = pd.build_bfd(data, str(tmp_path), blocks=blocks)
+    assert len(manifest["blocks"]) == 2
+    spec = json.load(open(manifest["spec"], encoding="utf-8"))
+    assert [e["streams"] for e in spec["edges"] if e["back_edge"]] == [["S010"]]
+
+
+def test_short_linear_train_uses_sheet_without_whitespace_warning(tmp_path):
+    import pfd_layout_check
+    from psr_layout_fixtures import synthetic_data
+
+    data = synthetic_data(3, 1, cross_prob=0)
+    sheet, = pd.build_pfd(data, str(tmp_path))["sheets"]
+    review = pfd_layout_check.review(sheet["svg"], kind="pfd")
+    assert review.status == "PASS", review.to_markdown()
+
+
+def test_merge_neighbouring_sheet_after_area_split(tmp_path):
+    from psr_layout_fixtures import synthetic_data
+
+    data = synthetic_data(12, 1, cross_prob=0)
+    tags = data["areas"][0]["units"]
+    data["areas"] = [{"name": "train", "units": tags[:9]}, {"name": "end", "units": tags[9:]}]
+    sheets = pd.build_pfd(data, str(tmp_path), max_units_per_sheet=8)["sheets"]
+    assert [s["units"] for s in sheets] == [tags[:4], tags[4:]]
+    assert sheets[0]["connectors"][0]["other_sheet"] == 2
+
+
+def test_cut_between_recycle_stages_outside_middle_band(tmp_path):
+    from psr_layout_fixtures import synthetic_data
+
+    data = synthetic_data(10, 1, cross_prob=0)
+    tags = data["areas"][0]["units"]
+    for sid, start, end in (("S012", 0, 1), ("S013", 2, 9)):
+        data["streams"].append(_stream(sid, "return", "internal", tags[end], tags[start], 10))
+        data["equipment"][end]["outlet_streams"].append(sid)
+        data["equipment"][start]["inlet_streams"].append(sid)
+    sheets = pd.build_pfd(data, str(tmp_path), max_units_per_sheet=8)["sheets"]
+    assert [s["units"] for s in sheets] == [tags[:2], tags[2:]]
+
+
 def test_bfd_custom_blocks_and_case(tmp_path):
     data = _demo()
     man = pd.build_bfd(
@@ -404,6 +452,38 @@ def test_empty_and_odd_input(tmp_path):
     data["equipment"].append(_unit("LOGIC-1", "logic", "Adjuster", "gas", [], []))
     man = pd.build_pfd(data, str(tmp_path / "y"))
     assert "LOGIC-1" not in _union(man)[0]
+
+
+def test_pfd_uses_explicit_plant_tag_without_rekeying_topology(tmp_path, monkeypatch):
+    """JSON equipment tags label the drawing without changing report identifiers."""
+
+    class Unit:
+        def getName(self):
+            return "cascade compressor"
+
+        def getTagName(self):
+            return "C-101"
+
+    class Process:
+        def getUnitOperations(self):
+            return [Unit()]
+
+    monkeypatch.setattr(psr_extract, "_Registry", object)
+    monkeypatch.setattr(psr_extract, "class_chain", lambda _unit: ["Compressor"])
+    units, streams, areas = psr_extract.discover_topology(Process())
+    assert units[0]["tag"] == "cascade compressor"
+    assert units[0]["plant_tag"] == "C-101"
+    assert areas[0]["units"] == ["cascade compressor"]
+
+    units[0]["results"] = {"A": {}}
+    data = {"equipment": units, "streams": streams, "areas": areas}
+    manifest = pd.build_pfd(data, str(tmp_path))
+    sheet = manifest["sheets"][0]
+    assert sheet["units"] == ["cascade compressor"]
+    with open(sheet["svg"], encoding="utf-8") as svg:
+        drawing = svg.read()
+    assert '>C-101</text>' in drawing
+    assert 'data-tag="cascade compressor"' in drawing
 
 
 def test_no_iso_conformance_claim(built):

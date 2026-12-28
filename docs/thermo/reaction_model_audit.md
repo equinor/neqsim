@@ -3,7 +3,7 @@ title: "Reaction Model Audit"
 description: "Compare active chemical reactions and parameter provenance across electrolyte EOS and GE models without changing the calculation path."
 ---
 
-NeqSim can use chemical-reaction equilibrium together with electrolyte EOS models such as Electrolyte-CPA and electrolyte GE models such as Pitzer. Electrolyte EOS models select the `STANDARD` mole-fraction reaction-data source, `SystemPitzer` selects the dedicated `PITZER` molality-standard-state source, and `SystemKentEisenberg` selects the dedicated `KENT_EISENBERG` apparent-constant source.
+NeqSim can use chemical-reaction equilibrium together with electrolyte EOS models such as Electrolyte-CPA and electrolyte GE models such as Pitzer. Electrolyte EOS models select the `STANDARD` mole-fraction reaction-data source, except `SystemElectrolyteCPAMM`, which selects `CPA_MM` with corrected carbonate rows. `SystemPitzer` selects the dedicated `PITZER` molality-standard-state source, and `SystemKentEisenberg` selects the dedicated `KENT_EISENBERG` apparent-constant source.
 
 A shared reaction name or stoichiometry is not evidence that its equilibrium constants, activity convention, or validity range transfer between thermodynamic models. Capture the actual initialized state with `ChemicalReactionModelAudit` before changing model-specific reactions.
 
@@ -78,6 +78,38 @@ This qualification covers only the aqueous first-dissociation constant from 5 to
 The Newton chemical-equilibrium solver reads the same typed concentration-basis selection as the reaction diagnostics. For `SOLUTE_MOLALITY`, it forms solute chemical potentials from `ln(moles/kg solvent) + ln(gamma)` and retains `ln(x) + ln(gamma)` for solvent activity. Solvent mass is calculated once per iteration, so this branch adds no work to neutral calculations and no inner-loop component scan. Legacy mole-fraction and Deshmukh-Mather paths retain their existing expressions. A focused H2S-water regression requires maximum absolute `ln(Q/K)` below `2e-6`, maximum element residual below `1e-8` mol, absolute charge below `1e-8` mol, normalized charge below `2e-6`, normalized non-negative phase fractions, deterministic repeated execution, and the expected 25-to-45 degC ionization trend.
 
 Legacy `STANDARD` and `KENT_EISENBERG` rows currently return `UNSPECIFIED`. That value means the table has not yet adopted the explicit declaration; it must not be interpreted as evidence that a row is invalid.
+
+### Known standard-state offsets in the STANDARD table
+
+Electrolyte EOS models evaluate the `STANDARD` rows with mole fractions. Three active rows are not on that basis. The
+table compares $\ln K$ at 298.15 K with published infinite-dilution constants converted to mole fraction, where
+$\ln K_x = \ln K_m - \ln 55.51$ for these reactions.
+
+| Row | STANDARD | Published, mole fraction | Difference |
+|---|---|---|---|
+| `CO2water` | -14.63 | -18.64 (pK 6.352) | +4.01, as $\ln 55.5$ |
+| `carbonate` | -34.72 | -27.80 (pK 10.329) | -6.92, as $-\ln 1000$ |
+| `MDEAprot` | -16.85 | -23.73 (pK 8.56) | +6.88, as $\ln 1000$ |
+| `waterreac` | -40.27 | -40.26 (pK 13.995) | -0.01 |
+| `water-H2S` | -20.14 | -20.11 (pK 6.99) | -0.03 |
+| `DEAprot` | -24.55 | -24.65 (pK 8.96) | +0.10 |
+
+`SystemElectrolyteCPAMM` does not use the first two rows. Its `CPA_MM` source has mole-fraction carbonate constants, and
+its default pH is on the molality scale, see [e-CPA-MM](electrolyte_cpa_mm.md). The `STANDARD` rows are unchanged for the
+other models, because correcting them alone does not improve the reported pH. For CO2-saturated water at
+298.15 K and 1 bara, electrolyte CPA gives:
+
+| Reaction data | $-\log_{10} m(\mathrm{H_3O^+})$ | `getpH()` |
+|---|---|---|
+| STANDARD, as shipped | 3.08 | 4.84 |
+| STANDARD with corrected carbonate rows | 3.96 | 5.71 |
+| `setUseMolalCarbonateChemistry(true)` | 3.96 | 3.96 |
+
+The expected value is about 3.9. `getpH("molality")` gives the first column with the activity coefficient included. The default `getpH()` uses mole-fraction activity, which adds 1.74, and the wrong
+`CO2water` constant hides half of that. A correction must therefore change the three rows and the pH convention together,
+and requalify the corrosion, scale and amine results that use them. Until then, use the molality option for the pH of
+carbonate brines with electrolyte CPA. MDEA loading is a separate problem: at 313.15 K and 50 wt% MDEA the calculated
+loading is far below published CO2 solubility with either set of rows, so do not use this route for amine absorption.
 
 ## Scientific use
 

@@ -67,8 +67,20 @@ class ShortcutDistillationColumnTest {
         feed.getFluid().getEnthalpy() + column.getReboilerDuty() + column.getCondenserDuty(), 0.1);
     assertEquals(10.0, feed.getTemperature("C"), 1.0e-8);
 
-    // Near-coincident roots at 42 bara previously passed the temperature step test.
+    // Close to the critical pressure the bottoms still has a real bubble point; one TP flash on each side confirms it.
     column.setReboilerPressure(42.0);
+    column.run();
+    SystemInterface nearCritical = column.getBottomsStream().getFluid();
+    assertEquals(136.304, nearCritical.getTemperature("C"), 0.1);
+    for (int side = -1; side <= 1; side += 2) {
+      SystemInterface check = nearCritical.clone();
+      check.setTemperature(nearCritical.getTemperature() + 0.1 * side);
+      new ThermodynamicOperations(check).TPflash();
+      assertEquals(side < 0 ? 1 : 2, check.getNumberOfPhases());
+    }
+
+    // Above it there is none, and near-coincident roots must not pass as one.
+    column.setReboilerPressure(46.0);
     assertThrows(IllegalStateException.class, column::run);
     assertFalse(column.isSolved());
     assertNull(column.getBottomsStream());

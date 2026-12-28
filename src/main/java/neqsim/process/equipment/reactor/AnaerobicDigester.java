@@ -640,7 +640,7 @@ public class AnaerobicDigester extends Fermenter {
         (digestionResult.getDigestateKgPerDay() - digestionResult.getDigestateSolidsKgPerDay()) / 24.0
             - waterVaporKgPerHr);
     SystemInterface digestateFluid = new SystemSrkEos(digesterTemperature, 1.01325);
-    double waterMolPerHr = digestateWaterKgPerHr / 18.015;
+    double waterMolPerHr = digestateWaterKgPerHr * 1000.0 / 18.015;
     digestateFluid.addComponent("water", Math.max(1e-10, waterMolPerHr), "mole/hr");
     digestateFluid.setMixingRule("classic");
     digestateFluid.init(3);

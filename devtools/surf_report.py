@@ -16,6 +16,8 @@ import matplotlib.pyplot as plt  # noqa: E402
 import psr_report  # noqa: E402
 import surf_dataset  # noqa: E402
 import surf_sheets_a  # noqa: E402
+import surf_spec  # noqa: E402
+import surf_validate  # noqa: E402
 
 PALETTE = ["#1f3a5f", "#b03a2e", "#1e8449", "#7d3c98", "#b9770e", "#117a8b"]
 STYLES = ["-", "--", "-.", ":", (0, (5, 1.5)), (0, (3, 1, 1, 1, 1, 1))]
@@ -26,6 +28,14 @@ def _style(ds):
         c["id"]: (PALETTE[i % len(PALETTE)], STYLES[i % len(STYLES)])
         for i, c in enumerate(ds["cases"])
     }
+
+
+def _pressure_by_case(cases, node):
+    """Reservoir pressure used for one well: a single value, or one value per case when the cases differ."""
+    used = [(c["id"], surf_spec.reservoir_pressure_bara(c, node)) for c in cases]
+    if len({pressure for _case, pressure in used}) == 1:
+        return "%g" % used[0][1]
+    return ", ".join("%s %g" % item for item in used)
 
 
 def make_figures(ds, fig_dir):
@@ -133,6 +143,8 @@ def make_figures(ds, fig_dir):
         "Solved production well rates for each case",
         "Solved well rates by case (live WellFlow productivity-index inflow coupled to the network)",
     )
+    if not ds["umbilical"]["spec"]:
+        return out
     fig, ax = plt.subplots(figsize=(7.2, 3.4))
     um = ds["umbilical"]["results"]
     ids = list(um)
@@ -243,7 +255,7 @@ class SurfReportBuilder(psr_report.ReportBuilder):
 
     def criterion_ids(self, quantity):
         return (
-            ", ".join(c["id"] for c in self.criteria_for(quantity)) or "None specified"
+            ", ".join(c["id"] for c in self.criteria_for(quantity)) or "Not specified"
         )
 
     def criterion_results(self, quantity):
@@ -508,8 +520,10 @@ class SurfReportBuilder(psr_report.ReportBuilder):
             ),
             (
                 "Umbilicals and distribution",
-                "Applicable",
-                "Solved: chemical tube hydraulics. Registered: hydraulic, power and signal services. Open: manufacturer construction, electrical analysis.",
+                "Applicable" if ds["umbilical"]["spec"] else "Not assessed",
+                "Solved: chemical tube hydraulics. Registered: hydraulic, power and signal services. Open: manufacturer construction, electrical analysis."
+                if ds["umbilical"]["spec"]
+                else "No umbilical specified.",
             ),
             (
                 "Subsea equipment and controls",
@@ -677,8 +691,8 @@ class SurfReportBuilder(psr_report.ReportBuilder):
                 "Chemical delivery pressure",
                 "NeqSim Darcy-Weisbach tube network",
                 self.criterion_ids("umbilical_margin_bar"),
-                "solved",
-                "screening",
+                "solved" if ds["umbilical"]["spec"] else "not assessed",
+                "screening" if ds["umbilical"]["spec"] else "unspecified",
                 "umbilical",
             ),
             (
@@ -686,7 +700,7 @@ class SurfReportBuilder(psr_report.ReportBuilder):
                 "Power, signal, hydraulic services",
                 "service register",
                 "-",
-                "registered only",
+                "registered only" if ds["umbilical"]["spec"] else "not assessed",
                 "open (HO-03, HO-04)",
                 "electrical / control",
             ),
@@ -751,6 +765,16 @@ class SurfReportBuilder(psr_report.ReportBuilder):
         self.P(
             "Important scope distinctions are retained: ISO 13628-1:2025 does not generally cover flowlines and risers; API 17J applies to unbonded flexible pipe and not to rigid steel flowlines; "
             "DNV-ST-F101, F201 and F301 cover different systems, so passing one screen satisfies none of the others; DNV-RP-O101 is a documentation reference and ISO process symbols alone do not establish SURF design conformance."
+        )
+
+    def closed_in_statement(self):
+        """Sentences that compare the design pressures with the closed-in pressure, for every concept."""
+        found = surf_validate.closed_in_messages(self.ds)
+        if found:
+            return " ".join(found)
+        return (
+            "No production line with a stated design pressure is below the highest reservoir pressure of the producers, "
+            "which is used as a safe first estimate of the closed-in pressure."
         )
 
     # --- 4 interfaces ---
@@ -819,7 +843,7 @@ class SurfReportBuilder(psr_report.ReportBuilder):
                             if "productivity_index_msm3d_per_bar2" in w
                             else "Jm %.2f kg/s/bar" % w["injectivity_kg_s_per_bar"]
                         ),
-                        "%g" % w["reservoir_pressure_bara"],
+                        _pressure_by_case(ds["cases"], n),
                         "%g"
                         % w.get(
                             "wellhead_temperature_c",
@@ -833,13 +857,13 @@ class SurfReportBuilder(psr_report.ReportBuilder):
                 "Tag",
                 "Role",
                 "Inflow basis (specified)",
-                "Reservoir p (bara)",
+                "Reservoir p used, by case (bara)",
                 "Wellhead T / fracture p",
             ],
             rows,
             caption="Well boundary data (synthetic; producers: wellhead temperature degC, injectors: fracture pressure bara)",
             font=7,
-            widths=[14, 20, 28, 52, 24, 32],
+            widths=[14, 20, 26, 42, 38, 30],
             align=["left"] * 6,
         )
         rows = [
@@ -1189,6 +1213,10 @@ class SurfReportBuilder(psr_report.ReportBuilder):
             )
         )
         self.P(
+            "The p/p design ratio uses the highest solved flowing pressure. "
+            + self.closed_in_statement()
+        )
+        self.P(
             "The erosion screen uses a C-factor of %g in SI units. The reference concept criteria give %s."
             % (
                 ds["solver"]["erosional_c_factor_si"],
@@ -1368,6 +1396,11 @@ class SurfReportBuilder(psr_report.ReportBuilder):
     def umbilical(self):
         ds = self.ds
         self.H("10 Umbilical, control, chemical and power distribution", 1)
+        if not ds["umbilical"]["spec"]:
+            self.P(
+                "No umbilical specified. Chemical, control and power distribution are not assessed."
+            )
+            return
         res = ds["umbilical"]["results"]
         rows = []
         for sid, r in res.items():
@@ -1433,7 +1466,7 @@ class SurfReportBuilder(psr_report.ReportBuilder):
             ["Service", "Kind", "Consumer", "Purpose", "Assessment owner"],
             rows,
             caption="Umbilical service register and allocation (%s)"
-            % ds["umbilical"]["spec"]["spare"],
+            % (ds["umbilical"]["spec"].get("spare") or "not specified"),
             font=7,
             widths=[22, 18, 18, 58, 56],
             align=["left"] * 5,
@@ -1584,11 +1617,13 @@ class SurfReportBuilder(psr_report.ReportBuilder):
             (
                 "Chemical supply",
                 "%.0f bara supply at the host"
-                % ds["umbilical"]["spec"]["chemical_supply_pressure_bara"],
+                % ds["umbilical"]["spec"]["chemical_supply_pressure_bara"]
+                if ds["umbilical"]["spec"]
+                else "not assessed",
                 "%d chemical tubes"
-                % sum(
-                    1 for s in ds["umbilical"]["services"] if s["kind"] == "chemical"
-                ),
+                % sum(1 for s in ds["umbilical"]["services"] if s["kind"] == "chemical")
+                if ds["umbilical"]["spec"]
+                else "not assessed",
                 "host chemical system",
             ),
             (
@@ -1687,6 +1722,8 @@ class SurfReportBuilder(psr_report.ReportBuilder):
                 [cid]
                 + [
                     "%.0f" % (c["capital_usd"].get(k, 0.0) / 1e6)
+                    if k != "umbilicals" or ds["umbilical"]["spec"]
+                    else "n/a"
                     for k in (
                         "subseaInfrastructure",
                         "umbilicals",

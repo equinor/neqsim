@@ -37,7 +37,7 @@ class ElectrolyteCPAMMReactiveQualificationTest extends neqsim.NeqSimTest {
       assertTrue(after.getUnqualifiedIonSpecies().contains("H3O+"), gas);
       assertTrue(after.getUnqualifiedIonSpecies().contains("OH-"), gas);
       assertTrue(after.getUnqualifiedIonSpecies().contains("CO2".equals(gas) ? "HCO3-" : "HS-"), gas);
-      assertEquals(ChemicalReactionDataSource.STANDARD, after.getReactionDataSource());
+      assertEquals(ChemicalReactionDataSource.CPA_MM, after.getReactionDataSource());
       assertEquals(ChemicalReactionConcentrationBasis.MOLE_FRACTION, after.getReactionConcentrationBasis());
       assertFalse(after.isQualifiedForReactiveEquilibrium());
       assertEquals(after.formatDiagnostic(),

@@ -13,7 +13,7 @@ An empty feed contributes neither mass nor an inlet pressure.
 
 ## Complete executable example
 
-This Java 8 example mixes two gas feeds, checks the inlet-pressure diagnostic, creates a 70/30
+This Java 17 example mixes two gas feeds, checks the inlet-pressure diagnostic, creates a 70/30
 proportional split, and routes methane separately with `ComponentSplitter`. Temperature is in K,
 pressure is absolute bara, and mass flow is in kg/h.
 

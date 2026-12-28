@@ -108,8 +108,12 @@ public class ShellAndTubeDesignCalculator {
   private double fabricationCost = 0.0;
   private double totalCost = 0.0;
 
+  // Tubesheet screening results, retained separately for pressure and weight estimates.
+  private double tubesheetScreeningThickness = Double.NaN;
+  private double tubesheetLigamentEfficiency = Double.NaN;
+  private double tubesheetThicknessForWeight = Double.NaN;
+
   // ASME VIII pressure design results
-  private double tubesheetThicknessUHX = 0.0; // mm per UHX-13
   private double nozzleReinforcementArea = 0.0; // mm2 per UG-37
   private boolean nozzleReinforcementAdequate = false;
   private double mawpShellSide = 0.0; // bara back-calculated MAWP
@@ -222,8 +226,7 @@ public class ShellAndTubeDesignCalculator {
     // Calculate baffles
     calculateBaffles();
 
-    // ASME VIII calculations
-    calculateTubesheetThicknessUHX();
+    calculateTubesheetScreeningThickness();
     calculateNozzleReinforcement();
     calculateMAWP();
     calculateHydroTestPressure();
@@ -265,7 +268,9 @@ public class ShellAndTubeDesignCalculator {
     materialCost = Double.NaN;
     fabricationCost = Double.NaN;
     totalCost = Double.NaN;
-    tubesheetThicknessUHX = Double.NaN;
+    tubesheetScreeningThickness = Double.NaN;
+    tubesheetLigamentEfficiency = Double.NaN;
+    tubesheetThicknessForWeight = Double.NaN;
     nozzleReinforcementArea = Double.NaN;
     nozzleReinforcementAdequate = false;
     mawpShellSide = Double.NaN;
@@ -414,8 +419,9 @@ public class ShellAndTubeDesignCalculator {
     tubeWeight = tubeCount * tubeVolume * steelDensity;
 
     // Tubesheet weight (2 for fixed, 1 for U-tube)
-    double tubesheetThickness = estimateTubesheetThickness();
-    double tubesheetVolume = Math.PI / 4.0 * Math.pow(shellOutsideDiameter / 1000.0, 2) * tubesheetThickness / 1000.0;
+    tubesheetThicknessForWeight = estimateTubesheetThicknessForWeight();
+    double tubesheetVolume = Math.PI / 4.0 * Math.pow(shellOutsideDiameter / 1000.0, 2) * tubesheetThicknessForWeight
+        / 1000.0;
     int tubesheetCount = (config.getRearHead() == RearHeadType.U) ? 1 : 2;
     tubesheetWeight = tubesheetCount * tubesheetVolume * steelDensity;
 
@@ -443,17 +449,16 @@ public class ShellAndTubeDesignCalculator {
   }
 
   /**
-   * Estimates tubesheet thickness per TEMA/ASME.
+   * Estimates the tubesheet thickness used solely for weight and cost with a fixed 0.70 divisor.
    *
    * @return tubesheet thickness in mm
    */
-  private double estimateTubesheetThickness() {
-    // Simplified TEMA formula
+  private double estimateTubesheetThicknessForWeight() {
     double P = Math.max(shellSidePressure, tubeSidePressure) * 0.1; // MPa
     double G = shellInsideDiameter; // Gasket diameter ≈ shell ID for simplicity
     double S = getAllowableStress(shellMaterial, designTemperature);
 
-    // TEMA formula: t = G * sqrt(0.785 * P / S)
+    // Weight proxy before the fixed divisor and corrosion allowance
     double thickness = G * Math.sqrt(0.785 * P / S);
 
     // Add ligament efficiency factor for tube holes
@@ -462,7 +467,7 @@ public class ShellAndTubeDesignCalculator {
     // Add corrosion allowance
     thickness += corrosionAllowanceShell;
 
-    // Minimum per TEMA
+    // Assumed minimum by class
     double minThickness = 19.05; // 3/4" for Class R
     if (temaClass == TEMAClass.C) {
       minThickness = 15.875; // 5/8"
@@ -612,24 +617,23 @@ public class ShellAndTubeDesignCalculator {
   }
 
   /**
-   * Calculates tubesheet thickness per ASME VIII UHX-13 for fixed tubesheet exchangers.
+   * Screens tubesheet thickness using the higher side pressure for all head types. No UHX analysis is performed.
    */
-  private void calculateTubesheetThicknessUHX() {
+  private void calculateTubesheetScreeningThickness() {
     double P = Math.max(shellSidePressure, tubeSidePressure) * 0.1; // MPa
     double G = shellInsideDiameter; // mm gasket diameter
     double S = getAllowableStress(shellMaterial, designTemperature);
 
-    // UHX-13 simplified: t = G * sqrt(F * P / S)
-    // F depends on ligament efficiency and fixed vs floating
+    // The same plate approximation is used for fixed, floating and U-tube exchangers.
     double tubeOD = tubeSize.getOuterDiameterMm();
     double ligamentEfficiency = 1.0 - tubeOD / (tubeOD * tubePitchRatio);
-    ligamentEfficiency = Math.max(ligamentEfficiency, 0.25);
-    double F = 0.785 / ligamentEfficiency;
+    tubesheetLigamentEfficiency = Math.max(ligamentEfficiency, 0.25);
+    double F = 0.785 / tubesheetLigamentEfficiency;
 
     double thickness = G * Math.sqrt(F * P / S);
     thickness += corrosionAllowanceShell;
 
-    // TEMA minimums per class
+    // Assumed minimum by class
     double minThickness = 19.05;
     if (temaClass == TEMAClass.C) {
       minThickness = 15.875;
@@ -637,8 +641,7 @@ public class ShellAndTubeDesignCalculator {
       minThickness = 12.7;
     }
 
-    tubesheetThicknessUHX = Math.max(thickness, minThickness);
-    appliedStandards.add("ASME VIII Div.1 UHX-13 (Tubesheet)");
+    tubesheetScreeningThickness = Math.max(thickness, minThickness);
   }
 
   /**
@@ -1234,9 +1237,16 @@ public class ShellAndTubeDesignCalculator {
     area.put("margin", (actualArea - requiredArea) / requiredArea);
     result.put("area", area);
 
-    // ASME VIII pressure design
+    // Pressure estimates
     Map<String, Object> pressureDesign = new LinkedHashMap<String, Object>();
-    pressureDesign.put("tubesheetThickness_mm", tubesheetThicknessUHX);
+    pressureDesign.put("tubesheetThickness_mm", tubesheetScreeningThickness);
+    pressureDesign.put("tubesheetStatus",
+        Double.isFinite(tubesheetScreeningThickness) ? "SCREENING_ONLY" : "UNAVAILABLE");
+    pressureDesign.put("tubesheetBasis",
+        "Plate estimate using maximum side pressure (bara), shell ID and a 0.25 "
+            + "ligament efficiency floor. No UHX calculation or guaranteed thickness bound. Weight and cost use "
+            + "a separate estimate with a fixed 0.70 divisor.");
+    pressureDesign.put("tubesheetLigamentEfficiency", tubesheetLigamentEfficiency);
     pressureDesign.put("mawpShellSide_bara", mawpShellSide);
     pressureDesign.put("mawpTubeSide_bara", mawpTubeSide);
     pressureDesign.put("hydroTestPressureShell_bara", hydroTestPressureShell);
@@ -1288,6 +1298,7 @@ public class ShellAndTubeDesignCalculator {
     weights.put("shell_kg", shellWeight);
     weights.put("tubes_kg", tubeWeight);
     weights.put("tubesheets_kg", tubesheetWeight);
+    weights.put("tubesheetThickness_mm", tubesheetThicknessForWeight);
     weights.put("heads_kg", headWeight);
     weights.put("baffles_kg", baffleWeight);
     weights.put("totalDry_kg", totalDryWeight);
@@ -1318,12 +1329,23 @@ public class ShellAndTubeDesignCalculator {
   // ============================================================================
 
   /**
-   * Gets tubesheet thickness per ASME UHX-13.
+   * Gets the preliminary tubesheet thickness using the higher side pressure and a ligament efficiency floor. This
+   * screening estimate can be high and does not bound the required thickness for all load cases. Weight and cost use a
+   * separate thickness estimate.
+   *
+   * @return screening thickness in mm
+   */
+  public double getTubesheetScreeningThickness() {
+    return tubesheetScreeningThickness;
+  }
+
+  /**
+   * Compatibility alias for {@link #getTubesheetScreeningThickness()}. This method does not perform ASME UHX-13.
    *
    * @return tubesheet thickness in mm
    */
   public double getTubesheetThicknessUHX() {
-    return tubesheetThicknessUHX;
+    return getTubesheetScreeningThickness();
   }
 
   /**

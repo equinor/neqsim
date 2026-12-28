@@ -30,7 +30,7 @@ Use the physical-property API in this order:
 The following complete example calculates gas density, dynamic viscosity, kinematic viscosity,
 and thermal conductivity. Temperature is in kelvin and pressure is absolute in bara. The
 documentation regression suite compiles and executes all three exact marked Java programs on this
-page with Java 8 source/target compatibility.
+page with Java 17 source/target compatibility.
 
 <!-- physical-properties-example: overview -->
 
@@ -244,6 +244,8 @@ silently corrupting transport or equipment calculations.
 The package separates these responsibilities:
 
 1. `PhysicalPropertyHandler` maps phase types and model sets to property containers.
+   A GERG-2008 or EOS-CG phase has the general type `LIQUID`. It gets the aqueous container when it
+   holds more than 50 mol% water, and otherwise the oil container.
 2. `PhysicalProperties` stores the selected density, viscosity, conductivity, and diffusivity
    methods for one phase.
 3. Method packages implement individual correlations and corresponding-states models.

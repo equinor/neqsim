@@ -27,7 +27,7 @@ public class FaultTreeNode implements Serializable {
   public final List<FaultTreeNode> children = new ArrayList<>();
   /** k for k-of-n voting gates. */
   public int kOfN;
-  /** β-factor for common-cause-failure correction at OR gates (0 = independent). */
+  /** β-factor for common-cause failure of the inputs of this gate (0 = independent). */
   public double betaCCF;
 
   private FaultTreeNode(String name, FaultTreeAnalyzer.GateType gate, double basicProbability) {
@@ -39,12 +39,12 @@ public class FaultTreeNode implements Serializable {
   /**
    * Create a basic event leaf.
    *
-   * @param name basic event name / ID
+   * @param name basic event name / ID; events with the same name are the same part
    * @param probability failure probability
    * @return new basic-event node
    */
   public static FaultTreeNode basic(String name, double probability) {
-    if (probability < 0.0 || probability > 1.0) {
+    if (!(probability >= 0.0 && probability <= 1.0)) { // also refuses NaN
       throw new IllegalArgumentException("probability must be in [0,1]");
     }
     return new FaultTreeNode(name, null, probability);
@@ -98,13 +98,16 @@ public class FaultTreeNode implements Serializable {
   }
 
   /**
-   * Apply a β-factor common-cause failure correction to this gate (only valid for OR / VOTING).
+   * Apply a β-factor common-cause failure correction to this gate (valid for all gate types).
+   *
+   * <p>
+   * P_gate = (1 − β) · P_independent + β · max(P_input). See {@link FaultTreeAnalyzer}.
    *
    * @param beta β factor in [0, 1]
    * @return this node for chaining
    */
   public FaultTreeNode withCCF(double beta) {
-    if (beta < 0.0 || beta > 1.0) {
+    if (!(beta >= 0.0 && beta <= 1.0)) { // also refuses NaN
       throw new IllegalArgumentException("β must be in [0,1]");
     }
     this.betaCCF = beta;

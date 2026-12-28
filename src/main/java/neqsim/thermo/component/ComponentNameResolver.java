@@ -808,6 +808,8 @@ public final class ComponentNameResolver {
     put(m, "propan-2-ol", "i-propanol");
     put(m, "propylalcohol", "1-propanol");
     put(m, "propylene", "propene");
+    put(m, "c3h6", "propene");
+    put(m, "nh3", "ammonia");
     put(m, "propyleneglycol", "PG");
     put(m, "sulfurdioxide", "SO2");
     put(m, "tetradecane", "nC14");

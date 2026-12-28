@@ -7,7 +7,7 @@ description: "Run and qualify Gibbs free-energy equilibrium calculations with Ne
 
 ## Execution contract
 
-The example below is one complete Java 8 program. It uses an isothermal methane/oxygen fixture already exercised by the reactor regression suite. Temperatures are in K, pressure is absolute bara, and reported compositions are dimensionless mole fractions.
+The example below is one complete Java 17 program. It uses an isothermal methane/oxygen fixture already exercised by the reactor regression suite. Temperatures are in K, pressure is absolute bara, and reported compositions are dimensionless mole fractions.
 
 ```java
 package examples;

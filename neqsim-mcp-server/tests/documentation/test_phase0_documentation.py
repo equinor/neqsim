@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Check that current Phase 0 documentation matches canonical source accounting."""
 
 import ast
@@ -7,7 +6,7 @@ from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 SOURCE_PATH = (
-    REPOSITORY_ROOT / "src/main/java/neqsim/mcp/runners/McpEvidenceInventory.java"
+    REPOSITORY_ROOT / "neqsim-mcp-server/src/main/java/neqsim/mcp/runners/McpEvidenceInventory.java"
 )
 PROTOCOL_PATH = REPOSITORY_ROOT / "neqsim-mcp-server/tests/protocol/test_mcp_server.py"
 SURFACE_PATH = REPOSITORY_ROOT / "neqsim-mcp-server/docs/SURFACE_INVENTORY.md"
@@ -52,10 +51,9 @@ require(
 
 source = SOURCE_PATH.read_text(encoding="utf-8")
 # Check Java source accounting before the expensive core/server build as well.
+java_test_root = REPOSITORY_ROOT / "neqsim-mcp-server/src/test/java/neqsim/mcp"
 java_test_class_count = sum(
-    1
-    for path in (REPOSITORY_ROOT / "src/test/java/neqsim/mcp").rglob("*Test.java")
-    if path.is_file()
+    1 for path in java_test_root.rglob("*Test.java") if path.is_file()
 )
 require(
     source,
@@ -74,11 +72,11 @@ require(
     f"int PROTOCOL_SCENARIO_COUNT = {protocol_scenario_count};",
     SOURCE_PATH,
 )
-require(source, 'inventory.addProperty("inventoryVersion", "1.50")', SOURCE_PATH)
+require(source, 'inventory.addProperty("inventoryVersion", "1.53")', SOURCE_PATH)
 require(
     source,
-    "All 74 tools have coverage records. 50 are CONTRACT_TESTED and 4 remain "
-    "CONFIRMED_GAP.",
+    "All 74 tools have coverage records. 54 are CONTRACT_TESTED and none remain "
+    "CONFIRMED_GAP; scientific validation remains incomplete",
     SOURCE_PATH,
 )
 require(source, 'case "runSIL":', SOURCE_PATH)
@@ -87,9 +85,13 @@ require(source, 'case "runBarrierRegister":', SOURCE_PATH)
 require(source, 'case "runRelief":', SOURCE_PATH)
 require(source, 'case "runOperationalStudy":', SOURCE_PATH)
 require(source, 'case "runProcessLoop":', SOURCE_PATH)
+require(source, 'case "characterizeFluid":', SOURCE_PATH)
+require(source, 'case "checkProductSpecs":', SOURCE_PATH)
+require(source, 'case "runOptimization":', SOURCE_PATH)
 require(source, 'case "designUtilities":', SOURCE_PATH)
 require(source, 'case "runChemistry":', SOURCE_PATH)
 require(source, 'case "runFlareNetwork":', SOURCE_PATH)
+require(source, 'case "runHAZOP":', SOURCE_PATH)
 require(source, 'case "runHazopScenario":', SOURCE_PATH)
 require(source, 'case "runSafetySystemPerformance":', SOURCE_PATH)
 require(source, 'case "runOpenDrainReview":', SOURCE_PATH)
@@ -100,9 +102,9 @@ require(source, 'case "runNorsokS001Clause10Review":', SOURCE_PATH)
 # discover stale accounting at the final comprehensive regression.
 expected_inventory = {
     "javaTestClassCount": java_test_class_count,
-    "inventoryVersion": "1.50",
-    "contractTestedToolCount": 50,
-    "confirmedGapToolCount": 4,
+    "inventoryVersion": "1.53",
+    "contractTestedToolCount": 54,
+    "confirmedGapToolCount": 0,
 }
 for focused_path in [PROTOCOL_PATH] + sorted(
     PROTOCOL_PATH.parent.glob("test_*_protocol.py")
@@ -138,7 +140,7 @@ require_groups(
     surface,
     r"as the primary harness: version `([^`]+)`, (\d+) contract-tested tools "
     r"and (\d+) confirmed\ngaps?\.",
-    ("1.50", "50", "4"),
+    ("1.53", "54", "0"),
     SURFACE_PATH,
     "focused-harness inventory summary",
 )
@@ -146,27 +148,27 @@ require_groups(
     surface,
     r"\| Trust coverage records \| 74 = 20 explicit benchmark \+ "
     r"(\d+) bounded contract-tested software contracts \+ (\d+) confirmed gaps? \|",
-    ("50", "4"),
+    ("54", "0"),
     SURFACE_PATH,
     "trust-coverage table row",
 )
 require_groups(
     surface,
     r"No candidate is queued in inventory ([0-9.]+);",
-    ("1.50",),
+    ("1.53",),
     SURFACE_PATH,
     "promotion-candidate version",
 )
 require_groups(
     surface,
     r"now reconciles inventory ([0-9.]+) with 20/(\d+)/(\d+) coverage accounting",
-    ("1.50", "50", "4"),
+    ("1.53", "54", "0"),
     SURFACE_PATH,
     "API-inspection reconciliation",
 )
 require(
     surface,
-    "among its fifty bounded software contracts and requires 4 confirmed gaps.",
+    "among its fifty-four bounded software contracts and requires no confirmed gap.",
     SURFACE_PATH,
 )
 require(
@@ -175,8 +177,8 @@ require(
 require(surface, f"{protocol_scenario_count} named scenarios", SURFACE_PATH)
 require(
     surface,
-    "scientifically validated: 4 records remain\n"
-    "`CONFIRMED_GAP`, fifty are `CONTRACT_TESTED`",
+    "scientifically validated: no record remains\n"
+    "`CONFIRMED_GAP`, all fifty-four generic records are `CONTRACT_TESTED`",
     SURFACE_PATH,
 )
 
@@ -185,52 +187,56 @@ contract_line = next(
     (
         line
         for line in foundation.splitlines()
-        if line.startswith("- Fifty bounded software contracts")
+        if line.startswith("- Fifty-four bounded software contracts")
     ),
     None,
 )
 if contract_line is None:
-    raise AssertionError(f"{FOUNDATION_PATH}: missing current 50-contract summary")
+    raise AssertionError(f"{FOUNDATION_PATH}: missing current 54-contract summary")
 contract_tools = re.findall(r"`([A-Za-z][A-Za-z0-9]+)`", contract_line)
 if (
-    len(contract_tools) != 50
+    len(contract_tools) != 54
     or "runSIL" not in contract_tools
     or "runBarrierRegister" not in contract_tools
     or "runRelief" not in contract_tools
     or "runOperationalStudy" not in contract_tools
     or "compareProcesses" not in contract_tools
     or "runProcessLoop" not in contract_tools
+    or "characterizeFluid" not in contract_tools
+    or "checkProductSpecs" not in contract_tools
+    or "runOptimization" not in contract_tools
     or "designUtilities" not in contract_tools
     or "runChemistry" not in contract_tools
     or "runFlareNetwork" not in contract_tools
+    or "runHAZOP" not in contract_tools
     or "runHazopScenario" not in contract_tools
     or "runSafetySystemPerformance" not in contract_tools
     or "runOpenDrainReview" not in contract_tools
     or "runNorsokS001Clause10Review" not in contract_tools
 ):
     raise AssertionError(
-        f"{FOUNDATION_PATH}: expected 50 named contracts including runSIL, runBarrierRegister, runRelief, runOperationalStudy, compareProcesses, runProcessLoop, designUtilities, and runChemistry, runFlareNetwork, and runHazopScenario, "
+        f"{FOUNDATION_PATH}: expected 54 named contracts including runSIL, runBarrierRegister, runRelief, runOperationalStudy, compareProcesses, runProcessLoop, characterizeFluid, checkProductSpecs, runOptimization, designUtilities, runChemistry, runFlareNetwork, runHAZOP, and runHazopScenario, "
         f"found {len(contract_tools)}"
     )
-require(foundation, "- 4 tools remain `CONFIRMED_GAP`", FOUNDATION_PATH)
+require(foundation, "- No tool remains `CONFIRMED_GAP`", FOUNDATION_PATH)
 
 api_reference = API_PATH.read_text(encoding="utf-8")
 require(
     api_reference,
-    "all 74 tools\nhave coverage records, but only 20 have tool-specific trust pages; "
-    "50 generic-fallback tools have\nbounded `CONTRACT_TESTED` evidence and "
-    "4 remain `CONFIRMED_GAP`",
+    "all 74 tools\nhave coverage records, but only 20 have tool-specific trust pages; all "
+    "54 generic-fallback tools have\nbounded `CONTRACT_TESTED` evidence and none "
+    "remain `CONFIRMED_GAP`",
     API_PATH,
 )
 
 plugin_contract = PLUGIN_PATH.read_text(encoding="utf-8")
 require(
     plugin_contract,
-    "Current inventory `1.50 / 20 explicit + 50 contract-tested + 4\n" "confirmed gaps`",
+    "Current inventory `1.53 / 20 explicit + 54 contract-tested + 0\n" "confirmed gaps`",
     PLUGIN_PATH,
 )
 
 print(
-    "Phase 0 documentation accounting is consistent: 1.50 / 20 + 50 + 4; "
+    "Phase 0 documentation accounting is consistent: 1.53 / 20 + 54 + 0; "
     f"{protocol_scenario_count} primary protocol scenarios"
 )

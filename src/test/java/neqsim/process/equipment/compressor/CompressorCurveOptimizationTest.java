@@ -407,42 +407,4 @@ public class CompressorCurveOptimizationTest {
     assertTrue(chart.getSpeeds().length == 5, "Should have 5 speed curves");
     assertFalse(Double.isNaN(compressor.getDistanceToSurge()), "Surge distance should be calculated");
   }
-
-  /**
-   * Test capacity constraint reporting for optimization.
-   */
-  @Test
-  public void testCapacityConstraintReporting() {
-    // Set up chart
-    CompressorChartGenerator generator = new CompressorChartGenerator(compressor);
-    CompressorChartInterface chart = generator.generateCompressorChart("normal curves", 5);
-    compressor.setCompressorChart(chart);
-    compressor.getCompressorChart().setUseCompressorChart(true);
-
-    process.run();
-
-    // Reinitialize constraints with chart values
-    compressor.reinitializeCapacityConstraints();
-
-    logger.info("\n=== Capacity Constraint Report ===");
-    logger.info("Equipment: " + compressor.getName());
-    logger.info("Overall utilization: " + String.format("%.1f", compressor.getMaxUtilization() * 100) + "%");
-    logger.info("Hard limit exceeded: " + compressor.isHardLimitExceeded());
-
-    CapacityConstraint bottleneck = compressor.getBottleneckConstraint();
-    if (bottleneck != null) {
-      logger.info("Bottleneck: " + bottleneck.getName() + " (" + bottleneck.getType() + ")");
-      logger.info("  Current: " + String.format("%.2f", bottleneck.getCurrentValue()) + " " + bottleneck.getUnit());
-      logger.info("  Design: " + String.format("%.2f", bottleneck.getDesignValue()) + " " + bottleneck.getUnit());
-      logger.info("  Max: " + String.format("%.2f", bottleneck.getMaxValue()) + " " + bottleneck.getUnit());
-    }
-
-    // Print all constraints
-    logger.info("\nAll constraints:");
-    for (CapacityConstraint c : compressor.getCapacityConstraints().values()) {
-      String status = c.isViolated() ? "VIOLATED" : (c.isNearLimit() ? "WARNING" : "OK");
-      logger.printf(org.apache.logging.log4j.Level.INFO, "  %-20s: %6.1f%% [%s]%n", c.getName(),
-          c.getUtilization() * 100, status);
-    }
-  }
 }

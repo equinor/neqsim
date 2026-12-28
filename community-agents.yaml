@@ -45,7 +45,7 @@
 #     agent_path_glob: ["agents/**/*.agent.md", "agents/**/AGENT.md"]
 
 catalog_version: "1.0"
-last_updated: "2026-05-31"
+last_updated: "2026-12-20"
 trust: community
 
 repositories:
@@ -58,6 +58,32 @@ repositories:
     tags: [community]
 
 agents:
+  - name: onshore-pipeline-design-agent
+    version: 0.1.0
+    description: Coordinates source-labelled onshore route data, native pipeline design scenarios, calculation evidence and specialist handoffs across location class, hydrotest, restraint, B31 design, fracture and route-feature screening.
+    repo: equinor/neqsim-community-agents
+    path: agents/onshore-pipeline-design-agent/AGENT.md
+    required_skills:
+    - neqsim-onshore-pipeline-design
+    - neqsim-pipeline-survey-processing
+    - neqsim-final-report-writing-style
+    context_skills:
+    - neqsim-standard-requirement-extraction
+    - neqsim-fluid-quality-check
+    - neqsim-uncertainty-quantification
+    coordinated_agents:
+    - technical-document-intelligence-agent
+    - pipeline-survey-profile-agent
+    - flow-assurance-engineer-agent
+    supported_domains:
+    - onshore-pipelines
+    - pipeline-mechanical-design
+    - route-survey
+    - hydrotest-planning
+    - flow-assurance
+    - engineering-reporting
+    agent_type: community-coordinator
+
   # -- Add direct community-agent entries below this line when they should be
   # -- discoverable from the root NeqSim catalog without using the repository
   # -- discovery entry above. Do not add template/example agents here.

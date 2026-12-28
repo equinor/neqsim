@@ -789,7 +789,7 @@ if (bottleneck instanceof CapacityConstrainedEquipment) {
     }
     logger.info("Active constraint: {}", activeConstraint.getName());
     logger.info("Current value: " + activeConstraint.getCurrentValue());
-    logger.info("Design limit: " + activeConstraint.getDesignValue());
+    logger.info("Design limit: " + activeConstraint.getDisplayDesignValue());
     logger.info("Utilization: " + activeConstraint.getUtilizationPercent() + "%");
 }
 ```
@@ -945,7 +945,7 @@ for (CapacityConstrainedEquipment equip : process.getConstrainedEquipment()) {
         logger.info(String.format("  %-20s: %6.1f / %6.1f %s (%5.1f%%) %s%n",
             c.getName(),
             c.getCurrentValue(),
-            c.getDesignValue(),
+            c.getDisplayDesignValue(),
             c.getUnit(),
             c.getUtilizationPercent(),
             status));

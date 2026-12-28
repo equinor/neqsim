@@ -61,8 +61,12 @@ risk ranking.
 
    The runner uses `AutomaticScenarioGenerator` to inspect the `ProcessSystem`,
    map equipment failures to HAZOP-style deviations, apply scenarios to copied
-   processes, run the modified simulations, and capture key pressure,
-   temperature, mass-balance, and equipment KPIs where available.
+   processes, run the modified simulations, and compare pressure, temperature,
+   flow and power with normal operation. A steady model can not show a trip, a
+   blocked outlet, a power failure or a fire. These rows have the simulation
+   status `not_simulated` with a reason, and rows without any change have
+   `no_effect`. Only `success` is simulation evidence, and the quality gate is
+   `warning` when other rows exist. Unknown failure modes and unit names are errors.
 
 6. Review HAZOP rows.
 
@@ -140,7 +144,7 @@ The `runHAZOP` response contains:
 
 | Field | Purpose |
 |-------|---------|
-| `summary` | Counts for nodes, generated rows, enabled failure modes, and simulations |
+| `summary` | Counts for nodes, generated rows, enabled failure modes, and scenarios by status (`simulatedCount`, `noEffectCount`, `notSimulatedCount`, `failedSimulationCount`) |
 | `process` | Baseline process name, equipment count, warnings, and report JSON |
 | `nodes` | Node-level text reports generated from `HAZOPTemplate` |
 | `hazopRows` | Machine-readable HAZOP worksheet rows |

@@ -252,18 +252,19 @@ public class SystemSoreideWhitson extends SystemPrEos1978 {
    * Update the aqueous concentration and propagate it to the water attractive terms in every phase.
    *
    * <p>
-   * The working concentration uses the total aqueous-phase mass as the existing water-mass approximation. Zero salt or
-   * absence of an aqueous phase clears previously stored concentrations, including in cached phases.
+   * Molality is the NaCl-equivalent salt flow divided by the mass flow of water in the aqueous phase, excluding
+   * dissolved gases. Zero salt or absence of aqueous water clears stored concentrations, including in cached phases.
    *
    * @return true when another flash is required because a concentration changed by more than 1e-6 mol/kg
    */
   public boolean calcSalinity() {
     PhaseInterface aqueousPhase = hasPhaseType(PhaseType.AQUEOUS) ? getPhase(PhaseType.AQUEOUS) : null;
     double concentration = 0.0;
-    if (salinity > 0.0 && aqueousPhase != null) {
-      double aqueousMassKg = aqueousPhase.getNumberOfMolesInPhase() * aqueousPhase.getMolarMass();
-      if (aqueousMassKg > 0.0) {
-        concentration = salinity / aqueousMassKg;
+    if (salinity > 0.0 && aqueousPhase != null && aqueousPhase.hasComponent("water")) {
+      ComponentInterface water = aqueousPhase.getComponent("water");
+      double waterMassFlow = water.getNumberOfMolesInPhase() * water.getMolarMass();
+      if (waterMassFlow > 0.0) {
+        concentration = salinity / waterMassFlow;
       }
     }
 

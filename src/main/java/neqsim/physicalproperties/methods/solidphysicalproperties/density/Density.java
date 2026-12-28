@@ -12,8 +12,7 @@ import neqsim.physicalproperties.methods.methodinterface.DensityInterface;
 import neqsim.physicalproperties.methods.solidphysicalproperties.SolidPhysicalPropertyMethod;
 import neqsim.physicalproperties.system.PhysicalProperties;
 import neqsim.thermo.phase.PhaseHydrate;
-import neqsim.thermo.phase.PhaseType;
-import neqsim.thermo.phase.PhaseWax;
+import neqsim.thermo.phase.PhaseSolid;
 
 /**
  * Density class for solids.
@@ -58,15 +57,12 @@ public class Density extends SolidPhysicalPropertyMethod implements DensityInter
   /** {@inheritDoc} */
   @Override
   public double calcDensity() {
-    PhaseType phaseType = solidPhase.getPhase().getType();
-
-    // These phases have their own volume models. Applying a fluid translation again can make wax volume negative.
-    if (phaseType == PhaseType.ASPHALTENE || solidPhase.getPhase() instanceof PhaseHydrate
-        || solidPhase.getPhase() instanceof PhaseWax) {
+    // These phases have their own volume models. Applying a fluid translation again can make the volume negative.
+    if (solidPhase.getPhase() instanceof PhaseHydrate || solidPhase.getPhase() instanceof PhaseSolid) {
       return solidPhase.getPhase().getDensity();
     }
 
-    // For other solid phases, use the EOS-based calculation.
+    // Other phases that use the solid property methods keep the EOS volume with its translation.
     double tempVar = 0.0;
     if (solidPhase.getPhase().useVolumeCorrection()) {
       for (int i = 0; i < solidPhase.getPhase().getNumberOfComponents(); i++) {

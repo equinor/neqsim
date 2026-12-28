@@ -46,7 +46,7 @@ temperature-dependent material certificates.
 
 ## Executable subsea screening example
 
-This complete Java 8 program builds carbon steel, FBE, and polyurethane layers. It adds
+This complete Java 17 program builds carbon steel, FBE, and polyurethane layers. It adds
 a simplified seawater environment, evaluates the overall coefficient, and calculates a
 screening heat loss per metre from bulk-fluid to ambient temperature.
 

@@ -1,5 +1,6 @@
 package neqsim.process.logic.condition;
 
+import java.util.Locale;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.valve.ValveInterface;
 import neqsim.process.logic.LogicCondition;
@@ -83,7 +84,7 @@ public class ValvePositionCondition implements LogicCondition {
 
   @Override
   public String getDescription() {
-    return String.format("Valve %s position %s %.1f%%", valve.getName(), operator, setpoint);
+    return String.format(Locale.ROOT, "Valve %s position %s %.1f%%", valve.getName(), operator, setpoint);
   }
 
   @Override
@@ -94,11 +95,11 @@ public class ValvePositionCondition implements LogicCondition {
   @Override
   public String getCurrentValue() {
     double position = valve.getPercentValveOpening();
-    return Double.isNaN(position) ? "N/A" : String.format("%.1f%%", position);
+    return Double.isNaN(position) ? "N/A" : String.format(Locale.ROOT, "%.1f%%", position);
   }
 
   @Override
   public String getExpectedValue() {
-    return String.format("%s %.1f%%", operator, setpoint);
+    return String.format(Locale.ROOT, "%s %.1f%%", operator, setpoint);
   }
 }

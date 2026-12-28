@@ -115,12 +115,14 @@ public class StartupProfile implements Serializable {
   private void createDefaultProfile() {
     profile.clear();
     // Standard startup sequence
+    double warmup = minimumIdleSpeed * 0.5 / warmupRampRate;
     profile.add(new ProfilePoint(0.0, 0.0, antisurgeOpeningDuration, "Open antisurge valve, check oil pressure"));
-    profile.add(new ProfilePoint(antisurgeOpeningDuration, minimumIdleSpeed * 0.5, 10.0,
+    profile.add(new ProfilePoint(antisurgeOpeningDuration, minimumIdleSpeed * 0.5, 0.0,
         "Initial rotation, check for vibration"));
-    profile.add(new ProfilePoint(antisurgeOpeningDuration + 10.0, minimumIdleSpeed, idleHoldTime,
+    profile.add(new ProfilePoint(antisurgeOpeningDuration + warmup, minimumIdleSpeed, idleHoldTime,
         "Idle speed, check bearing temperatures"));
-    profile.add(new ProfilePoint(antisurgeOpeningDuration + 10.0 + idleHoldTime, -1.0, 0.0, "Ramp to operating speed"));
+    profile
+        .add(new ProfilePoint(antisurgeOpeningDuration + warmup + idleHoldTime, -1.0, 0.0, "Ramp to operating speed"));
   }
 
   /**
@@ -152,6 +154,16 @@ public class StartupProfile implements Serializable {
   public double getTargetSpeedAtTime(double elapsedTime, double finalTargetSpeed) {
     if (profile.isEmpty()) {
       return finalTargetSpeed;
+    }
+
+    // A negative final marker starts the rate-limited ramp at the end of the idle hold.
+    int last = profile.size() - 1;
+    ProfilePoint marker = profile.get(last);
+    if (last > 0 && marker.getTargetSpeed() < 0 && elapsedTime >= marker.getTime()) {
+      double start = profile.get(last - 1).getTargetSpeed();
+      double remaining = finalTargetSpeed - start;
+      double change = normalRampRate * (elapsedTime - marker.getTime());
+      return start + Math.copySign(Math.min(change, Math.abs(remaining)), remaining);
     }
 
     ProfilePoint current = null;
@@ -191,7 +203,7 @@ public class StartupProfile implements Serializable {
     // Interpolate to next point
     double nextTarget = next.getTargetSpeed();
     if (nextTarget < 0) {
-      nextTarget = finalTargetSpeed;
+      return currentTarget;
     }
 
     double rampStartTime = holdEndTime;
@@ -222,8 +234,9 @@ public class StartupProfile implements Serializable {
 
     // Add time for final ramp if needed
     double lastTarget = last.getTargetSpeed();
-    if (lastTarget < 0) {
-      lastTarget = finalTargetSpeed;
+    if (lastTarget < 0 && profile.size() > 1) {
+      double start = profile.get(profile.size() - 2).getTargetSpeed();
+      return duration + Math.abs(finalTargetSpeed - start) / normalRampRate;
     }
     if (lastTarget < finalTargetSpeed) {
       duration += (finalTargetSpeed - lastTarget) / normalRampRate;
@@ -326,7 +339,11 @@ public class StartupProfile implements Serializable {
    * @param rate rate in RPM/s
    */
   public void setWarmupRampRate(double rate) {
+    if (!Double.isFinite(rate) || rate <= 0.0) {
+      throw new IllegalArgumentException("Ramp rate must be positive and finite");
+    }
     this.warmupRampRate = rate;
+    createDefaultProfile();
   }
 
   /**
@@ -344,6 +361,9 @@ public class StartupProfile implements Serializable {
    * @param rate rate in RPM/s
    */
   public void setNormalRampRate(double rate) {
+    if (!Double.isFinite(rate) || rate <= 0.0) {
+      throw new IllegalArgumentException("Ramp rate must be positive and finite");
+    }
     this.normalRampRate = rate;
   }
 

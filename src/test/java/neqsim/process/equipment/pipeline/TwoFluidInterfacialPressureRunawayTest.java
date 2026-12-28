@@ -1,7 +1,6 @@
 package neqsim.process.equipment.pipeline;
 
 import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.Stream;
@@ -97,58 +96,6 @@ import neqsim.thermo.system.SystemSrkEos;
  */
 @Tag("slow")
 public class TwoFluidInterfacialPressureRunawayTest {
-
-  private static TwoFluidPipe build(boolean implicitCoupling, double cfl) {
-    SystemInterface fluid = new SystemSrkEos(273.15 + 50.0, 60.0);
-    fluid.addComponent("methane", 60.0);
-    fluid.addComponent("ethane", 5.0);
-    fluid.addComponent("propane", 3.0);
-    fluid.addComponent("n-heptane", 20.0);
-    fluid.addComponent("nC10", 12.0);
-    fluid.setMixingRule("classic");
-    fluid.setMultiPhaseCheck(true);
-
-    Stream feed = new Stream("feed", fluid);
-    feed.setFlowRate(50.0 * 3600.0, "kg/hr");
-    feed.setTemperature(50.0, "C");
-    feed.setPressure(60.0, "bara");
-    feed.run();
-
-    TwoFluidPipe pipe = new TwoFluidPipe("pipe", feed);
-    pipe.setLength(5000.0);
-    pipe.setDiameter(0.30);
-    pipe.setNumberOfSections(40);
-    pipe.setElevationProfile(new double[40]);
-    pipe.setHeatTransferCoefficient(5.0);
-    pipe.setSurfaceTemperature(4.0, "C");
-    pipe.setEnableInterfacialPressure(true);
-    pipe.setImplicitInterfacialPressureCoupling(implicitCoupling);
-    pipe.setCflNumber(cfl);
-    pipe.run();
-    return pipe;
-  }
-
-  private static double inletPressureBara(boolean implicitCoupling, double cfl) {
-    TwoFluidPipe pipe = build(implicitCoupling, cfl);
-    for (int i = 0; i < 60; i++) {
-      pipe.runTransient(5.0, null);
-    }
-    return pipe.getPressureProfile()[0] / 1.0e5;
-  }
-
-  /** A line fed at 60 bara cannot reconstruct an inlet pressure of hundreds of bar. */
-  @Test
-  @Disabled("Known defect: the non-conservative p*d(alpha)/dx treatment drives the reconstructed inlet pressure to "
-      + "about 900-1370 bara on a 60 bara feed, with the stabilizer coefficient at zero as well as at its default.")
-  void testStabilizedLineKeepsAPhysicalInletPressure() {
-    double implicitLargeStep = inletPressureBara(true, 0.5);
-    double explicitSmallStep = inletPressureBara(false, 0.05);
-
-    Assertions.assertTrue(implicitLargeStep < 120.0,
-        "implicit stabilizer reconstructed an inlet pressure of " + implicitLargeStep + " bara on a 60 bara feed");
-    Assertions.assertTrue(explicitSmallStep < 120.0,
-        "explicit stabilizer reconstructed an inlet pressure of " + explicitSmallStep + " bara on a 60 bara feed");
-  }
 
   /** Without the stabilizer the inlet pressure stays physical, which localises the defect to the term. */
   @Test

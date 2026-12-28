@@ -42,7 +42,7 @@ be included in the stream material balance.
 
 ## Verified quick start
 
-This complete Java 8 example creates a gas stream, configures a cartridge
+This complete Java 17 example creates a gas stream, configures a cartridge
 filter from beta-ratio data, calculates steady-state performance and preliminary
 mechanical design, and then advances the dynamic loading state.
 

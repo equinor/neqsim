@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -157,9 +158,9 @@ public class RestartSequenceGenerator implements Serializable {
     String rootCauseNote = "Confirm root cause has been identified and resolved";
     if (propagation.getInitiatingTripEvent() != null) {
       TripEvent trip = propagation.getInitiatingTripEvent();
-      rootCauseNote = String.format("Confirm root cause resolved: %s %s trip on %s (value=%.2f, threshold=%.2f)",
-          trip.getParameterName(), trip.isHighTrip() ? "HIGH" : "LOW", trip.getEquipmentName(), trip.getActualValue(),
-          trip.getThreshold());
+      rootCauseNote = String.format(Locale.ROOT,
+          "Confirm root cause resolved: %s %s trip on %s (value=%.2f, threshold=%.2f)", trip.getParameterName(),
+          trip.isHighTrip() ? "HIGH" : "LOW", trip.getEquipmentName(), trip.getActualValue(), trip.getThreshold());
     }
     plan.addStep(new RestartStep(stepNum++, propagation.getInitiatingEquipment(), "Verify root cause resolved", null,
         0.0, RestartStep.Priority.CRITICAL, rootCauseNote));
@@ -197,7 +198,7 @@ public class RestartSequenceGenerator implements Serializable {
     plan.setEstimatedTotalTimeSeconds(totalTime);
 
     logger.info("Generated restart plan: {} steps, estimated {}s", plan.getSteps().size(),
-        String.format("%.0f", totalTime));
+        String.format(Locale.ROOT, "%.0f", totalTime));
 
     return plan;
   }
@@ -564,8 +565,8 @@ public class RestartSequenceGenerator implements Serializable {
       StringBuilder sb = new StringBuilder();
       sb.append("{");
       sb.append("\"initiatingEquipment\": \"").append(initiatingEquipment).append("\", ");
-      sb.append("\"estimatedTotalTimeMinutes\": ").append(String.format("%.1f", getEstimatedTotalTimeMinutes()))
-          .append(", ");
+      sb.append("\"estimatedTotalTimeMinutes\": ")
+          .append(String.format(Locale.ROOT, "%.1f", getEstimatedTotalTimeMinutes())).append(", ");
       sb.append("\"stepCount\": ").append(steps.size()).append(", ");
       sb.append("\"steps\": [");
       for (int i = 0; i < steps.size(); i++) {
@@ -605,7 +606,8 @@ public class RestartSequenceGenerator implements Serializable {
         sb.append("Trip cause: ").append(initiatingTrip.getParameterName()).append(" ")
             .append(initiatingTrip.isHighTrip() ? "HIGH" : "LOW").append("\n");
       }
-      sb.append("Estimated total time: ").append(String.format("%.1f minutes\n", getEstimatedTotalTimeMinutes()));
+      sb.append("Estimated total time: ")
+          .append(String.format(Locale.ROOT, "%.1f minutes\n", getEstimatedTotalTimeMinutes()));
       sb.append("Number of steps: ").append(steps.size()).append("\n\n");
 
       for (RestartStep step : steps) {

@@ -2,8 +2,6 @@ package neqsim.thermo.util.gerg;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.netlib.util.StringW;
@@ -12,7 +10,6 @@ import org.netlib.util.intW;
 import neqsim.thermo.system.SystemInterface;
 
 public class GERG2008Test {
-  private static final Logger logger = LogManager.getLogger(GERG2008Test.class);
 
   private GERG2008 gerg;
 
@@ -232,54 +229,5 @@ public class GERG2008Test {
         SRKcompressor.getOutletStream().getTemperature("C"), 1e-8);
     assertEquals(GERG2008compressor.getPower("MW"), SRKcompressor.getPower("MW"), 1e-8);
     assertEquals(GERG2008compressor.getPolytropicHead(), SRKcompressor.getPolytropicHead(), 1e-5);
-  }
-
-  @Test
-  void CompressorSchultz() {
-    SystemInterface GERG2008fluid = new neqsim.thermo.system.SystemGERG2008Eos(298.15, 90.0);
-
-    GERG2008fluid.addComponent("methane", 0.85);
-    GERG2008fluid.addComponent("hydrogen", 0.15);
-    GERG2008fluid.init(0);
-    GERG2008fluid.init(1);
-    GERG2008fluid.init(2);
-    GERG2008fluid.init(3);
-
-    GERG2008fluid.setNumberOfPhases(1);
-    GERG2008fluid.setMaxNumberOfPhases(1);
-    GERG2008fluid.setForcePhaseTypes(true);
-    GERG2008fluid.setPhaseType(0, "GAS");
-    // Leachmanfluid.getPhase("gas").getPhysicalProperties().setViscosityModel("PFCT");
-    GERG2008fluid.getPhase("gas").initPhysicalProperties();
-
-    neqsim.process.equipment.stream.Stream gasstream_GERG2008 = new neqsim.process.equipment.stream.Stream("gas",
-        GERG2008fluid);
-    gasstream_GERG2008.setFlowRate(60.0, "MSm3/day");
-    gasstream_GERG2008.run();
-
-    neqsim.process.equipment.compressor.Compressor compressor_GERG2008 = new neqsim.process.equipment.compressor.Compressor(
-        "compressor 1", gasstream_GERG2008);
-    compressor_GERG2008.setOutletPressure(120.0);
-    compressor_GERG2008.setPolytropicEfficiency(0.77);
-    compressor_GERG2008.run();
-
-    neqsim.process.equipment.compressor.Compressor compressor_Schultz = new neqsim.process.equipment.compressor.Compressor(
-        "compressor 2", gasstream_GERG2008);
-    compressor_Schultz.setOutletPressure(120.0);
-    compressor_Schultz.setPolytropicEfficiency(0.77);
-    compressor_Schultz.setUsePolytropicCalc(true);
-    compressor_Schultz.setPolytropicMethod("schultz");
-    compressor_Schultz.run();
-
-    logger.debug("Density before compressor " + GERG2008fluid.getDensity("kg/m3"));
-    logger.debug("-----------------Normal-----------------");
-    logger.debug("Temperature out of Compr." + compressor_GERG2008.getOutletStream().getTemperature("C"));
-    logger.debug("Power out of Compr." + compressor_GERG2008.getPower("MW"));
-    logger.debug("Polytropic Head out of Compr." + compressor_GERG2008.getPolytropicHead("kJ/kg"));
-
-    logger.debug("-----------------Schultz-----------------");
-    logger.debug("Temperature out of Compr." + compressor_Schultz.getOutletStream().getTemperature("C"));
-    logger.debug("Power out of Compr." + compressor_Schultz.getPower("MW"));
-    logger.debug("Polytropic Head out of Compr." + compressor_Schultz.getPolytropicHead("kJ/kg"));
   }
 }

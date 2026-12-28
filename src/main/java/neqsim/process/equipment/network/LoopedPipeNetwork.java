@@ -11,6 +11,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.DoubleSupplier;
+import java.util.function.DoubleUnaryOperator;
 import org.apache.commons.lang3.SerializationUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -35,6 +37,7 @@ import neqsim.process.equipment.pipeline.VfpTable;
 import neqsim.fluidmechanics.util.FrictionFactorCalculator;
 import neqsim.process.equipment.pump.Pump;
 import neqsim.process.equipment.pump.PumpChartInterface;
+import neqsim.process.equipment.reservoir.InflowPerformance;
 import neqsim.process.equipment.reservoir.SimpleReservoir;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
@@ -182,7 +185,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
    * Vertical lift performance (VLP) model used by {@link NetworkElementType#TUBING} elements.
    *
    * <p>
-   * {@link #SIMPLIFIED} keeps the legacy homogeneous gravity plus Darcy friction model. The correlation options run the
+   * {@link #SIMPLIFIED} has gravity and Darcy friction in segments, without slip. The correlation options run the
    * corresponding NeqSim multiphase pipe class over the tubing, flashing the fluid along the well, so liquid holdup and
    * slip are included. With a rigorous model, gas lift is modelled by mixing the lift gas into the tubing at the
    * injection depth instead of by the legacy fixed head-reduction factor. {@link #VFP_TABLE} interpolates an Eclipse
@@ -656,6 +659,28 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     /** Explicit evidence for the last edge hydraulic evaluation. */
     private String hydraulicModelStatus = "NOT_RUN";
     private String fallbackReason;
+
+    /** Largest flow in kg/s that the selected model could pass at the last inlet pressure where it ran out. */
+    private transient double capacityFlow;
+
+    /** Inlet pressure in Pa for the largest flow. Zero when it is not known, as before each new evaluation. */
+    private transient double capacityInletPa;
+
+    /** Direction of the largest flow, 1 or -1. */
+    private transient double capacityDirection;
+
+    /** True when the simplified tubing model had gas and liquid without slip. */
+    private boolean tubingSlipIgnored;
+
+    /**
+     * Tells whether the simplified tubing model was used for gas and liquid together. It has no slip between them, and
+     * a lift correlation is then better.
+     *
+     * @return true when the last tubing calculation had gas and liquid without slip
+     */
+    public boolean isTubingSlipIgnored() {
+      return tubingSlipIgnored && tubingModelStatus.startsWith("TUBING_SIMPLIFIED");
+    }
 
     /**
      * Give the hydraulic exception associated with the most recent model fallback.
@@ -2746,8 +2771,69 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     return hydraulicIterations;
   }
 
+  /** Status ending for a trial flow that the selected model cannot pass. */
+  private static final String FLOW_ABOVE_CAPACITY = "_FLOW_ABOVE_CAPACITY";
+
+  /** Pressures of the density table in the simplified tubing model, as parts of the bottomhole pressure. */
+  private static final double[] TUBING_PRESSURE_PARTS = {1.0, 0.7, 0.45, 0.25, 0.12, 0.05};
+
+  /** Text in the error from a pipe model when the pressure runs out. */
+  private static final String PRESSURE_RUN_OUT = "Non-positive pipeline pressure";
+
   /** Optional per-solve callback, excluded from persisted networks. */
   private transient java.util.function.BooleanSupplier cancelled;
+  private transient String residualElement;
+  private transient String residualNode;
+
+  /**
+   * Return the element with the largest head imbalance in the last Newton iteration.
+   *
+   * @return element name or null before residual evaluation
+   */
+  String residualElement() {
+    return residualElement;
+  }
+
+  /**
+   * Return the junction with the largest mass imbalance in the last Newton iteration.
+   *
+   * @return junction name or null before residual evaluation
+   */
+  String residualNode() {
+    return residualNode;
+  }
+
+  /**
+   * A local state could not be established for a JSON thermal solve.
+   *
+   * @author NeqSim contributors
+   * @version 1.0
+   */
+  static final class NetworkFlashException extends IllegalStateException {
+    private static final long serialVersionUID = 1L;
+    final String element;
+    final String node;
+
+    /**
+     * Capture the physical node and edge at the failed flash.
+     *
+     * @param element edge name
+     * @param node physical node name
+     * @param cause underlying flash or property failure
+     */
+    NetworkFlashException(String element, String node, Exception cause) {
+      super("Thermal state failed for " + element + " at " + node + ": " + cause.getMessage(), cause);
+      this.element = element;
+      this.node = node;
+    }
+  }
+
+  private transient boolean strictThermalStates;
+
+  /** Reject local flash failures rather than reporting a thermal solution with stale properties. */
+  void requireThermalStates() {
+    strictThermalStates = true;
+  }
 
   /**
    * Set a cooperative cancellation check on a network owned by a background worker.
@@ -4494,6 +4580,33 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
   }
 
   /**
+   * Get the maximum number of hydraulic-property outer iterations.
+   *
+   * @return maximum iteration count
+   */
+  public int getCouplingMaxIterations() {
+    return couplingMaxIterations;
+  }
+
+  /**
+   * Get the outer coupling flow tolerance.
+   *
+   * @return maximum accepted edge flow change between outer iterations in kg/s
+   */
+  public double getCouplingFlowTolerance() {
+    return couplingFlowToleranceKgS;
+  }
+
+  /**
+   * Get the outer coupling pressure tolerance.
+   *
+   * @return maximum accepted node pressure change between outer iterations in Pa
+   */
+  public double getCouplingPressureTolerance() {
+    return couplingPressureTolerancePa;
+  }
+
+  /**
    * Get the most recent hydraulic-property coupling report.
    *
    * @return coupling report, or null before a coupled run
@@ -5011,8 +5124,8 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
               pRes = fromNode.getPressure();
             }
             double pWf = Math.max(pRes - absDp, pRes * 0.5);
-            double p2d = pRes * pRes - pWf * pWf;
-            qEstimate = pipe.getFetkovichC() * Math.pow(Math.max(p2d, 0.0), pipe.getFetkovichN()) * Math.signum(dP);
+            qEstimate = InflowPerformance.backPressureRate(pipe.getFetkovichC(), pipe.getFetkovichN(), pRes, pWf)
+                * Math.signum(dP);
             break;
           case PRODUCTIVITY_INDEX:
           default:
@@ -5369,6 +5482,9 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       operations.TPflash();
       localFluid.initProperties();
     } catch (Exception ex) {
+      if (strictThermalStates) {
+        throw new NetworkFlashException(pipe.getName(), upstreamNodeName, ex);
+      }
       logger.warn("Failed to initialize local fluid for edge {}, using the supplied state: {}", pipe.getName(),
           ex.getMessage());
     }
@@ -5423,6 +5539,9 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
         outletFluid.initProperties();
       }
     } catch (Exception ex) {
+      if (strictThermalStates) {
+        throw new NetworkFlashException(pipe.getName(), downstreamNodeName, ex);
+      }
       logger.warn("Failed to update thermodynamic state for edge {}: {}", pipe.getName(), ex.getMessage());
     }
 
@@ -5682,12 +5801,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       if (cCoeff < 1e-20) {
         return 0.0;
       }
-      double p2diff = Math.pow(flowKgs / cCoeff, 1.0 / nExp);
-      double pwf2 = pRes * pRes - p2diff;
-      if (pwf2 < 0) {
-        pwf2 = 0.0; // Beyond AOF
-      }
-      dP = pRes - Math.sqrt(pwf2);
+      dP = pRes - InflowPerformance.backPressureBottomHolePressure(cCoeff, nExp, pRes, flowKgs);
       break;
 
     case PRODUCTIVITY_INDEX:
@@ -5906,11 +6020,12 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Calculate head loss for wellbore tubing with the legacy simplified homogeneous model.
+   * Calculate head loss for wellbore tubing with the simplified homogeneous model.
    *
    * <p>
-   * Simplified multiphase vertical lift model with gravity and friction components: dP = dP_gravity + dP_friction = rho
-   * * g * L * sin(theta) + f * (L/D) * (rho * v^2 / 2)
+   * Gravity and Darcy friction are added up in segments from the bottom, with the density at the local pressure: dp/dL
+   * = -(rho g sin(theta) + f G^2 / (2 D rho)). The density comes from flashes at six pressures at the bottomhole
+   * temperature, with the specific volume linear in 1 / p between them. Gas and liquid have no slip between them.
    * </p>
    *
    * @param pipe the tubing element
@@ -5918,36 +6033,160 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
    * @return head loss in Pa (positive = pressure drop bottom-to-top)
    */
   private double calculateHeadLossTubingSimplified(NetworkPipe pipe, SystemInterface fluid) {
-    double flowKgs = Math.abs(pipe.getFlowRate());
-    fluid.initPhysicalProperties("density");
-    fluid.initPhysicalProperties("viscosity");
-    double density = fluid.getDensity("kg/m3");
-    double viscosity = fluid.getViscosity("kg/msec");
-
-    // Gravity component
-    double sinTheta = Math.sin(Math.toRadians(pipe.getTubingInclination()));
-    double gravityLoss = density * ThermodynamicConstantsInterface.gravity * pipe.getLength() * sinTheta;
-
-    if (flowKgs < 1e-10) {
-      return gravityLoss; // Hydrostatic head only
+    NetworkNode bottom = nodes.get(pipe.getFromNode());
+    double inletPa = Math.max(bottom.getPressure(), 1.0e4);
+    double[] volumes = new double[TUBING_PRESSURE_PARTS.length];
+    double viscosity = 0.0;
+    pipe.tubingSlipIgnored = false;
+    SystemInterface state = fluid.clone();
+    state.setTemperature(bottom.getTemperature(), "K");
+    ThermodynamicOperations operations = new ThermodynamicOperations(state);
+    try {
+      for (int i = volumes.length - 1; i >= 0; i--) {
+        state.setPressure(TUBING_PRESSURE_PARTS[i] * inletPa / 1.0e5, "bara");
+        operations.TPflash();
+        state.initPhysicalProperties("density");
+        volumes[i] = 1.0 / state.getDensity("kg/m3");
+      }
+      state.initProperties();
+      viscosity = state.getViscosity("kg/msec");
+    } catch (RuntimeException ex) {
+      logger.warn("Tubing flash failed for {}, using one density: {}", pipe.getName(), ex.getMessage());
+      fluid.initPhysicalProperties("density");
+      fluid.initPhysicalProperties("viscosity");
+      java.util.Arrays.fill(volumes, 1.0 / fluid.getDensity("kg/m3"));
+      viscosity = fluid.getViscosity("kg/msec");
     }
 
-    // Friction component (using Darcy-Weisbach)
-    double area = Math.PI * pipe.getDiameter() * pipe.getDiameter() / 4.0;
-    double velocity = flowKgs / (density * area);
-    double reynolds = density * velocity * pipe.getDiameter() / viscosity;
+    double flowKgs = pipe.getFlowRate();
+    double massFlux = Math.abs(flowKgs) / (Math.PI * pipe.getDiameter() * pipe.getDiameter() / 4.0);
+    if (Math.abs(flowKgs) >= 1.0e-10) {
+      double reynolds = massFlux * pipe.getDiameter() / viscosity;
+      pipe.setVelocity(massFlux * volumes[0]);
+      pipe.setReynoldsNumber(reynolds);
+      pipe.setFrictionFactor(
+          FrictionFactorCalculator.calcDarcyFrictionFactor(reynolds, pipe.getRoughness() / pipe.getDiameter()));
+      pipe.setFlowRegime("Tubing-" + (reynolds < 2300 ? "Laminar" : "Turbulent"));
+    }
+    double inletViscosity = viscosity;
+    double loss = integrateSimplifiedTubing(pipe, flowKgs, inletPa, volumes, inletViscosity);
+    if (!Double.isNaN(loss)) {
+      if (loss > 0.0) {
+        state.setPressure((inletPa - loss) / 1.0e5, "bara");
+        operations.TPflash();
+        pipe.tubingSlipIgnored = state.hasPhaseType("gas") && state.getNumberOfPhases() > 1;
+      }
+      return loss;
+    }
+    pipe.tubingModelStatus += FLOW_ABOVE_CAPACITY;
+    return headLossAboveCapacity(pipe, inletPa,
+        flow -> integrateSimplifiedTubing(pipe, flow, inletPa, volumes, inletViscosity));
+  }
 
-    double ff = FrictionFactorCalculator.calcDarcyFrictionFactor(reynolds, pipe.getRoughness() / pipe.getDiameter());
+  /**
+   * Interpolate the specific volume in the simplified tubing model, linear in 1 / p.
+   *
+   * @param part pressure divided by the bottomhole pressure
+   * @param volumes specific volume in m3/kg at {@link #TUBING_PRESSURE_PARTS}
+   * @return specific volume in m3/kg
+   */
+  private static double tubingVolume(double part, double[] volumes) {
+    int i = 1;
+    while (i < volumes.length - 1 && part < TUBING_PRESSURE_PARTS[i]) {
+      i++;
+    }
+    double left = 1.0 / TUBING_PRESSURE_PARTS[i - 1];
+    double right = 1.0 / TUBING_PRESSURE_PARTS[i];
+    double volume = volumes[i - 1] + (volumes[i] - volumes[i - 1]) * (1.0 / part - left) / (right - left);
+    return Math.max(volume, 0.5 * volumes[0]);
+  }
 
-    double frictionLoss = ff * (pipe.getLength() / pipe.getDiameter()) * (density * velocity * velocity / 2.0);
+  /**
+   * Integrate the simplified tubing model from bottom to top.
+   *
+   * @param pipe the tubing element
+   * @param flowKgs signed mass flow in kg/s
+   * @param inletPa bottomhole pressure in Pa
+   * @param volumes specific volume in m3/kg at {@link #TUBING_PRESSURE_PARTS}
+   * @param viscosity viscosity in kg/(m s)
+   * @return head loss in Pa, or NaN when the pressure runs out on the way
+   */
+  private static double integrateSimplifiedTubing(NetworkPipe pipe, double flowKgs, double inletPa, double[] volumes,
+      double viscosity) {
+    double diameter = pipe.getDiameter();
+    double massFlux = flowKgs / (Math.PI * diameter * diameter / 4.0);
+    double friction = 0.0;
+    if (Math.abs(flowKgs) >= 1.0e-10) {
+      double factor = FrictionFactorCalculator.calcDarcyFrictionFactor(Math.abs(massFlux) * diameter / viscosity,
+          pipe.getRoughness() / diameter);
+      friction = factor * massFlux * Math.abs(massFlux) / (2.0 * diameter);
+    }
+    double gravity = ThermodynamicConstantsInterface.gravity * Math.sin(Math.toRadians(pipe.getTubingInclination()));
+    int segments = Math.max(20, pipe.getTubingSegments());
+    double step = pipe.getLength() / segments;
+    double pressure = inletPa;
+    for (int i = 0; i < segments; i++) {
+      double volume = tubingVolume(pressure / inletPa, volumes);
+      double middle = pressure - 0.5 * step * (gravity / volume + friction * volume);
+      if (!(middle > 0.0)) {
+        return Double.NaN;
+      }
+      volume = tubingVolume(middle / inletPa, volumes);
+      pressure -= step * (gravity / volume + friction * volume);
+      if (!(pressure > 0.0)) {
+        return Double.NaN;
+      }
+    }
+    return inletPa - pressure;
+  }
 
-    pipe.setVelocity(velocity);
-    pipe.setReynoldsNumber(reynolds);
-    pipe.setFrictionFactor(ff);
-    pipe.setFlowRegime("Tubing-" + (reynolds < 2300 ? "Laminar" : "Turbulent"));
+  /**
+   * Give the head loss for a trial flow that is too high for an element. The largest flow that the selected model can
+   * pass is found first. Above it the head loss increases from the inlet pressure with the flow, which moves the solver
+   * back. No other hydraulic model is used. The largest flow can be zero, for example when the liquid column alone is
+   * heavier than the pressure.
+   *
+   * @param pipe element with the trial flow
+   * @param inletPa upstream pressure in Pa
+   * @param headLoss head loss in Pa for a signed flow in kg/s, or NaN when the pressure runs out
+   * @return positive head loss in Pa, never below the inlet pressure
+   */
+  private static double headLossAboveCapacity(NetworkPipe pipe, double inletPa, DoubleUnaryOperator headLoss) {
+    double flow = pipe.getFlowRate();
+    // The slope is a finite difference with the same inlet, so the limit must be the same for both flows.
+    boolean known = pipe.capacityInletPa == inletPa && Math.abs(flow) > pipe.capacityFlow
+        && Math.signum(flow) == pipe.capacityDirection;
+    if (!known) {
+      double high = Math.abs(flow);
+      double low = 0.0;
+      for (int i = 0; i < 20 && high - low > 2.0e-3 * high; i++) {
+        double middle = 0.5 * (low + high);
+        if (Double.isNaN(headLoss.applyAsDouble(Math.signum(flow) * middle))) {
+          high = middle;
+        } else {
+          low = middle;
+        }
+      }
+      pipe.capacityFlow = low;
+      pipe.capacityInletPa = inletPa;
+      pipe.capacityDirection = Math.signum(flow);
+    }
+    return inletPa * (1.0 + 2.0 * (Math.abs(flow) - pipe.capacityFlow) / Math.max(pipe.capacityFlow, 1.0));
+  }
 
-    // The static head acts bottom-to-top for either flow direction. Only friction follows the flow sign.
-    return gravityLoss + Math.signum(pipe.getFlowRate()) * frictionLoss;
+  /**
+   * Tells whether a pipe model stopped because the pressure ran out, which means that the trial flow is too high.
+   *
+   * @param failure exception from the pipe model
+   * @return true when the pressure ran out
+   */
+  private static boolean isPressureRunOut(Throwable failure) {
+    for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+      if (cause.getMessage() != null && cause.getMessage().contains(PRESSURE_RUN_OUT)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -5958,8 +6197,9 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
    * The reservoir fluid enters at the bottomhole node pressure and temperature. If gas lift is active the tubing is
    * split at the injection depth: the lower section carries reservoir fluid only, the lift gas is mixed in, and the
    * upper section carries the mixture. The lift gas is not added to downstream network elements; model it as a separate
-   * source at the wellhead if the flowline must carry it. On a calculation failure the simplified model is used and the
-   * fallback is recorded in {@link NetworkPipe#getTubingModelStatus()}.
+   * source at the wellhead if the flowline must carry it. When the pressure runs out, the flow is above what the tubing
+   * can pass, and the head loss is extended from the largest possible flow. On other calculation failures the
+   * simplified model is used and the fallback is recorded in {@link NetworkPipe#getTubingModelStatus()}.
    * </p>
    *
    * @param pipe the tubing element, flowing bottom to top
@@ -5974,50 +6214,94 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       return calculateHeadLossTubingSimplified(pipe, fluid);
     }
     try {
-      NetworkNode bottom = nodes.get(pipe.getFromNode());
-      SystemInterface inletFluid = fluid.clone();
-      inletFluid.setPressure(bottom.getPressure() / 1.0e5, "bara");
-      inletFluid.setTemperature(bottom.getTemperature(), "K");
-      StreamInterface current = new Stream(pipe.getName() + "_vlpInlet", inletFluid);
-      current.setFlowRate(flowKgs * 3600.0, "kg/hr");
-      current.run();
-      double inletPressureBar = current.getPressure("bara");
-
-      double length = pipe.getLength();
-      double sinTheta = Math.sin(Math.toRadians(pipe.getTubingInclination()));
-      boolean gasLift = pipe.getArtificialLiftType() == ArtificialLiftType.GAS_LIFT && pipe.getGasLiftRate() > 0.0;
-      double lowerLength = length;
-      if (gasLift) {
-        double depth = pipe.getGasLiftInjectionDepth();
-        depth = Double.isNaN(depth) ? length : Math.min(depth, length);
-        lowerLength = length - depth;
-      }
-      if (lowerLength > 1.0e-6) {
-        current = runTubingSection(pipe, current, lowerLength, lowerLength * sinTheta, "_vlpLower");
-      }
-      if (gasLift) {
-        current = mixLiftGas(pipe, current, pipe.getGasLiftRate());
-        double upperLength = length - lowerLength;
-        if (upperLength > 1.0e-6) {
-          current = runTubingSection(pipe, current, upperLength, upperLength * sinTheta, "_vlpUpper");
-        }
-      }
-      double dPbar = inletPressureBar - current.getPressure("bara");
-
-      double density = fluid.getDensity("kg/m3");
-      double area = Math.PI * pipe.getDiameter() * pipe.getDiameter() / 4.0;
-      pipe.setVelocity(flowKgs / Math.max(density * area, 1.0e-12));
-      pipe.setFlowRegime("VLP-" + model.name());
-      pipe.setOutletTemperature(current.getTemperature("K"));
-      pipe.tubingModelStatus = "TUBING_" + model.name() + (gasLift ? "_GASLIFT" : "");
-      return dPbar * 1.0e5;
+      return runTubingCorrelation(pipe, fluid);
     } catch (Exception ex) {
+      if (isPressureRunOut(ex)) {
+        pipe.tubingModelStatus = "TUBING_" + model.name() + FLOW_ABOVE_CAPACITY;
+        return headLossAboveCapacity(pipe, nodes.get(pipe.getFromNode()).getPressure(),
+            flow -> trialHeadLoss(pipe, flow, () -> runTubingCorrelation(pipe, fluid)));
+      }
       logger.warn("Tubing correlation {} failed for {}, falling back to simplified model: {}", model, pipe.getName(),
           ex.getMessage());
       pipe.fallbackReason = ex.toString();
+      double simplified = calculateHeadLossTubingSimplified(pipe, fluid);
       pipe.tubingModelStatus = "TUBING_" + model.name() + "_FALLBACK_SIMPLIFIED";
-      return calculateHeadLossTubingSimplified(pipe, fluid);
+      return simplified;
     }
+  }
+
+  /**
+   * Run a pipe model at another flow, and restore the flow and status afterwards.
+   *
+   * @param pipe element
+   * @param flow signed trial flow in kg/s
+   * @param model calculation of the signed head loss in Pa
+   * @return head loss in Pa, or NaN when the pressure runs out
+   */
+  private static double trialHeadLoss(NetworkPipe pipe, double flow, DoubleSupplier model) {
+    double original = pipe.getFlowRate();
+    String tubingStatus = pipe.tubingModelStatus;
+    String pipeStatus = pipe.hydraulicModelStatus;
+    try {
+      pipe.setFlowRate(flow);
+      return model.getAsDouble();
+    } catch (RuntimeException ex) {
+      return Double.NaN;
+    } finally {
+      pipe.setFlowRate(original);
+      pipe.tubingModelStatus = tubingStatus;
+      pipe.hydraulicModelStatus = pipeStatus;
+    }
+  }
+
+  /**
+   * Run the selected tubing correlation from the bottomhole node.
+   *
+   * @param pipe the tubing element, flowing bottom to top
+   * @param fluid physical fluid at the bottomhole node
+   * @return head loss in Pa
+   * @throws IllegalStateException if the pressure runs out in the tubing
+   */
+  private double runTubingCorrelation(NetworkPipe pipe, SystemInterface fluid) {
+    TubingModel model = pipe.getTubingModel();
+    double flowKgs = Math.abs(pipe.getFlowRate());
+    NetworkNode bottom = nodes.get(pipe.getFromNode());
+    SystemInterface inletFluid = fluid.clone();
+    inletFluid.setPressure(bottom.getPressure() / 1.0e5, "bara");
+    inletFluid.setTemperature(bottom.getTemperature(), "K");
+    StreamInterface current = new Stream(pipe.getName() + "_vlpInlet", inletFluid);
+    current.setFlowRate(flowKgs * 3600.0, "kg/hr");
+    current.run();
+    double inletPressureBar = current.getPressure("bara");
+
+    double length = pipe.getLength();
+    double sinTheta = Math.sin(Math.toRadians(pipe.getTubingInclination()));
+    boolean gasLift = pipe.getArtificialLiftType() == ArtificialLiftType.GAS_LIFT && pipe.getGasLiftRate() > 0.0;
+    double lowerLength = length;
+    if (gasLift) {
+      double depth = pipe.getGasLiftInjectionDepth();
+      depth = Double.isNaN(depth) ? length : Math.min(depth, length);
+      lowerLength = length - depth;
+    }
+    if (lowerLength > 1.0e-6) {
+      current = runTubingSection(pipe, current, lowerLength, lowerLength * sinTheta, "_vlpLower");
+    }
+    if (gasLift) {
+      current = mixLiftGas(pipe, current, pipe.getGasLiftRate());
+      double upperLength = length - lowerLength;
+      if (upperLength > 1.0e-6) {
+        current = runTubingSection(pipe, current, upperLength, upperLength * sinTheta, "_vlpUpper");
+      }
+    }
+    double dPbar = inletPressureBar - current.getPressure("bara");
+
+    double density = fluid.getDensity("kg/m3");
+    double area = Math.PI * pipe.getDiameter() * pipe.getDiameter() / 4.0;
+    pipe.setVelocity(flowKgs / Math.max(density * area, 1.0e-12));
+    pipe.setFlowRegime("VLP-" + model.name());
+    pipe.setOutletTemperature(current.getTemperature("K"));
+    pipe.tubingModelStatus = "TUBING_" + model.name() + (gasLift ? "_GASLIFT" : "");
+    return dPbar * 1.0e5;
   }
 
   /**
@@ -6061,6 +6345,10 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
         .ceil(Math.max(1, pipe.getTubingSegments()) * lengthM / Math.max(pipe.getLength(), 1e-9));
     section.setNumberOfIncrements(Math.max(1, increments));
     section.run();
+    // The other correlations hold the pressure at 0.1 bara instead of stopping.
+    if (section.getOutletStream().getPressure("bara") <= 0.1001) {
+      throw new IllegalStateException(PRESSURE_RUN_OUT + " in " + name);
+    }
     return section.getOutletStream();
   }
 
@@ -6253,7 +6541,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
    * @param fluid lift-gas or produced fluid
    * @return Sm3 gas per kg gas at 15 &deg;C and 1.01325 bara, or zero when there is no gas phase
    */
-  private static double standardGasSm3PerKgOfGas(SystemInterface fluid) {
+  static double standardGasSm3PerKgOfGas(SystemInterface fluid) {
     SystemInterface standard = fluid.clone();
     standard.setTemperature(288.15, "K");
     standard.setPressure(1.01325, "bara");
@@ -6345,66 +6633,15 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     }
 
     try {
-      boolean forward = pipe.getFlowRate() > 0.0;
-      String upstreamNodeName = forward ? pipe.getFromNode() : pipe.getToNode();
-      String downstreamNodeName = forward ? pipe.getToNode() : pipe.getFromNode();
-      NetworkNode upstreamNode = nodes.get(upstreamNodeName);
-      NetworkNode downstreamNode = nodes.get(downstreamNodeName);
-      SystemInterface pipeFluid = beggsBrillInletFluid(fluid, upstreamNode);
-
-      PipeBeggsAndBrills bbPipe = pipe.getBBModel();
-      Stream inletStream;
-
-      if (bbPipe == null) {
-        inletStream = new Stream(pipe.getName() + "_bbInlet", pipeFluid);
-        inletStream.setFlowRate(flowKgs * 3600.0, "kg/hr");
-        inletStream.run();
-
-        bbPipe = new PipeBeggsAndBrills(pipe.getName() + "_bb", inletStream);
-        bbPipe.setPipeWallRoughness(pipe.getRoughness());
-        bbPipe.setLength(pipe.getLength());
-        bbPipe.setDiameter(pipe.getDiameter());
-        bbPipe.setNumberOfIncrements(pipe.getMultiphaseSegments());
-        pipe.setBBModel(bbPipe);
-      } else {
-        inletStream = (Stream) bbPipe.getInletStream();
-        inletStream.setThermoSystem(pipeFluid);
-        inletStream.setFlowRate(flowKgs * 3600.0, "kg/hr");
-        inletStream.run();
-      }
-
-      bbPipe.setLength(pipe.getLength());
-      bbPipe.setDiameter(pipe.getDiameter());
-      bbPipe.setPipeWallRoughness(pipe.getRoughness());
-      bbPipe.setNumberOfIncrements(pipe.getMultiphaseSegments());
-      bbPipe.setAngle(0.0);
-      double dz = downstreamNode.getElevation() - upstreamNode.getElevation();
-      bbPipe.setElevation(dz);
-      if (pipe.getLength() > 0 && Math.abs(dz) > 0.01) {
-        double sine = Math.max(-1.0, Math.min(1.0, dz / pipe.getLength()));
-        double angle = Math.toDegrees(Math.asin(sine));
-        bbPipe.setAngle(angle);
-      }
-      configureBeggsBrillHeatTransfer(bbPipe, pipe, pipe.getLength() / 2.0);
-      bbPipe.run();
-      pipe.hydraulicProfile = createBeggsBrillHydraulicProfile(Collections.singletonList(bbPipe));
-
-      double inletPPa = inletStream.getPressure("Pa");
-      double outletP = bbPipe.getOutletStream().getPressure("Pa");
-      double dP = inletPPa - outletP;
-      SystemInterface outletFluid = bbPipe.getOutletStream().getFluid().clone();
-      pipe.setThermodynamicState(pipeFluid, outletFluid, forward);
-
-      pipe.setFlowRegime("BB-Multiphase");
-      pipe.setOutletTemperature(bbPipe.getOutletStream().getTemperature("K"));
-
-      double effFactor = pipe.getPipeEfficiency();
-      if (effFactor > 0.01 && effFactor < 1.0) {
-        dP = dP / effFactor;
-      }
-
-      return Math.signum(pipe.getFlowRate()) * dP;
+      return runBeggsBrillPipe(pipe, fluid);
     } catch (Exception ex) {
+      if (isPressureRunOut(ex)) {
+        double flow = pipe.getFlowRate();
+        double inletPa = nodes.get(flow > 0.0 ? pipe.getFromNode() : pipe.getToNode()).getPressure();
+        pipe.hydraulicModelStatus = "BEGGS_BRILL" + FLOW_ABOVE_CAPACITY;
+        return Math.signum(flow) * headLossAboveCapacity(pipe, inletPa,
+            trial -> trialHeadLoss(pipe, trial, () -> runBeggsBrillPipe(pipe, fluid)));
+      }
       logger.warn("Beggs-Brill calculation failed for {}, falling back to Darcy-Weisbach: {}", pipe.getName(),
           ex.getMessage());
       pipe.fallbackReason = ex.toString();
@@ -6413,6 +6650,76 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       updateGenericEdgeThermodynamicState(pipe, fluid);
       return fallbackHeadLoss;
     }
+  }
+
+  /**
+   * Run Beggs and Brill for a pipe without a route profile.
+   *
+   * @param pipe the pipe element with a flow
+   * @param fluid fluid properties
+   * @return signed head loss in Pa
+   */
+  private double runBeggsBrillPipe(NetworkPipe pipe, SystemInterface fluid) {
+    double flowKgs = Math.abs(pipe.getFlowRate());
+    boolean forward = pipe.getFlowRate() > 0.0;
+    String upstreamNodeName = forward ? pipe.getFromNode() : pipe.getToNode();
+    String downstreamNodeName = forward ? pipe.getToNode() : pipe.getFromNode();
+    NetworkNode upstreamNode = nodes.get(upstreamNodeName);
+    NetworkNode downstreamNode = nodes.get(downstreamNodeName);
+    SystemInterface pipeFluid = beggsBrillInletFluid(fluid, upstreamNode);
+
+    PipeBeggsAndBrills bbPipe = pipe.getBBModel();
+    Stream inletStream;
+
+    if (bbPipe == null) {
+      inletStream = new Stream(pipe.getName() + "_bbInlet", pipeFluid);
+      inletStream.setFlowRate(flowKgs * 3600.0, "kg/hr");
+      inletStream.run();
+
+      bbPipe = new PipeBeggsAndBrills(pipe.getName() + "_bb", inletStream);
+      bbPipe.setPipeWallRoughness(pipe.getRoughness());
+      bbPipe.setLength(pipe.getLength());
+      bbPipe.setDiameter(pipe.getDiameter());
+      bbPipe.setNumberOfIncrements(pipe.getMultiphaseSegments());
+      pipe.setBBModel(bbPipe);
+    } else {
+      inletStream = (Stream) bbPipe.getInletStream();
+      inletStream.setThermoSystem(pipeFluid);
+      inletStream.setFlowRate(flowKgs * 3600.0, "kg/hr");
+      inletStream.run();
+    }
+
+    bbPipe.setLength(pipe.getLength());
+    bbPipe.setDiameter(pipe.getDiameter());
+    bbPipe.setPipeWallRoughness(pipe.getRoughness());
+    bbPipe.setNumberOfIncrements(pipe.getMultiphaseSegments());
+    bbPipe.setAngle(0.0);
+    double dz = downstreamNode.getElevation() - upstreamNode.getElevation();
+    bbPipe.setElevation(dz);
+    if (pipe.getLength() > 0 && Math.abs(dz) > 0.01) {
+      double sine = Math.max(-1.0, Math.min(1.0, dz / pipe.getLength()));
+      double angle = Math.toDegrees(Math.asin(sine));
+      bbPipe.setAngle(angle);
+    }
+    configureBeggsBrillHeatTransfer(bbPipe, pipe, pipe.getLength() / 2.0);
+    bbPipe.run();
+    pipe.hydraulicProfile = createBeggsBrillHydraulicProfile(Collections.singletonList(bbPipe));
+
+    double inletPPa = inletStream.getPressure("Pa");
+    double outletP = bbPipe.getOutletStream().getPressure("Pa");
+    double dP = inletPPa - outletP;
+    SystemInterface outletFluid = bbPipe.getOutletStream().getFluid().clone();
+    pipe.setThermodynamicState(pipeFluid, outletFluid, forward);
+
+    pipe.setFlowRegime("BB-Multiphase");
+    pipe.setOutletTemperature(bbPipe.getOutletStream().getTemperature("K"));
+
+    double effFactor = pipe.getPipeEfficiency();
+    if (effFactor > 0.01 && effFactor < 1.0) {
+      dP = dP / effFactor;
+    }
+
+    return Math.signum(pipe.getFlowRate()) * dP;
   }
 
   /**
@@ -7066,6 +7373,65 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
   }
 
   /**
+   * Calculate how the head loss of a pipe or tubing changes with its inlet pressure at constant flow.
+   *
+   * <p>
+   * Gas gets lighter when the pressure falls, so the head loss then increases. The ratio of inlet to outlet pressure
+   * gives the size of the effect. It decides whether the iterations converge when a large part of the pressure is lost,
+   * and is neglected when the loss is below 30 % of the inlet pressure. It is also neglected for oil: a correlation can
+   * jump between flow regimes there, and the slope is then noise that stops the convergence.
+   * </p>
+   *
+   * @param pipe the network element
+   * @param fluid fluid properties at the element
+   * @param headLoss signed head loss in Pa at the present state
+   * @return dh/dP in Pa/Pa for the upstream node, or zero when it is neglected
+   */
+  private double headLossInletPressureSlope(NetworkPipe pipe, SystemInterface fluid, double headLoss) {
+    boolean tubing = pipe.getElementType() == NetworkElementType.TUBING
+        && pipe.getTubingModel() != TubingModel.VFP_TABLE && pipe.getFlowRate() > 0.0;
+    boolean beggsBrill = (pipe.getElementType() == NetworkElementType.PIPE
+        || pipe.getElementType() == NetworkElementType.MULTIPHASE_PIPE)
+        && getEffectiveHydraulicModelType(pipe.getName()) == PipeModelType.BEGGS_BRILL;
+    if (!tubing && !beggsBrill || !isGasDominated(fluid) || pipe.getArtificialLiftType() != ArtificialLiftType.NONE) {
+      return 0.0;
+    }
+    NetworkNode upstream = nodes.get(pipe.getFlowRate() > 0.0 ? pipe.getFromNode() : pipe.getToNode());
+    double pressure = upstream.getPressure();
+    if (!(Math.abs(headLoss) > 0.3 * pressure)) {
+      return 0.0;
+    }
+    if (String.valueOf(tubing ? pipe.tubingModelStatus : pipe.hydraulicModelStatus).endsWith(FLOW_ABOVE_CAPACITY)) {
+      // The largest possible flow is close to proportional to the inlet pressure.
+      return pipe.capacityFlow > 1.0 ? -1.0 : 0.0;
+    }
+    double slope;
+    try {
+      upstream.setPressure(1.002 * pressure);
+      slope = (calculateHeadLoss(pipe, fluid) - headLoss) / (0.002 * pressure);
+    } finally {
+      upstream.setPressure(pressure);
+      calculateHeadLoss(pipe, fluid);
+    }
+    return Double.isFinite(slope) ? slope : 0.0;
+  }
+
+  /**
+   * Tells whether most of the mass is gas.
+   *
+   * @param fluid fluid with calculated phases
+   * @return true when gas is more than half of the mass
+   */
+  private static boolean isGasDominated(SystemInterface fluid) {
+    if (!fluid.hasPhaseType("gas")) {
+      return false;
+    }
+    SystemInterface gas = fluid.phaseToSystem("gas");
+    return gas.getTotalNumberOfMoles() * gas.getMolarMass() > 0.5 * fluid.getTotalNumberOfMoles()
+        * fluid.getMolarMass();
+  }
+
+  /**
    * Calculate derivative of head loss with respect to flow rate for any element type.
    *
    * @param pipe the network element
@@ -7197,16 +7563,14 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       }
       // Pwf^2 = Pr^2 - (q/C)^(1/n)
       // dPwf/dq = -(1/(2*n*C)) * (q/C)^(1/n - 1) / sqrt(Pr^2 - (q/C)^(1/n))
-      double p2diff = Math.pow(flowKgs / cCoeff, 1.0 / nExp);
-      double pwf2 = pRes * pRes - p2diff;
-      if (pwf2 < pRes * pRes * 0.01) {
+      double pwf = InflowPerformance.backPressureBottomHolePressure(cCoeff, nExp, pRes, flowKgs);
+      if (pwf < pRes * 0.1) {
         // Near or beyond AOF: Pwf ~ 0, derivative singular
         // Use secant approximation: d(dP)/dQ ≈ 2*dP/Q
         // dP is approximately pRes when near AOF
-        double dPApprox = pRes - Math.sqrt(Math.max(pwf2, 0.0));
+        double dPApprox = pRes - pwf;
         return 2.0 * dPApprox / flowKgs;
       }
-      double pwf = Math.sqrt(pwf2);
       double dPwf_dq = (1.0 / (2.0 * nExp * cCoeff)) * Math.pow(flowKgs / cCoeff, 1.0 / nExp - 1.0) / pwf;
       return dPwf_dq;
 
@@ -7399,6 +7763,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       // Update head losses for all pipes
       for (NetworkPipe pipe : pipes.values()) {
         SystemInterface pipeFluid = getHydraulicFluid(pipe, fluid);
+        pipe.capacityInletPa = 0.0;
         double headLoss = calculateHeadLoss(pipe, pipeFluid);
         pipe.setHeadLoss(headLoss);
       }
@@ -7848,6 +8213,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     boolean valid = true;
     for (NetworkPipe pipe : pipes.values()) {
       SystemInterface pipeFluid = getHydraulicFluid(pipe, fluid);
+      pipe.capacityInletPa = 0.0;
       double headLoss = calculateHeadLoss(pipe, pipeFluid);
       pipe.setHeadLoss(headLoss);
       pipe.solvedLiquidDensity = isLiquidOnly(pipeFluid) ? hydraulicDensity(pipe, pipeFluid) : Double.NaN;
@@ -9366,10 +9732,8 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
               bhp = pRes * pwfRatio;
               break;
             case FETKOVICH:
-              double cCoeff = pipe.getFetkovichC();
-              double nExp = pipe.getFetkovichN();
-              double p2d = Math.pow(Math.abs(qKgs) / cCoeff, 1.0 / nExp);
-              bhp = Math.sqrt(Math.max(pRes * pRes - p2d, 0.0));
+              bhp = InflowPerformance.backPressureBottomHolePressure(pipe.getFetkovichC(), pipe.getFetkovichN(), pRes,
+                  Math.abs(qKgs));
               break;
             default:
               double pi = pipe.getProductivityIndex();
@@ -10016,10 +10380,8 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       double pwfRatio = (-0.2 + Math.sqrt(0.04 + 3.2 * (1.0 - qRatio))) / 1.6;
       return pResPa * Math.max(pwfRatio, 0.0);
     case FETKOVICH:
-      double cCoeff = iprPipe.getFetkovichC();
-      double nExp = iprPipe.getFetkovichN();
-      double p2diff = Math.pow(Math.abs(qKgs) / cCoeff, 1.0 / nExp);
-      return Math.sqrt(Math.max(pResPa * pResPa - p2diff, 0.0));
+      return InflowPerformance.backPressureBottomHolePressure(iprPipe.getFetkovichC(), iprPipe.getFetkovichN(), pResPa,
+          Math.abs(qKgs));
     default:
       if (iprPipe.isGasIPR()) {
         return Math.sqrt(Math.max(pResPa * pResPa - Math.abs(qKgs) / pi, 0.0));
@@ -10574,13 +10936,12 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       this.density = density;
       headToPa = density * ("meter".equals(chart.getHeadUnit()) ? ThermodynamicConstantsInterface.gravity : 1000.0)
           * edge.getAvailability();
-      double densityFactor = chart.hasDensityCorrection() ? chart.getReferenceDensity() / density : 1.0;
       if (speed == 0.0) {
         shutoffPa = 0.0;
         flatCurveSlope = 1.0;
         return;
       }
-      shutoffPa = chart.getShutoffHead(speed) * densityFactor * headToPa;
+      shutoffPa = chart.getShutoffHead(speed) * headToPa;
       double referenceFlow = chart.getRepresentativeFlowRate(speed) * density / 3600.0;
       double secant = referenceFlow > 0.0 ? (shutoffPa - rise(referenceFlow)) / referenceFlow : 0.0;
       flatCurveSlope = Double.isFinite(secant) ? Math.max(1.0, secant) : 1.0;
@@ -10855,6 +11216,9 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
 
       for (int i = 0; i < np; i++) {
         NetworkPipe pipe = pipes.get(pipeList.get(i));
+        if (strictThermalStates) {
+          checkCancellation();
+        }
         pipeFlowsSI[i] = pipe.getFlowRate(); // Already in kg/s
 
         // Calculate head loss using the element-specific model
@@ -10901,10 +11265,17 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
           pressureFromDerivative[i] = scale * capacity[1];
           pressureToDerivative[i] = scale * capacity[2];
         } else {
+          pipe.capacityInletPa = 0.0;
           elementHeadLoss[i] = calculateHeadLoss(pipe, pipeFluid);
           elementDerivative[i] = calculateHeadLossDerivative(pipe, pipeFluid);
           pressureFromDerivative[i] = 1.0;
           pressureToDerivative[i] = -1.0;
+          double inletSlope = headLossInletPressureSlope(pipe, pipeFluid, elementHeadLoss[i]);
+          if (pipeFlowsSI[i] > 0.0) {
+            pressureFromDerivative[i] -= inletSlope;
+          } else {
+            pressureToDerivative[i] -= inletSlope;
+          }
         }
       }
 
@@ -10994,10 +11365,20 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       // overshooting, especially for mixed element networks (IPR + choke + pipe).
       // Limit this Newton step using its own residual, including the first step of a fresh solve.
       maxResidual = 0.0;
+      residualElement = null;
+      residualNode = null;
       for (int i = 0; i < np; i++) {
+        if (Math.abs(f1[i]) > maxResidual) {
+          residualElement = pipeList.get(i);
+        }
         maxResidual = Math.max(maxResidual, Math.abs(f1[i]));
       }
+      double largestImbalance = 0.0;
       for (int j = 0; j < nn; j++) {
+        if (Math.abs(f2[j]) > largestImbalance) {
+          largestImbalance = Math.abs(f2[j]);
+          residualNode = freeNodeList.get(j);
+        }
         maxResidual = Math.max(maxResidual, Math.abs(f2[j]) * 1e5);
       }
       double stepRelax = relaxationFactor;

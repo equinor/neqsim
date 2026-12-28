@@ -1,5 +1,6 @@
 package neqsim.thermo.util;
 
+import java.util.Locale;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.system.SystemInterface;
@@ -261,7 +262,7 @@ public final class FluidClassifier {
     double totalMoles = fluid.getTotalNumberOfMoles();
 
     for (int i = 0; i < fluid.getNumberOfComponents(); i++) {
-      String name = fluid.getComponent(i).getComponentName().toLowerCase();
+      String name = fluid.getComponent(i).getComponentName().toLowerCase(Locale.ROOT);
       double molarMass = fluid.getComponent(i).getMolarMass() * 1000.0; // g/mol
 
       // C7+ includes n-heptane and heavier components (MW >= 100 g/mol approximately)
@@ -334,19 +335,19 @@ public final class FluidClassifier {
     // Composition analysis
     double c7Plus = calculateC7PlusContent(fluid);
     sb.append("Composition Analysis:\n");
-    sb.append(String.format("  C7+ Content: %.2f mol%%\n", c7Plus));
+    sb.append(String.format(Locale.ROOT, "  C7+ Content: %.2f mol%%\n", c7Plus));
 
     // Classification
     ReservoirFluidType type = classify(fluid);
     sb.append("\nClassification Result:\n");
-    sb.append(String.format("  Fluid Type: %s\n", type.getDisplayName()));
-    sb.append(String.format("  Typical GOR Range: %s scf/STB\n", type.getTypicalGORRange()));
-    sb.append(String.format("  Typical C7+ Range: %s mol%%\n", type.getTypicalC7PlusRange()));
+    sb.append(String.format(Locale.ROOT, "  Fluid Type: %s\n", type.getDisplayName()));
+    sb.append(String.format(Locale.ROOT, "  Typical GOR Range: %s scf/STB\n", type.getTypicalGORRange()));
+    sb.append(String.format(Locale.ROOT, "  Typical C7+ Range: %s mol%%\n", type.getTypicalC7PlusRange()));
 
     // API gravity estimate
     double api = estimateAPIGravity(fluid);
     if (!Double.isNaN(api)) {
-      sb.append(String.format("\n  Estimated API Gravity: %.1f°\n", api));
+      sb.append(String.format(Locale.ROOT, "\n  Estimated API Gravity: %.1f°\n", api));
     }
 
     // Recommendations

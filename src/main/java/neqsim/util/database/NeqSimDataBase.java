@@ -1,14 +1,21 @@
 package neqsim.util.database;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Properties;
+import java.util.zip.GZIPInputStream;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.h2.jdbc.JdbcSQLSyntaxErrorException;
@@ -33,10 +40,20 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
   private static String username = "remote";
   private static String password = "remote";
 
+  /** Classpath resource for the standard component table. */
+  private static final String STANDARD_COMP_RESOURCE = "data/COMP.csv";
+  /** Classpath resource for the compressed extended component table. */
+  private static final String EXTENDED_COMP_RESOURCE = "data/COMP_EXT.csv.gz";
+  /** Legacy uncompressed classpath path for the extended component table. */
+  private static final String LEGACY_EXTENDED_COMP_RESOURCE = "data/COMP_EXT.csv";
   /** URL of the default in-memory thermodynamic database. */
   private static final String EMBEDDED_URL = "jdbc:h2:mem:neqsimthermodatabase";
   /** URL used to retain the populated database between connections. */
   private static final String EMBEDDED_PERSISTENT_URL = EMBEDDED_URL + ";DB_CLOSE_DELAY=-1";
+  /** Columns of the component table that hold parameters for the CPA equations of state. */
+  private static final String CPA_COLUMNS = "associationsites,associationscheme,racketZCPA,volcorrCPA_T,"
+      + "associationboundingvolume_SRK,associationenergy,aCPA_SRK,bCPA_SRK,mCPA_SRK,aCPA_PR,bCPA_PR,mCPA_PR,"
+      + "associationboundingvolume_PR";
   private static String dataBaseType = "H2fromCSV";
   private static String connectionString = EMBEDDED_URL;
   /** True if h2 database has been initialized, i.e., populated with tables */
@@ -359,7 +376,15 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
    * @param tableName Name of table to replace
    */
   public static void updateTable(String tableName) {
-    updateTable(tableName, "data/" + tableName + ".csv");
+    String csvPath = "data/" + tableName + ".csv";
+    if (NeqSimDataBase.class.getClassLoader().getResource(csvPath) == null) {
+      String gzPath = csvPath + ".gz";
+      if (NeqSimDataBase.class.getClassLoader().getResource(gzPath) != null) {
+        updateTable(tableName, gzPath);
+        return;
+      }
+    }
+    updateTable(tableName, csvPath);
   }
 
   /**
@@ -395,22 +420,24 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
    * <p>
    * The standard resource is authoritative for shared neutral components. Existing extended rows retain their own ID
    * and COMPINDEX, while common pure-component fields are updated from the standard table. Ions retain their
-   * electrolyte-specific extended properties, except for the existing reviewed formation and vapor-pressure
-   * corrections. Newly added standard names are copied with fresh IDs. CSVREAD exposes columns as strings, including
-   * optional identity metadata.
+   * electrolyte-specific extended properties, except for the existing reviewed formation and vapor-pressure corrections
+   * and the heat capacity of amine ions. Newly added standard names are copied with fresh IDs. CSVREAD exposes columns
+   * as strings, including optional identity metadata.
    * </p>
    */
   @SuppressFBWarnings(value = {"SQL_NONCONSTANT_STRING_PASSED_TO_EXECUTE",
       "SQL_PREPARED_STATEMENT_GENERATED_FROM_NONCONSTANT_STRING"}, justification = "Statements use only packaged classpath CSV URLs and quoted ResultSet metadata; no caller input reaches the generated SQL.")
   private static void loadExtendedComponentTable() {
-    URL extended = NeqSimDataBase.class.getClassLoader().getResource("data/COMP_EXT.csv");
-    URL standard = NeqSimDataBase.class.getClassLoader().getResource("data/COMP.csv");
+    URL extended = NeqSimDataBase.class.getClassLoader().getResource(EXTENDED_COMP_RESOURCE);
+    URL standard = NeqSimDataBase.class.getClassLoader().getResource(STANDARD_COMP_RESOURCE);
     if (extended == null || standard == null) {
-      throw new IllegalStateException("Extended component loading requires data/COMP_EXT.csv and data/COMP.csv");
+      throw new IllegalStateException(
+          "Extended component loading requires " + EXTENDED_COMP_RESOURCE + " and " + STANDARD_COMP_RESOURCE);
     }
-    String extendedSource = "CSVREAD('file:" + extended + "')";
-    String source = "CSVREAD('file:" + standard + "')";
-    try (NeqSimDataBase database = new NeqSimDataBase()) {
+    String source = "CSVREAD('file:" + escapeSqlLiteral(standard.toString()) + "')";
+    try (CsvReadSource extendedCsv = openCsvReadSource(EXTENDED_COMP_RESOURCE, extended);
+        NeqSimDataBase database = new NeqSimDataBase()) {
+      String extendedSource = extendedCsv.sqlExpression();
       java.util.Set<String> extendedColumns = new java.util.HashSet<String>();
       try (ResultSet columns = database.getResultSet("SELECT * FROM " + extendedSource + " WHERE 1=0")) {
         java.sql.ResultSetMetaData metadata = columns.getMetaData();
@@ -446,7 +473,13 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
       }
       // Project missing columns during import. H2 otherwise copies the entire extended table for each ALTER.
       database.execute("DROP TABLE IF EXISTS COMP");
-      database.execute("CREATE TABLE COMP AS SELECT *" + extraColumns + " FROM " + extendedSource);
+      // The PC-SAFT columns of the extended resource are copies of water and methane, not values for the component.
+      // Load zero, which the SAFT models refuse. The update from the standard table below restores the real values.
+      String saftColumns = "mSAFT,sigmaSAFT,epsikSAFT,associationboundingvolume_PCSAFT,associationenergy_PCSAFT";
+      String emptySaftColumns = ", CAST('0' AS VARCHAR) AS " + saftColumns.replace(",", ", CAST('0' AS VARCHAR) AS ");
+      database.execute("CREATE TABLE COMP AS SELECT * EXCEPT (" + saftColumns + "," + CPA_COLUMNS
+          + ",DIPOLEMOMENT,VISCFACT)" + emptySaftColumns + cpaColumnsWithoutWaterCopies()
+          + transportColumnsWithoutWaterCopies() + extraColumns + " FROM " + extendedSource);
       // The merge and property updates probe NAME for every standard component. Names need not be unique.
       database.execute("CREATE INDEX COMP_NAME_IDX ON COMP(NAME)");
       database.execute("INSERT INTO COMP (" + names + ") SELECT " + values + " FROM " + source
@@ -489,6 +522,22 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
         }
         update.executeBatch();
       }
+      // Amine ions carry the sensible heat of their amine. Without it, the heat of protonation would change with
+      // temperature, because the neutral amine above has its heat capacity from the standard table.
+      try (
+          ResultSet heatCapacity = database.getResultSet("SELECT NAME,CPA,CPB,CPC,CPD,CPE FROM " + source
+              + " WHERE COMPTYPE='ion' AND CAST(CPA AS DOUBLE PRECISION)<>0");
+          java.sql.PreparedStatement update = database.getConnection()
+              .prepareStatement("UPDATE COMP SET CPA=?,CPB=?,CPC=?,CPD=?,CPE=? WHERE NAME=?")) {
+        while (heatCapacity.next()) {
+          for (int i = 1; i <= 5; i++) {
+            update.setString(i, heatCapacity.getString(i + 1));
+          }
+          update.setString(6, heatCapacity.getString("NAME"));
+          update.addBatch();
+        }
+        update.executeBatch();
+      }
       // Copy reviewed gas-phase formation data as a value/provenance pair. Never label an
       // unrelated extended-table placeholder as reviewed merely because the name matches.
       try (
@@ -520,9 +569,47 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
         }
         update.executeBatch();
       }
+    } catch (IOException ex) {
+      throw new IllegalStateException("Failed to decompress " + EXTENDED_COMP_RESOURCE, ex);
     } catch (SQLException | RuntimeException ex) {
       throw new IllegalStateException("Failed to preserve standard components in the extended database", ex);
     }
+  }
+
+  /**
+   * Selects the CPA columns of the extended resource, with zero where they are a copy of the values of water.
+   *
+   * <p>
+   * About 76,000 rows of the extended resource hold the CPA parameters of water, with four association sites. With zero
+   * the CPA models use the ordinary SRK or PR parameters from the critical data, as for methane and CO2. Rows with
+   * their own values, such as glucose, are kept. The co-volume identifies the copies. Water itself is restored from the
+   * standard table.
+   * </p>
+   *
+   * @return SQL select items that start with a comma
+   */
+  private static String cpaColumnsWithoutWaterCopies() {
+    StringBuilder items = new StringBuilder();
+    for (String column : CPA_COLUMNS.split(",")) {
+      items.append(", CASE WHEN bCPA_SRK='1.4515' THEN '0' ELSE ").append(column).append(" END AS ").append(column);
+    }
+    return items.toString();
+  }
+
+  /**
+   * Selects the dipole moment and viscosity correction factor of the extended resource, with zero where both are those
+   * of water.
+   *
+   * <p>
+   * About 75,000 rows of the extended resource hold this pair as a placeholder. Zero leaves the polar and hydrogen
+   * bonding terms out of the transport models, as for methane. Water itself is restored from the standard table.
+   * </p>
+   *
+   * @return SQL select items that start with a comma
+   */
+  private static String transportColumnsWithoutWaterCopies() {
+    String copy = ", CASE WHEN DIPOLEMOMENT='1.8' AND VISCFACT='0.076' THEN '0' ELSE ";
+    return copy + "DIPOLEMOMENT END AS DIPOLEMOMENT" + copy + "VISCFACT END AS VISCFACT";
   }
 
   /**
@@ -552,11 +639,22 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
       throw new RuntimeException(new neqsim.util.exception.InvalidInputException("NeqSimDataBase", "updateTable",
           "path", "- Resource " + path + " not found"));
     }
-    try (neqsim.util.database.NeqSimDataBase database = new neqsim.util.database.NeqSimDataBase()) {
+    CsvReadSource openedSource;
+    try {
+      openedSource = openCsvReadSource(path, url);
+    } catch (IOException ex) {
+      neqsim.util.exception.InvalidInputException invalidInputException = new neqsim.util.exception.InvalidInputException(
+          "NeqSimDataBase", "updateTable", "path",
+          "- Failed to decompress gzip resource " + path + ": " + ex.getMessage());
+      invalidInputException.initCause(ex);
+      throw new RuntimeException(invalidInputException);
+    }
+    try (CsvReadSource csvSource = openedSource; NeqSimDataBase database = new NeqSimDataBase()) {
       database.execute("DROP TABLE IF EXISTS " + tableName);
-      String sqlString = "CREATE TABLE " + tableName + " AS SELECT * FROM CSVREAD('file:" + url + "')";
+      String sqlString = "CREATE TABLE " + tableName + " AS SELECT * FROM " + csvSource.sqlExpression();
       database.execute(sqlString);
-      if ("COMP".equalsIgnoreCase(tableName) && "data/COMP_EXT.csv".equals(path)
+      if ("COMP".equalsIgnoreCase(tableName)
+          && (EXTENDED_COMP_RESOURCE.equals(path) || LEGACY_EXTENDED_COMP_RESOURCE.equals(path))
           && database.getConnection().getMetaData().getURL().startsWith("jdbc:h2:")) {
         createLookupIndex(database, "CREATE INDEX COMP_NAME_IDX ON COMP(NAME)");
       }
@@ -564,6 +662,117 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
       // System.out.println("Updated table " + tableName + " from file: " + url.getPath());
     } catch (Exception ex) {
       logger.error("Failed updating table " + tableName, ex);
+    }
+  }
+
+  /**
+   * Returns whether a classpath resource path refers to a gzip-compressed file.
+   *
+   * @param path classpath resource path
+   * @return true if {@code path} ends with {@code .gz} (case-insensitive)
+   */
+  private static boolean isGzipResource(String path) {
+    return path.toLowerCase(Locale.ROOT).endsWith(".gz");
+  }
+
+  /**
+   * Escapes single quotes for inclusion in a SQL string literal.
+   *
+   * @param literal raw string value
+   * @return string with single quotes doubled
+   */
+  private static String escapeSqlLiteral(String literal) {
+    return literal.replace("'", "''");
+  }
+
+  /**
+   * Opens a classpath CSV resource as an H2 {@code CSVREAD} source, decompressing {@code .gz} resources to a temporary
+   * file.
+   *
+   * @param path classpath resource path
+   * @param url resolved classpath resource URL
+   * @return closeable CSV source handle
+   * @throws IOException if a gzip resource cannot be decompressed
+   */
+  private static CsvReadSource openCsvReadSource(String path, URL url) throws IOException {
+    if (isGzipResource(path)) {
+      Path tempFile = decompressGzipToTempFile(url);
+      return new CsvReadSource("CSVREAD('" + escapeSqlLiteral(tempFile.toAbsolutePath().toString()) + "')", tempFile);
+    }
+    return new CsvReadSource("CSVREAD('file:" + escapeSqlLiteral(url.toString()) + "')", null);
+  }
+
+  /**
+   * Decompresses a gzip classpath resource to a temporary CSV file.
+   *
+   * @param url resolved classpath resource URL
+   * @return path to the temporary decompressed CSV file
+   * @throws IOException if reading, decompressing, or writing fails
+   */
+  private static Path decompressGzipToTempFile(URL url) throws IOException {
+    Path tempFile = null;
+    try (InputStream raw = url.openStream(); GZIPInputStream gzip = new GZIPInputStream(raw)) {
+      tempFile = Files.createTempFile("neqsim-db-", ".csv");
+      try (OutputStream out = Files.newOutputStream(tempFile)) {
+        gzip.transferTo(out);
+      }
+      return tempFile;
+    } catch (IOException | RuntimeException ex) {
+      if (tempFile != null) {
+        try {
+          Files.deleteIfExists(tempFile);
+        } catch (IOException deleteEx) {
+          ex.addSuppressed(deleteEx);
+        }
+      }
+      throw ex;
+    }
+  }
+
+  /**
+   * Closeable H2 {@code CSVREAD} expression backed either by a classpath URL or a temporary decompressed file.
+   *
+   * @author NeqSim contributors
+   * @version 1.0
+   */
+  private static final class CsvReadSource implements AutoCloseable {
+    /** H2 {@code CSVREAD(...)} SQL expression. */
+    private final String sqlExpression;
+    /** Temporary decompressed file to delete on close, or {@code null} for plain CSV resources. */
+    private final Path tempFile;
+
+    /**
+     * Creates a CSV read source.
+     *
+     * @param sqlExpression H2 {@code CSVREAD(...)} SQL expression
+     * @param tempFile temporary file to delete when closed, or {@code null}
+     */
+    private CsvReadSource(String sqlExpression, Path tempFile) {
+      this.sqlExpression = sqlExpression;
+      this.tempFile = tempFile;
+    }
+
+    /**
+     * Returns the H2 {@code CSVREAD(...)} SQL expression.
+     *
+     * @return SQL expression
+     */
+    private String sqlExpression() {
+      return sqlExpression;
+    }
+
+    /**
+     * Deletes any temporary decompressed file created for this source.
+     */
+    @Override
+    public void close() {
+      if (tempFile != null) {
+        try {
+          Files.deleteIfExists(tempFile);
+        } catch (IOException ex) {
+          logger.warn("Could not delete temporary CSV file {}", tempFile, ex);
+        }
+      }
     }
   }
 
@@ -637,6 +846,7 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
       updateTable("STOCCOEFDATA");
       updateTable("REACTIONDATA");
       updateTable("REACTIONDATAPITZER");
+      updateTable("REACTIONDATACPAMM");
       // Table ReactionKSPdata is not in use anywhere
       updateTable("ReactionKSPdata");
       updateTable("AdsorptionParameters");

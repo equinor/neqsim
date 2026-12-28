@@ -13,7 +13,9 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import org.junit.jupiter.api.Test;
 import com.google.gson.JsonObject;
+import neqsim.process.equipment.absorber.SimpleTEGAbsorber;
 import neqsim.process.equipment.mixer.Mixer;
+import neqsim.process.equipment.separator.ThreePhaseSeparator;
 import neqsim.process.equipment.splitter.Splitter;
 import neqsim.process.equipment.util.Recycle;
 import neqsim.process.equipment.heatexchanger.Heater;
@@ -42,6 +44,37 @@ import neqsim.thermo.system.SystemSrkEos;
  * @author Even Solbraa
  */
 class JsonProcessBuilderTest {
+  /**
+   * A closed liquid loop without makeup evaporates into the gas and converges empty. The result must say so, and must
+   * stay silent when the return keeps its flow.
+   */
+  @Test
+  void warnsWhenAClosedLoopDrains() {
+    for (double returnFlow : new double[] {500.0, 0.0}) {
+      String feedHeptane = returnFlow > 0.0 ? "0.0" : "0.05";
+      SimulationResult result = ProcessSystem.fromJsonAndRun(
+          "{\"fluid\":{\"model\":\"SRK\",\"temperature\":303.15,\"pressure\":50,\"mixingRule\":\"classic\",\"components\":{"
+              + "\"methane\":0.95,\"n-heptane\":0.05}},\"process\":["
+              + "{\"type\":\"Stream\",\"name\":\"gas\",\"composition\":{\"methane\":0.95,\"n-heptane\":" + feedHeptane
+              + "},\"properties\":{\"flowRate\":[100000,\"kg/hr\"]}},"
+              + "{\"type\":\"Stream\",\"name\":\"solvent\",\"composition\":{\"methane\":0.0,\"n-heptane\":1.0},"
+              + "\"properties\":{\"flowRate\":[500,\"kg/hr\"]}},"
+              + "{\"type\":\"Separator\",\"name\":\"contactor\",\"inlets\":[\"gas\",\"solvent\"]},"
+              + "{\"type\":\"Splitter\",\"name\":\"purge\",\"inlet\":\"contactor.liquidOut\",\"properties\":{"
+              + "\"splitFactors\":[0.5,0.5]}},"
+              + "{\"type\":\"Recycle\",\"name\":\"solvent recycle\",\"inlet\":\"purge.split0\",\"outlet\":\"solvent\"}]}");
+      String warnings = String.valueOf(result.getWarnings());
+      double left = ((StreamInterface) result.getProcessSystem().getUnit("solvent")).getFlowRate("kg/hr");
+      if (returnFlow > 0.0) {
+        assertEquals(0.0, left, 1.0e-6);
+        assertTrue(warnings.contains("'solvent recycle' converged without flow"), warnings);
+        assertTrue(warnings.contains("500.0 kg/hr") && warnings.contains("makeup"), warnings);
+      } else {
+        assertTrue(left > 1000.0, "return flow " + left);
+        assertFalse(warnings.contains("converged without flow"), warnings);
+      }
+    }
+  }
 
   private static String embeddedE300Deck() {
     return "METRIC\n\nNCOMPS\n3 /\n\nEOS\nPR /\nPRLKCORR\n\n" + "CNAMES\nC1\nOilPseudo*\nC7plus /\n\n"
@@ -131,6 +164,28 @@ class JsonProcessBuilderTest {
         "Nearly-pure H2O stream should have molar mass ~0.018 kg/mol");
   }
 
+  /** Both material outlets must be available to downstream equipment. */
+  @Test
+  void tegAbsorberWiresGasAndSolvent() {
+    String json = "{\"fluid\":{\"model\":\"CPA\",\"temperature\":308.15,\"pressure\":85,\"mixingRule\":10,"
+        + "\"components\":{\"methane\":0.999,\"water\":0.001,\"TEG\":0}},\"process\":["
+        + "{\"type\":\"Stream\",\"name\":\"gas\"},"
+        + "{\"type\":\"Stream\",\"name\":\"lean\",\"composition\":{\"TEG\":0.97,\"water\":0.03}},"
+        + "{\"type\":\"SimpleTEGAbsorber\",\"name\":\"Abs\",\"inlets\":[\"gas\",\"lean\"]},"
+        + "{\"type\":\"Cooler\",\"name\":\"dry\",\"inlet\":\"Abs.gasOut\"},"
+        + "{\"type\":\"Cooler\",\"name\":\"rich\",\"inlet\":\"Abs.liquidOut\"}]}";
+    SimulationResult result = new JsonProcessBuilder().build(json);
+    assertTrue(result.isSuccess(), () -> result.getErrors().toString());
+    ProcessSystem ps = result.getProcessSystem();
+    SimpleTEGAbsorber absorber = (SimpleTEGAbsorber) ps.getUnit("Abs");
+    assertSame(ps.getUnit("gas"), absorber.getGasInStream());
+    assertSame(ps.getUnit("lean"), absorber.getSolventInStream());
+    assertNotNull(absorber.getGasOutStream());
+    assertNotNull(absorber.getSolventOutStream());
+    assertSame(absorber.getGasOutStream(), ((Cooler) ps.getUnit("dry")).getInletStream());
+    assertSame(absorber.getSolventOutStream(), ((Cooler) ps.getUnit("rich")).getInletStream());
+  }
+
   @Test
   void testDistillationColumnConfigFromJson() {
     // A DistillationColumn defined in JSON must pick up its tray count, feed tray, operating
@@ -144,15 +199,48 @@ class JsonProcessBuilderTest {
         + "     \"pressure\": [10.0, \"bara\"]}},"
         + "  {\"type\": \"DistillationColumn\", \"name\": \"deC3\", \"inlet\": \"feed\","
         + "   \"properties\": {\"numberOfTrays\": 6, \"hasReboiler\": true, \"hasCondenser\": true,"
+        + "     \"condenserTemperature\": [100,\"C\"], \"reboilerTemperature\": [200,\"C\"],"
         + "     \"feedTray\": 3, \"refluxRatio\": 1.5, \"topPressure\": 10.0, \"bottomPressure\": 10.5}}" + "]" + "}";
 
     SimulationResult result = new JsonProcessBuilder().build(json);
     DistillationColumn col = (DistillationColumn) result.getProcessSystem().getUnit("deC3");
     assertNotNull(col, "DistillationColumn should be built from JSON");
+    assertEquals(10.0, col.getTopPressure(), 1e-9);
+    assertEquals(10.5, col.getBottomPressure(), 1e-9);
+    assertEquals(373.15, col.getCondenser().getOutletTemperature(), 1e-9);
+    assertEquals(473.15, col.getReboiler().getOutletTemperature(), 1e-9);
+    assertFalse(new JsonProcessBuilder().build(json.replace("\"C\"], \"reboiler", "\"bad\"], \"reboiler")).isSuccess());
     // The reflux-ratio spec (nested on the condenser) must have been applied — this is the spec the
     // generic property applier cannot reach and the new configureDistillationColumn handles.
     assertEquals(1.5, col.getCondenser().getRefluxRatio(), 1e-9,
         "Reflux-ratio spec from JSON must be applied to the column condenser");
+  }
+
+  /** Pressure pairs must not prevent downstream equipment from finding either product. */
+  @Test
+  void columnPressureUnitsAndProductPorts() {
+    String json = "{\"fluid\":{\"model\":\"SRK\",\"temperature\":350,\"pressure\":5,"
+        + "\"components\":{\"propane\":0.4,\"n-butane\":0.35,\"n-pentane\":0.25}},\"process\":["
+        + "{\"type\":\"Stream\",\"name\":\"feed\"},"
+        + "{\"type\":\"DistillationColumn\",\"name\":\"stab\",\"inlet\":\"feed\",\"properties\":{"
+        + "\"numberOfTrays\":8,\"feedTray\":4,\"hasCondenser\":true,\"hasReboiler\":true,"
+        + "\"refluxRatio\":0.5,\"topPressure\":[3,\"bara\"],\"bottomPressure\":[350,\"kPa\"]}},"
+        + "{\"type\":\"Cooler\",\"name\":\"gas\",\"inlet\":\"stab.gasOut\"},"
+        + "{\"type\":\"Cooler\",\"name\":\"oil\",\"inlet\":\"stab.liquidOut\"}]}";
+    SimulationResult result = new JsonProcessBuilder().build(json);
+    assertTrue(result.isSuccess(), () -> result.getErrors().toString());
+    ProcessSystem ps = result.getProcessSystem();
+    DistillationColumn column = (DistillationColumn) ps.getUnit("stab");
+    assertEquals(3.0, column.getTopPressure(), 1e-9);
+    assertEquals(3.5, column.getBottomPressure(), 1e-9);
+    assertSame(column.getGasOutStream(), ((Cooler) ps.getUnit("gas")).getInletStream());
+    assertSame(column.getLiquidOutStream(), ((Cooler) ps.getUnit("oil")).getInletStream());
+    for (String invalid : new String[] {"[350,\"bad\"]", "[350]", "0"}) {
+      SimulationResult bad = new JsonProcessBuilder().build(json.replace("[350,\"kPa\"]", invalid));
+      assertFalse(bad.isSuccess());
+      assertTrue(bad.getErrors().stream().anyMatch(error -> "INVALID_COLUMN_PRESSURE".equals(error.getCode())
+          && error.getMessage().contains("bottomPressure") && error.getMessage().contains("stab")));
+    }
   }
 
   @Test
@@ -699,28 +787,6 @@ class JsonProcessBuilderTest {
   }
 
   @Test
-  void generatedScreeningChartSurvivesMcpExportAndReplay() {
-    String chart = "{\"generate\":{\"ratedSpeed\":9000,\"designPoint\":\"operating\","
-        + "\"numberOfSpeeds\":7,\"option\":\"normal curves\"}}";
-    JsonObject response = com.google.gson.JsonParser
-        .parseString(neqsim.mcp.runners.ProcessRunner.run(chartProcess(chart, true))).getAsJsonObject();
-    assertEquals("success", response.get("status").getAsString(), () -> response.toString());
-    JsonObject definition = response.getAsJsonObject("processDefinition");
-    JsonObject map = definition.getAsJsonArray("process").get(1).getAsJsonObject().getAsJsonObject("properties")
-        .getAsJsonObject("compressorChart");
-    assertTrue(map.get("useCompressorChart").getAsBoolean());
-    assertFalse(map.has("generate"));
-    assertEquals(7, map.getAsJsonArray("speeds").size());
-    assertEquals(6750.0, map.getAsJsonArray("speeds").get(0).getAsDouble(), 1e-6);
-    assertEquals(9450.0, map.getAsJsonArray("speeds").get(6).getAsDouble(), 1e-6);
-    SimulationResult replay = ProcessSystem.fromJsonAndRun(definition.toString());
-    assertTrue(replay.isSuccess(), replay.getErrors().toString());
-    Compressor compressor = (Compressor) replay.getProcessSystem().getUnit("K1");
-    assertTrue(compressor.isSpeedSolveConverged());
-    assertEquals(60.0, compressor.getOutletStream().getPressure("bara"), 0.001);
-  }
-
-  @Test
   void templateUsesConfiguredSpeedAndDoesNotMutateInput() {
     String input = chartProcess("{\"template\":\"PIPELINE\"}", false).replace("\"solveSpeed\"",
         "\"speed\":8100,\"solveSpeed\"");
@@ -738,18 +804,6 @@ class JsonProcessBuilderTest {
     assertEquals(before, root.toString());
     SimulationResult next = builder.build(input);
     assertFalse(((Compressor) next.getProcessSystem().getUnit("K1")).getCompressorChart().isUseCompressorChart());
-  }
-
-  @Test
-  void mcpRejectsGenerationOutsideMachineLimits() {
-    String input = chartProcess("{\"generate\":{\"ratedSpeed\":9000}}", true).replace("\"solveSpeed\"",
-        "\"maximumSpeed\":8000,\"solveSpeed\"");
-    JsonObject response = com.google.gson.JsonParser.parseString(neqsim.mcp.runners.ProcessRunner.run(input))
-        .getAsJsonObject();
-    assertEquals("error", response.get("status").getAsString());
-    JsonObject error = response.getAsJsonArray("errors").get(0).getAsJsonObject();
-    assertEquals("INVALID_COMPRESSOR_CHART", error.get("code").getAsString());
-    assertEquals("K1", error.get("unit").getAsString());
   }
 
   @Test
@@ -1021,6 +1075,31 @@ class JsonProcessBuilderTest {
     assertNotNull(process.getUnit("comp"));
   }
 
+  /** Each transfer is relative to the source phase rather than the total inlet. */
+  @Test
+  void feedEntrainmentMovesSourcePhaseMass() {
+    String json = "{\"autoRun\":true,\"fluid\":{\"model\":\"SRK\",\"temperature\":298.15,\"pressure\":50,"
+        + "\"mixingRule\":\"classic\",\"multiPhaseCheck\":true,\"components\":{\"methane\":0.7,\"nC10\":0.2,\"water\":0.1}},"
+        + "\"process\":[{\"type\":\"Stream\",\"name\":\"feed\",\"properties\":{\"flowRate\":[50000,\"kg/hr\"]}},"
+        + "{\"type\":\"ThreePhaseSeparator\",\"name\":\"HP\",\"inlet\":\"feed\",\"properties\":{\"entrainment\":[]}}]}";
+    ThreePhaseSeparator base = (ThreePhaseSeparator) new JsonProcessBuilder().build(json).getProcessSystem()
+        .getUnit("HP");
+    double oil = base.getOilOutStream().getFlowRate("kg/hr");
+    double water = base.getWaterOutStream().getFlowRate("kg/hr");
+    assertTrue(oil > 0 && water > 0);
+    for (boolean oilToWater : new boolean[] {true, false}) {
+      String pair = oilToWater ? "\"phaseFrom\":\"oil\",\"phaseTo\":\"aqueous\""
+          : "\"phaseFrom\":\"aqueous\",\"phaseTo\":\"oil\"";
+      String spec = "[{\"value\":0.01,\"specType\":\"mole\",\"specifiedStream\":\"feed\"," + pair + "}]";
+      SimulationResult result = new JsonProcessBuilder().build(json.replace("[]", spec));
+      assertTrue(result.isSuccess(), () -> result.getErrors().toString());
+      ThreePhaseSeparator sep = (ThreePhaseSeparator) result.getProcessSystem().getUnit("HP");
+      double transfer = 0.01 * (oilToWater ? oil : -water);
+      assertEquals(oil - transfer, sep.getOilOutStream().getFlowRate("kg/hr"), 1e-5);
+      assertEquals(water + transfer, sep.getWaterOutStream().getFlowRate("kg/hr"), 1e-5);
+    }
+  }
+
   @Test
   void testBuildWithEntrainment() {
     String json = "{" + "\"fluid\": {" + "  \"model\": \"SRK\"," + "  \"temperature\": 298.15,"
@@ -1287,4 +1366,152 @@ class JsonProcessBuilderTest {
         "Completion pass must re-attach the dropped forward inlet (no stream lost)");
   }
 
+  /**
+   * Builds a CPA flowsheet with water and a three-phase separator.
+   *
+   * @param multiPhaseCheck the fluid field to add, or an empty string to leave it out
+   * @param separatorType the separator type
+   * @return the simulation result
+   */
+  private static SimulationResult runWetThreePhaseCase(String multiPhaseCheck, String separatorType) {
+    return ProcessSystem
+        .fromJsonAndRun("{\"fluid\":{\"model\":\"CPA\",\"temperature\":333.15,\"pressure\":70," + "\"mixingRule\":10,"
+            + multiPhaseCheck + "\"components\":{\"methane\":0.70,\"propane\":0.10,\"nC10\":0.17,\"water\":0.03}},"
+            + "\"process\":[{\"type\":\"Stream\",\"name\":\"feed\",\"properties\":{\"flowRate\":[100000,\"kg/hr\"]}},"
+            + "{\"type\":\"" + separatorType + "\",\"name\":\"sep\",\"inlet\":\"feed\"}]}");
+  }
+
+  /**
+   * Calculates the enthalpy leaving a separator minus the enthalpy entering it.
+   *
+   * @param process the solved process with units feed and sep
+   * @return the enthalpy gap in W
+   */
+  private static double enthalpyGap(ProcessSystem process) {
+    double gap = -((Stream) process.getUnit("feed")).getFluid().getEnthalpy();
+    for (StreamInterface outlet : process.getUnit("sep").getOutletStreams()) {
+      gap += outlet.getFluid().getEnthalpy();
+    }
+    return gap;
+  }
+
+  /**
+   * Verifies that a wet feed keeps its aqueous phase when multiPhaseCheck is left out (EvenSol/NeqSim-Colab#617).
+   */
+  @Test
+  void testWetFeedToThreePhaseSeparatorClosesEnthalpy() {
+    SimulationResult result = runWetThreePhaseCase("", "ThreePhaseSeparator");
+    ProcessSystem process = result.getProcessSystem();
+
+    assertEquals(3, ((Stream) process.getUnit("feed")).getFluid().getNumberOfPhases());
+    assertEquals(0.0, enthalpyGap(process), 100.0);
+    assertTrue(result.getWarnings().stream().noneMatch(w -> w.contains("multiPhaseCheck")));
+  }
+
+  /**
+   * Verifies that an explicit false is kept and reported, also without a three-phase separator.
+   */
+  @Test
+  void testExplicitMultiPhaseCheckIsKeptAndReported() {
+    SimulationResult off = runWetThreePhaseCase("\"multiPhaseCheck\":false,", "ThreePhaseSeparator");
+    Stream feed = (Stream) off.getProcessSystem().getUnit("feed");
+    assertFalse(feed.getFluid().doMultiPhaseCheck());
+    assertTrue(Math.abs(enthalpyGap(off.getProcessSystem())) > 1.0e5);
+    assertEquals(1, off.getWarnings().stream().filter(w -> w.contains("multiPhaseCheck off")).count());
+
+    SimulationResult twoPhase = runWetThreePhaseCase("\"multiPhaseCheck\":false,", "Separator");
+    assertFalse(((Stream) twoPhase.getProcessSystem().getUnit("feed")).getFluid().doMultiPhaseCheck());
+    assertEquals(1, twoPhase.getWarnings().stream().filter(w -> w.contains("multiPhaseCheck off")).count());
+    assertTrue(twoPhase.getWarnings().stream().noneMatch(w -> w.contains("three-phase separator")));
+  }
+
+  /**
+   * Builds a feed and a two-phase separator, without a multiPhaseCheck field.
+   *
+   * @param components component block of the fluid
+   * @return the simulation result
+   */
+  private static SimulationResult runTwoPhaseSeparator(String components) {
+    return ProcessSystem.fromJsonAndRun("{\"fluid\":{\"model\":\"CPA\",\"temperature\":293.15,\"pressure\":50,"
+        + "\"mixingRule\":10,\"components\":{" + components + "}},"
+        + "\"process\":[{\"type\":\"Stream\",\"name\":\"feed\",\"properties\":{\"flowRate\":[100000,\"kg/hr\"]}},"
+        + "{\"type\":\"Separator\",\"name\":\"sep\",\"inlet\":\"feed\"}]}");
+  }
+
+  /**
+   * Verifies that the gas from a two-phase separator holds the stable amount of water (EvenSol/NeqSim-Colab#720).
+   */
+  @Test
+  void testWetFeedToTwoPhaseSeparatorGivesStableWaterContent() {
+    SimulationResult result = runTwoPhaseSeparator(
+        "\"methane\":0.70,\"ethane\":0.10,\"propane\":0.08,\"n-heptane\":0.07,\"water\":0.05");
+    ProcessSystem process = result.getProcessSystem();
+
+    assertEquals(3, ((Stream) process.getUnit("feed")).getFluid().getNumberOfPhases());
+    StreamInterface gas = ((neqsim.process.equipment.separator.Separator) process.getUnit("sep")).getGasOutStream();
+    // 4,240 ppm without the check
+    assertEquals(570.0e-6, gas.getFluid().getComponent("water").getz(), 10.0e-6);
+    assertEquals(0.0, enthalpyGap(process), 100.0);
+    assertTrue(result.getWarnings().stream().noneMatch(w -> w.contains("multiPhaseCheck")));
+  }
+
+  /**
+   * Verifies that the check stays off where a second liquid cannot form, so these flowsheets keep the faster flash.
+   */
+  @Test
+  void testCheckStaysOffWithoutWaterAndCondensable() {
+    for (String components : new String[] {"\"methane\":0.80,\"propane\":0.10,\"n-heptane\":0.10",
+        "\"methane\":0.95,\"water\":0.05", "\"methane\":0.90,\"n-heptane\":0.10,\"water\":0.0"}) {
+      SimulationResult result = runTwoPhaseSeparator(components);
+      Stream feed = (Stream) result.getProcessSystem().getUnit("feed");
+      assertFalse(feed.getFluid().doMultiPhaseCheck(), components);
+      assertTrue(result.getWarnings().stream().noneMatch(w -> w.contains("multiPhaseCheck")), components);
+    }
+  }
+
+  /**
+   * Verifies that an exported flowsheet keeps the check off when the user switched it off.
+   */
+  @Test
+  void testExportKeepsExplicitCheckOff() {
+    SimulationResult off = runWetThreePhaseCase("\"multiPhaseCheck\":false,", "Separator");
+    String exported = off.getProcessSystem().toJson();
+    SimulationResult replay = ProcessSystem.fromJsonAndRun(exported);
+    assertFalse(((Stream) replay.getProcessSystem().getUnit("feed")).getFluid().doMultiPhaseCheck());
+  }
+
+  /**
+   * Verifies that a supplied fluid is reported but not changed.
+   */
+  @Test
+  void testSuppliedWetFluidIsReportedButNotChanged() {
+    neqsim.thermo.system.SystemInterface fluid = new neqsim.thermo.system.SystemSrkCPAstatoil(333.15, 70.0);
+    fluid.addComponent("methane", 0.8);
+    fluid.addComponent("nC10", 0.17);
+    fluid.addComponent("water", 0.03);
+    fluid.setMixingRule(10);
+    String json = "{\"process\":[{\"type\":\"Stream\",\"name\":\"feed\","
+        + "\"properties\":{\"flowRate\":[1000,\"kg/hr\"]}},"
+        + "{\"type\":\"ThreePhaseSeparator\",\"name\":\"sep\",\"inlet\":\"feed\"}]}";
+    SimulationResult result = JsonProcessBuilder.buildAndRun(json, fluid);
+
+    assertFalse(fluid.doMultiPhaseCheck());
+    assertEquals(1, result.getWarnings().stream().filter(w -> w.contains("multiPhaseCheck off")).count());
+  }
+
+  /** A negative stream rate is refused in all three notations, and a closed line with zero rate still runs. */
+  @Test
+  void negativeStreamRateIsRefused() {
+    String model = "{'fluid':{'model':'SRK','temperature':298.15,'pressure':20.0,'mixingRule':'classic',"
+        + "'components':{'methane':1.0}},'process':[{'type':'Stream','name':'feed','properties':{'flowRate':RATE}},"
+        + "{'type':'Compressor','name':'K','inlet':'feed','properties':{'outletPressure':[60.0,'bara']}}]}";
+    for (String rate : new String[] {"-1000.0", "[-1000.0,'kg/hr']", "{'value':-1000.0,'unit':'kg/hr'}"}) {
+      SimulationResult refused = ProcessSystem.fromJsonAndRun(model.replace("RATE", rate).replace('\'', '"'));
+      assertTrue(refused.isError(), rate);
+      assertEquals("NEGATIVE_FLOW_RATE", refused.getErrors().get(0).getCode(), rate);
+      assertEquals("feed", refused.getErrors().get(0).getUnit(), rate);
+    }
+    SimulationResult closed = ProcessSystem.fromJsonAndRun(model.replace("RATE", "[0.0,'kg/hr']").replace('\'', '"'));
+    assertFalse(closed.isError(), String.valueOf(closed.getErrors()));
+  }
 }

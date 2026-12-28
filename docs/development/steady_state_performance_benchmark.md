@@ -141,8 +141,8 @@ The new invariant test explicitly checks one-, two- and three-phase topology and
 cold/repeated/changed-state behavior. This is numerical and regression evidence, not
 independent experimental qualification of every thermodynamic model.
 
-Production and benchmark sources compile with Java 8 source compatibility. Tests and
-measurements ran on Java 17; an actual Java 8 runtime, Java 21 matrix, Windows, and the
+Production and benchmark sources compiled with Java 8 source compatibility at the time.
+Tests and measurements ran on Java 17; an actual Java 8 runtime, Java 21 matrix, Windows, and the
 full repository suite remain for CI. Formatting and documentation gates are recorded
 in the pull request. No numerical threshold or existing test was weakened.
 

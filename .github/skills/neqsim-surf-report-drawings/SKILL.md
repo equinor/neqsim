@@ -2,7 +2,7 @@
 name: neqsim-surf-report-drawings
 version: "1.0.0"
 description: "SURF drawing set, datasheets, registers and 20-chapter report contract: 15 deterministic A3 sheets (field plan, network schematic, functional process sheets, route profiles, riser, template/PLEM, jumper, umbilical, thermal cross-sections, installation, results, comparison, quantities), canonical dataset tokens, fail-closed validation and visual inspection. USE WHEN: SURF drawings or the SURF design report are requested, reviewed or extended."
-last_verified: "2026-11-24"
+last_verified: "2026-12-19"
 requires:
   python_packages: [python-docx, matplotlib, pymupdf, pyyaml]
 ---
@@ -19,6 +19,8 @@ DWG-01 field plan (overall + detail), 02 network schematic, 03/04 functional pro
 profiles (elevation, p, T, hydrate, erosion on one chainage), 07 riser configuration (**CONCEPT SCHEMATIC - GEOMETRY NOT ANALYZED**), 08 template/manifold/PLEM/PLET,
 09 jumper details, 10 umbilical architecture + conceptual section, 11 thermal cross-sections (to scale, U on the bore area), 12 installation sequence,
 13 design results, 14 concept comparison, 15 quantities/interfaces/drawing register.
+
+Omit DWG-10 without renumbering when no umbilical is specified. Check the bypass lanes on DWG-02/03/04 for parallel lines that cross intermediate columns; verify every tag and flow label remains readable.
 
 Rules: every number is bound to the dataset or a registered input; every sheet states scale or NOT TO SCALE; checker/approver stay
 `not assigned`; schematic envelopes are never vendor GAs; absent geometry is labelled synthetic or schematic, never invented (no surveyed accuracy, clearances, ROV access, bends, tolerances).

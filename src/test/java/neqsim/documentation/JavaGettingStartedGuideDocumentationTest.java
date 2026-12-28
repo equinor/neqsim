@@ -22,7 +22,12 @@ import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** Compiles and executes every Java program in the Java getting-started guide. */
+/**
+ * Compiles and executes every Java program in the Java getting-started guide.
+ *
+ * @author NeqSim
+ * @version 1.0
+ */
 public class JavaGettingStartedGuideDocumentationTest extends neqsim.NeqSimTest {
   private static final Pattern JAVA_FENCE = Pattern.compile("(?m)^```java\\r?\\n([\\s\\S]*?)^```[ \\t]*$");
   private static final Pattern PUBLIC_CLASS = Pattern
@@ -33,25 +38,28 @@ public class JavaGettingStartedGuideDocumentationTest extends neqsim.NeqSimTest 
   @TempDir
   Path temporaryDirectory;
 
+  /**
+   * Checks the documented stable version and the current source APIs.
+   *
+   * @throws Exception if a documentation or source file cannot be read
+   */
   @Test
-  void guideMatchesReleaseAndCurrentApis() throws Exception {
+  void guideMatchesStableReleaseAndCurrentApis() throws Exception {
     Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/java-getting-started.md"));
-    String pom = read(repositoryRoot.resolve("pom.xml"));
+    String quickstart = read(repositoryRoot.resolve("docs/quickstart/java-quickstart.md"));
     String heaterSource = read(
         repositoryRoot.resolve("src/main/java/neqsim/process/equipment/heatexchanger/Heater.java"));
     String compressorSource = read(
         repositoryRoot.resolve("src/main/java/neqsim/process/equipment/compressor/Compressor.java"));
 
-    Matcher revision = Pattern.compile("<revision>([^<]+)</revision>").matcher(pom);
-    assertTrue(revision.find(), "pom.xml must declare a <revision> property");
-    String version = revision.group(1).trim();
+    Matcher release = Pattern.compile("<artifactId>neqsim</artifactId>\\s*<version>(\\d+\\.\\d+\\.\\d+)</version>")
+        .matcher(quickstart);
+    assertTrue(release.find(), "Java quickstart must declare a stable release");
+    String version = release.group(1);
     assertTrue(guide.contains("com.equinor.neqsim:neqsim:" + version),
-        "Guide must reference the current release " + version);
-    assertTrue(guide.contains("neqsim-" + version + "-Java8.jar"),
-        "Guide must reference the current Java 8 asset " + version);
+        "Guide must reference the documented stable release " + version);
     assertTrue(guide.contains("Java 17 or newer"));
-    assertTrue(guide.contains("Source must remain Java 8 compatible"));
     assertTrue(heaterSource.contains("public void setOutletTemperature(double temperature, String unit)"));
     assertTrue(compressorSource.contains("public void setOutletPressure(double pressure, String unit)"));
 
@@ -138,7 +146,7 @@ public class JavaGettingStartedGuideDocumentationTest extends neqsim.NeqSimTest 
   }
 
   /**
-   * Compile one extracted Markdown program with Java 8 syntax and the test classpath.
+   * Compile one extracted Markdown program with the supported Java target and the test classpath.
    *
    * @param compiler current JDK compiler
    * @param source extracted Java source
@@ -148,7 +156,7 @@ public class JavaGettingStartedGuideDocumentationTest extends neqsim.NeqSimTest 
   private void compile(JavaCompiler compiler, Path source, Path outputDirectory) throws Exception {
     DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<JavaFileObject>();
     String classPath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
-    Iterable<String> options = Arrays.asList("-source", "8", "-target", "8", "-classpath", classPath, "-d",
+    Iterable<String> options = Arrays.asList("--release", "17", "-classpath", classPath, "-d",
         outputDirectory.toString());
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(diagnostics, null, StandardCharsets.UTF_8)) {
       Boolean successful = compiler

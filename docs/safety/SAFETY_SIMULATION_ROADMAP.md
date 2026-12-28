@@ -28,7 +28,7 @@ acceptance criteria.
 
 ## Executable release-source-term starting point
 
-This complete Java 8 program creates a methane inventory at 50 bar(a), screens a 10 mm horizontal
+This complete Java 17 program creates a methane inventory at 50 bar(a), screens a 10 mm horizontal
 release to 1.01325 bar(a), and checks that the result is physically usable. Diameter is supplied in
 millimetres, volume in m3, duration and time step in seconds, and the returned mass rates are in
 kg/s.

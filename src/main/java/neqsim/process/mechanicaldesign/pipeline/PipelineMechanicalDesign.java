@@ -1,10 +1,12 @@
 package neqsim.process.mechanicaldesign.pipeline;
 
+import neqsim.process.equipment.pipeline.PipeBeggsAndBrills;
 import neqsim.process.engineering.calculation.DnvStF101PipelineDesignKernel;
 import neqsim.process.engineering.calculation.EngineeringCalculationContext;
 import neqsim.process.engineering.calculation.EngineeringCalculationResult;
 import neqsim.process.corrosion.NorsokM001MaterialSelection;
 import neqsim.process.corrosion.NorsokM506CorrosionRate;
+import neqsim.process.corrosion.NorsokM506Rev2Assessment;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.pipeline.AdiabaticPipe;
 import neqsim.process.equipment.pipeline.PipeLineInterface;
@@ -383,8 +385,9 @@ public class PipelineMechanicalDesign extends MechanicalDesign {
    * @param locationClass location class 1-4
    */
   public void setLocationClass(int locationClass) {
+    PipeMechanicalDesignCalculator.validateLocationClass(locationClass);
     locationClassExplicitlySet = true;
-    this.locationClass = Math.max(1, Math.min(4, locationClass));
+    this.locationClass = locationClass;
     if (calculator != null) {
       calculator.setLocationClass(this.locationClass);
     }
@@ -508,9 +511,10 @@ public class PipelineMechanicalDesign extends MechanicalDesign {
    * Runs a complete corrosion analysis using the pipeline's operating conditions.
    *
    * <p>
-   * This method extracts temperature, pressure, fluid composition, and flow velocity from the pipeline equipment and
-   * its inlet/outlet streams. It then runs the NORSOK M-506 corrosion rate calculation followed by the NORSOK M-001
-   * material selection evaluation.
+   * This method extracts temperature, pressure, fluid composition and liquid properties from the outlet stream. It then
+   * evaluates the NORSOK M-506 Rev. 2 corrosion rate for water-wet carbon steel, followed by the NORSOK M-001 material
+   * selection. Set the pH and the flow velocity on {@link #getCorrosionModel()} when they are known. A missing pH is
+   * estimated from the CO2 content and reported in the warnings of {@link #getCorrosionAssessment()}.
    * </p>
    *
    * <p>
@@ -537,11 +541,10 @@ public class PipelineMechanicalDesign extends MechanicalDesign {
 
     model.setInhibitorEfficiency(inhibitorEfficiency);
     model.setGlycolWeightFraction(glycolWeightFraction);
-    model.calculate();
 
     // Run material selection based on corrosion results
     NorsokM001MaterialSelection selector = getMaterialSelector();
-    selector.setCO2CorrosionRateMmyr(model.getCorrectedCorrosionRate());
+    selector.setCO2CorrosionRateMmyr(getCorrosionRate());
     selector.setH2SPartialPressureBar(model.getH2SPartialPressureBar());
     selector.setCO2PartialPressureBar(model.getCO2PartialPressureBar());
     selector.setDesignTemperatureC(streamTempC);
@@ -626,15 +629,24 @@ public class PipelineMechanicalDesign extends MechanicalDesign {
   }
 
   /**
+   * Gets the NORSOK M-506 Rev. 2 corrosion rate with the model name, the inputs and the warnings behind it.
+   *
+   * @return corrosion assessment for the present settings of the corrosion model, or null if there is no model yet
+   */
+  public NorsokM506Rev2Assessment getCorrosionAssessment() {
+    return corrosionModel == null ? null : corrosionModel.assessRev2();
+  }
+
+  /**
    * Gets the calculated corrosion rate after running corrosion analysis.
    *
-   * @return corrected corrosion rate in mm/yr, or -1 if not yet calculated
+   * @return NORSOK M-506 Rev. 2 rate with inhibitor and glycol factors in mm/yr, or -1 if not yet calculated
    */
   public double getCorrosionRate() {
     if (corrosionModel == null) {
       return -1.0;
     }
-    return corrosionModel.getCorrectedCorrosionRate();
+    return getCorrosionAssessment().getRateMmPerYear();
   }
 
   /**
@@ -684,9 +696,10 @@ public class PipelineMechanicalDesign extends MechanicalDesign {
 
     // Add corrosion analysis results if available
     if (corrosionModel != null) {
-      com.google.gson.JsonObject corrosionObj = com.google.gson.JsonParser.parseString(corrosionModel.toJson())
-          .getAsJsonObject();
-      jsonObj.add("corrosionAnalysis_NORSOK_M506", corrosionObj);
+      jsonObj.add("corrosionAnalysis_NORSOK_M506",
+          new com.google.gson.Gson().toJsonTree(getCorrosionAssessment().toMap()));
+      jsonObj.add("corrosionScreening_deWaardMilliams",
+          com.google.gson.JsonParser.parseString(corrosionModel.toJson()).getAsJsonObject());
     }
     if (materialSelector != null) {
       com.google.gson.JsonObject materialObj = com.google.gson.JsonParser.parseString(materialSelector.toJson())
@@ -732,5 +745,44 @@ public class PipelineMechanicalDesign extends MechanicalDesign {
     // operations.getSystemMechanicalDesign().runDesignCalculation();
     // operations.getSystemMechanicalDesign().setDesign();
     operations.run();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  protected double getFlowDiameter() {
+    if (super.getFlowDiameter() > 0.0 || !(getProcessEquipment() instanceof PipeLineInterface)) {
+      return super.getFlowDiameter();
+    }
+    return ((PipeLineInterface) getProcessEquipment()).getDiameter();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  protected double getErosionalVelocityRatio(double cFactorSi) {
+    // A Beggs and Brill pipe or riser has a calculated profile, which also catches interior maxima.
+    if (getProcessEquipment() instanceof PipeBeggsAndBrills) {
+      double ratio = ((PipeBeggsAndBrills) getProcessEquipment()).getMaxErosionalVelocityRatio(cFactorSi);
+      if (Double.isFinite(ratio)) {
+        return ratio;
+      }
+    }
+    return super.getErosionalVelocityRatio(cFactorSi);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  protected double getLowestMixtureVelocity() {
+    if (getProcessEquipment() instanceof PipeBeggsAndBrills) {
+      double min = Double.NaN;
+      for (Double velocity : ((PipeBeggsAndBrills) getProcessEquipment()).getMixtureSuperficialVelocityProfile()) {
+        if (velocity > 0.0 && !(velocity >= min)) {
+          min = velocity;
+        }
+      }
+      if (Double.isFinite(min)) {
+        return min;
+      }
+    }
+    return super.getLowestMixtureVelocity();
   }
 }

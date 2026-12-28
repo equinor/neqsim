@@ -1,0 +1,24 @@
+# Skills shared with NeqSim. Edit their definitions under .github/skills/.
+analyze-convergence
+analyze-gibbs-convergence
+book-creation
+design-flash-benchmark
+design-reactor-benchmark
+figure-discussion
+generate-publication-figures
+journal-formatting
+neqsim-in-writing
+neqsim-standard-requirement-extraction
+paperlab-book-release-orchestration
+paperlab-book-to-paper-extraction
+paperlab-journal-positioning
+paperlab-multireviewer-simulation
+paperlab-neqsim-api-claim-verification
+paperlab-notebook-regression-baselines
+paperlab-paper-to-book-chapter
+paperlab-publication-opportunity-mining
+paperlab-reproducibility-capsule
+paperlab-scientific-traceability-audit
+paperlab-student-readability
+run-flash-experiments
+write-methods-section

@@ -1,6 +1,9 @@
 package neqsim.process.safety.depressurization;
 
 import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import com.google.gson.GsonBuilder;
 import neqsim.thermo.system.SystemInterface;
 
@@ -16,8 +19,10 @@ import neqsim.thermo.system.SystemInterface;
  * </p>
  *
  * <p>
- * This is a screening calculation: it assumes the inflow continues unabated with no outflow, which is the conservative
- * basis for a blocked-outlet contingency in API 521. It does not size the relief device — pair it with
+ * This is a screening calculation: it assumes a constant inflow with no outflow until the vessel reaches the supply
+ * pressure. A supply below the set pressure can not lift the relief device, and the result says so. That answer is for
+ * this supply only, not for fire, heating of trapped liquid or other sources. A vessel that is full of liquid reaches
+ * the set pressure in seconds, and the relief load is then liquid. It does not size the relief device — pair it with
  * {@link neqsim.process.util.fire.ReliefValveSizing} for the required orifice area once the relieving rate is known.
  * </p>
  *
@@ -44,8 +49,8 @@ public final class BlockedOutletOverpressureAnalyzer implements Serializable {
   /**
    * Construct a blocked-outlet overpressure analyser.
    *
-   * @param fluid the residual gas inventory in the vessel at the moment the outlet blocks; must already have its mixing
-   * rule set
+   * @param fluid the gas or liquid in the vessel at the moment the outlet blocks; must already have its mixing rule
+   * set. It is not changed by {@link #run()}.
    * @param vesselVolume internal vessel volume in m³; must be positive
    * @throws IllegalArgumentException if {@code fluid} is null or {@code vesselVolume} is not positive
    */
@@ -63,8 +68,9 @@ public final class BlockedOutletOverpressureAnalyzer implements Serializable {
   /**
    * Set the continued inlet feed conditions that drive the pressure build-up while the outlet is blocked.
    *
-   * @param inletTemperatureK feed gas stagnation temperature in K; must be positive
-   * @param supplyPressureBara feed supply pressure in bara used to evaluate the inlet enthalpy; must be positive
+   * @param inletTemperatureK feed stagnation temperature in K; must be positive
+   * @param supplyPressureBara highest pressure in bara that the feed can deliver, for example the shut-in pressure of a
+   * well or the shut-off pressure of a pump; must be positive. The filling stops when the vessel reaches it.
    * @param massFlowKgPerS continued feed mass flow into the blocked vessel in kg/s; must be positive
    * @return this analyser for chaining
    * @throws IllegalArgumentException if any argument is not positive
@@ -129,7 +135,8 @@ public final class BlockedOutletOverpressureAnalyzer implements Serializable {
    * Run the blocked-outlet pressure build-up screening and return the result.
    *
    * @return the blocked-outlet overpressure result
-   * @throws IllegalStateException if the inlet conditions or relief set pressure have not been configured
+   * @throws IllegalStateException if the inlet conditions or relief set pressure have not been configured, or if the
+   * pressure build-up could not be calculated to its end, so that no answer can be given
    */
   public BlockedOutletResult run() {
     if (Double.isNaN(inletMassFlowKgPerS) || Double.isNaN(supplyPressureBara)) {
@@ -145,35 +152,62 @@ public final class BlockedOutletOverpressureAnalyzer implements Serializable {
     simulator.setMaxTime(maxTime);
     VesselFillingSimulator.VesselFillingResult filling = simulator.run();
 
+    if (!filling.isCompleted()) {
+      throw new IllegalStateException(
+          "Blocked outlet gives no answer about relief demand. " + String.join(" ", filling.warnings));
+    }
+
     BlockedOutletResult result = new BlockedOutletResult();
     result.reliefSetPressureBara = reliefSetPressureBara;
+    result.supplyPressureBara = supplyPressureBara;
     result.maxPressureBara = filling.maxPressureBara;
     result.finalPressureBara = filling.finalPressureBara;
     result.finalMassKg = filling.finalMassKg;
     result.inletMassFlowKgPerS = inletMassFlowKgPerS;
     result.simulatedHorizonSeconds = maxTime;
+    result.initialLiquidVolumeFraction = filling.initialLiquidVolumeFraction;
+    result.finalLiquidVolumeFraction = filling.finalLiquidVolumeFraction;
+    result.warnings.addAll(filling.warnings);
 
-    double timeToSet = Double.NaN;
-    int n = filling.pressureBara.size();
-    for (int i = 0; i < n; i++) {
-      if (filling.pressureBara.get(i).doubleValue() >= reliefSetPressureBara) {
-        timeToSet = filling.time.get(i).doubleValue();
-        break;
-      }
-    }
-    result.timeToReliefSetSeconds = timeToSet;
-    result.reliefDemand = !Double.isNaN(timeToSet);
-
+    // The filling ends at the first time the vessel is at the set pressure, also when it starts there.
+    result.reliefDemand = filling.stopReason == VesselFillingSimulator.StopReason.TARGET_PRESSURE
+        || filling.finalPressureBara >= reliefSetPressureBara;
+    result.supplyCanReachSetPressure = supplyPressureBara >= reliefSetPressureBara;
     if (result.reliefDemand) {
-      result.message = String.format(java.util.Locale.ROOT,
-          "Blocked outlet reaches relief set pressure %.1f bara in %.0f s; pressure-relief device demand confirmed.",
-          reliefSetPressureBara, timeToSet);
-    } else {
-      result.message = String.format(java.util.Locale.ROOT,
-          "Blocked outlet did not reach relief set pressure %.1f bara within %.0f s (max %.1f bara reached).",
-          reliefSetPressureBara, maxTime, filling.maxPressureBara);
+      result.timeToReliefSetSeconds = filling.time.get(filling.time.size() - 1);
     }
+    result.message = describe(result);
     return result;
+  }
+
+  /**
+   * Describe the result in one line.
+   *
+   * @param result evaluated result
+   * @return answer about relief demand, with a note when the vessel has liquid
+   */
+  private String describe(BlockedOutletResult result) {
+    String answer;
+    if (result.reliefDemand) {
+      answer = String.format(Locale.ROOT,
+          "Blocked outlet reaches relief set pressure %.1f bara in %.0f s; pressure-relief device demand confirmed.",
+          reliefSetPressureBara, result.timeToReliefSetSeconds);
+    } else if (!result.supplyCanReachSetPressure) {
+      answer = String.format(Locale.ROOT,
+          "The supply pressure %.1f bara can not reach the relief set pressure %.1f bara; no relief demand from this "
+              + "source (max %.1f bara reached).",
+          supplyPressureBara, reliefSetPressureBara, result.maxPressureBara);
+    } else {
+      answer = String.format(Locale.ROOT,
+          "Blocked outlet did not reach relief set pressure %.1f bara within %.0f s (max %.1f bara reached).",
+          reliefSetPressureBara, maxTime, result.maxPressureBara);
+    }
+    if (result.finalLiquidVolumeFraction > 0.0) {
+      answer += String.format(Locale.ROOT,
+          " The vessel holds %.0f %% liquid by volume at the end; check for liquid " + "or two-phase relief.",
+          100.0 * result.finalLiquidVolumeFraction);
+    }
+    return answer;
   }
 
   /**
@@ -190,6 +224,16 @@ public final class BlockedOutletOverpressureAnalyzer implements Serializable {
     public double timeToReliefSetSeconds = Double.NaN;
     /** True if the relief set pressure is reached within the simulated horizon. */
     public boolean reliefDemand;
+    /** Highest pressure that the feed can deliver (bara). */
+    public double supplyPressureBara;
+    /** False when the supply pressure is below the relief set pressure, so that this source can not lift the device. */
+    public boolean supplyCanReachSetPressure;
+    /** Liquid volume as a fraction of the vessel volume at the start. A dense supercritical fluid counts as liquid. */
+    public double initialLiquidVolumeFraction;
+    /** Liquid volume as a fraction of the vessel volume at the end. */
+    public double finalLiquidVolumeFraction;
+    /** Warnings from the pressure build-up calculation. Empty when there is nothing to report. */
+    public final List<String> warnings = new ArrayList<>();
     /** Maximum absolute pressure reached during the run (bara). */
     public double maxPressureBara;
     /** Final absolute pressure at the end of the run (bara). */

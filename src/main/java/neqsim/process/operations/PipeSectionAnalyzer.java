@@ -48,6 +48,12 @@ public final class PipeSectionAnalyzer {
   /** Default number of pipe increments. */
   private static final int DEFAULT_INCREMENTS = 5;
 
+  /** Keys that are read from a pipe section, and free text that is only passed on by the caller. */
+  private static final List<String> SECTION_KEYS = java.util.Arrays.asList("name", "lineTag", "innerDiameter_m",
+      "diameter_m", "length_m", "roughness_m", "elevation_m", "numberOfIncrements", "flowRate", "flowRate_kg_hr",
+      "inletPressure_bara", "inletTemperature_C", "maxDesignVelocity_m_s", "model", "components", "sourceReference",
+      "description");
+
   /**
    * Private constructor for utility class.
    */
@@ -130,6 +136,7 @@ public final class PipeSectionAnalyzer {
     List<JsonObject> sectionBindings = readSectionBindings(input);
 
     JsonArray results = new JsonArray();
+    JsonArray warnings = new JsonArray();
     int overDesignCount = 0;
     int nearLimitCount = 0;
     double maxUtilization = 0.0;
@@ -139,6 +146,7 @@ public final class PipeSectionAnalyzer {
       JsonObject section = pipeSections.get(i).getAsJsonObject();
       String sectionName = getString(section, "name", getString(section, "lineTag", "Section-" + (i + 1)));
 
+      addUnknownKeys(section, sectionName, warnings);
       applyFieldDataOverrides(section, sectionName, fieldData, sectionBindings);
 
       JsonObject sectionResult = analyzeOneSection(sectionName, section, fluidSpec);
@@ -160,6 +168,9 @@ public final class PipeSectionAnalyzer {
     response.addProperty("status", "success");
     response.addProperty("sectionCount", pipeSections.size());
     response.add("sections", results);
+    if (warnings.size() > 0) {
+      response.add("warnings", warnings);
+    }
 
     JsonObject summary = new JsonObject();
     summary.addProperty("maxUtilization", maxUtilization);
@@ -171,6 +182,21 @@ public final class PipeSectionAnalyzer {
     response.add("summary", summary);
 
     return response;
+  }
+
+  /**
+   * Adds a warning for each key of a section that is not used.
+   *
+   * @param section JSON section definition
+   * @param sectionName identifier for the section
+   * @param warnings array to add to
+   */
+  private static void addUnknownKeys(JsonObject section, String sectionName, JsonArray warnings) {
+    for (String key : section.keySet()) {
+      if (!SECTION_KEYS.contains(key)) {
+        warnings.add("Pipe section '" + sectionName + "': '" + key + "' is not used. The keys are " + SECTION_KEYS);
+      }
+    }
   }
 
   /**

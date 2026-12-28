@@ -5,8 +5,12 @@ import static neqsim.util.util.ArrayUtils.copyArray;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -24,6 +28,7 @@ import neqsim.process.util.report.ReportConfig.DetailLevel;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.tracer.AqueousTracerState;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
 
@@ -60,6 +65,10 @@ public class Recycle extends ProcessEquipmentBaseClass
   boolean firstTime = true;
   int iterations = 0;
   int maxIterations = 10;
+  /** Largest number of iterations kept for {@link #getTearStreamDiagnostics()}. */
+  public static final int MAX_RECORDED_ITERATIONS = 200;
+  /** Residuals of the current solve, oldest first. */
+  private transient List<TearStreamDiagnostics.Iteration> recordedIterations;
   private double errorComposition = 1e10;
   private double errorFlow = 1e10;
   private double errorTemperature = 1e10;
@@ -84,6 +93,19 @@ public class Recycle extends ProcessEquipmentBaseClass
 
   /** True once the caller has set an absolute flow tolerance, which then survives auto-tuning. */
   private boolean absoluteFlowToleranceExplicit = false;
+
+  // Copy on write so a transaction can retain both maps by reference. Null also covers legacy serialized recycles.
+  private Map<String, Double> componentTolerances;
+  private Map<String, Double> componentFlowResiduals;
+  /** Copy-on-write raw residual maps; null keeps absent-tracer execution allocation-free. */
+  private Map<String, Double> aqueousTracerResiduals;
+  private Map<String, Double> aqueousTracerAbsoluteResiduals;
+  /** Native inlet fingerprint at the last raw comparison; detects stale accepted zero residuals. */
+  private AqueousTracerState measuredAqueousTracerInputs;
+  /** Null means the version-safe default relative tolerance of 1e-6. */
+  private Double aqueousTracerRelativeTolerance;
+  /** Null means no absolute tracer-flow tolerance. */
+  private Double aqueousTracerAbsoluteToleranceKgPerHour;
 
   private double minimumFlow = 1e-20;
 
@@ -120,6 +142,10 @@ public class Recycle extends ProcessEquipmentBaseClass
   private double wegsteinQMax = 0.0;
   /** Delay iterations before applying Wegstein (allows system to stabilize). */
   private int wegsteinDelayIterations = 2;
+  /** Whether the accelerator works on component flows instead of overall mole fractions. */
+  private boolean flowAcceleration = false;
+  /** Largest change of the total return flow in one accelerated step, as a factor of the calculated return. */
+  private static final double MAX_FLOW_EXTRAPOLATION = 3.0;
   /** Previous iteration input values for Wegstein slope calculation. */
   private double[] previousInputValues = null;
   /** Previous iteration output values for Wegstein slope calculation. */
@@ -244,6 +270,7 @@ public class Recycle extends ProcessEquipmentBaseClass
    */
   public void resetIterations() {
     iterations = 0;
+    recordedIterations = null;
     phaseStructureChanged = false;
     resetAccelerationState();
   }
@@ -257,6 +284,29 @@ public class Recycle extends ProcessEquipmentBaseClass
       accelerationAutoUpgraded = false;
     }
     resetAccelerationState();
+  }
+
+  /**
+   * Gets the convergence record of the last solve: iterations, residual of each variable and limiting variable.
+   *
+   * @return the convergence record
+   */
+  public TearStreamDiagnostics getTearStreamDiagnostics() {
+    List<TearStreamDiagnostics.Iteration> recorded = recordedIterations == null
+        ? Collections.<TearStreamDiagnostics.Iteration>emptyList()
+        : recordedIterations;
+    return new TearStreamDiagnostics(this, recorded);
+  }
+
+  /** Records the residuals of the current iteration, keeping the latest {@link #MAX_RECORDED_ITERATIONS}. */
+  private void recordIteration() {
+    if (recordedIterations == null) {
+      recordedIterations = new ArrayList<TearStreamDiagnostics.Iteration>();
+    } else if (recordedIterations.size() >= MAX_RECORDED_ITERATIONS) {
+      recordedIterations.remove(0);
+    }
+    recordedIterations.add(new TearStreamDiagnostics.Iteration(iterations, mixedStream.getFlowRate("kg/hr"), errorFlow,
+        errorComposition, errorTemperature, errorPressure));
   }
 
   /**
@@ -295,12 +345,20 @@ public class Recycle extends ProcessEquipmentBaseClass
   /** {@inheritDoc} */
   @Override
   public void replaceStream(int i, StreamInterface newStream) {
+    componentFlowResiduals = null;
+    aqueousTracerResiduals = null;
+    aqueousTracerAbsoluteResiduals = null;
+    measuredAqueousTracerInputs = null;
     streams.set(i, newStream);
   }
 
   /** {@inheritDoc} */
   @Override
   public void addStream(StreamInterface newStream) {
+    componentFlowResiduals = null;
+    aqueousTracerResiduals = null;
+    aqueousTracerAbsoluteResiduals = null;
+    measuredAqueousTracerInputs = null;
     streams.add(newStream);
 
     if (numberOfInputStreams == 0) {
@@ -359,6 +417,11 @@ public class Recycle extends ProcessEquipmentBaseClass
     // mixedStream.getThermoSystem().init_x_y();
     // mixedStream.getThermoSystem().initBeta();
     // mixedStream.getThermoSystem().init(2);
+    AqueousTracerState tracers = inputAqueousTracerState();
+    if (!tracers.isEmpty()) {
+      mixedStream.getFluid().setAqueousTracerState(tracers);
+    }
+
   }
 
   /**
@@ -405,6 +468,10 @@ public class Recycle extends ProcessEquipmentBaseClass
    * @param outstream a {@link neqsim.process.equipment.stream.StreamInterface} object
    */
   public void initiateDownstreamProperties(StreamInterface outstream) {
+    componentFlowResiduals = null;
+    aqueousTracerResiduals = null;
+    aqueousTracerAbsoluteResiduals = null;
+    measuredAqueousTracerInputs = null;
     lastIterationStream = outstream.clone();
   }
 
@@ -437,14 +504,19 @@ public class Recycle extends ProcessEquipmentBaseClass
    * @param id current calculation identifier; {@code null} leaves existing recycle and outlet identifiers unchanged
    */
   private void deactivateOnLowFlow(SystemInterface inletSystem, UUID id) {
-    isActive(false);
+    // Units upstream of the tear still carry the previous return flow in the pass where the loop collapses.
+    double previousFlow = lastIterationStream.getFlowRate("kg/hr");
+    boolean collapsed = iterations > 0 && previousFlow >= minimumFlow && previousFlow > absoluteFlowTolerance;
+    measureAqueousTracerFlows(lastIterationStream.getFluid(), inletSystem);
+    isActive(collapsed || !aqueousTracersConverged());
     mixedStream.setThermoSystem(inletSystem);
     setErrorCompositon(0.0);
-    setErrorFlow(0.0);
+    setErrorFlow(collapsed ? flowBalanceCheck() : 0.0);
     setErrorTemperature(0.0);
     setErrorPressure(0.0);
-    phaseStructureChanged = false;
-    absoluteFlowChange = 0.0;
+    phaseStructureChanged = collapsed;
+    absoluteFlowChange = collapsed ? previousFlow : 0.0;
+    recordIteration();
     lastIterationStream = mixedStream.clone();
     outletStream.setThermoSystem(mixedStream.getThermoSystem());
     if (id != null) {
@@ -456,6 +528,10 @@ public class Recycle extends ProcessEquipmentBaseClass
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
+    componentFlowResiduals = null;
+    aqueousTracerResiduals = null;
+    aqueousTracerAbsoluteResiduals = null;
+    measuredAqueousTracerInputs = null;
     requireOutletStream();
     iterations++;
     isActive(true);
@@ -505,6 +581,12 @@ public class Recycle extends ProcessEquipmentBaseClass
     phaseStructureChanged = !sameActivePhases(mixedStream.getThermoSystem(), lastIterationStream.getThermoSystem());
     setErrorTemperature(temperatureBalanceCheck());
     setErrorPressure(pressureBalanceCheck());
+    recordIteration();
+    if (componentTolerances != null) {
+      measureComponentFlows(lastIterationStream.getFluid(), mixedStream.getFluid());
+    }
+
+    measureAqueousTracerFlows(lastIterationStream.getFluid(), mixedStream.getFluid());
 
     // A changed component list invalidates all previous secant information.
     boolean sameComponents = hasSameComponentOrder(lastIterationStream, mixedStream);
@@ -534,6 +616,18 @@ public class Recycle extends ProcessEquipmentBaseClass
     // logger.info("beta " + mixedStream.getThermoSystem().getBeta());
     // outStream.setThermoSystem(mixedStream.getThermoSystem());
     setCalculationIdentifier(id);
+  }
+
+  /**
+   * Publishes an already flashed coordinated estimate and seeds the next comparison with the same material. The
+   * residuals measured on the raw physical pass remain authoritative.
+   *
+   * @param candidate thermodynamically consistent tear estimate
+   */
+  void publishCoordinatedEstimate(SystemInterface candidate) {
+    mixedStream.setThermoSystem(candidate);
+    lastIterationStream = mixedStream.clone();
+    outletStream.setThermoSystem(candidate);
   }
 
   /**
@@ -716,7 +810,222 @@ public class Recycle extends ProcessEquipmentBaseClass
   }
 
   /**
-   * Setter for the tolerance fields. Set tolerances to tolerance input.
+   * Require a relative change in the selected overall component flow below the given fraction. This is an additional
+   * fixed-point check, independent of the bulk tolerances. Each call adds or replaces one component. Use its exact
+   * fluid name, for example {@code methanol}.
+   *
+   * @param name component name in the recycle return
+   * @param tolerance dimensionless fraction in (0, 1], for example 1e-4 for 0.01 percent
+   * @throws IllegalArgumentException for a blank name or invalid tolerance. An unknown component raises the same
+   * exception when the active return is evaluated.
+   */
+  public void setComponentTolerance(String name, double tolerance) {
+    if (name == null || name.trim().isEmpty() || !Double.isFinite(tolerance) || tolerance <= 0 || tolerance > 1) {
+      throw new IllegalArgumentException("Specify a component name and a finite relative tolerance in (0, 1]");
+    }
+    Map<String, Double> updated = new HashMap<String, Double>();
+    if (componentTolerances != null) {
+      updated.putAll(componentTolerances);
+    }
+    updated.put(name.trim(), tolerance);
+    componentTolerances = Collections.unmodifiableMap(updated);
+    componentFlowResiduals = null;
+    aqueousTracerResiduals = null;
+    aqueousTracerAbsoluteResiduals = null;
+    measuredAqueousTracerInputs = null;
+  }
+
+  /** Remove all component flow checks and return to the bulk convergence criteria. */
+  public void clearComponentTolerances() {
+    componentTolerances = null;
+    componentFlowResiduals = null;
+    aqueousTracerResiduals = null;
+    aqueousTracerAbsoluteResiduals = null;
+    measuredAqueousTracerInputs = null;
+  }
+
+  /**
+   * Return the last relative flow change before acceleration. For successive overall molar rates a and b, this is |a-b|
+   * / max(|a|, |b|), or zero if both are zero. A constant molar mass cancels in the ratio.
+   *
+   * @param name exact name supplied to {@link #setComponentTolerance(String, double)}
+   * @return dimensionless residual, or NaN without a comparable measurement
+   */
+  public double getComponentFlowResidual(String name) {
+    Double residual = componentFlowResiduals == null ? null : componentFlowResiduals.get(name);
+    return residual == null ? Double.NaN : residual;
+  }
+
+  /**
+   * Sets explicit tracer convergence tolerances without changing the bulk recycle algorithm.
+   *
+   * <p>
+   * All transported tracer identities are checked automatically. The default relative tolerance is 1e-6 and the
+   * absolute tolerance is zero; a one-sided zero therefore has residual one at any positive trace size. Passive amounts
+   * use direct substitution even when bulk composition uses Wegstein or Broyden acceleration.
+   * </p>
+   *
+   * @param relative positive finite relative mass-flow tolerance
+   * @param absoluteKgPerHour nonnegative finite optional absolute mass-flow tolerance in kg/hr
+   */
+  public void setAqueousTracerTolerance(double relative, double absoluteKgPerHour) {
+    if (!Double.isFinite(relative) || relative <= 0.0 || !Double.isFinite(absoluteKgPerHour)
+        || absoluteKgPerHour < 0.0) {
+      throw new IllegalArgumentException("Tracer tolerances require positive relative and nonnegative absolute values");
+    }
+    aqueousTracerRelativeTolerance = relative;
+    aqueousTracerAbsoluteToleranceKgPerHour = absoluteKgPerHour;
+  }
+
+  /**
+   * Returns the last raw relative tracer residual measured before any bulk acceleration.
+   *
+   * @param name tracer identity
+   * @return absolute change divided by the larger amount, zero for both-zero, or NaN if unmeasured
+   */
+  public double getAqueousTracerResidual(String name) {
+    Double value = aqueousTracerResiduals == null ? null : aqueousTracerResiduals.get(name);
+    return value == null ? Double.NaN : value;
+  }
+
+  /**
+   * Returns the independently measured absolute raw tracer-flow change.
+   *
+   * @param name tracer identity
+   * @return absolute change in kg/hr, or NaN if unmeasured
+   */
+  public double getAqueousTracerAbsoluteResidualKgPerHour(String name) {
+    Double value = aqueousTracerAbsoluteResiduals == null ? null : aqueousTracerAbsoluteResiduals.get(name);
+    return value == null ? Double.NaN : value;
+  }
+
+  /** @return immutable raw relative tracer residuals, empty when no tracer comparison was measured */
+  public Map<String, Double> getAqueousTracerResiduals() {
+    return aqueousTracerResiduals == null ? Collections.<String, Double>emptyMap() : aqueousTracerResiduals;
+  }
+
+  /**
+   * Measures every identity present on either side of the raw fixed-point comparison.
+   *
+   * @param previous previous published tear material
+   * @param current current unaccelerated return material
+   */
+  private void measureAqueousTracerFlows(SystemInterface previous, SystemInterface current) {
+    AqueousTracerState before = previous.getAqueousTracerState();
+    AqueousTracerState after = current.getAqueousTracerState();
+    if (before.isEmpty() && after.isEmpty()) {
+      return;
+    }
+    measuredAqueousTracerInputs = inputAqueousTracerState();
+    Set<String> identities = new LinkedHashSet<String>(before.getTracers().keySet());
+    identities.addAll(after.getTracers().keySet());
+    Map<String, Double> relative = new LinkedHashMap<String, Double>();
+    Map<String, Double> absolute = new LinkedHashMap<String, Double>();
+    for (String name : identities) {
+      double a = before.getMassKg(name);
+      double b = after.getMassKg(name);
+      double scale = Math.max(a, b);
+      relative.put(name, scale == 0.0 ? 0.0 : Math.abs(b - a) / scale);
+      absolute.put(name, Math.abs(b - a) * 3600.0);
+    }
+    aqueousTracerResiduals = Collections.unmodifiableMap(relative);
+    aqueousTracerAbsoluteResiduals = Collections.unmodifiableMap(absolute);
+  }
+
+  /**
+   * Applies passive residual criteria before inactive, zero-flow or bulk-convergence shortcuts.
+   *
+   * @return whether all raw tracer comparisons meet an explicitly stated tolerance
+   */
+  private boolean aqueousTracersConverged() {
+    return getMaxNormalizedAqueousTracerError() <= 1.0;
+  }
+
+  /**
+   * Exposes the same passive convergence criterion to controller residual and accepted-state checks.
+   *
+   * @return largest normalized raw passive error, zero when absent, infinity when unmeasured
+   */
+  double getMaxNormalizedAqueousTracerError() {
+    if (aqueousTracerResiduals == null) {
+      if (lastIterationStream != null && !lastIterationStream.getFluid().getAqueousTracerState().isEmpty()) {
+        return Double.POSITIVE_INFINITY;
+      }
+      for (StreamInterface inlet : streams) {
+        if (!inlet.getFluid().getAqueousTracerState().isEmpty()) {
+          return Double.POSITIVE_INFINITY;
+        }
+      }
+      return 0.0;
+    }
+    if (measuredAqueousTracerInputs == null || !measuredAqueousTracerInputs.equals(inputAqueousTracerState())) {
+      return Double.POSITIVE_INFINITY;
+    }
+    double relativeTolerance = aqueousTracerRelativeTolerance == null ? 1e-6 : aqueousTracerRelativeTolerance;
+    double absoluteTolerance = aqueousTracerAbsoluteToleranceKgPerHour == null ? 0.0
+        : aqueousTracerAbsoluteToleranceKgPerHour;
+    double worst = 0.0;
+    for (Map.Entry<String, Double> entry : aqueousTracerResiduals.entrySet()) {
+      double absolute = aqueousTracerAbsoluteResiduals.get(entry.getKey());
+      double absoluteRatio = absolute == 0.0 ? 0.0
+          : absoluteTolerance > 0.0 ? absolute / absoluteTolerance : Double.POSITIVE_INFINITY;
+      worst = Math.max(worst, Math.min(entry.getValue() / relativeTolerance, absoluteRatio));
+    }
+    return worst;
+  }
+
+  /**
+   * Samples the complete incoming passive material without an allocation for absent tracer states.
+   *
+   * @return immutable aggregate amount/provenance fingerprint
+   */
+  private AqueousTracerState inputAqueousTracerState() {
+    AqueousTracerState state = AqueousTracerState.empty();
+    for (StreamInterface inlet : streams) {
+      state = state.plus(inlet.getFluid().getAqueousTracerState());
+    }
+    return state;
+  }
+
+  private void measureComponentFlows(SystemInterface previous, SystemInterface current) {
+    Map<String, Double> measured = new HashMap<String, Double>();
+    for (String name : componentTolerances.keySet()) {
+      if (!current.hasComponent(name, false)) {
+        throw new IllegalArgumentException("Recycle '" + getName() + "' has no return component '" + name + "'");
+      }
+      if (previous.hasComponent(name, false)) {
+        // The phase inventory can change on flashing. Compare the whole stream, before publishing the new tear.
+        double a = previous.getComponent(name).getNumberOfmoles();
+        double b = current.getComponent(name).getNumberOfmoles();
+        double scale = Math.max(Math.abs(a), Math.abs(b));
+        measured.put(name, scale == 0.0 ? 0.0 : Math.abs(b - a) / scale);
+      }
+    }
+    componentFlowResiduals = Collections.unmodifiableMap(measured);
+  }
+
+  /**
+   * Largest component change divided by its tolerance, shared with the solver's stagnation check.
+   *
+   * @return zero when disabled, positive infinity when a requested comparison is unavailable
+   */
+  double getMaxNormalizedComponentError() {
+    if (componentTolerances == null) {
+      return 0.0;
+    }
+    double worst = 0.0;
+    for (Map.Entry<String, Double> entry : componentTolerances.entrySet()) {
+      double error = getComponentFlowResidual(entry.getKey());
+      if (!Double.isFinite(error)) {
+        return Double.POSITIVE_INFINITY;
+      }
+      worst = Math.max(worst, error / entry.getValue());
+    }
+    return worst;
+  }
+
+  /**
+   * Set the four bulk tolerances. Separately configured component tolerances are retained.
    *
    * @param tolerance the tolerance to set
    */
@@ -909,6 +1218,36 @@ public class Recycle extends ProcessEquipmentBaseClass
   }
 
   /**
+   * Returns whether the total return flow is accelerated together with its composition.
+   *
+   * @return true when the accelerator works on component flows
+   */
+  public boolean isFlowAcceleration() {
+    return flowAcceleration;
+  }
+
+  /**
+   * Selects the variables of the {@link AccelerationMethod#WEGSTEIN} and {@link AccelerationMethod#BROYDEN} methods.
+   *
+   * <p>
+   * The default accelerates overall mole fractions only, and the total flow follows the calculated return. A loop that
+   * returns most of its own flow, such as scrubber condensate that flashes off again in a hot separator, is slow in the
+   * flow itself and gains little from that. With flow acceleration the variables are the component molar flows, so
+   * composition and total flow are extrapolated together. One step changes the total flow by at most a factor of three
+   * from the calculated return, and a component is never extrapolated to zero. Convergence is still tested on the
+   * unaccelerated return. The setting has no effect with {@link AccelerationMethod#DIRECT_SUBSTITUTION}.
+   * </p>
+   *
+   * @param flowAcceleration true to accelerate component molar flows, false for overall mole fractions only
+   */
+  public void setFlowAcceleration(boolean flowAcceleration) {
+    if (this.flowAcceleration != flowAcceleration) {
+      resetAccelerationState();
+    }
+    this.flowAcceleration = flowAcceleration;
+  }
+
+  /**
    * Gets the number of delay iterations before Wegstein acceleration is applied.
    *
    * @return the delay iterations
@@ -945,7 +1284,8 @@ public class Recycle extends ProcessEquipmentBaseClass
   }
 
   /**
-   * Gets the Wegstein factors for the accelerated overall mole fractions in component order.
+   * Gets the Wegstein factors in component order. They refer to the accelerated overall mole fractions, or to the
+   * component molar flows with {@link #setFlowAcceleration(boolean) flow acceleration}.
    *
    * @return defensive copy of composition factors before clipping and normalization, or null before calculation
    */
@@ -999,17 +1339,18 @@ public class Recycle extends ProcessEquipmentBaseClass
   }
 
   /**
-   * Extracts only the overall mole fractions that are actually accelerated. Neither phase compositions nor the
-   * independently flashed temperature, pressure and total molar flow enter the secant system.
+   * Extracts only the variables that are actually accelerated: overall mole fractions, or component molar flows with
+   * {@link #setFlowAcceleration(boolean) flow acceleration}. Neither phase compositions nor the independently flashed
+   * temperature and pressure enter the secant system.
    *
    * @param stream the stream to extract values from
-   * @return overall mole fractions in component order
+   * @return accelerated variables in component order
    */
   private double[] extractStreamValues(StreamInterface stream) {
     SystemInterface fluid = stream.getThermoSystem();
     double[] values = new double[fluid.getNumberOfComponents()];
     for (int i = 0; i < values.length; i++) {
-      values[i] = fluid.getComponent(i).getz();
+      values[i] = flowAcceleration ? fluid.getComponent(i).getNumberOfmoles() : fluid.getComponent(i).getz();
     }
     return values;
   }
@@ -1127,6 +1468,62 @@ public class Recycle extends ProcessEquipmentBaseClass
   }
 
   /**
+   * Applies proposed component molar flows as a new, flashed tear estimate at the temperature and pressure of the
+   * calculated return. A component proposed at zero or below keeps its calculated flow, and the change of the total
+   * flow is limited. Invalid proposals or a failed flash retain the unaccelerated return and reset the accelerator.
+   *
+   * @param values component molar flows in component order
+   */
+  private void applyComponentFlows(double[] values) {
+    SystemInterface fluid = mixedStream.getThermoSystem();
+    double[] flows = new double[fluid.getNumberOfComponents()];
+    double total = 0.0;
+    double calculatedTotal = 0.0;
+    for (int i = 0; i < flows.length; i++) {
+      double calculated = fluid.getComponent(i).getNumberOfmoles();
+      if (!Double.isFinite(values[i])) {
+        resetAccelerationState();
+        return;
+      }
+      flows[i] = values[i] > 0.0 ? values[i] : calculated;
+      total += flows[i];
+      calculatedTotal += calculated;
+    }
+    if (!(total > 0.0) || !(calculatedTotal > 0.0)) {
+      resetAccelerationState();
+      return;
+    }
+    double limited = Math.max(calculatedTotal / MAX_FLOW_EXTRAPOLATION,
+        Math.min(calculatedTotal * MAX_FLOW_EXTRAPOLATION, total));
+    for (int i = 0; i < flows.length; i++) {
+      flows[i] *= limited / total;
+    }
+    // Work on a clone so a rejected flash cannot corrupt the valid return stream.
+    SystemInterface candidate = fluid.clone();
+    try {
+      candidate.setMolarFlowRates(flows);
+      new ThermodynamicOperations(candidate).TPflashForModel();
+      mixedStream.setThermoSystem(candidate);
+    } catch (RuntimeException ex) {
+      resetAccelerationState();
+      logger.debug("Recycle {} rejected accelerated component flows: {}", getName(), ex.getMessage());
+    }
+  }
+
+  /**
+   * Applies an accelerated proposal in the variables selected by {@link #setFlowAcceleration(boolean)}.
+   *
+   * @param values proposed variables in component order
+   */
+  private void applyAcceleratedValues(double[] values) {
+    if (flowAcceleration) {
+      applyComponentFlows(values);
+    } else {
+      applyStreamValues(values);
+    }
+  }
+
+  /**
    * Applies Wegstein acceleration to the mixed stream using previous iteration data. This method is called during run()
    * when Wegstein acceleration is enabled.
    */
@@ -1139,7 +1536,7 @@ public class Recycle extends ProcessEquipmentBaseClass
     double[] accelerated = applyWegsteinAcceleration(currentInput, currentOutput);
 
     // Apply accelerated values to stream
-    applyStreamValues(accelerated);
+    applyAcceleratedValues(accelerated);
 
     // Store current values for next iteration
     previousInputValues = currentInput;
@@ -1162,7 +1559,7 @@ public class Recycle extends ProcessEquipmentBaseClass
     double[] accelerated = accelerator.accelerate(currentInput, currentOutput);
 
     // Apply accelerated values to stream
-    applyStreamValues(accelerated);
+    applyAcceleratedValues(accelerated);
   }
 
   /**
@@ -1266,18 +1663,23 @@ public class Recycle extends ProcessEquipmentBaseClass
    * </p>
    *
    * <p>
-   * The flow criterion is satisfied when EITHER the {@link #getErrorFlow()} residual is below
-   * {@link #getFlowTolerance()} OR the absolute loop-flow change is below {@link #getAbsoluteFlowTolerance()} (kg/hr).
-   * The absolute term is disabled by default; enabling it gives a scale-independent criterion, which matters because
-   * {@link #flowBalanceCheck()} is an absolute kg/sec residual on small loops and a percentage on large ones.
+   * On an active loop each configured component must independently meet its
+   * {@link #setComponentTolerance(String, double) relative flow tolerance}. The bulk flow criterion is satisfied when
+   * EITHER the {@link #getErrorFlow()} residual is below {@link #getFlowTolerance()} OR the absolute loop-flow change
+   * is below {@link #getAbsoluteFlowTolerance()} (kg/hr). The absolute term is disabled by default; enabling it gives a
+   * scale-independent criterion, which matters because {@link #flowBalanceCheck()} is an absolute kg/sec residual on
+   * small loops and a percentage on large ones.
    * </p>
    */
   @Override
   public boolean solved() {
+    if (!aqueousTracersConverged()) {
+      return false;
+    }
     if (isLockedInactive() || (!isActive() && iterations > 0)) {
       return true;
     }
-    if (phaseStructureChanged) {
+    if (phaseStructureChanged || getMaxNormalizedComponentError() >= 1.0) {
       return false;
     }
 
@@ -1339,6 +1741,19 @@ public class Recycle extends ProcessEquipmentBaseClass
    * {@inheritDoc}
    *
    * <p>
+   * A recycle is a calculation step and not a physical unit. The difference between its streams is only what is left of
+   * the convergence error, so the exergy change is 0.
+   * </p>
+   */
+  @Override
+  public double getExergyChange(String unit, double surroundingTemperature) {
+    return 0.0;
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
    * Returns the tear (recycle) streams fed into this recycle unit via {@link #addStream(StreamInterface)}. Exposing
    * them through the standard inlet accessor lets topology walkers (DOT/Graphviz export, JSON DTO export, DEXPI,
    * auto-instrumentation) trace the recycle loop instead of rendering the recycle unit as an isolated node.
@@ -1375,6 +1790,10 @@ public class Recycle extends ProcessEquipmentBaseClass
    * @param outletStream a {@link neqsim.process.equipment.stream.StreamInterface} object
    */
   public void setOutletStream(StreamInterface outletStream) {
+    componentFlowResiduals = null;
+    aqueousTracerResiduals = null;
+    aqueousTracerAbsoluteResiduals = null;
+    measuredAqueousTracerInputs = null;
     this.outletStream = outletStream;
     lastIterationStream = this.outletStream.clone();
   }
@@ -1560,6 +1979,13 @@ public class Recycle extends ProcessEquipmentBaseClass
     firstTime = snapshot.firstTime;
     iterations = snapshot.iterations;
     maxIterations = snapshot.maxIterations;
+    componentTolerances = snapshot.componentTolerances;
+    componentFlowResiduals = snapshot.componentFlowResiduals;
+    measuredAqueousTracerInputs = snapshot.measuredAqueousTracerInputs;
+    aqueousTracerAbsoluteToleranceKgPerHour = snapshot.aqueousTracerAbsoluteToleranceKgPerHour;
+    aqueousTracerRelativeTolerance = snapshot.aqueousTracerRelativeTolerance;
+    aqueousTracerAbsoluteResiduals = snapshot.aqueousTracerAbsoluteResiduals;
+    aqueousTracerResiduals = snapshot.aqueousTracerResiduals;
     errorComposition = snapshot.errorComposition;
     errorFlow = snapshot.errorFlow;
     errorTemperature = snapshot.errorTemperature;
@@ -1582,6 +2008,7 @@ public class Recycle extends ProcessEquipmentBaseClass
     previousErrorFlow = snapshot.previousErrorFlow;
     stallingPasses = snapshot.stallingPasses;
     wegsteinQMaxExplicit = snapshot.wegsteinQMaxExplicit;
+    flowAcceleration = snapshot.flowAcceleration;
     wegsteinQMin = snapshot.wegsteinQMin;
     wegsteinQMax = snapshot.wegsteinQMax;
     wegsteinDelayIterations = snapshot.wegsteinDelayIterations;
@@ -1633,6 +2060,13 @@ public class Recycle extends ProcessEquipmentBaseClass
     private final boolean firstTime;
     private final int iterations;
     private final int maxIterations;
+    private final Map<String, Double> componentTolerances;
+    private final Map<String, Double> componentFlowResiduals;
+    private final AqueousTracerState measuredAqueousTracerInputs;
+    private final Double aqueousTracerAbsoluteToleranceKgPerHour;
+    private final Double aqueousTracerRelativeTolerance;
+    private final Map<String, Double> aqueousTracerAbsoluteResiduals;
+    private final Map<String, Double> aqueousTracerResiduals;
     private final double errorComposition;
     private final double errorFlow;
     private final double errorTemperature;
@@ -1655,6 +2089,7 @@ public class Recycle extends ProcessEquipmentBaseClass
     private final double previousErrorFlow;
     private final int stallingPasses;
     private final boolean wegsteinQMaxExplicit;
+    private final boolean flowAcceleration;
     private final double wegsteinQMin;
     private final double wegsteinQMax;
     private final int wegsteinDelayIterations;
@@ -1677,6 +2112,13 @@ public class Recycle extends ProcessEquipmentBaseClass
       firstTime = source.firstTime;
       iterations = source.iterations;
       maxIterations = source.maxIterations;
+      componentTolerances = source.componentTolerances;
+      componentFlowResiduals = source.componentFlowResiduals;
+      measuredAqueousTracerInputs = source.measuredAqueousTracerInputs;
+      aqueousTracerAbsoluteToleranceKgPerHour = source.aqueousTracerAbsoluteToleranceKgPerHour;
+      aqueousTracerRelativeTolerance = source.aqueousTracerRelativeTolerance;
+      aqueousTracerAbsoluteResiduals = source.aqueousTracerAbsoluteResiduals;
+      aqueousTracerResiduals = source.aqueousTracerResiduals;
       errorComposition = source.errorComposition;
       errorFlow = source.errorFlow;
       errorTemperature = source.errorTemperature;
@@ -1699,6 +2141,7 @@ public class Recycle extends ProcessEquipmentBaseClass
       previousErrorFlow = source.previousErrorFlow;
       stallingPasses = source.stallingPasses;
       wegsteinQMaxExplicit = source.wegsteinQMaxExplicit;
+      flowAcceleration = source.flowAcceleration;
       wegsteinQMin = source.wegsteinQMin;
       wegsteinQMax = source.wegsteinQMax;
       wegsteinDelayIterations = source.wegsteinDelayIterations;

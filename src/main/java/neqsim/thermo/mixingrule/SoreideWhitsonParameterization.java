@@ -11,7 +11,8 @@ public enum SoreideWhitsonParameterization {
   CHABAB_2019,
 
   /**
-   * Burgoyne and Nielsen (2026) drop-in BIPs with the November 2026 coupled-equilibrium aqueous refit.
+   * Burgoyne and Nielsen (2026) drop-in BIPs with the coupled-equilibrium aqueous refit and December 2026 N2
+   * correction.
    *
    * <p>
    * This parameterization covers CO2, H2S, methane, nitrogen, hydrogen, ethane, propane, and n-butane paired with

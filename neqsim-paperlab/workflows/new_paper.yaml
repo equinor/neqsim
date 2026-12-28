@@ -187,7 +187,7 @@ stages:
     validation:
       - All existing tests still pass
       - New tests pass
-      - Code compiles with Java 8
+      - Code compiles with Java 17
     gate: "manual_review"  # Human must approve before proceeding
 
   # ------------------------------------------------------------------

@@ -525,26 +525,42 @@ public class EmissionsCalculator implements Serializable {
   }
 
   /**
-   * Compare thermodynamic vs conventional method results.
+   * Compare thermodynamic and conventional method results on an annual (8,760 hours) basis.
    *
-   * <p>
-   * Generates a comparison showing how much the conventional method differs from the thermodynamic calculation. Useful
-   * for demonstrating the improvement from virtual measurement.
-   * </p>
-   *
-   * @param producedWaterVolume_m3 produced water volume in m³
+   * @param producedWaterVolume_m3 produced water volume over the same year in m³
    * @param pressureDrop_bar pressure drop in bar
    * @return map with comparison metrics
    */
   public java.util.Map<String, Object> compareWithConventionalMethod(double producedWaterVolume_m3,
       double pressureDrop_bar) {
+    return compareWithConventionalMethod(producedWaterVolume_m3, pressureDrop_bar, HOURS_PER_YEAR);
+  }
+
+  /**
+   * Compare thermodynamic and conventional method results over an explicit operating period.
+   *
+   * <p>
+   * The calculated gas stream emission rates are assumed constant for the period. The water volume must cover that same
+   * period; it is not used to infer operating hours. The conventional factors are applied to that total water volume.
+   * </p>
+   *
+   * @param producedWaterVolume_m3 produced water volume over the operating period in m³
+   * @param pressureDrop_bar pressure drop in bar
+   * @param periodHours non-negative finite operating period in hours
+   * @return map with comparison metrics
+   * @throws IllegalArgumentException if periodHours is negative or non-finite
+   */
+  public java.util.Map<String, Object> compareWithConventionalMethod(double producedWaterVolume_m3,
+      double pressureDrop_bar, double periodHours) {
+    if (!Double.isFinite(periodHours) || periodHours < 0.0) {
+      throw new IllegalArgumentException("Operating period must be finite and non-negative");
+    }
     java.util.Map<String, Object> comparison = new HashMap<>();
 
-    // Thermodynamic results (current calculation, converted to tonnes)
-    double thermoHours = producedWaterVolume_m3 / 100.0; // Assume 100 m³/hr basis
-    double thermoCH4 = getMethaneEmissionRate("tonnes/year") * thermoHours / HOURS_PER_YEAR;
-    double thermoNMVOC = getNMVOCEmissionRate("tonnes/year") * thermoHours / HOURS_PER_YEAR;
-    double thermoCO2 = getCO2EmissionRate("tonnes/year") * thermoHours / HOURS_PER_YEAR;
+    // Thermodynamic rates are independent of the water volume; integrate over the explicit period.
+    double thermoCH4 = getMethaneEmissionRate("tonnes/year") * periodHours / HOURS_PER_YEAR;
+    double thermoNMVOC = getNMVOCEmissionRate("tonnes/year") * periodHours / HOURS_PER_YEAR;
+    double thermoCO2 = getCO2EmissionRate("tonnes/year") * periodHours / HOURS_PER_YEAR;
     double thermoCO2eq = thermoCO2 + thermoCH4 * GWP_METHANE + thermoNMVOC * GWP_NMVOC;
 
     // Conventional results

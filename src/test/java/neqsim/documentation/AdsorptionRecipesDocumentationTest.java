@@ -78,7 +78,7 @@ public class AdsorptionRecipesDocumentationTest extends neqsim.NeqSimTest {
   }
 
   /**
-   * Compile with Java 8 syntax and the same dependency classpath used by the repository tests.
+   * Compile with Java 17 syntax and the same dependency classpath used by the repository tests.
    *
    * @param compiler current JDK compiler
    * @param sourceFiles extracted Markdown sources
@@ -91,7 +91,7 @@ public class AdsorptionRecipesDocumentationTest extends neqsim.NeqSimTest {
       files.add(sourceFile.toFile());
     }
     String classPath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
-    List<String> options = Arrays.asList("-source", "8", "-target", "8", "-classpath", classPath, "-d",
+    List<String> options = Arrays.asList("--release", "17", "-classpath", classPath, "-d",
         temporaryDirectory.toString());
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(diagnostics, null, StandardCharsets.UTF_8)) {
       Boolean successful = compiler

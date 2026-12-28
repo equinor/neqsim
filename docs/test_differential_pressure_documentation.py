@@ -106,7 +106,7 @@ class DifferentialPressureDocumentationContractTest(unittest.TestCase):
             self.assertNotIn(token, self.guide)
 
     def test_example_has_one_owner_and_one_java_fence(self) -> None:
-        """Bind one literal fence to the Java 8 compile-and-run regression."""
+        """Bind one literal fence to the Java 17 compile-and-run regression."""
         self.assertEqual(1, self.guide.count(MARKER))
         example_region = self.guide.split(MARKER, 1)[1]
         self.assertEqual(1, len(re.findall(r"```java\n", example_region)))
@@ -115,7 +115,7 @@ class DifferentialPressureDocumentationContractTest(unittest.TestCase):
         self.assertTrue(JAVA_REGRESSION.is_file())
 
     def test_example_exercises_physical_step_ownership(self) -> None:
-        """Require the complete Java 8 example and its executable assertions."""
+        """Require the complete Java 17 example and its executable assertions."""
         match = re.search(
             re.escape(MARKER) + r".*?```java\n(.*?)\n```",
             self.guide,

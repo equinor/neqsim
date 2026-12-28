@@ -1198,15 +1198,7 @@ training case from the DEXPI Training Test Cases repository. It verifies that ex
 `process.run()`, and exported metadata (pressure, temperature, flow, units) survives a round-trip
 reload.
 
-### Export / visualization tests
+### Export tests
 
-`DexpiExportForViewerTest` exercises five export scenarios:
-
-1. **Gas processing** — separator, compressor, cooler, valve with flow lines and equipment bars
-2. **Two-stage compression** — multi-stage compressor train with intercooling
-3. **Official DEXPI example** — reproduces the official DEXPI reference P&ID structure
-4. **Instruments test** — transmitters, PID controllers, signal lines, SIL markers, fail-position markers
-5. **Professional P&ID** — full-featured drawing with border, title block, stream table, symbol legend, revision history, battery limit
-
-All five tests validate that the exported XML is well-formed and contains the expected DEXPI
-elements (Equipment, PipingComponent, PipingNetworkSystem, Drawing, ShapeCatalogue, etc.).
+[`DexpiXmlWriterTest`](../../src/test/java/neqsim/process/processmodel/dexpi/DexpiXmlWriterTest.java)
+checks exported equipment classes, piping connections, sizing attributes, symbols, and metadata.

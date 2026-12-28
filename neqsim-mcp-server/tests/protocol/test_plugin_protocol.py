@@ -19,8 +19,9 @@ if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 
 from support.mcp_test_client import require
+from test_artifact_version_contract import mcp_runner_jar
 
-JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
+JAR = str(mcp_runner_jar())
 
 
 class McpClient:
@@ -229,13 +230,13 @@ def test_inventory_promotion(client):
     limitations = inventory.get("knownLimitations", {})
     plugin = limitations.get("coverageRecords", {}).get("runPlugin", {})
     require(
-        inventory.get("inventoryVersion") == "1.50",
+        inventory.get("inventoryVersion") == "1.53",
         "inventory version drifted",
         inventory,
     )
     require(
-        limitations.get("contractTestedToolCount") == 50
-        and limitations.get("confirmedGapToolCount") == 4,
+        limitations.get("contractTestedToolCount") == 54
+        and limitations.get("confirmedGapToolCount") == 0,
         "plugin promotion accounting drifted",
         limitations,
     )
@@ -289,8 +290,4 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except Exception as error:
-        print("FAIL:", error, file=sys.stderr)
-        sys.exit(1)
+    main()

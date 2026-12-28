@@ -132,29 +132,6 @@ public class AsphaltenePhaseTypeTest {
   }
 
   /**
-   * Test checking for asphaltene phase presence using hasPhaseType.
-   */
-  @Test
-  @DisplayName("Check hasPhaseType for asphaltene")
-  void testHasPhaseTypeAsphaltene() {
-    SystemInterface fluid = new SystemSrkEos(373.15, 100.0);
-    fluid.addComponent("methane", 0.5);
-    fluid.addComponent("n-heptane", 0.5);
-    fluid.setMixingRule("classic");
-    fluid.init(0);
-    fluid.init(1);
-
-    // Initially, there should be no asphaltene phase
-    // (This tests that the method exists and can be called)
-    boolean hasAspPhase = fluid.hasPhaseType(PhaseType.ASPHALTENE);
-    logger.info("Has asphaltene phase: " + hasAspPhase);
-
-    // Also test string-based lookup
-    boolean hasAspByString = fluid.hasPhaseType("asphaltene");
-    logger.info("Has asphaltene phase (by string): " + hasAspByString);
-  }
-
-  /**
    * Test TPflash with CPA system for two-phase oil-asphaltene equilibrium. At high pressure (no gas), we expect oil +
    * asphaltene phases.
    */

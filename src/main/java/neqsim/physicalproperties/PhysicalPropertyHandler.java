@@ -15,6 +15,7 @@ import neqsim.physicalproperties.system.liquidphysicalproperties.SaltWaterPhysic
 import neqsim.physicalproperties.system.liquidphysicalproperties.WaterPhysicalProperties;
 import neqsim.physicalproperties.system.solidphysicalproperties.SolidPhysicalProperties;
 import neqsim.thermo.phase.PhaseBNS;
+import neqsim.thermo.phase.PhaseGERG2008Eos;
 import neqsim.thermo.phase.PhaseInterface;
 
 /**
@@ -29,6 +30,8 @@ public class PhysicalPropertyHandler implements Cloneable, java.io.Serializable 
   private static final long serialVersionUID = 1000;
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(PhysicalPropertyHandler.class);
+  /** Water mole fraction above which an unlabelled reference-equation liquid uses the aqueous properties. */
+  private static final double WATER_RICH_MOLE_FRACTION = 0.5;
 
   private PhysicalProperties gasPhysicalProperties = null;
   private PhysicalProperties oilPhysicalProperties = null;
@@ -103,7 +106,30 @@ public class PhysicalPropertyHandler implements Cloneable, java.io.Serializable 
   }
 
   /**
+   * Test whether a phase with the general liquid label is a water-rich liquid from a multi-fluid reference equation.
+   *
+   * <p>
+   * Cubic and CPA phases relabel a solved liquid as oil or aqueous. GERG-2008 and EOS-CG phases keep the label
+   * {@code LIQUID} for every liquid, so the composition has to select the property family. Other models use
+   * {@code LIQUID} only as a temporary label before the phase is solved. They are left out, because a viscosity model
+   * that a user selects at that stage is meant for the oil phase.
+   * </p>
+   *
+   * @param phase phase with type {@code LIQUID}
+   * @return true if the phase is a GERG-2008 or EOS-CG phase with more than 50 mol% water
+   */
+  private static boolean isWaterRichReferenceLiquid(PhaseInterface phase) {
+    return phase instanceof PhaseGERG2008Eos && phase.hasComponent("water", false)
+        && phase.getComponent("water").getx() > WATER_RICH_MOLE_FRACTION;
+  }
+
+  /**
    * Get PhysicalProperties for a specific phase type.
+   *
+   * <p>
+   * A liquid from GERG-2008 or EOS-CG has no oil or aqueous label. It uses the aqueous properties when it holds more
+   * than 50 mol% water, and otherwise the oil properties.
+   * </p>
    *
    * @param phase a {@link neqsim.thermo.phase.PhaseInterface} object
    * @return a {@link neqsim.physicalproperties.system.PhysicalProperties} object
@@ -113,7 +139,7 @@ public class PhysicalPropertyHandler implements Cloneable, java.io.Serializable 
     case GAS:
       return gasPhysicalProperties;
     case LIQUID:
-      // TODO: check if it should be AQUEOUS?
+      return isWaterRichReferenceLiquid(phase) ? aqueousPhysicalProperties : oilPhysicalProperties;
     case OIL:
       return oilPhysicalProperties;
     case AQUEOUS:

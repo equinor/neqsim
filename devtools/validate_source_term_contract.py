@@ -34,29 +34,46 @@ def validate_decisions(root):
 
     validator = Draft202012Validator(definition, format_checker=formats)
     directory = root / "target/source-term-benchmarks/qualification"
+    # Compare the wire text too: datetime.fromisoformat truncates sub-microsecond digits.
+    boundary_times = {
+        "first": "0001-01-01T00:00:00Z",
+        "leap": "2024-02-29T23:59:59.123456789Z",
+        "last": "9999-12-31T23:59:59.999999999Z",
+    }
     fixtures = {}
-    for state in ("UNQUALIFIED", "REJECTED", "QUALIFIED_FOR_SCOPE"):
-        path = directory / f"{state}.json"
+    for name in ("UNQUALIFIED", "REJECTED", "QUALIFIED_FOR_SCOPE", *boundary_times):
+        path = directory / f"{name}.json"
+        state = "REJECTED" if name in boundary_times else name
         decision = json.loads(path.read_text(encoding="utf-8"))
         validator.validate(decision)
         payload = {k: v for k, v in decision.items() if k != "fingerprint"}
         canonical = json.dumps(payload, separators=(",", ":"), sort_keys=True, ensure_ascii=False)
         if hashlib.sha256(canonical.encode("utf-8")).hexdigest() != decision["fingerprint"]:
-            raise AssertionError(f"Fingerprint mismatch: {state}")
+            raise AssertionError(f"Fingerprint mismatch: {name}")
         if decision["disposition"] != state or decision["manifestId"] != "test-model:1.0.0":
-            raise AssertionError(f"Unexpected synthetic qualification fixture: {state}")
-        fixtures[state] = decision
+            raise AssertionError(f"Unexpected synthetic qualification fixture: {name}")
+        if name in boundary_times and decision["review"]["reviewedAt"] != boundary_times[name]:
+            raise AssertionError(f"Review instant changed: {name}")
+        fixtures[name] = decision
     qualified = fixtures["QUALIFIED_FOR_SCOPE"]
     review = qualified["review"]
     invalid = [
         {**qualified, "reviewedApplicability": []},
         {**qualified, "review": {**review, "independent": "true"}},
-        {**qualified, "review": {**review, "reviewedAt": "yesterday"}},
         {**qualified, "evidenceRecordIds": qualified["evidenceRecordIds"] * 2},
         {**qualified, "unknown": True},
         {**fixtures["UNQUALIFIED"], "review": review},
         {**fixtures["REJECTED"], "pendingActions": ["REVIEW"]},
     ]
+    for timestamp in (
+        "yesterday",
+        "0000-01-01T00:00:00Z",
+        "+10000-01-01T00:00:00Z",
+        "2025-02-29T12:00:00Z",
+        "2024-02-29T23:59:59.1234567890Z",
+        "2024-02-29T23:59:59+01:00",
+    ):
+        invalid.append({**qualified, "review": {**review, "reviewedAt": timestamp}})
     for index, decision in enumerate(invalid):
         if validator.is_valid(decision):
             raise AssertionError(f"Invalid qualification mutation {index} was accepted")

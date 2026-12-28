@@ -11,7 +11,7 @@ import yaml
 WORKFLOW = Path(__file__).resolve().parents[2] / (
     ".github/workflows/ai-engineering-capability-coverage.yml"
 )
-INVENTORY = "src/main/resources/neqsim/mcp/engineering-coverage.json"
+INVENTORY = "neqsim-mcp-server/src/main/resources/neqsim/mcp/engineering-coverage.json"
 
 
 def test_inventory_writes_require_an_internal_non_dependabot_pull_request():
@@ -57,7 +57,7 @@ def test_validated_inventory_is_retained_before_any_optional_push():
     assert generator < tests < upload_index
     assert upload["with"]["path"] == INVENTORY
     assert upload["with"]["if-no-files-found"] == "error"
-    assert "if" not in upload, "Retain validated output for every supported event"
+    assert upload["if"] == "steps.detect.outputs.rebuild == 'true'"
     assert not any(step.get("continue-on-error", False) for step in steps)
     assert all(
         upload_index < i
@@ -66,10 +66,72 @@ def test_validated_inventory_is_retained_before_any_optional_push():
     )
 
 
+def test_manual_run_forces_rebuild_and_other_events_compare_commits():
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    events = workflow.get("on", workflow.get(True))
+    assert "workflow_dispatch" in events
+    steps = workflow["jobs"]["coverage"]["steps"]
+    detector = next(step for step in steps if step.get("id") == "detect")
+    assert '"$EVENT_NAME" = "workflow_dispatch"' in detector["run"]
+    assert 'echo "rebuild=true"' in detector["run"]
+    assert (
+        'check_engineering_coverage_changes.py "$BASE_SHA" "$HEAD_SHA"'
+        in detector["run"]
+    )
+    assert 'git fetch --no-tags --depth=1 origin "$BASE_SHA" ||' in detector["run"]
+    assert detector["env"]["BASE_SHA"].startswith("${{")
+    rebuild_steps = [
+        step
+        for step in steps
+        if any(
+            name in step.get("name", "")
+            for name in (
+                "Rebuild and validate",
+                "Verify engineering",
+                "Retain validated",
+            )
+        )
+    ]
+    assert len(rebuild_steps) == 3
+    assert all(
+        step["if"] == "steps.detect.outputs.rebuild == 'true'" for step in rebuild_steps
+    )
+
+
+@pytest.mark.parametrize("event", ["pull_request", "workflow_dispatch"])
+def test_missing_detector_or_manual_run_forces_rebuild(tmp_path, event):
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    detector = next(
+        step
+        for step in workflow["jobs"]["coverage"]["steps"]
+        if step.get("id") == "detect"
+    )
+    output = tmp_path / "output"
+    subprocess.run(
+        ["bash", "-e", "-c", detector["run"]],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "EVENT_NAME": event,
+            "BASE_SHA": "",
+            "HEAD_SHA": "",
+            "GITHUB_OUTPUT": str(output),
+        },
+        check=True,
+        capture_output=True,
+    )
+    assert output.read_text(encoding="utf-8").strip() == "rebuild=true"
+
+
 def _git(cwd, *args):
     return subprocess.run(
         ["git", *args], cwd=cwd, check=True, capture_output=True, text=True
     ).stdout.strip()
+
+
+def _bare_git(cwd, *args):
+    """Address the test's known bare repository explicitly."""
+    return _git(cwd, "--git-dir=.", *args)
 
 
 @pytest.fixture
@@ -123,7 +185,7 @@ def test_inventory_push_distinguishes_obsolete_ref_from_error(
     remote_ref = "refs/heads/topic"
     advanced = None
     if state == "deleted":
-        _git(remote, "update-ref", "-d", remote_ref)
+        _bare_git(remote, "update-ref", "-d", remote_ref)
     elif state == "advanced":
         _git(local, "commit", "--allow-empty", "-m", "new source")
         advanced = _git(local, "rev-parse", "HEAD")
@@ -140,16 +202,16 @@ def test_inventory_push_distinguishes_obsolete_ref_from_error(
     else:
         assert result.returncode == 0, result.stderr
     if state == "current":
-        assert _git(remote, "rev-parse", f"{remote_ref}^") == expected
-        assert _git(remote, "show", f"{remote_ref}:{INVENTORY}") == "generated"
+        assert _bare_git(remote, "rev-parse", f"{remote_ref}^") == expected
+        assert _bare_git(remote, "show", f"{remote_ref}:{INVENTORY}") == "generated"
     elif state == "deleted":
         assert "Source branch was deleted" in result.stdout
-        assert _git(remote, "for-each-ref", remote_ref) == ""
+        assert _bare_git(remote, "for-each-ref", remote_ref) == ""
     elif state == "advanced":
         assert "Source branch has advanced" in result.stdout
-        assert _git(remote, "rev-parse", remote_ref) == advanced
+        assert _bare_git(remote, "rev-parse", remote_ref) == advanced
     else:
-        assert _git(remote, "rev-parse", remote_ref) == expected
+        assert _bare_git(remote, "rev-parse", remote_ref) == expected
 
 
 def test_inventory_push_does_not_recreate_branch_deleted_during_push(
@@ -169,7 +231,7 @@ def test_inventory_push_does_not_recreate_branch_deleted_during_push(
     result = _run_inventory_push(local, expected)
     assert result.returncode == 0, result.stderr
     assert "Source branch was deleted" in result.stdout
-    assert _git(remote, "for-each-ref", "refs/heads/topic") == ""
+    assert _bare_git(remote, "for-each-ref", "refs/heads/topic") == ""
 
 
 def test_inventory_push_failure_on_unchanged_ref_remains_failure(inventory_push_repo):
@@ -182,4 +244,4 @@ def test_inventory_push_failure_on_unchanged_ref_remains_failure(inventory_push_
     result = _run_inventory_push(local, expected)
     assert result.returncode != 0
     assert "Inventory push failed for unchanged source branch" in result.stderr
-    assert _git(remote, "rev-parse", "refs/heads/topic") == expected
+    assert _bare_git(remote, "rev-parse", "refs/heads/topic") == expected

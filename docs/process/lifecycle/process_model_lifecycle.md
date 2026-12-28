@@ -276,7 +276,19 @@ System.out.println("Added: " + diff.getAddedEquipment());
 System.out.println("Removed: " + diff.getRemovedEquipment());
 System.out.println("Modified: " + diff.getModifiedParameters());
 System.out.println("Has changes: " + diff.hasChanges());
+for (ProcessModelState.ValueChange change : diff.getChanges()) {
+  System.out.println(change.getEquipment() + " " + change.getProperty() + ": " + change.getOldValue() + " -> "
+      + change.getNewValue() + " " + change.getUnit());
+}
 ```
+
+The comparison covers the units that were added or removed (`area::unit`), the saved properties of each
+unit, its fluid (composition, equation of state, number of phases) and where its outlets go. An added area is
+listed by its name only. Differences below a relative 1e-6 count as solver noise. A changed setting also changes
+the results downstream, so one new pressure normally gives many changes.
+
+Use `ProcessSystemState.compare(oldState, newState)` for a single process. Equipment properties that are not
+part of the saved state, such as vessel dimensions, are not compared.
 
 ### Schema Migration
 

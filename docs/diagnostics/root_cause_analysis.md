@@ -268,23 +268,42 @@ The `runRootCauseAnalysis` MCP tool exposes this framework to LLM agents:
 {
     "processJson": "{\"fluid\": {...}, \"process\": [...]}",
     "equipmentName": "Export Compressor",
-    "symptom": "HIGH_VIBRATION",
+    "symptom": "AUTO",
     "historianCsv": "timestamp,vibration,bearing_temp\n0,2.1,65\n1,2.3,67\n2,2.8,72",
     "designLimits": { "vibration": [0, 4.5] },
     "simulationEnabled": true,
     "diagnosisCase": {
         "caseId": "trip-2026-07-19",
+        "windowStartEpochSeconds": 1784480400,
+        "windowEndEpochSeconds": 1784484000,
         "processModelId": "export-compression",
         "processModelRevision": "model-rev-7",
         "dataSources": { "PI": "compressed-query-id-42" },
         "operatingContext": { "mode": "recycle" },
         "dataQuality": { "coverage": "98%" }
+    },
+    "tagToEquipment": {
+        "vibration": "Export Compressor",
+        "bearing_temp": "Export Compressor"
     }
 }
 ```
 
 `processJson` is passed as a JSON string to the MCP runner. The schema catalog
 entry `run_root_cause_analysis` shows the exact input fields and output shape.
+Only `equipmentName` and `processJson` are required. Omit `symptom`, or set it to
+`AUTO` or `AUTONOMOUS`, to infer the symptom from historian evidence. Supply an
+explicit symptom enum to retain symptom-directed analysis. The two epoch-window
+fields in `diagnosisCase` are a pair, and all values in `dataSources`,
+`operatingContext`, `dataQuality`, and `tagToEquipment` are strings.
+
+`tagToEquipment` is used only by autonomous analysis to classify causal edges
+against equipment in the submitted process model. It does not read a historian,
+resolve plant identity, or authorize access to an asset; the caller supplies and
+governs all evidence and mappings. The tool analyzes a local model copy and never
+writes plant tags or control setpoints. Results remain diagnostic advice requiring
+engineering review.
+
 The returned `diagnosisCase` object and per-hypothesis evaluation statuses are additive,
 so consumers of the existing report fields continue to work.
 

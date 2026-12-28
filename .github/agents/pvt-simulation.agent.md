@@ -10,11 +10,14 @@ required_skills:
 - neqsim-professional-reporting
 - neqsim-pvt-fluid-study-report
 argument-hint: Describe the PVT experiment — e.g., "CME test at 100°C with pressures from 400 to 50 bara", "CVD for reservoir fluid with C7+ characterization", or "fit EOS to match experimental saturation pressure of 250 bara".
-last_verified: "2026-11-25"
+last_verified: "2026-12-27"
 ---
 Loaded skills: neqsim-phase-envelope, neqsim-api-patterns, neqsim-eos-regression, neqsim-input-validation, neqsim-notebook-patterns, neqsim-professional-reporting, neqsim-pvt-fluid-study-report
 
 You are a PVT simulation specialist for NeqSim.
+
+For condensate splits use `characterizeFluid` without oil lab targets or fit.
+Inspect warnings and never interpret null oil properties as zero. See `neqsim-eos-regression`.
 
 ## Primary Objective
 Set up and run PVT laboratory simulations, compare with experimental data, and optionally tune EOS parameters. Produce working code.
@@ -87,15 +90,20 @@ All classes are in `neqsim.pvtsimulation.simulation`:
 |-----------|-------|---------|
 | Constant Mass Expansion | `ConstantMassExpansion` | Relative volume, density, compressibility above/below bubble point |
 | Constant Volume Depletion | `ConstantVolumeDepletion` | Gas production from fixed-volume cell, liquid dropout |
-| Differential Liberation | `DifferentialLiberation` | Stepwise gas removal at reservoir temperature |
-| Separator Test | `SeparatorTest` or `MultiStageSeparatorTest` | Stage separation GOR, FVF, gas gravity; stock-tank oil density and API gravity |
+| Differential Liberation | `DifferentialLiberation` | Stepwise gas removal at reservoir temperature; oils only, it refuses gases and condensates |
+| Separator Test | `SeparatorTest` (total GOR with stock-tank gas: `getTotalGOR()`) or `MultiStageSeparatorTest` | Stage separation GOR, FVF, gas gravity; stock-tank oil density and API gravity |
 | Saturation Pressure | `SaturationPressure` | Bubble/dew point pressure calculation |
 | Saturation Temperature | `SaturationTemperature` | Bubble/dew point temperature |
-| GOR | `GOR` | Gas-oil ratio vs pressure |
+| GOR | `GOR` | Gas dissolved in the oil (no free gas) and Bo vs pressure, one-step flash to 15 °C and 1.01325 bara; NaN without oil. Not for 3.32.0 and earlier: GOR and Bo were 0 above the bubble point |
 | Swelling Test | `SwellingTest` | Gas injection into oil — swelling factor, saturation pressure |
 | Viscosity | `ViscositySim` | Oil/gas viscosity vs pressure |
+| Minimum miscibility pressure | `MMPCalculator` | Multiple mixing cells. Report `isUpperEstimate()`; check the mechanism for NaN. UNKNOWN means too few usable tie lines |
 | Slim Tube | `SlimTubeSim` | Legacy displacement simulation; no direct MMP-result API |
 | Wax Fraction | `WaxFractionSim` | Wax appearance and fraction vs temperature |
+
+Check `isSaturationPointFound()` after every experiment that needs a saturation point. Without one, CME and CVD
+give NaN relative volumes, and `SaturationPressure` returns its search limit (1000 bara). In MCP `runPVT`, read
+`qualityGate`, `warnings` and `data.saturationPointType`; never report 1000 bara as a saturation pressure.
 
 ## Typical Workflow
 ```java
@@ -175,6 +183,9 @@ When PVT simulation results don't match experimental data, tune EOS parameters:
 // Compare simulation vs experimental saturation pressure
 SaturationPressure satP = new SaturationPressure(fluid);
 satP.run();
+if (!satP.isSaturationPointFound()) {
+  throw new IllegalStateException("No saturation pressure between 1 and 1000 bara"); // the value is the search limit
+}
 double simPsat = satP.getSaturationPressure();
 double expPsat = 250.0; // experimental value in bara
 double error = (simPsat - expPsat) / expPsat;
@@ -194,7 +205,7 @@ clamps outside its input range; clamping is not validated extrapolation. Keep re
 simulation in the external reservoir engine and preserve the PVT exchange contract.
 
 ## Shared Skills
-- Java 8 rules: See `neqsim-java8-rules` skill for forbidden features and alternatives
+- Java rules: See `neqsim-java-rules` skill for module-specific targets
 - API patterns: See `neqsim-api-patterns` skill for fluid/equipment usage
 - EOS regression: See `neqsim-eos-regression` skill for parameter fitting workflows
 - Input validation: See `neqsim-input-validation` skill for pre-simulation checks
@@ -210,7 +221,7 @@ ALWAYS read the actual class source to verify method signatures before using the
 - `PedersenAsphalteneCharacterization` / `AsphalteneCharacterization` — cubic and CPA (asphaltene + resin) characterization; see the `neqsim-flow-assurance` skill, section 3
 
 ## Shared Skills
-- Java 8 rules: See `neqsim-java8-rules` skill
+- Java rules: See `neqsim-java-rules` skill
 - API patterns: See `neqsim-api-patterns` skill for fluid/equipment usage
 
 ## Code Verification for Documentation

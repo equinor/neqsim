@@ -5,17 +5,21 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import java.util.List;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import org.junit.jupiter.api.io.TempDir;
+import java.util.List;
+import java.util.Locale;
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import neqsim.process.safety.release.SourceTermResult;
-import neqsim.process.safety.cfd.CfdSourceTermExporter;
+import com.google.gson.Strictness;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.Stream;
@@ -23,8 +27,10 @@ import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.safety.BoundaryConditions;
 import neqsim.process.safety.cfd.CfdSourceTermCase;
+import neqsim.process.safety.cfd.CfdSourceTermExporter;
 import neqsim.process.safety.inventory.TrappedInventoryCalculator;
 import neqsim.process.safety.inventory.TrappedInventoryCalculator.InventoryResult;
+import neqsim.process.safety.release.SourceTermResult;
 import neqsim.process.safety.scenario.ReleaseDispersionScenarioGenerator.ReleaseCase;
 import neqsim.process.safety.scenario.ReleaseDispersionScenarioGenerator.ReleaseDispersionScenario;
 import neqsim.thermo.system.SystemInterface;
@@ -211,6 +217,53 @@ class ReleaseDispersionScenarioGeneratorTest {
     assertEquals(2.5, rows.get(3).getAsJsonObject().get("timeS").getAsDouble(), 0.0);
     assertEquals(source.getTotalMassReleased(), exported.get("totalMassReleasedKg").getAsDouble(), 1e-10);
     assertEquals(source.getPressure()[3], rows.get(3).getAsJsonObject().get("pressurePa").getAsDouble(), 1e-6);
+  }
+
+  /**
+   * Verifies SourceTermResult JSON and CSV exports remain valid under comma-decimal JVM locales.
+   *
+   * @param directory temporary directory for exports
+   * @throws Exception if an export cannot be read
+   */
+  @Test
+  @ResourceLock(Resources.LOCALE)
+  void sourceTermExportsRemainLocaleIndependent(@TempDir Path directory) throws Exception {
+    Locale previous = Locale.getDefault(Locale.Category.FORMAT);
+    Locale.setDefault(Locale.Category.FORMAT, Locale.forLanguageTag("nb-NO"));
+    try {
+      SystemInterface nitrogen = new SystemSrkEos(300.0, 10.0);
+      nitrogen.addComponent("nitrogen", 1.0);
+      nitrogen.setMixingRule("classic");
+      Stream stream = new Stream("N₂ \"prøve\"", nitrogen);
+      stream.setFlowRate(1.0, "kg/sec");
+      ProcessSystem process = new ProcessSystem();
+      process.add(stream);
+      process.run();
+
+      SourceTermResult source = new ReleaseDispersionScenarioGenerator(process).inventoryVolume(1.0).holeDiameter(0.01)
+          .releaseDuration(2.5, 1.0).generateScenarios().get(0).getSourceTerm();
+
+      Path jsonFile = directory.resolve("source-nb.json");
+      source.exportToJSON(jsonFile.toString());
+      Gson gson = new GsonBuilder().setStrictness(Strictness.STRICT).create();
+      JsonObject parsed = gson.fromJson(new String(Files.readAllBytes(jsonFile), StandardCharsets.UTF_8),
+          JsonObject.class);
+      assertTrue(source.getScenarioName().contains("N₂ \"prøve\""));
+      assertEquals(source.getScenarioName(), parsed.get("scenarioName").getAsString());
+      JsonObject lastPoint = parsed.getAsJsonArray("timeSeries").get(3).getAsJsonObject();
+      assertEquals(2.5, lastPoint.get("t").getAsDouble(), 0.0);
+      assertEquals(source.getMassFlowRate()[3], lastPoint.get("mdot").getAsDouble(), 0.0);
+
+      Path csvFile = directory.resolve("source-nb.csv");
+      source.exportToCSV(csvFile.toString());
+      List<String> csvLines = Files.readAllLines(csvFile, StandardCharsets.UTF_8);
+      assertEquals(5, csvLines.size());
+      String[] lastRow = csvLines.get(4).split(",", -1);
+      assertEquals(8, lastRow.length, "CSV row must have exactly 8 comma-delimited columns");
+      assertEquals("2.5000", lastRow[0]);
+    } finally {
+      Locale.setDefault(Locale.Category.FORMAT, previous);
+    }
   }
 
   private static BoundaryConditions standardWeather() {

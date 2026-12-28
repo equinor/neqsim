@@ -572,13 +572,20 @@ is *“which turbines, how many, and at what load over 20 years?”*
 |-------|---------|
 | `GasTurbineCatalog` | Bundled `gas_turbine_catalog.csv` (14 aero + industrial models: LM2500, LM2500PLUS_G4, LM6000PF/PG, RB211_6562, Trent 60, SGT-700/750, Centaur 50, Taurus 60/70, Mars 100, Titan 130/250) |
 | `GasTurbineSpec` | Immutable rating point (rated MW, ISO heat rate, exhaust flow/T, NOx, mass) |
-| `GasTurbinePerformanceMap` | Part-load + ambient correction (aero vs industrial polynomials, min-load fraction) |
+| `GasTurbinePerformanceMap` | Part-load + ambient correction (straight fuel line with 20 % idle fuel for aero and 14 % for industrial, min-load fraction) |
 | `GasTurbineDegradation` | Recoverable + non-recoverable fouling vs fired hours, water-wash and overhaul reset |
-| `GasTurbineEmissions` | Full-carbon-balance CO₂, NOx, methane slip from fuel composition |
+| `GasTurbineEmissions` | CO₂ from the carbon of every fuel component, NOx, methane slip. Carbon that is not known gives an error, see below |
 | `CO2TaxSchedule` | Loads `co2_tax_norway.csv` (2020–2040 NOK/tonne, CO₂ tax + EU ETS), linear interpolation |
 | `GasTurbineUnit` | `TwoPortEquipment` — runs inside a `ProcessSystem`, accepts fuel `Stream`, aggregates `Compressor` shaft load via `addPowerConsumer` |
-| `TurbineDispatchOptimizer` | Picks the cheapest feasible on/off combination (brute-force ≤8 units, merit-order above) with N+1 reserve |
+| `TurbineDispatchOptimizer` | Selects the least-cost feasible enumerated on/off combination (≤8 units; heuristic merit order above) with static N+1 capacity screening |
 | `LateLifeRetrofitStudy` | Year-by-year NPV / CO₂-avoided / payback for baseline vs retrofit fleet over a declining demand profile |
+
+`GasTurbineUnit`, `GasTurbineVendorPerformance` and `FlareStack` count the atoms in the fuel with the same class,
+`neqsim.thermo.atomelement.MoleculeAtoms`. It uses the formula in the component database when that agrees with the molar
+mass, then the element table. A TBP or plus fraction counts as the alkane with the same molar mass, so its name does not
+matter. The two gas turbine classes stop with an error that names the component when its carbon is not known. For a
+component you define yourself, set the molar mass and call `setFormulae`, or add it as a TBP fraction. A component is
+left out only when it can hold less than 1e-6 carbon atoms for each molecule of fuel.
 
 ### Catalog & site-corrected available power
 
@@ -598,6 +605,39 @@ double co2Tph  = gt.getCO2EmissionKgPerS() * 3.6;
 ```
 
 ### Linking turbine shaft to compressor demand
+
+For a direct transient train, first run a steady case with equal compressor
+speeds and the driver after its loads. Call `configureShaft` with rated,
+minimum and maximum rpm, **driver-only** inertia (kg m²), fractional droop
+and full valve strokes per second. Set the turbine's `calculateSteadyState`
+to false. Keep the loads algebraic and disable independent speed solvers
+and speed controllers. Each transient step uses the latest compressor power,
+adds rotor inertias, integrates kinetic energy on `MechanicalShaft`, then
+broadcasts one speed for the next step. The normalized fuel command limits
+map load; available torque is constant below rated speed and power is
+constant above rated speed at fixed ambient. This is a screening model,
+not a vendor governor or an anti-surge controller. Resolve the governor
+and trip crossings with short steps. `trip()` or crossing either speed
+limit cuts fuel until reconfiguration; coastdown is not clamped at minimum.
+
+For `JsonProcessBuilder`, use unit type `GasTurbineUnit`, `inlet` for fuel,
+`catalogModel`, and optional `compressors` (array of preceding machine names).
+A name and type alone declare an unconfigured unit for `autoRun: false`;
+provide the catalogue model before running and at least one compressor for a shaft.
+Optional unit-level `shaft` enables dynamics with numeric `ratedRpm`,
+`minRpm`, `maxRpm`, `inertiaKgM2`, `droop` and `strokeRatePerS`.
+
+Use `getExhaustStream()` for heat recovery, **not** the legacy consumed-fuel
+`getOutletStream()`. `getAirInletStream()` returns calculated 21 mol % oxygen
+dry air. Wet exhaust assumes complete CHON combustion, no trace pollutants,
+ambient pressure and catalogue exhaust mass and temperature. Size the inlet
+to `getFuelMassFlowKgPerHr()`; the unit never changes a shared feed.
+Process reports show actual supply mismatches and use negative shaft work
+for generation. Matching shaft tags identify common drives across sheets.
+`getUnrecoveredPowerW()` is the signed LHV remainder after work and sensible
+exhaust heat (configured constant Cp); a negative value flags inconsistent
+map assumptions. The reported combustion duty uses the simulator enthalpy
+reference and is inferred, not an independent heat-rate check.
 
 Each `GasTurbineUnit` sums the live shaft demand from any number of
 `Compressor` objects in the same flowsheet — the dispatcher reads it on
@@ -655,6 +695,23 @@ double capMW = exportCompressor.getCapacityMax() / 1e6;
 > debottlenecking analysis.
 
 ### Fleet dispatch with N+1 redundancy
+
+With `setRequireNplusOne(true)`, both dispatch paths require a standby
+unit **and** enough site-corrected capacity, including the standby fleet,
+to meet demand after losing the largest running turbine. For example,
+30 + 30 + 5 MW cannot meet a 45 MW N+1 demand: only 35 MW survives
+the loss of either 30 MW machine. Actual ambient and degradation
+deratings are included. For a feasible dispatch, including when the N+1
+constraint is disabled, read `spareAvailablePowerW`,
+`postContingencyAvailablePowerW`, and `nPlusOneMarginW` (all W;
+a negative margin indicates a capacity shortfall). The selected units
+have their actual running/stopped duties applied.
+
+This is a static capacity screen assuming all candidate turbines are
+serviceable and standby machines can eventually start and share load.
+It is not a spinning-reserve, response-time, frequency-transient,
+or post-trip minimum stable load qualification. A fixed percentage reserve
+is a separate criterion and can select a different fleet.
 
 ```java
 import neqsim.process.equipment.powergeneration.gasturbine.TurbineDispatchOptimizer;
@@ -740,7 +797,7 @@ analysis.
 | `DriverCurveBase` | Shared base: rated power/speed, ISO ambient, overspeed limit |
 | `GasTurbineDriver` | Ambient + altitude derating, part-load efficiency, fuel consumption |
 | `ElectricMotorDriver` | Constant-torque (VFD) or fixed-speed characteristics |
-| `SteamTurbineDriver` | Power vs steam conditions / extraction |
+| `SteamTurbineDriver` | Steam flow from steam conditions, efficiency and extraction. Available power depends on speed, not on steam conditions |
 
 ### Attaching a driver curve to a compressor
 
@@ -763,6 +820,20 @@ double availMW = driver.getAvailablePower(driver.getRatedSpeed()) / 1000.0; // k
 boolean ok = driver.canSupplyPower(exportCompressor.getPower("kW"),
         driver.getRatedSpeed());
 ```
+
+**Fuel at part load.** The fuel of `GasTurbineDriver` follows a straight line in load: 20 % of the full load fuel when idling, and the rest follows the load. With
+30 MW, 38 % efficiency and 50 MJ/kg fuel this gives:
+
+| Load | Fuel | Efficiency |
+|---|---|---|
+| 100 % | 5,684 kg/hr | 38.0 % |
+| 75 % | 4,547 kg/hr | 35.6 % |
+| 50 % | 3,411 kg/hr | 31.7 % |
+| 30 % | 2,501 kg/hr | 25.9 % |
+
+Use `setEfficiencyCurve(a, b, c)` for a vendor curve. `getFuelConsumption` throws an `IllegalArgumentException` when the
+power is more than 120 % of the available power, or when the speed is outside the range of the turbine. For fuel and CO2
+studies, use `GasTurbineUnit`, which also has ambient corrections, emissions and vendor tables.
 
 `getCapacityMax()` resolves the limit in priority order:
 
@@ -879,6 +950,11 @@ All four core power generation equipment types (`GasTurbine`, `SteamTurbine`, `H
 |-----------|---------|
 | `CapacityConstrainedEquipment` | Tracks operating point vs rated capacity, detects violations |
 | `AutoSizeable` | Sets rated capacity from current operating point with a safety factor |
+
+`GasTurbineUnit` also implements `CapacityConstrainedEquipment`. It needs no rated capacity from the user: utilization is
+demanded shaft power divided by the power available at site ambient conditions, with degradation, installation losses
+and exhaust temperature limit included. The same machine therefore has higher utilization on a warm day. Operation below
+minimum stable load does not raise utilization. Check it with `isBelowMinLoad()`.
 
 ### Setting Rated Capacity
 
@@ -1127,7 +1203,7 @@ in `getMechanicalDesign().toJson()`.
 | GasTurbineUnit with vendor specification | Required shaft power in W, site ambient temperature in K and standby count | `selectInstalledUnitCount` counts identical machines based on available shaft power at site temperature and pressure, with degradation, installation pressure losses and exhaust temperature limits. Check minimum stable operating load separately for actual duty and dispatch. |
 | EnergyConverter and its generator, inverter, transformer, gearbox and prime-mover subclasses | Peak useful power in W, output design factor, offered input real-power ratings in W | `selectInputPowerRatingW` finds the smallest qualifying rating using the unit’s inverse efficiency model and idle loss. For a transformer’s apparent-power rating, use `sizeForLoad(peakSecondaryW, powerFactor, primaryVoltageV)`. That method returns the existing transformer component design with standard kVA selection, losses, preliminary mass and cost. |
 | ElectricMotor | Design shaft power in kW or attached drive nameplate, otherwise calculated operating shaft power | The unit's mechanical design returns the established motor calculation, including envelope, motor dry mass and foundation load. Installation parameters are available through `getMotorDesign()`. |
-| SubseaPowerCable | Candidate conductor sections in mm², design current margin and permitted voltage drop in percent | `selectConductorArea` evaluates the installed cable type and selects the smallest passing section. Selection leaves operating model and calculation results intact. The route, seabed thermal resistance, AC charging and independent vendor cable rating need project verification. |
+| SubseaPowerCable | Candidate conductor sections in mm², design current margin and permitted voltage drop in percent | `selectConductorArea` evaluates the installed cable type and selects the smallest passing section. The AC voltage is between two cores, and the drop is in percent of the load voltage, with 0.4 mH/km and 0.2 µF/km ([basis and example](umbilicals.md#free-standing-power-cable)). Selection leaves operating model and calculation results intact. The route, seabed thermal resistance, AC charging and independent vendor cable rating need project verification. |
 
 For the hydrogen fuel cell, the solved DC power equals electrical efficiency
 times the LHV input of the hydrogen actually consumed. Oxygen supply limits

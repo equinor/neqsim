@@ -9,7 +9,7 @@ The public model boundary is the manifold itself. Add inlet streams with `addStr
 
 ## Complete production-manifold example
 
-This Java 8 program is compiled and executed from the Markdown source during the repository test suite. Assertions check standard-volume and mass conservation, outlet composition, current geometry methods, capacity-screen availability, and auto-sizing state.
+This Java 17 program is compiled and executed from the Markdown source during the repository test suite. Assertions check standard-volume and mass conservation, outlet composition, current geometry methods, capacity-screen availability, and auto-sizing state.
 
 ```java
 import java.util.Map;

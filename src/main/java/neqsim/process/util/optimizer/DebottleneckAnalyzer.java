@@ -161,7 +161,7 @@ public class DebottleneckAnalyzer implements Serializable {
         if (bottleneckConstraint != null) {
           constraintName = bottleneckConstraint.getName();
           currentVal = bottleneckConstraint.getCurrentValue();
-          designLim = bottleneckConstraint.getDesignValue();
+          designLim = bottleneckConstraint.getDisplayDesignValue();
         }
 
         String status;

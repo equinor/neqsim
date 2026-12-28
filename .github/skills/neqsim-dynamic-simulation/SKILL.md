@@ -1,16 +1,44 @@
 ---
 name: neqsim-dynamic-simulation
 description: "Dynamic simulation guidance for NeqSim. USE WHEN: running transient simulations, modeling startup/shutdown, tuning PID controllers, analyzing pressure/level dynamics, performing blowdown/depressurization, or setting up measurement devices and control loops. Covers runTransient, DynamicProcessHelper, controller tuning, and dynamic equipment configuration."
-last_verified: "2026-12-14"
+last_verified: "2026-12-28"
 ---
 
 # Dynamic Simulation Guidance
 
+Check `data.dynamicCapabilities`, `warnings` and `qualityGate` even on success.
+`runDynamic` calls `prepareDryGasStartup()` on solved separators before instrumentation.
+This helper retains explicit levels. At transient initialization a standard
+`Separator` with only gas fills the whole vessel with gas in Java and MCP alike.
+It warns and clears a positive level that has no liquid phase to support it. Review
+pressure excursions, level limits and bounded AUTO loop saturation before using trends.
+
+For a steady single-area JSON handoff use `runDynamic.dynamicPreparation`
+with `autoSize:true`, optionally `vesselBasis:"SIZED"` and `proposeControls:true`.
+Review missing actuators, speed screening and utility holds before reusing
+`data.dynamicPreparation.processJson`. First replay with no disturbance, then
+apply `events` beside `boundarySchedule`; check `eventOpening_percent` and
+`vessels` (sampled only). See [preparation and timing](../../../docs/integration/web_api_json_process_builder.md#preparing-a-single-area-dynamic-model).
+For native replay solve the prepared steady model first, bind measurements and
+controllers, switch equipment out of steady mode, initialize vessel inventories,
+then call `storeInitialState()` before stepping with fresh physical UUIDs.
+`QUASI_STEADY` is a reduced model, not compressor map validation.
+
 For JSON studies use the same process definition with `runProcess` and inside
 `runDynamic.processJson`. Declare named PID loops and pressure protection in
 `controlPhilosophy`. Inspect actual valve travel, measured surge margin and
-controller command on the same time grid. See the
+controller command on the same time grid. `antiSurgeSystems` does not act in
+`runDynamic`; use a `surgeMargin` loop and read `warnings` for unused fields. See the
 [JSON separation and control example](../../../docs/integration/web_api_json_process_builder.md#dynamic-separation-anti-surge-control-and-pressure-protection).
+
+For a top-level `areas` definition, `runDynamic` retains the initialized
+`ProcessModel` and advances every area with one transactional physical step.
+The compact request accepts `processJson`, `duration_seconds` and
+`timeStep_seconds`, including a registered `modelId`. Automatic instrumentation
+and tool-level preparation, events, tuning and scenarios remain single-area
+features; multi-area requests containing those fields fail closed until their
+equipment references are area-qualified. Check `data.areaTime_seconds` and the
+area-qualified `data.dynamicCapabilities` before accepting a run.
 
 Guide for transient/dynamic process simulation in NeqSim.
 
@@ -180,6 +208,22 @@ absolute tolerances and nonnegative relative tolerances. Numerical coverage must
 be complete and the schema/tolerances must remain fixed across all trial states.
 The caller remains responsible for auditing that the declared variables cover
 the relevant physical and control state.
+
+For concrete equilibrium separators, use `SeparatorTransientErrorStateProvider`
+after inventory initialization. Supply explicit positive scales for `mol`,
+`mol/s`, `m3`, `J`, `W`, `Pa`, `K` and `1`, plus a nonnegative relative tolerance.
+It reads component/phase inventories, energy and outlet transport as well as
+pressure/temperature. Feed, valve and controller bindings remain separate.
+When initial oil/water pads are known, configure
+`ThreePhaseSeparator.setInitialLiquidPhaseVolumes(oilM3, aqueousM3)` before
+initialization. The default still allocates liquid holdup proportionally to
+equilibrium throughput phase volumes. Explicit pads change the initial component
+inventory while preserving global-equilibrium VU dynamics; finite-rate phase
+transfer is outside this option. The CPA MEG regression requires breakthrough
+and common-grid recovery refinement; pressure/level agreement alone is insufficient.
+The bounded local evidence completes the composition-only case; pressure-disturbed
+adaptive qualification remains open. Do not infer it from the fixed-step references.
+Read [separator inventory and error-state guidance](../../../docs/process/equipment/separators.md#independent-initial-oil-and-aqueous-inventories).
 
 The overload compares one full step with two half steps using maximum normalized
 error, restores rejected trials in place, and commits the actual two-half-step
@@ -1210,7 +1254,7 @@ trains or experimental/field validation.
    vessel is liquid-full, that level control cannot make the liquid outflow exceed the inflow.
 3. **Liquid-outlet level-controller direction**: use `setReverseActing(false)` so level up drives the outlet valve further open. Reverse acting on this configuration drives the loop the wrong way.
 4. **Controller windup**: Large setpoint changes can cause integral windup
-5. **Separator dimensions**: Must set `setInternalDiameter()` and `setSeparatorLength()` for meaningful level dynamics. For dynamic simulation, set directly on the separator; for design purposes, configure via `SeparatorMechanicalDesign` (see neqsim-api-patterns skill)
+5. **Separator dimensions**: Must set `setInternalDiameter()` and `setSeparatorLength()` for meaningful level dynamics. For dynamic simulation, set directly on the separator; for design purposes, configure via `SeparatorMechanicalDesign` (see neqsim-api-patterns skill). With oil and free water, a two-phase `Separator` starts with both liquids sharing the set level and sends both through its one liquid outlet; use `ThreePhaseSeparator` for an interface level. The level is based on equation-of-state volumes, see [which volume the level is based on](../../../docs/process/equipment/separators.md#which-volume-the-level-is-based-on).
 6. **Measurement range**: Set min/max on transmitters to match process range
 7. **Enable dynamic (inventory) mode for level loops**: after `process.run()` (steady), call `setCalculateSteadyState(false)` on the separator AND every valve, then `separator.setLiquidLevel(startFraction)`, before `runTransient`. If steady-state mode is left on, the separator liquid level stays pinned at its default (0.5) and the level controller never acts. The valve `Cv` is auto-derived from the steady solve. A **liquid-outlet** level valve is `setReverseActing(false)` (level up -> valve opens); put a pressure controller on the gas-outlet valve so the vessel pressure is held and the level loop is isolated.
 8. **Physical-step UUIDs**: never reuse one non-null UUID across multiple outer timesteps. Reuse is reserved for refinement/evaluation of one physical step.
@@ -1377,17 +1421,22 @@ qualification. Feed-forward and split-range results do not establish tuning qual
 margins, SIL, voting, independence, or safety integrity.
 
 
-### Use one physical pressure-, temperature- or flow-transmitter sample per control scan
+### Use one physical pressure-, temperature-, flow- or interface-level sample per control scan
 
 For qualified controller or alarm studies, explicitly enable physical-step sampling on the concrete
-`PressureTransmitter`, `TemperatureTransmitter` or `VolumeFlowTransmitter` and register it in the `ProcessSystem`. The
+`PressureTransmitter`, `TemperatureTransmitter`, `VolumeFlowTransmitter`, `OilLevelTransmitter` or
+`WaterLevelTransmitter` and register it in the `ProcessSystem`. The
 process samples once after events and field inputs and before equipment/controllers; controller, history and alarm
 consumers share that held value. For a flow loop, use for example `FT100.setUnit("kg/hr")` followed by
 `FT100.setTransientSamplingEnabled(true)`. Declare the physical scan interval, configured phase/unit, filter time
 constant, integer sample delay, noise basis and any sensor-fault rate. Flow conversions to `kg/hr`, `m^3/hr`,
 `Nm^3/day` and `Sm^3/day` are frozen at the sample instant. Direct pressure/temperature reads retain the legacy
-read-driven modifier path; direct flow reads remain raw. Treat a stuck or biased FT as a study failure mode, not an
-independent safeguard. Vendor dynamics, alarm/trip integrity, SIL, voting and independence remain external evidence.
+read-driven modifier path; direct flow and interface-level reads remain raw. For a three-phase vessel, use one shared
+`ThreePhaseSeparator`: `WaterLevelTransmitter` reports the water/oil interface and `OilLevelTransmitter` reports the
+total-liquid (oil/gas interface) height, both in metres. This is separator-inventory sample/hold and transaction
+qualification, not a bridle, displacer, nozzle-elevation or vendor response model. Treat a stuck or biased instrument as
+a study failure mode, not an independent safeguard. Vendor dynamics, alarm/trip integrity, SIL, voting and independence
+remain external evidence.
 
 ## Safety Shutdown forward acoustic pump boundary
 

@@ -202,6 +202,60 @@ class ReleaseQualificationDecisionTest extends neqsim.NeqSimTest {
     return root.toString();
   }
 
+  /**
+   * Pins both inclusive bounds and the nanoseconds which a Python datetime alone cannot preserve.
+   *
+   * @throws Exception if fixture output or fingerprint reconstruction fails
+   */
+  @Test
+  void reviewTimeRoundTripsAcrossTheSharedUtcRange() throws Exception {
+    ReleaseModelEvidence trusted = manifest(true);
+    Instant first = Instant.parse("0001-01-01T00:00:00Z");
+    Instant last = Instant.parse("9999-12-31T23:59:59.999999999Z");
+    writeTimeFixture(trusted, "first", first);
+    writeTimeFixture(trusted, "leap", Instant.parse("2024-02-29T23:59:59.123456789Z"));
+    writeTimeFixture(trusted, "last", last);
+    for (Instant outside : Arrays.asList(first.minusNanos(1), last.plusNanos(1), Instant.MIN, Instant.MAX)) {
+      assertThrows(IllegalArgumentException.class, () -> rejectedAt(trusted, outside));
+    }
+    String json = rejectedAt(trusted, first).toJson();
+    for (String invalid : Arrays.asList("0000-01-01T00:00:00Z", "+10000-01-01T00:00:00Z", "2025-02-29T12:00:00Z",
+        "2024-02-29T23:59:59.1234567890Z", "2024-02-29T23:59:59+01:00")) {
+      String changed = fingerprint(json.replace(first.toString(), invalid));
+      assertThrows(IllegalArgumentException.class, () -> ReleaseQualificationDecision.verifyEnvelope(changed, trusted));
+    }
+  }
+
+  /**
+   * Emits an explicitly negative decision for the independent validator.
+   *
+   * @param trusted synthetic manifest
+   * @param name fixture stem
+   * @param time valid UTC test instant
+   * @throws java.io.IOException if the fixture cannot be written
+   */
+  private void writeTimeFixture(ReleaseModelEvidence trusted, String name, Instant time) throws java.io.IOException {
+    String json = rejectedAt(trusted, time).toJson();
+    ReleaseQualificationDecision.verifyEnvelope(json, trusted);
+    JsonObject review = JsonParser.parseString(json).getAsJsonObject().getAsJsonObject("review");
+    assertEquals(time.toString(), review.get("reviewedAt").getAsString());
+    Path directory = Files.createDirectories(Paths.get("target", "source-term-benchmarks", "qualification"));
+    Files.write(directory.resolve(name + ".json"), json.getBytes(StandardCharsets.UTF_8));
+  }
+
+  /**
+   * Builds a rejection without granting a synthetic approval.
+   *
+   * @param trusted synthetic manifest
+   * @param time UTC instant under test
+   * @return synthetic rejection
+   */
+  private ReleaseQualificationDecision rejectedAt(ReleaseModelEvidence trusted, Instant time) {
+    return ReleaseQualificationDecision.reviewed(trusted, ReleaseQualificationDecision.Disposition.REJECTED,
+        Collections.<String>emptyList(), trusted.getLimitations(), Collections.singletonList("numerical-case"),
+        "reviewer", "lab", true, "owner", "synthetic:negative", time);
+  }
+
   private ReleaseModelEvidence manifest(boolean independent) {
     return new ReleaseModelEvidence("test-model:1.0.0", Collections.singletonList("CHOKED_SHORT_ORIFICE"),
         Collections.singletonList("NO_SOLID_BEARING_FLOW"),

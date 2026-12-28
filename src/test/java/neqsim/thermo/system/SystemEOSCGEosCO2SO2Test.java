@@ -127,7 +127,7 @@ class SystemEOSCGEosCO2SO2Test extends neqsim.NeqSimTest {
     StringWriter diagnostics = new StringWriter();
     try (StandardJavaFileManager files = compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
       Boolean compiled = compiler.getTask(diagnostics, files, null,
-          Arrays.asList("-source", "8", "-target", "8", "-classpath", classPath, "-d", directory.toString()), null,
+          Arrays.asList("--release", "17", "-classpath", classPath, "-d", directory.toString()), null,
           files.getJavaFileObjects(source.toFile())).call();
       assertTrue(Boolean.TRUE.equals(compiled), diagnostics.toString());
     }

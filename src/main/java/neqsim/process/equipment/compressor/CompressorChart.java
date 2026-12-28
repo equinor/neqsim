@@ -290,6 +290,24 @@ public class CompressorChart implements CompressorChartInterface, java.io.Serial
   }
 
   /**
+   * Translate generated fan-law fits through the specified design point without changing their slopes.
+   *
+   * @param speed design rpm
+   * @param flow design suction flow in m3/hr
+   * @param head design head in kJ/kg
+   * @param efficiency design efficiency as a fraction
+   */
+  void anchorDesignPoint(double speed, double flow, double head, double efficiency) {
+    double reducedFlow = flow / speed;
+    double[] headCoefficients = reducedHeadFitterFunc.getCoefficients();
+    headCoefficients[0] += head / (speed * speed) - reducedHeadFitterFunc.value(reducedFlow);
+    reducedHeadFitterFunc = new PolynomialFunction(headCoefficients);
+    double[] efficiencyCoefficients = reducedPolytropicEfficiencyFunc.getCoefficients();
+    efficiencyCoefficients[0] += efficiency * 100.0 - reducedPolytropicEfficiencyFunc.value(reducedFlow);
+    reducedPolytropicEfficiencyFunc = new PolynomialFunction(efficiencyCoefficients);
+  }
+
+  /**
    * fitReducedCurve.
    */
   public void fitReducedCurve() {

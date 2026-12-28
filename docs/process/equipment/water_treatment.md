@@ -792,11 +792,23 @@ Oil-water separation efficiency varies with temperature:
 
 ### Norwegian Continental Shelf (NCS)
 
-| Requirement | Limit | Monitoring |
-|-------------|-------|------------|
-| Monthly average OIW | 30 mg/L | Weighted average |
-| Dispersed oil | Monitored | Daily sampling |
-| Zero discharge target | Best available technology | Continuous improvement |
+[Activities Regulations section 60 and its guidance](https://www.havtil.no/en/regulations/all-acts/the-activities-regulations3/XI/60/)
+apply to **dispersed oil in undiluted produced water discharged to sea**.
+Use the [section 70 measurement basis](https://www.havtil.no/en/regulations/all-acts/the-activities-regulations3/XI/70/).
+Report dissolved hydrocarbons such as BTEX separately. Neither total hydrocarbons
+in the aqueous phase nor a separator's water rate establishes dispersed oil.
+
+| Calendar period | 2025 through 2027 | From 1 January 2028 (scheduled) |
+|---|---|---|
+| Volume-weighted month | 30 mg/L | Monthly limit removed from section 60 |
+| Volume-weighted year | 15 mg/L | 15 mg/L |
+
+Divide the sum of concentration times corresponding discharged water volume by
+the total discharged volume for each period. For example, 100 m3 at 10 mg/L and
+300 m3 at 20 mg/L give 17.5 mg/L, not 15 mg/L. A complete year at 17.5 mg/L
+exceeds the annual limit even if every month is below 30 mg/L. Incomplete coverage
+or zero total volume gives no period verdict. Check the applicable regulation and
+field permit; meeting the limits does not remove the duty to minimize discharges.
 
 ### OSPAR Convention
 
@@ -807,20 +819,12 @@ Oil-water separation efficiency varies with temperature:
 
 ### Compliance Checking
 
-```java
-double outletOilInWaterMgL = train.getOilInWaterMgL();
-
-// Check against NCS requirements
-boolean ncsCompliant =
-    outletOilInWaterMgL <= ProducedWaterTreatmentTrain.NCS_OIW_LIMIT_MGL;
-
-// Check against OSPAR or a project-specific numerical limit
-boolean osparCompliant =
-    train.isCompliantWith(ProducedWaterTreatmentTrain.OSPAR_OIW_LIMIT_MGL);
-
-// Generate the current Markdown report
-String report = train.generateReport();
-```
+`ProducedWaterTreatmentTrain.isDischargeCompliant()` and the NCS flag in
+`train.generateReport()` compare one simulated outlet with 30 mg/L. `isCompliantWith(limitMgL)`
+changes the threshold, not the averaging period. Treat both as design screens.
+Use `OilInWaterMonthlyComplianceMonitor` for one month's volume-weighted samples;
+calculate the annual value separately using discharged volumes, not an unweighted
+mean of monthly concentrations.
 
 ---
 

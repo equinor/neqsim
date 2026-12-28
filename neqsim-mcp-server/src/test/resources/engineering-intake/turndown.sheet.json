@@ -1,0 +1,14 @@
+{
+  "caseId": "turndown",
+  "inputs": [
+    {"target":"feed","field":"flowRate","value":[2.5,"kg/sec"],"source":"synthetic design basis","revision":"A","assumed":false,"approval":"REVIEW_REQUIRED"},
+    {"target":"feed","field":"temperature","value":[25,"C"],"source":"synthetic design basis","revision":"A","assumed":false,"approval":"REVIEW_REQUIRED"},
+    {"target":"feed","field":"pressure","value":[4,"MPa"],"source":"synthetic design basis","revision":"A","assumed":false,"approval":"REVIEW_REQUIRED"},
+    {"target":"letdown","field":"inletPhase","value":"liquid","source":"synthetic design basis","revision":"A","assumed":false,"approval":"REVIEW_REQUIRED"},
+    {"target":"letdown","field":"outletPressure","value":[1000,"kPa"],"source":"synthetic design basis","revision":"A","assumed":false,"approval":"REVIEW_REQUIRED"},
+    {"target":"cool","field":"outTemperature","value":[25,"C"],"source":"synthetic design basis","revision":"A","assumed":false,"approval":"REVIEW_REQUIRED"},
+    {"target":"returnGas","field":"tear","value":"tear","source":"synthetic solver settings","revision":"A","assumed":true,"approval":"REVIEW_REQUIRED"},
+    {"target":"returnGas","field":"tolerance","value":[1e-9,"1"],"source":"synthetic solver settings","revision":"A","assumed":true,"approval":"REVIEW_REQUIRED"},
+    {"target":"returnGas","field":"maxIterations","value":[100,"1"],"source":"synthetic solver settings","revision":"A","assumed":true,"approval":"REVIEW_REQUIRED"}
+  ]
+}

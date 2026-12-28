@@ -39,7 +39,7 @@ not reject invalid values, so callers must require a finite, non-negative GOR be
 ## Executable classification example
 
 The program uses K, bara, mol%, and scf/STB explicitly. Run it with assertions enabled
-(`java -ea ...`); the documentation test compiles it for Java 8 and invokes it with assertions
+(`java -ea ...`); the documentation test compiles it for Java 17 and invokes it with assertions
 enabled.
 
 ```java

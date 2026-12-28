@@ -1,5 +1,6 @@
 package neqsim.process.logic.condition;
 
+import java.util.Locale;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.logic.LogicCondition;
 
@@ -99,7 +100,7 @@ public class TimerCondition implements LogicCondition {
 
   @Override
   public String getDescription() {
-    return String.format("Wait %.1f seconds", duration);
+    return String.format(Locale.ROOT, "Wait %.1f seconds", duration);
   }
 
   @Override
@@ -109,11 +110,11 @@ public class TimerCondition implements LogicCondition {
 
   @Override
   public String getCurrentValue() {
-    return String.format("%.1f s", elapsed);
+    return String.format(Locale.ROOT, "%.1f s", elapsed);
   }
 
   @Override
   public String getExpectedValue() {
-    return String.format("%.1f s", duration);
+    return String.format(Locale.ROOT, "%.1f s", duration);
   }
 }

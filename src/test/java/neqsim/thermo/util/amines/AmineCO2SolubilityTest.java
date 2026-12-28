@@ -54,9 +54,9 @@ public class AmineCO2SolubilityTest {
       assertTrue(p > prev, "MEA pCO2 must increase with loading");
       prev = p;
     }
-    // Engineering anchor: loading 0.5 -> roughly 0.05-0.3 bara (Lee/Jou band).
+    // Measured: 0.042 bara at loading 0.496 (Dugas and Rochelle, 2011).
     double p05 = AmineKentEisenberg.partialPressureCO2Bara(AmineType.MEA, T40, MEA_30WT, 0.5);
-    assertTrue(p05 > 0.05 && p05 < 0.3, "MEA pCO2 at loading 0.5 out of band: " + p05);
+    assertTrue(p05 > 0.03 && p05 < 0.07, "MEA pCO2 at loading 0.5 out of band: " + p05);
   }
 
   /**
@@ -124,5 +124,35 @@ public class AmineCO2SolubilityTest {
     amine.setCO2Loading(0.4);
     double p = amine.getCO2PartialPressure();
     assertTrue(p > 0.05 && p < 0.6, "AmineSystem MDEA pCO2 out of band: " + p);
+  }
+
+  /**
+   * CO2 pressure over 7 mol MEA per kg water against measured points (NeqSim-Colab issue 718). The sources are Dugas
+   * and Rochelle (2011), Xu (2011), and Wagner et al. (2013) for the loading of 0.7.
+   */
+  @Test
+  public void meaFollowsMeasuredPressures() {
+    double[][] points = {{40, .252, .0157}, {40, .351, .077}, {40, .432, .465}, {40, .496, 4.216}, {60, .351, .660},
+        {80, .366, 4.443}, {100, .366, 19.01}, {120, .387, 62}, {120, .422, 237}, {120, .492, 387}, {140, .414, 613},
+        {160, .361, 724}, {40, .711, 442}, {80, .733, 2670}, {120, .710, 7070}};
+    double sum = 0.0;
+    for (double[] point : points) {
+      double kPa = 100.0 * AmineKentEisenberg.partialPressureCO2Bara(AmineType.MEA, point[0] + 273.15, 5.02, point[1]);
+      double deviation = Math.abs(Math.log(kPa / point[2]));
+      assertTrue(deviation < Math.log(2.0), point[0] + " C, loading " + point[1] + ": " + kPa + " kPa");
+      sum += deviation;
+    }
+    assertTrue(sum / points.length < Math.log(1.3));
+  }
+
+  /** The change with temperature gives the heat of absorption. Calorimeter values for MEA are 80 to 95 kJ/mol. */
+  @Test
+  public void meaPressureGivesTheHeatOfAbsorption() {
+    for (double loading : new double[] {0.2, 0.3, 0.4}) {
+      double cold = AmineKentEisenberg.partialPressureCO2Bara(AmineType.MEA, 313.15, 5.02, loading);
+      double hot = AmineKentEisenberg.partialPressureCO2Bara(AmineType.MEA, 333.15, 5.02, loading);
+      double heat = 8.314e-3 * Math.log(hot / cold) / (1.0 / 313.15 - 1.0 / 333.15);
+      assertEquals(88.0, heat, 7.0);
+    }
   }
 }

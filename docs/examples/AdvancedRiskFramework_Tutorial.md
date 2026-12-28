@@ -26,7 +26,7 @@ assessment.
 Use these fully qualified names when accessing the classes through the Python `jneqsim` gateway.
 The gateway exposes Java APIs; it does not translate method names into a separate Python contract.
 
-## Complete Java 8 example
+## Complete Java 17 example
 
 The example combines three bounded calculations:
 
@@ -123,7 +123,7 @@ public final class AdvancedRiskFrameworkExample {
 ```
 
 Run with assertions enabled (`-ea`). The repository documentation contract extracts this exact
-fence, compiles it with the Java 8 language target, and executes it.
+fence, compiles it with the Java 17 language target, and executes it.
 
 ## Interpret the results
 
@@ -150,8 +150,8 @@ management, systematic-capability evidence, and the applicable IEC 61508/61511 l
 
 ### Bow-tie screening
 
-`BowTieModel.calculateRisk()` sums active threat frequencies and multiplies the result by the PFD
-of each functional prevention barrier. In this example, `1.0e-2 / year` multiplied by `0.005`
+`BowTieModel.calculateRisk()` multiplies the frequency of each active threat by the PFD of the
+functional prevention barriers linked to it, and adds the threats. In this example, `1.0e-2 / year` multiplied by `0.005`
 gives `5.0e-5 / year`.
 
 The implementation is a screening model. Confirm barrier independence, applicability, failure

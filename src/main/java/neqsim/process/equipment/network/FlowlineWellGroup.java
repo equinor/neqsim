@@ -2,6 +2,7 @@ package neqsim.process.equipment.network;
 
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -44,6 +45,16 @@ public class FlowlineWellGroup implements Serializable {
 
   /** Smallest rate in Sm3/day counted as a producing well. */
   private static final double MIN_PRODUCING_RATE = 0.5;
+
+  /**
+   * Group operating-point outcome.
+   *
+   * @author NeqSim
+   * @version 1.0
+   */
+  public enum Status {
+    CONVERGED, MARGINAL, NO_OPERATING_POINT, NOT_CONVERGED, ALL_DEAD
+  }
 
   /** Group name. */
   private final String name;
@@ -230,6 +241,7 @@ public class FlowlineWellGroup implements Serializable {
     private final boolean converged;
     private final boolean allDead;
     private final boolean marginal;
+    private final double flowlineMolarRate;
 
     /**
      * Create a group result.
@@ -240,10 +252,11 @@ public class FlowlineWellGroup implements Serializable {
      * @param dischargePressure pressure after the topside choke in bara
      * @param converged whether the manifold pressure balance was met
      * @param allDead whether no well produces
+     * @param flowlineMolarRate combined formation and fixed injection rate in mol/s
      * @param marginal whether the point is a marginal maximum of the pressure balance
      */
     Result(Map<String, WellResult> wellResults, double manifoldPressure, double flowlineOutletPressure,
-        double dischargePressure, boolean converged, boolean allDead, boolean marginal) {
+        double dischargePressure, boolean converged, boolean allDead, boolean marginal, double flowlineMolarRate) {
       this.wellResults = Collections.unmodifiableMap(wellResults);
       this.manifoldPressure = manifoldPressure;
       this.flowlineOutletPressure = flowlineOutletPressure;
@@ -251,6 +264,34 @@ public class FlowlineWellGroup implements Serializable {
       this.converged = converged;
       this.allDead = allDead;
       this.marginal = marginal;
+      this.flowlineMolarRate = flowlineMolarRate;
+    }
+
+    /**
+     * Classify the solve independently of the legacy pressure tolerance flag.
+     *
+     * @return operating-point status
+     */
+    public Status getStatus() {
+      if (allDead) {
+        return Status.ALL_DEAD;
+      }
+      if (Double.isNaN(manifoldPressure)) {
+        return Status.NO_OPERATING_POINT;
+      }
+      if (marginal) {
+        return Status.MARGINAL;
+      }
+      return converged ? Status.CONVERGED : Status.NOT_CONVERGED;
+    }
+
+    /**
+     * Get the flowline feed including fixed lift gas.
+     *
+     * @return mol/s
+     */
+    public double getFlowlineMolarRate() {
+      return flowlineMolarRate;
     }
 
     /**
@@ -366,6 +407,9 @@ public class FlowlineWellGroup implements Serializable {
     private OperatingBranch branch = OperatingBranch.STABLE_HIGH_RATE;
     private double referenceRate = 0.0;
     private double rateHint = 0.0;
+    private double liftMol;
+    private double[] liftFractions;
+    private double injectionDepth;
 
     /**
      * Create a well.
@@ -378,8 +422,61 @@ public class FlowlineWellGroup implements Serializable {
       this.wellName = wellName;
       this.stream = stream;
       this.fluid = stream.getFluid();
-      this.inflow = new InflowPerformance(inflow.getModel(), inflow.getProductivityIndex(),
-          inflow.getReservoirPressure(), inflow.getBubblePointPressure());
+      this.inflow = inflow.copy();
+    }
+
+    /**
+     * Supply metered gas to an active well. Set tubing first. Zero rate clears injection.
+     *
+     * @param sm3PerDay ideal standard gas rate at 15 degrees Celsius and 1.01325 bara
+     * @param gas composition using a subset of the well components
+     * @param depth measured distance from the wellhead in metres
+     * @throws IllegalArgumentException for invalid rate, depth or composition
+     */
+    public void setFixedLiftGas(double sm3PerDay, SystemInterface gas, double depth) {
+      if (!Double.isFinite(sm3PerDay) || sm3PerDay < 0 || !(depth > 0 && depth <= tubing.length)) {
+        throw new IllegalArgumentException("need non-negative lift rate and measured depth within tubing");
+      }
+      if (sm3PerDay == 0) {
+        liftMol = 0;
+        return;
+      }
+      SystemInterface source = gas.clone();
+      source.init(0);
+      List<String> names = Arrays.asList(fluid.getComponentNames());
+      double[] fractions = new double[names.size()];
+      double sum = 0;
+      for (int j = 0; j < source.getNumberOfComponents(); j++) {
+        int index = names.indexOf(source.getComponent(j).getComponentName());
+        double z = source.getComponent(j).getz();
+        if (index < 0 || !(z >= 0)) {
+          throw new IllegalArgumentException("invalid lift gas fraction or missing well component");
+        }
+        fractions[index] = z;
+        sum += z;
+      }
+      if (Math.abs(sum - 1) > 1e-8) {
+        throw new IllegalArgumentException("lift gas fractions must sum to one");
+      }
+      liftFractions = fractions;
+      liftMol = sm3PerDay / 86400.0 * WellstreamRecombiner.MOL_PER_SM3_GAS;
+      injectionDepth = depth;
+      rateHint = 0;
+    }
+
+    /**
+     * Accumulate formation and injection component flows above the injection point.
+     *
+     * @param moles destination component flows in mol/s
+     * @param rate formation liquid rate in Sm3/day
+     * @return combined rate for this well in mol/s
+     */
+    private double addFlows(double[] moles, double rate) {
+      double mol = stream.molarFlowRate(rate);
+      for (int j = 0; j < moles.length; j++) {
+        moles[j] += mol * fluid.getComponent(j).getz() + (liftMol > 0 ? liftMol * liftFractions[j] : 0);
+      }
+      return mol + liftMol;
     }
 
     /**
@@ -450,6 +547,9 @@ public class FlowlineWellGroup implements Serializable {
      * @param roughness wall roughness in m
      */
     public void setTubing(double measuredLength, double trueVerticalDepth, double diameter, double roughness) {
+      if (liftMol > 0 && measuredLength < injectionDepth) {
+        throw new IllegalArgumentException("tubing must reach the lift gas injection depth");
+      }
       this.tubing = new PipeSegment(measuredLength, trueVerticalDepth, diameter, roughness);
     }
 
@@ -573,10 +673,10 @@ public class FlowlineWellGroup implements Serializable {
         throw new IllegalArgumentException("duplicate well name " + wellName);
       }
     }
-    if (!wells.isEmpty() && wells.get(0).fluid.getNumberOfComponents() != stream.getNumberOfComponents()) {
+    Well w = new Well(wellName, stream, inflow);
+    if (!wells.isEmpty() && !Arrays.equals(wells.get(0).fluid.getComponentNames(), w.fluid.getComponentNames())) {
       throw new IllegalArgumentException("all wells of a group must use the same component list");
     }
-    Well w = new Well(wellName, stream, inflow);
     wells.add(w);
     return w;
   }
@@ -650,11 +750,17 @@ public class FlowlineWellGroup implements Serializable {
     }
     double pLo = dischargePressureBara + topsideChokePressureDrop + 0.05;
     double pHi = maxReservoirPressure + 1.0;
-    if (active.isEmpty() || pHi - topsideChokePressureDrop - dischargePressureBara <= 0.05) {
-      return buildResult(active, Double.NaN, new double[active.size()], false, true, dischargePressureBara, false);
+    if (!Double.isFinite(dischargePressureBara) || dischargePressureBara <= 0) {
+      throw new IllegalArgumentException("discharge pressure must be finite and positive");
+    }
+    if (active.isEmpty() || pLo >= maxReservoirPressure) {
+      return buildResult(active, null, false);
     }
 
     Evaluation lo = evaluate(active, pLo, dischargePressureBara);
+    if (lo.molarRate == 0) {
+      return buildResult(active, lo, false);
+    }
     Evaluation best = lo;
     boolean marginal = false;
     if (lo.balance < 0.0) {
@@ -667,8 +773,15 @@ public class FlowlineWellGroup implements Serializable {
       while (hi == null) {
         p = Math.min(p + step, pHi);
         Evaluation e = evaluate(active, p, dischargePressureBara);
+        // Shut-in is not a positive pressure balance. Search up to the last flowing pressure.
+        if (e.molarRate == 0 && p - below.pressure > 0.01) {
+          pHi = p;
+          p = below.pressure;
+          step = (pHi - p) / 2;
+          continue;
+        }
         scan.add(e);
-        if (e.balance >= 0.0 || p >= pHi) {
+        if (e.balance >= 0.0 || p >= pHi || e.molarRate == 0) {
           hi = e;
         } else {
           below = e;
@@ -681,6 +794,8 @@ public class FlowlineWellGroup implements Serializable {
       if (marginalPoint != null) {
         best = marginalPoint;
         marginal = true;
+      } else if (hi.balance < 0.0 || hi.molarRate == 0) {
+        return buildResult(active, null, false);
       } else {
         int side = 0;
         for (int it = 0; it < 12 && Math.abs(best.balance) >= 0.1; it++) {
@@ -693,21 +808,20 @@ public class FlowlineWellGroup implements Serializable {
           if (e.balance < 0.0) {
             lo = e;
             if (side == -1) {
-              hi = new Evaluation(hi.pressure, hi.balance * 0.5, hi.rates, hi.outlet);
+              hi = new Evaluation(hi.pressure, hi.balance * 0.5, hi.rates, hi.outlet, hi.molarRate);
             }
             side = -1;
           } else {
             hi = e;
             if (side == 1) {
-              lo = new Evaluation(lo.pressure, lo.balance * 0.5, lo.rates, lo.outlet);
+              lo = new Evaluation(lo.pressure, lo.balance * 0.5, lo.rates, lo.outlet, lo.molarRate);
             }
             side = 1;
           }
         }
       }
     }
-    boolean converged = Math.abs(best.balance) < 1.0;
-    return buildResult(active, best.pressure, best.rates, converged, false, dischargePressureBara, marginal);
+    return buildResult(active, best, marginal);
   }
 
   /**
@@ -763,12 +877,14 @@ public class FlowlineWellGroup implements Serializable {
     final double balance;
     final double[] rates;
     final double outlet;
+    final double molarRate;
 
-    Evaluation(double pressure, double balance, double[] rates, double outlet) {
+    Evaluation(double pressure, double balance, double[] rates, double outlet, double molarRate) {
       this.pressure = pressure;
       this.balance = balance;
       this.rates = rates;
       this.outlet = outlet;
+      this.molarRate = molarRate;
     }
   }
 
@@ -782,86 +898,64 @@ public class FlowlineWellGroup implements Serializable {
    */
   private Evaluation evaluate(List<Well> active, double manifoldPressure, double discharge) {
     double[] rates = new double[active.size()];
-    List<Well> on = new ArrayList<Well>();
-    List<Double> onRates = new ArrayList<Double>();
+    double[] moles = new double[active.get(0).fluid.getNumberOfComponents()];
+    double total = 0;
     for (int i = 0; i < active.size(); i++) {
       rates[i] = solveWellRate(active.get(i), manifoldPressure);
-      if (rates[i] > MIN_PRODUCING_RATE) {
-        on.add(active.get(i));
-        onRates.add(rates[i]);
+      if (rates[i] <= MIN_PRODUCING_RATE) {
+        rates[i] = 0;
       }
+      total += active.get(i).addFlows(moles, rates[i]);
     }
-    if (on.isEmpty()) {
-      return new Evaluation(manifoldPressure, manifoldPressure - topsideChokePressureDrop - discharge, rates,
-          Double.NaN);
+    if (total == 0) {
+      return new Evaluation(manifoldPressure, Double.NEGATIVE_INFINITY, rates, Double.NaN, 0);
     }
-    double outlet = runFlowline(on, onRates, manifoldPressure);
+    SystemInterface mix = active.get(0).fluid.clone();
+    mix.setMolarComposition(moles);
+    mix.init(0);
+    double outlet = runFlowline(mix, total, manifoldPressure);
     double balance = Double.isNaN(outlet) ? -(Math.abs(manifoldPressure - 2.0) + 1.0)
         : outlet - topsideChokePressureDrop - discharge;
-    return new Evaluation(manifoldPressure, balance, rates, outlet);
+    return new Evaluation(manifoldPressure, balance, rates, outlet, total);
   }
 
   /**
    * Build the result from a solved manifold pressure.
    *
    * @param active active wells
-   * @param manifoldPressure manifold pressure in bara
-   * @param rates rate of each active well in Sm3/day
-   * @param converged whether the balance was met
-   * @param allDead whether the solve was skipped because nothing can flow
+   * @param point evaluated point or null if no operating point exists
    * @param marginal whether the point is a marginal maximum of the pressure balance
-   * @param discharge discharge pressure in bara
    * @return the result
    */
-  private Result buildResult(List<Well> active, double manifoldPressure, double[] rates, boolean converged,
-      boolean allDead, double discharge, boolean marginal) {
+  private Result buildResult(List<Well> active, Evaluation point, boolean marginal) {
     Map<String, WellResult> map = new LinkedHashMap<String, WellResult>();
     for (Well w : wells) {
       map.put(w.wellName, new WellResult(0.0, Double.NaN, Double.NaN, Double.NaN, Double.NaN));
     }
-    List<Well> on = new ArrayList<Well>();
-    List<Double> onRates = new ArrayList<Double>();
-    for (int i = 0; i < active.size() && !allDead; i++) {
-      if (rates[i] > MIN_PRODUCING_RATE) {
-        double[] p = wellSide(active.get(i), rates[i]);
-        map.put(active.get(i).wellName, new WellResult(rates[i], p[0], p[1], p[2], p[3]));
-        on.add(active.get(i));
-        onRates.add(rates[i]);
+    if (point == null || point.molarRate == 0) {
+      return new Result(map, Double.NaN, Double.NaN, Double.NaN, false, active.isEmpty() || point != null, false, 0);
+    }
+    boolean producing = false;
+    for (int i = 0; i < active.size(); i++) {
+      if (point.rates[i] > MIN_PRODUCING_RATE) {
+        producing = true;
+        double[] p = wellSide(active.get(i), point.rates[i]);
+        map.put(active.get(i).wellName, new WellResult(point.rates[i], p[0], p[1], p[2], p[3]));
       }
     }
-    double outlet = Double.NaN;
-    if (!on.isEmpty()) {
-      outlet = runFlowline(on, onRates, manifoldPressure);
-    }
-    double disc = Double.isNaN(outlet) ? Double.NaN : outlet - topsideChokePressureDrop;
-    return new Result(map, on.isEmpty() ? Double.NaN : manifoldPressure, outlet, disc, converged && !on.isEmpty(),
-        on.isEmpty(), marginal);
+    return new Result(map, point.pressure, point.outlet, point.outlet - topsideChokePressureDrop,
+        producing && Math.abs(point.balance) < 1.0, !producing, marginal, point.molarRate);
   }
 
   /**
    * Run the shared flowline for the commingled stream of the producing wells.
    *
-   * @param on producing wells
-   * @param rates their liquid rates in Sm3/day
+   * @param mix commingled fluid
+   * @param total molar rate in mol/s
    * @param inletPressure flowline inlet pressure in bara
    * @return flowline outlet pressure in bara, NaN when the march fails
    */
-  private double runFlowline(List<Well> on, List<Double> rates, double inletPressure) {
-    int n = on.get(0).fluid.getNumberOfComponents();
-    double[] moles = new double[n];
-    double total = 0.0;
-    for (int i = 0; i < on.size(); i++) {
-      Well w = on.get(i);
-      double mol = w.stream.molarFlowRate(rates.get(i));
-      SystemInterface f = w.fluid;
-      for (int j = 0; j < n; j++) {
-        moles[j] += mol * f.getComponent(j).getz();
-      }
-      total += mol;
-    }
-    SystemInterface mix = on.get(0).fluid.clone();
-    mix.setMolarComposition(moles);
-    mix.init(0);
+  private double runFlowline(SystemInterface mix, double total, double inletPressure) {
     double p = inletPressure;
     for (PipeSegment s : flowline) {
       int increments = s.length > 10000.0 ? 12 : (s.length > 300.0 ? 8 : 4);
@@ -889,7 +983,25 @@ public class FlowlineWellGroup implements Serializable {
       return out;
     }
     double mol = w.stream.molarFlowRate(rate);
-    double whp = runPipe(w.fluid, mol, w.tubingTemperature, pwf, w.tubing, w.tubingFrictionMultiplier,
+    SystemInterface fluid = w.fluid;
+    PipeSegment upper = w.tubing;
+    double inlet = pwf;
+    if (w.liftMol > 0) {
+      double fraction = w.injectionDepth / w.tubing.length;
+      if (fraction < 1) {
+        PipeSegment lower = new PipeSegment(w.tubing.length - w.injectionDepth, w.tubing.elevation * (1 - fraction),
+            w.tubing.diameter, w.tubing.roughness);
+        inlet = runPipe(fluid, mol, w.tubingTemperature, pwf, lower, w.tubingFrictionMultiplier,
+            w.tubingHoldupMultiplier, w.tubingIncrements);
+        upper = new PipeSegment(w.injectionDepth, w.tubing.elevation * fraction, w.tubing.diameter, w.tubing.roughness);
+      }
+      double[] moles = new double[fluid.getNumberOfComponents()];
+      mol = w.addFlows(moles, rate);
+      fluid = fluid.clone();
+      fluid.setMolarComposition(moles);
+      fluid.init(0);
+    }
+    double whp = runPipe(fluid, mol, w.tubingTemperature, inlet, upper, w.tubingFrictionMultiplier,
         w.tubingHoldupMultiplier, w.tubingIncrements);
     out[1] = whp;
     if (Double.isNaN(whp)) {
@@ -902,7 +1014,7 @@ public class FlowlineWellGroup implements Serializable {
         p = Double.NaN;
         break;
       }
-      p = runPipe(w.fluid, mol, w.jumperTemperature, p, s, 1.0, 1.0, 4);
+      p = runPipe(fluid, mol, w.jumperTemperature, p, s, 1.0, 1.0, 4);
     }
     out[3] = Double.isNaN(p) ? Double.NaN : p;
     return out;

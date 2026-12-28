@@ -18,9 +18,10 @@ TESTS_ROOT = Path(__file__).resolve().parents[1]
 if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 
-from support.mcp_test_client import require  # noqa: E402
+from support.mcp_test_client import require
+from test_artifact_version_contract import mcp_runner_jar
 
-JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
+JAR = str(mcp_runner_jar())
 
 
 def payload(response):
@@ -277,6 +278,53 @@ def test_fail_closed_sweep_semantics(client):
     )
 
 
+def test_unknown_stream_fields_fail_before_start(client):
+    base = {
+        "action": "startSweep",
+        "components": {"methane": 0.85, "ethane": 0.10, "propane": 0.05},
+        "from": 260,
+        "to": 340,
+        "points": 5,
+    }
+    for request, field, canonical in [
+        (
+            {**base, "pressure_bara": 60, "temperature_K": 300},
+            "pressure_bara",
+            "fixedPressure",
+        ),
+        (
+            {**base, "sweepVariabel": "pressure", "unit": "C"},
+            "sweepVariabel",
+            "sweepVariable",
+        ),
+        (
+            {
+                "action": "startMonteCarlo",
+                "components": {"methane": 1.0},
+                "iterations": 1,
+                "pressureMen": 60,
+            },
+            "pressureMen",
+            "pressureMean",
+        ),
+        (
+            {"action": "startDynamic", "processJson": {}, "timeStepp": 1},
+            "timeStepp",
+            "timeStep",
+        ),
+    ]:
+        result = assert_error(client.call_stream(request), "UNKNOWN_FIELD")
+        require(
+            field in json.dumps(result.get("errors", []))
+            and canonical in json.dumps(result.get("errors", []))
+            and "Allowed fields:" in json.dumps(result.get("errors", []))
+            and "operationId" not in result
+            and result.get("qualityGate", {}).get("verdict") == "failed",
+            "unknown streaming field did not fail closed",
+            result,
+        )
+
+
 def test_fail_closed_dynamic_timing(client):
     assert_error(client.call_stream({"action": "startDynamic"}), "MISSING_PROCESS")
     assert_error(
@@ -323,6 +371,15 @@ def test_canonical_sweep_lifecycle(client):
     require(
         started.get("operationStatus") == "started" and started.get("totalPoints") == 2,
         "bounded sweep did not start",
+        started,
+    )
+    require(
+        started.get("sweepVariable") == "temperature"
+        and started.get("sweepUnit") == "C"
+        and started.get("from") == 20.0
+        and started.get("to") == 21.0
+        and started.get("fixedPressure_bara") == 10.0,
+        "started sweep basis was not visible",
         started,
     )
     operation_id = started.get("operationId")
@@ -397,9 +454,9 @@ def test_inventory_promoted(client):
     limitations = inventory.get("knownLimitations", {})
     record = limitations.get("coverageRecords", {}).get("streamSimulation", {})
     require(
-        inventory.get("inventoryVersion") == "1.50"
-        and limitations.get("contractTestedToolCount") == 50
-        and limitations.get("confirmedGapToolCount") == 4
+        inventory.get("inventoryVersion") == "1.53"
+        and limitations.get("contractTestedToolCount") == 54
+        and limitations.get("confirmedGapToolCount") == 0
         and limitations.get("contractPromotionCandidateCount") == 0,
         "streaming promotion accounting drifted",
         inventory,
@@ -417,9 +474,9 @@ def test_inventory_promoted(client):
     )
     require(
         record.get("contractEvidenceCount") == 7
-        and "src/test/java/neqsim/mcp/runners/StreamingRunnerTest.java"
+        and "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/StreamingRunnerTest.java"
         in record.get("contractEvidenceSources", [])
-        and "src/test/java/neqsim/mcp/runners/McpPrincipalScopingTest.java"
+        and "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/McpPrincipalScopingTest.java"
         in record.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/tests/protocol/test_streaming_protocol.py"
         in record.get("contractEvidenceSources", [])
@@ -437,6 +494,7 @@ def main():
         ("list reports limits", test_list_reports_limits),
         ("fail-closed actions and work sizes", test_fail_closed_actions_and_work_sizes),
         ("fail-closed sweep semantics", test_fail_closed_sweep_semantics),
+        ("unknown start fields fail closed", test_unknown_stream_fields_fail_before_start),
         ("fail-closed dynamic timing", test_fail_closed_dynamic_timing),
         ("canonical sweep lifecycle", test_canonical_sweep_lifecycle),
         ("unknown cancel is non-disclosing", test_unknown_cancel_is_non_disclosing),
@@ -455,6 +513,7 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except Exception as error:
+    # Keep a concise failure message at this command-line test boundary.
+    except Exception as error:  # noqa: BLE001
         print("FAIL:", error, file=sys.stderr)
         sys.exit(1)

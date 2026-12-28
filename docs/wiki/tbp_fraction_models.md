@@ -117,7 +117,15 @@ $$T_c = \frac{5}{9} \times 554.4 \times \exp(-1.3478 \times 10^{-4} \cdot M - 0.
 $$P_c = 0.068947 \times 4.5203 \times 10^{4} \times \exp(-1.8078 \times 10^{-3} \cdot M - 0.3084 \cdot SG) \times M^{-0.8063} \times SG^{1.6015}$$
 
 **Boiling Point (K):**
+For $M \le 300$ g/mol (Riazi and Daubert, 1987):
+
+$$T_b = 3.76587 \exp(3.7741 \times 10^{-3} M + 2.98404\,SG - 4.25288 \times 10^{-3} M\,SG)\, M^{0.40167}\, SG^{-1.58262}$$
+
+For heavier fractions:
+
 $$T_b = 97.58 \times M^{0.3323} \times SG^{0.04609}$$
+
+The `Cavett` model uses the same boiling point.
 
 #### Applicability Range
 - Molecular weight: 70-300 g/mol

@@ -1,6 +1,6 @@
 ---
 name: gas-quality
-last_verified: "2026-12-14"
+last_verified: "2026-12-19"
 description: Calculates gas properties per industry standards — ISO 18453 (GERG-water water dew point), ISO 6976 (calorific value, Wobbe index, density), ISO 6578 (LNG custody transfer), AGA 3/7 (flow measurement), GPA 2145/2172 (physical constants), and European gas quality standards (EN 16723, EN 16726). Handles fiscal metering, sales gas specs, and quality compliance checking.
 required_skills:
 - neqsim-api-patterns
@@ -105,6 +105,13 @@ double gcv = iso6976.getValue("SuperiorCalorificValue");
 double wobbe = iso6976.getValue("SuperiorWobbeIndex");
 double relDensity = iso6976.getValue("RelativeDensity");
 ```
+
+For MCP ISO 6976 check `edition`, `energyUnit` and both reference temperatures
+before comparing results. Do not read a mass or normal-volume result as `Sm3`.
+Report the components in `componentsNotDefinedByStandard` as estimated. The heating
+value is too low when `componentsWithoutHeatingValue` is not empty. NeqSim 3.32.0 and
+older skip every component after one that is not in the table (CO, COS, SO2, MEG,
+nC11): there, list such components last and check the molar mass.
 
 Use the [ISO 6976 unit guide](../../docs/standards/iso6976_calorific_values.md#stream-convenience-method-summary)
 to label each result. Record both temperatures and the basis. Relative density is dimensionless.
@@ -225,7 +232,7 @@ double z = iso12213.getValue("CompressionFactor");
 ```
 
 ## Shared Skills
-- Java 8 rules: See `neqsim-java8-rules` skill for forbidden features
+- Java rules: See `neqsim-java-rules` skill for module-specific targets
 - API patterns: See `neqsim-api-patterns` skill for fluid creation
 - CCS/hydrogen: See `neqsim-ccs-hydrogen` skill for H2 blending analysis
 - Standards: See `neqsim-standards-lookup` skill for standards database
@@ -238,7 +245,7 @@ Do NOT assume API patterns — check constructors, method names, and parameter t
 `neqsim.standards.salescontract` — for gas sales agreement compliance.
 
 ## Shared Skills
-- Java 8 rules: See `neqsim-java8-rules` skill
+- Java rules: See `neqsim-java-rules` skill
 - API patterns: See `neqsim-api-patterns` skill for fluid/equipment usage
 
 ## Code Verification for Documentation

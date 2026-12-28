@@ -23,16 +23,30 @@ import neqsim.util.unit.TemperatureUnit;
  *
  * <p>
  * The analysis treats each connected gas volume as a compartment of fixed volume at a known pressure and temperature.
- * The molar inventory of every compartment is summed (conserved), a settle-out temperature is taken (mole-weighted
- * average by default, or user supplied), and the common settle-out pressure that fills the combined volume with the
- * total inventory is computed. With an optional {@link SystemInterface} gas the compressibility factor {@code Z} is
- * evaluated at each state and iterated at the settle-out condition; without it an ideal-gas basis is used.
+ * The molar inventory of every compartment is summed (conserved), and the common state that fills the combined volume
+ * with the total inventory is computed. The settle-out temperature comes from one of these, in this order:
+ * </p>
+ * <ol>
+ * <li>The value given with {@link #setSettleOutTemperature(double, String)}.</li>
+ * <li>With a gas from {@link #setGas(SystemInterface)}: the energy balance. The gas has the same internal energy before
+ * and after, without heat from the steel. The high-pressure gas expands and becomes colder, which an average of the
+ * temperatures does not show.</li>
+ * <li>Without a gas: the mole-weighted average of the start temperatures. This is the energy balance of an ideal gas
+ * with constant heat capacity.</li>
+ * </ol>
+ *
+ * <p>
+ * The energy balance gives the lowest temperature and pressure of the mixed gas. The steel and the surroundings then
+ * heat the gas, and the pressure rises. The rating is therefore compared with a second, higher pressure: the same
+ * amount of gas at the mole-weighted average of the start temperatures, or at the temperature from
+ * {@link #setWarmUpTemperature(double, String)} when that is higher.
  * </p>
  *
  * <p>
- * This is a screening calculation. It assumes rigid, fully connected gas volumes, no liquid hold-up, and equilibrium at
- * a single settle-out temperature. It does not model the equalisation transient, heat exchange with the surroundings,
- * or check-valve leak paths.
+ * This is a screening calculation. It assumes rigid, fully connected gas volumes with the same composition, no liquid
+ * hold-up at the start, and equilibrium at a single settle-out temperature. It does not model the equalisation
+ * transient, heat exchange with the surroundings, or check-valve leak paths. Gas can locally be colder than the
+ * settle-out temperature.
  * </p>
  *
  * <p>
@@ -53,10 +67,17 @@ public class SettleOutPressureAnalyzer implements Serializable {
 
   /** Universal gas constant in J/(mol·K). */
   private static final double R_GAS = 8.314462618;
+  /** NeqSim volume units in one cubic metre. */
+  private static final double VOLUME_UNITS_PER_M3 = 1.0e5;
+  /** Largest accepted change in pressure between two iterations in bar. */
+  private static final double PRESSURE_TOLERANCE_BAR = 1.0e-4;
+  /** Largest number of pressure iterations at a given temperature. */
+  private static final int MAX_PRESSURE_ITERATIONS = 100;
 
   private final List<Compartment> compartments = new ArrayList<Compartment>();
   private SystemInterface gas;
   private double settleOutTemperatureK = Double.NaN;
+  private double warmUpTemperatureK = Double.NaN;
   private double protectedRatingBara = 0.0;
   private boolean ratingProvided = false;
 
@@ -78,10 +99,11 @@ public class SettleOutPressureAnalyzer implements Serializable {
     double volumeM3 = toCubicMetre(volume, volumeUnit);
     double pressureBara = new PressureUnit(pressure, pressureUnit).getValue("bara");
     double temperatureK = new TemperatureUnit(temperature, temperatureUnit).getValue("K");
-    if (volumeM3 <= 0.0) {
+    if (!Double.isFinite(volumeM3) || volumeM3 <= 0.0) {
       throw new IllegalArgumentException("compartment volume must be positive");
     }
-    if (pressureBara <= 0.0 || temperatureK <= 0.0) {
+    if (!Double.isFinite(pressureBara) || !Double.isFinite(temperatureK) || pressureBara <= 0.0
+        || temperatureK <= 0.0) {
       throw new IllegalArgumentException("compartment pressure and temperature must be positive absolute values");
     }
     compartments.add(new Compartment(name, volumeM3, pressureBara, temperatureK));
@@ -89,8 +111,8 @@ public class SettleOutPressureAnalyzer implements Serializable {
   }
 
   /**
-   * Sets an optional real-gas {@link SystemInterface} used to evaluate the compressibility factor {@code Z} at each
-   * compartment state and at the settle-out condition. When not supplied an ideal-gas basis is used.
+   * Sets an optional real-gas {@link SystemInterface} used for the amount of gas in each compartment and for the energy
+   * balance that gives the settle-out condition. When not supplied an ideal-gas basis is used.
    *
    * @param gas a NeqSim fluid with components and a mixing rule already configured; may be null for ideal gas
    * @return this analyzer for chaining
@@ -101,7 +123,8 @@ public class SettleOutPressureAnalyzer implements Serializable {
   }
 
   /**
-   * Sets the settle-out temperature. When not supplied a mole-weighted average of the compartment temperatures is used.
+   * Sets the settle-out temperature. When not supplied, the energy balance gives the temperature if there is a gas from
+   * {@link #setGas(SystemInterface)}. Without a gas, the mole-weighted average of the compartment temperatures is used.
    *
    * @param temperature temperature value in the supplied unit
    * @param temperatureUnit temperature unit supported by {@link TemperatureUnit}, for example K or C
@@ -109,10 +132,30 @@ public class SettleOutPressureAnalyzer implements Serializable {
    * @throws IllegalArgumentException if the temperature is non-physical
    */
   public SettleOutPressureAnalyzer setSettleOutTemperature(double temperature, String temperatureUnit) {
-    this.settleOutTemperatureK = new TemperatureUnit(temperature, temperatureUnit).getValue("K");
-    if (settleOutTemperatureK <= 0.0) {
+    double temperatureK = new TemperatureUnit(temperature, temperatureUnit).getValue("K");
+    if (!Double.isFinite(temperatureK) || temperatureK <= 0.0) {
       throw new IllegalArgumentException("settle-out temperature must be a positive absolute value");
     }
+    this.settleOutTemperatureK = temperatureK;
+    return this;
+  }
+
+  /**
+   * Sets a temperature that the gas can reach after the trip, when the steel and the surroundings have heated it. The
+   * rating is compared with the pressure at this temperature. A value below the temperature that is used without this
+   * call has no effect, so the check never becomes less strict.
+   *
+   * @param temperature temperature value in the supplied unit
+   * @param temperatureUnit temperature unit supported by {@link TemperatureUnit}, for example K or C
+   * @return this analyzer for chaining
+   * @throws IllegalArgumentException if the temperature is not a positive absolute value
+   */
+  public SettleOutPressureAnalyzer setWarmUpTemperature(double temperature, String temperatureUnit) {
+    double temperatureK = new TemperatureUnit(temperature, temperatureUnit).getValue("K");
+    if (!Double.isFinite(temperatureK) || temperatureK <= 0.0) {
+      throw new IllegalArgumentException("warm-up temperature must be a positive absolute value");
+    }
+    this.warmUpTemperatureK = temperatureK;
     return this;
   }
 
@@ -123,11 +166,11 @@ public class SettleOutPressureAnalyzer implements Serializable {
    * @param pressure protected-system rating value in the supplied unit; must be positive
    * @param pressureUnit pressure unit supported by {@link PressureUnit}
    * @return this analyzer for chaining
-   * @throws IllegalArgumentException if the pressure is non-positive
+   * @throws IllegalArgumentException if the pressure is not finite and positive
    */
   public SettleOutPressureAnalyzer setProtectedPressureRating(double pressure, String pressureUnit) {
     double bara = new PressureUnit(pressure, pressureUnit).getValue("bara");
-    if (bara <= 0.0) {
+    if (!Double.isFinite(bara) || bara <= 0.0) {
       throw new IllegalArgumentException("protected-system pressure rating must be positive");
     }
     this.protectedRatingBara = bara;
@@ -139,7 +182,7 @@ public class SettleOutPressureAnalyzer implements Serializable {
    * Runs the settle-out balance and evaluates the screening verdict.
    *
    * @return the settle-out pressure result
-   * @throws IllegalStateException if fewer than two compartments were supplied
+   * @throws IllegalStateException if fewer than two compartments were supplied or no valid pressure was found
    */
   public SettleOutPressureResult analyze() {
     if (compartments.size() < 2) {
@@ -158,20 +201,37 @@ public class SettleOutPressureAnalyzer implements Serializable {
       totalVolumeM3 += c.volumeM3;
     }
 
-    double settleT = !Double.isNaN(settleOutTemperatureK) ? settleOutTemperatureK
-        : (totalMoles > 0.0 ? moleWeightedT / totalMoles : Double.NaN);
+    double averageT = moleWeightedT / totalMoles;
+    CommonState settled;
+    SettleOutTemperatureBasis basis;
+    double warmT;
+    if (!Double.isNaN(settleOutTemperatureK)) {
+      settled = stateAtTemperature(settleOutTemperatureK, totalMoles, totalVolumeM3, warnings);
+      basis = SettleOutTemperatureBasis.SPECIFIED;
+      warmT = settleOutTemperatureK;
+    } else {
+      settled = energyBalance(averageT, totalMoles, totalVolumeM3, warnings);
+      basis = settled != null ? SettleOutTemperatureBasis.ENERGY_BALANCE
+          : SettleOutTemperatureBasis.MOLE_WEIGHTED_AVERAGE;
+      if (settled == null) {
+        settled = stateAtTemperature(averageT, totalMoles, totalVolumeM3, warnings);
+      }
+      warmT = averageT;
+    }
+    if (settled.numberOfPhases > 1) {
+      warnings.add("There is liquid at the settle-out condition (" + settled.numberOfPhases
+          + " phases). Check where it collects, and that the compressor is drained before restart.");
+    }
 
-    // Iterate the settle-out pressure with a real-gas Z at the settle-out condition.
-    double zSettle = 1.0;
-    double settleOutPressureBara = ideal(totalMoles, zSettle, settleT, totalVolumeM3);
-    for (int iter = 0; iter < 10; iter++) {
-      double zNew = compressibility(settleOutPressureBara, settleT, warnings);
-      double pNew = ideal(totalMoles, zNew, settleT, totalVolumeM3);
-      boolean converged = Math.abs(pNew - settleOutPressureBara) < 1.0e-4;
-      zSettle = zNew;
-      settleOutPressureBara = pNew;
-      if (converged) {
-        break;
+    // At a fixed volume, warmer gas has a higher pressure. The rating check must use the warmest condition.
+    if (warmUpTemperatureK > warmT) {
+      warmT = warmUpTemperatureK;
+    }
+    CommonState warm = settled;
+    if (warmT > settled.temperatureK) {
+      CommonState heated = stateAtTemperature(warmT, totalMoles, totalVolumeM3, warnings);
+      if (heated.pressureBara > settled.pressureBara) {
+        warm = heated;
       }
     }
 
@@ -187,8 +247,8 @@ public class SettleOutPressureAnalyzer implements Serializable {
           + "whether settle-out over-pressures the low-pressure system.");
     }
 
-    double marginToRatingBar = ratingProvided ? protectedRatingBara - settleOutPressureBara : Double.NaN;
-    boolean exceedsRating = ratingProvided && settleOutPressureBara > protectedRatingBara;
+    double marginToRatingBar = ratingProvided ? protectedRatingBara - warm.pressureBara : Double.NaN;
+    boolean exceedsRating = ratingProvided && warm.pressureBara > protectedRatingBara;
     SettleOutVerdict verdict;
     if (!ratingProvided) {
       verdict = SettleOutVerdict.NO_RATING;
@@ -209,9 +269,118 @@ public class SettleOutPressureAnalyzer implements Serializable {
           c.zFactor, c.moles));
     }
 
-    return new SettleOutPressureResult(settleOutPressureBara, settleT, zSettle, totalMoles, totalVolumeM3,
-        maxCompartmentPressure, minCompartmentPressure, protectedRatingBara, ratingProvided, marginToRatingBar,
-        exceedsRating, verdict, breakdown, warnings);
+    return new SettleOutPressureResult(settled.pressureBara, settled.temperatureK, settled.zFactor, totalMoles,
+        totalVolumeM3, maxCompartmentPressure, minCompartmentPressure, protectedRatingBara, ratingProvided,
+        marginToRatingBar, exceedsRating, verdict, breakdown, warnings, warm.pressureBara, warm.temperatureK, basis,
+        settled.numberOfPhases);
+  }
+
+  /**
+   * Finds the common state with the same amount of gas, the same volume and the same internal energy as the
+   * compartments had before they were connected.
+   *
+   * <p>
+   * The volume and the internal energy of the mixed gas are known, so a flash at constant volume and internal energy
+   * gives its temperature and pressure directly, also when liquid is formed.
+   * </p>
+   *
+   * @param guessTemperatureK start temperature for the flash in K
+   * @param totalMoles total moles in mol
+   * @param totalVolumeM3 total volume in m3
+   * @param warnings gets a message when the energy balance can not be solved
+   * @return the common state, or null when there is no gas or the energy balance can not be solved
+   */
+  private CommonState energyBalance(double guessTemperatureK, double totalMoles, double totalVolumeM3,
+      List<String> warnings) {
+    if (gas == null) {
+      return null;
+    }
+    try {
+      double totalEnergyJ = 0.0;
+      for (Compartment c : compartments) {
+        SystemInterface state = flash(c.pressureBara, c.temperatureK);
+        state.init(2);
+        totalEnergyJ += c.moles * state.getInternalEnergy() / state.getTotalNumberOfMoles();
+      }
+
+      SystemInterface mixed = flash(ideal(totalMoles, 1.0, guessTemperatureK, totalVolumeM3), guessTemperatureK);
+      double scale = mixed.getTotalNumberOfMoles() / totalMoles;
+      double volume = totalVolumeM3 * scale;
+      double energy = totalEnergyJ * scale;
+      new ThermodynamicOperations(mixed).VUflash(volume, energy, "m3", "J");
+      mixed.init(2);
+      checkClosure(mixed, volume, energy);
+      double z = mixed.getPressure() * 1.0e5 * totalVolumeM3 / (totalMoles * R_GAS * mixed.getTemperature());
+      return new CommonState(mixed.getPressure(), mixed.getTemperature(), z, mixed.getNumberOfPhases());
+    } catch (RuntimeException ex) {
+      warnings.add("The settle-out energy balance could not be solved (" + ex.getMessage()
+          + "). The average of the start temperatures is used. It can be tens of degrees too high when the pressure "
+          + "ratio is large, so do not use it as lowest temperature.");
+      logger.warn("Settle-out energy balance failed", ex);
+      return null;
+    }
+  }
+
+  /**
+   * Checks that a flash at constant volume and internal energy returned the asked state.
+   *
+   * @param state fluid after the flash
+   * @param volumeM3 asked volume in m3
+   * @param energyJ asked internal energy in J
+   * @throws IllegalStateException if the volume or the energy is not the asked one
+   */
+  private static void checkClosure(SystemInterface state, double volumeM3, double energyJ) {
+    double volumeError = Math.abs(state.getVolume() / VOLUME_UNITS_PER_M3 / volumeM3 - 1.0);
+    // An error of 1 J/mol is less than 0.05 K for a gas.
+    double energyErrorPerMole = Math.abs(state.getInternalEnergy() - energyJ) / state.getTotalNumberOfMoles();
+    if (!(volumeError < 1.0e-4) || !(energyErrorPerMole < 1.0)) {
+      throw new IllegalStateException(
+          "volume is off by the fraction " + volumeError + " and energy by " + energyErrorPerMole + " J/mol");
+    }
+  }
+
+  /**
+   * Finds the pressure of the total amount of gas in the total volume at a known temperature.
+   *
+   * @param temperatureK temperature in K
+   * @param totalMoles total moles in mol
+   * @param totalVolumeM3 total volume in m3
+   * @param warnings gets a message when the compressibility factor is not available
+   * @return the common state
+   * @throws IllegalStateException if the pressure does not converge
+   */
+  private CommonState stateAtTemperature(double temperatureK, double totalMoles, double totalVolumeM3,
+      List<String> warnings) {
+    double z = 1.0;
+    double pressureBara = ideal(totalMoles, z, temperatureK, totalVolumeM3);
+    boolean converged = false;
+    for (int iteration = 0; iteration < MAX_PRESSURE_ITERATIONS && !converged; iteration++) {
+      z = compressibility(pressureBara, temperatureK, warnings);
+      double newPressureBara = ideal(totalMoles, z, temperatureK, totalVolumeM3);
+      converged = Math.abs(newPressureBara - pressureBara) < PRESSURE_TOLERANCE_BAR;
+      pressureBara = newPressureBara;
+    }
+    if (!converged) {
+      throw new IllegalStateException(
+          String.format("The settle-out pressure at %.1f K did not converge.", temperatureK));
+    }
+    int numberOfPhases = gas == null ? 1 : flash(pressureBara, temperatureK).getNumberOfPhases();
+    return new CommonState(pressureBara, temperatureK, z, numberOfPhases);
+  }
+
+  /**
+   * Flashes a copy of the gas.
+   *
+   * @param pressureBara pressure in bara
+   * @param temperatureK temperature in K
+   * @return a new fluid at equilibrium
+   */
+  private SystemInterface flash(double pressureBara, double temperatureK) {
+    SystemInterface state = gas.clone();
+    state.setPressure(pressureBara, "bara");
+    state.setTemperature(temperatureK);
+    new ThermodynamicOperations(state).TPflash();
+    return state;
   }
 
   /**
@@ -241,13 +410,11 @@ public class SettleOutPressureAnalyzer implements Serializable {
       return 1.0;
     }
     try {
-      SystemInterface state = gas.clone();
-      state.setPressure(pressureBara, "bara");
-      state.setTemperature(temperatureK);
-      new ThermodynamicOperations(state).TPflash();
-      state.initProperties();
+      SystemInterface state = flash(pressureBara, temperatureK);
+      state.init(1);
       double z = state.getZ();
-      if (z <= 0.0 || Double.isNaN(z)) {
+      if (z <= 0.0 || !Double.isFinite(z)) {
+        warnings.add("Z is not valid at " + String.format("%.2f", pressureBara) + " bara; ideal gas assumed.");
         return 1.0;
       }
       return z;
@@ -287,10 +454,52 @@ public class SettleOutPressureAnalyzer implements Serializable {
   public enum SettleOutVerdict {
     /** No protected-system rating supplied; verdict not determined. */
     NO_RATING,
-    /** Settle-out pressure stays at or below the protected-system rating. */
+    /** Settle-out pressure stays at or below the protected-system rating, also after warming. */
     WITHIN_RATING,
-    /** Settle-out pressure exceeds the protected-system rating. */
+    /** Settle-out pressure exceeds the protected-system rating, right after the trip or after warming. */
     EXCEEDS_RATING
+  }
+
+  /**
+   * Where the settle-out temperature comes from.
+   */
+  public enum SettleOutTemperatureBasis {
+    /** Same internal energy before and after, without heat from the steel. */
+    ENERGY_BALANCE,
+    /** Mole-weighted average of the start temperatures. Used without a gas, or when the energy balance fails. */
+    MOLE_WEIGHTED_AVERAGE,
+    /** Given by the user. */
+    SPECIFIED
+  }
+
+  /**
+   * Common state of the connected volumes.
+   */
+  private static final class CommonState {
+    private final double pressureBara;
+    private final double temperatureK;
+    private final double zFactor;
+    private final int numberOfPhases;
+
+    /**
+     * Creates a state.
+     *
+     * @param pressureBara pressure in bara
+     * @param temperatureK temperature in K
+     * @param zFactor compressibility factor
+     * @param numberOfPhases number of phases
+     */
+    private CommonState(double pressureBara, double temperatureK, double zFactor, int numberOfPhases) {
+      if (!Double.isFinite(pressureBara) || pressureBara <= 0.0 || !Double.isFinite(temperatureK) || temperatureK <= 0.0
+          || !Double.isFinite(zFactor) || zFactor <= 0.0) {
+        throw new IllegalStateException(
+            "Settle-out pressure, temperature and compressibility must be finite and positive");
+      }
+      this.pressureBara = pressureBara;
+      this.temperatureK = temperatureK;
+      this.zFactor = zFactor;
+      this.numberOfPhases = numberOfPhases;
+    }
   }
 
   /**

@@ -99,6 +99,9 @@ public class SteamNetwork implements Serializable {
     /** Steam let down from this header to the level below [kg/h]. */
     public double letdownToBelowKgh = 0.0;
 
+    /** Local steam that neither this header nor the ones below can use [kg/h]. */
+    public double surplusKgh = 0.0;
+
     /**
      * Creates a steam header.
      *
@@ -204,6 +207,7 @@ public class SteamNetwork implements Serializable {
       h.letdownToBelowKgh = needFromBelowReturn;
       double required = h.demandKgh + h.letdownToBelowKgh - h.localGenerationKgh;
       h.inflowFromAboveKgh = Math.max(0.0, required);
+      h.surplusKgh = Math.max(0.0, -required);
       needFromBelowReturn = h.inflowFromAboveKgh;
     }
 
@@ -212,6 +216,7 @@ public class SteamNetwork implements Serializable {
     // Size the make-up boiler from the generation expressed as a thermal duty.
     double boilerDutyKW = boilerGenerationKgh * steamEnthalpyRiseKJperKg / 3600.0;
     boiler.setSteamEnthalpyRiseKJperKg(steamEnthalpyRiseKJperKg);
+    boiler.clearSteamDuties();
     boiler.addSteamDuty("Steam Network make-up", boilerDutyKW);
     boiler.calculate();
 
@@ -253,6 +258,7 @@ public class SteamNetwork implements Serializable {
       level.put("localGeneration_kg_per_h", h.localGenerationKgh);
       level.put("inflowFromAbove_kg_per_h", h.inflowFromAboveKgh);
       level.put("letdownToBelow_kg_per_h", h.letdownToBelowKgh);
+      level.put("surplus_kg_per_h", h.surplusKgh);
       levels.add(level);
     }
     root.put("headers", levels);

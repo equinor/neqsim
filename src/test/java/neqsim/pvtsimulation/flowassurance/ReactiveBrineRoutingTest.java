@@ -45,7 +45,7 @@ class ReactiveBrineRoutingTest {
     eq.setActivityModel(MultiMineralScaleEquilibrium.ActivityModel.PITZER_BINARY).solve();
     assertThrows(IllegalStateException.class, eq::getReactiveBrineResult);
     assertFalse(eq.toJson().contains("finalAqueousSpecies_molKgWater"));
-    assertTrue(eq.toJson().contains("LEGACY_FROZEN_ION_PAIRS"));
+    assertTrue(eq.toJson().contains("associationApplicability"));
   }
 
   /** The fixed-activity route requires explicit pH and an initially dissolved analytical inventory. */

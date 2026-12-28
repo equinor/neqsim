@@ -90,6 +90,41 @@ public class ComponentGEUnifac extends ComponentGEUniquac {
   }
 
   /**
+   * Copies the component with its own UNIFAC groups.
+   *
+   * <p>
+   * The groups hold results that are written in every calculation. If two fluids shared them, a calculation in one
+   * fluid would change the activity coefficients of the other.
+   * </p>
+   *
+   * @return independent copy of the component
+   */
+  @Override
+  public ComponentGEUnifac clone() {
+    ComponentGEUnifac copy = (ComponentGEUnifac) super.clone();
+    ArrayList<UNIFACgroup> copiedGroups = new ArrayList<UNIFACgroup>(unifacGroups.size());
+    for (UNIFACgroup group : unifacGroups) {
+      copiedGroups.add(group.clone());
+    }
+    copy.unifacGroups = copiedGroups;
+    copy.unifacGroupsArray = copiedGroups.toArray(new UNIFACgroup[0]);
+    copy.dlngammadn = copyVector(dlngammadn);
+    copy.lnGammakComp = copyVector(lnGammakComp);
+    copy.lnGammakMix = copyVector(lnGammakMix);
+    return copy;
+  }
+
+  /**
+   * Copies a vector that may not have been calculated yet.
+   *
+   * @param values vector to copy, or null
+   * @return independent copy, or null
+   */
+  static double[] copyVector(double[] values) {
+    return values == null ? null : values.clone();
+  }
+
+  /**
    * Reinitialize UNIFAC groups for pseudo-components (_PC) based on current molar mass. Call this after setting the
    * correct molar mass on a pseudo-component that was created with a "default" database fallback.
    */

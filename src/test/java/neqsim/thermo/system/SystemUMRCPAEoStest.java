@@ -3,7 +3,6 @@ package neqsim.thermo.system;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -61,16 +60,6 @@ class SystemUMRCPAEoStest extends neqsim.NeqSimTest {
     double molvol = testSystem.getMolarVolume();
 
     assertEquals(247.09909107115, molvol, 1e-2);
-  }
-
-  /**
-   * testTPflash.
-   */
-  @Disabled
-  @Test
-  @DisplayName("test a TPflash of the fluid (should return two phases)")
-  public void testTPflash() {
-    assertEquals(2, testSystem.getNumberOfPhases());
   }
 
   /**

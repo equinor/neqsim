@@ -18,8 +18,9 @@ if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 
 from support.mcp_test_client import require
+from test_artifact_version_contract import mcp_runner_jar
 
-JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
+JAR = str(mcp_runner_jar())
 
 
 class McpClient:
@@ -308,15 +309,15 @@ def test_phase0_contract_is_promoted(client):
         isinstance(inventory, dict), "capabilities omitted Phase 0 inventory", result
     )
     require(
-        inventory.get("inventoryVersion") == "1.50",
+        inventory.get("inventoryVersion") == "1.53",
         "inventory version drifted",
         inventory,
     )
     limitations = inventory.get("knownLimitations", {})
     record = limitations.get("coverageRecords", {}).get("validateInput", {})
     require(
-        limitations.get("contractTestedToolCount") == 50
-        and limitations.get("confirmedGapToolCount") == 4
+        limitations.get("contractTestedToolCount") == 54
+        and limitations.get("confirmedGapToolCount") == 0
         and limitations.get("contractPromotionCandidateCount") == 0
         and record.get("coverageStatus") == "CONTRACT_TESTED"
         and record.get("benchmarkApplicability")

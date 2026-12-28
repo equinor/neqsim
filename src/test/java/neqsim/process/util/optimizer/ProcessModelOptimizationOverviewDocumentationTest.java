@@ -263,11 +263,7 @@ public class ProcessModelOptimizationOverviewDocumentationTest extends NeqSimTes
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(diagnostics, null, StandardCharsets.UTF_8)) {
       List<String> options = new ArrayList<>(Arrays.asList("-classpath", System.getProperty("java.class.path"), "-d",
           output.toString(), "-encoding", "UTF-8", "-proc:none"));
-      if ("1.8".equals(System.getProperty("java.specification.version"))) {
-        options.addAll(Arrays.asList("-source", "8", "-target", "8"));
-      } else {
-        options.addAll(Arrays.asList("--release", "8"));
-      }
+      options.addAll(Arrays.asList("--release", "17"));
       assertTrue(
           compiler.getTask(null, manager, diagnostics, options, null,
               manager.getJavaFileObjectsFromFiles(Arrays.asList(file.toFile()))).call(),

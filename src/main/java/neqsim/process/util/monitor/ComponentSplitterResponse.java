@@ -2,6 +2,7 @@ package neqsim.process.util.monitor;
 
 import java.util.HashMap;
 import neqsim.process.equipment.splitter.ComponentSplitter;
+import neqsim.thermo.util.readwrite.Value;
 
 /**
  * ComponentSplitterResponse class provides basic reporting for a component splitter unit.

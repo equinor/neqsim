@@ -1,6 +1,6 @@
 ---
 title: NeqSim Agent Reference
-description: "Full reference for AI coding agents working on NeqSim: task-solving workflow, results.json schema, Automation API and closed-loop optimization patterns, process and mechanical-design code patterns, key paths, skills table, Java 8, JavaDoc HTML5, logging, Spotless, Jekyll front matter, KaTeX and documentation-link rules."
+description: "Full reference for AI coding agents working on NeqSim: task-solving workflow, results.json schema, Automation API and closed-loop optimization patterns, process and mechanical-design code patterns, key paths, skills table, Java 17 and Java 21 targets, JavaDoc HTML5, logging, Spotless, Jekyll front matter, KaTeX and documentation-link rules."
 ---
 
 The repository's `AGENTS.md` holds the shared rules coding agents need on every turn.
@@ -37,13 +37,11 @@ user needs access to the `equinor` GitHub organization (SSO authorised), then
 this and continue with the offline hand-off; never present FluidMagic results that
 were not computed.
 
-### Critical Constraint: Java 8
+### Java Runtime Targets
 
-**All code MUST compile with Java 8.** Never use:
-- `var`, `List.of()`, `Map.of()`, `Set.of()`, `String.repeat()`,
-  `str.isBlank()`, `str.strip()`, text blocks (`"""`), records, pattern
-  matching `instanceof`, `Optional.isEmpty()`.
-- Use explicit types, `Arrays.asList()`, `StringUtils.repeat()`, `str.trim().isEmpty()`.
+Build with JDK 21 or newer. Core sources and tests compile with `--release 17`;
+MCP server sources use Java 21. The published core artifact requires Java 17 or
+newer at runtime.
 
 ### Critical Constraint: Logging
 
@@ -73,30 +71,25 @@ hooks being installed:
 - NEVER bypass the gate with `git commit --no-verify`.
 - Run `spotless:apply`, then `git add` the reformatted files, then commit.
 
-### MCP-First Calculation Policy (when an MCP server is available)
+### Calculation routing (when an MCP server is available)
 
 For any single NeqSim calculation (flash, PVT, process, standards, sizing, flow
-assurance, ...), check first whether a curated `mcp_neqsim_*` tool covers it
+assurance, ...), prefer a suitable curated `mcp_neqsim_*` tool when it covers it
 (`runFlash`, `runProcess`, `runPVT`, `getPhaseEnvelope`, `sizeEquipment`,
-`calculateStandard`, `runFlowAssurance`, `runBatch`, ...) and use it directly —
-confirm field names with `getSchema`/`validateInput` first. If no curated tool
-matches, try the generic `runCapability` route (`search` -> `inspectApi` ->
-invoke) before writing code. Only fall back to the Python API (`import
-neqsim`) or Java in a checkout when MCP genuinely cannot do the job
-(`runCapability` reports `inspect-only`, or the task needs loops, plotting,
-state, notebooks, or reports), or when the task lives inside `/solve-task`
-(task folders, validators, report generation are Python-only). If NeqSim
-itself lacks the capability, implement it in Java with tests rather than
-working around the gap in Python. See the `neqsim-api-patterns` skill §
+`calculateStandard`, `runFlowAssurance`, `runBatch`, ...); confirm field names
+with `getSchema`/`validateInput` first. The generic `runCapability` route
+(`search` -> `inspectApi` -> invoke) is another option. Use reproducible Python
+or Java when better suited, especially to verify source-checkout behavior when
+the MCP server runs a different version. State the calculation source and version
+and preserve the checkout-class requirements below. See the `neqsim-api-patterns` skill §
 "MCP server vs. Python/Java API" for the full decision matrix.
 
 ### Continuous Improvement of Agents & Skills (always-on default)
 
-Improving the agents and skills you use — and their **cooperation** — is part of
-every task, not an optional extra. Default behaviour, no need to ask: when a task
-reveals that a `SKILL.md` or `*.agent.md` is missing a pattern, naming
-convention, API signature, gotcha, or a needed agent↔skill hand-off, fix it in
-the same session. Improve cooperation too: add cross-references in both
+Record material gaps in the agents, skills and their **cooperation** encountered
+in a task. Fix them when appropriate to the task and authorized scope; otherwise
+record their impact and follow-up. When fixing a missing pattern, API signature,
+gotcha or agent↔skill hand-off, improve cooperation too: add cross-references in both
 directions between related skills, keep hand-off shapes consistent along the
 chain, and update agent "Loaded skills" lists and router/composition guidance
 when a useful multi-skill/multi-agent pipeline is found. Keep site-specific
@@ -122,8 +115,17 @@ mvnw.cmd install                          # Windows
 ./mvnw test -Dtest=SeparatorTest#testTwo  # single method
 ./mvnw spotless:apply                     # auto-format Java (run before committing)
 ./mvnw spotless:check                     # verify formatting (CI gate)
-./mvnw checkstyle:check spotbugs:check pmd:check  # static analysis
+./mvnw validate checkstyle:check spotbugs:check pmd:check  # static analysis
 ```
+
+After rebasing a PR branch, do not automatically rerun the full local test and
+analysis battery. Review the rebase and conflict resolutions, then run focused
+tests and checks for the affected code. Rely on configured CI for the full suite
+and other required checks when available; run broader local checks when the
+rebase changes relevant behavior, APIs, dependencies or build configuration,
+conflict resolution is substantial, or CI is unavailable or failing. Report
+which commit was tested and which checks were left to CI; never claim an
+unrun check passed.
 
 ### Python Environment Reuse
 
@@ -208,7 +210,10 @@ engineering task (hydrate prediction, pipeline sizing, compressor design, etc.):
 
 #### ⚠️ MANDATORY: All output goes to the resolved task folder
 
-**Every task MUST create a folder under the resolved task root FIRST.** All
+**Formal tasks must create a folder under the resolved task root first.** A bounded,
+low-consequence screening or comparison without requested artifacts may instead
+be answered directly with method, units, assumptions, validation and limitations.
+All formal-task
 deliverables (task_spec.md, notebooks, notes.md, results.json, figures/) are placed inside
 this folder. Never write task analysis files to `examples/`, docs, or the
 workspace root.
@@ -316,23 +321,21 @@ Regenerate it whenever documents are added and before finalizing the task.
      (specific action). Populate `figure_discussion` in results.json.
    - Save all figures to `figures/` as PNG (dpi=150, bbox_inches="tight")
    - **MANDATORY: Create a separate benchmark validation notebook** (`XX_benchmark_validation.ipynb`) comparing NeqSim results against independent reference data (NIST, textbook examples, published cases, industry benchmarks). Include at least 3 data points, a parity/deviation plot, and save `benchmark_validation` results to `results.json`
-   - **MANDATORY: Create a separate uncertainty & risk notebook** (`XX_uncertainty_risk_analysis.ipynb`) that:
+   - **Uncertainty and risk:** perform uncertainty analysis when decision-relevant,
+     required by the agreed gates or explicitly requested; respect configured
+     risk requirements. Choose an appropriate executable artifact that:
      - Identifies key uncertain input parameters and assigns realistic ranges (low/base/high or distribution)
-     - **MUST use full NeqSim process simulations inside the Monte Carlo loop** — do NOT
-       use simplified Python correlations when NeqSim classes exist for the calculation
-       (e.g., use `SimpleReservoir` + `PipeBeggsAndBrills` for production profiles, not
-       a Python exponential decline). Simplified models are only acceptable when NeqSim
-       has no equivalent class.
-     - **Resource/reserve estimates MUST be uncertain parameters** — always include
-       GIP or STOIIP as a triangular/lognormal input. Report P10/P50/P90 for GIP,
-       recovery factor, and total production alongside the main output.
-     - Runs Monte Carlo simulation (N≥200 with NeqSim, N≥1000 for simplified models)
-       to produce P10/P50/P90 estimates of the main output
+     - Uses an appropriate method (scenarios, analytical propagation, Monte Carlo,
+       or a validated surrogate), states its limits and checks the relevant domain
+       against independent data or representative reference-model cases.
+     - Always includes resource/reserve uncertainty such as GIP or STOIIP.
+     - When using Monte Carlo, records distributions, dependence, seed and failures,
+       and checks convergence of decision-relevant outputs and percentiles.
      - **Performance optimisation pattern**: Cache expensive NeqSim results that don't
        change between iterations (e.g., compute base SURF cost once, scale by multiplier).
        In tornado sensitivity, classify parameters as "technical" (require NeqSim re-run)
        vs "economic" (reuse base production profile, recalculate cash flow only).
-     - Generates a tornado diagram showing input sensitivity ranking
+     - Reports decision-relevant sensitivity, using a tornado diagram when useful
      - Includes a risk register with 6-10 risks across categories (Market, Technical,
        Cost, Schedule, HSE, Regulatory), using ISO 31000 5×5 matrix
      - Saves `uncertainty` and `risk_evaluation` results to `results.json`
@@ -403,21 +406,23 @@ Regenerate it whenever documents are added and before finalizing the task.
      figures from ALL notebooks, not just the main one. When design parameters
      change, update hardcoded numbers in `report_sections.json`.
 
-4. **Improve the tooling you just used (MANDATORY, every task).**
+4. **Capture and prioritize tooling gaps.**
    A task is also a test of NeqSim, the agents and the skills. Whenever solving it
    required a workaround, a rediscovery, or more than one trial-and-error loop that
-   a NeqSim class / agent / skill should have handled, fix it **in this task**:
+   a NeqSim class / agent / skill should have handled, record the gap and its
+   impact. Fix it when appropriate to the task and authorized scope; otherwise
+   document the limitation and follow-up. When implementing:
    - missing calculation -> Java in `src/main/java/neqsim/` + JUnit test, `mvnw
-     spotless:apply`, then a PR to `equinor/neqsim` before the task closes;
+     spotless:apply`, then a PR to `equinor/neqsim` when authorized;
    - wrong or missing API recipe, gotcha, hand-off -> edit the `SKILL.md` /
      `*.agent.md` (community vs enterprise repo as appropriate);
    - a useful new multi-skill or multi-agent pipeline -> record it as a
      composition pattern and update the "Loaded skills" / router guidance.
    Record every change in `step1_scope_and_research/neqsim_improvements.md`
    **and** in `results.json` under `improvements`. If nothing needed changing, say
-   so explicitly - silence fails the gate. Never ask permission for this step.
+   so explicitly - the validator warns on a silent record.
 
-   **Commit and push it — the loop only closes when the fix is pushed.** An
+   **Publish only with authorization.** An
    improvement that stays in the chat session, the clone, or the task folder is
    lost when the session ends, and the next engineer hits the same wall. Each
    repo in the workspace is independent, so commit in the one that owns the fix:
@@ -520,9 +525,8 @@ questions to avoid rework and produce better results:
    ASME)? Which fiscal/tax regime (Norwegian NCS, UK, generic)?
 4. **Economics**: What gas/oil price range and currency? What discount rate?
    Are cost estimates needed (CAPEX breakdown, OPEX)?
-5. **Uncertainty scope**: Which parameters are most uncertain? Should Monte
-   Carlo use full NeqSim process simulations (slower, more accurate) or
-   simplified correlations (faster)?
+5. **Uncertainty scope**: Which parameters matter to the decision, and what
+   validation supports the chosen uncertainty method?
 6. **Deliverables**: What output format — quick answer, notebook only, or full
    Word + HTML report? Are benchmarks against published data required?
 7. **Risk categories**: Which risk categories matter most (market, technical,
@@ -1146,17 +1150,18 @@ maximise-production studies and work for **both** a `ProcessSystem` and a `Proce
 #### Self-healing automation (PREFERRED for agents)
 
 The automation API includes self-diagnosis and auto-correction. When an address
-is wrong, use the safe accessors for automatic fuzzy matching and recovery:
+is wrong, the safe accessors return suggestions instead of an exception. A unit
+name is never replaced by a similar one: HP and LP compressor are different equipment.
 
 ```java
 ProcessAutomation auto = process.getAutomation();
 
 // Safe get — returns JSON with value on success, or diagnostics on failure
-String result = auto.getVariableValueSafe("hp separator.temperature", "C");
-// Returns: {"status":"auto_corrected","originalAddress":"hp separator.temperature",
+String result = auto.getVariableValueSafe("HP Sep.temprature", "C");
+// Returns: {"status":"auto_corrected","originalAddress":"HP Sep.temprature",
 //           "correctedAddress":"HP Sep.temperature","value":25.0,"unit":"C",...}
 
-// Safe set — validates physical bounds + fuzzy address matching
+// Safe set — validates physical bounds; a wrong name gives suggestions and nothing is set
 String setResult = auto.setVariableValueSafe("Compressor.outletPressure", 150.0, "bara");
 
 // Access diagnostics for learning and insights
@@ -1165,8 +1170,8 @@ String report = diag.getLearningReport();  // operation stats, error patterns, c
 ```
 
 Key capabilities:
-- **Fuzzy name matching** — finds closest unit/property when exact match fails
-- **Auto-correction** — fixes case, whitespace, partial names, typos (edit distance ≤ 2)
+- **Suggestions** — lists the closest units and properties when a name is unknown
+- **Auto-correction** — case and spaces in unit names; for reads also a misspelled property when only one fits
 - **Learned corrections** — remembers past corrections for instant reuse
 - **Physical bounds** — validates temperature, pressure, efficiency ranges before setting
 - **Operation tracking** — tracks success/failure rates and generates recommendations
@@ -1445,7 +1450,7 @@ ImpurityMonitor = ns.JClass("neqsim.process.measurementdevice.ImpurityMonitor")
 | `neqsim report [TASK_DIR]` | Runs the canonical `devtools/task_template/step3_report/generate_report.py` against **any** task folder (old or new), forwarding `--paper` / `--template PATH` / `--no-template`. Use it instead of copying the generator into a task; equivalent to `--task-dir PATH` / `NEQSIM_TASK_DIR`. |
 | `neqsim work-record [TASK_DIR]` (`devtools/generate_work_record.py`) | Writes `step3_report/WORK_RECORD.md` — the method-and-provenance companion to the report, **generated automatically by every report run** (opt out with `report.work_record: skip`): every script/notebook with purpose, outputs and re-run command; declared source systems and whether their captured evidence exists; collected reference documents; cached data files; key results and figures; an annotated folder map; and the reproduction sequence. Built from the folder so it cannot drift. Hand-written NARRATIVE blocks are preserved on regeneration; `--check` fails while one still holds template text or an artifact is missing. |
 | `.github/workflows/ai-task-quality-gate.yml` | PR gate: runs `validate_task_results.py --changed --enterprise-gate` + `consistency_checker.py` on changed task folders only. |
-| `.github/workflows/ai-auto-open-nip-issues.yml` | On push to master, opens one labelled GitHub issue per newly added `neqsim_improvements.md` (deduped by title). |
+| `.github/workflows/ai-create-improvement-issues.yml` | On push to master, opens one labelled GitHub issue per newly added `neqsim_improvements.md` (deduped by title). |
 | `step1_scope_and_research/capability_assessment.md` (per task) | Mandatory artifact for Standard/Comprehensive tasks: capability requirements matrix, NeqSim coverage check, gap implementation plan, skills to load. Auto-scaffolded into every new task by `new_task.py`. |
 | `.github/agents/literature-scout.agent.md` | Literature & internal-database scout — pulls papers, standards, and STID/vendor docs into `step1_scope_and_research/references/`, writes `references/manifest.json`, summarises into `notes.md`. |
 | `.github/agents/review.agent.md` | Review agent — grades a task folder before PR (schema, consistency, capability_assessment, notebook execution, figure traceability, repo-memory hits). Read-only. |
@@ -1483,7 +1488,7 @@ Skills are reusable knowledge packages loaded automatically by agents:
 | `neqsim-api-patterns` | EOS selection, fluid creation, flash, equipment patterns |
 | `neqsim-thermodynamic-initialization` | Choosing and auditing `init(...)` / `initProperties()` levels — lowest correct level for the properties actually consumed, and performance review of initialization calls |
 | `neqsim-process-modeling` | ProcessSystem flowsheet construction — streams, separators, compressors, heat exchangers, valves, pumps, columns, recycles, adjusters, topology, result extraction, and validation for executable process simulations |
-| `neqsim-java8-rules` | Forbidden Java 9+ features, replacement patterns |
+| `neqsim-java-rules` | Java 17 core and Java 21 MCP targets, API verification, JavaDoc and serialization |
 | `neqsim-notebook-patterns` | Jupyter notebook structure, visualization, performance estimation |
 | `neqsim-optimization-and-doe` | Process flowsheet optimization & DoE — decision tree across the 30 NeqSim optimizer classes (ProcessOptimizationEngine, ProductionOptimizer, SQPoptimizer, MultiObjectiveOptimizer, MonteCarloSimulator, BatchStudy, ProcessSimulationEvaluator, DesignOptimizer), SciPy/Pyomo/BoTorch bridging, sensitivity, Pareto, uncertainty |
 | `neqsim-pdf-ocr` | OCR text extraction from scanned PDFs and P&IDs — OCRmyPDF + Tesseract + pytesseract, tag-pattern post-filtering, P&ID-tuned settings (400 DPI, sparse PSM) |
@@ -1632,48 +1637,11 @@ that were not computed. Install steps live in the enterprise
 `enterprise-fluidmagic-characterization` skill and the enterprise
 `installation-guide.md`.
 
-### WARNING: CRITICAL: Java 8 Compatibility (READ FIRST)
+### Java compatibility (READ FIRST)
 
-**All code MUST compile with Java 8.** The CI build will FAIL if you use Java 9+ features.
-
-**This applies to ALL Java files including test classes in `src/test/java/`.**
-
-#### FORBIDDEN Java 9+ Features (NEVER USE):
-| Forbidden | Java 8 Alternative |
-|---|---|
-| `"str".repeat(n)` | `StringUtils.repeat("str", n)` (Apache Commons) |
-| `var x = ...` | Explicit type declaration: `String x = ...`, `Map<String, Object> map = ...` |
-| `List.of(a, b)` | `Arrays.asList(a, b)` or `Collections.singletonList(a)` |
-| `Set.of(a, b)` | `new HashSet<>(Arrays.asList(a, b))` |
-| `Map.of(k, v)` | `Collections.singletonMap(k, v)` or HashMap |
-| `str.isBlank()` | `str.trim().isEmpty()` |
-| `str.strip()` | `str.trim()` |
-| `str.lines()` | `str.split("\\R")` or BufferedReader |
-| `Optional.isEmpty()` | `!optional.isPresent()` |
-| Text blocks `"""..."""` | Regular strings with `\n` |
-| Records | Regular class with fields |
-| Pattern matching `instanceof` | Traditional instanceof + cast |
-
-#### Common `var` Replacement Examples:
-```java
-// WRONG (Java 10+):
-var map = someMethod.toMap();
-var list = getItems();
-var result = calculate();
-
-// CORRECT (Java 8):
-Map<String, Object> map = someMethod.toMap();
-List<String> list = getItems();
-CalculationResult result = calculate();
-```
-
-#### Required Import for String Repeat:
-```java
-import org.apache.commons.lang3.StringUtils;
-// Usage: StringUtils.repeat("=", 70)
-```
-
----
+Use Java language features and APIs available to the target of the module being
+changed: Java 17 for core and Java 21 for MCP server sources and tests. Do not
+raise a module's compiler target without updating its runtime contract and tests.
 
 ### ⚠️ CRITICAL: Run Spotless After Editing ANY Java File (READ SECOND)
 
@@ -1784,7 +1752,7 @@ When writing documentation that includes Java or Python code examples:
 ---
 
 - **Mission Focus**: NeqSim is a Java toolkit for thermodynamics and process simulation; changes usually affect physical property models (`src/main/java/neqsim/thermo`) or process equipment (`src/main/java/neqsim/process`).
-- **MCP-First Calculation Policy (MANDATORY when an MCP server is available)**: For any single NeqSim calculation (flash, PVT, process, standards, sizing, ...), check first whether a curated `mcp_neqsim_*` tool covers it and use it. If no curated tool matches, try the generic `runCapability` route (`search` → `inspectApi` → invoke) before writing code. Only fall back to the Python API (`import neqsim`) or Java in a checkout when MCP cannot do the job (inspect-only route, needs loops/plotting/state/notebooks/reports) or the task lives inside `/solve-task`. If NeqSim itself lacks the capability, implement it in Java (+ tests) rather than working around the gap in Python. See `neqsim-api-patterns` skill § "MCP server vs. Python/Java API".
+- **Calculation routing:** Prefer a suitable curated `mcp_neqsim_*` tool for a single calculation, or consider `runCapability` (`search` → `inspectApi` → invoke). Reproducible Python or Java is also appropriate when it better fits the request, especially when testing checkout behavior against a different MCP version. State the calculation source and version. If NeqSim itself lacks the capability, implement it in Java (+ tests) rather than working around the gap in Python. See `neqsim-api-patterns` skill § "MCP server vs. Python/Java API".
 - **Architecture Overview**: Packages map to the seven base modules in docs/modules.md; keep new code within the existing package boundaries so thermodynamic, property, and process layers stay decoupled.
 - **Property Initialization After Flash (CRITICAL)**: After any flash calculation (`TPflash`, `PHflash`, `PSflash`, etc.), you MUST call `fluid.initProperties()` before reading physical/transport properties. `init(3)` alone does NOT initialize transport properties (viscosity, thermal conductivity). Use `fluid.initProperties()` which calls both `init(2)` + `initPhysicalProperties()`. Without this, `getViscosity()`, `getThermalConductivity()`, and `getDensity()` may return **zero**.
 - **Phase Envelope Branch Labels (CRITICAL)**: When using `calcPTphaseEnvelope(true, 1.0)` (bubblePointFirst=true), `getBubblePointTemperatures()` returns physically DEW curve data and `getDewPointTemperatures()` returns physically BUBBLE curve data (labels are swapped). **Always classify branches by physical reasoning**: the branch with the higher maximum temperature is the dew curve (contains cricondentherm). See `neqsim-api-patterns` skill for the correct pattern.
@@ -1813,18 +1781,18 @@ When writing documentation that includes Java or Python code examples:
 - **Capacity Observation Snapshot — `getUtilizationSnapshot()` (the observation vector)**: `evaluate()` is the action+reward step; `getUtilizationSnapshot()` is the matching observation step. Both `ProcessSystem` and `ProcessModel` expose `getUtilizationSnapshotJson()`, and `ProcessAutomation.getUtilizationSnapshot()` delegates to whichever it wraps. The snapshot is **side-effect-free** (never calls `run()`, only reads already-computed `CapacityConstraint` utilization) so it is cheap to call every step. Per unit it reports `name`, `type`, `maxUtilization` (0–1, NaN→0), `maxUtilizationPercent`, `limitingConstraint`, `feasible`, `hardLimitExceeded`, `power_kW` (compressors/pumps), and a `constraints[]` breakdown; for a `ProcessModel` each unit also carries its `area`. Plant-wide it gives `bottleneck` (highest-utilization unit or `null`), `anyOverloaded`, `anyHardLimitExceeded`, schema `"1.0"`. **Closed-loop RL pattern:** observation = `getUtilizationSnapshot()`, action = `evaluate()` setpoints, reward = an `evaluate()` read-back penalized when `anyOverloaded` or any `maxUtilization > 1`. **Chartless compressors:** surge/stonewall/speed constraints are present-but-disabled (their distance-to-surge is undefined and would otherwise pin utilization at a degenerate flat 100%), so such machines report smooth power-driven utilization — give the `power` constraint a basis via `comp.getMechanicalDesign().setMaxDesignPower(kW)`. **Expanders:** `Expander` overrides the inherited `Compressor` capacity logic so it no longer reports a spurious ~150% — the consumed-power constraints (`power`, `ratedPower`) are removed, `isSimulationValid()` is expander-correct (negative shaft power / cooler outlet are valid), and `expander.setRatedRecoveredPower(kW)` adds a `recoveredPower` HARD constraint. **Provenance:** each constraint in the snapshot now carries its `dataSource` (e.g. `"equipment"`, `"design"`) so an agent can tell a rated limit from an estimate.
 - **AgenticProcessOptimizer (ML/agentic optimization)**: `auto.newOptimizer()` returns an `AgenticProcessOptimizer` — a ready-made closed-loop search built on `evaluate()` and designed for ML/agentic loops. It works in **string addresses**, a **never-throwing schema-versioned JSON contract**, and a **replayable trajectory**, so an agent can build a problem straight from `getAdjustableParametersJson()`. Algorithm: bounded Nelder–Mead simplex with deterministic (seeded) random init (same seed + same problem ⇒ identical trajectory). Decision space: `addVariable(addr, lo, hi, unit)` or `useAdjustableParameters()`. Objective: `minimize`/`maximize`/`setObjective(addr, Sense, unit)` or `setObjectiveFunction(Function<Map<String,Double>,Double>)` for custom reward shaping over decisions+constraint readbacks+watches (`addWatch`). Constraints: `addConstraintLessOrEqual`/`addConstraintGreaterOrEqual`/`addConstraint(addr, type, limit, unit, penaltyWeight)` folded in as weighted quadratic penalties. Each trial sets the decision variables, runs one gated `evaluate()`, then reads the objective/constraints — a malformed candidate degrades **one** trial, and `optimize()`/`optimizeToJson()` never throw. Every point is logged as a `Trial` (setpoints, readbacks, objective, penalty, feasibility, score) — the (state, action, reward) tape for offline RL. Call `getReadinessJson()` for a machine-readable self-rating (never_throws/deterministic/bounded_action_space/json_io/reward_shaping/constraint_handling/trajectory_logging/feasibility_gating = full; gradient_based = none; global_optimum_guarantee = partial; parallel_evaluation = none). Tuning: `setMaxEvaluations`, `setInnerConvergence(maxIter, tol)`, `setConvergenceTolerance`, `setSeed`. Distinct from the classic `neqsim.process.util.optimizer` classes (which take a `Function<double[],Double>` over an opaque `ProcessSystem`).
 - **Capacity / throughput / quality / batch helpers on `ProcessAutomation` (both `ProcessSystem` and `ProcessModel`)**: string-addressable, never-throwing, schema-versioned JSON helpers that close the loop for maximise-production studies. **`enableCapacityConstraints()`** enables capacity constraints on **every** `CapacityConstrainedEquipment` (separators, pumps, valves, pipelines, heaters/coolers, heat exchangers, manifolds) so any type can bind as the bottleneck — it recreates compressor constraints via `reinitializeCapacityConstraints()` (surge/speed stay disabled when chartless, power stays enabled) rather than the blind `enableAllConstraints()`, and adds the separator Souders-Brown gas-load constraint; set each type's design basis first. **`findMaxThroughputJson(feedAddresses, min, max, unit, utilizationLimit)`** enables the constraints then bisects the *total* feed rate (feeds scaled proportionally) until the first unit reaches `utilizationLimit`, leaving the model at the feasible max and returning `{maxRate, feasibleAtMin, bindingUnit, bindingConstraint, bindingUtilizationPercent}`. **`getProductQualityJson(address[, refTempC])`** returns export-oil RVP/TVP (`Standard_ASTM_D6377`) and gas `cricondenbar_bara`/`cricondentherm_K` (`calcPTphaseEnvelope`) on a cloned fluid (never throws; `rvpError`/`envelopeError` on failure) — the spec side of a maximise-throughput-subject-to-RVP/cricondenbar search. **Routing / feed-scale decision variables**: feed `flowRate` is a writable INPUT; splitters expose one bounded `splitFactor_i` (0–1) INPUT per outlet in `getAdjustableParameters()` (read = current fraction; write = branch weight, renormalised to sum 1) so `AgenticProcessOptimizer.useAdjustableParameters()` picks them up automatically. **`evaluateBatchJson(candidates, unit, readbacks, maxParallel)`** scores a list of setpoint maps in one call — for a `ProcessSystem` with `maxParallel>1` each candidate runs on an independent `ProcessSystem.copy()` on its own thread (genuinely parallel, **live model untouched**), for a `ProcessModel` (no `copy()`) or `maxParallel==1` it runs sequentially; each result carries the full `evaluate` payload (incl. `converged`/`iterations`/`maxError`/`failedUnitName`/`failedUnitError`) + `index`, root reports `parallel`/`feasibleCount`/`firstFeasibleIndex`. **Production + emissions**: compose decision space (bounded setpoints + splitter routing + bounded feed scale) + feasibility (`enableCapacityConstraints` + snapshot) + a reward `production − λ·Σ(compressor power)` (compression power = CO2 proxy) via `setObjectiveFunction`, or `ProductionOptimizer.optimizePareto` `[MAX production, MIN Σ power]`.
-- **Self-Healing Automation (PREFERRED for agents)**: Use `getVariableValueSafe()` and `setVariableValueSafe()` instead of direct get/set. These return JSON with the value on success, or diagnostics with suggestions, auto-corrections, and remediation hints on failure. Access `auto.getDiagnostics()` for fuzzy name matching (`autoCorrectName()`), physical bounds validation (`validatePhysicalBounds()`), and operation tracking (`getLearningReport()`). The `AutomationDiagnostics` class learns from past failures - corrections are cached and reused automatically.
+- **Self-Healing Automation (PREFERRED for agents)**: Use `getVariableValueSafe()` and `setVariableValueSafe()` instead of direct get/set. These return JSON with the value on success, or diagnostics with suggestions, auto-corrections, and remediation hints on failure. Unit names are only corrected for case and spaces, and a write never uses a guessed name. Access `auto.getDiagnostics()` for name suggestions (`findClosestNames()`), physical bounds validation (`validatePhysicalBounds()`), and operation tracking (`getLearningReport()`). The `AutomationDiagnostics` class learns from past failures - corrections are cached and reused automatically.
 - **Lifecycle State (Save/Restore/Compare)**: Use `ProcessSystemState.fromProcessSystem(process)` and `ProcessModelState.fromProcessModel(plant)` to create portable JSON snapshots. Save with `state.saveToFile("model.json")`, load with `ProcessSystemState.loadFromFile("model.json")`, validate with `state.validate()`. Compare versions with `ProcessModelState.compare(v1, v2)` returning a `ModelDiff` (modified parameters, added/removed equipment). Use `toCompressedBytes()`/`fromCompressedBytes()` for network transfer. All state classes live in `neqsim.process.processmodel.lifecycle`.
-- **Data & Resources**: Component metadata lives under `src/main/resources`; heavy datasets (e.g., `neqsim_component_names.txt`) must remain synchronized with thermodynamic model expectations before publishing new components.
+- **Data & Resources**: Component metadata lives under `src/main/resources`; the MCP component search reads the names from `data/COMP.csv`, so a new row there is found without a second list.
 - **Logging & Diagnostics (MANDATORY)**: log4j2 powers runtime logging, and all Java logging/output must use a logger (`org.apache.logging.log4j.Logger`). **NEVER** introduce `System.out.println` or `System.err.println` in Java code (including tests, examples, and generated snippets). Use parameterized logger calls such as `logger.info("message {}", value)`.
-- **Build & Test Workflow**: Use `./mvnw install` for a full build (Windows: `mvnw.cmd install`); run the entire suite with `./mvnw test` and checkstyle/spotbugs/pmd with `./mvnw checkstyle:check spotbugs:check pmd:check`.
+- **Build & Test Workflow**: Use JDK 21 or newer and `./mvnw install` for a full build (Windows: `mvnw.cmd install`); run the entire suite with `./mvnw test` and checkstyle/spotbugs/pmd with `./mvnw validate checkstyle:check spotbugs:check pmd:check`.
 - **Python Runtime (MANDATORY)**: Use the Python interpreter explicitly selected by the user, the session hook or the parent workflow. If none was selected, use `NEQSIM_PYTHON` when set, otherwise the interpreter that already has `neqsim` and the task toolkit installed (`neqsim doctor` reports it); never hard-code a machine-specific path. In agent command examples, `<python-executable>` means that resolved absolute path. Child processes must reuse the same executable or `sys.executable`. Do not open interpreter selection, invoke bare `python`/`py`/`pip`/`pytest`, create or activate per-agent environments, reinstall or reconfigure the shared environment, or silently fall back to another interpreter. Report an unavailable executable or missing package as a blocker before changing runtimes.
 - **Focused Tests**: Use the Maven `-Dtest` flag to run individual classes or methods; this keeps solver regressions quick to triage.
 - **Style & Formatting**: Java code follows Google style with project overrides from `.config/checkstyle_neqsim.xml` and formatter profiles (`.config/neqsim_formatter.xml`); keep indentation at two spaces and respect existing comment minimalism.
 - **Code Formatting (Spotless) - MANDATORY**: AI-generated Java is NOT auto-formatted. After creating or editing ANY `.java` file, run `./mvnw spotless:apply` (Windows: `mvnw.cmd spotless:apply`) to reformat to the project style, then `git add` the changes before committing. CI runs `./mvnw spotless:check` and FAILS the build on any unformatted file. Do not rely on local pre-commit hooks being installed, and NEVER bypass the gate with `git commit --no-verify`.
 - **Serialization & Copying**: Many equipment classes rely on Java serialization (`ProcessEquipmentBaseClass.copy()`); avoid introducing non-serializable fields or mark them `transient` to preserve cloning. SpotBugs enforces this via the SE_BAD_FIELD rule. When adding fields to any `Serializable` class (equipment, measurement devices, mechanical design, thermo phases), use the correct modifier order: `private transient Type field;` or `private final transient Type field;`. Common non-serializable types that need `transient`: `Function`, `BiConsumer`, `Consumer`, `Thread`, JDBC `Connection`/`Statement`, Apache Commons Math interpolators, and any inner class that doesn't implement `Serializable`. The `ProcessLogic` interface extends `Serializable`.
 - **External Dependencies**: Core math depends on EJML, Commons Math, JAMA, and MTJ; check numerical stability when swapping linear algebra routines, and keep JSON/YAML handling aligned with gson/jackson versions pinned in pom.xml.
-- **Java 8 Compatibility (MANDATORY)**: See the critical section at the top of this document. All code MUST compile with Java 8. The CI build will FAIL if you use Java 9+ features like `String.repeat()`, `var`, `List.of()`, etc.
+- **Java targets (MANDATORY)**: Core sources and tests target Java 17; MCP server sources and tests use Java 21. Build with JDK 21 or newer.
 - **Sample Flow**:
 
 ```java
@@ -1935,7 +1903,7 @@ private void writeData(Appendable out, String data) throws IOException {
 #### Verification
 Before committing, run `./mvnw javadoc:javadoc` to catch JavaDoc errors early. A common failure is an orphan `</p>` after a `<ul>` or `<ol>`, because lists implicitly close the current paragraph in JavaDoc HTML.
 
-- **Java 8 Features**: All new code must be Java 8 compatible; use streams, lambdas, and `Optional` where they enhance readability. NEVER use `String.repeat()` - use `StringUtils.repeat()` from Apache Commons. NEVER use `var`, `List.of()`, `Map.of()`, text blocks, or any Java 9+ syntax. See the critical Java 8 Compatibility section at the top of this document for complete list.
+- **Java language features**: Use only features available in the target release for the module being changed: Java 17 for core and Java 21 for MCP server code.
 - **Validation Framework**: Use `SimulationValidator.validate(object)` before running simulations to catch configuration errors early. When extending equipment, override `validateSetup()` to add custom validation. See `neqsim.util.validation` package and docs/integration/ai_validation_framework.md.
 - **AI-Friendly Error Handling**: Exceptions in `neqsim.util.exception` provide `getRemediation()` hints. When adding new errors, include actionable fix suggestions that AI agents can parse.
 - **Troubleshooting**: When simulations fail (flash non-convergence, zero properties, recycle divergence), consult the `neqsim-troubleshooting` skill for ranked recovery strategies before retrying blindly.
@@ -2234,7 +2202,7 @@ Before finalizing documentation with links:
 
 > **Full patterns are in the `neqsim-notebook-patterns` skill.** Load it before creating notebooks.
 
-**Key rules (always apply):**
+**Key rules (apply to formal tasks):**
 - Use `devtools/neqsim_dev_setup.py` for task notebooks and runner workflows:
    call `neqsim_init(project_root=PROJECT_ROOT, ...)`, then use classes through
    `ns.*` or `ns.JClass(...)`. Do not use `from neqsim import jneqsim` in
@@ -2306,13 +2274,13 @@ not the document root: run `neqsim fetch-docs <task_dir>` (automatic in
 3b. **State every assumption, especially where data could not be found.** Put `assumptions` and `data_gaps` in results.json (gap fields: `gap`/`blocker`, `source`, `status`, `assumed` — what was used instead — and `effect`). They render as the report's **Assumptions and Data Gaps** section, and the gate warns when a declared source system has no captured evidence but nothing is registered.
 4. Follow the 3-step workflow: **Scope & Research** → **Analysis & Evaluation** → **Report**
 5. **Benchmark validation (MANDATORY):** Compare NeqSim results against independent reference data
-6. **Uncertainty analysis:** Monte Carlo with P10/P50/P90 + tornado diagram (MANDATORY for Standard/Comprehensive tasks with economics or reserves; optional for Quick tasks)
+6. **Uncertainty analysis:** use a suitable, validated method when decision-relevant, required by agreed gates or explicitly requested; report assumptions and limitations.
 7. **Risk evaluation:** Risk register with ISO 31000 5×5 matrix (MANDATORY for Standard/Comprehensive tasks; optional for Quick tasks)
 8. **Consistency check:** Run `uv run --project devtools --locked devtools/consistency_checker.py` before generating reports
 8b. **Report files are named after the report title.** Set `study.title` in `study_config.yaml` (or pass `--title`) before generating: a study titled "Hydrate margin for the export line" ships `step3_report/Hydrate_margin_for_the_export_line.docx` + `.html`, so the deliverable is identifiable outside its task folder. Files written under an earlier title are deleted on regeneration — never leave a superseded `Report.docx` beside the current one.
 8c. **Report language is English unless configured.** Set `report.language` in `study_config.yaml` (`en` default, `nb`/`no` for Norwegian, any ISO code); `--language CODE` / `NEQSIM_REPORT_LANGUAGE` override it for one run. It translates the generator's headings, cover labels, and caption prefixes and sets the document language for Word spell-check — write `results.json` and `task_spec.md` in the same language. The scientific paper stays English.
 9. **Work record (generated with every report):** `generate_report.py` / `neqsim report` also writes `step3_report/WORK_RECORD.md` — what was done, how, which data and scripts were used, and where every file lives. Fill its `background`, `method`, and `limitations` narrative blocks by hand (preserved on regeneration); verify with `neqsim work-record <task> --check`.
-10. **Improve the tooling (MANDATORY, every task):** a task is also a test of NeqSim, the agents and the skills. If solving it needed a workaround, a rediscovery, or more than one trial-and-error loop that a NeqSim class / agent / skill should have handled, fix it as part of this task — Java + JUnit + `spotless:apply` + PR for a NeqSim gap, a `SKILL.md` / `*.agent.md` edit for a tooling gap, and a recorded composition pattern for a new useful multi-agent pipeline. **Commit and push each fix to the repo that owns it** (neqsim / community-skills / community-agents / enterprise-skills / enterprise-agents) — one branch and PR per repo; an unpushed fix is lost. Never commit task output or company data to a code repo. Log every change in `step1_scope_and_research/neqsim_improvements.md` **and** in `results.json` `improvements`; state explicitly when nothing needed changing. Never ask permission for this step.
+10. **Capture tooling gaps:** record material gaps, their impact and any changes in `step1_scope_and_research/neqsim_improvements.md` and `results.json` `improvements`; state when none were found. Fix them when appropriate to the task and authorized scope, otherwise document the limitation and follow-up. Publish only with authorization; never commit task output or company data.
 11. **After completing:** Add entry to `docs/development/TASK_LOG.md`
 
 #### Task Log Entry Format

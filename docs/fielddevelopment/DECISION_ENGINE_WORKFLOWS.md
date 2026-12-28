@@ -60,6 +60,33 @@ Use these templates when a notebook or book chapter needs repeatable assumptions
 | Branch and riser counts | Captures extra complexity for reports and early risk discussion |
 | Equivalent diameter and heat transfer | Feeds the route-aware hydraulic and thermal screening calculation |
 
+#### Compare several hosts
+
+```java
+FieldConcept discovery = FieldConcept.builder("Satellite")
+    .reservoir(ReservoirInput.richGas().resourceEstimate(30.0, "GSm3").recoveryFactor(0.70).build())
+    .wells(WellsInput.builder().producerCount(4).ratePerWell(1.5, "MSm3/d").tubeheadPressure(180.0).build())
+    .infrastructure(InfrastructureInput.subseaTieback().waterDepth(350.0).build()).build();
+
+List<HostFacility> hosts = Arrays.asList(
+    HostFacility.builder("Platform A").location(61.18, 3.0).waterDepth(300.0).spareGasCapacity(10.0)
+        .minTieInPressure(60.0).build(),
+    HostFacility.builder("Platform B").location(61.81, 3.0).waterDepth(300.0).spareGasCapacity(10.0)
+        .minTieInPressure(60.0).build());
+
+TiebackReport report = new TiebackAnalyzer().analyze(discovery, hosts, 61.0, 3.0);
+TiebackOption best = report.getBestFeasibleOption();
+String table = report.getSummary();
+```
+
+- Give the rate per well in `Sm3/d` or `MSm3/d` for gas, and in `bbl/d` or `Sm3/d` for oil. Other units give an error.
+- With more than one host, each host gets the distance from its own coordinates. The tie-back length in the concept is
+  used for a single host, or when a location is missing. `getDistanceBasis()` tells which one was used.
+- Production stops at the resource estimate times the recovery factor. `getProductionBasis()` tells whether the wells or
+  the volume limit it.
+- `Hydraulics` is `CHECK` when the arrival conditions did not pass. Such a host is still ranked by value, so read the
+  reason in the summary before you recommend it.
+
 ### Host Tie-In Capacity and Holdback
 
 `TieInCapacityPlanner` evaluates whether base-host and satellite production profiles fit through the selected host over time. It starts with host nameplate capacities on `HostFacility`, then optionally injects the accepted operating point into an attached `ProcessSystem` and reads equipment capacity utilization through `findBottleneck()`.
@@ -83,6 +110,8 @@ The ranker supports preset profiles named `economic`, `environmental`, `risk`, a
 ### Portfolio Optimization
 
 `PortfolioOptimizer` selects projects under total and annual budget constraints. Candidate projects carry CAPEX, NPV, project type, probability of success, start year, optional annual CAPEX profiles, and dependencies.
+
+Project-type maximums apply to cumulative lifetime CAPEX, including mandatory projects and prerequisites. Mandatory projects are selected together with their transitive prerequisites before discretionary allocation; a missing, cyclic, ambiguous or unaffordable mandatory dependency stops the calculation. Eligible optional projects are reconsidered as dependencies are selected. The greedy strategies prioritize eligible projects of types below their requested minimum allocation and throw if any minimum remains unmet. This is a screening heuristic: an unmet minimum does not prove that no feasible portfolio exists, and the selected result does not imply a global optimum.
 
 | Strategy | Use case |
 |----------|----------|

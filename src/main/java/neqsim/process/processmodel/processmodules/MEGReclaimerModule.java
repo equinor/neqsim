@@ -1,20 +1,18 @@
 package neqsim.process.processmodel.processmodules;
 
 import java.util.UUID;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 import neqsim.process.equipment.heatexchanger.Heater;
-import neqsim.process.equipment.mixer.Mixer;
-import neqsim.process.equipment.pump.Pump;
-import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
-import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.processmodel.ProcessModuleBaseClass;
+import neqsim.thermo.system.SystemInterface;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
+import neqsim.util.exception.IsNaNException;
 
 /**
- * MEGReclaimerModule class.
+ * Steady vacuum evaporation screen for pre-desalted MEG. The product is vapour slightly above the calculated dew point.
+ * Salt removal, waste enthalpy and recirculation sizing require separate models.
  *
  * @author ESOL
  * @version $Id: $Id
@@ -22,20 +20,12 @@ import neqsim.util.ExcludeFromJacocoGeneratedReport;
 public class MEGReclaimerModule extends ProcessModuleBaseClass {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
-  /** Logger object for class. */
-  static Logger logger = LogManager.getLogger(MEGReclaimerModule.class);
 
   protected StreamInterface streamToReclaimer = null;
   protected StreamInterface streamToWaterRemoval = null;
-  protected StreamInterface streamFromBoosterCompressor = null;
-  protected StreamInterface streamWithWaste = null;
-  ThrottlingValve inletValve = null;
-  Mixer inletMixer = null;
-  protected Separator flashSeparator = null;
-  Pump MEGRecircPump = null;
-  Heater MEGrecircHeater = null;
-  ThrottlingValve recircValve = null;
-  Heater vacumCooler = null;
+  private Heater evaporator;
+  private boolean evaporationSolved;
+  private double dutyW = Double.NaN;
 
   double reclaimerPressure = 0.17;
 
@@ -53,6 +43,9 @@ public class MEGReclaimerModule extends ProcessModuleBaseClass {
   public void addInputStream(String streamName, StreamInterface stream) {
     if (streamName.equals("streamToReclaimer")) {
       this.streamToReclaimer = stream;
+      isInitializedModule = false;
+      evaporationSolved = false;
+      dutyW = Double.NaN;
     }
   }
 
@@ -72,70 +65,78 @@ public class MEGReclaimerModule extends ProcessModuleBaseClass {
   /** {@inheritDoc} */
   @Override
   public void initializeStreams() {
-    isInitializedStreams = true;
-    try {
-      this.streamToWaterRemoval = this.streamToReclaimer.clone("Desalted MEG stream");
-      this.streamFromBoosterCompressor = this.streamToReclaimer.clone("Stream from Booster Compressor");
-      this.streamWithWaste = this.streamToReclaimer.clone("Reclaimer Waste Stream");
-    } catch (Exception ex) {
-      logger.error(ex.getMessage(), ex);
+    if (streamToReclaimer == null) {
+      throw new IllegalStateException("Connect streamToReclaimer before requesting the product");
     }
+    if (streamToWaterRemoval == null) {
+      streamToWaterRemoval = streamToReclaimer.clone("Vacuum MEG vapour");
+    }
+    isInitializedStreams = true;
   }
 
   /** {@inheritDoc} */
   @Override
   public void initializeModule() {
+    initializeStreams();
+    getOperations().clearAll();
+    evaporator = new Heater("vacuum evaporator", streamToReclaimer);
+    getOperations().add(evaporator);
     isInitializedModule = true;
-
-    inletValve = new ThrottlingValve("inletValve", streamToReclaimer);
-    inletValve.setOutletPressure(reclaimerPressure);
-    inletValve.setIsoThermal(true);
-
-    inletMixer = new Mixer("inletMixer");
-    inletMixer.addStream(inletValve.getOutletStream());
-
-    flashSeparator = new Separator("flashSeparator", inletMixer.getOutletStream());
-
-    MEGRecircPump = new Pump("MEGRecircPump", flashSeparator.getLiquidOutStream());
-    MEGRecircPump.setMolarFlow(50.0);
-    MEGRecircPump.setOutletPressure(5.0);
-
-    MEGrecircHeater = new Heater("MEGrecircHeater", MEGRecircPump.getOutletStream());
-    // MEGrecircHeater.setEnergyInput(5000.0);
-    MEGrecircHeater.setOutletTemperature(273 + 68.9);
-
-    recircValve = new ThrottlingValve("recircValve", MEGrecircHeater.getOutletStream());
-    recircValve.setOutletPressure(reclaimerPressure);
-    recircValve.setIsoThermal(true);
-
-    inletMixer.addStream(recircValve.getOutletStream());
-
-    vacumCooler = new Heater("vacumCooler", flashSeparator.getGasOutStream());
-
-    getOperations().add(streamToReclaimer);
-    getOperations().add(inletValve);
-    getOperations().add(inletMixer);
-    getOperations().add(flashSeparator);
-    getOperations().add(MEGRecircPump);
-    getOperations().add(MEGrecircHeater);
-    getOperations().add(recircValve);
   }
 
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
-    if (!isInitializedModule) {
+    evaporationSolved = false;
+    dutyW = Double.NaN;
+    if (!isInitializedModule || evaporator == null) {
       initializeModule();
     }
-    for (int i = 0; i < 2; i++) {
-      getOperations().run(id);
-      flashSeparator.displayResult();
-      System.out.println(
-          "flow to vacuum separator " + inletMixer.getOutletStream().getThermoSystem().getTotalNumberOfMoles());
+    SystemInterface vapor = streamToReclaimer.getFluid().clone();
+    for (int i = 0; i < vapor.getNumberOfComponents(); i++) {
+      if (vapor.getComponent(i).getIonicCharge() != 0.0 && vapor.getComponent(i).getNumberOfmoles() > 0.0) {
+        throw new IllegalArgumentException("The vacuum evaporation screen does not accept a salt-bearing feed");
+      }
     }
-
-    streamToWaterRemoval = flashSeparator.getGasOutStream();
+    vapor.setPressure(reclaimerPressure, "bara");
+    vapor.setTemperature(400.0, "K");
+    try {
+      new ThermodynamicOperations(vapor).dewPointTemperatureFlash(false);
+    } catch (IsNaNException ex) {
+      throw new IllegalStateException("Could not find the MEG reclaimer dew point at " + reclaimerPressure + " bara",
+          ex);
+    }
+    if (!Double.isFinite(vapor.getTemperature())) {
+      throw new IllegalStateException("The MEG reclaimer dew point is not finite");
+    }
+    evaporator.setOutletPressure(reclaimerPressure, "bara");
+    evaporator.setOutletTemperature(vapor.getTemperature() + 0.1);
+    evaporator.run(id);
+    SystemInterface product = evaporator.getOutletStream().getFluid();
+    double duty = evaporator.getDuty();
+    if (!product.hasPhaseType("gas") || product.getNumberOfPhases() != 1 || !Double.isFinite(duty)) {
+      throw new IllegalStateException("The MEG reclaimer screen did not produce a single vapour phase and finite duty");
+    }
+    streamToWaterRemoval.setThermoSystem(product.clone());
+    streamToWaterRemoval.setCalculationIdentifier(id);
+    dutyW = duty;
+    evaporationSolved = true;
     setCalculationIdentifier(id);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public boolean solved() {
+    return evaporationSolved;
+  }
+
+  /**
+   * Returns the sensible and latent heating duty calculated by the screening model.
+   *
+   * @return duty in W, or NaN when the latest state is unsolved
+   */
+  public double getDuty() {
+    return evaporationSolved ? dutyW : Double.NaN;
   }
 
   /**
@@ -144,7 +145,12 @@ public class MEGReclaimerModule extends ProcessModuleBaseClass {
    * @param pressure a double
    */
   public void setOperationPressure(double pressure) {
+    if (!Double.isFinite(pressure) || pressure <= 0.0) {
+      throw new IllegalArgumentException("Reclaimer pressure must be positive and finite (bara)");
+    }
     reclaimerPressure = pressure;
+    evaporationSolved = false;
+    dutyW = Double.NaN;
   }
 
   /**

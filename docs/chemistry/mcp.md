@@ -103,7 +103,7 @@ than inserting a NeqSim solid phase.
 | `pressure_bara` | bara | required, finite and positive |
 | `components` | mol | required electroneutral object; positive water, finite non-negative amounts |
 | `model` | – | `pitzer` (default) or `electrolyte-cpa` |
-| `dataset` | – | for Pitzer: `phreeqc-ca-mg-cl-so4` (default) or `phreeqc-catalog`; not applicable to electrolyte CPA |
+| `dataset` | – | for Pitzer: `phreeqc-catalog`, `phreeqc-ca-mg-cl-so4` or `phreeqc-scale-sulfate`. The default is `phreeqc-scale-sulfate` for a water with Ba or Sr, otherwise `phreeqc-catalog`. Not applicable to electrolyte CPA |
 | `mineral` | – | required pure COMPSALT name, for example `CaSO4_A` |
 
 The response reports precipitated mol and g, initial/final saturation ratio,
@@ -140,6 +140,30 @@ reaction constants, mineral log K values, SIT/eNRTL terms, or electrolyte-EOS
 parameters. Multi-mineral competition, solid solutions, kinetics, deposition
 and inhibitor physics remain outside this operation.
 
+Which model for which mineral:
+
+| Mineral | Model | Compared with PHREEQC |
+|---------|-------|-----------------------|
+| Gypsum and anhydrite (`CaSO4_G`, `CaSO4_A`) | `pitzer` | saturation ratio within 26 % up to 1 mol/kg NaCl |
+| Halite (`NaCl`) | `pitzer` | 0.99 against 0.98 at 25 °C, 0.72 against 0.77 at 90 °C |
+| Barite and strontium sulfate (`BaSO4`, `SrSO4`) | `pitzer` for a water with only Na, Ca, Ba, Sr, Cl and SO4, otherwise `electrolyte-cpa` | amounts agree |
+| Calcite (`CaCO3`) | `pitzer` | see the table below |
+
+Electrolyte CPA gives a warning above an ionic strength of 4 mol/kg, since it can show salt that does not form.
+
+**Water with carbonate.** When the water has `HCO3-`, `CO3--` or `CO2`, calcite, gypsum and anhydrite are calculated with
+`ClosedScaleEquilibrium`. The pH is from the charge balance, and no CO2 leaves the water. The reply has `initialPH` and
+`finalPH`. Saturation ratio and calcite at 1.013 bara, where PHREEQC is shown with `phreeqc.dat` and `pitzer.dat`:
+
+| Water, mol/kg | Temperature, °C | PHREEQC, ratio | `pitzer` | `electrolyte-cpa` | PHREEQC, mmol/kg | `pitzer` | `electrolyte-cpa` |
+|---|---|---|---|---|---|---|---|
+| Ca 0.002, HCO3 0.002, Na 0.05 | 25 | 2.0 to 3.0 | 2.8 | 2.5 | 0.05 to 0.07 | 0.061 | 0.045 |
+| Ca 0.01, HCO3 0.01, Na 1.0 | 25 | 6.7 to 11.8 | 11.1 | 12.9 | 1.0 to 1.2 | 1.15 | 0.89 |
+| Ca 0.01, HCO3 0.01, Na 1.0 | 60 | 6.5 to 24 | 19.3 | 21.5 | 1.5 to 1.8 | 1.64 | 1.42 |
+| Ca 0.05, HCO3 0.02, Na 2.0 | 90 | 48 to 306 | 258 | 507 | 7.3 to 7.6 | 7.46 | 7.58 |
+
+A water with barium or strontium and carbonate together is not covered by the Pitzer model.
+
 ### `electrolyteMultiScaleEquilibrium`
 
 Thin JSON/MCP adapter over the authoritative Java
@@ -154,7 +178,7 @@ sorted internally, so caller order does not change the coupled result.
 | `pressure_bara` | bara | required, finite and positive |
 | `components` | mol | required electroneutral object; positive water, finite non-negative amounts |
 | `model` | – | `pitzer` (default) or `electrolyte-cpa` |
-| `dataset` | – | for Pitzer: `phreeqc-catalog` (default) or `phreeqc-ca-mg-cl-so4`; not applicable to electrolyte CPA |
+| `dataset` | – | as for `electrolyteScaleEquilibrium` |
 | `minerals` | – | required non-empty array of unique pure COMPSALT names |
 
 ```json
@@ -215,8 +239,15 @@ Standards: NACE TM0374, NORSOK M-001.
 
 ### `mechanisticCorrosion`
 
-NORSOK M-506 base rate × Nesic mass-transfer (Sherwood correlation) × Langmuir
-inhibitor reduction. Standards: NORSOK M-506, NACE SP0775.
+NORSOK M-506 Rev. 2 bare-steel rate, in series with a CO2 diffusion limit
+(Sherwood correlation), reduced by a Langmuir inhibitor isotherm. Standards: NORSOK
+M-506, NACE SP0775.
+
+The reply names the correlation in `data.rateModel`. An input outside the NORSOK
+M-506 Rev. 2 range is evaluated at the nearest range limit; the reply then has
+`warnings` and the quality gate `warning`. A negative `pH` means unknown and
+selects the legacy screening rate, also with a warning. See the
+[model reference](mechanistic_corrosion.md).
 
 | Field | Unit | Default |
 |-------|------|---------|
@@ -224,8 +255,8 @@ inhibitor reduction. Standards: NORSOK M-506, NACE SP0775.
 | `pressure_bara` | bara | 80 |
 | `co2_mol`, `h2s_mol` | mol fraction | 0.05 / 0 |
 | `pH` | – | 5.5 |
-| `bicarb_mgL` | mg/L | 100 |
-| `ionicStrength_molL` | mol/L | 0.5 |
+| `bicarb_mgL` | mg/L | 100 (used only when the pH is unknown) |
+| `ionicStrength_molL` | mol/L | 0.5 (used only when the pH is unknown) |
 | `velocity_ms` | m/s | 2.0 |
 | `diameter_m` | m | 0.15 |
 | `density_kgm3` | kg/m³ | 1000 |
@@ -246,21 +277,29 @@ Adsorption isotherm and dose-for-efficiency lookup. Standards: NACE SP0775.
 
 ### `packedBedScavenger`
 
-1D plug-flow H2S scavenger breakthrough simulator. Standards: NACE TM0169.
+Breakthrough of a solid H2S scavenger bed, from the exact 1D plug-flow solution. Standards: NACE TM0169.
 
 | Field | Unit | Default |
 |-------|------|---------|
 | `diameter_m`, `height_m` | m | 0.5 / 2.0 |
 | `voidage` | – | 0.4 |
-| `loading_mol_kg` | mol H2S / kg media | 5.0 |
-| `bulkDensity_kgm3` | kg/m³ | 1100 |
-| `stoichiometricRatio` | mol H2S / mol active site | 1.0 |
-| `k_per_s` | 1/s | 5.0 |
+| `loading_mol_kg` | mol active sites / kg media | 5.0 |
+| `bulkDensity_kgm3` | kg/m³ of packed bed, voids included | 1100 |
+| `stoichiometricRatio` | mol H2S / mol active site (1 if the loading is already mol H2S/kg) | 1.0 |
+| `k_per_s` | 1/s, per second of gas residence time in the voids | 5.0 |
 | `cInlet_molm3` | mol/m³ | 1.0 |
 | `flow_m3s` | m³/s | 0.005 |
-| `nCells`, `nTimeSteps` | – | 50 / auto |
+| `nCells`, `nTimeSteps` | – | accepted, but do not change the reply |
 | `simTime_s` | s | 30 days |
 | `breakthroughFraction` | – | 0.05 |
+
+Use `breakthroughTimeS`, `h2sRemovedAtBreakthroughKg` and `bedUtilisationAtBreakthrough` for bed sizing.
+`totalH2sRemovedKg` and `finalBedUtilisation` are values at the end of `simTime_s`, which can be long after
+breakthrough. When `breakthroughReached` is `false`, breakthrough comes later than `simTime_s`: the two values at
+breakthrough are `null` and `breakthroughTimeS` is the text `Infinity`.
+
+Zero, negative or non-finite input, and a voidage or breakthrough fraction outside 0 to 1, gives an error. A bed that
+is too short to hold the limit from the start gives a warning.
 
 ## See also
 

@@ -45,6 +45,10 @@ public final class ReleaseQualificationDecision implements Serializable {
   public static final String SCHEMA_URI = "urn:neqsim:schema:safety-release-qualification:v1";
 
   private static final Gson JSON = new GsonBuilder().disableHtmlEscaping().create();
+  // The v1 wire form uses a four-digit year. Python datetime, used for the independent
+  // fixture check, has no year zero. Keep the same inclusive bounds in both directions.
+  private static final Instant FIRST_REVIEW_INSTANT = Instant.parse("0001-01-01T00:00:00Z");
+  private static final Instant LAST_REVIEW_INSTANT = Instant.parse("9999-12-31T23:59:59.999999999Z");
   private final String json;
 
   /** Review disposition retained by the qualification artifact. */
@@ -101,7 +105,7 @@ public final class ReleaseQualificationDecision implements Serializable {
    * @param independentReviewer true only when the reviewer is independent of the author
    * @param accountableOwnerId durable identity of the accountable approving owner
    * @param decisionReference durable review, approval or decision reference
-   * @param reviewedAt UTC review instant
+   * @param reviewedAt UTC review instant in years 0001 through 9999, inclusive
    * @return deterministic reviewed decision
    */
   public static ReleaseQualificationDecision reviewed(ReleaseModelEvidence manifest, Disposition disposition,
@@ -118,9 +122,7 @@ public final class ReleaseQualificationDecision implements Serializable {
     String reviewer = requireText(reviewerId, "reviewer id");
     String owner = requireText(accountableOwnerId, "accountable owner id");
     requireSeparateRoles(reviewer, owner);
-    if (reviewedAt == null) {
-      throw new IllegalArgumentException("Review instant required");
-    }
+    requireReviewInstant(reviewedAt);
 
     List<String> applicability = codes(reviewedApplicability, "reviewed applicability",
         disposition != Disposition.QUALIFIED_FOR_SCOPE);
@@ -506,8 +508,20 @@ public final class ReleaseQualificationDecision implements Serializable {
     if (!timestamp.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:[.][0-9]{1,9})?Z")) {
       throw new IllegalArgumentException("Expected UTC review instant");
     }
-    java.time.OffsetDateTime.parse(timestamp);
+    requireReviewInstant(java.time.OffsetDateTime.parse(timestamp).toInstant());
     return review;
+  }
+
+  /**
+   * Rejects instants that cannot round-trip through the shared decision contract.
+   *
+   * @param time review time in UTC
+   * @throws IllegalArgumentException for a missing or unsupported review instant
+   */
+  private static void requireReviewInstant(Instant time) {
+    if (time == null || time.isBefore(FIRST_REVIEW_INSTANT) || time.isAfter(LAST_REVIEW_INSTANT)) {
+      throw new IllegalArgumentException("Review instant required in UTC years 0001 through 9999");
+    }
   }
 
   /** Reads unique identifiers, retaining their original order for the fingerprint. */

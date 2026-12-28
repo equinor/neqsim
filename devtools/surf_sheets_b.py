@@ -826,6 +826,9 @@ def installation_sheet(sh, ds, rs, ctx):
     }
     y = 34.0
     for code, title, assets, note in STAGES:
+        if code == "S3" and not ds["umbilical"]["spec"]:
+            title = "Install risers"
+            note = "riser installation analysis open (HO-01); umbilical not assessed"
         sh.add(K.rect(22.0, y, 384.0, 26.0, fill="#fff", sw=0.4))
         sh.text(25.0, y + 6.0, "%s  %s" % (code, title), 2.9, bold=True)
         D.fit(
@@ -1132,7 +1135,12 @@ def quantities_sheet(sh, ds, rs, ctx):
     mrows = [
         ["steel pipe (derived)", "%.0f t" % (mto["total_steel_kg"] / 1000.0)],
         ["insulation (derived)", "%.0f m3" % mto["total_insulation_m3"]],
-        ["umbilical", "%.1f km" % (mto["umbilical_length_m"] / 1000.0)],
+        [
+            "umbilical",
+            "%.1f km" % (mto["umbilical_length_m"] / 1000.0)
+            if mto["umbilical_length_m"] is not None
+            else "not assessed",
+        ],
     ]
     D.table(
         sh,

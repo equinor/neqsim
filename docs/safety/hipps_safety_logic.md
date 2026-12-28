@@ -103,5 +103,5 @@ project-specific and require independent functional-safety assessment and accoun
 approval.
 
 See [Implementing HIPPS Models](hipps_implementation) and the
-[maintained safety quick start](../process/safety/README.md#executable-java-8-quick-start)
+[maintained safety quick start](../process/safety/README.md#executable-java-17-quick-start)
 for the wider simulation workflow.

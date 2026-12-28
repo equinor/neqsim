@@ -28,7 +28,7 @@ public class BlackOilConverter {
   public static class Result {
     public BlackOilPVTTable pvt;
     /** Limits of the live-oil/dry-gas approximation, including uncovered single-phase or condensate cases. */
-    public neqsim.pvtsimulation.util.BlackOilTableValidator.ValidationResult liveOilValidation;
+    public BlackOilTableValidator.ValidationResult liveOilValidation;
     public SystemBlackOil blackOilSystem;
     public double rho_o_sc;
     public double rho_g_sc;

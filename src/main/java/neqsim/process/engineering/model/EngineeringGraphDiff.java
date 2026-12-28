@@ -70,6 +70,11 @@ public final class EngineeringGraphDiff implements Serializable {
     for (Map.Entry<String, EngineeringEdge> entry : newer.getEdges().entrySet()) {
       EngineeringEdge previous = older.getEdges().get(entry.getKey());
       if (previous == null || !GSON.toJson(previous.toMap()).equals(GSON.toJson(entry.getValue().toMap()))) {
+        // A retained edge id can be rewired. The disconnected endpoints also lose a connection.
+        if (previous != null) {
+          result.impactedNodeIds.add(previous.getSourceId());
+          result.impactedNodeIds.add(previous.getTargetId());
+        }
         result.addedEdgeIds.add(entry.getKey());
         result.impactedNodeIds.add(entry.getValue().getSourceId());
         result.impactedNodeIds.add(entry.getValue().getTargetId());

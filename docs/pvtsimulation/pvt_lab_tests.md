@@ -50,6 +50,7 @@ label such as `C20`, not `C20+`, before calling `characterisePlusFraction()`.
 | Constant volume depletion (CVD) | `ConstantVolumeDepletion` | Saturation pressure, relative volume, liquid volume as percent of saturation volume, cumulative mole-percent depletion |
 | Differential liberation (DL) | `DifferentialLiberation` | Saturation pressure, Bo, Bg, Rs, oil density, gas Z-factor |
 | Legacy separator test | `SeparatorTest` | Per-stage GOR, oil formation-volume factor and gas gravity; stock-tank oil density, API gravity and gas gravity |
+| Solution GOR at chosen pressures | `GOR` | Gas dissolved in the oil and oil formation-volume factor at each point, one-step flash to the stock tank |
 | Swelling test | `SwellingTest` | Pressure and relative-oil-volume arrays |
 | Pressure/temperature viscosity grid | `ViscositySim` | Gas, oil, and aqueous viscosity arrays in Pa·s |
 
@@ -181,7 +182,7 @@ public final class ConstantMassExpansionExample {
 }
 ```
 
-The focused documentation regression compiles and executes this exact marked Java 8
+The focused documentation regression compiles and executes this exact marked Java 17
 fence, while its retained numerical regression checks representative values and array
 lengths. Treat calculated values as model results, not laboratory measurements.
 
@@ -234,6 +235,29 @@ for this translated value. The original `phase.getIsothermalCompressibility()` r
 on the EOS basis for thermodynamic derivatives. The two agree with volume translation off.
 The conversion assumes a pressure-independent shift and does not differentiate arbitrary
 density correlations.
+
+### When there is no saturation point
+
+`SaturationPressure`, `ConstantMassExpansion`, `ConstantVolumeDepletion` and
+`DifferentialLiberation` use the same search between 1 and 1000 bara: TP flashes on a 10 bar
+grid, extra points between 1 and 11 bara, and bisection to 1e-5 bar. Call
+`isSaturationPointFound()` before you use the result. `getSaturationPointType()` returns
+`BUBBLE_POINT`, `DEW_POINT`, `OTHER` (for example a boundary with a water phase) or `NOT_FOUND`.
+
+| Class | Result without a saturation point |
+| --- | --- |
+| `SaturationPressure`, `SaturationTemperature` | The upper search limit, 1000 bara or 1200 K. It keeps parameter fitting defined and is not a saturation point |
+| `ConstantMassExpansion` | Saturation pressure, relative volumes and Y-factor are NaN. Density, Z, Bg, viscosity and compressibility are valid |
+| `ConstantVolumeDepletion` | Saturation pressure and relative volume are NaN. `runCalc` throws when the fluid splits into phases at a requested pressure |
+| `DifferentialLiberation` | Saturation pressure and relative volume are NaN for an oil with a bubble point below 1 bara. A gas is refused |
+
+`DifferentialLiberation.runCalc` also refuses a fluid with a dew point, because Bo and Rs
+relative to the condensate have no meaning. Use `ConstantVolumeDepletion` for a gas condensate.
+
+A two-phase region narrower than 10 bar can be missed above 11 bara, mainly close to the
+cricondentherm. `SaturationPressure` returns the uppermost boundary. The experiments return the
+upper end of the first two-phase region above 1 bara, which needs fewer flashes. The two differ only
+for fluids with separate two-phase regions. Regression evidence: `SaturationPointSearchTest`.
 
 ### Saturation state in CCE and DL
 
@@ -299,8 +323,8 @@ separator stage at 288.15 K and 1.01325 bara.
 
 For gas–oil separations, each stage GOR divides that stage's gas volume at 288.15 K,
 1.01325 bara and Z = 1 by the final stock-tank oil volume. This matches the stream
-`Sm3/sec` convention. Include the stock tank explicitly in the stage list to count its
-gas in the sum. Bo divides the stage oil volume by that same stock-tank oil volume.
+`Sm3/sec` convention. `getGOR()` does not include the gas released in the stock tank:
+`getStockTankGOR()` returns that gas and `getTotalGOR()` the sum of all stages and the tank. Bo divides the stage oil volume by that same stock-tank oil volume.
 A liquid-only stage has zero GOR and still has a Bo. Both oil volumes use mass divided
 by density at their own conditions, including the configured volume translation.
 
@@ -321,6 +345,33 @@ its physical properties were re-initialised, so every row reported the previous 
 density (the first row reported the reservoir oil). Regression evidence:
 `MultiStageSeparatorTestTest.testStageOilPropertiesMatchIndependentFlash`, which compares
 each row with an independent sequential flash.
+
+### Solution GOR at chosen pressures
+
+`GOR` calculates each point on its own. It flashes the fluid at the point, takes the oil phase
+alone to 288.15 K and 1.01325 bara in one step, and divides by the stock-tank oil that is left:
+
+- `getGOR()` is the gas given off in that step. Free gas at the point is not included. GOR is
+  constant above the bubble point and falls with falling pressure below it.
+- `getBofactor()` is the oil volume at the point divided by the same stock-tank oil volume.
+
+Both are NaN for a point without oil, such as a dry gas, and the PVT report then shows `-`.
+Gas and oil volumes follow the same conventions as `SeparatorTest`. The fluid is not changed.
+
+```java
+GOR simulation = new GOR(oil);
+simulation.setTemperaturesAndPressures(new double[] {363.15, 363.15}, new double[] {200.0, 50.0});
+simulation.runCalc();
+double[] solutionGor = simulation.getGOR(); // Sm3/m3
+double[] oilVolumeFactor = simulation.getBofactor(); // m3/m3
+```
+
+This is a flash GOR. `DifferentialLiberation` removes the gas at each pressure and gives another
+Rs and Bo for the same oil. Use `SeparatorTest` when the oil passes separators before the tank.
+
+**Migration from 3.32.0.** `getGOR()` was the free gas at the point, which is zero above the bubble
+point and rises when the pressure falls, and Bo was zero without free gas. Do not compare the
+two. Evidence: [`GORTest`](../../src/test/java/neqsim/pvtsimulation/simulation/GORTest.java).
 
 ### Swelling tests
 

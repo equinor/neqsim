@@ -17,7 +17,7 @@ Use this page to choose the modeling layer, then follow the
 | --- | --- | --- |
 | Couple pressure-transmitter alarm states directly to a stream-connected valve | `HIPPSValve` | Equipment-centric transient model with nested voting enum, valve trip/reset, proof-test timer, partial-stroke state, and diagnostics |
 | Evaluate explicit `Detector` values through reusable process logic | `HIPPSLogic`, `Detector`, and `VotingLogic` | Logic-centric voting, isolation action, bypass/fault handling, override/reset state, and optional escalation |
-| Combine HIPPS with relief, ESD, blowdown, and transient evidence | [Safety Systems Package](../process/safety/README.md) | Maintained package overview and executable Java 8 quick start |
+| Combine HIPPS with relief, ESD, blowdown, and transient evidence | [Safety Systems Package](../process/safety/README.md) | Maintained package overview and executable Java 17 quick start |
 
 Do not mix the two voting enums. `HIPPSValve.VotingLogic` belongs to the equipment model.
 `neqsim.process.logic.sis.VotingLogic` belongs to `HIPPSLogic`.
@@ -79,7 +79,7 @@ recommendations.
 - [Detector source](../../src/main/java/neqsim/process/logic/sis/Detector.java)
 - [HIPPSValve enabled regression](../../src/test/java/neqsim/process/equipment/valve/HIPPSValveTest.java)
 - [Safety-overview enabled regression](../../src/test/java/neqsim/process/safety/ProcessSafetyOverviewDocumentationTest.java)
-- [Maintained executable safety quick start](../process/safety/README.md#executable-java-8-quick-start)
+- [Maintained executable safety quick start](../process/safety/README.md#executable-java-17-quick-start)
 
 The executable quick start demonstrates current package integration for safety equipment
 and ESD logic. The HIPPS regressions are the executable evidence for the HIPPS-specific

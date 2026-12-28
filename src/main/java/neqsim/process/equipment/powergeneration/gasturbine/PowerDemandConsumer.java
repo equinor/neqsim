@@ -12,7 +12,7 @@ package neqsim.process.equipment.powergeneration.gasturbine;
  * @author neqsim
  * @version $Id: $Id
  */
-public interface PowerDemandConsumer {
+public interface PowerDemandConsumer extends java.io.Serializable {
   /**
    * Return the current shaft power demand.
    *

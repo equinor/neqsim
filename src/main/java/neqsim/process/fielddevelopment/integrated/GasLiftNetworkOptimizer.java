@@ -11,16 +11,15 @@ import java.util.Map;
  *
  * <p>
  * Given a fleet of gas-lifted wells, each with its own {@link GasLiftPerformanceCurve}, and a limited total lift-gas
- * budget, the optimal allocation maximises total oil when the incremental oil response dq_oil/dq_lift is equal across
- * all wells that receive gas (interior optimum) or a well is driven to a bound. This is the classic result reproduced
- * by Petex GAP's gas-lift optimisation.
+ * budget, a smooth concave response maximises total oil when the incremental oil response dq_oil/dq_lift is equal
+ * across all wells that receive gas (interior optimum) or a well is driven to a bound. This is the classic result
+ * reproduced by Petex GAP's gas-lift optimisation.
  * </p>
  *
  * <p>
- * The optimiser performs a bisection on the common marginal slope &lambda;. For a trial &lambda; each well's lift rate
- * is the point where its incremental slope equals &lambda; (found by 1-D search and clamped to its capacity). The total
- * allocated gas increases monotonically as &lambda; decreases, so bisection converges robustly to the budget. If the
- * unconstrained optimum (every well at its GLPC peak) uses less than the budget, the surplus is simply not injected.
+ * Smooth curves use the common marginal slope. For tabulated curves the marginal response jumps at knots and may
+ * increase after a dead interval. The allocator solves a concave relaxation, then splits any partially used chord that
+ * skips physical knots. Only rates evaluated on the original curves count toward the reported production.
  * </p>
  *
  * @author NeqSim
@@ -54,6 +53,8 @@ public class GasLiftNetworkOptimizer implements Serializable {
     private final Map<String, Double> oilRates;
     private final double totalOil;
     private final double totalLift;
+    private double unusedLift = Double.NaN;
+    private boolean searchComplete;
 
     /**
      * Creates an allocation result.
@@ -106,6 +107,24 @@ public class GasLiftNetworkOptimizer implements Serializable {
     public double getTotalLift() {
       return totalLift;
     }
+
+    /**
+     * Returns unallocated lift gas.
+     *
+     * @return unused Sm3/day or NaN for a manually constructed result without a budget
+     */
+    public double getUnusedLift() {
+      return unusedLift;
+    }
+
+    /**
+     * Reports whether the allocation search finished without reaching its work limit.
+     *
+     * @return false for a bounded incumbent or a result constructed without a search
+     */
+    public boolean isSearchComplete() {
+      return searchComplete;
+    }
   }
 
   private final List<LiftWell> wells = new ArrayList<LiftWell>();
@@ -116,8 +135,12 @@ public class GasLiftNetworkOptimizer implements Serializable {
    * @param name unique well name
    * @param curve gas-lift performance curve for the well
    * @return this optimiser for chaining
+   * @throws IllegalArgumentException if the curve or name is null or the well name is already registered
    */
   public GasLiftNetworkOptimizer addWell(String name, GasLiftPerformanceCurve curve) {
+    if (name == null || curve == null || wells.stream().anyMatch(well -> name.equals(well.name))) {
+      throw new IllegalArgumentException("Each lift curve needs a unique non-null well name");
+    }
     wells.add(new LiftWell(name, curve));
     return this;
   }
@@ -125,80 +148,210 @@ public class GasLiftNetworkOptimizer implements Serializable {
   /**
    * Allocates a total lift-gas budget across the registered wells to maximise total oil.
    *
+   * <p>
+   * The branch search stops at 4096 nodes or 64 levels. If either limit prevents exploration, the returned rates are
+   * feasible but optimality is unconfirmed. Inspect the completion flag before using a result as a benchmark.
+   * </p>
+   *
    * @param totalLiftGasSm3PerDay total available lift gas in Sm3/day
-   * @return the optimal allocation
+   * @return best feasible allocation, with {@link AllocationResult#isSearchComplete()} indicating search completion
+   * @throws IllegalArgumentException for invalid budgets or malformed tables
    */
   public AllocationResult allocate(double totalLiftGasSm3PerDay) {
-    Map<String, Double> lift = new LinkedHashMap<String, Double>();
-    Map<String, Double> oil = new LinkedHashMap<String, Double>();
-    if (wells.isEmpty()) {
-      return new AllocationResult(lift, oil, 0.0, 0.0);
+    if (!Double.isFinite(totalLiftGasSm3PerDay) || totalLiftGasSm3PerDay < 0.0) {
+      throw new IllegalArgumentException("Lift budget must be finite and nonnegative");
     }
-
-    // Bracket lambda. Highest slope is near zero lift; lowest (most negative) at full capacity.
-    double lambdaHigh = 0.0;
-    for (LiftWell w : wells) {
-      lambdaHigh = Math.max(lambdaHigh, w.curve.incrementalSlope(1.0e-3));
-    }
-    double lambdaLow = 0.0; // slope at the GLPC peak is zero; never inject past the peak.
-
-    // Bisection: find lambda so the total allocated gas matches the budget.
-    double lambda = 0.0;
-    for (int iter = 0; iter < 80; iter++) {
-      lambda = 0.5 * (lambdaLow + lambdaHigh);
-      double total = 0.0;
-      for (LiftWell w : wells) {
-        total += liftForSlope(w.curve, lambda);
-      }
-      if (total > totalLiftGasSm3PerDay) {
-        lambdaLow = lambda; // need higher slope -> less gas
-      } else {
-        lambdaHigh = lambda; // can afford lower slope -> more gas
-      }
-      if (Math.abs(lambdaHigh - lambdaLow) < 1.0e-9) {
-        break;
-      }
-    }
-
+    LiftSearch search = new LiftSearch(totalLiftGasSm3PerDay);
+    search.solve(0);
+    Map<String, Double> lift = new LinkedHashMap<>();
+    Map<String, Double> oil = new LinkedHashMap<>();
     double totalOil = 0.0;
     double totalLift = 0.0;
-    for (LiftWell w : wells) {
-      double ql = liftForSlope(w.curve, lambda);
-      double qo = w.curve.oilRateAt(ql);
-      lift.put(w.name, ql);
-      oil.put(w.name, qo);
-      totalOil += qo;
-      totalLift += ql;
+    for (int i = 0; i < wells.size(); i++) {
+      LiftWell well = wells.get(i);
+      double rate = Math.min(search.best[i], Math.max(0.0, totalLiftGasSm3PerDay - totalLift));
+      if (totalLift + rate > totalLiftGasSm3PerDay) {
+        rate = Math.nextDown(rate);
+      }
+      double produced = well.curve.oilRateAt(rate);
+      lift.put(well.name, rate);
+      oil.put(well.name, produced);
+      totalOil += produced;
+      totalLift += rate;
     }
-    return new AllocationResult(lift, oil, totalOil, totalLift);
+    AllocationResult result = new AllocationResult(lift, oil, totalOil, totalLift);
+    result.unusedLift = Math.max(0.0, totalLiftGasSm3PerDay - totalLift);
+    result.searchComplete = search.complete;
+    return result;
+  }
+
+  /** One positive-slope edge of the upper hull of a well response. */
+  private static final class Edge {
+    private final int well;
+    private final int left;
+    private final int right;
+    private final double slope;
+
+    Edge(int well, int left, int right, double slope) {
+      this.well = well;
+      this.left = left;
+      this.right = right;
+      this.slope = slope;
+    }
   }
 
   /**
-   * Finds the lift-gas rate at which a curve's incremental slope equals a target value.
-   *
-   * @param curve gas-lift performance curve
-   * @param targetSlope target incremental slope
-   * @return lift-gas rate in Sm3/day (clamped to [0, peak])
+   * A chord above a kick-off interval bounds achievable oil from above. In descending slope order only one edge needs
+   * partial filling. If this edge skips a knot, split its well's domain there and solve both subproblems. Otherwise the
+   * relaxation is feasible on the original curves and attains its bound. This derivation assumes independent
+   * instantaneous wells, one shared gas budget and concave smooth responses.
    */
-  private double liftForSlope(GasLiftPerformanceCurve curve, double targetSlope) {
-    double peak = curve.optimalLiftRate();
-    if (curve.incrementalSlope(1.0e-3) <= targetSlope) {
-      return 0.0;
-    }
-    if (curve.incrementalSlope(peak) >= targetSlope) {
-      return peak;
-    }
-    double lo = 0.0;
-    double hi = peak;
-    for (int iter = 0; iter < 60; iter++) {
-      double mid = 0.5 * (lo + hi);
-      double slope = curve.incrementalSlope(mid);
-      if (slope > targetSlope) {
-        lo = mid; // slope decreases with lift, so move right
-      } else {
-        hi = mid;
+  private final class LiftSearch {
+    private final double budget;
+    private final double[][] knots = new double[wells.size()][];
+    private final int[] low = new int[wells.size()];
+    private final int[] high = new int[wells.size()];
+    private final List<Integer> smooth = new ArrayList<>();
+    private double[] best = new double[wells.size()];
+    private double bestOil;
+    private boolean complete = true;
+    private int nodes;
+
+    LiftSearch(double budget) {
+      this.budget = budget;
+      for (int i = 0; i < wells.size(); i++) {
+        GasLiftPerformanceCurve curve = wells.get(i).curve;
+        bestOil += curve.oilRateAt(0.0);
+        knots[i] = curve.allocationKnots();
+        if (knots[i].length == 0) {
+          smooth.add(i);
+        } else {
+          high[i] = knots[i].length - 1;
+        }
       }
     }
-    return 0.5 * (lo + hi);
+
+    private double slope(int i, int a, int b) {
+      GasLiftPerformanceCurve curve = wells.get(i).curve;
+      double[] x = knots[i];
+      return (curve.oilRateAt(x[b]) - curve.oilRateAt(x[a])) / (x[b] - x[a]);
+    }
+
+    private void appendHull(int i, List<Edge> edges) {
+      int[] hull = new int[high[i] - low[i] + 1];
+      int count = 0;
+      for (int k = low[i]; k <= high[i]; k++) {
+        // Remove points below a chord. Retain collinear knots to avoid unnecessary branching on ties.
+        while (count >= 2 && slope(i, hull[count - 2], hull[count - 1]) < slope(i, hull[count - 1], k)) {
+          count--;
+        }
+        hull[count++] = k;
+      }
+      for (int k = 1; k < count; k++) {
+        double price = slope(i, hull[k - 1], hull[k]);
+        if (price <= 0.0) {
+          break;
+        }
+        edges.add(new Edge(i, hull[k - 1], hull[k], price));
+      }
+    }
+
+    private double demand(double price) {
+      double total = 0.0;
+      for (int i : smooth) {
+        total += wells.get(i).curve.smoothDemand(price);
+      }
+      return total;
+    }
+
+    private void allocateSmooth(double[] rates, double available) {
+      if (smooth.isEmpty() || available <= 0.0) {
+        return;
+      }
+      double lower = 0.0;
+      double upper = 0.0;
+      if (demand(0.0) > available) {
+        upper = 1.0;
+        while (demand(upper) > available) {
+          upper *= 2.0;
+        }
+        for (int iteration = 0; iteration < 80; iteration++) {
+          double mid = 0.5 * (lower + upper);
+          if (demand(mid) > available) {
+            lower = mid;
+          } else {
+            upper = mid;
+          }
+        }
+      }
+      for (int i : smooth) {
+        rates[i] = wells.get(i).curve.smoothDemand(upper);
+      }
+    }
+
+    void solve(int depth) {
+      // Worst-case nonconcave allocation is combinatorial. Bound work and expose any truncation to callers.
+      if (++nodes > 4096 || depth > 64) {
+        complete = false;
+        return;
+      }
+      double[] rates = new double[wells.size()];
+      double remaining = budget;
+      List<Edge> edges = new ArrayList<>();
+      for (int i = 0; i < wells.size(); i++) {
+        if (knots[i].length != 0) {
+          rates[i] = knots[i][low[i]];
+          remaining -= rates[i];
+          if (remaining < 0.0) {
+            return;
+          }
+          appendHull(i, edges);
+        }
+      }
+      edges.sort((a, b) -> Double.compare(b.slope, a.slope));
+      Edge split = null;
+      double gap = 0.0;
+      for (Edge edge : edges) {
+        int i = edge.well;
+        double room = remaining - demand(edge.slope);
+        if (room <= 0.0) {
+          break;
+        }
+        double width = knots[i][edge.right] - knots[i][edge.left];
+        if (room < width) {
+          rates[i] += room;
+          remaining -= room;
+          if (edge.right > edge.left + 1) {
+            GasLiftPerformanceCurve curve = wells.get(i).curve;
+            gap = curve.oilRateAt(knots[i][edge.left]) + edge.slope * room - curve.oilRateAt(rates[i]);
+            split = edge;
+          }
+          break;
+        }
+        rates[i] = knots[i][edge.right];
+        remaining -= width;
+      }
+      allocateSmooth(rates, remaining);
+      double oil = 0.0;
+      for (int i = 0; i < rates.length; i++) {
+        oil += wells.get(i).curve.oilRateAt(rates[i]);
+      }
+      if (oil > bestOil) {
+        bestOil = oil;
+        best = rates;
+      }
+      if (split != null && oil + gap > bestOil) {
+        int i = split.well;
+        int left = low[i];
+        int right = high[i];
+        int middle = split.left + (split.right - split.left) / 2;
+        high[i] = middle;
+        solve(depth + 1);
+        high[i] = right;
+        low[i] = middle;
+        solve(depth + 1);
+        low[i] = left;
+      }
+    }
   }
 }

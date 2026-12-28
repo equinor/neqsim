@@ -81,7 +81,8 @@ public class EjectorGuideDocumentationTest extends NeqSimTest {
     assertTrue(source.contains("new SystemSrkEos(293.15, 10.0)"));
     assertTrue(source.contains("new SystemSrkEos(293.15, 1.0)"));
     assertTrue(source.contains("new Ejector(\"gas booster\", motive, suction)"));
-    assertTrue(source.contains("ejector.setDischargePressure(3.0)"));
+    assertTrue(source.contains("ejector.setDischargePressure(1.4)"));
+    assertTrue(source.contains("assert !ejector.isInBreakdown()"));
     assertTrue(source.contains("ProcessSystem process = new ProcessSystem()"));
     assertTrue(source.contains("process.run()"));
     assertTrue(source.contains("ejector.getMassBalance(\"kg/sec\")"));
@@ -113,7 +114,7 @@ public class EjectorGuideDocumentationTest extends NeqSimTest {
     assertNotNull(compiler, "Documentation examples require a JDK compiler");
     DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<JavaFileObject>();
     String classPath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
-    Iterable<String> options = Arrays.asList("-source", "8", "-target", "8", "-classpath", classPath, "-d",
+    Iterable<String> options = Arrays.asList("--release", "17", "-classpath", classPath, "-d",
         outputDirectory.toString());
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(diagnostics, null, StandardCharsets.UTF_8)) {
       Boolean successful = compiler

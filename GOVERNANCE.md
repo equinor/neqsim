@@ -12,7 +12,8 @@ for ensuring that the change satisfies the repository quality gates.
 
 The following changes require a NeqSim Request for Comments (NRC):
 
-- incompatible public Java, Python, JSON, DEXPI, or MCP API changes;
+- incompatible released or externally committed public Java, Python, JSON,
+  DEXPI, or MCP API changes;
 - new canonical identities, lifecycle states, schema major versions, or
   engineering approval semantics;
 - replacement of a thermodynamic or engineering method used by an existing
@@ -20,7 +21,15 @@ The following changes require a NeqSim Request for Comments (NRC):
 - changes to qualification levels or industrial deployment boundaries; and
 - changes affecting two or more owned subsystems.
 
-The NRC process is described in `docs/development/rfc-process.md`.
+The NRC process is described in `docs/development/rfc-process.md`. Merging an
+accepting NRC pull request into the default branch records acceptance; an
+implementation may be included in that pull request if its own review and
+quality requirements are met. Acceptance is not engineering qualification or
+release authorization.
+Before treating an artifact or API change as a public compatibility break,
+verify that the contract has actually shipped or was explicitly committed to
+external consumers. A source tree, POM, or release workflow alone does not
+establish publication; see `docs/development/api-lifecycle.md`.
 
 ## Review requirements
 
@@ -42,7 +51,7 @@ Maintainers are expected to:
 
 - protect physical and engineering correctness, not only compilation;
 - require reproducible benchmark or regression evidence appropriate to risk;
-- preserve Java 8 compatibility in the core library;
+- preserve the Java 17 core runtime contract;
 - apply the API lifecycle and deprecation policy;
 - keep known limitations and qualification boundaries explicit;
 - respond to security reports through Equinor's responsible-disclosure path;

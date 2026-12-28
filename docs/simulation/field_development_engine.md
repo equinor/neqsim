@@ -259,12 +259,12 @@ Tracks CO2 emissions and intensity:
 ```java
 EmissionsTracker.EmissionsReport emissions = kpis.getEmissionsReport();
 
-System.out.println("Annual CO2: " + emissions.getAnnualCO2TonnesPerYear() + " tonnes/year");
-System.out.println("CO2 Intensity: " + emissions.getCo2IntensityKgPerBoe() + " kg/boe");
+System.out.println("Annual CO2e: " + emissions.getTotalEmissionsTonnesPerYear() + " tonnes/year");
+System.out.println("CO2 Intensity: " + emissions.getIntensityKgCO2PerBoe() + " kg/boe");
 System.out.println("Power Source: " + emissions.getPowerSource());
 
 // Emissions breakdown
-emissions.getEmissionsBreakdown().forEach((source, tonnes) -> {
+emissions.getEmissionSources().forEach((source, tonnes) -> {
     System.out.println("  " + source + ": " + tonnes + " tonnes/year");
 });
 ```
@@ -301,22 +301,24 @@ List<FieldConcept> concepts = Arrays.asList(
     createSubseaConcept()
 );
 
-// Run batch evaluation
-BatchConceptRunner runner = new BatchConceptRunner();
-Map<String, ConceptKPIs> results = runner.runAll(concepts);
+// Run batch evaluation. The prices are USD/Sm3 for gas and USD/bbl for oil.
+BatchConceptRunner runner = new BatchConceptRunner(new ConceptEvaluator().setPrices(0.30, 75.0));
+runner.addConcepts(concepts);
+BatchConceptRunner.BatchResults results = runner.runAll();
 
 // Compare results
-results.forEach((name, kpis) -> {
-    System.out.printf("%s: CAPEX=%.0f MUSD, CO2=%.1f kg/boe%n",
-        name,
-        kpis.getEconomicsReport().getTotalCapexMUSD(),
-        kpis.getEmissionsReport().getCo2IntensityKgPerBoe());
-});
-
-// Get ranked results
-List<ConceptKPIs> rankedByCAPEX = runner.rankBy(results, 
-    kpis -> kpis.getEconomicsReport().getTotalCapexMUSD());
+for (ConceptKPIs kpis : results.getRankedResults()) {
+    double capexMusd = kpis.getTotalCapexMUSD();
+    double unitCost = kpis.getUnitCostUSDPerBoe();
+    double npvMusd = kpis.getNpv10MUSD();
+}
+ConceptKPIs best = results.getBestConcept();
+String table = results.getComparisonSummary();
 ```
+
+The score is 35 % technical, 40 % economic and 25 % emissions. The economic part is net present value for each invested
+USD, before tax at 10 % discount rate. Without `setPrices` it is investment and operating cost for each produced barrel
+of oil equivalent. A concept without wells, rate or volume is not ranked. `getNotRankedResults()` lists those.
 
 ### Sensitivity Analysis
 
@@ -420,11 +422,26 @@ For FEED-level estimates (±20%), use detailed process simulation and vendor quo
 CO2 Intensity (kg/boe) = Annual CO2 (tonnes) × 1000 / Annual Production (boe)
 ```
 
+Barrels of oil equivalent come from `OilEquivalent` in `neqsim.process.fielddevelopment.concept`: 1000 Sm3 gas counts
+as 1 Sm3 oil, which is 6.29 boe. `EmissionsTracker`, `DetailedEmissionsCalculator`, `EconomicsEstimator` and the variable
+operating cost in `CashFlowEngine` all use it. The number 6000 is standard cubic feet per barrel, not Sm3.
+
+The well rate of an oil concept is an oil rate. The associated gas, from the gas-oil ratio of the reservoir, is added to
+the production and is the basis for flaring, fugitive emissions and vented CO2.
+
+| Standard concept with its standard facility | Production (million boe/year) | Intensity (kg CO2e/boe) | Operating cost (USD/boe) |
+|---|---|---|---|
+| `FieldConcept.gasTieback`, 4 MSm3/d gas | 9.18 | 1.62 | 4.53 |
+| `FieldConcept.oilDevelopment`, 30,000 bbl/d oil | 12.05 | 0.73 | 3.01 |
+
+`DetailedEmissionsCalculator` takes gas and flaring rates in `Sm3/day`, `MSm3/day` or `MMSm3/day` (or `/d`). Both `MSm3`
+and `MMSm3` mean one million Sm3. An unknown unit gives an `IllegalArgumentException`.
+
 ### Power Source Impact
 
 | Power Source | Emission Factor |
 |--------------|-----------------|
-| Gas turbine | ~50 kg CO2/MWh (depends on efficiency) |
+| Gas turbine | 500 kg CO2/MWh (depends on efficiency) |
 | Power from shore | 50 kg CO2/MWh (Norwegian grid) |
 | Hybrid | Weighted average |
 

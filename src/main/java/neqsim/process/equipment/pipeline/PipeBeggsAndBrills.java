@@ -8,7 +8,11 @@ import java.util.List;
 import java.util.UUID;
 import com.google.gson.GsonBuilder;
 import neqsim.process.electricaldesign.pipeline.PipelineElectricalDesign;
+import neqsim.process.equipment.capacity.CapacityConstraint;
+import neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.equipment.valve.ThrottlingValve;
+import neqsim.process.mechanicaldesign.designstandards.LetDownSoundPower;
 import neqsim.process.util.heattransfer.BarePipeSurfaceTemperature;
 import neqsim.process.util.monitor.PipeBeggsBrillsResponse;
 import neqsim.process.util.report.ReportConfig;
@@ -515,7 +519,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
    * @author Even Solbraa
    * @version 1.0
    */
-  private static class HydraulicDomainException extends IllegalStateException {
+  public static final class HydraulicDomainException extends IllegalStateException {
     private static final long serialVersionUID = 1L;
 
     /**
@@ -726,9 +730,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
   // Retained for serialized configurations and bean accessors.
   private boolean includeJouleThomsonEffect = false;
 
-  // Friction heating parameters for viscous dissipation
-  // When enabled, friction pressure losses are converted to thermal energy in the
-  // fluid
+  // Retained for serialized configurations and bean accessors.
   private boolean includeFrictionHeating = false;
 
   /**
@@ -2710,8 +2712,13 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
    * <ul>
    * <li>Gravitational potential energy, with static enthalpy decreasing as elevation increases</li>
    * <li>Wall heat transfer (LMTD method) - when not adiabatic</li>
-   * <li>Friction heating - viscous dissipation</li>
+   * <li>Direct electrical heating, when given</li>
    * </ul>
+   *
+   * <p>
+   * Friction turns pressure into heat inside the fluid and does not change its enthalpy. The flash at the lower
+   * pressure and the same enthalpy therefore contains the friction heat already.
+   * </p>
    *
    * <p>
    * The final PHflash operation determines the equilibrium state at the new enthalpy and pressure, which inherently
@@ -2746,17 +2753,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
     // A temperature change at constant enthalpy is not a heat source. Adding m Cp mu_JT dP
     // here would count expansion twice, even when the wall also exchanges heat.
 
-    // 2. Friction heating: viscous dissipation adds energy to the fluid
-    // Q_friction = dP_friction * volumetric_flow_rate
-    // Note: Use only friction pressure drop, not total (which includes hydrostatic)
-    // Hydrostatic pressure change is reversible work, not dissipation
-    if (includeFrictionHeating) {
-      // frictionPressureLoss is already in bar (after convertSystemUnitToMetric)
-      double frictionPressureDropPa = Math.abs(frictionPressureLoss) * 1e5; // bar to Pa
-      double volumetricFlowRate = massFlowRate / system.getDensity("kg/m3");
-      double frictionHeat = frictionPressureDropPa * volumetricFlowRate;
-      enthalpy = enthalpy + frictionHeat;
-    }
+    // The same applies to friction heat: friction does not change the enthalpy of a flowing fluid.
 
     // PHflash finds equilibrium at new enthalpy - this inherently handles
     // heat of vaporization/condensation for two-phase flow
@@ -2788,20 +2785,10 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
   }
 
   /**
-   * Sets whether to include friction heating in energy calculations.
+   * Stores the legacy friction heating flag for configuration round trips. The pressure-enthalpy flash includes the
+   * friction heat for either setting.
    *
-   * <p>
-   * Friction heating accounts for viscous dissipation, where mechanical energy lost to friction is converted to thermal
-   * energy in the fluid. The heat added is calculated as: Q_friction = ΔP_friction × Q_volumetric
-   * </p>
-   *
-   * <p>
-   * For typical pipeline conditions, friction heating is a small effect (typically 0.01-0.1 K per bar of friction
-   * pressure drop) compared to wall heat transfer or Joule-Thomson cooling. However, for high-velocity or long
-   * pipelines, it may become significant.
-   * </p>
-   *
-   * @param include true to include friction heating, false otherwise
+   * @param include legacy preference, with no additional heat term
    */
   public void setIncludeFrictionHeating(boolean include) {
     this.includeFrictionHeating = include;
@@ -2977,14 +2964,9 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
   }
 
   /**
-   * Gets whether friction heating is included in energy calculations.
+   * Returns the stored legacy preference. Friction heat is always included in the energy balance.
    *
-   * <p>
-   * When enabled, the energy equation accounts for viscous dissipation, where friction pressure losses are converted to
-   * thermal energy in the fluid.
-   * </p>
-   *
-   * @return true if friction heating is included in the energy balance
+   * @return the last configured flag
    * @see #setIncludeFrictionHeating(boolean)
    */
   public boolean isIncludeFrictionHeating() {
@@ -3942,6 +3924,9 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
   /** Maximum design AIV (Acoustic-Induced Vibration) power level in kW. */
   private double maxDesignAIV = 25.0;
 
+  /** Upstream valve that generates sound power, or null. */
+  private ThrottlingValve acousticSource;
+
   /**
    * Rhone-Poulenc velocity calculator. When non-null, maximum velocity is determined from the Rhone-Poulenc curves
    * instead of API RP 14E.
@@ -4133,13 +4118,9 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
       return Double.NaN;
     }
 
-    // Get mixture density in kg/m³
-    double densityKgM3;
-    if (mixtureDensity > 0) {
-      densityKgM3 = mixtureDensity * 16.0185; // lb/ft³ to kg/m³
-    } else if (getInletStream() != null && getInletStream().getFluid() != null) {
-      densityKgM3 = getInletStream().getFluid().getDensity("kg/m3");
-    } else {
+    // No-slip density, on the same basis as the mixture velocity
+    double densityKgM3 = getNoSlipMixtureDensity();
+    if (densityKgM3 <= 0) {
       return Double.NaN;
     }
 
@@ -4162,7 +4143,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
             // Use default
           }
         }
-        FVF = Math.sqrt(viscosity / Math.sqrt(0.001));
+        FVF = Math.sqrt(viscosity / 0.001);
       } else {
         FVF = -27.882 * GVF * GVF + 45.545 * GVF - 17.495;
       }
@@ -4170,19 +4151,13 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
       FVF = 0.2 + 4 * GVF;
     }
 
-    // External diameter in mm
+    // External diameter in mm. The inside diameter is in meters outside the hydraulic solver.
     double outerDiameter;
-    if (insideDiameter > 0 && pipeThickness > 0) {
-      outerDiameter = (insideDiameter + 2 * pipeThickness) * 1000.0; // m to mm
+    if (pipeThickness > 0) {
+      outerDiameter = (insideDiameter + 2 * pipeThickness) * 1000.0;
     } else {
       // Estimate OD from ID with typical 5% wall thickness
-      outerDiameter = insideDiameter * 1.1 * 1000.0; // m to mm
-    }
-    // Convert from internal ft units if needed
-    if (outerDiameter > 100) {
-      // Already in mm
-    } else {
-      outerDiameter = outerDiameter / 3.2808399 * 1000.0; // ft to mm
+      outerDiameter = insideDiameter * 1.1 * 1000.0;
     }
 
     // Wall thickness in mm
@@ -4252,114 +4227,48 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
       GVF = 0.9; // Assume mostly gas
     }
 
-    // Get liquid density (use mixture if no liquid)
-    double liquidDensity;
-    if (mixtureLiquidDensity > 0) {
-      liquidDensity = mixtureLiquidDensity * 16.0185; // lb/ft³ to kg/m³
-    } else if (mixtureDensity > 0) {
-      liquidDensity = mixtureDensity * 16.0185;
-    } else if (getInletStream() != null && getInletStream().getFluid() != null) {
-      liquidDensity = getInletStream().getFluid().getDensity("kg/m3");
-    } else {
+    // Liquid density of the last increment in kg/m3. Without one, use the no-slip mixture density.
+    double liquidDensity = getNoSlipMixtureDensity();
+    if (liquidDensityProfile != null && !liquidDensityProfile.isEmpty()
+        && liquidDensityProfile.get(liquidDensityProfile.size() - 1) > 0) {
+      liquidDensity = liquidDensityProfile.get(liquidDensityProfile.size() - 1);
+    }
+    if (liquidDensity <= 0) {
       return Double.NaN;
     }
 
-    // Get inside diameter in meters
-    double diameterM = insideDiameter / 3.2808399; // ft to m
-
     double C = Math.min(Math.min(1, 5 * (1 - GVF)), 5 * GVF) * frmsConstant;
-    return C * Math.pow(diameterM, 1.6) * Math.pow(liquidDensity, 0.6) * Math.pow(mixVelocity, 1.2);
+    return C * Math.pow(insideDiameter, 1.6) * Math.pow(liquidDensity, 0.6) * Math.pow(mixVelocity, 1.2);
   }
 
   /**
-   * Calculate Acoustic-Induced Vibration (AIV) power level.
+   * Set the valve that feeds this pipe. Its pressure drop is the source of acoustic-induced vibration (AIV).
    *
-   * <p>
-   * AIV occurs at pressure-reducing elements (valves, orifices, restrictions) where high-velocity gas flow creates
-   * acoustic energy. This is most relevant for:
-   * </p>
-   * <ul>
-   * <li>High pressure drop across the pipe segment</li>
-   * <li>Gas-dominated flows (GVF &gt; 0.8)</li>
-   * <li>Downstream of control valves, chokes, or restrictions</li>
-   * </ul>
+   * @param valve upstream valve or choke, or null when there is no source
+   */
+  public void setAcousticSource(ThrottlingValve valve) {
+    this.acousticSource = valve;
+  }
+
+  /**
+   * Get the sound power that enters the pipe from the valve set with {@link #setAcousticSource}. Pipe friction is
+   * spread over the length and is not a source, so the result is zero without a valve.
    *
-   * <p>
-   * AIV Power Level interpretation (per Energy Institute Guidelines):
-   * </p>
-   * <ul>
-   * <li>&lt; 1 kW: Low risk - no special measures required</li>
-   * <li>1 - 10 kW: Medium risk - screening required</li>
-   * <li>10 - 25 kW: High risk - detailed assessment required</li>
-   * <li>&gt; 25 kW: Very high risk - design modifications needed</li>
-   * </ul>
-   *
-   * @return AIV acoustic power level in kW
+   * @return sound power in kW
    */
   public double calculateAIV() {
-    if (getInletStream() == null || getOutletStream() == null) {
-      return 0.0;
-    }
-
-    double p1 = getInletStream().getPressure("Pa"); // Upstream pressure in Pa
-    double p2 = getOutletStream().getPressure("Pa"); // Downstream pressure in Pa
-
-    if (p1 <= 0 || p2 <= 0 || p1 <= p2) {
-      return 0.0; // No pressure drop or invalid pressures
-    }
-
-    double tempK = getInletStream().getTemperature("K");
-    double mdot = getInletStream().getFlowRate("kg/sec"); // Mass flow rate in kg/s
-
-    // Pressure ratio for acoustic power calculation
-    double pressureRatio = (p1 - p2) / p1;
-    if (pressureRatio > 1.0) {
-      pressureRatio = 1.0;
-    }
-
-    // Energy Institute formula for acoustic power level
-    // W_acoustic = 3.2e-9 * mdot * P1 * (dP/P1)^3.6 * (T/273.15)^0.8
-    double acousticPowerWatts = 3.2e-9 * mdot * p1 * Math.pow(pressureRatio, 3.6) * Math.pow(tempK / 273.15, 0.8);
-
-    return acousticPowerWatts / 1000.0; // Return in kW
+    return acousticSource == null ? 0.0 : acousticSource.calculateAIV();
   }
 
   /**
-   * Calculate AIV Likelihood of Failure based on acoustic power and pipe geometry.
+   * Calculate the AIV likelihood of failure score at the pipe inlet from sound power and the ratio of diameter to wall
+   * thickness. A score of 0.6 or more means that the sound power is above the acceptance level.
    *
-   * <p>
-   * AIV LOF interpretation:
-   * </p>
-   * <ul>
-   * <li>&lt; 0.3: Low risk</li>
-   * <li>0.3 - 0.5: Medium risk - monitoring recommended</li>
-   * <li>0.5 - 0.7: High risk - detailed assessment required</li>
-   * <li>&gt; 0.7: Very high risk - design changes needed</li>
-   * </ul>
-   *
-   * @return AIV likelihood of failure (0.0-1.0)
+   * @return score between 0.1 and 0.9, see {@link LetDownSoundPower#likelihoodOfFailure}
    */
   public double calculateAIVLikelihoodOfFailure() {
-    double acousticPowerKW = calculateAIV();
-
-    // Get pipe geometry
-    double thickness = pipeThickness > 0 ? pipeThickness : insideDiameter * 0.05 / 3.2808399;
-    double externalDiameter = insideDiameter / 3.2808399 + 2 * thickness;
-    double dtRatio = externalDiameter / thickness;
-
-    // Screening parameter: acoustic power * (D/t)^2
-    double screeningParam = acousticPowerKW * 1000 * Math.pow(dtRatio, 2); // Convert to W
-
-    // LOF based on screening parameter thresholds
-    if (screeningParam < 1e4) {
-      return 0.1;
-    } else if (screeningParam < 1e5) {
-      return 0.3;
-    } else if (screeningParam < 1e6) {
-      return 0.6;
-    } else {
-      return 0.9;
-    }
+    double thickness = pipeThickness > 0 ? pipeThickness : insideDiameter * 0.05;
+    return LetDownSoundPower.likelihoodOfFailure(calculateAIV() * 1000.0, insideDiameter, thickness);
   }
 
   /**
@@ -4426,16 +4335,10 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
     // AIV (Acoustic-Induced Vibration) analysis
     double aivPower = calculateAIV();
     result.put("AIV_power_kW", aivPower);
-    if (aivPower < 1.0) {
-      result.put("AIV_risk", "LOW");
-    } else if (aivPower < 10.0) {
-      result.put("AIV_risk", "MEDIUM");
-    } else if (aivPower < 25.0) {
-      result.put("AIV_risk", "HIGH");
-    } else {
-      result.put("AIV_risk", "VERY_HIGH");
-    }
-    result.put("AIV_LOF", calculateAIVLikelihoodOfFailure());
+    double aivLikelihood = calculateAIVLikelihoodOfFailure();
+    result.put("AIV_risk",
+        aivLikelihood < 0.2 ? "LOW" : aivLikelihood < 0.5 ? "MEDIUM" : aivLikelihood < 0.8 ? "HIGH" : "VERY_HIGH");
+    result.put("AIV_LOF", aivLikelihood);
 
     return result;
   }
@@ -4656,8 +4559,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
     addCapacityConstraint(new neqsim.process.equipment.capacity.CapacityConstraint("AIV", "kW",
         neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType.SOFT).setDesignValue(maxDesignAIV)
         .setMaxValue(50.0).setWarningThreshold(0.4)
-        .setDescription("AIV acoustic power (<1kW=low, 1-10kW=medium, >25kW=very high risk)")
-        .setValueSupplier(() -> calculateAIV()));
+        .setDescription("Sound power from upstream valve vs configured limit").setValueSupplier(() -> calculateAIV()));
 
     // Volume flow constraint from mechanical design
     if (getMechanicalDesign() != null && getMechanicalDesign().maxDesignVolumeFlow > 0) {
@@ -4731,15 +4633,26 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
     if (getInletStream() == null) {
       throw new IllegalStateException("Cannot auto-size pipeline without inlet stream");
     }
-
-    // Run the pipeline first to establish operating conditions
-    run();
+    if (getMechanicalDesign() == null) {
+      initMechanicalDesign();
+    }
+    if (!Double.isFinite(safetyFactor) || safetyFactor <= 1.0) {
+      throw new IllegalArgumentException("safetyFactor must be finite and greater than 1.0");
+    }
 
     // Calculate optimal diameter based on velocity criteria
-    double volumetricFlowRate = getInletStream().getFluid().getFlowRate("m3/sec");
+    SystemInterface inletFluid = getInletStream().getFluid().clone();
+    inletFluid.initThermoProperties();
+    double volumetricFlowRate = inletFluid.getFlowRate("m3/sec");
+    if (!Double.isFinite(volumetricFlowRate)) {
+      throw new IllegalStateException("Cannot auto-size pipeline with non-finite inlet volume flow");
+    }
+    if (volumetricFlowRate < 0.0) {
+      throw new IllegalArgumentException("Cannot auto-size pipeline with negative inlet volume flow");
+    }
 
     // Handle zero flow case - use minimum default diameter
-    if (Double.isNaN(volumetricFlowRate) || volumetricFlowRate <= 0) {
+    if (volumetricFlowRate == 0.0) {
       // For zero-flow pipe, set reasonable minimum design values
       double minDesignDiameter = 0.0254 * 2.0; // 2 inch minimum
       setDiameter(minDesignDiameter);
@@ -4749,9 +4662,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
       getMechanicalDesign().maxDesignVolumeFlow = 100.0 * safetyFactor; // 100 m3/hr default
       getMechanicalDesign().maxDesignPressureDrop = 1.0; // 1 bar default
 
-      // Clear and reinitialize capacity constraints with new design values
-      clearCapacityConstraints();
-      initializeCapacityConstraints();
+      reinitializeCapacityConstraintsPreservingCustom();
 
       autoSized = true;
       return;
@@ -4759,11 +4670,10 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
 
     // Target velocity depends on fluid type (gas vs liquid)
     double targetVelocity;
-    if (getInletStream().getFluid().hasPhaseType("gas") && !getInletStream().getFluid().hasPhaseType("oil")
-        && !getInletStream().getFluid().hasPhaseType("aqueous")) {
+    if (inletFluid.hasPhaseType("gas") && !inletFluid.hasPhaseType("oil") && !inletFluid.hasPhaseType("aqueous")) {
       // Gas pipeline - typical 15-20 m/s
       targetVelocity = 15.0 / safetyFactor;
-    } else if (!getInletStream().getFluid().hasPhaseType("gas")) {
+    } else if (!inletFluid.hasPhaseType("gas")) {
       // Liquid pipeline - typical 2-3 m/s
       targetVelocity = 2.5 / safetyFactor;
     } else {
@@ -4776,45 +4686,145 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
 
     // Apply safety factor to diameter
     double designDiameter = requiredDiameter * Math.sqrt(safetyFactor);
+    if (!Double.isFinite(designDiameter) || designDiameter <= 0.0) {
+      throw new IllegalStateException("Cannot calculate a finite positive pipeline diameter for " + getName());
+    }
 
     // Round up to nearest standard pipe size (in inches)
     double diameterInches = designDiameter / 0.0254;
     double standardDiameter = selectStandardPipeSize(diameterInches);
-
-    // Set the diameter
-    setDiameter(standardDiameter * 0.0254); // Convert back to meters
-
-    // Re-run to update calculations with new diameter
-    run();
-
-    // Set design values for capacity constraints
-    try {
-      double currentVelocity = getMixtureVelocity();
-      double currentVolumeFlow = outStream != null ? outStream.getFlowRate("m3/hr") : 0.0;
-      double currentPressureDrop = getPressureDrop();
-
-      // Set default values if current values are invalid
-      if (Double.isNaN(currentVelocity) || currentVelocity <= 0) {
-        currentVelocity = targetVelocity;
+    double originalDiameter = getDiameter();
+    List<Double> candidateSizes = new ArrayList<>();
+    for (double size : getStandardPipeSizes()) {
+      if (size >= standardDiameter) {
+        candidateSizes.add(size);
       }
-      if (Double.isNaN(currentVolumeFlow) || currentVolumeFlow <= 0) {
-        currentVolumeFlow = volumetricFlowRate * 3600.0; // m3/sec to m3/hr
+    }
+    if (candidateSizes.isEmpty()) {
+      for (double size = standardDiameter; size < standardDiameter + 60.0; size += 6.0) {
+        candidateSizes.add(size);
       }
-
-      getMechanicalDesign().maxDesignVelocity = currentVelocity * safetyFactor;
-      getMechanicalDesign().maxDesignVolumeFlow = currentVolumeFlow * safetyFactor;
-      if (!Double.isNaN(currentPressureDrop) && currentPressureDrop > 0) {
-        getMechanicalDesign().maxDesignPressureDrop = currentPressureDrop * safetyFactor;
-      }
-
-      // Clear and reinitialize capacity constraints with new design values
-      clearCapacityConstraints();
-      initializeCapacityConstraints();
-    } catch (Exception e) {
-      // Continue without constraint design values
     }
 
+    List<CapacityConstraint> declaredConstraints = new ArrayList<>(getCapacityConstraints().values());
+    double declaredMaxPressureDrop = getMechanicalDesign() == null ? 0.0 : getMechanicalDesign().maxDesignPressureDrop;
+    CapacityConstraint pressureDropConstraint = getCapacityConstraints().get("pressureDrop");
+    if (pressureDropConstraint != null && pressureDropConstraint.getDesignValue() > 0.0) {
+      declaredMaxPressureDrop = declaredMaxPressureDrop > 0.0
+          ? Math.min(declaredMaxPressureDrop, pressureDropConstraint.getDesignValue())
+          : pressureDropConstraint.getDesignValue();
+    }
+
+    String lastCandidateFailure = "No candidate met the velocity and declared capacity constraints.";
+    boolean feasibleCandidateFound = false;
+    for (double candidateSizeInches : candidateSizes) {
+      setDiameter(candidateSizeInches * 0.0254);
+      try {
+        run();
+      } catch (HydraulicDomainException ex) {
+        lastCandidateFailure = ex.getMessage();
+        continue;
+      }
+
+      double outletPressure = outStream == null ? Double.NaN : outStream.getPressure("bara");
+      double currentVelocity = getMixtureVelocity();
+      double currentPressureDrop = getPressureDrop();
+      if (!Double.isFinite(outletPressure) || outletPressure <= 0.0 || !Double.isFinite(currentVelocity)
+          || currentVelocity <= 0.0 || currentVelocity > targetVelocity || !Double.isFinite(currentPressureDrop)
+          || (declaredMaxPressureDrop > 0.0 && currentPressureDrop > declaredMaxPressureDrop)) {
+        lastCandidateFailure = "Candidate " + candidateSizeInches + " in failed outlet-pressure, velocity, or "
+            + "pressure-drop feasibility.";
+        continue;
+      }
+
+      boolean declaredConstraintsMet = true;
+      for (CapacityConstraint constraint : declaredConstraints) {
+        if (constraint.getType() == ConstraintType.HARD || constraint.getType() == ConstraintType.DESIGN) {
+          double utilization = constraint.getUtilization();
+          boolean invalid = !Double.isFinite(utilization);
+          boolean exceeded = constraint.getType() == ConstraintType.HARD ? constraint.isHardLimitExceeded()
+              : utilization > 1.0;
+          if (!invalid && !exceeded) {
+            continue;
+          }
+          declaredConstraintsMet = false;
+          lastCandidateFailure = "Candidate " + candidateSizeInches + " in has an invalid or exceeded "
+              + constraint.getType().name().toLowerCase() + " constraint " + constraint.getName() + ".";
+          break;
+        }
+      }
+      if (declaredConstraintsMet) {
+        feasibleCandidateFound = true;
+        break;
+      }
+    }
+    if (!feasibleCandidateFound) {
+      setDiameter(originalDiameter);
+      autoSized = false;
+      throw new IllegalStateException(
+          "No hydraulically feasible standard diameter found for " + getName() + ": " + lastCandidateFailure);
+    }
+
+    // Set design values for capacity constraints
+    double currentVelocity = getMixtureVelocity();
+    double currentVolumeFlow = outStream != null ? outStream.getFlowRate("m3/hr") : 0.0;
+    double currentPressureDrop = getPressureDrop();
+
+    if (!Double.isFinite(currentVelocity) || currentVelocity <= 0.0) {
+      currentVelocity = targetVelocity;
+    }
+    if (!Double.isFinite(currentVolumeFlow) || currentVolumeFlow <= 0.0) {
+      currentVolumeFlow = volumetricFlowRate * 3600.0;
+    }
+
+    getMechanicalDesign().maxDesignVelocity = currentVelocity * safetyFactor;
+    getMechanicalDesign().maxDesignVolumeFlow = currentVolumeFlow * safetyFactor;
+    if ((!Double.isFinite(declaredMaxPressureDrop) || declaredMaxPressureDrop <= 0.0)
+        && Double.isFinite(currentPressureDrop) && currentPressureDrop > 0.0) {
+      getMechanicalDesign().maxDesignPressureDrop = currentPressureDrop * safetyFactor;
+    }
+
+    reinitializeCapacityConstraintsPreservingCustom();
+
     autoSized = true;
+  }
+
+  /**
+   * Rebuild built-in sizing constraints while preserving constraints supplied by callers.
+   */
+  private void reinitializeCapacityConstraintsPreservingCustom() {
+    List<CapacityConstraint> customConstraints = new ArrayList<>();
+    for (java.util.Map.Entry<String, CapacityConstraint> entry : getCapacityConstraints().entrySet()) {
+      if (!isBuiltInCapacityConstraint(entry.getKey())) {
+        customConstraints.add(entry.getValue());
+      }
+    }
+    clearCapacityConstraints();
+    initializeCapacityConstraints();
+    for (CapacityConstraint constraint : customConstraints) {
+      addCapacityConstraint(constraint);
+    }
+  }
+
+  /**
+   * Get standard nominal pipe sizes used by the auto-sizer.
+   *
+   * @return standard nominal sizes in inches
+   */
+  private double[] getStandardPipeSizes() {
+    return new double[] {0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0,
+        24.0, 30.0, 36.0, 42.0, 48.0};
+  }
+
+  /**
+   * Check whether a capacity constraint is generated by this pipeline's built-in design model.
+   *
+   * @param name capacity constraint name
+   * @return true for a built-in pipeline constraint
+   */
+  private boolean isBuiltInCapacityConstraint(String name) {
+    return "velocity".equals(name) || "LOF".equals(name) || "FRMS".equals(name) || "AIV".equals(name)
+        || "volumeFlow".equals(name) || "pressureDrop".equals(name);
   }
 
   /**
@@ -4824,13 +4834,8 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
    * @return nearest standard pipe nominal diameter in inches
    */
   private double selectStandardPipeSize(double calculatedDiameterInches) {
-    // Standard NPS sizes (nominal pipe size in inches) - using inside diameter
-    // approximations
-    double[] standardSizes = {0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0,
-        20.0, 24.0, 30.0, 36.0, 42.0, 48.0};
-
     // Find the next size up that meets the requirement
-    for (double size : standardSizes) {
+    for (double size : getStandardPipeSizes()) {
       if (size >= calculatedDiameterInches) {
         return size;
       }

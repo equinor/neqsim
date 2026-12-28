@@ -367,4 +367,31 @@ class BlackOilCorrelationsTest {
 
     assertEquals(co_field_to_si, co_si, co_field_to_si * 0.01, "Compressibility conversion should be accurate");
   }
+
+  @Test
+  void testKartoatmodjoSaturatedViscosityFollowsDeadOilViscosity() {
+    // Values from a separate calculation of the published formula
+    assertEquals(3.434, BlackOilCorrelations.saturatedOilViscosityKartoatmodjo(5.0, 100.0), 0.001);
+    assertEquals(11.486, BlackOilCorrelations.saturatedOilViscosityKartoatmodjo(20.0, 100.0), 0.001);
+
+    double previous = Double.POSITIVE_INFINITY;
+    for (double rs = 0.0; rs <= 1500.0; rs += 100.0) {
+      double viscosity = BlackOilCorrelations.saturatedOilViscosityKartoatmodjo(20.0, rs);
+      assertTrue(viscosity > 0.0 && viscosity < previous, "More dissolved gas should give a thinner oil");
+      previous = viscosity;
+    }
+    double beggsRobinson = BlackOilCorrelations.saturatedOilViscosityBeggsRobinson(20.0, 100.0);
+    assertEquals(beggsRobinson, 11.486, 0.35 * beggsRobinson);
+  }
+
+  @Test
+  void testKartoatmodjoSaturatedViscosityInSiUnits() {
+    double rsSi = BlackOilCorrelations.gorScfToSm3(100.0);
+    assertEquals(11.486e-3, BlackOilCorrelations.saturatedOilViscosityKartoatmodjoSI(20.0e-3, rsSi), 5.0e-5);
+  }
+
+  @Test
+  void testGlasoBubblePoint() {
+    assertEquals(3123.7, BlackOilCorrelations.bubblePointGlaso(700.0, 0.80, 35.0, 200.0), 0.5);
+  }
 }

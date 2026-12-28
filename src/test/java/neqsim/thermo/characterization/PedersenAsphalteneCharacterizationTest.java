@@ -366,45 +366,6 @@ public class PedersenAsphalteneCharacterizationTest {
     assertTrue(Math.abs(TcTBP - asphChar.getCriticalTemperature()) < 200.0, "Critical temperatures should be similar");
   }
 
-  @Test
-  @DisplayName("Pressure depletion study with asphaltene")
-  void testPressureDepletionStudy() {
-    // Create system simulating reservoir oil
-    SystemInterface system = new SystemSrkEos(373.15, 300.0);
-    system.addComponent("methane", 0.35);
-    system.addComponent("ethane", 0.08);
-    system.addComponent("propane", 0.05);
-    system.addComponent("n-heptane", 0.25);
-    system.addComponent("nC10", 0.15);
-    system.addComponent("nC20", 0.07);
-
-    // Add asphaltene BEFORE setting mixing rule
-    asphChar.setAsphalteneMW(750.0);
-    asphChar.setAsphalteneDensity(1.10);
-    asphChar.addAsphalteneToSystem(system, 0.05);
-
-    // Set mixing rule AFTER adding all components
-    system.setMixingRule("classic");
-    system.init(0);
-
-    ThermodynamicOperations ops = new ThermodynamicOperations(system);
-
-    logger.info("\nPressure Depletion Study (T=100°C):");
-    logger.info(String.format("%-12s | %-8s | %-12s", "P [bar]", "Phases", "Gas frac"));
-    logger.info(StringUtils.repeat("-", 40));
-
-    double[] pressures = {300, 250, 200, 150, 100, 50, 20};
-    for (double p : pressures) {
-      system.setPressure(p);
-      try {
-        ops.TPflash();
-        logger.info(String.format("%12.0f | %8d | %12.4f", p, system.getNumberOfPhases(), system.getBeta()));
-      } catch (Exception e) {
-        logger.info(String.format("%12.0f | Error: %s", p, e.getMessage()));
-      }
-    }
-  }
-
   // === TBP Fraction Examples ===
 
   @Test

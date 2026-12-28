@@ -1,8 +1,10 @@
 package neqsim.process.equipment.pipeline;
 
+import java.util.Locale;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.mechanicaldesign.pipeline.PipelineMechanicalDesign;
 import neqsim.process.mechanicaldesign.pipeline.TopsidePipingMechanicalDesign;
+import neqsim.util.unit.TemperatureUnit;
 
 /**
  * Topside piping equipment class for offshore platforms and onshore facilities.
@@ -63,6 +65,9 @@ public class TopsidePiping extends PipeBeggsAndBrills {
 
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+
+  /** Offset between the Celsius values of this class and the Kelvin values of the pipe heat balance. */
+  private static final double CELSIUS_TO_KELVIN = 273.15;
 
   /** Topside piping mechanical design. */
   private TopsidePipingMechanicalDesign topsideMechanicalDesign;
@@ -250,9 +255,6 @@ public class TopsidePiping extends PipeBeggsAndBrills {
   /** Insulation type. */
   private InsulationType insulationType = InsulationType.NONE;
 
-  /** Insulation thickness in meters. */
-  private double insulationThickness = 0.0;
-
   // ============ Operating Conditions ============
   /** Maximum operating pressure in bara. */
   private double maxOperatingPressure = 0.0;
@@ -282,7 +284,7 @@ public class TopsidePiping extends PipeBeggsAndBrills {
   /** Number of valves. */
   private int numberOfValves = 0;
 
-  /** Valve type (Gate, Ball, Globe, Check). */
+  /** Valve type (Gate, Ball, Globe, Check, Butterfly). */
   private String valveType = "Gate";
 
   /** Number of flanges. */
@@ -308,9 +310,6 @@ public class TopsidePiping extends PipeBeggsAndBrills {
   private int numberOfExpansionLoops = 0;
 
   // ============ Environmental Parameters ============
-  /** Ambient temperature in Celsius. */
-  private double ambientTemperature = 15.0;
-
   /** Wind speed in m/s. */
   private double windSpeed = 25.0;
 
@@ -464,36 +463,56 @@ public class TopsidePiping extends PipeBeggsAndBrills {
   }
 
   /**
-   * Calculate total equivalent length including fittings.
+   * Calculate the equivalent length of the fittings, without the length of the pipe itself.
    *
-   * @return equivalent length in meters
+   * <p>
+   * The pressure-drop calculation adds this value to the physical length, so the pipe length must not be part of it.
+   * The result is the sum of the fittings counted in this class (elbows, tees, reducers and valves) and those added
+   * with the inherited {@code addFitting} methods. It is zero when fittings are switched off with
+   * {@code setUseFittings(false)}.
+   * </p>
+   *
+   * @return equivalent length of the fittings in meters
    */
   @Override
   public double getEquivalentLength() {
-    double diameter = getDiameter();
-    double leq = getLength();
-
-    // Add equivalent lengths for fittings (in pipe diameters)
-    // 90-degree elbow: ~30 D
-    leq += numberOfElbows90 * 30.0 * diameter;
-    // 45-degree elbow: ~16 D
-    leq += numberOfElbows45 * 16.0 * diameter;
-    // Tee (through): ~20 D, Tee (branch): ~60 D - assume average
-    leq += numberOfTees * 40.0 * diameter;
-    // Reducer: ~5 D
-    leq += numberOfReducers * 5.0 * diameter;
-    // Gate valve: ~8 D, Ball valve: ~3 D, Globe valve: ~340 D
-    if ("Gate".equals(valveType)) {
-      leq += numberOfValves * 8.0 * diameter;
-    } else if ("Ball".equals(valveType)) {
-      leq += numberOfValves * 3.0 * diameter;
-    } else if ("Globe".equals(valveType)) {
-      leq += numberOfValves * 340.0 * diameter;
-    } else if ("Check".equals(valveType)) {
-      leq += numberOfValves * 100.0 * diameter;
+    if (!isUseFittings()) {
+      return 0.0;
     }
+    // Each fitting has the friction loss of a straight pipe with the given number of diameters.
+    double lengthInDiameters = numberOfElbows90 * 30.0;
+    lengthInDiameters += numberOfElbows45 * 16.0;
+    // Tee: about 20 D through the run and 60 D through the branch, so the average is used.
+    lengthInDiameters += numberOfTees * 40.0;
+    lengthInDiameters += numberOfReducers * 5.0;
+    lengthInDiameters += numberOfValves * getValveLengthInDiameters(valveType);
+    return super.getEquivalentLength() + lengthInDiameters * getDiameter();
+  }
 
-    return leq;
+  /**
+   * Get the equivalent length of one fully open valve in pipe diameters.
+   *
+   * @param type valve type in the spelling used by this class
+   * @return equivalent length divided by pipe diameter
+   * @throws IllegalArgumentException if the valve type is not known
+   */
+  private static double getValveLengthInDiameters(String type) {
+    switch (type) {
+    case "Gate":
+      return 8.0;
+    case "Ball":
+      return 3.0;
+    case "Globe":
+      return 340.0;
+    case "Check":
+      return 100.0;
+    case "Butterfly":
+      return 45.0;
+    default:
+      throw new IllegalArgumentException(
+          "Unknown valve type: " + type + ". Use Gate, Ball, Globe, Check or Butterfly, or add the valve with "
+              + "addFitting(name, lengthOverDiameter)");
+    }
   }
 
   // ============ Getters and Setters ============
@@ -556,32 +575,51 @@ public class TopsidePiping extends PipeBeggsAndBrills {
   }
 
   /**
-   * Set insulation type.
+   * Set insulation type. The heat balance then uses the thermal conductivity of this type. The type
+   * {@link InsulationType#NONE} removes the insulation, so its thickness becomes zero.
    *
-   * @param insulationType insulation type
+   * @param insulationType insulation type, where null means no insulation
    */
   public void setInsulationType(InsulationType insulationType) {
-    this.insulationType = insulationType;
+    setInsulation(insulationType, getInsulationThickness());
   }
 
   /**
-   * Get insulation thickness.
-   *
-   * @return insulation thickness in meters
-   */
-  @Override
-  public double getInsulationThickness() {
-    return insulationThickness;
-  }
-
-  /**
-   * Set insulation thickness.
+   * Set insulation thickness and keep the thermal conductivity. Before an insulation type is selected, the conductivity
+   * is 0.04 W/(m·K).
    *
    * @param insulationThickness insulation thickness in meters
+   * @throws IllegalArgumentException if the thickness is negative or not a finite number
    */
   @Override
   public void setInsulationThickness(double insulationThickness) {
-    this.insulationThickness = insulationThickness;
+    applyInsulation(insulationThickness, getInsulationThermalConductivity());
+  }
+
+  /**
+   * Set insulation thermal conductivity and keep the thickness. Selecting an insulation type afterwards replaces it.
+   *
+   * @param conductivity thermal conductivity in W/(m·K)
+   * @throws IllegalArgumentException if the conductivity is negative
+   */
+  @Override
+  public void setInsulationConductivity(double conductivity) {
+    super.setInsulationConductivity(conductivity);
+    applyInsulation(getInsulationThickness(), conductivity);
+  }
+
+  /**
+   * Give the insulation to the pipe heat balance.
+   *
+   * @param thickness thickness in meters
+   * @param conductivity thermal conductivity in W/(m·K)
+   * @throws IllegalArgumentException if a value is negative or the thickness is not a finite number
+   */
+  private void applyInsulation(double thickness, double conductivity) {
+    if (!Double.isFinite(thickness)) {
+      throw new IllegalArgumentException("Insulation thickness must be a finite number, got: " + thickness);
+    }
+    super.setInsulation(thickness, conductivity);
   }
 
   /**
@@ -756,12 +794,19 @@ public class TopsidePiping extends PipeBeggsAndBrills {
   }
 
   /**
-   * Set valve type.
+   * Set valve type. Upper and lower case are treated the same.
    *
-   * @param valveType valve type (Gate, Ball, Globe, Check)
+   * @param valveType valve type (Gate, Ball, Globe, Check, Butterfly)
+   * @throws IllegalArgumentException if the valve type is missing or not known, because its pressure loss would be lost
    */
   public void setValveType(String valveType) {
-    this.valveType = valveType;
+    String trimmed = valveType == null ? "" : valveType.trim();
+    if (trimmed.isEmpty()) {
+      throw new IllegalArgumentException("Valve type is missing. Use Gate, Ball, Globe, Check or Butterfly");
+    }
+    String canonical = trimmed.substring(0, 1).toUpperCase(Locale.ROOT) + trimmed.substring(1).toLowerCase(Locale.ROOT);
+    getValveLengthInDiameters(canonical);
+    this.valveType = canonical;
   }
 
   /**
@@ -891,23 +936,40 @@ public class TopsidePiping extends PipeBeggsAndBrills {
   }
 
   /**
-   * Get ambient temperature.
+   * Get ambient temperature. Unlike the base class, which uses Kelvin, this method uses Celsius.
    *
    * @return ambient temperature in Celsius
    */
   @Override
   public double getAmbientTemperature() {
-    return ambientTemperature;
+    return super.getAmbientTemperature() - CELSIUS_TO_KELVIN;
   }
 
   /**
-   * Set ambient temperature.
+   * Set the air temperature used by the heat balance. Unlike the base class, which uses Kelvin, this method uses
+   * Celsius. Use {@link #setAmbientTemperature(double, String)} to give the unit.
    *
    * @param ambientTemperature ambient temperature in Celsius
+   * @throws IllegalArgumentException if the temperature is not above absolute zero
    */
   @Override
   public void setAmbientTemperature(double ambientTemperature) {
-    this.ambientTemperature = ambientTemperature;
+    if (!Double.isFinite(ambientTemperature) || ambientTemperature <= -CELSIUS_TO_KELVIN) {
+      throw new IllegalArgumentException(
+          "Ambient temperature must be above -273.15 C, got: " + ambientTemperature + " C");
+    }
+    super.setAmbientTemperature(ambientTemperature + CELSIUS_TO_KELVIN);
+  }
+
+  /**
+   * Set the air temperature used by the heat balance.
+   *
+   * @param temperature ambient temperature
+   * @param unit temperature unit (K, C, F or R)
+   */
+  @Override
+  public void setAmbientTemperature(double temperature, String unit) {
+    setAmbientTemperature(TemperatureUnit.convert(temperature, unit, "C"));
   }
 
   /**
@@ -982,12 +1044,23 @@ public class TopsidePiping extends PipeBeggsAndBrills {
   /**
    * Set insulation configuration.
    *
-   * @param type insulation type
+   * <p>
+   * The heat balance counts the insulation, the pipe wall and the outer film only in the mode
+   * {@link PipeBeggsAndBrills.HeatTransferMode#DETAILED_U}. The other modes calculate as for {@code PipeBeggsAndBrills}
+   * and do not use the insulation. The mechanical design always includes its weight.
+   * </p>
+   *
+   * @param type insulation type, where {@link InsulationType#NONE} or null means a bare pipe with zero thickness
    * @param thickness thickness in meters
+   * @throws IllegalArgumentException if the thickness is negative or not a finite number
    */
   public void setInsulation(InsulationType type, double thickness) {
+    if (type == null || type == InsulationType.NONE) {
+      applyInsulation(0.0, getInsulationThermalConductivity());
+    } else {
+      applyInsulation(thickness, type.getThermalConductivity());
+    }
     this.insulationType = type;
-    this.insulationThickness = thickness;
   }
 
   /**

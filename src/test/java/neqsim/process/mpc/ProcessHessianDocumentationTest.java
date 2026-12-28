@@ -39,10 +39,12 @@ class ProcessHessianDocumentationTest extends neqsim.NeqSimTest {
     assertNotNull(compiler, "Documentation examples require a JDK");
     DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<JavaFileObject>();
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(diagnostics, null, StandardCharsets.UTF_8)) {
-      assertTrue(compiler.getTask(null, manager, diagnostics,
-          Arrays.asList("-classpath", System.getProperty("java.class.path"), "-d", output.toString(), "-encoding",
-              "UTF-8", "-source", "8", "-target", "8", "-proc:none"),
-          null, manager.getJavaFileObjects(source.toFile())).call(), diagnostics.getDiagnostics().toString());
+      assertTrue(
+          compiler.getTask(null, manager, diagnostics,
+              Arrays.asList("-classpath", System.getProperty("java.class.path"), "-d", output.toString(), "-encoding",
+                  "UTF-8", "--release", "17", "-proc:none"),
+              null, manager.getJavaFileObjects(source.toFile())).call(),
+          diagnostics.getDiagnostics().toString());
     }
     try (URLClassLoader loader = new URLClassLoader(new URL[] {output.toUri().toURL()}, getClass().getClassLoader())) {
       Class<?> example = loader.loadClass("ScalarHessianExample");

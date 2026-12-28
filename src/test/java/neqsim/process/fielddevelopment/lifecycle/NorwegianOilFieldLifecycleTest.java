@@ -8,6 +8,9 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.compressor.Compressor;
+import neqsim.process.equipment.reservoir.SimpleReservoir;
+import neqsim.process.equipment.splitter.Splitter;
+import neqsim.process.equipment.stream.Stream;
 import neqsim.process.fielddevelopment.lifecycle.FacilityLifecycleStrategy.DevelopmentMode;
 import neqsim.process.fielddevelopment.tieback.HostFacility;
 import neqsim.process.fielddevelopment.tieback.capacity.CapacityAllocationPolicy;
@@ -15,6 +18,8 @@ import neqsim.process.fielddevelopment.tieback.capacity.ProductionLoad;
 import neqsim.process.fielddevelopment.tieback.capacity.ProductionProfileSeries;
 import neqsim.process.processmodel.ProcessModel;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemSrkCPAstatoil;
 
 /** Tests the integrated Norwegian oil-field lifecycle workflow. */
 @Tag("slow")
@@ -203,5 +208,45 @@ class NorwegianOilFieldLifecycleTest extends neqsim.NeqSimTest {
         .violationAction(FieldProductSpecifications.ViolationAction.REJECT_OPTION).build();
     assertEquals(FieldProductSpecifications.ViolationAction.REJECT_OPTION, specifications.getViolationAction());
     assertTrue(specifications.hasActiveLimits());
+  }
+
+  /**
+   * Evaluates the water limit of 0.5 vol% for an invented export oil of heptane and decane.
+   *
+   * @param waterMoles moles of water per mole of oil
+   * @return product quality
+   */
+  private ProductSpecificationResult evaluateExportOil(double waterMoles) {
+    SystemInterface oil = new SystemSrkCPAstatoil(313.15, 5.0);
+    oil.addComponent("n-heptane", 0.5);
+    oil.addComponent("nC10", 0.5);
+    oil.addComponent("water", waterMoles);
+    oil.setMixingRule(10);
+    oil.setMultiPhaseCheck(true);
+    Stream oilExport = new Stream("oil export", oil);
+    oilExport.setFlowRate(1000.0, "kg/hr");
+    oilExport.run();
+    // Only the export oil is evaluated. The other connections are required by the model, and their streams have no
+    // fluid.
+    Stream unused = new Stream("unused");
+    FieldLifecycleModel model = FieldLifecycleModel
+        .builder("export oil", new SimpleReservoir("reservoir"), new ProcessSystem("facility"))
+        .reservoirStreams(unused, unused, unused).gasHandling(unused, new Splitter("splitter"), unused)
+        .exportStreams(oilExport, unused).build();
+    return new ProductSpecificationEvaluator().evaluate(model,
+        FieldProductSpecifications.builder().oilExport(1.0, 0.5).build());
+  }
+
+  /** Free water in the export oil breaks the limit. It used to be reported as zero. */
+  @Test
+  void wetExportOilViolatesWaterLimit() {
+    ProductSpecificationResult wet = evaluateExportOil(0.1);
+    assertEquals(0.99, wet.getOilBswVolumePercent(), 0.05);
+    assertFalse(wet.isCompliant());
+    assertTrue(wet.getViolations().stream().anyMatch(violation -> violation.startsWith("oil BS&W")));
+
+    ProductSpecificationResult dry = evaluateExportOil(0.001);
+    assertEquals(0.0, dry.getOilBswVolumePercent(), 0.0);
+    assertTrue(dry.getViolations().stream().noneMatch(violation -> violation.startsWith("oil BS&W")));
   }
 }

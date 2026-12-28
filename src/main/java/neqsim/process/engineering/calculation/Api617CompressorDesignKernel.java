@@ -34,6 +34,7 @@ public final class Api617CompressorDesignKernel
     private final double h2sPartialPressureKPa;
     private final double suctionNozzleSizeMm;
     private final double dischargeNozzleSizeMm;
+    private final CompressorCasingDesignCalculator.BarrelEndCoverBoltInput barrelEndCoverBoltInput;
 
     /**
      * Create an API 617 kernel input from a legacy calculator configuration.
@@ -69,6 +70,7 @@ public final class Api617CompressorDesignKernel
       h2sPartialPressureKPa = configuration.getH2sPartialPressureKPa();
       suctionNozzleSizeMm = configuration.getSuctionNozzleSizeMm();
       dischargeNozzleSizeMm = configuration.getDischargeNozzleSizeMm();
+      barrelEndCoverBoltInput = configuration.getBarrelEndCoverBoltInput();
     }
 
     /** @return explicit API 617 edition */
@@ -99,6 +101,7 @@ public final class Api617CompressorDesignKernel
       configuration.setH2sPartialPressureKPa(h2sPartialPressureKPa);
       configuration.setSuctionNozzleSizeMm(suctionNozzleSizeMm);
       configuration.setDischargeNozzleSizeMm(dischargeNozzleSizeMm);
+      configuration.setBarrelEndCoverBoltInput(barrelEndCoverBoltInput);
       return configuration;
     }
   }

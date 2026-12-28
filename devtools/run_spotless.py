@@ -25,8 +25,15 @@ def main():
     goal = sys.argv[1] if len(sys.argv) > 1 else "check"
     repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     wrapper = os.path.join(repo_root, "mvnw.cmd" if os.name == "nt" else "mvnw")
-    cmd = [wrapper, "spotless:" + goal, "-q"]
-    return subprocess.call(cmd, cwd=repo_root)
+    commands = [
+        [wrapper, "spotless:" + goal, "-q"],
+        [wrapper, "-f", os.path.join("neqsim-mcp-server", "pom.xml"), "spotless:" + goal, "-q"],
+    ]
+    for command in commands:
+        result = subprocess.call(command, cwd=repo_root)
+        if result != 0:
+            return result
+    return 0
 
 
 if __name__ == "__main__":

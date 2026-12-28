@@ -5,7 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import neqsim.process.fielddevelopment.reservoir.VfpDeckReader;
+import neqsim.process.equipment.pipeline.VfpDeckReader;
 import neqsim.process.fielddevelopment.reservoir.VfpTableBuilder;
 import neqsim.process.fielddevelopment.reservoir.VlpProvider;
 

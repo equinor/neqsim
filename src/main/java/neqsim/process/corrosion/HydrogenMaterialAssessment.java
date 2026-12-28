@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import neqsim.thermo.system.SystemInterface;
@@ -166,6 +167,9 @@ public class HydrogenMaterialAssessment implements Serializable {
   /** Whether HTHA is acceptable (below Nelson curve). */
   private boolean hthaAcceptable = true;
 
+  /** Whether HTHA could be checked. False when it is relevant, but the material has no Nelson curve. */
+  private boolean hthaAssessed = true;
+
   /** HIC risk (sour service). */
   private String hicRisk = "";
 
@@ -177,6 +181,9 @@ public class HydrogenMaterialAssessment implements Serializable {
 
   /** Design factor for hydrogen piping per ASME B31.12. */
   private double b3112DesignFactor = 0.5;
+
+  /** Specified minimum yield strength in MPa by part of the grade name. */
+  private static final Map<String, Double> YIELD_STRENGTHS = createYieldStrengths();
 
   /** Maximum allowable SMYS for H2 service per ASME B31.12 [MPa]. */
   private static final double MAX_SMYS_H2 = 480.0;
@@ -573,6 +580,14 @@ public class HydrogenMaterialAssessment implements Serializable {
     if (maxTemp < 200.0) {
       hthaRisk = "Not applicable (T < 200°C)";
       hthaAcceptable = true;
+      hthaAssessed = true;
+      return;
+    }
+
+    if (h2PartialPressureBar <= 0.0) {
+      hthaRisk = "Not applicable (no H2)";
+      hthaAcceptable = true;
+      hthaAssessed = true;
       return;
     }
 
@@ -582,13 +597,15 @@ public class HydrogenMaterialAssessment implements Serializable {
     }
     nelsonCurve.setTemperatureC(maxTemp);
     nelsonCurve.setH2PartialPressurePsia(h2PartialPressureBar * 14.5038);
-    nelsonCurve.setMaterialType(mapGradeToNelsonMaterial());
+    nelsonCurve.setMaterialType(materialGrade);
     nelsonCurve.evaluate();
 
     hthaAcceptable = nelsonCurve.isBelowNelsonCurve();
     hthaRisk = nelsonCurve.getRiskLevel();
+    hthaAssessed = nelsonCurve.isAssessed();
+    warnings.addAll(nelsonCurve.getNotes());
 
-    if (!hthaAcceptable) {
+    if (hthaAssessed && !hthaAcceptable) {
       warnings.add("Operating point ABOVE API 941 Nelson curve for " + materialGrade + " at " + maxTemp + "°C, "
           + h2PartialPressureBar + " bar H2. " + "Risk of high-temperature hydrogen attack (decarburisation).");
       warnings
@@ -606,8 +623,8 @@ public class HydrogenMaterialAssessment implements Serializable {
    * </p>
    */
   private void evaluateSourService() {
-    // NACE MR0175: sour service if pH2S >= 0.05 bar (in water-containing systems)
-    boolean isSour = h2sPartialPressureBar >= 0.05 && freeWaterPresent;
+    // Sour service from 0.3 kPa (0.003 bar, 0.05 psi) H2S with free water.
+    boolean isSour = h2sPartialPressureBar >= SourServiceLimits.SOUR_SERVICE_H2S_BAR && freeWaterPresent;
 
     if (!isSour && h2sPartialPressureBar < 0.001) {
       hicRisk = "Not applicable (no H2S)";
@@ -619,20 +636,27 @@ public class HydrogenMaterialAssessment implements Serializable {
 
     if (isSour) {
       // SSC region per ISO 15156-2 Figure 1
+      double maxStrength;
       if (h2sPartialPressureBar < 0.3) {
         hicRisk = "SSC Region 1 — Low severity";
-        sourServiceOk = smysMPa <= 690.0 && (hardnessHRC < 0 || hardnessHRC <= 22.0);
+        maxStrength = 690.0;
       } else if (h2sPartialPressureBar < 1.0) {
         hicRisk = "SSC Region 2 — Moderate severity";
-        sourServiceOk = smysMPa <= 550.0 && (hardnessHRC < 0 || hardnessHRC <= 22.0);
+        maxStrength = 550.0;
       } else {
         hicRisk = "SSC Region 3 — High severity";
-        sourServiceOk = smysMPa <= 450.0 && (hardnessHRC < 0 || hardnessHRC <= 22.0);
+        maxStrength = 450.0;
+      }
+      SourServiceLimits.AlloyFamily family = SourServiceLimits.familyOf(materialGrade);
+      if (family.isCorrosionResistant()) {
+        sourServiceOk = h2sPartialPressureBar <= family.getMaxH2SPartialPressureBar();
+      } else {
+        sourServiceOk = smysMPa <= maxStrength && (hardnessHRC < 0 || hardnessHRC <= 22.0);
       }
 
       if (!sourServiceOk) {
         warnings.add("Material may not meet NACE MR0175/ISO 15156 for sour service at pH2S = " + h2sPartialPressureBar
-            + " bar. Max SMYS and hardness limits must be met.");
+            + " bar. Max SMYS and hardness limits must be met, or the H2S limit of the alloy.");
       }
 
       // Combined H2S + H2 warning
@@ -641,11 +665,12 @@ public class HydrogenMaterialAssessment implements Serializable {
             + "absorption, accelerating embrittlement. Consider HIC-resistant steel "
             + "grades (e.g., API 5L with HIC testing per NACE TM0284)");
       }
-    } else if (h2sPartialPressureBar >= 0.001) {
+    } else {
       hicRisk = "Trace H2S — Monitor";
       sourServiceOk = true;
-      warnings.add("Trace H2S detected (" + h2sPartialPressureBar + " bar) — below NACE sour "
-          + "threshold but monitor for conditions where water may condense");
+      warnings.add("Trace H2S detected (" + h2sPartialPressureBar + " bar) — "
+          + (freeWaterPresent ? "below the sour service limit of 0.003 bar (0.3 kPa)" : "no free water")
+          + ". Monitor for conditions where the pressure of H2S rises or water may condense");
     }
   }
 
@@ -664,7 +689,7 @@ public class HydrogenMaterialAssessment implements Serializable {
     if (!"Negligible".equals(heRisk) && !"Not applicable (T < 200°C)".equals(heRisk)) {
       activeMechanisms++;
     }
-    if (!"Not applicable (T < 200°C)".equals(hthaRisk) && !"Not applicable (no H2S)".equals(hthaRisk)) {
+    if (hthaAssessed && !hthaRisk.startsWith("Not applicable")) {
       activeMechanisms++;
     }
     if (!"Not applicable (no H2S)".equals(hicRisk)) {
@@ -677,9 +702,11 @@ public class HydrogenMaterialAssessment implements Serializable {
 
     overallRiskLevel = scoreToRisk(maxRiskScore);
 
-    if (!heAcceptable || !hthaAcceptable || !sourServiceOk) {
+    // A check that could not be made gives a medium risk through its score, but it is not a failed check.
+    boolean aboveNelsonCurve = hthaAssessed && !hthaAcceptable;
+    if (!heAcceptable || aboveNelsonCurve || !sourServiceOk) {
       overallRiskLevel = "High";
-      if (!heAcceptable && !hthaAcceptable) {
+      if (!heAcceptable && aboveNelsonCurve) {
         overallRiskLevel = "Very High";
       }
     }
@@ -730,7 +757,7 @@ public class HydrogenMaterialAssessment implements Serializable {
     }
 
     // H2S combined service
-    if (h2sPartialPressureBar > 0.05 && h2PartialPressureBar > 0.5) {
+    if (h2sPartialPressureBar >= SourServiceLimits.SOUR_SERVICE_H2S_BAR && h2PartialPressureBar > 0.5) {
       recommendations.add("Combined H2S + H2 service requires HIC-resistant steel: "
           + "order with supplementary requirement for HIC testing per NACE TM0284 "
           + "and SSC testing per NACE TM0177");
@@ -738,100 +765,82 @@ public class HydrogenMaterialAssessment implements Serializable {
   }
 
   /**
-   * Calculates the hydrogen derating factor per ASME B31.12 Table IX-5A.
+   * Finds the hydrogen derating factor, see {@link HydrogenPerformanceFactor}. The total pressure is used as design
+   * pressure.
    *
-   * @return derating factor [0-1]
+   * @return derating factor [0-1], one below 10 mol% hydrogen
    */
   private double calculateDeratingFactor() {
-    double h2Frac = h2MoleFractionGas;
-    if (h2Frac < 0.1) {
+    if (h2MoleFractionGas < HydrogenPerformanceFactor.LOWEST_HYDROGEN_FRACTION) {
+      if (h2MoleFractionGas > 0.0) {
+        warnings
+            .add("No hydrogen derating factor is used below 10 mol% hydrogen. This limit is a choice in NeqSim and is "
+                + "not from ASME B31.12");
+      }
       return 1.0;
     }
-
-    double baseFactor;
-    if (smysMPa <= 290.0) {
-      baseFactor = 1.0;
-    } else if (smysMPa <= 360.0) {
-      baseFactor = 0.95;
-    } else if (smysMPa <= 414.0) {
-      baseFactor = 0.90;
-    } else if (smysMPa <= 448.0) {
-      baseFactor = 0.85;
-    } else if (smysMPa <= 483.0) {
-      baseFactor = 0.80;
-    } else {
-      baseFactor = 0.70;
+    if (!HydrogenPerformanceFactor.isInsideTable(smysMPa, totalPressureBar)) {
+      warnings.add("SMYS " + smysMPa + " MPa and " + totalPressureBar
+          + " bara are outside the ASME B31.12 table for the hydrogen derating factor. The nearest value is used");
     }
-
-    // Interpolate with H2 content
-    return 1.0 - h2Frac * (1.0 - baseFactor);
+    return HydrogenPerformanceFactor.calculate(smysMPa, totalPressureBar);
   }
 
   /**
-   * Maps material grade to Nelson curve material type.
-   *
-   * @return Nelson curve material identifier
-   */
-  private String mapGradeToNelsonMaterial() {
-    if (materialGrade == null) {
-      return "carbon_steel";
-    }
-    String grade = materialGrade.toUpperCase();
-    if (grade.contains("316") || grade.contains("304") || grade.contains("AUSTENITIC")) {
-      return "austenitic_ss";
-    }
-    if (grade.contains("2.25CR") || grade.contains("F22") || grade.contains("P22")) {
-      return "2_25cr_1mo";
-    }
-    if (grade.contains("1.25CR") || grade.contains("F11") || grade.contains("P11")) {
-      return "1_25cr_0_5mo";
-    }
-    if (grade.contains("1CR") || grade.contains("F12") || grade.contains("P12")) {
-      return "1cr_0_5mo";
-    }
-    if (grade.contains("0.5MO") || grade.contains("C_0_5MO")) {
-      return "c_0_5mo";
-    }
-    return "carbon_steel";
-  }
-
-  /**
-   * Updates SMYS from material grade string.
+   * Updates SMYS from material grade string. An unknown grade keeps the previous strength.
    */
   private void updateSmysFromGrade() {
+    double strength = findYieldStrength(materialGrade);
+    if (!Double.isNaN(strength)) {
+      smysMPa = strength;
+    }
+  }
+
+  /**
+   * Finds the specified minimum yield strength of a material grade.
+   *
+   * @param materialGrade material grade per API 5L or ASTM, also with other text around it, or null
+   * @return strength in MPa, or NaN when the grade is not known
+   */
+  public static double findYieldStrength(String materialGrade) {
     if (materialGrade == null) {
-      return;
+      return Double.NaN;
     }
-    String grade = materialGrade.toUpperCase();
-    if (grade.contains("X42")) {
-      smysMPa = 290.0;
-    } else if (grade.contains("X46")) {
-      smysMPa = 317.0;
-    } else if (grade.contains("X52")) {
-      smysMPa = 358.0;
-    } else if (grade.contains("X56")) {
-      smysMPa = 386.0;
-    } else if (grade.contains("X60")) {
-      smysMPa = 414.0;
-    } else if (grade.contains("X65")) {
-      smysMPa = 448.0;
-    } else if (grade.contains("X70")) {
-      smysMPa = 483.0;
-    } else if (grade.contains("X80")) {
-      smysMPa = 552.0;
-    } else if (grade.contains("SA-516-70") || grade.contains("SA516-70")) {
-      smysMPa = 260.0;
-    } else if (grade.contains("SA-516-60") || grade.contains("SA516-60")) {
-      smysMPa = 220.0;
-    } else if (grade.contains("316L")) {
-      smysMPa = 170.0;
-    } else if (grade.contains("304L")) {
-      smysMPa = 170.0;
-    } else if (grade.contains("DUPLEX") || grade.contains("S31803")) {
-      smysMPa = 450.0;
-    } else if (grade.contains("SUPER DUPLEX") || grade.contains("S32750")) {
-      smysMPa = 550.0;
+    String grade = materialGrade.toUpperCase(Locale.ROOT);
+    for (Map.Entry<String, Double> entry : YIELD_STRENGTHS.entrySet()) {
+      if (grade.contains(entry.getKey())) {
+        return entry.getValue();
+      }
     }
+    return Double.NaN;
+  }
+
+  /**
+   * Lists the yield strengths. A name that contains another name comes first.
+   *
+   * @return strength in MPa by part of the grade name
+   */
+  private static Map<String, Double> createYieldStrengths() {
+    Map<String, Double> strengths = new LinkedHashMap<String, Double>();
+    strengths.put("X42", 290.0);
+    strengths.put("X46", 317.0);
+    strengths.put("X52", 358.0);
+    strengths.put("X56", 386.0);
+    strengths.put("X60", 414.0);
+    strengths.put("X65", 448.0);
+    strengths.put("X70", 483.0);
+    strengths.put("X80", 552.0);
+    strengths.put("SA-516-70", 260.0);
+    strengths.put("SA516-70", 260.0);
+    strengths.put("SA-516-60", 220.0);
+    strengths.put("SA516-60", 220.0);
+    strengths.put("316L", 170.0);
+    strengths.put("304L", 170.0);
+    strengths.put("SUPER DUPLEX", 550.0);
+    strengths.put("S32750", 550.0);
+    strengths.put("DUPLEX", 450.0);
+    strengths.put("S31803", 450.0);
+    return strengths;
   }
 
   /**
@@ -850,7 +859,7 @@ public class HydrogenMaterialAssessment implements Serializable {
     if (risk.startsWith("Low") || risk.startsWith("SSC Region 1") || risk.startsWith("Trace")) {
       return 1;
     }
-    if (risk.startsWith("Medium") || risk.startsWith("SSC Region 2")) {
+    if (risk.startsWith("Medium") || risk.startsWith("Not assessed") || risk.startsWith("SSC Region 2")) {
       return 2;
     }
     if (risk.startsWith("High") || risk.startsWith("SSC Region 3")) {
@@ -925,10 +934,20 @@ public class HydrogenMaterialAssessment implements Serializable {
   /**
    * Checks whether HTHA is acceptable per API 941 Nelson curves.
    *
-   * @return true if operating point is below Nelson curve
+   * @return true if operating point is below Nelson curve, false if above or if it could not be checked, see
+   * {@link #isHTHAAssessed()}
    */
   public boolean isHTHAAcceptable() {
     return hthaAcceptable;
+  }
+
+  /**
+   * Checks whether HTHA could be assessed.
+   *
+   * @return false when hydrogen and temperature make HTHA relevant, but there is no Nelson curve for the material
+   */
+  public boolean isHTHAAssessed() {
+    return hthaAssessed;
   }
 
   /**
@@ -1067,6 +1086,7 @@ public class HydrogenMaterialAssessment implements Serializable {
     assessment.put("hydrogenEmbrittlement_acceptable", heAcceptable);
     assessment.put("htha_risk", hthaRisk);
     assessment.put("htha_acceptable", hthaAcceptable);
+    assessment.put("htha_assessed", hthaAssessed);
     assessment.put("hic_risk", hicRisk);
     assessment.put("sourService_ok", sourServiceOk);
     assessment.put("hydrogenDeratingFactor", hydrogenDeratingFactor);

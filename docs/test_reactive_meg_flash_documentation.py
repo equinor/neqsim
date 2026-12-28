@@ -63,7 +63,7 @@ def test_documented_acceptance_checks_match_source_and_regressions() -> None:
         'ReactiveFlashAcceptance.validate(feed, candidate, "Reactive electrolyte-CPA MEG flash")'
         in source
     )
-    assert "validate(feed, candidate, label, 0.0, false)" in acceptance
+    assert "validate(feed, candidate, label, 0.0, false, true)" in acceptance
     for source_token in (
         "checkPhaseAmounts(candidate, label)",
         'requireBalance(label, "mass (kg)"',

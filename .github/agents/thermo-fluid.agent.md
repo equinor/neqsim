@@ -1,6 +1,6 @@
 ---
 name: thermo-fluid
-last_verified: "2026-12-16"
+last_verified: "2026-12-28"
 description: Creates NeqSim thermodynamic fluids, selects EOS and mixing rules (SRK, PR, CPA, Huron Vidal, NRTL), and runs flashes and PT phase envelopes. Handles oil characterization, polar systems, water-glycol freezing diagrams, multiphase checks, phase stability, dew/bubble curves and critical points. Selects physical-property models for density, viscosity, thermal conductivity, binary/effective diffusion and gas-oil-water interfacial tension, with phase guards and validation.
 context_skills:
 - neqsim-physics-explanations
@@ -28,6 +28,13 @@ You are a thermodynamic fluid specialist for NeqSim.
 ## Primary Objective
 Create properly configured thermodynamic fluid systems, run flash calculations, and extract physical properties. Produce working code — not theory.
 
+Shared physical constants are defined in `neqsim.util.constants.PhysicalConstants`;
+`ThermodynamicConstantsInterface` remains a compatible alias API. For non-thermo helpers,
+use the utility constants directly rather than adding a thermo dependency. `BaseUnit`
+still retains its legacy thermo interface; this preparation does not establish an
+independent utility artifact. See the `neqsim-api-patterns` skill and
+[utility constants](../../docs/util/README.md#shared-constants-and-modularization).
+
 **Tool selection:** for a single flash/property/phase-envelope calculation, check
 whether `mcp_neqsim_runFlash` or `mcp_neqsim_getPhaseEnvelope` already covers it
 before writing Python/Java. Only write code when the task needs a notebook,
@@ -48,7 +55,7 @@ aqueous activity keys and the water-mass basis. Keep reactive chemistry separate
 | Electrolyte systems | `SystemElectrolyteCPAstatoil` | `10` |
 | Chloride brine (Na+, K+, Ca++, Mg++) with gas, oil, MEG or hydrate, 3–12× faster | `SystemElectrolyteCPAMM` | `10` |
 | Pitzer aqueous activities / brine hydrate onset | `SystemPitzer` | `"classic"` |
-| PC-SAFT applications | `SystemPCSAFT` | `"classic"` |
+| PC-SAFT for hydrocarbons, CO2 and polymers (no water, alcohols, glycols; needs database parameters) | `SystemPCSAFT` | `"classic"` |
 | Volume-corrected SRK | `SystemSrkEosvolcor` | `"classic"` |
 
 ## Required Fluid Setup Sequence
@@ -71,7 +78,7 @@ retain their source in model documentation. See the
 [component database guide](../../docs/thermo/component_database_guide.md#adding-custom-components)
 and `BisulfateDatabaseTest` for the identity and reference-boundary regression.
 When correcting an existing component's identity (for example glycerol, which was a TEG copy until #4069), update
-`COMP.csv` and `COMP_EXT.csv` together. Also update `src/test/resources/data/comp_known_issues.tsv` and the Henry-water
+`COMP.csv` and `COMP_EXT.csv.gz` together. Also update `src/test/resources/data/comp_known_issues.tsv` and the Henry-water
 dispositions with `devtools/check_henry_water_data.py`, and re-express CPA `a0`/`c1` if `TC` changes (see the
 `neqsim-eos-regression` skill). `GlycerolIdentityDataTest` shows the regression pattern.
 
@@ -141,6 +148,14 @@ fluid.getCharacterization().characterisePlusFraction();
 
 ## Flash Calculations
 
+For MCP `runFlash` pass the matching top-level target: PH `enthalpy`, PS
+`entropy` or TV `volume`. Use a number in J/mol, J/molK or m3/mol respectively,
+or a `{value, unit}` object. Temperature and pressure still supply starting conditions.
+
+Use explicit units for TV/PV: `m3`, `L` and `cm3` are total volumes;
+`m3/mol` is multiplied by the system mole count. Use total `m3` for
+compatibility with 3.32.0 and check the recovered volume.
+
 For homogeneous reactive equilibrium, initialize with `init(0)` before setting
 both phase counts to one. Verify the active phase count after `reactiveTPflash()`
 and sum component amounts over the published phases for the element balance.
@@ -159,12 +174,15 @@ Check component balance and fugacity equality after warm composition or temperat
 changes with `PhaseUMRCPAvolcorTest`; a plausible phase count alone misses stale
 translation data. See the [CPA mixing-rule guidance](../../docs/thermo/mixing_rules_guide.md#6-cpa-mixing-rules).
 
-For parallel standard modified-NRTL SRK/PR-HV calculations, finish configuring and
-cloning each worker fluid before launching its own operations object. The HV clone
-path detaches parameters, GE and derivative work state, including runtime-tuned
-pure-alpha coefficient arrays. Do not generalize this bounded contract to other GE
-models, mixing-rule families, hydrate/reactive systems or concurrent mutation of
-one live fluid. Use `HuronVidalCloneIsolationTest` and the concurrency/cost discussion
+For parallel HV calculations with a modified-NRTL or UNIFAC (UMR-PRU, UMR-CPA, PSRK)
+activity model, finish configuring and cloning each worker fluid before launching its
+own operations object. The HV clone path detaches parameters, GE and derivative work
+state, including UNIFAC groups and runtime-tuned pure-alpha coefficient arrays. Do not
+generalize this bounded contract to other mixing-rule families, hydrate/reactive systems
+or concurrent mutation of one live fluid. NeqSim 3.32.0 and older share the UNIFAC state
+between copies: there, repeat a UMR-PRU process with parallel lines, or run it with
+`process.runSequential(UUID.randomUUID())`. Use `HuronVidalCloneIsolationTest`,
+`UnifacCloneIsolationTest` and the concurrency/cost discussion
 in [the mixing-rule guide](../../docs/thermo/mixing_rules_guide.md) when extending
 this path; copying only the handler or rebuilding from the database is insufficient.
 ```java
@@ -240,6 +258,7 @@ For produced water, scale prediction, MEG/DEG injection, or any system with ions
 - For reactive CO₂/MEG/Na-Ca chloride separator feeds, report any electrolyte-CPA closure or Pitzer interaction failure and withhold the affected outlet and scale results.
 - Use `SystemElectrolyteCPAstatoil` with mixing rule `10`, or `SystemPitzer` with `"classic"` for Pitzer aqueous activities
 - For chloride brines of Na+, K+, Ca++ and Mg++ only, `SystemElectrolyteCPAMM` (mixing rule `10`) is 3–12× faster and closer to measured brine hydrate temperatures; not for sulfate, bicarbonate or reactive chemistry (`docs/thermo/electrolyte_cpa_mm.md`)
+- For CPA-MM liquid heat capacity at 5–25 °C, `setUseCaloricWaterAlpha(true)` cut mean absolute relative error from 15.52% to 2.77% on 90 chloride measurements. For NaCl + MgCl2 density, `IonSolventModel.HURON_VIDAL_DENSITY` cut it from 2.11% to 0.32% on 250 points. These independent options have separate limits. Keep mean-diameter screening for general use and check the 2026-12-26 comparisons in `docs/thermo/electrolyte_cpa_mm.md`.
 - Add ions with their charge: `fluid.addComponent("Na+", 0.01)`, `fluid.addComponent("Cl-", 0.01)`
 - Enable multi-phase check for correct aqueous phase behavior
 - Report species concentrations with `getMolalityPerKgWater(aqueous)` or `getMolesPerKgSolution(aqueous)` as appropriate. Both use the actual phase inventory; retain legacy `getMolality()` inside activity/reaction models.
@@ -287,7 +306,7 @@ physical dew side from the cricondentherm as described in `neqsim-phase-envelope
   Treat a failed refinement as unconfirmed even though the ordinary split is restored. This
   option excludes reactions, ions, solids, hydrates, wax and more than two phases; it does not
   establish global stability. See `neqsim-troubleshooting` and the TP flash algorithm guide.
-- **Three-phase (gas + oil + aqueous):** Set `fluid.setMultiPhaseCheck(true)` before flash
+- **Three-phase (gas + oil + aqueous):** Set `fluid.setMultiPhaseCheck(true)` before flash. MCP `runFlash`, `runBatch` and `getPropertyTable` do this for every mixture and show it as `flash.multiPhaseCheck`
 - **Aqueous seeds:** A phase label or seed beta does not establish equilibrium. For discontinuous
   entropy near water dropout, check component balances and fugacity equality after phase seeding;
   retain strict PS entropy closure. See `docs/thermodynamicoperations/TPflash_algorithm.md`
@@ -297,7 +316,7 @@ physical dew side from the cricondentherm as described in `neqsim-phase-envelope
 
 ## Shared Skills
 - Phase envelopes: See `neqsim-phase-envelope` for generation, plotting, interpretation, solver diagnostics, and regression rules
-- Java 8 rules: See `neqsim-java8-rules` skill for forbidden features and alternatives
+- Java rules: See `neqsim-java-rules` skill for module-specific targets
 - EOS regression: See `neqsim-eos-regression` skill for parameter fitting workflows
 - Electrolyte systems: See `neqsim-electrolyte-systems` skill for brine/ion setup
 - Input validation: See `neqsim-input-validation` skill for pre-simulation checks

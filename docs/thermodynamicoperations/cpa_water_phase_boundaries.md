@@ -77,7 +77,7 @@ The residuals are dimensionless but have boundary-specific definitions:
 Compare each residual with its own convergence criterion; equal residual numbers
 do not imply equal temperature uncertainty between the three models.
 
-## Executable Java 8 setup
+## Executable Java 17 setup
 
 This synthetic gas has a dry composition of 90% methane, 8% ethane and
 2% propane, with **100 ppmv water on a wet-gas basis**, at **50 bara**.

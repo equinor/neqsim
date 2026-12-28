@@ -3,6 +3,7 @@ package neqsim.pvtsimulation.flowassurance;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -88,9 +89,14 @@ class AsphalteneMultiMethodBenchmarkTest {
   void testRefractiveIndexScreening() {
     RefractiveIndexAsphalteneScreening ri = new RefractiveIndexAsphalteneScreening();
 
-    // Test RI from density estimation
-    double riEst = ri.estimateRIFromDensity(800.0);
-    assertTrue(riEst > 1.3 && riEst < 1.6, "Estimated RI should be 1.3-1.6, got " + riEst);
+    // Handbook density (kg/m3) and refractive index near 20 C: n-heptane, n-decane, n-hexadecane, toluene, benzene
+    double[][] handbook = {{683.8, 1.388}, {730.0, 1.412}, {773.4, 1.435}, {866.9, 1.497}, {876.5, 1.501}};
+    for (double[] liquid : handbook) {
+      assertEquals(liquid[1], ri.estimateRIFromDensity(liquid[0]), 0.016, "Density " + liquid[0]);
+    }
+    for (double density : new double[] {Double.NaN, -1.0, 0.0, 3000.0}) {
+      assertThrows(IllegalArgumentException.class, () -> ri.estimateRIFromDensity(density));
+    }
 
     // Test with measured values
     ri.setRiOil(1.52);
@@ -135,6 +141,22 @@ class AsphalteneMultiMethodBenchmarkTest {
     ri.setApiGravity(35.0);
     assertTrue(!Double.isNaN(ri.getOilDensity()), "Setting API should calculate density");
     assertTrue(ri.getOilDensity() > 700 && ri.getOilDensity() < 900, "35 API oil density should be 700-900 kg/m3");
+    assertEquals(ri.estimateRIFromDensity(ri.getOilDensity()), ri.getRiOil(), 1e-12, "API gravity also gives the RI");
+
+    RefractiveIndexAsphalteneScreening measured = new RefractiveIndexAsphalteneScreening();
+    measured.setRiOil(1.5);
+    measured.setApiGravity(35.0);
+    assertEquals(1.5, measured.getRiOil(), 0.0, "A measured RI is kept");
+  }
+
+  /** An 850 kg/m3 oil was VERY_STABLE because its estimated index was 0.035 too high. */
+  @Test
+  void testRefractiveIndexClassOfMediumOil() {
+    RefractiveIndexAsphalteneScreening oil = new RefractiveIndexAsphalteneScreening();
+    oil.setOilDensity(850.0);
+    oil.estimateOnsetRIFromSARA(0.65, 0.22, 0.10, 0.03);
+    assertEquals(1.479, oil.getRiOil(), 0.001);
+    assertEquals(RefractiveIndexAsphalteneScreening.RIStability.MARGINAL, oil.evaluateStability());
   }
 
   @Test

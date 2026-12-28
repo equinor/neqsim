@@ -20,9 +20,9 @@ The NeqSim two-phase pipe flow model implements a **non-equilibrium thermodynami
 - Wall heat transfer with multiple boundary conditions
 - Steady-state and transient simulation capabilities
 - Bidirectional mass transfer (evaporation and dissolution)
-- Java 8+ compatible
+- Java 17+ compatible
 
-**Compatibility:** Java 8 and above (no Java 9+ features used)
+**Compatibility:** Java 17 and above
 
 ---
 

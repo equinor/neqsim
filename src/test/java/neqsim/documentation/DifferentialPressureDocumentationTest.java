@@ -72,7 +72,7 @@ class DifferentialPressureDocumentationTest {
   }
 
   /**
-   * Compile the published Java 8 source against the project classpath and execute its assertions.
+   * Compile the published Java 17 source against the project classpath and execute its assertions.
    *
    * @throws Exception if extraction, compilation, class loading, or execution fails
    */
@@ -92,7 +92,7 @@ class DifferentialPressureDocumentationTest {
     StringWriter compilerOutput = new StringWriter();
     try (StandardJavaFileManager fileManager = compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
       boolean compiled = compiler.getTask(
-          compilerOutput, fileManager, null, Arrays.asList("-source", "8", "-target", "8", "-classpath",
+          compilerOutput, fileManager, null, Arrays.asList("--release", "17", "-classpath",
               System.getProperty("java.class.path"), "-d", outputDirectory.toString()),
           null, fileManager.getJavaFileObjects(sourceFile.toFile())).call();
       assertTrue(compiled, compilerOutput.toString());

@@ -51,7 +51,7 @@ raw flash inventory before attributing a plateau to an activity model.
 
 ## Water analysis, mixing and precipitation
 
-Use ScalePredictionCalculator.aqueousSpeciesMgL(stream) on a solved
+Use ScalePredictionCalculator.aqueousSpeciesMgL(stream.getFluid()) on a solved
 aqueous stream. It uses corrected solution volume. Reconcile complexed
 species and elemental totals before entering an analytical water analysis.
 Convert mol/kg water using kg solvent/L times molecular mass in g/mol

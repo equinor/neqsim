@@ -10,7 +10,7 @@ classes are model-specific implementation details.
 
 ## Complete component-inspection example
 
-This Java 8 example uses a database alias, performs a TP flash, and inspects both system-level
+This Java 17 example uses a database alias, performs a TP flash, and inspects both system-level
 and phase-level component objects. Temperature is in K, pressure is absolute bara, molar mass is
 read in kg/mol, and the log converts it to g/mol only for display.
 
@@ -122,6 +122,14 @@ After the relevant flash and initialization:
 | `getPC()` | bara | Critical pressure |
 | `getMolarMass()` | kg/mol | Molar mass |
 | `getFugacityCoefficient()` | dimensionless | Phase fugacity coefficient after initialization |
+
+For a flowing system, the phase composition option `molespersec` gives a molar rate for each
+component in that phase. Summing the vectors across phases recovers the feed rates for a
+nonreacting flash. The `wtfraction` option gives dimensionless mass fractions.
+
+For models with initialized partial molar volumes, `volumefraction` gives the contribution
+$n_i \bar{V}_i / V$ of each component to the phase volume. Multiplying all feed rates by the
+same factor leaves these fractions unchanged at fixed temperature, pressure and composition.
 
 Do not interchange `getz()` and `getx()`. Re-run the thermodynamic operation after changing
 temperature, pressure, or composition, and call `initProperties()` before reading transport

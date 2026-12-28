@@ -80,6 +80,17 @@ public interface ProcessEquipmentInterface extends ProcessElementInterface, Simu
   }
 
   /**
+   * Checks whether any nameplate design condition has been declared. Unlike {@link #getDesignConditions()}, this check
+   * never creates the holder, so it can be used where reading must leave the equipment state unchanged.
+   *
+   * @return {@code true} when at least one design condition is set
+   */
+  default boolean hasDesignConditions() {
+    DesignConditions conditions = getDesignConditions();
+    return conditions != null && !conditions.isEmpty();
+  }
+
+  /**
    * Set the declared nameplate design conditions for the equipment. The default implementation is a no-op; equipment
    * backed by {@link neqsim.process.equipment.ProcessEquipmentBaseClass} stores the holder.
    *
@@ -390,10 +401,10 @@ public interface ProcessEquipmentInterface extends ProcessElementInterface, Simu
   }
 
   /**
-   * getExergyChange.
+   * Exergy of the outlet streams minus the exergy of the inlet streams, with surroundings at 288.15 K.
    *
-   * @param unit a {@link java.lang.String} object
-   * @return a double
+   * @param unit J, kJ, MJ, W, kW, MW, or J/mol, J/kg or kJ/kg
+   * @return exergy change in the requested unit
    */
   public default double getExergyChange(String unit) {
     return getExergyChange(unit, 288.15);
@@ -406,9 +417,9 @@ public interface ProcessEquipmentInterface extends ProcessElementInterface, Simu
    *
    * <p>
    * The default implementation uses {@link #getEntropyProduction(String)} expressed in J/K. For adiabatic equipment
-   * (valves, separators, mixers, compressors, pumps) this gives the exact exergy destruction. For units with heat
-   * crossing the boundary at a known source temperature (heaters, coolers), override this method to include the
-   * Carnot-weighted heat exergy.
+   * (valves, separators, mixers, compressors, pumps) this gives the exact exergy destruction. When heat leaves the
+   * unit, the entropy that follows the heat is missing and the result is too low. Units that know the heat, such as
+   * {@link neqsim.process.equipment.heatexchanger.Heater}, override this method.
    * </p>
    *
    * @param unit target unit, one of J, kJ, MJ, W, kW, MW
@@ -418,16 +429,7 @@ public interface ProcessEquipmentInterface extends ProcessElementInterface, Simu
   public default double getExergyDestruction(String unit, double surroundingTemperature) {
     double sGenJperK = getEntropyProduction("J/K");
     double destructionJ = Math.max(0.0, surroundingTemperature * sGenJperK);
-    if (unit == null || "J".equals(unit) || "W".equals(unit)) {
-      return destructionJ;
-    }
-    if ("kJ".equals(unit) || "kW".equals(unit)) {
-      return destructionJ / 1.0e3;
-    }
-    if ("MJ".equals(unit) || "MW".equals(unit)) {
-      return destructionJ / 1.0e6;
-    }
-    return destructionJ;
+    return ExergyBalance.convertEnergy(destructionJ, unit);
   }
 
   /**

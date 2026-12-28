@@ -79,10 +79,35 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
    * 
    * @param system fluid system
    * @param structure 0 for automatic selection, 1 for sI, 2 for sII or 3 for sH
+   * @throws IllegalArgumentException if the gas has more than 0.1 mol% of a component without own hydrate parameters
    */
   public HydrateFormationTemperatureFlash(SystemInterface system, int structure) {
     super(system);
     requestedStructure = structure;
+    checkHydrateParameters(system);
+  }
+
+  /**
+   * Refuses fluids with SF6, R12 or R134a. Their hydrate parameters in the component database are copies of those of
+   * H2S, so a result would be for another gas.
+   *
+   * @param system fluid system
+   * @throws IllegalArgumentException if the gas has more than 0.1 mol% of such a component
+   */
+  private static void checkHydrateParameters(SystemInterface system) {
+    double dryMoles = 0.0;
+    for (int i = 0; i < system.getPhase(0).getNumberOfComponents(); i++) {
+      if (!"water".equals(system.getPhase(0).getComponent(i).getComponentName())) {
+        dryMoles += system.getPhase(0).getComponent(i).getNumberOfmoles();
+      }
+    }
+    for (String name : new String[] {"SF6", "R12", "R134a"}) {
+      if (system.getPhase(0).hasComponent(name)
+          && system.getPhase(0).getComponent(name).getNumberOfmoles() > 1.0e-3 * dryMoles) {
+        throw new IllegalArgumentException("There are no hydrate parameters for " + name
+            + ". A hydrate temperature or pressure cannot be calculated for this fluid");
+      }
+    }
   }
 
   /**

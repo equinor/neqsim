@@ -55,8 +55,10 @@ import neqsim.process.dynamics.TransientStepTransaction;
 import neqsim.process.dynamics.TransientTransactionCoverage;
 import neqsim.process.equipment.EquipmentEnum;
 import neqsim.process.equipment.EquipmentFactory;
+import neqsim.process.equipment.ExergyBalance;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
 import neqsim.process.equipment.ProcessEquipmentInterface;
+import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.capacity.EquipmentDesignData;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.compressor.RecycleFlowCoordinator;
@@ -76,12 +78,14 @@ import neqsim.process.equipment.pump.Pump;
 import neqsim.process.equipment.reactor.FurnaceBurner;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.equipment.subsea.SubseaBooster;
 import neqsim.process.equipment.util.Adjuster;
 import neqsim.process.equipment.util.Calculator;
 import neqsim.process.equipment.util.MultiVariableAdjuster;
 import neqsim.process.equipment.util.Recycle;
 import neqsim.process.equipment.util.RecycleController;
 import neqsim.process.equipment.util.Setter;
+import neqsim.process.equipment.util.TearStreamDiagnostics;
 import neqsim.process.measurementdevice.MeasurementDeviceInterface;
 import neqsim.process.processmodel.graph.ProcessEdge;
 import neqsim.process.processmodel.graph.ProcessGraph;
@@ -306,6 +310,9 @@ public class ProcessSystem extends SimulationBaseClass {
   private volatile boolean deferPostRecycleUnits = !"false"
       .equalsIgnoreCase(System.getProperty("neqsim.process.deferPostRecycleUnits", "true"));
 
+  /** Estimate compressors in recycle loops while the loops converge, see {@link LoopCompressorDeferral}. */
+  private volatile boolean deferLoopCompressors = false;
+
   /** Cached task graph used by dataflow execution. */
   private static final class DataflowExecutionPlan {
     private final List<List<ProcessNode>> tasks;
@@ -326,12 +333,19 @@ public class ProcessSystem extends SimulationBaseClass {
     private final List<ProcessEquipmentInterface> iterativeSection;
     /** Units downstream of every recycle loop; solved once after the loops have converged. */
     private final List<ProcessEquipmentInterface> postRecycleSection;
+    /** Passes that a tear state needs to reach every unit of the iterative section. */
+    private final int iterativeOrderLag;
+    /** Passes that the converged loop state needs to reach every unit of the post-recycle section, minus one. */
+    private final int postRecycleOrderLag;
 
     private HybridExecutionPlan(List<List<List<ProcessNode>>> feedForwardLevelGroups,
-        List<ProcessEquipmentInterface> iterativeSection, List<ProcessEquipmentInterface> postRecycleSection) {
+        List<ProcessEquipmentInterface> iterativeSection, List<ProcessEquipmentInterface> postRecycleSection,
+        int iterativeOrderLag, int postRecycleOrderLag) {
       this.feedForwardLevelGroups = feedForwardLevelGroups;
       this.iterativeSection = iterativeSection;
       this.postRecycleSection = postRecycleSection;
+      this.iterativeOrderLag = iterativeOrderLag;
+      this.postRecycleOrderLag = postRecycleOrderLag;
     }
   }
 
@@ -2218,8 +2232,71 @@ public class ProcessSystem extends SimulationBaseClass {
       }
     }
 
-    cachedHybridPlan = new HybridExecutionPlan(feedForwardLevelGroups, iterativeSection, postRecycleSection);
+    cachedHybridPlan = new HybridExecutionPlan(feedForwardLevelGroups, iterativeSection, postRecycleSection,
+        executionOrderLag(iterativeSection), executionOrderLag(postRecycleSection));
     return cachedHybridPlan;
+  }
+
+  /**
+   * Counts the extra passes needed before every unit in an execution order has seen the current tear streams.
+   *
+   * <p>
+   * A unit that runs before the unit producing its inlet reads the result of the previous pass. A recycle fed by such a
+   * unit can then compare two old states and look converged although the loop balance is open. The count is the largest
+   * number of such delayed connections on any path through the order. It is zero when all units are added in
+   * calculation order. Connections from a {@link Recycle} are the intended tears and are not counted.
+   * </p>
+   *
+   * @param order units in the order they are run in each pass
+   * @return number of delayed connections on the worst path
+   */
+  private int executionOrderLag(List<ProcessEquipmentInterface> order) {
+    if (order.size() < 2) {
+      return 0;
+    }
+    Map<ProcessEquipmentInterface, Integer> positions = new IdentityHashMap<>();
+    for (int position = 0; position < order.size(); position++) {
+      positions.put(order.get(position), position);
+    }
+    Map<ProcessNode, Integer> lags = new IdentityHashMap<>();
+    int worst = 0;
+    for (ProcessNode node : buildGraph().getNodes()) {
+      if (positions.containsKey(node.getEquipment())) {
+        worst = Math.max(worst, executionOrderLag(node, positions, lags));
+      }
+    }
+    return worst;
+  }
+
+  /**
+   * Counts the delayed connections on the worst path that ends in one unit.
+   *
+   * @param node unit to evaluate
+   * @param positions position of every unit in the execution order
+   * @param lags results of earlier evaluations; a unit under evaluation has the value -1
+   * @return number of delayed connections upstream of the unit
+   */
+  private static int executionOrderLag(ProcessNode node, Map<ProcessEquipmentInterface, Integer> positions,
+      Map<ProcessNode, Integer> lags) {
+    Integer known = lags.get(node);
+    if (known != null) {
+      // A loop without a recycle has no calculation order; the connection that closes it is ignored.
+      return Math.max(0, known);
+    }
+    lags.put(node, -1);
+    int position = positions.get(node.getEquipment());
+    int lag = 0;
+    for (ProcessEdge edge : node.getIncomingEdges()) {
+      ProcessNode source = edge.getSource();
+      Integer sourcePosition = source == null ? null : positions.get(source.getEquipment());
+      if (edge.getEdgeType() != ProcessEdge.EdgeType.MATERIAL || sourcePosition == null
+          || source.getEquipment() instanceof Recycle || Integer.valueOf(-1).equals(lags.get(source))) {
+        continue;
+      }
+      lag = Math.max(lag, executionOrderLag(source, positions, lags) + (sourcePosition > position ? 1 : 0));
+    }
+    lags.put(node, lag);
+    return lag;
   }
 
   /**
@@ -2388,6 +2465,13 @@ public class ProcessSystem extends SimulationBaseClass {
     if (pending.isEmpty()) {
       return result;
     }
+    // A product with a tolerance is read after every pass, so the units that make it must run in every pass.
+    for (StreamInterface product : recycleController.getToleranceProducts()) {
+      ProcessNode producer = graph.getNode(findProducer(product));
+      if (producer != null && upstreamOfRecycle.add(producer)) {
+        pending.add(producer);
+      }
+    }
     for (ProcessEdge edge : graph.getEdges()) {
       if (edge.getEdgeType() != ProcessEdge.EdgeType.MATERIAL && edge.getEdgeType() != ProcessEdge.EdgeType.RECYCLE) {
         return result;
@@ -2411,6 +2495,71 @@ public class ProcessSystem extends SimulationBaseClass {
   }
 
   /**
+   * Accepts the recycle loops when a product stream is close enough to its final flow.
+   *
+   * <p>
+   * Use it when small return streams need many passes that no longer change the product, for example "export oil within
+   * 1e-4". The remaining error is estimated from how fast the product flow changes shrink from pass to pass, so a
+   * slowly creeping loop is not accepted too early. The products then replace the flow, composition and temperature
+   * tolerances of each {@link Recycle}. Tolerances on pressure, selected components and aqueous tracers still apply.
+   * Products can be added for several streams; all of them must converge.
+   * </p>
+   *
+   * <p>
+   * Only the listed product flows and the overall mass balance are controlled. Set tolerances for all products that
+   * matter.
+   * </p>
+   *
+   * @param product an outlet stream of a unit in this process
+   * @param relativeTolerance accepted relative error of the product mass flow, for example 1e-4
+   * @throws IllegalArgumentException if no unit in this process has the stream as outlet, or if the tolerance is not
+   * between 0 and 1
+   */
+  public void setRecycleProductTolerance(StreamInterface product, double relativeTolerance) {
+    if (findProducer(product) == null) {
+      throw new IllegalArgumentException("Product tolerance needs an outlet stream of a unit in process " + getName());
+    }
+    recycleController.setProductTolerance(product, relativeTolerance);
+    cachedHybridPlan = null;
+  }
+
+  /** Removes all product tolerances, so that the tolerances of each {@link Recycle} decide the convergence again. */
+  public void clearRecycleProductTolerances() {
+    recycleController.clearProductTolerances();
+    cachedHybridPlan = null;
+  }
+
+  /**
+   * Finds the unit that has a stream as outlet.
+   *
+   * @param stream the stream to look for, compared by identity
+   * @return the unit, or null if no unit in this process produces the stream
+   */
+  private ProcessEquipmentInterface findProducer(StreamInterface stream) {
+    for (ProcessEquipmentInterface unit : unitOperations) {
+      if (unit == stream) {
+        return unit;
+      }
+      for (StreamInterface outlet : unit.getOutletStreams()) {
+        if (outlet == stream) {
+          return unit;
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Checks whether a unit is solved. A recycle also counts as solved when the loops were accepted on the products.
+   *
+   * @param unit the unit to check
+   * @return true if the unit needs no more passes
+   */
+  private boolean isUnitSolved(ProcessEquipmentInterface unit) {
+    return unit.solved() || (unit instanceof Recycle && recycleController.isConvergedOnProducts());
+  }
+
+  /**
    * Controls whether units located downstream of all recycle loops are solved once after recycle convergence instead of
    * on every recycle pass.
    *
@@ -2430,6 +2579,58 @@ public class ProcessSystem extends SimulationBaseClass {
    */
   public boolean isDeferPostRecycleUnits() {
     return deferPostRecycleUnits;
+  }
+
+  /**
+   * Controls whether compressors inside recycle loops are estimated while the loops converge.
+   *
+   * <p>
+   * It applies to a compressor with a specified outlet pressure whose gas goes to a cooler with a specified outlet
+   * temperature, directly or through mixers. Such a compressor does not change the return streams, so its work is
+   * calculated in the first pass and again after the loops have converged. The last pass always runs all units, so the
+   * result is converged to the same tolerances as without this option. The option has no effect when the loops contain
+   * units that may read the compressor outside the stream connections, such as adjusters and calculators.
+   * </p>
+   *
+   * @param defer true to estimate these compressors during the iteration, false (default) to calculate them in each
+   * pass
+   */
+  public void setDeferLoopCompressors(boolean defer) {
+    this.deferLoopCompressors = defer;
+  }
+
+  /**
+   * Returns whether compressors inside recycle loops are estimated while the loops converge.
+   *
+   * @return true if the option is on
+   */
+  public boolean isDeferLoopCompressors() {
+    return deferLoopCompressors;
+  }
+
+  /**
+   * Selects the compressors that are estimated in this solve.
+   *
+   * @param iterativeUnits units that are run in each pass, in execution order
+   * @return the selection, empty if the option is off or not applicable
+   */
+  private LoopCompressorDeferral createLoopCompressorDeferral(List<ProcessEquipmentInterface> iterativeUnits) {
+    if (!deferLoopCompressors || runStep) {
+      return new LoopCompressorDeferral();
+    }
+    for (ProcessEquipmentInterface unit : iterativeUnits) {
+      if (!(unit instanceof Recycle) && !STREAM_ONLY_EQUIPMENT.contains(unit.getClass())
+          && unit.getClass() != neqsim.process.equipment.splitter.ComponentSplitter.class) {
+        return new LoopCompressorDeferral();
+      }
+    }
+    ProcessGraph graph = buildGraph();
+    for (ProcessEdge edge : graph.getEdges()) {
+      if (edge.getEdgeType() != ProcessEdge.EdgeType.MATERIAL && edge.getEdgeType() != ProcessEdge.EdgeType.RECYCLE) {
+        return new LoopCompressorDeferral();
+      }
+    }
+    return new LoopCompressorDeferral(graph, iterativeUnits);
   }
 
   /**
@@ -2617,10 +2818,12 @@ public class ProcessSystem extends SimulationBaseClass {
       java.util.Set<ProcessEquipmentInterface> finished = Collections.emptySet();
       boolean isConverged = true;
       int iter = 0;
+      int settledPasses = 0;
       double bestRecycleError = Double.POSITIVE_INFINITY;
       int recycleNoProgress = 0;
       final RunBudget loopBudget = budget();
       final RunBudget.StallTracker stallTracker = loopBudget.newStallTracker();
+      final LoopCompressorDeferral compressorDeferral = createLoopCompressorDeferral(plan.iterativeSection);
       do {
         iter++;
         lastRunPasses = iter;
@@ -2639,7 +2842,8 @@ public class ProcessSystem extends SimulationBaseClass {
           }
           if (!(unit instanceof Recycle)) {
             try {
-              if (iter == 1 || needsRecalculation(unit)) {
+              if (!compressorDeferral.estimate(unit, iter, id)
+                  && (compressorDeferral.mustRun(unit) || iter == 1 || needsRecalculation(unit))) {
                 runUnitProfiled(unit, id);
               }
             } catch (Exception ex) {
@@ -2661,6 +2865,7 @@ public class ProcessSystem extends SimulationBaseClass {
           recycleController.runSimultaneousAcceleration();
         }
 
+        recycleController.recordProductFlows();
         if (!recycleController.solvedAll() || recycleController.hasHigherPriorityLevel()) {
           isConverged = false;
         }
@@ -2686,6 +2891,14 @@ public class ProcessSystem extends SimulationBaseClass {
               break;
             }
           }
+        }
+
+        isConverged = compressorDeferral.confirmConvergence(isConverged);
+        settledPasses = isConverged ? settledPasses + 1 : 0;
+        if (settledPasses > 0 && settledPasses <= plan.iterativeOrderLag) {
+          // Units that run ahead of their feeds have not seen this tear state yet.
+          isConverged = false;
+          continue;
         }
 
         // Stagnation guard: when the adjusters are converged but the recycle set is
@@ -2724,18 +2937,21 @@ public class ProcessSystem extends SimulationBaseClass {
         }
       } while ((!isConverged || (iter < 2 && (requireRecycleConfirmation || hasAutoDeactivatedRecycle()))) && iter < 100
           && !Thread.currentThread().isInterrupted() && !loopBudget.checkStop(null));
+      runUnfinishedCompressors(compressorDeferral, id);
     }
 
     // Units downstream of every recycle loop cannot change a tear stream; solve them once on the
-    // converged loop state instead of on every recycle pass.
-    for (ProcessEquipmentInterface unit : plan.postRecycleSection) {
-      if (Thread.currentThread().isInterrupted()) {
-        break;
-      }
-      try {
-        runUnitProfiled(unit, id);
-      } catch (Exception ex) {
-        throw createUnitRunException(unit, ex);
+    // converged loop state instead of on every recycle pass. Repeat only for units added ahead of their feeds.
+    for (int pass = 0; pass <= plan.postRecycleOrderLag; pass++) {
+      for (ProcessEquipmentInterface unit : plan.postRecycleSection) {
+        if (Thread.currentThread().isInterrupted()) {
+          break;
+        }
+        try {
+          runUnitProfiled(unit, id);
+        } catch (Exception ex) {
+          throw createUnitRunException(unit, ex);
+        }
       }
     }
 
@@ -3477,7 +3693,7 @@ public class ProcessSystem extends SimulationBaseClass {
       try {
         finalizeRunStatus(runThrew);
       } finally {
-        lastRunDiagnostics = runBudget.snapshot(lastRunPasses);
+        lastRunDiagnostics = runBudget.snapshot(lastRunPasses, getTearStreamDiagnostics());
         runBudget.exit();
         exitRunScope();
       }
@@ -3513,6 +3729,9 @@ public class ProcessSystem extends SimulationBaseClass {
       }
     }
     lastRunStatus.markComplete(!runThrew);
+    if (!runThrew) {
+      lastRunStatus.recordMassImbalances(findMassImbalances());
+    }
     List<String> openRecycles = getOpenRecycles();
     boolean converged = !runThrew && openRecycles.isEmpty() && recycleController.solvedAll();
     final RunBudget runBudget = budget();
@@ -3523,7 +3742,7 @@ public class ProcessSystem extends SimulationBaseClass {
       // Active states were prepared before dispatch. Reuse them here instead of
       // calling solved(), which would repeat the locked-inactive scan.
       for (ProcessEquipmentInterface unit : unitOperations) {
-        if (unit.isActive() && !unit.solved()) {
+        if (unit.isActive() && !isUnitSolved(unit)) {
           converged = false;
           break;
         }
@@ -3537,6 +3756,63 @@ public class ProcessSystem extends SimulationBaseClass {
     if (runBudget.isTripped()) {
       lastRunStatus.recordBudget(runBudget.getOutcome(), runBudget.getReason(), runBudget.getTripUnit());
     }
+  }
+
+  /**
+   * Collects the convergence record of every recycle in this process.
+   *
+   * @return records in process order
+   */
+  private List<TearStreamDiagnostics> getTearStreamDiagnostics() {
+    List<TearStreamDiagnostics> tearStreams = new ArrayList<TearStreamDiagnostics>();
+    for (ProcessEquipmentInterface unit : unitOperations) {
+      if (unit instanceof Recycle && ((Recycle) unit).getOutletStream() != null) {
+        tearStreams.add(((Recycle) unit).getTearStreamDiagnostics());
+      }
+    }
+    return tearStreams;
+  }
+
+  /**
+   * Finds units whose declared outlet streams do not carry the mass of their declared inlet streams.
+   *
+   * <p>
+   * The check only reads stream flows. A unit that was bypassed on low flow is included when flow has returned to its
+   * inlet, because it then removes that flow from the process. Units without inlet or outlet streams, units locked
+   * inactive by the user and units below their low-flow cutoff are skipped.
+   * </p>
+   *
+   * @return the imbalances above the mass balance error threshold, in process order
+   */
+  private List<UnitMassImbalance> findMassImbalances() {
+    List<UnitMassImbalance> imbalances = new ArrayList<UnitMassImbalance>();
+    for (ProcessEquipmentInterface unit : unitOperations) {
+      if (unit == null) {
+        continue;
+      }
+      try {
+        List<StreamInterface> inlets = new ArrayList<StreamInterface>();
+        List<StreamInterface> outlets = new ArrayList<StreamInterface>();
+        addUniqueStreams(unit.getInletStreams(), inlets);
+        addUniqueStreams(unit.getOutletStreams(), outlets);
+        if (inlets.isEmpty() || outlets.isEmpty()) {
+          continue;
+        }
+        double inletFlow = sumStreamFlows(inlets, "kg/hr");
+        if (!(inletFlow > Math.max(minimumFlowForMassBalanceError * 3600.0, unit.getMinimumFlow()))) {
+          continue;
+        }
+        double outletFlow = sumStreamFlows(outlets, "kg/hr");
+        double percentError = calculatePercentError(outletFlow - inletFlow, inletFlow);
+        boolean imbalance = Double.isNaN(percentError) || percentError > massBalanceErrorThreshold;
+        if (imbalance && !unit.isLockedInactive()) {
+          imbalances.add(new UnitMassImbalance(unit.getName(), inletFlow, outletFlow, !unit.isActive(), null));
+        }
+      } catch (RuntimeException ex) {
+        logger.debug("Could not check the mass balance of unit {}: {}", unit.getName(), ex.getMessage());
+      }
+    }
+    return imbalances;
   }
 
   /**
@@ -3803,10 +4079,15 @@ public class ProcessSystem extends SimulationBaseClass {
 
     boolean isConverged = true;
     int iter = 0;
+    final int orderLag = hasRecycle ? executionOrderLag(executionOrder) : 0;
+    int settledPasses = 0;
     double bestRecycleError = Double.POSITIVE_INFINITY;
     int recycleNoProgress = 0;
     final RunBudget loopBudget = budget();
     final RunBudget.StallTracker stallTracker = loopBudget.newStallTracker();
+    final LoopCompressorDeferral compressorDeferral = hasRecycle && !implicitRecycle
+        ? createLoopCompressorDeferral(executionOrder)
+        : new LoopCompressorDeferral();
     do {
       iter++;
       lastRunPasses = iter;
@@ -3822,7 +4103,8 @@ public class ProcessSystem extends SimulationBaseClass {
         }
         if (!(unit instanceof Recycle)) {
           try {
-            if (implicitRecycle || iter == 1 || needsRecalculation(unit)) {
+            if (!compressorDeferral.estimate(unit, iter, id)
+                && (compressorDeferral.mustRun(unit) || implicitRecycle || iter == 1 || needsRecalculation(unit))) {
               runUnitProfiled(unit, id);
             }
           } catch (Exception ex) {
@@ -3837,6 +4119,7 @@ public class ProcessSystem extends SimulationBaseClass {
           }
         }
       }
+      recycleController.recordProductFlows();
       if (!recycleController.solvedAll() || recycleController.hasHigherPriorityLevel()) {
         isConverged = false;
       }
@@ -3883,11 +4166,18 @@ public class ProcessSystem extends SimulationBaseClass {
         isConverged = implicitRecycleStatesMatch(previousImplicitState, currentState) && isConverged;
         previousImplicitState = currentState;
       }
+      isConverged = compressorDeferral.confirmConvergence(isConverged);
+      settledPasses = isConverged ? settledPasses + 1 : 0;
+      if (settledPasses > 0 && settledPasses <= orderLag) {
+        // Units that run ahead of their feeds have not seen this tear state yet.
+        isConverged = false;
+      }
       if (!isConverged && loopBudget.getStallWindow() > 0 && !loopBudget.isTripped()) {
         stallTracker.record(normalizedLoopResidual(executionOrder, hasRecycle), iter);
       }
     } while (((!isConverged || (iter < 2 && hasRecycle && (requireRecycleConfirmation || hasAutoDeactivatedRecycle())))
         && iter < 100) && !runStep && !Thread.currentThread().isInterrupted() && !loopBudget.checkStop(null));
+    runUnfinishedCompressors(compressorDeferral, id);
 
     recycleSolveStagnated = hasRecycle && !recycleController.solvedAll()
         && recycleNoProgress >= RECYCLE_NO_PROGRESS_WINDOW && iter >= RECYCLE_MIN_STALL_ITERATIONS;
@@ -4140,6 +4430,54 @@ public class ProcessSystem extends SimulationBaseClass {
   }
 
   /**
+   * A unit bypassed on an early recycle pass can receive material again on the next pass. Check live inlets rather than
+   * the internal mixed stream, which still describes the bypassed state. The unit itself rechecks its cutoff and any
+   * component or tracer residuals when it runs.
+   *
+   * @param unit unlocked inactive unit selected for recalculation
+   * @return whether the inlet flow warrants another physical pass
+   */
+  private static boolean hasRestoredFeed(ProcessEquipmentInterface unit) {
+    // A gas cooler and compressor may start dry together. Match their kg/hr bypass checks, without
+    // extending single-inlet recovery to other equipment such as multi-sided Heater subclasses.
+    if (unit instanceof Pump || unit.getClass() == Cooler.class || unit.getClass() == Heater.class
+        || unit.getClass() == Compressor.class) {
+      StreamInterface inlet = ((TwoPortEquipment) unit).getInletStream();
+      double rate = inlet == null ? 0.0 : inlet.getFlowRate("kg/hr");
+      return rate > 0.0 && rate >= unit.getMinimumFlow();
+    }
+    if (!(unit instanceof neqsim.process.equipment.separator.Separator) && !(unit instanceof Recycle)) {
+      return false;
+    }
+    double flow = 0.0;
+    for (StreamInterface inlet : unit.getInletStreams()) {
+      // A passive tracer still requires a physical balance even below the bulk flow cutoff.
+      if (inlet.getFluid().getAqueousTracerState().hasPositiveMass()) {
+        return true;
+      }
+      flow += inlet.getFlowRate("kg/hr");
+    }
+    return flow > 0.0 && flow >= unit.getMinimumFlow();
+  }
+
+  /**
+   * Calculates compressors that still hold an estimate because the iteration stopped before the loops converged. The
+   * run budget is not checked here, because an estimate must not remain in the result.
+   *
+   * @param compressorDeferral the compressors of this solve
+   * @param id calculation identifier
+   */
+  private void runUnfinishedCompressors(LoopCompressorDeferral compressorDeferral, UUID id) {
+    for (ProcessEquipmentInterface unit : compressorDeferral.takeUnfinishedUnits()) {
+      try {
+        unit.run(id);
+      } catch (Exception ex) {
+        throw createUnitRunException(unit, ex);
+      }
+    }
+  }
+
+  /**
    * Runs a single equipment unit with optional profiling.
    *
    * @param unit the equipment unit to run
@@ -4150,12 +4488,16 @@ public class ProcessSystem extends SimulationBaseClass {
       // Opt-in run budget tripped (time, stop request or stall): cooperative cancellation between units.
       return;
     }
-    if (unit.isLockedInactive() || !unit.isActive()) {
-      // Equipment is manually bypassed or auto-deactivated by a previous run() call in this
-      // solve pass (low-flow). Mark it as "executed" for the scheduler so downstream units
-      // see consistent calculation identifiers, then skip.
+    if (unit.isLockedInactive()) {
       unit.setCalculationIdentifier(id);
       return;
+    }
+    if (!unit.isActive()) {
+      if (!hasRestoredFeed(unit)) {
+        unit.setCalculationIdentifier(id);
+        return;
+      }
+      unit.isActive(true);
     }
     if (profilingEnabled) {
       long t0 = System.nanoTime();
@@ -4746,7 +5088,7 @@ public class ProcessSystem extends SimulationBaseClass {
       if (passBudget.isTripped()) {
         status.recordBudget(passBudget.getOutcome(), passBudget.getReason(), passBudget.getTripUnit());
       }
-      lastRunDiagnostics = passBudget.snapshot(passes);
+      lastRunDiagnostics = passBudget.snapshot(passes, getTearStreamDiagnostics());
       return converged;
     } finally {
       passBudget.exit();
@@ -5204,6 +5546,7 @@ public class ProcessSystem extends SimulationBaseClass {
       }
 
       // Check convergence
+      recycleController.recordProductFlows();
       if (!recycleController.solvedAll() || recycleController.hasHigherPriorityLevel()) {
         isConverged = false;
       }
@@ -6037,7 +6380,7 @@ public class ProcessSystem extends SimulationBaseClass {
         if (logger.isDebugEnabled()) {
           logger.debug("unit " + unit.getName() + " solved: " + unit.solved());
         }
-        if (!unit.solved()) {
+        if (!isUnitSolved(unit)) {
           return false;
         }
       }
@@ -6060,7 +6403,7 @@ public class ProcessSystem extends SimulationBaseClass {
   public List<String> getOpenRecycles() {
     List<String> names = new ArrayList<String>();
     for (ProcessEquipmentInterface unit : unitOperations) {
-      if (unit instanceof Recycle && !unit.isLockedInactive() && unit.isActive() && !unit.solved()) {
+      if (unit instanceof Recycle && !unit.isLockedInactive() && unit.isActive() && !isUnitSolved(unit)) {
         names.add(unit.getName());
       }
     }
@@ -7628,7 +7971,7 @@ public class ProcessSystem extends SimulationBaseClass {
   /**
    * Net change in stream exergy (outlet minus inlet) aggregated over all unit operations, using this system's
    * {@link #getSurroundingTemperature() surrounding temperature} as the dead state. The returned value is in the
-   * requested {@code unit} (supported values: {@code J, kJ, MJ, W, kW, MW}); unknown units fall back to J.
+   * requested {@code unit} (supported values: {@code J, kJ, MJ, W, kW, MW}); other units are refused.
    *
    * @param unit energy / power unit of the returned value
    * @return total exergy change across all units in the requested unit
@@ -7649,7 +7992,7 @@ public class ProcessSystem extends SimulationBaseClass {
     for (int i = 0; i < unitOperations.size(); i++) {
       exergyChangeJ += unitOperations.get(i).getExergyChange("J", surroundingTemperature);
     }
-    return convertEnergy(exergyChangeJ, unit);
+    return ExergyBalance.convertEnergy(exergyChangeJ, unit);
   }
 
   /**
@@ -7675,7 +8018,7 @@ public class ProcessSystem extends SimulationBaseClass {
     for (int i = 0; i < unitOperations.size(); i++) {
       destructionJ += unitOperations.get(i).getExergyDestruction("J", surroundingTemperature);
     }
-    return convertEnergy(destructionJ, unit);
+    return ExergyBalance.convertEnergy(destructionJ, unit);
   }
 
   /**
@@ -7718,44 +8061,61 @@ public class ProcessSystem extends SimulationBaseClass {
     }
     for (int i = 0; i < unitOperations.size(); i++) {
       ProcessEquipmentInterface op = unitOperations.get(i);
-      double dEJ = 0.0;
-      double dDestJ = 0.0;
-      try {
-        dEJ = op.getExergyChange("J", surroundingTemperature);
-      } catch (RuntimeException ex) {
-        logger.debug("getExergyChange failed for {}: {}", op.getName(), ex.getMessage());
-      }
-      try {
-        dDestJ = op.getExergyDestruction("J", surroundingTemperature);
-      } catch (RuntimeException ex) {
-        logger.debug("getExergyDestruction failed for {}: {}", op.getName(), ex.getMessage());
-      }
-      report.addEntry(new neqsim.process.util.exergy.ExergyAnalysisReport.Entry(op.getName(),
-          op.getClass().getSimpleName(), areaName, dEJ, dDestJ));
+      report.addEntry(createExergyEntry(op, surroundingTemperature, areaName));
     }
   }
 
   /**
-   * Convert a value in Joules to the requested unit.
+   * Calculates the row of one unit in the exergy report. A number that can not be calculated becomes NaN with a note,
+   * so that it is not mistaken for a unit without loss.
    *
-   * @param valueJ value in Joules (or watts, treated identically)
-   * @param unit target unit: J, kJ, MJ, W, kW, MW (unknown falls back to J)
-   * @return converted value
+   * @param unit unit operation
+   * @param surroundingTemperature dead-state temperature in K
+   * @param areaName area name, may be {@code null}
+   * @return row for the report
    */
-  private static double convertEnergy(double valueJ, String unit) {
-    if (unit == null) {
-      return valueJ;
+  private static neqsim.process.util.exergy.ExergyAnalysisReport.Entry createExergyEntry(ProcessEquipmentInterface unit,
+      double surroundingTemperature, String areaName) {
+    double exergyChange = Double.NaN;
+    double exergyDestruction = Double.NaN;
+    java.util.List<String> notes = new ArrayList<String>();
+    try {
+      exergyChange = unit.getExergyChange("J", surroundingTemperature);
+      if (Double.isNaN(exergyChange)) {
+        notes.add("exergy change has no value for this unit");
+      }
+    } catch (RuntimeException ex) {
+      logger.warn("Exergy change of {} could not be calculated", unit.getName(), ex);
+      notes.add("exergy change failed: " + ex.getMessage());
     }
-    if ("J".equals(unit) || "W".equals(unit)) {
-      return valueJ;
+    try {
+      exergyDestruction = unit.getExergyDestruction("J", surroundingTemperature);
+      if (Double.isNaN(exergyDestruction)) {
+        notes.add("exergy destruction has no value for this unit");
+      } else if (exergyDestruction == 0.0 && losesHeatOutsideBalance(unit, exergyChange, surroundingTemperature)) {
+        notes.add("entropy falls because heat leaves the unit; the loss is not included");
+      }
+    } catch (RuntimeException ex) {
+      logger.warn("Exergy destruction of {} could not be calculated", unit.getName(), ex);
+      notes.add("exergy destruction failed: " + ex.getMessage());
     }
-    if ("kJ".equals(unit) || "kW".equals(unit)) {
-      return valueJ / 1.0e3;
-    }
-    if ("MJ".equals(unit) || "MW".equals(unit)) {
-      return valueJ / 1.0e6;
-    }
-    return valueJ;
+    return new neqsim.process.util.exergy.ExergyAnalysisReport.Entry(unit.getName(), unit.getClass().getSimpleName(),
+        areaName, exergyChange, exergyDestruction, notes.isEmpty() ? null : String.join("; ", notes));
+  }
+
+  /**
+   * Tells if a unit has a loss of zero only because the heat it gives off is missing in its entropy balance. The
+   * entropy of the streams then falls. Falls below 10 % of the exergy change are taken as numerical noise.
+   *
+   * @param unit unit operation with a calculated loss of zero
+   * @param exergyChange exergy change of the unit in J
+   * @param surroundingTemperature dead-state temperature in K
+   * @return true if the zero should be explained in the report
+   */
+  private static boolean losesHeatOutsideBalance(ProcessEquipmentInterface unit, double exergyChange,
+      double surroundingTemperature) {
+    double entropyFall = -surroundingTemperature * unit.getEntropyProduction("J/K");
+    return entropyFall > Math.max(1.0, 0.1 * Math.abs(exergyChange));
   }
 
   /**
@@ -7774,6 +8134,8 @@ public class ProcessSystem extends SimulationBaseClass {
         power += ((neqsim.process.equipment.compressor.MinimumFlowSpill) unitOp).getPower("W");
       } else if (unitOp instanceof Pump) {
         power += ((Pump) unitOp).getPower();
+      } else if (unitOp instanceof SubseaBooster) {
+        power += ((SubseaBooster) unitOp).getPower();
       } else if (unitOp instanceof FieldWellNetworkProcessUnit) {
         power += ((FieldWellNetworkProcessUnit) unitOp).getPower("W");
       } else if (unitOp instanceof LoopedPipeNetwork) {
@@ -10492,6 +10854,9 @@ public class ProcessSystem extends SimulationBaseClass {
       if (unit instanceof neqsim.process.equipment.pump.Pump) {
         return Double.valueOf(((neqsim.process.equipment.pump.Pump) unit).getPower("kW"));
       }
+      if (unit instanceof SubseaBooster) {
+        return Double.valueOf(((SubseaBooster) unit).getPower("kW"));
+      }
     } catch (Exception e) {
       return null;
     }
@@ -10879,7 +11244,9 @@ public class ProcessSystem extends SimulationBaseClass {
             com.google.gson.JsonObject constraintObj = new com.google.gson.JsonObject();
             constraintObj.addProperty("name", constraint.getName());
             constraintObj.addProperty("currentValue", constraint.getCurrentValue());
-            constraintObj.addProperty("designValue", constraint.getDesignValue());
+            constraintObj.addProperty("designValue", constraint.getDisplayDesignValue());
+            constraintObj.addProperty("minimumConstraint", constraint.isMinimumConstraint());
+            constraintObj.addProperty("applicableLimit", constraint.getApplicableLimit());
             constraintObj.addProperty("unit", constraint.getUnit());
             constraintObj.addProperty("utilization", constraint.getUtilization() * 100.0);
             constraintObj.addProperty("violated", constraint.isViolated());

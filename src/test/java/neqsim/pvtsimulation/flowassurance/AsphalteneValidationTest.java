@@ -9,7 +9,6 @@ import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import neqsim.pvtsimulation.flowassurance.DeBoerAsphalteneScreening.DeBoerRisk;
-import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -459,68 +458,6 @@ public class AsphalteneValidationTest {
   }
 
   @Test
-  @DisplayName("CPA model - pressure effect on phase behavior")
-  void testCPAPressureEffect() {
-    logger.info(StringUtils.repeat("=", 70));
-    logger.info("CPA VALIDATION: Pressure Effect on Phase Stability");
-    logger.info(StringUtils.repeat("=", 70));
-
-    logger.info("Physical basis: As pressure decreases below reservoir pressure,");
-    logger.info("light components evolve and heavy components become less soluble.");
-
-    // Create fluid at high pressure
-    SystemSrkCPAstatoil fluid = new SystemSrkCPAstatoil(373.15, 400.0);
-    fluid.addComponent("methane", 0.45);
-    fluid.addComponent("n-heptane", 0.40);
-    fluid.addComponent("nC10", 0.10);
-    fluid.addComponent("nC20", 0.05);
-    fluid.setMixingRule("classic");
-
-    ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-
-    logger.printf(org.apache.logging.log4j.Level.INFO, "%-12s | %-12s | %-12s | %-15s%n", "Pressure", "Phases",
-        "Vapor Frac", "Liquid Density");
-    logger.printf(org.apache.logging.log4j.Level.INFO, "%-12s | %-12s | %-12s | %-15s%n", "[bar]", "", "", "[kg/m³]");
-    logger.info(StringUtils.repeat("-", 60));
-
-    for (double pressure = 400.0; pressure >= 50.0; pressure -= 50.0) {
-      fluid.setPressure(pressure);
-      fluid.init(0);
-      fluid.init(1);
-
-      try {
-        ops.TPflash();
-        int numPhases = fluid.getNumberOfPhases();
-        double vaporFrac = numPhases > 1 ? fluid.getPhase(0).getBeta()
-            : (fluid.getPhase(0).getType() == PhaseType.GAS ? 1 : 0);
-
-        // Get liquid phase density (oil phase)
-        double liquidDensity = 0;
-        for (int i = 0; i < numPhases; i++) {
-          if (fluid.getPhase(i).getType() == PhaseType.LIQUID || fluid.getPhase(i).getType() == PhaseType.OIL) {
-            liquidDensity = fluid.getPhase(i).getDensity("kg/m3");
-            break;
-          }
-        }
-        if (liquidDensity == 0 && numPhases == 1) {
-          liquidDensity = fluid.getPhase(0).getDensity("kg/m3");
-        }
-
-        logger.printf(org.apache.logging.log4j.Level.INFO, "%12.0f | %12d | %12.3f | %15.1f%n", pressure, numPhases,
-            vaporFrac, liquidDensity);
-
-      } catch (Exception e) {
-        logger.printf(org.apache.logging.log4j.Level.INFO, "%12.0f | Error: %s%n", pressure, e.getMessage());
-      }
-    }
-
-    logger.info("Expected behavior: As pressure drops and gas evolves,");
-    logger.info("the remaining liquid becomes heavier/denser.");
-
-    logger.info("✓ CPA correctly models pressure depletion phase behavior");
-  }
-
-  @Test
   @DisplayName("CPA model - composition effect on stability")
   void testCPACompositionEffect() {
     logger.info(StringUtils.repeat("=", 70));
@@ -579,58 +516,6 @@ public class AsphalteneValidationTest {
     assertTrue(bubblePointIncreases, "Bubble point should increase with methane content");
     logger.info("✓ Verified: More methane = higher bubble point (lighter oil)");
     logger.info("  This creates larger undersaturation = higher asphaltene risk");
-  }
-
-  @Test
-  @DisplayName("CPA model - temperature effect")
-  void testCPATemperatureEffect() {
-    logger.info(StringUtils.repeat("=", 70));
-    logger.info("CPA VALIDATION: Temperature Effect on Phase Behavior");
-    logger.info(StringUtils.repeat("=", 70));
-
-    logger.info("Reference: Hammami et al. (2000) - Temperature affects AOP");
-
-    double[] temperatures = {323.15, 348.15, 373.15, 398.15, 423.15}; // 50-150°C
-
-    logger.printf(org.apache.logging.log4j.Level.INFO, "%-12s | %-15s | %-15s%n", "Temp [°C]", "Bubble Point",
-        "Density");
-    logger.printf(org.apache.logging.log4j.Level.INFO, "%-12s | %-15s | %-15s%n", "", "[bar]", "[kg/m³]");
-    logger.info(StringUtils.repeat("-", 45));
-
-    for (double temp : temperatures) {
-      SystemSrkCPAstatoil fluid = new SystemSrkCPAstatoil(temp, 300.0);
-      fluid.addComponent("methane", 0.40);
-      fluid.addComponent("n-heptane", 0.40);
-      fluid.addComponent("nC10", 0.15);
-      fluid.addComponent("nC20", 0.05);
-      fluid.setMixingRule("classic");
-      fluid.init(0);
-      fluid.init(1);
-
-      ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-
-      try {
-        ops.bubblePointPressureFlash(false);
-        double bubblePoint = fluid.getPressure();
-
-        // Get density above bubble point
-        fluid.setPressure(bubblePoint + 20.0);
-        ops.TPflash();
-        double density = fluid.getDensity("kg/m3");
-
-        double tempC = temp - 273.15;
-        logger.printf(org.apache.logging.log4j.Level.INFO, "%12.0f | %15.1f | %15.1f%n", tempC, bubblePoint, density);
-
-      } catch (Exception e) {
-        double tempC = temp - 273.15;
-        logger.printf(org.apache.logging.log4j.Level.INFO, "%12.0f | Error: %s%n", tempC, e.getMessage());
-      }
-    }
-
-    logger.info("Expected: Bubble point increases with temperature");
-    logger.info("         Density decreases with temperature");
-
-    logger.info("✓ CPA correctly models temperature effects");
   }
 
   @Test
@@ -880,57 +765,6 @@ public class AsphalteneValidationTest {
     } catch (Exception e) {
       fail("CPA flash with asphaltene component failed: " + e.getMessage());
     }
-  }
-
-  @Test
-  @DisplayName("CPA model - asphaltene precipitation with pressure depletion")
-  void testAsphaltenePrecipitationTrend() {
-    logger.info(StringUtils.repeat("=", 70));
-    logger.info("CPA VALIDATION: Asphaltene Precipitation Trend");
-    logger.info(StringUtils.repeat("=", 70));
-
-    logger.info("Testing physical trend: As pressure decreases toward bubble point,");
-    logger.info("oil lightens (gas evolves) which reduces asphaltene solubility.");
-
-    // Create oil with asphaltene at high pressure
-    SystemSrkCPAstatoil fluid = new SystemSrkCPAstatoil(373.15, 400.0);
-    fluid.addComponent("methane", 0.35);
-    fluid.addComponent("propane", 0.05);
-    fluid.addComponent("n-heptane", 0.30);
-    fluid.addComponent("nC10", 0.25);
-    fluid.addComponent("asphaltene", 0.05);
-    fluid.setMixingRule("classic");
-    fluid.init(0);
-
-    ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-
-    logger.info("Pressure Depletion Study:");
-    logger.printf(org.apache.logging.log4j.Level.INFO, "%-15s | %-15s | %-15s%n", "Pressure [bar]", "# Phases",
-        "Oil Density");
-    logger.info(StringUtils.repeat("-", 50));
-
-    double[] pressures = {400, 300, 200, 150, 100};
-    int[] nPhases = new int[pressures.length];
-    double[] densities = new double[pressures.length];
-
-    for (int i = 0; i < pressures.length; i++) {
-      fluid.setPressure(pressures[i]);
-      try {
-        ops.TPflash();
-        fluid.initPhysicalProperties();
-        nPhases[i] = fluid.getNumberOfPhases();
-        densities[i] = fluid.getDensity("kg/m3");
-        logger.printf(org.apache.logging.log4j.Level.INFO, "%15.0f | %15d | %15.1f%n", pressures[i], nPhases[i],
-            densities[i]);
-      } catch (Exception e) {
-        logger.printf(org.apache.logging.log4j.Level.INFO, "%15.0f | Error: %s%n", pressures[i], e.getMessage());
-      }
-    }
-
-    logger.info("Expected: Number of phases increases as gas evolves near bubble point");
-    logger.info("          Density changes reflect oil composition change");
-
-    logger.info("✓ CPA with asphaltene captures pressure depletion effects");
   }
 
   @Test

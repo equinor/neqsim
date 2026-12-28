@@ -44,13 +44,13 @@ pip install -r requirements.txt
 
 ## VS Code Agent Export
 
-PaperLab keeps its canonical agents and skills in this `neqsim-paperlab/` folder.
-VS Code still discovers generated flat exports from `.github/agents` and
-`.github/skills`.
+PaperLab keeps its specialist roles in [`agents/`](agents/) and its PaperLab-only
+skills in [`skills/`](skills/). The [shared skills](skills/core-skills.txt) live
+in [`.github/skills/`](../.github/skills/), where VS Code and Codex discover them
+in a NeqSim checkout.
 
-The default export is intentionally small: it installs the single `@paperlab`
-gateway agent and only the public skills declared by that gateway. The full
-specialist library remains in `neqsim-paperlab/agents` and `neqsim-paperlab/skills`.
+The default export installs the single `@paperlab` gateway agent and its declared
+skills in the user's Copilot folders.
 
 ```bash
 # Default: export the single @paperlab gateway agent and its public skills
@@ -64,10 +64,10 @@ Use the default gateway for normal VS Code Chat workflows. The internal mode is
 for legacy/direct specialist-agent use and keeps `@paperlab` as the preferred
 entry point.
 
-The internal mode does not create new canonical sources; it only generates extra
-VS Code compatibility copies. If generated `.github/skills/paperlab_*` folders
-are removed from a PR, the underlying skills are not lost as long as they remain
-under `neqsim-paperlab/skills/`.
+Internal mode also exports the PaperLab-only skills and the shared benchmark,
+convergence, and standards skills. When exporting to this checkout with
+`--vscode-scope workspace`, shared skills are already in place. Keep generated
+workspace exports out of version control.
 
 ## The Core Loop: Code → Paper → Better Code
 
@@ -212,9 +212,8 @@ PaperLab also supports **multi-chapter scientific books** (textbooks, monographs
 edited volumes). Books follow publisher-specific formatting via YAML profiles
 and reuse the same quality infrastructure as papers.
 
-> **For full book creation guidance**, see the `book-creation` skill at
-> `skills/book-creation/SKILL.md` and the `book_author` agent at
-> `agents/book_author.paperlab.md`.
+> **For full book creation guidance**, see the [book-creation skill](../.github/skills/book-creation/SKILL.md)
+> and the [book author agent](agents/book_author.paperlab.md).
 
 ```bash
 # Create a new book project (Springer, Wiley, CRC, or self-published)
@@ -299,16 +298,9 @@ neqsim-paperlab/
 │   ├── journal_formatter.paperlab.md
 │   ├── reviewer_response.paperlab.md
 │   └── book_author.paperlab.md         # Book creation and management
-├── skills/                       # Canonical reusable scientific procedures
-│   ├── book-creation/SKILL.md       # Book lifecycle (setup → render)
-│   ├── design-flash-benchmark/SKILL.md
-│   ├── design-reactor-benchmark/SKILL.md
-│   ├── run-flash-experiments/SKILL.md
-│   ├── analyze-convergence/SKILL.md
-│   ├── analyze-gibbs-convergence/SKILL.md
-│   ├── generate-publication-figures/SKILL.md
-│   ├── write-methods-section/SKILL.md
-│   └── journal-formatting/SKILL.md
+├── skills/                       # PaperLab-only procedures
+│   ├── core-skills.txt             # Shared skill IDs under .github/skills/
+│   └── paperlab-chapter-flow-editor/SKILL.md
 ├── tools/                        # Python tooling
 │   ├── __init__.py
 │   ├── neqsim_bootstrap.py         # NeqSim JVM bootstrap (local build)
@@ -450,7 +442,7 @@ a GitHub Issue suggesting new paper opportunities when changes are detected.
 
 **How it works:**
 
-1. `.github/workflows/ai-daily-research-scan.yml` triggers daily at 06:00 UTC
+1. `.github/workflows/ai-research-scan-and-issue-creation.yml` triggers daily at 06:00 UTC
 2. `neqsim-paperlab/tools/daily_scan.py` selects one opportunity from trending
    research, falling back to the codebase scanner when no trending suggestion
    is available
@@ -471,9 +463,9 @@ not run the live scanner or create research issues.
 **Manual trigger:**
 
 ```bash
-# From GitHub: Actions → Daily Research Scan → Run workflow
+# From GitHub: Actions → [AI] Research Scan and Issue Creation → Run workflow
 # Or use the gh CLI:
-gh workflow run ai-daily-research-scan.yml -f force=true -f since_days=90
+gh workflow run ai-research-scan-and-issue-creation.yml -f force=true -f since_days=90
 ```
 
 **What the issue contains:**

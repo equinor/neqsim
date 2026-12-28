@@ -8,7 +8,7 @@ description: This note summarizes the current fire, heat-transfer, and structura
 This note summarizes the current fire, heat-transfer, and structural integrity helpers available in NeqSim and how to apply them in process simulations.
 
 ## Fire heat-load modelling
-- **API 521 pool fire:** `FireHeatLoadCalculator.api521PoolFireHeatLoad(wettedArea, F)` returns the classic total heat input (W) using wetted area and environment factor.
+- **API 521 pool fire:** `FireHeatLoadCalculator.api521PoolFireHeatLoad(wettedArea, F)` returns the total heat input 43,200·F·A^0.82 (W) for the wetted area A (m²) and environment factor F, with adequate drainage and firefighting.
 - **Generalized Stefan–Boltzmann radiation:** `FireHeatLoadCalculator.generalizedStefanBoltzmannHeatFlux(...)` calculates radiative heat flux (W/m²) from emissivity, view/configuration factor, and flame temperature so callers can compose pool or jet fire scenarios and include shielding/angle effects.
 
 ## Heat-transfer / wall-temperature treatment

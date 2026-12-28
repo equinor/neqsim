@@ -1,7 +1,7 @@
 ---
 name: neqsim-troubleshooting
 description: "Troubleshoot oil and gas process operating problems and NeqSim simulation failures. Route measured plant disturbances to the root-cause agent. USE WHEN: a simulation fails to converge, produces unexpected results, throws exceptions, or gives zero/NaN values. Covers flash non-convergence, recycle divergence, equipment errors, phase identification issues, and numerical problems."
-last_verified: "2026-12-12"
+last_verified: "2026-12-23"
 ---
 
 # NeqSim Troubleshooting Playbook
@@ -83,6 +83,23 @@ For a new case, log the phase fraction, the phase types and the deviation per it
 `TPflash.run()` and look for a deviation that jumps to about 1 and then to below 1e-10 with the phase fraction at
 its limit.
 
+### Live oil with water gives a wrong split, a lift-curve spike or a PH flash that does not converge
+
+**Symptom:** one pressure of a scan gives a phase with almost no water and an "aqueous" phase with 10 to 20 mol%
+methane, or the gas phase is missing over a temperature range. A `PipeBeggsAndBrills` outlet pressure jumps by 10 to
+25 bar, or a `LoopedPipeNetwork` node stops with `PHflash did not converge`.
+
+**Check:** sum beta times x over the phases for each component and compare it with z. A real split closes to 1e-8. The
+Gibbs energy must be smooth in temperature and pressure. A step up means a metastable state. `PHflash` reports the
+last temperature and phase split in its message. If the residual stays constant while the temperature does not move,
+the enthalpy curve has a jump there, so flash that temperature and 0.01 K on each side.
+
+**Status:** both causes were fixed on 2026-12-23. An untested Newton half-step could deplete a component
+in one phase, and the restart for a missing vapour rejected the right split because of its phase label. In a
+scan of 15,600 SRK wet-oil flashes unbalanced splits went from 5 to 0, and in 3,000 PH flashes failures went from 2 to
+0. Releases up to 3.32.0 have the problem. There, move the pressure by 0.1 bar. `TPflashWetOilNewtonFeasibilityTest`
+holds the cases.
+
 ## NaN / Zero Enthalpy After Clone + Re-Flash
 
 **Symptom:** A reservoir/well stream flashes fine at source, but after passing
@@ -113,6 +130,7 @@ compressor power or a non-finite separator duty downstream.
 
 | Step | Action | Why It Helps |
 |------|--------|-------------|
+| 0 | Check that every feed has flow. `ProcessValidator.emptyFeedIssues(process)` and the MCP code `EMPTY_FEED` name a feed without flow | A loop without its feed collects or loses material in every pass and can not close |
 | 1 | Increase tolerance: `recycle.setTolerance(1e-3)` (default is ~1e-6) | Tight tolerance may be impossible for complex loops |
 | 2 | Add damping: `recycle.setFlowAccelerationFactor(0.5)` | Prevents oscillation by under-relaxing composition updates |
 | 3 | Provide a good initial estimate on the recycle stream (set T, P, flow, composition close to expected) | Poor initial guess causes divergence in early iterations |
@@ -158,6 +176,7 @@ compressor power or a non-finite separator duty downstream.
 | 2 | Build a mini ProcessSystem: `Stream → ThrottlingValve → run()` | Only 4 lines of code, always gives correct JT temperature |
 | 3 | If you must use PHflash, call it as `ops.PHflash(fluid.getEnthalpy())` without dividing by moles | PHflash expects the total system enthalpy at the reference state, not per-mole |
 | 4 | Cross-check: compare valve result with `ops.PHflash()` — if they differ by >2°C, the PHflash call is wrong | ThrottlingValve is the ground truth for isenthalpic expansion |
+| 5 | In NeqSim 3.32.0 and 4.0.0-alpha.1, call `fluid.init(0)` before a flash target in `J/kg`, `kJ/kg`, `J/kgK` or `kJ/kgK` on a new fluid | The mass was read as zero there, so the target became zero for every value. Newer versions do not need it |
 
 **Correct pattern (Python):**
 ```python
@@ -469,6 +488,7 @@ power, speed and the outlet flash. Guard with `Double.isNaN(...)` explicitly —
 | 3 | Use `SystemSrkEos` instead of `SystemSrkCPAstatoil` if water interaction isn't critical |
 | 4 | Reduce iteration limits for screening-level work |
 | 5 | Profile with `System.currentTimeMillis()` around expensive operations |
+| 6 | `multiPhaseCheck` makes a wet CPA flowsheet several times slower. Keep it on where water can form a phase of its own, and pass the MCP client a longer time limit or run the case in Java or Python directly |
 
 ## Common Exception Messages
 

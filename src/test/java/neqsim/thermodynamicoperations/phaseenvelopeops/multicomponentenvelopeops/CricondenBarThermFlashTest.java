@@ -22,6 +22,27 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * </p>
  */
 public class CricondenBarThermFlashTest {
+  @Test
+  void directExtremaWithoutTrace() {
+    SystemInterface gas = new SystemSrkEos(300, 10);
+    gas.addComponent("methane", 80);
+    gas.addComponent("ethane", 10);
+    gas.addComponent("propane", 5);
+    gas.addComponent("n-butane", 3);
+    gas.addComponent("n-pentane", 2);
+    gas.setMixingRule("classic");
+    ThermodynamicOperations ops = new ThermodynamicOperations(gas);
+    double[] point = {279, 107};
+    ops.calcCricoP(point, true);
+    assertEquals(112.35186, point[1], 1e-4);
+    assertStationaryEquilibrium(gas, true);
+    point = new double[] {310, 59};
+    ops.calcCricoT(point, true);
+    assertEquals(304.48010, point[0], 1e-4);
+    assertStationaryEquilibrium(gas, false);
+    assertThrows(IllegalArgumentException.class, () -> ops.calcCricoT(new double[] {Double.NaN, 60}, true));
+    assertEquals(point[0], gas.getTemperature(), 1e-9);
+  }
 
   /** The material balance derivative must retain the contribution of a small K at the dew end. */
   @Test
@@ -208,6 +229,19 @@ public class CricondenBarThermFlashTest {
           assertEquals(ternary ? 475.85747 : 384.13761, point[0], 1e-3);
         }
         assertStationaryEquilibrium(fluid, pressureMaximum);
+        SystemInterface direct = fluid.clone();
+        direct.setTemperature(300);
+        direct.setPressure(1);
+        ThermodynamicOperations local = new ThermodynamicOperations(direct);
+        double[] seed = {estimate[0] + 5, estimate[1] - 5};
+        if (pressureMaximum) {
+          local.calcCricoP(seed, false);
+        } else {
+          local.calcCricoT(seed, true);
+        }
+        assertEquals(point[0], seed[0], 1e-4);
+        assertEquals(point[1], seed[1], 1e-4);
+        assertStationaryEquilibrium(direct, pressureMaximum);
       }
       double[] point = {350.0, 100.0};
       double[] same = fluid.getMolarComposition();

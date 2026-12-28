@@ -117,7 +117,16 @@ two-phase split has room for the correction after reserving the aqueous ion
 inventory. Large corrections and three-phase splits use damped steps. Hydrate
 checks use the conservative ion-restored fluid split during temperature
 iterations. An ordinary TP flash also retains that split if the bounded
-refinement fails to converge.
+refinement and the recovery below both fail to converge.
+
+If the molecular calculation ends without an aqueous phase, or the refinement
+fails, the solver starts again from a brine that holds the salt and half of the
+water from the gas and oil. It keeps the result only when phase equilibrium and
+the material balance converge. When all the water evaporates, no brine is
+returned: these models have no solid salt, and the log says
+`Cannot restore ionic inventory because the flash has no aqueous phase`. Check
+`hasPhaseType("aqueous")` before you use ion results at low pressure and high
+temperature.
 
 For an already-equilibrated neutral two-phase endpoint containing at least 1 mol% water,
 TP flash can remove roundoff in the phase amounts by recovering the unique lever-rule
@@ -148,6 +157,11 @@ fluid.initProperties();  // Required before reading physical properties
 double vaporFraction = fluid.getBeta();  // Molar vapor fraction
 double liquidDensity = fluid.getPhase("oil").getDensity("kg/m3");
 ```
+
+A fluid-only TP flash logs a warning for a pure component when the requested temperature is
+below its stored triple-point temperature and the pressure is at or above its stored triple
+pressure. The warning identifies the limits of the calculation. Use `TPSolidflash()` to evaluate
+solid formation at those conditions.
 
 **With solid phase checking:**
 ```java
@@ -365,7 +379,7 @@ For dry vapor–liquid flashes, standard SRK can retain a small phase using a
 [direct tangent-plane test](../thermodynamicoperations/TPflash_algorithm.md#23-stationary-points-and-stability-criterion).
 For example, 67.321748 mol% methane in propane at 188.98 K and 29.533 bara
 with classic mixing yields about 0.265 kg/h of vapor per 1000 kg/h of feed.
-Above the bubble pressure the vapor disappears. The SRK model identifies
+Above the bubble pressure the vapor disappears. The SRK and Peng-Robinson models identify
 [compressed liquid roots](mathematical_models.md#dense-roots-in-standard-srk)
 even if the gas and liquid trials reach the same volume. The stability tolerance
 sets the resolution of phase appearance. There is no universal vapor mass cutoff.
@@ -611,6 +625,11 @@ methane case. The result is an equation-of-state example, not experimental valid
 ops.PHflash(-150.0, "kJ/kg");
 ```
 
+The fluid can be new: no `init` or flash is needed before a target per mole or per kg. An unknown unit gives an
+`IllegalArgumentException`, and a target per mole or per kg for an empty fluid gives an `IllegalStateException`. The same
+is true for the PS, PU, TS, TH, TU, VH, VS and VU flashes. In NeqSim 3.32.0 and 4.0.0-alpha.1, call `fluid.init(0)` before a
+flash with a target per kg. Without it the target is read as zero, without a message.
+
 ---
 
 ### PS Flash (Pressure-Entropy)
@@ -684,9 +703,33 @@ vessel. Repeated TV flashes therefore do not accumulate trace-phase inventory lo
 
 **Method signatures:**
 ```java
-void TVflash(double Vspec)                    // V in cm³
-void TVflash(double Vspec, String unit)       // Supported: m3
+void TVflash(double Vspec)                    // internal total volume, 1e5 per m3
+void TVflash(double Vspec, String unit)       // m3, L, cm3 (total) or m3/mol
+void TVflashCorrectedVolume(double volume, String unit)  // the same units, real volume
 ```
+
+**Which volume to use.** A cubic equation of state gives liquid volumes that are some percent
+wrong, so NeqSim corrects the reported density. The two methods use different volumes:
+
+| Method | Volume | Use it for |
+|--------|--------|------------|
+| `TVflash` | `getVolume("m3")`, without volume correction | states that come from `getVolume` |
+| `TVflashCorrectedVolume` | mass divided by `getDensity("kg/m3")` | measured volumes and densities |
+
+For a gas the difference is small. For a liquid it is large: propane at 25 °C and 50 bara has
+496.5 kg/m³ with SRK. `TVflashCorrectedVolume` with this volume gives 50.0 bara back, and
+`TVflash` gives 135.7 bara. The MCP tool `runFlash` with `flashType` `TV` uses the corrected volume.
+
+**Boiling pure fluids.** A pure fluid that boils has the same pressure for every gas fraction, so
+the pressure does not decide the state. The flash then finds the vapour pressure $P^{sat}(T)$ first,
+and the gas fraction from the volumes of saturated liquid and gas:
+
+$$\beta = \frac{v - v^{liq}}{v^{gas} - v^{liq}}$$
+
+**The volume is always checked.** The flash returns a state only when its volume is within a relative
+error of $10^{-6}$. Otherwise it throws `IllegalStateException`. This happens when more than 5000 bara is
+needed, and it can happen for a boiling fluid that is almost pure, with an impurity of about
+$10^{-7}$ mole fraction or less. Leave such a trace out.
 
 **Example - Fixed volume vessel:**
 ```java
@@ -705,6 +748,23 @@ fluid.setTemperature(400.0, "K");
 ops.TVflash(vesselVolume, "m3");
 
 System.out.println("New pressure: " + fluid.getPressure("bara") + " bara");
+```
+
+**Example - Boiling propane, and the volume from a density:**
+```java
+SystemInterface propane = new SystemSrkEos(298.15, 10.0);
+propane.addComponent("propane", 1.0);
+propane.setMixingRule("classic");
+propane.setTotalFlowRate(5000.0, "kg/sec");  // here only a way to set the amount, 5000 kg
+
+ThermodynamicOperations propaneOps = new ThermodynamicOperations(propane);
+propaneOps.TPflash();
+propaneOps.TVflash(50.0, "m3");
+double vesselPressure = propane.getPressure("bara");              // 9.62 bara
+double gasFraction = propane.getPhaseFraction("gas", "mole");     // 0.168
+
+propaneOps.TVflashCorrectedVolume(5000.0 / 496.5, "m3");          // liquid with 496.5 kg/m3
+double liquidPressure = propane.getPressure("bara");              // about 50 bara
 ```
 
 A volume residual alone does not qualify the phase split. The quadratic-covolume UMR-PRU
@@ -830,8 +890,8 @@ Given pressure and volume, find temperature and phase split. Uses the Q-function
 
 **Method signatures:**
 ```java
-void PVflash(double Vspec)                    // V in m³
-void PVflash(double Vspec, String unit)       // Supported: m3
+void PVflash(double Vspec)                    // internal total volume, 1e5 per m3
+void PVflash(double Vspec, String unit)       // m3, L, cm3 (total) or m3/mol
 ```
 
 **Example:**
@@ -850,7 +910,7 @@ double V_target = fluid.getVolume("m3");
 fluid.setPressure(100.0, "bara");
 
 // Find temperature that gives same volume at new pressure
-ops.PVflash(V_target);
+ops.PVflash(V_target, "m3");
 System.out.println("Temperature for same V at new P: " + fluid.getTemperature("C") + " °C");
 ```
 
@@ -909,8 +969,17 @@ The six-argument overload is an opt-in multicomponent contract. Its finite posit
 internal-energy tolerance decides whether the ordinary optimized VU iterate is accepted or the
 detached recovery and constant-volume polish continue. It uses the same phase-summed
 `SystemInterface.getInternalEnergy()` value that equipment validates and never changes the
-specified volume or energy. Specialized pure-component VU paths reject a non-default explicit
-tolerance with an unsupported-operation diagnostic rather than silently ignoring it.
+specified volume or energy. The pure EOS-CG solver rejects a non-default explicit tolerance with
+an unsupported-operation diagnostic. The solver for other pure components always closes both
+specifications to 1e-7 and rejects only a tighter tolerance.
+
+**Pure components.** A pure fluid is either in one phase, with independent pressure and
+temperature, or boiling, where the pressure follows from the temperature. `VUflashSingleComp`
+solves the first case with a Newton iteration on pressure and temperature, and the second along
+the saturation line. There the energy gives the vapour fraction at each pressure, and the volume
+decides the pressure. A state is returned only when it is stable and has the specified volume and
+energy. Otherwise the flash throws an `IllegalStateException` and resets pressure and temperature.
+There is no solid phase in this flash: an energy that needs dry ice or ice gives the exception.
 
 **Example - Dynamic depressurization:**
 ```java
@@ -1033,6 +1102,19 @@ void VSflash(double Vspec, double Sspec)
 void VSflash(double V, double S, String unitV, String unitS)
 ```
 
+Without units, the volume is in NeqSim internal units (1e-5 m3, as `getVolume()` returns it) and the entropy in J/K,
+both for the whole system.
+
+The returned state always has the volume and entropy that you asked for, within a relative error of $10^{-6}$. If no such
+state is found, the flash throws `IllegalStateException` and the fluid keeps its temperature and pressure. A volume that is
+not positive, or a value that is not finite, gives `IllegalArgumentException`.
+
+A mixture is first solved with Newton steps in temperature and pressure. If they stop, for example where the first gas
+bubble appears, the internal energy is searched instead: at constant volume $(\partial S/\partial U)_V = 1/T$, so the
+entropy always rises with the energy and the answer can be bracketed. A pure component always uses this search, because
+its pressure follows from the temperature while it boils. There is no solid phase, so pure CO2 that expands
+to below its triple point (5.2 bara) gives an error.
+
 ---
 
 ## Q-Function Flash Methodology
@@ -1060,7 +1142,7 @@ The Q-function flashes use analytical thermodynamic derivatives computed via `in
 | PVflash | P, V | T | $\left(\frac{\partial V}{\partial T}\right)_P$ |
 | VUflash | V, U | T, P | Damped T/P updates using a diagonal approximation; coupled-step and phase-transition qualification is tracked in [#4579](https://github.com/equinor/neqsim/issues/4579) and [#4583](https://github.com/equinor/neqsim/issues/4583) |
 | VHflash | V, H | T, P | 2D Newton with $\frac{\partial H}{\partial T}$, $\frac{\partial H}{\partial P}$, $\frac{\partial V}{\partial T}$, $\frac{\partial V}{\partial P}$ |
-| VSflash | V, S | T, P | 2D Newton with $\frac{\partial S}{\partial T}$, $\frac{\partial S}{\partial P}$, $\frac{\partial V}{\partial T}$, $\frac{\partial V}{\partial P}$ |
+| VSflash | V, S | T, P | 2D Newton with equilibrium slopes of $V$ and $S$; falls back to $\left(\frac{\partial S}{\partial U}\right)_V = \frac{1}{T}$ |
 
 ### Implementation Pattern
 
@@ -1147,10 +1229,26 @@ half the Wilson pressure estimate. For nonreactive SRK and PR mixtures close to
 critical conditions this can fall outside the two-root region. If that retry
 fails, the solver tries the full Wilson pressure once. A trivial dew-pressure
 root can likewise trigger one retry from the reciprocal Wilson sum. Both
-operations still require EOS convergence. For nonreactive, water-free mixtures, the
-non-derivative dew-temperature solver can retry from the Wilson temperature estimate
-and two nearby lower temperatures (95% and 90% of the estimate). These bounded retries
-do not suppress exceptions or accept failed equilibrium calculations.
+operations still require EOS convergence.
+
+For nonreactive mixtures without water and ions, `bubblePointTemperatureFlash()` and
+`dewPointTemperatureFlash()` check every answer with a TP flash on each side. The number of
+phases must change there, and the new phase must be a gas at a bubble point and a liquid at a
+dew point. If the direct solver fails this check from the present temperature and from the
+Wilson estimate, the boundary is searched with TP flashes from the hot side. The answer does
+not depend on the start temperature:
+
+- The dew point is the hot end of the two-phase region. A dense gas can have a second, colder
+  dew point at the same pressure. It is not returned.
+- The bubble point is the cold end of the same region.
+- When the point does not exist, for example above the cricondenbar, the call throws
+  `IsNaNException` and the fluid keeps its start temperature.
+- Very close to the critical pressure the region can be narrower than the search step of 3 % in
+  temperature. The call can then throw although a point exists. It never returns an unchecked one.
+
+Other mixtures are solved without this check. With water in the fluid, the dew temperature call
+returns the water dew point, also when hydrocarbon liquid forms at a higher temperature.
+The derivative solver `dewPointTemperatureFlash(true)` is not checked either.
 
 **Temperature flash (find T at given P):**
 ```java
@@ -1195,6 +1293,23 @@ derivative above. It requires distinct, mechanically stable vapor and liquid roo
 For example, at 28 °C the result is about 68.908 bara. A single liquid root returned
 for both phase requests cannot establish coexistence. Other EOS-CG components and
 mixtures use the general pressure solver.
+
+For a pure component in SRK and PR, `CubicPureSaturation` solves the two roots exactly.
+Every other model (CPA, electrolyte CPA, PC-SAFT, SAFT-VR Mie, volume-corrected cubics,
+EOS-CG and so on) uses a bracketed search on $\ln P$ that starts from the Wilson estimate.
+A trial pressure with two density roots gives a Newton step from the fugacity difference.
+A trial with one root only moves the bracket: a dilute root means that the pressure is too
+low, a dense root that it is too high. The pressure is returned only when the two roots are
+separate, mechanically stable, satisfy the pressure equation and have equal fugacity. If the
+model has no such pressure, the call throws `IsNaNException` and restores the pressure the
+fluid had before the call. This happens for example when a model has no parameters for the
+component, or close to the critical point when the critical temperature of the model is
+below the database value. The dew-pressure call uses the same search for a pure component.
+
+The result is the vapor pressure of the selected model. For propane at 340 K, where the
+reference value is 24.31 bara, CPA gives 23.95 bara, PC-SAFT 24.32 bara and
+`SystemRKEos` 26.04 bara. `SystemSrkPenelouxEos` gives the same vapor pressure as
+`SystemSrkEos`, 24.65 bara, because its correction only shifts the volume.
 
 **Example:**
 ```java
@@ -1454,7 +1569,10 @@ void freezingPointTemperatureFlash()
 Without an enabled solid selection it checks all components. Its `SolidFlash1`
 solver supports one pure solid alongside the fluid phases and rejects multiple
 precipitating candidates with `UnsupportedOperationException` before adding a solid
-phase. See the [sulfur precipitation guide](../chemicalreactions/sulfur_deposition_analysis.md#2-tpsolidflash--sulfur-solubility-and-precipitation)
+phase. `PHsolidFlash` returns fluid and solid together
+for a pure component on its freezing or sublimation line, see
+[solid enthalpy and density](empirical_solid_fugacity.md#enthalpy-entropy-heat-capacity-and-density).
+See the [sulfur precipitation guide](../chemicalreactions/sulfur_deposition_analysis.md#2-tpsolidflash--sulfur-solubility-and-precipitation)
 for a selected-S8 example and component-balance checks.
 
 For trace CO2 in LNG, explicitly select `setSolidPhaseCheck("CO2")`. Check
@@ -1531,26 +1649,56 @@ System.out.println("Critical T: " + mix.getTemperature("K") + " K");
 System.out.println("Critical P: " + mix.getPressure("bara") + " bara");
 ```
 
-**Method.** The critical point is located with the Heidemann &amp; Khalil (1980)
-criterion. Using temperature and total volume as independent variables, the
-algorithm builds the symmetric matrix $Q_{ij} = \sqrt{z_i z_j}\, \partial \ln
-f_i / \partial n_j$ (the Hessian of the reduced Helmholtz energy at constant
-$T$ and $V$). Two nested Newton loops are solved:
+The fluid is set to one phase at the critical point; its amount is not changed. An
+`IllegalStateException` is thrown if the composition has no critical point, and the
+fluid is then left as it was.
 
-1. **Temperature loop** &mdash; adjusts $T$ until the smallest eigenvalue of
-   $Q$ vanishes. The smallest eigenvalue (the Rayleigh quotient $v^{T} Q v$
-   along the unit eigenvector $v$) is used as the objective because it is far
-   better scaled than the determinant.
-2. **Volume loop** &mdash; adjusts $V$ until the cubic form along the
-   zero-eigenvalue eigenvector vanishes.
+**All critical points.** A mixture can have more than one critical point, or none:
 
-The $Q$ matrix is explicitly symmetrized after assembly and the eigenvalue
-problem is solved with a dedicated symmetric solver, which guarantees real
-eigenvalues and non-null eigenvectors. Newton steps are limited and guarded
-against `NaN`/non-physical excursions so the solver stays in a physical region.
+```java
+SystemInterface sourGas = new SystemSrkEos(300.0, 50.0);
+sourGas.addComponent("methane", 0.5);
+sourGas.addComponent("H2S", 0.5);
+sourGas.setMixingRule("classic");
 
-> **Reference:** Heidemann, R. A. and Khalil, A. M. (1980). "The calculation of
-> critical points." *AIChE Journal*, 26(5), 769&ndash;779.
+for (CriticalPointFlash.CriticalPoint point : new CriticalPointFlash(sourGas).findCriticalPoints()) {
+  double temperature = point.getTemperature(); // K
+  double pressure = point.getPressure(); // bara
+  double volume = point.getMolarVolume(); // m3/mol, equation of state volume
+  boolean stable = point.isStable(); // false if the fluid splits into other phases there
+}
+```
+
+`criticalPointFlash()` uses the first stable critical point found from a reduced density
+$B/v$ of 0.25. If all are unstable it uses the first one and logs a warning.
+
+**Method.** Temperature and volume are the independent variables. With one mole of feed
+$z$, the scaled Hessian of the Helmholtz energy is
+
+$$B_{ij} = \delta_{ij} + \sqrt{z_i z_j}\, \left(\frac{\partial^2 F}{\partial n_i \partial n_j}\right)_{T,V}$$
+
+where $F$ is the residual Helmholtz energy divided by $RT$. A critical point satisfies
+
+1. **Limit of stability:** the smallest eigenvalue $b$ of $B$ is zero.
+2. **Cubic form:** $c$, the third derivative of the Helmholtz energy along
+   $\Delta n_i = u_i \sqrt{z_i}$, is zero. $u$ is the eigenvector of $b$.
+
+The solver follows the spinodal $b(T, v) = 0$ in reduced density, from 0.03 to 0.95, and
+finds the sign changes of $c$. For a cubic equation of state with van der Waals mixing
+rules, $b$ is a concave function of $a/T$ and not negative at infinite temperature, so each
+volume has one spinodal temperature and a secant search in $1/T$ finds it from any starting
+point. A tangent plane test decides whether a critical point is stable.
+
+**Models.** The cubic equations, CPA, UMR-PRU, UMR-CPA and PC-SAFT are supported. PC-SAFT is
+slower because its composition derivatives are numerical. Models that cannot be evaluated at
+given temperature and volume (GERG-2008, EOS-CG, Span-Wagner, Leachman, Vega, Ammonia), or
+whose second derivatives do not satisfy Euler's theorem (SAFT-VR Mie), give an
+`UnsupportedOperationException`.
+
+> **References:** Heidemann, R. A. and Khalil, A. M. (1980). "The calculation of
+> critical points." *AIChE Journal*, 26(5), 769&ndash;779. Michelsen, M. L. (1984).
+> "Calculation of critical points and phase boundaries in the critical region."
+> *Fluid Phase Equilibria*, 16, 57&ndash;76.
 
 ---
 

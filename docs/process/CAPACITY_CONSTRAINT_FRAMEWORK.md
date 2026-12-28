@@ -24,7 +24,7 @@ The Capacity Constraint Framework extends NeqSim's existing bottleneck analysis 
 
 ## Running the examples
 
-The examples use the current Java API and Java 8 syntax. Put imports at the top of a
+The examples use the current Java API and Java 17 syntax. Put imports at the top of a
 source file, statement snippets in a method, and class definitions in their own source
 files (or as nested classes). Run each alternative example in a fresh scope. In addition
 to imports shown locally, the equipment examples use:
@@ -601,12 +601,30 @@ CapacityConstraint speedConstraint = new CapacityConstraint("speed", "RPM", Cons
 | `getConfidence()` | `double` | Evidence-quality score in [0, 1], or `NaN` when unset |
 | `isCurrentValueWithinValidityRange()` | `boolean` | Whether the current value is inside the explicitly assigned range |
 
+> **Other scales:** A ratio to the limit has no meaning for temperatures and for margins that can be zero or negative.
+> Give such a constraint its own scale with `setUtilizationFunction`. The function gets the value and the limit that applies, and must give 1 at the limit. Two built-in groups
+> do this:
+>
+> - Outlet temperature limits of heaters and coolers: the temperature change that is needed to reach the limit, divided
+>   by the change that the unit gives. A cooler from 80 °C to 40 °C with a limit of 50 °C is at 75 %. Outside the limit
+>   it is 100 % plus 1 % for each K.
+> - Surge and stonewall margin of `Compressor`: the smallest allowed margin divided by the margin. Outside the limit it
+>   is 100 % plus the missing margin, so a surge margin of 0 % with a limit of 10 % is 110 %. `isViolated()` tells that
+>   the limit is broken.
+
 > **Minimum constraints:** Set `minValue` and leave `designValue` unset. This makes utilization
 > `minimum/current`, so safe values above the minimum remain below 100%. Setting the same value as
 > both design and minimum changes the direction to `current/design` and is incorrect for minimum
 > NPSH headroom, minimum stable flow, residence time, or similar limits. Required NPSH margin is
 > service- and pump-specific; use vendor or applicable Hydraulic Institute design data instead of
 > treating a generic screening default as an approved installed limit.
+
+For equipment lists use `getDisplayDesignValue()`. The raw upper setting from `getDesignValue()`
+stays at `Double.MAX_VALUE` for a minimum-only constraint. For example, with 8.3 minutes of oil
+retention and a 3 minute minimum, `ProcessSystem.getDesignReportJson()` reports `designValue = 3`
+and `minimumConstraint = true`. If an operating rule raises the minimum to 4 minutes,
+`applicableLimit` becomes 4 and utilization increases from 36.1% to 48.2% (4 / 8.3).
+The design value and the ranked equipment's `DebottleneckAnalyzer` design limit remain 3 minutes.
 
 `ProcessModelSimulationEvaluator.BottleneckStatus` and `ThroughputCaseRow` preserve this direction
 with `isMinimumConstraint()`. Their reported design value is the applicable finite limit. The
@@ -939,6 +957,12 @@ comp.autoSize(1.2);
 // AND generates compressor curves, sets solveSpeed=true
 ```
 
+The safety factor applies to the compressor speed as well as to power and volume flow. The chart keeps the template
+speed lines up to the sizing speed and gets one more line at sizing speed × safety factor, which becomes the maximum
+speed. With `autoSize(1.2)` the speed utilization at the sizing point is therefore about 83 %. The added line is a
+fan-law extrapolation of the template and not a vendor speed limit: call `setMaximumSpeed(...)` when the machine data
+are known.
+
 ### Mechanical Design as Source of Constraint Values
 
 The `MechanicalDesign` class provides design values that become constraint limits:
@@ -1006,7 +1030,7 @@ for (CapacityConstrainedEquipment equip : process.getConstrainedEquipment()) {
     logger.info(((ProcessEquipmentInterface) equip).getName() + ":");
     for (CapacityConstraint c : equip.getCapacityConstraints().values()) {
         logger.info(String.format("  %s: %.2f / %.2f %s%n",
-            c.getName(), c.getCurrentValue(), c.getDesignValue(), c.getUnit()));
+            c.getName(), c.getCurrentValue(), c.getDisplayDesignValue(), c.getUnit()));
     }
 }
 
@@ -1219,7 +1243,7 @@ logger.info("Available margin: " + compressor.getAvailableMarginPercent() + "%")
 Map<String, CapacityConstraint> constraints = compressor.getCapacityConstraints();
 for (CapacityConstraint c : constraints.values()) {
     logger.info(String.format("  %s: %.1f / %.1f %s (%.1f%% utilized)\n",
-        c.getName(), c.getCurrentValue(), c.getDesignValue(),
+        c.getName(), c.getCurrentValue(), c.getDisplayDesignValue(),
         c.getUnit(), c.getUtilizationPercent()));
 }
 
@@ -1263,7 +1287,7 @@ compressor.run();
 // View existing constraints
 logger.info("Current constraints:");
 for (CapacityConstraint c : compressor.getCapacityConstraints().values()) {
-    logger.info("  " + c.getName() + ": " + c.getDesignValue() + " " + c.getUnit());
+    logger.info("  " + c.getName() + ": " + c.getDisplayDesignValue() + " " + c.getUnit());
 }
 
 // ADD a new custom constraint (discharge temperature)
@@ -1424,7 +1448,7 @@ try {
 
 Changing a gas-load-factor limit changes allowable loading; it does not enlarge vessel
 geometry. A vessel upgrade requires new diameter/length, a new solve, and new rating
-constraints. Archive validated BHP tables with Java 8 APIs:
+constraints. Archive validated BHP tables with Java 17 APIs:
 
 ```java
 // In a method declaring throws java.io.IOException, after populating exporter:
@@ -1736,36 +1760,43 @@ CapacityConstraint lofConstraint = pipe.getCapacityConstraints().get("LOF");
 
 AIV is caused by high acoustic energy generated by pressure-reducing devices (valves, orifices) and is particularly relevant for high-pressure gas systems. Unlike FIV (which relates to liquid slugging), AIV is critical for dry gas systems.
 
-### AIV Formula (Energy Institute Guidelines)
+### AIV sound power
 
-The acoustic power is calculated using the Energy Institute Guidelines formula:
+The sound power level of a let-down source is calculated from gas flow and pressure ratio (Carucci and Mueller):
 
-$$W_{acoustic} = 3.2 \times 10^{-9} \cdot \dot{m} \cdot P_1 \cdot \left(\frac{\Delta P}{P_1}\right)^{3.6} \cdot \left(\frac{T}{273.15}\right)^{0.8}$$
+$$L_W = 10 \log_{10}\left[\left(\frac{\Delta P}{P_1}\right)^{3.6} \dot{m}^2 \left(\frac{T_1}{M}\right)^{1.2}\right] + 126.1$$
 
-Where:
-- $W_{acoustic}$ = Acoustic power (kW)
-- $\dot{m}$ = Mass flow rate (kg/s)
-- $P_1$ = Upstream pressure (Pa)
-- $\Delta P$ = Pressure drop (Pa)
-- $T$ = Temperature (K)
+with $L_W$ in dB (reference $10^{-12}$ W), $\dot{m}$ gas flow in kg/s, $T_1$ in K and $M$ in g/mol. The sound power in W is
+$10^{-12} \cdot 10^{L_W/10}$. For example, 14 kg/s of natural gas let down from 100 to 50 bara gives about 1.8 kW (152 dB).
 
 ### AIV Risk Levels
 
-| Acoustic Power (kW) | Risk Level | Action Required |
-|---------------------|------------|-----------------|
-| < 1 | LOW | No action required |
-| 1 - 10 | MEDIUM | Review piping layout |
-| 10 - 25 | HIGH | Detailed analysis required |
-| > 25 | VERY HIGH | Mitigation required |
+The likelihood of failure score compares $L_W$ with the acceptance level $173.6 - 0.125\,D_i/t$ dB of the downstream pipe:
+
+| Margin to acceptance level | Score | Risk |
+|---|---|---|
+| More than 10 dB below | 0.1 | LOW |
+| 0 to 10 dB below | 0.3 | MEDIUM |
+| 0 to 10 dB above | 0.6 | HIGH |
+| 10 dB or more above | 0.9 | VERY HIGH |
+
+The limit set with `setMaxDesignAIV` is a sound power in kW and does not depend on the wall thickness. A pipe with
+$D_i/t$ = 100 accepts about 13 kW, and one with $D_i/t$ = 40 about 72 kW.
 
 ### Using AIV Analysis in Pipes
 
 ```java
+// Let-down valve upstream of the pipe
+ThrottlingValve valve = new ThrottlingValve("PCV-100", feed);
+valve.setOutletPressure(30.0, "bara");
+valve.run();
+
 // Pipeline with AIV constraint
-PipeBeggsAndBrills pipe = new PipeBeggsAndBrills("HP Gas Line", feed);
+PipeBeggsAndBrills pipe = new PipeBeggsAndBrills("HP Gas Line", valve.getOutletStream());
 pipe.setLength(100.0);
 pipe.setDiameter(0.2032);  // 8 inch
 pipe.setThickness(0.008);   // 8mm wall
+pipe.setAcousticSource(valve);  // pipe friction is not a source
 pipe.run();
 
 // Get AIV metrics
@@ -1825,7 +1856,7 @@ The `getFIVAnalysis()` method now includes AIV data:
   "FRMS_risk": "Low",
   "AIV_power_kW": 8.45,
   "AIV_risk": "MEDIUM",
-  "AIV_LOF": 0.35,
+  "AIV_LOF": 0.3,
   "mixtureDensity_kg_m3": 45.2,
   "mixtureVelocity_m_s": 18.4,
   "erosionalVelocity_m_s": 25.5,
@@ -1999,8 +2030,8 @@ if (strategy != null) {
     if (!violations.isEmpty()) {
         logger.info("Constraint violations:");
         for (CapacityConstraint v : violations) {
-            logger.info(String.format("  - %s: %.2f exceeds %.2f\n",
-                v.getName(), v.getCurrentValue(), v.getDesignValue()));
+            logger.info(String.format("  - %s: %.2f outside limit %.2f\n",
+                v.getName(), v.getCurrentValue(), v.getApplicableLimit()));
         }
     }
 

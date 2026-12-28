@@ -631,6 +631,11 @@ class HeatExchangerDynamicTest {
         assertEquals(hot.getFluid().getEnthalpy() + cold.getFluid().getEnthalpy(),
             hx.getOutStream(0).getFluid().getEnthalpy() + hx.getOutStream(1).getFluid().getEnthalpy(), 0.001);
         hx.setDeltaT(65.0);
+        hx.run();
+        // The inlets differ by 60 K, so no heat can be transferred with this approach.
+        assertTrue(!hx.solved());
+        assertEquals(0.0, hx.getDuty(), 0.0);
+        hx.setDeltaT(-1.0);
         assertThrows(IllegalArgumentException.class, () -> hx.run());
       }
     }

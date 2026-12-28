@@ -14,10 +14,11 @@ procedure.
 | --- | --- | --- | --- |
 | How quickly can a stagnant line cool? | `PipelineCooldownCalculator` | Temperature profile, threshold time, and lumped time constant | A one-dimensional lumped screen; no axial gradients, multiphase redistribution, or restart hydraulics |
 | What is the simplified internal CO2-corrosion rate? | `DeWaardMilliamsCorrosion` | Baseline/corrected rate and screening diagnostics | Not a complete NORSOK M-506 calculation, material qualification, inhibitor-dose design, or remaining-life assessment |
+| What are the pH and the CO2-corrosion rate for a CO2, water and salt composition? | `CO2CorrosionAnalyzer` | Aqueous pH from electrolyte CPA and the `DeWaardMilliamsCorrosion` rate | Water, CO2 and NaCl chemistry only; H2S dissociation is not included in the pH; no mass-transfer limit |
 | Is a specified water analysis supersaturated? | `ScalePredictionCalculator` | Mineral saturation indices and positive-SI flags | Supersaturation is not precipitation rate, deposited mass, adhesion, or inhibitor dose |
 | What wax curve does a characterized fluid produce? | `WaxCurveCalculator` | WAT, raw/enforced wax fractions, and flash diagnostics | Requires a suitable wax-enabled fluid model and calibration; curve correction is not a deposition or restart model |
 
-All four classes are in `neqsim.pvtsimulation.flowassurance`.
+All five classes are in `neqsim.pvtsimulation.flowassurance`.
 
 ## Units and state contract
 
@@ -40,7 +41,7 @@ Set all inputs before calling `calculate()`. These mutable calculators retain th
 state and results. Create separate instances for independent cases, or reset every case-defining
 input explicitly.
 
-## Executable Java 8 screening example
+## Executable Java 17 screening example
 
 The following program executes cooldown, simplified corrosion, and mineral-scale screens. The
 focused regression in
@@ -159,6 +160,30 @@ where `T` is in degrees Celsius, `pCO2` is in bar, and `Vcor` is returned in mm/
 screen multiplies empirical pH, scale, glycol, flow, and inhibitor-efficiency factors and can add
 an elemental-sulfur contribution.
 
+The scale factor stands for the protective iron carbonate film in hot water (de Waard, Lotz and
+Milliams 1991):
+
+$$\log_{10}(F_{scale})=\frac{2400}{T+273.15}-0.6\log_{10}(p_{CO_2})-6.7,\qquad F_{scale}\le 1$$
+
+It is 1 up to the scaling temperature, 76 °C at 2 bar CO2. Above it the film slows the corrosion down,
+so the corrected rate has its maximum there. Releases up to 3.32.0 have no film factor below pH 5, and
+their rate keeps rising with temperature.
+
+Range of use, compared with NORSOK M-506 Rev. 2 at 2 bar CO2 and 3 m/s (22 Pa wall shear stress):
+
+| Temperature | pH 4: this class | pH 4: M-506 | pH 5: this class | pH 5: M-506 |
+| --- | --- | --- | --- | --- |
+| 40 °C | 6.3 mm/yr | 16.1 mm/yr | 3.0 mm/yr | 11.0 mm/yr |
+| 60 °C | 13.7 | 18.6 | 6.5 | 11.3 |
+| 80 °C | 22.4 | 19.1 | 10.7 | 9.4 |
+| 100 °C | 17.9 | 12.5 | 8.6 | 3.3 |
+| 120 °C | 14.7 | 12.7 | 7.0 | 2.3 |
+| 140 °C | 12.3 | 8.0 | 5.9 | 1.0 |
+
+The class agrees with M-506 within a factor of two from 60 °C at pH 4. It is too low in cold water, and
+high at pH 5 above 80 °C. Use `NorsokM506Rev2` or `NorsokM506CorrosionRate.assessRev2()` above 80 °C and
+below 60 °C.
+
 Important ownership boundaries:
 
 - `setTotalPressure(...)` and `setPipeDiameter(...)` are retained in the object and JSON report,
@@ -168,6 +193,9 @@ Important ownership boundaries:
   calculate inhibitor dose, availability, partitioning, compatibility, or persistence.
 - `estimateCorrosionAllowance(years)` is only rate times duration. It is not a remaining-life or
   corrosion-allowance design procedure.
+- The class has no iron carbonate saturation index, because that needs the dissolved iron in the water.
+  `getFeCO3SaturationIndex()` is deprecated and returns NaN. Use `ScalePredictionCalculator` with the
+  iron concentration.
 - `isSourService()` is a simple H2S-partial-pressure flag. Apply the controlled project edition of
   the applicable materials standard and its complete environmental limits separately.
 
@@ -175,6 +203,24 @@ Use the fuller [NORSOK M-506 calculation guide](../../process/corrosion/norsok_m
 and [NORSOK M-001 material-selection guide](../../process/corrosion/norsok_m001_material_selection.md)
 when those workflows apply. Neither guide removes the need for accountable materials and
 integrity review.
+
+### Corrosion rate with a calculated pH
+
+`CO2CorrosionAnalyzer` calculates the phase split and the pH with electrolyte CPA and gives them to
+`DeWaardMilliamsCorrosion`. The pH is $-\log_{10}$ of the H3O+ activity on the molality scale.
+
+- At 25 C and 100 bara with 2 mol% CO2 and 20 mol% water in methane, the pH is 3.85 and the corrected
+  rate 2.96 mm/yr. Before the molality scale was used, the same case gave 4.73 and 1.55 mm/yr.
+- Each result is checked: the aqueous phase must be electrically neutral, and CO2 and water must have
+  the same fugacity in all phases. If no consistent state is found, `getAqueousPH()` is NaN and the rate
+  uses the CO2-water correlation pH = 3.71 + 0.00417 T - 0.5 log10(pCO2), with T in Celsius and pCO2 in bar.
+- `getNorsokM506CorrosionRate()` gives the NORSOK M-506 Rev. 2 rate for the same pH, CO2 pressure, inhibitor
+  and glycol, and the JSON report has it in `norsokM506`. The wall shear stress is that of water that fills
+  the pipe at the flow velocity. The PVT analyzer and process assessment share the same correlation and range checks.
+  Use `getNorsokM506Assessment()` for the PVT `M506Evaluation` before applying glycol and inhibitor factors.
+  `norsokM506.warnings` lists inputs outside the range of the standard.
+- Read `getWarnings()`. It reports the correlation fallback, H2S in the feed, hot gas in which only a
+  concentrated brine could exist, and a difference of more than a factor of two between the two rates.
 
 ## Mineral-scale saturation screen
 
@@ -222,10 +268,11 @@ int failedFlashes = waxCurve.getFailCount();
 This fragment assumes that `waxFluid` is already characterized with a suitable wax model. The
 calculator scans from high to low temperature. When monotonicity enforcement is enabled, it
 replaces decreases in wax mass fraction with the preceding maximum and reports the number of
-corrections. A failed flash is retained as a diagnostic and the curve substitutes the previous
-fraction; therefore inspect `getSuccessCount()`, `getFailCount()`, raw values, and corrected values
-before accepting a curve. `calculateWAT()` runs the separate built-in WAT operation and returns
-degrees Celsius.
+corrections. A failed flash remains a missing point. Inspect `getSuccessCount()`, `getFailCount()`,
+raw values, and corrected values before accepting a curve. `getOnsetStatus()` distinguishes a
+bracketed onset, wax at the warm boundary, no wax on the sampled grid, and a failed onset search.
+The grid WAT is unavailable in the last three cases. `calculateWAT()` runs the separate built-in WAT
+operation and returns degrees Celsius.
 
 See [wax characterization](../../thermo/characterization/wax_characterization.md) for fluid setup,
 calibration, and interpretation. Neither the WAT nor wax-fraction curve predicts deposition rate,

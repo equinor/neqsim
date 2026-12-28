@@ -483,7 +483,7 @@ public class CompressorDesignFeasibilityReport {
    */
   private void checkRotorDynamics() {
     double firstCritical = mechanicalDesign.getFirstCriticalSpeed();
-    double operatingSpeed = compressor.getSpeed();
+    double operatingSpeed = mechanicalDesign.getImpellerSizingSpeedRPM();
     if (firstCritical > 0 && operatingSpeed > 0) {
       double margin = Math.abs(firstCritical - operatingSpeed) / operatingSpeed * 100.0;
       if (margin < 15.0) {
@@ -781,6 +781,12 @@ public class CompressorDesignFeasibilityReport {
       mechDesign.put("tipSpeed_ms", round(mechanicalDesign.getTipSpeed(), 1));
       mechDesign.put("impellerSizingFeasible", mechanicalDesign.isImpellerSizingFeasible());
       mechDesign.put("impellerSizingIssues", mechanicalDesign.getImpellerSizingIssues());
+      mechDesign.put("impellerSpeedSelected", mechanicalDesign.isImpellerSpeedSelected());
+      mechDesign.put("geometryAndWeightValid", mechanicalDesign.isGeometryAndWeightValid());
+      double ratio50 = mechanicalDesign.getTwoPoleGearRatio(50.0);
+      double ratio60 = mechanicalDesign.getTwoPoleGearRatio(60.0);
+      mechDesign.put("twoPoleGearRatio50Hz", Double.isFinite(ratio50) ? ratio50 : null);
+      mechDesign.put("twoPoleGearRatio60Hz", Double.isFinite(ratio60) ? ratio60 : null);
       double sizingSpeed = mechanicalDesign.getImpellerSizingSpeedRPM();
       double inletFlowCoefficient = mechanicalDesign.getFlowCoefficient();
       mechDesign.put("impellerSizingSpeed_rpm", Double.isFinite(sizingSpeed) ? sizingSpeed : null);

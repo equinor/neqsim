@@ -37,6 +37,17 @@ above available to it. `ProcessSystem.makeRecycles()` and `ProcessModel.makeRecy
 implicit loops and close them with tuned recycles - see
 [Automatic recycle insertion](../process/controllers.md#automatic-recycle-insertion).
 
+### Unit order and convergence
+
+Add units in calculation order: each unit after the units that feed it, and the `Recycle` last. Each pass then uses the
+current tear stream everywhere, and the loop converges in the fewest passes.
+
+`ProcessSystem` also handles units that were added too early, for example a `Mixer` added before the valves that feed
+it. Such a unit reads the previous pass, so the recycle can compare two old states and look converged while the mass
+balance is open. The solver counts the delayed connections on the worst path and requires that many extra converged
+passes before it accepts the solution. Units downstream of the loops are repeated in the same way. The result is the
+same as in calculation order, but a loop with one delayed connection can need about twice as many passes.
+
 ---
 
 ## Understanding Recycles
@@ -114,7 +125,7 @@ recycle.setAccelerationMethod(AccelerationMethod.DIRECT_SUBSTITUTION);
 
 ### Per-recycle acceleration coordinates
 
-A `Recycle` accelerates the **overall mole fractions** in component order. Its
+By default a `Recycle` accelerates the **overall mole fractions** in component order. Its
 Broyden matrix is therefore `n` by `n` for `n` components. Temperature, pressure
 and total molar flow retain the current mixed/flashed return-stream values;
 there are no unused thermal or flow coordinates in the accelerator.
@@ -131,11 +142,35 @@ the previous tear estimate, so damping or clipping cannot hide a residual.
 This scope applies to acceleration inside each `Recycle`. The separate
 `RecycleController` simultaneous-acceleration interface has its own coordinates.
 
+#### Flow acceleration
+
+`setFlowAcceleration(true)` replaces the mole fractions with the `n` component molar
+flows, so the total return flow is extrapolated too. Use it for loops that return most
+of their own flow. JSON processes take `"flowAcceleration": true` in the `Recycle`
+properties. The setting has no effect with direct substitution.
+
+- One step changes the total flow by at most a factor of three from the calculated return.
+- A component proposed at zero or below keeps its calculated flow.
+- Convergence is still tested on the unaccelerated return.
+
+Passes for three successive solves (feed 100, 110 and 80 t/h) of a separator at 2 bara
+whose recompressed and cooled gas returns its condensate, tolerance 1e-3
+(`RecycleFlowAccelerationTest`):
+
+| Separator temperature | Direct | Wegstein, composition | Wegstein, flow | Broyden, composition | Broyden, flow |
+| --- | --- | --- | --- | --- | --- |
+| 70 °C | 23 + 17 + 21 | 17 + 13 + 16 | 18 + 13 + 13 | 15 + 16 + 18 | 16 + 12 + 15 |
+| 85 °C | 31 + 22 + 26 | 23 + 17 + 20 | 17 + 12 + 13 | 17 + 23 + 25 | 21 + 15 + 19 |
+| 100 °C | 38 + 26 + 32 | 26 + 20 + 23 | 15 + 12 + 15 | 30 + 27 + 22 | 28 + 25 + 27 |
+
+The gain grows with the share of the flow that returns. Prefer Wegstein for this
+pattern; Broyden gained little or nothing here.
+
 #### Diagnostic compatibility
 
 | API | Coordinate layout |
 | --- | --- |
-| `getCompositionWegsteinQFactors()` | `n` factors for overall mole fractions in component order |
+| `getCompositionWegsteinQFactors()` | `n` factors for overall mole fractions, or component flows with flow acceleration, in component order |
 | `getWegsteinQFactors()` | Existing `3 + n` layout; T, P and flow entries are reserved zeros, followed by composition factors |
 | `getBroydenAccelerator().getInverseJacobian()` | `n` by `n` composition matrix for this recycle |
 
@@ -301,27 +336,9 @@ process.run();
 
 ### Example 3: Using RecycleController
 
-For coordinated control of multiple recycles:
-
-```java
-// Create recycle controller
-RecycleController controller = new RecycleController();
-
-// Add recycles with priorities
-controller.addRecycle(hpRecycle, 1);  // Priority 1 (highest)
-controller.addRecycle(mpRecycle, 2);  // Priority 2
-controller.addRecycle(lpRecycle, 3);  // Priority 3
-
-// Set acceleration method for all recycles
-controller.setAccelerationMethod(AccelerationMethod.BROYDEN);
-
-// Configure controller
-controller.setMaxIterations(50);
-controller.setGlobalTolerance(1e-3);
-
-// Run coordinated convergence
-controller.converge();
-```
+For coupled recycles at the same priority, use the hybrid process solver with
+`setUseCoordinatedRecycleAcceleration(true)`. Keep the individual recycles on
+`DIRECT_SUBSTITUTION` to avoid applying two accelerators to the same observation.
 
 ---
 
@@ -340,19 +357,22 @@ The `RecycleController` class provides coordinated management of multiple recycl
 
 ### Simultaneous Modular Solving
 
-When multiple recycles operate at the same priority level, the controller can accelerate them *simultaneously* using a shared Broyden accelerator. This treats all tear stream variables as a single coupled system, which can dramatically improve convergence for tightly interacting recycles.
+Coordinated acceleration is opt-in. The hybrid solver runs the equipment and checks
+the raw residuals first. The controller combines **overall mole fractions** across
+same-priority tears. Temperature, pressure, total molar flow and passive tracer
+amounts follow the physical returns. A loop limited by slow flow convergence may
+therefore still require many passes.
 
-```java
-RecycleController controller = new RecycleController();
-controller.addRecycle(recycle1, 100);  // Same priority
-controller.addRecycle(recycle2, 100);  // Same priority - will be accelerated together
+Each call to `doSolveRecycle(recycle)` records the input before the recycle replaces
+its outlet fluid. After the pass, `runSimultaneousAcceleration()` consumes these
+observations once. Missing observations, changed component order, inactive tears
+or individual acceleration prevent a coordinated step. A proposed estimate must
+flash on a copy and reproduce each component by summing phase fraction times
+phase composition. If a candidate fails, the group keeps its physical returns.
+The next physical pass must still meet the configured convergence tests.
 
-// Enable coordinated acceleration (default: true)
-controller.setUseCoordinatedAcceleration(true);
-
-// Run simultaneous acceleration for all recycles at this priority
-boolean converged = controller.runSimultaneousAcceleration(100, 1e-4, 50);
-```
+See [CoordinatedRecycleMaterialTest](https://github.com/equinor/neqsim/blob/master/src/test/java/neqsim/process/equipment/util/CoordinatedRecycleMaterialTest.java)
+for the two-return methane/heptane example and an infeasible secant step.
 
 ### Convergence Diagnostics
 
@@ -376,37 +396,14 @@ int totalIters = controller.getTotalIterations();
 double maxError = controller.getMaxResidualError();
 ```
 
-### API Reference
+### Controller lifecycle
 
-```java
-RecycleController controller = new RecycleController();
-
-// Add recycles
-controller.addRecycle(recycle, priority);  // Lower priority = converged first
-controller.removeRecycle(recycle);
-
-// Configure
-controller.setAccelerationMethod(AccelerationMethod.WEGSTEIN);
-controller.setMaxIterations(100);
-controller.setGlobalTolerance(1e-4);
-controller.setUseCoordinatedAcceleration(true);  // Enable simultaneous solving
-
-// Execute
-controller.converge();
-
-// Simultaneous acceleration for a specific priority level
-boolean converged = controller.runSimultaneousAcceleration(priorityLevel, tolerance, maxIter);
-
-// Query status
-boolean converged = controller.isConverged();
-int totalIterations = controller.getTotalIterations();
-double maxError = controller.getMaxResidualError();
-String diagnostics = controller.getConvergenceDiagnostics();
-List<Recycle> unconverged = controller.getUnconvergedRecycles();
-
-// Reset for re-running
-controller.resetAll();
-```
+Set priorities on each recycle before calling `addRecycle(recycle)`. Enable the
+controller with `setUseCoordinatedAcceleration(true)` and call `init()` before
+the first pass. For a complete flowsheet, let `ProcessSystem.runHybrid` drive the
+equipment order, convergence tests and priority changes. A standalone controller
+does not execute the units upstream of a tear. Use `resetAll()` to clear solver
+history for a fresh cycle.
 
 ---
 
@@ -579,57 +576,15 @@ START
 
 ---
 
-## Free Sensitivity Analysis from Convergence
+## Interpreting coordinated secant history
 
-One powerful advantage of using the Broyden method is that the **inverse Jacobian computed during convergence can be reused for sensitivity analysis** at no additional computational cost.
-
-### How It Works
-
-During Broyden convergence, the accelerator builds an approximation of the inverse Jacobian matrix $B^{-1}$ where:
-
-$$B \approx I - \frac{\partial g}{\partial x}$$
-
-This matrix relates input perturbations to output changes for the tear stream variables. After convergence, you can extract this for free:
-
-```java
-// After running process with coordinated acceleration
-RecycleController controller = process.getRecycleController();
-
-if (controller.hasSensitivityData()) {
-    // Get as SensitivityMatrix for named access
-    SensitivityMatrix sensMatrix = controller.getTearStreamSensitivityMatrix();
-
-    // Query individual sensitivities
-    double dT_dP = sensMatrix.getSensitivity(
-        "recycle1.temperature",
-        "recycle1.pressure"
-    );
-
-    // Or get raw Jacobian for matrix operations
-    double[][] jacobian = controller.getConvergenceJacobian();
-
-    // See variable names
-    List<String> varNames = controller.getTearStreamVariableNames();
-    // Returns: ["recycle1.temperature", "recycle1.pressure", "recycle1.flowRate", ...]
-}
-```
-
-### Comparison with Finite Differences
-
-| Method | Cost | Accuracy | Availability |
-|--------|------|----------|--------------|
-| **Broyden Jacobian** | Free (0 extra runs) | Approximate | After Broyden convergence |
-| **Finite Differences** | 2n extra simulations | Central differences | Always |
-| **Monte Carlo** | N samples × n runs | Statistical | Always |
-
-For tear stream variables, the Broyden Jacobian provides **instant sensitivity estimates** without any additional simulations.
-
-### Use Cases
-
-1. **Uncertainty Propagation**: How inlet uncertainties affect recycle convergence
-2. **Control Analysis**: Which variables most strongly affect others
-3. **Design Sensitivity**: Impact of design parameters on recycle conditions
-4. **Model Validation**: Compare against finite difference results
+For the residual $f(z) = g(z) - z$, the inverse Jacobian stored by Broyden
+approximates the inverse of $dg/dz - I$. When coordinated composition history
+exists, `getTearStreamVariableNames()` gives its order, for example
+`loop1.z.methane`. The corresponding negative inverse approximates the response
+to an additive perturbation of the fixed-point map. These estimates depend on
+the directions sampled during iteration. Mole fractions must sum to one within
+each stream. Use independent perturbations for engineering sensitivity studies.
 
 ### General Sensitivity Analysis
 
@@ -667,6 +622,10 @@ void setWegsteinQMax(double qMax)  // Default: 0.0
 double getWegsteinQMin()
 double getWegsteinQMax()
 
+// Variables of Wegstein and Broyden
+void setFlowAcceleration(boolean flow)  // Default: false, composition only
+boolean isFlowAcceleration()
+
 // Tolerances
 void setTolerance(double tolerance)
 void setFlowTolerance(double tol, String unit)
@@ -702,9 +661,8 @@ void setUseCoordinatedAcceleration(boolean use)
 void init()
 
 // Running
-void runCurrentPriorityLevel()
-void runSimultaneousAcceleration()
-void runAllPriorityLevels()
+boolean doSolveRecycle(Recycle recycle)
+boolean runSimultaneousAcceleration()
 
 // Diagnostics
 int getRecycleCount()

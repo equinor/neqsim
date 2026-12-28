@@ -29,7 +29,7 @@ public class PVflash extends QfuncFlash {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
-  /** Specified volume in m³. */
+  /** Specified total volume in internal units. */
   private double Vspec = 0;
 
   /** TP flash calculator. */
@@ -39,7 +39,7 @@ public class PVflash extends QfuncFlash {
    * Constructor for PVflash.
    *
    * @param system a {@link neqsim.thermo.system.SystemInterface} object
-   * @param Vspec specified volume in m³
+   * @param Vspec total volume in internal units (100000 per cubic metre)
    */
   public PVflash(SystemInterface system, double Vspec) {
     this.system = system;
@@ -50,7 +50,7 @@ public class PVflash extends QfuncFlash {
   /**
    * Calculates the residual dQ = V - Vspec.
    *
-   * @return volume residual in m³
+   * @return volume residual in internal units
    */
   @Override
   public double calcdQdT() {

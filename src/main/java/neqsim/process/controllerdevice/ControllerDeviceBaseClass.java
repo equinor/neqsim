@@ -163,8 +163,9 @@ public class ControllerDeviceBaseClass extends NamedBaseClass implements Control
    * {@inheritDoc}
    *
    * <p>
-   * If no engineering unit is configured, the controller falls back to the legacy percent-based error formulation used
-   * by earlier NeqSim versions.
+   * With an engineering unit, the error is the measurement minus the setpoint in that unit. Without a unit, the error
+   * is in percent of the transmitter range. Everything else is the same in both cases: the output limits, the
+   * anti-windup and a first step without a jump.
    * </p>
    */
   @Override
@@ -179,6 +180,8 @@ public class ControllerDeviceBaseClass extends NamedBaseClass implements Control
       return;
     }
 
+    double errorScale = getErrorScale();
+
     // Handle MANUAL mode: bypass PID, use manual output, track errors for future transfer
     if (mode == ControllerMode.MANUAL) {
       totalTime += dt;
@@ -186,7 +189,7 @@ public class ControllerDeviceBaseClass extends NamedBaseClass implements Control
       double measurement = getTransientMeasuredValue(unit, id);
       oldoldError = oldError;
       oldError = error;
-      error = measurement - controllerSetPoint;
+      error = errorScale * (measurement - controllerSetPoint);
       // Track measurement/setpoint in MANUAL so the return to AUTO is bumpless in the velocity form.
       oldMeasurement = measurement;
       oldControllerSetPoint = controllerSetPoint;
@@ -203,9 +206,10 @@ public class ControllerDeviceBaseClass extends NamedBaseClass implements Control
     oldError = error;
     double bumplessOffset = 0.0;
 
+    error = errorScale * (measurement - controllerSetPoint);
+
     // Perform bumpless transfer back-calculation when switching from MANUAL to AUTO
     if (bumplessTransferPending) {
-      error = measurement - controllerSetPoint;
       oldError = error;
       oldoldError = error;
       derivativeState = 0.0;
@@ -216,98 +220,93 @@ public class ControllerDeviceBaseClass extends NamedBaseClass implements Control
       bumplessTransferPending = false;
     }
 
-    double band = 0.0;
-    double TintIncrement = 0.0;
-    double derivative = 0.0;
-    double delta = 0.0;
-
-    boolean usesDefaultUnit = unit == null || unit.isEmpty() || unit.equals("[?]");
-
-    if (usesDefaultUnit) {
-      double measurementRange = transmitter.getMaximumValue() - transmitter.getMinimumValue();
-      double measurementPercent = measurementRange == 0.0 ? 0.0
-          : (measurement - transmitter.getMinimumValue()) / measurementRange * 100.0;
-      double setPointPercent = measurementRange == 0.0 ? 0.0
-          : (controllerSetPoint - transmitter.getMinimumValue()) / measurementRange * 100.0;
-      error = measurementPercent - setPointPercent;
-      if (deadBand > 0.0 && Math.abs(error) <= deadBand) {
-        // Within deadband: freeze controller output (hold last valve position).
-        response = initResponse;
-      } else {
-        if (Ti != 0) {
-          TintValue = Kp / Ti * error;
-        }
-        double TderivValue = Kp * Td * ((error - 2 * oldError + oldoldError) / (dt * dt));
-        response = initResponse + propConstant * ((Kp * (error - oldError) / dt) + TintValue + TderivValue) * dt;
-      }
-    } else {
-      error = measurement - controllerSetPoint;
-      // 2-DOF velocity-form PID: the proportional term acts on the increment of
-      // (measurement - b * setpoint) while the integral acts on the full error. Storing the
-      // previous measurement and setpoint means a pure setpoint step contributes only
-      // -b * Kp * dSetpoint to the proportional kick (b = 0 removes the kick entirely).
-      if (Double.isNaN(oldMeasurement)) {
-        oldMeasurement = measurement;
-        oldControllerSetPoint = controllerSetPoint;
-      }
-      double propStep = (measurement - oldMeasurement) - setpointWeight * (controllerSetPoint - oldControllerSetPoint);
-      integralAbsoluteError += Math.abs(error) * dt;
-      band = settlingTolerance * Math.max(Math.abs(controllerSetPoint), 1.0);
-      if (Math.abs(error) > band) {
-        lastTimeOutsideBand = totalTime;
-      }
-      if (deadBand > 0.0 && Math.abs(error) <= deadBand) {
-        // Within deadband: freeze controller output and integral (hold last valve position).
-        response = initResponse;
-      } else {
-        TintIncrement = 0.0;
-        if (Ti > 0) {
-          TintIncrement = Kp / Ti * error * dt;
-          TintValue += TintIncrement;
-        } else {
-          TintValue = 0.0;
-        }
-
-        double previousDerivativeState = derivativeState;
-        derivative = (error - oldError) / dt;
-        if (Td > 0) {
-          if (derivativeFilterTime > 0) {
-            derivativeState += dt / (derivativeFilterTime + dt) * (derivative - derivativeState);
-          } else {
-            derivativeState = derivative;
-          }
-        } else {
-          derivativeState = 0.0;
-        }
-
-        // Velocity-form PI/PID adds only this step's integral increment to the
-        // previous manipulated output. Adding the accumulated integral state here
-        // integrates the error twice and causes accelerating drift.
-        // The derivative is also an absolute contribution: add its change so it
-        // decays out of the output when the error stops changing.
-        delta = bumplessOffset + Kp * propStep + TintIncrement + Kp * Td * (derivativeState - previousDerivativeState);
-
-        response = initResponse + propConstant * delta;
-
-        if (response > maxResponse) {
-          response = maxResponse;
-          if (Ti > 0) {
-            TintValue -= TintIncrement;
-          }
-        } else if (response < minResponse) {
-          response = minResponse;
-          if (Ti > 0) {
-            TintValue -= TintIncrement;
-          }
-        }
-      }
-      // Advance the velocity-form history for the next step (also after a frozen deadband step).
+    // 2-DOF velocity-form PID: the proportional term acts on the increment of
+    // (measurement - b * setpoint) while the integral acts on the full error. Storing the
+    // previous measurement and setpoint means a pure setpoint step contributes only
+    // -b * Kp * dSetpoint to the proportional kick (b = 0 removes the kick entirely).
+    if (Double.isNaN(oldMeasurement)) {
+      // First step: there is no earlier value, so an error that is already there must not look like a sudden change.
       oldMeasurement = measurement;
       oldControllerSetPoint = controllerSetPoint;
+      oldError = error;
+      oldoldError = error;
     }
+    double propStep = errorScale
+        * ((measurement - oldMeasurement) - setpointWeight * (controllerSetPoint - oldControllerSetPoint));
+    // The performance values are in the unit of the measurement, also when the error is in percent.
+    double deviation = Math.abs(measurement - controllerSetPoint);
+    integralAbsoluteError += deviation * dt;
+    double band = settlingTolerance * Math.max(Math.abs(controllerSetPoint), 1.0);
+    if (deviation > band) {
+      lastTimeOutsideBand = totalTime;
+    }
+    if (deadBand > 0.0 && Math.abs(error) <= deadBand) {
+      // Within deadband: freeze controller output and integral (hold last valve position).
+      response = initResponse;
+    } else {
+      double TintIncrement = 0.0;
+      if (Ti > 0) {
+        TintIncrement = Kp / Ti * error * dt;
+        TintValue += TintIncrement;
+      } else {
+        TintValue = 0.0;
+      }
+
+      double previousDerivativeState = derivativeState;
+      double derivative = (error - oldError) / dt;
+      if (Td > 0) {
+        if (derivativeFilterTime > 0) {
+          derivativeState += dt / (derivativeFilterTime + dt) * (derivative - derivativeState);
+        } else {
+          derivativeState = derivative;
+        }
+      } else {
+        derivativeState = 0.0;
+      }
+
+      // Velocity-form PI/PID adds only this step's integral increment to the
+      // previous manipulated output. Adding the accumulated integral state here
+      // integrates the error twice and causes accelerating drift.
+      // The derivative is also an absolute contribution: add its change so it
+      // decays out of the output when the error stops changing.
+      double delta = bumplessOffset + Kp * propStep + TintIncrement
+          + Kp * Td * (derivativeState - previousDerivativeState);
+
+      response = initResponse + propConstant * delta;
+
+      if (response > maxResponse) {
+        response = maxResponse;
+        if (Ti > 0) {
+          TintValue -= TintIncrement;
+        }
+      } else if (response < minResponse) {
+        response = minResponse;
+        if (Ti > 0) {
+          TintValue -= TintIncrement;
+        }
+      }
+    }
+    // Advance the velocity-form history for the next step (also after a frozen deadband step).
+    oldMeasurement = measurement;
+    oldControllerSetPoint = controllerSetPoint;
 
     eventLog.add(new ControllerEvent(totalTime, measurement, controllerSetPoint, error, response));
     calcIdentifier = id;
+  }
+
+  /**
+   * Gets the factor from a difference in measured value to the error that the controller works with.
+   *
+   * @return 1 with an engineering unit; without one, percent of the transmitter range per measured unit, or zero when
+   * the transmitter has no range
+   */
+  private double getErrorScale() {
+    boolean hasEngineeringUnit = unit != null && !unit.isEmpty() && !unit.equals("[?]");
+    if (hasEngineeringUnit) {
+      return 1.0;
+    }
+    double measurementRange = transmitter.getMaximumValue() - transmitter.getMinimumValue();
+    return measurementRange == 0.0 ? 0.0 : 100.0 / measurementRange;
   }
 
   /** {@inheritDoc} */
@@ -520,14 +519,22 @@ public class ControllerDeviceBaseClass extends NamedBaseClass implements Control
     autoTune(ultimateGain, ultimatePeriod, true);
   }
 
-  /** {@inheritDoc} */
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * Uses the closed-loop rules of Ziegler and Nichols (Trans. ASME 64, 1942). PI control has its own values: without
+   * the stabilizing derivative action, the gain must be lower and the integral time longer than for PID control.
+   * </p>
+   */
   @Override
   public void autoTune(double ultimateGain, double ultimatePeriod, boolean tuneDerivative) {
     if (ultimateGain > 0 && ultimatePeriod > 0) {
-      double kp = 0.6 * ultimateGain;
-      double ti = 0.5 * ultimatePeriod;
-      double td = tuneDerivative ? 0.125 * ultimatePeriod : 0.0;
-      setControllerParameters(kp, ti, td);
+      if (tuneDerivative) {
+        setControllerParameters(0.6 * ultimateGain, 0.5 * ultimatePeriod, 0.125 * ultimatePeriod);
+      } else {
+        setControllerParameters(0.45 * ultimateGain, ultimatePeriod / 1.2, 0.0);
+      }
     } else {
       logger.warn("Invalid ultimate gain or period for auto tune.");
     }
@@ -539,14 +546,25 @@ public class ControllerDeviceBaseClass extends NamedBaseClass implements Control
     autoTuneStepResponse(processGain, timeConstant, deadTime, true);
   }
 
-  /** {@inheritDoc} */
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * The classic method uses the step-response rules of Ziegler and Nichols (Trans. ASME 64, 1942), with separate values
+   * for PI and PID control. The size of the process gain decides the controller gain, and its sign decides the
+   * direction: when the measured value rises with the output (positive gain), the controller is set to reverse acting,
+   * otherwise to direct acting.
+   * </p>
+   */
   @Override
   public void autoTuneStepResponse(double processGain, double timeConstant, double deadTime, boolean tuneDerivative) {
-    if (processGain == 0.0 || timeConstant <= 0.0) {
+    boolean finiteInput = Double.isFinite(processGain) && Double.isFinite(timeConstant) && Double.isFinite(deadTime);
+    if (!finiteInput || processGain == 0.0 || timeConstant <= 0.0) {
       logger.warn("Invalid step response parameters for auto tune.");
       return;
     }
 
+    double gainSize = Math.abs(processGain);
     double kp;
     double ti;
     double td = 0.0;
@@ -557,12 +575,12 @@ public class ControllerDeviceBaseClass extends NamedBaseClass implements Control
 
       if (tuneDerivative) {
         double halfTheta = 0.5 * theta;
-        kp = (timeConstant + halfTheta) / (lambda + halfTheta) / processGain;
+        kp = (timeConstant + halfTheta) / (lambda + halfTheta) / gainSize;
         ti = timeConstant + halfTheta;
         double denominator = 2.0 * timeConstant + theta;
         td = denominator > 0.0 ? timeConstant * theta / denominator : 0.0;
       } else {
-        kp = timeConstant / (lambda + theta) / processGain;
+        kp = timeConstant / (lambda + theta) / gainSize;
         ti = Math.min(timeConstant, 4.0 * (lambda + theta));
       }
     } else {
@@ -571,12 +589,32 @@ public class ControllerDeviceBaseClass extends NamedBaseClass implements Control
         logger.warn("Invalid dead time for classic step response auto tune.");
         return;
       }
-      kp = 1.2 / processGain * (timeConstant / theta);
-      ti = 2.0 * theta;
-      td = tuneDerivative ? 0.5 * theta : 0.0;
+      if (tuneDerivative) {
+        kp = 1.2 / gainSize * (timeConstant / theta);
+        ti = 2.0 * theta;
+        td = 0.5 * theta;
+      } else {
+        kp = 0.9 / gainSize * (timeConstant / theta);
+        ti = theta / 0.3;
+      }
     }
 
     setControllerParameters(kp, ti, td);
+    setDirectionFromProcessGain(processGain);
+  }
+
+  /**
+   * Sets the direction of the controller so that it counteracts the error for a process with the given gain.
+   *
+   * @param processGain change in measured value per change in controller output, not zero
+   */
+  private void setDirectionFromProcessGain(double processGain) {
+    boolean needsReverseActing = processGain > 0.0;
+    if (needsReverseActing != reverseActing) {
+      logger.info("Controller {} is set to {} acting, because the process gain is {}", getName(),
+          needsReverseActing ? "reverse" : "direct", processGain);
+    }
+    setReverseActing(needsReverseActing);
   }
 
   /** {@inheritDoc} */

@@ -43,9 +43,9 @@ Complete walkthroughs for common applications:
 
 ## CO2 Impurity Kinetics Tutorials
 
-These committed notebooks contain stored executed outputs, but they are experimental screening
-models with illustrative, uncalibrated reaction parameters and fallback correlations. Their stored
-status is not a current-`master` rerun or engineering qualification.
+These notebooks are experimental screening models with illustrative, uncalibrated
+reaction parameters and fallback correlations. They are not a current-`master` rerun
+or engineering qualification.
 
 | Tutorial | Scope | Sources |
 |----------|-------|---------|

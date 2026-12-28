@@ -7,8 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
+import neqsim.process.equipment.compressor.Compressor;
+import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.manifold.Manifold;
+import neqsim.process.equipment.mixer.Mixer;
+import neqsim.process.equipment.splitter.Splitter;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.util.Recycle;
 import neqsim.thermo.system.SystemInterface;
@@ -268,5 +272,77 @@ public class LowFlowBypassConvergenceTest {
 
     recycle.setAbsoluteFlowTolerance(5.0);
     assertTrue(recycle.solved(), "a 1 kg/hr move on a 50 t/hr loop must satisfy a 5 kg/hr absolute tolerance");
+  }
+
+  /** A cold return must reach both units before the hybrid solve declares convergence. */
+  @Test
+  void hybridRestoresRecompression() {
+    checkRecompression(true, true, 50.0);
+  }
+
+  /** Sequential passes must also restart a cooler and compressor in the same solve. */
+  @Test
+  void sequentialRestoresRecompression() {
+    checkRecompression(false, true, 50.0);
+  }
+
+  /** A heater shares the cooler bypass path when the return is initially dry. */
+  @Test
+  void heaterRestartsOnRestoredFeed() {
+    checkRecompression(true, false, 50.0);
+  }
+
+  /** A compressor can start below its own cutoff even when the upstream heater is active. */
+  @Test
+  void compressorRestartsIndependently() {
+    checkRecompression(true, false, 0.001);
+  }
+
+  /**
+   * Recycle half of a gas header through temperature control and compression. A stale bypass can leave the product at
+   * half of the external feed even with a solved tear (NeqSim-Colab #603).
+   *
+   * @param optimized select hybrid execution
+   * @param useCooler use a cooler instead of a heater
+   * @param cutoff minimum flow for the upstream temperature control in kg/hr
+   */
+  private static void checkRecompression(boolean optimized, boolean useCooler, double cutoff) {
+    Stream feed = new Stream("fresh gas", gas());
+    feed.setFlowRate(1000.0, "kg/hr");
+    Stream tear = new Stream("return", gas());
+    tear.setFlowRate(0.01, "kg/hr");
+    Heater conditioner = useCooler ? new Cooler("LP gas cooler", tear) : new Heater("conditioner", tear);
+    conditioner.setOutTemperature(20.0, "C");
+    conditioner.setMinimumFlow(cutoff);
+    Compressor compressor = new Compressor("LP compressor", conditioner.getOutletStream());
+    compressor.setOutletPressure(15.0, "bara");
+    compressor.setMinimumFlow(50.0);
+    Mixer header = new Mixer("header");
+    header.addStream(feed);
+    header.addStream(compressor.getOutletStream());
+    Splitter split = new Splitter("split", header.getOutletStream(), 2);
+    split.setSplitFactors(new double[] {0.5, 0.5});
+    Recycle recycle = new Recycle("gas recycle");
+    recycle.addStream(split.getSplitStream(0));
+    recycle.setOutletStream(tear);
+    recycle.setTolerance(1e-6);
+    ProcessSystem process = new ProcessSystem();
+    process.setUseOptimizedExecution(optimized);
+    process.add(feed);
+    process.add(tear);
+    process.add(conditioner);
+    process.add(compressor);
+    process.add(header);
+    process.add(split);
+    process.add(recycle);
+    process.run();
+
+    assertTrue(recycle.solved());
+    assertEquals(1000.0, split.getSplitStream(1).getFlowRate("kg/hr"), 0.01);
+    assertTrue(conditioner.isActive());
+    assertTrue(compressor.isActive());
+    assertEquals(20.0, conditioner.getOutletStream().getTemperature("C"), 1e-6);
+    assertEquals(15.0, compressor.getOutletStream().getPressure("bara"), 1e-6);
+    assertTrue(compressor.getPower("kW") > 0.0);
   }
 }

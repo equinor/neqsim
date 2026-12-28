@@ -35,7 +35,7 @@ The large fixture is the #3153 transport/execution scale. Generic process execut
 
 ## Acceptance evidence
 
-`McpAcceptanceFixtureCatalogTests` executes all four scales through the production runners. It verifies:
+`McpAcceptanceFixtureCatalogTest` executes all four scales through the production runners. It verifies:
 
 - the catalog contains exactly the four required scales and identifies every fixture as public synthetic;
 - the single calculation executes through `FlashRunner` with the standard provenance/validation envelope;

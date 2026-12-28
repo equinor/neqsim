@@ -67,6 +67,7 @@ class FlowlineWellGroupTest {
   void solvedGroupHonoursTheDischargePressure() {
     FlowlineWellGroup.Result r = group().solve(DISCHARGE);
     assertTrue(r.isConverged());
+    assertEquals(FlowlineWellGroup.Status.CONVERGED, r.getStatus());
     assertFalse(r.isAllDead());
     assertEquals(DISCHARGE, r.getDischargePressure(), 1.0);
     assertTrue(r.getWellResult("A").getRate() > 100.0);
@@ -92,7 +93,51 @@ class FlowlineWellGroupTest {
     g.getWell("A").setActive(false);
     FlowlineWellGroup.Result none = g.solve(DISCHARGE);
     assertTrue(none.isAllDead());
+    assertEquals(FlowlineWellGroup.Status.ALL_DEAD, none.getStatus());
     assertEquals(0.0, none.getTotalLiquidRate(), 0.0);
+  }
+
+  /** A tall riser prevents delivery even though the wells can flow at the lower pressure bound. */
+  @Test
+  void noOperatingPointDiscardsTrialRates() {
+    FlowlineWellGroup g = group();
+    g.setFlowline(Arrays.asList(new FlowlineWellGroup.PipeSegment(6000, 5500, 0.25, 4.5e-5)), 335, 1, 1);
+    FlowlineWellGroup.Result r = g.solve(DISCHARGE);
+    assertEquals(FlowlineWellGroup.Status.NO_OPERATING_POINT, r.getStatus());
+    assertFalse(r.isConverged());
+    assertTrue(Double.isNaN(r.getManifoldPressure()));
+    assertEquals(0, r.getTotalLiquidRate());
+    assertEquals(FlowlineWellGroup.Status.NO_OPERATING_POINT, g.solve(300).getStatus());
+  }
+
+  /** The gas meter is independent of the liquid rate, even for a non-producing active well. */
+  @Test
+  void fixedInjectionConservesGasAndIncreasesLowGorProduction() {
+    FlowlineWellGroup g = group();
+    g.getWell("A").setActive(false);
+    g.getWell("B").setReservoirPressure(30);
+    SystemInterface gas = new SystemSrkEos(300, 120);
+    gas.addComponent("methane", 1);
+    gas.setMixingRule("classic");
+    g.getWell("B").setFixedLiftGas(10000, gas, 2000);
+    WellstreamRecombiner.Wellstream feed = recombiner.recombine(50, 0.1);
+    InflowPerformance ipr = InflowPerformance.backPressure(1.0, 0.8, 260);
+    FlowlineWellGroup.Well w = g.addWell("C", feed, ipr);
+    w.setTubing(2300, 2000, 0.12, 3e-5);
+    double previous = g.solve(DISCHARGE).getTotalLiquidRate();
+    assertTrue(previous > 0);
+    for (double rate : new double[] {20000, 40000}) {
+      w.setFixedLiftGas(rate, gas, 1800);
+      FlowlineWellGroup.Result r = g.solve(DISCHARGE);
+      assertTrue(r.isConverged());
+      double liquid = r.getTotalLiquidRate();
+      assertTrue(liquid > previous, previous + " to " + liquid);
+      assertEquals(ipr.rate(r.getWellResult("C").getFlowingBottomHolePressure()), liquid, 1e-6);
+      assertEquals((rate + 10000) * 101325 / (8.314462618 * 288.15 * 86400),
+          r.getFlowlineMolarRate() - feed.molarFlowRate(liquid), 1e-8);
+      previous = liquid;
+    }
+    assertThrows(IllegalArgumentException.class, () -> w.setFixedLiftGas(10000, gas, 2400));
   }
 
   @Test

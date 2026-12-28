@@ -168,7 +168,13 @@ class NeutralGasBrineQualificationAssessmentTest {
   }
 
   /**
-   * Separates molecular water/gas behavior from salt effects at the actual IAPWS Henry reference state.
+   * Separates molecular water/gas behavior from salt effects at the IAPWS Henry reference state.
+   *
+   * <p>
+   * The 473.15--573.15 K points overlap the independent McGee methane/water/NaCl holdout temperature range. IAPWS G7-04
+   * defines this Henry constant on the pure-water saturation boundary, so this comparison isolates the molecular
+   * aqueous standard state before adding a high-pressure or gas-ion term. It is not itself a high-pressure-solubility
+   * qualification.
    *
    * @throws Exception if an output report cannot be written
    */
@@ -176,7 +182,7 @@ class NeutralGasBrineQualificationAssessmentTest {
   void pureWaterHenryLimitsAreAssessedAtTheIapwsReferencePressure() throws Exception {
     List<Map<String, Object>> report = new ArrayList<Map<String, Object>>();
     for (String guest : new String[] {"hydrogen", "methane"}) {
-      for (double temperature : new double[] {298.15, 323.15, 373.15, 423.15}) {
+      for (double temperature : new double[] {298.15, 323.15, 373.15, 423.15, 473.15, 523.15, 573.15}) {
         for (String model : new String[] {"STATOIL_ECPA", "SRK_CPA"}) {
           double pressure = HumidAir.saturationPressureWater(temperature) / 1.0e5;
           double henry = diluteHenry(guest, temperature, pressure, model, 1.0e-10);
@@ -724,6 +730,83 @@ class NeutralGasBrineQualificationAssessmentTest {
   }
 
   /**
+   * Retains the Wolff et al. 2026 hydrogen observations and evaluates only the unambiguous pure-water composition.
+   *
+   * <p>
+   * Table 5 labels pressure only as {@code P (bar)}. The calculation therefore records a total-absolute-pressure
+   * scenario without relabeling it as a measured hydrogen fugacity. The 3 mol/L NaCl rows remain frozen but are not
+   * converted to molality until the preparation density or a gravimetric recipe is available.
+   * </p>
+   *
+   * @throws Exception if a source fixture or output report cannot be read or written
+   */
+  @Test
+  void hydrogenWolff2026HoldoutRetainsPressureAndConcentrationAmbiguities() throws Exception {
+    List<SourceRow> references = load("h2_water_nacl_wolff2026.csv");
+    assertEquals(32, references.size());
+    List<Map<String, Object>> report = new ArrayList<Map<String, Object>>();
+    List<Map<String, Object>> coupled = new ArrayList<Map<String, Object>>();
+    int waterRows = 0;
+    int brineRows = 0;
+    for (SourceRow reference : references) {
+      if ("pure_water".equals(reference.value("solution"))) {
+        double pressure = reference.number("reported_pressure_bar");
+        int reportStart = report.size();
+        int coupledStart = coupled.size();
+        if (reference.number("temperature_K") < 298.15) {
+          State baseline = flash("hydrogen", reference.number("temperature_K"), pressure, false, 0.0, 10.0);
+          Map<String, Object> row = record(reference.id(), reference.id().split("-")[0], "hydrogen",
+              reference.number("temperature_K"));
+          row.put("observable", "water_molality");
+          observation(row, reference.number("h2_molality_mol_per_kg_water"), baseline.molality("hydrogen"));
+          diagnostics(row, baseline, "hydrogen");
+          report.add(row);
+        } else {
+          addPressureControl(report, coupled, reference, "hydrogen", pressure, 0.0,
+              reference.number("h2_molality_mol_per_kg_water"));
+        }
+        for (int index = reportStart; index < report.size(); index++) {
+          annotateWolff2026(report.get(index), reference, pressure);
+        }
+        for (int index = coupledStart; index < coupled.size(); index++) {
+          annotateWolff2026(coupled.get(index), reference, pressure);
+        }
+        waterRows++;
+      } else {
+        assertEquals("NaCl_3_mol_per_L", reference.value("solution"));
+        assertEquals(3.0, reference.number("nacl_concentration_mol_per_L"), 0.0);
+        brineRows++;
+      }
+    }
+    assertEquals(16, waterRows);
+    assertEquals(16, brineRows);
+    assertEquals(28, report.size());
+    assertEquals(12, coupled.size());
+    writeReport("h2-wolff2026-pure-water-pressure-scenario", report);
+    writeReport("pitzer-h2-wolff2026-pure-water-pressure-scenario", coupled);
+  }
+
+  /**
+   * Adds the unresolved source conventions and the modeled fugacity response to a Wolff evidence row.
+   *
+   * @param row named-column evidence record
+   * @param reference frozen Wolff source observation
+   * @param pressure reported pressure in bar
+   */
+  private static void annotateWolff2026(Map<String, Object> row, SourceRow reference, double pressure) {
+    row.put("source_role", reference.value("source_role"));
+    row.put("source_solution", reference.value("solution"));
+    row.put("source_reported_pressure_bar", pressure);
+    row.put("source_pressure_label", reference.value("pressure_label"));
+    row.put("source_pressure_interpretation", "total_absolute_scenario_only");
+    row.put("source_concentration_basis", reference.value("concentration_basis"));
+    row.put("source_density_reduction", reference.value("density_reduction"));
+    row.put("source_license", reference.value("license"));
+    double fugacity = ((Number) row.get("actual_guest_fugacity_bara")).doubleValue();
+    row.put("model_guest_fugacity_to_reported_pressure_ratio", fugacity / pressure);
+  }
+
+  /**
    * Checks the frozen pressure controls separately from gas-ion calibration data.
    *
    * @throws Exception if source or report access fails
@@ -751,6 +834,56 @@ class NeutralGasBrineQualificationAssessmentTest {
     writeReport("pitzer-gas-pressure-controls", coupled);
     assertEquals(92, rows.size());
     writeReport("neutral-gas-pressure-controls", rows);
+  }
+
+  /**
+   * Evaluates the frozen McGee et al. Table 1 methane series without refitting either model.
+   *
+   * <p>
+   * The seven water rows and twenty-three brine rows are an independent, high-temperature evaluation. Both the
+   * production model and the low-pressure candidate are extrapolated outside their fitted or qualified range and remain
+   * diagnostic only.
+   *
+   * @throws Exception if source or report access fails
+   */
+  @Test
+  void methaneMcGeeHighTemperatureHoldoutIsRetained() throws Exception {
+    List<SourceRow> references = load("ch4_nacl_solubility_mcgee1981.csv");
+    assertEquals(30, references.size());
+    List<Map<String, Object>> report = new ArrayList<Map<String, Object>>();
+    int waterRows = 0;
+    int brineRows = 0;
+    for (SourceRow reference : references) {
+      double temperature = reference.number("temperature_K");
+      double pressure = reference.number("total_pressure_bara");
+      double salt = reference.number("nacl_molality_mol_per_kg_water");
+      double measured = reference.number("methane_molality_mol_per_kg_water");
+      State baseline = flash("methane", temperature, pressure, false, salt, 10.0);
+      State candidate = MethaneNaClCandidateAssessmentTest.candidate(temperature, pressure, false, salt, 10.0);
+      for (int index = 0; index < 2; index++) {
+        State state = index == 0 ? baseline : candidate;
+        Map<String, Object> row = record(reference.id(), "McGee-Susak-Sutton-Haas-1981-Table1", "methane", temperature);
+        row.put("model", index == 0 ? "STATOIL_ECPA" : "STATOIL_ECPA_CH4_NACL_LOW_PRESSURE_CANDIDATE");
+        row.put("observable", salt == 0.0 ? "pure_water_molality" : "brine_molality");
+        row.put("source_role", reference.value("source_role"));
+        row.put("source_pressure_basis", "total");
+        row.put("source_pressure_bara", pressure);
+        row.put("source_nacl_weight_percent", reference.number("nacl_weight_percent"));
+        row.put("source_nacl_molality", salt);
+        observation(row, measured, state.molality("methane"));
+        diagnostics(row, state, "methane");
+        report.add(row);
+      }
+      if (salt == 0.0) {
+        waterRows++;
+      } else {
+        brineRows++;
+      }
+    }
+    assertEquals(7, waterRows);
+    assertEquals(23, brineRows);
+    assertEquals(60, report.size());
+    writeReport("methane-nacl-mcgee1981-holdout", report);
   }
 
   /**

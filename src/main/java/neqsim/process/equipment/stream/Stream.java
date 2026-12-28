@@ -24,6 +24,7 @@ import neqsim.process.util.report.ReportConfig;
 import neqsim.process.util.report.ReportConfig.DetailLevel;
 import neqsim.standards.gasquality.Standard_ISO6976;
 import neqsim.standards.oilquality.Standard_ASTM_D6377;
+import neqsim.standards.oilquality.VaporPressureSolver;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.component.attractiveeosterm.AttractiveTermInterface;
 import neqsim.thermo.mixingrule.EosMixingRulesInterface;
@@ -31,6 +32,8 @@ import neqsim.thermo.phase.PhaseEosInterface;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.StateOfMatter;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.tracer.AqueousTracerState;
+import neqsim.thermo.tracer.AqueousTracerPartition;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
 import neqsim.util.exception.InvalidInputException;
@@ -89,6 +92,8 @@ public class Stream extends ProcessEquipmentBaseClass
   protected double[] lastComposition = null;
   /** Cached specification for skip-if-unchanged check in {@link #run(UUID)}. */
   protected String lastSpecification = null;
+  /** Immutable passive material used by the last successful run. */
+  private AqueousTracerState lastAqueousTracerState;
 
   /**
    * Level of physical-property initialization performed at the end of {@link Stream#run(java.util.UUID)}.
@@ -364,6 +369,7 @@ public class Stream extends ProcessEquipmentBaseClass
     lastFlowRate = snapshot.lastFlowRate;
     lastComposition = snapshot.lastComposition == null ? null : snapshot.lastComposition.clone();
     lastSpecification = snapshot.lastSpecification;
+    lastAqueousTracerState = snapshot.lastAqueousTracerState;
     propertyInitLevel = snapshot.propertyInitLevel;
     invalidateDerivedTransientCaches();
   }
@@ -394,6 +400,7 @@ public class Stream extends ProcessEquipmentBaseClass
     private final double lastFlowRate;
     private final double[] lastComposition;
     private final String lastSpecification;
+    private final AqueousTracerState lastAqueousTracerState;
     private final PropertyInitLevel propertyInitLevel;
 
     private TransientState(Stream source) {
@@ -407,6 +414,7 @@ public class Stream extends ProcessEquipmentBaseClass
       lastFlowRate = source.lastFlowRate;
       lastComposition = source.lastComposition == null ? null : source.lastComposition.clone();
       lastSpecification = source.lastSpecification;
+      lastAqueousTracerState = source.lastAqueousTracerState;
       propertyInitLevel = source.propertyInitLevel;
     }
   }
@@ -464,6 +472,10 @@ public class Stream extends ProcessEquipmentBaseClass
   /** {@inheritDoc} */
   @Override
   public void setThermoSystemFromPhase(SystemInterface thermoSystem, String phaseTypeName) {
+    if (stream != null) {
+      stream.setThermoSystemFromPhase(thermoSystem, phaseTypeName);
+      return;
+    }
     if (phaseTypeName.equals("liquid")) {
       // A CO2-rich liquid and a hydrocarbon liquid can both be OIL. Identify each active
       // liquid by its logical index so that repeated phase types contribute independently.
@@ -507,6 +519,10 @@ public class Stream extends ProcessEquipmentBaseClass
    */
   private static SystemInterface extractLiquidPhases(SystemInterface source) {
     SystemInterface liquid = source.clone();
+    if (!source.getAqueousTracerState().isEmpty()) {
+      liquid.setAqueousTracerState(
+          AqueousTracerPartition.equilibriumSelection(source, AqueousTracerPartition.selectedPhases(source, "liquid")));
+    }
     // Removing a phase shifts the logical indices above it. Retain the liquid phase compositions.
     for (int i = source.getNumberOfPhases() - 1; i >= 0; i--) {
       if (!StateOfMatter.isLiquid(source.getPhase(i).getType())) {
@@ -586,7 +602,7 @@ public class Stream extends ProcessEquipmentBaseClass
    * @param unit flow rate unit
    * @return seconds per interval or zero for ordinary conversions
    */
-  private static double liquidInterval(String unit) {
+  static double liquidInterval(String unit) {
     if ("Sm3/day".equals(unit)) {
       return 86400.0;
     }
@@ -670,10 +686,12 @@ public class Stream extends ProcessEquipmentBaseClass
   /** {@inheritDoc} */
   @Override
   public void setFlowRate(double flowrate, String unit) {
+    // The fluid stores a negative rate as zero, so every unit downstream would report 0 kW without a message.
+    if (flowrate < 0 || !Double.isFinite(flowrate)) {
+      throw new IllegalArgumentException(
+          "Expected a finite nonnegative flow rate for stream '" + getName() + "', but got " + flowrate + " " + unit);
+    }
     if (standardLiquidPhase != null && liquidInterval(unit) > 0) {
-      if (flowrate < 0 || !Double.isFinite(flowrate)) {
-        throw new IllegalArgumentException("Expected a finite nonnegative liquid rate");
-      }
       setFlowRate(flowrate == 0 ? 0 : flowrate / (liquidInterval(unit) * standardLiquidYield()), "kg/sec");
       return;
     }
@@ -698,8 +716,19 @@ public class Stream extends ProcessEquipmentBaseClass
 
   /** {@inheritDoc} */
   @Override
+  public void setPressure(double pressure) {
+    // The equation of state also solves a negative pressure, with a negative density and a duty that looks normal.
+    if (pressure < 0.0) {
+      throw new IllegalArgumentException(
+          "Expected a nonnegative absolute pressure for stream '" + getName() + "', but got " + pressure + " bara");
+    }
+    super.setPressure(pressure);
+  }
+
+  /** {@inheritDoc} */
+  @Override
   public void setPressure(double pressure, String unit) {
-    getFluid().setPressure(pressure, unit);
+    setPressure(new PressureUnit(pressure, unit).getValue("bara"));
   }
 
   /** {@inheritDoc} */
@@ -735,6 +764,10 @@ public class Stream extends ProcessEquipmentBaseClass
     }
     SystemInterface fluid = getFluid();
     if (fluid == null || lastComposition == null) {
+      return true;
+    }
+    if (!fluid.getAqueousTracerState()
+        .equals(lastAqueousTracerState == null ? AqueousTracerState.empty() : lastAqueousTracerState)) {
       return true;
     }
     // Specification change (e.g., TP -> PH) produces a different flash even with same inputs.
@@ -778,6 +811,7 @@ public class Stream extends ProcessEquipmentBaseClass
       lastPressure = Double.NaN;
       lastComposition = null;
       lastSpecification = getSpecification();
+      lastAqueousTracerState = fluid == null ? null : thermoSystem.getAqueousTracerState();
       setCalculationIdentifier(id);
       return;
     }
@@ -786,7 +820,7 @@ public class Stream extends ProcessEquipmentBaseClass
     }
     thermoSystem = fluid.clone();
 
-    if (getFlowRate("kg/hr") < getMinimumFlow()) {
+    if (getFlowRate("kg/hr") < getMinimumFlow() && !fluid.getAqueousTracerState().hasPositiveMass()) {
       isActive(false);
 
       lastFlowRate = thermoSystem.getFlowRate("kg/hr");
@@ -794,6 +828,7 @@ public class Stream extends ProcessEquipmentBaseClass
       lastPressure = thermoSystem.getPressure();
       lastComposition = thermoSystem.getMolarComposition();
       lastSpecification = getSpecification();
+      lastAqueousTracerState = fluid == null ? null : thermoSystem.getAqueousTracerState();
 
       if (stream != null) {
         stream.setFluid(thermoSystem);
@@ -865,6 +900,7 @@ public class Stream extends ProcessEquipmentBaseClass
     lastPressure = thermoSystem.getPressure();
     lastComposition = thermoSystem.getMolarComposition();
     lastSpecification = getSpecification();
+    lastAqueousTracerState = thermoSystem.getAqueousTracerState();
 
     if (stream != null) {
       // initProperties() already called above at line ~428; the duplicate call here
@@ -896,7 +932,8 @@ public class Stream extends ProcessEquipmentBaseClass
       // This adjusts the flow rate through this stream.
       // Typically used to match/manipulate mass balance.
       runController(dt, id);
-      this.setFlowRate(getController().getResponse(), "kg/hr");
+      // A stream can not flow backwards, so a controller that asks for less than zero gives a closed stream.
+      this.setFlowRate(Math.max(0.0, getController().getResponse()), "kg/hr");
     }
 
     run(id);
@@ -1194,14 +1231,7 @@ public class Stream extends ProcessEquipmentBaseClass
   public double TVP(double temperature, String unit) {
     SystemInterface localSyst = getFluid().clone();
     localSyst.setTemperature(temperature, unit);
-    ThermodynamicOperations ops = new ThermodynamicOperations(localSyst);
-    try {
-      ops.bubblePointPressureFlash(false);
-    } catch (Exception ex) {
-      logger.error(ex.getMessage(), ex);
-      return 0.0;
-    }
-    return localSyst.getPressure();
+    return VaporPressureSolver.bubblePressure(localSyst, localSyst.getTemperature());
   }
 
   /**
@@ -1214,13 +1244,11 @@ public class Stream extends ProcessEquipmentBaseClass
   public double getTVP(double referenceTemperature, String unit, String returnUnit) {
     SystemInterface localSyst = getFluid().clone();
     localSyst.setTemperature(referenceTemperature, unit);
-    ThermodynamicOperations ops = new ThermodynamicOperations(localSyst);
-    try {
-      ops.bubblePointPressureFlash(false);
-    } catch (Exception ex) {
-      logger.error(ex.getMessage(), ex);
-      return 0.0;
+    double pressure = VaporPressureSolver.bubblePressure(localSyst, localSyst.getTemperature());
+    if (Double.isNaN(pressure)) {
+      return Double.NaN;
     }
+    localSyst.setPressure(pressure);
     return localSyst.getPressure(returnUnit);
   }
 
@@ -1278,7 +1306,7 @@ public class Stream extends ProcessEquipmentBaseClass
   public double getRVP(double referenceTemperature, String unit, String returnUnit) {
     Standard_ASTM_D6377 standard = getVapourPressureStandard(referenceTemperature, unit);
     if (standard == null) {
-      return 0.0;
+      return Double.NaN;
     }
     standard.setMethodRVP(Standard_ASTM_D6377.RvpMethod.VPCR4);
     return standard.getValue("RVP", returnUnit);
@@ -1292,11 +1320,13 @@ public class Stream extends ProcessEquipmentBaseClass
    */
   @Override
   public double getRVP(double referenceTemperature, String unit, String returnUnit, String rvpMethod) {
+    // Refuse a wrong label first, also when the calculation itself fails.
+    Standard_ASTM_D6377.RvpMethod method = Standard_ASTM_D6377.RvpMethod.fromLabel(rvpMethod);
     Standard_ASTM_D6377 standard = getVapourPressureStandard(referenceTemperature, unit);
     if (standard == null) {
-      return 0.0;
+      return Double.NaN;
     }
-    standard.setMethodRVP(rvpMethod);
+    standard.setMethodRVP(method);
     return standard.getValue("RVP", returnUnit);
   }
 

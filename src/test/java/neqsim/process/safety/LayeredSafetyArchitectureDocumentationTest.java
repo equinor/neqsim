@@ -40,7 +40,7 @@ class LayeredSafetyArchitectureDocumentationTest extends NeqSimTest {
   Path temporaryDirectory;
 
   /**
-   * Verifies that the complete published Java 8 program compiles and runs.
+   * Verifies that the complete published Java 17 program compiles and runs.
    *
    * @throws Exception if guide reading, compilation, or execution fails
    */
@@ -92,7 +92,7 @@ class LayeredSafetyArchitectureDocumentationTest extends NeqSimTest {
   }
 
   /**
-   * Compiles the exact guide source with Java 8 source and target compatibility.
+   * Compiles the exact guide source with Java 17 source and target compatibility.
    *
    * @param source exact published Java source
    * @return class loader for the compiled program
@@ -108,10 +108,9 @@ class LayeredSafetyArchitectureDocumentationTest extends NeqSimTest {
     String classPath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
     StringWriter diagnostics = new StringWriter();
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
-      Boolean successful = compiler
-          .getTask(diagnostics, manager, null, Arrays.asList("-source", "8", "-target", "8", "-proc:none", "-classpath",
-              classPath, "-d", classes.toString()), null, manager.getJavaFileObjects(javaFile.toFile()))
-          .call();
+      Boolean successful = compiler.getTask(diagnostics, manager, null,
+          Arrays.asList("--release", "17", "-proc:none", "-classpath", classPath, "-d", classes.toString()), null,
+          manager.getJavaFileObjects(javaFile.toFile())).call();
       assertTrue(Boolean.TRUE.equals(successful), diagnostics.toString());
     }
     return new URLClassLoader(new URL[] {classes.toUri().toURL()}, getClass().getClassLoader());

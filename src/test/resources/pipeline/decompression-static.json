@@ -1,0 +1,12 @@
+{
+  "fluid": {
+    "eos": "SRK",
+    "temperatureK": 315.0,
+    "pressurePa": 4000000.0,
+    "mixingRuleNumber": 2,
+    "components": {"methane": 1.0}
+  },
+  "minimumPressurePa": 500000.0,
+  "intervals": 16,
+  "derivativeRelativeStep": 0.0001
+}

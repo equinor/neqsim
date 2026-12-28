@@ -5,9 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.mechanicaldesign.ejector.EjectorMechanicalDesign;
+import neqsim.process.processmodel.ProcessSystem;
+import neqsim.process.processmodel.SimulationResult;
+import neqsim.process.util.report.ProcessValidator;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 
@@ -219,37 +225,157 @@ class EjectorTest {
     assertTrue(areaRatio > 1.0, "area ratio (mixing/nozzle throat) should exceed 1");
   }
 
+  /**
+   * Creates an initialised methane stream at 20 C.
+   *
+   * @param name stream name
+   * @param pressure pressure in bara
+   * @param flow mass flow in kg/s
+   * @return the stream after run
+   */
+  private static Stream methaneStream(String name, double pressure, double flow) {
+    SystemInterface fluid = new SystemSrkEos(273.15 + 20.0, pressure);
+    fluid.addComponent("methane", 1.0);
+    fluid.setMixingRule(2);
+    Stream stream = new Stream(name, fluid);
+    stream.setFlowRate(flow, "kg/sec");
+    stream.run();
+    return stream;
+  }
+
+  /**
+   * Creates a gas stream with SRK.
+   *
+   * @param name stream name
+   * @param methane mole fraction of methane; two thirds of the rest is ethane and one third is propane
+   * @param temperature temperature in C
+   * @param pressure pressure in bara
+   * @param flow mass flow in kg/h
+   * @return the stream after run
+   */
+  private static Stream gas(String name, double methane, double temperature, double pressure, double flow) {
+    SystemInterface fluid = new SystemSrkEos(273.15 + temperature, pressure);
+    fluid.addComponent("methane", methane);
+    fluid.addComponent("ethane", (1.0 - methane) * 2.0 / 3.0 + 1e-9);
+    fluid.addComponent("propane", (1.0 - methane) / 3.0 + 1e-9);
+    fluid.setMixingRule("classic");
+    Stream stream = new Stream(name, fluid);
+    stream.setFlowRate(flow, "kg/hr");
+    stream.run();
+    return stream;
+  }
+
+  @ParameterizedTest
+  @CsvSource({"1.0, 100, 10, 14, 3000", "1.0, 50, 5, 5.5, 5000", "0.85, 100, 10, 14, 3000"})
+  void energyInIsEnergyOut(double methane, double motivePressure, double suctionPressure, double discharge,
+      double suctionFlow) {
+    Stream motive = gas("motive", methane, 40.0, motivePressure, 10000.0);
+    Stream suction = gas("suction", methane, 30.0, suctionPressure, suctionFlow);
+    Ejector ejector = new Ejector("ejector", motive, suction);
+    ejector.setDischargePressure(discharge);
+    ejector.run();
+    SystemInterface outlet = ejector.getOutStream().getThermoSystem();
+    double massFlow = ejector.getOutStream().getFlowRate("kg/sec");
+    double velocity = ejector.getMechanicalDesign().getDiffuserOutletVelocity();
+    double energyIn = motive.getThermoSystem().getEnthalpy() + suction.getThermoSystem().getEnthalpy();
+    double motiveKineticEnergy = 0.5 * motive.getFlowRate("kg/sec")
+        * Math.pow(ejector.getMechanicalDesign().getMotiveNozzleExitVelocity(), 2.0);
+    assertEquals(energyIn, outlet.getEnthalpy() + 0.5 * massFlow * velocity * velocity, 1e-3 * motiveKineticEnergy);
+    assertFalse(ejector.isInBreakdown(), "highest pressure " + ejector.getCriticalBackPressure());
+    assertTrue(outlet.getEntropy() > motive.getThermoSystem().getEntropy() + suction.getThermoSystem().getEntropy());
+  }
+
   @Test
-  void criticalBackPressureExceedsDischargePressure() {
-    SystemInterface motiveFluid = new SystemSrkEos(273.15 + 20.0, 10.0);
-    motiveFluid.addComponent("methane", 1.0);
-    motiveFluid.createDatabase(true);
-    motiveFluid.setMixingRule(2);
+  void highestPressureDoesNotFollowTheRequest() {
+    Ejector ejector = new Ejector("ejector", gas("motive", 1.0, 40.0, 100.0, 10000.0),
+        gas("suction", 1.0, 30.0, 10.0, 3000.0));
+    ejector.setMixingPressure(9.0);
+    ejector.setDischargePressure(14.0);
+    ejector.run();
+    double highest = ejector.getCriticalBackPressure();
+    // Separate calculation with CoolProp and the same efficiencies: about 16 bara.
+    assertEquals(16.0, highest, 1.0);
+    ProcessSystem process = new ProcessSystem();
+    process.add(ejector);
+    ejector.setDischargePressure(150.0);
+    process.run();
+    assertEquals(highest, ejector.getCriticalBackPressure(), 1e-3 * highest);
+    assertTrue(ejector.isInBreakdown());
+    assertEquals(1, ProcessValidator.ejectorPressureIssues(process).size());
+  }
 
-    Stream motiveStream = new Stream("motive", motiveFluid);
-    motiveStream.setPressure(10.0, "bara");
-    motiveStream.setTemperature(20.0, "C");
-    motiveStream.setFlowRate(0.5, "kg/sec");
-    motiveStream.run();
+  @Test
+  void ejectorInProcessJson() {
+    String json = ("{'fluid':{'model':'SRK','temperature':313.15,'pressure':100.0,'mixingRule':'classic',"
+        + "'components':{'methane':1.0}},'process':["
+        + "{'type':'Stream','name':'hp','properties':{'flowRate':[10000.0,'kg/hr']}},"
+        + "{'type':'Stream','name':'lp','properties':{'flowRate':[3000.0,'kg/hr'],'temperature':[30.0,'C'],"
+        + "'pressure':[10.0,'bara']}},"
+        + "{'type':'Ejector','name':'E1','inlets':['hp','lp'],'properties':{'dischargePressure':14.0}},"
+        + "{'type':'Cooler','name':'C1','inlet':'E1.outlet','properties':{'outTemperature':[5.0,'C']}}]}")
+        .replace('\'', '"');
+    ProcessSystem process = ProcessSystem.fromJsonAndRun(json).getProcessSystem();
+    Ejector direct = new Ejector("direct", gas("motive", 1.0, 40.0, 100.0, 10000.0),
+        gas("suction", 1.0, 30.0, 10.0, 3000.0));
+    direct.setDischargePressure(14.0);
+    direct.run();
+    Ejector ejector = (Ejector) process.getUnit("E1");
+    assertEquals(direct.getOutStream().getTemperature("C"), ejector.getOutStream().getTemperature("C"), 0.01);
+    assertEquals(13000.0, ((Cooler) process.getUnit("C1")).getOutletStream().getFlowRate("kg/hr"), 0.1);
 
-    SystemInterface suctionFluid = new SystemSrkEos(273.15 + 20.0, 1.0);
-    suctionFluid.addComponent("methane", 1.0);
-    suctionFluid.createDatabase(true);
-    suctionFluid.setMixingRule(2);
+    ProcessSystem copy = ProcessSystem.fromJsonAndRun(process.toJson()).getProcessSystem();
+    assertEquals(ejector.getOutStream().getTemperature("C"),
+        ((Ejector) copy.getUnit("E1")).getOutStream().getTemperature("C"), 0.01);
 
-    Stream suctionStream = new Stream("suction", suctionFluid);
-    suctionStream.setPressure(1.0, "bara");
-    suctionStream.setTemperature(20.0, "C");
-    suctionStream.setFlowRate(0.15, "kg/sec");
-    suctionStream.run();
+    SimulationResult oneFeed = ProcessSystem.fromJsonAndRun(json.replace("[\"hp\",\"lp\"]", "[\"hp\"]"));
+    assertTrue(oneFeed.toJson().contains("motive stream first"), oneFeed.toJson());
+  }
 
-    Ejector ejector = new Ejector("CBP test", motiveStream, suctionStream);
+  @Test
+  void breakdownFlagFollowsCriticalBackPressure() {
+    Ejector ejector = new Ejector("CBP test", methaneStream("motive", 10.0, 0.5), methaneStream("suction", 1.0, 0.15));
+    ejector.setDischargePressure(1.4);
+    ejector.run();
+    assertTrue(ejector.getCriticalBackPressure() > 1.4);
+    assertFalse(ejector.isInBreakdown());
+
     ejector.setDischargePressure(3.0);
     ejector.run();
+    assertTrue(ejector.getCriticalBackPressure() < 3.0);
+    assertTrue(ejector.isInBreakdown(), "3 bara needs more kinetic energy than the mixed stream has");
+  }
 
-    double cbp = ejector.getCriticalBackPressure();
-    assertTrue(cbp > 3.0, "critical back pressure should exceed operating discharge pressure for stable operation");
-    assertFalse(ejector.isInBreakdown(), "ejector should not be in breakdown at normal operating conditions");
+  @Test
+  void criticalBackPressureFallsWithEntrainmentAndStaysFarBelowMotivePressure() {
+    double previous = 200.0;
+    for (double entrainment : new double[] {0.1, 0.3, 1.0, 2.0}) {
+      Ejector ejector = new Ejector("high pressure", methaneStream("motive", 200.0, 1.0),
+          methaneStream("suction", 30.0, entrainment));
+      ejector.setMixingPressure(28.0);
+      ejector.setDischargePressure(31.0);
+      ejector.run();
+      double critical = ejector.getCriticalBackPressure();
+      assertTrue(critical < previous, "more suction gas must lower the recoverable pressure");
+      assertTrue(critical > 28.0 && critical < 60.0, "critical back pressure was " + critical);
+      previous = critical;
+    }
+  }
+
+  @Test
+  void criticalBackPressureAgreesWithFixedGeometrySolver() {
+    Ejector fixed = new Ejector("fixed", methaneStream("motive", 60.0, 1.0), methaneStream("suction", 2.0, 1.0));
+    fixed.setDischargePressure(3.0);
+    fixed.setFixedGeometryAreaRatio(1.0e-4, 15.0);
+    fixed.run();
+    assertEquals(EjectorOperatingPoint.Regime.CRITICAL, fixed.getOperatingPoint().getRegime());
+
+    Ejector flowInput = new Ejector("flow input", methaneStream("motive", 60.0, 1.0),
+        methaneStream("suction", 2.0, fixed.getEntrainmentRatio()));
+    flowInput.setMixingPressure(fixed.getOperatingPoint().getMixingPressure());
+    flowInput.setDischargePressure(3.0);
+    flowInput.run();
+    assertEquals(fixed.getCriticalBackPressure(), flowInput.getCriticalBackPressure(),
+        0.03 * fixed.getCriticalBackPressure());
   }
 
   @Test

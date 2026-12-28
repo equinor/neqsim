@@ -21,6 +21,7 @@ import neqsim.process.util.report.ReportConfig;
 import neqsim.process.util.report.ReportConfig.DetailLevel;
 import neqsim.thermo.mixingrule.EosMixingRuleType;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.tracer.AqueousTracerState;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
@@ -31,8 +32,8 @@ import neqsim.util.ExcludeFromJacocoGeneratedReport;
  * @author Even Solbraa
  * @version $Id: $Id
  */
-public class Splitter extends ProcessEquipmentBaseClass
-    implements SplitterInterface, CapacityConstrainedEquipment, TransientStateParticipant<Splitter.TransientState> {
+public class Splitter extends ProcessEquipmentBaseClass implements SplitterInterface, CapacityConstrainedEquipment,
+    TransientStateParticipant<Splitter.TransientState>, neqsim.process.design.AutoSizeable {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
   /** Logger object for class. */
@@ -76,6 +77,9 @@ public class Splitter extends ProcessEquipmentBaseClass
   /** Maximum design velocity [m/s]. */
   private double maxDesignVelocity = 30.0;
 
+  /** Whether the design flow has been set by auto-sizing. */
+  private boolean autoSized = false;
+
   /** Direction of information flow in transient evaluations. */
   private TransientSplitMode transientSplitMode = TransientSplitMode.DOWNSTREAM_DEMAND;
   /** Stable identity used to associate checkpoints with this splitter. */
@@ -113,6 +117,8 @@ public class Splitter extends ProcessEquipmentBaseClass
   protected double lastFlowRate = 0.0;
   /** Inlet molar composition retained for recalculation checks. */
   protected double[] lastComposition = null;
+  /** Passive feed fingerprint from the last successful material split. */
+  private AqueousTracerState lastAqueousTracerState;
 
   /**
    * Constructor for Splitter.
@@ -402,7 +408,9 @@ public class Splitter extends ProcessEquipmentBaseClass
     if (inletStream.needRecalculation()) {
       return true;
     }
-    if (lastComposition == null || inletStream.getFluid().getFlowRate("kg/hr") <= 0.0 || lastFlowRate <= 0.0) {
+    if (lastComposition == null || inletStream.getFluid().getFlowRate("kg/hr") <= 0.0 || lastFlowRate <= 0.0
+        || !inletStream.getFluid().getAqueousTracerState()
+            .equals(lastAqueousTracerState == null ? AqueousTracerState.empty() : lastAqueousTracerState)) {
       return true;
     }
     if (inletStream.getFluid().getTemperature() == lastTemperature
@@ -421,9 +429,13 @@ public class Splitter extends ProcessEquipmentBaseClass
   @Override
   public void run(UUID id) {
     oldSplitFactor = null;
-    if (checkAndHandleLowFlow(inletStream, id)) {
+    if (!inletStream.getFluid().getAqueousTracerState().hasPositiveMass() && checkAndHandleLowFlow(inletStream, id)) {
       // Propagate zero flow to all split outlets so downstream equipment also auto-bypasses.
       propagateZeroFlow(id, splitStream);
+      for (StreamInterface branch : splitStream) {
+        branch.getFluid().setAqueousTracerState(inletStream.getFluid().getAqueousTracerState());
+      }
+      lastAqueousTracerState = inletStream.getFluid().getAqueousTracerState();
       return;
     }
     double totSplit = 0.0;
@@ -477,6 +489,9 @@ public class Splitter extends ProcessEquipmentBaseClass
         double change = (moles * splitFactor[i] - moles > 0) ? 0.0 : moles * splitFactor[i] - moles;
         splitStream[i].getThermoSystem().addComponent(index, change);
       }
+      if (!inlet.getAqueousTracerState().isEmpty()) {
+        splitStream[i].getFluid().setAqueousTracerState(inlet.getAqueousTracerState().scaled(splitFactor[i]));
+      }
       ThermodynamicOperations thermoOps = new ThermodynamicOperations(splitStream[i].getThermoSystem());
       thermoOps.TPflashForModel();
       // Mole scaling invalidates the cached extensive caloric properties.
@@ -489,6 +504,7 @@ public class Splitter extends ProcessEquipmentBaseClass
     lastTemperature = inletStream.getFluid().getTemperature();
     lastPressure = inletStream.getFluid().getPressure();
     lastComposition = inletStream.getFluid().getMolarComposition().clone();
+    lastAqueousTracerState = inletStream.getFluid().getAqueousTracerState();
     oldSplitFactor = Arrays.copyOf(splitFactor, splitFactor.length);
 
     setCalculationIdentifier(id);
@@ -533,6 +549,7 @@ public class Splitter extends ProcessEquipmentBaseClass
     lastTemperature = inletStream.getFluid().getTemperature();
     lastPressure = inletStream.getFluid().getPressure();
     lastComposition = inletStream.getFluid().getMolarComposition().clone();
+    lastAqueousTracerState = inletStream.getFluid().getAqueousTracerState();
 
     double[] branchFlows = new double[splitStream.length];
     double totalFlow = 0.0;
@@ -599,7 +616,10 @@ public class Splitter extends ProcessEquipmentBaseClass
     if (issue != null) {
       return issue;
     }
-    if (splitterCapacityAnalysisEnabled || !splitterCapacityConstraints.isEmpty()) {
+    // The design-flow limit is rebuilt from its captured value on restore; other constraints are not captured.
+    boolean onlyDesignFlowLimit = getMaxDesignVolumeFlow() > 0 && splitterCapacityConstraints.size() == 1
+        && splitterCapacityConstraints.containsKey("volumeFlow");
+    if (!onlyDesignFlowLimit && (splitterCapacityAnalysisEnabled || !splitterCapacityConstraints.isEmpty())) {
       return "splitter capacity constraints are not covered by the hydraulic snapshot";
     }
     if (!(inletStream instanceof Stream) || splitStream == null) {
@@ -661,6 +681,7 @@ public class Splitter extends ProcessEquipmentBaseClass
     flowRates = copy(state.flowRates);
     oldSplitFactor = copy(state.oldSplitFactor);
     lastComposition = copy(state.lastComposition);
+    lastAqueousTracerState = state.lastAqueousTracerState;
     flowUnit = state.flowUnit;
     transientSplitMode = state.mode;
     lastTemperature = state.values[0];
@@ -669,6 +690,14 @@ public class Splitter extends ProcessEquipmentBaseClass
     designPressureDrop = state.values[3];
     maxDesignVelocity = state.values[4];
     splitterCapacityAnalysisEnabled = state.capacityEnabled;
+    if (mechanicalDesign != null) {
+      mechanicalDesign.setMaxDesignVolumeFlow(state.values[5]);
+    }
+    if (state.values[5] > 0) {
+      addDesignFlowConstraint();
+    } else {
+      splitterCapacityConstraints.remove("volumeFlow"); // a limit added after the checkpoint
+    }
   }
 
   /**
@@ -711,6 +740,8 @@ public class Splitter extends ProcessEquipmentBaseClass
     private final double[] oldSplitFactor;
     /** Captured inlet composition used for recalculation checks. */
     private final double[] lastComposition;
+    /** Captured immutable passive feed fingerprint. */
+    private final AqueousTracerState lastAqueousTracerState;
     /** Captured inlet state and design scalars, in restore order. */
     private final double[] values;
     /** Unit for the captured outlet flow rates. */
@@ -755,10 +786,11 @@ public class Splitter extends ProcessEquipmentBaseClass
       flowRates = copy(source.flowRates);
       oldSplitFactor = copy(source.oldSplitFactor);
       lastComposition = copy(source.lastComposition);
+      lastAqueousTracerState = source.lastAqueousTracerState;
       flowUnit = source.flowUnit;
       mode = source.transientSplitMode;
       values = new double[] {source.lastTemperature, source.lastPressure, source.lastFlowRate,
-          source.designPressureDrop, source.maxDesignVelocity};
+          source.designPressureDrop, source.maxDesignVelocity, source.getMaxDesignVolumeFlow()};
       capacityEnabled = source.splitterCapacityAnalysisEnabled;
     }
   }
@@ -964,6 +996,82 @@ public class Splitter extends ProcessEquipmentBaseClass
       });
       splitterCapacityConstraints.put("velocity", velConstraint);
     }
+
+    if (getMaxDesignVolumeFlow() > 0) {
+      addDesignFlowConstraint();
+    }
+  }
+
+  /**
+   * Adds or replaces the constraint comparing the actual inlet volume flow with the design flow.
+   */
+  private void addDesignFlowConstraint() {
+    neqsim.process.equipment.capacity.CapacityConstraint flowConstraint = new neqsim.process.equipment.capacity.CapacityConstraint(
+        "volumeFlow", "m3/hr", neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType.DESIGN);
+    flowConstraint.setDesignValue(getMaxDesignVolumeFlow());
+    flowConstraint.setDescription("Inlet volume flow vs design flow");
+    flowConstraint.setValueSupplier(() -> inletStream == null ? 0.0 : inletStream.getFlowRate("m3/hr"));
+    splitterCapacityConstraints.put("volumeFlow", flowConstraint);
+  }
+
+  /**
+   * Sets the design flow of the splitter, for instance from the velocity limit of its nozzles or branch piping. The
+   * value is stored as the mechanical design maximum volume flow. Setting a limit enables capacity analysis. A value of
+   * zero or less removes the limit.
+   *
+   * @param volumeFlow design actual inlet volume flow in m3/hr
+   */
+  public void setMaxDesignVolumeFlow(double volumeFlow) {
+    if (mechanicalDesign == null) {
+      initMechanicalDesign();
+    }
+    mechanicalDesign.setMaxDesignVolumeFlow(Math.max(volumeFlow, 0.0));
+    if (volumeFlow > 0) {
+      addDesignFlowConstraint();
+      splitterCapacityAnalysisEnabled = true;
+    } else {
+      splitterCapacityConstraints.remove("volumeFlow");
+      splitterCapacityAnalysisEnabled = splitterCapacityAnalysisEnabled && !splitterCapacityConstraints.isEmpty();
+    }
+  }
+
+  /**
+   * Gets the design flow of the splitter.
+   *
+   * @return design actual inlet volume flow in m3/hr, or zero when no limit is set
+   */
+  public double getMaxDesignVolumeFlow() {
+    return mechanicalDesign == null ? 0.0 : mechanicalDesign.getMaxDesignVolumeFlow();
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * Runs the splitter and sets the design flow to the current actual inlet volume flow times the safety factor. Without
+   * flow no limit is set.
+   * </p>
+   */
+  @Override
+  public void autoSize(double safetyFactor) {
+    run();
+    double volumeFlow = inletStream.getFlowRate("m3/hr");
+    if (Double.isFinite(volumeFlow) && inletStream.getFlowRate("kg/hr") > 1e-6) {
+      setMaxDesignVolumeFlow(volumeFlow * safetyFactor);
+      autoSized = true;
+    }
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public boolean isAutoSized() {
+    return autoSized;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public String getSizingReport() {
+    return "Splitter " + getName() + ": design inlet volume flow " + getMaxDesignVolumeFlow() + " m3/hr";
   }
 
   /**

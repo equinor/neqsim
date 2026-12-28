@@ -1565,6 +1565,43 @@ public class Pipeline extends TwoPortEquipment
   /** Storage for capacity constraints. */
   private final java.util.Map<String, neqsim.process.equipment.capacity.CapacityConstraint> capacityConstraints = new java.util.LinkedHashMap<>();
 
+  /** Thermowells installed in this pipe, keyed by name; null until one is registered. */
+  private java.util.Map<String, neqsim.process.mechanicaldesign.thermowell.ThermowellDesignCalculator> thermowells;
+
+  /** Thermowell constraints; rebuilt after deserialization because value suppliers are not serialized. */
+  private transient java.util.Map<String, neqsim.process.equipment.capacity.CapacityConstraint> thermowellConstraints;
+
+  /**
+   * Registers a thermowell installed in this pipe, adding frequency and stress capacity constraints that follow the
+   * pipe outlet flow.
+   *
+   * @param thermowellName unique name of the thermowell, for example its tag number
+   * @param calculator thermowell geometry and material; its process conditions are overwritten from the pipe
+   * @throws IllegalArgumentException if the name or the calculator is missing
+   */
+  public void registerThermowell(String thermowellName,
+      neqsim.process.mechanicaldesign.thermowell.ThermowellDesignCalculator calculator) {
+    if (thermowellName == null || thermowellName.trim().isEmpty() || calculator == null) {
+      throw new IllegalArgumentException("thermowell name and calculator are required");
+    }
+    if (thermowells == null) {
+      thermowells = new java.util.LinkedHashMap<>();
+    }
+    thermowells.put(thermowellName, calculator);
+    thermowellConstraints = null;
+  }
+
+  /**
+   * Removes a registered thermowell and its capacity constraints.
+   *
+   * @param thermowellName name used at registration
+   * @return true if a thermowell was removed
+   */
+  public boolean removeThermowell(String thermowellName) {
+    thermowellConstraints = null;
+    return thermowells != null && thermowells.remove(thermowellName) != null;
+  }
+
   /**
    * Initializes default capacity constraints for the pipeline.
    *
@@ -1596,7 +1633,49 @@ public class Pipeline extends TwoPortEquipment
     addCapacityConstraint(new neqsim.process.equipment.capacity.CapacityConstraint("pressureDrop", "bara",
         neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType.DESIGN)
         .setDesignValue(getMechanicalDesign().maxDesignPressureDrop).setWarningThreshold(0.9)
-        .setValueSupplier(() -> getPressureDrop()).setEnabled(false));
+        .setValueSupplier(() -> getPressureDrop()).setEnabled(pressureDropLimitSet));
+  }
+
+  /**
+   * Applies a changed design limit to a constraint that has already been built. Constraints that are not built yet pick
+   * up the new value when they are.
+   *
+   * @param name capacity constraint name
+   * @param designValue new design value
+   */
+  protected void updateDesignValue(String name, double designValue) {
+    neqsim.process.equipment.capacity.CapacityConstraint constraint = capacityConstraints.get(name);
+    if (constraint != null) {
+      constraint.setDesignValue(designValue);
+    }
+  }
+
+  /** Whether a design pressure drop has been set with {@link #setMaxDesignPressureDrop(double)}. */
+  private boolean pressureDropLimitSet = false;
+
+  /**
+   * Set the design pressure drop of the pipeline and use it as an active capacity constraint. A value of zero or less
+   * removes the limit. The value is stored as the mechanical design maximum pressure drop, so auto-sizing sees it too.
+   *
+   * @param pressureDrop design pressure drop in bar
+   */
+  public void setMaxDesignPressureDrop(double pressureDrop) {
+    if (getMechanicalDesign() == null) {
+      initMechanicalDesign();
+    }
+    getMechanicalDesign().setMaxDesignPressureDrop(Math.max(pressureDrop, 0.0));
+    pressureDropLimitSet = pressureDrop > 0;
+    // Constraints that are not built yet pick up the limit when they are.
+    if (capacityConstraints.isEmpty()) {
+      return;
+    }
+    capacityConstraints.remove("pressureDrop");
+    if (pressureDropLimitSet) {
+      addCapacityConstraint(new neqsim.process.equipment.capacity.CapacityConstraint("pressureDrop", "bar",
+          neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType.DESIGN).setDesignValue(pressureDrop)
+          .setWarningThreshold(0.9).setDescription("Pressure drop vs design limit")
+          .setValueSupplier(() -> getPressureDrop()));
+    }
   }
 
   /** {@inheritDoc} */
@@ -1605,7 +1684,17 @@ public class Pipeline extends TwoPortEquipment
     if (capacityConstraints.isEmpty()) {
       initializeCapacityConstraints();
     }
-    return java.util.Collections.unmodifiableMap(capacityConstraints);
+    if (thermowells == null || thermowells.isEmpty()) {
+      return java.util.Collections.unmodifiableMap(capacityConstraints);
+    }
+    if (thermowellConstraints == null) {
+      thermowellConstraints = new java.util.LinkedHashMap<>();
+      thermowells.forEach((key, value) -> thermowellConstraints.putAll(value.createCapacityConstraints(key, this)));
+    }
+    java.util.Map<String, neqsim.process.equipment.capacity.CapacityConstraint> all = new java.util.LinkedHashMap<>(
+        capacityConstraints);
+    all.putAll(thermowellConstraints);
+    return java.util.Collections.unmodifiableMap(all);
   }
 
   /** {@inheritDoc} */

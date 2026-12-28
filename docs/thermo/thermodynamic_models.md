@@ -508,6 +508,15 @@ double density = fluid.getPhase(0).getDensity_EOSCG();
 | `SystemVegaEos` | Vega equation | Specialized applications |
 | `SystemAmmoniaEos` | Gao 2020 Helmholtz reference equation | Pure ammonia |
 
+**Fixed-temperature/volume initialization:** Span-Wagner, Leachman, Vega, Ammonia and EOS-CG currently
+evaluate phase properties through a pressure-based density solve. Calling
+`setUseTVasIndependentVariables(true)` (or enabling constant phase volume directly) for these models
+throws `UnsupportedOperationException` rather than silently replacing the specified volume.
+This restriction is on direct phase initialization, not on iterative flash operations that evaluate
+pressure-based states. Direct reference-EOS evaluation at specified density remains to be qualified.
+GERG-2008 behavior is unchanged; in particular, fresh-state initialization and multiple-root selection
+at specified volume are not qualified by this guard.
+
 For subcritical liquid hydrogen with the Leachman EOS, NeqSim checks the
 dense-root interval above the isomer's critical density using Chebyshev
 refinement. The exact Leachman pressure and pressure slope qualify the root.
@@ -1100,7 +1109,7 @@ fluid.autoSelectMixingRule();  // Automatically sets appropriate mixing rule
 | `SystemPrCPA` | CPA | PR-CPA |
 | `SystemUMRCPAEoS` | CPA | UMR-CPA |
 | `SystemPCSAFT` | SAFT | PC-SAFT |
-| `SystemPCSAFTa` | SAFT | PC-SAFT variant |
+| `SystemPCSAFTa` | SAFT | PC-SAFT with self- and cross-association. For components with site schemes and SAFT association parameters, site balances are solved at each trial volume for residual Helmholtz energy, pressure and fugacity coefficients. |
 | `SystemGERG2008Eos` | Reference | GERG-2008 (ISO 20765-2) |
 | `SystemGERG2004Eos` | Reference | GERG-2004 (older version) |
 | `SystemGERGwaterEos` | Reference | GERG with water |

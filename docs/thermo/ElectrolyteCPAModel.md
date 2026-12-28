@@ -31,6 +31,30 @@ double gamma = system.getPhase("aqueous").getMolalMeanIonicActivity(1, 2);
 double rho = system.getPhase("aqueous").getDensity();
 ```
 
+### Petroleum cuts and oil density
+
+Both overloads of `SystemElectrolyteCPAstatoil.addTBPfraction` use
+`SystemSrkCPAstatoil` for the isolated hydrocarbon at 15 °C and reference
+pressure. The neutral cut has no association sites or ions. The molecular
+model shares its attractive term and gives the liquid molar volume needed
+to fit the Rackett parameter from the supplied density. Previously, evaluating
+electrostatic derivatives at the placeholder cut's zero permittivity could
+return an ideal-gas reference volume and disable the density correction.
+
+The mixture still uses electrolyte CPA. After a flash, call `initProperties()`
+before reading the corrected oil density with `getDensity("kg/m3")`. Recreate
+previously characterized fluids from the original cut data to refit their
+parameters. The change applies to the reference calculation even when the
+mixture contains salt. It leaves the MM model's volume-correction default
+unchanged.
+
+In the [salt-free oil example](https://github.com/EvenSol/NeqSim-Colab/issues/580)
+at 60 °C and 30 bara, corrected oil density changes from 687.9 to 776.0 kg/m³,
+compared with 775.9 kg/m³ for molecular CPA. This is a comparison between
+models. It does not establish the accuracy of brine partitioning for methanol
+or MEG. That requires liquid-liquid equilibrium data for the relevant oil,
+salt composition, temperature and pressure.
+
 ### Automatic sodium chloride joint fit
 
 The first initialization selects CPA rule 10 if no rule has been specified.
@@ -627,6 +651,18 @@ permittivity calculation. For Looyenga the first, second and mixed temperature a
 composition derivatives include the outer cube. Ions enter the separate packing correction.
 Reinitialize after changing the rule. Molar averaging remains the default.
 
+### Petroleum cuts
+
+TBP and plus fractions get a permittivity of about 2 from their
+[liquid density](component_database_guide.md#static-relative-permittivity-of-pure-liquids).
+Versions up to 3.32.0 used zero, so an oil trial phase with only cuts and trace ions
+could stop the flash with `Electrolyte shielding requires a finite positive dielectric constant`.
+
+Check the phase split where most of the water evaporates, for example 3 mol NaCl per
+30 mol water with 38 mol methane at 80 °C and 1.2 bara. The remaining brine is then far
+above halite solubility, outside the range of the model, and the flash can return a
+split without an aqueous phase.
+
 ## Thermodynamic Consistency
 
 The model has been verified for thermodynamic consistency using built-in checks:
@@ -1218,10 +1254,19 @@ The recommended way to read the aqueous pH is `getpH()` on the aqueous phase (or
 
 | Method | Definition | Notes |
 |--------|-----------|-------|
-| `getpH()` / `getpH("activity")` | `-log10(a_H3O+)` | legacy eCPA uses mole-fraction activity. The molality carbonate option uses its reaction activity basis |
+| `getpH()` / `getpH("activity")` | `-log10(a_H3O+)` | electrolyte CPA with the default reaction data uses mole-fraction activity, which is 1.74 above the molal pH. The molality carbonate option, `SystemElectrolyteCPAMM` and `SystemPitzer` return the molal pH |
 | `getpH("molality")` | `-log10(γ_m · m_H3O+)` | IUPAC standard (mol H₃O⁺ / kg water) |
-| `getpH("molarity")` | `-log10([H3O+])` | mol/L, ignores activity coefficient |
+| `getpH("molarity")` | `-log10(γ_c · c_H3O+)` | mol/L solution, with `γ_c` approximated by `γ_m` |
 | `getpH("acidgas")` | carbonic/hydrosulfuric acid dissociation estimate | screening in-situ pH from dissolved CO₂/H₂S |
+
+`getActivityCoefficient(i, "molality")` returns `γ_m = γ_x · x_water` for ions and dissolved gases. It approaches 1 at
+infinite dilution and agrees with `getMolalMeanIonicActivity`. In `SystemPitzer` the coefficients are molal already, so
+only `"molefraction"` converts them. NeqSim 3.32.0 and earlier divided the molal coefficient by a further 55.51, which
+made `getpH("molality")` 1.74 too high, and `SystemPitzer.getpH()` was too high by about the same amount.
+
+The molal pH is only as good as the reaction data. With the default data, CO₂-saturated water at 25 °C and 1 bara gives
+3.09 instead of about 3.9 (see [the reaction audit](reaction_model_audit.md)); use `setUseMolalCarbonateChemistry(true)`
+for carbonate brines.
 
 **Acid-gas fallback (no `chemicalReactionInit()` required).** The rigorous
 `activity`/`molality`/`molarity` scales need explicit `H3O+` species, which only

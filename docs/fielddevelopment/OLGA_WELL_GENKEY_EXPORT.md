@@ -23,7 +23,7 @@ The example is maintained against the current
 [`InflowPerformance`](../../src/main/java/neqsim/process/equipment/reservoir/InflowPerformance.java)
 sources. The
 [guide regression](../../src/test/java/neqsim/documentation/OlgaWellGenkeyExporterGuideDocumentationTest.java)
-extracts the complete Java fence, compiles it with Java 8 syntax, enables assertions,
+extracts the complete Java fence, compiles it with Java 17 syntax, enables assertions,
 and executes its `main` method.
 
 Run the focused executable documentation gate from the repository root:
@@ -63,7 +63,7 @@ for each station from
 for a planar screening profile. A real survey can contain azimuth changes and must be
 projected with its reviewed coordinate reference system instead.
 
-## Complete Java 8 example
+## Complete Java 17 example
 
 The numbers below are invented, round tutorial fixtures so the program remains
 executable. They are not field data or recommended defaults. Replace every fixture

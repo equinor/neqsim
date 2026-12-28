@@ -81,7 +81,9 @@ final class DebyeHuckelDerivativeState {
       return;
     }
 
-    Kernel kernel = new Kernel(primitive.kappa, primitive.meanDiameter);
+    IonSizes sizes = phase.isIonSpecificDebyeHuckel() ? new IonSizes(phase, phase.calcIonicStrengthSum()) : null;
+    Kernel kernel = sizes == null ? new Kernel(primitive.kappa, primitive.meanDiameter)
+        : new Kernel(primitive.kappa, sizes);
     value = -HELMHOLTZ_FACTOR * volume * kernel.value;
 
     double kappaT = primitive.kappa * primitive.logKappaT;
@@ -107,29 +109,45 @@ final class DebyeHuckelDerivativeState {
     double kernelTV = kernel.kappaKappa * kappaT * kappaV + kernel.kappa * kappaTV;
     dTV = -HELMHOLTZ_FACTOR * (kernelT + volume * kernelTV);
 
+    // At fixed kappa differentiate either K(kappa, mean d) or sum_i w_i K(kappa, d_i).
+    // Include ions present at zero amount because their first derivative need not be zero.
+    double[] fixedN = new double[count];
+    double[] mixedN = new double[count];
+    for (int i = 0; i < count; i++) {
+      if (sizes == null) {
+        fixedN[i] = kernel.diameter * primitive.meanDiameterN[i];
+        mixedN[i] = kernel.kappaDiameter * primitive.meanDiameterN[i];
+      } else if (sizes.chargeRatio[i] != 0.0) {
+        double chi = primitive.kappa * sizes.diameter[i];
+        double squared = primitive.kappa * primitive.kappa;
+        fixedN[i] = sizes.chargeRatio[i]
+            * (squared * primitive.kappa * PhaseElectrolyteCPAMM.calcTauDH(chi) - kernel.value);
+        mixedN[i] = sizes.chargeRatio[i] * (3.0 * squared / (1.0 + chi) - kernel.kappa);
+      }
+    }
     for (int i = 0; i < count; i++) {
       double kappaN = primitive.kappa * primitive.logKappaN[i];
-      double kernelN = kernel.kappa * kappaN + kernel.diameter * primitive.meanDiameterN[i];
+      double kernelN = kernel.kappa * kappaN + fixedN[i];
       dN[i] = -HELMHOLTZ_FACTOR * volume * kernelN;
 
       double kappaNT = primitive.kappa * (primitive.logKappaN[i] * primitive.logKappaT + primitive.logKappaNT[i]);
-      double kernelNT = kernel.kappaKappa * kappaN * kappaT + kernel.kappa * kappaNT
-          + kernel.kappaDiameter * primitive.meanDiameterN[i] * kappaT;
+      double kernelNT = kernel.kappaKappa * kappaN * kappaT + kernel.kappa * kappaNT + mixedN[i] * kappaT;
       dNT[i] = -HELMHOLTZ_FACTOR * volume * kernelNT;
 
       double kappaNV = primitive.kappa * (primitive.logKappaN[i] * primitive.logKappaV + primitive.logKappaNV[i]);
-      double kernelNV = kernel.kappaKappa * kappaN * kappaV + kernel.kappa * kappaNV
-          + kernel.kappaDiameter * primitive.meanDiameterN[i] * kappaV;
+      double kernelNV = kernel.kappaKappa * kappaN * kappaV + kernel.kappa * kappaNV + mixedN[i] * kappaV;
       dNV[i] = -HELMHOLTZ_FACTOR * (kernelN + volume * kernelNV);
 
       for (int j = 0; j < count; j++) {
         double kappaNj = primitive.kappa * primitive.logKappaN[j];
         double kappaNN = primitive.kappa
             * (primitive.logKappaN[i] * primitive.logKappaN[j] + primitive.logKappaNN[i][j]);
-        double kernelNN = kernel.kappaKappa * kappaN * kappaNj + kernel.kappa * kappaNN
-            + kernel.kappaDiameter * (kappaN * primitive.meanDiameterN[j] + primitive.meanDiameterN[i] * kappaNj)
-            + kernel.diameterDiameter * primitive.meanDiameterN[i] * primitive.meanDiameterN[j]
-            + kernel.diameter * primitive.meanDiameterNN[i][j];
+        double fixedNN = sizes == null
+            ? kernel.diameterDiameter * primitive.meanDiameterN[i] * primitive.meanDiameterN[j]
+                + kernel.diameter * primitive.meanDiameterNN[i][j]
+            : -sizes.chargeRatio[i] * fixedN[j] - sizes.chargeRatio[j] * fixedN[i];
+        double kernelNN = kernel.kappaKappa * kappaN * kappaNj + kernel.kappa * kappaNN + kappaN * mixedN[j]
+            + mixedN[i] * kappaNj + fixedNN;
         dNN[i][j] = -HELMHOLTZ_FACTOR * volume * kernelNN;
       }
     }
@@ -183,7 +201,7 @@ final class DebyeHuckelDerivativeState {
     double logKappaVV = (1.0 + q + eta * qEta) / (2.0 * volume * volume);
     double logKappaVVV = -(2.0 + 2.0 * q + 4.0 * eta * qEta + eta * eta * qEtaEta) / (2.0 * volume * volume * volume);
 
-    Kernel kernel = new Kernel(kappa, basis.meanDiameter);
+    Kernel kernel = basis.sizes == null ? new Kernel(kappa, basis.meanDiameter) : new Kernel(kappa, basis.sizes);
     value = -HELMHOLTZ_FACTOR * volume * kernel.value;
     double kappaV = kappa * logKappaV;
     double kappaVV = kappa * (logKappaVV + logKappaV * logKappaV);
@@ -214,6 +232,8 @@ final class DebyeHuckelDerivativeState {
     private final double packingMoment;
     /** Solvent permittivity. */
     private final double solventPermittivity;
+    /** Fixed per-ion screening weights, or null for mean-diameter screening. */
+    private final IonSizes sizes;
 
     /**
      * Collects the inputs from a phase.
@@ -240,13 +260,14 @@ final class DebyeHuckelDerivativeState {
         }
       }
       ionicStrength = strength;
+      sizes = phase.isIonSpecificDebyeHuckel() && strength >= 1e-30 ? new IonSizes(phase, strength) : null;
       packingMoment = packing;
       if (strength < 1e-30 || temperature <= 0.0) {
         meanDiameter = 0.0;
         solventPermittivity = 0.0;
       } else {
         meanDiameter = diameterMoment / strength;
-        solventPermittivity = new SolventState(phase, temperature).value;
+        solventPermittivity = phase.solventState(temperature).value;
       }
     }
   }
@@ -452,7 +473,7 @@ final class DebyeHuckelDerivativeState {
         }
       }
 
-      SolventState solvent = new SolventState(phase, temperature);
+      ElectrolyteCPAMMSolventState solvent = phase.solventState(temperature);
       double eta = packingMoment / volume;
       double denominator = 1.0 + eta / 2.0;
       double dielectricFactor = (1.0 - eta) / denominator;
@@ -526,217 +547,36 @@ final class DebyeHuckelDerivativeState {
   }
 
   /**
-   * Exact solvent-permittivity value, temperature derivatives and composition Hessian.
+   * Fixed inputs for the per-ion charging integral at a given composition.
    *
-   * @author Even Solbraa
+   * @author NeqSim contributors
    * @version 1.0
    */
-  private static final class SolventState {
-    /** Solvent permittivity. */
-    private final double value;
-    /** Temperature derivative. */
-    private final double dT;
-    /** Second temperature derivative. */
-    private final double dTT;
-    /** Composition derivatives. */
-    private final double[] dN;
-    /** Composition-temperature derivatives. */
-    private final double[] dNT;
-    /** Composition Hessian. */
-    private final double[][] dNN;
+  private static final class IonSizes {
+    /** Diameters in metres. */
+    private final double[] diameter;
+    /** Charge squared divided by the charge-squared amount. */
+    private final double[] chargeRatio;
+    /** Normalized charge-squared amounts. */
+    private final double[] weight;
 
     /**
-     * Builds exact derivatives for the selected dielectric mixing rule.
+     * Collects the per-ion weights before the volume iteration.
      *
-     * @param phase electrolyte phase
-     * @param temperature temperature [K]
+     * @param phase phase at fixed composition
+     * @param strength positive sum of charge-squared amounts
      */
-    private SolventState(PhaseElectrolyteCPAMM phase, double temperature) {
+    private IonSizes(PhaseElectrolyteCPAMM phase, double strength) {
       int count = phase.getNumberOfComponents();
-      dN = new double[count];
-      dNT = new double[count];
-      dNN = new double[count][count];
-      int solventCount = 0;
+      diameter = new double[count];
+      chargeRatio = new double[count];
+      weight = new double[count];
       for (int i = 0; i < count; i++) {
-        if (phase.getComponent(i).getIonicCharge() == 0.0) {
-          solventCount++;
-        }
-      }
-      if (phase.getDielectricMixingRule() == PhaseElectrolyteCPAMM.DielectricMixingRule.OSTER && solventCount == 2) {
-        OsterState state = new OsterState(phase, temperature);
-        value = state.value;
-        dT = state.dT;
-        dTT = state.dTT;
-        System.arraycopy(state.dN, 0, dN, 0, count);
-        System.arraycopy(state.dNT, 0, dNT, 0, count);
-        for (int i = 0; i < count; i++) {
-          System.arraycopy(state.dNN[i], 0, dNN[i], 0, count);
-        }
-        return;
-      }
-
-      PhaseElectrolyteCPAMM.DielectricMixingRule rule = phase.getDielectricMixingRule();
-      if (rule == PhaseElectrolyteCPAMM.DielectricMixingRule.OSTER) {
-        rule = PhaseElectrolyteCPAMM.DielectricMixingRule.VOLUME_AVERAGE;
-      }
-      double totalWeight = 0.0;
-      double transformedSum = 0.0;
-      double transformedSumT = 0.0;
-      double transformedSumTT = 0.0;
-      double[] weight = new double[count];
-      double[] transformed = new double[count];
-      double[] transformedT = new double[count];
-      for (int i = 0; i < count; i++) {
-        ComponentInterface component = phase.getComponent(i);
-        if (component.getIonicCharge() != 0.0) {
-          continue;
-        }
-        double amount = component.getNumberOfMolesInPhase();
-        weight[i] = rule == PhaseElectrolyteCPAMM.DielectricMixingRule.MOLAR_AVERAGE ? 1.0
-            : positiveMolarVolume(component);
-        double epsilon = component.getDielectricConstant(temperature);
-        double epsilonT = component.getDielectricConstantdT(temperature);
-        double epsilonTT = component.getDielectricConstantdTdT(temperature);
-        if (rule == PhaseElectrolyteCPAMM.DielectricMixingRule.LOOYENGA) {
-          transformed[i] = Math.pow(epsilon, 1.0 / 3.0);
-          transformedT[i] = epsilonT / (3.0 * Math.pow(epsilon, 2.0 / 3.0));
-          transformedSumTT += amount * weight[i] * (epsilonTT / (3.0 * Math.pow(epsilon, 2.0 / 3.0))
-              - 2.0 * epsilonT * epsilonT / (9.0 * Math.pow(epsilon, 5.0 / 3.0)));
-        } else if (rule == PhaseElectrolyteCPAMM.DielectricMixingRule.LICHTENECKER) {
-          transformed[i] = Math.log(epsilon);
-          transformedT[i] = epsilonT / epsilon;
-          transformedSumTT += amount * weight[i] * (epsilonTT / epsilon - epsilonT * epsilonT / (epsilon * epsilon));
-        } else {
-          transformed[i] = epsilon;
-          transformedT[i] = epsilonT;
-          transformedSumTT += amount * weight[i] * epsilonTT;
-        }
-        totalWeight += amount * weight[i];
-        transformedSum += amount * weight[i] * transformed[i];
-        transformedSumT += amount * weight[i] * transformedT[i];
-      }
-      if (totalWeight < 1e-50) {
-        value = 0.0;
-        dT = 0.0;
-        dTT = 0.0;
-        return;
-      }
-      double reduced = transformedSum / totalWeight;
-      double reducedT = transformedSumT / totalWeight;
-      double reducedTT = transformedSumTT / totalWeight;
-      double transformFirst = 1.0;
-      double transformSecond = 0.0;
-      if (rule == PhaseElectrolyteCPAMM.DielectricMixingRule.LOOYENGA) {
-        value = reduced * reduced * reduced;
-        transformFirst = 3.0 * reduced * reduced;
-        transformSecond = 6.0 * reduced;
-      } else if (rule == PhaseElectrolyteCPAMM.DielectricMixingRule.LICHTENECKER) {
-        value = Math.exp(reduced);
-        transformFirst = value;
-        transformSecond = value;
-      } else {
-        value = reduced;
-      }
-      dT = transformFirst * reducedT;
-      dTT = transformSecond * reducedT * reducedT + transformFirst * reducedTT;
-
-      double[] reducedN = new double[count];
-      double[] reducedNT = new double[count];
-      for (int i = 0; i < count; i++) {
-        if (weight[i] == 0.0) {
-          continue;
-        }
-        reducedN[i] = weight[i] * (transformed[i] - reduced) / totalWeight;
-        reducedNT[i] = weight[i] * (transformedT[i] - reducedT) / totalWeight;
-        dN[i] = transformFirst * reducedN[i];
-        dNT[i] = transformSecond * reducedN[i] * reducedT + transformFirst * reducedNT[i];
-      }
-      for (int i = 0; i < count; i++) {
-        for (int j = 0; j < count; j++) {
-          double reducedNN = -(weight[i] * reducedN[j] + weight[j] * reducedN[i]) / totalWeight;
-          dNN[i][j] = transformSecond * reducedN[i] * reducedN[j] + transformFirst * reducedNN;
-        }
-      }
-    }
-  }
-
-  /**
-   * Exact binary Oster dielectric state.
-   *
-   * @author Even Solbraa
-   * @version 1.0
-   */
-  private static final class OsterState {
-    /** Oster interaction parameter retained from the scalar implementation. */
-    private static final double OSTER_INTERACTION = -0.3;
-    /** State value. */
-    private final double value;
-    /** Temperature derivative. */
-    private final double dT;
-    /** Second temperature derivative. */
-    private final double dTT;
-    /** Composition derivatives. */
-    private final double[] dN;
-    /** Composition-temperature derivatives. */
-    private final double[] dNT;
-    /** Composition Hessian. */
-    private final double[][] dNN;
-
-    /**
-     * Builds the binary Oster state.
-     *
-     * @param phase electrolyte phase
-     * @param temperature temperature [K]
-     */
-    private OsterState(PhaseElectrolyteCPAMM phase, double temperature) {
-      int count = phase.getNumberOfComponents();
-      dN = new double[count];
-      dNT = new double[count];
-      dNN = new double[count][count];
-      int first = -1;
-      int second = -1;
-      for (int i = 0; i < count; i++) {
-        if (phase.getComponent(i).getIonicCharge() == 0.0) {
-          if (first < 0) {
-            first = i;
-          } else {
-            second = i;
-          }
-        }
-      }
-      ComponentInterface a = phase.getComponent(first);
-      ComponentInterface b = phase.getComponent(second);
-      double weightA = positiveMolarVolume(a);
-      double weightB = positiveMolarVolume(b);
-      double totalWeight = a.getNumberOfMolesInPhase() * weightA + b.getNumberOfMolesInPhase() * weightB;
-      double fraction = a.getNumberOfMolesInPhase() * weightA / totalWeight;
-      double epsilonA = a.getDielectricConstant(temperature);
-      double epsilonB = b.getDielectricConstant(temperature);
-      double epsilonAT = a.getDielectricConstantdT(temperature);
-      double epsilonBT = b.getDielectricConstantdT(temperature);
-      double epsilonATT = a.getDielectricConstantdTdT(temperature);
-      double epsilonBTT = b.getDielectricConstantdTdT(temperature);
-      double h = fraction + OSTER_INTERACTION * fraction * (1.0 - fraction);
-      double hFirst = 1.0 + OSTER_INTERACTION * (1.0 - 2.0 * fraction);
-      double hSecond = -2.0 * OSTER_INTERACTION;
-      double difference = epsilonA - epsilonB;
-      double differenceT = epsilonAT - epsilonBT;
-      value = epsilonB + h * difference;
-      dT = epsilonBT + h * differenceT;
-      dTT = epsilonBTT + h * (epsilonATT - epsilonBTT);
-      double[] fractionN = new double[count];
-      fractionN[first] = weightA * (1.0 - fraction) / totalWeight;
-      fractionN[second] = -weightB * fraction / totalWeight;
-      double[] weights = new double[count];
-      weights[first] = weightA;
-      weights[second] = weightB;
-      for (int i = 0; i < count; i++) {
-        dN[i] = hFirst * fractionN[i] * difference;
-        dNT[i] = hFirst * fractionN[i] * differenceT;
-        for (int j = 0; j < count; j++) {
-          double fractionNN = -(weights[i] * fractionN[j] + weights[j] * fractionN[i]) / totalWeight;
-          dNN[i][j] = (hSecond * fractionN[i] * fractionN[j] + hFirst * fractionNN) * difference;
-        }
+        ComponentInterface ion = phase.getComponent(i);
+        double z = ion.getIonicCharge();
+        chargeRatio[i] = z * z / strength;
+        weight[i] = ion.getNumberOfMolesInPhase() * chargeRatio[i];
+        diameter[i] = ion.getLennardJonesMolecularDiameter() * 1e-10;
       }
     }
   }
@@ -764,6 +604,39 @@ final class DebyeHuckelDerivativeState {
     private final double diameterDiameter;
 
     /**
+     * Averages the charging functions and their first three screening derivatives. For K = κ³ τ(κ d) the first
+     * derivative simplifies to 3 κ²/(1 + κ d). In this form the individual diameters are fixed, only their weights vary
+     * with amounts.
+     *
+     * @param screening screening parameter in inverse metres
+     * @param sizes fixed diameters and normalized weights
+     */
+    private Kernel(double screening, IonSizes sizes) {
+      double sum = 0.0;
+      double first = 0.0;
+      double second = 0.0;
+      double third = 0.0;
+      for (int i = 0; i < sizes.weight.length; i++) {
+        if (sizes.weight[i] != 0.0) {
+          double chi = screening * sizes.diameter[i];
+          double inverse = 1.0 / (1.0 + chi);
+          double scaled = sizes.weight[i] * inverse;
+          sum += sizes.weight[i] * PhaseElectrolyteCPAMM.calcTauDH(chi);
+          first += scaled;
+          second += scaled * (1.0 + inverse);
+          third += scaled * inverse * inverse;
+        }
+      }
+      value = screening * screening * screening * sum;
+      kappa = 3.0 * screening * screening * first;
+      kappaKappa = 3.0 * screening * second;
+      kappaKappaKappa = 6.0 * third;
+      diameter = 0.0;
+      kappaDiameter = 0.0;
+      diameterDiameter = 0.0;
+    }
+
+    /**
      * Builds kernel derivatives.
      *
      * @param screening Debye screening parameter [1/m]
@@ -786,14 +659,4 @@ final class DebyeHuckelDerivativeState {
     }
   }
 
-  /**
-   * Returns a positive solvent weighting volume, preserving the scalar model's fallback.
-   *
-   * @param component solvent component
-   * @return weighting volume
-   */
-  private static double positiveMolarVolume(ComponentInterface component) {
-    double volume = component.getCriticalVolume();
-    return volume > 0.0 ? volume : 18.0;
-  }
 }

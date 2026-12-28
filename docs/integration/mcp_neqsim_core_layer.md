@@ -18,7 +18,7 @@ engine to LLMs and other automated clients.
 | `neqsim.mcp.model` | Typed Java models for requests, responses, and diagnostics |
 | `neqsim.mcp.catalog` | Self-describing examples and JSON Schema catalogs |
 
-All classes are **pure Java 8** and have **no framework dependencies** — they can be used
+All classes are **pure Java 17** and have **no framework dependencies** — they can be used
 from Quarkus, Spring Boot, plain servlets, or a standalone `main()` method.
 
 ```
@@ -101,7 +101,7 @@ if (envelope.isSuccess()) {
 | `mixingRule` | string | `"classic"` | Mixing rule name |
 | `enthalpy` | object | — | Required for PH flash: `{"value": number, "unit": "J/mol"}` |
 | `entropy` | object | — | Required for PS flash: `{"value": number, "unit": "J/molK"}` |
-| `volume` | object | — | Required for TV flash: `{"value": number, "unit": "m3/mol"}` |
+| `volume` | object | — | Required for TV flash: `{"value": number, "unit": "m3/mol"}`. The real volume: mass divided by the density in the reply |
 
 #### Supported Equations of State
 
@@ -122,11 +122,14 @@ if (envelope.isSuccess()) {
 | `PH` | Pressure-Enthalpy flash | `enthalpy` |
 | `PS` | Pressure-Entropy flash | `entropy` |
 | `TV` | Temperature-Volume flash | `volume` |
-| `dewPointT` | Dew point temperature at given pressure | — |
+| `dewPointT` | Dew point temperature at given pressure. The warmer one when there are two; an error when there is none. With water in the fluid: the water dew point | — |
 | `dewPointP` | Dew point pressure at given temperature | — |
-| `bubblePointT` | Bubble point temperature at given pressure | — |
+| `bubblePointT` | Bubble point temperature at given pressure; an error when there is none | — |
 | `bubblePointP` | Bubble point pressure at given temperature | — |
 | `hydrateTP` | Hydrate equilibrium temperature at given pressure | — |
+
+A PH or PS flash is only reported as passed when the enthalpy or entropy of the result is equal to the target, within
+1 J/mol or 0.003 J/molK plus 0.0001 % of the target. If not, the reply is a `FLASH_ERROR` with both values.
 
 #### Temperature Unit Conversion
 
@@ -165,6 +168,7 @@ fields used by existing clients:
     "model": "SRK",
     "flashType": "TP",
     "numberOfPhases": 1,
+    "multiPhaseCheck": true,
     "phases": ["gas"]
   },
   "fluid": {
@@ -275,7 +279,8 @@ The Validator recognizes all equipment types supported by `JsonProcessBuilder`:
 | `Valve` / `ThrottlingValve` | Throttling valve (isenthalpic) |
 | `Pump` | Liquid pump |
 | `DistillationColumn` / `Column` | Distillation column |
-| `AdiabaticPipe` / `Pipe` / `Pipeline` / `PipeBeggsAndBrills` | Pipe flow |
+| `AdiabaticPipe` / `Pipe` / `Pipeline` | Pipe flow, one phase only |
+| `PipeBeggsAndBrills` | Pipe flow with gas and liquid, or one phase |
 | `Recycle` | Recycle loop |
 | `Adjuster` / `SetPoint` / `GORfitter` | Process adjusters |
 | `StreamSaturatorUtil` / `Saturator` | Stream saturation utility |
@@ -526,9 +531,10 @@ DiagnosticIssue issue = DiagnosticIssue.error(
 ### ExampleCatalog
 
 Provides ready-to-use JSON examples that LLMs use to learn input formats. In addition to
-the base `flash`, `process`, `validation`, and `safety` categories, the `tool` category maps every
-advertised MCP tool name to a canonical or contract-level example through
-`getToolExample(String toolName)`.
+the base `flash`, `process`, `validation`, and `safety` categories, the `tool` category has one runnable
+call for every MCP tool, with the tool name, its arguments and an optional note. The calls are in
+`src/main/resources/neqsim/mcp/tool-examples.json`. Methods such as `flashTPSimpleGas()` return the
+input of a runner, while `getExample("flash", "tp-simple-gas")` returns the arguments of the MCP tool.
 
 **Usage:**
 
@@ -556,8 +562,8 @@ String schema = SchemaCatalog.getSchema("run_flash", "input");
 String catalogJson = SchemaCatalog.getCatalogJson();
 ```
 
-Schema names use snake_case tool identifiers, while response envelopes use the camelCase MCP method
-names such as `runFlash`. `SchemaCatalog.getSchema(toolName, schemaType)` accepts only `input` and
+The catalog lists snake_case tool names, while response envelopes use the camelCase MCP method
+names such as `runFlash`. Both catalogs accept both forms. `SchemaCatalog.getSchema(toolName, schemaType)` accepts only `input` and
 `output`; invalid schema types return `null` so server resources can report schema-not-found instead
 of silently returning an output schema.
 
@@ -590,10 +596,12 @@ and automation metadata:
 
 ```bash
 # Linux/macOS
-./mvnw test -Dtest="neqsim.mcp.**"
+./mvnw -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true
+./mvnw -f neqsim-mcp-server/pom.xml test -Dtest="neqsim.mcp.**" -Dsurefire.failIfNoSpecifiedTests=true
 
 # Windows
-.\mvnw.cmd test -Dtest="neqsim.mcp.**"
+.\mvnw.cmd -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true
+.\mvnw.cmd -f neqsim-mcp-server/pom.xml test -Dtest="neqsim.mcp.**" -Dsurefire.failIfNoSpecifiedTests=true
 ```
 
 ---

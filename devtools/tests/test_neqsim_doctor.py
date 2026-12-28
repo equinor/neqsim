@@ -68,9 +68,34 @@ def test_java_startup_timeout_is_retried_once(monkeypatch, recovered):
     assert installed["passed"] is recovered
     if recovered:
         assert any(
-            result["name"] == "Java version >= 8" and result["passed"]
+            result["name"] == "Java version >= 17" and result["passed"]
             for result in doctor._results
         )
+
+
+def test_java_8_runtime_fails_supported_version_gate(monkeypatch):
+    """Java 8 is no longer sufficient for NeqSim core."""
+    monkeypatch.setattr(doctor, "_results", [])
+    monkeypatch.setattr(doctor.shutil, "which", lambda name: "/jdk/bin/java")
+    monkeypatch.setattr(doctor, "_java_home_is_valid", lambda: (False, ""))
+    monkeypatch.setattr(doctor, "_java_missing_hint", lambda: "Check the JVM")
+    monkeypatch.setattr(doctor, "_discovered_java_hint", lambda: None)
+    monkeypatch.setattr(java_locator, "find_jdk_installs", lambda min_major=21: [])
+    monkeypatch.delenv("JAVA_HOME", raising=False)
+    monkeypatch.setattr(
+        doctor.subprocess,
+        "run",
+        lambda command, **kwargs: subprocess.CompletedProcess(
+            command, 0, "", 'openjdk version "1.8.0_392"'
+        ),
+    )
+
+    doctor.check_java()
+
+    result = next(
+        result for result in doctor._results if result["name"] == "Java version >= 17"
+    )
+    assert not result["passed"]
 
 
 def test_java_nonzero_exit_is_a_health_failure(monkeypatch):
@@ -289,7 +314,6 @@ def test_saved_settings_report_the_expanded_settings_file_path(monkeypatch, tmp_
     monkeypatch.delenv("NEQSIM_TASK_ROOT", raising=False)
     monkeypatch.delenv("NEQSIM_REPORT_TEMPLATE", raising=False)
     monkeypatch.delenv("NEQSIM_DOCUMENT_ROOT", raising=False)
-    monkeypatch.delenv("NEQSIM_AGENTIC_AI_ROOT", raising=False)
 
     doctor.check_task_root()
     doctor.check_report_template()
@@ -338,6 +362,125 @@ def test_cli_from_a_different_interpreter_is_flagged(monkeypatch, tmp_path):
     doctor.check_cli_on_path()
 
     assert any(r["name"] == "'neqsim' interpreter" for r in doctor._results)
+
+
+def test_fix_cli_uses_configured_interpreter_in_powershell(monkeypatch, capsys):
+    selected = os.path.abspath("/configured/Sam's Python/python")
+    monkeypatch.setenv("NEQSIM_PYTHON", selected)
+    monkeypatch.setattr(doctor.sys, "platform", "win32")
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        return subprocess.CompletedProcess(
+            command,
+            0,
+            '{"python": "C:\\\\Python\\\\Sam\'s python.exe", '
+            '"cli": "C:\\\\site\\\\neqsim_cli.py"}',
+            "",
+        )
+
+    monkeypatch.setattr(doctor.subprocess, "run", run)
+    assert doctor.main(["--fix-cli"]) == 0
+    assert calls[0][0] == selected
+    output = capsys.readouterr().out
+    assert "function global:neqsim { & 'C:\\Python\\Sam''s python.exe'" in output
+    assert "alias" in output and "PATH" in output
+
+
+def test_fix_cli_fails_when_configured_python_cannot_load_cli(monkeypatch, capsys):
+    selected = os.path.abspath("/configured/python")
+    monkeypatch.setenv("NEQSIM_PYTHON", selected)
+    monkeypatch.setattr(
+        doctor.subprocess,
+        "run",
+        lambda command, **kwargs: subprocess.CompletedProcess(
+            command, 0, '{"python": "/configured/python", "cli": null}', ""
+        ),
+    )
+    assert doctor.main(["--fix-cli"]) == 1
+    assert "not installed" in capsys.readouterr().out
+
+
+def test_fix_cli_fails_without_falling_back_if_configured_python_is_missing(
+    monkeypatch, tmp_path, capsys
+):
+    monkeypatch.setenv("NEQSIM_PYTHON", str(tmp_path / "missing-python"))
+    assert doctor.main(["--fix-cli"]) == 1
+    assert "Cannot check the selected Python" in capsys.readouterr().out
+
+
+@pytest.mark.skipif(os.name == "nt", reason="requires a POSIX shell")
+@pytest.mark.parametrize("existing_alias", [False, True])
+def test_fix_cli_printed_posix_function_runs_selected_python(
+    monkeypatch, tmp_path, capsys, existing_alias
+):
+    import sys
+
+    monkeypatch.delenv("NEQSIM_PYTHON", raising=False)
+    monkeypatch.setattr(doctor.sys, "platform", "linux")
+    (tmp_path / "neqsim_cli.py").write_text(
+        "import sys; print(sys.executable); print(repr(sys.argv[1:]))\n"
+    )
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    assert doctor.main(["--fix-cli"]) == 0
+    output = capsys.readouterr().out
+    unalias = next(line for line in output.splitlines() if line.startswith("unalias "))
+    function = next(line for line in output.splitlines() if line.startswith("neqsim()"))
+    setup = "alias neqsim='echo OLD'\n" if existing_alias else ""
+    result = subprocess.run(
+        [
+            "/bin/sh",
+            "-c",
+            setup + unalias + "\n" + function + "\nneqsim 'argument with spaces'",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=tmp_path,
+    )
+    assert result.stdout.splitlines() == [sys.executable, "['argument with spaces']"]
+
+
+def test_doctor_help_lists_available_options(capsys):
+    with pytest.raises(SystemExit) as exc:
+        doctor.main(["--help"])
+    assert exc.value.code == 0
+    output = capsys.readouterr().out
+    assert output.startswith("usage: neqsim doctor ")
+    for option in (
+        "--verbose",
+        "--update",
+        "--update-neqsim",
+        "--fix-cli",
+        "--plugin-root",
+        "--skip-jar",
+        "--fix",
+        "--repair-python",
+        "--repair-base",
+        "--host",
+        "--mcp-config",
+    ):
+        assert option in output
+    assert "without applying fixes" in " ".join(output.split())
+
+
+@pytest.mark.parametrize("argument", ["--not-an-option", "--update-neq", "invalid"])
+def test_doctor_cli_rejects_invalid_arguments(tmp_path, argument):
+    import sys
+
+    env = {**os.environ, "PYTHONPATH": os.path.dirname(doctor.__file__)}
+    result = subprocess.run(
+        [sys.executable, "-m", "neqsim_cli", "doctor", argument],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 2
+    assert "unrecognized arguments" in result.stderr
+    assert "NeqSim Doctor - Environment Diagnostic" not in result.stdout
 
 
 def test_verbose_doctor_reports_settings_and_allowlisted_environment(
@@ -666,4 +809,135 @@ def test_runtime_lib_jar_is_checked_for_currency(monkeypatch, tmp_path):
     stale = next(r for r in doctor._results if r["name"] == "NeqSim JAR up to date")
     assert not stale["passed"]
     assert "neqsim-3.18.0.jar is older than NeqSim 3.30.0" in stale["message"]
-    assert "-m pip install -U neqsim" in stale["fix_hint"]
+    assert "-m neqsim_cli doctor --update-neqsim" in stale["fix_hint"]
+
+
+def test_update_neqsim_uses_current_interpreter_and_verifies_jar(monkeypatch, capsys):
+    """The explicit update targets the caller, not whichever CLI is on PATH."""
+    commands = []
+    monkeypatch.setattr(doctor.sys, "executable", "/selected/python")
+    monkeypatch.delenv("NEQSIM_JAR", raising=False)
+    monkeypatch.setattr(
+        doctor, "_latest_known_neqsim_version", lambda: ("3.32.0", "cache")
+    )
+
+    def run(command, **kwargs):
+        commands.append(command)
+        if "-c" in command:
+            return subprocess.CompletedProcess(
+                command, 0, '["/site/neqsim/lib/neqsim-3.32.0.jar"]', ""
+            )
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(doctor.subprocess, "run", run)
+
+    assert doctor.main(["--update-neqsim"]) == 0
+    assert commands[0] == [
+        "/selected/python",
+        "-m",
+        "pip",
+        "install",
+        "--upgrade",
+        "neqsim",
+    ]
+    assert commands[1][:2] == ["/selected/python", "-c"]
+    assert "Verified packaged NeqSim JAR" in capsys.readouterr().out
+
+
+def test_update_neqsim_probes_package_in_fresh_interpreter(
+    monkeypatch, tmp_path, capsys
+):
+    package = tmp_path / "neqsim"
+    (package / "lib").mkdir(parents=True)
+    (package / "__init__.py").write_text("raise RuntimeError('must not import')\n")
+    dist = tmp_path / "neqsim-3.32.0.dist-info"
+    dist.mkdir()
+    (dist / "METADATA").write_text("Name: neqsim\nVersion: 3.32.0\n")
+    jar = package / "lib" / "neqsim-3.32.0.jar"
+    jar.touch()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    monkeypatch.delenv("NEQSIM_JAR", raising=False)
+    monkeypatch.setattr(
+        doctor, "_latest_known_neqsim_version", lambda: ("3.32.0", "cache")
+    )
+    real_run = subprocess.run
+
+    def run(command, **kwargs):
+        if "-m" in command:
+            return subprocess.CompletedProcess(command, 0)
+        return real_run(command, **kwargs)
+
+    monkeypatch.setattr(doctor.subprocess, "run", run)
+    assert doctor.main(["--update-neqsim"]) == 0
+    assert jar.name in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("probe_output", "latest", "message"),
+    [
+        ("[]", ("3.32.0", "cache"), "Expected one packaged"),
+        (
+            '["/site/neqsim/lib/neqsim-3.30.0.jar"]',
+            ("3.32.0", "cache"),
+            "remains older",
+        ),
+        (
+            '["/site/neqsim/lib/neqsim-3.30.0.jar", '
+            '"/site/neqsim/lib/neqsim-3.32.0.jar"]',
+            ("3.32.0", "cache"),
+            "Expected one packaged",
+        ),
+        ("not JSON", None, "Could not verify"),
+    ],
+)
+def test_update_neqsim_rejects_unverified_install(
+    monkeypatch, capsys, probe_output, latest, message
+):
+    monkeypatch.setattr(doctor, "_latest_known_neqsim_version", lambda: latest)
+
+    def run(command, **kwargs):
+        return subprocess.CompletedProcess(
+            command, 0, probe_output if "-c" in command else ""
+        )
+
+    monkeypatch.setattr(doctor.subprocess, "run", run)
+    assert doctor.main(["--update-neqsim"]) == 1
+    assert message in capsys.readouterr().out
+
+
+def test_update_neqsim_reports_pip_failure_without_probing(monkeypatch, capsys):
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 7)
+
+    monkeypatch.setattr(doctor.subprocess, "run", run)
+    assert doctor.main(["--update-neqsim"]) == 1
+    assert len(calls) == 1
+    assert "pip exit 7" in capsys.readouterr().out
+
+
+def test_update_neqsim_warns_about_jar_override(monkeypatch, capsys):
+    monkeypatch.setenv("NEQSIM_JAR", "/external/neqsim.jar")
+    monkeypatch.setattr(doctor, "_latest_known_neqsim_version", lambda: None)
+
+    def run(command, **kwargs):
+        return subprocess.CompletedProcess(
+            command,
+            0,
+            '["/site/neqsim/lib/neqsim-3.32.0.jar"]' if "-c" in command else "",
+        )
+
+    monkeypatch.setattr(doctor.subprocess, "run", run)
+    assert doctor.main(["--update-neqsim"]) == 0
+    output = capsys.readouterr().out
+    assert "will not update or replace that override" in output
+    assert "currency could not be verified" in output
+
+
+def test_update_neqsim_cannot_be_combined_with_python_repair():
+    with pytest.raises(SystemExit) as exc:
+        doctor.main(["--update-neqsim", "--repair-python"])
+    assert exc.value.code == 2

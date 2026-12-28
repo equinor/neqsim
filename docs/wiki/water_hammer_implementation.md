@@ -9,7 +9,9 @@ The single-line acoustic kernel integrates the two acoustic characteristics over
 cells, using their shared linear Riemann traces as fluxes. An outer `runTransient(dt, id)` call is split into equal internal intervals no
 larger than `courantNumber * dx / a`; the entire requested duration is advanced. Courant number
 must be finite and in `(0, 1]`. First-order characteristic transport introduces numerical diffusion and requires
-mesh/time refinement; they no longer make waves propagate one full grid cell per call.
+mesh/time refinement; they no longer make waves propagate one full grid cell per call. Refine with more nodes
+and keep the step at `getMaxStableTimeStep()`: a smaller time step alone smears the wave front more, see
+[Courant condition](#courant-condition).
 
 Geometry, grid, roughness, material modulus and wave-speed overrides are static configuration.
 Changing any of these after initialization requires an explicit `run()` before advancing again;
@@ -168,6 +170,20 @@ the same runner when `mode`, `analysis`, or `studyType` is set to `waterHammer`,
     ]
 }
 ```
+
+**Event schedule and simulation time.** Every event needs `duration_s`, zero or positive;
+0 is an instantaneous event. A missing or negative duration is refused, and an unknown
+field in an event gives a warning. `startOpening` defaults to the end opening of the
+previous event. Without `simulationTime_s` the study runs to the end of the last event plus
+at least three wave round trips. If a given `simulationTime_s` ends less than one round trip
+after the last event, the highest pressure may not have been reached:
+`validation.valveEventsCovered` is then false, there is a warning, and the quality gate is
+`warning`. `closureRegime` compares the fastest closing event with the round trip time.
+
+**Boiling.** `validation.vaporPressureCheck` compares the lowest pressure with the bubble
+point at the line temperature, for pure water and for liquids without water. `FAIL` gives
+the first time and the position. Column separation is not modelled, so a pressure peak from
+the closing vapour pocket is not in the result. Mixtures with water are `NOT_EVALUATED`.
 
 For documentation-led studies, `stidRoute.segments` can replace the single `pipe`
 object. The facade aggregates a serial route into an equivalent line and adds
@@ -453,7 +469,7 @@ The wave speed includes pipe elasticity using the **Korteweg-Joukowsky formula**
 $$c = \frac{c_{fluid}}{\sqrt{1 + \frac{K \cdot D}{E \cdot e}}}$$
 
 Where:
-- $c_{fluid}$ = speed of sound in fluid (from NeqSim thermodynamics)
+- $c_{fluid}$ = speed of sound in fluid (IAPWS-IF97 for liquid water, else the equation of state)
 - K = fluid bulk modulus = ρc²
 - D = pipe diameter
 - E = pipe elastic modulus (default: 200 GPa for steel)
@@ -465,6 +481,12 @@ pipe.setPipeElasticModulus(200e9);  // Steel
 pipe.setWallThickness(0.01);        // 10 mm
 double waveSpeed = pipe.getWaveSpeed();  // After run()
 ```
+
+For liquid with at least 99 mol% water, the sound speed comes from IAPWS-IF97, whatever equation of
+state the stream has. SRK gives 3559 m/s for water at 19 °C and 46 bara, and the right value is 1487 m/s.
+Other liquids use the equation of state. For propane to n-decane at 19 and 60 °C, SRK gives 4 to 22 % too
+low sound speed (compared with CoolProp 8.0.0), so the surge is too low as well. Set the wave speed for them.
+The density is that of the stream. `getSoundSpeedSource()` tells which source is used.
 
 ### Joukowsky Pressure Surge
 
@@ -516,12 +538,29 @@ $$\Delta t \leq \frac{\Delta x}{c}$$
 Where Δx = length / (numberOfNodes - 1).
 
 ```java
-// Get maximum stable time step
-double maxDt = pipe.getMaxStableTimeStep();
-
-// Use smaller time step for safety
-double dt = maxDt * 0.5;
+// Use the largest stable time step
+double dt = pipe.getMaxStableTimeStep();
 ```
+
+A smaller time step is not safer. The method is first order: at the largest stable step a wave moves one cell per
+step and the front stays sharp, and with shorter steps the front is smeared over several cells. The highest
+pressure can still be right, but the pressure difference between two bends, and the force on the supports, is too
+low. For better resolution, use more nodes and keep the largest stable step. A longer step than the largest stable
+one is split into equal parts, so use a whole multiple.
+
+Water at 20 °C and 2 m/s, 1,000 m × 0.3 m, 201 nodes, force on a leg of 50 m between two bends:
+
+| Courant number (time step / largest stable step) | Highest pressure | Force, valve closes in 0.02 s | Force, valve closes in 0.2 s |
+|---|---|---|---|
+| 1.0 | 45.4 bara | 181 kN | 50 kN |
+| 0.8 | 45.4 bara | 131 kN | 45 kN |
+| 0.5 | 45.4 bara | 95 kN | 42 kN |
+| 0.1 | 45.4 bara | 74 kN | 39 kN |
+
+`getAverageCourantNumber()` gives the Courant number of the steps taken since `run()`. When it is below 0.85 after
+ten steps, `isWaveFrontSmeared()` is true and one warning is logged. `WaterHammerStudy` and MCP `runWaterHammer` report
+it as `validation.averageCourantNumber` and add a warning. They use a Courant number of 0.9 unless `courantNumber` is
+given; set it to 1.0 for the sharpest front.
 
 ### Wave Round-Trip Time
 
@@ -577,6 +616,52 @@ List<Double> timeHistory = pipe.getTimeHistory();
 double currentTime = pipe.getCurrentTime();
 ```
 
+### Force on Pipe Supports
+
+`TransientForceCalculator` gives the force along a straight leg between two bends, from the pressures (Pa) and
+velocities at its ends:
+
+$$F(t) = \left[(p_2-p_1)A + \rho A (v_2^2-v_1^2)\right]_t - \left[(p_2-p_1)A + \rho A (v_2^2-v_1^2)\right]_{t=0}$$
+
+Index 1 is the upstream bend and 2 the downstream bend. A positive force pulls the pipe in the flow direction. The
+value at the start is taken out because wall friction and fluid weight balance it in steady flow. The inertia of the
+fluid is the same force seen from the other side, so it is not added. The bend angle does not change the force along
+the leg; `bendForce(pressure, velocity)` gives the force on one bend.
+
+```java
+// After pipe.run(): straight leg from 500 m to 550 m from the inlet
+TransientForceCalculator leg = TransientForceCalculator.fromWaterHammerPipe(pipe, 500.0, 550.0);
+int inlet = leg.getInletNode();
+int outlet = leg.getOutletNode();
+double dt = pipe.getMaxStableTimeStep();
+int steps = (int) Math.ceil(1.0 / dt);
+double closingTime = 0.2;
+double[] time = new double[steps + 1];
+double[] p1 = new double[steps + 1];
+double[] p2 = new double[steps + 1];
+double[] v1 = new double[steps + 1];
+double[] v2 = new double[steps + 1];
+for (int i = 0; i <= steps; i++) {
+    if (i > 0) {
+        time[i] = i * dt;
+        pipe.setValveOpening(Math.max(0.0, 1.0 - time[i] / closingTime));
+        pipe.runTransient(dt, UUID.randomUUID());
+    }
+    p1[i] = pipe.getPressureProfile()[inlet];
+    p2[i] = pipe.getPressureProfile()[outlet];
+    v1[i] = pipe.getVelocityProfile()[inlet];
+    v2[i] = pipe.getVelocityProfile()[outlet];
+}
+leg.computeForceHistory(time, p1, p2, v1, v2);
+double peakForce = leg.getPeakUnbalancedForce("kN");
+```
+
+For an instantaneous closure the force on any leg longer than the wave front is $\rho c \Delta v A$. The history must
+start in steady flow. Friction is held at its steady value, so the error is up to the steady friction loss over the
+leg times the flow area. For a support with a known natural period, set `setSupportNaturalPeriod` and `setRiseTime`,
+and read `getDesignForce("kN")`. This is a screening value and not a pipe stress analysis. NeqSim 3.32.0 and older add
+the inertia to the pressure difference, and give about twice this force for a bend angle of 0°.
+
 ## Example: Emergency Shutdown
 
 ```java
@@ -605,7 +690,7 @@ double velocity = pipeline.getVelocityProfile()[0];
 
 // Simulate ESD - valve closes in 5 seconds
 UUID id = UUID.randomUUID();
-double dt = 0.01;  // 10 ms time step
+double dt = pipeline.getMaxStableTimeStep();
 double closureTime = 5.0;
 
 for (double t = 0; t < 30; t += dt) {
@@ -722,6 +807,8 @@ WaterHammerPipe(String name, StreamInterface inStream)
 | `runTransient(double dt, UUID id)` | Run one time step |
 | `getMaxStableTimeStep()` | Get Courant-limited time step |
 | `getCourantNumber()` | Current Courant number |
+| `getAverageCourantNumber()` | Average Courant number of the steps taken since `run()` |
+| `isWaveFrontSmeared()` | True when the steps are so short that forces come out too low |
 | `setCourantNumber(double cn)` | Set Courant number (default: 1.0) |
 | `reset()` | Reset to initial state |
 | `resetEnvelopes()` | Reset min/max tracking |
@@ -829,6 +916,7 @@ or invents reverse/four-quadrant curves. Positive-speed zero-flow shutoff is a
 mathematical endpoint only when explicitly included in the reference data.
 Initialization requires consistency between feed pressure/flow, suction pressure,
 initial actual speed and fitted head (absolute head mismatch at most 1e-8 m).
+`WaterHammerStudy` and `runWaterHammer` find that pressure themselves, see below.
 Configure both `setPumpBoundary(...)` and upstream `PUMP`, then call `run()`;
 changes to the boundary require explicit reinitialization.
 
@@ -851,6 +939,45 @@ Use an explicit empty `eventSchedule` for a pump-only study; existing valve
 schedules and physical `valveBoundary` remain separate. The result echoes all
 pump inputs and adds aligned `actualPumpSpeed_rpm`, `inletFlow_m3_s`,
 `inletPressure_bara` and cumulative `pumpHydraulicWork_J` arrays to `timeSeries`.
+
+**Start pressure.** Leave out `pressure_bara`. The study then starts at the suction
+pressure plus the pump head at `flowRate`, and reports it as `usedPressure_bara` in
+`inputSummary.pumpStart`. A given pressure may differ from the pump curve by 0.5 % of
+the pump head. The pressure of the curve is then used, with a warning that has both
+numbers. A larger difference is an error with both numbers. This is a full input for a
+pump that slows down from 2,900 to 2,700 rpm in three seconds:
+
+```json
+{
+  "model": "SRK",
+  "temperature_C": 20,
+  "components": {"water": 1.0},
+  "flowRate": {"value": 250000, "unit": "kg/hr"},
+  "pipe": {"length_m": 2000, "diameter_m": 0.3, "wallThickness_m": 0.008, "numberOfNodes": 200},
+  "waveSpeed_m_s": 1200,
+  "upstreamBoundary": "PUMP",
+  "downstreamBoundary": "RESERVOIR",
+  "eventSchedule": [],
+  "simulationTime_s": 20,
+  "pumpBoundary": {
+    "referenceSpeed_rpm": 2900,
+    "flow_m3_hr": [0, 100, 200, 300, 400],
+    "head": [120, 117.5, 110, 97.5, 80],
+    "efficiency_percent": [40, 60, 72, 78, 75],
+    "headUnit": "meter",
+    "minimumSpeed_rpm": 500,
+    "maximumSpeed_rpm": 3000,
+    "time_s": [0, 1, 4],
+    "actualSpeed_rpm": [2900, 2900, 2700],
+    "suctionPressure_bara": 2.0,
+    "provenance": "invented"
+  }
+}
+```
+
+It starts at 12.326 bara. After 20 s the flow is 0.0370 m³/s and the pressure after the
+pump is 11.83 bara.
+
 An unsupported transition returns study status `error`; it is not a successful
 completed trip. A successful bounded study retains Safety Shutdown qualification
 `NOT_EVALUATED`.
@@ -997,8 +1124,8 @@ curves and structural loads are distinct physical-model increments. Inlet liquid
 checking does not detect transient phase-boundary crossing. Check actual fluid
 phase limits separately; never add a pressure floor. Full pump-trip/slam,
 separator/compression Safety Shutdown, SIL/SRS/proof-test and piping/support
-approval remain **NOT_EVALUATED**. NRC-4707 acceptance and compatibility review
-remain separate from executed tests and draft delivery.
+approval remain **NOT_EVALUATED**. NRC-4707 acceptance is separate from the
+executed tests; compatibility and independent engineering review remain required.
 
 The retained sharp inlet-isolation example is deliberately **not mesh-qualified
 for slam**: first impact loss grows from 0.00945 J on 26 faces to 0.15431 J on 801 faces,

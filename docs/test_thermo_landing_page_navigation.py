@@ -13,6 +13,7 @@ REQUIRED_GUIDES = {
     "fluid_classification.md",
     "reading_fluid_properties.md",
     "henry_law_reference.md",
+    "hydrogen_methane_brine_qualification.md",
     "empirical_solid_fugacity.md",
     "ElectrolyteBornDerivatives.md",
 }

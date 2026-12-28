@@ -32,7 +32,7 @@ standard volume, stock-tank liquid volume, or actual volume at process condition
 | `ThrottlingValve` | `neqsim.process.equipment.valve` | Pressure reduction and valve/choke calculations |
 | `ESPPump` | `neqsim.process.equipment.pump` | Electrical submersible pump equipment |
 
-Each Java block is a complete Java 8 program. Save it using its public class name and run with
+Each Java block is a complete Java 17 program. Save it using its public class name and run with
 NeqSim and its dependencies on the classpath. Enable assertions with `java -ea` to verify the
 stated results. `ControllersAndWellsDocumentationTest` compiles and runs these exact blocks.
 
@@ -46,6 +46,33 @@ The formerly documented `SimpleWell`, `GasLiftWell`, `ESPWell`, and `ChokeValve`
 exist. Choose the equipment above or an explicit well-network model instead.
 
 ## IPR Curves
+
+### Gas radial Darcy production index
+
+`WellFlow.setDarcyLawParameters(k, h, mu, re, rw, skin)` estimates a **gas**
+pressure-squared production index in MSm3/day/bar² from permeability (mD),
+net thickness (m), representative viscosity (cP), drainage and wellbore radii
+(m), and dimensionless skin. The inlet must contain a single gas phase; the
+method evaluates temperature and Z on a private copy without changing the inlet.
+The overload with two additional arguments takes the representative temperature
+in kelvin and dimensionless Z explicitly.
+
+Integrating steady radial Darcy flow at constant viscosity, Z and temperature,
+and converting to NeqSim's ideal standard-volume basis (288.15 K and 1.01325 bara),
+gives:
+
+$
+J=7.61814\\times10^{-6}\\frac{k h}{\\mu Z T[\\ln(r_e/r_w)+s]},
+\\qquad q_{sc}=J(p_r^2-p_{wf}^2).
+$
+
+For 10 mD, 20 m, 0.02 cP, 500 m drainage radius, 0.1 m well radius,
+zero skin, 363.15 K and Z = 0.9, J is approximately 2.737e-5
+MSm3/day/bar². A gas rate of 1 MSm3/day at 250 bara then gives a flowing
+bottom-hole pressure of approximately 161.1 bara. This is a constant-property
+gas screening model; for large variations in gas properties use a pseudopressure
+or calibrated inflow model. It is not the linear liquid productivity index.
+Invalid inputs are rejected rather than assigning a non-finite index.
 
 ### Layered-well copying and saved definitions
 
@@ -89,7 +116,7 @@ conditions**: $J_m=\rho_{ref}J_v/86400$. Do not use the gas-standard `MSm3/day`
 conversion for a liquid volume. No density is assumed or fitted by this API. A
 constant coefficient assumes approximately constant viscosity/density and formation
 properties over its calibrated pressure/temperature range; phase screening alone does
-not establish that range. `InflowPerformance` remains the separate stock-tank-liquid
+not establish that range. `InflowPerformance` remains the separate
 **production** IPR owner; its nonnegative production drawdown cannot be reused as
 injection acceptance by reversing or silently rescaling its coefficients.
 The field-development `InjectionWellModel` also remains a separate rate-specified
@@ -334,6 +361,25 @@ Its rate basis and applicability must match the well test used to fit the curve.
 [Integrated Production Modelling](../../fielddevelopment/INTEGRATED_PRODUCTION_MODELLING.md)
 for the available inflow models and calibration workflows.
 
+For gas wells, `InflowPerformance.backPressure(C, n, reservoirPressure)` uses
+the Rawlins–Schellhardt (Fetkovich) law $q=C(P_r^2-P_{wf}^2)^n$ with pressures
+in bara. The rate basis comes from $C$, for example gas Sm3/day per
+$\mathrm{bar}^{2n}$. `fitBackPressure(reservoirPressure, bottomHolePressures, rates)`
+fits both parameters by unweighted least squares in log space. Use positive
+stabilized rates at two or more distinct flowing pressures below the same
+reservoir pressure. Inspect `getBackPressureCoefficient()` and
+`getBackPressureExponent()` rather than `getProductivityIndex()` (undefined
+for this model). The exponent is typically 0.5–1; check the fitted value
+before extrapolating to absolute open flow. Use `copy()` to calibrate
+reservoir pressure independently without refitting the coefficients.
+
+`FlowlineWellGroup` expects **total liquid** Sm3/day. For fixed positive
+standard gas/oil ratio and water cut $0\le f_w<1$, convert the gas coefficient
+to $C_{\mathrm{liq}}=C_{\mathrm{gas}}/[\mathrm{GOR}(1-f_w)]$ and keep $n$
+unchanged. This conversion does not apply to a dry gas well with no liquid
+basis. `LoopedPipeNetwork.addWellIPRFetkovich` instead uses kg/s and Pa;
+do not reuse a coefficient across unit systems without conversion.
+
 When a pressure-to-rate liquid `WellFlow` is bound to `FieldWellNetworkCoupler`, also call
 `setProducedMassPerStockTankVolume(kgPerSm3)`. The factor converts the IPR's stock-tank
 liquid rate to the complete produced-stream mass rate required by the hydraulic node. Obtain
@@ -362,6 +408,9 @@ select the matching `setVLPSolverMode` as described in the well guide. Check the
 convergence flag and the physical pressure residual before accepting an integrated solution.
 Its pressure, temperature, production-time and tubing length, diameter and roughness inputs
 use the unit utilities; unsupported unit names are rejected. Pressure-drop units are converted as differences, without a gauge offset.
+
+`findOperatingPoint` in the reservoir-package `TubingPerformance` finds the rate where any `WellFlow` inflow model meets
+the tubing. See the [example in the well guide](../../simulation/well_simulation_guide.md#operating-point-from-wellflow-and-tubingperformance).
 
 In `neqsim.process.equipment.reservoir.TubingPerformance`, selecting `HASAN_KABIR_ENERGY`
 produces the same temperature profile as `RAMEY`. This calculation omits the Joule–Thomson

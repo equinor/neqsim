@@ -10,7 +10,7 @@ programs; fragments that need additional streams state those prerequisites expli
 
 ## Executable Reference Process
 
-This Java 8 example separates a rich gas, compresses the gas outlet, and cools the discharge. It
+This Java 17 example separates a rich gas, compresses the gas outlet, and cools the discharge. It
 checks separator mass closure, the pressure and temperature specifications, compressor power, and
 cooler duty. The example is a process-screening route, not vendor selection, mechanical design,
 relief design, an operability proof, or final facility design. Inspect the phase and equipment state
@@ -84,7 +84,7 @@ public class ProcessCookbookScreen {
 ```
 
 Run with assertions enabled (`-ea`). The repository documentation contract extracts this exact
-fence, compiles it with the Java 8 language target, and executes it.
+fence, compiles it with the Java 17 language target, and executes it.
 
 ## Table of Contents
 

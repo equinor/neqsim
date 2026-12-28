@@ -10,7 +10,6 @@ import neqsim.process.equipment.stream.Stream;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrEos;
-import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * Test for TwoFluidPipe condensation behavior.
@@ -281,106 +280,5 @@ public class TwoFluidPipeCondensationTest {
         + "Current increase: " + String.format("%.6f", holdupIncreaseTF * 100) + "%");
 
     logger.info("\n✓ All assertions passed!");
-  }
-
-  /**
-   * Debug test to trace thermodynamic updates.
-   */
-  @Test
-  public void testFlashAtPipelineConditions() {
-    logger.info("===== Flash at Pipeline Conditions =====");
-
-    SystemInterface fluid = createFeedFluid();
-
-    // Test flash at inlet conditions (45°C, 100 bara)
-    fluid.setTemperature(45.0, "C");
-    fluid.setPressure(100.0, "bara");
-
-    ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-    ops.TPflash();
-    fluid.initPhysicalProperties();
-
-    logger.info("\nAt INLET (45°C, 100 bara):");
-    logger.info("  Number of phases: " + fluid.getNumberOfPhases());
-
-    double totalMassWeighted = 0.0;
-    for (int p = 0; p < fluid.getNumberOfPhases(); p++) {
-      double beta = fluid.getBeta(p);
-      double molarMass = fluid.getPhase(p).getMolarMass();
-      totalMassWeighted += beta * molarMass;
-    }
-
-    double gasMassContrib = 0.0;
-    double liqMassContrib = 0.0;
-
-    for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
-      String phaseType = fluid.getPhase(i).getType().toString();
-      double phaseFrac = fluid.getBeta(i);
-      fluid.getPhase(i).getDensity("kg/m3");
-      double molarMass = fluid.getPhase(i).getMolarMass();
-      double massContrib = phaseFrac * molarMass;
-
-      logger.info("  Phase " + (i + 1) + ": type='" + phaseType + "', beta=" + phaseFrac + ", molarMass=" + molarMass
-          + " kg/mol, massContrib=" + massContrib);
-
-      if (phaseType.equals("gas")) {
-        gasMassContrib += massContrib;
-      } else {
-        liqMassContrib += massContrib;
-      }
-    }
-
-    logger.info("  totalMassWeighted: " + totalMassWeighted);
-    logger.info("  gasMassContrib: " + gasMassContrib);
-    logger.info("  liqMassContrib: " + liqMassContrib);
-    logger.info("  Gas mass fraction: " + (gasMassContrib / totalMassWeighted));
-    logger.info("  Liquid mass fraction: " + (liqMassContrib / totalMassWeighted));
-
-    // Test flash at outlet conditions (5°C, 80 bara)
-    SystemInterface fluid2 = createFeedFluid();
-    fluid2.setTemperature(5.0, "C");
-    fluid2.setPressure(80.0, "bara");
-
-    ThermodynamicOperations ops2 = new ThermodynamicOperations(fluid2);
-    ops2.TPflash();
-    fluid2.initPhysicalProperties();
-
-    logger.info("\nAt OUTLET (5°C, 80 bara):");
-    logger.info("  Number of phases: " + fluid2.getNumberOfPhases());
-
-    totalMassWeighted = 0.0;
-    for (int p = 0; p < fluid2.getNumberOfPhases(); p++) {
-      double beta = fluid2.getBeta(p);
-      double molarMass = fluid2.getPhase(p).getMolarMass();
-      totalMassWeighted += beta * molarMass;
-    }
-
-    gasMassContrib = 0.0;
-    liqMassContrib = 0.0;
-
-    for (int i = 0; i < fluid2.getNumberOfPhases(); i++) {
-      String phaseType = fluid2.getPhase(i).getType().toString();
-      double phaseFrac = fluid2.getBeta(i);
-      double molarMass = fluid2.getPhase(i).getMolarMass();
-      double massContrib = phaseFrac * molarMass;
-
-      logger.info("  Phase " + (i + 1) + ": type='" + phaseType + "', beta=" + phaseFrac + ", molarMass=" + molarMass
-          + " kg/mol, massContrib=" + massContrib);
-
-      if (phaseType.equals("gas")) {
-        gasMassContrib += massContrib;
-      } else {
-        liqMassContrib += massContrib;
-      }
-    }
-
-    logger.info("  totalMassWeighted: " + totalMassWeighted);
-    logger.info("  gasMassContrib: " + gasMassContrib);
-    logger.info("  liqMassContrib: " + liqMassContrib);
-    logger.info("  Gas mass fraction: " + (gasMassContrib / totalMassWeighted));
-    logger.info("  Liquid mass fraction: " + (liqMassContrib / totalMassWeighted));
-
-    // The liquid fraction should increase from inlet to outlet due to condensation
-    logger.info("\n=> Liquid mass fraction should be HIGHER at outlet due to condensation");
   }
 }

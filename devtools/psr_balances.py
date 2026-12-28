@@ -166,7 +166,11 @@ def unit_balance(unit, streams, case, comps, tol):
     rec["duty_kw"], rec["power_kw"] = q, w
     rec["implied_energy_kw"] = h_out - h_in
     category = unit["category"]
-    if category in ADIABATIC:
+    if category == "gas_turbine" and len(unit["inlet_streams"]) == 2:
+        rec["component_status"] = "NOTE"
+        rec["component_note"] = "Complete combustion changes species; check total mass and fuel demand."
+        expected = q + w if q is not None and w is not None else None
+    elif category in ADIABATIC:
         expected = 0.0
     elif category in DUTY_UNITS and q is not None:
         expected = q

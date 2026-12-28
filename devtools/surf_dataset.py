@@ -217,7 +217,7 @@ def build_dataset(
         "mesh_sensitivity": run_data.get("mesh"),
         "cooldown_checks": cooldown_check,
         "umbilical": {
-            "spec": spec["umbilical"],
+            "spec": spec.get("umbilical") or {},
             "results": run_data["umbilical"],
             "services": Q.service_register(spec),
         },
@@ -278,7 +278,11 @@ def compute_facts(ds):
         "n_data_gaps": len(ds["data_gaps"]),
         "n_assumptions": len(ds["assumptions"]),
         "n_handoffs": len(ds["handoffs"]),
-        "umbilical_length_km": ds["umbilical"]["spec"]["length_m"] / 1000.0,
+        "umbilical_length_km": (
+            ds["umbilical"]["spec"]["length_m"] / 1000.0
+            if ds["umbilical"]["spec"]
+            else None
+        ),
     }
     for cid in ds["concepts"]:
         crit = ds["criteria"][cid]

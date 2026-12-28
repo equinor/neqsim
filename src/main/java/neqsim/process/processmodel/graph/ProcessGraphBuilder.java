@@ -23,6 +23,7 @@ import neqsim.process.equipment.heatexchanger.HeatExchanger;
 import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchangerInterface;
 import neqsim.process.equipment.manifold.Manifold;
 import neqsim.process.equipment.mixer.MixerInterface;
+import neqsim.process.equipment.powergeneration.gasturbine.GasTurbineUnit;
 import neqsim.process.equipment.reactor.FurnaceBurner;
 import neqsim.process.equipment.splitter.SplitterInterface;
 import neqsim.process.equipment.stream.EnergyBus;
@@ -142,6 +143,10 @@ public final class ProcessGraphBuilder {
         if (outStream != null) {
           streamToProducer.put(outStream, unit);
         }
+      }
+
+      if (unit instanceof GasTurbineUnit && ((GasTurbineUnit) unit).hasExhaustStream()) {
+        streamToProducer.put(((GasTurbineUnit) unit).getExhaustStream(), unit);
       }
 
       // HeatExchangers produce two output streams
@@ -631,6 +636,11 @@ public final class ProcessGraphBuilder {
     // material streams. Signal edges keep calculation order correct and allow
     // diagram exporters to render dashed signal lines instead of solid piping.
     for (ProcessEquipmentInterface unit : units) {
+      if (unit instanceof GasTurbineUnit) {
+        for (ProcessEquipmentInterface load : ((GasTurbineUnit) unit).getDrivenCompressors()) {
+          addSignalEdgeIfAbsent(graph, load, unit, "shaft:" + load.getName() + "->" + unit.getName());
+        }
+      }
       if (unit instanceof Calculator) {
         Calculator calc = (Calculator) unit;
         ProcessNode calcNode = graph.getNode(calc);

@@ -298,7 +298,7 @@ public class ComponentNameResolverTest {
     assertFalse(fences.find(), "Component guide must not publish unverified Java fragments");
   }
 
-  /** Compiles the exact component guide fence for Java 8 and executes it with assertions enabled. */
+  /** Compiles the exact component guide fence for Java 17 and executes it with assertions enabled. */
   @Test
   public void componentPackageGuideCompilesAndRuns() throws Exception {
     Matcher fence = COMPONENT_GUIDE_JAVA.matcher(readComponentGuide());
@@ -342,7 +342,7 @@ public class ComponentNameResolverTest {
     assertNotNull(compiler, "Documentation examples require a JDK compiler");
     DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<JavaFileObject>();
     String classPath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
-    Iterable<String> options = java.util.Arrays.asList("-source", "8", "-target", "8", "-classpath", classPath, "-d",
+    Iterable<String> options = java.util.Arrays.asList("--release", "17", "-classpath", classPath, "-d",
         outputDirectory.toString());
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(diagnostics, null, StandardCharsets.UTF_8)) {
       Boolean successful = compiler

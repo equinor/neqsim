@@ -16,6 +16,7 @@ import org.apache.logging.log4j.Logger;
 import com.google.gson.GsonBuilder;
 import neqsim.process.design.AutoSizeable;
 import neqsim.process.electricaldesign.heatexchanger.HeatExchangerElectricalDesign;
+import neqsim.process.equipment.ExergyBalance;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.EnergyBus;
@@ -437,6 +438,16 @@ public class Heater extends TwoPortEquipment
     this.pressureOut = pressure;
   }
 
+  /**
+   * Checks whether the outlet temperature is an input. It is a result when it follows from a duty, a temperature change
+   * or a specified outlet stream.
+   *
+   * @return true if the outlet temperature is specified
+   */
+  public boolean isOutletTemperatureSpecified() {
+    return setTemperature && !isSetEnergyStream() && !"out stream".equals(getSpecification());
+  }
+
   /** {@inheritDoc} */
   @Override
   public boolean needRecalculation() {
@@ -491,6 +502,23 @@ public class Heater extends TwoPortEquipment
     acceptedSpecificationValid = true;
   }
 
+  /**
+   * Removes the duty of the last run with flow when no fluid is heated or cooled.
+   *
+   * <p>
+   * One field holds both a duty given by the user and a calculated duty. A given duty is an input for the next run with
+   * flow and must be kept. {@link #getDuty()} is zero in both cases for as long as the unit is not active.
+   * </p>
+   */
+  private void clearDutyWithoutFlow() {
+    if (!setEnergyInput) {
+      energyInput = 0.0;
+    }
+    if (!isSetEnergyStream() || getEnergyPort("heatDuty").getEnergyStream() instanceof EnergyBus) {
+      getEnergyPort("heatDuty").setDuty(0.0);
+    }
+  }
+
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
@@ -500,6 +528,7 @@ public class Heater extends TwoPortEquipment
 
     if (inStream.getFlowRate("kg/hr") < getMinimumFlow()) {
       isActive(false);
+      clearDutyWithoutFlow();
       getOutletStream().setThermoSystem(system);
       lastTemperature = inStream.getFluid().getTemperature();
       lastPressure = inStream.getFluid().getPressure();
@@ -590,32 +619,35 @@ public class Heater extends TwoPortEquipment
   }
 
   /**
-   * Getter for the field <code>energyInput</code>.
+   * Gets the given duty, or the calculated duty when no duty is given. A given duty is also returned while the unit has
+   * no flow. Use {@link #getDuty()} for the heat that is transferred.
    *
-   * @return a double
+   * @return duty in W, positive for heating
    */
   public double getEnergyInput() {
     return energyInput;
   }
 
   /**
-   * getDuty.
+   * Gets the heat transferred to the fluid.
    *
-   * @return a double
+   * @return duty in W, positive for heating and negative for cooling, or 0 when the unit is not active (flow below
+   * {@link #getMinimumFlow()}, or locked inactive)
    */
   public double getDuty() {
-    return energyInput;
+    return isActive() ? energyInput : 0.0;
   }
 
   /**
-   * getDuty.
+   * Gets the heat transferred to the fluid.
    *
-   * @param unit a {@link java.lang.String} object
-   * @return a double
+   * @param unit power unit, for example "W", "kW" or "MW"
+   * @return duty in the given unit, or 0 when the unit is not active
+   * @see #getDuty()
    */
   public double getDuty(String unit) {
     // Use PowerUnit for conversion
-    neqsim.util.unit.PowerUnit powerUnit = new neqsim.util.unit.PowerUnit(energyInput, "W");
+    neqsim.util.unit.PowerUnit powerUnit = new neqsim.util.unit.PowerUnit(getDuty(), "W");
     return powerUnit.getValue(unit);
   }
 
@@ -898,17 +930,79 @@ public class Heater extends TwoPortEquipment
     return entrop;
   }
 
-  /** {@inheritDoc} */
+  /**
+   * Calculates the exergy that is lost when the stream is heated or cooled.
+   *
+   * <p>
+   * The loss depends on the temperature of the heating or cooling medium. It is taken from
+   * {@link #getUtilitySpecification()} when a supply temperature is given there. Without it, a heater is electric, and
+   * a cooler gives its heat to the surroundings. A cooler that goes below the temperature of the surroundings needs a
+   * colder medium. It is then taken at the outlet temperature, which gives the lowest loss that is possible.
+   * </p>
+   *
+   * @param unit J, kJ, MJ, W, kW or MW
+   * @param surroundingTemperature temperature of the surroundings in K
+   * @return lost exergy, never negative; NaN when the given medium can not heat or cool the stream
+   */
   @Override
-  public double getExergyChange(String unit, double surroundingTemperature) {
-    UUID id = UUID.randomUUID();
-    inStream.run(id);
-    inStream.getFluid().init(3);
-    outStream.run(id);
-    outStream.getFluid().init(3);
+  public double getExergyDestruction(String unit, double surroundingTemperature) {
+    if (!usesExternalMedium()) {
+      return super.getExergyDestruction(unit, surroundingTemperature);
+    }
+    if (!ExergyBalance.hasFlow(inStream) || !ExergyBalance.hasFlow(outStream)) {
+      return ExergyBalance.convertEnergy(0.0, unit);
+    }
+    SystemInterface inletFluid = inStream.getFluid();
+    SystemInterface outletFluid = outStream.getFluid();
+    inletFluid.init(2);
+    outletFluid.init(2);
+    double heatToStream = outletFluid.getEnthalpy() - inletFluid.getEnthalpy();
+    double entropyChange = outletFluid.getEntropy() - inletFluid.getEntropy();
+    double mediumTemperature = getMediumTemperature(heatToStream, surroundingTemperature);
+    double destruction = ExergyBalance.getHeatTransferDestruction(heatToStream, entropyChange, mediumTemperature,
+        surroundingTemperature);
+    if (utilitySpecification.hasSupplyTemperature() && destruction < -1.0e-3 * Math.abs(heatToStream)) {
+      logger.warn("No exergy loss for {}: a medium at {} K can not heat or cool the stream from {} to {} K", getName(),
+          mediumTemperature, inletFluid.getTemperature(), outletFluid.getTemperature());
+      return Double.NaN;
+    }
+    return ExergyBalance.convertEnergy(Math.max(0.0, destruction), unit);
+  }
 
-    return outStream.getThermoSystem().getExergy(surroundingTemperature, unit)
-        - inStream.getThermoSystem().getExergy(surroundingTemperature, unit);
+  /**
+   * Tells if the heat comes from or goes to a medium that is not one of the streams of this unit. Exchangers with both
+   * sides as streams return false, because their entropy balance is already complete.
+   *
+   * @return true for a heater or cooler with one stream
+   */
+  protected boolean usesExternalMedium() {
+    return true;
+  }
+
+  /**
+   * Finds the mean temperature at which the heating or cooling medium gives or takes the heat.
+   *
+   * <p>
+   * With both supply and return temperature it is the logarithmic mean, which is exact for a medium with constant heat
+   * capacity: the heat is C (Ts - Tr) and the entropy is C ln(Ts / Tr).
+   * </p>
+   *
+   * @param heatToStream heat that the stream takes up in W, negative for cooling
+   * @param surroundingTemperature temperature of the surroundings in K
+   * @return temperature in K, positive infinity for electric heat
+   */
+  private double getMediumTemperature(double heatToStream, double surroundingTemperature) {
+    if (utilitySpecification.hasSupplyTemperature()) {
+      double supply = utilitySpecification.getSupplyTemperature();
+      double returned = utilitySpecification.hasReturnTemperature() ? utilitySpecification.getReturnTemperature()
+          : supply;
+      boolean constantTemperature = Math.abs(supply - returned) < 1.0e-6 * supply;
+      return constantTemperature ? supply : (supply - returned) / Math.log(supply / returned);
+    }
+    if (heatToStream > 0.0) {
+      return Double.POSITIVE_INFINITY;
+    }
+    return Math.min(surroundingTemperature, outStream.getFluid().getTemperature());
   }
 
   /** {@inheritDoc} */
@@ -1142,17 +1236,45 @@ public class Heater extends TwoPortEquipment
       addCapacityConstraint(new neqsim.process.equipment.capacity.CapacityConstraint("maxOutletTemperature", "K",
           neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType.HARD)
           .setDesignValue(maxOutletTemperatureLimit).setWarningThreshold(0.9)
+          .setUtilizationFunction((outlet, limit) -> temperatureLimitUtilization(outlet, limit, -1.0))
           .setValueSupplier(() -> getOutletStream() != null ? getOutletStream().getTemperature() : 0.0));
     }
 
     // Minimum outlet temperature constraint (for heaters)
-    // Uses inverse logic: utilization = minLimit / currentValue
     if (hasMinOutletTemperatureLimit()) {
       addCapacityConstraint(new neqsim.process.equipment.capacity.CapacityConstraint("minOutletTemperature", "K",
           neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType.HARD)
           .setMinValue(minOutletTemperatureLimit).setWarningThreshold(0.9)
+          .setUtilizationFunction((outlet, limit) -> temperatureLimitUtilization(outlet, limit, 1.0))
           .setValueSupplier(() -> getOutletStream() != null ? getOutletStream().getTemperature() : Double.MAX_VALUE));
     }
+  }
+
+  /**
+   * Utilization of an outlet temperature limit.
+   *
+   * <p>
+   * A ratio of absolute temperatures says little: 293 K against 323 K is 91 %. Inside the limit, the utilization is the
+   * temperature change that is needed to reach the limit, divided by the change that the unit gives. It is zero when
+   * the inlet already meets the limit. Outside the limit it is 1 plus the exceedance divided by 100 K.
+   * </p>
+   *
+   * @param outlet outlet temperature in K
+   * @param limit limit in K
+   * @param direction 1 for a minimum outlet temperature (heating), -1 for a maximum (cooling)
+   * @return utilization as a fraction, or NaN without an inlet stream
+   */
+  private double temperatureLimitUtilization(double outlet, double limit, double direction) {
+    double missing = direction * (limit - outlet);
+    if (missing > 0.0) {
+      return 1.0 + missing / 100.0;
+    }
+    if (getInletStream() == null) {
+      return Double.NaN;
+    }
+    double inlet = getInletStream().getTemperature();
+    double needed = direction * (limit - inlet);
+    return needed <= 0.0 ? 0.0 : needed / (direction * (outlet - inlet));
   }
 
   /** {@inheritDoc} */
@@ -1171,7 +1293,7 @@ public class Heater extends TwoPortEquipment
     double maxUtil = 0.0;
     for (neqsim.process.equipment.capacity.CapacityConstraint c : getCapacityConstraints().values()) {
       double util = c.getUtilization();
-      if (!Double.isNaN(util) && util > maxUtil) {
+      if (c.isEnabled() && !Double.isNaN(util) && util > maxUtil) {
         maxUtil = util;
         bottleneck = c;
       }
@@ -1183,7 +1305,7 @@ public class Heater extends TwoPortEquipment
   @Override
   public boolean isCapacityExceeded() {
     for (neqsim.process.equipment.capacity.CapacityConstraint c : getCapacityConstraints().values()) {
-      if (c.isViolated()) {
+      if (c.isEnabled() && c.isViolated()) {
         return true;
       }
     }
@@ -1194,7 +1316,7 @@ public class Heater extends TwoPortEquipment
   @Override
   public boolean isHardLimitExceeded() {
     for (neqsim.process.equipment.capacity.CapacityConstraint c : getCapacityConstraints().values()) {
-      if (c.isHardLimitExceeded()) {
+      if (c.isEnabled() && c.isHardLimitExceeded()) {
         return true;
       }
     }
@@ -1207,7 +1329,7 @@ public class Heater extends TwoPortEquipment
     double maxUtil = 0.0;
     for (neqsim.process.equipment.capacity.CapacityConstraint c : getCapacityConstraints().values()) {
       double util = c.getUtilization();
-      if (!Double.isNaN(util)) {
+      if (c.isEnabled() && !Double.isNaN(util)) {
         maxUtil = Math.max(maxUtil, util);
       }
     }

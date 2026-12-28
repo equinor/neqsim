@@ -1,7 +1,7 @@
 ---
 name: neqsim-capability-map
 description: "Structured inventory of NeqSim's capabilities by engineering discipline. USE WHEN: checking what NeqSim can do, planning implementations, assessing gaps for engineering tasks, or routing work to the right agent. Covers thermodynamics, process equipment, PVT, standards, mechanical design, flow assurance, safety, and economics."
-last_verified: "2026-11-22"
+last_verified: "2026-12-27"
 ---
 
 # NeqSim Capability Map
@@ -83,8 +83,8 @@ and campaign #3153 completion gates.
 
 | Class | Fluid Type | Notes |
 |-------|-----------|-------|
-| `SystemPCSAFT` | Polymers, associating | PC-SAFT |
-| `SystemPCSAFTa` | PC-SAFT variant | Alternative parameterization |
+| `SystemPCSAFT` | Polymers, non-associating fluids | PC-SAFT without site association; do not use for water, alcohols, glycols or amines. About 85 database components have parameters; others stop with an error that names them |
+| `SystemPCSAFTa` | Associating fluids | Check the site schemes and SAFT energy/volume parameters. `PhasePCSAFTaTest` checks 2B methanol and 4C water/2B methanol site balances; it does not validate caloric properties. |
 
 ### Other / Specialized
 
@@ -114,7 +114,7 @@ and campaign #3153 completion gates.
 | TP flash | `ops.TPflash()` | Standard pressure-temperature |
 | PH flash | `ops.PHflash()` | Pressure-enthalpy |
 | PS flash | `ops.PSflash()` | Pressure-entropy |
-| TV flash | `ops.TVflash()` | Temperature-volume |
+| TV flash | `ops.TVflash()`, `ops.TVflashCorrectedVolume()` | Temperature-volume, without and with volume correction |
 | UV flash | `ops.UVflash()` | Internal energy-volume |
 | Dew point P | `ops.dewPointPressureFlash()` | At given T |
 | Dew point T | `ops.dewPointTemperatureFlash()` | At given P |
@@ -124,6 +124,7 @@ and campaign #3153 completion gates.
 | Cricondenbar | `ops.calcPTphaseEnvelope()` → `.get("cricondenbar")` | Max pressure on envelope |
 | Cricondentherm | `ops.calcPTphaseEnvelope()` → `.get("cricondentherm")` | Max temperature on envelope |
 | Solid flash | `ops.TPSolidflash()` | Wax, hydrate, ice, S8 precipitation |
+| Solid flash at given enthalpy | `ops.PHsolidFlash(H)` | Let-down with dry ice or ice: temperature and amount of solid from the heat balance |
 | Hydrate T | `ops.hydrateEquilibriumTemperature()` | Hydrate formation temperature |
 | Hydrate P | `ops.hydrateFormationPressure()` | Hydrate formation pressure |
 | Wax T | `ops.calcWAT()` | Wax appearance temperature |
@@ -144,7 +145,8 @@ transport properties (viscosity, thermal conductivity, density).
 | Class | Type | Package |
 |-------|------|---------|
 | `Separator` | 2-phase (gas/liquid) | `process.equipment.separator` |
-| `ThreePhaseSeparator` | 3-phase (gas/oil/water) | `process.equipment.separator` |
+| `ThreePhaseSeparator` | 3-phase (gas/oil/water); optional initial oil/aqueous volumes through `setInitialLiquidPhaseVolumes`, retaining global-equilibrium VU dynamics | `process.equipment.separator` |
+| `SeparatorTransientErrorStateProvider` | Read-only component/phase inventory, energy and outlet-transport vector for existing numerical adaptive stepping; explicit physical scales and other participant bindings required | `process.equipment.separator` |
 | `GasScrubber` | Gas scrubbing | `process.equipment.separator` |
 | `GasScrubberSimple` | Simplified scrubber | `process.equipment.separator` |
 | `NeqGasScrubber` | Non-equilibrium (mass-transfer) gas scrubber | `process.equipment.separator` |
@@ -196,7 +198,7 @@ transport properties (viscosity, thermal conductivity, density).
 
 | Class | Type | Package |
 |-------|------|---------|
-| `AdiabaticPipe` | Adiabatic pipe flow | `process.equipment.pipeline` |
+| `AdiabaticPipe` | Pipe flow with one phase only; use `PipeBeggsAndBrills` for gas and liquid | `process.equipment.pipeline` |
 | `PipeBeggsAndBrills` | Beggs & Brill correlation (+ formation temperature gradient) | `process.equipment.pipeline` |
 | `PipeGray` | Gray (1974) multiphase vertical flow for gas / gas-condensate wells (Woldesemayat-Ghajar holdup option) | `process.equipment.pipeline` |
 | `VoidFractionCorrelations` | Two-phase void-fraction / gas-holdup correlations (Woldesemayat-Ghajar 2007) | `process.equipment.pipeline` |
@@ -339,9 +341,9 @@ transport properties (viscosity, thermal conductivity, density).
 | Class | Assessment | Package |
 |-------|-----------|---------|
 | `NorsokM506Rev2` | NORSOK M-506 Rev. 2 unmitigated corrosion rate for water-wet carbon steel | `process.corrosion` |
-| `NorsokM506CorrosionRate` | Legacy de Waard-Milliams CO2 corrosion screening (fugacity, in-situ pH, FeCO3 film, shear, glycol/inhibitor) | `process.corrosion` |
+| `NorsokM506CorrosionRate` | `assessRev2()`: M-506 Rev. 2 rate with pH estimate, glycol/inhibitor factors and range warnings. `calculate()`: legacy de Waard-Milliams screening (FeCO3 film) | `process.corrosion` |
 | `NorsokM506ElectrolyteBridge` | Drives legacy corrosion screening from a `SystemElectrolyteCPAstatoil` brine (rigorous pH + FeCO3 supersaturation) | `process.corrosion` |
-| `CO2CorrosionAnalyzer` | de Waard-Milliams from an electrolyte fluid | `pvtsimulation.flowassurance` |
+| `CO2CorrosionAnalyzer` | de Waard-Milliams from an electrolyte fluid (molality-scale pH; H2S acidity not included) | `pvtsimulation.flowassurance` |
 | `PipeSegmentIntegrity` | Per-segment CO2 corrosion + CaCO3 scale profile along a line (`fromPipe`) | `process.corrosion` |
 | `RobustAqueousPH` | Always-finite, source-tagged in-situ pH with explicit pCO2 basis (rigorous else CO2-water correlation) | `process.corrosion` |
 | `FlowAcceleratedCorrosion` | FAC screening index for closed hot-water/glycol loops: Berger-Hau mass transfer, 150 &deg;C solubility peak, pH, bend/weld geometry, Cr content. **Distinct from erosion-corrosion and from NORSOK M-506 CO2 corrosion** | `process.corrosion` |
@@ -578,6 +580,25 @@ The tested guides in `docs/physical_properties/` cover more than the short table
 
 ---
 
+### Onshore pipeline route and design screening
+
+| Capability | Native implementation | Evidence and scope |
+| --- | --- | --- |
+| B31.4/B31.8 straight pipe | `AsmeB314PipelineDesignKernel`, `AsmeB318PipelineDesignKernel` | Typed project factors, separate stress/test checks, wall selection and referrals; licensed-table verification remains open |
+| Buildings and route development | `ClassLocationStudy`, `ClassLocationRouteDesign` | Exact event-based counts and explicit boundary/facility rules; planning and standards inputs need review |
+| Hydrotest section planning | `PipelineHydrotestPlan` | Both ends of every span, varying grades, grid-minimum partition, fill and small-change sealed-hold response; independent 17/7/5/3 regression |
+| Buried restraint | `BuriedPipeRestraintAnalysis` | Soil-friction bounds, signed force, finite/free-end response and separate load cases; no nonlinear soil-spring station model |
+| Decompression and fracture | `PipelineDecompressionCurve`, `DuctileFractureArrestScreening` | Equilibrium sound-speed derivative and bounded toughness comparison; CO2, hydrogen and high-strength applicability referrals |
+| Thermoplastic-lined pipe | `LinedPipeAnnulusModel` | Transient gas permeation into a sealed annulus, depressurisation rate limit and liner collapse screen; permeability and solubility are required inputs, no full-scale validation. Applies to subsea and onshore pipe |
+| Onshore crossings and stability | `OnshoreRouteScreeningCalculator` | Explicit API RP 1102 chart factors, buoyancy and half-sine overbend screen; no automatic table interpretation or geotechnical qualification |
+
+Use the scalar JSON-text facade methods exposed by `OnshorePipelineScreening`,
+`ClassLocationScreening`, `PipelineFractureScreening` and `OnshoreRouteScreening`
+through the existing generic MCP route. Discover the installed runtime first;
+unmerged source and a test-source reference do not establish release availability,
+executed validation or engineering qualification. The community onshore design
+skill/agent orchestrates these APIs. See `docs/process/onshore_pipeline_design.md`.
+
 ## J. Known Gaps and Limitations
 
 ### Major Gaps (commonly requested but missing or incomplete)
@@ -652,7 +673,7 @@ Always load the skill before using the classes; it records the verified API and 
 
 | Capability | Key classes (package) | Verdict | Skill |
 |---|---|---|---|
-| VFPPROD / VFPINJ table build with axes, rate cap, sanity enforcement, deck text | `VfpTableBuilder`, `VfpDeckReader`, `EclipseVFPExporter` (`process.fielddevelopment.reservoir`, `process.util.optimizer`) | S/R (depends on calibration) | `neqsim-vfp-lift-curves` |
+| VFPPROD / VFPINJ table build with axes, rate cap, sanity enforcement, deck text | `VfpTableBuilder`, `EclipseVFPExporter` (`process.fielddevelopment.reservoir`, `process.util.optimizer`), `VfpDeckReader` (`process.equipment.pipeline`) | S/R (depends on calibration) | `neqsim-vfp-lift-curves` |
 | Pluggable lift model: deviated tubing survey, any forward pressure chain | `TubingVlpProvider`, `ForwardVlpProvider`, `RecombinationFluidFactory`, `TubingPerformance` (`process.equipment.pipeline`) | S | `neqsim-vfp-lift-curves` |
 
 ### Gas processing, refining, produced water (`@gas-processing-refining`)

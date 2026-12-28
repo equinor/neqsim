@@ -22,7 +22,7 @@ from that same fluid.
 
 ## Verified state-flash example
 
-The following Java 8 program exercises TP, PH, and PS flashes. The residual
+The following Java 17 program exercises TP, PH, and PS flashes. The residual
 checks demonstrate the constraints imposed by the PH and PS operations.
 
 ```java

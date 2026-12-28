@@ -201,30 +201,4 @@ public class HysysStyleDiagramTest {
     org.junit.jupiter.api.Assertions.assertTrue(dotContent.contains("Aspen Plus style"),
         "Should contain Aspen Plus style comment");
   }
-
-  /**
-   * Tests comparing all diagram styles side by side.
-   *
-   * @throws IOException if file writing fails
-   */
-  @Test
-  public void testCompareAllStyles() throws IOException {
-    String outputDir = "output";
-    Files.createDirectories(Paths.get(outputDir));
-
-    for (DiagramStyle style : DiagramStyle.values()) {
-      ProcessDiagramExporter exporter = new ProcessDiagramExporter(processSystem);
-      exporter.setTitle("Natural Gas Processing - " + style.getDisplayName()).setDiagramStyle(style)
-          .setDetailLevel(DiagramDetailLevel.ENGINEERING);
-
-      String dotContent = exporter.toDOT();
-      String filename = style.name().toLowerCase() + "-style.dot";
-      Files.write(Paths.get(outputDir, filename), dotContent.getBytes());
-
-      logger.info("Generated: output/" + filename);
-    }
-
-    logger.info("\nGenerated diagrams for all styles. Convert with:");
-    logger.info("  for %f in (output\\*-style.dot) do dot -Tsvg %f -o %~dpnf.svg");
-  }
 }

@@ -9,29 +9,6 @@ EXAMPLES_DIR = ROOT / "docs" / "examples"
 INDEX_PATH = EXAMPLES_DIR / "index.md"
 
 
-def stored_status(notebook_path):
-    notebook = json.loads(notebook_path.read_text(encoding="utf-8"))
-    code_cells = [
-        cell for cell in notebook.get("cells", []) if cell["cell_type"] == "code"
-    ]
-    execution_counts = [cell.get("execution_count") for cell in code_cells]
-    outputs = [output for cell in code_cells for output in cell.get("outputs", [])]
-
-    has_error = any(output.get("output_type") == "error" for output in outputs)
-    has_stderr = any(output.get("name") == "stderr" for output in outputs)
-    if has_error or has_stderr:
-        raise AssertionError(
-            f"{notebook_path.name} retains an exception or stderr output"
-        )
-
-    executed_count = sum(count is not None for count in execution_counts)
-    if executed_count == len(code_cells):
-        return "Executed"
-    if executed_count:
-        return "Partial"
-    return "Source only"
-
-
 class ExamplesIndexDocumentationTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -46,7 +23,7 @@ class ExamplesIndexDocumentationTest(unittest.TestCase):
             1
         ].split("## Local notebook catalog", 1)[0]
 
-    def test_every_local_notebook_has_truthful_status_and_destinations(self):
+    def test_every_local_notebook_has_valid_json_and_destinations(self):
         notebooks = sorted(EXAMPLES_DIR.glob("*.ipynb"))
         catalog_targets = {
             unquote(target)
@@ -62,7 +39,18 @@ class ExamplesIndexDocumentationTest(unittest.TestCase):
             markdown_name = notebook.with_suffix(".md").name
             quoted_markdown = quote(markdown_name)
             quoted_notebook = quote(notebook.name)
-            status = stored_status(notebook)
+
+            parsed = json.loads(notebook.read_text(encoding="utf-8"))
+            outputs = [
+                output
+                for cell in parsed.get("cells", [])
+                if cell.get("cell_type") == "code"
+                for output in cell.get("outputs", [])
+            ]
+            self.assertFalse(
+                any(output.get("output_type") == "error" for output in outputs),
+                f"{notebook.name} retains an exception output",
+            )
 
             self.assertTrue((EXAMPLES_DIR / markdown_name).is_file())
             row = next(
@@ -70,7 +58,6 @@ class ExamplesIndexDocumentationTest(unittest.TestCase):
                 for line in self.local_section.splitlines()
                 if f"[Markdown]({quoted_markdown})" in line
             )
-            self.assertIn(f"| **{status}** |", row)
             self.assertIn(
                 "https://nbviewer.org/github/equinor/neqsim/blob/"
                 f"master/docs/examples/{quoted_notebook}",
@@ -118,11 +105,11 @@ class ExamplesIndexDocumentationTest(unittest.TestCase):
     def test_catalog_does_not_overpromise_colab_execution(self):
         self.assertNotIn("no installation needed", self.index.lower())
         self.assertIn(
-            "dependency installation and stored execution status vary",
+            "dependency installation varies by notebook",
             self.index,
         )
         self.assertIn(
-            "Stored status describes the committed notebook only",
+            "A rendered Markdown page is a reading aid,\nnot execution evidence.",
             self.index,
         )
 

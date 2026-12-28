@@ -82,7 +82,7 @@ class ErosionPredictionGuideDocumentationTest {
   }
 
   /**
-   * Compiles one Java 8 documentation source and returns its class loader.
+   * Compiles one Java 17 documentation source and returns its class loader.
    *
    * @param className public class name
    * @param source exact Java source
@@ -99,10 +99,9 @@ class ErosionPredictionGuideDocumentationTest {
     String classpath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
     StringWriter diagnostics = new StringWriter();
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
-      Boolean successful = compiler
-          .getTask(diagnostics, manager, null, Arrays.asList("-source", "8", "-target", "8", "-proc:none", "-classpath",
-              classpath, "-d", classes.toString()), null, manager.getJavaFileObjects(javaFile.toFile()))
-          .call();
+      Boolean successful = compiler.getTask(diagnostics, manager, null,
+          Arrays.asList("--release", "17", "-proc:none", "-classpath", classpath, "-d", classes.toString()), null,
+          manager.getJavaFileObjects(javaFile.toFile())).call();
       assertTrue(successful, diagnostics.toString());
     }
     return new URLClassLoader(new URL[] {classes.toUri().toURL()}, getClass().getClassLoader());

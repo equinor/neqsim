@@ -45,8 +45,15 @@ import neqsim.physicalproperties.methods.methodinterface.DiffusivityInterface;
 import neqsim.physicalproperties.methods.methodinterface.ViscosityInterface;
 import neqsim.physicalproperties.mixingrule.PhysicalPropertyMixingRuleInterface;
 import neqsim.thermo.ThermodynamicConstantsInterface;
+import neqsim.thermo.phase.PhaseAmmoniaEos;
+import neqsim.thermo.phase.PhaseGERG2004Eos;
+import neqsim.thermo.phase.PhaseGERG2008Eos;
 import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseLeachmanEos;
+import neqsim.thermo.phase.PhaseSpanWagnerEos;
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.phase.PhaseVegaEos;
+import neqsim.thermo.phase.PhaseWaterIAPWS;
 
 /**
  * Abstract PhysicalProperties class.
@@ -73,6 +80,12 @@ public abstract class PhysicalProperties implements Cloneable, ThermodynamicCons
   public double viscosity = 0;
   public double conductivity = 0;
   private double[] waxViscosityParameter = {37.82, 83.96, 8.559e6};
+  /** Temperature in K above which the CO2 conductivity polynomial deviates more than about 7 % from its reference. */
+  private static final double CO2_CONDUCTIVITY_FIT_LIMIT = 320.0;
+  /** Last requested viscosity model name if it is not known, otherwise null. */
+  private String unknownViscosityModel;
+  /** Last requested conductivity model name if it is not known, otherwise null. */
+  private String unknownConductivityModel;
 
   /**
    * Constructor for PhysicalProperties.
@@ -184,11 +197,12 @@ public abstract class PhysicalProperties implements Cloneable, ThermodynamicCons
 
   /**
    * Selects the thermal conductivity method. Check {@link #getConductivityModelWarning()} after the flash when the
-   * phase is unknown at selection time or logging is disabled.
+   * phase is unknown at selection time or logging is disabled. An unknown name selects PFCT and is reported there.
    *
-   * @param model conductivity model name
+   * @param model conductivity model name, case-sensitive
    */
   public void setConductivityModel(String model) {
+    unknownConductivityModel = null;
     if ("PFCT".equals(model)) {
       conductivityCalc = new PFCTConductivityMethodMod86(this);
     } else if ("polynom".equals(model)) {
@@ -208,6 +222,7 @@ public abstract class PhysicalProperties implements Cloneable, ThermodynamicCons
     } else if ("H2Model".equals(model)) {
       conductivityCalc = new HydrogenConductivityMethod(this);
     } else {
+      unknownConductivityModel = String.valueOf(model);
       conductivityCalc = new PFCTConductivityMethodMod86(this);
     }
     String warning = getConductivityModelWarning();
@@ -217,12 +232,21 @@ public abstract class PhysicalProperties implements Cloneable, ThermodynamicCons
   }
 
   /**
-   * Reports a known limitation of the selected conductivity method for the current phase. This check reads the phase
-   * label and composition without a flash or property calculation. An empty result does not certify accuracy.
+   * Reports an unknown model name, or a known limitation of the selected conductivity method for the current phase.
+   * This check reads the phase label, temperature and composition without a flash or property calculation. An empty
+   * result does not certify accuracy.
    *
    * @return warning for the selected model and phase, or an empty string when no warning applies
    */
   public String getConductivityModelWarning() {
+    if (unknownConductivityModel != null) {
+      return "Unknown thermal conductivity model '" + unknownConductivityModel + "'. PFCT is used instead.";
+    }
+    if (conductivityCalc instanceof CO2ConductivityMethod && phase != null
+        && phase.getTemperature() > CO2_CONDUCTIVITY_FIT_LIMIT) {
+      return "The CO2Model thermal conductivity is a fit for temperatures up to about " + CO2_CONDUCTIVITY_FIT_LIMIT
+          + " K. It is 17 % low at 400 K and 200 bara, and has no meaning at 500 K. Use PFCT for hot CO2.";
+    }
     if (phase == null || (phase.getType() != PhaseType.OIL && phase.getType() != PhaseType.LIQUID)) {
       return "";
     }
@@ -248,12 +272,15 @@ public abstract class PhysicalProperties implements Cloneable, ThermodynamicCons
   }
 
   /**
-   * setViscosityModel.
+   * Selects the viscosity method. An unknown name keeps the current method. Check {@link #getViscosityModelWarning()}
+   * after the flash, because logging can be disabled and the phase can be unknown at selection time.
    *
-   * @param model model name; Letsou-Stiel requires an initialized pure liquid with 0.76 &lt;= T/Tc &lt;= 0.98
+   * @param model case-sensitive model name; Letsou-Stiel requires an initialized pure liquid with 0.76 &lt;= T/Tc &lt;=
+   * 0.98
    * @throws IllegalArgumentException if Letsou-Stiel is selected for an unsupported state
    */
   public void setViscosityModel(String model) {
+    unknownViscosityModel = null;
     if ("Letsou-Stiel".equals(model)) {
       LetsouStielViscosity candidate = new LetsouStielViscosity(this);
       candidate.calcViscosity();
@@ -282,7 +309,69 @@ public abstract class PhysicalProperties implements Cloneable, ThermodynamicCons
       viscosityCalc = new CO2ViscosityMethod(this);
     } else if ("Salt Water".equals(model)) {
       viscosityCalc = new neqsim.physicalproperties.methods.liquidphysicalproperties.viscosity.Water(this);
+    } else {
+      unknownViscosityModel = String.valueOf(model);
     }
+    String warning = getViscosityModelWarning();
+    if (!warning.isEmpty()) {
+      logger.warn("{}", warning);
+    }
+  }
+
+  /**
+   * Reports an unknown model name, or a known mismatch between the selected viscosity method and the current phase.
+   * This check reads the phase without a flash or property calculation. An empty result does not certify accuracy.
+   *
+   * @return warning for the selected model and phase, or an empty string when no warning applies
+   */
+  public String getViscosityModelWarning() {
+    if (unknownViscosityModel != null) {
+      return "Unknown viscosity model '" + unknownViscosityModel + "'. The model was not changed; "
+          + viscosityCalc.getClass().getSimpleName() + " is still used.";
+    }
+    if (phase == null) {
+      return "";
+    }
+    if (viscosityCalc instanceof FrictionTheoryViscosityMethod frictionTheory) {
+      String warning = frictionTheory.getApplicabilityWarning();
+      if (!warning.isEmpty()) {
+        return warning;
+      }
+    }
+    if (viscosityCalc instanceof FrictionTheoryViscosityMethod && isMultiparameterEos(phase)) {
+      // The method scales on the repulsive and attractive pressure of a cubic equation. For CO2 at 10 C with
+      // GERG-2008 it is 43 % low at 80 bara and 59 % low at 200 bara, but only 4 % off with SRK.
+      return "The friction theory viscosity is fitted to the repulsive and attractive pressure of cubic equations of "
+          + "state and can be more than 50 % low for a dense phase with " + phase.getClass().getSimpleName()
+          + ". Use a density-based model or a cubic equation of state.";
+    }
+    if (viscosityCalc instanceof CO2ViscosityMethod && !isPureCarbonDioxide(phase)) {
+      return "The CO2Model viscosity supports pure CO2 only and is not calculated for this phase.";
+    }
+    return "";
+  }
+
+  /**
+   * Tells whether a phase uses a multiparameter Helmholtz equation, which has no repulsive and attractive cubic terms.
+   *
+   * @param phase phase to check
+   * @return true for the GERG, EOS-CG and single-fluid reference equations
+   */
+  private static boolean isMultiparameterEos(PhaseInterface phase) {
+    // EOS-CG is a subclass of the GERG-2008 phase.
+    return phase instanceof PhaseGERG2008Eos || phase instanceof PhaseGERG2004Eos || phase instanceof PhaseSpanWagnerEos
+        || phase instanceof PhaseLeachmanEos || phase instanceof PhaseVegaEos || phase instanceof PhaseAmmoniaEos
+        || phase instanceof PhaseWaterIAPWS;
+  }
+
+  /**
+   * Tells whether CO2 is the only component of a phase.
+   *
+   * @param phase phase to check
+   * @return true for pure CO2
+   */
+  private static boolean isPureCarbonDioxide(PhaseInterface phase) {
+    return phase.getNumberOfComponents() == 1 && "CO2".equalsIgnoreCase(phase.getComponent(0).getName());
   }
 
   /**
@@ -544,10 +633,12 @@ public abstract class PhysicalProperties implements Cloneable, ThermodynamicCons
     try {
       density = densityCalc.calcDensity();
       viscosity = viscosityCalc.calcViscosity();
+      warnIfNegativeViscosity(viscosity);
       kinematicViscosity = this.calcKinematicViscosity();
       diffusivityCalc.calcDiffusionCoefficients(binaryDiffusionCoefficientMethod, multicomponentDiffusionMethod);
       // diffusivityCalc.calcEffectiveDiffusionCoefficients();
       conductivity = conductivityCalc.calcConductivity();
+      warnIfNegativeConductivity(conductivity);
     } catch (Exception ex) {
       // Log the error but do not retry to avoid infinite recursion.
       // Previous code called phase.resetPhysicalProperties() and phase.initPhysicalProperties()
@@ -571,10 +662,12 @@ public abstract class PhysicalProperties implements Cloneable, ThermodynamicCons
     case DYNAMIC_VISCOSITY:
       viscosityCalc.setPhase(this);
       viscosity = viscosityCalc.calcViscosity();
+      warnIfNegativeViscosity(viscosity);
       break;
     case THERMAL_CONDUCTIVITY:
       conductivityCalc.setPhase(this);
       conductivity = conductivityCalc.calcConductivity();
+      warnIfNegativeConductivity(conductivity);
       break;
     // case DIFFUSIVITY:
     // diffusivityCalc.setPhase(this);
@@ -628,6 +721,30 @@ public abstract class PhysicalProperties implements Cloneable, ThermodynamicCons
    */
   public double getPureComponentViscosity(int i) {
     return viscosityCalc.getPureComponentViscosity(i);
+  }
+
+  /**
+   * Logs a warning when the viscosity model gives a negative value, which {@link #getViscosity()} replaces.
+   *
+   * @param value calculated viscosity in Pa*s
+   */
+  private void warnIfNegativeViscosity(double value) {
+    if (value < 0.0) {
+      logger.warn("{} gives a negative viscosity at {} K and {} bara; 1e-5 Pa*s is used",
+          viscosityCalc.getClass().getSimpleName(), getPhase().getTemperature(), getPhase().getPressure());
+    }
+  }
+
+  /**
+   * Logs a warning when the conductivity model gives a negative value, which {@link #getConductivity()} replaces.
+   *
+   * @param value calculated conductivity in W/(m*K)
+   */
+  private void warnIfNegativeConductivity(double value) {
+    if (value < 0.0) {
+      logger.warn("{} gives a negative thermal conductivity at {} K and {} bara; 1e-5 W/(m*K) is used",
+          conductivityCalc.getClass().getSimpleName(), getPhase().getTemperature(), getPhase().getPressure());
+    }
   }
 
   /**

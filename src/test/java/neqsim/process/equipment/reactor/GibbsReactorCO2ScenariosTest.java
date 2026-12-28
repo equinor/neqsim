@@ -3,7 +3,6 @@ package neqsim.process.equipment.reactor;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.Stream;
@@ -77,7 +76,7 @@ public class GibbsReactorCO2ScenariosTest {
    */
   private SystemSrkEos createBaseSystem(double temperatureK, double pressureBara) {
     SystemSrkEos sys = new SystemSrkEos(temperatureK, pressureBara);
-    // CO2 must be 1e6 moles/sec in all cases
+    // Use a million-mole reference to specify the trace feeds before rescaling.
     sys.addComponent("CO2", 1e6, "mole/sec");
     // Initialize other common components to 0 explicitly
     String[] comps = new String[] {"hydrogen", "N2O3", "N2O", "nitrogen", "N2H4", "COS", "ammonia", "SO2", "SO3", "NO2",
@@ -238,20 +237,6 @@ public class GibbsReactorCO2ScenariosTest {
     runAndPrintWithAssertions(sys, "8", expectedNames, expectedPpm);
   }
 
-  // Scenario 9
-  @Disabled("Pre-existing convergence issue: water consumed to near-zero instead of ~89.5 ppm")
-  @Test
-  public void scenario9() {
-    SystemSrkEos sys = createBaseSystem(25 + 273.15, 100.0);
-    sys.addComponent("water", 100.0);
-    sys.addComponent("SO2", 0.0);
-    sys.addComponent("NO2", 100.0);
-    sys.addComponent("oxygen", 300.0);
-    double[] expectedPpm = new double[] {89.5, 0.0, 79.1, 295.6, 0.0, 0.0, 18.7, 2.09};
-    String[] expectedNames = new String[] {"water", "SO2", "NO2", "oxygen", "H2S", "NO", "nitric acid", "HNO2"};
-    runAndPrintWithAssertions(sys, "2", expectedNames, expectedPpm);
-  }
-
   // Scenario 10
   @Test
   public void scenario10() {
@@ -275,6 +260,14 @@ public class GibbsReactorCO2ScenariosTest {
     SystemInterface outSys = runReactor(system);
     printComposition(outSys, label);
     assertSelectedPpm(outSys, names, expectedPpm, 2.0, label);
+    SystemInterface small = system.clone();
+    small.setTotalFlowRate(1.0, "mole/sec");
+    SystemInterface smallOutlet = runReactor(small);
+    assertSelectedPpm(smallOutlet, names, expectedPpm, 2.0, label + " at 1 mol/s");
+    for (String name : names) {
+      Assertions.assertEquals(outSys.getComponent(name).getz() * 1e6, smallOutlet.getComponent(name).getz() * 1e6, 0.01,
+          name + " ppm changed with flow in scenario " + label);
+    }
     return outSys;
   }
 

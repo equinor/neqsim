@@ -61,6 +61,7 @@ exclusions: ["[explicit exclusions]"]
 data_gaps:
   - {id: "G1", item: "[missing information]", effect_on_conclusions: "[how conclusions change or are limited]", mitigation: "[how to close]"}
 known_balance_exceptions: []        # understood unit/area balance failures: [{id: TAG or area name, explanation: "..."}]
+known_zero_flow_exceptions: []      # e.g. [{id: S002, case: A, state: closed, explanation: Anti-surge bypass idle at design flow}]
 requirement_matrices: []            # [{title, source, items: [{id, text (paraphrase), status: met|partially met|not met|not applicable|not assessed, evidence}]}]
 process_description: {}             # optional narrative per area: {area name: "text"}
 validation:
@@ -74,7 +75,7 @@ conclusions: []
 recommendations: ["[recommendation]"]
 references: ["[reference]"]
 figures: []                         # extra figures: [{path, caption, alt}]
-bfd_blocks: null                    # optional [{name, areas, description}]
+bfd_blocks: null                    # optional [{name, areas, tags, description}]; areas and/or exact unit tags
 pfd_sheets: null                    # optional [{title, areas}]
 diagram_notes: []
 tolerances: {}                      # override balance tolerances (see psr_balances.DEFAULT_TOLERANCES)

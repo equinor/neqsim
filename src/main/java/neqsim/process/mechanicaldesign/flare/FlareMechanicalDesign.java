@@ -145,10 +145,10 @@ public class FlareMechanicalDesign extends MechanicalDesign {
     tipDiameter = Math.sqrt(4.0 * requiredTipArea / Math.PI);
     tipDiameter = Math.max(tipDiameter, 0.1); // minimum 100mm
 
-    // === Flame Length (Brzustowski correlation) ===
-    // L = 0.006 * Q^0.478 where Q = heat release in BTU/hr
-    double heatReleaseBtuHr = designHeatReleaseMW * 3.412e6;
-    flameLength = 0.006 * Math.pow(heatReleaseBtuHr, 0.478);
+    // === Flame Length (API 521 correlation) ===
+    // L = 0.00326 * Q^0.478 with L in m and Q in W, as in Api537FlareFlameModel. The form 0.006 * Q^0.478 with Q in
+    // BTU/hr gives feet.
+    flameLength = 0.00326 * Math.pow(designHeatReleaseMW * 1.0e6, 0.478);
     flameLength = Math.max(flameLength, 5.0);
 
     // === Flame Tilt (wind effect) ===

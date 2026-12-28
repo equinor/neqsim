@@ -15,7 +15,9 @@ import threading
 import time
 from pathlib import Path
 
-JAR = Path(__file__).parent / "target" / "neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
+from mcp_artifacts import mcp_runner_jar
+
+JAR = mcp_runner_jar()
 
 _proc = None
 _msg_id = 0
@@ -73,7 +75,7 @@ def stop():
         try:
             _proc.stdin.close()
             _proc.wait(timeout=60)
-        except Exception:
+        except (OSError, subprocess.SubprocessError):
             _proc.kill()
 
 

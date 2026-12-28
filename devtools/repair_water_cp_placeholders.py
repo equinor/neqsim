@@ -6,10 +6,13 @@ The NIST WebBook data for CAS 95-63-6 are fitted directly where indicated.
 """
 
 import argparse
-import csv
-import re
 from collections import Counter
+from contextlib import contextmanager
+import csv
+import gzip
+import io
 from pathlib import Path
+import re
 
 # J/(mol K), J/(mol K^2), J/(mol K^3), J/(mol K^4).
 GROUP = {
@@ -253,8 +256,26 @@ def expected(name):
     return formula, groups, a
 
 
+@contextmanager
+def open_csv(path, mode="r", encoding="utf-8"):
+    if path.suffix == ".gz":
+        if "w" in mode:
+            with path.open("wb") as raw:
+                with gzip.GzipFile(
+                    filename="", mode="wb", compresslevel=9, mtime=0, fileobj=raw
+                ) as gz:
+                    with io.TextIOWrapper(gz, encoding=encoding, newline="") as text:
+                        yield text
+        else:
+            with gzip.open(path, mode + "t", encoding=encoding, newline="") as text:
+                yield text
+    else:
+        with path.open(mode, encoding=encoding, newline="") as text:
+            yield text
+
+
 def read_rows(path):
-    with path.open(newline="", encoding="utf-8-sig") as f:
+    with open_csv(path, "r", encoding="utf-8-sig") as f:
         return list(csv.DictReader(f))
 
 
@@ -264,8 +285,8 @@ def cp_fields(row):
 
 def replace_fields(path, replacements):
     # Preserve unrelated columns, their quoting, and line endings. In
-    # particular COMP_EXT.csv is huge; csv.writer would rewrite every record.
-    with path.open("r", encoding="utf-8", newline="") as f:
+    # particular COMP_EXT.csv.gz is huge; csv.writer would rewrite every record.
+    with open_csv(path, "r", encoding="utf-8") as f:
         lines = f.readlines()
     output = []
     modified = 0
@@ -305,7 +326,7 @@ def replace_fields(path, replacements):
         output.append("".join(parts))
         modified += 1
     if modified:
-        with path.open("w", encoding="utf-8", newline="") as f:
+        with open_csv(path, "w", encoding="utf-8") as f:
             f.writelines(output)
     return modified
 
@@ -316,7 +337,7 @@ SYNC_EXCLUDED = {"ID", "COMPINDEX", "NAME"}
 
 def run(write):
     standard = read_rows(DATA / "COMP.csv")
-    extended = read_rows(DATA / "COMP_EXT.csv")
+    extended = read_rows(DATA / "COMP_EXT.csv.gz")
     by_name = {row["NAME"]: row for row in standard}
     ext_by_name = {row["NAME"]: row for row in extended}
     if MANIFEST.exists():
@@ -385,7 +406,7 @@ def run(write):
             for row in standard
             if row["NAME"] in ext_by_name and row["COMPTYPE"].lower() != "ion"
         }
-        changed_ext = replace_fields(DATA / "COMP_EXT.csv", sync)
+        changed_ext = replace_fields(DATA / "COMP_EXT.csv.gz", sync)
         MANIFEST.parent.mkdir(parents=True, exist_ok=True)
         with MANIFEST.open("w", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(

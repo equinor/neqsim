@@ -5,7 +5,7 @@ description: "Complete guide to the NeqSim MCP Server — a Quarkus-based Model 
 
 The NeqSim MCP Server is a [Model Context Protocol](https://modelcontextprotocol.io/) server
 that gives any LLM the ability to run rigorous thermodynamic calculations and process
-simulations through NeqSim. It ships as a single uber-jar (~55 MB) and communicates
+simulations through NeqSim. It ships as a single uber-jar and communicates
 via STDIO transport for local clients or Streamable HTTP for web-based clients.
 
 ## What Can an LLM Do With This?
@@ -37,14 +37,18 @@ neqsim-mcp-server/                         # Separate Maven project (Java 21+)
     ├── NeqSimResources.java                # 7 @Resource + 6 @ResourceTemplate
     └── NeqSimPrompts.java                  # 9 @Prompt guided workflows
 
-Delegates to the framework-agnostic core layer in neqsim (neqsim.mcp.*):
+The Java 21 MCP server module contains the runner layer and Quarkus transport:
 ├── runners/   → FlashRunner, ProcessRunner, WaterHammerRunner, Validator, ComponentQuery, CapabilitiesRunner
 ├── model/     → ApiEnvelope, FlashRequest, FlashResult, ValueWithUnit, DiagnosticIssue
 └── catalog/   → ExampleCatalog and SchemaCatalog for examples and JSON schemas
 ```
 
-The MCP server is a **thin Quarkus wrapper** around a framework-agnostic
-runner layer in neqsim core. This means:
+The MCP server packages its runner layer and Quarkus transport together, with
+the runner and server packages kept distinct in source. It depends directly on
+`neqsim-process`.
+The core `com.equinor.neqsim:neqsim` distribution remains independent of the MCP
+server. The Quarkus server is included in the reactor only with the `server` profile.
+This means:
 
 - **Stability** — Runners, schemas, examples, capability descriptors, and response contracts are covered by focused JUnit tests in the neqsim project
 - **Portability** — Runners can be reused with any MCP framework, REST API, or CLI
@@ -52,13 +56,13 @@ runner layer in neqsim core. This means:
 
 ### Build and release version contract
 
-The MCP server remains a separate Maven project and executable artifact, but its
-NeqSim core dependency must match the root `pom.xml` revision. The MCP POM's
-`revision` is a development fallback and must stay aligned with that revision;
-CI builds the core first and passes its resolved version to the MCP package.
-The packaged-artifact contract test checks both the POM fallback and the core
-version embedded in the built runner JAR's Maven metadata. The MCP server's own
-artifact version remains independent.
+The MCP server is a separate Maven project and executable artifact. Its
+`neqsim-process` dependency must match the root `pom.xml` revision. The MCP server POM's `revision` is a development
+fallback and must stay aligned with that revision. CI builds the reactor first
+and passes its resolved version to the MCP server package. The packaged-artifact
+contract test checks the fallback, the embedded process module's Maven metadata,
+its classes against the reactor JAR, and the presence of MCP runner classes.
+The MCP server's own artifact version remains independent.
 
 ---
 
@@ -66,15 +70,15 @@ artifact version remains independent.
 
 | Requirement | Version | Notes |
 |---|---|---|
-| JDK | 21+ | Quarkus requires Java 21. NeqSim core compiles with Java 8. |
+| JDK | 21+ | Quarkus requires Java 21. The core library targets Java 17. |
 | Maven | 3.9+ | Or use the Maven wrapper (`mvnw`/`mvnw.cmd`) from the parent project |
-| NeqSim core | 3.12.0+ | Must be installed to local Maven repo first |
+| NeqSim library | Matching reactor version | Install the core and MCP modules to the local Maven repository first. |
 
 ---
 
 ## Installation
 
-### Step 1: Install NeqSim Core
+### Step 1: Install NeqSim library modules
 
 From the **parent neqsim directory**:
 
@@ -86,7 +90,7 @@ From the **parent neqsim directory**:
 .\mvnw.cmd install -DskipTests "-Dmaven.javadoc.skip=true"
 ```
 
-This installs `com.equinor.neqsim:neqsim:3.12.0` to Maven's local repository.
+This installs the core, MCP and compatibility artifacts to your local Maven repository.
 
 ### Step 2: Build the MCP Server
 
@@ -100,7 +104,7 @@ cd neqsim-mcp-server
 ..\mvnw.cmd package -DskipTests "-Dmaven.javadoc.skip=true"
 ```
 
-Output: `target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar` (~55 MB uber-jar)
+Output: `target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar` (uber-jar)
 
 ### Step 3: Verify
 
@@ -108,7 +112,7 @@ Output: `target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar` (~55 MB uber-jar)
 
 ```bash
 echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1.0.0"}}}' \
-  | java -jar target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar 2>/dev/null
+  | java -jar target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar 2>/dev/null
 ```
 
 Expected: a JSON-RPC response with `serverInfo.name: "neqsim"` and tool capabilities.
@@ -129,7 +133,7 @@ Add to `.vscode/mcp.json` in your workspace:
       "command": "java",
       "args": [
         "-jar",
-        "${workspaceFolder}/neqsim-mcp-server/target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
+        "${workspaceFolder}/neqsim-mcp-server/target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar"
       ]
     }
   }
@@ -157,7 +161,7 @@ Edit the config file:
       "command": "java",
       "args": [
         "-jar",
-        "/absolute/path/to/neqsim-mcp-server/target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
+        "/absolute/path/to/neqsim-mcp-server/target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar"
       ]
     }
   }
@@ -171,7 +175,7 @@ Restart Claude Desktop to activate.
 Any client supporting MCP STDIO transport can connect:
 
 ```bash
-java -jar /path/to/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar
+java -jar /path/to/neqsim-mcp-server-4.0.0-alpha.2-runner.jar
 ```
 
 ### MCP Inspector (Development)
@@ -179,7 +183,7 @@ java -jar /path/to/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar
 For interactive testing with Node.js:
 
 ```bash
-npx @modelcontextprotocol/inspector java -jar target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar
+npx @modelcontextprotocol/inspector java -jar target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar
 ```
 
 ---
@@ -223,6 +227,18 @@ thermal conductivities, heat capacities, compressibility factors, and compositio
 | `flashType` | string | Yes | Flash type algorithm |
 
 **Supported EOS models:** `SRK`, `PR`, `CPA`, `GERG2008`, `PCSAFT`, `UMRPRU`, `ECPA`
+
+For `runFlowAssurance` with `analysis: "hydrateRiskMap"`, use `model: "ECPA"` to account for dissolved
+salt on the same molar basis as the wet feed. Supply both counterions (for NaCl, equal moles of
+`Na+` and `Cl-`), not molecular salt names; rule 10 is selected by default. Other flow-assurance
+analyses do not accept ECPA through this adapter. Non-electrolyte model requests with dissolved
+salt species carry an applicability warning rather than a passed quality gate. No automatic salt
+dissociation, reactive speciation or validation outside the model's qualified domain is implied.
+
+`PCSAFT` has no association term, so `runFlash` and `getPropertyTable` give a warning
+for water, alcohols, glycols and amines. A component without PC-SAFT parameters gives
+an error in `runFlash`. In `getPropertyTable` its points are left out, and the warning
+names the component.
 
 Use `eos: "ECPA"` (`model: "ECPA"` in the runner JSON) for nonreactive `TP` and
 `hydrateTP` flashes with water. This selects `SystemElectrolyteCPAstatoil`, rule 10
@@ -288,6 +304,7 @@ reactive speciation, or experimental accuracy for a particular brine.
     "model": "SRK",
     "flashType": "TP",
     "numberOfPhases": 1,
+    "multiPhaseCheck": true,
     "phases": ["gas"]
   },
   "fluid": {
@@ -360,6 +377,9 @@ Heater, Cooler, HeatExchanger, Mixer, Splitter, Valve, Pump, DistillationColumn,
 AdiabaticPipe, PipeBeggsAndBrills, Recycle, Adjuster, and more.
 
 **Outlet port selectors:** `<name>.gasOut`, `<name>.liquidOut`, `<name>.oilOut`, `<name>.waterOut`
+(the last two on three-phase separators only). `validateInput` and `runProcess` refuse a port that
+the unit does not have (`UNKNOWN_OUTLET_PORT`) and two feeds to a unit with one inlet
+(`TOO_MANY_INLETS`). A feed that nothing uses gives the warning `UNUSED_FEED`.
 
 **Multiple fluids:** Use `"fluids"` (plural) with `"fluidRef"` on each stream.
 
@@ -409,14 +429,16 @@ are retained, and each database name appears once.
 
 ### 5. `getExample` — Example Templates
 
-Returns ready-to-use JSON templates for tools.
+Returns input that runs. With category `tool` and a tool name, the reply is
+`{"tool": ..., "arguments": {...}}`. Send `arguments` unchanged in `tools/call`, then change the
+values. A `note` tells which call must come first or next.
 
 **Parameters:**
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `category` | string | Yes | `flash`, `process`, `validation`, `safety`, or `tool` |
-| `name` | string | Yes | Example name (see table below) |
+| `category` | string | Yes | `tool`, or a category in the table below |
+| `name` | string | Yes | Tool name (`runPVT` or `run_pvt`), or example name (see table below) |
 
 **Available examples:**
 
@@ -432,7 +454,11 @@ Returns ready-to-use JSON templates for tools.
 | `validation` | `error-flash` | Deliberately invalid input |
 | `safety` | `hazop-study` | Simulation-backed HAZOP study template |
 | `safety` | `barrier-register` | Evidence-linked barrier register template |
-| `tool` | `<schema tool name>` | Canonical or contract-level starter for any advertised MCP tool |
+| `tool` | `<tool name>` | One runnable call for each MCP tool |
+
+The table shows a selection. See `neqsim://example-catalog` for all examples. An example in `flash`,
+`batch`, `property-table` or `phase-envelope` has the arguments of its tool. Other examples are the
+value of the one JSON argument of their tool, such as `processJson`.
 
 ### 6. `getSchema` — JSON Schemas
 
@@ -442,7 +468,7 @@ Returns JSON Schema (Draft 2020-12) definitions for tool inputs and outputs.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `toolName` | string | Yes | Schema-backed tool name, for example `run_flash`, `run_process`, `run_dynamic`, or `run_hazop` |
+| `toolName` | string | Yes | Tool name, for example `runFlash` or `run_flash` |
 | `schemaType` | string | Yes | `input` or `output` |
 
 Use `getCapabilities` or `neqsim://schema-catalog` to discover the full schema-backed tool list.
@@ -916,14 +942,15 @@ cd neqsim-mcp-server
 python tests/protocol/test_mcp_server.py
 ```
 
-### Unit Tests (Core Layer)
+### Unit Tests (MCP API Module)
 
-The runner layer in neqsim core has focused JUnit 5 coverage for runners, schemas,
+The runner layer has focused JUnit coverage for runners, schemas,
 examples, capability descriptors, standard response contracts, and validation behavior:
 
 ```bash
-# From neqsim root
-./mvnw test -Dtest="neqsim.mcp.**"
+# From the repository root: install core, then run MCP tests with Java 21.
+./mvnw -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true
+./mvnw -f neqsim-mcp-server/pom.xml test -Dtest="neqsim.mcp.**" -Dsurefire.failIfNoSpecifiedTests=true
 ```
 
 ---
@@ -941,8 +968,8 @@ cd ..  # parent neqsim directory
 
 ### "No matching toolchain found for JDK 21+"
 
-The MCP server requires JDK 21+. Check with `java -version`. The parent neqsim
-project compiles with Java 8 — both can coexist.
+The MCP server requires JDK 21+. Check with `java -version`. The parent NeqSim
+core targets Java 17 and builds with JDK 21 or newer.
 
 ### Server Hangs or Returns Garbled Output
 
@@ -980,6 +1007,24 @@ The rejected trial is excluded. Use these pressures only for diagnosis. They do 
 outlet pressure or downstream conditions. Check the inlet state, rate, diameter and elevation,
 then rerun and check the effect of step size. The typed Java error carries the step and pressure
 in its message. Inverse boundary searches do not expose trial profiles as partial results.
+
+### `runProcess` warns `COLUMN_PRODUCTS_ESTIMATED` or `UNIT_NOT_SOLVED`
+
+A run can finish without an error and still not be solved. `status` is then `success`, `provenance.converged` is
+`false`, and `unsolvedUnits` lists each unit with its name, type and reason (and its area in a multi-area model).
+The field is left out when every active unit converged. Bypassed and locked units are not checked.
+
+| Warning | `qualityGate.verdict` | Meaning | What to do |
+|---------|-----------------------|---------|------------|
+| `COLUMN_PRODUCTS_ESTIMATED` | `failed` | The column rejected its tray solution. Its products are a flash of the mixed feed, not a separation result | Do not use the products or duties. Check that the feed can boil at the reboiler temperature and column pressure, or try `"solverType": "AUTO"` in the column's `properties` |
+| `UNIT_NOT_SOLVED` | `warning` | A column, recycle loop, adjuster or other unit stopped before its tolerance was met | Read the reason, adjust the specification or solver, and rerun before using the numbers |
+| `EMPTY_FEED` | not changed | A feed stream has no flow although other units carry flow. Given together with an unsolved unit or an open mass balance | Check the `flowRate` of the named stream before the recycles and specifications |
+
+With `includeStreamSummary` or `includeOperatingReport`, the entry for a column in `operatingReport.equipment` gives
+`solved`, `solveStatus`, `solveStatusReason`, `reboilerDuty_kW` and `condenserDuty_kW`. `runParametricStudy` and
+`compareProcesses` use the same check for `converged`. `setSimulationVariable` gives the same verdict as `runProcess`,
+and `runOptimization`, `runProcessLoop` and `runParametricStudy` do not accept a point with estimated products. `runDynamic` does not
+start from estimated column products.
 
 ### `runProcess` returns `UNIT_NOT_CREATED`, `INLET_NOT_WIRED` or `PROPERTY_NOT_APPLIED`
 
@@ -1025,7 +1070,7 @@ with DNV line design and SURF cost is not part of the server yet.
 
 ### LLM Doesn't See the Tools
 
-1. Ensure the JAR is built: check `target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar` exists
+1. Ensure the JAR is built: check `target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar` exists
 2. Verify `.vscode/mcp.json` (or equivalent config) points to the correct jar path
 3. Restart VS Code / Claude Desktop after configuration changes
 4. Open a **new** chat session — existing sessions don't see newly added MCP servers

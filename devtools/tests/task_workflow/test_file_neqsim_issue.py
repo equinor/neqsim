@@ -1,6 +1,7 @@
 """Regression tests for the file-issue/PR agentic gap-filing workflow."""
 
 import json
+import os
 
 import file_neqsim_issue as fni
 
@@ -220,6 +221,24 @@ def test_run_quality_checks_dry_run_skips_commands(monkeypatch):
 
     monkeypatch.setattr(fni, "run_command", _boom)
     assert fni.run_quality_checks("/repo", dry_run=True) is True
+
+
+def test_run_quality_checks_cover_core_and_mcp(monkeypatch):
+    calls = []
+
+    def _fake(cmd, cwd=None):
+        calls.append(cmd)
+        return (0, "", "")
+
+    monkeypatch.setattr(fni, "run_command", _fake)
+    assert fni.run_quality_checks("/repo", dry_run=False) is True
+    goals = ["spotless:apply", "spotless:check", "checkstyle:check"]
+    assert [cmd[-1] for cmd in calls] == goals + goals
+    assert all("-f" not in cmd for cmd in calls[:3])
+    assert all(
+        cmd[cmd.index("-f") + 1] == os.path.join("neqsim-mcp-server", "pom.xml")
+        for cmd in calls[3:]
+    )
 
 
 def test_run_quality_checks_stops_on_first_failure(monkeypatch):

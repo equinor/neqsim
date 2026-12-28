@@ -404,7 +404,7 @@ class ComponentSplitterTest {
     assertEquals(2.5, result2Stream1, 1e-6);
   }
 
-  /** Compiles the exact mixer/splitter guide fence for Java 8 and executes its assertions. */
+  /** Compiles the exact mixer/splitter guide fence for Java 17 and executes its assertions. */
   @Test
   public void mixersAndSplittersGuideCompilesAndRuns() throws Exception {
     Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
@@ -451,7 +451,7 @@ class ComponentSplitterTest {
     assertNotNull(compiler, "Documentation examples require a JDK compiler");
     DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<JavaFileObject>();
     String classPath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
-    Iterable<String> options = java.util.Arrays.asList("-source", "8", "-target", "8", "-classpath", classPath, "-d",
+    Iterable<String> options = java.util.Arrays.asList("--release", "17", "-classpath", classPath, "-d",
         outputDirectory.toString());
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(diagnostics, null, StandardCharsets.UTF_8)) {
       Boolean successful = compiler

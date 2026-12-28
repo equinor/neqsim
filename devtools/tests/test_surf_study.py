@@ -8,6 +8,7 @@ import copy
 import json
 import math
 import os
+import shutil
 import sys
 
 import pytest
@@ -49,6 +50,26 @@ def test_demo_specification_has_no_errors_and_three_concepts(demo):
     assert not codes(findings), findings
     assert set(model["concepts"]) == {"A", "B", "C"}
     assert set(model["cases"]) == {"BASE", "TURNDOWN", "LATE"}
+
+
+def test_cooldown_warning_uses_active_production_trunk_and_criterion_quantity():
+    spec = load_demo()
+    criterion = next(
+        c for c in spec["acceptance_criteria"] if c["quantity"] == "cooldown_time_h"
+    )
+    criterion["id"] = "CUSTOM-COOL"
+    concept = next(c for c in spec["concepts"] if c["id"] == "C")
+    concept["edge_overrides"]["FL-TRUNK"]["kind"] = "flowline"
+    findings, _ = surf_spec.check_spec(spec)
+    warnings = [f for f in findings if f["code"] == "COOLDOWN-NO-TRUNK"]
+    assert [f["where"] for f in warnings] == ["C"]
+    assert warnings[0]["level"] == "warning"
+    assert "CUSTOM-COOL" in warnings[0]["message"]
+    assert "NOT ASSESSED" in warnings[0]["message"]
+
+    spec["acceptance_criteria"].remove(criterion)
+    findings, _ = surf_spec.check_spec(spec)
+    assert "COOLDOWN-NO-TRUNK" not in codes(findings, "warning")
 
 
 def test_hydraulic_id_is_od_minus_two_walls_and_route_length_is_the_3d_polyline(demo):
@@ -430,6 +451,114 @@ def mini_run(tmp_path_factory):
         "summary": summary,
         "ds": ds,
     }
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "required_margin_bar",
+        "chemical_supply_pressure_bara",
+        "terminations",
+        "services",
+    ],
+)
+def test_umbilical_report_inputs_checked_before_solving(field):
+    spec = mini_spec()
+    del spec["umbilical"][field]
+    findings, _ = surf_spec.check_spec(spec)
+    assert "UMBILICAL-FIELD" in codes(findings)
+
+
+def test_e2e_no_umbilical(tmp_path, mini_run):
+    spec = mini_spec()
+    del spec["umbilical"]
+    spec["acceptance_criteria"] = [
+        c for c in spec["acceptance_criteria"] if c["id"] != "CR-UMB"
+    ]
+    source = tmp_path / "no_umbilical.yaml"
+    source.write_text(yaml.safe_dump(spec, sort_keys=False), encoding="utf-8")
+    # Reuse only the independent hydraulic solves, never the generated package.
+    out = tmp_path / "out"
+    shutil.copytree(mini_run["out"] / "cache", out / "cache")
+    _, summary = surf_study.run_pipeline(
+        str(source), str(out), "all", quiet=True, use_word=False
+    )
+    ds = json.loads((out / "dataset" / "surf_study.json").read_text(encoding="utf-8"))
+    assert ds["facts"]["umbilical_length_km"] is None
+    assert not ds["umbilical"]["results"] and not ds["umbilical"]["services"]
+    for cost in ds["cost"].values():
+        assert "umbilicals" not in cost["capital_usd"]
+        assert cost["total_usd"] == pytest.approx(sum(cost["capital_usd"].values()))
+        assert not any(
+            "Umbilical" in item["item"] for item in cost["material_take_off"]
+        )
+    assert summary["n_sheets"] == 14
+    assert summary["validation_checks"]["V-DWG-ASSETS"] == "PASS"
+    assert summary["validation_checks"]["V-DOC-SECTIONS"] == "PASS"
+    assert summary["validation_checks"]["V-DOC-BADTOKENS"] == "PASS"
+    text, _ = surf_validate._docx_text(summary["docx"])
+    assert "No umbilical specified" in text
+    assert "DWG-10" not in text
+
+
+def test_e2e_ring_parallel_drawings_and_optional_spare(tmp_path):
+    """The public synthetic reproducer from EvenSol/NeqSim-Colab#527."""
+    import fa_draw
+    import surf_sheets_a
+    from docx import Document
+
+    pytest.importorskip("jpype")
+    try:
+        surf_model.start_jvm()
+    except surf_model.ModelError as exc:
+        pytest.skip(str(exc))
+    with open(
+        os.path.join(os.path.dirname(__file__), "surf_ring_parallel.yaml"),
+        encoding="utf-8",
+    ) as fh:
+        spec = yaml.safe_load(fh)
+    del spec["umbilical"]["spare"]
+    spec["solver"].pop("mesh_sensitivity")
+    source = tmp_path / "ring.yaml"
+    source.write_text(yaml.safe_dump(spec, sort_keys=False), encoding="utf-8")
+    out = tmp_path / "out"
+    _, summary = surf_study.run_pipeline(
+        str(source), str(out), "all", quiet=True, use_word=False
+    )
+    assert any(
+        "Umbilical service register and allocation (not specified)" in p.text
+        for p in Document(summary["docx"]).paragraphs
+    )
+    layout = json.loads(
+        (out / "drawings" / "layout_spec.json").read_text(encoding="utf-8")
+    )
+    assert len(layout["sheets"]) == 13
+    for sheet in layout["sheets"]:
+        assert sheet["qa"]["status"] == "PASS", (sheet["code"], sheet["qa"])
+        if sheet["code"] in ("DWG-02", "DWG-03"):
+            labels = {a.get("text") for a in sheet["annotations"]}
+            assert {"FL-201 (LW1)", "FL-202 (LW2)", "TIE-M"} <= labels
+    # Cost ranking can select the alternative without F2. Exercise the ring
+    # explicitly even when the report shows the simpler concept.
+    ds = json.loads((out / "dataset" / "surf_study.json").read_text(encoding="utf-8"))
+    ds["reference_concept"] = "A"
+    for number, draw in [
+        (2, surf_sheets_a.network_schematic),
+        (3, surf_sheets_a.production_process),
+    ]:
+        drawing = fa_draw.Sheet(
+            f"DWG-{number:02d}",
+            number,
+            13,
+            "Network",
+            spec["document"],
+            "",
+            "",
+            min_text=2.2,
+        )
+        draw(drawing, ds, surf_dataset.SurfResolver(ds), {})
+        assert drawing.qa()["status"] == "PASS", drawing.qa()
+        assert "FL-102 (F2)" in {a.get("text") for a in drawing.annotations}
 
 
 def test_e2e_generates_and_solves_the_network_with_closed_balances(mini_run):
@@ -875,6 +1004,7 @@ def test_production_only_satellite_plan_preserves_drawing_numbers():
     ds = {
         "reference_concept": "A",
         "structures": [],
+        "umbilical": {"spec": spec["umbilical"]},
         "registers": {
             "A": {
                 "equipment": spec["nodes"],
@@ -1023,6 +1153,7 @@ def test_ring_profile_preserves_parallel_legs_and_handles_reversed_outlet():
         "cases": [{"id": "BASE", "role": "design"}],
         "results": {"A": {"BASE": {"production": {}}}},
         "structures": [],
+        "umbilical": {"spec": {}},
     }
     sheet = fa_draw.Sheet(
         "DWG-02", 2, 15, "Network", {"document_number": "S"}, "", "", min_text=2.2
@@ -1033,7 +1164,7 @@ def test_ring_profile_preserves_parallel_legs_and_handles_reversed_outlet():
     labels = {a["text"] for a in sheet.annotations if a["type"] == "text"}
     assert {"AB (AB)", "AB2 (AB2)", "CA (CA)"} <= labels
     assert {s[0] for s in surf_diagrams.sheet_plan(ds)} == {
-        f"DWG-{i:02d}" for i in (1, 2, 3, 5, 10, 11, 12, 13, 14, 15)
+        f"DWG-{i:02d}" for i in (1, 2, 3, 5, 11, 12, 13, 14, 15)
     }
 
     assert sheets._paths(ds, "A", "production", ("production_well",), "host") == [
@@ -1221,3 +1352,230 @@ def test_single_well_structures_share_detail_labels(reverse):
     assert labels <= texts
     assets = {item["id"]: item["members"] for item in sheet.items if item.get("kind") == "template"}
     assert assets == {s["id"]: [s["id"][2:]] for s in spec["structures"]}
+
+
+# --- well pressures and closed-in pressure ----------------------------------------------------------
+def _case(spec, case_id):
+    return next(c for c in spec["cases"] if c["id"] == case_id)
+
+
+def _well(spec, node_id):
+    return next(n for n in spec["nodes"] if n["id"] == node_id)["well"]
+
+
+def _plan_pressures(spec, case_id, service="production"):
+    findings, model = surf_spec.check_spec(spec)
+    assert not codes(findings), findings
+    plan = surf_model.build_plan(spec, model, "A", case_id, service)
+    return {
+        o["node"]: o["reservoir_p_bara"]
+        for o in plan
+        if o["op"] == "well_" + service
+    }
+
+
+def test_example_keeps_the_case_pressure_for_every_well_and_has_no_closed_in_warning():
+    spec = load_demo()
+    for case in spec["cases"]:
+        produced = _plan_pressures(spec, case["id"])
+        injected = _plan_pressures(spec, case["id"], "injection")
+        assert set(produced.values()) == {case["production_reservoir_pressure_bara"]}
+        assert set(injected.values()) == {case["injection_reservoir_pressure_bara"]}
+    findings, _model = surf_spec.check_spec(spec)
+    assert "CLOSED-IN-PRESSURE" not in codes(findings, "warning")
+
+
+def test_well_pressure_that_the_case_would_replace_is_an_input_error():
+    """Before the check, P1 was solved at 300 bara while the report printed 150."""
+    spec = load_demo()
+    _well(spec, "P1")["reservoir_pressure_bara"] = 150.0
+    findings, _model = surf_spec.check_spec(spec)
+    conflicts = [f for f in findings if f["code"] == "WELL-PRESSURE-CONFLICT"]
+    # LATE is a depletion case, but wells with different pressures do not deplete as one reservoir.
+    assert {f["where"].split(".")[0] for f in conflicts if "well P1 " in f["message"]} == {
+        "BASE",
+        "TURNDOWN",
+        "LATE",
+    }
+    assert "well_reservoir_pressure_bara: {P1: <bara>}" in conflicts[0]["message"]
+
+
+def test_case_pressure_per_well_reaches_the_plan_and_the_report():
+    from surf_report import _pressure_by_case
+
+    spec = load_demo()
+    _case(spec, "BASE")["well_reservoir_pressure_bara"] = {"P1": 150.0, "I1": 170.0}
+    produced = _plan_pressures(spec, "BASE")
+    assert produced == {"P1": 150.0, "P2": 300.0, "P3": 300.0, "P4": 300.0}
+    assert _plan_pressures(spec, "BASE", "injection") == {"I1": 170.0, "I2": 160.0}
+    assert _plan_pressures(spec, "TURNDOWN")["P1"] == 300.0
+
+    _findings, model = surf_spec.check_spec(spec)
+    plan = surf_model.build_plan(spec, model, "A", "BASE", "production")
+    start = {o["id"]: o["initial_p_bara"] for o in plan if o.get("type") == "live_well"}
+    assert start["P1"] == 75.0 and start["P2"] == 150.0
+    rows = {
+        r["id"]: r for r in surf_quantities.equipment_register(spec, model, "A")
+    }
+    cases = list(model["cases"].values())
+    assert _pressure_by_case(cases, rows["P1"]) == "BASE 150, TURNDOWN 300, LATE 190"
+    assert _pressure_by_case(cases[:2], rows["P2"]) == "300"
+
+
+def test_single_stated_pressure_is_not_replaced_in_a_scenario_case():
+    """Only P1 states a pressure and only the design case resolves it: the other cases must not replace it silently."""
+    spec = load_demo()
+    for node_id in ("P2", "P3", "P4"):
+        del _well(spec, node_id)["reservoir_pressure_bara"]
+    _well(spec, "P1")["reservoir_pressure_bara"] = 150.0
+    _case(spec, "BASE")["well_reservoir_pressure_bara"] = {"P1": 150.0}
+    findings, _model = surf_spec.check_spec(spec)
+    where = {
+        f["where"].split(".")[0]
+        for f in findings
+        if f["code"] == "WELL-PRESSURE-CONFLICT"
+    }
+    assert where == {"TURNDOWN", "LATE"}
+
+
+def test_well_block_pressure_is_optional():
+    spec = load_demo()
+    del _well(spec, "P1")["reservoir_pressure_bara"]
+    assert _plan_pressures(spec, "LATE")["P1"] == 190.0
+
+
+@pytest.mark.parametrize("value", [0.0, -300.0, None, "300", float("nan"), True])
+@pytest.mark.parametrize(
+    "node_id, key",
+    [
+        ("P1", "reservoir_pressure_bara"),
+        ("P1", "productivity_index_msm3d_per_bar2"),
+        ("I1", "reservoir_pressure_bara"),
+        ("I1", "injectivity_kg_s_per_bar"),
+    ],
+)
+def test_well_inputs_must_be_positive_numbers(node_id, key, value):
+    spec = load_demo()
+    _well(spec, node_id)[key] = value
+    findings, _model = surf_spec.check_spec(spec)
+    assert any(
+        f["code"] == "WELL-INPUT" and f["where"] == "%s.well.%s" % (node_id, key)
+        for f in findings
+    )
+
+
+def test_well_without_inflow_data_is_an_input_error():
+    spec = load_demo()
+    del _well(spec, "P1")["productivity_index_msm3d_per_bar2"]
+    next(n for n in spec["nodes"] if n["id"] == "I1").pop("well")
+    findings, _model = surf_spec.check_spec(spec)
+    where = {f["where"] for f in findings if f["code"] == "WELL-INPUT"}
+    assert where == {"P1.well.productivity_index_msm3d_per_bar2", "I1.well"}
+
+
+@pytest.mark.parametrize(
+    "override", [{"P1": 0.0}, {"P1": -5.0}, {"P9": 200.0}, {"M1": 200.0}, [200.0]]
+)
+def test_invalid_case_pressure_per_well_is_an_input_error(override):
+    spec = load_demo()
+    _case(spec, "BASE")["well_reservoir_pressure_bara"] = override
+    findings, _model = surf_spec.check_spec(spec)
+    assert "CASE-WELL" in codes(findings)
+
+
+def test_design_pressure_below_the_closed_in_pressure_gives_a_warning():
+    spec = load_demo()
+    next(e for e in spec["edges"] if e["id"] == "FL-T2")["design"][
+        "pressure_bara"
+    ] = 100.0
+    findings, model = surf_spec.check_spec(spec)
+    assert not codes(findings), findings
+    warnings = [f for f in findings if f["code"] == "CLOSED-IN-PRESSURE"]
+    with_line = {c for c, v in model["concepts"].items() if "FL-T2" in v["edges"]}
+    assert with_line and {f["where"] for f in warnings} == with_line
+    assert all(
+        "300 bara" in f["message"] and "FL-T2 (100 bara)" in f["message"]
+        for f in warnings
+    )
+
+
+def test_closed_in_check_uses_concept_overrides_and_the_strongest_well():
+    spec = load_demo()
+    concept = next(c for c in spec["concepts"] if c["id"] == "C")
+    concept["edge_overrides"]["FL-TRUNK"]["design"] = {"pressure_bara": 250.0}
+    findings, _model = surf_spec.check_spec(spec)
+    assert [f["where"] for f in findings if f["code"] == "CLOSED-IN-PRESSURE"] == ["C"]
+
+    # A higher pressure of one well in one case governs every line that is open to it.
+    spec = load_demo()
+    _case(spec, "TURNDOWN")["well_reservoir_pressure_bara"] = {"P3": 400.0}
+    findings, model = surf_spec.check_spec(spec)
+    found = surf_spec.closed_in_exceedance(
+        list(model["nodes"].values()),
+        [
+            (r["id"], r["service"], r["design_pressure_bara"])
+            for r in surf_quantities.line_register(spec, model, "A")
+        ],
+        model["cases"].values(),
+    )
+    assert (found["pressure_bara"], found["well"], found["case"]) == (
+        400.0,
+        "P3",
+        "TURNDOWN",
+    )
+    assert "FL-TRUNK" in found["lines"] and "IFL-1" not in found["lines"]
+
+
+@pytest.mark.parametrize("design, status", [(345.0, "PASS"), (100.0, "WARN")])
+def test_closed_in_pressure_is_reported_and_validated(design, status):
+    from types import SimpleNamespace
+
+    from surf_report import SurfReportBuilder
+
+    spec = load_demo()
+    next(e for e in spec["edges"] if e["id"] == "FL-T2")["design"][
+        "pressure_bara"
+    ] = design
+    _findings, model = surf_spec.check_spec(spec)
+    ds = {
+        "cases": list(model["cases"].values()),
+        "registers": {
+            cid: {
+                "equipment": surf_quantities.equipment_register(spec, model, cid),
+                "lines": surf_quantities.line_register(spec, model, cid),
+            }
+            for cid in model["concepts"]
+        },
+    }
+    check = surf_validate.closed_in_check(ds)
+    text = SurfReportBuilder.closed_in_statement(SimpleNamespace(ds=ds))
+    assert (check["id"], check["status"]) == ("V-CLOSED-IN", status)
+    assert ("FL-T2 (100 bara)" in check["detail"]) == (status == "WARN")
+    assert ("FL-T2 (100 bara)" in text) == (status == "WARN")
+
+
+def test_report_chapter_four_prints_the_pressures_of_the_plan():
+    from unittest.mock import MagicMock
+
+    from surf_report import SurfReportBuilder
+
+    spec = load_demo()
+    _case(spec, "BASE")["well_reservoir_pressure_bara"] = {"P1": 150.0}
+    used = {c["id"]: _plan_pressures(spec, c["id"])["P1"] for c in spec["cases"]}
+    _findings, model = surf_spec.check_spec(spec)
+    builder = MagicMock()
+    # MagicMock reads a keyword named spec as its own setting, so the attributes are set afterwards.
+    builder.ref, builder.spec, builder.cases = "A", spec, list(model["cases"])
+    builder.ds = {
+        "cases": list(model["cases"].values()),
+        "registers": {
+            "A": {"equipment": surf_quantities.equipment_register(spec, model, "A")}
+        },
+    }
+    SurfReportBuilder.interfaces(builder)
+    header, rows = next(
+        call.args for call in builder.table.call_args_list if call.args[0][0] == "Well"
+    )
+    column = header.index("Reservoir p used, by case (bara)")
+    p1 = next(row for row in rows if row[0] == "P1")
+    assert p1[column] == ", ".join("%s %g" % item for item in used.items())

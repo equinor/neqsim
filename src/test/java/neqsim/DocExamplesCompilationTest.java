@@ -15,7 +15,6 @@ import java.util.function.ToDoubleFunction;
 
 import org.junit.jupiter.api.Test;
 
-import neqsim.integration.EOSComparison;
 import neqsim.fluidmechanics.flowsolver.AxialDispersionBoundaryCondition;
 import neqsim.fluidmechanics.flowsolver.ConstantAxialDispersion;
 import neqsim.fluidmechanics.flowsolver.SpeciesAdvectionScheme;
@@ -985,26 +984,6 @@ public class DocExamplesCompilationTest {
   }
 
   /**
-   * EOSComparison usage from docs.
-   */
-  @Test
-  public void testEOSComparisonDoc() {
-    EOSComparison comp = new EOSComparison();
-    comp.addComponent("methane", 0.85);
-    comp.addComponent("ethane", 0.10);
-    comp.addComponent("propane", 0.05);
-    comp.setConditions(273.15 + 25.0, 60.0);
-    comp.setEOSTypes(EOSComparison.EOSType.SRK, EOSComparison.EOSType.PR, EOSComparison.EOSType.GERG2008);
-
-    EOSComparison.ComparisonResult result = comp.compare();
-    assertNotNull(result.toJson());
-
-    // Check property deviations as in doc
-    double densityDev = result.getMaxDeviation("density");
-    assertTrue(densityDev >= 0);
-  }
-
-  /**
    * DistillationColumn usage from docs/process/equipment/distillation.md.
    */
   @Test
@@ -1521,7 +1500,7 @@ public class DocExamplesCompilationTest {
     double Jc = BellDelawareMethod.calcJc(0.25);
     assertTrue(Jc > 0 && Jc < 2.0, "Jc should be in reasonable range");
 
-    double Jl = BellDelawareMethod.calcJl(0.0004, 0.003, aCross, 100, 0.01905, 0.2);
+    double Jl = BellDelawareMethod.calcJl(0.0004, 0.003, aCross, 100, 0.01905, 0.5, 0.25);
     assertTrue(Jl > 0 && Jl <= 1.0, "Jl should be between 0 and 1");
 
     double Jb = BellDelawareMethod.calcJb(0.005, aCross, true, 2, 15);

@@ -121,7 +121,7 @@ Answer them in this order. Reversing the order is the usual way these studies go
 
 ## Java API (`neqsim.process.safety.firewater`)
 
-Java 8, all classes `Serializable`, all emit schema-versioned JSON via `toJson()`. Do
+Java 17, all classes `Serializable`, all emit schema-versioned JSON via `toJson()`. Do
 **not** use `FireProtectionDesign.firewaterDemand(...)`
 (`neqsim.process.mechanicaldesign.designstandards`) for these questions: it returns one
 lumped m³/h figure and carries no coverage, nozzle, monitor or hydraulic-feasibility logic.

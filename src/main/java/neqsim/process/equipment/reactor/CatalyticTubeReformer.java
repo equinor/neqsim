@@ -4,6 +4,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import com.google.gson.GsonBuilder;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import neqsim.process.mechanicaldesign.reactor.TubularReactorMechanicalDesign;
 import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.Stream;
@@ -26,6 +28,9 @@ import neqsim.thermo.system.SystemInterface;
 public class CatalyticTubeReformer extends TwoPortEquipment implements ReactorTubeGeometry {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+
+  /** Logger object. */
+  private static final Logger logger = LogManager.getLogger(CatalyticTubeReformer.class);
 
   /** Mechanical design basis and latest result. */
   private TubularReactorMechanicalDesign mechanicalDesign;
@@ -333,6 +338,15 @@ public class CatalyticTubeReformer extends TwoPortEquipment implements ReactorTu
     return !Double.isNaN(tubeWallTemperatureK) && tubeWallTemperatureK <= maxTubeWallTemperatureK;
   }
 
+  /**
+   * Tells whether the equilibrium of the latest run converged.
+   *
+   * @return true when the composition and the duty can be used
+   */
+  public boolean hasConverged() {
+    return equilibriumReactor != null && equilibriumReactor.hasConverged() && Double.isFinite(heatDutyW);
+  }
+
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
@@ -362,8 +376,12 @@ public class CatalyticTubeReformer extends TwoPortEquipment implements ReactorTu
 
     SystemInterface outletSystem = equilibriumReactor.getOutletStream().getThermoSystem().clone();
     outletSystem.init(3);
-    double outletEnthalpyJ = outletSystem.getEnthalpy("J");
-    heatDutyW = Math.max(0.0, outletEnthalpyJ - inletEnthalpyJ);
+    // The enthalpies of the streams do not have the heat of formation, so the heat of reaction is added.
+    double feedHeatingW = reactorFeed.getThermoSystem().getEnthalpy("J") - inletEnthalpyJ;
+    heatDutyW = feedHeatingW + 1000.0 * equilibriumReactor.getEnthalpyOfReactions();
+    if (!hasConverged()) {
+      logger.warn("{}: the equilibrium did not converge. Do not use the composition or the duty", getName());
+    }
     methaneConversion = HydrogenProductionUtils.calculateMethaneConversion(inletBasis, outletSystem);
     drySyngasLhvMjPerNm3 = HydrogenProductionUtils.estimateDrySyngasLhvMjPerNm3(outletSystem);
     estimateTubeThermalState();
@@ -382,6 +400,7 @@ public class CatalyticTubeReformer extends TwoPortEquipment implements ReactorTu
     Map<String, Object> results = new LinkedHashMap<String, Object>();
     results.put("reformingTemperatureK", reformingTemperatureK);
     results.put("pressureDropBar", pressureDropBar);
+    results.put("converged", hasConverged());
     results.put("methaneConversion", methaneConversion);
     results.put("steamToCarbonRatio", steamToCarbonRatio);
     results.put("heatDutyKW", heatDutyW / 1.0e3);

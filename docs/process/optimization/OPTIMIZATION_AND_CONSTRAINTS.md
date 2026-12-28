@@ -303,7 +303,7 @@ logger.info("{}", "Feasible: " + result.isFeasible());
 | **Golden Section** | `SearchMode.GOLDEN_SECTION_SCORE` | Single-variable, unimodal score |
 | **Nelder-Mead** | `SearchMode.NELDER_MEAD_SCORE` | Multi-variable (2-10 vars), no gradients |
 | **Particle Swarm** | `SearchMode.PARTICLE_SWARM_SCORE` | Global search, non-convex problems |
-| **Gradient Descent** | `SearchMode.GRADIENT_DESCENT_SCORE` | Multi-variable (5-20+ vars), smooth problems |
+| **Gradient Descent** | `SearchMode.GRADIENT_DESCENT_SCORE` | Smooth problems with an optimum inside the bounds |
 
 #### Algorithm Selection Guide
 
@@ -313,7 +313,8 @@ logger.info("{}", "Feasible: " + result.isFeasible());
 | "Optimize flow rate only" | GOLDEN_SECTION_SCORE |
 | "Optimize pressure AND flow rate" | NELDER_MEAD_SCORE |
 | "Find global optimum with many local optima" | PARTICLE_SWARM_SCORE |
-| "Smooth multi-variable optimization" | GRADIENT_DESCENT_SCORE |
+| "Smooth multi-variable optimization, no active hard limit" | GRADIENT_DESCENT_SCORE |
+| "Several variables against a hard limit, such as driver power" | NELDER_MEAD_SCORE |
 | "Trade off throughput vs power" | `optimizePareto()` with any algorithm |
 
 ### Multi-Objective Optimization
@@ -748,6 +749,9 @@ List<ScenarioResult> results = new ProductionOptimizer().optimizeScenarios(scena
 | `getObjectiveValues()` | Map of all objective values |
 | `getDecisionVariables()` | Map of optimized variable values |
 | `getIterations()` | Number of iterations used |
+| `getSearchTermination()` | Why the native search stopped, for example `CONVERGED`, `ITERATION_LIMIT`, `STAGNATED` or `HARD_LIMIT` |
+| `getFinalSearchWidths()` | Terminal interval or simplex coordinate spans, keyed by variable name in its configured unit; empty if unavailable. Not a global optimality bound. |
+| `isStartValueReturned()` | True when that search found nothing better than the start value |
 | `getInfeasibilityDiagnosis()` | Detailed constraint violation report |
 
 

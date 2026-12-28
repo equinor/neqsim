@@ -117,9 +117,12 @@ class JavaDocLinksDocumentationTest(unittest.TestCase):
         pyproject = DEVTOOLS_PYPROJECT.read_text(encoding="utf-8")
         release_notes = RELEASE_NOTES.read_text(encoding="utf-8")
 
-        self.assertIn("Java 17+ (JDK, not just JRE)", guide)
+        self.assertIn("JDK 21+ for the modern Maven build", guide)
+        self.assertRegex(
+            guide,
+            r"All current\s+artifacts require Java 17 or newer at runtime",
+        )
         self.assertIn("Python 3.11+ (for repository tooling", guide)
-        self.assertIn("NeqSim source remains Java 8 compatible", guide)
         self.assertNotIn("Python 3.8+", guide)
         self.assertNotIn("Java 8+ (JDK, not just JRE)", guide)
         self.assertNotIn("\n# Getting Started as a NeqSim Developer\n", guide)

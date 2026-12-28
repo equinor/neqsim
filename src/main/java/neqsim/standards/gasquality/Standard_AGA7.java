@@ -3,6 +3,7 @@ package neqsim.standards.gasquality;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.util.gerg.NeqSimAGA8Detail;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
@@ -19,7 +20,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * Key calculations provided:
  * </p>
  * <ul>
- * <li>Speed of sound in the gas at flowing conditions (from thermodynamic EOS)</li>
+ * <li>Speed of sound in the gas at flowing conditions (AGA 8 DETAIL, as in AGA Report No. 10)</li>
  * <li>Gas density at flowing conditions</li>
  * <li>Volume flow rate at line conditions and at standard conditions</li>
  * <li>Reynolds number for installation evaluation</li>
@@ -41,6 +42,9 @@ public class Standard_AGA7 extends neqsim.standards.Standard {
   /** Logger object for class. */
   private static final Logger logger = LogManager.getLogger(Standard_AGA7.class);
 
+  /** Index of the speed of sound in the AGA 8 DETAIL properties. */
+  private static final int AGA8_SPEED_OF_SOUND = 11;
+
   /** Pipe internal diameter in meters. */
   private double pipeDiameter = 0.3048; // 12 inch default
 
@@ -56,7 +60,7 @@ public class Standard_AGA7 extends neqsim.standards.Standard {
   /** Measured speed of sound in m/s (from USM). */
   private double measuredSpeedOfSound = 0.0;
 
-  /** Calculated speed of sound in m/s (from EOS). */
+  /** Calculated speed of sound in m/s (AGA 8 DETAIL). */
   private double calculatedSpeedOfSound = 0.0;
 
   /** Gas density at flowing conditions in kg/m3. */
@@ -160,16 +164,8 @@ public class Standard_AGA7 extends neqsim.standards.Standard {
       flowingDensity = flowingSystem.getPhase(0).getDensity("kg/m3");
       viscosity = flowingSystem.getPhase(0).getViscosity("kg/msec");
 
-      // Speed of sound from EOS: c = sqrt(Cp/Cv * P / rho) simplified
-      // More accurately: c = sqrt(dP/drho at constant S)
-      double cp = flowingSystem.getPhase(0).getCp();
-      double cv = flowingSystem.getPhase(0).getCv();
-      double kappa = cp / cv;
-      // Using ideal gas approximation with compressibility: c = sqrt(kappa * Z * R * T / M)
-      double molarMass = flowingSystem.getPhase(0).getMolarMass(); // kg/mol
-      double z = flowingSystem.getPhase(0).getZ();
-      double R = 8.314510;
-      calculatedSpeedOfSound = Math.sqrt(kappa * z * R * flowingTemperature / molarMass);
+      // The meter diagnostic needs about 0.1 %, and cubic equations of state are up to some percent off
+      calculatedSpeedOfSound = new NeqSimAGA8Detail(flowingSystem.getPhase(0)).propertiesDetail()[AGA8_SPEED_OF_SOUND];
 
       // Speed of sound diagnostic
       if (measuredSpeedOfSound > 0.0 && calculatedSpeedOfSound > 0.0) {
@@ -191,6 +187,7 @@ public class Standard_AGA7 extends neqsim.standards.Standard {
       stdSystem.init(1);
       ops = new ThermodynamicOperations(stdSystem);
       ops.TPflash();
+      stdSystem.initPhysicalProperties("density");
       standardDensity = stdSystem.getPhase(0).getDensity("kg/m3");
 
       // Standard volume flow rate

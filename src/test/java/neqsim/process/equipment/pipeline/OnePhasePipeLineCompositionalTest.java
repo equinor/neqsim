@@ -621,25 +621,6 @@ public class OnePhasePipeLineCompositionalTest {
     assertTrue(methaneMoleFrac > 0.5, "Methane should be dominant component");
   }
 
-  @Test
-  @DisplayName("Advection scheme properties should be accessible")
-  void testAdvectionSchemeProperties() {
-    logger.info("=== Advection Scheme Selection for Gas Switching ===\n");
-
-    logger.info("Scheme                  | Order | Max CFL | Dispersion Reduction");
-    logger.info("------------------------|-------|---------|---------------------");
-
-    for (AdvectionScheme scheme : AdvectionScheme.values()) {
-      logger.printf(org.apache.logging.log4j.Level.INFO, "%-23s | %5d | %7.1f | %dx%n", scheme.getDisplayName(),
-          scheme.getOrder(), scheme.getMaxCFL(), Math.round(1.0 / scheme.getDispersionReductionFactor()));
-    }
-
-    logger.info("RECOMMENDATION for gas switching:");
-    logger.info("  - TVD_VAN_LEER: Best balance of accuracy and stability");
-    logger.info("  - TVD_SUPERBEE: Sharpest fronts, use for critical tracking");
-    logger.info("  - FIRST_ORDER_UPWIND: Use only for coarse/quick estimates");
-  }
-
   private static OnePhasePipeLine createTransmissionPipe(Stream inlet) {
     OnePhasePipeLine pipe = new OnePhasePipeLine("3 km conservative gas pipe", inlet);
     pipe.setNumberOfLegs(1);

@@ -213,9 +213,13 @@ public class Flare extends TwoPortEquipment {
    * @return complete-combustion heat rate in W
    */
   public static double calculateAvailableHeatDuty(StreamInterface feed) {
+    double molarFlow = feed.getFlowRate("mole/sec");
+    if (molarFlow == 0.0) {
+      return 0.0;
+    }
     Standard_ISO6976 calorificValue = feed.getISO6976("molar", 0.0, 15.55);
     calorificValue.calculate();
-    return calorificValue.getValue("InferiorCalorificValue") * 1000.0 * feed.getFlowRate("mole/sec");
+    return calorificValue.getValue("InferiorCalorificValue") * 1000.0 * molarFlow;
   }
 
   /**

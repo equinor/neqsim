@@ -72,6 +72,16 @@
       "T4: MCP runChemistry JSON schema"
     ]
   },
+  "replication": {
+    "experiments": [
+      {
+        "id": "section-7-packed-bed-breakthrough-and-capacity",
+        "type": "command",
+        "cwd": "../../..",
+        "command": ["./mvnw", "-B", "-ntp", "-pl", ":neqsim-process", "-Dtest=PackedBedScavengerReactorTest", "-Dsurefire.failIfNoSpecifiedTests=true", "test"]
+      }
+    ]
+  },
   "workflow_log": [
     {"stage": "plan", "status": "created", "date": "2026-05-09T11:07:51.937490"},
     {"stage": "plan", "status": "filled", "date": "2026-05-09T12:00:00.000000"}

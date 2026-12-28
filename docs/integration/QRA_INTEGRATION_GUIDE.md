@@ -26,7 +26,7 @@ limitations, the [release-flow model guide](../process/safety/release-flow-model
 
 ## Produce a traceable gas source term
 
-The following complete Java 8 program owns one reproducible screening case. It creates a gas inventory, runs the
+The following complete Java 17 program owns one reproducible screening case. It creates a gas inventory, runs the
 bounded `LeakModel` transient, asserts the returned contract, and writes the actual `SourceTermResult` CSV and JSON.
 The literal fence is compiled and run with assertions enabled by
 [`QraIntegrationGuideDocumentationTest`](../../src/test/java/neqsim/documentation/QraIntegrationGuideDocumentationTest.java).
@@ -109,9 +109,12 @@ the bounded depletion calculation does not predict dispersion, impingement, rain
 jet-velocity, jet-momentum, and droplet-size arrays. It also reports total released mass, peak mass flow, time to
 empty, initial and final inventory, and released energy.
 
-The `exportToCSV(...)` and `exportToJSON(...)` methods serialize NeqSim's own source-term contract. The named
-`exportToPHAST(...)`, `exportToFLACS(...)`, `exportToKFX(...)`, and `exportToOpenFOAM(...)` helpers create NeqSim
-handoff files; their names do not establish compatibility with every version or import profile of those products.
+The `exportToCSV(...)` and `exportToJSON(...)` methods serialize NeqSim's own source-term contract as UTF-8,
+using a decimal point regardless of the JVM locale. JSON preserves the numeric precision of the result and
+escapes scenario names.
+
+The `exportToPHAST(...)`, `exportToFLACS(...)`, `exportToKFX(...)`, and `exportToOpenFOAM(...)` helpers create
+NeqSim handoff files; their names do not establish compatibility with every version or import profile of those products.
 Qualify the exact receiving tool, version, units, coordinate convention, and required fields before relying on an
 import.
 

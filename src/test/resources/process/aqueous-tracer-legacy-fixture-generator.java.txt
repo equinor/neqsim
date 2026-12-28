@@ -1,0 +1,75 @@
+package neqsim.process.equipment.stream;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.io.ObjectOutputStream;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import com.google.gson.Gson;
+import neqsim.process.equipment.separator.ThreePhaseSeparator;
+import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemSrkCPAstatoil;
+import neqsim.thermo.system.SystemSrkEos;
+
+/** Identical pre/post probe: no new tracer API is referenced. */
+class DefaultTracerControlTest extends neqsim.NeqSimTest {
+  @Test
+  void recordDefaultMaterialAndWarmedCost() throws Exception {
+    SystemInterface fluid = new SystemSrkCPAstatoil(333.15, 5.0);
+    fluid.addComponent("methane", 100.0, "kg/hr");
+    fluid.addComponent("n-heptane", 3000.0, "kg/hr");
+    fluid.addComponent("nC10", 7000.0, "kg/hr");
+    fluid.addComponent("water", 500.0, "kg/hr");
+    fluid.setMixingRule(10);
+    fluid.setMultiPhaseCheck(true);
+    Stream feed = new Stream("default feed", fluid);
+    feed.run();
+    ThreePhaseSeparator separator = new ThreePhaseSeparator("default separator", feed);
+    separator.setEntrainment(0.01, "volume", "product", "aqueous", "oil");
+    separator.run();
+    Map<String, Object> report = new LinkedHashMap<String, Object>();
+    report.put("gasKgPerHour", separator.getGasOutStream().getFlowRate("kg/hr"));
+    report.put("oilKgPerHour", separator.getOilOutStream().getFlowRate("kg/hr"));
+    report.put("waterKgPerHour", separator.getWaterOutStream().getFlowRate("kg/hr"));
+    report.put("components", feed.getFluid().getNumberOfComponents());
+    for (int warm = 0; warm < 40; warm++) {
+      feed.setTemperature(333.15 + warm % 2); feed.run(); separator.run();
+    }
+    long[] batches = new long[9];
+    for (int batch = 0; batch < batches.length; batch++) {
+      long start = System.nanoTime();
+      for (int iteration = 0; iteration < 20; iteration++) {
+        feed.setTemperature(333.15 + iteration % 2); feed.run(); separator.run();
+      }
+      batches[batch] = System.nanoTime() - start;
+    }
+    report.put("twentyFeedSeparatorRunsNs", batches);
+    SystemInterface gas = new SystemSrkEos(300.0, 20.0);
+    gas.addComponent("methane", 1.0); gas.addComponent("ethane", 0.1); gas.setMixingRule(2); gas.init(0);
+    for (int warm = 0; warm < 20000; warm++) { gas.setTotalFlowRate(1000.0 + warm % 2, "kg/hr"); }
+    long[] scales = new long[9];
+    for (int batch = 0; batch < scales.length; batch++) {
+      long start = System.nanoTime();
+      for (int iteration = 0; iteration < 20000; iteration++) {
+        gas.setTotalFlowRate(1000.0 + iteration % 2, "kg/hr");
+      }
+      scales[batch] = System.nanoTime() - start;
+    }
+    report.put("twentyThousandFlowChangesNs", scales);
+    report.put("finalCarrierKgPerHour", gas.getFlowRate("kg/hr"));
+    assertTrue(Double.isFinite(gas.getFlowRate("kg/hr")));
+    String destination = System.getProperty("tracer.control.output");
+    if (destination != null) {
+      Files.write(Paths.get(destination), new Gson().toJson(report).getBytes(StandardCharsets.UTF_8));
+    }
+    String fixture = System.getProperty("tracer.legacy.fixture");
+    if (fixture != null) {
+      try (ObjectOutputStream output = new ObjectOutputStream(Files.newOutputStream(Paths.get(fixture)))) {
+        output.writeObject(gas);
+      }
+    }
+  }
+}

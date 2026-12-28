@@ -1,0 +1,23 @@
+{
+  "routeLengthM": 5000.0,
+  "rules": {
+    "windowLengthM": 1600.0,
+    "corridorHalfWidthM": 200.0,
+    "class1MaximumBuildings": 10,
+    "class2MaximumBuildings": 45,
+    "class1Division": 2,
+    "boundaryPolicy": "CONSERVATIVE_WINDOW",
+    "clusterBufferM": 200.0,
+    "publicAssemblyRadiusM": 91.0,
+    "multistoreyInfluenceHalfLengthM": 200.0,
+    "source": "Synthetic metric project interpretation; thresholds informed by 49 CFR 192.5; ASME edition-specific review remains open"
+  },
+  "buildings": [
+    {"id": "housing-a", "chainageM": 1100.0, "offsetM": 20.0, "occupancyUnits": 5, "source": "Synthetic existing survey"},
+    {"id": "housing-b", "chainageM": 1200.0, "offsetM": 200.0, "occupancyUnits": 5, "source": "Synthetic existing survey"}
+  ],
+  "plannedBuildings": [
+    {"id": "planned-unit", "chainageM": 1250.0, "offsetM": -10.0, "occupancyUnits": 1, "source": "Synthetic planned dwelling scenario"}
+  ],
+  "queryStationsM": [0.0, 1200.0, 2700.0, 5000.0]
+}

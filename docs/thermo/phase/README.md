@@ -28,7 +28,7 @@ volume or mass fraction, especially when gas and liquid densities differ greatly
 
 ## Complete phase-inspection example
 
-This Java 8 example uses only public interfaces and logs through Log4j2.
+This Java 17 example uses only public interfaces and logs through Log4j2.
 
 ```java
 import org.apache.logging.log4j.LogManager;

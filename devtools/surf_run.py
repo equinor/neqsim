@@ -372,6 +372,10 @@ def run_domain_case(
 
 def run_umbilical(spec, model, cache_dir=None, log=None):
     """Solve the chemical tube networks once (they do not depend on the case) and extract delivery pressure, drop, velocity and Reynolds number."""
+    if not spec.get("umbilical"):
+        if log:
+            log("No umbilical specified: chemical distribution not assessed.")
+        return {}
     umb_inputs = {
         "umbilical": spec["umbilical"],
         "fluids": {

@@ -71,9 +71,9 @@ In descriptive paths, `<user-home>` means the current user's home directory.
 | **User-level canonical install** | Community, private, and enterprise content installed for one user without modifying the repo | `<user-home>/.neqsim/skills/`, `<user-home>/.neqsim/agents/` |
 | **VS Code export** | Generated compatibility copies for VS Code Copilot discovery | `<user-home>/.copilot/skills` for installed skills and `<user-home>/.copilot/agents` for installed agents (the personal folders VS Code and the GitHub Copilot CLI scan in every workspace); `.github/skills` and `.github/agents` only for explicit `--vscode-scope workspace` exports |
 | **Generic export** | Tool-neutral copies and manifest for Codex, Claude, harnesses, or other coding agents | `<user-home>/.neqsim/export/generic/` |
-| **PaperLab canonical source** | PaperLab's full internal role and skill library | `neqsim-paperlab/agents/`, `neqsim-paperlab/skills/` |
+| **PaperLab source** | PaperLab specialist roles and skills | `neqsim-paperlab/agents/`, `neqsim-paperlab/skills/`, and [shared skills](../../neqsim-paperlab/skills/core-skills.txt) in `.github/skills/` |
 
-Treat `.github/skills` and `.github/agents` as core workspace discovery surfaces, not the default destination for installed community/private content. Installed content should be managed through `<user-home>/.neqsim` and, for VS Code, exported to the personal `<user-home>/.copilot/skills` and `<user-home>/.copilot/agents` folders unless a maintainer explicitly wants a workspace export. (VS Code does **not** discover skills from its User `prompts` folder — that folder feeds prompt/instruction/agent files only, so `--vscode` skill export targets `<user-home>/.copilot/skills`.) PaperLab follows the same principle: `neqsim-paperlab/` is canonical, while the VS Code default is the single `@paperlab` gateway plus its declared public skills.
+Treat `.github/skills` and `.github/agents` as core workspace discovery surfaces, not the default destination for installed community/private content. Installed content should be managed through `<user-home>/.neqsim` and, for VS Code, exported to the personal `<user-home>/.copilot/skills` and `<user-home>/.copilot/agents` folders unless a maintainer explicitly wants a workspace export. (VS Code does **not** discover skills from its User `prompts` folder — that folder feeds prompt/instruction/agent files only, so `--vscode` skill export targets `<user-home>/.copilot/skills`.) The PaperLab installer exports the single `@paperlab` gateway and its declared skills by default.
 
 For the exact PaperLab CLI commands, including the no-subcommand help output, `list`, `--dry-run`, and the actual install command, see [PaperLab CLI and VS Code Chat Install](paperlab_vscode_install.md).
 
@@ -90,7 +90,7 @@ NeqSim's skill system is organised into four tiers, each with a different scope,
 
 ### Core Program Skills
 
-These are the workspace-visible skills shipped with NeqSim. They cover NeqSim's own API (`neqsim-api-patterns`), Java 8 rules (`neqsim-java8-rules`), and domain expertise that references NeqSim internals (flow assurance, CCS, distillation, platform modeling, etc.). Agents load these automatically when relevant.
+These are the workspace-visible skills shipped with NeqSim. They cover NeqSim's own API (`neqsim-api-patterns`), Java 17 code rules (`neqsim-java-rules`), and domain expertise that references NeqSim internals (flow assurance, CCS, distillation, platform modeling, etc.). Agents load these automatically when relevant.
 
 **Examples:** `neqsim-api-patterns`, `neqsim-flow-assurance`, `neqsim-troubleshooting`, `neqsim-platform-modeling`
 
@@ -164,7 +164,7 @@ Explanation of domain concepts the agent needs to understand.
 
 ### Pattern: Basic Setup
 ```java
-// Java 8 compatible — no var, List.of(), etc.
+// Java 17 compatible
 SystemInterface fluid = new SystemSrkEos(273.15 + 25.0, 60.0);
 fluid.addComponent("methane", 0.85);
 fluid.setMixingRule("classic");
@@ -364,9 +364,9 @@ Before publishing, verify your `SKILL.md` meets these requirements:
 | **`USE WHEN` clause** | The `description` field must contain a `USE WHEN:` trigger so agents know when to load it |
 | **Version** | Semver format: `"1.0.0"` |
 | **When to Use section** | Bullet list of explicit trigger conditions |
-| **Code Patterns section** | At least one working code example (Java 8 compatible if Java) |
+| **Code Patterns section** | At least one working code example (Java 17 compatible if Java) |
 | **Common Mistakes section** | Table with Symptom / Cause / Fix columns |
-| **Java 8 compatible** | No `var`, `List.of()`, `String.repeat()`, text blocks, etc. in Java code |
+| **Java target compatible** | Java code uses features available to the supported module target |
 | **Tested** | All code patterns verified against NeqSim's actual API |
 | **No duplication** | Does not duplicate an existing core skill |
 | **`requires` block** (if needed) | Declare Python packages, env vars, or network access your patterns need |
@@ -425,7 +425,7 @@ A NeqSim maintainer will review the PR. They check:
 
 - The skill's `SKILL.md` is reachable at the declared `repo` + `path`
 - The description is accurate and includes `USE WHEN` triggers
-- Code patterns are Java 8 compatible (if any)
+- Java code patterns target Java 17 core or Java 21 MCP (if any)
 - The skill doesn't duplicate an existing core skill
 - Tags are relevant and help discoverability
 

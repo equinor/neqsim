@@ -77,11 +77,17 @@ public class PhasePCSAFTRahmat extends PhasePCSAFT {
    * {@inheritDoc}
    *
    * <p>
-   * Calls component.Finit(initType)
+   * Calls component.Finit(initType). Stops first if a component has no segment parameters. Level 0 only sets the
+   * composition, so parameters can still be given after it.
    * </p>
+   *
+   * @throws IllegalStateException if a component that is present has no PC-SAFT segment parameters
    */
   @Override
   public void init(double totalNumberOfMoles, int numberOfComponents, int initType, PhaseType pt, double beta) {
+    if (initType > 0) {
+      SaftSegmentParameterCheck.requireParameters(this, numberOfComponents, "PC-SAFT");
+    }
     // missing?
     // if (initType > 0) {
     for (int i = 0; i < numberOfComponents; i++) {

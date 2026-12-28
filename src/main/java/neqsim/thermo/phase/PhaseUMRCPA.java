@@ -521,6 +521,9 @@ public class PhaseUMRCPA extends PhasePrEos implements PhaseCPAInterface {
       }
       temp += getComponent(p).getNumberOfAssociationSites();
     }
+    // The coupling between composition and volume follows the site fractions. The molar volume iteration also sets it,
+    // but that iteration is not run when temperature and volume are specified.
+    dFdNtemp = calcdFdNtemp();
 
     // KlkTMatrix = new SimpleMatrix(KlkdT);
     SimpleMatrix KlkTMatrixTImesKsi = KlkTMatrix.mult(ksiMatrix);

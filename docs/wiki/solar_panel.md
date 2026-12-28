@@ -27,7 +27,7 @@ the unit.
 
 ## Executable solar-panel screening example
 
-The complete program uses Java 8, Log4j2, and assertions. Run it with assertions enabled
+The complete program uses Java 17, Log4j2, and assertions. Run it with assertions enabled
 (for example, `java -ea SolarPanelScreeningExample`).
 
 ```java

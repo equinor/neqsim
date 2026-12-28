@@ -1,8 +1,10 @@
 package neqsim.process.equipment.absorber;
 
+import java.util.Locale;
 import java.util.UUID;
 import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -184,8 +186,8 @@ public class H2SScavenger extends TwoPortEquipment {
   private double actualScavengerConsumption = 0.0; // kg/hr
   private double scavengerExcess = 0.0; // fraction excess over stoichiometric
 
-  // Molecular weights
-  private static final double MW_H2S = 34.08; // g/mol
+  /** Gives the correlation its value at the theoretical dose, where the over-dosed curve and the line meet. */
+  private static final double DOSE_CURVE_OFFSET = 0.5;
 
   /**
    * Constructor for H2SScavenger.
@@ -359,18 +361,19 @@ public class H2SScavenger extends TwoPortEquipment {
    * </p>
    * <ul>
    * <li>Base efficiency depends on scavenger type</li>
-   * <li>Efficiency increases with excess scavenger (diminishing returns)</li>
+   * <li>Efficiency is proportional to the dose up to the theoretical dose, and then increases with diminishing
+   * returns</li>
    * <li>Contact time affects mass transfer</li>
    * <li>Temperature affects reaction kinetics</li>
    * </ul>
    *
    * @param inletH2SMassFlow H2S mass flow in inlet stream (kg/hr)
    * @param temperature operating temperature (K)
-   * @param pressure operating pressure (bara)
    * @return removal efficiency as fraction (0-1)
    */
-  private double calculateRemovalEfficiency(double inletH2SMassFlow, double temperature, double pressure) {
+  private double calculateRemovalEfficiency(double inletH2SMassFlow, double temperature) {
     if (inletH2SMassFlow <= 0 || scavengerInjectionRate <= 0) {
+      this.scavengerExcess = inletH2SMassFlow > 0 ? -1.0 : 0.0;
       return 0.0;
     }
 
@@ -383,21 +386,62 @@ public class H2SScavenger extends TwoPortEquipment {
     double excessRatio = activeScavengerRate / stoichRequirement;
     this.scavengerExcess = excessRatio - 1.0;
 
+    return calculateHighestRemovalEfficiency(temperature) * calculateDoseFactor(excessRatio);
+  }
+
+  /**
+   * Calculate how much of the highest possible removal is reached at a dose.
+   *
+   * <p>
+   * Above the theoretical dose the factor follows 1 - exp(-k (D - 0.5)) and approaches 1. Below it the factor is
+   * proportional to the dose, because the chemical is used up. The line ends at the value of the curve at D = 1, so the
+   * removal never falls when more chemical is added.
+   * </p>
+   *
+   * @param doseRatio active scavenger rate divided by the theoretical rate for all H2S; infinite for a catalytic type
+   * @return dose factor from 0 to 1
+   */
+  private double calculateDoseFactor(double doseRatio) {
+    double k = getKineticConstant();
+    if (doseRatio >= 1.0) {
+      return 1.0 - Math.exp(-k * (doseRatio - DOSE_CURVE_OFFSET));
+    }
+    return doseRatio * getDoseFactorAtTheoreticalDose();
+  }
+
+  /**
+   * Find the dose that gives a dose factor. This is the exact inverse of {@link #calculateDoseFactor(double)}.
+   *
+   * @param doseFactor wanted dose factor, from 0 to below 1
+   * @return active scavenger rate divided by the theoretical rate
+   */
+  private double calculateDoseRatio(double doseFactor) {
+    double factorAtTheoreticalDose = getDoseFactorAtTheoreticalDose();
+    if (doseFactor <= factorAtTheoreticalDose) {
+      return doseFactor / factorAtTheoreticalDose;
+    }
+    return DOSE_CURVE_OFFSET - Math.log1p(-doseFactor) / getKineticConstant();
+  }
+
+  /**
+   * Get the dose factor at the theoretical dose, where the two parts of the correlation meet.
+   *
+   * @return dose factor at a dose ratio of 1
+   */
+  private double getDoseFactorAtTheoreticalDose() {
+    return 1.0 - Math.exp(-getKineticConstant() * (1.0 - DOSE_CURVE_OFFSET));
+  }
+
+  /**
+   * Calculate the removal that is approached with a very large dose. Contact time, mixing, temperature and scavenger
+   * type set this limit, so more chemical can not give a higher removal.
+   *
+   * @param temperature operating temperature (K)
+   * @return highest removal efficiency as fraction (0-1)
+   */
+  private double calculateHighestRemovalEfficiency(double temperature) {
     // Base efficiency from scavenger type
     double baseEff = scavengerType.getBaseEfficiency();
-
-    // Efficiency correction for scavenger excess
-    // Based on empirical correlation: η = η_base * (1 - exp(-k * excess))
-    // where k depends on scavenger type
-    double k = getKineticConstant();
-    double excessCorrection;
-    if (excessRatio >= 1.0) {
-      // Excess scavenger - efficiency approaches base efficiency asymptotically
-      excessCorrection = 1.0 - Math.exp(-k * (excessRatio - 0.5));
-    } else {
-      // Under-dosed - linear reduction
-      excessCorrection = excessRatio * 0.9;
-    }
 
     // Contact time correction
     // Minimum contact time ~10s for good mixing, optimal ~30s
@@ -420,7 +464,7 @@ public class H2SScavenger extends TwoPortEquipment {
     double mixCorrection = 0.5 + 0.5 * mixingEfficiency;
 
     // Combined efficiency
-    double efficiency = baseEff * excessCorrection * contactCorrection * tempCorrection * mixCorrection;
+    double efficiency = baseEff * contactCorrection * tempCorrection * mixCorrection;
 
     return Math.max(0.0, Math.min(0.999, efficiency));
   }
@@ -450,7 +494,14 @@ public class H2SScavenger extends TwoPortEquipment {
   /**
    * Calculate required scavenger injection rate to achieve target H2S outlet.
    *
-   * @return required injection rate in current unit
+   * <p>
+   * The removal is the product of a limit that does not depend on the dose and a dose factor. The target gives the dose
+   * factor directly, and the inverse of the dose curve gives the rate, so no iteration is needed.
+   * </p>
+   *
+   * @return required injection rate in current unit, or 0 if there is no H2S or the gas already meets the target
+   * @throws IllegalStateException if no dose can reach the target, if the scavenger concentration is zero, or if the
+   * scavenger is catalytic, since the correlation then has no dose to calculate
    */
   public double calculateRequiredInjectionRate() {
     if (inStream == null) {
@@ -462,48 +513,54 @@ public class H2SScavenger extends TwoPortEquipment {
       return 0.0;
     }
 
-    // Get H2S in inlet
-    double h2sMolFrac = system.getPhase(0).getComponent("H2S").getx();
-    double totalMolarFlow = system.getTotalNumberOfMoles() * 3600; // mol/hr
-    double h2sMolFlow = h2sMolFrac * totalMolarFlow; // mol H2S/hr
-    double h2sMassFlow = h2sMolFlow * MW_H2S / 1000.0; // kg H2S/hr
-
-    // Calculate inlet ppm
-    inletH2SConcentration = h2sMolFrac * 1e6;
-
+    inletH2SConcentration = getGasH2SConcentration(system);
     if (inletH2SConcentration <= targetH2SConcentration) {
       return 0.0; // Already meets spec
     }
 
-    // Required removal fraction
-    double requiredRemoval = 1.0 - (targetH2SConcentration / inletH2SConcentration);
-
-    // Solve for required injection rate iteratively
-    // Start with stoichiometric amount
-    double stoichRate = h2sMassFlow * scavengerType.getBaseStoichiometry() / scavengerConcentration;
-
-    // Iterate to find rate that gives required efficiency
-    double rate = stoichRate;
-    for (int i = 0; i < 20; i++) {
-      double testRateKgHr = rate;
-      // Temporarily set rate to calculate efficiency
-      double tempRate = scavengerInjectionRate;
-      String tempUnit = injectionRateUnit;
-      scavengerInjectionRate = testRateKgHr;
-      injectionRateUnit = "kg/hr";
-
-      double efficiency = calculateRemovalEfficiency(h2sMassFlow, system.getTemperature(), system.getPressure());
-
-      scavengerInjectionRate = tempRate;
-      injectionRateUnit = tempUnit;
-
-      if (efficiency >= requiredRemoval) {
-        break;
-      }
-      rate *= 1.2; // Increase by 20%
+    double requiredRemoval = 1.0 - targetH2SConcentration / inletH2SConcentration;
+    double highestRemoval = calculateHighestRemovalEfficiency(system.getTemperature());
+    // The negated comparison also catches a target that is not a number.
+    if (!(requiredRemoval < highestRemoval)) {
+      throw new IllegalStateException(String.format(Locale.ROOT,
+          "H2SScavenger '%s': a target of %.4g ppm H2S can not be reached with %s. The lowest outlet is %.4g ppm "
+              + "at any dose. Increase contact time or mixing efficiency, use another scavenger type, or raise the target.",
+          getName(), targetH2SConcentration, scavengerType.getDisplayName(),
+          inletH2SConcentration * (1.0 - highestRemoval)));
+    }
+    if (scavengerType.getBaseStoichiometry() <= 0.0) {
+      throw new IllegalStateException("H2SScavenger '" + getName() + "': " + scavengerType.getDisplayName()
+          + " is catalytic, so this correlation has no required dose. Any injection rate above zero meets the target.");
+    }
+    if (scavengerConcentration <= 0.0) {
+      throw new IllegalStateException("H2SScavenger '" + getName()
+          + "': the scavenger concentration is zero, so no injection rate can reach the target.");
     }
 
-    // Convert to current unit
+    double theoreticalRate = getH2SMassFlow(system) * scavengerType.getBaseStoichiometry() / scavengerConcentration;
+    return convertRateFromKgPerHour(theoreticalRate * calculateDoseRatio(requiredRemoval / highestRemoval));
+  }
+
+  /**
+   * Get the lowest H2S concentration that any dose can give, with the current type, contact time and mixing.
+   *
+   * @return lowest outlet H2S in ppm (molar), or 0 if there is no inlet stream or no H2S
+   */
+  public double getLowestReachableH2SConcentration() {
+    if (inStream == null || !inStream.getThermoSystem().hasComponent("H2S")) {
+      return 0.0;
+    }
+    SystemInterface system = inStream.getThermoSystem();
+    return getGasH2SConcentration(system) * (1.0 - calculateHighestRemovalEfficiency(system.getTemperature()));
+  }
+
+  /**
+   * Convert an injection rate from kg/hr to the unit used for the injection rate of this unit.
+   *
+   * @param rate injection rate in kg/hr
+   * @return injection rate in the current unit; kg/hr for a solid scavenger
+   */
+  private double convertRateFromKgPerHour(double rate) {
     double density = scavengerType.getDensity();
     if (density <= 0) {
       return rate; // kg/hr for solids
@@ -517,6 +574,29 @@ public class H2SScavenger extends TwoPortEquipment {
       return rate * 2.20462;
     }
     return rate;
+  }
+
+  /**
+   * Get the H2S concentration in the gas. The first phase is used when the stream has no gas phase.
+   *
+   * @param system fluid with H2S
+   * @return H2S in ppm (molar)
+   */
+  private double getGasH2SConcentration(SystemInterface system) {
+    int phaseIndex = system.hasPhaseType("gas") ? system.getPhaseIndex("gas") : 0;
+    return system.getPhase(phaseIndex).getComponent("H2S").getx() * 1e6;
+  }
+
+  /**
+   * Get the H2S mass flow in all phases. H2S is also dissolved in oil and water, and is removed from there when the
+   * phases reach a new equilibrium, so the gas composition can not be used for the whole stream.
+   *
+   * @param system fluid with H2S
+   * @return H2S mass flow in kg/hr
+   */
+  private double getH2SMassFlow(SystemInterface system) {
+    ComponentInterface h2s = system.getComponent("H2S");
+    return h2s.getNumberOfmoles() * h2s.getMolarMass() * 3600.0;
   }
 
   /** {@inheritDoc} */
@@ -534,26 +614,17 @@ public class H2SScavenger extends TwoPortEquipment {
       h2sRemoved = 0.0;
       inletH2SConcentration = 0.0;
       outletH2SConcentration = 0.0;
+      actualScavengerConsumption = 0.0;
+      scavengerExcess = 0.0;
       setCalculationIdentifier(id);
       return;
     }
 
-    // Get inlet H2S data
-    int gasPhaseIndex = 0;
-    if (outletSystem.hasPhaseType("gas")) {
-      gasPhaseIndex = outletSystem.getPhaseIndex("gas");
-    }
-
-    double h2sMolFrac = outletSystem.getPhase(gasPhaseIndex).getComponent("H2S").getx();
-    double totalMolarFlow = outletSystem.getTotalNumberOfMoles() * 3600; // mol/hr
-    double h2sMolFlow = h2sMolFrac * totalMolarFlow; // mol H2S/hr
-    double h2sMassFlow = h2sMolFlow * MW_H2S / 1000.0; // kg H2S/hr
-
-    inletH2SConcentration = h2sMolFrac * 1e6; // ppm
+    double h2sMassFlow = getH2SMassFlow(outletSystem); // kg H2S/hr
+    inletH2SConcentration = getGasH2SConcentration(outletSystem);
 
     // Calculate removal efficiency
-    h2sRemovalEfficiency = calculateRemovalEfficiency(h2sMassFlow, outletSystem.getTemperature(),
-        outletSystem.getPressure());
+    h2sRemovalEfficiency = calculateRemovalEfficiency(h2sMassFlow, outletSystem.getTemperature());
 
     // Calculate H2S removed
     h2sRemoved = h2sMassFlow * h2sRemovalEfficiency; // kg/hr
@@ -562,8 +633,7 @@ public class H2SScavenger extends TwoPortEquipment {
     actualScavengerConsumption = h2sRemoved * scavengerType.getBaseStoichiometry();
 
     // Update outlet composition
-    double outletH2SMolFrac = h2sMolFrac * (1.0 - h2sRemovalEfficiency);
-    outletH2SConcentration = outletH2SMolFrac * 1e6; // ppm
+    outletH2SConcentration = inletH2SConcentration * (1.0 - h2sRemovalEfficiency); // ppm
 
     // Remove H2S from system
     double currentH2SMoles = outletSystem.getComponent("H2S").getNumberOfmoles();

@@ -22,7 +22,7 @@
 #     skill_path_glob: "skills/**/SKILL.md"  # fallback when no catalog is found
 
 catalog_version: "1.0"
-last_updated: "2026-05-31"
+last_updated: "2026-12-20"
 trust: community
 
 repositories:
@@ -36,6 +36,22 @@ repositories:
     min_neqsim_version: "3.7.0"
 
 skills:
+  - name: neqsim-onshore-pipeline-design
+    version: 0.1.0
+    description: 'Organize source-labelled onshore route inputs, design scenarios, native NeqSim calculation evidence and specialist handoffs. USE WHEN: an onshore gas or liquid pipeline study needs location classes, B31.4/B31.8 design, hydrotest sections, buried restraint, fracture screening or crossing, buoyancy and upheaval checks.'
+    author: neqsim-community
+    repo: equinor/neqsim-community-skills
+    path: skills/process/neqsim-onshore-pipeline-design/SKILL.md
+    tags:
+    - onshore
+    - pipeline
+    - route
+    - b31
+    - hydrotest
+    - restraint
+    - fracture
+    - engineering-evidence
+
   # ── Add direct community-skill entries below this line when they should be
   # ── discoverable from the root NeqSim catalog without using the repository
   # ── discovery entry above. Do not add template/example skills here.

@@ -1,5 +1,6 @@
 package neqsim.process.equipment.reservoir;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -9,7 +10,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * Tests for {@link InflowPerformance}, the liquid inflow performance relationships.
+ * Tests for {@link InflowPerformance}, the liquid and gas inflow performance relationships.
  *
  * @author asmund
  * @version $Id: $Id
@@ -21,6 +22,56 @@ public class InflowPerformanceTest {
   private static final double BUBBLE_POINT = 66.94;
   /** Productivity index used throughout, Sm3/(day.bar). */
   private static final double PRODUCTIVITY_INDEX = 200.0;
+
+  /** The squared-pressure law must reproduce a 60-80-100 pressure triangle and both physical limits. */
+  @Test
+  void testBackPressureLimitsAndCalibration() {
+    InflowPerformance ipr = InflowPerformance.backPressure(10.0, 0.5, 100.0);
+    assertEquals(1000.0, ipr.absoluteOpenFlow(), 1.0e-10);
+    assertEquals(600.0, ipr.rate(80.0), 1.0e-10);
+    assertEquals(0.0, ipr.rate(110.0));
+    assertEquals(100.0, ipr.bottomHolePressure(0.0));
+    assertEquals(0.0, ipr.bottomHolePressure(ipr.absoluteOpenFlow()));
+    assertEquals(0.0, ipr.bottomHolePressure(1100.0));
+
+    InflowPerformance copy = ipr.copy();
+    assertEquals(80.0, copy.reservoirPressureFor(80.0, 0.0));
+    assertEquals(50.0, copy.reservoirPressureFor(30.0, 400.0), 1.0e-10);
+    assertEquals(100.0, copy.getReservoirPressure());
+    assertEquals(50.0, copy.calibrateReservoirPressure(30.0, 400.0), 1.0e-10);
+    assertEquals(400.0, copy.rate(30.0), 1.0e-10);
+    assertEquals(100.0, ipr.getReservoirPressure());
+  }
+
+  /** Two tests determine both parameters; an additional test must participate in the log-space fit. */
+  @Test
+  void testFitBackPressure() {
+    InflowPerformance fitted = InflowPerformance.fitBackPressure(100.0, new double[] {80.0, 60.0},
+        new double[] {600.0, 800.0});
+    assertEquals(InflowPerformance.Model.BACKPRESSURE, fitted.getModel());
+    assertEquals(10.0, fitted.getBackPressureCoefficient(), 1.0e-10);
+    assertEquals(0.5, fitted.getBackPressureExponent(), 1.0e-10);
+    assertEquals(1000.0, fitted.absoluteOpenFlow(), 1.0e-9);
+
+    InflowPerformance repeated = InflowPerformance.fitBackPressure(100.0, new double[] {80.0, 60.0, 60.0},
+        new double[] {600.0, 720.0, 900.0});
+    assertEquals(Math.sqrt(720.0 * 900.0), repeated.rate(60.0), 1.0e-9);
+  }
+
+  /** Reject undefined and nonphysical fits instead of returning an unusable relationship. */
+  @Test
+  void testInvalidBackPressure() {
+    assertThrows(IllegalArgumentException.class, () -> InflowPerformance.backPressure(0.0, 0.8, 100.0));
+    assertThrows(IllegalArgumentException.class, () -> InflowPerformance.backPressure(1.0, Double.NaN, 100.0));
+    assertThrows(IllegalArgumentException.class,
+        () -> InflowPerformance.backPressure(1.0, 0.8, Double.POSITIVE_INFINITY));
+    assertThrows(IllegalArgumentException.class,
+        () -> InflowPerformance.fitBackPressure(100.0, new double[] {80.0, 80.0}, new double[] {600.0, 800.0}));
+    assertThrows(IllegalArgumentException.class,
+        () -> InflowPerformance.fitBackPressure(100.0, new double[] {80.0, 60.0}, new double[] {800.0, 600.0}));
+    assertThrows(IllegalArgumentException.class,
+        () -> InflowPerformance.fitBackPressure(100.0, new double[] {100.0, 60.0}, new double[] {600.0, 800.0}));
+  }
 
   /** A linear inflow relationship must reproduce the straight line it is defined by. */
   @Test
@@ -58,6 +109,7 @@ public class InflowPerformanceTest {
   @Test
   void testRateAndPressureAreInverses() {
     InflowPerformance[] models = new InflowPerformance[] {
+        InflowPerformance.backPressure(12.5, 0.83, RESERVOIR_PRESSURE),
         InflowPerformance.linear(PRODUCTIVITY_INDEX, RESERVOIR_PRESSURE),
         InflowPerformance.vogel(PRODUCTIVITY_INDEX, RESERVOIR_PRESSURE),
         InflowPerformance.composite(PRODUCTIVITY_INDEX, RESERVOIR_PRESSURE, BUBBLE_POINT)};
@@ -184,6 +236,7 @@ public class InflowPerformanceTest {
         RESERVOIR_PRESSURE, BUBBLE_POINT);
     assertEquals(InflowPerformance.Model.JOSHI_HORIZONTAL, ipr.getModel());
     assertNotNull(ipr.getJoshiInputs());
+    assertArrayEquals(ipr.getJoshiInputs(), ipr.copy().getJoshiInputs());
     assertEquals(9, ipr.getJoshiInputs().length);
     assertTrue(ipr.getProductivityIndex() > 0.0);
     double rate = 3000.0;

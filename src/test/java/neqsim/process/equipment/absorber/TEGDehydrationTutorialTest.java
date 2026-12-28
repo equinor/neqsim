@@ -190,7 +190,7 @@ class TEGDehydrationTutorialTest extends NeqSimTest {
   }
 
   /**
-   * Compile the extracted Markdown program with Java 8 syntax and the test classpath.
+   * Compile the extracted Markdown program with Java 17 syntax and the test classpath.
    *
    * @param compiler current JDK compiler
    * @param source extracted Java source
@@ -199,8 +199,8 @@ class TEGDehydrationTutorialTest extends NeqSimTest {
   private void compile(JavaCompiler compiler, Path source) throws Exception {
     DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<JavaFileObject>();
     String classPath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
-    Iterable<String> options = Arrays.asList("-source", "8", "-target", "8", "-proc:none", "-classpath", classPath,
-        "-d", temporaryDirectory.toString());
+    Iterable<String> options = Arrays.asList("--release", "17", "-proc:none", "-classpath", classPath, "-d",
+        temporaryDirectory.toString());
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(diagnostics, null, StandardCharsets.UTF_8)) {
       Boolean successful = compiler
           .getTask(null, manager, diagnostics, options, null, manager.getJavaFileObjects(source.toFile())).call();

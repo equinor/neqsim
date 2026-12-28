@@ -330,14 +330,7 @@ def _q(pair, unit):
 
 def cooldown(spec, model, edges, prod, per_edge, curve):
     """Lumped cooldown time from the solved trunk-line state to its hydrate temperature (time to a temperature, not a time to plug)."""
-    trunk = next(
-        (
-            eid
-            for eid, e in edges.items()
-            if e["kind"] == "trunkline" and e["service"] == "production"
-        ),
-        None,
-    )
+    trunk = surf_spec.cooldown_trunk(edges)
     if trunk is None:
         return None
     e, r, row = edges[trunk], prod["edges"][trunk], per_edge[trunk]

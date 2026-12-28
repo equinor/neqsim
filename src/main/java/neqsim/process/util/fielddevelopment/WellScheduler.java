@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 import neqsim.process.equipment.reservoir.SimpleReservoir;
 import neqsim.process.processmodel.ProcessSystem;
@@ -577,7 +578,7 @@ public class WellScheduler implements Serializable {
       this.originalPotential = initialPotential;
       this.rateUnit = rateUnit;
       this.currentStatus = WellStatus.PRODUCING;
-      this.statusHistory = new LinkedHashMap<>();
+      this.statusHistory = new TreeMap<>();
       this.productionHistory = new LinkedHashMap<>();
       this.scheduledInterventions = new ArrayList<>();
     }
@@ -650,12 +651,17 @@ public class WellScheduler implements Serializable {
     /**
      * Gets the status on a specific date.
      *
+     * <p>
+     * A status counts from its own date. Before the first recorded status the well is producing, which is the status of
+     * a new record. A shut-in that is planned for next year does therefore not close the well today.
+     * </p>
+     *
      * @param date date to check
-     * @return status on that date, or current status if not found
+     * @return status on that date
      */
     public WellStatus getStatusOn(LocalDate date) {
-      // Find the most recent status on or before the date
-      WellStatus status = currentStatus;
+      // The history is sorted by date. Find the most recent status on or before the date.
+      WellStatus status = WellStatus.PRODUCING;
       for (Map.Entry<LocalDate, WellStatus> entry : statusHistory.entrySet()) {
         if (!entry.getKey().isAfter(date)) {
           status = entry.getValue();

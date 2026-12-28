@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkEos;
 
 /**
@@ -44,12 +45,46 @@ class TankTest {
     UUID id = UUID.randomUUID();
     tank.run(id);
 
-    assertEquals(totalVolume,
-        tank.getLiquidLevel() * Math.PI / 4.0 * tank.getSeparatorDiameter() * tank.getSeparatorDiameter()
-            * tank.getSeparatorLength()
-            + (1.0 - tank.getLiquidLevel()) * Math.PI / 4.0 * tank.getSeparatorDiameter() * tank.getSeparatorDiameter()
-                * tank.getSeparatorLength(),
-        totalVolume * 1e-6, "liquidVolume + gasVolume should equal the configured total volume");
+    assertEquals(totalVolume, tank.getThermoSystem().getVolume("m3"), totalVolume * 1e-6);
+  }
+
+  /** Check the first fill and repeated withdrawals against the cylinder volume and feed molar density. */
+  @Test
+  void gasInventoryUsesConfiguredCylinderThroughoutWithdrawal() {
+    SystemInterface fluid = new SystemPrEos(300.0, 50.0);
+    fluid.addComponent("methane", 1.0);
+    fluid.setMixingRule(2);
+    Stream feed = new Stream("feed", fluid);
+    feed.setFlowRate(100.0, "mol/sec");
+    feed.run();
+    double volume = 5.0 * Math.PI;
+    double expectedMoles = volume / feed.getThermoSystem().getVolume("m3/mol");
+    Tank tank = new Tank("tank", feed);
+    Tank defaultTank = new Tank("default", feed);
+    defaultTank.run(UUID.randomUUID());
+    assertEquals(15.0, defaultTank.getThermoSystem().getVolume("m3"), 1e-7);
+    tank.setSeparatorDiameter(2.0);
+    tank.setSeparatorLength(5.0);
+    tank.run(UUID.randomUUID());
+    assertEquals(volume, tank.getThermoSystem().getVolume("m3"), 1e-7);
+    assertEquals(expectedMoles, tank.getThermoSystem().getTotalNumberOfMoles(), 1e-4);
+
+    tank.run(UUID.randomUUID());
+    assertEquals(expectedMoles, tank.getThermoSystem().getTotalNumberOfMoles(), 1e-4);
+    tank.setCalculateSteadyState(false);
+    tank.getGasOutStream().setFlowRate(0.151, "mol/sec");
+    tank.getGasOutStream().run();
+    feed.setFlowRate(1.0e-12, "mol/sec");
+    feed.run();
+    double pressure = tank.getPressure("bara");
+    for (int step = 0; step < 3; step++) {
+      tank.runTransient(5.0, UUID.randomUUID());
+      expectedMoles -= 5.0 * 0.151;
+      assertEquals(expectedMoles, tank.getThermoSystem().getTotalNumberOfMoles(), 1e-4);
+      assertEquals(volume, tank.getThermoSystem().getVolume("m3"), volume * 1e-6);
+      assertTrue(tank.getPressure("bara") < pressure);
+      pressure = tank.getPressure("bara");
+    }
   }
 
   @Test

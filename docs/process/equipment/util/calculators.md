@@ -44,7 +44,7 @@ There are two callback overloads:
 `addInputVariable` or `setOutputVariable`. Convert a formula to explicit Java in one of the
 callback overloads.
 
-### Complete Java 8 example
+### Complete Java 17 example
 
 This complete program increases a material stream's flow by 10%. The callback writes and runs its
 output so downstream equipment receives an initialized state.

@@ -140,6 +140,12 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
   private static final long serialVersionUID = 1L;
   private static final Logger logger = LogManager.getLogger(TransientPipe.class);
   private static final double GRAVITY = 9.81;
+  /** Holdup below which a phase is too thin for the slip closures. */
+  private static final double TRACE_HOLDUP = 0.001;
+  /** Mass balance residual, as a fraction of the mass that passed, above which a warning is logged. */
+  private static final double MASS_BALANCE_WARNING = 0.05;
+  /** Last part of a {@link #run()} that the reported outlet flow is averaged over. */
+  private static final double OUTLET_AVERAGING_FRACTION = 0.1;
 
   // Geometry
   private double length; // Total pipe length (m)
@@ -206,6 +212,14 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
   private double massResidual;
   private double energyResidual;
   private boolean isConverged = false;
+  /** Mass flux out of the first cell in the last time step in kg/(m2 s), NaN before the first step. */
+  private double firstCellOutflux = Double.NaN;
+  /** Mass that has entered through the inlet since the start of the current run in kg. */
+  private double inflowMass = 0.0;
+  /** Mass that has left through the outlet since the start of the current run in kg. */
+  private double outflowMass = 0.0;
+  /** Mass in the pipe at the start of the current run in kg. */
+  private double startMass = 0.0;
   private int totalTimeSteps = 0;
 
   // Mechanical design fields
@@ -543,6 +557,7 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
     // assumption)
     inletMassFlow = inStream.getFlowRate("kg/sec");
     outletMassFlow = inletMassFlow; // Initialize outlet flow to inlet flow
+    firstCellOutflux = Double.NaN;
   }
 
   /**
@@ -575,9 +590,14 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
     // Store initial state
     storeResults();
     storeHistory();
+    startMassBalance();
+    double averagingStart = (1.0 - OUTLET_AVERAGING_FRACTION) * maxSimulationTime;
+    double averagedTime = 0.0;
+    double averagedMass = 0.0;
 
     // Time integration loop
     while (simulationTime < maxSimulationTime) {
+      double outflowBefore = outflowMass;
       // Calculate adaptive time step
       dt = calculateTimeStep();
 
@@ -585,6 +605,10 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
       advanceTimeStep(dt);
 
       simulationTime += dt;
+      if (simulationTime > averagingStart) {
+        averagedTime += dt;
+        averagedMass += outflowMass - outflowBefore;
+      }
       totalTimeSteps++;
       currentStep++;
 
@@ -630,7 +654,8 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
 
     // Final results
     storeResults();
-    updateOutletStream();
+    finishMassBalance();
+    updateOutletStream(averagedTime > 0.0 ? averagedMass / averagedTime : outletMassFlow);
   }
 
   /**
@@ -699,6 +724,7 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
     }
 
     // Perform time stepping with adaptive sub-steps for stability
+    startMassBalance();
     double timeAdvanced = 0;
     while (timeAdvanced < dt) {
       // Calculate stable time step based on CFL condition
@@ -750,9 +776,10 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
       }
     }
 
-    // Store final results and update outlet
+    // Store final results and update outlet. The mean flow over the call gives the next unit the mass that left.
     storeResults();
-    updateOutletStream();
+    finishMassBalance();
+    updateOutletStream(timeAdvanced > 0.0 ? outflowMass / timeAdvanced : outletMassFlow);
   }
 
   /**
@@ -877,11 +904,13 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
         continue; // Skip this section for wave speed calculation
       }
 
+      c_mix *= slipWaveSpeedFactor(section);
+
       // Limit velocities to physically reasonable range
       v_gas = Math.max(-500, Math.min(500, v_gas));
       v_liq = Math.max(-100, Math.min(100, v_liq));
 
-      // Ensure sound speed is reasonable (at least 10 m/s, at most 1000 m/s)
+      // Ensure wave speed is reasonable (at least 10 m/s, at most 1000 m/s)
       c_mix = Math.max(10, Math.min(1000, c_mix));
 
       // Full eigenvalue structure: |u + c| and |u - c| for both phases
@@ -912,6 +941,38 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
   }
 
   /**
+   * Calculate how much faster a pressure wave travels in a cell because the phases slip.
+   *
+   * <p>
+   * Mass and momentum balance give the wave speed c sqrt(rho_m dj/dm), where j is the volume flux and m the mass flux.
+   * Without slip, j = m / rho_m and the factor is 1. A liquid film on a slope moves at a speed that gravity and wall
+   * friction decide, so a change in momentum goes almost only to the light gas. The volume flux then changes much more,
+   * up to 1/rho_G per mass flux. A time step for the no-slip wave speed is too long there and the flow oscillates.
+   * </p>
+   *
+   * @param section cell with updated holdups and velocities
+   * @return factor on the no-slip sound speed, between 1 and sqrt(rho_m / rho_G)
+   */
+  private double slipWaveSpeedFactor(PipeSection section) {
+    double alpha_G = section.getGasHoldup();
+    double alpha_L = section.getLiquidHoldup();
+    double rho_G = section.getGasDensity();
+    double rho_L = section.getLiquidDensity();
+    if (alpha_L < TRACE_HOLDUP || alpha_G < TRACE_HOLDUP || !(rho_G > 0.0 && rho_L > rho_G)) {
+      return 1.0;
+    }
+    double rho_m = rho_G * alpha_G + rho_L * alpha_L;
+    double noSlipShare = rho_G * alpha_G / rho_m;
+    // Share of an extra mass flux that goes to the gas
+    double gasShare = isStratified(section)
+        ? StratifiedFlowBalance.gasShareOfMassFluxChange(section.getGasVelocity(), section.getLiquidVelocity(), alpha_L,
+            section.getDiameter(), rho_L, rho_G, section.getLiquidViscosity(), section.getGasViscosity())
+        : driftFluxGasShare(section);
+    gasShare = Math.max(noSlipShare, Math.min(1.0, gasShare));
+    return Math.sqrt(rho_m * (gasShare / rho_G + (1.0 - gasShare) / rho_L));
+  }
+
+  /**
    * Advance solution by one time step using finite volume method.
    *
    * @param dt time step (s)
@@ -928,6 +989,7 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
 
     // Calculate fluxes at cell faces
     double[][] fluxes = calculateFluxes(oldSections);
+    firstCellOutflux = fluxes[1][0] + fluxes[1][1];
 
     // Update conservative variables
     for (int i = 0; i < numberOfSections; i++) {
@@ -954,55 +1016,13 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
       double momentumFluxLeft = fluxes[i][2];
       double momentumFluxRight = fluxes[i + 1][2];
       updatePrimitiveVariables(sections[i], oldSections[i], U_new, i, dt, momentumFluxLeft, momentumFluxRight);
+      if (i == 0 || i == numberOfSections - 1) {
+        recordBoundaryFlow(i, fluxes, U_new[0] + U_new[1], dt);
+      }
     }
 
     // Apply boundary conditions again to enforce them on the new state
     applyBoundaryConditions();
-
-    // Update pressure profile only for boundary-adjacent sections to maintain
-    // consistency
-    // Interior pressure comes from momentum equation to preserve conservation
-    updateBoundaryPressures();
-  }
-
-  /**
-   * Update pressure at boundary sections only to maintain boundary condition consistency.
-   *
-   * <p>
-   * Interior section pressures are computed from the momentum equation to preserve momentum conservation. Only
-   * boundary-adjacent sections are updated to ensure proper pressure gradient at boundaries.
-   * </p>
-   */
-  private void updateBoundaryPressures() {
-    // For CONSTANT_PRESSURE boundaries, pressure is already set by
-    // applyBoundaryConditions
-    // For CONSTANT_FLOW boundaries, update pressure in boundary section based on
-    // neighbor
-
-    if (inletBCType == BoundaryCondition.CONSTANT_FLOW && numberOfSections > 1) {
-      // Update inlet pressure from adjacent section with gradient correction
-      PipeSection inlet = sections[0];
-      PipeSection next = sections[1];
-
-      double rho_m = inlet.getEffectiveMixtureDensity();
-      double theta = inlet.getInclination();
-      double dP_gravity = rho_m * GRAVITY * Math.sin(theta) * dx;
-
-      // Simple backward difference
-      inlet.setPressure(next.getPressure() + dP_gravity);
-    }
-
-    if (outletBCType == BoundaryCondition.CONSTANT_FLOW && numberOfSections > 1) {
-      // Update outlet pressure from adjacent section
-      PipeSection outlet = sections[numberOfSections - 1];
-      PipeSection prev = sections[numberOfSections - 2];
-
-      double rho_m = outlet.getEffectiveMixtureDensity();
-      double theta = outlet.getInclination();
-      double dP_gravity = rho_m * GRAVITY * Math.sin(theta) * dx;
-
-      outlet.setPressure(prev.getPressure() - dP_gravity);
-    }
   }
 
   /**
@@ -1030,7 +1050,7 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
       // Use source stream properties to ensure correct energy influx
       SystemInterface fluid = inStream.getFluid();
       double area = oldSections[0].getArea();
-      double pressure = oldSections[0].getPressure();
+      double pressure = oldSections[0].getPressure() - pressureChangeToOutletFace(oldSections[0]);
       double feedRate = fluid.getFlowRate("kg/sec");
       double scale = feedRate > 0.0 ? inletMassFlow / (feedRate * area) : 0.0;
       double velocity = 0.0;
@@ -1055,11 +1075,13 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
       // Zero flux for closed boundary
       fluxes[0][0] = 0;
       fluxes[0][1] = 0;
-      fluxes[0][2] = oldSections[0].getPressure(); // Only pressure term
+      // Only pressure term
+      fluxes[0][2] = oldSections[0].getPressure() - pressureChangeToOutletFace(oldSections[0]);
       fluxes[0][3] = 0;
     } else {
       // Use AUSM flux for constant pressure inlet
       fluxes[0] = calculateAUSMFlux(oldSections[0], oldSections[0]);
+      fluxes[0][2] -= pressureChangeToOutletFace(oldSections[0]);
     }
 
     // Interior fluxes (i = 1 to numberOfSections - 1)
@@ -1074,11 +1096,13 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
       // Use AUSM flux - the pressure BC is already applied to the outlet section
       PipeSection outletSection = oldSections[numberOfSections - 1];
       fluxes[numberOfSections] = calculateAUSMFlux(outletSection, outletSection);
+      fluxes[numberOfSections][2] += pressureChangeToOutletFace(outletSection);
     } else if (outletBCType == BoundaryCondition.CLOSED) {
       // Zero flux for closed boundary
       fluxes[numberOfSections][0] = 0;
       fluxes[numberOfSections][1] = 0;
-      fluxes[numberOfSections][2] = oldSections[numberOfSections - 1].getPressure();
+      PipeSection outletSection = oldSections[numberOfSections - 1];
+      fluxes[numberOfSections][2] = outletSection.getPressure() + pressureChangeToOutletFace(outletSection);
       fluxes[numberOfSections][3] = 0;
     } else {
       // Constant flow outlet - set flux directly
@@ -1088,7 +1112,7 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
       double alpha_G = outletSection.getGasHoldup();
       double alpha_L = outletSection.getLiquidHoldup();
       double u_outlet = outletMassFlow / (outletSection.getMixtureDensity() * outletSection.getArea());
-      double p_outlet = outletSection.getPressure();
+      double p_outlet = outletSection.getPressure() + pressureChangeToOutletFace(outletSection);
 
       fluxes[numberOfSections][0] = rho_G * alpha_G * u_outlet;
       fluxes[numberOfSections][1] = rho_L * alpha_L * u_outlet;
@@ -1103,6 +1127,24 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
     }
 
     return fluxes;
+  }
+
+  /**
+   * Calculate the hydrostatic change in pressure from the middle of a cell to its outlet face.
+   *
+   * <p>
+   * The two end faces have a cell on one side only. With the pressure of the cell centre there, only half of the
+   * gravity in an end cell would be balanced by pressure, and the other half would speed up or slow down the flow. The
+   * change from the inlet face to the middle is the same. Friction is left out: it is known only from the last time
+   * step, and feeding it back through the end face can make the flow unstable.
+   * </p>
+   *
+   * @param section end cell
+   * @return change in pressure in Pa, negative for uphill flow
+   */
+  private double pressureChangeToOutletFace(PipeSection section) {
+    double change = -0.5 * dx * section.getMixtureDensity() * GRAVITY * Math.sin(section.getInclination());
+    return Double.isFinite(change) ? change : 0.0;
   }
 
   /**
@@ -1304,7 +1346,10 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
       frictionSection.setGasHoldup(1.0 - frictionSection.getLiquidHoldup());
       frictionSection.updateDerivedQuantities();
     }
-    DriftFluxParameters params = driftFluxModel.calculateDriftFlux(frictionSection);
+    // The layers of a stratified cell already follow the momentum balance at the transported holdup. The other
+    // regimes, and a slug body, get their holdup from the drift-flux correlation.
+    DriftFluxParameters params = isStratified(section) && !section.isInSlugBody() ? DriftFluxModel.stateOf(section)
+        : driftFluxModel.calculateDriftFlux(frictionSection);
 
     // Get friction gradient only (calculatePressureGradient returns total, so
     // subtract gravity)
@@ -1329,8 +1374,8 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
    *
    * <p>
    * This method converts from conservative variables (densities, momentum, energy) back to primitive variables
-   * (holdups, velocities, temperature, pressure). Interior cell pressures are computed from the momentum equation
-   * residual to properly capture acoustic wave propagation.
+   * (holdups, velocities, temperature, pressure). The pressure follows from the condition that the phases fill the
+   * cell, see {@link #updatePressure}.
    * </p>
    *
    * @param section Current section to update
@@ -1361,6 +1406,14 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
       rho_L = oldSection.getLiquidDensity();
     }
 
+    // Volume that the transported mass would take at the old densities, as a fraction of the cell volume
+    double filledVolume = massConc_G / rho_G + massConc_L / rho_L;
+    double pressureStep = updatePressure(section, oldSection, sectionIndex, filledVolume);
+    rho_G = compressedDensity(rho_G, section.getGasSoundSpeed(), pressureStep, massConc_G / rho_G);
+    rho_L = compressedDensity(rho_L, section.getLiquidSoundSpeed(), pressureStep, massConc_L / rho_L);
+    section.setGasDensity(rho_G);
+    section.setLiquidDensity(rho_L);
+
     // Calculate holdups
     double alpha_G = massConc_G / rho_G;
     double alpha_L = massConc_L / rho_L;
@@ -1368,7 +1421,6 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
     // Normalize and enforce strict bounds [0.001, 0.999] to prevent single-phase
     // collapse
     double total = alpha_G + alpha_L;
-    double totalVolume = Double.isFinite(total) && total > 0.0 ? total : 1.0;
     if (total > 0 && Double.isFinite(total)) {
       alpha_G /= total;
       alpha_L /= total;
@@ -1403,83 +1455,7 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
     }
     u_m = Math.max(-maxVelocity, Math.min(maxVelocity, u_m));
 
-    // For single-phase flow, assign all velocity to the present phase
-    // For two-phase, use drift-flux to split velocities
-    if (alpha_L < 0.001) {
-      // Single-phase gas
-      section.setGasVelocity(u_m);
-      section.setLiquidVelocity(0);
-    } else if (alpha_G < 0.001) {
-      // Single-phase liquid
-      section.setGasVelocity(0);
-      section.setLiquidVelocity(u_m);
-    } else {
-      // Two-phase: temporarily set velocities for drift-flux calculation
-      // Superficial velocities: U_SG ≈ alpha_G * u_m, U_SL ≈ alpha_L * u_m (as
-      // initial estimate)
-      section.setGasVelocity(u_m);
-      section.setLiquidVelocity(u_m);
-      section.updateDerivedQuantities();
-
-      // Get drift flux parameters (C0 and drift velocity)
-      DriftFluxParameters params = driftFluxModel.calculateDriftFlux(section);
-
-      // Solve for velocities satisfying both momentum conservation and drift flux
-      // relation
-      // 1. Momentum: rho_G*alpha_G*v_G + rho_L*alpha_L*v_L = rho_m*u_m
-      // 2. Drift flux: v_G = C0*(alpha_G*v_G + alpha_L*v_L) + v_d
-
-      double C0 = params.C0;
-      if (isHorizontalStratified(section)) {
-        // At zero inclination DriftFluxModel.estimateStratifiedLevel balances
-        // rho_G v_G^2 = rho_L v_L^2. Use the transported void fraction rather
-        // than re-estimating it from provisional equal velocities.
-        C0 = 1.0 / (alpha_G + alpha_L * Math.sqrt(rho_G / rho_L));
-      }
-      double v_d = params.driftVelocity;
-
-      // Sanity check on drift-flux parameters
-      if (Double.isNaN(C0) || C0 < 0.9 || C0 > 1.5) {
-        C0 = 1.0; // Default to no-slip
-      }
-      if (Double.isNaN(v_d) || Math.abs(v_d) > 10.0) {
-        v_d = 0.0; // Default to no drift
-      }
-
-      // Derived solution for v_G
-      // v_G = (v_d + C0 * rho_m * u_m / rho_L) / (1 - C0 * alpha_G + C0 * rho_G *
-      // alpha_G / rho_L)
-      double numerator = v_d + C0 * rho_m * u_m / rho_L;
-      double denominator = 1.0 - C0 * alpha_G + C0 * rho_G * alpha_G / rho_L;
-
-      double v_G;
-      if (Math.abs(denominator) > 1e-10) {
-        v_G = numerator / denominator;
-      } else {
-        v_G = u_m; // Fallback
-      }
-
-      // Calculate v_L from momentum equation
-      // v_L = (rho_m * u_m - rho_G * alpha_G * v_G) / (rho_L * alpha_L)
-      double v_L;
-      if (alpha_L > 1e-10) {
-        v_L = (rho_m * u_m - rho_G * alpha_G * v_G) / (rho_L * alpha_L);
-      } else {
-        v_L = u_m;
-      }
-
-      // Limit phase velocities to physically reasonable range
-      final double maxPhaseVelocity = 300.0; // m/s
-      if (Double.isNaN(v_G) || Math.abs(v_G) > maxPhaseVelocity) {
-        v_G = u_m;
-      }
-      if (Double.isNaN(v_L) || Math.abs(v_L) > maxPhaseVelocity) {
-        v_L = u_m;
-      }
-
-      section.setGasVelocity(v_G);
-      section.setLiquidVelocity(v_L);
-    }
+    setPhaseVelocities(section, u_m);
 
     // Temperature update using energy equation
     if (includeHeatTransfer) {
@@ -1493,47 +1469,252 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
       section.setTemperature(oldSection.getTemperature());
     }
 
-    // Linearize alpha_G + alpha_L = 1 at the old phase densities. For each
-    // phase d(rho) = dp / c^2. The resulting volume defect is divided by
-    // sum(alpha_i / (rho_i c_i^2)), the Wood mixture compressibility.
-    // A change in phase split alone must not produce an acoustic pressure wave.
-    boolean isBoundaryCell = (sectionIndex == 0 || sectionIndex == numberOfSections - 1);
-    if (!isBoundaryCell) {
-      double c_mix = oldSection.getWallisSoundSpeed();
-      double dP_acoustic = oldSection.getMixtureDensity() * c_mix * c_mix * (totalVolume - 1.0);
-
-      // Limit pressure change per time step for stability (relaxation)
-      double oldPressure = oldSection.getPressure();
-      if (Double.isNaN(oldPressure) || oldPressure <= 0) {
-        oldPressure = 1e6; // Default to 10 bar if invalid
-      }
-      double maxDeltaP = 0.05 * oldPressure; // Max 5% change per step (reduced from 10%)
-      dP_acoustic = Math.max(-maxDeltaP, Math.min(maxDeltaP, dP_acoustic));
-
-      double newPressure = oldPressure + dP_acoustic;
-
-      // Physical bounds (prevent negative or extreme pressure)
-      newPressure = Math.max(1e5, Math.min(5e7, newPressure)); // 1 bar to 500 bar
-
-      section.setPressure(newPressure);
-    } else {
-      // Boundary cells: use old pressure, will be overridden by
-      // updateBoundaryPressures()
-      section.setPressure(oldSection.getPressure());
-    }
-
     section.updateDerivedQuantities();
   }
 
   /**
-   * Identify sections where the stratified momentum balance has no gravity term.
+   * Update the pressure of a cell so that the transported mass fits into it.
+   *
+   * <p>
+   * The condition alpha_G + alpha_L = 1 is linearized at the old phase densities. For each phase d(rho) = dp / c^2. The
+   * volume defect is therefore divided by sum(alpha_i / (rho_i c_i^2)), the Wood mixture compressibility. A change in
+   * phase split alone gives no acoustic pressure wave.
+   * </p>
+   *
+   * <p>
+   * Only a cell with a specified pressure is left out. Its surplus volume leaves through the boundary, see
+   * {@link #recordBoundaryFlow}. A cell next to a specified flow or a closed end follows the same rule as the inner
+   * cells. Its surplus mass would otherwise be lost.
+   * </p>
+   *
+   * @param section cell to update
+   * @param oldSection state of the cell before the time step
+   * @param sectionIndex index of the cell
+   * @param filledVolume volume of the transported mass at the old densities, as a fraction of the cell volume
+   * @return change in pressure in Pa
+   */
+  private double updatePressure(PipeSection section, PipeSection oldSection, int sectionIndex, double filledVolume) {
+    if (hasSpecifiedPressure(sectionIndex)) {
+      section.setPressure(oldSection.getPressure());
+      return 0.0;
+    }
+    double defect = Double.isFinite(filledVolume) && filledVolume > 0.0 ? filledVolume - 1.0 : 0.0;
+    double c_mix = oldSection.getWallisSoundSpeed();
+    double dP_acoustic = oldSection.getMixtureDensity() * c_mix * c_mix * defect;
+
+    double oldPressure = oldSection.getPressure();
+    if (Double.isNaN(oldPressure) || oldPressure <= 0) {
+      oldPressure = 1e6; // Default to 10 bar if invalid
+    }
+    // Limit pressure change per time step for stability
+    double maxDeltaP = 0.05 * oldPressure;
+    dP_acoustic = Math.max(-maxDeltaP, Math.min(maxDeltaP, dP_acoustic));
+
+    // Physical bounds, 1 bar to 500 bar
+    double newPressure = Math.max(1e5, Math.min(5e7, oldPressure + dP_acoustic));
+    section.setPressure(newPressure);
+    return newPressure - oldPressure;
+  }
+
+  /**
+   * Calculate the density of a phase after a small change in pressure.
+   *
+   * <p>
+   * The pressure of a cell changes in every time step, but the flash that gives the densities runs only now and then.
+   * With constant density in between, the mass that raised the pressure would be missing until the next flash.
+   * </p>
+   *
+   * @param density density before the change in kg/m3
+   * @param soundSpeed sound speed of the phase in m/s
+   * @param pressureStep change in pressure in Pa
+   * @param holdup volume fraction of the phase. A trace phase has placeholder properties and is left unchanged.
+   * @return density after the change in kg/m3
+   */
+  private static double compressedDensity(double density, double soundSpeed, double pressureStep, double holdup) {
+    if (!(holdup > TRACE_HOLDUP && soundSpeed > 0.0)) {
+      return density;
+    }
+    double relativeChange = pressureStep / (density * soundSpeed * soundSpeed);
+    return Double.isFinite(relativeChange) ? density * (1.0 + Math.max(-0.1, Math.min(0.1, relativeChange))) : density;
+  }
+
+  /**
+   * Add the mass that passes an end of the pipe in one time step to the running totals.
+   *
+   * <p>
+   * A cell with specified pressure can not store a volume surplus as higher pressure. The surplus is pushed out through
+   * that end, and a deficit is drawn in, so it is counted together with the flux through the end face.
+   * </p>
+   *
+   * @param sectionIndex index of the first or the last cell
+   * @param fluxes mass fluxes at the cell faces in kg/(m2 s)
+   * @param transportedDensity mass per volume in the cell after transport, before the holdups were normalized
+   * @param dt time step in seconds
+   */
+  private void recordBoundaryFlow(int sectionIndex, double[][] fluxes, double transportedDensity, double dt) {
+    double area = sections[sectionIndex].getArea();
+    double surplus = hasSpecifiedPressure(sectionIndex)
+        ? (transportedDensity - sections[sectionIndex].getMixtureDensity()) * area * dx
+        : 0.0;
+    if (sectionIndex == 0) {
+      inflowMass += (fluxes[0][0] + fluxes[0][1]) * area * dt - surplus;
+    }
+    if (sectionIndex == numberOfSections - 1) {
+      outflowMass += (fluxes[numberOfSections][0] + fluxes[numberOfSections][1]) * area * dt + surplus;
+    }
+  }
+
+  /**
+   * Tell whether a boundary condition specifies the pressure of a cell.
+   *
+   * @param sectionIndex index of the cell
+   * @return true for an end cell with constant pressure
+   */
+  private boolean hasSpecifiedPressure(int sectionIndex) {
+    return sectionIndex == 0 && inletBCType == BoundaryCondition.CONSTANT_PRESSURE
+        || sectionIndex == numberOfSections - 1 && outletBCType == BoundaryCondition.CONSTANT_PRESSURE;
+  }
+
+  /**
+   * Split the mass-averaged velocity of a cell into gas and liquid velocities.
+   *
+   * <p>
+   * The split keeps the momentum: rho_G alpha_G v_G + rho_L alpha_L v_L = rho_m u_m. The slip follows from the
+   * drift-flux relation v_G = C0 (alpha_G v_G + alpha_L v_L) + v_d. In stratified flow it follows from the momentum
+   * balance of the two phases at the holdup that the cell has now.
+   * </p>
+   *
+   * @param section cell with updated holdups and densities
+   * @param u_m mass-averaged velocity in m/s
+   */
+  private void setPhaseVelocities(PipeSection section, double u_m) {
+    double alpha_G = section.getGasHoldup();
+    double alpha_L = section.getLiquidHoldup();
+    double rho_G = section.getGasDensity();
+    double rho_L = section.getLiquidDensity();
+    double massFlux = (rho_G * alpha_G + rho_L * alpha_L) * u_m;
+    // A trace phase stands still. The other phase then carries all the momentum. Giving it only u_m would take a little
+    // momentum away in every time step, which slows the flow down as if the friction was higher.
+    if (alpha_L < TRACE_HOLDUP) {
+      section.setGasVelocity(massFlux / (rho_G * alpha_G));
+      section.setLiquidVelocity(0);
+      section.updateDerivedQuantities();
+      return;
+    }
+    if (alpha_G < TRACE_HOLDUP) {
+      section.setGasVelocity(0);
+      section.setLiquidVelocity(massFlux / (rho_L * alpha_L));
+      section.updateDerivedQuantities();
+      return;
+    }
+
+    double v_G = closureGasVelocity(section, massFlux);
+    double v_L = (massFlux - rho_G * alpha_G * v_G) / (rho_L * alpha_L);
+
+    // Fall back to equal velocities, which also keep the momentum, if the closure gives an unphysical split
+    final double maxPhaseVelocity = 300.0; // m/s
+    if (!(Math.abs(v_G) <= maxPhaseVelocity && Math.abs(v_L) <= maxPhaseVelocity)) {
+      v_G = u_m;
+      v_L = u_m;
+    }
+    section.setGasVelocity(v_G);
+    section.setLiquidVelocity(v_L);
+    section.updateDerivedQuantities();
+  }
+
+  /**
+   * Calculate the gas velocity that the slip closure of the flow regime gives for a total mass flux.
+   *
+   * @param section cell with both phases present
+   * @param massFlux total mass flux in kg/(m2 s)
+   * @return gas velocity in m/s, or NaN when the closure has no solution
+   */
+  private double closureGasVelocity(PipeSection section, double massFlux) {
+    if (isStratified(section)) {
+      return StratifiedFlowBalance.solveGasVelocity(massFlux, section.getGasVelocity(), section.getLiquidHoldup(),
+          section.getDiameter(), section.getInclination(), section.getLiquidDensity(), section.getGasDensity(),
+          section.getLiquidViscosity(), section.getGasViscosity());
+    }
+    return driftFluxGasVelocity(section, massFlux);
+  }
+
+  /**
+   * Calculate the gas velocity from the drift-flux relation and the total mass flux.
+   *
+   * @param section cell with both phases present
+   * @param massFlux total mass flux in kg/(m2 s)
+   * @return gas velocity in m/s
+   */
+  private double driftFluxGasVelocity(PipeSection section, double massFlux) {
+    DriftFluxParameters params = boundedDriftFlux(section, massFlux);
+    // Insert the liquid volume flux from the momentum equation in the drift-flux relation and solve for v_G
+    return (params.driftVelocity + params.C0 * massFlux / section.getLiquidDensity())
+        / driftFluxDenominator(section, params.C0);
+  }
+
+  /**
+   * Calculate how much of an extra mass flux goes to the gas with the drift-flux relation.
+   *
+   * @param section cell with both phases present
+   * @return share of the gas
+   */
+  private double driftFluxGasShare(PipeSection section) {
+    double gasMassFlux = section.getGasDensity() * section.getGasHoldup() * section.getGasVelocity();
+    double massFlux = gasMassFlux
+        + section.getLiquidDensity() * section.getLiquidHoldup() * section.getLiquidVelocity();
+    double C0 = boundedDriftFlux(section, massFlux).C0;
+    return section.getGasDensity() * section.getGasHoldup() * C0
+        / (section.getLiquidDensity() * driftFluxDenominator(section, C0));
+  }
+
+  /**
+   * Calculate the denominator of the gas velocity in the combined drift-flux and momentum equations.
+   *
+   * @param section cell with both phases present
+   * @param C0 distribution coefficient, not above 1 / alpha_G
+   * @return denominator, never below rho_G / rho_L
+   */
+  private static double driftFluxDenominator(PipeSection section, double C0) {
+    return 1.0 - C0 * section.getGasHoldup() * (1.0 - section.getGasDensity() / section.getLiquidDensity());
+  }
+
+  /**
+   * Calculate drift-flux parameters for a cell and keep them in the range where the relation has a meaning.
+   *
+   * @param section cell with both phases present
+   * @param massFlux total mass flux in kg/(m2 s)
+   * @return parameters with C0 between 0.9 and 1.5, and not above 1 / alpha_G
+   */
+  private DriftFluxParameters boundedDriftFlux(PipeSection section, double massFlux) {
+    // The correlations need superficial velocities. Take them from equal phase velocities, on a copy of the cell.
+    PipeSection noSlip = section.clone();
+    double u_m = massFlux
+        / (section.getGasDensity() * section.getGasHoldup() + section.getLiquidDensity() * section.getLiquidHoldup());
+    noSlip.setGasVelocity(u_m);
+    noSlip.setLiquidVelocity(u_m);
+    noSlip.updateDerivedQuantities();
+    DriftFluxParameters params = driftFluxModel.calculateDriftFlux(noSlip);
+    if (!(params.C0 >= 0.9 && params.C0 <= 1.5)) {
+      params.C0 = 1.0; // Default to no-slip
+    }
+    // With C0 alpha_G above 1 the gas alone would carry more than the whole volume flux, and the liquid would run
+    // backwards only because of the distribution coefficient.
+    params.C0 = Math.min(params.C0, 1.0 / section.getGasHoldup());
+    if (!(Math.abs(params.driftVelocity) <= 10.0)) {
+      params.driftVelocity = 0.0; // Default to no drift
+    }
+    return params;
+  }
+
+  /**
+   * Tell whether the phases of a cell flow in separate layers.
    *
    * @param section current pipe section
-   * @return true for horizontal stratified flow
+   * @return true for smooth or wavy stratified flow
    */
-  private static boolean isHorizontalStratified(PipeSection section) {
-    return section.getInclination() == 0.0 && (section.getFlowRegime() == FlowRegime.STRATIFIED_SMOOTH
-        || section.getFlowRegime() == FlowRegime.STRATIFIED_WAVY);
+  private static boolean isStratified(PipeSection section) {
+    return section.getFlowRegime() == FlowRegime.STRATIFIED_SMOOTH
+        || section.getFlowRegime() == FlowRegime.STRATIFIED_WAVY;
   }
 
   /**
@@ -1552,38 +1733,13 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
       sections[0].setPressure(inletPressureValue);
       break;
     case CONSTANT_FLOW:
-      // Maintain inlet velocity based on mass flow using drift-flux relation
+      // The feed enters through the inlet face, see calculateFluxes(). The flow in the middle of the first cell is the
+      // mean of what enters and what leaves. Both are the feed at steady state. With the feed itself, the
+      // pressure would be too low while the cell fills.
       PipeSection inlet = sections[0];
-      double rho_m = inlet.getMixtureDensity();
-      double A = inlet.getArea();
-      double u_m = inletMassFlow / (rho_m * A);
-
-      double alpha_G = inlet.getGasHoldup();
-      double alpha_L = inlet.getLiquidHoldup();
-
-      if (alpha_L < 0.001 || alpha_G < 0.001) {
-        // Single phase - both velocities equal mixture velocity
-        inlet.setGasVelocity(u_m);
-        inlet.setLiquidVelocity(u_m);
-      } else {
-        // Two-phase: use drift-flux to split velocities properly
-        inlet.setGasVelocity(u_m);
-        inlet.setLiquidVelocity(u_m);
-        inlet.updateDerivedQuantities();
-
-        DriftFluxParameters params = driftFluxModel.calculateDriftFlux(inlet);
-        double C0 = params.C0;
-        double v_d = params.driftVelocity;
-        double rho_G = inlet.getGasDensity();
-        double rho_L = inlet.getLiquidDensity();
-
-        // Solve: v_G = C0*v_m + v_d and momentum conservation
-        double v_G = C0 * u_m + v_d;
-        double v_L = (rho_m * u_m - rho_G * alpha_G * v_G) / (rho_L * alpha_L);
-
-        inlet.setGasVelocity(v_G);
-        inlet.setLiquidVelocity(v_L);
-      }
+      double feedFlux = inletMassFlow / inlet.getArea();
+      double meanFlux = Double.isNaN(firstCellOutflux) ? feedFlux : 0.5 * (feedFlux + firstCellOutflux);
+      setPhaseVelocities(inlet, meanFlux / inlet.getMixtureDensity());
       break;
     case CLOSED:
       sections[0].setGasVelocity(0);
@@ -1738,27 +1894,57 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
   }
 
   /**
-   * Check for steady-state convergence.
+   * Update the energy content and the convergence flag.
    */
   private void checkConvergence() {
-    double totalMass = 0;
     double totalEnergy = 0;
 
     for (PipeSection section : sections) {
-      totalMass += section.getMixtureDensity() * section.getArea() * dx;
       totalEnergy += section.getMixtureDensity() * section.getArea() * dx
           * (section.getGasHoldup() * section.getGasEnthalpy()
               + section.getLiquidHoldup() * section.getLiquidEnthalpy());
     }
 
-    // Store residuals for convergence tracking
-    // These are instantaneous values; proper residuals need previous time step
-    // comparison
-    this.massResidual = totalMass;
+    // This is the energy content, not a residual. A residual needs the energy flows through both ends.
     this.energyResidual = totalEnergy;
 
     // Transient simulation, not looking for steady state by default
     isConverged = false;
+  }
+
+  /**
+   * Start a new mass balance for the pipe.
+   */
+  private void startMassBalance() {
+    inflowMass = 0.0;
+    outflowMass = 0.0;
+    startMass = calculatePipeMass();
+  }
+
+  /**
+   * Close the mass balance that {@link #startMassBalance()} started.
+   */
+  private void finishMassBalance() {
+    massResidual = inflowMass - outflowMass - (calculatePipeMass() - startMass);
+    double throughput = Math.max(Math.abs(inflowMass), Math.abs(outflowMass));
+    if (!(Math.abs(massResidual) <= MASS_BALANCE_WARNING * Math.max(throughput, 0.01 * startMass))) {
+      logger.warn("{}: the mass balance does not close. {} kg entered, {} kg left and the residual is {} kg. "
+          + "Do not use the results without a check.", name, inflowMass, outflowMass, massResidual);
+    }
+  }
+
+  /**
+   * Calculate the mass of gas and liquid in the pipe.
+   *
+   * @return mass in kg
+   */
+  private double calculatePipeMass() {
+    double mass = 0.0;
+    for (PipeSection section : sections) {
+      mass += (section.getGasDensity() * section.getGasHoldup()
+          + section.getLiquidDensity() * section.getLiquidHoldup()) * section.getArea() * dx;
+    }
+    return mass;
   }
 
   /**
@@ -1796,15 +1982,17 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
    * <ul>
    * <li>Pressure from the outlet pipe section</li>
    * <li>Temperature from the outlet pipe section</li>
-   * <li>Mass flow rate calculated from outlet section velocity and density</li>
+   * <li>Mass flow rate through the outlet end of the pipe</li>
    * </ul>
    *
    * <p>
-   * The flow rate is computed directly from the conservation equations to maintain mass balance. During slug flow, the
-   * increased liquid holdup naturally increases the outlet density, which is reflected in the mass flow calculation.
+   * The flow rate is the solved one. It differs from the inlet flow while the pipe fills or empties. A stream can not
+   * carry flow back into the pipe, so the stream is then empty and {@link #getOutletMassFlow()} is negative.
+   * </p>
    *
+   * @param massFlow mean mass flow out of the last cell in kg/s
    */
-  private void updateOutletStream() {
+  private void updateOutletStream(double massFlow) {
     if (outStream == null && inStream != null) {
       outStream = inStream.clone();
       outStream.setName(name + "_outlet");
@@ -1815,71 +2003,12 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
       outStream.getFluid().setPressure(outletSection.getPressure() / 1e5);
       outStream.getFluid().setTemperature(outletSection.getTemperature());
 
-      // Calculate outlet mass flow from section properties
-      // This is computed from the solved conservation equations for mass balance
-      double pipeArea = outletSection.getArea();
-      double rhoL = outletSection.getLiquidDensity();
-      double rhoG = outletSection.getGasDensity();
-      double holdup = outletSection.getLiquidHoldup();
-      double velocity = outletSection.getMixtureVelocity();
-
-      // If section is in a slug body, use the higher slug holdup
-      // This naturally increases the effective density and thus mass flow
-      if (outletSection.isInSlugBody()) {
-        double slugHoldup = outletSection.getSlugHoldup();
-        if (slugHoldup > holdup && slugHoldup > 0) {
-          holdup = slugHoldup;
-        }
+      outletMassFlow = massFlow;
+      if (massFlow < 0.0) {
+        logger.warn("{}: {} kg/s flows into the pipe through the outlet. The outlet stream is set to zero flow.", name,
+            -massFlow);
       }
-
-      // Calculate effective mixture density with current holdup
-      double effectiveDensity;
-      if (rhoL > 0 && rhoG > 0) {
-        effectiveDensity = holdup * rhoL + (1.0 - holdup) * rhoG;
-      } else if (rhoL > 0) {
-        effectiveDensity = rhoL;
-      } else if (rhoG > 0) {
-        effectiveDensity = rhoG;
-      } else {
-        effectiveDensity = outletSection.getMixtureDensity();
-      }
-
-      // For CONSTANT_FLOW inlet BC, use inlet mass flow as primary source
-      // The outlet mass flow should equal inlet mass flow for mass conservation
-      // Local velocity may be low due to momentum solver behavior with
-      // CONSTANT_PRESSURE outlet
-      if (inletBCType == BoundaryCondition.CONSTANT_FLOW && inletMassFlow > 0) {
-        // Use inlet mass flow - this ensures mass conservation
-        // The outlet velocity can be derived: u_out = m_dot / (rho_eff * A)
-        outletMassFlow = inletMassFlow;
-
-        // Update outlet section velocity for consistency
-        if (effectiveDensity > 0 && pipeArea > 0) {
-          double outletVelocity = inletMassFlow / (effectiveDensity * pipeArea);
-          outletSection.setGasVelocity(outletVelocity);
-          outletSection.setLiquidVelocity(outletVelocity);
-        }
-      } else if (outletBCType == BoundaryCondition.CONSTANT_FLOW && outletMassFlow > 0) {
-        // CONSTANT_FLOW outlet BC: use specified outlet mass flow
-        // Update outlet section velocity for consistency
-        if (effectiveDensity > 0 && pipeArea > 0) {
-          double outletVelocity = outletMassFlow / (effectiveDensity * pipeArea);
-          outletSection.setGasVelocity(outletVelocity);
-          outletSection.setLiquidVelocity(outletVelocity);
-        }
-        // outletMassFlow is already set by setOutletMassFlow()
-      } else if (effectiveDensity > 0 && pipeArea > 0 && Math.abs(velocity) > 0.01) {
-        // Calculate mass flow rate (kg/s) from outlet section velocity
-        outletMassFlow = effectiveDensity * Math.abs(velocity) * pipeArea;
-      } else if (inletMassFlow > 0) {
-        // Fallback to inlet mass flow
-        outletMassFlow = inletMassFlow;
-      }
-
-      // Set flow rate on outlet stream
-      if (outletMassFlow > 1e-10) {
-        outStream.setFlowRate(outletMassFlow, "kg/sec");
-      }
+      outStream.setFlowRate(Math.max(0.0, massFlow), "kg/sec");
 
       outStream.run();
     }
@@ -2060,18 +2189,27 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
   }
 
   /**
-   * Get mass residual from last time step.
+   * Get the mass balance residual of the last {@link #run()} or {@link #runTransient(double, UUID)}.
    *
-   * @return Mass balance residual
+   * <p>
+   * It is the mass that entered, minus the mass that left, minus the change in pipe content. Compare it with the mass
+   * that entered. A large value means that the solution has lost or created mass.
+   * </p>
+   *
+   * @return mass balance residual in kg
    */
   public double getMassResidual() {
     return massResidual;
   }
 
   /**
-   * Get energy residual from last time step.
+   * Get the energy content of the pipe after the last time step of {@link #run()}.
    *
-   * @return Energy balance residual
+   * <p>
+   * In spite of the name this is a content and not a balance residual. It does not go to zero at steady state.
+   * </p>
+   *
+   * @return energy content in the units of the cell enthalpies times kg
    */
   public double getEnergyResidual() {
     return energyResidual;

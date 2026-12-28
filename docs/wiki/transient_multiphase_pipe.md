@@ -43,7 +43,7 @@ The distribution coefficient `C₀` and drift velocity `v_d` depend on the flow 
 | Bubble | 1.2 | Harmathy (1960) |
 | Slug | 1.05-1.2 (Fr dependent) | Bendiksen (1984) |
 | Annular | 1.0 | Film drainage model |
-| Stratified | Calculated from momentum balance | ~0 |
+| Stratified | From the Taitel-Dukler momentum balance | 0 |
 
 ### Three-Phase Flow Handling
 
@@ -125,16 +125,34 @@ U = [ρ_G·α_G, ρ_L·α_L, ρ_G·α_G·v_G + ρ_L·α_L·v_L, ρ_m·e]
 
 The initial no-slip liquid fraction is the liquid volume rate divided by the
 total volume rate, using each phase's mass rate and physical density. Interfacial
-tension is supplied in N/m. In horizontal stratified flow the simplified momentum
-balance reduces to $\rho_G v_G^2 = \rho_L v_L^2$. The inlet uses the phase rates.
-Interior cells use the transported void fraction to reconstruct the velocities.
+tension is supplied in N/m. The inlet uses the phase rates.
+
+In stratified flow the slip follows from the steady momentum balance of the two
+layers (Taitel and Dukler, 1976), for level and sloping pipes alike:
+
+$$
+\tau_{wG}\frac{S_G}{A_G} - \tau_{wL}\frac{S_L}{A_L}
++ \tau_i S_i\left(\frac{1}{A_L}+\frac{1}{A_G}\right)
+- (\rho_L-\rho_G)\,g\sin\theta = 0
+$$
+
+The interface friction uses the velocity difference between the phases, not only
+the gas velocity as in the original paper. The difference matters for dense gas
+and for downhill flow. `DriftFluxModel` solves this balance for the level at given
+superficial velocities and takes the lowest solution. The cells of `TransientPipe`
+use their transported holdup and solve the same balance for the velocities.
 
 The subsonic face velocity includes the linear acoustic correction from the
 pressure jump after subtracting hydrostatic head. This couples neighboring
 pressures even for an alternating pattern. The cell pressure update uses the
 phase volume residual before normalization and the homogeneous compressibility
 $\sum_i \alpha_i/(\rho_i c_i^2)$. A change in the phase split at constant volume
-does not by itself require a pressure change.
+does not by itself require a pressure change. This rule applies to every cell
+except an end cell with a specified pressure. Such a cell passes its surplus mass
+on through that end. Phase densities follow the pressure between two flashes.
+
+Slip makes pressure waves faster, up to $\sqrt{\rho_m/\rho_G}$ times the
+homogeneous sound speed. The time step takes this into account.
 
 For a constant-feed `TransientPipe` check, reconstruct each inlet phase mass rate
 from density, holdup, cross-sectional area and phase velocity at zero time.
@@ -142,10 +160,26 @@ Inspect the full pressure and velocity profiles after advancing. The inherited
 `isSimulationValid()` check alone cannot establish numerical stability. Compare
 CFL 0.5 with 0.1. Values below 0.1 are clamped to 0.1.
 
+### Check the mass balance
+
+`getMassResidual()` returns the mass balance of the last `run()` or
+`runTransient()` call in kg: mass in, minus mass out, minus the change in pipe
+content. Compare it with the mass that entered. The pipe logs a warning above 5 %.
+The outlet stream carries the solved outlet flow. It differs from the feed while
+the pipe fills or empties, which can take longer than the residence time of the
+liquid. After `run()` it is the mean over the last tenth of the simulated time, and
+after `runTransient()` the mean over the call. If flow enters through the outlet,
+the stream is empty and `getOutletMassFlow()` is negative.
+
+The balance does not close for vertical pipes and for pipes with a low point. The
+accumulation model there adds liquid to the cells without taking it from anywhere.
+Do not use the flows and pressures of such a case when the warning is logged.
+
 The horizontal regression uses 80/20 mol% methane/n-pentane at 300 K and 50 bara,
 5 kg/s, 1 km length, 0.2 m diameter and 50 sections. At zero time the no-slip
 liquid holdup is about 0.064. The 10 s check requires forward gas flow and a
-non-increasing pressure profile for this case. Slugs, terrain and changing
+pressure profile without cell-to-cell alternation for this case. The profile has
+one maximum near the inlet, because liquid collects there first. Slugs, terrain and changing
 boundary conditions can produce physical reversals in other cases.
 
 ## Quick Start
@@ -520,7 +554,7 @@ These properties feed the pressure update and the CFL timestep calculation.
 **Symptoms**: NaN values, oscillations, crashes
 
 **Solutions**:
-1. Reduce CFL number: `pipe.setCflNumber(0.3)`
+1. Compare `getMassResidual()` with the mass that entered, and reduce the CFL number: `pipe.setCflNumber(0.3)`
 2. Increase number of sections
 3. Check for unrealistic boundary conditions
 4. Verify fluid properties are physical

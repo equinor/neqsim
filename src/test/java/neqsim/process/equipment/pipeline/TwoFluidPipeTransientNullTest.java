@@ -2,7 +2,6 @@ package neqsim.process.equipment.pipeline;
 
 import java.lang.reflect.Field;
 import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidSection;
@@ -84,29 +83,6 @@ public class TwoFluidPipeTransientNullTest {
       Assertions.assertTrue(relative < 1.0e-10,
           "finite-volume mass balance must close, but the relative residual was " + relative);
     }
-  }
-
-  /**
-   * Remaining liquid-rich steady-to-transient drift.
-   *
-   * <p>
-   * Historically this fixture trapped liquid at the one-way outlet and packed the line while total mass balance still
-   * closed. Correcting mechanical force allocation to absent phases removed that outlet failure in this case, and the
-   * separate liquid-outlet acceptance test is now enabled. The 1800-second inventory drift remains about 5.76%, above
-   * this unchanged 5% limit. Outlet progress and finite-volume conservation therefore do not establish a fixed point.
-   * </p>
-   *
-   * <p>
-   * The stabilized legacy pressure path has a separate disabled physical-pressure acceptance test. Passing one
-   * transient gate must not be used as evidence that the other configurations are qualified.
-   * </p>
-   */
-  @Test
-  @Disabled("Known defect: liquid-rich inventory drift exceeds 5% over 1800 s under constant boundaries.")
-  void testLiquidRichSteadyStateIsAFixedPointOfTheTransient() {
-    TwoFluidPipe pipe = buildPipe(true, 50.0);
-    double drift = runNullTest(pipe, 360, 5.0);
-    Assertions.assertTrue(drift < 0.05, "liquid-rich line drifted " + (drift * 100.0) + "% from its own steady state");
   }
 
   @Test

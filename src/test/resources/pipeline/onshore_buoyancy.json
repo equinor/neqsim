@@ -1,0 +1,32 @@
+{
+  "caseId": "route-doc-case",
+  "geometry": {
+    "outsideDiameterM": 0.5,
+    "wallThicknessM": 0.01,
+    "coatingThicknessM": 0.003,
+    "concreteThicknessM": 0,
+    "maximumConcreteThicknessM": 0.15,
+    "reference": "Synthetic geometry"
+  },
+  "materials": {
+    "steelDensityKgM3": 7850,
+    "coatingDensityKgM3": 950,
+    "concreteDensityKgM3": 3000,
+    "reference": "Synthetic densities"
+  },
+  "water": {
+    "externalDensityKgM3": 1000,
+    "fillDensityKgM3": 1000,
+    "reference": "Freshwater"
+  },
+  "safetyFactor": {
+    "value": 1.1,
+    "reference": "Synthetic criterion"
+  },
+  "restraints": {
+    "setOnWeightMassKg": 5000,
+    "setOnWeightDensityKgM3": 2400,
+    "anchorDesignResistanceN": 20000,
+    "reference": "Synthetic options"
+  }
+}

@@ -1,7 +1,7 @@
 ---
 name: neqsim-capacity-and-utilization-analysis
 description: "Equipment capacity constraints, bottlenecks, utilization snapshots, KPI/response DTOs, validated automation writes and GOR/MPFM rate fitting (CapacityConstraint, BottleneckTracker, ProcessAutomation, ProductionRateFitter, BroydenAccelerator). USE WHEN: asked what limits a flowsheet, how to expose a capacity margin, compare KPI data, apply guarded setpoints, or reconcile a simulated stream to gas, water, GOR or MPFM data."
-last_verified: "2026-10-03"
+last_verified: "2026-12-26"
 ---
 
 # Capacity and Utilization Analysis
@@ -128,6 +128,7 @@ To record bottleneck migration, after each converged model state call `tracker.r
 ## Result extraction
 
 - `CapacityConstraint.getUtilization()` is a fraction: `1.0` means 100% of its design value; values above `1.0` exceed that design reference. Constraints can use maximum or minimum limits, so read `getUnit()`, `getCurrentValue()`, `getDesignValue()`, `getMinValue()`/`getMaxValue()`, `getType()`, `getSeverity()`, `getSource()`, `getSourceReference()` and `getDataSource()` together.
+- Outlet temperature limits and surge or stonewall margins have their own scale (`setUtilizationFunction`): 1.0 is at the limit, and a violation is 1 plus the exceedance per 100 K or the missing margin. A surge margin of zero is 1.10, not 9.99. Read `isViolated()` for the verdict.
 - `BottleneckResult.getUtilization()` is a fraction; `getUtilizationPercent()` is percent. `getMargin()` is remaining fraction (positive means headroom), and `isExceeded()`/`isNearLimit()` give explicit flags.
 - `ProcessSystem.getCapacityUtilizationSummary()` maps equipment name to utilization **percent**. The snapshot JSON uses fractions in `maxUtilization`/constraint `utilization`, and percentages in corresponding `*Percent` fields; the result includes `schemaVersion`, `units`, `bottleneck`, `anyOverloaded` and `anyHardLimitExceeded`.
 - `ProcessModel` snapshots add an `area` and use qualified bottleneck names where necessary. Tests confirm deterministic insertion order and distinguish equipment with duplicate names in separate areas.

@@ -3,6 +3,7 @@ package neqsim.process.safety.risk.bowtie;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Exports BowTie models to SVG format for visualization.
@@ -58,6 +59,11 @@ public class BowTieSvgExporter implements Serializable {
   private static final String COLOR_MITIGATION = "#9d4edd";
   private static final String COLOR_LINE = "#333333";
   private static final String COLOR_TEXT = "#000000";
+
+  /** Text shown instead of a value that the user has not set. */
+  private static final String PLACEHOLDER_TEXT = "placeholder";
+  /** Longest note that fits on the default canvas. */
+  private static final int MAX_NOTE_LENGTH = 180;
 
   private BowTieModel model;
   private int width;
@@ -185,15 +191,14 @@ public class BowTieSvgExporter implements Serializable {
           THREAT_X, y, BOX_WIDTH, BOX_HEIGHT));
       sb.append(String.format("<text x=\"%d\" y=\"%d\" class=\"box-text\">%s</text>%n", THREAT_X + BOX_WIDTH / 2,
           y + 20, truncate(threat.getDescription(), 15)));
-      sb.append(String.format("<text x=\"%d\" y=\"%d\" class=\"box-text\">%.2e /yr</text>%n", THREAT_X + BOX_WIDTH / 2,
-          y + 35, freq));
+      sb.append(String.format("<text x=\"%d\" y=\"%d\" class=\"box-text\">%s</text>%n", THREAT_X + BOX_WIDTH / 2,
+          y + 35, threat.isPlaceholder() ? PLACEHOLDER_TEXT : BowTieModel.formatFrequency(freq)));
 
       // Prevention barriers linked to this threat
       List<BowTieModel.Barrier> barriers = getBarriersForThreat(threat);
       int barrierX = THREAT_X + BOX_WIDTH + 30;
       for (int j = 0; j < barriers.size() && j < 3; j++) {
         BowTieModel.Barrier barrier = barriers.get(j);
-        double eff = barrier.getEffectiveness();
         int bx = barrierX + j * (BARRIER_WIDTH + 10);
         int by = y + (BOX_HEIGHT - BARRIER_HEIGHT) / 2;
 
@@ -202,8 +207,8 @@ public class BowTieSvgExporter implements Serializable {
             BARRIER_WIDTH, BARRIER_HEIGHT));
         sb.append(String.format("<text x=\"%d\" y=\"%d\" class=\"barrier-text\">%s</text>%n", bx + BARRIER_WIDTH / 2,
             by + 12, truncate(barrier.getDescription(), 12)));
-        sb.append(String.format("<text x=\"%d\" y=\"%d\" class=\"barrier-text\">%.0f%%</text>%n",
-            bx + BARRIER_WIDTH / 2, by + 24, eff * 100));
+        sb.append(String.format("<text x=\"%d\" y=\"%d\" class=\"barrier-text\">%s</text>%n", bx + BARRIER_WIDTH / 2,
+            by + 24, formatEffectiveness(barrier)));
       }
     }
 
@@ -287,7 +292,6 @@ public class BowTieSvgExporter implements Serializable {
       int barrierX = CONSEQUENCE_X - (barriers.size() > 0 ? barriers.size() * (BARRIER_WIDTH + 10) : 0);
       for (int j = 0; j < barriers.size() && j < 3; j++) {
         BowTieModel.Barrier barrier = barriers.get(j);
-        double eff = barrier.getEffectiveness();
         int bx = barrierX + j * (BARRIER_WIDTH + 10);
         int by = y + (BOX_HEIGHT - BARRIER_HEIGHT) / 2;
 
@@ -296,8 +300,8 @@ public class BowTieSvgExporter implements Serializable {
             BARRIER_WIDTH, BARRIER_HEIGHT));
         sb.append(String.format("<text x=\"%d\" y=\"%d\" class=\"barrier-text\">%s</text>%n", bx + BARRIER_WIDTH / 2,
             by + 12, truncate(barrier.getDescription(), 12)));
-        sb.append(String.format("<text x=\"%d\" y=\"%d\" class=\"barrier-text\">%.0f%%</text>%n",
-            bx + BARRIER_WIDTH / 2, by + 24, eff * 100));
+        sb.append(String.format("<text x=\"%d\" y=\"%d\" class=\"barrier-text\">%s</text>%n", bx + BARRIER_WIDTH / 2,
+            by + 24, formatEffectiveness(barrier)));
       }
 
       // Consequence box
@@ -307,8 +311,8 @@ public class BowTieSvgExporter implements Serializable {
               consX, y, BOX_WIDTH, BOX_HEIGHT));
       sb.append(String.format("<text x=\"%d\" y=\"%d\" class=\"box-text\">%s</text>%n", consX + BOX_WIDTH / 2, y + 20,
           truncate(consequence.getDescription(), 15)));
-      sb.append(String.format("<text x=\"%d\" y=\"%d\" class=\"box-text\">Sev: %d</text>%n", consX + BOX_WIDTH / 2,
-          y + 35, severity));
+      sb.append(String.format("<text x=\"%d\" y=\"%d\" class=\"box-text\">Sev: %s</text>%n", consX + BOX_WIDTH / 2,
+          y + 35, consequence.isPlaceholder() ? PLACEHOLDER_TEXT : String.valueOf(severity)));
     }
 
     return sb.toString();
@@ -381,19 +385,47 @@ public class BowTieSvgExporter implements Serializable {
   }
 
   /**
-   * Gets statistics section.
+   * Formats the effectiveness of a barrier, which is one minus its PFD.
+   *
+   * @param barrier the barrier
+   * @return percentage, or the placeholder text if the PFD is not set by the user
+   */
+  private static String formatEffectiveness(BowTieModel.Barrier barrier) {
+    return barrier.isPlaceholder() ? PLACEHOLDER_TEXT
+        : String.format(Locale.ROOT, "%.0f%%", barrier.getEffectiveness() * 100);
+  }
+
+  /**
+   * Gets statistics section, followed by the assumptions behind the numbers.
    *
    * @return statistics SVG elements
    */
   private String getStatistics() {
     int statsY = height - 50;
-    double unmitigated = model.getUnmitigatedFrequency();
-    double mitigated = model.getMitigatedFrequency();
-    double riskReduction = mitigated > 0 ? unmitigated / mitigated : 0;
-    return String.format(
-        "<!-- Statistics -->%n" + "<text x=\"20\" y=\"%d\" class=\"stats\">Unmitigated Freq: %.4f /yr | "
-            + "Mitigated Freq: %.6f /yr | " + "Risk Reduction: %.0fx</text>%n",
-        statsY, unmitigated, mitigated, riskReduction);
+    StringBuilder sb = new StringBuilder();
+    sb.append(String.format(
+        "<!-- Statistics -->%n" + "<text x=\"20\" y=\"%d\" class=\"stats\">Unmitigated Freq: %s | "
+            + "Mitigated Freq: %s | " + "Risk Reduction: %s</text>%n",
+        statsY, BowTieModel.formatFrequency(model.getUnmitigatedFrequency()),
+        BowTieModel.formatFrequency(model.getMitigatedFrequency()), formatRiskReductionFactor()));
+    int noteY = statsY + 12;
+    for (String note : model.getCalculationNotes()) {
+      sb.append(
+          String.format("<text x=\"20\" y=\"%d\" class=\"stats\">%s</text>%n", noteY, truncate(note, MAX_NOTE_LENGTH)));
+      noteY += 12;
+    }
+    return sb.toString();
+  }
+
+  /**
+   * Formats the total risk reduction for the statistics line.
+   *
+   * @return text such as "6.2x", or "not calculated"
+   */
+  private String formatRiskReductionFactor() {
+    double factor = model.getTotalRRF();
+    String text = BowTieModel.formatRiskReduction(factor);
+    return Double.isNaN(factor) || Double.isInfinite(factor) ? text : text + "x";
   }
 
   /**
@@ -421,11 +453,9 @@ public class BowTieSvgExporter implements Serializable {
     if (text == null) {
       return "";
     }
-    text = escapeXml(text);
-    if (text.length() <= maxLen) {
-      return text;
-    }
-    return text.substring(0, maxLen - 2) + "..";
+    // Shorten first. Shortening the escaped text could cut an entity such as &amp; in two, which is invalid XML.
+    String shortened = text.length() <= maxLen ? text : text.substring(0, maxLen - 2) + "..";
+    return escapeXml(shortened);
   }
 
   /**

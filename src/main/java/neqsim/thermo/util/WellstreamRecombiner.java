@@ -30,8 +30,7 @@ public final class WellstreamRecombiner implements Serializable {
   /** Universal gas constant in J/(mol K). */
   private static final double GAS_CONSTANT = 8.314462618;
   /** Moles of ideal gas per standard cubic metre. */
-  private static final double MOL_PER_SM3_GAS = STANDARD_PRESSURE_BARA * 1.0e5
-      / (GAS_CONSTANT * STANDARD_TEMPERATURE_K);
+  public static final double MOL_PER_SM3_GAS = STANDARD_PRESSURE_BARA * 1.0e5 / (GAS_CONSTANT * STANDARD_TEMPERATURE_K);
   /** Molar mass of water in g/mol. */
   private static final double WATER_MOLAR_MASS = 18.01528;
 
@@ -74,6 +73,24 @@ public final class WellstreamRecombiner implements Serializable {
       this.molesPerSm3Oil = molesPerSm3Oil;
       this.waterCut = waterCut;
       this.gasOilRatio = gasOilRatio;
+    }
+
+    /**
+     * Preserve an existing composition and derive its liquid-rate basis from a standard flash.
+     *
+     * @param wellstream source fluid, not modified
+     * @return independent wellstream at the original temperature and pressure
+     * @throws IllegalArgumentException when there is no stock-tank oil
+     */
+    public static Wellstream fromFluid(SystemInterface wellstream) {
+      SystemInterface copy = wellstream.clone();
+      copy.setMultiPhaseCheck(true);
+      copy.init(0);
+      double[] basis = surfaceBasis(copy);
+      if (!(basis[2] > 0.0) || !Double.isFinite(basis[2])) {
+        throw new IllegalArgumentException("wellstream has no oil at standard conditions");
+      }
+      return new Wellstream(copy, 1.0 / basis[2], basis[1], basis[0]);
     }
 
     /**
@@ -255,12 +272,23 @@ public final class WellstreamRecombiner implements Serializable {
    * @return array of the dry-gas gas-oil ratio in Sm3/Sm3 oil and the water volume fraction of the liquid
    */
   public static double[] surfaceGasOilRatioAndWaterCut(SystemInterface wellstream) {
+    double[] basis = surfaceBasis(wellstream);
+    return new double[] {basis[0], basis[1]};
+  }
+
+  /**
+   * Flash one mole per second to standard conditions.
+   *
+   * @param wellstream source fluid
+   * @return dry GOR, water cut and cubic metres of oil per mole of feed
+   */
+  private static double[] surfaceBasis(SystemInterface wellstream) {
     SystemInterface fl = wellstream.clone();
     fl.setTemperature(STANDARD_TEMPERATURE_K, "K");
     fl.setPressure(STANDARD_PRESSURE_BARA, "bara");
     fl.setTotalFlowRate(1.0, "mol/sec");
     new ThermodynamicOperations(fl).TPflash();
-    fl.initProperties();
+    fl.initPhysicalProperties("density");
     double gasMol = 0.0;
     double oilVolume = 0.0;
     for (int i = 0; i < fl.getNumberOfPhases(); i++) {
@@ -275,6 +303,6 @@ public final class WellstreamRecombiner implements Serializable {
     double waterVolume = fl.hasComponent("water") ? fl.getComponent("water").getz() * WATER_MOLAR_MASS * 1.0e-3 / 1000.0
         : 0.0;
     double gor = oilVolume > 0.0 ? gasMol / MOL_PER_SM3_GAS / oilVolume : Double.NaN;
-    return new double[] {gor, waterVolume / (waterVolume + oilVolume)};
+    return new double[] {gor, waterVolume / (waterVolume + oilVolume), oilVolume};
   }
 }

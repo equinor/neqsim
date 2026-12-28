@@ -277,6 +277,7 @@ boolean withinProjectLimit = calculationValid && api >= 20.0 && api <= 45.0;
 ## ASTM D4294 - Total Sulfur Content
 
 Calculates total sulfur from sulfur-bearing components in the fluid (H2S, mercaptans, COS, CS2, SO2).
+The fluid is flashed at 15 °C and 1.01325 bara, and the result is the sulfur in the hydrocarbon liquid. Gas and free water that separate are not included. Without a hydrocarbon liquid the result is `NaN` and the class is `Unknown`.
 
 ### Parameters
 
@@ -316,8 +317,10 @@ double sulfurPpmw = d4294.getValue("sulfur", "ppmw");
 String sweetSour = d4294.getSulfurClassification();
 
 System.out.printf("Sulfur: %.3f wt%% (%.0f ppmw) - %s%n",
-    sulfurWtPct, sulfurPpmw, sweetSour);
+    sulfurWtPct, sulfurPpmw, sweetSour); // 0.136 wt% (1362 ppmw) - Sweet
 ```
+
+This sample gives off some gas at 15 °C. Most of the H2S follows the gas, and the oil keeps 0.136 wt% sulfur.
 
 ---
 
@@ -338,7 +341,7 @@ The `TVP` value can be returned in any pressure unit supported by `PressureUnit`
 
 ### How It Works
 
-`calculate()` clones the fluid, sets it to the reference temperature (default 37.8 &deg;C / 100 &deg;F), and performs a bubble-point pressure flash. The resulting pressure is the TVP. No empirical correlation is used &ndash; the value comes directly from the equation of state.
+`calculate()` clones the fluid, sets it to the reference temperature (default 37.8 &deg;C / 100 &deg;F), and performs a bubble-point pressure flash. The resulting pressure is the TVP. With free water it is the pressure where gas forms beside oil and water, and without a bubble point it is `NaN`. No empirical correlation is used &ndash; the value comes directly from the equation of state.
 
 ### Example
 
@@ -641,14 +644,23 @@ The implementation has no sediment model and exposes no separate oil-volume gett
 ### Spec Checking
 
 ```java
+SystemSrkEos oilWithWater = new SystemSrkEos(273.15 + 60.0, 1.01325);
+oilWithWater.addComponent("n-hexane", 0.30);
+oilWithWater.addComponent("nC10", 0.50);
+oilWithWater.addComponent("water", 0.12);
+oilWithWater.addTBPfraction("C15", 0.18, 0.206, 0.83);
+oilWithWater.setMixingRule(2);
+
 Standard_BSW bsw = new Standard_BSW(oilWithWater);
 bsw.setMaxBSW(0.5); // Max 0.5 vol%
 bsw.calculate();
 
 double bswPct = bsw.getValue("BSW");
 boolean onSpec = bsw.isOnSpec();
-System.out.printf("BS&W: %.2f vol%% - %s%n", bswPct, onSpec ? "ON SPEC" : "OFF SPEC");
+System.out.printf("BS&W: %.2f vol%% - %s%n", bswPct, onSpec ? "ON SPEC" : "OFF SPEC"); // 1.02 vol% - OFF SPEC
 ```
+
+Only free water counts; water dissolved in the oil does not. A sample without liquid gives `NaN`, which is not on specification.
 
 ### Test Temperature
 

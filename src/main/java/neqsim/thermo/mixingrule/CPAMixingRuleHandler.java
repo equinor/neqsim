@@ -8,6 +8,7 @@ package neqsim.thermo.mixingrule;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.thermo.component.ComponentCPAInterface;
 import neqsim.thermo.component.ComponentEosInterface;
 import neqsim.thermo.component.ComponentSrkCPA;
 import neqsim.thermo.component.ComponentUMRCPA;
@@ -702,6 +703,32 @@ public class CPAMixingRuleHandler extends MixingRuleHandler {
   public class PCSAFTa_Radoch extends CPA_Radoch {
     /** Serialization version UID. */
     private static final long serialVersionUID = 1000;
+
+    /** {@inheritDoc} */
+    @Override
+    public double calcXi(int siteNumber, int compnumb, PhaseInterface phase, double temperature, double pressure,
+        int numbcomp) {
+      return calcXi(null, null, siteNumber, compnumb, phase, temperature, pressure, numbcomp);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public double calcXi(int[][][] self, int[][][][] cross, int siteNumber, int compnumb, PhaseInterface phase,
+        double temperature, double pressure, int numbcomp) {
+      double sum = 0.0;
+      for (int k = 0; k < numbcomp; k++) {
+        ComponentCPAInterface partner = (ComponentCPAInterface) phase.getComponent(k);
+        for (int l = 0; l < partner.getNumberOfAssociationSites(); l++) {
+          int allowed = self == null ? ((PhaseCPAInterface) phase).getCrossAssosiationScheme(compnumb, k, siteNumber, l)
+              : compnumb == k ? self[compnumb][siteNumber][l] : cross[compnumb][k][siteNumber][l];
+          if (allowed != 0) {
+            sum += partner.getNumberOfMolesInPhase() * partner.getXsite()[l]
+                * calcDelta(siteNumber, l, compnumb, k, phase, temperature, pressure, numbcomp);
+          }
+        }
+      }
+      return 1.0 / (1.0 + sum / phase.getTotalVolume());
+    }
 
     /**
      * Returns the arithmetic mean of the PC-SAFT component association energies.

@@ -812,7 +812,7 @@ Reference: Rowland and May (2013),
 
 ## Usage Example
 
-The following complete Java 8 program compares the maintained liquid-density
+The following complete Java 17 program compares the maintained liquid-density
 models without changing the equation of state. Constructor inputs are kelvin and
 bara. Assertions are deliberately broad physical checks: model selection still
 requires independent data representative of the fluid and operating envelope.
@@ -906,7 +906,7 @@ public final class DensityModelComparison {
 ```
 
 Run with assertions enabled so the physical and state-preservation checks are
-active. The exact program is extracted, compiled with Java 8 source/target
+active. The exact program is extracted, compiled with Java 17 source/target
 settings, and executed by the documentation contract.
 
 ### Interpretation and calibration boundary

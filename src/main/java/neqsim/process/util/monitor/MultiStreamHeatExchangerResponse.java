@@ -2,6 +2,7 @@ package neqsim.process.util.monitor;
 
 import java.util.HashMap;
 import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchanger;
+import neqsim.thermo.util.readwrite.Value;
 
 /**
  * HeaterResponse class.

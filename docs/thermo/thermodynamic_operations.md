@@ -15,7 +15,7 @@ keywords: "NeqSim, ThermodynamicOperations, TPflash, PHflash, PSflash, phase equ
 
 ## Complete Java quick start
 
-This Java 8 program performs a TP flash at 25 °C and 50 bara, initializes properties, and then
+This Java 17 program performs a TP flash at 25 °C and 50 bara, initializes properties, and then
 calculates the state after an isenthalpic pressure reduction to 30 bara.
 
 ```java
@@ -73,7 +73,8 @@ portable exact output values.
 | `TPflash()` | temperature and pressure | phase amounts and compositions | separator or pipeline state |
 | `PHflash(H)` | pressure and total enthalpy | temperature and phase equilibrium | valve, heater, or heat exchanger |
 | `PSflash(S)` | pressure and total entropy | temperature and phase equilibrium | ideal compressor or expander reference |
-| `TVflash(V, "m3")` | temperature and total volume | pressure and phase equilibrium | fixed-volume screening |
+| `TVflash(V, "m3")` | temperature and total volume of the equation of state | pressure and phase equilibrium | fixed-volume screening |
+| `TVflashCorrectedVolume(V, "m3")` | temperature and real volume, mass / reported density | pressure and phase equilibrium | measured volumes and liquid densities |
 | `VUflash(V, u, "m3", "J/kg")` | total volume and specific internal energy | temperature, pressure, and phases | dynamic vessel calculations |
 
 The no-unit `PHflash` and `PSflash` overloads use total system enthalpy and entropy in NeqSim's

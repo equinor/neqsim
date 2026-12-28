@@ -79,20 +79,18 @@ public class AlarmState implements Serializable {
       return events;
     }
 
-    int comparison = Integer.compare(candidate.getPriority(), activeLevel.getPriority());
-    if (comparison > 0) {
+    // AlarmLevel uses the sign for direction and the magnitude for severity. Compare severity
+    // within one direction only, preserving the existing ordering for jumps across the normal band.
+    boolean escalating = candidate.getDirection() == activeLevel.getDirection()
+        ? Math.abs(candidate.getPriority()) > Math.abs(activeLevel.getPriority())
+        : candidate.getPriority() > activeLevel.getPriority();
+    if (escalating) {
       // Escalating to a more severe level
       handlePending(config, candidate, dt, currentTime, source, events);
-    } else if (comparison < 0) {
-      // Attempting to transition to a lower severity
-      if (isClearedByValue(config, value, activeLevel)) {
-        events.add(AlarmEvent.cleared(source, activeLevel, currentTime, value));
-        clearActiveInternal();
-        handlePending(config, candidate, dt, currentTime, source, events);
-      } else {
-        pendingLevel = null;
-        pendingTimer = 0.0;
-      }
+    } else if (isClearedByValue(config, value, activeLevel)) {
+      events.add(AlarmEvent.cleared(source, activeLevel, currentTime, value));
+      clearActiveInternal();
+      handlePending(config, candidate, dt, currentTime, source, events);
     } else {
       pendingLevel = null;
       pendingTimer = 0.0;

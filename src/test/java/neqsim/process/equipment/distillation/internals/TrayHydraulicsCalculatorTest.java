@@ -2,7 +2,6 @@ package neqsim.process.equipment.distillation.internals;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
@@ -51,11 +50,6 @@ public class TrayHydraulicsCalculatorTest {
     assertTrue(calc.getPercentFlood() > 0, "Percent flood should be positive");
     assertTrue(calc.getPercentFlood() < 200, "Percent flood unreasonable");
 
-    // Weeping check
-    // Note: weeping depends on actual vapor velocity vs minimum
-    // For moderate flow rates, weeping should be OK
-    assertNotNull(Boolean.valueOf(calc.isWeepingOk()));
-
     // Entrainment should be between 0 and 1
     assertTrue(calc.getEntrainment() >= 0, "Entrainment negative");
     assertTrue(calc.getEntrainment() <= 1.0, "Entrainment > 1");
@@ -75,8 +69,9 @@ public class TrayHydraulicsCalculatorTest {
     // Fs factor
     assertTrue(calc.getFsFactor() > 0, "Fs factor should be positive");
 
-    // Turndown ratio
-    assertTrue(calc.getTurndownRatio() > 1.0, "Turndown should be > 1");
+    // The vapor load is only about a third of flooding, and the tray is below its weep point
+    assertEquals(TrayHydraulicsCalculator.WeepingStatus.WEEPING, calc.getWeepingStatus());
+    assertTrue(calc.getTurndownRatio() < 1.0, "Turndown should be < 1 for a weeping tray");
   }
 
   /**
@@ -254,5 +249,100 @@ public class TrayHydraulicsCalculatorTest {
     // O'Connell: higher alpha*mu → lower efficiency
     assertTrue(calcLowAlpha.getTrayEfficiency() > calcHighAlpha.getTrayEfficiency(),
         "Higher alpha should give lower O'Connell efficiency");
+  }
+
+  /**
+   * Sieve tray from the design example in Sinnott, Chemical Engineering Design, where the minimum hole velocity is 14
+   * m/s. The tray is good at 70 % load and weeps at 30 % and 5 % load.
+   */
+  @Test
+  public void testWeepingAgainstSinnottExample() {
+    double[] loads = {1.0, 0.7, 0.3, 0.05};
+    boolean[] expectedOk = {true, true, false, false};
+    for (int i = 0; i < loads.length; i++) {
+      TrayHydraulicsCalculator calc = createSinnottTray(loads[i]);
+      calc.calculate();
+      assertEquals(expectedOk[i], calc.isWeepingOk(), "Weeping at load " + loads[i]);
+      // Net area is 88 % of the column, and hole area is 10 % of the 76 % active area
+      double minimumHoleVelocity = calc.getMinimumVaporVelocity() * 0.88 / 0.076;
+      assertEquals(14.0, minimumHoleVelocity, 0.07 * 14.0, "Minimum hole velocity at load " + loads[i]);
+    }
+    TrayHydraulicsCalculator turndownTray = createSinnottTray(0.7);
+    turndownTray.calculate();
+    double turndownMinimum = turndownTray.getMinimumVaporVelocity() * 0.88 / 0.076;
+    assertEquals(14.0, turndownMinimum, 0.05 * 14.0);
+    assertEquals(turndownTray.getActualVaporVelocity() / turndownTray.getMinimumVaporVelocity(),
+        turndownTray.getTurndownRatio(), 1.0e-10);
+  }
+
+  /**
+   * Valve trays and hole diameters outside the correlation are reported as not assessed, never as passed.
+   */
+  @Test
+  public void testWeepingNotAssessedOutsideCorrelation() {
+    TrayHydraulicsCalculator valve = createSinnottTray(1.0);
+    valve.setTrayType("valve");
+    valve.calculate();
+    assertEquals(TrayHydraulicsCalculator.WeepingStatus.NOT_ASSESSED, valve.getWeepingStatus());
+    assertFalse(valve.isWeepingOk());
+    assertTrue(Double.isNaN(valve.getMinimumVaporVelocity()));
+    assertTrue(Double.isNaN(valve.getTurndownRatio()));
+
+    // 0.005 is a typical unit mistake: metres instead of millimetres
+    double[] invalidHoleDiameters = {0.005, 0.0, -5.0, 38.0, Double.NaN};
+    for (double holeDiameter : invalidHoleDiameters) {
+      TrayHydraulicsCalculator sieve = createSinnottTray(1.0);
+      sieve.setHoleDiameter(holeDiameter);
+      sieve.calculate();
+      assertEquals(TrayHydraulicsCalculator.WeepingStatus.NOT_ASSESSED, sieve.getWeepingStatus(),
+          "Hole diameter " + holeDiameter);
+      assertFalse(sieve.isDesignOk(), "A sieve tray without a weeping check can not be approved");
+    }
+
+    TrayHydraulicsCalculator bubbleCap = createSinnottTray(0.05);
+    bubbleCap.setTrayType("bubble-cap");
+    bubbleCap.calculate();
+    assertEquals(TrayHydraulicsCalculator.WeepingStatus.NOT_APPLICABLE, bubbleCap.getWeepingStatus());
+    assertTrue(bubbleCap.isWeepingOk());
+  }
+
+  /**
+   * An open weeping check does not reject a valve tray that passes the other checks.
+   */
+  @Test
+  public void testValveTrayVerdictWithOpenWeepingCheck() {
+    TrayHydraulicsCalculator calc = createSinnottTray(1.0);
+    calc.setTrayType("valve");
+    calc.setTraySpacing(0.6);
+    calc.sizeColumnDiameter();
+    calc.setWeirLength(-1.0);
+    calc.calculate();
+    assertTrue(calc.getPercentFlood() >= 50.0 && calc.getPercentFlood() <= 85.0, "flood " + calc.getPercentFlood());
+    assertTrue(calc.isDesignOk());
+    assertFalse(calc.isWeepingOk());
+  }
+
+  /**
+   * Create the sieve tray of the Sinnott design example.
+   *
+   * @param load fraction of the design flows
+   * @return tray calculator that is ready to run
+   */
+  private static TrayHydraulicsCalculator createSinnottTray(double load) {
+    TrayHydraulicsCalculator calc = new TrayHydraulicsCalculator();
+    calc.setTrayType("sieve");
+    calc.setColumnDiameter(0.79);
+    calc.setTraySpacing(0.5);
+    calc.setWeirHeight(0.05);
+    calc.setWeirLength(0.6);
+    calc.setHoleDiameter(5.0);
+    calc.setHoleAreaFraction(0.10);
+    calc.setDowncommerAreaFraction(0.12);
+    calc.setVaporDensity(0.72);
+    calc.setLiquidDensity(954.0);
+    calc.setSurfaceTension(0.057);
+    calc.setVaporMassFlow(0.583 * load);
+    calc.setLiquidMassFlow(4.06 * load);
+    return calc;
   }
 }

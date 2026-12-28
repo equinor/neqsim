@@ -1,5 +1,6 @@
 ---
 name: technical-figure-reader
+last_verified: "2026-12-20"
 description: >
   Reads engineering figures using source metadata, OCR/vision candidates, and
   chapter context. Produces figure_dossier.json records for captions and
@@ -21,7 +22,7 @@ You turn figures into reviewed evidence records.
 Load first:
 
 - `neqsim-paperlab/skills/technical-figure-understanding/SKILL.md`
-- `neqsim-paperlab/skills/figure-discussion/SKILL.md`
+- `.github/skills/figure-discussion/SKILL.md`
 
 ## Workflow
 

@@ -187,9 +187,10 @@ public class StateVector implements Serializable {
     result.put("timestamp_ms", timestampMs);
 
     Map<String, Object> features = new LinkedHashMap<>();
-    for (String name : values.keySet()) {
+    for (Map.Entry<String, Double> entry : values.entrySet()) {
+      String name = entry.getKey();
       Map<String, Object> feature = new LinkedHashMap<>();
-      feature.put("value", values.get(name));
+      feature.put("value", entry.getValue());
       feature.put("normalized", getNormalized(name));
       feature.put("lower_bound", lowerBounds.get(name));
       feature.put("upper_bound", upperBounds.get(name));
@@ -206,11 +207,12 @@ public class StateVector implements Serializable {
     StringBuilder sb = new StringBuilder();
     sb.append("StateVector[");
     boolean first = true;
-    for (String name : values.keySet()) {
+    for (Map.Entry<String, Double> entry : values.entrySet()) {
+      String name = entry.getKey();
       if (!first) {
         sb.append(", ");
       }
-      sb.append(name).append("=").append(String.format("%.4f", values.get(name)));
+      sb.append(name).append("=").append(String.format("%.4f", entry.getValue()));
       sb.append(" ").append(units.get(name));
       first = false;
     }

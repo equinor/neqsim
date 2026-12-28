@@ -1,6 +1,6 @@
 ---
 title: "AmmoniaCompatibility — Ammonia Service Material Assessment"
-description: "API reference for AmmoniaCompatibility — material compatibility assessment for ammonia service per CGA G-2.1, ASME B31.3, and API 660. Covers SCC of carbon steel in anhydrous NH3, O2 inhibitor requirements, copper alloy restrictions, and temperature limits."
+description: "API reference for AmmoniaCompatibility — material compatibility assessment for ammonia service per CGA G-2.1, ASME B31.3, and API 660. Covers SCC of carbon steel in anhydrous NH3, water and oxygen limits, copper alloy restrictions, and temperature limits."
 ---
 
 # AmmoniaCompatibility
@@ -9,26 +9,32 @@ description: "API reference for AmmoniaCompatibility — material compatibility 
 
 **Standards:** CGA G-2 / G-2.1, ASME B31.3, IGC Code, 49 CFR 173.315, API 660
 
-Evaluates material suitability for anhydrous ammonia, aqueous ammonia, and ammonia-as-hydrogen-carrier service. Key concern is stress corrosion cracking (SCC) of carbon steel in anhydrous NH3 when the oxygen inhibitor level is insufficient.
+Evaluates material suitability for anhydrous ammonia, aqueous ammonia, and ammonia-as-hydrogen-carrier service. Key concern is stress corrosion cracking (SCC) of carbon steel in anhydrous NH3. Oxygen from air causes it, and a little water inhibits it.
 
 ## Key Failure Mechanisms
 
 | Mechanism | Material | Conditions |
 |-----------|----------|------------|
-| **NH3 SCC** | Carbon steel | Anhydrous NH3 without adequate O2 inhibitor (< 0.1 wt%) |
+| **NH3 SCC** | Carbon steel | Anhydrous NH3 with too little water (< 0.2 wt%) or with oxygen (> 2.5 ppm) |
 | **Dissolution/SCC** | Copper alloys | Any ammonia concentration — copper alloys are incompatible |
 | **Nitridation** | Carbon steel, low-alloy | Temperature > 300°C |
 | **Caustic embrittlement** | Carbon steel | Concentrated aqueous NH3 at high temperature |
 
-## O2 Inhibitor Requirement
+## Water and Oxygen Limits
 
-For carbon steel in anhydrous ammonia service, a small amount of dissolved oxygen (0.1–0.2 wt%) inhibits SCC. The class checks whether the applied inhibitor level meets the minimum requirement:
+For carbon steel in anhydrous ammonia, water is the inhibitor. Oxygen is not: it is the agent that causes the cracking.
 
-| Condition | Required O2 (wt%) |
-|-----------|--------------------|
-| Anhydrous NH3, carbon steel | ≥ 0.1 |
-| Anhydrous NH3, high stress (> 0.8 yield) | ≥ 0.2 |
-| Aqueous NH3 or stainless steel | Not required |
+| Condition | Limit in the class | Source |
+|-----------|--------------------|--------|
+| Water | at least 0.2 wt% (`setRequiredWaterWtPct`) | 49 CFR 173.315, for quenched and tempered steel. The IGC Code, 17.12, uses 0.1 wt% as one of its measures |
+| Dissolved oxygen | at most 2.5 ppm by weight | Advice in the IGC Code, 17.12 |
+
+- Purge air before filling. Do not add oxygen.
+- Water protects the steel in contact with the liquid. It may not protect the vapor space.
+- When water or oxygen is not given, `getMissingInputs()` names it. The materials review then gives a warning, not a pass.
+- Aqueous ammonia and stainless steel do not need these limits.
+
+This is screening. Use the governing code for the tank, vessel or pipe.
 
 ## Quick Start
 
@@ -43,7 +49,8 @@ nh3.setPressureBara(10.0);
 nh3.setNh3ConcentrationWtPct(99.5);
 nh3.setAnhydrous(true);
 nh3.setMaterialType("Carbon steel");
-nh3.setO2InhibitorWtPct(0.15);
+nh3.setWaterContentWtPct(0.2);
+nh3.setDissolvedO2Ppm(1.0);
 nh3.setStressRatio(0.7);
 nh3.setHardnessHRC(20.0);
 nh3.setPwhtApplied(true);
@@ -52,7 +59,7 @@ nh3.evaluate();
 System.out.println("Compatible: " + nh3.isCompatible());
 System.out.println("Risk Level: " + nh3.getRiskLevel());
 System.out.println("Mechanism: " + nh3.getPrimaryMechanism());
-System.out.println("O2 Adequate: " + nh3.isO2InhibitorAdequate());
+System.out.println("Water Adequate: " + nh3.isWaterInhibitorAdequate());
 System.out.println("Max Temp: " + nh3.getMaxAllowableTempC() + " °C");
 System.out.println("Recommended Material: " + nh3.getRecommendedMaterial());
 ```
@@ -70,7 +77,8 @@ nh3.setPressureBara(10.0)
 nh3.setNh3ConcentrationWtPct(99.5)
 nh3.setAnhydrous(True)
 nh3.setMaterialType("Carbon steel")
-nh3.setO2InhibitorWtPct(0.15)
+nh3.setWaterContentWtPct(0.2)
+nh3.setDissolvedO2Ppm(1.0)
 nh3.evaluate()
 
 print(f"Compatible: {nh3.isCompatible()}")
@@ -86,10 +94,11 @@ print(f"Mechanism: {nh3.getPrimaryMechanism()}")
 | `setPressureBara(double)` | double | 10.0 | Pressure (bara) |
 | `setNh3ConcentrationWtPct(double)` | double | 99.5 | NH3 concentration (wt%) |
 | `setAnhydrous(boolean)` | boolean | true | Anhydrous (true) or aqueous (false) |
-| `setWaterContentWtPct(double)` | double | 0.0 | Water content (wt%) |
-| `setO2InhibitorWtPct(double)` | double | 0.0 | Dissolved O2 inhibitor level (wt%) |
+| `setWaterContentWtPct(double)` | double | not given | Water content (wt%) |
+| `setDissolvedO2Ppm(double)` | double | not given | Dissolved oxygen (ppm by weight) |
+| `setRequiredWaterWtPct(double)` | double | 0.2 | Lowest accepted water content (wt%) |
 | `setMaterialType(String)` | String | "Carbon steel" | Material: "Carbon steel", "316L", "Copper alloy", etc. |
-| `setStressRatio(double)` | double | 0.8 | Applied stress / yield stress (0–1) |
+| `setStressRatio(double)` | double | 0.8 | Applied stress / yield stress (0–1). Not used in the rating |
 | `setPwhtApplied(boolean)` | boolean | false | Post-weld heat treatment applied |
 | `setHardnessHRC(double)` | double | 22.0 | Maximum hardness (HRC) |
 
@@ -100,8 +109,9 @@ print(f"Mechanism: {nh3.getPrimaryMechanism()}")
 | `isCompatible()` | boolean | Whether the material is compatible |
 | `getRiskLevel()` | String | "Low", "Medium", "High", "Very High" |
 | `getPrimaryMechanism()` | String | Dominant failure mechanism (e.g., "NH3 SCC", "Copper dissolution") |
-| `isO2InhibitorAdequate()` | boolean | Whether O2 inhibitor meets minimum |
-| `getRequiredO2InhibitorWtPct()` | double | Required O2 level for carbon steel (wt%) |
+| `isWaterInhibitorAdequate()` | boolean | Whether there is enough water |
+| `isOxygenAcceptable()` | boolean | Whether the dissolved oxygen is low enough |
+| `getMissingInputs()` | List&lt;String&gt; | Needed inputs that are not given |
 | `getMaxAllowableTempC()` | double | Maximum allowable temperature (°C) |
 | `getMaxAllowableHRC()` | double | Maximum allowable hardness (HRC) |
 | `getRecommendedMaterial()` | String | Recommended material for the conditions |

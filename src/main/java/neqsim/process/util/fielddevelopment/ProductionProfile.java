@@ -4,6 +4,7 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.stream.StreamInterface;
@@ -616,7 +617,7 @@ public class ProductionProfile implements Serializable {
         if (!point.isAboveEconomicLimit()) {
           phase = "BelowLimit";
         }
-        sb.append(String.format("%.4f,%.4f,%.4f,%s,%s,%.4f\n", point.getTime(), point.getRate(),
+        sb.append(String.format(Locale.ROOT, "%.4f,%.4f,%.4f,%s,%s,%.4f\n", point.getTime(), point.getRate(),
             point.getCumulativeProduction(), phase,
             point.getBottleneckEquipment() != null ? point.getBottleneckEquipment() : "",
             point.getFacilityUtilization()));

@@ -224,7 +224,10 @@ public class TransientSeparatorVUFlashTest {
     // pressure overshoots above the feed pressure and the following VU iterate has no physical solution, so it must
     // be rejected and rolled back. substeppedRunStaysPhysical covers the default (sub-stepped) behaviour.
     if (!expectRejection) {
-      // Reference: the same flowsheet integrated with plain 0.5 s explicit steps.
+      // Reference: the same flowsheet integrated with plain 0.1 s explicit steps. With 0.5 s steps the reference itself
+      // is about 0.03 bar off after the first 10 s.
+      final double referenceStep = 0.1;
+      final long referenceSteps = Math.round(TIME_STEP / referenceStep);
       ProcessSystem reference = oilProcess.copy();
       reference.setAutomaticTransientSubstepping(false);
       Separator referenceSeparator = (Separator) reference.getUnit("V-001");
@@ -233,8 +236,8 @@ public class TransientSeparatorVUFlashTest {
       // compare the first 50 s of the gas-cap phase.
       for (int i = 0; i < 5; i++) {
         oilProcess.runTransient();
-        for (int k = 0; k < (int) (TIME_STEP / 0.5); k++) {
-          reference.runTransient(0.5, UUID.randomUUID());
+        for (int k = 0; k < referenceSteps; k++) {
+          reference.runTransient(referenceStep, UUID.randomUUID());
         }
         double pressure = v001.getThermoSystem().getPressure("bara");
         assertEquals(referenceSeparator.getThermoSystem().getPressure("bara"), pressure, 0.02, "pressure at step " + i);

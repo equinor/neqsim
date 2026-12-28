@@ -247,6 +247,33 @@ the measuring line there. A vessel's process inlet or phase outlet is never rela
 generated tank or separator measurements remain visibly and machine-readably marked as unreviewed measurement-only
 proposals.
 
+### Three-phase interface level transmitters
+
+`OilLevelTransmitter` reads the total liquid height (the oil/gas interface) and
+`WaterLevelTransmitter` reads the water/oil interface from one authoritative
+`ThreePhaseSeparator`. Both values are metres from the vessel bottom; the oil-layer thickness is
+`oilLevel - waterLevel`.
+
+```java
+WaterLevelTransmitter waterInterface =
+    new WaterLevelTransmitter("LIT-101B", threePhaseSeparator);
+OilLevelTransmitter totalLiquid =
+    new OilLevelTransmitter("LIT-101A", threePhaseSeparator);
+
+waterInterface.setTransientSamplingEnabled(true);
+totalLiquid.setTransientSamplingEnabled(true);
+process.add(waterInterface);
+process.add(totalLiquid);
+```
+
+The opt-in physical scan applies the inherited fault, Gaussian noise, exact first-order filter and
+discrete scan delay once per unique physical-step UUID. Both instruments participate independently
+in the same process transaction while retaining their shared separator binding. Rollback/replay and
+Java restart restore the held metre values, UUIDs and signal state. Sampling is disabled by default;
+legacy direct reads stay raw. This contract uses the separator's lumped phase inventories and does
+not add bridle/chamber, displacer, impulse-line, nozzle-elevation, wet-leg, vendor or external-I/O
+dynamics.
+
 ### VolumeFlowTransmitter
 
 Monitors volumetric flow rate.
@@ -643,54 +670,77 @@ chemistry, alkalinity assumptions, sampling, or sensor accuracy.
 
 ### MultiPhaseMeter
 
-Simulates multi-phase flow meter measurements.
+Flashes a copy of the measured stream at the configured reference conditions and reports
+phase flow rates or a gas-to-oil volume ratio. Set both reference conditions before requesting
+a phase-specific measurement; the measurement names are case-sensitive.
 
 ```java
 import neqsim.process.measurementdevice.MultiPhaseMeter;
 
 MultiPhaseMeter mpm = new MultiPhaseMeter("MPFM-1", multiphaseStream);
+mpm.setTemperature(15.0, "C");
+mpm.setPressure(1.01325, "bara");
 
-double gasFlow = mpm.getGasFlowRate("Sm3/hr");
-double oilFlow = mpm.getOilFlowRate("m3/hr");
-double waterFlow = mpm.getWaterFlowRate("m3/hr");
-double waterCut = mpm.getWaterCut();
-double gor = mpm.getGOR("Sm3/Sm3");
+double gasFlow = mpm.getMeasuredValue("Gas Flow Rate", "Sm3/hr");
+double oilFlow = mpm.getMeasuredValue("Oil Flow Rate", "m3/hr");
+double waterFlow = mpm.getMeasuredValue("Water Flow Rate", "m3/hr");
+double liquidVolumeFlow = oilFlow + waterFlow;
+double waterCut =
+    liquidVolumeFlow > 0.0 ? waterFlow / liquidVolumeFlow : Double.NaN;
+double gor = mpm.getMeasuredValue("GOR", "");
 ```
+
+`GOR` is dimensionless; the second argument is retained by the generic measurement
+signature and is not used for that calculation. Water cut is derived from compatible oil and
+water volume-flow units because `MultiPhaseMeter` has no dedicated water-cut method.
 
 ## Compressor Monitoring
 
 ### CompressorMonitor
 
-Monitors compressor performance parameters.
+Exposes the compressor's distance to surge through the measurement-device interface. Read
+other calculated performance values from the compressor after the compressor has run.
 
 ```java
 import neqsim.process.measurementdevice.CompressorMonitor;
 
-CompressorMonitor cm = new CompressorMonitor(compressor);
+CompressorMonitor cm = new CompressorMonitor("CM-1", compressor);
 
-double polyEff = cm.getPolytropicEfficiency();
-double isenEff = cm.getIsentropicEfficiency();
-double head = cm.getPolytropicHead("kJ/kg");
-double power = cm.getPower("kW");
-double surgeMargin = cm.getSurgeMargin();
+double distanceToSurge = cm.getMeasuredValue("distance to surge");
+double polyEff = compressor.getPolytropicEfficiency();
+double head = compressor.getPolytropicHead("kJ/kg");
+double power = compressor.getPower("kW");
 ```
+
+`CompressorMonitor` currently returns distance to surge for every unit string; use the
+explicit `"distance to surge"` value so the intended measurement remains visible.
 
 ## Well Allocation
 
 ### WellAllocator
 
-Allocates production to individual wells based on test data.
+Allocates one monitored well stream between gas and oil export using component split factors
+derived from representative export streams. Use one allocator per well; this class does not
+store a table of well tests.
 
 ```java
 import neqsim.process.measurementdevice.WellAllocator;
 
-WellAllocator allocator = new WellAllocator("Allocation System");
-allocator.addWellTest("Well-A", oilRate, gasRate, waterRate);
-allocator.addWellTest("Well-B", oilRate2, gasRate2, waterRate2);
-allocator.allocateProduction(totalOil, totalGas, totalWater);
+WellAllocator allocator = new WellAllocator("Well-A allocation", wellStream);
+allocator.setExportGasStream(exportGasStream);
+allocator.setExportOilStream(exportOilStream);
 
-double wellAOil = allocator.getAllocatedOil("Well-A");
+double allocatedGas =
+    allocator.getMeasuredValue("gas export rate", "kg/hr");
+double allocatedOil =
+    allocator.getMeasuredValue("oil export rate", "kg/hr");
+double allocatedTotal =
+    allocator.getMeasuredValue("total export rate", "kg/hr");
 ```
+
+The monitored well and both export streams must expose the same component ordering. Each
+component's gas/oil export ratio supplies its split factor; this is an allocation calculation,
+not a separator or a multi-well reconciliation model.
 
 ## Python Usage
 
@@ -776,8 +826,8 @@ Base class for stream-based measurement devices.
 ## Physical-step sample and hold
 
 `PressureTransmitter`, `DifferentialPressureTransmitter`, `TemperatureTransmitter`, `CompositionAnalyzer`,
-`FlowRatioMeter`, `GasDetector`, `VolumeFlowTransmitter` and the total-vessel-level `LevelTransmitter` support an additive
-physical-step sampling mode
+`FlowRatioMeter`, `GasDetector`, `VolumeFlowTransmitter`, the unitless total-vessel-level `LevelTransmitter`, and the
+metre-valued `OilLevelTransmitter`/`WaterLevelTransmitter` pair support an additive physical-step sampling mode
 that is disabled by default. When explicitly enabled and registered with a `ProcessSystem`, each advances its fault,
 noise, first-order filter and discrete-delay state once per physical-step UUID using the actual timestep. Controllers,
 history and alarm evaluation reuse the same held sample. This removes read-count dependence from qualified transient
@@ -826,8 +876,11 @@ state. Transient transactions and Java serialization retain the held sample, phy
 process binding. Concrete subclasses and external online-signal operation fail the transaction preflight until they
 define a complete state or external-I/O contract.
 
-Level is the unitless total-liquid fraction returned by a `Separator` or `Tank`; it is not an oil/water interface
-measurement. Composition sampling reads the declared component at the configured overall, gas or liquid pickup point
+The general `LevelTransmitter` reports the unitless total-liquid fraction returned by a `Separator` or `Tank`; it is not
+an oil/water interface measurement. The three-phase pair instead reports the separator-owned water/oil and oil/gas
+interface heights in metres and shares the separator object across transaction and restart. Neither path infers nozzle
+elevation, bridle or displacer dynamics. Composition sampling reads the declared component at the configured overall,
+gas or liquid pickup point
 and fails before publishing a new sample when that component or phase is unavailable. The overall pickup uses component
 and total mole amounts. Phase-specific pickups use the first active phase of the requested state of matter on the
 equilibrated stream, including a liquid that occupies phase slot zero. It does not infer sample-probe

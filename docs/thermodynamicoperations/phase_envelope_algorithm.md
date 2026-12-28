@@ -247,8 +247,12 @@ current tangent, never coefficients from a different variable. Non-finite
 residuals, trivial multicomponent K=1 solutions and stalled specification
 steps cannot be accepted. Only converged states update the solution history. Corrected points may not
 jump more than three configured temperature or pressure steps from the previous
-accepted point. A pressure or point-limit exit throws and leaves extrema
-unavailable; the cutoff is not a computed cricondenbar.
+accepted point. A pressure or point-limit exit reports the limit and the active
+continuation branch, throws and leaves extrema unavailable; the cutoff is not a
+computed cricondenbar. The exception is a bubble line that rises towards low
+temperature after the critical point, with the pressure limit at least twice the
+highest dew point pressure. That line has no end, so the trace is returned with
+`isBubbleLineOpen()` true.
 
 After 15 failed backtrack attempts, an `IllegalStateException` signals failure to `PTPhaseEnvelopeMichelsen`, which then either terminates the current tracing pass or starts a second pass from the opposite end.
 
@@ -321,11 +325,13 @@ belongs to the far side of the critical point.
 
 ### 6.2 Critical point and branch closure
 
-The critical point is the value of every variable at $\ln K_{\mathrm{ref}} = 0$ on the Lagrange polynomial through
-the first point beyond the critical point and up to three points before it (only a monotone run of
-$\ln K_{\mathrm{ref}}$ is used). For 20 hydrocarbon, CO2 and nitrogen mixtures with SRK and PR the result agrees
-within 0.003 K and 0.003 bar with an independent solution of the Heidemann-Khalil criteria (singular Gibbs-energy
-Hessian and zero cubic form).
+The initial estimate is the value at $\ln K_{\mathrm{ref}} = 0$ on the Lagrange polynomial through the
+first point beyond the critical point and up to three points before it. The tracer uses a monotone run of
+$\ln K_{\mathrm{ref}}$. After a successful jump, the mean phase molar volume seeds a local fixed-volume
+Heidemann–Khalil refinement. The refinement accepts a stable root within one continuation step of the
+estimate and inside the pressure ceiling. The estimate is retained when the local bracket or derivative
+checks fail, or when the fluid model does not support specified-volume evaluation.
+`PTPhaseEnvelopeMichelsen.isCriticalPointRefined(index)` reports whether a recorded point passed the refinement.
 
 The critical point is stored as the last point of the branch that ends in it and as the first point of the branch
 that starts in it, so the dew and bubble curves share it and there is no gap between them. Its incipient-phase
@@ -357,8 +363,14 @@ $$
 $$
 
 This legacy check is available via `isEnvelopeClosed()`. It also returns false
-after a pressure or point-limit exit. The point-count heuristic alone does not
-prove that independently restarted segments meet or that the full boundary is
+after a pressure or point-limit exit. For wet or inhibitor-containing gases, the
+traced dew branch can reach the pressure ceiling without closing. The MCP
+`getPhaseEnvelope` error retains finite diagnostic samples and branch counts
+under `data.envelope`, with `traceComplete: false`, a failed quality gate and no
+global extrema. It does not certify separate hydrocarbon and polar-component
+dew boundaries. Use fixed-pressure dew-point calculations as a bounded
+alternative and verify the incipient phase and thermodynamic model. The
+point-count heuristic alone does not prove that independently restarted segments meet or that the full boundary is
 stable. Inspect the structured segments before treating a partial trace as a
 complete dew-bubble-critical loop.
 
@@ -476,9 +488,21 @@ implementation described in this guide.
 
 ## 11. Direct Cricondenbar and Cricondentherm Refinement
 
+Automatic initialization uses the difference between the Wilson dew temperature at the
+composition-weighted critical pressure and the weighted critical temperature. Empirical
+T,P predictors use this spread to initialize the local correctors. The dominant mole fraction
+sets the pressure branch search order. A second pressure seed for spreads below 50 K helps
+narrow envelopes. Temperature starts on the dew branch. Failed searches or inconsistent
+ordering trigger a single trace for both points. The calculation does not prove global
+maximality across disconnected branches.
+
 The maximum sampled by the tracer provides local starting coordinates and a tie line for the
 two-phase equilibrium. `calcCricoP` and `calcCricoT` refine that estimate using the same
 fugacity and phase-summation equations as the tracer.
+
+The two-argument overloads accept a local T,P estimate and a bulk-phase choice. They initialize
+the incipient composition using normalized Wilson ratios, then perform four fixed-T,P fugacity
+updates before the tangent solve. They skip continuation and cannot establish global maximality.
 
 Let $u=(\ln K_1,\ldots,\ln K_n,\ln T,\ln P)$ and let $F(u)=0$ denote the $n+1$
 equilibrium equations. Fix a log coordinate $s$ and add the row $u_j=s$. The corrector solves

@@ -3,6 +3,10 @@ package neqsim.thermodynamicoperations.flashops.saturationops;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.component.ComponentInterface;
+import neqsim.thermo.phase.CubicPureSaturation;
+import neqsim.thermo.phase.PhaseEos;
+import neqsim.thermo.phase.PhasePrEos;
+import neqsim.thermo.phase.PhaseSrkEos;
 import neqsim.thermo.system.SystemInterface;
 
 /**
@@ -49,22 +53,15 @@ public class BubblePointPressureFlash extends ConstantDutyPressureFlash {
           throw new IllegalStateException("System is supercritical");
         }
       }
-      double pGuess = comp.getAntoineVaporPressure(system.getTemperature());
-      if (Double.isNaN(pGuess) || pGuess <= 0 || pGuess < comp.getTriplePointPressure() || pGuess > comp.getPC()) {
-        double tTrip = comp.getTriplePointTemperature();
-        double tCrit = comp.getTC();
-        double pTrip = comp.getTriplePointPressure();
-        double pCrit = comp.getPC();
-        double frac = (system.getTemperature() - tTrip) / (tCrit - tTrip);
-        pGuess = pTrip + frac * (pCrit - pTrip);
+      Class<?> phaseClass = system.getPhase(0).getClass();
+      if (phaseClass != PhaseSrkEos.class && phaseClass != PhasePrEos.class) {
+        solvePureComponent();
+        return;
       }
-      if (system.getPhase(0).getClass() == neqsim.thermo.phase.PhaseSrkEos.class
-          || system.getPhase(0).getClass() == neqsim.thermo.phase.PhasePrEos.class) {
-        system.init(0);
-        system.init(1);
-        pGuess = neqsim.thermo.phase.CubicPureSaturation.pressure((neqsim.thermo.phase.PhaseEos) system.getPhase(0));
-      }
-      system.setPressure(pGuess);
+      // The ordinary cubic equations have an exact solution for the two roots.
+      system.init(0);
+      system.init(1);
+      system.setPressure(CubicPureSaturation.pressure((PhaseEos) system.getPhase(0)));
     }
 
     int iterations = 0;
@@ -258,6 +255,29 @@ public class BubblePointPressureFlash extends ConstantDutyPressureFlash {
           run(false);
         }
       }
+    }
+  }
+
+  /**
+   * Finds the saturation pressure of a pure component with a general equation of state.
+   *
+   * <p>
+   * The substitution used for mixtures cannot be used here: where the model has only one density root, both phases are
+   * equal, K is one and any starting pressure looks converged.
+   * </p>
+   */
+  private void solvePureComponent() {
+    system.init(0);
+    system.setNumberOfPhases(2);
+    system.setBeta(1, 1.0 - 1e-10);
+    system.setBeta(0, 1e-10);
+    for (int phase = 0; phase < 2; phase++) {
+      system.getPhase(phase).getComponent(0).setx(1.0);
+      system.getPhase(phase).getComponent(0).setK(1.0);
+    }
+    if (!new PureSaturationPressureSolver(system).solve()) {
+      logger.info("no pressure with separate vapor and liquid roots at {} K", system.getTemperature());
+      setSuperCritical(true);
     }
   }
 

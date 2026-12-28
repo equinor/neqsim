@@ -184,7 +184,8 @@ class RecycleAcceptedStateReuseTest {
     assertEquals(2L, calls(fixture.process, "mixer") - mixerCalls);
     assertEquals(2L, calls(fixture.process, "separator") - separatorCalls);
     assertEquals(2L, calls(fixture.process, "splitter") - splitterCalls);
-    assertEquals(1L, calls(fixture.process, "recycle") - recycleCalls);
+    // The recycle collapses in the first pass, and the confirming pass must check that it stays empty.
+    assertEquals(2L, calls(fixture.process, "recycle") - recycleCalls);
     assertEquals(2, fixture.recycle.getIterations());
     assertEquals(50000.0, fixture.product.getFlowRate("kg/hr"), 1.0e-6);
     assertEquals(0.0, fixture.splitter.getSplitStream(1).getFlowRate("kg/hr"), 1.0e-6);

@@ -29,6 +29,43 @@ classes are orchestration services rather than equipment units. They coordinate 
 equipment above across shared buses, mechanical shafts, repeated process-energy iterations, or
 time horizons.
 
+## Electric motor driving compressors
+
+Connect compressors directly to an `ElectricMotor` when a full energy network is not needed. The motor follows
+their shaft power and reports electrical input, losses, `isOverloaded()` and capacity utilization.
+
+```java
+ElectricMotor motor = new ElectricMotor("export motor");
+ElectricMotorDriver drive = new ElectricMotorDriver(12000.0, 1500.0, 0.96); // kW, rpm, efficiency
+drive.setHasVFD(true);
+motor.setPerformanceModel(drive);
+motor.addPowerConsumer(compressor, 6.5);   // compressor speed / motor speed
+motor.setTransmissionEfficiency(0.98);     // gear and coupling
+process.add(motor);                        // after the compressors
+process.run();
+```
+
+For a dynamic run, configure the shaft and switch off steady calculation. The compressors need a rotational
+inertia, a performance chart and `setSolveSpeed(false)`.
+
+```java
+motor.configureShaft(1450.0, 300.0, 50.0, 2.0); // set point rpm, inertia kg m2, rpm/s, response s
+motor.setCalculateSteadyState(false);
+process.runTransient(0.1);
+motor.setSpeedSetPoint(1350.0);
+motor.setTripped(true);                     // power loss: the train coasts down
+```
+
+- The accelerating torque is motor torque minus load torque. Compressor inertia is referred to the motor shaft with
+  the square of the gear ratio.
+- Motor torque is limited by the performance model (constant torque below base speed, constant power above) and by
+  the electrical supply when one is connected.
+- A controller set with `motor.setController(controller)` changes the speed set point.
+- The motor trips when the speed falls below its operating range. Reset with `setTripped(false)` and a new steady run.
+
+The model has no electrical transients, regenerative braking, torsional vibration or start from standstill. Use a time
+step well below the shaft time constant, and check that compressor points stay inside the chart during a coast-down.
+
 ## Common contract
 
 Energy equipment uses W internally. Unit-aware public APIs accept the units documented by the

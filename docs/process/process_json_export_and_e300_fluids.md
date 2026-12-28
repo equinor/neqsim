@@ -45,9 +45,36 @@ The exporter uses the self-contained mode. It writes an E300-equivalent property
 fluid in the process JSON. It does not need the original E300 file path once the fluid has been
 loaded into NeqSim.
 
-The current process JSON export includes non-zero scalar EoS binary interaction parameters as
-`binaryInteractionParameters` entries with `comp1`, `comp2`, and `kij`. It does not yet serialize
-temperature-dependent BIP terms such as `kijT1` or asymmetric `ij`/`ji` mixing-rule matrices.
+Process JSON keeps ordinary binary interaction parameters compact. A symmetric, temperature-
+independent pair still needs only `comp1`, `comp2`, and `kij`. Optional fields extend that same
+entry without changing legacy cases:
+
+| Field | Meaning |
+|-------|---------|
+| `kij` | Shared value, or the `comp1`-rich limit when a directional field is present |
+| `kijT1` | Shared temperature coefficient, or the `comp1`-rich coefficient when `kjiT1` is present |
+| `kji` | Optional `comp2`-rich limit; omission means the same value as `kij` |
+| `kjiT1` | Optional `comp2`-rich temperature coefficient; omission means the same value as `kijT1` |
+
+For example, a four-parameter composition-dependent pair is portable as:
+
+```json
+{
+  "comp1": "water",
+  "comp2": "methane",
+  "kij": -0.80,
+  "kji": -0.70,
+  "kijT1": 0.0026,
+  "kjiT1": 0.0021
+}
+```
+
+The coefficient law and units come from the serialized mixing rule; JSON stores the native NeqSim
+parameters without transforming them. Directional fields require `CLASSIC_TX_CPA`, and shared
+temperature coefficients require a temperature-dependent classic rule. Import rejects non-finite
+coefficients and incompatible rule/field combinations instead of silently symmetrizing or ignoring
+them. The exporter omits zero shared coefficients, but retains an explicit zero directional value
+when it differs from the opposite limit.
 
 ## Recommended Export Workflow
 

@@ -6,11 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.apache.commons.lang3.SerializationUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.valve.ThrottlingValve;
+import neqsim.thermo.system.SystemInterface;
 
 public class MultiStreamHeatExchanger2Test {
   /** Logger object for class. */
@@ -70,6 +72,19 @@ public class MultiStreamHeatExchanger2Test {
 
     double firstHotOutletTemp = heatEx.getOutStream(0).getTemperature("C");
     assertEquals(0.0, heatEx.energyDiff(), 1e-3);
+    SystemInterface capturedHotInlet = heatEx.getInletFluidForCalculation(0);
+    assertEquals(hotStream.getTemperature("C"), capturedHotInlet.getTemperature("C"), 1e-9);
+    assertEquals(hotStream.getPressure("bara"), capturedHotInlet.getPressure("bara"), 1e-9);
+    assertEquals(hotStream.getFluid().getEnthalpy("kJ/kg"), capturedHotInlet.getEnthalpy("kJ/kg"), 1e-6);
+
+    // Neither residual evaluations nor mutations of a returned clone may alter the inlet snapshot.
+    capturedHotInlet.setTemperature(0.0, "C");
+    assertEquals(0.0, heatEx.energyDiff(), 1e-3);
+    assertEquals(hotStream.getTemperature("C"), heatEx.getInletFluidForCalculation(0).getTemperature("C"), 1e-9);
+
+    MultiStreamHeatExchanger2 restored = SerializationUtils.clone(heatEx);
+    assertEquals(0.0, restored.energyDiff(), 1e-3);
+    assertEquals(hotStream.getTemperature("C"), restored.getInletFluidForCalculation(0).getTemperature("C"), 1e-9);
 
     coldStream.setFlowRate(12000.0, "kg/hr");
     coldStream.run();

@@ -13,12 +13,14 @@ import org.apache.logging.log4j.Logger;
 import neqsim.api.ioc.CalculationResult;
 import neqsim.thermo.component.ComponentHydrate;
 import neqsim.thermo.component.ComponentInterface;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemProperties;
 import neqsim.thermo.system.SystemSAFTVRMie;
 import neqsim.thermo.system.SystemSoreideWhitson;
 import neqsim.thermo.system.SystemWaterIF97;
+import neqsim.thermodynamicoperations.flashops.CorrectedVolumeTVflash;
 import neqsim.thermodynamicoperations.flashops.WaterIF97Flash;
 import neqsim.thermodynamicoperations.flashops.CalcIonicComposition;
 import neqsim.thermodynamicoperations.flashops.CriticalPointFlash;
@@ -259,6 +261,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * @param flashFactory constructs the selected operation after low-flow normalization
    */
   private void runTPflash(Supplier<TPflash> flashFactory) {
+    warnFluidOnlyBelowTriplePoint(system.doSolidPhaseCheck());
     double flowRate = system.getTotalNumberOfMoles();
     boolean normalizeFlow = flowRate < 1e-5 && !neqsim.thermo.system.ReactiveMegFlash.appliesTo(system)
         && !neqsim.thermo.system.ReactiveElectrolyteCPAMMFlash.appliesTo(system);
@@ -335,8 +338,32 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * @param checkForSolids Set true to do solid phase check and calculations
    */
   public void TPflash(boolean checkForSolids) {
+    warnFluidOnlyBelowTriplePoint(checkForSolids);
     operation = new neqsim.thermodynamicoperations.flashops.TPflash(system, checkForSolids);
     getOperation().run();
+  }
+
+  /**
+   * Warns when the requested fluid-only equilibrium omits a possible pure solid at or above its triple pressure.
+   *
+   * @param checkForSolids whether the caller requested solid equilibrium
+   */
+  private void warnFluidOnlyBelowTriplePoint(boolean checkForSolids) {
+    if (checkForSolids || system.getNumberOfComponents() != 1 || !logger.isWarnEnabled()) {
+      return;
+    }
+    ComponentInterface component = system.getPhase(0).getComponent(0);
+    double triplePressure = component.getTriplePointPressure();
+    double tripleTemperature = component.getTriplePointTemperature();
+    if (triplePressure > 0.0 && Double.isFinite(triplePressure) && tripleTemperature > 0.0
+        && Double.isFinite(tripleTemperature) && system.getPressure() >= triplePressure
+        && system.getTemperature() < tripleTemperature) {
+      logger.warn(
+          "Fluid-only TP flash for {} at {} K and {} bara is below the stored triple-point temperature "
+              + "({} K at {} bara). Solid equilibrium was not checked. Use TPSolidflash() to evaluate solid formation.",
+          component.getComponentName(), system.getTemperature(), system.getPressure(), tripleTemperature,
+          triplePressure);
+    }
   }
 
   /**
@@ -570,8 +597,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     } else if (isPureComponentWithinEnthalpyRange(Hspec)) {
       operation = new PHflashSingleComp(system, Hspec, type);
     } else {
-      operation = new PHflash(system, Hspec, type);
-      runPHWithSaturationRecovery(Hspec, type);
+      runPHWithSaturationRecovery(Hspec, type, 0.0);
       return;
     }
     getOperation().run();
@@ -595,8 +621,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
       PHflash(Hspec, type);
       return;
     }
-    operation = new PHflash(system, Hspec, type, singleResidualTolerance);
-    runPHWithSaturationRecovery(Hspec, type);
+    runPHWithSaturationRecovery(Hspec, type, singleResidualTolerance);
   }
 
   /**
@@ -606,10 +631,19 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    *
    * @param Hspec specified total enthalpy in J
    * @param type PH solver selection
+   * @param tolerance single-residual tolerance, zero for the standard solver
    */
-  private void runPHWithSaturationRecovery(double Hspec, int type) {
+  private void runPHWithSaturationRecovery(double Hspec, int type, double tolerance) {
     try {
-      getOperation().run();
+      // PH uses an internal TP solver, so the final aqueous water mass can differ from the initial basis.
+      for (int iteration = 0; iteration < 10; iteration++) {
+        operation = new PHflash(system, Hspec, type, tolerance);
+        getOperation().run();
+        if (!isExactSoreideWhitsonSystem() || !((SystemSoreideWhitson) system).calcSalinity()) {
+          return;
+        }
+      }
+      throw new IllegalStateException("Soreide-Whitson PH flash salinity did not converge in 10 iterations");
     } catch (PHflash.ConvergenceException failure) {
       if (type != 0 || !isPureComponentWithinEnthalpyRange(Hspec)) {
         throw failure;
@@ -670,30 +704,101 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
+   * Converts an enthalpy or internal energy target to the total for the whole system, which is what the solvers use.
+   *
+   * @param value target in the given unit
+   * @param unit J, J/mol, J/kg or kJ/kg. J/K is read as J, because VHflash and VUflash have always accepted it.
+   * @return total energy in J
+   * @throws IllegalArgumentException if the unit is not supported
+   * @throws IllegalStateException if the target is per mole or per kg and the system is empty
+   */
+  private double totalEnergy(double value, String unit) {
+    switch (unit) {
+    case "J":
+    case "J/K":
+      return value;
+    case "J/mol":
+      return value * requireAmount(system.getTotalNumberOfMoles(), "mol", unit);
+    case "J/kg":
+      return value * requireAmount(systemMass(), "kg", unit);
+    case "kJ/kg":
+      return value * 1000.0 * requireAmount(systemMass(), "kg", unit);
+    default:
+      throw new IllegalArgumentException("Unsupported energy unit '" + unit + "': use J, J/mol, J/kg or kJ/kg");
+    }
+  }
+
+  /**
+   * Converts an entropy target to the total for the whole system, which is what the solvers use.
+   *
+   * @param value target in the given unit
+   * @param unit J/K, J/molK, J/kgK or kJ/kgK
+   * @return total entropy in J/K
+   * @throws IllegalArgumentException if the unit is not supported
+   * @throws IllegalStateException if the target is per mole or per kg and the system is empty
+   */
+  private double totalEntropy(double value, String unit) {
+    switch (unit) {
+    case "J/K":
+      return value;
+    case "J/molK":
+      return value * requireAmount(system.getTotalNumberOfMoles(), "mol", unit);
+    case "J/kgK":
+      return value * requireAmount(systemMass(), "kg", unit);
+    case "kJ/kgK":
+      return value * 1000.0 * requireAmount(systemMass(), "kg", unit);
+    default:
+      throw new IllegalArgumentException("Unsupported entropy unit '" + unit + "': use J/K, J/molK, J/kgK or kJ/kgK");
+    }
+  }
+
+  /**
+   * Calculates the mass from the component amounts.
+   *
+   * <p>
+   * {@link SystemInterface#getMolarMass()} can not be used here. It reads the mole fractions, which are zero until the
+   * first {@code init(0)} of a new fluid and out of date after a component is added. The component amounts are always
+   * up to date, and reading them does not change the state that a flash starts from.
+   * </p>
+   *
+   * @return mass of the whole system in kg
+   */
+  private double systemMass() {
+    PhaseInterface feed = system.getPhase(0);
+    double mass = 0.0;
+    for (int i = 0; i < feed.getNumberOfComponents(); i++) {
+      mass += feed.getComponent(i).getNumberOfmoles() * feed.getComponent(i).getMolarMass();
+    }
+    return mass;
+  }
+
+  /**
+   * Refuses a target per mole or per kg for an empty system. The total would be zero whatever the target is.
+   *
+   * @param amount amount of the system
+   * @param amountUnit unit of the amount
+   * @param targetUnit unit of the flash target
+   * @return the amount, when it is above zero
+   * @throws IllegalStateException if the amount is not finite and above zero
+   */
+  private static double requireAmount(double amount, String amountUnit, String targetUnit) {
+    if (!(amount > 0.0) || Double.isInfinite(amount)) {
+      throw new IllegalStateException("A flash target in " + targetUnit
+          + " needs a fluid that is not empty, but the amount is " + amount + " " + amountUnit);
+    }
+    return amount;
+  }
+
+  /**
    * Method to perform a PH flash calculation.
    *
    * @param Hspec is the enthalpy in the specified unit
    * @param enthalpyUnit Supported units are J, J/mol, J/kg and kJ/kg
+   * @throws IllegalArgumentException if the unit is not supported
+   * @throws IllegalStateException if the target is per mole or per kg and the fluid is empty
    */
   public void PHflash(double Hspec, String enthalpyUnit) {
-    double conversionFactor = 1.0;
-    switch (enthalpyUnit) {
-    case "J":
-      conversionFactor = 1.0;
-      break;
-    case "J/mol":
-      conversionFactor = 1.0 / system.getTotalNumberOfMoles();
-      break;
-    case "J/kg":
-      conversionFactor = 1.0 / system.getTotalNumberOfMoles() / system.getMolarMass();
-      break;
-    case "kJ/kg":
-      conversionFactor = 1.0 / system.getTotalNumberOfMoles() / system.getMolarMass() / 1000.0;
-      break;
-    default:
-      break;
-    }
-    PHflash(Hspec / conversionFactor);
+    PHflash(totalEnergy(Hspec, enthalpyUnit));
   }
 
   /**
@@ -746,12 +851,14 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * PUflash.
+   * Solves for temperature at the given pressure and internal energy.
    *
-   * @param Pspec a double
-   * @param Uspec a double
-   * @param unitPressure a {@link java.lang.String} object
-   * @param unitEnergy a {@link java.lang.String} object
+   * @param Pspec specified pressure
+   * @param Uspec specified internal energy
+   * @param unitPressure pressure unit
+   * @param unitEnergy Supported units are J, J/mol, J/kg and kJ/kg
+   * @throws IllegalArgumentException if the unit is not supported
+   * @throws IllegalStateException if the target is per mole or per kg and the fluid is empty
    */
   public void PUflash(double Pspec, double Uspec, String unitPressure, String unitEnergy) {
     system.setPressure(Pspec, unitPressure);
@@ -759,30 +866,15 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * PUflash.
+   * Solves for temperature at the current pressure and the given internal energy.
    *
-   * @param Uspec a double
-   * @param unitEnergy a {@link java.lang.String} object
+   * @param Uspec specified internal energy
+   * @param unitEnergy Supported units are J, J/mol, J/kg and kJ/kg
+   * @throws IllegalArgumentException if the unit is not supported
+   * @throws IllegalStateException if the target is per mole or per kg and the fluid is empty
    */
   public void PUflash(double Uspec, String unitEnergy) {
-    double conversionFactorEntr = 1.0;
-    switch (unitEnergy) {
-    case "J":
-      conversionFactorEntr = 1.0;
-      break;
-    case "J/mol":
-      conversionFactorEntr = 1.0 / system.getTotalNumberOfMoles();
-      break;
-    case "J/kg":
-      conversionFactorEntr = 1.0 / system.getTotalNumberOfMoles() / system.getMolarMass();
-      break;
-    case "kJ/kg":
-      conversionFactorEntr = 1.0 / system.getTotalNumberOfMoles() / system.getMolarMass() / 1000.0;
-      break;
-    default:
-      break;
-    }
-    PUflash(Uspec / conversionFactorEntr);
+    PUflash(totalEnergy(Uspec, unitEnergy));
   }
 
   /**
@@ -877,27 +969,12 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    *
    * @param Sspec is the entropy in the specified unit
    * @param unit Supported units are J/K, J/molK, J/kgK and kJ/kgK
-   * @throws IllegalArgumentException if the converted target or initial state is invalid
-   * @throws IllegalStateException if the convergence postconditions of {@link #PSflash(double)} are not met
+   * @throws IllegalArgumentException if the unit is not supported, or the converted target or initial state is invalid
+   * @throws IllegalStateException if the target is per mole or per kg and the fluid is empty, or if the convergence
+   * postconditions of {@link #PSflash(double)} are not met
    */
   public void PSflash(double Sspec, String unit) {
-    double conversionFactor = 1.0;
-    switch (unit) {
-    case "J/K":
-      break;
-    case "J/molK":
-      conversionFactor = 1.0 / system.getTotalNumberOfMoles();
-      break;
-    case "J/kgK":
-      conversionFactor = 1.0 / system.getTotalNumberOfMoles() / system.getMolarMass();
-      break;
-    case "kJ/kgK":
-      conversionFactor = 1.0 / system.getTotalNumberOfMoles() / system.getMolarMass() / 1000.0;
-      break;
-    default:
-      break;
-    }
-    PSflash(Sspec / conversionFactor);
+    PSflash(totalEntropy(Sspec, unit));
   }
 
   /**
@@ -915,26 +992,11 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    *
    * @param Sspec is the entropy in the specified unit
    * @param unit Supported units are J/K, J/molK, J/kgK and kJ/kgK
+   * @throws IllegalArgumentException if the unit is not supported
+   * @throws IllegalStateException if the target is per mole or per kg and the fluid is empty
    */
   public void TSflash(double Sspec, String unit) {
-    double conversionFactor = 1.0;
-    switch (unit) {
-    case "J/K":
-      conversionFactor = 1.0;
-      break;
-    case "J/molK":
-      conversionFactor = 1.0 / system.getTotalNumberOfMoles();
-      break;
-    case "J/kgK":
-      conversionFactor = 1.0 / system.getTotalNumberOfMoles() / system.getMolarMass();
-      break;
-    case "kJ/kgK":
-      conversionFactor = 1.0 / system.getTotalNumberOfMoles() / system.getMolarMass() / 1000.0;
-      break;
-    default:
-      break;
-    }
-    TSflash(Sspec / conversionFactor);
+    TSflash(totalEntropy(Sspec, unit));
   }
 
   /**
@@ -985,16 +1047,17 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * VSflash.
+   * Solves for temperature and pressure at the given volume and entropy.
    *
-   * @param volume a double
-   * @param entropy a double
-   * @param unitVol a {@link java.lang.String} object
-   * @param unitEntropy a {@link java.lang.String} object
+   * @param volume specified total volume
+   * @param entropy specified entropy
+   * @param unitVol m3, any other text means NeqSim internal volume units (1e-5 m3)
+   * @param unitEntropy Supported units are J/K, J/molK, J/kgK and kJ/kgK
+   * @throws IllegalArgumentException if the unit is not supported
+   * @throws IllegalStateException if the target is per mole or per kg and the fluid is empty
    */
   public void VSflash(double volume, double entropy, String unitVol, String unitEntropy) {
     double conversionFactorV = 1.0;
-    double conversionFactorEntr = 1.0;
 
     switch (unitVol) {
     case "m3":
@@ -1003,31 +1066,16 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     default:
       break;
     }
-
-    switch (unitEntropy) {
-    case "J/K":
-      conversionFactorEntr = 1.0;
-      break;
-    case "J/molK":
-      conversionFactorEntr = 1.0 / system.getTotalNumberOfMoles();
-      break;
-    case "J/kgK":
-      conversionFactorEntr = 1.0 / system.getTotalNumberOfMoles() / system.getMolarMass();
-      break;
-    case "kJ/kgK":
-      conversionFactorEntr = 1.0 / system.getTotalNumberOfMoles() / system.getMolarMass() / 1000.0;
-      break;
-    default:
-      break;
-    }
-    VSflash(volume * conversionFactorV, entropy / conversionFactorEntr);
+    VSflash(volume * conversionFactorV, totalEntropy(entropy, unitEntropy));
   }
 
   /**
-   * VSflash.
+   * Solves for temperature and pressure at the given volume and entropy.
    *
-   * @param volume a double
-   * @param entropy a double
+   * @param volume total volume in NeqSim internal volume units (1e-5 m3)
+   * @param entropy total entropy in J/K
+   * @throws IllegalArgumentException if the volume is not positive or a specification is not finite
+   * @throws IllegalStateException if no equilibrium state with this volume and entropy is found
    */
   public void VSflash(double volume, double entropy) {
     operation = new neqsim.thermodynamicoperations.flashops.VSflash(system, volume, entropy);
@@ -1035,27 +1083,82 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * TVflash.
+   * Solves for pressure at fixed temperature and volume.
    *
-   * @param Vspec a double
-   * @param unit a {@link java.lang.String} object
+   * <p>
+   * The volume is the one of the equation of state, {@link SystemInterface#getVolume()}, without volume correction. Use
+   * {@link #TVflashCorrectedVolume(double, String)} for a measured volume or a volume calculated from a density.
+   * </p>
+   *
+   * @param Vspec positive volume without volume correction
+   * @param unit total volume in m3, L or cm3, or molar volume in m3/mol
+   * @throws IllegalArgumentException for an invalid volume or unsupported unit
+   * @throws IllegalStateException if no state with the volume is found. A state with another volume is never returned.
    */
   public void TVflash(double Vspec, String unit) {
-    double conversionFactor = 1.0;
+    TVflash(flashVolume(Vspec, unit));
+  }
+
+  /**
+   * Solves for pressure at fixed temperature and real volume.
+   *
+   * <p>
+   * The volume includes the volume correction, so it belongs to the density from {@code getDensity("kg/m3")}. A volume
+   * calculated from the density after a TP flash gives the pressure of that flash back. For a gas the difference from
+   * {@link #TVflash(double, String)} is small, but for a liquid it can be more than 100 bar.
+   * </p>
+   *
+   * @param volume positive volume with volume correction
+   * @param unit total volume in m3, L or cm3, or molar volume in m3/mol
+   * @throws IllegalArgumentException for an invalid volume or unsupported unit
+   * @throws IllegalStateException if no state with the volume is found
+   */
+  public void TVflashCorrectedVolume(double volume, String unit) {
+    operation = new CorrectedVolumeTVflash(system, flashVolume(volume, unit));
+    getOperation().run();
+  }
+
+  /**
+   * Converts the target to the total volume returned by {@link SystemInterface#getVolume()}.
+   *
+   * @param value volume specification
+   * @param unit volume unit
+   * @return total volume in internal units
+   * @throws IllegalArgumentException for an invalid volume or unsupported unit
+   */
+  private double flashVolume(double value, String unit) {
+    if (unit == null) {
+      throw new IllegalArgumentException("Volume unit is required");
+    }
+    double volume;
     switch (unit) {
     case "m3":
-      conversionFactor = 1.0e5;
+      volume = value * 1.0e5;
+      break;
+    case "m3/mol":
+      volume = value * system.getTotalNumberOfMoles() * 1.0e5;
+      break;
+    case "L":
+      volume = value * 100.0;
+      break;
+    case "cm3":
+      volume = value * 0.1;
       break;
     default:
-      break;
+      throw new IllegalArgumentException("Unsupported volume unit '" + unit + "': use m3, m3/mol, L or cm3");
     }
-    TVflash(Vspec * conversionFactor);
+    if (!Double.isFinite(volume) || volume <= 0.0) {
+      throw new IllegalArgumentException("Flash volume must be finite and positive");
+    }
+    return volume;
   }
 
   /**
    * TVflash.
    *
-   * @param Vspec a double
+   * @param Vspec total volume without volume correction in internal units (100000 per cubic metre)
+   * @throws IllegalArgumentException if the volume is not finite and positive
+   * @throws IllegalStateException if no state with the volume is found
    */
   public void TVflash(double Vspec) {
     operation = new TVflash(system, Vspec);
@@ -1082,26 +1185,11 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    *
    * @param Hspec specified enthalpy
    * @param unit Supported units are J, J/mol, J/kg, kJ/kg
+   * @throws IllegalArgumentException if the unit is not supported
+   * @throws IllegalStateException if the target is per mole or per kg and the fluid is empty
    */
   public void THflash(double Hspec, String unit) {
-    double conversionFactor = 1.0;
-    switch (unit) {
-    case "J":
-      conversionFactor = 1.0;
-      break;
-    case "J/mol":
-      conversionFactor = 1.0 / system.getTotalNumberOfMoles();
-      break;
-    case "J/kg":
-      conversionFactor = 1.0 / system.getTotalNumberOfMoles() / system.getMolarMass();
-      break;
-    case "kJ/kg":
-      conversionFactor = 1.0 / system.getTotalNumberOfMoles() / system.getMolarMass() / 1000.0;
-      break;
-    default:
-      break;
-    }
-    THflash(Hspec / conversionFactor);
+    THflash(totalEnergy(Hspec, unit));
   }
 
   /**
@@ -1124,26 +1212,11 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    *
    * @param Uspec specified internal energy
    * @param unit Supported units are J, J/mol, J/kg, kJ/kg
+   * @throws IllegalArgumentException if the unit is not supported
+   * @throws IllegalStateException if the target is per mole or per kg and the fluid is empty
    */
   public void TUflash(double Uspec, String unit) {
-    double conversionFactor = 1.0;
-    switch (unit) {
-    case "J":
-      conversionFactor = 1.0;
-      break;
-    case "J/mol":
-      conversionFactor = 1.0 / system.getTotalNumberOfMoles();
-      break;
-    case "J/kg":
-      conversionFactor = 1.0 / system.getTotalNumberOfMoles() / system.getMolarMass();
-      break;
-    case "kJ/kg":
-      conversionFactor = 1.0 / system.getTotalNumberOfMoles() / system.getMolarMass() / 1000.0;
-      break;
-    default:
-      break;
-    }
-    TUflash(Uspec / conversionFactor);
+    TUflash(totalEnergy(Uspec, unit));
   }
 
   /**
@@ -1154,7 +1227,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * (∂V/∂T)_P.
    * </p>
    *
-   * @param Vspec specified volume in m³
+   * @param Vspec total volume in internal units (100000 per cubic metre)
    */
   public void PVflash(double Vspec) {
     operation = new PVflash(system, Vspec);
@@ -1165,18 +1238,11 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * Performs a Pressure-Volume (PV) flash calculation with unit specification.
    *
    * @param Vspec specified volume
-   * @param unit Supported units are m3
+   * @param unit total volume in m3, L or cm3, or molar volume in m3/mol
+   * @throws IllegalArgumentException for an invalid volume or unsupported unit
    */
   public void PVflash(double Vspec, String unit) {
-    double conversionFactor = 1.0;
-    switch (unit) {
-    case "m3":
-      conversionFactor = 1.0e5;
-      break;
-    default:
-      break;
-    }
-    PVflash(Vspec * conversionFactor);
+    PVflash(flashVolume(Vspec, unit));
   }
 
   /**
@@ -1218,16 +1284,17 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * VHflash.
+   * Solves for temperature and pressure at the given volume and enthalpy.
    *
-   * @param volume a double
-   * @param enthalpy a double
-   * @param unitVol a {@link java.lang.String} object
-   * @param unitEnthalpy a {@link java.lang.String} object
+   * @param volume specified total volume
+   * @param enthalpy specified enthalpy
+   * @param unitVol m3, any other text means NeqSim internal volume units (1e-5 m3)
+   * @param unitEnthalpy Supported units are J, J/mol, J/kg and kJ/kg
+   * @throws IllegalArgumentException if the unit is not supported
+   * @throws IllegalStateException if the target is per mole or per kg and the fluid is empty
    */
   public void VHflash(double volume, double enthalpy, String unitVol, String unitEnthalpy) {
     double conversionFactorV = 1.0;
-    double conversionFactorEntr = 1.0;
 
     switch (unitVol) {
     case "m3":
@@ -1236,33 +1303,18 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     default:
       break;
     }
-
-    switch (unitEnthalpy) {
-    case "J/K":
-      conversionFactorEntr = 1.0;
-      break;
-    case "J/mol":
-      conversionFactorEntr = 1.0 / system.getTotalNumberOfMoles();
-      break;
-    case "J/kg":
-      conversionFactorEntr = 1.0 / system.getTotalNumberOfMoles() / system.getMolarMass();
-      break;
-    case "kJ/kg":
-      conversionFactorEntr = 1.0 / system.getTotalNumberOfMoles() / system.getMolarMass() / 1000.0;
-      break;
-    default:
-      break;
-    }
-    VHflash(volume * conversionFactorV, enthalpy / conversionFactorEntr);
+    VHflash(volume * conversionFactorV, totalEnergy(enthalpy, unitEnthalpy));
   }
 
   /**
-   * VUflash.
+   * Solves for temperature and pressure at the given volume and internal energy.
    *
-   * @param volume a double
-   * @param energy a double
-   * @param unitVol a {@link java.lang.String} object
-   * @param unitEnergy a {@link java.lang.String} object
+   * @param volume specified total volume
+   * @param energy specified internal energy
+   * @param unitVol m3, any other text means NeqSim internal volume units (1e-5 m3)
+   * @param unitEnergy Supported units are J, J/mol, J/kg and kJ/kg
+   * @throws IllegalArgumentException if the unit is not supported
+   * @throws IllegalStateException if the target is per mole or per kg and the fluid is empty
    */
   public void VUflash(double volume, double energy, String unitVol, String unitEnergy) {
     VUflash(volume, energy, unitVol, unitEnergy, false);
@@ -1278,8 +1330,8 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    *
    * @param volume specified volume
    * @param energy specified internal energy
-   * @param unitVol volume unit
-   * @param unitEnergy energy unit
+   * @param unitVol m3, any other text means NeqSim internal volume units (1e-5 m3)
+   * @param unitEnergy Supported units are J, J/mol, J/kg and kJ/kg
    * @param warmStartInitialization whether the initialization TP flash may reuse current K-values
    */
   public void VUflash(double volume, double energy, String unitVol, String unitEnergy,
@@ -1292,21 +1344,21 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * Performs a VU flash with explicit initialization and internal-energy acceptance policies.
    *
    * <p>
-   * The tolerance is supported by the multicomponent {@link OptimizedVUflash}. A non-default tolerance on a specialized
-   * pure-component path is rejected explicitly rather than silently ignored.
+   * The tolerance is supported by the multicomponent {@link OptimizedVUflash}. The pure-component solver always closes
+   * the energy to {@link VUflashSingleComp#ENERGY_TOLERANCE} and rejects a tighter request. The pure EOS-CG solver
+   * rejects any non-default tolerance.
    * </p>
    *
    * @param volume specified volume
    * @param energy specified internal energy
-   * @param unitVol volume unit
-   * @param unitEnergy energy unit
+   * @param unitVol m3, any other text means NeqSim internal volume units (1e-5 m3)
+   * @param unitEnergy Supported units are J, J/mol, J/kg and kJ/kg
    * @param warmStartInitialization whether the initialization TP flash may reuse current K-values
    * @param solutionEnergyTolerance finite positive relative internal-energy residual required for acceptance
    */
   public void VUflash(double volume, double energy, String unitVol, String unitEnergy, boolean warmStartInitialization,
       double solutionEnergyTolerance) {
     double conversionFactorV = 1.0;
-    double conversionFactorEntr = 1.0;
 
     switch (unitVol) {
     case "m3":
@@ -1315,24 +1367,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     default:
       break;
     }
-
-    switch (unitEnergy) {
-    case "J/K":
-      conversionFactorEntr = 1.0;
-      break;
-    case "J/mol":
-      conversionFactorEntr = 1.0 / system.getTotalNumberOfMoles();
-      break;
-    case "J/kg":
-      conversionFactorEntr = 1.0 / system.getTotalNumberOfMoles() / system.getMolarMass();
-      break;
-    case "kJ/kg":
-      conversionFactorEntr = 1.0 / system.getTotalNumberOfMoles() / system.getMolarMass() / 1000.0;
-      break;
-    default:
-      break;
-    }
-    VUflash(volume * conversionFactorV, energy / conversionFactorEntr, warmStartInitialization,
+    VUflash(volume * conversionFactorV, totalEnergy(energy, unitEnergy), warmStartInitialization,
         solutionEnergyTolerance);
   }
 
@@ -1376,10 +1411,10 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
             "Explicit VU energy tolerance is not supported by the pure EOS-CG solver");
       }
       operation = new VUflashPureEOSCG(system, Vspec, Uspec);
-    } else if (isPureComponentWithinInternalEnergyRange(Uspec)) {
-      if (!defaultTolerance) {
-        throw new UnsupportedOperationException(
-            "Explicit VU energy tolerance is not supported by the pure-component solver");
+    } else if (system.getPhase(0).getNumberOfComponents() == 1) {
+      if (solutionEnergyTolerance < VUflashSingleComp.ENERGY_TOLERANCE) {
+        throw new UnsupportedOperationException("The pure-component VU solver closes the energy to "
+            + VUflashSingleComp.ENERGY_TOLERANCE + ", a tighter tolerance is not supported");
       }
       operation = new VUflashSingleComp(system, Vspec, Uspec);
     } else {
@@ -1390,37 +1425,6 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
 
   private boolean isPureEOSCGSystem() {
     return system.getPhase(0).getNumberOfComponents() == 1 && "EOS-CG".equals(system.getModelName());
-  }
-
-  private boolean isPureComponentWithinInternalEnergyRange(double Uspec) {
-    if (system.getPhase(0).getNumberOfComponents() != 1) {
-      return false;
-    }
-    double pc = system.getPhase(0).getComponent(0).getPC();
-    double tc = system.getPhase(0).getComponent(0).getTC();
-    if (system.getPressure() >= pc || system.getTemperature() >= tc) {
-      return false;
-    }
-    SystemInterface tmpSystem = system.clone();
-    ThermodynamicOperations ops = new ThermodynamicOperations(tmpSystem);
-    try {
-      ops.TPflashForModel();
-      if (tmpSystem.getPhase(0).getType() == PhaseType.GAS) {
-        try {
-          ops.dewPointTemperatureFlash();
-        } catch (Exception e) {
-          return false;
-        }
-      } else {
-        ops.bubblePointTemperatureFlash();
-      }
-    } catch (Exception ex) {
-      return false;
-    }
-    tmpSystem.init(2);
-    double gasU = tmpSystem.getPhase(0).getInternalEnergy("J/mol") * tmpSystem.getTotalNumberOfMoles();
-    double liqU = tmpSystem.getPhase(1).getInternalEnergy("J/mol") * tmpSystem.getTotalNumberOfMoles();
-    return Uspec >= liqU && Uspec <= gasU;
   }
 
   /**
@@ -2045,10 +2049,14 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * hydrateInhibitorConcentration.
+   * Changes the amount of an inhibitor in the fluid until the hydrate formation temperature is the asked one. All other
+   * amounts are unchanged. The amount becomes zero when the fluid needs no inhibitor.
    *
-   * @param inhibitorName a {@link java.lang.String} object
-   * @param hydEqTemperature a double
+   * @param inhibitorName name of an inhibitor that is already added to the fluid, for example MEG or methanol
+   * @param hydEqTemperature asked hydrate formation temperature in kelvin
+   * @throws IllegalArgumentException if the temperature is not a positive number, or the fluid lacks water or the
+   * inhibitor
+   * @throws IllegalStateException if no amount gives this temperature
    */
   public void hydrateInhibitorConcentration(String inhibitorName, double hydEqTemperature) {
     operation = new HydrateInhibitorConcentrationFlash(system, inhibitorName, hydEqTemperature);
@@ -2297,6 +2305,99 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
       getOperation().run();
     } else {
       run();
+    }
+  }
+
+  /**
+   * Calculate both vapor-liquid envelope maxima without a user seed or branch selection. The feed is unchanged. A
+   * failed direct search falls back to one shared envelope trace.
+   *
+   * @return extrema in K and bara, including whether tracing was required
+   * @throws IllegalArgumentException for a single active component
+   * @throws IllegalStateException if a consistent pair cannot be determined
+   */
+  public EnvelopeExtrema calcEnvelopeExtrema() {
+    return EnvelopeExtrema.calculate(system);
+  }
+
+  /**
+   * Locate a local pressure maximum directly from a nearby temperature and pressure.
+   *
+   * @param point initial and final temperature (K) and pressure (bara)
+   * @param dew true for a vapor bulk phase, false for a liquid bulk phase
+   * @throws IllegalStateException if the local maximum cannot be determined
+   */
+  public void calcCricoP(double[] point, boolean dew) {
+    directExtremum(point, dew, true);
+  }
+
+  /**
+   * Locate a local temperature maximum directly from a nearby temperature and pressure.
+   *
+   * @param point initial and final temperature (K) and pressure (bara)
+   * @param dew true for a vapor bulk phase, false for a liquid bulk phase
+   * @throws IllegalStateException if the local maximum cannot be determined
+   */
+  public void calcCricoT(double[] point, boolean dew) {
+    directExtremum(point, dew, false);
+  }
+
+  /**
+   * Initialize the missing incipient composition from Wilson ratios.
+   *
+   * @param point temperature and pressure seed
+   * @param dew true for the dew branch
+   * @param pressure true to maximize pressure
+   */
+  private void directExtremum(double[] point, boolean dew, boolean pressure) {
+    if (point == null || point.length < 2 || !(point[0] > 0.0 && point[1] > 0.0) || !Double.isFinite(point[0])
+        || !Double.isFinite(point[1])) {
+      throw new IllegalArgumentException("Expected positive finite temperature (K) and pressure (bara)");
+    }
+    SystemInterface seed = system.clone();
+    seed.init(0);
+    int n = seed.getNumberOfComponents();
+    double[] bulk = seed.getMolarComposition();
+    double[] incipient = new double[n];
+    double sum = 0.0;
+    for (int i = 0; i < n; i++) {
+      ComponentInterface component = seed.getComponent(i);
+      double k = component.getPC() / point[1]
+          * Math.exp(5.373 * (1.0 + component.getAcentricFactor()) * (1.0 - component.getTC() / point[0]));
+      incipient[i] = dew ? bulk[i] / k : bulk[i] * k;
+      sum += incipient[i];
+    }
+    for (int i = 0; i < n; i++) {
+      incipient[i] /= sum;
+    }
+    double[] x = dew ? incipient : bulk;
+    double[] y = dew ? bulk : incipient;
+    // Relax the Wilson estimate at fixed T,P before applying the coupled Newton corrector.
+    seed.setTemperature(point[0]);
+    seed.setPressure(point[1]);
+    seed.setPhaseType(0, PhaseType.GAS);
+    seed.setPhaseType(1, PhaseType.OIL);
+    for (int step = 0; step < 4; step++) {
+      for (int i = 0; i < n; i++) {
+        seed.getPhase(0).getComponent(i).setx(y[i]);
+        seed.getPhase(1).getComponent(i).setx(x[i]);
+      }
+      seed.init(1);
+      sum = 0.0;
+      for (int i = 0; i < n; i++) {
+        double logK = seed.getPhase(1).getComponent(i).getLogFugacityCoefficient()
+            - seed.getPhase(0).getComponent(i).getLogFugacityCoefficient();
+        incipient[i] = bulk[i] * Math.exp(dew ? -logK : logK);
+        sum += incipient[i];
+      }
+      for (int i = 0; i < n; i++) {
+        incipient[i] /= sum;
+      }
+    }
+    if (pressure) {
+      calcCricoP(point, x, y);
+    } else {
+      calcCricoT(point, x, y);
     }
   }
 

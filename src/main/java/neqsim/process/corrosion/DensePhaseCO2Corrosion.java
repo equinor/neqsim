@@ -5,9 +5,14 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemSrkCPAstatoil;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * Dense-phase CO2 corrosion assessment for CCS transport pipelines.
@@ -59,6 +64,18 @@ public class DensePhaseCO2Corrosion implements Serializable {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1008L;
 
+  /** Logger object for class. */
+  private static final Logger logger = LogManager.getLogger(DensePhaseCO2Corrosion.class);
+
+  /** Critical temperature of CO2 in K (Span and Wagner). */
+  private static final double CRITICAL_TEMPERATURE = 304.1282;
+
+  /** Critical pressure of CO2 in bara (Span and Wagner). */
+  private static final double CRITICAL_PRESSURE = 73.773;
+
+  /** Highest water content in the specification in ppmv. */
+  private static final double WATER_SPECIFICATION = 500.0;
+
   // ─── Input Parameters ───────────────────────────────────
 
   /** Temperature in Celsius. */
@@ -97,16 +114,16 @@ public class DensePhaseCO2Corrosion implements Serializable {
   /** Pipeline material. */
   private String materialType = "Carbon steel X65";
 
-  /** NeqSim fluid for property calculations. */
-  private transient SystemInterface fluid = null;
-
   // ─── Results ────────────────────────────────────────────
 
   /** Whether free water can form. */
   private boolean freeWaterRisk = false;
 
-  /** Water solubility limit in dense CO2 at conditions (ppmv). */
+  /** Water solubility limit in the CO2 at conditions (ppmv). */
   private double waterSolubilityLimitPpmv = 0.0;
+
+  /** Where the water limit comes from. */
+  private String waterLimitSource = "";
 
   /** Safety margin above water solubility (ppmv). */
   private double waterMarginPpmv = 0.0;
@@ -252,12 +269,37 @@ public class DensePhaseCO2Corrosion implements Serializable {
   }
 
   /**
-   * Sets NeqSim fluid for water solubility calculations.
+   * Reads temperature, pressure and composition from a fluid: CO2, water, oxygen, SO2, NO, NO2, H2S, hydrogen, nitrogen
+   * and argon. All these inputs are replaced, also when a component is missing in the fluid. A setter that is called
+   * afterwards replaces the value from the fluid.
    *
-   * @param system the NeqSim fluid system
+   * @param system fluid, which is not changed; it does not have to be flashed
    */
   public void setFluid(SystemInterface system) {
-    this.fluid = system;
+    temperatureC = system.getTemperature() - 273.15;
+    pressureBara = system.getPressure();
+    co2PurityMolPct = 100.0 * moleFraction(system, "CO2");
+    waterContentPpmv = 1.0e6 * moleFraction(system, "water");
+    o2ContentPpmv = 1.0e6 * moleFraction(system, "oxygen");
+    so2ContentPpmv = 1.0e6 * moleFraction(system, "SO2");
+    noxContentPpmv = 1.0e6 * (moleFraction(system, "NO") + moleFraction(system, "NO2"));
+    h2sContentPpmv = 1.0e6 * moleFraction(system, "H2S");
+    h2ContentMolPct = 100.0 * moleFraction(system, "hydrogen");
+    n2ContentMolPct = 100.0 * moleFraction(system, "nitrogen");
+    arContentMolPct = 100.0 * moleFraction(system, "argon");
+  }
+
+  /**
+   * Finds the overall mole fraction of a component.
+   *
+   * @param system fluid
+   * @param component component name
+   * @return mole fraction, zero when the component is not in the fluid
+   */
+  private static double moleFraction(SystemInterface system, String component) {
+    return system.hasComponent(component)
+        ? system.getComponent(component).getNumberOfmoles() / system.getTotalNumberOfMoles()
+        : 0.0;
   }
 
   // ─── Evaluation ─────────────────────────────────────────
@@ -279,36 +321,84 @@ public class DensePhaseCO2Corrosion implements Serializable {
   }
 
   /**
-   * Determines CO2 phase state.
+   * Determines the phase of pure CO2.
    */
   private void determineCO2Phase() {
-    // CO2 critical point: 31.1°C, 73.8 bara
-    if (pressureBara > 73.8 && temperatureC > 31.1) {
-      co2PhaseState = "Supercritical";
-    } else if (pressureBara > 73.8 && temperatureC < 31.1) {
+    double temperature = temperatureC + 273.15;
+    if (temperature >= CRITICAL_TEMPERATURE) {
+      co2PhaseState = pressureBara > CRITICAL_PRESSURE ? "Supercritical" : "Gas";
+    } else if (pressureBara > CRITICAL_PRESSURE) {
       co2PhaseState = "Dense liquid";
-    } else if (pressureBara > 51.8 && temperatureC < 31.1) {
-      co2PhaseState = "Liquid";
     } else {
-      co2PhaseState = "Gas";
+      co2PhaseState = pressureBara > calcBoilingPressure(temperature) ? "Liquid" : "Gas";
     }
-    notes.add("CO2 phase at " + temperatureC + "°C, " + pressureBara + " bara: " + co2PhaseState);
+    notes.add("Pure CO2 at " + temperatureC + "°C, " + pressureBara + " bara: " + co2PhaseState);
   }
 
   /**
-   * Estimates water solubility limit in dense CO2.
+   * Calculates the boiling pressure of pure CO2 (Span and Wagner, 1996).
+   *
+   * @param temperature temperature in K, from 216.6 to 304.1282
+   * @return boiling pressure in bara
+   */
+  private static double calcBoilingPressure(double temperature) {
+    double x = 1.0 - temperature / CRITICAL_TEMPERATURE;
+    double sum = -7.0602087 * x + 1.9391218 * Math.pow(x, 1.5) - 1.6463597 * x * x - 3.2995634 * Math.pow(x, 4.0);
+    return CRITICAL_PRESSURE * Math.exp(CRITICAL_TEMPERATURE / temperature * sum);
+  }
+
+  /**
+   * Calculates how much water the CO2 can hold: a flash with SRK-CPA and more water than can be dissolved. Nitrogen,
+   * argon (as nitrogen) and hydrogen are included. With both gas and liquid CO2 the lowest value is used.
+   *
+   * @return water limit in ppmv, or NaN when the flash does not give a water phase
+   */
+  private double calcWaterLimit() {
+    try {
+      SystemInterface system = new SystemSrkCPAstatoil(temperatureC + 273.15, pressureBara);
+      double inert = Math.max(0.0, n2ContentMolPct + arContentMolPct);
+      double hydrogen = Math.max(0.0, h2ContentMolPct);
+      system.addComponent("CO2", Math.max(1.0, 100.0 - inert - hydrogen));
+      if (inert > 0.0) {
+        system.addComponent("nitrogen", inert);
+      }
+      if (hydrogen > 0.0) {
+        system.addComponent("hydrogen", hydrogen);
+      }
+      system.addComponent("water", 10.0);
+      system.setMixingRule(10);
+      system.setMultiPhaseCheck(true);
+      new ThermodynamicOperations(system).TPflash();
+      if (!system.hasPhaseType(PhaseType.AQUEOUS)) {
+        return Double.NaN;
+      }
+      double limit = Double.NaN;
+      for (int i = 0; i < system.getNumberOfPhases(); i++) {
+        if (system.getPhase(i).getType() != PhaseType.AQUEOUS) {
+          double water = 1.0e6 * system.getPhase(i).getComponent("water").getx();
+          limit = Double.isNaN(limit) ? water : Math.min(limit, water);
+        }
+      }
+      return limit;
+    } catch (RuntimeException e) {
+      logger.warn("Water limit flash failed at {} C and {} bara", temperatureC, pressureBara, e);
+      return Double.NaN;
+    }
+  }
+
+  /**
+   * Estimates the water limit in the CO2 and compares it with the water content.
    */
   private void estimateWaterSolubility() {
-    // Water solubility in dense/supercritical CO2 (empirical approximation)
-    // Pure CO2: roughly 2000-4000 ppmv at dense phase conditions
-    // Impurities reduce solubility (SO2, NO2 create acids that enhance water condensation)
-    double baseSolubility;
-    if (co2PhaseState.equals("Gas")) {
-      baseSolubility = 20000.0; // Gas-phase can hold more water
-    } else if (co2PhaseState.equals("Supercritical")) {
-      baseSolubility = 3000.0 + 50.0 * (temperatureC - 31.1);
+    double baseSolubility = calcWaterLimit();
+    if (baseSolubility > 0.0) {
+      waterLimitSource = "SRK-CPA flash with excess water";
     } else {
-      baseSolubility = 2000.0 + 30.0 * (temperatureC - 0.0);
+      // Vapour pressure of water (Buck) divided by the pressure. CO2 holds more water than this.
+      double vapourPressure = 6.1121e-3
+          * Math.exp((18.678 - temperatureC / 234.5) * temperatureC / (257.14 + temperatureC));
+      baseSolubility = 1.0e6 * Math.min(1.0, vapourPressure / pressureBara);
+      waterLimitSource = "Vapour pressure of water divided by the pressure (low estimate), the flash gave no water phase";
     }
 
     // Impurity reduction factor
@@ -344,7 +434,7 @@ public class DensePhaseCO2Corrosion implements Serializable {
     // DNV-RP-J202 / ISO 27913 typical limits
     meetsImpuritySpecs = true;
 
-    if (waterContentPpmv > 500) {
+    if (waterContentPpmv > WATER_SPECIFICATION) {
       impurityIssues.add("H2O: " + waterContentPpmv + " ppmv exceeds 500 ppmv limit");
       meetsImpuritySpecs = false;
     }
@@ -383,7 +473,7 @@ public class DensePhaseCO2Corrosion implements Serializable {
     if (!freeWaterRisk && meetsImpuritySpecs) {
       riskLevel = "Low";
       wetCorrosionRateMmYr = 0.001; // Negligible in dry CO2
-      notes.add("Dry dense-phase CO2 — corrosion risk negligible for carbon steel.");
+      notes.add("Dry CO2 — corrosion risk negligible for carbon steel.");
     } else if (freeWaterRisk) {
       // CO2 corrosion rate when free water present (de Waard-Milliams type)
       double pCO2 = pressureBara * co2PurityMolPct / 100.0;
@@ -417,15 +507,16 @@ public class DensePhaseCO2Corrosion implements Serializable {
    */
   private void generateRecommendation() {
     StringBuilder sb = new StringBuilder();
+    double waterTarget = Math.min(0.6 * waterSolubilityLimitPpmv, WATER_SPECIFICATION);
 
     if (riskLevel.equals("Low")) {
       sb.append("Carbon steel pipeline acceptable. ");
       sb.append("Maintain dehydration to keep water below ");
-      sb.append(String.format("%.0f", waterSolubilityLimitPpmv * 0.6));
-      sb.append(" ppmv (60% of solubility limit).");
+      sb.append(String.format("%.0f", waterTarget));
+      sb.append(waterTarget < WATER_SPECIFICATION ? " ppmv (60% of solubility limit)." : " ppmv (specification).");
     } else if (freeWaterRisk) {
       sb.append("CRITICAL: Must dehydrate CO2 stream to below ");
-      sb.append(String.format("%.0f", waterSolubilityLimitPpmv * 0.6));
+      sb.append(String.format("%.0f", waterTarget));
       sb.append(" ppmv. ");
       sb.append("If dehydration not possible, use CRA pipeline (316L minimum). ");
       sb.append("Estimated wet corrosion rate: ");
@@ -459,6 +550,15 @@ public class DensePhaseCO2Corrosion implements Serializable {
    */
   public double getWaterSolubilityLimitPpmv() {
     return waterSolubilityLimitPpmv;
+  }
+
+  /**
+   * Gets the source of the water limit.
+   *
+   * @return name of the method
+   */
+  public String getWaterLimitSource() {
+    return waterLimitSource;
   }
 
   /**
@@ -559,6 +659,7 @@ public class DensePhaseCO2Corrosion implements Serializable {
     map.put("impurities", impurities);
 
     map.put("waterSolubilityLimit_ppmv", Math.round(waterSolubilityLimitPpmv * 10.0) / 10.0);
+    map.put("waterLimitSource", waterLimitSource);
     map.put("waterMargin_ppmv", Math.round(waterMarginPpmv * 10.0) / 10.0);
     map.put("freeWaterRisk", freeWaterRisk);
     map.put("meetsImpuritySpecs", meetsImpuritySpecs);

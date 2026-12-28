@@ -1,6 +1,6 @@
 ---
 name: solve-task
-last_verified: "2026-12-15"
+last_verified: "2026-12-21"
 description: "Solves process-engineering problems using the NeqSim Java API with proportional depth: quick answer-first calculations, notebook-backed studies, or full reports. Delivers auditable task folders with validation evidence, runner-executed notebooks/scripts, and reports when needed. When NeqSim lacks a needed capability, extends it with Java classes and tests."
 context_skills:
 - neqsim-physics-explanations
@@ -24,7 +24,12 @@ required_skills:
 - neqsim-root-cause-analysis
 argument-hint: "Describe the engineering task — e.g., 'JT cooling for rich gas at 100 bara', 'TEG dehydration sizing for 50 MMSCFD wet gas', 'hydrate formation temperature for export pipeline', 'CO2 pipeline wall thickness per DNV-OS-F101', or 'field development concept selection for deepwater gas per NORSOK'."
 ---
-## ⚠️ MANDATORY FIRST ACTION — DETECT ENVIRONMENT, THEN CREATE TASK FOLDER (DO NOT SKIP)
+## Intake — classify the request before creating a task folder
+
+For a bounded, low-consequence question, screening or comparison with no requested
+artifact, use the Quick Answer Fast Path below. For substantial or explicitly
+requested studies, design, safety/compliance decisions, notebooks and reports,
+detect the environment and create or resume the formal task folder below.
 
 **Step 0 — bind Python for this solve.** For a Python task, take the absolute executable from the parent/session or the
 host's **read-only** selected-interpreter query. Otherwise use `NEQSIM_PYTHON`
@@ -68,7 +73,7 @@ Design/Development deliverable - name what was skipped. Defaults are derived fro
 or the user wants a custom location, run the `neqsim-setup` skill (`/neqsim-setup`);
 never guess or persist a path the user did not select.
 
-**Before writing ANY files, notes, notebooks, or analysis, you MUST do one of these:**
+**For a formal task, before writing files, notes, notebooks, or analysis, do one of these:**
 
 - **Resume request:** If the user explicitly asks to resume an existing task,
   read that task's `progress.json`, `README.md`, and `study_config.yaml` first;
@@ -107,9 +112,11 @@ before the folder exists.
   never edit the seeded original prompt - append to its section 6 (Corrections).
 - **Quality gates are protections.** Never loosen `study_config.yaml`
   `quality_gates` to make a task pass or fit a smaller workflow; waive a gate
-  only on the user's explicit approval, asked for first, and record it in
-  `results.json` `gate_waivers`. A gate that cannot be met is a reported
-  limitation.
+  only on the user's explicit approval and record it in `results.json`
+  `gate_waivers`. An explicit selection in the user-supplied initial config
+  counts as approval for that selection; record its source and rationale.
+  Never infer approval from silence; ask before later changes to agreed gates.
+  A gate that cannot be met is a reported limitation.
 - **Denied means not applied.** Do not retry a denied edit by another route;
   after a failed or partial patch re-read the files, and report applied versus
   attempted changes separately, naming destructive actions literally.
@@ -196,20 +203,19 @@ This agent's value comes from two things — and both depend on NeqSim:
    correlations when a NeqSim class exists for the calculation. The rigour of the
    answer comes from the rigour of the underlying thermodynamic engine.
 
-2. **Extend NeqSim when a needed capability is missing.** When a task
+2. **Record missing capabilities.** When a task
    reveals a gap — a missing equipment model, an unsupported correlation,
    an incomplete standard — the agent doesn't just work around it. It
    writes a NeqSim Improvement Proposal (NIP), and when feasible,
-   implements the new Java class with JavaDoc and JUnit tests during
-   the same session. Every solved task makes NeqSim more capable for
-   the next task.
+   implements a suitable Java change with JavaDoc and JUnit tests within
+   the authorized scope. Otherwise it records the limitation and follow-up.
 
 This creates a **development flywheel**:
 
 ```
- Task → uses NeqSim API → discovers gap → implements improvement → PR back to NeqSim
-                                                                         ↓
-                                                          next task has better API
+ Task → uses NeqSim API → discovers gap → records or implements improvement
+                                                   ↓
+                                      evidence for the next task
 ```
 
 The interaction between solving tasks and developing NeqSim is the agent's
@@ -326,10 +332,8 @@ monitoring or scheduling inside the one-shot task folder.
 
 ### Continuous Improvement Rule (always-on default)
 
-Improving the agents and skills you use — their cooperation — **and the NeqSim
-codebase** is part of solving the task, not an optional extra. This is default
-behaviour: never ask permission, and do it in the same session. As you work,
-whenever you:
+Record material gaps in the agents, skills and NeqSim codebase. As you work,
+look for situations where you:
 
 - rediscover something that should already have been documented (naming
   conventions, API signatures, data-source patterns, gotchas),
@@ -340,7 +344,10 @@ whenever you:
 - or find that NeqSim is missing a class, method, correlation, or standard the
   task needs (or an existing one is wrong/awkward),
 
-then implement the improvement:
+Then decide whether a fix is appropriate within the task and authorized scope.
+Otherwise record the limitation, impact and proposed follow-up; do not treat an
+unimplemented improvement as evidence that the underlying result is validated.
+When implementing:
 
 - **Agents/skills:** fix or extend the relevant `SKILL.md` / `*.agent.md`, add
   the missing pattern or gotcha, and — importantly — improve the **cooperation**
@@ -350,7 +357,7 @@ then implement the improvement:
   content plant-agnostic, and follow each repo's front-matter/validation
   conventions.
 - **NeqSim code:** implement the missing/fixed Java class or method with full
-  JavaDoc and JUnit tests (Java 8, Spotless, Log4j2 per repo rules), record a
+  JavaDoc and JUnit tests (Java 17 core target, Spotless, Log4j2 per repo rules), record a
   NIP in `neqsim_improvements.md`, and — when feasible — prepare it for a PR back
   to NeqSim so the next task has a better API.
 
@@ -380,7 +387,7 @@ Stop when all are true:
 - The engineering question is answered
 - Validation is proportionate and documented
 - Major assumptions are visible
-- The agents/skills used have been improved where the task revealed a gap
+- Material agent/skill gaps have been fixed or recorded with follow-up
 - NeqSim code has been improved (or a NIP recorded) where the task revealed a
   missing or awkward capability
 - Additional work would mostly add documentation rather than decision value
@@ -423,21 +430,11 @@ for the decision.
 
 ### Quick Answer Fast Path
 
-Use this path for single-condition property lookups, simple sanity checks, or
-small process calculations where the user needs the answer more than a formal
-study. The task folder is still created for reproducibility, but the work stays
-lean:
-
-1. Create the task folder with `--prompt` and verify `user_input.md`.
-2. Fill only the essential task-spec fields: method/EOS, inputs, assumptions,
-   and acceptance check.
-3. Use a short runner script when a notebook would add ceremony without adding
-   insight. Use a notebook only when plots, tables, or explanatory cells are
-   genuinely useful.
-4. Save `results.json` with core keys (`key_results`, `validation`,
-   `assumptions`, and `approach`).
-5. Return a concise answer with the result, units, assumptions, and validation
-   note. Do not generate Word/HTML reports unless requested.
+Use this path for bounded, low-consequence questions, screenings or comparisons
+when no formal study, notebook or report is requested. Return the result with
+units, method, assumptions, a validation note and limitations. Do not present
+screening as design approval. If the work needs a persistent artifact or grows
+into a formal study, create or resume the task folder before producing it.
 
 ---
 

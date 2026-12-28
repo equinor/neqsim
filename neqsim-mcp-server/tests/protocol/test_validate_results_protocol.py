@@ -18,8 +18,9 @@ if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 
 from support.mcp_test_client import require
+from test_artifact_version_contract import mcp_runner_jar
 
-JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
+JAR = str(mcp_runner_jar())
 
 
 class McpClient:
@@ -278,6 +279,24 @@ def test_nested_fields_are_discovered(client):
     )
 
 
+def test_unchecked_and_failed_results_are_not_approved(client):
+    empty = assert_report(client.validate({}, "process"), "process")
+    require(empty.get("passed") is False, "empty result was approved", empty)
+    require(empty.get("checksRun") == 0, "empty result counts checks", empty)
+    require(
+        empty.get("verdict", "").startswith("NOT_CHECKED"),
+        "empty result has another verdict",
+        empty,
+    )
+    for failed in (
+        {"status": "error", "errors": [{"code": "X", "message": "flash failed"}]},
+        {"qualityGate": {"verdict": "failed"}, "temperature": 25.0},
+        {"data": {"converged": False}, "temperature": 25.0},
+    ):
+        result = assert_report(client.validate(failed, "process"), "process")
+        require(result.get("passed") is False, "failed result was approved", result)
+
+
 def test_malformed_json_fails_closed(client):
     result = assert_report(client.validate("{bad json}", "general"), "general")
     require(result.get("passed") is False, "malformed JSON was accepted", result)
@@ -294,13 +313,13 @@ def test_phase0_inventory_promotes_contract_atomically(client):
     limitations = inventory.get("knownLimitations", {})
     record = limitations.get("coverageRecords", {}).get("validateResults", {})
     require(
-        inventory.get("inventoryVersion") == "1.50",
+        inventory.get("inventoryVersion") == "1.53",
         "inventory version drifted",
         inventory,
     )
     require(
-        limitations.get("contractTestedToolCount") == 50
-        and limitations.get("confirmedGapToolCount") == 4
+        limitations.get("contractTestedToolCount") == 54
+        and limitations.get("confirmedGapToolCount") == 0
         and record.get("coverageStatus") == "CONTRACT_TESTED"
         and record.get("benchmarkApplicability")
         == "NOT_APPLICABLE_NON_NUMERICAL_RESULT_VALIDATION_ADVISORY"
@@ -319,6 +338,10 @@ def main():
         ("warning remains non-blocking", test_warning_remains_non_blocking),
         ("blocking findings fail", test_blocking_findings_fail),
         ("nested fields are discovered", test_nested_fields_are_discovered),
+        (
+            "unchecked and failed results are not approved",
+            test_unchecked_and_failed_results_are_not_approved,
+        ),
         ("malformed JSON fails closed", test_malformed_json_fails_closed),
         (
             "Phase 0 inventory promotes contract atomically",
@@ -336,8 +359,4 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except Exception as error:
-        print("FAIL:", error, file=sys.stderr)
-        sys.exit(1)
+    main()

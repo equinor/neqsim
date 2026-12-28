@@ -85,6 +85,18 @@ class StandardSupportAuditTest {
     assertEquals("Api2000TankVentingScreeningKernel",
         StandardSupportAudit.getSupport(StandardType.API_2000).getCalculationImplementation());
     assertTrue(StandardSupportAudit.getSupport(StandardType.API_2000).isRegistryConnected());
+    assertEquals(StandardSupportLevel.SCREENING,
+        StandardSupportAudit.getSupport(StandardType.ASME_B31_4).getSupportLevel());
+    assertEquals("AsmeB314PipelineDesignKernel",
+        StandardSupportAudit.getSupport(StandardType.ASME_B31_4).getCalculationImplementation());
+    assertTrue(StandardSupportAudit.getSupport(StandardType.ASME_B31_4).isRegistryConnected());
+    assertEquals(StandardSupportLevel.SCREENING,
+        StandardSupportAudit.getSupport(StandardType.ASME_B31_8).getSupportLevel());
+    assertEquals("AsmeB318PipelineDesignKernel",
+        StandardSupportAudit.getSupport(StandardType.ASME_B31_8).getCalculationImplementation());
+    assertTrue(StandardSupportAudit.getSupport(StandardType.ASME_B31_8).isRegistryConnected());
+    assertTrue(StandardSupportAudit.getSupport(StandardType.ASME_B31_8).getLimitation()
+        .contains("licensed factor-table verification"));
     assertFalse(StandardSupportAudit.getSupport(StandardType.API_660).isRegistryConnected());
     assertTrue(StandardSupportAudit.getSupport(StandardType.API_660).getCalculationImplementation()
         .startsWith("StandardRequirementPackRegistry"));

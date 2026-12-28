@@ -1,13 +1,14 @@
 package neqsim.process.controllerdevice;
 
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.DoubleSupplier;
 import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import neqsim.process.measurementdevice.MeasurementDeviceBaseClass;
 
@@ -214,55 +215,6 @@ public class ModelPredictiveControllerTest extends neqsim.NeqSimTest {
   }
 
   @Test
-  @Disabled("Temporarily disabled due to unstable auto-tune predictions")
-  public void testAutoTuneConfiguresControllerFromHistory() {
-    double ambient = 25.0;
-    double processGain = 0.45;
-    double timeConstant = 28.0;
-    double dt = 1.0;
-
-    SimpleHeaterMeasurement measurement = new SimpleHeaterMeasurement("autoTuneHeater", ambient, timeConstant,
-        processGain);
-
-    ModelPredictiveController controller = new ModelPredictiveController("autoTuneController");
-    controller.setTransmitter(measurement);
-    controller.setControllerSetPoint(ambient + 20.0, "C");
-    controller.setProcessModel(0.1, 5.0);
-    controller.setProcessBias(ambient - 5.0);
-    controller.setPredictionHorizon(8);
-    controller.setWeights(0.5, 0.0, 0.0);
-    controller.setOutputLimits(0.0, 150.0);
-    controller.enableMovingHorizonEstimation(70);
-
-    double previousControl = controller.getResponse();
-    for (int step = 0; step < 200; step++) {
-      controller.runTransient(previousControl, dt);
-      double control = controller.getResponse();
-      measurement.advance(control, dt);
-      previousControl = control;
-      if (step == 120) {
-        controller.setControllerSetPoint(ambient + 30.0, "C");
-      }
-    }
-
-    ModelPredictiveController.AutoTuneResult result = controller.autoTune();
-
-    Assertions.assertTrue(result.isApplied(), "Auto-tune should apply tuning by default");
-    Assertions.assertEquals(controller.getPredictionHorizon(), result.getPredictionHorizon());
-    Assertions.assertEquals(controller.getOutputWeight(), result.getOutputWeight(), 1.0e-12);
-    Assertions.assertEquals(controller.getControlWeight(), result.getControlWeight(), 1.0e-12);
-    Assertions.assertEquals(controller.getMoveWeight(), result.getMoveWeight(), 1.0e-12);
-
-    Assertions.assertEquals(processGain, result.getProcessGain(), 0.1);
-    Assertions.assertEquals(timeConstant, result.getTimeConstant(), 5.0);
-    Assertions.assertEquals(ambient, result.getProcessBias(), 2.0);
-
-    Assertions.assertEquals(processGain, controller.getProcessGain(), 0.1);
-    Assertions.assertEquals(timeConstant, controller.getTimeConstant(), 5.0);
-    Assertions.assertEquals(result.getProcessBias(), controller.getProcessBias(), 1.0e-6);
-  }
-
-  @Test
   public void testAutoTuneWithExternalSamplesRespectsApplyFlag() {
     double bias = 30.0;
     double gain = 0.35;
@@ -334,117 +286,6 @@ public class ModelPredictiveControllerTest extends neqsim.NeqSimTest {
     double[] closingControls = controller.getControlVector();
     Assertions.assertEquals(-6.0, closingControls[0] + closingControls[1] + closingControls[2] - 90.0, 1.0e-6,
         "The aggregate closing move should be measured from applied feedback");
-  }
-
-  @Test
-  @Disabled("Temporarily disabled until quality constraint biasing is stabilised")
-  public void testModelPredictiveControllerHandlesQualityConstraints() {
-    Map<String, Double> baseComposition = new LinkedHashMap<>();
-    baseComposition.put("light", 0.75);
-    baseComposition.put("mid", 0.18);
-    baseComposition.put("heavy", 0.07);
-    double baseRate = 1.2;
-
-    SyntheticQualityProcess process = new SyntheticQualityProcess(50.0, 40.0, baseComposition, baseRate);
-    QualityMeasurement qualityAMeasurement = new QualityMeasurement("qualityA", "qa", process::getQualityA);
-    QualityMeasurement qualityBMeasurement = new QualityMeasurement("qualityB", "qb", process::getQualityB);
-
-    ModelPredictiveController controller = new ModelPredictiveController("qualityMpc");
-    controller.configureControls("mv1", "mv2");
-    controller.setPrimaryControlIndex(1);
-    controller.setInitialControlValues(50.0, 40.0);
-    controller.setControlLimits("mv1", 32.0, 70.0);
-    controller.setControlLimits("mv2", 28.0, 65.0);
-    controller.setControlWeights(0.4, 0.6);
-    controller.setMoveWeights(0.2, 0.2);
-    controller.setPreferredControlVector(35.0, 30.0);
-    controller.setControlMoveLimits("mv1", -4.0, 5.0);
-    controller.setControlMoveLimits("mv2", -3.0, 4.5);
-    controller.addQualityConstraint(ModelPredictiveController.QualityConstraint.builder("qualityA")
-        .measurement(qualityAMeasurement).unit("qa").limit(-6.0).margin(0.2).controlSensitivity(0.12, -0.45)
-        .compositionSensitivity("mid", 4.0).compositionSensitivity("heavy", 12.0).rateSensitivity(1.2).build());
-    controller.addQualityConstraint(ModelPredictiveController.QualityConstraint.builder("qualityB")
-        .measurement(qualityBMeasurement).unit("qb").limit(6.8).margin(0.2).controlSensitivity(-0.06, 0.15)
-        .compositionSensitivity("mid", 8.0).compositionSensitivity("heavy", 15.0).rateSensitivity(0.9).build());
-
-    controller.updateFeedConditions(baseComposition, baseRate);
-    process.updateFeed(baseComposition, baseRate);
-
-    double dt = 1.0;
-    double previousMv1 = controller.getControlValue("mv1");
-    double previousMv2 = controller.getControlValue("mv2");
-    for (int step = 0; step < 10; step++) {
-      controller.runTransient(Double.NaN, dt);
-      double mv1 = controller.getControlValue("mv1");
-      double mv2 = controller.getControlValue("mv2");
-      Assertions.assertTrue(mv1 - previousMv1 >= -4.0 - 1.0e-9 && mv1 - previousMv1 <= 5.0 + 1.0e-9);
-      Assertions.assertTrue(mv2 - previousMv2 >= -3.0 - 1.0e-9 && mv2 - previousMv2 <= 4.5 + 1.0e-9);
-      previousMv1 = mv1;
-      previousMv2 = mv2;
-      process.applyControl(mv1, mv2);
-      process.updateFeed(baseComposition, baseRate);
-    }
-
-    double baselineControl1 = controller.getControlValue("mv1");
-    double baselineControl2 = controller.getControlValue("mv2");
-    Assertions.assertTrue(baselineControl1 < 50.0, "Optimisation should reduce control 1 from the initial point");
-    Assertions.assertTrue(baselineControl2 < 40.0, "Optimisation should reduce control 2 from the initial point");
-    Assertions.assertTrue(process.getQualityA() <= -6.0 + 1.0e-6,
-        "Quality A should stay within specification at baseline");
-    Assertions.assertTrue(process.getQualityB() <= 6.8 + 1.0e-6,
-        "Quality B should stay within specification at baseline");
-
-    Map<String, Double> heavyFeed = new LinkedHashMap<>(baseComposition);
-    heavyFeed.put("light", heavyFeed.get("light") - 0.06);
-    heavyFeed.put("mid", heavyFeed.get("mid") + 0.04);
-    heavyFeed.put("heavy", heavyFeed.get("heavy") + 0.02);
-    double heavyRate = 1.7;
-
-    controller.updateFeedConditions(heavyFeed, heavyRate);
-    controller.runTransient(Double.NaN, dt);
-    double predictedControl1 = controller.getControlValue("mv1");
-    double predictedControl2 = controller.getControlValue("mv2");
-    Assertions.assertTrue(
-        predictedControl1 - previousMv1 >= -4.0 - 1.0e-9 && predictedControl1 - previousMv1 <= 5.0 + 1.0e-9);
-    Assertions.assertTrue(
-        predictedControl2 - previousMv2 >= -3.0 - 1.0e-9 && predictedControl2 - previousMv2 <= 4.5 + 1.0e-9);
-    double predictedQualityA = controller.getPredictedQuality("qualityA");
-    double predictedQualityB = controller.getPredictedQuality("qualityB");
-    Assertions.assertTrue(predictedControl1 > baselineControl1 + 1.0e-6,
-        "Controller should anticipate the heavier feed by increasing control 1");
-    Assertions.assertTrue(predictedControl2 > baselineControl2 + 1.0e-6,
-        "Controller should anticipate the heavier feed by increasing control 2");
-    Assertions.assertTrue(predictedQualityA <= -6.0 + 0.3);
-    Assertions.assertTrue(predictedQualityB <= 6.8 + 0.3);
-
-    process.applyControl(predictedControl1, predictedControl2);
-    process.updateFeed(heavyFeed, heavyRate);
-
-    for (int step = 0; step < 6; step++) {
-      controller.updateFeedConditions(heavyFeed, heavyRate);
-      controller.runTransient(Double.NaN, dt);
-      double mv1 = controller.getControlValue("mv1");
-      double mv2 = controller.getControlValue("mv2");
-      Assertions.assertTrue(mv1 - previousMv1 >= -4.0 - 1.0e-9 && mv1 - previousMv1 <= 5.0 + 1.0e-9);
-      Assertions.assertTrue(mv2 - previousMv2 >= -3.0 - 1.0e-9 && mv2 - previousMv2 <= 4.5 + 1.0e-9);
-      previousMv1 = mv1;
-      previousMv2 = mv2;
-      process.applyControl(mv1, mv2);
-      process.updateFeed(heavyFeed, heavyRate);
-    }
-
-    double disturbedControl1 = controller.getControlValue("mv1");
-    double disturbedControl2 = controller.getControlValue("mv2");
-    Assertions.assertTrue(disturbedControl1 >= predictedControl1 - 1.0e-9);
-    Assertions.assertTrue(disturbedControl2 >= predictedControl2 - 1.0e-9);
-    Assertions.assertTrue(disturbedControl1 > baselineControl1,
-        "Control 1 should increase relative to the base case after the disturbance");
-    Assertions.assertTrue(disturbedControl2 > baselineControl2,
-        "Control 2 should increase relative to the base case after the disturbance");
-    Assertions.assertTrue(process.getQualityA() <= -6.0 + 1.0e-6,
-        "Quality A constraint should remain satisfied after the disturbance");
-    Assertions.assertTrue(process.getQualityB() <= 6.8 + 1.0e-6,
-        "Quality B constraint should remain satisfied after the disturbance");
   }
 
   @Test
@@ -544,33 +385,6 @@ public class ModelPredictiveControllerTest extends neqsim.NeqSimTest {
         "Controller should track the latest applied control from the plant sample");
   }
 
-  @Test
-  @Disabled("Temporarily disabled while manual quality baseline handling is revised")
-  public void testQualityMeasurementUpdateAppliesManualSamples() {
-    ModelPredictiveController controller = new ModelPredictiveController("qualityFusion");
-    controller.configureControls("heaterDuty");
-    controller.setInitialControlValues(0.0);
-    controller.setControlLimits("heaterDuty", -5.0, 5.0);
-    controller.setControlWeights(1.0);
-    controller.setMoveWeights(0.1);
-    controller.setPreferredControlVector(0.0);
-
-    ModelPredictiveController.QualityConstraint constraint = ModelPredictiveController.QualityConstraint.builder("spec")
-        .limit(9.5).margin(0.0).controlSensitivity(0.4).build();
-    controller.addQualityConstraint(constraint);
-
-    controller.runTransient(Double.NaN, 1.0, UUID.randomUUID());
-    double predictedWithoutManual = controller.getPredictedQuality("spec");
-
-    controller.setInitialControlValues(0.0);
-    controller.updateQualityMeasurement("spec", 7.5);
-    controller.runTransient(Double.NaN, 1.0, UUID.randomUUID());
-    double predictedWithManual = controller.getPredictedQuality("spec");
-
-    Assertions.assertTrue(predictedWithoutManual > predictedWithManual,
-        "Manual quality measurements should override the default limit baseline");
-  }
-
   /** Forecast samples evaluate the first-order response at finite multiples of the sample interval. */
   @Test
   public void testPredictedTrajectoryUsesFiniteSampleTimes() {
@@ -589,5 +403,200 @@ public class ModelPredictiveControllerTest extends neqsim.NeqSimTest {
       Assertions.assertEquals(expected, trajectory[sample], 1.0e-12, "Forecast at " + time + " s");
     }
     Assertions.assertArrayEquals(new double[] {trajectory[0]}, controller.getPredictedTrajectory(1, 2.0), 1.0e-12);
+  }
+
+  /**
+   * Creates a controller for equal valves with range 0 to 100 and one quality with upper limit 10.
+   *
+   * @param start start position and preferred position of each valve
+   * @param largestStep largest move of each valve in one step
+   * @param sensitivity change of the quality for a unit change of each valve
+   * @return controller with control weight 0.1 and move weight 0.1
+   */
+  private static ModelPredictiveController createQualityController(double start, double largestStep,
+      double... sensitivity) {
+    int count = sensitivity.length;
+    String[] names = new String[count];
+    double[] positions = new double[count];
+    double[] weights = new double[count];
+    Arrays.fill(positions, start);
+    Arrays.fill(weights, 0.1);
+    for (int i = 0; i < count; i++) {
+      names[i] = "valve" + i;
+    }
+    ModelPredictiveController controller = new ModelPredictiveController("qualityMpc");
+    controller.configureControls(names);
+    controller.setInitialControlValues(positions);
+    for (int i = 0; i < count; i++) {
+      controller.setControlLimits(i, 0.0, 100.0);
+      controller.setControlMoveLimits(i, -largestStep, largestStep);
+    }
+    controller.setControlWeights(weights);
+    controller.setMoveWeights(weights);
+    controller.setPreferredControlVector(positions);
+    controller.addQualityConstraint(ModelPredictiveController.QualityConstraint.builder("quality").limit(10.0)
+        .controlSensitivity(sensitivity).build());
+    return controller;
+  }
+
+  /**
+   * Runs one step with a new quality measurement.
+   *
+   * @param controller controller to run
+   * @param quality measured quality
+   */
+  private static void runQualityStep(ModelPredictiveController controller, double quality) {
+    Assertions.assertTrue(controller.updateQualityMeasurement("quality", quality));
+    controller.runTransient(Double.NaN, 60.0, UUID.randomUUID());
+  }
+
+  /** A quality far above the limit comes down with the largest allowed step until the limit is met. */
+  @Test
+  public void testQualityFarAboveLimitIsCorrectedInSeveralSteps() {
+    ModelPredictiveController controller = createQualityController(50.0, 2.0, 1.0);
+    Assertions.assertTrue(controller.getUnreachableQualityConstraints().isEmpty(), "Nothing is known before a step");
+    double[] expectedQuality = {18.0, 16.0, 14.0, 12.0, 10.0, 10.0};
+    double quality = 20.0;
+    for (int step = 0; step < expectedQuality.length; step++) {
+      double previousValve = controller.getControlValue(0);
+      runQualityStep(controller, quality);
+      quality += controller.getControlValue(0) - previousValve;
+      Assertions.assertEquals(expectedQuality[step], quality, 1.0e-9, "Quality after step " + (step + 1));
+      Assertions.assertEquals(quality, controller.getPredictedQuality("quality"), 1.0e-9);
+      Assertions.assertEquals(step < 4, controller.getUnreachableQualityConstraints().contains("quality"));
+    }
+  }
+
+  /** The valve goes to the end of its range when that is not enough to meet the limit. */
+  @Test
+  public void testValveGoesToEndOfRangeWhenLimitCannotBeReached() {
+    ModelPredictiveController controller = createQualityController(5.0, 100.0, 1.0);
+    runQualityStep(controller, 20.0);
+    Assertions.assertEquals(0.0, controller.getControlValue(0), 1.0e-12);
+    Assertions.assertEquals(15.0, controller.getPredictedQuality("quality"), 1.0e-9);
+    Assertions.assertEquals(Arrays.asList("quality"), controller.getUnreachableQualityConstraints());
+  }
+
+  /** The valve that is nine times cheaper to move takes nine tenths of the correction. */
+  @Test
+  public void testCorrectionIsSharedByMoveCost() {
+    ModelPredictiveController controller = createQualityController(50.0, 5.0, 1.0, 1.0);
+    controller.setControlWeights(0.0, 0.0);
+    controller.setMoveWeights(1.0, 9.0);
+    runQualityStep(controller, 11.0);
+    Assertions.assertArrayEquals(new double[] {49.1, 49.9}, controller.getControlVector(), 1.0e-9);
+  }
+
+  /** Twenty valves have 80 range and step limits, which was far too many for the old search. */
+  @Test
+  public void testManyValvesWithRangeAndStepLimits() {
+    double[] sensitivity = new double[20];
+    Arrays.fill(sensitivity, -1.0);
+    ModelPredictiveController controller = createQualityController(50.0, 5.0, sensitivity);
+    double[] preferred = new double[20];
+    Arrays.fill(preferred, 20.0);
+    controller.setPreferredControlVector(preferred);
+    Assertions.assertTimeoutPreemptively(Duration.ofSeconds(5), () -> runQualityStep(controller, -30.0));
+    // The valves want to close, and 40 units of room for 20 valves is 2 units for each
+    for (double value : controller.getControlVector()) {
+      Assertions.assertEquals(48.0, value, 1.0e-9);
+    }
+  }
+
+  /** Two quality limits that work against each other share the miss, and the valve stays within its limits. */
+  @Test
+  public void testConflictingQualityLimits() {
+    ModelPredictiveController controller = createQualityController(50.0, 20.0, 1.0);
+    controller.addQualityConstraint(
+        ModelPredictiveController.QualityConstraint.builder("opposite").limit(10.0).controlSensitivity(-1.0).build());
+    controller.updateQualityMeasurement("opposite", 16.0);
+    // The first quality needs the valve at 40, the second needs it at 56
+    runQualityStep(controller, 20.0);
+    Assertions.assertEquals(48.0, controller.getControlValue(0), 1.0e-6);
+    Assertions.assertEquals(Arrays.asList("quality", "opposite"), controller.getUnreachableQualityConstraints());
+
+    controller.setControlMoveLimits(0, -1.0, 1.0);
+    controller.synchronizeAppliedControlValues(50.0);
+    controller.updateQualityMeasurement("opposite", 16.0);
+    runQualityStep(controller, 20.0);
+    Assertions.assertEquals(49.0, controller.getControlValue(0), 1.0e-9);
+  }
+
+  /** A shared move limit is always kept, also when the quality limit needs more. */
+  @Test
+  public void testLinearMoveLimitHasPriorityOverQuality() {
+    ModelPredictiveController controller = createQualityController(50.0, 5.0, 1.0, 1.0);
+    controller.addLinearMoveConstraint(
+        new ModelPredictiveController.LinearMoveConstraint("shared move", new double[] {1.0, 1.0}, -3.0, 3.0));
+    runQualityStep(controller, 18.0);
+    Assertions.assertArrayEquals(new double[] {48.5, 48.5}, controller.getControlVector(), 1.0e-9);
+    Assertions.assertEquals(15.0, controller.getPredictedQuality("quality"), 1.0e-9);
+  }
+
+  /** A quality that no valve can change is reported, and does not disturb the valves. */
+  @Test
+  public void testQualityWithoutSensitivityIsReported() {
+    ModelPredictiveController controller = createQualityController(50.0, 5.0, 0.0);
+    runQualityStep(controller, 12.0);
+    Assertions.assertEquals(50.0, controller.getControlValue(0), 1.0e-9);
+    Assertions.assertEquals(Arrays.asList("quality"), controller.getUnreachableQualityConstraints());
+  }
+
+  /** Valves without any cost stay where they are when the quality is at its limit. */
+  @Test
+  public void testValvesWithoutCostStayWhenNothingNeedsThem() {
+    ModelPredictiveController controller = createQualityController(50.0, 5.0, 1.0);
+    controller.setControlWeights(0.0);
+    controller.setMoveWeights(0.0);
+    runQualityStep(controller, 10.0);
+    Assertions.assertEquals(50.0, controller.getControlValue(0), 1.0e-9);
+    runQualityStep(controller, 13.0);
+    Assertions.assertEquals(47.0, controller.getControlValue(0), 1.0e-6);
+  }
+
+  /** Numbers that are not finite are refused and do not end up as a valve position. */
+  @Test
+  public void testNonFiniteInputIsRefused() {
+    Assertions.assertThrows(IllegalArgumentException.class,
+        () -> ModelPredictiveController.QualityConstraint.builder("quality").controlSensitivity(1.0, Double.NaN));
+    ModelPredictiveController controller = createQualityController(50.0, 5.0, 1.0);
+    controller.setPreferredControlVector(Double.NaN);
+    Assertions.assertThrows(IllegalStateException.class, () -> runQualityStep(controller, 11.0));
+    Assertions.assertEquals(50.0, controller.getControlValue(0), 0.0);
+  }
+
+  /** A wrong gain leaves a lasting deviation from the setpoint, and the estimation of the model removes it. */
+  @Test
+  public void testEstimationRemovesLastingDeviationFromWrongGain() {
+    double withoutEstimation = runLoopWithWrongGain(false);
+    double withEstimation = runLoopWithWrongGain(true);
+    Assertions.assertTrue(Math.abs(withoutEstimation - 60.0) > 2.0, "Ends at " + withoutEstimation + " C");
+    Assertions.assertEquals(60.0, withEstimation, 0.1);
+  }
+
+  /**
+   * Runs a heater loop with setpoint 60 C where the gain in the controller is 25 % too high.
+   *
+   * @param estimateModel true to let the controller estimate the model from the measurements
+   * @return temperature at the end
+   */
+  private static double runLoopWithWrongGain(boolean estimateModel) {
+    SimpleHeaterMeasurement heater = new SimpleHeaterMeasurement("heater", 25.0, 30.0, 0.4);
+    ModelPredictiveController controller = new ModelPredictiveController("wrongGainMpc");
+    controller.setTransmitter(heater);
+    controller.setControllerSetPoint(60.0, "C");
+    controller.setProcessModel(0.5, 30.0);
+    controller.setProcessBias(25.0);
+    controller.setPredictionHorizon(20);
+    controller.setWeights(1.0, 0.0, 0.0);
+    controller.setOutputLimits(0.0, 200.0);
+    if (estimateModel) {
+      controller.enableMovingHorizonEstimation(40);
+    }
+    for (int step = 0; step < 600; step++) {
+      controller.runTransient(controller.getResponse(), 1.0);
+      heater.advance(controller.getResponse(), 1.0);
+    }
+    return heater.getMeasuredValue();
   }
 }

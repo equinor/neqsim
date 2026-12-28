@@ -102,7 +102,17 @@ class ESDBlowdownVerificationTest {
     esdLogic.addAction(new CloseValveAction(esdInletValve), 0.0);
     esdLogic.addAction(new SetSplitterAction(gasSplitter, new double[] {0.0, 0.0, 1.0}), 0.5);
     esdLogic.addAction(new EnergizeESDValveAction(bdValve, 100.0), 0.5);
-    esdLogic.addAction(new SetSeparatorModeAction(separator, false), 1.0);
+    // The splitter routes flow but cannot impose a withdrawal on the upstream vessel. Specify the
+    // blowdown load at the dynamic boundary so the test measures actual inventory loss.
+    esdLogic.addAction(new SetSeparatorModeAction(separator, false) {
+      private static final long serialVersionUID = 1L;
+
+      @Override
+      public void execute() {
+        super.execute();
+        ESDBlowdownVerificationTest.this.separator.getGasOutStream().setFlowRate(30000.0, "kg/hr");
+      }
+    }, 1.0);
 
     // Create runner
     runner = new ProcessScenarioRunner(system);

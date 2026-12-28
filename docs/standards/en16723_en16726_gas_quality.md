@@ -13,7 +13,7 @@ The two classes are coupled: EN 16723 Part 1 delegates its base-gas checks to an
 internal `Standard_EN16726` instance. Use them only after validating the exact class
 behavior below against the governing contract and standards editions.
 
-## Complete Java 8 example
+## Complete Java 17 example
 
 The fixture is a normalized dry biomethane composition. Assertions deliberately use
 only result keys implemented by the current classes.

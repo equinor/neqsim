@@ -16,7 +16,7 @@ version: "1.0"
 description: "Build a complete book from source: compile NeqSim, run notebooks, update chapters, check quality, render"
 
 prerequisites:
-  - "Java 8+ installed"
+  - "Java 17+ installed"
   - "Python 3.8+ with nbconvert, nbformat, matplotlib, numpy"
   - "JPype1 installed (pip install jpype1)"
   - "neqsim compiled: mvnw.cmd compile (runs automatically unless --no-compile)"

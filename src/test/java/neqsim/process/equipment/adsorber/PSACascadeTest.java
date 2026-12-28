@@ -2,10 +2,15 @@ package neqsim.process.equipment.adsorber;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import neqsim.process.equipment.compressor.Compressor;
+import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.stream.Stream;
+import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 
@@ -102,6 +107,82 @@ class PSACascadeTest extends neqsim.NeqSimTest {
 
     double imbalance = Math.abs(feedTotal - (productTotal + tailTotal)) / feedTotal;
     assertTrue(imbalance < 0.01, "Feed must equal product + tail within 1% (got imbalance " + imbalance + ")");
+  }
+
+  /**
+   * Checks that product and tail gas together hold every component of the feed.
+   *
+   * @param feed cascade feed
+   * @param cascade cascade after a run
+   */
+  private static void assertComponentsBalance(StreamInterface feed, PSACascade cascade) {
+    for (String name : new String[] {"hydrogen", "CO2", "methane", "CO", "nitrogen"}) {
+      double in = moles(feed, name);
+      double out = moles(cascade.getOutletStream(), name) + moles(cascade.getTailGasStream(), name);
+      assertEquals(in, out, 1e-6 * in, name);
+    }
+    assertEquals(0.0, cascade.getMassBalance("kg/hr"), 1e-6 * feed.getFlowRate("kg/hr"));
+  }
+
+  /**
+   * Returns the flow of one component.
+   *
+   * @param stream stream to read
+   * @param component component name
+   * @return component flow in mole/sec
+   */
+  private static double moles(StreamInterface stream, String component) {
+    return stream.getThermoSystem().getComponent(component).getNumberOfmoles();
+  }
+
+  /** Units connected before the first run must get the product and the tail gas, in every run. */
+  @Test
+  void connectedUnitsGetProductAndTailGas() {
+    Stream feed = buildSyngasFeed();
+    PSACascade cascade = new PSACascade("PSA", feed);
+    StreamInterface product = cascade.getOutletStream();
+    StreamInterface tail = cascade.getTailGasStream();
+    Compressor compressor = new Compressor("product compressor", product);
+    compressor.setOutletPressure(100.0);
+    Mixer fuelHeader = new Mixer("fuel header");
+    fuelHeader.addStream(tail);
+    ProcessSystem process = new ProcessSystem();
+    process.add(feed);
+    process.add(cascade);
+    process.add(compressor);
+    process.add(fuelHeader);
+
+    for (double flow : new double[] {100.0, 100.0, 60.0}) {
+      feed.setFlowRate(flow, "mole/sec");
+      process.run();
+      assertSame(product, cascade.getOutletStream());
+      assertSame(tail, cascade.getTailGasStream());
+      assertComponentsBalance(feed, cascade);
+      // 0.85 per bed + 0.05 for four beds = 90 % recovery of 72 % hydrogen
+      assertEquals(0.90 * 0.72 * flow, moles(compressor.getOutletStream(), "hydrogen"), 1e-6 * flow);
+      assertEquals(moles(product, "CO2"), moles(compressor.getOutletStream(), "CO2"), 1e-9 * flow);
+      assertEquals(moles(tail, "CO2"), moles(fuelHeader.getOutletStream(), "CO2"), 1e-6 * flow);
+      assertTrue(moles(tail, "CO2") > 0.99 * 0.18 * flow, "nearly all CO2 leaves with the tail gas");
+      assertEquals(1.2, tail.getPressure("bara"), 1e-9);
+    }
+    assertEquals(2, cascade.getOutletStreams().size());
+  }
+
+  /** A new feed keeps the outlet objects, so the connections downstream stay valid. */
+  @Test
+  void newFeedKeepsTheOutletStreams() {
+    PSACascade cascade = new PSACascade("PSA", buildSyngasFeed());
+    StreamInterface product = cascade.getOutletStream();
+    StreamInterface tail = cascade.getTailGasStream();
+    cascade.run();
+    Stream otherFeed = buildSyngasFeed();
+    otherFeed.setFlowRate(30.0, "mole/sec");
+    otherFeed.run();
+    cascade.setInletStream(otherFeed);
+    cascade.run();
+    assertSame(product, cascade.getOutletStream());
+    assertSame(tail, cascade.getTailGasStream());
+    assertComponentsBalance(otherFeed, cascade);
   }
 
   @Test

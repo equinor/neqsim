@@ -224,12 +224,13 @@ public class HydrogenMaterialAssessmentTest {
   void testTraceH2S() {
     HydrogenMaterialAssessment assessment = new HydrogenMaterialAssessment();
     assessment.setH2PartialPressureBar(1.0);
-    assessment.setH2SPartialPressureBar(0.01);
+    assessment.setH2SPartialPressureBar(0.002);
     assessment.setFreeWaterPresent(true);
     assessment.setMaterialGrade("X52");
     assessment.evaluate();
 
-    assertTrue(assessment.getHICRisk().contains("Trace"), "0.01 bar H2S should be 'Trace': " + assessment.getHICRisk());
+    assertTrue(assessment.getHICRisk().contains("Trace"),
+        "0.002 bar H2S should be 'Trace': " + assessment.getHICRisk());
     assertTrue(assessment.isSourServiceOk());
   }
 
@@ -333,8 +334,8 @@ public class HydrogenMaterialAssessmentTest {
     assessment.evaluate();
 
     double df = assessment.getHydrogenDeratingFactor();
-    // X70 base factor 0.80, interpolated with 50% H2: 1 - 0.5*(1-0.80) = 0.90
-    assertEquals(0.90, df, 0.02, "X70 at 50% H2 derating should be ~0.90");
+    // A blend has the same factor as pure hydrogen.
+    assertEquals(0.776, df, 1e-9, "X70 below 2000 psig");
   }
 
   @Test
@@ -549,5 +550,52 @@ public class HydrogenMaterialAssessmentTest {
     assertNotNull(nelson, "Should expose Nelson curve assessment");
     // At 300°C + 10 bar H2 for carbon steel, should be above Nelson curve
     assertFalse(nelson.isBelowNelsonCurve(), "Should be above Nelson curve");
+  }
+
+  /** Both classes must find the same curve, also for names that only one of them knew before. */
+  @Test
+  void testHTHASameSteelNamesAsNelsonCurve() {
+    for (String name : new String[] {"2_25cr_1mo", "Grade 22", "SA-335 P22", "TP321", "347H", "1.25Cr-0.5Mo"}) {
+      HydrogenMaterialAssessment assessment = assessHotHydrogen(name, 380.0, 48.0);
+      assertTrue(assessment.isHTHAAssessed(), name);
+      assertTrue(assessment.isHTHAAcceptable(), name);
+      assertEquals(NelsonCurveAssessment.findMaterialType(name),
+          assessment.getNelsonCurveAssessment().toMap().get("materialType"), name);
+    }
+  }
+
+  @Test
+  void testHTHAWithoutCurveIsNotApprovedAndNotFailed() {
+    HydrogenMaterialAssessment assessment = assessHotHydrogen("Inconel 625", 380.0, 1.0);
+    assertFalse(assessment.isHTHAAssessed());
+    assertFalse(assessment.isHTHAAcceptable());
+    assertEquals("Not assessed", assessment.getHTHARisk());
+    assertEquals("Medium", assessment.getOverallRiskLevel());
+    assertTrue(assessment.toJson().contains("no API 941 curve"));
+
+    // Cold service and service without hydrogen need no curve
+    assertTrue(assessHotHydrogen("Inconel 625", 100.0, 1.0).isHTHAAcceptable());
+    HydrogenMaterialAssessment noHydrogen = assessHotHydrogen("Inconel 625", 380.0, 0.0);
+    assertTrue(noHydrogen.isHTHAAssessed());
+    assertTrue(noHydrogen.isHTHAAcceptable());
+  }
+
+  /**
+   * Evaluates a steel in hot hydrogen.
+   *
+   * @param grade steel name
+   * @param temperatureC temperature in Celsius
+   * @param hydrogenBar hydrogen partial pressure in bar
+   * @return evaluated assessment
+   */
+  private static HydrogenMaterialAssessment assessHotHydrogen(String grade, double temperatureC, double hydrogenBar) {
+    HydrogenMaterialAssessment assessment = new HydrogenMaterialAssessment();
+    assessment.setH2PartialPressureBar(hydrogenBar);
+    assessment.setMaterialGrade(grade);
+    assessment.setSmysMPa(275.0);
+    assessment.setDesignTemperatureC(temperatureC);
+    assessment.setMaxOperatingTemperatureC(temperatureC);
+    assessment.evaluate();
+    return assessment;
   }
 }

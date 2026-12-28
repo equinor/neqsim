@@ -70,6 +70,7 @@ public final class OperationalEvidencePackage {
     Map<String, Double> applied = new LinkedHashMap<String, Double>();
     if (!effectiveFieldData.isEmpty() && !effectiveTagMap.getBindings().isEmpty()) {
       applied = effectiveTagMap.applyFieldData(process, effectiveFieldData);
+      applied.keySet().removeIf(tag -> !effectiveTagMap.isWrittenToModel(process, tag));
       process.run();
     }
 

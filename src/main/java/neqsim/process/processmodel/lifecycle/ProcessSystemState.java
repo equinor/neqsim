@@ -419,6 +419,20 @@ public class ProcessSystemState implements Serializable {
     return createGson().fromJson(json, ProcessSystemState.class);
   }
 
+  /**
+   * Compares two states of a process. Differences below a relative 1e-6 count as solver noise.
+   *
+   * @param oldState the baseline state
+   * @param newState the updated state
+   * @return the added and removed equipment and the changed values
+   */
+  public static ProcessModelState.ModelDiff compare(ProcessSystemState oldState, ProcessSystemState newState) {
+    ProcessModelState.ModelDiff diff = new ProcessModelState.ModelDiff();
+    StateComparison.compare(oldState, newState, "", diff);
+    diff.compareVersions(oldState.version, newState.version);
+    return diff;
+  }
+
   private static Gson createGson() {
     return new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().disableHtmlEscaping()
         .registerTypeAdapter(Instant.class, new InstantAdapter()).create();
@@ -933,7 +947,7 @@ public class ProcessSystemState implements Serializable {
     private static final long serialVersionUID = 1000L;
 
     private double temperature; // K
-    private double pressure; // Pa
+    private double pressure; // bara
     private int numberOfPhases;
     private Map<String, Double> composition; // mole fractions
     private String thermoModelClass;

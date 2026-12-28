@@ -215,7 +215,8 @@ public class VolumeFlowTransmitter extends StreamMeasurementDeviceBaseClass
   @Override
   public void applyFieldValue() {
     if (getTagRole() == InstrumentTagRole.INPUT && hasFieldValue()) {
-      stream.setFlowRate(getFieldValue(), getUnit());
+      // A real transmitter can read slightly below zero when the line is closed.
+      stream.setFlowRate(Math.max(0.0, getFieldValue()), getUnit());
     }
   }
 

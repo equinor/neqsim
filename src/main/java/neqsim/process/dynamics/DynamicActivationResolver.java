@@ -3,8 +3,10 @@ package neqsim.process.dynamics;
 import neqsim.process.ProcessElementInterface;
 import neqsim.process.SimulationInterface;
 import neqsim.process.equipment.battery.BatteryStorage;
+import neqsim.process.equipment.energy.ElectricMotor;
 import neqsim.process.equipment.expander.Expander;
 import neqsim.process.equipment.heatexchanger.HeatExchanger;
+import neqsim.process.equipment.powergeneration.gasturbine.GasTurbineUnit;
 
 /**
  * Conservative resolver for the runtime activation of audited dynamic implementations.
@@ -49,6 +51,23 @@ public final class DynamicActivationResolver {
     if (element instanceof Expander) {
       return resolveExpander((Expander) element);
     }
+    if (element instanceof GasTurbineUnit) {
+      GasTurbineUnit turbine = (GasTurbineUnit) element;
+      if (turbine.getCalculateSteadyState()) {
+        return DynamicActivationStatus.INACTIVE;
+      }
+      return turbine.isShaftConfigured() ? DynamicActivationStatus.ACTIVE
+          : DynamicActivationStatus.INCOMPLETE_CONFIGURATION;
+    }
+
+    if (element instanceof ElectricMotor && !((ElectricMotor) element).getDrivenCompressors().isEmpty()) {
+      ElectricMotor motor = (ElectricMotor) element;
+      if (motor.getCalculateSteadyState()) {
+        return DynamicActivationStatus.INACTIVE;
+      }
+      return motor.isShaftConfigured() ? DynamicActivationStatus.ACTIVE
+          : DynamicActivationStatus.INCOMPLETE_CONFIGURATION;
+    }
 
     return DynamicActivationStatus.UNVERIFIED;
   }
@@ -77,6 +96,23 @@ public final class DynamicActivationResolver {
     }
     if (element instanceof Expander) {
       return expanderDiagnostic((Expander) element);
+    }
+    if (element instanceof GasTurbineUnit) {
+      GasTurbineUnit turbine = (GasTurbineUnit) element;
+      if (turbine.getCalculateSteadyState()) {
+        return "calculateSteadyState selects demand-following operation";
+      }
+      return turbine.isShaftConfigured() ? "direct shaft inertia and governor enabled"
+          : "configure shaft, fuel, specification and synchronized compressor loads without steady demand or power overrides";
+    }
+
+    if (element instanceof ElectricMotor && !((ElectricMotor) element).getDrivenCompressors().isEmpty()) {
+      ElectricMotor motor = (ElectricMotor) element;
+      if (motor.getCalculateSteadyState()) {
+        return "calculateSteadyState selects demand-following operation";
+      }
+      return motor.isShaftConfigured() ? "motor shaft inertia and speed control enabled"
+          : "configure shaft, performance model and compressors with inertia and speeds that match the gear ratios";
     }
 
     if (element instanceof SimulationInterface) {

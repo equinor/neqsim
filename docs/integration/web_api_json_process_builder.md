@@ -87,8 +87,12 @@ A JSON process definition has three top-level sections:
 | `temperature` | number | `288.15` | Temperature in Kelvin |
 | `pressure` | number | `1.01325` | Pressure in bara |
 | `mixingRule` | string | `"classic"` | Mixing rule name |
-| `multiPhaseCheck` | boolean | `false` | Enable multi-phase detection |
+| `multiPhaseCheck` | boolean | `true` for a fluid with water and ethane, a heavier hydrocarbon, CO2 or H2S, and for any fluid with water when the flowsheet has a three-phase separator; else `false` | Look for a third phase, such as water next to gas and oil |
 | `components` | object | — | Map of component name to mole fraction |
+
+Without the check a flash stops at two phases. A fluid with gas, oil and water then gets one liquid with the water dissolved in the oil, and the gas from a separator holds several times too much water. The builder therefore switches the check on for such fluids.
+
+A three-phase separator always looks for an aqueous phase. With `multiPhaseCheck` off, the streams that feed it can report the same fluid as two phases, and enthalpy does not close over the separator. An explicit `false` is kept, and the result then carries a warning. A fluid passed in from Java or an API is never changed, so call `setMultiPhaseCheck(true)` on it first.
 
 ### Multiple Named Fluids
 
@@ -169,6 +173,15 @@ Any type registered in `EquipmentFactory` is supported, including:
 
 `Stream`, `Separator`, `ThreePhaseSeparator`, `Compressor`, `Expander`, `Pump`, `Heater`, `Cooler`, `HeatExchanger`, `Mixer`, `Splitter`, `ThrottlingValve` (`Valve`), `Recycle`, `Adjuster`, `Tank`, `Flare`, `Ejector`, and more.
 
+### Recycle loops
+
+Give the return stream a start value as a `Stream`, and close the loop with a `Recycle` whose `outlet` is that stream.
+
+A closed loop that loses material in every pass, such as glycol that leaves with the dry gas, needs a makeup stream.
+Without one, the only steady state is an empty loop. The solver then converges and `isSuccess()` is true. The result
+holds a warning that names the recycle and the flow its return stream started with. The same warning appears for a
+return that is dry by design, for example a scrubber without liquid.
+
 ### Multistream exchangers
 
 Order the exchanger feeds in an `inlets` array. `E.hx0`, `E.hx1`, and
@@ -218,6 +231,17 @@ Properties are applied via reflection using setter methods. Two formats are supp
   "outletPressure": [80.0, "bara"]
 }
 ```
+
+**Efficiency** is a fraction above 0 and at most 1. A percentage such as `75` on a `Pump`, `Compressor` or
+`Expander` stops the build with the error `INVALID_EFFICIENCY`. A `Pump` with more than 1 vol% gas at the inlet runs,
+but gives a warning.
+
+**Flow rate** of a `Stream` is zero or positive. A negative value stops the build with the error `NEGATIVE_FLOW_RATE`.
+
+**Pump suction:** a `Pump` on liquid at its boiling point, such as the liquid from a separator, gives a note, because
+the height of the vessel is not in the model. Give `suctionLiquidHeight` (m), `suctionLinePressureDrop` (bar) and
+`checkNPSH: true` to check it. Too little suction head then gives a warning with the available and the required value,
+and the quality gate `warning` in `runProcess`. The two values are only used for the suction head, not for the pump power.
 
 ### Compressor Driver Limits
 
@@ -295,6 +319,31 @@ details.
 
 ---
 
+### Distillation column pressures and outlets
+
+This process fragment connects both products of a `DistillationColumn` to coolers.
+Define `feed` upstream. Plain `topPressure` and `bottomPressure` numbers are in
+bara; pairs carry their own pressure units. Here the bottom pressure is 3.5 bara.
+
+```json
+[
+  {"type":"DistillationColumn","name":"stab","inlet":"feed",
+   "properties":{"numberOfTrays":8,"feedTray":4,"hasCondenser":true,"hasReboiler":true,
+                 "refluxRatio":0.5,"topPressure":[3,"bara"],"bottomPressure":[350,"kPa"]}},
+  {"type":"Cooler","name":"gas","inlet":"stab.gasOut"},
+  {"type":"Cooler","name":"oil","inlet":"stab.liquidOut"}
+]
+```
+
+`gasOut` is the overhead and `liquidOut` the bottoms. If a port appears unresolved
+on older builds such as 3.32.0, try plain pressures in bara. Current builds report
+`INVALID_COLUMN_PRESSURE` with the column and property for invalid pressure inputs.
+
+The report of a column has `reboilerDuty_kW`, `condenserDuty_kW` (negative for cooling), `reboilerTemperature_C`,
+`condenserTemperature_C`, the given ratios, and the solver with its status. Studies can read
+`stab.reboilerDuty` and `stab.condenserDuty`. A partial condenser has one free choice: with `refluxRatio`, a
+`condenserTemperature` is not used, and the reply has a warning.
+
 ## 2. Stream Wiring API
 
 ### Dot-Notation References
@@ -311,9 +360,35 @@ The `inlet` field on each equipment definition uses dot-notation to specify whic
 | `"Comp.outlet"` | `Comp.getOutletStream()` |
 
 Port aliases are case-insensitive: `gasOut`, `gas`, `liquidOut`, `liquid`, `oilOut`, `oil`, `waterOut`, `water`, `outlet`.
+
+For a three-phase separator, `waterOut` is initialized when the feed is connected.
+After a JSON round trip, consumers of that port share one stream. Connecting
+multiple consumers does not divide the flow; use a splitter for physical branches.
 Additional aliases accepted by the builder include `out`, `outStream`, `gasOutStream`,
 `liquidOutStream`, `split0`, `split1`, `splitStream_0`, `splitStream_1`, `outlet0`, `outlet1`,
-`hx0`, and `hx1`.
+`hx0`, and `hx1`. `outletN` selects an outlet by its zero-based number.
+
+Other outlets are named after their getter: `getPermeateStream` gives `mem.permeate`,
+`getRetentateStream` gives `mem.retentate` and `getAcidGasOutStream` gives `reg.acidGasOut`.
+
+A port that the unit does not have stops the build with `UNKNOWN_OUTLET_PORT`, and the message
+lists the ports of that unit. A two-phase `Separator` has no `oilOut` or `waterOut`; use
+`liquidOut`. Only a reference without a port, or with `outlet`, `out` or `outStream`, gives the
+first outlet of a unit that has several. NeqSim 3.32.0 and older return the first outlet for an
+unknown port, so `sep.oilOut` on a two-phase separator is the gas there.
+
+### Number of feeds
+
+`Mixer`, `Manifold`, separators, tanks, columns and exchangers accept several feeds in `inlets`.
+Units with one inlet, such as `Cooler`, `Compressor`, `ThrottlingValve`, `Pump` and the pipes,
+stop the build with `TOO_MANY_INLETS`. Add a `Mixer` in front of them, so that the pressure and
+temperature of the mixing point are visible. NeqSim 3.32.0 and older keep only the last feed.
+
+An `Ejector` needs exactly two `inlets`: the motive stream first, the suction stream second.
+`SimpleTEGAbsorber` and `SimpleAmineAbsorber` need exactly two `inlets`: gas first, lean solvent
+second. Use `gasOut` for the treated gas and `liquidOut` for the rich solvent.
+`SimpleAmineRegenerator` takes the rich amine as `inlet` and has the ports `leanAmineOut` and
+`acidGasOut`.
 
 ### Programmatic Wiring on ProcessSystem
 
@@ -698,7 +773,12 @@ same `fullReport` ZIP. The archive includes a printable A3 HTML equipment report
 an Excel workbook, and the matching equipment JSON. The register uses the solved
 system or areas to estimate size, dry weight, purchased and installed cost.
 Read the basis, bulk valves and holds before using totals. Its default cost
-basis is US Gulf Coast, USD, CEPCI 810 (2025). Model a physical item once for
+basis for this JSON route is assumed Norway offshore (factor 1.30), USD,
+CEPCI 810 (2025), class 5, with SIZED vessels, NORSOK P-002 pressure screening
+and a design flow factor of 1.10. Override the cost basis for other locations.
+Missing heater/cooler utility data require area review. GasTurbine packages
+need separate pricing. Cost exclusions never suppress process balance failures.
+Model a physical item once for
 estimating. With optional `equipmentListOptions`, use `projectName`, a `tags`
 map from equipment names to project tags, and an `excludeUnits` map from exact
 names to written reasons (such as the second simulated side of one exchanger).
@@ -718,6 +798,65 @@ only. The report includes one shell, one set of packing and one purchase price.
 Its structured `packedColumnDesign` lists the governing stage, flood percentage,
 bed pressure drop, wetting check, shell sizing pressure and input assumptions.
 See [Equipment list for cost estimation](../process/equipment_list_cost_estimation.md#packed-absorbers-from-equilibrium-stages).
+
+## Preparing a single-area dynamic model
+
+Add these optional fields beside `processJson` in `runDynamic` (use actual valve names):
+
+```json
+{
+  "duration_seconds": 60,
+  "timeStep_seconds": 1,
+  "dynamicPreparation": {
+    "autoSize": true, "vesselBasis": "AUTO", "designFlowFactor": 1.1,
+    "valveOpeningPercent": 60, "levelFraction": 0.3,
+    "residenceTime_seconds": 180, "proposeControls": true
+  },
+  "events": [
+    {"time_seconds": 30, "unit": "XV", "action": "close"},
+    {"time_seconds": 20, "unit": "PCV", "property": "percentValveOpening",
+     "value": 0, "rampSeconds": 5}
+  ]
+}
+```
+
+Run a no-disturbance case first. Review `data.dynamicPreparation.sizes`, `warnings`
+and `processJson`. Reuse that definition **without** `dynamicPreparation` to replay
+the rebuilt, steady-validated process. Existing dimensions, Cv, speed, mode and
+control philosophy take precedence. AUTO calls native separator and valve sizing
+at the solved design point. The factor defaults to 1.10 and the opening to 60%
+(100% for ESD). These are sizing targets, not measured steady openings. Optional
+residence time is subject to mechanical minima; level is a fraction in (0,1).
+Use `vesselBasis: "SIZED"` without a residence target for equipment-list dimensions
+generated from the same case. This does not import an edited workbook.
+
+For chartless compressors autoSize selects `QUASI_STEADY` if no mode was given.
+It checks the current speed first, then 1,000 through 30,000 rpm in 1,000 rpm
+increments against the native impeller checks at solved head and flow. No feasible
+candidate means retaining the original speed with a warning. Confirm high-speed
+machines and driver availability with a vendor; no speed map is synthesized.
+`proposeControls` writes direct level and pressure loops for unambiguous flowing
+separator outlets with a free control/throttling valve, reporting missing actuators.
+Review gains, direction, dry outlets, interface levels, anti-surge and protective
+functions separately. It does not infer trip settings or SIL.
+
+For steady `runProcess`, root `autoSizing: {"enabled":true,"safetyFactor":1.2}`
+instead requests general native sizing (including screening compressor maps).
+Root `equipmentDesign` applies supplied values, not automatic sizing:
+`separatorSizing` (unitNames, innerDiameterM, tanTanLengthM), `valveSizingGroups`
+(unitNames, installedCv, normalOpeningPercent), `compressorSizing` and
+`coolerSizing` are arrays. Do not combine these design routes with dynamic autoSize.
+
+Events split the grid at start/end and apply at accepted boundaries, before the
+following interval. Ramps are sampled and held, so use a step shorter than the
+ramp. Submit moves in order per valve, without overlap. Ordinary opening moves
+set travel directly and take manual ownership of any PID. ESD valves accept only
+a single close demand, using native trip stroke time; no reset or bypass.
+There are limits of 1,000 events and 10,000 integration steps after splitting.
+Plot `eventOpening_percent` and `vessels` against `data.time_seconds`. Vessel
+`inventory_kg`, `pressure_bara`, `peakPressure_bara` and `netInflow_kg_s`
+(negative native balance) are sample diagnostics, not substep peaks or proof of
+integrated mass closure. A successful simulation is not safety qualification.
 
 ## Dynamic separation, anti-surge control and pressure protection
 
@@ -742,12 +881,46 @@ diagnostics. Travel utilization is opening divided by the configured maximum ope
 For a transient, pass the same object in `processJson`. This command creates the complete
 `runDynamic` input from the example, including a five-second feed disturbance.
 
+`data.dynamicCapabilities` reports each unit's declared capability. Gas-only
+separators in `runDynamic` start at zero liquid level unless explicitly set.
+For a standard `Separator`, direct Java calls also fill the whole vessel with gas
+at transient initialization when gas is the only phase. Initialization warns and
+discards a positive level without a liquid phase. The optional `prepareDryGasStartup()`
+clears an unspecified level before instrumentation samples it. A completed run
+can return `qualityGate.verdict: warning`: check `warnings` for non-finite
+measurements, nonpositive pressure, pressure changes over 50% from the start,
+liquid levels reaching 90% or falling from positive to zero, and explicitly
+bounded automatic loops at a limit for more than half the steps. These are
+screening flags, not design limits or proof of steady-state stability.
+
 ```sh
 jq '{processJson: ., duration_seconds: 5, timeStep_seconds: 0.5,
      boundarySchedule: {stream: "Feed", time_seconds: [0, 3],
-       pressure_bara: [60, 65], massFlow_kg_h: [50000, 51000]}}' \
+       pressure_bara: [60, 65]}}' \
   examples/process-json/three-stage-recompression.json > dynamic-request.json
 ```
+
+Schedule `massFlow_kg_h` only for a feed without a valve after it. A valve decides
+the flow from its opening and the pressures, so a scheduled flow has no effect there.
+`data.boundarySchedule.actualMassFlow_kg_h` gives the flow in each step, and the reply
+has a warning when it differs more than 1% from the schedule.
+
+The schedule can also be a list with one object for each point, for example
+`[{"stream": "Feed", "time_seconds": 0, "massFlow_kg_h": 60000}, {"time_seconds": 120, "massFlow_kg_h": 30000}]`.
+Every point must give the same quantities. A block with a wrong JSON shape stops the run before the
+steady-state solve with `INPUT_ERROR`, the field name and the right shape. A field that `runDynamic`
+does not read gives a warning, and the quality gate becomes `warning`.
+
+Without `controlPhilosophy`, pressure and level controllers are added on the separator
+outlet valves. A valve without `percentValveOpening`, Cv or Kv is then sized for 50%
+opening at the steady flow, so that the controller can act both ways. `data.controllers`
+gives set point, measured value, output, Cv and valve opening (start, end, minimum,
+maximum). There is a warning when a pressure ends more than 1% from its set point, a level
+more than 0.05 of the vessel, or a valve is fully open for more than five samples in a row.
+
+Each valve needs its own inlet stream. Use a `Splitter` for a control valve and a blowdown
+valve on the same outlet. With a `blowdownValve` in `highPressureTrip`, the reply gives
+`blowdownFlow_kg_h`, `blowdownPeakFlow_kg_h` and `blowdownMass_kg`.
 
 Boundary values are linearly interpolated at integration boundaries, held over the next
 interval, and held at the final value after the last knot. A trip is evaluated on the
@@ -772,6 +945,11 @@ this loop opens the recycle valve when suction flow approaches the surge curve.
   "kp": 30, "ti_seconds": 5, "minOutput": 0, "maxOutput": 100
 }
 ```
+
+Use this loop also when the model has `antiSurgeSystems`. That block checks the equipment names and
+the design in the steady state, but it does not move a valve in `runDynamic`. The reply then has
+`data.antiSurgeSystems.appliedInTransient: false`, the binding result of the steady state, and a warning
+for each compressor without an automatic `surgeMargin` loop.
 
 | Measurement | Source | Setpoint unit |
 | --- | --- | --- |

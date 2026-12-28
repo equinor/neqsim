@@ -65,9 +65,26 @@ public class PhaseAmmoniaEos extends PhaseEos {
     componentArray[compNumber] = new ComponentAmmoniaEos(name, moles, molesInPhase, compNumber);
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * @throws UnsupportedOperationException if fixed-density evaluation is requested
+   */
+  @Override
+  public void setConstantPhaseVolume(boolean constantPhaseVolume) {
+    if (constantPhaseVolume) {
+      throw new UnsupportedOperationException("Ammonia EOS does not support fixed-volume phase initialization");
+    }
+    super.setConstantPhaseVolume(false);
+  }
+
   /** {@inheritDoc} */
   @Override
   public void init(double totalNumberOfMoles, int numberOfComponents, int initType, PhaseType pt, double beta) {
+    // Also reject old serialized phases that were marked constant-volume before this guard existed.
+    if (isConstantPhaseVolume()) {
+      throw new UnsupportedOperationException("Ammonia EOS does not support fixed-volume phase initialization");
+    }
     setType(pt);
     double[] props = ammoniaUtil().properties();
     pressure = props[0] / 100.0; // convert from kPa to bar

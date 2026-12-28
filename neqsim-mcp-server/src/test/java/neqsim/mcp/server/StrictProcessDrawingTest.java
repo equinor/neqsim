@@ -24,7 +24,8 @@ class StrictProcessDrawingTest {
   private static final String FEED = "{\"type\":\"Stream\",\"name\":\"Feed\",\"properties\":{\"flowRate\":[1200,\"kg/hr\"]}}";
   private static final String COMPRESSOR = "{\"type\":\"Compressor\",\"name\":\"K-101\",\"inlet\":\"Feed\","
       + "\"properties\":{\"outletPressure\":[35,\"bara\"]}}";
-  private static final String TRAIN = FEED + "," + COMPRESSOR + ",{\"type\":\"Stream\",\"name\":\"Product\",\"inlet\":\"K-101\"}";
+  private static final String TRAIN = FEED + "," + COMPRESSOR
+      + ",{\"type\":\"Stream\",\"name\":\"Product\",\"inlet\":\"K-101\"}";
 
   private static final String REVIEW = "\"includeDrawio\":true,\"allowDrawioWarnings\":true,";
 
@@ -32,10 +33,12 @@ class StrictProcessDrawingTest {
   @Test
   void processSchemaAdvertisesReviewCopies() {
     JsonObject input = JsonParser.parseString(neqsim.mcp.catalog.SchemaCatalog.processInputSchema()).getAsJsonObject();
-    assertEquals("boolean", input.getAsJsonObject("properties").getAsJsonObject("allowDrawioWarnings")
-        .get("type").getAsString());
-    JsonObject output = JsonParser.parseString(neqsim.mcp.catalog.SchemaCatalog.processOutputSchema()).getAsJsonObject();
-    String description = output.getAsJsonObject("properties").getAsJsonObject("drawio").get("description").getAsString();
+    assertEquals("boolean",
+        input.getAsJsonObject("properties").getAsJsonObject("allowDrawioWarnings").get("type").getAsString());
+    JsonObject output = JsonParser.parseString(neqsim.mcp.catalog.SchemaCatalog.processOutputSchema())
+        .getAsJsonObject();
+    String description = output.getAsJsonObject("properties").getAsJsonObject("drawio").get("description")
+        .getAsString();
     assertTrue(description.contains("WARN") && description.contains("reviewOnly"));
   }
 
@@ -81,8 +84,8 @@ class StrictProcessDrawingTest {
     assertEquals("FAIL", nativeOverlap.get("status").getAsString());
     assertFalse(nativeOverlap.has("content"));
     JsonObject errors = run(mixer(10), REVIEW).getAsJsonObject("drawio");
-    assertTrue(errors.getAsJsonArray("sheets").get(0).getAsJsonObject().getAsJsonObject("counts")
-        .get("ERROR").getAsInt() > 0);
+    assertTrue(
+        errors.getAsJsonArray("sheets").get(0).getAsJsonObject().getAsJsonObject("counts").get("ERROR").getAsInt() > 0);
     assertEquals("FAIL", errors.get("status").getAsString());
     assertFalse(errors.has("content"));
     assertFalse(run(FEED, REVIEW).getAsJsonObject("drawio").has("content"));
@@ -111,8 +114,8 @@ class StrictProcessDrawingTest {
 
   @Test
   void reviewOptionIsBooleanAndDoesNotRequestADrawingByItself() {
-    assertEquals("error", run(TRAIN, "\"includeDrawio\":true,\"allowDrawioWarnings\":\"true\",")
-        .get("status").getAsString());
+    assertEquals("error",
+        run(TRAIN, "\"includeDrawio\":true,\"allowDrawioWarnings\":\"true\",").get("status").getAsString());
     assertFalse(run(TRAIN, "\"allowDrawioWarnings\":true,").has("drawio"));
     JsonObject pass = run(TRAIN, REVIEW).getAsJsonObject("drawio");
     assertEquals("PASS", pass.get("status").getAsString());

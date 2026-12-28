@@ -101,8 +101,11 @@ def test_two_neqsim_jars_are_rejected_before_jvm_start(tmp_path, monkeypatch):
 def test_reused_jvm_from_other_build_fails_in_checkout(tmp_path, monkeypatch):
     (tmp_path / "src/main/java").mkdir(parents=True)
     (tmp_path / "pom.xml").write_text("<project/>", encoding="utf-8")
+    (tmp_path / "neqsim-mcp-server").mkdir()
+    (tmp_path / "neqsim-mcp-server/pom.xml").touch()
     monkeypatch.setattr(setup, "_ensure_jvm_available", lambda verbose=True: None)
     monkeypatch.setattr(setup.jpype, "isJVMStarted", lambda: True)
+    _mock_running_java_version(monkeypatch)
     monkeypatch.setattr(
         setup, "loaded_neqsim_source", lambda probe=None: tmp_path / "pip.jar"
     )
@@ -114,6 +117,11 @@ def _jvm_started_at(monkeypatch, epoch_seconds):
     bean = SimpleNamespace(getStartTime=lambda: epoch_seconds * 1000.0)
     factory = SimpleNamespace(getRuntimeMXBean=lambda: bean)
     monkeypatch.setattr(setup.jpype, "JClass", lambda name: factory)
+
+
+def _mock_running_java_version(monkeypatch):
+    java_system = SimpleNamespace(getProperty=lambda name: "21")
+    monkeypatch.setattr(setup.jpype, "JClass", lambda name: java_system)
 
 
 def test_class_rebuilt_after_jvm_start_is_detected(tmp_path, monkeypatch):
@@ -139,11 +147,14 @@ def test_class_path_beyond_windows_max_path_is_scanned(tmp_path, monkeypatch):
 def test_reused_jvm_with_rebuilt_checkout_fails(tmp_path, monkeypatch):
     (tmp_path / "src/main/java").mkdir(parents=True)
     (tmp_path / "pom.xml").write_text("<project/>", encoding="utf-8")
+    (tmp_path / "neqsim-mcp-server").mkdir()
+    (tmp_path / "neqsim-mcp-server/pom.xml").touch()
     classes = tmp_path / "target" / "classes"
     classes.mkdir(parents=True)
     monkeypatch.setattr(setup, "_startup_jar", None)
     monkeypatch.setattr(setup, "_ensure_jvm_available", lambda verbose=True: None)
     monkeypatch.setattr(setup.jpype, "isJVMStarted", lambda: True)
+    _mock_running_java_version(monkeypatch)
     monkeypatch.setattr(setup, "loaded_neqsim_source", lambda probe=None: classes)
     monkeypatch.setattr(
         setup, "changed_since_jvm_start", lambda source: classes / "X.class"

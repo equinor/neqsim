@@ -1,7 +1,6 @@
 package neqsim.thermo.phase;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.Test;
@@ -20,9 +19,6 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
 class CPAFullyImplicitBenchmarkTest extends neqsim.NeqSimTest {
 
   private static final Logger logger = LogManager.getLogger(CPAFullyImplicitBenchmarkTest.class);
-
-  /** Number of TP flash repetitions for timing. */
-  private static final int N_REPS = 10;
 
   // ------- Accuracy tests -------
 
@@ -124,117 +120,6 @@ class CPAFullyImplicitBenchmarkTest extends neqsim.NeqSimTest {
     assertMatch(r, 0.02);
   }
 
-  // ------- Comprehensive timing benchmark -------
-
-  /**
-   * Detailed timing benchmark across multiple fluid types and conditions.
-   */
-  @Test
-  void testDetailedTimingBenchmark() {
-    logger.info("\n====================================================================");
-    logger.info("  CPA Fully Implicit vs Standard Nested — Detailed Benchmark");
-    logger.info("====================================================================");
-    logger.info(String.format("%-45s %8s %8s %6s %6s", "Case", "Std(ms)", "Impl(ms)", "Ratio", "Phases"));
-    logger.info("--------------------------------------------------------------------");
-
-    // Case 1: Pure water sweep
-    benchmarkCase("Pure water (T sweep)", new CaseBuilder() {
-      @Override
-      public void configure(SystemInterface sys, int idx) {
-        sys.addComponent("water", 1.0);
-        sys.setMixingRule(10);
-      }
-    }, generateTP(273.15 + 10, 10, 1.0, 0));
-
-    // Case 2: Water + methane
-    benchmarkCase("Methane + water", new CaseBuilder() {
-      @Override
-      public void configure(SystemInterface sys, int idx) {
-        sys.addComponent("methane", 0.95);
-        sys.addComponent("water", 0.05);
-        sys.setMixingRule(10);
-        sys.setMultiPhaseCheck(true);
-      }
-    }, generateTP(273.15 + 5, 15, 50.0, 30));
-
-    // Case 3: Natural gas + water + MEG
-    benchmarkCase("NatGas + water + MEG", new CaseBuilder() {
-      @Override
-      public void configure(SystemInterface sys, int idx) {
-        sys.addComponent("methane", 0.80);
-        sys.addComponent("ethane", 0.06);
-        sys.addComponent("propane", 0.03);
-        sys.addComponent("n-butane", 0.01);
-        sys.addComponent("water", 0.08);
-        sys.addComponent("MEG", 0.02);
-        sys.setMixingRule(10);
-        sys.setMultiPhaseCheck(true);
-      }
-    }, generateTP(273.15 + 5, 20, 50.0, 30));
-
-    // Case 4: Gas condensate + water
-    benchmarkCase("GasCondensate + water", new CaseBuilder() {
-      @Override
-      public void configure(SystemInterface sys, int idx) {
-        sys.addComponent("methane", 0.70);
-        sys.addComponent("ethane", 0.07);
-        sys.addComponent("propane", 0.05);
-        sys.addComponent("n-butane", 0.03);
-        sys.addComponent("n-pentane", 0.02);
-        sys.addComponent("n-hexane", 0.01);
-        sys.addComponent("n-heptane", 0.005);
-        sys.addComponent("water", 0.065);
-        sys.setMixingRule(10);
-        sys.setMultiPhaseCheck(true);
-      }
-    }, generateTP(273.15 + 20, 20, 80.0, 40));
-
-    // Case 5: Oil + gas + water + MEG
-    benchmarkCase("Oil+Gas+Water+MEG", new CaseBuilder() {
-      @Override
-      public void configure(SystemInterface sys, int idx) {
-        sys.addComponent("methane", 0.40);
-        sys.addComponent("ethane", 0.05);
-        sys.addComponent("propane", 0.04);
-        sys.addComponent("n-butane", 0.03);
-        sys.addComponent("n-pentane", 0.03);
-        sys.addComponent("n-hexane", 0.04);
-        sys.addComponent("n-heptane", 0.08);
-        sys.addComponent("n-octane", 0.05);
-        sys.addComponent("water", 0.25);
-        sys.addComponent("MEG", 0.03);
-        sys.setMixingRule(10);
-        sys.setMultiPhaseCheck(true);
-      }
-    }, generateTP(273.15 + 40, 20, 100.0, 50));
-
-    // Case 6: MEG-water binary sweep
-    benchmarkCase("MEG + water (P sweep)", new CaseBuilder() {
-      @Override
-      public void configure(SystemInterface sys, int idx) {
-        sys.addComponent("MEG", 0.4);
-        sys.addComponent("water", 0.6);
-        sys.setMixingRule(10);
-      }
-    }, generateTP(273.15 + 25, 0, 10.0, 40));
-
-    // Case 7: Methanol + water + methane
-    benchmarkCase("Methanol+Water+Methane", new CaseBuilder() {
-      @Override
-      public void configure(SystemInterface sys, int idx) {
-        sys.addComponent("methane", 0.85);
-        sys.addComponent("methanol", 0.05);
-        sys.addComponent("water", 0.10);
-        sys.setMixingRule(10);
-        sys.setMultiPhaseCheck(true);
-      }
-    }, generateTP(273.15 + 0, 15, 60.0, 30));
-
-    logger.info("====================================================================\n");
-
-    assertTrue(true, "Benchmark completed");
-  }
-
   // ------- Phase-by-phase comparison -------
 
   /**
@@ -291,55 +176,6 @@ class CPAFullyImplicitBenchmarkTest extends neqsim.NeqSimTest {
     double densImplPh0;
     double zStdPh0;
     double zImplPh0;
-  }
-
-  private double[][] generateTP(double tBase, double tStep, double pBase, double pStep) {
-    double[][] tp = new double[N_REPS][2];
-    for (int i = 0; i < N_REPS; i++) {
-      tp[i][0] = tBase + i * tStep;
-      tp[i][1] = pBase + i * pStep;
-    }
-    return tp;
-  }
-
-  private void benchmarkCase(String label, CaseBuilder builder, double[][] tp) {
-    // Warm up both solvers for JIT compilation
-    for (int i = 0; i < 2; i++) {
-      SystemInterface warmupStd = new SystemSrkCPAstatoil(tp[0][0], tp[0][1]);
-      builder.configure(warmupStd, 0);
-      ThermodynamicOperations opsStd = new ThermodynamicOperations(warmupStd);
-      opsStd.TPflash();
-
-      SystemInterface warmupImpl = new SystemSrkCPAstatoilFullyImplicit(tp[0][0], tp[0][1]);
-      builder.configure(warmupImpl, 0);
-      ThermodynamicOperations opsImpl = new ThermodynamicOperations(warmupImpl);
-      opsImpl.TPflash();
-    }
-
-    int nPhases = -1;
-
-    long startStd = System.nanoTime();
-    for (int i = 0; i < tp.length; i++) {
-      SystemInterface sys = new SystemSrkCPAstatoil(tp[i][0], tp[i][1]);
-      builder.configure(sys, i);
-      ThermodynamicOperations ops = new ThermodynamicOperations(sys);
-      ops.TPflash();
-      nPhases = sys.getNumberOfPhases();
-    }
-    long timeStd = System.nanoTime() - startStd;
-
-    long startImpl = System.nanoTime();
-    for (int i = 0; i < tp.length; i++) {
-      SystemInterface sys = new SystemSrkCPAstatoilFullyImplicit(tp[i][0], tp[i][1]);
-      builder.configure(sys, i);
-      ThermodynamicOperations ops = new ThermodynamicOperations(sys);
-      ops.TPflash();
-    }
-    long timeImpl = System.nanoTime() - startImpl;
-
-    double ratio = (double) timeImpl / timeStd;
-    logger.info(
-        String.format("%-45s %8d %8d %6.2f %6d", label, timeStd / 1_000_000, timeImpl / 1_000_000, ratio, nPhases));
   }
 
   private CompareResult compareFlash(double T, double P, boolean gas, boolean oil, boolean meg) {

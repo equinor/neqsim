@@ -88,6 +88,19 @@ reports the actual equipment runs.
 
 ## Steady-to-Dynamic Handoff
 
+External mass balance can close while an internal loop is still drifting:
+the return cancels at the flowsheet boundary. For each tear, retain the inlet
+guess **before** the iteration updates it and compare it with the calculated
+return at the same boundary. Check component rates, temperature and pressure
+against the specified tolerances. Two references to the same updated stream
+cannot establish closure.
+
+When a heater or pressure sweep produces a sharp rise in recycle relative to
+fresh feed, replay the point from an independent initial state and check
+equipment capacity. High circulation alone does not prove divergence. Do not
+initialize a transient from a point with unresolved residuals, even if the
+process quality gate passed.
+
 Use the same `Recycle` object for the converged steady state and the following
 transient. In steady state, `ProcessSystem` iterates the tear stream with the
 configured direct-substitution, Wegstein, or Broyden method. In transient mode,
@@ -131,8 +144,8 @@ recycle.setTolerance(1e-6);
 // Separate tolerances for flow and composition
 recycle.setFlowTolerance(1e-4);
 recycle.setCompositionTolerance(1e-6);
-recycle.setTemperatureTolerance(0.1);  // K
-recycle.setPressureTolerance(0.01);    // bar
+recycle.setTemperatureTolerance(0.1);  // percent
+recycle.setPressureTolerance(0.01);    // percent
 ```
 
 `setFlowTolerance()` retains its legacy units: **kg/s below 1 kg/s** loop
@@ -145,11 +158,31 @@ adds an **OR** acceptance criterion: it can relax the legacy criterion, but it
 cannot make a loose legacy tolerance stricter. Tighten `setFlowTolerance()`
 first when an absolute limit should govern convergence.
 
+### Tolerance on a product
+
+A small return stream may need many passes to meet its own tolerance although the products no longer change. Set the
+tolerance on the product instead:
+
+```java
+process.setRecycleProductTolerance(exportOil, 1.0e-4); // export oil mass flow within 0.01 %
+process.run();
+```
+
+The change from one pass to the next is not the error: a loop that returns most of its own flow moves in small steps
+although it is far from the solution. NeqSim estimates the remaining error from how fast the steps shrink. If the last
+two changes have the ratio `r`, the estimate is `change / (1 - r)`. It must be below the tolerance in two successive
+passes, and the open mass balance over all recycles must be below the same amount.
+
+The product tolerances replace the flow, composition and temperature tolerances of every `Recycle` in the process.
+Tolerances on pressure, selected components and aqueous tracers still apply. Only mass flow is controlled, so add a
+tolerance for each product that matters and check quality targets such as vapour pressure separately.
+`clearRecycleProductTolerances()` returns to the tolerances of each `Recycle`.
+
 ### Maximum Iterations
 
 ```java
 // Limit iterations
-recycle.setMaximumIterations(50);
+recycle.setMaxIterations(50);
 ```
 
 ### Damping
@@ -178,10 +211,9 @@ recycle.setAccelerationMethod(AccelerationMethod.WEGSTEIN);
 ### Broyden Acceleration
 
 ```java
-import neqsim.process.equipment.util.BroydenAccelerator;
+import neqsim.process.equipment.util.AccelerationMethod;
 
-BroydenAccelerator accelerator = new BroydenAccelerator();
-recycle.setAccelerationMethod(accelerator);
+recycle.setAccelerationMethod(AccelerationMethod.BROYDEN);
 ```
 
 The accelerator solves the fixed-point residual `g(x) - x` with a damped
@@ -194,9 +226,43 @@ stream using `setOutletStream(stream)`. If missing, `run()` reports the recycle
 name and the required configuration. Before wiring, `getOutletStream()` returns
 `null` so process modules can inspect the connection without running the recycle.
 
+### Flow acceleration
+
+```java
+recycle.setAccelerationMethod(AccelerationMethod.WEGSTEIN);
+recycle.setFlowAcceleration(true);
+```
+
+By default only the composition is accelerated. A loop that returns most of its own
+flow, such as scrubber condensate that flashes off again in a hot separator, is slow in
+the flow itself. `setFlowAcceleration(true)` accelerates component molar flows, which
+covers composition and total flow. See the
+[acceleration guide](../../../simulation/recycle_acceleration_guide.md#flow-acceleration)
+for an example with pass counts.
+
+### Compressors inside a loop
+
+```java
+process.setDeferLoopCompressors(true);
+process.run();
+```
+
+A compressor with a specified outlet pressure, followed by a cooler with a specified outlet temperature, does not
+change the return streams. With this option NeqSim calculates such a compressor in the first pass and again when the
+loops have converged. In between, its outlet is estimated at the specified pressure and the first discharge
+temperature, which takes one TP flash. The gas may pass through mixers before the cooler.
+
+The last pass always runs every unit, so powers, duties and streams are converged to the same tolerances as without the
+option. It costs one extra pass and therefore pays off for loops with many passes. In a test flowsheet with two
+compressors and about 23 passes per solve, the solution time fell by 36 to 42 %.
+
+The option is off by default. It has no effect on compressors that calculate their outlet pressure from speed, power
+or compression ratio, or when the loops contain units such as adjusters and calculators, which can read a compressor
+outside the stream connections.
+
 ### Composition acceleration and diagnostics
 
-Per-recycle Wegstein and Broyden acceleration operates on overall component mole
+Per-recycle Wegstein and Broyden acceleration operates by default on overall component mole
 fractions. Temperature, pressure and total molar flow use the current return
 stream values. The accelerated composition updates component inventories and
 is TP-flashed before publication; the gas and liquid phases retain distinct
@@ -274,7 +340,7 @@ mixer.addStream(solventRecycle.getOutletStream());
 process.run();
 
 // Check convergence
-if (solventRecycle.isConverged()) {
+if (solventRecycle.solved()) {
     System.out.println("Recycle converged in " + 
         solventRecycle.getIterations() + " iterations");
 }
@@ -338,33 +404,39 @@ process.add(innerRecycle);
 
 ## Convergence Monitoring
 
-### Check Status
+### Trace components
+
+A trace component can double while the sum of absolute changes in mole
+fraction remains below the bulk tolerance. To check a specific species,
+configure its exact fluid name before solving. For example, after wiring
+the recycle and adding the units to the process, use the following calls.
 
 ```java
-// Check if converged
-boolean converged = recycle.isConverged();
-
-// Get number of iterations
-int iterations = recycle.getIterations();
-
-// Get current error
-double error = recycle.getError();
-
-System.out.println("Recycle status:");
-System.out.println("  Converged: " + converged);
-System.out.println("  Iterations: " + iterations);
-System.out.println("  Error: " + error);
+recycle.setComponentTolerance("methanol", 1e-4);
+process.run();
+boolean converged = recycle.solved();
+double methanolChange = recycle.getComponentFlowResidual("methanol");
 ```
 
-### Convergence History
+The residual compares the previous tear rate and the newly calculated return
+before Wegstein or Broyden acceleration. It uses total component molar flow
+across all phases. Divide the absolute difference by the larger absolute rate.
+Two zero rates give zero. A change from zero to a positive rate gives one.
+The example requires a change below 0.01 percent. Near zero this can be
+very strict, so check the actual rates and the process iteration limit.
 
-```java
-// Get convergence history for debugging
-double[] errorHistory = recycle.getErrorHistory();
-for (int i = 0; i < errorHistory.length; i++) {
-    System.out.println("Iteration " + i + ": error = " + errorHistory[i]);
-}
-```
+Every configured component must pass in addition to the bulk checks on an
+active loop. `setTolerance` changes the four bulk tolerances independently.
+Call `clearComponentTolerances()` to remove all component checks.
+
+The getter returns the last comparison. A repeated evaluation can legitimately
+give zero. A missing comparison, an unconfigured name or a low-flow bypass
+returns `NaN`. A configured name missing from the active return raises an
+error. A newly introduced species requires another pass before comparison.
+
+Use `getIterations()`, `getErrorComposition()`, `getErrorFlow()`,
+`getErrorTemperature()` and `getErrorPressure()` for the bulk diagnostics.
+Check external component balances separately, including each product phase.
 
 ---
 
@@ -392,7 +464,7 @@ recycle.setDampingFactor(0.8);
 ```java
 // Heavy damping for oscillating systems
 recycle.setDampingFactor(0.3);
-recycle.setMaximumIterations(100);
+recycle.setMaxIterations(100);
 ```
 
 ### Non-Convergence

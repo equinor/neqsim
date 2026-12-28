@@ -231,8 +231,8 @@ class PipelineGuideDocumentationTest extends neqsim.NeqSimTest {
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(diagnostics, null, StandardCharsets.UTF_8)) {
       Iterable<? extends JavaFileObject> units = manager.getJavaFileObjects(sourceFile.toFile());
       boolean compiled = compiler.getTask(null, manager, diagnostics,
-          Arrays.asList("-source", "8", "-target", "8", "-classpath", classpath, "-d", temporaryDirectory.toString()),
-          null, units).call();
+          Arrays.asList("--release", "17", "-classpath", classpath, "-d", temporaryDirectory.toString()), null, units)
+          .call();
       assertTrue(compiled, document + " [" + example + "] compilation failed: " + diagnostics.getDiagnostics());
     }
     try (URLClassLoader loader = new URLClassLoader(new URL[] {temporaryDirectory.toUri().toURL()},

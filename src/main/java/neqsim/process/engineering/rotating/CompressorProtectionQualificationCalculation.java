@@ -206,6 +206,14 @@ public final class CompressorProtectionQualificationCalculation implements
         return this;
       }
 
+      /**
+       * Sets the settle-out evidence.
+       *
+       * @param pressureBara highest pressure after the trip in bara. From {@code SettleOutPressureResult}, use
+       * {@code getRatingCheckPressureBara()}, which includes that the gas is heated again by the steel.
+       * @param suctionRatingBara pressure rating of the suction system in bara
+       * @return this builder
+       */
       public Builder settleOut(double pressureBara, double suctionRatingBara) {
         settleOutPressureBara = pressureBara;
         suctionSystemRatingBara = suctionRatingBara;

@@ -8,7 +8,7 @@ qualification workflow.
 Run the focused exact-head gate from the repository root:
 
 ```bash
-./mvnw test -Dtest=McpAcceptanceBaselineRunnerTests,ProcessRunnerBalanceEvidenceTests
+./mvnw test -Dtest=McpAcceptanceBaselineRunnerTest,ProcessRunnerBalanceEvidenceTest
 ```
 
 The test validates the compact baseline JSON returned by the runner. Every fixture is executed twice. A caller that

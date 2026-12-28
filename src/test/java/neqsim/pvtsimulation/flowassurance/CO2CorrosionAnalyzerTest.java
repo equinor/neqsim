@@ -14,6 +14,19 @@ import org.junit.jupiter.api.Test;
  */
 @Tag("slow")
 public class CO2CorrosionAnalyzerTest {
+  /** Checks the sweet gas case in NeqSim-Colab issue 645 at 25 degrees Celsius and 100 bara. */
+  @Test
+  void testMolalCarbonatePH() {
+    CO2CorrosionAnalyzer analyzer = new CO2CorrosionAnalyzer(25.0, 100.0);
+    analyzer.setCO2MoleFractionInGas(0.02);
+    analyzer.setWaterMoleFractionInGas(0.20);
+    analyzer.setMethaneMoleFractionInGas(0.78);
+    analyzer.run();
+
+    assertEquals(3.85, analyzer.getAqueousPH(), 0.10);
+    assertTrue(analyzer.toJson().contains("SOLUTE_MOLALITY"));
+  }
+
   @Tag("slow")
   @Test
   void testPureCO2WaterSystem() {

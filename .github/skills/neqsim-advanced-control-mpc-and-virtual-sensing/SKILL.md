@@ -1,7 +1,7 @@
 ---
 name: neqsim-advanced-control-mpc-and-virtual-sensing
 description: "Guides agents through ProcessLinkedMPC, ProcessLinearizer, ModelPredictiveController, VirtualFlowMeter, SoftSensor, and DataReconciliationEngine. USE WHEN: identifying a process model for MPC, exporting state-space or industrial controller models, estimating unmetered flow or properties, checking controller structures, detecting steady state, reconciling noisy measurements, or screening controller performance."
-last_verified: "2026-11-18"
+last_verified: "2026-12-27"
 ---
 
 # Advanced Control, MPC, and Virtual Sensing
@@ -140,9 +140,12 @@ mpc.applyMoves()
 - `ProcessLinearizer` perturbs a local model; results can be misleading at hard bounds, discontinuities, phase transitions, or a non-converged base point. Re-check nonlinear behavior over the intended operating envelope.
 - MVs/CVs use the property access and unit behavior of the bound equipment variables. Use explicit physical bounds, rate limits, and compatible engineering units; don't assume a universal percent, bara, or temperature conversion.
 - `ModelPredictiveController` uses an internal first-order model and analytical constrained move calculation. It does not emulate a DCS, PLC, SIS, communications stack, alarm rationalization, or vendor controller execution environment.
+- `ModelPredictiveController` quality limits are soft. Control range, step limits, and `LinearMoveConstraint` always win. After each step, check `getUnreachableQualityConstraints()`: names in the list are predicted above limit minus margin even with the best allowed moves.
+- A single `ModelPredictiveController` loop has no integral action. With a wrong gain or bias it settles away from the setpoint; use `enableMovingHorizonEstimation(int)` to correct the model.
 - State-space, Industrial MPC, and SubrModl exporters produce files/configuration for integration; they do not deploy, authenticate, or validate a target controller.
-- `VirtualFlowMeter` implements a simplified differential-pressure multiplier (`sqrt(abs(dP))`) with a calibration factor, not a standards-based meter sizing/flow equation. Its output is an estimate; quality `HIGH` is not a custody-transfer approval.
-- VFM returns `INVALID` when stream/fluid is absent or a flash fails. Phase-absent rates remain zero; distinguish a physical zero from an unavailable phase/model result.
+- `VirtualFlowMeter` implements a simplified differential-pressure multiplier (`sqrt(dP)`) with a calibration factor, not a standards-based meter sizing/flow equation. Its output is an estimate; quality `HIGH` is not a custody-transfer approval.
+- Use an oil well test with measured downstream pressure and the same reference flow. The standard flash uses 15 °C and 1.01325 bara. The pressure multiplier has no critical-flow limit.
+- VFM returns `INVALID` for reverse pressure drop, opening outside 0–100%, missing fluid or failed flash. Phase-absent rates remain zero; distinguish a physical zero from an unavailable phase/model result.
 - `SoftSensor.estimate()` returns `NaN` when stream/fluid is unavailable, the flash fails, or a selected phase property cannot be evaluated. Test `Double.isFinite` and preserve the output unit.
 - `DataReconciliationEngine` requires more variables than constraints. Constraints are caller-defined linear rows with coefficients ordered exactly as variables were added; the engine does not derive a process flowsheet balance automatically.
 - Reconciliation failure returns a result with `isConverged()==false` and a message such as `No variables added`, `No constraints added`, or `Need more variables ...`; never report default values as reconciled measurements.

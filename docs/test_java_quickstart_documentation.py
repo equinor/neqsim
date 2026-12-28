@@ -7,7 +7,6 @@ from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/quickstart/java-quickstart.md"
-POM = ROOT / "pom.xml"
 JAVA_TEST = (
     ROOT / "src/test/java/neqsim/documentation/JavaQuickstartDocumentationTest.java"
 )
@@ -40,7 +39,6 @@ class JavaQuickstartDocumentationContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.guide = GUIDE.read_text(encoding="utf-8")
-        cls.pom = POM.read_text(encoding="utf-8")
         cls.java_test = JAVA_TEST.read_text(encoding="utf-8")
         cls.two_port = TWO_PORT.read_text(encoding="utf-8")
         cls.stream = STREAM.read_text(encoding="utf-8")
@@ -58,10 +56,14 @@ class JavaQuickstartDocumentationContractTest(unittest.TestCase):
             target, _fragment = resolve_internal_target(GUIDE, destination)
             self.assertTrue(target.is_file())
 
-    def test_dependency_matches_current_repository_revision(self):
-        revision = re.search(r"<revision>([^<]+)</revision>", self.pom)
-        self.assertIsNotNone(revision)
-        version = revision.group(1)
+    def test_dependency_uses_consistent_stable_version(self):
+        dependency = re.search(
+            r"<artifactId>neqsim</artifactId>\s*"
+            r"<version>(\d+\.\d+\.\d+)</version>",
+            self.guide,
+        )
+        self.assertIsNotNone(dependency)
+        version = dependency.group(1)
 
         self.assertIn(f"<version>{version}</version>", self.guide)
         self.assertIn(

@@ -5,6 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
+import neqsim.thermo.system.SystemFurstElectrolyteEos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -26,6 +30,99 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * @version 1.0
  */
 public class ReactiveMultiphaseTPflashTest {
+
+  /** Check the Furst aqueous state without caller-side level-zero initialization (issue #6216). */
+  @Test
+  void furstMatchesDirectEvaluation() {
+    CountingFurstSystem fluid = new CountingFurstSystem();
+    checkAqueousState(fluid, new SystemFurstElectrolyteEos(303.15, 14.0));
+
+    int setups = fluid.setups;
+    ReactiveMultiphaseTPflash repeat = new ReactiveMultiphaseTPflash(fluid);
+    repeat.run();
+    assertTrue(repeat.isConverged());
+    assertEquals(setups, fluid.setups, "A warm start must retain the previous phase split");
+
+    fluid.setMixingRule(4);
+    fluid.init(1);
+    assertTrue(fluid.getPhase(1).needsReactiveFlashInitialization());
+    fluid.init(0);
+    assertFalse(fluid.getPhase(1).needsReactiveFlashInitialization());
+  }
+
+  /**
+   * Count split resets independently of timing and solver tolerances.
+   *
+   * @author NeqSim
+   * @version 1.0
+   */
+  private static class CountingFurstSystem extends SystemFurstElectrolyteEos {
+    private static final long serialVersionUID = 1000;
+    private int setups;
+
+    /** Use the temperature and pressure from the reported feed. */
+    CountingFurstSystem() {
+      super(303.15, 14.0);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public void init(int initType) {
+      if (initType == 0) {
+        setups++;
+      }
+      super.init(initType);
+    }
+  }
+
+  /** Check the same feed with association enabled. */
+  @Test
+  void electrolyteCpaMatchesDirectEvaluation() {
+    int iterations = checkAqueousState(new SystemElectrolyteCPAstatoil(303.15, 14.0),
+        new SystemElectrolyteCPAstatoil(303.15, 14.0));
+    // Leave room for platform differences while detecting the former 500-step damping stall.
+    assertTrue(iterations < 250, "Cold electrolyte CPA flash took " + iterations + " RAND iterations");
+  }
+
+  /**
+   * Evaluate the returned aqueous composition independently at the same temperature and pressure.
+   *
+   * @param fluid empty system for the reactive calculation
+   * @param direct fresh system for the fixed-composition calculation
+   * @return total RAND iterations for the cold flash
+   */
+  private int checkAqueousState(SystemInterface fluid, SystemInterface direct) {
+    String[] names = {"methane", "CO2", "water", "Na+", "Cl-", "OH-", "H3O+", "HCO3-", "CO3--"};
+    double[] feed = {7.0, 0.5, 2.3, 0.1, 0.1, 1e-10, 1e-10, 1e-10, 1e-10};
+    for (int i = 0; i < names.length; i++) {
+      fluid.addComponent(names[i], feed[i]);
+    }
+    fluid.chemicalReactionInit();
+    fluid.createDatabase(true);
+    fluid.setMixingRule(4);
+    fluid.setMultiPhaseCheck(true);
+    ReactiveMultiphaseTPflash flash = new ReactiveMultiphaseTPflash(fluid);
+    flash.run();
+
+    assertTrue(flash.isConverged());
+    assertTrue(flash.getFinalElementResidual() < 1e-8);
+    assertEquals(2, fluid.getNumberOfPhases());
+    PhaseInterface aqueous = fluid.getPhase(1);
+    assertEquals(PhaseType.AQUEOUS, aqueous.getType());
+    for (int i = 0; i < aqueous.getNumberOfComponents(); i++) {
+      direct.addComponent(aqueous.getComponent(i).getComponentName(), 10.0 * aqueous.getComponent(i).getx());
+    }
+    direct.createDatabase(true);
+    direct.setMixingRule(4);
+    direct.setMultiPhaseCheck(true);
+    direct.init(0);
+    direct.init(1);
+    PhaseInterface reference = direct.getPhase(1);
+    assertEquals(reference.getZ(), aqueous.getZ(), 1e-10);
+    assertEquals(reference.getComponent("methane").getLogFugacityCoefficient(),
+        aqueous.getComponent("methane").getLogFugacityCoefficient(), 1e-8);
+    return flash.getTotalIterations();
+  }
 
   /**
    * Test that FormulaMatrix correctly identifies elements and component relationships.
@@ -411,25 +508,40 @@ public class ReactiveMultiphaseTPflashTest {
     system.init(0);
     system.init(1);
 
-    // Compute initial Gibbs energy (single phase)
-    double G0 = 0.0;
-    for (int i = 0; i < system.getPhase(0).getNumberOfComponents(); i++) {
-      double xi = system.getPhase(0).getComponent(i).getx();
-      if (xi > 1e-30) {
-        G0 += xi * (Math.log(xi) + system.getPhase(0).getComponent(i).getLogFugacityCoefficient());
-      }
-    }
+    // The hydrocarbons can react, so the energies must include the formation terms.
+    double initialEnergy = totalGibbsEnergy(system, 1);
 
-    // Run reactive flash
     ReactiveMultiphaseTPflash flash = new ReactiveMultiphaseTPflash(system);
     flash.run();
 
-    if (flash.isConverged() && system.getNumberOfPhases() > 1) {
-      double Gfinal = flash.getFinalGibbsEnergy();
-      // For a well-converged flash, the final G should be <= initial G
-      // (2-phase is more stable than single phase when VLE exists)
-      assertTrue(Gfinal <= G0 + 1e-6, "Gibbs energy should decrease: G_initial=" + G0 + ", G_final=" + Gfinal);
+    assertTrue(flash.isConverged());
+    double finalEnergy = totalGibbsEnergy(system, system.getNumberOfPhases());
+    assertTrue(finalEnergy <= initialEnergy + 1.0e-6,
+        "Gibbs energy must decrease from " + initialEnergy + " to " + finalEnergy);
+  }
+
+  /**
+   * Sum the chemical potentials over the phases.
+   *
+   * @param system fluid
+   * @param phases number of phases to include; one phase holds the whole feed
+   * @return total Gibbs energy divided by RT in mol
+   */
+  private static double totalGibbsEnergy(SystemInterface system, int phases) {
+    double[] standard = system.createReactionStandardState(new FormulaMatrix(system).getReactiveSpecies())
+        .getStandardPotentials();
+    double energy = 0.0;
+    for (int j = 0; j < phases; j++) {
+      double moles = system.getTotalNumberOfMoles() * (phases == 1 ? 1.0 : system.getBeta(j));
+      for (int i = 0; i < standard.length; i++) {
+        double x = system.getPhase(j).getComponent(i).getx();
+        if (x > 1.0e-30) {
+          energy += moles * x
+              * (standard[i] + Math.log(x) + system.getPhase(j).getComponent(i).getLogFugacityCoefficient());
+        }
+      }
     }
+    return energy;
   }
 
   /** Verify that the public convenience API preserves an explicit one-phase limit. */

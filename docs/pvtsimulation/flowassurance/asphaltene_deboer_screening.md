@@ -137,6 +137,15 @@ from a fluid model. In that workflow:
 - check that bubble-point and live-oil-density calculations are finite and physically credible;
 - preserve the measured-property screen as a comparison when suitable data exist.
 
+`calculateSaturationPressure()` returns NaN when the fluid has no bubble point at the reservoir temperature, for
+example for a gas. `performScreening()` then says that the risk is not available.
+
+The MCP tool `runFlowAssurance` with `asphalteneStability` uses the same calculation for `components` at
+`temperature_C` and `pressure_bara`. The fields `reservoirPressure_bara`, `saturationPressure_bara` and
+`density_kg_m3` go before calculated values. `deBoerBasis` in the reply shows the numbers used and where they come
+from. Prefer a measured density: cubic equations of state can be several percent off for liquids, and a too low
+density gives a too high risk.
+
 A fluid model adds property-model uncertainty; it does not convert the empirical chart into a
 thermodynamic precipitation model.
 
@@ -162,6 +171,6 @@ For deeper analysis, see [Asphaltene modeling overview](asphaltene_modeling),
 ## Verification contract
 
 `DeBoerScreeningDocumentationTest` extracts the exact marked Java block, requires it to be the
-only Java fence on this page, compiles it for Java 8, enables assertions, and runs `main`. The
+only Java fence on this page, compiles it for Java 17, enables assertions, and runs `main`. The
 test also protects the input units and the limitations above from drifting into unsupported
 claims.

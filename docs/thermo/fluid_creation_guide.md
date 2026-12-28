@@ -205,6 +205,11 @@ fluid.addComponent("methane", 0.5);
 fluid.addComponent("ethane", 0.5);
 ```
 
+`SystemPCSAFT` has no association term. Do not use it for water, alcohols, glycols or
+amines: water at 20 °C and 1 bara becomes a gas. Use CPA. A component without PC-SAFT
+parameters stops the calculation, see
+[PC-SAFT parameters](component_database_guide.md#pc-saft-parameters).
+
 ### 4.3 UMR-PRU (Universal Mixing Rule)
 
 Peng-Robinson with UNIFAC-based mixing rules for improved predictions.
@@ -581,6 +586,9 @@ String[] names = {"methane", "ethane", "propane"};
 double[] moles = {0.85, 0.10, 0.05};
 fluid.addComponents(names, moles);
 ```
+
+After adding a component by flow rate, the total mass rate includes the addition immediately.
+The overall composition changes, so flash the mixture again before reading phase amounts or properties.
 
 For a withdrawal from one active phase, pass a negative amount and the logical
 phase number to `addComponent(name, moles, phaseNumber)`. Use the phase order

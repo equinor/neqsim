@@ -68,8 +68,24 @@ See `PFCTAccuracyTest` for propane at 20 bara. For liquid n-heptane at 300 K and
 was closest to the saturated-liquid benchmark. Verify `Chung-dense` and
 `friction theory` conductivity independently before using them for liquids.
 Read `phase.getPhysicalProperties().getConductivityModelWarning()` after the flash.
+
+Liquids use `PFCT-Heavy-Oil` for viscosity unless another model is selected. For
+light liquids, `friction theory` was closer: for n-decane and n-dodecane at 20 °C
+and 5-300 bara it was within 3 % of CoolProp 8.1.0, and the default 33-81 % too
+high (SRK, 2026-12-27). Above 1000 cP at atmospheric pressure the pressure
+correction of the default is limited, so ask for measured high-pressure viscosity.
 This works with logging disabled and uses the current phase label. An empty
 message does not establish accuracy.
+
+Pure hydrogen uses the Muzny reference viscosity by default; do not select a model
+for it. Never select `friction theory` viscosity for gas with hydrogen or helium: it is
+156% too high for hydrogen at 25 °C and 700 bara. Hydrogen mixtures have no reference
+correlation in NeqSim, so check them against data.
+Read `getViscosityModelWarning()` in the same way: `setViscosityModel` keeps the current
+model when the name is unknown. For pure CO2 use `CO2Model`; it takes a reference density
+with every EOS. Do not use `friction theory` viscosity with GERG, EOS-CG or another
+multiparameter EOS (43 to 59 % low for CO2 at 10 °C and 80 to 200 bara). `CO2Model`
+conductivity is for temperatures below 320 K outside the critical region.
 
 For PFCT compatibility changes, run `PFCTLegacySerializationTest` and
 `NeqSimXtreamLegacyCompatibilityTest`: saved models predating CSP tuning must

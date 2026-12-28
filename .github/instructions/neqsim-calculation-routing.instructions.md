@@ -9,10 +9,12 @@ applyTo: "**"
 
 A single property, flash, phase-envelope, sizing, PVT, or standards lookup is
 served by a curated `mcp_neqsim_*` tool when the NeqSim MCP server is available.
-Use it first: it needs no Python or terminal commands from the agent and returns
-a schema-checked result with provenance. The MCP server itself needs Java.
-Write Python or Java only when the task
-needs loops, plotting, a notebook, a report, or state inspected between steps.
+Prefer it when its version and capabilities fit the question: it needs no Python
+or terminal commands from the agent and returns a schema-checked result with
+provenance. The MCP server itself needs Java. A reproducible Python or Java
+calculation is also appropriate when it better fits the request, including when
+checking the source checkout against a different MCP server version. Identify
+the calculation source and version; do not imply that different versions agree.
 
 ```text
 Calculate methane density at 20 C and 20 bara
@@ -160,7 +162,7 @@ only) map them instead of failing on a missing file:
 - Discovery without a checkout: use the MCP tool `runCapability` (`search`, `inspectApi`,
   `coverage`), `-m skill_search` and `-m agent_search`. `capability_search` needs the
   source tree and is not installed.
-- Maven, Spotless, JUnit, Checkstyle and Java 8 source rules apply only when editing the
+- Maven, Spotless, JUnit, Checkstyle and module-specific Java 17/21 rules apply only when editing the
   NeqSim Java source in a checkout (agents such as `neqsim-test`, `dynamic-equipment` and
   `documentation`). Do not run `mvnw` or look for `pom.xml` without a checkout. If a
   needed capability is missing, say so, give a Python or MCP workaround where one exists,

@@ -15,7 +15,9 @@ Merged #3440 qualifies the existing `generateReport` and `bridgeTaskWorkflow` so
 `NeqSimTools.generateReport` delegates to `ReportRunner.run(reportJson)` and applies the standard MCP response envelope
 and response-size guard. A successful response preserves the requested title, author and report type, and returns:
 
-- transient Markdown containing input, result and conclusion sections;
+- transient Markdown with basis, results, checks and warnings, and conclusions. The results of a whole tool reply, or
+  of an object with names and values, are written as tables. No conclusion is written unless the caller gives it;
+- the warnings and the quality gate of the source, when it has any;
 - a structured summary table of recursively discovered numeric fields, capped at 100 rows;
 - optional chart-ready records for numeric arrays, capped at 20 records;
 - optional embedded advisory `EngineeringValidator` output (separate from the always-present standard MCP envelope
@@ -28,17 +30,29 @@ and response-size guard. A successful response preserves the requested title, au
 empty reporting placeholders, and records MCP source metadata. Unsupported source runners receive only a generic status
 handoff. Neither route invokes a simulation or persists a file.
 
-Malformed/non-object report JSON returns `status: error` with `REPORT_ERROR`. The bridge returns `status: error` for
+Malformed/non-object report JSON returns `status: error` with `REPORT_ERROR`. A source with a failed status returns
+`SOURCE_FAILED`, and data without any result returns `NO_RESULTS`. The bridge returns `status: error` for
 malformed/non-object input, unknown actions, or a missing/non-object `toolOutput`. These errors remain structured through
 the packaged STDIO MCP transport.
 
 ## Units, assumptions and determinism
 
-The report table infers display units from field names only. Temperature-like fields are labelled `C`, pressure-like
-fields `bara`, power-like fields `kW`, mass-flow-like fields `kg/hr`, density-like fields `kg/m3`, viscosity-like fields
-`cP`, efficiency and `_pct` fields `%`, velocity-like fields `m/s`, and length/diameter-like fields `m`. This is a
-presentation heuristic, not unit conversion or dimensional validation. Callers remain responsible for normalized values
-and authoritative unit metadata.
+The unit column of `tables` and of the Markdown results is never guessed. The unit comes from the first of these:
+
+1. the `units` object of the request, by field name or by path such as `well.pressure`. A name that is not in the
+   results gives a warning, and a unit that is not non-blank text is refused. An explicit caller unit also replaces the
+   label of a numeric `{value, unit}` pair without changing the numeric value;
+2. the `unit` beside a `value`, or the `units` object of the group in the data. The plain temperature and pressure of a
+   process definition's fluid are in `K` and `bara`;
+3. the end of the field name: `temperature_K`, `pressure_kPa`, `flow_kg_s`, `massFlowKgPerHr`,
+   `water_content_lb_per_MMscf`, `heatCapacity_J_kg_K`. `FieldUnits` has the list. A name that can be read in two ways,
+   such as `_kg_m_s` or `_N_m`, gives an empty unit. Case-sensitive SI prefixes (for example `mW` and `MW`, or
+   `mPa` and `MPa`) must be written exactly; ambiguous lower-case labels such as `_mw` do not select a magnitude.
+
+A temperature, pressure, flow, power, duty, density, viscosity, velocity, length or diameter without a unit, and an
+efficiency above 1, is written as `not stated`. The report then has a warning with the field names, and its quality gate
+is `warning`. This is presentation of stated units, not unit conversion or dimensional validation. Callers remain
+responsible for the values. Lists of numbers in `chartData` and in Markdown columns carry no unit check.
 
 The `runFlash` bridge converts `temperature_K` to `temperature_C` and renames selected existing fields; other supported
 runner mappings copy selected values under their documented labels. The bridge does not independently recompute or
@@ -50,8 +64,9 @@ not an exact value. JSON object insertion order controls table row order.
 
 ## Acceptance evidence
 
-- `ReportRunnerTest` covers structured report metadata, inferred-unit table rows, chart extraction, request flags,
-  summary counts, report failures, bridge extraction, schema shape, provenance and bridge failures.
+- `ReportRunnerTest` covers structured report metadata, units (names that state one, names that do not or can be read in
+  two ways, missing units and units of the caller), chart extraction, request flags, summary counts, report failures,
+  bridge extraction, schema shape, provenance and bridge failures.
 - `tests/protocol/test_reporting_protocol.py` repeats those boundaries through the real packaged STDIO server and proves inventory 1.42
   retains both promoted tools with complete evidence records and zero pending candidates.
 - `tests/protocol/test_mcp_server.py` retains the broad real-protocol calls and the 71-tool registration/accounting checks.

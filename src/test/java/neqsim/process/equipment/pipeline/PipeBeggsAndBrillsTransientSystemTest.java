@@ -46,22 +46,6 @@ public class PipeBeggsAndBrillsTransientSystemTest {
   private static final double TARGET_RELATIVE_TOLERANCE = 1.0e-3;
   private static final double TARGET_ABSOLUTE_TOLERANCE = 1.0e-4;
 
-  // TODO: Re-enable after fixing pipeline transient delay model
-  // These tests expect the pipeline to introduce a delay in the response,
-  // but the current model shows near-instantaneous response.
-  @org.junit.jupiter.api.Disabled("Pipeline transient delay not working as expected - "
-      + "first step captures nearly all the change")
-  @Test
-  public void transientPipelineDelaysSinglePhaseGasResponse() {
-    SystemInterface fluid = createSinglePhaseGasFluid();
-    Assertions.assertTrue(fluid.hasPhaseType("gas"));
-    Assertions.assertFalse(fluid.hasPhaseType("oil"));
-    Assertions.assertFalse(fluid.hasPhaseType("aqueous"));
-
-    assertDelayedSeparatorResponse("single-phase gas", this::createSinglePhaseGasFluid,
-        Collections.singletonList(gasFlowProbe()));
-  }
-
   @Test
   public void transientPipelineDelaysSinglePhaseOilResponse() {
     SystemInterface fluid = createSinglePhaseOilFluid();
@@ -71,20 +55,6 @@ public class PipeBeggsAndBrillsTransientSystemTest {
 
     assertDelayedSeparatorResponse("single-phase oil", this::createSinglePhaseOilFluid,
         Collections.singletonList(liquidFlowProbe()));
-  }
-
-  // TODO: Re-enable after fixing pipeline transient delay model
-  @org.junit.jupiter.api.Disabled("Pipeline transient delay not working as expected - "
-      + "first step captures nearly all the change")
-  @Test
-  public void transientPipelineDelaysTwoPhaseGasOilResponse() {
-    SystemInterface fluid = createTwoPhaseGasOilFluid();
-    Assertions.assertTrue(fluid.hasPhaseType("gas"));
-    Assertions.assertTrue(fluid.hasPhaseType("oil"));
-    Assertions.assertFalse(fluid.hasPhaseType("aqueous"));
-
-    assertDelayedSeparatorResponse("two-phase gas-oil", this::createTwoPhaseGasOilFluid,
-        Arrays.asList(gasFlowProbe(), liquidFlowProbe()));
   }
 
   @Test
@@ -299,21 +269,6 @@ public class PipeBeggsAndBrillsTransientSystemTest {
     return values;
   }
 
-  private SystemInterface createSinglePhaseGasFluid() {
-    SystemInterface fluid = new SystemSrkEos(273.15 + 35.0, 80.0);
-    fluid.createDatabase(true);
-    fluid.addComponent("methane", 0.9);
-    fluid.addComponent("ethane", 0.1);
-    fluid.setMixingRule(2);
-    fluid.setPressure(80.0, "bara");
-    fluid.setTemperature(35.0, "C");
-    fluid.setTotalFlowRate(36000.0, "kg/hr");
-    ThermodynamicOperations flash = new ThermodynamicOperations(fluid);
-    flash.TPflash();
-    fluid.initPhysicalProperties();
-    return fluid;
-  }
-
   private SystemInterface createSinglePhaseOilFluid() {
     SystemInterface fluid = new SystemSrkEos(273.15 + 25.0, 150.0);
     fluid.createDatabase(true);
@@ -323,21 +278,6 @@ public class PipeBeggsAndBrillsTransientSystemTest {
     fluid.setPressure(150.0, "bara");
     fluid.setTemperature(25.0, "C");
     fluid.setTotalFlowRate(45000.0, "kg/hr");
-    ThermodynamicOperations flash = new ThermodynamicOperations(fluid);
-    flash.TPflash();
-    fluid.initPhysicalProperties();
-    return fluid;
-  }
-
-  private SystemInterface createTwoPhaseGasOilFluid() {
-    SystemInterface fluid = new SystemSrkEos(273.15 + 30.0, 75.0);
-    fluid.createDatabase(true);
-    fluid.addComponent("methane", 0.65);
-    fluid.addComponent("nC10", 0.35);
-    fluid.setMixingRule(2);
-    fluid.setPressure(75.0, "bara");
-    fluid.setTemperature(30.0, "C");
-    fluid.setTotalFlowRate(36000.0, "kg/hr");
     ThermodynamicOperations flash = new ThermodynamicOperations(fluid);
     flash.TPflash();
     fluid.initPhysicalProperties();

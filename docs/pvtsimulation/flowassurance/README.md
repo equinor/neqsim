@@ -43,7 +43,7 @@ For process-coupled corrosion and materials workflows in `neqsim.process.corrosi
 
 ## Canonical executable example
 
-The [screening-tools guide](flow_assurance_screening_tools) contains the maintained Java 8
+The [screening-tools guide](flow_assurance_screening_tools) contains the maintained Java 17
 program for cooldown, simplified corrosion, and scale screening, plus the current wax-curve API
 contract. `FlowAssuranceDocumentationTest` executes the documented calls and checks result bounds.
 Keeping one canonical program prevents landing-page fragments from drifting independently.

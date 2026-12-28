@@ -160,6 +160,37 @@ Ordered by how much each item blocks the goal.
 | P2 | Flare network hydraulics and radiation from the study loads; two-phase relief; ESD valve closure-time verification | `PidSafetyStudies` delivers loads, orifices and set points; the disposal system itself is not yet calculated |
 | P3 | Named-tool round-trip qualification (for example AVEVA, Hexagon, COMOS) with recorded evidence | Required before any interoperability claim |
 
+## Registered pressure taps in a steady case
+
+For an already merged engineering graph, call `SteadyStateIntake.prepareFromGraph` with
+the canonical template, case sheet, graph and omission reasons. A line register can name
+an existing pipe segment without adding a material consumer. Keep indicators and passive
+line records in the omission register with explicit reasons.
+
+The synthetic example in `SteadyRegisterEvidenceTest` supplies 10,000 kg/h of 70 mol%
+methane and 30 mol% n-heptane at 298.15 K and 4 MPa absolute. A throttling valve
+sets 10 bara at the separator. The drawing tag for the valve is `V-20` and its runtime
+name is `letdown`. A pressure indicator on the downstream line must resolve to
+`letdown.outlet`. Assigning the same measured line to both sides of the valve is ambiguous.
+
+1. Link the registered instrument to a process tap with `HAS_PORT` and the tap to its
+   registered line with `MEASURES`. Keep any supplied `instrumentTag`, `streamTag` and
+   `direction` consistent with the register and the sensing direction `SENSE`.
+2. For a controlled line, connect each pipe segment to that line using `PART_OF_LINE`
+   with role `controlledLine`. Its detailed endpoints must agree with one direct material
+   connection. All associated segments must identify the same source for this measurement.
+3. Check `engineeringIntake.measurements` by registered instrument ID. The corresponding
+   `measurementEvidence` entry records the tap ID, line ID, measurement edge and matching
+   segment and material edge IDs in parallel arrays ordered by segment ID. The arrays
+   are empty for a direct or passive line with no segment association.
+
+An explicit equipment `javaClass` must match the constructed unit exactly. Register only
+the equipment implementation intended for the case. A specialized valve cannot silently
+become a generic throttle. An inconsistency blocks release of the process. Run a successful
+case separately and verify actual pressures and mass closure. This check establishes a
+steady measurement location. Native DEXPI parsing, controller operation, interlocks and
+safety performance require separate qualification.
+
 ## Reproduce
 
 The scorecard numbers come from small Java drivers that build the evaluation case, export through

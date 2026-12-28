@@ -1,7 +1,7 @@
 ---
 name: neqsim-produced-water-and-solids-separation
 description: "Guides agents through NeqSim produced-water treatment and solids separation. USE WHEN: users ask to screen produced-water oil removal, hydrocyclone or flotation performance, solids split/dewatering, filtration pressure drop, crystallization, liquid-liquid extraction, water degassing, or pipeline evaporation/dissolution. Anchors: ProducedWaterTreatmentTrain, Hydrocyclone, GasFlotationUnit, SolidsSeparator, Filter, Crystallizer, ProducedWaterDegassingSystem."
-last_verified: "2026-12-16"
+last_verified: "2026-12-27"
 ---
 
 # Produced Water and Solids Separation
@@ -29,12 +29,25 @@ This skill owns separation and treatment equipment. It does not own chemical sel
 | Solid phase splitting: `SolidsSeparator`, `SolidsCentrifuge` | `neqsim.process.equipment.separator` | Separates modeled solid components and reports solids/liquid outlets; centrifuge exposes g-force-based inputs. | `setSolidsSplitFraction`, `setDefaultSolidsSplit`, `getSolidsOutStream`, `getLiquidOutStream`, `SolidsCentrifuge.setGForce` |
 | Mechanical dewatering: `RotaryVacuumFilter`, `PressureFilter`, `ScrewPress` | `neqsim.process.equipment.separator` | Represents pressure/vacuum filtration and screw pressing with equipment-specific operating inputs. | `setVacuumPressure`, `setFilterArea`, `setOperatingPressure`, `setScrewSpeed`, `setCompressionRatio` |
 | Filter service and curves: `Filter`, `CharCoalFilter`, `SulfurFilter`, `FilterPerformanceCurve`, `FilterPressureDropCurve` | `neqsim.process.equipment.filter` | Applies pressure-drop and particle-removal curves; sulfur filter reports sulfur removal and change interval. | `setDeltaP`, `setPressureDropModel`, `setPoints`, `getRemovalEfficiency`, `getPressureDrop`, `getSolidSulfurRemovalRate` |
-| Crystallization/extraction: `Crystallizer`, `LiquidLiquidExtractor` | `neqsim.process.equipment.separator` | Produces crystal/mother-liquor streams or extract/raffinate streams from configured unit inputs. | `setSolidRecovery`, `setTargetSolute`, `getCrystalStream`, `getMotherLiquorStream`, `setNumberOfStages`, `getExtractStream`, `getRaffinateStream` |
+| Crystallization/extraction: `Crystallizer`, `LiquidLiquidExtractor` | `neqsim.process.equipment.separator` | Produces crystal/mother-liquor streams or extract/raffinate streams from configured unit inputs. The extractor calculates counter-current equilibrium stages at the feed temperature; use CPA for water, alcohols and glycols. | `setSolidRecovery`, `setTargetSolute`, `getCrystalStream`, `getMotherLiquorStream`, `setNumberOfStages`, `setStageEfficiency`, `getExtractStream`, `getRaffinateStream` |
 | Adjacent separator duties: `TwoPhaseSeparator`, `CryogenicSeparator`, `EndFlash`, `SeparatorCapacityAssessment` | `neqsim.process.equipment.separator` | Handles gas/liquid separation, cryogenic impurity limits/end flash, and explicit capacity assessment. | `setMaxCO2MolFrac`, `setMaxWaterPpm`, `getN2InLNGMolFrac`, `SeparatorCapacityAssessment.getStatus`, `getDiagnostic` |
 | Pipeline phase transfer: `PipelineEvaporationStudy`, `PipelineDissolutionStudy` | `neqsim.process.equipment.pipeline.evaporation` | Integrates component transfer and heat balance along a configured pipe length. | Constructors take `(SystemInterface, PipelineEvaporationConfig)`; inspect `PipelineEvaporationResult.getProfile` and balance/convergence fields |
 | Produced-water gas release: `ProducedWaterDegassingSystem` | `neqsim.process.equipment.util` | Screens dissolved-gas release from water using explicit flow, temperature, inlet, and degasser pressure inputs. | `setWaterFlowRate(value, unit)`, `setWaterTemperature(value, unit)`, `setInletPressure(value, unit)`, `setDegasserPressure(value, unit)` |
 
 ## Build pattern
+
+For a `ThreePhaseSeparator`, use `setEntrainment(0.01, "mole", "feed", "oil", "aqueous")`
+to route 1% of source oil-phase moles to water, not 1% of the whole feed. Reverse
+the phases for water in oil. Use one reference stream per vessel. In JSON supply
+`properties.entrainment` as objects in an array with `value`, `specType`,
+`specifiedStream`, `phaseFrom` and `phaseTo`. The default split is not controlled
+by `setEfficiency`, `setLiquidCarryoverFraction` or `setGasCarryunderFraction`.
+  For a product target, check the available free phase before interpreting the result.
+  A 1 vol% water target requires 1 volume of free water per 99 volumes of oil.
+Record each hydrocyclone and flotation inlet's dispersed oil (mg/L), water rate
+and measured source or assumed transfer. Keep mechanical carry-over separate from
+dissolved hydrocarbons; the outlet has no persistent droplet label. Do not infer
+discharge compliance from total hydrocarbons.
 
 `ProducedWaterTreatmentTrain` is a deterministic screening stage model. The stage efficiencies are user inputs as fractions from 0 to 1; they are not derived from hydrocyclone geometry. The example's flow and inlet OiW data are explicit.
 
@@ -68,6 +81,20 @@ train.run()
 outlet_oiw_mg_l = train.getOilInWaterMgL()
 within_built_in_limit = train.isDischargeCompliant()
 ```
+
+### Norwegian offshore discharge to sea
+
+Check [Activities Regulations section 60](https://www.havtil.no/en/regulations/all-acts/the-activities-regulations3/XI/60/)
+and the field permit for the study date. Use dispersed oil in undiluted discharge
+on the section 70 measurement basis. Report dissolved BTEX separately, or mark
+it unavailable. Label inlet dispersed oil as measured, estimated or assumed.
+
+For 2025-2027 screen **both** 30 mg/L per calendar month and 15 mg/L per
+calendar year. From 1 January 2028 the scheduled section 60 change retains only
+the annual limit. Weight each concentration by its represented discharge volume
+within the period. Report period, volume, coverage, limit and margin. Missing
+coverage or zero total volume means `NOT ASSESSED`, not a pass. A steady outlet
+is a design screen only. See the [worked example](../../../docs/process/equipment/water_treatment.md#regulatory-compliance).
 
 ### Analyzer and monthly-monitor pattern
 

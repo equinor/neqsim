@@ -159,18 +159,9 @@ final class SulfurProcessUtil {
       return 1.0e-12;
     }
     double pressure = Math.max(totalPressureBar, 1.0e-12);
-    double sulfurPressure = pressure * s8EquivalentMoles / Math.max(nonSulfurMoles + s8EquivalentMoles, 1.0e-30);
-    for (int iteration = 0; iteration < 60; iteration++) {
-      double meanAtoms = SulfurThermodynamics.calculateMeanSulfurAtomsPerMolecule(temperatureK,
-          Math.max(sulfurPressure, 1.0e-12));
-      double sulfurMolecules = 8.0 * s8EquivalentMoles / meanAtoms;
-      double updatedPressure = pressure * sulfurMolecules / Math.max(nonSulfurMoles + sulfurMolecules, 1.0e-30);
-      if (Math.abs(updatedPressure - sulfurPressure) <= 1.0e-12 * pressure) {
-        sulfurPressure = updatedPressure;
-        break;
-      }
-      sulfurPressure = 0.5 * (sulfurPressure + updatedPressure);
-    }
+    double sulfurPressure = SulfurThermodynamics
+        .calculateVapourState(temperatureK, pressure, Math.max(nonSulfurMoles, 1.0e-30), 8.0 * s8EquivalentMoles)
+        .getPartialPressureBar();
     return SulfurProcessUtil.clamp(sulfurPressure, 1.0e-12, 0.999999 * pressure);
   }
 

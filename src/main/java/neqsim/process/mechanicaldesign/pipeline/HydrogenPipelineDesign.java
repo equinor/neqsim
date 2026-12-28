@@ -1,9 +1,16 @@
 package neqsim.process.mechanicaldesign.pipeline;
 
+import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import neqsim.process.corrosion.HydrogenMaterialAssessment;
+import neqsim.process.corrosion.HydrogenPerformanceFactor;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.mechanicaldesign.MechanicalDesign;
+import neqsim.thermo.ThermodynamicConstantsInterface;
 
 /**
  * Hydrogen pipeline mechanical design per ASME B31.12 and DNV-ST-F101.
@@ -27,45 +34,39 @@ import neqsim.process.mechanicaldesign.MechanicalDesign;
  * <li>CGA G-5.6 — Hydrogen Pipeline Systems</li>
  * </ul>
  *
- * <h2>Material Compatibility (ASME B31.12 Table IX-5A)</h2>
+ * <h2>Hydrogen derating factor</h2>
+ *
+ * <p>
+ * The factor depends on the yield strength and the design pressure, see {@link HydrogenPerformanceFactor}. It does not
+ * get smaller for a blend: 20 % hydrogen has the same factor as pure hydrogen.
+ * </p>
  *
  * <table>
- * <caption>Material grades and hydrogen service compatibility</caption>
+ * <caption>Hydrogen derating factor up to 2000 psig (139 bara) and at 3000 psig (208 bara)</caption>
  * <tr>
  * <th>Material Grade</th>
- * <th>Max Pressure [bar]</th>
- * <th>Derating Factor</th>
- * <th>Compatibility</th>
+ * <th>Up to 2000 psig</th>
+ * <th>3000 psig</th>
  * </tr>
  * <tr>
- * <td>API 5L X42</td>
- * <td>100</td>
+ * <td>API 5L X42, X46, X52</td>
  * <td>1.0</td>
- * <td>Excellent</td>
+ * <td>0.780</td>
  * </tr>
  * <tr>
- * <td>API 5L X52</td>
- * <td>100</td>
- * <td>0.95</td>
- * <td>Good</td>
+ * <td>API 5L X56, X60</td>
+ * <td>0.874</td>
+ * <td>0.682</td>
  * </tr>
  * <tr>
- * <td>API 5L X60</td>
- * <td>80</td>
- * <td>0.90</td>
- * <td>Acceptable</td>
+ * <td>API 5L X65, X70</td>
+ * <td>0.776</td>
+ * <td>0.606</td>
  * </tr>
  * <tr>
- * <td>API 5L X65</td>
- * <td>70</td>
- * <td>0.85</td>
- * <td>Limited</td>
- * </tr>
- * <tr>
- * <td>API 5L X70</td>
- * <td>50</td>
- * <td>0.80</td>
- * <td>Not recommended</td>
+ * <td>API 5L X80</td>
+ * <td>0.694</td>
+ * <td>0.542</td>
  * </tr>
  * </table>
  *
@@ -146,6 +147,15 @@ public class HydrogenPipelineDesign extends MechanicalDesign {
   /** Whether the material is compatible with hydrogen. */
   private boolean materialCompatible = true;
 
+  /** API 5L grades that can be used. */
+  private static final String[] GRADES = {"X42", "X46", "X52", "X56", "X60", "X65", "X70", "X80"};
+
+  /** Specified minimum tensile strength of each grade in MPa. */
+  private static final double[] TENSILE_STRENGTH = {414.0, 434.0, 455.0, 490.0, 517.0, 531.0, 565.0, 621.0};
+
+  /** Finds a grade in a text such as API 5L X65. */
+  private static final Pattern GRADE_PATTERN = Pattern.compile("X(42|46|52|56|60|65|70|80)(?!\\d)");
+
   /** Maximum hardness for hydrogen service per ASME B31.12 [HRC]. */
   private static final double MAX_HARDNESS_HRC = 22.0;
 
@@ -161,14 +171,26 @@ public class HydrogenPipelineDesign extends MechanicalDesign {
     super(equipment);
   }
 
-  /** {@inheritDoc} */
+  /**
+   * {@inheritDoc}
+   *
+   * @throws IllegalArgumentException if the hydrogen fraction is outside 0 to 1, the design pressure is not positive,
+   * or the design temperature is above 232 °C
+   */
   @Override
   public void calcDesign() {
-    // 1. Look up material properties
-    updateMaterialProperties();
+    // 1. Check the input
+    if (!(hydrogenMoleFraction >= 0.0 && hydrogenMoleFraction <= 1.0)) {
+      throw new IllegalArgumentException("Hydrogen mole fraction must be from 0 to 1, was " + hydrogenMoleFraction);
+    }
+    if (!(designPressure > 0.0)) {
+      throw new IllegalArgumentException("Design pressure must be above zero, was " + designPressure + " bara");
+    }
 
-    // 2. Calculate hydrogen derating factor
-    hydrogenDeratingFactor = calculateHydrogenDeratingFactor(materialGrade);
+    // 2. Calculate derating factors
+    hydrogenDeratingFactor = hydrogenMoleFraction < HydrogenPerformanceFactor.LOWEST_HYDROGEN_FRACTION ? 1.0
+        : HydrogenPerformanceFactor.calculate(smys, designPressure);
+    temperatureDeratingFactor = calculateTemperatureDeratingFactor(designTemperature);
 
     // 3. Check material compatibility
     materialCompatible = checkMaterialCompatibility();
@@ -197,58 +219,27 @@ public class HydrogenPipelineDesign extends MechanicalDesign {
   }
 
   /**
-   * Look up material SMYS/SMTS based on grade.
-   */
-  private void updateMaterialProperties() {
-    if ("X42".equals(materialGrade)) {
-      smys = 290.0;
-      smts = 414.0;
-    } else if ("X52".equals(materialGrade)) {
-      smys = 358.0;
-      smts = 455.0;
-    } else if ("X60".equals(materialGrade)) {
-      smys = 414.0;
-      smts = 517.0;
-    } else if ("X65".equals(materialGrade)) {
-      smys = 448.0;
-      smts = 531.0;
-    } else if ("X70".equals(materialGrade)) {
-      smys = 483.0;
-      smts = 565.0;
-    }
-  }
-
-  /**
-   * Calculate hydrogen derating factor per ASME B31.12 Table IX-5A.
+   * Finds the temperature derating factor of steel pipe (ASME B31.8 Table 841.1.8-1, the same in B31.12).
    *
-   * <p>
-   * Higher strength steels are more susceptible to hydrogen embrittlement.
-   * </p>
-   *
-   * @param grade material grade
-   * @return derating factor [0-1]
+   * @param temperature design temperature in °C
+   * @return factor, one up to 121 °C and linear between the values of the table
+   * @throws IllegalArgumentException if the temperature is above the table, 232 °C
    */
-  private double calculateHydrogenDeratingFactor(String grade) {
-    double h2Frac = hydrogenMoleFraction;
-    if (h2Frac < 0.1) {
-      return 1.0;
+  private static double calculateTemperatureDeratingFactor(double temperature) {
+    double fahrenheit = temperature * 1.8 + 32.0;
+    double[] temperatures = {250.0, 300.0, 350.0, 400.0, 450.0};
+    double[] factors = {1.0, 0.967, 0.933, 0.900, 0.867};
+    if (fahrenheit <= temperatures[0]) {
+      return factors[0];
     }
-    double baseFactor;
-    if ("X42".equals(grade)) {
-      baseFactor = 1.0;
-    } else if ("X52".equals(grade)) {
-      baseFactor = 0.95;
-    } else if ("X60".equals(grade)) {
-      baseFactor = 0.90;
-    } else if ("X65".equals(grade)) {
-      baseFactor = 0.85;
-    } else if ("X70".equals(grade)) {
-      baseFactor = 0.80;
-    } else {
-      baseFactor = 0.75;
+    for (int i = 1; i < temperatures.length; i++) {
+      if (fahrenheit <= temperatures[i] + 1e-9) {
+        double share = (fahrenheit - temperatures[i - 1]) / (temperatures[i] - temperatures[i - 1]);
+        return factors[i - 1] + share * (factors[i] - factors[i - 1]);
+      }
     }
-    // Linear interpolation with hydrogen content
-    return 1.0 - h2Frac * (1.0 - baseFactor);
+    throw new IllegalArgumentException("Design temperature " + temperature + " °C is above 232 °C, the limit of the "
+        + "temperature derating table for steel pipe");
   }
 
   /**
@@ -261,18 +252,17 @@ public class HydrogenPipelineDesign extends MechanicalDesign {
     if (smys > MAX_SMYS_H2_MPA) {
       return false;
     }
-    // Check derating factor (if below 0.80 material is not recommended)
-    if (hydrogenDeratingFactor < 0.80) {
-      return false;
-    }
-    return true;
+    return hydrogenMoleFraction < HydrogenPerformanceFactor.LOWEST_HYDROGEN_FRACTION
+        || HydrogenPerformanceFactor.isInsideTable(smys, designPressure);
   }
 
   /**
    * Calculate hydrogen permeation rate through pipe wall.
    *
    * <p>
-   * Based on Sieverts' law: J = Phi * sqrt(P) / t, where Phi is the permeability coefficient.
+   * Sieverts' law: J = Phi * sqrt(pH2) / t. The permeability 1.5e-4 exp(-39300 / (R T)) mol/(m s MPa^0.5) is for A517
+   * steel (Sandia Technical Reference on Hydrogen Compatibility of Materials). It is for clean steel at steady state,
+   * with hydrogen pressure on one side only.
    * </p>
    *
    * @return permeation rate [mol/(m2 s)]
@@ -281,11 +271,10 @@ public class HydrogenPipelineDesign extends MechanicalDesign {
     if (requiredWallThickness <= 0.0) {
       return 0.0;
     }
-    // Permeability of H2 through carbon steel at ~60C [mol m / (m2 s sqrt(Pa))]
-    double phi = 2.0e-11;
-    double pressurePa = designPressure * 1.0e5;
-    double thicknessM = requiredWallThickness / 1000.0;
-    return phi * Math.sqrt(pressurePa) * hydrogenMoleFraction / thicknessM;
+    double permeability = 1.5e-4
+        * Math.exp(-39300.0 / (ThermodynamicConstantsInterface.R * (designTemperature + 273.15)));
+    double hydrogenPressureMPa = designPressure * hydrogenMoleFraction * 0.1;
+    return permeability * Math.sqrt(hydrogenPressureMPa) / (requiredWallThickness / 1000.0);
   }
 
   /**
@@ -365,11 +354,18 @@ public class HydrogenPipelineDesign extends MechanicalDesign {
   /**
    * Set material grade per API 5L.
    *
-   * @param grade material grade (e.g. "X42", "X52", "X65")
+   * @param grade material grade from X42 to X80, for example "X52", "x65" or "API 5L X65"
+   * @throws IllegalArgumentException if the text has no known grade
    */
   public void setMaterialGrade(String grade) {
+    Matcher matcher = GRADE_PATTERN.matcher(grade == null ? "" : grade.toUpperCase(Locale.ROOT));
+    if (!matcher.find()) {
+      throw new IllegalArgumentException(
+          "Unknown material grade '" + grade + "'. Use X42, X46, X52, X56, X60, X65, X70 or X80");
+    }
     this.materialGrade = grade;
-    updateMaterialProperties();
+    this.smys = HydrogenMaterialAssessment.findYieldStrength(matcher.group());
+    this.smts = TENSILE_STRENGTH[Arrays.asList(GRADES).indexOf(matcher.group())];
   }
 
   /**
@@ -471,6 +467,11 @@ public class HydrogenPipelineDesign extends MechanicalDesign {
     results.put("SMTS_MPa", smts);
     results.put("designFactor", designFactor);
     results.put("hydrogenDeratingFactor", hydrogenDeratingFactor);
+    results.put("hydrogenDeratingFactorSource",
+        hydrogenMoleFraction < HydrogenPerformanceFactor.LOWEST_HYDROGEN_FRACTION
+            ? "Not used below 10 mol% hydrogen. The limit is a choice in NeqSim, not from ASME B31.12"
+            : HydrogenPerformanceFactor.SOURCE);
+    results.put("temperatureDeratingFactor", temperatureDeratingFactor);
     results.put("materialCompatible", materialCompatible);
     results.put("corrosionAllowance_mm", corrosionAllowance);
     results.put("pipelineLength_m", pipelineLength);

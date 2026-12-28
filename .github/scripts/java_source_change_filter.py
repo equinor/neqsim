@@ -117,7 +117,7 @@ def java_code_changed(base: str, head: str) -> bool:
             # Added/deleted files or an unreadable blob must run the tests.
             return True
         # Java translates Unicode escapes before tokenization, including in
-        # comments. Text blocks are outside the Java 8 source contract.
+        # comments. Text blocks are inside the Java 17 source contract.
         if any("\\u" in source or '"""' in source for source in (before, after)):
             return True
         if remove_java_comments(before) != remove_java_comments(after):

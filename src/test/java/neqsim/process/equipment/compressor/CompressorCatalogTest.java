@@ -69,4 +69,31 @@ public class CompressorCatalogTest {
     assertTrue(state.containsKey("thermal_inlet-shaft"));
     assertTrue(state.containsKey("thermal_dry-gas-seal"));
   }
+
+  @Test
+  void bearingHeatIsSharedBetweenOilAndMetal() {
+    SystemSrkEos gas = new SystemSrkEos(298.15, 50.0);
+    gas.addComponent("methane", 1.0);
+    gas.setMixingRule("classic");
+    Stream inlet = new Stream("inlet", gas);
+    inlet.setFlowRate(50000.0, "kg/hr");
+    inlet.run();
+    Compressor compressor = new Compressor("thermal compressor", inlet);
+    compressor.setOutletPressure(100.0, "bara");
+    compressor.setSpeed(10000);
+    compressor.initMechanicalLosses(120.0);
+    compressor.applyCatalogEntry(CompressorCatalog.createDefaultCatalog(), "generic-centrifugal-single-stage");
+    compressor.run();
+
+    CompressorThermalModel model = compressor.getThermalModel();
+    assertEquals(0.5, model.getBearingHeatFractionToOil(), 0.0);
+    assertEquals(0.5, model.copy().getBearingHeatFractionToOil(), 0.0);
+    double halfToOil = model.getTemperature(CompressorThermalModel.RADIAL_BEARING, "C");
+    assertTrue(halfToOil > 60.0 && halfToOil < 110.0, "Bearing temperature: " + halfToOil);
+
+    model.setBearingHeatFractionToOil(0.0);
+    compressor.solveThermalModel();
+    assertTrue(model.getTemperature(CompressorThermalModel.RADIAL_BEARING, "C") > halfToOil + 20.0);
+    assertThrows(IllegalArgumentException.class, () -> model.setBearingHeatFractionToOil(1.1));
+  }
 }

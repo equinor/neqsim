@@ -2,21 +2,39 @@ package neqsim.process.util.report;
 
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.function.DoubleSupplier;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.google.gson.GsonBuilder;
 import neqsim.process.equipment.ProcessEquipmentInterface;
+import neqsim.process.equipment.heatexchanger.AirCooler;
+import neqsim.process.equipment.ejector.Ejector;
+import neqsim.process.equipment.compressor.Compressor;
+import neqsim.process.equipment.expander.Expander;
+import neqsim.process.equipment.energy.UtilityEnergyBus;
+import neqsim.process.equipment.heatexchanger.Cooler;
+import neqsim.process.equipment.heatexchanger.UtilityStreamSpecification;
+import neqsim.process.equipment.heatexchanger.HeatExchanger;
 import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.mixer.Mixer;
+import neqsim.process.equipment.pipeline.AdiabaticPipe;
+import neqsim.process.equipment.pump.Pump;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.splitter.Splitter;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.thermo.component.ComponentInterface;
+import neqsim.thermo.phase.StateOfMatter;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.util.IdealGasHeatCapacityCheck;
 
 /**
  * Validates a process system for mass balance closure, energy balance closure, and operating limit violations.
@@ -28,7 +46,10 @@ import neqsim.process.processmodel.ProcessSystem;
  * <li>Mass balance closure around each equipment (inlet vs outlet mass flow)</li>
  * <li>Extreme temperatures or pressures that may indicate errors</li>
  * <li>Negative flow rates</li>
+ * <li>One-phase pipe models that hold both gas and liquid</li>
+ * <li>Equipment outside its duty, and compressors outside their map</li>
  * <li>Streams with zero flow</li>
+ * <li>Components without ideal gas heat capacity, which give too low duties</li>
  * <li>Overall process mass balance</li>
  * </ul>
  *
@@ -56,12 +77,50 @@ public class ProcessValidator implements Serializable {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(ProcessValidator.class);
 
+  /** Code for liquid in the inlet of a compressor. */
+  public static final String COMPRESSOR_LIQUID_INLET = "COMPRESSOR_LIQUID_INLET";
+  /** Code for a compressor that lowers the pressure. */
+  public static final String COMPRESSOR_PRESSURE_DROP = "COMPRESSOR_PRESSURE_DROP";
+  /** Code for a high discharge temperature. */
+  public static final String COMPRESSOR_DISCHARGE_TEMPERATURE = "COMPRESSOR_DISCHARGE_TEMPERATURE";
+  /** Code for a compressor outside its map. */
+  public static final String COMPRESSOR_OUTSIDE_MAP = "COMPRESSOR_OUTSIDE_MAP";
+  /** Code for a small distance to surge. */
+  public static final String COMPRESSOR_NEAR_SURGE = "COMPRESSOR_NEAR_SURGE";
+  /** Code for a cooler that heats. */
+  public static final String COOLER_HEATS = "COOLER_HEATS";
+  /** Code for a cooler outlet below the assumed utility temperature without a specified cold supply. */
+  public static final String COOLER_NEEDS_COLD_UTILITY = "COOLER_NEEDS_COLD_UTILITY";
+  /** Code for pure-fluid condensation close to criticality or cooling above critical pressure. */
+  public static final String COOLER_CRITICAL_REGION = "COOLER_CRITICAL_REGION";
+  /** Screening reference only. No utility or equipment limit is assigned. */
+  private static final double DEFAULT_COOLING_SUPPLY_K = 293.15;
+  private static final double CRITICAL_MARGIN_K = 5.0;
+  /** Code for a heater that cools. */
+  public static final String HEATER_COOLS = "HEATER_COOLS";
+  /** Code for gas in the inlet of a pump. */
+  public static final String PUMP_GAS_INLET = "PUMP_GAS_INLET";
+  /** Code for a component without ideal gas heat capacity. */
+  public static final String MISSING_HEAT_CAPACITY = "MISSING_HEAT_CAPACITY";
+  /** Issue code: a feed stream has no flow although other units carry flow. */
+  public static final String EMPTY_FEED = "EMPTY_FEED";
+  /** Mass fraction of the wrong phase that gives a warning. */
+  private static final double SECOND_PHASE_WARNING = 0.001;
+  /** Mass fraction of liquid at a compressor inlet that gives an error. */
+  private static final double LIQUID_ERROR = 0.05;
+  /** Discharge temperature that gives a warning in Celsius. */
+  private static final double HIGH_DISCHARGE_TEMPERATURE_C = 180.0;
+  /** Distance to surge that gives a note. */
+  private static final double SMALL_SURGE_MARGIN = 0.10;
+
   private final ProcessSystem processSystem;
   private double massBalanceTolerance = 0.01; // 1% relative
   private double minPressure = 0.5; // bara
   private double maxPressure = 1500.0; // bara
   private double minTemperature = 100.0; // K (-173 C)
   private double maxTemperature = 1200.0; // K (927 C)
+
+  private Double coolingSupplyReferenceK;
 
   private final List<ValidationIssue> issues = new ArrayList<>();
   private boolean validated = false;
@@ -92,6 +151,8 @@ public class ProcessValidator implements Serializable {
     public final String message;
     /** Current value that triggered the issue. */
     public final double value;
+    /** Machine-readable code, empty when the check has none. */
+    public final String code;
 
     /**
      * Creates a validation issue.
@@ -102,6 +163,20 @@ public class ProcessValidator implements Serializable {
      * @param value triggering value
      */
     public ValidationIssue(Severity severity, String location, String message, double value) {
+      this(severity, location, message, value, "");
+    }
+
+    /**
+     * Creates a validation issue with a code.
+     *
+     * @param severity issue severity
+     * @param location equipment or stream name
+     * @param message description
+     * @param value triggering value
+     * @param code machine-readable code
+     */
+    public ValidationIssue(Severity severity, String location, String message, double value, String code) {
+      this.code = code;
       this.severity = severity;
       this.location = location;
       this.message = message;
@@ -153,13 +228,39 @@ public class ProcessValidator implements Serializable {
   }
 
   /**
+   * Sets the screening temperature used only for coolers without a specified utility supply.
+   *
+   * @param temperatureK assumed cooling medium inlet in kelvin, default 293.15 K
+   */
+  public void setCoolingSupplyReferenceK(double temperatureK) {
+    if (!Double.isFinite(temperatureK) || temperatureK <= 0.0) {
+      throw new IllegalArgumentException("Cooling supply reference must be finite and positive in kelvin");
+    }
+    coolingSupplyReferenceK = temperatureK;
+    validated = false;
+  }
+
+  /**
    * Runs the validation checks.
    */
   public void validate() {
     issues.clear();
     checkStreamConditions();
     issues.addAll(valvePressureIssues(processSystem));
+    issues.addAll(ejectorPressureIssues(processSystem));
+    issues.addAll(singlePhasePipeIssues(processSystem));
+    issues.addAll(temperatureCrossIssues(processSystem));
+    double referenceK = coolingSupplyReferenceK == null ? DEFAULT_COOLING_SUPPLY_K : coolingSupplyReferenceK;
+    for (ProcessEquipmentInterface unit : processSystem.getUnitOperations()) {
+      issues.addAll(equipmentDutyIssues(unit, referenceK));
+    }
+    issues.addAll(compressorMapIssues(processSystem));
+    issues.addAll(heatCapacityIssues(processSystem));
+    int issuesBeforeMassBalance = issues.size();
     checkMassBalance();
+    if (issues.size() > issuesBeforeMassBalance) {
+      issues.addAll(emptyFeedIssues(processSystem));
+    }
     validated = true;
   }
 
@@ -189,6 +290,441 @@ public class ProcessValidator implements Serializable {
       }
     }
     return failures;
+  }
+
+  /**
+   * Finds ejectors with a discharge pressure that the motive gas can not give. An ejector with fixed geometry is not
+   * included, because its suction flow already follows from the discharge pressure.
+   *
+   * @param process solved process
+   * @return one error for each such ejector, with the missing pressure in bar as a negative value
+   */
+  public static List<ValidationIssue> ejectorPressureIssues(ProcessSystem process) {
+    List<ValidationIssue> failures = new ArrayList<>();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (unit instanceof Ejector && !((Ejector) unit).isFixedGeometryMode() && ((Ejector) unit).isInBreakdown()) {
+        Ejector ejector = (Ejector) unit;
+        failures.add(new ValidationIssue(Severity.ERROR, unit.getName(),
+            String.format(java.util.Locale.ROOT,
+                "%s discharge pressure %.2f bara is above the highest possible, %.2f bara", unit.getName(),
+                ejector.getDischargePressure(), ejector.getCriticalBackPressure()),
+            ejector.getCriticalBackPressure() - ejector.getDischargePressure()));
+      }
+    }
+    return failures;
+  }
+
+  /**
+   * Finds equipment that is used outside its duty: compressors with liquid or with a pressure drop, coolers that heat,
+   * heaters that cool, and pumps with gas. Pure-fluid condensation can require a saturation calculation on a copy.
+   *
+   * @param process solved process
+   * @return one issue for each finding, with a code
+   */
+  public static List<ValidationIssue> equipmentDutyIssues(ProcessSystem process) {
+    List<ValidationIssue> found = new ArrayList<>();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      found.addAll(equipmentDutyIssues(unit));
+    }
+    return found;
+  }
+
+  /**
+   * Checks the duty of one unit.
+   *
+   * @param unit solved unit
+   * @return issues with codes, empty when the unit has no such check
+   */
+  public static List<ValidationIssue> equipmentDutyIssues(ProcessEquipmentInterface unit) {
+    return equipmentDutyIssues(unit, DEFAULT_COOLING_SUPPLY_K);
+  }
+
+  /**
+   * Checks one solved unit with an assumed cooling supply for unspecified utilities.
+   *
+   * @param unit solved unit
+   * @param referenceK assumed supply temperature in K
+   * @return duty findings
+   */
+  private static List<ValidationIssue> equipmentDutyIssues(ProcessEquipmentInterface unit, double referenceK) {
+    List<ValidationIssue> found = new ArrayList<>();
+    if (!unit.isActive() || unit.isLockedInactive()) {
+      return found;
+    }
+    if (unit instanceof Compressor && !(unit instanceof Expander)) {
+      checkCompressorDuty((Compressor) unit, found);
+    } else if (unit instanceof Pump) {
+      StreamInterface inlet = ((Pump) unit).getInletStream();
+      double gas = hasFluid(inlet) ? phaseMassFraction(inlet, true) : 0.0;
+      if (gas > SECOND_PHASE_WARNING) {
+        found.add(new ValidationIssue(Severity.WARNING, unit.getName(),
+            String.format(Locale.ROOT, "Pump %s gets %.2f mass%% gas at the inlet", unit.getName(), 100.0 * gas), gas,
+            PUMP_GAS_INLET));
+      }
+    } else if (unit instanceof Cooler || unit.getClass() == Heater.class) {
+      double duty = ((Heater) unit).getDuty() / 1000.0;
+      double change = hasFluid(((Heater) unit).getInletStream())
+          ? ((Heater) unit).getOutletStream().getTemperature() - ((Heater) unit).getInletStream().getTemperature()
+          : 0.0;
+      boolean cooler = unit instanceof Cooler;
+      if (cooler && duty > 1.0 && change > 0.1 || !cooler && duty < -1.0 && change < -0.1) {
+        found.add(new ValidationIssue(Severity.WARNING, unit.getName(),
+            String.format(Locale.ROOT, "%s %s changes the temperature by %+.1f C with a duty of %+.0f kW",
+                cooler ? "Cooler" : "Heater", unit.getName(), change, duty),
+            duty, cooler ? COOLER_HEATS : HEATER_COOLS));
+      } else if (unit.getClass() == Cooler.class && duty < 0.0 && change <= 0.0) {
+        checkCoolingService((Cooler) unit, referenceK, found);
+      }
+    }
+    return found;
+  }
+
+  /**
+   * Screens a standard single-stream cooler. Dedicated air and water coolers own their utility models.
+   *
+   * @param cooler solved cooler rejecting heat
+   * @param referenceK assumed supply temperature in K
+   * @param found list to extend with warnings only
+   */
+  private static void checkCoolingService(Cooler cooler, double referenceK, List<ValidationIssue> found) {
+    StreamInterface inlet = cooler.getInletStream();
+    StreamInterface outlet = cooler.getOutletStream();
+    if (!hasFluid(inlet) || !hasFluid(outlet)) {
+      return;
+    }
+    double temperature = outlet.getTemperature();
+    UtilityStreamSpecification utility = cooler.getUtilitySpecification();
+    boolean knownSupply = utility != null && Double.isFinite(utility.getSupplyTemperature())
+        && utility.getSupplyTemperature() > 0.0;
+    if (cooler.getEnergyPort("heatDuty") != null
+        && cooler.getEnergyPort("heatDuty").getEnergyStream() instanceof UtilityEnergyBus) {
+      UtilityEnergyBus bus = (UtilityEnergyBus) cooler.getEnergyPort("heatDuty").getEnergyStream();
+      knownSupply |= Double.isFinite(bus.getSupplyTemperature()) && bus.getSupplyTemperature() > 0.0;
+    }
+    boolean dynamicSupply = cooler.isDynamicTemperatureControlEnabled() && !cooler.getCalculateSteadyState();
+    if (!knownSupply && !dynamicSupply && temperature < referenceK) {
+      found.add(new ValidationIssue(Severity.WARNING, cooler.getName(),
+          String.format(Locale.ROOT,
+              "Cooler %s outlet %.2f C is below the assumed %.2f C cooling supply. No supply temperature was given. "
+                  + "Confirm a colder sink with approach margin or consider cascade refrigeration.",
+              cooler.getName(), temperature - 273.15, referenceK - 273.15),
+          temperature - 273.15, COOLER_NEEDS_COLD_UTILITY));
+    }
+
+    SystemInterface fluid = outlet.getFluid();
+    if (fluid.getNumberOfComponents() != 1
+        || !(phaseMassFraction(inlet, true) - phaseMassFraction(outlet, true) > SECOND_PHASE_WARNING)) {
+      return;
+    }
+    ComponentInterface component = fluid.getPhase(0).getComponent(0);
+    double pressure = outlet.getPressure("bara");
+    double criticalPressure = component.getPC();
+    double criticalTemperature = component.getTC();
+    if (!(criticalTemperature > 0.0 && criticalPressure > 0.0 && pressure > 0.0)) {
+      return;
+    }
+    if (pressure >= criticalPressure) {
+      found.add(new ValidationIssue(Severity.WARNING, cooler.getName(),
+          String.format(Locale.ROOT,
+              "Cooler %s outlet %.2f bara is at or above the critical pressure of %s (%.2f bara). "
+                  + "There is no saturation boundary here. Check gas cooling or choose another refrigerant.",
+              cooler.getName(), pressure, component.getComponentName(), criticalPressure),
+          pressure, COOLER_CRITICAL_REGION));
+      return;
+    }
+    // Subcooling can hide near-critical condensation. Evaluate saturation at outlet pressure without
+    // flashing either process stream. Do not infer a mixture critical point from the first component.
+    double saturation;
+    try {
+      SystemInterface copy = fluid.clone();
+      new ThermodynamicOperations(copy).bubblePointTemperatureFlash();
+      saturation = copy.getTemperature();
+    } catch (Exception ex) {
+      logger.debug("Could not screen saturation for cooler {}", cooler.getName(), ex);
+      return;
+    }
+    if (Double.isFinite(saturation) && criticalTemperature - saturation <= CRITICAL_MARGIN_K) {
+      found.add(new ValidationIssue(Severity.WARNING, cooler.getName(),
+          String.format(Locale.ROOT,
+              "Cooler %s has a %s saturation temperature of %.2f C at %.2f bara, close to the critical temperature "
+                  + "of %.2f C. Consider a cascade or another refrigerant.",
+              cooler.getName(), component.getComponentName(), saturation - 273.15, pressure,
+              criticalTemperature - 273.15),
+          criticalTemperature - saturation, COOLER_CRITICAL_REGION));
+    }
+  }
+
+  /**
+   * Checks inlet phase, pressure rise and discharge temperature of a compressor.
+   *
+   * @param compressor solved compressor
+   * @param found list to extend
+   */
+  private static void checkCompressorDuty(Compressor compressor, List<ValidationIssue> found) {
+    StreamInterface inlet = compressor.getInletStream();
+    StreamInterface outlet = compressor.getOutletStream();
+    if (!hasFluid(inlet) || !hasFluid(outlet)) {
+      return;
+    }
+    String name = compressor.getName();
+    double liquid = phaseMassFraction(inlet, false);
+    if (!compressor.isWetGas() && liquid > SECOND_PHASE_WARNING) {
+      found.add(new ValidationIssue(liquid > LIQUID_ERROR ? Severity.ERROR : Severity.WARNING, name,
+          String.format(Locale.ROOT, "Compressor %s gets %.2f mass%% liquid at the inlet", name, 100.0 * liquid),
+          liquid, COMPRESSOR_LIQUID_INLET));
+    }
+    double rise = outlet.getPressure("bara") - inlet.getPressure("bara");
+    if (rise < -1.0e-6) {
+      found.add(new ValidationIssue(Severity.ERROR, name,
+          String.format(Locale.ROOT, "Compressor %s lowers the pressure from %.3f to %.3f bara", name,
+              inlet.getPressure("bara"), outlet.getPressure("bara")),
+          rise, COMPRESSOR_PRESSURE_DROP));
+    }
+    double temperature = outlet.getTemperature("C");
+    if (temperature > HIGH_DISCHARGE_TEMPERATURE_C) {
+      found.add(new ValidationIssue(Severity.WARNING, name,
+          String.format(Locale.ROOT, "Compressor %s has a discharge temperature of %.1f C, above %.0f C", name,
+              temperature, HIGH_DISCHARGE_TEMPERATURE_C),
+          temperature, COMPRESSOR_DISCHARGE_TEMPERATURE));
+    }
+  }
+
+  /**
+   * Finds compressors that run outside their map: in surge, past the choke line, or at a speed outside the speed lines.
+   * A distance to surge below 10 % is given with severity INFO.
+   *
+   * @param process solved process
+   * @return one issue for each finding, with a code and the distance to the limit as a fraction
+   */
+  public static List<ValidationIssue> compressorMapIssues(ProcessSystem process) {
+    List<ValidationIssue> found = new ArrayList<>();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (unit instanceof Compressor && unit.isActive() && !unit.isLockedInactive()
+          && ((Compressor) unit).getCompressorChart().isUseCompressorChart()
+          && hasFluid(((Compressor) unit).getInletStream())) {
+        checkCompressorMap((Compressor) unit, found);
+      }
+    }
+    return found;
+  }
+
+  /**
+   * Compares the operating point with the map.
+   *
+   * @param compressor solved compressor with a map
+   * @param found list to extend
+   */
+  private static void checkCompressorMap(Compressor compressor, List<ValidationIssue> found) {
+    String point = String.format(Locale.ROOT, "Compressor %s at %.0f m3/h and %.0f rpm", compressor.getName(),
+        compressor.getInletStream().getFlowRate("m3/hr"), compressor.getSpeed());
+    double toSurge = distance(compressor::getDistanceToSurge);
+    double toChoke = distance(compressor::getDistanceToStoneWall);
+    if (toSurge < 0.0) {
+      found.add(new ValidationIssue(
+          Severity.WARNING, compressor.getName(), String.format(Locale.ROOT,
+              "%s is %.0f %% below its surge flow. The map does not cover this point", point, -100.0 * toSurge),
+          toSurge, COMPRESSOR_OUTSIDE_MAP));
+    } else if (toSurge < SMALL_SURGE_MARGIN) {
+      found.add(new ValidationIssue(Severity.INFO, compressor.getName(),
+          String.format(Locale.ROOT, "%s is only %.1f %% above its surge flow", point, 100.0 * toSurge), toSurge,
+          COMPRESSOR_NEAR_SURGE));
+    }
+    if (toChoke < 0.0) {
+      found.add(new ValidationIssue(Severity.WARNING, compressor.getName(),
+          point + " is past the choke line of its map", toChoke, COMPRESSOR_OUTSIDE_MAP));
+    }
+    double[] speeds = compressor.getCompressorChart().getSpeeds();
+    if (speeds != null && speeds.length > 1) {
+      double lowest = Arrays.stream(speeds).min().getAsDouble();
+      double highest = Arrays.stream(speeds).max().getAsDouble();
+      if (compressor.getSpeed() > 1.0001 * highest || compressor.getSpeed() < 0.9999 * lowest) {
+        found.add(new ValidationIssue(Severity.WARNING, compressor.getName(),
+            String.format(Locale.ROOT, "%s is outside the speeds of its map, %.0f to %.0f rpm", point, lowest, highest),
+            compressor.getSpeed(), COMPRESSOR_OUTSIDE_MAP));
+      }
+    }
+  }
+
+  /**
+   * Reads a distance to a limit.
+   *
+   * @param source method to read
+   * @return distance as a fraction, infinite when the map has no such limit
+   */
+  private static double distance(DoubleSupplier source) {
+    try {
+      double value = source.getAsDouble();
+      return Double.isNaN(value) ? Double.POSITIVE_INFINITY : value;
+    } catch (RuntimeException ex) {
+      logger.debug("compressor map has no such limit", ex);
+      return Double.POSITIVE_INFINITY;
+    }
+  }
+
+  /**
+   * Checks that a stream has a solved fluid with flow.
+   *
+   * @param stream stream to check
+   * @return true when it can be used
+   */
+  private static boolean hasFluid(StreamInterface stream) {
+    return stream != null && stream.getFluid() != null && stream.getFlowRate("kg/hr") > 1.0e-6;
+  }
+
+  /**
+   * Calculates the mass fraction of gas or liquid.
+   *
+   * @param stream solved stream
+   * @param gas true for gas and false for liquid
+   * @return mass fraction
+   */
+  private static double phaseMassFraction(StreamInterface stream, boolean gas) {
+    SystemInterface fluid = stream.getFluid();
+    double total = 0.0;
+    double gasMass = 0.0;
+    for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
+      double mass = fluid.getPhase(i).getNumberOfMolesInPhase() * fluid.getPhase(i).getMolarMass();
+      total += mass;
+      if (StateOfMatter.isGas(fluid.getPhase(i).getType())) {
+        gasMass += mass;
+      }
+    }
+    if (!(total > 0.0)) {
+      return 0.0;
+    }
+    return gas ? gasMass / total : 1.0 - gasMass / total;
+  }
+
+  /**
+   * Finds pipes that use a one-phase model although the solved pipe holds both gas and liquid. The check reads the
+   * solved inlet and outlet streams and needs no extra calculation.
+   *
+   * <p>
+   * The value of each issue is the volume fraction of the smaller phase. A trace, below
+   * {@link AdiabaticPipe#TRACE_PHASE_VOLUME_FRACTION}, is a warning. More is an error, because the pressure drop can
+   * then be far too small.
+   * </p>
+   *
+   * @param process solved process
+   * @return one issue for each pipe that needs a two-phase model
+   */
+  public static List<ValidationIssue> singlePhasePipeIssues(ProcessSystem process) {
+    List<ValidationIssue> found = new ArrayList<>();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (unit instanceof AdiabaticPipe && unit.isActive()) {
+        AdiabaticPipe pipe = (AdiabaticPipe) unit;
+        double secondPhase = pipe.getSecondPhaseVolumeFraction();
+        if (secondPhase > 0.0) {
+          Severity severity = secondPhase < AdiabaticPipe.TRACE_PHASE_VOLUME_FRACTION ? Severity.WARNING
+              : Severity.ERROR;
+          found.add(new ValidationIssue(severity, pipe.getName(), pipe.getSinglePhaseModelWarning(), secondPhase));
+        }
+      }
+    }
+    return found;
+  }
+
+  /**
+   * Finds two-stream heat exchangers with an impossible result: a stream leaves colder than the coolant enters, leaves
+   * hotter than the hot stream enters, the streams cross inside, or the inlets are too close for the specified
+   * approach. Air coolers with air that is not colder than the process are also found. The check reads the solved
+   * temperatures and needs no extra calculation.
+   *
+   * @param process solved process
+   * @return one error for each such exchanger, with the smallest temperature difference in K when it is known
+   */
+  public static List<ValidationIssue> temperatureCrossIssues(ProcessSystem process) {
+    List<ValidationIssue> found = new ArrayList<>();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (unit instanceof HeatExchanger && unit.isActive() && !unit.isLockedInactive()) {
+        HeatExchanger exchanger = (HeatExchanger) unit;
+        String reason = exchanger.getInfeasibilityReason();
+        if (!reason.isEmpty()) {
+          double smallest = exchanger.isTemperatureProfileStored() ? exchanger.getMinimumInternalTemperatureDifference()
+              : Double.NaN;
+          found.add(new ValidationIssue(Severity.ERROR, exchanger.getName(), reason, smallest));
+        }
+      } else if (unit instanceof AirCooler && unit.isActive() && !unit.isLockedInactive()) {
+        String reason = ((AirCooler) unit).getInfeasibilityReason();
+        if (!reason.isEmpty()) {
+          found.add(new ValidationIssue(Severity.ERROR, unit.getName(), reason, Double.NaN));
+        }
+      }
+    }
+    return found;
+  }
+
+  /**
+   * Finds components without ideal gas heat capacity in the streams of a process. All duties with them are too low.
+   *
+   * @param process solved process
+   * @return one warning for each component, at the first stream that contains it
+   */
+  public static List<ValidationIssue> heatCapacityIssues(ProcessSystem process) {
+    Map<String, ValidationIssue> found = new LinkedHashMap<>();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      SystemInterface fluid = unit instanceof StreamInterface ? ((StreamInterface) unit).getThermoSystem() : null;
+      if (fluid == null) {
+        continue;
+      }
+      for (String component : IdealGasHeatCapacityCheck.findMissing(fluid)) {
+        found.computeIfAbsent(component, name -> new ValidationIssue(Severity.WARNING, unit.getName(),
+            IdealGasHeatCapacityCheck.describe(Collections.singletonList(name)), 0.0, MISSING_HEAT_CAPACITY));
+      }
+    }
+    return new ArrayList<>(found.values());
+  }
+
+  /**
+   * Finds feed streams without flow in a process where other streams carry flow.
+   *
+   * <p>
+   * A closed feed can be intended, so this is not an error by itself. It is the likely cause when a mass balance is
+   * open or a recycle does not converge, because the rest of the process then circulates without its feed. A process
+   * where nothing flows is shut in and gives no issue.
+   * </p>
+   *
+   * @param process solved process
+   * @return one warning for each feed stream without flow
+   */
+  public static List<ValidationIssue> emptyFeedIssues(ProcessSystem process) {
+    List<ValidationIssue> found = new ArrayList<>();
+    for (StreamInterface feed : process.getFeedStreams()) {
+      if (feed.getThermoSystem() != null && !hasFlow(feed)) {
+        found.add(new ValidationIssue(Severity.WARNING, feed.getName(),
+            "Feed stream '" + feed.getName() + "' has no flow, although other units carry flow", 0.0, EMPTY_FEED));
+      }
+    }
+    return !found.isEmpty() && anyUnitHasFlow(process) ? found : new ArrayList<>();
+  }
+
+  /**
+   * Checks whether any stream of a process carries flow.
+   *
+   * @param process solved process
+   * @return true when at least one inlet or outlet stream has flow
+   */
+  private static boolean anyUnitHasFlow(ProcessSystem process) {
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      List<StreamInterface> streams = new ArrayList<>(unit.getInletStreams());
+      streams.addAll(unit.getOutletStreams());
+      for (StreamInterface stream : streams) {
+        if (stream != null && stream.getThermoSystem() != null && hasFlow(stream)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Checks whether a stream carries flow. Recycle guesses use rates near 1e-6 kg/hr as a stand-in for no flow.
+   *
+   * @param stream stream with a fluid
+   * @return true when the mass flow is above the size of such a guess
+   */
+  private static boolean hasFlow(StreamInterface stream) {
+    return stream.getThermoSystem().getFlowRate("kg/hr") > 1.0e-5;
   }
 
   /**

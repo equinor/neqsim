@@ -72,6 +72,28 @@ links each source, states its pressure and concentration convention, and
 identifies known calibration overlap. In particular, the H2 salt coefficient
 at 303.15 K is already a default-parameter calibration point.
 
+## Wolff 2026 independent hydrogen holdout
+
+The Wolff et al. 2026 Table 5 fixture adds 16 pure-water and 16 synthetic
+NaCl observations at 295.15--373.15 K and approximately 43--199 bar. It is
+independent of the earlier ELEGANCY brine and IAPWS reference-correlation
+evidence. All rows are retained before evaluating model accuracy.
+
+Only the pure-water rows are currently executed. The unchanged Statoil e-CPA
+baseline covers all 16 points. The pressure/salt diagnostic and experimental
+SRK--Pitzer calculation cover the 12 points at or above their declared
+298.15 K lower bound; the four 295.15 K rows are not extrapolated. They retain the reported pressure and
+actual modeled hydrogen fugacity separately. The source labels pressure only
+as `P (bar)`, so this is a total-absolute-pressure scenario and not a claim
+that reported pressure equals hydrogen fugacity.
+
+The 3 mol/L NaCl rows are not converted to molality or used to form salt
+ratios. That requires the preparation density or a gravimetric recipe plus a
+resolved gas-pressure convention. The paper's NIST density reduction is also
+not treated as independent validation of the same hydrogen reference EOS.
+This increment is diagnostic only: it does not fit parameters, modify a
+production model or qualify hydrate behavior.
+
 ## Running the diagnostic
 
 Run the tagged assessment explicitly from a configured source checkout:
@@ -126,6 +148,24 @@ The flash checks require GAS+AQUEOUS, component-balance residual no larger than
 aqueous electroneutrality. Repeatability controls cover gas-reservoir size,
 cloning and a return from a nearby state. These are numerical checks, separate
 from comparisons to measured accuracy.
+
+## Retained McGee high-temperature holdout
+
+The frozen McGee et al. (1981) Table 1 matrix adds seven pure-water and
+twenty-three NaCl-brine methane observations at 464.75--565.45 K and
+102.4--179.8 bara. The assessment reports current Statoil e-CPA and the
+unchanged low-pressure methane--Na+ candidate on total-pressure and final
+kg-aqueous-water bases. It records calculated methane fugacity, final salt
+molality, phase topology, inventory and molecular fugacity residuals.
+
+This matrix is independent of the Morrison-Billett fit and Eucken-Hertzberg
+evaluation. Its temperatures lie outside the candidate's calibration range,
+so both model series are retained as `DIAGNOSTIC_ONLY`; no row is used for
+fitting or promotion. Run the slow assessment and retain
+`methane-nacl-mcgee1981-holdout.csv` plus its summary. The same evidence
+bundle now also retains `neutral-gas-pressure-controls.csv` and
+`pitzer-gas-pressure-controls.csv` with their summaries, closing the earlier
+artifact-packaging gap without changing a thermodynamic parameter.
 
 ## Remaining qualification
 
@@ -222,6 +262,47 @@ percentage point. That tolerance checks the frozen calculation; it does not
 define a new physical-accuracy acceptance criterion. The evidence collector
 retains all four outputs and both fixture digests with the shared provenance,
 and its manifest continues to report `qualification=not_assessed`.
+
+### Bounded high-temperature methane-water slope assessment
+
+The high-temperature extension separates the molecular reference from salt
+response before another gas-ion parameter is considered. The current shared
+water-methane CPA interaction is
+
+$k(T)=-0.827413423+0.0026055T,$
+
+with `T` in kelvin. Its effective value rises from -0.050583598 at 298.15 K
+to 0.665928902 at 573.15 K. The bounded study preserves the 298.15 K value and
+selects only one nonnegative shared slope no larger than the current one:
+
+$k_{candidate}(T)=k(298.15)+b(T-298.15),\quad 0\le b\le0.0026055\ \mathrm{K^{-1}}.$
+
+`MethaneWaterCpaTemperatureAssessmentTest` minimizes mean squared log Henry
+error against the IAPWS/Crovetto saturation series at 323.15--573.15 K. It then
+freezes that slope and reports baseline-versus-candidate results for all seven
+McGee pure-water and twenty-three McGee brine states. The McGee matrix is an
+independent high-pressure holdout and never enters the objective. H2, the
+298.15 K anchor, fresh default systems, cloning and a changed-state return are
+adjacent controls.
+
+Run the diagnostic with:
+
+```sh
+./mvnw -Dtest=MethaneWaterCpaTemperatureAssessmentTest -DexcludedTestGroups= test
+```
+
+It writes `methane-water-cpa-temperature-calibration.csv`,
+`methane-water-cpa-temperature-mcgee1981-holdout.csv` and
+`methane-water-cpa-temperature-ou2015-holdout.csv`, plus summary files.
+Rows include the base, slope, effective interaction, local objective
+sensitivity, stated validity interval, total-pressure/fugacity basis and
+closure residuals. Every row is `MODEL_SELECTION_DIAGNOSTIC`; the study
+does not activate a database parameter, pressure term or gas-ion correction.
+All 239 Ou et al. (2015) pure-water rows are a frozen independent
+high-pressure holdout, never calibration data. They preserve the published
+273.15--603.15 K, 5--140 MPa, total-pressure and mol-per-kg-water conventions,
+with the source's less-than-3-percent uncertainty bound. Independent review and
+separate single-salt identifiability evidence remain promotion gates.
 
 Related guides: [Statoil electrolyte CPA](ElectrolyteCPAModel.md),
 [Henry-law reference](henry_law_reference.md), and

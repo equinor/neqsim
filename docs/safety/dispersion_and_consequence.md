@@ -52,7 +52,11 @@ relative humidity in their water-vapour-dependent approximation.
 Construct a pool-fire model with `PoolFireModel(poolDiameterM, burnRateKgPerM2PerS)`.
 The diameter is in m and the prescribed mass burning rate per unit area is in
 kg/(m²·s). Mudan's smoke-corrected surface emissive power depends on pool
-diameter. The deprecated five-argument constructor delegates to the two-input
+diameter. `viewFactorVertical(distanceM)` is the exact view factor from a vertical
+cylinder to a vertical target at the level of the flame base. Wind tilt, targets at
+other heights and the bright flames of LNG are not covered. NeqSim 3.32.0 and
+earlier used a wrong expression. For a 10 m pool it gave less than half of the correct
+factor at 7.5 m and eight times too much at 100 m. The deprecated five-argument constructor delegates to the two-input
 constructor for compatibility.
 
 The pool-fire and BLEVE `distanceToFlux` methods and the VCE
@@ -74,22 +78,27 @@ Y = a + b \ln\!\left(C^{n}\,t\right), \qquad
 P_{fatality} = \tfrac{1}{2}\!\left[1 + \mathrm{erf}\!\left(\tfrac{Y-5}{\sqrt{2}}\right)\right]
 $$
 
-```java
-ProbitModel pr = ProbitModel.h2sFatality();           // -31.42, 3.008, 1.43
-double pFat   = pr.fatalityProbability(60.0, 500e-6);  // 60 s @ 500 ppm
-```
+Use `probabilityFromToxicExposure(concentrationPpm, exposureMinutes)` for
+constant exposure with NeqSim's built-in toxic probits. For a time-varying
+exposure, integrate the concentration raised to the model exponent over time,
+then pass the integrated load to `probabilityFromDose`.
+
+The [HSE consequence assessment guidance](https://www.hse.gov.uk/foi/internalops/hid_circs/technical_osd/spc_tech_osd_30/spctecosd30.pdf)
+describes this form in equation 2. Check the units of the source correlation
+when using custom probit coefficients.
 
 ## QRA roll-up
 
-`ConsequenceAnalysisEngine` aggregates branches (each with branch probability,
-hazard model, probit, and exposure time) into an IRPA at a receptor distance.
+`ConsequenceAnalysisEngine` aggregates branches into an IRPA at a receptor
+distance. `addToxicDispersion` accepts a Gaussian plume, a toxic probit, gas
+molar mass in kg/mol, temperature in kelvin, pressure in bara, and exposure
+duration in minutes, along with the branch probability.
 
 ```java
-ConsequenceAnalysisEngine eng = new ConsequenceAnalysisEngine(1.0e-4); // base freq
+ConsequenceAnalysisEngine eng = new ConsequenceAnalysisEngine("Jet fire scenario", 1.0e-4);
 eng.addJetFire(0.30, jet, ProbitModel.thermalFatality(), 60.0);
-eng.addToxicCloud(0.10, plume, "h2s", ProbitModel.h2sFatality(), 600.0);
 double irpa = eng.individualFatalityRiskPerYear(50.0);
-String json = eng.exportSourceTerm();   // for PHAST / FLACS / KFX handoff
+String report = eng.report(50.0);
 ```
 
 ## Acceptance criteria

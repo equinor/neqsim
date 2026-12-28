@@ -3,10 +3,15 @@ package neqsim.pvtsimulation.flowassurance;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import com.google.gson.JsonParser;
+import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * Comprehensive test suite for mineral scale prediction improvements.
@@ -17,6 +22,27 @@ import com.google.gson.JsonParser;
  * </p>
  */
 public class ScalePredictionTest {
+
+  /** Extracts species from a solved fluid without depending on a process stream. */
+  @Test
+  void aqueousSpeciesUseFluidPhaseVolume() {
+    SystemInterface fluid = new SystemSrkEos(273.15, 300.0);
+    fluid.addComponent("methane", 0.85);
+    fluid.addComponent("water", 0.15);
+    fluid.setMixingRule("classic");
+    fluid.setMultiPhaseCheck(true);
+    new ThermodynamicOperations(fluid).TPflash();
+    fluid.initProperties();
+    Map<String, Double> species = ScalePredictionCalculator.aqueousSpeciesMgL(fluid);
+    assertTrue(species.get("water") > 700000.0);
+    assertTrue(species.get("water") < 1200000.0);
+
+    SystemInterface gas = new SystemSrkEos(300.0, 10.0);
+    gas.addComponent("methane", 1.0);
+    gas.setMixingRule("classic");
+    new ThermodynamicOperations(gas).TPflash();
+    assertThrows(IllegalArgumentException.class, () -> ScalePredictionCalculator.aqueousSpeciesMgL(gas));
+  }
 
   // ────────────────────────────────────────────────────────────────
   // ScalePredictionCalculator tests
@@ -551,8 +577,10 @@ public class ScalePredictionTest {
     calc.setCO2PartialPressure(1.0);
     calc.enableAutoPH();
     calc.calculate();
-    assertEquals(-0.03091, calc.getCaCO3SaturationIndex(), 1e-4);
-    assertEquals(1.86768e-6, calc.getFreeCarbonateMolPerL(), 1e-10);
+    // Issue 716: at this ionic strength the Pitzer model gives the activities. By hand: 0.0164 mol/L HCO3-, pK2 10.14
+    // and pH 6.29 give 2.3e-6 mol/L, times about 5 for the ratio of the activity coefficients of HCO3- and CO3--.
+    assertEquals(0.26796, calc.getCaCO3SaturationIndex(), 1e-4);
+    assertEquals(1.21917e-5, calc.getFreeCarbonateMolPerL(), 1e-9);
 
     // Add iron to exercise siderite too. The midpoint of the two feeds has 1000 mg/L HCO3-.
     calc.setIronConcentration(5.0);

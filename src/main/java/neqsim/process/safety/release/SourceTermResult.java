@@ -1,7 +1,15 @@
 package neqsim.process.safety.release;
 
+import java.io.IOException;
 import java.io.Serializable;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.Arrays;
+import java.util.Locale;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import neqsim.thermo.system.SystemInterface;
 
 /**
@@ -217,8 +225,8 @@ public class SourceTermResult implements Serializable {
     sb.append("Time(s),MassRate(kg/s),Temperature(K),Pressure(Pa),VaporFraction(-)\n");
 
     for (int i = 0; i < time.length; i++) {
-      sb.append(String.format("%.3f,%.6f,%.2f,%.0f,%.4f%n", time[i], massFlowRate[i], temperature[i], pressure[i],
-          vaporMassFraction[i]));
+      sb.append(String.format(Locale.ROOT, "%.3f,%.6f,%.2f,%.0f,%.4f%n", time[i], massFlowRate[i], temperature[i],
+          pressure[i], vaporMassFraction[i]));
     }
 
     writeToFile(filename, sb.toString());
@@ -243,8 +251,8 @@ public class SourceTermResult implements Serializable {
     sb.append("! Time(s)  MassRate(kg/s)  Temp(K)  VaporFrac\n");
 
     for (int i = 0; i < time.length; i++) {
-      sb.append(
-          String.format("  %.3f  %.6f  %.2f  %.4f%n", time[i], massFlowRate[i], temperature[i], vaporMassFraction[i]));
+      sb.append(String.format(Locale.ROOT, "  %.3f  %.6f  %.2f  %.4f%n", time[i], massFlowRate[i], temperature[i],
+          vaporMassFraction[i]));
     }
 
     sb.append("END\n");
@@ -272,8 +280,8 @@ public class SourceTermResult implements Serializable {
     sb.append("# t(s), mdot(kg/s), T(K), P(Pa), vap(-), vel(m/s)\n");
 
     for (int i = 0; i < time.length; i++) {
-      sb.append(String.format("%.3f, %.6f, %.2f, %.0f, %.4f, %.2f%n", time[i], massFlowRate[i], temperature[i],
-          pressure[i], vaporMassFraction[i], jetVelocity[i]));
+      sb.append(String.format(Locale.ROOT, "%.3f, %.6f, %.2f, %.0f, %.4f, %.2f%n", time[i], massFlowRate[i],
+          temperature[i], pressure[i], vaporMassFraction[i], jetVelocity[i]));
     }
 
     sb.append("$END\n");
@@ -299,7 +307,7 @@ public class SourceTermResult implements Serializable {
     massFile.append("(\n");
 
     for (int i = 0; i < time.length; i++) {
-      massFile.append(String.format("    (%.6f %.8e)%n", time[i], massFlowRate[i]));
+      massFile.append(String.format(Locale.ROOT, "    (%.6f %.8e)%n", time[i], massFlowRate[i]));
     }
 
     massFile.append(");\n");
@@ -310,7 +318,7 @@ public class SourceTermResult implements Serializable {
     StringBuilder tempFile = new StringBuilder();
     tempFile.append("(\n");
     for (int i = 0; i < time.length; i++) {
-      tempFile.append(String.format("    (%.6f %.2f)%n", time[i], temperature[i]));
+      tempFile.append(String.format(Locale.ROOT, "    (%.6f %.2f)%n", time[i], temperature[i]));
     }
     tempFile.append(");\n");
 
@@ -328,62 +336,62 @@ public class SourceTermResult implements Serializable {
         "Time_s,MassFlowRate_kg_s,Temperature_K,Pressure_Pa,VaporFraction,JetVelocity_m_s,JetMomentum_N,DropletSMD_m\n");
 
     for (int i = 0; i < time.length; i++) {
-      sb.append(String.format("%.4f,%.6f,%.2f,%.0f,%.4f,%.2f,%.2f,%.6e%n", time[i], massFlowRate[i], temperature[i],
-          pressure[i], vaporMassFraction[i], jetVelocity[i], jetMomentum[i], liquidDropletSMD[i]));
+      sb.append(String.format(Locale.ROOT, "%.4f,%.6f,%.2f,%.0f,%.4f,%.2f,%.2f,%.6e%n", time[i], massFlowRate[i],
+          temperature[i], pressure[i], vaporMassFraction[i], jetVelocity[i], jetMomentum[i], liquidDropletSMD[i]));
     }
 
     writeToFile(filename, sb.toString());
   }
 
   /**
-   * Exports to JSON format.
+   * Exports UTF-8 JSON with full-precision, locale-independent numbers and an escaped scenario name.
    *
    * @param filename output filename
    */
   public void exportToJSON(String filename) {
-    StringBuilder sb = new StringBuilder();
-    sb.append("{\n");
-    sb.append("  \"scenarioName\": \"").append(scenarioName).append("\",\n");
-    sb.append("  \"holeDiameter_m\": ").append(holeDiameter).append(",\n");
-    sb.append("  \"orientation\": \"").append(orientation.name()).append("\",\n");
-    sb.append("  \"totalMassReleased_kg\": ").append(totalMassReleased).append(",\n");
-    sb.append("  \"peakMassFlowRate_kg_s\": ").append(peakMassFlowRate).append(",\n");
-    sb.append("  \"timeToEmpty_s\": ").append(timeToEmpty).append(",\n");
-    sb.append("  \"timeSeries\": [\n");
+    JsonObject root = new JsonObject();
+    root.addProperty("scenarioName", String.valueOf(scenarioName));
+    root.addProperty("holeDiameter_m", holeDiameter);
+    root.addProperty("orientation", orientation.name());
+    root.addProperty("totalMassReleased_kg", totalMassReleased);
+    root.addProperty("peakMassFlowRate_kg_s", peakMassFlowRate);
+    root.addProperty("timeToEmpty_s", timeToEmpty);
 
+    JsonArray series = new JsonArray();
     for (int i = 0; i < time.length; i++) {
-      sb.append("    {");
-      sb.append("\"t\": ").append(String.format("%.4f", time[i])).append(", ");
-      sb.append("\"mdot\": ").append(String.format("%.6f", massFlowRate[i])).append(", ");
-      sb.append("\"T\": ").append(String.format("%.2f", temperature[i])).append(", ");
-      sb.append("\"P\": ").append(String.format("%.0f", pressure[i])).append(", ");
-      sb.append("\"vf\": ").append(String.format("%.4f", vaporMassFraction[i])).append(", ");
-      sb.append("\"vel\": ").append(String.format("%.2f", jetVelocity[i])).append(", ");
-      sb.append("\"mom\": ").append(String.format("%.2f", jetMomentum[i]));
-      sb.append("}");
-      if (i < time.length - 1) {
-        sb.append(",");
-      }
-      sb.append("\n");
+      JsonObject point = new JsonObject();
+      point.addProperty("t", time[i]);
+      point.addProperty("mdot", massFlowRate[i]);
+      point.addProperty("T", temperature[i]);
+      point.addProperty("P", pressure[i]);
+      point.addProperty("vf", vaporMassFraction[i]);
+      point.addProperty("vel", jetVelocity[i]);
+      point.addProperty("mom", jetMomentum[i]);
+      series.add(point);
     }
+    root.add("timeSeries", series);
 
-    sb.append("  ]\n");
-    sb.append("}\n");
-
-    writeToFile(filename, sb.toString());
+    writeToFile(filename, new GsonBuilder().setPrettyPrinting().create().toJson(root) + "\n");
   }
 
+  /**
+   * Writes UTF-8 text content to the destination path.
+   *
+   * @param filename destination file path
+   * @param content text payload to write
+   */
   private void writeToFile(String filename, String content) {
-    try (java.io.FileWriter writer = new java.io.FileWriter(filename)) {
-      writer.write(content);
-    } catch (java.io.IOException e) {
+    try {
+      Files.write(Paths.get(filename), content.getBytes(StandardCharsets.UTF_8));
+    } catch (IOException e) {
       throw new RuntimeException("Failed to write source term to file: " + filename, e);
     }
   }
 
   @Override
   public String toString() {
-    return String.format("SourceTermResult[%s, d=%.1fmm, %s, peak=%.3f kg/s, total=%.1f kg, t_empty=%.1f s]",
-        scenarioName, holeDiameter * 1000, orientation, peakMassFlowRate, totalMassReleased, timeToEmpty);
+    return String.format(Locale.ROOT,
+        "SourceTermResult[%s, d=%.1fmm, %s, peak=%.3f kg/s, total=%.1f kg, t_empty=%.1f s]", scenarioName,
+        holeDiameter * 1000, orientation, peakMassFlowRate, totalMassReleased, timeToEmpty);
   }
 }

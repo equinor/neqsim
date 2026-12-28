@@ -12,9 +12,14 @@ import neqsim.thermo.system.SystemInterface;
  * TR3001 SR-26616 requires the full-bore rupture of a single tube to be evaluated, which presents two open ends to the
  * low-pressure side (the flow area is therefore twice the tube cross-section). The high-pressure fluid is taken at its
  * maximum operating pressure and the relief inlet pressure must not exceed the lowest MAWP on the low-pressure side.
- * Vaporization/flashing of the high-pressure fluid as it enters the low-pressure side should be accounted for; this
- * screening calculator records that assumption and uses the high-pressure fluid properties for the compressible nozzle
- * flow.
+ * Vaporization/flashing of the high-pressure fluid as it enters the low-pressure side is included when the fluid is
+ * supplied and is a liquid, gas and liquid, or a dense gas.
+ * </p>
+ *
+ * <p>
+ * Gas uses the isentropic nozzle formula for an ideal gas. Liquid, two-phase flow and dense gas (Z below 0.8) use the
+ * homogeneous equilibrium model, and the scenario then has the phase and the properties after the rupture, at the
+ * low-pressure side. Without a fluid the calculator can only assume gas.
  * </p>
  *
  * @author ESOL
@@ -185,14 +190,17 @@ public final class TubeRuptureRelief {
     double mm = !Double.isNaN(molarMassKgPerMol) ? molarMassKgPerMol : 0.020;
     double z = 1.0;
     double tempK = !Double.isNaN(highTemperatureK) ? highTemperatureK : 288.15;
+    ReliefFluidState state = null;
     if (highPressureFluid != null && !Double.isNaN(highPressureBara)) {
-      ReliefFluidState state = ReliefFluidState.evaluate(highPressureFluid, highPressureBara, tempK, warnings);
+      state = ReliefFluidState.evaluate(highPressureFluid, highPressureBara, tempK, warnings);
       k = state.specificHeatRatio;
       mm = state.molarMassKgPerMol;
       z = state.compressibility;
       tempK = state.temperatureK;
     }
 
+    boolean realFluidFlow = state != null && state.needsRealFluidFlow();
+    double lowPressure = !Double.isNaN(lowPressureBara) ? lowPressureBara : 1.01325;
     double rate = 0.0;
     if (Double.isNaN(tubeInnerDiameterM) || tubeInnerDiameterM <= 0.0) {
       warnings.add("Tube inner diameter not set; relief rate is zero");
@@ -201,9 +209,11 @@ public final class TubeRuptureRelief {
     } else {
       double tubeArea = Math.PI / 4.0 * tubeInnerDiameterM * tubeInnerDiameterM;
       double area = numberOfOpenEnds * tubeArea;
-      double p1 = highPressureBara * 1.0e5;
-      double p2 = (!Double.isNaN(lowPressureBara) ? lowPressureBara : 1.01325) * 1.0e5;
-      rate = NozzleFlow.gasMassRateKgPerS(dischargeCoefficient, area, p1, p2, tempK, mm, k);
+      rate = realFluidFlow
+          ? RestrictionReliefFlow.throughOpening(highPressureFluid, state, highPressureBara, lowPressure,
+              dischargeCoefficient, area, warnings)
+          : NozzleFlow.gasMassRateKgPerS(dischargeCoefficient, area, highPressureBara * 1.0e5, lowPressure * 1.0e5,
+              tempK, mm, k);
     }
 
     ReliefScenario.Builder builder = new ReliefScenario.Builder(name, ReliefCause.TUBE_RUPTURE)
@@ -212,8 +222,11 @@ public final class TubeRuptureRelief {
         .addAssumption(
             String.format("%d open ends (full-bore single-tube rupture) per TR3001 SR-26616", numberOfOpenEnds))
         .addAssumption("High-pressure fluid at maximum operating pressure")
-        .addAssumption("Vaporization/flashing on the low-pressure side not modelled (screening estimate)")
         .addAssumption(String.format("Discharge coefficient Cd = %.2f", dischargeCoefficient));
+    if (realFluidFlow) {
+      ReliefPhaseProperties.applyAfterRestriction(builder, highPressureFluid, state, highPressureBara, lowPressure,
+          rate, warnings);
+    }
     builder.assumptions(warnings);
     return builder.build();
   }

@@ -4,6 +4,7 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import neqsim.process.processmodel.ProcessSystem;
 
@@ -565,10 +566,10 @@ public class StepResponseGenerator implements Serializable {
           if (resp != null) {
             sb.append(cvName).append(",");
             sb.append(mvName).append(",");
-            sb.append(String.format("%.6f", resp.getGain())).append(",");
-            sb.append(String.format("%.2f", resp.getTimeConstant())).append(",");
-            sb.append(String.format("%.2f", resp.getDeadTime())).append(",");
-            sb.append(String.format("%.2f", resp.getSettlingTime())).append("\n");
+            sb.append(String.format(Locale.ROOT, "%.6f", resp.getGain())).append(",");
+            sb.append(String.format(Locale.ROOT, "%.2f", resp.getTimeConstant())).append(",");
+            sb.append(String.format(Locale.ROOT, "%.2f", resp.getDeadTime())).append(",");
+            sb.append(String.format(Locale.ROOT, "%.2f", resp.getSettlingTime())).append("\n");
           }
         }
       }
@@ -586,7 +587,7 @@ public class StepResponseGenerator implements Serializable {
       for (int i = 0; i < cvNames.length; i++) {
         sb.append("    ").append(cvNames[i]).append(": ");
         for (int j = 0; j < mvNames.length; j++) {
-          sb.append(String.format("%.4f", gains[i][j]));
+          sb.append(String.format(Locale.ROOT, "%.4f", gains[i][j]));
           if (j < mvNames.length - 1) {
             sb.append(", ");
           }

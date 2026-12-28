@@ -5,6 +5,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.ThermodynamicConstantsInterface;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -143,6 +144,7 @@ public class ESPPump extends Pump {
     if (effectiveGVF > maxGVF) {
       isGasLocked = true;
       headDegradationFactor = 0.0;
+      dH = 0.0;
       logger.warn("ESP {} is GAS LOCKED: GVF={} exceeds maximum {}", getName(),
           String.format("%.1f%%", effectiveGVF * 100), String.format("%.1f%%", maxGVF * 100));
 
@@ -181,7 +183,10 @@ public class ESPPump extends Pump {
     double hydraulicPower = volumetricFlow * deltaP_Pa; // W
 
     // Efficiency decreases with GVF
-    double efficiency = getIsentropicEfficiency() / 100.0 * (1.0 - 0.5 * effectiveGVF);
+    // Accept both conventions of the base class: a fraction (default 1.0) or a percentage.
+    double baseEfficiency = getIsentropicEfficiency();
+    double efficiencyFraction = baseEfficiency > 1.0 ? baseEfficiency / 100.0 : baseEfficiency;
+    double efficiency = efficiencyFraction * (1.0 - 0.5 * effectiveGVF);
     double shaftPower = hydraulicPower / efficiency;
     dH = shaftPower;
 
@@ -222,7 +227,7 @@ public class ESPPump extends Pump {
       double phaseVolume = sys.getPhase(i).getVolume("m3");
       totalVolume += phaseVolume;
 
-      if (sys.getPhase(i).getType().toString().equals("gas")) {
+      if (sys.getPhase(i).getType() == PhaseType.GAS) {
         gasVolumeFraction = phaseVolume;
       }
     }

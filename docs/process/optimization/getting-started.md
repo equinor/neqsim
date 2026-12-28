@@ -21,7 +21,7 @@ methods both return W. Always use explicit units when reading power.
 
 ## 2) Build, solve, constrain and optimize
 
-Save this complete block as `OptimizationGuideSetup.java`. Compile it with Java 8 or
+Save this complete block as `OptimizationGuideSetup.java`. Compile it with Java 17 or
 newer and the NeqSim runtime dependencies on the classpath, then run its `main` method.
 The same class supplies the process fixture for the overview and plugin-architecture
 snippets. The Java examples are extracted and executed by

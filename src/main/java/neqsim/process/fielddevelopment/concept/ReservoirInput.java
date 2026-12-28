@@ -2,6 +2,7 @@ package neqsim.process.fielddevelopment.concept;
 
 import java.io.Serializable;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -41,6 +42,12 @@ public final class ReservoirInput implements Serializable {
     /** Custom - user-defined composition. */
     CUSTOM
   }
+
+  /** Barrels in one standard cubic metre. */
+  private static final double BARRELS_PER_SM3 = 6.28981;
+
+  /** Gas volume that counts as one Sm3 of oil equivalent. */
+  private static final double SM3_GAS_PER_SM3_OIL_EQUIVALENT = 1000.0;
 
   private final FluidType fluidType;
   private final double gor; // Sm3/Sm3 for gas, Sm3/m3 for oil
@@ -217,6 +224,70 @@ public final class ReservoirInput implements Serializable {
    */
   public double getRecoverableResourceEstimate() {
     return resourceEstimate * recoveryFactor;
+  }
+
+  /**
+   * Gets the recoverable gas volume in Sm3, for limiting a gas production profile.
+   *
+   * <p>
+   * The resource estimate is multiplied by the recovery factor and converted from {@code GSm3}, {@code MSm3},
+   * {@code Sm3} or {@code MMboe} (not case-sensitive). One barrel of oil equivalent is 1000 / 6.28981 = 159 Sm3 gas,
+   * the Norwegian convention where 1000 Sm3 gas equals 1 Sm3 oil.
+   * </p>
+   *
+   * @return recoverable gas in Sm3, or NaN when the resource unit is not a gas volume that can be converted
+   */
+  public double getRecoverableGasSm3() {
+    double recoverable = getRecoverableResourceEstimate();
+    switch (normalizedResourceUnit()) {
+    case "gsm3":
+      return recoverable * 1.0e9;
+    case "msm3":
+      return recoverable * 1.0e6;
+    case "sm3":
+      return recoverable;
+    case "mmboe":
+      return recoverable * 1.0e6 * SM3_GAS_PER_SM3_OIL_EQUIVALENT / BARRELS_PER_SM3;
+    default:
+      return Double.NaN;
+    }
+  }
+
+  /**
+   * Gets the recoverable oil volume in barrels, for limiting an oil production profile.
+   *
+   * <p>
+   * The resource estimate is multiplied by the recovery factor and converted from {@code MMbbl}, {@code bbl},
+   * {@code MSm3}, {@code Sm3} or {@code MMboe} (not case-sensitive). {@code GSm3} is a gas volume and gives NaN,
+   * because it does not tell how much oil there is.
+   * </p>
+   *
+   * @return recoverable oil in barrels, or NaN when the resource unit is not an oil volume that can be converted
+   */
+  public double getRecoverableOilBarrels() {
+    double recoverable = getRecoverableResourceEstimate();
+    switch (normalizedResourceUnit()) {
+    case "mmbbl":
+    case "mmboe":
+      return recoverable * 1.0e6;
+    case "bbl":
+      return recoverable;
+    case "msm3":
+      return recoverable * 1.0e6 * BARRELS_PER_SM3;
+    case "sm3":
+      return recoverable * BARRELS_PER_SM3;
+    default:
+      return Double.NaN;
+    }
+  }
+
+  /**
+   * Gets the resource unit in lower case without surrounding spaces.
+   *
+   * @return normalized resource unit, empty when no unit is given
+   */
+  private String normalizedResourceUnit() {
+    return resourceUnit == null ? "" : resourceUnit.trim().toLowerCase(Locale.ROOT);
   }
 
   /**
