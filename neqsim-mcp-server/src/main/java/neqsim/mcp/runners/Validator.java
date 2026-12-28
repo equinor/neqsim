@@ -1217,6 +1217,21 @@ public class Validator {
   }
 
   /**
+   * Names the feed streams without flow, as the likely cause of an open mass balance or an open recycle.
+   *
+   * @param process solved process
+   * @return a warning for each such feed
+   */
+  static List<Issue> emptyFeedIssues(ProcessSystem process) {
+    List<Issue> issues = new ArrayList<>();
+    for (ProcessValidator.ValidationIssue issue : ProcessValidator.emptyFeedIssues(process)) {
+      issues.add(Issue.warning(issue.code, issue.message,
+          "Check the flowRate of this stream before the recycles and the unit specifications"));
+    }
+    return issues;
+  }
+
+  /**
    * Checks the solved process for heat exchangers with impossible temperatures.
    *
    * @param process solved process

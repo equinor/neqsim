@@ -220,6 +220,10 @@ Equipment that is used outside its duty is reported in the same way:
 `MISSING_HEAT_CAPACITY` gives `warning` when a neutral component has no ideal gas heat capacity in the
 component database. All duties with that component are too low. `runFlash` gives the same warning.
 
+`EMPTY_FEED` names a feed stream without flow while other units carry flow. It is given only when a unit did not
+converge or a mass balance is open, and it does not change the gate. Check the `flowRate` of that stream first,
+because an empty feed is a more likely cause than the recycles. A negative `flowRate` is refused with `status` `error`.
+
 A point outside a compressor map is not feasible in the study tools below. `runProcessLoop` also gives
 `withinEquipmentLimits` and `limitsExceeded` for each trial, and no readbacks after a failed run.
 

@@ -99,8 +99,12 @@ final class SolvedProcessChecks {
     for (Map.Entry<String, ProcessSystem.MassBalanceResult> entry : failed.entrySet()) {
       units.add(String.format(Locale.ROOT, "%s (%.3g %%)", entry.getKey(), entry.getValue().getPercentError()));
     }
-    issues.add(Validator.Issue.error(MASS_BALANCE_FAILED,
-        "One or more units failed the configured mass-balance threshold: " + String.join(", ", units),
+    StringBuilder message = new StringBuilder("One or more units failed the configured mass-balance threshold: ")
+        .append(String.join(", ", units));
+    for (Validator.Issue emptyFeed : Validator.emptyFeedIssues(process)) {
+      message.append(". ").append(emptyFeed.message);
+    }
+    issues.add(Validator.Issue.error(MASS_BALANCE_FAILED, message.toString(),
         "Check the specifications and convergence of these units"));
   }
 
