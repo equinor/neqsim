@@ -56,9 +56,9 @@ public final class ComponentQuery {
   private static final double PLACEHOLDER_TC = 318.8;
 
   /**
-   * Rows with a real name but critical data of another substance, for example 358 °C for NO, where -93 °C is right.
+   * Rows with a real name but known incorrect critical data that have not yet been corrected.
    */
-  private static final Set<String> WRONG_CRITICAL_DATA = Set.of("NO", "HNO3", "H2SO4", "NaNO2");
+  private static final Set<String> WRONG_CRITICAL_DATA = Set.of("HNO3", "H2SO4", "NaNO2");
 
   /**
    * Private constructor to prevent instantiation.

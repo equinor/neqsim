@@ -560,6 +560,9 @@ right. SRK-CPA now gives the same.
 The values are from Mathews (1972), [doi:10.1021/cr60275a004](https://doi.org/10.1021/cr60275a004) for NO, SO3, HCN, CS2
 and N2H4, from the PSRK parameter table for CH2O, and from the reference equations of state in CoolProp for ethylene oxide
 and ethylene. The liquid density of HCN and CH2O is 20 to 30 % too low with SRK, as is usual for strongly polar molecules.
+MCP component lookup and validation now accept all eight corrected database names, including `NO`,
+`HCN` and `C2H4`. Names with uncorrected placeholder critical data remain excluded.
+Catalog availability is not a qualification of binary interaction parameters or other properties.
 
 #### PC-SAFT Parameters
 
