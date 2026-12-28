@@ -207,6 +207,7 @@ public final class TwoFluidUnsplitIntegrator {
       pending.push(new Attempt(endpoint, 0));
     }
     double time = startTime;
+    double residualCredit = 0.0;
     int rejected = 0;
     long evaluations = 0;
     while (!pending.isEmpty()) {
@@ -234,6 +235,13 @@ public final class TwoFluidUnsplitIntegrator {
         area[cell] = local[cell].getArea();
       }
       double localTolerance = localSolveTolerance(solver.getRelativeTolerance(), relativeTolerance, dt, duration);
+      // A tracked front can concentrate roundoff in a few steps. Spend only unused residual
+      // allowance from accepted steps, never borrowing from future steps or exceeding the solver limit.
+      boolean carryResidual = allowNewtonRestart && timeWeight == 1.0 && !solver.isDirectionalComplementarityEnabled();
+      double allowance = localTolerance;
+      if (carryResidual) {
+        localTolerance = Math.min(solver.getRelativeTolerance(), allowance + residualCredit);
+      }
       UnsplitTransientSolver.Result candidate = solver.solveWithTolerance(state, pressure, area, dt, time,
           outletPressure, outletPressureFixed, adapter, localTolerance, allowNewtonRestart);
       evaluations += candidate.getModelEvaluations();
@@ -259,6 +267,10 @@ public final class TwoFluidUnsplitIntegrator {
       }
       // Configuration, density and independent verification exceptions fail immediately; they are not retry signals.
       PreparedStep step = adapter.prepareStep(candidate, dt, time, outletPressure, outletPressureFixed, localTolerance);
+      if (carryResidual) {
+        double used = Math.max(candidate.getMaximumScaledResidual(), step.getMaximumScaledResidual());
+        residualCredit = Math.max(0.0, residualCredit + (allowance - used));
+      }
       prepared.add(step);
       local = step.getEndpointSections();
       if (localSlugTracker != null) {
