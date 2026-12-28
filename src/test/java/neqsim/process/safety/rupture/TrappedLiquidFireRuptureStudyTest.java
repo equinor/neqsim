@@ -39,7 +39,8 @@ class TrappedLiquidFireRuptureStudyTest {
     FireExposureScenario unprotected = FireExposureScenario.api521PoolFire(4.0, 1.0);
     FireExposureScenario protectedScenario = unprotected.withPassiveProtectionFactor(0.25);
 
-    assertTrue(unprotected.incidentHeatFlux(300.0) > 0.0);
+    // 43,200 * 4^0.82 / 4 W/m2, the average absorbed flux of the API 521 correlation
+    assertEquals(33.66e3, unprotected.incidentHeatFlux(300.0), 50.0);
     assertTrue(protectedScenario.incidentHeatFlux(300.0) < unprotected.incidentHeatFlux(300.0));
   }
 
