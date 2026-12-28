@@ -103,7 +103,12 @@ Runs `CompressorMechanicalDesign.calcDesign()` to compute API 617-based sizing:
 | Design temperature | `designTemperature_C` | °C |
 | Max continuous speed | `maxContinuousSpeed_rpm` | rpm |
 | Trip speed | `tripSpeed_rpm` | rpm |
-| First critical speed | `firstCriticalSpeed_rpm` | rpm |
+| Assembled first critical speed (null when unqualified) | `firstCriticalSpeed_rpm` | rpm |
+| Ideal bare-shaft first bending frequency | `bareShaftFirstBendingFrequency_Hz` | Hz |
+| Assembled rotor qualification | `rotorCriticalSpeedStatus` | `NOT_EVALUATED` |
+
+The report emits `ROTOR_DYNAMICS_UNVERIFIED`. The ideal shaft frequency does not qualify operating
+speed separation. Use a rotor-bearing analysis or vendor data for critical speeds.
 
 #### Weights
 
@@ -210,7 +215,7 @@ The report runs nine automated feasibility checks. Each check can produce issues
 | Impeller tip speed | `TIP_SPEED` | Exceeds 350 m/s (steel limit) | Above 315 m/s |
 | Power range | `POWER` | - | Below 50 kW or above 100 MW |
 | Flow range | `FLOW` | - | Below 100 m3/hr or above 500,000 m3/hr |
-| Rotor dynamics | `ROTOR_DYNAMICS` | - | Operating speed within 15% of critical |
+| Rotor dynamics | `ROTOR_DYNAMICS_UNVERIFIED` | - | Assembled critical speed and separation margins require rotor-bearing evidence |
 | Efficiency | `EFFICIENCY` | - | Above 90% or below 65% |
 | Cost reasonableness | `COST` | - | Specific cost above 5,000 or below 100 USD/kW |
 
