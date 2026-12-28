@@ -131,7 +131,8 @@ class FlowsheetStudyTest {
    */
   private static JsonObject blendStudy(double pentane, double carbonDioxide, String fields) {
     return JsonParser
-        .parseString(FlowsheetStudy.run(String.format(java.util.Locale.ROOT, HYDROGEN_BLEND, pentane, carbonDioxide) + fields + "}"))
+        .parseString(FlowsheetStudy
+            .run(String.format(java.util.Locale.ROOT, HYDROGEN_BLEND, pentane, carbonDioxide) + fields + "}"))
         .getAsJsonObject();
   }
 
