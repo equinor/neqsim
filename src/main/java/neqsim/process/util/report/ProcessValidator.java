@@ -101,6 +101,8 @@ public class ProcessValidator implements Serializable {
   /** Screening reference only. No utility or equipment limit is assigned. */
   private static final double DEFAULT_COOLING_SUPPLY_K = 293.15;
   private static final double CRITICAL_MARGIN_K = 5.0;
+  /** Code for a basic IEC gas valve using the inherited terminal pressure ratio. */
+  public static final String VALVE_XT_DEFAULT = "VALVE_XT_DEFAULT";
   /** Code for a heater that cools. */
   public static final String HEATER_COOLS = "HEATER_COOLS";
   /** Code for gas in the inlet of a pump. */
@@ -412,6 +414,12 @@ public class ProcessValidator implements Serializable {
         found.add(new ValidationIssue(Severity.WARNING, unit.getName(),
             String.format(Locale.ROOT, "Pump %s gets %.2f mass%% gas at the inlet", unit.getName(), 100.0 * gas), gas,
             PUMP_GAS_INLET));
+      }
+    } else if (unit instanceof ThrottlingValve) {
+      Map<String, Object> basis = ((ThrottlingValve) unit).getMechanicalDesign().getCurrentIecGasSizingBasis();
+      if (basis.containsKey("xTWarning")) {
+        found.add(new ValidationIssue(Severity.WARNING, unit.getName(), unit.getName() + ": " + basis.get("xTWarning"),
+            ((Number) basis.get("xT")).doubleValue(), VALVE_XT_DEFAULT));
       }
     } else if (unit instanceof Cooler || unit.getClass() == Heater.class) {
       double duty = ((Heater) unit).getDuty() / 1000.0;

@@ -121,6 +121,8 @@ public class Validator {
         "Specify a colder utility and check both terminal approaches");
     advice.put(ProcessValidator.COOLER_CRITICAL_REGION,
         "Check the phase envelope and consider a cascade or another refrigerant");
+    advice.put(ProcessValidator.VALVE_XT_DEFAULT,
+        "Supply the trim-specific xT in mechanicalDesign when the vendor data is available");
     return Collections.unmodifiableMap(advice);
   }
 

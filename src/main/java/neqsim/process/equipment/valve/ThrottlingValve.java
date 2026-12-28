@@ -15,6 +15,8 @@ import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.mechanicaldesign.designstandards.LetDownSoundPower;
+import neqsim.process.mechanicaldesign.valve.ControlValveSizing;
+import neqsim.process.mechanicaldesign.valve.ControlValveSizingInterface;
 import neqsim.process.mechanicaldesign.valve.ControlValveSizing_IEC_60534;
 import neqsim.process.mechanicaldesign.valve.ValveMechanicalDesign;
 import neqsim.process.mechanicaldesign.valve.ValveTrimSizingResult;
@@ -975,7 +977,12 @@ public class ThrottlingValve extends TwoPortEquipment
     deltaPressure = snapshot.deltaPressure;
     allowChoked = snapshot.allowChoked;
     getMechanicalDesign().getValveSizingMethod().setAllowChoked(snapshot.sizingAllowChoked);
-    getMechanicalDesign().getValveSizingMethod().setxT(snapshot.sizingXt);
+    ControlValveSizingInterface sizing = getMechanicalDesign().getValveSizingMethod();
+    if (sizing instanceof ControlValveSizing) {
+      ((ControlValveSizing) sizing).restoreXt(snapshot.sizingXt, snapshot.sizingXtFromDefault);
+    } else {
+      sizing.setxT(snapshot.sizingXt);
+    }
     if (snapshot.sizingFl > 0.0
         && getMechanicalDesign().getValveSizingMethod() instanceof ControlValveSizing_IEC_60534) {
       ((ControlValveSizing_IEC_60534) getMechanicalDesign().getValveSizingMethod()).setFL(snapshot.sizingFl);
@@ -1059,6 +1066,8 @@ public class ThrottlingValve extends TwoPortEquipment
     private final boolean allowChoked;
     private final boolean sizingAllowChoked;
     private final double sizingXt;
+    // Null in old serialized snapshots or for a custom sizing method without this provenance.
+    private final Boolean sizingXtFromDefault;
     private final double sizingFl;
     private final boolean allowLaminar;
     private final double lastInletTemperature;
@@ -1131,7 +1140,10 @@ public class ThrottlingValve extends TwoPortEquipment
       deltaPressure = source.deltaPressure;
       allowChoked = source.allowChoked;
       sizingAllowChoked = source.getMechanicalDesign().getValveSizingMethod().isAllowChoked();
-      sizingXt = source.getMechanicalDesign().getValveSizingMethod().getxT();
+      ControlValveSizingInterface sizing = source.getMechanicalDesign().getValveSizingMethod();
+      sizingXt = sizing.getxT();
+      sizingXtFromDefault = sizing instanceof ControlValveSizing ? ((ControlValveSizing) sizing).usesLegacyDefaultXt()
+          : null;
       sizingFl = source.getMechanicalDesign().getFL();
       allowLaminar = source.allowLaminar;
       lastInletTemperature = source.lastInletTemperature;
@@ -2332,6 +2344,10 @@ public class ThrottlingValve extends TwoPortEquipment
     reportData.put("equipmentName", getName());
     reportData.put("equipmentType", "ThrottlingValve");
     reportData.put("autoSized", autoSized);
+    Map<String, Object> gasSizingBasis = getMechanicalDesign().getCurrentIecGasSizingBasis();
+    if (!gasSizingBasis.isEmpty()) {
+      reportData.put("currentIecGasSizingBasis", gasSizingBasis);
+    }
 
     if (autoSized && getInletStream() != null) {
       // Operating conditions
