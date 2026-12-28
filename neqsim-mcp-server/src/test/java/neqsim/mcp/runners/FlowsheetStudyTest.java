@@ -116,6 +116,129 @@ class FlowsheetStudyTest {
     assertTrue(refusal("specification:{set:'easeeGasH',unit:'S'}").contains("Allowed fields"));
   }
 
+  /** Hydrogen with a trace of water, where the phase envelope is not completed. The amounts of gas are filled in. */
+  private static final String HYDROGEN_BLEND = "{model:{fluid:{model:'SRK',temperature:288.15,pressure:70,"
+      + "mixingRule:'classic',components:{hydrogen:5,methane:84,ethane:5.2,propane:1.7,'n-butane':0.6,'n-pentane':%s,"
+      + "nitrogen:1.6,CO2:%s,water:0.004}},process:[{type:'Stream',name:'feed',properties:{flowRate:[1000,'kg/hr']}},"
+      + "{type:'Compressor',name:'K',inlet:'feed',properties:{outletPressure:[80,'bara']}}]},";
+
+  /**
+   * Checks a hydrogen blend against limits.
+   *
+   * @param pentane relative amount of n-pentane
+   * @param carbonDioxide relative amount of CO2
+   * @param fields study fields after the model
+   * @return study result
+   */
+  private static JsonObject blendStudy(double pentane, double carbonDioxide, String fields) {
+    return JsonParser
+        .parseString(FlowsheetStudy
+            .run(String.format(java.util.Locale.ROOT, HYDROGEN_BLEND, pentane, carbonDioxide) + fields + "}"))
+        .getAsJsonObject();
+  }
+
+  /**
+   * Finds the row of a method in the specification table.
+   *
+   * @param result product check
+   * @param method measurement method
+   * @return row of the table
+   */
+  private static JsonObject row(JsonObject result, String method) {
+    for (JsonElement element : result.getAsJsonArray("specificationTable")) {
+      if (method.equals(element.getAsJsonObject().get("method").getAsString())) {
+        return element.getAsJsonObject();
+      }
+    }
+    throw new IllegalArgumentException("No row for " + method);
+  }
+
+  /** NeqSim-Colab issue 940: a dew point that can not be calculated must not hide the other limits. */
+  @Test
+  void reportsTheOtherLimitsWhenOneIsNotCalculated() {
+    JsonObject result = blendStudy(0.2, 1.4, "specification:{set:'easeeGasH',path:'feed'}");
+    assertEquals("success", result.get("status").getAsString(), result.toString());
+    assertEquals(52.2, row(result, "ISO6976_WI_MJ_m3_0_15").get("value").getAsDouble(), 0.3);
+    assertEquals("pass", row(result, "CO2_molPct").get("result").getAsString());
+    assertEquals("pass", row(result, "waterDew_C").get("result").getAsString());
+    JsonObject dewPoint = row(result, "CCT_C");
+    assertEquals("not calculated", dewPoint.get("result").getAsString());
+    assertFalse(dewPoint.has("value") || dewPoint.has("margin"));
+    assertEquals(-25.0, dewPoint.get("lowestPossibleValue").getAsDouble(), 2.0);
+    assertTrue(dewPoint.get("note").getAsString().startsWith("CCT_C of feed could not be calculated"));
+    assertFalse(result.has("onSpec"));
+    assertEquals("not fully checked", result.get("specificationResult").getAsString());
+    assertEquals("warning", result.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertEquals(1, result.getAsJsonArray("warnings").size());
+  }
+
+  /** One broken limit is enough to say that the product is off specification. */
+  @Test
+  void brokenLimitDecidesWhenAnotherIsNotCalculated() {
+    JsonObject result = blendStudy(0.2, 3.5, "specification:{set:'easeeGasH',path:'feed'}");
+    assertFalse(result.get("onSpec").getAsBoolean());
+    assertEquals("fail", row(result, "CO2_molPct").get("result").getAsString());
+    assertEquals("not calculated", row(result, "CCT_C").get("result").getAsString());
+
+    // The cricondentherm is not known, but a dew point above the limit at one pressure proves that it is broken.
+    result = blendStudy(1.5, 1.4, "constraints:[{path:'feed',method:'CCT_C',max:28,unit:'F'}]");
+    assertEquals("success", result.get("status").getAsString(), result.toString());
+    assertFalse(result.get("onSpec").getAsBoolean());
+    assertEquals("fail", row(result, "CCT_C").get("result").getAsString());
+    // Without the trace of water the envelope is completed, and gives the value that the estimate must stay below.
+    String dryBlend = String.format(java.util.Locale.ROOT, HYDROGEN_BLEND, 1.5, 1.4).replace(",water:0.004", "");
+    JsonObject dry = JsonParser
+        .parseString(FlowsheetStudy.run(dryBlend + "constraints:[{path:'feed',method:'CCT_C',max:28,unit:'F'}]}"))
+        .getAsJsonObject();
+    double cricondentherm = row(dry, "CCT_C").get("value").getAsDouble();
+    double lowestPossible = row(result, "CCT_C").get("lowestPossibleValue").getAsDouble();
+    assertTrue(lowestPossible <= cricondentherm + 0.05, lowestPossible + " F against " + cricondentherm + " F");
+    assertEquals(cricondentherm, lowestPossible, 1.0);
+  }
+
+  /** A check without any value is an error that names the property. A grid point needs every limit. */
+  @Test
+  void refusesWhenNoLimitIsCalculated() {
+    JsonObject result = blendStudy(0.2, 1.4, "constraints:[{path:'feed',method:'CCT_C',max:-2}]");
+    assertEquals("error", result.get("status").getAsString());
+    assertTrue(result.get("reason").getAsString().startsWith("CCT_C of feed could not be calculated"));
+    assertFalse(result.has("onSpec") || result.has("specificationTable"));
+
+    result = blendStudy(0.2, 1.4,
+        "variables:[{path:'K.outletPressure',min:80,max:90,points:2}],"
+            + "constraints:[{path:'feed',method:'CCT_C',max:-2},{path:'feed',method:'CO2_molPct',max:2.5}],"
+            + "objective:[{path:'K',method:'shaftKW',weight:1}]");
+    assertEquals("error", result.get("status").getAsString());
+    assertFalse(result.has("best"));
+    assertTrue(result.get("reason").getAsString().startsWith("CCT_C of feed could not be calculated"));
+  }
+
+  /** A property that is only read does not change the conclusion, and a dry gas has no water dew point. */
+  @Test
+  void missingReadbackDoesNotChangeTheConclusion() {
+    JsonObject result = blendStudy(0.2, 1.4,
+        "constraints:[{path:'feed',method:'CCT_C',readOnly:true},{path:'feed',method:'CO2_molPct',max:2.5}]");
+    assertTrue(result.get("onSpec").getAsBoolean());
+    assertFalse(result.has("qualityGate"));
+    assertEquals("not calculated", row(result, "CCT_C").get("result").getAsString());
+
+    result = separatorStudy("constraints:[{path:'S',method:'waterDew_C',pressureBara:70,max:-8},"
+        + "{path:'S',method:'CO2_molPct',max:2.5}]");
+    assertFalse(result.has("onSpec"));
+    assertTrue(row(result, "waterDew_C").get("note").getAsString().contains("no water component"));
+  }
+
+  /** The quality gate does not say passed for a product that is off specification. */
+  @Test
+  void offSpecificationProductGetsWarning() {
+    JsonObject result = separatorStudy("constraints:[{path:'S',method:'CO2_molPct',max:1.0}]");
+    assertEquals("off specification", result.get("specificationResult").getAsString());
+    assertEquals("warning", result.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    result = separatorStudy("constraints:[{path:'S',method:'CO2_molPct',max:2.5}]");
+    assertEquals("on specification", result.get("specificationResult").getAsString());
+    assertFalse(result.has("qualityGate"));
+  }
+
   /** Missing prices and off-spec points must not become an optimum. */
   @Test
   void rejects() {
