@@ -36,7 +36,74 @@ public final class ProfessionalPidSymbolLibrary {
   public enum Family {
     VERTICAL_VESSEL, HORIZONTAL_VESSEL, COMPRESSOR, PUMP, HEAT_EXCHANGER, CONTROL_VALVE, ISOLATION_VALVE, CHECK_VALVE,
     RELIEF_VALVE, FIELD_INSTRUMENT, CONTROL_FUNCTION, SAFETY_FUNCTION, NOZZLE, TERMINAL, TERMINAL_NORTH, TERMINAL_WEST,
-    PNEUMATIC_OPERATED_VALVE, PIPE_TEE, SHUTDOWN_VALVE, UNMAPPED
+    PNEUMATIC_OPERATED_VALVE, PIPE_TEE, SHUTDOWN_VALVE, PIPE_JUNCTION, RUPTURE_DISC, SPEC_BREAK, REDUCER, EXPANDER,
+    SPECTACLE_BLIND_OPEN, SPECTACLE_BLIND_CLOSED, BLIND_FLANGE, UNMAPPED
+  }
+
+  /** One stroke of a symbol, centred on the symbol with y upwards. */
+  public static final class Stroke {
+    private final double[][] points;
+    private final boolean filled;
+
+    /**
+     * Creates a stroke.
+     *
+     * @param points vertices as {@code {x, y}}
+     * @param filled whether the enclosed area is solid
+     */
+    private Stroke(double[][] points, boolean filled) {
+      this.points = points;
+      this.filled = filled;
+    }
+
+    /**
+     * Returns the vertices.
+     *
+     * @return copy of the vertices as {@code {x, y}}
+     */
+    public double[][] points() {
+      double[][] copy = new double[points.length][];
+      for (int index = 0; index < points.length; index++) {
+        copy[index] = points[index].clone();
+      }
+      return copy;
+    }
+
+    /**
+     * Tells whether the stroke is solid.
+     *
+     * @return true for a filled outline
+     */
+    public boolean filled() {
+      return filled;
+    }
+  }
+
+  /**
+   * Returns the line work of one symbol, so that other writers draw the same artwork as the professional drawings.
+   *
+   * @param family symbol family with authored artwork
+   * @param width symbol width
+   * @param height symbol body height
+   * @return strokes centred on the symbol with y upwards; background boxes are omitted
+   */
+  public static List<Stroke> outline(Family family, double width, double height) {
+    Page page = new Page("symbol", width, height);
+    draw(page, family, 0.0, 0.0, width, height, "symbol");
+    List<Stroke> strokes = new ArrayList<Stroke>();
+    for (Command command : page.commands) {
+      if (command.points.isEmpty()) {
+        continue;
+      }
+      boolean polygon = "polygon".equals(command.type);
+      double[][] points = new double[command.points.size() + (polygon ? 1 : 0)][];
+      for (int index = 0; index < points.length; index++) {
+        Point point = command.points.get(index % command.points.size());
+        points[index] = new double[] {point.x, 0.0 - point.y};
+      }
+      strokes.add(new Stroke(points, polygon && !"#ffffff".equals(command.fill)));
+    }
+    return strokes;
   }
 
   /** Prevents utility construction. */
@@ -90,7 +157,7 @@ public final class ProfessionalPidSymbolLibrary {
       return controlFunctionTag(equipment.getName()) ? Family.CONTROL_VALVE : Family.SHUTDOWN_VALVE;
     }
     if (equipment instanceof neqsim.process.equipment.valve.RuptureDisk) {
-      return Family.UNMAPPED;
+      return Family.RUPTURE_DISC;
     }
     if (equipment instanceof ThrottlingValve) {
       return Family.CONTROL_VALVE;
@@ -184,9 +251,45 @@ public final class ProfessionalPidSymbolLibrary {
       page.commands.add(Command.polyline(diamond, "#111111", .25, "", tag, false));
       page.commands.add(Command.line(x - width / 2.0 - 2.0, y, x + width / 2.0 + 2.0, y, "#111111", .25, tag, ""));
       break;
-    case PIPE_TEE:
+    case RUPTURE_DISC:
+      page.commands
+          .add(Command.line(x - width / 2, y - height / 2, x - width / 2, y + height / 2, "#111111", .5, tag, ""));
+      page.commands
+          .add(Command.line(x + width / 2, y - height / 2, x + width / 2, y + height / 2, "#111111", .5, tag, ""));
+      poly(page, tag, new double[][] {{x - width / 2, y - height / 2}, {x + width * .15, y - height / 4},
+          {x + width * .3, y}, {x + width * .15, y + height / 4}, {x - width / 2, y + height / 2}});
+      break;
+    case SPEC_BREAK:
+      for (double offset : new double[] {-width / 2, width / 2}) {
+        page.commands.add(Command.line(x + offset, y - height / 2, x + offset, y + height / 2, "#111111", .5, tag, ""));
+      }
       page.commands.add(Command.line(x - width / 2, y, x + width / 2, y, "#111111", .5, tag, ""));
-      page.commands.add(Command.line(x, y, x, y - height / 2, "#111111", .5, tag, ""));
+      break;
+    case REDUCER:
+    case EXPANDER:
+      double inlet = family == Family.REDUCER ? height / 2 : height / 4;
+      double outlet = family == Family.REDUCER ? height / 4 : height / 2;
+      poly(page, tag, new double[][] {{x - width / 2, y - inlet}, {x + width / 2, y - outlet},
+          {x + width / 2, y + outlet}, {x - width / 2, y + inlet}, {x - width / 2, y - inlet}});
+      break;
+    case SPECTACLE_BLIND_OPEN:
+    case SPECTACLE_BLIND_CLOSED:
+      // Figure-8: the disc on the line shows the normal position, the other disc is parked above it.
+      disc(page, x, y - width, width / 2, family == Family.SPECTACLE_BLIND_OPEN, tag);
+      disc(page, x, y, width / 2, family == Family.SPECTACLE_BLIND_CLOSED, tag);
+      break;
+    case BLIND_FLANGE:
+      page.commands.add(Command.line(x - width / 2, y, x, y, "#111111", .5, tag, ""));
+      page.commands.add(Command.line(x, y - height / 2, x, y + height / 2, "#111111", .5, tag, ""));
+      page.commands
+          .add(Command.line(x + width / 2, y - height / 2, x + width / 2, y + height / 2, "#111111", .7, tag, ""));
+      break;
+    case PIPE_TEE:
+    case PIPE_JUNCTION:
+      page.commands.add(Command.line(x - width / 2, y, x + width / 2, y, "#111111", .5, tag, ""));
+      if (family == Family.PIPE_TEE) {
+        page.commands.add(Command.line(x, y, x, y - height / 2, "#111111", .5, tag, ""));
+      }
       List<Point> dot = new ArrayList<Point>();
       for (int vertex = 0; vertex <= 16; vertex++) {
         double angle = vertex * Math.PI / 8;
@@ -376,6 +479,24 @@ public final class ProfessionalPidSymbolLibrary {
       points.add(new Point(x + radius * Math.cos(angle), y + radius * Math.sin(angle)));
     }
     page.commands.add(Command.polygon(points, "#111111", "#ffffff", .35, tag));
+  }
+
+  /**
+   * Adds one disc of a figure-8 blind.
+   *
+   * @param page native page
+   * @param x centre x
+   * @param y centre y
+   * @param radius radius
+   * @param solid true for the closed side
+   * @param tag identity
+   */
+  private static void disc(Page page, double x, double y, double radius, boolean solid, String tag) {
+    List<Point> points = new ArrayList<Point>();
+    for (int index = 0; index <= 24; index++) {
+      points.add(new Point(x + radius * Math.cos(index * Math.PI / 12), y + radius * Math.sin(index * Math.PI / 12)));
+    }
+    page.commands.add(Command.polygon(points, "#111111", solid ? "#111111" : "#ffffff", .35, tag));
   }
 
   /**

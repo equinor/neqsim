@@ -93,6 +93,24 @@ and dynamic tests based on the final drawing."
    projection loss and named receiving-tool qualification visible. Legacy
    DEXPI 2.0.0 and Proteus compatibility outputs retain their own profile labels.
 
+## Design rule screening
+
+`PidDesignRuleCheck.run(process, pid)` screens vessel relief, drains and vents, blocked-in segments between valves,
+unique tags, fail positions and independence of trip sensors from control. Each result is `PASS`, `FAIL` or
+`NOT_EVALUATED`. These are NeqSim engineering rules, not a licensed-standard check; report them as such.
+
+## Declared piping items, revisions and viewer
+
+- Add spec breaks, reducers, blinds, locked valves, drains, vents, sample points, insulation and tracing with
+  `PidPipingItem` after synthesis. They are `NOT_SIMULATED`. Use only items from the project line list; do not invent them.
+- Set project line numbers with `LineDesignInput.setLineNumber`. If streams share a name, call
+  `PidLineNames.assignUniqueNames(process)` before the project is built, or line sizes stay on hold.
+- Valves in the simulation replace proposals only when the match is clear. Review the proposals that remain next to them.
+- Take the baseline document set and design model before the case is changed, then call
+  `ProfessionalPidPackageExporter.exportRevision`. Review the clouds, the change register and `revision-impact.json`.
+- Give reviewers `drawings/pid-viewer.html`. Load `plant-pydexpi.xml`, not `plant-proteus.xml`, in pyDEXPI.
+- See "Items that the simulation does not hold" in `docs/pid-design-synthesis.md`.
+
 ## External symbol libraries
 
 When PCA or another symbol library is requested, follow the

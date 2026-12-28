@@ -26,6 +26,7 @@ public final class LineDesignInput implements Serializable {
   private String materialGrade = "";
   private String pipingClass = "";
   private String insulationType = "";
+  private String lineNumber = "";
   private double outerDiameterM = Double.NaN;
   private double nominalWallThicknessM = Double.NaN;
   private double corrosionAllowanceM = Double.NaN;
@@ -71,6 +72,17 @@ public final class LineDesignInput implements Serializable {
 
   public LineDesignInput setPipingClass(String value) {
     pipingClass = requireText(value, "pipingClass");
+    return this;
+  }
+
+  /**
+   * Sets the project line number to show on drawings. Several streams of one physical line can carry the same number.
+   *
+   * @param value line number from the project line list
+   * @return this input
+   */
+  public LineDesignInput setLineNumber(String value) {
+    lineNumber = requireText(value, "lineNumber");
     return this;
   }
 
@@ -215,6 +227,11 @@ public final class LineDesignInput implements Serializable {
     return pipingClass;
   }
 
+  /** @return project line number shown on drawings, or empty when none is given */
+  public String getLineNumber() {
+    return lineNumber == null ? "" : lineNumber;
+  }
+
   public String getInsulationType() {
     return insulationType;
   }
@@ -265,6 +282,9 @@ public final class LineDesignInput implements Serializable {
     result.put("materialGrade", materialGrade);
     result.put("pipingClass", pipingClass);
     result.put("insulationType", insulationType);
+    if (!getLineNumber().isEmpty()) {
+      result.put("lineNumber", getLineNumber());
+    }
     putFinite(result, "outerDiameterM", outerDiameterM);
     putFinite(result, "nominalWallThicknessM", nominalWallThicknessM);
     putFinite(result, "corrosionAllowanceM", corrosionAllowanceM);

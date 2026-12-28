@@ -701,6 +701,67 @@ public final class EngineeringDiagramDocumentSet implements Serializable {
   private final List<SemanticObject> semanticObjects;
   private final List<Drawing> drawings;
   private final List<Diagnostic> diagnostics;
+  /** Design and operating values by semantic object id; absent in sets saved before values were recorded. */
+  private final Map<String, Map<String, Double>> engineeringValues;
+
+  /**
+   * Copies a document set with other engineering values.
+   *
+   * @param source document set
+   * @param values values by semantic object id
+   */
+  private EngineeringDiagramDocumentSet(EngineeringDiagramDocumentSet source, Map<String, Map<String, Double>> values) {
+    id = source.id;
+    plantId = source.plantId;
+    title = source.title;
+    revision = source.revision;
+    sourceGraphFingerprint = source.sourceGraphFingerprint;
+    status = source.status;
+    issuePurpose = source.issuePurpose;
+    accountableApprovalReference = source.accountableApprovalReference;
+    revisionHistory = source.revisionHistory;
+    semanticObjects = source.semanticObjects;
+    drawings = source.drawings;
+    diagnostics = source.diagnostics;
+    engineeringValues = copyValues(values);
+  }
+
+  /**
+   * Copies nested values in name order.
+   *
+   * @param values values by semantic object id
+   * @return copy
+   */
+  private static Map<String, Map<String, Double>> copyValues(Map<String, Map<String, Double>> values) {
+    Map<String, Map<String, Double>> copy = new TreeMap<String, Map<String, Double>>();
+    for (Map.Entry<String, Map<String, Double>> entry : values.entrySet()) {
+      copy.put(entry.getKey(), new TreeMap<String, Double>(entry.getValue()));
+    }
+    return copy;
+  }
+
+  /**
+   * Returns this document set with the design and operating values that belong to its revision.
+   *
+   * <p>
+   * The values take part in the revision comparison but not in the topology fingerprint. Names start with
+   * {@code design.} or {@code operating.} and end with a unit.
+   * </p>
+   *
+   * @param values finite values by semantic object id and name
+   * @return new document set
+   */
+  public EngineeringDiagramDocumentSet withEngineeringValues(Map<String, Map<String, Double>> values) {
+    if (values == null) {
+      throw new IllegalArgumentException("values must not be null");
+    }
+    return new EngineeringDiagramDocumentSet(this, values);
+  }
+
+  /** @return copy of the design and operating values by semantic object id and name */
+  public Map<String, Map<String, Double>> getEngineeringValues() {
+    return engineeringValues == null ? new TreeMap<String, Map<String, Double>>() : copyValues(engineeringValues);
+  }
 
   private EngineeringDiagramDocumentSet(String id, EngineeringGraph graph, String title, DocumentStatus status,
       IssuePurpose issuePurpose, String accountableApprovalReference, List<RevisionEntry> revisionHistory,
@@ -724,6 +785,7 @@ public final class EngineeringDiagramDocumentSet implements Serializable {
     assessed.addAll(validateSemanticObjects(semanticObjects));
     assessed.addAll(validate(drawings));
     this.diagnostics = Collections.unmodifiableList(assessed);
+    this.engineeringValues = new TreeMap<String, Map<String, Double>>();
   }
 
   /**
@@ -953,6 +1015,9 @@ public final class EngineeringDiagramDocumentSet implements Serializable {
       diagnosticMaps.add(diagnostic.toMap());
     }
     result.put("diagnostics", diagnosticMaps);
+    if (engineeringValues != null && !engineeringValues.isEmpty()) {
+      result.put("engineeringValues", getEngineeringValues());
+    }
     result.put("fingerprint", fingerprint(result));
     return result;
   }

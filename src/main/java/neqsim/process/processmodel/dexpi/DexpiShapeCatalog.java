@@ -2,16 +2,23 @@ package neqsim.process.processmodel.dexpi;
 
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
+import neqsim.process.processmodel.diagram.ProfessionalPidSymbolLibrary;
 
 /**
- * Generates the DEXPI {@code <ShapeCatalogue>} section with ISO 10628:2012 standard P&amp;ID symbols for process
- * equipment.
+ * Generates the DEXPI {@code <ShapeCatalogue>} section with P&amp;ID symbols for process equipment, valves and
+ * instruments.
  *
  * <p>
  * Each shape is drawn using DEXPI graphical primitives (Circle, PolyLine, TrimmedCurve) in a local coordinate system
- * centered at (0,0). Equipment elements reference these shapes via the {@code ComponentName} attribute. The
- * {@code SymbolRegistrationNumberAssignmentClass} generic attribute records the ISO 10628 registration number for each
- * shape.
+ * centered at (0,0). Equipment elements reference these shapes via the {@code ComponentName} attribute.
+ * </p>
+ *
+ * <p>
+ * Vessels, compressor, pump, exchanger and the gate, check, control, shutdown and relief valves use the artwork of
+ * {@link ProfessionalPidSymbolLibrary}; the other shapes are drawn here. They follow common P&amp;ID practice in the
+ * style of ISO 10628-2 and ISA-5.1 but have <b>not been verified against either standard</b>, so
+ * {@code SymbolRegistrationNumberAssignmentClass} is left empty. {@link #port(String, boolean, int, int)} gives the
+ * points where piping meets each symbol.
  * </p>
  *
  * @author NeqSim
@@ -33,19 +40,21 @@ final class DexpiShapeCatalog {
   static final String HEATER_SHAPE = "FIRED_HEATER_SHAPE";
   /** Shape name for shell-and-tube heat exchangers. */
   static final String HEAT_EXCHANGER_SHAPE = "SHELL_AND_TUBE_HEAT_EXCHANGER_SHAPE";
-  /** Shape name for storage tanks / atmospheric vessels (ISO 10628:2012-2002-A). */
+  /** Shape name for storage tanks / atmospheric vessels. */
   static final String TANK_SHAPE = "STORAGE_TANK_SHAPE";
-  /** Shape name for filters / strainers (ISO 10628:2012-2702-A). */
+  /** Shape name for filters / strainers. */
   static final String FILTER_SHAPE = "FILTER_SHAPE";
   /** Shape name for globe valves. */
   static final String GLOBE_VALVE_SHAPE = "GLOBE_VALVE_SHAPE";
-  /** Shape name for gate valves (ISO 10628:2012-X8062-A). */
+  /** Shape name for gate valves. */
   static final String GATE_VALVE_SHAPE = "GATE_VALVE_SHAPE";
-  /** Shape name for ball valves (ISO 10628:2012-X8038-A). */
+  /** Shape name for ball valves. */
   static final String BALL_VALVE_SHAPE = "BALL_VALVE_SHAPE";
-  /** Shape name for check/non-return valves (ISO 10628:2012-X8072-A). */
+  /** Shape name for check/non-return valves. */
   static final String CHECK_VALVE_SHAPE = "CHECK_VALVE_SHAPE";
-  /** Shape name for butterfly valves (ISO 10628:2012-X8042-A). */
+  /** Shape name for rupture discs. */
+  static final String RUPTURE_DISC_SHAPE = "RUPTURE_DISC_SHAPE";
+  /** Shape name for butterfly valves. */
   static final String BUTTERFLY_VALVE_SHAPE = "BUTTERFLY_VALVE_SHAPE";
   /** Shape name for expanders / turbines. */
   static final String EXPANDER_SHAPE = "EXPANDER_TURBINE_SHAPE";
@@ -59,7 +68,7 @@ final class DexpiShapeCatalog {
   static final String GENERIC_EQUIPMENT_SHAPE = "GENERIC_EQUIPMENT_SHAPE";
   /** Shape name for distillation/tray columns. */
   static final String DISTILLATION_COLUMN_SHAPE = "DISTILLATION_COLUMN_SHAPE";
-  /** Shape name for safety/relief valves (ISO 10628:2012-X8088-A). */
+  /** Shape name for safety/relief valves. */
   static final String RELIEF_VALVE_SHAPE = "RELIEF_VALVE_SHAPE";
   /** Shape name for solenoid valve actuator symbol (ISA 5.1). */
   static final String SOLENOID_SHAPE = "SOLENOID_VALVE_SHAPE";
@@ -69,6 +78,22 @@ final class DexpiShapeCatalog {
   static final String INSTRUMENT_BUBBLE_FIELD_SHAPE = "INSTRUMENTATION_BUBBLE_SHAPE_FIELD";
   /** Shape name for central/panel-mounted instrument bubble (ISA 5.1). */
   static final String INSTRUMENT_BUBBLE_CENTRAL_SHAPE = "INSTRUMENTATION_BUBBLE_SHAPE_CENTRAL";
+
+  /** Shape name for actuated on/off (shutdown and blowdown) valves. */
+  static final String ACTUATED_VALVE_SHAPE = "ACTUATED_VALVE_SHAPE";
+  /** Shape name for control valves with a diaphragm actuator. */
+  static final String CONTROL_VALVE_SHAPE = "CONTROL_VALVE_SHAPE";
+
+  /** Distance from the centre to a piping port for shapes without a defined outline. */
+  private static final double DEFAULT_PORT_X = 18.0;
+  /** Width of the vertical vessel. */
+  private static final double VESSEL_WIDTH = 20.0;
+  /** Height of the vertical vessel. */
+  private static final double VESSEL_HEIGHT = 30.0;
+  /** Width of the horizontal vessel. */
+  private static final double DRUM_WIDTH = 32.0;
+  /** Height of the horizontal vessel. */
+  private static final double DRUM_HEIGHT = 26.0;
 
   /** Standard line weight for instrument outlines. */
   private static final String INSTRUMENT_LINE_WEIGHT = "0.2";
@@ -92,6 +117,130 @@ final class DexpiShapeCatalog {
   }
 
   /**
+   * Returns where piping meets a symbol, relative to its centre with y upwards and before scaling.
+   *
+   * @param shapeName catalogue ComponentName, or null
+   * @param inlet true for an inlet port, false for an outlet port
+   * @param index port number, starting at zero
+   * @param count number of ports on that side
+   * @return offset {@code {dx, dy}}
+   */
+  static double[] port(String shapeName, boolean inlet, int index, int count) {
+    String shape = shapeName == null ? "" : shapeName;
+    double sign = inlet ? -1.0 : 1.0;
+    if (MIXER_SHAPE.equals(shape) || SPLITTER_SHAPE.equals(shape)) {
+      return new double[] {0.0, evenSpread(index, count)};
+    }
+    if (RELIEF_VALVE_SHAPE.equals(shape)) {
+      // Angle valve: the inlet elbows up into the lower connection
+      return inlet ? new double[] {-6.0, -6.0} : new double[] {5.0, 0.0};
+    }
+    double y = inlet ? evenSpread(index, count) : outletHeight(index, count);
+    if (SEPARATOR_SHAPE.equals(shape)) {
+      double radius = VESSEL_WIDTH / 2.0;
+      double head = Math.max(0.0, Math.abs(y) - (VESSEL_HEIGHT / 2.0 - radius));
+      return new double[] {sign * Math.sqrt(radius * radius - head * head), y};
+    }
+    if (THREE_PHASE_SEPARATOR_SHAPE.equals(shape)) {
+      double radius = DRUM_HEIGHT / 2.0;
+      return new double[] {sign * (DRUM_WIDTH / 2.0 - radius + Math.sqrt(radius * radius - y * y)), y};
+    }
+    return new double[] {sign * halfWidth(shape), y};
+  }
+
+  /**
+   * Spreads ports evenly from +8 to -8.
+   *
+   * @param index port number
+   * @param count number of ports
+   * @return port height
+   */
+  private static double evenSpread(int index, int count) {
+    return count <= 1 ? 0.0 : 8.0 - 16.0 * index / (count - 1);
+  }
+
+  /**
+   * Outlet heights; three outlets are gas, oil and water from the top.
+   *
+   * @param index port number
+   * @param count number of ports
+   * @return port height
+   */
+  private static double outletHeight(int index, int count) {
+    if (count == 3) {
+      return index == 0 ? 8.0 : index == 1 ? -4.0 : -12.0;
+    }
+    return evenSpread(index, count);
+  }
+
+  /**
+   * Half width of a symbol at its piping ports.
+   *
+   * @param shape catalogue ComponentName
+   * @return half width
+   */
+  private static double halfWidth(String shape) {
+    switch (shape) {
+    case DISTILLATION_COLUMN_SHAPE:
+    case GENERIC_EQUIPMENT_SHAPE:
+      return 10.0;
+    case COMPRESSOR_SHAPE:
+    case PUMP_SHAPE:
+    case EXPANDER_SHAPE:
+    case "GENERAL_COMPRESSOR_SHAPE":
+      return 7.5;
+    case COOLER_SHAPE:
+    case HEATER_SHAPE:
+      return 12.0;
+    case HEAT_EXCHANGER_SHAPE:
+    case "GENERAL_HEAT_EXCHANGER_SHAPE":
+    case FILTER_SHAPE:
+      return 8.0;
+    case TANK_SHAPE:
+      return 12.5;
+    case GLOBE_VALVE_SHAPE:
+    case GATE_VALVE_SHAPE:
+    case BALL_VALVE_SHAPE:
+    case BUTTERFLY_VALVE_SHAPE:
+    case CHECK_VALVE_SHAPE:
+    case ACTUATED_VALVE_SHAPE:
+    case CONTROL_VALVE_SHAPE:
+    case "GENERAL_VALVE_SHAPE":
+      return 5.0;
+    case RUPTURE_DISC_SHAPE:
+      return 2.0;
+    default:
+      return DEFAULT_PORT_X;
+    }
+  }
+
+  /**
+   * Appends a shape drawn with the professional symbol library.
+   *
+   * @param document catalogue document
+   * @param catalogue shape catalogue
+   * @param tagName element tag
+   * @param id shape id
+   * @param name ComponentName
+   * @param family library family
+   * @param width symbol width
+   * @param height symbol body height
+   * @return the appended shape, for additional strokes
+   */
+  private static Element appendLibraryShape(Document document, Element catalogue, String tagName, String id,
+      String name, ProfessionalPidSymbolLibrary.Family family, double width, double height) {
+    Element shape = createShapeElement(document, tagName, id, name);
+    for (ProfessionalPidSymbolLibrary.Stroke stroke : ProfessionalPidSymbolLibrary.outline(family, width, height)) {
+      appendPolyLine(document, shape, stroke.points());
+      if (stroke.filled()) {
+        ((Element) shape.getLastChild()).setAttribute("Filled", "Solid");
+      }
+    }
+    catalogue.appendChild(shape);
+    return shape;
+  }
+
+  /**
    * Appends a complete {@code <ShapeCatalogue>} element to the given parent.
    *
    * @param document the XML document
@@ -101,44 +250,59 @@ final class DexpiShapeCatalog {
     Element catalogue = document.createElement("ShapeCatalogue");
     catalogue.setAttribute("Name", "Shapes");
 
-    appendSeparatorShape(document, catalogue);
-    appendThreePhaseSeparatorShape(document, catalogue);
-    appendCompressorShape(document, catalogue);
-    appendPumpShape(document, catalogue);
+    ProfessionalPidSymbolLibrary.Family exchanger = ProfessionalPidSymbolLibrary.Family.HEAT_EXCHANGER;
+    ProfessionalPidSymbolLibrary.Family compressor = ProfessionalPidSymbolLibrary.Family.COMPRESSOR;
+    Element vessel = appendLibraryShape(document, catalogue, "Equipment", "TaggedPlantItemShape-Sep", SEPARATOR_SHAPE,
+        ProfessionalPidSymbolLibrary.Family.VERTICAL_VESSEL, VESSEL_WIDTH, VESSEL_HEIGHT);
+    // Mist eliminator
+    appendPolyLine(document, vessel, new double[][] {{-9.5, 11}, {9.5, 11}, {-9.5, 9}, {9.5, 9}, {-9.5, 11}});
+    Element drum = appendLibraryShape(document, catalogue, "Equipment", "TaggedPlantItemShape-3PSep",
+        THREE_PHASE_SEPARATOR_SHAPE, ProfessionalPidSymbolLibrary.Family.HORIZONTAL_VESSEL, DRUM_WIDTH, DRUM_HEIGHT);
+    // Weir
+    appendPolyLine(document, drum, new double[][] {{4, -DRUM_HEIGHT / 2.0}, {4, -2}});
+    appendLibraryShape(document, catalogue, "Equipment", "TaggedPlantItemShape-Comp", COMPRESSOR_SHAPE, compressor, 15,
+        15);
+    appendLibraryShape(document, catalogue, "Equipment", "TaggedPlantItemShape-Pump", PUMP_SHAPE,
+        ProfessionalPidSymbolLibrary.Family.PUMP, 15, 15);
     appendCoolerShape(document, catalogue);
     appendHeaterShape(document, catalogue);
-    appendHeatExchangerShape(document, catalogue);
-    Element exchanger = createShapeElement(document, "Equipment", "TaggedPlantItemShape-GeneralHX",
-        "GENERAL_HEAT_EXCHANGER_SHAPE", "");
-    appendPolyLine(document, exchanger, new double[][] {{-12, 6}, {12, 6}, {12, -6}, {-12, -6}, {-12, 6}});
-    appendPolyLine(document, exchanger, new double[][] {{-12, -6}, {12, 6}});
-    catalogue.appendChild(exchanger);
-    Element compressor = createShapeElement(document, "Equipment", "TaggedPlantItemShape-GeneralCompressor",
-        "GENERAL_COMPRESSOR_SHAPE", "");
-    appendPolyLine(document, compressor, new double[][] {{-10, 8}, {10, 4}, {10, -4}, {-10, -8}, {-10, 8}});
-    catalogue.appendChild(compressor);
+    appendLibraryShape(document, catalogue, "Equipment", "TaggedPlantItemShape-HX", HEAT_EXCHANGER_SHAPE, exchanger, 16,
+        16);
+    appendLibraryShape(document, catalogue, "Equipment", "TaggedPlantItemShape-GeneralHX",
+        "GENERAL_HEAT_EXCHANGER_SHAPE", exchanger, 16, 16);
+    appendLibraryShape(document, catalogue, "Equipment", "TaggedPlantItemShape-GeneralCompressor",
+        "GENERAL_COMPRESSOR_SHAPE", compressor, 15, 15);
     Element valve = createShapeElement(document, "PipingComponent", "PipingComponentShape-GeneralValve",
-        "GENERAL_VALVE_SHAPE", "");
+        "GENERAL_VALVE_SHAPE");
     appendPolyLine(document, valve, new double[][] {{-5, 2.5}, {5, -2.5}, {5, 2.5}, {-5, -2.5}, {-5, 2.5}});
     catalogue.appendChild(valve);
     appendTankShape(document, catalogue);
     appendFilterShape(document, catalogue);
     appendGlobeValveShape(document, catalogue);
-    appendGateValveShape(document, catalogue);
+    appendLibraryShape(document, catalogue, "PipingComponent", "PipingComponentShape-GtV", GATE_VALVE_SHAPE,
+        ProfessionalPidSymbolLibrary.Family.ISOLATION_VALVE, 10, 5);
     appendBallValveShape(document, catalogue);
-    appendCheckValveShape(document, catalogue);
+    appendLibraryShape(document, catalogue, "PipingComponent", "PipingComponentShape-CV", CHECK_VALVE_SHAPE,
+        ProfessionalPidSymbolLibrary.Family.CHECK_VALVE, 10, 5);
     appendButterflyValveShape(document, catalogue);
+    appendRuptureDiscShape(document, catalogue);
     appendExpanderShape(document, catalogue);
     appendMixerShape(document, catalogue);
     appendSplitterShape(document, catalogue);
     appendNozzleShape(document, catalogue);
     appendDistillationColumnShape(document, catalogue);
-    appendReliefValveShape(document, catalogue);
+    Element relief = appendLibraryShape(document, catalogue, "PipingComponent", "PipingComponentShape-RV",
+        RELIEF_VALVE_SHAPE, ProfessionalPidSymbolLibrary.Family.RELIEF_VALVE, 10, 5);
+    appendPolyLine(document, relief, new double[][] {{-6, -6}, {0, -6}, {0, -2.5}});
     appendSolenoidShape(document, catalogue);
     appendUtilitySupplyShape(document, catalogue);
     appendGenericEquipmentShape(document, catalogue);
     appendInstrumentBubbleFieldShape(document, catalogue);
     appendInstrumentBubbleCentralShape(document, catalogue);
+    appendLibraryShape(document, catalogue, "PipingComponent", "PipingComponentShape-AV", ACTUATED_VALVE_SHAPE,
+        ProfessionalPidSymbolLibrary.Family.SHUTDOWN_VALVE, 10, 5);
+    appendLibraryShape(document, catalogue, "PipingComponent", "PipingComponentShape-CtV", CONTROL_VALVE_SHAPE,
+        ProfessionalPidSymbolLibrary.Family.CONTROL_VALVE, 10, 5);
 
     parent.appendChild(catalogue);
   }
@@ -186,6 +350,11 @@ final class DexpiShapeCatalog {
       return BALL_VALVE_SHAPE;
     case "CheckValve":
       return CHECK_VALVE_SHAPE;
+    case "SafetyValveOrFitting":
+      return RELIEF_VALVE_SHAPE;
+    case "RuptureDisc":
+      return RUPTURE_DISC_SHAPE;
+
     case "ButterflyValve":
       return BUTTERFLY_VALVE_SHAPE;
     case "Expander":
@@ -201,110 +370,30 @@ final class DexpiShapeCatalog {
     }
   }
 
-  // --- Vertical separator / vessel with dished heads (ISO 10628:2012-2062-A) ---
-
-  private static void appendSeparatorShape(Document document, Element catalogue) {
-    Element shape = createShapeElement(document, "Equipment", "TaggedPlantItemShape-Sep", SEPARATOR_SHAPE,
-        "ISO10628:2012-2062-A");
-    // Vertical vessel: two straight sides + two dished head arcs
-    appendPolyLine(document, shape, new double[][] {{10, -12.5}, {10, 12.5}});
-    appendTrimmedCurve(document, shape, 61.93, 118.07, 21.25, 0, -6.25);
-    appendPolyLine(document, shape, new double[][] {{-10, 12.5}, {-10, -12.5}});
-    appendTrimmedCurve(document, shape, 241.93, 298.07, 21.25, 0, 6.25);
-    catalogue.appendChild(shape);
-  }
-
-  // --- Three-phase separator (vessel with internal divider) ---
-
-  private static void appendThreePhaseSeparatorShape(Document document, Element catalogue) {
-    Element shape = createShapeElement(document, "Equipment", "TaggedPlantItemShape-3PSep", THREE_PHASE_SEPARATOR_SHAPE,
-        "ISO10628:2012-2062-A");
-    // Same vessel outline as separator
-    appendPolyLine(document, shape, new double[][] {{10, -12.5}, {10, 12.5}});
-    appendTrimmedCurve(document, shape, 61.93, 118.07, 21.25, 0, -6.25);
-    appendPolyLine(document, shape, new double[][] {{-10, 12.5}, {-10, -12.5}});
-    appendTrimmedCurve(document, shape, 241.93, 298.07, 21.25, 0, 6.25);
-    // Internal weir / divider line
-    appendPolyLine(document, shape, new double[][] {{0, -8}, {0, 8}});
-    catalogue.appendChild(shape);
-  }
-
-  // --- Centrifugal compressor (ISO 10628:2012-2332-A: circle + triangle) ---
-
-  private static void appendCompressorShape(Document document, Element catalogue) {
-    Element shape = createShapeElement(document, "Equipment", "TaggedPlantItemShape-Comp", COMPRESSOR_SHAPE,
-        "ISO10628:2012-2332-A");
-    appendCircle(document, shape, 7.5, 0, 0, false);
-    // Horizontal diameter line
-    appendPolyLine(document, shape, new double[][] {{-7.5, 0}, {7.5, 0}});
-    // Arrow triangle pointing right (discharge direction)
-    appendPolyLine(document, shape, new double[][] {{0, -7.5}, {7.5, 0}, {0, 7.5}});
-    catalogue.appendChild(shape);
-  }
-
-  // --- Centrifugal pump (ISO 10628:2012-2322-A: circle + triangle) ---
-
-  private static void appendPumpShape(Document document, Element catalogue) {
-    Element shape = createShapeElement(document, "Equipment", "TaggedPlantItemShape-Pump", PUMP_SHAPE,
-        "ISO10628:2012-2322-A");
-    appendCircle(document, shape, 7.5, 0, 0, false);
-    appendPolyLine(document, shape, new double[][] {{-7.5, 0}, {7.5, 0}});
-    appendPolyLine(document, shape, new double[][] {{0, -7.5}, {7.5, 0}, {0, 7.5}});
-    catalogue.appendChild(shape);
-  }
-
-  // --- Air-cooled heat exchanger (ISO 10628:2012-2514-A: rectangle + fan) ---
+  // --- Air-cooled heat exchanger (tube in box with fan below) ---
 
   private static void appendCoolerShape(Document document, Element catalogue) {
-    Element shape = createShapeElement(document, "Equipment", "TaggedPlantItemShape-Cooler", COOLER_SHAPE,
-        "ISO10628:2012-2514-A");
-    // Rectangle body
-    appendPolyLine(document, shape, new double[][] {{-15, 5}, {15, 5}, {15, -5}, {-15, -5}, {-15, 5}});
-    // Fan symbol: X across the top
-    appendPolyLine(document, shape, new double[][] {{-10, 5}, {-10, 10}});
-    appendPolyLine(document, shape, new double[][] {{10, 5}, {10, 10}});
-    appendPolyLine(document, shape, new double[][] {{-10, 10}, {10, 10}});
-    // Fan blades
-    appendPolyLine(document, shape, new double[][] {{-5, 10}, {0, 13}});
-    appendPolyLine(document, shape, new double[][] {{5, 10}, {0, 13}});
+    Element shape = createShapeElement(document, "Equipment", "TaggedPlantItemShape-Cooler", COOLER_SHAPE);
+    appendPolyLine(document, shape, new double[][] {{-12, 5}, {12, 5}, {12, -5}, {-12, -5}, {-12, 5}});
+    appendPolyLine(document, shape,
+        new double[][] {{-12, 0}, {-8, 0}, {-6, 3}, {-2, -3}, {2, 3}, {6, -3}, {8, 0}, {12, 0}});
+    appendPolyLine(document, shape, new double[][] {{-5, -7}, {5, -10}, {5, -7}, {-5, -10}, {-5, -7}});
     catalogue.appendChild(shape);
   }
 
-  // --- Fired heater (ISO 10628:2012-2502-A: rectangle with flame) ---
+  // --- Fired heater (rectangle with flame) ---
 
   private static void appendHeaterShape(Document document, Element catalogue) {
-    Element shape = createShapeElement(document, "Equipment", "TaggedPlantItemShape-Heater", HEATER_SHAPE,
-        "ISO10628:2012-2502-A");
-    // Rectangle
+    Element shape = createShapeElement(document, "Equipment", "TaggedPlantItemShape-Heater", HEATER_SHAPE);
     appendPolyLine(document, shape, new double[][] {{-12, 8}, {12, 8}, {12, -8}, {-12, -8}, {-12, 8}});
-    // Flame / heat symbol (zigzag)
     appendPolyLine(document, shape, new double[][] {{-6, -8}, {-3, -3}, {0, -8}, {3, -3}, {6, -8}});
     catalogue.appendChild(shape);
   }
 
-  // --- Shell-and-tube heat exchanger (ISO 10628:2012-2512-A) ---
-
-  private static void appendHeatExchangerShape(Document document, Element catalogue) {
-    Element shape = createShapeElement(document, "Equipment", "TaggedPlantItemShape-HX", HEAT_EXCHANGER_SHAPE,
-        "ISO10628:2012-2512-A");
-    // Outer rectangle (shell)
-    appendPolyLine(document, shape, new double[][] {{-17.5, 5}, {17.5, 5}, {17.5, -5}, {-17.5, -5}, {-17.5, 5}});
-    // Channel partition
-    appendPolyLine(document, shape, new double[][] {{-12.5, 5}, {-12.5, -5}});
-    appendPolyLine(document, shape, new double[][] {{-17.5, 0}, {-12.5, 0}});
-    // Tube bundle lines
-    appendPolyLine(document, shape, new double[][] {{-12.5, 2.5}, {10, 2.5}});
-    appendPolyLine(document, shape, new double[][] {{-12.5, -2.5}, {10, -2.5}});
-    // Floating head
-    appendPolyLine(document, shape, new double[][] {{10, 3.75}, {12.5, 3.75}, {12.5, -3.75}, {10, -3.75}, {10, 3.75}});
-    catalogue.appendChild(shape);
-  }
-
-  // --- Storage tank / atmospheric vessel (ISO 10628:2012-2002-A: cylinder, flat top + bottom) ---
+  // --- Storage tank / atmospheric vessel (cylinder, flat top + bottom) ---
 
   private static void appendTankShape(Document document, Element catalogue) {
-    Element shape = createShapeElement(document, "Equipment", "TaggedPlantItemShape-Tank", TANK_SHAPE,
-        "ISO10628:2012-2002-A");
+    Element shape = createShapeElement(document, "Equipment", "TaggedPlantItemShape-Tank", TANK_SHAPE);
     // Flat-bottom cylindrical storage tank: straight sides, flat base, shallow dished roof
     appendPolyLine(document, shape, new double[][] {{-12.5, 12}, {-12.5, -12}, {12.5, -12}, {12.5, 12}});
     // Shallow curved roof
@@ -314,11 +403,10 @@ final class DexpiShapeCatalog {
     catalogue.appendChild(shape);
   }
 
-  // --- Filter / strainer (ISO 10628:2012-2702-A: rectangle with diagonal mesh) ---
+  // --- Filter / strainer (rectangle with diagonal mesh) ---
 
   private static void appendFilterShape(Document document, Element catalogue) {
-    Element shape = createShapeElement(document, "Equipment", "TaggedPlantItemShape-Filter", FILTER_SHAPE,
-        "ISO10628:2012-2702-A");
+    Element shape = createShapeElement(document, "Equipment", "TaggedPlantItemShape-Filter", FILTER_SHAPE);
     // Rectangular body
     appendPolyLine(document, shape, new double[][] {{-8, 10}, {8, 10}, {8, -10}, {-8, -10}, {-8, 10}});
     // Diagonal filter element (mesh) line across the body
@@ -326,105 +414,93 @@ final class DexpiShapeCatalog {
     catalogue.appendChild(shape);
   }
 
-  // --- Globe valve (ISO 10628:2012-X8068-A: bowtie + filled center dot) ---
+  // --- Globe valve (bowtie + filled center dot) ---
 
   private static void appendGlobeValveShape(Document document, Element catalogue) {
-    Element shape = createShapeElement(document, "PipingComponent", "PipingComponentShape-GV", GLOBE_VALVE_SHAPE,
-        "ISO10628:2012-X8068-A");
+    Element shape = createShapeElement(document, "PipingComponent", "PipingComponentShape-GV", GLOBE_VALVE_SHAPE);
     // Bowtie
     appendPolyLine(document, shape, new double[][] {{-5, 2.5}, {5, -2.5}, {5, 2.5}, {-5, -2.5}, {-5, 2.5}});
     appendCircle(document, shape, 1.25, 0, 0, true);
     catalogue.appendChild(shape);
   }
 
-  // --- Gate valve (ISO 10628:2012-X8062-A: bowtie without center mark) ---
-
-  private static void appendGateValveShape(Document document, Element catalogue) {
-    Element shape = createShapeElement(document, "PipingComponent", "PipingComponentShape-GtV", GATE_VALVE_SHAPE,
-        "ISO10628:2012-X8062-A");
-    // Bowtie only (no center dot distinguishes gate from globe)
-    appendPolyLine(document, shape, new double[][] {{-5, 2.5}, {5, -2.5}, {5, 2.5}, {-5, -2.5}, {-5, 2.5}});
-    catalogue.appendChild(shape);
-  }
-
-  // --- Ball valve (ISO 10628:2012-X8038-A: bowtie with center line) ---
+  // --- Ball valve (bowtie with center line) ---
 
   private static void appendBallValveShape(Document document, Element catalogue) {
-    Element shape = createShapeElement(document, "PipingComponent", "PipingComponentShape-BV", BALL_VALVE_SHAPE,
-        "ISO10628:2012-X8038-A");
+    Element shape = createShapeElement(document, "PipingComponent", "PipingComponentShape-BV", BALL_VALVE_SHAPE);
     // Bowtie
     appendPolyLine(document, shape, new double[][] {{-5, 2.5}, {5, -2.5}, {5, 2.5}, {-5, -2.5}, {-5, 2.5}});
-    // Center stem line (distinguishes ball valve)
-    appendPolyLine(document, shape, new double[][] {{0, -2.5}, {0, 2.5}});
+    // Open circle: the ball
+    appendCircle(document, shape, 1.5, 0, 0, false);
     catalogue.appendChild(shape);
   }
 
-  // --- Check / non-return valve (ISO 10628:2012-X8072-A: triangle + bar) ---
-
-  private static void appendCheckValveShape(Document document, Element catalogue) {
-    Element shape = createShapeElement(document, "PipingComponent", "PipingComponentShape-CV", CHECK_VALVE_SHAPE,
-        "ISO10628:2012-X8072-A");
-    // Triangle pointing in flow direction (right)
-    appendPolyLine(document, shape, new double[][] {{-5, 2.5}, {5, 0}, {-5, -2.5}, {-5, 2.5}});
-    // Vertical bar at outlet side (prevents backflow)
-    appendPolyLine(document, shape, new double[][] {{5, 2.5}, {5, -2.5}});
+  /**
+   * Appends the rupture disc symbol.
+   *
+   * @param document catalogue document
+   * @param catalogue shape catalogue
+   */
+  private static void appendRuptureDiscShape(Document document, Element catalogue) {
+    Element shape = createShapeElement(document, "PipingComponent", "PipingComponentShape-RD", RUPTURE_DISC_SHAPE);
+    // Two holder flanges and a domed disc bulging towards the outlet
+    appendPolyLine(document, shape, new double[][] {{-2, -5}, {-2, 5}});
+    appendPolyLine(document, shape, new double[][] {{2, -5}, {2, 5}});
+    appendPolyLine(document, shape, new double[][] {{-2, -4}, {0, -2}, {1, 0}, {0, 2}, {-2, 4}});
     catalogue.appendChild(shape);
   }
 
-  // --- Butterfly valve (ISO 10628:2012-X8042-A: bowtie with open circle) ---
+  // --- Butterfly valve (bowtie with open circle) ---
 
   private static void appendButterflyValveShape(Document document, Element catalogue) {
-    Element shape = createShapeElement(document, "PipingComponent", "PipingComponentShape-BtV", BUTTERFLY_VALVE_SHAPE,
-        "ISO10628:2012-X8042-A");
-    // Bowtie
-    appendPolyLine(document, shape, new double[][] {{-5, 2.5}, {5, -2.5}, {5, 2.5}, {-5, -2.5}, {-5, 2.5}});
-    // Open circle in center (disc indicator)
-    appendCircle(document, shape, 1.25, 0, 0, false);
+    Element shape = createShapeElement(document, "PipingComponent", "PipingComponentShape-BtV", BUTTERFLY_VALVE_SHAPE);
+    // Two faces, the disc across the bore and its shaft
+    appendPolyLine(document, shape, new double[][] {{-5, -2.5}, {-5, 2.5}});
+    appendPolyLine(document, shape, new double[][] {{5, -2.5}, {5, 2.5}});
+    appendPolyLine(document, shape, new double[][] {{-5, -2.5}, {5, 2.5}});
+    appendCircle(document, shape, 0.8, 0, 0, true);
     catalogue.appendChild(shape);
   }
 
-  // --- Expander / turbine (ISO 10628:2012-2342: opposing triangles) ---
+  // --- Expander / turbine (opposing triangles) ---
 
   private static void appendExpanderShape(Document document, Element catalogue) {
-    Element shape = createShapeElement(document, "Equipment", "TaggedPlantItemShape-Exp", EXPANDER_SHAPE,
-        "ISO10628:2012-2342-A");
+    Element shape = createShapeElement(document, "Equipment", "TaggedPlantItemShape-Exp", EXPANDER_SHAPE);
     // Expanding trapezoid shape
     appendPolyLine(document, shape, new double[][] {{-7.5, 3}, {7.5, 7.5}, {7.5, -7.5}, {-7.5, -3}, {-7.5, 3}});
     catalogue.appendChild(shape);
   }
 
-  // --- Mixer (junction/tee shape) ---
+  // --- Mixer (piping junction) ---
 
   private static void appendMixerShape(Document document, Element catalogue) {
-    Element shape = createShapeElement(document, "Equipment", "TaggedPlantItemShape-Mix", MIXER_SHAPE, "");
-    // Converging triangle (two inlets to one outlet)
-    appendPolyLine(document, shape, new double[][] {{-7.5, 5}, {7.5, 0}, {-7.5, -5}, {-7.5, 5}});
+    Element shape = createShapeElement(document, "Equipment", "TaggedPlantItemShape-Mix", MIXER_SHAPE);
+    appendCircle(document, shape, 1.0, 0, 0, true);
     catalogue.appendChild(shape);
   }
 
-  // --- Splitter (diverging junction) ---
+  // --- Splitter (branch header) ---
 
   private static void appendSplitterShape(Document document, Element catalogue) {
-    Element shape = createShapeElement(document, "Equipment", "TaggedPlantItemShape-Spl", SPLITTER_SHAPE, "");
-    // Diverging triangle (one inlet to two outlets)
-    appendPolyLine(document, shape, new double[][] {{-7.5, 0}, {7.5, 5}, {7.5, -5}, {-7.5, 0}});
+    Element shape = createShapeElement(document, "Equipment", "TaggedPlantItemShape-Spl", SPLITTER_SHAPE);
+    appendPolyLine(document, shape, new double[][] {{0, -8}, {0, 8}});
+    appendCircle(document, shape, 1.0, 0, 0, true);
     catalogue.appendChild(shape);
   }
 
-  // --- Nozzle (ISO 10628:2012-X8160-A) ---
+  // --- Nozzle ---
 
   private static void appendNozzleShape(Document document, Element catalogue) {
-    Element shape = createShapeElement(document, "Nozzle", "NozzleShape-1", NOZZLE_SHAPE, "ISO10628:2012-X8160-A");
-    appendPolyLine(document, shape, new double[][] {{5, 2.5}, {5, -2.5}});
-    appendPolyLine(document, shape, new double[][] {{5, 0}, {0, 0}});
+    Element shape = createShapeElement(document, "Nozzle", "NozzleShape-1", NOZZLE_SHAPE);
+    // A tick across the pipe where it joins the equipment
+    appendPolyLine(document, shape, new double[][] {{0, 2}, {0, -2}});
     catalogue.appendChild(shape);
   }
 
-  // --- Distillation / tray column (ISO 10628:2012-2092-A: tall vessel with tray lines) ---
+  // --- Distillation / tray column (tall vessel with tray lines) ---
 
   private static void appendDistillationColumnShape(Document document, Element catalogue) {
-    Element shape = createShapeElement(document, "Equipment", "TaggedPlantItemShape-Col", DISTILLATION_COLUMN_SHAPE,
-        "ISO10628:2012-2092-A");
+    Element shape = createShapeElement(document, "Equipment", "TaggedPlantItemShape-Col", DISTILLATION_COLUMN_SHAPE);
     // Tall vertical vessel outline (taller than separator, aspect ~3:1)
     appendPolyLine(document, shape, new double[][] {{10, -20}, {10, 20}});
     appendTrimmedCurve(document, shape, 61.93, 118.07, 21.25, 0, -13.75);
@@ -439,24 +515,10 @@ final class DexpiShapeCatalog {
     catalogue.appendChild(shape);
   }
 
-  // --- Safety / relief valve (ISO 10628:2012-X8088-A: angle body with spring) ---
-
-  private static void appendReliefValveShape(Document document, Element catalogue) {
-    Element shape = createShapeElement(document, "PipingComponent", "PipingComponentShape-RV", RELIEF_VALVE_SHAPE,
-        "ISO10628:2012-X8088-A");
-    // Valve body (triangle pointing up = discharge direction)
-    appendPolyLine(document, shape, new double[][] {{-5, -2.5}, {0, 2.5}, {5, -2.5}, {-5, -2.5}});
-    // Spring / bonnet line on top
-    appendPolyLine(document, shape, new double[][] {{0, 2.5}, {0, 5}});
-    // Arrow head (set pressure indicator)
-    appendPolyLine(document, shape, new double[][] {{-1.5, 4}, {0, 5}, {1.5, 4}});
-    catalogue.appendChild(shape);
-  }
-
   // --- Solenoid valve actuator (ISA 5.1: diamond with 'S') ---
 
   private static void appendSolenoidShape(Document document, Element catalogue) {
-    Element shape = createShapeElement(document, "PipingComponent", "PipingComponentShape-SOV", SOLENOID_SHAPE, "");
+    Element shape = createShapeElement(document, "PipingComponent", "PipingComponentShape-SOV", SOLENOID_SHAPE);
     // Diamond outline representing solenoid actuator
     appendPolyLine(document, shape, new double[][] {{0, 3}, {3, 0}, {0, -3}, {-3, 0}, {0, 3}});
     // Vertical line inside diamond (coil symbol)
@@ -464,10 +526,10 @@ final class DexpiShapeCatalog {
     catalogue.appendChild(shape);
   }
 
-  // --- Utility supply connection point (ISO 10628:2012: circle with arrow) ---
+  // --- Utility supply connection point (circle with arrow) ---
 
   private static void appendUtilitySupplyShape(Document document, Element catalogue) {
-    Element shape = createShapeElement(document, "Equipment", "TaggedPlantItemShape-Util", UTILITY_SUPPLY_SHAPE, "");
+    Element shape = createShapeElement(document, "Equipment", "TaggedPlantItemShape-Util", UTILITY_SUPPLY_SHAPE);
     // Small circle with incoming arrow representing utility connection
     appendCircle(document, shape, 3.0, 0, 0, false);
     // Arrow entering from left
@@ -479,7 +541,7 @@ final class DexpiShapeCatalog {
   // --- Generic equipment (simple rectangle) ---
 
   private static void appendGenericEquipmentShape(Document document, Element catalogue) {
-    Element shape = createShapeElement(document, "Equipment", "TaggedPlantItemShape-Gen", GENERIC_EQUIPMENT_SHAPE, "");
+    Element shape = createShapeElement(document, "Equipment", "TaggedPlantItemShape-Gen", GENERIC_EQUIPMENT_SHAPE);
     appendPolyLine(document, shape, new double[][] {{-10, 7.5}, {10, 7.5}, {10, -7.5}, {-10, -7.5}, {-10, 7.5}});
     catalogue.appendChild(shape);
   }
@@ -610,17 +672,15 @@ final class DexpiShapeCatalog {
   // ========================= Helper methods =========================
 
   /**
-   * Creates a shape element with ComponentName and ISO registration number.
+   * Creates a shape element with ComponentName and an empty symbol registration number.
    *
    * @param document the XML document
    * @param tagName the XML element tag (Equipment, PipingComponent, Nozzle)
    * @param id the shape element ID
    * @param componentName the ComponentName attribute
-   * @param isoNumber the ISO 10628 registration number (may be empty)
    * @return the created element
    */
-  private static Element createShapeElement(Document document, String tagName, String id, String componentName,
-      String isoNumber) {
+  private static Element createShapeElement(Document document, String tagName, String id, String componentName) {
     Element shape = document.createElement(tagName);
     shape.setAttribute("ID", id);
     shape.setAttribute("ComponentName", componentName);
@@ -632,7 +692,7 @@ final class DexpiShapeCatalog {
     attr.setAttribute("Name", "SymbolRegistrationNumberAssignmentClass");
     attr.setAttribute("AttributeURI", "http://sandbox.dexpi.org/rdl/SymbolRegistrationNumberAssignmentClass");
     attr.setAttribute("Format", "string");
-    attr.setAttribute("Value", isoNumber);
+    attr.setAttribute("Value", "");
     genericAttributes.appendChild(attr);
     shape.appendChild(genericAttributes);
 

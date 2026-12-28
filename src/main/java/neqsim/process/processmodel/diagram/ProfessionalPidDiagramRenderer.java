@@ -22,6 +22,7 @@ import neqsim.process.engineering.pid.PidDesignModel;
 import neqsim.process.engineering.pid.PidElement;
 import neqsim.process.engineering.pid.PidElementType;
 import neqsim.process.engineering.pid.PidPhysicalProjection;
+import neqsim.process.engineering.pid.PidPipingItem;
 import neqsim.process.engineering.pid.PidPhysicalProjection.Attachment;
 import neqsim.process.engineering.pid.PidSimulationBindings;
 import neqsim.process.equipment.ProcessEquipmentInterface;
@@ -31,6 +32,7 @@ import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.controllerdevice.AntiSurgeController;
 import neqsim.process.equipment.splitter.Splitter;
 import neqsim.process.equipment.valve.SafetyReliefValve;
+import neqsim.process.equipment.valve.SafetyValve;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.processmodel.ProcessSystem;
@@ -62,6 +64,10 @@ public final class ProfessionalPidDiagramRenderer {
   /** Placeholder replaced by the total sheet count once every sheet is rendered. */
   private static final String SHEET_TOTAL_TOKEN = "@@SHEETS@@";
   /** Start of a peer-sheet placeholder resolved from the sheet where the peer is actually drawn. */
+  /** Declared piping items drawn on one row before the line continues below. */
+  private static final int PIPING_ITEMS_PER_ROW = 6;
+  /** Line-detail rows on one sheet. */
+  private static final int PIPING_ITEM_ROWS = 5;
   private static final String SHEET_REF_START = "@@AT:";
   private static final java.util.regex.Pattern SHEET_REF = java.util.regex.Pattern
       .compile("/PID-@@AT:([^|@]*)\\|([^@]*)@@");
@@ -184,6 +190,8 @@ public final class ProfessionalPidDiagramRenderer {
     this.project = project;
     this.model = model;
     this.documents = documents;
+    this.bindings = bindings;
+    this.conventions = conventions;
     this.process = project.getEngineeringProcessSystem();
     this.issuedAt = issuedAt == null || issuedAt.trim().isEmpty() ? "HOLD" : issuedAt;
     this.projection = PidPhysicalProjection.resolve(process, model, bindings);
@@ -236,6 +244,14 @@ public final class ProfessionalPidDiagramRenderer {
    * @return native vector result
    */
   public NativeEngineeringDiagramRenderer.Result render(PidSizing caseSizing) {
+    if (pipingUnits == null) {
+      // A first pass finds the tees, mixers and valves that no equipment sheet shows.
+      ProfessionalPidDiagramRenderer probe = new ProfessionalPidDiagramRenderer(project, model, bindings, documents,
+          conventions, issuedAt);
+      probe.pipingUnits = Collections.emptyList();
+      probe.render(caseSizing);
+      pipingUnits = probe.missingPiping();
+    }
     sizing = caseSizing;
     if (!pages.isEmpty()) {
       throw new IllegalStateException("Create a renderer for each controlled generation");
@@ -249,6 +265,11 @@ public final class ProfessionalPidDiagramRenderer {
         materialPathTags.add(member.getName());
       }
     }
+    for (ProcessEquipmentInterface unit : pipingUnits) {
+      materialPathTags.add(unit.getName());
+    }
+    List<PidPipingSheetPlan.Sheet> pipingSheets = PidPipingSheetPlan.plan(pipingUnits, consumersByStream(),
+        this::clearance);
     List<ProcessEquipmentInterface> primary = new ArrayList<ProcessEquipmentInterface>();
     for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
       if (!(unit instanceof StreamInterface) && !(unit instanceof ThrottlingValve) && !supportedReliefTee(unit)
@@ -257,7 +278,7 @@ public final class ProfessionalPidDiagramRenderer {
         primary.add(unit);
       }
     }
-    if (primary.isEmpty() && materialPages.isEmpty()) {
+    if (primary.isEmpty() && materialPages.isEmpty() && pipingSheets.isEmpty()) {
       for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
         if (!(unit instanceof StreamInterface)) {
           primary.add(unit);
@@ -329,6 +350,12 @@ public final class ProfessionalPidDiagramRenderer {
           String.format(Locale.ROOT, "%03d", Integer.valueOf(nextSheet + pooledIndex++ / AUXILIARY_ROUTES_PER_SHEET)));
     }
     nextSheet += (pooledAuxiliaryKeys.size() + AUXILIARY_ROUTES_PER_SHEET - 1) / AUXILIARY_ROUTES_PER_SHEET;
+    for (PidPipingSheetPlan.Sheet sheet : pipingSheets) {
+      String number = String.format(Locale.ROOT, "%03d", Integer.valueOf(nextSheet++));
+      for (ProcessEquipmentInterface unit : sheet.units) {
+        mainSheetNumbers.put(unit.getName(), number);
+      }
+    }
     for (ProcessEquipmentInterface junction : process.getUnitOperations()) {
       if (supportedSuctionMixer(junction) || supportedHeaderMixer(junction)) {
         ProcessEquipmentInterface receiver = soleConsumer(junction.getOutletStreams().get(0));
@@ -367,6 +394,10 @@ public final class ProfessionalPidDiagramRenderer {
       }
     }
     renderPooledAuxiliary();
+    for (PidPipingSheetPlan.Sheet sheet : pipingSheets) {
+      renderPipingSheet(sheet);
+    }
+    renderPipingItems();
     List<PidElement> remaining = new ArrayList<PidElement>();
     for (PidElement element : model.getElements()) {
       if (!represented.contains(element.getTag())) {
@@ -375,6 +406,9 @@ public final class ProfessionalPidDiagramRenderer {
     }
     if (!remaining.isEmpty()) {
       renderHolds(remaining);
+    }
+    if (revisionImpact != null) {
+      renderRevisionRegister();
     }
     for (Map<String, String> signal : projection.getSignals()) {
       String id = signalIds.get(signalKey(signal));
@@ -676,8 +710,398 @@ public final class ProfessionalPidDiagramRenderer {
         "TEXT_TEXT_AND_TEXT_ROUTE_INTERSECTIONS", "ORTHOGONAL_ROUTE_INTERSECTIONS"));
   }
 
+  /**
+   * Marks what changed since a previous issue. Call before {@link #render(PidSizing)}.
+   *
+   * <p>
+   * New items and items with a changed design value get a revision cloud and a triangle with the revision. Changed
+   * simulation results are only listed on the revision register sheet, because one new set point moves most of them.
+   * </p>
+   *
+   * @param baseline document set of the previous issue, with the same drawing number
+   * @param baselineModel P&amp;ID items of the previous issue, or null to compare process units only
+   * @return comparison of the document sets
+   * @throws IllegalStateException if the drawing set is already rendered
+   */
+  public neqsim.process.engineering.model.EngineeringDiagramRevisionImpact setRevisionBaseline(
+      EngineeringDiagramDocumentSet baseline, PidDesignModel baselineModel) {
+    if (drawingVerified || revisionImpact != null) {
+      throw new IllegalStateException("Set the revision baseline once, before rendering");
+    }
+    revisionImpact = neqsim.process.engineering.model.EngineeringDiagramRevisionImpact.compare(baseline, documents);
+    for (neqsim.process.engineering.model.EngineeringDiagramRevisionImpact.ValueChange change : revisionImpact
+        .getValueChanges()) {
+      if (change.isDesignValue()) {
+        mark(change.getTag(), changeText(change));
+      }
+    }
+    for (EngineeringDiagramDocumentSet.SemanticObject object : documents.getSemanticObjects()) {
+      if (revisionImpact.getAddedSemanticObjectIds().contains(object.getId())
+          && equipment.containsKey(object.getLabel())) {
+        mark(object.getLabel(), "added");
+      }
+    }
+    for (EngineeringDiagramDocumentSet.SemanticObject object : baseline.getSemanticObjects()) {
+      if (revisionImpact.getRemovedSemanticObjectIds().contains(object.getId())
+          && object.getProperties().containsKey("equipmentName")) {
+        removedItems.add(object.getLabel());
+      }
+    }
+    if (baselineModel != null) {
+      Map<String, PidElement> before = new LinkedHashMap<String, PidElement>();
+      for (PidElement element : baselineModel.getElements()) {
+        before.put(element.getTag(), element);
+      }
+      for (PidElement element : model.getElements()) {
+        PidElement old = before.remove(element.getTag());
+        if (old == null) {
+          mark(element.getTag(), "added");
+        } else if (old.getType() != element.getType()
+            || !String.valueOf(old.getLineTag()).equals(String.valueOf(element.getLineTag()))
+            || !old.getConnectedElementIds().equals(element.getConnectedElementIds())) {
+          mark(element.getTag(), "type or connection changed");
+        }
+      }
+      for (String tag : before.keySet()) {
+        if (!removedItems.contains(tag)) {
+          removedItems.add(tag);
+        }
+      }
+    }
+    return revisionImpact;
+  }
+
+  /**
+   * Adds one reason for a revision cloud.
+   *
+   * @param tag changed tag
+   * @param reason change
+   */
+  private void mark(String tag, String reason) {
+    revisionMarks.computeIfAbsent(tag, key -> new ArrayList<String>()).add(reason);
+  }
+
+  /**
+   * Describes one changed value.
+   *
+   * @param change value change
+   * @return name without basis, and both values with the unit in the name
+   */
+  private static String changeText(
+      neqsim.process.engineering.model.EngineeringDiagramRevisionImpact.ValueChange change) {
+    return change.getName().substring(change.getName().indexOf('.') + 1) + ": " + number(change.getBefore()) + " to "
+        + number(change.getAfter());
+  }
+
+  /**
+   * Formats a value with four significant digits.
+   *
+   * @param value value, or null
+   * @return text
+   */
+  private static String number(Double value) {
+    return value == null ? "not set"
+        : new java.math.BigDecimal(value.doubleValue()).round(new java.math.MathContext(4)).stripTrailingZeros()
+            .toPlainString();
+  }
+
+  /** Lists every change since the previous issue on register sheets. */
+  private void renderRevisionRegister() {
+    List<String[]> rows = new ArrayList<String[]>();
+    for (Map.Entry<String, List<String>> entry : revisionMarks.entrySet()) {
+      rows.add(new String[] {entry.getKey(), "DESIGN", String.join("; ", entry.getValue())});
+    }
+    for (String tag : removedItems) {
+      rows.add(new String[] {tag, "REMOVED", "not in this revision"});
+    }
+    Map<String, List<String>> results = new LinkedHashMap<String, List<String>>();
+    for (neqsim.process.engineering.model.EngineeringDiagramRevisionImpact.ValueChange change : revisionImpact
+        .getValueChanges()) {
+      if (!change.isDesignValue()) {
+        results.computeIfAbsent(change.getTag(), key -> new ArrayList<String>()).add(changeText(change));
+      }
+    }
+    for (Map.Entry<String, List<String>> entry : results.entrySet()) {
+      rows.add(new String[] {entry.getKey(), "SIMULATION RESULT", String.join("; ", entry.getValue())});
+    }
+    for (int offset = 0; offset < rows.size(); offset += 42) {
+      Scene scene = scene(project.getProjectId(),
+          "Changes from revision " + revisionImpact.getBaselineRevision() + " to " + project.getRevision());
+      scene.spec.put("kind", "register");
+      for (int index = offset; index < Math.min(offset + 42, rows.size()); index++) {
+        double y = 78 + (index - offset) * 10.5;
+        scene.text(30, y, rows.get(index)[0], 3, null);
+        scene.text(130, y, rows.get(index)[1], 3, null);
+        scene.text(190, y, shorten(rows.get(index)[2], 330), 2.5, null);
+      }
+      scene.finish();
+    }
+  }
+
+  /**
+   * Lists process units and P&amp;ID items that no sheet shows. An item without a qualified attachment counts as shown
+   * when the HOLD register sheet lists it.
+   *
+   * @return tags in model order; empty when the drawing set is complete
+   * @throws IllegalStateException if the drawing set has not been rendered
+   */
+  public List<String> getUndrawnItems() {
+    if (!drawingVerified) {
+      throw new IllegalStateException("Render the drawing set before checking its coverage");
+    }
+    List<String> missing = new ArrayList<String>();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (!(unit instanceof StreamInterface) && !numericalHelper(unit)
+          && !representedEquipment.contains(unit.getName())) {
+        missing.add(unit.getName());
+      }
+    }
+    for (PidElement element : model.getElements()) {
+      if (!represented.contains(element.getTag()) && !missing.contains(element.getTag())) {
+        missing.add(element.getTag());
+      }
+    }
+    return missing;
+  }
+
+  /** @return valves, tees and mixers that were not drawn, in process order */
+  private List<ProcessEquipmentInterface> missingPiping() {
+    List<ProcessEquipmentInterface> missing = new ArrayList<ProcessEquipmentInterface>();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if ((unit instanceof ThrottlingValve || unit instanceof neqsim.process.equipment.valve.RuptureDisk
+          || unit instanceof Splitter || unit instanceof Mixer) && !(unit instanceof StreamInterface)
+          && !representedEquipment.contains(unit.getName())) {
+        missing.add(unit);
+      }
+    }
+    return missing;
+  }
+
+  /** @return physical consumers of every stream by identity; a recycle utility passes its line on */
+  private Map<StreamInterface, List<ProcessEquipmentInterface>> consumersByStream() {
+    Map<StreamInterface, List<ProcessEquipmentInterface>> result = new IdentityHashMap<StreamInterface, List<ProcessEquipmentInterface>>();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (!(unit instanceof StreamInterface) && !numericalHelper(unit)) {
+        for (StreamInterface inlet : unit.getInletStreams()) {
+          result.computeIfAbsent(inlet, key -> new ArrayList<ProcessEquipmentInterface>()).add(unit);
+        }
+      }
+    }
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (unit instanceof neqsim.process.equipment.util.Recycle) {
+        StreamInterface outlet = ((neqsim.process.equipment.util.Recycle) unit).getOutletStream();
+        for (StreamInterface inlet : unit.getInletStreams()) {
+          if (outlet != null && outlet != inlet && result.containsKey(outlet)) {
+            result.put(inlet, result.get(outlet));
+          }
+        }
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Draws one piping connection sheet.
+   *
+   * @param plan units with columns and rows, and their lines
+   */
+  private void renderPipingSheet(PidPipingSheetPlan.Sheet plan) {
+    Scene scene = scene(plan.units.get(0).getName(), "Piping connections");
+    Map<String, List<PidElement>> sensors = pipingSensors(plan);
+    double[] rowY = new double[plan.rows];
+    for (int row = 0; row < plan.rows; row++) {
+      rowY[row] = (row == 0 ? 72 : rowY[row - 1] + PidPipingSheetPlan.BELOW) + plan.clearance(row, this::clearance);
+    }
+    Map<ProcessEquipmentInterface, Node> symbols = new IdentityHashMap<ProcessEquipmentInterface, Node>();
+    for (ProcessEquipmentInterface unit : plan.units) {
+      int[] cell = plan.cells.get(unit);
+      double x = 200 + 92 * cell[0];
+      double y = rowY[cell[1]];
+      Node symbol;
+      if (unit instanceof Splitter || unit instanceof Mixer) {
+        symbol = scene.node(unit.getName(), Family.PIPE_JUNCTION, x, y, 6, 6, "");
+        scene.centered(x, y - 9, unit.getName(), 3.5, null);
+      } else {
+        symbol = materialValve(scene, unit, x, y);
+      }
+      symbols.put(unit, symbol);
+    }
+    // The straightest line into a unit is its inlet; the others join that inlet line.
+    Map<ProcessEquipmentInterface, PidPipingSheetPlan.Link> inlet = new IdentityHashMap<ProcessEquipmentInterface, PidPipingSheetPlan.Link>();
+    Map<ProcessEquipmentInterface, PidPipingSheetPlan.Link> outlet = new IdentityHashMap<ProcessEquipmentInterface, PidPipingSheetPlan.Link>();
+    for (PidPipingSheetPlan.Link link : plan.links) {
+      if (link.from != null) {
+        outlet.putIfAbsent(link.from, link);
+      }
+      if (link.to != null
+          && (!inlet.containsKey(link.to) || Math.abs(startY(link, symbols, rowY) - symbols.get(link.to).y) < Math
+              .abs(startY(inlet.get(link.to), symbols, rowY) - symbols.get(link.to).y))) {
+        inlet.put(link.to, link);
+      }
+    }
+    List<PidPipingSheetPlan.Link> ordered = new ArrayList<PidPipingSheetPlan.Link>();
+    for (int pass = 0; pass < 2; pass++) {
+      for (PidPipingSheetPlan.Link link : plan.links) {
+        if ((link.to == null || inlet.get(link.to) == link) == (pass == 0)) {
+          ordered.add(link);
+        }
+      }
+    }
+    Map<ProcessEquipmentInterface, Double> turns = new IdentityHashMap<ProcessEquipmentInterface, Double>();
+    Map<ProcessEquipmentInterface, Integer> joins = new IdentityHashMap<ProcessEquipmentInterface, Integer>();
+    for (PidPipingSheetPlan.Link link : ordered) {
+      String tag = link.stream.getName();
+      Node from = link.from == null ? scene.terminal("in:" + tag, 75, rowY[link.row], upstreamLabel(link.stream), false)
+          : symbols.get(link.from);
+      double targetY = link.to == null ? rowY[link.row] : symbols.get(link.to).y;
+      boolean joining = link.to != null && inlet.get(link.to) != link;
+      Point origin = from.right();
+      List<Point> path = new ArrayList<Point>();
+      double labelY = from.y;
+      if (link.from != null && outlet.get(link.from) != link) {
+        origin = from.family == Family.PIPE_JUNCTION ? new Point(from.x, from.y) : new Point(origin.x + 6, origin.y);
+        labelY = joining ? from.y + 23 : targetY;
+        if (turns.containsKey(link.from) && turns.get(link.from) > from.y && turns.get(link.from) < labelY) {
+          origin = new Point(origin.x, turns.get(link.from)); // The branch continues the riser of the one above it.
+        }
+        scene.dot(origin, tag);
+        path.add(origin);
+        path.add(new Point(origin.x, labelY));
+      } else {
+        path.add(origin);
+      }
+      Node to = link.to == null ? scene.terminal("out:" + tag, 772, targetY, pipingDestination(link.stream), false)
+          : symbols.get(link.to);
+      if (joining) {
+        int join = joins.containsKey(link.to) ? joins.get(link.to).intValue() : 0;
+        joins.put(link.to, Integer.valueOf(join + 1));
+        double x = to.left().x - 7 - 6 * join;
+        Point end = new Point(x, to.y);
+        path.add(new Point(x, labelY));
+        path.add(end);
+        scene.dot(end, tag);
+        scene.strokeBroken(path, from.tag, to.tag, tag, false, false);
+      } else {
+        if (Math.abs(labelY - to.y) > 1e-6) {
+          double x = to.left().x - 7;
+          path.add(new Point(x, labelY));
+          path.add(new Point(x, to.y));
+        }
+        path.add(to.left());
+        if (to.family == Family.RELIEF_VALVE) {
+          scene.route(from, "r", to, "l", tag, false, path);
+        } else {
+          scene.strokeBroken(path, from.tag, to.tag, tag, false, true);
+        }
+      }
+      if (path.size() > 1 && link.from != null && outlet.get(link.from) != link) {
+        turns.put(link.from, Double.valueOf(scene.lastTurn()));
+      }
+      double labelX = origin.x + (from.family == Family.RELIEF_VALVE ? 52 : 36);
+      scene.lineLabel(tag, labelX, labelY + (to.family == Family.RELIEF_VALVE ? 19 : 7),
+          (link.from == null ? link.to : link.from).getName());
+      placePipingSensors(scene, sensors.remove(tag), labelX, labelY);
+    }
+    scene.finish();
+  }
+
+  /**
+   * Height at which a line starts.
+   *
+   * @param link line
+   * @param symbols drawn units
+   * @param rowY row positions
+   * @return y coordinate
+   */
+  private static double startY(PidPipingSheetPlan.Link link, Map<ProcessEquipmentInterface, Node> symbols,
+      double[] rowY) {
+    return link.from == null ? rowY[link.row] : symbols.get(link.from).y;
+  }
+
+  /**
+   * Names the consumer sheet or the battery limit of a line.
+   *
+   * @param stream line
+   * @return label
+   */
+  private String pipingDestination(StreamInterface stream) {
+    ProcessEquipmentInterface consumer = soleConsumer(stream);
+    return consumer == null ? "B/L " + lineNumber(stream) : sheetLabel(consumer.getName());
+  }
+
+  /**
+   * Finds instruments that sense a line of a piping sheet and belong to its units.
+   *
+   * @param plan sheet plan
+   * @return instruments by stream name
+   */
+  private Map<String, List<PidElement>> pipingSensors(PidPipingSheetPlan.Sheet plan) {
+    Map<String, List<PidElement>> result = new LinkedHashMap<String, List<PidElement>>();
+    for (ProcessEquipmentInterface unit : plan.units) {
+      for (PidElement element : model.getElementsForEquipment(unit.getName())) {
+        Attachment attachment = projection.getAttachments().get(element.getTag());
+        if (attachment.getKind() == PidPhysicalProjection.Kind.SENSING && !represented.contains(element.getTag())) {
+          result.computeIfAbsent(attachment.getStreamTag(), key -> new ArrayList<PidElement>()).add(element);
+        }
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Space needed above a unit for its actuator, signal flag and the instruments of its lines.
+   *
+   * @param unit unit on a piping sheet
+   * @return height in millimetres
+   */
+  private double clearance(ProcessEquipmentInterface unit) {
+    double height = 22;
+    for (Map<String, String> signal : projection.getSignals()) {
+      if (unit.getName().equals(signal.get("targetTag"))) {
+        height = 62;
+      }
+    }
+    int sensors = 0;
+    for (PidElement element : model.getElementsForEquipment(unit.getName())) {
+      if (projection.getAttachments().get(element.getTag()).getKind() == PidPhysicalProjection.Kind.SENSING) {
+        sensors++;
+      }
+    }
+    return sensors == 0 ? height : Math.max(height, 24 + 20 * sensors);
+  }
+
+  /**
+   * Draws the instruments of one line above it, each with the function it feeds.
+   *
+   * @param scene sheet
+   * @param elements instruments, or null
+   * @param x line label centre
+   * @param y line height
+   */
+  private void placePipingSensors(Scene scene, List<PidElement> elements, double x, double y) {
+    for (int index = 0; elements != null && index < elements.size(); index++) {
+      PidElement element = elements.get(index);
+      double tapX = x - 16 - 5 * index;
+      double top = y - 22 - 20 * index;
+      Node sensor = scene.instrument(element, x - 7, top, 14);
+      scene.sensing(null, new Point(tapX - 6, y), sensor, "l",
+          points(new Point(tapX - 6, y), new Point(tapX - 6, top), sensor.left()), element.getTag());
+      signalEnds(scene, element.getTag(), sensor);
+      for (String target : element.getConnectedElementIds()) {
+        PidElement function = byId(target);
+        if (function != null && !represented.contains(function.getTag())
+            && projection.getAttachments().get(function.getTag()).getKind() == PidPhysicalProjection.Kind.FUNCTION) {
+          Node symbol = scene.instrument(function, x + 20, top, 14);
+          signalEnds(scene, function.getTag(), symbol);
+          break;
+        }
+      }
+    }
+  }
+
   /** Fails closed when a real physical source item has no drawing representation. */
   private void verifySourceCoverage() {
+    drawingVerified = true;
     for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
       if (!(unit instanceof StreamInterface) && !numericalHelper(unit)
           && !representedEquipment.contains(unit.getName())) {
@@ -822,6 +1246,8 @@ public final class ProfessionalPidDiagramRenderer {
         continue;
       }
       Node last = body;
+      // The water valve stands beside the oil valve, so that its signal does not run through the oil valve.
+      double valveX = liquid && outlet >= 2 ? 580 : 500;
       String startSide = liquid ? "b" : unit instanceof Separator ? "t" : "r";
       List<PidElement> inline = inline(unit.getName(), stream.getName(), "OUTLET");
       Set<String> inlineTags = new LinkedHashSet<String>();
@@ -837,7 +1263,7 @@ public final class ProfessionalPidDiagramRenderer {
       int index = 0;
       String physicalStream = stream.getName();
       for (PidElement element : inline) {
-        Node node = proposalValve(scene, element, 500 + index++ * 100, y);
+        Node node = proposalValve(scene, element, valveX + index++ * 100, y);
         valveNodes.put(element.getTag(), node);
         scene.route(last, startSide, node, "l", physicalStream, false,
             last == body ? outletRoute(unit, body, startSide, node.left(), y, outlet) : null);
@@ -852,9 +1278,10 @@ public final class ProfessionalPidDiagramRenderer {
         if (inlineTags.contains(actual)) {
           continue;
         }
-        Node node = proposals.containsKey(actual) ? proposalValve(scene, proposals.get(actual), 500 + index++ * 100, y)
-            : scene.node(actual, ProfessionalPidSymbolLibrary.family(equipment.get(actual)), 500 + index++ * 100, y, 16,
-                10, actual);
+        Node node = proposals.containsKey(actual)
+            ? proposalValve(scene, proposals.get(actual), valveX + index++ * 100, y)
+            : scene.node(actual, ProfessionalPidSymbolLibrary.family(equipment.get(actual)), valveX + index++ * 100, y,
+                16, 10, actual);
         valveNodes.put(actual, node);
         scene.route(last, startSide, node, "l", physicalStream, false,
             last == body ? outletRoute(unit, body, startSide, node.left(), y, outlet) : null);
@@ -1588,13 +2015,13 @@ public final class ProfessionalPidDiagramRenderer {
    * @param elements remaining proposal scope
    */
   private void renderHolds(List<PidElement> elements) {
-    for (int offset = 0; offset < elements.size(); offset += 12) {
+    for (int offset = 0; offset < elements.size(); offset += 24) {
       Scene scene = scene(project.getProjectId(), "Unresolved engineering inputs - HOLD register");
       scene.spec.put("kind", "register");
-      for (int index = offset; index < Math.min(offset + 12, elements.size()); index++) {
+      for (int index = offset; index < Math.min(offset + 24, elements.size()); index++) {
         PidElement element = elements.get(index);
         Attachment a = projection.getAttachments().get(element.getTag());
-        double y = 78 + (index - offset) * 34;
+        double y = 78 + (index - offset) * 17;
         scene.text(30, y, element.getTag(), 3.5, null);
         scene.text(135, y, element.getType().name(), 3, null);
         scene.text(245, y, element.getEquipmentTag(), 3, null);
@@ -1938,6 +2365,185 @@ public final class ProfessionalPidDiagramRenderer {
     }
   }
 
+  /** Draws every line that carries declared piping items, with the items in flow order. */
+  private void renderPipingItems() {
+    Map<String, List<PidElement>> lines = new LinkedHashMap<String, List<PidElement>>();
+    for (PidElement element : model.getElements()) {
+      if (projection.getAttachments().get(element.getTag()).getKind() == PidPhysicalProjection.Kind.PIPING_ITEM) {
+        lines.computeIfAbsent(element.getEquipmentTag() + "\n" + element.getLineTag(),
+            key -> new ArrayList<PidElement>()).add(element);
+      }
+    }
+    Scene scene = null;
+    int row = 0;
+    for (List<PidElement> declared : lines.values()) {
+      List<PidElement> data = new ArrayList<PidElement>();
+      List<PidElement> fittings = new ArrayList<PidElement>();
+      for (PidElement element : declared) {
+        (PidPipingItem.isLineData(element) ? data : fittings).add(element);
+      }
+      fittings.sort(java.util.Comparator.comparingInt(PidPipingItem::order));
+      int parts = Math.max(1, (fittings.size() + PIPING_ITEMS_PER_ROW - 1) / PIPING_ITEMS_PER_ROW);
+      for (int part = 0; part < parts; part++) {
+        if (scene == null || row == PIPING_ITEM_ROWS) {
+          if (scene != null) {
+            finishPipingItems(scene);
+          }
+          scene = scene(project.getProjectId(), "Line details - items not simulated");
+          row = 0;
+        }
+        List<PidElement> shown = fittings.subList(Math.min(part * PIPING_ITEMS_PER_ROW, fittings.size()),
+            Math.min((part + 1) * PIPING_ITEMS_PER_ROW, fittings.size()));
+        renderPipingItemRow(scene, declared.get(0), part, parts, shown, data, 125 + row++ * 88);
+      }
+    }
+    if (scene != null) {
+      finishPipingItems(scene);
+    }
+  }
+
+  /**
+   * Adds the explanatory note and closes one line-detail sheet.
+   *
+   * @param scene sheet
+   */
+  private void finishPipingItems(Scene scene) {
+    scene.text(25, 522, "NOT SIMULATED: declared by the project. The simulation holds no pressure drop, volume or "
+        + "thermal effect for these items.", 3, null);
+    scene.detailedLines.clear();
+    scene.finish();
+  }
+
+  /**
+   * Draws one line with its declared items.
+   *
+   * @param scene sheet
+   * @param first any item of the line
+   * @param part part of a long line, starting at zero
+   * @param parts number of parts
+   * @param fittings items to draw in flow order
+   * @param data insulation and heat tracing of the line
+   * @param y line elevation
+   */
+  private void renderPipingItemRow(Scene scene, PidElement first, int part, int parts, List<PidElement> fittings,
+      List<PidElement> data, double y) {
+    Attachment attachment = projection.getAttachments().get(first.getTag());
+    ProcessEquipmentInterface unit = equipment.get(attachment.getEquipmentTag());
+    boolean outlet = "OUTLET".equals(attachment.getDirection());
+    StreamInterface stream = (outlet ? unit.getOutletStreams() : unit.getInletStreams())
+        .get(attachment.getStreamIndex());
+    String line = attachment.getStreamTag();
+    String from = part > 0 ? "CONTINUED FROM ABOVE" : outlet ? sheetLabel(unit.getName()) : upstreamLabel(stream);
+    String to = part + 1 < parts ? "CONTINUED BELOW" : outlet ? downstreamLabel(stream) : sheetLabel(unit.getName());
+    String id = unit.getName() + ":" + line + ":" + part;
+    Node last = scene.terminal("line-from:" + id, 85, y, from, true);
+    int position = 0;
+    for (PidElement element : fittings) {
+      double x = 190 + position++ * 88;
+      Node node = pipingItem(scene, element, x, y, line);
+      scene.route(last, "r", node, "l", line, false, null);
+      last = node;
+    }
+    Node end = scene.terminal("line-to:" + id, 755, y, to, true);
+    scene.route(last, "r", end, "l", line, false, null);
+    scene.lineLabel(line, 85, y - 20, unit.getName());
+    int note = 0;
+    for (PidElement element : data) {
+      Map<String, Object> values = element.getAttributes();
+      boolean insulation = element.getType() == PidElementType.INSULATION;
+      String size = insulation ? value(values, "insulationThicknessMm", " mm")
+          : value(values, "holdTemperatureC", " C");
+      scene.text(35 + note++ * 180, y - 28, element.getTag() + ": " + (insulation ? "INSULATION " : "HEAT TRACING ")
+          + value(values, insulation ? "insulationType" : "heatTracingType", "") + " / " + size, 2.7, null);
+      represented.add(element.getTag());
+      drawnSheets.putIfAbsent(element.getTag(), scene.number);
+    }
+  }
+
+  /**
+   * Draws one declared item.
+   *
+   * @param scene sheet
+   * @param element item
+   * @param x position
+   * @param y line elevation
+   * @param line stream name
+   * @return symbol on the line
+   */
+  private Node pipingItem(Scene scene, PidElement element, double x, double y, String line) {
+    Map<String, Object> values = element.getAttributes();
+    PidElementType type = element.getType();
+    String tag = element.getTag();
+    Node onLine;
+    Node symbol;
+    if (PidPipingItem.isBranch(element)) {
+      onLine = scene.node("tee:" + tag, Family.PIPE_TEE, x, y, 6, 6, "");
+      Family family = type == PidElementType.BLIND_FLANGE ? Family.BLIND_FLANGE : Family.ISOLATION_VALVE;
+      symbol = scene.node(tag, family, x + 26, y - 20, family == Family.BLIND_FLANGE ? 4 : 16, 10, tag);
+      scene.route(onLine, "t", symbol, "l", line, false,
+          points(new Point(x, y - 3), new Point(x, y - 20), symbol.left()));
+      if (family == Family.ISOLATION_VALVE) {
+        scene.text(x + 37, y - 25, value(values, PidPipingItem.NORMAL_POSITION, ""), 3, null);
+        scene.centered(x + 26, y - 31,
+            shorten(type.name().replace('_', ' ') + " > " + value(values, "destinationTag", ""), 38), 2.5, null);
+      }
+    } else {
+      Family family = type == PidElementType.SPEC_BREAK ? Family.SPEC_BREAK
+          : type == PidElementType.REDUCER ? reducerFamily(values)
+              : type != PidElementType.SPECTACLE_BLIND ? Family.ISOLATION_VALVE
+                  : "NC".equals(values.get(PidPipingItem.NORMAL_POSITION)) ? Family.SPECTACLE_BLIND_CLOSED
+                      : Family.SPECTACLE_BLIND_OPEN;
+      double width = family == Family.ISOLATION_VALVE ? 16 : family == Family.SPEC_BREAK ? 2 : 8;
+      symbol = scene.node(tag, family, x, y, width, family == Family.SPEC_BREAK ? 16 : 10, tag);
+      onLine = symbol;
+      String detail = type == PidElementType.SPEC_BREAK
+          ? value(values, "upstreamPipingClass", "") + " | " + value(values, "downstreamPipingClass", "")
+          : type == PidElementType.REDUCER
+              ? value(values, "upstreamNominalSize", "") + " x " + value(values, "downstreamNominalSize", "")
+              : value(values, PidPipingItem.NORMAL_POSITION, "");
+      scene.centered(x, y + 24, detail, 2.7, null);
+      if (type == PidElementType.SPEC_BREAK) {
+        scene.centered(x, y + 30, value(values, "upstreamDesignPressureBarg", "") + " | "
+            + value(values, "downstreamDesignPressureBarg", " barg"), 2.7, null);
+      }
+    }
+    scene.proposalNodes.put(tag, symbol);
+    drawnSheets.putIfAbsent(tag, scene.number);
+    return onLine;
+  }
+
+  /**
+   * Selects the drawing direction of a reducer from its declared sizes.
+   *
+   * @param values item attributes
+   * @return expander when the outlet number is the larger one, otherwise reducer
+   */
+  private static Family reducerFamily(Map<String, Object> values) {
+    String up = value(values, "upstreamNominalSize", "").replaceAll("[^0-9.]", "");
+    String down = value(values, "downstreamNominalSize", "").replaceAll("[^0-9.]", "");
+    return up.matches("[0-9]+([.][0-9]+)?") && down.matches("[0-9]+([.][0-9]+)?")
+        && Double.parseDouble(down) > Double.parseDouble(up) ? Family.EXPANDER : Family.REDUCER;
+  }
+
+  /**
+   * Shows one declared value, or HOLD when the project has not given it.
+   *
+   * @param values item attributes
+   * @param key attribute name
+   * @param unit unit text, or empty
+   * @return displayed value
+   */
+  private static String value(Map<String, Object> values, String key, String unit) {
+    Object found = values.get(key);
+    if (found == null || String.valueOf(found).trim().isEmpty()) {
+      return "HOLD";
+    }
+    return (found instanceof Number
+        ? String.format(Locale.ROOT, "%.4g", ((Number) found).doubleValue()).replaceAll("([.][0-9]*?)0+$", "$1")
+            .replaceAll("[.]$", "")
+        : String.valueOf(found)) + unit;
+  }
+
   /**
    * Draws the actual valve family and source-backed simulation fail position or an explicit unresolved action.
    *
@@ -2003,6 +2609,9 @@ public final class ProfessionalPidDiagramRenderer {
         valveNote = String.format(Locale.ROOT, "SIM SET:%.2f bara",
             ((Number) settings.get("setPressureBar")).doubleValue());
       }
+    }
+    if (family == Family.RELIEF_VALVE && !(reliefSettings instanceof Map) && boundValve instanceof SafetyValve) {
+      valveNote = simulatedSetPressure((SafetyValve) boundValve);
     }
     Object study = element.getAttributes().get(neqsim.process.engineering.pid.PidSafetyStudies.ANNOTATION);
     if (family == Family.RELIEF_VALVE && study != null) {
@@ -2199,7 +2808,22 @@ public final class ProfessionalPidDiagramRenderer {
     if (!previouslyRepresented) {
       represented.remove(valve.getName());
     }
+    if (valve instanceof SafetyValve && symbol.family == Family.RELIEF_VALVE) {
+      scene.text(x + 4, y + 16, simulatedSetPressure((SafetyValve) valve), 2.5, null);
+    }
     return symbol;
+  }
+
+  /**
+   * Writes the set pressure of a modelled safety valve.
+   *
+   * @param valve modelled valve
+   * @return note, on hold without a set pressure
+   */
+  private static String simulatedSetPressure(SafetyValve valve) {
+    double pressure = valve.getPressureSpec();
+    return pressure > 0.0 && !Double.isInfinite(pressure) ? String.format(Locale.ROOT, "SIM SET:%.2f bara", pressure)
+        : "SET:HOLD";
   }
 
   /** Labels the line leaving the last source device with its immediate consumer or battery limit. */
@@ -2634,6 +3258,9 @@ public final class ProfessionalPidDiagramRenderer {
    */
   private String sheetLabel(String tag) {
     String sheet = mainSheetNumbers.get(tag);
+    if (sheet == null && equipment.get(tag) instanceof ThrottlingValve) {
+      return tag + " " + "/PID-" + SHEET_REF_START + tag + "|001@@"; // drawn with its vessel; resolved at the end
+    }
     return sheet == null ? tag : tag + " / PID-" + sheet;
   }
 
@@ -2764,7 +3391,10 @@ public final class ProfessionalPidDiagramRenderer {
     List<Map<String, Object>> text = (List<Map<String, Object>>) layout.get("labels");
     List<Map<String, Object>> symbols = (List<Map<String, Object>>) layout.get("nodes");
     List<Map<String, Object>> routes = (List<Map<String, Object>>) layout.get("edges");
-    List<double[]> dots = (List<double[]>) layout.get("junctions");
+    List<double[]> dots = new ArrayList<double[]>((List<double[]>) layout.get("junctions"));
+    if (layout.get("line_breaks") != null) {
+      dots.addAll((List<double[]>) layout.get("line_breaks")); // A gap in one line also declares the crossing.
+    }
     for (int index = 0; index < text.size(); index++) {
       Map<String, Object> label = text.get(index);
       double[] b = (double[]) label.get("bbox");
@@ -2942,7 +3572,9 @@ public final class ProfessionalPidDiagramRenderer {
    * @return source text or an explicit shortened display, with full source retained in JSON
    */
   private static String shorten(String value, int maximum) {
-    return value.length() <= maximum ? value : value.substring(0, maximum - 3) + "...";
+    // A sheet reference that is resolved later counts with its final length and is never cut.
+    return value.contains(SHEET_REF_START) || value.length() <= maximum ? value
+        : value.substring(0, maximum - 3) + "...";
   }
 
   /** One source-labelled drawing object. */
@@ -3077,10 +3709,16 @@ public final class ProfessionalPidDiagramRenderer {
    */
   private String lineNumberFor(String streamName, StreamInterface stream) {
     String upper = streamName.trim().toUpperCase(Locale.ROOT);
-    String number;
-    if (LINE_TAG.matcher(streamName.trim()).matches() && upper.equals(streamName.trim())) {
+    String number = "";
+    for (LineDesignInput input : project.getLineDesignInputs()) {
+      if (streamName.equals(input.getLineTag())) {
+        number = input.getLineNumber();
+      }
+    }
+    boolean generated = number.isEmpty();
+    if (generated && LINE_TAG.matcher(streamName.trim()).matches() && upper.equals(streamName.trim())) {
       number = streamName.trim();
-    } else {
+    } else if (generated) {
       ProcessEquipmentInterface owner = stream == null ? null : producers.get(stream);
       if (owner == null || owner instanceof StreamInterface) {
         ProcessEquipmentInterface consumer = stream == null ? null : soleConsumer(stream);
@@ -3114,7 +3752,8 @@ public final class ProfessionalPidDiagramRenderer {
           "Generated drawing line number " + number + " must be confirmed against the project line list");
     }
     ProcessEquipmentInterface producer = stream == null ? null : producers.get(stream);
-    lineNumbers.put(number, streamName + (producer == null || producer == stream ? "" : " @ " + producer.getName()));
+    lineNumbers.merge(number, streamName + (producer == null || producer == stream ? "" : " @ " + producer.getName()),
+        (first, second) -> first + "; " + second);
     return number;
   }
 
@@ -3297,8 +3936,8 @@ public final class ProfessionalPidDiagramRenderer {
       String tag = String.valueOf(node.get("tag"));
       String family = String.valueOf(node.get("symbolFamily"));
       String letters = isaLetters(tag);
-      if (letters == null) {
-        continue;
+      if (letters == null || Family.SPEC_BREAK.name().equals(family)) {
+        continue; // a break may carry the tag of the valve it belongs to
       }
       boolean shutdown = letters.equals("ESDV") || letters.equals("SDV") || letters.equals("PSDV")
           || letters.equals("BDV") || letters.equals("XV") || letters.equals("HIPPS");
@@ -3677,6 +4316,22 @@ public final class ProfessionalPidDiagramRenderer {
     return family == Family.CONTROL_FUNCTION || family == Family.SAFETY_FUNCTION;
   }
 
+  private final PidSimulationBindings bindings;
+  private final EngineeringDiagramConventionRegister conventions;
+
+  /** Comparison with the previous issue, or null for a first issue. */
+  private neqsim.process.engineering.model.EngineeringDiagramRevisionImpact revisionImpact;
+  /** Changed tags that get a revision cloud, with the reasons. */
+  private final Map<String, List<String>> revisionMarks = new LinkedHashMap<String, List<String>>();
+  /** Items of the previous issue that no longer exist. */
+  private final List<String> removedItems = new ArrayList<String>();
+
+  /** True after the full P&amp;ID set has been rendered. */
+  private boolean drawingVerified;
+
+  /** Valves, tees and mixers drawn on piping connection sheets; null until a first pass has found them. */
+  private List<ProcessEquipmentInterface> pipingUnits;
+
   /** One native scene with a geometry specification used by pfd-layout-review. */
   private final class Scene {
     final Page page;
@@ -3778,6 +4433,7 @@ public final class ProfessionalPidDiagramRenderer {
       ProfessionalPidSymbolLibrary.draw(page, family, x, y, width, height, tag);
       if (equipment.containsKey(tag)) {
         representedEquipment.add(tag);
+        drawnSheets.putIfAbsent(tag, number);
       }
       Node node = new Node(tag, family, x, y, width, height);
       Map<String, Object> record = new LinkedHashMap<String, Object>();
@@ -3852,6 +4508,9 @@ public final class ProfessionalPidDiagramRenderer {
     Node instrument(PidElement element, double x, double y) {
       return instrument(element, x, y, 18);
     }
+
+    /** Drawn lines with declared piping items: line number to the first item. */
+    private final Map<String, String> detailedLines = new LinkedHashMap<String, String>();
 
     /** True on compact band sheets: study annotations go above the incoming signal instead of below the symbol. */
     boolean compactAnnotations;
@@ -4036,6 +4695,126 @@ public final class ProfessionalPidDiagramRenderer {
      */
     @SuppressWarnings("unchecked")
     void strokeBroken(List<Point> path, String from, String to, String id, boolean arrow) {
+      strokeBroken(path, from, to, id, true, arrow);
+    }
+
+    /**
+     * Draws a revision cloud around a changed symbol and a triangle with the revision beside it.
+     *
+     * @param tag changed tag
+     * @param box symbol bounds: left, top, width, height
+     */
+    private void revisionCloud(String tag, double[] box) {
+      double left = box[0];
+      double top = box[1];
+      double right = box[0] + box[2];
+      double bottom = box[1] + box[3];
+      for (Map<String, Object> label : labels) {
+        double[] text = (double[]) label.get("bbox");
+        if (tag.equals(label.get("text")) && text[0] < right && text[0] + text[2] > left && text[1] < bottom + 15
+            && text[1] + text[3] > top - 15) {
+          left = Math.min(left, text[0]);
+          right = Math.max(right, text[0] + text[2]);
+          top = Math.min(top, text[1]);
+          bottom = Math.max(bottom, text[1] + text[3]);
+        }
+      }
+      double[] cloud = {left - 5, top - 5, right - left + 10, bottom - top + 10};
+      double[][] corners = {{cloud[0], cloud[1]}, {cloud[0] + cloud[2], cloud[1]},
+          {cloud[0] + cloud[2], cloud[1] + cloud[3]}, {cloud[0], cloud[1] + cloud[3]}, {cloud[0], cloud[1]}};
+      List<Point> outline = new ArrayList<Point>();
+      for (int side = 0; side < 4; side++) {
+        double dx = corners[side + 1][0] - corners[side][0];
+        double dy = corners[side + 1][1] - corners[side][1];
+        int arcs = Math.max(2, (int) Math.round(Math.hypot(dx, dy) / 6));
+        double length = Math.hypot(dx, dy) / arcs;
+        double ux = Math.signum(dx);
+        double uy = Math.signum(dy);
+        for (int arc = 0; arc < arcs; arc++) {
+          for (int step = 0; step < 8; step++) {
+            double angle = Math.PI * step / 8;
+            double along = length * arc + length / 2 * (1 - Math.cos(angle));
+            double out = length * .4 * Math.sin(angle);
+            outline.add(new Point(corners[side][0] + ux * along + uy * out, corners[side][1] + uy * along - ux * out));
+          }
+        }
+      }
+      page.commands.add(Command.polygon(outline, "#b00020", "none", .5, tag + ":revision-cloud"));
+      double best = Double.POSITIVE_INFINITY;
+      double[] place = null;
+      for (double[] corner : new double[][] {{cloud[0] + cloud[2] + 7, cloud[1] - 2}, {cloud[0] - 7, cloud[1] - 2},
+          {cloud[0] + cloud[2] + 7, cloud[1] + cloud[3] + 4}, {cloud[0] - 7, cloud[1] + cloud[3] + 4},
+          {cloud[0] + cloud[2] / 2, cloud[1] - 8}}) {
+        double clash = clash(new double[] {corner[0] - 4, corner[1] - 5, 8, 8});
+        if (clash < best) {
+          best = clash;
+          place = corner;
+        }
+      }
+      page.commands.add(Command.polygon(Arrays.asList(new Point(place[0] - 4, place[1] + 2.5),
+          new Point(place[0] + 4, place[1] + 2.5), new Point(place[0], place[1] - 4.5)), "#b00020", "white", .4,
+          tag + ":revision-mark"));
+      page.commands.add(
+          Command.text(place[0], place[1] + 1.6, 3, project.getRevision(), "#b00020", tag + ":revision", "middle"));
+    }
+
+    /**
+     * Counts drawn items that a new mark would cover.
+     *
+     * @param box left, top, width, height
+     * @return number of overlapped symbols, texts and route segments
+     */
+    private int clash(double[] box) {
+      int count = 0;
+      for (List<Map<String, Object>> group : Arrays.asList(nodes, labels)) {
+        for (Map<String, Object> item : group) {
+          double[] other = (double[]) item.get("bbox");
+          if (other != null && box[0] < other[0] + other[2] && other[0] < box[0] + box[2]
+              && box[1] < other[1] + other[3] && other[1] < box[1] + box[3]) {
+            count++;
+          }
+        }
+      }
+      for (Command command : page.commands) {
+        for (int index = 1; index < command.points.size(); index++) {
+          Point a = command.points.get(index - 1);
+          Point b = command.points.get(index);
+          if (Math.min(a.x, b.x) < box[0] + box[2] && Math.max(a.x, b.x) > box[0]
+              && Math.min(a.y, b.y) < box[1] + box[3] && Math.max(a.y, b.y) > box[1]) {
+            count++;
+          }
+        }
+      }
+      return count;
+    }
+
+    /**
+     * Marks a pipe connection.
+     *
+     * @param point junction
+     * @param id line identity
+     */
+    void dot(Point point, String id) {
+      junctions.add(new double[] {point.x, point.y});
+      List<Point> dot = new ArrayList<Point>();
+      for (int index = 0; index <= 16; index++) {
+        dot.add(new Point(point.x + .8 * Math.cos(index * Math.PI / 8), point.y + .8 * Math.sin(index * Math.PI / 8)));
+      }
+      page.commands.add(Command.polygon(dot, "#111111", "#111111", .2, id + ":junction"));
+    }
+
+    /**
+     * Strokes a line that is interrupted where it crosses another without connection.
+     *
+     * @param path orthogonal path
+     * @param from source identity
+     * @param to target identity
+     * @param id line or signal identity
+     * @param signal true for a dashed signal line
+     * @param arrow true for an arrow at the end
+     */
+    @SuppressWarnings("unchecked")
+    void strokeBroken(List<Point> path, String from, String to, String id, boolean signal, boolean arrow) {
       List<List<Point>> pieces = new ArrayList<List<Point>>();
       List<Point> current = new ArrayList<Point>();
       current.add(path.get(0));
@@ -4074,8 +4853,10 @@ public final class ProfessionalPidDiagramRenderer {
       }
       pieces.add(current);
       for (int index = 0; index < pieces.size(); index++) {
-        stroke(pieces.get(index), from, to, id, true, false, arrow && index == pieces.size() - 1);
+        draw(distinct(pieces.get(index)), id, signal, false, arrow && index == pieces.size() - 1);
       }
+      // One line stays one route in the layout record; its gaps are listed as line breaks.
+      record(distinct(path), from, to, id, signal, false, arrow);
     }
 
     /**
@@ -4104,6 +4885,33 @@ public final class ProfessionalPidDiagramRenderer {
      * @param arrow true to draw the direction arrow at the end
      */
     void stroke(List<Point> path, String from, String to, String id, boolean signal, boolean sensing, boolean arrow) {
+      List<Point> distinct = distinct(path);
+      draw(distinct, id, signal, sensing, arrow);
+      record(distinct, from, to, id, signal, sensing, arrow);
+    }
+
+    /**
+     * Gives the height of the first bend of the last recorded route.
+     *
+     * @return y coordinate
+     */
+    @SuppressWarnings("unchecked")
+    double lastTurn() {
+      List<double[]> points = (List<double[]>) edges.get(edges.size() - 1).get("points");
+      int index = 1;
+      while (index + 1 < points.size() && Math.abs(points.get(index + 1)[0] - points.get(0)[0]) < 1e-6) {
+        index++;
+      }
+      return points.get(index)[1];
+    }
+
+    /**
+     * Removes repeated points.
+     *
+     * @param path points
+     * @return points without repeats
+     */
+    private List<Point> distinct(List<Point> path) {
       List<Point> distinct = new ArrayList<Point>();
       for (Point point : path) {
         if (distinct.isEmpty() || Math.abs(point.x - distinct.get(distinct.size() - 1).x)
@@ -4111,6 +4919,19 @@ public final class ProfessionalPidDiagramRenderer {
           distinct.add(point);
         }
       }
+      return distinct;
+    }
+
+    /**
+     * Draws one polyline with an optional arrow.
+     *
+     * @param distinct points without repeats
+     * @param id route identity
+     * @param signal true for a dashed signal line
+     * @param sensing true for a sensing line
+     * @param arrow true for an arrow at the end
+     */
+    private void draw(List<Point> distinct, String id, boolean signal, boolean sensing, boolean arrow) {
       if (distinct.size() < 2) {
         return;
       }
@@ -4132,6 +4953,24 @@ public final class ProfessionalPidDiagramRenderer {
                 new Point(end.x - 2.8 * dx + 1.1 * dy, end.y - 2.8 * dy - 1.1 * dx)),
             "#111111", "#111111", .2, id + ":arrow"));
       }
+    }
+
+    /**
+     * Records one route in the layout specification.
+     *
+     * @param distinct points without repeats
+     * @param from source identity
+     * @param to target identity
+     * @param id route identity
+     * @param signal true for a signal line
+     * @param sensing true for a sensing line
+     * @param arrow true for an arrow at the end
+     */
+    private void record(List<Point> distinct, String from, String to, String id, boolean signal, boolean sensing,
+        boolean arrow) {
+      if (distinct.size() < 2) {
+        return;
+      }
       List<double[]> coordinates = new ArrayList<double[]>();
       for (Point point : distinct) {
         coordinates.add(new double[] {point.x, point.y});
@@ -4147,7 +4986,7 @@ public final class ProfessionalPidDiagramRenderer {
       edge.put("fluid", signal ? "signal" : sensing ? "sensing" : "process");
       Map<String, Object> style = new LinkedHashMap<String, Object>();
       style.put("color", "#111111");
-      style.put("dash", dash);
+      style.put("dash", signal ? "3 2" : "");
       style.put("width", signal || sensing ? "0.25" : "0.5");
       edge.put("style", style);
       edges.add(edge);
@@ -4162,6 +5001,12 @@ public final class ProfessionalPidDiagramRenderer {
      * @param owner source unit
      */
     void lineLabel(String stream, double x, double y, String owner) {
+      for (PidElement item : model.getElements()) {
+        if (PidPipingItem.isPipingItem(item) && stream.equals(item.getLineTag())) {
+          detailedLines.putIfAbsent(lineNumber(stream, owner), item.getTag());
+          break;
+        }
+      }
       LineDesignInput found = null;
       for (LineDesignInput line : project.getLineDesignInputs()) {
         if (stream.equals(line.getLineTag())) {
@@ -4323,9 +5168,22 @@ public final class ProfessionalPidDiagramRenderer {
         }
       }
       String date = issuedAt.length() >= 10 ? issuedAt.substring(0, 10) : issuedAt;
+      if (revisionImpact != null) {
+        text(21.5, headY - 3.2, revisionImpact.getBaselineRevision(), 2.5, null);
+        text(69.5, headY - 3.2, "PREVIOUS ISSUE", 2.5, null);
+        headY -= 9;
+        page.commands.add(Command.line(20, headY - 9, 250, headY - 9, "#111111", .25, "title-block", ""));
+        for (int index = 1; index < columns.length - 1; index++) {
+          page.commands
+              .add(Command.line(columns[index], headY - 9, columns[index], headY, "#111111", .25, "title-block", ""));
+        }
+      }
       text(21.5, headY - 3.2, project.getRevision(), 2.5, null);
       text(35.5, headY - 3.2, date, 2.5, null);
-      text(69.5, headY - 3.2, "ISSUED FOR REVIEW - ENGINEERING PROPOSAL", 2.5, null);
+      text(69.5, headY - 3.2,
+          revisionImpact == null ? "ISSUED FOR REVIEW - ENGINEERING PROPOSAL"
+              : "FOR REVIEW - " + (revisionMarks.size() + removedItems.size()) + " ITEMS CHANGED, SEE CHANGE REGISTER",
+          2.5, null);
       text(193.5, headY - 3.2, "NSIM", 2.5, null);
       text(212.5, headY - 3.2, "HOLD", 2.5, null);
       text(231.5, headY - 3.2, "HOLD", 2.5, null);
@@ -4390,28 +5248,29 @@ public final class ProfessionalPidDiagramRenderer {
             }
           }
         }
-        for (int attempt = 0; attempt < 16; attempt++) {
-          double laneX = start.x + 4 + 3 * lane + 5 * attempt;
+        for (int attempt = 0; attempt < 32; attempt++) {
+          double laneX = start.x + 4 + 3 * lane + 5 * (attempt % 16);
           if (laneX > WIDTH - 30) {
-            break;
+            continue;
           }
-          double laneY = topEntry ? end.y - 6 - 2 * lane : Math.min(end.y - 8 - 3 * lane, start.y - 4);
+          double laneY = topEntry ? end.y - 6 - 2.1 * lane : Math.min(end.y - 8 - 3 * lane, start.y - 4);
           for (int guard = 0; guard < 60; guard++) {
+            // The return run must also clear the source symbol itself.
             double[] hit = firstHit(new Point(Math.min(laneX, end.x), laneY), new Point(Math.max(laneX, end.x), laneY),
-                source.tag, target.tag);
+                topEntry ? source.tag : "", target.tag);
             if (hit == null) {
               break;
             }
             laneY = hit[1] - 4 - 3 * lane;
           }
           if (laneY < 68 || topEntry && laneY <= start.y + 2) {
-            break;
+            continue;
           }
           boolean join = !Double.isNaN(joinY);
           Point last = join ? new Point(end.x, Math.max(laneY, joinY)) : end;
           List<Point> path = points(start, new Point(laneX, start.y), new Point(laneX, laneY), new Point(end.x, laneY),
               last);
-          if (clear(path, source.tag, target.tag)) {
+          if (clear(path, source.tag, target.tag) && (attempt >= 16 || !crowded(path, source.tag))) {
             directSignalLanes++;
             if (join) {
               // Signals to the same final element join the existing signal line at a junction dot.
@@ -4430,19 +5289,76 @@ public final class ProfessionalPidDiagramRenderer {
         return false;
       }
       Point end = target.left();
-      for (int attempt = 0; attempt < 8; attempt++) {
-        double midX = start.x + 4 + 3 * lane + 4 * attempt;
+      for (int attempt = 0; attempt < 16; attempt++) {
+        double midX = start.x + 4 + 3 * lane + 4 * (attempt % 8);
         if (midX > end.x - 3) {
-          break;
+          continue;
         }
         List<Point> path = points(start, new Point(midX, start.y), new Point(midX, end.y), end);
-        if (clear(path, source.tag, target.tag)) {
+        if (clear(path, source.tag, target.tag) && (attempt >= 8 || !crowded(path, source.tag))) {
           directSignalLanes++;
           strokeBroken(path, source.tag, target.tag, id);
           return true;
         }
       }
       return false;
+    }
+
+    /**
+     * Tells whether a signal path runs too close beside another signal.
+     *
+     * @param path orthogonal path
+     * @param sourceTag source symbol, whose signals may share their first run
+     * @return true when two parallel runs are closer than 2.5 mm over more than 6 mm
+     */
+    @SuppressWarnings("unchecked")
+    private boolean crowded(List<Point> path, String sourceTag) {
+      for (int index = 0; index + 1 < path.size(); index++) {
+        double[] a = {path.get(index).x, path.get(index).y};
+        double[] b = {path.get(index + 1).x, path.get(index + 1).y};
+        for (Map<String, Object> edge : edges) {
+          if (!"signal".equals(edge.get("fluid")) || index == 0 && sourceTag.equals(edge.get("from"))) {
+            continue;
+          }
+          List<double[]> points = (List<double[]>) edge.get("points");
+          for (int segment = 1; segment < points.size(); segment++) {
+            double[] c = points.get(segment - 1);
+            double[] d = points.get(segment);
+            for (int axis = 0; axis < 2; axis++) {
+              int along = 1 - axis;
+              if (Math.abs(a[axis] - b[axis]) < 1e-6 && Math.abs(c[axis] - d[axis]) < 1e-6
+                  && Math.abs(a[axis] - c[axis]) < 2.5
+                  && Math.min(Math.max(a[along], b[along]), Math.max(c[along], d[along]))
+                      - Math.max(Math.min(a[along], b[along]), Math.min(c[along], d[along])) > 6) {
+                return true;
+              }
+            }
+          }
+        }
+      }
+      return false;
+    }
+
+    /** Marks the points where signals from one function leave their common first run. */
+    @SuppressWarnings("unchecked")
+    void markSignalBranches() {
+      Map<String, List<double[]>> bends = new LinkedHashMap<String, List<double[]>>();
+      for (Map<String, Object> edge : edges) {
+        List<double[]> points = (List<double[]>) edge.get("points");
+        if ("signal".equals(edge.get("fluid")) && Math.abs(points.get(0)[1] - points.get(1)[1]) < 1e-6) {
+          bends.computeIfAbsent(edge.get("from") + "@" + points.get(0)[0] + "," + points.get(0)[1],
+              key -> new ArrayList<double[]>()).add(points.get(1));
+        }
+      }
+      for (Map.Entry<String, List<double[]>> entry : bends.entrySet()) {
+        List<double[]> list = entry.getValue();
+        list.sort(java.util.Comparator.comparingDouble(point -> point[0]));
+        for (int index = 0; index + 1 < list.size(); index++) {
+          if (list.get(index)[0] < list.get(index + 1)[0] - 1e-6) {
+            dot(new Point(list.get(index)[0], list.get(index)[1]), entry.getKey());
+          }
+        }
+      }
     }
 
     /**
@@ -4602,10 +5518,35 @@ public final class ProfessionalPidDiagramRenderer {
       return false;
     }
 
+    /** Points from the lines on this sheet to the sheets with their items that are not simulated. */
+    private void referToLineDetails() {
+      StringBuilder row = new StringBuilder("LINE DETAILS:");
+      double y = 511;
+      for (Map.Entry<String, String> line : detailedLines.entrySet()) {
+        if (displayLength(row.toString()) > 170 && y < 525) {
+          text(25, y, row.toString(), 2.5, null);
+          row = new StringBuilder();
+          y += 5;
+        }
+        row.append(' ').append(line.getKey()).append(" /PID-").append(SHEET_REF_START).append(line.getValue())
+            .append("|001@@;");
+      }
+      if (!detailedLines.isEmpty()) {
+        text(25, y, row.toString(), 2.5, null);
+      }
+    }
+
     /** Finishes one controlled page without discarding unsupported scope. */
     void finish() {
+      referToLineDetails();
       placeCallout();
       resolveSignals(this);
+      markSignalBranches();
+      for (Map<String, Object> node : new ArrayList<Map<String, Object>>(nodes)) {
+        if (revisionMarks.containsKey(node.get("tag"))) {
+          revisionCloud(String.valueOf(node.get("tag")), (double[]) node.get("bbox"));
+        }
+      }
       if (!nodes.isEmpty()) {
         double bottom = 0.0;
         double top = HEIGHT;

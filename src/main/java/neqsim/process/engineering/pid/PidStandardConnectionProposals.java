@@ -72,7 +72,8 @@ public final class PidStandardConnectionProposals {
     List<String> completed = new ArrayList<String>();
     for (PidElement element : model.getElements()) {
       String basis = basis(element.getType());
-      if (basis == null || !text(element.getAttributes().get("physicalSourceEquipmentTag")).isEmpty()
+      if (basis == null || element.getAttributes().containsKey(ModelledValveMatcher.EXISTING_DEVICE)
+          || !text(element.getAttributes().get("physicalSourceEquipmentTag")).isEmpty()
           || !text(element.getAttributes().get("destinationTag")).isEmpty()) {
         continue;
       }

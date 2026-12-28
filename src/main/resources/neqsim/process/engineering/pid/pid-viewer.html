@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>@@TITLE@@</title><style>
+*{box-sizing:border-box}body{margin:0;font:14px system-ui,sans-serif;color:#1c2430;background:#fff;display:flex;flex-direction:column;height:100vh}
+#bar{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid #cfd6df;flex-wrap:wrap}
+#bar h1{font-size:15px;margin:0 8px 0 0}select,input,button{font:inherit;padding:4px 8px;border:1px solid #aab4c0;border-radius:4px;background:#fff;color:inherit}
+#sheet{max-width:320px}#main{flex:1;display:flex;min-height:0}#view{flex:1;min-width:0;overflow:hidden;cursor:grab;touch-action:none}
+.sheet,.sheet svg{width:100%;height:100%;display:block}.sheet[hidden]{display:none}#side{width:320px;border-left:1px solid #cfd6df;overflow:auto;padding:12px}
+#side h2{font-size:16px;margin:0 0 8px;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%}th,td{text-align:left;vertical-align:top;padding:4px 6px 4px 0;border-bottom:1px solid #e6eaef;overflow-wrap:anywhere}
+th{font-weight:600;width:42%}[data-tag]{cursor:pointer}[data-tag].on *{stroke:#0b62c4}li{margin:0 0 6px}.note{color:#56616f}
+@media(max-width:700px){#main{flex-direction:column}#side{width:auto;height:38%;border-left:0;border-top:1px solid #cfd6df}}
+</style></head><body>
+<div id="bar"><h1>@@TITLE@@</h1><label>Sheet <select id="sheet"></select></label>
+<label>Find tag <input id="find" list="tags" autocomplete="off"></label><datalist id="tags"></datalist>
+<button id="fit" type="button">Fit sheet</button></div>
+<div id="main"><div id="view">@@SHEETS@@</div>
+<div id="side" aria-live="polite"><p>Point at or select a tag to see its data.</p>
+<p class="note">Proposals and declared items are not simulated and need discipline review. The rule results are NeqSim engineering checks. No standard compliance is claimed.</p></div></div>
+<script>
+const info=@@DATA@@;
+const sheets=[...document.querySelectorAll('.sheet')],pick=document.getElementById('sheet'),view=document.getElementById('view'),side=document.getElementById('side'),find=document.getElementById('find');
+let current,box,home,locked=null;
+sheets.forEach((s,i)=>pick.add(new Option(s.dataset.title,i)));
+Object.keys(info).sort().forEach(t=>document.getElementById('tags').append(new Option(t)));
+function set(){current.setAttribute('viewBox',box.join(' '))}
+function show(i){sheets.forEach((s,j)=>s.hidden=j!==i);pick.value=i;current=sheets[i].querySelector('svg');
+ if(!current.dataset.home)current.dataset.home=current.getAttribute('viewBox')||'0 0 '+parseFloat(current.getAttribute('width'))+' '+parseFloat(current.getAttribute('height'));
+ home=current.dataset.home.split(/[ ,]+/).map(Number);box=home.slice();set()}
+function describe(tag){side.textContent='';const h=document.createElement('h2');h.textContent=tag;side.append(h);const table=document.createElement('table');
+ for(const[k,v]of Object.entries(info[tag]||{})){const r=table.insertRow(),th=document.createElement('th');th.textContent=k;r.append(th);const c=r.insertCell();
+  if(Array.isArray(v)){const u=document.createElement('ul');u.style.cssText='margin:0;padding-left:16px';v.forEach(x=>{const l=document.createElement('li');l.textContent=x;u.append(l)});c.append(u)}else c.textContent=v}
+ side.append(table)}
+function mark(tag){document.querySelectorAll('.on').forEach(e=>e.classList.remove('on'));if(tag)document.querySelectorAll('[data-tag]').forEach(e=>{if(e.dataset.tag===tag)e.classList.add('on')})}
+function tagOf(e){const g=e.target.closest('[data-tag]');if(g&&info[g.dataset.tag])return g.dataset.tag;const t=e.target.closest('text'),x=t&&t.textContent.trim();return x&&info[x]?x:null}
+view.onmouseover=e=>{if(!locked){const t=tagOf(e);if(t)describe(t)}};
+view.onclick=e=>{const t=tagOf(e);locked=t;mark(t);if(t)describe(t)};
+function go(tag){if(!info[tag])return;const e=[...document.querySelectorAll('[data-tag]')].filter(x=>x.dataset.tag===tag);locked=tag;describe(tag);
+ if(e.length){show(sheets.indexOf(e[0].closest('.sheet')));const here=e.filter(x=>x.closest('.sheet')===e[0].closest('.sheet')).map(x=>x.getBBox());
+  const x0=Math.min(...here.map(b=>b.x)),y0=Math.min(...here.map(b=>b.y)),x1=Math.max(...here.map(b=>b.x+b.width)),y1=Math.max(...here.map(b=>b.y+b.height));
+  const w=home[2]/3,h=home[3]/3;box=[(x0+x1-w)/2,(y0+y1-h)/2,w,h];set()}mark(tag)}
+find.onchange=()=>go(find.value.trim());pick.onchange=()=>show(+pick.value);document.getElementById('fit').onclick=()=>{box=home.slice();set()};
+view.addEventListener('wheel',e=>{e.preventDefault();const k=e.deltaY>0?1.2:1/1.2,p=new DOMPoint(e.clientX,e.clientY).matrixTransform(current.getScreenCTM().inverse());
+ box=[p.x-(p.x-box[0])*k,p.y-(p.y-box[1])*k,box[2]*k,box[3]*k];set()},{passive:false});
+let drag=null;view.onpointerdown=e=>drag=[e.clientX,e.clientY];window.addEventListener('pointerup',()=>drag=null);
+view.onpointermove=e=>{if(!drag)return;const m=current.getScreenCTM().a;box[0]-=(e.clientX-drag[0])/m;box[1]-=(e.clientY-drag[1])/m;drag=[e.clientX,e.clientY];set()};
+show(0);
+</script></body></html>
