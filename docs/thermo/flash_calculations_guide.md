@@ -158,6 +158,11 @@ double vaporFraction = fluid.getBeta();  // Molar vapor fraction
 double liquidDensity = fluid.getPhase("oil").getDensity("kg/m3");
 ```
 
+A fluid-only TP flash logs a warning for a pure component when the requested temperature is
+below its stored triple-point temperature and the pressure is at or above its stored triple
+pressure. The warning identifies the limits of the calculation. Use `TPSolidflash()` to evaluate
+solid formation at those conditions.
+
 **With solid phase checking:**
 ```java
 fluid.setSolidPhaseCheck(true);
