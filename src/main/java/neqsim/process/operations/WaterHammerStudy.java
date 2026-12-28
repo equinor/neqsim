@@ -177,7 +177,7 @@ public final class WaterHammerStudy {
         if (pipe.getPumpBoundary() == null && pipe.getLiftCheckValve() == null) {
           throw exception;
         }
-        return failedBoundaryStudy(input, pipe, time, exception);
+        return failedBoundaryStudy(input, pipe, time, simulationTime, initialOutletPressureBar, warnings, exception);
       }
       if (Double.isNaN(boilingTime) && pipe.getMinPressure("bar") < bubblePointBar) {
         boilingTime = time;
@@ -356,11 +356,14 @@ public final class WaterHammerStudy {
    * @param input original public input
    * @param pipe last accepted acoustic state
    * @param requestedEnd rejected external request endpoint, s
+   * @param simulationTime planned study duration, s
+   * @param initialOutletPressureBar outlet pressure at initialization, bara
+   * @param warnings diagnostics collected before the rejection
    * @param failure interval failure with physical endpoint in its message
    * @return explicit error with partial accepted state and unqualified physics flags
    */
   private static JsonObject failedBoundaryStudy(JsonObject input, WaterHammerPipe pipe, double requestedEnd,
-      IllegalStateException failure) {
+      double simulationTime, double initialOutletPressureBar, List<String> warnings, IllegalStateException failure) {
     JsonObject result = new JsonObject();
     result.addProperty("status", "error");
     result.addProperty("studyName", getString(input, "studyName", "Safety Shutdown dynamic acoustic boundary"));
@@ -368,14 +371,47 @@ public final class WaterHammerStudy {
     result.addProperty("requestedEnd_s", requestedEnd);
     result.addProperty("lastAcceptedTime_s", pipe.getCurrentTime());
     result.add("input", input.deepCopy());
+    // These getters return defensive copies. Snapshot once so reporting a long failed run is linear.
+    List<Double> acceptedTimes = pipe.getTimeHistory();
+    List<Double> acceptedPressures = pipe.getPressureHistory();
     JsonArray time = new JsonArray();
     JsonArray pressure = new JsonArray();
-    for (int i = 0; i < pipe.getTimeHistory().size(); i++) {
-      time.add(pipe.getTimeHistory().get(i));
-      pressure.add(pipe.getPressureHistory().get(i));
+    JsonArray partialTime = new JsonArray();
+    JsonArray partialPressure = new JsonArray();
+    partialTime.add(0.0);
+    partialPressure.add(initialOutletPressureBar);
+    // Keep the chart series bounded for MCP. The original arrays retain every accepted endpoint.
+    int sampleInterval = Math.max(1, (acceptedTimes.size() + 499) / 500);
+    for (int i = 0; i < acceptedTimes.size(); i++) {
+      double acceptedTime = acceptedTimes.get(i);
+      double outletPressurePa = acceptedPressures.get(i);
+      time.add(acceptedTime);
+      pressure.add(outletPressurePa);
+      if ((i + 1) % sampleInterval == 0 || i == acceptedTimes.size() - 1) {
+        partialTime.add(acceptedTime);
+        partialPressure.add(outletPressurePa / 1.0e5);
+      }
     }
     result.add("acceptedInternalTime_s", time);
     result.add("acceptedOutletPressure_Pa", pressure);
+    JsonObject partial = new JsonObject();
+    partial.addProperty("coverage", "ACCEPTED_INTERVALS_ONLY");
+    partial.addProperty("plannedDuration_s", simulationTime);
+    partial.addProperty("coveredThrough_s", pipe.getCurrentTime());
+    partial.addProperty("acceptedIntervals", acceptedTimes.size());
+    JsonObject series = new JsonObject();
+    series.add("time_s", partialTime);
+    series.add("outletPressure_bara", partialPressure);
+    partial.add("timeSeries", series);
+    partial.add("pressureEnvelope", buildPressureEnvelope(pipe));
+    JsonObject metrics = new JsonObject();
+    double maxPressureBar = pipe.getMaxPressure("bar");
+    metrics.addProperty("initialOutletPressure_bara", initialOutletPressureBar);
+    metrics.addProperty("maxPressure_bara", maxPressureBar);
+    metrics.addProperty("minPressure_bara", pipe.getMinPressure("bar"));
+    metrics.addProperty("pressureSurge_bar", maxPressureBar - initialOutletPressureBar);
+    partial.add("keyResults", metrics);
+    result.add("partialResults", partial);
     JsonObject state = new JsonObject();
     state.addProperty("basis", "PHYSICAL_CELL_MEANS");
     state.addProperty("cellWidth_m", pipe.getLength() / (pipe.getNumberOfNodes() - 1));
@@ -397,7 +433,20 @@ public final class WaterHammerStudy {
     validation.addProperty("fullTripAndSlam", "NOT_EVALUATED");
     validation.addProperty("safetyShutdownQualification", "NOT_EVALUATED");
     validation.addProperty("physicalConservation", "NOT_EVALUATED");
+    validation.addProperty("completeStudy", false);
     result.add("validation", validation);
+    JsonObject gate = new JsonObject();
+    gate.addProperty("verdict", "failed");
+    gate.addProperty("summary", "The dynamic boundary rejected an interval. The pressure extrema cover only the "
+        + "accepted part of the study.");
+    gate.addProperty("engineeringReviewRequired", true);
+    result.add("qualityGate", gate);
+    if (pipe.getPumpBoundary() != null) {
+      warnings.add("A speed within the pump curve's declared range can still have no forward operating point. "
+          + "The pump curve must intersect the incoming line characteristic at each step. Stopped/reverse operation "
+          + "and check-valve closure require a qualified boundary model.");
+    }
+    result.add("warnings", toJsonArray(warnings));
     result.addProperty("remediation", "Inspect the rejected interval, refine within the declared physical domain and "
         + "qualify any missing continuation. Earlier accepted substeps remain accepted; this is not global rollback.");
     return result;

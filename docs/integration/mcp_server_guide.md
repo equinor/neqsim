@@ -690,6 +690,12 @@ Key outputs include maximum/minimum pressure envelopes, Joukowsky surge estimate
 wave speed, acoustic round-trip time, Courant-limited timestep, and design-pressure
 validation flags.
 
+When a pump or lift boundary stops a study early, the response carries a failed
+quality gate. Use `partialResults.coveredThrough_s` and `plannedDuration_s` to
+interpret the sampled outlet pressure series, envelope and extrema. These values
+cover the accepted part of the study, so they do not establish a full-study
+pressure margin.
+
 ```json
 {
   "method": "tools/call",

@@ -1000,11 +1000,23 @@ and [KSB pump affinity laws](https://www.ksb.com/en-global/centrifugal-pump-lexi
 These explain similarity and hydraulic power, not experimental validation of
 this transient example or an applicable pump operating region.
 
-For a rejected pump study, `lastAcceptedTime_s`, `acceptedInternalTime_s`,
+For a rejected pump or lift boundary, `lastAcceptedTime_s`, `acceptedInternalTime_s`,
 `acceptedOutletPressure_Pa` and `lastAcceptedState` retain the accepted evidence.
-The error message identifies the rejected internal interval; `requestedEnd_s` is
-the external request endpoint. Validation `requestedInterval` is `FAIL`. Earlier
-accepted intervals remain visible and are not reinterpreted as a completed trip.
+The error message identifies the rejected internal interval and `requestedEnd_s` is
+the external step endpoint. The study remains `status: error` with a failed quality
+gate and `validation.requestedInterval: FAIL`. Read `partialResults` for the outlet
+pressure series in bara, the pressure envelope and extrema over the covered time only.
+The sampled series starts at initialization and ends at the last accepted endpoint.
+Use the original arrays for every internal endpoint.
+`partialResults.plannedDuration_s` and `coveredThrough_s` distinguish the full study
+request from the data available for inspection. The partial extrema cannot establish the
+design margin of the full study.
+
+The declared speed range describes pump curve applicability. At each acoustic step
+the forward curve must also intersect the incident line characteristic. An affinity-scaled
+shut-off head comparison with the **initial** line pressure can indicate risk, but the
+incident characteristic evolves as waves travel and reflect. This comparison does not supply
+a run-wide minimum speed or justify rejecting a speed history before the simulation.
 
 Agent workflow: [water-hammer skill](../../.github/skills/neqsim-water-hammer/SKILL.md#forward-acoustic-pump-coastdown).
 
