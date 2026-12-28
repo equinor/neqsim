@@ -130,9 +130,13 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
    */
   private static void initializeProducerFlow(SystemInterface fluid) {
     fluid.setTotalFlowRate(1.0e-1, "kg/sec");
-    // phaseToSystem retains inactive phase slots from the tank. After rescaling, the liquid trial can
-    // still carry tank-scale derivatives and lose the oil split in the first stock-tank stability
-    // check (NeqSim-Colab #420). Refresh the trial once without activating it or changing the feed.
+    // phaseToSystem runs init(3) at tank scale and retains inactive phase slots from the tank.
+    // setTotalFlowRate only initializes to level 1, leaving tank-scale temperature derivatives on
+    // phase 0 and inactive trial slots (NeqSim-Colab #420). Refresh them at well scale without
+    // changing the feed.
+    if (fluid.isPhase(0)) {
+      fluid.init(2, 0);
+    }
     if (fluid.doMultiPhaseCheck() && fluid.getMaxNumberOfPhases() > 1 && fluid.isPhase(1)) {
       fluid.init(2, 1);
     }

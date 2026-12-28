@@ -102,6 +102,35 @@ class ProcessDiagramExporterTest {
     assertFalse(svg.contains("<image"));
   }
 
+  /**
+   * Verifies that {@link GraphvizPfdSymbols#decorate(String)} handles both legacy Graphviz {@code <text>} elements and
+   * Graphviz 13+/16 {@code <text xml:space="preserve" ...>} elements without requiring {@code dot} on the host.
+   */
+  @Test
+  void engineeringSvgDecorationAcceptsXmlSpacePreserve() {
+    String legacySvg = "<g id=\"node2\" class=\"node pfd_CONTROL_VALVE\">\n" + "<title>V &amp; B</title>\n"
+        + "<ellipse fill=\"none\" stroke=\"black\" cx=\"126\" cy=\"-36\" rx=\"18\" ry=\"24\"/>\n"
+        + "<text text-anchor=\"middle\" x=\"126\" y=\"-32.5\" font-family=\"Arial\" font-size=\"10.00\">VLV</text>\n"
+        + "<text text-anchor=\"middle\" x=\"94.88\" y=\"-2.5\" font-family=\"Arial\" font-size=\"10.00\">V &amp; B</text>\n"
+        + "</g>";
+    String modernSvg = "<g id=\"node2\" class=\"node pfd_CONTROL_VALVE\">\n" + "<title>V &amp; B</title>\n"
+        + "<ellipse fill=\"none\" stroke=\"black\" cx=\"126\" cy=\"-36\" rx=\"18\" ry=\"24\"/>\n"
+        + "<text xml:space=\"preserve\" text-anchor=\"middle\" x=\"126\" y=\"-32.5\" font-family=\"Arial\""
+        + " font-size=\"10.00\">VLV</text>\n"
+        + "<text xml:space=\"preserve\" text-anchor=\"middle\" x=\"94.88\" y=\"-2.5\" font-family=\"Arial\""
+        + " font-size=\"10.00\">V &amp; B</text>\n" + "</g>";
+
+    for (String input : new String[] {legacySvg, modernSvg}) {
+      String decorated = GraphvizPfdSymbols.decorate(input);
+      assertTrue(decorated.contains("<polyline"), "Expected embedded valve strokes");
+      assertFalse(decorated.contains(">VLV</text>"), "Placeholder code should be replaced");
+      assertTrue(decorated.contains("x=\"126\" y=\"1.0\""), "External label should be centred below the symbol");
+      assertTrue(decorated.contains("V &amp; B"), "External label text should be preserved");
+    }
+    assertTrue(GraphvizPfdSymbols.decorate(modernSvg).contains("xml:space=\"preserve\""),
+        "Existing attributes on the external label text element should be preserved");
+  }
+
   @Test
   void testBasicDOTExport() {
     // Create a simple process
