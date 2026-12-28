@@ -70,7 +70,7 @@ This folder contains guides for integrating NeqSim with machine learning platfor
 
 | Document | Description |
 |----------|-------------|
-| [dexpi-reader.md](dexpi-reader) | **DEXPI P&ID import/export with ISO 10628 shapes, auto-layout, instruments, mechanical design data, configurable visualization, and round-trip support** |
+| [dexpi-reader.md](dexpi-reader) | **DEXPI P&ID import/export with P&ID shapes (not verified against ISO 10628-2), auto-layout, instruments, mechanical design data, configurable visualization, and round-trip support** |
 | [dexpi-pid-current-master-audit.md](dexpi-pid-current-master-audit) | **Current-source DEXPI/P&ID inventory, #2443 reconciliation, executable baseline, qualification boundaries, and #2899 criterion traceability** |
 | [dexpi-reference-cases.md](dexpi-reference-cases) | **Synthetic public simple, branched, and multi-area DEXPI/P&ID regression cases and qualification boundaries** |
 | [dexpi-physics-bridge-evaluation.md](dexpi-physics-bridge-evaluation) | **Executed evaluation of simulation-to-DEXPI and DEXPI-to-simulation fidelity, pyDEXPI cross-checks, round-trip fixes, and prioritised roadmap** |

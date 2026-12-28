@@ -72,6 +72,8 @@ import neqsim.process.equipment.valve.PSDValve;
 import neqsim.process.equipment.valve.ESDValve;
 import neqsim.process.equipment.valve.CheckValve;
 import neqsim.process.equipment.valve.BlowdownValve;
+import neqsim.process.equipment.valve.ControlValve;
+import neqsim.process.equipment.valve.LevelControlValve;
 import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.measurementdevice.LevelTransmitter;
 import neqsim.process.measurementdevice.MeasurementDeviceInterface;
@@ -647,7 +649,8 @@ public final class DexpiXmlWriter {
           outNozzles.add("Nozzle-" + nozzleCounter++);
         }
         registerPortRoles(unit, inNozzle, outNozzles, portRoles);
-        registerNozzlePositions(layoutPositions.get(unit.getName()), inNozzle, outNozzles, nozzlePositions);
+        registerNozzlePositions(layoutPositions.get(unit.getName()), shapeName(unit, portShapeClass(unit)), inNozzle,
+            outNozzles, nozzlePositions);
         registerNozzleOwners(unit, inNozzle, outNozzles, nozzleOwners);
         List<String> inletIds = new ArrayList<>();
         inletIds.add(inNozzle);
@@ -944,7 +947,7 @@ public final class DexpiXmlWriter {
     }
 
     // Add ComponentName referencing shape in ShapeCatalogue
-    String shapeName = DexpiShapeCatalog.getShapeName(componentClass);
+    String shapeName = shapeName(unit, componentClass);
     if (shapeName != null) {
       element.setAttribute("ComponentName", shapeName);
     }
@@ -1469,7 +1472,7 @@ public final class DexpiXmlWriter {
     element.setAttribute("ComponentClass", componentClass);
     String valveId = uniqueIdentifier("PipingComponent", unit.getName(), usedIds);
     element.setAttribute("ID", valveId);
-    String shapeName = DexpiShapeCatalog.getShapeName(componentClass);
+    String shapeName = shapeName(unit, componentClass);
     if (shapeName != null) {
       element.setAttribute("ComponentName", shapeName);
     }
@@ -1633,53 +1636,55 @@ public final class DexpiXmlWriter {
   }
 
   /**
-   * Registers nozzle positions for connection line geometry.
+   * Returns the DEXPI class that decides which symbol, and so which port geometry, a unit is drawn with.
    *
-   * <p>
-   * Inlet nozzles are placed at the left edge of the equipment shape (x - 10), and outlet nozzles at the right edge (x
-   * + 10). Multiple outlets are vertically offset to match the layout.
-   * </p>
+   * @param unit the equipment unit
+   * @return component class
+   */
+  private static String portShapeClass(ProcessEquipmentInterface unit) {
+    return unit instanceof DexpiProcessUnit ? ((DexpiProcessUnit) unit).getDexpiClass()
+        : reverseMapComponentClass(unit);
+  }
+
+  /**
+   * Selects the catalogue symbol, showing the actuator of shutdown, blowdown and control valves.
    *
-   * @param position the equipment position (may be null)
+   * @param unit the equipment unit
+   * @param componentClass DEXPI component class
+   * @return catalogue ComponentName
+   */
+  private static String shapeName(ProcessEquipmentInterface unit, String componentClass) {
+    if (unit instanceof ESDValve || unit instanceof BlowdownValve || unit instanceof PSDValve
+        || unit instanceof HIPPSValve) {
+      return DexpiShapeCatalog.ACTUATED_VALVE_SHAPE;
+    }
+    if (unit instanceof ControlValve || unit instanceof LevelControlValve) {
+      return DexpiShapeCatalog.CONTROL_VALVE_SHAPE;
+    }
+    return DexpiShapeCatalog.getShapeName(componentClass);
+  }
+
+  /**
+   * Registers nozzle positions where piping meets the symbol of the unit.
+   *
+   * @param position layout position, may be null
+   * @param shape catalogue ComponentName
    * @param inNozzle the inlet nozzle ID
    * @param outNozzles the outlet nozzle IDs
    * @param nozzlePositions map to populate with nozzle ID to {x, y} coordinates
    */
-  private static void registerNozzlePositions(DexpiLayoutEngine.EquipmentPosition position, String inNozzle,
-      List<String> outNozzles, Map<String, double[]> nozzlePositions) {
+  private static void registerNozzlePositions(DexpiLayoutEngine.EquipmentPosition position, String shape,
+      String inNozzle, List<String> outNozzles, Map<String, double[]> nozzlePositions) {
     if (position == null) {
       return;
     }
-    // Inlet nozzle at left edge of equipment shape (center height)
-    nozzlePositions.put(inNozzle, new double[] {position.x - 18.0, position.y});
-
-    // Phase-aware nozzle placement per P&ID convention (ISO 10628):
-    // Gas exits TOP of equipment (highest Y in Y-up coords)
-    // Oil/liquid exits BOTTOM of equipment
-    // Water exits below oil (heaviest phase at very bottom)
-    if (outNozzles.size() == 1) {
-      // Single outlet — same height as center (TwoPortEquipment)
-      nozzlePositions.put(outNozzles.get(0), new double[] {position.x + 18.0, position.y});
-    } else if (outNozzles.size() == 2) {
-      // 2-phase separator: gas at top, liquid at bottom
-      nozzlePositions.put(outNozzles.get(0), new double[] {position.x + 18.0, position.y + 8.0}); // gas
-      // (top)
-      nozzlePositions.put(outNozzles.get(1), new double[] {position.x + 18.0, position.y - 8.0}); // liquid
-      // (bottom)
-    } else if (outNozzles.size() > 3) {
-      // Multi-branch splitter: evenly spaced outlets from top to bottom
-      for (int i = 0; i < outNozzles.size(); i++) {
-        nozzlePositions.put(outNozzles.get(i),
-            new double[] {position.x + 18.0, position.y + 8.0 - 16.0 * i / (outNozzles.size() - 1)});
-      }
-    } else if (outNozzles.size() == 3) {
-      // 3-phase separator: gas top, oil middle, water bottom
-      nozzlePositions.put(outNozzles.get(0), new double[] {position.x + 18.0, position.y + 8.0}); // gas
-      // (top)
-      nozzlePositions.put(outNozzles.get(1), new double[] {position.x + 18.0, position.y - 4.0}); // oil
-      // (middle-low)
-      nozzlePositions.put(outNozzles.get(2), new double[] {position.x + 18.0, position.y - 12.0}); // water
-      // (bottom)
+    double[] inlet = DexpiShapeCatalog.port(shape, true, 0, 1);
+    nozzlePositions.put(inNozzle,
+        new double[] {position.x + inlet[0] * position.scaleX, position.y + inlet[1] * position.scaleY});
+    for (int index = 0; index < outNozzles.size(); index++) {
+      double[] outlet = DexpiShapeCatalog.port(shape, false, index, outNozzles.size());
+      nozzlePositions.put(outNozzles.get(index),
+          new double[] {position.x + outlet[0] * position.scaleX, position.y + outlet[1] * position.scaleY});
     }
   }
 

@@ -39,6 +39,72 @@ public final class ProfessionalPidSymbolLibrary {
     PNEUMATIC_OPERATED_VALVE, PIPE_TEE, SHUTDOWN_VALVE, UNMAPPED
   }
 
+  /** One stroke of a symbol, centred on the symbol with y upwards. */
+  public static final class Stroke {
+    private final double[][] points;
+    private final boolean filled;
+
+    /**
+     * Creates a stroke.
+     *
+     * @param points vertices as {@code {x, y}}
+     * @param filled whether the enclosed area is solid
+     */
+    private Stroke(double[][] points, boolean filled) {
+      this.points = points;
+      this.filled = filled;
+    }
+
+    /**
+     * Returns the vertices.
+     *
+     * @return copy of the vertices as {@code {x, y}}
+     */
+    public double[][] points() {
+      double[][] copy = new double[points.length][];
+      for (int index = 0; index < points.length; index++) {
+        copy[index] = points[index].clone();
+      }
+      return copy;
+    }
+
+    /**
+     * Tells whether the stroke is solid.
+     *
+     * @return true for a filled outline
+     */
+    public boolean filled() {
+      return filled;
+    }
+  }
+
+  /**
+   * Returns the line work of one symbol, so that other writers draw the same artwork as the professional drawings.
+   *
+   * @param family symbol family with authored artwork
+   * @param width symbol width
+   * @param height symbol body height
+   * @return strokes centred on the symbol with y upwards; background boxes are omitted
+   */
+  public static List<Stroke> outline(Family family, double width, double height) {
+    Page page = new Page("symbol", width, height);
+    draw(page, family, 0.0, 0.0, width, height, "symbol");
+    List<Stroke> strokes = new ArrayList<Stroke>();
+    for (Command command : page.commands) {
+      if (command.points.isEmpty()) {
+        continue;
+      }
+      boolean polygon = "polygon".equals(command.type);
+      double[][] points = new double[command.points.size() + (polygon ? 1 : 0)][];
+      for (int index = 0; index < points.length; index++) {
+        Point point = command.points.get(index % command.points.size());
+        points[index] = new double[] {point.x, 0.0 - point.y};
+      }
+      strokes.add(new Stroke(points, polygon && !"#ffffff".equals(command.fill)));
+    }
+    return strokes;
+  }
+
   /** Prevents utility construction. */
   private ProfessionalPidSymbolLibrary() {
   }
