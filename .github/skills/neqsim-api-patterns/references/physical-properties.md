@@ -77,6 +77,10 @@ correction of the default is limited, so ask for measured high-pressure viscosit
 This works with logging disabled and uses the current phase label. An empty
 message does not establish accuracy.
 
+Pure hydrogen uses the Muzny reference viscosity by default; do not select a model
+for it. Never select `friction theory` viscosity for gas with hydrogen or helium: it is
+156% too high for hydrogen at 25 °C and 700 bara. Hydrogen mixtures have no reference
+correlation in NeqSim, so check them against data.
 Read `getViscosityModelWarning()` in the same way: `setViscosityModel` keeps the current
 model when the name is unknown. For pure CO2 use `CO2Model`; it takes a reference density
 with every EOS. Do not use `friction theory` viscosity with GERG, EOS-CG or another
