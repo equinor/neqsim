@@ -636,7 +636,9 @@ class FlowsheetStudyTest {
       assertTrue(reply.getAsJsonArray("warnings").toString().contains("Watson factor"));
     }
 
-    /** Pure hydrocarbons at both ends of the range must be possible: naphthalene, benzene, n-hexane and n-octacosane. */
+    /**
+     * Pure hydrocarbons at both ends of the range must be possible: naphthalene, benzene, n-hexane and n-octacosane.
+     */
     @Test
     void watsonFactorOfPureHydrocarbons() {
       assertEquals(9.3, CharacterizationRequest.watsonFactor(128.17, 1.0275), 0.05);
@@ -675,7 +677,8 @@ class FlowsheetStudyTest {
     void plusFractionThatCanNotBeSplitIsRefused() {
       assertTrue(refusal(oil("{plus:{gMol:120}}")).contains("too low for C10+"));
       assertTrue(refusal(oil("{plus:{gMol:700,densityGcm3:0.95}}")).contains("605"));
-      assertTrue(refusal(oil("{plus:{name:'C50+',gMol:600,densityGcm3:0.95},groups:35}")).contains("30 carbon numbers"));
+      assertTrue(
+          refusal(oil("{plus:{name:'C50+',gMol:600,densityGcm3:0.95},groups:35}")).contains("30 carbon numbers"));
       // The group boundaries follow equal mass, so a flat distribution can run out of carbon numbers.
       assertTrue(refusal(oil("{plus:{gMol:600,densityGcm3:0.95},groups:40}")).contains("gave 38 groups"));
     }
