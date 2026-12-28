@@ -603,6 +603,73 @@ class FlowsheetStudyTest {
     assertFalse(check("max:2").has("warning"));
   }
 
+  /** Colab 949: a whole-stream gas-containing pressure must not certify a liquid product. */
+  @Test
+  void wholeStreamVapourPressureIsScreeningOnly() {
+    String live = "{model:{fluid:{model:'CPA',temperature:293.15,pressure:50,mixingRule:10,"
+        + "components:{nitrogen:0.006,CO2:0.015,methane:0.330,ethane:0.055,propane:0.040,'i-butane':0.010,"
+        + "'n-butane':0.022,'i-pentane':0.011,'n-pentane':0.014,'n-hexane':0.020,'n-heptane':0.025,"
+        + "'n-octane':0.030,'n-decane':0.040,nC12:0.050}},process:[{type:'Stream',name:'feed',"
+        + "properties:{flowRate:[100000,'kg/hr']}}]},";
+    for (double max : new double[] {0.7, 1000}) {
+      JsonObject result = JsonParser
+          .parseString(FlowsheetStudy.run(live + "constraints:[{path:'feed',method:'VPCR4_37_8Bara',max:" + max
+              + "},{path:'feed',method:'TVP37_8Bara',readOnly:true},{path:'feed',method:'CO2_molPct',max:100}]}"))
+          .getAsJsonObject();
+      assertEquals("success", result.get("status").getAsString(), result.toString());
+      assertEquals("not fully checked", result.get("specificationResult").getAsString(), result.toString());
+      assertFalse(result.has("onSpec") || result.has("best"), result.toString());
+      assertEquals("warning", result.getAsJsonObject("qualityGate").get("verdict").getAsString());
+      JsonObject rvp = row(result, "VPCR4_37_8Bara");
+      assertEquals("screening only", rvp.get("result").getAsString());
+      assertEquals(2, rvp.get("sourcePhaseCount").getAsInt());
+      assertTrue(rvp.get("sourceHasGas").getAsBoolean());
+      assertTrue(rvp.get("sampleBasisWarning").getAsString().contains("separated liquid"));
+      assertTrue(rvp.get("value").getAsDouble() > 10);
+      assertFalse(rvp.has("margin"));
+      JsonObject tvp = row(result, "TVP37_8Bara");
+      assertEquals("screening only", tvp.get("result").getAsString());
+      assertTrue(tvp.get("value").getAsDouble() > rvp.get("value").getAsDouble());
+      assertEquals("pass", row(result, "CO2_molPct").get("result").getAsString());
+      assertTrue(result.getAsJsonArray("warnings").size() >= 2);
+    }
+    JsonObject otherBroken = JsonParser.parseString(FlowsheetStudy.run(live
+        + "constraints:[{path:'feed',method:'VPCR4_37_8Bara',max:1000}," + "{path:'feed',method:'CO2_molPct',max:0}]}"))
+        .getAsJsonObject();
+    assertEquals("off specification", otherBroken.get("specificationResult").getAsString());
+    assertFalse(otherBroken.get("onSpec").getAsBoolean());
+    JsonObject readOnly = JsonParser
+        .parseString(FlowsheetStudy.run(live + "constraints:[{path:'feed',method:'VPCR4_37_8Bara',readOnly:true}]}"))
+        .getAsJsonObject();
+    assertEquals("success", readOnly.get("status").getAsString());
+    assertFalse(readOnly.has("onSpec"));
+    assertEquals("warning", readOnly.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    JsonObject envelope = JsonParser
+        .parseString(new neqsim.mcp.server.NeqSimTools()
+            .checkProductSpecs(live + "constraints:[{path:'feed',method:'VPCR4_37_8Bara',max:1000}]}"))
+        .getAsJsonObject();
+    assertEquals("success", envelope.get("status").getAsString(), envelope.toString());
+    assertEquals("warning", envelope.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    JsonObject data = envelope.getAsJsonObject("data");
+    assertEquals("not fully checked", data.get("specificationResult").getAsString(), envelope.toString());
+    assertFalse(data.has("onSpec"));
+    assertEquals("screening only", row(data, "VPCR4_37_8Bara").get("result").getAsString());
+  }
+
+  /** The separated liquid path still checks its limit and records a real source phase basis. */
+  @Test
+  void separatedLiquidVapourPressureStillChecked() {
+    JsonObject result = check("max:2");
+    assertEquals("success", result.get("status").getAsString());
+    assertTrue(result.get("onSpec").getAsBoolean());
+    JsonObject tvp = row(result, "TVP37_8Bara");
+    assertEquals("pass", tvp.get("result").getAsString());
+    assertEquals(1, tvp.get("sourcePhaseCount").getAsInt());
+    assertFalse(tvp.get("sourceHasGas").getAsBoolean());
+    assertFalse(tvp.has("sampleBasisWarning"));
+    assertEquals(1.09, tvp.get("value").getAsDouble(), 0.001);
+  }
+
   /** The published schema names the same fields as the check. */
   @Test
   void schemaListsAllowedFields() {
