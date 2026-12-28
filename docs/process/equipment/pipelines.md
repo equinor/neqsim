@@ -370,6 +370,13 @@ String calcJson = calc.toJson();
 
 ### Beggs-Brill Correlation
 
+Use a finite positive pipe length and a positive number of calculation increments.
+When the length is inferred from elevation and inclination, those inputs must imply a
+finite positive length. A downhill line uses a positive length and negative elevation
+change. Its outlet can exceed its inlet when static head recovery exceeds friction.
+Diameter is a positive bore in metres unless an explicit unit is supplied. Check the
+diameter units separately before interpreting a very small calculated pressure drop.
+
 ```java
 PipeBeggsAndBrills pipe = new PipeBeggsAndBrills("Pipe", stream);
 pipe.setLength(1000.0, "m");
