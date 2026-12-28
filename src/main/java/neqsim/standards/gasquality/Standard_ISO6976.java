@@ -407,7 +407,7 @@ public class Standard_ISO6976 extends neqsim.standards.Standard
     if (unit == null || unit.trim().isEmpty()) {
       return 1.0;
     }
-    String requested = unit.trim().replace("³", "3");
+    String requested = unit.trim().replace("³", "3").replace("m^3", "m3");
     switch (parameter) {
     case "CompressionFactor":
     case "RelativeDensity":
