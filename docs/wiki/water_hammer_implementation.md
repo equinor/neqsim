@@ -9,7 +9,9 @@ The single-line acoustic kernel integrates the two acoustic characteristics over
 cells, using their shared linear Riemann traces as fluxes. An outer `runTransient(dt, id)` call is split into equal internal intervals no
 larger than `courantNumber * dx / a`; the entire requested duration is advanced. Courant number
 must be finite and in `(0, 1]`. First-order characteristic transport introduces numerical diffusion and requires
-mesh/time refinement; they no longer make waves propagate one full grid cell per call.
+mesh/time refinement; they no longer make waves propagate one full grid cell per call. Refine with more nodes
+and keep the step at `getMaxStableTimeStep()`: a smaller time step alone smears the wave front more, see
+[Courant condition](#courant-condition).
 
 Geometry, grid, roughness, material modulus and wave-speed overrides are static configuration.
 Changing any of these after initialization requires an explicit `run()` before advancing again;
@@ -536,12 +538,29 @@ $$\Delta t \leq \frac{\Delta x}{c}$$
 Where Δx = length / (numberOfNodes - 1).
 
 ```java
-// Get maximum stable time step
-double maxDt = pipe.getMaxStableTimeStep();
-
-// Use smaller time step for safety
-double dt = maxDt * 0.5;
+// Use the largest stable time step
+double dt = pipe.getMaxStableTimeStep();
 ```
+
+A smaller time step is not safer. The method is first order: at the largest stable step a wave moves one cell per
+step and the front stays sharp, and with shorter steps the front is smeared over several cells. The highest
+pressure can still be right, but the pressure difference between two bends, and the force on the supports, is too
+low. For better resolution, use more nodes and keep the largest stable step. A longer step than the largest stable
+one is split into equal parts, so use a whole multiple.
+
+Water at 20 °C and 2 m/s, 1,000 m × 0.3 m, 201 nodes, force on a leg of 50 m between two bends:
+
+| Courant number (time step / largest stable step) | Highest pressure | Force, valve closes in 0.02 s | Force, valve closes in 0.2 s |
+|---|---|---|---|
+| 1.0 | 45.4 bara | 181 kN | 50 kN |
+| 0.8 | 45.4 bara | 131 kN | 45 kN |
+| 0.5 | 45.4 bara | 95 kN | 42 kN |
+| 0.1 | 45.4 bara | 74 kN | 39 kN |
+
+`getAverageCourantNumber()` gives the Courant number of the steps taken since `run()`. When it is below 0.85 after
+ten steps, `isWaveFrontSmeared()` is true and one warning is logged. `WaterHammerStudy` and MCP `runWaterHammer` report
+it as `validation.averageCourantNumber` and add a warning. They use a Courant number of 0.9 unless `courantNumber` is
+given; set it to 1.0 for the sharpest front.
 
 ### Wave Round-Trip Time
 
@@ -597,6 +616,52 @@ List<Double> timeHistory = pipe.getTimeHistory();
 double currentTime = pipe.getCurrentTime();
 ```
 
+### Force on Pipe Supports
+
+`TransientForceCalculator` gives the force along a straight leg between two bends, from the pressures (Pa) and
+velocities at its ends:
+
+$$F(t) = \left[(p_2-p_1)A + \rho A (v_2^2-v_1^2)\right]_t - \left[(p_2-p_1)A + \rho A (v_2^2-v_1^2)\right]_{t=0}$$
+
+Index 1 is the upstream bend and 2 the downstream bend. A positive force pulls the pipe in the flow direction. The
+value at the start is taken out because wall friction and fluid weight balance it in steady flow. The inertia of the
+fluid is the same force seen from the other side, so it is not added. The bend angle does not change the force along
+the leg; `bendForce(pressure, velocity)` gives the force on one bend.
+
+```java
+// After pipe.run(): straight leg from 500 m to 550 m from the inlet
+TransientForceCalculator leg = TransientForceCalculator.fromWaterHammerPipe(pipe, 500.0, 550.0);
+int inlet = leg.getInletNode();
+int outlet = leg.getOutletNode();
+double dt = pipe.getMaxStableTimeStep();
+int steps = (int) Math.ceil(1.0 / dt);
+double closingTime = 0.2;
+double[] time = new double[steps + 1];
+double[] p1 = new double[steps + 1];
+double[] p2 = new double[steps + 1];
+double[] v1 = new double[steps + 1];
+double[] v2 = new double[steps + 1];
+for (int i = 0; i <= steps; i++) {
+    if (i > 0) {
+        time[i] = i * dt;
+        pipe.setValveOpening(Math.max(0.0, 1.0 - time[i] / closingTime));
+        pipe.runTransient(dt, UUID.randomUUID());
+    }
+    p1[i] = pipe.getPressureProfile()[inlet];
+    p2[i] = pipe.getPressureProfile()[outlet];
+    v1[i] = pipe.getVelocityProfile()[inlet];
+    v2[i] = pipe.getVelocityProfile()[outlet];
+}
+leg.computeForceHistory(time, p1, p2, v1, v2);
+double peakForce = leg.getPeakUnbalancedForce("kN");
+```
+
+For an instantaneous closure the force on any leg longer than the wave front is $\rho c \Delta v A$. The history must
+start in steady flow. Friction is held at its steady value, so the error is up to the steady friction loss over the
+leg times the flow area. For a support with a known natural period, set `setSupportNaturalPeriod` and `setRiseTime`,
+and read `getDesignForce("kN")`. This is a screening value and not a pipe stress analysis. NeqSim 3.32.0 and older add
+the inertia to the pressure difference, and give about twice this force for a bend angle of 0°.
+
 ## Example: Emergency Shutdown
 
 ```java
@@ -625,7 +690,7 @@ double velocity = pipeline.getVelocityProfile()[0];
 
 // Simulate ESD - valve closes in 5 seconds
 UUID id = UUID.randomUUID();
-double dt = 0.01;  // 10 ms time step
+double dt = pipeline.getMaxStableTimeStep();
 double closureTime = 5.0;
 
 for (double t = 0; t < 30; t += dt) {
@@ -742,6 +807,8 @@ WaterHammerPipe(String name, StreamInterface inStream)
 | `runTransient(double dt, UUID id)` | Run one time step |
 | `getMaxStableTimeStep()` | Get Courant-limited time step |
 | `getCourantNumber()` | Current Courant number |
+| `getAverageCourantNumber()` | Average Courant number of the steps taken since `run()` |
+| `isWaveFrontSmeared()` | True when the steps are so short that forces come out too low |
 | `setCourantNumber(double cn)` | Set Courant number (default: 1.0) |
 | `reset()` | Reset to initial state |
 | `resetEnvelopes()` | Reset min/max tracking |
