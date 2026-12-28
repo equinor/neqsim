@@ -679,6 +679,40 @@ public class ThrottlingValveTest {
     assertEquals(55.0, stream2.getTemperature("C"), 1e-2);
   }
 
+  @ParameterizedTest
+  @CsvSource({"33.4", "42.0"})
+  void transientValveKeepsZeroFlowBoundaryWithoutFlashing(double blockedInletPressure) {
+    double temperature = 336.55;
+    SystemInterface fluid = new SystemSrkEos(temperature, blockedInletPressure);
+    fluid.addComponent("methane", 0.94);
+    fluid.addComponent("ethane", 0.05);
+    fluid.addComponent("water", 0.01);
+    fluid.setMixingRule("classic");
+    fluid.setMultiPhaseCheck(true);
+    Stream inlet = new Stream("Separator gas outlet", fluid);
+    inlet.setFlowRate(150.0, "kg/hr");
+    inlet.run();
+
+    ThrottlingValve valve = new ThrottlingValve("Gas valve", inlet);
+    valve.setOutletPressure(42.0, "bara");
+    valve.getOutletStream().setPressure(42.0, "bara");
+    valve.setCv(20.0);
+    valve.setCalculateSteadyState(false);
+    UUID blockedStep = UUID.randomUUID();
+    valve.runTransient(0.1, blockedStep);
+
+    assertEquals(0.0, inlet.getFlowRate("kg/hr"), 1.0e-12);
+    assertEquals(0.0, valve.getOutletStream().getFlowRate("kg/hr"), 1.0e-12);
+    assertEquals(42.0, valve.getOutletStream().getPressure("bara"), 1.0e-8);
+    assertEquals(inlet.getTemperature(), valve.getOutletStream().getTemperature(), 1.0e-8);
+    assertEquals(blockedStep, valve.getCalculationIdentifier());
+
+    inlet.setPressure(50.0, "bara");
+    valve.runTransient(0.1, UUID.randomUUID());
+    assertTrue(valve.getOutletStream().getFlowRate("kg/hr") > 0.0);
+    assertEquals(42.0, valve.getOutletStream().getPressure("bara"), 1.0e-8);
+  }
+
   @Test
   void testValveClosureDoesNotProduceNaNInTransientFlow() {
     neqsim.thermo.system.SystemInterface fluid = new neqsim.thermo.system.SystemSrkEos(273.15 + 40.0, 18.0);
