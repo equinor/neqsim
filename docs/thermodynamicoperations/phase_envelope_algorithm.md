@@ -325,11 +325,13 @@ belongs to the far side of the critical point.
 
 ### 6.2 Critical point and branch closure
 
-The critical point is the value of every variable at $\ln K_{\mathrm{ref}} = 0$ on the Lagrange polynomial through
-the first point beyond the critical point and up to three points before it (only a monotone run of
-$\ln K_{\mathrm{ref}}$ is used). For 20 hydrocarbon, CO2 and nitrogen mixtures with SRK and PR the result agrees
-within 0.003 K and 0.003 bar with an independent solution of the Heidemann-Khalil criteria (singular Gibbs-energy
-Hessian and zero cubic form).
+The initial estimate is the value at $\ln K_{\mathrm{ref}} = 0$ on the Lagrange polynomial through the
+first point beyond the critical point and up to three points before it. The tracer uses a monotone run of
+$\ln K_{\mathrm{ref}}$. After a successful jump, the mean phase molar volume seeds a local fixed-volume
+Heidemann–Khalil refinement. The refinement accepts a stable root within one continuation step of the
+estimate and inside the pressure ceiling. The estimate is retained when the local bracket or derivative
+checks fail, or when the fluid model does not support specified-volume evaluation.
+`PTPhaseEnvelopeMichelsen.isCriticalPointRefined(index)` reports whether a recorded point passed the refinement.
 
 The critical point is stored as the last point of the branch that ends in it and as the first point of the branch
 that starts in it, so the dew and bubble curves share it and there is no gap between them. Its incipient-phase

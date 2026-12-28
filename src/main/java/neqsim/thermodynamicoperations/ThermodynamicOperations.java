@@ -261,6 +261,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * @param flashFactory constructs the selected operation after low-flow normalization
    */
   private void runTPflash(Supplier<TPflash> flashFactory) {
+    warnFluidOnlyBelowTriplePoint(system.doSolidPhaseCheck());
     double flowRate = system.getTotalNumberOfMoles();
     boolean normalizeFlow = flowRate < 1e-5 && !neqsim.thermo.system.ReactiveMegFlash.appliesTo(system)
         && !neqsim.thermo.system.ReactiveElectrolyteCPAMMFlash.appliesTo(system);
@@ -337,8 +338,32 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * @param checkForSolids Set true to do solid phase check and calculations
    */
   public void TPflash(boolean checkForSolids) {
+    warnFluidOnlyBelowTriplePoint(checkForSolids);
     operation = new neqsim.thermodynamicoperations.flashops.TPflash(system, checkForSolids);
     getOperation().run();
+  }
+
+  /**
+   * Warns when the requested fluid-only equilibrium omits a possible pure solid at or above its triple pressure.
+   *
+   * @param checkForSolids whether the caller requested solid equilibrium
+   */
+  private void warnFluidOnlyBelowTriplePoint(boolean checkForSolids) {
+    if (checkForSolids || system.getNumberOfComponents() != 1 || !logger.isWarnEnabled()) {
+      return;
+    }
+    ComponentInterface component = system.getPhase(0).getComponent(0);
+    double triplePressure = component.getTriplePointPressure();
+    double tripleTemperature = component.getTriplePointTemperature();
+    if (triplePressure > 0.0 && Double.isFinite(triplePressure) && tripleTemperature > 0.0
+        && Double.isFinite(tripleTemperature) && system.getPressure() >= triplePressure
+        && system.getTemperature() < tripleTemperature) {
+      logger.warn(
+          "Fluid-only TP flash for {} at {} K and {} bara is below the stored triple-point temperature "
+              + "({} K at {} bara). Solid equilibrium was not checked. Use TPSolidflash() to evaluate solid formation.",
+          component.getComponentName(), system.getTemperature(), system.getPressure(), tripleTemperature,
+          triplePressure);
+    }
   }
 
   /**

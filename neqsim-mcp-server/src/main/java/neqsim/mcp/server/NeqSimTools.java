@@ -116,6 +116,8 @@ public class NeqSimTools {
    * @param enthalpy PH target as a number in J/mol or a value and unit object
    * @param entropy PS target as a number in J/molK or a value and unit object
    * @param volume TV target as a number in m3/mol or a value and unit object
+   * @param viscosityModel optional phase viscosity model
+   * @param conductivityModel optional phase thermal conductivity model
    * @return JSON string with phase equilibrium results
    */
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
@@ -144,7 +146,9 @@ public class NeqSimTools {
           + "hydrateTP (hydrate equilibrium T at given P)") String flashType,
       @ToolArg(required = false, description = "PH: number in J/mol or {value, unit} (J/mol, J/kg, kJ/kg, J)") String enthalpy,
       @ToolArg(required = false, description = "PS: number in J/molK or {value, unit} (J/molK, J/kgK, kJ/kgK, J/K)") String entropy,
-      @ToolArg(required = false, description = "TV: real volume (mass / density) as number in m3/mol or {value, unit} (m3/mol, m3, L, cm3)") String volume) {
+      @ToolArg(required = false, description = "TV: real volume (mass / density) as number in m3/mol or {value, unit} (m3/mol, m3, L, cm3)") String volume,
+      @ToolArg(required = false, description = "Case-sensitive viscosity model: PFCT, PFCT-Heavy-Oil, LBC, friction theory, Muzny, Muzny_mod or CO2Model. Omit to retain the phase default.") String viscosityModel,
+      @ToolArg(required = false, description = "Case-sensitive conductivity model: PFCT, Chung, Chung-dense, friction theory, CO2Model, WaterModel or H2Model. Omit to retain the phase default.") String conductivityModel) {
     String policyBlocked = enforceToolAccess("runFlash");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -175,12 +179,40 @@ public class NeqSimTools {
         json.add("volume", flashTarget("volume", volume, "m3/mol", "m3", "L", "cm3"));
       }
 
+      if (viscosityModel != null) {
+        json.addProperty("viscosityModel", viscosityModel);
+      }
+      if (conductivityModel != null) {
+        json.addProperty("conductivityModel", conductivityModel);
+      }
+
       return standardizeResponse("runFlash", withAutoValidation(FlashRunner.run(json.toString()), "flash"), "general");
     } catch (Exception e) {
       return errorJson("Flash calculation failed: " + e.getMessage());
     } finally {
       McpRequestContext.clear();
     }
+  }
+
+  /**
+   * Runs a flash with default transport methods.
+   *
+   * @param components fluid composition as JSON
+   * @param temperature temperature value
+   * @param temperatureUnit temperature unit
+   * @param pressure pressure value
+   * @param pressureUnit pressure unit
+   * @param eos equation of state
+   * @param flashType flash type
+   * @param enthalpy optional PH target
+   * @param entropy optional PS target
+   * @param volume optional TV target
+   * @return JSON string with phase equilibrium results
+   */
+  public String runFlash(String components, double temperature, String temperatureUnit, double pressure,
+      String pressureUnit, String eos, String flashType, String enthalpy, String entropy, String volume) {
+    return runFlash(components, temperature, temperatureUnit, pressure, pressureUnit, eos, flashType, enthalpy, entropy,
+        volume, null, null);
   }
 
   /**
@@ -217,7 +249,7 @@ public class NeqSimTools {
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Characterize one PR or SRK laboratory bottle with Pedersen TBP/plus cuts, an optional bounded two-target GOR and bubble-pressure fit, same-bottle holdout residuals, and E300 export. Screening only: the public Volve fixture and deck replay do not establish general fluid accuracy, measurement uncertainty, extrapolation validity, facility applicability, or accountable engineering approval.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "characterizeFluid", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String characterizeFluid(
-      @ToolArg(description = "Recombined mol%, TBP and plus cuts in g/mol and g/cm3, temperatureC, groups, eos, optional lab and fit") String reportJson) {
+      @ToolArg(description = "Recombined mol%, TBP and plus cuts in g/mol and g/cm3, temperatureC, groups (1 to 40, 8 to 12 is a good choice), eos, optional lab and fit. Unknown fields and densities that no hydrocarbon cut of that molar mass has are refused") String reportJson) {
     String blocked = enforceToolAccess("characterizeFluid");
     if (blocked != null) {
       return blocked;
@@ -241,7 +273,7 @@ public class NeqSimTools {
    * @return screened points and feasibility
    */
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
-  @Tool(description = "Evaluate a canonical single-area process model with constraints [{path: unit name, outletIndex, method, min and/or max as numbers, optional unit such as kPa}]. Limits are in the given unit, otherwise in the unit of the method. Use readOnly: true instead of a limit to only read a value. Unknown fields are refused. Methods TVP37_8Bara, VPCR4_37_8Bara, CCT_C, CCB_bara, CO2_molPct, ISO6976_WI_MJ_m3_0_15, HCdew_C and waterDew_C. Dew points require pressureBara. Published limits can be selected with specification: {set: easeeGasH or northDakotaCrude, path: unit name}. The reply has onSpec and specificationTable with pass or fail for each limit. status is error only when the product could not be calculated. Bounded screening only: this does not validate model or property accuracy, contractual specifications, safe operating limits, plant authority, or accountable engineering approval.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "checkProductSpecs", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true))
+  @Tool(description = "Evaluate a canonical single-area process model with constraints [{path: unit name, outletIndex, method, min and/or max as numbers, optional unit such as kPa}]. Limits are in the given unit, otherwise in the unit of the method. Use readOnly: true instead of a limit to only read a value. Unknown fields are refused. Methods TVP37_8Bara, VPCR4_37_8Bara, CCT_C, CCB_bara, CO2_molPct, ISO6976_WI_MJ_m3_0_15, HCdew_C and waterDew_C. Dew points require pressureBara. Published limits can be selected with specification: {set: easeeGasH or northDakotaCrude, path: unit name}. The reply has onSpec and specificationTable with pass, fail or not calculated for each limit. onSpec is left out when no limit is broken but one could not be calculated. status is error only when the process or every limit could not be calculated. Bounded screening only: this does not validate model or property accuracy, contractual specifications, safe operating limits, plant authority, or accountable engineering approval.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "checkProductSpecs", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true))
   public String checkProductSpecs(
       @ToolArg(description = "JSON object containing model and study parameters") String studyJson) {
     String blocked = enforceToolAccess("checkProductSpecs");
@@ -757,6 +789,8 @@ public class NeqSimTools {
    * @param fixedUnit the fixed condition unit
    * @param points number of data points
    * @param eos equation of state
+   * @param viscosityModel optional phase viscosity model
+   * @param conductivityModel optional phase thermal conductivity model
    * @return JSON property table
    */
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
@@ -779,7 +813,9 @@ public class NeqSimTools {
       @ToolArg(description = "Unit for fixed condition: bara/barg/Pa/kPa/MPa/psi "
           + "(if fixed pressure) or C/K/F (if fixed temperature)") String fixedUnit,
       @ToolArg(description = "Number of data points (2-200, default 20)") int points,
-      @ToolArg(description = "Equation of state: SRK, PR, CPA, GERG2008, " + "PCSAFT, UMRPRU") String eos) {
+      @ToolArg(description = "Equation of state: SRK, PR, CPA, GERG2008, " + "PCSAFT, UMRPRU") String eos,
+      @ToolArg(required = false, description = "Case-sensitive viscosity model: PFCT, PFCT-Heavy-Oil, LBC, friction theory, Muzny, Muzny_mod or CO2Model. Omit to retain the phase default.") String viscosityModel,
+      @ToolArg(required = false, description = "Case-sensitive conductivity model: PFCT, Chung, Chung-dense, friction theory, CO2Model, WaterModel or H2Model. Omit to retain the phase default.") String conductivityModel) {
     String policyBlocked = enforceToolAccess("getPropertyTable");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -814,12 +850,40 @@ public class NeqSimTools {
         json.add("fixedTemperature", fixedT);
       }
 
+      if (viscosityModel != null) {
+        json.addProperty("viscosityModel", viscosityModel);
+      }
+      if (conductivityModel != null) {
+        json.addProperty("conductivityModel", conductivityModel);
+      }
+
       return standardizeResponse("getPropertyTable", PropertyTableRunner.run(json.toString()), "general");
     } catch (Exception e) {
       return errorJson("Property table calculation failed: " + e.getMessage());
     } finally {
       McpRequestContext.clear();
     }
+  }
+
+  /**
+   * Gets a property table with default transport methods.
+   *
+   * @param components fluid composition as JSON
+   * @param sweep sweep variable
+   * @param sweepFrom start value
+   * @param sweepFromUnit start unit
+   * @param sweepTo end value
+   * @param sweepToUnit end unit
+   * @param fixedValue fixed condition value
+   * @param fixedUnit fixed condition unit
+   * @param points number of points
+   * @param eos equation of state
+   * @return JSON property table
+   */
+  public String getPropertyTable(String components, String sweep, double sweepFrom, String sweepFromUnit,
+      double sweepTo, String sweepToUnit, double fixedValue, String fixedUnit, int points, String eos) {
+    return getPropertyTable(components, sweep, sweepFrom, sweepFromUnit, sweepTo, sweepToUnit, fixedValue, fixedUnit,
+        points, eos, null, null);
   }
 
   /**
@@ -1074,6 +1138,8 @@ public class NeqSimTools {
       + "or ordered profilePoints with km, pressure_bara and temperature_C. Include water and any "
       + "inhibitor in components on the same mole basis. Do not use analysisConfig for this map. "
       + "Verify the returned feed, model and mixingRule before comparing margins. "
+      + "For waxAppearance, temperatureRange is an object with startC, endC and optional stepC. "
+      + "A range without a bracket can return partial results with waxOnsetStatus and boundary wax fractions. "
       + "CO2Corrosion needs flowVelocity_m_s, erosion needs mixtureVelocity_m_s, and asphalteneStability needs SARA "
       + "or the oil with temperature_C and pressure_bara of the reservoir; "
       + "deBoerBasis shows the numbers used. Assumed input is listed in warnings.") String flowAssuranceJson) {

@@ -10,7 +10,7 @@ EOS, heavy-end, persistence or engineering-handover model.
 
 | Surface | Qualified behavior |
 | --- | --- |
-| Admission and split | Accepts one finite PR or SRK laboratory-bottle definition, 1–40 Pedersen groups, non-negative named light components, positive TBP/plus cuts and a total of 100 mol% within 0.05. Invalid totals, bounds, cuts, EOS choices and calibration requests fail closed. |
+| Admission and split | Accepts one finite PR or SRK laboratory-bottle definition, 1–40 Pedersen groups, non-negative named light components, positive TBP/plus cuts and a total of 100 mol% within 0.05. The plus fraction gets exactly the requested number of groups. Unknown fields, and cut densities with a Watson factor outside 8.5 to 14.5, are refused. A factor outside 11 to 13 gives a warning. Invalid totals, bounds, cuts, EOS choices and calibration requests fail closed. |
 | Bounded fit | Optionally fits only effective plus-fraction molar mass and methane-to-lumped-plus interaction coefficient to bubble pressure and stock-tank GOR. Both parameters remain inside caller-supplied bounds and convergence requires absolute residuals below 0.01 bara and 0.01 standard m³/m³. |
 | Public numerical case | Replays public Volve PROLAB 93.104 bottle TS-29-06 at 106 °C. The fit targets are 273.8 bara bubble pressure and 159.1 standard m³/m³ GOR. Same-bottle Bo, bubble density, stock-oil density and gas gravity remain holdouts, not fit targets. |
 | Traceable outputs | Returns the complete input, before/after values and percentage residuals, effective fit parameters, characterized component properties, phase-composition residuals, warnings, stock conditions and an in-memory E300 deck. |
@@ -30,7 +30,8 @@ claims or source-measurement uncertainty bounds.
 - `neqsim-mcp-server/src/test/java/neqsim/mcp/runners/FlowsheetStudyTest.java`
   checks deterministic public-case execution, fitted targets, independent
   same-bottle holdouts, phase-composition residuals, invalid-total rejection and
-  E300 reimport/reflash.
+  E300 reimport/reflash. On an invented oil it checks group counts, unknown and
+  missing fields, cut densities and the messages of refused inputs.
 - `neqsim-mcp-server/examples/volve-single-flash.json` records the source,
   complete input, explicit assumed C6–C9 densities, fit bounds and measured
   versus assumed heavy-end information.

@@ -641,6 +641,11 @@ public class BlowdownValveESDSystemTest {
 
       // Run equipment
       highPressureFeed.run();
+      // A forward stream does not propagate the downstream valve restriction back to the vessel.
+      // Prescribe a linear outlet characteristic and restore rated withdrawal on the blowdown path.
+      double outletFraction = esdActivated ? hpBdValve.getPercentValveOpening() / 100.0
+          : hpOutletValve.getPercentValveOpening() / 50.0;
+      hpSeparator.getGasOutStream().setFlowRate(15000.0 * outletFraction, "kg/hr");
       hpSeparator.runTransient(timeStep, java.util.UUID.randomUUID());
       hpSepGasOut.run();
 

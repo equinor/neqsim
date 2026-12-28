@@ -15,6 +15,16 @@ public enum ChemicalReactionDataSource {
   /** General NeqSim reaction data used by electrolyte EOS systems. */
   STANDARD("standard", "reactiondata", false),
 
+  /**
+   * Mole-fraction reaction data used by electrolyte CPA-MM.
+   *
+   * <p>
+   * The active rows of {@link #STANDARD}, except that both carbonate dissociation constants are on the mole-fraction
+   * scale that the model evaluates. The STANDARD rows for these two reactions are on other scales.
+   * </p>
+   */
+  CPA_MM("electrolyte-cpa-mm", "reactiondatacpamm", false),
+
   /** Molality-standard-state reaction data used by the Pitzer electrolyte GE model. */
   PITZER("pitzer", "reactiondatapitzer", true),
 

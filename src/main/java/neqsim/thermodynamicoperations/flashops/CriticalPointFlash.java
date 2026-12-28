@@ -178,6 +178,48 @@ public class CriticalPointFlash extends Flash {
   }
 
   /**
+   * Refines a traced critical point using a local spinodal bracket around the volume estimate.
+   *
+   * @param temperature initial temperature in Kelvin
+   * @param molarVolume estimated EOS molar volume in m3/mol
+   * @return the nearby critical point, or {@code null} when the bracket does not contain a valid root
+   * @throws UnsupportedOperationException if the model cannot provide fixed-volume derivatives
+   */
+  public CriticalPoint refineNear(double temperature, double molarVolume) {
+    if (!(temperature > 0.0) || !Double.isFinite(temperature) || !(molarVolume > 0.0)
+        || !Double.isFinite(molarVolume)) {
+      return null;
+    }
+    initialize();
+    double density = covolume * 1.0e-5 / molarVolume;
+    if (!(density > MIN_DENSITY && density < MAX_DENSITY)) {
+      return null;
+    }
+    double halfStep = 0.5 * DENSITY_STEP;
+    SpinodalPoint first = spinodalPoint(Math.max(MIN_DENSITY, density - halfStep), temperature, null);
+    if (first == null) {
+      return null;
+    }
+    SpinodalPoint second = spinodalPoint(Math.min(MAX_DENSITY, density + halfStep), first.temperature, first.direction);
+    if (second == null || second.overlap < MIN_OVERLAP || first.cubicForm * second.cubicForm > 0.0) {
+      return null;
+    }
+    SpinodalPoint critical;
+    if (first.cubicForm == 0.0) {
+      critical = first;
+    } else if (second.cubicForm == 0.0) {
+      critical = second;
+    } else {
+      critical = refine(first, second);
+    }
+    if (critical == null || !(critical.pressure > 0.0) || !Double.isFinite(critical.pressure)) {
+      return null;
+    }
+    return new CriticalPoint(critical.temperature, critical.pressure, covolume / critical.density * 1.0e-5,
+        isStable(critical));
+  }
+
+  /**
    * Returns the critical point selected by {@link #run()}.
    *
    * @return the critical point, or {@code null} if none has been calculated

@@ -359,6 +359,23 @@ top-level and canonical `data` views are reduced together. For `getCapabilities`
 equivalent selective-retrieval route; larger catalog sections may be queried through `getSchema`,
 `getExample`, `getBenchmarkTrust`, and the MCP catalog resources.
 
+### Viscosity and thermal conductivity
+
+The `runFlash` and `getPropertyTable` tools accept optional, case-sensitive
+`viscosityModel` and `conductivityModel` strings. The input schemas list valid values.
+Omitting either field keeps the corresponding phase default. The flash metadata and
+each sweep row include `transportModels`, with the selected name or default method
+class for each active phase. An explicit property-table selection includes that
+property in the table. Applicability warnings appear in the response `warnings`
+and the quality gate reports `warning`.
+
+Use `Muzny` or `Muzny_mod` for pure hydrogen when selecting a viscosity method
+explicitly. Friction-theory viscosity emits an applicability warning on
+hydrogen- or helium-rich phases. Pure-CO₂ `CO2Model` transport uses reference
+density where supported. The conductivity fit has a high-temperature limitation
+and does not model critical enhancement. The equation of state still determines
+the thermodynamic phase state and the density reported to the caller.
+
 ### Warning taxonomy
 
 Warnings in the root `warnings` array, and any tool-specific warning details, use these standard
@@ -1013,3 +1030,16 @@ single-phase columns. Multiphase rows contain JSON null. Use
 Legacy `density` reports phase zero, which may change identity. Liquid relative
 volume is a percentage and total relative volume is a ratio. Nonfinite array
 entries become null without shifting row positions. Do not treat null as zero.
+
+
+## Wax appearance temperature window
+
+For `runFlowAssurance` with `analysis: "waxAppearance"`, the optional
+`temperatureRange` object accepts `startC`, `endC` and `stepC` (default 5 °C).
+A numeric onset requires a bracket within the sampled range. If the warm boundary
+already contains wax or no wax is found across the sampled grid, the result has
+status `partial` and a warning. `waxOnsetStatus` distinguishes those cases,
+a bracketed onset, a fluid without wax formers, and a failed flash search.
+`warmBoundary` and `coldBoundary` retain raw wax mass fractions. The onset is
+unavailable outside a valid bracket. Calibration and profile margins still
+require a numeric onset.

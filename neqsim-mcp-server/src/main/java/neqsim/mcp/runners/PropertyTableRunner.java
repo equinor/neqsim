@@ -71,6 +71,13 @@ public class PropertyTableRunner {
       return errorJson("JSON_PARSE_ERROR", "Failed to parse JSON: " + e.getMessage(), "Ensure the JSON is well-formed");
     }
 
+    TransportModels transport;
+    try {
+      transport = TransportModels.parse(input);
+    } catch (IllegalArgumentException e) {
+      return errorJson("TRANSPORT_MODEL_ERROR", e.getMessage(), "Use a supported transport model or omit the field.");
+    }
+
     // --- Parse model ---
     String model = input.has("model") ? input.get("model").getAsString().toUpperCase() : "SRK";
 
@@ -157,6 +164,13 @@ public class PropertyTableRunner {
       requestedProps.addAll(Arrays.asList("density", "viscosity", "Cp", "Z", "enthalpy"));
     }
 
+    if (transport.conductivity() != null && !requestedProps.contains("thermalConductivity")) {
+      requestedProps.add("thermalConductivity");
+    }
+    if (transport.viscosity() != null && !requestedProps.contains("viscosity")) {
+      requestedProps.add("viscosity");
+    }
+
     // --- Build property table ---
     try {
       JsonArray tableRows = new JsonArray();
@@ -190,6 +204,7 @@ public class PropertyTableRunner {
         try {
           ops.TPflash();
           fluid.initProperties();
+          transport.apply(fluid);
           convergedCount++;
           String unsplit = FlashRunner.unsplitWaterWarning(fluid);
           if (unsplit != null) {
@@ -216,12 +231,18 @@ public class PropertyTableRunner {
 
         row.addProperty("numberOfPhases", fluid.getNumberOfPhases());
         row.add("phases", phaseNames(fluid));
+        row.add("transportModels", transport.describe(fluid, modelWarnings));
 
         for (String prop : requestedProps) {
           addProperty(row, fluid, prop);
         }
 
         tableRows.add(row);
+      }
+
+      if (convergedCount == 0 && (transport.viscosity() != null || transport.conductivity() != null)) {
+        return errorJson("CALCULATION_ERROR", "No property-table point succeeded: " + firstFailure,
+            "Check whether the selected transport models apply to the fluid and sweep range.");
       }
 
       // --- Build response with provenance ---

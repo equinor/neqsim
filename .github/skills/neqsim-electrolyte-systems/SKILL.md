@@ -1,7 +1,7 @@
 ---
 name: neqsim-electrolyte-systems
 description: "Electrolyte and brine chemistry guidance for NeqSim. USE WHEN: modeling produced water, scale prediction, CO2/H2S in aqueous systems, MEG/DEG injection, hydrate inhibitor dosing, or any system with ions, salts, or electrolytes. Covers SystemElectrolyteCPAstatoil setup, ion components, scale risk assessment, and brine handling patterns."
-last_verified: "2026-12-27"
+last_verified: "2026-12-28"
 ---
 
 # Electrolyte Systems Guide
@@ -99,6 +99,8 @@ Treat a non-empty `getReactiveEndpointWarning()` of the `TPflash` operation as a
 For the pH of a reactive carbonate brine with e-CPA, select `setUseMolalCarbonateChemistry(true)`. Default data give
 `getpH()` 4.84 instead of about 3.9 for CO2-saturated water at 25 C and 1 bara (measured 2026-12-24, see "Known
 standard-state offsets" in `docs/thermo/reaction_model_audit.md`). Do not use the default data for MDEA loading.
+CPA-MM has its own mole-fraction carbonate constants and a molal `getpH()`. For a CO2 and bicarbonate brine at 65 C it gives
+m(H3O+) 4.1e-6 mol/kg against 2.8e-6 with Pitzer (measured 2026-12-28); releases up to 4.0.0-alpha.2 have wrong constants there.
 `SystemPitzer.getpH()` is on the molal scale. In releases up to 3.32.0 it and `getpH("molality")` are about 1.74 too
 high; there, use `PhasePitzer.getPitzerPH()` or compute `-log10(gamma_m * m)` yourself.
 Choose e-CPA or Pitzer only with their own applicable observable-specific

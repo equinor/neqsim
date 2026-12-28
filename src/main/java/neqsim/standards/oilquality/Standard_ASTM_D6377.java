@@ -150,7 +150,7 @@ public class Standard_ASTM_D6377 extends neqsim.standards.Standard {
      *
      * @param label the legacy string label (for example {@code "VPCR4"}) or the enum constant name
      * @return the matching {@link RvpMethod}
-     * @throws IllegalArgumentException if no method matches the supplied label
+     * @throws IllegalArgumentException if no method matches the supplied label; the message lists the accepted labels
      */
     public static RvpMethod fromLabel(String label) {
       if (label != null) {
@@ -160,7 +160,11 @@ public class Standard_ASTM_D6377 extends neqsim.standards.Standard {
           }
         }
       }
-      throw new IllegalArgumentException("Unknown RVP method: " + label);
+      StringBuilder accepted = new StringBuilder();
+      for (RvpMethod method : values()) {
+        accepted.append(accepted.length() == 0 ? "" : ", ").append(method.label);
+      }
+      throw new IllegalArgumentException("Unknown RVP method: " + label + ". Use one of: " + accepted);
     }
   }
 
@@ -292,10 +296,15 @@ public class Standard_ASTM_D6377 extends neqsim.standards.Standard {
    * <li>RVP_ASTM_D6377_add_water_saturated</li>
    * </ul>
    *
-   * @param methodRVP the method to set for RVP measurement.
+   * <p>
+   * The methods differ by 20 % or more, so an unknown label is refused instead of answered with another method.
+   * </p>
+   *
+   * @param methodRVP label or enum name of the method; stored as the label.
+   * @throws IllegalArgumentException if the method is unknown or null
    */
   public void setMethodRVP(String methodRVP) {
-    this.methodRVP = methodRVP;
+    setMethodRVP(RvpMethod.fromLabel(methodRVP));
   }
 
   /**
@@ -583,6 +592,9 @@ public class Standard_ASTM_D6377 extends neqsim.standards.Standard {
     try {
       ops.bubblePointPressureFlash(false);
       bubblePressure = fluid.getPressure();
+      if (!VaporPressureSolver.isPossibleBubblePressure(bubblePressure)) {
+        throw new IllegalStateException("impossible bubble point pressure " + bubblePressure + " bara");
+      }
       fluid.setPressure(bubblePressure * 0.9);
     } catch (Exception ex) {
       bubblePressure = VaporPressureSolver.bubblePressure(feed, temperature);
@@ -679,26 +691,7 @@ public class Standard_ASTM_D6377 extends neqsim.standards.Standard {
   @Override
   public double getValue(String returnParameter) {
     if (returnParameter.equals("RVP")) {
-      switch (methodRVP) {
-      case "RVP_ASTM_D6377":
-        return RVP_ASTM_D6377;
-      case "RVP_ASTM_D323_73_79":
-        calculateNoWaterVariants();
-        return RVP_ASTM_D323_73_79;
-      case "VPCR4":
-        return VPCR4;
-      case "RVP_ASTM_D323_82":
-        return RVP_ASTM_D323_82;
-      case "VPCR4_no_water":
-        calculateNoWaterVariants();
-        return VPCR4_no_water;
-      case "RVP_ASTM_D6377_add_water_saturated":
-      case "RVP_ASTM_D6377_ADD_WATER_SATURATED":
-        calculateAddWaterSaturated();
-        return RVP_ASTM_D6377_add_water_saturated;
-      default:
-        return VPCR4;
-      }
+      return valueForMethod(RvpMethod.fromLabel(methodRVP));
     } else if (returnParameter.equals("TVP")) {
       return TVP;
     } else {

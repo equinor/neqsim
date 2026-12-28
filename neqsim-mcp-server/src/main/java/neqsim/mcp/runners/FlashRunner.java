@@ -33,6 +33,7 @@ import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermo.system.SystemUMRPRUMCEos;
+import neqsim.thermo.util.IdealGasHeatCapacityCheck;
 import neqsim.thermo.util.gerg.ReferenceFluidMapping;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -128,6 +129,13 @@ public class FlashRunner {
 
     long startTime = System.currentTimeMillis();
     List<String> warnings = new ArrayList<>();
+
+    TransportModels transport;
+    try {
+      transport = TransportModels.parse(input);
+    } catch (IllegalArgumentException e) {
+      return errorJson("TRANSPORT_MODEL_ERROR", e.getMessage(), "Use a supported transport model or omit the field.");
+    }
 
     // --- Parse model ---
     String model = "SRK";
@@ -303,6 +311,7 @@ public class FlashRunner {
         ElectrolyteFlash.checkPhase(fluid);
       }
       fluid.initProperties();
+      transport.apply(fluid);
       if ("PH".equals(flashType)) {
         requireEnthalpy(fluid, enthalpySpec, enthalpyUnit);
       } else if ("PS".equals(flashType)) {
@@ -340,6 +349,7 @@ public class FlashRunner {
         phaseNames.add(fluid.getPhase(i).getPhaseTypeName());
       }
       meta.add("phases", phaseNames);
+      meta.add("transportModels", transport.describe(fluid, warnings));
       result.add("flash", meta);
 
       // Fluid data
@@ -594,7 +604,7 @@ public class FlashRunner {
   }
 
   /**
-   * Warns when the selected model does not describe some of the components.
+   * Warns when the selected model does not describe some of the components, or when they have no heat capacity.
    *
    * @param fluid fluid with all components added
    * @return warnings that name the components, or an empty list
@@ -605,6 +615,10 @@ public class FlashRunner {
     warnings.addAll(salinityWarnings(fluid));
     if (fluid instanceof SystemGERG2008Eos) {
       warnings.addAll(ReferenceFluidMapping.checkGergCoverage(fluid, ((SystemGERG2008Eos) fluid).getGergModelType()));
+    }
+    List<String> withoutHeatCapacity = IdealGasHeatCapacityCheck.findMissing(fluid);
+    if (!withoutHeatCapacity.isEmpty()) {
+      warnings.add(IdealGasHeatCapacityCheck.describe(withoutHeatCapacity) + ".");
     }
     return warnings;
   }
