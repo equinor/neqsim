@@ -33,7 +33,9 @@ $$
 V_{pipe} = \frac{\pi D_i^2 L}{4}
 $$
 
-The aggregate result reports total gas volume, liquid volume, gas mass, liquid mass, per-segment results, evidence records, and warnings for missing evidence or fallback liquid density use.
+The gas space is filled with the gas phase of the flashed fluid. The liquid space is filled with the oil phase, or with the aqueous phase when there is no oil. The composition of the feed is not used for the inventory, because the feed can hold gas and liquid in another ratio than the section.
+
+The aggregate result reports total gas volume, liquid volume, gas mass, liquid mass, per-segment results, evidence records, and warnings for missing evidence, fallback liquid density use, a gas space without a gas phase, and a fluid with both oil and water.
 
 ## Code Pattern
 
@@ -88,6 +90,33 @@ DepressurizationResult blowdown = simulator.run();
 
 This example is covered by `TrappedInventoryCalculatorTest#documentedWorkflowCalculatesInventoryAndCreatesBlowdownFluid`.
 
+## Sections That Hold Liquid
+
+`createDepressurizationFluid()` returns only the gas. The liquid in a section boils while the pressure falls, so it adds gas and makes the blowdown longer. When the section holds liquid, use `createTotalInventoryFluid()` with the **total** volume:
+
+```java
+SystemInterface contents = calculator.createTotalInventoryFluid();
+DepressurizationSimulator simulator = new DepressurizationSimulator(
+    contents,
+    inventory.getTotalVolumeM3(),
+    0.020,
+    0.72,
+    1.5e5);
+```
+
+The difference is large. Example: a 10 m3 vessel with rich gas (70 % methane, 8 % ethane, 7 % propane, 5 % n-butane, 10 % n-heptane) at 40 bara and 30 °C, 30 % filled with liquid, Peng-Robinson, 20 mm orifice, no heat from the wall:
+
+| Fluid | Volume | Mass at start | Time to 7 bara | Lowest fluid temperature |
+|-------|-------:|--------------:|---------------:|-------------------------:|
+| `createDepressurizationFluid()` | 7 m3 | 254 kg | 210 s | -88.8 °C |
+| `createTotalInventoryFluid()` | 10 m3 | 2,037 kg | 415 s | 1.3 °C |
+
+Run both cases when the liquid level is uncertain. The case with liquid gives the longest blowdown and most gas to flare. The gas alone gives the lowest temperature, which matters for the MDMT check.
+
+The simulator scales the contents to the volume that it is given, with the volume from the equation of state. The mass at the start can therefore differ from the reported mass. In this example it is 2 % higher with Peng-Robinson, and 4 % lower with SRK. A liquid-full section differs more, up to 17 % for oil with SRK.
+
+This example is covered by `TrappedInventoryCalculatorTest#totalInventoryFluidHoldsTheReportedGasAndLiquid`.
+
 ## API Summary
 
 | Method | Use |
@@ -100,7 +129,8 @@ This example is covered by `TrappedInventoryCalculatorTest#documentedWorkflowCal
 | `addEquipmentVolume(...)` | Adds a vessel, compressor casing, exchanger channel, or other documented equipment volume. |
 | `addVolumeSegment(...)` | Adds a generic volume segment with engineering unit conversion. |
 | `calculate()` | Returns an `InventoryResult` with totals, segment results, and warnings. |
-| `createDepressurizationFluid()` | Creates a lumped gas inventory fluid for `DepressurizationSimulator`. |
+| `createDepressurizationFluid()` | Creates the gas phase with the reported gas mass, for `DepressurizationSimulator` with the gas volume. Throws `IllegalStateException` when there is no gas. |
+| `createTotalInventoryFluid()` | Creates the gas and liquid inventory together, for `DepressurizationSimulator` with the total volume. Throws `IllegalStateException` when the fluid has no phase for a gas or liquid space. |
 | `toJson()` | Returns report-ready JSON with segment evidence included. |
 
 ## Evidence Handling
@@ -120,7 +150,7 @@ Useful evidence fields include:
 
 ## Interpreting Results
 
-Use gas inventory for blowdown and flare source terms. Use liquid inventory for flare knockout drum screening, drain/purge planning, and carryover checks. If liquid volume is specified but the flashed representative fluid has no liquid phase, the fallback density is used and a warning is emitted.
+Use gas inventory for blowdown and flare source terms. Use liquid inventory for flare knockout drum screening, drain/purge planning, and carryover checks. If liquid volume is specified but the flashed representative fluid has no liquid phase, the fallback density is used and a warning is emitted. If the section has a gas space but the fluid has no gas at the given pressure and temperature, the gas mass and gas density are 0 and a warning is emitted. The conditions, the fluid or the fill fraction is then wrong: use fill fraction 1 for a liquid-full section.
 
 The result is a screening basis unless all of these are current and verified:
 
@@ -139,8 +169,8 @@ The result is a screening basis unless all of these are current and verified:
 1. Extract current isolation boundary from P&ID, STID, cause-and-effect, and operating procedure.
 2. Convert each pipe or equipment item into a segment with evidence.
 3. Flash the representative fluid at the initial operating condition.
-4. Review warnings for missing evidence or fallback density use.
-5. Use gas inventory as input to `DepressurizationSimulator` or a flare-load screen.
+4. Review warnings for missing evidence, fallback density use and missing gas.
+5. Use `createDepressurizationFluid()` for a section without liquid, and `createTotalInventoryFluid()` for one with liquid, as input to `DepressurizationSimulator`.
 6. Use minimum blowdown temperatures with `MDMTCalculator` for material verification.
 7. Save `toJson()` output in the task report so reviewers can trace each segment back to its source.
 
