@@ -790,9 +790,14 @@ public interface PhaseInterface extends ThermodynamicConstantsInterface, Cloneab
   /**
    * Get activity coefficient on a specified concentration scale.
    *
+   * <p>
+   * On the "molality" and "molarity" scales the coefficient of an ion or a dissolved gas approaches 1 at infinite
+   * dilution in water. Components with the pure liquid as reference, such as water and glycols, keep that reference.
+   * </p>
+   *
    * @param k component index
-   * @param scale concentration scale: "molefraction" (default), "molality" (mol/kg solvent), or "molarity" (mol/L
-   * solution)
+   * @param scale concentration scale: "molefraction" (default), "molality" (mol/kg water), or "molarity" (mol/L
+   * solution, approximated by the molality value)
    * @return activity coefficient on the specified scale
    */
   public double getActivityCoefficient(int k, String scale);
@@ -805,12 +810,14 @@ public interface PhaseInterface extends ThermodynamicConstantsInterface, Cloneab
   public void setPressure(double pres);
 
   /**
-   * Calculate pH of the aqueous phase using the IUPAC standard definition.
+   * Calculate pH of the aqueous phase from the activity of H3O+.
    *
    * <p>
    * Uses activity-based pH calculation since NeqSim's chemical reaction equilibrium constants are defined on the mole
    * fraction scale: pH = -log10(gamma_x * x_H3O+) where gamma_x is the activity coefficient and x_H3O+ is the mole
-   * fraction of H3O+.
+   * fraction of H3O+. This value is {@code log10(55.51)} = 1.74 higher than the molal pH that measurements and other
+   * programs report; use {@code getpH("molality")} for that. Pitzer phases and electrolyte CPA phases with molal
+   * carbonate chemistry return the molal pH here as well.
    * </p>
    *
    * @return pH value
@@ -825,9 +832,9 @@ public interface PhaseInterface extends ThermodynamicConstantsInterface, Cloneab
    * </p>
    * <ul>
    * <li><b>activity</b> (default): pH = -log10(gamma_x * x_H3O+) - consistent with mole fraction-based equilibrium
-   * constants</li>
+   * constants. Pitzer phases use the molality scale of their model</li>
    * <li><b>molality</b> (IUPAC standard): pH = -log10(gamma_m * m_H3O+) - correct for all concentrations</li>
-   * <li><b>molarity</b>: pH = -log10([H3O+]) where [H3O+] is in mol/L - ignores activity coefficient</li>
+   * <li><b>molarity</b>: pH = -log10(gamma_c * c_H3O+) with c_H3O+ in mol/L of solution</li>
    * <li><b>acidgas</b>: screening in-situ pH of an acid-gas-loaded aqueous phase from dissolved CO2/H2S via the
    * carbonic/hydrosulfuric acid first-dissociation equilibria (used automatically as a fallback when no explicit H3O+
    * species is present)</li>

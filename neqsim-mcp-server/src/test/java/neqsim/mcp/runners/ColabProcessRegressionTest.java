@@ -269,7 +269,8 @@ class ColabProcessRegressionTest {
     String input = "{'type':'flowsheet','equipment':[{'type':'Stream','name':'feed gas'}]}";
     String graph = JsonParser.parseString(VisualizationRunner.run(input.replace('\'', '"'))).getAsJsonObject()
         .get("mermaid").getAsString();
-    assertTrue(graph.contains("style feed_gas "));
+    assertTrue(graph.contains("n0([\"feed gas\"])"));
+    assertTrue(graph.contains("style n0 "));
     assertFalse(graph.contains("style Feed "));
   }
 

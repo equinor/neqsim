@@ -124,9 +124,26 @@ public class PhaseLeachmanEos extends PhaseEos {
     componentArray[compNumber] = new ComponentLeachmanEos(name, moles, molesInPhase, compNumber);
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * @throws UnsupportedOperationException if fixed-density evaluation is requested
+   */
+  @Override
+  public void setConstantPhaseVolume(boolean constantPhaseVolume) {
+    if (constantPhaseVolume) {
+      throw new UnsupportedOperationException("Leachman EOS does not support fixed-volume phase initialization");
+    }
+    super.setConstantPhaseVolume(false);
+  }
+
   /** {@inheritDoc} */
   @Override
   public void init(double totalNumberOfMoles, int numberOfComponents, int initType, PhaseType pt, double beta) {
+    // Also reject old serialized phases that were marked constant-volume before this guard existed.
+    if (isConstantPhaseVolume()) {
+      throw new UnsupportedOperationException("Leachman EOS does not support fixed-volume phase initialization");
+    }
     if (isLiquidRootRequested() != (pt == PhaseType.LIQUID)) {
       invalidateCache();
     }

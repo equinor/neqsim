@@ -12,7 +12,8 @@ import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 
 /**
- * Opt-in same-harness timing of the phase-bound CO2 viscosity calculation at fixed published density states.
+ * Opt-in same-harness timing of the phase-bound CO2 viscosity calculation for SRK phases. The time includes the
+ * Span-Wagner density that replaces the SRK density.
  *
  * @author Even Solbraa
  * @version 1.0
@@ -32,15 +33,14 @@ public class CO2ViscosityBenchmarkTest {
   @Test
   void benchmarkBackgroundCorrelation() throws ReflectiveOperationException {
     String className = System.getProperty("neqsim.co2BenchmarkClass", CO2ViscosityMethod.class.getName());
-    double[][] states = {{220, 3}, {225, 1150}, {300, 65}, {300, 1400}, {700, 100}, {700, 1200}};
+    double[][] states = {{220, 1}, {225, 50}, {283.15, 100}, {304.2, 74}, {320, 100}, {700, 200}};
     for (double[] state : states) {
-      SystemInterface fluid = new SystemSrkEos(state[0], 1.0);
+      SystemInterface fluid = new SystemSrkEos(state[0], state[1]);
       fluid.addComponent("CO2", 1.0);
       fluid.setMixingRule("classic");
       fluid.init(0);
       fluid.init(1);
       PhaseInterface phase = fluid.getPhase(0);
-      phase.setMolarVolume(1e5 * phase.getMolarMass() / state[1]);
       ViscosityInterface method = (ViscosityInterface) Class.forName(className).getConstructor(PhysicalProperties.class)
           .newInstance(phase.getPhysicalProperties());
       for (int i = 0; i < 20000; i++) {
@@ -49,14 +49,14 @@ public class CO2ViscosityBenchmarkTest {
       for (int batch = 0; batch < 5; batch++) {
         long start = System.nanoTime();
         double sum = 0.0;
-        for (int i = 0; i < 200000; i++) {
+        for (int i = 0; i < 20000; i++) {
           sum += method.calcViscosity();
         }
         long elapsed = System.nanoTime() - start;
         sink = sum;
         assertTrue(Double.isFinite(sum) && sum > 0.0);
-        logger.info("CO2 benchmark class={} T={} rho={} batch={} ns/call={} viscosity={}", className, state[0],
-            state[1], batch, elapsed / 200000.0, sum / 200000.0);
+        logger.info("CO2 benchmark class={} T={} P={} batch={} ns/call={} viscosity={}", className, state[0], state[1],
+            batch, elapsed / 20000.0, sum / 20000.0);
       }
     }
   }

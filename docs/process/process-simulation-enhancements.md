@@ -273,7 +273,7 @@ System.out.println("JSON:\n" + contactor.toJson());
 
 ### Rate-Based Packed Column Details
 
-Use `RateBasedPackedColumn` when the design question depends on film-rate limitations, local absorption/stripping direction, heat effects, or packed-bed hydraulic diagnostics. It solves a counter-current packed section as axial segments, using flash calculations for interface equilibrium, `PackingHydraulicsCalculator` for wetted area, pressure drop, flooding fraction, `kGa`, and `kLa`, and NeqSim physical-property diffusivities for the default Maxwell-Stefan matrix film correction.
+Use `RateBasedPackedColumn` when the design question depends on film-rate limitations, local absorption/stripping direction, heat effects, or packed-bed hydraulic diagnostics. It solves a counter-current packed section as axial segments, using flash calculations for the equilibrium ratios, the counter-current Colburn equation for the transfer in each segment, `PackingHydraulicsCalculator` for wetted area, pressure drop, flooding fraction, `kGa`, and `kLa`, and NeqSim physical-property diffusivities for the default Maxwell-Stefan matrix film correction.
 
 The default mass-transfer path is `FilmModel.MAXWELL_STEFAN_MATRIX`. This assembles a multicomponent film resistance matrix from binary diffusion coefficients and phase mole fractions, following the same Krishna-Standart/Maxwell-Stefan structure used by the fluid-mechanics non-equilibrium boundary models. The simpler `OVERALL_TWO_RESISTANCE` model remains available for screening and backward comparisons.
 

@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import com.google.gson.GsonBuilder;
 import neqsim.process.safety.barrier.DocumentEvidence;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.unit.PressureUnit;
@@ -20,6 +21,12 @@ import neqsim.util.unit.TemperatureUnit;
  * The calculator is intended for technical safety studies where P&amp;ID, line-list, stress isometric, datasheet, or
  * STID evidence defines the isolated equipment and piping volume. It combines those volumes with a NeqSim fluid state
  * to estimate gas and optional liquid inventory before blowdown, relief, flare-load, or MDMT calculations.
+ * </p>
+ *
+ * <p>
+ * Each space is filled with one phase of the flashed fluid: the gas space with the gas phase, and the liquid space with
+ * the oil phase, or with the aqueous phase when there is no oil. The composition of the feed itself is never used for
+ * the inventory, because the feed can be a mixture of gas and liquid in another ratio than the vessel holds.
  * </p>
  *
  * @author ESOL
@@ -185,7 +192,16 @@ public class TrappedInventoryCalculator implements Serializable {
    */
   public InventoryResult calculate() {
     validateSetup();
-    SystemInterface stateFluid = prepareFluidState();
+    return calculate(prepareFluidState());
+  }
+
+  /**
+   * Calculates the inventory from a fluid that is already flashed at the operating conditions.
+   *
+   * @param stateFluid flashed fluid from {@link #prepareFluidState()}
+   * @return calculated inventory result
+   */
+  private InventoryResult calculate(SystemInterface stateFluid) {
     double gasDensity = getGasDensity(stateFluid);
     double liquidDensity = getLiquidDensity(stateFluid);
 
@@ -213,41 +229,120 @@ public class TrappedInventoryCalculator implements Serializable {
         warnings.add("Segment " + segment.getId() + " has no traceable document evidence.");
       }
     }
-    if (totalLiquidVolume > 0.0 && liquidDensity == fallbackLiquidDensityKgPerM3) {
-      warnings.add("No liquid phase found in representative fluid; fallback liquid density used.");
-    }
+    addPhaseWarnings(stateFluid, totalGasVolume, totalLiquidVolume, warnings);
 
     return new InventoryResult(pressureBara, temperatureK, gasDensity, liquidDensity, totalVolume, totalGasVolume,
         totalLiquidVolume, totalGasMass, totalLiquidMass, segmentResults, warnings);
   }
 
   /**
-   * Creates a lumped gas fluid suitable for {@code DepressurizationSimulator} input.
+   * Warns when the phases of the fluid do not match the gas and liquid volumes of the segments.
+   *
+   * @param stateFluid flashed fluid state
+   * @param gasVolumeM3 total gas-filled volume in m3
+   * @param liquidVolumeM3 total liquid-filled volume in m3
+   * @param warnings list that receives the warnings
+   */
+  private static void addPhaseWarnings(SystemInterface stateFluid, double gasVolumeM3, double liquidVolumeM3,
+      List<String> warnings) {
+    if (gasVolumeM3 > 0.0 && !stateFluid.hasPhaseType("gas")) {
+      warnings.add("No gas phase found in representative fluid at the operating pressure and temperature; "
+          + "the gas space is counted as empty. Check the conditions, or use liquid fill fraction 1 "
+          + "for a liquid-full section.");
+    }
+    if (liquidVolumeM3 > 0.0) {
+      boolean hasOil = stateFluid.hasPhaseType("oil");
+      boolean hasWater = stateFluid.hasPhaseType("aqueous");
+      if (!hasOil && !hasWater) {
+        warnings.add("No liquid phase found in representative fluid; fallback liquid density used.");
+      } else if (hasOil && hasWater) {
+        warnings.add("Representative fluid has both oil and water; the whole liquid volume is counted as oil.");
+      }
+    }
+  }
+
+  /**
+   * Creates a fluid with the gas inventory only, as input to {@code DepressurizationSimulator}.
    *
    * <p>
-   * The returned fluid is set to the calculated gas inventory because liquid holdup in blocked-in piping usually does
-   * not discharge as gas through the blowdown valve. Liquid inventory remains available in {@link InventoryResult} for
-   * KO-drum and cold-temperature screening.
+   * The fluid is the gas phase at the operating conditions, with the reported gas mass. Use it with
+   * {@link InventoryResult#getTotalGasVolumeM3()}. It is right for a section without liquid. Liquid in the section
+   * boils while the pressure falls, which gives more gas and a longer blowdown. Use
+   * {@link #createTotalInventoryFluid()} then.
    * </p>
    *
-   * @return cloned fluid with total moles set from calculated gas mass
-   * @throws IllegalStateException if the calculated mass or molar mass is non-positive
+   * @return single-phase gas with the calculated gas mass
+   * @throws IllegalStateException if the setup is incomplete, if the section has no gas space, or if the fluid has no
+   * gas phase at the operating conditions
    */
   public SystemInterface createDepressurizationFluid() {
-    InventoryResult result = calculate();
-    SystemInterface lumpedFluid = prepareFluidState();
-    double gasMass = result.getTotalGasMassKg();
-    if (gasMass <= 0.0) {
-      gasMass = result.getTotalMassKg();
+    validateSetup();
+    SystemInterface stateFluid = prepareFluidState();
+    double gasMassKg = calculate(stateFluid).getTotalGasMassKg();
+    if (gasMassKg <= 0.0) {
+      throw new IllegalStateException("There is no gas to blow down: the section has no gas space, or the fluid has no "
+          + "gas phase at " + pressureBara + " bara and " + temperatureK + " K. Use createTotalInventoryFluid() for a "
+          + "liquid-full section.");
     }
-    if (gasMass <= 0.0 || lumpedFluid.getMolarMass() <= 0.0) {
-      throw new IllegalStateException("calculated mass and fluid molar mass must be positive");
+    SystemInterface gasFluid = stateFluid.phaseToSystem("gas");
+    // The gas phase is already in equilibrium. A new flash is not needed, and at the dew point it could split off a
+    // trace of liquid.
+    gasFluid.setTotalNumberOfMoles(gasMassKg / gasFluid.getMolarMass());
+    gasFluid.initProperties();
+    return gasFluid;
+  }
+
+  /**
+   * Creates a fluid with the gas and the liquid inventory together, as input to {@code DepressurizationSimulator}.
+   *
+   * <p>
+   * Use it with {@link InventoryResult#getTotalVolumeM3()} for a section that holds liquid. The moles of each component
+   * are the sum of the reported gas mass with the composition of the gas phase, and the reported liquid mass with the
+   * composition of the liquid phase. The two phases are in equilibrium, so a flash of the sum at the same pressure and
+   * temperature gives them back in the ratio that the section holds, whatever the ratio is in the feed.
+   * </p>
+   *
+   * @return fluid with the calculated total mass, flashed at the operating conditions
+   * @throws IllegalStateException if the setup is incomplete, or if the section has a gas or liquid space for which the
+   * fluid has no phase at the operating conditions
+   */
+  public SystemInterface createTotalInventoryFluid() {
+    validateSetup();
+    SystemInterface stateFluid = prepareFluidState();
+    InventoryResult result = calculate(stateFluid);
+    double[] componentMoles = new double[stateFluid.getNumberOfComponents()];
+    if (result.getTotalGasVolumeM3() > 0.0) {
+      PhaseInterface gasPhase = stateFluid.hasPhaseType("gas") ? stateFluid.getPhase("gas") : null;
+      addPhaseMoles(gasPhase, "gas", result.getTotalGasMassKg(), componentMoles);
     }
-    lumpedFluid.setTotalNumberOfMoles(gasMass / lumpedFluid.getMolarMass());
-    ThermodynamicOperations operations = new ThermodynamicOperations(lumpedFluid);
-    operations.TPflash();
-    lumpedFluid.initProperties();
-    return lumpedFluid;
+    if (result.getTotalLiquidVolumeM3() > 0.0) {
+      addPhaseMoles(findLiquidPhase(stateFluid), "liquid", result.getTotalLiquidMassKg(), componentMoles);
+    }
+    stateFluid.setMolarFlowRates(componentMoles);
+    new ThermodynamicOperations(stateFluid).TPflash();
+    stateFluid.initProperties();
+    return stateFluid;
+  }
+
+  /**
+   * Adds the moles of a given mass of one phase to the moles of each component.
+   *
+   * @param phase phase with the composition, or null when the fluid does not have it
+   * @param phaseName name of the phase for the error message
+   * @param massKg mass of the phase in kg
+   * @param componentMoles moles of each component, updated by this method
+   * @throws IllegalStateException if the phase is missing, since its composition is then unknown
+   */
+  private void addPhaseMoles(PhaseInterface phase, String phaseName, double massKg, double[] componentMoles) {
+    if (phase == null) {
+      throw new IllegalStateException(
+          "The section has a " + phaseName + " space, but the fluid has no " + phaseName + " phase at " + pressureBara
+              + " bara and " + temperatureK + " K. Correct the conditions, the fluid or the liquid fill fraction.");
+    }
+    double phaseMoles = massKg / phase.getMolarMass();
+    for (int i = 0; i < componentMoles.length; i++) {
+      componentMoles[i] += phaseMoles * phase.getComponent(i).getx();
+    }
   }
 
   /**
@@ -295,13 +390,13 @@ public class TrappedInventoryCalculator implements Serializable {
    * Reads gas density from a flashed fluid state.
    *
    * @param stateFluid flashed fluid state
-   * @return gas density in kg/m3, or bulk density when no gas phase exists
+   * @return gas density in kg/m3, or 0 when no gas phase exists
    */
   private double getGasDensity(SystemInterface stateFluid) {
     if (stateFluid.hasPhaseType("gas")) {
       return stateFluid.getPhase("gas").getDensity("kg/m3");
     }
-    return stateFluid.getDensity("kg/m3");
+    return 0.0;
   }
 
   /**
@@ -311,13 +406,21 @@ public class TrappedInventoryCalculator implements Serializable {
    * @return liquid density in kg/m3, or fallback density when no liquid phase exists
    */
   private double getLiquidDensity(SystemInterface stateFluid) {
+    PhaseInterface liquidPhase = findLiquidPhase(stateFluid);
+    return liquidPhase == null ? fallbackLiquidDensityKgPerM3 : liquidPhase.getDensity("kg/m3");
+  }
+
+  /**
+   * Finds the phase that fills the liquid space.
+   *
+   * @param stateFluid flashed fluid state
+   * @return the oil phase, the aqueous phase when there is no oil, or null when the fluid has no liquid
+   */
+  private static PhaseInterface findLiquidPhase(SystemInterface stateFluid) {
     if (stateFluid.hasPhaseType("oil")) {
-      return stateFluid.getPhase("oil").getDensity("kg/m3");
+      return stateFluid.getPhase("oil");
     }
-    if (stateFluid.hasPhaseType("aqueous")) {
-      return stateFluid.getPhase("aqueous").getDensity("kg/m3");
-    }
-    return fallbackLiquidDensityKgPerM3;
+    return stateFluid.hasPhaseType("aqueous") ? stateFluid.getPhase("aqueous") : null;
   }
 
   /**
@@ -638,7 +741,7 @@ public class TrappedInventoryCalculator implements Serializable {
     /**
      * Gets gas density used for this segment.
      *
-     * @return gas density in kg/m3
+     * @return gas density in kg/m3, or 0 when the fluid has no gas phase
      */
     public double getGasDensityKgPerM3() {
       return gasDensityKgPerM3;
@@ -757,7 +860,7 @@ public class TrappedInventoryCalculator implements Serializable {
     /**
      * Gets gas density.
      *
-     * @return gas density in kg/m3
+     * @return gas density in kg/m3, or 0 when the fluid has no gas phase
      */
     public double getGasDensityKgPerM3() {
       return gasDensityKgPerM3;

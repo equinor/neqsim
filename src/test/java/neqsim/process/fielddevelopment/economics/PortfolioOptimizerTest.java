@@ -2,11 +2,15 @@ package neqsim.process.fielddevelopment.economics;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import neqsim.process.fielddevelopment.economics.PortfolioOptimizer.OptimizationStrategy;
 import neqsim.process.fielddevelopment.economics.PortfolioOptimizer.PortfolioResult;
 import neqsim.process.fielddevelopment.economics.PortfolioOptimizer.Project;
@@ -146,5 +150,145 @@ class PortfolioOptimizerTest {
     PortfolioResult result = optimizer.optimize(OptimizationStrategy.GREEDY_NPV_RATIO);
 
     assertNotNull(result);
+  }
+
+  @ParameterizedTest
+  @EnumSource(OptimizationStrategy.class)
+  void enforcesTypeLimits(OptimizationStrategy strategy) {
+    optimizer.setTotalBudget(1000.0);
+    Project field = optimizer.addProject("Field A", 600, 900, ProjectType.DEVELOPMENT, 1.0);
+    Project tieIn = optimizer.addProject("Tie-in B", 400, 500, ProjectType.TIEBACK, 1.0);
+    Project well = optimizer.addProject("Well C", 300, 100, ProjectType.EXPLORATION, 1.0);
+    optimizer.setMaxAllocation(ProjectType.DEVELOPMENT, 500.0);
+    optimizer.setMinAllocation(ProjectType.EXPLORATION, 300.0);
+    PortfolioResult result = optimizer.optimize(strategy);
+    assertEquals(700.0, result.getTotalCapex(), 1e-9);
+    assertEquals(600.0, result.getTotalNpv(), 1e-9);
+    assertEquals(2, result.getSelectedProjects().size());
+    assertTrue(result.getSelectedProjects().containsAll(List.of(tieIn, well)));
+    assertEquals(List.of(field), result.getDeferredProjects());
+  }
+
+  @ParameterizedTest
+  @EnumSource(OptimizationStrategy.class)
+  void reconsidersDependentProjects(OptimizationStrategy strategy) {
+    optimizer.setTotalBudget(1000.0);
+    Project hub = optimizer.addProject("Hub", 600, 300, ProjectType.INFRASTRUCTURE, 1.0);
+    Project tieIn = optimizer.addProject("Tie-in", 200, 600, ProjectType.TIEBACK, 1.0);
+    tieIn.addDependency("Hub");
+    PortfolioResult result = optimizer.optimize(strategy);
+    assertEquals(List.of(hub, tieIn), result.getSelectedProjects());
+    assertTrue(result.getDeferredProjects().isEmpty());
+    assertEquals(800.0, result.getTotalCapex(), 1e-9);
+    assertEquals(900.0, result.getTotalNpv(), 1e-9);
+  }
+
+  @ParameterizedTest
+  @EnumSource(OptimizationStrategy.class)
+  void rejectsUnaffordableMandatoryProject(OptimizationStrategy strategy) {
+    optimizer.setTotalBudget(1000.0);
+    optimizer.addProject("Safety upgrade", 1200, -50, ProjectType.INFRASTRUCTURE, 1.0).setMandatory(true);
+    optimizer.addProject("Field A", 600, 900, ProjectType.DEVELOPMENT, 1.0);
+    IllegalStateException failure = assertThrows(IllegalStateException.class, () -> optimizer.optimize(strategy));
+    assertTrue(failure.getMessage().contains("Safety upgrade"));
+  }
+
+  @Test
+  void selectsMandatoryPrerequisitesBeforeDiscretionaryProjects() {
+    optimizer.setTotalBudget(800);
+    Project hub = optimizer.addProject("Hub", 300, -20, ProjectType.INFRASTRUCTURE, 1.0);
+    Project pipe = optimizer.addProject("Pipe", 200, 0, ProjectType.TIEBACK, 1.0);
+    pipe.addDependency("Hub");
+    Project safety = optimizer.addProject("Safety", 100, -40, ProjectType.IOR, 1.0);
+    safety.addDependency("Pipe");
+    safety.setMandatory(true);
+    Project optional = optimizer.addProject("Optional", 300, 1000, ProjectType.DEVELOPMENT, 1.0);
+    PortfolioResult result = optimizer.optimize(OptimizationStrategy.GREEDY_NPV_RATIO);
+    assertEquals(List.of(hub, pipe, safety), result.getSelectedProjects());
+    assertEquals(List.of(optional), result.getDeferredProjects());
+    assertEquals(600.0, result.getTotalCapex(), 1e-9);
+  }
+
+  @Test
+  void rejectsMissingAndCyclicMandatoryDependencies() {
+    Project safety = optimizer.addProject("Safety", 30, -40, ProjectType.IOR, 1.0);
+    safety.setMandatory(true);
+    safety.addDependency("Hub");
+    assertThrows(IllegalStateException.class, () -> optimizer.optimize(OptimizationStrategy.GREEDY_NPV_RATIO));
+    Project hub = optimizer.addProject("Hub", 100, 200, ProjectType.INFRASTRUCTURE, 1.0);
+    hub.addDependency("Safety");
+    assertThrows(IllegalStateException.class, () -> optimizer.optimize(OptimizationStrategy.GREEDY_NPV_RATIO));
+  }
+
+  @Test
+  void enforcesCumulativeTypeLimitAndPrioritizesMinimum() {
+    optimizer.setTotalBudget(1000.0);
+    Project field = optimizer.addProject("Field", 500, 1500, ProjectType.DEVELOPMENT, 1.0);
+    Project expansion = optimizer.addProject("Expansion", 200, 300, ProjectType.DEVELOPMENT, 1.0);
+    Project well = optimizer.addProject("Well", 500, 100, ProjectType.EXPLORATION, 1.0);
+    optimizer.setMaxAllocation(ProjectType.DEVELOPMENT, 600.0);
+    optimizer.setMinAllocation(ProjectType.EXPLORATION, 500.0);
+    PortfolioResult result = optimizer.optimize(OptimizationStrategy.GREEDY_NPV_RATIO);
+    assertEquals(List.of(well, field), result.getSelectedProjects());
+    assertEquals(List.of(expansion), result.getDeferredProjects());
+    optimizer.setTotalBudget(1200);
+    result = optimizer.optimize(OptimizationStrategy.GREEDY_NPV_RATIO);
+    assertEquals(List.of(well, field), result.getSelectedProjects());
+    assertEquals(List.of(expansion), result.getDeferredProjects());
+  }
+
+  @Test
+  void explicitlyRejectsUnmetMinimum() {
+    optimizer.setTotalBudget(1000.0);
+    optimizer.addProject("Well", 200, 100, ProjectType.EXPLORATION, 1.0);
+    optimizer.setMinAllocation(ProjectType.EXPLORATION, 300.0);
+    IllegalStateException failure = assertThrows(IllegalStateException.class,
+        () -> optimizer.optimize(OptimizationStrategy.GREEDY_NPV_RATIO));
+    assertTrue(failure.getMessage().contains("EXPLORATION"));
+  }
+
+  @Test
+  void rejectsMandatoryAnnualAndTypeBudgetViolations() {
+    optimizer.setTotalBudget(1000.0);
+    optimizer.addProject("Safety", 300, -40, ProjectType.IOR, 1.0).setMandatory(true);
+    optimizer.setAnnualBudget(2025, 100.0);
+    assertThrows(IllegalStateException.class, () -> optimizer.optimize(OptimizationStrategy.GREEDY_NPV_RATIO));
+    optimizer.setAnnualBudget(2025, 200.0);
+    optimizer.setMaxAllocation(ProjectType.IOR, 250.0);
+    assertThrows(IllegalStateException.class, () -> optimizer.optimize(OptimizationStrategy.GREEDY_NPV_RATIO));
+  }
+
+  @ParameterizedTest
+  @EnumSource(value = OptimizationStrategy.class, names = {"GREEDY_NPV_RATIO", "GREEDY_ABSOLUTE_NPV"})
+  void preservesUnconstrainedRanking(OptimizationStrategy strategy) {
+    optimizer.setTotalBudget(1000.0);
+    Project a = optimizer.addProject("Field A", 660, 700, ProjectType.DEVELOPMENT, 1.0);
+    Project b = optimizer.addProject("Field B", 340, 330, ProjectType.DEVELOPMENT, 1.0);
+    Project c = optimizer.addProject("Field C", 340, 330, ProjectType.DEVELOPMENT, 1.0);
+    PortfolioResult result = optimizer.optimize(strategy);
+    assertEquals(List.of(a, b), result.getSelectedProjects());
+    assertEquals(List.of(c), result.getDeferredProjects());
+    assertEquals(1030.0, result.getTotalNpv(), 1e-9);
+  }
+
+  @Test
+  void rejectsInvalidAllocations() {
+    assertThrows(IllegalArgumentException.class, () -> optimizer.setMaxAllocation(ProjectType.DEVELOPMENT, Double.NaN));
+    assertThrows(IllegalArgumentException.class, () -> optimizer.setMinAllocation(ProjectType.EXPLORATION, -1.0));
+    assertThrows(IllegalArgumentException.class,
+        () -> optimizer.setMinAllocation(ProjectType.EXPLORATION, Double.POSITIVE_INFINITY));
+  }
+
+  @Test
+  void leavesOptionalMissingOrCyclicDependenciesDeferred() {
+    Project a = optimizer.addProject("A", 100, 400, ProjectType.DEVELOPMENT, 1.0);
+    Project b = optimizer.addProject("B", 100, 300, ProjectType.TIEBACK, 1.0);
+    Project c = optimizer.addProject("C", 100, 200, ProjectType.IOR, 1.0);
+    a.addDependency("B");
+    b.addDependency("A");
+    c.addDependency("Missing");
+    PortfolioResult result = optimizer.optimize(OptimizationStrategy.GREEDY_NPV_RATIO);
+    assertTrue(result.getSelectedProjects().isEmpty());
+    assertEquals(List.of(a, b, c), result.getDeferredProjects());
   }
 }

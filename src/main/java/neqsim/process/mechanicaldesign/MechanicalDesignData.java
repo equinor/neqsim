@@ -57,6 +57,10 @@ public final class MechanicalDesignData implements Serializable {
   private String headType;
   /** Compressor-only preliminary impeller sizing qualification; null for other equipment. */
   private Boolean impellerSizingFeasible;
+  /** Whether compressor shaft speed was selected by mechanical screening. */
+  private Boolean impellerSpeedSelected;
+  /** Whether compressor geometry and weights pass the preliminary impeller screen. */
+  private Boolean geometryAndWeightValid;
   /** Compressor-only sizing diagnostics, distinct from shell geometry consistency. */
   private List<String> impellerSizingIssues;
   private final Map<String, Quantity> geometry = new LinkedHashMap<String, Quantity>();
@@ -170,6 +174,12 @@ public final class MechanicalDesignData implements Serializable {
       CompressorMechanicalDesign compressorDesign = (CompressorMechanicalDesign) design;
       impellerSizingIssues = compressorDesign.getImpellerSizingIssues();
       impellerSizingFeasible = impellerSizingIssues.isEmpty();
+      impellerSpeedSelected = compressorDesign.isImpellerSpeedSelected();
+      geometryAndWeightValid = compressorDesign.isGeometryAndWeightValid();
+      put(designBasis, "twoPoleGearRatio50Hz", compressorDesign.getTwoPoleGearRatio(50.0), "1", "getTwoPoleGearRatio",
+          true);
+      put(designBasis, "twoPoleGearRatio60Hz", compressorDesign.getTwoPoleGearRatio(60.0), "1", "getTwoPoleGearRatio",
+          true);
       put(designBasis, "impellerSizingSpeed", compressorDesign.getImpellerSizingSpeedRPM(), "rpm",
           "getImpellerSizingSpeedRPM", true);
       put(designBasis, "impellerTipSpeed", compressorDesign.getTipSpeed(), "m/s", "getTipSpeed", true);

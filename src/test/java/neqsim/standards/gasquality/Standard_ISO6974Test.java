@@ -1,5 +1,6 @@
 package neqsim.standards.gasquality;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeAll;
@@ -111,5 +112,40 @@ class Standard_ISO6974Test extends neqsim.NeqSimTest {
     double uGCV = standard.getValue("uncertaintyGCV");
     // With larger methane uncertainty, should still be a reasonable number
     assertTrue(uGCV > 0.0, "Uncertainty GCV should be positive with larger methane uncertainty");
+  }
+
+  /** Verify actual mole perturbations against independent binary mixtures without mutating the sample. */
+  @Test
+  void testBinaryMethaneUncertainty() {
+    SystemInterface gas = binaryGas(0.90);
+    Standard_ISO6974 standard = new Standard_ISO6974(gas);
+    standard.setComponentUncertainty("methane", 0.005);
+    standard.setComponentUncertainty("ethane", 0.0);
+    standard.setCoverageFactor(2.0);
+    standard.calculate();
+
+    Standard_ISO6976 plus = new Standard_ISO6976(binaryGas(0.905));
+    Standard_ISO6976 minus = new Standard_ISO6976(binaryGas(0.895));
+    plus.calculate();
+    minus.calculate();
+    double expected = Math.abs(plus.getValue("SuperiorCalorificValue") - minus.getValue("SuperiorCalorificValue"));
+    assertTrue(expected > 0.0);
+    assertEquals(expected, standard.getValue("uncertaintyGCV"), 1.0e-8);
+    assertEquals(0.90, gas.getComponent("methane").getNumberOfmoles(), 1.0e-12);
+    assertEquals(0.10, gas.getComponent("ethane").getNumberOfmoles(), 1.0e-12);
+  }
+
+  /**
+   * Creates a one-mole binary methane/ethane gas.
+   *
+   * @param methane methane mole fraction
+   * @return initialized gas
+   */
+  private static SystemInterface binaryGas(double methane) {
+    SystemInterface gas = new SystemSrkEos(288.15, 1.01325);
+    gas.addComponent("methane", methane);
+    gas.addComponent("ethane", 1.0 - methane);
+    gas.init(0);
+    return gas;
   }
 }

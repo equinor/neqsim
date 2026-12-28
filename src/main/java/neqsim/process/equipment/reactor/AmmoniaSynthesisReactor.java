@@ -33,7 +33,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  *
  * <h2>Features</h2>
  * <ul>
- * <li>Equilibrium conversion calculation using temperature and pressure</li>
+ * <li>Forward equilibrium using outlet temperature, pressure and gas fugacities</li>
  * <li>Per-pass conversion factor (typically 10-20% due to kinetic limitations)</li>
  * <li>Adiabatic or isothermal operation modes</li>
  * <li>Heat of reaction tracking</li>
@@ -204,53 +204,22 @@ public class AmmoniaSynthesisReactor extends TwoPortEquipment {
       return;
     }
 
-    // Determine conversion
-    double conversion = perPassConversion;
-    if (useEquilibriumConversion) {
-      conversion = calculateEquilibriumConversion(outSystem, n2Moles, h2Moles);
-    }
-
-    // Stoichiometry: N2 + 3H2 -> 2NH3
-    // Limit by both N2 and H2 availability
-    double n2Reacted = n2Moles * conversion;
-    double h2Required = n2Reacted * 3.0;
-    if (!useEquilibriumConversion && h2Required > h2Moles * 0.99) {
-      // Keep the historical hydrogen reserve for specified conversions only.
-      n2Reacted = h2Moles * 0.99 / 3.0;
-      h2Required = n2Reacted * 3.0;
-    }
-
-    double nh3Produced = n2Reacted * 2.0;
-
-    // Update compositions
-    outSystem.addComponent("nitrogen", -n2Reacted);
-    outSystem.addComponent("hydrogen", -h2Required);
-    outSystem.addComponent("ammonia", nh3Produced);
-
-    // Calculate heat of reaction
-    heatDuty = HEAT_OF_REACTION * n2Reacted; // Negative = exothermic
-
-    if (isothermal) {
-      // Keep temperature, remove heat
-      ThermodynamicOperations ops = new ThermodynamicOperations(outSystem);
-      try {
-        ops.TPflash();
-      } catch (Exception ex) {
-        logger.error("Isothermal TP flash failed: {}", ex.getMessage());
+    double inletEnthalpy = inStream.getThermoSystem().getEnthalpy();
+    double n2Reacted = useEquilibriumConversion ? solveEquilibriumExtent(outSystem, n2Moles, h2Moles, inletEnthalpy)
+        : Math.min(n2Moles * perPassConversion, h2Moles * 0.99 / 3.0);
+    double nh3Produced = 2.0 * n2Reacted;
+    double reactionHeat = HEAT_OF_REACTION * n2Reacted;
+    applyReaction(outSystem, n2Reacted);
+    try {
+      flashOutlet(outSystem, inletEnthalpy, reactionHeat);
+    } catch (RuntimeException ex) {
+      if (useEquilibriumConversion) {
+        throw ex;
       }
+      logger.error("Ammonia reactor outlet flash failed: {}", ex.getMessage());
       outSystem.init(3);
-    } else {
-      // Adiabatic: add heat to system
-      ThermodynamicOperations ops = new ThermodynamicOperations(outSystem);
-      double inletEnthalpy = inStream.getThermoSystem().getEnthalpy();
-      double newEnthalpy = inletEnthalpy - heatDuty; // Subtract negative = add
-      try {
-        ops.PHflash(newEnthalpy);
-      } catch (Exception ex) {
-        logger.error("Adiabatic PH flash failed: {}", ex.getMessage());
-        outSystem.init(3);
-      }
     }
+    heatDuty = isothermal ? reactionHeat + outSystem.getEnthalpy() - inletEnthalpy : reactionHeat;
 
     // Store results
     nitrogenConvertedMolPerSec = n2Reacted;
@@ -265,47 +234,101 @@ public class AmmoniaSynthesisReactor extends TwoPortEquipment {
   }
 
   /**
-   * Calculate the forward ideal-gas synthesis limit at inlet conditions.
+   * Find the forward extent using the residual at each trial's actual outlet temperature and composition.
    *
-   * <p>
-   * Gillespie and Beattie, Phys. Rev. 36, 743 (1930), doi:10.1103/PhysRev.36.743. The temperature term gives K for
-   * forming one mole of NH3 from half a mole of N2 and 1.5 moles of H2. Using partial pressures in atmospheres,
-   * equilibrium requires yNH3 = K (P / atm) sqrt(yN2 yH2^3). The exponent on pressure is one for this reaction basis.
-   * </p>
-   *
-   * @param feed inlet gas including any recycled ammonia and inerts
-   * @param n2Moles nitrogen feed in mol/s
-   * @param h2Moles hydrogen feed in mol/s
-   * @return fraction of inlet nitrogen consumed, zero if the feed is already product rich
+   * @param feed inlet state containing nitrogen, hydrogen and ammonia
+   * @param nitrogen inlet nitrogen amount in mol/s
+   * @param hydrogen inlet hydrogen amount in mol/s
+   * @param inletEnthalpy inlet stream enthalpy in W
+   * @return forward consumption of nitrogen in mol/s
    */
-  private double calculateEquilibriumConversion(SystemInterface feed, double n2Moles, double h2Moles) {
-    double tempK = feed.getTemperature();
-    double logKp = -2.691122 * Math.log10(tempK) - 5.519265e-5 * tempK + 1.848863e-7 * tempK * tempK + 2001.6 / tempK
-        + 2.6899;
-    double kpPressure = Math.pow(10.0, logKp) * feed.getPressure() / ThermodynamicConstantsInterface.referencePressure;
-
-    // Normalize by inlet moles so flow units and scale cancel. Per mole of N2 consumed the
-    // total decreases by two moles. Cross multiplication avoids division by a depleted reactant.
-    double total = feed.getTotalNumberOfMoles();
-    double nitrogen = n2Moles / total;
-    double hydrogen = h2Moles / total;
-    double ammonia = feed.getComponent("ammonia").getNumberOfmoles() / total;
+  private double solveEquilibriumExtent(SystemInterface feed, double nitrogen, double hydrogen, double inletEnthalpy) {
+    new ThermodynamicOperations(feed).TPflash();
+    feed.init(3);
+    if (equilibriumResidual(feed) >= 0.0) {
+      return 0.0;
+    }
     double lower = 0.0;
-    double upper = Math.min(nitrogen, hydrogen / 3.0);
-    // The reaction quotient increases monotonically with extent. If the inlet already exceeds
-    // equilibrium the lower bound stays zero, consistent with a synthesis-only reactor.
-    for (int i = 0; i < 54; i++) {
+    final double limit = Math.min(nitrogen, hydrogen / 3.0);
+    double upper = limit;
+    for (int i = 0; i < 40 && upper - lower > limit * 1.0e-10; i++) {
       double extent = 0.5 * (lower + upper);
-      double remainingHydrogen = hydrogen - 3.0 * extent;
-      double reactants = kpPressure * remainingHydrogen * Math.sqrt((nitrogen - extent) * remainingHydrogen);
-      double products = (ammonia + 2.0 * extent) * (1.0 - 2.0 * extent);
-      if (products < reactants) {
+      SystemInterface trial = feed.clone();
+      applyReaction(trial, extent);
+      flashOutlet(trial, inletEnthalpy, HEAT_OF_REACTION * extent);
+      if (equilibriumResidual(trial) < 0.0) {
         lower = extent;
       } else {
         upper = extent;
       }
     }
-    return lower / nitrogen;
+    return 0.5 * (lower + upper);
+  }
+
+  /**
+   * Add stoichiometric changes for one forward extent.
+   *
+   * @param fluid fluid to update
+   * @param extent nitrogen consumed in mol/s
+   */
+  private static void applyReaction(SystemInterface fluid, double extent) {
+    fluid.addComponent("nitrogen", -extent);
+    fluid.addComponent("hydrogen", -3.0 * extent);
+    fluid.addComponent("ammonia", 2.0 * extent);
+  }
+
+  /**
+   * Solve the outlet at fixed temperature or fixed total enthalpy including the reaction heat.
+   *
+   * @param fluid outlet composition to flash
+   * @param inletEnthalpy inlet stream enthalpy in W
+   * @param reactionHeat reaction heat in W on the existing formation reference
+   */
+  private void flashOutlet(SystemInterface fluid, double inletEnthalpy, double reactionHeat) {
+    ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
+    if (isothermal) {
+      operations.TPflash();
+    } else {
+      operations.PHflash(inletEnthalpy - reactionHeat);
+    }
+    fluid.init(3);
+  }
+
+  /**
+   * Check equilibrium for the reaction basis of one mole of ammonia, using Gillespie and Beattie (1930),
+   * doi:10.1103/PhysRev.36.743. Cross multiplication avoids a singularity at reactant depletion.
+   *
+   * @param fluid solved synthesis state
+   * @return positive for product-rich gas and negative for reactant-rich gas
+   */
+  private static double equilibriumResidual(SystemInterface fluid) {
+    if (!fluid.hasPhaseType("gas") || fluid.getNumberOfPhases() != 1) {
+      throw new IllegalStateException("Ammonia synthesis equilibrium requires a single gas phase.");
+    }
+    double tempK = fluid.getTemperature();
+    double logKp = -2.691122 * Math.log10(tempK) - 5.519265e-5 * tempK + 1.848863e-7 * tempK * tempK + 2001.6 / tempK
+        + 2.6899;
+    double kpPressure = Math.pow(10.0, logKp) * fluid.getPressure() / ThermodynamicConstantsInterface.referencePressure;
+    double nitrogen = fugacityFraction(fluid, "nitrogen");
+    double hydrogen = fugacityFraction(fluid, "hydrogen");
+    double ammonia = fugacityFraction(fluid, "ammonia");
+    double residual = ammonia - kpPressure * hydrogen * Math.sqrt(nitrogen * hydrogen);
+    if (!Double.isFinite(residual)) {
+      throw new IllegalStateException("Ammonia synthesis equilibrium residual is not finite.");
+    }
+    return residual;
+  }
+
+  /**
+   * Obtain the component fugacity divided by the gas pressure.
+   *
+   * @param fluid solved gas state
+   * @param name component name
+   * @return mole fraction times the fugacity coefficient
+   */
+  private static double fugacityFraction(SystemInterface fluid, String name) {
+    var component = fluid.getPhase("gas").getComponent(name);
+    return component.getx() * component.getFugacityCoefficient();
   }
 
   /**
@@ -379,6 +402,9 @@ public class AmmoniaSynthesisReactor extends TwoPortEquipment {
    * @param conversion per-pass conversion (typical 0.10-0.20)
    */
   public void setPerPassConversion(double conversion) {
+    if (!Double.isFinite(conversion) || conversion < 0.0 || conversion > 1.0) {
+      throw new IllegalArgumentException("Per-pass conversion must be finite and between zero and one.");
+    }
     this.perPassConversion = conversion;
   }
 

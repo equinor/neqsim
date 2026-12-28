@@ -50,6 +50,15 @@ public final class NeqSimSpanWagner {
   private static final double[] GEPS = {1, 1, 1, 1, 1};
   private static final double[] GETA = {25, 25, 25, 15, 20};
 
+  /** Upper reduced density of the search, about 1870 kg/m3 and outside the fluid range of the equation. */
+  private static final double MAXIMUM_DELTA = 4.0;
+  /** Relative step size at which a density iteration has converged; the Newton error after the step is far smaller. */
+  private static final double DENSITY_TOLERANCE = 1e-8;
+  /** Largest relative change of density in one step towards the critical density. */
+  private static final double MAXIMUM_INWARD_STEP = 0.1;
+  /** Iteration limit; plain bisection of the widest bracket to the tolerance needs about 30 steps. */
+  private static final int MAXIMUM_DENSITY_ITERATIONS = 100;
+
   /** Holder for Helmholtz energy derivatives. */
   private static class Derivs {
     double a0; // ideal part
@@ -154,6 +163,138 @@ public final class NeqSimSpanWagner {
       delta = deltaNew;
     }
     return delta;
+  }
+
+  /**
+   * Solve for the molar density of the fluid root that lies on the same side of the critical density as a guess.
+   *
+   * <p>
+   * Above the critical temperature there is one root, and it is returned for any guess. Below the critical temperature
+   * the pressure curve P(rho) can have a gas root and a liquid root. The guess selects one of them, so a saturated gas
+   * and a saturated liquid keep different densities also when another equation of state puts the saturation pressure at
+   * a slightly different place. If that root does not exist at this pressure, the only remaining root is returned.
+   * </p>
+   *
+   * @param temperature temperature in K
+   * @param pressure pressure in Pa
+   * @param densityGuess approximate molar density in mol/m3; only its size compared with the critical density matters
+   * for the selected root
+   * @return molar density in mol/m3 at a mechanically stable root, or NaN for invalid input or when no root is found
+   */
+  public static double getDensityNear(double temperature, double pressure, double densityGuess) {
+    if (!Double.isFinite(temperature) || temperature <= 0.0 || !Double.isFinite(pressure) || pressure <= 0.0
+        || !Double.isFinite(densityGuess) || densityGuess <= 0.0) {
+      return Double.NaN;
+    }
+    double tau = TC / temperature;
+    if (temperature >= TC) {
+      return RHOC * solveSingleRoot(tau, pressure, densityGuess / RHOC);
+    }
+    boolean dense = densityGuess > RHOC;
+    double delta = solveBranch(tau, pressure, dense);
+    if (Double.isNaN(delta)) {
+      delta = solveBranch(tau, pressure, !dense);
+    }
+    return RHOC * delta;
+  }
+
+  /**
+   * Finds the gas or the liquid root below the critical temperature with Newton steps from the outer side.
+   *
+   * <p>
+   * The gas isotherm starts as an ideal gas and bends downwards, and the liquid isotherm bends upwards. Newton steps
+   * from the ideal-gas density therefore move towards the gas root without passing it. The liquid search starts at the
+   * saturated liquid density: a root at lower pressure is approached in the same way, and for a root at higher pressure
+   * the first step goes to the denser side of it. This matters because the reference equation has extra roots without
+   * physical meaning between the two branches, which a start near the critical density can hit. A step that reaches the
+   * unstable region, where the pressure falls with density, or the other side of the critical density shows that the
+   * branch has no root. Steps towards the critical density are limited, so that they do not jump over that region.
+   * </p>
+   *
+   * @param tau inverse reduced temperature (Tc / T), above 1
+   * @param pressure pressure in Pa
+   * @param dense true for the liquid branch, false for the gas branch
+   * @return reduced density, or NaN if the branch has no root at this pressure
+   */
+  private static double solveBranch(double tau, double pressure, boolean dense) {
+    double pressureScale = R * TC / tau * RHOC;
+    double delta = dense ? saturatedLiquidDelta(tau) : Math.min(pressure / pressureScale, 1.0);
+    for (int iteration = 0; iteration < MAXIMUM_DENSITY_ITERATIONS; iteration++) {
+      Derivs d = new Derivs();
+      alphar(delta, tau, d);
+      double error = pressureScale * delta * (1.0 + delta * d.ar_d) - pressure;
+      double slope = pressureScale * (1.0 + 2.0 * delta * d.ar_d + delta * delta * d.ar_dd);
+      double next = delta - error / slope;
+      if (dense) {
+        next = Math.max(next, (1.0 - MAXIMUM_INWARD_STEP) * delta);
+      } else {
+        next = Math.min(next, (1.0 + MAXIMUM_INWARD_STEP) * delta);
+      }
+      if (!(slope > 0.0) || !(next > 0.0) || next > 1.0 != dense) {
+        return Double.NaN;
+      }
+      if (Math.abs(next - delta) <= DENSITY_TOLERANCE * delta) {
+        return next;
+      }
+      delta = next;
+    }
+    return Double.NaN;
+  }
+
+  /**
+   * Evaluates the ancillary equation for the saturated liquid density, Span and Wagner (1996). The deviation from the
+   * equation of state is below 0.1 % up to 303 K.
+   *
+   * @param tau inverse reduced temperature (Tc / T), above 1
+   * @return reduced saturated liquid density
+   */
+  private static double saturatedLiquidDelta(double tau) {
+    double theta = 1.0 - 1.0 / tau;
+    return Math.exp(1.9245108 * Math.pow(theta, 0.34) - 0.62385555 * Math.sqrt(theta)
+        - 0.32731127 * Math.pow(theta, 10.0 / 6.0) + 0.39245142 * Math.pow(theta, 11.0 / 6.0));
+  }
+
+  /**
+   * Finds the only root at and above the critical temperature with Newton steps that are kept inside a bracket.
+   *
+   * <p>
+   * The pressure rises with density along the whole isotherm. Every evaluated point narrows the bracket: a pressure
+   * that is too low moves the lower limit up, one that is too high moves the upper limit down. Close to the critical
+   * point the isotherm is almost flat and a Newton step can jump far away; a step that leaves the bracket is replaced
+   * by the midpoint.
+   * </p>
+   *
+   * @param tau inverse reduced temperature (Tc / T), at most 1
+   * @param pressure pressure in Pa
+   * @param start approximate reduced density
+   * @return reduced density, or NaN if the pressure is outside the density range of the search
+   */
+  private static double solveSingleRoot(double tau, double pressure, double start) {
+    double pressureScale = R * TC / tau * RHOC;
+    double low = 0.0;
+    double high = MAXIMUM_DELTA;
+    double delta = start < high ? start : 0.5 * high;
+    for (int iteration = 0; iteration < MAXIMUM_DENSITY_ITERATIONS; iteration++) {
+      Derivs d = new Derivs();
+      alphar(delta, tau, d);
+      double error = pressureScale * delta * (1.0 + delta * d.ar_d) - pressure;
+      double slope = pressureScale * (1.0 + 2.0 * delta * d.ar_d + delta * delta * d.ar_dd);
+      if (error < 0.0) {
+        low = delta;
+      } else {
+        high = delta;
+      }
+      double next = delta - error / slope;
+      if (!(slope > 0.0) || !(next > low && next < high)) {
+        next = 0.5 * (low + high);
+      }
+      if (Math.abs(next - delta) <= DENSITY_TOLERANCE * delta) {
+        // Bisection against the upper limit means that no density in the range gives this pressure.
+        return next < MAXIMUM_DELTA * (1.0 - 1e-6) ? next : Double.NaN;
+      }
+      delta = next;
+    }
+    return Double.NaN;
   }
 
   /**
