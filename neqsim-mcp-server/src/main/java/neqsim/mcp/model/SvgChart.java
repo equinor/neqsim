@@ -3,6 +3,9 @@ package neqsim.mcp.model;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonNull;
+import com.google.gson.JsonObject;
 
 /**
  * Small XY chart that is written as SVG, with several series, rounded axis values, limit lines and points.
@@ -72,7 +75,7 @@ public final class SvgChart {
   }
 
   /**
-   * Adds a line. Values that are not finite are left out.
+   * Adds a line. Non-finite coordinate pairs mark gaps rather than interpolated segments.
    *
    * @param name name in the legend
    * @param x horizontal values
@@ -84,12 +87,13 @@ public final class SvgChart {
           "Series " + name + " has " + x.length + " x values and " + y.length + " y values");
     }
     Series series = new Series(name);
+    boolean hasFinitePair = false;
     for (int i = 0; i < x.length; i++) {
-      if (Double.isFinite(x[i]) && Double.isFinite(y[i])) {
-        series.values.add(new double[] {x[i], y[i]});
-      }
+      double[] pair = {x[i], y[i]};
+      series.values.add(pair);
+      hasFinitePair |= finitePair(pair);
     }
-    if (!series.values.isEmpty()) {
+    if (hasFinitePair) {
       lines.add(series);
     }
   }
@@ -102,6 +106,9 @@ public final class SvgChart {
    * @param y vertical value
    */
   public void addPoint(String name, double x, double y) {
+    if (!Double.isFinite(x) || !Double.isFinite(y)) {
+      throw new IllegalArgumentException("Point " + name + " needs finite coordinates");
+    }
     Series series = new Series(name);
     series.values.add(new double[] {x, y});
     points.add(series);
@@ -117,6 +124,9 @@ public final class SvgChart {
   public void addLimit(String name, String axis, double value) {
     if (!"x".equals(axis) && !"y".equals(axis)) {
       throw new IllegalArgumentException("Limit " + name + " needs axis x or y, not " + axis);
+    }
+    if (!Double.isFinite(value)) {
+      throw new IllegalArgumentException("Limit " + name + " needs a finite value");
     }
     Series series = new Series(name);
     series.values.add("x".equals(axis) ? new double[] {value, Double.NaN} : new double[] {Double.NaN, value});
@@ -189,13 +199,20 @@ public final class SvgChart {
       }
     }
     for (int i = 0; i < lines.size(); i++) {
-      svg.append("<polyline fill='none' stroke='").append(COLORS[i % COLORS.length])
-          .append("' stroke-width='2' stroke-dasharray='").append(PATTERNS[i % PATTERNS.length]).append("' points='");
-      for (double[] value : lines.get(i).values) {
-        svg.append(number(place(value[0], xTicks, LEFT, RIGHT))).append(',')
-            .append(number(place(value[1], yTicks, bottom, TOP))).append(' ');
+      List<double[]> values = lines.get(i).values;
+      int first = 0;
+      while (first < values.size()) {
+        if (!finitePair(values.get(first))) {
+          first++;
+          continue;
+        }
+        int end = first + 1;
+        while (end < values.size() && finitePair(values.get(end))) {
+          end++;
+        }
+        drawSegment(svg, values.subList(first, end), i, xTicks, yTicks, bottom);
+        first = end;
       }
-      svg.append("'/>\n");
     }
     for (int i = 0; i < points.size(); i++) {
       double[] value = points.get(i).values.get(0);
@@ -221,7 +238,109 @@ public final class SvgChart {
   }
 
   /**
-   * Finds the lowest and highest value of an axis.
+   * Returns the numeric inputs represented by the SVG, including nulls at line gaps.
+   *
+   * @return chart type, title, unit-bearing axis labels, line series, points and limits
+   */
+  public JsonObject toChartData() {
+    JsonObject data = new JsonObject();
+    data.addProperty("kind", "xy");
+    data.addProperty("title", title);
+    data.addProperty("xLabel", xLabel);
+    data.addProperty("yLabel", yLabel);
+    JsonArray seriesData = new JsonArray();
+    for (Series item : lines) {
+      JsonObject series = new JsonObject();
+      series.addProperty("name", item.name);
+      JsonArray x = new JsonArray();
+      JsonArray y = new JsonArray();
+      for (double[] pair : item.values) {
+        addCoordinate(x, pair[0]);
+        addCoordinate(y, pair[1]);
+      }
+      series.add("x", x);
+      series.add("y", y);
+      seriesData.add(series);
+    }
+    data.add("series", seriesData);
+    JsonArray pointData = new JsonArray();
+    for (Series item : points) {
+      JsonObject point = new JsonObject();
+      point.addProperty("label", item.name);
+      point.addProperty("x", item.values.get(0)[0]);
+      point.addProperty("y", item.values.get(0)[1]);
+      pointData.add(point);
+    }
+    data.add("points", pointData);
+    JsonArray limitData = new JsonArray();
+    for (Series item : limits) {
+      JsonObject limit = new JsonObject();
+      double[] pair = item.values.get(0);
+      boolean vertical = Double.isFinite(pair[0]);
+      limit.addProperty("label", item.name);
+      limit.addProperty("axis", vertical ? "x" : "y");
+      limit.addProperty("value", vertical ? pair[0] : pair[1]);
+      limitData.add(limit);
+    }
+    data.add("limits", limitData);
+    return data;
+  }
+
+  /**
+   * Writes a coordinate, preserving unavailable data as JSON null.
+   *
+   * @param coordinates series coordinate array
+   * @param value coordinate
+   */
+  private static void addCoordinate(JsonArray coordinates, double value) {
+    if (Double.isFinite(value)) {
+      coordinates.add(value);
+    } else {
+      coordinates.add(JsonNull.INSTANCE);
+    }
+  }
+
+  /**
+   * Checks if both coordinates are available.
+   *
+   * @param pair x and y coordinates
+   * @return whether the pair can be drawn
+   */
+  private static boolean finitePair(double[] pair) {
+    return Double.isFinite(pair[0]) && Double.isFinite(pair[1]);
+  }
+
+  /**
+   * Draws a contiguous finite part of a line without bridging missing data.
+   *
+   * @param svg text to extend
+   * @param segment contiguous finite pairs
+   * @param index series index
+   * @param xTicks horizontal ticks
+   * @param yTicks vertical ticks
+   * @param bottom bottom edge of plot
+   */
+  private static void drawSegment(StringBuilder svg, List<double[]> segment, int index, double[] xTicks,
+      double[] yTicks, int bottom) {
+    String color = COLORS[index % COLORS.length];
+    if (segment.size() == 1) {
+      double[] pair = segment.get(0);
+      svg.append("<circle class='isolated-sample' cx='").append(number(place(pair[0], xTicks, LEFT, RIGHT)))
+          .append("' cy='").append(number(place(pair[1], yTicks, bottom, TOP))).append("' r='3' fill='").append(color)
+          .append("'/>\n");
+      return;
+    }
+    svg.append("<polyline fill='none' stroke='").append(color).append("' stroke-width='2' stroke-dasharray='")
+        .append(PATTERNS[index % PATTERNS.length]).append("' points='");
+    for (double[] pair : segment) {
+      svg.append(number(place(pair[0], xTicks, LEFT, RIGHT))).append(',')
+          .append(number(place(pair[1], yTicks, bottom, TOP))).append(' ');
+    }
+    svg.append("'/>\n");
+  }
+
+  /**
+   * Finds the lowest and highest value of an axis using only drawable data and limits.
    *
    * @param axis 0 for horizontal and 1 for vertical
    * @return minimum and maximum
@@ -231,13 +350,19 @@ public final class SvgChart {
     double maximum = Double.NEGATIVE_INFINITY;
     List<Series> all = new ArrayList<>(lines);
     all.addAll(points);
-    all.addAll(limits);
-    for (Series series : all) {
-      for (double[] value : series.values) {
-        if (!Double.isNaN(value[axis])) {
-          minimum = Math.min(minimum, value[axis]);
-          maximum = Math.max(maximum, value[axis]);
+    for (Series item : all) {
+      for (double[] pair : item.values) {
+        if (finitePair(pair)) {
+          minimum = Math.min(minimum, pair[axis]);
+          maximum = Math.max(maximum, pair[axis]);
         }
+      }
+    }
+    for (Series limit : limits) {
+      double value = limit.values.get(0)[axis];
+      if (Double.isFinite(value)) {
+        minimum = Math.min(minimum, value);
+        maximum = Math.max(maximum, value);
       }
     }
     return new double[] {minimum, maximum};

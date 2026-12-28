@@ -13,6 +13,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.SvgChart;
+import neqsim.util.NeqSimVersion;
 
 /**
  * Generates inline visual content (SVG charts, Mermaid diagrams, HTML tables) that can be rendered directly in chat
@@ -113,9 +114,10 @@ public final class VisualizationRunner {
       }
     }
     addPointsAndLimits(chart, input);
-    chart.setFooter("NeqSim, " + model);
+    chart.setFooter(rendererFooter("Calculated with " + model));
 
     JsonObject response = chartResponse(chart, "phaseEnvelope");
+    response.add("chartProvenance", chartProvenance("phaseEnvelopeCalculation", model));
     response.add("dataPoints", envelope);
     response.addProperty("pointCount", envelope.size());
     response.add("criticalPoints", extremes);
@@ -235,7 +237,55 @@ public final class VisualizationRunner {
     response.addProperty("visualizationType", type);
     response.addProperty("svg", chart.toSvg());
     response.addProperty("mimeType", "image/svg+xml");
+    response.add("chartData", chart.toChartData());
+    response.add("chartProvenance", chartProvenance("callerSupplied", null));
     return response;
+  }
+
+  /**
+   * Identifies the renderer and distinguishes calculated values from caller-supplied data.
+   *
+   * @param source origin of plotted values
+   * @param calculatedModel actual calculation model, or null for supplied data
+   * @return chart-specific provenance (not an engineering quality verdict)
+   */
+  private static JsonObject chartProvenance(String source, String calculatedModel) {
+    JsonObject provenance = new JsonObject();
+    provenance.addProperty("dataOrigin", source);
+    provenance.addProperty("rendererNeqSimVersion", NeqSimVersion.get());
+    if (calculatedModel != null) {
+      provenance.addProperty("calculationModel", calculatedModel);
+    }
+    return provenance;
+  }
+
+  /**
+   * Adds the running renderer version while retaining supplied footer text.
+   *
+   * @param details optional additional footer
+   * @return version and details
+   */
+  private static String rendererFooter(String details) {
+    return (details.isBlank() ? "" : details + " | ") + "Rendered by NeqSim " + NeqSimVersion.get();
+  }
+
+  /**
+   * Returns the category values used to draw a bar or pie chart.
+   *
+   * @param title chart title
+   * @param yLabel unit-bearing value label
+   * @param labels category names
+   * @param values plotted values
+   * @return data for client-side plotting
+   */
+  private static JsonObject categoryData(String title, String yLabel, JsonArray labels, List<Double> values) {
+    JsonObject data = new JsonObject();
+    data.addProperty("kind", "category");
+    data.addProperty("title", title);
+    data.addProperty("valueLabel", yLabel);
+    data.add("labels", labels.deepCopy());
+    data.add("values", GSON.toJsonTree(values));
+    return data;
   }
 
   /**
@@ -382,7 +432,7 @@ public final class VisualizationRunner {
     int top = 45;
     int plotH = 260;
     int width = Math.max(360, left + 20 + n * barPitch + 20);
-    int height = top + plotH + 45;
+    int height = top + plotH + 65;
     double zero = top + plotH - (0.0 - axisMin) / axisSpan * plotH;
 
     StringBuilder svg = new StringBuilder();
@@ -420,11 +470,14 @@ public final class VisualizationRunner {
     svg.append(String.format(Locale.US, "<line x1='%d' y1='%d' x2='%d' y2='%d' stroke='black'/>%n", left, top, left,
         top + plotH));
 
+    appendRendererFooter(svg, width, height);
     svg.append("</svg>");
 
     JsonObject response = new JsonObject();
     response.addProperty("status", "success");
     response.addProperty("visualizationType", "barChart");
+    response.add("chartData", categoryData(title, yLabel, labels, vals));
+    response.add("chartProvenance", chartProvenance("callerSupplied", null));
     response.addProperty("svg", svg.toString());
     response.addProperty("mimeType", "image/svg+xml");
     return GSON.toJson(response);
@@ -489,7 +542,7 @@ public final class VisualizationRunner {
     if (input.has("power_kW")) {
       operating.append(String.format(Locale.US, "Power %.0f kW", required(input, "power_kW")));
     }
-    chart.setFooter(operating.toString().trim());
+    chart.setFooter(rendererFooter(operating.toString().trim()));
     JsonObject response = chartResponse(chart, "compressorMap");
     if (!notShown.isEmpty()) {
       response.add("warnings", GSON.toJsonTree(notShown));
@@ -664,34 +717,50 @@ public final class VisualizationRunner {
     double total = 0;
     List<Double> vals = new ArrayList<Double>();
     for (int i = 0; i < n; i++) {
-      double v = Math.abs(values.get(i).getAsDouble());
+      double v = values.get(i).getAsDouble();
+      if (!Double.isFinite(v) || v < 0.0) {
+        return errorJson("Pie chart values must be finite and non-negative");
+      }
       vals.add(v);
       total += v;
     }
-    if (total == 0) {
-      total = 1;
+    if (!Double.isFinite(total) || total <= 0.0) {
+      return errorJson("Pie chart needs a finite positive total");
     }
 
-    int size = 400;
+    int width = 460;
+    for (JsonElement category : categories) {
+      width = Math.max(width, 350 + 7 * category.getAsString().length() + 60);
+    }
+    int height = Math.max(340, 90 + n * 22);
     int cx = 160;
-    int cy = 180;
+    int cy = 170;
     int r = 120;
 
     String[] colors = {"#2196F3", "#4CAF50", "#FF9800", "#E91E63", "#9C27B0", "#00BCD4", "#795548", "#607D8B"};
 
     StringBuilder svg = new StringBuilder();
     svg.append("<svg xmlns='http://www.w3.org/2000/svg' ");
-    svg.append("width='").append(size).append("' height='").append(size).append("'>\n");
+    svg.append("viewBox='0 0 ").append(width).append(' ').append(height).append("' width='").append(width)
+        .append("' height='").append(height).append("' font-family='Arial, sans-serif'>\n");
     svg.append("<rect width='100%' height='100%' fill='white'/>\n");
 
     // Title
-    svg.append("<text x='").append(size / 2).append("' y='25' ");
+    svg.append("<text x='").append(width / 2).append("' y='25' ");
     svg.append("text-anchor='middle' font-size='14' font-weight='bold'>");
     svg.append(escapeXml(title)).append("</text>\n");
 
     double startAngle = 0;
     for (int i = 0; i < n; i++) {
       double fraction = vals.get(i) / total;
+      if (fraction == 0.0) {
+        continue;
+      }
+      if (fraction == 1.0) {
+        svg.append("<circle class='pie-slice' cx='").append(cx).append("' cy='").append(cy).append("' r='").append(r)
+            .append("' fill='").append(colors[i % colors.length]).append("'/>\n");
+        continue;
+      }
       double angle = fraction * 2 * Math.PI;
       double endAngle = startAngle + angle;
 
@@ -727,15 +796,31 @@ public final class VisualizationRunner {
       svg.append("</text>\n");
     }
 
+    appendRendererFooter(svg, width, height);
     svg.append("</svg>");
 
     JsonObject response = new JsonObject();
     response.addProperty("status", "success");
     response.addProperty("visualizationType", "pieChart");
+    response.add("chartData", categoryData(title, text(input, "yLabel", "Value"), categories, vals));
+    response.add("chartProvenance", chartProvenance("callerSupplied", null));
     response.addProperty("title", title);
     response.addProperty("svg", svg.toString());
     response.addProperty("mimeType", "image/svg+xml");
     return GSON.toJson(response);
+  }
+
+  /**
+   * Writes the version footer below a category chart.
+   *
+   * @param svg SVG to extend
+   * @param width chart width
+   * @param height chart height
+   */
+  private static void appendRendererFooter(StringBuilder svg, int width, int height) {
+    svg.append("<text x='").append(width - 12).append("' y='").append(height - 6)
+        .append("' text-anchor='end' font-size='9' fill='#555555'>").append(escapeXml(rendererFooter("")))
+        .append("</text>\n");
   }
 
   /**
@@ -773,7 +858,7 @@ public final class VisualizationRunner {
       return errorJson("Provide 'xValues' and 'yValues' arrays, or 'series' with x and y, for line chart");
     }
     addPointsAndLimits(chart, input);
-    chart.setFooter(text(input, "footer", ""));
+    chart.setFooter(rendererFooter(text(input, "footer", "")));
     JsonObject response = chartResponse(chart, "lineChart");
     response.addProperty("title", text(input, "title", "Line chart"));
     response.addProperty("dataPointCount", count);

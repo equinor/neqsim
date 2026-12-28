@@ -915,6 +915,37 @@ The LLM uses `eos: "CPA"` which is the correct choice for associating fluids:
 
 ---
 
+## Reusable SVG chart data
+
+`generateVisualization` returns the existing SVG and MIME type plus `chartData` and
+`chartProvenance` for line charts, phase envelopes, compressor maps, bar charts and
+pie charts. The JSON is suitable for redrawing a figure without reading rounded pixel
+coordinates from the SVG.
+
+- XY data contains the title, axis labels (include units in supplied labels), series
+  with exact numeric `x`/`y` arrays, labelled points and limits. A null coordinate
+  marks a missing sample; the SVG does not join the line across the gap.
+- Category data contains `labels`, signed numeric `values` for bars, and
+  `valueLabel`. Pie data must be non-negative with a finite positive total; a sole
+  positive category is drawn as a full circle.
+- `chartProvenance.rendererNeqSimVersion` is the version generating the chart.
+  `dataOrigin: phaseEnvelopeCalculation` reports the actual model; other chart data
+  are `callerSupplied`. Rendering does not establish the calculation method or
+  suitability of externally supplied values. Include source/date details in the
+  optional line-chart `footer` when known.
+- The existing phase-envelope `dataPoints` and `criticalPoints` fields remain.
+  PNG export and additional ready-made engineering figure adapters are separate.
+
+Example (supplied data, not a NeqSim fluid calculation):
+
+```json
+{"type":"lineChart","title":"Pipeline pressure","xLabel":"Distance (km)",
+ "yLabel":"Pressure (bara)","xValues":[0,10,20,30],
+ "series":[{"name":"Case A","y":[80,77,null,72]},
+           {"name":"Case B","y":[80,78,76,74]}],
+ "limits":[{"label":"Minimum operating pressure","axis":"y","value":70}]}
+```
+
 ## Testing
 
 ### Integration Test Suite

@@ -2283,9 +2283,10 @@ public final class SchemaCatalog {
     properties.put("labels", stringArraySchema("One name for each value (barChart, pieChart)"));
     properties.put("categories", stringArraySchema("Other name for labels"));
     properties.put("values", numberArraySchema("One number for each label (barChart, pieChart)"));
-    properties.put("xValues", numberArraySchema("X values of a single line (lineChart)"));
-    properties.put("yValues", numberArraySchema("Y values of a single line (lineChart)"));
-    properties.put("series", typedArraySchema("Several lines, each with name, x and y (lineChart)"));
+    properties.put("xValues", chartCoordinateArray("X values of a single line (lineChart); null marks a gap"));
+    properties.put("yValues", chartCoordinateArray("Y values of a single line (lineChart); null marks a gap"));
+    properties.put("series", typedArraySchema("Several lines, each with name, x and y (lineChart); null marks a gap"));
+    properties.put("footer", stringProp("Optional caller-supplied annotation below the line chart"));
     properties.put("equipment",
         typedArraySchema("Non-empty list of units with unique names and types in flow order (flowsheet)"));
     properties.put("connections", typedArraySchema(
@@ -2313,6 +2314,20 @@ public final class SchemaCatalog {
             selectorRequiredSchema("type", "flowsheet", "equipment")));
 
     return GSON.toJson(schema);
+  }
+
+  /**
+   * Allows finite numeric coordinates or null markers for gaps.
+   *
+   * @param description coordinate description
+   * @return array schema
+   */
+  private static Map<String, Object> chartCoordinateArray(String description) {
+    Map<String, Object> property = numberArraySchema(description);
+    Map<String, Object> items = new LinkedHashMap<String, Object>();
+    items.put("type", Arrays.asList("number", "null"));
+    property.put("items", items);
+    return property;
   }
 
   /**
@@ -3545,6 +3560,12 @@ public final class SchemaCatalog {
                 : Arrays.asList("success", "ok", "error")));
     properties.put("message", stringProp("Human-readable status or error message"));
     properties.put("errors", typedArraySchema("Tool-specific error details"));
+    if ("visualize".equals(toolName)) {
+      properties.put("chartData", objectProp("SVG chart data: kind xy or category, title, axis/value labels, "
+          + "series with x/y arrays and null gaps, points and limits, or category labels and numeric values"));
+      properties.put("chartProvenance", objectProp(
+          "Origin of plotted values and renderer NeqSim version; " + "calculationModel only for calculated charts"));
+    }
     schema.put("properties", properties);
     return GSON.toJson(schema);
   }
