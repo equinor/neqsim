@@ -115,6 +115,6 @@ public class NeqSimDataBaseComponentLookupTest {
         missing.add(standard.get(i));
       }
     }
-    assertEquals(0, missing.size(), "components absent from COMP_EXT.csv: " + missing);
+    assertEquals(0, missing.size(), "components absent from COMP_EXT.csv.gz: " + missing);
   }
 }

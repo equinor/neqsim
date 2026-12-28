@@ -1,14 +1,21 @@
 package neqsim.util.database;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Properties;
+import java.util.zip.GZIPInputStream;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.h2.jdbc.JdbcSQLSyntaxErrorException;
@@ -33,6 +40,12 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
   private static String username = "remote";
   private static String password = "remote";
 
+  /** Classpath resource for the standard component table. */
+  private static final String STANDARD_COMP_RESOURCE = "data/COMP.csv";
+  /** Classpath resource for the compressed extended component table. */
+  private static final String EXTENDED_COMP_RESOURCE = "data/COMP_EXT.csv.gz";
+  /** Legacy uncompressed classpath path for the extended component table. */
+  private static final String LEGACY_EXTENDED_COMP_RESOURCE = "data/COMP_EXT.csv";
   /** URL of the default in-memory thermodynamic database. */
   private static final String EMBEDDED_URL = "jdbc:h2:mem:neqsimthermodatabase";
   /** URL used to retain the populated database between connections. */
@@ -363,7 +376,15 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
    * @param tableName Name of table to replace
    */
   public static void updateTable(String tableName) {
-    updateTable(tableName, "data/" + tableName + ".csv");
+    String csvPath = "data/" + tableName + ".csv";
+    if (NeqSimDataBase.class.getClassLoader().getResource(csvPath) == null) {
+      String gzPath = csvPath + ".gz";
+      if (NeqSimDataBase.class.getClassLoader().getResource(gzPath) != null) {
+        updateTable(tableName, gzPath);
+        return;
+      }
+    }
+    updateTable(tableName, csvPath);
   }
 
   /**
@@ -407,14 +428,16 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
   @SuppressFBWarnings(value = {"SQL_NONCONSTANT_STRING_PASSED_TO_EXECUTE",
       "SQL_PREPARED_STATEMENT_GENERATED_FROM_NONCONSTANT_STRING"}, justification = "Statements use only packaged classpath CSV URLs and quoted ResultSet metadata; no caller input reaches the generated SQL.")
   private static void loadExtendedComponentTable() {
-    URL extended = NeqSimDataBase.class.getClassLoader().getResource("data/COMP_EXT.csv");
-    URL standard = NeqSimDataBase.class.getClassLoader().getResource("data/COMP.csv");
+    URL extended = NeqSimDataBase.class.getClassLoader().getResource(EXTENDED_COMP_RESOURCE);
+    URL standard = NeqSimDataBase.class.getClassLoader().getResource(STANDARD_COMP_RESOURCE);
     if (extended == null || standard == null) {
-      throw new IllegalStateException("Extended component loading requires data/COMP_EXT.csv and data/COMP.csv");
+      throw new IllegalStateException(
+          "Extended component loading requires " + EXTENDED_COMP_RESOURCE + " and " + STANDARD_COMP_RESOURCE);
     }
-    String extendedSource = "CSVREAD('file:" + extended + "')";
-    String source = "CSVREAD('file:" + standard + "')";
-    try (NeqSimDataBase database = new NeqSimDataBase()) {
+    String source = "CSVREAD('file:" + escapeSqlLiteral(standard.toString()) + "')";
+    try (CsvReadSource extendedCsv = openCsvReadSource(EXTENDED_COMP_RESOURCE, extended);
+        NeqSimDataBase database = new NeqSimDataBase()) {
+      String extendedSource = extendedCsv.sqlExpression();
       java.util.Set<String> extendedColumns = new java.util.HashSet<String>();
       try (ResultSet columns = database.getResultSet("SELECT * FROM " + extendedSource + " WHERE 1=0")) {
         java.sql.ResultSetMetaData metadata = columns.getMetaData();
@@ -546,6 +569,8 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
         }
         update.executeBatch();
       }
+    } catch (IOException ex) {
+      throw new IllegalStateException("Failed to decompress " + EXTENDED_COMP_RESOURCE, ex);
     } catch (SQLException | RuntimeException ex) {
       throw new IllegalStateException("Failed to preserve standard components in the extended database", ex);
     }
@@ -614,11 +639,22 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
       throw new RuntimeException(new neqsim.util.exception.InvalidInputException("NeqSimDataBase", "updateTable",
           "path", "- Resource " + path + " not found"));
     }
-    try (neqsim.util.database.NeqSimDataBase database = new neqsim.util.database.NeqSimDataBase()) {
+    CsvReadSource openedSource;
+    try {
+      openedSource = openCsvReadSource(path, url);
+    } catch (IOException ex) {
+      neqsim.util.exception.InvalidInputException invalidInputException = new neqsim.util.exception.InvalidInputException(
+          "NeqSimDataBase", "updateTable", "path",
+          "- Failed to decompress gzip resource " + path + ": " + ex.getMessage());
+      invalidInputException.initCause(ex);
+      throw new RuntimeException(invalidInputException);
+    }
+    try (CsvReadSource csvSource = openedSource; NeqSimDataBase database = new NeqSimDataBase()) {
       database.execute("DROP TABLE IF EXISTS " + tableName);
-      String sqlString = "CREATE TABLE " + tableName + " AS SELECT * FROM CSVREAD('file:" + url + "')";
+      String sqlString = "CREATE TABLE " + tableName + " AS SELECT * FROM " + csvSource.sqlExpression();
       database.execute(sqlString);
-      if ("COMP".equalsIgnoreCase(tableName) && "data/COMP_EXT.csv".equals(path)
+      if ("COMP".equalsIgnoreCase(tableName)
+          && (EXTENDED_COMP_RESOURCE.equals(path) || LEGACY_EXTENDED_COMP_RESOURCE.equals(path))
           && database.getConnection().getMetaData().getURL().startsWith("jdbc:h2:")) {
         createLookupIndex(database, "CREATE INDEX COMP_NAME_IDX ON COMP(NAME)");
       }
@@ -626,6 +662,117 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
       // System.out.println("Updated table " + tableName + " from file: " + url.getPath());
     } catch (Exception ex) {
       logger.error("Failed updating table " + tableName, ex);
+    }
+  }
+
+  /**
+   * Returns whether a classpath resource path refers to a gzip-compressed file.
+   *
+   * @param path classpath resource path
+   * @return true if {@code path} ends with {@code .gz} (case-insensitive)
+   */
+  private static boolean isGzipResource(String path) {
+    return path.toLowerCase(Locale.ROOT).endsWith(".gz");
+  }
+
+  /**
+   * Escapes single quotes for inclusion in a SQL string literal.
+   *
+   * @param literal raw string value
+   * @return string with single quotes doubled
+   */
+  private static String escapeSqlLiteral(String literal) {
+    return literal.replace("'", "''");
+  }
+
+  /**
+   * Opens a classpath CSV resource as an H2 {@code CSVREAD} source, decompressing {@code .gz} resources to a temporary
+   * file.
+   *
+   * @param path classpath resource path
+   * @param url resolved classpath resource URL
+   * @return closeable CSV source handle
+   * @throws IOException if a gzip resource cannot be decompressed
+   */
+  private static CsvReadSource openCsvReadSource(String path, URL url) throws IOException {
+    if (isGzipResource(path)) {
+      Path tempFile = decompressGzipToTempFile(url);
+      return new CsvReadSource("CSVREAD('" + escapeSqlLiteral(tempFile.toAbsolutePath().toString()) + "')", tempFile);
+    }
+    return new CsvReadSource("CSVREAD('file:" + escapeSqlLiteral(url.toString()) + "')", null);
+  }
+
+  /**
+   * Decompresses a gzip classpath resource to a temporary CSV file.
+   *
+   * @param url resolved classpath resource URL
+   * @return path to the temporary decompressed CSV file
+   * @throws IOException if reading, decompressing, or writing fails
+   */
+  private static Path decompressGzipToTempFile(URL url) throws IOException {
+    Path tempFile = null;
+    try (InputStream raw = url.openStream(); GZIPInputStream gzip = new GZIPInputStream(raw)) {
+      tempFile = Files.createTempFile("neqsim-db-", ".csv");
+      try (OutputStream out = Files.newOutputStream(tempFile)) {
+        gzip.transferTo(out);
+      }
+      return tempFile;
+    } catch (IOException | RuntimeException ex) {
+      if (tempFile != null) {
+        try {
+          Files.deleteIfExists(tempFile);
+        } catch (IOException deleteEx) {
+          ex.addSuppressed(deleteEx);
+        }
+      }
+      throw ex;
+    }
+  }
+
+  /**
+   * Closeable H2 {@code CSVREAD} expression backed either by a classpath URL or a temporary decompressed file.
+   *
+   * @author NeqSim contributors
+   * @version 1.0
+   */
+  private static final class CsvReadSource implements AutoCloseable {
+    /** H2 {@code CSVREAD(...)} SQL expression. */
+    private final String sqlExpression;
+    /** Temporary decompressed file to delete on close, or {@code null} for plain CSV resources. */
+    private final Path tempFile;
+
+    /**
+     * Creates a CSV read source.
+     *
+     * @param sqlExpression H2 {@code CSVREAD(...)} SQL expression
+     * @param tempFile temporary file to delete when closed, or {@code null}
+     */
+    private CsvReadSource(String sqlExpression, Path tempFile) {
+      this.sqlExpression = sqlExpression;
+      this.tempFile = tempFile;
+    }
+
+    /**
+     * Returns the H2 {@code CSVREAD(...)} SQL expression.
+     *
+     * @return SQL expression
+     */
+    private String sqlExpression() {
+      return sqlExpression;
+    }
+
+    /**
+     * Deletes any temporary decompressed file created for this source.
+     */
+    @Override
+    public void close() {
+      if (tempFile != null) {
+        try {
+          Files.deleteIfExists(tempFile);
+        } catch (IOException ex) {
+          logger.warn("Could not delete temporary CSV file {}", tempFile, ex);
+        }
+      }
     }
   }
 

@@ -36,7 +36,7 @@ the `COMP` table rather than adding to it, so this superset relationship matters
 present only in the standard file would disappear from fluids created after the switch. It is
 enforced by `NeqSimDataBaseComponentLookupTest.extendedDatabaseContainsEveryStandardComponent`.
 
-> **Data provenance**: the origin of the additional components in `COMP_EXT.csv` is not currently
+> **Data provenance**: the origin of the additional components in `COMP_EXT.csv.gz` is not currently
 > documented, and its entries have not been validated against a primary source such as DIPPR 801 or
 > NIST. Treat parameters taken from the extended database as unverified, and check them before using
 > them in engineering work.
@@ -102,7 +102,7 @@ jneqsim.util.database.NeqSimDataBase.useExtendedComponentDatabase(False)
 The database CSV files are located in the NeqSim repository:
 
 - **Standard database**: [`src/main/resources/data/COMP.csv`](https://github.com/equinor/neqsim/blob/master/src/main/resources/data/COMP.csv)
-- **Extended database**: [`src/main/resources/data/COMP_EXT.csv`](https://github.com/equinor/neqsim/blob/master/src/main/resources/data/COMP_EXT.csv)
+- **Extended database**: [`src/main/resources/data/COMP_EXT.csv.gz`](https://github.com/equinor/neqsim/blob/master/src/main/resources/data/COMP_EXT.csv.gz)
 - **UMR-PRU group assignments**: [`src/main/resources/data/UNIFACcompUMRPRU.csv`](https://github.com/equinor/neqsim/blob/master/src/main/resources/data/UNIFACcompUMRPRU.csv)
 
 The UMR-PRU table is joined to `COMP.csv` on an **exact match of the name**, so a
