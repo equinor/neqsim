@@ -99,6 +99,8 @@ Treat a non-empty `getReactiveEndpointWarning()` of the `TPflash` operation as a
 For the pH of a reactive carbonate brine with e-CPA, select `setUseMolalCarbonateChemistry(true)`. Default data give
 `getpH()` 4.84 instead of about 3.9 for CO2-saturated water at 25 C and 1 bara (measured 2026-12-24, see "Known
 standard-state offsets" in `docs/thermo/reaction_model_audit.md`). Do not use the default data for MDEA loading.
+`SystemPitzer.getpH()` is on the molal scale. In releases up to 3.32.0 it and `getpH("molality")` are about 1.74 too
+high; there, use `PhasePitzer.getPitzerPH()` or compute `-log10(gamma_m * m)` yourself.
 Choose e-CPA or Pitzer only with their own applicable observable-specific
 validation; do not transfer interaction parameters or reaction constants between these formalisms.
 MEG has no fitted interaction with the ions: MEG + NaCl hydrate temperatures agree with Pitzer within 0.4 K at
