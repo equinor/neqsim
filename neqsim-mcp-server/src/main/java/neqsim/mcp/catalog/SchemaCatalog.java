@@ -70,7 +70,10 @@ public final class SchemaCatalog {
     // model
     Map<String, Object> model = new LinkedHashMap<String, Object>();
     model.put("type", "string");
-    model.put("description", "ECPA supports nonreactive TP and hydrateTP with water and charge-balanced ions.");
+    model.put("description",
+        "GERG2008 is the accurate choice for natural gas and dense-phase CO2, where SRK, "
+            + "PR and CPA densities can be 5 to 15 % low. "
+            + "ECPA supports nonreactive TP and hydrateTP with water and charge-balanced ions.");
     model.put("enum", Arrays.asList("SRK", "PR", "CPA", "ECPA", "GERG2008", "PCSAFT", "UMRPRU"));
     model.put("default", "SRK");
     properties.put("model", model);

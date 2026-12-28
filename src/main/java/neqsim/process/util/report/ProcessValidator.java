@@ -4,10 +4,12 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.DoubleSupplier;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -35,6 +37,7 @@ import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.phase.StateOfMatter;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.util.DenseCo2DensityCheck;
 import neqsim.thermo.util.IdealGasHeatCapacityCheck;
 
 /**
@@ -51,6 +54,7 @@ import neqsim.thermo.util.IdealGasHeatCapacityCheck;
  * <li>Equipment outside its duty, and compressors outside their map</li>
  * <li>Streams with zero flow</li>
  * <li>Components without ideal gas heat capacity, which give too low duties</li>
+ * <li>Dense CO2 where the equation of state has a poor density</li>
  * <li>Overall process mass balance</li>
  * </ul>
  *
@@ -111,6 +115,8 @@ public class ProcessValidator implements Serializable {
   public static final String PUMP_NPSH_MARGIN = "PUMP_NPSH_MARGIN";
   /** Code for a component without ideal gas heat capacity. */
   public static final String MISSING_HEAT_CAPACITY = "MISSING_HEAT_CAPACITY";
+  /** Code for dense CO2 with a density that differs from GERG-2008. */
+  public static final String DENSE_CO2_DENSITY = "DENSE_CO2_DENSITY";
   /** Issue code: a feed stream has no flow although other units carry flow. */
   public static final String EMPTY_FEED = "EMPTY_FEED";
   /** Mass fraction of the wrong phase that gives a warning. */
@@ -268,6 +274,7 @@ public class ProcessValidator implements Serializable {
     issues.addAll(pumpSuctionIssues(processSystem));
     issues.addAll(compressorMapIssues(processSystem));
     issues.addAll(heatCapacityIssues(processSystem));
+    issues.addAll(denseCo2DensityIssues(processSystem));
     int issuesBeforeMassBalance = issues.size();
     checkMassBalance();
     if (issues.size() > issuesBeforeMassBalance) {
@@ -782,6 +789,51 @@ public class ProcessValidator implements Serializable {
       }
     }
     return new ArrayList<>(found.values());
+  }
+
+  /**
+   * Finds dense CO2 where the density of the equation of state differs from GERG-2008. The outlets of all units are
+   * checked too, because a compressor train, a pipe or a well can make the CO2 dense after its feed.
+   *
+   * @param process solved process
+   * @return one warning for the stream with the largest difference, with the difference in percent as value, or an
+   * empty list
+   */
+  public static List<ValidationIssue> denseCo2DensityIssues(ProcessSystem process) {
+    // Several units can hold the same stream object, so each fluid is compared once.
+    Set<SystemInterface> checked = Collections.newSetFromMap(new IdentityHashMap<>());
+    DenseCo2DensityCheck.Comparison worst = null;
+    String location = "";
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      for (StreamInterface stream : streamsOf(unit)) {
+        SystemInterface fluid = stream == null ? null : stream.getThermoSystem();
+        if (fluid == null || !hasFlow(stream) || !checked.add(fluid)) {
+          continue;
+        }
+        DenseCo2DensityCheck.Comparison found = DenseCo2DensityCheck.findSignificant(fluid).orElse(null);
+        if (found != null && (worst == null || Math.abs(found.getDeviation()) > Math.abs(worst.getDeviation()))) {
+          worst = found;
+          location = unit.getName();
+        }
+      }
+    }
+    List<ValidationIssue> issues = new ArrayList<>();
+    if (worst != null) {
+      issues.add(new ValidationIssue(Severity.WARNING, location, location + ": " + worst.describe(),
+          100.0 * worst.getDeviation(), DENSE_CO2_DENSITY));
+    }
+    return issues;
+  }
+
+  /**
+   * Gets the stream itself, or the outlet streams of a unit.
+   *
+   * @param unit unit in a solved process
+   * @return streams with the calculated state
+   */
+  private static List<StreamInterface> streamsOf(ProcessEquipmentInterface unit) {
+    return unit instanceof StreamInterface ? Collections.singletonList((StreamInterface) unit)
+        : unit.getOutletStreams();
   }
 
   /**

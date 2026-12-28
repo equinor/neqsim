@@ -69,7 +69,8 @@ public class ProcessRunner {
       "EJECTOR_BREAKDOWN", "ejectorPressure", Validator.SINGLE_PHASE_PIPE_MODEL, "pipePhases",
       Validator.HX_TEMPERATURE_CROSS, "exchangerTemperatures", ProcessValidator.PUMP_CAVITATION, "pumpSuction",
       ProcessValidator.PUMP_NPSH_MARGIN, "pumpSuction", Validator.PIPE_NO_PRESSURE_LEFT, "pipePressure",
-      Validator.PIPE_NOT_CONVERGED, "pipeConvergence", ProcessValidator.MISSING_HEAT_CAPACITY, "heatCapacity");
+      Validator.PIPE_NOT_CONVERGED, "pipeConvergence", ProcessValidator.MISSING_HEAT_CAPACITY, "heatCapacity",
+      ProcessValidator.DENSE_CO2_DENSITY, "denseCo2Density");
 
   /**
    * Private constructor — all methods are static.

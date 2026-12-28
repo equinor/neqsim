@@ -564,6 +564,42 @@ class SolvedProcessChecksTest {
     assertTrue(error.contains("wet gas") && error.contains("-100000.0"), error);
   }
 
+  /** A poor density of dense CO2 reaches the reply of a flash and of a pipeline, and GERG-2008 gives no warning. */
+  @ParameterizedTest
+  @CsvSource({"SRK,true", "PR,true", "CPA,true", "GERG2008,false"})
+  void denseCo2DensityIsReportedByFlashAndPipeline(String model, boolean expected) {
+    String state = ("{'model':'" + model + "','components':{'CO2':1.0},'temperature':{'value':25.0,'unit':'C'},"
+        + "'pressure':{'value':100.0,'unit':'bara'}").replace('\'', '"');
+    JsonObject flash = parse(FlashRunner.run(state + "}"));
+    assertEquals(expected ? "warning" : "passed", verdict(flash), flash::toString);
+    assertEquals(expected, flash.toString().contains("GERG-2008 (817.6 kg/m3)"), flash::toString);
+    JsonObject pipe = parse(PipelineRunner.run(
+        state + (",'flowRate':{'value':300000.0,'unit':'kg/hr'}," + "'pipe':{'length_m':10000.0,'diameter_m':0.3}}")
+            .replace('\'', '"')));
+    assertEquals("success", pipe.get("status").getAsString(), pipe::toString);
+    assertEquals(expected, pipe.has("warnings"), pipe::toString);
+    assertEquals(expected, pipe.toString().contains("lower than GERG-2008"), pipe::toString);
+  }
+
+  /** The feed is gas and only the outlet of the cooler is dense, so the outlets of the units must be checked. */
+  @ParameterizedTest
+  @CsvSource({"SRK,120.0,warning", "GERG2008,120.0,passed", "SRK,70.0,passed"})
+  void denseCo2AfterCompressionIsReportedByTheProcess(String model, double pressure, String expected) {
+    JsonObject response = parse(ProcessRunner.run(("{'fluid':{'model':'" + model + "','temperature':298.15,"
+        + "'pressure':30.0,'mixingRule':'classic','components':{'CO2':0.97,'nitrogen':0.03}},'process':["
+        + "{'type':'Stream','name':'feed','properties':{'flowRate':[50000.0,'kg/hr']}},"
+        + "{'type':'Compressor','name':'K1','inlet':'feed','properties':{'outletPressure':[" + pressure + ",'bara']}},"
+        + "{'type':'Cooler','name':'E1','inlet':'K1','properties':{'outTemperature':[35.0,'C']}}]}")
+        .replace('\'', '"')));
+    assertEquals("success", response.get("status").getAsString(), response::toString);
+    assertEquals(expected, verdict(response), response::toString);
+    assertEquals("warning".equals(expected), response.toString().contains("DENSE_CO2_DENSITY"), response::toString);
+    if ("warning".equals(expected)) {
+      assertTrue(response.getAsJsonObject("qualityGate").get("summary").getAsString().startsWith("E1: SRK"),
+          response::toString);
+    }
+  }
+
   /** The message about an open mass balance names the empty feed too. */
   @Test
   void openMassBalanceNamesTheFeedWithoutFlow() {

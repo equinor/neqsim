@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkEos;
@@ -163,9 +164,30 @@ class CO2InjectionWellAnalyzerTest extends neqsim.NeqSimTest {
     assertTrue((Double) design.get("BHP_no_heat_transfer_bara") > (Double) design.get("BHP_bara"));
     assertTrue((Double) design.get("BHP_wall_at_formation_temperature_bara") < (Double) design.get("BHP_bara"));
     assertEquals(15.0, design.get("overall_heat_transfer_coefficient_W_m2K"));
+    // The expected pressures are for the reference equation, so GERG-2008 is much closer than Peng-Robinson.
+    assertEquals(bottomPressure, (Double) design.get("BHP_with_GERG2008_bara"), 2.0);
 
     well.setOverallHeatTransferCoefficient(0.0);
     assertFalse(well.isAnalysisComplete());
     assertThrows(IllegalArgumentException.class, () -> well.setOverallHeatTransferCoefficient(-1.0));
+  }
+
+  /** The error in the density is reported with the pressure that GERG-2008 gives, which is a run with that model. */
+  @Test
+  void poorDensityIsReportedWithThePressureFromGerg() {
+    CO2InjectionWellAnalyzer well = well(0.0, 4.0);
+    Map<String, Object> design = run(well, "design_case");
+    assertTrue(((String) design.get("density_note")).contains("lower than GERG-2008"));
+    assertEquals(-10.8, (Double) design.get("max_density_deviation_percent"), 0.2);
+
+    SystemInterface gerg = new SystemGERG2008Eos(298.15, 90.0);
+    gerg.addComponent("CO2", 1.0);
+    gerg.setMixingRule("classic");
+    well.setFluid(gerg);
+    Map<String, Object> reference = run(well, "design_case");
+    assertEquals((Double) reference.get("BHP_bara"), (Double) design.get("BHP_with_GERG2008_bara"), 1.0e-6);
+    assertTrue((Double) design.get("BHP_with_GERG2008_bara") > (Double) design.get("BHP_bara") + 5.0);
+    assertFalse(reference.containsKey("density_note"));
+    assertFalse(reference.containsKey("BHP_with_GERG2008_bara"));
   }
 }

@@ -223,6 +223,12 @@ Equipment that is used outside its duty is reported in the same way:
 `MISSING_HEAT_CAPACITY` gives `warning` when a neutral component has no ideal gas heat capacity in the
 component database. All duties with that component are too low. `runFlash` gives the same warning.
 
+`DENSE_CO2_DENSITY` gives `warning` when the density of a dense, CO2-rich phase differs from GERG-2008 by 2 % or more.
+The message has both densities, for the stream with the largest difference. `runFlash`, `getPropertyTable` and
+`runPipeline` give the same warning. Use `GERG2008` for the density of dense CO2, for example in a pipeline or an
+injection well. The check needs at least 50 mol% CO2 in the phase, and at most 1 mol% of components that GERG-2008 does
+not have. The default model is still SRK.
+
 `EMPTY_FEED` names a feed stream without flow while other units carry flow. It is given only when a unit did not
 converge or a mass balance is open, and it does not change the gate. Check the `flowRate` of that stream first,
 because an empty feed is a more likely cause than the recycles. A negative `flowRate` is refused with `status` `error`.

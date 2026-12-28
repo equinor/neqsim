@@ -187,6 +187,7 @@ public class PipelineRunner {
       process.add(feed);
       process.add(pipe);
       process.run();
+      warnings.addAll(denseCo2Warnings(process));
       if (solvedOutlet != null) {
         solvedOutlet.accept(pipe.getOutletStream());
       }
@@ -391,6 +392,7 @@ public class PipelineRunner {
     if (pipe.isSteadyStatePressureFloorLimited()) {
       return noPressureLeft(input, pipe);
     }
+    warnings.addAll(denseCo2Warnings(process));
     if (solvedOutlet != null) {
       solvedOutlet.accept(pipe.getOutletStream());
     }
@@ -834,6 +836,20 @@ public class PipelineRunner {
       warnings.add("Pipe setting '" + name + "' is ignored by solver " + solver + "."
           + (usedByOther.contains(name) ? " Use solver " + otherSolver + " to apply it."
               : " It is not a known pipe setting."));
+    }
+    return warnings;
+  }
+
+  /**
+   * Warns when the model gives a poor density for dense CO2 at the inlet or the outlet of the pipe.
+   *
+   * @param process solved feed and pipe
+   * @return one warning for the end with the largest difference, or an empty list
+   */
+  private static List<String> denseCo2Warnings(ProcessSystem process) {
+    List<String> warnings = new ArrayList<String>();
+    for (Validator.Issue issue : Validator.denseCo2DensityIssues(process)) {
+      warnings.add(issue.message + ". " + issue.remediation);
     }
     return warnings;
   }

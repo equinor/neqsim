@@ -15,6 +15,7 @@ import com.google.gson.JsonParser;
 import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.ResultProvenance;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.util.DenseCo2DensityCheck;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
@@ -179,6 +180,8 @@ public class PropertyTableRunner {
       List<String> modelWarnings = new ArrayList<String>();
       int unsplitCount = 0;
       String unsplitExample = null;
+      int densityCount = 0;
+      DenseCo2DensityCheck.Comparison worstDensity = null;
 
       for (int i = 0; i < points; i++) {
         double fraction = (double) i / (double) (points - 1);
@@ -210,6 +213,12 @@ public class PropertyTableRunner {
           if (unsplit != null) {
             unsplitCount++;
             unsplitExample = unsplitExample == null ? unsplit : unsplitExample;
+          }
+          DenseCo2DensityCheck.Comparison density = DenseCo2DensityCheck.findSignificant(fluid).orElse(null);
+          if (density != null) {
+            densityCount++;
+            worstDensity = worstDensity == null
+                || Math.abs(density.getDeviation()) > Math.abs(worstDensity.getDeviation()) ? density : worstDensity;
           }
         } catch (Exception e) {
           // Leave the point out of the table, and tell why in the reply
@@ -272,6 +281,10 @@ public class PropertyTableRunner {
       }
       if (unsplitCount > 0) {
         warnings.add(unsplitCount + " of " + points + " points: " + unsplitExample);
+      }
+      if (worstDensity != null) {
+        warnings.add(densityCount + " of " + points + " points have a poor density. The largest difference: "
+            + worstDensity.describe() + ". " + FlashRunner.DENSE_CO2_ADVICE);
       }
 
       JsonObject result = new JsonObject();

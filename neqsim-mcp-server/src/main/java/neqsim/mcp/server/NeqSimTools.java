@@ -135,7 +135,7 @@ public class NeqSimTools {
       @ToolArg(description = "Pressure unit: bara, barg, Pa, kPa, MPa, psi, or atm") String pressureUnit,
       @ToolArg(description = "Equation of state: SRK (Soave-Redlich-Kwong, general purpose), "
           + "PR (Peng-Robinson), CPA (CPA-SRK for associating fluids like water/methanol/glycol), "
-          + "GERG2008 (high-accuracy natural gas, only for its 21 components: C1 to nC10, N2, CO2, H2, O2, CO, water, H2S, He, Ar), PCSAFT (PC-SAFT), "
+          + "GERG2008 (high-accuracy natural gas and dense-phase CO2, only for its 21 components: C1 to nC10, N2, CO2, H2, O2, CO, water, H2S, He, Ar), PCSAFT (PC-SAFT), "
           + "UMRPRU (UMR-PRU with Mathias-Copeman), ECPA (nonreactive TP or hydrateTP only, "
           + "water and charge-balanced ions such as Na+ and Cl-, rule 10). "
           + "See fluid.properties.aqueous for activities and molality per kg water.") String eos,
