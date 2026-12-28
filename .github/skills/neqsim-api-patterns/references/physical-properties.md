@@ -68,6 +68,12 @@ See `PFCTAccuracyTest` for propane at 20 bara. For liquid n-heptane at 300 K and
 was closest to the saturated-liquid benchmark. Verify `Chung-dense` and
 `friction theory` conductivity independently before using them for liquids.
 Read `phase.getPhysicalProperties().getConductivityModelWarning()` after the flash.
+
+Liquids use `PFCT-Heavy-Oil` for viscosity unless another model is selected. For
+light liquids, `friction theory` was closer: for n-decane and n-dodecane at 20 °C
+and 5-300 bara it was within 3 % of CoolProp 8.1.0, and the default 33-81 % too
+high (SRK, 2026-12-27). Above 1000 cP at atmospheric pressure the pressure
+correction of the default is limited, so ask for measured high-pressure viscosity.
 This works with logging disabled and uses the current phase label. An empty
 message does not establish accuracy.
 
