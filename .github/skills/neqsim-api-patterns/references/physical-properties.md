@@ -71,6 +71,12 @@ Read `phase.getPhysicalProperties().getConductivityModelWarning()` after the fla
 This works with logging disabled and uses the current phase label. An empty
 message does not establish accuracy.
 
+Read `getViscosityModelWarning()` in the same way: `setViscosityModel` keeps the current
+model when the name is unknown. For pure CO2 use `CO2Model`; it takes a reference density
+with every EOS. Do not use `friction theory` viscosity with GERG, EOS-CG or another
+multiparameter EOS (43 to 59 % low for CO2 at 10 °C and 80 to 200 bara). `CO2Model`
+conductivity is for temperatures below 320 K outside the critical region.
+
 For PFCT compatibility changes, run `PFCTLegacySerializationTest` and
 `NeqSimXtreamLegacyCompatibilityTest`: saved models predating CSP tuning must
 recover unity factors in all three variants, preserve existing tuning, and remain

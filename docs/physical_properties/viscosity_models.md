@@ -355,8 +355,11 @@ transport only. They do not validate the EOS heat capacity.
 
 - Laesecke–Muzny (2017) **background viscosity**: dilute, initial-density Rainwater–Friend and residual terms.
 - The 2026 [NIST IR 8608, section 11](https://doi.org/10.6028/NIST.IR.8608) retains this reference formulation.
-- Pure CO₂ only, using the phase's current temperature and mass density. An unavailable or nonfinite phase
-  density uses the existing Span–Wagner density fallback. Wrong species and mixtures raise an argument exception.
+- Pure CO₂ only. Wrong species and mixtures raise an argument exception, and `getViscosityModelWarning()` reports them.
+- The correlation needs a reference density, because a density error of 6% at 10 °C and 100 bara becomes a viscosity
+  error of about 25%. Span–Wagner, GERG and EOS-CG phases use their own density. For every other equation of state
+  (SRK, PR, CPA and so on) the density is solved from Span–Wagner at the temperature and pressure of the phase. The
+  density that the phase reports is not changed.
 - `calculateViscosity(temperature, density)` accepts K and kg/m³ and returns **Pa s**. It supports 100–2000 K
   mathematically; callers must establish a physical gas, liquid or supercritical state inside the paper's range.
   Input checks do not enforce the melting curve or qualify every accepted temperature/density pair.
@@ -417,6 +420,45 @@ fluid.getPhase("gas").initPhysicalProperties();
 | Pure H₂ | Muzny | Reference accuracy |
 | Pure helium | KTA | Reference-fluid correlation |
 | Aqueous systems | Salt Water | Water/brine correlation |
+
+---
+
+### Model and equation of state
+
+A density-based or pressure-based viscosity model depends on the equation of state of the phase. The table gives the
+deviation from CoolProp (Laesecke–Muzny) for pure CO₂ at 10 °C and 80 to 200 bara.
+
+| Model key | Made for | SRK phase | GERG-2008 phase |
+|---|---|---|---|
+| `CO2Model` | Pure CO₂, any equation of state | below 0.1% | 0.1% |
+| `PFCT-Heavy-Oil` (default) | Mixtures, any equation of state | 7 to 14% low | 7 to 14% low |
+| `friction theory` | Cubic equations of state only | 3 to 4% high | 43 to 59% low |
+
+`friction theory` uses the repulsive and attractive pressure of a cubic equation. Do not use it with GERG, EOS-CG,
+Span–Wagner or another multiparameter equation. For dense-phase CO₂, GERG-2008 with `CO2Model` gives both the density
+and the viscosity with reference quality:
+
+```java
+SystemInterface fluid = new SystemGERG2008Eos(283.15, 100.0);
+fluid.addComponent("CO2", 1.0);
+new ThermodynamicOperations(fluid).TPflash();
+fluid.initPhysicalProperties();
+fluid.getPhase(0).getPhysicalProperties().setViscosityModel("CO2Model");
+fluid.getPhase(0).initPhysicalProperties();
+double viscosityCp = fluid.getPhase(0).getViscosity("cP"); // 0.0982 cP
+```
+
+### Check the selected model
+
+Model names are case-sensitive. An unknown name keeps the current model. Read the warning after the selection and the
+flash; it also works when logging is disabled:
+
+```java
+String warning = fluid.getPhase(0).getPhysicalProperties().getViscosityModelWarning();
+```
+
+The text names an unknown model, friction theory on a multiparameter equation of state, or `CO2Model` on a phase that is
+not pure CO₂. An empty text does not prove that the result is accurate.
 
 ---
 
