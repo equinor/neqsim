@@ -581,7 +581,8 @@ port with fluid reports pressure (bara), temperature (K), mass flow (kg/h)
 and molar flow (mol/s). For a flowing stream, `vaporMoleFraction` is the sum
 of the gas phase mole fractions of the total stream. It is unavailable for an
 empty outlet. Read `operatingReport.equipment` for compressor and pump
-`power_kW` and heater or cooler `duty_kW`. Cooling duty is negative.
+`power_kW` and heater or cooler `duty_kW`. Cooling duty is negative. The warnings of
+the operating report are also in the top-level `warnings` of the reply.
 
 Successful compact responses omit composition and phase arrays, the bulk
 `report`, `processDefinition` and `pythonScript`. Add `includeDesignReport: true`

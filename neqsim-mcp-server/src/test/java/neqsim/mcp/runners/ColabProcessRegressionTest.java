@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import neqsim.mcp.model.ApiEnvelope;
@@ -571,12 +572,117 @@ class ColabProcessRegressionTest {
     assertTrue(summary.startsWith("Pump 'P1': NPSH available") && summary.contains("required 8.0 m (estimate)"),
         summary);
 
+    // Since issue 965 the gate also tells this when checkNPSH is not given.
     JsonObject unchecked = pumpCase("");
-    assertEquals("passed", unchecked.getAsJsonObject("qualityGate").get("verdict").getAsString());
-    assertTrue(unchecked.get("warnings").toString().contains("takes liquid at its boiling point"));
+    assertEquals("warning", unchecked.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertTrue(unchecked.get("warnings").toString().contains("Give suctionLiquidHeight in m"));
 
     JsonObject raised = pumpCase(",'checkNPSH':true,'suctionLiquidHeight':15.0");
     assertEquals("passed", raised.getAsJsonObject("qualityGate").get("verdict").getAsString(), raised::toString);
     assertFalse(raised.has("warnings") && raised.get("warnings").toString().contains("P1"));
+  }
+
+  /**
+   * Builds the water pump of NeqSim-Colab issue 965.
+   *
+   * @param temperatureC water temperature in C
+   * @param pressureBara suction pressure in bara
+   * @param properties more pump properties in single quotes
+   * @return fluid and process fields without the outer braces, in single quotes
+   */
+  private static String waterPump(double temperatureC, double pressureBara, String properties) {
+    return "'fluid':{'model':'CPA','temperature':" + (temperatureC + 273.15) + ",'pressure':" + pressureBara
+        + ",'mixingRule':'10','components':{'water':1.0}},'process':[{'type':'Stream','name':'feed','properties':{"
+        + "'flowRate':[50000.0,'kg/hr'],'temperature':[" + temperatureC + ",'C'],'pressure':[" + pressureBara
+        + ",'bara']}},{'type':'Pump','name':'booster','inlet':'feed','properties':{'outletPressure':[12.0,'bara'],"
+        + "'isentropicEfficiency':0.72" + properties + "}}]";
+  }
+
+  /**
+   * Runs a definition that is written with single quotes.
+   *
+   * @param fields fields of the definition without the outer braces
+   * @return reply of runProcess
+   */
+  private static JsonObject runFields(String fields) {
+    return JsonParser.parseString(ProcessRunner.run(("{" + fields + "}").replace('\'', '"'))).getAsJsonObject();
+  }
+
+  /**
+   * Counts the entries of the top-level warnings that contain a text.
+   *
+   * @param reply reply of runProcess
+   * @param text text to look for
+   * @return number of warnings with the text
+   */
+  private static int warningCount(JsonObject reply, String text) {
+    int count = 0;
+    for (JsonElement warning : reply.has("warnings") ? reply.getAsJsonArray("warnings") : new JsonArray()) {
+      count += warning.getAsString().contains(text) ? 1 : 0;
+    }
+    return count;
+  }
+
+  /** The gate and the warnings must tell the suction shortage once, with and without the operating report. */
+  @Test
+  void shortSuctionMarginReachesTheReply() {
+    String pump = waterPump(80.0, 0.4736, "");
+    for (String option : new String[] {"", "'includeOperatingReport':true,"}) {
+      JsonObject reply = runFields(option + pump);
+      JsonObject gate = reply.getAsJsonObject("qualityGate");
+      assertEquals("warning", gate.get("verdict").getAsString(), reply::toString);
+      assertTrue(gate.get("summary").getAsString().contains("which is 6.44 m short"), gate::toString);
+      assertTrue(reply.get("validationIssues").toString().contains("PUMP_NPSH_MARGIN"), reply::toString);
+      assertEquals(1, warningCount(reply, "booster"), () -> reply.get("warnings").toString());
+    }
+    JsonObject check = runFields("'includeOperatingReport':true," + pump).getAsJsonObject("operatingReport")
+        .getAsJsonObject("equipment").getAsJsonObject("booster").getAsJsonObject("suctionCheck");
+    assertEquals(-6.444, check.get("margin_m").getAsDouble(), 0.005);
+  }
+
+  /** A healthy margin and a sufficient liquid height must keep the gate, and an unknown margin must not. */
+  @Test
+  void suctionWarningFollowsTheMargin() {
+    String raised = waterPump(80.0, 0.4736, ",'suctionLiquidHeight':8.0");
+    for (String fields : new String[] {waterPump(20.0, 5.0, ""), raised}) {
+      JsonObject reply = runFields("'includeOperatingReport':true," + fields);
+      assertEquals("passed", reply.getAsJsonObject("qualityGate").get("verdict").getAsString(), reply::toString);
+      assertEquals(0, warningCount(reply, "booster"));
+    }
+    JsonObject unknown = runFields(waterPump(20.0, 5.0, ",'NPSHMargin':0.0"));
+    assertEquals("warning", unknown.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertEquals(1, warningCount(unknown, "suction margin is unknown"));
+  }
+
+  /** Dense gas has no boiling point, so only the gas at the inlet is told and not a suction head. */
+  @Test
+  void gasAtThePumpInletIsNotCalledShortSuction() {
+    JsonObject reply = runFields(waterPump(40.0, 120.0, "").replace("'CPA'", "'SRK'").replace("'10'", "'classic'")
+        .replace("'water'", "'CO2'").replace("[12.0,", "[200.0,"));
+    String issues = reply.get("validationIssues").toString();
+    assertTrue(issues.contains("PUMP_GAS_INLET") && !issues.contains("PUMP_NPSH_MARGIN"), issues);
+    assertEquals(0, warningCount(reply, "NPSH"));
+  }
+
+  /** In a model with areas, the warning must name the area and the pump. */
+  @Test
+  void shortSuctionMarginIsToldForAnArea() {
+    String pump = waterPump(80.0, 0.4736, "");
+    JsonObject reply = runFields("'includeOperatingReport':true,'areas':{'utility':{" + pump + "}}");
+    assertEquals("warning", reply.getAsJsonObject("qualityGate").get("verdict").getAsString(), reply::toString);
+    assertEquals(1, warningCount(reply, "utility: Pump 'booster': NPSH available"), reply::toString);
+    assertEquals(1, warningCount(reply, "booster"));
+  }
+
+  /** The other warnings of the operating report must also be at the reply level. */
+  @Test
+  void hotDischargeInTheOperatingReportReachesTheWarnings() {
+    JsonObject reply = runFields("'includeOperatingReport':true,'maxDischargeTemperature_C':60.0,'fluid':{"
+        + "'model':'SRK','temperature':303.15,'pressure':30.0,'mixingRule':'classic','components':{"
+        + "'methane':1.0}},'process':["
+        + "{'type':'Stream','name':'feed','properties':{'flowRate':[50000.0,'kg/hr'],'temperature':[30.0,'C'],"
+        + "'pressure':[30.0,'bara']}},{'type':'Compressor','name':'K1','inlet':'feed','properties':{"
+        + "'outletPressure':[60.0,'bara'],'isentropicEfficiency':0.75}}]");
+    assertEquals(1, warningCount(reply, "K1: High discharge temperature"), reply::toString);
   }
 }

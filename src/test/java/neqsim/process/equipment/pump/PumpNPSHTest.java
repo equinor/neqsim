@@ -151,4 +151,42 @@ public class PumpNPSHTest extends neqsim.NeqSimTest {
     Assertions.assertThrows(IllegalArgumentException.class, () -> pump.setSuctionLinePressureDrop(-1.0));
     Assertions.assertNull(pump.getCavitationMessage());
   }
+
+  /** The shortage is told without checkNPSH, with the same numbers as the getters, and a liquid height removes it. */
+  @Test
+  void suctionMarginIsDescribedWithoutTheCheck() {
+    feedStream.setTemperature(95.0, "C");
+    feedStream.setPressure(0.9, "bara");
+    feedStream.run();
+    double shortage = pump.getNPSHMargin() * pump.getNPSHRequired() - pump.getNPSHAvailable();
+    Assertions.assertTrue(shortage > 0.0);
+    String message = pump.getSuctionMarginMessage();
+    Assertions.assertTrue(message.contains(String.format(java.util.Locale.ROOT, "which is %.2f m short", shortage)),
+        message);
+    Assertions.assertTrue(message.contains("suctionLiquidHeight"), message);
+    Assertions.assertNull(pump.getCavitationMessage(), "checkNPSH is off");
+
+    pump.setSuctionLiquidHeight(0.5 * shortage);
+    Assertions.assertFalse(pump.getSuctionMarginMessage().contains("height of the liquid level"));
+    pump.setSuctionLiquidHeight(shortage + 0.01);
+    Assertions.assertNull(pump.getSuctionMarginMessage());
+  }
+
+  /** A margin that cannot be calculated is told, and is not taken as a good margin. */
+  @Test
+  void unknownSuctionMarginIsTold() {
+    pump.setNPSHMargin(0.0);
+    Assertions.assertTrue(pump.getSuctionMarginMessage().contains("suction margin is unknown"));
+    pump.setNPSHMargin(Double.NaN);
+    Assertions.assertTrue(pump.getSuctionMarginMessage().contains("suction margin is unknown"));
+    Pump noVaporPressure = new Pump("no vapour pressure", feedStream) {
+      private static final long serialVersionUID = 1L;
+
+      @Override
+      public double calculateInletVaporPressureBara() {
+        return Double.NaN;
+      }
+    };
+    Assertions.assertTrue(noVaporPressure.getSuctionMarginMessage().contains("suction margin is unknown"));
+  }
 }
