@@ -1,9 +1,12 @@
 package neqsim.mcp.runners;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import com.google.gson.Gson;
@@ -67,6 +70,16 @@ public final class BarrierRegisterRunner {
       JsonObject input = JsonParser.parseString(json).getAsJsonObject();
       validateInputShape(input);
       JsonObject registerJson = input.has("register") ? input.getAsJsonObject("register") : input;
+      List<String> violations = new ArrayList<String>();
+      collectBarrierAdmissionIssues(registerJson, "register", violations);
+      JsonArray elements = optArray(registerJson, "safetyCriticalElements");
+      for (int i = 0; i < elements.size(); i++) {
+        collectBarrierAdmissionIssues(elements.get(i).getAsJsonObject(), "register.safetyCriticalElements[" + i + "]",
+            violations);
+      }
+      if (!violations.isEmpty()) {
+        return barrierAdmissionError(violations);
+      }
       ParsedRegister parsed = parseRegister(registerJson);
       JsonObject out = new JsonObject();
       out.addProperty("status", "success");
@@ -260,6 +273,92 @@ public final class BarrierRegisterRunner {
     }
     linkEvidenceToStandard(input, standard, parsed);
     return standard;
+  }
+
+  /**
+   * Checks explicitly supplied barrier values before any model or handoff is constructed.
+   *
+   * @param owner register or SCE containing barrier definitions
+   * @param path qualified input location
+   * @param violations collected admission errors
+   */
+  private static void collectBarrierAdmissionIssues(JsonObject owner, String path, List<String> violations) {
+    JsonArray barriers = optArray(owner, "barriers");
+    for (int i = 0; i < barriers.size(); i++) {
+      JsonObject barrier = barriers.get(i).getAsJsonObject();
+      String location = path + ".barriers[" + i + "]";
+      if (barrier.has("id")) {
+        location += " (barrier " + barrier.get("id") + ")";
+      }
+      checkBarrierEnum(barrier, "type", SafetyBarrier.BarrierType.class, location, violations);
+      checkBarrierEnum(barrier, "status", SafetyBarrier.BarrierStatus.class, location, violations);
+      if (hasNumber(barrier, "pfd") && !isFiniteProbability(barrier.get("pfd").getAsDouble())) {
+        violations.add(location + ": pfd " + barrier.get("pfd") + " must be in (0,1].");
+      }
+    }
+  }
+
+  /**
+   * Rejects invalid explicit enum values; omitted/null fields retain the documented incomplete-register defaults.
+   *
+   * @param <E> enum type
+   * @param barrier barrier definition
+   * @param field field name
+   * @param enumType allowable enum
+   * @param location qualified input location
+   * @param violations collected admission errors
+   */
+  private static <E extends Enum<E>> void checkBarrierEnum(JsonObject barrier, String field, Class<E> enumType,
+      String location, List<String> violations) {
+    if (!barrier.has(field) || barrier.get(field).isJsonNull()) {
+      return;
+    }
+    JsonElement supplied = barrier.get(field);
+    if (supplied.isJsonPrimitive() && supplied.getAsJsonPrimitive().isString()) {
+      try {
+        Enum.valueOf(enumType, normalizeBarrierEnum(supplied.getAsString()));
+        return;
+      } catch (IllegalArgumentException ex) {
+        // Report the original value below; never silently assign a different barrier type or status.
+      }
+    }
+    violations.add(location + ": " + field + " " + supplied + " must be one of "
+        + Arrays.toString(enumType.getEnumConstants()) + ".");
+  }
+
+  /**
+   * Returns the usual failed admission envelope with a named finding for every malformed barrier field.
+   *
+   * @param violations collected semantic input errors
+   * @return error JSON, without any safety handoffs
+   */
+  private static String barrierAdmissionError(List<String> violations) {
+    JsonObject error = JsonParser.parseString(errorJson("INVALID_INPUT", String.join(" ", violations)))
+        .getAsJsonObject();
+    JsonObject validation = new JsonObject();
+    validation.addProperty("valid", false);
+    validation.addProperty("findingCount", violations.size());
+    JsonArray findings = new JsonArray();
+    for (String violation : violations) {
+      JsonObject finding = new JsonObject();
+      finding.addProperty("severity", "error");
+      finding.addProperty("message", violation);
+      finding.addProperty("remediation", "Correct the explicit barrier field before requesting safety handoffs.");
+      findings.add(finding);
+    }
+    validation.add("findings", findings);
+    error.add("validation", validation);
+    return GSON.toJson(error);
+  }
+
+  /**
+   * Normalizes supported enum spellings identically during admission and model construction.
+   *
+   * @param value supplied enum text
+   * @return normalized enum name
+   */
+  private static String normalizeBarrierEnum(String value) {
+    return value.trim().toUpperCase(Locale.ROOT).replace('-', '_');
   }
 
   /**
@@ -855,11 +954,7 @@ public final class BarrierRegisterRunner {
    * @return barrier type
    */
   private static SafetyBarrier.BarrierType parseBarrierType(String value) {
-    try {
-      return SafetyBarrier.BarrierType.valueOf(value.trim().toUpperCase().replace('-', '_'));
-    } catch (Exception ex) {
-      return SafetyBarrier.BarrierType.PREVENTION;
-    }
+    return SafetyBarrier.BarrierType.valueOf(normalizeBarrierEnum(value));
   }
 
   /**
@@ -869,11 +964,7 @@ public final class BarrierRegisterRunner {
    * @return barrier status
    */
   private static SafetyBarrier.BarrierStatus parseBarrierStatus(String value) {
-    try {
-      return SafetyBarrier.BarrierStatus.valueOf(value.trim().toUpperCase().replace('-', '_'));
-    } catch (Exception ex) {
-      return SafetyBarrier.BarrierStatus.UNKNOWN;
-    }
+    return SafetyBarrier.BarrierStatus.valueOf(normalizeBarrierEnum(value));
   }
 
   /**

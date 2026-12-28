@@ -2467,8 +2467,11 @@ public final class SchemaCatalog {
 
     registerProps.put("performanceStandards",
         typedArraySchema("Performance standards for PSFs, SIFs, or SCE functions"));
-    registerProps.put("barriers", typedArraySchema("Barrier or protection-layer records"));
-    registerProps.put("safetyCriticalElements", typedArraySchema("SCE records with barrierRefs"));
+    registerProps.put("barriers",
+        typedArraySchema("Barrier records: optional pfd must be in (0,1]; explicit type PREVENTION, MITIGATION, BOTH; "
+            + "explicit status AVAILABLE, IMPAIRED, BYPASSED, OUT_OF_SERVICE, UNKNOWN. Invalid supplied values fail admission."));
+    registerProps.put("safetyCriticalElements",
+        typedArraySchema("SCE records with barrierRefs or embedded barriers governed by the same admission rules"));
     register.put("properties", registerProps);
     register.put("required", Arrays.asList("registerId", "barriers"));
     properties.put("register", register);
