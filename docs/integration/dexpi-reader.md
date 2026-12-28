@@ -1070,6 +1070,7 @@ a severity, a stable code, the DEXPI element id, and a message:
 | Code | Severity | Meaning |
 | --- | --- | --- |
 | `DEXPI_BUILD_SPECIFICATION_MISSING` | WARNING | A compressor, pump, valve, heater or cooler has no operating outlet value; set it before `run()` |
+| `DEXPI_BUILD_EQUIPMENT_UNSUPPORTED` | WARNING | An equipment item has a `ComponentClass` without a NeqSim mapping and is not simulated |
 | `DEXPI_BUILD_ADDITIONAL_FEED` | WARNING | A unit without an upstream connection, or an inbound connector without a boundary feed, received its own copy of the builder feed |
 | `DEXPI_BUILD_BOUNDARY_FEED` | INFO | An off-page connector became a feed stream (its own boundary feed, or the builder feed) |
 | `DEXPI_BUILD_BOUNDARY_FEED_UNRESOLVED` | WARNING | An `addBoundaryFeed` reference matched no connector, or several |
