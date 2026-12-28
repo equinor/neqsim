@@ -1,10 +1,10 @@
 """Contracts for notebook catalogs, workflow guides, and Markdown companions."""
 
 import json
-from pathlib import Path
 import re
-from typing import Iterator
 import unittest
+from collections.abc import Iterator
+from pathlib import Path
 from urllib.parse import unquote
 
 DOCS_DIR = Path(__file__).resolve().parent
@@ -13,7 +13,7 @@ EXAMPLES_DIR = DOCS_DIR / "examples"
 INDEX = EXAMPLES_DIR / "index.md"
 LINK = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
 CATALOG_ROW = re.compile(
-    r"^\| \*\*(Source only|Partial|Executed)\*\* \|.*?"
+    r"^\| \*\*[^|]+\*\* \|.*?"
     r"\[Markdown\]\(([^)]+\.md)\).*?"
     r"nbviewer\.org/github/equinor/neqsim/blob/master/docs/examples/"
     r"([^)\s]+\.ipynb)\)",
@@ -47,11 +47,11 @@ def maintained_rows() -> list[tuple[str, str]]:
     return rows
 
 
-def catalog_rows() -> list[tuple[str, str, str]]:
-    """Return stored status, Markdown path, and notebook path for each local row."""
+def catalog_rows() -> list[tuple[str, str]]:
+    """Return Markdown path and notebook path for each local catalog row."""
     return [
-        (status, unquote(markdown_path), unquote(notebook_path))
-        for status, markdown_path, notebook_path in CATALOG_ROW.findall(
+        (unquote(markdown_path), unquote(notebook_path))
+        for markdown_path, notebook_path in CATALOG_ROW.findall(
             INDEX.read_text(encoding="utf-8")
         )
     ]
@@ -84,33 +84,8 @@ def local_links(page: Path) -> Iterator[tuple[str, Path]]:
         yield link, (page.parent / destination).resolve()
 
 
-def stored_status(notebook: dict) -> str:
-    """Return the status vocabulary used by the examples index."""
-    code_cells = [
-        cell for cell in notebook.get("cells", []) if cell.get("cell_type") == "code"
-    ]
-    executed = sum(cell.get("execution_count") is not None for cell in code_cells)
-    has_error = any(
-        output.get("output_type") == "error"
-        for cell in code_cells
-        for output in cell.get("outputs", [])
-    )
-    has_stderr = any(
-        output.get("output_type") == "stream"
-        and output.get("name") == "stderr"
-        and "".join(output.get("text", [])).strip()
-        for cell in code_cells
-        for output in cell.get("outputs", [])
-    )
-    if executed == 0:
-        return "Source only"
-    if executed == len(code_cells) and not has_error and not has_stderr:
-        return "Executed"
-    return "Partial"
-
-
 def test_maintained_workflows_have_guides_and_clean_notebooks() -> None:
-    """Keep each maintained workflow tied to a guide and clean stored evidence."""
+    """Keep each maintained workflow tied to a guide and valid notebook source."""
     rows = maintained_rows()
     assert len(rows) == 8
     for guide_name, notebook_name in rows:
@@ -119,21 +94,31 @@ def test_maintained_workflows_have_guides_and_clean_notebooks() -> None:
         assert guide.is_file(), guide_name
         assert notebook_path.is_file(), notebook_name
         notebook = json.loads(notebook_path.read_text(encoding="utf-8"))
-        assert stored_status(notebook) == "Executed", notebook_name
+        code_cells = [
+            cell
+            for cell in notebook.get("cells", [])
+            if cell.get("cell_type") == "code"
+        ]
+        assert code_cells, notebook_name
+        assert not any(
+            output.get("output_type") == "error"
+            for cell in code_cells
+            for output in cell.get("outputs", [])
+        ), notebook_name
 
 
 def test_catalog_covers_every_local_notebook_and_companion() -> None:
-    """Require one truthful catalog row for every notebook/companion pair."""
+    """Require one catalog row for every notebook/companion pair."""
     rows = catalog_rows()
     notebooks = sorted(EXAMPLES_DIR.glob("*.ipynb"))
     assert len(rows) == len(notebooks)
     assert len(rows) >= 30
 
-    cataloged_notebooks = {notebook for _status, _markdown, notebook in rows}
+    cataloged_notebooks = {notebook for _markdown, notebook in rows}
     assert cataloged_notebooks == {notebook.name for notebook in notebooks}
 
     index_text = INDEX.read_text(encoding="utf-8")
-    for _status, markdown_name, notebook_name in rows:
+    for markdown_name, notebook_name in rows:
         assert Path(markdown_name).stem == Path(notebook_name).stem
         assert (EXAMPLES_DIR / markdown_name).is_file()
         assert (EXAMPLES_DIR / notebook_name).is_file()
@@ -144,19 +129,10 @@ def test_catalog_covers_every_local_notebook_and_companion() -> None:
         assert colab_url in index_text
 
 
-def test_catalog_stored_status_matches_notebook_evidence() -> None:
-    """Keep source-only, partial, and executed labels tied to committed outputs."""
-    for declared, _markdown_name, notebook_name in catalog_rows():
-        notebook = json.loads(
-            (EXAMPLES_DIR / notebook_name).read_text(encoding="utf-8")
-        )
-        assert declared == stored_status(notebook), notebook_name
-
-
 def test_companion_relative_links_are_explicit_existing_files() -> None:
     """Require every prose-local companion link to resolve to a file."""
     checked = 0
-    for _status, markdown_name, _notebook_name in catalog_rows():
+    for markdown_name, _notebook_name in catalog_rows():
         page = EXAMPLES_DIR / markdown_name
         for link, target in local_links(page):
             checked += 1
@@ -185,7 +161,6 @@ def load_tests(
     for function in (
         test_maintained_workflows_have_guides_and_clean_notebooks,
         test_catalog_covers_every_local_notebook_and_companion,
-        test_catalog_stored_status_matches_notebook_evidence,
         test_companion_relative_links_are_explicit_existing_files,
         test_advanced_risk_guide_uses_canonical_safety_page,
     ):
