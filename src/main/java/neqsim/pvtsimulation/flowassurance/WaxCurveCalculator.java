@@ -112,6 +112,28 @@ public class WaxCurveCalculator {
   /** Calculated WAT [C]. */
   private double watC = Double.NaN;
 
+  /**
+   * Outcome of locating the onset on the raw temperature grid.
+   *
+   * @author NeqSim Development Team
+   * @version 1.0
+   */
+  public enum OnsetStatus {
+    /** The temperature grid has not been evaluated. */
+    NOT_CALCULATED,
+    /** Successful samples bracketed an onset. */
+    ONSET_FOUND,
+    /** Wax is already present at the warm boundary. */
+    WAX_AT_WARM_BOUNDARY,
+    /** All samples succeeded and none contained wax above the onset threshold. */
+    NO_WAX_IN_RANGE,
+    /** A failed flash or refinement left the onset undetermined. */
+    FLASH_FAILED
+  }
+
+  /** Result of the most recent onset search. */
+  private OnsetStatus onsetStatus = OnsetStatus.NOT_CALCULATED;
+
   /** Number of successful calculations. */
   private int successCount = 0;
 
@@ -225,9 +247,11 @@ public class WaxCurveCalculator {
 
     // Use only adjacent successful raw samples, never smoothed or failed values.
     watC = Double.NaN;
+    onsetStatus = OnsetStatus.NO_WAX_IN_RANGE;
     for (int i = 0; i < nPoints; i++) {
       if (!Double.isFinite(rawWaxFractions[i])) {
         // A failed warm point can hide an earlier onset: no reliable curve WAT.
+        onsetStatus = OnsetStatus.FLASH_FAILED;
         break;
       }
       if (rawWaxFractions[i] > 1e-8) {
@@ -250,13 +274,16 @@ public class WaxCurveCalculator {
             } catch (RuntimeException ex) {
               failureMessages[i] = "Onset refinement failed: " + ex.getMessage();
             }
+            onsetStatus = Double.isFinite(watC) ? OnsetStatus.ONSET_FOUND : OnsetStatus.FLASH_FAILED;
             break;
           }
           double f1 = rawWaxFractions[i - 1];
           double f2 = rawWaxFractions[i];
           watC = temperaturesC[i - 1] + (temperaturesC[i] - temperaturesC[i - 1]) * (1e-8 - f1) / (f2 - f1);
+          onsetStatus = OnsetStatus.ONSET_FOUND;
+        } else {
+          onsetStatus = OnsetStatus.WAX_AT_WARM_BOUNDARY;
         }
-        // Wax at the warm boundary means onset is not bracketed by this grid.
         break;
       }
     }
@@ -552,6 +579,15 @@ public class WaxCurveCalculator {
    */
   public double getWaxAppearanceTemperatureC() {
     return watC;
+  }
+
+  /**
+   * Returns why the most recent onset search did or did not produce a temperature.
+   *
+   * @return onset search outcome based on successful raw samples
+   */
+  public OnsetStatus getOnsetStatus() {
+    return onsetStatus;
   }
 
   /**

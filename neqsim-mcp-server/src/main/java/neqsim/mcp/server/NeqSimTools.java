@@ -1074,6 +1074,8 @@ public class NeqSimTools {
       + "or ordered profilePoints with km, pressure_bara and temperature_C. Include water and any "
       + "inhibitor in components on the same mole basis. Do not use analysisConfig for this map. "
       + "Verify the returned feed, model and mixingRule before comparing margins. "
+      + "For waxAppearance, temperatureRange is an object with startC, endC and optional stepC. "
+      + "A range without a bracket can return partial results with waxOnsetStatus and boundary wax fractions. "
       + "CO2Corrosion needs flowVelocity_m_s, erosion needs mixtureVelocity_m_s, and asphalteneStability needs SARA "
       + "or the oil with temperature_C and pressure_bara of the reservoir; "
       + "deBoerBasis shows the numbers used. Assumed input is listed in warnings.") String flowAssuranceJson) {
