@@ -2,6 +2,7 @@ package neqsim.process.equipment.heatexchanger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -127,6 +128,26 @@ public class HeaterTest {
     heater.run(UUID.randomUUID());
     assertEquals(0, fluid.getLevelThreeCalls(), "Nearby operating points must retain minimal initialization");
     assertEquals(325.0, heater.getOutletStream().getTemperature("K"), 1.0e-10);
+  }
+
+  /** Reject invalid absolute pressure before replacing the heater specification. */
+  @Test
+  void rejectsInvalidAbsoluteOutletPressureAndPreservesGaugeSpecification() {
+    Stream inlet = new Stream("feed", testSystem.clone());
+    Heater heater = new Heater("feed heater", inlet);
+    assertThrows(IllegalArgumentException.class, () -> heater.setOutletPressure(-5.0));
+    assertFalse(heater.hasOutletPressureSpecification());
+
+    heater.setOutletPressure(-0.5, "barg");
+    IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+        () -> heater.setOutletPressure(-1.5, "barg"));
+    assertTrue(error.getMessage().contains("feed heater"));
+    assertTrue(error.getMessage().contains("-1.5 barg"));
+    assertThrows(IllegalArgumentException.class, () -> heater.setOutletPressure(Double.NaN, "bara"));
+    assertThrows(IllegalArgumentException.class, () -> heater.setOutletPressure(Double.POSITIVE_INFINITY, "bara"));
+    assertTrue(heater.hasOutletPressureSpecification());
+    assertEquals(-0.5, heater.getSpecifiedOutletPressure(), 0.0);
+    assertEquals("barg", heater.getSpecifiedOutletPressureUnit());
   }
 
   /** Setter precedence must not leave an inactive outlet-temperature specification visible. */

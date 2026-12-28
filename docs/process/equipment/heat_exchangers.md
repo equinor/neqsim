@@ -95,6 +95,10 @@ specification. The legacy `setOutTemperature(double)` accepts kelvin only and is
 The inherited deprecated `setOutTemperature(double, String)` delegates to the preferred
 unit-bearing method.
 
+Use `setOutletPressure(value, unit)` to specify outlet pressure. The heater and cooler reject
+nonfinite or negative absolute pressure before replacing the current specification. A negative
+gauge pressure is valid when its absolute pressure is nonnegative.
+
 Other supported modes are:
 
 - `setdT(double)` for a temperature difference in kelvin; there is no unit-bearing overload.

@@ -163,6 +163,9 @@ Check both rates after `run()`. Standard gas volume (`Sm3/hr`) and ideal standar
 message names the stream, the value and the unit. `setPressure` does the same for a negative absolute pressure. A
 negative gauge pressure, such as -0.5 barg, is a vacuum and is allowed. The earlier value is kept. Until this check was
 added, a negative rate became zero without a message, and the units downstream reported 0 kW.
+`setTemperature` rejects nonfinite temperatures and values at or below absolute zero, names
+the stream and submitted value, and preserves the previous temperature. Valid negative Celsius
+or Fahrenheit readings still work.
 
 A stream can not flow backwards. Where a calculation steps below zero, the stream is closed instead: a flow controller
 on a stream, a `SetPoint` (with a log warning), a `MultiVariableAdjuster`, a flow transmitter that writes a field

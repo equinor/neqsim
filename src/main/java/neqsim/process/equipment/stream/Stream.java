@@ -38,6 +38,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
 import neqsim.util.exception.InvalidInputException;
 import neqsim.util.unit.PressureUnit;
+import neqsim.util.unit.TemperatureUnit;
 
 /**
  * Stream class.
@@ -734,6 +735,11 @@ public class Stream extends ProcessEquipmentBaseClass
   /** {@inheritDoc} */
   @Override
   public void setTemperature(double temperature, String unit) {
+    double temperatureK = "K".equals(unit) ? temperature : new TemperatureUnit(temperature, unit).getValue("K");
+    if (!Double.isFinite(temperatureK) || temperatureK <= 0.0) {
+      throw new IllegalArgumentException("Expected a finite positive absolute temperature for stream '" + getName()
+          + "', but got " + temperature + " " + unit + " (" + temperatureK + " K)");
+    }
     getFluid().setTemperature(temperature, unit);
   }
 
