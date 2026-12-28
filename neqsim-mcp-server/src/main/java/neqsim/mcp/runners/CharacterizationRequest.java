@@ -160,8 +160,8 @@ final class CharacterizationRequest {
     int groups = input.get("groups").getAsInt();
     int available = CARBON_NUMBER_LIMIT - firstCarbonNumber(plus);
     if (groups > available) {
-      throw new IllegalArgumentException(name + " has " + available
-          + " carbon numbers in the split. Use fewer groups than " + groups);
+      throw new IllegalArgumentException(
+          name + " has " + available + " carbon numbers in the split. Use fewer groups than " + groups);
     }
     if (FluidCharacterizationRunner.value(plus, "gMol") > MAX_PLUS_MASS) {
       throw new IllegalArgumentException(
