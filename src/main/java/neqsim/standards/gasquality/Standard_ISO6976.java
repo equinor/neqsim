@@ -197,6 +197,7 @@ public class Standard_ISO6976 extends neqsim.standards.Standard
   @Override
   public void calculate() {
     checkReferenceCondition();
+    double[] composition = feedMoleFractions();
     Zmix0 = 1.0;
     Zmix15 = 1.0;
     Zmix20 = 1.0;
@@ -216,26 +217,26 @@ public class Standard_ISO6976 extends neqsim.standards.Standard
     HinfIdeal25 = 0.0;
     HinfIdeal60F = 0.0;
 
-    for (int i = 0; i < thermoSystem.getPhase(0).getNumberOfComponents(); i++) {
-      Mmix += thermoSystem.getPhase(0).getComponent(i).getz() * M[i];
+    for (int i = 0; i < composition.length; i++) {
+      Mmix += composition[i] * M[i];
 
-      Zmixtemp0 += thermoSystem.getPhase(0).getComponent(i).getz() * bsqrt0[i];
-      Zmixtemp15 += thermoSystem.getPhase(0).getComponent(i).getz() * bsqrt15[i];
-      Zmixtemp20 += thermoSystem.getPhase(0).getComponent(i).getz() * bsqrt20[i];
+      Zmixtemp0 += composition[i] * bsqrt0[i];
+      Zmixtemp15 += composition[i] * bsqrt15[i];
+      Zmixtemp20 += composition[i] * bsqrt20[i];
 
-      HsupIdeal0 += thermoSystem.getPhase(0).getComponent(i).getz() * Hsup0[i];
-      HsupIdeal15 += thermoSystem.getPhase(0).getComponent(i).getz() * Hsup15[i];
-      HsupIdeal20 += thermoSystem.getPhase(0).getComponent(i).getz() * Hsup20[i];
-      HsupIdeal25 += thermoSystem.getPhase(0).getComponent(i).getz() * Hsup25[i];
-      HsupIdeal60F += thermoSystem.getPhase(0).getComponent(i).getz() * Hsup60F[i];
+      HsupIdeal0 += composition[i] * Hsup0[i];
+      HsupIdeal15 += composition[i] * Hsup15[i];
+      HsupIdeal20 += composition[i] * Hsup20[i];
+      HsupIdeal25 += composition[i] * Hsup25[i];
+      HsupIdeal60F += composition[i] * Hsup60F[i];
 
-      HinfIdeal0 += thermoSystem.getPhase(0).getComponent(i).getz() * Hinf0[i];
-      HinfIdeal15 += thermoSystem.getPhase(0).getComponent(i).getz() * Hinf15[i];
-      HinfIdeal20 += thermoSystem.getPhase(0).getComponent(i).getz() * Hinf20[i];
-      HinfIdeal25 += thermoSystem.getPhase(0).getComponent(i).getz() * Hinf25[i];
-      HinfIdeal60F += thermoSystem.getPhase(0).getComponent(i).getz() * Hinf60F[i];
+      HinfIdeal0 += composition[i] * Hinf0[i];
+      HinfIdeal15 += composition[i] * Hinf15[i];
+      HinfIdeal20 += composition[i] * Hinf20[i];
+      HinfIdeal25 += composition[i] * Hinf25[i];
+      HinfIdeal60F += composition[i] * Hinf60F[i];
 
-      relDensIdeal += thermoSystem.getPhase(0).getComponent(i).getz() * M[i] / molarMassAir;
+      relDensIdeal += composition[i] * M[i] / molarMassAir;
     }
     Zmix0 -= Math.pow(Zmixtemp0, 2.0);
     Zmix15 -= Math.pow(Zmixtemp15, 2.0);
@@ -258,6 +259,7 @@ public class Standard_ISO6976 extends neqsim.standards.Standard
       returnParameter = "SuperiorWobbeIndex";
     }
 
+    double unitFactor = explicitUnitFactor(returnParameter, returnUnit);
     double returnValue = 0.0;
 
     if (getVolRefT() == 0) {
@@ -273,10 +275,10 @@ public class Standard_ISO6976 extends neqsim.standards.Standard
     }
 
     if (returnParameter.equals("CompressionFactor")) {
-      return returnValue;
+      return returnValue * unitFactor;
     }
     if (returnParameter.equals("MolarMass")) {
-      return Mmix;
+      return Mmix * unitFactor;
     }
 
     double realCorrection = 1.0;
@@ -327,9 +329,7 @@ public class Standard_ISO6976 extends neqsim.standards.Standard
     } else if (returnParameter.equals("InferiorWobbeIndex") && getEnergyRefT() == 25) {
       returnValue = HinfIdeal25;
     }
-    if (returnUnit.equals("kWh")) {
-      returnValue /= 3600.0;
-    }
+    returnValue *= unitFactor;
 
     double relativeDens = 0.0;
     // System.out.println("reference state " + getReferenceState());
@@ -345,16 +345,16 @@ public class Standard_ISO6976 extends neqsim.standards.Standard
       relativeDens = relDensIdeal * Zair20 / Zmix20;
     }
     if (returnParameter.equals("RelativeDensity")) {
-      return relativeDens;
+      return relativeDens * unitFactor;
     }
     if (returnParameter.equals("InferiorWobbeIndex") || returnParameter.equals("SuperiorWobbeIndex")) {
       returnValue /= Math.sqrt(relativeDens);
     }
     if (returnParameter.equals("DensityIdeal")) {
-      return volRefP * 1e5 / (R * (getVolRefT() + 273.15)) * Mmix / 1.0e3;
+      return volRefP * 1e5 / (R * (getVolRefT() + 273.15)) * Mmix / 1.0e3 * unitFactor;
     }
     if (returnParameter.equals("DensityReal")) {
-      return volRefP * 1e5 / (R * (getVolRefT() + 273.15)) * Mmix / 1.0e3 / realCorrection;
+      return volRefP * 1e5 / (R * (getVolRefT() + 273.15)) * Mmix / 1.0e3 / realCorrection * unitFactor;
     }
 
     if (getReferenceType().equals("molar")) {
@@ -364,6 +364,98 @@ public class Standard_ISO6976 extends neqsim.standards.Standard
     } else {
       return returnValue * volRefP * 1.0e5 / (R * (getVolRefT() + 273.15)) / realCorrection;
     }
+  }
+
+  /**
+   * Gets overall composition directly from the feed's component amounts. ISO 6976 is a composition calculation, not a
+   * phase equilibrium calculation; no flash or mutation of the caller's fluid is needed.
+   *
+   * @return normalized overall mole fractions
+   */
+  final double[] feedMoleFractions() {
+    int count = thermoSystem.getPhase(0).getNumberOfComponents();
+    double total = thermoSystem.getTotalNumberOfMoles();
+    if (count != M.length || count == 0 || !Double.isFinite(total) || total <= 0.0) {
+      throw new IllegalArgumentException("ISO 6976 requires a nonempty fluid with the original component list");
+    }
+    double[] composition = new double[count];
+    double sum = 0.0;
+    for (int i = 0; i < count; i++) {
+      double moles = thermoSystem.getPhase(0).getComponent(i).getNumberOfmoles();
+      if (!Double.isFinite(moles) || moles < 0.0) {
+        throw new IllegalArgumentException("ISO 6976 component amounts must be finite and nonnegative");
+      }
+      composition[i] = moles / total;
+      sum += composition[i];
+    }
+    if (!Double.isFinite(sum) || Math.abs(sum - 1.0) > 1.0e-8) {
+      throw new IllegalArgumentException("ISO 6976 component amounts do not match the total fluid amount");
+    }
+    return composition;
+  }
+
+  /**
+   * Validates an explicit result unit and converts the default numerical unit. Bare energy units (including the legacy
+   * kWh shorthand) use the currently selected reference basis. A denominator may not change the basis or reference
+   * temperature implicitly.
+   *
+   * @param parameter canonical result parameter
+   * @param unit requested unit, or empty for the default
+   * @return multiplication factor
+   */
+  final double explicitUnitFactor(String parameter, String unit) {
+    if (unit == null || unit.trim().isEmpty()) {
+      return 1.0;
+    }
+    String requested = unit.trim().replace("³", "3").replace("m^3", "m3");
+    switch (parameter) {
+    case "CompressionFactor":
+    case "RelativeDensity":
+      if ("-".equals(requested) || "1".equals(requested)) {
+        return 1.0;
+      }
+      break;
+    case "MolarMass":
+      if ("g/mol".equals(requested)) {
+        return 1.0;
+      }
+      if ("kg/mol".equals(requested)) {
+        return 1.0e-3;
+      }
+      break;
+    case "DensityIdeal":
+    case "DensityReal":
+      if ("kg/m3".equals(requested) || "g/L".equals(requested)) {
+        return 1.0;
+      }
+      break;
+    case "SuperiorCalorificValue":
+    case "InferiorCalorificValue":
+    case "SuperiorWobbeIndex":
+    case "InferiorWobbeIndex":
+      String[] parts = requested.split("/", -1);
+      if (parts.length > 2 || (parts.length == 2 && !parts[1].equals(energyBasisUnit())
+          && !("m3".equals(parts[1]) && "volume".equals(getReferenceType())))) {
+        break;
+      }
+      switch (parts[0]) {
+      case "J":
+        return 1000.0;
+      case "kJ":
+        return 1.0;
+      case "MJ":
+        return 1.0e-3;
+      case "kWh":
+        return 1.0 / 3600.0;
+      default:
+        break;
+      }
+      break;
+    default:
+      break;
+    }
+    throw new IllegalArgumentException("Unsupported ISO 6976 unit '" + unit + "' for " + parameter
+        + " at the selected reference basis (" + getUnit(parameter) + ")");
   }
 
   /**

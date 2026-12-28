@@ -103,7 +103,7 @@ The rows are unchanged, because correcting them alone does not improve the repor
 | STANDARD with corrected carbonate rows | 3.96 | 5.71 |
 | `setUseMolalCarbonateChemistry(true)` | 3.96 | 3.96 |
 
-The expected value is about 3.9. The legacy `getpH()` uses mole-fraction activity, which adds 1.74, and the wrong
+The expected value is about 3.9. `getpH("molality")` gives the first column with the activity coefficient included. The default `getpH()` uses mole-fraction activity, which adds 1.74, and the wrong
 `CO2water` constant hides half of that. A correction must therefore change the three rows and the pH convention together,
 and requalify the corrosion, scale and amine results that use them. Until then, use the molality option for the pH of
 carbonate brines with electrolyte CPA. MDEA loading is a separate problem: at 313.15 K and 50 wt% MDEA the calculated

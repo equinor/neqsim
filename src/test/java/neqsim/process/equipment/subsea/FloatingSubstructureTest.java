@@ -2,6 +2,7 @@ package neqsim.process.equipment.subsea;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -31,7 +32,7 @@ class FloatingSubstructureTest {
     fs.setDesignWindThrust(3000.0);
     fs.run();
 
-    // Draft must be between pontoon height and column height
+    // This default load gives a keel draft above 5 m but below 35 m (the full hull height is 40 m).
     assertTrue(fs.getDraft() > 5.0, "Draft should exceed pontoon height");
     assertTrue(fs.getDraft() < 35.0, "Draft should not exceed column height");
 
@@ -51,6 +52,78 @@ class FloatingSubstructureTest {
     // Steel weight should be reasonable (1000-5000 tonnes)
     assertTrue(fs.getSteelWeight() > 500, "Steel weight too low");
     assertTrue(fs.getSteelWeight() < 10000, "Steel weight too high");
+  }
+
+  /**
+   * The submerged geometry, draft and buoyancy centroid must share the keel datum.
+   */
+  @Test
+  void semiSubmersibleDraftClosesArchimedesBalance() {
+    FloatingSubstructure fs = new FloatingSubstructure("Keel datum");
+    fs.run();
+
+    double pontoonHeight = 5.0;
+    double pontoonVolume = 3.0 * 70.0 * 10.0 * pontoonHeight;
+    double columnArea = 3.0 * Math.PI * Math.pow(15.0 / 2.0, 2);
+    double columnHeight = 35.0;
+    double expectedVolume = fs.getTotalMass() * 1000.0 / 1025.0;
+    double submergedColumnHeight = (expectedVolume - pontoonVolume) / columnArea;
+    double expectedDraft = pontoonHeight + submergedColumnHeight;
+    double reportedColumnVolume = columnArea * (fs.getDraft() - pontoonHeight);
+    double expectedKb = (pontoonVolume * pontoonHeight / 2.0
+        + columnArea * submergedColumnHeight * (pontoonHeight + submergedColumnHeight / 2.0)) / expectedVolume;
+
+    assertEquals(expectedDraft, fs.getDraft(), 1.0e-9);
+    assertEquals(expectedVolume, pontoonVolume + reportedColumnVolume, 1.0e-6);
+    assertEquals(expectedVolume, fs.getDisplacedVolume(), 1.0e-6);
+    assertEquals(columnHeight - submergedColumnHeight, fs.getFreeboard(), 1.0e-9);
+    assertEquals(expectedKb, fs.getCenterOfBuoyancy(), 1.0e-9);
+    double expectedBm = (3.0 * Math.PI * Math.pow(15.0 / 2.0, 4) / 4.0 + columnArea * 35.0 * 35.0) / expectedVolume;
+    // Use the unchanged screening approximations for steel, ballast, turbine and tower centres of gravity.
+    double expectedKg = (fs.getSteelWeight() * (pontoonHeight + expectedDraft) / 2.0 + fs.getBallastMass() * 2.0
+        + 1200.0 * (40.0 + 135.0) + 800.0 * (40.0 + 135.0 / 2.0)) / fs.getTotalMass();
+    double expectedGm = expectedKb + expectedBm - expectedKg;
+    assertEquals(expectedBm, fs.getMetacentricRadius(), 1.0e-9);
+    assertEquals(expectedKg, fs.getCenterOfGravity(), 1.0e-9);
+    assertEquals(expectedGm, fs.getMetacentricHeight(), 1.0e-9);
+    double expectedTilt = Math.toDegrees(3000.0e3 * 135.0 / (1025.0 * 9.81 * expectedVolume * expectedGm));
+    assertEquals(expectedTilt, fs.getStaticTiltAngle(), 1.0e-9);
+  }
+
+  /**
+   * An explicitly ballasted column-piercing hull uses the same datum as the automatic ballast case.
+   */
+  @Test
+  void semiSubmersibleExplicitBallastClosesVolume() {
+    FloatingSubstructure fs = new FloatingSubstructure("Explicit ballast");
+    fs.setPontoonHeight(7.0);
+    fs.setBallastMass(18000.0);
+    fs.run();
+    double columnArea = 3.0 * Math.PI * Math.pow(15.0 / 2.0, 2);
+    double submerged = fs.getDraft() - 7.0;
+    assertTrue(submerged > 0.0 && submerged < 35.0);
+    assertEquals(fs.getDisplacedVolume(), 3.0 * 70.0 * 10.0 * 7.0 + columnArea * submerged, 1.0e-6);
+    assertEquals(42.0, fs.getDraft() + fs.getFreeboard(), 1.0e-9);
+  }
+
+  /**
+   * The column-waterplane approximation must not return a false equilibrium outside its domain.
+   */
+  @Test
+  void semiSubmersibleRejectsUnsupportedWaterplanes() {
+    FloatingSubstructure light = new FloatingSubstructure("Pontoons pierce waterline");
+    light.setBallastMass(100.0);
+    assertThrows(IllegalStateException.class, light::run);
+  }
+
+  /**
+   * A fully submerged column top cannot supply the assumed waterplane.
+   */
+  @Test
+  void semiSubmersibleRejectsOverload() {
+    FloatingSubstructure heavy = new FloatingSubstructure("Column tops submerged");
+    heavy.setBallastMass(50000.0);
+    assertThrows(IllegalStateException.class, heavy::run);
   }
 
   @Test

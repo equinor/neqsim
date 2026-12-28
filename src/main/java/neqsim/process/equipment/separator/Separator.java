@@ -3284,6 +3284,47 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     return autoSized;
   }
 
+  /**
+   * Reports the two independent gas screens even if excluded from aggregate utilization.
+   *
+   * @return area bases, activation and HLL operating margin
+   */
+  private Map<String, Object> gasRatingBasis() {
+    Map<String, Object> basis = new LinkedHashMap<>();
+    if (separatorMechanicalDesign != null) {
+      basis.put("lastGeometryCalculation", separatorMechanicalDesign.getLastGeometryCalculation());
+    }
+    CapacityConstraint normal = capacityConstraints.get("gasLoadFactor");
+    CapacityConstraint hll = capacityConstraints.get("kValue");
+    basis.put("capacityConstraintsEnabled",
+        capacityConstraints.values().stream().anyMatch(CapacityConstraint::isEnabled));
+    basis.put("gasLoadFactorEnabled", normal != null && normal.isEnabled());
+    if (normal != null) {
+      basis.put("gasLoadFactorLimit_mps", normal.getApplicableLimit());
+      basis.put("gasLoadFactorSource", normal.getApplicableLimitSource());
+    }
+    basis.put("gasLoadFactorBasis",
+        "horizontal".equals(orientation)
+            ? (operatingLevelSpecified ? "operating liquid height" : "design liquid area fraction")
+            : "full cross section");
+    basis.put("gasArea_m2", gasAreaForRating());
+    basis.put("hllKEnabled", hll != null && hll.isEnabled());
+    if (hll != null && thermoSystem != null && thermoSystem.hasPhaseType("gas")
+        && thermoSystem.getNumberOfPhases() > 1) {
+      double height = highLiquidLevelForRating();
+      double limit = hll.getApplicableLimit();
+      double k = calcKValue(height);
+      basis.put("hllHeight_m", height);
+      basis.put("hllGasArea_m2", calcGasAreaAboveLevel(height));
+      basis.put("hllKLimit_mps", limit);
+      if (limit > 0.0 && Double.isFinite(k / limit)) {
+        basis.put("hllKUtilization", k / limit);
+      }
+      basis.put("hllKExceeded", k > limit);
+    }
+    return basis;
+  }
+
   /** {@inheritDoc} */
   @Override
   public String getSizingReport() {
@@ -3309,9 +3350,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
 
       double gasVolumeFlow = thermoSystem.getPhase("gas").getFlowRate("m3/hr");
       double maxVelocity = designGasLoadFactor * Math.sqrt((liqDensity - gasDensity) / gasDensity);
-      double gasAreaFraction = orientation.equals("horizontal") ? 1.0 - designLiquidLevelFraction : 1.0;
-      double actualVelocity = gasVolumeFlow / 3600.0
-          / (Math.PI * Math.pow(getInternalDiameter() / 2, 2) * gasAreaFraction);
+      double actualVelocity = gasVolumeFlow / 3600.0 / gasAreaForRating();
 
       sb.append("\n--- Operating Conditions ---\n");
       sb.append("Gas Volume Flow: ").append(String.format("%.1f m3/hr", gasVolumeFlow)).append("\n");
@@ -3327,6 +3366,9 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
           .append("\n");
     }
 
+    for (Map.Entry<String, Object> basis : gasRatingBasis().entrySet()) {
+      sb.append(basis.getKey()).append(": ").append(basis.getValue()).append("\n");
+    }
     return sb.toString();
   }
 
@@ -3357,19 +3399,20 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
 
       double gasVolumeFlow = thermoSystem.getPhase("gas").getFlowRate("m3/hr");
       double maxVelocity = designGasLoadFactor * Math.sqrt((liqDensity - gasDensity) / gasDensity);
-      double gasAreaFraction = orientation.equals("horizontal") ? 1.0 - designLiquidLevelFraction : 1.0;
-      double actualVelocity = gasVolumeFlow / 3600.0
-          / (Math.PI * Math.pow(getInternalDiameter() / 2, 2) * gasAreaFraction);
+      double actualVelocity = gasVolumeFlow / 3600.0 / gasAreaForRating();
 
       report.put("gasVolumeFlow_m3hr", gasVolumeFlow);
       report.put("gasDensity_kgm3", gasDensity);
       report.put("liquidDensity_kgm3", liqDensity);
       report.put("liquidDensityAssumed", liquidDensityAssumed);
       report.put("maxGasVelocity_mps", maxVelocity);
-      report.put("actualGasVelocity_mps", actualVelocity);
-      report.put("kFactorUtilization", actualVelocity / maxVelocity);
+      if (Double.isFinite(actualVelocity) && maxVelocity > 0.0) {
+        report.put("actualGasVelocity_mps", actualVelocity);
+        report.put("kFactorUtilization", actualVelocity / maxVelocity);
+      }
     }
 
+    report.putAll(gasRatingBasis());
     return new GsonBuilder().setPrettyPrinting().create().toJson(report);
   }
 
@@ -5027,12 +5070,13 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    * @return K-value in m/s at HLL
    */
   public double calcKValueAtHLL() {
+    return calcKValue(highLiquidLevelForRating());
+  }
+
+  /** @return HLL in metres, defaulting to 70% of diameter when unset */
+  private double highLiquidLevelForRating() {
     double hll = getMechanicalDesign().getHLL();
-    if (hll <= 0) {
-      // Default to 70% of internal diameter if not set
-      hll = getInternalDiameter() * 0.70;
-    }
-    return calcKValue(hll);
+    return hll <= 0.0 ? getInternalDiameter() * 0.70 : hll;
   }
 
   /**

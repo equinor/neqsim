@@ -1066,13 +1066,16 @@ public class NeqSimTools {
       + "pipelineCooldown (temperature profile during shutdown), and "
       + "emulsionViscosity calculation. Essential for pipeline design and operation.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Run flow assurance", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runFlowAssurance(@ToolArg(description = "JSON specification with: 'components' (composition map), "
-      + "'model' (SRK/PR/CPA), 'temperature_C', 'pressure_bara', "
+      + "'model' (SRK/PR/CPA; ECPA for hydrateRiskMap with explicit charge-balanced ions), "
+      + "'temperature_C', 'pressure_bara', "
       + "'analysis' (hydrateRiskMap, hydrateDose, waxAppearance, asphalteneStability, CO2Corrosion, "
       + "scalePrediction, erosion, pipelineCooldown, emulsionViscosity, "
       + "demulsifierDoseOptimization). For hydrateRiskMap use a single pressure_bara and temperature_C "
       + "or ordered profilePoints with km, pressure_bara and temperature_C. Include water and any "
       + "inhibitor in components on the same mole basis. Do not use analysisConfig for this map. "
       + "Verify the returned feed, model and mixingRule before comparing margins. "
+      + "For waxAppearance, temperatureRange is an object with startC, endC and optional stepC. "
+      + "A range without a bracket can return partial results with waxOnsetStatus and boundary wax fractions. "
       + "CO2Corrosion needs flowVelocity_m_s, erosion needs mixtureVelocity_m_s, and asphalteneStability needs SARA "
       + "or the oil with temperature_C and pressure_bara of the reservoir; "
       + "deBoerBasis shows the numbers used. Assumed input is listed in warnings.") String flowAssuranceJson) {
@@ -1429,8 +1432,14 @@ public class NeqSimTools {
   public String runDynamic(@ToolArg(description = "JSON specification with: 'processJson' (standard process "
       + "definition or a modelId returned by manageModel), 'duration_seconds' "
       + "(simulation length), 'timeStep_seconds' (step size, default 1.0), and optional "
-      + "'tuning' ({pressure: {kp, ti}, "
-      + "level: {kp, ti}, flow: {kp, ti}, temperature: {kp, ti}}).") String dynamicJson) {
+      + "'tuning' ({pressure: {kp, ti}, level: {kp, ti}, flow: {kp, ti}, temperature: {kp, ti}}), "
+      + "'boundarySchedule' (feed disturbance, one object with lists of equal length: {stream: 'feed', "
+      + "time_seconds: [0, 120], massFlow_kg_h: [60000, 30000]} and/or pressure_bara; a list of points is also read), "
+      + "'events' (list of valve commands: [{time_seconds: 30, unit: 'XV', action: 'close'}, {time_seconds: 20, "
+      + "unit: 'PCV', property: 'percentValveOpening', value: 0, rampSeconds: 5}]) and 'dynamicPreparation' "
+      + "({autoSize, proposeControls, ...}). Put controlPhilosophy and highPressureTrip inside processJson. "
+      + "antiSurgeSystems does not act in a dynamic run; add a controlPhilosophy loop with measurement surgeMargin "
+      + "for surge protection. A field that is not read gives a warning.") String dynamicJson) {
     String policyBlocked = enforceToolAccess("runDynamic");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -1754,7 +1763,8 @@ public class NeqSimTools {
   public String generateReport(@ToolArg(description = "JSON with: 'reportType' (process_summary|pvt_study|"
       + "parametric_sweep|flow_assurance|equipment_design|custom), 'title' (report "
       + "title), 'data' (the whole reply of runProcess, runPVT, runFlash or another NeqSim tool), "
-      + "optional 'inputs', 'conclusions', 'author', "
+      + "optional 'units' (field name to unit; else the unit is read from the end of the field name, "
+      + "such as _K, _bara or _kg_s, and is never guessed), 'inputs', 'conclusions', 'author', "
       + "'includeValidation' (true/false), 'includeChartData' (true/false).") String reportJson) {
     String policyBlocked = enforceToolAccess("generateReport");
     if (policyBlocked != null) {
@@ -1904,9 +1914,13 @@ public class NeqSimTools {
       + "startWellNetwork, startDynamicStreaming, startMonteCarlo, pollResults, cancelOperation, listOperations.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Stream simulation", readOnlyHint = false, destructiveHint = true, idempotentHint = false, openWorldHint = false))
   public String streamSimulation(
       @ToolArg(description = "JSON with action. startWellNetwork takes a network object with fluid, nodes and elements. Sweep: components, sweepVariable "
-          + "(temperature|pressure), from, to, points and documented units. Dynamic: processJson, "
-          + "totalTime and timeStep. Monte Carlo: components, iterations and distribution "
-          + "parameters. Poll: operationId and non-negative lastIndex. List reports active "
+          + "(temperature|pressure, default temperature), model (SRK), mixingRule (model default), "
+          + "from (0), to (100), points (20), unit (C by default; for pressure choose an explicit pressure unit), "
+          + "fixedPressure (1), fixedPressureUnit (bara), fixedTemperature (25), fixedTemperatureUnit (C). "
+          + "Sweep, dynamic and Monte Carlo starts reject unknown top-level fields. Dynamic: processJson, "
+          + "totalTime and timeStep (seconds). Monte Carlo: components, model, mixingRule, iterations, "
+          + "temperatureMean and temperatureStd (C), pressureMean and pressureStd (bara). "
+          + "Poll: operationId and non-negative lastIndex. List reports active "
           + "execution and fixed request limits.") String streamJson) {
     String policyBlocked = enforceToolAccess("streamSimulation");
     if (policyBlocked != null) {

@@ -1,7 +1,7 @@
 ---
 name: neqsim-process-extraction
 description: "Extracts process simulation data from unstructured sources (text, tables, PFDs, data sheets, STID/E3D line lists) and converts it to NeqSim JSON builder format or PipingRouteBuilder route models. USE WHEN: a user provides a process description, PFD, operating data, line-list table, or design document and wants a running NeqSim simulation. Covers equipment mapping, stream wiring, route hydraulics, unit conversion, composition normalization, and confidence scoring."
-last_verified: "2026-12-26"
+last_verified: "2026-12-27"
 ---
 
 # NeqSim Process Extraction Skill
@@ -1376,14 +1376,16 @@ from individual equipment.
 |-------------|---------|---------------|----------------|
 | `SeparationTrainModule` | Multi-stage HP/MP/LP separation | `"feed stream"` | `"gas exit stream"`, `"oil exit stream"` |
 | `SeparationTrainModuleSimple` | Simplified 2-stage separation | `"feed stream"` | `"gas exit stream"`, `"oil exit stream"` |
-| `GlycolDehydrationlModule` | TEG dehydration (absorber + stripper + regen) | `"gasStreamToAbsorber"`, `"strippingGas"` | `"gasStreamFromAbsorber"`, `"liquidFromStripper"` |
+| `GlycolDehydrationlModule` | Once-through TEG estimate. Set designStandardGasFlowRate in Sm3/day. Check product water and getRegenerationWarning(). No solvent recycle or dew-point guarantee. | `"gasStreamToAbsorber"`, `"strippingGas"` | `"gasStreamFromAbsorber"`, `"liquidFromStripper"` |
 | `CO2RemovalModule` | CO2 absorption/stripping | `"streamToAbsorber"` | `"streamFromAbsorber"` |
 | `AdsorptionDehydrationlModule` | Adsorption dehydration with multiple beds | `"gasStreamToAdsorber"` | `"gasStreamFromAdsorber"` |
 | `DPCUModule` | Dew Point Control Unit (expander + column) | `"feed stream"` | `"gas exit stream"`, `"oil exit stream"` |
 | `PropaneCoolingModule` | Single-stage propane refrigeration loop (legacy; for a multi-level plant bound to the chillers use the `RefrigerationSystem` equipment, `neqsim-utility-design`) | `"refrigerant"` | `"refrigerant"` |
-| `MEGReclaimerModule` | MEG reclamation | `"streamToReclaimer"` | `"streamToWaterRemoval"` |
+| `MEGReclaimerModule` | Vacuum evaporation screen for pre-desalted MEG | `"streamToReclaimer"` | `"streamToWaterRemoval"` |
 | `MixerGasProcessingModule` | Gas processing with glycol injection | `"feed stream"`, `"glycol feed stream"` | `"gas exit stream"`, `"oil exit stream"` |
 | `WellFluidModule` | Well fluid characterization & separation | `"feed stream"` | single outlet |
+
+The MEG reclaimer screen heats a pre-desalted feed to a single vapour phase at its specified vacuum pressure. `getDuty()` reports watts. The model rejects salt-bearing feeds and does not calculate salt removal, waste enthalpy or recirculation sizing.
 
 **Pattern — module as equipment in ProcessSystem:**
 

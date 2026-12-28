@@ -1,12 +1,11 @@
 package neqsim.process.corrosion;
 
 import java.io.Serializable;
-import java.math.BigDecimal;
-import java.math.MathContext;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import neqsim.pvtsimulation.flowassurance.M506Evaluation;
 
 /**
  * CO2 corrosion rate of carbon steel for one service condition, with the model, the inputs and the warnings behind it.
@@ -69,88 +68,18 @@ public final class NorsokM506Rev2Assessment implements Serializable {
    */
   NorsokM506Rev2Assessment(double temperatureC, double pressureBara, double co2MoleFraction, double inSituPH,
       boolean pHSupplied, double wallShearStressPa, double inhibitorFactor, double glycolFactor) {
-    requirePossible(temperatureC > -273.15, temperatureC, "temperature (degrees C)");
-    requirePossible(pressureBara > 0.0, pressureBara, "total pressure (bara)");
-    requirePossible(co2MoleFraction >= 0.0 && co2MoleFraction <= 1.0, co2MoleFraction, "CO2 mole fraction");
-    requirePossible(true, inSituPH, "in-situ pH");
-    requirePossible(wallShearStressPa >= 0.0, wallShearStressPa, "wall shear stress (Pa)");
-    requirePossible(inhibitorFactor >= 0.0 && inhibitorFactor <= 1.0, inhibitorFactor, "inhibitor factor");
-    requirePossible(glycolFactor >= 0.0 && glycolFactor <= 1.0, glycolFactor, "glycol factor");
-    this.inSituPH = inSituPH;
-    this.pHBasis = pHSupplied ? PH_SUPPLIED : PH_ESTIMATED;
-    this.wallShearStressPa = wallShearStressPa;
-    this.inhibitorFactor = inhibitorFactor;
-    this.glycolFactor = glycolFactor;
-    if (co2MoleFraction == 0.0) {
-      // Without CO2 there is no CO2 corrosion, and neither the range nor the pH matters.
-      this.co2FugacityBar = 0.0;
-      this.unmitigatedRateMmPerYear = 0.0;
-      this.insideStandardRange = true;
-      return;
-    }
-    double temperature = limitToRange(temperatureC, 5.0, 150.0, "temperature [C]");
-    double pressure = limitToRange(pressureBara, 1.0, 1000.0, "total pressure [bara]");
-    // The fugacity coefficient is taken at the limited pressure, and the partial pressure at the real one.
-    this.co2FugacityBar = NorsokM506Rev2.fugacityBar(temperature, pressure, co2MoleFraction) * pressureBara / pressure;
-    double limitedPH = limitToRange(inSituPH, 3.5, 6.5, "in-situ pH");
-    double limitedShear = limitToRange(wallShearStressPa, 1.0, 150.0, "wall shear stress [Pa]");
-    double limitedFugacity = Math.max(0.1, Math.min(10.0, co2FugacityBar));
-    double rate = NorsokM506Rev2.rateMmPerYear(temperature, limitedFugacity, limitedPH, limitedShear);
-    if (limitedFugacity != co2FugacityBar) {
-      // The correlation uses exponent 0.36 up to 15 degrees C and 0.62 from 20 degrees C. The exponent that gives the
-      // higher rate is used in between, and 0.62 always above 10 bar.
-      double exponent = co2FugacityBar < limitedFugacity && temperature < 20.0 ? 0.36 : 0.62;
-      rate *= Math.pow(co2FugacityBar / limitedFugacity, exponent);
-      warnings.add("Outside the NORSOK M-506 Rev. 2 range: CO2 fugacity [bar] is " + rounded(co2FugacityBar)
-          + ". The rate at " + limitedFugacity + " was scaled with the fugacity exponent " + exponent + ".");
-    }
-    this.unmitigatedRateMmPerYear = rate;
-    this.insideStandardRange = warnings.isEmpty();
-    if (!pHSupplied) {
-      warnings.add("No water pH was given. pH " + rounded(inSituPH) + " was " + PH_ESTIMATED
-          + ". H2S and organic acids are not included and can make the water more acidic.");
-    }
-  }
-
-  /**
-   * Moves one input to the nearest limit of the standard and records a warning when that changes it.
-   *
-   * @param value input value
-   * @param minimum lower limit
-   * @param maximum upper limit
-   * @param name input name with unit
-   * @return the value, or the nearest limit
-   */
-  private double limitToRange(double value, double minimum, double maximum, String name) {
-    double limited = Math.max(minimum, Math.min(maximum, value));
-    if (limited != value) {
-      warnings.add("Outside the NORSOK M-506 Rev. 2 range: " + name + " is " + rounded(value)
-          + ", and the rate was evaluated at " + limited + ". The actual rate can be higher or lower.");
-    }
-    return limited;
-  }
-
-  /**
-   * Refuses a value that is not finite or not physically possible.
-   *
-   * @param possible result of the physical check
-   * @param value input value
-   * @param name input name with unit
-   */
-  private static void requirePossible(boolean possible, double value, String name) {
-    if (!possible || !Double.isFinite(value)) {
-      throw new IllegalArgumentException(name + " is not possible: " + value);
-    }
-  }
-
-  /**
-   * Rounds a value to four significant digits for messages, so that a small fugacity is not shown as zero.
-   *
-   * @param value value to round
-   * @return rounded value
-   */
-  private static double rounded(double value) {
-    return new BigDecimal(value).round(new MathContext(4)).doubleValue();
+    // Retain the process API and its serialized fields while sharing the calculation with PVT.
+    M506Evaluation result = new M506Evaluation(temperatureC, pressureBara, co2MoleFraction, inSituPH, pHSupplied,
+        wallShearStressPa, inhibitorFactor, glycolFactor);
+    this.inSituPH = result.getInSituPH();
+    this.pHBasis = result.getPHBasis();
+    this.wallShearStressPa = result.getWallShearStressPa();
+    this.inhibitorFactor = result.getInhibitorFactor();
+    this.glycolFactor = result.getGlycolFactor();
+    this.co2FugacityBar = result.getCO2FugacityBar();
+    this.unmitigatedRateMmPerYear = result.getUnmitigatedRateMmPerYear();
+    this.insideStandardRange = result.isInsideStandardRange();
+    this.warnings.addAll(result.getWarnings());
   }
 
   /**

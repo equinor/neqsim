@@ -201,6 +201,10 @@ MCP `runFlowAssurance` `CO2Corrosion` uses CO2 and H2S of the gas phase of `comp
 `flowVelocity_m_s`. `CO2MoleFraction` and `H2SMoleFraction` replace the values of the gas phase.
 `pipelineCooldown` and `erosion` take density and heat capacity from `components`. Read `warnings`: it
 lists every assumed input. Servers up to 3.32.0 ignore `components` here and use 95 mol% CO2.
+`corrosionResults` is the de Waard-Milliams rate and `norsokM506` the NORSOK M-506 Rev. 2 rate for the same
+water. A warning tells when they differ by more than a factor of two, which is common below 40 °C: report the
+higher one. Servers up to 3.32.0 give no `norsokM506`, and their rate above 80 °C is far too high (79 mm/yr
+at 120 °C where M-506 gives about 11): use `NorsokM506Rev2.rateMmPerYear` there.
 
 ### Hydrate Equilibrium Curve (Multiple Pressures)
 
@@ -2201,6 +2205,10 @@ from density, holdup, cross-sectional area and phase velocity at zero time.
 Inspect the full pressure and velocity profiles after advancing. The inherited
 `isSimulationValid()` check alone cannot establish numerical stability. Compare
 CFL 0.5 with 0.1. Values below 0.1 are clamped to 0.1.
+Check `getMassResidual()` (kg in, minus kg out, minus change in content, for the last call) against the mass
+that entered, and compare the outlet stream with the feed. They are equal only at steady state. The residual
+is large for vertical pipes and pipes with a low point, where the accumulation model adds liquid. Do not use
+those results.
 
 ### TwoFluidPipe static terrain initialization
 

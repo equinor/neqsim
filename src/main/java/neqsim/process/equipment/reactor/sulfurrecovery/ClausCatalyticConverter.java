@@ -19,6 +19,8 @@ import neqsim.thermo.system.SystemInterface;
 public class ClausCatalyticConverter extends TwoPortEquipment {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+  /** Lowest outlet temperature in the energy balance [K]. */
+  private static final double MINIMUM_TEMPERATURE_K = 200.0;
   /** Mechanical design basis and latest result. */
   private ReactorMechanicalDesign mechanicalDesign;
 
@@ -76,6 +78,7 @@ public class ClausCatalyticConverter extends TwoPortEquipment {
   public void run(UUID id) {
     SystemInterface system = SulfurProcessUtil.prepareSystem(inStream.getThermoSystem());
     double inletTemperature = system.getTemperature();
+    double inletEnthalpyJ = new ClausGasInventory(system).enthalpyJ(inletTemperature, system.getPressure());
     double inletCos = SulfurProcessUtil.moles(system, "COS");
     double inletCs2 = SulfurProcessUtil.moles(system, "CS2");
     double contactTimeSeconds = 3600.0 / Math.max(gasHourlySpaceVelocity, 1.0e-12);
@@ -115,20 +118,36 @@ public class ClausCatalyticConverter extends TwoPortEquipment {
 
     cosConversion = inletCos <= 1.0e-20 ? 0.0 : cosExtent / inletCos;
     cs2Conversion = inletCs2 <= 1.0e-20 ? 0.0 : cs2Extent / inletCs2;
-    temperatureRiseK = adiabatic ? 145000.0 * clausExtent / Math.max(estimateHeatCapacityFlow(system), 1.0) : 0.0;
+    double outletPressure = Math.max(0.1, system.getPressure() - pressureDropBar);
+    temperatureRiseK = adiabatic ? calculateTemperatureRise(system, inletTemperature, outletPressure, inletEnthalpyJ)
+        : 0.0;
     system.setTemperature(inletTemperature + temperatureRiseK);
-    system.setPressure(Math.max(0.1, system.getPressure() - pressureDropBar));
+    system.setPressure(outletPressure);
     SulfurProcessUtil.flash(system, getName());
     SulfurProcessUtil.updateOutlet(outStream, system, id);
     setCalculationIdentifier(id);
   }
 
-  private double estimateHeatCapacityFlow(SystemInterface system) {
-    try {
-      return system.getCp("J/molK") * system.getTotalNumberOfMoles();
-    } catch (Exception ex) {
-      return 35.0 * system.getTotalNumberOfMoles();
-    }
+  /**
+   * Find the outlet temperature where the reacted gas has the same enthalpy as the inlet gas.
+   *
+   * <p>
+   * The enthalpies have heats of formation, so the heat of the Claus reaction, of the hydrolysis of COS and CS2, and of
+   * the change between S2, S6 and S8 is included.
+   * </p>
+   *
+   * @param reacted gas with the outlet composition
+   * @param inletTemperature inlet temperature [K]
+   * @param outletPressure outlet pressure [bar]
+   * @param inletEnthalpyJ enthalpy of the inlet gas [J]
+   * @return temperature rise [K]
+   */
+  private double calculateTemperatureRise(SystemInterface reacted, double inletTemperature, double outletPressure,
+      double inletEnthalpyJ) {
+    ClausGasInventory gas = new ClausGasInventory(reacted);
+    return ClausGasInventory.solveTemperature(
+        temperature -> gas.enthalpyJ(temperature, outletPressure) - inletEnthalpyJ, MINIMUM_TEMPERATURE_K, getName())
+        - inletTemperature;
   }
 
   /** Set catalyst formulation. */

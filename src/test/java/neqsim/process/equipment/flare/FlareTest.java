@@ -51,6 +51,17 @@ public class FlareTest {
     }
   }
 
+  /** An idle flare releases no heat, even if its feed has no positive component amount. */
+  @Test
+  public void zeroFlowHasZeroHeatDuty() {
+    SystemSrkEos fluid = new SystemSrkEos(298.15, 1.0);
+    fluid.addComponent("methane", 1.0);
+    Stream feed = new Stream("idle", fluid);
+    feed.setFlowRate(0.0, "mole/sec");
+    assertEquals(0.0, feed.getFlowRate("mole/sec"), 0.0);
+    assertEquals(0.0, Flare.calculateAvailableHeatDuty(feed), 0.0);
+  }
+
   @Test
   public void testFlareCalculations() {
     assertTrue(flare.getHeatDuty() > 0.0);

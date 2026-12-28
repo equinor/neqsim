@@ -29,9 +29,13 @@ public class CalcLngijTest {
     comp0.Bij[1] = 0.05;
     comp1.Bi = 0.3;
     PhaseSrkEos phase = createPhase(2.0, 0.5, comp0, comp1);
-    double expected = 2.0 * comp0.getBij(1) * (10.0 * phase.getTotalVolume() - phase.getB())
-        / ((8.0 * phase.getTotalVolume() - phase.getB()) * (4.0 * phase.getTotalVolume() - phase.getB()));
-    assertEquals(expected, comp0.calc_lngij(1, phase), 1e-12);
+    // calc_lngi depends on the total co-volume, so its derivative has a term with Bi*Bj in addition to Bij.
+    double h = 1.0e-5;
+    double bj = comp1.getBi();
+    double upper = comp0.calc_lngi(createPhase(2.0, 0.5 + h * bj, comp0, comp1));
+    double lower = comp0.calc_lngi(createPhase(2.0, 0.5 - h * bj, comp0, comp1));
+    double expected = comp0.getBij(1) * comp0.calc_lngi(phase) / comp0.getBi() + (upper - lower) / (2.0 * h);
+    assertEquals(expected, comp0.calc_lngij(1, phase), 1e-10);
   }
 
   @Test

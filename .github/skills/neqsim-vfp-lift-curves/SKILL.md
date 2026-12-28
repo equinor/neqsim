@@ -135,6 +135,9 @@ exporter uses a placeholder correlation and logs a warning. The JSON face is `ne
 
 ## Units, datum and deck conventions
 
+- `ReservoirCouplingExporter` writes decimal points in its VFP keywords and CSV files regardless of the JVM format
+  locale. Its schedule dates use English month abbreviations. Keep decimal points when importing or editing these files.
+
 - Inputs to `VfpTableBuilder`: Sm3/day of the table rate basis, bara, ratios in Sm3/Sm3, datum in m TVD. Output
   `setUnitSystem("METRIC")` or `"FIELD"`; the exporter converts rates (stb/d, Mscf/d for gas), psia, datum in ft and
   ratios (stb/Mscf for WGR and OGR in FIELD). Standard conditions must equal the deck's surface conditions.

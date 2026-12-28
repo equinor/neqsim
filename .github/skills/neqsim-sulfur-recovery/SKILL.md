@@ -1,7 +1,7 @@
 ---
 name: neqsim-sulfur-recovery
 description: "Guides NeqSim agents through sulfur-recovery models anchored on SulfurRecoveryUnit, SulfurRecoveryProcessBuilder, ClausReactionFurnace, ClausCatalyticConverter, and SulfurRecoveryPerformance. USE WHEN: building a Claus sulfur-recovery train, choosing straight-through, split-flow, or oxygen-enriched operation, adding tail-gas treatment and recycle, checking sulfur balance or recovery, tuning furnace/converter inputs, or estimating sulfur product and stack SO2."
-last_verified: "2026-10-03"
+last_verified: "2026-12-27"
 ---
 
 # Sulfur Recovery with NeqSim
@@ -17,9 +17,9 @@ last_verified: "2026-10-03"
 
 This is an integrated process-screening model. It is not a licensor guarantee, detailed furnace CFD,
 catalyst-vendor rating, emissions permit determination, or mechanical design package.
-`ClausReactionFurnace` defaults to a reduced kinetic mechanism. Its `EQUILIBRIUM` option uses the
-NeqSim Gibbs reactor as a chemistry kernel; that does not make the complete train a validated
-equilibrium Claus design.
+`ClausReactionFurnace` defaults to a reduced kinetic mechanism. Its `EQUILIBRIUM` option calculates
+the full gas equilibrium with S2-S8 and agrees with Cantera; that does not make the complete train a
+validated equilibrium Claus design.
 
 ## Class map
 
@@ -28,7 +28,7 @@ equilibrium Claus design.
 | `SulfurRecoveryProcessBuilder` | `neqsim.process.equipment.reactor.sulfurrecovery` | Configures integrated train topology | `catalyticStages(int)`, `tailGasTreatment(boolean)`, `incinerator(boolean)`, `configuration(Configuration)`, `build()` |
 | `SulfurRecoveryUnit` | same | Runs the integrated SRU, air control, and optional tail-gas recycle | `setConfiguration(Configuration)`, `setNumberOfCatalyticStages(int)`, `getPerformance()`, `getCombinedSulfurProductStream()` |
 | `SulfurRecoveryPerformance` | same | Immutable run KPIs | `getSulfurRecoveryPercent()`, `getOverallSulfurRecoveryPercent()`, `getSulfurBalanceRelativeError()`, convergence flags |
-| `ClausReactionFurnace` | same | Furnace chemistry and energy calculation | `setModelMode(ModelMode)`, `setEnergyMode(EnergyMode)`, `setResidenceTime(double)`, `getFurnaceTemperature()` |
+| `ClausReactionFurnace` | same | Furnace chemistry and energy calculation | `setModelMode(ModelMode)`, `setEnergyMode(EnergyMode)`, `setResidenceTime(double)`, `getFurnaceTemperature()`, `getSulfurConversion()`, `getHeatDuty(String)` |
 | `ClausCatalyticConverter` | same | Finite-rate Claus reaction and COS/CS2 hydrolysis | `setCatalystType(CatalystType)`, `setGasHourlySpaceVelocity(double)`, conversion getters |
 | `SulfurCondenser` | same | Cools gas and removes elemental sulfur | `setOutletTemperature(double,String)`, `getCondensedSulfur(String)`, `getHeatDuty(String)` |
 | `ReactiveWasteHeatBoiler` | same | Reacting waste-heat cooling and steam estimate | `setOutletTemperature(double,String)`, `getHeatDuty(String)`, `getSteamProduction(String)` |
@@ -127,6 +127,15 @@ Use the unit strings supported by each getter; do not infer units from an unlabe
 
 ## Gotchas
 
+- In NeqSim 3.32.0 and older, the furnace temperature is wrong (often 427 °C), and the duties, steam rate and
+  converter temperatures are wrong too. Use only the sulfur balance from these versions.
+- Read temperatures and duties from the units (`getHeatDuty`, `getTemperatureRise`). Do not calculate
+  them from stream enthalpies: the equation of state carries sulfur as S8 and leaves out S2.
+- `setThermalClausApproach` is a fraction of the equilibrium conversion (default 1), not of the
+  limiting reactant.
+- A furnace below about 900 °C has no stable flame in reality. The model still gives a result, with a
+  warning in the log. Consider split flow, preheating or oxygen enrichment for lean acid gas.
+- Hydrocarbons other than methane do not burn in the furnace model. Check the log for this warning.
 - The default furnace model is `REDUCED_KINETIC`, not equilibrium. Rate constants, residence time,
   catalyst activity, and calibration factors materially affect conversion. Fit calibration factors
   to plant/vendor data before treating output as a design prediction.

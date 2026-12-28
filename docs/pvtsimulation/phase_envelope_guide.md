@@ -685,6 +685,13 @@ double[] massFrac = ops.get("qualityMassFrac_0.5"); // Mass fractions
 
 ## Direct Cricondenbar and Cricondentherm Refinement
 
+For both maxima without supplying coordinates or selecting a branch, call
+`new ThermodynamicOperations(fluid).calcEnvelopeExtrema()`. The feed stays unchanged.
+Read `cricondenbar()` and `pressureAtCricondentherm()` in bara, and
+`cricondentherm()` and `temperatureAtCricondenbar()` in K.
+`usedEnvelopeTrace()` identifies a fallback to a shared trace. These are local maxima.
+For mixtures with multiple disconnected envelopes, inspect the branches separately.
+
 The tracer returns the largest sampled pressure and temperature. To refine either one, pass its
 coordinates and the two compositions from the same trace to the corresponding operation. Use
 a separate operations object if you need to read more data from the completed trace.
@@ -694,6 +701,13 @@ a separate operations object if you need to read more data from the completed tr
 | `calcCricoP` | Maximum pressure along the local branch, with $dP/dT=0$ |
 | `calcCricoT` | Maximum temperature along the local branch, with $dT/dP=0$ |
 | `calcCricondenBar()` | Trace the mixture envelope, refine its pressure maximum and return the pressure in bara |
+
+When a nearby operating point and the bulk phase are known, use
+`calcCricoP(point, dew)` or `calcCricoT(point, dew)` without tracing. Supply a two-element
+array in K and bara. Set `dew` to true for bulk vapor or false for bulk liquid. The two
+maxima can lie on different branches. On success the operation updates the array and fluid.
+These are local searches. Trace the envelope if the branch is unknown, the iteration fails,
+or you need to compare multiple local maxima.
 
 ```java
 ThermodynamicOperations trace = new ThermodynamicOperations(fluid.clone());

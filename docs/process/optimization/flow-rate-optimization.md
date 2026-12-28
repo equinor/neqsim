@@ -130,6 +130,25 @@ if (result != null && result.isFeasible()) {
 
 ## Lift Curve Generation
 
+### Pipeline searches and empty cells
+
+For a line with decreasing outlet pressure as flow increases, `findFlowRate` starts
+the upper trial at twice the configured initial flow guess (or twice the minimum if larger),
+capped at the maximum flow. It doubles the trial as needed within the flow limits.
+When a Beggs and Brill pipe reaches non-positive pressure, the search reduces flow or,
+for `findInletPressure`, increases inlet pressure. Both searches require convergence
+on outlet pressure. Other model errors return `ERROR` and stop table generation.
+
+A generated `LiftCurveTable` stores unavailable values as `NaN` (JSON `null`).
+Use `getInfeasibilityReason(row, column)` with zero-based indices to distinguish
+a hard equipment limit from an unreachable target or a search that ran out of
+iterations. The same reasons appear in `toDiagnosticTable()` and the optional
+`infeasibilityReasons` matrix in `toJson()`. CSV retains the numeric grid.
+
+For the 30 km gas line in `HydraulicBracketTest`, the inlet pressure at
+5 million Sm³/day and 40 bara outlet is about 65.1 bara. At 7.5 million Sm³/day
+and 40 bara outlet, the velocity constraint leaves the cell empty.
+
 ### Process Capacity Table
 
 Generate a 2D table of operating points for multiple inlet/outlet pressure combinations:

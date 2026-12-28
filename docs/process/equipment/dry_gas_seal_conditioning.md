@@ -39,6 +39,11 @@ liquid states. The grid spans the complete configured vent-to-cavity pressure ra
 starts 15 K below the lower of ambient and cavity temperature. Both scans report expected
 point counts, failed point counts and `calculation_complete`.
 
+`inlet_JT_coefficient_K_per_bar` and `jt_coefficient_K_per_bar` are in K/bar. With one phase they are the slope of the
+expansion path. With more phases they are the mole average of the phases and leave out the heat of condensation; read
+`temperature_C` along the path instead. NeqSim 3.32.0 and older report them 100,000 times too large. The temperatures
+and `total_jt_cooling_C` were not affected.
+
 `isSafeToOperate()` is retained as a legacy name. A true value means **only the two sampled
 condensation scans pass** the legacy 0.01 vol-percent liquid threshold. Missing/incomplete
 scans, nonfinite fractions and vent-flash errors cannot pass. A grid cannot exclude a narrow

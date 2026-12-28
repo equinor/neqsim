@@ -1296,6 +1296,7 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
     double[] inletTempC = new double[streamCount];
     double[] outletTempC = new double[streamCount];
     double[] streamDutyScale = new double[streamCount];
+    boolean[] containsCarbonDioxide = new boolean[streamCount];
     boolean streamProfilesMatchSolvedLoads = true;
     double largestStreamDutyCorrection = 0.0;
 
@@ -1307,6 +1308,7 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
       massFlowKgS[i] = getMassFlowForCalculation(i);
 
       SystemInterface baseFluid = getInletFluidForCalculation(i);
+      containsCarbonDioxide[i] = baseFluid.hasComponent("CO2") && baseFluid.getComponent("CO2").getz() > 0.0;
       SystemInterface reusableZoneFluid = reuseZoneFlashState ? baseFluid.clone() : null;
       ThermodynamicOperations reusableOperations = reuseZoneFlashState ? new ThermodynamicOperations(reusableZoneFluid)
           : null;
@@ -1472,8 +1474,13 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
       totalExergyDestruction += exergyDestructionPerZone[p];
 
       // P9: Freeze-out detection
-      double minZoneTemp = Math.min(Math.min(hotT1, hotT2), Math.min(coldT1, coldT2));
-      freezeOutRiskPerZone[p] = minZoneTemp < CO2_FREEZE_TEMP_C;
+      for (int stream = 0; stream < streamCount; stream++) {
+        if (containsCarbonDioxide[stream] && massFlowKgS[stream] > 0.0) {
+          int from = registeredIsHot.get(stream) ? effectiveZones - p - 1 : p;
+          double minPassageTemp = Math.min(streamTempC[stream][from], streamTempC[stream][from + 1]);
+          freezeOutRiskPerZone[p] |= minPassageTemp < CO2_FREEZE_TEMP_C;
+        }
+      }
 
       // Thermal stress: gradient = |dT| / zone_length
       if (coreGeometry != null && coreGeometry.getLength() > 0.0) {
@@ -1793,7 +1800,8 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
    * </pre>
    *
    * <p>
-   * The core thermal mass and UA must be set before calling this method.
+   * The constant-utility balance is integrated analytically. The core thermal mass and UA must be set before calling
+   * this method. The utility temperature is imposed and the model does not calculate coolant flow or pressure.
    * </p>
    *
    * @param targetTempC target metal temperature in deg C
@@ -1804,7 +1812,12 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
   public void runCooldownTransient(double targetTempC, double ambientTempC, int timeSteps, double totalTimeHours) {
     transientResults.clear();
 
-    if (coreThermalMassKJK <= 0.0) {
+    if (timeSteps <= 0 || !Double.isFinite(totalTimeHours) || totalTimeHours <= 0.0 || !Double.isFinite(targetTempC)
+        || !Double.isFinite(ambientTempC) || targetTempC > ambientTempC) {
+      throw new IllegalArgumentException(
+          "Cool-down requires finite temperatures, a non-warmer utility and positive time");
+    }
+    if (!Double.isFinite(coreThermalMassKJK) || coreThermalMassKJK <= 0.0) {
       logger.warn("Core thermal mass not set for transient analysis. " + "Use setCoreThermalMass(kJ/K).");
       return;
     }
@@ -1816,7 +1829,7 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
         totalUA_WK += ua;
       }
     }
-    if (totalUA_WK <= 0.0) {
+    if (!Double.isFinite(totalUA_WK) || totalUA_WK <= 0.0) {
       logger.warn("UA not available for transient analysis. Run steady-state first.");
       return;
     }
@@ -1832,12 +1845,11 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
     transientResults.add(new TransientPoint(0.0, metalTemp, fluidTempC, 0.0));
 
     for (int step = 1; step <= timeSteps; step++) {
-      double duty = totalUA_kWK * (metalTemp - fluidTempC); // kW
-      double dTMetal = -duty * dtSeconds / coreThermalMassKJK; // deg C
-      metalTemp += dTMetal;
-
-      // Fluid outlet warms up as metal cools (simplified approach ratio)
-      double fluidOutTemp = fluidTempC + duty / (totalUA_kWK + 1e-10);
+      double approach = (ambientTempC - fluidTempC) * Math.exp(-totalUA_kWK / coreThermalMassKJK * dtSeconds * step);
+      metalTemp = fluidTempC + approach;
+      double duty = totalUA_kWK * approach;
+      // Same lumped outlet screening assumption as the temperature balance.
+      double fluidOutTemp = metalTemp;
 
       transientResults.add(new TransientPoint(step * dtHours, metalTemp, fluidOutTemp, duty));
 

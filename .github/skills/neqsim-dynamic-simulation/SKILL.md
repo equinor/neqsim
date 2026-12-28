@@ -27,7 +27,8 @@ then call `storeInitialState()` before stepping with fresh physical UUIDs.
 For JSON studies use the same process definition with `runProcess` and inside
 `runDynamic.processJson`. Declare named PID loops and pressure protection in
 `controlPhilosophy`. Inspect actual valve travel, measured surge margin and
-controller command on the same time grid. See the
+controller command on the same time grid. `antiSurgeSystems` does not act in
+`runDynamic`; use a `surgeMargin` loop and read `warnings` for unused fields. See the
 [JSON separation and control example](../../../docs/integration/web_api_json_process_builder.md#dynamic-separation-anti-surge-control-and-pressure-protection).
 
 For a top-level `areas` definition, `runDynamic` retains the initialized

@@ -18,7 +18,6 @@ public class SulfurCondenser extends SulfurHeatRecoveryEquipment {
   private double pressureDropBar = 0.03;
   private double sulfurRemovalEfficiency = 0.999;
   private double liquidSulfurEntrainmentFraction = 0.0;
-  private double latentHeatJPerMolS8 = 75000.0;
   private StreamInterface liquidSulfurStream;
   private double condensedS8Moles;
   private double heatDutyW;
@@ -40,7 +39,7 @@ public class SulfurCondenser extends SulfurHeatRecoveryEquipment {
   @Override
   public void run(UUID id) {
     SystemInterface system = SulfurProcessUtil.prepareSystem(inStream.getThermoSystem());
-    double inletTemperature = system.getTemperature();
+    double inletEnthalpyJ = new ClausGasInventory(system).enthalpyJ(system.getTemperature(), system.getPressure());
     double inletS8 = SulfurProcessUtil.moles(system, "S8");
     double nonSulfurMoles = Math.max(1.0e-30, system.getTotalNumberOfMoles() - inletS8);
     double pressureBar = Math.max(0.1, system.getPressure() - pressureDropBar);
@@ -60,8 +59,11 @@ public class SulfurCondenser extends SulfurHeatRecoveryEquipment {
     condensedS8Moles -= entrainedMoles;
     SulfurProcessUtil.addMoles(system, "S8", -condensedS8Moles);
 
-    double heatCapacityFlow = estimateHeatCapacityFlow(system);
-    heatDutyW = heatCapacityFlow * (outletTemperatureK - inletTemperature) - condensedS8Moles * latentHeatJPerMolS8;
+    // Gas and liquid sulfur have the same zero point, so the heat of condensation is part of the difference.
+    double outletGasEnthalpyJ = new ClausGasInventory(system).enthalpyJ(outletTemperatureK, pressureBar);
+    double liquidEnthalpyJ = 8.0 * condensedS8Moles
+        * SulfurThermodynamics.calculateLiquidEnthalpyJPerMolAtoms(outletTemperatureK);
+    heatDutyW = outletGasEnthalpyJ + liquidEnthalpyJ - inletEnthalpyJ;
     system.setTemperature(outletTemperatureK);
     system.setPressure(pressureBar);
     SulfurProcessUtil.flash(system, getName());
@@ -77,14 +79,6 @@ public class SulfurCondenser extends SulfurHeatRecoveryEquipment {
     outletSulfurAllotropeFractions = SulfurThermodynamics.calculateAllotropeMoleFractions(outletTemperatureK,
         Math.max(outletSulfurPressure, 1.0e-12));
     setCalculationIdentifier(id);
-  }
-
-  private double estimateHeatCapacityFlow(SystemInterface system) {
-    try {
-      return system.getCp("J/molK") * system.getTotalNumberOfMoles();
-    } catch (Exception ex) {
-      return 35.0 * system.getTotalNumberOfMoles();
-    }
   }
 
   /** Set condenser gas and liquid outlet temperature. */

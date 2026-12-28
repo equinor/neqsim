@@ -404,6 +404,9 @@ from density, holdup, cross-sectional area and phase velocity at zero time.
 Inspect the full pressure and velocity profiles after advancing. The inherited
 `isSimulationValid()` check alone cannot establish numerical stability. Compare
 CFL 0.5 with 0.1. Values below 0.1 are clamped to 0.1.
+Check `getMassResidual()` against the mass that entered, and the outlet stream against the feed. A large
+residual, as for vertical pipes and pipes with a low point, means that the result can not be used.
+
 For pipelines with heat transfer to surroundings:
 - Set overall heat transfer coefficient
 - Account for seawater temperature profile

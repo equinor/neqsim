@@ -156,8 +156,7 @@ public class ConsequenceAnalysisEngine implements Serializable {
         double pPa = pressureBara * 1.0e5;
         double cMolPerM3 = cKgPerM3 / molarMassKgPerMol;
         double cPpm = cMolPerM3 * R * tempK / pPa * 1.0e6;
-        double dose = Math.pow(cPpm, 1.0) * exposureMinutes; // probit absorbs the n
-        return probit.probabilityFromDose(dose);
+        return probit.probabilityFromToxicExposure(cPpm, exposureMinutes);
       }
     });
   }

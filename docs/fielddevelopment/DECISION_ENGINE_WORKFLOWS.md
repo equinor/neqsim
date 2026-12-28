@@ -111,6 +111,8 @@ The ranker supports preset profiles named `economic`, `environmental`, `risk`, a
 
 `PortfolioOptimizer` selects projects under total and annual budget constraints. Candidate projects carry CAPEX, NPV, project type, probability of success, start year, optional annual CAPEX profiles, and dependencies.
 
+Project-type maximums apply to cumulative lifetime CAPEX, including mandatory projects and prerequisites. Mandatory projects are selected together with their transitive prerequisites before discretionary allocation; a missing, cyclic, ambiguous or unaffordable mandatory dependency stops the calculation. Eligible optional projects are reconsidered as dependencies are selected. The greedy strategies prioritize eligible projects of types below their requested minimum allocation and throw if any minimum remains unmet. This is a screening heuristic: an unmet minimum does not prove that no feasible portfolio exists, and the selected result does not imply a global optimum.
+
 | Strategy | Use case |
 |----------|----------|
 | `GREEDY_NPV_RATIO` | Quick capital-efficiency screening |

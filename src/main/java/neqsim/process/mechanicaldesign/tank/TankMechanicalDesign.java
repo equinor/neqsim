@@ -5,11 +5,18 @@ import java.awt.Container;
 import javax.swing.JFrame;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import neqsim.physicalproperties.PhysicalPropertyType;
 import neqsim.process.costestimation.tank.TankCostEstimate;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.tank.Tank;
 import neqsim.process.mechanicaldesign.MechanicalDesign;
+import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.system.SystemInterface;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
+import neqsim.util.constants.PhysicalConstants;
 
 /**
  * Preliminary mechanical-design calculations for storage tanks.
@@ -19,7 +26,7 @@ import neqsim.util.ExcludeFromJacocoGeneratedReport;
  * </p>
  * <ul>
  * <li>shell-course hydrostatic sizing for atmospheric storage;</li>
- * <li>preliminary bottom, roof, wind, seismic, weight, and foundation estimates.</li>
+ * <li>preliminary bottom, roof, weight and foundation load estimates.</li>
  * </ul>
  *
  * <p>
@@ -34,7 +41,6 @@ import neqsim.util.ExcludeFromJacocoGeneratedReport;
  * <li>Shell course thicknesses based on hydrostatic head</li>
  * <li>Bottom plate thickness</li>
  * <li>Roof design (cone, dome, floating)</li>
- * <li>Wind and seismic loads</li>
  * <li>Appurtenance weights (nozzles, manholes, ladders, platforms)</li>
  * <li>Foundation requirements</li>
  * <li>Total weight and footprint</li>
@@ -48,8 +54,16 @@ public class TankMechanicalDesign extends MechanicalDesign {
   private static final long serialVersionUID = 1001L;
 
   // ============================================================================
-  // Design Constants (API 650/620)
+  // Screening inputs, not verified code tables
   // ============================================================================
+
+  private static final Logger logger = LogManager.getLogger(TankMechanicalDesign.class);
+
+  /** Project screening limit from NeqSim-Colab issue 890, in bar above atmospheric. */
+  private static final double MAX_GAUGE_PRESSURE = 1.03;
+
+  /** Water test stress assumption [MPa] from the comparison in NeqSim-Colab issue 890. */
+  private static final double WATER_TEST_STRESS = 171.0;
 
   /** Steel density [kg/m³]. */
   private static final double STEEL_DENSITY = 7850.0;
@@ -62,9 +76,6 @@ public class TankMechanicalDesign extends MechanicalDesign {
 
   /** Corrosion allowance [mm]. */
   private static final double CORROSION_ALLOWANCE = 3.0;
-
-  /** Minimum shell thickness [mm] per API 650. */
-  private static final double MIN_SHELL_THICKNESS = 5.0;
 
   /** Minimum bottom thickness [mm] per API 650. */
   private static final double MIN_BOTTOM_THICKNESS = 6.0;
@@ -122,6 +133,9 @@ public class TankMechanicalDesign extends MechanicalDesign {
 
   /** Tank type. */
   private TankType tankType = TankType.FIXED_CONE_ROOF;
+
+  /** Requested geometry, or null for automatic selection. */
+  private TankType requestedTankType;
 
   /** Roof type. */
   private RoofType roofType = RoofType.SELF_SUPPORTING_CONE;
@@ -209,23 +223,32 @@ public class TankMechanicalDesign extends MechanicalDesign {
 
     Tank tank = (Tank) getProcessEquipment();
 
-    // Get tank volume from equipment (volume is in m3)
     double volume = tank.getVolume();
-
-    // Estimate liquid density if available
-    if (tank.getLiquidOutStream() != null && tank.getLiquidOutStream().getThermoSystem() != null) {
-      try {
-        designSpecificGravity = tank.getLiquidOutStream().getThermoSystem().getDensity("kg/m3") / 1000.0;
-      } catch (Exception e) {
-        designSpecificGravity = 0.85; // Default for oil
-      }
-    } else {
-      designSpecificGravity = 0.85;
+    if (!Double.isFinite(volume) || volume <= 0.0) {
+      throw new IllegalArgumentException("Tank " + tank.getName() + " needs a positive finite volume in m3");
     }
-
-    // Design temperature from operating conditions
-    designTemperature = 50.0; // Default
-    designPressure = 1.03; // Slightly above atmospheric
+    SystemInterface inventory = tank.getThermoSystem();
+    if (inventory == null) {
+      throw new IllegalArgumentException("Tank sizing needs a simulated liquid inventory");
+    }
+    double pressure = inventory.getPressure("bara");
+    if (!Double.isFinite(pressure) || pressure < 1.0) {
+      throw new IllegalArgumentException(
+          "Invalid pressure or vacuum service outside the tank screen: " + pressure + " bara");
+    }
+    double ambient = PhysicalConstants.referencePressure;
+    double basis = Math.max(1.03, ambient + DESIGN_PRESSURE_MARGIN * (pressure - ambient));
+    if (tank.hasDesignConditions() && tank.getDesignConditions().isDesignPressureSet()) {
+      basis = Math.max(basis, tank.getDesignConditions().getDesignPressure());
+    }
+    if (!Double.isFinite(basis) || basis > ambient + MAX_GAUGE_PRESSURE || requestedTankType == TankType.SPHERICAL
+        || requestedTankType == TankType.HORIZONTAL_CYLINDRICAL) {
+      throw new IllegalArgumentException("Tank " + tank.getName() + " at " + basis
+          + " bara design pressure needs a separate pressure vessel calculation");
+    }
+    designPressure = basis;
+    designTemperature = Math.max(50.0, inventory.getTemperature("C"));
+    designSpecificGravity = liquidDensity(inventory) / 1000.0;
 
     // Size the tank geometry
     sizeTankGeometry(volume);
@@ -250,15 +273,37 @@ public class TankMechanicalDesign extends MechanicalDesign {
   }
 
   /**
+   * Use the densest liquid present for the full design fill. An empty outlet can report zero density.
+   *
+   * @param inventory simulated tank contents
+   * @return screening density in kg/m3
+   */
+  private double liquidDensity(SystemInterface inventory) {
+    double density = 0.0;
+    for (int i = 0; i < inventory.getNumberOfPhases(); i++) {
+      PhaseInterface phase = inventory.getPhase(i);
+      PhaseType type = phase.getType();
+      if (type == PhaseType.OIL || type == PhaseType.AQUEOUS || type == PhaseType.LIQUID) {
+        phase.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
+        double value = phase.getDensity("kg/m3");
+        if (!Double.isFinite(value) || value <= 0.0) {
+          throw new IllegalArgumentException("Invalid tank liquid density: " + value + " kg/m3");
+        }
+        density = Math.max(density, value);
+      }
+    }
+    if (density == 0.0) {
+      throw new IllegalArgumentException("Tank sizing needs a liquid phase with positive density");
+    }
+    return density;
+  }
+
+  /**
    * Size tank geometry (diameter and height) for given volume. Optimizes for minimum surface area (economic design).
    *
    * @param volumeM3 required volume in m³
    */
   private void sizeTankGeometry(double volumeM3) {
-    if (volumeM3 <= 0) {
-      volumeM3 = 1000.0; // Default 1000 m³
-    }
-
     // Economic height/diameter ratio typically 0.5-1.0
     // For minimum surface area: H/D = 0.5
     // V = pi/4 * D² * H
@@ -293,61 +338,53 @@ public class TankMechanicalDesign extends MechanicalDesign {
    * Select tank type based on size and design pressure.
    */
   private void selectTankType() {
-    if (designPressure > 1.07) {
-      // Low pressure tank per API 620
-      if (nominalCapacity > 5000) {
-        tankType = TankType.SPHERICAL;
-      } else {
-        tankType = TankType.HORIZONTAL_CYLINDRICAL;
-      }
+    boolean pressurized = designPressure > 1.03;
+    if (requestedTankType != null) {
+      tankType = requestedTankType;
+    } else if (pressurized) {
+      tankType = TankType.FIXED_DOME_ROOF;
+    } else if (nominalCapacity > 50000) {
+      tankType = TankType.EXTERNAL_FLOATING_ROOF;
+    } else if (nominalCapacity > 10000) {
+      tankType = TankType.INTERNAL_FLOATING_ROOF;
     } else {
-      // Atmospheric tank per API 650
-      if (nominalCapacity > 50000) {
-        tankType = TankType.EXTERNAL_FLOATING_ROOF;
-        roofType = RoofType.FLOATING;
-        hasFloatingRoof = true;
-      } else if (nominalCapacity > 10000) {
-        tankType = TankType.INTERNAL_FLOATING_ROOF;
-        roofType = RoofType.SELF_SUPPORTING_CONE;
-        hasFloatingRoof = true;
-      } else {
-        tankType = TankType.FIXED_CONE_ROOF;
-        roofType = RoofType.SELF_SUPPORTING_CONE;
-        hasFloatingRoof = false;
-      }
+      tankType = TankType.FIXED_CONE_ROOF;
+    }
+    hasFloatingRoof = tankType == TankType.EXTERNAL_FLOATING_ROOF || tankType == TankType.INTERNAL_FLOATING_ROOF;
+    if (pressurized && hasFloatingRoof) {
+      throw new IllegalArgumentException("Pressurized floating roof service is outside the tank screen");
+    }
+    if (tankType == TankType.FIXED_DOME_ROOF) {
+      roofType = RoofType.DOME;
+    } else if (tankType == TankType.EXTERNAL_FLOATING_ROOF) {
+      roofType = RoofType.FLOATING;
+    } else {
+      roofType = RoofType.SELF_SUPPORTING_CONE;
     }
   }
 
   /**
-   * Calculate shell thicknesses for each course per API 650 one-foot method.
+   * Screen hoop stress at each course base under separate product and water loads. Retain the full head and existing
+   * product joint efficiency. Minimum plates and test stress are screening assumptions from Colab 890.
    */
   private void calculateShellThicknesses() {
     shellThicknesses = new double[numberOfCourses];
-
+    double minimum = tankDiameter < 15.0 ? 5.0 : tankDiameter < 36.0 ? 6.0 : tankDiameter <= 60.0 ? 8.0 : 10.0;
+    double gasPressureMPa = (designPressure - PhysicalConstants.referencePressure) * 0.1;
     for (int i = 0; i < numberOfCourses; i++) {
-      // Height from bottom of course to design liquid level
-      double liquidHeight = designLiquidLevel - i * courseHeight;
-      if (liquidHeight < 0) {
-        liquidHeight = 0;
-      }
-
-      // Hydrostatic pressure at bottom of course
-      // P = rho * g * h [Pa]
-      double hydrostaticPressureMPa = designSpecificGravity * 1000.0 * GRAVITY * liquidHeight / 1e6;
-
-      // Shell thickness per API 650: t = 4.9 * D * (H - 0.3) * G / (S * E)
-      // Simplified: t = P * D / (2 * S * E) + CA
-      double requiredThickness = (hydrostaticPressureMPa * tankDiameter * 1000.0)
-          / (2.0 * ALLOWABLE_STRESS_A36 * JOINT_EFFICIENCY);
-
-      // Add corrosion allowance
-      requiredThickness += CORROSION_ALLOWANCE;
-
-      // Apply minimum thickness
-      shellThicknesses[i] = Math.max(requiredThickness, MIN_SHELL_THICKNESS);
-
-      // Round up to standard plate thicknesses
-      shellThicknesses[i] = roundToStandardThickness(shellThicknesses[i]);
+      double head = Math.max(0.0, designLiquidLevel - i * courseHeight);
+      double waterPressureMPa = GRAVITY * head / 1000.0;
+      double productPressureMPa = gasPressureMPa + designSpecificGravity * waterPressureMPa;
+      double product = productPressureMPa * tankDiameter * 1000.0 / (2.0 * ALLOWABLE_STRESS_A36 * JOINT_EFFICIENCY)
+          + CORROSION_ALLOWANCE;
+      double water = waterPressureMPa * tankDiameter * 1000.0 / (2.0 * WATER_TEST_STRESS);
+      shellThicknesses[i] = roundToStandardThickness(Math.max(minimum, Math.max(product, water)));
+    }
+    if (tankDiameter > 60.0 || shellThicknesses[0] > 45.0 || designPressure > 1.03) {
+      logger.warn(
+          "Tank {} requires specialist review. Diameter {} m, bottom course {} mm, pressure {} bara. "
+              + "Membrane screening only, no pressure roof or variable-design-point calculation.",
+          getProcessEquipment().getName(), tankDiameter, shellThicknesses[0], designPressure);
     }
   }
 
@@ -355,7 +392,7 @@ public class TankMechanicalDesign extends MechanicalDesign {
    * Round thickness to standard plate sizes.
    *
    * @param thickness calculated thickness in mm
-   * @return standard plate thickness
+   * @return standard plate thickness or whole millimetres rounded up beyond the stock list
    */
   private double roundToStandardThickness(double thickness) {
     double[] standardThicknesses = {5.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 25.0, 28.0, 30.0, 32.0,
@@ -366,7 +403,7 @@ public class TankMechanicalDesign extends MechanicalDesign {
         return std;
       }
     }
-    return standardThicknesses[standardThicknesses.length - 1];
+    return Math.ceil(thickness);
   }
 
   /**
@@ -572,10 +609,13 @@ public class TankMechanicalDesign extends MechanicalDesign {
   /**
    * Set the tank type.
    *
-   * @param tankType tank type to set
+   * @param tankType tank type to set, or null to restore automatic selection
    */
   public void setTankType(TankType tankType) {
-    this.tankType = tankType;
+    requestedTankType = tankType;
+    if (tankType != null) {
+      this.tankType = tankType;
+    }
   }
 
   /**

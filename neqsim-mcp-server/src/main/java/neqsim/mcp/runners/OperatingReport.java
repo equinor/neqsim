@@ -2,6 +2,9 @@ package neqsim.mcp.runners;
 
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.DoubleSupplier;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import neqsim.process.equipment.ProcessEquipmentInterface;
@@ -28,6 +31,8 @@ import neqsim.thermo.system.SystemInterface;
  * @version 1.0
  */
 final class OperatingReport {
+  private static final Logger logger = LogManager.getLogger(OperatingReport.class);
+
   private OperatingReport() {
   }
 
@@ -199,6 +204,13 @@ final class OperatingReport {
     row.addProperty("massFlow_kg_h", stream.getFlowRate("kg/hr"));
     row.addProperty("temperature_K", stream.getTemperature("K"));
     row.addProperty("pressure_bara", stream.getPressure("bara"));
+    if (fluid.getNumberOfPhases() > 0 && fluid.getTotalNumberOfMoles() > 0.0) {
+      row.addProperty("fluidModel", fluid.getModelName());
+      row.addProperty("includesFormationEnthalpy", fluid.isUsingIdealGasEnthalpyOfFormation());
+      addStreamProperty(row, "specificEnthalpy_kJ_kg", () -> fluid.getEnthalpy("kJ/kg"));
+      addStreamProperty(row, "specificEntropy_kJ_kg_K", () -> fluid.getEntropy("kJ/kgK"));
+      addStreamProperty(row, "density_kg_m3", () -> fluid.getDensity("kg/m3"));
+    }
     if (compact) {
       // A liquid-only stream also has a first phase. Sum the molar phase fractions by type.
       double vapor = 0.0;
@@ -226,6 +238,24 @@ final class OperatingReport {
     }
     row.add("phases", phases);
     return row;
+  }
+
+  /**
+   * Adds an available finite property without invalidating the solved process if the fluid model lacks it.
+   *
+   * @param row stream result
+   * @param field field name including units
+   * @param property property getter on the solved state
+   */
+  private static void addStreamProperty(JsonObject row, String field, DoubleSupplier property) {
+    try {
+      double value = property.getAsDouble();
+      if (Double.isFinite(value)) {
+        row.addProperty(field, value);
+      }
+    } catch (RuntimeException ex) {
+      logger.debug("Could not report stream property {}", field, ex);
+    }
   }
 
   /**

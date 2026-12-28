@@ -212,6 +212,7 @@ def discover_topology(process):
             raw_units.append(
                 {
                     "tag": tag,
+                    "plant_tag": str(_try(unit, ["getTagName"]) or "").strip() or None,
                     "name": name,
                     "area": area_name,
                     "java_class": chain[0],

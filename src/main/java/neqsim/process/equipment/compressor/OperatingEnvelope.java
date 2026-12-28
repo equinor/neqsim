@@ -3,6 +3,8 @@ package neqsim.process.equipment.compressor;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
+import org.apache.commons.math3.analysis.solvers.LaguerreSolver;
+import org.apache.commons.math3.complex.Complex;
 
 /**
  * Operating envelope for compressor performance tracking.
@@ -123,6 +125,8 @@ public class OperatingEnvelope implements Serializable {
    * @param speeds speed values in RPM
    */
   public void setSurgeLine(double[] flows, double[] heads, double[] speeds) {
+    validateTable(flows, heads, speeds);
+    usePolynomialFit = false;
     this.surgeFlows = flows.clone();
     this.surgeHeads = heads.clone();
     this.surgeSpeeds = speeds.clone();
@@ -150,6 +154,8 @@ public class OperatingEnvelope implements Serializable {
    * @param speeds speed values in RPM
    */
   public void setStonewallLine(double[] flows, double[] heads, double[] speeds) {
+    validateTable(flows, heads, speeds);
+    stonewallPolynomialCoeffs = null;
     this.stonewallFlows = flows.clone();
     this.stonewallHeads = heads.clone();
     this.stonewallSpeeds = speeds.clone();
@@ -173,6 +179,9 @@ public class OperatingEnvelope implements Serializable {
    * @return true if within envelope
    */
   public boolean isWithinEnvelope(double flow, double head, double speed) {
+    if (!Double.isFinite(flow) || !Double.isFinite(head) || !Double.isFinite(speed)) {
+      return false;
+    }
     // Check speed limits
     if (speed < minSpeed || speed > maxSpeed) {
       return false;
@@ -247,7 +256,7 @@ public class OperatingEnvelope implements Serializable {
    */
   public double getSurgeFlowAtHead(double head, double speed) {
     if (usePolynomialFit && surgePolynomialCoeffs != null) {
-      return getSurgeFlowFromPolynomial(head);
+      return invertHead(surgePolynomialCoeffs, head, speed);
     }
 
     if (surgeFlows == null || surgeFlows.length == 0) {
@@ -257,9 +266,12 @@ public class OperatingEnvelope implements Serializable {
     // Scale to current speed (affinity laws: Q ~ N, H ~ N^2)
     double speedRatio = speed / ratedSpeed;
     double scaledHead = head / (speedRatio * speedRatio);
+    if (!Double.isFinite(scaledHead) || !Double.isFinite(speedRatio) || speedRatio <= 0.0) {
+      throw new IllegalArgumentException("Expected finite head and positive speed ratio");
+    }
 
     // Interpolate from surge curve
-    return interpolateSurgeFlow(scaledHead) * speedRatio;
+    return interpolateFlow(scaledHead, surgeHeads, surgeFlows) * speedRatio;
   }
 
   /**
@@ -271,7 +283,7 @@ public class OperatingEnvelope implements Serializable {
    */
   public double getStonewallFlowAtHead(double head, double speed) {
     if (stonewallPolynomialCoeffs != null) {
-      return getStonewallFlowFromPolynomial(head);
+      return invertHead(stonewallPolynomialCoeffs, head, speed);
     }
 
     if (stonewallFlows == null || stonewallFlows.length == 0) {
@@ -281,8 +293,11 @@ public class OperatingEnvelope implements Serializable {
     // Scale to current speed
     double speedRatio = speed / ratedSpeed;
     double scaledHead = head / (speedRatio * speedRatio);
+    if (!Double.isFinite(scaledHead) || !Double.isFinite(speedRatio) || speedRatio <= 0.0) {
+      throw new IllegalArgumentException("Expected finite head and positive speed ratio");
+    }
 
-    return interpolateStonewallFlow(scaledHead) * speedRatio;
+    return interpolateFlow(scaledHead, stonewallHeads, stonewallFlows) * speedRatio;
   }
 
   /**
@@ -368,91 +383,109 @@ public class OperatingEnvelope implements Serializable {
   }
 
   /**
-   * Interpolates surge flow from the surge curve.
+   * Check that head defines a unique flow and that the points are usable in either order.
    *
-   * @param head the polytropic head value
-   * @return the interpolated surge flow rate
+   * @param flows actual flows
+   * @param heads polytropic heads
+   * @param speeds map speeds
    */
-  private double interpolateSurgeFlow(double head) {
-    if (surgeHeads == null || surgeHeads.length == 0) {
-      return 0.0;
+  private static void validateTable(double[] flows, double[] heads, double[] speeds) {
+    if (flows.length != heads.length || heads.length != speeds.length) {
+      throw new IllegalArgumentException("Flow, head and speed arrays must have equal lengths");
     }
-
-    // Find bracketing points
-    for (int i = 0; i < surgeHeads.length - 1; i++) {
-      if (head >= surgeHeads[i + 1] && head <= surgeHeads[i]) {
-        // Linear interpolation
-        double fraction = (head - surgeHeads[i + 1]) / (surgeHeads[i] - surgeHeads[i + 1]);
-        return surgeFlows[i + 1] + fraction * (surgeFlows[i] - surgeFlows[i + 1]);
+    for (int i = 0; i < heads.length; i++) {
+      if (!Double.isFinite(heads[i]) || !Double.isFinite(flows[i]) || flows[i] < 0.0) {
+        throw new IllegalArgumentException("Expected finite head and nonnegative finite flow");
+      }
+      for (int j = 0; j < i; j++) {
+        if (heads[j] == heads[i] && flows[j] != flows[i]) {
+          throw new IllegalArgumentException("Conflicting flows at the same head");
+        }
       }
     }
-
-    // Extrapolate if outside range
-    if (head > surgeHeads[0]) {
-      return surgeFlows[0];
-    }
-    return surgeFlows[surgeFlows.length - 1];
   }
 
   /**
-   * Interpolates stonewall flow from the stonewall curve.
+   * Interpolate between the nearest heads, holding the nearest endpoint outside the supplied range.
    *
-   * @param head the polytropic head value
-   * @return the interpolated stonewall flow rate
+   * @param head requested rated-speed head
+   * @param heads map heads
+   * @param flows map flows
+   * @return interpolated rated-speed flow
    */
-  private double interpolateStonewallFlow(double head) {
-    if (stonewallHeads == null || stonewallHeads.length == 0) {
-      return Double.MAX_VALUE;
-    }
-
-    // Find bracketing points
-    for (int i = 0; i < stonewallHeads.length - 1; i++) {
-      if (head >= stonewallHeads[i + 1] && head <= stonewallHeads[i]) {
-        double fraction = (head - stonewallHeads[i + 1]) / (stonewallHeads[i] - stonewallHeads[i + 1]);
-        return stonewallFlows[i + 1] + fraction * (stonewallFlows[i] - stonewallFlows[i + 1]);
+  private static double interpolateFlow(double head, double[] heads, double[] flows) {
+    int lower = -1;
+    int upper = -1;
+    for (int i = 0; i < heads.length; i++) {
+      if (head == heads[i]) {
+        return flows[i];
+      }
+      if (heads[i] < head && (lower < 0 || heads[i] > heads[lower])) {
+        lower = i;
+      }
+      if (heads[i] > head && (upper < 0 || heads[i] < heads[upper])) {
+        upper = i;
       }
     }
-
-    if (head > stonewallHeads[0]) {
-      return stonewallFlows[0];
+    if (lower < 0) {
+      return flows[upper];
     }
-    return stonewallFlows[stonewallFlows.length - 1];
+    if (upper < 0) {
+      return flows[lower];
+    }
+    double fraction = (head - heads[lower]) / (heads[upper] - heads[lower]);
+    return flows[lower] + fraction * (flows[upper] - flows[lower]);
   }
 
   /**
-   * Gets surge flow from polynomial fit.
+   * Invert the rated-speed head curve. A multivalued curve requires an explicit physical branch.
    *
-   * @param head the polytropic head value
-   * @return the calculated surge flow from polynomial coefficients
+   * @param coefficients head polynomial coefficients in ascending powers of flow
+   * @param head actual head
+   * @param speed operating speed
+   * @return unique nonnegative flow at the operating speed
    */
-  private double getSurgeFlowFromPolynomial(double head) {
-    if (surgePolynomialCoeffs == null) {
-      return 0.0;
+  private double invertHead(double[] coefficients, double head, double speed) {
+    double ratio = speed / ratedSpeed;
+    double target = head / (ratio * ratio);
+    if (!Double.isFinite(target) || !Double.isFinite(ratio) || ratio <= 0 || coefficients.length < 2) {
+      throw new IllegalArgumentException("Expected finite head, positive speed ratio and a nonconstant curve");
     }
-    // Inverse: given head, find flow
-    // This requires solving the polynomial - simplified here
-    double flow = surgePolynomialCoeffs[0];
-    if (surgePolynomialCoeffs.length > 1) {
-      flow += surgePolynomialCoeffs[1] * head;
+    double[] equation = coefficients.clone();
+    equation[0] -= target;
+    int degree = equation.length - 1;
+    while (degree > 0 && equation[degree] == 0.0) {
+      degree--;
     }
-    return Math.max(0.0, flow);
-  }
-
-  /**
-   * Gets stonewall flow from polynomial fit.
-   *
-   * @param head the polytropic head value
-   * @return the calculated stonewall flow from polynomial coefficients
-   */
-  private double getStonewallFlowFromPolynomial(double head) {
-    if (stonewallPolynomialCoeffs == null) {
-      return Double.MAX_VALUE;
+    for (double coefficient : equation) {
+      if (!Double.isFinite(coefficient) || degree == 0) {
+        throw new IllegalArgumentException("Expected finite, nonconstant head polynomial");
+      }
     }
-    double flow = stonewallPolynomialCoeffs[0];
-    if (stonewallPolynomialCoeffs.length > 1) {
-      flow += stonewallPolynomialCoeffs[1] * head;
+    Complex[] roots = new LaguerreSolver(1e-12, 1e-12).solveAllComplex(equation, 1.0, 1000);
+    double flow = Double.NaN;
+    for (Complex root : roots) {
+      double candidate = root.getReal();
+      double tolerance = 1e-8 * Math.max(1.0, Math.abs(candidate));
+      if (!Double.isFinite(candidate) || candidate < 0 || Math.abs(root.getImaginary()) > tolerance) {
+        continue;
+      }
+      double residual = equation[degree];
+      for (int i = degree - 1; i >= 0; i--) {
+        residual = residual * candidate + equation[i];
+      }
+      if (!Double.isFinite(residual) || Math.abs(residual) > 1e-8 * Math.max(1.0, Math.abs(target))) {
+        throw new IllegalArgumentException("Head polynomial inversion failed the residual check");
+      }
+      if (Double.isFinite(flow) && Math.abs(flow - candidate) > tolerance) {
+        throw new IllegalArgumentException("Multiple admissible flows at this head. Supply the physical map branch");
+      }
+      flow = candidate;
     }
-    return flow;
+    if (!Double.isFinite(flow * ratio)) {
+      throw new IllegalArgumentException("No finite nonnegative flow at this head");
+    }
+    return flow * ratio;
   }
 
   // Getters and setters

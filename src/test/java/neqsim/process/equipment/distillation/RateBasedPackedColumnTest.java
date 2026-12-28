@@ -291,10 +291,9 @@ public class RateBasedPackedColumnTest {
     column.setColumnDiameter(1.2);
     column.setPackedHeight(8.0);
     column.setNumberOfSegments(5);
-    column.setMaxIterations(20);
+    column.setMaxIterations(3);
     column.setPackingType("Mellapak-250Y");
     column.setTransferComponents("water");
-    column.setMassTransferCorrectionFactor(5.0);
     column.setConvergenceTolerance(1.0e-9);
 
     Assertions.assertThrows(IllegalStateException.class, column::run);
@@ -332,7 +331,6 @@ public class RateBasedPackedColumnTest {
     column.setMaxIterations(25);
     column.setPackingType("Mellapak-250Y");
     column.setTransferComponents("water");
-    column.setMassTransferCorrectionFactor(20.0);
     column.setConvergenceTolerance(1.0e-9);
 
     column.run();

@@ -98,6 +98,7 @@ class WaxCurveCalculatorTest {
     assertEquals(1, calculator.getFailCount());
     assertEquals(1, calculator.getMonotonicityCorrections());
     assertTrue(Double.isNaN(calculator.getWaxAppearanceTemperatureC()));
+    assertEquals(WaxCurveCalculator.OnsetStatus.FLASH_FAILED, calculator.getOnsetStatus());
     assertNotNull(calculator.getFailureMessages()[1]);
     String originalMessage = calculator.getFailureMessages()[1];
     calculator.getFailureMessages()[1] = "changed";
@@ -117,14 +118,17 @@ class WaxCurveCalculatorTest {
     positive.setTemperatureRange(0, 1, 1);
     positive.calculate();
     assertTrue(Double.isNaN(positive.getWaxAppearanceTemperatureC()));
+    assertEquals(WaxCurveCalculator.OnsetStatus.WAX_AT_WARM_BOUNDARY, positive.getOnsetStatus());
     WaxCurveCalculator absent = new SequenceCalculator(0.0, 0.0);
     absent.setTemperatureRange(0, 1, 1);
     absent.calculate();
     assertTrue(Double.isNaN(absent.getWaxAppearanceTemperatureC()));
+    assertEquals(WaxCurveCalculator.OnsetStatus.NO_WAX_IN_RANGE, absent.getOnsetStatus());
     WaxCurveCalculator bracket = new SequenceCalculator(0.0, 0.2);
     bracket.setTemperatureRange(0, 1, 1);
     bracket.setOnsetToleranceC(0);
     bracket.calculate();
+    assertEquals(WaxCurveCalculator.OnsetStatus.ONSET_FOUND, bracket.getOnsetStatus());
     assertEquals(1.0 - 1e-8 / 0.2, bracket.getWaxAppearanceTemperatureC(), 1e-12);
   }
 

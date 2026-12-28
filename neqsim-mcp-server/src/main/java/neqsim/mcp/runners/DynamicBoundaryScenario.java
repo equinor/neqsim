@@ -77,7 +77,7 @@ final class DynamicBoundaryScenario {
       }
     }
     if (definition.has("highPressureTrip")) {
-      JsonObject trip = definition.getAsJsonObject("highPressureTrip");
+      JsonObject trip = checkTrip(definition);
       sensor = JsonProcessExporter.indexStreams(process).get(trip.get("stream").getAsString());
       ProcessEquipmentInterface target = process.getUnit(trip.get("esdValve").getAsString());
       setpoint = trip.get("setpoint_bara").getAsDouble();
@@ -93,6 +93,25 @@ final class DynamicBoundaryScenario {
         blowdown = (BlowdownValve) bdv;
       }
     }
+  }
+
+  /**
+   * Checks the shape of the high-pressure trip.
+   *
+   * @param definition process definition with a highPressureTrip field
+   * @return the trip
+   */
+  static JsonObject checkTrip(JsonObject definition) {
+    String shape = "Give an object, for example "
+        + "{\"stream\": \"feed\", \"setpoint_bara\": 63.0, \"esdValve\": \"XV\"}. blowdownValve is optional.";
+    JsonObject trip = DynamicInput.object(definition, "highPressureTrip", "highPressureTrip", shape);
+    DynamicInput.string(trip, "stream", "highPressureTrip.stream", shape);
+    DynamicInput.string(trip, "esdValve", "highPressureTrip.esdValve", shape);
+    DynamicInput.number(trip, "setpoint_bara", "highPressureTrip.setpoint_bara", shape);
+    if (trip.has("blowdownValve")) {
+      DynamicInput.string(trip, "blowdownValve", "highPressureTrip.blowdownValve", shape);
+    }
+    return trip;
   }
 
   /**

@@ -9,6 +9,8 @@ import java.util.Optional;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.Test;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import neqsim.process.equipment.heatexchanger.HeatExchanger;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.mechanicaldesign.heatexchanger.HeatExchangerMechanicalDesign.SelectionCriterion;
@@ -283,9 +285,9 @@ public class HeatExchangerMechanicalDesignTest {
     assertTrue(calc.getHydroTestPressureTube() > calc.getMawpTubeSide(), "Hydro test pressure tube should exceed MAWP");
     logger.info("Hydro test pressure shell: " + calc.getHydroTestPressureShell() + " bara");
 
-    // Tubesheet thickness from UHX should be positive
+    // The tubesheet screen is independent of the MAWP checks.
     assertTrue(calc.getTubesheetThicknessUHX() > 0, "Tubesheet thickness should be positive");
-    logger.info("Tubesheet thickness UHX: " + calc.getTubesheetThicknessUHX() + " mm");
+    logger.info("Tubesheet screening thickness: {} mm", calc.getTubesheetScreeningThickness());
 
     // Nozzle reinforcement check should have been performed
     assertTrue(calc.getNozzleReinforcementArea() >= 0, "Nozzle reinforcement area should be non-negative");
@@ -294,6 +296,43 @@ public class HeatExchangerMechanicalDesignTest {
     // Applied standards should contain ASME entries
     assertFalse(calc.getAppliedStandards().isEmpty(), "Applied standards should not be empty");
     logger.info("Applied standards: " + calc.getAppliedStandards());
+  }
+
+  /** The BEU cases from Colab 893 retain their screening values without claiming code verification. */
+  @Test
+  void testTubesheetScreeningProvenance() {
+    ShellAndTubeDesignCalculator calc = new ShellAndTubeDesignCalculator();
+    calc.setTemaDesignation("BEU");
+    calc.setTubeLength(4500.0);
+    calc.setTubePasses(2);
+    calc.setTubeSidePressure(10.0);
+    calc.setDesignTemperature(120.0);
+    for (double[] example : new double[][] {{100, 20, 558.8, 122}, {260, 110, 863.6, 435}, {350, 55, 1016, 363}}) {
+      calc.setRequiredArea(example[0]);
+      calc.setShellSidePressure(example[1]);
+      calc.calculate();
+      assertEquals(example[2], calc.getShellInsideDiameter(), 0.01);
+      assertEquals(example[3], calc.getTubesheetThicknessUHX(), 0.6);
+      assertEquals(calc.getTubesheetScreeningThickness(), calc.getTubesheetThicknessUHX(), 0.0);
+      assertFalse(calc.getAppliedStandards().stream().anyMatch(entry -> entry.contains("UHX")));
+      JsonObject result = JsonParser.parseString(calc.toJson()).getAsJsonObject();
+      JsonObject pressure = result.getAsJsonObject("pressureDesign");
+      assertEquals(calc.getTubesheetThicknessUHX(), pressure.get("tubesheetThickness_mm").getAsDouble(), 1e-8);
+      assertEquals("SCREENING_ONLY", pressure.get("tubesheetStatus").getAsString());
+      assertTrue(pressure.get("tubesheetBasis").getAsString().contains("maximum side pressure"));
+      assertEquals(0.25, pressure.get("tubesheetLigamentEfficiency").getAsDouble(), 1e-12);
+      JsonObject weights = result.getAsJsonObject("weights");
+      double thickness = weights.get("tubesheetThickness_mm").getAsDouble();
+      assertTrue(thickness < calc.getTubesheetThicknessUHX());
+      double area = Math.PI / 4.0 * Math.pow(calc.getShellOutsideDiameter() / 1000.0, 2);
+      assertEquals(area * thickness / 1000.0 * 7850.0, weights.get("tubesheets_kg").getAsDouble(), 1e-6);
+    }
+    calc.setShellMaterialGrade("SA-516-70");
+    assertTrue(Double.isNaN(calc.getTubesheetThicknessUHX()));
+    JsonObject result = JsonParser.parseString(calc.toJson()).getAsJsonObject();
+    assertEquals("UNAVAILABLE", result.getAsJsonObject("pressureDesign").get("tubesheetStatus").getAsString());
+    assertTrue(Double.isNaN(result.getAsJsonObject("weights").get("tubesheetThickness_mm").getAsDouble()));
+    assertTrue(Double.isNaN(result.getAsJsonObject("pressureDesign").get("tubesheetLigamentEfficiency").getAsDouble()));
   }
 
   @Test

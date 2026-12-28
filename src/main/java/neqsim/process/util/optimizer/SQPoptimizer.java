@@ -104,8 +104,17 @@ public class SQPoptimizer implements Serializable {
   /** Step size for finite-difference gradient. */
   private double finiteDifferenceStep = 1e-6;
 
-  /** Penalty parameter for L1 merit function. */
-  private double penaltyParameter = 10.0;
+  /** Start value of the penalty parameter in the L1 merit function. */
+  private static final double INITIAL_PENALTY = 10.0;
+
+  /** How much larger than the largest Lagrange multiplier the penalty parameter is kept. */
+  private static final double PENALTY_MARGIN = 1.5;
+
+  /** A point is feasible when no constraint is broken by more than this number of tolerances. */
+  private static final double FEASIBILITY_TOLERANCE_FACTOR = 100.0;
+
+  /** Penalty parameter for L1 merit function. It is only raised during a solve. */
+  private double penaltyParameter = INITIAL_PENALTY;
 
   /** Armijo sufficient decrease parameter. */
   private double armijoC1 = 1e-4;
@@ -292,19 +301,22 @@ public class SQPoptimizer implements Serializable {
     lambdaEq = new double[mEq];
     lambdaIneq = new double[mIneq];
 
-    double fBest = objectiveFunction.evaluate(x);
-    double[] xBest = Arrays.copyOf(x, n);
+    penaltyParameter = INITIAL_PENALTY;
+
+    double fCurrent = objectiveFunction.evaluate(x);
     double[] gradF = computeGradient(objectiveFunction, x);
+    double[] gEq = evaluateConstraints(equalityConstraints, x);
+    double[] hIneq = evaluateConstraints(inequalityConstraints, x);
+
+    double[] xBest = Arrays.copyOf(x, n);
+    double fBest = fCurrent;
+    double violationBest = computeMaxConstraintViolation(gEq, hIneq);
 
     int iterCount = 0;
     boolean converged = false;
 
     for (int iter = 0; iter < maxIterations; iter++) {
       iterCount = iter + 1;
-
-      // Evaluate constraints
-      double[] gEq = evaluateConstraints(equalityConstraints, x);
-      double[] hIneq = evaluateConstraints(inequalityConstraints, x);
 
       // Compute constraint Jacobians (needed for both KKT check and QP)
       double[][] jacEq = computeJacobian(equalityConstraints, x);
@@ -319,9 +331,10 @@ public class SQPoptimizer implements Serializable {
 
       // Solve QP sub-problem for search direction
       double[] dx = solveQPSubproblem(gradF, gEq, hIneq, jacEq, jacIneq, x);
+      raisePenaltyAboveMultipliers();
 
       // Line search on L1 merit function
-      double alpha = lineSearch(x, dx, fBest, gradF, gEq, hIneq);
+      double alpha = lineSearch(x, dx, fCurrent, gradF, gEq, hIneq);
 
       // Store previous values for BFGS update
       double[] xPrev = Arrays.copyOf(x, n);
@@ -334,49 +347,117 @@ public class SQPoptimizer implements Serializable {
       projectToBounds(x);
 
       // Evaluate new point
-      fBest = objectiveFunction.evaluate(x);
+      fCurrent = objectiveFunction.evaluate(x);
       gradF = computeGradient(objectiveFunction, x);
+      gEq = evaluateConstraints(equalityConstraints, x);
+      hIneq = evaluateConstraints(inequalityConstraints, x);
 
       // BFGS Hessian update (damped)
       updateBFGS(x, xPrev, gradF, gradPrev, gEq, hIneq);
 
-      // Track best feasible point
-      boolean feasible = true;
-      double[] gEqNew = evaluateConstraints(equalityConstraints, x);
-      double[] hIneqNew = evaluateConstraints(inequalityConstraints, x);
-      for (int i = 0; i < gEqNew.length; i++) {
-        if (Math.abs(gEqNew[i]) > tolerance * 100.0) {
-          feasible = false;
-          break;
-        }
-      }
-      if (feasible) {
-        for (int j = 0; j < hIneqNew.length; j++) {
-          if (hIneqNew[j] < -tolerance * 100.0) {
-            feasible = false;
-            break;
-          }
-        }
-      }
-      if (feasible && fBest < objectiveFunction.evaluate(xBest)) {
+      double violation = computeMaxConstraintViolation(gEq, hIneq);
+      if (isBetterPoint(fCurrent, violation, fBest, violationBest)) {
         xBest = Arrays.copyOf(x, n);
+        fBest = fCurrent;
+        violationBest = violation;
       }
     }
 
-    // For constrained problems, prefer the final converged iterate over xBest
-    // since xBest may have been set from an infeasible point
-    double[] xFinal;
-    if (converged) {
-      xFinal = x;
-    } else {
-      xFinal = xBest;
-    }
+    // The converged point satisfies the optimality conditions. Without convergence, return the best point seen.
+    double[] xFinal = converged ? x : xBest;
     double fFinal = objectiveFunction.evaluate(xFinal);
+    double[] gEqFinal = evaluateConstraints(equalityConstraints, xFinal);
+    double[] hIneqFinal = evaluateConstraints(inequalityConstraints, xFinal);
+    double violationFinal = computeMaxConstraintViolation(gEqFinal, hIneqFinal);
+    if (!converged && !isFeasible(violationFinal)) {
+      logger.warn("SQP did not converge in {} iterations, and the returned point breaks a constraint by {}", iterCount,
+          violationFinal);
+    }
 
     return new OptimizationResult(xFinal, fFinal, iterCount, converged,
-        computeKKTError(computeGradient(objectiveFunction, xFinal), evaluateConstraints(equalityConstraints, xFinal),
-            evaluateConstraints(inequalityConstraints, xFinal), computeJacobian(equalityConstraints, xFinal),
-            computeJacobian(inequalityConstraints, xFinal), xFinal));
+        computeKKTError(computeGradient(objectiveFunction, xFinal), gEqFinal, hIneqFinal,
+            computeJacobian(equalityConstraints, xFinal), computeJacobian(inequalityConstraints, xFinal), xFinal),
+        violationFinal);
+  }
+
+  /**
+   * Raise the penalty parameter above the Lagrange multipliers of the last QP sub-problem.
+   *
+   * <p>
+   * A multiplier is how much the objective changes per unit of a constraint. The L1 merit function has its minimum at
+   * the constrained optimum only when the penalty is larger than every multiplier. With a smaller penalty, a step
+   * towards the constraint looks worse than breaking it, and the line search refuses the step. The multipliers follow
+   * the unit of the objective, so a fixed penalty works for MW and fails for kW.
+   * </p>
+   */
+  private void raisePenaltyAboveMultipliers() {
+    double largest = Math.max(largestFiniteMagnitude(lambdaEq), largestFiniteMagnitude(lambdaIneq));
+    penaltyParameter = Math.max(penaltyParameter, PENALTY_MARGIN * largest);
+  }
+
+  /**
+   * Find the largest magnitude in an array, without values that are infinite or not a number.
+   *
+   * @param values values to search
+   * @return largest finite magnitude, or 0 for an empty array
+   */
+  private static double largestFiniteMagnitude(double[] values) {
+    double largest = 0.0;
+    for (double value : values) {
+      if (Double.isFinite(value)) {
+        largest = Math.max(largest, Math.abs(value));
+      }
+    }
+    return largest;
+  }
+
+  /**
+   * Compute the largest amount by which a point breaks a constraint.
+   *
+   * @param gEq equality constraint values
+   * @param hIneq inequality constraint values
+   * @return largest violation in the unit of that constraint, 0 if all are met, or infinity if a value is not a number
+   */
+  private static double computeMaxConstraintViolation(double[] gEq, double[] hIneq) {
+    double largest = 0.0;
+    for (double value : gEq) {
+      largest = Math.max(largest, Math.abs(value));
+    }
+    for (double value : hIneq) {
+      largest = Math.max(largest, -value);
+    }
+    // Math.max keeps NaN. A constraint that could not be calculated must not count as met.
+    return Double.isNaN(largest) ? Double.POSITIVE_INFINITY : largest;
+  }
+
+  /**
+   * Check if a point meets the constraints within the tolerance used to select the best point.
+   *
+   * @param violation largest constraint violation
+   * @return true if the point is feasible
+   */
+  private boolean isFeasible(double violation) {
+    return violation <= tolerance * FEASIBILITY_TOLERANCE_FACTOR;
+  }
+
+  /**
+   * Compare two points. A feasible point is better than one that breaks a constraint. Two feasible points are compared
+   * on the objective, and two infeasible points on how much they break the constraints.
+   *
+   * @param objective objective of the new point
+   * @param violation largest constraint violation of the new point
+   * @param bestObjective objective of the best point so far
+   * @param bestViolation largest constraint violation of the best point so far
+   * @return true if the new point is better
+   */
+  private boolean isBetterPoint(double objective, double violation, double bestObjective, double bestViolation) {
+    if (Double.isNaN(objective)) {
+      return false;
+    }
+    if (isFeasible(violation) && isFeasible(bestViolation)) {
+      return objective < bestObjective || Double.isNaN(bestObjective);
+    }
+    return violation < bestViolation;
   }
 
   /**
@@ -501,17 +582,8 @@ public class SQPoptimizer implements Serializable {
       maxError = Math.max(maxError, Math.abs(g));
     }
 
-    // Primal feasibility: equality constraints
-    for (int i = 0; i < gEq.length; i++) {
-      maxError = Math.max(maxError, Math.abs(gEq[i]));
-    }
-
-    // Primal feasibility: inequality constraints h(x) >= 0, violation when h < 0
-    for (int j = 0; j < hIneq.length; j++) {
-      if (hIneq[j] < 0) {
-        maxError = Math.max(maxError, -hIneq[j]);
-      }
-    }
+    // Primal feasibility: g(x) = 0 and h(x) >= 0. A constraint value that is not a number blocks convergence.
+    maxError = Math.max(maxError, computeMaxConstraintViolation(gEq, hIneq));
 
     // Bound feasibility
     if (lowerBounds != null && upperBounds != null) {
@@ -984,6 +1056,9 @@ public class SQPoptimizer implements Serializable {
     /** Final KKT error. */
     private final double kktError;
 
+    /** Largest constraint violation at the returned point. */
+    private final double maxConstraintViolation;
+
     /**
      * Constructor for OptimizationResult.
      *
@@ -995,11 +1070,27 @@ public class SQPoptimizer implements Serializable {
      */
     public OptimizationResult(double[] optimalPoint, double optimalValue, int iterations, boolean converged,
         double kktError) {
+      this(optimalPoint, optimalValue, iterations, converged, kktError, Double.NaN);
+    }
+
+    /**
+     * Constructor for OptimizationResult with the constraint violation.
+     *
+     * @param optimalPoint optimal variable values
+     * @param optimalValue optimal objective value
+     * @param iterations number of iterations
+     * @param converged whether converged
+     * @param kktError final KKT error
+     * @param maxConstraintViolation largest amount by which the point breaks a constraint, NaN if not known
+     */
+    public OptimizationResult(double[] optimalPoint, double optimalValue, int iterations, boolean converged,
+        double kktError, double maxConstraintViolation) {
       this.optimalPoint = Arrays.copyOf(optimalPoint, optimalPoint.length);
       this.optimalValue = optimalValue;
       this.iterations = iterations;
       this.converged = converged;
       this.kktError = kktError;
+      this.maxConstraintViolation = maxConstraintViolation;
     }
 
     /**
@@ -1045,6 +1136,15 @@ public class SQPoptimizer implements Serializable {
      */
     public double getKktError() {
       return kktError;
+    }
+
+    /**
+     * Get the largest amount by which the returned point breaks an equality or inequality constraint.
+     *
+     * @return violation in the unit of that constraint, 0 if all constraints are met, or NaN if it was not calculated
+     */
+    public double getMaxConstraintViolation() {
+      return maxConstraintViolation;
     }
   }
 }

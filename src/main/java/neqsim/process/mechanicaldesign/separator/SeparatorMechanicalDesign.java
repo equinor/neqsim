@@ -9,6 +9,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.process.costestimation.separator.SeparatorCostEstimate;
 import neqsim.process.equipment.ProcessEquipmentInterface;
+import neqsim.process.equipment.capacity.CapacityConstraint;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.separator.SeparatorInterface;
 import neqsim.process.equipment.separator.ThreePhaseSeparator;
@@ -128,6 +129,8 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
   private double hhllFraction = 0.80;
   /** High Liquid Level (HLL) as fraction of ID. Typically ~0.70-0.75. */
   private double hllFraction = 0.70;
+  private String lastGeometryCalculation;
+
   /** Normal Liquid Level (NLL) as fraction of ID. Typically ~0.50-0.60. */
   private double nllFraction = 0.50;
   /** Low Liquid Level (LLL) as fraction of ID. Typically ~0.30-0.40. */
@@ -349,10 +352,43 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
     super.calcDesign();
   }
 
-  /** {@inheritDoc} */
+  /**
+   * Reports the geometry policy of the last successful standard vessel calculation.
+   *
+   * @return sizing method or null before a calculation
+   */
+  public String getLastGeometryCalculation() {
+    return lastGeometryCalculation;
+  }
+
+  /**
+   * Resizes the shared process vessel and synchronizes the standard gas rating basis immediately. Use
+   * {@link #calcDesignForSpecifiedGeometry()} to retain installed dimensions.
+   */
   @Override
   public void calcDesign() {
+    double oldDiameter = innerDiameter;
+    double oldLength = tantanLength;
     calculateVesselDesign(true);
+    Separator separator = (Separator) getProcessEquipment();
+    if (getClass() == SeparatorMechanicalDesign.class && separator.getMechanicalDesign() == this) {
+      CapacityConstraint normal = separator.getCapacityConstraints().get("gasLoadFactor");
+      if (normal == null || normal.getSource() == CapacityConstraint.ConstraintSource.DEFAULT
+          || normal.getSource() == CapacityConstraint.ConstraintSource.AUTO_SIZE) {
+        separator.setDesignGasLoadFactor(gasLoadFactor);
+        if (normal != null) {
+          normal.setDataSource("mechanicalDesign").setSource(CapacityConstraint.ConstraintSource.AUTO_SIZE);
+        }
+      }
+      separator.setDesignLiquidLevelFraction(1.0 - Fg);
+      lastGeometryCalculation = "calcDesign sized and applied dimensions";
+      if (oldDiameter != innerDiameter || oldLength != tantanLength) {
+        logger.warn(
+            "{} calcDesign replaced diameter and tangent length ({} x {} m) with {} x {} m. "
+                + "Use calcDesignForSpecifiedGeometry() to retain supplied dimensions.",
+            separator.getName(), oldDiameter, oldLength, innerDiameter, tantanLength);
+      }
+    }
   }
 
   /**
@@ -379,6 +415,7 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
       throw new IllegalArgumentException("Horizontal separator design liquid area fraction must be in [0, 1]");
     }
     calculateVesselDesign(false);
+    lastGeometryCalculation = "calcDesignForSpecifiedGeometry retained supplied dimensions";
   }
 
   /**
@@ -392,6 +429,13 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
     Separator separator = (Separator) getProcessEquipment();
     separator.getThermoSystem().initPhysicalProperties();
     if (sizeGeometry) {
+      CapacityConstraint normal = separator.getCapacityConstraints().get("gasLoadFactor");
+      if (getClass() == SeparatorMechanicalDesign.class && separator.getMechanicalDesign() == this && normal != null
+          && normal.getSource() != CapacityConstraint.ConstraintSource.DEFAULT
+          && normal.getSource() != CapacityConstraint.ConstraintSource.AUTO_SIZE
+          && !isProcessDesignParameterOverridden("GasLoadFactor")) {
+        gasLoadFactor = separator.getDesignGasLoadFactor();
+      }
       separator.setDesignLiquidLevelFraction(1.0 - Fg);
     }
 
@@ -418,9 +462,8 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
     // Design gas volumetric flow used for Souders-Brown diameter sizing, stored in
     // m3/hr so the derived "design volume flow" capacity constraint is consistent with
     // getOperatingVolumeFlow() (also m3/hr). The diameter calculation below converts back
-    // to m3/s so the sized diameter is unchanged.
-    maxDesignVolumeFlow = volumeSafetyFactor
-        * ((SeparatorInterface) getProcessEquipment()).getThermoSystem().getPhase(0).getVolume() / 1e5 * 3600.0;
+    // to m3/s. Use the same actual volume basis as the gas-load rating.
+    maxDesignVolumeFlow = volumeSafetyFactor * separator.getThermoSystem().getPhase(0).getFlowRate("m3/hr");
 
     double allowableGasVelocity = Math.min(this.maxGasVelocity,
         gasLoadFactor * Math.sqrt((liqDensity - gasDensity) / gasDensity));
@@ -635,6 +678,7 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
    * design specs have been read and any user overrides have been applied.
    */
   public void performSizingCalculations() {
+    lastGeometryCalculation = null;
     wallThicknessBasis = null;
     Separator separator = (Separator) getProcessEquipment();
     separator.getThermoSystem().initPhysicalProperties();
@@ -657,7 +701,7 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
     // Apply safety factor to flow. Stored in m3/hr (see calcDesign) so the derived
     // "design volume flow" capacity constraint uses consistent units; converted to m3/s
     // inside the diameter calculation below.
-    maxDesignVolumeFlow = volumeSafetyFactor * separator.getThermoSystem().getPhase(0).getVolume() / 1e5 * 3600.0;
+    maxDesignVolumeFlow = volumeSafetyFactor * separator.getThermoSystem().getPhase(0).getFlowRate("m3/hr");
 
     // Souders-Brown equation for max gas velocity
     double allowableGasVelocity = Math.min(this.maxGasVelocity,
@@ -742,8 +786,10 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
     // (liquidLevel update, holdup volume recalculation).
     separator.setInternalDiameter(innerDiameter);
     separator.setSeparatorLength(tantanLength);
-    // Synchronize process parameters
-    separator.setDesignGasLoadFactor(gasLoadFactor);
+    // Preserve existing provenance when calcDesign already synchronized the rating.
+    if (separator.getDesignGasLoadFactor() != gasLoadFactor) {
+      separator.setDesignGasLoadFactor(gasLoadFactor);
+    }
     separator.setDesignLiquidLevelFraction(1.0 - Fg);
     // Synchronize inlet nozzle diameter if set
     if (inletNozzleID > 0) {
@@ -2821,6 +2867,20 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
       scrubberCyclones = gasLoadFactor > 0.11;
       return 1.0;
     }
+    // The HLL screen uses a height, not the normal liquid area fraction. For a fixed height ratio
+    // its K scales as flow / D^2. Apply it before resolving the normal operating level and holdup.
+    CapacityConstraint hll = separator.getCapacityConstraints().get("kValue");
+    if (hll != null && hll.isEnabled() && separator.getMechanicalDesign() == this
+        && separator.getThermoSystem().getNumberOfPhases() > 1 && separator.getThermoSystem().hasPhaseType("gas")) {
+      double limit = hll.getApplicableLimit();
+      double requiredK = separator.calcKValueAtHLL() * volumeSafetyFactor;
+      if (!Double.isFinite(requiredK) || !Double.isFinite(limit) || limit <= 0.0) {
+        throw new IllegalStateException("Cannot size separator with invalid gas area, density or K limit at HLL");
+      }
+      if (requiredK > limit) {
+        innerDiameter *= Math.sqrt(requiredK / limit) * (1.0 + 1.0e-12);
+      }
+    }
     double fraction = liquidAreaFraction;
     boolean levelFree = !isProcessDesignParameterOverridden("Fg") && Double.isFinite(allowableGasVelocity)
         && allowableGasVelocity > 0.0 && gasFlow >= 0.0;
@@ -2853,6 +2913,8 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
       Fg = 1.0 - fraction;
     } // At the maximum tangent length of 5D, capacity is 5*pi*D^3*liquidFraction/4.
     innerDiameter = Math.max(innerDiameter, Math.cbrt(4.0 * requiredVolume / (5.0 * Math.PI * fraction)));
+    // Round the final gas area outward so equality does not trip a strict utilization > 1 check.
+    innerDiameter *= 1.0 + 1.0e-12;
     double liquidArea = Math.PI * innerDiameter * innerDiameter * fraction / 4.0;
     tantanLength = Math.max(2.0 * innerDiameter, requiredVolume / liquidArea);
     return 1.0 - fraction;

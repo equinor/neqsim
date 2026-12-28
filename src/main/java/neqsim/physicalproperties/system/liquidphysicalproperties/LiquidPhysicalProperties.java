@@ -13,6 +13,7 @@ import neqsim.physicalproperties.methods.commonphasephysicalproperties.conductiv
 import neqsim.physicalproperties.methods.commonphasephysicalproperties.conductivity.PFCTConductivityMethodMod86;
 import neqsim.physicalproperties.methods.commonphasephysicalproperties.conductivity.WaterConductivityMethod;
 import neqsim.physicalproperties.methods.commonphasephysicalproperties.viscosity.CO2ViscosityMethod;
+import neqsim.physicalproperties.methods.commonphasephysicalproperties.viscosity.HydrogenDefaultViscosityMethod;
 import neqsim.physicalproperties.methods.commonphasephysicalproperties.viscosity.PFCTViscosityMethodHeavyOil;
 import neqsim.physicalproperties.methods.liquidphysicalproperties.density.Density;
 import neqsim.physicalproperties.methods.liquidphysicalproperties.diffusivity.SiddiqiLucasMethod;
@@ -47,7 +48,7 @@ public class LiquidPhysicalProperties extends PhysicalProperties {
       viscosityCalc = new CO2ViscosityMethod(this);
     } else if (phase.getNumberOfComponents() == 1 && "hydrogen".equalsIgnoreCase(phase.getComponent(0).getName())) {
       conductivityCalc = new HydrogenConductivityMethod(this);
-      viscosityCalc = new PFCTViscosityMethodHeavyOil(this);
+      viscosityCalc = new HydrogenDefaultViscosityMethod(this);
     } else if (phase.getNumberOfComponents() == 1 && "water".equalsIgnoreCase(phase.getComponent(0).getName())) {
       conductivityCalc = new WaterConductivityMethod(this);
       viscosityCalc = new PFCTViscosityMethodHeavyOil(this);

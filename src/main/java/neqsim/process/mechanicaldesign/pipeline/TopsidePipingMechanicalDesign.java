@@ -3,10 +3,14 @@ package neqsim.process.mechanicaldesign.pipeline;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.pipeline.PipeBeggsAndBrills;
 import neqsim.process.equipment.pipeline.TopsidePiping;
+import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.mechanicaldesign.MechanicalDesignResponse;
+import neqsim.thermo.system.SystemInterface;
 
 /**
  * Mechanical design class for topside (offshore platform and onshore facility) piping.
@@ -53,6 +57,9 @@ import neqsim.process.mechanicaldesign.MechanicalDesignResponse;
 public class TopsidePipingMechanicalDesign extends PipelineMechanicalDesign {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+
+  /** Logger object for this class. */
+  private static final Logger logger = LogManager.getLogger(TopsidePipingMechanicalDesign.class);
 
   /** Topside-specific calculator. */
   private transient TopsidePipingMechanicalDesignCalculator topsideCalculator;
@@ -143,38 +150,74 @@ public class TopsidePipingMechanicalDesign extends PipelineMechanicalDesign {
       }
     }
 
-    // Get flow properties from stream
-    if (getProcessEquipment() instanceof PipeBeggsAndBrills) {
-      PipeBeggsAndBrills pipe = (PipeBeggsAndBrills) getProcessEquipment();
-      if (pipe.getInletStream() != null && pipe.getInletStream().getFluid() != null) {
-        try {
-          double massFlow = pipe.getInletStream().getFlowRate("kg/sec");
-          double density = pipe.getInletStream().getFluid().getDensity("kg/m3");
-          topsideCalculator.setMassFlowRate(massFlow);
-          topsideCalculator.setMixtureDensity(density);
+    readFlowFromInletStream();
+    readInsulationFromPipe();
+  }
 
-          // Get phase fractions
-          if (pipe.getInletStream().getFluid().hasPhaseType("gas")) {
-            double gasDensity = pipe.getInletStream().getFluid().getPhase("gas").getDensity("kg/m3");
-            topsideCalculator.setGasDensity(gasDensity);
-          }
-          if (pipe.getInletStream().getFluid().hasPhaseType("oil")
-              || pipe.getInletStream().getFluid().hasPhaseType("aqueous")) {
-            double liqFrac = 0.0;
-            if (pipe.getInletStream().getFluid().hasPhaseType("oil")) {
-              liqFrac += pipe.getInletStream().getFluid().getPhase("oil").getVolume()
-                  / pipe.getInletStream().getFluid().getVolume();
-            }
-            if (pipe.getInletStream().getFluid().hasPhaseType("aqueous")) {
-              liqFrac += pipe.getInletStream().getFluid().getPhase("aqueous").getVolume()
-                  / pipe.getInletStream().getFluid().getVolume();
-            }
-            topsideCalculator.setLiquidFraction(liqFrac);
-          }
-        } catch (Exception e) {
-          // Stream not yet run - will update later
-        }
+  /**
+   * Read mass flow, densities and liquid fraction from the inlet stream of the pipe.
+   *
+   * <p>
+   * The velocity check, the pipe weight and the support span depend on these values. They are read at each design
+   * calculation, so that a design after a change of the feed uses the new flow. When the stream has no usable flow or
+   * density, for example because it has not been run, the calculator keeps the values it has.
+   * </p>
+   */
+  private void readFlowFromInletStream() {
+    if (!(getProcessEquipment() instanceof PipeBeggsAndBrills)) {
+      return;
+    }
+    StreamInterface inlet = ((PipeBeggsAndBrills) getProcessEquipment()).getInletStream();
+    if (inlet == null || inlet.getFluid() == null) {
+      return;
+    }
+    SystemInterface fluid = inlet.getFluid();
+    try {
+      double massFlow = inlet.getFlowRate("kg/sec");
+      double density = fluid.getDensity("kg/m3");
+      if (!Double.isFinite(massFlow) || !Double.isFinite(density) || density <= 0.0) {
+        logger.warn("{}: the inlet stream has no valid flow or density, so the piping design keeps its earlier values",
+            getProcessEquipment().getName());
+        return;
       }
+      double liquidFraction = volumeFraction(fluid, "oil") + volumeFraction(fluid, "aqueous");
+      if (fluid.hasPhaseType("gas")) {
+        topsideCalculator.setGasDensity(fluid.getPhase("gas").getDensity("kg/m3"));
+      }
+      topsideCalculator.setMassFlowRate(massFlow);
+      topsideCalculator.setMixtureDensity(density);
+      topsideCalculator.setLiquidFraction(liquidFraction);
+    } catch (RuntimeException ex) {
+      logger.warn("{}: could not read the inlet stream, so the piping design keeps its earlier values",
+          getProcessEquipment().getName(), ex);
+    }
+  }
+
+  /**
+   * Get the volume fraction of a phase.
+   *
+   * @param fluid fluid to read
+   * @param phaseType phase type name, for example "oil"
+   * @return volume of the phase divided by the total volume, or zero when the phase is not present
+   */
+  private static double volumeFraction(SystemInterface fluid, String phaseType) {
+    return fluid.hasPhaseType(phaseType) ? fluid.getPhase(phaseType).getVolume() / fluid.getVolume() : 0.0;
+  }
+
+  /**
+   * Read the insulation of the pipe, which adds to the weight and so shortens the support span.
+   */
+  private void readInsulationFromPipe() {
+    if (!(getProcessEquipment() instanceof TopsidePiping)) {
+      return;
+    }
+    TopsidePiping pipe = (TopsidePiping) getProcessEquipment();
+    topsideCalculator.setInsulationType(pipe.getInsulationType());
+    topsideCalculator.setInsulationThickness(pipe.getInsulationThickness());
+    TopsidePiping.InsulationType type = pipe.getInsulationTypeEnum();
+    // A thickness without a type has no density of its own, so the calculator default is kept.
+    if (type != null && type.getDensity() > 0.0) {
+      topsideCalculator.setInsulationDensity(type.getDensity());
     }
   }
 
@@ -230,6 +273,8 @@ public class TopsidePipingMechanicalDesign extends PipelineMechanicalDesign {
       topsideCalculator.setNominalWallThickness(wallThick);
       topsideCalculator.setPipelineLength(pipe.getLength());
     }
+    readFlowFromInletStream();
+    readInsulationFromPipe();
 
     // Set design conditions
     topsideCalculator.setDesignPressure(getMaxOperationPressure() * 1.1 / 10.0); // bara to MPa
@@ -257,9 +302,11 @@ public class TopsidePipingMechanicalDesign extends PipelineMechanicalDesign {
     topsideCalculator.calculateSustainedStress(calculatedSupportSpacing);
     topsideCalculator.calculateThermalExpansionStress(100.0); // Assume 100m anchor spacing
 
-    // 5. Vibration screening (if applicable)
+    // 5. Vibration screening (if applicable). A result from an earlier, higher flow must not remain.
     if (topsideCalculator.getActualVelocity() > 15.0) {
       topsideCalculator.calculateFIVScreening(calculatedSupportSpacing);
+    } else {
+      topsideCalculator.clearFIVScreening();
     }
 
     // Store results in parent calculator as well

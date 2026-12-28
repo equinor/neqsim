@@ -354,7 +354,7 @@ class LiquidHydraulicBalanceTest {
     assertTrue(net.getIterationCount() < 25, () -> "Iterations " + net.getIterationCount());
     assertEquals(net.getPipeFlowRate("pump0"), net.getPipeFlowRate("pump1"), 1e-5);
     if (trailingSpeed < 1500) {
-      assertEquals(1621.4, net.getPipeFlowRate("pump0") / fluid.getDensity("kg/m3"), 0.1);
+      assertEquals(1621.6, net.getPipeFlowRate("pump0") / fluid.getDensity("kg/m3"), 0.1);
       assertEquals(2 * net.getPipeFlowRate("pump0"), net.getPipeFlowRate("common"), 1e-5);
       for (int i = 2; i < branches; i++) {
         assertEquals(0, net.getPipeFlowRate("pump" + i), 0);
@@ -414,7 +414,7 @@ class LiquidHydraulicBalanceTest {
       assertEquals(0, thirdFlow, 0);
       assertEquals(0, net.getPipe("climb3").getFlowRate(), 1e-8);
       assertEquals(thirdSpeed == 0 ? "STOPPED" : "CHECK_VALVE_CLOSED", net.getPipe("pump3").getPumpOperatingStatus());
-      assertEquals(1739.03, runningFlow * 3600 / fluid.getDensity("kg/m3"), 0.1);
+      assertEquals(1739.32, runningFlow * 3600 / fluid.getDensity("kg/m3"), 0.1);
     }
   }
 
@@ -466,18 +466,18 @@ class LiquidHydraulicBalanceTest {
   void parallelPumpOpeningSpeed(String rating) {
     SystemInterface fluid = oil(0);
     double density = fluid.getDensity("kg/m3");
-    for (double speed : new double[] {600, 900, 1000, 1050, 1100, 1150, 1170, 1180, 1183, 1185, 1186, 1186.3, 1186.3844,
-        1186.386, 1187}) {
+    for (double speed : new double[] {600, 900, 1000, 1050, 1100, 1150, 1170, 1180, 1183, 1185, 1186, 1186.3, 1186.3774,
+        1186.379, 1187}) {
       LoopedPipeNetwork net = parallelBranches(fluid, new double[] {1500, speed}, rating, 1, false);
       net.run();
       assertTrue(net.isConverged(), () -> rating + " at " + speed + " rpm, residual (Pa) " + net.getMaxResidual());
       NetworkPipe edge = net.getPipe("pump1");
-      if (speed < 1186.385) {
+      if (speed < 1186.378) {
         assertEquals(0, edge.getFlowRate(), 0, "rpm " + speed);
         assertEquals("CHECK_VALVE_CLOSED", edge.getPumpOperatingStatus());
         assertEquals(0, edge.getPumpPowerKW(), 0);
         assertTrue(edge.getCheckValveDifferentialPa() >= 0);
-        assertEquals(1824.258, net.getPipeFlowRate("common") / density, 0.01);
+        assertEquals(1824.287, net.getPipeFlowRate("common") / density, 0.01);
       } else {
         assertTrue(edge.getFlowRate() > 0);
         assertTrue(edge.getPumpPowerKW() > 0);

@@ -74,9 +74,10 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * // Transient simulation with valve closure
  * pipe.setDownstreamBoundary(BoundaryType.VALVE);
  * UUID id = UUID.randomUUID();
+ * double dt = pipe.getMaxStableTimeStep(); // shorter steps smear the wave front
  *
  * for (int step = 0; step < 1000; step++) {
- *   double t = step * 0.001; // 1 ms time step
+ *   double t = step * dt;
  *
  *   // Close valve from t=0.1s to t=0.2s
  *   if (t >= 0.1 && t <= 0.2) {
@@ -84,7 +85,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  *     pipe.setValveOpening(1.0 - tau); // 100% -> 0%
  *   }
  *
- *   pipe.runTransient(0.001, id);
+ *   pipe.runTransient(dt, id);
  * }
  *
  * // Get maximum pressure surge
@@ -99,6 +100,15 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
 public class WaterHammerPipe extends Pipeline {
   private static final long serialVersionUID = 1001;
   static Logger logger = LogManager.getLogger(WaterHammerPipe.class);
+
+  /** Average Courant number below which wave fronts are smeared enough to hide pipe forces. */
+  private static final double SMEARING_COURANT_NUMBER = 0.85;
+
+  /** Number of internal steps before the average Courant number is judged, so one short last step gives no warning. */
+  private static final int SMEARING_CHECK_STEPS = 10;
+
+  /** Relative rounding error in an interval that does not call for one more internal step. */
+  private static final double STEP_ROUNDING_TOLERANCE = 1.0e-9;
 
   /** Gravitational acceleration (m/s²). */
   private static final double GRAVITY = 9.81;
@@ -228,6 +238,11 @@ public class WaterHammerPipe extends Pipeline {
   private double segmentLength; // m
   private double characteristicImpedance; // B = c/(gA)
   private double frictionFactor; // Darcy friction factor
+
+  /** Internal steps taken since the last initialization. */
+  private long acousticStepCount;
+  /** Whether the warning about short time steps has been given since the last initialization. */
+  private boolean shortStepWarningGiven;
 
   // Initialization flag
   private boolean initialized = false;
@@ -1123,6 +1138,61 @@ public class WaterHammerPipe extends Pipeline {
   }
 
   /**
+   * Count the equal internal steps that an interval needs. An interval found as the difference between two times can be
+   * longer than the largest stable step by a rounding error only. It must still be one step, because two half steps
+   * smear the wave front.
+   *
+   * @param interval interval to advance [s]
+   * @return number of steps, as a whole number that can be too large for an int
+   */
+  private double countStableSteps(double interval) {
+    double exact = interval / getMaxStableTimeStep();
+    return Math.max(1.0, Math.ceil(exact - STEP_ROUNDING_TOLERANCE * Math.max(1.0, exact)));
+  }
+
+  /**
+   * Get the average Courant number of the steps taken since {@code run()}: the part of a cell that a wave passes in one
+   * step.
+   *
+   * <p>
+   * At 1.0 a wave front moves one cell per step and stays sharp. The method is first order, so a smaller value smears
+   * the front over several cells. The highest pressure is then often still right, but the pressure difference between
+   * two bends, and with it the force on the pipe, is too low. Use steps of {@link #getMaxStableTimeStep()} to keep the
+   * value near 1.0, and more nodes for better resolution.
+   * </p>
+   *
+   * @return average Courant number, or NaN before the first transient step
+   */
+  public double getAverageCourantNumber() {
+    if (acousticStepCount == 0 || segmentLength <= 0) {
+      return Double.NaN;
+    }
+    return currentTime * waveSpeed / (acousticStepCount * segmentLength);
+  }
+
+  /**
+   * Check whether the time steps so far are so short that wave fronts are smeared and forces come out too low.
+   *
+   * @return true when the average Courant number is below 0.85 after at least ten internal steps
+   */
+  public boolean isWaveFrontSmeared() {
+    return acousticStepCount >= SMEARING_CHECK_STEPS && getAverageCourantNumber() < SMEARING_COURANT_NUMBER;
+  }
+
+  /**
+   * Log one warning per simulation when the time steps are so short that wave fronts are smeared.
+   */
+  private void warnAboutShortSteps() {
+    if (!shortStepWarningGiven && isWaveFrontSmeared()) {
+      shortStepWarningGiven = true;
+      logger.warn(
+          "Time steps in {} move a wave only {} cells on average. This smears wave fronts, and pipe forces come out "
+              + "too low. Use steps of {} s, and more nodes for better resolution.",
+          getName(), getAverageCourantNumber(), segmentLength / waveSpeed);
+    }
+  }
+
+  /**
    * Calculate friction factor using Haaland equation.
    *
    * @param reynoldsNumber Reynolds number
@@ -1321,6 +1391,8 @@ public class WaterHammerPipe extends Pipeline {
     }
 
     currentTime = 0.0;
+    acousticStepCount = 0;
+    shortStepWarningGiven = false;
     firstLowPressureTime = Double.NaN;
     firstLowPressurePosition = Double.NaN;
     double temperature = system.getTemperature();
@@ -1365,12 +1437,13 @@ public class WaterHammerPipe extends Pipeline {
       throw new IllegalStateException("Nodal acoustic checkpoint has no cell inventory; call run() to reinitialize");
     }
     double requestedEnd = currentTime + dt;
-    double count = Math.ceil(dt / getMaxStableTimeStep());
+    double count = countStableSteps(dt);
     if (!Double.isFinite(requestedEnd) || requestedEnd <= currentTime || count > 1000000.0) {
       throw new IllegalArgumentException("Requested interval exceeds bounded acoustic substepping");
     }
     if (liftCheckValve != null) {
       advanceLiftRequest(requestedEnd);
+      warnAboutShortSteps();
       updateOutletStream();
       setCalculationIdentifier(id);
       return;
@@ -1383,7 +1456,7 @@ public class WaterHammerPipe extends Pipeline {
         end = Math.min(end, pumpBoundary.nextKnotAfter(currentTime));
       }
       double interval = prescribed ? end - currentTime : dt;
-      int steps = Math.max(1, (int) (prescribed ? Math.ceil(interval / getMaxStableTimeStep()) : count));
+      int steps = Math.max(1, (int) (prescribed ? countStableSteps(interval) : count));
       double start = currentTime;
       for (int substep = 1; substep <= steps; substep++) {
         double endpoint = substep == steps ? end : start + interval * substep / steps;
@@ -1398,6 +1471,7 @@ public class WaterHammerPipe extends Pipeline {
       }
     }
     currentTime = requestedEnd;
+    warnAboutShortSteps();
     updateOutletStream();
     setCalculationIdentifier(id);
   }
@@ -1471,6 +1545,7 @@ public class WaterHammerPipe extends Pipeline {
     System.arraycopy(trialFlow, 0, cellFlow, 0, cellFlow.length);
     System.arraycopy(traceHead, 0, head, 0, numberOfNodes);
     System.arraycopy(traceFlow, 0, flow, 0, numberOfNodes);
+    acousticStepCount++;
     inletVolume += dt * faceFlow[0];
     pumpHydraulicWork += pumpWork;
     outletVolume += dt * faceFlow[numberOfNodes - 1];
@@ -2155,6 +2230,8 @@ public class WaterHammerPipe extends Pipeline {
     firstLowPressureTime = Double.NaN;
     firstLowPressurePosition = Double.NaN;
     currentTime = 0.0;
+    acousticStepCount = 0;
+    shortStepWarningGiven = false;
     valveOpening = valveBoundary == null ? 1.0 : valveBoundary.getOpening(0.0);
     if (pressureHistory != null) {
       pressureHistory.clear();

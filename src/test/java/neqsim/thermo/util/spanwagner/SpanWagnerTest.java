@@ -46,6 +46,67 @@ public class SpanWagnerTest {
     }
   }
 
+  /**
+   * All guesses on one side of the critical density must give the same stable root, also close to the critical density,
+   * where the equation has unphysical roots. From the critical temperature there is one root.
+   */
+  @Test
+  public void densityNearFindsStableRootForEveryGuess() {
+    double[] gasGuesses = {1.0, 3000.0, 10600.0};
+    double[] liquidGuesses = {10650.0, 20000.0, 60000.0};
+    for (double temperature : new double[] {217.0, 250.0, 283.15, 303.0, 304.0, 304.1282, 304.2, 310.0, 400.0,
+        1000.0}) {
+      for (double pressure : new double[] {0.01, 1.0, 20.0, 45.0, 70.0, 73.77, 74.0, 80.0, 100.0, 400.0, 5000.0}) {
+        String state = temperature + " K, " + pressure + " bara";
+        double gas = commonStableRoot(temperature, pressure * 1e5, gasGuesses, state);
+        double liquid = commonStableRoot(temperature, pressure * 1e5, liquidGuesses, state);
+        if (temperature >= 304.1282) {
+          assertEquals(gas, liquid, gas * 1e-6, state);
+        }
+      }
+    }
+  }
+
+  /**
+   * Solves the density from several guesses and checks that they agree on one stable root.
+   *
+   * @param temperature temperature in K
+   * @param pressure pressure in Pa
+   * @param guesses molar density guesses in mol/m3
+   * @param state description of the state for failure messages
+   * @return molar density in mol/m3
+   */
+  private static double commonStableRoot(double temperature, double pressure, double[] guesses, String state) {
+    double root = NeqSimSpanWagner.getDensityNear(temperature, pressure, guesses[0]);
+    for (double guess : guesses) {
+      assertEquals(root, NeqSimSpanWagner.getDensityNear(temperature, pressure, guess), root * 1e-6, state);
+    }
+    assertTrue(NeqSimSpanWagner.getPressureDerivatives(temperature, root)[1] > 0.0, state);
+    return root;
+  }
+
+  /** Gas and liquid roots at 283.15 K against CoolProp, on both sides of the saturation pressure of 45.02 bara. */
+  @Test
+  public void densityNearSelectsBranch() {
+    assertEquals(108.41, NeqSimSpanWagner.getDensityNear(283.15, 40e5, 1000.0) * 0.0440098, 0.02);
+    assertEquals(920.5, NeqSimSpanWagner.getDensityNear(283.15, 100e5, 20000.0) * 0.0440098, 0.5);
+    // No gas root exists at 100 bara, so a gas guess gives the liquid.
+    assertEquals(920.5, NeqSimSpanWagner.getDensityNear(283.15, 100e5, 1000.0) * 0.0440098, 0.5);
+    // No liquid root exists at 1 bara, so a liquid guess gives the gas.
+    assertEquals(1.8805, NeqSimSpanWagner.getDensityNear(283.15, 1e5, 20000.0) * 0.0440098, 0.002);
+  }
+
+  /** Invalid input gives NaN, which the callers reject, instead of a number. */
+  @Test
+  public void densityNearRejectsInvalidInput() {
+    for (double invalid : new double[] {Double.NaN, Double.POSITIVE_INFINITY, 0.0, -1.0}) {
+      assertTrue(Double.isNaN(NeqSimSpanWagner.getDensityNear(invalid, 1e5, 100.0)));
+      assertTrue(Double.isNaN(NeqSimSpanWagner.getDensityNear(300.0, invalid, 100.0)));
+      assertTrue(Double.isNaN(NeqSimSpanWagner.getDensityNear(300.0, 1e5, invalid)));
+    }
+    assertTrue(Double.isNaN(NeqSimSpanWagner.getDensityNear(350.0, 1e15, 100.0)));
+  }
+
   @Test
   public void testGasProperties() {
     SystemInterface sys = new SystemSpanWagnerEos(300.0, 10.0);
