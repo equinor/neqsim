@@ -787,7 +787,7 @@ Stream cleanGas = (Stream) waterWash.getGasOutStream();
 The model combines existing NeqSim functionality:
 
 - Thermodynamic flashes provide the segment equilibrium driving force.
-- Physical-property models provide effective gas and liquid diffusivities after `initProperties()`.
+- Physical-property models provide effective gas and liquid diffusivities at the temperature and pressure of the segment. A warning is logged if a default is used instead (1.5e-5 m²/s divided by the pressure in bara for gas, 1.5e-9 m²/s for liquid).
 - `PackingHydraulicsCalculator` provides wetted area, pressure drop, flooding fraction, and volumetric film coefficients.
 - A Maxwell-Stefan matrix film model can correct component film coefficients using NeqSim binary diffusivities and phase composition.
 - A Chilton-Colburn analogy can calculate explicit interphase heat transfer from the same packed-bed film data.
@@ -799,7 +799,19 @@ Positive component transfer means gas-to-liquid absorption. Negative transfer me
 
 ### Model Scope and Solver
 
-The packed section is discretized into axial segments. For each segment, the model estimates an interface temperature, runs a local flash calculation at the interface to obtain gas and liquid equilibrium compositions, applies gas- and liquid-film transport coefficients from the packing hydraulics model, and transfers the selected components between phases. A fixed-point counter-current iteration updates the liquid profile from top to bottom and the gas profile from bottom to top until the liquid profile change is below the configured tolerance.
+The packed section is discretized into axial segments. For each segment, the model estimates an interface temperature, runs a flash at that temperature to obtain the equilibrium ratios, applies gas- and liquid-film transport coefficients from the packing hydraulics model, and transfers the selected components between phases. A fixed-point counter-current iteration updates the liquid profile from top to bottom and the gas profile from bottom to top until the liquid profile change is below the configured tolerance.
+
+The transfer of a component $i$ in a segment is
+
+$$
+N_i = G \, (y_i - K_i x_i) \, \frac{1 - e^{-N_{OG}(1-R)}}{1 - R \, e^{-N_{OG}(1-R)}}, \qquad
+N_{OG} = \frac{V / G}{\frac{1}{k_G a \, c_G} + \frac{K_i}{k_L a \, c_L}}, \qquad
+R = \frac{K_i G}{L}
+$$
+
+where $y_i$ and $x_i$ are the mole fractions in the entering gas and liquid, $G$ and $L$ the molar flows, $c_G$ and $c_L$ the molar densities and $V$ the segment volume. This is the Colburn equation for a counter-current column. The transfer in a segment can therefore not pass equilibrium, and the number of segments has little influence on the result: it mainly follows changes in temperature, flow and properties. In the glycol example below, 1, 5 and 40 segments give 62, 59 and 58 ppm water. `setMaxTransferFractionPerSegment(...)` (default 0.99) only guards against an empty component inventory. When set to 1.0, the numerical debit guard retains one millionth of the donor inventory and the same bound is applied to the receiver credit and reported transfer.
+
+The model follows one gas and one liquid phase. A warning is logged if the gas feed contains liquid or the liquid feed contains free gas. Separate such feeds first.
 
 The default film model is `MAXWELL_STEFAN_MATRIX`. It mirrors the structure of the Krishna-Standart film model used in the fluid-mechanics package: binary diffusion coefficients from NeqSim physical properties are assembled into a multicomponent resistance matrix and inverted to obtain component-specific film coefficients. If binary diffusion data are missing or the matrix is ill-conditioned, the model falls back to robust effective diffusivities.
 
@@ -821,7 +833,7 @@ where $N_i$ is the segment molar transfer rate, $N_{i,MS}$ is the Maxwell-Stefan
 
 The fixed-point solver rejects a positive-height profile with `IllegalStateException` when the iteration limit is reached without a finite outlet component-flow residual at or below `getConvergenceTolerance()`. Inspect `getLastConvergenceResidual()` (mol/s) and `getLastIterationCount()` after failure. `solved()` is false; previously accepted outlets and segment results are retained but are stale. A zero-height no-transfer column remains a supported bypass. An intermediate fixed-point profile may still seed the equation-oriented solver without being published; its final result must pass the separate column residual tolerance.
 
-The five-segment TEG dehydration regression requires more than 20 profile iterations to meet its unchanged 1e-9 mol/s tolerance; it verifies rejection at 20 and convergence with a budget of 40. Increase the iteration budget only while checking the residual; a larger budget does not guarantee convergence.
+The number of iterations grows with the number of segments, because the liquid profile moves one segment per iteration. The five-segment TEG dehydration regression verifies rejection with 3 iterations and convergence with a budget of 40. Increase the iteration budget only while checking the residual; a larger budget does not guarantee convergence.
 
 The default column solver is `ColumnSolver.FIXED_POINT_PROFILE`. The experimental `ColumnSolver.EQUATION_ORIENTED` uses the fixed-point profile as a seed and then solves a column-wide residual system with homotopy continuation and damped Newton steps. The unknown vector contains, for every segment, the component molar fluxes, interface temperature, gas outlet temperature, and liquid outlet temperature. Gas and liquid segment compositions and molar flows are reconstructed from the full-column component balances at every residual evaluation.
 
@@ -903,15 +915,52 @@ The API used above is covered by `RateBasedPackedColumnTest`.
 
 For natural gas dehydration with triethylene glycol, use a CPA-based thermodynamic system for both the wet gas and lean TEG streams so water-glycol interactions are represented consistently. The focused tests use `SystemSrkCPAstatoil`, call `createDatabase(true)`, and set CPA mixing rule `10` before running the streams.
 
+```java
+import neqsim.process.equipment.distillation.RateBasedPackedColumn;
+import neqsim.process.equipment.stream.Stream;
+import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemSrkCPAstatoil;
+
+SystemInterface gasFluid = new SystemSrkCPAstatoil(303.15, 70.0);
+gasFluid.addComponent("methane", 0.9993);
+gasFluid.addComponent("water", 0.0007);
+gasFluid.setMixingRule(10);
+Stream wetGas = new Stream("wet gas", gasFluid);
+wetGas.setFlowRate(50000.0, "kg/hr");
+wetGas.run();
+
+// 99 wt% TEG
+SystemInterface glycolFluid = new SystemSrkCPAstatoil(303.15, 70.0);
+glycolFluid.addComponent("water", 0.01 / 18.015);
+glycolFluid.addComponent("TEG", 0.99 / 150.17);
+glycolFluid.setMixingRule(10);
+Stream leanTeg = new Stream("lean TEG", glycolFluid);
+leanTeg.setFlowRate(3000.0, "kg/hr");
+leanTeg.run();
+
+RateBasedPackedColumn contactor = new RateBasedPackedColumn("TEG contactor", wetGas, leanTeg);
+contactor.setColumnDiameter(1.2);
+contactor.setPackedHeight(8.0);
+contactor.setNumberOfSegments(5);
+contactor.setMaxIterations(50);
+contactor.setConvergenceTolerance(1.0e-6);
+contactor.setTransferComponents("water");
+contactor.run();
+
+double waterPpm = 1.0e6 * contactor.getGasOutStream().getFluid().getPhase("gas").getComponent("water").getx();
+```
+
+The gas leaves with 59 ppm (mole) water. One equilibrium stage with the same feeds gives 78 ppm. The calculated diffusivities are 4.2e-7 m²/s in the gas and 6e-11 m²/s in the glycol. This example runs in `RateBasedPackedColumnDrivingForceTest`. The result is compared with flashes and a hand calculation, not with measured contactor data.
+
 Recommended setup checks:
 
 | Check | Guidance |
 |-------|----------|
 | Transfer components | Use `setTransferComponents("water")` for dehydration so methane, glycol, and heavier hydrocarbons do not move unless intentionally modelled. |
 | Packing | Structured packing such as `Mellapak-250Y` is a good default for compact TEG contactors; random packing can be used for retrofit studies. |
-| Packed height | Increase `setPackedHeight(...)` or `setNumberOfSegments(...)` when outlet water is sensitive to discretization. |
+| Packed height | Compare the outlet water with one equilibrium stage of the same feeds. More packing brings it closer to equilibrium with the lean glycol. Five to ten segments are normally enough. |
 | Solvent circulation | Check the circulation ratio against typical TEG absorber practice, not only the outlet water content. |
-| Mass-transfer correction | Treat `setMassTransferCorrectionFactor(...)` as a calibration or design-margin parameter until plant/vendor data are available. |
+| Mass-transfer correction | Treat `setMassTransferCorrectionFactor(...)` as a calibration or design-margin parameter until plant/vendor data are available. The default 1.0 needs no tuning to reach normal water removal. |
 | Heat transfer | Leave `CHILTON_COLBURN_ANALOGY` enabled when gas and lean TEG temperatures differ; disable only for isothermal sensitivity studies. |
 
 ### TEG Circulation Ratio
@@ -935,7 +984,8 @@ Typical absorber practice is about 15-40 L TEG/kg H2O removed, as also noted in 
 | Absorption | CO2 decreases in gas and total CO2 transfer is positive. |
 | Stripping | CO2 increases in gas and total CO2 transfer is negative. |
 | TEG dehydration | Water moves from wet natural gas to lean TEG using CPA thermodynamics. |
-| TEG circulation | Water removed per TEG circulation is within the typical 15-40 L/kg range. |
+| TEG circulation | Water removed per TEG circulation is within the typical 15-40 L/kg range, without a correction factor. |
+| Driving force | `RateBasedPackedColumnDrivingForceTest`: drier gas than one equilibrium stage, K equal to a flash, agreement with the Colburn equation, and little influence of the number of segments. |
 | Interface equilibrium | Segment results expose gas/liquid interface compositions and K-ratios. |
 | Heat transfer | Segment results expose heat-transfer coefficients and heat-transfer rate. |
 | Simultaneous residuals | Optional residual mode exposes flux residuals, heat-balance residuals, and enthalpy-balance diagnostics. |

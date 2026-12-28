@@ -11,6 +11,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import com.google.gson.GsonBuilder;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.ejml.data.DMatrixRMaj;
 import org.ejml.dense.row.CommonOps_DDRM;
 import org.ejml.dense.row.factory.LinearSolverFactory_DDRM;
@@ -22,6 +24,8 @@ import neqsim.process.equipment.distillation.internals.PackingSpecification;
 import neqsim.process.equipment.distillation.internals.PackingSpecificationLibrary;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.component.ComponentInterface;
+import neqsim.thermo.mixingrule.EosMixingRuleType;
+import neqsim.thermo.mixingrule.MixingRuleTypeInterface;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
@@ -47,11 +51,14 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
+  /** Logger object for class. */
+  private static final Logger logger = LogManager.getLogger(RateBasedPackedColumn.class);
+
   /** Combined gas-liquid fluid models built during the current run, keyed by both component lists. */
   private transient Map<String, SystemInterface> mixedSystemTemplates;
 
   /** Minimum finite gas diffusivity used when a physical-property model is unavailable. */
-  private static final double MIN_GAS_DIFFUSIVITY = 1.0e-7;
+  private static final double MIN_GAS_DIFFUSIVITY = 1.0e-9;
 
   /** Minimum finite liquid diffusivity used when a physical-property model is unavailable. */
   private static final double MIN_LIQUID_DIFFUSIVITY = 1.0e-12;
@@ -114,8 +121,14 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
   /** Outlet convergence tolerance in mol/s. */
   private double convergenceTolerance = 1.0e-8;
 
-  /** Maximum fraction of available component moles transferred in one segment. */
-  private double maxTransferFractionPerSegment = 0.35;
+  /**
+   * Largest part of a component inventory that one segment may transfer. The segment equation can not pass equilibrium,
+   * so this is only a guard against an empty component inventory.
+   */
+  private double maxTransferFractionPerSegment = 0.99;
+
+  /** Numerical inventory guard shared by the transfer limits and the donor debit. */
+  private static final double MAX_DEBIT_FRACTION = 0.999999;
 
   /** Global correction factor for film mass-transfer coefficients. */
   private double massTransferCorrectionFactor = 1.0;
@@ -486,7 +499,8 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Set the maximum component transfer fraction per segment.
+   * Set the maximum component transfer fraction per segment. The donor retains a numerical trace (one millionth) when
+   * the requested fraction would otherwise remove the entire inventory.
    *
    * @param fraction maximum fraction from zero to one
    * @throws IllegalArgumentException if the fraction is outside zero to one
@@ -954,6 +968,7 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
     SystemInterface liquidIn = liquidInStream.getThermoSystem().clone();
     flashAndInitialize(gasIn);
     flashAndInitialize(liquidIn);
+    warnAboutTwoPhaseFeeds(gasIn, liquidIn);
 
     CounterCurrentSolution solution = solveCounterCurrentProfile(gasIn, liquidIn);
     gasOutStream.setThermoSystem(solution.gasOutlet);
@@ -1037,6 +1052,25 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
     ValidationResult result = validateSetup();
     if (!result.isValid()) {
       throw new IllegalStateException("RateBasedPackedColumn setup is invalid: " + result.toString());
+    }
+  }
+
+  /**
+   * Warn when a feed brings a phase that the column does not follow. Films, flows and driving forces are those of one
+   * gas and one liquid phase, so free gas in the liquid feed or liquid in the gas feed is only counted in the
+   * inventory.
+   *
+   * @param gasIn flashed gas inlet system
+   * @param liquidIn flashed liquid inlet system
+   */
+  private void warnAboutTwoPhaseFeeds(SystemInterface gasIn, SystemInterface liquidIn) {
+    if (gasIn.getNumberOfPhases() > 1) {
+      logger.warn("{}: the gas feed has {} phases. Remove the liquid before the column.", getName(),
+          gasIn.getNumberOfPhases());
+    }
+    if (liquidIn.getNumberOfPhases() > 1 && liquidIn.hasPhaseType(PhaseType.GAS)) {
+      logger.warn("{}: the liquid feed contains free gas, which makes the calculated transfer uncertain. "
+          + "Remove the gas before the column.", getName());
     }
   }
 
@@ -1501,7 +1535,7 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
         }
         String component = components.get(componentIndex);
         if (bounded[index] > 0.0) {
-          double available = Math.max(0.0, gasAvailable.get(component).doubleValue() * maxTransferFractionPerSegment);
+          double available = Math.max(0.0, gasAvailable.get(component).doubleValue() * effectiveTransferFraction());
           bounded[index] = Math.min(bounded[index], available);
           gasAvailable.put(component,
               Double.valueOf(Math.max(0.0, gasAvailable.get(component).doubleValue() - bounded[index])));
@@ -1514,8 +1548,7 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
         int index = columnFluxIndex(segment, componentIndex, components);
         String component = components.get(componentIndex);
         if (bounded[index] < 0.0) {
-          double available = Math.max(0.0,
-              liquidAvailable.get(component).doubleValue() * maxTransferFractionPerSegment);
+          double available = Math.max(0.0, liquidAvailable.get(component).doubleValue() * effectiveTransferFraction());
           bounded[index] = -Math.min(-bounded[index], available);
           liquidAvailable.put(component,
               Double.valueOf(Math.max(0.0, liquidAvailable.get(component).doubleValue() + bounded[index])));
@@ -1574,10 +1607,15 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
   private void addComponentDelta(SystemInterface system, String component, double deltaMoles) {
     double boundedDelta = deltaMoles;
     if (deltaMoles < 0.0) {
-      boundedDelta = -Math.min(-deltaMoles, componentMoles(system, component) * 0.999999);
+      boundedDelta = -Math.min(-deltaMoles, componentMoles(system, component) * MAX_DEBIT_FRACTION);
     }
     if (Math.abs(boundedDelta) > 0.0) {
+      boolean newComponent = !getComponentNames(system).contains(component);
       system.addComponent(component, boundedDelta);
+      if (newComponent) {
+        // The interaction matrices have no row for a component that the inlet fluid did not contain.
+        refreshComponentDatabase(system);
+      }
     }
   }
 
@@ -1885,46 +1923,89 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Calculate the unbounded Maxwell-Stefan film transfer rate for one component.
+   * Calculate the transfer rate of one component in a segment before the inventory limit is applied.
+   *
+   * <p>
+   * The two films are resistances in series. With the equilibrium ratio K = y / x at the interface, the overall
+   * resistance on gas basis is {@code 1 / (kG cG) + K / (kL cL)} and the driving force is {@code y - K x}. The gas
+   * enters the segment at the bottom and the liquid at the top, and the driving force changes on the way through. The
+   * inlet driving force is therefore multiplied by the effectiveness of a counter-current segment, see
+   * {@link #counterCurrentEffectiveness(double, double)}. A segment can then not transfer more than equilibrium allows,
+   * whatever its height.
+   * </p>
    *
    * @param component component name
-   * @param gas gas system
-   * @param liquid liquid system
+   * @param gas gas system entering the segment
+   * @param liquid liquid system entering the segment
    * @param snapshot transport snapshot for the segment
-   * @param interfaceEquilibrium interface equilibrium data
+   * @param interfaceEquilibrium interface equilibrium data; receives the interface composition of this component
    * @return unbounded transfer rate in mol/s, positive from gas to liquid
    */
   private double calculateUnboundedComponentTransfer(String component, SystemInterface gas, SystemInterface liquid,
       TransportSnapshot snapshot, InterfaceEquilibrium interfaceEquilibrium) {
+    if (snapshot.kGa <= 0.0 || snapshot.kLa <= 0.0) {
+      return 0.0;
+    }
     PhaseInterface gasPhase = getGasPhase(gas);
     PhaseInterface liquidPhase = getLiquidPhase(liquid);
     double kValue = interfaceEquilibrium.getEquilibriumRatio(component);
     double gasFraction = moleFraction(gasPhase, component);
     double liquidFraction = moleFraction(liquidPhase, component);
-    double gasInterfaceFraction = interfaceEquilibrium.getGasMoleFraction(component,
-        clamp(kValue * liquidFraction, 0.0, 0.999999));
-    double liquidInterfaceFraction = interfaceEquilibrium.getLiquidMoleFraction(component,
-        kValue > 1.0e-12 ? clamp(gasInterfaceFraction / kValue, 0.0, 0.999999) : liquidFraction);
-    double gasDrivingForce = gasFraction - gasInterfaceFraction;
-    double liquidDrivingForce = liquidInterfaceFraction - liquidFraction;
-    if (Math.abs(gasDrivingForce) < 1.0e-12 || snapshot.kGa <= 0.0 || snapshot.kLa <= 0.0) {
+    // Molar film conductances in mol/(m3 s) per unit mole fraction difference.
+    double gasConductance = molarConcentration(gasPhase)
+        * calculateFilmCoefficient(gasPhase, component, snapshot.kGa, snapshot.gasDiffusivity, true);
+    double liquidConductance = molarConcentration(liquidPhase)
+        * calculateFilmCoefficient(liquidPhase, component, snapshot.kLa, snapshot.liquidDiffusivity, false);
+    double gasFlow = gasPhase.getNumberOfMolesInPhase();
+    double liquidFlow = liquidPhase.getNumberOfMolesInPhase();
+    if (!isFinitePositive(gasConductance) || !isFinitePositive(liquidConductance) || !isFinitePositive(gasFlow)
+        || !isFinitePositive(liquidFlow)) {
       return 0.0;
     }
-    double gasFilmCoefficient = calculateFilmCoefficient(gasPhase, component, snapshot.kGa, snapshot.gasDiffusivity,
-        true);
-    double liquidFilmCoefficient = calculateFilmCoefficient(liquidPhase, component, snapshot.kLa,
-        snapshot.liquidDiffusivity, false);
-    double gasFluxDensity = gasFilmCoefficient * molarConcentration(gasPhase) * gasDrivingForce;
-    double liquidFluxDensity = liquidFilmCoefficient * molarConcentration(liquidPhase) * liquidDrivingForce;
-    double transferDensity = combineFilmFluxes(gasFluxDensity, liquidFluxDensity);
-    if (Math.abs(transferDensity) <= 0.0) {
-      double yStar = clamp(kValue * liquidFraction, 0.0, 0.999999);
-      double drivingForce = gasFraction - yStar;
-      double overallCoefficient = 1.0 / (1.0 / gasFilmCoefficient + Math.max(kValue, 1.0e-12) / liquidFilmCoefficient);
-      transferDensity = overallCoefficient * molarConcentration(gasPhase) * drivingForce;
-    }
+    // Equal fluxes in both films give the interface composition.
+    double interfaceLiquidFraction = (gasConductance * gasFraction + liquidConductance * liquidFraction)
+        / (gasConductance * kValue + liquidConductance);
+    interfaceEquilibrium.setInterfaceComposition(component, clamp(kValue * interfaceLiquidFraction, 0.0, 1.0),
+        clamp(interfaceLiquidFraction, 0.0, 1.0));
+
+    double drivingForce = gasFraction - kValue * liquidFraction;
     double segmentVolume = Math.PI * columnDiameter * columnDiameter / 4.0 * packedHeight / numberOfSegments;
-    return transferDensity * segmentVolume;
+    double overallConductance = segmentVolume / (1.0 / gasConductance + kValue / liquidConductance);
+    return gasFlow * drivingForce
+        * counterCurrentEffectiveness(overallConductance / gasFlow, kValue * gasFlow / liquidFlow);
+  }
+
+  /**
+   * Fraction of the largest possible change in gas composition that a counter-current segment reaches.
+   *
+   * <p>
+   * Integration of the component balance through a segment with constant flows G and L, constant K and N transfer units
+   * gives {@code (yIn - yOut) / (yIn - K xIn) = (1 - e) / (1 - R e)}, with {@code R = K G / L} and
+   * {@code e = exp(-N (1 - R))}. This is the Colburn equation for packed columns, and has the same form as a
+   * counter-current heat exchanger. The value goes to N for a thin segment, to 1 for a tall segment with much liquid,
+   * and to 1 / R when the liquid becomes saturated.
+   * </p>
+   *
+   * @param transferUnits number of overall gas-phase transfer units N in the segment
+   * @param strippingFactor stripping factor R = K G / L
+   * @return effectiveness from zero to one
+   */
+  static double counterCurrentEffectiveness(double transferUnits, double strippingFactor) {
+    if (!(transferUnits > 0.0) || !(strippingFactor >= 0.0)) {
+      return 0.0;
+    }
+    double exponent = transferUnits * (1.0 - strippingFactor);
+    if (Math.abs(exponent) < 1.0e-9) {
+      // Parallel operating and equilibrium lines: the general expression becomes 0 / 0.
+      return transferUnits / (1.0 + transferUnits * strippingFactor);
+    }
+    if (exponent > 0.0) {
+      double approach = -Math.expm1(-exponent);
+      return approach / (1.0 - strippingFactor + strippingFactor * approach);
+    }
+    // Same expression multiplied by exp(exponent) above and below, which can not overflow when R is above one.
+    double approach = -Math.expm1(exponent);
+    return approach / (strippingFactor - 1.0 + approach);
   }
 
   /**
@@ -2323,8 +2404,17 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
    * @param liquid liquid system to update
    */
   private void applyComponentTransfer(String component, double transfer, SystemInterface gas, SystemInterface liquid) {
-    gas.addComponent(component, -transfer);
-    liquid.addComponent(component, transfer);
+    addComponentDelta(gas, component, -transfer);
+    addComponentDelta(liquid, component, transfer);
+  }
+
+  /**
+   * Return the transfer fraction consistent with the numerical donor debit guard.
+   *
+   * @return effective maximum removable component fraction
+   */
+  private double effectiveTransferFraction() {
+    return Math.min(maxTransferFractionPerSegment, MAX_DEBIT_FRACTION);
   }
 
   /**
@@ -2338,10 +2428,10 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
    */
   private double limitTransfer(String component, double proposedTransfer, SystemInterface gas, SystemInterface liquid) {
     if (proposedTransfer > 0.0) {
-      double available = componentMoles(gas, component) * maxTransferFractionPerSegment;
+      double available = componentMoles(gas, component) * effectiveTransferFraction();
       return Math.min(proposedTransfer, Math.max(0.0, available));
     } else if (proposedTransfer < 0.0) {
-      double available = componentMoles(liquid, component) * maxTransferFractionPerSegment;
+      double available = componentMoles(liquid, component) * effectiveTransferFraction();
       return -Math.min(-proposedTransfer, Math.max(0.0, available));
     }
     return 0.0;
@@ -2365,13 +2455,18 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
     SystemInterface mixed = createMixedSystem(gas, liquid);
     mixed.setTemperature(snapshot.interfaceTemperatureK);
     mixed.setPressure(0.5 * (gas.getPressure() + liquid.getPressure()));
-    PhaseInterface gasPhase;
-    PhaseInterface liquidPhase;
+    PhaseInterface gasPhase = null;
+    PhaseInterface liquidPhase = null;
+    boolean twoPhases = false;
     try {
       flashAndInitialize(mixed);
       gasPhase = getGasPhase(mixed);
       liquidPhase = getLiquidPhase(mixed);
+      twoPhases = gasPhase != liquidPhase;
     } catch (RuntimeException ex) {
+      logger.debug("Interface flash failed, using the phases that enter the segment", ex);
+    }
+    if (!twoPhases) {
       gasPhase = getGasPhase(gas);
       liquidPhase = getLiquidPhase(liquid);
     }
@@ -2386,14 +2481,54 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
           componentMolarEnthalpy(gasPhase, component, snapshot.interfaceTemperatureK, phaseMolarEnthalpy(gasPhase)));
       liquidMolarEnthalpies.put(component, componentMolarEnthalpy(liquidPhase, component,
           snapshot.interfaceTemperatureK, phaseMolarEnthalpy(liquidPhase)));
-      if (x > 1.0e-12 && y >= 0.0) {
-        ratios.put(component, Math.max(1.0e-12, y / x));
-      } else {
-        ratios.put(component, 1.0);
-      }
+      ratios.put(component,
+          twoPhases ? equilibriumRatio(y, x) : fugacityEquilibriumRatio(gasPhase, liquidPhase, component));
     }
     return new InterfaceEquilibrium(snapshot.interfaceTemperatureK, gasFractions, liquidFractions, ratios,
         gasMolarEnthalpies, liquidMolarEnthalpies);
+  }
+
+  /**
+   * Ratio of gas to liquid mole fraction, limited to a finite positive number.
+   *
+   * @param gasFraction gas mole fraction
+   * @param liquidFraction liquid mole fraction
+   * @return equilibrium ratio
+   */
+  private double equilibriumRatio(double gasFraction, double liquidFraction) {
+    if (gasFraction <= 0.0 && liquidFraction <= 0.0) {
+      return 1.0;
+    }
+    return clamp(gasFraction / Math.max(liquidFraction, Double.MIN_NORMAL), 1.0e-12, 1.0e12);
+  }
+
+  /**
+   * Equilibrium ratio from the fugacity coefficients of the entering phases.
+   *
+   * <p>
+   * Used when gas and liquid together form one phase, or when their flash fails, so that no equilibrium compositions
+   * exist. A component that one of the fluids does not contain has no fugacity coefficient there. The ratio of the
+   * entering mole fractions is then returned, which gives no transfer of that component.
+   * </p>
+   *
+   * @param gasPhase gas phase entering the segment
+   * @param liquidPhase liquid phase entering the segment
+   * @param component component name
+   * @return equilibrium ratio
+   */
+  private double fugacityEquilibriumRatio(PhaseInterface gasPhase, PhaseInterface liquidPhase, String component) {
+    int gasIndex = componentIndex(gasPhase, component);
+    int liquidIndex = componentIndex(liquidPhase, component);
+    if (gasIndex >= 0 && liquidIndex >= 0) {
+      double ratio = liquidPhase.getComponent(liquidIndex).getFugacityCoefficient()
+          / gasPhase.getComponent(gasIndex).getFugacityCoefficient();
+      if (isFinitePositive(ratio)) {
+        return clamp(ratio, 1.0e-12, 1.0e12);
+      }
+    }
+    logger.warn("{}: no equilibrium found between gas and liquid for {}, so it is not transferred in this segment",
+        getName(), component);
+    return equilibriumRatio(moleFraction(gasPhase, component), moleFraction(liquidPhase, component));
   }
 
   /**
@@ -2493,27 +2628,6 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
           mixtureDiffusivityForComponent(phase, componentIndex, referenceDiffusivity, gasPhase), referenceDiffusivity);
     }
     return baseCoefficient;
-  }
-
-  /**
-   * Combine gas- and liquid-side volumetric flux densities with a rate-limiting harmonic mean.
-   *
-   * @param gasFluxDensity gas-side flux density in mol/(m3 s)
-   * @param liquidFluxDensity liquid-side flux density in mol/(m3 s)
-   * @return combined transfer density in mol/(m3 s)
-   */
-  private double combineFilmFluxes(double gasFluxDensity, double liquidFluxDensity) {
-    if (!Double.isFinite(gasFluxDensity) || !Double.isFinite(liquidFluxDensity)) {
-      return 0.0;
-    }
-    if (Math.abs(gasFluxDensity) < 1.0e-30 || Math.abs(liquidFluxDensity) < 1.0e-30) {
-      return 0.0;
-    }
-    if (Math.signum(gasFluxDensity) != Math.signum(liquidFluxDensity)) {
-      return 0.0;
-    }
-    double magnitude = 1.0 / (1.0 / Math.abs(gasFluxDensity) + 1.0 / Math.abs(liquidFluxDensity));
-    return Math.signum(gasFluxDensity) * magnitude;
   }
 
   /**
@@ -2893,6 +3007,11 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
   /**
    * Estimate average diffusivity for a phase.
    *
+   * <p>
+   * {@code initProperties()} gives the binary diffusion coefficients only. The effective coefficients of the components
+   * must be calculated from them before they are read.
+   * </p>
+   *
    * @param phase phase to inspect
    * @param gasPhase true for gas fallback values, false for liquid fallback values
    * @return finite diffusivity in m2/s
@@ -2901,6 +3020,11 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
     double sum = 0.0;
     int count = 0;
     PhysicalProperties properties = phase.getPhysicalProperties();
+    try {
+      properties.calcEffectiveDiffusionCoefficients();
+    } catch (RuntimeException ex) {
+      logger.debug("Effective diffusion coefficients could not be calculated", ex);
+    }
     for (int component = 0; component < phase.getNumberOfComponents(); component++) {
       try {
         double value = properties.getEffectiveDiffusionCoefficient(component);
@@ -2915,7 +3039,12 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
     if (count > 0) {
       return sum / count;
     }
-    return gasPhase ? DEFAULT_GAS_DIFFUSIVITY : DEFAULT_LIQUID_DIFFUSIVITY;
+    // Diffusivity in a gas is inversely proportional to the pressure. The default is a value at 1 bara.
+    double fallback = gasPhase ? DEFAULT_GAS_DIFFUSIVITY / Math.max(phase.getPressure(), 1.0e-3)
+        : DEFAULT_LIQUID_DIFFUSIVITY;
+    logger.warn("{}: no diffusivity available for the {}, using the default {} m2/s", getName(),
+        gasPhase ? "gas" : "liquid", fallback);
+    return fallback;
   }
 
   /**
@@ -3006,18 +3135,24 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
   /**
    * Add all positive-mole components from a source system to a target system.
    *
+   * <p>
+   * The mixing-rule matrices are rebuilt only when the target gets a component it did not have. More of a component
+   * that is already there changes no parameter, and a rebuild would take about a quarter of the run time.
+   * </p>
+   *
    * @param target target system receiving component moles
    * @param source source system providing component moles
    */
   private void addSystemComponents(SystemInterface target, SystemInterface source) {
     boolean addedComponent = false;
+    List<String> targetComponents = getComponentNames(target);
     List<String> components = getComponentNames(source);
     for (int i = 0; i < components.size(); i++) {
       String component = components.get(i);
       double moles = componentMoles(source, component);
       if (moles > 0.0) {
         target.addComponent(component, moles);
-        addedComponent = true;
+        addedComponent = addedComponent || !targetComponents.contains(component);
       }
     }
     if (addedComponent) {
@@ -3028,20 +3163,21 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
   /**
    * Refresh database and mixing-rule matrices after adding components to a cloned system.
    *
+   * <p>
+   * The mixing rule is set again from its type. The name of the active rule can not be used: for CPA it is for example
+   * {@code classic-CPA_Tx}, which is not a name that {@code setMixingRule} accepts.
+   * </p>
+   *
    * @param system thermodynamic system to refresh
    */
   private void refreshComponentDatabase(SystemInterface system) {
-    String mixingRuleName = system.getMixingRuleName();
-    try {
-      system.createDatabase(true);
-      if (mixingRuleName != null && !mixingRuleName.trim().isEmpty()) {
-        system.setMixingRule(mixingRuleName);
-      }
-    } catch (RuntimeException ex) {
-      if (mixingRuleName == null || mixingRuleName.trim().isEmpty()) {
-        system.setMixingRule("classic");
-      }
+    MixingRuleTypeInterface mixingRule = system.getMixingRule();
+    if (mixingRule == null) {
+      mixingRule = EosMixingRuleType.defaultForModel(system.getModelName());
+      logger.warn("{}: the gas has no mixing rule, using {}", getName(), mixingRule);
     }
+    system.createDatabase(true);
+    system.setMixingRule(mixingRule);
   }
 
   /**
@@ -3898,27 +4034,15 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
     }
 
     /**
-     * Get a gas-side interface mole fraction.
+     * Store the composition at the interface that gives the same flux in both films.
      *
      * @param component component name
-     * @param fallback fallback value
-     * @return gas-side interface mole fraction
+     * @param gasMoleFraction gas-side mole fraction
+     * @param liquidMoleFraction liquid-side mole fraction
      */
-    private double getGasMoleFraction(String component, double fallback) {
-      Double value = gasMoleFractions.get(component);
-      return value == null ? fallback : value.doubleValue();
-    }
-
-    /**
-     * Get a liquid-side interface mole fraction.
-     *
-     * @param component component name
-     * @param fallback fallback value
-     * @return liquid-side interface mole fraction
-     */
-    private double getLiquidMoleFraction(String component, double fallback) {
-      Double value = liquidMoleFractions.get(component);
-      return value == null ? fallback : value.doubleValue();
+    private void setInterfaceComposition(String component, double gasMoleFraction, double liquidMoleFraction) {
+      gasMoleFractions.put(component, gasMoleFraction);
+      liquidMoleFractions.put(component, liquidMoleFraction);
     }
 
     /**
