@@ -53,6 +53,10 @@ gate even on a successful run. A zero initial branch flow can prevent valve
 flow from starting; check the split, pressure difference and valve sizing.
 The diagnostic does not change hydraulic boundary conditions.
 
+An `antiSurgeSystems` block does not act in `runDynamic`. It is checked in the
+steady state only, and the reply warns for each compressor that has the block
+but no automatic `surgeMargin` loop.
+
 The anti-surge **control line** sits a fixed flow margin to the right of the surge
 line — it is the line the controller actually acts on. NeqSim exposes it as a
 first-class concept on `Compressor` (operating-point schema `1.1`):
