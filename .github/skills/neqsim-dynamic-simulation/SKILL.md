@@ -8,7 +8,9 @@ last_verified: "2026-12-20"
 
 Check `data.dynamicCapabilities`, `warnings` and `qualityGate` even on success.
 `runDynamic` calls `prepareDryGasStartup()` on solved separators before instrumentation.
-Direct Java callers opt in; explicit levels are retained. Review
+This helper retains explicit levels. At transient initialization a standard
+`Separator` with only gas fills the whole vessel with gas in Java and MCP alike.
+It warns and clears a positive level that has no liquid phase to support it. Review
 pressure excursions, level limits and bounded AUTO loop saturation before using trends.
 
 For a steady single-area JSON handoff use `runDynamic.dynamicPreparation`

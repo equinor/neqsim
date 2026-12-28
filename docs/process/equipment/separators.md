@@ -969,6 +969,23 @@ for (int i = 0; i < 100; i++) {
 }
 ```
 
+### Starting a gas-only separator
+
+The standard `Separator` uses the solved phases to initialize transient inventory.
+When gas is the only phase, the gas fills the entire vessel at the solved pressure
+and temperature. This also applies to a gas containing traces of heavier components
+that remain in the gas phase. No liquid is created from a level setting.
+
+A positive `setLiquidLevel(...)` on a dry vessel remains visible before initialization.
+At initialization the separator logs a warning, uses the full gas volume and reports
+zero liquid level. For a level transmitter that samples **before** initialization,
+call `prepareDryGasStartup()` after the steady solve to clear an unspecified default
+level. That helper preserves explicit settings and previously initialized inventories.
+The inventory calculation itself needs no preparation call.
+
+This rule does not change sizing levels, wet separator initialization or the separate
+oil and water pad model in `ThreePhaseSeparator`.
+
 ### Time step and stability
 
 The separator integrates its inventory explicitly and solves a VU flash for pressure and temperature
