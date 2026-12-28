@@ -191,6 +191,57 @@ class ProductionOptimizerGradientSearchTest {
     assertEquals(SearchTermination.CONVERGED, result.getSearchTermination());
   }
 
+  /** Replays the two-stage export compressor in the reported iteration-budget defect. */
+  @Test
+  void reportsCappedAndCompletedInterstageSearch() {
+    SystemSrkEos gas = new SystemSrkEos(298.15, 15.0);
+    String[] names = {"nitrogen", "CO2", "methane", "ethane", "propane", "n-butane"};
+    double[] fractions = {0.008, 0.018, 0.880, 0.055, 0.025, 0.014};
+    for (int i = 0; i < names.length; i++) {
+      gas.addComponent(names[i], fractions[i]);
+    }
+    gas.setMixingRule(2);
+    Stream feed = new Stream("feed", gas);
+    feed.setFlowRate(300000.0, "kg/hr");
+    Compressor first = new Compressor("K1", feed);
+    first.setOutletPressure(45.0);
+    first.setIsentropicEfficiency(0.78);
+    Cooler intercooler = new Cooler("E1", first.getOutletStream());
+    intercooler.setOutTemperature(303.15);
+    Compressor second = new Compressor("K2", intercooler.getOutletStream());
+    second.setOutletPressure(150.0);
+    second.setIsentropicEfficiency(0.78);
+    ProcessSystem process = new ProcessSystem();
+    process.add(feed);
+    process.add(first);
+    process.add(intercooler);
+    process.add(second);
+    process.run();
+    List<ManipulatedVariable> variables = Collections.singletonList(pressure(1, 20.0, 100.0));
+    OptimizationObjective objective = new OptimizationObjective("power",
+        ProductionOptimizerGradientSearchTest::totalPower, 1.0, ObjectiveType.MINIMIZE);
+    for (int budget : new int[] {3, 60}) {
+      OptimizationResult result = new ProductionOptimizer()
+          .optimize(
+              process, variables, new OptimizationConfig(20.0, 100.0).searchMode(SearchMode.GOLDEN_SECTION_SCORE)
+                  .tolerance(0.05).maxIterations(budget),
+              Collections.singletonList(objective), Collections.emptyList());
+      assertTrue(result.isFeasible());
+      assertEquals(result.getDecisionVariables().get("p1"), first.getOutletPressure(), 1e-8);
+      if (budget == 3) {
+        assertEquals(SearchTermination.ITERATION_LIMIT, result.getSearchTermination());
+        assertEquals(3, result.getIterations());
+        assertTrue(result.getFinalSearchWidths().get("p1") > 5.0);
+        assertEquals(50.557, result.getOptimalRate(), 0.01);
+      } else {
+        assertEquals(SearchTermination.CONVERGED, result.getSearchTermination());
+        assertTrue(result.getFinalSearchWidths().get("p1") <= 0.05);
+        assertEquals(53.15, result.getOptimalRate(), 0.05);
+        assertEquals(35329.07, totalPower(process), 1.0);
+      }
+    }
+  }
+
   /** Two intermediate pressures agree with the simplex method, which uses no slopes. */
   @Test
   void findsTwoIntermediatePressures() {
@@ -203,7 +254,9 @@ class ProductionOptimizerGradientSearchTest {
       double expected = reference.getDecisionVariables().get(name);
       assertEquals(expected, result.getDecisionVariables().get(name), 0.005 * expected, name);
     }
-    assertEquals(SearchTermination.NOT_REPORTED, reference.getSearchTermination());
+    assertEquals(SearchTermination.ITERATION_LIMIT, reference.getSearchTermination());
+    assertTrue(reference.getFinalSearchWidths().containsKey("p1"));
+    assertTrue(reference.getFinalSearchWidths().containsKey("p2"));
   }
 
   /** An objective that the variable cannot change gives the start value, and the result tells so. */
