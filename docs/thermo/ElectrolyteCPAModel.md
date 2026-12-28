@@ -1254,10 +1254,19 @@ The recommended way to read the aqueous pH is `getpH()` on the aqueous phase (or
 
 | Method | Definition | Notes |
 |--------|-----------|-------|
-| `getpH()` / `getpH("activity")` | `-log10(a_H3O+)` | legacy eCPA uses mole-fraction activity. The molality carbonate option uses its reaction activity basis |
+| `getpH()` / `getpH("activity")` | `-log10(a_H3O+)` | electrolyte CPA with the default reaction data uses mole-fraction activity, which is 1.74 above the molal pH. The molality carbonate option, `SystemElectrolyteCPAMM` and `SystemPitzer` return the molal pH |
 | `getpH("molality")` | `-log10(γ_m · m_H3O+)` | IUPAC standard (mol H₃O⁺ / kg water) |
-| `getpH("molarity")` | `-log10([H3O+])` | mol/L, ignores activity coefficient |
+| `getpH("molarity")` | `-log10(γ_c · c_H3O+)` | mol/L solution, with `γ_c` approximated by `γ_m` |
 | `getpH("acidgas")` | carbonic/hydrosulfuric acid dissociation estimate | screening in-situ pH from dissolved CO₂/H₂S |
+
+`getActivityCoefficient(i, "molality")` returns `γ_m = γ_x · x_water` for ions and dissolved gases. It approaches 1 at
+infinite dilution and agrees with `getMolalMeanIonicActivity`. In `SystemPitzer` the coefficients are molal already, so
+only `"molefraction"` converts them. NeqSim 3.32.0 and earlier divided the molal coefficient by a further 55.51, which
+made `getpH("molality")` 1.74 too high, and `SystemPitzer.getpH()` was too high by about the same amount.
+
+The molal pH is only as good as the reaction data. With the default data, CO₂-saturated water at 25 °C and 1 bara gives
+3.09 instead of about 3.9 (see [the reaction audit](reaction_model_audit.md)); use `setUseMolalCarbonateChemistry(true)`
+for carbonate brines.
 
 **Acid-gas fallback (no `chemicalReactionInit()` required).** The rigorous
 `activity`/`molality`/`molarity` scales need explicit `H3O+` species, which only

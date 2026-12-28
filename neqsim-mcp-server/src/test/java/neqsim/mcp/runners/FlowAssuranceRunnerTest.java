@@ -323,6 +323,169 @@ class FlowAssuranceRunnerTest {
         .getAsJsonObject().get("status").getAsString());
   }
 
+  /** Report a named field for each omitted or null input and the correct dose bound. */
+  @Test
+  void hydrateDoseValidatesRequiredInputs() {
+    for (String field : new String[] {"inhibitor", "waterBasis", "pressure_bara", "temperature_C", "requiredMargin_C",
+        "waterKgPerHour", "maxKgPerKgWater"}) {
+      JsonObject input = hydrateDoseReportInput();
+      input.remove(field);
+      assertDoseError(input, field + " is required");
+      input.add(field, com.google.gson.JsonNull.INSTANCE);
+      assertDoseError(input, field + " is required");
+    }
+    JsonObject input = hydrateDoseReportInput();
+    input.addProperty("maxKgPerKgWater", 3);
+    assertDoseError(input, "at most 2 kg");
+    input = hydrateDoseReportInput();
+    input.addProperty("requiredMargin_C", -3);
+    assertDoseError(input, "requiredMargin_C");
+    input = hydrateDoseReportInput();
+    input.addProperty("waterKgPerHour", "1800");
+    assertDoseError(input, "waterKgPerHour must be a finite number");
+    input = hydrateDoseReportInput();
+    input.add("pressure_bara", JsonParser.parseString("1e999"));
+    assertDoseError(input, "pressure_bara must be a finite number");
+  }
+
+  /** Preserve the reported fresh-reference physics and calculate only additional injection for an inhibited feed. */
+  @Test
+  void hydrateDoseWithInitialInhibitor() {
+    JsonObject input = hydrateDoseReportInput();
+    JsonObject fresh = doseData(input);
+    assertEquals(51.95, fresh.get("aqueousWtPct").getAsDouble(), 0.2);
+    assertEquals(21.885, fresh.get("uninhibited_C").getAsDouble(), 0.05);
+    input.getAsJsonObject("components").addProperty("MEG", 0.0025);
+    JsonObject lean = doseData(input);
+    assertEquals(fresh.get("kgPerKgWater").getAsDouble(), fresh.get("totalKgPerKgWater").getAsDouble(), 1e-8);
+    double initial = lean.get("initialKgPerKgWater").getAsDouble();
+    double added = lean.get("kgPerKgWater").getAsDouble();
+    assertEquals(0.0025 * 62.07 / (0.025 * 18.015), initial, 0.0002);
+    assertTrue(added > 0 && added < fresh.get("kgPerKgWater").getAsDouble(), lean.toString());
+    assertEquals(51.95, lean.get("aqueousWtPct").getAsDouble(), 0.2);
+    assertEquals(fresh.get("totalKgPerKgWater").getAsDouble(), lean.get("totalKgPerKgWater").getAsDouble(), 0.001);
+    assertEquals(initial + added, lean.get("totalKgPerKgWater").getAsDouble(), 1e-8);
+    assertEquals(added * 1800, lean.get("injectionKgPerHour").getAsDouble(), 1e-6);
+    assertEquals((initial + added) * 1800, lean.get("totalInhibitorKgPerHour").getAsDouble(), 1e-6);
+    assertEquals(lean.get("totalInhibitorKgPerHour").getAsDouble(),
+        lean.get("aqueousInhibitorKgPerHour").getAsDouble() + lean.get("nonAqueousKgPerHour").getAsDouble(), 1e-6);
+    assertTrue(lean.get("margin_C").getAsDouble() >= 3 && !lean.has("uninhibited_C"), lean.toString());
+    assertTrue(lean.get("initialHydrateTemperature_C").getAsDouble() < fresh.get("uninhibited_C").getAsDouble());
+    input.addProperty("temperature_C", 40);
+    JsonObject sufficient = doseData(input);
+    assertEquals(0, sufficient.get("injectionKgPerHour").getAsDouble(), 0);
+    assertEquals(initial, sufficient.get("totalKgPerKgWater").getAsDouble(), 1e-8);
+    assertTrue(sufficient.get("aqueousWtPct").getAsDouble() > 0);
+    input.addProperty("maxKgPerKgWater", 0.1);
+    assertDoseError(input, "Initial inhibitor exceeds");
+    input.addProperty("maxKgPerKgWater", 2);
+    input.getAsJsonObject("components").addProperty("methanol", 0.001);
+    assertDoseError(input, "only one inhibitor");
+  }
+
+  /** Methanol and ethanol behavior is preserved rather than treating all alcohols as equivalent. */
+  @Test
+  void hydrateDoseOtherAlcoholReferences() {
+    JsonObject input = hydrateDoseReportInput();
+    input.addProperty("inhibitor", "methanol");
+    assertEquals(39.06, doseData(input).get("aqueousWtPct").getAsDouble(), 0.2);
+    input.addProperty("inhibitor", "ethanol");
+    assertDoseError(input, "not bracketed");
+  }
+
+  /** The seven fields are required only in the hydrate dose analysis, including the bound documentation. */
+  @Test
+  void hydrateDoseSchema() {
+    JsonObject schema = JsonParser.parseString(SchemaCatalog.flowAssuranceInputSchema()).getAsJsonObject();
+    JsonObject dose = null;
+    for (com.google.gson.JsonElement condition : schema.getAsJsonArray("allOf")) {
+      if (condition.getAsJsonObject().get("if").toString().contains("hydrateDose"))
+        dose = condition.getAsJsonObject().getAsJsonObject("then");
+    }
+    assertNotNull(dose);
+    JsonArray required = dose.getAsJsonArray("required");
+    assertEquals(7, required.size());
+    for (String field : new String[] {"inhibitor", "waterBasis", "pressure_bara", "temperature_C", "requiredMargin_C",
+        "waterKgPerHour", "maxKgPerKgWater"})
+      assertTrue(required.contains(new com.google.gson.JsonPrimitive(field)));
+    assertEquals(2, dose.getAsJsonObject("properties").getAsJsonObject("maxKgPerKgWater").get("maximum").getAsInt());
+    assertEquals(2, schema.getAsJsonArray("required").size());
+  }
+
+  private static JsonObject hydrateDoseReportInput() {
+    return JsonParser.parseString("{analysis:'hydrateDose',components:{methane:0.845,ethane:0.060,"
+        + "propane:0.028,'n-butane':0.012,nitrogen:0.008,CO2:0.022,water:0.025},model:'CPA',"
+        + "pressure_bara:150,temperature_C:2,requiredMargin_C:3,waterBasis:'freeWater',"
+        + "waterKgPerHour:1800,maxKgPerKgWater:2,inhibitor:'MEG'}").getAsJsonObject();
+  }
+
+  private static JsonObject doseData(JsonObject input) {
+    JsonObject response = JsonParser.parseString(FlowAssuranceRunner.run(input.toString())).getAsJsonObject();
+    assertEquals("success", response.get("status").getAsString(), response.toString());
+    return response.getAsJsonObject("data");
+  }
+
+  private static void assertDoseError(JsonObject input, String message) {
+    JsonObject response = JsonParser.parseString(FlowAssuranceRunner.run(input.toString())).getAsJsonObject();
+    assertEquals("error", response.get("status").getAsString(), response.toString());
+    assertTrue(
+        response.getAsJsonArray("errors").get(0).getAsJsonObject().get("message").getAsString().contains(message),
+        response.toString());
+  }
+
+  /** Colab 945: retain computed fractions when the requested window misses the wax onset. */
+  @Test
+  void waxOnsetOutsideRequestedRange() {
+    JsonObject input = JsonParser.parseString("{analysis:'waxAppearance',model:'PR',temperature_C:40,pressure_bara:100,"
+        + "components:{nitrogen:0.004,CO2:0.012,methane:0.430,ethane:0.085,propane:0.055,'i-butane':0.011,"
+        + "'n-butane':0.026,'i-pentane':0.012,'n-pentane':0.015,'n-hexane':0.022,'n-heptane':0.028,"
+        + "'n-octane':0.030,'n-decane':0.045,nC12:0.050,nC16:0.055,nC20:0.060,nC24:0.060}}").getAsJsonObject();
+    JsonObject cold = waxWindow(input, 0, 20);
+    assertEquals("partial", cold.get("status").getAsString(), cold.toString());
+    assertEquals("warning", cold.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    JsonObject coldData = cold.getAsJsonObject("data");
+    assertEquals("WAX_AT_WARM_BOUNDARY", coldData.get("waxOnsetStatus").getAsString());
+    assertTrue(coldData.get("waxAppearanceTemperature_C").isJsonNull());
+    assertEquals(5, coldData.get("successfulFlashCount").getAsInt());
+    assertEquals(0.0815751, coldData.getAsJsonObject("warmBoundary").get("waxWeightFraction").getAsDouble(), 1e-4);
+    assertEquals(0.410459, coldData.getAsJsonObject("coldBoundary").get("waxWeightFraction").getAsDouble(), 1e-4);
+
+    JsonObject warm = waxWindow(input, 30, 100);
+    assertEquals("partial", warm.get("status").getAsString(), warm.toString());
+    JsonObject warmData = warm.getAsJsonObject("data");
+    assertEquals("NO_WAX_IN_RANGE", warmData.get("waxOnsetStatus").getAsString());
+    assertEquals(0.0, warmData.getAsJsonObject("coldBoundary").get("waxWeightFraction").getAsDouble());
+
+    JsonObject bracketed = waxWindow(input, 0, 100);
+    assertEquals("success", bracketed.get("status").getAsString(), bracketed.toString());
+    JsonObject bracketedData = bracketed.getAsJsonObject("data");
+    assertEquals("ONSET_FOUND", bracketedData.get("waxOnsetStatus").getAsString());
+    assertEquals(22.5586, bracketedData.get("waxAppearanceTemperature_C").getAsDouble(), 0.03);
+
+    input.add("components", JsonParser.parseString("{methane:0.90,ethane:0.07,propane:0.03}"));
+    JsonObject dryGas = waxWindow(input, 0, 100);
+    assertEquals("error", dryGas.get("status").getAsString());
+    assertEquals("NO_WAX_FORMERS", dryGas.getAsJsonObject("partialData").get("waxOnsetStatus").getAsString());
+  }
+
+  /**
+   * Runs a 5 C grid using the supplied feed.
+   *
+   * @param feed wax request with fluid conditions
+   * @param low cold endpoint in degrees Celsius
+   * @param high warm endpoint in degrees Celsius
+   * @return runner response
+   */
+  private static JsonObject waxWindow(JsonObject feed, double low, double high) {
+    JsonObject input = feed.deepCopy();
+    JsonObject range = new JsonObject();
+    range.addProperty("startC", low);
+    range.addProperty("endC", high);
+    range.addProperty("stepC", 5.0);
+    input.add("temperatureRange", range);
+    return JsonParser.parseString(FlowAssuranceRunner.run(input.toString())).getAsJsonObject();
+  }
+
   /** Check an independent stock-oil station and calibration using synthetic observations. */
   @Test
   void stockWax() {

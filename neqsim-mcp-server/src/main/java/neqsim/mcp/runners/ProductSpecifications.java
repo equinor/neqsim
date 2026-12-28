@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.util.Arrays;
 import java.util.List;
+import neqsim.mcp.model.ApiEnvelope;
 
 /**
  * Published product limits that a product check can use by name, and the table with the result of a product check.
@@ -132,6 +133,12 @@ final class ProductSpecifications {
   /**
    * Writes the answer of a product check: is the product on specification, and one row for each limit.
    *
+   * <p>
+   * A limit whose property could not be calculated does not hide the others. The product is off specification if one
+   * limit is broken, whatever the missing ones are. It is on specification only if every limit was calculated and met.
+   * Otherwise {@code onSpec} is left out.
+   * </p>
+   *
    * @param study validated study without variables
    * @param result result of the study, with one evaluated point
    */
@@ -142,42 +149,109 @@ final class ProductSpecifications {
       return;
     }
     JsonArray table = new JsonArray();
-    boolean onSpec = true;
+    JsonArray notCalculated = new JsonArray();
+    JsonArray basisWarnings = new JsonArray();
+    boolean broken = false;
+    boolean unknown = false;
     for (JsonElement element : point.getAsJsonArray("readings")) {
       JsonObject reading = element.getAsJsonObject();
-      JsonObject row = new JsonObject();
-      row.add("name", reading.has("name") ? reading.get("name") : reading.get("method"));
-      for (String field : new String[] {"path", "outletIndex", "method", "pressureBara", "value", "unit", "min",
-          "max"}) {
-        if (reading.has(field)) {
-          row.add(field, reading.get(field));
-        }
-      }
-      double margin = FlowsheetStudy.smallestSlack(reading);
-      if (Double.isInfinite(margin)) {
-        row.addProperty("result", "read only");
-      } else {
-        row.addProperty("margin", margin);
-        row.addProperty("result", margin < 0.0 ? "fail" : "pass");
-        onSpec = onSpec && margin >= 0.0;
-      }
-      if (reading.has("description")) {
-        row.add("source", reading.get("description"));
-      }
+      JsonObject row = tableRow(reading);
       table.add(row);
+      broken = broken || "fail".equals(row.get("result").getAsString());
+      if (reading.has("sampleBasisWarning")) {
+        basisWarnings.add(reading.get("sampleBasisWarning"));
+        unknown = unknown
+            || "screening only".equals(row.get("result").getAsString()) && (reading.has("min") || reading.has("max"));
+      }
+      if (reading.has("notCalculated")) {
+        notCalculated.add(reading.get("notCalculated"));
+        unknown = unknown || reading.has("min") || reading.has("max");
+      }
+    }
+    if (table.size() > 0 && notCalculated.size() == table.size() && !broken) {
+      result.addProperty("error", "The product could not be checked");
+      result.add("reason", notCalculated.get(0));
+      result.remove("constraintSummary");
+      if (basisWarnings.size() > 0) {
+        result.add("specificationTable", table);
+        result.add("warnings", basisWarnings);
+      }
+      return;
     }
     result.addProperty("status", "success");
     for (String field : new String[] {"error", "reason", "constraintSummary"}) {
       result.remove(field);
     }
     if (FlowsheetStudyRequest.hasLimit(study)) {
-      result.addProperty("onSpec", onSpec);
+      addConclusion(result, broken, unknown);
+    }
+    if (basisWarnings.size() > 0) {
+      notCalculated.addAll(basisWarnings);
+    }
+    if (notCalculated.size() > 0) {
+      result.add("warnings", notCalculated);
+    }
+    if (basisWarnings.size() > 0 && !broken && !unknown) {
+      result.add("qualityGate", ApiEnvelope.qualityGate("warning", "Confirm vapour pressure sample basis", true));
     }
     result.add("specificationTable", table);
     if (study.has("specification")
         && "easeeGasH".equals(study.getAsJsonObject("specification").get("set").getAsString())) {
       result.addProperty("notChecked",
           "Relative density, sulphur components and oxygen are in the published set, " + "but not checked here");
+    }
+  }
+
+  /**
+   * Writes one limit with its value and result.
+   *
+   * @param reading reading of the study, with a value or with the reason why there is none
+   * @return row with the result pass, fail, read only or not calculated
+   */
+  private static JsonObject tableRow(JsonObject reading) {
+    JsonObject row = new JsonObject();
+    row.add("name", reading.has("name") ? reading.get("name") : reading.get("method"));
+    for (String field : new String[] {"path", "outletIndex", "method", "pressureBara", "value", "lowestPossibleValue",
+        "lowestPossibleValueBasis", "unit", "min", "max", "sourcePhaseCount", "sourceHasGas", "sampleBasis",
+        "sampleBasisWarning"}) {
+      if (reading.has(field)) {
+        row.add(field, reading.get(field));
+      }
+    }
+    double margin = FlowsheetStudy.smallestSlack(reading);
+    if (Double.isInfinite(margin)) {
+      row.addProperty("result", reading.has("notCalculated") ? "not calculated"
+          : reading.has("sourceHasGas") && reading.get("sourceHasGas").getAsBoolean() ? "screening only" : "read only");
+    } else {
+      row.addProperty("margin", margin);
+      row.addProperty("result", margin < 0.0 ? "fail" : "pass");
+    }
+    if (reading.has("notCalculated")) {
+      row.add("note", reading.get("notCalculated"));
+    }
+    if (reading.has("description")) {
+      row.add("source", reading.get("description"));
+    }
+    return row;
+  }
+
+  /**
+   * Writes the conclusion, and a quality gate that does not say passed for a product that is not on specification.
+   *
+   * @param result result of the study
+   * @param broken true if at least one limit is broken
+   * @param unknown true if at least one limit has no value
+   */
+  private static void addConclusion(JsonObject result, boolean broken, boolean unknown) {
+    if (broken || !unknown) {
+      result.addProperty("onSpec", !broken);
+    }
+    result.addProperty("specificationResult",
+        broken ? "off specification" : unknown ? "not fully checked" : "on specification");
+    if (broken) {
+      result.add("qualityGate", ApiEnvelope.qualityGate("warning", "The product is off specification", true));
+    } else if (unknown) {
+      result.add("qualityGate", ApiEnvelope.qualityGate("warning", "Some limits could not be checked", true));
     }
   }
 }

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.heatexchanger.Cooler;
+import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.processmodel.ProcessSystem;
@@ -129,5 +130,56 @@ public class ProcessValidatorTest {
     List<ProcessValidator.ValidationIssue> errors = validator.getErrors();
     assertNotNull(errors);
     assertEquals(0, errors.size(), "Empty process should have no errors");
+  }
+
+  /**
+   * Builds a process with an open mass balance: the heater outlet is changed after the run.
+   *
+   * @param feedRate rate of the first feed in kg/hr
+   * @param otherRate rate of the second feed in kg/hr
+   * @return solved process
+   */
+  private static ProcessSystem twoFeeds(double feedRate, double otherRate) {
+    ProcessSystem process = new ProcessSystem();
+    Mixer mixer = new Mixer("mixer");
+    for (String name : new String[] {"wet gas", "other gas"}) {
+      SystemInterface gas = new SystemSrkEos(303.15, 60.0);
+      gas.addComponent("methane", 1.0);
+      gas.setMixingRule("classic");
+      Stream feed = new Stream(name, gas);
+      feed.setFlowRate("wet gas".equals(name) ? feedRate : otherRate, "kg/hr");
+      process.add(feed);
+      mixer.addStream(feed);
+    }
+    process.add(mixer);
+    process.run();
+    return process;
+  }
+
+  /** The feed without flow is named, because it is the likely cause of the open balance (NeqSim-Colab issue 953). */
+  @Test
+  void emptyFeedIsNamedWithAnOpenMassBalance() {
+    ProcessSystem process = twoFeeds(0.0, 5000.0);
+    ProcessValidator validator = new ProcessValidator(process);
+    validator.validate();
+    assertTrue(validator.getIssues().stream().noneMatch(issue -> ProcessValidator.EMPTY_FEED.equals(issue.code)),
+        "a closed feed is allowed when the balance closes");
+
+    ((Mixer) process.getUnit("mixer")).getOutletStream().setFlowRate(4000.0, "kg/hr");
+    validator.validate();
+    List<ProcessValidator.ValidationIssue> issues = validator.getIssues();
+    ProcessValidator.ValidationIssue last = issues.get(issues.size() - 1);
+    assertEquals(ProcessValidator.EMPTY_FEED, last.code);
+    assertEquals("wet gas", last.location);
+    assertEquals(ProcessValidator.Severity.WARNING, last.severity);
+  }
+
+  /** All feeds have flow, or the whole process is shut in. */
+  @Test
+  void emptyFeedNeedsFlowElsewhere() {
+    assertEquals(1, ProcessValidator.emptyFeedIssues(twoFeeds(0.0, 5000.0)).size());
+    assertTrue(ProcessValidator.emptyFeedIssues(twoFeeds(3000.0, 5000.0)).isEmpty());
+    assertTrue(ProcessValidator.emptyFeedIssues(twoFeeds(0.0, 0.0)).isEmpty());
+    assertTrue(ProcessValidator.emptyFeedIssues(new ProcessSystem()).isEmpty());
   }
 }

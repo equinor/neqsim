@@ -496,18 +496,20 @@ public class ThrottlingValve extends TwoPortEquipment
   }
 
   /**
-   * Run an isenthalpic (PH) flash and recover gracefully when the default first-order solver raises an IsNaN-derived
-   * RuntimeException. The default {@code PHflash} (type 0) damped Newton iteration on 1/T is fragile for low-flow,
-   * single-phase gas at high reduced pressure: an intermediate temperature can drive the cubic EOS into a region with
-   * no positive compressibility-factor root, producing {@code PhasePrEos:molarVolumeAnalytical} NaN. The second-order
-   * solver (type 1, {@code SysNewtonRhapsonPHflash}) re-initialises from a fresh TP flash and converges robustly on the
-   * same well-posed problem, so it is used as the primary recovery. A multi-phase-check-disabled retry is kept as a
-   * final fallback.
+   * Run the isenthalpic flash with solid equilibrium for a pure component when requested.
+   *
+   * <p>
+   * For a fluid-only flash, a NaN in the first-order solver triggers a retry with the second-order solver. The last
+   * fallback retries with multiphase checking disabled.
    *
    * @param thermoOps thermodynamic operations bound to the valve thermo system
    * @param enthalpy target total enthalpy in J
    */
   private void runPHflashWithNaNRetry(ThermodynamicOperations thermoOps, double enthalpy) {
+    if (thermoSystem.getNumberOfComponents() == 1 && thermoSystem.doSolidPhaseCheck()) {
+      thermoOps.PHsolidFlash(enthalpy);
+      return;
+    }
     double preFlashTemperature = thermoSystem.getTemperature();
     try {
       thermoOps.PHflash(enthalpy, 0);

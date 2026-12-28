@@ -875,6 +875,23 @@ C10+ mass of 320 g/mol. Omit fit to leave it fixed. Set massSource to
 measured only for a reported mass. Initial methane to plus-group kij
 defaults to zero.
 
+The input is used as written or refused. An unknown field, such as a misspelled
+`groups` or another split model, is refused with the allowed fields. `groups` is a
+whole number from 1 to 40, and the plus fraction gets that many groups. Use 8 to 12:
+for an invented near-critical oil 8, 12 and 40 groups give the same bubble point
+within 1 %, and one group is 6 % low, which gives a warning.
+
+The density of each cut is compared with its molar mass through the Watson
+characterization factor, estimated as `4.5579 M^0.15178 / SG^0.84573` (Whitson, 1983):
+
+| Watson factor | Density of a cut of 255 g/mol | Result |
+| --- | --- | --- |
+| 11 to 13 | 0.78 to 0.95 g/cm³ | Ordinary petroleum cut |
+| 8.5 to 11 and 13 to 14.5 | 0.69 to 0.78 and 0.95 to 1.29 g/cm³ | Result with a warning and quality gate `warning` |
+| Below 8.5 or above 14.5 | Below 0.69 or above 1.29 g/cm³ | Refused |
+
+The check finds typing errors. It does not confirm a density inside the range.
+
 For a gas or condensate without a resolved bubble point, omit `fit`, `lab`
 and `flashLabMolPct`. The component split and E300 deck remain available
 with a warning, and `pbBara`, `gor`, `bo` and `pbDensityKgM3` are null.

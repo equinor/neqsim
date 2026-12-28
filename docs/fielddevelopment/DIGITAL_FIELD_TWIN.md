@@ -115,13 +115,15 @@ System.out.println("Liquid Holdup: " + result.getLiquidHoldup());
 
 ### Portfolio Optimization
 
-The `PortfolioOptimizer` solves the capital-constrained project selection problem:
+The `PortfolioOptimizer` uses greedy strategies to screen the capital-constrained project selection problem (not an exact binary optimizer):
 
 $$\max \sum_{i=1}^{n} x_i \cdot NPV_i$$
 
 Subject to:
 $$\sum_{i=1}^{n} x_i \cdot CAPEX_{i,t} \leq Budget_t \quad \forall t$$
 $$x_i \in \{0, 1\}$$
+
+The selection also enforces total and project-type maximum CAPEX, includes mandatory projects and their prerequisites before optional spending, and rejects any result that misses a requested type minimum. A rejected greedy result does not establish that the mathematical problem has no feasible solution.
 
 #### Optimization Strategies
 

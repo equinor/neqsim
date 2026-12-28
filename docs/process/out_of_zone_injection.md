@@ -253,7 +253,7 @@ reservoir.addCompartment("Target Sand", targetFluid, 1.0e7, 250.0);
 reservoir.addCompartment("Thief Zone", thiefFluid, 5.0e6, 230.0);
 reservoir.addCompartment("Aquifer", aquiferFluid, 1.0e9, 260.0);
 
-// Set compressibility and inter-zone transmissibility
+// Fix the total compressibility (optional, 1/bar) and set the inter-zone transmissibility (rm3/day/bar)
 reservoir.setCompressibility("Target Sand", 1e-4);
 reservoir.setCompressibility("Thief Zone", 2e-4);
 reservoir.setTransmissibility("Target Sand", "Thief Zone", 0.5);
@@ -268,7 +268,7 @@ for (int day = 0; day < 365; day++) {
     reservoir.runTimeStep(86400.0); // 1 day in seconds
     double pTarget = reservoir.getCompartmentPressure("Target Sand", "bara");
     double crossflow = reservoir.getInterZoneFlowRate(
-        "Target Sand", "Thief Zone", "Sm3/day");
+        "Target Sand", "Thief Zone", "rm3/day");
 }
 ```
 
@@ -277,12 +277,45 @@ All terms in the balance are reservoir volumes. The rates above (`addInjectionRa
 **reservoir-volume-equivalent rates**: they enter the balance unchanged, with no
 formation-volume-factor conversion.
 
+### Total compressibility
+
+Without `setCompressibility`, the total compressibility $c_{t,i}$ is taken from the compartment fluid at the
+current pressure and temperature, plus a rock compressibility (`setRockCompressibility`, default 4e-5 1/bar).
+It is updated as the pressure changes. A gas compartment then follows the $p/z$ balance.
+
+| Compartment | Typical total compressibility | Advice |
+|-------------|-------------------------------|--------|
+| Gas | about $1/p$ (0.0033 1/bar at 250 bara) | Take it from the fluid. A fixed value is wrong after some depletion |
+| Oil above the bubble point | 1e-4 to 4e-4 1/bar | Take it from the fluid, or fix a measured value |
+| Aquifer | about 9e-5 1/bar | Use a CPA fluid, or fix the value. SRK gives water about half the right compressibility |
+
+A value given with `setCompressibility` is held constant (`Double.NaN` goes back to the fluid).
+`getTotalCompressibility` returns the value in use. A compartment without fluid uses 1e-4 1/bar.
+
+```java
+MultiCompartmentReservoir reservoir = new MultiCompartmentReservoir("Gas field");
+reservoir.addCompartment("Main", gas, 1.0e7, 250.0); // compressibility follows the gas
+reservoir.addCompartment("Aquifer", null, 1.0e8, 250.0);
+reservoir.setCompressibility("Aquifer", 9.0e-5); // water 5e-5 plus rock 4e-5, held constant
+reservoir.setTransmissibility("Main", "Aquifer", 20.0);
+reservoir.addProductionRate("P-1", "Main", 2.0e6, "gas"); // Sm3/day
+reservoir.runTimeStep(365.0 * 86400.0);
+double pressure = reservoir.getCompartmentPressure("Main", "bara");
+double compressibility = reservoir.getTotalCompressibility("Main"); // 1/bar, about 1/p
+```
+
+`runTimeStep` divides the timestep so that no pressure changes by more than 1 % in an internal step.
+When production would take a compartment below 1 bara, it throws an `IllegalStateException` and leaves
+the reservoir as it was before the call. Fluid that leaks between two compartments expands to the lower
+pressure when both take their compressibility from the fluid, so a leak does not lose gas. Compositions
+are not mixed. The example is covered by `MultiCompartmentReservoirCompressibilityTest#documentationExample`.
+
 ### Phase-aware surface rates (Bo, Bg, Bw)
 
 Surface rates in Sm3/day must be converted to reservoir volume. Passing raw stock-tank oil
 understates voidage by $B_o$ (about 1.8 for a volatile oil), and passing raw standard gas
 overstates injection by $1/B_g$ (about 400 at 880 bara). The phase-aware overloads convert
-at the compartment pressure and temperature at the start of each timestep:
+at the compartment pressure and temperature in each internal step:
 
 $$
 q_{res} = B_o\,q_{o,sc} + B_g\,q_{g,sc} + B_w\,q_{w,sc}
@@ -319,7 +352,7 @@ double bo = reservoir.getFormationVolumeFactor("North", "oil");
 ```
 
 `getVoidageRate`, `getInjectionReservoirRate` and `getVoidageReplacementRatio` report the
-last timestep and include legacy rates. `clearRates(compartment)` removes all rates before
+mean over the last timestep and include legacy rates. `clearRates(compartment)` removes all rates before
 setting a new schedule step. The example is covered by
 `MultiCompartmentReservoirFvfTest#testDocExample`.
 

@@ -152,6 +152,10 @@ public final class ReliefRunner {
     double backPressureBara = input.has("backPressure_bara") ? input.get("backPressure_bara").getAsDouble() : 1.0;
     double tempK = req(input, "temperature_K");
     double mwKgPerMol = req(input, "molecularWeight_kg_mol");
+    if (mwKgPerMol > 1.0) {
+      throw new IllegalArgumentException(
+          "molecularWeight_kg_mol exceeds the gas screening limit of 1 kg/mol; check for input in g/mol");
+    }
     double z = input.has("compressibility") ? input.get("compressibility").getAsDouble() : 1.0;
     double gamma = input.has("specificHeatRatio") ? input.get("specificHeatRatio").getAsDouble() : 1.3;
     requireFraction("overpressureFraction", overpressureFraction, false);
@@ -195,6 +199,19 @@ public final class ReliefRunner {
     publishWarning(out,
         backPressureWarnings.isEmpty() ? validation : ReliefValveSizing.validateSizing(res, false, false));
     addBackPressureWarnings(out, backPressureWarnings);
+    warnAboutRelievingTemperature(out, tempK);
+    if (mwKgPerMol >= 0.5) {
+      publishWarning(out,
+          "molecularWeight_kg_mol is unusually high for gas sizing; verify kg/mol and fluid properties.");
+    }
+    // API 520 Part I, 5.6.1 uses approximately 0.8 and 1.1 as indicators of non-ideal behaviour.
+    if (z < 0.8 || z > 1.1) {
+      publishWarning(out,
+          "compressibility suggests significant non-ideal behaviour; verify gas nozzle model suitability.");
+    }
+    if (gamma > 1.67) {
+      publishWarning(out, "specificHeatRatio is above the ideal gas range; verify the relieving property basis.");
+    }
     applyBoundary(out);
     return GSON.toJson(out);
   }
@@ -359,6 +376,7 @@ public final class ReliefRunner {
     addOrificeSelection(sizing, selection, massFlow);
     out.add("sizing", sizing);
     publishWarning(out, ReliefValveSizing.undersizedMessage(areaIn2, selection));
+    warnAboutRelievingTemperature(out, tempK);
     applyBoundary(out);
     return GSON.toJson(out);
   }
@@ -384,6 +402,18 @@ public final class ReliefRunner {
     sizing.addProperty("requiredMassFlow_kg_s", round(requiredMassFlow, 4));
     sizing.addProperty("massFlowCapacity_kg_s", round(capacityPerValve, 4));
     sizing.addProperty("totalMassFlowCapacity_kg_s", round(selection.getNumberOfValves() * capacityPerValve, 4));
+  }
+
+  /**
+   * Flags temperatures that warrant checking the absolute-temperature input or the property model.
+   *
+   * @param out reply to extend
+   * @param temperatureK relieving temperature in kelvin
+   */
+  private static void warnAboutRelievingTemperature(JsonObject out, double temperatureK) {
+    if (temperatureK < 100.0 || temperatureK >= 1500.0) {
+      publishWarning(out, "temperature_K is outside the usual screening range; verify kelvin and fluid properties.");
+    }
   }
 
   /**

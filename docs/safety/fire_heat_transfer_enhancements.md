@@ -22,7 +22,11 @@ This note summarizes how to extend NeqSim blowdown calculations with rigorous fi
 
 ## Fire heat loads
 - **Legacy API 521 pool fire**: `FireHeatLoadCalculator.api521PoolFireHeatLoad(wettedArea, F)` gives
-  the classic correlation in Watts using the 6.19e6·F·A^0.82 metric form.
+  the total heat input in W from 43,200·F·A^0.82 with A in m², the SI form of 21,000·F·A^0.82 Btu/h
+  with A in ft². It applies with adequate drainage and firefighting. Otherwise use
+  `ReliefValveSizing.calculateAPI521FireHeatInput(area, false, false)` (coefficient 70,900) and multiply by F.
+  NeqSim 3.32.0 and earlier used 6.19e6 here, which gave 143 times too much heat. Recalculate results from
+  this method, `FireExposureScenario.api521PoolFire` and `SeparatorFireExposure`.
 - **Generalized Stefan–Boltzmann**: `FireHeatLoadCalculator.generalizedStefanBoltzmannHeatFlux(...)`
   provides radiative heat flux using emissivity and view/configuration factors. Combine with
   convective terms for jet fires or shielding adjustments.

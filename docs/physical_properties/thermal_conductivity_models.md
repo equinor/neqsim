@@ -249,13 +249,19 @@ fluid.getPhase("oil").initPhysicalProperties();
 
 Pure-CO₂ thermal conductivity model implemented as a polynomial fit to reference data generated
 with CoolProp. The implementation is checked against NIST values in
-`CO2ConductivityMethodTest` and uses Span-Wagner properties if a usable density is unavailable.
+`CO2ConductivityMethodTest`. A Span-Wagner, GERG or EOS-CG phase uses its own density. For all other
+equations of state the density is solved from Span-Wagner at the temperature and pressure of the phase.
 
 **Class:** `CO2ConductivityMethod`
 
 **Constraint:** The phase must contain pure CO₂. The implementation rejects mixtures; do not use
-`CO2Model` for CO₂-rich multicomponent streams. NeqSim does not enforce a temperature-pressure
-validity envelope for this polynomial, so validate extrapolated states independently.
+`CO2Model` for CO₂-rich multicomponent streams.
+
+**Range:** Compared with CoolProp (Huber et al., 2016), the polynomial is within 3% from 220 to 290 K up to
+400 bara, and within 7% at 320 K outside the critical region. Close to the critical point (for example 19% low at
+310 K and 80 bara) the critical enhancement is missing. Above 350 K it must not be used: it is 17% low at 400 K and
+200 bara, and 41% high at 500 K and 1 bara. `getConductivityModelWarning()` reports temperatures above 320 K. Use
+`PFCT` for hot CO₂.
 
 **Best for:**
 - Pure CO₂ systems
@@ -339,7 +345,7 @@ See the [method audit](method_alignment_audit) for frozen equation values and ex
 | Dense gas | Chung-dense | Includes density-dependent contribution |
 | Liquid hydrocarbons | PFCT | Check against liquid data for the fluid and state |
 | Simple liquid mixtures | polynom | Uses database parameters |
-| Pure CO₂ | CO2Model | Rejects mixtures; validate extrapolation |
+| Pure CO₂ | CO2Model | Rejects mixtures; use below 320 K and outside the critical region |
 | Hot gas, gas with hydrogen | PFCT | Dilute part from Chung, see the range above |
 | Polar systems | Chung | Includes polar corrections |
 

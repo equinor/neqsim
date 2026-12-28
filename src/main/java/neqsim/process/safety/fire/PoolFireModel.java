@@ -13,8 +13,9 @@ import java.io.Serializable;
  * <b>References:</b>
  * <ul>
  * <li>API STD 521, §4.6 Pool fires</li>
- * <li>Mudan K.S. (1984) — Thermal radiation hazards from hydrocarbon pool fires. Prog. Energy Combust. Sci. 10,
- * 59–80</li>
+ * <li>Mudan K.S. (1984) — Thermal radiation hazards from hydrocarbon pool fires. Prog. Energy Combust. Sci. 10, 59–80,
+ * Eq. (41) for the upright-cylinder vertical view factor</li>
+ * <li>Mudan K.S. (1987) — Geometric view factors for thermal radiation hazard assessment. Fire Safety J. 12, 89–96</li>
  * <li>Thomas P.H. (1963) — The size of flames from natural fires. 9th Symp. Combustion</li>
  * </ul>
  *
@@ -133,28 +134,30 @@ public class PoolFireModel implements Serializable {
   }
 
   /**
-   * Approximate cylindrical-flame view factor at horizontal distance x from flame axis, receiver at ground level,
-   * normal-to-flame.
+   * View factor from a vertical cylindrical flame to a vertical target at the level of the flame base, facing the
+   * flame.
+   *
+   * <p>
+   * Exact closed form for a right circular cylinder, with S = x/R, h = H/R and A = (h² + S² + 1)/(2S):
+   *
+   * <p>
+   * πF = (1/S)·atan(h/√(S²−1)) − (h/S)·atan√((S−1)/(S+1)) + A·h/(S·√(A²−1))·atan√((A+1)(S−1)/((A−1)(S+1)))
+   *
+   * <p>
+   * The factor is 0.5 for a tall flame touching the target and falls with the square of the distance far away.
    *
    * @param distanceM horizontal distance from pool centre in m
    * @return view factor (dimensionless, 0..1)
    */
   public double viewFactorVertical(double distanceM) {
-    double H = flameHeightM();
-    double R = poolDiameterM / 2.0;
-    double h = H / R;
-    double s = Math.max(distanceM, R + 0.001) / R;
-    // Mudan vertical-cylinder closed-form approximation
-    double A = (h * h + s * s + 1.0) / (2.0 * s);
-    double F = (1.0 / Math.PI)
-        * (Math.atan(h / Math.sqrt(s * s - 1.0)) - (A - (s * s + 1.0) / (2.0 * s)) / Math.sqrt(A * A - 1.0));
-    if (F < 0.0) {
-      F = 0.0;
-    }
-    if (F > 1.0) {
-      F = 1.0;
-    }
-    return F;
+    double radius = poolDiameterM / 2.0;
+    double h = flameHeightM() / radius;
+    double s = Math.max(distanceM, radius + 0.001) / radius;
+    double a = (h * h + s * s + 1.0) / (2.0 * s);
+    double edge = (s - 1.0) / (s + 1.0);
+    double factor = (Math.atan(h / Math.sqrt(s * s - 1.0)) / s - h / s * Math.atan(Math.sqrt(edge))
+        + a * h / (s * Math.sqrt(a * a - 1.0)) * Math.atan(Math.sqrt((a + 1.0) / (a - 1.0) * edge))) / Math.PI;
+    return Math.max(0.0, Math.min(1.0, factor));
   }
 
   /**

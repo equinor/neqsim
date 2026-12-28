@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import neqsim.mcp.runners.StandardsRunner;
+import neqsim.mcp.runners.TransportModels;
 import neqsim.process.equipment.EquipmentFactory;
 import neqsim.process.fielddevelopment.economics.TaxModelRegistry;
 import com.google.gson.Gson;
@@ -116,6 +117,10 @@ public final class SchemaCatalog {
         valueWithUnitSchema("Volume spec for TV flash. It is the real volume: mass divided by the density in the reply",
             "Volume unit", Arrays.asList("m3/mol", "m3", "L", "cm3"), "m3/mol"));
 
+    properties.put("viscosityModel", enumProp("Phase viscosity model", TransportModels.VISCOSITY_MODELS));
+    properties.put("conductivityModel",
+        enumProp("Phase thermal conductivity model", TransportModels.CONDUCTIVITY_MODELS));
+
     schema.put("properties", properties);
     schema.put("required", Arrays.asList("components"));
 
@@ -158,6 +163,7 @@ public final class SchemaCatalog {
     phases.put("items", phaseItems);
     phases.put("description", "Phase type names");
     flashProps.put("phases", phases);
+    flashProps.put("transportModels", transportModelSchema());
     flash.put("properties", flashProps);
     properties.put("flash", flash);
 
@@ -757,6 +763,10 @@ public final class SchemaCatalog {
     propsArray.put("description", "Properties to include in table (default: all available)");
     properties.put("properties", propsArray);
 
+    properties.put("viscosityModel", enumProp("Phase viscosity model", TransportModels.VISCOSITY_MODELS));
+    properties.put("conductivityModel",
+        enumProp("Phase thermal conductivity model", TransportModels.CONDUCTIVITY_MODELS));
+
     schema.put("properties", properties);
     schema.put("required", Arrays.asList("components", "sweep"));
 
@@ -786,6 +796,7 @@ public final class SchemaCatalog {
     table.put("description", "Array of data rows, one per sweep point, each containing requested properties");
     Map<String, Object> rowItem = new LinkedHashMap<String, Object>();
     rowItem.put("type", "object");
+    rowItem.put("properties", Map.of("transportModels", transportModelSchema()));
     table.put("items", rowItem);
     properties.put("table", table);
 
@@ -793,6 +804,19 @@ public final class SchemaCatalog {
     schema.put("required", Arrays.asList("status", "table"));
 
     return GSON.toJson(schema);
+  }
+
+  /**
+   * Describes the transport models reported for each active phase.
+   *
+   * @return schema for the phase-indexed array
+   */
+  private static Map<String, Object> transportModelSchema() {
+    return Map.of("type", "array", "items",
+        Map.of("type", "object", "properties",
+            Map.of("phaseIndex", intProp("Zero-based phase index"), "phase", stringProp("Phase type"), "viscosityModel",
+                stringProp("Viscosity selection or default class"), "conductivityModel",
+                stringProp("Thermal conductivity selection or default class"))));
   }
 
   // ========== Phase Envelope Schemas ==========
@@ -1145,20 +1169,21 @@ public final class SchemaCatalog {
     schema.put("type", "object");
 
     Map<String, Object> properties = new LinkedHashMap<String, Object>();
-    properties.put("model", enumProp("Thermodynamic model", Arrays.asList("SRK", "PR", "CPA", "PCSAFT")));
+    properties.put("model", enumProp("Thermodynamic model (ECPA for hydrateRiskMap only, with explicit ions)",
+        Arrays.asList("SRK", "PR", "CPA", "ECPA", "PCSAFT")));
     properties.put("analysis",
         enumProp("Analysis type",
             Arrays.asList("hydrateRiskMap", "hydrateDose", "waxAppearance", "asphalteneStability", "CO2Corrosion",
                 "scalePrediction", "erosion", "shutInRestart", "pipelineCooldown", "emulsionViscosity",
                 "demulsifierDoseOptimization", "waterPhaseBoundaries")));
-    properties.put("inhibitor",
-        stringProp("hydrateDose only. For hydrateRiskMap include inhibitor moles in components."));
+    properties.put("inhibitor", stringProp(
+        "Required for hydrateDose: MEG, methanol or ethanol. Existing selected inhibitor may be included in components. For hydrateRiskMap include inhibitor moles in components."));
     properties.put("profilePoints", typedArraySchema(
         "For hydrateRiskMap use a single pressure_bara and temperature_C pair or a nonempty profilePoints array, "
             + "never both. Each station requires exactly km, positive pressure_bara and temperature_C above -273.15. "
             + "Use finite numbers. Include inhibitors in components on a mole basis, not in analysisConfig. "
             + "The response includes the resolved model, mixing rule and feed mole fractions."));
-    properties.put("waterBasis", stringProp("hydrateDose requires freeWater"));
+    properties.put("waterBasis", stringProp("Required for hydrateDose: freeWater, with explicit water in components"));
     properties.put("shutIn_s", numberProp("Closed inlet duration in seconds for shutInRestart"));
     properties.put("restart_s", numberProp("Restart duration in seconds"));
     properties.put("wallThickness_m",
@@ -1172,9 +1197,11 @@ public final class SchemaCatalog {
     properties.put("wax_C", numberProp("Specified wax onset for the transient screening case"));
     properties.put("hydrate_C",
         numberProp("Optional constant hydrate threshold. Omit to evaluate wet feed at local pressure."));
-    properties.put("waterKgPerHour", numberProp("Feed water rate"));
-    properties.put("maxKgPerKgWater", numberProp("Upper pure inhibitor limit per kg water"));
-    properties.put("requiredMargin_C", numberProp("Operating temperature minus hydrate temperature"));
+    properties.put("waterKgPerHour", numberProp("Required for hydrateDose: positive total feed water rate in kg/h"));
+    properties.put("maxKgPerKgWater", numberProp(
+        "Required for hydrateDose: total pure inhibitor limit (initial plus added), greater than 0 and at most 2 kg/kg total feed water"));
+    properties.put("requiredMargin_C",
+        numberProp("Required for hydrateDose: nonnegative required temperature margin in C"));
     properties.put("waxBasis", stringProp("live or stockOil"));
     properties.put("waxModel", stringProp("Pedersen, Wilson, Won or Coutinho"));
     properties.put("waxCalibration", objectProp("Candidates and weighted WAT or DSC observations"));
@@ -1235,7 +1262,34 @@ public final class SchemaCatalog {
     modelProperty.put("model", modelConstant);
     requirements.put("properties", modelProperty);
     boundaryAnalysis.put("then", requirements);
-    schema.put("allOf", Arrays.asList(boundaryAnalysis));
+    Map<String, Object> ecpaAnalysis = new LinkedHashMap<String, Object>();
+    Map<String, Object> ecpaCondition = new LinkedHashMap<String, Object>();
+    ecpaCondition.put("required", Arrays.asList("model"));
+    ecpaCondition.put("properties", Collections.singletonMap("model", Collections.singletonMap("const", "ECPA")));
+    ecpaAnalysis.put("if", ecpaCondition);
+    ecpaAnalysis.put("then", Collections.singletonMap("properties",
+        Collections.singletonMap("analysis", Collections.singletonMap("const", "hydrateRiskMap"))));
+    Map<String, Object> doseAnalysis = new LinkedHashMap<String, Object>();
+    doseAnalysis.put("if", Collections.singletonMap("properties",
+        Collections.singletonMap("analysis", Collections.singletonMap("const", "hydrateDose"))));
+    Map<String, Object> doseRequirements = new LinkedHashMap<String, Object>();
+    doseRequirements.put("required", Arrays.asList("inhibitor", "waterBasis", "pressure_bara", "temperature_C",
+        "requiredMargin_C", "waterKgPerHour", "maxKgPerKgWater"));
+    Map<String, Object> doseFields = new LinkedHashMap<String, Object>();
+    doseFields.put("inhibitor", Collections.singletonMap("enum", Arrays.asList("MEG", "methanol", "ethanol")));
+    doseFields.put("waterBasis", Collections.singletonMap("const", "freeWater"));
+    doseFields.put("model", Collections.singletonMap("const", "CPA"));
+    doseFields.put("pressure_bara", Collections.singletonMap("exclusiveMinimum", 0));
+    doseFields.put("temperature_C", Collections.singletonMap("exclusiveMinimum", -273.15));
+    doseFields.put("requiredMargin_C", Collections.singletonMap("minimum", 0));
+    doseFields.put("waterKgPerHour", Collections.singletonMap("exclusiveMinimum", 0));
+    Map<String, Object> totalCap = new LinkedHashMap<String, Object>();
+    totalCap.put("exclusiveMinimum", 0);
+    totalCap.put("maximum", 2);
+    doseFields.put("maxKgPerKgWater", totalCap);
+    doseRequirements.put("properties", doseFields);
+    doseAnalysis.put("then", doseRequirements);
+    schema.put("allOf", Arrays.asList(boundaryAnalysis, ecpaAnalysis, doseAnalysis));
 
     return GSON.toJson(schema);
   }
@@ -1857,18 +1911,23 @@ public final class SchemaCatalog {
     Map<String, Object> properties = new LinkedHashMap<String, Object>();
     properties.put("mode", enumProp("Calculation mode", Arrays.asList("cashflow", "productionProfile")));
     properties.put("country", enumProp("Fiscal regime", TaxModelRegistry.getAvailableCountries()));
-    properties.put("discountRate", numberProp("Discount rate (e.g. 0.08 = 8%)"));
-    properties.put("oilPrice_usdPerBbl", numberProp("Oil price USD/bbl"));
-    properties.put("gasPrice_usdPerSm3", numberProp("Gas price USD/Sm3"));
+    properties.put("discountRate", Map.of("type", "number", "minimum", 0, "maximum", 1, "description",
+        "Nonnegative annual discount fraction (0.08 = 8%; not 8). End-of-year discounting starts at period 1."));
+    properties.put("oilPrice_usdPerBbl",
+        Map.of("type", "number", "minimum", 0, "description", "Nonnegative oil price USD/bbl"));
+    properties.put("gasPrice_usdPerSm3",
+        Map.of("type", "number", "minimum", 0, "description", "Nonnegative gas price USD/Sm3"));
+    properties.put("nglPrice_usdPerBbl",
+        Map.of("type", "number", "minimum", 0, "description", "Nonnegative NGL price USD/bbl"));
     properties.put("oilTariff_usdPerBbl", numberProp("Oil transport tariff USD/bbl, default 2.0"));
     properties.put("gasTariff_usdPerSm3", numberProp("Gas transport tariff USD/Sm3, default 0.02"));
     Map<String, Object> capex = objectProp("Investment in MUSD. Set schedule or set totalMusd and year.");
     capex.put("properties",
         Map.of("schedule",
-            Map.of("type", "object", "description", "Map of investment year to amount in MUSD", "additionalProperties",
-                Map.of("type", "number")),
-            "totalMusd", numberProp("Investment amount in MUSD"), "year",
-            Map.of("type", "integer", "description", "Investment year")));
+            Map.of("type", "object", "description", "Map of investment year to nonnegative amount in MUSD",
+                "additionalProperties", Map.of("type", "number", "minimum", 0)),
+            "totalMusd", Map.of("type", "number", "minimum", 0, "description", "Nonnegative investment amount in MUSD"),
+            "year", Map.of("type", "integer", "description", "Investment year")));
     capex.put("anyOf",
         List.of(Map.of("required", List.of("schedule")), Map.of("required", List.of("totalMusd", "year"))));
     properties.put("capex", capex);
@@ -1951,8 +2010,12 @@ public final class SchemaCatalog {
     events.put("items", objectProp(
         "time_seconds, unit, action close or property percentValveOpening with value and optional rampSeconds"));
     properties.put("events", events);
-    properties.put("boundarySchedule", objectProp(
-        "Feed stream name in stream, increasing time_seconds starting at zero, and matching pressure_bara and/or massFlow_kg_h arrays. A flow is only used when no valve follows the feed; a valve decides the flow from the pressures. The reply gives actualMassFlow_kg_h. Linear interpolation sampled at integration boundaries."));
+    Map<String, Object> boundarySchedule = objectProp(
+        "Feed stream name in stream, increasing time_seconds starting at zero, and matching pressure_bara and/or massFlow_kg_h arrays. A list with one object {stream, time_seconds, massFlow_kg_h} for each point is also read. A flow is only used when no valve follows the feed; a valve decides the flow from the pressures. The reply gives actualMassFlow_kg_h. Linear interpolation sampled at integration boundaries.");
+    boundarySchedule.put("type", Arrays.asList("object", "array"));
+    properties.put("boundarySchedule", boundarySchedule);
+    properties.put("antiSurgeSystems", typedArraySchema(
+        "Same block as in runProcess. The equipment names are checked, but the block does not act in the transient and gives a warning. For surge protection add a controlPhilosophy loop with measurement surgeMargin to processJson."));
     properties.put("duration_seconds", numberProp("Total dynamic simulation duration (seconds)"));
     properties.put("timeStep_seconds", numberProp("Time step (seconds)"));
 
@@ -2223,9 +2286,10 @@ public final class SchemaCatalog {
     properties.put("xValues", numberArraySchema("X values of a single line (lineChart)"));
     properties.put("yValues", numberArraySchema("Y values of a single line (lineChart)"));
     properties.put("series", typedArraySchema("Several lines, each with name, x and y (lineChart)"));
-    properties.put("equipment", typedArraySchema("Units with name and type, in flow order (flowsheet)"));
+    properties.put("equipment",
+        typedArraySchema("Non-empty list of units with unique names and types in flow order (flowsheet)"));
     properties.put("connections", typedArraySchema(
-        "Lines with from, to and optional label. Without them, units are joined in order (flowsheet)"));
+        "Lines reference exact unit names in from/to and may include a label. Omit connections to join units in order (flowsheet)"));
     properties.put("headers", stringArraySchema("Column titles (propertyTable)"));
     properties.put("rows", untypedArraySchema("Rows, each a list with one value for each column (propertyTable)"));
     properties.put("caption", stringProp("Other name for title (propertyTable)"));
@@ -3068,7 +3132,10 @@ public final class SchemaCatalog {
     Map<String, Object> sweep = new LinkedHashMap<String, Object>();
     sweep.put("type", "object");
     Map<String, Object> sweepProps = new LinkedHashMap<String, Object>();
-    sweepProps.put("address", stringProp("Automation address, e.g. 'Compressor.outletPressure'"));
+    sweepProps.put("address",
+        stringProp("Address of a settable variable: '<unit>.<property>', e.g. "
+            + "'Compressor.outletPressure', 'Compressor.isentropicEfficiency' or 'Feed.flowRate'. The name is "
+            + "outletPressure, not outPressure as in process JSON. listUnitVariables lists them"));
     sweepProps.put("values", numberArraySchema("Explicit values to sweep"));
     sweepProps.put("from", numberProp("Range start (with to and steps instead of values)"));
     sweepProps.put("to", numberProp("Range end"));
@@ -3086,7 +3153,10 @@ public final class SchemaCatalog {
     Map<String, Object> output = new LinkedHashMap<String, Object>();
     output.put("type", "object");
     Map<String, Object> outputProps = new LinkedHashMap<String, Object>();
-    outputProps.put("address", stringProp("Automation address to record, e.g. 'Compressor.power'"));
+    outputProps.put("address", stringProp("Address to record: '<unit>.<property>' or "
+        + "'<unit>.<stream port>.<property>', e.g. 'Compressor.power', 'Cooler.duty', 'Compressor.outletTemperature' "
+        + "or 'Separator.gasOutStream.flowRate'. An address that cannot be read gives a warning and is listed in "
+        + "unreadOutputs"));
     outputProps.put("unit", stringProp("Unit for the recorded value, e.g. kW"));
     output.put("properties", outputProps);
     output.put("required", Collections.singletonList("address"));
@@ -3331,6 +3401,9 @@ public final class SchemaCatalog {
     properties.put("data", objectProp("The whole reply of a NeqSim tool such as runProcess, runPVT, runFlash, "
         + "runPipeline or runFlowAssurance, or an object with result names and values. A failed reply is refused"));
     properties.put("inputs", objectProp("Optional input names and values for the basis section"));
+    properties.put("units", objectProp("Optional units by field name, or by path such as well.pressure. They win over "
+        + "the unit at the end of a field name such as temperature_K, pressure_bara or flow_kg_s. A quantity without "
+        + "any unit is reported as not stated, with a warning"));
     properties.put("conclusions", stringProp("Optional conclusions of the author. None are made up"));
     properties.put("includeValidation", boolProp("Add checks of the results, default true"));
     properties.put("includeChartData", boolProp("Add lists of numbers for charts, default true"));
@@ -3495,7 +3568,8 @@ public final class SchemaCatalog {
     Map<String, Object> properties = new LinkedHashMap<String, Object>();
     if ("characterize_fluid".equals(toolName)) {
       properties.put("reportJson",
-          objectProp("componentsMolPct, plus, optional tbp, temperatureC, groups, eos, optional lab and fit"));
+          objectProp("componentsMolPct, plus, optional tbp, temperatureC, groups (1 to 40), eos, optional lab and fit. "
+              + "Unknown fields are refused"));
       schema.put("required", Arrays.asList("reportJson"));
       schema.put("properties", properties);
       return GSON.toJson(schema);

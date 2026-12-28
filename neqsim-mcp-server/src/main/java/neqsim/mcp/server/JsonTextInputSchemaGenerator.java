@@ -8,6 +8,7 @@ import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import neqsim.mcp.runners.TransportModels;
 
 /**
  * Adds the native JSON form of documented JSON-text arguments to the framework's input schema.
@@ -32,6 +33,11 @@ public class JsonTextInputSchemaGenerator implements InputSchemaGenerator<Map<St
     JsonObject schema = new JsonObject(frameworkSchemas.generate(tool).asJson());
     JsonObject properties = schema.getJsonObject("properties");
     for (ToolManager.ToolArgument argument : tool.arguments()) {
+      if ("viscosityModel".equals(argument.name())) {
+        properties.getJsonObject(argument.name()).put("enum", TransportModels.VISCOSITY_MODELS);
+      } else if ("conductivityModel".equals(argument.name())) {
+        properties.getJsonObject(argument.name()).put("enum", TransportModels.CONDUCTIVITY_MODELS);
+      }
       String shape = structuredType(argument);
       if (shape != null) {
         JsonObject property = properties.getJsonObject(argument.name());

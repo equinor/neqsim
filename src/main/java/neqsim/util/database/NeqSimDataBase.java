@@ -399,9 +399,9 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
    * <p>
    * The standard resource is authoritative for shared neutral components. Existing extended rows retain their own ID
    * and COMPINDEX, while common pure-component fields are updated from the standard table. Ions retain their
-   * electrolyte-specific extended properties, except for the existing reviewed formation and vapor-pressure
-   * corrections. Newly added standard names are copied with fresh IDs. CSVREAD exposes columns as strings, including
-   * optional identity metadata.
+   * electrolyte-specific extended properties, except for the existing reviewed formation and vapor-pressure corrections
+   * and the heat capacity of amine ions. Newly added standard names are copied with fresh IDs. CSVREAD exposes columns
+   * as strings, including optional identity metadata.
    * </p>
    */
   @SuppressFBWarnings(value = {"SQL_NONCONSTANT_STRING_PASSED_TO_EXECUTE",
@@ -495,6 +495,22 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
         while (scales.next()) {
           update.setString(1, scales.getString(2));
           update.setString(2, scales.getString(1));
+          update.addBatch();
+        }
+        update.executeBatch();
+      }
+      // Amine ions carry the sensible heat of their amine. Without it, the heat of protonation would change with
+      // temperature, because the neutral amine above has its heat capacity from the standard table.
+      try (
+          ResultSet heatCapacity = database.getResultSet("SELECT NAME,CPA,CPB,CPC,CPD,CPE FROM " + source
+              + " WHERE COMPTYPE='ion' AND CAST(CPA AS DOUBLE PRECISION)<>0");
+          java.sql.PreparedStatement update = database.getConnection()
+              .prepareStatement("UPDATE COMP SET CPA=?,CPB=?,CPC=?,CPD=?,CPE=? WHERE NAME=?")) {
+        while (heatCapacity.next()) {
+          for (int i = 1; i <= 5; i++) {
+            update.setString(i, heatCapacity.getString(i + 1));
+          }
+          update.setString(6, heatCapacity.getString("NAME"));
           update.addBatch();
         }
         update.executeBatch();
@@ -683,6 +699,7 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
       updateTable("STOCCOEFDATA");
       updateTable("REACTIONDATA");
       updateTable("REACTIONDATAPITZER");
+      updateTable("REACTIONDATACPAMM");
       // Table ReactionKSPdata is not in use anywhere
       updateTable("ReactionKSPdata");
       updateTable("AdsorptionParameters");

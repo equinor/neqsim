@@ -135,6 +135,9 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
 
     if (isConstantPhaseVolume()) {
       setMolarVolume(getTotalVolume() / getNumberOfMolesInPhase());
+      if (initType != 0) {
+        initSpecifiedVolume();
+      }
       pressure = calcPressure();
     }
 
@@ -308,6 +311,13 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
         + 2.0 * difference * relativeCovolume * gradient
         - (2.0 * difference - bend) * relativeCovolume * relativeCovolume * getA() / attractionScale;
     return curvature < 0.0;
+  }
+
+  /**
+   * Updates model-specific state at a specified volume, before the pressure is calculated from temperature and volume.
+   */
+  void initSpecifiedVolume() {
+    // The pressure of cubic equations depends on the volume and the mixture parameters only.
   }
 
   /**

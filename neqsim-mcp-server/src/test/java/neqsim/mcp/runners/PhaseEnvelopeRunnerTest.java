@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -107,6 +110,129 @@ class PhaseEnvelopeRunnerTest {
     assertTrue(cctT >= ccbT - 1.0, "Cricondentherm T should not be below cricondenbar T");
   }
 
+  /**
+   * A trace limit preserves finite points for diagnosis while withholding global extrema.
+   *
+   * @param input gas mixture and equation of state
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"""
+      {"model":"SRK","components":{"hydrogen":0.60,"methane":0.20,"ethane":0.10,"propane":0.07,"n-butane":0.03}}
+      """, """
+      {"model":"SRK","components":{"nitrogen":0.50,"methane":0.43,"ethane":0.04,"propane":0.02,"n-hexane":0.01}}
+      """})
+  void returnsDiagnosticPointsForTruncatedEnvelope(String input) {
+    JsonObject response = JsonParser.parseString(PhaseEnvelopeRunner.run(input)).getAsJsonObject();
+    assertEquals("error", response.get("status").getAsString());
+    assertEquals("CALCULATION_ERROR", response.get("code").getAsString());
+    assertEquals("failed", response.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertFalse(response.has("criticalPoints"));
+    JsonObject data = response.getAsJsonObject("data");
+    assertNotNull(data, response::toString);
+    assertTrue(data.has("traceComplete"), response::toString);
+    assertFalse(data.get("traceComplete").getAsBoolean());
+    assertFalse(data.has("criticalPoints"));
+    assertEquals(data.getAsJsonArray("envelope").size(), data.get("numberOfPoints").getAsInt());
+
+    int dewPoints = 0;
+    for (JsonElement element : data.getAsJsonArray("envelope")) {
+      JsonObject point = element.getAsJsonObject();
+      double temperature = point.get("temperature_K").getAsDouble();
+      double pressure = point.get("pressure_bara").getAsDouble();
+      assertTrue(Double.isFinite(temperature) && temperature > 0.0);
+      assertTrue(Double.isFinite(pressure) && pressure > 0.0);
+      if ("dew".equals(point.get("branch").getAsString())) {
+        dewPoints++;
+      }
+    }
+    assertTrue(dewPoints >= 50, "The initial dew branch should remain available for diagnosis");
+  }
+
+  /**
+   * Polar components can lead to an open pressure-limited trace. Keep the converged samples, but do not certify global
+   * extrema or claim that the dew samples are a separate hydrocarbon or water branch.
+   *
+   * @param model equation of state
+   * @param component added polar component
+   * @param amount component mole fraction relative to one mole of dry gas
+   * @param expectedMaximumSampleTemperatureC reported maximum sampled dew temperature (not a qualified extremum)
+   */
+  @ParameterizedTest
+  @CsvSource({"SRK, MEG, 1e-5, 28.75", "SRK, water, 0.01, 133.32", "PR, water, 0.01, 156.12",
+      "CPA, water, 0.01, 148.78", "SRK, methanol, 0.005, 22.67"})
+  void wetTraceRetainsLimitAndDiagnosticPoints(String model, String component, double amount,
+      double expectedMaximumSampleTemperatureC) {
+    JsonObject components = JsonParser
+        .parseString("{\"methane\":0.90,\"ethane\":0.06,\"propane\":0.03,\"nitrogen\":0.01}").getAsJsonObject();
+    components.addProperty(component, amount);
+    JsonObject input = new JsonObject();
+    input.addProperty("model", model);
+    input.add("components", components);
+    JsonObject response = JsonParser.parseString(PhaseEnvelopeRunner.run(input.toString())).getAsJsonObject();
+    assertEquals("error", response.get("status").getAsString(), response::toString);
+    assertEquals("failed", response.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertTrue(response.get("message").getAsString().contains(model));
+    assertTrue(response.get("message").getAsString().contains("pressure ceiling 1000.0 bara"));
+    assertTrue(response.get("message").getAsString().contains("dew trace"));
+    JsonObject data = response.getAsJsonObject("data");
+    assertNotNull(data);
+    assertFalse(data.get("traceComplete").getAsBoolean());
+    assertFalse(data.has("criticalPoints"));
+    assertFalse(response.has("criticalPoints"));
+    int dew = 0;
+    int bubble = 0;
+    double maxDewPressure = 0.0;
+    double maxSampleDewTemperatureC = Double.NEGATIVE_INFINITY;
+    for (JsonElement el : data.getAsJsonArray("envelope")) {
+      JsonObject point = el.getAsJsonObject();
+      double pressure = point.get("pressure_bara").getAsDouble();
+      double temperature = point.get("temperature_K").getAsDouble();
+      assertTrue(Double.isFinite(pressure) && pressure > 0.0 && pressure <= 1000.0);
+      assertTrue(Double.isFinite(temperature) && temperature > 0.0);
+      if ("dew".equals(point.get("branch").getAsString())) {
+        dew++;
+        maxDewPressure = Math.max(maxDewPressure, pressure);
+        maxSampleDewTemperatureC = Math.max(maxSampleDewTemperatureC, temperature - 273.15);
+      } else {
+        assertEquals("bubble", point.get("branch").getAsString());
+        bubble++;
+      }
+    }
+    assertTrue(dew >= 100, "Expected the retained high-pressure dew trace");
+    assertTrue(bubble > 0);
+    assertTrue(maxDewPressure > 980.0);
+    assertEquals(expectedMaximumSampleTemperatureC, maxSampleDewTemperatureC, 1.0);
+    assertEquals(dew, data.get("numberOfDewPoints").getAsInt());
+    assertEquals(bubble, data.get("numberOfBubblePoints").getAsInt());
+    assertEquals(dew + bubble, data.get("numberOfPoints").getAsInt());
+  }
+
+  /**
+   * The dry lean gas and the CPA trace-MEG case are complete controls for the same reported feed.
+   *
+   * @param model equation of state
+   * @param meg amount of MEG compared with one mole of dry gas
+   * @param expectedCricondenthermC reported temperature in degrees Celsius
+   */
+  @ParameterizedTest
+  @CsvSource({"SRK, 0.0, -43.59", "PR, 0.0, -44.45", "CPA, 0.0, -44.28", "CPA, 1e-5, -46.59"})
+  void dryAndCpaTraceMegEnvelopeRemainsComplete(String model, double meg, double expectedCricondenthermC) {
+    JsonObject components = JsonParser
+        .parseString("{\"methane\":0.90,\"ethane\":0.06,\"propane\":0.03,\"nitrogen\":0.01}").getAsJsonObject();
+    if (meg > 0.0) {
+      components.addProperty("MEG", meg);
+    }
+    JsonObject input = new JsonObject();
+    input.addProperty("model", model);
+    input.add("components", components);
+    JsonObject response = JsonParser.parseString(PhaseEnvelopeRunner.run(input.toString())).getAsJsonObject();
+    assertEquals("success", response.get("status").getAsString(), response::toString);
+    assertEquals("passed", response.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertEquals(expectedCricondenthermC,
+        response.getAsJsonObject("criticalPoints").getAsJsonObject("cricondentherm").get("temperature_C").getAsDouble(),
+        1.0);
+  }
+
   @Test
   void testMissingComponents() {
     String json = "{\"model\": \"SRK\"}";
@@ -123,6 +249,23 @@ class PhaseEnvelopeRunnerTest {
     String result = PhaseEnvelopeRunner.run(null);
     JsonObject obj = JsonParser.parseString(result).getAsJsonObject();
     assertTrue("error".equals(obj.get("status").getAsString()));
+  }
+
+  /** A split into two liquids opens the bubble line of methane and n-decane. The critical point is still returned. */
+  @Test
+  void liquidLiquidSplitGivesPointsWithAWarning() {
+    JsonObject result = JsonParser
+        .parseString(PhaseEnvelopeRunner.run("{\"model\":\"SRK\",\"components\":{\"methane\":0.7,\"nC10\":0.3}}"))
+        .getAsJsonObject();
+
+    assertEquals("success", result.get("status").getAsString(), result::toString);
+    assertEquals("warning", result.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertTrue(result.getAsJsonArray("warnings").get(0).getAsString().contains("two liquids"));
+    assertTrue(result.getAsJsonObject("data").get("bubbleLineOpen").getAsBoolean());
+    JsonObject points = result.getAsJsonObject("criticalPoints");
+    assertEquals(548.17, points.getAsJsonObject("criticalPoint").get("temperature_K").getAsDouble(), 0.01);
+    assertEquals(166.47, points.getAsJsonObject("criticalPoint").get("pressure_bara").getAsDouble(), 0.01);
+    assertEquals(298.6, points.getAsJsonObject("cricondenbar").get("pressure_bara").getAsDouble(), 0.1);
   }
 
   /** Hydrogen opens the bubble line: the points are returned with a warning. */

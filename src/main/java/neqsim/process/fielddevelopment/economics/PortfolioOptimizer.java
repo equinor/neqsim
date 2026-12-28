@@ -5,8 +5,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -15,7 +18,8 @@ import org.apache.logging.log4j.Logger;
  *
  * <p>
  * Optimizes project selection across multiple fields subject to annual capital budget constraints. Uses value-based
- * ranking with optional risk weighting to maximize portfolio NPV while respecting budget limits for each year.
+ * ranking with optional risk weighting while respecting total, annual and project-type budget limits. The strategies
+ * are greedy heuristics, not guarantees of a globally optimal or feasible portfolio.
  * </p>
  *
  * <h2>Optimization Approaches</h2>
@@ -610,22 +614,29 @@ public class PortfolioOptimizer implements Serializable {
   }
 
   /**
-   * Set minimum allocation for a project type.
+   * Set minimum total CAPEX allocation for a project type. The greedy selection prioritizes eligible projects of types
+   * with unmet minimums and throws if the resulting allocation does not satisfy this minimum.
    *
    * @param type project type
    * @param minMusd minimum CAPEX allocation
    */
   public void setMinAllocation(ProjectType type, double minMusd) {
+    if (type == null || !Double.isFinite(minMusd) || minMusd < 0.0) {
+      throw new IllegalArgumentException("Minimum allocation must be finite and nonnegative, with a project type");
+    }
     minAllocationByType.put(type, Double.valueOf(minMusd));
   }
 
   /**
-   * Set maximum allocation for a project type.
+   * Set maximum total CAPEX allocation for a project type, including mandatory projects.
    *
    * @param type project type
    * @param maxMusd maximum CAPEX allocation
    */
   public void setMaxAllocation(ProjectType type, double maxMusd) {
+    if (type == null || Double.isNaN(maxMusd) || maxMusd < 0.0) {
+      throw new IllegalArgumentException("Maximum allocation must be nonnegative, with a project type");
+    }
     maxAllocationByType.put(type, Double.valueOf(maxMusd));
   }
 
@@ -638,6 +649,8 @@ public class PortfolioOptimizer implements Serializable {
    *
    * @param strategy optimization strategy
    * @return portfolio result
+   * @throws IllegalStateException if mandatory projects or prerequisites cannot be selected, or the greedy result does
+   * not meet the configured allocation floors
    */
   public PortfolioResult optimize(OptimizationStrategy strategy) {
     logger.info("Starting portfolio optimization with strategy: {}", strategy);
@@ -783,38 +796,60 @@ public class PortfolioOptimizer implements Serializable {
     Map<Integer, Double> remainingBudget = new HashMap<Integer, Double>(annualBudgets);
     double remainingTotal = totalBudgetMusd;
 
-    // First add mandatory projects
-    for (Project p : ranked) {
-      if (p.isMandatory()) {
-        if (canAfford(p, remainingBudget, remainingTotal)) {
-          result.getSelectedProjects().add(p);
-          remainingTotal -= p.getCapexMusd();
-          deductCapex(p, remainingBudget);
+    List<Project> selected = result.getSelectedProjects();
+    Set<Project> required = mandatoryClosure(ranked);
+
+    // Select mandatory projects and their prerequisites before discretionary spending.
+    while (!selected.containsAll(required)) {
+      boolean added = false;
+      for (Project p : ranked) {
+        if (!required.contains(p) || selected.contains(p) || !dependenciesSatisfied(p, selected)) {
+          continue;
         }
+        if (!canAfford(p, remainingBudget, remainingTotal) || exceedsTypeLimit(p, selected)) {
+          throw new IllegalStateException(
+              "Mandatory project or prerequisite '" + p.getName() + "' does not fit total, annual or type budget");
+        }
+        selected.add(p);
+        remainingTotal -= p.getCapexMusd();
+        deductCapex(p, remainingBudget);
+        added = true;
+      }
+      if (!added) {
+        throw new IllegalStateException("Mandatory projects have cyclic dependencies");
       }
     }
 
-    // Then add by ranking
+    // Revisit the ranking after each addition: an earlier deferred project may now be eligible.
+    // First consider eligible projects of types whose minimum allocation has not been reached.
+    Set<Project> waiting = new LinkedHashSet<Project>(ranked);
+    waiting.removeAll(required);
+    waiting.removeIf(p -> p.getNpvMusd() <= 0.0);
+    while (true) {
+      Project next = minAllocationByType.isEmpty() ? null
+          : nextEligible(waiting, selected, remainingBudget, remainingTotal, true);
+      if (next == null) {
+        next = nextEligible(waiting, selected, remainingBudget, remainingTotal, false);
+      }
+      if (next == null) {
+        break;
+      }
+      waiting.remove(next);
+      selected.add(next);
+      remainingTotal -= next.getCapexMusd();
+      deductCapex(next, remainingBudget);
+    }
+
+    for (Map.Entry<ProjectType, Double> entry : minAllocationByType.entrySet()) {
+      double used = allocatedToType(entry.getKey(), selected);
+      if (used < entry.getValue().doubleValue()) {
+        throw new IllegalStateException("Greedy selection did not meet minimum allocation for " + entry.getKey() + ": "
+            + used + " MUSD selected, requires " + entry.getValue() + " MUSD");
+      }
+    }
+    Set<Project> selectedSet = new HashSet<Project>(selected);
     for (Project p : ranked) {
-      if (p.isMandatory()) {
-        continue; // Already added
-      }
-      if (p.getNpvMusd() <= 0) {
-        result.getDeferredProjects().add(p);
-        continue; // Skip negative NPV projects
-      }
-
-      // Check dependencies
-      if (!dependenciesSatisfied(p, result.getSelectedProjects())) {
-        result.getDeferredProjects().add(p);
-        continue;
-      }
-
-      if (canAfford(p, remainingBudget, remainingTotal)) {
-        result.getSelectedProjects().add(p);
-        remainingTotal -= p.getCapexMusd();
-        deductCapex(p, remainingBudget);
-      } else {
+      if (!selectedSet.contains(p)) {
         result.getDeferredProjects().add(p);
       }
     }
@@ -845,6 +880,99 @@ public class PortfolioOptimizer implements Serializable {
         result.getTotalNpv());
 
     return result;
+  }
+
+  /**
+   * Find all mandatory projects and their transitive prerequisites, including nonpositive-NPV prerequisites.
+   *
+   * @param ranked candidate projects
+   * @return required projects
+   */
+  private Set<Project> mandatoryClosure(List<Project> ranked) {
+    Set<Project> required = new HashSet<Project>();
+    List<Project> pending = new ArrayList<Project>();
+    for (Project p : ranked) {
+      if (p.isMandatory() && required.add(p)) {
+        pending.add(p);
+      }
+    }
+    for (int i = 0; i < pending.size(); i++) {
+      Project p = pending.get(i);
+      for (String name : p.getDependencies()) {
+        Project dependency = null;
+        for (Project candidate : ranked) {
+          if (candidate.getName().equals(name)) {
+            if (dependency != null) {
+              throw new IllegalStateException("Ambiguous mandatory prerequisite '" + name + "' for " + p.getName());
+            }
+            dependency = candidate;
+          }
+        }
+        if (dependency == null) {
+          throw new IllegalStateException("Missing mandatory prerequisite '" + name + "' for " + p.getName());
+        }
+        if (required.add(dependency)) {
+          pending.add(dependency);
+        }
+      }
+    }
+    return required;
+  }
+
+  /**
+   * Select the first currently eligible optional project in rank order.
+   *
+   * @param waiting remaining positive-NPV projects in rank order
+   * @param selected already selected projects
+   * @param remainingBudget annual budget balances
+   * @param remainingTotal remaining portfolio budget
+   * @param floorsOnly consider only projects of types below their allocation floor
+   * @return next project, or null if none fits
+   */
+  private Project nextEligible(Set<Project> waiting, List<Project> selected, Map<Integer, Double> remainingBudget,
+      double remainingTotal, boolean floorsOnly) {
+    for (Project p : waiting) {
+      if (floorsOnly) {
+        Double minimum = minAllocationByType.get(p.getType());
+        if (minimum == null || allocatedToType(p.getType(), selected) >= minimum.doubleValue()) {
+          continue;
+        }
+      }
+      if (dependenciesSatisfied(p, selected) && canAfford(p, remainingBudget, remainingTotal)
+          && !exceedsTypeLimit(p, selected)) {
+        return p;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Determine whether selecting another project would exceed its type allocation limit.
+   *
+   * @param p candidate project
+   * @param selected already selected projects
+   * @return true if the limit would be exceeded
+   */
+  private boolean exceedsTypeLimit(Project p, List<Project> selected) {
+    Double maximum = maxAllocationByType.get(p.getType());
+    return maximum != null && allocatedToType(p.getType(), selected) + p.getCapexMusd() > maximum.doubleValue();
+  }
+
+  /**
+   * Sum the selected lifetime CAPEX for one project type.
+   *
+   * @param type project type
+   * @param selected already selected projects
+   * @return total CAPEX in MUSD
+   */
+  private double allocatedToType(ProjectType type, List<Project> selected) {
+    double used = 0.0;
+    for (Project p : selected) {
+      if (p.getType() == type) {
+        used += p.getCapexMusd();
+      }
+    }
+    return used;
   }
 
   /**

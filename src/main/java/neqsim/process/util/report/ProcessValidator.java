@@ -34,6 +34,7 @@ import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.phase.StateOfMatter;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.util.IdealGasHeatCapacityCheck;
 
 /**
  * Validates a process system for mass balance closure, energy balance closure, and operating limit violations.
@@ -48,6 +49,7 @@ import neqsim.thermo.system.SystemInterface;
  * <li>One-phase pipe models that hold both gas and liquid</li>
  * <li>Equipment outside its duty, and compressors outside their map</li>
  * <li>Streams with zero flow</li>
+ * <li>Components without ideal gas heat capacity, which give too low duties</li>
  * <li>Overall process mass balance</li>
  * </ul>
  *
@@ -98,6 +100,10 @@ public class ProcessValidator implements Serializable {
   public static final String HEATER_COOLS = "HEATER_COOLS";
   /** Code for gas in the inlet of a pump. */
   public static final String PUMP_GAS_INLET = "PUMP_GAS_INLET";
+  /** Code for a component without ideal gas heat capacity. */
+  public static final String MISSING_HEAT_CAPACITY = "MISSING_HEAT_CAPACITY";
+  /** Issue code: a feed stream has no flow although other units carry flow. */
+  public static final String EMPTY_FEED = "EMPTY_FEED";
   /** Mass fraction of the wrong phase that gives a warning. */
   private static final double SECOND_PHASE_WARNING = 0.001;
   /** Mass fraction of liquid at a compressor inlet that gives an error. */
@@ -249,7 +255,12 @@ public class ProcessValidator implements Serializable {
       issues.addAll(equipmentDutyIssues(unit, referenceK));
     }
     issues.addAll(compressorMapIssues(processSystem));
+    issues.addAll(heatCapacityIssues(processSystem));
+    int issuesBeforeMassBalance = issues.size();
     checkMassBalance();
+    if (issues.size() > issuesBeforeMassBalance) {
+      issues.addAll(emptyFeedIssues(processSystem));
+    }
     validated = true;
   }
 
@@ -641,6 +652,79 @@ public class ProcessValidator implements Serializable {
       }
     }
     return found;
+  }
+
+  /**
+   * Finds components without ideal gas heat capacity in the streams of a process. All duties with them are too low.
+   *
+   * @param process solved process
+   * @return one warning for each component, at the first stream that contains it
+   */
+  public static List<ValidationIssue> heatCapacityIssues(ProcessSystem process) {
+    Map<String, ValidationIssue> found = new LinkedHashMap<>();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      SystemInterface fluid = unit instanceof StreamInterface ? ((StreamInterface) unit).getThermoSystem() : null;
+      if (fluid == null) {
+        continue;
+      }
+      for (String component : IdealGasHeatCapacityCheck.findMissing(fluid)) {
+        found.computeIfAbsent(component, name -> new ValidationIssue(Severity.WARNING, unit.getName(),
+            IdealGasHeatCapacityCheck.describe(Collections.singletonList(name)), 0.0, MISSING_HEAT_CAPACITY));
+      }
+    }
+    return new ArrayList<>(found.values());
+  }
+
+  /**
+   * Finds feed streams without flow in a process where other streams carry flow.
+   *
+   * <p>
+   * A closed feed can be intended, so this is not an error by itself. It is the likely cause when a mass balance is
+   * open or a recycle does not converge, because the rest of the process then circulates without its feed. A process
+   * where nothing flows is shut in and gives no issue.
+   * </p>
+   *
+   * @param process solved process
+   * @return one warning for each feed stream without flow
+   */
+  public static List<ValidationIssue> emptyFeedIssues(ProcessSystem process) {
+    List<ValidationIssue> found = new ArrayList<>();
+    for (StreamInterface feed : process.getFeedStreams()) {
+      if (feed.getThermoSystem() != null && !hasFlow(feed)) {
+        found.add(new ValidationIssue(Severity.WARNING, feed.getName(),
+            "Feed stream '" + feed.getName() + "' has no flow, although other units carry flow", 0.0, EMPTY_FEED));
+      }
+    }
+    return !found.isEmpty() && anyUnitHasFlow(process) ? found : new ArrayList<>();
+  }
+
+  /**
+   * Checks whether any stream of a process carries flow.
+   *
+   * @param process solved process
+   * @return true when at least one inlet or outlet stream has flow
+   */
+  private static boolean anyUnitHasFlow(ProcessSystem process) {
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      List<StreamInterface> streams = new ArrayList<>(unit.getInletStreams());
+      streams.addAll(unit.getOutletStreams());
+      for (StreamInterface stream : streams) {
+        if (stream != null && stream.getThermoSystem() != null && hasFlow(stream)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Checks whether a stream carries flow. Recycle guesses use rates near 1e-6 kg/hr as a stand-in for no flow.
+   *
+   * @param stream stream with a fluid
+   * @return true when the mass flow is above the size of such a guess
+   */
+  private static boolean hasFlow(StreamInterface stream) {
+    return stream.getThermoSystem().getFlowRate("kg/hr") > 1.0e-5;
   }
 
   /**

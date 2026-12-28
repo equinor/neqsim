@@ -263,6 +263,7 @@ public interface StreamInterface extends ProcessEquipmentInterface {
    * @param returnUnit pressure unit; use an absolute unit such as "bara" or "kPa" for reporting
    * @param rvpMethod legacy method label from Standard_ASTM_D6377.RvpMethod; use its getLabel() value
    * @return selected result in the requested unit, NaN when it is not found
+   * @throws IllegalArgumentException if the method label is unknown or null
    * @see neqsim.standards.oilquality.Standard_ASTM_D6377
    */
   public double getRVP(double referenceTemperature, String unit, String returnUnit, String rvpMethod);

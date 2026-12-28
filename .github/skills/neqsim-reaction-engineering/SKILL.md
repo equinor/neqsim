@@ -1,7 +1,7 @@
 ---
 name: neqsim-reaction-engineering
 description: "Reaction engineering patterns for NeqSim. USE WHEN: modeling chemical reactors (equilibrium, kinetic, CSTR, PFR), setting up reaction systems, analyzing conversion/selectivity, or designing reactor networks. Covers GibbsReactor (equilibrium), PlugFlowReactor (kinetic PFR), StirredTankReactor (CSTR), KineticReaction setup, and CatalystBed configuration."
-last_verified: "2026-12-25"
+last_verified: "2026-12-27"
 ---
 
 # Reaction Engineering Patterns
@@ -15,6 +15,11 @@ and the formation-basis inlet and outlet enthalpies. For adiabatic operation,
 verify the energy residual separately. See the reaction-engineering agent and
 [reactor reference](../../../docs/process/gibbs-reactor-documentation.md).
 
+For `GibbsReactorCO2`, use the physical pipeline flow. The wrapper normalizes
+a copy and restores the mass flow. Check `isReactionSkipped()` and
+`hasConverged()` before interpreting products. Review `getElementBalanceErrors()`
+in mol/s separately. A balanced outlet may still come from an iteration limit.
+
 ## Reactor Type Selection
 
 | Reactor Type | NeqSim Class | When to Use |
@@ -23,7 +28,7 @@ verify the energy residual separately. See the reaction-engineering agent and
 | Plug Flow (PFR) | `PlugFlowReactor` | Tubular reactors with axial kinetics, catalytic fixed beds |
 | Stirred Tank (CSTR) | `StirredTankReactor` | Perfectly mixed, steady-state with kinetics |
 | Stoichiometric | `StoichiometricReaction` | Known fixed conversion, simple mass balance |
-| CO2-specific equilibrium | `GibbsReactorCO2` | CO2 capture reactions with optimized convergence |
+| CO2-specific equilibrium | `GibbsReactorCO2` | Trace impurities in dense CO2 |
 | Fermenter | `Fermenter` | Bio-reactions, enzymatic processes |
 
 ## Equilibrium Reactor (GibbsReactor)
@@ -296,7 +301,7 @@ upgrader.run();
 | Module | Purpose | Key Methods |
 |--------|---------|-------------|
 | `BiogasToGridModule` | AD → upgrading → compression → grid | `setGridPressureBara()`, `setGridTemperatureC()`, `getResults()` |
-| `GasificationSynthesisModule` | Biomass → syngas → FT liquids | `setBiomass(BiomassCharacterization, kgPerHr)` |
+| `GasificationSynthesisModule` | Biomass → syngas → FT liquids | `setBiomass(BiomassCharacterization, kgPerHr)`, `setFtConversion()`, `setFtAlpha()` (product distribution; FT liquid is C5+), `getActualFtConversion()` (lower than requested when hydrogen runs out) |
 | `WasteToEnergyCHPModule` | AD → gas engine CHP | `setElectricalEfficiency()`, `getElectricalPowerKW()`, `getHeatOutputKW()` |
 
 ### SustainabilityMetrics

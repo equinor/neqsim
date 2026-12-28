@@ -224,7 +224,14 @@ public class SetPoint extends ProcessEquipmentBaseClass {
         if (sourceValueCalculator == null && sourceEquipment instanceof Stream) {
           val = ((Stream) sourceEquipment).getFlowRate(flowUnit);
         }
-        ((Stream) targetEquipment).setFlowRate(val * multiplier + offset, flowUnit);
+        double targetFlow = val * multiplier + offset;
+        if (targetFlow < 0.0) {
+          // The source can pass through a low rate while a recycle converges, so this must not stop the run.
+          logger.warn("SetPoint '{}': the flow rate {} {} is negative, the target stream gets no flow.", getName(),
+              targetFlow, flowUnit);
+          targetFlow = 0.0;
+        }
+        ((Stream) targetEquipment).setFlowRate(targetFlow, flowUnit);
       } else {
         logger.warn("SetPoint '{}': set of variable '{}' is not supported for Stream — no action taken.", getName(),
             targetVariable);

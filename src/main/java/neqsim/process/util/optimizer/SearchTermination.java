@@ -9,8 +9,8 @@ package neqsim.process.util.optimizer;
 public enum SearchTermination {
   /** The search method does not report a reason. */
   NOT_REPORTED("The search method does not report why it stopped."),
-  /** The best point did not move more than the tolerance. */
-  CONVERGED("Converged: the best point did not move more than the tolerance."),
+  /** The search satisfied its configured convergence criterion. */
+  CONVERGED("Converged: the search satisfied its configured convergence criterion."),
   /** A hard limit stopped the search with more than one variable. */
   HARD_LIMIT("Stopped at a hard limit. With more than one variable, a point further along the limit can be better. "
       + "Check with NELDER_MEAD_SCORE."),
@@ -21,7 +21,8 @@ public enum SearchTermination {
   /** No step from the start value gave a better score. */
   NO_IMPROVING_STEP("No step from the start value gave a better score."),
   /** All iterations were used. */
-  ITERATION_LIMIT("Stopped at the largest number of iterations, before the search converged.");
+  ITERATION_LIMIT(
+      "Stopped after using the configured iteration budget; convergence was not established by a stopping criterion.");
 
   private final String description;
 

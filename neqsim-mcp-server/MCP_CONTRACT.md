@@ -179,6 +179,12 @@ until their equipment references can be area-qualified. Native controllers alrea
 Automatic transmitter/controller instrumentation and tool-level event histories remain available for single-area
 requests. These limitations are returned as explicit warnings; they are never silently ignored.
 
+A `runDynamic` block with a wrong JSON shape returns `INPUT_ERROR` before the solve, with the field name in `message`
+and the right shape in `remediation`. `boundarySchedule` is one object with parallel lists or a list of points. A field
+that is not read adds a warning and sets the quality gate to `warning`. `antiSurgeSystems` is bound in the steady state
+only: `data.antiSurgeSystems.appliedInTransient` is false, and there is a warning for each compressor without an
+automatic `surgeMargin` loop in `controlPhilosophy`.
+
 ## Experimental Tools
 
 Functional but interfaces may evolve between minor versions. Includes
@@ -353,6 +359,23 @@ top-level and canonical `data` views are reduced together. For `getCapabilities`
 equivalent selective-retrieval route; larger catalog sections may be queried through `getSchema`,
 `getExample`, `getBenchmarkTrust`, and the MCP catalog resources.
 
+### Viscosity and thermal conductivity
+
+The `runFlash` and `getPropertyTable` tools accept optional, case-sensitive
+`viscosityModel` and `conductivityModel` strings. The input schemas list valid values.
+Omitting either field keeps the corresponding phase default. The flash metadata and
+each sweep row include `transportModels`, with the selected name or default method
+class for each active phase. An explicit property-table selection includes that
+property in the table. Applicability warnings appear in the response `warnings`
+and the quality gate reports `warning`.
+
+Use `Muzny` or `Muzny_mod` for pure hydrogen when selecting a viscosity method
+explicitly. Friction-theory viscosity emits an applicability warning on
+hydrogen- or helium-rich phases. Pure-CO₂ `CO2Model` transport uses reference
+density where supported. The conductivity fit has a high-temperature limitation
+and does not model critical enhancement. The equation of state still determines
+the thermodynamic phase state and the density reported to the caller.
+
 ### Warning taxonomy
 
 Warnings in the root `warnings` array, and any tool-specific warning details, use these standard
@@ -367,6 +390,7 @@ codes where a machine-readable code is available:
 | `NEAR_CRITICAL` | CAUTION | Operating within 10% of critical point |
 | `COLUMN_PRODUCTS_ESTIMATED` | ERROR | A distillation column did not converge and its products are an estimate. The quality gate is `failed` |
 | `UNIT_NOT_SOLVED` | WARNING | Another unit in the process did not converge. The quality gate is `warning` |
+| `EMPTY_FEED` | WARNING | A feed stream has no flow although other units carry flow. Given with an unsolved unit or an open mass balance, as the likely cause. Does not change the quality gate |
 | `CONVERGENCE_WARNING` | WARNING | Converged but residual above typical threshold |
 | `COMPOSITION_NORMALIZED` | INFO | Input composition did not sum to 1.0; was normalized |
 | `HYDRATE_APPROXIMATE` | INFO | Hydrate model is correlative, not rigorous |
@@ -1007,3 +1031,28 @@ single-phase columns. Multiphase rows contain JSON null. Use
 Legacy `density` reports phase zero, which may change identity. Liquid relative
 volume is a percentage and total relative volume is a ratio. Nonfinite array
 entries become null without shifting row positions. Do not treat null as zero.
+
+
+## Wax appearance temperature window
+
+For `runFlowAssurance` with `analysis: "waxAppearance"`, the optional
+`temperatureRange` object accepts `startC`, `endC` and `stepC` (default 5 °C).
+A numeric onset requires a bracket within the sampled range. If the warm boundary
+already contains wax or no wax is found across the sampled grid, the result has
+status `partial` and a warning. `waxOnsetStatus` distinguishes those cases,
+a bracketed onset, a fluid without wax formers, and a failed flash search.
+`warmBoundary` and `coldBoundary` retain raw wax mass fractions. The onset is
+unavailable outside a valid bracket. Calibration and profile margins still
+require a numeric onset.
+
+
+## Parametric study status and unread outputs
+
+The cases decide the status of `runParametricStudy`. `status` is `error` only when no case converged
+(`NO_CASE_CONVERGED`) or when no requested output has a value in any converged case (`OUTPUT_NOT_READABLE`).
+Failed cases and single outputs without a value give `status: success` with the quality gate `warning`.
+
+`cases[].outputs` holds only requested addresses with a value. `cases[].outputErrors` maps the other addresses to the
+reason, and replaces the former `<address>_error` keys inside `outputs`. `unreadOutputs` lists each such address once
+with `reason`, `casesWithoutValue`, `closestAddresses` and `unitAddresses`. These fields are absent when every output
+was read. A swept value outside the physical limits of `runProcessLoop` fails its own case.

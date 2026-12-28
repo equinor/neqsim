@@ -166,7 +166,7 @@ fluid then uses `SHORT_RANGE`; those reactive-ion parameters remain unqualified.
 `HURON_VIDAL` retains the existing unsupported-ion exception. A zero-amount ion still participates
 in model selection, so the report inspects component identities rather than only ionic strength.
 
-The default class uses the `STANDARD` reaction table and `MOLE_FRACTION` concentration convention;
+The default class uses the `CPA_MM` reaction table and `MOLE_FRACTION` concentration convention;
 the diagnostic reports the actual selections of the inspected system, including subclass overrides.
 The molality-based carbonate option of `SystemElectrolyteCPAstatoil` and the Pitzer reaction
 standard state are separate model choices and are not substituted into CPA-MM.
@@ -174,6 +174,27 @@ standard state are separate model choices and are not substituted into CPA-MM.
 currently rejects every reactive CPA-MM state. Numerical closure does not validate molecular
 CO2/H2S solubility, total dissolved carbon/sulfur, or pH. No reactive temperature, pressure or
 salinity accuracy envelope is established by this diagnostic.
+
+### Carbonate constants and pH scale
+
+`REACTIONDATACPAMM.csv` holds the active rows of the shared `STANDARD` table with two differences. The first and second
+dissociation constants of carbonic acid are the mole-fraction constants of Edwards et al. (1978), because this model
+evaluates reactions with mole fractions. The `STANDARD` rows for these two reactions are on other scales, see
+[the reaction audit](reaction_model_audit.md). In the brine below
+they gave about 50 times too much H3O+.
+
+From 0 to 90 °C the constants agree with the independent PHREEQC molality constants of `SystemPitzer`, converted to mole
+fraction, within 0.03 log10 units. The `STANDARD` rows are 1.75 too high for the first dissociation and 3.0 too low for the
+second. For a synthetic gas, oil and bicarbonate brine at 65 °C and 40 bara:
+
+| Quantity | `STANDARD` rows | `CPA_MM` rows | `SystemPitzer` |
+|---|---|---|---|
+| m(H3O+), mol/kg | 2.20e-4 | 4.12e-6 | 2.80e-6 |
+| m(CO3--), mol/kg | 2.2e-11 | 1.16e-6 | 2.84e-6 |
+| m(H3O+) m(HCO3-) / m(CO2) | 1.1e-4 | 2.1e-6 | 1.1e-6 |
+
+`getpH()` and `getpH("activity")` are on the molality scale, like `getpH("molality")`. The remaining difference from
+Pitzer comes from the unqualified ion parameters. The `MDEAprot` row keeps the offset of the shared table.
 
 ### Conservative acceptance of reactive flashes
 
@@ -540,9 +561,13 @@ element and charge rows. The final phase, mass, charge and reaction acceptance c
 - The multiphase flash confines ions to the aqueous phase. The fugacity coefficient of a divalent
   ion there is 1e-200 to 1e-305, so the solver scales it before forming the phase-fraction
   equations. See [Flash calculations](flash_calculations_guide.md).
+- NeqSim 3.32.0 can lose the aqueous phase and all ions of gas, oil and brine, mostly near 1 to 4 bara, without
+  an error. In these versions, compare the ion amounts before and after the flash.
 
 ## References
 
+- Edwards, T.J., Maurer, G., Newman, J. and Prausnitz, J.M. (1978). Vapor-liquid equilibria in multicomponent aqueous
+  solutions of volatile weak electrolytes. AIChE J. 24, 966-976.
 - Maribo-Mogensen, B. (2014). Development of an Electrolyte CPA Equation of State for Mixed
   Solvent Electrolytes. PhD thesis, Technical University of Denmark.
 - Maribo-Mogensen, B., Kontogeorgis, G.M. and Thomsen, K. (2012). Comparison of the Debye-Hückel
@@ -592,13 +617,14 @@ ReactiveElectrolyteCPAMMFlash.solveCoupled(fluid);
 For the same initialized Java fluid accessed via JPype use
 `JClass("neqsim.thermo.system.ReactiveElectrolyteCPAMMFlash").solveCoupled(fluid)`.
 Separate runs with 0.05 mol CO2 or H2S passed the numerical checks including
-a repeated solve and a change to 318.15 K and 50 bara. The 0.5 mol CO2 case
-still fails mass closure by approximately 2.89e-8 kg and rolls back. Treat a
+a repeated solve and a change to 318.15 K and 50 bara. The 0.5 mol CO2 case also
+passes, and agrees with `reactiveTPflash()`. A feed with 5 mol CO2 at 50 bara
+still fails mass closure by approximately 1.6e-8 kg and rolls back. Treat a
 failure as an unresolved state. No pH or speciation accuracy is established.
 
 ### Explicit stoichiometric mass basis
 
-For a new feed with 0.5 mol CO2, replace the call to
+For a new feed with a large reaction extent, replace the call to
 `fluid.chemicalReactionInit()` in the preceding example with
 
 ```java

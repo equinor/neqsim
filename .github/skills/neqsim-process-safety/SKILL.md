@@ -1,8 +1,8 @@
 ---
 name: neqsim-process-safety
-version: "1.7.1"
+version: "1.7.2"
 description: "Process safety methodology - barriers, PSFs/SCEs, HAZOP, LOPA, SIL per IEC 61511, integrated safety response, change revalidation, bow-tie, risk matrix, TR3001 overpressure studies, trapped-liquid rupture. USE WHEN: a task needs barrier registers, hazard identification, LOPA, SIF SIL assignment, ESD/blowdown/relief/flare evidence, safety revalidation, overpressure governing cases, PFP demand or risk evaluation. Anchors on neqsim.process.safety.barrier, .risk, .overpressure, .rupture."
-last_verified: "2026-12-26"
+last_verified: "2026-12-27"
 requires:
   java_packages: [neqsim.process.safety.barrier, neqsim.process.safety.risk, neqsim.process.safety.overpressure, neqsim.process.safety.rupture, neqsim.process.safety.risk.sis.nog070, neqsim.process.safety.esd, neqsim.process.safety.api14c, neqsim.process.safety.compliance]
 ---
@@ -77,6 +77,8 @@ Recommended sequence:
    material grade, flange class, fire basis, PFP endurance, relief availability,
    acceptance criteria, and evidence gaps.
 3. Use `TrappedInventoryCalculator` to calculate trapped mass and volume.
+   For a blowdown, give `DepressurizationSimulator` `createDepressurizationFluid()` with the gas volume when the
+   section has no liquid, and `createTotalInventoryFluid()` with the total volume when it has.
 4. Use `FireExposureScenario`, `MaterialStrengthCurve`, and
    `TrappedLiquidFireRuptureStudy` to calculate event times and limiting mode.
 5. Convert outputs to `SafetySystemDemand` for PFP checks and to

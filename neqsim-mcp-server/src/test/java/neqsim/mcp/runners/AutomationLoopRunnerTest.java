@@ -200,4 +200,92 @@ class AutomationLoopRunnerTest {
       assertFalse(right.has("code"));
     }
   }
+
+  /** The cases decide the status of a parametric study. One wrong output name is a warning (NeqSim-Colab issue 947). */
+  @Nested
+  class StudyStatus {
+    private static final String POWER = "{'address':'K.power','unit':'kW'}";
+    private static final String UNKNOWN = "{'address':'K.outTemperature','unit':'C'}";
+
+    /** Runs a study of one compressor with a feed rate in kg/hr. */
+    private static JsonObject study(double feedRate, String address, String unit, String values, String outputs) {
+      String model = "{'fluid':{'model':'SRK','temperature':298.15,'pressure':20.0,'mixingRule':'classic',"
+          + "'components':{'methane':0.9,'ethane':0.1}},'process':[{'type':'Stream','name':'feed','properties':{"
+          + "'flowRate':[" + feedRate + ",'kg/hr']}},{'type':'Compressor','name':'K','inlet':'feed',"
+          + "'properties':{'outletPressure':[60.0,'bara'],'isentropicEfficiency':0.78}}]}";
+      String json = "{'baseProcess':" + model + ",'sweeps':[{'address':'" + address + "','unit':'" + unit
+          + "','values':[" + values + "]}],'outputs':[" + outputs + "]}";
+      return JsonParser.parseString(ParametricStudyRunner.run(json.replace('\'', '"'))).getAsJsonObject();
+    }
+
+    private static JsonObject caseOf(JsonObject study, int index) {
+      return study.getAsJsonArray("cases").get(index).getAsJsonObject();
+    }
+
+    private static String verdict(JsonObject study) {
+      return study.getAsJsonObject("qualityGate").get("verdict").getAsString();
+    }
+
+    @Test
+    void unknownOutputIsAWarningAndKeepsTheOtherOutputs() {
+      JsonObject right = study(250000.0, "K.outletPressure", "bara", "60,80", POWER);
+      JsonObject study = study(250000.0, "K.outletPressure", "bara", "60,80", POWER + "," + UNKNOWN);
+      assertEquals("success", study.get("status").getAsString(), study.toString());
+      assertFalse(study.has("code"));
+      assertEquals("warning", verdict(study));
+      assertEquals(1, study.getAsJsonArray("warnings").size(), "one warning for the study, not one for each case");
+      assertTrue(study.get("warnings").toString().contains("Did you mean 'K.outletTemperature'?"), study.toString());
+      for (int i = 0; i < 2; i++) {
+        assertEquals(caseOf(right, i).get("outputs"), caseOf(study, i).get("outputs"));
+        assertTrue(caseOf(study, i).getAsJsonObject("outputErrors").has("K.outTemperature"));
+      }
+      assertEquals(right.get("outputSummary"), study.get("outputSummary"));
+
+      JsonObject unread = study.getAsJsonArray("unreadOutputs").get(0).getAsJsonObject();
+      assertEquals("K.outTemperature", unread.get("address").getAsString());
+      assertEquals(2, unread.get("casesWithoutValue").getAsInt());
+      assertTrue(unread.get("unitAddresses").toString().contains("\"K.power\""), unread.toString());
+      assertFalse(right.has("unreadOutputs") || right.has("warnings") || caseOf(right, 0).has("outputErrors"));
+    }
+
+    @Test
+    void studyWithoutAnyOutputValueFails() {
+      JsonObject study = study(250000.0, "K.outletPressure", "bara", "60", UNKNOWN + ",{'address':'K.powr'}");
+      assertEquals("OUTPUT_NOT_READABLE", study.get("code").getAsString(), study.toString());
+      assertEquals("failed", verdict(study));
+      assertTrue(study.get("message").getAsString().contains("K.powr"), study.toString());
+      assertTrue(study.get("message").getAsString().contains("K.outTemperature"), study.toString());
+    }
+
+    @Test
+    void impossibleSweepValuesAreRefusedAndTold() {
+      JsonObject flow = study(1000.0, "feed.flowRate", "kg/hr", "-1000,0,1000", POWER);
+      assertEquals("success", flow.get("status").getAsString(), flow.toString());
+      assertEquals("warning", verdict(flow));
+      assertEquals(1, flow.get("failedCases").getAsInt());
+      assertFalse(caseOf(flow, 0).get("converged").getAsBoolean());
+      assertTrue(caseOf(flow, 0).get("error").getAsString().contains("physical limits"), flow.toString());
+      assertEquals(0.0, caseOf(flow, 1).getAsJsonObject("outputs").get("K.power").getAsDouble(), 1.0e-9);
+      assertEquals(2, flow.getAsJsonObject("outputSummary").getAsJsonObject("K.power").get("sampleCount").getAsInt());
+
+      JsonObject efficiency = study(1000.0, "K.isentropicEfficiency", "", "0.7,1.2", POWER);
+      assertTrue(caseOf(efficiency, 0).get("converged").getAsBoolean(), efficiency.toString());
+      assertFalse(caseOf(efficiency, 1).get("converged").getAsBoolean(), efficiency.toString());
+    }
+
+    @Test
+    void negativeFeedInTheBaseProcessIsRefused() {
+      JsonObject study = study(-250000.0, "K.outletPressure", "bara", "60,80", POWER);
+      assertEquals("NO_CASE_CONVERGED", study.get("code").getAsString(), study.toString());
+      assertTrue(study.get("message").getAsString().contains("NEGATIVE_FLOW_RATE"), study.toString());
+      assertEquals("success", study(0.0, "K.outletPressure", "bara", "60", POWER).get("status").getAsString());
+    }
+
+    @Test
+    void processJsonNameInASweepGetsTheAddressName() {
+      JsonObject study = study(1000.0, "K.outPressure", "bara", "60", POWER);
+      assertEquals("NO_CASE_CONVERGED", study.get("code").getAsString());
+      assertTrue(study.get("message").getAsString().contains("Did you mean 'K.outletPressure'?"), study.toString());
+    }
+  }
 }

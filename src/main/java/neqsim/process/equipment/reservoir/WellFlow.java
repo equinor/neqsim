@@ -841,7 +841,7 @@ public class WellFlow extends TwoPortEquipment {
         double x = (-b + Math.sqrt(disc)) / (2.0 * a);
         outStream.setPressure(presRes * x, "bara");
       } else {
-        outStream.setFlowRate(calculateStreamInflow(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
+        outStream.setFlowRate(calculateProducedRate(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
       }
       break;
     case FETKOVICH:
@@ -855,7 +855,7 @@ public class WellFlow extends TwoPortEquipment {
         }
         outStream.setPressure(Math.sqrt(Math.pow(presRes, 2.0) - delta), "bara");
       } else {
-        outStream.setFlowRate(calculateStreamInflow(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
+        outStream.setFlowRate(calculateProducedRate(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
       }
       break;
     case BACKPRESSURE:
@@ -869,7 +869,7 @@ public class WellFlow extends TwoPortEquipment {
         }
         outStream.setPressure(Math.sqrt(Math.pow(presRes, 2.0) - delta), "bara");
       } else {
-        outStream.setFlowRate(calculateStreamInflow(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
+        outStream.setFlowRate(calculateProducedRate(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
       }
       break;
     case TABLE:
@@ -881,7 +881,7 @@ public class WellFlow extends TwoPortEquipment {
         double q = getInletStream().getFlowRate("MSm3/day");
         outStream.setPressure(interpolatePressureForFlow(q), "bara");
       } else {
-        outStream.setFlowRate(calculateStreamInflow(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
+        outStream.setFlowRate(calculateProducedRate(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
       }
       break;
     case LIQUID_INFLOW:
@@ -895,7 +895,8 @@ public class WellFlow extends TwoPortEquipment {
       } else {
         liquidRateSm3PerDay = inflowPerformance.rate(thermoSystem.getPressure("bara"));
         if (hasProducedMassPerStockTankVolume()) {
-          outStream.setFlowRate(liquidRateSm3PerDay * producedMassPerStockTankVolumeKgPerSm3 / 86400.0, "kg/sec");
+          outStream.setFlowRate(Math.max(0.0, liquidRateSm3PerDay) * producedMassPerStockTankVolumeKgPerSm3 / 86400.0,
+              "kg/sec");
         }
       }
       break;
@@ -914,7 +915,7 @@ public class WellFlow extends TwoPortEquipment {
           }
           outStream.setPressure(presout, "bara");
         } else {
-          outStream.setFlowRate(calculateStreamInflow(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
+          outStream.setFlowRate(calculateProducedRate(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
         }
       } else {
         wellProductionIndex = getInletStream().getFlowRate("MSm3/day")
@@ -923,6 +924,22 @@ public class WellFlow extends TwoPortEquipment {
       break;
     }
     outStream.run();
+  }
+
+  /**
+   * Calculate the rate that the outlet stream gets. A well with a bottom-hole pressure at or above the reservoir
+   * pressure does not flow. The inflow models are negative there, or not a number for Fetkovich, because crossflow into
+   * the reservoir is not modelled.
+   *
+   * @param pwf flowing bottom-hole pressure in bara
+   * @param presRes reservoir pressure in bara
+   * @return rate in MSm3/day, zero when the reservoir can not deliver
+   */
+  private double calculateProducedRate(double pwf, double presRes) {
+    if (inflowModel == InflowPerformanceModel.FETKOVICH && pwf >= presRes) {
+      return 0.0;
+    }
+    return Math.max(0.0, calculateStreamInflow(pwf, presRes));
   }
 
   /**
@@ -1176,7 +1193,7 @@ public class WellFlow extends TwoPortEquipment {
       // Preserve the calibrated PI boundary: downstream equipment may supply the flowing pressure.
       double flow = wellProductionIndex
           * (Math.pow(getInletStream().getPressure("bara"), 2.0) - Math.pow(thermoSystem.getPressure("bara"), 2.0));
-      outStream.setFlowRate(flow, "MSm3/day");
+      outStream.setFlowRate(Math.max(0.0, flow), "MSm3/day");
       outStream.run(id);
     }
     if (dt > 0.0 && (id == null || !id.equals(lastTransientInterval))) {
@@ -1615,21 +1632,72 @@ public class WellFlow extends TwoPortEquipment {
   }
 
   /**
-   * Estimate well production index from Darcy law parameters. Units: permeability in mD, viscosity in cP and lengths in
-   * meter.
+   * Estimate the gas pressure-squared production index from steady radial Darcy flow using the inlet temperature and
+   * gas compressibility factor. The inlet must be a single gas phase; its state is flashed on a private copy. Use the
+   * overload with explicit temperature and Z when representative gas properties are known independently.
    *
-   * @param permeability reservoir permeability
-   * @param thickness reservoir thickness
-   * @param viscosity fluid viscosity
-   * @param reservoirRadius drainage radius
-   * @param wellRadius wellbore radius
-   * @param skinFactor skin factor
+   * @param permeability reservoir permeability in mD
+   * @param thickness net reservoir thickness in m
+   * @param viscosity representative gas viscosity in cP
+   * @param reservoirRadius drainage radius in m
+   * @param wellRadius wellbore radius in m
+   * @param skinFactor dimensionless skin factor
+   * @throws IllegalArgumentException if the inlet is missing, is not single-phase gas or inputs are invalid
    */
   public void setDarcyLawParameters(double permeability, double thickness, double viscosity, double reservoirRadius,
       double wellRadius, double skinFactor) {
-    double numerator = 0.00708 * permeability * thickness;
-    double denominator = viscosity * (Math.log(reservoirRadius / wellRadius) + skinFactor);
-    setWellProductionIndex(numerator / denominator);
+    if (getInletStream() == null || getInletStream().getThermoSystem() == null) {
+      throw new IllegalArgumentException("Set the gas inlet stream first or supply temperature and Z explicitly");
+    }
+    SystemInterface fluid = getInletStream().getThermoSystem().clone();
+    new ThermodynamicOperations(fluid).TPflash();
+    if (fluid.getNumberOfPhases() != 1 || fluid.getPhase(0).getType() != PhaseType.GAS) {
+      throw new IllegalArgumentException(
+          "Radial gas Darcy index requires a single gas phase or explicit gas properties");
+    }
+    setDarcyLawParameters(permeability, thickness, viscosity, reservoirRadius, wellRadius, skinFactor,
+        fluid.getTemperature("K"), fluid.getPhase(0).getZ());
+  }
+
+  /**
+   * Estimate the constant gas production index J in MSm3/day/bar squared from steady radial Darcy flow, assuming
+   * constant viscosity and Z over the drawdown. Integration of Darcy's law with ideal standard-volume conversion gives
+   * q = pi*k*h*Tsc*(Pr^2-Pwf^2)/(mu*Z*T*Psc*(ln(re/rw)+skin)). This is a local pressure-squared approximation, not a
+   * real-gas pseudopressure or non-Darcy model.
+   *
+   * @param permeability reservoir permeability in mD
+   * @param thickness net reservoir thickness in m
+   * @param viscosity representative gas viscosity in cP
+   * @param reservoirRadius drainage radius in m
+   * @param wellRadius wellbore radius in m
+   * @param skinFactor dimensionless skin factor
+   * @param temperature representative reservoir gas temperature in K
+   * @param z representative dimensionless gas compressibility factor
+   * @throws IllegalArgumentException if any input or the effective radial resistance is invalid
+   */
+  public void setDarcyLawParameters(double permeability, double thickness, double viscosity, double reservoirRadius,
+      double wellRadius, double skinFactor, double temperature, double z) {
+    if (!Double.isFinite(permeability) || permeability <= 0.0 || !Double.isFinite(thickness) || thickness <= 0.0
+        || !Double.isFinite(viscosity) || viscosity <= 0.0 || !Double.isFinite(wellRadius) || wellRadius <= 0.0
+        || !Double.isFinite(reservoirRadius) || reservoirRadius <= wellRadius || !Double.isFinite(skinFactor)
+        || !Double.isFinite(temperature) || temperature <= 0.0 || !Double.isFinite(z) || z <= 0.0) {
+      throw new IllegalArgumentException("Radial gas Darcy parameters must be finite, positive and re > rw");
+    }
+    double resistance = Math.log(reservoirRadius / wellRadius) + skinFactor;
+    if (!Double.isFinite(resistance) || resistance <= 0.0) {
+      throw new IllegalArgumentException("Radial gas Darcy resistance ln(re/rw) + skin must be positive");
+    }
+    // Convert mD to m2, cP to Pa s, bar squared to Pa squared and m3/s to MSm3/day.
+    // Standard rate uses the same ideal reference as RateUnit (288.15 K, 101325 Pa).
+    double conversion = Math.PI * 9.869233e-16 * 1.0e10 * 86400.0 / (1.0e-3 * 1.0e6)
+        * neqsim.thermo.ThermodynamicConstantsInterface.standardStateTemperature
+        / neqsim.thermo.ThermodynamicConstantsInterface.atm;
+    double index = conversion * permeability * thickness / (viscosity * z * temperature * resistance);
+    if (!Double.isFinite(index) || index <= 0.0) {
+      throw new IllegalArgumentException("Radial gas Darcy production index is not finite and positive");
+    }
+    inflowModel = InflowPerformanceModel.PRODUCTION_INDEX;
+    setWellProductionIndex(index);
   }
 
   private double computeBackpressureFlow(double drawdown) {

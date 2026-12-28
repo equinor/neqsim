@@ -207,9 +207,71 @@ def test_flowsheet_documented_alias(client):
         "text/x-mermaid",
         "mermaid",
     )
+    graph = result["mermaid"].splitlines()
     require(
-        "Feed --> HP_Sep" in result["mermaid"],
-        "flowsheet topology drifted",
+        all(
+            line in graph
+            for line in (
+                '    n0(["Feed"])',
+                '    n1{{"HP Sep"}}',
+                "    n0 --> n1",
+            )
+        ),
+        "flowsheet equipment identity or topology drifted",
+        result,
+    )
+
+
+def test_flowsheet_quoted_labels_and_distinct_endpoints(client):
+    result = assert_success(
+        client.visualize(
+            {
+                "type": "flowsheetDiagram",
+                "equipment": [
+                    {"name": "Cooler (E-101)", "type": "cooler"},
+                    {"name": "end", "type": "valve"},
+                    {"name": "V-1", "type": "separator"},
+                    {"name": "V 1", "type": "separator"},
+                ],
+                "connections": [
+                    {"from": "Cooler (E-101)", "to": "end"},
+                    {"from": "end", "to": "V-1"},
+                    {"from": "V-1", "to": "V 1"},
+                ],
+            }
+        ),
+        "flowsheet",
+        "text/x-mermaid",
+        "mermaid",
+    )
+    graph = result["mermaid"].splitlines()
+    require(
+        all(
+            line in graph
+            for line in (
+                '    n0[["Cooler (E-101)"]]',
+                '    n1{"end"}',
+                '    n2{{"V-1"}}',
+                '    n3{{"V 1"}}',
+            )
+        )
+        and [line for line in graph if " --> " in line]
+        == ["    n0 --> n1", "    n1 --> n2", "    n2 --> n3"],
+        "quoted labels or distinct equipment connections drifted",
+        result,
+    )
+
+
+def test_empty_flowsheet_warns(client):
+    response = client.visualize({"type": "flowsheetDiagram", "equipment": []})
+    result = payload(response)
+    warnings = response.get("warnings", result.get("warnings", []))
+    require(
+        result.get("status") == "success"
+        and result.get("qualityGate", {}).get("verdict") == "warning"
+        and any("equipment" in warning for warning in warnings)
+        and "mermaid" not in result,
+        "empty equipment must warn rather than return a passed diagram",
         result,
     )
 
@@ -316,6 +378,11 @@ def main():
     tests = [
         ("bar chart and XML escaping", test_bar_chart_and_xml_escaping),
         ("documented flowsheet alias", test_flowsheet_documented_alias),
+        (
+            "quoted flowsheet labels",
+            test_flowsheet_quoted_labels_and_distinct_endpoints,
+        ),
+        ("empty flowsheet warning", test_empty_flowsheet_warns),
         (
             "styled table alias and HTML escaping",
             test_styled_table_alias_and_html_escaping,

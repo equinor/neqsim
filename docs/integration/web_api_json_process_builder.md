@@ -236,6 +236,8 @@ Properties are applied via reflection using setter methods. Two formats are supp
 `Expander` stops the build with the error `INVALID_EFFICIENCY`. A `Pump` with more than 1 vol% gas at the inlet runs,
 but gives a warning.
 
+**Flow rate** of a `Stream` is zero or positive. A negative value stops the build with the error `NEGATIVE_FLOW_RATE`.
+
 **Pump suction:** a `Pump` on liquid at its boiling point, such as the liquid from a separator, gives a note, because
 the height of the vessel is not in the model. Give `suctionLiquidHeight` (m), `suctionLinePressureDrop` (bar) and
 `checkNPSH: true` to check it. Too little suction head then gives a warning with the available and the required value,
@@ -881,8 +883,10 @@ For a transient, pass the same object in `processJson`. This command creates the
 
 `data.dynamicCapabilities` reports each unit's declared capability. Gas-only
 separators in `runDynamic` start at zero liquid level unless explicitly set.
-Direct Java simulations retain their startup convention; call `prepareDryGasStartup()`
-after the steady solve and before transient initialization to opt in. A completed run
+For a standard `Separator`, direct Java calls also fill the whole vessel with gas
+at transient initialization when gas is the only phase. Initialization warns and
+discards a positive level without a liquid phase. The optional `prepareDryGasStartup()`
+clears an unspecified level before instrumentation samples it. A completed run
 can return `qualityGate.verdict: warning`: check `warnings` for non-finite
 measurements, nonpositive pressure, pressure changes over 50% from the start,
 liquid levels reaching 90% or falling from positive to zero, and explicitly
@@ -900,6 +904,12 @@ Schedule `massFlow_kg_h` only for a feed without a valve after it. A valve decid
 the flow from its opening and the pressures, so a scheduled flow has no effect there.
 `data.boundarySchedule.actualMassFlow_kg_h` gives the flow in each step, and the reply
 has a warning when it differs more than 1% from the schedule.
+
+The schedule can also be a list with one object for each point, for example
+`[{"stream": "Feed", "time_seconds": 0, "massFlow_kg_h": 60000}, {"time_seconds": 120, "massFlow_kg_h": 30000}]`.
+Every point must give the same quantities. A block with a wrong JSON shape stops the run before the
+steady-state solve with `INPUT_ERROR`, the field name and the right shape. A field that `runDynamic`
+does not read gives a warning, and the quality gate becomes `warning`.
 
 Without `controlPhilosophy`, pressure and level controllers are added on the separator
 outlet valves. A valve without `percentValveOpening`, Cv or Kv is then sized for 50%
@@ -935,6 +945,11 @@ this loop opens the recycle valve when suction flow approaches the surge curve.
   "kp": 30, "ti_seconds": 5, "minOutput": 0, "maxOutput": 100
 }
 ```
+
+Use this loop also when the model has `antiSurgeSystems`. That block checks the equipment names and
+the design in the steady state, but it does not move a valve in `runDynamic`. The reply then has
+`data.antiSurgeSystems.appliedInTransient: false`, the binding result of the steady state, and a warning
+for each compressor without an automatic `surgeMargin` loop.
 
 | Measurement | Source | Setpoint unit |
 | --- | --- | --- |

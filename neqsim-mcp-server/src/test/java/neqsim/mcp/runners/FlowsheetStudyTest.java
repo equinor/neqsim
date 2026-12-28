@@ -4,10 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import neqsim.mcp.catalog.SchemaCatalog;
@@ -112,6 +114,129 @@ class FlowsheetStudyTest {
         result.getAsJsonArray("specificationTable").get(2).getAsJsonObject().get("result").getAsString());
     assertTrue(refusal("specification:{set:'easyGas',path:'S'}").contains("easeeGasH"));
     assertTrue(refusal("specification:{set:'easeeGasH',unit:'S'}").contains("Allowed fields"));
+  }
+
+  /** Hydrogen with a trace of water, where the phase envelope is not completed. The amounts of gas are filled in. */
+  private static final String HYDROGEN_BLEND = "{model:{fluid:{model:'SRK',temperature:288.15,pressure:70,"
+      + "mixingRule:'classic',components:{hydrogen:5,methane:84,ethane:5.2,propane:1.7,'n-butane':0.6,'n-pentane':%s,"
+      + "nitrogen:1.6,CO2:%s,water:0.004}},process:[{type:'Stream',name:'feed',properties:{flowRate:[1000,'kg/hr']}},"
+      + "{type:'Compressor',name:'K',inlet:'feed',properties:{outletPressure:[80,'bara']}}]},";
+
+  /**
+   * Checks a hydrogen blend against limits.
+   *
+   * @param pentane relative amount of n-pentane
+   * @param carbonDioxide relative amount of CO2
+   * @param fields study fields after the model
+   * @return study result
+   */
+  private static JsonObject blendStudy(double pentane, double carbonDioxide, String fields) {
+    return JsonParser
+        .parseString(FlowsheetStudy
+            .run(String.format(java.util.Locale.ROOT, HYDROGEN_BLEND, pentane, carbonDioxide) + fields + "}"))
+        .getAsJsonObject();
+  }
+
+  /**
+   * Finds the row of a method in the specification table.
+   *
+   * @param result product check
+   * @param method measurement method
+   * @return row of the table
+   */
+  private static JsonObject row(JsonObject result, String method) {
+    for (JsonElement element : result.getAsJsonArray("specificationTable")) {
+      if (method.equals(element.getAsJsonObject().get("method").getAsString())) {
+        return element.getAsJsonObject();
+      }
+    }
+    throw new IllegalArgumentException("No row for " + method);
+  }
+
+  /** NeqSim-Colab issue 940: a dew point that can not be calculated must not hide the other limits. */
+  @Test
+  void reportsTheOtherLimitsWhenOneIsNotCalculated() {
+    JsonObject result = blendStudy(0.2, 1.4, "specification:{set:'easeeGasH',path:'feed'}");
+    assertEquals("success", result.get("status").getAsString(), result.toString());
+    assertEquals(52.2, row(result, "ISO6976_WI_MJ_m3_0_15").get("value").getAsDouble(), 0.3);
+    assertEquals("pass", row(result, "CO2_molPct").get("result").getAsString());
+    assertEquals("pass", row(result, "waterDew_C").get("result").getAsString());
+    JsonObject dewPoint = row(result, "CCT_C");
+    assertEquals("not calculated", dewPoint.get("result").getAsString());
+    assertFalse(dewPoint.has("value") || dewPoint.has("margin"));
+    assertEquals(-25.0, dewPoint.get("lowestPossibleValue").getAsDouble(), 2.0);
+    assertTrue(dewPoint.get("note").getAsString().startsWith("CCT_C of feed could not be calculated"));
+    assertFalse(result.has("onSpec"));
+    assertEquals("not fully checked", result.get("specificationResult").getAsString());
+    assertEquals("warning", result.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertEquals(1, result.getAsJsonArray("warnings").size());
+  }
+
+  /** One broken limit is enough to say that the product is off specification. */
+  @Test
+  void brokenLimitDecidesWhenAnotherIsNotCalculated() {
+    JsonObject result = blendStudy(0.2, 3.5, "specification:{set:'easeeGasH',path:'feed'}");
+    assertFalse(result.get("onSpec").getAsBoolean());
+    assertEquals("fail", row(result, "CO2_molPct").get("result").getAsString());
+    assertEquals("not calculated", row(result, "CCT_C").get("result").getAsString());
+
+    // The cricondentherm is not known, but a dew point above the limit at one pressure proves that it is broken.
+    result = blendStudy(1.5, 1.4, "constraints:[{path:'feed',method:'CCT_C',max:28,unit:'F'}]");
+    assertEquals("success", result.get("status").getAsString(), result.toString());
+    assertFalse(result.get("onSpec").getAsBoolean());
+    assertEquals("fail", row(result, "CCT_C").get("result").getAsString());
+    // Without the trace of water the envelope is completed, and gives the value that the estimate must stay below.
+    String dryBlend = String.format(java.util.Locale.ROOT, HYDROGEN_BLEND, 1.5, 1.4).replace(",water:0.004", "");
+    JsonObject dry = JsonParser
+        .parseString(FlowsheetStudy.run(dryBlend + "constraints:[{path:'feed',method:'CCT_C',max:28,unit:'F'}]}"))
+        .getAsJsonObject();
+    double cricondentherm = row(dry, "CCT_C").get("value").getAsDouble();
+    double lowestPossible = row(result, "CCT_C").get("lowestPossibleValue").getAsDouble();
+    assertTrue(lowestPossible <= cricondentherm + 0.05, lowestPossible + " F against " + cricondentherm + " F");
+    assertEquals(cricondentherm, lowestPossible, 1.0);
+  }
+
+  /** A check without any value is an error that names the property. A grid point needs every limit. */
+  @Test
+  void refusesWhenNoLimitIsCalculated() {
+    JsonObject result = blendStudy(0.2, 1.4, "constraints:[{path:'feed',method:'CCT_C',max:-2}]");
+    assertEquals("error", result.get("status").getAsString());
+    assertTrue(result.get("reason").getAsString().startsWith("CCT_C of feed could not be calculated"));
+    assertFalse(result.has("onSpec") || result.has("specificationTable"));
+
+    result = blendStudy(0.2, 1.4,
+        "variables:[{path:'K.outletPressure',min:80,max:90,points:2}],"
+            + "constraints:[{path:'feed',method:'CCT_C',max:-2},{path:'feed',method:'CO2_molPct',max:2.5}],"
+            + "objective:[{path:'K',method:'shaftKW',weight:1}]");
+    assertEquals("error", result.get("status").getAsString());
+    assertFalse(result.has("best"));
+    assertTrue(result.get("reason").getAsString().startsWith("CCT_C of feed could not be calculated"));
+  }
+
+  /** A property that is only read does not change the conclusion, and a dry gas has no water dew point. */
+  @Test
+  void missingReadbackDoesNotChangeTheConclusion() {
+    JsonObject result = blendStudy(0.2, 1.4,
+        "constraints:[{path:'feed',method:'CCT_C',readOnly:true},{path:'feed',method:'CO2_molPct',max:2.5}]");
+    assertTrue(result.get("onSpec").getAsBoolean());
+    assertFalse(result.has("qualityGate"));
+    assertEquals("not calculated", row(result, "CCT_C").get("result").getAsString());
+
+    result = separatorStudy("constraints:[{path:'S',method:'waterDew_C',pressureBara:70,max:-8},"
+        + "{path:'S',method:'CO2_molPct',max:2.5}]");
+    assertFalse(result.has("onSpec"));
+    assertTrue(row(result, "waterDew_C").get("note").getAsString().contains("no water component"));
+  }
+
+  /** The quality gate does not say passed for a product that is off specification. */
+  @Test
+  void offSpecificationProductGetsWarning() {
+    JsonObject result = separatorStudy("constraints:[{path:'S',method:'CO2_molPct',max:1.0}]");
+    assertEquals("off specification", result.get("specificationResult").getAsString());
+    assertEquals("warning", result.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    result = separatorStudy("constraints:[{path:'S',method:'CO2_molPct',max:2.5}]");
+    assertEquals("on specification", result.get("specificationResult").getAsString());
+    assertFalse(result.has("qualityGate"));
   }
 
   /** Missing prices and off-spec points must not become an optimum. */
@@ -478,6 +603,73 @@ class FlowsheetStudyTest {
     assertFalse(check("max:2").has("warning"));
   }
 
+  /** Colab 949: a whole-stream gas-containing pressure must not certify a liquid product. */
+  @Test
+  void wholeStreamVapourPressureIsScreeningOnly() {
+    String live = "{model:{fluid:{model:'CPA',temperature:293.15,pressure:50,mixingRule:10,"
+        + "components:{nitrogen:0.006,CO2:0.015,methane:0.330,ethane:0.055,propane:0.040,'i-butane':0.010,"
+        + "'n-butane':0.022,'i-pentane':0.011,'n-pentane':0.014,'n-hexane':0.020,'n-heptane':0.025,"
+        + "'n-octane':0.030,'n-decane':0.040,nC12:0.050}},process:[{type:'Stream',name:'feed',"
+        + "properties:{flowRate:[100000,'kg/hr']}}]},";
+    for (double max : new double[] {0.7, 1000}) {
+      JsonObject result = JsonParser
+          .parseString(FlowsheetStudy.run(live + "constraints:[{path:'feed',method:'VPCR4_37_8Bara',max:" + max
+              + "},{path:'feed',method:'TVP37_8Bara',readOnly:true},{path:'feed',method:'CO2_molPct',max:100}]}"))
+          .getAsJsonObject();
+      assertEquals("success", result.get("status").getAsString(), result.toString());
+      assertEquals("not fully checked", result.get("specificationResult").getAsString(), result.toString());
+      assertFalse(result.has("onSpec") || result.has("best"), result.toString());
+      assertEquals("warning", result.getAsJsonObject("qualityGate").get("verdict").getAsString());
+      JsonObject rvp = row(result, "VPCR4_37_8Bara");
+      assertEquals("screening only", rvp.get("result").getAsString());
+      assertEquals(2, rvp.get("sourcePhaseCount").getAsInt());
+      assertTrue(rvp.get("sourceHasGas").getAsBoolean());
+      assertTrue(rvp.get("sampleBasisWarning").getAsString().contains("separated liquid"));
+      assertTrue(rvp.get("value").getAsDouble() > 10);
+      assertFalse(rvp.has("margin"));
+      JsonObject tvp = row(result, "TVP37_8Bara");
+      assertEquals("screening only", tvp.get("result").getAsString());
+      assertTrue(tvp.get("value").getAsDouble() > rvp.get("value").getAsDouble());
+      assertEquals("pass", row(result, "CO2_molPct").get("result").getAsString());
+      assertTrue(result.getAsJsonArray("warnings").size() >= 2);
+    }
+    JsonObject otherBroken = JsonParser.parseString(FlowsheetStudy.run(live
+        + "constraints:[{path:'feed',method:'VPCR4_37_8Bara',max:1000}," + "{path:'feed',method:'CO2_molPct',max:0}]}"))
+        .getAsJsonObject();
+    assertEquals("off specification", otherBroken.get("specificationResult").getAsString());
+    assertFalse(otherBroken.get("onSpec").getAsBoolean());
+    JsonObject readOnly = JsonParser
+        .parseString(FlowsheetStudy.run(live + "constraints:[{path:'feed',method:'VPCR4_37_8Bara',readOnly:true}]}"))
+        .getAsJsonObject();
+    assertEquals("success", readOnly.get("status").getAsString());
+    assertFalse(readOnly.has("onSpec"));
+    assertEquals("warning", readOnly.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    JsonObject envelope = JsonParser
+        .parseString(new neqsim.mcp.server.NeqSimTools()
+            .checkProductSpecs(live + "constraints:[{path:'feed',method:'VPCR4_37_8Bara',max:1000}]}"))
+        .getAsJsonObject();
+    assertEquals("success", envelope.get("status").getAsString(), envelope.toString());
+    assertEquals("warning", envelope.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    JsonObject data = envelope.getAsJsonObject("data");
+    assertEquals("not fully checked", data.get("specificationResult").getAsString(), envelope.toString());
+    assertFalse(data.has("onSpec"));
+    assertEquals("screening only", row(data, "VPCR4_37_8Bara").get("result").getAsString());
+  }
+
+  /** The separated liquid path still checks its limit and records a real source phase basis. */
+  @Test
+  void separatedLiquidVapourPressureStillChecked() {
+    JsonObject result = check("max:2");
+    assertEquals("success", result.get("status").getAsString());
+    assertTrue(result.get("onSpec").getAsBoolean());
+    JsonObject tvp = row(result, "TVP37_8Bara");
+    assertEquals("pass", tvp.get("result").getAsString());
+    assertEquals(1, tvp.get("sourcePhaseCount").getAsInt());
+    assertFalse(tvp.get("sourceHasGas").getAsBoolean());
+    assertFalse(tvp.has("sampleBasisWarning"));
+    assertEquals(1.09, tvp.get("value").getAsDouble(), 0.001);
+  }
+
   /** The published schema names the same fields as the check. */
   @Test
   void schemaListsAllowedFields() {
@@ -491,6 +683,201 @@ class FlowsheetStudyTest {
       String[] allowed = message.substring(message.indexOf("Allowed fields: ") + 16).split(", ");
       assertEquals(new java.util.TreeSet<String>(java.util.Arrays.asList(allowed)),
           new java.util.TreeSet<String>(item.getAsJsonObject("properties").keySet()));
+    }
+  }
+
+  /**
+   * Checks that the characterization input is used as written, or refused with a message that names the problem.
+   *
+   * @author NeqSim Development Team
+   * @version 1.0
+   */
+  @Nested
+  class FluidCharacterizationInput {
+    /** Invented near-critical oil. */
+    private static final String OIL = "{componentsMolPct:{nitrogen:0.45,CO2:1.20,methane:52.10,ethane:8.40,propane:5.60,"
+        + "'i-butane':1.10,'n-butane':2.40,'i-pentane':0.95,'n-pentane':1.25},"
+        + "tbp:[{name:'C6',molPct:1.70,gMol:84,densityGcm3:0.685},{name:'C7',molPct:2.60,gMol:96,densityGcm3:0.722},"
+        + "{name:'C8',molPct:2.45,gMol:107,densityGcm3:0.745},{name:'C9',molPct:1.80,gMol:121,densityGcm3:0.764}],"
+        + "plus:{name:'C10+',molPct:18,gMol:255,densityGcm3:0.862},temperatureC:95,eos:'PR',groups:12}";
+    /** Number of measured components and cuts in the oil. */
+    private static final int MEASURED = 13;
+
+    /**
+     * Creates the oil with some changed fields.
+     *
+     * @param changes fields that replace those of the oil
+     * @return laboratory data
+     */
+    private static JsonObject oil(String changes) {
+      JsonObject input = JsonParser.parseString(OIL).getAsJsonObject();
+      merge(input, JsonParser.parseString(changes).getAsJsonObject());
+      return input;
+    }
+
+    /**
+     * Replaces fields. An object is merged field by field.
+     *
+     * @param target record to change
+     * @param changes new fields
+     */
+    private static void merge(JsonObject target, JsonObject changes) {
+      for (String field : changes.keySet()) {
+        JsonElement value = changes.get(field);
+        if (value.isJsonObject() && target.has(field) && target.get(field).isJsonObject()) {
+          merge(target.getAsJsonObject(field), value.getAsJsonObject());
+        } else {
+          target.add(field, value);
+        }
+      }
+    }
+
+    /**
+     * Characterizes the oil with some changed fields.
+     *
+     * @param changes fields that replace those of the oil
+     * @return reply of the runner
+     * @throws Exception if the characterization fails
+     */
+    private static JsonObject run(String changes) throws Exception {
+      return JsonParser.parseString(FluidCharacterizationRunner.run(oil(changes).toString())).getAsJsonObject();
+    }
+
+    /**
+     * Requires that an input is refused.
+     *
+     * @param input laboratory data
+     * @return message to the user
+     */
+    private static String refusal(JsonObject input) {
+      return assertThrows(IllegalArgumentException.class, () -> FluidCharacterizationRunner.run(input.toString()))
+          .getMessage();
+    }
+
+    /**
+     * The checks must not change an ordinary oil.
+     *
+     * @throws Exception if the characterization fails
+     */
+    @Test
+    void ordinaryOilIsUnchanged() throws Exception {
+      JsonObject reply = run("{}");
+      assertEquals(269.97, reply.getAsJsonObject("after").get("pbBara").getAsDouble(), 0.01);
+      assertEquals(258.88, reply.getAsJsonObject("after").get("gor").getAsDouble(), 0.01);
+      assertFalse(reply.has("qualityGate"));
+      assertEquals(1, reply.getAsJsonArray("warnings").size());
+    }
+
+    /**
+     * Every group count in the stated range gives that number of groups.
+     *
+     * @param groups requested group count
+     * @param bubblePoint expected bubble point in bara
+     * @throws Exception if the characterization fails
+     */
+    @ParameterizedTest
+    @CsvSource({"1,254.15", "2,269.20", "3,271.20", "40,269.24"})
+    void groupCountIsUsedAsWritten(int groups, double bubblePoint) throws Exception {
+      JsonObject reply = run("{groups:" + groups + "}");
+      assertEquals(MEASURED + groups, reply.getAsJsonObject("characterizedComponents").size());
+      assertEquals(bubblePoint, reply.getAsJsonObject("after").get("pbBara").getAsDouble(), 0.01);
+      assertEquals(groups == 1, reply.getAsJsonArray("warnings").toString().contains("coarse split"));
+    }
+
+    /**
+     * A group count outside the range, or not a whole number, is refused by name.
+     *
+     * @param groups requested group count
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "41", "2.5", "'12'", "null"})
+    void impossibleGroupCountIsRefused(String groups) {
+      assertTrue(refusal(oil("{groups:" + groups + "}")).contains("groups"));
+    }
+
+    /**
+     * A density that no hydrocarbon of this molar mass has is refused for the plus fraction and for a TBP cut.
+     *
+     * @param density density in g/cm3
+     */
+    @ParameterizedTest
+    @ValueSource(doubles = {0.50, 1.60, 862.0})
+    void impossibleDensityIsRefused(double density) {
+      String message = refusal(oil("{plus:{densityGcm3:" + density + "}}"));
+      assertTrue(message.contains("densityGcm3") && message.contains("0.69 and 1.29"), message);
+      assertEquals(density > 100, message.contains("kg/m3"));
+
+      JsonObject input = oil("{}");
+      input.getAsJsonArray("tbp").get(1).getAsJsonObject().addProperty("densityGcm3", density);
+      assertTrue(refusal(input).contains("C7"));
+    }
+
+    /**
+     * A possible but unusual density gives the result with a warning.
+     *
+     * @param density density in g/cm3
+     * @throws Exception if the characterization fails
+     */
+    @ParameterizedTest
+    @ValueSource(doubles = {0.72, 1.05})
+    void unusualDensityGivesWarning(double density) throws Exception {
+      JsonObject reply = run("{plus:{densityGcm3:" + density + "}}");
+      assertEquals("warning", reply.getAsJsonObject("qualityGate").get("verdict").getAsString());
+      assertTrue(reply.getAsJsonArray("warnings").toString().contains("Watson factor"));
+    }
+
+    /**
+     * Pure hydrocarbons at both ends of the range must be possible: naphthalene, benzene, n-hexane and n-octacosane.
+     */
+    @Test
+    void watsonFactorOfPureHydrocarbons() {
+      assertEquals(9.3, CharacterizationRequest.watsonFactor(128.17, 1.0275), 0.05);
+      assertEquals(9.8, CharacterizationRequest.watsonFactor(78.11, 0.886), 0.05);
+      assertEquals(12.7, CharacterizationRequest.watsonFactor(86.18, 0.664), 0.05);
+      assertEquals(13.7, CharacterizationRequest.watsonFactor(394.77, 0.7976), 0.05);
+    }
+
+    /** An unknown field is refused at every level, with the field that was probably meant. */
+    @Test
+    void unknownFieldsAreRefused() {
+      assertTrue(refusal(oil("{plusModel:'Whitson'}")).contains("Unknown field 'plusModel'"));
+      assertTrue(refusal(oil("{groupss:12}")).contains("Did you mean 'groups'"));
+      assertTrue(refusal(oil("{plus:{density:0.9}}")).contains("Unknown field 'density' in plus"));
+      assertTrue(refusal(oil("{lab:{pbbara:270}}")).contains("Did you mean 'pbBara'"));
+      assertTrue(refusal(oil("{fit:{minMass:200}}")).contains("Unknown field 'minMass' in fit"));
+      assertTrue(refusal(oil("{flashLabMolPct:{oil:{}}}")).contains("Unknown field 'oil'"));
+    }
+
+    /** A missing or unusable field is named. */
+    @Test
+    void missingFieldsAreNamed() {
+      for (String field : new String[] {"componentsMolPct", "plus", "groups", "eos", "temperatureC"}) {
+        JsonObject input = oil("{}");
+        input.remove(field);
+        assertTrue(refusal(input).contains(field), field);
+      }
+      assertTrue(refusal(oil("{eos:'CPA'}")).contains("PR or SRK"));
+      assertTrue(refusal(oil("{tbp:{name:'C6'}}")).contains("tbp"));
+      assertTrue(refusal(oil("{plus:{name:'heavy'}}")).contains("C7+ or C10+"));
+      assertTrue(refusal(oil("{plus:{gMol:-255}}")).contains("gMol of C10+ must be positive"));
+    }
+
+    /** A plus fraction that can not be split is refused with the reason. */
+    @Test
+    void plusFractionThatCanNotBeSplitIsRefused() {
+      assertTrue(refusal(oil("{plus:{gMol:120}}")).contains("too low for C10+"));
+      assertTrue(refusal(oil("{plus:{gMol:700,densityGcm3:0.95}}")).contains("605"));
+      assertTrue(
+          refusal(oil("{plus:{name:'C50+',gMol:600,densityGcm3:0.95},groups:35}")).contains("30 carbon numbers"));
+      // The group boundaries follow equal mass, so a flat distribution can run out of carbon numbers.
+      assertTrue(refusal(oil("{plus:{gMol:600,densityGcm3:0.95},groups:40}")).contains("gave 38 groups"));
+    }
+
+    /** The total is reported when it is wrong. */
+    @Test
+    void wrongTotalIsRefused() {
+      String message = refusal(oil("{componentsMolPct:{methane:46.10}}"));
+      assertTrue(message.contains("100 mol%") && message.contains("94.000"), message);
     }
   }
 }

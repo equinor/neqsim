@@ -3,7 +3,7 @@ title: "Reaction Model Audit"
 description: "Compare active chemical reactions and parameter provenance across electrolyte EOS and GE models without changing the calculation path."
 ---
 
-NeqSim can use chemical-reaction equilibrium together with electrolyte EOS models such as Electrolyte-CPA and electrolyte GE models such as Pitzer. Electrolyte EOS models select the `STANDARD` mole-fraction reaction-data source, `SystemPitzer` selects the dedicated `PITZER` molality-standard-state source, and `SystemKentEisenberg` selects the dedicated `KENT_EISENBERG` apparent-constant source.
+NeqSim can use chemical-reaction equilibrium together with electrolyte EOS models such as Electrolyte-CPA and electrolyte GE models such as Pitzer. Electrolyte EOS models select the `STANDARD` mole-fraction reaction-data source, except `SystemElectrolyteCPAMM`, which selects `CPA_MM` with corrected carbonate rows. `SystemPitzer` selects the dedicated `PITZER` molality-standard-state source, and `SystemKentEisenberg` selects the dedicated `KENT_EISENBERG` apparent-constant source.
 
 A shared reaction name or stoichiometry is not evidence that its equilibrium constants, activity convention, or validity range transfer between thermodynamic models. Capture the actual initialized state with `ChemicalReactionModelAudit` before changing model-specific reactions.
 
@@ -94,7 +94,9 @@ $\ln K_x = \ln K_m - \ln 55.51$ for these reactions.
 | `water-H2S` | -20.14 | -20.11 (pK 6.99) | -0.03 |
 | `DEAprot` | -24.55 | -24.65 (pK 8.96) | +0.10 |
 
-The rows are unchanged, because correcting them alone does not improve the reported pH. For CO2-saturated water at
+`SystemElectrolyteCPAMM` does not use the first two rows. Its `CPA_MM` source has mole-fraction carbonate constants, and
+its default pH is on the molality scale, see [e-CPA-MM](electrolyte_cpa_mm.md). The `STANDARD` rows are unchanged for the
+other models, because correcting them alone does not improve the reported pH. For CO2-saturated water at
 298.15 K and 1 bara, electrolyte CPA gives:
 
 | Reaction data | $-\log_{10} m(\mathrm{H_3O^+})$ | `getpH()` |
@@ -103,7 +105,7 @@ The rows are unchanged, because correcting them alone does not improve the repor
 | STANDARD with corrected carbonate rows | 3.96 | 5.71 |
 | `setUseMolalCarbonateChemistry(true)` | 3.96 | 3.96 |
 
-The expected value is about 3.9. The legacy `getpH()` uses mole-fraction activity, which adds 1.74, and the wrong
+The expected value is about 3.9. `getpH("molality")` gives the first column with the activity coefficient included. The default `getpH()` uses mole-fraction activity, which adds 1.74, and the wrong
 `CO2water` constant hides half of that. A correction must therefore change the three rows and the pH convention together,
 and requalify the corrosion, scale and amine results that use them. Until then, use the molality option for the pH of
 carbonate brines with electrolyte CPA. MDEA loading is a separate problem: at 313.15 K and 50 wt% MDEA the calculated

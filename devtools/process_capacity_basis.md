@@ -99,8 +99,23 @@ volume and 15 °C combustion. CO2_molPct uses the overall wet composition.
 For automation readbacks use a variable path and unit instead of method.
 
 The reply has onSpec (true or false) and specificationTable with one row for each limit: value, unit, limits,
-margin and pass or fail. A product off specification is a successful calculation with onSpec false. The status is
-error only when the process or a property could not be calculated.
+margin and pass or fail. A product off specification is a successful calculation with onSpec false and quality
+gate warning. The status is error only when the process, or every property, could not be calculated.
+
+A property that can not be calculated gives a row with the result "not calculated" and a note, and a warning. The
+other limits are still checked:
+
+| Limits | onSpec | specificationResult |
+| --- | --- | --- |
+| All calculated and met | true | on specification |
+| At least one broken | false | off specification |
+| None broken, at least one not calculated | left out | not fully checked |
+
+The usual cases are CCT_C when the phase envelope can not be completed, such as hydrogen with a trace of water, and
+waterDew_C for a fluid without water. For CCT_C the row then has lowestPossibleValue, the highest hydrocarbon dew
+point of those at 10 to 70 bara. The cricondentherm is not lower than this. If it is above the limit, the limit is
+broken for certain and the row says fail. If it is below, the limit is not proven to be met. In runOptimization a
+point is rejected when a limit can not be calculated.
 
 Published limits can be selected by name with "specification": {"set": "easeeGasH", "path": "export scrubber"}.
 

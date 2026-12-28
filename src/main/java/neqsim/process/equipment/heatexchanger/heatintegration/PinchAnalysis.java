@@ -560,6 +560,9 @@ public class PinchAnalysis implements Serializable {
    */
   private double[] buildCompositeEnthalpy(List<HeatStream> streams, double[] tempArray, boolean isCold) {
     double[] qArray = new double[tempArray.length];
+    if (qArray.length == 0) {
+      return qArray;
+    }
     qArray[0] = 0.0;
 
     for (int i = 1; i < tempArray.length; i++) {

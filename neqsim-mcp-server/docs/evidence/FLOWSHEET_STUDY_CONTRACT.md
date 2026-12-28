@@ -11,11 +11,19 @@ engineering-handover model.
 
 | Surface | Qualified behavior |
 | --- | --- |
-| `checkProductSpecs` | Executes one canonical single-area model, evaluates caller-supplied constraints, and returns readings, limits, slacks, active constraints, feasibility, and the standard response evidence. |
+| `checkProductSpecs` | Executes one canonical single-area model, evaluates caller-supplied constraints, and returns readings, limits, slacks, active constraints, feasibility, and the standard response evidence. A limit whose property can not be calculated is marked `not calculated` and does not hide the others. `onSpec` is then false if another limit is broken, and left out otherwise. |
 | `runOptimization` | Executes a deterministic Cartesian grid of no more than 256 independent model copies and returns every sampled setting, objective contribution, feasibility decision, active constraint, selected point, and bound warning. |
 | Request check | Refuses, before the first trial, unknown fields in the study, variables, constraints and objective terms, constraints without a numeric `min` or `max` (unless `readOnly` is true), `min` above `max`, unknown methods, and units that can not be converted to the unit of the method. Limits in another pressure, temperature or power unit are compared in that unit. Each reading shows its unit. `constraintSummary` explains a study without a feasible point. |
 | Shared execution | Rejects non-grid algorithms, missing models, duplicate or invalid variable paths, missing objectives or product checks, invalid utilities, and grids above 256 trials. Each accepted trial must build and complete through the canonical process builder, report no simulation errors or warnings, be solved and complete, and pass the result checks of `runProcess`: no throttling valve that raises the pressure, no failed unit mass balance and no estimated column products. A rejected trial has `feasible: false` with the message in `error`, and is counted in `invalidTrialCount`. |
 | MCP boundary | Uses normal tool-access enforcement, JSON argument guardrails, standard response envelopes, validation evidence, and packaged STDIO transport. |
+
+For `checkProductSpecs`, `TVP37_8Bara` and `VPCR4_37_8Bara` read the whole source
+stream composition (not automatically a separated liquid sample). Each reading records
+the source phase count, gas presence and sample basis. With source gas, the finite value
+is retained as **screening only**; a requested liquid-product limit is not fully checked
+and cannot make the product on specification. Other independent limits still evaluate.
+A multiphase liquid without gas carries a sample-basis warning. VPCR4 is not the
+ASTM D6377 correlation; use the intended liquid-sample method and water basis.
 
 The synthetic fixture is a methane/CO2 feed and compressor. Product screening
 checks a CO2 constraint with no manipulated variable. Optimization samples two

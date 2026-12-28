@@ -686,10 +686,12 @@ public class Stream extends ProcessEquipmentBaseClass
   /** {@inheritDoc} */
   @Override
   public void setFlowRate(double flowrate, String unit) {
+    // The fluid stores a negative rate as zero, so every unit downstream would report 0 kW without a message.
+    if (flowrate < 0 || !Double.isFinite(flowrate)) {
+      throw new IllegalArgumentException(
+          "Expected a finite nonnegative flow rate for stream '" + getName() + "', but got " + flowrate + " " + unit);
+    }
     if (standardLiquidPhase != null && liquidInterval(unit) > 0) {
-      if (flowrate < 0 || !Double.isFinite(flowrate)) {
-        throw new IllegalArgumentException("Expected a finite nonnegative liquid rate");
-      }
       setFlowRate(flowrate == 0 ? 0 : flowrate / (liquidInterval(unit) * standardLiquidYield()), "kg/sec");
       return;
     }
@@ -714,8 +716,19 @@ public class Stream extends ProcessEquipmentBaseClass
 
   /** {@inheritDoc} */
   @Override
+  public void setPressure(double pressure) {
+    // The equation of state also solves a negative pressure, with a negative density and a duty that looks normal.
+    if (pressure < 0.0) {
+      throw new IllegalArgumentException(
+          "Expected a nonnegative absolute pressure for stream '" + getName() + "', but got " + pressure + " bara");
+    }
+    super.setPressure(pressure);
+  }
+
+  /** {@inheritDoc} */
+  @Override
   public void setPressure(double pressure, String unit) {
-    getFluid().setPressure(pressure, unit);
+    setPressure(new PressureUnit(pressure, unit).getValue("bara"));
   }
 
   /** {@inheritDoc} */
@@ -919,7 +932,8 @@ public class Stream extends ProcessEquipmentBaseClass
       // This adjusts the flow rate through this stream.
       // Typically used to match/manipulate mass balance.
       runController(dt, id);
-      this.setFlowRate(getController().getResponse(), "kg/hr");
+      // A stream can not flow backwards, so a controller that asks for less than zero gives a closed stream.
+      this.setFlowRate(Math.max(0.0, getController().getResponse()), "kg/hr");
     }
 
     run(id);
@@ -1306,11 +1320,13 @@ public class Stream extends ProcessEquipmentBaseClass
    */
   @Override
   public double getRVP(double referenceTemperature, String unit, String returnUnit, String rvpMethod) {
+    // Refuse a wrong label first, also when the calculation itself fails.
+    Standard_ASTM_D6377.RvpMethod method = Standard_ASTM_D6377.RvpMethod.fromLabel(rvpMethod);
     Standard_ASTM_D6377 standard = getVapourPressureStandard(referenceTemperature, unit);
     if (standard == null) {
       return Double.NaN;
     }
-    standard.setMethodRVP(rvpMethod);
+    standard.setMethodRVP(method);
     return standard.getValue("RVP", returnUnit);
   }
 

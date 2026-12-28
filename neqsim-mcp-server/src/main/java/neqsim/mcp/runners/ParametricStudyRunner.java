@@ -1,5 +1,6 @@
 package neqsim.mcp.runners;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -13,6 +14,8 @@ import com.google.gson.JsonParser;
 import neqsim.mcp.model.ApiEnvelope;
 import neqsim.process.automation.AutomationDiagnostics;
 import neqsim.process.automation.ProcessAutomation;
+import neqsim.process.automation.SimulationVariable;
+import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.processmodel.SimulationResult;
 
@@ -44,6 +47,12 @@ import neqsim.process.processmodel.SimulationResult;
  * Set {@code "includeUtilization": true} to get the same report for equipment with supplied dimensions only.
  * </p>
  *
+ * <p>
+ * The cases decide the status of a study. An output that cannot be read is left out of {@code outputs}, named in
+ * {@code outputErrors} of the case and in {@code unreadOutputs} of the study, and gives a warning. The study fails only
+ * when no case converged, no case passed its checks, or none of the requested outputs could be read.
+ * </p>
+ *
  * @author Even Solbraa @version 1.0
  */
 public class ParametricStudyRunner {
@@ -52,6 +61,12 @@ public class ParametricStudyRunner {
 
   /** Maximum total cases to prevent resource exhaustion. */
   private static final int MAX_TOTAL_CASES = 5000;
+
+  /** Cumulative budget for the optional tag reports, measured as individually serialized UTF-8 documents. */
+  private static final int MAX_TAG_REPORT_BYTES = 512 * 1024;
+
+  /** Number of similar addresses that are named for an output that cannot be read. */
+  private static final int MAX_CLOSEST_ADDRESSES = 5;
 
   private ParametricStudyRunner() {
   }
@@ -154,10 +169,13 @@ public class ParametricStudyRunner {
     int convergedCount = 0;
     int invalidCount = 0;
     int usableCount = 0;
+    int remainingTagBytes = MAX_TAG_REPORT_BYTES;
 
     for (int i = 0; i < cases.size(); i++) {
       Map<String, Double> inputValues = cases.get(i);
-      JsonObject caseResult = runCase(baseProcess, sweeps, inputValues, outputs, includeUtilization, i);
+      JsonObject caseResult = runCase(baseProcess, sweeps, inputValues, outputs, includeUtilization, i,
+          remainingTagBytes > 0);
+      remainingTagBytes = limitTagReport(caseResult, remainingTagBytes);
       if (caseResult.has("unknownAddress")) {
         return errorJson("UNKNOWN_ADDRESS", caseResult.get("unknownAddress").getAsString(),
             "No case was run. Use listSimulationUnits and listUnitVariables to find the addresses");
@@ -205,6 +223,10 @@ public class ParametricStudyRunner {
       addFailure(result, "NO_CASE_CONVERGED",
           "None of the " + cases.size() + " cases converged. " + firstError(caseResults));
     } else {
+      if (convergedCount < cases.size()) {
+        addStudyWarning(result, (cases.size() - convergedCount) + " of " + cases.size()
+            + " cases failed or did not converge and are left out of outputSummary. " + firstError(caseResults));
+      }
       addUnreadableOutputs(result, outputs, caseResults, convergedCount);
     }
 
@@ -250,9 +272,23 @@ public class ParametricStudyRunner {
     String summary = invalidCount + " of " + caseResults.size()
         + " cases failed the result checks of runProcess and are left out of outputSummary. First: " + reason;
     result.add("qualityGate", ApiEnvelope.qualityGate(usableCount > 0 ? "warning" : "failed", summary, true));
-    JsonArray warnings = new JsonArray();
-    warnings.add(summary);
-    result.add("warnings", warnings);
+    addStudyWarning(result, summary);
+  }
+
+  /**
+   * Adds a warning to the study. The first warning also sets the quality gate, and a stricter gate is kept.
+   *
+   * @param result study response
+   * @param message what the user must know before using the numbers
+   */
+  private static void addStudyWarning(JsonObject result, String message) {
+    if (!result.has("qualityGate")) {
+      result.add("qualityGate", ApiEnvelope.qualityGate("warning", message, true));
+    }
+    if (!result.has("warnings")) {
+      result.add("warnings", new JsonArray());
+    }
+    result.getAsJsonArray("warnings").add(message);
   }
 
   /**
@@ -288,42 +324,123 @@ public class ParametricStudyRunner {
   }
 
   /**
-   * Reports outputs that could not be read. The study fails when an output has no value in any case.
+   * Reports outputs that could not be read, once for the study instead of once for each case.
+   *
+   * <p>
+   * The solved cases and the other outputs are still right, so this is a warning. The study fails only when it has no
+   * output value at all, because it then does not answer the request.
+   * </p>
    *
    * @param result study response
    * @param outputs requested outputs
    * @param caseResults results of all cases
-   * @param convergedCount number of converged cases
+   * @param convergedCount number of converged cases, above zero
    */
   private static void addUnreadableOutputs(JsonObject result, List<OutputDef> outputs, JsonArray caseResults,
       int convergedCount) {
+    JsonArray unread = new JsonArray();
+    List<String> messages = new ArrayList<>();
+    boolean anyValue = false;
     for (OutputDef output : outputs) {
       int missing = 0;
       String reason = "";
       for (JsonElement element : caseResults) {
         JsonObject caseResult = element.getAsJsonObject();
-        String field = output.address + "_error";
-        if (caseResult.get("converged").getAsBoolean() && caseResult.getAsJsonObject("outputs").has(field)) {
-          reason = missing == 0 ? String.valueOf(caseResult.getAsJsonObject("outputs").get(field)) : reason;
+        if (!caseResult.get("converged").getAsBoolean()) {
+          continue;
+        }
+        if (caseResult.getAsJsonObject("outputs").has(output.address)) {
+          anyValue = true;
+        } else {
+          reason = missing == 0 ? caseResult.getAsJsonObject("outputErrors").get(output.address).getAsString() : reason;
           missing++;
         }
       }
       if (missing == 0) {
         continue;
       }
-      String message = "Output '" + output.address + "' could not be read in " + missing + " of " + convergedCount
-          + " converged cases: " + reason;
-      if (missing == convergedCount) {
-        addFailure(result, "OUTPUT_NOT_READABLE", message);
-        return;
+      JsonObject row = new JsonObject();
+      row.addProperty("address", output.address);
+      row.addProperty("reason", reason);
+      row.addProperty("casesWithoutValue", missing);
+      row.add("closestAddresses", output.help.closest);
+      row.add("unitAddresses", output.help.ofUnit);
+      unread.add(row);
+      messages.add("Output '" + output.address + "' could not be read in " + missing + " of " + convergedCount
+          + " converged cases: " + reason + "." + output.help.suggestion());
+    }
+    if (messages.isEmpty()) {
+      return;
+    }
+    result.add("unreadOutputs", unread);
+    if (anyValue) {
+      messages.forEach(message -> addStudyWarning(result, message));
+    } else {
+      addFailure(result, "OUTPUT_NOT_READABLE", String.join(" ", messages));
+    }
+  }
+
+  /**
+   * Finds the addresses that can be used instead of one that could not be set or read.
+   *
+   * <p>
+   * Process JSON calls an outlet specification {@code outPressure} or {@code outTemperature}, while an address uses
+   * {@code outletPressure} or {@code outletTemperature}. That name is tried first and is the only suggestion when it
+   * works. Otherwise the names with the closest spelling are taken from the variable list of the unit.
+   * </p>
+   *
+   * @param auto automation facade for the process
+   * @param address address that failed
+   * @param forInput true for a swept input, false for an output
+   * @return similar addresses and all addresses of the unit, empty when the unit has no variable list
+   */
+  private static AddressHelp findUsableAddresses(ProcessAutomation auto, String address, boolean forInput) {
+    AddressHelp help = new AddressHelp();
+    // An area prefix "area::" can hold dots, so the unit name ends at the first dot after it.
+    int unitEnd = address.indexOf('.', Math.max(0, address.indexOf("::")));
+    int propertyStart = address.lastIndexOf('.') + 1;
+    if (unitEnd < 0) {
+      return help;
+    }
+    String unit = address.substring(0, unitEnd);
+    String property = address.substring(propertyStart);
+    try {
+      List<SimulationVariable> variables = forInput ? auto.getInputVariables(unit) : auto.getVariableList(unit);
+      variables.forEach(variable -> help.ofUnit.add(variable.getAddress()));
+      if (property.matches("out[A-Z].*")) {
+        String outletAddress = address.substring(0, propertyStart) + "outlet" + property.substring("out".length());
+        if (forInput ? auto.isWritableAddress(outletAddress) : isReadable(auto, outletAddress)) {
+          help.closest.add(outletAddress);
+          return help;
+        }
       }
-      if (!result.has("qualityGate")) {
-        result.add("qualityGate", ApiEnvelope.qualityGate("warning", message, true));
+      List<String> closestNames = auto.getDiagnostics().diagnosePropertyNotFound(address, unit, property, variables)
+          .getSuggestions();
+      for (SimulationVariable variable : variables) {
+        if (closestNames.contains(variable.getName()) && help.closest.size() < MAX_CLOSEST_ADDRESSES) {
+          help.closest.add(variable.getAddress());
+        }
       }
-      if (!result.has("warnings")) {
-        result.add("warnings", new JsonArray());
-      }
-      result.getAsJsonArray("warnings").add(message);
+    } catch (RuntimeException unavailable) {
+      // The help is optional. Without it, the message still names the address that failed.
+      return new AddressHelp();
+    }
+    return help;
+  }
+
+  /**
+   * Tells whether an address has a value.
+   *
+   * @param auto automation facade for the solved process
+   * @param address address to read
+   * @return true when it can be read
+   */
+  private static boolean isReadable(ProcessAutomation auto, String address) {
+    try {
+      auto.getVariableValue(address, "");
+      return true;
+    } catch (RuntimeException unreadable) {
+      return false;
     }
   }
 
@@ -361,12 +478,16 @@ public class ParametricStudyRunner {
    * @param outputs the output definitions to collect
    * @param includeUtilization true to report the utilization of each unit
    * @param caseIndex the index of this case
+   * @param includeTags whether the study still has capacity for a tag report
    * @return a JsonObject containing the case results
    */
   private static JsonObject runCase(JsonObject baseProcess, List<SweepDef> sweeps, Map<String, Double> inputValues,
-      List<OutputDef> outputs, boolean includeUtilization, int caseIndex) {
+      List<OutputDef> outputs, boolean includeUtilization, int caseIndex, boolean includeTags) {
     JsonObject caseResult = new JsonObject();
     caseResult.addProperty("caseIndex", caseIndex);
+    if (includeUtilization) {
+      caseResult.addProperty("tagReportStatus", "not_evaluated");
+    }
 
     // Record input values
     JsonObject inputs = new JsonObject();
@@ -415,7 +536,13 @@ public class ParametricStudyRunner {
       // Set sweep variables
       for (SweepDef sweep : sweeps) {
         double value = inputValues.get(sweep.address);
-        auto.setVariableValue(sweep.address, value, sweep.unit);
+        requirePossibleValue(auto, sweep, value);
+        try {
+          auto.setVariableValue(sweep.address, value, sweep.unit);
+        } catch (IllegalArgumentException refused) {
+          throw new IllegalArgumentException(
+              refused.getMessage() + "." + findUsableAddresses(auto, sweep.address, true).suggestion(), refused);
+        }
       }
 
       // Re-run the process
@@ -434,19 +561,33 @@ public class ParametricStudyRunner {
 
       // Extract outputs
       if (!outputs.isEmpty()) {
+        // Errors are kept apart, so that every key in "outputs" is an address that was asked for and has a value.
         JsonObject outputVals = new JsonObject();
+        JsonObject outputErrors = new JsonObject();
         for (OutputDef out : outputs) {
           try {
             double val = auto.getVariableValue(out.address, out.unit);
             outputVals.addProperty(out.address, val);
           } catch (Exception e) {
-            outputVals.addProperty(out.address + "_error", e.getMessage());
+            outputErrors.addProperty(out.address, String.valueOf(e.getMessage()));
+            if (out.help == null) {
+              out.help = findUsableAddresses(auto, out.address, false);
+            }
           }
         }
         caseResult.add("outputs", outputVals);
+        if (outputErrors.size() > 0) {
+          caseResult.add("outputErrors", outputErrors);
+        }
       }
       if (includeUtilization) {
-        caseResult.add("utilization", summarizeUtilization(auto.getUtilizationSnapshot()));
+        JsonObject snapshot = JsonParser.parseString(auto.getUtilizationSnapshot()).getAsJsonObject();
+        caseResult.add("utilization", summarizeUtilization(snapshot));
+        if (includeTags) {
+          addTagReport(caseResult, snapshot, process);
+        } else {
+          caseResult.addProperty("tagReportStatus", "omitted_size_limit");
+        }
       }
     } catch (Exception e) {
       caseResult.addProperty("converged", false);
@@ -457,13 +598,33 @@ public class ParametricStudyRunner {
   }
 
   /**
+   * Refuses a swept value that is physically impossible, such as a negative flow or an efficiency of 1.2. The limits
+   * are those of {@link ProcessAutomation#setVariableValueSafe}, which {@code runProcessLoop} uses. An unusual but
+   * possible value is accepted.
+   *
+   * @param auto automation facade with the limits
+   * @param sweep swept input
+   * @param value value for this case
+   * @throws IllegalArgumentException if the value is outside the limits
+   */
+  private static void requirePossibleValue(ProcessAutomation auto, SweepDef sweep, double value) {
+    String property = sweep.address.substring(sweep.address.lastIndexOf('.') + 1);
+    AutomationDiagnostics.DiagnosticResult diagnosis = auto.getDiagnostics().validatePhysicalBounds(property, value,
+        sweep.unit);
+    if (diagnosis != null && !"WARNING".equals(diagnosis.getContext().get("severity"))) {
+      throw new IllegalArgumentException(
+          "Input '" + sweep.address + "': " + (value + " " + sweep.unit).trim() + " is outside the physical limits "
+              + diagnosis.getContext().get("hardMin") + " to " + diagnosis.getContext().get("hardMax") + ".");
+    }
+  }
+
+  /**
    * Reduces a utilization snapshot to one line per unit and the unit closest to, or furthest above, its limit.
    *
-   * @param snapshotJson snapshot from {@link ProcessAutomation#getUtilizationSnapshot()}
+   * @param snapshot snapshot from {@link ProcessAutomation#getUtilizationSnapshot()}
    * @return bottleneck, limiting constraint and utilization in percent per unit
    */
-  private static JsonObject summarizeUtilization(String snapshotJson) {
-    JsonObject snapshot = JsonParser.parseString(snapshotJson).getAsJsonObject();
+  private static JsonObject summarizeUtilization(JsonObject snapshot) {
     JsonObject summary = new JsonObject();
     JsonObject units = new JsonObject();
     double highest = 0.0;
@@ -489,6 +650,128 @@ public class ParametricStudyRunner {
     summary.addProperty("anyHardLimitExceeded", snapshot.get("anyHardLimitExceeded").getAsBoolean());
     summary.add("units", units);
     return summary;
+  }
+
+  /**
+   * Keeps complete case reports in sweep order, never a partial set of equipment.
+   *
+   * @param result one case response
+   * @param remaining remaining UTF-8 bytes across this study
+   * @return remaining budget, zero after the first omission
+   */
+  static int limitTagReport(JsonObject result, int remaining) {
+    if (!result.has("byTag")) {
+      return remaining;
+    }
+    int bytes = GSON.toJson(result.get("byTag")).getBytes(StandardCharsets.UTF_8).length;
+    if (bytes > remaining) {
+      result.remove("byTag");
+      result.remove("massBalanceStatus");
+      result.remove("energyBalanceStatus");
+      result.addProperty("tagReportStatus", "omitted_size_limit");
+      return 0;
+    }
+    return remaining - bytes;
+  }
+
+  /**
+   * Joins post-sweep capacity and mass-balance evidence without changing the original capacity ranking. Multiple units
+   * can share a tag, including a tag equal to another unit's fallback name.
+   *
+   * @param result case response
+   * @param snapshot capacity snapshot from this solved case
+   * @param process process after applying this case's setpoints
+   */
+  private static void addTagReport(JsonObject result, JsonObject snapshot, ProcessSystem process) {
+    try {
+      JsonObject evidence = SimulationResult.buildMassBalanceEvidence(process);
+      JsonObject balances = evidence.getAsJsonObject("units");
+      JsonObject byTag = new JsonObject();
+      for (JsonElement entry : snapshot.getAsJsonArray("units")) {
+        JsonObject unit = entry.getAsJsonObject();
+        String name = unit.get("name").getAsString();
+        ProcessEquipmentInterface equipment = process.getUnit(name);
+        String tag = equipment == null ? null : equipment.getTagName();
+        boolean tagged = tag != null && !tag.isBlank();
+        String key = tagged ? tag : name;
+        JsonObject row = new JsonObject();
+        row.addProperty("name", name);
+        row.addProperty("keySource", tagged ? "tagName" : "name");
+        row.add("type", unit.get("type"));
+        if (finite(unit, "power_kW")) {
+          row.add("power_kW", unit.get("power_kW"));
+        }
+        if (balances.has(name)) {
+          row.add("massBalance", balances.get(name));
+        } else {
+          JsonObject missing = new JsonObject();
+          missing.addProperty("evaluated", false);
+          row.add("massBalance", missing);
+        }
+        boolean enabled = unit.get("capacityAnalysisEnabled").getAsBoolean() && equipment != null
+            && equipment.isActive() && !equipment.isLockedInactive();
+        JsonArray constraints = new JsonArray();
+        boolean evaluated = false;
+        for (JsonElement item : unit.getAsJsonArray("constraints")) {
+          JsonObject constraint = constraintReport(item.getAsJsonObject(), enabled);
+          evaluated |= constraint.has("utilizationPercent");
+          constraints.add(constraint);
+        }
+        row.addProperty("capacityStatus", evaluated ? "evaluated" : "not_evaluated");
+        row.add("constraints", constraints);
+        if (!byTag.has(key)) {
+          byTag.add(key, new JsonArray());
+        }
+        byTag.getAsJsonArray(key).add(row);
+      }
+      result.add("byTag", byTag);
+      result.addProperty("tagReportStatus", "reported");
+      result.add("massBalanceStatus", evidence.get("status"));
+      result.addProperty("energyBalanceStatus", "not_evaluated");
+    } catch (RuntimeException unavailable) {
+      // Reporting must not turn a valid calculation into a failed solve.
+      result.addProperty("tagReportStatus", "unavailable");
+    }
+  }
+
+  /**
+   * Keeps the native limit provenance even for disabled checks, without presenting an inactive value as a reading.
+   *
+   * @param constraint snapshot row
+   * @param active whether the unit participates in capacity analysis
+   * @return compact per-constraint report
+   */
+  private static JsonObject constraintReport(JsonObject constraint, boolean active) {
+    JsonObject row = new JsonObject();
+    for (String field : List.of("name", "unit", "enabled", "basis", "applicableLimitRole", "applicableLimitSource")) {
+      if (constraint.has(field)) {
+        row.add(field, constraint.get(field));
+      }
+    }
+    if (finite(constraint, "applicableLimit")) {
+      row.add("applicableLimit", constraint.get("applicableLimit"));
+    }
+    boolean evaluated = active && constraint.get("enabled").getAsBoolean() && row.has("applicableLimit")
+        && finite(constraint, "current") && finite(constraint, "utilizationPercent");
+    row.addProperty("status", evaluated ? "evaluated" : "not_evaluated");
+    if (evaluated) {
+      row.add("current", constraint.get("current"));
+      row.add("utilizationPercent", constraint.get("utilizationPercent"));
+    }
+    return row;
+  }
+
+  /**
+   * Checks that a numeric snapshot field can be transported as a JSON number.
+   *
+   * @param row snapshot row
+   * @param field field name
+   * @return true for a finite number
+   */
+  private static boolean finite(JsonObject row, String field) {
+    JsonElement value = row.get(field);
+    return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()
+        && Double.isFinite(value.getAsDouble());
   }
 
   /**
@@ -636,10 +919,31 @@ public class ParametricStudyRunner {
   private static class OutputDef {
     final String address;
     final String unit;
+    /** Addresses to use instead, null until the output could not be read. */
+    AddressHelp help;
 
     OutputDef(String address, String unit) {
       this.address = address;
       this.unit = unit;
+    }
+  }
+
+  /** Addresses that can be used instead of one that failed. */
+  private static class AddressHelp {
+    /** Addresses with a similar name. */
+    final JsonArray closest = new JsonArray();
+    /** All addresses of the unit. */
+    final JsonArray ofUnit = new JsonArray();
+
+    /**
+     * Names the similar addresses.
+     *
+     * @return sentence that starts with a space, or an empty text when no address is similar
+     */
+    String suggestion() {
+      List<String> names = new ArrayList<>();
+      closest.forEach(name -> names.add("'" + name.getAsString() + "'"));
+      return names.isEmpty() ? "" : " Did you mean " + String.join(" or ", names) + "?";
     }
   }
 

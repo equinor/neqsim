@@ -1,7 +1,7 @@
 ---
 name: neqsim-hydrogen-production
 description: "Hydrogen production routes with NeqSim - SMR, ATR, POX, WGS, PSA, CO2 capture, electrolysis (PEM/Alkaline/SOEC/AEM), ammonia cracking, blue/green H2 flowsheets and plant cost. USE WHEN: modeling reformers, syngas generators, shift reactors, PSA, H2 drying/compression/export, electrolyzer I-V curves, para/ortho conversion or catalyst deactivation. Covers ReformerFurnace, WaterGasShiftReactor, BlueHydrogenPlantBuilder, PSACascade, Electrolyzer."
-last_verified: "2026-12-26"
+last_verified: "2026-12-27"
 ---
 
 # Hydrogen Production with NeqSim
@@ -34,7 +34,7 @@ H2), and water electrolysis (green/pink H2). Companion to
 | ISO 14687 | Hydrogen fuel quality (PEM-FC grade ≥ 99.97% H₂) |
 | ISO 22734 | Industrial water electrolyzers — safety |
 | IEC 62282 | Fuel cell technologies (electrochemistry conventions) |
-| API 941 | Steels for H₂ service (Nelson curves) |
+| API 941 | Steels for H₂ service (Nelson curves): `NelsonCurveAssessment` or `runMaterialsReview` with names such as `2.25Cr-1Mo`, `P22` or `316L`. "Not assessed" means no curve for the material, not approval. C-0.5Mo uses the carbon steel limit |
 | ASME B31.12 | Hydrogen piping and pipelines |
 | EIGA Doc 121 | H₂ generator design (SMR/electrolysis) |
 | IRENA 2022 | Green H₂ cost benchmarks |

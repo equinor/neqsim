@@ -130,6 +130,7 @@ compressor power or a non-finite separator duty downstream.
 
 | Step | Action | Why It Helps |
 |------|--------|-------------|
+| 0 | Check that every feed has flow. `ProcessValidator.emptyFeedIssues(process)` and the MCP code `EMPTY_FEED` name a feed without flow | A loop without its feed collects or loses material in every pass and can not close |
 | 1 | Increase tolerance: `recycle.setTolerance(1e-3)` (default is ~1e-6) | Tight tolerance may be impossible for complex loops |
 | 2 | Add damping: `recycle.setFlowAccelerationFactor(0.5)` | Prevents oscillation by under-relaxing composition updates |
 | 3 | Provide a good initial estimate on the recycle stream (set T, P, flow, composition close to expected) | Poor initial guess causes divergence in early iterations |

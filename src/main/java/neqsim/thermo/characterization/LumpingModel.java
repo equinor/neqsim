@@ -241,7 +241,37 @@ public class LumpingModel implements java.io.Serializable {
     /** Original requested numberOfPseudoComponents for warning purposes. */
     private int requestedPseudoComponents = -1;
 
+    /** True when the number of plus fraction groups must be used as it is. */
+    private boolean exactPlusFractionGroups = false;
+
     public PVTLumpingModel() {
+    }
+
+    /**
+     * Set the number of plus fraction groups, and do not let the total number of pseudo-components raise it.
+     *
+     * <p>
+     * With {@link #setNumberOfLumpedComponents(int)} the total of TBP fractions and groups is at least 7 unless another
+     * total is set, so few groups after few TBP fractions become more groups. With this method the plus fraction gets
+     * exactly the number asked for.
+     * </p>
+     *
+     * @param groups number of plus fraction groups, at least 1
+     * @throws IllegalArgumentException if the number is below 1
+     */
+    public void setExactPlusFractionGroups(int groups) {
+      if (groups < 1) {
+        throw new IllegalArgumentException("The plus fraction needs at least 1 group, got " + groups);
+      }
+      super.setNumberOfLumpedComponents(groups);
+      exactPlusFractionGroups = true;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public void setNumberOfLumpedComponents(int lumpedNumb) {
+      exactPlusFractionGroups = false;
+      super.setNumberOfLumpedComponents(lumpedNumb);
     }
 
     /**
@@ -279,6 +309,12 @@ public class LumpingModel implements java.io.Serializable {
         if (system.getPhase(0).hasComponent("C" + Integer.toString(compNumb) + "_PC")) {
           numberOfDefinedTBPcomponents++;
         }
+      }
+
+      if (exactPlusFractionGroups) {
+        // The total follows from the groups: 1 group after 4 TBP fractions is 5 pseudo-components, not the default 7.
+        numberOfPseudocomponents = numberOfDefinedTBPcomponents + numberOfLumpedComponents;
+        requestedPseudoComponents = -1;
       }
 
       // Validation and warning for potential override (item 4)

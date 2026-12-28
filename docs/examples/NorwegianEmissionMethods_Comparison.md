@@ -45,6 +45,26 @@ The source-backed static entry points are:
 - `calculateConventionalNMVOC(double producedWaterVolume_m3, double pressureDrop_bar)`
 - `calculateConventionalEmissions(double producedWaterVolume_m3, double pressureDrop_bar)`
 
+## Compare on the same operating period
+
+After calculating emissions from a gas stream, use
+`compareWithConventionalMethod(volume_m3, pressureDrop_bar)` for an 8,760-hour
+year, or `compareWithConventionalMethod(volume_m3, pressureDrop_bar, periodHours)`
+for an explicit period. Supply the total water volume handled during that same
+period. The thermodynamic tonnes are the calculated constant gas-stream
+emission rates times the operating hours, not the water volume divided by an
+assumed water rate. The conventional tonnes still depend on water volume and
+pressure drop. For changing gas rates, integrate the separate operating
+periods rather than treating one stream result as a year-long measured average.
+
+As an illustrative comparison, a 120 kg/h flash gas (72 mol% methane, 8%
+ethane, 5% propane, 2% n-butane, 10% CO2, 3% nitrogen) carries about 538.1
+tonnes of methane in 8,760 hours. For 500 m3/h of water and a 10 bar pressure
+drop the conventional result is 613.2 tonnes. For a 720-hour period with the
+same streams, the corresponding totals are 44.227 and 50.400 tonnes. Agreement
+depends on gas composition, gas rate, water throughput and pressure drop; it
+does not establish field accuracy or regulatory acceptance.
+
 ## Thermodynamic screening calculation
 
 `ProducedWaterDegassingSystem` builds three pressure-reduction stages: degasser,

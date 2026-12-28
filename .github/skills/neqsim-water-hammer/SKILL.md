@@ -1,7 +1,7 @@
 ---
 name: neqsim-water-hammer
 description: "Water hammer and liquid hammer screening workflow for NeqSim. USE WHEN: evaluating fast valve closures, pump trips, check-valve slam, hydraulic surge, STID/P&ID route extraction, tagreader event windows, or MCP runWaterHammer studies. Covers WaterHammerPipe, WaterHammerStudy, STID route geometry, tagreader field-data overrides, pressure envelopes, Joukowsky checks, and screening limitations."
-last_verified: "2026-12-26"
+last_verified: "2026-12-27"
 ---
 
 # Water Hammer and Liquid Hammer Screening
@@ -76,6 +76,12 @@ and ESD handoff; this boundary adds no independent scheduler or solver.
    If `getWaterVaporPressurePa()` is finite, report the first accepted crossing time
    and distance when `hasWaterVaporPressureCrossing()` is true. Other fluids need
    a separate phase-limit check. A positive wave-speed override takes precedence.
+   Use the largest stable time step: leave out `timeStep_s`, or step with `getMaxStableTimeStep()`. Shorter steps smear
+   the front and can hide more than half of the force on a pipe leg. Refine with more nodes. Check
+   `validation.averageCourantNumber`: the default is 0.9, and `courantNumber` 1.0 gives the sharpest front.
+   For the force between two bends use `TransientForceCalculator.fromWaterHammerPipe(pipe, start, end)`, see
+   [force on pipe supports](../../../docs/wiki/water_hammer_implementation.md#force-on-pipe-supports). Servers up to
+   3.32.0 give about twice the right force: use the change in `(p2 - p1) * area` from the start instead.
 6. Recommend detailed surge analysis when peak pressure approaches design
    pressure, the route has varying diameters/branches, vapor cavities are likely,
    or support loads/stress checks are required.

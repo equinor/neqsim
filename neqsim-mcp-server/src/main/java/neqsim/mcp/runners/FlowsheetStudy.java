@@ -23,8 +23,28 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * @version 1.0
  */
 public final class FlowsheetStudy {
+  /** Pressures in bara where the hydrocarbon dew point is read when the phase envelope can not be completed. */
+  private static final double[] DEW_POINT_PRESSURES = {10, 20, 30, 40, 50, 60, 70};
+
   /** Utility class. */
   private FlowsheetStudy() {
+  }
+
+  /** A product property that has no result, for a flowsheet that is solved. The other properties can still be read. */
+  private static final class PropertyNotCalculatedException extends IllegalArgumentException {
+    private static final long serialVersionUID = 1L;
+
+    /**
+     * Names the property, the unit and the reason.
+     *
+     * @param property method or variable that was read
+     * @param unit unit name
+     * @param reason why there is no result
+     * @param cause error from the calculation, or null
+     */
+    private PropertyNotCalculatedException(String property, String unit, String reason, Throwable cause) {
+      super(property + " of " + unit + " could not be calculated: " + reason, cause);
+    }
   }
 
   /**
@@ -131,11 +151,27 @@ public final class FlowsheetStudy {
         if (input.has("constraints")) {
           for (JsonElement element : input.getAsJsonArray("constraints")) {
             JsonObject spec = element.getAsJsonObject();
-            double actual = measure(process, spec);
+            double actual;
+            try {
+              actual = measure(process, spec);
+            } catch (PropertyNotCalculatedException ex) {
+              // A product check reports the other limits. An optimum must meet every limit, so reject a grid point.
+              if (vars.size() > 0)
+                throw ex;
+              readings.add(readingWithoutValue(process, spec, ex.getMessage()));
+              feasible = false;
+              continue;
+            }
             JsonObject reading = spec.deepCopy();
             reading.addProperty("value", actual);
             reading.addProperty("unit", FlowsheetStudyRequest.reportedUnit(spec));
             readings.add(reading);
+            // Whole-stream vapour pressure may be useful for screening but cannot certify a liquid product.
+            if (vars.size() == 0 && addVapourPressureBasis(process, spec, reading)
+                && (spec.has("min") || spec.has("max"))) {
+              feasible = false;
+              continue;
+            }
             for (String side : new String[] {"min", "max"}) {
               if (spec.has(side)) {
                 double limit = number(spec, side);
@@ -157,6 +193,9 @@ public final class FlowsheetStudy {
           best = score;
           result.add("best", row);
         }
+      } catch (PropertyNotCalculatedException ex) {
+        row.addProperty("feasible", false);
+        row.addProperty("error", ex.getMessage());
       } catch (Exception ex) {
         row.addProperty("feasible", false);
         row.addProperty("error", ex.toString());
@@ -424,56 +463,173 @@ public final class FlowsheetStudy {
         value = Math.abs(((Heater) u).getDuty("kW"));
       else if ("reboilerKW".equals(method))
         value = Math.abs(((DistillationColumn) u).getReboiler().getDuty("kW"));
-      else {
-        StreamInterface s = u instanceof StreamInterface ? (StreamInterface) u
-            : u.getOutletStreams().get(spec.has("outletIndex") ? spec.get("outletIndex").getAsInt() : 0);
-        if (!(s.getFlowRate("kg/hr") > 0))
-          throw new IllegalArgumentException("Empty product " + path);
-        SystemInterface fluid = s.getFluid();
-        if ((method.equals("HCdew_C") || method.equals("waterDew_C")) && number(spec, "pressureBara") <= 0)
-          throw new IllegalArgumentException("Expected positive pressureBara");
-        switch (method) {
-        case "TVP37_8Bara":
-          value = s.getTVP(37.8, "C", "bara");
-          break;
-        case "VPCR4_37_8Bara":
-          value = s.getRVP(37.8, "C", "bara", "VPCR4");
-          break;
-        case "CCT_C":
-          value = s.CCT("C");
-          break;
-        case "CCB_bara":
-          value = s.CCB("bara");
-          break;
-        case "ISO6976_WI_MJ_m3_0_15":
-          value = s.getWI("volume", 0, 15) / 1e6;
-          break;
-        case "CO2_molPct":
-          value = fluid.hasComponent("CO2") ? 100 * fluid.getComponent("CO2").getz() : 0;
-          break;
-        case "flowKgHr":
-          value = s.getFlowRate("kg/hr");
-          break;
-        case "HCdew_C":
-          value = s.getHydrocarbonDewPoint("C", number(spec, "pressureBara"), "bara");
-          break;
-        case "waterDew_C":
-          SystemInterface copy = fluid.clone();
-          if (!copy.hasComponent("water"))
-            throw new IllegalArgumentException("Missing water");
-          copy.setPressure(number(spec, "pressureBara"), "bara");
-          new ThermodynamicOperations(copy).waterDewPointTemperatureFlash();
-          value = copy.getTemperature("C");
-          break;
-        default:
-          throw new IllegalArgumentException("Unknown method " + method);
-        }
-        if ((method.contains("Bara") || method.contains("bara") || method.startsWith("ISO")) && !(value > 0))
-          throw new IllegalArgumentException("Unresolved " + method);
-      }
+      else
+        value = streamProperty(productStream(process, spec), spec);
     }
     if (!Double.isFinite(value))
-      throw new IllegalArgumentException("Unresolved " + path);
+      throw new PropertyNotCalculatedException(spec.has("method") ? spec.get("method").getAsString() : "the variable",
+          path, "the result is not a finite number", null);
     return spec.has("method") ? FlowsheetStudyRequest.toReportedUnit(spec, value) : value;
+  }
+
+  /**
+   * Finds the stream that a product property is read from.
+   *
+   * @param process solved flowsheet
+   * @param spec measurement definition with a method
+   * @return the unit itself if it is a stream, else its outlet
+   */
+  private static StreamInterface productStream(ProcessSystem process, JsonObject spec) {
+    String path = spec.get("path").getAsString();
+    ProcessEquipmentInterface unit = process.getUnit(path);
+    StreamInterface stream = unit instanceof StreamInterface ? (StreamInterface) unit
+        : unit.getOutletStreams().get(spec.has("outletIndex") ? spec.get("outletIndex").getAsInt() : 0);
+    if (!(stream.getFlowRate("kg/hr") > 0))
+      throw new IllegalArgumentException("Empty product " + path);
+    return stream;
+  }
+
+  /**
+   * Records the source phase inventory for the two available vapour-pressure methods.
+   *
+   * @param process solved flowsheet
+   * @param spec measurement definition
+   * @param reading result row
+   * @return true if gas is present and the reported whole-stream value cannot certify a liquid sample
+   */
+  private static boolean addVapourPressureBasis(ProcessSystem process, JsonObject spec, JsonObject reading) {
+    if (!spec.has("method"))
+      return false;
+    String method = spec.get("method").getAsString();
+    if (!"TVP37_8Bara".equals(method) && !"VPCR4_37_8Bara".equals(method))
+      return false;
+    SystemInterface fluid = productStream(process, spec).getFluid();
+    boolean hasGas = fluid.hasPhaseType("gas");
+    int phaseCount = fluid.getNumberOfPhases();
+    reading.addProperty("sourcePhaseCount", phaseCount);
+    reading.addProperty("sourceHasGas", hasGas);
+    reading.addProperty("sampleBasis", "whole selected stream composition; no laboratory sample conditioning");
+    if (hasGas) {
+      reading.addProperty("sampleBasisWarning",
+          "Source stream contains gas (" + phaseCount + " phase(s)). This whole-stream vapour pressure is screening "
+              + "only; select a representative separated liquid sample before comparing a liquid-product limit.");
+    } else if (phaseCount > 1) {
+      reading.addProperty("sampleBasisWarning",
+          "Source stream has " + phaseCount + " phases without gas. Confirm the whole-stream water and liquid "
+              + "sample basis matches the specified method and product agreement.");
+    }
+    return hasGas;
+  }
+
+  /**
+   * Reads a product property and names the property when it has no result.
+   *
+   * @param stream product with flow
+   * @param spec measurement definition with a method
+   * @return finite value in the unit of the method
+   */
+  private static double streamProperty(StreamInterface stream, JsonObject spec) {
+    String method = spec.get("method").getAsString();
+    String path = spec.get("path").getAsString();
+    double value;
+    try {
+      value = calculateStreamProperty(stream, method, spec);
+    } catch (Exception ex) {
+      throw new PropertyNotCalculatedException(method, path, ex.getMessage() == null ? ex.toString() : ex.getMessage(),
+          ex);
+    }
+    // Pressures and heating values must also be positive. Some solvers give zero when they find no solution.
+    boolean mustBePositive = method.contains("Bara") || method.contains("bara") || method.startsWith("ISO");
+    if (!Double.isFinite(value) || mustBePositive && !(value > 0))
+      throw new PropertyNotCalculatedException(method, path,
+          method.startsWith("CC") ? "the phase envelope could not be completed" : "the solver found no solution", null);
+    return value;
+  }
+
+  /**
+   * Calculates a product property.
+   *
+   * @param s product with flow
+   * @param method measurement method
+   * @param spec measurement definition with the pressure of a dew point
+   * @return value in the unit of the method, which can be NaN
+   * @throws Exception on unresolved thermodynamics
+   */
+  private static double calculateStreamProperty(StreamInterface s, String method, JsonObject spec) throws Exception {
+    switch (method) {
+    case "TVP37_8Bara":
+      return s.getTVP(37.8, "C", "bara");
+    case "VPCR4_37_8Bara":
+      return s.getRVP(37.8, "C", "bara", "VPCR4");
+    case "CCT_C":
+      return s.CCT("C");
+    case "CCB_bara":
+      return s.CCB("bara");
+    case "ISO6976_WI_MJ_m3_0_15":
+      return s.getWI("volume", 0, 15) / 1e6;
+    case "CO2_molPct":
+      SystemInterface fluid = s.getFluid();
+      return fluid.hasComponent("CO2") ? 100 * fluid.getComponent("CO2").getz() : 0;
+    case "flowKgHr":
+      return s.getFlowRate("kg/hr");
+    case "HCdew_C":
+      return s.getHydrocarbonDewPoint("C", number(spec, "pressureBara"), "bara");
+    case "waterDew_C":
+      SystemInterface copy = s.getFluid().clone();
+      if (!copy.hasComponent("water"))
+        throw new IllegalArgumentException("Missing water. The fluid has no water component");
+      copy.setPressure(number(spec, "pressureBara"), "bara");
+      new ThermodynamicOperations(copy).waterDewPointTemperatureFlash();
+      return copy.getTemperature("C");
+    default:
+      throw new IllegalArgumentException("Unknown method " + method);
+    }
+  }
+
+  /**
+   * Records a limit that could not be compared with a value.
+   *
+   * <p>
+   * A missing cricondentherm can still prove that a gas is off specification. It is the highest hydrocarbon dew point
+   * at any pressure, so it is not lower than the dew point at a single pressure. If one of these is above the limit,
+   * the cricondentherm is too. The opposite is not proven, and such a limit stays without a result.
+   * </p>
+   *
+   * @param process solved flowsheet
+   * @param spec constraint
+   * @param reason message of the failed calculation
+   * @return reading without a value. It has a negative slack only when the limit is broken for certain
+   */
+  private static JsonObject readingWithoutValue(ProcessSystem process, JsonObject spec, String reason) {
+    JsonObject reading = spec.deepCopy();
+    reading.addProperty("unit", FlowsheetStudyRequest.reportedUnit(spec));
+    reading.addProperty("notCalculated", reason);
+    addVapourPressureBasis(process, spec, reading);
+    if (!spec.has("method") || !"CCT_C".equals(spec.get("method").getAsString()))
+      return reading;
+    StreamInterface product = productStream(process, spec);
+    double highest = Double.NEGATIVE_INFINITY;
+    double atPressure = 0;
+    for (double pressure : DEW_POINT_PRESSURES) {
+      try {
+        double dewPoint = product.getHydrocarbonDewPoint("C", pressure, "bara");
+        if (Double.isFinite(dewPoint) && dewPoint > highest) {
+          highest = dewPoint;
+          atPressure = pressure;
+        }
+      } catch (RuntimeException noDewPoint) {
+        // There is no dew point at this pressure, for example above the cricondenbar. The other pressures decide.
+        continue;
+      }
+    }
+    if (highest == Double.NEGATIVE_INFINITY)
+      return reading;
+    double lowestPossible = FlowsheetStudyRequest.toReportedUnit(spec, highest);
+    reading.addProperty("lowestPossibleValue", lowestPossible);
+    reading.addProperty("lowestPossibleValueBasis",
+        "Highest hydrocarbon dew point of those at 10, 20 ... 70 bara, found at " + (int) atPressure + " bara");
+    if (spec.has("max") && lowestPossible > number(spec, "max"))
+      reading.addProperty("maxSlack", number(spec, "max") - lowestPossible);
+    return reading;
   }
 }

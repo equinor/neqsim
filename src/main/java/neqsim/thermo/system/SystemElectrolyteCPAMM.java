@@ -8,6 +8,7 @@ package neqsim.thermo.system;
 
 import java.util.ArrayList;
 import java.util.List;
+import neqsim.chemicalreactions.chemicalreaction.ChemicalReactionDataSource;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.component.ComponentSrkCPAMM;
 import neqsim.thermo.mixingrule.HVMixingRulesInterface;
@@ -187,6 +188,19 @@ public class SystemElectrolyteCPAMM extends SystemSrkCPA {
       logger.warn(getReactiveEquilibriumQualification().formatDiagnostic());
       reactiveQualificationWarningIssued = true;
     }
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * This model evaluates reactions with mole fractions. The carbonate rows of the shared STANDARD table are on other
+   * scales, which gave about 50 times too much H3O+ in a bicarbonate brine (EvenSol/NeqSim-Colab issue 887).
+   * </p>
+   */
+  @Override
+  public ChemicalReactionDataSource getChemicalReactionDataSource() {
+    return ChemicalReactionDataSource.CPA_MM;
   }
 
   /** {@inheritDoc} */

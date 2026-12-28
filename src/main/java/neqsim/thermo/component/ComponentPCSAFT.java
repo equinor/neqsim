@@ -185,6 +185,8 @@ public class ComponentPCSAFT extends ComponentSrk {
    */
   private static void reinitSAFTOnPhase(PhasePCSAFT perturbedPhase, int numberOfComponents, double temperature,
       double pressure) {
+    // The volume of the perturbed phase is its molar volume times its moles, also when the original has a fixed volume.
+    perturbedPhase.setConstantPhaseVolume(false);
     perturbedPhase.volInit();
     for (int i = 0; i < numberOfComponents; i++) {
       ((ComponentPCSAFT) perturbedPhase.getComponent(i)).initSAFTDerivatives(perturbedPhase, numberOfComponents,

@@ -111,7 +111,11 @@ public class PhaseEnvelopeRunner {
 
       // Calculate phase envelope
       ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-      ops.calcPTphaseEnvelope();
+      try {
+        ops.calcPTphaseEnvelope();
+      } catch (PTPhaseEnvelopeMichelsen.TraceLimitException e) {
+        return traceLimitError(ops, feed, model, e.getMessage());
+      }
 
       // getPoints(0) is {dewT, dewP, bubT, bubP}; use the named arrays so the
       // columns cannot be mistaken for {P, T}. NaN entries are branch separators.
@@ -186,6 +190,39 @@ public class PhaseEnvelopeRunner {
   }
 
   /**
+   * Returns diagnostic points from a truncated trace with the failed status and no envelope extrema.
+   *
+   * @param ops operations retaining the converged data
+   * @param feed normalized feed in mole fractions
+   * @param model selected equation of state
+   * @param message trace limit failure
+   * @return JSON error with the retained data
+   */
+  private static String traceLimitError(ThermodynamicOperations ops, JsonObject feed, String model, String message) {
+    JsonArray points = new JsonArray();
+    addBranch(points, "dew", ops.get("dewT"), ops.get("dewP"));
+    int dewPoints = points.size();
+    addBranch(points, "bubble", ops.get("bubT"), ops.get("bubP"));
+    int bubblePoints = points.size() - dewPoints;
+
+    String summary = model + ": " + message + "; retained " + dewPoints + " dew and " + bubblePoints + " bubble points";
+    JsonObject error = errorResponse("CALCULATION_ERROR", "Phase envelope calculation failed: " + summary,
+        "Retained samples are diagnostic only. For a dew point at one pressure, use getHydrocarbonDewPoint or "
+            + "runFlash with flashType dewPointT. Wet or inhibited fluids may require separate phase-boundary tracing.");
+    error.add("validation", ApiEnvelope.validationStatus(false, "calculation", summary));
+    JsonObject data = new JsonObject();
+    data.addProperty("model", model);
+    data.add("feed", feed);
+    data.addProperty("traceComplete", false);
+    data.addProperty("numberOfDewPoints", dewPoints);
+    data.addProperty("numberOfBubblePoints", bubblePoints);
+    data.addProperty("numberOfPoints", points.size());
+    data.add("envelope", points);
+    error.add("data", data);
+    return GSON.toJson(error);
+  }
+
+  /**
    * Explains an open bubble line to the caller.
    *
    * @param tracer solved envelope
@@ -194,8 +231,8 @@ public class PhaseEnvelopeRunner {
    */
   private static String describeOpenLine(PTPhaseEnvelopeMichelsen tracer, boolean hasBar) {
     return String.format(java.util.Locale.ROOT,
-        "Hydrogen, helium or neon makes the bubble line rise at low temperature, so the envelope does not close. The "
-            + "line was cut at %.1f °C. %s",
+        "The bubble line rises at low temperature, so the envelope does not close. This happens with hydrogen, helium "
+            + "or neon, and when the fluid splits into two liquids. The line was cut at %.1f °C. %s",
         tracer.getOpenBubbleLineTemperature() - 273.15,
         hasBar ? "The cricondenbar is the highest pressure before the line rises again."
             : "The pressure rises all the way from the critical point, so there is no cricondenbar.");
@@ -218,7 +255,7 @@ public class PhaseEnvelopeRunner {
     for (int i = 0; i < n; i++) {
       double t = temperaturesK[i];
       double p = pressuresBara[i];
-      if (Double.isNaN(t) || Double.isNaN(p) || t <= 0.0 || p <= 0.0) {
+      if (!Double.isFinite(t) || !Double.isFinite(p) || t <= 0.0 || p <= 0.0) {
         continue;
       }
       JsonObject point = new JsonObject();
@@ -257,6 +294,18 @@ public class PhaseEnvelopeRunner {
    * @return JSON error string
    */
   private static String errorJson(String code, String message, String remediation) {
+    return GSON.toJson(errorResponse(code, message, remediation));
+  }
+
+  /**
+   * Builds the standard error envelope for use by plain and diagnostic failures.
+   *
+   * @param code the error code
+   * @param message the error message
+   * @param remediation the fix suggestion
+   * @return error envelope
+   */
+  private static JsonObject errorResponse(String code, String message, String remediation) {
     JsonObject error = new JsonObject();
     error.addProperty("status", "error");
     error.addProperty("code", code);
@@ -271,6 +320,6 @@ public class PhaseEnvelopeRunner {
     error.add("errors", errors);
     ApiEnvelope.applyStandardFields(error, "getPhaseEnvelope", null,
         ApiEnvelope.validationStatus(false, "input", message), ApiEnvelope.qualityGate("failed", message, true));
-    return GSON.toJson(error);
+    return error;
   }
 }

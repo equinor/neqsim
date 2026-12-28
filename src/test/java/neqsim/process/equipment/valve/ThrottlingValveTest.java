@@ -7,15 +7,74 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.mechanicaldesign.valve.ControlValveSizing_IEC_60534;
 import neqsim.process.mechanicaldesign.valve.ControlValveSizing_simple;
 import neqsim.process.mechanicaldesign.valve.ValveMechanicalDesign;
 import neqsim.process.processmodel.ProcessSystem;
-import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemSrkEos;
 
 public class ThrottlingValveTest {
+  @ParameterizedTest
+  @CsvSource({"15.0, 100.0, 1.5, 0.34", "-20.0, 20.0, 1.5, 0.47", "15.0, 100.0, 1.01325, 0.33"})
+  void optInPureCarbonDioxideLetdownProducesSolid(double inletTemperatureC, double inletPressureBara,
+      double outletPressureBara, double expectedSolidFraction) {
+    Stream inlet = pureCarbonDioxideFeed(inletTemperatureC, inletPressureBara, true);
+    ThrottlingValve valve = new ThrottlingValve("CO2 letdown", inlet);
+    valve.setOutletPressure(outletPressureBara, "bara");
+    valve.run();
+
+    SystemInterface outlet = valve.getOutletStream().getFluid();
+    assertEquals(outletPressureBara, outlet.getPressure("bara"), 1.0e-8);
+    assertTrue(outlet.hasPhaseType(PhaseType.SOLID));
+    assertTrue(outlet.hasPhaseType(PhaseType.GAS));
+    assertEquals(expectedSolidFraction, outlet.getPhase(PhaseType.SOLID).getBeta(), 0.03);
+    assertEquals(inlet.getFluid().getEnthalpy(), outlet.getEnthalpy(),
+        Math.max(1.0, 1.0e-5 * Math.abs(inlet.getFluid().getEnthalpy())));
+  }
+
+  @Test
+  void transientPureCarbonDioxideLetdownPreservesSpecificEnthalpyWithSolid() {
+    Stream inlet = pureCarbonDioxideFeed(15.0, 100.0, true);
+    double inletEnthalpy = inlet.getFluid().getEnthalpy("J/kg");
+    ThrottlingValve valve = new ThrottlingValve("Transient CO2 letdown", inlet);
+    valve.setOutletPressure(1.5, "bara");
+    valve.getOutletStream().setPressure(1.5, "bara");
+    valve.setCv(20.0);
+    valve.setCalculateSteadyState(false);
+    valve.runTransient(0.1);
+
+    SystemInterface outlet = valve.getOutletStream().getFluid();
+    assertTrue(valve.getOutletStream().getFlowRate("kg/hr") > 0.0);
+    assertTrue(outlet.hasPhaseType(PhaseType.SOLID));
+    assertEquals(inletEnthalpy, outlet.getEnthalpy("J/kg"), 1.0);
+  }
+
+  @Test
+  void pureCarbonDioxideLetdownPreservesFluidOnlyDefault() {
+    ThrottlingValve valve = new ThrottlingValve("CO2 letdown", pureCarbonDioxideFeed(15.0, 100.0, false));
+    valve.setOutletPressure(1.5, "bara");
+    valve.run();
+    assertFalse(valve.getOutletStream().getFluid().hasPhaseType(PhaseType.SOLID));
+  }
+
+  private static Stream pureCarbonDioxideFeed(double temperatureC, double pressureBara, boolean solidCheck) {
+    SystemInterface fluid = new SystemSrkEos(temperatureC + 273.15, pressureBara);
+    fluid.addComponent("CO2", 1.0);
+    fluid.setMixingRule("classic");
+    if (solidCheck) {
+      fluid.setSolidPhaseCheck("CO2");
+    }
+    Stream inlet = new Stream("CO2 feed", fluid);
+    inlet.setFlowRate(10000.0, "kg/hr");
+    inlet.run();
+    return inlet;
+  }
+
   private static class InitTrackingSystemSrkEos extends SystemSrkEos {
     private static final long serialVersionUID = 1000L;
     private AtomicInteger levelTwoCalls = new AtomicInteger();

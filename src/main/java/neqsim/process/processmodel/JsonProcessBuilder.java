@@ -604,6 +604,35 @@ public class JsonProcessBuilder {
   }
 
   /**
+   * Check that a stream does not get a negative flow rate. The equipment models treat it as no flow, so a compressor
+   * would report 0 kW without a message. Zero is a valid rate, for example for a closed line.
+   *
+   * @param equipment equipment receiving the property
+   * @param propName property name
+   * @param value a number, {@code [value, unit]} or {@code {"value": value, "unit": unit}}
+   * @return true if the value can be applied, false if an error was recorded
+   */
+  private boolean isValidFlowRate(ProcessEquipmentInterface equipment, String propName, JsonElement value) {
+    if (!"flowRate".equals(propName) || !(equipment instanceof StreamInterface)) {
+      return true;
+    }
+    JsonElement number = value;
+    if (value.isJsonArray() && value.getAsJsonArray().size() > 0) {
+      number = value.getAsJsonArray().get(0);
+    } else if (value.isJsonObject()) {
+      number = value.getAsJsonObject().get("value");
+    }
+    if (number == null || !number.isJsonPrimitive() || !number.getAsJsonPrimitive().isNumber()
+        || !(number.getAsDouble() < 0.0)) {
+      return true;
+    }
+    errors.add(new SimulationResult.ErrorDetail("NEGATIVE_FLOW_RATE",
+        "flowRate " + number.getAsDouble() + " on " + equipment.getName() + " must be 0 or higher.",
+        equipment.getName(), "Give the rate as a positive number, and connect the units in the flow direction."));
+    return false;
+  }
+
+  /**
    * Run the bounded recycle loop for either the design duty or the mapped process. Forward references can start near
    * zero. A later pass can recover once downstream units supply their recycle streams.
    *
@@ -1587,7 +1616,7 @@ public class JsonProcessBuilder {
       addCut(fluid, plus, true);
       double total = fluid.getTotalNumberOfMoles();
       fluid.getCharacterization().setPlusFractionModel("Pedersen");
-      fluid.getCharacterization().configureLumping().model("PVTlumpingModel").plusFractionGroups(groups).build();
+      fluid.getCharacterization().configureLumping().model("PVTlumpingModel").exactPlusFractionGroups(groups).build();
       fluid.getCharacterization().characterisePlusFraction();
       if (fluid.getNumberOfComponents() != count + groups || Math.abs(fluid.getTotalNumberOfMoles() - total) > 1.0e-7) {
         throw new IllegalArgumentException("Pedersen split did not preserve group count and total moles");
@@ -2961,7 +2990,7 @@ public class JsonProcessBuilder {
         continue;
       }
       JsonElement value = entry.getValue();
-      if (isValidEfficiency(equipment, propName, value)) {
+      if (isValidEfficiency(equipment, propName, value) && isValidFlowRate(equipment, propName, value)) {
         applyProperty(equipment, propName, value);
       }
     }
