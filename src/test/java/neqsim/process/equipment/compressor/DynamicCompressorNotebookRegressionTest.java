@@ -52,9 +52,9 @@ class DynamicCompressorNotebookRegressionTest {
    * high pressure demand saturates at the upper speed limit and low demand saturates at the lower limit.
    *
    * <p>
-   * Fixed valve pressures and steady separators isolate the speed limits from inventory oscillations. The
-   * compressor and its controller still advance through the process transient loop. Reachable set-point tracking
-   * is checked separately.
+   * Fixed valve pressures and steady separators isolate the speed limits from inventory oscillations. The compressor
+   * and its controller still advance through the process transient loop. Reachable set-point tracking is checked
+   * separately.
    * </p>
    */
   @Test
