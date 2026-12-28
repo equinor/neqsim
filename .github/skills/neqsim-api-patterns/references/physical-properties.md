@@ -71,6 +71,11 @@ Read `phase.getPhysicalProperties().getConductivityModelWarning()` after the fla
 This works with logging disabled and uses the current phase label. An empty
 message does not establish accuracy.
 
+Pure hydrogen uses the Muzny reference viscosity by default; do not select a model
+for it. Never select `friction theory` viscosity for gas with hydrogen or helium: it is
+156% too high for hydrogen at 25 °C and 700 bara. Hydrogen mixtures have no reference
+correlation in NeqSim, so check them against data.
+
 For PFCT compatibility changes, run `PFCTLegacySerializationTest` and
 `NeqSimXtreamLegacyCompatibilityTest`: saved models predating CSP tuning must
 recover unity factors in all three variants, preserve existing tuning, and remain

@@ -181,6 +181,10 @@ where:
 - SRK and PR friction constants are selected automatically.
 - The dilute-gas baseline now uses **Wilke mixing**, which is the standard state-of-practice for mixture dilute viscosities.
 - The Chung correction factor $F_c$ includes acentric factor, dipole moment, and component viscosity correction term to better handle polar species.
+- The constants were fitted to n-alkanes. **Do not use the method for gas with more than about 5 mol% hydrogen or
+  helium.** Pure hydrogen at 25 °C comes out 20% too high at 200 bara and 156% too high at 700 bara, and helium at 25 °C
+  and 200 bara is 2.2 times too high. NeqSim logs a warning when the method is selected for such a phase, and
+  `FrictionTheoryViscosityMethod.getApplicabilityWarning()` returns the text when logging is disabled.
 - If friction theory is called for a non-EoS phase, NeqSim falls back to total pressure as repulsive contribution and zero attractive contribution, with a warning in logs.
 
 **Usage:**
@@ -264,8 +268,10 @@ Difference from CoolProp with the default method:
 | Helium | 20 bara | -73 to 427 °C | up to 2 % |
 | Helium | 20 bara | -193 °C | -9 % |
 | Helium | 1,000 bara | 20 °C | -5 % |
-| Hydrogen | 20 bara | 20 °C | -8 % |
-| Hydrogen | 20 bara | 150 to 427 °C | -4 to -6 % |
+| Hydrogen, `PFCT-Heavy-Oil` selected | 20 bara | 20 °C | -8 % |
+| Hydrogen, `PFCT-Heavy-Oil` selected | 20 bara | 150 to 427 °C | -4 to -6 % |
+
+Pure hydrogen does not use corresponding states by default. It uses the [reference correlation](#hydrogen).
 
 A warning is logged if a method gives a negative viscosity. The value is then replaced with 1e-5 Pa·s.
 
@@ -380,10 +386,33 @@ and computation-cost evidence.
 
 #### Hydrogen
 
-**Classes:** `MuznyViscosityMethod`, `MuznyModViscosityMethod`
+**Classes:** `MuznyViscosityMethod`, `MuznyModViscosityMethod`, `HydrogenDefaultViscosityMethod`
 
-- High-accuracy hydrogen viscosity
-- Important for hydrogen energy applications
+- Muzny, Huber and Kazakov (2013): dilute gas, a term linear in density (Rainwater–Friend) and a residual term. The
+  correlation covers the triple point to 1000 K and up to 2000 bar.
+- **Default for a fluid with hydrogen as its only component**, in gas and liquid, with every equation of state except
+  BNS. No model selection is needed. Mixtures, `para-hydrogen` and `ortho-hydrogen` keep the corresponding-states
+  default.
+- The density is solved from the Leachman reference equation at the temperature and pressure of the phase. The density
+  that the phase reports is not changed. Below the critical temperature the density of the phase selects the gas or the
+  liquid root.
+- `Muzny` and `Muzny_mod` give the same result, and refuse a mixture with an error.
+- `MuznyViscosityMethod.calculateViscosity(temperature, density)` takes K and kg/m³ and returns Pa·s, without a flash.
+- Tuning the corresponding-states factors of the default, or selecting `PFCT-Heavy-Oil`, gives corresponding states.
+
+Deviation from CoolProp 8.2.0 for pure hydrogen with SRK:
+
+| Temperature | Pressure | Reference | Default | `PFCT-Heavy-Oil` |
+|---|---|---|---|---|
+| 25 °C | 1 bara | 8.900 µPa·s | below 0.01% | -8% |
+| 25 °C | 350 bara | 9.713 µPa·s | below 0.01% | -6% |
+| 25 °C | 900 bara | 11.873 µPa·s | below 0.01% | -10% |
+| 77 K | 350 bara | 9.858 µPa·s | below 0.01% | -21% |
+| 20.3 K | 13 bara | 14.82 µPa·s | below 0.01% | +3% |
+
+Until December 2026 the `Muzny` implementation lacked the conversion $N_A/M$ in the term that is linear in density. It
+was 6% too high at 25 °C and 900 bara, and up to 40% too high at 60 K. `Muzny_mod` compensated for this near room
+temperature with extra terms, but became negative for cold compressed hydrogen. Results from those versions differ.
 
 The implemented case-sensitive keys and their constraints are:
 
@@ -409,12 +438,12 @@ fluid.getPhase("gas").initPhysicalProperties();
 | Application | Recommended Model | Notes |
 |-------------|-------------------|-------|
 | Reservoir simulation | LBC | Tunable, industry standard |
-| Wide P-T range | Friction Theory | Good near critical |
+| Wide P-T range | Friction Theory | Good near critical; not for gas with hydrogen or helium |
 | Heavy oils | PFCT-Heavy-Oil | Extended for high MW |
 | Characterized crudes | PFCT | Works with pseudo-components |
 | General gas processing | Friction theory or PFCT | Validate against representative data |
 | Pure CO₂ | CO2Model | Reference background correlation; critical enhancement excluded |
-| Pure H₂ | Muzny | Reference accuracy |
+| Pure H₂ | Default, or Muzny | Reference correlation, selected automatically |
 | Pure helium | KTA | Reference-fluid correlation |
 | Aqueous systems | Salt Water | Water/brine correlation |
 
@@ -590,3 +619,4 @@ $$\eta_{mix} = \frac{\sum_i x_i \sqrt{M_i} \eta_i}{\sum_i x_i \sqrt{M_i}}$$
 2. Quiñones-Cisneros, S.E., Firoozabadi, A. (2000). One Parameter Friction Theory. AIChE J.
 3. Pedersen, K.S., et al. (1987). Viscosity of Crude Oils. Chem. Eng. Sci.
 4. Chung, T.H., et al. (1988). Generalized Multiparameter Correlation for Nonpolar and Polar Fluid Transport Properties. I&EC Res.
+5. Muzny, C.D., Huber, M.L., Kazakov, A.F. (2013). Correlation for the Viscosity of Normal Hydrogen Obtained from Symbolic Regression. J. Chem. Eng. Data 58, 969–979. [doi:10.1021/je301273j](https://doi.org/10.1021/je301273j)

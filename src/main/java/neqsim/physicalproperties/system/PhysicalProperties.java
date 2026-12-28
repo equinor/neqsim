@@ -261,7 +261,11 @@ public abstract class PhysicalProperties implements Cloneable, ThermodynamicCons
     } else if ("polynom".equals(model)) {
       viscosityCalc = new neqsim.physicalproperties.methods.liquidphysicalproperties.viscosity.Viscosity(this);
     } else if ("friction theory".equals(model)) {
-      viscosityCalc = new FrictionTheoryViscosityMethod(this);
+      FrictionTheoryViscosityMethod frictionTheory = new FrictionTheoryViscosityMethod(this);
+      viscosityCalc = frictionTheory;
+      if (!frictionTheory.getApplicabilityWarning().isEmpty()) {
+        logger.warn("{}", frictionTheory.getApplicabilityWarning());
+      }
     } else if ("LBC".equals(model)) {
       viscosityCalc = new LBCViscosityMethod(this);
     } else if ("PFCT".equals(model) || "CSP".equals(model)) {
