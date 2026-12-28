@@ -247,8 +247,9 @@ current tangent, never coefficients from a different variable. Non-finite
 residuals, trivial multicomponent K=1 solutions and stalled specification
 steps cannot be accepted. Only converged states update the solution history. Corrected points may not
 jump more than three configured temperature or pressure steps from the previous
-accepted point. A pressure or point-limit exit throws and leaves extrema
-unavailable; the cutoff is not a computed cricondenbar.
+accepted point. A pressure or point-limit exit reports the limit and the active
+continuation branch, throws and leaves extrema unavailable; the cutoff is not a
+computed cricondenbar.
 
 After 15 failed backtrack attempts, an `IllegalStateException` signals failure to `PTPhaseEnvelopeMichelsen`, which then either terminates the current tracing pass or starts a second pass from the opposite end.
 
@@ -357,8 +358,14 @@ $$
 $$
 
 This legacy check is available via `isEnvelopeClosed()`. It also returns false
-after a pressure or point-limit exit. The point-count heuristic alone does not
-prove that independently restarted segments meet or that the full boundary is
+after a pressure or point-limit exit. For wet or inhibitor-containing gases, the
+traced dew branch can reach the pressure ceiling without closing. The MCP
+`getPhaseEnvelope` error retains finite diagnostic samples and branch counts
+under `data.envelope`, with `traceComplete: false`, a failed quality gate and no
+global extrema. It does not certify separate hydrocarbon and polar-component
+dew boundaries. Use fixed-pressure dew-point calculations as a bounded
+alternative and verify the incipient phase and thermodynamic model. The
+point-count heuristic alone does not prove that independently restarted segments meet or that the full boundary is
 stable. Inspect the structured segments before treating a partial trace as a
 complete dew-bubble-critical loop.
 
