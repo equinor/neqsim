@@ -52,6 +52,11 @@ public class ThermodynamicModelTest implements ThermodynamicConstantsInterface {
   /**
    * Checks the residual Gibbs-energy identity independently in each active logical phase.
    *
+   * <p>
+   * The sum uses the logarithm of the fugacity coefficient. The coefficient of a divalent ion can be zero in double
+   * precision while its logarithm is finite, so only the logarithm decides whether a component can be checked.
+   * </p>
+   *
    * @return true when every finite phase residual is within the configured absolute tolerance
    */
   public boolean checkFugacityCoefficients() {
@@ -63,12 +68,12 @@ public class ThermodynamicModelTest implements ThermodynamicConstantsInterface {
       double residual = -state.getGresTP() / (R * state.getTemperature());
       for (int component = 0; component < state.getNumberOfComponents(); component++) {
         ComponentInterface species = state.getComponent(component);
-        double coefficient = species.getFugacityCoefficient();
+        double logCoefficient = species.getLogFugacityCoefficient();
         double moles = species.getNumberOfMolesInPhase();
-        if (!(coefficient > 0.0) || !Double.isFinite(coefficient) || !Double.isFinite(moles) || moles < 0.0) {
+        if (!Double.isFinite(logCoefficient) || !Double.isFinite(moles) || moles < 0.0) {
           return false;
         }
-        residual += moles * Math.log(coefficient);
+        residual += moles * logCoefficient;
       }
       if (!withinTolerance(residual)) {
         return false;
@@ -322,8 +327,8 @@ public class ThermodynamicModelTest implements ThermodynamicConstantsInterface {
     trial.init(1, phase);
     double[] values = new double[state.getNumberOfComponents()];
     for (int component = 0; component < values.length; component++) {
-      double coefficient = state.getComponent(component).getFugacityCoefficient();
-      values[component] = coefficient > 0.0 && Double.isFinite(coefficient) ? Math.log(coefficient) : Double.NaN;
+      double logCoefficient = state.getComponent(component).getLogFugacityCoefficient();
+      values[component] = Double.isFinite(logCoefficient) ? logCoefficient : Double.NaN;
     }
     return values;
   }
