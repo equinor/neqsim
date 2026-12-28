@@ -632,15 +632,25 @@ The transient network modes make ownership of flow and pressure explicit:
 
 | Equipment | Mode | Use |
 |-----------|------|-----|
-| `Compressor` | `MAP_FLOW_SOLVER` (default) | The map solves upstream flow and checks the returned point before updating the streams. |
+| `Compressor` | `MAP_FLOW_SOLVER` (default) | The map solves upstream flow and the outlet temperature from suction state, speed and discharge pressure, and checks the point before updating the streams. |
 | `Compressor` | `QUASI_STEADY` | Upstream dynamic equipment owns flow; the map evaluates discharge pressure, head, and power algebraically. |
 | `Splitter` | `DOWNSTREAM_DEMAND` (default) | Pressure-driven downstream branches calculate flow and the splitter aggregates their demand. |
 | `Splitter` | `PRESCRIBED_SPLIT` | The current inlet flow is distributed from configured split factors or branch flow rates. |
 | `Cooler` | dynamic temperature control disabled (default) | Historical specified-temperature behavior is retained. |
 | `Cooler` | configured dynamic temperature control | A bounded utility-valve/NTU model applies actuator and process thermal lags. |
 
-For a non-empty compressor step, `MAP_FLOW_SOLVER` evaluates the current
-outlet minus inlet specific enthalpy. It checks that the candidate flow lies
+For a non-empty compressor step, `MAP_FLOW_SOLVER` takes the suction state and
+speed as they are and the discharge pressure from the downstream volume. The
+head relation selected for steady state gives the head needed to reach that
+pressure, and the map gives the flow at that head. The efficiency is repeated
+until the trial value and the map agree within 1e-6. The outlet temperature
+follows from a pressure-enthalpy flash with the shaft work, and the outlet takes
+the composition of the suction gas. A step therefore gives the same temperature,
+head and power as a steady-state run at the same flow. The old outlet
+temperature is only a first guess for the flash. The compressor holds no gas and
+its metal heat capacity is not included.
+
+The solver checks that the candidate flow lies
 within the digitized flow range when the chart provides that range. The flow
 and map head must be finite and positive, and the fractional efficiency must
 lie in (0, 1]. Dividing the map head by the efficiency must reproduce the
@@ -651,9 +661,15 @@ efficiency. The range and physical checks therefore apply independently.
 The compressor throws `IllegalStateException` for a rejected point before
 writing the candidate flow to either stream or advancing its clock.
 Inspect the suction and discharge states, speed and applicable map before
-retrying. This check does not solve a separate pressure boundary condition,
-locate every possible root or simulate surge. Use `QUASI_STEADY` only when
-upstream equipment sets the flow.
+retrying. A discharge pressure that the current speed cannot reach asks for a
+flow below the map, for example after an instant speed drop, and is rejected.
+The solver does not locate every possible root or simulate surge. Discharge
+pressure now acts on the flow, so a small discharge volume before a nearly open
+valve can need a shorter time step.
+
+Use `QUASI_STEADY` only when upstream equipment sets the flow. In that mode the
+speed does not change the flow, so a speed controller on suction pressure has no
+effect on the suction pressure and runs to its limit.
 
 The dynamic cooler advances its actuator and thermal state once per physical
 timestep. Repeated evaluations with the same non-null calculation UUID reuse

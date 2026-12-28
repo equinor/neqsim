@@ -549,7 +549,10 @@ and `MinimumFlowSpillTest` for the executed synthetic material and energy checks
   result. `MAP_FLOW_SOLVER` rejects extrapolated flows on charts with
   digitized bounds, invalid head or efficiency and a failed specific work
   residual. Review the stream states and chart before retrying a rejected
-  step. Use `QUASI_STEADY` when upstream equipment sets flow.
+  step. Outlet temperature, head and power follow the current suction state,
+  speed and discharge pressure. If a small discharge volume oscillates, use a
+  shorter time step. Use `QUASI_STEADY` when upstream equipment sets flow, and
+  do not pair it with a speed controller on suction pressure.
 - The compressor has a chart with an active surge curve before the loop runs;
   if not, generate one and confirm `getSurgeCurve().isActive()` is true.
 - For steady-state recycle initialization, use `AntiSurgeRecycleCalculator` when
