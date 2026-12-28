@@ -82,6 +82,11 @@ Plan new wells, shut-ins and workovers with `WellScheduler` and `scheduler.setWe
 
 ## Decline Curve Fitting & History Matching (`DeclineCurveAnalysis`)
 
+The fit reports `bUpperBound` and `bAtUpperBound` (0 or 1). For an empirical
+transient fit, pass an explicit ceiling up to 2.0, for example
+`fitArps(t, q, 2.0)`. Independently qualify the decline model for reserve
+extrapolation. `remainingReserves` returns zero at and after the economic cutoff.
+
 `neqsim.pvtsimulation.util.DeclineCurveAnalysis` is a static, unit-agnostic
 Arps **+ Duong** decline toolkit. Besides the forward `rate(...)`,
 `cumulativeProduction(...)`, `eur(...)` and `forecast(...)` methods it now
@@ -108,7 +113,7 @@ double eur = DeclineCurveAnalysis.eurFromFit(fit, 50.0);   // rate-unit * days
 Map<String, Double> fitW = DeclineCurveAnalysis.fitArps(t, q, 3, t.length - 1);
 ```
 
-The `fitArps` overloads grid-search the exponent `b` over `[0, 1]` (coarse then
+The default `fitArps` overloads grid-search `b` over `[0, 1]` (coarse then
 fine), analytically solving `qi` and `di` for each candidate by linearising in
 rate space (`ln q` vs `t` for `b≈0`; `q^-b` vs `t` otherwise). Use the windowed
 overload to fit only the established boundary-dominated decline.

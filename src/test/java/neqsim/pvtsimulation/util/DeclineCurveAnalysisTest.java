@@ -191,6 +191,66 @@ class DeclineCurveAnalysisTest {
     assertTrue(eurHyp > eurExp, "Hyperbolic EUR > exponential EUR");
   }
 
+  /** Verifies zero remaining economic production at and after the cutoff. */
+  @Test
+  void remainingReservesStopsAtEconomicLimit() {
+    double economicEnd = DeclineCurveAnalysis.timeToRate(1000.0, 0.08, 0.9, 10.0);
+    assertTrue(DeclineCurveAnalysis.remainingReserves(1000.0, 0.08, 0.9, economicEnd - 1.0, 10.0) > 0.0);
+    assertEquals(0.0, DeclineCurveAnalysis.remainingReserves(1000.0, 0.08, 0.9, economicEnd, 10.0));
+    assertEquals(0.0, DeclineCurveAnalysis.remainingReserves(1000.0, 0.08, 0.9, 5000.0, 10.0));
+  }
+
+  /** Verifies the caller can identify a fit constrained at the legacy upper exponent. */
+  @Test
+  void reportsUpperBoundForTransientFit() {
+    double[] times = new double[24];
+    double[] rates = transientDeclineSamples(times);
+    Map<String, Double> fit = DeclineCurveAnalysis.fitArps(times, rates);
+    assertEquals(1.0, fit.get("b"), 1.0e-12);
+    assertEquals(Double.valueOf(1.0), fit.get("bUpperBound"));
+    assertEquals(Double.valueOf(1.0), fit.get("bAtUpperBound"));
+  }
+
+  /** Verifies an explicit wider ceiling fits the synthetic transient history and a selected window. */
+  @Test
+  void callerCanOptInToWiderArpsFit() {
+    double[] times = new double[24];
+    double[] rates = transientDeclineSamples(times);
+    for (Map<String, Double> fit : java.util.Arrays.asList(DeclineCurveAnalysis.fitArps(times, rates, 2.0),
+        DeclineCurveAnalysis.fitArps(times, rates, 3, times.length - 1, 2.0))) {
+      assertEquals(1.3, fit.get("b"), 1.0e-12);
+      assertEquals(1.0, fit.get("rSquared"), 1.0e-12);
+      assertEquals(Double.valueOf(2.0), fit.get("bUpperBound"));
+      assertEquals(Double.valueOf(0.0), fit.get("bAtUpperBound"));
+    }
+    assertEquals(DeclineCurveAnalysis.fitArps(times, rates), DeclineCurveAnalysis.fitArps(times, rates, 1.0));
+  }
+
+  /** Verifies widened limits require a finite, positive ceiling within the supported search interval. */
+  @Test
+  void rejectsInvalidArpsCeiling() {
+    double[] times = new double[24];
+    double[] rates = transientDeclineSamples(times);
+    for (double bad : new double[] {Double.NaN, Double.POSITIVE_INFINITY, 0.0, -1.0, 2.01}) {
+      assertThrows(IllegalArgumentException.class, () -> DeclineCurveAnalysis.fitArps(times, rates, bad));
+    }
+  }
+
+  /**
+   * Builds an analytical Arps history sampled monthly with an exponent above the default search ceiling.
+   *
+   * @param times array to populate with elapsed time in days
+   * @return corresponding production rates
+   */
+  private static double[] transientDeclineSamples(double[] times) {
+    double[] rates = new double[times.length];
+    for (int i = 0; i < times.length; i++) {
+      times[i] = 30.0 * (i + 1);
+      rates[i] = 1000.0 * Math.pow(1.0 + 1.3 * 0.08 * times[i], -1.0 / 1.3);
+    }
+    return rates;
+  }
+
   @Test
   void testRemainingReserves() {
     double eurTotal = DeclineCurveAnalysis.eur(QI, DI, B_HYP, 50.0);

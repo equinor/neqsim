@@ -320,6 +320,11 @@ NetworkResult result = network.solve();
 
 ### Decline Curves (Arps)
 
+Check `bAtUpperBound` (1 when the fit reaches `bUpperBound`, 0 otherwise).
+The default ceiling is 1.0. An explicit ceiling up to 2.0 can describe
+transient history. Reserve extrapolation still requires an independently
+qualified decline model. Remaining reserves are zero from the economic cutoff.
+
 ```java
 ProductionProfile profile = new ProductionProfile();
 profile.setDeclineModel(ProductionProfile.DeclineModel.EXPONENTIAL);
@@ -338,7 +343,7 @@ Fit decline parameters to a measured rate-time history and estimate EUR with
 ```java
 import neqsim.pvtsimulation.util.DeclineCurveAnalysis;
 
-Map<String, Double> arps = DeclineCurveAnalysis.fitArps(t, q);       // qi, di, b, rSquared
+Map<String, Double> arps = DeclineCurveAnalysis.fitArps(t, q);       // qi, di, b, rSquared, bUpperBound, bAtUpperBound
 double eur = DeclineCurveAnalysis.eurFromFit(arps, qEconLimit);
 Map<String, Double> duong = DeclineCurveAnalysis.fitDuong(t, q);     // q1, a, m for tight/shale wells
 ```
