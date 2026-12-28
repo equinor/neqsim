@@ -22,6 +22,7 @@ import neqsim.process.engineering.pid.PidDesignModel;
 import neqsim.process.engineering.pid.PidElement;
 import neqsim.process.engineering.pid.PidElementType;
 import neqsim.process.engineering.pid.PidPhysicalProjection;
+import neqsim.process.engineering.pid.PidPipingItem;
 import neqsim.process.engineering.pid.PidPhysicalProjection.Attachment;
 import neqsim.process.engineering.pid.PidSimulationBindings;
 import neqsim.process.equipment.ProcessEquipmentInterface;
@@ -62,6 +63,10 @@ public final class ProfessionalPidDiagramRenderer {
   /** Placeholder replaced by the total sheet count once every sheet is rendered. */
   private static final String SHEET_TOTAL_TOKEN = "@@SHEETS@@";
   /** Start of a peer-sheet placeholder resolved from the sheet where the peer is actually drawn. */
+  /** Declared piping items drawn on one row before the line continues below. */
+  private static final int PIPING_ITEMS_PER_ROW = 6;
+  /** Line-detail rows on one sheet. */
+  private static final int PIPING_ITEM_ROWS = 5;
   private static final String SHEET_REF_START = "@@AT:";
   private static final java.util.regex.Pattern SHEET_REF = java.util.regex.Pattern
       .compile("/PID-@@AT:([^|@]*)\\|([^@]*)@@");
@@ -391,6 +396,7 @@ public final class ProfessionalPidDiagramRenderer {
     for (PidPipingSheetPlan.Sheet sheet : pipingSheets) {
       renderPipingSheet(sheet);
     }
+    renderPipingItems();
     List<PidElement> remaining = new ArrayList<PidElement>();
     for (PidElement element : model.getElements()) {
       if (!represented.contains(element.getTag())) {
@@ -2351,6 +2357,184 @@ public final class ProfessionalPidDiagramRenderer {
     }
   }
 
+  /** Draws every line that carries declared piping items, with the items in flow order. */
+  private void renderPipingItems() {
+    Map<String, List<PidElement>> lines = new LinkedHashMap<String, List<PidElement>>();
+    for (PidElement element : model.getElements()) {
+      if (projection.getAttachments().get(element.getTag()).getKind() == PidPhysicalProjection.Kind.PIPING_ITEM) {
+        lines.computeIfAbsent(element.getEquipmentTag() + "\n" + element.getLineTag(),
+            key -> new ArrayList<PidElement>()).add(element);
+      }
+    }
+    Scene scene = null;
+    int row = 0;
+    for (List<PidElement> declared : lines.values()) {
+      List<PidElement> data = new ArrayList<PidElement>();
+      List<PidElement> fittings = new ArrayList<PidElement>();
+      for (PidElement element : declared) {
+        (PidPipingItem.isLineData(element) ? data : fittings).add(element);
+      }
+      fittings.sort(java.util.Comparator.comparingInt(PidPipingItem::order));
+      int parts = Math.max(1, (fittings.size() + PIPING_ITEMS_PER_ROW - 1) / PIPING_ITEMS_PER_ROW);
+      for (int part = 0; part < parts; part++) {
+        if (scene == null || row == PIPING_ITEM_ROWS) {
+          if (scene != null) {
+            finishPipingItems(scene);
+          }
+          scene = scene(project.getProjectId(), "Line details - items not simulated");
+          row = 0;
+        }
+        List<PidElement> shown = fittings.subList(Math.min(part * PIPING_ITEMS_PER_ROW, fittings.size()),
+            Math.min((part + 1) * PIPING_ITEMS_PER_ROW, fittings.size()));
+        renderPipingItemRow(scene, declared.get(0), part, parts, shown, data, 125 + row++ * 88);
+      }
+    }
+    if (scene != null) {
+      finishPipingItems(scene);
+    }
+  }
+
+  /**
+   * Adds the explanatory note and closes one line-detail sheet.
+   *
+   * @param scene sheet
+   */
+  private void finishPipingItems(Scene scene) {
+    scene.text(25, 522, "NOT SIMULATED: declared by the project. The simulation holds no pressure drop, volume or "
+        + "thermal effect for these items.", 3, null);
+    scene.finish();
+  }
+
+  /**
+   * Draws one line with its declared items.
+   *
+   * @param scene sheet
+   * @param first any item of the line
+   * @param part part of a long line, starting at zero
+   * @param parts number of parts
+   * @param fittings items to draw in flow order
+   * @param data insulation and heat tracing of the line
+   * @param y line elevation
+   */
+  private void renderPipingItemRow(Scene scene, PidElement first, int part, int parts, List<PidElement> fittings,
+      List<PidElement> data, double y) {
+    Attachment attachment = projection.getAttachments().get(first.getTag());
+    ProcessEquipmentInterface unit = equipment.get(attachment.getEquipmentTag());
+    boolean outlet = "OUTLET".equals(attachment.getDirection());
+    StreamInterface stream = (outlet ? unit.getOutletStreams() : unit.getInletStreams())
+        .get(attachment.getStreamIndex());
+    String line = attachment.getStreamTag();
+    String from = part > 0 ? "CONTINUED FROM ABOVE" : outlet ? sheetLabel(unit.getName()) : upstreamLabel(stream);
+    String to = part + 1 < parts ? "CONTINUED BELOW" : outlet ? downstreamLabel(stream) : sheetLabel(unit.getName());
+    String id = unit.getName() + ":" + line + ":" + part;
+    Node last = scene.terminal("line-from:" + id, 85, y, from, true);
+    int position = 0;
+    for (PidElement element : fittings) {
+      double x = 190 + position++ * 88;
+      Node node = pipingItem(scene, element, x, y, line);
+      scene.route(last, "r", node, "l", line, false, null);
+      last = node;
+    }
+    Node end = scene.terminal("line-to:" + id, 755, y, to, true);
+    scene.route(last, "r", end, "l", line, false, null);
+    scene.lineLabel(line, 85, y - 20, unit.getName());
+    int note = 0;
+    for (PidElement element : data) {
+      Map<String, Object> values = element.getAttributes();
+      boolean insulation = element.getType() == PidElementType.INSULATION;
+      String size = insulation ? value(values, "insulationThicknessMm", " mm")
+          : value(values, "holdTemperatureC", " C");
+      scene.text(35 + note++ * 180, y - 28, element.getTag() + ": " + (insulation ? "INSULATION " : "HEAT TRACING ")
+          + value(values, insulation ? "insulationType" : "heatTracingType", "") + " / " + size, 2.7, null);
+      represented.add(element.getTag());
+      drawnSheets.putIfAbsent(element.getTag(), scene.number);
+    }
+  }
+
+  /**
+   * Draws one declared item.
+   *
+   * @param scene sheet
+   * @param element item
+   * @param x position
+   * @param y line elevation
+   * @param line stream name
+   * @return symbol on the line
+   */
+  private Node pipingItem(Scene scene, PidElement element, double x, double y, String line) {
+    Map<String, Object> values = element.getAttributes();
+    PidElementType type = element.getType();
+    String tag = element.getTag();
+    Node onLine;
+    Node symbol;
+    if (PidPipingItem.isBranch(element)) {
+      onLine = scene.node("tee:" + tag, Family.PIPE_TEE, x, y, 6, 6, "");
+      Family family = type == PidElementType.BLIND_FLANGE ? Family.BLIND_FLANGE : Family.ISOLATION_VALVE;
+      symbol = scene.node(tag, family, x + 26, y - 20, family == Family.BLIND_FLANGE ? 4 : 16, 10, tag);
+      scene.route(onLine, "t", symbol, "l", line, false,
+          points(new Point(x, y - 3), new Point(x, y - 20), symbol.left()));
+      if (family == Family.ISOLATION_VALVE) {
+        scene.text(x + 37, y - 25, value(values, PidPipingItem.NORMAL_POSITION, ""), 3, null);
+        scene.centered(x + 26, y - 31,
+            shorten(type.name().replace('_', ' ') + " > " + value(values, "destinationTag", ""), 38), 2.5, null);
+      }
+    } else {
+      Family family = type == PidElementType.SPEC_BREAK ? Family.SPEC_BREAK
+          : type == PidElementType.REDUCER ? reducerFamily(values)
+              : type != PidElementType.SPECTACLE_BLIND ? Family.ISOLATION_VALVE
+                  : "NC".equals(values.get(PidPipingItem.NORMAL_POSITION)) ? Family.SPECTACLE_BLIND_CLOSED
+                      : Family.SPECTACLE_BLIND_OPEN;
+      double width = family == Family.ISOLATION_VALVE ? 16 : family == Family.SPEC_BREAK ? 2 : 8;
+      symbol = scene.node(tag, family, x, y, width, family == Family.SPEC_BREAK ? 16 : 10, tag);
+      onLine = symbol;
+      String detail = type == PidElementType.SPEC_BREAK
+          ? value(values, "upstreamPipingClass", "") + " | " + value(values, "downstreamPipingClass", "")
+          : type == PidElementType.REDUCER
+              ? value(values, "upstreamNominalSize", "") + " x " + value(values, "downstreamNominalSize", "")
+              : value(values, PidPipingItem.NORMAL_POSITION, "");
+      scene.centered(x, y + 24, detail, 2.7, null);
+      if (type == PidElementType.SPEC_BREAK) {
+        scene.centered(x, y + 30, value(values, "upstreamDesignPressureBarg", "") + " | "
+            + value(values, "downstreamDesignPressureBarg", " barg"), 2.7, null);
+      }
+    }
+    scene.proposalNodes.put(tag, symbol);
+    drawnSheets.putIfAbsent(tag, scene.number);
+    return onLine;
+  }
+
+  /**
+   * Selects the drawing direction of a reducer from its declared sizes.
+   *
+   * @param values item attributes
+   * @return expander when the outlet number is the larger one, otherwise reducer
+   */
+  private static Family reducerFamily(Map<String, Object> values) {
+    String up = value(values, "upstreamNominalSize", "").replaceAll("[^0-9.]", "");
+    String down = value(values, "downstreamNominalSize", "").replaceAll("[^0-9.]", "");
+    return up.matches("[0-9]+([.][0-9]+)?") && down.matches("[0-9]+([.][0-9]+)?")
+        && Double.parseDouble(down) > Double.parseDouble(up) ? Family.EXPANDER : Family.REDUCER;
+  }
+
+  /**
+   * Shows one declared value, or HOLD when the project has not given it.
+   *
+   * @param values item attributes
+   * @param key attribute name
+   * @param unit unit text, or empty
+   * @return displayed value
+   */
+  private static String value(Map<String, Object> values, String key, String unit) {
+    Object found = values.get(key);
+    if (found == null || String.valueOf(found).trim().isEmpty()) {
+      return "HOLD";
+    }
+    return (found instanceof Number
+        ? String.format(Locale.ROOT, "%.4g", ((Number) found).doubleValue()).replaceAll("([.][0-9]*?)0+$", "$1")
+            .replaceAll("[.]$", "")
+        : String.valueOf(found)) + unit;
+  }
+
   /**
    * Draws the actual valve family and source-backed simulation fail position or an explicit unresolved action.
    *
@@ -3495,10 +3679,16 @@ public final class ProfessionalPidDiagramRenderer {
    */
   private String lineNumberFor(String streamName, StreamInterface stream) {
     String upper = streamName.trim().toUpperCase(Locale.ROOT);
-    String number;
-    if (LINE_TAG.matcher(streamName.trim()).matches() && upper.equals(streamName.trim())) {
+    String number = "";
+    for (LineDesignInput input : project.getLineDesignInputs()) {
+      if (streamName.equals(input.getLineTag())) {
+        number = input.getLineNumber();
+      }
+    }
+    boolean generated = number.isEmpty();
+    if (generated && LINE_TAG.matcher(streamName.trim()).matches() && upper.equals(streamName.trim())) {
       number = streamName.trim();
-    } else {
+    } else if (generated) {
       ProcessEquipmentInterface owner = stream == null ? null : producers.get(stream);
       if (owner == null || owner instanceof StreamInterface) {
         ProcessEquipmentInterface consumer = stream == null ? null : soleConsumer(stream);
@@ -3532,7 +3722,8 @@ public final class ProfessionalPidDiagramRenderer {
           "Generated drawing line number " + number + " must be confirmed against the project line list");
     }
     ProcessEquipmentInterface producer = stream == null ? null : producers.get(stream);
-    lineNumbers.put(number, streamName + (producer == null || producer == stream ? "" : " @ " + producer.getName()));
+    lineNumbers.merge(number, streamName + (producer == null || producer == stream ? "" : " @ " + producer.getName()),
+        (first, second) -> first + "; " + second);
     return number;
   }
 
@@ -3715,8 +3906,8 @@ public final class ProfessionalPidDiagramRenderer {
       String tag = String.valueOf(node.get("tag"));
       String family = String.valueOf(node.get("symbolFamily"));
       String letters = isaLetters(tag);
-      if (letters == null) {
-        continue;
+      if (letters == null || Family.SPEC_BREAK.name().equals(family)) {
+        continue; // a break may carry the tag of the valve it belongs to
       }
       boolean shutdown = letters.equals("ESDV") || letters.equals("SDV") || letters.equals("PSDV")
           || letters.equals("BDV") || letters.equals("XV") || letters.equals("HIPPS");

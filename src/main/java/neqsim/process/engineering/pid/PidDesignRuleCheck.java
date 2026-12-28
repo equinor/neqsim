@@ -13,6 +13,7 @@ import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.splitter.Splitter;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.tank.Tank;
+import neqsim.process.equipment.valve.BlowdownValve;
 import neqsim.process.equipment.valve.CheckValve;
 import neqsim.process.equipment.valve.RuptureDisk;
 import neqsim.process.equipment.valve.SafetyReliefValve;
@@ -64,9 +65,145 @@ public final class PidDesignRuleCheck {
       }
     }
     valvesAndTrips(model, results);
-    add(results, "PID-SPEC-BREAK", Result.NOT_EVALUATED, model.getProjectId(),
-        "Specification breaks need controlled piping classes and design pressures on each side.");
+    pipingItems(process, model, results);
     return Collections.unmodifiableList(results);
+  }
+
+  /**
+   * Counts the declared piping items and checks that each one is complete.
+   *
+   * @param process source process
+   * @param model proposal
+   * @param results target list
+   */
+  private static void pipingItems(ProcessSystem process, PidDesignModel model, List<Map<String, String>> results) {
+    Map<PidElementType, Integer> counts = new java.util.TreeMap<PidElementType, Integer>();
+    for (PidElement element : model.getElements()) {
+      if (!PidPipingItem.isPipingItem(element)) {
+        continue;
+      }
+      counts.merge(element.getType(), Integer.valueOf(1), Integer::sum);
+      String tag = element.getTag();
+      ProcessEquipmentInterface owner = process.getUnit(element.getEquipmentTag());
+      StreamInterface line = owner == null ? null : line(owner, element.getLineTag());
+      add(results, "PID-ITEM-LINE", line == null ? Result.FAIL : Result.PASS, tag,
+          line == null ? "The declared line is not connected to " + element.getEquipmentTag() + "."
+              : "The item is on a modelled line; it is not simulated.");
+      switch (element.getType()) {
+      case SPEC_BREAK:
+        specBreak(process, element, line, results);
+        break;
+      case REDUCER:
+        stated(results, "PID-REDUCER-SIZE", element, "upstreamNominalSize", "downstreamNominalSize");
+        break;
+      case INSULATION:
+        stated(results, "PID-INSULATION", element, "insulationType", "insulationThicknessMm");
+        break;
+      case HEAT_TRACING:
+        stated(results, "PID-HEAT-TRACING", element, "heatTracingType", "holdTemperatureC");
+        break;
+      case BLIND_FLANGE:
+        break;
+      default:
+        stated(results, "PID-NORMAL-POSITION", element, PidPipingItem.NORMAL_POSITION);
+        break;
+      }
+    }
+    if (!counts.containsKey(PidElementType.SPEC_BREAK)) {
+      add(results, "PID-SPEC-BREAK", Result.NOT_EVALUATED, model.getProjectId(),
+          "No specification break is declared. Piping classes and design pressures are needed to judge if one is missing.");
+    }
+    for (Map.Entry<PidElementType, Integer> count : counts.entrySet()) {
+      add(results, "PID-ITEM-COUNT", Result.PASS, count.getKey().name(),
+          count.getValue() + " declared, not simulated.");
+    }
+  }
+
+  /**
+   * Finds a stream of a unit by name.
+   *
+   * @param owner unit
+   * @param name stream name
+   * @return stream, or null
+   */
+  private static StreamInterface line(ProcessEquipmentInterface owner, String name) {
+    List<StreamInterface> streams = new ArrayList<StreamInterface>(owner.getInletStreams());
+    streams.addAll(owner.getOutletStreams());
+    for (StreamInterface stream : streams) {
+      if (stream != null && name.equals(stream.getName())) {
+        return stream;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Checks that values are given.
+   *
+   * @param results target list
+   * @param rule rule id
+   * @param element item
+   * @param keys required attributes
+   */
+  private static void stated(List<Map<String, String>> results, String rule, PidElement element, String... keys) {
+    List<String> missing = new ArrayList<String>();
+    for (String key : keys) {
+      Object value = element.getAttributes().get(key);
+      if (value == null || String.valueOf(value).trim().isEmpty()) {
+        missing.add(key);
+      }
+    }
+    add(results, rule, missing.isEmpty() ? Result.PASS : Result.NOT_EVALUATED, element.getTag(),
+        missing.isEmpty() ? "Required values are given." : "Not decided: " + String.join(", ", missing) + ".");
+  }
+
+  /**
+   * Checks the pressure protection of the lower-rated side of a specification break.
+   *
+   * @param process source process
+   * @param element specification break
+   * @param line line that carries it, or null
+   * @param results target list
+   */
+  private static void specBreak(ProcessSystem process, PidElement element, StreamInterface line,
+      List<Map<String, String>> results) {
+    Map<String, Object> values = element.getAttributes();
+    Object before = values.get("upstreamDesignPressureBarg");
+    Object after = values.get("downstreamDesignPressureBarg");
+    if (values.get("upstreamPipingClass") == null || values.get("downstreamPipingClass") == null
+        || !(before instanceof Number) || !(after instanceof Number) || line == null) {
+      add(results, "PID-SPEC-BREAK", Result.NOT_EVALUATED, element.getTag(),
+          "Piping class and design pressure are needed on both sides.");
+      return;
+    }
+    ProcessEquipmentInterface owner = process.getUnit(element.getEquipmentTag());
+    if (owner instanceof BlowdownValve || relief(owner)) {
+      add(results, "PID-SPEC-BREAK", Result.NOT_EVALUATED, element.getTag(),
+          "The break is at a relief or blowdown device; the lower rating needs the back pressure of the disposal system.");
+      return;
+    }
+    if (((Number) after).doubleValue() >= ((Number) before).doubleValue()) {
+      add(results, "PID-SPEC-BREAK", Result.PASS, element.getTag(),
+          "The downstream side is not rated below the upstream side; assess reverse flow separately.");
+      return;
+    }
+    String relief = null;
+    List<ProcessEquipmentInterface> units = reachable(process, line);
+    for (int index = 0; index < units.size() && relief == null; index++) {
+      ProcessEquipmentInterface unit = units.get(index);
+      if (relief(unit)) {
+        relief = unit.getName();
+      } else if (unit instanceof Separator || unit instanceof Tank) {
+        for (StreamInterface outlet : unit.getOutletStreams()) {
+          for (ProcessEquipmentInterface next : reachable(process, outlet)) {
+            relief = relief(next) ? next.getName() : relief;
+          }
+        }
+      }
+    }
+    add(results, "PID-SPEC-BREAK", relief == null ? Result.FAIL : Result.PASS, element.getTag(),
+        relief == null ? "The downstream side has a lower design pressure and no relief device is modelled on it."
+            : "Relief device " + relief + " is connected to the lower-rated side; its capacity is not checked here.");
   }
 
   /**

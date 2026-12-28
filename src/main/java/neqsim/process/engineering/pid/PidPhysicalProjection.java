@@ -31,7 +31,8 @@ import neqsim.process.processmodel.ProcessSystem;
 public final class PidPhysicalProjection {
   /** Supported attachment families. */
   public enum Kind {
-    EXISTING_EQUIPMENT, INLINE_VALVE, SENSING, MANUAL_INPUT, FUNCTION, PROCESS_NOZZLE, AUXILIARY_ROUTE, UNRESOLVED
+    EXISTING_EQUIPMENT, INLINE_VALVE, SENSING, MANUAL_INPUT, FUNCTION, PROCESS_NOZZLE, AUXILIARY_ROUTE, PIPING_ITEM,
+    UNRESOLVED
   }
 
   /** Immutable source-backed location of one P&amp;ID element. */
@@ -311,6 +312,14 @@ public final class PidPhysicalProjection {
     }
     if (owner == null) {
       hold(row, "UNKNOWN_SOURCE_EQUIPMENT");
+      return;
+    }
+    if (PidPipingItem.isPipingItem(element)) {
+      if (locate(owner, element.getLineTag(), "", row)) {
+        resolved(row, Kind.PIPING_ITEM);
+      } else {
+        hold(row, "PIPING_ITEM_LINE_NOT_FOUND_ON_ITS_EQUIPMENT");
+      }
       return;
     }
     if (element.getType() == PidElementType.MEASUREMENT || element.getType() == PidElementType.INDICATOR) {
