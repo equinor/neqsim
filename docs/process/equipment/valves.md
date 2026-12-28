@@ -241,6 +241,23 @@ design.setChokeDischargeCoefficient(0.84);
 The available multiphase methods and their input assumptions are documented in
 [Multiphase Choke Flow Models](../MultiphaseChokeFlow.md).
 
+For a flowing gas valve with positive pressure drop and the basic IEC 60534
+method, the design JSON and process sizing report expose
+`currentIecGasSizingBasis`. This describes the current required-Cv screening,
+not historical design dimensions. The solved-process quality gate reports
+`VALVE_XT_DEFAULT` when the factor is inherited, even if an installed Cv was
+supplied. An explicitly supplied 0.137 is distinguishable from the default;
+a transient rollback or serialized checkpoint preserves that distinction.
+For older checkpoints without provenance, the legacy number is conservatively
+reported as inherited. Liquid sizing and other sizing methods are not assigned
+this diagnostic.
+
+For process JSON, use the valve's `mechanicalDesign` object with
+`valveSizingStandard` equal to `IEC 60534` and the dimensionless `xT` from
+the trim data. Both JSON member orders are accepted. Replay definitions
+preserve the selected basic method and an explicit xT, and omit xT when it was
+inherited, so replay cannot turn the legacy assumption into vendor data.
+
 ## Dynamic valve travel
 
 `ThrottlingValve` supports linear travel or a first-order lag. The current and

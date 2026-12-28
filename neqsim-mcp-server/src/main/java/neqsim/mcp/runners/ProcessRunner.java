@@ -440,7 +440,11 @@ public class ProcessRunner {
       addUnsolvedUnits(simObj, unsolved);
       for (Validator.Issue issue : Validator.solvedProcessIssues(process)) {
         validationIssues.add(issue.toJson());
-        provenance.addLimitation(issue.message);
+        if (ProcessValidator.VALVE_XT_DEFAULT.equals(issue.code)) {
+          addWarning.accept(issue.code + ": " + issue.message);
+        } else {
+          provenance.addLimitation(issue.message);
+        }
       }
       if (!unsolved.isEmpty() || !process.getFailedMassBalance().isEmpty()) {
         for (Validator.Issue issue : Validator.emptyFeedIssues(process)) {
@@ -1553,6 +1557,12 @@ public class ProcessRunner {
     for (String area : buildResult.model.getProcessSystemNames()) {
       for (Validator.Issue issue : Validator.solvedProcessIssues(buildResult.model.get(area))) {
         validationIssues.add(issue.withPrefix(area + ": ").toJson());
+        if (ProcessValidator.VALVE_XT_DEFAULT.equals(issue.code)) {
+          if (!result.has("warnings")) {
+            result.add("warnings", new JsonArray());
+          }
+          result.getAsJsonArray("warnings").add(area + ": " + issue.code + ": " + issue.message);
+        }
       }
     }
     addValidationIssueLimitations(provenance, validationIssues);

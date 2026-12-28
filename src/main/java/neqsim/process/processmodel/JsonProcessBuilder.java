@@ -16,6 +16,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.process.mechanicaldesign.valve.ValveMechanicalDesign;
 import neqsim.process.equipment.EquipmentFactory;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.capacity.EquipmentDesignData;
@@ -3502,10 +3503,33 @@ public class JsonProcessBuilder {
         warnings.add("Mechanical design not available for " + equipment.getName());
         return;
       }
+      // Selecting a valve sizing method creates a new method instance. Apply this selector before any
+      // of its parameters, independent of the JSON member order.
+      if (design instanceof ValveMechanicalDesign && mdProps.has("valveSizingStandard")) {
+        applyPropertyObject(design, equipment.getName(), "valveSizingStandard", mdProps.get("valveSizingStandard"));
+      }
       for (Map.Entry<String, JsonElement> entry : mdProps.entrySet()) {
         String key = entry.getKey();
         if ("calcDesign".equalsIgnoreCase(key) || "readDesignSpecifications".equalsIgnoreCase(key)) {
           continue;
+        }
+        if (design instanceof ValveMechanicalDesign) {
+          if ("valveSizingStandard".equals(key)) {
+            continue;
+          }
+          if ("xT".equals(key)) {
+            // The longstanding Java setter is setxT, not the reflected setXT.
+            try {
+              JsonElement value = entry.getValue();
+              if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
+                throw new IllegalArgumentException("xT must be a dimensionless number");
+              }
+              ((ValveMechanicalDesign) design).setxT(value.getAsDouble());
+            } catch (IllegalArgumentException e) {
+              warnings.add("Error setting 'xT' on " + equipment.getName() + ": " + e.getMessage());
+            }
+            continue;
+          }
         }
         applyPropertyObject(design, equipment.getName(), key, entry.getValue());
       }

@@ -9,6 +9,8 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import neqsim.process.mechanicaldesign.valve.ControlValveSizingInterface;
+import neqsim.process.mechanicaldesign.valve.ControlValveSizing_IEC_60534;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.absorber.SimpleAbsorber;
 import neqsim.process.equipment.absorber.SimpleAmineAbsorber;
@@ -1348,6 +1350,15 @@ public class JsonProcessExporter {
         props.addProperty("cv", valve.getCv());
       }
       props.addProperty("percentValveOpening", valve.getPercentValveOpening());
+      ControlValveSizingInterface sizing = valve.getMechanicalDesign().getValveSizingMethod();
+      if (sizing != null && sizing.getClass() == ControlValveSizing_IEC_60534.class) {
+        JsonObject mechanicalDesign = new JsonObject();
+        mechanicalDesign.addProperty("valveSizingStandard", "IEC 60534");
+        if (!((ControlValveSizing_IEC_60534) sizing).usesLegacyDefaultXt()) {
+          mechanicalDesign.addProperty("xT", sizing.getxT());
+        }
+        props.add("mechanicalDesign", mechanicalDesign);
+      }
     } else if (unit instanceof DistillationColumn) {
       exportDistillationColumnProperties((DistillationColumn) unit, props);
     } else if (unit instanceof SimpleAmineAbsorber || unit instanceof SimpleAmineRegenerator) {

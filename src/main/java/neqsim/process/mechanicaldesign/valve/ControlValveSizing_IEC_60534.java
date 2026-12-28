@@ -291,6 +291,16 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
   }
 
   /**
+   * Warning used by the IEC gas sizing result and its reporting surfaces.
+   *
+   * @return warning for the inherited default, or null when xT has been supplied
+   */
+  public String getDefaultXtWarning() {
+    return usesLegacyDefaultXt() ? "Gas sizing uses the legacy xT of 0.137. Set the trim-specific xT from vendor data."
+        : null;
+  }
+
+  /**
    * getValve.
    *
    * @return a {@link neqsim.process.equipment.valve.ValveInterface} object
@@ -648,7 +658,7 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
     boolean xTFromDefault = isXtFromDefault();
     ans.put("xTFromDefault", xTFromDefault);
     if (xTFromDefault) {
-      ans.put("xTWarning", "Gas sizing uses the legacy xT of 0.137. Set the trim-specific xT from vendor data.");
+      ans.put("xTWarning", getDefaultXtWarning());
     }
     ans.put("Kv", Kv);
     ans.put("Cv", Kv_to_Cv(Kv));
