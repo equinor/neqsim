@@ -151,6 +151,7 @@ public class Standard_ISO6976_2016 extends Standard_ISO6976 {
   @Override
   public void calculate() {
     checkReferenceCondition();
+    double[] composition = feedMoleFractions();
     Zmix0 = 1.0;
     Zmix15 = 1.0;
     Zmix60F = 1.0;
@@ -172,27 +173,27 @@ public class Standard_ISO6976_2016 extends Standard_ISO6976 {
     HinfIdeal25 = 0.0;
     HinfIdeal60F = 0.0;
 
-    for (int i = 0; i < thermoSystem.getPhase(0).getNumberOfComponents(); i++) {
-      Mmix += thermoSystem.getPhase(0).getComponent(i).getz() * M[i];
+    for (int i = 0; i < composition.length; i++) {
+      Mmix += composition[i] * M[i];
 
-      Zmixtemp0 += thermoSystem.getPhase(0).getComponent(i).getz() * bsqrt0[i];
-      Zmixtemp15 += thermoSystem.getPhase(0).getComponent(i).getz() * bsqrt15[i];
-      Zmixtemp60F += thermoSystem.getPhase(0).getComponent(i).getz() * bsqrt60F[i];
-      Zmixtemp20 += thermoSystem.getPhase(0).getComponent(i).getz() * bsqrt20[i];
+      Zmixtemp0 += composition[i] * bsqrt0[i];
+      Zmixtemp15 += composition[i] * bsqrt15[i];
+      Zmixtemp60F += composition[i] * bsqrt60F[i];
+      Zmixtemp20 += composition[i] * bsqrt20[i];
 
-      HsupIdeal0 += thermoSystem.getPhase(0).getComponent(i).getz() * Hsup0[i];
-      HsupIdeal15 += thermoSystem.getPhase(0).getComponent(i).getz() * Hsup15[i];
-      HsupIdeal20 += thermoSystem.getPhase(0).getComponent(i).getz() * Hsup20[i];
-      HsupIdeal25 += thermoSystem.getPhase(0).getComponent(i).getz() * Hsup25[i];
-      HsupIdeal60F += thermoSystem.getPhase(0).getComponent(i).getz() * Hsup60F[i];
+      HsupIdeal0 += composition[i] * Hsup0[i];
+      HsupIdeal15 += composition[i] * Hsup15[i];
+      HsupIdeal20 += composition[i] * Hsup20[i];
+      HsupIdeal25 += composition[i] * Hsup25[i];
+      HsupIdeal60F += composition[i] * Hsup60F[i];
 
-      HinfIdeal0 += thermoSystem.getPhase(0).getComponent(i).getz() * Hinf0[i];
-      HinfIdeal15 += thermoSystem.getPhase(0).getComponent(i).getz() * Hinf15[i];
-      HinfIdeal20 += thermoSystem.getPhase(0).getComponent(i).getz() * Hinf20[i];
-      HinfIdeal25 += thermoSystem.getPhase(0).getComponent(i).getz() * Hinf25[i];
-      HinfIdeal60F += thermoSystem.getPhase(0).getComponent(i).getz() * Hinf60F[i];
+      HinfIdeal0 += composition[i] * Hinf0[i];
+      HinfIdeal15 += composition[i] * Hinf15[i];
+      HinfIdeal20 += composition[i] * Hinf20[i];
+      HinfIdeal25 += composition[i] * Hinf25[i];
+      HinfIdeal60F += composition[i] * Hinf60F[i];
 
-      relDensIdeal += thermoSystem.getPhase(0).getComponent(i).getz() * M[i] / molarMassAir;
+      relDensIdeal += composition[i] * M[i] / molarMassAir;
     }
     Zmix0 -= Math.pow(Zmixtemp0, 2.0);
     Zmix15 -= Math.pow(Zmixtemp15, 2.0);
@@ -216,6 +217,7 @@ public class Standard_ISO6976_2016 extends Standard_ISO6976 {
       returnParameter = "SuperiorWobbeIndex";
     }
 
+    double unitFactor = explicitUnitFactor(returnParameter, returnUnit);
     double returnValue = 0.0;
 
     if (getVolRefT() == 0) {
@@ -231,10 +233,10 @@ public class Standard_ISO6976_2016 extends Standard_ISO6976 {
     }
 
     if (returnParameter.equals("CompressionFactor")) {
-      return returnValue;
+      return returnValue * unitFactor;
     }
     if (returnParameter.equals("MolarMass")) {
-      return Mmix;
+      return Mmix * unitFactor;
     }
 
     double realCorrection = 1.0;
@@ -285,9 +287,7 @@ public class Standard_ISO6976_2016 extends Standard_ISO6976 {
     } else if (returnParameter.equals("InferiorWobbeIndex") && getEnergyRefT() == 25) {
       returnValue = HinfIdeal25;
     }
-    if (returnUnit.equals("kWh")) {
-      returnValue /= 3600.0;
-    }
+    returnValue *= unitFactor;
 
     double relativeDens = 0.0;
     if (getReferenceState().equals("ideal")) {
@@ -302,16 +302,16 @@ public class Standard_ISO6976_2016 extends Standard_ISO6976 {
       relativeDens = relDensIdeal * Zair20 / Zmix20;
     }
     if (returnParameter.equals("RelativeDensity")) {
-      return relativeDens;
+      return relativeDens * unitFactor;
     }
     if (returnParameter.equals("InferiorWobbeIndex") || returnParameter.equals("SuperiorWobbeIndex")) {
       returnValue /= Math.sqrt(relativeDens);
     }
     if (returnParameter.equals("DensityIdeal")) {
-      return volRefP * 1e5 / (R * (getVolRefT() + 273.15)) * Mmix / 1.0e3;
+      return volRefP * 1e5 / (R * (getVolRefT() + 273.15)) * Mmix / 1.0e3 * unitFactor;
     }
     if (returnParameter.equals("DensityReal")) {
-      return volRefP * 1e5 / (R * (getVolRefT() + 273.15)) * Mmix / 1.0e3 / realCorrection;
+      return volRefP * 1e5 / (R * (getVolRefT() + 273.15)) * Mmix / 1.0e3 / realCorrection * unitFactor;
     }
 
     if (getReferenceType().equals("molar")) {
