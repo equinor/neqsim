@@ -148,6 +148,62 @@ class BarrierRegisterRunnerTest {
     assertError("{\"padding\":\"" + repeat('x', 65536) + "\"}", "REQUEST_TOO_LARGE");
   }
 
+  /** Reports every malformed barrier value and prevents all quantitative handoffs. */
+  @Test
+  void testInvalidBarrierFieldsFailAdmissionTogether() {
+    String request = "{\"registerId\":\"BR-1\",\"barriers\":["
+        + "{\"id\":\"B-1\",\"pfd\":0.01,\"type\":\"PREVENTION\",\"status\":\"AVAILABLE\"},"
+        + "{\"id\":\"B-3\",\"pfd\":5.0},{\"id\":\"B-4\",\"type\":\"banana\"},"
+        + "{\"id\":\"B-5\",\"pfd\":-0.2},{\"id\":\"B-6\",\"status\":\"VERIFIED\"}]}";
+    JsonObject result = JsonParser.parseString(BarrierRegisterRunner.run(request)).getAsJsonObject();
+    assertEquals("error", result.get("status").getAsString());
+    assertEquals("INVALID_INPUT", result.get("code").getAsString());
+    JsonObject validation = result.getAsJsonObject("validation");
+    assertFalse(validation.get("valid").getAsBoolean());
+    JsonArray findings = validation.getAsJsonArray("findings");
+    assertEquals(4, findings.size());
+    String[] ids = {"B-3", "B-4", "B-5", "B-6"};
+    String[] fields = {"pfd", "type", "pfd", "status"};
+    String[] values = {"5.0", "banana", "-0.2", "VERIFIED"};
+    for (int i = 0; i < findings.size(); i++) {
+      JsonObject finding = findings.get(i).getAsJsonObject();
+      assertEquals("error", finding.get("severity").getAsString());
+      String message = finding.get("message").getAsString();
+      assertTrue(message.contains(ids[i]) && message.contains(fields[i]) && message.contains(values[i]), message);
+    }
+    assertFalse(result.has("lopaHandoff"));
+    assertFalse(result.has("silHandoff"));
+    assertFalse(result.has("bowTieHandoff"));
+    assertFalse(result.has("qraHandoff"));
+  }
+
+  /** Applies the same admission gate to embedded SCE definitions and explicit zero PFD. */
+  @Test
+  void testEmbeddedBarrierCannotBypassAdmission() {
+    String request = "{\"register\":{\"registerId\":\"BR-X\",\"safetyCriticalElements\":["
+        + "{\"id\":\"SCE-1\",\"barriers\":[{\"id\":\"BAD\",\"pfd\":0,\"status\":42}]}]}}";
+    JsonObject result = JsonParser.parseString(BarrierRegisterRunner.run(request)).getAsJsonObject();
+    assertEquals("error", result.get("status").getAsString());
+    assertEquals(2, result.getAsJsonObject("validation").getAsJsonArray("findings").size());
+    String message = result.get("message").getAsString();
+    assertTrue(message.contains("safetyCriticalElements[0].barriers[0]") && message.contains("BAD"), message);
+    assertTrue(message.contains("pfd 0") && message.contains("status 42"), message);
+  }
+
+  /** Distinguishes invalid explicit fields from an intentionally incomplete evidence register. */
+  @Test
+  void testValidBoundaryAndOmittedValuesRemainAdvisory() {
+    String request = "{\"registerId\":\"BR-X\",\"barriers\":["
+        + "{\"id\":\"B-1\",\"pfd\":1,\"type\":\" mitigation \",\"status\":\"out-of-service\"},"
+        + "{\"id\":\"B-2\",\"pfd\":null}]}";
+    JsonObject result = JsonParser.parseString(BarrierRegisterRunner.run(request)).getAsJsonObject();
+    assertEquals("success", result.get("status").getAsString());
+    assertFalse(result.getAsJsonObject("validation").get("valid").getAsBoolean());
+    assertEquals(0, result.getAsJsonObject("lopaHandoff").getAsJsonArray("layers").size());
+    assertEquals(2, result.getAsJsonObject("lopaHandoff").getAsJsonArray("excluded").size());
+    assertTrue(result.toString().contains("OUT_OF_SERVICE"));
+  }
+
   /** Requires the stable bounded advisory error envelope. */
   private static void assertError(String request, String code) {
     JsonObject result = JsonParser.parseString(BarrierRegisterRunner.run(request)).getAsJsonObject();

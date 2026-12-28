@@ -268,6 +268,9 @@ public class BarrierRegister implements Serializable {
       }
       if (!foundInSce) {
         findings.add("Barrier " + barrier.getId() + " is not linked to an SCE.");
+        for (String finding : barrier.validate()) {
+          findings.add("Barrier " + barrier.getId() + ": " + finding);
+        }
       }
     }
     return findings;

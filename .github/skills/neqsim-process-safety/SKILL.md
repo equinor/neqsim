@@ -104,6 +104,11 @@ Recommended sequence:
 5. Run MCP `runBarrierRegister` to get validation findings plus `lopaHandoff`,
    `silHandoff`, `bowTieHandoff`, and `qraHandoff` blocks.
 
+Supply PFD in `(0,1]` when known, type `PREVENTION`, `MITIGATION` or `BOTH`,
+and status `AVAILABLE`, `IMPAIRED`, `BYPASSED`, `OUT_OF_SERVICE` or `UNKNOWN`.
+Invalid explicit values block the register handoff; correct the reported fields
+rather than assigning a different barrier type or claiming credit.
+
 Credit rule: do not claim LOPA credit unless the barrier is `AVAILABLE`, has a valid
 PFD, has a linked performance standard, and has traceable evidence. Missing evidence
 must remain visible as a validation finding.
