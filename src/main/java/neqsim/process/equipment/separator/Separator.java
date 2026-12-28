@@ -53,6 +53,7 @@ import neqsim.process.util.report.ReportConfig;
 import neqsim.process.util.report.ReportConfig.DetailLevel;
 import neqsim.thermo.phase.StateOfMatter;
 import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.tracer.AqueousTracerPartition;
 import neqsim.thermo.tracer.AqueousTracerState;
@@ -199,12 +200,16 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       thermoSystem.init(1);
       thermoSystem.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
       thermoSystem2.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
+      // The set level gives the volume of all liquid together. Every liquid phase is therefore scaled
+      // by the same factor, which keeps the oil to water ratio of the feed. Scaling each phase to the
+      // whole liquid volume would count the liquid once per phase and overfill the vessel.
+      double feedLiquidVolume = totalLiquidVolume(thermoSystem2);
       for (int j = 0; j < thermoSystem.getNumberOfPhases(); j++) {
         double relFact = 1.0;
         if (thermoSystem.getPhase(j).getPhaseTypeName().equals("gas")) {
           relFact = gasVolume / (thermoSystem2.getPhase(j).getVolume("m3"));
         } else {
-          relFact = liquidVolume / (thermoSystem2.getPhase(j).getVolume("m3"));
+          relFact = liquidVolume / feedLiquidVolume;
         }
         for (int i = 0; i < thermoSystem.getPhase(j).getNumberOfComponents(); i++) {
           thermoSystem.addComponent(i,
@@ -223,7 +228,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       thermoSystem.init(3);
       thermoSystem.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
       if (thermoSystem.hasPhaseType("oil") || thermoSystem.hasPhaseType("aqueous")) {
-        liquidLevel = levelFromVolume(thermoSystem.getPhase(1).getVolume("m3"));
+        liquidLevel = levelFromVolume(totalLiquidVolume(thermoSystem));
         liquidVolume = calcLiquidVolume();
       } else {
         liquidLevel = 0.0;
@@ -1902,7 +1907,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
             }
             if (entrainedSystem.hasPhaseType("oil") || entrainedSystem.hasPhaseType("aqueous")) {
               if (entrainedSystem.getNumberOfPhases() > 1) {
-                setTransientOutletComposition(liquidOutStream, entrainedSystem.getPhase(1).getMolarComposition());
+                setTransientOutletComposition(liquidOutStream, totalLiquidComposition(entrainedSystem));
               }
             }
           } else {
@@ -1911,7 +1916,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
             }
             if (thermoSystem.hasPhaseType("oil") || thermoSystem.hasPhaseType("aqueous")) {
               if (thermoSystem.getNumberOfPhases() > 1) {
-                setTransientOutletComposition(liquidOutStream, thermoSystem.getPhase(1).getMolarComposition());
+                setTransientOutletComposition(liquidOutStream, totalLiquidComposition(thermoSystem));
               }
             }
           }
@@ -1953,14 +1958,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
 
         liquidLevel = 0.0;
         if (thermoSystem.hasPhaseType("oil") || thermoSystem.hasPhaseType("aqueous")) {
-          double volumeLoc = 0.0;
-          if (thermoSystem.hasPhaseType("oil")) {
-            volumeLoc += thermoSystem.getPhase("oil").getVolume("m3");
-          }
-          if (thermoSystem.hasPhaseType("aqueous")) {
-            volumeLoc += thermoSystem.getPhase("aqueous").getVolume("m3");
-          }
-          liquidLevel = levelFromVolume(volumeLoc);
+          liquidLevel = levelFromVolume(totalLiquidVolume(thermoSystem));
         }
         liquidVolume = calcLiquidVolume();
         enforceHeadspace();
@@ -2085,7 +2083,11 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     if (hasTransientFlow(liquidOutStream) && gas != null) {
       double needed = liquidOutStream.getThermoSystem().getTotalNumberOfMoles() * dt;
       if (liquidMoles < needed) {
-        setTransientOutletComposition(liquidOutStream, mix(liquid, gas, liquidMoles / needed));
+        double[] composition = gas.getMolarComposition();
+        if (liquidMoles > 0.0) {
+          composition = mix(totalLiquidComposition(thermoSystem), composition, liquidMoles / needed);
+        }
+        setTransientOutletComposition(liquidOutStream, composition);
       }
     }
     double excessVolume = liquidPhaseVolume - (getSeparatorVolume() - getMinGasVolume());
@@ -2109,10 +2111,65 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     if (liquid == null || gas == null) {
       return (liquid == null ? gas : liquid).getMolarComposition();
     }
-    double[] composition = gas.getMolarComposition().clone();
-    double[] other = liquid.getMolarComposition();
+    return mix(liquid.getMolarComposition(), gas.getMolarComposition(), liquidShare);
+  }
+
+  /**
+   * Mixes two compositions.
+   *
+   * @param liquid mole fractions of the first part
+   * @param gas mole fractions of the second part
+   * @param liquidShare mole fraction of the first part in the mixture
+   * @return mole fractions of the mixture
+   */
+  private static double[] mix(double[] liquid, double[] gas, double liquidShare) {
+    double[] composition = gas.clone();
     for (int i = 0; i < composition.length; i++) {
-      composition[i] += liquidShare * (other[i] - composition[i]);
+      composition[i] += liquidShare * (liquid[i] - composition[i]);
+    }
+    return composition;
+  }
+
+  /**
+   * Adds the volumes of all phases except gas, for example oil and water. The volumes are those of the equation of
+   * state, without volume correction, because the VU flash fills the vessel with the same volumes.
+   *
+   * @param system fluid with calculated phase volumes
+   * @return total liquid volume in m3, zero when there is only gas
+   */
+  private static double totalLiquidVolume(SystemInterface system) {
+    double volume = 0.0;
+    for (int i = 0; i < system.getNumberOfPhases(); i++) {
+      if (system.getPhase(i).getType() != PhaseType.GAS) {
+        volume += system.getPhase(i).getVolume("m3");
+      }
+    }
+    return volume;
+  }
+
+  /**
+   * Gives the composition of all liquid in the vessel. This separator has one liquid outlet, so oil and water leave
+   * together, each in proportion to its amount in the vessel. The steady state calculation does the same.
+   *
+   * @param system fluid with at least one liquid phase
+   * @return mole fractions of the liquid phases taken together
+   */
+  private static double[] totalLiquidComposition(SystemInterface system) {
+    double[] composition = new double[system.getPhase(0).getNumberOfComponents()];
+    double liquidMoles = 0.0;
+    for (int i = 0; i < system.getNumberOfPhases(); i++) {
+      PhaseInterface phase = system.getPhase(i);
+      if (phase.getType() != PhaseType.GAS) {
+        double phaseMoles = phase.getNumberOfMolesInPhase();
+        double[] phaseComposition = phase.getMolarComposition();
+        for (int component = 0; component < composition.length; component++) {
+          composition[component] += phaseMoles * phaseComposition[component];
+        }
+        liquidMoles += phaseMoles;
+      }
+    }
+    for (int component = 0; component < composition.length; component++) {
+      composition[component] /= liquidMoles;
     }
     return composition;
   }
@@ -2527,9 +2584,11 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   }
 
   /**
-   * Getter for the field <code>liquidLevel</code> in percentage.
+   * Gets the level of all liquid in the vessel as a fraction of the available height. In a dynamic run the level comes
+   * from the phase volumes of the equation of state, without volume correction, so it is not the same as the liquid
+   * mass divided by the reported density.
    *
-   * @return a double
+   * @return liquid level from 0.0 to 1.0
    */
   public double getLiquidLevel() {
     double maxHeight = getMaxLiquidHeight();

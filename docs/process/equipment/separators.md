@@ -1033,6 +1033,33 @@ and the separator then rejects the step with a message saying the vessel is liqu
 level control can make the liquid outflow exceed the inflow: setpoint below the maximum level, an inlet
 valve minimum opening that passes less than the liquid outlet capacity.
 
+### Oil and free water in a two-phase separator
+
+`Separator` has one liquid outlet. When the feed holds both oil and free water:
+
+- The level set with `setLiquidLevel` is the level of all liquid together. At the dynamic start, oil and
+  water share that volume in the same ratio as in the feed.
+- The liquid outlet takes oil and water in proportion to the moles of each in the vessel, as in the steady
+  state calculation. The vessel does not model a water layer that drains first. Use `ThreePhaseSeparator`
+  for separate oil and water outlets, an interface level or a separate start volume for each liquid.
+
+### Which volume the level is based on
+
+The dynamic level of `Separator` and `ThreePhaseSeparator` uses the phase volumes of the equation of state,
+`getPhase(i).getVolume("m3")`. The VU flash fills the vessel with the same volumes, so gas and liquid always add
+up to the vessel volume. The reported density, `getPhase(i).getPhysicalProperties().getDensity()`, has a volume
+correction for liquids and gives a smaller liquid volume.
+
+Example with SRK at 60 bara and 30 °C, n-heptane-rich oil in a vertical vessel of 2 m by 4 m at level 0.2:
+
+| Basis | Oil density, kg/m3 | Oil volume, m3 | Level |
+| --- | ---: | ---: | ---: |
+| Equation of state (reported level) | 545 | 2.51 | 0.200 |
+| Volume-corrected density | 616 | 2.22 | 0.177 |
+
+The mass balance is not affected. To compare the level with a measured level, calculate the liquid volume as
+phase mass divided by the reported density, and pass it to `levelFromVolume`, which gives the height in m.
+
 ### Independent initial oil and aqueous inventories
 
 By default, `ThreePhaseSeparator.initializeTransientCalculation()` divides the
