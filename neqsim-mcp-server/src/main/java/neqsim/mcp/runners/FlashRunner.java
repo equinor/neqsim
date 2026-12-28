@@ -130,6 +130,13 @@ public class FlashRunner {
     long startTime = System.currentTimeMillis();
     List<String> warnings = new ArrayList<>();
 
+    TransportModels transport;
+    try {
+      transport = TransportModels.parse(input);
+    } catch (IllegalArgumentException e) {
+      return errorJson("TRANSPORT_MODEL_ERROR", e.getMessage(), "Use a supported transport model or omit the field.");
+    }
+
     // --- Parse model ---
     String model = "SRK";
     if (input.has("model")) {
@@ -304,6 +311,7 @@ public class FlashRunner {
         ElectrolyteFlash.checkPhase(fluid);
       }
       fluid.initProperties();
+      transport.apply(fluid);
       if ("PH".equals(flashType)) {
         requireEnthalpy(fluid, enthalpySpec, enthalpyUnit);
       } else if ("PS".equals(flashType)) {
@@ -341,6 +349,7 @@ public class FlashRunner {
         phaseNames.add(fluid.getPhase(i).getPhaseTypeName());
       }
       meta.add("phases", phaseNames);
+      meta.add("transportModels", transport.describe(fluid, warnings));
       result.add("flash", meta);
 
       // Fluid data
