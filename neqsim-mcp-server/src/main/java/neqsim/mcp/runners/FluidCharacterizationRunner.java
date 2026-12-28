@@ -32,8 +32,8 @@ public final class FluidCharacterizationRunner {
    * @param key numeric field
    * @return finite number
    */
-  private static double value(JsonObject obj, String key) {
-    if (obj == null || !obj.has(key) || !obj.getAsJsonPrimitive(key).isNumber()
+  static double value(JsonObject obj, String key) {
+    if (obj == null || !obj.has(key) || !obj.get(key).isJsonPrimitive() || !obj.getAsJsonPrimitive(key).isNumber()
         || !Double.isFinite(obj.get(key).getAsDouble()))
       throw new IllegalArgumentException("Missing or invalid " + key);
     return obj.get(key).getAsDouble();
@@ -42,52 +42,19 @@ public final class FluidCharacterizationRunner {
   /**
    * Builds a fresh characterized fluid with a fixed cut count.
    *
-   * @param input lab definition
+   * @param input lab definition, checked with {@link CharacterizationRequest#validate(JsonObject)}
    * @param mass effective plus mass in g/mol
    * @param kij methane to lumped plus interaction
    * @return characterized fluid
    */
   private static SystemInterface build(JsonObject input, double mass, double kij) {
     double t = value(input, "temperatureC") + 273.15;
-    int groups = input.get("groups").getAsInt();
     String eos = input.get("eos").getAsString();
-    if (!(t > 0 && groups >= 1 && groups <= 40 && groups == value(input, "groups") && mass > 0 && mass <= 605
-        && ("PR".equals(eos) || "SRK".equals(eos))))
-      throw new IllegalArgumentException("Expected PR or SRK, 1–40 groups, valid temperature and Pedersen mass");
     SystemInterface fluid = "PR".equals(eos) ? new SystemPrEos(t, 200) : new SystemSrkEos(t, 200);
-    double total = 0;
-    for (java.util.Map.Entry<String, JsonElement> entry : input.getAsJsonObject("componentsMolPct").entrySet()) {
-      double amount = value(input.getAsJsonObject("componentsMolPct"), entry.getKey());
-      if (amount < 0)
-        throw new IllegalArgumentException("Negative mole percentage");
-      if (amount > 0)
-        fluid.addComponent(entry.getKey(), amount);
-      total += amount;
-    }
     fluid.getCharacterization().setTBPModel("Pedersen" + eos);
-    if (input.has("tbp"))
-      for (JsonElement e : input.getAsJsonArray("tbp")) {
-        JsonObject cut = e.getAsJsonObject();
-        if (value(cut, "molPct") <= 0 || value(cut, "gMol") <= 0 || value(cut, "densityGcm3") <= 0)
-          throw new IllegalArgumentException("Invalid TBP cut");
-        fluid.addTBPfraction(cut.get("name").getAsString(), value(cut, "molPct"), value(cut, "gMol") / 1000,
-            value(cut, "densityGcm3"));
-        total += value(cut, "molPct");
-      }
-    JsonObject plus = input.getAsJsonObject("plus");
-    String name = plus.get("name").getAsString().replaceFirst("[+]$", "");
-    if (!name.matches("C[0-9]{1,2}") || Integer.parseInt(name.substring(1)) < 6
-        || Integer.parseInt(name.substring(1)) + groups > 80 || Math.abs(total + value(plus, "molPct") - 100) > 0.05
-        || value(plus, "molPct") <= 0 || value(plus, "densityGcm3") <= 0)
-      throw new IllegalArgumentException("Verify plus cut, group count and 100 mol% total");
+    double total = addMeasuredComponents(fluid, input);
     int first = fluid.getNumberOfComponents();
-    fluid.addPlusFraction(name, value(plus, "molPct"), mass / 1000, value(plus, "densityGcm3"));
-    fluid.getCharacterization().setPlusFractionModel("Pedersen");
-    fluid.getCharacterization().configureLumping().model("PVTlumpingModel").plusFractionGroups(groups).build();
-    fluid.getCharacterization().characterisePlusFraction();
-    if (fluid.getNumberOfComponents() != first + groups
-        || Math.abs(fluid.getTotalNumberOfMoles() - total - value(plus, "molPct")) > 1e-5)
-      throw new IllegalArgumentException("Incomplete Pedersen split");
+    splitPlusFraction(fluid, input, mass, total);
     fluid.setMixingRule("classic");
     fluid.useVolumeCorrection(true);
     fluid.init(0);
@@ -95,6 +62,67 @@ public final class FluidCharacterizationRunner {
       for (int i = first; i < fluid.getNumberOfComponents(); i++)
         fluid.setBinaryInteractionParameter("methane", fluid.getComponent(i).getComponentName(), kij);
     return fluid;
+  }
+
+  /**
+   * Adds the light components and the TBP cuts, and checks that they total 100 mol% with the plus fraction.
+   *
+   * @param fluid empty fluid with a TBP model
+   * @param input lab definition
+   * @return amount added in mol%, without the plus fraction
+   */
+  private static double addMeasuredComponents(SystemInterface fluid, JsonObject input) {
+    double total = 0;
+    JsonObject components = input.getAsJsonObject("componentsMolPct");
+    for (String name : components.keySet()) {
+      double amount = value(components, name);
+      if (amount < 0)
+        throw new IllegalArgumentException("Negative mole percentage of " + name);
+      if (amount > 0)
+        fluid.addComponent(name, amount);
+      total += amount;
+    }
+    if (input.has("tbp"))
+      for (JsonElement e : input.getAsJsonArray("tbp")) {
+        JsonObject cut = e.getAsJsonObject();
+        fluid.addTBPfraction(cut.get("name").getAsString(), value(cut, "molPct"), value(cut, "gMol") / 1000,
+            value(cut, "densityGcm3"));
+        total += value(cut, "molPct");
+      }
+    double sum = total + value(input.getAsJsonObject("plus"), "molPct");
+    if (Math.abs(sum - 100) > 0.05)
+      throw new IllegalArgumentException(String.format(java.util.Locale.ROOT,
+          "componentsMolPct, tbp and plus must total 100 mol%% within 0.05, got %.3f", sum));
+    return total;
+  }
+
+  /**
+   * Splits the plus fraction with the Pedersen distribution and lumps it into the requested groups.
+   *
+   * @param fluid fluid with the measured components, which gets the groups
+   * @param input lab definition
+   * @param mass effective plus mass in g/mol
+   * @param total amount in the fluid before the plus fraction in mol%
+   */
+  private static void splitPlusFraction(SystemInterface fluid, JsonObject input, double mass, double total) {
+    JsonObject plus = input.getAsJsonObject("plus");
+    int carbonNumber = CharacterizationRequest.firstCarbonNumber(plus);
+    int groups = input.get("groups").getAsInt();
+    int first = fluid.getNumberOfComponents();
+    fluid.addPlusFraction("C" + carbonNumber, value(plus, "molPct"), mass / 1000, value(plus, "densityGcm3"));
+    fluid.getCharacterization().setPlusFractionModel("Pedersen");
+    fluid.getCharacterization().configureLumping().model("PVTlumpingModel").exactPlusFractionGroups(groups).build();
+    fluid.getCharacterization().characterisePlusFraction();
+    // The split leaves the plus fraction as it is when the mean molar mass is below that of its first carbon number.
+    if (fluid.getNumberOfComponents() == first + 1 && fluid.getComponent(first).isIsPlusFraction())
+      throw new IllegalArgumentException("A molar mass of " + mass + " g/mol is too low for C" + carbonNumber
+          + "+, it is below the first cut of the split, C" + carbonNumber + ". Check gMol and the name of plus");
+    int found = fluid.getNumberOfComponents() - first;
+    if (found != groups)
+      throw new IllegalArgumentException("The split of C" + carbonNumber + "+ gave " + found + " groups, not the "
+          + groups + " asked for. Use fewer groups");
+    if (Math.abs(fluid.getTotalNumberOfMoles() - total - value(plus, "molPct")) > 1e-5)
+      throw new IllegalArgumentException("Incomplete Pedersen split");
   }
 
   /**
@@ -164,6 +192,7 @@ public final class FluidCharacterizationRunner {
    */
   public static String run(String json) throws Exception {
     JsonObject in = JsonParser.parseString(json).getAsJsonObject();
+    CharacterizationRequest.validate(in);
     JsonObject lab = in.getAsJsonObject("lab");
     JsonObject fit = in.getAsJsonObject("fit");
     JsonObject plus = in.getAsJsonObject("plus");
@@ -246,11 +275,18 @@ public final class FluidCharacterizationRunner {
     result.addProperty("methanePlusKij", kij);
     result.add("after", data);
     result.add("afterErrorPct", deviations(data, lab));
+    com.google.gson.JsonArray unusualDensities = CharacterizationRequest.unusualDensities(in, mass);
+    warnings.addAll(unusualDensities);
     if (data.get("pbBara").isJsonNull()) {
       result.add("qualityGate", ApiEnvelope.qualityGate("warning", "Oil screening unavailable", true));
+    } else if (converged && unusualDensities.size() > 0) {
+      result.add("qualityGate", ApiEnvelope.qualityGate("warning", "Check the density of the cuts", true));
     }
     if (!plus.has("massSource") || !"measured".equals(plus.get("massSource").getAsString()))
       warnings.add("Assumed plus molar mass");
+    if (in.get("groups").getAsInt() == 1)
+      warnings.add("One plus group is a coarse split and can move the bubble point by several percent. "
+          + "Compare with 8 to 12 groups.");
     if (fit != null)
       warnings.add("Single bottle fit of GOR and Pb only. Effective mass differs from a laboratory measurement.");
     result.add("warnings", warnings);

@@ -162,7 +162,7 @@ final class FlowsheetStudyRequest {
    * @param spec record to check
    * @param allowed field names that the study uses
    */
-  private static void checkFields(String label, JsonObject spec, List<String> allowed) {
+  static void checkFields(String label, JsonObject spec, List<String> allowed) {
     for (String field : spec.keySet()) {
       if (!allowed.contains(field)) {
         String similar = similarField(field, allowed);

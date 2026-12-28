@@ -109,6 +109,18 @@ class InlinePetroleumProcessTest {
     assertTrue(Validator.validate(request.toString()).contains("INVALID_CUT"));
   }
 
+  /** Few plus fraction groups after few TBP cuts are used as written. */
+  @Test
+  void fewGroupsAreUsedAsWritten() {
+    for (int groups = 1; groups <= 3; groups++) {
+      String json = JsonParser.parseString(MODEL.replace("groups:6", "groups:" + groups)).toString();
+      SimulationResult built = JsonProcessBuilder.buildAndRun(json);
+      assertTrue(built.isSuccess(), built.toJson());
+      SystemInterface fluid = ((StreamInterface) built.getProcessSystem().getUnit("feed")).getFluid();
+      assertEquals(3 + groups, fluid.getNumberOfComponents());
+    }
+  }
+
   /** A missing interaction must not be silently dropped. */
   @Test
   void rejectsMissingCut() {
