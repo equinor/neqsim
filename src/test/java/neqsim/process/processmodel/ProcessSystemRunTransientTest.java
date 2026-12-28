@@ -435,6 +435,8 @@ public class ProcessSystemRunTransientTest extends neqsim.NeqSimTest {
 
     Compressor compressor1 = new Compressor("comp1", separator1.getGasOutStream());
     compressor1.setCalculateSteadyState(false);
+    // The suction separator supplies flow while the controller changes the operating point.
+    compressor1.setTransientCalculationMode(Compressor.TransientCalculationMode.QUASI_STEADY);
     compressor1.setOutletPressure(100.0);
 
     Separator separator2 = new Separator("separator_2");
@@ -659,6 +661,8 @@ public class ProcessSystemRunTransientTest extends neqsim.NeqSimTest {
 
     Compressor compressor1 = new Compressor("comp", separator1.getGasOutStream());
     compressor1.setCalculateSteadyState(false);
+    // The suction separator supplies flow while the controller changes the operating point.
+    compressor1.setTransientCalculationMode(Compressor.TransientCalculationMode.QUASI_STEADY);
     compressor1.setOutletPressure(100.0);
     CompressorMonitor surgemonitor = new CompressorMonitor(compressor1);
     surgemonitor.setMaximumValue(5.0);

@@ -142,6 +142,8 @@ class DynamicCompressorNotebookRegressionTest {
    * @param pressureSetpoint discharge-pressure set point in bara
    */
   private static void addDischargePressureController(DynamicCompressorProcess model, double pressureSetpoint) {
+    // The dynamic suction separator owns flow, so evaluate the map at the commanded speed.
+    model.compressor.setTransientCalculationMode(Compressor.TransientCalculationMode.QUASI_STEADY);
     PressureTransmitter dischargePressureTransmitter = new PressureTransmitter("PT discharge",
         model.dischargeSeparator.getGasOutStream());
     ControllerDeviceBaseClass pressureController = new ControllerDeviceBaseClass("PC discharge");
