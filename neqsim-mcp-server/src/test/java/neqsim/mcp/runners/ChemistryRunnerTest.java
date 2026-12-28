@@ -522,11 +522,9 @@ class ChemistryRunnerTest {
    * @return reply of the tool
    */
   private static JsonObject scales(String extra, String minerals, String ions) {
-    return JsonParser
-        .parseString(ChemistryRunner.run("{\"analysis\":\"electrolyteMultiScaleEquilibrium\"," + extra
-            + "\"temperature_K\":353.15,\"pressure_bara\":150.0,\"minerals\":[" + minerals
-            + "],\"components\":{\"water\":55.508," + ions + "}}"))
-        .getAsJsonObject();
+    return JsonParser.parseString(ChemistryRunner.run("{\"analysis\":\"electrolyteMultiScaleEquilibrium\"," + extra
+        + "\"temperature_K\":353.15,\"pressure_bara\":150.0,\"minerals\":[" + minerals
+        + "],\"components\":{\"water\":55.508," + ions + "}}")).getAsJsonObject();
   }
 
   /**
@@ -553,8 +551,9 @@ class ChemistryRunnerTest {
     JsonObject barite = data.getAsJsonObject("mineralResults").getAsJsonObject("BaSO4");
     assertEquals(8.06, barite.get("initialSaturationRatio").getAsDouble(), 0.4);
     assertEquals(3.62e-4, barite.get("precipitatedMoles_mol").getAsDouble(), 0.1e-4);
-    assertEquals(0.230, data.getAsJsonObject("mineralResults").getAsJsonObject("SrSO4").get("initialSaturationRatio")
-        .getAsDouble(), 0.05);
+    assertEquals(0.230,
+        data.getAsJsonObject("mineralResults").getAsJsonObject("SrSO4").get("initialSaturationRatio").getAsDouble(),
+        0.05);
     JsonObject balance = data.getAsJsonObject("waterChanges").getAsJsonObject("chargeBalance");
     assertEquals("Cl-", balance.get("ion").getAsString());
     assertEquals(1.18968, balance.get("used_mol").getAsDouble(), 1.0e-12);
@@ -570,14 +569,15 @@ class ChemistryRunnerTest {
     assertEquals(2, result.getAsJsonArray("warnings").size());
     assertTrue(result.get("warnings").toString().contains("Ba++ is left out as asked"));
     JsonObject data = result.getAsJsonObject("data");
-    assertEquals(0.00354,
-        data.getAsJsonObject("waterChanges").getAsJsonObject("ignored_mol").get("Sr++").getAsDouble(), 0.0);
+    assertEquals(0.00354, data.getAsJsonObject("waterChanges").getAsJsonObject("ignored_mol").get("Sr++").getAsDouble(),
+        0.0);
     double left = data.getAsJsonObject("mineralResults").getAsJsonObject("CaCO3").get("precipitatedMoles_mol")
         .getAsDouble();
     JsonObject without = scales("\"chargeBalanceIon\":\"Cl-\",", "\"CaCO3\"",
         FORMATION_WATER.replace("0.00045", "0.0").replace("0.00354", "0.0")).getAsJsonObject("data");
-    assertEquals(without.getAsJsonObject("mineralResults").getAsJsonObject("CaCO3").get("precipitatedMoles_mol")
-        .getAsDouble(), left, 1.0e-9);
+    assertEquals(
+        without.getAsJsonObject("mineralResults").getAsJsonObject("CaCO3").get("precipitatedMoles_mol").getAsDouble(),
+        left, 1.0e-9);
     assertTrue(left > 0.01);
   }
 
@@ -626,8 +626,7 @@ class ChemistryRunnerTest {
     String poor = scales("\"chargeBalanceIon\":\"Cl-\",", "\"BaSO4\"", FORMATION_WATER.replace("1.1705", "0.95"))
         .get("warnings").toString();
     assertTrue(poor.contains("10.9 % in the electrical balance"), poor);
-    String sulfate = scales("\"chargeBalanceIon\":\"SO4--\",", "\"BaSO4\"", FORMATION_WATER).get("warnings")
-        .toString();
+    String sulfate = scales("\"chargeBalanceIon\":\"SO4--\",", "\"BaSO4\"", FORMATION_WATER).get("warnings").toString();
     assertTrue(sulfate.contains("SO4-- is part of BaSO4"), sulfate);
   }
 }

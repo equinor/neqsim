@@ -199,9 +199,8 @@ final class ScaleWaterInput {
     for (JsonElement element : input.getAsJsonArray("ignoreIons")) {
       String name = element.isJsonPrimitive() ? element.getAsString().trim() : "";
       if ("water".equalsIgnoreCase(name) || !supplied.containsKey(name)) {
-        throw new IllegalArgumentException(
-            "'ignoreIons' has " + element + ", which is not an ion in 'components'. Use names from "
-                + names(supplied.keySet()));
+        throw new IllegalArgumentException("'ignoreIons' has " + element
+            + ", which is not an ion in 'components'. Use names from " + names(supplied.keySet()));
       }
       if (!ignored.contains(name)) {
         ignored.add(name);
@@ -303,8 +302,8 @@ final class ScaleWaterInput {
   }
 
   /**
-   * Stops carbonate minerals in a water without CO3--. The Pitzer calculation here has no reaction that makes CO3-- from
-   * HCO3-, so it would show a water far below saturation.
+   * Stops carbonate minerals in a water without CO3--. The Pitzer calculation here has no reaction that makes CO3--
+   * from HCO3-, so it would show a water far below saturation.
    *
    * @param minerals minerals that the user asked for
    * @throws IllegalArgumentException if a carbonate mineral is asked for and the water has no CO3--
