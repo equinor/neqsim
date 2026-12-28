@@ -2,6 +2,7 @@ package neqsim.process.equipment.util;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.util.Map;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -9,12 +10,125 @@ import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.separator.ThreePhaseSeparator;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
+import neqsim.thermo.system.SystemSrkEos;
 
 /**
  * Tests for emissions calculation utilities.
  */
 public class EmissionsCalculatorTest {
   private static final Logger logger = LogManager.getLogger(EmissionsCalculatorTest.class);
+
+  /**
+   * The two-argument comparison uses an annual basis, independent of the water rate.
+   */
+  @Test
+  void annualComparisonDoesNotInferOperatingHoursFromWaterVolume() {
+    EmissionsCalculator calc = flashGasEmissions();
+    double methane = calc.getMethaneEmissionRate("tonnes/year");
+    double nmvoc = calc.getNMVOCEmissionRate("tonnes/year");
+    double co2 = calc.getCO2EmissionRate("tonnes/year");
+    assertEquals(538.100, methane, 0.002);
+    for (double rate : new double[] {50.0, 100.0, 250.0, 500.0, 1000.0}) {
+      double volume = rate * 8760.0;
+      Map<String, Object> result = calc.compareWithConventionalMethod(volume, 10.0);
+      assertComparison(result, volume, 10.0, methane, nmvoc, co2);
+    }
+  }
+
+  /**
+   * An explicit month uses 720 hours, and the annual overload is identical to the default.
+   */
+  @Test
+  void explicitPeriodComparisonUsesStreamRatesAndMatchingWaterVolume() {
+    EmissionsCalculator calc = flashGasEmissions();
+    double volume = 500.0 * 720.0;
+    Map<String, Object> month = calc.compareWithConventionalMethod(volume, 10.0, 720.0);
+    assertComparison(month, volume, 10.0, calc.getMethaneEmissionRate("kg/hr") * 720.0 / 1000.0,
+        calc.getNMVOCEmissionRate("kg/hr") * 720.0 / 1000.0, calc.getCO2EmissionRate("kg/hr") * 720.0 / 1000.0);
+    assertEquals(44.227, metric(month, "thermodynamicMethod", "CH4_tonnes"), 0.001);
+    assertEquals(50.400, metric(month, "conventionalMethod", "CH4_tonnes"), 1.0e-9);
+    assertEquals(calc.compareWithConventionalMethod(500.0 * 8760.0, 10.0),
+        calc.compareWithConventionalMethod(500.0 * 8760.0, 10.0, 8760.0));
+  }
+
+  /**
+   * A zero-length, zero-volume period gives zero totals; invalid hours are rejected.
+   */
+  @Test
+  void comparisonRejectsInvalidOperatingPeriods() {
+    EmissionsCalculator calc = flashGasEmissions();
+    assertComparison(calc.compareWithConventionalMethod(0.0, 10.0, 0.0), 0.0, 10.0, 0.0, 0.0, 0.0);
+    for (double invalid : new double[] {-1.0, Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
+      assertThrows(IllegalArgumentException.class, () -> calc.compareWithConventionalMethod(100.0, 10.0, invalid));
+    }
+  }
+
+  /**
+   * The reported 120 kg/h flash-gas stream, independent of produced-water volume.
+   *
+   * @return calculated gas emissions
+   */
+  private static EmissionsCalculator flashGasEmissions() {
+    SystemSrkEos gas = new SystemSrkEos(298.15, 1.01325);
+    gas.addComponent("methane", 0.72);
+    gas.addComponent("ethane", 0.08);
+    gas.addComponent("propane", 0.05);
+    gas.addComponent("n-butane", 0.02);
+    gas.addComponent("CO2", 0.10);
+    gas.addComponent("nitrogen", 0.03);
+    gas.setMixingRule(2);
+    Stream stream = new Stream("flash gas", gas);
+    stream.setFlowRate(120.0, "kg/hr");
+    stream.run();
+    EmissionsCalculator calculator = new EmissionsCalculator(stream);
+    calculator.calculate();
+    return calculator;
+  }
+
+  /**
+   * Check both methods and the reported differences on identical period bases.
+   *
+   * @param result comparison result
+   * @param volume water volume in m3
+   * @param pressureDrop pressure drop in bar
+   * @param methane expected thermodynamic methane tonnes
+   * @param nmvoc expected thermodynamic nmVOC tonnes
+   * @param co2 expected thermodynamic CO2 tonnes
+   */
+  private static void assertComparison(Map<String, Object> result, double volume, double pressureDrop, double methane,
+      double nmvoc, double co2) {
+    double thermoEquivalent = co2 + 28.0 * methane + 2.2 * nmvoc;
+    double conventionalMethane = 14.0 * volume * pressureDrop * 1.0e-6;
+    double conventionalNmvoc = 3.5 * volume * pressureDrop * 1.0e-6;
+    double conventionalEquivalent = 28.0 * conventionalMethane + 2.2 * conventionalNmvoc;
+    assertEquals(methane, metric(result, "thermodynamicMethod", "CH4_tonnes"), 1.0e-9);
+    assertEquals(nmvoc, metric(result, "thermodynamicMethod", "nmVOC_tonnes"), 1.0e-9);
+    assertEquals(co2, metric(result, "thermodynamicMethod", "CO2_tonnes"), 1.0e-9);
+    assertEquals(thermoEquivalent, metric(result, "thermodynamicMethod", "CO2eq_tonnes"), 1.0e-8);
+    assertEquals(conventionalMethane, metric(result, "conventionalMethod", "CH4_tonnes"), 1.0e-9);
+    assertEquals(conventionalNmvoc, metric(result, "conventionalMethod", "nmVOC_tonnes"), 1.0e-9);
+    assertEquals(0.0, metric(result, "conventionalMethod", "CO2_tonnes"), 0.0);
+    assertEquals(conventionalEquivalent, metric(result, "conventionalMethod", "CO2eq_tonnes"), 1.0e-8);
+    assertEquals(co2, metric(result, "differences", "CO2_missed_tonnes"), 1.0e-9);
+    if (conventionalMethane > 0.0) {
+      assertEquals(100.0 * (conventionalMethane - methane) / conventionalMethane,
+          metric(result, "differences", "CH4_difference_percent"), 1.0e-9);
+      assertEquals(100.0 * (conventionalEquivalent - thermoEquivalent) / conventionalEquivalent,
+          metric(result, "differences", "CO2eq_difference_percent"), 1.0e-9);
+    }
+  }
+
+  /**
+   * Read a numeric metric without an unchecked map cast.
+   *
+   * @param result comparison map
+   * @param section comparison section
+   * @param key metric name
+   * @return numeric metric
+   */
+  private static double metric(Map<String, Object> result, String section, String key) {
+    return ((Number) ((Map<?, ?>) result.get(section)).get(key)).doubleValue();
+  }
 
   @Test
   void testBasicEmissionsCalculation() {
