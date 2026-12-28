@@ -375,7 +375,6 @@ public class SolidFlash1 extends TPflash {
     solidsNumber = 0;
     totalSolidFrac = 0.0;
 
-    ThermodynamicOperations ops = new ThermodynamicOperations(system);
     if (!system.doSolidPhaseCheck()) {
       system.setSolidPhaseCheck(true);
     }
@@ -386,7 +385,7 @@ public class SolidFlash1 extends TPflash {
     // Nested multiphase refinements also inspect the system flag, so the operation flag alone is insufficient.
     system.setSolidPhaseCheck(false);
     try {
-      ops.TPflash(false);
+      new TPflash(system, false).run();
     } finally {
       system.setSolidPhaseCheck(true);
       // Newly activated phase buffers must inherit the same selection as the feed phase.
