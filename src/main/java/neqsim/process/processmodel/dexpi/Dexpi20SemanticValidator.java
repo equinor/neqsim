@@ -49,11 +49,11 @@ public final class Dexpi20SemanticValidator {
           "Process/Process.StoringFluids", "Process/Process.RegulatingFlow", "Process/Process.MixingSimple",
           "Process/Process.SplittingMaterial")));
 
-  /** Reviewed native 2.0.1 instrumentation relationships exercised by the connected P&amp;ID projector. */
+  /** Reviewed additions to the native 2.0.1 Plant profile. */
   private static final Set<String> SUPPORTED_201_TYPES = Collections
       .unmodifiableSet(new LinkedHashSet<String>(Arrays.asList("Plant/Instrumentation.SignalLineFunction",
           "Plant/ProcessEquipment.HeatExchanger", "Plant/ProcessEquipment.Compressor", "Plant/ProcessEquipment.Chamber",
-          "Plant/ProcessEquipment.Impeller", "Core/DataTypes.SingleLanguageString",
+          "Plant/ProcessEquipment.Filter", "Plant/ProcessEquipment.Impeller", "Core/DataTypes.SingleLanguageString",
           "Core/DataTypes.MultiLanguageString", "Plant/Instrumentation.ActuatingFunction",
           "Plant/Instrumentation.ActuatingSystem", "Plant/Instrumentation.OperatedValveReference")));
 

@@ -32,6 +32,7 @@ import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.mixer.Mixer;
+import neqsim.process.equipment.filter.Filter;
 import neqsim.process.equipment.pump.Pump;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.separator.ThreePhaseSeparator;
@@ -718,6 +719,11 @@ public class DexpiSimulationBuilder {
         && "HIPPS".equals(getGenericAttribute(element, "SafetyFunctionType"))) {
       addDiagnostic(BuildDiagnostic.Severity.WARNING, "DEXPI_BUILD_HIPPS_NOT_SIMULATED", id,
           equipment.getName() + " rebuilt as a throttling valve without HIPPS voting, SIL or closure dynamics");
+    }
+    if (equipment instanceof Filter) {
+      addDiagnostic(BuildDiagnostic.Severity.WARNING, "DEXPI_BUILD_FILTER_SPECIFICATION_MISSING", id,
+          equipment.getName()
+              + " uses NeqSim filter defaults; supply its pressure-drop and filtration data before use");
     }
     double pressure = DexpiFlowsheetGraph.operatingPressureBara(element);
     double temperature = DexpiFlowsheetGraph.operatingTemperatureK(element);

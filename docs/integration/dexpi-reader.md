@@ -167,6 +167,13 @@ if (feedPump.getMappedEquipment() == EquipmentEnum.Pump) {
 }
 ```
 
+Native DEXPI 2.0.1 Plant export represents a NeqSim `Filter` as
+[`Plant/ProcessEquipment.Filter`](https://dexpi.org/specification/2.0.1/html/models/Plant/ProcessEquipment/Filter.html),
+with connected material nozzles where the process has them. The separate
+Proteus runnable builder maps `ComponentClass="Filter"` to a NeqSim filter
+and reports the missing operating specification. Native Plant XML import into
+a runnable process and filter performance-data exchange remain outside this mapping.
+
 ### Structured supported-subset diagnostics
 
 Use `readWithDiagnostics(...)` when an import must retain machine-readable evidence for source
@@ -1071,6 +1078,7 @@ a severity, a stable code, the DEXPI element id, and a message:
 | --- | --- | --- |
 | `DEXPI_BUILD_SPECIFICATION_MISSING` | WARNING | A compressor, pump, valve, heater or cooler has no operating outlet value; set it before `run()` |
 | `DEXPI_BUILD_EQUIPMENT_UNSUPPORTED` | WARNING | An equipment item has a `ComponentClass` without a NeqSim mapping and is not simulated |
+| `DEXPI_BUILD_FILTER_SPECIFICATION_MISSING` | WARNING | A generic Proteus `Filter` uses NeqSim filter defaults. Supply pressure-drop and filtration data before use. |
 | `DEXPI_BUILD_ADDITIONAL_FEED` | WARNING | A unit without an upstream connection, or an inbound connector without a boundary feed, received its own copy of the builder feed |
 | `DEXPI_BUILD_BOUNDARY_FEED` | INFO | An off-page connector became a feed stream (its own boundary feed, or the builder feed) |
 | `DEXPI_BUILD_BOUNDARY_FEED_UNRESOLVED` | WARNING | An `addBoundaryFeed` reference matched no connector, or several |
