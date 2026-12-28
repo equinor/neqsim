@@ -100,6 +100,10 @@ public class ProcessValidator implements Serializable {
   public static final String HEATER_COOLS = "HEATER_COOLS";
   /** Code for gas in the inlet of a pump. */
   public static final String PUMP_GAS_INLET = "PUMP_GAS_INLET";
+  /** Code for too little suction head on a pump where the user asked for the check with {@code checkNPSH}. */
+  public static final String PUMP_CAVITATION = "PUMP_CAVITATION";
+  /** Code for a negative or unknown suction margin on a pump without {@code checkNPSH}. */
+  public static final String PUMP_NPSH_MARGIN = "PUMP_NPSH_MARGIN";
   /** Code for a component without ideal gas heat capacity. */
   public static final String MISSING_HEAT_CAPACITY = "MISSING_HEAT_CAPACITY";
   /** Issue code: a feed stream has no flow although other units carry flow. */
@@ -254,6 +258,7 @@ public class ProcessValidator implements Serializable {
     for (ProcessEquipmentInterface unit : processSystem.getUnitOperations()) {
       issues.addAll(equipmentDutyIssues(unit, referenceK));
     }
+    issues.addAll(pumpSuctionIssues(processSystem));
     issues.addAll(compressorMapIssues(processSystem));
     issues.addAll(heatCapacityIssues(processSystem));
     int issuesBeforeMassBalance = issues.size();
@@ -337,6 +342,43 @@ public class ProcessValidator implements Serializable {
    */
   public static List<ValidationIssue> equipmentDutyIssues(ProcessEquipmentInterface unit) {
     return equipmentDutyIssues(unit, DEFAULT_COOLING_SUPPLY_K);
+  }
+
+  /**
+   * Finds pumps with too little or unknown suction head.
+   *
+   * <p>
+   * A pump with {@code checkNPSH} is always checked. Other pumps are screened when liquid flows through them. More gas
+   * than a trace is left to {@link #PUMP_GAS_INLET}, because the suction head of a mixture has no meaning. Downhole
+   * pumps ({@code ESPPump}, {@code JetPump} and {@code SuckerRodPump}) have their own intake models and are not
+   * screened. The check needs one bubble point flash on a copy of each inlet.
+   * </p>
+   *
+   * @param process solved process
+   * @return one warning for each such pump, with the available and required suction head
+   */
+  public static List<ValidationIssue> pumpSuctionIssues(ProcessSystem process) {
+    List<ValidationIssue> found = new ArrayList<>();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (!(unit instanceof Pump) || !unit.isActive() || unit.isLockedInactive()
+          || ((Pump) unit).getInletStream() == null) {
+        continue;
+      }
+      Pump pump = (Pump) unit;
+      boolean requested = pump.isCheckNPSH();
+      String problem = null;
+      if (requested) {
+        problem = pump.getCavitationMessage();
+      } else if (pump.getClass() == Pump.class && hasFluid(pump.getInletStream())
+          && phaseMassFraction(pump.getInletStream(), true) <= SECOND_PHASE_WARNING) {
+        problem = pump.getSuctionMarginMessage();
+      }
+      if (problem != null) {
+        found.add(new ValidationIssue(Severity.WARNING, unit.getName(), problem, Double.NaN,
+            requested ? PUMP_CAVITATION : PUMP_NPSH_MARGIN));
+      }
+    }
+    return found;
   }
 
   /**
