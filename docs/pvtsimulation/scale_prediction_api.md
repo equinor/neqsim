@@ -69,6 +69,17 @@ At 10% injection water, barite SR was 13.25 in eCPA and 9.79 in PHREEQC.
 Gypsum and anhydrite stayed undersaturated across the sampled mixing range
 in both models. Use the spread when interpreting the synthetic benchmark.
 
+
+The full Pitzer chloride–sulfate result reports the union of the required PHREEQC
+source rows omitted from the feed and final aqueous state in
+`getPitzerOmittedSourceRows()` and `conditions.pitzerOmittedSourceRows`.
+Explicit zeros in the source catalog are distinct from omitted rows. Barite
+and celestite expose their evidence labels through `getPitzerSulfateEvidence`
+and per-mineral `pitzerParameterEvidence`. The MCP `multiMineralScale` response
+carries the same diagnostics and lowers its quality gate to `warning` for these
+unqualified results. The missing interactions still evaluate as zero. The
+equilibrium equations and reported amounts are unchanged.
+
 ## Architecture Overview
 
 ```
