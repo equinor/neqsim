@@ -2822,6 +2822,8 @@ public class TPmultiflash extends TPflash {
    * @return index of the aqueous phase that received the ion inventory, or {@code -1} when no aqueous phase exists
    */
   private int restoreIonsToAqueousPhase(double[] overallZ) {
+    // Also when no aqueous phase was found: a later flash of the same fluid must start from the complete feed.
+    restoreOverallInventoryInAllPhaseSlots(overallZ);
     int aqueousPhase = findPreferredAqueousPhase();
     if (aqueousPhase < 0) {
       logger.warn("Cannot restore ionic inventory because the flash has no aqueous phase");
@@ -2868,6 +2870,32 @@ public class TPmultiflash extends TPflash {
       throw new IllegalStateException("Failed to initialize the ion-restored phase inventory", ex);
     }
     return aqueousPhase;
+  }
+
+  /**
+   * Writes the overall composition back to every allocated phase slot, active or not.
+   *
+   * <p>
+   * The ion-free flash sets the ions to a numerical trace in the slots that are active when it starts. A slot can be
+   * merged or removed before the ions are restored. It is then no longer reachable through {@code system.getPhase(i)},
+   * but the next flash activates it again and reads the feed from it. A trace left there would replace the salt of the
+   * brine, so the slots are visited directly.
+   * </p>
+   *
+   * @param overallZ overall mole fractions captured before the ion-free flash calculation
+   */
+  private void restoreOverallInventoryInAllPhaseSlots(double[] overallZ) {
+    double totalMoles = system.getTotalNumberOfMoles();
+    for (PhaseInterface slot : system.getPhases()) {
+      if (slot == null || slot.getNumberOfComponents() != overallZ.length) {
+        continue;
+      }
+      for (int component = 0; component < overallZ.length; component++) {
+        ComponentInterface slotComponent = slot.getComponent(component);
+        slotComponent.setz(overallZ[component]);
+        slotComponent.setNumberOfmoles(overallZ[component] * totalMoles);
+      }
+    }
   }
 
   /**
