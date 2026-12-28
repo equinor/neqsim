@@ -121,6 +121,36 @@ Use the `fluids` map when different streams need different compositions:
 }
 ```
 
+### Couple independent fluid loops with one exchanger
+
+For a cascade refrigeration cycle, define each refrigerant in `fluids` and assign
+its template to its own suction Stream using `fluidRef`. The complete
+[ethane–propane cascade library case](https://github.com/equinor/neqsim-plugins/blob/a4893834e57c03fe91376952794bb1276e2dbf3d/plugins/neqsim/skills/neqsim/library/core/ethane-propane-cascade-refrigeration.json)
+shows two closed loops in one process definition:
+
+- `Ethane suction` references `ethane`; `Propane suction` references `propane`.
+  Each fluid template specifies its own composition and EOS.
+- `Cascade exchanger` has the ordered `inlets` array
+  `["Ethane compressor", "Propane expansion"]` and a specified `UAvalue`.
+  This is one two-stream exchanger, not a separate cooler and heater with manually matched duties.
+- `Cascade exchanger.hx0` feeds the ethane expansion valve; the ethane
+  evaporator then returns to `Ethane suction` through its own Recycle.
+  `Cascade exchanger.hx1` returns to `Propane suction` through a different
+  Recycle. The two circuits exchange heat, not refrigerant.
+
+Submit the complete case to `validateInput` and `runProcess` (or select
+`ethane-propane-cascade-refrigeration` in the plugin process library).
+Check convergence, the quality gate, both compressor suction vapour fractions,
+and the signed enthalpy-rate changes of both exchanger streams in the same
+units; their sum should be close to zero. Do not treat a passed quality gate as
+proof of equipment sizing or a design guarantee.
+
+The [upstream plugin distribution CI](https://github.com/equinor/neqsim-plugins/actions/runs/52400026724/job/162085815511)
+ran this shipped case with success, a passed quality gate and valid input on
+the 4.0.0-alpha.1 runner. This is a synthetic steady-state demonstration with
+fixed circulation rates, compressor efficiencies and exchanger UA, not a
+validated refrigeration equipment design or an automatic capacity-sizing study.
+
 ### Change the equation of state at a process boundary
 
 Use one `StreamTransition` between an upstream stream and the first unit in the receiving area. Set `fluidRef` to the receiving fluid in `fluids`. Include all flowing inlet components in that template. Additional components such as TEG can start at zero. The transition copies the component molar flows at inlet temperature and pressure and flashes with the receiving model. Phase count and calculated enthalpy can change. Route any resulting liquid to the appropriate separator outlet.
