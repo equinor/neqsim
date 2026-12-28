@@ -607,6 +607,36 @@ Median time of repeated calculations after warm-up on one machine, for the feeds
 Salt-free `SystemSrkCPAstatoil` takes 2.8 ms for the gas, oil and water flash and 7.4 ms for the hydrate
 temperature.
 
+#### Brine with MEG or methanol, 29 December 2026
+
+The hydrate search and the phase split of fluids with salt were changed. Mean time per calculation on one machine,
+before and after, with the fluid creation left out:
+
+| Set | Calculation | Before | After |
+|---|---|---|---|
+| 1600 random feeds | flash (1200) | 33 ms | 11 ms |
+| | hydrate temperature (400) | 202 ms | 74 ms |
+| Grid of 2856 feeds | flash (2268) | 19.9 ms | 8.7 ms |
+| | hydrate temperature (588) | 316 ms | 111 ms |
+
+The feeds are three gases or gas-oil mixtures with 0 to 18 wt% chlorides and up to 90 wt% MEG or methanol, 3 to 500
+bara and 245 to 400 K. Difficult feeds dominate the mean; for an ordinary feed the flash is up to 1.3 times and the
+hydrate temperature 1.2 to 2.6 times faster, fluid creation included. The gain comes from fewer flashes in the hydrate
+search (about 6 instead of 16), full Newton steps in the ion-free pre-solve, one instead of two volume solves in each
+phase-fraction iteration, and an early stop when the split no longer improves.
+
+The same sets were used to compare results. Hydrate temperatures agree within 0.0001 K on the grid. Four errors
+in the phase split are corrected:
+
+- One gas or dense phase was reported as two equal phases (33 of 2268 grid flashes).
+- A split that did not converge was returned although the phases did not add up to the feed (12 of 1200 random
+  flashes, 11 of them without ion-inhibitor energies). The brine is now solved with one other phase.
+- The gas phase beside oil and brine was missing at some temperatures.
+- The hydrate search ended without a result for 6 feeds that have one. 1 grid feed with oil and 1 random feed still fail.
+
+The gas can still be missed. For one random feed (gas with oil, 7.2 wt% MgCl2 and 17 wt% methanol at 49 bara) it is
+absent from 271 to 274 K, and the hydrate temperature is then uncertain by about 3 K. If all water evaporates, the salt has no phase to dissolve in and is left out of the result.
+
 Before 2026-11-29 the hydrate temperature from CPA-MM was 11 K low for every fluid, salt-free
 included (10.0 °C instead of 21.3 °C at 100 bara for the gas above), because of the water
 vapour pressure error.

@@ -79,6 +79,10 @@ public class TPmultiflash extends TPflash {
   private static final double WILSON_TWO_PHASE_SCREEN_TOLERANCE = 1.0e-3;
   /** Common beta-Newton step cap when the proposed ionic phase change is large. */
   private static final double NON_REACTIVE_IONIC_BETA_STEP_SCALE = 0.1;
+  /** Largest accepted inventory residual, as overall mole fraction, of a fluid with salt. */
+  private static final double MAXIMUM_IONIC_INVENTORY_RESIDUAL = 1.0e-8;
+  /** Consecutive phase-fraction solves without a halved residual that end a refinement. */
+  private static final int MAXIMUM_STALLED_BETA_SOLVES = 10;
   /** Extra aqueous phase-fraction capacity retained above the conserved ionic inventory. */
   private static final double NON_REACTIVE_ION_CAPACITY_MARGIN = 100.0 * phaseFractionMinimumLimit;
   /**
@@ -423,6 +427,7 @@ public class TPmultiflash extends TPflash {
     DMatrixRMaj betaCorrection = new DMatrixRMaj(numberOfPhases, 1);
     double err = 1.0;
     double gradResidual = 1.0;
+    boolean nonReactiveIons = !system.isChemicalSystem() && system.hasIons();
     int iter = 1;
     do {
       iter++;
@@ -458,9 +463,10 @@ public class TPmultiflash extends TPflash {
       // transposed, scaled, and subtracted temporary matrices in every beta iteration.
       double proposedScale = iter / (iter + 3.0);
       double ionicFraction = getNonReactiveIonicFraction();
-      // Refining a restored ionic split: take the full Newton step whenever it keeps both phases well inside the
-      // feasible range. The phase-fraction objective is convex, so the undamped step converges quadratically there.
-      double betaStepScale = refineRestoredIons && ionicFraction > 0.0
+      // Refining a restored ionic split, or solving the ion-free feed before it: take the full Newton step whenever it
+      // keeps both phases well inside the feasible range. The phase-fraction objective is convex, so the undamped step
+      // converges quadratically there.
+      double betaStepScale = (refineRestoredIons ? ionicFraction > 0.0 : nonReactiveIons && !(ionicFraction > 0.0))
           && isSmallIonicBetaStep(1.0, betaCorrection, ionicFraction) ? 1.0 : limitBetaStepScale(proposedScale);
       removePhase = false;
       for (int k = 0; k < system.getNumberOfPhases(); k++) {
@@ -487,7 +493,15 @@ public class TPmultiflash extends TPflash {
       }
       // System beta updates do not necessarily update Phase.getBeta() or the phase mole inventories.
       // Refresh these before calcE() and setXY() consume the phase state, including for restored ionic splits.
-      system.init(1);
+      if (nonReactiveIons) {
+        // calcE() and setXY() read the phase fractions and the intensive fugacity coefficients only. These do not
+        // change with the amount of a phase, so the volume solve at the old composition is left out.
+        for (int k = 0; k < system.getNumberOfPhases(); k++) {
+          system.getPhase(k).setBeta(system.getBeta(k));
+        }
+      } else {
+        system.init(1);
+      }
       calcE();
       setXY();
       system.init(1);
@@ -3110,6 +3124,8 @@ public class TPmultiflash extends TPflash {
     refiningRestoredNonReactiveIons = true;
     try {
       double residual = Double.POSITIVE_INFINITY;
+      double bestResidual = Double.POSITIVE_INFINITY;
+      int stalledSolves = 0;
       int driedOutSolves = 0;
       setDoubleArrays();
       for (int refinement = 0; refinement < 50; refinement++) {
@@ -3117,6 +3133,13 @@ public class TPmultiflash extends TPflash {
         if (Double.isFinite(residual) && residual <= 1.0e-10
             && applyConservativeNonReactiveIonicCompositions() <= 1.0e-10) {
           return true;
+        }
+        if (residual < 0.5 * bestResidual) {
+          bestResidual = residual;
+          stalledSolves = 0;
+        } else if (residual > 1.0e-10 && ++stalledSolves >= MAXIMUM_STALLED_BETA_SOLVES) {
+          logger.debug("Restored non-reactive ionic phase split stalled at residual {}", bestResidual);
+          return false;
         }
         driedOutSolves = isBrineAtIonicCapacity() ? driedOutSolves + 1 : 0;
         if (driedOutSolves == maximumDriedOutSolves) {
@@ -3131,6 +3154,48 @@ public class TPmultiflash extends TPflash {
       refiningRestoredNonReactiveIons = false;
     }
     return false;
+  }
+
+  /**
+   * Removes empty and duplicate phases from the split of the ion-free feed and converges it.
+   */
+  private void solveIonFreeSplit() {
+    removeNumericalTracePhasesForIonicFlash();
+    // A dense hydrocarbon phase can be found twice, once from the vapour and once from the liquid trial.
+    mergeEqualNonAqueousPhases();
+    if (system.getNumberOfPhases() > 1) {
+      refineIonFreeSplit();
+    }
+    if (removeNumericalTracePhasesForIonicFlash() && system.getNumberOfPhases() > 1) {
+      refineIonFreeSplit();
+    }
+  }
+
+  /**
+   * Converges the phase split of the ion-free feed, and stops when repeated solves no longer reduce the residual.
+   *
+   * <p>
+   * One solve is up to 50 iterations. A split that jumps between two states never converges, and used to cost 50 solves
+   * for every flash.
+   * </p>
+   */
+  private void refineIonFreeSplit() {
+    setDoubleArrays();
+    double bestResidual = Double.POSITIVE_INFINITY;
+    int stalledSolves = 0;
+    for (int refinement = 0; refinement < 50; refinement++) {
+      double residual = solveBeta();
+      if (residual < 1.0e-10) {
+        return;
+      }
+      if (residual < 0.5 * bestResidual) {
+        bestResidual = residual;
+        stalledSolves = 0;
+      } else if (++stalledSolves >= MAXIMUM_STALLED_BETA_SOLVES) {
+        logger.debug("Ion-free phase split stalled at residual {}", bestResidual);
+        return;
+      }
+    }
   }
 
   /**
@@ -3201,9 +3266,73 @@ public class TPmultiflash extends TPflash {
   }
 
   /**
-   * Merges two non-aqueous phases that have the same composition and the same molar volume, since they are one phase.
+   * Solves the brine with a single other phase when the split with two other phases has no material balance.
+   *
+   * <p>
+   * The ion-free feed can have a liquid of hydrocarbon and inhibitor that does not exist beside the brine. If it has
+   * not converged, its phase fraction and composition belong to different iterations and the phases hold more or less
+   * than the feed. Each of the two other phases is tried alone with the brine, and the converged result with the lower
+   * Gibbs energy is kept.
+   * </p>
+   *
+   * @return {@code true} when a converged and material-balanced split was found; otherwise the split is unchanged
    */
-  private void mergeEqualNonAqueousPhases() {
+  private boolean solveBrineWithOneOtherPhase() {
+    if (system.getNumberOfPhases() != 3) {
+      return false;
+    }
+    PhaseSplitSnapshot original = new PhaseSplitSnapshot(system);
+    PhaseSplitSnapshot best = null;
+    double bestGibbsEnergy = Double.POSITIVE_INFINITY;
+    int aqueousPhase = findPreferredAqueousPhase();
+    for (int phase = 0; phase < 3; phase++) {
+      if (phase == aqueousPhase) {
+        continue;
+      }
+      try {
+        system.removePhaseKeepTotalComposition(phase);
+        system.normalizeBeta();
+        system.init(1);
+        if (convergeRestoredNonReactiveIonicEquilibrium(2) && system.getGibbsEnergy() < bestGibbsEnergy) {
+          bestGibbsEnergy = system.getGibbsEnergy();
+          best = new PhaseSplitSnapshot(system);
+        }
+      } catch (RuntimeException ex) {
+        logger.debug("Brine with one other phase failed: {}", ex.getMessage());
+      }
+      restorePhaseSplit(original);
+    }
+    if (best == null) {
+      return false;
+    }
+    restorePhaseSplit(best);
+    return true;
+  }
+
+  /**
+   * Largest difference between the feed and the sum over the phases, as overall mole fraction of a component.
+   *
+   * @return largest absolute inventory residual
+   */
+  private double getNonReactiveInventoryResidual() {
+    double maximum = 0.0;
+    for (int component = 0; component < system.getPhase(0).getNumberOfComponents(); component++) {
+      double recovered = 0.0;
+      for (int phase = 0; phase < system.getNumberOfPhases(); phase++) {
+        recovered += system.getBeta(phase) * system.getPhase(phase).getComponent(component).getx();
+      }
+      maximum = Math.max(maximum, Math.abs(recovered - getFlashOverallFraction(component)));
+    }
+    return maximum;
+  }
+
+  /**
+   * Merges two non-aqueous phases that have the same composition and the same molar volume, since they are one phase.
+   *
+   * @return {@code true} when phases were merged
+   */
+  private boolean mergeEqualNonAqueousPhases() {
+    boolean merged = false;
     for (int first = 0; first < system.getNumberOfPhases(); first++) {
       for (int second = system.getNumberOfPhases() - 1; second > first; second--) {
         PhaseInterface firstPhase = system.getPhase(first);
@@ -3214,9 +3343,11 @@ public class TPmultiflash extends TPflash {
             && Math.abs(secondPhase.getMolarVolume() - volume) <= 1.0e-4 * volume) {
           mergeAndRemoveDuplicatePhase(first, second);
           system.init(1);
+          merged = true;
         }
       }
     }
+    return merged;
   }
 
   /**
@@ -3952,6 +4083,9 @@ public class TPmultiflash extends TPflash {
         }
         setDoubleArrays();
         iterations = 0;
+        boolean nonReactiveIons = !system.isChemicalSystem() && system.hasIons();
+        double bestDiff = Double.POSITIVE_INFINITY;
+        int stalledSolves = 0;
         do {
           iterations++;
           // oldBeta = system.getBeta(system.getNumberOfPhases() - 1);
@@ -3963,6 +4097,12 @@ public class TPmultiflash extends TPflash {
           // System.out.println("diff multiphase " + diff);
           if (iterations % 50 == 0) {
             maxerr *= 100.0;
+          }
+          if (diff < 0.5 * bestDiff) {
+            bestDiff = diff;
+            stalledSolves = 0;
+          } else if (nonReactiveIons && ++stalledSolves >= MAXIMUM_STALLED_BETA_SOLVES) {
+            break;
           }
         } while (diff > maxerr && !removePhase && (diff < oldDiff || iterations < 50) && iterations < 200);
         // this.solveBeta(true);
@@ -4279,30 +4419,31 @@ public class TPmultiflash extends TPflash {
     }
 
     if (useIonFreeFlash && !system.isChemicalSystem() && ionFreeOverallZ != null) {
-      removeNumericalTracePhasesForIonicFlash();
-      if (system.getNumberOfPhases() > 1) {
-        setDoubleArrays();
-        for (int refinement = 0; refinement < 50; refinement++) {
-          if (solveBeta() < 1.0e-10) {
-            break;
-          }
-        }
-      }
-      if (removeNumericalTracePhasesForIonicFlash() && system.getNumberOfPhases() > 1) {
-        setDoubleArrays();
-        for (int refinement = 0; refinement < 50; refinement++) {
-          if (solveBeta() < 1.0e-10) {
-            break;
-          }
-        }
+      solveIonFreeSplit();
+      // The check above is reached only when the stability analysis added a phase. A brine with gas and oil can also
+      // arrive here as one unstable hydrocarbon liquid, depending on the start of the two-phase flash.
+      if (!vapourPhaseSeedAttempted && hydrocarbonVapourShouldAppear() && !VAPOUR_RESTART_ACTIVE.get().booleanValue()) {
+        vapourPhaseSeedAttempted = true;
+        restartMultiphaseFromFreshEstimate();
+        solveIonFreeSplit();
       }
       boolean brineSolved = false;
       if (findPreferredAqueousPhase() >= 0) {
         restoreIonsToAqueousPhase(ionFreeOverallZ);
         brineSolved = refineRestoredNonReactiveIonicEquilibrium();
+        // Salting out can turn a hydrocarbon-inhibitor liquid of the ion-free feed into the gas phase.
+        if (brineSolved && mergeEqualNonAqueousPhases()) {
+          brineSolved = refineRestoredNonReactiveIonicEquilibrium();
+        }
       }
-      if (!brineSolved && !recoverBrineFromWaterInventory(ionFreeOverallZ) && findPreferredAqueousPhase() < 0) {
-        restoreIonsToAqueousPhase(ionFreeOverallZ);
+      if (!brineSolved && !recoverBrineFromWaterInventory(ionFreeOverallZ)) {
+        if (findPreferredAqueousPhase() < 0) {
+          restoreIonsToAqueousPhase(ionFreeOverallZ);
+        } else if (getNonReactiveInventoryResidual() > MAXIMUM_IONIC_INVENTORY_RESIDUAL
+            && !solveBrineWithOneOtherPhase()) {
+          logger.warn("No material-balanced phase split found for the fluid with salt at {} K and {} bara",
+              system.getTemperature(), system.getPressure());
+        }
       }
     }
     if (!hasIons && system.getNumberOfPhases() == 2) {
