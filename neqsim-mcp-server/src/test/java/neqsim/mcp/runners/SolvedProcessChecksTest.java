@@ -102,6 +102,47 @@ class SolvedProcessChecksTest {
     assertTrue(tooHigh.toString().contains("EJECTOR_BREAKDOWN"), tooHigh.toString());
   }
 
+  /**
+   * Heats 100 t/h of water with one other component from 50 to 110 °C (NeqSim-Colab issue 843).
+   *
+   * @param model equation of state
+   * @param mixingRule mixing rule
+   * @param component name of the other component
+   * @return response of runProcess
+   */
+  private static JsonObject heat(String model, String mixingRule, String component) {
+    return parse(
+        ProcessRunner.run(("{'fluid':{'model':'" + model + "','temperature':323.15,'pressure':5.0,'mixingRule':'"
+            + mixingRule + "','components':{'water':0.8687,'" + component + "':0.1313}},'process':["
+            + "{'type':'Stream','name':'feed','properties':{'flowRate':[100000.0,'kg/hr']}},"
+            + "{'type':'Heater','name':'heater','inlet':'feed','properties':{'outTemperature':[383.15,'K']}}]}")
+            .replace('\'', '"')));
+  }
+
+  /** The duty of the amine heater was 4,461 kW, because MDEA had no heat capacity. */
+  @Test
+  void amineHeaterGetsTheHeatOfTheAmine() {
+    JsonObject response = heat("CPA", "10", "MDEA");
+    assertEquals("passed", verdict(response));
+    assertEquals(5769.0, response.getAsJsonObject("report").getAsJsonObject("heater").getAsJsonObject("data")
+        .getAsJsonObject("duty").get("value").getAsDouble() / 1000.0, 30.0);
+  }
+
+  /** A component without heat capacity gives a warning in the gate, since the duty is too low. */
+  @Test
+  void componentWithoutHeatCapacityGivesAWarning() {
+    JsonObject response = heat("SRK", "classic", "NH2SO3H");
+    assertEquals("warning", verdict(response));
+    assertTrue(response.getAsJsonObject("qualityGate").get("summary").getAsString().contains("NH2SO3H"),
+        response::toString);
+    assertTrue(response.toString().contains("MISSING_HEAT_CAPACITY"), response::toString);
+    JsonObject flash = parse(FlashRunner.run(("{'model':'SRK','temperature':{'value':25.0,'unit':'C'},"
+        + "'pressure':{'value':5.0,'unit':'bara'},'flashType':'TP','components':{'methane':0.9,'NH2SO3H':0.1}}")
+        .replace('\'', '"')));
+    assertEquals("warning", verdict(flash));
+    assertTrue(flash.getAsJsonArray("warnings").toString().contains("No ideal gas heat capacity for NH2SO3H"));
+  }
+
   /** The fully open valve is the best possible point. A higher pressure would be free compression. */
   @Test
   void optimizationDoesNotChooseAPressureRise() {
