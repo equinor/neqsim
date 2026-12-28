@@ -724,8 +724,8 @@ public class ProductionOptimizerTest {
     double liquidDensity = separator.getThermoSystem().getPhase("oil").getDensity("kg/m3");
     double allowableGasVelocity = Math.min(design.getMaxGasVelocityLimit(),
         design.getGasLoadFactor() * Math.sqrt((liquidDensity - gasDensity) / gasDensity));
-    // Sizing retains its EOS-volume basis; operating utilization uses density-corrected flow.
-    double gasSizingFlow = separator.getThermoSystem().getPhase("gas").getVolume("m3");
+    // Both sizing and operating utilization use the actual gas flow from mass flow and density.
+    double gasSizingFlow = separator.getThermoSystem().getPhase("gas").getFlowRate("kg/sec") / gasDensity;
     double liquidSizingFlow = separator.getThermoSystem().getPhase("oil").getVolume("m3");
     double gasDiameter = Math.sqrt(4.0 * gasSizingFlow / (Math.PI * allowableGasVelocity * design.getFg()));
     double requiredLiquidVolume = liquidSizingFlow * retentionTime * design.getFoamAllowanceFactor()

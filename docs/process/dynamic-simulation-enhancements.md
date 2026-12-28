@@ -108,7 +108,15 @@ logic for modeling startup/shutdown procedures, ESD logic, and batch operations.
 
 An SFC consists of **steps** (with entry/active/exit actions) connected by
 **transitions** (with guard conditions). The chart advances when the active
-step's outgoing transition evaluates to `true`.
+step's outgoing transition evaluates to `true`. Source and target names must
+match declared step names exactly, including case. Build steps and transitions
+in any order while stopped; `validate()` reports unknown endpoints without
+evaluating guards or actions. `start()` rejects an invalid graph before changing
+chart state or invoking entry actions. A running chart rejects newly added
+transitions with unknown endpoints. If an older saved chart still attempts to
+enter an unknown step, it stops and records the error without invoking the
+transition's exit or entry action. These checks validate the simulator graph,
+not the actual plant safeguarding logic.
 
 ```java
 SequentialFunctionChart sfc = new SequentialFunctionChart("Startup Sequence");
@@ -136,7 +144,7 @@ sfc.start();
 
 // During transient loop
 for (int i = 0; i < steps; i++) {
-    sfc.runTransient(dt);
+    sfc.runStep(dt);
     process.runTransient();
 }
 
@@ -153,10 +161,10 @@ List<String> history = sfc.getEventHistory();
 | `addStep(SfcStep)` | Adds a step (first added becomes initial step) |
 | `addTransition(from, to, guard)` | Adds a conditional transition |
 | `addTimedTransition(from, to, seconds)` | Adds a time-based transition |
-| `start()` | Activates the initial step |
+| `validate()` | Lists unknown transition endpoints |
+| `start()` | Validates the graph and activates the initial step |
 | `stop()` | Deactivates the chart |
-| `reset()` | Returns to initial step |
-| `runTransient(double dt)` | Advances time and evaluates transitions |
+| `runStep(double dt)` | Advances time and evaluates transitions |
 | `getActiveStepName()` | Returns the currently active step |
 | `getEventHistory()` | Returns the transition event log |
 

@@ -201,6 +201,8 @@ public class Compressor extends TwoPortEquipment
   public double pressure = 0.0;
   /** Current compressor speed in rpm. */
   private double speed = 3000;
+  /** False for an explicit or controlled speed and conservatively for older serialized units. */
+  private boolean speedUnspecified = true;
   /** Maximum allowed compressor speed in rpm. */
   private double maxspeed = 30000;
   /** Minimum allowed compressor speed in rpm. */
@@ -4783,11 +4785,22 @@ public class Compressor extends TwoPortEquipment
   }
 
   /**
-   * Setter for the field <code>speed</code>.
+   * Check whether the default process speed is available for preliminary mechanical selection.
    *
-   * @param speed a int
+   * @return true only for an unspecified speed with no map, driver or controller fixing the duty
+   */
+  public boolean canSelectMechanicalDesignSpeed() {
+    return speedUnspecified && speed == 3000.0 && !solveSpeed && !hasController && driver == null
+        && !useEnergyEfficiencyChart && (compressorChart == null || !compressorChart.isUseCompressorChart());
+  }
+
+  /**
+   * Set an explicit speed, even when the supplied value equals the initial process speed.
+   *
+   * @param speed shaft speed in rpm
    */
   public void setSpeed(double speed) {
+    speedUnspecified = false;
     if (Math.abs(this.speed - speed) > 1.0) {
       // Speed changed significantly - reset state memory to avoid using
       // flow rates from previous operating point as initial guess
@@ -5224,6 +5237,7 @@ public class Compressor extends TwoPortEquipment
         requestedSpeed = Math.min(requestedSpeed, initialSpeed + maxAccelerationRate * dt);
         requestedSpeed = Math.max(requestedSpeed, initialSpeed - maxDecelerationRate * dt);
       }
+      speedUnspecified = false;
       this.speed = requestedSpeed;
     }
     setCalculationIdentifier(id);
@@ -7895,7 +7909,7 @@ public class Compressor extends TwoPortEquipment
     /** Whether to use a polytropic performance calculation. */
     private boolean usePolytropicCalc = false;
     /** Initial compressor speed in rpm. */
-    private double speed = 3000;
+    private Double speed;
     /** Maximum allowed compressor speed in rpm. */
     private double maxSpeed = 30000;
     /** Minimum allowed compressor speed in rpm. */
@@ -8189,7 +8203,9 @@ public class Compressor extends TwoPortEquipment
       compressor.setIsentropicEfficiency(isentropicEfficiency);
       compressor.setPolytropicEfficiency(polytropicEfficiency);
       compressor.setUsePolytropicCalc(usePolytropicCalc);
-      compressor.setSpeed(speed);
+      if (speed != null) {
+        compressor.setSpeed(speed);
+      }
       compressor.setMaximumSpeed(maxSpeed);
       compressor.setMinimumSpeed(minSpeed);
 

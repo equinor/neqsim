@@ -271,6 +271,7 @@ public class ProductionImpactAnalyzer implements Serializable {
       ProcessEquipmentInterface equipment = processSystem.getUnit(equipmentName);
       if (equipment == null) {
         result.setAnalysisNotes("Equipment not found: " + equipmentName);
+        result.setRecommendedAction(RecommendedAction.MANUAL_REVIEW);
         result.setConverged(false);
         return result;
       }
@@ -284,11 +285,23 @@ public class ProductionImpactAnalyzer implements Serializable {
       ProcessSystem failedProcess = processSystem.copy();
 
       // Apply failure to the equipment
-      applyFailure(failedProcess, equipmentName, failureMode, result);
+      DegradedFlowLimit limit = applyFailure(failedProcess, equipmentName, failureMode, result);
+      if (limit != null) {
+        ProcessEquipmentInterface feedUnit = failedProcess.getUnit(feedStreamName);
+        if (!(feedUnit instanceof StreamInterface)) {
+          throw new IllegalArgumentException("Feed stream not found: " + feedStreamName);
+        }
+        StreamInterface feed = (StreamInterface) feedUnit;
+        feed.setFlowRate(limit.trialFeed(feed.getFlowRate("kg/hr")), "kg/hr");
+        appendAnalysisNote(result, "Capacity is relative to the baseline equipment inlet mass flow.");
+      }
 
       // Run the failed process
       try {
         failedProcess.run();
+        if (limit != null && !limit.acceptsFlow()) {
+          throw new IllegalStateException("Degraded inlet capacity exceeded at the scaled feed rate");
+        }
         failedProcessConverged = true;
 
         // Get production with failure
@@ -328,7 +341,7 @@ public class ProductionImpactAnalyzer implements Serializable {
       // Optimize degraded operation if requested
       if (optimizeDegradedOperation && failedProcessConverged && consequenceResolved
           && result.getProductionWithFailure() > 0) {
-        optimizeDegradedOperation(failedProcess, equipmentName, result);
+        optimizeDegradedOperation(failedProcess, limit, result);
       }
 
       // Full shutdown comparison
@@ -352,6 +365,7 @@ public class ProductionImpactAnalyzer implements Serializable {
     } catch (Exception e) {
       logger.error("Error analyzing failure impact for {}: {}", equipmentName, e.getMessage());
       result.setAnalysisNotes("Analysis error: " + e.getMessage());
+      result.setRecommendedAction(RecommendedAction.MANUAL_REVIEW);
       result.setConverged(false);
     }
 
@@ -394,14 +408,12 @@ public class ProductionImpactAnalyzer implements Serializable {
    * @param equipmentName the name of the equipment to fail
    * @param failureMode the failure mode to apply
    * @param result the result object to populate with failure details
+   * @return the partial capacity constraint, or null for an unrestricted trial
    */
-  private void applyFailure(ProcessSystem process, String equipmentName, EquipmentFailureMode failureMode,
+  private DegradedFlowLimit applyFailure(ProcessSystem process, String equipmentName, EquipmentFailureMode failureMode,
       ProductionImpactResult result) {
 
-    ProcessEquipmentInterface equipment = process.getUnit(equipmentName);
-    if (equipment == null) {
-      return;
-    }
+    ProcessEquipmentInterface equipment = DegradedFlowLimit.failureTarget(process, equipmentName, failureMode);
 
     // Mark equipment as inactive for complete failures
     if (failureMode.isCompleteFailure()) {
@@ -440,13 +452,12 @@ public class ProductionImpactAnalyzer implements Serializable {
       result.addAffectedEquipment(equipmentName);
 
     } else if (failureMode.getCapacityFactor() < 1.0) {
-      // Degraded operation - reduce capacity
-      // This would require equipment-specific handling
       result.addAffectedEquipment(equipmentName);
     }
 
     // Find downstream equipment that may be affected
     identifyAffectedEquipment(process, equipmentName, result);
+    return DegradedFlowLimit.from(equipment, failureMode);
   }
 
   /**
@@ -475,10 +486,10 @@ public class ProductionImpactAnalyzer implements Serializable {
    * Optimizes operation with failed equipment.
    *
    * @param failedProcess the process system with the failed equipment
-   * @param failedEquipment the name of the failed equipment
+   * @param limit optional inlet mass-rate constraint
    * @param result the production impact result to update with optimized values
    */
-  private void optimizeDegradedOperation(ProcessSystem failedProcess, String failedEquipment,
+  private void optimizeDegradedOperation(ProcessSystem failedProcess, DegradedFlowLimit limit,
       ProductionImpactResult result) {
 
     try {
@@ -503,6 +514,9 @@ public class ProductionImpactAnalyzer implements Serializable {
 
         try {
           failedProcess.run();
+          if ((limit != null && !limit.acceptsFlow()) || !meetsDeliveryPressure(failedProcess)) {
+            continue;
+          }
           double production = getProductionRate(failedProcess);
 
           // Check if this is better (higher production or more stable)
@@ -528,6 +542,16 @@ public class ProductionImpactAnalyzer implements Serializable {
     } catch (Exception e) {
       logger.warn("Could not optimize degraded operation: {}", e.getMessage());
     }
+  }
+
+  /** Check optional delivery pressure without recording warnings for rejected trial points. */
+  private boolean meetsDeliveryPressure(ProcessSystem process) {
+    if (minimumProductPressureBara == null) {
+      return true;
+    }
+    StreamInterface stream = getProductStream(process);
+    double pressure = stream == null ? Double.NaN : stream.getPressure("bara");
+    return Double.isFinite(pressure) && pressure >= minimumProductPressureBara;
   }
 
   /**
@@ -801,23 +825,26 @@ public class ProductionImpactAnalyzer implements Serializable {
         applyFailure(failedProcess, equipmentName, EquipmentFailureMode.trip(equipmentName), result);
       }
 
-      // Run the multi-failed process
-      try {
-        failedProcess.run();
-        result.setProductionWithFailure(getProductionRate(failedProcess));
-        result.setPowerWithFailure(getTotalPower(failedProcess));
-      } catch (Exception e) {
-        result.setProductionWithFailure(0.0);
-        result.setPowerWithFailure(0.0);
-        result.setAnalysisNotes("Multi-failure scenario did not converge");
-      }
+      failedProcess.run();
+      ProductSpecificationStatus status = evaluateProductSpecification(failedProcess, result);
+      double production = getProductionRate(failedProcess);
+      result.setProductionWithFailure(status == ProductSpecificationStatus.OFF_SPECIFICATION ? 0.0 : production);
+      result.setPowerWithFailure(getTotalPower(failedProcess));
 
       result.setFullShutdownProduction(0.0);
       result.calculateDerivedMetrics();
-      result.setConverged(true);
-
+      boolean unresolved = status == ProductSpecificationStatus.UNRESOLVED
+          || (status == ProductSpecificationStatus.NOT_CONFIGURED && !equipmentNames.isEmpty()
+              && productionIsUnchanged(result.getBaselineProductionRate(), production));
+      result.setConverged(!unresolved);
+      if (unresolved) {
+        appendAnalysisNote(result, "Multi-failure saleable production unresolved.");
+        result.setRecommendedAction(RecommendedAction.MANUAL_REVIEW);
+      }
     } catch (Exception e) {
       logger.error("Error analyzing multiple failures: {}", e.getMessage());
+      result.setAnalysisNotes("Analysis error: " + e.getMessage());
+      result.setRecommendedAction(RecommendedAction.MANUAL_REVIEW);
       result.setConverged(false);
     }
 

@@ -21,6 +21,57 @@ import neqsim.mcp.catalog.ExampleCatalog;
  */
 class ProcessRunnerTest {
 
+  /** The fuel feed is matched to the consumed fuel port for this particular driver and compressor load. */
+  private static final String DRIVER_TRAIN = """
+      {"fluid":{"model":"SRK","temperature":303.15,"pressure":30.0,"mixingRule":"classic",
+      "components":{"methane":0.95,"ethane":0.05}},"process":[
+      {"type":"Stream","name":"feed","properties":{"flowRate":[20000,"kg/hr"]}},
+      {"type":"Stream","name":"fuel","properties":{"flowRate":[285.97,"kg/hr"]}},
+      {"type":"Compressor","name":"K1","inlet":"feed","properties":{"outletPressure":60.0,"isentropicEfficiency":0.75}},
+      {"type":"GasTurbineUnit","name":"GT1","inlet":"fuel","catalogModel":"TAURUS_60","compressors":["K1"]}]}
+      """;
+
+  @Test
+  void gasTurbineDrivesCompressorAndSurvivesReplay() {
+    JsonObject response = JsonParser.parseString(ProcessRunner.validateAndRun(DRIVER_TRAIN)).getAsJsonObject();
+    assertEquals("success", response.get("status").getAsString(), response.toString());
+    assertEquals("passed", response.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    JsonObject report = response.getAsJsonObject("report");
+    JsonObject gt = report.getAsJsonObject("GT1");
+    double demand = report.getAsJsonObject("K1").get("power").getAsDouble() * 1000;
+    assertTrue(demand > 790000 && demand < 810000);
+    assertEquals(demand, gt.get("demandedPowerW").getAsDouble(), 1e-5);
+    assertEquals(5700000, gt.get("availablePowerW").getAsDouble(), 1e-5);
+    assertEquals(demand / 5700000, gt.get("loadFraction").getAsDouble(), 1e-9);
+    assertFalse(gt.get("overloaded").getAsBoolean());
+    String replay = ProcessRunner.validateAndRun(response.get("processDefinition").toString());
+    JsonObject rerun = JsonParser.parseString(replay).getAsJsonObject().getAsJsonObject("report");
+    assertEquals(demand, rerun.getAsJsonObject("GT1").get("demandedPowerW").getAsDouble(), 1.0);
+  }
+
+  @Test
+  void turbineConfigurationIsSpecificToTheDriverAndRequiresFuel() {
+    JsonObject train = JsonParser.parseString(DRIVER_TRAIN).getAsJsonObject();
+    JsonObject gt = train.getAsJsonArray("process").get(3).getAsJsonObject();
+    gt.add("shaft", JsonParser.parseString("""
+        {"ratedRpm":3000,"minRpm":1800,"maxRpm":3300,"inertiaKgM2":30,"droop":0.04,"strokeRatePerS":0.5}
+        """));
+    assertTrue(
+        JsonParser.parseString(Validator.validate(train.toString())).getAsJsonObject().get("valid").getAsBoolean());
+    gt.remove("shaft");
+    gt.remove("inlet");
+    assertTrue(ProcessRunner.validateAndRun(train.toString()).contains("MISSING_TURBINE_FUEL"));
+    gt.addProperty("inlet", "fuel");
+    gt.addProperty("type", "Compressor");
+    assertTrue(Validator.validate(train.toString()).contains("MISPLACED_UNIT_PARAMETERS"));
+    gt.addProperty("type", "GasTurbineUnit");
+    JsonObject nested = new JsonObject();
+    nested.add("catalogModel", gt.remove("catalogModel"));
+    nested.add("compressors", gt.remove("compressors"));
+    gt.add("properties", nested);
+    assertTrue(Validator.validate(train.toString()).contains("MISPLACED_TURBINE_CONFIGURATION"));
+  }
+
   /**
    * Exercises the same validation and execution paths as the MCP tools, including a JSON export round trip.
    */
@@ -507,6 +558,27 @@ class ProcessRunnerTest {
     }
   }
 
+  /** Compare the report to the property getters on the same solved stream. */
+  @Test
+  void streamSummaryExportsSpecificThermodynamicProperties() {
+    JsonObject request = JsonParser.parseString(ExampleCatalog.processCompressionWithCooling()).getAsJsonObject();
+    request.addProperty("includeStreamSummary", true);
+    java.util.concurrent.atomic.AtomicReference<neqsim.process.processmodel.ProcessSystem> solved = new java.util.concurrent.atomic.AtomicReference<>();
+    JsonObject response = JsonParser.parseString(ProcessRunner.validateAndRun(request.toString(), solved::set))
+        .getAsJsonObject();
+    assertEquals("success", response.get("status").getAsString(), response.toString());
+    JsonObject rows = response.getAsJsonObject("data").getAsJsonObject("operatingReport").getAsJsonObject("streams");
+    assertTrue(rows.size() > 1, rows.toString());
+    JsonObject row = rows.getAsJsonObject("feed");
+    neqsim.thermo.system.SystemInterface fluid = solved.get().getAllStreams().stream()
+        .filter(stream -> "feed".equals(stream.getName())).findFirst().orElseThrow().getFluid();
+    assertEquals(fluid.getEnthalpy("kJ/kg"), row.get("specificEnthalpy_kJ_kg").getAsDouble(), 1e-9);
+    assertEquals(fluid.getEntropy("kJ/kgK"), row.get("specificEntropy_kJ_kg_K").getAsDouble(), 1e-9);
+    assertEquals(fluid.getDensity("kg/m3"), row.get("density_kg_m3").getAsDouble(), 1e-9);
+    assertEquals(fluid.getModelName(), row.get("fluidModel").getAsString());
+    assertEquals(fluid.isUsingIdealGasEnthalpyOfFormation(), row.get("includesFormationEnthalpy").getAsBoolean());
+  }
+
   /** Compare the gas split to the independent outlet molar flows. */
   @Test
   void compactFractionUsesTheGasPhaseEvenWhenTheFirstPhaseIsLiquid() {
@@ -770,6 +842,20 @@ class ProcessRunnerTest {
       }
     }
     throw new AssertionError("Process unit not found: " + name);
+  }
+
+  /** Checks the runProcess gate for the ethane condenser in Colab #866. */
+  @Test
+  void coldCondenserWarnsWithoutFailing() {
+    String model = ("{'fluid':{'model':'SRK','temperature':353.15,'pressure':30.0,'mixingRule':'classic',"
+        + "'components':{'ethane':1.0}},'process':[{'type':'Stream','name':'feed',"
+        + "'properties':{'flowRate':[10000.0,'kg/hr']}},{'type':'Cooler','name':'Condenser','inlet':'feed',"
+        + "'properties':{'outTemperature':[8,'C']}}]}").replace('\'', '"');
+    JsonObject result = JsonParser.parseString(ProcessRunner.run(model)).getAsJsonObject();
+    assertEquals("warning", result.getAsJsonObject("qualityGate").get("verdict").getAsString(), result::toString);
+    String validation = result.getAsJsonObject("validation").toString();
+    assertTrue(validation.contains("COOLER_NEEDS_COLD_UTILITY"), validation);
+    assertTrue(validation.contains("8.00 C") && validation.contains("cascade"), validation);
   }
 
   @Test

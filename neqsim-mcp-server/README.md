@@ -348,6 +348,34 @@ not interpolated, so refine the sweep around the limit. Generated sizes and comp
 maps are screening estimates. Repeated `runProcess` calls with `autoSizing` size the
 equipment again for each rate and cannot show a bottleneck.
 
+With utilization enabled, each solved case also provides `byTag`. Use
+`cases[i].byTag["V-101"]` for a unit with `tagName: "V-101"`. The key falls back
+to the unit name for a blank or absent tag. Each value is an array so shared
+tags and collisions with fallback names keep all rows. Read `name` and
+`keySource` to identify the model unit. Check `converged` and `valid` before
+using a case. These fields and the original name-keyed `utilization.units`
+remain authoritative for the study.
+
+Rows include shaft power in `power_kW` where available and the solved capacity
+snapshot's `constraints`. Each constraint retains its unit, basis, applicable
+limit, role and source when supplied. A disabled check reports
+`status: "not_evaluated"` and omits its reading and utilization. A unit with
+no evaluated checks has `capacityStatus: "not_evaluated"`. The snapshot
+reflects the checks enabled by the study, including automatic sizing.
+
+The per-unit `massBalance` reports the solver's residual in `unit` (kg/sec)
+and `percentError` when `evaluated` is true. The case's `massBalanceStatus`
+uses the configured per-unit threshold. Facility closure and instrument
+registration are outside this report. `energyBalanceStatus` is
+`not_evaluated` because the unit mass checks provide no energy residual.
+
+`tagReportStatus` is `reported`, `not_evaluated` for a failed solve, or
+`unavailable` if diagnostic collection failed. Complete `byTag` objects have
+a shared 512 KiB budget per study, measured as individually serialized
+UTF-8 JSON. The first case exceeding that budget and later solved cases
+report `omitted_size_limit` without losing ordinary results. Use a smaller
+sweep to retrieve their detail.
+
 `runProcess` warns with `EQUIPMENT_NOT_SIZED` when a separator or compressor has no
 design basis, because its utilization is then not meaningful.
 
@@ -738,6 +766,12 @@ The `generateVisualization` tool returns inline visual content:
 | `pieChart`       | —                               | SVG     | Pie chart from categories and values              |
 | `lineChart`      | —                               | SVG     | Line chart from xValues and yValues               |
 
+Flowsheet diagrams take a non-empty `equipment` list. Give equipment unique names
+and use those exact names in connection `from` and `to` fields. Names can contain
+spaces, brackets, and punctuation. Omit `connections` to join adjacent equipment
+in list order, or pass an empty list to draw unconnected nodes. A `process`
+definition without an `equipment` list returns a warning instead of a diagram.
+
 ---
 
 ## Validation Profiles
@@ -874,7 +908,7 @@ NEQSIM_MCP_ADMIN_TOKEN=<secret> \
 NEQSIM_MCP_ALLOWED_ORIGINS=https://copilotstudio.microsoft.com \
 QUARKUS_OIDC_AUTH_SERVER_URL=https://login.microsoftonline.com/<tenant-id>/v2.0 \
 QUARKUS_OIDC_CLIENT_ID=<client-id> \
-java -jar target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar
+java -jar target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar
 ```
 
 Never widen the CORS allowlist to `*` — it is the Origin gate that prevents
@@ -930,7 +964,7 @@ cd neqsim-mcp-server
 > repository using the configured revision, so you can test MCP server changes
 > against unreleased NeqSim core changes without publishing a release.
 
-This produces: `target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar`.
+This produces: `target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar`.
 The runner filename uses the MCP POM's version. Combined core and MCP releases
 use exactly the same version; a separately dispatched MCP release may use a
 higher patch version on the same core major/minor line. Prerelease images do not
@@ -940,7 +974,7 @@ replace the stable `latest` tag.
 
 ```bash
 echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1.0.0"}}}' \
-  | java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dquarkus.profile=stdio -jar target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar 2>/dev/null
+  | java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dquarkus.profile=stdio -jar target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar 2>/dev/null
 ```
 
 **4. Run the comprehensive test suite:**
@@ -952,7 +986,7 @@ python tests/protocol/test_mcp_server.py
 **5. (Optional) Test with MCP Inspector:**
 
 ```bash
-npx @modelcontextprotocol/inspector java -jar target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar
+npx @modelcontextprotocol/inspector java -jar target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar
 ```
 
 ---
@@ -969,7 +1003,7 @@ For other clients, use the same config snippets from [Connect to Your LLM](#conn
 replacing the jar path with your local build output:
 
 ```
-target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar
+target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar
 ```
 
 ---

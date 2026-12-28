@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import neqsim.pvtsimulation.flowassurance.M506Evaluation;
 
 /**
  * CO2 corrosion calculations for water-wet carbon steel.
@@ -765,25 +766,7 @@ public class NorsokM506CorrosionRate implements Serializable {
    * @return wall shear stress in Pa
    */
   public double calculateWallShearStress() {
-    if (flowVelocityMs <= 0.0 || pipeDiameterM <= 0.0) {
-      return 0.0;
-    }
-    if (liquidDensityKgM3 <= 0.0 || liquidViscosityPas <= 0.0) {
-      return 0.0;
-    }
-
-    double re = liquidDensityKgM3 * flowVelocityMs * pipeDiameterM / liquidViscosityPas;
-
-    double fanningF;
-    if (re < 2300) {
-      // Laminar flow
-      fanningF = 16.0 / re;
-    } else {
-      // Turbulent: Blasius correlation
-      fanningF = 0.046 * Math.pow(re, -0.2);
-    }
-
-    return 0.5 * fanningF * liquidDensityKgM3 * flowVelocityMs * flowVelocityMs;
+    return M506Evaluation.wallShearStress(flowVelocityMs, pipeDiameterM, liquidDensityKgM3, liquidViscosityPas);
   }
 
   /**

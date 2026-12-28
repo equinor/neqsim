@@ -316,6 +316,45 @@ temperature points. The NASA7 and Joback coefficients are direct conversions.
 The fit intervals apply to each polynomial individually. NeqSim evaluates the
 stored coefficients without enforcing these limits.
 
+#### Components that had no heat capacity (NeqSim-Colab issue 843)
+
+**Five zeros mean "no data".** Only the residual part of the equation of state is then left, and all duties with the
+component are too low. Up to 3.32.0, 38 neutral rows had zeros, among them MDEA, MEA, DEA, piperazine, COS and SF6, and
+3-methylpentane (`3-m-C5`) had coefficients in calories. Heating 100 t/h of water with 50 weight % MDEA from 50 to
+110 °C with CPA gave 4,461 kW, and now gives 5,769 kW.
+
+| Components | Source | Range of the source (K) | Largest error of the fit |
+|---|---|---|---:|
+| COS, H2O2 | NIST-JANAF tables | COS 150-1500, H2O2 200-1500 | 2.6 % |
+| SF6 | NIST-JANAF tables | 200-2000 | 3.1 % |
+| `3-m-C5`, `3-M-C6`, `3-E-C6`, `11-DM-cy-C5`, `234-TM-C5`, `3-M-C8`, `2.2-DM-C7`, `2.6-DM-C7`, `o-E-toluene`, `nC5-Benzene` to `nC10-Benzene`, `nC10-cy-C5`, `nC12-cy-C5`, `nC14-cy-C5` | TRC tables (Frenkel et al., 1994) | 200-1500 (`11-DM-cy-C5` from 298) | 3.3 % |
+| `nC17-cy-C5` | `nC14-cy-C5` plus three CH2 groups, from the difference between `nC14-cy-C5` and `nC12-cy-C5` | - | estimate |
+| MEA, DEA | Ideal gas part of the REFPROP equations of state. Joback, scaled to meet them, above 674 K (MEA) and 739 K (DEA) | 284 and 302 to 1500 | 1.5 % |
+| MDEA, `Piperazine`, `i-p-cy-C5`, `1.cis-2.trans-4-TMcyC5`, `1.1.3-TM-cy-C6`, `1.2.3-TMcyC6`, `cy-C9`, `2-E-p-xylene`, `3-M-4.4-DE-heptane` | Joback group contribution | - | **estimate** |
+| `methanolPVTsim`, `ethanolPVTsim`, `propanePVTsim`, `nbutanePVTsim`, `MEGPVTsim18`, `MEGPVTsim19` | Same values as the component they copy | - | - |
+
+The tables were read with the Python packages `chemicals` 1.5.2 and `thermo`. Joback is 3 to 7 % low at 25 °C for
+cyclooctane and cycloheptane, so expect a similar error for `cy-C9`.
+
+The ions of the four amines have the coefficients of the amine itself. An ion has no ideal gas, but the reaction then
+keeps the same heat at all temperatures. With zero for the ion only, each mole of MDEA that takes up a proton at 110 °C
+would lose 19 kJ of sensible heat. The other ions and the salts still have zeros.
+
+The solid acid `NH2SO3H` has no value. `ProcessValidator` and the MCP tools `runFlash` and `runProcess` give a warning
+(`MISSING_HEAT_CAPACITY`) for a neutral component without heat capacity. `IdealGasHeatCapacityDataTest` stops new
+rows with five zeros. Calculated liquid heat capacity at 40 °C and 5 bara, in kJ/(kg K):
+
+| Liquid | Model | Up to 3.32.0 | Now | Measured |
+|---|---|---:|---:|---:|
+| MDEA | CPA | 0.88 | 2.31 | 2.34 |
+| MEA | CPA | 1.74 | 3.18 | 2.77 |
+| DEA | SRK | 0.80 | 2.51 | 2.51 |
+| Water/MDEA/piperazine 0.90/0.08/0.02 (mole), 30 °C | CPA | 2.77 | 3.32 | 3.46 |
+
+The measured values are from Mundhwa and Henni (2007, MDEA), Zábranský et al. (MEA and DEA, as given by the
+package `thermo`) and [NIST ThermoML](https://trc.nist.gov/ThermoML/10.1016/j.jct.2009.07.005.html) (the blend).
+Pure MEA is 15 % too high with CPA, because the residual part from its CPA parameters is too large.
+
 #### Repaired water Cp placeholders (issue #4049)
 
 The 130 non-water hydrocarbon rows in `COMP.csv` that previously contained
@@ -383,6 +422,32 @@ the neutral-component synchronization.
 | `LIQUIDCONDUCTIVITY1-3` | Liquid thermal conductivity | - | $k = A + BT + CT^2$ |
 | `PARACHOR` | Parachor | - | Surface tension: $\sigma^{1/4} = P[\rho_L - \rho_V]$ |
 | `PARACHOR_CPA` | Parachor for CPA model | - | CPA surface tension |
+
+The conventional `PARACHOR` unit used by the Macleod–Sugden implementation is
+`(mN/m)^(1/4)·cm³/mol` with molar densities in mol/cm³. The API returns N/m.
+For the eight compounds below, the table values are rounded effective
+parachors calculated as `(1000 σ)^(1/4) / (10⁻⁶ (ρL − ρV))`, with reference
+surface tension σ in N/m and saturated molar densities in mol/m³ at
+`T = 0.70 Tc` from CoolProp 8.1.0 (revision `4e19537788421`).
+The surface-tension correlations are from Mulero, Cachadiña and Parra (2012),
+[doi:10.1063/1.4768782](https://doi.org/10.1063/1.4768782).
+The regression checks the SRK result at a separate point, `T = 0.75 Tc`.
+
+| Database name | Reference fluid | Parachor |
+|---|---|---:|
+| hydrogen | Hydrogen | 34.07 |
+| argon | Argon | 54.07 |
+| oxygen | Oxygen | 53.66 |
+| CO | CarbonMonoxide | 62.84 |
+| ethylene | Ethylene | 100.22 |
+| propene | Propylene | 140.43 |
+| 1-butene | 1-Butene | 179.78 |
+| toluene | Toluene | 243.15 |
+
+These are single-temperature pure-fluid estimates. The density model affects
+predicted surface tension, especially near the critical point. Mixture
+accuracy, other component rows, and the separate CPA column require their
+own qualification.
 | `criticalViscosity` | Critical viscosity | Pa·s | Transport correlations |
 
 **Zero in `DIPOLEMOMENT` means "not polar" or "no value known".** The polar term is

@@ -663,6 +663,8 @@ public class ProcessSystemRunTransientTest extends neqsim.NeqSimTest {
     compressor1.setCalculateSteadyState(false);
     // The suction separator supplies flow while the controller changes the operating point.
     compressor1.setTransientCalculationMode(Compressor.TransientCalculationMode.QUASI_STEADY);
+    // Leave margin for interpolation around the design point of the generated efficiency curve.
+    compressor1.setPolytropicEfficiency(0.78);
     compressor1.setOutletPressure(100.0);
     CompressorMonitor surgemonitor = new CompressorMonitor(compressor1);
     surgemonitor.setMaximumValue(5.0);

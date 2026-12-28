@@ -19,7 +19,7 @@ import neqsim.thermo.system.SystemSrkEos;
  * @version 1.0
  */
 class CompressorSizingWarningTest {
-  /** The default speed fails both diameter and inlet flow limits for this low-volume gas duty. */
+  /** A fixed 3000 rpm fails both diameter and inlet flow limits for this low-volume gas duty. */
   @Test
   void carriesFailedScreenThroughReportsAndClearsItAfterResizing() {
     SystemSrkEos gas = new SystemSrkEos(298.15, 50.0);
@@ -33,6 +33,7 @@ class CompressorSizingWarningTest {
     Stream feed = new Stream("Feed", gas);
     feed.setFlowRate(10000.0, "kg/hr");
     Compressor compressor = new Compressor("Export compressor", feed);
+    compressor.setSpeed(3000.0);
     compressor.setOutletPressure(100.0);
     compressor.setIsentropicEfficiency(0.75);
     ProcessSystem process = new ProcessSystem();

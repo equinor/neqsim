@@ -29,7 +29,7 @@ cd neqsim-mcp-server
 ```
 
 This produces a single jar:
-`neqsim-mcp-server/target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar`.
+`neqsim-mcp-server/target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar`.
 
 ## 2. Connect to Your LLM Client (1 minute)
 
@@ -43,7 +43,7 @@ Add to `.vscode/mcp.json`:
     "neqsim": {
       "type": "stdio",
       "command": "java",
-      "args": ["-jar", "/path/to/neqsim-mcp-server-4.0.0-alpha.1-runner.jar"]
+      "args": ["-jar", "/path/to/neqsim-mcp-server-4.0.0-alpha.2-runner.jar"]
     }
   }
 }
@@ -58,7 +58,7 @@ Add to `claude_desktop_config.json`:
   "mcpServers": {
     "neqsim": {
       "command": "java",
-      "args": ["-jar", "/path/to/neqsim-mcp-server-4.0.0-alpha.1-runner.jar"]
+      "args": ["-jar", "/path/to/neqsim-mcp-server-4.0.0-alpha.2-runner.jar"]
     }
   }
 }
@@ -213,7 +213,12 @@ Equipment that is used outside its duty is reported in the same way:
 | `COMPRESSOR_OUTSIDE_MAP` | In surge, past the choke line, or outside the speeds of its map | `warning` |
 | `COMPRESSOR_NEAR_SURGE` | Less than 10 % above the surge flow. A note only | not changed |
 | `COOLER_HEATS`, `HEATER_COOLS` | The duty has the wrong sign | `warning` |
+| `COOLER_NEEDS_COLD_UTILITY` | Standard cooler below the 20 °C screening reference without a specified cooling supply | `warning` |
+| `COOLER_CRITICAL_REGION` | Pure-fluid gas fraction falls near saturation within 5 K of criticality or at pressures at or above critical pressure | `warning` |
 | `PUMP_GAS_INLET` | More than 0.1 mass% gas at the inlet | `warning` |
+
+`MISSING_HEAT_CAPACITY` gives `warning` when a neutral component has no ideal gas heat capacity in the
+component database. All duties with that component are too low. `runFlash` gives the same warning.
 
 A point outside a compressor map is not feasible in the study tools below. `runProcessLoop` also gives
 `withinEquipmentLimits` and `limitsExceeded` for each trial, and no readbacks after a failed run.

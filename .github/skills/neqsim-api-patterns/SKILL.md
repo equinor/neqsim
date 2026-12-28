@@ -1392,7 +1392,11 @@ stCalc.calculate();  // Runs mechanical + thermal + vibration
 String json = stCalc.toJson();  // MAWP, wall thickness, U, dP, vibration, cost, BOM
 ```
 
-**Standards:** TEMA R/C/B, ASME VIII Div.1 (UHX-13, UG-27, UG-37, UG-99),
+Report `pressureDesign.tubesheetThickness_mm` as a preliminary plate screen only.
+The calculator does not implement UHX-13. Weight and cost use the separate
+`weights.tubesheetThickness_mm` estimate.
+
+**Standards:** TEMA R/C/B, ASME VIII Div.1 (UG-27, UG-37, UG-99),
 NACE MR0175/ISO 15156, Bell-Delaware, Gnielinski, Von Karman, Connors criterion.
 
 ## CO2 Injection Well Analysis

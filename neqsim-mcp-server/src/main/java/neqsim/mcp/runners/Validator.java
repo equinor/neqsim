@@ -72,7 +72,10 @@ public class Validator {
       ProcessValidator.COMPRESSOR_NEAR_SURGE, "Check the surge control margin, and use recycle if it is needed",
       ProcessValidator.COOLER_HEATS, "Check the outlet temperature, or use a Heater", ProcessValidator.HEATER_COOLS,
       "Check the outlet temperature, or use a Cooler", ProcessValidator.PUMP_GAS_INLET,
-      "Use the liquid outlet of a separator, or cool the liquid before the pump");
+      "Use the liquid outlet of a separator, or cool the liquid before the pump",
+      ProcessValidator.COOLER_NEEDS_COLD_UTILITY, "Specify a colder utility and check both terminal approaches",
+      ProcessValidator.COOLER_CRITICAL_REGION,
+      "Check the phase envelope and consider a cascade or another refrigerant");
 
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
@@ -331,6 +334,9 @@ public class Validator {
   private static final Set<String> UNIT_LEVEL_KEYS = Collections
       .unmodifiableSet(new HashSet<String>(Arrays.asList("type", "name", "tagName", "inlet", "inlets", "properties",
           "fluidRef", "composition", "description", "comment", "flowRate", "temperature", "pressure")));
+
+  /** Configuration read directly by JsonProcessBuilder for a catalogue gas turbine only. */
+  static final Set<String> TURBINE_KEYS = Set.of("catalogModel", "compressors", "shaft");
 
   /** Wrapper keys under which callers sometimes nest the actual definition. */
   private static final List<String> WRAPPER_KEYS = Collections
@@ -604,6 +610,20 @@ public class Validator {
             || unit.has("inlets")) {
           issues.add(Issue.error("INVALID_TRANSITION_INLET", "StreamTransition needs exactly one feed",
               "Use a single inlet reference or an inter-area link"));
+        }
+      }
+      if (unit.has("type") && "GasTurbineUnit".equalsIgnoreCase(unit.get("type").getAsString())) {
+        String name = unit.has("name") ? unit.get("name").getAsString() : "GasTurbineUnit_" + (i + 1);
+        if (unit.has("properties") && unit.get("properties").isJsonObject()
+            && !Collections.disjoint(unit.getAsJsonObject("properties").keySet(), TURBINE_KEYS)) {
+          issues.add(Issue.error("MISPLACED_TURBINE_CONFIGURATION", "Turbine '" + name + "' has nested configuration",
+              "Put catalogModel, compressors and shaft beside type and name, outside properties."));
+        }
+        if (unit.has("compressors") && unit.get("compressors").isJsonArray()
+            && !unit.getAsJsonArray("compressors").isEmpty() && !unit.has("inlet") && !unit.has("inlets")
+            && !externallyFedUnits.contains(name)) {
+          issues.add(Issue.error("MISSING_TURBINE_FUEL", "Loaded turbine '" + name + "' needs a fuel stream",
+              "Set inlet to a fuel stream with a positive lower heating value. The compressors list supplies shaft demand."));
         }
       }
       validateInletReferences(unit, i, allNames, externallyFedUnits, issues);
@@ -972,7 +992,8 @@ public class Validator {
     for (Map.Entry<String, JsonElement> entry : unit.entrySet()) {
       String key = entry.getKey();
       boolean recycleOutlet = "outlet".equals(key) && "Recycle".equalsIgnoreCase(type);
-      if (!UNIT_LEVEL_KEYS.contains(key) && !key.startsWith("_") && !recycleOutlet) {
+      boolean turbineSetting = "GasTurbineUnit".equalsIgnoreCase(type) && TURBINE_KEYS.contains(key);
+      if (!UNIT_LEVEL_KEYS.contains(key) && !key.startsWith("_") && !recycleOutlet && !turbineSetting) {
         misplaced.add(key);
       }
     }
@@ -1147,6 +1168,7 @@ public class Validator {
     issues.addAll(twoFluidPipeIssues(process));
     issues.addAll(temperatureCrossIssues(process));
     issues.addAll(equipmentDutyIssues(process));
+    issues.addAll(heatCapacityIssues(process));
     for (neqsim.process.equipment.ProcessEquipmentInterface unit : process.getUnitOperations()) {
       String problem = unit instanceof neqsim.process.equipment.pump.Pump && unit.isActive()
           ? ((neqsim.process.equipment.pump.Pump) unit).getCavitationMessage()
@@ -1175,6 +1197,21 @@ public class Validator {
       String severity = issue.severity == ProcessValidator.Severity.ERROR ? "error"
           : issue.severity == ProcessValidator.Severity.INFO ? "info" : "warning";
       issues.add(new Issue(severity, issue.code, issue.message, DUTY_REMEDIATION.get(issue.code)));
+    }
+    return issues;
+  }
+
+  /**
+   * Checks the solved process for components without ideal gas heat capacity.
+   *
+   * @param process solved process
+   * @return a warning for each such component
+   */
+  static List<Issue> heatCapacityIssues(ProcessSystem process) {
+    List<Issue> issues = new ArrayList<>();
+    for (ProcessValidator.ValidationIssue issue : ProcessValidator.heatCapacityIssues(process)) {
+      issues.add(Issue.warning(issue.code, issue.message,
+          "Do not use the duties or energy balances. Use a similar component that has the data"));
     }
     return issues;
   }

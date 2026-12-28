@@ -15,7 +15,11 @@ accountable contract review.
 `BaseContract(SystemInterface, terminal, country)` selects rows whose `TERMINAL`
 and `COUNTRY` exactly match the supplied strings. Each row names a calculation
 method, parameter key, limits, unit, and reference conditions. `runCheck()` calls
-the selected standards and fills a 12-column string table.
+the selected standards and fills a 12-column string table. The bundled ISO 6976
+GCV/Wobbe rows use standard cubic metres at 15 °C (including the legacy
+`Sm^3` spelling) and the separate combustion temperature in the reference
+temperature field. Relative density is dimensionless. These are the bundled
+fixture conventions, not a certification of the underlying contract limits.
 
 Treat terminal and country as trusted lookup keys for the bundled data, not as
 free-form user input. The current source builds its database query by string

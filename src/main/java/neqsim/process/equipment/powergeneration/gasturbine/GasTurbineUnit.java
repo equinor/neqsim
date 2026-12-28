@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import com.google.gson.JsonObject;
 import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.capacity.CapacityConstrainedEquipment;
 import neqsim.process.equipment.capacity.CapacityConstraint;
@@ -1428,5 +1429,28 @@ public class GasTurbineUnit extends TwoPortEquipment implements CapacityConstrai
   public void clearCapacityConstraints() {
     automaticPowerLimit = false;
     capacityConstraints.clear();
+  }
+
+  /**
+   * Report the requested and delivered shaft powers separately so a capped output cannot hide an overload.
+   *
+   * @return turbine operating point, or null before a configured turbine has run
+   */
+  @Override
+  public String toJson() {
+    if (spec == null || getCalculationIdentifier() == null) {
+      return null;
+    }
+    JsonObject point = new JsonObject();
+    point.addProperty("name", getName());
+    point.addProperty("catalogModel", spec.getModel());
+    point.addProperty("demandedPowerW", getDemandedPowerW());
+    point.addProperty("availablePowerW", getAvailablePowerW());
+    point.addProperty("shaftPowerW", getShaftPowerW());
+    point.addProperty("loadFraction", getLoadFraction());
+    point.addProperty("overloaded", isOverloaded());
+    point.addProperty("powerShortfallW", getPowerShortfallW());
+    point.addProperty("fuelMassFlowKgPerS", fuelMassFlowKgPerS);
+    return point.toString();
   }
 }

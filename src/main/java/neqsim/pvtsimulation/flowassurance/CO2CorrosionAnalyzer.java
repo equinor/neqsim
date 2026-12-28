@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -112,6 +113,12 @@ public class CO2CorrosionAnalyzer implements Serializable {
   /** Water activity of a saturated NaCl brine, the driest brine that can exist. */
   private static final double SATURATED_BRINE_WATER_ACTIVITY = 0.75;
 
+  /** The two corrosion models agree when the higher rate is at most this many times the lower rate. */
+  private static final double MODEL_AGREEMENT_FACTOR = 2.0;
+
+  /** Rates up to this value (mm/yr) are in the lowest severity class, and a difference there does not matter. */
+  private static final double NEGLIGIBLE_RATE = 0.1;
+
   /** Bounded number of repeated solves used to close the aqueous reactions. */
   private static final int MAX_REACTION_REFINEMENTS = 8;
 
@@ -193,6 +200,12 @@ public class CO2CorrosionAnalyzer implements Serializable {
 
   /** Corrosion severity. */
   private String corrosionSeverity = "";
+
+  /** NORSOK M-506 Rev. 2 result for bare steel at the same conditions, null before the first run. */
+  private M506Evaluation norsokAssessment;
+
+  /** NORSOK M-506 Rev. 2 rate with the inhibitor and glycol factors of the corrosion model (mm/yr). */
+  private double norsokCorrosionRate = Double.NaN;
 
   /** The DeWaardMilliams model used internally. */
   private DeWaardMilliamsCorrosion corrosionModel;
@@ -402,11 +415,13 @@ public class CO2CorrosionAnalyzer implements Serializable {
     }
 
     // Use the electrolyte CPA pH when there is one (key coupling point), otherwise the CO2-water correlation
-    corrosionModel.setPH(Double.isNaN(aqueousPH) ? estimateEmpricalPH() : aqueousPH);
+    double waterPH = Double.isNaN(aqueousPH) ? estimateEmpricalPH() : aqueousPH;
+    corrosionModel.setPH(waterPH);
 
     baselineCorrosionRate = corrosionModel.calculateBaselineRate();
     corrosionRate = corrosionModel.calculateCorrosionRate();
     corrosionSeverity = corrosionModel.getCorrosionSeverity();
+    compareWithNorsokM506(waterPH);
 
     // Configure scale prediction
     scaleCalculator.setTemperatureCelsius(temperatureC);
@@ -417,6 +432,37 @@ public class CO2CorrosionAnalyzer implements Serializable {
     }
 
     hasRun = true;
+  }
+
+  /**
+   * Calculates the NORSOK M-506 Rev. 2 rate for the same water and warns when the two models disagree.
+   *
+   * <p>
+   * The two correlations were fitted to different tests, so a large difference shows that the rate is uncertain. The
+   * inhibitor and glycol factors of the corrosion model are used for both rates. The comparison then shows only the
+   * difference between the correlations. The wall shear stress is that of water that fills the pipe at the flow
+   * velocity. The NORSOK rate changes with the shear stress to a power of about 0.15, so this estimate matters little.
+   * </p>
+   *
+   * @param waterPH pH that the corrosion model used
+   */
+  private void compareWithNorsokM506(double waterPH) {
+    // Match the process model's default water density (kg/m3), viscosity (Pa s) and diameter floor.
+    double shear = M506Evaluation.wallShearStress(Math.max(0.0, flowVelocity), Math.max(0.001, pipeDiameter), 1000.0,
+        0.001);
+    double gasFraction = Math.max(0.0, Math.min(1.0, co2PartialPressure / pressureBara));
+    norsokAssessment = new M506Evaluation(temperatureC, pressureBara, gasFraction, waterPH, true, shear, 1.0, 1.0);
+    norsokCorrosionRate = norsokAssessment.getUnmitigatedRateMmPerYear() * corrosionModel.getGlycolCorrectionFactor()
+        * (1.0 - inhibitorEfficiency);
+
+    double lowest = Math.min(corrosionRate, norsokCorrosionRate);
+    double highest = Math.max(corrosionRate, norsokCorrosionRate);
+    if (highest > NEGLIGIBLE_RATE && highest > MODEL_AGREEMENT_FACTOR * lowest) {
+      warnings.add(String.format(Locale.ROOT,
+          "The CO2 corrosion rate is uncertain: de Waard-Milliams gives %.3g mm/yr and %s gives %.3g mm/yr. Use the "
+              + "higher rate for screening, and check the case with a qualified corrosion model.",
+          corrosionRate, norsokAssessment.getRateModel(), norsokCorrosionRate));
+    }
   }
 
   /**
@@ -920,6 +966,25 @@ public class CO2CorrosionAnalyzer implements Serializable {
   }
 
   /**
+   * Returns the NORSOK M-506 Rev. 2 rate at the same conditions, with the same inhibitor and glycol factors as
+   * {@link #getCorrosionRate()}.
+   *
+   * @return corrosion rate in mm/yr, NaN before the first run
+   */
+  public double getNorsokM506CorrosionRate() {
+    return norsokCorrosionRate;
+  }
+
+  /**
+   * Returns the NORSOK M-506 Rev. 2 result for bare steel, with its inputs and range warnings.
+   *
+   * @return the assessment without inhibitor and glycol, or null before the first run
+   */
+  public M506Evaluation getNorsokM506Assessment() {
+    return norsokAssessment;
+  }
+
+  /**
    * Returns the underlying scale prediction calculator.
    *
    * @return the scale calculator
@@ -1002,20 +1067,38 @@ public class CO2CorrosionAnalyzer implements Serializable {
     corrosion.put("scaleCorrectionFactor", corrosionModel.getScaleCorrectionFactor());
     corrosion.put("flowCorrectionFactor", corrosionModel.getFlowCorrectionFactor());
     corrosion.put("glycolCorrectionFactor", corrosionModel.getGlycolCorrectionFactor());
-    corrosion.put("feCO3SaturationIndex", corrosionModel.getFeCO3SaturationIndex());
-    corrosion.put("feCO3ScaleForming", corrosionModel.getFeCO3SaturationIndex() > 1.0);
     result.put("corrosionResults", corrosion);
+    if (norsokAssessment != null) {
+      result.put("norsokM506", norsokResults());
+    }
 
     // Model info
     Map<String, Object> model = new LinkedHashMap<String, Object>();
     model.put("thermodynamicModel", "Electrolyte CPA (SystemElectrolyteCPAstatoil)");
     model.put("corrosionModel", "de Waard-Milliams (1991)");
-    model.put("applicableStandards", "NORSOK M-506, NACE SP0775");
+    model.put("applicableStandards", "NACE SP0775");
     model.put("pHCalculation",
         "From H3O+ activity in aqueous phase (electrolyte CPA EOS, molality-scale carbonate chemistry)");
     result.put("modelInfo", model);
 
     Gson gson = new GsonBuilder().serializeSpecialFloatingPointValues().setPrettyPrinting().create();
     return gson.toJson(result);
+  }
+
+  /**
+   * Collects the NORSOK M-506 Rev. 2 result for the report.
+   *
+   * @return ordered map with the rates, the model name, the inputs and the range warnings
+   */
+  private Map<String, Object> norsokResults() {
+    Map<String, Object> norsok = new LinkedHashMap<String, Object>();
+    norsok.put("rateModel", norsokAssessment.getRateModel());
+    norsok.put("unmitigatedRate_mmyr", norsokAssessment.getUnmitigatedRateMmPerYear());
+    norsok.put("correctedRate_mmyr", norsokCorrosionRate);
+    norsok.put("co2Fugacity_bar", norsokAssessment.getCO2FugacityBar());
+    norsok.put("pH", norsokAssessment.getInSituPH());
+    norsok.put("wallShearStress_Pa", norsokAssessment.getWallShearStressPa());
+    norsok.put("warnings", norsokAssessment.getWarnings());
+    return norsok;
   }
 }

@@ -122,7 +122,8 @@ public class SingleComponentFlash {
       logger.info("error" + ex.toString());
     }
     assertEquals(123.1499999, testSystem.getTemperature(), 1e-2);
-    assertEquals(36.58179680, testSystem.getPressure(), 1e-2);
+    // Must be below the critical pressure of nitrogen, 34 bara.
+    assertEquals(29.5505, testSystem.getPressure(), 1e-2);
   }
 
   @Test

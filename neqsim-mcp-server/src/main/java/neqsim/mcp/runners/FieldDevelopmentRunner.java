@@ -87,22 +87,39 @@ public class FieldDevelopmentRunner {
   private static String runCashFlow(JsonObject input) {
     long startTime = System.currentTimeMillis();
     try {
+      // Validate the screening input before constructing or running the cash flow engine.
+      double discountRate;
+      try {
+        discountRate = input.has("discountRate") ? nonnegativeNumber(input.get("discountRate")) : 0.08;
+        if (discountRate > 1.0) {
+          throw new IllegalArgumentException("Discount rate exceeds the screening range");
+        }
+      } catch (IllegalArgumentException ex) {
+        return errorJson("INVALID_DISCOUNT_RATE", "discountRate must be a finite fraction from 0 to 1.",
+            "Use 0.09 for 9%, not 9. This screening tool accepts nonnegative rates up to 100%.");
+      }
+      for (String field : new String[] {"oilPrice_usdPerBbl", "gasPrice_usdPerSm3", "nglPrice_usdPerBbl"}) {
+        if (input.has(field)) {
+          try {
+            nonnegativeNumber(input.get(field));
+          } catch (IllegalArgumentException ex) {
+            return errorJson("INVALID_PRICE", field + " must be a finite nonnegative number.",
+                "Supply a nonnegative commodity price in the units given by the field name.");
+          }
+        }
+      }
+
       // --- Create cash flow engine ---
       String country = input.has("country") ? input.get("country").getAsString() : "NO";
       CashFlowEngine engine = new CashFlowEngine(country);
 
-      // --- CAPEX ---
       if (input.has("capex")) {
-        JsonObject capex = input.getAsJsonObject("capex");
-        if (capex.has("schedule")) {
-          Map<Integer, Double> schedule = new HashMap<Integer, Double>();
-          JsonObject sched = capex.getAsJsonObject("schedule");
-          for (Map.Entry<String, JsonElement> entry : sched.entrySet()) {
-            schedule.put(Integer.parseInt(entry.getKey()), entry.getValue().getAsDouble());
-          }
-          engine.setCapexSchedule(schedule);
-        } else if (capex.has("totalMusd") && capex.has("year")) {
-          engine.setCapex(capex.get("totalMusd").getAsDouble(), capex.get("year").getAsInt());
+        try {
+          applyCapex(input.get("capex").getAsJsonObject(), engine);
+        } catch (IllegalArgumentException | IllegalStateException | UnsupportedOperationException ex) {
+          return errorJson("INVALID_CAPEX",
+              "CAPEX requires nonnegative finite amounts in a schedule or totalMusd and an integer year.",
+              "Supply nonnegative investment costs in MUSD keyed by year or a total and its investment year.");
         }
       }
 
@@ -152,9 +169,6 @@ public class FieldDevelopmentRunner {
         }
       }
 
-      // --- Discount rate ---
-      double discountRate = input.has("discountRate") ? input.get("discountRate").getAsDouble() : 0.08;
-
       // --- Calculate ---
       CashFlowResult result = engine.calculate(discountRate);
 
@@ -177,6 +191,8 @@ public class FieldDevelopmentRunner {
       data.addProperty("projectDuration_years", result.getProjectDuration());
       data.addProperty("country", country);
       data.addProperty("discountRate", discountRate);
+      data.addProperty("discountConvention", "endOfYear");
+      data.addProperty("firstDiscountPeriod", 1);
       addFiscalTerms(data, engine, warnings);
       data.add("assumptions", listAssumptions(input, engine));
       double totalTariff = 0.0;
@@ -246,6 +262,50 @@ public class FieldDevelopmentRunner {
       return errorJson("ECONOMICS_ERROR", "Cash flow calculation failed: " + e.getMessage(),
           "Check CAPEX, production, and price inputs");
     }
+  }
+
+  /**
+   * Reads the investment schedule or amount before evaluating a forecast.
+   *
+   * @param capex capital expenditure input
+   * @param engine cash flow engine
+   */
+  private static void applyCapex(JsonObject capex, CashFlowEngine engine) {
+    if (capex.has("schedule")) {
+      Map<Integer, Double> schedule = new HashMap<>();
+      for (Map.Entry<String, JsonElement> entry : capex.getAsJsonObject("schedule").entrySet()) {
+        schedule.put(Integer.parseInt(entry.getKey()), nonnegativeNumber(entry.getValue()));
+      }
+      engine.setCapexSchedule(schedule);
+    } else {
+      if (!capex.has("totalMusd") || !capex.has("year")) {
+        throw new IllegalArgumentException("Incomplete single-year CAPEX");
+      }
+      int year;
+      try {
+        year = capex.get("year").getAsBigDecimal().intValueExact();
+      } catch (ArithmeticException ex) {
+        throw new IllegalArgumentException("CAPEX year must be an integer", ex);
+      }
+      engine.setCapex(nonnegativeNumber(capex.get("totalMusd")), year);
+    }
+  }
+
+  /**
+   * Reads a finite nonnegative JSON number without coercing strings or changing signs.
+   *
+   * @param value numeric input
+   * @return parsed number
+   */
+  private static double nonnegativeNumber(JsonElement value) {
+    if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
+      throw new IllegalArgumentException("A numeric JSON value is required");
+    }
+    double amount = value.getAsDouble();
+    if (!Double.isFinite(amount) || amount < 0.0) {
+      throw new IllegalArgumentException("A finite nonnegative number is required");
+    }
+    return amount;
   }
 
   /**

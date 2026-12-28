@@ -323,6 +323,59 @@ class FlowAssuranceRunnerTest {
         .getAsJsonObject().get("status").getAsString());
   }
 
+  /** Colab 945: retain computed fractions when the requested window misses the wax onset. */
+  @Test
+  void waxOnsetOutsideRequestedRange() {
+    JsonObject input = JsonParser.parseString("{analysis:'waxAppearance',model:'PR',temperature_C:40,pressure_bara:100,"
+        + "components:{nitrogen:0.004,CO2:0.012,methane:0.430,ethane:0.085,propane:0.055,'i-butane':0.011,"
+        + "'n-butane':0.026,'i-pentane':0.012,'n-pentane':0.015,'n-hexane':0.022,'n-heptane':0.028,"
+        + "'n-octane':0.030,'n-decane':0.045,nC12:0.050,nC16:0.055,nC20:0.060,nC24:0.060}}").getAsJsonObject();
+    JsonObject cold = waxWindow(input, 0, 20);
+    assertEquals("partial", cold.get("status").getAsString(), cold.toString());
+    assertEquals("warning", cold.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    JsonObject coldData = cold.getAsJsonObject("data");
+    assertEquals("WAX_AT_WARM_BOUNDARY", coldData.get("waxOnsetStatus").getAsString());
+    assertTrue(coldData.get("waxAppearanceTemperature_C").isJsonNull());
+    assertEquals(5, coldData.get("successfulFlashCount").getAsInt());
+    assertEquals(0.0815751, coldData.getAsJsonObject("warmBoundary").get("waxWeightFraction").getAsDouble(), 1e-4);
+    assertEquals(0.410459, coldData.getAsJsonObject("coldBoundary").get("waxWeightFraction").getAsDouble(), 1e-4);
+
+    JsonObject warm = waxWindow(input, 30, 100);
+    assertEquals("partial", warm.get("status").getAsString(), warm.toString());
+    JsonObject warmData = warm.getAsJsonObject("data");
+    assertEquals("NO_WAX_IN_RANGE", warmData.get("waxOnsetStatus").getAsString());
+    assertEquals(0.0, warmData.getAsJsonObject("coldBoundary").get("waxWeightFraction").getAsDouble());
+
+    JsonObject bracketed = waxWindow(input, 0, 100);
+    assertEquals("success", bracketed.get("status").getAsString(), bracketed.toString());
+    JsonObject bracketedData = bracketed.getAsJsonObject("data");
+    assertEquals("ONSET_FOUND", bracketedData.get("waxOnsetStatus").getAsString());
+    assertEquals(22.5586, bracketedData.get("waxAppearanceTemperature_C").getAsDouble(), 0.03);
+
+    input.add("components", JsonParser.parseString("{methane:0.90,ethane:0.07,propane:0.03}"));
+    JsonObject dryGas = waxWindow(input, 0, 100);
+    assertEquals("error", dryGas.get("status").getAsString());
+    assertEquals("NO_WAX_FORMERS", dryGas.getAsJsonObject("partialData").get("waxOnsetStatus").getAsString());
+  }
+
+  /**
+   * Runs a 5 C grid using the supplied feed.
+   *
+   * @param feed wax request with fluid conditions
+   * @param low cold endpoint in degrees Celsius
+   * @param high warm endpoint in degrees Celsius
+   * @return runner response
+   */
+  private static JsonObject waxWindow(JsonObject feed, double low, double high) {
+    JsonObject input = feed.deepCopy();
+    JsonObject range = new JsonObject();
+    range.addProperty("startC", low);
+    range.addProperty("endC", high);
+    range.addProperty("stepC", 5.0);
+    input.add("temperatureRange", range);
+    return JsonParser.parseString(FlowAssuranceRunner.run(input.toString())).getAsJsonObject();
+  }
+
   /** Check an independent stock-oil station and calibration using synthetic observations. */
   @Test
   void stockWax() {
@@ -418,6 +471,23 @@ class FlowAssuranceRunnerTest {
     assertEquals(1.6, partialPressure(alone, "co2"), 0.03);
     assertEquals(0.08, partialPressure(alone, "h2s"), 0.002);
     assertTrue(alone.get("warnings").toString().contains("Liquid water is assumed"));
+  }
+
+  /** The rate was 79 mm/yr at 120 Celsius with a passed quality gate. */
+  @Test
+  void corrosionInHotWaterIsLimitedByTheFilm() {
+    String base = "analysis:'CO2Corrosion',flowVelocity_m_s:3,pipeDiameter_m:0.25,pressure_bara:100,"
+        + "components:{methane:0.88,CO2:0.02,water:0.10},temperature_C:";
+    JsonObject hot = analyse(base + "120");
+    JsonObject data = hot.getAsJsonObject("data");
+    double rate = data.getAsJsonObject("corrosionResults").get("correctedRate_mmyr").getAsDouble();
+    double norsokRate = data.getAsJsonObject("norsokM506").get("correctedRate_mmyr").getAsDouble();
+    assertTrue(rate < 2.0 * norsokRate && rate > 0.5 * norsokRate, rate + " and " + norsokRate);
+    assertTrue(!data.toString().contains("feCO3"));
+
+    JsonObject cold = analyse(base + "25");
+    assertTrue(cold.get("warnings").toString().contains("corrosion rate is uncertain"), cold.toString());
+    assertEquals("warning", cold.getAsJsonObject("qualityGate").get("verdict").getAsString());
   }
 
   /**

@@ -3,6 +3,8 @@ package neqsim.mcp.runners;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
@@ -56,6 +58,80 @@ class ParametricStudyUtilizationTest {
     JsonObject study = study("", "90000,100000");
     assertFalse(study.has("capacityLimit"));
     assertFalse(study.getAsJsonArray("cases").get(0).getAsJsonObject().has("utilization"));
+    assertFalse(study.getAsJsonArray("cases").get(0).getAsJsonObject().has("byTag"));
+  }
+
+  /** Runs two cases with a tagged vessel and supplied dimensions. */
+  private static JsonObject taggedStudy(String tag) {
+    String model = PROCESS.replace("'name':'scrubber','inlet':'feed'",
+        "'name':'scrubber','tagName':'" + tag + "','inlet':'feed','properties':{'internalDiameter':4.0}");
+    String json = "{'baseProcess':{" + model + "},'includeUtilization':true,'sweeps':[{'address':'feed.flowRate',"
+        + "'unit':'kg/hr','values':[70000,90000]}]}";
+    return JsonParser.parseString(ParametricStudyRunner.run(json.replace('\'', '"'))).getAsJsonObject();
+  }
+
+  /** Finds a named constraint without depending on map iteration order. */
+  private static JsonObject constraint(JsonObject row, String name) {
+    for (JsonElement item : row.getAsJsonArray("constraints")) {
+      if (name.equals(item.getAsJsonObject().get("name").getAsString())) {
+        return item.getAsJsonObject();
+      }
+    }
+    throw new AssertionError("Missing constraint " + name);
+  }
+
+  @Test
+  void tagsLinkCaseSpecificReadingsToNativeLimitsAndBalanceEvidence() {
+    JsonObject result = taggedStudy("V-101");
+    double prior = 0.0;
+    for (JsonElement entry : result.getAsJsonArray("cases")) {
+      JsonObject point = entry.getAsJsonObject();
+      assertTrue(point.get("converged").getAsBoolean(), point::toString);
+      assertEquals("reported", point.get("tagReportStatus").getAsString());
+      JsonObject byTag = point.getAsJsonObject("byTag");
+      JsonObject vessel = byTag.getAsJsonArray("V-101").get(0).getAsJsonObject();
+      assertEquals("scrubber", vessel.get("name").getAsString());
+      assertEquals("tagName", vessel.get("keySource").getAsString());
+      assertTrue(point.getAsJsonObject("utilization").getAsJsonObject("units").has("scrubber"));
+      JsonObject load = constraint(vessel, "gasLoadFactor");
+      assertEquals("evaluated", load.get("status").getAsString());
+      assertEquals("m/s", load.get("unit").getAsString());
+      assertTrue(load.get("applicableLimit").getAsDouble() > 0.0);
+      assertTrue(load.has("basis") && load.has("applicableLimitSource"));
+      assertTrue(load.get("current").getAsDouble() > prior);
+      prior = load.get("current").getAsDouble();
+      JsonObject inactive = constraint(vessel, "oilRetentionTime");
+      assertEquals("not_evaluated", inactive.get("status").getAsString());
+      assertFalse(inactive.has("current") || inactive.has("utilizationPercent"));
+      assertEquals("kg/sec", vessel.getAsJsonObject("massBalance").get("unit").getAsString());
+      assertEquals(0.0, vessel.getAsJsonObject("massBalance").get("absoluteError").getAsDouble(), 1e-7);
+      assertEquals("not_evaluated", point.get("energyBalanceStatus").getAsString());
+      JsonObject stream = byTag.getAsJsonArray("feed").get(0).getAsJsonObject();
+      assertEquals("name", stream.get("keySource").getAsString());
+      assertEquals("not_evaluated", stream.get("capacityStatus").getAsString());
+    }
+  }
+
+  @Test
+  void tagAndFallbackNameCollisionKeepBothUnits() {
+    JsonObject result = taggedStudy("feed");
+    JsonArray rows = result.getAsJsonArray("cases").get(0).getAsJsonObject().getAsJsonObject("byTag")
+        .getAsJsonArray("feed");
+    assertEquals(2, rows.size());
+    assertEquals("feed", rows.get(0).getAsJsonObject().get("name").getAsString());
+    assertEquals("scrubber", rows.get(1).getAsJsonObject().get("name").getAsString());
+  }
+
+  @Test
+  void omittedDetailNeverChangesSummaryOrCaseValidity() {
+    JsonObject point = taggedStudy("V-101").getAsJsonArray("cases").get(0).getAsJsonObject();
+    JsonObject summary = point.getAsJsonObject("utilization").deepCopy();
+    boolean valid = point.get("valid").getAsBoolean();
+    assertEquals(0, ParametricStudyRunner.limitTagReport(point, 1));
+    assertEquals("omitted_size_limit", point.get("tagReportStatus").getAsString());
+    assertFalse(point.has("byTag"));
+    assertEquals(summary, point.getAsJsonObject("utilization"));
+    assertEquals(valid, point.get("valid").getAsBoolean());
   }
 
   /** Utilization of equipment without dimensions is flagged, and sizing removes the warning. */

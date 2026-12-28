@@ -113,8 +113,9 @@ def test_published_correlation_matches_source() -> None:
 
     source_contract = (
         "double excessRatio = activeScavengerRate / stoichRequirement;",
-        "excessCorrection = 1.0 - Math.exp(-k * (excessRatio - 0.5));",
-        "excessCorrection = excessRatio * 0.9;",
+        "return 1.0 - Math.exp(-k * (doseRatio - DOSE_CURVE_OFFSET));",
+        "return doseRatio * getDoseFactorAtTheoreticalDose();",
+        "DOSE_CURVE_OFFSET = 0.5;",
         "double contactCorrection = 1.0 - Math.exp(-contactTime / 15.0);",
         "double mixCorrection = 0.5 + 0.5 * mixingEfficiency;",
         "if (tempC < 10)",
@@ -126,7 +127,7 @@ def test_published_correlation_matches_source() -> None:
 
     guide_contract = (
         r"D=\frac{\dot m_s}{S\,\dot m_{H_2S}}",
-        r"0.9D,&D<1",
+        r"D\,(1-\exp[-0.5k]),&D<1",
         r"1-\exp[-k(D-0.5)],&D\geq1",
         r"f_{contact}=1-\exp(-t/15\,\mathrm{s})",
         r"f_{mix}=0.5+0.5\,\epsilon_{mix}",
@@ -176,5 +177,5 @@ def test_literal_example_has_one_owner_and_one_marker() -> None:
     assert guide.count("./mvnw -Dtest=H2SScavengerDocumentationTest test") == 1
     assert "private static final String MARKER =" in java_test
     assert "H2SScavengerQuickStart.java" in java_test
-    assert re.search(r'"-source",\s*"8",\s*"-target",\s*"8"', java_test)
+    assert re.search(r'"--release",\s*"17"', java_test)
     assert "loader.setDefaultAssertionStatus(true);" in java_test

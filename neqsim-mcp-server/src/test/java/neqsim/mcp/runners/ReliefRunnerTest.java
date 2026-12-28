@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -36,6 +38,53 @@ class ReliefRunnerTest {
     assertTrue(sizing.get("selectedArea_mm2").getAsDouble() >= sizing.get("requiredArea_mm2").getAsDouble());
     assertTrue(sizing.has("recommendedOrifice"));
     assertScreeningBoundary(obj);
+  }
+
+  @Test
+  void rejectsGasMolarMassInGramsPerMole() {
+    JsonObject reply = run(gasBasis().replace("0.018", "18"));
+    assertEquals("error", reply.get("status").getAsString());
+    assertTrue(reply.get("message").getAsString().contains("molecularWeight_kg_mol"));
+    assertTrue(reply.get("message").getAsString().contains("kg/mol"));
+    assertFalse(reply.has("sizing"));
+  }
+
+  @ParameterizedTest
+  @CsvSource({"molecularWeight_kg_mol, 0.5", "temperature_K, 25", "temperature_K, 1500", "compressibility, 0.02",
+      "compressibility, 5", "specificHeatRatio, 3.5"})
+  void unusualGasInputsLowerTheQualityGate(String field, double value) {
+    JsonObject input = JsonParser.parseString(gasBasis()).getAsJsonObject();
+    input.addProperty(field, value);
+    JsonObject reply = run(input.toString());
+    assertEquals("success", reply.get("status").getAsString());
+    assertTrue(reply.has("warnings"), reply::toString);
+    assertTrue(reply.getAsJsonArray("warnings").get(0).getAsString().contains(field));
+    assertEquals("warning", reply.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertScreeningBoundary(reply);
+  }
+
+  @Test
+  void typicalGasInputKeepsNumericalSizing() {
+    JsonObject reply = run(gasBasis());
+    assertEquals("success", reply.get("status").getAsString());
+    assertEquals(1048.9, reply.getAsJsonObject("sizing").get("requiredArea_mm2").getAsDouble(), 0.1);
+    assertFalse(reply.has("warnings"));
+  }
+
+  @Test
+  void twoPhaseTemperatureOutsideScreeningRangeRequestsReview() {
+    JsonObject reply = run(boilingPropane("0.05", 1.5).replace("325.0", "25.0"));
+    assertEquals("success", reply.get("status").getAsString());
+    assertTrue(reply.has("warnings"), reply::toString);
+    assertTrue(reply.getAsJsonArray("warnings").get(0).getAsString().contains("temperature_K"));
+    assertEquals("warning", reply.getAsJsonObject("qualityGate").get("verdict").getAsString());
+  }
+
+  private static String gasBasis() {
+    return """
+        {"case":"gas","massFlowRate_kg_s":2,"setPressure_bara":10,"overpressureFraction":0.1,"temperature_K":300,
+         "molecularWeight_kg_mol":0.018,"compressibility":1.0,"specificHeatRatio":1.3}
+        """;
   }
 
   @Test
