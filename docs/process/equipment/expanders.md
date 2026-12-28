@@ -36,8 +36,18 @@ classes when machine matching is required.
 
 `new Expander(name, inlet)` takes a solved inlet stream.
 `setOutletPressure(value, "bara")` specifies absolute discharge pressure and
-`setIsentropicEfficiency(value)` takes a fraction between zero and one.
+`setIsentropicEfficiency(value)` takes a fraction above 0 and at most 1. Any
+other value, such as `85` for 85 %, throws an `IllegalArgumentException`.
 Read temperature and pressure through `getOutletStream()`.
+
+For expansion duty the outlet pressure must be below the inlet pressure. Equal
+pressures are permitted as a zero-work operating point. The solver follows the
+entropy path in both directions, so an expander set to 120 bara with 80 bara at
+the inlet still runs, and reports positive power. Check the solved process with
+`ProcessValidator`, which gives the error `EXPANDER_PRESSURE_RISE`. The same
+error fails the quality gate of `runProcess`. The run also logs a warning, but
+NeqSim logging is off by default. A compressor that lowers the pressure gives
+`COMPRESSOR_PRESSURE_DROP`, and a valve that raises it `VALVE_PRESSURE_RISE`.
 
 ### Outlet Specification
 

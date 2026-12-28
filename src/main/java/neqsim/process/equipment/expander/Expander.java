@@ -653,7 +653,12 @@ public class Expander extends Compressor implements ExpanderInterface {
         dH = (getThermoSystem().getEnthalpy() - hinn) * isentropicEfficiency;
       }
       hout = hinn + dH;
-      isentropicEfficiency = dH / (getThermoSystem().getEnthalpy() - hinn);
+      double isentropicWork = getThermoSystem().getEnthalpy() - hinn;
+      // Without a pressure change there is no ideal work to compare with. Dividing would store NaN as the efficiency,
+      // and every later run would then return NaN as power.
+      if (isentropicWork != 0.0) {
+        isentropicEfficiency = dH / isentropicWork;
+      }
       // System.out.println("isentropicEfficiency.. " + isentropicEfficiency);
       dH = hout - hinn;
       thermoOps.PHflash(hout, 0);
@@ -665,5 +670,6 @@ public class Expander extends Compressor implements ExpanderInterface {
       transientStepIdentifier = null;
     }
     setCalculationIdentifier(id);
+    warnIfWrongDirection(1.0);
   }
 }

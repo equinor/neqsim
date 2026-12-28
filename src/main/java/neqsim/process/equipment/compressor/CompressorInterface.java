@@ -31,9 +31,9 @@ public interface CompressorInterface extends ProcessEquipmentInterface, TwoPortI
   public double getIsentropicEfficiency();
 
   /**
-   * setIsentropicEfficiency.
+   * Sets the isentropic efficiency.
    *
-   * @param isentropicEfficiency a double
+   * @param isentropicEfficiency efficiency as a fraction above 0 and at most 1
    */
   public void setIsentropicEfficiency(double isentropicEfficiency);
 
@@ -47,9 +47,9 @@ public interface CompressorInterface extends ProcessEquipmentInterface, TwoPortI
   public double getPolytropicEfficiency();
 
   /**
-   * setPolytropicEfficiency.
+   * Sets the polytropic efficiency.
    *
-   * @param polytropicEfficiency a double
+   * @param polytropicEfficiency efficiency as a fraction above 0 and at most 1
    */
   public void setPolytropicEfficiency(double polytropicEfficiency);
 

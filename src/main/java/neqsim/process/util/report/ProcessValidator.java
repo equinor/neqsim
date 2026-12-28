@@ -17,6 +17,7 @@ import neqsim.process.equipment.heatexchanger.AirCooler;
 import neqsim.process.equipment.ejector.Ejector;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.expander.Expander;
+import neqsim.process.equipment.expander.TurboExpanderCompressor;
 import neqsim.process.equipment.energy.UtilityEnergyBus;
 import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.heatexchanger.UtilityStreamSpecification;
@@ -81,6 +82,8 @@ public class ProcessValidator implements Serializable {
   public static final String COMPRESSOR_LIQUID_INLET = "COMPRESSOR_LIQUID_INLET";
   /** Code for a compressor that lowers the pressure. */
   public static final String COMPRESSOR_PRESSURE_DROP = "COMPRESSOR_PRESSURE_DROP";
+  /** Code for an expander that raises the pressure. */
+  public static final String EXPANDER_PRESSURE_RISE = "EXPANDER_PRESSURE_RISE";
   /** Code for a high discharge temperature. */
   public static final String COMPRESSOR_DISCHARGE_TEMPERATURE = "COMPRESSOR_DISCHARGE_TEMPERATURE";
   /** Code for a compressor outside its map. */
@@ -320,8 +323,9 @@ public class ProcessValidator implements Serializable {
   }
 
   /**
-   * Finds equipment that is used outside its duty: compressors with liquid or with a pressure drop, coolers that heat,
-   * heaters that cool, and pumps with gas. Pure-fluid condensation can require a saturation calculation on a copy.
+   * Finds equipment that is used outside its duty: compressors with liquid or with a pressure drop, expanders with a
+   * pressure rise, coolers that heat, heaters that cool, and pumps with gas. Pure-fluid condensation can require a
+   * saturation calculation on a copy.
    *
    * @param process solved process
    * @return one issue for each finding, with a code
@@ -395,6 +399,8 @@ public class ProcessValidator implements Serializable {
     }
     if (unit instanceof Compressor && !(unit instanceof Expander)) {
       checkCompressorDuty((Compressor) unit, found);
+    } else if (unit instanceof Expander) {
+      checkExpanderDuty((Expander) unit, found);
     } else if (unit instanceof Pump) {
       StreamInterface inlet = ((Pump) unit).getInletStream();
       double gas = hasFluid(inlet) ? phaseMassFraction(inlet, true) : 0.0;
@@ -493,6 +499,33 @@ public class ProcessValidator implements Serializable {
               cooler.getName(), component.getComponentName(), saturation - 273.15, pressure,
               criticalTemperature - 273.15),
           criticalTemperature - saturation, COOLER_CRITICAL_REGION));
+    }
+  }
+
+  /**
+   * Checks that an expander lowers the pressure. The solver follows the entropy path in both directions, so an expander
+   * with its outlet above its inlet uses power like a compressor, and less than an ideal compressor needs.
+   *
+   * @param expander solved expander
+   * @param found list to extend
+   */
+  private static void checkExpanderDuty(Expander expander, List<ValidationIssue> found) {
+    // The outlet stream of a turboexpander with compressor is the compressor discharge, so use the expander side.
+    boolean combined = expander instanceof TurboExpanderCompressor;
+    StreamInterface inlet = combined ? ((TurboExpanderCompressor) expander).getExpanderFeedStream()
+        : expander.getInletStream();
+    StreamInterface outlet = combined ? ((TurboExpanderCompressor) expander).getExpanderOutletStream()
+        : expander.getOutletStream();
+    if (!hasFluid(inlet) || !hasFluid(outlet)) {
+      return;
+    }
+    double upstream = inlet.getPressure("bara");
+    double downstream = outlet.getPressure("bara");
+    if (downstream - upstream > 1.0e-6) {
+      found.add(new ValidationIssue(
+          Severity.ERROR, expander.getName(), String.format(Locale.ROOT,
+              "Expander %s raises the pressure from %.3f to %.3f bara", expander.getName(), upstream, downstream),
+          upstream - downstream, EXPANDER_PRESSURE_RISE));
     }
   }
 

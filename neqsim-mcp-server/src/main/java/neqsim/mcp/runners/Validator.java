@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -61,19 +62,7 @@ public class Validator {
   static final String PIPE_NOT_CONVERGED = "PIPE_NOT_CONVERGED";
 
   /** How to correct equipment that is used outside its duty, by code. */
-  static final Map<String, String> DUTY_REMEDIATION = Map.of(ProcessValidator.COMPRESSOR_LIQUID_INLET,
-      "Put a scrubber before the compressor and use its gas outlet, or set wetGas to true for a wet gas compressor",
-      ProcessValidator.COMPRESSOR_PRESSURE_DROP, "Raise the outlet pressure, or use an Expander or a valve",
-      ProcessValidator.COMPRESSOR_DISCHARGE_TEMPERATURE, "Use more stages with cooling, or check the outlet pressure",
-      ProcessValidator.COMPRESSOR_OUTSIDE_MAP,
-      "Change flow, recycle, pressure or the map. Head, efficiency and power are extended outside the data",
-      ProcessValidator.COMPRESSOR_NEAR_SURGE, "Check the surge control margin, and use recycle if it is needed",
-      ProcessValidator.COOLER_HEATS, "Check the outlet temperature, or use a Heater", ProcessValidator.HEATER_COOLS,
-      "Check the outlet temperature, or use a Cooler", ProcessValidator.PUMP_GAS_INLET,
-      "Use the liquid outlet of a separator, or cool the liquid before the pump",
-      ProcessValidator.COOLER_NEEDS_COLD_UTILITY, "Specify a colder utility and check both terminal approaches",
-      ProcessValidator.COOLER_CRITICAL_REGION,
-      "Check the phase envelope and consider a cascade or another refrigerant");
+  static final Map<String, String> DUTY_REMEDIATION = dutyRemediation();
 
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
@@ -102,6 +91,34 @@ public class Validator {
    * Private constructor — all methods are static.
    */
   private Validator() {
+  }
+
+  /**
+   * Lists how to correct equipment that is used outside its duty.
+   *
+   * @return unmodifiable map from issue code to advice
+   */
+  private static Map<String, String> dutyRemediation() {
+    Map<String, String> advice = new HashMap<>();
+    advice.put(ProcessValidator.COMPRESSOR_LIQUID_INLET,
+        "Put a scrubber before the compressor and use its gas outlet, or set wetGas to true for a wet gas compressor");
+    advice.put(ProcessValidator.COMPRESSOR_PRESSURE_DROP, "Raise the outlet pressure, or use an Expander or a valve");
+    advice.put(ProcessValidator.EXPANDER_PRESSURE_RISE, "Lower the outlet pressure, or use a Compressor");
+    advice.put(ProcessValidator.COMPRESSOR_DISCHARGE_TEMPERATURE,
+        "Use more stages with cooling, or check the outlet pressure");
+    advice.put(ProcessValidator.COMPRESSOR_OUTSIDE_MAP,
+        "Change flow, recycle, pressure or the map. Head, efficiency and power are extended outside the data");
+    advice.put(ProcessValidator.COMPRESSOR_NEAR_SURGE,
+        "Check the surge control margin, and use recycle if it is needed");
+    advice.put(ProcessValidator.COOLER_HEATS, "Check the outlet temperature, or use a Heater");
+    advice.put(ProcessValidator.HEATER_COOLS, "Check the outlet temperature, or use a Cooler");
+    advice.put(ProcessValidator.PUMP_GAS_INLET,
+        "Use the liquid outlet of a separator, or cool the liquid before the pump");
+    advice.put(ProcessValidator.COOLER_NEEDS_COLD_UTILITY,
+        "Specify a colder utility and check both terminal approaches");
+    advice.put(ProcessValidator.COOLER_CRITICAL_REGION,
+        "Check the phase envelope and consider a cascade or another refrigerant");
+    return Collections.unmodifiableMap(advice);
   }
 
   /**

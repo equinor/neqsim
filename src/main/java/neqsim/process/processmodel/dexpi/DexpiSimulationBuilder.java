@@ -748,7 +748,7 @@ public class DexpiSimulationBuilder {
 
   /**
    * Restore only the explicitly dimensionless NeqSim extension. Validate before calling the compressor setter, which
-   * otherwise clamps invalid inputs and can hide an error such as a percentage in a fraction field.
+   * throws for a value such as a percentage, so the import continues with a diagnostic.
    *
    * @param compressor rebuilt compressor
    * @param id DEXPI equipment identifier
