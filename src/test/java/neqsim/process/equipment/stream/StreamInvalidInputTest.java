@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import neqsim.process.equipment.util.SetPoint;
 import neqsim.process.measurementdevice.InstrumentTagRole;
@@ -13,8 +14,7 @@ import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 
 /**
- * Checks that a stream refuses impossible rates and pressures, which gave normal looking results (NeqSim-Colab issue
- * 953).
+ * Checks that a stream refuses impossible rates, pressures and temperatures (NeqSim-Colab issue 953).
  *
  * @author Even Solbraa
  * @version 1.0
@@ -86,6 +86,25 @@ class StreamInvalidInputTest {
     assertEquals(20.0, stream.getPressure("bara"), 1.0e-12);
     stream.setPressure(-0.5, "barg");
     assertEquals(0.51325, stream.getPressure("bara"), 1.0e-9);
+  }
+
+  /**
+   * Invalid absolute temperatures are rejected before mutating the fluid, regardless of input units.
+   *
+   * @param temperature invalid temperature
+   * @param unit temperature unit
+   */
+  @ParameterizedTest
+  @CsvSource({"-5.0, K", "0.0, K", "-274.0, C", "-460.0, F", "-1.0, R", "NaN, K", "Infinity, K"})
+  void invalidTemperatureNamesTheStreamAndLeavesFluidUnchanged(double temperature, String unit) {
+    Stream stream = gas("cold feed");
+    IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+        () -> stream.setTemperature(temperature, unit));
+    assertTrue(error.getMessage().contains("'cold feed'"), error.getMessage());
+    assertTrue(error.getMessage().contains(temperature + " " + unit), error.getMessage());
+    assertEquals(298.15, stream.getTemperature("K"), 1.0e-12);
+    stream.setTemperature(-5.0, "C");
+    assertEquals(268.15, stream.getTemperature("K"), 1.0e-12);
   }
 
   /** A linked flow can go below zero while a recycle converges. The target is then closed and the run goes on. */

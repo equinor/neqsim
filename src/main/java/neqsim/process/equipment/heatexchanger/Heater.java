@@ -34,6 +34,7 @@ import neqsim.process.util.report.ReportConfig.DetailLevel;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
+import neqsim.util.unit.PressureUnit;
 
 /**
  * Heater class.
@@ -324,14 +325,17 @@ public class Heater extends TwoPortEquipment
    */
   @Override
   public void setOutletPressure(double pressure) {
-    setOutPressure = true;
-    this.pressureUnit = "bara";
-    this.pressureOut = pressure;
+    setOutletPressure(pressure, "bara");
   }
 
   /** {@inheritDoc} */
   @Override
   public void setOutletPressure(double pressure, String unit) {
+    double pressureBara = new PressureUnit(pressure, unit).getValue("bara");
+    if (!Double.isFinite(pressureBara) || pressureBara < 0.0) {
+      throw new IllegalArgumentException("Expected a finite nonnegative absolute outlet pressure for '" + getName()
+          + "', but got " + pressure + " " + unit + " (" + pressureBara + " bara)");
+    }
     setOutPressure = true;
     this.pressureOut = pressure;
     this.pressureUnit = unit;
