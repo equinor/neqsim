@@ -109,7 +109,7 @@ Reference-quality correlation for **pure carbon dioxide** based on Laesecke et a
 *   **Limitations**: Only valid for pure CO2 - throws error for mixtures.
 *   **Features**:
     *   Dilute-gas and residual contributions from JPCRD 2017.
-    *   Uses Span-Wagner EOS for density when needed.
+    *   Uses the density of a Span-Wagner, GERG or EOS-CG phase, and solves the Span-Wagner density for all other equations of state.
 
 ### 11. KTA Helium Viscosity
 Simple power-law correlation for **pure helium** viscosity.
@@ -457,7 +457,9 @@ System.out.println("Brine Viscosity: " + brine.getPhase("aqueous").getViscosity(
 
 3. **Phase selection**: Use `getPhase("oil")`, `getPhase("gas")`, or `getPhase("aqueous")` to select the correct phase, or use phase index (0, 1, 2).
 
-4. **Heavy oil predictions too low**: Try `"PFCT-Heavy-Oil"` or tune LBC parameters using `setLbcParameters()`.
+4. **Nothing changes after `setViscosityModel`**: An unknown name keeps the current model. Read `getPhysicalProperties().getViscosityModelWarning()`, which also reports `"friction theory"` with GERG and other multiparameter equations of state.
+
+5. **Heavy oil predictions too low**: Try `"PFCT-Heavy-Oil"` or tune LBC parameters using `setLbcParameters()`.
 
 ---
 
