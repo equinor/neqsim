@@ -440,6 +440,34 @@ class SolvedProcessChecksTest {
     }
   }
 
+  /** With a map and a fixed speed, an outlet pressure that is not delivered must not pass (issue 958). */
+  @Test
+  void ignoredOutletPressureDoesNotPass() {
+    String solved = mapped(85000);
+    String fixed = solved.replace("\"solveSpeed\":true", "\"speed\":9000");
+    for (String requested : new String[] {"65.0", "110.0"}) {
+      JsonObject missed = parse(ProcessRunner.run(fixed.replace("65.0", requested)));
+      assertEquals("warning", verdict(missed));
+      assertTrue(missed.getAsJsonObject("qualityGate").get("summary").getAsString()
+          .contains("not the requested " + requested + "00 bara"), missed.getAsJsonObject("qualityGate")::toString);
+      String issues = missed.getAsJsonObject("validation").toString();
+      assertTrue(issues.contains("COMPRESSOR_PRESSURE_NOT_MET") && issues.contains("solveSpeed"), issues);
+      assertTrue(missed.toString().contains("requestedDischargePressure"));
+    }
+
+    JsonObject speedOnly = parse(ProcessRunner.run(fixed.replace("\"outletPressure\":[65.0,\"bara\"],", "")));
+    assertEquals("passed", verdict(speedOnly), speedOnly.getAsJsonObject("qualityGate")::toString);
+    assertFalse(parse(ProcessRunner.run(solved)).toString().contains("COMPRESSOR_PRESSURE_NOT_MET"));
+  }
+
+  @Test
+  void processSchemaExplainsPressureAndSpeedOfAMappedCompressor() {
+    JsonObject mappedCompressor = parse(neqsim.mcp.catalog.SchemaCatalog.processInputSchema())
+        .getAsJsonObject("x-mappedCompressor");
+    assertTrue(mappedCompressor.get("solveSpeed").getAsString().contains("COMPRESSOR_PRESSURE_NOT_MET"));
+    assertTrue(mappedCompressor.has("speed") && mappedCompressor.has("compressorChart"));
+  }
+
   /** A sweep must not choose a point in surge, and a refused trial must not change the next one (issue 715). */
   @Test
   void loopRejectsSurgeAndRecoversFromARefusedTrial() {
