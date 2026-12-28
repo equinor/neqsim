@@ -309,6 +309,11 @@ saturation. These diagnostics expose the existing calculation's work without add
 changing its `1e-6` saturation-ratio tolerance. They do not create a solid phase, describe
 precipitated mass, or qualify the COMPSALT, Ksp, reaction-volume, or activity-model parameters.
 
+For electrolyte CPA (`SystemElectrolyteCPAstatoil` and `SystemElectrolyteCPAMM`) the ion coefficients are converted
+from mole fractions to molalities before the comparison. See
+[salt solubility with CPA-MM](../thermo/electrolyte_cpa_mm.md#salt-solubility) for a comparison with measurements.
+The calculation throws `IllegalStateException` when the electrolyte CPA flash leaves no liquid brine.
+
 ### Activity-consistent pure-mineral precipitation
 
 `ThermodynamicOperations.precipitateScale(String)` removes one named COMPSALT mineral

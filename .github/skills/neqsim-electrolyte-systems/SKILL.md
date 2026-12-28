@@ -59,6 +59,8 @@ components, `setMixingRule(10)`, `setMultiPhaseCheck(true)`; `setHydrateCheck(tr
   within 1 K to about 20 wt% salt and 2-3 K low at 27 wt%.
 - NaCl activity and osmotic coefficients to 3 mol/kg: 2-5 % and 1-3 % at 273-423 K. Brine density: 0.1-0.4 %.
 - 10 wt% NaCl lowers methane solubility by 43-52 % (e-CPA: 19 %).
+- `calcSaltSaturation` gives NaCl solubility within 3 % at 25-60 °C and KCl within 5 % at 20-40 °C. Above about 50 °C
+  KCl is too high (12 % at 60 °C). Up to 4.0.0-alpha.2 NaCl was 9-12 % too low.
 
 Choose CPA-MM options by property before the flash. The 26 Dec 2026 comparison in
 `docs/thermo/electrolyte_cpa_mm.md` used the original screening unless stated otherwise.

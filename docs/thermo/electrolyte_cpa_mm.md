@@ -529,6 +529,29 @@ Before 2026-11-29 the hydrate temperature from CPA-MM was 11 K low for every flu
 included (10.0 °C instead of 21.3 °C at 100 bara for the gas above), because of the water
 vapour pressure error.
 
+## Salt solubility
+
+`calcSaltSaturation("NaCl")` and `calcSaltSaturationWithDiagnostics("NaCl")` add salt until the ion activity
+product equals the solubility product in `COMPSALT`. The solubility products are for molalities, while the model gives
+ion coefficients for mole fractions, so each coefficient is multiplied by the mole fraction of water. Versions up to
+4.0.0-alpha.2 left this out for CPA-MM. Values in mol/kg water at 1.01325 bara:
+
+| Salt | Temperature [°C] | Before | Now | Measured |
+|------|------------------|--------|-----|----------|
+| NaCl | 25 | 5.60 | 6.31 | 6.15 |
+| NaCl | 60 | 5.56 | 6.23 | 6.34 |
+| KCl | 20 | 3.87 | 4.40 | 4.59 |
+| KCl | 40 | 4.87 | 5.63 | 5.41 |
+
+The measured values are from [a study of NaCl solubility](https://pmc.ncbi.nlm.nih.gov/articles/PMC11079913/) and the
+Sigma-Aldrich solubility table for KCl. No parameter was fitted to them.
+
+The calculated KCl solubility is too high above about 50 °C: 6.85 mol/kg at 60 °C, 12 % above measurements, and the
+difference grows with temperature. The conversion matters in concentrated brines. In pure water the solubility of calcium,
+strontium and barium sulfate changes by about 0.1 % or less, but in 1 mol/kg NaCl the barite saturation ratio is 7 % lower.
+
+The calculation needs liquid water. It stops with an error if the flash gives only gas.
+
 ## Limits
 
 - Huron-Vidal parameters exist for Na+, K+, Ca2+, Mg2+ and Cl- only. Any other ion switches an
@@ -538,7 +561,8 @@ vapour pressure error.
 - MEG, methanol and dissolved gases have no fitted interaction with the ions. The MEG results
   above are predictions, checked against other models only. With 40 wt% MEG and 5 wt% NaCl the
   three models span 2 K. Salt solubility in MEG-water is not modelled.
-- Salt precipitation and ion pairing are not modelled.
+- The flash does not form solid salt, and ion pairing is not modelled. See [salt solubility](#salt-solubility)
+  for the separate saturation calculation.
 - Reactive CO2 and H2S speciation remains experimentally unqualified. Use
   `getReactiveEquilibriumQualification()` to retain the model-selection and species diagnostic.
   Solid and scale equilibria and brine transport properties are unqualified. The caloric
