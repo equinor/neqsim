@@ -150,6 +150,7 @@ final class ProductSpecifications {
     }
     JsonArray table = new JsonArray();
     JsonArray notCalculated = new JsonArray();
+    JsonArray basisWarnings = new JsonArray();
     boolean broken = false;
     boolean unknown = false;
     for (JsonElement element : point.getAsJsonArray("readings")) {
@@ -157,6 +158,11 @@ final class ProductSpecifications {
       JsonObject row = tableRow(reading);
       table.add(row);
       broken = broken || "fail".equals(row.get("result").getAsString());
+      if (reading.has("sampleBasisWarning")) {
+        basisWarnings.add(reading.get("sampleBasisWarning"));
+        unknown = unknown
+            || "screening only".equals(row.get("result").getAsString()) && (reading.has("min") || reading.has("max"));
+      }
       if (reading.has("notCalculated")) {
         notCalculated.add(reading.get("notCalculated"));
         unknown = unknown || reading.has("min") || reading.has("max");
@@ -166,6 +172,10 @@ final class ProductSpecifications {
       result.addProperty("error", "The product could not be checked");
       result.add("reason", notCalculated.get(0));
       result.remove("constraintSummary");
+      if (basisWarnings.size() > 0) {
+        result.add("specificationTable", table);
+        result.add("warnings", basisWarnings);
+      }
       return;
     }
     result.addProperty("status", "success");
@@ -175,8 +185,14 @@ final class ProductSpecifications {
     if (FlowsheetStudyRequest.hasLimit(study)) {
       addConclusion(result, broken, unknown);
     }
+    if (basisWarnings.size() > 0) {
+      notCalculated.addAll(basisWarnings);
+    }
     if (notCalculated.size() > 0) {
       result.add("warnings", notCalculated);
+    }
+    if (basisWarnings.size() > 0 && !broken && !unknown) {
+      result.add("qualityGate", ApiEnvelope.qualityGate("warning", "Confirm vapour pressure sample basis", true));
     }
     result.add("specificationTable", table);
     if (study.has("specification")
@@ -196,14 +212,16 @@ final class ProductSpecifications {
     JsonObject row = new JsonObject();
     row.add("name", reading.has("name") ? reading.get("name") : reading.get("method"));
     for (String field : new String[] {"path", "outletIndex", "method", "pressureBara", "value", "lowestPossibleValue",
-        "lowestPossibleValueBasis", "unit", "min", "max"}) {
+        "lowestPossibleValueBasis", "unit", "min", "max", "sourcePhaseCount", "sourceHasGas", "sampleBasis",
+        "sampleBasisWarning"}) {
       if (reading.has(field)) {
         row.add(field, reading.get(field));
       }
     }
     double margin = FlowsheetStudy.smallestSlack(reading);
     if (Double.isInfinite(margin)) {
-      row.addProperty("result", reading.has("notCalculated") ? "not calculated" : "read only");
+      row.addProperty("result", reading.has("notCalculated") ? "not calculated"
+          : reading.has("sourceHasGas") && reading.get("sourceHasGas").getAsBoolean() ? "screening only" : "read only");
     } else {
       row.addProperty("margin", margin);
       row.addProperty("result", margin < 0.0 ? "fail" : "pass");

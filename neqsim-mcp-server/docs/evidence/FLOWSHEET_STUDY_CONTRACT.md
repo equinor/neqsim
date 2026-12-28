@@ -17,6 +17,14 @@ engineering-handover model.
 | Shared execution | Rejects non-grid algorithms, missing models, duplicate or invalid variable paths, missing objectives or product checks, invalid utilities, and grids above 256 trials. Each accepted trial must build and complete through the canonical process builder, report no simulation errors or warnings, be solved and complete, and pass the result checks of `runProcess`: no throttling valve that raises the pressure, no failed unit mass balance and no estimated column products. A rejected trial has `feasible: false` with the message in `error`, and is counted in `invalidTrialCount`. |
 | MCP boundary | Uses normal tool-access enforcement, JSON argument guardrails, standard response envelopes, validation evidence, and packaged STDIO transport. |
 
+For `checkProductSpecs`, `TVP37_8Bara` and `VPCR4_37_8Bara` read the whole source
+stream composition (not automatically a separated liquid sample). Each reading records
+the source phase count, gas presence and sample basis. With source gas, the finite value
+is retained as **screening only**; a requested liquid-product limit is not fully checked
+and cannot make the product on specification. Other independent limits still evaluate.
+A multiphase liquid without gas carries a sample-basis warning. VPCR4 is not the
+ASTM D6377 correlation; use the intended liquid-sample method and water basis.
+
 The synthetic fixture is a methane/CO2 feed and compressor. Product screening
 checks a CO2 constraint with no manipulated variable. Optimization samples two
 compressor outlet pressures with a shaft-power objective and selects the lower

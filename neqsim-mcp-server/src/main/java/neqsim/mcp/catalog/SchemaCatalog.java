@@ -1186,14 +1186,14 @@ public final class SchemaCatalog {
             Arrays.asList("hydrateRiskMap", "hydrateDose", "waxAppearance", "asphalteneStability", "CO2Corrosion",
                 "scalePrediction", "erosion", "shutInRestart", "pipelineCooldown", "emulsionViscosity",
                 "demulsifierDoseOptimization", "waterPhaseBoundaries")));
-    properties.put("inhibitor",
-        stringProp("hydrateDose only. For hydrateRiskMap include inhibitor moles in components."));
+    properties.put("inhibitor", stringProp(
+        "Required for hydrateDose: MEG, methanol or ethanol. Existing selected inhibitor may be included in components. For hydrateRiskMap include inhibitor moles in components."));
     properties.put("profilePoints", typedArraySchema(
         "For hydrateRiskMap use a single pressure_bara and temperature_C pair or a nonempty profilePoints array, "
             + "never both. Each station requires exactly km, positive pressure_bara and temperature_C above -273.15. "
             + "Use finite numbers. Include inhibitors in components on a mole basis, not in analysisConfig. "
             + "The response includes the resolved model, mixing rule and feed mole fractions."));
-    properties.put("waterBasis", stringProp("hydrateDose requires freeWater"));
+    properties.put("waterBasis", stringProp("Required for hydrateDose: freeWater, with explicit water in components"));
     properties.put("shutIn_s", numberProp("Closed inlet duration in seconds for shutInRestart"));
     properties.put("restart_s", numberProp("Restart duration in seconds"));
     properties.put("wallThickness_m",
@@ -1207,9 +1207,11 @@ public final class SchemaCatalog {
     properties.put("wax_C", numberProp("Specified wax onset for the transient screening case"));
     properties.put("hydrate_C",
         numberProp("Optional constant hydrate threshold. Omit to evaluate wet feed at local pressure."));
-    properties.put("waterKgPerHour", numberProp("Feed water rate"));
-    properties.put("maxKgPerKgWater", numberProp("Upper pure inhibitor limit per kg water"));
-    properties.put("requiredMargin_C", numberProp("Operating temperature minus hydrate temperature"));
+    properties.put("waterKgPerHour", numberProp("Required for hydrateDose: positive total feed water rate in kg/h"));
+    properties.put("maxKgPerKgWater", numberProp(
+        "Required for hydrateDose: total pure inhibitor limit (initial plus added), greater than 0 and at most 2 kg/kg total feed water"));
+    properties.put("requiredMargin_C",
+        numberProp("Required for hydrateDose: nonnegative required temperature margin in C"));
     properties.put("waxBasis", stringProp("live or stockOil"));
     properties.put("waxModel", stringProp("Pedersen, Wilson, Won or Coutinho"));
     properties.put("waxCalibration", objectProp("Candidates and weighted WAT or DSC observations"));
@@ -1277,7 +1279,27 @@ public final class SchemaCatalog {
     ecpaAnalysis.put("if", ecpaCondition);
     ecpaAnalysis.put("then", Collections.singletonMap("properties",
         Collections.singletonMap("analysis", Collections.singletonMap("const", "hydrateRiskMap"))));
-    schema.put("allOf", Arrays.asList(boundaryAnalysis, ecpaAnalysis));
+    Map<String, Object> doseAnalysis = new LinkedHashMap<String, Object>();
+    doseAnalysis.put("if", Collections.singletonMap("properties",
+        Collections.singletonMap("analysis", Collections.singletonMap("const", "hydrateDose"))));
+    Map<String, Object> doseRequirements = new LinkedHashMap<String, Object>();
+    doseRequirements.put("required", Arrays.asList("inhibitor", "waterBasis", "pressure_bara", "temperature_C",
+        "requiredMargin_C", "waterKgPerHour", "maxKgPerKgWater"));
+    Map<String, Object> doseFields = new LinkedHashMap<String, Object>();
+    doseFields.put("inhibitor", Collections.singletonMap("enum", Arrays.asList("MEG", "methanol", "ethanol")));
+    doseFields.put("waterBasis", Collections.singletonMap("const", "freeWater"));
+    doseFields.put("model", Collections.singletonMap("const", "CPA"));
+    doseFields.put("pressure_bara", Collections.singletonMap("exclusiveMinimum", 0));
+    doseFields.put("temperature_C", Collections.singletonMap("exclusiveMinimum", -273.15));
+    doseFields.put("requiredMargin_C", Collections.singletonMap("minimum", 0));
+    doseFields.put("waterKgPerHour", Collections.singletonMap("exclusiveMinimum", 0));
+    Map<String, Object> totalCap = new LinkedHashMap<String, Object>();
+    totalCap.put("exclusiveMinimum", 0);
+    totalCap.put("maximum", 2);
+    doseFields.put("maxKgPerKgWater", totalCap);
+    doseRequirements.put("properties", doseFields);
+    doseAnalysis.put("then", doseRequirements);
+    schema.put("allOf", Arrays.asList(boundaryAnalysis, ecpaAnalysis, doseAnalysis));
 
     return GSON.toJson(schema);
   }
@@ -3120,7 +3142,10 @@ public final class SchemaCatalog {
     Map<String, Object> sweep = new LinkedHashMap<String, Object>();
     sweep.put("type", "object");
     Map<String, Object> sweepProps = new LinkedHashMap<String, Object>();
-    sweepProps.put("address", stringProp("Automation address, e.g. 'Compressor.outletPressure'"));
+    sweepProps.put("address",
+        stringProp("Address of a settable variable: '<unit>.<property>', e.g. "
+            + "'Compressor.outletPressure', 'Compressor.isentropicEfficiency' or 'Feed.flowRate'. The name is "
+            + "outletPressure, not outPressure as in process JSON. listUnitVariables lists them"));
     sweepProps.put("values", numberArraySchema("Explicit values to sweep"));
     sweepProps.put("from", numberProp("Range start (with to and steps instead of values)"));
     sweepProps.put("to", numberProp("Range end"));
@@ -3138,7 +3163,10 @@ public final class SchemaCatalog {
     Map<String, Object> output = new LinkedHashMap<String, Object>();
     output.put("type", "object");
     Map<String, Object> outputProps = new LinkedHashMap<String, Object>();
-    outputProps.put("address", stringProp("Automation address to record, e.g. 'Compressor.power'"));
+    outputProps.put("address", stringProp("Address to record: '<unit>.<property>' or "
+        + "'<unit>.<stream port>.<property>', e.g. 'Compressor.power', 'Cooler.duty', 'Compressor.outletTemperature' "
+        + "or 'Separator.gasOutStream.flowRate'. An address that cannot be read gives a warning and is listed in "
+        + "unreadOutputs"));
     outputProps.put("unit", stringProp("Unit for the recorded value, e.g. kW"));
     output.put("properties", outputProps);
     output.put("required", Collections.singletonList("address"));

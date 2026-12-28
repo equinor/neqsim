@@ -52,7 +52,11 @@ relative humidity in their water-vapour-dependent approximation.
 Construct a pool-fire model with `PoolFireModel(poolDiameterM, burnRateKgPerM2PerS)`.
 The diameter is in m and the prescribed mass burning rate per unit area is in
 kg/(m²·s). Mudan's smoke-corrected surface emissive power depends on pool
-diameter. The deprecated five-argument constructor delegates to the two-input
+diameter. `viewFactorVertical(distanceM)` is the exact view factor from a vertical
+cylinder to a vertical target at the level of the flame base. Wind tilt, targets at
+other heights and the bright flames of LNG are not covered. NeqSim 3.32.0 and
+earlier used a wrong expression. For a 10 m pool it gave less than half of the correct
+factor at 7.5 m and eight times too much at 100 m. The deprecated five-argument constructor delegates to the two-input
 constructor for compatibility.
 
 The pool-fire and BLEVE `distanceToFlux` methods and the VCE

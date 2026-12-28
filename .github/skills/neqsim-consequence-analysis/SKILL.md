@@ -70,6 +70,10 @@ PoolFireModel pool = new PoolFireModel(8.0, 0.05);
 double flux = pool.incidentHeatFlux(25.0); // W/m² at 25 m
 ```
 
+Vertical target at the level of the flame base, no wind, smoky hydrocarbon flame. The view factor was wrong
+in NeqSim 3.32.0 and earlier, so recalculate older pool-fire distances. Do not use the built-in emissive power for
+LNG: measured values are 150 to 265 kW/m² for 20 to 35 m pools.
+
 ## Method 3 — Vapour Cloud Explosion (TNO Multi-Energy)
 
 ```java

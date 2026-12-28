@@ -153,6 +153,10 @@ public class PipelineRunner {
     }
 
     try {
+      String wrongInput = wrongPipeInput(input);
+      if (wrongInput != null) {
+        return errorJson("INPUT_ERROR", wrongInput, "Correct the value and run again");
+      }
       SystemInterface fluid = createFluidFromInput(input);
 
       // --- Create feed stream ---
@@ -160,10 +164,6 @@ public class PipelineRunner {
       if (input.has("flowRate")) {
         JsonObject fr = input.getAsJsonObject("flowRate");
         feed.setFlowRate(fr.get("value").getAsDouble(), fr.has("unit") ? fr.get("unit").getAsString() : "kg/hr");
-      }
-      String wrongInput = wrongPipeInput(input);
-      if (wrongInput != null) {
-        return errorJson("INPUT_ERROR", wrongInput, "Correct the value and run again");
       }
 
       if (isTwoFluidSolver(solver)) {

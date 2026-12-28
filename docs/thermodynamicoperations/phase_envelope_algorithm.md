@@ -249,7 +249,10 @@ steps cannot be accepted. Only converged states update the solution history. Cor
 jump more than three configured temperature or pressure steps from the previous
 accepted point. A pressure or point-limit exit reports the limit and the active
 continuation branch, throws and leaves extrema unavailable; the cutoff is not a
-computed cricondenbar.
+computed cricondenbar. The exception is a bubble line that rises towards low
+temperature after the critical point, with the pressure limit at least twice the
+highest dew point pressure. That line has no end, so the trace is returned with
+`isBubbleLineOpen()` true.
 
 After 15 failed backtrack attempts, an `IllegalStateException` signals failure to `PTPhaseEnvelopeMichelsen`, which then either terminates the current tracing pass or starts a second pass from the opposite end.
 

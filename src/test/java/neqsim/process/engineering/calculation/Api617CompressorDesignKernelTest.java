@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import neqsim.process.mechanicaldesign.compressor.CompressorCasingDesignCalculator;
+import neqsim.process.mechanicaldesign.compressor.CompressorMechanicalDesign;
 import neqsim.process.mechanicaldesign.designstandards.StandardApplicability;
 import neqsim.process.mechanicaldesign.designstandards.StandardEdition;
 import neqsim.process.mechanicaldesign.designstandards.StandardType;
@@ -53,6 +54,30 @@ class Api617CompressorDesignKernelTest {
     assertThrows(IllegalArgumentException.class,
         () -> new Api617CompressorDesignKernel.Input(StandardEdition.defaultEdition(StandardType.API_610), "Compressor",
             passingConfiguration()));
+  }
+
+  /** The typed input preserves the explicit bolt configuration even after the caller resets it. */
+  @Test
+  void preservesBarrelBoltBasisInKernelSnapshot() {
+    CompressorCasingDesignCalculator configuration = passingConfiguration();
+    configuration.setDesignPressureMPa(16.5);
+    configuration.setMaxOperatingPressureMPa(15.0);
+    configuration.setCasingType(CompressorMechanicalDesign.CasingType.BARREL);
+    configuration.setBarrelEndCoverBoltInput(new CompressorCasingDesignCalculator.BarrelEndCoverBoltInput(48.0, 20,
+        1200.0, 172.0, "Synthetic verification basis"));
+    Api617CompressorDesignKernel.Input input = new Api617CompressorDesignKernel.Input(
+        StandardEdition.of(StandardType.API_617, "8th Ed"), "Compressor", configuration);
+    configuration.setBarrelEndCoverBoltInput(null);
+    EngineeringCalculationResult<Api617CompressorAssessment> result = new Api617CompressorDesignKernel()
+        .calculate(input, EngineeringCalculationContext.builder().designCaseId("barrel-bolt-screen").build());
+    assertEquals(EngineeringCalculationResult.Status.CALCULATED_REVIEW_REQUIRED, result.getStatus());
+    assertEquals(20, result.getValue().getBarrelEndCoverBoltScreen().get("boltCount"));
+    assertEquals("Synthetic verification basis", result.getValue().getBarrelEndCoverBoltScreen().get("basisSource"));
+    assertEquals(true, result.getValue().getBarrelEndCoverBoltScreen().get("pressureOnlyPass"));
+    assertEquals(true, result.getValue().getBarrelEndCoverBoltScreen().get("engineeringApprovalRequired"));
+    assertThrows(UnsupportedOperationException.class, () -> result.getValue().getBarrelEndCoverBoltScreen().clear());
+    assertEquals(result.getValue().getBarrelEndCoverBoltScreen(),
+        result.getValue().toMap().get("barrelEndCoverBoltScreen"));
   }
 
   private static CompressorCasingDesignCalculator passingConfiguration() {

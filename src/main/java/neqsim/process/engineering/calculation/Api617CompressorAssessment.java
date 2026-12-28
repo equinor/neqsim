@@ -29,6 +29,7 @@ public final class Api617CompressorAssessment implements Serializable {
   private final double differentialExpansionMm;
   private final boolean thermalGrowthPasses;
   private final boolean splitLineBoltsPass;
+  private final Map<String, Object> barrelEndCoverBoltScreen;
   private final String naceStatus;
   private final List<String> appliedStandards;
   private final List<String> designIssues;
@@ -51,6 +52,8 @@ public final class Api617CompressorAssessment implements Serializable {
     differentialExpansionMm = calculator.getDifferentialExpansionMm();
     thermalGrowthPasses = calculator.isThermalGrowthAcceptable();
     splitLineBoltsPass = calculator.isSplitLineBoltsAdequate();
+    barrelEndCoverBoltScreen = Collections
+        .unmodifiableMap(new LinkedHashMap<>(calculator.getBarrelEndCoverBoltScreen()));
     naceStatus = calculator.getNaceComplianceStatus();
     appliedStandards = Collections.unmodifiableList(new ArrayList<String>(calculator.getAppliedStandards()));
     designIssues = Collections.unmodifiableList(new ArrayList<String>(calculator.getDesignIssues()));
@@ -145,6 +148,11 @@ public final class Api617CompressorAssessment implements Serializable {
     return splitLineBoltsPass;
   }
 
+  /** @return immutable pressure-only barrel end-cover bolt evidence, empty when not applicable */
+  public Map<String, Object> getBarrelEndCoverBoltScreen() {
+    return barrelEndCoverBoltScreen == null ? Collections.emptyMap() : barrelEndCoverBoltScreen;
+  }
+
   /** @return NACE material-screen status */
   public String getNaceStatus() {
     return naceStatus;
@@ -185,6 +193,7 @@ public final class Api617CompressorAssessment implements Serializable {
     result.put("differentialExpansionMm", Double.valueOf(differentialExpansionMm));
     result.put("thermalGrowthPasses", Boolean.valueOf(thermalGrowthPasses));
     result.put("splitLineBoltsPass", Boolean.valueOf(splitLineBoltsPass));
+    result.put("barrelEndCoverBoltScreen", getBarrelEndCoverBoltScreen());
     result.put("naceStatus", naceStatus);
     result.put("appliedStandards", new ArrayList<String>(appliedStandards));
     result.put("designIssues", new ArrayList<String>(designIssues));

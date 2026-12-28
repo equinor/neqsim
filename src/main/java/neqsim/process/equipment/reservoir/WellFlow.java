@@ -841,7 +841,7 @@ public class WellFlow extends TwoPortEquipment {
         double x = (-b + Math.sqrt(disc)) / (2.0 * a);
         outStream.setPressure(presRes * x, "bara");
       } else {
-        outStream.setFlowRate(calculateStreamInflow(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
+        outStream.setFlowRate(calculateProducedRate(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
       }
       break;
     case FETKOVICH:
@@ -855,7 +855,7 @@ public class WellFlow extends TwoPortEquipment {
         }
         outStream.setPressure(Math.sqrt(Math.pow(presRes, 2.0) - delta), "bara");
       } else {
-        outStream.setFlowRate(calculateStreamInflow(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
+        outStream.setFlowRate(calculateProducedRate(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
       }
       break;
     case BACKPRESSURE:
@@ -869,7 +869,7 @@ public class WellFlow extends TwoPortEquipment {
         }
         outStream.setPressure(Math.sqrt(Math.pow(presRes, 2.0) - delta), "bara");
       } else {
-        outStream.setFlowRate(calculateStreamInflow(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
+        outStream.setFlowRate(calculateProducedRate(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
       }
       break;
     case TABLE:
@@ -881,7 +881,7 @@ public class WellFlow extends TwoPortEquipment {
         double q = getInletStream().getFlowRate("MSm3/day");
         outStream.setPressure(interpolatePressureForFlow(q), "bara");
       } else {
-        outStream.setFlowRate(calculateStreamInflow(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
+        outStream.setFlowRate(calculateProducedRate(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
       }
       break;
     case LIQUID_INFLOW:
@@ -895,7 +895,8 @@ public class WellFlow extends TwoPortEquipment {
       } else {
         liquidRateSm3PerDay = inflowPerformance.rate(thermoSystem.getPressure("bara"));
         if (hasProducedMassPerStockTankVolume()) {
-          outStream.setFlowRate(liquidRateSm3PerDay * producedMassPerStockTankVolumeKgPerSm3 / 86400.0, "kg/sec");
+          outStream.setFlowRate(Math.max(0.0, liquidRateSm3PerDay) * producedMassPerStockTankVolumeKgPerSm3 / 86400.0,
+              "kg/sec");
         }
       }
       break;
@@ -914,7 +915,7 @@ public class WellFlow extends TwoPortEquipment {
           }
           outStream.setPressure(presout, "bara");
         } else {
-          outStream.setFlowRate(calculateStreamInflow(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
+          outStream.setFlowRate(calculateProducedRate(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
         }
       } else {
         wellProductionIndex = getInletStream().getFlowRate("MSm3/day")
@@ -923,6 +924,22 @@ public class WellFlow extends TwoPortEquipment {
       break;
     }
     outStream.run();
+  }
+
+  /**
+   * Calculate the rate that the outlet stream gets. A well with a bottom-hole pressure at or above the reservoir
+   * pressure does not flow. The inflow models are negative there, or not a number for Fetkovich, because crossflow into
+   * the reservoir is not modelled.
+   *
+   * @param pwf flowing bottom-hole pressure in bara
+   * @param presRes reservoir pressure in bara
+   * @return rate in MSm3/day, zero when the reservoir can not deliver
+   */
+  private double calculateProducedRate(double pwf, double presRes) {
+    if (inflowModel == InflowPerformanceModel.FETKOVICH && pwf >= presRes) {
+      return 0.0;
+    }
+    return Math.max(0.0, calculateStreamInflow(pwf, presRes));
   }
 
   /**
@@ -1176,7 +1193,7 @@ public class WellFlow extends TwoPortEquipment {
       // Preserve the calibrated PI boundary: downstream equipment may supply the flowing pressure.
       double flow = wellProductionIndex
           * (Math.pow(getInletStream().getPressure("bara"), 2.0) - Math.pow(thermoSystem.getPressure("bara"), 2.0));
-      outStream.setFlowRate(flow, "MSm3/day");
+      outStream.setFlowRate(Math.max(0.0, flow), "MSm3/day");
       outStream.run(id);
     }
     if (dt > 0.0 && (id == null || !id.equals(lastTransientInterval))) {
