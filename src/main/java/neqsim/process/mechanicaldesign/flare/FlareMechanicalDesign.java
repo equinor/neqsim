@@ -1,5 +1,6 @@
 package neqsim.process.mechanicaldesign.flare;
 
+import neqsim.physicalproperties.PhysicalPropertyType;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.flare.Flare;
 import neqsim.process.equipment.flare.FlareStack;
@@ -122,6 +123,8 @@ public class FlareMechanicalDesign extends MechanicalDesign {
       throw new IllegalStateException("Run the flare with a combustible relief stream before sizing");
     }
     double massFlowKgS = inlet.getFlowRate("kg/sec");
+    // Upstream units may leave the density uncalculated.
+    inlet.getThermoSystem().initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
     double headerDensity = inlet.getThermoSystem().getDensity("kg/m3");
     // Isothermal discharge screen. Evaluate tip velocity at tip, not relief-header pressure.
     SystemInterface tipGas = inlet.getThermoSystem().clone();
