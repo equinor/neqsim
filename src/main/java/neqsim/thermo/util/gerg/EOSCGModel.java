@@ -32,6 +32,159 @@ public class EOSCGModel extends GERG2008 {
   /** EOS-CG-2021 molar gas constant in J/(mol K). */
   private static final double EOSCG_GAS_CONSTANT = 8.314462618;
 
+  /**
+   * Critical properties for added EOS-CG pure-fluid slots 22–28.
+   *
+   * <p>
+   * Row order matches slots 22–28 (SO2, NH3, Cl2, HCl, MEA, DEA, MDEA). Columns: {@code {MM [g/mol], Dc [mol/L], Tc
+   * [K]}}.
+   * </p>
+   */
+  private static final double[][] ADDED_FLUID_CRITICAL = {
+      // MM [g/mol], Dc [mol/L], Tc [K]
+      {64.0638, 8.195, 430.64}, // 22: SO2
+      {17.03052, 13.696, 405.56}, // 23: NH3
+      {70.906, 8.060, 416.8654}, // 24: Cl2
+      {36.4609, 11.870, 324.68}, // 25: HCl
+      {61.0831, 5.390, 671.4}, // 26: MEA
+      {105.1356, 3.300, 736.5}, // 27: DEA
+      {119.1622, 2.720, 741.0}, // 28: MDEA (Neumann et al. 2022)
+  };
+
+  /**
+   * Scalar ideal-gas reference parameters for added EOS-CG pure-fluid slots 22–28.
+   *
+   * <p>
+   * Row order matches {@code ADDED_FLUID_CRITICAL}. Columns: {@code {a0_1, a0_2, c0, n0_7, th0_7}}, where {@code c0} is
+   * {@code n0i[slot][3]} and {@code (n0_7, th0_7)} stores the optional slot-7 ideal-gas term (used by SO2 for its
+   * {@code n * tau^-1} contribution).
+   * </p>
+   */
+  private static final double[][] ADDED_FLUID_IDEAL_SCALARS = {
+      // a0_1, a0_2, c0, n0_7, th0_7
+      {-4.5414235721, 4.4732289572, 3.0, -0.0159272204, -1.0}, // 22: SO2
+      {0.0, 0.0, 3.0, 0.0, 0.0}, // 23: NH3
+      {0.0, 0.0, 2.5, 0.0, 0.0}, // 24: Cl2
+      {-4.069044527, 4.0257768311, 2.5, 0.0, 0.0}, // 25: HCl
+      {0.0, 0.0, 3.0, 0.0, 0.0}, // 26: MEA
+      {0.0, 0.0, 3.0, 0.0, 0.0}, // 27: DEA
+      {0.0, 0.0, 3.0, 0.0, 0.0}, // 28: MDEA
+  };
+
+  /**
+   * Ideal-gas Planck-Einstein vibrational modes for added EOS-CG pure-fluid slots 22–28.
+   *
+   * <p>
+   * Outer index matches {@code ADDED_FLUID_CRITICAL}. Each mode row has columns {@code {v_k, theta_k [K]}}; the loader
+   * converts them to GERG-2008 {@code sinh(theta_k / (2 T))} form.
+   * </p>
+   */
+  private static final double[][][] ADDED_FLUID_IDEAL_MODES = {
+      // {v_k, theta_k [K]}
+      {{1.0875, 783.0}, {1.916, 1864.0}}, // 22: SO2
+      {{2.224, 1646.0}, {3.148, 3965.0}, {0.9579, 7231.0}}, // 23: NH3
+      {{1.0256, 800.0}, {0.067756, 3000.0}, {0.14068, 8200.0}}, // 24: Cl2
+      {{0.0033327, 0.924 * 324.68}, {0.935243, 12.32 * 324.68}, {0.209996, 19.41 * 324.68}}, // 25: HCl
+      {{13.7, 970.0}, {11.1, 3380.0}}, // 26: MEA
+      {{4.25, 96.0}, {37.7, 1165.0}}, // 27: DEA
+      {{31.94, 800.0}, {29.98, 2382.0}}, // 28: MDEA
+  };
+
+  // Residual Helmholtz terms for slots 22–28 in normalized column order:
+  // - Power terms (3 cols): {n, d, t}
+  // - Exponential terms (4 cols): {n, d, t, c}
+  // - Gaussian terms (7 cols): {n, d, t, eta, beta, gamma, epsilon}
+
+  /** Residual terms for SO2 (slot 22): 5 power, 5 exponential, 6 Gaussian. */
+  private static final double[][] SO2_RESIDUAL_TERMS = {
+      // Power: {n, d, t}
+      {0.01744413, 4, 1.0}, {1.814878, 1, 0.45}, {-2.246338, 1, 0.9994}, {-0.4602906, 2, 1.0}, {0.1097049, 3, 0.45},
+      // Exponential: {n, d, t, c}
+      {-0.9485769, 1, 2.907, 2}, {-0.8751541, 3, 2.992, 2}, {0.4228777, 2, 0.87, 1}, {-0.4174962, 2, 3.302, 2},
+      {-0.002903451, 7, 1.002, 1},
+      // Gaussian: {n, d, t, eta, beta, gamma, epsilon}
+      {1.64041, 1, 1.15, 1.061, 0.967, 1.276, 0.832}, {-0.4103535, 1, 0.997, 0.945, 2.538, 0.738, 0.69},
+      {-0.08316597, 3, 1.36, 1.741, 2.758, 0.71, 0.35}, {-0.2728126, 2, 2.086, 1.139, 1.062, 0.997, 0.961},
+      {-0.1075782, 2, 0.855, 1.644, 1.039, 1.35, 0.981}, {-0.4348434, 1, 0.785, 0.647, 0.41, 0.919, 0.333}};
+
+  /** Residual terms for NH3 (slot 23): 5 power, 3 exponential, 10 Gaussian. */
+  private static final double[][] NH3_RESIDUAL_TERMS = {
+      // Power: {n, d, t}
+      {0.006132232, 4, 1.0}, {1.7395866, 1, 0.382}, {-2.2261792, 1, 1.0}, {-0.30127553, 2, 1.0}, {0.08967023, 3, 0.677},
+      // Exponential: {n, d, t, c}
+      {-0.076387037, 3, 2.915, 2}, {-0.84063963, 2, 3.51, 2}, {-0.27026327, 3, 1.063, 1},
+      // Gaussian: {n, d, t, eta, beta, gamma, epsilon}
+      {6.212578, 1, 0.655, 0.42776, 1.708, 1.036, -0.0726}, {-5.7844357, 1, 1.3, 0.6424, 1.4865, 1.2777, -0.1274},
+      {2.4817542, 1, 3.1, 0.8175, 2.0915, 1.083, 0.7527}, {-2.3739168, 2, 1.4395, 0.7995, 2.43, 1.2906, 0.57},
+      {0.01493697, 2, 1.623, 0.91, 0.488, 0.928, 2.2}, {-3.7749264, 1, 0.643, 0.3574, 1.1, 0.934, -0.243},
+      {0.0006254348, 3, 1.13, 1.21, 0.85, 0.919, 2.96}, {-1.7359e-05, 3, 4.5, 4.14, 1.14, 1.852, 3.02},
+      {-0.13462033, 1, 1.0, 22.56, 945.64, 1.05897, 0.9574}, {0.07749072839, 1, 4.0, 22.68, 993.85, 1.05277, 0.9576}};
+
+  /** Residual terms for Cl2 (slot 24): 5 power, 5 exponential, 5 Gaussian. */
+  private static final double[][] CL2_RESIDUAL_TERMS = {
+      // Power: {n, d, t}
+      {0.0245017, 4, 1.0}, {0.9132904, 1, 0.196}, {-1.72309, 1, 1.0}, {-0.3359344, 2, 1.08}, {0.1200495, 3, 0.39},
+      // Exponential: {n, d, t, c}
+      {-1.214889, 1, 1.64, 2}, {-0.10167, 3, 3.2, 2}, {0.6196819, 2, 1.32, 1}, {-0.6578512, 2, 2.163, 2},
+      {-0.009159452, 7, 0.93, 1},
+      // Gaussian: {n, d, t, eta, beta, gamma, epsilon}
+      {1.909418, 1, 0.872, 0.969, 1.22, 1.142, 0.88}, {-0.07163412, 1, 2.08, 1.89, 6.8, 1.22, 0.73},
+      {-0.1893345, 3, 1.6, 1.32, 3.5, 1.552, 0.28}, {-0.5698469, 2, 1.37, 1.012, 1.276, 1.135, 0.863},
+      {-0.8964496, 2, 1.05, 0.98, 1.6, 0.754, 0.554}};
+
+  /** Residual terms for HCl (slot 25): 5 power, 5 exponential, 5 Gaussian. */
+  private static final double[][] HCL_RESIDUAL_TERMS = {
+      // Power: {n, d, t}
+      {0.01952802, 4, 1.0}, {1.926809, 1, 0.553}, {-2.835744, 1, 1.037}, {-0.2276121, 2, 0.817}, {0.08843713, 3, 0.378},
+      // Exponential: {n, d, t, c}
+      {-2.433471, 1, 1.523, 2}, {-0.2636625, 3, 2.656, 2}, {0.6307008, 2, 1.338, 1}, {-0.6382638, 2, 2.828, 2},
+      {-0.006851438, 7, 0.75, 1},
+      // Gaussian: {n, d, t, eta, beta, gamma, epsilon}
+      {7.363661, 1, 0.644, 1.141, 0.95, 1.56, 0.855}, {-1.262993, 1, 2.892, 1.162, 0.92, 1.14, 0.91},
+      {-0.006539739, 3, 0.76, 34.6, 1550, 1.06, 0.942}, {-0.8752692, 2, 1.323, 1.175, 1.2, 0.94, 0.702},
+      {-3.224835, 2, 0.693, 0.99, 0.89, 1.25, 0.487}};
+
+  /** Residual terms for MEA (slot 26): 5 power, 5 exponential, 4 Gaussian. */
+  private static final double[][] MEA_RESIDUAL_TERMS = {
+      // Power: {n, d, t}
+      {0.034371657, 4, 1.0}, {2.804815, 1, 0.53}, {-3.5328022, 1, 1.146}, {-0.26052106, 2, 0.95},
+      {0.073728099, 3, 0.35},
+      // Exponential: {n, d, t, c}
+      {-0.9232864, 1, 1.47, 2}, {-0.15243636, 3, 2.8, 2}, {0.44837938, 2, 0.9, 1}, {-0.17517565, 2, 3.0, 2},
+      {-0.012936362, 7, 0.83, 1},
+      // Gaussian: {n, d, t, eta, beta, gamma, epsilon}
+      {1.0823719, 1, 1.03, 0.71, 1.82, 1.04, 0.84}, {-0.56755523, 1, 0.76, 1.16, 1.5, 1.04, 0.77},
+      {-0.38808402, 3, 0.7, 0.733, 1.74, 1.04, 0.6}, {-6.7388446, 3, 1.04, 4.08, 57.0, 1.37, 0.59}};
+
+  /** Residual terms for DEA (slot 27): 5 power, 5 exponential, 5 Gaussian. */
+  private static final double[][] DEA_RESIDUAL_TERMS = {
+      // Power: {n, d, t}
+      {0.066088158, 4, 1.0}, {6.1059245, 1, 0.507}, {-7.0526968, 1, 0.907}, {-0.29739545, 2, 1.22},
+      {0.11592105, 3, 0.649},
+      // Exponential: {n, d, t, c}
+      {-1.8616953, 1, 2.14, 2}, {-0.97392153, 3, 2.89, 2}, {0.14690655, 2, 1.54, 1}, {-0.63284478, 2, 3.34, 2},
+      {-0.037820123, 7, 0.998, 1},
+      // Gaussian: {n, d, t, eta, beta, gamma, epsilon}
+      {2.774726, 1, 0.92, 0.8971, 0.9691, 1.216, 0.6694}, {-1.0230468, 1, 1.16, 1.499, 1.518, 0.6775, 0.6466},
+      {-0.19552536, 3, 1.43, 1.681, 1.328, 0.7815, 0.6669}, {-0.14997584, 2, 1.24, 1.661, 1.23, 0.8796, 1.189},
+      {-0.23421918, 2, 0.801, 1.245, 1.112, 1.357, 1.248}};
+
+  /** Residual terms for MDEA (slot 28, Neumann et al. 2022): 5 power, 5 exponential, 5 Gaussian. */
+  private static final double[][] MDEA_RESIDUAL_TERMS = {
+      // Power: {n, d, t}
+      {0.05001068, 4, 1.0}, {1.629696, 1, 0.24}, {-2.307822, 1, 0.98}, {-0.6606441, 2, 1.18}, {0.2677026, 3, 0.38},
+      // Exponential: {n, d, t, c}
+      {-1.858733, 1, 2.9, 2}, {-1.686275, 3, 3.03, 2}, {0.3534702, 2, 0.67, 1}, {-2.007864, 2, 3.0, 2},
+      {-0.03826392, 7, 0.72, 1},
+      // Gaussian: {n, d, t, eta, beta, gamma, epsilon}
+      {4.058964, 1, 1.63, 1.22, 1.02, 1.4, 0.846}, {-0.009984452, 1, 2.1, 19.6, 1000.0, 1.08, 0.93},
+      {-0.2906544, 3, 1.91, 1.5, 1.3, 1.38, 0.98}, {-0.6089361, 2, 1.92, 1.36, 1.3, 1.19, 0.699},
+      {-0.6822699, 2, 2.0, 1.6, 1.19, 1.02, 0.698}};
+
+  /** Residual term tables indexed in {@code ADDED_FLUID_CRITICAL} order (slots 22–28). */
+  private static final double[][][] ADDED_FLUID_RESIDUAL_TERMS = {SO2_RESIDUAL_TERMS, NH3_RESIDUAL_TERMS,
+      CL2_RESIDUAL_TERMS, HCL_RESIDUAL_TERMS, MEA_RESIDUAL_TERMS, DEA_RESIDUAL_TERMS, MDEA_RESIDUAL_TERMS};
+
   int[] kgauss = new int[EOSCG_FLUIDS + 1];
   double[][] eta_pure = new double[EOSCG_FLUIDS + 1][MaxTrmP + 1];
   double[][] beta_pure = new double[EOSCG_FLUIDS + 1][MaxTrmP + 1];
@@ -178,7 +331,7 @@ public class EOSCGModel extends GERG2008 {
       double term = n0i[SO2_SLOT][7] * T / Tc[SO2_SLOT];
       a0[0].val += x[SO2_SLOT] * term;
       a0[1].val += x[SO2_SLOT] * (-term);
-      a0[2].val += x[SO2_SLOT] * (2 * term);
+      a0[2].val += x[SO2_SLOT] * 2 * term;
     }
   }
 
@@ -278,719 +431,86 @@ public class EOSCGModel extends GERG2008 {
    * Populate pure-fluid critical, residual, and ideal-gas parameters for EOS-CG slots 22–28.
    */
   private void configureAddedPureFluids() {
-    // SO2
-    MMiGERG[22] = 64.0638;
-    Dc[22] = 8.195;
-    Tc[22] = 430.64;
-    kpol[22] = 5;
-    kexp[22] = 5;
-    kgauss[22] = 6;
+    for (int idx = 0; idx < ADDED_FLUID_CRITICAL.length; idx++) {
+      int slot = FIRST_EOSCG_SLOT + idx;
+      loadPureFluid(slot, ADDED_FLUID_CRITICAL[idx], ADDED_FLUID_RESIDUAL_TERMS[idx], ADDED_FLUID_IDEAL_SCALARS[idx],
+          ADDED_FLUID_IDEAL_MODES[idx]);
+    }
+  }
 
-    // Power terms
-    noik[22][1] = 0.01744413;
-    toik[22][1] = 1.0;
-    doik[22][1] = 4;
-    coik[22][1] = 0;
-    noik[22][2] = 1.814878;
-    toik[22][2] = 0.45;
-    doik[22][2] = 1;
-    coik[22][2] = 0;
-    noik[22][3] = -2.246338;
-    toik[22][3] = 0.9994;
-    doik[22][3] = 1;
-    coik[22][3] = 0;
-    noik[22][4] = -0.4602906;
-    toik[22][4] = 1.0;
-    doik[22][4] = 2;
-    coik[22][4] = 0;
-    noik[22][5] = 0.1097049;
-    toik[22][5] = 0.45;
-    doik[22][5] = 3;
-    coik[22][5] = 0;
+  /**
+   * Load one added EOS-CG pure fluid into the GERG/EOS-CG parameter arrays.
+   *
+   * <p>
+   * Residual rows are ordered as power terms {@code {n, d, t}}, exponential terms {@code {n, d, t, c}}, and Gaussian
+   * terms {@code {n, d, t, eta, beta, gamma, epsilon}}. Ideal-gas Planck-Einstein vibrational modes {@code {v_k,
+   * theta_k}} are converted to GERG-2008 {@code sinh(theta_k / (2 T))} form.
+   * </p>
+   *
+   * @param slot 1-based EOS-CG fluid slot (22–28)
+   * @param critical critical constants {@code {MM [g/mol], Dc [mol/L], Tc [K]}}
+   * @param residualTerms residual Helmholtz term rows
+   * @param idealScalars scalar ideal-gas parameters {@code {a0_1, a0_2, c0, n0_7, th0_7}}
+   * @param idealModes Planck-Einstein vibrational mode rows {@code {v_k, theta_k [K]}}
+   */
+  private void loadPureFluid(int slot, double[] critical, double[][] residualTerms, double[] idealScalars,
+      double[][] idealModes) {
+    MMiGERG[slot] = critical[0];
+    Dc[slot] = critical[1];
+    Tc[slot] = critical[2];
 
-    // Exponential terms
-    noik[22][6] = -0.9485769;
-    toik[22][6] = 2.907;
-    doik[22][6] = 1;
-    coik[22][6] = 2;
-    noik[22][7] = -0.8751541;
-    toik[22][7] = 2.992;
-    doik[22][7] = 3;
-    coik[22][7] = 2;
-    noik[22][8] = 0.4228777;
-    toik[22][8] = 0.87;
-    doik[22][8] = 2;
-    coik[22][8] = 1;
-    noik[22][9] = -0.4174962;
-    toik[22][9] = 3.302;
-    doik[22][9] = 2;
-    coik[22][9] = 2;
-    noik[22][10] = -0.002903451;
-    toik[22][10] = 1.002;
-    doik[22][10] = 7;
-    coik[22][10] = 1;
+    int polCount = 0;
+    int expCount = 0;
+    int gaussCount = 0;
+    int k = 1;
+    for (double[] term : residualTerms) {
+      noik[slot][k] = term[0];
+      doik[slot][k] = (int) term[1];
+      toik[slot][k] = term[2];
+      if (term.length == 3) {
+        coik[slot][k] = 0;
+        polCount++;
+      } else if (term.length == 4) {
+        coik[slot][k] = (int) term[3];
+        expCount++;
+      } else if (term.length == 7) {
+        eta_pure[slot][k] = term[3];
+        beta_pure[slot][k] = term[4];
+        gamma_pure[slot][k] = term[5];
+        epsilon_pure[slot][k] = term[6];
+        gaussCount++;
+      } else {
+        throw new IllegalStateException("Unsupported EOS-CG residual term length " + term.length + " for slot " + slot);
+      }
+      k++;
+    }
+    kpol[slot] = polCount;
+    kexp[slot] = expCount;
+    kgauss[slot] = gaussCount;
 
-    // Gaussian terms
-    noik[22][11] = 1.64041;
-    toik[22][11] = 1.15;
-    doik[22][11] = 1;
-    beta_pure[22][11] = 0.967;
-    gamma_pure[22][11] = 1.276;
-    epsilon_pure[22][11] = 0.832;
-    eta_pure[22][11] = 1.061;
-    noik[22][12] = -0.4103535;
-    toik[22][12] = 0.997;
-    doik[22][12] = 1;
-    beta_pure[22][12] = 2.538;
-    gamma_pure[22][12] = 0.738;
-    epsilon_pure[22][12] = 0.69;
-    eta_pure[22][12] = 0.945;
-    noik[22][13] = -0.08316597;
-    toik[22][13] = 1.36;
-    doik[22][13] = 3;
-    beta_pure[22][13] = 2.758;
-    gamma_pure[22][13] = 0.71;
-    epsilon_pure[22][13] = 0.35;
-    eta_pure[22][13] = 1.741;
-    noik[22][14] = -0.2728126;
-    toik[22][14] = 2.086;
-    doik[22][14] = 2;
-    beta_pure[22][14] = 1.062;
-    gamma_pure[22][14] = 0.997;
-    epsilon_pure[22][14] = 0.961;
-    eta_pure[22][14] = 1.139;
-    noik[22][15] = -0.1075782;
-    toik[22][15] = 0.855;
-    doik[22][15] = 2;
-    beta_pure[22][15] = 1.039;
-    gamma_pure[22][15] = 1.35;
-    epsilon_pure[22][15] = 0.981;
-    eta_pure[22][15] = 1.644;
-    noik[22][16] = -0.4348434;
-    toik[22][16] = 0.785;
-    doik[22][16] = 1;
-    beta_pure[22][16] = 0.41;
-    gamma_pure[22][16] = 0.919;
-    epsilon_pure[22][16] = 0.333;
-    eta_pure[22][16] = 0.647;
-
-    // Alpha0
-    n0i[22][1] = -4.5414235721 + 3.0 * Math.log(430.64) + 1.0875 * Math.log(2.0) + 1.916 * Math.log(2.0);
-    n0i[22][2] = 4.4732289572 * 430.64 - 1.0875 * 783.0 / 2.0 - 1.916 * 1864.0 / 2.0;
-    n0i[22][3] = 3.0;
-    n0i[22][4] = 1.0875;
-    th0i[22][4] = 783.0 / 2.0;
-    n0i[22][5] = 1.916;
-    th0i[22][5] = 1864.0 / 2.0;
-    n0i[22][7] = -0.0159272204;
-    th0i[22][7] = -1.0;
-
-    // Ammonia (23)
-    MMiGERG[23] = 17.03052;
-    Dc[23] = 13.696;
-    Tc[23] = 405.56;
-    kpol[23] = 5;
-    kexp[23] = 3;
-    kgauss[23] = 10;
-    noik[23][1] = 0.006132232;
-    doik[23][1] = 4;
-    toik[23][1] = 1.0;
-    coik[23][1] = 0;
-    noik[23][2] = 1.7395866;
-    doik[23][2] = 1;
-    toik[23][2] = 0.382;
-    coik[23][2] = 0;
-    noik[23][3] = -2.2261792;
-    doik[23][3] = 1;
-    toik[23][3] = 1.0;
-    coik[23][3] = 0;
-    noik[23][4] = -0.30127553;
-    doik[23][4] = 2;
-    toik[23][4] = 1.0;
-    coik[23][4] = 0;
-    noik[23][5] = 0.08967023;
-    doik[23][5] = 3;
-    toik[23][5] = 0.677;
-    coik[23][5] = 0;
-    noik[23][6] = -0.076387037;
-    doik[23][6] = 3;
-    toik[23][6] = 2.915;
-    coik[23][6] = 2;
-    noik[23][7] = -0.84063963;
-    doik[23][7] = 2;
-    toik[23][7] = 3.51;
-    coik[23][7] = 2;
-    noik[23][8] = -0.27026327;
-    doik[23][8] = 3;
-    toik[23][8] = 1.063;
-    coik[23][8] = 1;
-    int k = 9;
-    noik[23][k] = 6.212578;
-    doik[23][k] = 1;
-    toik[23][k] = 0.655;
-    eta_pure[23][k] = 0.42776;
-    beta_pure[23][k] = 1.708;
-    gamma_pure[23][k] = 1.036;
-    epsilon_pure[23][k] = -0.0726;
-    k++;
-    noik[23][k] = -5.7844357;
-    doik[23][k] = 1;
-    toik[23][k] = 1.3;
-    eta_pure[23][k] = 0.6424;
-    beta_pure[23][k] = 1.4865;
-    gamma_pure[23][k] = 1.2777;
-    epsilon_pure[23][k] = -0.1274;
-    k++;
-    noik[23][k] = 2.4817542;
-    doik[23][k] = 1;
-    toik[23][k] = 3.1;
-    eta_pure[23][k] = 0.8175;
-    beta_pure[23][k] = 2.0915;
-    gamma_pure[23][k] = 1.083;
-    epsilon_pure[23][k] = 0.7527;
-    k++;
-    noik[23][k] = -2.3739168;
-    doik[23][k] = 2;
-    toik[23][k] = 1.4395;
-    eta_pure[23][k] = 0.7995;
-    beta_pure[23][k] = 2.43;
-    gamma_pure[23][k] = 1.2906;
-    epsilon_pure[23][k] = 0.57;
-    k++;
-    noik[23][k] = 0.01493697;
-    doik[23][k] = 2;
-    toik[23][k] = 1.623;
-    eta_pure[23][k] = 0.91;
-    beta_pure[23][k] = 0.488;
-    gamma_pure[23][k] = 0.928;
-    epsilon_pure[23][k] = 2.2;
-    k++;
-    noik[23][k] = -3.7749264;
-    doik[23][k] = 1;
-    toik[23][k] = 0.643;
-    eta_pure[23][k] = 0.3574;
-    beta_pure[23][k] = 1.1;
-    gamma_pure[23][k] = 0.934;
-    epsilon_pure[23][k] = -0.243;
-    k++;
-    noik[23][k] = 0.0006254348;
-    doik[23][k] = 3;
-    toik[23][k] = 1.13;
-    eta_pure[23][k] = 1.21;
-    beta_pure[23][k] = 0.85;
-    gamma_pure[23][k] = 0.919;
-    epsilon_pure[23][k] = 2.96;
-    k++;
-    noik[23][k] = -1.7359e-05;
-    doik[23][k] = 3;
-    toik[23][k] = 4.5;
-    eta_pure[23][k] = 4.14;
-    beta_pure[23][k] = 1.14;
-    gamma_pure[23][k] = 1.852;
-    epsilon_pure[23][k] = 3.02;
-    k++;
-    noik[23][k] = -0.13462033;
-    doik[23][k] = 1;
-    toik[23][k] = 1.0;
-    eta_pure[23][k] = 22.56;
-    beta_pure[23][k] = 945.64;
-    gamma_pure[23][k] = 1.05897;
-    epsilon_pure[23][k] = 0.9574;
-    k++;
-    noik[23][k] = 0.07749072839;
-    doik[23][k] = 1;
-    toik[23][k] = 4.0;
-    eta_pure[23][k] = 22.68;
-    beta_pure[23][k] = 993.85;
-    gamma_pure[23][k] = 1.05277;
-    epsilon_pure[23][k] = 0.9576;
-    k++;
-    n0i[23][3] = 3.0;
-    n0i[23][4] = 2.224;
-    th0i[23][4] = 1646.0 / 2.0;
-    n0i[23][5] = 3.148;
-    th0i[23][5] = 3965.0 / 2.0;
-    n0i[23][6] = 0.9579;
-    th0i[23][6] = 7231.0 / 2.0;
-    n0i[23][1] = 0.0 + 3.0 * Math.log(405.56) + (2.224 + 3.148 + 0.9579) * Math.log(2.0);
-    n0i[23][2] = 0.0 * 405.56 - (2.224 * 1646.0 + 3.148 * 3965.0 + 0.9579 * 7231.0) / 2.0;
-
-    // Chlorine (24)
-    MMiGERG[24] = 70.906;
-    Dc[24] = 8.060;
-    Tc[24] = 416.8654;
-    kpol[24] = 5;
-    kexp[24] = 5;
-    kgauss[24] = 5;
-    noik[24][1] = 0.0245017;
-    doik[24][1] = 4;
-    toik[24][1] = 1.0;
-    coik[24][1] = 0;
-    noik[24][2] = 0.9132904;
-    doik[24][2] = 1;
-    toik[24][2] = 0.196;
-    coik[24][2] = 0;
-    noik[24][3] = -1.72309;
-    doik[24][3] = 1;
-    toik[24][3] = 1.0;
-    coik[24][3] = 0;
-    noik[24][4] = -0.3359344;
-    doik[24][4] = 2;
-    toik[24][4] = 1.08;
-    coik[24][4] = 0;
-    noik[24][5] = 0.1200495;
-    doik[24][5] = 3;
-    toik[24][5] = 0.39;
-    coik[24][5] = 0;
-    noik[24][6] = -1.214889;
-    doik[24][6] = 1;
-    toik[24][6] = 1.64;
-    coik[24][6] = 2;
-    noik[24][7] = -0.10167;
-    doik[24][7] = 3;
-    toik[24][7] = 3.2;
-    coik[24][7] = 2;
-    noik[24][8] = 0.6196819;
-    doik[24][8] = 2;
-    toik[24][8] = 1.32;
-    coik[24][8] = 1;
-    noik[24][9] = -0.6578512;
-    doik[24][9] = 2;
-    toik[24][9] = 2.163;
-    coik[24][9] = 2;
-    noik[24][10] = -0.009159452;
-    doik[24][10] = 7;
-    toik[24][10] = 0.93;
-    coik[24][10] = 1;
-    k = 11;
-    noik[24][k] = 1.909418;
-    doik[24][k] = 1;
-    toik[24][k] = 0.872;
-    eta_pure[24][k] = 0.969;
-    beta_pure[24][k] = 1.22;
-    gamma_pure[24][k] = 1.142;
-    epsilon_pure[24][k] = 0.88;
-    k++;
-    noik[24][k] = -0.07163412;
-    doik[24][k] = 1;
-    toik[24][k] = 2.08;
-    eta_pure[24][k] = 1.89;
-    beta_pure[24][k] = 6.8;
-    gamma_pure[24][k] = 1.22;
-    epsilon_pure[24][k] = 0.73;
-    k++;
-    noik[24][k] = -0.1893345;
-    doik[24][k] = 3;
-    toik[24][k] = 1.6;
-    eta_pure[24][k] = 1.32;
-    beta_pure[24][k] = 3.5;
-    gamma_pure[24][k] = 1.552;
-    epsilon_pure[24][k] = 0.28;
-    k++;
-    noik[24][k] = -0.5698469;
-    doik[24][k] = 2;
-    toik[24][k] = 1.37;
-    eta_pure[24][k] = 1.012;
-    beta_pure[24][k] = 1.276;
-    gamma_pure[24][k] = 1.135;
-    epsilon_pure[24][k] = 0.863;
-    k++;
-    noik[24][k] = -0.8964496;
-    doik[24][k] = 2;
-    toik[24][k] = 1.05;
-    eta_pure[24][k] = 0.98;
-    beta_pure[24][k] = 1.6;
-    gamma_pure[24][k] = 0.754;
-    epsilon_pure[24][k] = 0.554;
-    k++;
-    n0i[24][3] = 2.5;
-    n0i[24][4] = 1.0256;
-    th0i[24][4] = 800.0 / 2.0;
-    n0i[24][5] = 0.067756;
-    th0i[24][5] = 3000.0 / 2.0;
-    n0i[24][6] = 0.14068;
-    th0i[24][6] = 8200.0 / 2.0;
-    n0i[24][1] = 0.0 + 2.5 * Math.log(416.8654) + (1.0256 + 0.067756 + 0.14068) * Math.log(2.0);
-    n0i[24][2] = 0.0 * 416.8654 - (1.0256 * 800.0 + 0.067756 * 3000.0 + 0.14068 * 8200.0) / 2.0;
-
-    // HCl (25)
-    MMiGERG[25] = 36.4609;
-    Dc[25] = 11.870;
-    Tc[25] = 324.68;
-    kpol[25] = 5;
-    kexp[25] = 5;
-    kgauss[25] = 5;
-    noik[25][1] = 0.01952802;
-    doik[25][1] = 4;
-    toik[25][1] = 1.0;
-    coik[25][1] = 0;
-    noik[25][2] = 1.926809;
-    doik[25][2] = 1;
-    toik[25][2] = 0.553;
-    coik[25][2] = 0;
-    noik[25][3] = -2.835744;
-    doik[25][3] = 1;
-    toik[25][3] = 1.037;
-    coik[25][3] = 0;
-    noik[25][4] = -0.2276121;
-    doik[25][4] = 2;
-    toik[25][4] = 0.817;
-    coik[25][4] = 0;
-    noik[25][5] = 0.08843713;
-    doik[25][5] = 3;
-    toik[25][5] = 0.378;
-    coik[25][5] = 0;
-    noik[25][6] = -2.433471;
-    doik[25][6] = 1;
-    toik[25][6] = 1.523;
-    coik[25][6] = 2;
-    noik[25][7] = -0.2636625;
-    doik[25][7] = 3;
-    toik[25][7] = 2.656;
-    coik[25][7] = 2;
-    noik[25][8] = 0.6307008;
-    doik[25][8] = 2;
-    toik[25][8] = 1.338;
-    coik[25][8] = 1;
-    noik[25][9] = -0.6382638;
-    doik[25][9] = 2;
-    toik[25][9] = 2.828;
-    coik[25][9] = 2;
-    noik[25][10] = -0.006851438;
-    doik[25][10] = 7;
-    toik[25][10] = 0.75;
-    coik[25][10] = 1;
-    k = 11;
-    noik[25][k] = 7.363661;
-    doik[25][k] = 1;
-    toik[25][k] = 0.644;
-    eta_pure[25][k] = 1.141;
-    beta_pure[25][k] = 0.95;
-    gamma_pure[25][k] = 1.56;
-    epsilon_pure[25][k] = 0.855;
-    k++;
-    noik[25][k] = -1.262993;
-    doik[25][k] = 1;
-    toik[25][k] = 2.892;
-    eta_pure[25][k] = 1.162;
-    beta_pure[25][k] = 0.92;
-    gamma_pure[25][k] = 1.14;
-    epsilon_pure[25][k] = 0.91;
-    k++;
-    noik[25][k] = -0.006539739;
-    doik[25][k] = 3;
-    toik[25][k] = 0.76;
-    eta_pure[25][k] = 34.6;
-    beta_pure[25][k] = 1550;
-    gamma_pure[25][k] = 1.06;
-    epsilon_pure[25][k] = 0.942;
-    k++;
-    noik[25][k] = -0.8752692;
-    doik[25][k] = 2;
-    toik[25][k] = 1.323;
-    eta_pure[25][k] = 1.175;
-    beta_pure[25][k] = 1.2;
-    gamma_pure[25][k] = 0.94;
-    epsilon_pure[25][k] = 0.702;
-    k++;
-    noik[25][k] = -3.224835;
-    doik[25][k] = 2;
-    toik[25][k] = 0.693;
-    eta_pure[25][k] = 0.99;
-    beta_pure[25][k] = 0.89;
-    gamma_pure[25][k] = 1.25;
-    epsilon_pure[25][k] = 0.487;
-    k++;
-    n0i[25][3] = 2.5;
-    n0i[25][4] = 0.0033327;
-    th0i[25][4] = 0.924 * 324.68 / 2.0;
-    n0i[25][5] = 0.935243;
-    th0i[25][5] = 12.32 * 324.68 / 2.0;
-    n0i[25][6] = 0.209996;
-    th0i[25][6] = 19.41 * 324.68 / 2.0;
-    n0i[25][1] = -4.069044527 + 2.5 * Math.log(324.68) + (0.0033327 + 0.935243 + 0.209996) * Math.log(2.0);
-    n0i[25][2] = 4.0257768311 * 324.68
-        - (0.0033327 * 0.924 * 324.68 + 0.935243 * 12.32 * 324.68 + 0.209996 * 19.41 * 324.68) / 2.0;
-
-    // MEA (26)
-    MMiGERG[26] = 61.0831;
-    Dc[26] = 5.390;
-    Tc[26] = 671.4;
-    kpol[26] = 5;
-    kexp[26] = 5;
-    kgauss[26] = 4;
-    noik[26][1] = 0.034371657;
-    doik[26][1] = 4;
-    toik[26][1] = 1.0;
-    coik[26][1] = 0;
-    noik[26][2] = 2.804815;
-    doik[26][2] = 1;
-    toik[26][2] = 0.53;
-    coik[26][2] = 0;
-    noik[26][3] = -3.5328022;
-    doik[26][3] = 1;
-    toik[26][3] = 1.146;
-    coik[26][3] = 0;
-    noik[26][4] = -0.26052106;
-    doik[26][4] = 2;
-    toik[26][4] = 0.95;
-    coik[26][4] = 0;
-    noik[26][5] = 0.073728099;
-    doik[26][5] = 3;
-    toik[26][5] = 0.35;
-    coik[26][5] = 0;
-    noik[26][6] = -0.9232864;
-    doik[26][6] = 1;
-    toik[26][6] = 1.47;
-    coik[26][6] = 2;
-    noik[26][7] = -0.15243636;
-    doik[26][7] = 3;
-    toik[26][7] = 2.8;
-    coik[26][7] = 2;
-    noik[26][8] = 0.44837938;
-    doik[26][8] = 2;
-    toik[26][8] = 0.9;
-    coik[26][8] = 1;
-    noik[26][9] = -0.17517565;
-    doik[26][9] = 2;
-    toik[26][9] = 3.0;
-    coik[26][9] = 2;
-    noik[26][10] = -0.012936362;
-    doik[26][10] = 7;
-    toik[26][10] = 0.83;
-    coik[26][10] = 1;
-    k = 11;
-    noik[26][k] = 1.0823719;
-    doik[26][k] = 1;
-    toik[26][k] = 1.03;
-    eta_pure[26][k] = 0.71;
-    beta_pure[26][k] = 1.82;
-    gamma_pure[26][k] = 1.04;
-    epsilon_pure[26][k] = 0.84;
-    k++;
-    noik[26][k] = -0.56755523;
-    doik[26][k] = 1;
-    toik[26][k] = 0.76;
-    eta_pure[26][k] = 1.16;
-    beta_pure[26][k] = 1.5;
-    gamma_pure[26][k] = 1.04;
-    epsilon_pure[26][k] = 0.77;
-    k++;
-    noik[26][k] = -0.38808402;
-    doik[26][k] = 3;
-    toik[26][k] = 0.7;
-    eta_pure[26][k] = 0.733;
-    beta_pure[26][k] = 1.74;
-    gamma_pure[26][k] = 1.04;
-    epsilon_pure[26][k] = 0.6;
-    k++;
-    noik[26][k] = -6.7388446;
-    doik[26][k] = 3;
-    toik[26][k] = 1.04;
-    eta_pure[26][k] = 4.08;
-    beta_pure[26][k] = 57.0;
-    gamma_pure[26][k] = 1.37;
-    epsilon_pure[26][k] = 0.59;
-    k++;
-    n0i[26][3] = 3.0;
-    n0i[26][4] = 13.7;
-    th0i[26][4] = 970.0 / 2.0;
-    n0i[26][5] = 11.1;
-    th0i[26][5] = 3380.0 / 2.0;
-    n0i[26][1] = 0.0 + 3.0 * Math.log(671.4) + (13.7 + 11.1) * Math.log(2.0);
-    n0i[26][2] = 0.0 * 671.4 - (13.7 * 970.0 + 11.1 * 3380.0) / 2.0;
-
-    // DEA (27)
-    MMiGERG[27] = 105.1356;
-    Dc[27] = 3.300;
-    Tc[27] = 736.5;
-    kpol[27] = 5;
-    kexp[27] = 5;
-    kgauss[27] = 5;
-    noik[27][1] = 0.066088158;
-    doik[27][1] = 4;
-    toik[27][1] = 1.0;
-    coik[27][1] = 0;
-    noik[27][2] = 6.1059245;
-    doik[27][2] = 1;
-    toik[27][2] = 0.507;
-    coik[27][2] = 0;
-    noik[27][3] = -7.0526968;
-    doik[27][3] = 1;
-    toik[27][3] = 0.907;
-    coik[27][3] = 0;
-    noik[27][4] = -0.29739545;
-    doik[27][4] = 2;
-    toik[27][4] = 1.22;
-    coik[27][4] = 0;
-    noik[27][5] = 0.11592105;
-    doik[27][5] = 3;
-    toik[27][5] = 0.649;
-    coik[27][5] = 0;
-    noik[27][6] = -1.8616953;
-    doik[27][6] = 1;
-    toik[27][6] = 2.14;
-    coik[27][6] = 2;
-    noik[27][7] = -0.97392153;
-    doik[27][7] = 3;
-    toik[27][7] = 2.89;
-    coik[27][7] = 2;
-    noik[27][8] = 0.14690655;
-    doik[27][8] = 2;
-    toik[27][8] = 1.54;
-    coik[27][8] = 1;
-    noik[27][9] = -0.63284478;
-    doik[27][9] = 2;
-    toik[27][9] = 3.34;
-    coik[27][9] = 2;
-    noik[27][10] = -0.037820123;
-    doik[27][10] = 7;
-    toik[27][10] = 0.998;
-    coik[27][10] = 1;
-    k = 11;
-    noik[27][k] = 2.774726;
-    doik[27][k] = 1;
-    toik[27][k] = 0.92;
-    eta_pure[27][k] = 0.8971;
-    beta_pure[27][k] = 0.9691;
-    gamma_pure[27][k] = 1.216;
-    epsilon_pure[27][k] = 0.6694;
-    k++;
-    noik[27][k] = -1.0230468;
-    doik[27][k] = 1;
-    toik[27][k] = 1.16;
-    eta_pure[27][k] = 1.499;
-    beta_pure[27][k] = 1.518;
-    gamma_pure[27][k] = 0.6775;
-    epsilon_pure[27][k] = 0.6466;
-    k++;
-    noik[27][k] = -0.19552536;
-    doik[27][k] = 3;
-    toik[27][k] = 1.43;
-    eta_pure[27][k] = 1.681;
-    beta_pure[27][k] = 1.328;
-    gamma_pure[27][k] = 0.7815;
-    epsilon_pure[27][k] = 0.6669;
-    k++;
-    noik[27][k] = -0.14997584;
-    doik[27][k] = 2;
-    toik[27][k] = 1.24;
-    eta_pure[27][k] = 1.661;
-    beta_pure[27][k] = 1.23;
-    gamma_pure[27][k] = 0.8796;
-    epsilon_pure[27][k] = 1.189;
-    k++;
-    noik[27][k] = -0.23421918;
-    doik[27][k] = 2;
-    toik[27][k] = 0.801;
-    eta_pure[27][k] = 1.245;
-    beta_pure[27][k] = 1.112;
-    gamma_pure[27][k] = 1.357;
-    epsilon_pure[27][k] = 1.248;
-    k++;
-    n0i[27][3] = 3.0;
-    n0i[27][4] = 4.25;
-    th0i[27][4] = 96.0 / 2.0;
-    n0i[27][5] = 37.7;
-    th0i[27][5] = 1165.0 / 2.0;
-    n0i[27][1] = 0.0 + 3.0 * Math.log(736.5) + (4.25 + 37.7) * Math.log(2.0);
-    n0i[27][2] = 0.0 * 736.5 - (4.25 * 96.0 + 37.7 * 1165.0) / 2.0;
-
-    // MDEA (28) - Neumann et al. (2022), included in EOS-CG-2021.
-    MMiGERG[28] = 119.1622;
-    Dc[28] = 2.720;
-    Tc[28] = 741.0;
-    kpol[28] = 5;
-    kexp[28] = 5;
-    kgauss[28] = 5;
-    noik[28][1] = 0.05001068;
-    doik[28][1] = 4;
-    toik[28][1] = 1.0;
-    coik[28][1] = 0;
-    noik[28][2] = 1.629696;
-    doik[28][2] = 1;
-    toik[28][2] = 0.24;
-    coik[28][2] = 0;
-    noik[28][3] = -2.307822;
-    doik[28][3] = 1;
-    toik[28][3] = 0.98;
-    coik[28][3] = 0;
-    noik[28][4] = -0.6606441;
-    doik[28][4] = 2;
-    toik[28][4] = 1.18;
-    coik[28][4] = 0;
-    noik[28][5] = 0.2677026;
-    doik[28][5] = 3;
-    toik[28][5] = 0.38;
-    coik[28][5] = 0;
-    noik[28][6] = -1.858733;
-    doik[28][6] = 1;
-    toik[28][6] = 2.9;
-    coik[28][6] = 2;
-    noik[28][7] = -1.686275;
-    doik[28][7] = 3;
-    toik[28][7] = 3.03;
-    coik[28][7] = 2;
-    noik[28][8] = 0.3534702;
-    doik[28][8] = 2;
-    toik[28][8] = 0.67;
-    coik[28][8] = 1;
-    noik[28][9] = -2.007864;
-    doik[28][9] = 2;
-    toik[28][9] = 3.0;
-    coik[28][9] = 2;
-    noik[28][10] = -0.03826392;
-    doik[28][10] = 7;
-    toik[28][10] = 0.72;
-    coik[28][10] = 1;
-    k = 11;
-    noik[28][k] = 4.058964;
-    doik[28][k] = 1;
-    toik[28][k] = 1.63;
-    eta_pure[28][k] = 1.22;
-    beta_pure[28][k] = 1.02;
-    gamma_pure[28][k] = 1.4;
-    epsilon_pure[28][k] = 0.846;
-    k++;
-    noik[28][k] = -0.009984452;
-    doik[28][k] = 1;
-    toik[28][k] = 2.1;
-    eta_pure[28][k] = 19.6;
-    beta_pure[28][k] = 1000.0;
-    gamma_pure[28][k] = 1.08;
-    epsilon_pure[28][k] = 0.93;
-    k++;
-    noik[28][k] = -0.2906544;
-    doik[28][k] = 3;
-    toik[28][k] = 1.91;
-    eta_pure[28][k] = 1.5;
-    beta_pure[28][k] = 1.3;
-    gamma_pure[28][k] = 1.38;
-    epsilon_pure[28][k] = 0.98;
-    k++;
-    noik[28][k] = -0.6089361;
-    doik[28][k] = 2;
-    toik[28][k] = 1.92;
-    eta_pure[28][k] = 1.36;
-    beta_pure[28][k] = 1.3;
-    gamma_pure[28][k] = 1.19;
-    epsilon_pure[28][k] = 0.699;
-    k++;
-    noik[28][k] = -0.6822699;
-    doik[28][k] = 2;
-    toik[28][k] = 2.0;
-    eta_pure[28][k] = 1.6;
-    beta_pure[28][k] = 1.19;
-    gamma_pure[28][k] = 1.02;
-    epsilon_pure[28][k] = 0.698;
-    k++;
-    n0i[28][3] = 3.0;
-    n0i[28][4] = 31.94;
-    th0i[28][4] = 800.0 / 2.0;
-    n0i[28][5] = 29.98;
-    th0i[28][5] = 2382.0 / 2.0;
-    n0i[28][1] = 0.0 + 3.0 * Math.log(741.0) + (31.94 + 29.98) * Math.log(2.0);
-    n0i[28][2] = 0.0 * 741.0 - (31.94 * 800.0 + 29.98 * 2382.0) / 2.0;
+    for (int j = 4; j <= 7; j++) {
+      n0i[slot][j] = 0.0;
+      th0i[slot][j] = 0.0;
+    }
+    double a01 = idealScalars[0];
+    double a02 = idealScalars[1];
+    double c0 = idealScalars[2];
+    double tc = critical[2];
+    double sumV = 0.0;
+    double sumVTheta = 0.0;
+    for (int m = 0; m < idealModes.length; m++) {
+      double v = idealModes[m][0];
+      double theta = idealModes[m][1];
+      n0i[slot][4 + m] = v;
+      th0i[slot][4 + m] = theta / 2.0;
+      sumV += v;
+      sumVTheta += v * theta;
+    }
+    n0i[slot][1] = a01 + c0 * Math.log(tc) + sumV * Math.log(2.0);
+    n0i[slot][2] = a02 * tc - sumVTheta / 2.0;
+    n0i[slot][3] = c0;
+    n0i[slot][7] = idealScalars[3];
+    th0i[slot][7] = idealScalars[4];
   }
 
   /**
