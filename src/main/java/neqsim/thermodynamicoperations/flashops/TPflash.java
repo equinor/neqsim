@@ -121,6 +121,8 @@ public class TPflash extends Flash {
   private static final double COLLAPSED_HYDROCARBON_MATERIAL_BALANCE_TOLERANCE = 1.0e-10;
   /** Maximum component-balance error accepted after neutral two-phase amount synchronization. */
   private static final double NEUTRAL_TWO_PHASE_AMOUNT_BALANCE_TOLERANCE = 1.0e-10;
+  /** Smallest mole fraction of ions that makes a gas-only result wrong. Smaller amounts are numerical placeholders. */
+  private static final double SIGNIFICANT_ION_FRACTION = 1.0e-10;
   /** Minimum component-balance error that activates neutral two-phase amount synchronization. */
   private static final double NEUTRAL_TWO_PHASE_AMOUNT_REPAIR_THRESHOLD = 1.0e-8;
   /** Maximum beta correction accepted by final neutral two-phase amount synchronization. */
@@ -770,6 +772,7 @@ public class TPflash extends Flash {
         if (phaseRemovedDuringFlash) {
           recoverNonconservativeHydrocarbonCollapse();
         }
+        recoverBrineReturnedAsGas();
       }
       repairInvalidMultiphaseHydrocarbonEndpoint();
       synchronizeEquilibratedAqueousPhaseAmounts();
@@ -889,12 +892,8 @@ public class TPflash extends Flash {
         || system.getHydrateCheck() || system.isMultiphaseWaxCheck()) {
       return false;
     }
-    for (int componentIndex = 0; componentIndex < system.getNumberOfComponents(); componentIndex++) {
-      neqsim.thermo.component.ComponentInterface component = system.getComponent(componentIndex);
-      if (!"water".equals(component.getComponentName()) && !component.isIsIon() && component.getIonicCharge() == 0.0
-          && component.getNumberOfmoles() > 0.0) {
-        return false;
-      }
+    if (!hasOnlyWaterAndIons()) {
+      return false;
     }
     try {
       SystemInterface aqueousCandidate = system.clone();
@@ -907,19 +906,7 @@ public class TPflash extends Flash {
         return false;
       }
       aqueousCandidate.init(1);
-      PhaseInterface aqueous = aqueousCandidate.getPhase(0);
-      int waterIndex = aqueous.getComponent("water").getComponentNumber();
-      SystemInterface vaporCandidate = aqueousCandidate.clone();
-      vaporCandidate.isChemicalSystem(false);
-      vaporCandidate.setEmptyFluid();
-      vaporCandidate.addComponent(waterIndex, aqueousCandidate.getTotalNumberOfMoles());
-      vaporCandidate.setForceSinglePhase(PhaseType.GAS);
-      vaporCandidate.init(1);
-      PhaseInterface vapor = vaporCandidate.getPhase(0);
-      double aqueousWaterFugacity = aqueous.getFugacity(waterIndex);
-      double vaporWaterFugacity = vapor.getFugacity(waterIndex);
-      if (!(aqueousWaterFugacity > 0.0) || !Double.isFinite(aqueousWaterFugacity) || !(vaporWaterFugacity > 0.0)
-          || !Double.isFinite(vaporWaterFugacity) || aqueousWaterFugacity > vaporWaterFugacity) {
+      if (!isBelowBoilingPoint(aqueousCandidate)) {
         return false;
       }
       system.setTotalNumberOfMoles(aqueousCandidate.getTotalNumberOfMoles());
@@ -930,6 +917,103 @@ public class TPflash extends Flash {
       logger.debug("Aqueous brine endpoint trial failed: {}", ex.getMessage());
       return false;
     }
+  }
+
+  /**
+   * Tells whether water is the only neutral component with an amount above zero.
+   *
+   * @return true for a brine without gas, oil or solvent
+   */
+  private boolean hasOnlyWaterAndIons() {
+    for (int componentIndex = 0; componentIndex < system.getNumberOfComponents(); componentIndex++) {
+      neqsim.thermo.component.ComponentInterface component = system.getComponent(componentIndex);
+      if (!"water".equals(component.getComponentName()) && !component.isIsIon() && component.getIonicCharge() == 0.0
+          && component.getNumberOfmoles() > 0.0) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Compares the water fugacity of a single-phase brine with that of pure steam at the same state.
+   *
+   * <p>
+   * Steam is the only gas that a brine without other neutral components can form. The brine is stable as a liquid as
+   * long as its water has the lower fugacity.
+   * </p>
+   *
+   * @param brine initialized single-phase aqueous fluid
+   * @return true when both fugacities are valid and no steam forms
+   */
+  private static boolean isBelowBoilingPoint(SystemInterface brine) {
+    int waterIndex = brine.getPhase(0).getComponent("water").getComponentNumber();
+    SystemInterface steam = brine.clone();
+    steam.isChemicalSystem(false);
+    steam.setEmptyFluid();
+    steam.addComponent(waterIndex, brine.getTotalNumberOfMoles());
+    steam.setForceSinglePhase(PhaseType.GAS);
+    steam.init(1);
+    double brineWaterFugacity = brine.getPhase(0).getFugacity(waterIndex);
+    double steamWaterFugacity = steam.getPhase(0).getFugacity(waterIndex);
+    return brineWaterFugacity > 0.0 && Double.isFinite(brineWaterFugacity) && steamWaterFugacity > 0.0
+        && Double.isFinite(steamWaterFugacity) && brineWaterFugacity <= steamWaterFugacity;
+  }
+
+  /**
+   * Returns a brine to its liquid root when the flash put water and ions in a single gas phase.
+   *
+   * <p>
+   * The flash picks the root of a single phase from the Gibbs energy of the whole feed. Near the boiling point of a
+   * concentrated brine the gas root can win, because the fugacity coefficients of ions have no meaning in a gas. Ions
+   * cannot evaporate, so that result is never right. For a feed of water and ions the liquid is the answer below the
+   * boiling point, which follows from the water fugacity alone. A brine that boils, and a feed with other neutral
+   * components, keeps its result, and a warning is logged. All other results cost one check of the phase type.
+   * </p>
+   */
+  private void recoverBrineReturnedAsGas() {
+    if (system.getNumberOfPhases() != 1 || system.getPhase(0).getType() != PhaseType.GAS || system.isForcePhaseTypes()
+        || system.isChemicalSystem() || !system.getPhase(0).hasComponent("water")
+        || ionFraction(system.getPhase(0)) < SIGNIFICANT_ION_FRACTION) {
+      return;
+    }
+    // Systems with an activity model for the liquid keep another phase class in the gas slot.
+    boolean oneModelForAllPhases = system.getPhases()[0].getClass() == system.getPhases()[1].getClass();
+    if (oneModelForAllPhases && hasOnlyWaterAndIons()) {
+      try {
+        SystemInterface brine = system.clone();
+        for (int component = 0; component < brine.getNumberOfComponents(); component++) {
+          brine.getPhase(0).getComponent(component).setx(brine.getPhase(0).getComponent(component).getz());
+        }
+        brine.setForceSinglePhase(PhaseType.AQUEOUS);
+        brine.setBeta(0, 1.0);
+        brine.init(1);
+        if (isBelowBoilingPoint(brine)) {
+          copyFlashStateFrom(brine);
+          return;
+        }
+      } catch (RuntimeException ex) {
+        logger.debug("Liquid root of a brine returned as gas failed: {}", ex.getMessage());
+      }
+    }
+    logger.warn("TPflash left ions in a single gas phase at {} K and {} bara. The result is not an equilibrium.",
+        system.getTemperature(), system.getPressure());
+  }
+
+  /**
+   * Sums the mole fractions of the ions in a phase.
+   *
+   * @param phase phase to check
+   * @return mole fraction of all ions together
+   */
+  private static double ionFraction(PhaseInterface phase) {
+    double fraction = 0.0;
+    for (int component = 0; component < phase.getNumberOfComponents(); component++) {
+      if (phase.getComponent(component).getIonicCharge() != 0) {
+        fraction += phase.getComponent(component).getx();
+      }
+    }
+    return fraction;
   }
 
   /**

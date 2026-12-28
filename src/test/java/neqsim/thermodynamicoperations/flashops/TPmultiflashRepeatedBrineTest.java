@@ -31,7 +31,7 @@ class TPmultiflashRepeatedBrineTest {
    * @param saturationRatio barite saturation ratio of the first, correct flash
    */
   @ParameterizedTest
-  @CsvSource({"MM, Na+ Cl- Ba++ SO4--, 1.5, 19.42", "MM, Na+ Ba++ Cl- SO4--, 1.5, 19.42",
+  @CsvSource({"MM, Na+ Cl- Ba++ SO4--, 1.5, 18.09", "MM, Na+ Ba++ Cl- SO4--, 1.5, 18.09",
       "STATOIL, Na+ Cl- Ba++ SO4--, 1.5, 46.13", "STATOIL, Na+ Ba++ Cl- SO4--, 1.5, 46.13",
       "STATOIL, Na+ Cl- Ba++ SO4--, 50.0, 42.52"})
   void repeatedFlashKeepsTheBrine(String model, String ionOrder, double pressure, double saturationRatio) {

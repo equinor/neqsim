@@ -5,6 +5,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.flashops.TPflash;
 
@@ -152,6 +153,14 @@ public class CalcSaltSatauration extends ConstantDutyTemperatureFlash {
     }
 
     aqueousPhaseNumber = getAqueousPhaseNumber();
+    // The Pitzer system labels the phase of a dilute brine by its gas model, so the label says nothing there.
+    boolean gasOnly = system.getPhase(aqueousPhaseNumber).getType() == PhaseType.GAS
+        && !(system instanceof neqsim.thermo.system.SystemPitzer);
+    if (gasOnly) {
+      throw new IllegalStateException(
+          "No liquid brine for the saturation of " + saltName + " at " + system.getTemperature() + " K and "
+              + system.getPressure() + " bara: the flash gave only a gas phase, which has no valid ion activities.");
+    }
     saturationRatio = calculateSaturationRatio(saltData, aqueousPhaseNumber);
     boolean converged = Math.abs(saturationRatio - 1.0) < SATURATION_RATIO_TOLERANCE;
     boolean iterationLimitReached = !converged && solveIterations >= MAX_SATURATION_ITERATIONS;
