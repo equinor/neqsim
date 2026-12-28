@@ -535,10 +535,31 @@ extended database, rows with the values of water are read as zero.
 | Acetone, MEA | Not reliable. The liquid density of acetone is about 80 % too high, and the vapour pressure of MEA is 8 times too low |
 | DEA | Stops with an error, because the row has sites without a scheme |
 | Acetic and formic acid | Zero. The boiling point is right, but hydrogen bonding is left out: the liquid density is 30 to 55 % too low, and too much acid goes to a gas above water |
-| HCN, CS2, SO3, NO, N2O3, N2O5, HNO2, N2H4, NH2OH, CH2O, `C2H4O`, `C2H4`, S, NH4NO3, NH4HSO4 | Not reliable with any equation of state. The rows also have the critical temperature of acetic acid. Use `ethylene` in place of `C2H4` |
+| NO, SO3, HCN, CS2, CH2O, N2H4, `C2H4O` (ethylene oxide), `C2H4` | Zero. Up to 3.32.0 these rows had the critical temperature and the CPA parameters of acetic acid, see below |
+| N2O3, N2O5, HNO2, NH2OH, S, NH4NO3, NH4HSO4 | Not reliable with any equation of state. The rows still have the critical temperature of acetic acid, and no value was found that also gives the right boiling point |
 
 In PR-CPA, the alcohols, acetone and ammonia share one set of values, and MEG and PG
 another. Use SRK-CPA for these components.
+
+**Critical temperatures corrected after 3.32.0.** Eight small molecules had 592 K, the critical
+temperature of acetic acid (NO had 631 K). The critical pressure and acentric factor in the same rows were right.
+The table gives the new value and the calculated SRK vapour pressure at the normal boiling point, where 1.013 bara is
+right. SRK-CPA now gives the same.
+
+| Component | Tc, K | Vapour pressure before, bara | Now, bara |
+|-----------|------:|-----------------------------:|----------:|
+| NO | 180.0 | no solution | 1.02 |
+| SO3 | 491.0 | 0.08 | 1.23 |
+| HCN | 456.8 | 0.02 | 0.95 |
+| CS2 | 552.0 | 0.43 | 0.96 |
+| CH2O | 408.0 | 0.004 | 1.07 |
+| N2H4 | 653.0 | 3.21 | 0.95 |
+| C2H4O | 468.92 | 0.04 | 0.99 |
+| C2H4 | 282.35 | 0.0001 | 1.00 |
+
+The values are from Mathews (1972), [doi:10.1021/cr60275a004](https://doi.org/10.1021/cr60275a004) for NO, SO3, HCN, CS2
+and N2H4, from the PSRK parameter table for CH2O, and from the reference equations of state in CoolProp for ethylene oxide
+and ethylene. The liquid density of HCN and CH2O is 20 to 30 % too low with SRK, as is usual for strongly polar molecules.
 
 #### PC-SAFT Parameters
 
