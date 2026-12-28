@@ -90,6 +90,7 @@ public final class ProfessionalPidPackageExporter {
    * @param layouts persistent sheet assignments, positions and routes
    * @return absolute published directory
    * @throws IOException if generation or publication fails
+   * @throws IllegalStateException if the process is not converged or a model item appears on no sheet
    */
   public static Path export(EngineeringProject project, PidDesignModel model, PidSimulationBindings bindings,
       Dexpi20PlantExportMetadata metadata, Path directory, String drawingNumber,
@@ -150,6 +151,10 @@ public final class ProfessionalPidPackageExporter {
         professional = new ProfessionalPidDiagramRenderer(project, model, bindings, documents, conventions,
             metadata.getExportDateTime());
         rendering = professional.render(sizing);
+        List<String> undrawn = professional.getUndrawnItems();
+        if (!undrawn.isEmpty()) {
+          throw new IllegalStateException("The P&ID set does not show these model items: " + undrawn);
+        }
         writeJson(staging.resolve("pid-drawing-content-report.json"), professional.getContentReportJson());
         writeJson(staging.resolve("pid-physical-projection.json"), professional.getPhysicalProjection().toJson());
       } else {

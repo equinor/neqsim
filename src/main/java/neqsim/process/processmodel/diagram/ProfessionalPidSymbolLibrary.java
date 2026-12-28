@@ -36,7 +36,7 @@ public final class ProfessionalPidSymbolLibrary {
   public enum Family {
     VERTICAL_VESSEL, HORIZONTAL_VESSEL, COMPRESSOR, PUMP, HEAT_EXCHANGER, CONTROL_VALVE, ISOLATION_VALVE, CHECK_VALVE,
     RELIEF_VALVE, FIELD_INSTRUMENT, CONTROL_FUNCTION, SAFETY_FUNCTION, NOZZLE, TERMINAL, TERMINAL_NORTH, TERMINAL_WEST,
-    PNEUMATIC_OPERATED_VALVE, PIPE_TEE, SHUTDOWN_VALVE, UNMAPPED
+    PNEUMATIC_OPERATED_VALVE, PIPE_TEE, SHUTDOWN_VALVE, PIPE_JUNCTION, RUPTURE_DISC, UNMAPPED
   }
 
   /** One stroke of a symbol, centred on the symbol with y upwards. */
@@ -156,7 +156,7 @@ public final class ProfessionalPidSymbolLibrary {
       return controlFunctionTag(equipment.getName()) ? Family.CONTROL_VALVE : Family.SHUTDOWN_VALVE;
     }
     if (equipment instanceof neqsim.process.equipment.valve.RuptureDisk) {
-      return Family.UNMAPPED;
+      return Family.RUPTURE_DISC;
     }
     if (equipment instanceof ThrottlingValve) {
       return Family.CONTROL_VALVE;
@@ -250,9 +250,20 @@ public final class ProfessionalPidSymbolLibrary {
       page.commands.add(Command.polyline(diamond, "#111111", .25, "", tag, false));
       page.commands.add(Command.line(x - width / 2.0 - 2.0, y, x + width / 2.0 + 2.0, y, "#111111", .25, tag, ""));
       break;
+    case RUPTURE_DISC:
+      page.commands
+          .add(Command.line(x - width / 2, y - height / 2, x - width / 2, y + height / 2, "#111111", .5, tag, ""));
+      page.commands
+          .add(Command.line(x + width / 2, y - height / 2, x + width / 2, y + height / 2, "#111111", .5, tag, ""));
+      poly(page, tag, new double[][] {{x - width / 2, y - height / 2}, {x + width * .15, y - height / 4},
+          {x + width * .3, y}, {x + width * .15, y + height / 4}, {x - width / 2, y + height / 2}});
+      break;
     case PIPE_TEE:
+    case PIPE_JUNCTION:
       page.commands.add(Command.line(x - width / 2, y, x + width / 2, y, "#111111", .5, tag, ""));
-      page.commands.add(Command.line(x, y, x, y - height / 2, "#111111", .5, tag, ""));
+      if (family == Family.PIPE_TEE) {
+        page.commands.add(Command.line(x, y, x, y - height / 2, "#111111", .5, tag, ""));
+      }
       List<Point> dot = new ArrayList<Point>();
       for (int vertex = 0; vertex <= 16; vertex++) {
         double angle = vertex * Math.PI / 8;
