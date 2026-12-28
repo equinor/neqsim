@@ -20,12 +20,13 @@ import neqsim.thermo.system.SystemInterface;
  * </p>
  *
  * <p>
- * This class is a thin time-averaged wrapper around a template {@link PressureSwingAdsorptionBed}:
+ * This class is a screening-level, time-averaged wrapper around a template {@link PressureSwingAdsorptionBed}. Recovery
+ * is a specified factor with a configuration uplift and a 0.93 cap, not a cycle-resolved prediction:
  * </p>
  * <ol>
- * <li>The feed stream is split equally among {@code numberOfBeds} identical beds.</li>
- * <li>At cyclic steady state one bed is always in adsorption — so the product flow rate equals the feed flow rate
- * scaled by the cascade-level recovery.</li>
+ * <li>The complete feed is evaluated by one template bed; the number of beds is used for the configured recovery
+ * uplift, not an explicit feed split or individual bed inventory.</li>
+ * <li>The template predicts a product purity and applies the cascade-level recovery target to its hydrogen flow.</li>
  * <li>Recovery improves with bed count because more beds allow more pressure-equalisation steps. The cascade applies a
  * configuration-dependent uplift on top of the single-bed recovery target; see {@link CascadeConfiguration} for the
  * bed-count → number-of-equalisations mapping.</li>
@@ -109,7 +110,7 @@ public class PSACascade extends TwoPortEquipment {
    * </table>
    *
    * <p>
-   * Cycle-averaged recovery is capped at 0.93 (no industrial unit exceeds ~93% on a wet shifted syngas feed).
+   * This screening model caps the configured recovery target at 0.93; this is not a universal industrial limit.
    * </p>
    */
   public enum CascadeConfiguration {
@@ -164,8 +165,11 @@ public class PSACascade extends TwoPortEquipment {
     }
   }
 
-  /** Hard ceiling on cascade-level recovery (industry benchmark). */
+  /** Ceiling on the configured cascade-level screening recovery target. */
   private static final double MAX_RECOVERY = 0.93;
+
+  /** Advisory upper end of the typical feed velocity range cited in Colab issue 978 (m/s), not a design limit. */
+  private static final double ADVISORY_FEED_VELOCITY_M_S = 0.5;
 
   /** Cascade configuration (bed count + equalisations). */
   private CascadeConfiguration configuration = CascadeConfiguration.BEDS_4;
@@ -299,7 +303,7 @@ public class PSACascade extends TwoPortEquipment {
    * @param cycleTime cycle time (s); must be positive
    */
   public void setCycleTime(double cycleTime) {
-    if (cycleTime <= 0.0) {
+    if (!Double.isFinite(cycleTime) || cycleTime <= 0.0) {
       throw new IllegalArgumentException("cycleTime must be positive, got " + cycleTime);
     }
     this.cycleTime = cycleTime;
@@ -321,7 +325,7 @@ public class PSACascade extends TwoPortEquipment {
    * @param target single-bed recovery target (0,1]
    */
   public void setPerBedRecoveryTarget(double target) {
-    if (target <= 0.0 || target > 1.0) {
+    if (!Double.isFinite(target) || target <= 0.0 || target > 1.0) {
       throw new IllegalArgumentException("perBedRecoveryTarget must be in (0,1], got " + target);
     }
     this.perBedRecoveryTarget = target;
@@ -382,12 +386,40 @@ public class PSACascade extends TwoPortEquipment {
   }
 
   /**
-   * Get the predicted cascade-level recovery.
+   * Get the applied cascade-level screening recovery target (not a cycle simulation result).
    *
    * @return cascade recovery, dimensionless (0..1)
    */
   public double getCascadeRecoveryTarget() {
-    return Math.min(MAX_RECOVERY, perBedRecoveryTarget + configuration.getRecoveryUplift());
+    return Math.min(MAX_RECOVERY, getUncappedCascadeRecoveryTarget());
+  }
+
+  /**
+   * Get the requested recovery target before the screening ceiling is applied.
+   *
+   * @return uncapped target including configuration uplift
+   */
+  public double getUncappedCascadeRecoveryTarget() {
+    return perBedRecoveryTarget + configuration.getRecoveryUplift();
+  }
+
+  /**
+   * Whether the configured screening recovery target is limited by the ceiling.
+   *
+   * @return true when the requested target exceeds the ceiling
+   */
+  public boolean isRecoveryTargetCapped() {
+    return getUncappedCascadeRecoveryTarget() > MAX_RECOVERY;
+  }
+
+  /**
+   * Calculate the actual feed volumetric flow divided by the template bed area.
+   *
+   * @return feed superficial velocity (m/s) for the current feed and geometry
+   */
+  public double getFeedSuperficialVelocity() {
+    double diameter = templateBed.getBedDiameter();
+    return getInletStream().getThermoSystem().getFlowRate("m3/hr") / (3600.0 * Math.PI * diameter * diameter / 4.0);
   }
 
   // --------------------------------------------------------------------------
@@ -411,11 +443,51 @@ public class PSACascade extends TwoPortEquipment {
     }
     StreamInterface feed = getInletStream();
 
+    double feedPressure = feed.getPressure("bara");
+    if (!Double.isFinite(feedPressure) || feedPressure <= TAIL_GAS_PRESSURE_BARA) {
+      throw new IllegalArgumentException("PSACascade " + getName() + " feed pressure " + feedPressure
+          + " bara must exceed tail-gas pressure " + TAIL_GAS_PRESSURE_BARA + " bara");
+    }
+    double diameter = templateBed.getBedDiameter();
+    double length = templateBed.getBedLength();
+    if (!(Double.isFinite(diameter) && diameter > 0.0 && Double.isFinite(length) && length > 0.0)) {
+      throw new IllegalArgumentException(
+          "PSACascade " + getName() + " requires finite positive bed diameter and length");
+    }
+    double velocity = getFeedSuperficialVelocity();
+    if (!Double.isFinite(velocity) || velocity < 0.0) {
+      throw new IllegalArgumentException(
+          "PSACascade " + getName() + " has invalid feed superficial velocity " + velocity);
+    }
+    if (velocity > ADVISORY_FEED_VELOCITY_M_S) {
+      logger.warn(
+          "PSACascade {} feed superficial velocity {} m/s exceeds the {} m/s screening advisory; "
+              + "check particle fluidisation and pressure losses for the actual sorbent",
+          getName(), velocity, ADVISORY_FEED_VELOCITY_M_S);
+    }
+    if (isRecoveryTargetCapped()) {
+      logger.warn(
+          "PSACascade {} configured recovery target {} capped at {}; recovery is specified, not cycle-predicted",
+          getName(), getUncappedCascadeRecoveryTarget(), MAX_RECOVERY);
+    }
+
     // Configure the template bed at the cascade-level recovery target.
     double effectiveRecovery = getCascadeRecoveryTarget();
     templateBed.setRecoveryTarget(effectiveRecovery);
     templateBed.setInletStream(feed);
     templateBed.run(id);
+
+    // The template already evaluated Ergun at the feed state. Do not publish an outlet at the
+    // original pressure when the computed loss would exhaust the feed-to-tail pressure head.
+    if (templateBed.isPressureDropCalculationEnabled()) {
+      double pressureLoss = templateBed.getPressureDrop("bar");
+      if (!Double.isFinite(pressureLoss) || pressureLoss < 0.0
+          || pressureLoss >= feedPressure - TAIL_GAS_PRESSURE_BARA) {
+        throw new IllegalArgumentException("PSACascade " + getName() + " calculated packed-bed pressure drop "
+            + pressureLoss + " bar exceeds available feed-to-tail pressure head "
+            + (feedPressure - TAIL_GAS_PRESSURE_BARA) + " bar at superficial velocity " + velocity + " m/s");
+      }
+    }
 
     // Only the fluid is replaced. With a new stream object the units downstream would keep reading the old one.
     getOutletStream().setThermoSystem(templateBed.getOutletStream().getThermoSystem().clone());

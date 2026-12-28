@@ -371,6 +371,17 @@ These profiles are essential for:
 
 ---
 
+### Hydrogen PSA cascade screening
+
+`PSACascade` uses a steady-state template bed plus a configured hydrogen recovery
+target and empirical bed-count uplift. It is not a cycle-resolved adsorption
+model. It refuses feed pressures at or below the fixed 1.2 bara tail-gas
+pressure, and, when Ergun pressure-drop calculation is enabled, refuses losses
+that exhaust the available feed-to-tail pressure head. It warns about capped
+recovery and elevated superficial velocity; see the
+[hydrogen production guide](../hydrogen_production.md#multi-bed-psa-cascade)
+for the screening assumptions.
+
 ## 7. PSA/TSA Cycle Controller
 
 The `AdsorptionCycleController` manages multi-step cyclic adsorption processes. It schedules phase transitions, applies the correct operating conditions to the bed, and tracks cycle completion.
