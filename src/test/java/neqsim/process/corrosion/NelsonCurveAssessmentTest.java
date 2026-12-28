@@ -122,7 +122,7 @@ public class NelsonCurveAssessmentTest {
     String upgrade = nelson.getRecommendedUpgrade();
     assertNotNull(upgrade);
     assertFalse(upgrade.isEmpty(), "Should recommend an upgrade");
-    // Should recommend at least C-0.5Mo or higher
+    assertEquals("1Cr-0.5Mo", upgrade);
   }
 
   @Test
@@ -177,16 +177,125 @@ public class NelsonCurveAssessmentTest {
   }
 
   @Test
-  void testInvalidMaterialDefaultsToCarbonSteel() {
-    NelsonCurveAssessment nelson = new NelsonCurveAssessment();
-    nelson.setMaterialType("invalid_material");
-    nelson.setTemperatureC(250.0);
-    nelson.setH2PartialPressureBar(5.0);
-    nelson.evaluate();
+  void testUnknownMaterialIsNotAssessed() {
+    for (String name : new String[] {"invalid_material", "9Cr-1Mo", "5Cr-0.5Mo", "0.5Cr-0.5Mo", "1Cr-0.2Mo",
+        "2.25Cr-1.6W", "1Cr18Ni9", "Inconel 625", "Duplex 2205", "austenitic-ferritic", "Titanium Grade 12", "13Cr",
+        "stainless steel", "ASTM A321", "", null}) {
+      NelsonCurveAssessment nelson = new NelsonCurveAssessment();
+      nelson.setMaterialType(name);
+      nelson.setTemperatureC(250.0);
+      nelson.setH2PartialPressureBar(5.0);
+      nelson.evaluate();
 
-    // Should default to carbon_steel — still gives a result
-    Map<String, Object> map = nelson.toMap();
-    assertEquals("carbon_steel", map.get("materialType"));
+      assertFalse(nelson.isAssessed(), name);
+      assertFalse(nelson.isBelowNelsonCurve(), name);
+      assertEquals("Not assessed", nelson.getRiskLevel(), name);
+      assertTrue(Double.isNaN(nelson.getMaxAllowableTemperatureC()), name);
+      assertEquals("", nelson.getRecommendedUpgrade(), name);
+      assertEquals(1, nelson.getNotes().size(), name);
+      assertFalse(nelson.toMap().containsKey("maxAllowableTemperature_C"), name);
+      assertFalse(nelson.toJson().contains("NaN"), name);
+    }
+  }
+
+  /**
+   * Checks that common names of the same steel find the same curve.
+   */
+  @Test
+  void testCommonSteelNames() {
+    assertCurve("carbon_steel", "carbon_steel", "Carbon steel", "Carbon Steel API 5L X65", "X65", "X52MS", "SA-516-70",
+        "ASTM A106 Gr. B", "A333 Gr 6", "A234 WPB", "P265GH", "CS", "L450");
+    assertCurve("c_0_5mo", "c_0_5mo", "C-0.5Mo", "C-1/2Mo", "SA-335 P1", "16Mo3", "0.5Mo");
+    assertCurve("1cr_0_5mo", "1cr_0_5mo", "1Cr-0.5Mo", "1Cr-1/2Mo", "P12", "SA-387 Grade 12", "13CrMo4-5");
+    assertCurve("1_25cr_0_5mo", "1_25cr_0_5mo", "1.25Cr-0.5Mo", "1 1/4Cr-1/2Mo", "1\u00BCCr-\u00BDMo", "1,25Cr-0,5Mo",
+        "P11", "Grade 11", "A234 WP11 Class 2", "A217 WC6");
+    assertCurve("2_25cr_1mo", "2_25cr_1mo", "2.25Cr-1Mo", "2-1/4Cr-1Mo", "2.25Cr-1Mo-0.25V", "P22", "SA-335 P22",
+        "ASTM A182 F22", "Grade 22", "ASTM A387 Grade 22", "A387-22", "10CrMo9-10");
+    assertCurve("austenitic_ss", "austenitic_ss", "316L", "SS316L", "316L stainless", "TP321", "TP 347H", "AISI 304",
+        "304/316", "SA-240 316L", "UNS S31603", "1.4404", "Austenitic stainless steel");
+  }
+
+  /**
+   * Checks that a name with several steels gets the curve of the weakest one.
+   */
+  @Test
+  void testSeveralSteelsUseLowestCurve() {
+    assertCurve("carbon_steel", "Carbon steel clad with 316L", "316L clad X65", "X65 with 316L valve trim");
+    assertCurve("2_25cr_1mo", "2.25Cr-1Mo with 347 overlay");
+  }
+
+  /**
+   * Checks the limits at 48 bar hydrogen for the names in the issue.
+   */
+  @Test
+  void testLimitsAt48Bar() {
+    String[] names = {"Carbon steel", "C-0.5Mo", "1.25Cr-0.5Mo", "2.25Cr-1Mo", "316L"};
+    double[] limits = {199.1, 199.1, 399.1, 476.9, 588.0};
+    for (int i = 0; i < names.length; i++) {
+      assertEquals(limits[i], assess(names[i], 380.0, 48.0).getMaxAllowableTemperatureC(), 0.1, names[i]);
+    }
+  }
+
+  /**
+   * Checks that the advice is always a better steel that is good enough, and never C-0.5Mo.
+   */
+  @Test
+  void testRecommendedUpgradeIsBetterSteel() {
+    for (String type : NelsonCurveAssessment.getSupportedMaterialTypes()) {
+      for (double temperatureC = 200.0; temperatureC <= 700.0; temperatureC += 10.0) {
+        NelsonCurveAssessment nelson = assess(type, temperatureC, 48.0);
+        String upgrade = nelson.getRecommendedUpgrade();
+        assertEquals(nelson.isBelowNelsonCurve(), upgrade.isEmpty(), type + " " + temperatureC);
+        String upgradeType = NelsonCurveAssessment.findMaterialType(upgrade);
+        if (!upgrade.isEmpty() && !upgrade.startsWith("No standard material")) {
+          assertFalse(type.equals(upgradeType) || "c_0_5mo".equals(upgradeType), type + ": " + upgrade);
+          assertTrue(assess(upgrade, temperatureC, 48.0).isBelowNelsonCurve(), type + ": " + upgrade);
+        }
+      }
+    }
+  }
+
+  /**
+   * Checks that new input replaces the remarks of the last evaluation.
+   */
+  @Test
+  void testKnownSteelAfterUnknown() {
+    NelsonCurveAssessment nelson = assess("Inconel 625", 380.0, 48.0);
+    nelson.setMaterialType("P22");
+    nelson.evaluate();
+    assertTrue(nelson.isAssessed());
+    assertTrue(nelson.isBelowNelsonCurve());
+    assertTrue(nelson.getNotes().isEmpty());
+    assertEquals("2.25Cr-1Mo", nelson.getCurveName());
+  }
+
+  /**
+   * Evaluates one steel.
+   *
+   * @param name steel name
+   * @param temperatureC temperature in Celsius
+   * @param hydrogenBar hydrogen partial pressure in bar
+   * @return evaluated assessment
+   */
+  private static NelsonCurveAssessment assess(String name, double temperatureC, double hydrogenBar) {
+    NelsonCurveAssessment nelson = new NelsonCurveAssessment();
+    nelson.setMaterialType(name);
+    nelson.setTemperatureC(temperatureC);
+    nelson.setH2PartialPressureBar(hydrogenBar);
+    nelson.evaluate();
+    return nelson;
+  }
+
+  /**
+   * Asserts that all names belong to one material type.
+   *
+   * @param expected material type identifier
+   * @param names steel names
+   */
+  private static void assertCurve(String expected, String... names) {
+    for (String name : names) {
+      assertEquals(expected, NelsonCurveAssessment.findMaterialType(name), name);
+    }
   }
 
   @Test
@@ -202,15 +311,19 @@ public class NelsonCurveAssessmentTest {
   }
 
   @Test
-  void testC05Mo_FieldFailureWarning() {
+  void testC05MoUsesCarbonSteelCurveWithNote() {
     NelsonCurveAssessment nelson = new NelsonCurveAssessment();
     nelson.setTemperatureC(280.0);
     nelson.setH2PartialPressureBar(5.0);
     nelson.setMaterialType("c_0_5mo");
     nelson.evaluate();
 
-    // C-0.5Mo has higher curve than CS but API 941 warns of field failures
-    assertTrue(nelson.isBelowNelsonCurve(), "280°C at 5 bar should be below C-0.5Mo curve");
+    // API 941 removed the C-0.5Mo curve after field failures, so the carbon steel limit applies
+    assertFalse(nelson.isBelowNelsonCurve(), "280°C at 5 bar is above the carbon steel curve");
+    assertEquals(assess("carbon_steel", 280.0, 5.0).getMaxAllowableTemperatureC(),
+        nelson.getMaxAllowableTemperatureC());
+    assertEquals("carbon steel", nelson.getCurveName());
+    assertTrue(nelson.getNotes().get(0).contains("C-0.5Mo"));
   }
 
   @Test
@@ -250,8 +363,8 @@ public class NelsonCurveAssessmentTest {
   @Test
   void testMaterialHierarchy() {
     // Verify that higher alloy materials have higher temperature limits
-    double[] maxTemps = new double[6];
-    String[] materials = {"carbon_steel", "c_0_5mo", "1cr_0_5mo", "1_25cr_0_5mo", "2_25cr_1mo", "austenitic_ss"};
+    double[] maxTemps = new double[5];
+    String[] materials = {"carbon_steel", "1cr_0_5mo", "1_25cr_0_5mo", "2_25cr_1mo", "austenitic_ss"};
 
     for (int i = 0; i < materials.length; i++) {
       NelsonCurveAssessment nelson = new NelsonCurveAssessment();

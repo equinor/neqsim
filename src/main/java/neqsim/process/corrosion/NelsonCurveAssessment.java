@@ -1,6 +1,7 @@
 package neqsim.process.corrosion;
 
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -55,8 +56,8 @@ import com.google.gson.GsonBuilder;
  * </tr>
  * <tr>
  * <td>C-0.5Mo</td>
- * <td>~300°C</td>
- * <td>Low-moderate</td>
+ * <td>as carbon steel</td>
+ * <td>Lowest, see below</td>
  * </tr>
  * <tr>
  * <td>1Cr-0.5Mo</td>
@@ -79,6 +80,18 @@ import com.google.gson.GsonBuilder;
  * <td>Excellent</td>
  * </tr>
  * </table>
+ *
+ * <p>
+ * C-0.5Mo steel once had its own curve above carbon steel. API removed that curve after damage in service. This class
+ * uses the carbon steel curve for C-0.5Mo and never recommends it as a better steel.
+ * </p>
+ *
+ * <h2>Steel names</h2>
+ *
+ * <p>
+ * The steel can be given with a common name or grade, see {@link #setMaterialType(String)}. A material without a curve
+ * here, such as 9Cr-1Mo or a nickel alloy, is not assessed: {@link #isAssessed()} is then false.
+ * </p>
  *
  * <h2>Standards</h2>
  *
@@ -119,24 +132,12 @@ public class NelsonCurveAssessment implements Serializable {
    * Carbon steel Nelson curve data points.
    *
    * <p>
-   * Reference: API 941 Figure 1. Applicable to carbon steel (SA-106, SA-516-70, API 5L grades). Note: C-0.5Mo steel was
-   * historically shown as a separate curve above carbon steel but has been reclassified due to field failures. Use the
-   * carbon steel curve for C-0.5Mo unless extensive qualification testing is performed.
+   * Reference: API 941 Figure 1. Applicable to carbon steel (SA-106, SA-516-70, API 5L grades). Also used for C-0.5Mo
+   * steel, which was historically shown with a separate curve above carbon steel until it failed in service.
    * </p>
    */
   private static final double[][] CARBON_STEEL_CURVE = {{0, 500}, {50, 480}, {100, 450}, {200, 420}, {500, 400},
       {1000, 380}, {1500, 370}, {2000, 360}, {3000, 350}, {5000, 340}, {10000, 330}};
-
-  /**
-   * C-0.5Mo steel Nelson curve data points.
-   *
-   * <p>
-   * WARNING: API 941 8th edition notes significant field failures with C-0.5Mo. Use with caution — many operators now
-   * use the carbon steel curve for C-0.5Mo equipment.
-   * </p>
-   */
-  private static final double[][] C_0_5MO_CURVE = {{0, 600}, {50, 580}, {100, 550}, {200, 530}, {500, 510}, {1000, 500},
-      {1500, 490}, {2000, 480}, {3000, 470}, {5000, 460}, {10000, 450}};
 
   /**
    * 1Cr-0.5Mo steel Nelson curve data points.
@@ -187,6 +188,12 @@ public class NelsonCurveAssessment implements Serializable {
   private static final List<String> SUPPORTED_MATERIALS = Arrays.asList("carbon_steel", "c_0_5mo", "1cr_0_5mo",
       "1_25cr_0_5mo", "2_25cr_1mo", "austenitic_ss");
 
+  /** Material type of a steel without a curve in this class. */
+  private static final String UNKNOWN_MATERIAL = "unknown";
+
+  /** Risk level when there is no curve for the material. */
+  private static final String NOT_ASSESSED = "Not assessed";
+
   // ─── Input parameters ───────────────────────────────────
 
   /** Operating temperature [°C]. */
@@ -195,8 +202,11 @@ public class NelsonCurveAssessment implements Serializable {
   /** Hydrogen partial pressure [psia]. */
   private double h2PartialPressurePsia = 0.0;
 
-  /** Material type identifier. */
+  /** Material type identifier, or {@link #UNKNOWN_MATERIAL} when the steel has no curve. */
   private String materialType = "carbon_steel";
+
+  /** Name of the steel as given by the user. */
+  private String materialName = "carbon_steel";
 
   // ─── Results ────────────────────────────────────────────
 
@@ -217,6 +227,9 @@ public class NelsonCurveAssessment implements Serializable {
 
   /** Recommended material upgrade if current material is insufficient. */
   private String recommendedUpgrade = "";
+
+  /** Remarks about the choice of curve that the user must see. */
+  private final List<String> notes = new ArrayList<String>();
 
   /** Whether evaluation has been performed. */
   private boolean evaluated = false;
@@ -260,22 +273,32 @@ public class NelsonCurveAssessment implements Serializable {
   }
 
   /**
-   * Sets the material type for Nelson curve lookup.
+   * Sets the steel from a common name, a grade or a material type identifier.
    *
    * <p>
-   * Valid types: "carbon_steel", "c_0_5mo", "1cr_0_5mo", "1_25cr_0_5mo", "2_25cr_1mo", "austenitic_ss".
+   * Understood names are for example "carbon steel", "X65", "SA-516-70", "C-0.5Mo", "1Cr-0.5Mo", "P12", "1.25Cr-0.5Mo",
+   * "Grade 11", "2 1/4Cr-1Mo", "SA-335 P22", "10CrMo9-10", "316L" and "TP321", and the identifiers of
+   * {@link #getSupportedMaterialTypes()}. When the name holds several steels, as for a clad steel, the lowest curve is
+   * used. A name without a known steel is not read as carbon steel: {@link #isAssessed()} is then false.
    * </p>
    *
-   * @param type material type identifier
+   * @param type steel name, grade or material type identifier
    */
   public void setMaterialType(String type) {
-    String lower = type.toLowerCase().trim();
-    if (SUPPORTED_MATERIALS.contains(lower)) {
-      this.materialType = lower;
-    } else {
-      this.materialType = "carbon_steel";
-    }
+    String found = findMaterialType(type);
+    this.materialName = type == null ? "" : type.trim();
+    this.materialType = found == null ? UNKNOWN_MATERIAL : found;
     evaluated = false;
+  }
+
+  /**
+   * Finds the material type that belongs to a steel name or grade.
+   *
+   * @param name steel name, grade or material type identifier, or null
+   * @return one of {@link #getSupportedMaterialTypes()}, or null when there is no curve for the material
+   */
+  public static String findMaterialType(String name) {
+    return NelsonCurveSteelNames.findMaterialType(name);
   }
 
   // ─── Evaluation ─────────────────────────────────────────
@@ -285,10 +308,22 @@ public class NelsonCurveAssessment implements Serializable {
    *
    * <p>
    * Interpolates the applicable Nelson curve to determine whether the operating point is safe and calculates the
-   * temperature margin and maximum allowable conditions.
+   * temperature margin and maximum allowable conditions. For a material without a curve the limits are NaN, the risk
+   * level is "Not assessed" and {@link #isBelowNelsonCurve()} is false, so that it is never taken as approved.
    * </p>
    */
   public void evaluate() {
+    notes.clear();
+    recommendedUpgrade = "";
+    if (!isAssessed()) {
+      reportMissingCurve();
+      evaluated = true;
+      return;
+    }
+    if ("c_0_5mo".equals(materialType)) {
+      notes.add("C-0.5Mo is assessed with the carbon steel curve, because API 941 removed the C-0.5Mo curve after "
+          + "damage in service.");
+    }
     double[][] curve = getCurveData();
     double tempF = temperatureC * 9.0 / 5.0 + 32.0;
 
@@ -319,7 +354,6 @@ public class NelsonCurveAssessment implements Serializable {
     }
 
     // Find recommended upgrade if not acceptable
-    recommendedUpgrade = "";
     if (!belowNelsonCurve) {
       recommendedUpgrade = findMinimumUpgrade(tempF, h2PartialPressurePsia);
     }
@@ -328,14 +362,24 @@ public class NelsonCurveAssessment implements Serializable {
   }
 
   /**
+   * Sets the results for a material without a curve.
+   */
+  private void reportMissingCurve() {
+    belowNelsonCurve = false;
+    maxAllowableTempC = Double.NaN;
+    maxAllowableH2PressureBar = Double.NaN;
+    temperatureMarginC = Double.NaN;
+    riskLevel = NOT_ASSESSED;
+    notes.add("High-temperature hydrogen attack was not checked: there is no API 941 curve for the material \""
+        + materialName + "\" in NeqSim.");
+  }
+
+  /**
    * Returns the Nelson curve data for the configured material.
    *
    * @return 2D array of {pressure_psia, max_temp_F} points
    */
   private double[][] getCurveData() {
-    if ("c_0_5mo".equals(materialType)) {
-      return C_0_5MO_CURVE;
-    }
     if ("1cr_0_5mo".equals(materialType)) {
       return CR1_0_5MO_CURVE;
     }
@@ -418,16 +462,16 @@ public class NelsonCurveAssessment implements Serializable {
   }
 
   /**
-   * Finds the minimum material upgrade that would be acceptable at these conditions.
+   * Finds the minimum material upgrade that would be acceptable at these conditions. C-0.5Mo is not in the list,
+   * because API 941 no longer gives it a better limit than carbon steel.
    *
    * @param tempF temperature [°F]
    * @param pressurePsia H2 partial pressure [psia]
    * @return recommended material name, or empty if none found
    */
   private String findMinimumUpgrade(double tempF, double pressurePsia) {
-    double[][][] curves = {C_0_5MO_CURVE, CR1_0_5MO_CURVE, CR1_25_0_5MO_CURVE, CR2_25_1MO_CURVE, AUSTENITIC_SS_CURVE};
-    String[] names = {"C-0.5Mo (use with caution per API 941)", "1Cr-0.5Mo", "1.25Cr-0.5Mo", "2.25Cr-1Mo",
-        "Austenitic stainless steel (304/316)"};
+    double[][][] curves = {CR1_0_5MO_CURVE, CR1_25_0_5MO_CURVE, CR2_25_1MO_CURVE, AUSTENITIC_SS_CURVE};
+    String[] names = {"1Cr-0.5Mo", "1.25Cr-0.5Mo", "2.25Cr-1Mo", "Austenitic stainless steel (304/316)"};
 
     for (int i = 0; i < curves.length; i++) {
       double maxT = interpolateMaxTemp(curves[i], pressurePsia);
@@ -441,9 +485,50 @@ public class NelsonCurveAssessment implements Serializable {
   // ─── Getters ────────────────────────────────────────────
 
   /**
+   * Checks whether there is a Nelson curve for the material, so that the result means something.
+   *
+   * @return false when the material has no curve
+   */
+  public boolean isAssessed() {
+    return !UNKNOWN_MATERIAL.equals(materialType);
+  }
+
+  /**
+   * Gets the name of the curve that is used.
+   *
+   * @return steel name of the curve, or "none" when the material has no curve
+   */
+  public String getCurveName() {
+    switch (materialType) {
+    case "carbon_steel":
+    case "c_0_5mo":
+      return "carbon steel";
+    case "1cr_0_5mo":
+      return "1Cr-0.5Mo";
+    case "1_25cr_0_5mo":
+      return "1.25Cr-0.5Mo";
+    case "2_25cr_1mo":
+      return "2.25Cr-1Mo";
+    case "austenitic_ss":
+      return "austenitic stainless steel";
+    default:
+      return "none";
+    }
+  }
+
+  /**
+   * Gets remarks about the choice of curve, for example that the material has no curve.
+   *
+   * @return copy of the remarks from the last evaluation, empty when there are none
+   */
+  public List<String> getNotes() {
+    return new ArrayList<String>(notes);
+  }
+
+  /**
    * Checks whether the operating point is below the Nelson curve (safe).
    *
-   * @return true if below the Nelson curve
+   * @return true if below the Nelson curve, false if above or if the material has no curve
    */
   public boolean isBelowNelsonCurve() {
     return belowNelsonCurve;
@@ -452,7 +537,7 @@ public class NelsonCurveAssessment implements Serializable {
   /**
    * Gets the maximum allowable temperature at the given H2 partial pressure.
    *
-   * @return maximum allowable temperature [°C]
+   * @return maximum allowable temperature [°C], NaN if the material has no curve
    */
   public double getMaxAllowableTemperatureC() {
     return maxAllowableTempC;
@@ -461,7 +546,7 @@ public class NelsonCurveAssessment implements Serializable {
   /**
    * Gets the maximum allowable H2 partial pressure at the given temperature.
    *
-   * @return maximum allowable H2 partial pressure [bar]
+   * @return maximum allowable H2 partial pressure [bar], NaN if the material has no curve
    */
   public double getMaxAllowableH2PressureBar() {
     return maxAllowableH2PressureBar;
@@ -475,7 +560,7 @@ public class NelsonCurveAssessment implements Serializable {
    * point exceeds the curve — material is at risk of HTHA.
    * </p>
    *
-   * @return temperature margin [°C]
+   * @return temperature margin [°C], NaN if the material has no curve
    */
   public double getTemperatureMarginC() {
     return temperatureMarginC;
@@ -484,7 +569,7 @@ public class NelsonCurveAssessment implements Serializable {
   /**
    * Gets the risk level.
    *
-   * @return risk level: "Low", "Medium", "High", or "Very High"
+   * @return risk level: "Low", "Medium", "High", "Very High", or "Not assessed" if the material has no curve
    */
   public String getRiskLevel() {
     return riskLevel;
@@ -509,7 +594,7 @@ public class NelsonCurveAssessment implements Serializable {
   }
 
   /**
-   * Returns the assessment results as a Map.
+   * Returns the assessment results as a Map. The limits are left out when the material has no curve.
    *
    * @return results as linked hash map
    */
@@ -518,13 +603,19 @@ public class NelsonCurveAssessment implements Serializable {
     result.put("temperatureC", temperatureC);
     result.put("h2PartialPressure_psia", h2PartialPressurePsia);
     result.put("h2PartialPressure_bar", h2PartialPressurePsia / 14.5038);
+    result.put("materialName", materialName);
     result.put("materialType", materialType);
+    result.put("assessed", isAssessed());
+    result.put("curve", getCurveName());
     result.put("belowNelsonCurve", belowNelsonCurve);
-    result.put("maxAllowableTemperature_C", maxAllowableTempC);
-    result.put("maxAllowableH2Pressure_bar", maxAllowableH2PressureBar);
-    result.put("temperatureMargin_C", temperatureMarginC);
+    if (isAssessed()) {
+      result.put("maxAllowableTemperature_C", maxAllowableTempC);
+      result.put("maxAllowableH2Pressure_bar", maxAllowableH2PressureBar);
+      result.put("temperatureMargin_C", temperatureMarginC);
+    }
     result.put("riskLevel", riskLevel);
     result.put("recommendedUpgrade", recommendedUpgrade);
+    result.put("notes", getNotes());
     result.put("standard", "API 941 8th Edition (2016)");
     return result;
   }
