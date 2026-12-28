@@ -2573,8 +2573,8 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
 
   /**
    * Gets the level of all liquid in the vessel as a fraction of the available height. In a dynamic run the level comes
-   * from the phase volumes of the equation of state, without volume correction, so it is not the same as the liquid mass
-   * divided by the reported density.
+   * from the phase volumes of the equation of state, without volume correction, so it is not the same as the liquid
+   * mass divided by the reported density.
    *
    * @return liquid level from 0.0 to 1.0
    */
