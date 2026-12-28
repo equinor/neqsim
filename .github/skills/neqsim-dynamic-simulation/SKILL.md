@@ -444,6 +444,9 @@ for (long step = 0; step < 600; step++) {
 **Gotchas:**
 - **Level pinned at 0.5** — the vessel is still in steady-state mode; call
   `setCalculateSteadyState(false)` on the separator (and its outlet valve).
+- A dynamic `Tank` is a closed vessel by default. To fill or empty an atmospheric
+  storage tank, call `setVentPressure(bara)` and `setInitialLiquidLevel(fraction)`
+  before `run()`, and read `getLiquidLevel()` or `getLiquidHeight()`.
 - **Level runs away** — the liquid-outlet level controller is reverse acting; it
   must be `setReverseActing(false)` (direct acting). A gas-outlet pressure valve
   is also direct acting (`false`); reverse acting is for cases where more output
