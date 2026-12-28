@@ -251,6 +251,11 @@ The suction pressure is that of the inlet stream. `setSuctionLiquidHeight(height
 above the pump in metres, and `setSuctionLinePressureDrop(drop)` subtracts the loss in the suction line in bar. Both are
 zero when they are not given, and neither changes the pump power.
 
+`getSuctionMarginMessage()` describes a margin that is negative or unknown, also when `setCheckNPSH` is off, and returns
+`null` when the suction head is sufficient. `ProcessValidator` uses it for all pumps with liquid at the inlet, and
+`runProcess` shows it in `warnings` and in the quality gate. The numbers are also in
+`operatingReport.equipment.<pump>.suctionCheck` when `includeOperatingReport` is `true`.
+
 ## API 610 mechanical-design screening
 
 `PumpMechanicalDesign` combines the simulated duty with purchaser inputs and vendor curve data.

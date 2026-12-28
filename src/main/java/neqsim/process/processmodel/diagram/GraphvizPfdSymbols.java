@@ -18,7 +18,7 @@ final class GraphvizPfdSymbols {
   private static final Pattern SYMBOL = Pattern.compile("(<g [^>]*class=\"node pfd_([A-Z_]+)\"[^>]*>\\s*"
       + "<title>[^<]*</title>\\s*)<ellipse [^>]*cx=\"([-0-9.]+)\" cy=\"([-0-9.]+)\""
       + " rx=\"([0-9.]+)\" ry=\"([0-9.]+)\"\\s*/>\\s*<text [^>]*>[A-Z]+</text>"
-      + "(\\s*<text text-anchor=\"middle\" x=\")[-0-9.]+\" y=\"[-0-9.]+\"");
+      + "(\\s*<text [^>]*?\\bx=\")[-0-9.]+\"\\s+y=\"[-0-9.]+\"");
 
   /** Prevents construction. */
   private GraphvizPfdSymbols() {

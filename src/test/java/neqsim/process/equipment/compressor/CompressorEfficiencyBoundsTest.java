@@ -1,35 +1,57 @@
 package neqsim.process.equipment.compressor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
- * Tests clamped efficiency bounds on compressor configuration.
+ * Tests efficiency bounds on compressor configuration.
  */
 class CompressorEfficiencyBoundsTest {
   /**
-   * Ensure efficiencies above 1 are clamped to 1 and non-positive values are clamped to a small positive floor.
+   * An efficiency that is no fraction is refused, and the compressor keeps the value it had.
+   *
+   * @param value efficiency that can not be used
+   */
+  @ParameterizedTest
+  @ValueSource(doubles = {1.0000001, 1.2, 85.0, 0.0, -0.5, Double.NaN, Double.POSITIVE_INFINITY})
+  void testInvalidEfficiencyIsRefused(double value) {
+    Compressor compressor = new Compressor("export compressor");
+    compressor.setIsentropicEfficiency(0.78);
+    compressor.setPolytropicEfficiency(0.81);
+
+    IllegalArgumentException isentropic = assertThrows(IllegalArgumentException.class,
+        () -> compressor.setIsentropicEfficiency(value));
+    IllegalArgumentException polytropic = assertThrows(IllegalArgumentException.class,
+        () -> compressor.setPolytropicEfficiency(value));
+
+    assertTrue(isentropic.getMessage().contains("isentropicEfficiency " + value + " on export compressor"));
+    assertTrue(polytropic.getMessage().contains("polytropicEfficiency " + value + " on export compressor"));
+    assertEquals(0.78, compressor.getIsentropicEfficiency(), 0.0);
+    assertEquals(0.81, compressor.getPolytropicEfficiency(), 0.0);
+  }
+
+  /**
+   * A percentage gets a message with the fraction to use, and both ends of the valid range are handled.
    */
   @Test
-  void testEfficiencyClamping() {
-    Compressor compressor = new Compressor("efficiency clamp test");
+  void testPercentageIsExplainedAndUnityIsAccepted() {
+    Compressor compressor = new Compressor("export compressor");
+    IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+        () -> compressor.setIsentropicEfficiency(85.0));
+    assertTrue(refused.getMessage().contains("give 0.85"));
 
-    compressor.setIsentropicEfficiency(2.5);
-    assertEquals(1.0, compressor.getIsentropicEfficiency(), 1e-12);
-
-    compressor.setPolytropicEfficiency(1.8);
-    assertEquals(1.0, compressor.getPolytropicEfficiency(), 1e-12);
-
-    compressor.setIsentropicEfficiency(0.0);
-    assertTrue(compressor.getIsentropicEfficiency() > 0.0 && compressor.getIsentropicEfficiency() <= 1.0);
-
-    compressor.setPolytropicEfficiency(-0.2);
-    assertTrue(compressor.getPolytropicEfficiency() > 0.0 && compressor.getPolytropicEfficiency() <= 1.0);
+    compressor.setIsentropicEfficiency(1.0);
+    compressor.setPolytropicEfficiency(1.0e-3);
+    assertEquals(1.0, compressor.getIsentropicEfficiency(), 0.0);
+    assertEquals(1.0e-3, compressor.getPolytropicEfficiency(), 0.0);
   }
 
   /**

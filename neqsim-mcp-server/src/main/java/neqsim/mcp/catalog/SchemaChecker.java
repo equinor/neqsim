@@ -191,6 +191,8 @@ public final class SchemaChecker {
       return "null".equals(t);
     }
     switch (t) {
+    case "null":
+      return false; // The null instance case was handled above.
     case "object":
       return instance.isJsonObject();
     case "array":

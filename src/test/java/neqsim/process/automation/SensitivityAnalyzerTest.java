@@ -65,6 +65,53 @@ class SensitivityAnalyzerTest {
         && !Double.isInfinite(g.get("Compressor.polytropicEfficiency")));
   }
 
+  /**
+   * At an efficiency of 1 only the lower step is allowed. Isentropic power is the ideal power divided by the
+   * efficiency, so the derivative is minus the ideal power.
+   */
+  @Test
+  void derivativeAtTheUpperBoundUsesTheAllowedSide() {
+    ProcessSystem ps = buildCompressorProcess();
+    ((Compressor) ps.getUnit("Compressor")).setIsentropicEfficiency(1.0);
+    ps.run();
+    double idealPower = ((Compressor) ps.getUnit("Compressor")).getPower("kW");
+    List<String> power = Arrays.asList("Compressor.power");
+    List<String> efficiency = Arrays.asList("Compressor.isentropicEfficiency");
+    for (SensitivityAnalyzer.Mode mode : SensitivityAnalyzer.Mode.values()) {
+      SensitivityAnalyzer sens = new SensitivityAnalyzer(ps.getAutomation()).setMode(mode);
+      double single = sens.partial(efficiency.get(0), null, power.get(0), "kW");
+      assertEquals(-idealPower, single, 0.001 * idealPower);
+      assertEquals(single, sens.jacobian(power, "kW", efficiency, null)[0][0], 1.0e-3 * idealPower);
+      assertEquals(1.0, ((Compressor) ps.getUnit("Compressor")).getIsentropicEfficiency(), 0.0);
+    }
+  }
+
+  /**
+   * An input that was accepted but whose process solve failed is not an input-boundary refusal.
+   */
+  @Test
+  void acceptedProbeSolveFailureIsNotHiddenByOneSidedDifference() {
+    ProcessSystem ps = buildCompressorProcess();
+    ProcessAutomation automation = new ProcessAutomation(ps) {
+      @Override
+      public void run() {
+        if (getVariableValue("Compressor.outletPressure", "bara") > 80.0) {
+          throw new IllegalArgumentException("Synthetic process solve failure");
+        }
+        super.run();
+      }
+    };
+    SensitivityAnalyzer analyzer = new SensitivityAnalyzer(automation);
+    IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+        () -> analyzer.partial("Compressor.outletPressure", "bara", "Compressor.power", "kW"));
+    assertEquals("Synthetic process solve failure", error.getMessage());
+    assertEquals(80.0, automation.getVariableValue("Compressor.outletPressure", "bara"), 1.0e-9);
+    IllegalArgumentException jacobianError = assertThrows(IllegalArgumentException.class, () -> analyzer
+        .jacobian(Arrays.asList("Compressor.power"), "kW", Arrays.asList("Compressor.outletPressure"), "bara"));
+    assertEquals("Synthetic process solve failure", jacobianError.getMessage());
+    assertEquals(80.0, automation.getVariableValue("Compressor.outletPressure", "bara"), 1.0e-9);
+  }
+
   @Test
   void jacobianHasCorrectShape() {
     ProcessSystem ps = buildCompressorProcess();

@@ -479,19 +479,11 @@ public class CompressorDesignFeasibilityReport {
   }
 
   /**
-   * Check rotor dynamics (critical speed separation).
+   * Mark the missing rotor-bearing qualification independently of the ideal bare-shaft estimate.
    */
   private void checkRotorDynamics() {
-    double firstCritical = mechanicalDesign.getFirstCriticalSpeed();
-    double operatingSpeed = mechanicalDesign.getImpellerSizingSpeedRPM();
-    if (firstCritical > 0 && operatingSpeed > 0) {
-      double margin = Math.abs(firstCritical - operatingSpeed) / operatingSpeed * 100.0;
-      if (margin < 15.0) {
-        issues.add(new FeasibilityIssue(IssueSeverity.WARNING, "ROTOR_DYNAMICS",
-            "Operating speed " + String.format("%.0f", operatingSpeed) + " RPM is within 15% of first critical speed "
-                + String.format("%.0f", firstCritical) + " RPM. API 617 requires minimum 15% separation margin."));
-      }
-    }
+    issues.add(new FeasibilityIssue(IssueSeverity.WARNING, "ROTOR_DYNAMICS_UNVERIFIED",
+        "First lateral critical speed and separation margins require an assembled rotor-bearing analysis or vendor data."));
   }
 
   /**
@@ -798,6 +790,9 @@ public class CompressorDesignFeasibilityReport {
       mechDesign.put("maxContinuousSpeed_rpm", round(mechanicalDesign.getMaxContinuousSpeed(), 0));
       mechDesign.put("tripSpeed_rpm", round(mechanicalDesign.getTripSpeed(), 0));
       mechDesign.put("firstCriticalSpeed_rpm", round(mechanicalDesign.getFirstCriticalSpeed(), 0));
+      mechDesign.put("bareShaftFirstBendingFrequency_Hz",
+          round(mechanicalDesign.getBareShaftFirstBendingFrequencyHz(), 2));
+      mechDesign.put("rotorCriticalSpeedStatus", "NOT_EVALUATED");
       mechDesign.put("designPressure_bara", round(mechanicalDesign.getDesignPressure(), 1));
       mechDesign.put("designTemperature_C", round(mechanicalDesign.getDesignTemperature(), 1));
 

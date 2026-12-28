@@ -1405,10 +1405,12 @@ public abstract class Phase implements PhaseInterface {
     return ion;
   }
 
-  /** {@inheritDoc} */
-  @Override
-  public double getEntropy() {
-    ensureCaloricDerivatives();
+  /**
+   * Calculates the ideal-gas entropy of this phase at its current temperature, pressure, and composition.
+   *
+   * @return ideal-gas entropy in J/K
+   */
+  protected final double getIdealGasEntropy() {
     double tempVar = 0.0;
     for (int i = 0; i < numberOfComponents; i++) {
       tempVar += componentArray[i].getx() * componentArray[i].getIdEntropy(temperature);
@@ -1422,7 +1424,14 @@ public abstract class Phase implements PhaseInterface {
     }
 
     return tempVar * numberOfMolesInPhase - numberOfMolesInPhase * R * Math.log(pressure / referencePressure)
-        + tempVar2 * numberOfMolesInPhase + this.getSresTP();
+        + tempVar2 * numberOfMolesInPhase;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getEntropy() {
+    ensureCaloricDerivatives();
+    return getIdealGasEntropy() + this.getSresTP();
   }
 
   /**

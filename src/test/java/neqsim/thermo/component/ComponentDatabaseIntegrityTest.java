@@ -18,6 +18,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.zip.GZIPInputStream;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
@@ -575,11 +576,19 @@ public class ComponentDatabaseIntegrityTest {
    */
   @Test
   public void duplicatedLiquidViscosityTupleIsNotUsed() throws IOException {
-    String[] resources = {DATABASE_RESOURCE, "data/COMP_EXT.csv"};
+    String[] resources = {DATABASE_RESOURCE, "data/COMP_EXT.csv.gz"};
     for (String resource : resources) {
       InputStream stream = ComponentDatabaseIntegrityTest.class.getClassLoader().getResourceAsStream(resource);
       if (stream == null) {
         throw new IOException("resource not found on the classpath: " + resource);
+      }
+      if (resource.endsWith(".gz")) {
+        try {
+          stream = new GZIPInputStream(stream);
+        } catch (IOException ex) {
+          stream.close();
+          throw ex;
+        }
       }
       try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
         String firstLine = reader.readLine();

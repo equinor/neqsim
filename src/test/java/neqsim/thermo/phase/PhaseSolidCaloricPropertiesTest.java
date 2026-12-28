@@ -265,4 +265,30 @@ class PhaseSolidCaloricPropertiesTest extends neqsim.NeqSimTest {
     double heat = liquid.getEnthalpy() - wax.getEnthalpy() / wax.getNumberOfMolesInPhase();
     assertEquals(expected, heat, 0.005 * fusionHeat);
   }
+
+  /**
+   * Solid Gibbs energy agrees with {@code H - T * S} for both the solid fugacity model and the EOS-properties mode.
+   */
+  @Test
+  void solidGibbsEnergyMatchesEnthalpyMinusTemperatureTimesEntropy() {
+    SystemInterface co2Fluid = flash("SRK", "CO2", 190.0, 1.5);
+    PhaseSolid co2Solid = (PhaseSolid) co2Fluid.getPhase(0);
+    assertEquals(PhaseType.SOLID, co2Solid.getType());
+
+    co2Solid.setUseEosProperties(false);
+    double solidGibbsFromHS = co2Solid.getEnthalpy() - co2Solid.getTemperature() * co2Solid.getEntropy();
+    assertTrue(Double.isFinite(solidGibbsFromHS));
+    assertEquals(solidGibbsFromHS, co2Solid.getGibbsEnergy(), 1.0e-9 * Math.abs(solidGibbsFromHS) + 1.0e-9);
+
+    SystemInterface hexaneFluid = flash("SRK", "n-hexane", 170.0, 1.0);
+    PhaseSolid hexaneSolid = (PhaseSolid) hexaneFluid.getPhase(0);
+    assertEquals(PhaseType.SOLID, hexaneSolid.getType());
+
+    hexaneSolid.setUseEosProperties(true);
+    hexaneSolid.init(hexaneSolid.getNumberOfMolesInPhase(), hexaneSolid.getNumberOfComponents(), 2, PhaseType.SOLID,
+        1.0);
+    double eosGibbsFromHS = hexaneSolid.getEnthalpy() - hexaneSolid.getTemperature() * hexaneSolid.getEntropy();
+    assertTrue(Double.isFinite(eosGibbsFromHS));
+    assertEquals(eosGibbsFromHS, hexaneSolid.getGibbsEnergy(), 1.0e-9 * Math.abs(eosGibbsFromHS) + 1.0e-9);
+  }
 }

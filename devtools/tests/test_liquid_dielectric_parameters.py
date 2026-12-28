@@ -1,10 +1,17 @@
 """Verify liquid permittivity in both shipped tables before the extended loader overlays rows."""
 
 import csv
+import gzip
 from pathlib import Path
 
 DATA = Path(__file__).resolve().parents[2] / "src/main/resources/data"
 FIELDS = tuple(f"DIELECTRICPARAMETER{i}" for i in range(1, 6))
+
+
+def _open_csv(path: Path):
+    if path.suffix == ".gz":
+        return gzip.open(path, "rt", encoding="utf-8-sig", newline="")
+    return path.open(encoding="utf-8-sig", newline="")
 
 # CAS, absolute tolerance, (T in K, relative permittivity). Sources and ranges
 # are given in the ionic and electrolyte section of the component database guide.
@@ -50,11 +57,11 @@ def test_liquid_dielectric_parameters():
     tables = []
     for filename, aliases in (
         ("COMP.csv", STANDARD_ALIASES),
-        ("COMP_EXT.csv", EXTENDED_ALIASES),
+        ("COMP_EXT.csv.gz", EXTENDED_ALIASES),
     ):
         expected_names = set(REFERENCES) | {"MEG"} | set(aliases)
         selected = {}
-        with (DATA / filename).open(encoding="utf-8-sig", newline="") as stream:
+        with _open_csv(DATA / filename) as stream:
             for row in csv.DictReader(stream):
                 name = row["NAME"]
                 if name not in expected_names:
@@ -98,7 +105,7 @@ def test_expanded_liquid_references():
     tables = []
     for filename, column in (
         ("COMP.csv", "standard_names"),
-        ("COMP_EXT.csv", "extended_names"),
+        ("COMP_EXT.csv.gz", "extended_names"),
     ):
         expected = {}
         for reference in references:
@@ -107,7 +114,7 @@ def test_expanded_liquid_references():
                 expected[name] = reference
         parents = {r["canonical"] for r in references if r["canonical"]}
         rows = {}
-        with (DATA / filename).open(encoding="utf-8-sig", newline="") as stream:
+        with _open_csv(DATA / filename) as stream:
             for row in csv.DictReader(stream):
                 name = row["NAME"]
                 if name in expected or name in parents:

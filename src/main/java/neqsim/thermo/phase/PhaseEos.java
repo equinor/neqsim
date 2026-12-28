@@ -1422,6 +1422,22 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
         - numberOfMolesInPhase * R * temperature * (1.0 + Math.log(Z));
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * Evaluated directly from the ideal-gas Gibbs energy and {@link #getGresTP()} rather than
+   * {@code getEnthalpy() - temperature * getEntropy()}. The enthalpy and entropy residuals share a
+   * {@code -R * T^2 * dFdT()} term that cancels algebraically, so subtracting them at init level 1 (where temperature
+   * derivatives are not updated) can suffer catastrophic cancellation if {@code dFdT()} is stale from a different molar
+   * scale.
+   * </p>
+   */
+  @Override
+  public double getGibbsEnergy() {
+    return getHID() * numberOfMolesInPhase - temperature * getIdealGasEntropy() + getGresTP();
+  }
+
   /** {@inheritDoc} */
   @Override
   public double getSresTV() {

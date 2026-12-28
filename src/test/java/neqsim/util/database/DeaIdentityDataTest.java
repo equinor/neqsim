@@ -42,7 +42,7 @@ class DeaIdentityDataTest {
         assertEquals(0.1051356, fluid.getComponent("DEA").getMolarMass(), 1.0e-10);
         assertEquals(0.2102712, fluid.getMass("kg"), 1.0e-10);
       }
-      NeqSimDataBase.updateTable("COMP", "data/COMP_EXT.csv");
+      NeqSimDataBase.updateTable("COMP", "data/COMP_EXT.csv.gz");
       assertSpeciesIdentity("DEA", "111-42-2", "C4H11NO2", 105.1356);
       assertSpeciesIdentity("DEA+", "0-0-0-0", "C4H12NO2", 106.145);
       assertSpeciesIdentity("DEACOO-", "0-0-0-0", "C5H10NO4", 148.138);

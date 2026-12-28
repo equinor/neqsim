@@ -357,6 +357,25 @@ or blowdown transient. Rupture is predicted at the first crossover where the
 stress reaches the allowable strength; the crossover time is found by linear
 interpolation. The temperature derating is supplied by `MaterialStrengthCurve`.
 
+The default `carbonSteel()` and `forApi5LPipeGrade()` paths apply the same
+legacy retained-strength factors to ambient yield and tensile strength. The
+factors are **0.52 at 400 °C** and **0.32 at 500 °C**, relative to their 20 °C
+inputs. API 5L grade lookup only supplies ambient SMYS and SMTS. The
+elevated-temperature factors have unverified provenance, which the result's
+`dataSource` now exposes.
+
+`PipeFireRuptureMaterial.spreadsheetCarbonSteel360Api5lX52()` supplies a
+different workbook benchmark. It uses absolute UTS of 480 MPa at 400 °C
+and 400 MPa at 500 °C with separate strain-rate and rupture-strain inputs.
+Relative to the workbook's **0 °C** point of 545 MPa, those are about 0.881
+and 0.734. Use the appropriate reference temperature when comparing factors.
+This contrast does not establish an equivalent curve for every X52 pipe
+or for LPG vessels. See the [Scandpower fire guidelines, Appendix B](https://www.iomosaic.com/diersweb/docs/Scandpower%20Fire%20Guidelines%20Version%202.pdf)
+for the role and uncertainty of temperature-dependent material data in pipe
+rupture analysis. The code identifies the implementation's workbook source
+separately. The existing factors remain the default. For qualification, select a
+traceable curve for the actual material, failure model and temperature range.
+
 ```java
 import neqsim.process.safety.rupture.VesselRuptureAnalyzer;
 import neqsim.process.safety.rupture.VesselRuptureAnalyzer.VesselRuptureResult;

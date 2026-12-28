@@ -3,7 +3,7 @@
 This directory contains Jupyter notebooks, Java examples, and case studies demonstrating NeqSim capabilities.
 
 Start with the [maintained examples catalog](../docs/examples/index.md) for guided
-entry points and stored notebook execution status. The links below are navigation,
+entry points. The links below are navigation,
 not a claim that every example has been executed against the current checkout.
 Read each example's setup, assumptions, validation evidence, and limitations before reuse.
 

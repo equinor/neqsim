@@ -209,6 +209,7 @@ Equipment that is used outside its duty is reported in the same way:
 |------|---------|------|
 | `COMPRESSOR_LIQUID_INLET` | Liquid at the inlet: above 0.1 mass% / above 5 mass%. Set `wetGas: true` for a wet gas machine | `warning` / `failed` |
 | `COMPRESSOR_PRESSURE_DROP` | The compressor lowers the pressure | `failed` |
+| `EXPANDER_PRESSURE_RISE` | The expander raises the pressure | `failed` |
 | `COMPRESSOR_DISCHARGE_TEMPERATURE` | Above 180 °C | `warning` |
 | `COMPRESSOR_OUTSIDE_MAP` | In surge, past the choke line, or outside the speeds of its map | `warning` |
 | `COMPRESSOR_PRESSURE_NOT_MET` | With a map and a fixed speed, the delivered pressure is more than 0.5 % from the `outletPressure` that was set. Use `solveSpeed: true` to meet the pressure | `warning` |
@@ -217,6 +218,7 @@ Equipment that is used outside its duty is reported in the same way:
 | `COOLER_NEEDS_COLD_UTILITY` | Standard cooler below the 20 °C screening reference without a specified cooling supply | `warning` |
 | `COOLER_CRITICAL_REGION` | Pure-fluid gas fraction falls near saturation within 5 K of criticality or at pressures at or above critical pressure | `warning` |
 | `PUMP_GAS_INLET` | More than 0.1 mass% gas at the inlet | `warning` |
+| `PUMP_NPSH_MARGIN` | Available NPSH below 1.3 times the required NPSH, or unknown. Give `suctionLiquidHeight` when the pump stands below a vessel. The code is `PUMP_CAVITATION` with `checkNPSH: true` | `warning` |
 
 `MISSING_HEAT_CAPACITY` gives `warning` when a neutral component has no ideal gas heat capacity in the
 component database. All duties with that component are too low. `runFlash` gives the same warning.

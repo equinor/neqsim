@@ -8,8 +8,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import neqsim.mathlib.linearalgebra.EjmlLinearAlgebra;
 import neqsim.mathlib.linearalgebra.LinearAlgebraOperations;
-import neqsim.mathlib.linearalgebra.OjAlgoLinearAlgebra;
 import neqsim.mathlib.linearalgebra.SingularValueDecompositionResult;
 
 /**
@@ -33,7 +33,7 @@ public final class PitzerBinaryVolumetricRegression implements Serializable {
   private static final int PARAMETER_COUNT = 4;
   private static final double RELATIVE_RANK_TOLERANCE = 1.0e-12;
   private static final double MAXIMUM_CONDITION_NUMBER = 1.0e10;
-  private static final LinearAlgebraOperations ALGEBRA = new OjAlgoLinearAlgebra();
+  private static final LinearAlgebraOperations ALGEBRA = new EjmlLinearAlgebra();
 
   private final PitzerBinaryVolumetricModel model;
 
@@ -135,14 +135,28 @@ public final class PitzerBinaryVolumetricRegression implements Serializable {
           "Volumetric Pitzer regression design is ill-conditioned: scaled condition number " + conditionNumber);
     }
 
-    double[] scaledSolution = ALGEBRA.solveLeastSquares(scaledDesign, weightedResponse);
+    // The full-rank SVD used for diagnostics and covariance also solves the weighted system.
+    // Apply V * diag(1 / sigma) * U^T directly without forming a pseudoinverse.
+    double[][] left = decomposition.getLeftSingularVectors();
+    double[][] right = decomposition.getRightSingularVectors();
+    double[] scaledSolution = new double[PARAMETER_COUNT];
+    for (int mode = 0; mode < PARAMETER_COUNT; mode++) {
+      double projection = 0.0;
+      for (int row = 0; row < observationCount; row++) {
+        projection += left[row][mode] * weightedResponse[row];
+      }
+      double amplitude = projection / singularValues[mode];
+      for (int column = 0; column < PARAMETER_COUNT; column++) {
+        scaledSolution[column] += right[column][mode] * amplitude;
+      }
+    }
     double[] coefficients = new double[PARAMETER_COUNT];
     for (int index = 0; index < PARAMETER_COUNT; index++) {
       coefficients[index] = scaledSolution[index] / columnNorms[index];
       requireFinite(coefficients[index], "Fitted volumetric Pitzer coefficient");
     }
 
-    double[][] covariance = calculateCovariance(decomposition, singularValues, columnNorms);
+    double[][] covariance = calculateCovariance(right, singularValues, columnNorms);
     double[] standardUncertainties = new double[PARAMETER_COUNT];
     for (int index = 0; index < PARAMETER_COUNT; index++) {
       double variance = covariance[index][index];
@@ -204,9 +218,8 @@ public final class PitzerBinaryVolumetricRegression implements Serializable {
     return norms;
   }
 
-  private static double[][] calculateCovariance(SingularValueDecompositionResult decomposition, double[] singularValues,
+  private static double[][] calculateCovariance(double[][] rightSingularVectors, double[] singularValues,
       double[] columnNorms) {
-    double[][] rightSingularVectors = decomposition.getRightSingularVectors();
     double[][] covariance = new double[PARAMETER_COUNT][PARAMETER_COUNT];
     for (int row = 0; row < PARAMETER_COUNT; row++) {
       for (int column = 0; column < PARAMETER_COUNT; column++) {

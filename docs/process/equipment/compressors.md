@@ -65,6 +65,19 @@ System.out.println("Outlet temperature: " + outletT + " °C");
 
 ## Calculation Methods
 
+`setIsentropicEfficiency` and `setPolytropicEfficiency` take a fraction above 0
+and at most 1. Any other value, such as `75` for 75 %, throws an
+`IllegalArgumentException` and the old value is kept. Efficiencies that the
+compressor calculates or reads from its map are still limited to this range with
+a warning in the log.
+
+For compression duty the outlet pressure must be above the inlet pressure. Equal
+pressures are permitted as a zero-work operating point. A compressor set to a lower
+pressure still runs and reports negative power. Check the solved process with
+`ProcessValidator`, which gives the error `COMPRESSOR_PRESSURE_DROP`. The run also
+logs a warning, but NeqSim logging is off by default. Use an `Expander` or a valve
+to lower the pressure.
+
 For single-phase inlets, `setUseGERG2008(true)`, `setUseLeachman(true)` or
 `setUseVega(true)` selects the matching PS solver for the model's entropy
 reference. Isentropic, polytropic and specified-outlet-temperature calculations

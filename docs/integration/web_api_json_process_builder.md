@@ -238,10 +238,13 @@ but gives a warning.
 
 **Flow rate** of a `Stream` is zero or positive. A negative value stops the build with the error `NEGATIVE_FLOW_RATE`.
 
-**Pump suction:** a `Pump` on liquid at its boiling point, such as the liquid from a separator, gives a note, because
-the height of the vessel is not in the model. Give `suctionLiquidHeight` (m), `suctionLinePressureDrop` (bar) and
-`checkNPSH: true` to check it. Too little suction head then gives a warning with the available and the required value,
-and the quality gate `warning` in `runProcess`. The two values are only used for the suction head, not for the pump power.
+**Pump suction:** every `Pump` with liquid at the inlet is screened. When the available NPSH is less than 1.3 times
+(`NPSHMargin`) the required NPSH, or when the margin is unknown, the reply has a warning with the values and
+`runProcess` gives the quality gate `warning`. The height of the vessel is not in the model, so a pump on boiling liquid
+from a separator gives this warning until `suctionLiquidHeight` (m) is given. `suctionLinePressureDrop` (bar) is
+subtracted. The two values are only used for the suction head, not for the pump power. Without an NPSH curve the required
+value is a coarse estimate from the flow, and the message says so. The code is `PUMP_NPSH_MARGIN`, or `PUMP_CAVITATION`
+when `checkNPSH` is `true`.
 
 ### Compressor Driver Limits
 

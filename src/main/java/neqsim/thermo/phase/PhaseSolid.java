@@ -112,6 +112,26 @@ public abstract class PhaseSolid extends PhaseSrkEos {
   }
 
   /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * With EOS properties the phase is a heavy liquid and the heat of fusion is subtracted to match
+   * {@link #getEnthalpy()}.
+   * </p>
+   */
+  @Override
+  public double getGibbsEnergy() {
+    if (!useEosProperties) {
+      return super.getGibbsEnergy();
+    }
+    double fusionHeat = 0.0;
+    for (int i = 0; i < numberOfComponents; i++) {
+      fusionHeat += getComponent(i).getNumberOfMolesInPhase() * getComponent(i).getHeatOfFusion();
+    }
+    return super.getGibbsEnergy() - fusionHeat;
+  }
+
+  /**
    * Sum the residual Gibbs energy, enthalpy and heat capacity of the solid components.
    *
    * <p>
@@ -250,6 +270,22 @@ public abstract class PhaseSolid extends PhaseSrkEos {
     }
     double[] residuals = calcSolidResiduals();
     return (residuals[1] - residuals[0]) / temperature;
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * Returns the solid residual Gibbs energy from the solid fugacity model, or the underlying EOS value when
+   * {@link #isUseEosProperties()} is true.
+   * </p>
+   */
+  @Override
+  public double getGresTP() {
+    if (useEosProperties) {
+      return super.getGresTP();
+    }
+    return calcSolidResiduals()[0];
   }
 
   /**

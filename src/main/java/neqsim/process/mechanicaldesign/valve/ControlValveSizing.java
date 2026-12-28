@@ -35,17 +35,19 @@ public class ControlValveSizing implements ControlValveSizingInterface, Serializ
   /** Standard pressure for IEC 60534 gas volumetric flow [kPa]. */
   static final double P_STD_KPA = 101.325;
 
+  private static final double LEGACY_DEFAULT_XT = 0.137;
+
   /**
    * Terminal pressure-drop ratio factor xT of the IEC 60534-2-1 gas equations (dimensionless).
    *
    * <p>
-   * The default of 0.137 chokes the flow at x = Fgamma * xT (about 0.17) and, through the expansion factor Y = 1 - x /
-   * (3 Fgamma xT), roughly doubles the pressure drop of a gas valve operating at dP/P1 of about 0.14 compared with xT =
-   * 0.7. Set the value from the vendor datasheet with {@link #setxT(double)} before running a gas valve at a pressure
-   * ratio above about 0.1 (see ThrottlingValveGasXtBenchmarkTest).
+   * The legacy default affects the expansion factor and the onset of choking. Set a trim-specific value from the vendor
+   * datasheet with {@link #setxT(double)} before using a result for sizing.
    * </p>
    */
-  double xT = 0.137;
+  double xT = LEGACY_DEFAULT_XT;
+  private boolean xTExplicitlySet;
+
   /** Whether the sizing equations cap flow at the choked-flow limit. */
   boolean allowChoked = false;
 
@@ -79,6 +81,16 @@ public class ControlValveSizing implements ControlValveSizingInterface, Serializ
   @Override
   public void setxT(double xT) {
     this.xT = xT;
+    xTExplicitlySet = true;
+  }
+
+  /**
+   * Identifies an unchanged legacy default, including older serialized methods without a provenance field.
+   *
+   * @return whether the applied xT has the default value and no explicit setting is recorded
+   */
+  protected boolean isXtFromDefault() {
+    return !xTExplicitlySet && xT == LEGACY_DEFAULT_XT;
   }
 
   /**
