@@ -699,6 +699,7 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
       updateTable("STOCCOEFDATA");
       updateTable("REACTIONDATA");
       updateTable("REACTIONDATAPITZER");
+      updateTable("REACTIONDATACPAMM");
       // Table ReactionKSPdata is not in use anywhere
       updateTable("ReactionKSPdata");
       updateTable("AdsorptionParameters");
