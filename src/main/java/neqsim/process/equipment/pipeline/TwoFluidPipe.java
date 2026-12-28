@@ -6139,7 +6139,8 @@ public class TwoFluidPipe extends Pipeline {
 
     TwoFluidComponentTransport initializedTransport = componentTransport;
     if (initializedTransport == null) {
-      initializedTransport = new TwoFluidComponentTransport(referenceFluid, sections, initialAqueousFluid);
+      initializedTransport = TwoFluidComponentTransport.fromAcceptedSteadyState(referenceFluid, sections,
+          initialAqueousFluid);
     }
 
     setIncludeEnergyEquation(true);
