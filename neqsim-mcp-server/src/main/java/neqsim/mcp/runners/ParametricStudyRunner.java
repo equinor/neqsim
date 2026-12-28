@@ -612,9 +612,9 @@ public class ParametricStudyRunner {
     AutomationDiagnostics.DiagnosticResult diagnosis = auto.getDiagnostics().validatePhysicalBounds(property, value,
         sweep.unit);
     if (diagnosis != null && !"WARNING".equals(diagnosis.getContext().get("severity"))) {
-      throw new IllegalArgumentException("Input '" + sweep.address + "': " + (value + " " + sweep.unit).trim()
-          + " is outside the physical limits " + diagnosis.getContext().get("hardMin") + " to "
-          + diagnosis.getContext().get("hardMax") + ".");
+      throw new IllegalArgumentException(
+          "Input '" + sweep.address + "': " + (value + " " + sweep.unit).trim() + " is outside the physical limits "
+              + diagnosis.getContext().get("hardMin") + " to " + diagnosis.getContext().get("hardMax") + ".");
     }
   }
 

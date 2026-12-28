@@ -3086,9 +3086,10 @@ public final class SchemaCatalog {
     Map<String, Object> sweep = new LinkedHashMap<String, Object>();
     sweep.put("type", "object");
     Map<String, Object> sweepProps = new LinkedHashMap<String, Object>();
-    sweepProps.put("address", stringProp("Address of a settable variable: '<unit>.<property>', e.g. "
-        + "'Compressor.outletPressure', 'Compressor.isentropicEfficiency' or 'Feed.flowRate'. The name is "
-        + "outletPressure, not outPressure as in process JSON. listUnitVariables lists them"));
+    sweepProps.put("address",
+        stringProp("Address of a settable variable: '<unit>.<property>', e.g. "
+            + "'Compressor.outletPressure', 'Compressor.isentropicEfficiency' or 'Feed.flowRate'. The name is "
+            + "outletPressure, not outPressure as in process JSON. listUnitVariables lists them"));
     sweepProps.put("values", numberArraySchema("Explicit values to sweep"));
     sweepProps.put("from", numberProp("Range start (with to and steps instead of values)"));
     sweepProps.put("to", numberProp("Range end"));
