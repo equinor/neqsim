@@ -425,6 +425,22 @@ two square roots and a polynomial; integer powers use products. No mutable state
 or additional EOS solve is introduced on the ordinary finite-density path. Timing does
 not measure an entire flash/process calculation or establish a stable speedup guarantee.
 
+These times are for a given density. Since the correlation needs a reference density, a phase with SRK, PR, CPA or
+another non-reference equation now also solves the Span–Wagner density. Best batch times in one local run (Java 21, SRK
+phases) were:
+
+| T (K) | P (bara) | With the SRK density (µs/call) | With the Span–Wagner density (µs/call) |
+|---:|---:|---:|---:|
+| 283.15 | 30 | 0.1 | 19 |
+| 283.15 | 100 | 0.1 | 22 |
+| 304.2 | 74 | 0.1 | 33 |
+| 320 | 100 | 0.1 | 12 |
+| 400 | 50 | 0.1 | 11 |
+
+A TP flash with `initProperties()` took 15 to 120 µs in the same run. `CO2Model` is opt-in for these equations, and
+Span–Wagner, GERG and EOS-CG phases use their own density without this solve. `CO2ViscosityBenchmarkTest` now measures
+the SRK phase-bound call.
+
 ## Remaining priorities and evidence gates
 
 1. Obtain sixth-edition equation/errata evidence and attach per-method provenance before making

@@ -71,11 +71,20 @@ class TransientPipeTest {
       for (int i = 0; i < pressure.length; i++) {
         assertTrue(velocity[i] > 0.0 && velocity[i] < 5.0, "gas velocity at " + i);
         assertEquals(50.0e5, pressure[i], 0.5e5, "pressure at " + i);
-        if (i > 0) {
-          // At 10 s this horizontal constant-feed case should have no alternating gradients.
-          assertTrue(pressure[i] <= pressure[i - 1] + 1.0, "pressure reversal at " + i);
+      }
+      // At 10 s liquid collects in the first cells, because the pipe starts without slip and the steady level is
+      // higher.
+      // That gives one pressure maximum at the front. Alternating cell pressures would give many.
+      int reversals = 0;
+      for (int i = 2; i < pressure.length; i++) {
+        if ((pressure[i] - pressure[i - 1]) * (pressure[i - 1] - pressure[i - 2]) < 0.0) {
+          reversals++;
+        }
+        if (i > 5) {
+          assertTrue(pressure[i] < pressure[i - 1], "pressure reversal downstream of the front at " + i);
         }
       }
+      assertTrue(reversals <= 1, "pressure gradient changes sign " + reversals + " times");
     }
   }
 

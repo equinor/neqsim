@@ -99,9 +99,10 @@ class DriftFluxModelTest {
 
     DriftFluxParameters params = model.calculateDriftFlux(section);
 
-    // The horizontal balance equates the two phase momentum flux densities.
-    assertEquals(section.getGasDensity() * params.gasVelocity * params.gasVelocity,
-        section.getLiquidDensity() * params.liquidVelocity * params.liquidVelocity, 1e-8);
+    // The level solves the Taitel and Dukler balance, also in a level pipe.
+    double holdup = StratifiedFlowBalance.solveLiquidHoldup(0.3 * 0.5, 0.7 * 3, 0.2, 0.0, 800, 50, 1e-3, 1.5e-5);
+    assertEquals(holdup, params.liquidHoldup, 1e-10);
+    assertTrue(params.gasVelocity > params.liquidVelocity, "gas is faster than the liquid it drags along");
     assertEquals(0.7 * 3, params.voidFraction * params.gasVelocity, 1e-10);
     assertEquals(0.3 * 0.5, params.liquidHoldup * params.liquidVelocity, 1e-10);
     assertTrue(params.liquidHoldup >= 0 && params.liquidHoldup <= 1);

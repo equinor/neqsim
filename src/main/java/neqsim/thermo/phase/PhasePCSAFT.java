@@ -141,6 +141,12 @@ public class PhasePCSAFT extends PhaseSrkEos {
     super.init(totalNumberOfMoles, numberOfComponents, initType, pt, beta);
   }
 
+  /** {@inheritDoc} */
+  @Override
+  void initSpecifiedVolume() {
+    volInit();
+  }
+
   /**
    * volInit.
    */

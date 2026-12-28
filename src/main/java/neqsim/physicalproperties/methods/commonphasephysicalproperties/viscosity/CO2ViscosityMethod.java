@@ -1,7 +1,7 @@
 package neqsim.physicalproperties.methods.commonphasephysicalproperties.viscosity;
 
+import neqsim.physicalproperties.methods.commonphasephysicalproperties.CO2ReferenceDensity;
 import neqsim.physicalproperties.system.PhysicalProperties;
-import neqsim.thermo.util.spanwagner.NeqSimSpanWagner;
 
 /**
  * Pure-CO2 background viscosity of Laesecke and Muzny, JPCRD 46, 013107 (2017).
@@ -14,6 +14,9 @@ import neqsim.thermo.util.spanwagner.NeqSimSpanWagner;
  * and nonnegative density. Callers must separately establish a physical fluid state inside the paper's gas or
  * compressed-fluid range; mathematical input checks do not enforce the melting curve. The dilute-only API additionally
  * permits the paper's documented extrapolation to 10000 K.
+ *
+ * The phase-bound calculation takes the density from {@link CO2ReferenceDensity}: the phase's own density for a
+ * reference equation of state, and otherwise the Span-Wagner density at the phase's temperature and pressure.
  *
  * @author Even Solbraa
  * @version 1.1
@@ -57,13 +60,7 @@ public class CO2ViscosityMethod extends Viscosity {
     }
     double temperature = phase.getPhase().getTemperature();
     requireTemperature(temperature, 2000.0);
-    double density = phase.getPhase().getDensity();
-    if (!Double.isFinite(density) || density <= 0.0 || density > 1e6) {
-      double[] properties = NeqSimSpanWagner.getProperties(temperature, phase.getPhase().getPressure() * 1e5,
-          phase.getPhase().getType());
-      density = properties[0] * phase.getPhase().getComponent(0).getMolarMass();
-    }
-    return calculateViscosity(temperature, density);
+    return calculateViscosity(temperature, CO2ReferenceDensity.getMassDensity(phase.getPhase()));
   }
 
   /**

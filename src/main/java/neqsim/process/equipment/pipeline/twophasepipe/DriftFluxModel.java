@@ -95,7 +95,7 @@ public class DriftFluxModel implements Serializable {
 
     case STRATIFIED_SMOOTH:
     case STRATIFIED_WAVY:
-      calculateStratifiedFlowParameters(params, U_SL, U_SG, D, theta, rho_L, rho_G, mu_L);
+      calculateStratifiedFlowParameters(params, U_SL, U_SG, D, theta, rho_L, rho_G, mu_L, section.getGasViscosity());
       break;
 
     default:
@@ -131,9 +131,33 @@ public class DriftFluxModel implements Serializable {
       if (params.liquidVelocity > 1e-10) {
         params.slipRatio = params.gasVelocity / params.liquidVelocity;
       }
+    } else {
+      // The closures are made for flow away from the inlet. For no flow or flow towards the inlet, keep the state of
+      // the section, so that friction still acts against the flow. With empty holdups it would be zero.
+      DriftFluxParameters state = stateOf(section);
+      state.C0 = params.C0;
+      state.driftVelocity = params.driftVelocity;
+      return state;
     }
 
     return params;
+  }
+
+  /**
+   * Describe the holdups and velocities that a section has now, without any slip correlation.
+   *
+   * @param section pipe section with current state
+   * @return parameters with C0 = 1 and no drift velocity
+   */
+  static DriftFluxParameters stateOf(PipeSection section) {
+    DriftFluxParameters state = new DriftFluxParameters();
+    state.C0 = 1.0;
+    state.voidFraction = section.getGasHoldup();
+    state.liquidHoldup = section.getLiquidHoldup();
+    state.gasVelocity = section.getGasVelocity();
+    state.liquidVelocity = section.getLiquidVelocity();
+    state.slipRatio = state.liquidVelocity != 0.0 ? state.gasVelocity / state.liquidVelocity : 0.0;
+    return state;
   }
 
   /**
@@ -251,7 +275,8 @@ public class DriftFluxModel implements Serializable {
    * Calculate parameters for stratified flow.
    *
    * <p>
-   * Stratified flow doesn't follow simple drift-flux; use momentum balance.
+   * Stratified flow doesn't follow simple drift-flux. The level is the solution of the momentum balance of Taitel and
+   * Dukler (1976), see {@link StratifiedFlowBalance}.
    * </p>
    *
    * @param params drift flux parameters to be calculated
@@ -262,101 +287,25 @@ public class DriftFluxModel implements Serializable {
    * @param rho_L liquid density
    * @param rho_G gas density
    * @param mu_L liquid viscosity
+   * @param mu_G gas viscosity
    */
   private void calculateStratifiedFlowParameters(DriftFluxParameters params, double U_SL, double U_SG, double D,
-      double theta, double rho_L, double rho_G, double mu_L) {
-    // For stratified flow, C0 and drift velocity concept doesn't apply directly
-    // Instead, calculate holdup from momentum balance
-
-    if (theta == 0.0 && U_SL > 0.0 && U_SG > 0.0 && rho_L > 0.0 && rho_G > 0.0) {
-      // Horizontal limit of the momentum balance in estimateStratifiedLevel:
-      // rho_G v_G^2 = rho_L v_L^2. With alpha_G + alpha_L = 1, this
-      // gives v_G = U_SG + U_SL sqrt(rho_L / rho_G) without level iteration.
-      params.C0 = (U_SG + U_SL * Math.sqrt(rho_L / rho_G)) / (U_SL + U_SG);
-      params.driftVelocity = 0.0;
+      double theta, double rho_L, double rho_G, double mu_L, double mu_G) {
+    // Stratified flow has no constant C0 and drift velocity. The level comes from the momentum balance, also in a
+    // level pipe, so that a very small slope gives almost the same answer as no slope.
+    double alpha_L = StratifiedFlowBalance.solveLiquidHoldup(U_SL, U_SG, D, theta, rho_L, rho_G, mu_L, mu_G);
+    params.C0 = 1.0;
+    params.driftVelocity = 0.0;
+    if (!(alpha_L > 0.0 && alpha_L < 1.0)) {
+      // One phase stands still or runs backwards: the balance has no co-current level. Use no slip.
       return;
     }
-    double h_L = estimateStratifiedLevel(U_SL, U_SG, D, theta, rho_L, rho_G, mu_L);
-    double alpha_L = calculateHoldupFromLevel(h_L, D);
-
     params.liquidHoldup = alpha_L;
     params.voidFraction = 1.0 - alpha_L;
-
-    // Calculate equivalent C0 and drift velocity
-    if (U_SL + U_SG > 1e-10 && params.voidFraction > 1e-10) {
-      // v_G = U_SG / alpha_G = C0 * v_m + v_d
-      params.gasVelocity = U_SG / params.voidFraction;
-      params.liquidVelocity = U_SL / Math.max(params.liquidHoldup, 1e-10);
-
-      // Back-calculate C0 assuming v_d = 0 for stratified
-      params.C0 = params.gasVelocity / (U_SL + U_SG);
-      params.driftVelocity = 0;
-    } else {
-      params.C0 = 1.0;
-      params.driftVelocity = 0;
-    }
-  }
-
-  /**
-   * Estimate liquid level in stratified flow.
-   *
-   * @param U_SL superficial liquid velocity (m/s)
-   * @param U_SG superficial gas velocity (m/s)
-   * @param D pipe diameter (m)
-   * @param theta pipe inclination angle (rad)
-   * @param rho_L liquid density (kg/m³)
-   * @param rho_G gas density (kg/m³)
-   * @param mu_L liquid viscosity (Pa·s)
-   * @return liquid level height (m)
-   */
-  private double estimateStratifiedLevel(double U_SL, double U_SG, double D, double theta, double rho_L, double rho_G,
-      double mu_L) {
-    // Iterative solution of momentum balance
-    double h = 0.5 * D;
-
-    for (int iter = 0; iter < 20; iter++) {
-      double alpha_L = calculateHoldupFromLevel(h, D);
-      double alpha_G = 1.0 - alpha_L;
-
-      if (alpha_L < 0.01 || alpha_G < 0.01) {
-        break;
-      }
-
-      double A = Math.PI * D * D / 4.0;
-      double A_L = alpha_L * A;
-      double A_G = alpha_G * A;
-
-      double U_L = U_SL * A / A_L;
-      double U_G = U_SG * A / A_G;
-
-      // Simplified momentum balance
-      double tau_ratio = (rho_G * U_G * U_G) / (rho_L * U_L * U_L + 1e-10);
-      double gravity_effect = (rho_L - rho_G) * GRAVITY * Math.sin(theta) * D / (rho_L * U_L * U_L + 1e-10);
-
-      // Adjust level based on balance
-      double adjustment = 0.05 * D * (tau_ratio - 1.0 - gravity_effect);
-      h = Math.max(0.01 * D, Math.min(0.99 * D, h - adjustment));
-    }
-
-    return h;
-  }
-
-  /**
-   * Calculate holdup from liquid level in circular pipe.
-   *
-   * @param h liquid level height (m)
-   * @param D pipe diameter (m)
-   * @return liquid holdup fraction (0-1)
-   */
-  private double calculateHoldupFromLevel(double h, double D) {
-    if (h <= 0) {
-      return 0;
-    }
-    if (h >= D) {
-      return 1;
-    }
-    double theta = 2.0 * Math.acos(1.0 - 2.0 * h / D);
-    return (theta - Math.sin(theta)) / (2.0 * Math.PI);
+    params.gasVelocity = U_SG / params.voidFraction;
+    params.liquidVelocity = U_SL / params.liquidHoldup;
+    // Express the slip as C0 with zero drift velocity: v_G = C0 * v_m
+    params.C0 = params.gasVelocity / (U_SL + U_SG);
   }
 
   /**
@@ -518,14 +467,13 @@ public class DriftFluxModel implements Serializable {
    * @param section Pipe section
    * @param params Drift-flux parameters
    * @param roughness Pipe roughness (m)
-   * @return Friction factor
+   * @return Friction pressure gradient (Pa/m)
    */
   private double calculateStratifiedFriction(PipeSection section, DriftFluxParameters params, double roughness) {
     double D = section.getDiameter();
-    double h_L = params.liquidHoldup * D; // Approximate
 
     // Calculate wetted perimeters and hydraulic diameters
-    double beta = 2.0 * Math.acos(1.0 - 2.0 * h_L / D);
+    double beta = StratifiedFlowBalance.wettedAngle(params.liquidHoldup);
     double A_L = D * D / 8.0 * (beta - Math.sin(beta));
     double A_G = Math.PI * D * D / 4.0 - A_L;
     double S_L = D * beta / 2.0;

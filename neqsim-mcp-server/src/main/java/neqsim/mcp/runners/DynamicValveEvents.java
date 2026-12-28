@@ -44,7 +44,9 @@ final class DynamicValveEvents {
     }
     for (JsonElement item : events) {
       JsonObject event = item.getAsJsonObject();
-      ProcessEquipmentInterface unit = process.getUnit(event.get("unit").getAsString());
+      ProcessEquipmentInterface unit = process.getUnit(DynamicInput.string(event, "unit", "events.unit",
+          "Give the name of the valve in unit, for example {\"time_seconds\": 30, \"unit\": \"XV\", "
+              + "\"action\": \"close\"}."));
       if (!(unit instanceof ESDValve || unit instanceof ControlValve
           || unit != null && unit.getClass() == ThrottlingValve.class)) {
         throw new IllegalArgumentException("Expected an ESD or throttling valve: " + event.get("unit"));

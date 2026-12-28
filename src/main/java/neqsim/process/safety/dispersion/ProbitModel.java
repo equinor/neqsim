@@ -28,12 +28,12 @@ public class ProbitModel implements Serializable {
   private final double n;
 
   /**
-   * Construct a probit model with constants Y = a + b · ln(D^n) ≡ a + b·n·ln(D). Many sources publish (a, b) with n
-   * already absorbed; in that case set n = 1.
+   * Construct a probit model with constants Y = a + b · ln(D). The toxic concentration exponent is used when converting
+   * a constant exposure to a dose. Use 1 for hazards that supply a dose directly.
    *
    * @param a probit intercept
    * @param b probit slope
-   * @param n dose exponent (use 1 if (a,b) already include it)
+   * @param n toxic concentration exponent (use 1 for non-toxic hazards)
    */
   public ProbitModel(double a, double b, double n) {
     this.a = a;
@@ -44,14 +44,14 @@ public class ProbitModel implements Serializable {
   /**
    * Compute the probit Y for a given dose.
    *
-   * @param dose dose value (units depend on hazard)
+   * @param dose complete hazard-specific dose, including any concentration exponent
    * @return probit value Y
    */
   public double probit(double dose) {
     if (dose <= 0.0) {
       return Double.NEGATIVE_INFINITY;
     }
-    return a + b * n * Math.log(dose);
+    return a + b * Math.log(dose);
   }
 
   /**
@@ -75,6 +75,21 @@ public class ProbitModel implements Serializable {
    */
   public double probabilityFromDose(double dose) {
     return probability(probit(dose));
+  }
+
+  /**
+   * Compute the probability for a constant toxic exposure in the units of the built-in toxic probits.
+   *
+   * @param concentrationPpm concentration in ppm
+   * @param exposureMinutes duration in minutes
+   * @return probability in [0, 1]
+   */
+  public double probabilityFromToxicExposure(double concentrationPpm, double exposureMinutes) {
+    if (concentrationPpm <= 0.0 || exposureMinutes <= 0.0) {
+      return 0.0;
+    }
+    double logDose = n * Math.log(concentrationPpm) + Math.log(exposureMinutes);
+    return probability(a + b * logDose);
   }
 
   // Abramowitz & Stegun 7.1.26 erf approximation

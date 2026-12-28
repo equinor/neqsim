@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
+import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermo.system.SystemSrkEos;
@@ -142,6 +143,22 @@ class ViscosityDocumentationTest {
     gas.getPhase("gas").getPhysicalProperties().setViscosityModel("unsupported-key");
 
     assertEquals(before, gas.getPhase("gas").getPhysicalProperties().getViscosityModel().getClass().getSimpleName());
+    String warning = gas.getPhase("gas").getPhysicalProperties().getViscosityModelWarning();
+    assertTrue(warning.contains("unsupported-key") && warning.contains(before), warning);
+  }
+
+  @Test
+  void denseCarbonDioxideExampleRuns() {
+    SystemInterface fluid = new SystemGERG2008Eos(283.15, 100.0);
+    fluid.addComponent("CO2", 1.0);
+    new ThermodynamicOperations(fluid).TPflash();
+    fluid.initPhysicalProperties();
+    fluid.getPhase(0).getPhysicalProperties().setViscosityModel("CO2Model");
+    fluid.getPhase(0).initPhysicalProperties();
+
+    assertEquals("", fluid.getPhase(0).getPhysicalProperties().getViscosityModelWarning());
+    // CoolProp 8 (HEOS) gives 0.09817 cP.
+    assertEquals(0.09817, fluid.getPhase(0).getViscosity("cP"), 0.0002);
   }
 
   private static SystemInterface createOil(double temperature, double pressureBara) {

@@ -64,6 +64,17 @@ class WaterHammerStudyTest {
   }
 
   @Test
+  void shortTimeStepsGiveAWarning() {
+    JsonObject normal = oilLine(closure(0.1, 0.1));
+    JsonObject shortSteps = oilLine(closure(0.1, 0.1) + ", \"timeStep_s\": 0.01");
+
+    assertEquals(0.9, normal.getAsJsonObject("validation").get("averageCourantNumber").getAsDouble(), 0.01);
+    assertFalse(normal.get("warnings").toString().contains("smears the wave front"));
+    assertEquals(0.21, shortSteps.getAsJsonObject("validation").get("averageCourantNumber").getAsDouble(), 0.005);
+    assertTrue(shortSteps.get("warnings").toString().contains("smears the wave front"));
+  }
+
+  @Test
   void defaultSimulationTimeCoversALateClosure() {
     JsonObject result = oilLine(closure(50, 1));
 

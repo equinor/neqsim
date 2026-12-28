@@ -2,6 +2,7 @@ package neqsim.mcp.runners;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -151,6 +152,10 @@ public class FlowAssuranceRunner {
     }
 
     try {
+      if (input.has("model") && "ECPA".equalsIgnoreCase(input.get("model").getAsString())
+          && !"hydrateRiskMap".equals(analysis)) {
+        throw new IllegalArgumentException("ECPA is supported only for hydrateRiskMap in flow assurance");
+      }
       JsonObject result = new JsonObject();
       result.addProperty("status", "success");
       result.addProperty("analysis", analysis);
@@ -167,6 +172,11 @@ public class FlowAssuranceRunner {
         break;
       case "waxAppearance":
         data = input.has("waxCalibration") ? calibrateWax(input, warnings) : runWaxAppearance(input, warnings);
+        if (data.has("waxOnsetStatus") && ("WAX_AT_WARM_BOUNDARY".equals(data.get("waxOnsetStatus").getAsString())
+            || "NO_WAX_IN_RANGE".equals(data.get("waxOnsetStatus").getAsString()))) {
+          result.addProperty("status", "partial");
+          warnings.add(data.get("waxOnsetMessage").getAsString());
+        }
         break;
       case "asphalteneStability":
         data = runAsphalteneStability(input, warnings);
@@ -210,15 +220,20 @@ public class FlowAssuranceRunner {
             analysis + " produced no usable result: " + String.join("; ", unresolved),
             "emulsionViscosity".equals(analysis)
                 ? "Check inversionWaterCut and waterCut, or use an emulsionModel without a packing limit, such as woelflin."
-                : "For hydrateRiskMap the fluid must contain 'water' (use model 'CPA' for polar systems); check that "
-                    + "pressure_bara/temperature_C or profilePoints are inside the hydrate-forming range. "
-                    + "An unavailable value is reported as an error rather than as LOW risk.",
+                : "waxAppearance".equals(analysis)
+                    ? "Check the wax model and the reported grid and flash outcomes before widening temperatureRange."
+                    : "For hydrateRiskMap the fluid must contain 'water' (use model 'CPA' for polar systems); check that "
+                        + "pressure_bara/temperature_C or profilePoints are inside the hydrate-forming range. "
+                        + "An unavailable value is reported as an error rather than as LOW risk.",
             data);
       }
 
       ResultProvenance provenance = new ResultProvenance();
       provenance.setCalculationType("flow assurance: " + analysis);
       boolean converged = !"waterPhaseBoundaries".equals(analysis) || data.get("complete").getAsBoolean();
+      if ("waxAppearance".equals(analysis) && data.has("failedFlashCount")) {
+        converged = data.get("failedFlashCount").getAsInt() == 0;
+      }
       provenance.setConverged(converged);
       if ("waterPhaseBoundaries".equals(analysis) || "hydrateRiskMap".equals(analysis)) {
         provenance.setThermodynamicModel(data.get("model").getAsString());
@@ -243,7 +258,8 @@ public class FlowAssuranceRunner {
       }
       result.add("provenance", GSON.toJsonTree(provenance));
 
-      return "waterPhaseBoundaries".equals(analysis) ? BOUNDARY_GSON.toJson(result) : GSON.toJson(result);
+      return "waterPhaseBoundaries".equals(analysis) || "waxAppearance".equals(analysis) ? BOUNDARY_GSON.toJson(result)
+          : GSON.toJson(result);
     } catch (Exception e) {
       return errorJson("FLOW_ASSURANCE_ERROR", "Analysis failed: " + e.getMessage(),
           "Check input parameters for " + analysis);
@@ -518,14 +534,21 @@ public class FlowAssuranceRunner {
       wax.setPressure(input.get("pressure_bara").getAsDouble());
     }
     if (input.has("temperatureRange")) {
-      JsonObject range = input.getAsJsonObject("temperatureRange");
-      wax.setTemperatureRange(range.get("startC").getAsDouble(), range.get("endC").getAsDouble(),
-          range.has("stepC") ? range.get("stepC").getAsDouble() : 5.0);
-    }
-    if (input.has("temperatureRange")) {
-      JsonObject r = input.getAsJsonObject("temperatureRange");
-      if ((r.get("endC").getAsDouble() - r.get("startC").getAsDouble()) / getDouble(r, "stepC", 5) > 500)
+      JsonElement requestedRange = input.get("temperatureRange");
+      if (!requestedRange.isJsonObject()) {
+        throw new IllegalArgumentException("temperatureRange must be an object with startC, endC and optional stepC");
+      }
+      JsonObject range = requestedRange.getAsJsonObject();
+      if (!range.has("startC") || !range.has("endC")) {
+        throw new IllegalArgumentException("temperatureRange requires startC and endC");
+      }
+      double start = range.get("startC").getAsDouble();
+      double end = range.get("endC").getAsDouble();
+      double step = getDouble(range, "stepC", 5.0);
+      wax.setTemperatureRange(start, end, step);
+      if (Math.ceil((end - start) / Math.max(0.1, step)) > 500) {
         throw new IllegalArgumentException("Maximum 501 wax grid points");
+      }
     }
     wax.calculate();
     JsonObject data = new JsonObject();
@@ -533,8 +556,55 @@ public class FlowAssuranceRunner {
     data.addProperty("waxModel", model);
     data.addProperty("warning",
         "Wax former inventory inferred from characterization. Screening only without measured WAT and wax fraction data.");
-    data.addProperty("waxAppearanceTemperature_C", wax.getWaxAppearanceTemperatureC());
-    data.add("rawWaxWeightFractions", toJsonArray(wax.getRawWaxFractions()));
+    addFiniteProperty(data, "waxAppearanceTemperature_C", wax.getWaxAppearanceTemperatureC());
+    double[] temperatures = wax.getTemperaturesC();
+    double[] rawFractions = wax.getRawWaxFractions();
+    data.add("rawWaxWeightFractions", toJsonArray(rawFractions));
+    data.add("warmBoundary", waxBoundary(temperatures[0], rawFractions[0]));
+    int last = temperatures.length - 1;
+    data.add("coldBoundary", waxBoundary(temperatures[last], rawFractions[last]));
+    data.addProperty("successfulFlashCount", wax.getSuccessCount());
+    data.addProperty("failedFlashCount", wax.getFailCount());
+    String onsetStatus = wax.getOnsetStatus().name();
+    if ("NO_WAX_IN_RANGE".equals(onsetStatus)) {
+      boolean hasWaxFormers = false;
+      for (int i = 0; i < fluid.getNumberOfComponents(); i++) {
+        if (fluid.getComponent(i).isWaxFormer() && fluid.getComponent(i).getNumberOfmoles() > 0) {
+          hasWaxFormers = true;
+          break;
+        }
+      }
+      if (!hasWaxFormers) {
+        onsetStatus = "NO_WAX_FORMERS";
+      }
+    }
+    data.addProperty("waxOnsetStatus", onsetStatus);
+    switch (onsetStatus) {
+    case "WAX_AT_WARM_BOUNDARY":
+      data.addProperty("waxOnsetMessage",
+          "Wax is already present at the warm boundary. Raise endC to bracket the onset.");
+      break;
+    case "NO_WAX_IN_RANGE":
+      data.addProperty("waxOnsetMessage",
+          "No wax was detected on the sampled temperature grid. Lower startC to look for onset.");
+      break;
+    case "NO_WAX_FORMERS":
+      data.addProperty("waxOnsetMessage", "The configured fluid has no positive wax-former inventory.");
+      break;
+    case "FLASH_FAILED":
+      data.addProperty("waxOnsetMessage",
+          "A wax flash or onset refinement failed before an onset could be established.");
+      JsonArray failures = new JsonArray();
+      for (String failure : wax.getFailureMessages()) {
+        if (failure != null) {
+          failures.add(failure);
+        }
+      }
+      data.add("failureReasons", failures);
+      break;
+    default:
+      break;
+    }
     if (input.has("profilePoints")) {
       JsonArray points = input.getAsJsonArray("profilePoints");
       if (points.size() > 100)
@@ -596,17 +666,31 @@ public class FlowAssuranceRunner {
         JsonObject plus = trial.getAsJsonObject("plusFraction");
         double mass = plus.get("molarMass_kg_mol").getAsDouble() * factor;
         plus.addProperty("molarMass_kg_mol", mass);
-        double t = runWaxAppearance(trial, warnings).get("waxAppearanceTemperature_C").getAsDouble();
+        JsonObject trialResult = runWaxAppearance(trial, warnings);
         JsonObject row = new JsonObject();
         row.addProperty("molarMass_kg_mol", mass);
-        addFiniteProperty(row, "wat_C", t);
+        row.add("wat_C", trialResult.get("waxAppearanceTemperature_C"));
         sensitivity.add(row);
       }
       data.add("sensitivityFixedKij", sensitivity);
     }
-    data.add("temperatures_C", toJsonArray(wax.getTemperaturesC()));
+    data.add("temperatures_C", toJsonArray(temperatures));
     data.add("waxWeightFractions", toJsonArray(wax.getWaxWeightFractions()));
     return data;
+  }
+
+  /**
+   * Reports a sampled boundary using the raw fraction, preserving an unavailable flash result.
+   *
+   * @param temperature sampled temperature in degrees Celsius
+   * @param fraction mass fraction of wax in the feed
+   * @return boundary measurement
+   */
+  private static JsonObject waxBoundary(double temperature, double fraction) {
+    JsonObject boundary = new JsonObject();
+    boundary.addProperty("temperature_C", temperature);
+    addFiniteProperty(boundary, "waxWeightFraction", fraction);
+    return boundary;
   }
 
   /**
@@ -1336,6 +1420,15 @@ public class FlowAssuranceRunner {
       pBara = parsePressure(input.get("pressure"));
     }
     boolean hydrateMap = input.has("analysis") && "hydrateRiskMap".equals(input.get("analysis").getAsString());
+    if (hydrateMap && "ECPA".equals(model)) {
+      Map<String, Double> feed = new LinkedHashMap<>();
+      if (input.has("components")) {
+        for (Map.Entry<String, JsonElement> entry : input.getAsJsonObject("components").entrySet()) {
+          feed.put(entry.getKey(), entry.getValue().getAsDouble());
+        }
+      }
+      return ElectrolyteFlash.create(tempK, pBara, "hydrateTP", FluidDefaults.resolveMixingRule(input, model), feed);
+    }
     SystemInterface fluid = createFluid(model, tempK, pBara, hydrateMap);
     if (input.has("components")) {
       JsonObject comps = input.getAsJsonObject("components");
@@ -1387,7 +1480,7 @@ public class FlowAssuranceRunner {
     default:
       if (requireKnownModel) {
         throw new IllegalArgumentException(
-            "Unsupported hydrateRiskMap model. Use SRK, PR, CPA, GERG2008, PCSAFT or UMRPRU.");
+            "Unsupported hydrateRiskMap model. Use SRK, PR, CPA, ECPA, GERG2008, PCSAFT or UMRPRU.");
       }
       return new SystemSrkEos(tempK, pBara);
     }
@@ -1457,7 +1550,7 @@ public class FlowAssuranceRunner {
     JsonArray ja = new JsonArray();
     if (arr != null) {
       for (double v : arr) {
-        ja.add(v);
+        ja.add(Double.isFinite(v) ? new com.google.gson.JsonPrimitive(v) : JsonNull.INSTANCE);
       }
     }
     return ja;
@@ -1485,8 +1578,11 @@ public class FlowAssuranceRunner {
         }
       }
     } else if ("waxAppearance".equals(analysis)) {
-      if (isNaN(data, "waxAppearanceTemperature_C")) {
-        reasons.add("wax appearance temperature is NaN (no wax-forming components or non-converged wax flash)");
+      if (isNaN(data, "waxAppearanceTemperature_C") && data.has("waxOnsetStatus")) {
+        String status = data.get("waxOnsetStatus").getAsString();
+        if ("NO_WAX_FORMERS".equals(status) || "FLASH_FAILED".equals(status)) {
+          reasons.add(data.get("waxOnsetMessage").getAsString());
+        }
       }
     } else if ("emulsionViscosity".equals(analysis)) {
       JsonObject results = data.getAsJsonObject("results");
@@ -1684,9 +1780,11 @@ public class FlowAssuranceRunner {
       if (i >= 0)
         spec.add("waxParameters", candidates.get(i));
       JsonObject curve = runWaxAppearance(spec, warnings);
+      if (isNaN(curve, "waxAppearanceTemperature_C")) {
+        throw new IllegalArgumentException(
+            "Unbracketed WAT during calibration: " + curve.get("waxOnsetStatus").getAsString());
+      }
       double prediction = curve.get("waxAppearanceTemperature_C").getAsDouble();
-      if (!Double.isFinite(prediction))
-        throw new IllegalArgumentException("Unbracketed WAT during calibration");
       JsonObject row = new JsonObject();
       row.addProperty("index", i);
       row.addProperty("wat_C", prediction);

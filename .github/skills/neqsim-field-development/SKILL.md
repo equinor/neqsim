@@ -1,7 +1,7 @@
 ---
 name: neqsim-field-development
 description: "Field development workflows, concept selection, and integrated project evaluation using NeqSim. USE WHEN: performing field development studies, concept screening, tieback analysis, production forecasting, or integrated field planning. Covers the full lifecycle from discovery through operations with NeqSim's field development classes."
-last_verified: "2026-12-26"
+last_verified: "2026-12-27"
 ---
 
 # NeqSim Field Development Skill
@@ -271,7 +271,13 @@ double vrr = reservoir.getVoidageReplacementRatio("North");        // NaN if no 
 
 Bo = reservoir volume of the compartment fluid / stock-tank oil (15 C, 1.01325 bara); Bg uses the
 gas liberated at standard conditions (or the supplied injection fluid); flashes are cached per
-pressure band (`setFvfPressureBand`). Verified by `MultiCompartmentReservoirFvfTest`; see
+pressure band (`setFvfPressureBand`).
+
+Total compressibility follows the compartment fluid unless `setCompressibility` fixes it. Do not fix it
+for a gas compartment: it is about 1/p and must change during depletion. For an aquifer use a CPA fluid or
+fix the value (about 9e-5 1/bar with rock). `runTimeStep` throws `IllegalStateException` when the rate would
+take a compartment below 1 bara; reduce the rate. Verified by `MultiCompartmentReservoirFvfTest` and
+`MultiCompartmentReservoirCompressibilityTest`; see
 `docs/process/out_of_zone_injection.md`.
 
 ### Well Performance (IPR/VLP Nodal Analysis)

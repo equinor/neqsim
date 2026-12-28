@@ -20,6 +20,8 @@ public class CalcSaltSatauration extends ConstantDutyTemperatureFlash {
   private static final int MAX_SATURATION_ITERATIONS = 80;
   private static final double SATURATION_RATIO_TOLERANCE = 1.0e-6;
   static final double PRESSURE_CORRECTION_REFERENCE_BARA = 1.01325;
+  /** Largest ion loss accepted from a precipitation flash, relative to the ion and to the whole fluid. */
+  private static final double ION_LOSS_TOLERANCE = 1.0e-9;
   private static final double GAS_CONSTANT_CM3_BAR_PER_MOL_K = 83.1446;
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(CalcSaltSatauration.class);
@@ -581,12 +583,46 @@ public class CalcSaltSatauration extends ConstantDutyTemperatureFlash {
 
   /** Updates phase equilibrium and activities without calculating physical properties for a trial extent. */
   private void flashPrecipitationState() {
+    double[] fedMoles = new double[system.getNumberOfComponents()];
+    for (int component = 0; component < fedMoles.length; component++) {
+      fedMoles[component] = system.getPhase(0).getComponent(component).getNumberOfmoles();
+    }
     try {
       new TPflash(system).run();
     } catch (Exception ex) {
       throw new IllegalStateException("Failed running precipitation TPflash for " + saltName, ex);
     }
     system.init(1);
+    requireDissolvedIons(fedMoles);
+  }
+
+  /**
+   * Stops when the flash did not leave the ions of the feed in the aqueous phase.
+   *
+   * <p>
+   * A brine without its ions has a saturation ratio near zero, which reads as "no scale". Reactions change the amount
+   * of each ion, so the check only covers fluids without chemical reactions.
+   * </p>
+   *
+   * @param fedMoles component amounts before the flash, in mol
+   * @throws IllegalStateException if an ion of a non-reactive fluid is missing from the aqueous phase
+   */
+  private void requireDissolvedIons(double[] fedMoles) {
+    if (system.isChemicalSystem()) {
+      return;
+    }
+    PhaseInterface aqueousPhase = system.getPhase(getAqueousPhaseNumber());
+    double negligibleMoles = ION_LOSS_TOLERANCE * system.getTotalNumberOfMoles();
+    for (int component = 0; component < fedMoles.length; component++) {
+      ComponentInterface dissolved = aqueousPhase.getComponent(component);
+      double missingMoles = fedMoles[component] - dissolved.getNumberOfMolesInPhase();
+      if (dissolved.getIonicCharge() != 0.0
+          && !(missingMoles <= ION_LOSS_TOLERANCE * fedMoles[component] + negligibleMoles)) {
+        throw new IllegalStateException("The TPflash for " + saltName + " left " + dissolved.getNumberOfMolesInPhase()
+            + " of " + fedMoles[component] + " mol " + dissolved.getComponentName()
+            + " in the aqueous phase; the saturation ratio would be wrong");
+      }
+    }
   }
 
   /**

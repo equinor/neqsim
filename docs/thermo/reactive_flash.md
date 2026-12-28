@@ -288,7 +288,7 @@ approximation for pseudo hydrocarbons remains in use; see the provenance guide f
 `PhasePitzer.getPitzerPH()` reports pH from native hydrogen-ion activity and
 `getPitzerActivity(int)` reports native dimensionless activity for ions and neutral solutes.
 Pitzer pH uses hydrogen-ion molality times its activity coefficient, divided by the 1 mol/kg
-standard state. Water activity uses water mole fraction times its activity coefficient. Do not
+standard state; `getpH()` returns the same value when H3O+ is present. Water activity uses water mole fraction times its activity coefficient. Do not
 apply a mole-fraction hydrogen-ion formula to these molality-scale Pitzer coefficients.
 
 The automatic selector uses a finite audited list of source-defined zero interactions and exposes
