@@ -26,9 +26,16 @@ and response-size guard. A successful response preserves the requested title, au
 
 `NeqSimTools.bridgeTaskWorkflow` delegates to `TaskWorkflowBridge.run(bridgeJson)` and applies the same transport guard.
 `getSchema` exposes the task-solve `results.json` fields. `toResultsJson` maps supported source-runner fields into
-`key_results`, carries supplied or status-derived validation, preserves approach and conclusions, creates the standard
+`key_results`, carries the supplied validation, preserves approach and conclusions, creates the standard
 empty reporting placeholders, and records MCP source metadata. Unsupported source runners receive only a generic status
 handoff. Neither route invokes a simulation or persists a file.
+
+The bridge takes its verdict from the source. Its `qualityGate` is `failed` for a failed or refused calculation and for
+a failed or blocked source gate, and `warning` for any other source gate that is not passed, a validation that is not
+valid, a calculation that has not converged, a status other than success, or an output that states none of these.
+`validation.acceptance_criteria_met` is always present and is true only for the verdict `passed`; otherwise
+`acceptance_note` has the reason. A conclusion that the caller does not give says the same. The `status` stays
+`success`, because it describes the conversion. Source warnings are copied to `warnings`.
 
 Malformed/non-object report JSON returns `status: error` with `REPORT_ERROR`. A source with a failed status returns
 `SOURCE_FAILED`, and data without any result returns `NO_RESULTS`. The bridge returns `status: error` for
