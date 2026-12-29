@@ -19,6 +19,8 @@ import neqsim.process.engineering.model.EngineeringEdge;
 import neqsim.process.engineering.model.EngineeringGraph;
 import neqsim.process.engineering.model.EngineeringNode;
 import neqsim.process.engineering.model.EngineeringNode.Kind;
+import neqsim.process.engineering.pid.PidElementType;
+import neqsim.process.equipment.stream.Stream;
 
 /**
  * Projects the direct material relationships used by EngineeringGraphBuilder. A passive line or an off-page
@@ -193,11 +195,70 @@ final class SteadyMaterialProjection {
             && sourcePorts.get(edge.getId()).equals(from.getProperties().get("portName"))) {
           check(detailed.add(edge.getId()), id + ": duplicate segment");
           check(!matched, id + ": ambiguous direct link");
+          // The direct edge also stands for its detailed path. Neither representation may hide equipment.
+          verifyPassive(segment, edge);
+          verifyPassive(from, edge);
+          verifyPassive(to, edge);
           segmentLinks.put(id, edge.getId());
           matched = true;
         }
       }
       check(matched, id + ": no matching direct link");
+    }
+  }
+
+  /**
+   * Checks the declarations consumed when a material path is reduced to one upstream stream. This reduction preserves
+   * the thermodynamic state. A valve, even one normally open, requires a separate operating decision. Only inspect
+   * members on the path so a documented, disconnected standby device remains permissible.
+   *
+   * @param node continuation, matched segment or endpoint
+   * @param edge direct material edge represented by this member
+   */
+  private static void verifyPassive(EngineeringNode node, EngineeringEdge edge) {
+    Map<String, Object> properties = node.getProperties();
+    Kind kind = node.getKind();
+    boolean pipe = kind == Kind.LINE || kind == Kind.PIPE_SEGMENT;
+    Object category = properties.get("physicalCategory");
+    Object role = properties.get("pidElementType");
+    Object implementation = properties.get("javaClass");
+    String conflict;
+    if (category != null && !kind.name().equals(category) && !(pipe && "LINE".equals(category))) {
+      conflict = "physicalCategory";
+    } else if (role != null && !isPassiveRole(kind, role.toString())) {
+      conflict = "pidElementType";
+    } else if (implementation != null && !(kind == Kind.LINE && Stream.class.getName().equals(implementation))) {
+      conflict = "javaClass";
+    } else if (properties.containsKey("NormalPosition")) {
+      conflict = "NormalPosition";
+    } else if (properties.containsKey("normalPosition")) {
+      conflict = "normalPosition";
+    } else {
+      return;
+    }
+    throw new IllegalArgumentException(node.getId() + " on " + edge.getId() + ": incompatible " + conflict + "="
+        + properties.get(conflict) + " on passive " + kind);
+  }
+
+  /**
+   * Recognizes drawing annotations that introduce no independent operation in the lossless material profile. An
+   * insulation or specification change alone does not specify a heat duty or a pressure loss.
+   *
+   * @param kind graph member on the path
+   * @param role declared P&amp;ID element name
+   * @return whether the annotation is compatible with this member
+   */
+  private static boolean isPassiveRole(Kind kind, String role) {
+    switch (kind) {
+    case BOUNDARY:
+      return PidElementType.OFF_PAGE_CONNECTOR.name().equals(role);
+    case NOZZLE:
+      return PidElementType.NOZZLE.name().equals(role);
+    case LINE:
+    case PIPE_SEGMENT:
+      return PidElementType.SPEC_BREAK.name().equals(role) || PidElementType.INSULATION.name().equals(role);
+    default:
+      return false;
     }
   }
 
@@ -311,6 +372,7 @@ final class SteadyMaterialProjection {
       }
       List<EngineeringEdge> upstream = incoming.getOrDefault(id, Collections.emptyList());
       check(upstream.size() == 1, id + ": expected one continuation");
+      verifyPassive(node, edge);
       passive.add(id);
       edge = upstream.get(0);
     }
