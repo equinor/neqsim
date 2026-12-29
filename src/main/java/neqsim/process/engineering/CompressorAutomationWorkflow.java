@@ -133,8 +133,7 @@ public final class CompressorAutomationWorkflow {
   public static Map<String, Object> run(Design design, PidDesignModel canonicalProposal,
       List<CaseDefinition> definitions, CompressorReliefDisposalStudy.Design reliefDesign, Path directory)
       throws IOException {
-    return runWithAcceptancePolicy(design, canonicalProposal, definitions,
-        CompressorAutomationAcceptancePolicy.defaultPolicy(), reliefDesign, directory);
+    return runCases(design, canonicalProposal, definitions, null, reliefDesign, directory);
   }
 
   /**
@@ -176,10 +175,17 @@ public final class CompressorAutomationWorkflow {
   public static Map<String, Object> runWithAcceptancePolicy(Design design, PidDesignModel canonicalProposal,
       List<CaseDefinition> definitions, CompressorAutomationAcceptancePolicy acceptancePolicy,
       CompressorReliefDisposalStudy.Design reliefDesign, Path directory) throws IOException {
-    if (design == null || definitions == null || definitions.isEmpty() || acceptancePolicy == null
-        || directory == null) {
-      throw new IllegalArgumentException(
-          "A design, nonempty case selection, complete acceptance policy and new output directory are required");
+    if (acceptancePolicy == null) {
+      throw new IllegalArgumentException("A complete acceptance policy is required");
+    }
+    return runCases(design, canonicalProposal, definitions, acceptancePolicy, reliefDesign, directory);
+  }
+
+  private static Map<String, Object> runCases(Design design, PidDesignModel canonicalProposal,
+      List<CaseDefinition> definitions, CompressorAutomationAcceptancePolicy requestedPolicy,
+      CompressorReliefDisposalStudy.Design reliefDesign, Path directory) throws IOException {
+    if (design == null || definitions == null || definitions.isEmpty() || directory == null) {
+      throw new IllegalArgumentException("A design, nonempty case selection and new output directory are required");
     }
     Path output = directory.toAbsolutePath().normalize();
     Path parent = output.getParent();
@@ -190,6 +196,9 @@ public final class CompressorAutomationWorkflow {
       throw new IllegalArgumentException("Output directory must not already exist: " + output);
     }
     Design accepted = designFromJson(GSON.toJson(design));
+    CompressorAutomationAcceptancePolicy acceptancePolicy = requestedPolicy == null
+        ? CompressorAutomationAcceptancePolicy.defaultPolicy(accepted)
+        : requestedPolicy;
     List<CaseDefinition> cases = new ArrayList<CaseDefinition>(definitions);
     Set<String> caseKeys = new LinkedHashSet<String>();
     int blockedOutletCases = 0;
