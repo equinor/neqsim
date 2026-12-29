@@ -1358,7 +1358,8 @@ public final class SchemaCatalog {
     properties.put("waterViscosity_cP", numberProp("emulsionViscosity"));
     properties.put("waterCut", numberProp("emulsionViscosity: volume fraction 0 to 1"));
     for (String ion : Arrays.asList("calcium", "barium", "strontium", "iron", "bicarbonate", "sulphate", "TDS")) {
-      properties.put(ion + "_mgL", numberProp("scalePrediction: mg/L in the water"));
+      properties.put(ion + "_mgL",
+          numberProp("scalePrediction: mg/L in the water. The name in runChemistry, such as ca_mgL, also works"));
     }
     properties.put("CO2PartialPressure_bara", numberProp("scalePrediction"));
     properties.put("pH", numberProp("scalePrediction"));
@@ -3144,9 +3145,12 @@ public final class SchemaCatalog {
     schema.put("$schema", "https://json-schema.org/draft/2020-12/schema");
     schema.put("title", "RunChemistryInput");
     schema.put("description",
-        "Input for run_chemistry. 'analysis' selects the calculator; ion concentrations are "
-            + "mg/L, temperature_C in Celsius, pressure_bara absolute. Electrolyte equilibrium analyses instead take "
-            + "temperature_K plus a 'components' map in mol (must include water) and a COMPSALT 'mineral' name.");
+        "Input for run_chemistry. 'analysis' selects the calculator. The four scale analyses "
+            + "(electrolyteScale, multiMineralScale, electrolyteScaleEquilibrium, electrolyteMultiScaleEquilibrium) "
+            + "take the same water analysis in mg/L, with temperature_C or temperature_K and pressure_bara absolute. "
+            + "electrolyteScaleEquilibrium also needs 'mineral'. The two equilibrium analyses can take the water in "
+            + "mol as 'components' instead, and pitzerQualification always does. A field description names the "
+            + "analyses that read the field.");
     schema.put("type", "object");
 
     Map<String, Object> properties = new LinkedHashMap<String, Object>();
@@ -3155,15 +3159,30 @@ public final class SchemaCatalog {
             Arrays.asList("electrolyteScale", "multiMineralScale", "mechanisticCorrosion", "langmuirInhibitor",
                 "packedBedScavenger", "electrolyteScaleEquilibrium", "electrolyteMultiScaleEquilibrium",
                 "pitzerQualification")));
-    properties.put("temperature_C", numberProp("Temperature [C]; default 60 (scale, corrosion, inhibitor)"));
-    properties.put("pressure_bara", numberProp("Pressure [bara]; default 50 (80 for mechanisticCorrosion)"));
+    properties.put("temperature_C",
+        numberProp("Temperature [C], or give temperature_K. Default 60 for electrolyteScale, "
+            + "multiMineralScale, mechanisticCorrosion and langmuirInhibitor. The equilibrium analyses and "
+            + "pitzerQualification have no default"));
+    properties.put("pressure_bara",
+        numberProp("Pressure [bara]. Default 50 for electrolyteScale and multiMineralScale, 80 for "
+            + "mechanisticCorrosion. The equilibrium analyses and pitzerQualification have no default"));
     properties.put("pH",
-        numberProp("Brine pH; default 6.5 scale / 5.5 corrosion; omit for auto-pH in multiMineralScale"));
-    properties.put("pCO2_bar", numberProp("CO2 partial pressure [bar]"));
+        numberProp("Brine pH. Default 6.5 for electrolyteScale and 5.5 for mechanisticCorrosion; omit for "
+            + "auto-pH in multiMineralScale. Not used by the equilibrium analyses"));
+    properties.put("pCO2_bar", numberProp("CO2 partial pressure [bar] (electrolyteScale, multiMineralScale)"));
     for (String ion : Arrays.asList("ca", "ba", "sr", "mg", "na", "k", "fe", "cl", "so4", "hco3", "co3")) {
-      properties.put(ion + "_mgL", numberProp(ion.toUpperCase() + " concentration [mg/L]; default 0"));
+      boolean screened = !Arrays.asList("cl", "k", "co3").contains(ion);
+      properties.put(ion + "_mgL",
+          numberProp(ion.toUpperCase() + " concentration [mg/L]; default 0 ("
+              + (screened ? "the four scale analyses" : "scale analyses except multiMineralScale")
+              + "). The name in runFlowAssurance scalePrediction also works"));
     }
-    properties.put("tds_mgL", numberProp("Total dissolved solids [mg/L] (multiMineralScale)"));
+    properties.put("co2_mgL", numberProp("Dissolved CO2 [mg/L] (the two equilibrium analyses)"));
+    properties.put("solventKgPerL", numberProp("Water in one litre of brine [kg/L]. The equilibrium analyses calculate "
+        + "it from the salt when it is absent; multiMineralScale needs it with sulfateBrineModel"));
+    properties.put("tds_mgL",
+        numberProp("Total dissolved solids [mg/L] (multiMineralScale, and the equilibrium analyses when "
+            + "it is more than the sum of the ions)"));
     properties.put("activityModel", enumProp("Activity model (multiMineralScale)", Arrays.asList("DAVIES", "BDOT")));
     properties.put("waterFlow_LPerDay", numberProp("Produced-water flow [L/day] to report kg/day scale rates"));
     properties.put("formationWater", objectProp("Formation analysis in mg/L including TDS"));
@@ -3209,17 +3228,20 @@ public final class SchemaCatalog {
     properties.put("nTimeSteps", intProp("Points on the internal breakthrough curve; does not change the reply"));
     properties.put("simTime_s", numberProp("Simulated time [s]; default 30 days"));
     properties.put("breakthroughFraction", numberProp("Outlet/inlet fraction defining breakthrough; default 0.05"));
-    properties.put("temperature_K", numberProp("Temperature [K] (electrolyte equilibrium analyses)"));
-    properties.put("components", objectProp("Component amounts in mol incl. water and ions (equilibrium analyses)"));
-    properties.put("ignoreIons", stringArraySchema("Names from 'components' to leave out, for example [\"Fe++\"]. Each "
+    properties.put("temperature_K", numberProp("Temperature [K], instead of temperature_C in every analysis"));
+    properties.put("components",
+        objectProp("Amounts in mol incl. water and ions. Required for pitzerQualification. The equilibrium "
+            + "analyses take it instead of the ions in mg/L"));
+    properties.put("ignoreIons", stringArraySchema("Component names to leave out, for example [\"Fe++\"]. Each "
         + "gives a warning (electrolyte scale equilibrium analyses)"));
     properties.put("chargeBalanceIon",
-        stringProp("Ion whose amount is changed until the charge is zero, for example Cl-. Default Cl- with "
-            + "'ignoreIons', otherwise the water must be electroneutral (electrolyte scale equilibrium analyses)"));
+        stringProp("Ion whose amount is changed until the charge is zero, for example Cl-. Default Cl- for a "
+            + "water in mg/L and with 'ignoreIons', otherwise the water must be electroneutral (electrolyte scale equilibrium analyses)"));
     properties.put("mineral",
         stringProp("COMPSALT mineral name: CaCO3, CaSO4_A (anhydrite), CaSO4_G (gypsum), BaSO4, SrSO4, NaCl "
             + "(electrolyteScaleEquilibrium)"));
-    properties.put("minerals", stringArraySchema("Mineral names (electrolyteMultiScaleEquilibrium)"));
+    properties.put("minerals", stringArraySchema("Mineral names (electrolyteMultiScaleEquilibrium). Default for "
+        + "a water in mg/L: those that its ions can form"));
     properties.put("model",
         enumProp("Electrolyte model; default pitzer", neqsim.mcp.runners.ChemistryRunner.SCALE_MODELS));
     properties.put("dataset",

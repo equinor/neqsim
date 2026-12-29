@@ -1179,14 +1179,16 @@ public class NeqSimTools {
       + "+ Langmuir inhibitor), langmuirInhibitor (adsorption isotherm and dose-for-efficiency), "
       + "packedBedScavenger (1D plug-flow H2S scavenger breakthrough curve), "
       + "multiMineralScale (all scale minerals of a produced water, from mg/L), "
-      + "electrolyteScaleEquilibrium and electrolyteMultiScaleEquilibrium (scale from amounts in mol: sulfate "
+      + "electrolyteScaleEquilibrium and electrolyteMultiScaleEquilibrium (scale from mg/L or mol: sulfate "
       + "minerals in a water with Na, K, Ca, Mg, Ba, Sr, Cl, SO4 and HCO3, or calcite, gypsum and anhydrite in a "
       + "water without Ba and Sr), and pitzerQualification. "
       + "Designed for chemical-integrity digital twins and inhibitor selection.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Run chemistry", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runChemistry(@ToolArg(description = "JSON specification with 'analysis' field "
       + "(one of: electrolyteScale, multiMineralScale, electrolyteScaleEquilibrium, "
       + "electrolyteMultiScaleEquilibrium, pitzerQualification, mechanisticCorrosion, langmuirInhibitor, "
-      + "packedBedScavenger) and analysis-specific parameters.") String chemistryJson) {
+      + "packedBedScavenger). The four scale analyses take the same water in mg/L, such as na_mgL and cl_mgL, with "
+      + "temperature_C and pressure_bara; electrolyteScaleEquilibrium also needs 'mineral'. getSchema for "
+      + "run_chemistry names the analyses that read each field.") String chemistryJson) {
     String policyBlocked = enforceToolAccess("runChemistry");
     if (policyBlocked != null) {
       return policyBlocked;

@@ -1,7 +1,7 @@
 ---
 name: neqsim-production-chemistry
 description: "NeqSim workflows for selecting and dosing scale, corrosion, hydrate, wax and asphaltene inhibitors, scavengers, biocides, demulsifiers, antifoam and pH adjusters. Use for chemical cocktail compatibility, dose and performance, produced-water and formation-water blending, silica and silicate scaling, or chemical root-cause analysis."
-last_verified: "2026-12-26"
+last_verified: "2026-12-29"
 ---
 
 # Production Chemistry with NeqSim
@@ -653,9 +653,14 @@ Feed `p10/p50/p90` and `tornado` straight into the `uncertainty` block of `resul
 }
 ```
 
-For a complete produced water with `electrolyteMultiScaleEquilibrium` (mol), make two calls: sulfate minerals with all of
+The four scale analyses take the same water in mg/L (`na_mgL`, `cl_mgL`, `ca_mgL`, ...) with `temperature_C` or
+`temperature_K`, so change only `analysis` to compare them; `electrolyteScaleEquilibrium` also needs `mineral`. The field
+names of `scalePrediction` (`calcium_mgL`, ...) work too. The equilibrium analyses do not use `pH` or `pCO2_bar`: compare
+`initialPH` with the measured pH, and add `co2_mgL` until they agree before you trust calcite.
+
+For a complete produced water with `electrolyteMultiScaleEquilibrium` (mg/L or mol), make two calls: sulfate minerals with all of
 Na, K, Ca, Mg, Ba, Sr, Cl, SO4 and HCO3, and `CaCO3` with `"ignoreIons": ["Ba++", "Sr++"]`. Set
-`"chargeBalanceIon": "Cl-"` when the analysis is not electroneutral, and report `waterChanges` and `warnings`. To screen
+`"chargeBalanceIon": "Cl-"` when a water in mol is not electroneutral (it is the default for mg/L), and report `waterChanges` and `warnings`. To screen
 all minerals together from mg/L, use `multiMineralScale`.
 
 `mechanisticCorrosion` uses NORSOK M-506 Rev. 2 at the supplied `pH` (default 5.5, so give the real
