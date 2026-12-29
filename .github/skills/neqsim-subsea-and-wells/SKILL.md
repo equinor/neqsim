@@ -331,6 +331,12 @@ manifolds, PLETs, PLEMs, jumpers, umbilicals, risers, flowlines, and pipelines i
 the SURF CAPEX. The result separates SURF, well, reservoir, and total development
 CAPEX.
 
+Check `subseaSystem.getLineVelocities()` after the run: `getWarning()` tells when a
+flowline or riser is below 0.1 m/s or above the API RP 14E erosional velocity.
+`getArrivalPressureBara()` is at the end of the flowline on the seabed; the pressure
+at the host is the outlet of the riser. In MCP, `runReservoir` with `action: subsea`
+reports the same as `lines`, `risers` and `warnings`.
+
 ---
 
 ## Flowline and Pipeline Sizing

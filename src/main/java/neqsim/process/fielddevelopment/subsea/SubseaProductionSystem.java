@@ -266,10 +266,14 @@ public class SubseaProductionSystem implements Serializable {
   /**
    * Sets water depth.
    *
-   * @param depthM water depth in meters
+   * @param depthM water depth in meters, positive downwards; zero gives a system without risers
    * @return this for chaining
+   * @throws IllegalArgumentException when the depth is negative or not finite
    */
   public SubseaProductionSystem setWaterDepthM(double depthM) {
+    if (!Double.isFinite(depthM) || depthM < 0) {
+      throw new IllegalArgumentException("Expected nonnegative water depth in m, got " + depthM);
+    }
     this.waterDepthM = depthM;
     return this;
   }
@@ -428,8 +432,12 @@ public class SubseaProductionSystem implements Serializable {
    *
    * @param diameterInches flowline ID in inches
    * @return this for chaining
+   * @throws IllegalArgumentException when the diameter is not positive or not finite
    */
   public SubseaProductionSystem setFlowlineDiameterInches(double diameterInches) {
+    if (!Double.isFinite(diameterInches) || diameterInches <= 0) {
+      throw new IllegalArgumentException("Expected positive flowline diameter in inches, got " + diameterInches);
+    }
     this.flowlineDiameterInches = diameterInches;
     return this;
   }
@@ -1021,7 +1029,7 @@ public class SubseaProductionSystem implements Serializable {
     umbilicals.add(umbilical);
     subseaProcess.add(umbilical);
 
-    if (includeRisers) {
+    if (hasRisers()) {
       int riserCount = Math.max(1, productionRiserCount);
       double diameter = riserDiameterInches > 0 ? riserDiameterInches : flowlineDiameterInches;
       StreamInterface riserInlet = getRiserInletStream();
@@ -1057,6 +1065,15 @@ public class SubseaProductionSystem implements Serializable {
         }
       }
     }
+  }
+
+  /**
+   * Tells whether the system has risers.
+   *
+   * @return true when risers are included and there is a water depth to rise through
+   */
+  private boolean hasRisers() {
+    return includeRisers && waterDepthM > 0.0;
   }
 
   /**
@@ -1282,7 +1299,7 @@ public class SubseaProductionSystem implements Serializable {
     surf.setUmbilicalChemicalLines(2);
     surf.setUmbilicalElectricalCables(2);
     surf.setUmbilicalDynamic(includeRisers);
-    surf.setIncludeRisers(includeRisers);
+    surf.setIncludeRisers(hasRisers());
     surf.setFlexibleRiser(flexibleRiser);
     surf.setNumberOfProductionRisers(Math.max(1, productionRiserCount));
     surf.setRiserDiameterInches(riserDiameterInches > 0 ? riserDiameterInches : flowlineDiameterInches);
@@ -2046,7 +2063,8 @@ public class SubseaProductionSystem implements Serializable {
   }
 
   /**
-   * Gets arrival pressure at host.
+   * Gets the pressure at the end of the last flowline, on the seabed. The pressure on the host is the outlet pressure
+   * of the riser, see {@link #getRisers()} and {@link #getSteelRisers()}.
    *
    * @return arrival pressure in bara
    */
@@ -2058,7 +2076,7 @@ public class SubseaProductionSystem implements Serializable {
   }
 
   /**
-   * Gets arrival temperature at host.
+   * Gets the temperature at the end of the last flowline, on the seabed.
    *
    * @return arrival temperature in Celsius
    */
@@ -2169,6 +2187,30 @@ public class SubseaProductionSystem implements Serializable {
    */
   public List<SimpleFlowLine> getFlowlines() {
     return flowlines;
+  }
+
+  /**
+   * Calculates the velocity in the flowlines to the host and in the risers. The short infield lines are not included.
+   *
+   * @return one entry for each line, flowlines first
+   */
+  public List<SubseaLineVelocity> getLineVelocities() {
+    if (!hasRun) {
+      run();
+    }
+    List<SubseaLineVelocity> velocities = new ArrayList<>();
+    List<SimpleFlowLine> steelLines = new ArrayList<>(flowlines);
+    steelLines.addAll(steelRisers);
+    for (SimpleFlowLine line : steelLines) {
+      AdiabaticTwoPhasePipe pipe = line.getPipeline();
+      velocities.add(new SubseaLineVelocity(line.getName(), line.getInletStream(), line.getOutletStream(),
+          pipe.getDiameter(), pipe.getLength()));
+    }
+    for (FlexiblePipe riser : risers) {
+      velocities.add(new SubseaLineVelocity(riser.getName(), riser.getInletStream(), riser.getOutletStream(),
+          riser.getInnerDiameterInches() * 0.0254, riser.getLength()));
+    }
+    return velocities;
   }
 
   /**

@@ -398,6 +398,83 @@ class ReservoirRunnerTest {
   }
 
   /**
+   * Reads the message of a refused subsea case.
+   *
+   * @param reply reply of the runner
+   * @return message
+   */
+  private static String subseaError(JsonObject reply) {
+    assertEquals("error", reply.get("status").getAsString(), reply::toString);
+    return reply.getAsJsonArray("errors").get(0).getAsJsonObject().get("message").getAsString();
+  }
+
+  /** A sign error in the depth or diameter was a result (NeqSim-Colab issue 995). Now the message names the input. */
+  @Test
+  void subseaRefusesImpossibleGeometry() {
+    assertTrue(subseaError(subseaCase("MANIFOLD_CLUSTER", 4, -350, 14)).contains("nonnegative water depth in m"));
+    for (double diameter : new double[] {-14, 0}) {
+      String message = subseaError(subseaCase("MANIFOLD_CLUSTER", 4, 350, diameter));
+      assertTrue(message.contains("positive flowline diameter in inches"), message);
+    }
+    String missing = subseaError(JsonParser
+        .parseString(ReservoirRunner.run("{'action':'subsea','wellCount':4,'gasEquivalentSm3dPerWell':1.5e6}"))
+        .getAsJsonObject());
+    assertTrue(missing.contains("Give a number for wellhead_bara"), missing);
+  }
+
+  /** The riser has the head of the produced gas, and there is no riser at zero depth. */
+  @Test
+  void subseaRiserGivesThePressureAtTheHost() {
+    JsonObject reply = subseaCase("MANIFOLD_CLUSTER", 4, 350, 14);
+    assertTrue(!reply.has("warnings") && !reply.has("qualityGate"), reply::toString);
+    JsonObject data = reply.getAsJsonObject("data");
+    JsonObject line = data.getAsJsonArray("lines").get(0).getAsJsonObject();
+    JsonObject riser = data.getAsJsonArray("risers").get(0).getAsJsonObject();
+    double drop = line.get("pressure_bara").getAsDouble() - riser.get("pressure_bara").getAsDouble();
+    // The density follows from the reported flow and velocity.
+    double area = Math.PI * Math.pow(14 * 0.0254, 2) / 4.0;
+    double density = riser.get("flow_kg_hr").getAsDouble() / 3600.0 / area
+        / riser.get("inletVelocity_ms").getAsDouble();
+    double head = density * 9.81 * 350.0 / 1.0e5;
+    assertTrue(drop > 0.95 * head && drop < 1.5 * head, drop + " bar against a gas column of " + head);
+
+    JsonObject shore = subseaCase("MANIFOLD_CLUSTER", 4, 0, 14);
+    assertEquals("success", shore.get("status").getAsString(), shore::toString);
+    assertEquals(0, shore.getAsJsonObject("data").getAsJsonArray("risers").size());
+  }
+
+  /**
+   * The velocity shows a line that does not fit the flow.
+   *
+   * @param diameter line diameter in inches
+   * @param text text that the warning must have
+   */
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({"11811, days to pass", "100, days to pass", "9.5, erosional velocity"})
+  void subseaWarnsWhenTheVelocityIsOutsideTheRange(double diameter, String text) {
+    JsonObject reply = subseaCase("MANIFOLD_CLUSTER", 4, 350, diameter);
+    assertEquals("success", reply.get("status").getAsString(), reply::toString);
+    assertEquals("warning", reply.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    String warning = reply.getAsJsonArray("warnings").get(0).getAsString();
+    assertTrue(warning.contains("SURF Trunk M1") && warning.contains(text), warning);
+  }
+
+  /** The schema must describe every input that the subsea screening requires. */
+  @Test
+  void subseaInputsAreInTheSchema() {
+    JsonObject schema = JsonParser.parseString(neqsim.mcp.catalog.SchemaCatalog.reservoirInputSchema())
+        .getAsJsonObject();
+    JsonObject properties = schema.getAsJsonObject("properties");
+    com.google.gson.JsonArray variants = schema.getAsJsonArray("oneOf");
+    for (com.google.gson.JsonElement field : variants.get(variants.size() - 1).getAsJsonObject()
+        .getAsJsonArray("required")) {
+      assertTrue(properties.has(field.getAsString()), field.getAsString());
+    }
+    assertTrue(
+        properties.getAsJsonObject("waterDepth_m").get("description").getAsString().contains("zero or positive"));
+  }
+
+  /**
    * Runs the oil field of NeqSim-Colab issue 786: 90 million m3 oil at 280 bara and 85 C, 6,000 Sm3/d oil for five
    * years.
    *
