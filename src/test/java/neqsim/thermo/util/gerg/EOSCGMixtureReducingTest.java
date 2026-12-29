@@ -144,4 +144,62 @@ class EOSCGMixtureReducingTest {
       assertEquals(zFirst.val, zRepeated.val, 0.0);
     }
   }
+
+  @Test
+  void addedPureFluidTablesPopulateExpectedTermCountsAndFiniteProperties() {
+    EOSCGModel model = new EOSCGModel();
+    model.SetupEOSCG();
+
+    int[][] expectedCounts = {
+        // slot, kpol, kexp, kgauss
+        {22, 5, 5, 6}, {23, 5, 3, 10}, {24, 5, 5, 5}, {25, 5, 5, 5}, {26, 5, 5, 4}, {27, 5, 5, 5}, {28, 5, 5, 5}};
+    for (int[] row : expectedCounts) {
+      int slot = row[0];
+      assertEquals(row[1], model.kpol[slot]);
+      assertEquals(row[2], model.kexp[slot]);
+      assertEquals(row[3], model.kgauss[slot]);
+      assertTrue(model.MMiGERG[slot] > 0.0);
+      assertTrue(model.Dc[slot] > 0.0);
+      assertTrue(model.Tc[slot] > 0.0);
+
+      if (slot == 22) {
+        assertEquals(-0.0159272204, model.n0i[slot][7], 0.0);
+        assertEquals(-1.0, model.th0i[slot][7], 0.0);
+        // Verify normalized SO2 Gaussian column mapping: {n, d, t, eta, beta, gamma, epsilon}.
+        assertEquals(1.061, model.eta_pure[22][11], 0.0);
+        assertEquals(0.967, model.beta_pure[22][11], 0.0);
+        assertEquals(1.276, model.gamma_pure[22][11], 0.0);
+        assertEquals(0.832, model.epsilon_pure[22][11], 0.0);
+      } else {
+        assertEquals(0.0, model.n0i[slot][7], 0.0);
+        assertEquals(0.0, model.th0i[slot][7], 0.0);
+      }
+
+      double[] pure = new double[29];
+      pure[slot] = 1.0;
+      doubleW p = new doubleW(0.0);
+      doubleW z = new doubleW(0.0);
+      doubleW dPdD = new doubleW(0.0);
+      doubleW d2PdD2 = new doubleW(0.0);
+      doubleW d2PdTD = new doubleW(0.0);
+      doubleW dPdT = new doubleW(0.0);
+      doubleW u = new doubleW(0.0);
+      doubleW h = new doubleW(0.0);
+      doubleW s = new doubleW(0.0);
+      doubleW cv = new doubleW(0.0);
+      doubleW cp = new doubleW(0.0);
+      doubleW w = new doubleW(0.0);
+      doubleW g = new doubleW(0.0);
+      doubleW jt = new doubleW(0.0);
+      doubleW kappa = new doubleW(0.0);
+      doubleW a = new doubleW(0.0);
+      model.PropertiesEOSCG(1.15 * model.Tc[slot], 0.5 * model.Dc[slot], pure, p, z, dPdD, d2PdD2, d2PdTD, dPdT, u, h,
+          s, cv, cp, w, g, jt, kappa, a);
+      for (double val : new double[] {p.val, z.val, dPdD.val, d2PdD2.val, d2PdTD.val, dPdT.val, u.val, h.val, s.val,
+          cv.val, cp.val, w.val, g.val, jt.val, kappa.val, a.val}) {
+        assertTrue(Double.isFinite(val));
+      }
+      assertTrue(p.val > 0.0 && cv.val > 0.0 && cp.val > 0.0 && w.val > 0.0);
+    }
+  }
 }
