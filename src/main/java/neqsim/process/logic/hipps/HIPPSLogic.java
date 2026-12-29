@@ -12,6 +12,7 @@ import neqsim.process.logic.LogicState;
 import neqsim.process.logic.ProcessLogic;
 import neqsim.process.logic.sis.Detector;
 import neqsim.process.logic.sis.VotingLogic;
+import neqsim.util.unit.PressureUnit;
 
 /**
  * High Integrity Pressure Protection System (HIPPS) Logic.
@@ -59,6 +60,12 @@ public class HIPPSLogic implements ProcessLogic {
   /** Primary valve retained for streams written by the single-valve implementation. */
   private ThrottlingValve isolationValve;
   private boolean tripOnLostVotingCapacity;
+  /** Elapsed uninterrupted pressure vote before a configured confirmation trips. */
+  private double pendingDemandSeconds;
+  /** Zero preserves immediate pressure voting. */
+  private double demandConfirmationTime;
+  /** A complete pressure scan is required before confirmation can accrue. */
+  private boolean pressureScanObserved;
   private double continuousDemandSeconds;
   private ProcessLogic escalationLogic; // ESD logic to activate if pressure remains high
   private double escalationDelay = 5.0; // Time in seconds before escalating to ESD
@@ -160,6 +167,47 @@ public class HIPPSLogic implements ProcessLogic {
   }
 
   /**
+   * Configures a simulation confirmation interval for a live pressure vote. Zero preserves immediate
+   * voting. A configured isolation command on lost voting capacity remains immediate.
+   *
+   * @param seconds continuous voted-demand time in seconds
+   * @throws IllegalArgumentException if the interval is negative or nonfinite
+   */
+  public void setDemandConfirmationTime(double seconds) {
+    if (!Double.isFinite(seconds) || seconds < 0.0) {
+      throw new IllegalArgumentException("Demand confirmation time must be finite and nonnegative");
+    }
+    demandConfirmationTime = seconds;
+    pendingDemandSeconds = 0.0;
+  }
+
+  /**
+   * Checks configured pressure setpoints against the declared maximum normal operating pressure.
+   * Call after configuring the pressure channels. This preflight leaves voting and latch state unchanged.
+   *
+   * @param maximumNormalPressure maximum normal operating pressure from the study basis
+   * @param unit pressure unit, convertible by {@link PressureUnit}
+   * @throws IllegalArgumentException if the normal pressure is not positive and finite in absolute units,
+   *         or a setpoint is at or below the declared maximum normal operating pressure
+   */
+  public void validateOperatingPressure(double maximumNormalPressure, String unit) {
+    double normalBara = PressureUnit.convert(maximumNormalPressure, unit, "bara");
+    if (!Double.isFinite(normalBara) || normalBara <= 0.0) {
+      throw new IllegalArgumentException("Maximum normal operating pressure must be finite and positive in bara");
+    }
+    if (pressureSensors.size() != votingLogic.getTotalSensors()) {
+      throw new IllegalArgumentException("Configure the full HIPPS voting group before checking operating pressure");
+    }
+    for (Detector sensor : pressureSensors) {
+      double setpointBara = PressureUnit.convert(sensor.getSetpoint(), sensor.getUnit(), "bara");
+      if (!(setpointBara > normalBara)) {
+        throw new IllegalArgumentException("HIPPS " + name + " detector " + sensor.getName() + " setpoint "
+            + setpointBara + " bara must exceed maximum normal operating pressure " + normalBara + " bara");
+      }
+    }
+  }
+
+  /**
    * Links HIPPS to an escalation logic (typically ESD) that activates if HIPPS fails to control pressure.
    *
    * @param escalationLogic ESD or other backup logic
@@ -236,7 +284,7 @@ public class HIPPSLogic implements ProcessLogic {
       pressureSensors.get(i).update(pressureValues[i]);
     }
 
-    // Evaluate voting logic
+    pressureScanObserved = true;
     evaluateVoting();
   }
 
@@ -258,9 +306,11 @@ public class HIPPSLogic implements ProcessLogic {
     boolean degraded = votingLogic.getTotalSensors() - available > maxBypassedSensors || insufficient;
     boolean liveDemand = hasLiveDemand();
     if (!liveDemand) {
+      pendingDemandSeconds = 0.0;
       continuousDemandSeconds = 0.0;
     }
-    if (!isTripped && (liveDemand || (insufficient && tripOnLostVotingCapacity))) {
+    if (!isTripped && ((liveDemand && demandConfirmationTime == 0.0)
+        || (insufficient && tripOnLostVotingCapacity))) {
       activate();
     }
     state = degraded ? LogicState.FAILED : (isTripped ? LogicState.RUNNING : LogicState.IDLE);
@@ -282,21 +332,34 @@ public class HIPPSLogic implements ProcessLogic {
   }
 
   /**
-   * Executes HIPPS logic over a time step, including escalation if needed.
+   * Advances sampled confirmation or, after isolation is commanded, the separate escalation timer.
    *
-   * @param timeStep time step in seconds
+   * @param timeStep time represented by the current samples in seconds
+   * @throws IllegalArgumentException if the time step is negative or nonfinite
    */
   @Override
   public void execute(double timeStep) {
-    if (!isTripped || isOverridden) {
-      return;
-    }
-
     if (!Double.isFinite(timeStep) || timeStep < 0.0) {
       throw new IllegalArgumentException("Timestep must be finite and nonnegative");
     }
-    timeSinceTrip += timeStep;
+    if (isOverridden) {
+      return;
+    }
     boolean demand = hasLiveDemand();
+    if (!isTripped) {
+      if (demandConfirmationTime > 0.0 && pressureScanObserved) {
+        pendingDemandSeconds = demand ? pendingDemandSeconds + timeStep : 0.0;
+        // Admit floating-point roundoff at a scan boundary, for example ten 0.1 s intervals.
+        if (demand && pendingDemandSeconds >= demandConfirmationTime * (1.0 - 1.0e-12)) {
+          // Latch at the end of the qualifying scan. Escalation starts with the next interval.
+          activate();
+          evaluateVoting();
+        }
+      }
+      return;
+    }
+
+    timeSinceTrip += timeStep;
     continuousDemandSeconds = demand ? continuousDemandSeconds + timeStep : 0.0;
     if (demand && !escalated && escalationLogic != null && continuousDemandSeconds >= escalationDelay) {
       escalated = true;
@@ -312,6 +375,7 @@ public class HIPPSLogic implements ProcessLogic {
   public void setOverride(boolean override) {
     this.isOverridden = override;
     if (override) {
+      pendingDemandSeconds = 0.0;
       state = LogicState.PAUSED;
     } else {
       state = isTripped ? LogicState.RUNNING : LogicState.IDLE;
@@ -349,6 +413,7 @@ public class HIPPSLogic implements ProcessLogic {
     }
     isTripped = false;
     timeSinceTrip = 0.0;
+    pendingDemandSeconds = 0.0;
     continuousDemandSeconds = 0.0;
     escalated = false;
     state = LogicState.IDLE;
@@ -406,6 +471,7 @@ public class HIPPSLogic implements ProcessLogic {
   public void activate() {
     if (!isOverridden) {
       isTripped = true;
+      pendingDemandSeconds = 0.0;
       state = LogicState.RUNNING;
 
       for (ThrottlingValve valve : isolationValves) {
@@ -419,9 +485,14 @@ public class HIPPSLogic implements ProcessLogic {
     // HIPPS doesn't support deactivation - requires reset
   }
 
+  /**
+   * Reports whether the scenario scheduler should execute this logic during the current interval.
+   *
+   * @return true while tripped or while an enabled confirmation is timing a live vote
+   */
   @Override
   public boolean isActive() {
-    return isTripped && !isOverridden;
+    return !isOverridden && (isTripped || (demandConfirmationTime > 0.0 && pressureScanObserved && hasLiveDemand()));
   }
 
   @Override

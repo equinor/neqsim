@@ -1,5 +1,7 @@
 package neqsim.process.logic.sis;
 
+import neqsim.util.unit.PressureUnit;
+
 /**
  * Represents a fire or gas detector in a Safety Instrumented System.
  *
@@ -38,13 +40,15 @@ public class Detector implements java.io.Serializable {
    * @param alarmLevel alarm level (L, H, HH)
    * @param setpoint trip setpoint
    * @param unit engineering unit
+   * @throws IllegalArgumentException if a pressure setpoint is nonfinite or negative on an absolute scale
    */
   public Detector(String name, DetectorType type, AlarmLevel alarmLevel, double setpoint, String unit) {
     this.name = name;
     this.type = type;
     this.alarmLevel = alarmLevel;
-    this.setpoint = setpoint;
     this.unit = unit;
+    validateSetpoint(setpoint);
+    this.setpoint = setpoint;
   }
 
   /**
@@ -195,9 +199,35 @@ public class Detector implements java.io.Serializable {
    * Sets a new setpoint.
    *
    * @param setpoint new setpoint value
+   * @throws IllegalArgumentException if a pressure setpoint is nonfinite or negative on an absolute scale
    */
   public void setSetpoint(double setpoint) {
+    validateSetpoint(setpoint);
     this.setpoint = setpoint;
+  }
+
+  /**
+   * Gets the engineering unit used for the setpoint and input values.
+   *
+   * @return detector engineering unit
+   */
+  public String getUnit() {
+    return unit;
+  }
+
+  /**
+   * Rejects nonphysical absolute pressure while allowing subatmospheric gauge readings.
+   *
+   * @param value candidate setpoint in the detector engineering unit
+   */
+  private void validateSetpoint(double value) {
+    if (type == DetectorType.PRESSURE) {
+      double absolutePressure = PressureUnit.convert(value, unit, "bara");
+      if (!Double.isFinite(absolutePressure) || absolutePressure < 0.0) {
+        throw new IllegalArgumentException("Pressure setpoint for detector " + name
+            + " must be finite and nonnegative in absolute units");
+      }
+    }
   }
 
   /**
