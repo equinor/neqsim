@@ -114,6 +114,34 @@ public interface HybridEosGeFlashModel extends EosGeFlashModel {
   }
 
   /**
+   * Take liquid water out of the EOS gas and oil roles.
+   *
+   * <p>
+   * Liquid water belongs to the GE aqueous role. When the feed forms no gas or no oil, the composition of that role can
+   * drift to the liquid-water root of the cubic equation, which then looks like a second liquid in equilibrium with the
+   * brine. This method removes such a role and resets the other roles to the feed, so the solver can continue.
+   * </p>
+   *
+   * @return {@code true} when a role was removed and the phase equilibrium must be solved again
+   */
+  default boolean removeLiquidWaterFromEosRoles() {
+    return false;
+  }
+
+  /**
+   * Look for a gas, oil or other non-aqueous liquid that a result with only the GE aqueous role has missed.
+   *
+   * <p>
+   * The method activates the EOS role of the phase it finds, with its composition and an estimated phase fraction.
+   * </p>
+   *
+   * @return {@code true} when a role was activated and the phase equilibrium must be solved again
+   */
+  default boolean addMissingEosPhase() {
+    return false;
+  }
+
+  /**
    * Validate and finalise a hybrid multiphase result.
    *
    * @param phaseFractionMinimumLimit minimum active phase fraction used by the solver

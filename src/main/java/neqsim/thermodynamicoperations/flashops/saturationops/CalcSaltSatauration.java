@@ -153,9 +153,9 @@ public class CalcSaltSatauration extends ConstantDutyTemperatureFlash {
     }
 
     aqueousPhaseNumber = getAqueousPhaseNumber();
-    // The Pitzer system labels the phase of a dilute brine by its gas model, so the label says nothing there.
+    // A Pitzer system with reactions can label a dilute brine by its gas model, so the label says nothing there.
     boolean gasOnly = system.getPhase(aqueousPhaseNumber).getType() == PhaseType.GAS
-        && !(system instanceof neqsim.thermo.system.SystemPitzer);
+        && !(system instanceof neqsim.thermo.system.SystemPitzer && system.isChemicalSystem());
     if (gasOnly) {
       throw new IllegalStateException(
           "No liquid brine for the saturation of " + saltName + " at " + system.getTemperature() + " K and "

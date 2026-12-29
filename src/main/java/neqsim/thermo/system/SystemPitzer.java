@@ -16,10 +16,12 @@ import neqsim.thermo.phase.PhaseSrkEos;
  * <p>
  * Supports vapor-liquid-liquid equilibrium (VLLE) with creation-order roles {@code phaseArray[0]} = SRK gas,
  * {@code phaseArray[1]} = Pitzer aqueous and {@code phaseArray[2]} = SRK oil. Enable the dedicated hybrid strategy by
- * calling {@code setMultiPhaseCheck(true)} before running the flash. Phase disappearance only changes the active
- * mapping; repeated flashes, cloning and serialization retain the role objects. Systems initialized through
- * {@code chemicalReactionInit()} alternate fixed-role phase equilibrium with chemical equilibrium in the Pitzer aqueous
- * phase, enabling reactive gas-aqueous and gas-oil-aqueous scale-potential calculations.
+ * calling {@code setMultiPhaseCheck(true)} before running the flash. Without that check the ordinary two-phase flash
+ * runs first, and the hybrid strategy takes over when liquid water ends in the SRK model or when the brine is
+ * oversaturated. Phase disappearance only changes the active mapping; repeated flashes, cloning and serialization
+ * retain the role objects. Systems initialized through {@code chemicalReactionInit()} alternate fixed-role phase
+ * equilibrium with chemical equilibrium in the Pitzer aqueous phase, enabling reactive gas-aqueous and gas-oil-aqueous
+ * scale-potential calculations.
  * </p>
  *
  * <p>
