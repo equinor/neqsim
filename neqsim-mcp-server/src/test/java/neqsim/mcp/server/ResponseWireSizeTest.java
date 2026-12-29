@@ -81,6 +81,7 @@ class ResponseWireSizeTest {
     assertTrue(bytes <= limit);
     assertEquals(bytes, result.getAsJsonObject("truncation").get("returnedBytes").getAsInt());
   }
+
   /** Checks the normal wire budget against the reported six-component flash sweep. */
   @Test
   void batchResponseFitsTwentyFiveCasesAndKeepsAUsefulPrefixWhenOverBudget() {
