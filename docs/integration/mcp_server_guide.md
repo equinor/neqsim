@@ -391,10 +391,29 @@ Validates a flash or process JSON before running. Auto-detects input type.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `inputJson` | JSON string | Yes | Flash or process JSON to validate |
+| `inputJson` | JSON string | Yes | Flash or process JSON, or `{"tool": "runRelief", "input": {...}}` for any tool |
 
 **Checks performed:** component names, temperature/pressure ranges, EOS model, flash type,
 required specs (enthalpy for PH, etc.), composition sum, equipment types, duplicate names.
+
+**Misspelled fields:** a tool uses its default for a field that it can not find. The warning
+`UNKNOWN_FIELD` names each field that is not read, with the closest known name:
+
+```json
+{
+  "severity": "warning",
+  "code": "UNKNOWN_FIELD",
+  "message": "Input 'overpressure' is not used by run_relief. Did you mean 'overpressureFraction'?"
+}
+```
+
+This works for `runFlash`, `getPropertyTable`, `getPhaseEnvelope`, `runPipeline`, `runRelief`,
+`designUtilities`, `runFieldEconomics`, `runBioprocess`, `runSIL`, `runLOPA` and `runFlareNetwork`.
+For other tools, the `SCHEMA_OK` message says that field names outside the schema were not checked.
+`runPipeline`, `runRelief`, `designUtilities`, `runFieldEconomics`, `runBioprocess`, `runSIL`,
+`runLOPA` and `runFlareNetwork` also give the warning in the result and lower the quality gate to
+`warning`. `MISSING_CONDITION` tells when a flash uses a default temperature or pressure, and
+`UNKNOWN_TOOL` is an error for a tool name that does not exist.
 
 **Response format:**
 

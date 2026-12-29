@@ -261,7 +261,9 @@ each value, and `eos` for the model. In all other categories, an example is the 
 the one JSON argument of the tool, such as `processJson`. `validation/error-flash` is
 wrong on purpose, and `session/add-equipment` needs the `sessionId` of an open session.
 
-`validateInput` accepts `{"tool": ..., "input": {...}}` and also a whole tool example.
+`validateInput` accepts `{"tool": ..., "input": {...}}` and also a whole tool example. A field that the tool does
+not read gives the warning `UNKNOWN_FIELD`, and `valid` stays true because the tool still runs, with a default value.
+An unknown tool name gives the error `UNKNOWN_TOOL`.
 
 ## Browsable Resources (Stable)
 

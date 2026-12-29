@@ -4,11 +4,30 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import java.util.List;
-import org.junit.jupiter.api.Test;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import neqsim.mcp.runners.Validator;
+import neqsim.mcp.server.NeqSimTools;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Tests for {@link SchemaCatalog}.
@@ -512,5 +531,284 @@ class SchemaCatalogTest {
     assertNotNull(output);
     JsonObject outputRoot = JsonParser.parseString(output).getAsJsonObject();
     assertEquals("NorsokS001Clause10ReviewOutput", outputRoot.get("title").getAsString());
+  }
+
+  /** A misspelled input field is reported, before the calculation and in the reply of the tool. */
+  @Nested
+  class InputFields {
+    /** The tests run in the root of the repository. */
+    private static final Path RUNNERS = Path.of("neqsim-mcp-server/src/main/java/neqsim/mcp/runners");
+
+    /** Source file that reads the input of each covered tool. */
+    private static final Map<String, String> RUNNER_OF_TOOL = Map.ofEntries(Map.entry("run_flash", "FlashRunner"),
+        Map.entry("get_property_table", "PropertyTableRunner"), Map.entry("get_phase_envelope", "PhaseEnvelopeRunner"),
+        Map.entry("run_pipeline", "PipelineRunner"), Map.entry("run_relief", "ReliefRunner"),
+        Map.entry("design_utilities", "UtilityDesignRunner"),
+        Map.entry("run_field_economics", "FieldDevelopmentRunner"), Map.entry("run_bioprocess", "BioprocessRunner"),
+        Map.entry("run_sil", "SILRunner"), Map.entry("run_lopa", "LOPARunner"),
+        Map.entry("run_flare_network", "FlareRadiationRunner"));
+
+    /** Names that the runners read from their own reply or from a solved process, and never from the tool input. */
+    private static final Set<String> NOT_INPUT = Set.of("status", "warnings", "properties", "conditions", "overall",
+        "bubP", "bubT", "dewP", "dewT", "cricondenbar", "cricondentherm", "criticalPoint1", "vessel", "loadStream",
+        "psv", "syngasComposition_molFrac", "surplus_kg_per_h", "headers", "pfdContribution", "liquidPeak_kg_s",
+        "maximumPipeResidual_kg", "meanProduction_kg_s", "outletBoundaryMode");
+
+    /** A call that reads a named field, such as has("x"), get("x") or readNumber(input, "x"). */
+    private static final Pattern FIELD_READ = Pattern.compile(
+        "\\b(?:(?:has|get|getAsJsonObject|getAsJsonArray)\\(|(?:get|read|req|optional)\\w*\\(\\w+, )\"([A-Za-z]\\w*)\"");
+
+    /** A list of accepted names in the pipeline runner. */
+    private static final Pattern NAME_LIST = Pattern.compile("String\\[\\] [A-Z_]+ = \\{([^}]*)}");
+
+    private static final String RELIEF = "{\"case\":\"gas\",\"massFlowRate_kg_s\":10,\"setPressure_bara\":50,"
+        + "\"temperature_K\":320,\"molecularWeight_kg_mol\":0.0185,\"compressibility\":0.88,"
+        + "\"specificHeatRatio\":1.3,\"%s\":0.1}";
+    private static final String GAS = "{\"components\":{\"methane\":0.9,\"ethane\":0.1},\"temperature_C\":25,"
+        + "\"pressure_bara\":80,";
+
+    private static List<InputFieldCheck.UnusedField> find(String tool, String json) {
+      return InputFieldCheck.find(tool, JsonParser.parseString(json).getAsJsonObject());
+    }
+
+    private static JsonObject validate(String tool, String input) {
+      return JsonParser.parseString(Validator.validate("{\"tool\":\"" + tool + "\",\"input\":" + input + "}"))
+          .getAsJsonObject();
+    }
+
+    private static String issues(JsonObject validation, String code) {
+      StringBuilder text = new StringBuilder();
+      for (JsonElement issue : validation.getAsJsonArray("issues")) {
+        if (code.equals(issue.getAsJsonObject().get("code").getAsString())) {
+          text.append(issue.getAsJsonObject().get("message").getAsString()).append('\n');
+        }
+      }
+      return text.toString();
+    }
+
+    static Set<String> coveredTools() {
+      return InputFieldCheck.COMPLETE_SCHEMAS;
+    }
+
+    /**
+     * An incomplete schema would give false warnings, so every field in the source of the runner must be in the schema.
+     *
+     * @param tool tool name
+     * @throws IOException if the source can not be read
+     */
+    @ParameterizedTest
+    @MethodSource("coveredTools")
+    void schemaHasEveryFieldThatTheRunnerReads(String tool) throws IOException {
+      String source = Files.readString(RUNNERS.resolve(RUNNER_OF_TOOL.get(tool) + ".java"));
+      Set<String> read = new TreeSet<>();
+      Matcher matcher = FIELD_READ.matcher(source);
+      while (matcher.find()) {
+        read.add(matcher.group(1));
+      }
+      Matcher lists = NAME_LIST.matcher(source);
+      while ("run_pipeline".equals(tool) && lists.find()) {
+        for (String name : lists.group(1).split(",")) {
+          read.add(name.trim().replace("\"", ""));
+        }
+      }
+      assertTrue(read.size() > 3, "The pattern no longer fits the source: " + read);
+      read.removeAll(NOT_INPUT);
+      Set<String> known = new TreeSet<>();
+      collectNames(JsonParser.parseString(SchemaCatalog.getSchema(tool, "input")), known);
+      read.removeAll(known);
+      assertEquals(Set.of(), read, "Fields that " + tool + " reads, but that are not in its schema");
+    }
+
+    private static void collectNames(JsonElement schema, Set<String> names) {
+      if (schema.isJsonArray()) {
+        schema.getAsJsonArray().forEach(item -> collectNames(item, names));
+      } else if (schema.isJsonObject()) {
+        JsonObject object = schema.getAsJsonObject();
+        if (object.has("properties") && object.get("properties").isJsonObject()) {
+          names.addAll(object.getAsJsonObject("properties").keySet());
+        }
+        object.entrySet().forEach(entry -> collectNames(entry.getValue(), names));
+      }
+    }
+
+    /**
+     * The shipped examples are correct input, so they must pass without a warning.
+     *
+     * @param tool tool name
+     */
+    @ParameterizedTest
+    @MethodSource("coveredTools")
+    void shippedExampleHasNoUnusedField(String tool) {
+      JsonObject call = JsonParser.parseString(ExampleCatalog.getToolExample(tool)).getAsJsonObject();
+      JsonObject validation = JsonParser.parseString(Validator.validate(call.toString())).getAsJsonObject();
+      assertTrue(validation.get("valid").getAsBoolean(), validation.toString());
+      assertEquals("", issues(validation, "UNKNOWN_FIELD"));
+      assertFalse(issues(validation, "SCHEMA_OK").isEmpty(), validation.toString());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "run_field_economics | {'mode':'cashflow','capexx':{'totalMusd':500,'year':2026}} | capexx | capex",
+        "run_field_economics | {'mode':'cashflow','capex':{'totalMusd':500,'yeer':2026}} | capex.yeer | year",
+        "run_pipeline | {'pipe':{'length_m':1,'roughnes_m':1e-5}} | pipe.roughnes_m | roughness_m",
+        "run_pipeline | {'flow':{'value':1}} | flow | flowRate",
+        "run_relief | {'overpressure':0.1} | overpressure | overpressureFraction",
+        "design_utilities | {'utilityType':'boiler','duties':[{'dutyKW':1},{'dutykw':1}]} | duties[1].dutykw | dutyKW",
+        "run_flash | {'components':{'methane':1},'presure':10} | presure | pressure",
+        "run_sil | {'proofTestInterval_hr':43800} | proofTestInterval_hr | proofTestInterval_hours"})
+    void namesTheFieldThatWasMeant(String tool, String input, String path, String suggestion) {
+      List<InputFieldCheck.UnusedField> unused = find(tool, input.replace('\'', '"'));
+      assertEquals(1, unused.size(), unused.toString());
+      assertEquals(path, unused.get(0).path());
+      assertEquals(suggestion, unused.get(0).suggestion());
+      String nameless = validate(tool, input.replace('\'', '"')).toString();
+      assertTrue(nameless.contains("UNKNOWN_FIELD") && !nameless.contains("SCHEMA_OK"), nameless);
+    }
+
+    /** Two efficiencies fit, and a wrong guess is worse than none. A field that is already given is no suggestion. */
+    @Test
+    void givesNoSuggestionWhenItWouldBeAGuess() {
+      assertNull(find("design_utilities", "{\"efficiency\":0.7}").get(0).suggestion());
+      assertNull(find("run_relief", "{\"setPressure_bara\":50,\"setPresure_bara\":50}").get(0).suggestion());
+      assertNull(find("run_relief", "{\"xyz\":1}").get(0).suggestion());
+    }
+
+    @Test
+    void acceptsMapsNotesAliasesAndFlatArguments() {
+      assertEquals(List.of(), find("run_flash", "{\"components\":{\"anything\":1},\"eos\":\"SRK\",\"temperature\":25,"
+          + "\"temperatureUnit\":\"C\",\"pressure\":50,\"pressureUnit\":\"bara\",\"description\":\"note\"}"));
+      assertEquals(List.of(),
+          find("get_property_table", "{\"components\":{\"methane\":1},\"sweep\":\"temperature\",\"sweepFrom\":0,"
+              + "\"sweepFromUnit\":\"C\",\"sweepTo\":9,\"sweepToUnit\":\"C\",\"fixedValue\":50,\"fixedUnit\":\"bara\"}"));
+      assertEquals(List.of(), find("run_pipeline", "{\"diameter\":0.4,\"pipe\":{\"U_value\":2,\"angle_deg\":1}}"));
+      assertEquals(List.of(),
+          find("run_field_economics", "{\"mode\":\"cashflow\",\"capex\":{\"schedule\":{\"2027\":5}}}"));
+    }
+
+    /** The unit is inside the object, so a second unit beside it has no effect. */
+    @Test
+    void reportsAUnitThatIsNotRead() {
+      List<InputFieldCheck.UnusedField> unused = find("run_flash",
+          "{\"components\":{\"methane\":1},\"temperature\":{\"value\":25},\"temperatureUnit\":\"C\",\"pressure\":1}");
+      assertEquals(1, unused.size(), unused.toString());
+      assertEquals("temperatureUnit", unused.get(0).path());
+    }
+
+    /** The water hammer tool has other fields, and tools with an incomplete schema would get false warnings. */
+    @Test
+    void leavesOutInputThatItCanNotJudge() {
+      assertEquals(List.of(), find("run_pipeline", "{\"analysis\":\"waterHammer\",\"closureTime_s\":1}"));
+      assertEquals(List.of(), find("run_flow_assurance", "{\"anything\":1}"));
+      String message = issues(validate("run_reservoir", "{\"components\":{\"methane\":1.0},\"anything\":1}"),
+          "SCHEMA_OK");
+      assertTrue(message.isEmpty() || message.contains("were not checked"), message);
+    }
+
+    @Test
+    void validateInputFindsUnknownToolsLimitsAndComponents() {
+      JsonObject tool = validate("runPipelin", "{\"components\":{\"methane\":1.0}}");
+      assertFalse(tool.get("valid").getAsBoolean());
+      assertTrue(issues(tool, "UNKNOWN_TOOL").contains("runPipeline"), tool.toString());
+
+      String table = "{\"components\":{\"methane\":1.0},\"sweep\":\"temperature\",\"sweepFrom\":0,\"sweepTo\":9,"
+          + "\"fixedPressure\":50,\"points\":%s}";
+      assertTrue(
+          issues(validate("getPropertyTable", String.format(table, 0)), "SCHEMA_VIOLATION").contains("at least 2"));
+      assertTrue(issues(validate("getPropertyTable", String.format(table, 100000)), "SCHEMA_VIOLATION")
+          .contains("at most 200"));
+      assertTrue(validate("getPropertyTable", String.format(table, 200)).get("valid").getAsBoolean());
+
+      JsonObject names = validate("runPipeline",
+          "{\"components\":{\"metane\":0.9,\"ethane\":\"much\"},\"pipe\":{\"length_m\":1}}");
+      assertTrue(issues(names, "UNKNOWN_COMPONENT").contains("methane"), names.toString());
+      assertTrue(issues(names, "SCHEMA_VIOLATION").contains("$.components.ethane"), names.toString());
+    }
+
+    @Test
+    void validateInputAsksForTheConditionsOfTheFlashType() {
+      String flash = "{\"components\":{\"methane\":1.0},\"flashType\":\"%s\",\"%s\":{\"value\":50}}";
+      assertTrue(issues(validate("runFlash", String.format(flash, "TP", "temperature")), "MISSING_CONDITION")
+          .contains("'pressure'"));
+      assertTrue(issues(validate("runFlash", String.format(flash, "dewPointP", "pressure")), "MISSING_CONDITION")
+          .contains("'temperature'"));
+      assertEquals("",
+          issues(validate("runFlash", String.format(flash, "dewPointT", "pressure")), "MISSING_CONDITION"));
+    }
+
+    /** The reply of the tool must carry the warning, because many callers never use validateInput. */
+    @Test
+    void toolReplyWarnsAndKeepsTheResult() {
+      NeqSimTools tools = new NeqSimTools();
+      JsonObject wrong = JsonParser.parseString(tools.runRelief(String.format(RELIEF, "overpressure")))
+          .getAsJsonObject();
+      JsonObject right = JsonParser.parseString(tools.runRelief(String.format(RELIEF, "overpressureFraction")))
+          .getAsJsonObject();
+      assertEquals("warning", verdict(wrong), wrong.toString());
+      assertTrue(wrong.get("warnings").toString().contains("Did you mean 'overpressureFraction'?"));
+      assertEquals(906.07, wrong.getAsJsonObject("sizing").get("requiredArea_mm2").getAsDouble(), 0.01);
+      assertEquals("passed", verdict(right), right.toString());
+      assertEquals(995.0, right.getAsJsonObject("sizing").get("requiredArea_mm2").getAsDouble(), 0.01);
+    }
+
+    @Test
+    void pipelineReplyWarnsOnceForEachField() {
+      JsonObject reply = JsonParser
+          .parseString(new NeqSimTools().runPipeline(
+              GAS + "\"flow\":{\"value\":2e5},\"pipe\":{\"diameter_m\":0.4,\"length_m\":5e3,\"roughnes_m\":1e-5}}"))
+          .getAsJsonObject();
+      assertEquals("warning", verdict(reply), reply.toString());
+      JsonArray warnings = reply.getAsJsonArray("warnings");
+      int roughness = 0;
+      int flow = 0;
+      for (JsonElement warning : warnings) {
+        roughness += warning.getAsString().contains("Did you mean 'roughness_m'?") ? 1 : 0;
+        flow += warning.getAsString().contains("Did you mean 'flowRate'?") ? 1 : 0;
+      }
+      assertEquals(1, roughness, warnings.toString());
+      assertEquals(1, flow, warnings.toString());
+    }
+
+    private static String verdict(JsonObject reply) {
+      return reply.getAsJsonObject("qualityGate").get("verdict").getAsString();
+    }
+
+    @Test
+    void addWarningsLeavesErrorsWorseGatesAndGoodInputAlone() {
+      String success = "{\"status\":\"success\"}";
+      String error = "{\"status\":\"error\"}";
+      assertSame(success, InputFieldCheck.addWarnings("run_lopa", "{\"scenario\":\"a\"}", success));
+      assertSame(error, InputFieldCheck.addWarnings("run_lopa", "{\"scenari\":\"a\"}", error));
+      assertSame(error, InputFieldCheck.addWarnings("run_lopa", "not json {", error));
+      assertSame(error, InputFieldCheck.addWarnings("run_lopa", null, error));
+      assertSame(error, InputFieldCheck.addWarnings("run_lopa", "[1]", error));
+      String failed = "{\"status\":\"success\",\"qualityGate\":{\"verdict\":\"failed\"}}";
+      JsonObject reply = JsonParser.parseString(InputFieldCheck.addWarnings("run_lopa", "{\"scenari\":\"a\"}", failed))
+          .getAsJsonObject();
+      assertEquals("failed", verdict(reply));
+      assertEquals(1, reply.getAsJsonArray("warnings").size());
+    }
+
+    /**
+     * Checks one keyword on both sides of its limit.
+     *
+     * @param schema schema with single quotes
+     * @param instance instance with single quotes
+     * @param violations expected number of violations
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"{'minimum':2} | 2 | 0", "{'minimum':2} | 1.99 | 1", "{'maximum':2} | 2 | 0",
+        "{'maximum':2} | 3 | 1", "{'exclusiveMinimum':0} | 0 | 1", "{'exclusiveMinimum':0} | 1e-9 | 0",
+        "{'exclusiveMaximum':1} | 1 | 1", "{'exclusiveMaximum':1} | 0.5 | 0", "{'minimum':2} | 'text' | 0",
+        "{'maxItems':2} | [1,2] | 0", "{'maxItems':2} | [1,2,3] | 1",
+        "{'additionalProperties':{'type':'number'}} | {'a':1,'b':'much'} | 1",
+        "{'properties':{'a':{}},'additionalProperties':false} | {'a':1,'b':2} | 1",
+        "{'properties':{'a':{}},'additionalProperties':true} | {'a':1,'b':2} | 0",
+        "{'properties':{'a':{}}} | {'a':1,'b':2} | 0"})
+    void checksLimitsAndUnlistedFields(String schema, String instance, int violations) {
+      List<String> found = new ArrayList<>();
+      SchemaChecker.check(JsonParser.parseString(schema.replace('\'', '"')),
+          JsonParser.parseString(instance.replace('\'', '"')), "$", found);
+      assertEquals(violations, found.size(), found.toString());
+    }
   }
 }

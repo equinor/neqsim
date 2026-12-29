@@ -16,6 +16,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import neqsim.mcp.catalog.SchemaCatalog;
+import neqsim.mcp.catalog.InputFieldCheck;
 import neqsim.mcp.catalog.SchemaChecker;
 import neqsim.process.equipment.EquipmentFactory;
 import neqsim.process.equipment.util.StreamTransition;
@@ -46,6 +47,7 @@ import neqsim.process.util.report.ProcessValidator;
  * <li>Composition sums are reasonable (warn if far from 1.0)</li>
  * <li>Equipment types recognized (for process inputs)</li>
  * <li>Required flash specs present (enthalpy for PH, entropy for PS, volume for TV)</li>
+ * <li>Fields that the tool does not read, such as a misspelled name (via {@link InputFieldCheck})</li>
  * </ul>
  *
  * @author Even Solbraa
@@ -159,9 +161,15 @@ public class Validator {
     // Detect input type: "areas" object -> ProcessModel, "process" array -> ProcessSystem,
     // otherwise flash.
     String toolScope = resolveToolScope(root);
-    root = FlatArguments.toRunnerInput(unwrapEnvelope(root, issues));
+    if (toolScope == null && namesTool(root)) {
+      issues.add(Issue.error("UNKNOWN_TOOL", SchemaCatalog.notFoundMessage(root.get("tool").getAsString(), "input"),
+          "Use the name of an MCP tool, such as runPipeline"));
+      return buildResponse(issues);
+    }
+    JsonObject arguments = unwrapEnvelope(root, issues);
+    root = FlatArguments.toRunnerInput(arguments);
     if (toolScope != null) {
-      validateAgainstToolSchema(toolScope, root, issues);
+      validateAgainstToolSchema(toolScope, root, arguments, issues);
       if (!"run_process".equals(toolScope) && !"run_flash".equals(toolScope) && !"validate_input".equals(toolScope)) {
         return buildResponse(issues);
       }
@@ -444,13 +452,23 @@ public class Validator {
   }
 
   /**
+   * Tells whether the caller names a tool. A flash or process definition has no such field.
+   *
+   * @param root parsed root object
+   * @return true when there is a tool name
+   */
+  private static boolean namesTool(JsonObject root) {
+    return root.has("tool") && root.get("tool").isJsonPrimitive();
+  }
+
+  /**
    * Resolves the tool a caller wants to validate against from a {@code {"tool": "...", "input": {...}}} envelope.
    *
    * @param root parsed root object
    * @return snake_case tool name known to {@link SchemaCatalog}, or null when the input is not tool-scoped
    */
   private static String resolveToolScope(JsonObject root) {
-    if (!root.has("tool") || !root.get("tool").isJsonPrimitive()) {
+    if (!namesTool(root)) {
       return null;
     }
     String snake = SchemaCatalog.normalizeToolName(root.get("tool").getAsString());
@@ -458,13 +476,16 @@ public class Validator {
   }
 
   /**
-   * Validates a tool input against its catalog schema and reports each violation as an error issue.
+   * Validates a tool input against its catalog schema. Each violation is an error, and each field that the tool does
+   * not read is a warning, because the tool still runs, but with a default value.
    *
    * @param toolName snake_case tool name
    * @param input the (unwrapped) tool input object
+   * @param arguments the same input as the caller wrote it, which can be flat MCP arguments
    * @param issues issue list to populate
    */
-  private static void validateAgainstToolSchema(String toolName, JsonObject input, List<Issue> issues) {
+  private static void validateAgainstToolSchema(String toolName, JsonObject input, JsonObject arguments,
+      List<Issue> issues) {
     if (!SchemaCatalog.hasDetailedInputSchema(toolName)) {
       issues.add(Issue.warning("NO_DETAILED_SCHEMA",
           "Tool '" + toolName + "' has only a generic schema; field names could not be checked",
@@ -476,9 +497,36 @@ public class Validator {
       issues.add(Issue.error("SCHEMA_VIOLATION", violation,
           "Compare with getSchema('" + toolName + "', 'input'); field names and units are listed per property"));
     }
-    if (violations.isEmpty()) {
-      issues.add(Issue.info("SCHEMA_OK", "Input satisfies the " + toolName + " input schema",
+    List<InputFieldCheck.UnusedField> unusedFields = InputFieldCheck.find(toolName, arguments);
+    for (InputFieldCheck.UnusedField field : unusedFields) {
+      issues.add(Issue.warning("UNKNOWN_FIELD", field.message(toolName),
+          "Compare with getSchema('" + toolName + "', 'input'). The tool uses a default for a field it can not find"));
+    }
+    // Flash input gets the component check together with the other checks of a flash definition.
+    if (!"run_flash".equals(toolName) && input.has("components") && input.get("components").isJsonObject()) {
+      checkComponentNames(input.getAsJsonObject("components"), issues);
+    }
+    if (violations.isEmpty() && unusedFields.isEmpty()) {
+      issues.add(Issue.info("SCHEMA_OK",
+          "Input satisfies the " + toolName + " input schema"
+              + (InputFieldCheck.covers(toolName) ? ""
+                  : ". Fields that are not in the schema were not checked, so compare the spelling with getSchema"),
           "Run the tool; still inspect convergence and warnings in the result"));
+    }
+  }
+
+  /**
+   * Reports component names that are not in the database.
+   *
+   * @param components component map of a tool input
+   * @param issues issue list to populate
+   */
+  private static void checkComponentNames(JsonObject components, List<Issue> issues) {
+    for (String name : components.keySet()) {
+      if (!ComponentQuery.isValid(name)) {
+        issues.add(Issue.error("UNKNOWN_COMPONENT", ComponentQuery.unknownMessage(name),
+            "Use searchComponents to find valid component names"));
+      }
     }
   }
 
@@ -540,6 +588,9 @@ public class Validator {
           "Provide a components map, e.g. {\"methane\": 0.85, \"ethane\": 0.15}"));
     } else {
       validateComponents(root.getAsJsonObject("components"), issues);
+    }
+    for (String missing : FlashRunner.missingConditionWarnings(root)) {
+      issues.add(Issue.warning("MISSING_CONDITION", missing, "Give the condition with a value and a unit"));
     }
   }
 

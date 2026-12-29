@@ -8,8 +8,8 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
+import neqsim.mcp.catalog.FieldNames;
 import neqsim.util.unit.PowerUnit;
 import neqsim.util.unit.PressureUnit;
 import neqsim.util.unit.TemperatureUnit;
@@ -43,9 +43,6 @@ final class FlowsheetStudyRequest {
 
   /** Unit of the value that each measurement method returns. A ratio has an empty unit. */
   private static final Map<String, String> METHOD_UNITS = methodUnits();
-
-  /** Largest number of typing errors in a field name for which another name is suggested. */
-  private static final int MAX_TYPING_ERRORS = 2;
 
   /** Utility class. */
   private FlowsheetStudyRequest() {
@@ -165,74 +162,12 @@ final class FlowsheetStudyRequest {
   static void checkFields(String label, JsonObject spec, List<String> allowed) {
     for (String field : spec.keySet()) {
       if (!allowed.contains(field)) {
-        String similar = similarField(field, allowed);
+        String similar = FieldNames.similar(field, allowed);
         throw new IllegalArgumentException("Unknown field '" + field + "' in " + label
             + (similar == null ? ". " : ". Did you mean '" + similar + "'? ") + "Allowed fields: "
             + String.join(", ", allowed));
       }
     }
-  }
-
-  /**
-   * Finds the allowed field that was probably meant.
-   *
-   * <p>
-   * First choice is the same name in other letter case, then a name where one starts with the other, such as
-   * {@code maximum} and {@code max}, then a name with at most two typing errors.
-   * </p>
-   *
-   * @param field unknown field name
-   * @param allowed field names that the study uses
-   * @return similar allowed name, or null
-   */
-  private static String similarField(String field, List<String> allowed) {
-    String written = field.toLowerCase(Locale.ROOT);
-    for (String candidate : allowed) {
-      if (candidate.equalsIgnoreCase(field)) {
-        return candidate;
-      }
-    }
-    for (String candidate : allowed) {
-      String name = candidate.toLowerCase(Locale.ROOT);
-      if (written.length() > MAX_TYPING_ERRORS && (written.startsWith(name) || name.startsWith(written))) {
-        return candidate;
-      }
-    }
-    String closest = null;
-    // A short name such as "min" is two typing errors from many other words. Require that most letters agree.
-    int fewestErrors = Math.min(MAX_TYPING_ERRORS, (written.length() - 1) / 2) + 1;
-    for (String candidate : allowed) {
-      int errors = typingErrors(written, candidate.toLowerCase(Locale.ROOT));
-      if (errors < fewestErrors) {
-        fewestErrors = errors;
-        closest = candidate;
-      }
-    }
-    return closest;
-  }
-
-  /**
-   * Counts the inserted, deleted and replaced letters between two words (Levenshtein distance).
-   *
-   * @param first first word
-   * @param second second word
-   * @return number of single-letter changes
-   */
-  private static int typingErrors(String first, String second) {
-    int[] previous = new int[second.length() + 1];
-    for (int j = 0; j <= second.length(); j++) {
-      previous[j] = j;
-    }
-    for (int i = 1; i <= first.length(); i++) {
-      int[] current = new int[second.length() + 1];
-      current[0] = i;
-      for (int j = 1; j <= second.length(); j++) {
-        int replaced = previous[j - 1] + (first.charAt(i - 1) == second.charAt(j - 1) ? 0 : 1);
-        current[j] = Math.min(replaced, 1 + Math.min(previous[j], current[j - 1]));
-      }
-      previous = current;
-    }
-    return previous[second.length()];
   }
 
   /**
