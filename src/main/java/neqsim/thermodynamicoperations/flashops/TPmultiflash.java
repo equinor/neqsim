@@ -92,6 +92,10 @@ public class TPmultiflash extends TPflash {
   private static final double NON_REACTIVE_ION_CAPACITY_MARGIN = 100.0 * phaseFractionMinimumLimit;
   /** Largest difference between the feed and the sum of the phases in an accepted split, as a mole fraction. */
   private static final double MAXIMUM_INVENTORY_RESIDUAL = 1.0e-8;
+  /** Largest number of substitutions in the search for a gas that leaves the oil. */
+  private static final int MAXIMUM_GAS_TRIAL_ITERATIONS = 100;
+  /** The oil gives off gas when the sum of the trial gas amounts exceeds one by more than this. */
+  private static final double GAS_TRIAL_STABILITY_TOLERANCE = 1.0e-7;
   /**
    * Blocks nested vapour-appearance restarts. The restart runs a new {@link TPmultiflash} instance, whose own one-shot
    * flag starts unset, so without a guard shared across instances the restart could recurse indefinitely.
@@ -3652,6 +3656,211 @@ public class TPmultiflash extends TPflash {
   }
 
   /**
+   * Adds the gas phase when oil and brine were found, but the oil gives off gas.
+   *
+   * <p>
+   * The searches above start from the feed. In a feed with much water, the light hydrocarbons are a small part of it,
+   * and the gas can be missed. The result is then an oil that is supersaturated with gas. This check uses the converged
+   * oil instead of the feed. Every component has the same fugacity in the oil and the brine, so a gas that is stable
+   * against the oil is stable against both, and the salt is taken into account.
+   * </p>
+   *
+   * <p>
+   * The gas trial gives equilibrium ratios between gas and oil. They split the oil into gas and oil with the same total
+   * amounts, and the three phases are then solved together. If the oil or the gas disappears in that solve, the phase
+   * is removed and the other two are solved again. The new split is kept only when it is converged, holds the feed, has
+   * a gas phase and does not have a higher Gibbs energy.
+   * </p>
+   */
+  private void addMissingGasBesideOilAndBrine() {
+    if (system.hasPhaseType(PhaseType.GAS) || !system.hasPhaseType(PhaseType.OIL)
+        || !system.hasPhaseType(PhaseType.AQUEOUS) || system.getMaxNumberOfPhases() < 3 || !system.allowPhaseShift()
+        || !hasPositiveIonicOverallFraction() || getNonReactiveInventoryResidual() > MAXIMUM_IONIC_INVENTORY_RESIDUAL) {
+      return;
+    }
+    // The oil can be stored twice, the second time with a phase fraction close to zero.
+    mergeEqualNonAqueousPhases();
+    if (system.getNumberOfPhases() != 2) {
+      return;
+    }
+    int oilPhase = system.getPhase(0).getType() == PhaseType.OIL ? 0 : 1;
+    PhaseSplitSnapshot original = new PhaseSplitSnapshot(system);
+    try {
+      double[] equilibriumRatios = findUnstableGasTrial(oilPhase);
+      if (equilibriumRatios == null) {
+        return;
+      }
+      double originalGibbsEnergy = system.getGibbsEnergy();
+      splitOilIntoGasAndOil(oilPhase, equilibriumRatios);
+      boolean solved = convergeRestoredNonReactiveIonicEquilibrium(2);
+      if (!solved && removeVanishingNonAqueousPhase()) {
+        solved = convergeRestoredNonReactiveIonicEquilibrium(2);
+      }
+      mergeEqualNonAqueousPhases();
+      if (solved && system.hasPhaseType(PhaseType.GAS)
+          && system.getGibbsEnergy() <= originalGibbsEnergy + 1.0e-10 * Math.abs(originalGibbsEnergy)) {
+        return;
+      }
+      logger.debug("Gas beside oil and brine did not converge at {} K and {} bara", system.getTemperature(),
+          system.getPressure());
+    } catch (RuntimeException ex) {
+      logger.debug("Gas beside oil and brine failed: {}", ex.getMessage());
+    }
+    restorePhaseSplit(original);
+  }
+
+  /**
+   * Searches for a gas that lowers the Gibbs energy of the oil, with the tangent plane criterion of Michelsen.
+   *
+   * <p>
+   * The unnormalized gas amounts are {@code Y_i = f_i / (phi_i P)}, with the fugacity {@code f_i} of the oil and the
+   * fugacity coefficient {@code phi_i} of the trial gas. The iteration starts from an ideal gas. When it has converged,
+   * the oil is unstable if the sum of {@code Y_i} is larger than one. A trial that ends at the oil composition is the
+   * oil itself and has a sum of one. Only the hydrocarbon side is calculated, so the check is cheap compared with a
+   * flash.
+   * </p>
+   *
+   * @param oilPhase index of the converged oil phase
+   * @return equilibrium ratio gas/oil of each component, zero for ions, or {@code null} when the oil is stable
+   */
+  private double[] findUnstableGasTrial(int oilPhase) {
+    PhaseInterface oil = system.getPhase(oilPhase);
+    int numberOfComponents = system.getNumberOfComponents();
+    double[] oilFugacityRatio = new double[numberOfComponents];
+    double[] gasAmount = new double[numberOfComponents];
+    for (int component = 0; component < numberOfComponents; component++) {
+      if (!isIon(component)) {
+        ComponentInterface oilComponent = oil.getComponent(component);
+        oilFugacityRatio[component] = oilComponent.getx() * oilComponent.getFugacityCoefficient();
+        gasAmount[component] = oilFugacityRatio[component];
+      }
+    }
+
+    SystemInterface trial = system.clone();
+    trial.setNumberOfPhases(1);
+    trial.setPhaseIndex(0, 0);
+    trial.setBeta(0, 1.0);
+    trial.setPhaseType(0, PhaseType.GAS);
+    double sum = 0.0;
+    for (int iteration = 0; iteration < MAXIMUM_GAS_TRIAL_ITERATIONS; iteration++) {
+      sum = 0.0;
+      for (double amount : gasAmount) {
+        sum += amount;
+      }
+      if (!(sum > 0.0) || !Double.isFinite(sum)) {
+        return null;
+      }
+      for (int component = 0; component < numberOfComponents; component++) {
+        trial.getPhase(0).getComponent(component).setx(Math.max(gasAmount[component] / sum, 1.0e-50));
+      }
+      trial.init(1);
+      double change = 0.0;
+      for (int component = 0; component < numberOfComponents; component++) {
+        if (oilFugacityRatio[component] > 0.0) {
+          double newAmount = oilFugacityRatio[component]
+              / trial.getPhase(0).getComponent(component).getFugacityCoefficient();
+          change += Math.abs(newAmount - gasAmount[component]);
+          gasAmount[component] = newAmount;
+        }
+      }
+      if (change < 1.0e-9) {
+        break;
+      }
+    }
+
+    double[] equilibriumRatios = new double[numberOfComponents];
+    double largestDifference = 0.0;
+    for (int component = 0; component < numberOfComponents; component++) {
+      double oilFraction = oil.getComponent(component).getx();
+      if (!isIon(component) && oilFraction > 0.0) {
+        equilibriumRatios[component] = gasAmount[component] / oilFraction;
+        largestDifference = Math.max(largestDifference, Math.abs(gasAmount[component] / sum - oilFraction));
+      }
+    }
+    boolean unstable = sum > 1.0 + GAS_TRIAL_STABILITY_TOLERANCE && largestDifference > 1.0e-4;
+    return unstable ? equilibriumRatios : null;
+  }
+
+  /**
+   * Splits the oil into gas and oil with the Rachford-Rice equation. The amount of every component is unchanged.
+   *
+   * @param oilPhase index of the oil phase
+   * @param equilibriumRatios equilibrium ratio gas/oil of each component
+   */
+  private void splitOilIntoGasAndOil(int oilPhase, double[] equilibriumRatios) {
+    int numberOfComponents = system.getNumberOfComponents();
+    double[] oilFractions = new double[numberOfComponents];
+    for (int component = 0; component < numberOfComponents; component++) {
+      oilFractions[component] = system.getPhase(oilPhase).getComponent(component).getx();
+    }
+    double gasFraction = solveGasFraction(oilFractions, equilibriumRatios);
+
+    int gasPhase = system.getNumberOfPhases();
+    // A removed phase can leave the next logical index on a slot that is in use.
+    system.setPhaseIndex(gasPhase, findUnusedPhaseSlot());
+    system.addPhase();
+    system.setPhaseType(gasPhase, PhaseType.GAS);
+    for (int component = 0; component < numberOfComponents; component++) {
+      double newOilFraction = oilFractions[component] / (1.0 + gasFraction * (equilibriumRatios[component] - 1.0));
+      ComponentInterface gasComponent = system.getPhase(gasPhase).getComponent(component);
+      gasComponent.setz(system.getPhase(oilPhase).getComponent(component).getz());
+      gasComponent.setx(isIon(component) ? 1.0e-50 : Math.max(equilibriumRatios[component] * newOilFraction, 1.0e-50));
+      system.getPhase(oilPhase).getComponent(component)
+          .setx(isIon(component) ? 1.0e-50 : Math.max(newOilFraction, 1.0e-50));
+    }
+    double oilBeta = system.getBeta(oilPhase);
+    system.setBeta(gasPhase, gasFraction * oilBeta);
+    system.setBeta(oilPhase, (1.0 - gasFraction) * oilBeta);
+    system.normalizeBeta();
+    makeFirstPhase(gasPhase);
+    system.init(1);
+  }
+
+  /**
+   * Moves a phase to the first place, and the phases before it one place back.
+   *
+   * <p>
+   * The initialization accepts a gas as the first phase only, and calls a gas in any other place an oil. Phase
+   * fractions and phase types are stored with the phase slot, so changing the order of the slots moves them too.
+   * </p>
+   *
+   * @param phase index of the phase to move
+   */
+  private void makeFirstPhase(int phase) {
+    int slot = system.getPhaseIndex(phase);
+    for (int position = phase; position > 0; position--) {
+      system.setPhaseIndex(position, system.getPhaseIndex(position - 1));
+    }
+    system.setPhaseIndex(0, slot);
+  }
+
+  /**
+   * Solves the Rachford-Rice equation by bisection. The function falls with the gas fraction, so there is one solution.
+   *
+   * @param feed mole fractions of the phase to split
+   * @param equilibriumRatios equilibrium ratio gas/liquid of each component
+   * @return gas fraction, kept between 1e-6 and 0.99 so that both phases can grow in the phase equilibrium solve
+   */
+  static double solveGasFraction(double[] feed, double[] equilibriumRatios) {
+    double lower = 1.0e-6;
+    double upper = 0.99;
+    for (int iteration = 0; iteration < 50; iteration++) {
+      double middle = 0.5 * (lower + upper);
+      double value = 0.0;
+      for (int component = 0; component < feed.length; component++) {
+        double excess = equilibriumRatios[component] - 1.0;
+        value += feed[component] * excess / (1.0 + middle * excess);
+      }
+      if (value > 0.0) {
+        lower = middle;
+      } else {
+        upper = middle;
+      }
+    }
+    return 0.5 * (lower + upper);
+  }
+
+  /**
    * Applies the converged full-inventory compositions without renormalizing individual phases.
    *
    * <p>
@@ -4652,6 +4861,7 @@ public class TPmultiflash extends TPflash {
               system.getTemperature(), system.getPressure());
         }
       }
+      addMissingGasBesideOilAndBrine();
     }
     if (!hasIons && system.getNumberOfPhases() == 2) {
       collapseDuplicateFeedPhases();
