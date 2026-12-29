@@ -1,6 +1,8 @@
 package neqsim.mcp.runners;
 
+import java.util.Arrays;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import neqsim.process.equipment.reservoir.Well;
@@ -13,8 +15,13 @@ import com.google.gson.JsonParser;
 import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.ResultProvenance;
 import neqsim.process.equipment.reservoir.SimpleReservoir;
+import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.equipment.subsea.FlexiblePipe;
+import neqsim.process.equipment.subsea.SimpleFlowLine;
+import neqsim.process.equipment.subsea.SubseaWell;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.process.fielddevelopment.subsea.SubseaLineVelocity;
 import neqsim.process.fielddevelopment.subsea.SubseaProductionSystem;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrEos;
@@ -506,62 +513,138 @@ public class ReservoirRunner {
   }
 
   /**
-   * Run the generated SURF object model with named flowlines and screening cost.
+   * Run the generated SURF object model and explain a failure with the subsea inputs.
+   *
+   * @param input layout and flow specification
+   * @return line conditions and model-level estimates, or an error
+   */
+  private static String subsea(JsonObject input) {
+    try {
+      return GSON.toJson(runSubsea(input));
+    } catch (IllegalArgumentException e) {
+      return errorJson("RESERVOIR_ERROR", "Subsea screening failed: " + e.getMessage(),
+          "Correct the input that the message names. getSchema for run_reservoir lists the units and ranges");
+    } catch (IllegalStateException e) {
+      return errorJson("RESERVOIR_ERROR", "Subsea screening failed: " + e.getMessage(),
+          "Check diameter_in, tieback_km, gasEquivalentSm3dPerWell, wellhead_bara and waterDepth_m");
+    }
+  }
+
+  /**
+   * Read a required number of the subsea input.
+   *
+   * @param input layout and flow specification
+   * @param field name of the field
+   * @return the number
+   */
+  private static double subseaNumber(JsonObject input, String field) {
+    JsonElement value = input.get(field);
+    if (value == null || !value.isJsonPrimitive()) {
+      throw new IllegalArgumentException("Give a number for " + field);
+    }
+    try {
+      return value.getAsDouble();
+    } catch (NumberFormatException e) {
+      throw new IllegalArgumentException("Give a number for " + field + ", not " + value, e);
+    }
+  }
+
+  /**
+   * Run the generated SURF object model with named flowlines, risers and screening cost.
    *
    * @param input layout and flow specification
    * @return line conditions and model-level estimates
    */
-  private static String subsea(JsonObject input) {
-    int count = input.get("wellCount").getAsInt();
-    double rate = input.get("gasEquivalentSm3dPerWell").getAsDouble();
-    double pressure = input.get("wellhead_bara").getAsDouble();
-    double length = input.get("tieback_km").getAsDouble();
-    if (count < 1 || count > 32 || !(rate > 0 && pressure > 5 && length > 0)
+  private static JsonObject runSubsea(JsonObject input) {
+    double wells = subseaNumber(input, "wellCount");
+    double rate = subseaNumber(input, "gasEquivalentSm3dPerWell");
+    double pressure = subseaNumber(input, "wellhead_bara");
+    double length = subseaNumber(input, "tieback_km");
+    if (wells < 1 || wells > 32 || wells != Math.rint(wells) || !(rate > 0 && pressure > 5 && length > 0)
         || !Double.isFinite(rate + pressure + length)) {
       throw new IllegalArgumentException(
           "Use 1-32 wells and positive rates, length and wellhead pressure above 5 bara");
     }
+    if (!input.has("architecture") || !input.get("architecture").isJsonPrimitive()) {
+      throw new IllegalArgumentException(
+          "Give architecture as one of " + Arrays.toString(SubseaProductionSystem.SubseaArchitecture.values()));
+    }
+    // The setters refuse a negative water depth, a diameter that is not positive and a negative U.
     SubseaProductionSystem surf = new SubseaProductionSystem("SURF")
         .setArchitecture(SubseaProductionSystem.SubseaArchitecture.valueOf(input.get("architecture").getAsString()))
-        .setWellCount(count).setRatePerWell(rate).setWaterDepthM(input.get("waterDepth_m").getAsDouble())
-        .setWellheadConditions(pressure, input.get("wellhead_C").getAsDouble()).setTiebackDistanceKm(length)
-        .setSeabedTemperatureC(input.get("seabed_C").getAsDouble())
-        .setFlowlineHeatTransferCoefficient(input.get("u_W_m2K").getAsDouble())
-        .setFlowlineDiameterInches(input.get("diameter_in").getAsDouble())
-        .setReservoirFluid(createFluidFromInput(input));
+        .setWellCount((int) wells).setRatePerWell(rate).setWaterDepthM(subseaNumber(input, "waterDepth_m"))
+        .setWellheadConditions(pressure, subseaNumber(input, "wellhead_C")).setTiebackDistanceKm(length)
+        .setSeabedTemperatureC(subseaNumber(input, "seabed_C"))
+        .setFlowlineHeatTransferCoefficient(subseaNumber(input, "u_W_m2K"))
+        .setFlowlineDiameterInches(subseaNumber(input, "diameter_in")).setReservoirFluid(createFluidFromInput(input));
     surf.build();
     surf.run();
-    JsonObject data = new JsonObject();
-    JsonArray lines = new JsonArray();
-    for (neqsim.process.equipment.subsea.SimpleFlowLine line : surf.getFlowlines()) {
-      JsonObject row = new JsonObject();
-      StreamInterface out = line.getOutletStream();
-      row.addProperty("name", line.getName());
-      row.addProperty("inlet_C", line.getInletStream().getTemperature("C"));
-      row.addProperty("outlet_C", out.getTemperature("C"));
-      row.addProperty("flow_kg_hr", out.getFlowRate("kg/hr"));
-      row.addProperty("pressure_bara", out.getPressure("bara"));
-      lines.add(row);
+
+    Map<String, SubseaLineVelocity> velocities = new LinkedHashMap<>();
+    JsonArray warnings = new JsonArray();
+    for (SubseaLineVelocity velocity : surf.getLineVelocities()) {
+      velocities.put(velocity.getLineName(), velocity);
+      if (!velocity.getWarning().isEmpty()) {
+        warnings.add(velocity.getWarning());
+      }
     }
-    data.add("lines", lines);
+    JsonArray lines = new JsonArray();
+    double hostFlow = 0.0;
+    for (SimpleFlowLine line : surf.getFlowlines()) {
+      lines.add(subseaLine(line, velocities.get(line.getName())));
+      hostFlow += line.getOutletStream().getFlowRate("kg/hr");
+    }
+    JsonArray risers = new JsonArray();
+    for (FlexiblePipe riser : surf.getRisers()) {
+      risers.add(subseaLine(riser, velocities.get(riser.getName())));
+    }
     double wellFlow = 0.0;
-    for (neqsim.process.equipment.subsea.SubseaWell well : surf.getWells()) {
+    for (SubseaWell well : surf.getWells()) {
       wellFlow += well.getInletStream().getFlowRate("kg/hr");
     }
-    double hostFlow = 0.0;
-    for (JsonElement line : lines) {
-      hostFlow += line.getAsJsonObject().get("flow_kg_hr").getAsDouble();
-    }
+    JsonObject data = new JsonObject();
+    data.add("lines", lines);
+    data.add("risers", risers);
     data.addProperty("wellFlow_kg_hr", wellFlow);
     data.addProperty("hostFlow_kg_hr", hostFlow);
     boolean converged = surf.getProcessSystem().solved() && lines.size() > 0
         && Math.abs(hostFlow - wellFlow) <= 1.0e-3 * wellFlow;
     data.addProperty("converged", converged);
     data.addProperty("subseaCapex_MUSD", surf.getResult().getTotalSubseaCapexMusd());
-    data.addProperty("basis", "Screening, gas-equivalent rates, constant inlet Cp. No DNV load cases evaluated.");
+    data.addProperty("basis",
+        "Screening, gas-equivalent rates, constant inlet Cp. No DNV load cases evaluated. Lines end on the seabed; "
+            + "the riser outlet is the arrival at the host. The riser has the head of the produced fluid and no heat loss.");
     JsonObject response = new JsonObject();
     response.addProperty("status", converged ? "success" : "not_converged");
     response.add("data", data);
-    return GSON.toJson(response);
+    if (warnings.size() > 0) {
+      response.add("warnings", warnings);
+      if (converged) {
+        response.add("qualityGate", ApiEnvelope.qualityGate("warning",
+            "The velocity is outside the normal range in at least one line. See warnings.", true));
+      }
+    }
+    return response;
+  }
+
+  /**
+   * Describe the conditions of a flowline or riser.
+   *
+   * @param line flowline or riser that has been run
+   * @param velocity velocity in the line
+   * @return name, temperatures, flow, outlet pressure and velocity
+   */
+  private static JsonObject subseaLine(TwoPortEquipment line, SubseaLineVelocity velocity) {
+    StreamInterface out = line.getOutletStream();
+    JsonObject row = new JsonObject();
+    row.addProperty("name", line.getName());
+    row.addProperty("inlet_C", line.getInletStream().getTemperature("C"));
+    row.addProperty("outlet_C", out.getTemperature("C"));
+    row.addProperty("flow_kg_hr", out.getFlowRate("kg/hr"));
+    row.addProperty("pressure_bara", out.getPressure("bara"));
+    row.addProperty("inletVelocity_ms", velocity.getInletVelocity());
+    row.addProperty("outletVelocity_ms", velocity.getOutletVelocity());
+    row.addProperty("erosionalVelocity_ms", velocity.getErosionalVelocity());
+    return row;
   }
 }
