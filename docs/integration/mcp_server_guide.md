@@ -1065,6 +1065,20 @@ outlet pressure or downstream conditions. Check the inlet state, rate, diameter 
 then rerun and check the effect of step size. The typed Java error carries the step and pressure
 in its message. Inverse boundary searches do not expose trial profiles as partial results.
 
+### `runProcess` reports a standby compressor or missing design basis
+
+A zero flow rate is valid for a standby train. A completed zero-flow compressor bypass has zero
+shaft power and volumetric flow. The response reports `compressionStateAvailable: false`: suction
+density is evaluated on a separate reference amount at the inlet state, while discharge temperature
+and density are absent because no compression state was calculated. Do not interpret the bypass
+as a flowing compression calculation at the specified pressure ratio.
+
+The utilization snapshot retains a numeric compatibility value and reports
+`capacityAssessmentAvailable: false` for a compressor without an enabled finite constraint.
+Such a compressor is excluded from the bottleneck ranking. The `EQUIPMENT_NOT_SIZED` warning
+continues to identify missing sizing data; configure an actual chart or rated power to assess
+capacity. This does not certify surge margin for an inactive machine.
+
 ### `runProcess` warns `COLUMN_PRODUCTS_ESTIMATED` or `UNIT_NOT_SOLVED`
 
 A run can finish without an error and still not be solved. `status` is then `success`, `provenance.converged` is
