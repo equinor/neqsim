@@ -1258,7 +1258,8 @@ trains or experimental/field validation.
 
 1. **Always run steady state first**: Call `process.run()` before `runTransient()`
 2. **Timestep size**: `ProcessSystem.runTransient` sub-steps automatically below the smallest unit
-   `getMaxStableTransientTimeStep()` (dynamic separators: 0.1 x gas mass / max boundary mass flow), so a
+   `getMaxStableTransientTimeStep()` (dynamic separators: 0.1 x gas mass / max boundary mass flow, longer when a vessel
+   is filled or drained with liquid that does not boil), so a
    long control-interval step such as 100 s is safe; the clock advances by the requested step and one
    history row is kept per call. Check `getLastTransientSubstepCount()` for cost. Turning it off with
    `setAutomaticTransientSubstepping(false)` restores one explicit step per call: then keep `dt` below the

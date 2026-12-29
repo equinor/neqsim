@@ -1247,10 +1247,11 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    * The separator inventory is integrated explicitly while the inlet and outlet valve flows are evaluated at the
    * pressure of the previous step. When the boundary mass flow is large compared with the gas-cap inventory, a long
    * step overshoots the pressure (it can rise above the upstream pressure) and the next VU flash has no physical
-   * solution. The estimate is {@link #TRANSIENT_STABILITY_FACTOR} times the gas-cap time constant: gas mass (gas
-   * density times gas-cap volume) divided by the larger of the inlet and the total outlet mass flow. It is valid both
-   * before and after the transient inventory is initialized. Steady-state separators, liquid-full vessels and vessels
-   * without flow return positive infinity.
+   * solution. The estimate is at least {@link #TRANSIENT_STABILITY_FACTOR} times the gas-cap time constant: gas mass
+   * (gas density times gas-cap volume) divided by the larger of the inlet and the total outlet mass flow. It is longer
+   * when most of the flow is liquid that stays liquid in the vessel, see {@link SeparatorTransientStepLimit}. It is
+   * valid both before and after the transient inventory is initialized. Steady-state separators, liquid-full vessels
+   * and vessels without flow return positive infinity.
    * </p>
    */
   @Override
@@ -1260,24 +1261,23 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       return Double.POSITIVE_INFINITY;
     }
     try {
-      double gasVolumeM3 = getSeparatorVolume() - calcLiquidVolume();
-      double gasMassKg = thermoSystem.getPhase("gas").getDensity("kg/m3") * gasVolumeM3;
-      double inletKgPerSec = inletStreamMixer.getOutletStream().getFlowRate("kg/sec");
-      double outletKgPerSec = gasOutStream.getFlowRate("kg/sec");
-      if (liquidOutStream != null && liquidOutStream.getThermoSystem() != null
-          && liquidOutStream.getThermoSystem().getTotalNumberOfMoles() > 0.0) {
-        outletKgPerSec += liquidOutStream.getFlowRate("kg/sec");
-      }
-      double boundaryKgPerSec = Math.max(inletKgPerSec, outletKgPerSec);
-      if (!(gasMassKg > 0.0) || !(boundaryKgPerSec > 1.0e-12)) {
-        return Double.POSITIVE_INFINITY;
-      }
-      double stableStep = TRANSIENT_STABILITY_FACTOR * gasMassKg / boundaryKgPerSec;
-      return Double.isFinite(stableStep) && stableStep > 0.0 ? stableStep : Double.POSITIVE_INFINITY;
+      double liquidVolumeM3 = calcLiquidVolume();
+      SeparatorTransientStepLimit limit = new SeparatorTransientStepLimit(thermoSystem,
+          getSeparatorVolume() - liquidVolumeM3, liquidVolumeM3, TRANSIENT_STABILITY_FACTOR);
+      return limit.longestStep(inletStreamMixer.getOutletStream(), gasOutStream, transientLiquidOutlets());
     } catch (RuntimeException ex) {
       logger.debug("Could not estimate stable transient step for separator " + getName() + ": " + ex.getMessage());
       return Double.POSITIVE_INFINITY;
     }
+  }
+
+  /**
+   * Gives the liquid outlets that take material from the inventory in a dynamic run.
+   *
+   * @return liquid outlets, the main one first
+   */
+  protected StreamInterface[] transientLiquidOutlets() {
+    return new StreamInterface[] {liquidOutStream};
   }
 
   /**

@@ -431,8 +431,9 @@ Equipment is integrated explicitly: a separator integrates its inventory with va
 the pressure of the previous step. When a requested step is long compared with the vessel's gas-cap
 inventory time constant, the pressure overshoots (it can rise above the upstream pressure) and the
 next VU flash has no physical solution. Each unit therefore reports
-`getMaxStableTransientTimeStep()` (positive infinity by default; a dynamic `Separator` returns
-`0.1 * gasMass / max(inletMassFlow, outletMassFlow)`), and `runTransient(dt, id)` splits `dt` into equal
+`getMaxStableTransientTimeStep()` (positive infinity by default; a dynamic `Separator` returns at least
+`0.1 * gasMass / max(inletMassFlow, outletMassFlow)`, and more when nearly all flow is liquid, see
+[Separators: Time step and stability](../equipment/separators.md#time-step-and-stability)), and `runTransient(dt, id)` splits `dt` into equal
 sub-steps no longer than the smallest of these values. This is on by default.
 
 - The process clock advances by exactly `dt`, `getTimeStep()` is `dt` afterwards, and one

@@ -992,9 +992,21 @@ The separator integrates its inventory explicitly and solves a VU flash for pres
 each step. A step longer than the gas-cap inventory time constant (gas mass divided by the largest
 boundary mass flow) overshoots the pressure, and the next VU flash is rejected with
 `IllegalStateException: Separator '...' rejected transient VU state`. `getMaxStableTransientTimeStep()`
-returns `0.1` times that time constant, and `ProcessSystem.runTransient` sub-steps automatically to stay
+returns at least `0.1` times that time constant, and `ProcessSystem.runTransient` sub-steps automatically to stay
 below it (see [ProcessSystem: Automatic transient sub-stepping](../processmodel/process_system.md#automatic-transient-sub-stepping)).
 When calling `separator.runTransient(dt, id)` directly, keep `dt` below that value yourself.
+
+A liquid takes much less room than the same mass of gas. When a vessel is filled or drained with liquid, the
+limit is therefore the shortest of these times, if that is longer than the time above:
+
+- `0.01 * gasMass / gasFlow`, where the gas flow includes gas that the feed gives off at vessel pressure
+- `0.1 * gasVolume / liquidVolumeFlow`
+- `0.0025 * liquidMass / liquidMassFlow`
+
+Example: 50 t/h of water at 15 °C into a half full 200 m3 vessel with a closed liquid outlet. With only water
+vapour above the liquid, 60 s in steps of 5 s takes 12 sub-steps instead of 5900. With nitrogen at 1 bara, 600 s
+in steps of 5 s takes 120 instead of 361. A valve that closes acts on the vessel from the next sub-step, so choose
+a short time step around such an event when its exact time matters.
 
 If the ordinary VU Newton solve misses the volume/energy specification, it
 returns its best iterate and two fallbacks run, cheapest first. A detached

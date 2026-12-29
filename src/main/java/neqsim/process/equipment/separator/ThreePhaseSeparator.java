@@ -298,6 +298,12 @@ public class ThreePhaseSeparator extends Separator {
     }
   }
 
+  /** {@inheritDoc} */
+  @Override
+  protected StreamInterface[] transientLiquidOutlets() {
+    return new StreamInterface[] {liquidOutStream, waterOutStream};
+  }
+
   /**
    * Getter for the field <code>waterOutStream</code>.
    *

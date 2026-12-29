@@ -62,7 +62,9 @@ For any new transient implementation:
 9. Update every outlet stream from the new state and preserve mass/energy consistency.
 10. For explicit inventory integration, override `getMaxStableTransientTimeStep()` (from `ProcessEquipmentInterface`,
     default positive infinity) with the largest stable step for the current state, valid before and after transient
-    initialization. `Separator` returns `0.1 * gasDensity * gasVolume / max(inletMassFlow, outletMassFlow)`.
+    initialization. `Separator` returns at least `0.1 * gasDensity * gasVolume / max(inletMassFlow, outletMassFlow)`.
+    A mass-based limit is far too short when liquid only displaces gas, so `SeparatorTransientStepLimit` also looks at
+    gas flow, displaced volume and liquid inventory separately, and uses the result when it is longer.
     `ProcessSystem.runTransient` splits each requested step below the smallest unit value and, with complete
     `TransientStateParticipant` coverage, rolls back and retries sub-steps that throw or that end in a state whose
     limit is under 25 % of the step taken. Units without a limit are never sub-stepped on their own account.
