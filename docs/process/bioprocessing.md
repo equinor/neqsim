@@ -1395,20 +1395,45 @@ composition or the ash of the biomass, or when the equilibrium does not converge
 ### BiogasUpgrader
 
 **Package:** `neqsim.process.equipment.splitter`
-**Extends:** `ComponentSplitter`
+**Extends:** `ProcessEquipmentBaseClass`
 
 Purifies raw biogas to biomethane spec by removing CO2, H2S, and moisture.
 
-**Technologies:** WATER_SCRUBBING, AMINE_SCRUBBING, PSA, MEMBRANE, CRYOGENIC — each with specific CO2 removal efficiency, CH4 recovery, and energy consumption.
+**Technologies:** WATER_SCRUBBING, AMINE_SCRUBBING, PSA, MEMBRANE — each with specific CO2 removal efficiency, CH4 recovery, and energy consumption.
 
 ```java
 BiogasUpgrader upgrader = new BiogasUpgrader("Upgrader", biogasStream);
 upgrader.setTechnology(BiogasUpgrader.UpgradingTechnology.MEMBRANE);
+upgrader.getGridSpecification().setWobbeIndexRange(48.0, 56.5);
+upgrader.getGridSpecification().setMaximumH2S(5.0);
 upgrader.run();
 
 StreamInterface biomethane = upgrader.getBiomethaneOutStream();
 StreamInterface offgas = upgrader.getOffgasOutStream();
+double wobbeIndex = upgrader.getWobbeIndex();
+boolean gridReady = upgrader.meetsGridInjectionSpec();
+List<String> reasons = upgrader.getGridSpecificationFailures();
 ```
+
+The Wobbe index is the superior real-gas value from ISO 6976, with combustion at 25 °C and metering at 0 °C and 1 atm.
+It includes every component in the product. Components that may burn but have no known heating value are listed in
+`getResults()` under `componentsWithoutHeatingValue`; the Wobbe index is then too low.
+
+`meetsGridInjectionSpec` is true only when all limits below are met. `gridSpecFailures` in the results names each limit
+that is not met. The defaults are typical European values for screening, so set the limits of the actual grid code on
+`getGridSpecification()`.
+
+| Property | Default limit | Setter |
+|----------|---------------|--------|
+| Methane | at least 95 vol% | `setMinimumMethanePercent` |
+| CO2 | at most 2.5 vol% | `setMaximumCO2Percent` |
+| Superior Wobbe index | 48.0 to 56.5 MJ/Nm³ | `setWobbeIndexRange` |
+| H2S | at most 5 mg/Nm³ | `setMaximumH2S` |
+| Water | at most 50 mg/Nm³ | `setMaximumWater` |
+| Oxygen | at most 1.0 vol% | `setMaximumOxygenPercent` |
+
+The upgrader leaves 5 % of the water in the product, so a wet raw biogas normally fails the water limit and needs a
+dryer. COS, mercaptans, ammonia, siloxanes, hydrogen and the hydrocarbon dew point are not checked.
 
 ### FermentationReactor
 
