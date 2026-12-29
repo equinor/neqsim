@@ -524,7 +524,8 @@ to high pressure or multicomponent natural gas. Do not change default coefficien
    298.15 K. Some database rows still carry water's polynomial (relative permittivity 78.33 at 298.15 K).
    TBP and plus fractions use an estimate from liquid density (about 2). Up to 3.32.0 they had zero permittivity, and
    oil with cuts and brine could stop with `requires a finite positive dielectric constant`. If nearly all water
-   evaporates, confirm that an aqueous phase holds the ions before using the split.
+   evaporates, confirm that an aqueous phase holds the ions before using the split: `SaltBalanceCheck.find(fluid)`
+   (`neqsim.thermo.util`) names the salt that is in no phase, and any component with the wrong amount.
    Check the [gas–NaCl parameter reference](../../../docs/thermo/ElectrolyteCPAModel.md#light-gases-in-nacl-brine)
    for the fitted gases, experimental concentration basis and high-pressure hydrogen limitation.
 7. **Missing counter-ions**: Always add both cation and anion (e.g., Na+ with Cl-)

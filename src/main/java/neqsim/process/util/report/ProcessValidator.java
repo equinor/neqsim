@@ -39,6 +39,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.util.DenseCo2DensityCheck;
 import neqsim.thermo.util.IdealGasHeatCapacityCheck;
+import neqsim.thermo.util.SaltBalanceCheck;
 
 /**
  * Validates a process system for mass balance closure, energy balance closure, and operating limit violations.
@@ -119,6 +120,8 @@ public class ProcessValidator implements Serializable {
   public static final String MISSING_HEAT_CAPACITY = "MISSING_HEAT_CAPACITY";
   /** Code for dense CO2 with a density that differs from GERG-2008. */
   public static final String DENSE_CO2_DENSITY = "DENSE_CO2_DENSITY";
+  /** Code for a flash result whose phases do not hold all salt, or not the feed of a fluid with salt. */
+  public static final String SALT_NOT_IN_PHASES = "SALT_NOT_IN_PHASES";
   /** Issue code: a feed stream has no flow although other units carry flow. */
   public static final String EMPTY_FEED = "EMPTY_FEED";
   /** Mass fraction of the wrong phase that gives a warning. */
@@ -277,6 +280,7 @@ public class ProcessValidator implements Serializable {
     issues.addAll(compressorMapIssues(processSystem));
     issues.addAll(heatCapacityIssues(processSystem));
     issues.addAll(denseCo2DensityIssues(processSystem));
+    issues.addAll(saltBalanceIssues(processSystem));
     int issuesBeforeMassBalance = issues.size();
     checkMassBalance();
     if (issues.size() > issuesBeforeMassBalance) {
@@ -829,6 +833,32 @@ public class ProcessValidator implements Serializable {
     if (worst != null) {
       issues.add(new ValidationIssue(Severity.WARNING, location, location + ": " + worst.describe(),
           100.0 * worst.getDeviation(), DENSE_CO2_DENSITY));
+    }
+    return issues;
+  }
+
+  /**
+   * Finds streams with salt where the phases do not hold the feed, for example because the water evaporated.
+   *
+   * @param process solved process
+   * @return one warning for each unit with such a stream, or an empty list
+   */
+  public static List<ValidationIssue> saltBalanceIssues(ProcessSystem process) {
+    // Several units can hold the same stream object. Only the first unit with it is named.
+    Set<SystemInterface> checked = Collections.newSetFromMap(new IdentityHashMap<>());
+    List<ValidationIssue> issues = new ArrayList<>();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      SaltBalanceCheck.Imbalance found = null;
+      for (StreamInterface stream : streamsOf(unit)) {
+        SystemInterface fluid = stream == null ? null : stream.getThermoSystem();
+        if (fluid != null && hasFlow(stream) && checked.add(fluid) && found == null) {
+          found = SaltBalanceCheck.find(fluid).orElse(null);
+        }
+      }
+      if (found != null) {
+        issues.add(new ValidationIssue(Severity.WARNING, unit.getName(), unit.getName() + ": " + found.describe(),
+            found.getMissingSaltMass(), SALT_NOT_IN_PHASES));
+      }
     }
     return issues;
   }

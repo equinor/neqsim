@@ -734,7 +734,9 @@ The calculation needs liquid water. It stops with an error if the flash gives on
   above are predictions, checked against other models only. With 40 wt% MEG and 5 wt% NaCl the
   three models span 2 K. Salt solubility in MEG-water is not modelled.
 - The flash does not form solid salt, and ion pairing is not modelled. See [salt solubility](#salt-solubility)
-  for the separate saturation calculation.
+  for the separate saturation calculation. When dry gas evaporates all the water, the result has no aqueous phase
+  and the ions are in no phase. `SaltBalanceCheck.find(fluid)` in `neqsim.thermo.util` tells this, with the mass of
+  salt that is left out. `ProcessValidator` gives the warning `SALT_NOT_IN_PHASES` for the streams of a process.
 - Reactive CO2 and H2S speciation remains experimentally unqualified. Use
   `getReactiveEquilibriumQualification()` to retain the model-selection and species diagnostic.
   Solid and scale equilibria and brine transport properties are unqualified. The caloric
@@ -763,6 +765,9 @@ element and charge rows. The final phase, mass, charge and reaction acceptance c
   of a component use the logarithm. `DivalentIonFugacityUnderflowTest` covers this.
 - NeqSim 3.32.0 can lose the aqueous phase and all ions of gas, oil and brine, mostly near 1 to 4 bara, without
   an error. In these versions, compare the ion amounts before and after the flash.
+- Master before the end of December 2026 could still return gas and two oils for a live oil with CaCl2 or MgCl2 brine
+  over the whole pressure range. The second oil had not converged, and the brine was missing. In 4000 random states at
+  270 to 360 K and 1.5 to 122 bara this happened in 343, and in none after the correction.
 
 ## References
 
