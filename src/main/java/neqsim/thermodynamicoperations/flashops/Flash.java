@@ -1694,16 +1694,45 @@ public abstract class Flash extends BaseOperation {
       } catch (Exception ex) {
         if (!Double.isNaN(rachfordRice.getBeta()[0])) {
           system.setBeta(rachfordRice.getBeta()[0]);
+          logger.error(ex.getMessage(), ex);
         } else {
-          system.setBeta(Double.NaN);
+          system.setBeta(phaseFractionWithBoundedKValues());
         }
-        logger.error(ex.getMessage(), ex);
       }
       system.calc_x_y();
       system.init(1);
     }
 
     return stable;
+  }
+
+  /**
+   * Finds the start phase fraction again when a stability trial gave equilibrium ratios that overflow the solver.
+   *
+   * <p>
+   * A trial phase can end with almost nothing of a component, and the ratio to the other phase is then as large as
+   * 1e178. The Rachford-Rice equation squares it, so the phase fraction was NaN, and so were the phase amounts and the
+   * volume in all later steps. The ratios are limited to the same range as in the successive substitution. The ratios
+   * of ions are far below that range on purpose, since they keep the ions in the liquid, and are not changed.
+   * </p>
+   *
+   * @return phase fraction for the limited ratios, or one half when the equation still has no solution
+   */
+  private double phaseFractionWithBoundedKValues() {
+    for (int i = 0; i < system.getPhase(0).getNumberOfComponents(); i++) {
+      ComponentInterface component = system.getPhase(0).getComponent(i);
+      if (component.getIonicCharge() == 0 && !component.isIsIon()) {
+        double ratio = Math.max(1.0e-50, Math.min(1.0e50, component.getK()));
+        component.setK(ratio);
+        system.getPhase(1).getComponent(i).setK(ratio);
+      }
+    }
+    try {
+      return new RachfordRice().calcBeta(system.getKvector(), minimumGibbsEnergySystem.getzvector());
+    } catch (Exception ex) {
+      logger.debug("No start phase fraction from the stability trial: {}", ex.getMessage());
+      return 0.5;
+    }
   }
 
   /**
