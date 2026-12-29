@@ -43,6 +43,25 @@ When an input is outside the range, the finding is not labelled NORSOK M-506, an
 
 ### Hydrogen service
 
+State hydrogen exposure in the nested service object using either `hydrogen_partial_pressure_bara` (absolute bar)
+or a gas mole fraction with `h2_mole_fraction` / `hydrogen_mole_fraction`. The legacy names `H2`, `hydrogen` and
+`h2MoleFraction` also work. As in prior releases, values greater than 1 through 100 in a fraction field are read as
+mole percent. Give absolute total pressure (`pressure_bara`) or gauge pressure (`pressure_barg`, converted by adding
+1.01325 bar) and the operating temperature (`temperature_C`). The explicit partial pressure requires total pressure;
+it must be finite and between zero and that absolute total pressure. When both pressure and fraction are supplied,
+they must agree to within 1e-8 in mole fraction. Conflicting fraction aliases or invalid values produce `INPUT_ERROR`
+before review. The explicit partial pressure is used directly by both hydrogen checks and its ratio to total pressure
+is used for the other composition-based checks. With a positive fraction and missing temperature or pressure, the
+legacy defaults are disclosed as warnings, not a qualified envelope.
+
+For hydrogen partial pressure above 0.1 bara, `Material selection` is a warning: the NORSOK corrosion candidate is
+reported as `corrosionScreeningMaterial`, but `recommendedMaterial` is `NOT_ASSESSED`. The corrosion allowance is
+still the corrosion-only result and is not a hydrogen allowance. Do not read that candidate, or a PASS of one
+mechanism, as a hydrogen-compatible material selection. Check the separate hydrogen and Nelson findings and qualify
+the material, welds, operating and design envelopes. Neither the underlying screening curves nor the composite risk
+criteria change here.
+
+
 The yield strength for the hydrogen and sour service checks is the given `smysMPa` (or `yield_strength_MPa`), else the
 strength of the material grade. Only when neither is known, 450 MPa is assumed. The details of the finding give
 `yieldStrength_MPa` and `yieldStrengthSource`.
@@ -158,6 +177,29 @@ Before committing review inputs or outputs to an open repository, strip or pseud
 }
 ```
 
+### Recognized service inputs
+
+The names below are case-sensitive aliases. Some inputs only activate a finding when its service conditions apply.
+Unknown names are retained in the echoed service record but reported in a `Service input coverage` warning, with
+`unknownServiceKeys`. They cannot produce an unqualified PASS. Keep arbitrary source data in item metadata.
+`water_mole_fraction` is retained as trace information when extracted from a process; `free_water` controls wet
+corrosion. Source fields such as design pressure and existing corrosion allowance are not used by this screening and
+are reported as unread if placed in the service object.
+
+| Service group | Supported names (aliases separated by commas) |
+|---|---|
+| Temperature | `temperature_C`, `operatingTemperatureC`, `tempC`; `design_temperature_C`, `designTemperatureC`, `maxDesignTemperatureC`, `max_design_temperature_C` |
+| Pressure | `pressure_bara`, `operatingPressureBara`, `pressureBar`; `pressure_barg`, `operatingPressureBarg` |
+| Lifetime and material | `design_life_years`, `designLifeYears`, `materialType`, `smysMPa`, `yield_strength_MPa`, `SMYS_MPa`, `hardness_HRC`, `hardnessHRC`, `pwht`, `pwhtApplied` |
+| Gas composition | `co2_mole_fraction`, `CO2`, `co2`, `co2MoleFraction`; `h2s_mole_fraction`, `H2S`, `h2s`, `h2sMoleFraction`; hydrogen names above; `n2_mole_fraction`, `N2`, `ar_mole_fraction`, `Ar` |
+| Aqueous service | `free_water`, `freeWater`, `pH`, `ph`, `aqueous_pH`, `aqueousPH`; `chloride_mg_per_l`, `chloride_mg_L`, `chloride_mg_l`, `chloride_mg_per_L`, `chlorideMgL`, `chlorideConcentrationMgL`; `bicarbonate_mg_per_l`, `bicarbonateMgL`, `ionic_strength_mol_per_l`, `ionicStrengthMolL` |
+| Flow and corrosion | `flow_velocity_m_per_s`, `flowVelocityMS`, `velocityMS`, `pipe_diameter_m`, `pipeDiameterM`, `liquid_density_kg_per_m3`, `liquidDensityKgM3`, `liquid_viscosity_pa_s`, `liquidViscosityPas`, `inhibitor_efficiency`, `inhibitorEfficiency`, `glycol_weight_fraction`, `glycolWeightFraction` |
+| Oxygen and sour service | `elemental_sulfur`, `stress_ratio`, `stressRatio`, `dissolved_o2_ppb`, `dissolvedO2Ppb`, `oxygenPpb`, `oxygen_present`, `oxygen_scavenger`, `deaeration`, `system_type` |
+| Dense CO2 | `water_ppmv`, `waterContentPpmv`, `o2_ppmv`, `o2ContentPpmv`, `so2_ppmv`, `so2ContentPpmv`, `nox_ppmv`, `noxContentPpmv` |
+| Ammonia | `nh3_wt_percent`, `nh3ConcentrationWtPct`, `ammonia_wt_percent`, `anhydrous`, `water_wt_percent`, `waterContentWtPct`, `dissolved_o2_ppm`, `dissolvedO2Ppm`, `o2_inhibitor_wt_percent`, `o2InhibitorWtPct` |
+| Insulation and screening | `insulated`, `insulation_type`, `insulationType`, `coating_age_years`, `coatingAgeYears`, `marine_environment`, `marineEnvironment`, `sand_mg_per_l`, `sandMgL`, `stagnant`, `dissimilar_metals`, `coupled_material`, `cyclic_service`, `vibration` |
+| Wall and inspection | `nominal_wall_thickness_mm`, `wallThicknessMm`, `originalThicknessMm`, `nominalWallThicknessMm`, `current_wall_thickness_mm`, `currentThicknessMm`, `minimum_required_thickness_mm`, `minimumRequiredThicknessMm`, `corrosion_rate_mm_per_year`, `measuredCorrosionRateMmYr` |
+
 ## Java Usage
 
 ```java
@@ -206,7 +248,7 @@ The MCP output includes:
 
 - `overallVerdict`: `PASS`, `PASS_WITH_WARNINGS`, or `FAIL`
 - `items`: item-level verdicts, mechanisms, details, recommendation, and remaining-life screening
-- `warnings`: assumed input and rates outside the range of the model, with the item tag
+- `warnings`: assumed or unrecognized service input, selection scope and rates outside the range of the model, with the item tag
 - `standardsApplied`: standards and recommended practices referenced by the mechanisms
 - `limitations`: screening assumptions and review boundaries
 - `provenance`: MCP calculation provenance
