@@ -112,10 +112,44 @@ class ControlBlockTransientStateTransactionTest extends neqsim.NeqSimTest {
       transmitter.getStream().setPressure(pressures[i], "bara");
       transfer.runTransient(0.0, 1.0, stepIds[i]);
       assertEquals(trialOutputs[i], transfer.getOutput(), TOLERANCE,
-          "rollback must restore the dead-time buffer and both lag states exactly");
+          "rollback must restore the dead-time history and both lag states exactly");
     }
     logic.runTransient(0.0, 1.0, stepIds[0]);
     assertEquals(trialLogicOutput, logic.getOutput(), TOLERANCE);
+  }
+
+  @Test
+  void rollbackAndSerializationKeepTheDelayWithChangingTimeSteps() throws Exception {
+    TransferFunctionBlock delay = new TransferFunctionBlock("delay", TransferFunctionBlock.Type.DEAD_TIME);
+    delay.setDeadTime(10.0);
+    double time = 0.0;
+    delay.runTransient(time, 1.0, UUID.randomUUID());
+    for (double timeStep : new double[] {1.0, 5.0, 0.5, 3.0, 7.0}) {
+      time += timeStep;
+      delay.runTransient(time, timeStep, UUID.randomUUID());
+    }
+    assertEquals(time - 10.0, delay.getOutput(), 1.0e-9);
+
+    // A rejected 20 s step must leave no trace in the stored history.
+    TransferFunctionBlock.TransferFunctionState accepted = delay.captureTransientState();
+    delay.runTransient(-500.0, 20.0, UUID.randomUUID());
+    delay.restoreTransientState(accepted);
+    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+    try (ObjectOutputStream output = new ObjectOutputStream(bytes)) {
+      output.writeObject(delay);
+    }
+    TransferFunctionBlock restarted;
+    try (ObjectInputStream input = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+      restarted = (TransferFunctionBlock) input.readObject();
+    }
+
+    for (double timeStep : new double[] {0.25, 4.0, 6.0, 2.0}) {
+      time += timeStep;
+      delay.runTransient(time, timeStep, UUID.randomUUID());
+      restarted.runTransient(time, timeStep, UUID.randomUUID());
+      assertEquals(time - 10.0, delay.getOutput(), 1.0e-9);
+      assertEquals(delay.getOutput(), restarted.getOutput(), TOLERANCE);
+    }
   }
 
   @Test

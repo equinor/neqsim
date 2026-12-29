@@ -1180,9 +1180,18 @@ For more advanced control logic:
 ```java
 import neqsim.process.controllerdevice.TransferFunctionBlock;
 
-TransferFunctionBlock leadLag = new TransferFunctionBlock();
-// Configure lead-lag, deadtime, filters as needed
+TransferFunctionBlock leadLag =
+    new TransferFunctionBlock("feed-forward", TransferFunctionBlock.Type.LEAD_LAG);
+leadLag.setGain(1.0);
+leadLag.setLeadTime(30.0); // s
+leadLag.setLagTime(120.0); // s
+leadLag.setDeadTime(10.0); // s
+leadLag.setTransmitter(flowTransmitter);
 ```
+
+Other types are `FIRST_ORDER_LAG`, `SECOND_ORDER` and `DEAD_TIME`. The dead time holds for any time step,
+also when the step changes during the run. A sharp input change is spread over up to two steps, so use
+a step well below the dead time when tuning a loop.
 
 ## Common Pitfalls
 

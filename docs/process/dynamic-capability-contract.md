@@ -149,7 +149,7 @@ state identities are rejected. Systems containing a mutable process element with
 configured recycle whose equipment or shared `RecycleController` state cannot be restored in place, fail before opening a trial.
 
 Concrete `TransferFunctionBlock` and `LogicBlock` instances are covered participants. Transfer-function snapshots
-include both lag states, the complete circular dead-time buffer and index, output, physical-step identifier, tuning,
+include both lag states, the complete dead-time history with its sample times, output, physical-step identifier, tuning,
 biases, activity, unit, name, and the original transmitter binding. Logic snapshots include evaluated output,
 physical-step identifier, comparison tolerance, activity, unit, name, and an identity-preserving copy of the input-list
 membership. Both blocks reject duplicate advancement for the same non-null physical-step identifier and allow exact
