@@ -718,8 +718,20 @@ public class DynamicControlBlocksExample {
 }
 ```
 
+`setDeadTime` delays the output of any block type. The block stores each sample with its time and
+interpolates linearly between the two samples around the wanted time:
+
+$$y(t)=x(t-\theta)$$
+
+where `x` is the undelayed output and `θ` the dead time. The delay is therefore the requested one for
+every time step, also when the step does not divide the dead time, is longer than it, or changes during
+the run. An input change faster than the time step is spread over up to two steps, so use a step well
+below the dead time when the shape of the response matters. The block starts from steady state at its first
+call, after `reset()` and after a new `setDeadTime`. With a dead time, a time step that is negative or not
+finite is refused with an `IllegalArgumentException`.
+
 Both concrete block classes participate in `ProcessSystem` and multi-area `ProcessModel`
-transient-step transactions. A rejected step restores dynamic state, delay buffers, output,
+transient-step transactions. A rejected step restores dynamic state, delay history, output,
 calculation identity, configuration, and original transmitter/input bindings. Replaying that
 physical-step identifier after rollback reproduces the control-block continuation. Repeated
 evaluation with an already accepted identifier is ignored. `TransferFunctionBlock.reset()` also

@@ -25,6 +25,14 @@ import neqsim.util.NamedBaseClass;
  * </ul>
  *
  * <p>
+ * A dead time can be used alone or together with the lag types. The output is the signal as it was one dead time ago,
+ * found by linear interpolation between the stored samples. The delay is therefore right for every time step, also when
+ * the step does not divide the dead time or changes during the run. An input change that is faster than the time step
+ * is spread over up to two steps, so use a step well below the dead time when the shape of the response matters. The
+ * block starts from steady state, and time that passes while it is inactive is not counted.
+ * </p>
+ *
+ * <p>
  * Example — lead-lag compensator for a feedforward signal:
  * </p>
  *
@@ -93,11 +101,8 @@ public class TransferFunctionBlock extends NamedBaseClass
   /** State for second time constant (second-order only). */
   private double state2 = 0.0;
 
-  /** Circular buffer for dead time implementation. */
-  private double[] deadTimeBuffer = null;
-
-  /** Write index for dead time buffer. */
-  private int deadTimeWriteIndex = 0;
+  /** Recent values of the undelayed output. It is {@code null} until the first step with a dead time. */
+  private DelayedSignal undelayedOutputHistory = null;
 
   /** Flag indicating whether internal states have been initialized. */
   private boolean initialized = false;
@@ -226,17 +231,18 @@ public class TransferFunctionBlock extends NamedBaseClass
   }
 
   /**
-   * Set the dead time (transport delay) [s].
+   * Set the dead time (transport delay) [s]. The block starts again from steady state at the next step. A value that is
+   * negative or not finite is refused with a warning, and the previous dead time is kept.
    *
-   * @param deadTime delay in seconds (must be non-negative)
+   * @param deadTime delay in seconds (must be finite and non-negative)
    */
   public void setDeadTime(double deadTime) {
-    if (deadTime >= 0) {
+    if (deadTime >= 0 && Double.isFinite(deadTime)) {
       this.deadTime = deadTime;
-      this.deadTimeBuffer = null; // Force re-initialization
+      this.undelayedOutputHistory = null; // Force re-initialization
       this.initialized = false;
     } else {
-      logger.warn("Dead time must be non-negative, got: " + deadTime);
+      logger.warn("Dead time must be finite and non-negative, got: " + deadTime);
     }
   }
 
@@ -301,8 +307,7 @@ public class TransferFunctionBlock extends NamedBaseClass
     state1 = 0.0;
     state2 = 0.0;
     initialized = false;
-    deadTimeBuffer = null;
-    deadTimeWriteIndex = 0;
+    undelayedOutputHistory = null;
     output = outputBias;
     calcIdentifier = null;
   }
@@ -367,6 +372,10 @@ public class TransferFunctionBlock extends NamedBaseClass
       calcIdentifier = id;
       return;
     }
+    if (deadTime > 0 && !(dt >= 0 && Double.isFinite(dt))) {
+      throw new IllegalArgumentException(
+          "Time step of '" + getName() + "' must be finite and non-negative to apply its dead time, got: " + dt);
+    }
 
     double rawInput;
     if (transmitter != null) {
@@ -378,7 +387,7 @@ public class TransferFunctionBlock extends NamedBaseClass
     double u = rawInput - inputBias; // deviation variable
 
     if (!initialized) {
-      initializeStates(u, dt);
+      initializeStates(u);
     }
 
     double y;
@@ -390,7 +399,7 @@ public class TransferFunctionBlock extends NamedBaseClass
       y = computeLeadLag(u, dt);
       break;
     case DEAD_TIME:
-      y = computeDeadTime(u, dt);
+      y = applyDeadTime(gain * u, dt);
       break;
     case SECOND_ORDER:
       y = computeSecondOrder(u, dt);
@@ -479,8 +488,9 @@ public class TransferFunctionBlock extends NamedBaseClass
   @Override
   public TransferFunctionState captureTransientState() {
     return new TransferFunctionState(getTransientStateIdentity(), getName(), gain, lagTime, leadTime, lagTime2,
-        deadTime, inputBias, outputBias, state1, state2, deadTimeBuffer == null ? null : deadTimeBuffer.clone(),
-        deadTimeWriteIndex, initialized, output, transmitter, unit, isActive, calcIdentifier);
+        deadTime, inputBias, outputBias, state1, state2,
+        undelayedOutputHistory == null ? null : undelayedOutputHistory.copy(), initialized, output, transmitter, unit,
+        isActive, calcIdentifier);
   }
 
   /** {@inheritDoc} */
@@ -503,8 +513,7 @@ public class TransferFunctionBlock extends NamedBaseClass
     outputBias = snapshot.outputBias;
     state1 = snapshot.state1;
     state2 = snapshot.state2;
-    deadTimeBuffer = snapshot.deadTimeBuffer == null ? null : snapshot.deadTimeBuffer.clone();
-    deadTimeWriteIndex = snapshot.deadTimeWriteIndex;
+    undelayedOutputHistory = snapshot.undelayedOutputHistory == null ? null : snapshot.undelayedOutputHistory.copy();
     initialized = snapshot.initialized;
     output = snapshot.output;
     transmitter = snapshot.transmitter;
@@ -515,22 +524,15 @@ public class TransferFunctionBlock extends NamedBaseClass
 
   // --- Private computation methods ---
 
-  private void initializeStates(double u, double dt) {
-    // Initialize states for bumpless start (assume steady state)
+  /**
+   * Starts the block from steady state, so that the first output does not jump.
+   *
+   * @param u the input signal value
+   */
+  private void initializeStates(double u) {
     state1 = gain * u;
     state2 = gain * u;
-
-    // Initialize dead time buffer if needed
-    if (deadTime > 0 && dt > 0) {
-      int bufferSize = Math.max(1, (int) Math.ceil(deadTime / dt));
-      deadTimeBuffer = new double[bufferSize];
-      double steadyStateValue = gain * u;
-      for (int i = 0; i < bufferSize; i++) {
-        deadTimeBuffer[i] = steadyStateValue;
-      }
-      deadTimeWriteIndex = 0;
-    }
-
+    undelayedOutputHistory = null;
     initialized = true;
   }
 
@@ -545,11 +547,7 @@ public class TransferFunctionBlock extends NamedBaseClass
     double alpha = lagTime / (lagTime + dt);
     state1 = alpha * state1 + (1.0 - alpha) * gain * u;
 
-    // Apply dead time if configured
-    if (deadTime > 0 && deadTimeBuffer != null) {
-      return applyDeadTime(state1, dt);
-    }
-    return state1;
+    return applyDeadTime(state1, dt);
   }
 
   /**
@@ -575,33 +573,7 @@ public class TransferFunctionBlock extends NamedBaseClass
       y = ku;
     }
 
-    // Apply dead time if configured
-    if (deadTime > 0 && deadTimeBuffer != null) {
-      return applyDeadTime(y, dt);
-    }
-    return y;
-  }
-
-  /**
-   * Pure dead time: stores the input in a circular buffer and reads out the delayed value.
-   *
-   * @param u the input signal value
-   * @param dt the time step in seconds
-   * @return the delayed output value
-   */
-  private double computeDeadTime(double u, double dt) {
-    if (deadTimeBuffer == null || deadTimeBuffer.length == 0) {
-      return gain * u;
-    }
-
-    // Read the oldest value (delayed output)
-    double delayedOutput = deadTimeBuffer[deadTimeWriteIndex];
-
-    // Write current value
-    deadTimeBuffer[deadTimeWriteIndex] = gain * u;
-    deadTimeWriteIndex = (deadTimeWriteIndex + 1) % deadTimeBuffer.length;
-
-    return delayedOutput;
+    return applyDeadTime(y, dt);
   }
 
   /**
@@ -621,28 +593,27 @@ public class TransferFunctionBlock extends NamedBaseClass
     double alpha2 = effectiveTau2 / (effectiveTau2 + dt);
     state2 = alpha2 * state2 + (1.0 - alpha2) * state1;
 
-    // Apply dead time if configured
-    if (deadTime > 0 && deadTimeBuffer != null) {
-      return applyDeadTime(state2, dt);
-    }
-    return state2;
+    return applyDeadTime(state2, dt);
   }
 
   /**
-   * Apply dead time via circular buffer.
+   * Delays a signal by the dead time. The first value is taken as the steady state before the start, so it is returned
+   * undelayed.
    *
-   * @param currentValue the current signal value to delay
+   * @param currentValue the signal value at the end of this time step
    * @param dt the time step in seconds
-   * @return the delayed output value from the circular buffer
+   * @return the signal value one dead time ago, or the current value when no dead time is set
    */
   private double applyDeadTime(double currentValue, double dt) {
-    if (deadTimeBuffer == null || deadTimeBuffer.length == 0) {
+    if (deadTime <= 0) {
       return currentValue;
     }
-    double delayedOutput = deadTimeBuffer[deadTimeWriteIndex];
-    deadTimeBuffer[deadTimeWriteIndex] = currentValue;
-    deadTimeWriteIndex = (deadTimeWriteIndex + 1) % deadTimeBuffer.length;
-    return delayedOutput;
+    if (undelayedOutputHistory == null) {
+      undelayedOutputHistory = new DelayedSignal(currentValue);
+      return currentValue;
+    }
+    undelayedOutputHistory.addSample(dt, currentValue);
+    return undelayedOutputHistory.readDelayed(deadTime);
   }
 
   /** Immutable rollback point for transfer-function configuration, bindings, and dynamic state. */
@@ -660,8 +631,7 @@ public class TransferFunctionBlock extends NamedBaseClass
     private final double outputBias;
     private final double state1;
     private final double state2;
-    private final double[] deadTimeBuffer;
-    private final int deadTimeWriteIndex;
+    private final DelayedSignal undelayedOutputHistory;
     private final boolean initialized;
     private final double output;
     private final MeasurementDeviceInterface transmitter;
@@ -671,7 +641,7 @@ public class TransferFunctionBlock extends NamedBaseClass
 
     private TransferFunctionState(String stateIdentity, String name, double gain, double lagTime, double leadTime,
         double lagTime2, double deadTime, double inputBias, double outputBias, double state1, double state2,
-        double[] deadTimeBuffer, int deadTimeWriteIndex, boolean initialized, double output,
+        DelayedSignal undelayedOutputHistory, boolean initialized, double output,
         MeasurementDeviceInterface transmitter, String unit, boolean active, UUID calcIdentifier) {
       this.stateIdentity = stateIdentity;
       this.name = name;
@@ -684,8 +654,7 @@ public class TransferFunctionBlock extends NamedBaseClass
       this.outputBias = outputBias;
       this.state1 = state1;
       this.state2 = state2;
-      this.deadTimeBuffer = deadTimeBuffer;
-      this.deadTimeWriteIndex = deadTimeWriteIndex;
+      this.undelayedOutputHistory = undelayedOutputHistory;
       this.initialized = initialized;
       this.output = output;
       this.transmitter = transmitter;
