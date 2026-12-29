@@ -1518,6 +1518,20 @@ phases are now merged before the ions are returned. In the third case ethane and
 hybrid flash active although no hydrocarbon liquid exists. The oil object converged to the gas root, the split between
 two identical phases is undetermined and the solver residual stayed at 5e-7 to 5e-6; identical gas and oil phases
 are now merged, so a dry gas over brine reports one hydrocarbon phase.
+
+`SystemPitzer`, `SystemDesmukhMather` and `SystemKentEisenberg` use a cubic equation for gas and oil and an activity
+model for the aqueous phase. In builds before 2026-12-29 (3.32.0 and earlier included) liquid water could end in the
+cubic equation. The cases below are for `SystemPitzer` with 1 mol/kg salt at 25 °C.
+
+| Case | Before | Now |
+|---|---|---|
+| KCl brine without gas, 1 to 100 bara, no multiphase check | one phase from the cubic equation, labelled gas or aqueous, with ion activity coefficients 0.98 to 1.00 | the Pitzer phase, 0.604 |
+| NaCl brine with 0.01 mol CO2 at 50 bara, with the multiphase check | 79 % of the feed as a "gas" of pure liquid water | one aqueous phase |
+| NaCl brine with 30 mol H2S at 100 bara, with the multiphase check | one aqueous phase with 34 mol% H2S | liquid H2S and brine with 3.2 mol% H2S |
+
+Without the multiphase check, a boiling or oversaturated brine now also gets its second phase. A brine that boils dry,
+such as 1 mol/kg NaCl at 150 °C and 1 atm, has no solution without solid salt: the multiphase check throws, and the
+ordinary flash logs a warning. Fluids with reactions, solids or forced phase types keep the earlier path.
 Recalculate electrolyte CPA results for gas, oil and brine that report two phases.
 
 Basis of these changes:

@@ -29,6 +29,9 @@ public class TPHybridEosGeFlash extends TPmultiflash {
   /** Maximum fixed-topology outer iterations. */
   private static final int MAXIMUM_HYBRID_ITERATIONS = 50;
 
+  /** Maximum number of corrections of the set of active phases. */
+  private static final int MAXIMUM_PHASE_SET_CORRECTIONS = 4;
+
   /** Fugacity-objective residual used to terminate the fixed-topology solve. */
   private static final double HYBRID_SOLVER_TOLERANCE = 1.0e-10;
 
@@ -136,6 +139,7 @@ public class TPHybridEosGeFlash extends TPmultiflash {
       }
       residual = solveFixedTopologyPhaseEquilibrium();
       if (!system.isChemicalSystem()) {
+        residual = correctActivePhases(residual);
         coupledConverged = true;
         break;
       }
@@ -157,6 +161,35 @@ public class TPHybridEosGeFlash extends TPmultiflash {
       throw new IllegalStateException("Hybrid EOS-GE TPflash did not produce an acceptable state: "
           + hybridModel.getHybridEosGeFlashDiagnostics(phaseFractionMinimumLimit) + ", solverResidual=" + residual);
     }
+  }
+
+  /**
+   * Corrects the set of active phases of a converged result and solves it again when needed.
+   *
+   * <p>
+   * The solver starts with the phases that the feed can form and removes those that vanish. Two errors can remain: an
+   * EOS role that holds liquid water, and an aqueous phase that is oversaturated with gas or oil because that role was
+   * never active or was lost. A result that still has one of them after the last pass is refused.
+   * </p>
+   *
+   * @param residual residual of the converged result
+   * @return residual of the corrected result
+   * @throws IllegalStateException if the phases do not settle
+   */
+  private double correctActivePhases(double residual) {
+    double correctedResidual = residual;
+    for (int pass = 0; pass < MAXIMUM_PHASE_SET_CORRECTIONS; pass++) {
+      if (!hybridModel.removeLiquidWaterFromEosRoles() && !hybridModel.addMissingEosPhase()) {
+        return correctedResidual;
+      }
+      system.init(1);
+      correctedResidual = solveFixedTopologyPhaseEquilibrium();
+    }
+    if (hybridModel.removeLiquidWaterFromEosRoles() || hybridModel.addMissingEosPhase()) {
+      throw new IllegalStateException("Hybrid EOS-GE TPflash did not find a stable set of phases at "
+          + system.getTemperature() + " K and " + system.getPressure() + " bara");
+    }
+    return correctedResidual;
   }
 
   /**

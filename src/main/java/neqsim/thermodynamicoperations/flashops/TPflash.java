@@ -772,6 +772,7 @@ public class TPflash extends Flash {
         if (phaseRemovedDuringFlash) {
           recoverNonconservativeHydrocarbonCollapse();
         }
+        moveWaterToActivityModel();
         recoverBrineReturnedAsGas();
       }
       repairInvalidMultiphaseHydrocarbonEndpoint();
@@ -958,6 +959,80 @@ public class TPflash extends Flash {
     double steamWaterFugacity = steam.getPhase(0).getFugacity(waterIndex);
     return brineWaterFugacity > 0.0 && Double.isFinite(brineWaterFugacity) && steamWaterFugacity > 0.0
         && Double.isFinite(steamWaterFugacity) && brineWaterFugacity <= steamWaterFugacity;
+  }
+
+  /**
+   * Solves the feed again when liquid water ended in the gas and oil model of an EOS-GE system.
+   *
+   * <p>
+   * A system such as {@code SystemPitzer} has a cubic equation for gas and oil, and an activity model for water with
+   * ions. Without the multiphase check, the flash compares the Gibbs energies of the two models for the whole feed. The
+   * models have different reference states, so that comparison says nothing about water or a brine, and the cubic
+   * equation often wins. The ion activity coefficients are then close to one.
+   * </p>
+   *
+   * <p>
+   * The hybrid multiphase flash gives each phase its own model. It also finds the steam, gas or oil next to the brine,
+   * so the result can have more phases than before. It is also used when the ordinary flash gave only the aqueous
+   * phase, but that phase is oversaturated with gas or oil.
+   * </p>
+   */
+  private void moveWaterToActivityModel() {
+    if (!(system instanceof HybridEosGeFlashModel) || system.doMultiPhaseCheck() || system.isForcePhaseTypes()
+        || system.isChemicalSystem() || solidCheck || system.doSolidPhaseCheck() || system.isMultiphaseWaxCheck()) {
+      return;
+    }
+    HybridEosGeFlashModel model = (HybridEosGeFlashModel) system;
+    if (!model.isHybridEosGeTopologyConfigured()) {
+      return;
+    }
+    // The search for a missing phase changes the phases when it finds one. The hybrid flash resets them.
+    if (!hasWaterInEosModel(model) && !model.addMissingEosPhase()) {
+      return;
+    }
+    try {
+      system.setMultiPhaseCheck(true);
+      new TPHybridEosGeFlash(system, model).run();
+    } catch (RuntimeException ex) {
+      logger.warn(
+          "TPflash could not solve the aqueous phase with its activity model at {} K and {} bara. "
+              + "The aqueous properties are not valid: {}",
+          system.getTemperature(), system.getPressure(), ex.getMessage());
+      // The failed solution changed the phases, so the ordinary flash starts again from the feed.
+      system.setMultiPhaseCheck(false);
+      system.setNumberOfPhases(2);
+      system.setPhaseIndex(0, 0);
+      system.setPhaseIndex(1, 1);
+      runInternal();
+    } finally {
+      system.setMultiPhaseCheck(false);
+    }
+  }
+
+  /**
+   * Finds a liquid of mostly water, a phase with ions, or a single phase of mostly water in the gas and oil model.
+   *
+   * <p>
+   * The phase type alone is not enough: liquid H2S is also labelled aqueous. A single phase of mostly water can be
+   * steam. The cubic equation cannot decide that, because it does not have the vapour pressure of the activity model.
+   * </p>
+   *
+   * @param model phase roles of the system
+   * @return true when the activity model must decide
+   */
+  private boolean hasWaterInEosModel(HybridEosGeFlashModel model) {
+    for (int phaseNumber = 0; phaseNumber < system.getNumberOfPhases(); phaseNumber++) {
+      PhaseInterface phase = system.getPhase(phaseNumber);
+      if (model.isHybridEosGeAqueousPhase(phaseNumber) || !phase.hasComponent("water")) {
+        continue;
+      }
+      boolean mostlyWater = phase.getComponent("water").getx() > 0.5;
+      boolean canBeLiquid = system.getNumberOfPhases() == 1 || phase.getType() == PhaseType.AQUEOUS;
+      if ((mostlyWater && canBeLiquid) || ionFraction(phase) > SIGNIFICANT_ION_FRACTION) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**

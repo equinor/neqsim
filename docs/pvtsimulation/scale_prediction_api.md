@@ -312,7 +312,12 @@ precipitated mass, or qualify the COMPSALT, Ksp, reaction-volume, or activity-mo
 For electrolyte CPA (`SystemElectrolyteCPAstatoil` and `SystemElectrolyteCPAMM`) the ion coefficients are converted
 from mole fractions to molalities before the comparison. See
 [salt solubility with CPA-MM](../thermo/electrolyte_cpa_mm.md#salt-solubility) for a comparison with measurements.
-The calculation throws `IllegalStateException` when the electrolyte CPA flash leaves no liquid brine.
+The calculation throws `IllegalStateException` when the flash of an electrolyte CPA system, or of a `SystemPitzer`
+without reactions, leaves no liquid brine.
+
+With `SystemPitzer` the solubility at 25 °C and 1 atm is 6.12 mol/kg for NaCl (measured 6.15) and 4.56 for KCl
+(measured 4.77). In builds before 2026-12-29, a fluid without `setMultiPhaseCheck(true)` used the activity
+coefficients of the gas model and gave 6.78 and 2.79.
 
 ### Activity-consistent pure-mineral precipitation
 
