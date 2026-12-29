@@ -1,7 +1,7 @@
 ---
 name: neqsim-troubleshooting
 description: "Troubleshoot oil and gas process operating problems and NeqSim simulation failures. Route measured plant disturbances to the root-cause agent. USE WHEN: a simulation fails to converge, produces unexpected results, throws exceptions, or gives zero/NaN values. Covers flash non-convergence, recycle divergence, equipment errors, phase identification issues, and numerical problems."
-last_verified: "2026-12-23"
+last_verified: "2026-12-29"
 ---
 
 # NeqSim Troubleshooting Playbook
@@ -99,6 +99,18 @@ in one phase, and the restart for a missing vapour rejected the right split beca
 scan of 15,600 SRK wet-oil flashes unbalanced splits went from 5 to 0, and in 3,000 PH flashes failures went from 2 to
 0. Releases up to 3.32.0 have the problem. There, move the pressure by 0.1 bar. `TPflashWetOilNewtonFeasibilityTest`
 holds the cases.
+
+### PH flash stops just below the water dew point of a rich gas
+
+**Symptom:** `PHflash did not converge` in a valve, separator or transient. The residual is about 2e-4, and the message
+lists `GAS 0.999986, AQUEOUS 0.000014` or only `GAS 1.000000`.
+
+**Cause:** the multiphase check lost an aqueous phase below some 1e-5 of the fluid when the gas had at least
+0.5 mol% C4 and heavier. The gas was then up to 0.4 % supersaturated and the enthalpy had a jump at the dew point.
+
+**Status:** fixed in the source after 3.32.0. `TPflashTraceAqueousAtDewPointTest` holds the cases. In older releases,
+change the outlet pressure by 2 %: 0 of 60 test flashes then failed, against 52 of 60 at the original pressure. An SRK
+gas with 10 ppm of MEG can still have a smaller jump.
 
 ## NaN / Zero Enthalpy After Clone + Re-Flash
 

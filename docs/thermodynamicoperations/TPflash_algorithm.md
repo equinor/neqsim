@@ -841,6 +841,8 @@ When `system.setMultiPhaseCheck(true)` is called, NeqSim uses the `TPmultiflash`
 │  IF seedHydrocarbonLiquidFromFeed():                                           │
 │     → Add hydrocarbon liquid phase if conditions met                            │
 │     → multiPhaseTest = true                                                     │
+│     → If this trial empties and the solve stalls, solve the split before it     │
+│       again (section 3.5.3)                                                     │
 └─────────────────────────────────────────────────────────────────────────────────┘
                                         ↓
 ┌─────────────────────────────────────────────────────────────────────────────────┐
@@ -1823,6 +1825,25 @@ if (waterZ > 1.0e-6 && !system.hasPhaseType(PhaseType.AQUEOUS)) {
     system.setBeta(aquPhaseIndex, 1e-5);
 }
 ```
+
+#### 3.5.3 Oil Trial Beside a Small Aqueous Phase
+
+When the stability analysis finds gas and water, and the feed has enough C4 and heavier
+hydrocarbons, `seedHydrocarbonLiquidFromFeed()` adds an oil trial as a third phase. This trial is
+a guess. Just below the water dew point the aqueous phase holds only some `1e-5` of the fluid. If
+no oil exists there, the Newton step for the oil fraction ends below zero and is clipped. The
+aqueous step was calculated together with it, so the aqueous fraction is clipped too, or stalls at
+a value that does not close the material balance.
+
+`TPmultiflash` therefore keeps the split from before the oil trial. When the solve stalls and the
+oil trial is empty, `recoverSplitBeforeOilTrial()` solves the gas and aqueous split alone. It
+accepts the result only if material balance and fugacities agree. The later search for a third
+phase still runs. Without this step the aqueous phase was lost while the gas was still up to 0.4 %
+supersaturated. The enthalpy then had a jump at the dew point, and a PH flash inside the jump
+stopped with `PHflash did not converge`.
+
+This applies to fluids without ions and chemical reactions. `TPflashTraceAqueousAtDewPointTest`
+covers SRK, PR and CPA.
 
 ---
 

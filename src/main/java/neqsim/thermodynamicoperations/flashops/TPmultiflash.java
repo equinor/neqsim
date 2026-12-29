@@ -65,6 +65,8 @@ public class TPmultiflash extends TPflash {
   private int rerunDepth = 0;
   /** Maximum recursive multiphase solves, including post-solve aqueous trials. */
   private static final int MAX_RERUN_DEPTH = 4;
+  /** Maximum number of phase-fraction solves for a gas and aqueous split after a failed oil trial. */
+  private static final int MAX_SOLVES_WITHOUT_OIL_TRIAL = 10;
   /** Exact reaction-adjusted overall species inventory during coupled phase/chemical equilibrium. */
   private transient double[] reactiveOverallMoles;
   /** Keep the entry decision fixed while stability trials change the active phases and strip ions. */
@@ -2718,6 +2720,56 @@ public class TPmultiflash extends TPflash {
   }
 
   /**
+   * Checks whether the phase-fraction solve has emptied the oil trial, which is always the last of three phases.
+   *
+   * @return true when the oil trial is at the lower limit of the phase fraction
+   */
+  private boolean isOilTrialEmpty() {
+    return system.getNumberOfPhases() == 3 && system.getBeta(2) < 1.1 * phaseFractionMinimumLimit;
+  }
+
+  /**
+   * Solves the gas and aqueous split again without the oil trial that emptied it.
+   *
+   * <p>
+   * Close to the water dew point the aqueous phase holds only some 1e-5 of the fluid. When the gas has enough heavy
+   * hydrocarbons, an oil trial is added as a third phase. If no oil exists there, every Newton step pulls the oil
+   * fraction below zero, and it is clipped to the lower limit. The step for the aqueous fraction is calculated together
+   * with the oil step, so clipping only the oil leaves the aqueous fraction wrong. It is then clipped too, or stops at
+   * a value that does not close the material balance. In both cases the aqueous phase was removed later, although the
+   * gas is supersaturated with water. The enthalpy then jumps at the dew point, and a PH flash finds no solution.
+   * </p>
+   *
+   * <p>
+   * The stability analysis has already shown that the gas alone is unstable. The split that it found is therefore
+   * solved alone, from its own starting point. The later check for a third phase still runs, so a real oil phase is not
+   * lost. If the split does not converge to a feasible equilibrium, the result of the three-phase solve is kept.
+   * </p>
+   *
+   * @param splitBeforeOilTrial gas and aqueous phase from the stability analysis
+   */
+  private void recoverSplitBeforeOilTrial(PhaseSplitSnapshot splitBeforeOilTrial) {
+    PhaseSplitSnapshot collapsedSplit = new PhaseSplitSnapshot(system);
+    try {
+      restorePhaseSplit(splitBeforeOilTrial);
+      checkOneRemove = false;
+      setDoubleArrays();
+      double correction = Double.POSITIVE_INFINITY;
+      for (int solve = 0; solve < MAX_SOLVES_WITHOUT_OIL_TRIAL && !(correction < 1.0e-12); solve++) {
+        correction = solveBeta();
+      }
+      if (isFeasiblePhaseEquilibrium(system)) {
+        betaSolveStalled = false;
+        return;
+      }
+    } catch (RuntimeException ex) {
+      logger.debug("Gas and aqueous split without the oil trial failed: {}", ex.getMessage());
+    }
+    restorePhaseSplit(collapsedSplit);
+    setDoubleArrays();
+  }
+
+  /**
    * Checks that an adopted restart endpoint is at least as good as the split it replaced.
    *
    * @param referenceGibbs extensive Gibbs energy of the converged endpoint before the restart, in J
@@ -4134,9 +4186,18 @@ public class TPmultiflash extends TPflash {
       multiPhaseTest = true;
       doStabilityAnalysis = false;
     }
+    // The oil trial below is a guess, not a result of the stability analysis. Keep the split that the analysis
+    // found, so that a failed oil trial cannot take the aqueous phase with it.
+    PhaseSplitSnapshot splitBeforeOilTrial = null;
+    if (multiPhaseTest && !hasIons && !system.isChemicalSystem() && system.getNumberOfPhases() == 2
+        && system.hasPhaseType(PhaseType.GAS) && system.hasPhaseType(PhaseType.AQUEOUS)) {
+      splitBeforeOilTrial = new PhaseSplitSnapshot(system);
+    }
     if (seedHydrocarbonLiquidFromFeed()) {
       multiPhaseTest = true;
       doStabilityAnalysis = false;
+    } else {
+      splitBeforeOilTrial = null;
     }
     // system.orderByDensity();
     doStabilityAnalysis = true;
@@ -4261,6 +4322,9 @@ public class TPmultiflash extends TPflash {
           || (iterOut < 3 && system.isChemicalSystem() && system.hasPhaseType(PhaseType.AQUEOUS)));
 
       betaSolveStalled = diff > maxerr;
+      if (betaSolveStalled && splitBeforeOilTrial != null && isOilTrialEmpty()) {
+        recoverSplitBeforeOilTrial(splitBeforeOilTrial);
+      }
 
       // After flash converges, check for additional phases (three-phase detection)
       // This is particularly important for systems like CO2/H2S/hydrocarbon mixtures
