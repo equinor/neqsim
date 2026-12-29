@@ -22,6 +22,22 @@ import com.google.gson.JsonParser;
  */
 class ChemistryRunnerTest {
 
+  /** Carries full-Pitzer sulfate coverage into the MCP root applicability warning and data. */
+  @Test
+  void fullPitzerSulfateReportsCatalogGapsInEnvelope() {
+    String json = "{\"analysis\":\"multiMineralScale\",\"sulfateBrineModel\":\"PITZER\","
+        + "\"temperature_C\":80,\"pressure_bara\":100,\"solventKgPerL\":1.0,\"chlorideMolPerL\":1.40834,"
+        + "\"na_mgL\":32429.369562,\"ba_mgL\":247.1886,\"so4_mgL\":281.4558}";
+    JsonObject result = JsonParser.parseString(ChemistryRunner.run(json)).getAsJsonObject();
+    assertEquals("success", result.get("status").getAsString(), result.toString());
+    assertEquals("warning", result.getAsJsonObject("qualityGate").get("verdict").getAsString(), result.toString());
+    assertTrue(result.getAsJsonArray("warnings").get(0).getAsString().contains("B0:[Ba++, SO4--]"), result.toString());
+    JsonObject data = result.getAsJsonObject("data");
+    assertEquals(6, data.getAsJsonObject("conditions").getAsJsonArray("pitzerOmittedSourceRows").size());
+    assertEquals("PITZER_PARAMETER_GAPS_UNQUALIFIED",
+        data.getAsJsonObject("minerals").getAsJsonObject("BaSO4").get("pitzerParameterEvidence").getAsString());
+  }
+
   /**
    * Keeps the serialized charge residual on its declared water-mass basis even in concentrated brine.
    *
