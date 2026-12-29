@@ -6,7 +6,9 @@ import java.util.List;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.process.util.fire.FireHeatLoadCalculator;
+import neqsim.process.util.fire.VesselHeatTransferCalculator;
 import neqsim.process.util.heattransfer.VesselHeatTransferCorrelations;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -25,11 +27,21 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * <p>
  * The model carries two temperature zones (vapour and liquid) at a shared, vapour-controlled pressure. Each zone is a
  * child {@link SystemInterface} (extracted with {@code phaseToSystem}) flashed independently each step for its
- * properties. Heat enters through a lumped wall (split between the unwetted vapour-side and the wetted liquid-side
- * area), the wetted wall drives nucleate boiling (Rohsenow,
+ * properties. The wall has a dry zone behind the vapour and a wetted zone behind the liquid. The wetted wall drives
+ * nucleate boiling (Rohsenow,
  * {@link VesselHeatTransferCorrelations#rohsenowNucleateBoilingHeatFlux(double, double, double, double, double, double, double, double, double, double)}),
  * and a series-resistance interfacial term couples the two zones. Boil-off transfers moles from the liquid zone to the
  * vapour zone, and the vapour discharges through a choked / subsonic orifice.
+ * </p>
+ *
+ * <p>
+ * <b>Wall model.</b> Each wall zone is a flat metal slab with one-dimensional conduction through its thickness, one
+ * temperature along its height and constant properties. The vapour-side film coefficient follows from natural
+ * convection at the vapour state of each step. Metal moves from the wetted to the dry zone as the liquid level falls.
+ * The outside is heated by the fire or is adiabatic. The model has no heat leak from the surroundings, no conduction
+ * along the wall between the zones, no insulation, and no local effects at nozzles, supports or the blowdown line.
+ * Those can be colder than {@link NemResult#minimumMetalTemperatureK}, so the result is a screening value and not a
+ * qualified minimum design metal temperature.
  * </p>
  *
  * <p>
@@ -58,6 +70,9 @@ public class NonEquilibriumBlowdownModel implements Serializable {
    */
   private static final double MIN_ZONE_TEMPERATURE_K = 100.0;
 
+  /** Film coefficient in W/(m²·K) used only until the first one can be calculated from vapour properties. */
+  private static final double FALLBACK_GAS_COEFFICIENT = 30.0;
+
   private final SystemInterface fluid;
   private final double vesselVolume;
   private final double orificeDiameter;
@@ -73,7 +88,10 @@ public class NonEquilibriumBlowdownModel implements Serializable {
 
   private double wallMass = 0.0;
   private double wallCp = 470.0;
-  private double insideGasCoefficient = 30.0;
+  private double wallConductivity = 45.0;
+  private double wallDensity = 7850.0;
+  /** User-supplied vapour-side film coefficient in W/(m²·K); NaN means that it is calculated in every step. */
+  private double insideGasCoefficient = Double.NaN;
   private double interfacialCoefficient = 200.0;
   private double interfaceArea = 0.0;
 
@@ -119,7 +137,9 @@ public class NonEquilibriumBlowdownModel implements Serializable {
    * The model applies a fire to the wall by default, also when {@link #setFireExposure(double, double, double, double)}
    * has not been called (default flame 1100 K on an area of 4 V^(2/3)). For a cold (no-fire) blowdown, for example a
    * minimum design metal temperature check, call {@code setFireEnabled(false)}: the wall then exchanges heat only with
-   * the vessel contents and the outside is adiabatic.
+   * the vessel contents and the outside is adiabatic. Compare {@link NemResult#minimumMetalTemperatureK}, the coldest
+   * inner surface, with the design temperature. It is a screening value: nozzles, supports and local jets are not
+   * modelled.
    * </p>
    *
    * @param enabled true to heat the wall with the configured fire (default), false for no external heat input
@@ -170,7 +190,7 @@ public class NonEquilibriumBlowdownModel implements Serializable {
   }
 
   /**
-   * Configures the lumped wall thermal mass. Both fire-exposed and cold runs require this input.
+   * Configures the wall thermal mass. Both fire-exposed and cold runs require this input.
    *
    * @param wallMass total wall metal mass in kg; must be finite and positive
    * @param wallSpecificHeat metal specific heat in J/(kg·K); must be finite and positive
@@ -194,15 +214,43 @@ public class NonEquilibriumBlowdownModel implements Serializable {
   }
 
   /**
-   * Sets the inside vapour-side wall film coefficient.
+   * Sets the metal properties that give the wall thickness and the temperature difference through the wall.
    *
-   * @param insideGasCoefficient vapour-side film coefficient in W/(m²·K); must be positive
+   * <p>
+   * The thickness is the wall mass divided by the density and the wall area. The defaults, 45 W/(m·K) and 7850 kg/m³,
+   * are typical for carbon steel. Use about 15 W/(m·K) and 7900 kg/m³ for austenitic stainless steel.
+   * </p>
+   *
+   * @param conductivity metal thermal conductivity in W/(m·K); must be finite and positive
+   * @param density metal density in kg/m³; must be finite and positive
    * @return this model for chaining
-   * @throws IllegalArgumentException if {@code insideGasCoefficient} is not positive
+   * @throws IllegalArgumentException if an argument is not finite and positive
+   */
+  public NonEquilibriumBlowdownModel setWallMaterial(double conductivity, double density) {
+    if (!(conductivity > 0.0) || !Double.isFinite(conductivity) || !(density > 0.0) || !Double.isFinite(density)) {
+      throw new IllegalArgumentException("wall conductivity and density must be finite and positive");
+    }
+    this.wallConductivity = conductivity;
+    this.wallDensity = density;
+    return this;
+  }
+
+  /**
+   * Overrides the calculated vapour-side wall film coefficient with a constant.
+   *
+   * <p>
+   * Without this call the coefficient is calculated in every step from natural convection of the vapour, see
+   * {@link NemResult#insideGasCoefficient}. It is several hundred W/(m²·K) at high pressure and about 10 to 20 W/(m²·K)
+   * near atmospheric pressure, so one constant does not fit a whole blowdown.
+   * </p>
+   *
+   * @param insideGasCoefficient vapour-side film coefficient in W/(m²·K); must be finite and positive
+   * @return this model for chaining
+   * @throws IllegalArgumentException if {@code insideGasCoefficient} is not finite and positive
    */
   public NonEquilibriumBlowdownModel setInsideGasCoefficient(double insideGasCoefficient) {
-    if (insideGasCoefficient <= 0.0) {
-      throw new IllegalArgumentException("insideGasCoefficient must be positive");
+    if (!(insideGasCoefficient > 0.0) || !Double.isFinite(insideGasCoefficient)) {
+      throw new IllegalArgumentException("insideGasCoefficient must be finite and positive");
     }
     this.insideGasCoefficient = insideGasCoefficient;
     return this;
@@ -318,22 +366,37 @@ public class NonEquilibriumBlowdownModel implements Serializable {
     }
     SystemInterface gas = fluid.phaseToSystem("gas");
     SystemInterface liquid = fluid.hasPhaseType("oil") ? fluid.phaseToSystem("oil") : fluid.phaseToSystem("aqueous");
+    // The extracted liquid has no density before its first flash, so the volume comes from the flashed vessel fluid.
+    double initialLiquidVolume = fluid.getPhase(fluid.hasPhaseType("oil") ? "oil" : "aqueous").getVolume("m3");
     ThermodynamicOperations gasOps = new ThermodynamicOperations(gas);
     ThermodynamicOperations liqOps = new ThermodynamicOperations(liquid);
 
     double pPa = fluid.getPressure() * 1.0e5;
     double tGas = fluid.getTemperature();
     double tLiq = fluid.getTemperature();
-    double tWall = fluid.getTemperature();
     double effInterfaceArea = interfaceArea > 0.0 ? interfaceArea : Math.pow(vesselVolume, 2.0 / 3.0);
     double effExternalArea = fireExposedArea > 0.0 ? fireExposedArea : 4.0 * Math.pow(vesselVolume, 2.0 / 3.0);
     final double orificeArea = Math.PI * 0.25 * orificeDiameter * orificeDiameter;
 
+    // The metal behind the vapour and the metal behind the liquid are separate zones: a boiling liquid cools its wall
+    // many times faster than the vapour does, and one common wall would hide the coldest metal in an average.
+    double wallThickness = wallMass / (wallDensity * effExternalArea);
+    double initialWettedArea = effExternalArea * wettedFraction(initialLiquidVolume);
+    double heatCapacityPerArea = wallHeatCapacity / effExternalArea;
+    BlowdownWallZone dryWall = new BlowdownWallZone(wallThickness, wallConductivity, heatCapacityPerArea,
+        effExternalArea - initialWettedArea, tGas);
+    BlowdownWallZone wettedWall = new BlowdownWallZone(wallThickness, wallConductivity, heatCapacityPerArea,
+        initialWettedArea, tLiq);
+
     NemResult res = new NemResult();
     res.initialPressureBara = pPa / 1.0e5;
+    res.wallThicknessM = wallThickness;
+    res.insideGasCoefficientCalculated = Double.isNaN(insideGasCoefficient);
 
     double t = 0.0;
-    res.append(t, pPa / 1.0e5, tGas, tLiq, tWall, massOf(gas), massOf(liquid));
+    double gasFilm = res.insideGasCoefficientCalculated ? FALLBACK_GAS_COEFFICIENT : insideGasCoefficient;
+    res.append(t, pPa / 1.0e5, tGas, tLiq, massOf(gas), massOf(liquid));
+    res.appendWall(dryWall, wettedWall);
 
     while (t < maxTime && pPa > minPressure && massOf(gas) > 1.0e-6) {
       // --- Vapour-zone properties ---
@@ -367,6 +430,8 @@ public class NonEquilibriumBlowdownModel implements Serializable {
       double rhoLiq;
       double mwLiq;
       double cpLiqMass;
+      double liquidEnthalpy;
+      double pressureBeforeStep = pPa;
       try {
         liquid.setTemperature(tLiq);
         liquid.setPressure(pPa / 1.0e5);
@@ -376,6 +441,7 @@ public class NonEquilibriumBlowdownModel implements Serializable {
         mwLiq = liquid.getMolarMass();
         double cpMolLiq = liquid.getCp("J/molK");
         cpLiqMass = mwLiq > 0.0 ? cpMolLiq / mwLiq : 2500.0;
+        liquidEnthalpy = liquid.getEnthalpy();
       } catch (Exception ex) {
         logger.debug("liquid-zone flash fallback at t={}: {}", t, ex.getMessage());
         res.flashFallbackCount++;
@@ -386,6 +452,21 @@ public class NonEquilibriumBlowdownModel implements Serializable {
       double massLiq = massOf(liquid);
       double vLiq = rhoLiq > 0.0 ? massLiq / rhoLiq : 0.0;
       double vGas = Math.max(vesselVolume - vLiq, 1.0e-6);
+
+      // --- Film coefficients, before the volume flash below changes the phases ---
+      // A cold vapour zone can hold condensate, and a boiling liquid can hold a trace of vapour. The wall is in contact
+      // with the vapour in the first and with the liquid in the second.
+      PhaseInterface vapour = gas.hasPhaseType("gas") ? gas.getPhase("gas") : gas.getPhase(0);
+      PhaseInterface wallLiquid = liquid.getPhase(liquid.getNumberOfPhases() - 1);
+      if (res.insideGasCoefficientCalculated) {
+        double calculated = naturalConvectionCoefficient(vapour, tGas, dryWall.getInnerTemperature());
+        if (calculated > 0.0 && Double.isFinite(calculated)) {
+          gasFilm = calculated;
+        } else {
+          res.filmCoefficientFallbackCount++;
+        }
+      }
+      double convectionFilm = naturalConvectionCoefficient(wallLiquid, tLiq, wettedWall.getInnerTemperature());
 
       // --- Vapour-controlled pressure (EOS-consistent) ---
       // A constant-temperature, constant-volume flash of the vapour zone returns the real-gas
@@ -426,25 +507,17 @@ public class NonEquilibriumBlowdownModel implements Serializable {
       }
       double dmOut = Math.min(mDot * timeStep, massGas);
 
-      // --- Fire heat to the wall ---
-      double qRad = FireHeatLoadCalculator.generalizedStefanBoltzmannHeatFlux(fireEmissivity, 1.0, fireFlameTempK,
-          tWall);
-      double qConv = fireConvCoeff * (fireFlameTempK - tWall);
-      double fireFlux = fireEnabled ? Math.max(qRad + qConv, 0.0) : 0.0;
-      double qFire = fireFlux * effExternalArea;
-
       // --- Wall area split between unwetted (vapour) and wetted (liquid) ---
-      double wettedFrac = Math.max(0.0, Math.min(1.0, vLiq / vesselVolume));
-      double aWetted = effExternalArea * wettedFrac;
-      double aUnwetted = effExternalArea * (1.0 - wettedFrac);
-      double qWallToGas = insideGasCoefficient * aUnwetted * (tWall - tGas);
+      BlowdownWallZone.moveLevel(dryWall, wettedWall, effExternalArea * wettedFraction(vLiq));
+
+      res.insideGasCoefficient.add(gasFilm);
 
       // --- Wetted-wall nucleate boiling (Rohsenow with effective-HTC fallback) ---
-      double superheat = tWall - tLiq;
+      double superheat = wettedWall.getInnerTemperature() - tLiq;
       double boilFlux;
       try {
-        double muLiq = liquid.getPhase(0).getViscosity("kg/msec");
-        double kLiq = liquid.getPhase(0).getThermalConductivity("W/mK");
+        double muLiq = wallLiquid.getViscosity("kg/msec");
+        double kLiq = wallLiquid.getThermalConductivity("W/mK");
         double prLiq = (kLiq > 0.0 && muLiq > 0.0) ? muLiq * cpLiqMass / kLiq : 5.0;
         if (muLiq > 0.0 && rhoLiq > 0.0 && superheat > 0.0) {
           boilFlux = VesselHeatTransferCorrelations.rohsenowNucleateBoilingHeatFlux(muLiq, latentHeat, rhoLiq, rhoGas,
@@ -457,48 +530,66 @@ public class NonEquilibriumBlowdownModel implements Serializable {
         boilFlux = effectiveBoilingCoefficient * Math.max(superheat, 0.0);
       }
       boilFlux = Math.min(boilFlux, criticalHeatFlux);
-      double qWallToLiq = boilFlux * aWetted;
+
+      // --- Wall energy balance: conduction through the metal, fire outside, vessel contents inside ---
+      // The vapour warms up while it takes heat from the wall. With a fixed wall temperature the heat taken in one step
+      // is C (1 - exp(-h A dt / C)) (Twall - Tgas), which becomes h A dt (Twall - Tgas) for a short step. Used as a
+      // reduced film coefficient, it keeps a small vapour mass from overshooting the wall temperature.
+      double gasHeatCapacity = massGas * cpGasMass / Math.max(gamma, 1.0);
+      double transferUnits = gasFilm * dryWall.getArea() * timeStep / gasHeatCapacity;
+      double stepGasFilm = transferUnits > 1.0e-6 ? gasFilm * -Math.expm1(-transferUnits) / transferUnits : gasFilm;
+      double qWallToGas = dryWall.advance(timeStep, tGas, stepGasFilm, fireFlux(dryWall.getOuterTemperature()));
+      // The boiling flux is used as a coefficient, so the wall can approach but not pass the liquid temperature. At a
+      // low superheat, or when the wall is colder than the liquid, natural convection of the liquid takes over.
+      double boilingFilm = superheat > 0.0 ? boilFlux / superheat : 0.0;
+      double liquidFilm = convectionFilm > boilingFilm ? convectionFilm : boilingFilm;
+      double qWallToLiq = wettedWall.advance(timeStep, tLiq, liquidFilm, fireFlux(wettedWall.getOuterTemperature()));
+      double qBoiling = liquidFilm > 0.0 ? qWallToLiq * boilingFilm / liquidFilm : 0.0;
+
+      // The wall cannot exceed the flame temperature that heats it, nor fall below the floor.
+      boolean floorApplied = Math.min(dryWall.getInnerTemperature(),
+          wettedWall.getInnerTemperature()) < MIN_ZONE_TEMPERATURE_K;
+      if (Math.max(dryWall.getOuterTemperature(), wettedWall.getOuterTemperature()) > fireFlameTempK) {
+        res.wallUpperLimitStepCount++;
+      }
+      dryWall.limitTemperature(MIN_ZONE_TEMPERATURE_K, fireFlameTempK);
+      wettedWall.limitTemperature(MIN_ZONE_TEMPERATURE_K, fireFlameTempK);
 
       // --- Series-resistance interfacial coupling (vapour to liquid when vapour is hotter) ---
       double qInterface = interfacialCoefficient * effInterfaceArea * (tGas - tLiq);
 
-      // --- Boil-off mass transfer (wall heat into the liquid drives vaporization) ---
-      double dmVap = Math.min(Math.max(qWallToLiq, 0.0) * timeStep / latentHeat, 0.5 * massLiq);
-
-      // --- Wall energy balance ---
-      double dWall = (qFire - qWallToGas - qWallToLiq) * timeStep / wallHeatCapacity;
-      tWall += dWall;
-      boolean floorApplied = tWall < MIN_ZONE_TEMPERATURE_K;
-      if (tWall > fireFlameTempK) {
-        res.wallUpperLimitStepCount++;
-      }
-      // The wall cannot exceed the flame temperature that heats it, nor fall below the floor.
-      tWall = Math.max(MIN_ZONE_TEMPERATURE_K, Math.min(tWall, fireFlameTempK));
+      // --- Boil-off mass transfer (boiling heat from the wall drives vaporization) ---
+      double dmVap = Math.min(Math.max(qBoiling, 0.0) * timeStep / latentHeat, 0.5 * massLiq);
 
       // --- Vapour energy balance (fire via unwetted wall, minus interfacial, plus mixing of cold
       // boil-off, minus the flow work done by the remaining vapour on the discharged mass) ---
       // The vapour zone is a fixed-volume open system: m cv dT = Q - (h - u) dm_out, with h - u = Z R T / M.
       // Without the flow-work term the vapour did not cool on depressurization at all.
+      // Approximations: real-gas expansion cools more than Z R T / M, and condensation in the cold vapour releases heat
+      // that is not counted. The two partly cancel.
+      double warmestGasContact = Math.max(tGas, Math.max(dryWall.getInnerTemperature(), tLiq));
+      double warmestLiquidContact = Math.max(tLiq, Math.max(wettedWall.getInnerTemperature(), tGas));
       if (massGas > 1.0e-9 && cpGasMass > 0.0) {
         double cvGasMass = cpGasMass / Math.max(gamma, 1.0);
         double flowWork = z * GAS_CONSTANT * tGas / mwGas * dmOut;
         double dUgas = (qWallToGas - qInterface) * timeStep + dmVap * cvGasMass * (tLiq - tGas) - flowWork;
         tGas += dUgas / (massGas * cvGasMass);
       }
-      // The vapour is heated only by the unwetted wall, so it cannot exceed the wall temperature.
+      // Heat exchange cannot make the vapour warmer than the warmest of itself, its wall and the liquid.
       floorApplied |= tGas < MIN_ZONE_TEMPERATURE_K;
-      tGas = Math.max(MIN_ZONE_TEMPERATURE_K, Math.min(tGas, tWall));
+      tGas = Math.max(MIN_ZONE_TEMPERATURE_K, Math.min(tGas, warmestGasContact));
 
       // --- Liquid energy balance (interfacial gain, wall heat consumed by latent vaporization) ---
       if (massLiq > 1.0e-9 && cpLiqMass > 0.0) {
         double dUliq = (qInterface + qWallToLiq) * timeStep - dmVap * latentHeat;
         tLiq += dUliq / (massLiq * cpLiqMass);
       }
-      // The liquid is heated by the wetted wall and the warmer vapour, so it cannot exceed either.
+      // The same limit for the liquid. A wall or vapour that is colder than the liquid must not pull it down here:
+      // that would remove heat without a heat flow.
       if (floorApplied || tLiq < MIN_ZONE_TEMPERATURE_K) {
         res.temperatureFloorStepCount++;
       }
-      tLiq = Math.max(MIN_ZONE_TEMPERATURE_K, Math.min(tLiq, Math.max(tWall, tGas)));
+      tLiq = Math.max(MIN_ZONE_TEMPERATURE_K, Math.min(tLiq, warmestLiquidContact));
 
       // --- Mole bookkeeping: discharge from vapour, transfer boil-off liquid -> vapour ---
       if (massGas > 0.0) {
@@ -506,17 +597,19 @@ public class NonEquilibriumBlowdownModel implements Serializable {
       }
       transferMoles(liquid, gas, dmVap, mwLiq);
 
-      // --- Flash boil-off: liquid left superheated by the pressure drop flashes isenthalpically ---
+      // --- Flash boil-off: liquid left superheated by the pressure drop evaporates and cools itself ---
       // Without this step the liquid zone only boiled from wall heat, so a cold blowdown emptied the vapour zone
       // while the liquid stayed at its initial pressure-equilibrium state.
       if (flashBoilOffEnabled && massOf(liquid) > 1.0e-6) {
         try {
+          // First law for the liquid zone, dH = dQ + V dP, with the enthalpy from before the pressure drop. Taking the
+          // enthalpy after a flash at the new pressure would supply the latent heat for free and keep the liquid warm.
+          double remainingShare = (massLiq - dmVap) / massLiq;
+          double heat = (qInterface + qWallToLiq) * timeStep - dmVap * latentHeat;
+          double expansionWork = vLiq * (pPa - pressureBeforeStep);
           liquid.setTemperature(tLiq);
           liquid.setPressure(pPa / 1.0e5);
-          liqOps.TPflash();
-          liquid.init(2);
-          double hLiq = liquid.getEnthalpy();
-          liqOps.PHflash(hLiq);
+          liqOps.PHflash(remainingShare * (liquidEnthalpy + expansionWork) + heat);
           double gasMassBefore = massOf(gas);
           double dmFlash = moveVapourPhase(liquid, gas);
           tLiq = liquid.getTemperature();
@@ -531,7 +624,8 @@ public class NonEquilibriumBlowdownModel implements Serializable {
       }
 
       t += timeStep;
-      res.append(t, pPa / 1.0e5, tGas, tLiq, tWall, massOf(gas), massOf(liquid));
+      res.append(t, pPa / 1.0e5, tGas, tLiq, massOf(gas), massOf(liquid));
+      res.appendWall(dryWall, wettedWall);
     }
 
     res.recordFinal(tGas, tLiq);
@@ -539,7 +633,77 @@ public class NonEquilibriumBlowdownModel implements Serializable {
       logger.warn("Blowdown temperature limits applied: floor in {} steps, wall upper limit in {} steps",
           res.temperatureFloorStepCount, res.wallUpperLimitStepCount);
     }
+    if (res.filmCoefficientFallbackCount > 0) {
+      logger.warn("The vapour film coefficient could not be calculated in {} steps; the last valid value was used",
+          res.filmCoefficientFallbackCount);
+    }
     return res;
+  }
+
+  /**
+   * Gets the share of the wall that touches liquid, taken as the liquid share of the vessel volume.
+   *
+   * @param liquidVolume liquid volume in m³
+   * @return wetted share of the wall area from 0 to 1
+   */
+  private double wettedFraction(double liquidVolume) {
+    return Math.max(0.0, Math.min(1.0, liquidVolume / vesselVolume));
+  }
+
+  /**
+   * Calculates the radiative and convective heat flux from the fire to the outer wall surface.
+   *
+   * @param outerTemperature outer wall surface temperature in K
+   * @return heat flux into the wall in W/m²; 0 when the fire is off
+   */
+  private double fireFlux(double outerTemperature) {
+    if (!fireEnabled) {
+      return 0.0;
+    }
+    double radiation = FireHeatLoadCalculator.generalizedStefanBoltzmannHeatFlux(fireEmissivity, 1.0, fireFlameTempK,
+        outerTemperature);
+    double convection = fireConvCoeff * (fireFlameTempK - outerTemperature);
+    return Math.max(radiation + convection, 0.0);
+  }
+
+  /**
+   * Calculates the film coefficient for natural convection of a phase along the vessel wall.
+   *
+   * <p>
+   * Uses the Churchill-Chu correlation for a vertical surface with the real-gas thermal expansion coefficient. The
+   * height is V^(1/3), which matches the default wall area of 4 V^(2/3), the four sides of a cube. It matters little:
+   * the flow is turbulent, and a height of 1 m instead of 3.7 m changes the coefficient by 1 to 4 %.
+   * </p>
+   *
+   * @param phase phase at the wall with initialized physical properties
+   * @param fluidTemperature phase temperature in K
+   * @param surfaceTemperature inner surface temperature of the wall in K
+   * @return film coefficient in W/(m²·K), or NaN when a property of the phase is missing
+   */
+  private double naturalConvectionCoefficient(PhaseInterface phase, double fluidTemperature,
+      double surfaceTemperature) {
+    try {
+      double density = phase.getDensity("kg/m3");
+      double expansion = thermalExpansion(phase, fluidTemperature);
+      return VesselHeatTransferCalculator.calculateInternalFilmCoefficient(Math.cbrt(vesselVolume), surfaceTemperature,
+          fluidTemperature, phase.getThermalConductivity("W/mK"), phase.getCp("J/kgK"), phase.getViscosity("kg/msec"),
+          density, true, expansion);
+    } catch (RuntimeException ex) {
+      logger.debug("natural convection coefficient not available: {}", ex.getMessage());
+      return Double.NaN;
+    }
+  }
+
+  /**
+   * Gets the thermal expansion coefficient of a phase at constant pressure.
+   *
+   * @param phase phase with initialized properties
+   * @param temperature phase temperature in K
+   * @return real-gas coefficient in 1/K, or the ideal-gas value 1/T for models without this derivative
+   */
+  private static double thermalExpansion(PhaseInterface phase, double temperature) {
+    double expansion = -phase.getdrhodT() / phase.getDensity("kg/m3");
+    return expansion > 0.0 && Double.isFinite(expansion) ? expansion : 1.0 / temperature;
   }
 
   /**
@@ -553,7 +717,7 @@ public class NonEquilibriumBlowdownModel implements Serializable {
     if (liquid.getNumberOfPhases() < 2 || !liquid.hasPhaseType("gas")) {
       return 0.0;
     }
-    neqsim.thermo.phase.PhaseInterface vapour = liquid.getPhase("gas");
+    PhaseInterface vapour = liquid.getPhase("gas");
     double mass = vapour.getNumberOfMolesInPhase() * vapour.getMolarMass();
     int nc = liquid.getNumberOfComponents();
     double[] moles = new double[nc];
@@ -648,8 +812,25 @@ public class NonEquilibriumBlowdownModel implements Serializable {
     public final List<Double> gasTemperatureK = new ArrayList<Double>();
     /** Liquid-zone temperature history in K. */
     public final List<Double> liquidTemperatureK = new ArrayList<Double>();
-    /** Wall metal temperature history in K. */
+    /**
+     * Mean wall metal temperature history in K, averaged over the thickness and over the dry and wetted zones. Do not
+     * use it for a minimum design metal temperature check; use {@link #minimumMetalTemperatureK}.
+     */
     public final List<Double> wallTemperatureK = new ArrayList<Double>();
+    /** Inner surface temperature history of the wall behind the vapour in K. */
+    public final List<Double> dryWallInnerTemperatureK = new ArrayList<Double>();
+    /** Inner surface temperature history of the wall behind the liquid in K; NaN when there is no liquid. */
+    public final List<Double> wettedWallInnerTemperatureK = new ArrayList<Double>();
+    /** Vapour-side film coefficient in W/(m²·K) used in each step; one value less than {@link #timeS}. */
+    public final List<Double> insideGasCoefficient = new ArrayList<Double>();
+    /** True when the vapour-side film coefficient was calculated, false when the user gave a constant. */
+    public boolean insideGasCoefficientCalculated;
+    /** Number of steps that kept the last film coefficient because a vapour property was missing. */
+    public int filmCoefficientFallbackCount = 0;
+    /** Wall thickness in m that follows from the wall mass, the density and the wall area. */
+    public double wallThicknessM;
+    /** Lowest inner surface temperature of the dry or wetted wall during the run in K. */
+    public double minimumMetalTemperatureK = Double.POSITIVE_INFINITY;
     /** Vapour-zone mass history in kg. */
     public final List<Double> gasMassKg = new ArrayList<Double>();
     /** Liquid-zone mass history in kg. */
@@ -676,21 +857,40 @@ public class NonEquilibriumBlowdownModel implements Serializable {
      * @param pBara pressure in bara
      * @param tGas vapour-zone temperature in K
      * @param tLiq liquid-zone temperature in K
-     * @param tWall wall temperature in K
      * @param mGas vapour-zone mass in kg
      * @param mLiq liquid-zone mass in kg
      */
-    void append(double t, double pBara, double tGas, double tLiq, double tWall, double mGas, double mLiq) {
+    void append(double t, double pBara, double tGas, double tLiq, double mGas, double mLiq) {
       timeS.add(t);
       pressureBara.add(pBara);
       gasTemperatureK.add(tGas);
       liquidTemperatureK.add(tLiq);
-      wallTemperatureK.add(tWall);
       gasMassKg.add(mGas);
       liquidMassKg.add(mLiq);
       double bif = tGas - tLiq;
       if (bif > maxTemperatureBifurcationK) {
         maxTemperatureBifurcationK = bif;
+      }
+    }
+
+    /**
+     * Appends the wall temperatures that belong to the last appended state.
+     *
+     * @param dryWall wall zone behind the vapour
+     * @param wettedWall wall zone behind the liquid
+     */
+    void appendWall(BlowdownWallZone dryWall, BlowdownWallZone wettedWall) {
+      double totalArea = dryWall.getArea() + wettedWall.getArea();
+      wallTemperatureK.add(
+          (dryWall.getMeanTemperature() * dryWall.getArea() + wettedWall.getMeanTemperature() * wettedWall.getArea())
+              / totalArea);
+      dryWallInnerTemperatureK.add(dryWall.getArea() > 0.0 ? dryWall.getInnerTemperature() : Double.NaN);
+      wettedWallInnerTemperatureK.add(wettedWall.getArea() > 0.0 ? wettedWall.getInnerTemperature() : Double.NaN);
+      if (dryWall.getArea() > 0.0) {
+        minimumMetalTemperatureK = Math.min(minimumMetalTemperatureK, dryWall.getInnerTemperature());
+      }
+      if (wettedWall.getArea() > 0.0) {
+        minimumMetalTemperatureK = Math.min(minimumMetalTemperatureK, wettedWall.getInnerTemperature());
       }
     }
 
