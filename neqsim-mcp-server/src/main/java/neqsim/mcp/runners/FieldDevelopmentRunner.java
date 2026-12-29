@@ -280,9 +280,10 @@ public class FieldDevelopmentRunner {
    */
   private static List<String> unusedCashFlowInputs(JsonObject input) {
     List<String> unused = new ArrayList<>();
-    collectUnused(input, "", List.of("mode", "country", "discountRate", "capex", "opex", "oilPrice_usdPerBbl",
-        "gasPrice_usdPerSm3", "nglPrice_usdPerBbl", "oilTariff_usdPerBbl", "gasTariff_usdPerSm3", "production",
-        "calculateBreakeven"), unused);
+    collectUnused(input, "",
+        List.of("mode", "country", "discountRate", "capex", "opex", "oilPrice_usdPerBbl", "gasPrice_usdPerSm3",
+            "nglPrice_usdPerBbl", "oilTariff_usdPerBbl", "gasTariff_usdPerSm3", "production", "calculateBreakeven"),
+        unused);
     if (input.has("capex") && input.get("capex").isJsonObject()) {
       JsonObject capex = input.getAsJsonObject("capex");
       collectUnused(capex, "capex.", capex.has("schedule") ? List.of("schedule") : List.of("totalMusd", "year"),

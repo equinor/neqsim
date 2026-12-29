@@ -1960,8 +1960,9 @@ public final class SchemaCatalog {
             "startYear", Map.of("type", "integer", "description", "OPEX start year, default first project year")));
     properties.put("opex", opex);
     Map<String, Object> production = objectProp("Cashflow production profiles keyed by calendar year");
-    production.put("properties", Map.of("oil", Map.of("type", "object", "description", "Oil in bbl/year",
-        "additionalProperties", Map.of("type", "number")), "gas",
+    production.put("properties", Map.of("oil",
+        Map.of("type", "object", "description", "Oil in bbl/year", "additionalProperties", Map.of("type", "number")),
+        "gas",
         Map.of("type", "object", "description", "Gas in Sm3/year", "additionalProperties", Map.of("type", "number")),
         "ngl", Map.of("type", "object", "description", "NGL in bbl/year, with an oil or gas profile",
             "additionalProperties", Map.of("type", "number"))));
