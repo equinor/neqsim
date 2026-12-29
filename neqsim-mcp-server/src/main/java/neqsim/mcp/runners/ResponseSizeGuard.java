@@ -99,6 +99,10 @@ public final class ResponseSizeGuard {
       return false;
     }
 
+    if ("runBatch".equals(toolName) && response.has("results") && response.get("results").isJsonArray()) {
+      return trimBatch(response, originalBytes);
+    }
+
     JsonArray omitted = new JsonArray();
     JsonObject truncation = null;
     for (String field : trimCandidates(response, toolName)) {
@@ -152,6 +156,84 @@ public final class ResponseSizeGuard {
     }
     updateReturnedBytes(response, truncation);
     return true;
+  }
+
+  /**
+   * Keeps the longest in-order prefix of batch results that fits with its response metadata.
+   *
+   * @param response oversized runBatch response with an indexed results array
+   * @param originalBytes serialized size before trimming
+   * @return true after the batch response has been trimmed
+   */
+  private static boolean trimBatch(JsonObject response, int originalBytes) {
+    JsonArray fullResults = response.getAsJsonArray("results");
+    if ("success".equals(response.get("status").getAsString())) {
+      response.addProperty("status", "partial");
+    }
+    JsonObject gate = response.getAsJsonObject("qualityGate");
+    if ("passed".equals(gate.get("verdict").getAsString())) {
+      gate.addProperty("verdict", "warning");
+      gate.addProperty("summary", "Some batch case results exceeded the response budget");
+    }
+
+    JsonObject omission = new JsonObject();
+    omission.addProperty("field", "results");
+    JsonArray omitted = new JsonArray();
+    omitted.add(omission);
+    JsonObject truncation = addTruncationMetadata(response, "runBatch", originalBytes, omitted);
+    truncation.addProperty("reason", "Batch results exceeded the configured response byte limit.");
+    truncation.addProperty("howToRetrieve", "Resubmit the dropped case indices in smaller runBatch calls.");
+
+    // Results are sequentially indexed objects. Each retained object adds more bytes than its
+    // corresponding index removes from the metadata, so prefix size grows monotonically.
+    int low = 0;
+    int high = fullResults.size() - 1;
+    int best = 0;
+    while (low <= high) {
+      int count = (low + high) / 2;
+      setBatchPrefix(response, fullResults, omission, count);
+      if (updateReturnedBytes(response, truncation) <= MAX_BYTES) {
+        best = count;
+        low = count + 1;
+      } else {
+        high = count - 1;
+      }
+    }
+    setBatchPrefix(response, fullResults, omission, best);
+    if (updateReturnedBytes(response, truncation) > MAX_BYTES) {
+      // A very small configured limit may not fit the explicit index list. The omitted
+      // cases are always a contiguous suffix, so give its starting index and length.
+      omission.remove("droppedCaseIndices");
+      omission.addProperty("firstDroppedCaseIndex", best);
+      omission.addProperty("droppedCaseCount", fullResults.size() - best);
+      truncation.remove("configuration");
+      truncation.remove("reason");
+      updateReturnedBytes(response, truncation);
+    }
+    return true;
+  }
+
+  /**
+   * Installs a candidate batch prefix and its omitted suffix indices.
+   *
+   * @param response response with the existing envelope and summary
+   * @param fullResults original ordered case results
+   * @param omission metadata entry for omitted cases
+   * @param count number of case results to retain
+   */
+  private static void setBatchPrefix(JsonObject response, JsonArray fullResults, JsonObject omission, int count) {
+    JsonArray results = new JsonArray();
+    JsonArray droppedIndices = new JsonArray();
+    for (int i = 0; i < fullResults.size(); i++) {
+      if (i < count) {
+        results.add(fullResults.get(i));
+      } else {
+        droppedIndices.add(i);
+      }
+    }
+    response.add("results", results);
+    omission.addProperty("keptCases", count);
+    omission.add("droppedCaseIndices", droppedIndices);
   }
 
   /**

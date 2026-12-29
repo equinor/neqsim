@@ -325,6 +325,16 @@ Every tool response follows this envelope structure:
 }
 ```
 
+For `runBatch`, read the ordered case objects from top-level `results`. The
+`data` block carries the summary, and the case array is serialized only once.
+The byte limit applies to the reply, so the case count that fits depends on the
+case payload. If the budget is exceeded, the response preserves the longest
+fitting prefix and the summary of all executed calculations. It reports
+`status: partial` if every calculation succeeded and raises a passed quality
+gate to warning. Read `truncation.omitted[0].droppedCaseIndices` to rerun
+the omitted cases in smaller batches. With a very small configured budget,
+the start index and count may describe the omitted suffix.
+
 String-based runners may also preserve legacy top-level fields such as `flash`, `fluid`,
 `process`, `units`, or `diff` for backward compatibility. New clients should read the canonical
 payload from `data` and use `tool` to identify the MCP operation that produced the response.
