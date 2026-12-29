@@ -107,4 +107,87 @@ class HIPPSCommissioningTest {
     assertEquals(0, second.getTargetPercentValveOpening(), 0);
     assertFalse(second.hasTripped());
   }
+
+  /** A single short voted spike clears, while a continuous vote trips at the qualifying scan. */
+  @Test
+  void confirmsContinuousVoteBeforeStartingEscalation() {
+    HIPPSLogic logic = solver();
+    ESDLogic esd = new ESDLogic("ESD");
+    logic.setDemandConfirmationTime(2.0);
+    logic.linkToEscalationLogic(esd, 1.0);
+
+    logic.update(30, 30, 26);
+    assertTrue(logic.isActive(), "An active-only scheduler must advance confirmation");
+    logic.execute(1.0);
+    assertFalse(logic.isTripped());
+    logic.update(26, 26, 26);
+    assertFalse(logic.isActive());
+
+    logic.update(30, 26, 30);
+    logic.execute(0.75);
+    logic.update(30, 30, 26);
+    logic.execute(1.0);
+    assertFalse(logic.isTripped());
+    logic.execute(0.25);
+    assertTrue(logic.isTripped());
+    assertFalse(esd.isActive(), "Pre-trip confirmation must not count toward escalation");
+    assertEquals(0.0, logic.getTimeSinceTrip(), 0.0);
+    logic.execute(1.0);
+    assertTrue(esd.isActive());
+  }
+
+  /** Decimal timesteps that add to the configured duration trip on that scan. */
+  @Test
+  void decimalIntervalsDoNotDelayConfirmationAnExtraScan() {
+    HIPPSLogic logic = solver();
+    logic.setDemandConfirmationTime(1.0);
+    logic.update(30, 30, 26);
+    for (int i = 0; i < 9; i++) {
+      logic.execute(0.1);
+      assertFalse(logic.isTripped());
+    }
+    logic.execute(0.1);
+    assertTrue(logic.isTripped());
+  }
+
+  /** An override clears pending time, and configured quorum-loss isolation is immediate. */
+  @Test
+  void confirmationPreservesOverrideAndImmediateQuorumLossTrip() {
+    HIPPSLogic logic = solver();
+    assertThrows(IllegalArgumentException.class, () -> logic.setDemandConfirmationTime(Double.NaN));
+    assertThrows(IllegalArgumentException.class, () -> logic.setDemandConfirmationTime(-1.0));
+    logic.setDemandConfirmationTime(2.0);
+    logic.update(30, 30, 30);
+    assertThrows(IllegalArgumentException.class, () -> logic.execute(-1.0));
+    logic.execute(1.5);
+    logic.setOverride(true);
+    logic.execute(3.0);
+    assertFalse(logic.isTripped());
+    logic.setOverride(false);
+    logic.update(30, 30, 26);
+    logic.execute(0.5);
+    assertFalse(logic.isTripped());
+    logic.setTripOnLostVotingCapacity(true);
+    logic.update(Double.NaN, Double.NaN, 26);
+    assertTrue(logic.isTripped());
+    assertEquals(LogicState.FAILED, logic.getState());
+  }
+
+  /** Checks pressure in absolute units and verifies explicit normal-envelope admission. */
+  @Test
+  void validatesPressureSetpointsAndNormalOperatingEnvelope() {
+    assertThrows(IllegalArgumentException.class,
+        () -> new Detector("invalid", Detector.DetectorType.PRESSURE, Detector.AlarmLevel.HIGH_HIGH, -10, "bara"));
+    Detector gauge = new Detector("PT", Detector.DetectorType.PRESSURE, Detector.AlarmLevel.HIGH_HIGH, -0.1, "barg");
+    assertThrows(IllegalArgumentException.class, () -> gauge.setSetpoint(Double.POSITIVE_INFINITY));
+    assertEquals(-0.1, gauge.getSetpoint(), 0.0);
+
+    HIPPSLogic logic = solver();
+    assertDoesNotThrow(() -> logic.validateOperatingPressure(2.8, "MPa"));
+    IllegalArgumentException failure = assertThrows(IllegalArgumentException.class,
+        () -> logic.validateOperatingPressure(30.0, "bara"));
+    assertTrue(failure.getMessage().contains("detector A"));
+    assertThrows(IllegalArgumentException.class, () -> logic.validateOperatingPressure(29.0, "bara"));
+    assertFalse(logic.isTripped());
+  }
 }
