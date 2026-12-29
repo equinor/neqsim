@@ -667,12 +667,20 @@ import java.util.Map;
 import neqsim.pvtsimulation.util.DeclineCurveAnalysis;
 
 // t[] in days, q[] in any consistent rate unit
-Map<String, Double> arps = DeclineCurveAnalysis.fitArps(t, q); // qi, di, b, rSquared
+Map<String, Double> arps = DeclineCurveAnalysis.fitArps(t, q); // qi, di, b, rSquared, bUpperBound, bAtUpperBound
 double eur = DeclineCurveAnalysis.eurFromFit(arps, 50.0);       // EUR to qLimit = 50
 
 // Windowed fit — skip early transient / cleanup points
 Map<String, Double> arpsW = DeclineCurveAnalysis.fitArps(t, q, 3, t.length - 1);
+// Empirical transient fit with an explicit upper exponent of 2.
+Map<String, Double> arpsTransient = DeclineCurveAnalysis.fitArps(t, q, 2.0);
 ```
+
+The default exponent ceiling is 1.0. `bAtUpperBound` is 1 when the fitted
+exponent lands on `bUpperBound` and 0 otherwise. Review the fit and production
+regime before widening the search. Exponents above 1 may describe transient
+history without supporting reserve extrapolation. `remainingReserves` reports
+zero at or beyond the economic-rate cutoff.
 
 For fracture-dominated tight-gas and shale wells, the **Duong (2011)** model
 avoids the reserves over-estimate of hyperbolic Arps:

@@ -349,6 +349,11 @@ public final class DeclineCurveAnalysis {
   /**
    * Remaining reserves from current time to economic limit.
    *
+   * <p>
+   * The result is zero at and beyond the economic limit: production past that cutoff does not reduce the remaining
+   * economic production below zero. The unconstrained cumulative production forecast is unchanged.
+   * </p>
+   *
    * @param qi Initial production rate
    * @param di Initial nominal decline rate (1/day)
    * @param b Arps exponent [0, 1]
@@ -359,7 +364,7 @@ public final class DeclineCurveAnalysis {
   public static double remainingReserves(double qi, double di, double b, double tCurrent, double qLimit) {
     double npCurrent = cumulativeProduction(qi, di, b, tCurrent);
     double eurTotal = eur(qi, di, b, qLimit);
-    return eurTotal - npCurrent;
+    return Math.max(0.0, eurTotal - npCurrent);
   }
 
   // ============================================================
@@ -530,10 +535,28 @@ public final class DeclineCurveAnalysis {
    *
    * @param t array of times (days), strictly increasing
    * @param q array of production rates at each time (same unit as returned qi), all positive
-   * @return map with keys "qi", "di", "b" and "rSquared"
+   * @return fitted parameters and diagnostics, including {@code bUpperBound} and {@code bAtUpperBound} (0 or 1)
    */
   public static Map<String, Double> fitArps(double[] t, double[] q) {
     return fitArps(t, q, 0, t == null ? 0 : t.length - 1);
+  }
+
+  /**
+   * Fits Arps decline over the full history with a caller-selected exponent ceiling.
+   *
+   * <p>
+   * A ceiling above one permits empirical transient-curve fitting. A good fit in that range does not qualify
+   * extrapolation for reserve estimation.
+   * </p>
+   *
+   * @param t array of times (days), strictly increasing
+   * @param q array of rates in consistent units, all positive
+   * @param maxB finite upper exponent in (0, 2]
+   * @return fitted parameters and diagnostics, including {@code bUpperBound} and {@code bAtUpperBound} (0 or 1)
+   * @throws IllegalArgumentException if the history or exponent ceiling is invalid
+   */
+  public static Map<String, Double> fitArps(double[] t, double[] q, double maxB) {
+    return fitArps(t, q, 0, t == null ? 0 : t.length - 1, maxB);
   }
 
   /**
@@ -548,9 +571,27 @@ public final class DeclineCurveAnalysis {
    * @param q array of production rates at each time, all positive
    * @param startIndex first sample index to include (inclusive)
    * @param endIndex last sample index to include (inclusive)
-   * @return map with keys "qi", "di", "b" and "rSquared"
+   * @return fitted parameters and diagnostics, including {@code bUpperBound} and {@code bAtUpperBound} (0 or 1)
    */
   public static Map<String, Double> fitArps(double[] t, double[] q, int startIndex, int endIndex) {
+    return fitArps(t, q, startIndex, endIndex, 1.0);
+  }
+
+  /**
+   * Fits a window of production history with a caller-selected exponent ceiling.
+   *
+   * @param t array of times (days), strictly increasing
+   * @param q array of rates in consistent units, all positive
+   * @param startIndex first sample index to include (inclusive)
+   * @param endIndex last sample index to include (inclusive)
+   * @param maxB finite upper exponent in (0, 2]
+   * @return fitted parameters and diagnostics, including {@code bUpperBound} and {@code bAtUpperBound} (0 or 1)
+   * @throws IllegalArgumentException if the history, window or exponent ceiling is invalid
+   */
+  public static Map<String, Double> fitArps(double[] t, double[] q, int startIndex, int endIndex, double maxB) {
+    if (!Double.isFinite(maxB) || maxB <= 0.0 || maxB > 2.0) {
+      throw new IllegalArgumentException("Arps maxB must be finite and in (0, 2]");
+    }
     if (t == null || q == null || t.length != q.length) {
       throw new IllegalArgumentException("t and q must be non-null and of equal length");
     }
@@ -580,10 +621,10 @@ public final class DeclineCurveAnalysis {
     // Coarse then fine grid search over b.
     for (int pass = 0; pass < 2; pass++) {
       double bLo = pass == 0 ? 0.0 : Math.max(0.0, bestB - 0.05);
-      double bHi = pass == 0 ? 1.0 : Math.min(1.0, bestB + 0.05);
-      int steps = pass == 0 ? 100 : 100;
+      double bHi = pass == 0 ? maxB : Math.min(maxB, bestB + 0.05);
+      int steps = 100;
       for (int k = 0; k <= steps; k++) {
-        double bTry = bLo + (bHi - bLo) * k / steps;
+        double bTry = k == steps ? bHi : bLo + (bHi - bLo) * k / steps;
         double[] qiDi = linearizeArps(tw, qw, bTry);
         if (qiDi == null) {
           continue;
@@ -619,6 +660,8 @@ public final class DeclineCurveAnalysis {
     result.put("di", bestDi);
     result.put("b", bestB);
     result.put("rSquared", rSquared);
+    result.put("bUpperBound", maxB);
+    result.put("bAtUpperBound", bestB == maxB ? 1.0 : 0.0);
     return result;
   }
 
