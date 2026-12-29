@@ -3767,7 +3767,10 @@ public class ProcessAutomation {
       if (snap.has("units") && snap.get("units").isJsonArray()) {
         for (com.google.gson.JsonElement el : snap.getAsJsonArray("units")) {
           if (el.isJsonObject() && el.getAsJsonObject().has("maxUtilizationPercent")) {
-            units.add(el.getAsJsonObject());
+            com.google.gson.JsonObject unit = el.getAsJsonObject();
+            if (!unit.has("capacityAssessmentAvailable") || unit.get("capacityAssessmentAvailable").getAsBoolean()) {
+              units.add(unit);
+            }
           }
         }
       }
