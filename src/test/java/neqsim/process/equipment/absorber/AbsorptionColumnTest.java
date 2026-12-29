@@ -1,6 +1,7 @@
 package neqsim.process.equipment.absorber;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.LinkedHashSet;
@@ -8,6 +9,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.NeqSimTest;
+import neqsim.process.equipment.distillation.DistillationColumn;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.processmodel.ProcessSystem;
@@ -36,7 +38,17 @@ class AbsorptionColumnTest extends NeqSimTest {
     AbsorberCase reducedEfficiencyCase = runTegAbsorberCase(0.35);
 
     assertConvergedAndConservative(idealCase);
-    assertConvergedAndConservative(reducedEfficiencyCase);
+
+    // The Murphree correction changes the vapour without balancing the liquid. Check the rejection
+    // independently of the component transfer and mass conservation checks below.
+    AbsorptionColumn reduced = reducedEfficiencyCase.absorber;
+    String diagnostics = reduced.getConvergenceDiagnostics();
+    assertFalse(reduced.solved(), diagnostics);
+    assertEquals(DistillationColumn.SolveStatus.FAILED, reduced.getLastSolveStatus(), diagnostics);
+    assertTrue(reduced.getLastSolveStatusReason().contains("do not close the energy balance"), diagnostics);
+    double error = reduced.getExternalEnergyBalanceError();
+    assertTrue(Double.isFinite(error) && error > reduced.getEnthalpyBalanceTolerance(), diagnostics);
+    assertMaterialBalance(reducedEfficiencyCase);
 
     double wetGasWater = componentFlow(idealCase.gasFeed, "water");
     double idealDryGasWater = componentFlow(idealCase.absorber.getGasOutStream(), "water");
@@ -264,7 +276,16 @@ class AbsorptionColumnTest extends NeqSimTest {
   private static void assertConvergedAndConservative(AbsorberCase absorberCase) {
     AbsorptionColumn absorber = absorberCase.absorber;
     assertTrue(absorber.solved(), absorber.getConvergenceDiagnostics());
+    assertMaterialBalance(absorberCase);
+  }
 
+  /**
+   * Check published streams and material conservation independently of energy acceptance.
+   *
+   * @param absorberCase column and its feed streams
+   */
+  private static void assertMaterialBalance(AbsorberCase absorberCase) {
+    AbsorptionColumn absorber = absorberCase.absorber;
     StreamInterface treatedGas = absorber.getGasOutStream();
     StreamInterface richSolvent = absorber.getLiquidOutStream();
     assertEquals(2, absorber.getOutletStreams().size());
