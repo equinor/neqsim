@@ -120,6 +120,7 @@ public class ProductionImpactResult implements Serializable {
   private double analysisComputeTime;
   private boolean converged;
   private String analysisNotes;
+  private String parallelTrainHeader;
 
   /**
    * Creates a new production impact result.
@@ -650,6 +651,24 @@ public class ProductionImpactResult implements Serializable {
   }
 
   /**
+   * Gets the splitter where the failed unit was isolated as one of several parallel trains.
+   *
+   * @return splitter name, or null when the unit is not in a parallel train
+   */
+  public String getParallelTrainHeader() {
+    return parallelTrainHeader;
+  }
+
+  /**
+   * Sets the splitter where the failed unit was isolated.
+   *
+   * @param splitterName name of the splitter
+   */
+  void setParallelTrainHeader(String splitterName) {
+    this.parallelTrainHeader = splitterName;
+  }
+
+  /**
    * Sets the analysis compute time.
    *
    * @param timeMs the time in milliseconds
@@ -706,6 +725,7 @@ public class ProductionImpactResult implements Serializable {
     map.put("recommendationReason", recommendationReason);
     map.put("optimizedSetpoints", optimizedSetpoints);
     map.put("affectedEquipment", affectedEquipment);
+    map.put("parallelTrainHeader", parallelTrainHeader);
 
     // Power
     map.put("baselinePower_kW", baselinePower);

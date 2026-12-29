@@ -91,7 +91,7 @@ Need to OPTIMIZE something on a flowsheet?
 | External optimizer bridge | `ProcessSimulationEvaluator` | Generic black-box `evaluate(x)` + bounds + grads | Mature |
 | Bottleneck / debottleneck | `BottleneckAnalysisOptimizer`, `DebottleneckAnalyzer` | Constraint utilization ranking | Mature |
 | Off-design operation | `DegradedOperationOptimizer` | Feed-rate search with delivery pressure and partial inlet capacity | Screening |
-| What-if / impact | `ProductionImpactAnalyzer` | Check `isConverged()` before interpreting losses. Direct splitter-fed compressor/pump trips need isolation review | Screening |
+| What-if / impact | `ProductionImpactAnalyzer` | Check `isConverged()` before interpreting losses. A failed parallel train is isolated and the others keep their normal flow; state spare capacity with `setTrainCapacityFactor` | Screening |
 | Lift curves / VFP (deck-ready) | `PipeBeggsAndBrills` + `EclipseVFPExporter` | Surface-rate recombination loop, secant on inlet P — see `neqsim-production-optimization` | Mature |
 | Process capacity screening (kg/hr, not VFP) | `FlowRateOptimizer`, `LiftCurveGenerator`, `MultiScenarioVFPGenerator` | Grid sweep; diagnostic output, wipes E300 BIC via `setMixingRule` | Diagnostic |
 | Pressure boundary opt | `PressureBoundaryOptimizer` | Gradient + constraint-aware | Mature |

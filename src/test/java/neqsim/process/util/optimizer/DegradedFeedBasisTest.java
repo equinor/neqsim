@@ -13,7 +13,6 @@ import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.splitter.Splitter;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.processmodel.ProcessSystem;
-import neqsim.process.safety.risk.OperationalRiskSimulator;
 import neqsim.thermo.system.SystemSrkEos;
 
 /** Split the oil and gas before the failed equipment so the feed and export rates differ (Colab 872). */
@@ -126,24 +125,5 @@ class DegradedFeedBasisTest {
     ProductionImpactResult impact = analyzer.analyzeFailureImpact("K1", reduced);
     assertFalse(impact.isConverged());
     assertTrue(impact.getAnalysisNotes().contains("capacity exceeded"), impact.getAnalysisNotes());
-  }
-
-  @Test
-  void unresolvedIsolationIsFlaggedInRiskSimulation() {
-    ProcessSystem process = plant(2);
-    DegradedOperationResult result = optimizer(process).optimizeWithEquipmentDown("K1");
-    assertFalse(result.isConverged());
-    assertTrue(result.getNotes().contains("isolation"));
-    ProductionImpactResult impact = analyzer(process).analyzeFailureImpact("K1");
-    assertFalse(impact.isConverged());
-    assertTrue(impact.getAnalysisNotes().contains("unresolved"));
-    OperationalRiskSimulator simulator = new OperationalRiskSimulator(process);
-    simulator.setFeedStreamName("feed");
-    simulator.setProductStreamName("export");
-    simulator.setMinimumProductPressure(90.0, "bara");
-    simulator.setRandomSeed(1);
-    simulator.addEquipmentReliability("K1", 12.0, 72.0);
-    simulator.addEquipmentReliability("K2", 12.0, 72.0);
-    assertTrue(simulator.runSimulation(100, 365.0).getUnresolvedEquipment().containsAll(Arrays.asList("K1", "K2")));
   }
 }
