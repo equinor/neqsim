@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import com.google.gson.GsonBuilder;
+import neqsim.process.equipment.subsea.SubseaTree;
 
 /**
  * Cost estimation calculator for subsea SURF equipment.
@@ -100,6 +101,9 @@ public class SubseaCostEstimator {
   // ============ Installation Parameters ============
   /** Vessel days required. */
   private double vesselDays = 0.0;
+
+  /** Dry weight in tonnes used for the last tree estimate; zero before the first one. */
+  private double treeDryWeight = 0.0;
 
   /** ROV hours required. */
   private double rovHours = 0.0;
@@ -273,16 +277,59 @@ public class SubseaCostEstimator {
   }
 
   /**
-   * Calculate Subsea Tree cost estimate.
+   * Calculate Subsea Tree cost estimate. The dry weight for the installation is estimated from the rating, bore and
+   * type with the same correlation as {@link SubseaTreeMechanicalDesign}.
    *
    * @param pressureRatingPsi pressure rating in psi
    * @param boreSizeInches bore size in inches
    * @param waterDepthM water depth in meters
    * @param isHorizontal is horizontal tree
    * @param isDualBore is dual bore tree
+   * @throws IllegalArgumentException if the rating or bore is not a positive finite number
    */
   public void calculateTreeCost(double pressureRatingPsi, double boreSizeInches, double waterDepthM,
       boolean isHorizontal, boolean isDualBore) {
+    double dryWeightTonnes = SubseaTreeMechanicalDesign.estimateDryWeight(getTreeRatingBar(pressureRatingPsi),
+        boreSizeInches, isHorizontal, isDualBore);
+    calculateTreeCost(pressureRatingPsi, boreSizeInches, waterDepthM, isHorizontal, isDualBore, dryWeightTonnes);
+  }
+
+  /**
+   * Finds the pressure class of a tree in bar. A pressure between two classes gets the next higher class, as in the
+   * cost bands. Above the highest class the rating is extrapolated in proportion to the pressure.
+   *
+   * @param pressureRatingPsi pressure rating in psi
+   * @return pressure rating in bar
+   */
+  private static double getTreeRatingBar(double pressureRatingPsi) {
+    for (SubseaTree.PressureRating rating : SubseaTree.PressureRating.values()) {
+      if (pressureRatingPsi > 0.0 && pressureRatingPsi <= rating.getPsi()) {
+        return rating.getBar();
+      }
+    }
+    SubseaTree.PressureRating highest = SubseaTree.PressureRating.PR20000;
+    return pressureRatingPsi / highest.getPsi() * highest.getBar();
+  }
+
+  /**
+   * Calculate Subsea Tree cost estimate for a tree with a known dry weight, for example from the mechanical design or a
+   * vendor. The weight sets the installation vessel and its duration; it does not change the equipment cost.
+   *
+   * @param pressureRatingPsi pressure rating in psi
+   * @param boreSizeInches bore size in inches
+   * @param waterDepthM water depth in meters
+   * @param isHorizontal is horizontal tree
+   * @param isDualBore is dual bore tree
+   * @param dryWeightTonnes dry weight in tonnes
+   * @throws IllegalArgumentException if the rating, bore or weight is not a positive finite number
+   */
+  public void calculateTreeCost(double pressureRatingPsi, double boreSizeInches, double waterDepthM,
+      boolean isHorizontal, boolean isDualBore, double dryWeightTonnes) {
+    SubseaTreeMechanicalDesign.requirePositive(pressureRatingPsi, "pressure rating");
+    SubseaTreeMechanicalDesign.requirePositive(boreSizeInches, "bore size");
+    SubseaTreeMechanicalDesign.requirePositive(dryWeightTonnes, "dry weight");
+    treeDryWeight = dryWeightTonnes;
+
     // Base cost by pressure rating
     if (pressureRatingPsi <= 5000) {
       equipmentCost = 8000000;
@@ -306,11 +353,8 @@ public class SubseaCostEstimator {
       equipmentCost *= 1.70;
     }
 
-    // Typical tree weight
-    double estimatedWeight = equipmentCost / 500000; // Rough estimate
-
     // Installation cost
-    calculateSubseaInstallation(estimatedWeight, waterDepthM, true);
+    calculateSubseaInstallation(dryWeightTonnes, waterDepthM, true);
     installationCost *= 0.8; // Trees easier to install
 
     // Higher engineering for trees
@@ -822,6 +866,15 @@ public class SubseaCostEstimator {
   }
 
   // Getters
+
+  /**
+   * Get the dry weight used for the last tree estimate.
+   *
+   * @return dry weight in tonnes, or zero if no tree cost has been calculated
+   */
+  public double getTreeDryWeight() {
+    return treeDryWeight;
+  }
 
   /**
    * Get equipment cost.
