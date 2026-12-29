@@ -1,8 +1,10 @@
 package neqsim.process.safety.depressurization;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.Collections;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -68,11 +70,100 @@ public class NonEquilibriumBlowdownModelTest {
     assertTrue(result.wallTemperatureK.stream().allMatch(temperature -> temperature > 100.0 && temperature < 1100.0));
   }
 
+  /** The implicit wall solution no longer drives a foil in a fire to the floor, but the flame limit still applies. */
   @Test
   void extremeWallCaseReportsClippedTemperatures() {
     NonEquilibriumBlowdownModel.NemResult result = condensateVessel(true).setWall(1.0, 480.0).run();
-    assertTrue(result.temperatureFloorStepCount > 0, "Numerical temperature floor must be visible");
     assertTrue(result.wallUpperLimitStepCount > 0, "Wall temperature clipping must be visible");
+    assertEquals(0, result.temperatureFloorStepCount);
+  }
+
+  /** A cryogenic blowdown leaves the range of the model, which must be reported. */
+  @Test
+  void cryogenicBlowdownReportsTemperatureFloor() {
+    SystemInterface fluid = new SystemSrkEos(115.0, 14.0);
+    fluid.addComponent("nitrogen", 0.7);
+    fluid.addComponent("methane", 0.3);
+    fluid.setMixingRule("classic");
+    NonEquilibriumBlowdownModel.NemResult result = new NonEquilibriumBlowdownModel(fluid, 10.0, 0.05, 0.85, 1.013e5)
+        .setFireEnabled(false).setWall(4000.0, 480.0).setTimeStep(1.0).setMaxTime(300.0).run();
+    assertTrue(result.temperatureFloorStepCount > 0, "Numerical temperature floor must be visible");
+  }
+
+  /** The film coefficient follows the vapour state, and the coldest metal is reported with its basis. */
+  @Test
+  void coldBlowdownCalculatesFilmCoefficientAndColdestMetal() {
+    NonEquilibriumBlowdownModel.NemResult result = fullColdBlowdown().run();
+    int last = result.timeS.size() - 1;
+
+    assertEquals(5.0, result.pressureBara.get(last), 0.2);
+    assertTrue(result.insideGasCoefficientCalculated);
+    assertEquals(0, result.filmCoefficientFallbackCount);
+    assertEquals(0, result.flashFallbackCount);
+    assertEquals(last, result.insideGasCoefficient.size());
+    double highest = Collections.max(result.insideGasCoefficient);
+    double lastValue = result.insideGasCoefficient.get(last - 1);
+    assertTrue(highest > 100.0 && highest < 300.0, "dense vapour: " + highest);
+    assertTrue(lastValue > 5.0 && lastValue < 40.0, "vapour at 5 bara: " + lastValue);
+
+    // 12000 kg / (7850 kg/m3 * 4 V^(2/3)) = 28.2 mm
+    assertEquals(0.0282, result.wallThicknessM, 1.0e-4);
+    double coldestDry = Collections.min(result.dryWallInnerTemperatureK);
+    double coldestWetted = Collections.min(result.wettedWallInnerTemperatureK);
+    assertEquals(Math.min(coldestDry, coldestWetted), result.minimumMetalTemperatureK, 1.0e-9);
+    assertTrue(result.minimumMetalTemperatureK < Collections.min(result.wallTemperatureK));
+    // The metal can not be colder than both fluids, and the constant 30 W/(m2 K) gives a warmer dry wall.
+    assertTrue(result.minimumMetalTemperatureK > Collections.min(result.gasTemperatureK));
+    NonEquilibriumBlowdownModel.NemResult constant = fullColdBlowdown().setInsideGasCoefficient(30.0).run();
+    assertFalse(constant.insideGasCoefficientCalculated);
+    assertTrue(constant.insideGasCoefficient.stream().allMatch(value -> value == 30.0));
+    assertTrue(coldestDry < Collections.min(constant.dryWallInnerTemperatureK) - 3.0);
+  }
+
+  /** Evaporation takes its latent heat from the liquid. The liquid stayed almost warm when the flash was isothermal. */
+  @Test
+  void flashingLiquidCoolsItself() {
+    NonEquilibriumBlowdownModel.NemResult result = fullColdBlowdown().run();
+    int last = result.timeS.size() - 1;
+    double cooling = result.liquidTemperatureK.get(0) - result.liquidTemperatureK.get(last);
+    assertTrue(cooling > 20.0 && cooling < 40.0, "liquid cooling in K: " + cooling);
+    assertTrue(result.wettedWallInnerTemperatureK.get(last) > result.liquidTemperatureK.get(last));
+  }
+
+  /** A thick steel wall with low conductivity has a colder inner surface than its mean. */
+  @Test
+  void lowConductivityMakesInnerSurfaceColder() {
+    double carbonSteel = fullColdBlowdown().setWall(40000.0, 480.0).run().minimumMetalTemperatureK;
+    double stainlessSteel = fullColdBlowdown().setWall(40000.0, 480.0).setWallMaterial(15.0, 7850.0)
+        .run().minimumMetalTemperatureK;
+    assertTrue(stainlessSteel < carbonSteel - 0.5, stainlessSteel + " against " + carbonSteel);
+  }
+
+  /** In a fire the metal behind the vapour gets much hotter than the metal that the liquid cools. */
+  @Test
+  void fireHeatsDryWallMoreThanWettedWall() {
+    NonEquilibriumBlowdownModel.NemResult result = condensateVessel(true).setWall(12000.0, 480.0).setTimeStep(2.0)
+        .setMaxTime(300.0).run();
+    int last = result.timeS.size() - 1;
+    assertTrue(result.dryWallInnerTemperatureK.get(last) > result.wettedWallInnerTemperatureK.get(last) + 100.0);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"0.0, 7850.0", "NaN, 7850.0", "45.0, -1.0", "45.0, Infinity"})
+  void rejectsInvalidWallMaterial(double conductivity, double density) {
+    NonEquilibriumBlowdownModel model = condensateVessel(false);
+    assertThrows(IllegalArgumentException.class, () -> model.setWallMaterial(conductivity, density));
+  }
+
+  @ParameterizedTest
+  @ValueSource(doubles = {0.0, -5.0, Double.NaN, Double.POSITIVE_INFINITY})
+  void rejectsInvalidInsideGasCoefficient(double coefficient) {
+    NonEquilibriumBlowdownModel model = condensateVessel(false);
+    assertThrows(IllegalArgumentException.class, () -> model.setInsideGasCoefficient(coefficient));
+  }
+
+  private static NonEquilibriumBlowdownModel fullColdBlowdown() {
+    return condensateVessel(false).setWall(12000.0, 480.0).setTimeStep(2.0).setMaxTime(900.0);
   }
 
   private static NonEquilibriumBlowdownModel condensateVessel(boolean fireEnabled) {
