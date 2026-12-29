@@ -229,6 +229,11 @@ The message has both densities, for the stream with the largest difference. `run
 injection well. The check needs at least 50 mol% CO2 in the phase, and at most 1 mol% of components that GERG-2008 does
 not have. The default model is still SRK.
 
+`SOLID_EXPECTED` gives `warning` when ice or dry ice would form in a stream, but the calculation has no solid. The
+temperature after a valve is then too low, and the liquid in the result does not exist. `runFlash` gives the same
+warning. Set `solidPhaseCheck` to `"CO2"` or `"water"` in the fluid, for one component only. The isentropic step of
+compressors and expanders is still without solid, a separator cannot separate it, and hydrate is not checked.
+
 `EMPTY_FEED` names a feed stream without flow while other units carry flow. It is given only when a unit did not
 converge or a mass balance is open, and it does not change the gate. Check the `flowRate` of that stream first,
 because an empty feed is a more likely cause than the recycles. A negative `flowRate` is refused with `status` `error`.

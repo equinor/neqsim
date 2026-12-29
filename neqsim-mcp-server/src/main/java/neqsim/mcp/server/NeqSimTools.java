@@ -117,6 +117,7 @@ public class NeqSimTools {
    * @param enthalpy PH target as a number in J/mol or a value and unit object
    * @param entropy PS target as a number in J/molK or a value and unit object
    * @param volume TV target as a number in m3/mol or a value and unit object
+   * @param solidPhaseCheck optional name of one component that may freeze as a pure solid
    * @param viscosityModel optional phase viscosity model
    * @param conductivityModel optional phase thermal conductivity model
    * @return JSON string with phase equilibrium results
@@ -148,6 +149,7 @@ public class NeqSimTools {
       @ToolArg(required = false, description = "PH: number in J/mol or {value, unit} (J/mol, J/kg, kJ/kg, J)") String enthalpy,
       @ToolArg(required = false, description = "PS: number in J/molK or {value, unit} (J/molK, J/kgK, kJ/kgK, J/K)") String entropy,
       @ToolArg(required = false, description = "TV: real volume (mass / density) as number in m3/mol or {value, unit} (m3/mol, m3, L, cm3)") String volume,
+      @ToolArg(required = false, description = "TP and PH: one component that may freeze as a pure solid, CO2 for dry ice or water for ice. Omit for fluid phases only.") String solidPhaseCheck,
       @ToolArg(required = false, description = "Case-sensitive viscosity model: PFCT, PFCT-Heavy-Oil, LBC, friction theory, Muzny, Muzny_mod or CO2Model. Omit to retain the phase default.") String viscosityModel,
       @ToolArg(required = false, description = "Case-sensitive conductivity model: PFCT, Chung, Chung-dense, friction theory, CO2Model, WaterModel or H2Model. Omit to retain the phase default.") String conductivityModel) {
     String policyBlocked = enforceToolAccess("runFlash");
@@ -186,6 +188,9 @@ public class NeqSimTools {
       if (conductivityModel != null) {
         json.addProperty("conductivityModel", conductivityModel);
       }
+      if (solidPhaseCheck != null) {
+        json.addProperty("solidPhaseCheck", solidPhaseCheck);
+      }
 
       return standardizeResponse("runFlash", withAutoValidation(FlashRunner.run(json.toString()), "flash"), "general");
     } catch (Exception e) {
@@ -213,7 +218,7 @@ public class NeqSimTools {
   public String runFlash(String components, double temperature, String temperatureUnit, double pressure,
       String pressureUnit, String eos, String flashType, String enthalpy, String entropy, String volume) {
     return runFlash(components, temperature, temperatureUnit, pressure, pressureUnit, eos, flashType, enthalpy, entropy,
-        volume, null, null);
+        volume, null, null, null);
   }
 
   /**

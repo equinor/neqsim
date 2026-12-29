@@ -277,7 +277,8 @@ public class CapabilitiesRunner {
     JsonObject tools = new JsonObject();
     addToolCapability(tools, "runFlash", "run_flash", "FlashRunner", "thermodynamics",
         "Thermodynamic flash calculation", Arrays.asList("components"),
-        Arrays.asList("model", "temperature", "pressure", "flashType", "mixingRule", "enthalpy", "entropy", "volume"),
+        Arrays.asList("model", "temperature", "pressure", "flashType", "mixingRule", "enthalpy", "entropy", "volume",
+            "solidPhaseCheck"),
         eosModels(), thermoUnits(), "thermodynamic-flash",
         Arrays.asList("SRK/PR are weaker for polar and associating fluids",
             "Cubic EOS accuracy drops in near-critical and very high-pressure regions"));
@@ -910,9 +911,9 @@ public class CapabilitiesRunner {
     contract.add("rootFields", toJsonArray(Arrays.asList("name", "fluid", "fluids", "process", "connections", "areas",
         "interAreaLinks", "autoRun", "maxIterations", "flowTolerance", "temperatureTolerance", "pressureTolerance")));
     contract.add("fluidFields",
-        toJsonArray(
-            Arrays.asList("model", "temperature", "pressure", "mixingRule", "components", "characterizedComponents",
-                "e300FilePath", "mercuryContent", "binaryInteractionParameters", "multiPhaseCheck")));
+        toJsonArray(Arrays.asList("model", "temperature", "pressure", "mixingRule", "components",
+            "characterizedComponents", "e300FilePath", "mercuryContent", "binaryInteractionParameters",
+            "multiPhaseCheck", "solidPhaseCheck")));
     contract.add("unitFields", toJsonArray(Arrays.asList("type", "name", "inlet", "inlets", "fluidRef", "properties")));
     contract.add("connectionFields", toJsonArray(Arrays.asList("from", "sourcePort", "to", "targetPort", "type")));
     contract.add("supportedEquipmentTypes", toJsonArray(EquipmentFactory.getSupportedEquipmentTypes()));

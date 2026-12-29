@@ -1241,6 +1241,7 @@ public class Validator {
     issues.addAll(equipmentDutyIssues(process));
     issues.addAll(heatCapacityIssues(process));
     issues.addAll(denseCo2DensityIssues(process));
+    issues.addAll(solidFormationIssues(process));
     for (ProcessValidator.ValidationIssue issue : ProcessValidator.pumpSuctionIssues(process)) {
       issues.add(Issue.warning(issue.code, issue.message,
           "Give suctionLiquidHeight and suctionLinePressureDrop when they are known"));
@@ -1293,6 +1294,20 @@ public class Validator {
     List<Issue> issues = new ArrayList<>();
     for (ProcessValidator.ValidationIssue issue : ProcessValidator.denseCo2DensityIssues(process)) {
       issues.add(Issue.warning(issue.code, issue.message, FlashRunner.DENSE_CO2_ADVICE));
+    }
+    return issues;
+  }
+
+  /**
+   * Checks the solved process for streams where ice or dry ice would form although the calculation has no solid.
+   *
+   * @param process solved process
+   * @return at most one warning for each of water and CO2, or an empty list
+   */
+  static List<Issue> solidFormationIssues(ProcessSystem process) {
+    List<Issue> issues = new ArrayList<>();
+    for (ProcessValidator.ValidationIssue issue : ProcessValidator.solidFormationIssues(process)) {
+      issues.add(Issue.warning(issue.code, issue.message, FlashRunner.SOLID_ADVICE));
     }
     return issues;
   }

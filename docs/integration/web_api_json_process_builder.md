@@ -88,6 +88,7 @@ A JSON process definition has three top-level sections:
 | `pressure` | number | `1.01325` | Pressure in bara |
 | `mixingRule` | string | `"classic"` | Mixing rule name |
 | `multiPhaseCheck` | boolean | `true` for a fluid with water and ethane, a heavier hydrocarbon, CO2 or H2S, and for any fluid with water when the flowsheet has a three-phase separator; else `false` | Look for a third phase, such as water next to gas and oil |
+| `solidPhaseCheck` | string | — | Name of one component that may freeze as a pure solid: `"CO2"` for dry ice, `"water"` for ice |
 | `components` | object | — | Map of component name to mole fraction |
 
 Without the check a flash stops at two phases. A fluid with gas, oil and water then gets one liquid with the water dissolved in the oil, and the gas from a separator holds several times too much water. The builder therefore switches the check on for such fluids.

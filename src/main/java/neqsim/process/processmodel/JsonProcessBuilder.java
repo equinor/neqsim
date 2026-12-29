@@ -1369,6 +1369,10 @@ public class JsonProcessBuilder {
         fluid.setMultiPhaseCheck(true);
       }
 
+      if (fluidDef.has("solidPhaseCheck")) {
+        selectSolid(fluid, fluidDef.get("solidPhaseCheck"));
+      }
+
       fluid.init(0);
       return fluid;
     } catch (Exception e) {
@@ -1376,6 +1380,29 @@ public class JsonProcessBuilder {
           "Check component names and fluid parameters"));
       return null;
     }
+  }
+
+  /**
+   * Lets the flashes of a fluid look for one component as a pure solid, for example ice or dry ice.
+   *
+   * @param fluid fluid with all components
+   * @param value component name, or false or null for no solid
+   * @throws IllegalArgumentException if the value is not the name of one component of the fluid, or for PC-SAFT
+   */
+  private static void selectSolid(SystemInterface fluid, JsonElement value) {
+    boolean primitive = value.isJsonPrimitive();
+    if (value.isJsonNull() || primitive && "false".equals(value.getAsString())) {
+      return;
+    }
+    String component = primitive ? ComponentInterface.getComponentNameFromAlias(value.getAsString()) : "";
+    if (!fluid.hasComponent(component)) {
+      throw new IllegalArgumentException("solidPhaseCheck must be the name of one component of the fluid, for example "
+          + "\"CO2\" for dry ice or \"water\" for ice, but is " + value);
+    }
+    if (fluid instanceof SystemPCSAFT) {
+      throw new IllegalArgumentException("solidPhaseCheck can not be used with PC-SAFT, which gives no solid here");
+    }
+    fluid.setSolidPhaseCheck(component);
   }
 
   /**

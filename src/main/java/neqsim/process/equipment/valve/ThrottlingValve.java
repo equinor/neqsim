@@ -501,7 +501,7 @@ public class ThrottlingValve extends TwoPortEquipment
   }
 
   /**
-   * Run the isenthalpic flash with solid equilibrium for a pure component when requested.
+   * Run the isenthalpic flash. It looks for ice or dry ice when the solid check of the fluid is on.
    *
    * <p>
    * For a fluid-only flash, a NaN in the first-order solver triggers a retry with the second-order solver. The last
@@ -511,10 +511,6 @@ public class ThrottlingValve extends TwoPortEquipment
    * @param enthalpy target total enthalpy in J
    */
   private void runPHflashWithNaNRetry(ThermodynamicOperations thermoOps, double enthalpy) {
-    if (thermoSystem.getNumberOfComponents() == 1 && thermoSystem.doSolidPhaseCheck()) {
-      thermoOps.PHsolidFlash(enthalpy);
-      return;
-    }
     double preFlashTemperature = thermoSystem.getTemperature();
     try {
       thermoOps.PHflash(enthalpy, 0);
