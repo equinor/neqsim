@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Set;
 import neqsim.process.safety.scenario.DynamicScenarioCriterion;
 import neqsim.process.util.scenario.CompressorAutomationStudy.CaseDefinition;
+import neqsim.process.util.scenario.CompressorAutomationStudy.Design;
 import neqsim.process.util.scenario.CompressorAutomationStudy.Profile;
 
 /**
@@ -346,10 +347,32 @@ public final class CompressorAutomationAcceptancePolicy implements Serializable 
    * @return complete default policy
    */
   public static CompressorAutomationAcceptancePolicy defaultPolicy() {
+    return defaultPolicy(new Design());
+  }
+
+  /**
+   * Returns the default policy for a declared synthetic train design. The standard design retains its original limits.
+   *
+   * @param design declared train design
+   * @return complete default policy for this design
+   */
+  public static CompressorAutomationAcceptancePolicy defaultPolicy(Design design) {
+    if (design == null) {
+      throw new IllegalArgumentException("A compressor design is required");
+    }
+    // Preserve the standard synthetic study's 3 bar post-trip allowance.
+    double pressureUpperBara = design.getPressureTripBara() + 3.0;
+    double shaftStopSeconds = Math.max(4.0,
+        CompressorAutomationStudy.MAXIMUM_SPEED_RPM / design.getDriverRampRpmPerSecond()
+            + CompressorAutomationStudy.TRIP_SIGNAL_DELAY_SECONDS);
+    double isolationSeconds = Math.max(2.0,
+        design.getIsolationStrokeSeconds() + CompressorAutomationStudy.TRIP_SIGNAL_DELAY_SECONDS);
+    double recycleOpeningSeconds = Math.max(2.0,
+        design.getAntiSurgeOpeningSeconds() + CompressorAutomationStudy.TRIP_SIGNAL_DELAY_SECONDS);
     List<ProfilePolicy> result = new ArrayList<ProfilePolicy>();
     for (Profile profile : Profile.values()) {
       List<CriterionPolicy> criteria = new ArrayList<CriterionPolicy>();
-      criteria.add(horizon("DISCHARGE_ENVELOPE", "bara", 1.0, 68.0, true));
+      criteria.add(horizon("DISCHARGE_ENVELOPE", "bara", 1.0, pressureUpperBara, true));
       if (isControlCase(profile)) {
         criteria.add(horizon("SURGE_MARGIN", "fraction", 0.0, null, true));
         criteria.add(horizon("NO_UNWANTED_TRIP", "boolean", 1.0, 1.0, true));
@@ -357,10 +380,10 @@ public final class CompressorAutomationAcceptancePolicy implements Serializable 
           criteria.add(elapsed("RECYCLE_FLOW", "kg/sec", 0.01, null, 5.0, true));
         }
       } else {
-        criteria.add(elapsed("SHAFT_STOP", "rpm", 0.0, 1.0, 4.0, true));
-        criteria.add(elapsed("INLET_ISOLATED", "percent", 0.0, 0.1, 2.0, true));
-        criteria.add(elapsed("EXPORT_ISOLATED", "percent", 0.0, 0.1, 2.0, true));
-        criteria.add(elapsed("RECYCLE_FAIL_OPEN", "percent", 99.9, 100.0, 2.0, true));
+        criteria.add(elapsed("SHAFT_STOP", "rpm", 0.0, 1.0, shaftStopSeconds, true));
+        criteria.add(elapsed("INLET_ISOLATED", "percent", 0.0, 0.1, isolationSeconds, true));
+        criteria.add(elapsed("EXPORT_ISOLATED", "percent", 0.0, 0.1, isolationSeconds, true));
+        criteria.add(elapsed("RECYCLE_FAIL_OPEN", "percent", 99.9, 100.0, recycleOpeningSeconds, true));
         criteria.add(horizon("HOLD_FINAL_ELEMENTS", "boolean", 1.0, 1.0, true));
       }
       criteria.add(horizon("GAS_CV_APPLICABILITY", "boolean", 1.0, 1.0, true));

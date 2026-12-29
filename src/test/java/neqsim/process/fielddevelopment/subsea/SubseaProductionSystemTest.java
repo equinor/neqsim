@@ -429,4 +429,85 @@ public class SubseaProductionSystemTest {
 
     assertThrows(IllegalStateException.class, () -> subsea.build());
   }
+
+  /**
+   * Creates a manifold system with four wells for the velocity tests.
+   *
+   * @param depthM water depth in m
+   * @param diameterInches line diameter in inches
+   * @return system that is not run yet
+   */
+  private SubseaProductionSystem velocityCase(double depthM, double diameterInches) {
+    return new SubseaProductionSystem("Velocity").setWaterDepthM(depthM).setTiebackDistanceKm(25.0).setWellCount(4)
+        .setRatePerWell(1.5e6).setWellheadConditions(140.0, 60.0).setFlowlineDiameterInches(diameterInches)
+        .setFlowlineHeatTransferCoefficient(5.0).setReservoirFluid(gasFluid);
+  }
+
+  /** A sign error in the depth or the diameter is refused where it is given. */
+  @Test
+  public void testDepthAndDiameterOutsideTheRangeAreRefused() {
+    SubseaProductionSystem subsea = new SubseaProductionSystem("Limits");
+    for (double depth : new double[] {-350.0, Double.NaN, Double.POSITIVE_INFINITY}) {
+      IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> subsea.setWaterDepthM(depth));
+      assertTrue(error.getMessage().contains("nonnegative water depth in m"), error.getMessage());
+    }
+    for (double diameter : new double[] {-14.0, 0.0, Double.NaN, Double.POSITIVE_INFINITY}) {
+      IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+          () -> subsea.setFlowlineDiameterInches(diameter));
+      assertTrue(error.getMessage().contains("positive flowline diameter in inches"), error.getMessage());
+    }
+    assertEquals(350.0, subsea.getWaterDepthM(), 0.0);
+  }
+
+  /** At zero depth there is nothing to rise through. The flexible riser gave a pressure drop of NaN. */
+  @Test
+  public void testZeroWaterDepthGivesNoRiser() {
+    SubseaProductionSystem shore = velocityCase(0.0, 14.0);
+    shore.run();
+    assertTrue(shore.getRisers().isEmpty());
+    assertEquals(1, shore.getLineVelocities().size());
+    SubseaProductionSystem deep = velocityCase(350.0, 14.0);
+    deep.run();
+    assertEquals(1, deep.getRisers().size());
+    assertEquals(deep.getArrivalPressureBara(), shore.getArrivalPressureBara(), 1.0e-9);
+    assertTrue(shore.getResult().getTotalSubseaCapexMusd() < deep.getResult().getTotalSubseaCapexMusd());
+  }
+
+  /** The velocity is mass flow over density and area, for flowlines and for both kinds of risers. */
+  @Test
+  public void testLineVelocityFollowsMassFlowAndArea() {
+    for (boolean flexible : new boolean[] {true, false}) {
+      SubseaProductionSystem subsea = velocityCase(350.0, 14.0).setFlexibleRiser(flexible);
+      java.util.List<SubseaLineVelocity> velocities = subsea.getLineVelocities();
+      assertEquals(2, velocities.size());
+      SubseaLineVelocity trunk = velocities.get(0);
+      assertEquals(subsea.getFlowlines().get(0).getName(), trunk.getLineName());
+      SystemInterface arrival = subsea.getFlowlines().get(0).getOutletStream().getFluid().clone();
+      arrival.initProperties();
+      double area = Math.PI * Math.pow(14.0 * 0.0254, 2) / 4.0;
+      double expected = arrival.getFlowRate("kg/sec") / arrival.getDensity("kg/m3") / area;
+      assertEquals(expected, trunk.getOutletVelocity(), 1.0e-6 * expected);
+      // The riser starts 0.3 bar below the end of the trunk, and the gas expands on the way up.
+      assertEquals(trunk.getOutletVelocity(), velocities.get(1).getInletVelocity(), 0.005 * expected);
+      assertTrue(velocities.get(1).getOutletVelocity() > velocities.get(1).getInletVelocity());
+      for (SubseaLineVelocity velocity : velocities) {
+        assertEquals("", velocity.getWarning());
+      }
+    }
+  }
+
+  /** The velocity shows a line that is far too large, and one that is too small, for the flow. */
+  @Test
+  public void testVelocityOutsideTheRangeGivesAWarning() {
+    SubseaLineVelocity huge = velocityCase(350.0, 11811.0).getLineVelocities().get(0);
+    assertTrue(huge.isAlmostStagnant());
+    assertFalse(huge.isAboveErosionalVelocity());
+    assertTrue(huge.getWarning().contains("days to pass"), huge.getWarning());
+
+    SubseaLineVelocity narrow = velocityCase(100.0, 11.0).getLineVelocities().get(0);
+    assertFalse(narrow.isAlmostStagnant());
+    assertTrue(narrow.isAboveErosionalVelocity());
+    assertTrue(narrow.getOutletVelocity() > narrow.getErosionalVelocity());
+    assertTrue(narrow.getWarning().contains("API RP 14E"), narrow.getWarning());
+  }
 }

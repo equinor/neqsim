@@ -108,8 +108,18 @@ Programmatic callers use `runWithAcceptancePolicy` to execute a complete policy.
 existing criterion settings with `withOverrides`, but cannot change the native observation
 extractor, identity or unit. Unknown identities, unit mismatches, duplicate overrides, missing
 profiles/criteria, non-finite or inverted bounds and deadlines beyond a selected case horizon are
-rejected before the output directory or any physical step is created. The legacy `run` overloads
-delegate to the explicit default policy and retain their behavior.
+rejected before the output directory or any physical step is created. The `run` overloads and CLI
+resolve the default policy from the accepted design. `defaultPolicy()` keeps the standard synthetic
+case, and `defaultPolicy(design)` provides the starting point for overrides on another design.
+
+The synthetic default adds the standard study's 3 bar allowance to the declared pressure trip to
+obtain the upper acceptance limit. The sampled pressure-violation count uses the same limits as
+the effective policy. A load-rejection event raises export backpressure by twice the normal
+discharge-to-export pressure difference. The shutdown deadlines allow the declared travel times and
+the maximum synthetic map speed divided by the driver ramp rate, with the modeled trip-signal delay.
+The original two- and four-second deadlines remain minimums. The hold criterion starts after the
+latest active final-element deadline. These defaults are assumptions for the synthetic study.
+Installed-equipment ratings, operating limits and required response times need a separate approved basis.
 
 The canonical policy fingerprint is present in `acceptance-policy.json`, each native scenario,
 case result, crosswalk row and aggregate acceptance study. Policy-only changes are therefore

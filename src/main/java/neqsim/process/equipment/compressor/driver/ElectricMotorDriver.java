@@ -249,14 +249,8 @@ public class ElectricMotorDriver extends DriverCurveBase {
   /** {@inheritDoc} */
   @Override
   public double getAmbientDeratingFactor() {
-    // Electric motors derate based on ambient temperature above 40°C
-    double baseAmbient = 40.0;
-    if (ambientTemperature <= baseAmbient) {
-      return 1.0;
-    }
-
-    // Typical derating: reduce to ~90% at 50°C, ~80% at 55°C
-    double tempRise = ambientTemperature - baseAmbient;
+    // Temperature contributes only above 40°C. Altitude applies independently.
+    double tempRise = Math.max(0.0, ambientTemperature - 40.0);
     double deratingFactor = 1.0 - 0.02 * tempRise;
 
     // Altitude derating (above 1000m)

@@ -46,10 +46,11 @@ WellFlow well = new WellFlow("INJ-1");
 well.setInletStream(injStream);
 well.setFlowMode(WellFlow.FlowMode.INJECTION);
 
-// Add injection zones with injectivity and fracture data
+// Add injection zones: pressure (bara), injectivity (MSm3/day/bar²) and fracture pressure (bara)
 well.addInjectionZone("Target Sand", injStream, 250.0, 1e-3, 350.0);
 well.addInjectionZone("Thief Zone", injStream, 230.0, 2e-3, 300.0);
 well.setTargetZone("Target Sand");
+well.setOutletPressure(280.0, "bara"); // Common bottom-hole pressure
 well.run();
 
 // Assess results

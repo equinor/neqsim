@@ -70,9 +70,12 @@ Choose CPA-MM options by property before the flash. The 26 Dec 2026 comparison i
   this result to cold brines or using it to qualify dissolved CO2.
 - **Salt together with MEG or methanol:** the default form gives hydrate temperatures that are too low (mean -5.0 K,
   worst -13.4 K on 108 measured points, 28 Dec 2026), so it overstates the protection. Do not use it for inhibitor
-  dosing in brine. Add the separate depressions of salt and inhibitor, both relative to the water alone (mean -0.1 K,
+  dosing in brine. Call `useFittedIonCosolventEnergies()` after all components are added: mean -0.15 K, mean absolute
+  0.47 K, worst 1.8 K up to 15 wt% salt and 40 wt% inhibitor. It is off by default. Check that the returned list of
+  pairs without a value is empty (Mg2+ with MEG has none). Above 15 wt% MgCl2 it is 2.3 K too warm on average. Do not use
+  it for methanol lost to the vapour. Otherwise add the separate depressions of salt and inhibitor, both relative to the water alone (mean -0.1 K,
   worst 1.7 K), or select `SHORT_RANGE` explicitly (mean +0.6 K, worst 3.7 K). `setIonCosolventEnergy(ion, solvent,
-  uRef, tAlpha, alpha)` sets an ion-MEG or ion-methanol energy for one fluid; NeqSim has no fitted values.
+  uRef, tAlpha, alpha)` sets your own ion-MEG or ion-methanol energy for one fluid.
 - For aqueous NaCl + MgCl2 density, `setIonSolventModel(PhaseElectrolyteCPAMM.IonSolventModel.HURON_VIDAL_DENSITY)`
   reduced mean absolute relative error from 2.11% to 0.32% on 250 measurements. Keep the original parameters for
   dilute divalent chloride activities. The explicit Huron-Vidal modes reject unsupported ions.
