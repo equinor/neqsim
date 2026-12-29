@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.Collections;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -18,7 +20,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * Checks the Huron-Vidal interaction energy between an ion and a neutral component other than water.
  *
  * <p>
- * The energies used here come from a trial fit to a few hydrate points. They show that the term works and are not
+ * The trial energies used here come from a trial fit to a few hydrate points. They show that the term works and are not
  * parameters recommended for use.
  * </p>
  *
@@ -202,5 +204,51 @@ class SystemElectrolyteCPAMMCosolventTest extends neqsim.NeqSimTest {
         () -> fluid.setIonCosolventEnergy("Na+", "MEG", Double.NaN, T_ALPHA, 0.0));
     fluid.setIonSolventModel(IonSolventModel.SHORT_RANGE);
     assertThrows(IllegalStateException.class, () -> fluid.setIonCosolventEnergy("Na+", "MEG", 0.0, T_ALPHA, 0.0));
+  }
+
+  /**
+   * The fitted energies, which were not fitted to hydrate data, bring the hydrate temperature near the measurement.
+   *
+   * @param solvent MEG or methanol
+   * @param solventMass solvent mass fraction
+   * @param cation cation of the chloride
+   * @param saltMass chloride mass fraction
+   * @param pressure pressure in bara
+   * @param measured measured hydrate temperature in kelvin
+   * @throws Exception if the hydrate calculation fails
+   */
+  @ParameterizedTest
+  @CsvSource({"MEG,0.3001,Na+,0.0302,152.37,277.1", "methanol,0.092,Na+,0.0831,135.55,278.7",
+      "methanol,0.2,Mg++,0.0962,74.3,264.52", "methanol,0.4,Mg++,0.048,73.1,253.61"})
+  void fittedEnergiesPredictMeasuredHydrateTemperature(String solvent, double solventMass, String cation,
+      double saltMass, double pressure, double measured) throws Exception {
+    SystemElectrolyteCPAMM fluid = solution(measured, pressure, solvent, solventMass, cation, saltMass, 5.0);
+    assertTrue(fluid.useFittedIonCosolventEnergies().isEmpty());
+    fluid.setMultiPhaseCheck(true);
+    fluid.setHydrateCheck(true);
+    new ThermodynamicOperations(fluid).hydrateFormationTemperature();
+    assertEquals(measured, fluid.getTemperature(), 1.2);
+  }
+
+  /** The fitted set covers the documented pairs, reports the missing one and leaves its setting alone. */
+  @Test
+  void fittedEnergiesReportMissingPairs() {
+    SystemElectrolyteCPAMM fluid = solution(278.15, 50.0, "MEG", 0.3, "Mg++", 0.05, 0.0);
+    fluid.setIonCosolventEnergy("Mg++", "MEG", -100.0, T_ALPHA, 0.0);
+    List<String> missing = fluid.useFittedIonCosolventEnergies();
+    assertEquals(Collections.singletonList("Mg++|MEG"), missing);
+    assertEquals(-100.0, fluid.getIonCosolventEnergy("Mg++", "MEG").uRef, 0.0);
+    assertEquals(-1092.6, fluid.getIonCosolventEnergy("Cl-", "MEG").uRef, 0.0);
+    assertEquals(11523.2, fluid.getIonCosolventEnergy("Cl-", "MEG").alpha, 0.0);
+  }
+
+  /** The fitted set belongs to the default Huron-Vidal form only. */
+  @Test
+  void fittedEnergiesNeedDefaultHuronVidalForm() {
+    SystemElectrolyteCPAMM fluid = solution(278.15, 50.0, "MEG", 0.3, "Na+", 0.05, 0.0);
+    fluid.setIonSolventModel(IonSolventModel.HURON_VIDAL_DENSITY);
+    assertThrows(IllegalStateException.class, fluid::useFittedIonCosolventEnergies);
+    fluid.setIonSolventModel(IonSolventModel.SHORT_RANGE);
+    assertThrows(IllegalStateException.class, fluid::useFittedIonCosolventEnergies);
   }
 }

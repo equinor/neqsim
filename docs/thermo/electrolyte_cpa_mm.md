@@ -110,7 +110,7 @@ across versions that also changed the underlying equations.
 In the Huron-Vidal form the mixing rule adds
 $\sum_s \sum_{ion} n_s n_{ion}\,[(a_s/b_s)\,b_{ion} - (b_{ion}+b_s)\,\Delta U_{s,ion}/\ln 2]$
 to the SRK energy parameter. By default $\Delta U$ is non-zero for water only: MEG, methanol, CO2 and
-hydrocarbons have no fitted interaction with the ions.
+hydrocarbons have no interaction energy with the ions unless one is set as described next.
 
 ### Ion energies with MEG and methanol
 
@@ -136,12 +136,63 @@ new ThermodynamicOperations(fluid).hydrateFormationTemperature();
 double hydrateTemperature = fluid.getTemperature();   // 254.4 K; measured 255.49 K, 244.4 K without the energies
 ```
 
-**NeqSim has no fitted values.** The numbers in the example come from a trial fit to a few hydrate
-points and only show that the term works. Without a setting the energy is zero and results are
-unchanged. The setting follows clones, and applies to the Huron-Vidal forms only: it is rejected
-while the short-range form is in use, and ignored if an added ion switches the fluid to that form.
-Fitting parameters for MEG and methanol is tracked in
-[NeqSim-Colab #987](https://github.com/EvenSol/NeqSim-Colab/issues/987).
+The numbers in the example come from a trial fit to a few hydrate points and only show that the term works.
+Without a setting the energy is zero and results are unchanged. The setting follows clones, and applies to the
+Huron-Vidal forms only: it is rejected while the short-range form is in use, and ignored if an added ion switches
+the fluid to that form.
+
+### Fitted energies for MEG and methanol
+
+`useFittedIonCosolventEnergies()` sets the fitted values for every ion in the fluid. Call it after all components
+are added. It returns the pairs without a fitted value, which keep their setting.
+
+```java
+List<String> missing = fluid.useFittedIonCosolventEnergies();   // empty if all pairs are covered
+```
+
+The values are **not** used by default. $U_{ref}$ in K, fitted on 28 December 2026
+([NeqSim-Colab #987](https://github.com/EvenSol/NeqSim-Colab/issues/987)):
+
+| Ion | MEG | Methanol | $\alpha$ [K], as for water | Data for MEG | Data for methanol |
+|---|---|---|---|---|---|
+| Na+ and Cl- (one shared value) | -1092.6 | -863.6 | 11523.2 | NaCl solubility (6), freezing (1) | NaCl solubility in pure methanol (3), freezing (2) |
+| K+ | 277.0 | 987.0 | 7492.1 | KCl activity (24), solubility (6) | KCl solubility in pure methanol (3), freezing (1) |
+| Ca2+ | -4648.4 | -3095.5 | -8675.1 | water activity (2), freezing (1) | vapour pressure of pure methanol (9), freezing (1) |
+| Mg2+ | none | -3760.8 | -14650.4 | no data found | freezing (12) |
+
+Only $U_{ref}$ is fitted. $T_\alpha$ is 2668.7 K. The amplitude is taken from the ion-water pair, because the data
+do not determine it. Single-salt data give only the sum of the cation and anion terms, so the split between Na+ and
+Cl- is a convention. The freezing and water activity data were corrected for the error of the model without salt and
+without inhibitor.
+
+**No hydrate data were used in the fit.** They are not fully blind either: the hydrate deviations of earlier trial
+fits were known when the amplitude was tied to water and the melting-point equation below was left out. Most methanol
+points and the freezing data for MgCl2 come from the same laboratory. Hydrate temperature on the same 108 measured points with salt and
+inhibitor, calculated minus measured, in K:
+
+| Points | | Default | Fitted energies | `SHORT_RANGE` | Separate depressions added |
+|---|---|---|---|---|---|
+| Salt up to 15 wt%, inhibitor up to 40 wt% (78) | mean | -4.38 | -0.15 | 0.75 | -0.27 |
+| | mean absolute | 4.38 | 0.47 | 1.12 | 0.41 |
+| | largest | 11.85 | 1.83 | 3.66 | 1.23 |
+| Salt above 15 wt% (30, all MgCl2) | mean | -6.47 | 2.34 | 0.11 | 0.39 |
+| | mean absolute | 6.47 | 2.34 | 0.81 | 0.88 |
+| | largest | 13.42 | 4.41 | 2.24 | 1.73 |
+
+A negative value overstates the protection.
+
+- **Above 15 wt% MgCl2 the result is too warm**, 4.4 K on average with 21.6 wt% MgCl2 and 10 wt% methanol. The model
+  is about 2 K too warm for that brine without inhibitor too.
+- Only 10 of the points have MEG. Mg2+ with MEG has no value, so a fluid with both keeps the error for that pair.
+- K+ and Ca2+ rest on few compositions. The KCl and CaCl2 values for methanol come mostly from pure methanol.
+- **Do not use the values for methanol in the vapour.** For NaCl in water and methanol at 313–316 K the calculated total
+  pressure goes from 2.5 % to 15.9 % below 15 measured points; without salt it is 10.4 % below.
+- A melting-point equation for NaCl, MEG and water disagrees with the fitted value by about 1 K and was left out of the
+  fit. Its stated accuracy is similar.
+
+Freezing data are from [Semenov et al. (2024)](https://doi.org/10.1016/j.dib.2024.110138) and the Heriot-Watt thesis of
+Haghighi (2009); solubility, activity and vapour pressure from the ThermoML archive (10.1021/acs.jced.6b00842,
+je900630n, je900690d, je049922y, je0502086).
 
 ### Differences from the published e-CPA
 
@@ -556,6 +607,36 @@ Median time of repeated calculations after warm-up on one machine, for the feeds
 Salt-free `SystemSrkCPAstatoil` takes 2.8 ms for the gas, oil and water flash and 7.4 ms for the hydrate
 temperature.
 
+#### Brine with MEG or methanol, 29 December 2026
+
+The hydrate search and the phase split of fluids with salt were changed. Mean time per calculation on one machine,
+before and after, with the fluid creation left out:
+
+| Set | Calculation | Before | After |
+|---|---|---|---|
+| 1600 random feeds | flash (1200) | 33 ms | 11 ms |
+| | hydrate temperature (400) | 202 ms | 74 ms |
+| Grid of 2856 feeds | flash (2268) | 19.9 ms | 8.7 ms |
+| | hydrate temperature (588) | 316 ms | 111 ms |
+
+The feeds are three gases or gas-oil mixtures with 0 to 18 wt% chlorides and up to 90 wt% MEG or methanol, 3 to 500
+bara and 245 to 400 K. Difficult feeds dominate the mean; for an ordinary feed the flash is up to 1.3 times and the
+hydrate temperature 1.2 to 2.6 times faster, fluid creation included. The gain comes from fewer flashes in the hydrate
+search (about 6 instead of 16), full Newton steps in the ion-free pre-solve, one instead of two volume solves in each
+phase-fraction iteration, and an early stop when the split no longer improves.
+
+The same sets were used to compare results. Hydrate temperatures agree within 0.0001 K on the grid. Four errors
+in the phase split are corrected:
+
+- One gas or dense phase was reported as two equal phases (33 of 2268 grid flashes).
+- A split that did not converge was returned although the phases did not add up to the feed (12 of 1200 random
+  flashes, 11 of them without ion-inhibitor energies). The brine is now solved with one other phase.
+- The gas phase beside oil and brine was missing at some temperatures.
+- The hydrate search ended without a result for 6 feeds that have one. 1 grid feed with oil and 1 random feed still fail.
+
+The gas can still be missed. For one random feed (gas with oil, 7.2 wt% MgCl2 and 17 wt% methanol at 49 bara) it is
+absent from 271 to 274 K, and the hydrate temperature is then uncertain by about 3 K. If all water evaporates, the salt has no phase to dissolve in and is left out of the result.
+
 Before 2026-11-29 the hydrate temperature from CPA-MM was 11 K low for every fluid, salt-free
 included (10.0 °C instead of 21.3 °C at 100 bara for the gas above), because of the water
 vapour pressure error.
@@ -594,7 +675,9 @@ The calculation needs liquid water. It stops with an error if the flash gives on
   (master 3eb7bc7, December 2026). The short-range form gives +0.6 K on average and 3.7 K at most. Adding the
   separate depressions of the salt and of the inhibitor, both relative to the water alone, gives -0.1 K
   and 1.7 K. Salt alone, and MEG or methanol alone up to 50 wt%, do not have this error.
-- MEG, methanol and dissolved gases have no fitted interaction with the ions. The MEG results
+  `useFittedIonCosolventEnergies()` reduces it to -0.15 K on average and 1.8 K at most up to 15 wt% salt and 40 wt%
+  inhibitor.
+- By default MEG, methanol and dissolved gases have no interaction energy with the ions. The MEG results
   above are predictions, checked against other models only. With 40 wt% MEG and 5 wt% NaCl the
   three models span 2 K. Salt solubility in MEG-water is not modelled.
 - The flash does not form solid salt, and ion pairing is not modelled. See [salt solubility](#salt-solubility)

@@ -31,6 +31,7 @@ public class ElectrolyteCpaMmGuideDocumentationTest extends neqsim.NeqSimTest {
     assertTrue(page.contains("aqueous.getOsmoticCoefficientOfWater();               // 0.937"));
     assertTrue(page.contains("fluid.setIonCosolventEnergy(\"Mg++\", \"methanol\", -2979.0, 2668.7, 0.0);"));
     assertTrue(page.contains("double hydrateTemperature = fluid.getTemperature();   // 254.4 K;"));
+    assertTrue(page.contains("List<String> missing = fluid.useFittedIonCosolventEnergies();"));
   }
 
   /**
