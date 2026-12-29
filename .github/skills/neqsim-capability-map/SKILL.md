@@ -328,7 +328,7 @@ transport properties (viscosity, thermal conductivity, density).
 | `DeclineCurveAnalysis` | Arps + Duong (2011) decline; forward rate/EUR and least-squares history matching (`fitArps`, `fitDuong`) | `pvtsimulation.util` |
 | `GasMaterialBalance` | Gas P/Z straight line (OGIP), Cole plot aquifer diagnostic, Havlena-Odeh | `pvtsimulation.reservoirproperties.materialbalance` |
 | `OilMaterialBalance` | Havlena-Odeh oil balance (OOIP, gas-cap ratio m, water drive, Pirson drive indices) | `pvtsimulation.reservoirproperties.materialbalance` |
-| `VanEverdingenHurstAquifer`, `FiniteRadialAquiferInfluence` | Infinite radial and opt-in sealed-annulus rate influence, Carter–Tracy cumulative influx and ECLIPSE AQUTAB export. The prepared response supports outer/inner radius ratios 2–10. | `pvtsimulation.reservoirproperties.materialbalance` |
+| `VanEverdingenHurstAquifer`, `FiniteRadialAquiferInfluence` | Infinite radial and sealed-annulus rate influence, Carter–Tracy cumulative influx and ECLIPSE AQUTAB export. A finite radius ratio (1.01 to 1e12) gives the sealed annulus; prepare the response when several ratios are used in turn. | `pvtsimulation.reservoirproperties.materialbalance` |
 
 ### Flow Assurance (PVT module)
 

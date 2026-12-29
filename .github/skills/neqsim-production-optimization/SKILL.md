@@ -195,7 +195,10 @@ String aqutab = VanEverdingenHurstAquifer.exportAqutab(tD, reD);  // ECLIPSE AQU
 
 The `We` array feeds the aquifer term of `GasMaterialBalance.fitHavlenaOdeh` /
 `OilMaterialBalance.fitWaterDrive`. Use `reD = Double.POSITIVE_INFINITY` for an
-infinite-acting aquifer or a finite `reD` for a bounded one.
+infinite-acting aquifer or a finite `reD` (outer/inner radius ratio, 1.01 to 1e12)
+for one with a sealed outer boundary. Up to NeqSim 4.0.0-alpha.1 a finite `reD`
+gives too little influx at early time; pass a prepared
+`FiniteRadialAquiferInfluence` (ratios 2 to 10) there instead.
 
 **Workflow:** (1) diagnose drive with the Cole plot / drive indices, (2) if
 water drive, build `We` with Carter-Tracy, (3) regress OGIP/OOIP with the

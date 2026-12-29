@@ -150,12 +150,13 @@ class RadialInfiniteInfluenceTest {
         () -> VanEverdingenHurstAquifer.dimensionlessPressure(1.0, Double.NaN));
   }
 
-  /** Qualifies derivative selection only, without admitting the legacy bounded transient policy. */
+  /** At a small time a bounded aquifer has exactly the pressure and slope of the infinite one. */
   @Test
-  void boundedMaximumPolicyRemainsExplicitlySeparate() {
+  void boundedAquiferSharesTheEarlyInfiniteResponse() {
     double time = 1e-4;
-    double expected = 2.0 * time / 99.0 + Math.log(10.0) - 0.75;
-    assertEquals(expected, VanEverdingenHurstAquifer.dimensionlessPressure(time, 10.0), 1e-15);
-    assertEquals(2.0 / 99.0, VanEverdingenHurstAquifer.dimensionlessPressureDerivative(time, 10.0), 1e-15);
+    assertEquals(VanEverdingenHurstAquifer.dimensionlessPressure(time, INFINITE),
+        VanEverdingenHurstAquifer.dimensionlessPressure(time, 10.0));
+    assertEquals(VanEverdingenHurstAquifer.dimensionlessPressureDerivative(time, INFINITE),
+        VanEverdingenHurstAquifer.dimensionlessPressureDerivative(time, 10.0));
   }
 }
