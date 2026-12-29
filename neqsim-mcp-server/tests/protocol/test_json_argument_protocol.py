@@ -401,7 +401,9 @@ def test_batch_arrays(client):
             "batch did not solve both cases",
             payload,
         )
-        outputs.append([case["fluid"]["properties"] for case in data["results"]])
+        require("results" not in data, "duplicate batch results in data", payload)
+        require(len(payload["results"]) == len(cases), "missing batch results", payload)
+        outputs.append([case["fluid"]["properties"] for case in payload["results"]])
     require(outputs[0] == outputs[1], "batch properties changed with argument encoding")
 
 

@@ -123,7 +123,13 @@ class ReportRunnerTest {
     JsonObject reply = JsonParser.parseString(source).getAsJsonObject();
     checkReport(reply, expected);
     if (reply.has("data")) {
-      checkReport(reply.getAsJsonObject("data"), expected);
+      JsonObject payload = reply.getAsJsonObject("data");
+      if ("batch".equals(category)) {
+        assertFalse(payload.has("results"));
+        checkReport(payload, "totalCases | 3");
+      } else {
+        checkReport(payload, expected);
+      }
     }
   }
 

@@ -1,6 +1,7 @@
 package neqsim.mcp.runners;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
@@ -50,6 +51,7 @@ class BatchRunnerTest {
     assertTrue(obj.has("apiVersion"));
     assertTrue(obj.has("tool"));
     assertTrue(obj.has("data"));
+    assertFalse(obj.getAsJsonObject("data").has("results"), "Batch cases must be serialized once");
     assertTrue(obj.has("validation"));
     assertTrue(obj.has("qualityGate"));
     assertTrue(obj.has("warnings"));

@@ -94,6 +94,12 @@ public final class ReportRunner {
       }
       JsonObject results = reply && data.has("data") && data.get("data").isJsonObject() ? data.getAsJsonObject("data")
           : data;
+      // Batch replies keep the case array at the top level to avoid sending it twice.
+      if (results != data && results.has("summary") && !results.has("results") && data.has("results")
+          && data.get("results").isJsonArray()) {
+        results = results.deepCopy();
+        results.add("results", data.get("results"));
+      }
       List<String> unusedUnits = new ArrayList<>();
       if (input.has("units")) {
         results = results.deepCopy();

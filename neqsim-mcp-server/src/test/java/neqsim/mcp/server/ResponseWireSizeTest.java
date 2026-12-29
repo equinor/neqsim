@@ -8,6 +8,7 @@ import java.util.Arrays;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.runners.BatchRunner;
 import neqsim.mcp.runners.ResponseSizeGuard;
 import org.junit.jupiter.api.Test;
 
@@ -80,4 +81,54 @@ class ResponseWireSizeTest {
     assertTrue(bytes <= limit);
     assertEquals(bytes, result.getAsJsonObject("truncation").get("returnedBytes").getAsInt());
   }
+
+  /** Checks the normal wire budget against the reported six-component flash sweep. */
+  @Test
+  void batchResponseFitsTwentyFiveCasesAndKeepsAUsefulPrefixWhenOverBudget() {
+    String inputJson = "{\"components\":{\"methane\":0.82,\"ethane\":0.08,\"propane\":0.05,"
+        + "\"n-butane\":0.02,\"CO2\":0.02,\"nitrogen\":0.01},\"model\":\"SRK\",\"flashType\":\"TP\"}";
+    JsonObject input = JsonParser.parseString(inputJson).getAsJsonObject();
+    JsonArray cases = new JsonArray();
+    for (int i = 0; i < 100; i++) {
+      cases.add(JsonParser.parseString("{\"temperature\":{\"value\":" + (20 + 2 * i)
+          + ",\"unit\":\"C\"},\"pressure\":{\"value\":" + (40 + i) + ",\"unit\":\"bara\"}}"));
+    }
+    JsonArray small = new JsonArray();
+    for (int i = 0; i < 25; i++) {
+      small.add(cases.get(i));
+    }
+    input.add("cases", small);
+    String completeWire = NeqSimTools.standardizeResponse("runBatch", BatchRunner.run(input.toString()), "general");
+    JsonObject complete = JsonParser.parseString(completeWire).getAsJsonObject();
+    assertFalse(complete.has("truncation"));
+    assertTrue(completeWire.getBytes(StandardCharsets.UTF_8).length <= ResponseSizeGuard.getMaxBytes());
+    assertEquals(25, complete.getAsJsonArray("results").size());
+    assertFalse(complete.getAsJsonObject("data").has("results"));
+    assertEquals("success", complete.get("status").getAsString());
+
+    input.add("cases", cases);
+    String largeWire = NeqSimTools.standardizeResponse("runBatch", BatchRunner.run(input.toString()), "general");
+    JsonObject large = JsonParser.parseString(largeWire).getAsJsonObject();
+    assertTrue(large.has("truncation"));
+    JsonArray remaining = large.getAsJsonArray("results");
+    assertTrue(remaining.size() >= 25);
+    assertEquals("partial", large.get("status").getAsString());
+    assertEquals("warning", large.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertEquals(100, large.getAsJsonObject("summary").get("totalCases").getAsInt());
+    JsonObject truncation = large.getAsJsonObject("truncation");
+    JsonObject omission = truncation.getAsJsonArray("omitted").get(0).getAsJsonObject();
+    assertEquals(remaining.size(), omission.get("keptCases").getAsInt());
+    JsonArray dropped = omission.getAsJsonArray("droppedCaseIndices");
+    assertEquals(100 - remaining.size(), dropped.size());
+    for (int i = 0; i < remaining.size(); i++) {
+      assertEquals(i, remaining.get(i).getAsJsonObject().get("caseIndex").getAsInt());
+    }
+    for (int i = 0; i < dropped.size(); i++) {
+      assertEquals(remaining.size() + i, dropped.get(i).getAsInt());
+    }
+    int bytes = largeWire.getBytes(StandardCharsets.UTF_8).length;
+    assertEquals(bytes, truncation.get("returnedBytes").getAsInt());
+    assertTrue(bytes <= ResponseSizeGuard.getMaxBytes());
+  }
+
 }
