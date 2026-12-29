@@ -348,9 +348,13 @@ public class InflowPerformance implements Serializable {
   }
 
   /**
-   * Steady-state radial Darcy productivity index for a vertical well.
+   * Pseudo-steady-state radial Darcy productivity index for a vertical well in a closed circular drainage area.
    *
    * <p>
+   * Uses the average reservoir pressure for drawdown to flowing bottomhole pressure, with denominator
+   * {@code ln(re/rw) - 0.75 + skin}. The existing numerical formula is retained. For a constant-pressure outer
+   * boundary, use {@link #steadyStateRadialProductivityIndex(double, double, double, double, double, double, double)}
+   * instead.
    * Useful as a sanity check on an assumed productivity index: if the assumed value and this one differ by more than a
    * factor of two, one of them is describing a different well.
    * </p>
@@ -369,6 +373,52 @@ public class InflowPerformance implements Serializable {
   public static double radialProductivityIndex(double permeabilityMilliDarcy, double netPayMetre,
       double drainageRadiusMetre, double wellboreRadiusMetre, double viscosityCentiPoise, double formationVolumeFactor,
       double skin) {
+    return radialProductivityIndex(permeabilityMilliDarcy, netPayMetre, drainageRadiusMetre, wellboreRadiusMetre,
+        viscosityCentiPoise, formationVolumeFactor, skin, 0.75);
+  }
+
+  /**
+   * Steady-state radial Darcy productivity index for a vertical well with a constant-pressure outer boundary.
+   *
+   * <p>
+   * Uses the pressure at the drainage radius, not the average reservoir pressure, for drawdown to flowing bottomhole
+   * pressure, with denominator {@code ln(re/rw) + skin}.
+   * </p>
+   *
+   * @param permeabilityMilliDarcy permeability in mD, greater than zero
+   * @param netPayMetre net pay thickness in m, greater than zero
+   * @param drainageRadiusMetre drainage radius in m, greater than the wellbore radius
+   * @param wellboreRadiusMetre wellbore radius in m, greater than zero
+   * @param viscosityCentiPoise oil viscosity in cP, greater than zero
+   * @param formationVolumeFactor oil formation volume factor in rm3/Sm3, greater than zero
+   * @param skin completion skin, dimensionless
+   * @return productivity index in Sm3/(day.bar)
+   * @throws IllegalArgumentException if any dimension or property is not positive, or if the drainage radius is not
+   * larger than the wellbore radius
+   */
+  public static double steadyStateRadialProductivityIndex(double permeabilityMilliDarcy, double netPayMetre,
+      double drainageRadiusMetre, double wellboreRadiusMetre, double viscosityCentiPoise, double formationVolumeFactor,
+      double skin) {
+    return radialProductivityIndex(permeabilityMilliDarcy, netPayMetre, drainageRadiusMetre, wellboreRadiusMetre,
+        viscosityCentiPoise, formationVolumeFactor, skin, 0.0);
+  }
+
+  /**
+   * Calculates the radial Darcy productivity index for the selected boundary condition.
+   *
+   * @param permeabilityMilliDarcy permeability in mD
+   * @param netPayMetre net pay thickness in m
+   * @param drainageRadiusMetre drainage radius in m
+   * @param wellboreRadiusMetre wellbore radius in m
+   * @param viscosityCentiPoise oil viscosity in cP
+   * @param formationVolumeFactor oil formation volume factor in rm3/Sm3
+   * @param skin completion skin, dimensionless
+   * @param boundaryCorrection 0.75 for pseudo-steady state or 0.0 for steady state
+   * @return productivity index in Sm3/(day.bar)
+   */
+  private static double radialProductivityIndex(double permeabilityMilliDarcy, double netPayMetre,
+      double drainageRadiusMetre, double wellboreRadiusMetre, double viscosityCentiPoise, double formationVolumeFactor,
+      double skin, double boundaryCorrection) {
     if (permeabilityMilliDarcy <= 0.0 || netPayMetre <= 0.0 || wellboreRadiusMetre <= 0.0 || viscosityCentiPoise <= 0.0
         || formationVolumeFactor <= 0.0) {
       throw new IllegalArgumentException("radial productivity index requires positive dimensions and properties");
@@ -376,7 +426,7 @@ public class InflowPerformance implements Serializable {
     if (drainageRadiusMetre <= wellboreRadiusMetre) {
       throw new IllegalArgumentException("drainage radius must be larger than the wellbore radius");
     }
-    double denominator = Math.log(drainageRadiusMetre / wellboreRadiusMetre) - 0.75 + skin;
+    double denominator = Math.log(drainageRadiusMetre / wellboreRadiusMetre) - boundaryCorrection + skin;
     return DARCY_PI_CONSTANT * permeabilityMilliDarcy * netPayMetre
         / (viscosityCentiPoise * formationVolumeFactor * denominator);
   }

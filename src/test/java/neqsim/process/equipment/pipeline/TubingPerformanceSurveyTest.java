@@ -114,6 +114,76 @@ class TubingPerformanceSurveyTest {
         () -> tubing.setSurvey(new double[] {0.0, 100.0}, new double[] {0.0, 100.0}, new double[] {-0.1}));
   }
 
+  /** Rejects impossible positive and negative vertical changes without modifying an accepted survey. */
+  @Test
+  void impossibleVerticalAdvanceDoesNotReplaceSurvey() {
+    TubingPerformance tubing = new TubingPerformance("t", gasStream);
+    tubing.setSurvey(new double[] {0.0, 1000.0, 3000.0}, new double[] {0.0, 800.0, 800.0}, 0.1);
+    tubing.run();
+    double pressure = tubing.getOutletStream().getPressure("bara");
+    IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+        () -> tubing.setSurvey(new double[] {0.0, 1000.0, 2000.0}, new double[] {0.0, 500.0, 1700.0}, 0.1));
+    assertTrue(error.getMessage().contains("interval 2"));
+    assertTrue(error.getMessage().contains("1200.0"));
+    assertTrue(error.getMessage().contains("1000.0"));
+    assertThrows(IllegalArgumentException.class,
+        () -> tubing.setSurvey(new double[] {0.0, 1000.0}, new double[] {0.0, 10000.0}, 0.1));
+    assertThrows(IllegalArgumentException.class,
+        () -> tubing.setSurvey(new double[] {0.0, 1000.0}, new double[] {0.0, -1200.0}, 0.1));
+    assertEquals(3000.0, tubing.getLength(), 0.0);
+    tubing.run();
+    assertEquals(pressure, tubing.getOutletStream().getPressure("bara"), 1e-8);
+  }
+
+  /** Valid vertical, horizontal, deviated and upward intervals, including roundoff at the vertical limit. */
+  @Test
+  void validSignedSurveyIntervalsAreAccepted() {
+    TubingPerformance tubing = new TubingPerformance("t", gasStream);
+    tubing.setSurvey(new double[] {0.0, 1000.0, 2000.0, 3000.0, 4000.0},
+        new double[] {0.0, 1000.0 + 1e-8, 1800.0, 1800.0, 800.0}, 0.1);
+    assertTrue(tubing.hasSurvey());
+    assertEquals(4000.0, tubing.getLength(), 0.0);
+  }
+
+  /** Replays the reported valid survey cases using the original fluid, rate and default correlation. */
+  @Test
+  void reportedValidSurveysKeepTheirOutletPressures() {
+    SystemInterface fluid = new SystemSrkEos(363.15, 250.0);
+    fluid.addComponent("methane", 0.88);
+    fluid.addComponent("ethane", 0.06);
+    fluid.addComponent("propane", 0.03);
+    fluid.addComponent("CO2", 0.02);
+    fluid.addComponent("nitrogen", 0.01);
+    fluid.setMixingRule(2);
+    Stream feed = new Stream("bhp", fluid);
+    feed.setFlowRate(20000.0, "kg/hr");
+    feed.setPressure(250.0, "bara");
+    feed.setTemperature(90.0, "C");
+    feed.run();
+    double[] md = {0.0, 1000.0, 2000.0, 3000.0};
+    double[][] surveys = {{0.0, 1000.0, 2000.0, 3000.0}, {0.0, 800.0, 1600.0, 2400.0},
+        {0.0, 1000.0, 2000.0, 2000.0}, {0.0, 1000.0, 500.0, 0.0}};
+    double[] reportedPressures = {198.5768, 206.6923, 212.5268, 242.3304};
+    for (int i = 0; i < surveys.length; i++) {
+      TubingPerformance tubing = new TubingPerformance("survey", feed);
+      tubing.setSurvey(md, surveys[i], 0.1);
+      tubing.run();
+      assertEquals(reportedPressures[i], tubing.getOutletStream().getPressure("bara"), 0.1, "survey " + i);
+    }
+  }
+
+  /** Nonfinite geometry is rejected instead of reaching the pressure-drop calculation. */
+  @Test
+  void nonfiniteSurveyValuesAreRejected() {
+    TubingPerformance tubing = new TubingPerformance("t", gasStream);
+    assertThrows(IllegalArgumentException.class,
+        () -> tubing.setSurvey(new double[] {0.0, Double.POSITIVE_INFINITY}, new double[] {0.0, 100.0}, 0.1));
+    assertThrows(IllegalArgumentException.class,
+        () -> tubing.setSurvey(new double[] {0.0, 100.0}, new double[] {0.0, Double.NEGATIVE_INFINITY}, 0.1));
+    assertThrows(IllegalArgumentException.class,
+        () -> tubing.setSurvey(new double[] {0.0, 100.0}, new double[] {0.0, 100.0}, Double.POSITIVE_INFINITY));
+  }
+
   @Test
   void inletPressureSolveReproducesTargetOutletPressure() {
     TubingPerformance tubing = new TubingPerformance("t");

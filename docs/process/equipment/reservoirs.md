@@ -317,6 +317,21 @@ wellFlow.setWellheadPressure(80.0, "bara");
 wellFlow.setProductivityIndex(10.0);  // m³/day/bar
 ```
 
+### Radial Darcy productivity index
+
+`InflowPerformance.radialProductivityIndex` retains the pseudo-steady-state circular drainage-area
+formula with denominator `ln(re/rw) - 0.75 + skin`. Use the **average reservoir pressure** as the
+reference for drawdown to flowing bottomhole pressure in a closed drainage area.
+
+`InflowPerformance.steadyStateRadialProductivityIndex` uses `ln(re/rw) + skin` for a constant-pressure
+outer boundary. Its drawdown reference is the **pressure at the drainage radius**, not the average
+reservoir pressure. Both return Sm³/(day·bar) for k in mD, thickness and radii in metres, viscosity
+in cP and formation volume factor in rm³/Sm³. The two boundary conditions are not interchangeable.
+
+For surveys passed to `TubingPerformance.setSurvey`, the absolute change in TVD over each interval
+must not exceed its measured-depth advance (apart from roundoff). Vertical, horizontal and upward
+intervals remain valid; physically impossible geometry is rejected before changing the survey.
+
 ---
 
 ## Usage Examples

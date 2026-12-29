@@ -345,7 +345,8 @@ public class TubingPerformance extends Pipeline {
    * @param md measured depths of the stations in m, strictly increasing from the wellhead
    * @param tvd true vertical depths of the stations in m (same length as {@code md})
    * @param innerDiameter inner diameter in m of each interval ({@code md.length - 1} values)
-   * @throws IllegalArgumentException if the arrays are inconsistent, not increasing or contain non-positive diameters
+   * @throws IllegalArgumentException if the arrays are inconsistent, contain nonfinite values, are not increasing,
+   * have non-positive diameters or an absolute vertical-depth change greater than the measured-depth interval
    */
   public void setSurvey(double[] md, double[] tvd, double[] innerDiameter) {
     if (md == null || tvd == null || innerDiameter == null || md.length < 2 || tvd.length != md.length
@@ -354,12 +355,30 @@ public class TubingPerformance extends Pipeline {
           "Survey needs md and tvd of equal length (>= 2) and one diameter per interval");
     }
     for (int i = 0; i < md.length; i++) {
-      if (Double.isNaN(md[i]) || Double.isNaN(tvd[i]) || (i > 0 && md[i] <= md[i - 1])) {
+      if (!Double.isFinite(md[i]) || (i > 0 && md[i] <= md[i - 1])) {
         throw new IllegalArgumentException("Measured depths must be finite and strictly increasing");
       }
-      if (i > 0 && (Double.isNaN(innerDiameter[i - 1]) || innerDiameter[i - 1] <= 0.0)) {
-        throw new IllegalArgumentException("Inner diameters must be positive");
+      if (!Double.isFinite(tvd[i])) {
+        throw new IllegalArgumentException("True vertical depth must be finite at station " + (i + 1));
       }
+      if (i == 0) {
+        continue;
+      }
+      if (!Double.isFinite(innerDiameter[i - 1]) || innerDiameter[i - 1] <= 0.0) {
+        throw new IllegalArgumentException("Inner diameters must be finite and positive");
+      }
+      double measuredAdvance = md[i] - md[i - 1];
+      double verticalAdvance = tvd[i] - tvd[i - 1];
+      // Allow only roundoff at the vertical limit, not physically impossible survey intervals.
+      double tolerance = 1.0e-9 * Math.max(1.0, measuredAdvance);
+      if (!Double.isFinite(measuredAdvance) || !Double.isFinite(verticalAdvance)
+          || Math.abs(verticalAdvance) - measuredAdvance > tolerance) {
+        throw new IllegalArgumentException("Survey interval " + i + ": TVD change " + verticalAdvance
+            + " m exceeds MD advance " + measuredAdvance + " m in magnitude");
+      }
+    }
+    if (!Double.isFinite(md[md.length - 1] - md[0])) {
+      throw new IllegalArgumentException("Total measured-depth span must be finite");
     }
     this.surveyMd = md.clone();
     this.surveyTvd = tvd.clone();
