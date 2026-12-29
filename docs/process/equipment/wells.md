@@ -98,8 +98,9 @@ The canonical field-network acceptance suite additionally re-solves a copied liv
 injector, checks mass closure and restored flow, and rejects a lowered fracture limit.
 These are software/replay checks, not qualification of injectivity or fracture physics.
 The legacy multi-zone injection path still uses squared-pressure differences for all
-fluids and assigns total flow in MSm3/day. Copying does not implement a linear liquid
-law, correct its existing rate-getter unit inconsistency, or validate that basis for water.
+fluids, with coefficients in MSm3/day/bar². Copying does not implement a linear liquid
+law or validate that basis for water. The outlet of a legacy injector has the composition
+and temperature of the inlet stream, which is the injected fluid.
 Use the explicit opt-in below for a mass-basis linear liquid model; existing definitions
 are not automatically migrated.
 
@@ -128,7 +129,7 @@ a substitute for this pressure-to-mass boundary or for the canonical network hyd
 All zones in a liquid mass-injection well must use this new builder. Adding a legacy
 layer/zone to it, or a liquid zone to a populated legacy well, fails before adding a
 zone. `isLiquidMassInjection()` exposes the selection. Existing `addInjectionZone`,
-production models, serialized definitions and legacy rate-getter values are unchanged.
+production models and serialized definitions are unchanged.
 There is **no automatic conversion** of old squared-pressure coefficients. Recreate
 the well definition with calibrated mass coefficients and rebind it to the existing
 field node; rebuilding the field topology or changing edge hydraulics is unnecessary.
