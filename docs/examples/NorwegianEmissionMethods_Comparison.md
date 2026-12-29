@@ -50,12 +50,47 @@ The source-backed static entry points are:
 After calculating emissions from a gas stream, use
 `compareWithConventionalMethod(volume_m3, pressureDrop_bar)` for an 8,760-hour
 year, or `compareWithConventionalMethod(volume_m3, pressureDrop_bar, periodHours)`
-for an explicit period. Supply the total water volume handled during that same
-period. The thermodynamic tonnes are the calculated constant gas-stream
+for an explicit period. The volume must be the water whose degassing gave the
+gas stream of the calculator, over that same period. A volume of other water
+gives a percentage that compares two different flows. The thermodynamic tonnes are the calculated constant gas-stream
 emission rates times the operating hours, not the water volume divided by an
 assumed water rate. The conventional tonnes still depend on water volume and
 pressure drop. For changing gas rates, integrate the separate operating
 periods rather than treating one stream result as a year-long measured average.
+
+The gas stream does not carry its water rate, so declare it. The volume then
+follows from the period, and both methods rest on one number:
+
+```java
+calc.setProducedWaterRate(100.0); // m3/hr of the water that released this gas
+Map<String, Object> result = calc.compareWithConventionalMethodForPeriod(10.0, 8760.0);
+```
+
+Read `warnings` before `differences`. The result also has a `basis` with the
+water volume, water rate, period, pressure drop, gas rate and gas per m3 of water.
+
+| Given water volume | Result |
+|---|---|
+| Within 10 % of the declared rate | No warning about the basis |
+| More than 10 % from the declared rate | Warning with both rates; the differences are not valid |
+| No declared rate | Warning that the basis is not checked |
+| More than 250 kg of gas (without water vapour) per m3 of water | `IllegalArgumentException` |
+
+The limit of 250 kg/m3 is above what water can dissolve. SRK-CPA gives at most
+94 kg/m3 of CO2, 231 kg/m3 of H2S and 6 kg/m3 of methane between 5 and 150 °C and
+up to 600 bara. It only catches impossible pairs, so a smaller error in the
+volume is found only when the rate is declared. `ProducedWaterDegassingSystem`
+declares its water rate on the calculators of its stages.
+
+An example with 90 kg/h of invented flash gas (70 mol% methane, 12% ethane, 8%
+propane, 5% n-butane, 5% CO2) from 100 m3/h of water and a 10 bar pressure drop:
+
+| Water volume in a year | Conventional CH4 (t) | Gas stream CH4 (t) | Difference | Basis |
+|---|---|---|---|---|
+| 876,000 m3 (100 m3/h) | 122.64 | 377.19 | -207.6 % | Confirmed |
+| 1,752,000 m3 (200 m3/h) | 245.28 | 377.19 | -53.8 % | Warning |
+| 438,000 m3 (50 m3/h) | 61.32 | 377.19 | -515.1 % | Warning |
+| 1 m3 | - | - | - | Refused |
 
 As an illustrative comparison, a 120 kg/h flash gas (72 mol% methane, 8%
 ethane, 5% propane, 2% n-butane, 10% CO2, 3% nitrogen) carries about 538.1
