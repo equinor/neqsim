@@ -309,7 +309,8 @@ Difference from CoolProp with the default method:
 | Hydrogen, `PFCT-Heavy-Oil` selected | 20 bara | 20 °C | -8 % |
 | Hydrogen, `PFCT-Heavy-Oil` selected | 20 bara | 150 to 427 °C | -4 to -6 % |
 
-Pure hydrogen does not use corresponding states by default. It uses the [reference correlation](#hydrogen).
+Pure hydrogen and pure CO₂ do not use corresponding states by default. They use their reference
+correlations, see [hydrogen](#hydrogen) and the CO₂ section above it.
 
 A warning is logged if a method gives a negative viscosity. The value is then replaced with 1e-5 Pa·s.
 
@@ -395,10 +396,15 @@ transport only. They do not validate the EOS heat capacity.
 
 #### CO₂
 
-**Class:** `CO2ViscosityMethod`
+**Classes:** `CO2ViscosityMethod`, `CO2DefaultViscosityMethod`
 
 - Laesecke–Muzny (2017) **background viscosity**: dilute, initial-density Rainwater–Friend and residual terms.
 - The 2026 [NIST IR 8608, section 11](https://doi.org/10.6028/NIST.IR.8608) retains this reference formulation.
+- **Default for a fluid with CO₂ as its only component**, in gas, liquid and dense states, with every equation of state
+  except BNS. No model selection is needed. CO₂ mixtures keep the corresponding-states default, also with traces of
+  other components.
+- Tuning the corresponding-states factors of the default, or selecting `PFCT-Heavy-Oil`, gives corresponding states. The
+  default also uses corresponding states below 100 K and above 2000 K.
 - Pure CO₂ only. Wrong species and mixtures raise an argument exception, and `getViscosityModelWarning()` reports them.
 - The correlation needs a reference density, because a density error of 6% at 10 °C and 100 bara becomes a viscosity
   error of about 25%. Span–Wagner, GERG and EOS-CG phases use their own density. For every other equation of state
@@ -421,7 +427,7 @@ Span–Wagner phase/property path with a 0.1% tolerance. This is a bounded imple
 check, not a universal experimental-accuracy statement.
 
 Both stateless APIs use the existing MCP `runCapability` invocation route. The ordinary `CO2Model` key and
-the existing pure-CO₂ Span–Wagner defaults use the corrected background model. PFCT mixtures are unaffected.
+the pure-CO₂ defaults use the corrected background model. PFCT mixtures are unaffected.
 See the [method audit](method_alignment_audit) for parameter provenance, remaining critical-enhancement work,
 and computation-cost evidence.
 
@@ -483,7 +489,7 @@ fluid.getPhase("gas").initPhysicalProperties();
 | Heavy oils | PFCT-Heavy-Oil | Extended for high MW |
 | Characterized crudes | PFCT | Works with pseudo-components |
 | General gas processing | Friction theory or PFCT | Validate against representative data |
-| Pure CO₂ | CO2Model | Reference background correlation; critical enhancement excluded |
+| Pure CO₂ | Default, or CO2Model | Reference background correlation, selected automatically; critical enhancement excluded |
 | Pure H₂ | Default, or Muzny | Reference correlation, selected automatically |
 | Pure helium | KTA | Reference-fluid correlation |
 | Aqueous systems | Salt Water | Water/brine correlation |
@@ -497,13 +503,13 @@ deviation from CoolProp (Laesecke–Muzny) for pure CO₂ at 10 °C and 80 to 20
 
 | Model key | Made for | SRK phase | GERG-2008 phase |
 |---|---|---|---|
-| `CO2Model` | Pure CO₂, any equation of state | below 0.1% | 0.1% |
-| `PFCT-Heavy-Oil` (default) | Mixtures, any equation of state | 7 to 14% low | 7 to 14% low |
+| Default, or `CO2Model` | Pure CO₂, any equation of state | below 0.1% | 0.1% |
+| `PFCT-Heavy-Oil` (default for mixtures) | Mixtures, any equation of state | 7 to 14% low | 7 to 14% low |
 | `friction theory` | Cubic equations of state only | 3 to 4% high | 43 to 59% low |
 
 `friction theory` uses the repulsive and attractive pressure of a cubic equation. Do not use it with GERG, EOS-CG,
-Span–Wagner or another multiparameter equation. For dense-phase CO₂, GERG-2008 with `CO2Model` gives both the density
-and the viscosity with reference quality:
+Span–Wagner or another multiparameter equation. For dense-phase pure CO₂, GERG-2008 gives both the density and the
+viscosity with reference quality. The selection of `CO2Model` below is optional, because it is the default:
 
 ```java
 SystemInterface fluid = new SystemGERG2008Eos(283.15, 100.0);

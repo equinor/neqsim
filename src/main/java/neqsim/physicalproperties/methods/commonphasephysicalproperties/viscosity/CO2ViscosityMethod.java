@@ -2,6 +2,7 @@ package neqsim.physicalproperties.methods.commonphasephysicalproperties.viscosit
 
 import neqsim.physicalproperties.methods.commonphasephysicalproperties.CO2ReferenceDensity;
 import neqsim.physicalproperties.system.PhysicalProperties;
+import neqsim.thermo.phase.PhaseInterface;
 
 /**
  * Pure-CO2 background viscosity of Laesecke and Muzny, JPCRD 46, 013107 (2017).
@@ -24,6 +25,10 @@ import neqsim.physicalproperties.system.PhysicalProperties;
 public class CO2ViscosityMethod extends Viscosity {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+  /** Lowest temperature that the correlation accepts in K. */
+  private static final double MINIMUM_TEMPERATURE = 100.0;
+  /** Highest temperature that the finite-density correlation accepts in K. */
+  private static final double MAXIMUM_TEMPERATURE = 2000.0;
   /** Fixed molar mass for the pure-CO2 transport correlation in kg/mol. */
   private static final double MOLAR_MASS = 0.0440095;
   /** Gas constant used by the residual scaling in J/(mol K). */
@@ -54,13 +59,32 @@ public class CO2ViscosityMethod extends Viscosity {
   /** {@inheritDoc} */
   @Override
   public double calcViscosity() {
-    if (phase.getPhase().getNumberOfComponents() != 1
-        || !"CO2".equalsIgnoreCase(phase.getPhase().getComponent(0).getName())) {
+    if (!isPureCarbonDioxide(phase.getPhase())) {
       throw new IllegalArgumentException("CO2 viscosity model supports pure CO2 only");
     }
     double temperature = phase.getPhase().getTemperature();
-    requireTemperature(temperature, 2000.0);
+    requireTemperature(temperature, MAXIMUM_TEMPERATURE);
     return calculateViscosity(temperature, CO2ReferenceDensity.getMassDensity(phase.getPhase()));
+  }
+
+  /**
+   * Tells whether CO2 is the only component of a phase.
+   *
+   * @param phase phase to check
+   * @return true for pure CO2
+   */
+  public static boolean isPureCarbonDioxide(PhaseInterface phase) {
+    return phase.getNumberOfComponents() == 1 && "CO2".equalsIgnoreCase(phase.getComponent(0).getName());
+  }
+
+  /**
+   * Tells whether the finite-density correlation accepts a temperature.
+   *
+   * @param temperature temperature in K
+   * @return true from 100 to 2000 K
+   */
+  static boolean coversTemperature(double temperature) {
+    return temperature >= MINIMUM_TEMPERATURE && temperature <= MAXIMUM_TEMPERATURE;
   }
 
   /**
@@ -72,7 +96,7 @@ public class CO2ViscosityMethod extends Viscosity {
    * @throws IllegalArgumentException for invalid inputs or a nonfinite/nonpositive result
    */
   public static double calculateViscosity(double temperature, double density) {
-    requireTemperature(temperature, 2000.0);
+    requireTemperature(temperature, MAXIMUM_TEMPERATURE);
     if (!Double.isFinite(density) || density < 0.0) {
       throw new IllegalArgumentException("CO2 viscosity requires finite nonnegative mass density in kg/m3");
     }
@@ -142,7 +166,7 @@ public class CO2ViscosityMethod extends Viscosity {
    * @throws IllegalArgumentException if temperature is nonfinite or outside the interval
    */
   private static void requireTemperature(double temperature, double upperLimit) {
-    if (!Double.isFinite(temperature) || temperature < 100.0 || temperature > upperLimit) {
+    if (!Double.isFinite(temperature) || temperature < MINIMUM_TEMPERATURE || temperature > upperLimit) {
       throw new IllegalArgumentException("CO2 viscosity requires temperature from 100 to " + upperLimit + " K");
     }
   }
