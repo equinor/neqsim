@@ -23,7 +23,7 @@ import neqsim.mcp.runners.FlatArguments;
  * <p>
  * A runner uses its default when a field is missing. A misspelled field therefore gives a result for another case than
  * the caller asked for. This check walks through the input and the input schema of the tool side by side, and reports
- * every field that the schema does not have, with the most similar known name.
+ * every field that the schema does not have, with a similar known name when the suggestion is unambiguous.
  * </p>
  *
  * <p>
@@ -91,6 +91,18 @@ public final class InputFieldCheck {
   }
 
   /**
+   * Tells whether unknown-field checking covers this particular request, not just the tool name. The water-hammer route
+   * of the pipeline tool uses a different schema and must not be reported as checked.
+   *
+   * @param toolName snake_case tool name
+   * @param arguments input of the tool
+   * @return true if the unknown-field check applies
+   */
+  public static boolean covers(String toolName, JsonObject arguments) {
+    return covers(toolName) && !(PIPELINE.equals(toolName) && isWaterHammer(arguments));
+  }
+
+  /**
    * Finds the fields that a tool does not read.
    *
    * @param toolName snake_case tool name
@@ -98,7 +110,7 @@ public final class InputFieldCheck {
    * @return unused fields in the order of the input, empty when there are none or when the tool is not covered
    */
   public static List<UnusedField> find(String toolName, JsonObject arguments) {
-    if (!covers(toolName) || PIPELINE.equals(toolName) && isWaterHammer(arguments)) {
+    if (!covers(toolName, arguments)) {
       return Collections.emptyList();
     }
     JsonObject schema = SCHEMAS.computeIfAbsent(toolName,

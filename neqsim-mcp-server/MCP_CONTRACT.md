@@ -262,8 +262,14 @@ the one JSON argument of the tool, such as `processJson`. `validation/error-flas
 wrong on purpose, and `session/add-equipment` needs the `sessionId` of an open session.
 
 `validateInput` accepts `{"tool": ..., "input": {...}}` and also a whole tool example. A field that the tool does
-not read gives the warning `UNKNOWN_FIELD`, and `valid` stays true because the tool still runs, with a default value.
-An unknown tool name gives the error `UNKNOWN_TOOL`.
+not read gives the warning `UNKNOWN_FIELD` on the request routes listed in the
+[server guide](../docs/integration/mcp_server_guide.md). The warning does not invalidate the request by itself.
+Ambiguous suggestions are omitted rather than choosing a different unit or pressure basis.
+A schema violation, including a field forbidden by `additionalProperties: false`, is an error
+and makes `valid` false. Outside the covered routes, including water-hammer requests through
+`runPipeline`, `SCHEMA_OK` qualifies the schema check with a skipped-field caveat (or
+`FIELD_CHECK_SKIPPED` accompanies a schema error). Use the dedicated `runWaterHammer` schema
+for that route. An unknown tool name gives the error `UNKNOWN_TOOL`.
 
 ## Browsable Resources (Stable)
 

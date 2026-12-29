@@ -674,6 +674,37 @@ class SchemaCatalogTest {
     }
 
     @Test
+    void ambiguousFieldSuggestionsDoNotDependOnSchemaOrder() {
+      for (List<String> names : List.of(List.of("pressure_bara", "pressure_barg"),
+          List.of("pressure_barg", "pressure_bara"))) {
+        assertNull(FieldNames.similar("pressure_ba", names));
+        assertNull(FieldNames.similar("pressure_bars", names));
+        assertNull(FieldNames.similar("pressure_Pa", names));
+        assertEquals("pressure_bara", FieldNames.similar("PRESSURE_BARA", names));
+      }
+      List<InputFieldCheck.UnusedField> unused = find("run_pipeline", "{\"pressure_ba\":50}");
+      assertEquals(1, unused.size());
+      assertNull(unused.get(0).suggestion());
+      assertFalse(unused.get(0).message("run_pipeline").contains("Did you mean"));
+    }
+
+    @Test
+    void pipelineWaterHammerPreflightDisclosesSkippedFieldCheck() {
+      String input = "{\"mode\":\"waterHammer\",\"components\":{\"water\":1},\"pipe\":{\"length_m\":100},"
+          + "\"closureTime_s\":1}";
+      JsonObject result = validate("run_pipeline", input);
+      assertTrue(result.get("valid").getAsBoolean(), result.toString());
+      assertTrue(issues(result, "SCHEMA_OK").contains("were not checked"), result.toString());
+      assertEquals("", issues(result, "UNKNOWN_FIELD"));
+
+      JsonObject invalid = validate("run_pipeline", input.replace("\"mode\"", "\"analysis\""));
+      assertFalse(invalid.get("valid").getAsBoolean(), invalid.toString());
+      assertFalse(issues(invalid, "SCHEMA_VIOLATION").isEmpty(), invalid.toString());
+      assertFalse(issues(invalid, "FIELD_CHECK_SKIPPED").isEmpty(), invalid.toString());
+      assertEquals("", issues(invalid, "SCHEMA_OK"));
+    }
+
+    @Test
     void acceptsMapsNotesAliasesAndFlatArguments() {
       assertEquals(List.of(), find("run_flash", "{\"components\":{\"anything\":1},\"eos\":\"SRK\",\"temperature\":25,"
           + "\"temperatureUnit\":\"C\",\"pressure\":50,\"pressureUnit\":\"bara\",\"description\":\"note\"}"));

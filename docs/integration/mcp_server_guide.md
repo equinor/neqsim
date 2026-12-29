@@ -397,7 +397,7 @@ Validates a flash or process JSON before running. Auto-detects input type.
 required specs (enthalpy for PH, etc.), composition sum, equipment types, duplicate names.
 
 **Misspelled fields:** a tool uses its default for a field that it can not find. The warning
-`UNKNOWN_FIELD` names each field that is not read, with the closest known name:
+`UNKNOWN_FIELD` names an unknown field on the covered request routes, with an unambiguous suggestion when available:
 
 ```json
 {
@@ -409,10 +409,15 @@ required specs (enthalpy for PH, etc.), composition sum, equipment types, duplic
 
 This works for `runFlash`, `getPropertyTable`, `getPhaseEnvelope`, `runPipeline`, `runRelief`,
 `designUtilities`, `runFieldEconomics`, `runBioprocess`, `runSIL`, `runLOPA` and `runFlareNetwork`.
-For other tools, the `SCHEMA_OK` message says that field names outside the schema were not checked.
+The check excludes water-hammer requests routed through `runPipeline`. Use the dedicated `runWaterHammer` schema
+for that route. For uncovered requests, the `SCHEMA_OK` message states that field names outside the schema were not
+checked; if the schema itself fails, `FIELD_CHECK_SKIPPED` makes the same limitation explicit.
+An unknown-field warning alone does not make `valid` false, but an actual schema violation, including a field
+forbidden by `additionalProperties: false`, is an error. Ambiguous field hints are omitted, especially for units
+such as absolute versus gauge pressure.
 `runPipeline`, `runRelief`, `designUtilities`, `runFieldEconomics`, `runBioprocess`, `runSIL`,
-`runLOPA` and `runFlareNetwork` also give the warning in the result and lower the quality gate to
-`warning`. `MISSING_CONDITION` tells when a flash uses a default temperature or pressure, and
+`runLOPA` and `runFlareNetwork` also give the warning in the result on the covered routes and lower a
+passed quality gate to `warning`. `MISSING_CONDITION` tells when a flash uses a default temperature or pressure, and
 `UNKNOWN_TOOL` is an error for a tool name that does not exist.
 
 **Response format:**

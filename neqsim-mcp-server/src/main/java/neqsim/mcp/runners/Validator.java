@@ -497,6 +497,7 @@ public class Validator {
       issues.add(Issue.error("SCHEMA_VIOLATION", violation,
           "Compare with getSchema('" + toolName + "', 'input'); field names and units are listed per property"));
     }
+    boolean fieldCheckCovered = InputFieldCheck.covers(toolName, arguments);
     List<InputFieldCheck.UnusedField> unusedFields = InputFieldCheck.find(toolName, arguments);
     for (InputFieldCheck.UnusedField field : unusedFields) {
       issues.add(Issue.warning("UNKNOWN_FIELD", field.message(toolName),
@@ -506,12 +507,15 @@ public class Validator {
     if (!"run_flash".equals(toolName) && input.has("components") && input.get("components").isJsonObject()) {
       checkComponentNames(input.getAsJsonObject("components"), issues);
     }
+    String skippedFieldCheck = "Fields that are not in the schema were not checked for this request; "
+        + "compare the spelling with getSchema";
     if (violations.isEmpty() && unusedFields.isEmpty()) {
       issues.add(Issue.info("SCHEMA_OK",
-          "Input satisfies the " + toolName + " input schema"
-              + (InputFieldCheck.covers(toolName) ? ""
-                  : ". Fields that are not in the schema were not checked, so compare the spelling with getSchema"),
+          "Input satisfies the " + toolName + " input schema" + (fieldCheckCovered ? "" : ". " + skippedFieldCheck),
           "Run the tool; still inspect convergence and warnings in the result"));
+    } else if (!fieldCheckCovered) {
+      issues.add(Issue.info("FIELD_CHECK_SKIPPED", skippedFieldCheck,
+          "Use the schema of the actual calculation route; schema violations still need correction"));
     }
   }
 

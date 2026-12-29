@@ -108,16 +108,20 @@ standards before using the result for engineering decisions.
 
 ### MCP tool inputs: schema first, validate, then run
 
-Every calculation tool (`run*`, `sizeEquipment`, `designUtilities`, `calculateStandard`) has a
-tool-specific input schema whose field names and units mirror the runner exactly. Do not guess
-field names such as `flowRate_kg_hr` or `setPressure_barg`:
+Use each calculation tool's input schema (`run*`, `sizeEquipment`, `designUtilities`, `calculateStandard`)
+for documented field names and units. Schema coverage varies by tool and calculation route.
+Do not guess field names such as `flowRate_kg_hr` or `setPressure_barg`:
 
 1. `getSchema("run_relief", "input")` — snake_case or camelCase (`runRelief`) both resolve.
    `required` / `allOf` (mode-dependent, e.g. `case: gas`) / `oneOf` tell you what to send.
 2. `validateInput({"tool": "runRelief", "input": {...}})` — any tool; returns
    `SCHEMA_VIOLATION` issues naming the missing or mistyped field, and `UNKNOWN_FIELD` warnings
-   for a field that the tool ignores. Fix those too: `valid` is true, but the tool would use a
-   default instead of your value. Flash and process JSON may also be passed bare (auto-detected).
+   on the covered request routes (see the server guide). Fix those too: the warning alone does not
+   invalidate the request, but a schema violation (including a field forbidden by `additionalProperties: false`)
+   does. Do not infer a pressure or temperature basis from an ambiguous hint. A skipped-field caveat
+   means the check was not performed for this request, including water-hammer requests through
+   `runPipeline`; use the dedicated `runWaterHammer` schema. Flash and process JSON may also be passed bare
+   (auto-detected).
 3. Run, then read `status`, `qualityGate`, `provenance.converged` and `warnings`.
 
 Process JSON pre-flight is strict: `UNRESOLVED_INLET` (an `inlet` naming no unit — feeds are
