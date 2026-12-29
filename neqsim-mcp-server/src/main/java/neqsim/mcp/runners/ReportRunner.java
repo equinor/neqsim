@@ -251,18 +251,22 @@ public final class ReportRunner {
   }
 
   /**
-   * Finds out whether the calculation has failed.
+   * Finds out whether the calculation has failed, or was refused by the access policy.
    *
    * @param data supplied data
    * @return reason, or null when it has not failed
    */
-  private static String findFailure(JsonObject data) {
-    String status = data.has("status") && data.get("status").isJsonPrimitive() ? data.get("status").getAsString() : "";
-    if (!Arrays.asList("error", "failed", "failure", "not_converged").contains(status)) {
+  static String findFailure(JsonObject data) {
+    String status = isText(data.get("status")) ? data.get("status").getAsString() : "";
+    if (!Arrays.asList("error", "failed", "failure", "not_converged", "blocked", "approval_required")
+        .contains(status)) {
       return null;
     }
-    if (data.has("message")) {
-      return data.get("message").getAsString();
+    // The tools do not use one common field for the reason. The most specific text is read first.
+    for (String field : new String[] {"message", "error", "reason"}) {
+      if (isText(data.get(field))) {
+        return data.get(field).getAsString();
+      }
     }
     if (data.has("errors") && data.get("errors").isJsonArray() && data.getAsJsonArray("errors").size() > 0) {
       JsonElement first = data.getAsJsonArray("errors").get(0);
@@ -279,9 +283,9 @@ public final class ReportRunner {
    * @param data supplied data
    * @return verdict, "passed" when there is no quality gate
    */
-  private static String verdict(JsonObject data) {
+  static String verdict(JsonObject data) {
     return data.has("qualityGate") && data.get("qualityGate").isJsonObject()
-        && data.getAsJsonObject("qualityGate").has("verdict")
+        && isText(data.getAsJsonObject("qualityGate").get("verdict"))
             ? data.getAsJsonObject("qualityGate").get("verdict").getAsString()
             : "passed";
   }
@@ -292,12 +296,12 @@ public final class ReportRunner {
    * @param data supplied data
    * @return texts without repeats
    */
-  private static List<String> findWarnings(JsonObject data) {
+  static List<String> findWarnings(JsonObject data) {
     Set<String> found = new LinkedHashSet<>();
     if (!"passed".equals(verdict(data))) {
       JsonObject gate = data.getAsJsonObject("qualityGate");
-      found
-          .add("Quality gate " + verdict(data) + (gate.has("summary") ? ": " + gate.get("summary").getAsString() : ""));
+      found.add("Quality gate " + verdict(data)
+          + (isText(gate.get("summary")) ? ": " + gate.get("summary").getAsString() : ""));
     }
     addTexts(found, data, "warnings", "");
     if (data.has("data") && data.get("data").isJsonObject()) {

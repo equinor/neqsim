@@ -688,8 +688,8 @@ into the task-solving format for report generation:
 ```json
 {
   "action": "toResultsJson",
-  "toolOutput": "<flash result JSON>",
-  "toolName": "runFlash",
+  "toolOutput": {"status": "success", "flash": {"numberOfPhases": 1}},
+  "sourceRunner": "runFlash",
   "taskTitle": "Dew Point Study"
 }
 ```
@@ -698,6 +698,19 @@ The bridge extracts runner-specific key results (flash properties, process
 equipment data, PVT measurements, pipeline profiles, economics, standards
 compliance) and maps them into the standard `results.json` structure with
 `key_results`, `validation`, `approach`, and `conclusions` sections.
+
+Send the whole reply of the calculation tool as `toolOutput`, not only its `data`. The bridge does not check the
+results, but it repeats what the source says about them:
+
+| Source | `qualityGate` of the bridge | `validation.acceptance_criteria_met` | Generated `conclusions` |
+| --- | --- | --- | --- |
+| success, gate `passed` | `passed` | `true` | names the tool |
+| gate `warning`, status `partial`, not converged, or no status at all | `warning` | `false` | says that the results are not accepted, and why |
+| gate `failed` or `blocked` | `failed` | `false` | says that the results are not accepted, and why |
+| status `error` | `failed` | `false` | says that the calculation failed, and why |
+
+The `status` of the reply is `success` when the conversion worked, also for a failed source. Your own `conclusions`
+are used unchanged, so write them yourself for anything that goes into a report.
 
 ---
 

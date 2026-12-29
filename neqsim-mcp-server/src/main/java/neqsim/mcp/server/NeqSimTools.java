@@ -1876,7 +1876,9 @@ public class NeqSimTools {
   public String bridgeTaskWorkflow(@ToolArg(description = "JSON with: 'action' ('toResultsJson' or 'getSchema'). "
       + "For toResultsJson: 'toolOutput' (raw output from any MCP tool), "
       + "'sourceRunner' (tool name, e.g. 'runFlash'), optional 'taskTitle', "
-      + "'approach' (methodology description), 'conclusions'.") String bridgeJson) {
+      + "'approach' (methodology description), 'conclusions'. Give your own conclusions: without them the text "
+      + "only names the tool and says whether it failed or needs review. The qualityGate of the reply repeats the "
+      + "verdict of toolOutput; the bridge itself checks no results.") String bridgeJson) {
     String policyBlocked = enforceToolAccess("bridgeTaskWorkflow");
     if (policyBlocked != null) {
       return policyBlocked;

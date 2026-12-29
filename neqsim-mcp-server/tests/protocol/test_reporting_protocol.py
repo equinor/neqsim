@@ -350,6 +350,44 @@ def test_bridge_results_json(client):
         )
 
 
+def test_bridge_repeats_source_verdict(client):
+    """The reply envelope must not turn a failed source into a passed gate."""
+    for source, verdict in (
+        ({"status": "error", "error": "Flash did not converge"}, "failed"),
+        (
+            {
+                "status": "success",
+                "validation": {"valid": False},
+                "qualityGate": {"verdict": "failed", "summary": "VALVE_PRESSURE_RISE"},
+            },
+            "failed",
+        ),
+        ({"status": "success", "qualityGate": {"verdict": "warning"}}, "warning"),
+        ({"status": "success", "qualityGate": {"verdict": "passed"}}, "passed"),
+    ):
+        result = payload(
+            client.bridge({"sourceRunner": "runFlash", "toolOutput": source})
+        )
+        handoff = result.get("resultsJson", {})
+        passed = verdict == "passed"
+        require(
+            result.get("qualityGate", {}).get("verdict") == verdict,
+            "bridge gate differs from the source",
+            result,
+        )
+        require(
+            handoff.get("validation", {}).get("acceptance_criteria_met") is passed,
+            "acceptance differs from the source",
+            handoff,
+        )
+        require(
+            (handoff.get("conclusions") == "Results generated via runFlash tool.")
+            is passed,
+            "conclusion hides the source verdict",
+            handoff,
+        )
+
+
 def test_bridge_schema(client):
     result = payload(client.bridge({"action": "getSchema"}))
     require(result.get("status") == "success", "bridge schema failed", result)
@@ -450,6 +488,7 @@ def main():
             test_report_switches_and_fail_closed_input,
         ),
         ("results.json bridge", test_bridge_results_json),
+        ("bridge repeats source verdict", test_bridge_repeats_source_verdict),
         ("bridge schema", test_bridge_schema),
         ("bridge fail-closed input", test_bridge_fail_closed_input),
         (

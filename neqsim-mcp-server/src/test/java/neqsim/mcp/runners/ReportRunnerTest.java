@@ -419,6 +419,131 @@ class ReportRunnerTest {
     assertBridgeError(TaskWorkflowBridge.run("{\"action\":\"toResultsJson\"}"));
   }
 
+  @Test
+  void taskWorkflowBridgeSaysThatTheSourceFailed() {
+    JsonObject response = bridge("{\"status\":\"error\",\"error\":\"Flash did not converge\",\"data\":{}}", "");
+    assertEquals("success", response.get("status").getAsString());
+    assertHandoff(response, "failed", false, "failed: Flash did not converge. There are no results");
+    assertFalse(response.getAsJsonObject("validation").get("valid").getAsBoolean());
+
+    // The error list is the usual form of a reply of the MCP server.
+    assertHandoff(
+        bridge("{\"status\":\"error\",\"errors\":[{\"code\":\"X\",\"message\":\"Unknown component\"}],"
+            + "\"validation\":{\"valid\":false},\"qualityGate\":{\"verdict\":\"failed\"}}", ""),
+        "failed", false, "failed: Unknown component.");
+    assertHandoff(bridge("{\"status\":\"blocked\",\"reason\":\"Not in this mode\"}", ""), "failed", false,
+        "failed: Not in this mode.");
+    assertHandoff(bridge("{\"status\":\"error\"}", ""), "failed", false, "failed: status error.");
+  }
+
+  @Test
+  void taskWorkflowBridgeIsNeverBetterThanTheSourceGate() {
+    JsonObject failed = bridge("{\"status\":\"success\",\"qualityGate\":{\"verdict\":\"failed\",\"summary\":"
+        + "\"VALVE_PRESSURE_RISE\"},\"validation\":{\"valid\":false,\"message\":\"valve raises pressure\"}}", "");
+    assertHandoff(failed, "failed", false,
+        "not accepted. The quality gate of runFlash is failed: VALVE_PRESSURE_RISE.");
+    JsonObject validation = failed.getAsJsonObject("resultsJson").getAsJsonObject("validation");
+    assertEquals("valve raises pressure", validation.get("message").getAsString());
+    assertTrue(validation.get("acceptance_note").getAsString().contains("VALVE_PRESSURE_RISE"));
+
+    JsonObject warning = bridge("{\"status\":\"success\",\"warnings\":[\"Outside the range\"],\"validation\":"
+        + "{\"valid\":true},\"qualityGate\":{\"verdict\":\"warning\",\"summary\":\"Review it\"}}", "");
+    assertHandoff(warning, "warning", false, "is warning: Review it.");
+    assertTrue(warning.getAsJsonArray("warnings").toString().contains("Outside the range"));
+
+    assertHandoff(bridge("{\"status\":\"success\",\"qualityGate\":{\"verdict\":\"blocked\"}}", ""), "failed", false,
+        "is blocked.");
+    assertHandoff(bridge("{\"status\":\"success\",\"qualityGate\":{\"verdict\":\"new_word\"}}", ""), "warning", false,
+        "is new_word.");
+  }
+
+  @Test
+  void taskWorkflowBridgeDoubtsSourcesThatDoNotClearlyPass() {
+    assertHandoff(bridge("{\"status\":\"partial\",\"qualityGate\":{\"verdict\":\"passed\"}}", ""), "warning", false,
+        "returned the status partial.");
+    assertHandoff(bridge("{\"status\":\"success\",\"provenance\":{\"converged\":false}}", ""), "warning", false,
+        "has not converged.");
+    assertHandoff(bridge("{\"status\":\"success\",\"validation\":{\"valid\":false,\"message\":\"No feed\"}}", ""),
+        "warning", false, "did not pass: No feed.");
+    assertHandoff(bridge("{\"status\":\"success\",\"validation\":{\"acceptance_criteria_met\":false}}", ""), "warning",
+        false, "did not pass.");
+    assertHandoff(bridge("{\"fluid\":{}}", ""), "warning", false, "does not say whether the calculation succeeded.");
+    assertHandoff(bridge("{\"qualityGate\":{\"engineeringReviewRequired\":true}}", ""), "warning", false,
+        "does not say whether the calculation succeeded.");
+  }
+
+  @Test
+  void taskWorkflowBridgeAlwaysSetsAcceptanceForAPassedSource() {
+    String clean = "Results generated via runFlash tool.";
+    JsonObject response = bridge(
+        "{\"status\":\"success\",\"validation\":{\"valid\":true,\"phase\":\"input_and_flash\"},"
+            + "\"qualityGate\":{\"verdict\":\"passed\"}}",
+        "");
+    assertHandoff(response, "passed", true, clean);
+    JsonObject validation = response.getAsJsonObject("resultsJson").getAsJsonObject("validation");
+    assertEquals("input_and_flash", validation.get("phase").getAsString());
+    assertFalse(validation.has("acceptance_note"));
+
+    // Fields of an unexpected type must not stop the conversion.
+    response = bridge("{\"status\":\"success\",\"validation\":\"PASS\",\"qualityGate\":{\"verdict\":null}}", "");
+    assertHandoff(response, "passed", true, clean);
+    assertEquals("PASS",
+        response.getAsJsonObject("resultsJson").getAsJsonObject("validation").get("source_validation").getAsString());
+  }
+
+  @Test
+  void taskWorkflowBridgeKeepsTheConclusionOfTheCallerForAFailedSource() {
+    String failed = "{\"status\":\"error\",\"message\":\"No solution\"}";
+    assertEquals("Try PR instead",
+        bridge(failed, "Try PR instead").getAsJsonObject("resultsJson").get("conclusions").getAsString());
+    assertHandoff(bridge(failed, "Try PR instead"), "failed", false, "Try PR instead");
+    assertHandoff(bridge(failed, "  "), "failed", false, "failed: No solution.");
+  }
+
+  @Test
+  void reportGivesTheReasonOfAFailedOrRefusedSource() {
+    for (String source : new String[] {"{\"status\":\"error\",\"error\":\"The reason\"}",
+        "{\"status\":\"blocked\",\"reason\":\"The reason\"}"}) {
+      JsonObject error = JsonParser.parseString(ReportRunner.run("{\"data\":" + source + "}")).getAsJsonObject()
+          .getAsJsonArray("errors").get(0).getAsJsonObject();
+      assertEquals("SOURCE_FAILED", error.get("code").getAsString());
+      assertTrue(error.get("message").getAsString().endsWith("The reason"));
+    }
+  }
+
+  /**
+   * Bridges a tool output.
+   *
+   * @param toolOutput tool output as JSON
+   * @param conclusions conclusions of the caller, empty for none
+   * @return reply of the bridge
+   */
+  private static JsonObject bridge(String toolOutput, String conclusions) {
+    JsonObject request = new JsonObject();
+    request.addProperty("sourceRunner", "runFlash");
+    request.add("toolOutput", JsonParser.parseString(toolOutput));
+    if (!conclusions.isEmpty()) {
+      request.addProperty("conclusions", conclusions);
+    }
+    return JsonParser.parseString(TaskWorkflowBridge.run(request.toString())).getAsJsonObject();
+  }
+
+  /**
+   * Checks the three places where the reply tells whether the source can be used.
+   *
+   * @param response reply of the bridge
+   * @param verdict expected verdict of the quality gate
+   * @param accepted expected {@code acceptance_criteria_met}
+   * @param conclusionPart text that the conclusion must have
+   */
+  private static void assertHandoff(JsonObject response, String verdict, boolean accepted, String conclusionPart) {
+    assertEquals(verdict, response.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    JsonObject results = response.getAsJsonObject("resultsJson");
+    assertEquals(accepted, results.getAsJsonObject("validation").get("acceptance_criteria_met").getAsBoolean());
+    String conclusions = results.get("conclusions").getAsString();
+    assertTrue(conclusions.contains(conclusionPart), conclusions);
+  }
+
   private static void assertReportError(String result) {
     assertNotNull(result);
     JsonObject error = JsonParser.parseString(result).getAsJsonObject();
