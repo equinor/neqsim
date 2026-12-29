@@ -258,13 +258,15 @@ class SteadyMaterialProjectionTest {
     blocked(project(), "ambiguous measurement");
   }
 
-  /** Both representations of a material path must agree, including the endpoint names. */
-  @Test
-  void checksExpandedSegment() {
+  /** Registers a segment whose endpoint IDs must agree with the graph. */
+  private void addSegment() {
     graph.addNode(new EngineeringNode("segment", Kind.PIPE_SEGMENT, "s", "s").putProperty("connectionType", "MATERIAL")
         .putProperty("sourceEndpointId", "out").putProperty("targetEndpointId", "in"));
-    blocked(project(), "sourceEndpointId");
-    EngineeringNode port = new EngineeringNode("out", Kind.NOZZLE, "out", "out").putProperty("portName", "gasOut")
+  }
+
+  /** Connects the first sheet's liquid outlet to the registered segment and boundary inlet. */
+  private void connectSegment() {
+    EngineeringNode port = new EngineeringNode("out", Kind.NOZZLE, "out", "out").putProperty("portName", "liquidOut")
         .putProperty("direction", "OUTLET").putProperty("connectionType", "MATERIAL");
     graph.addNode(port);
     graph.addNode(new EngineeringNode("in", Kind.PORT, "in", "in").putProperty("portName", "inlet")
@@ -273,11 +275,101 @@ class SteadyMaterialProjectionTest {
     edge("to", id("tie"), "in", EngineeringEdge.Kind.HAS_PORT, "inlet");
     edge("start", "out", "segment", EngineeringEdge.Kind.PROCESS_FLOW, "source");
     edge("end", "segment", "in", EngineeringEdge.Kind.PROCESS_FLOW, "target");
+  }
+
+  /** Both representations of a material path must agree, including the endpoint names. */
+  @Test
+  void checksExpandedSegment() {
+    addSegment();
+    blocked(project(), "sourceEndpointId");
+    connectSegment();
+    EngineeringNode port = graph.getNode("out").putProperty("portName", "gasOut");
     blocked(project(), "inconsistent port name");
     port.putProperty("portName", "liquidOut");
     assertTrue(project().isSuccess());
     graph.getNode("segment").putProperty("targetEndpointId", "out");
     blocked(project(), "targetEndpointId");
+  }
+
+  /**
+   * Varies one declaration at a time so a second conflicting field cannot hide a missing check.
+   *
+   * @param node passive path member
+   * @param edgeId direct material edge identifying the affected path
+   */
+  private void checkContradictions(EngineeringNode node, String edgeId) {
+    Map<String, String> fields = Map.of("physicalCategory", "VALVE", "NormalPosition", "Closed", "normalPosition",
+        "Closed", "javaClass", "neqsim.process.equipment.valve.ThrottlingValve");
+    fields.forEach((key, value) -> rejectDeclaration(node, edgeId, key, value));
+    rejectDeclaration(node, edgeId, "NormalPosition", "Open");
+    for (String role : new String[] {"CONTROL_VALVE", "ISOLATION_VALVE", "SHUTDOWN_VALVE", "BLOWDOWN_VALVE",
+        "CHECK_VALVE", "SAFETY_RELIEF_VALVE", "RUPTURE_DISK", "BLIND_FLANGE", "SPECTACLE_BLIND", "UNKNOWN"}) {
+      rejectDeclaration(node, edgeId, "pidElementType", role);
+    }
+  }
+
+  /**
+   * Checks persisted evidence and confirms the diagnostic locates the conflict without publishing a model.
+   *
+   * @param node passive path member
+   * @param edgeId matching edge
+   * @param key property to change
+   * @param value incompatible declaration
+   */
+  private void rejectDeclaration(EngineeringNode node, String edgeId, String key, String value) {
+    node.putProperty(key, value);
+    EngineeringGraph restored = EngineeringGraph.fromJson(graph.toJson());
+    node.putProperty(key, null);
+    SimulationResult result = SteadyStateIntake.prepareFromGraph(template, new EngineeringCaseSheet(inputs), restored,
+        omissions);
+    blocked(result, node.getId());
+    String errors = result.getErrors().toString();
+    assertTrue(errors.contains(edgeId) && errors.contains(key), errors);
+  }
+
+  /** An omission reason does not make in-line equipment passive. */
+  @Test
+  void refusesEquipmentOnContinuations() {
+    checkContradictions(assets.get("tie"), "tie-pipe");
+    checkContradictions(assets.get("pipe"), "pipe-letdown");
+  }
+
+  /** The direct material edge cannot override a contradiction in the detailed representation. */
+  @Test
+  void refusesEquipmentOnDetailedPath() {
+    addSegment();
+    connectSegment();
+    for (String member : new String[] {"segment", "out", "in"}) {
+      checkContradictions(graph.getNode(member), "HP-tie");
+    }
+  }
+
+  /** A closed standby valve has no path. Passive declarations and an open valve's fail action are retained. */
+  @Test
+  void preservesPassiveEvidenceAndStandbyIsolation() {
+    addSegment();
+    connectSegment();
+    assets.get("tie").putProperty("pidElementType", "OFF_PAGE_CONNECTOR");
+    assets.get("pipe").putProperty("physicalCategory", "LINE").putProperty("javaClass",
+        "neqsim.process.equipment.stream.Stream");
+    assets.get("pipe").putProperty("pidElementType", "INSULATION");
+    graph.getNode("segment").putProperty("pidElementType", "SPEC_BREAK").putProperty("physicalCategory", "LINE");
+    graph.getNode("out").putProperty("pidElementType", "NOZZLE");
+    assets.get("letdown").putProperty("NormalPosition", "Open").putProperty("FailPosition", "Closed");
+    add("standby", Kind.EQUIPMENT, "Standby isolation").putProperty("pidElementType", "SHUTDOWN_VALVE")
+        .putProperty("NormalPosition", "Closed");
+    String before = graph.toJson();
+    SimulationResult result = project();
+    assertTrue(result.isSuccess(), result::toString);
+    JsonObject evidence = result.getMetadata().getAsJsonObject("engineeringIntake");
+    assertEquals("Standby isolation", evidence.getAsJsonObject("omissions").get(id("standby")).getAsString());
+    assertEquals("HP.liquidOut", evidence.getAsJsonObject("measurements").get(id("PI")).getAsString());
+    assertEquals(before, graph.toJson());
+
+    // A resolved tie and the existing omission reason must not mask conflicting valve data on the next sheet.
+    assets.get("pipe").putProperty("physicalCategory", "VALVE").putProperty("pidElementType", "SHUTDOWN_VALVE")
+        .putProperty("NormalPosition", "Closed");
+    blocked(project(), "pipe-letdown");
   }
 
   /** A tap without a measured line cannot be silently dropped from evidence. */

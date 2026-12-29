@@ -1,7 +1,7 @@
 ---
 name: neqsim-engineering-design-package
 description: "Guides agents through NeqSim EngineeringProject, EngineeringDesignLoop, PidDesignSynthesizer, DexpiEngineeringExporter, EngineeringDeliverableCompiler, and EngineeringApprovalLedger. USE WHEN: building a governed engineering design basis, producing equipment datasheets and weight registers, iterating equipment design modules over cases, synthesizing and checking P&IDs, exporting DEXPI or CFIHOS handovers, validating package numerics, assessing change impact, or recording review decisions."
-last_verified: "2026-12-26"
+last_verified: "2026-12-29"
 ---
 
 # Engineering Design Package
@@ -25,6 +25,9 @@ Run stages in this order:
    the original case sheet. Preserve the declared mixer order and validate `materialPaths` and `measurements`.
    For controlled-line taps, inspect `measurementEvidence` and follow the segment IDs back to material edges.
    Resolve a conflicting line source or equipment class in the register before preparing the case again.
+   Check the reported node and direct edge when a line, boundary, segment or endpoint conflicts with
+   the passive path assumption. Verify the drawing and map in-line equipment explicitly. A normal
+   position belongs on the valve, even when open. See the [design cases guide](../../../docs/engineering/design-cases-and-envelopes.md).
    For either register route check `valveEvidence` by asset ID and runtime name. For a declared
    `pidElementType` only a control valve can represent a fixed letdown. Check normal position separately
    from the fail action. Retain off-path standby devices in the omission register with reasons.
