@@ -161,8 +161,8 @@ class TubingPerformanceSurveyTest {
     feed.setTemperature(90.0, "C");
     feed.run();
     double[] md = {0.0, 1000.0, 2000.0, 3000.0};
-    double[][] surveys = {{0.0, 1000.0, 2000.0, 3000.0}, {0.0, 800.0, 1600.0, 2400.0},
-        {0.0, 1000.0, 2000.0, 2000.0}, {0.0, 1000.0, 500.0, 0.0}};
+    double[][] surveys = {{0.0, 1000.0, 2000.0, 3000.0}, {0.0, 800.0, 1600.0, 2400.0}, {0.0, 1000.0, 2000.0, 2000.0},
+        {0.0, 1000.0, 500.0, 0.0}};
     double[] reportedPressures = {198.5768, 206.6923, 212.5268, 242.3304};
     for (int i = 0; i < surveys.length; i++) {
       TubingPerformance tubing = new TubingPerformance("survey", feed);

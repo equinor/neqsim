@@ -354,9 +354,8 @@ public class InflowPerformance implements Serializable {
    * Uses the average reservoir pressure for drawdown to flowing bottomhole pressure, with denominator
    * {@code ln(re/rw) - 0.75 + skin}. The existing numerical formula is retained. For a constant-pressure outer
    * boundary, use {@link #steadyStateRadialProductivityIndex(double, double, double, double, double, double, double)}
-   * instead.
-   * Useful as a sanity check on an assumed productivity index: if the assumed value and this one differ by more than a
-   * factor of two, one of them is describing a different well.
+   * instead. Useful as a sanity check on an assumed productivity index: if the assumed value and this one differ by
+   * more than a factor of two, one of them is describing a different well.
    * </p>
    *
    * @param permeabilityMilliDarcy permeability in mD, greater than zero

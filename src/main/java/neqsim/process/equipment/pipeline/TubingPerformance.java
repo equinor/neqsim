@@ -345,8 +345,8 @@ public class TubingPerformance extends Pipeline {
    * @param md measured depths of the stations in m, strictly increasing from the wellhead
    * @param tvd true vertical depths of the stations in m (same length as {@code md})
    * @param innerDiameter inner diameter in m of each interval ({@code md.length - 1} values)
-   * @throws IllegalArgumentException if the arrays are inconsistent, contain nonfinite values, are not increasing,
-   * have non-positive diameters or an absolute vertical-depth change greater than the measured-depth interval
+   * @throws IllegalArgumentException if the arrays are inconsistent, contain nonfinite values, are not increasing, have
+   * non-positive diameters or an absolute vertical-depth change greater than the measured-depth interval
    */
   public void setSurvey(double[] md, double[] tvd, double[] innerDiameter) {
     if (md == null || tvd == null || innerDiameter == null || md.length < 2 || tvd.length != md.length
