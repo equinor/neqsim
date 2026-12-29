@@ -184,8 +184,8 @@ class HIPPSCommissioningTest {
 
     HIPPSLogic logic = solver();
     assertDoesNotThrow(() -> logic.validateOperatingPressure(2.8, "MPa"));
-    IllegalArgumentException failure =
-        assertThrows(IllegalArgumentException.class, () -> logic.validateOperatingPressure(30.0, "bara"));
+    IllegalArgumentException failure = assertThrows(IllegalArgumentException.class,
+        () -> logic.validateOperatingPressure(30.0, "bara"));
     assertTrue(failure.getMessage().contains("detector A"));
     assertThrows(IllegalArgumentException.class, () -> logic.validateOperatingPressure(29.0, "bara"));
     assertFalse(logic.isTripped());
