@@ -6,7 +6,6 @@ import org.ojalgo.matrix.decomposition.QR;
 import org.ojalgo.matrix.decomposition.SingularValue;
 import org.ojalgo.matrix.store.MatrixStore;
 import org.ojalgo.matrix.store.R064Store;
-import org.ojalgo.scalar.ComplexNumber;
 
 /**
  * Experimental ojAlgo implementation of the dense array-based linear algebra contract.
@@ -250,10 +249,17 @@ public final class OjAlgoLinearAlgebra implements LinearAlgebraOperations {
     }
     double[] real = new double[matrix.length];
     double[] imaginary = new double[matrix.length];
+    // ojAlgo 57.7 sorts getEigenvalues() by magnitude. Only D retains the column order of V.
+    MatrixStore<Double> block = eigen.getD();
     for (int index = 0; index < real.length; index++) {
-      ComplexNumber value = eigen.getEigenvalues().get(index);
-      real[index] = value.getReal();
-      imaginary[index] = value.getImaginary();
+      real[index] = block.doubleValue(index, index);
+      if (index + 1 < real.length) {
+        double upper = block.doubleValue(index, index + 1);
+        if (upper != 0.0) {
+          imaginary[index] = upper;
+          imaginary[index + 1] = block.doubleValue(index + 1, index);
+        }
+      }
     }
     return new RealBlockEigenDecomposition(real, imaginary, array(eigen.getV()));
   }
