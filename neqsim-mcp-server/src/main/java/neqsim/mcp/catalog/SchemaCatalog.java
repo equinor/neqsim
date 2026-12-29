@@ -47,6 +47,15 @@ public final class SchemaCatalog {
   /** Other names that the pipeline runner accepts for a pipe setting, with the name to prefer. */
   private static final Map<String, String> PIPE_ALIASES = pipeAliases();
 
+  /** Quantities that a runDynamic loop, alarm or trip can measure. */
+  private static final List<String> CONTROL_MEASUREMENTS = Collections
+      .unmodifiableList(Arrays.asList("pressure_bara", "temperature_K", "massFlow_kg_h", "levelFraction", "oilLevel_m",
+          "oilLevelFraction", "interfaceLevel_m", "interfaceLevelFraction", "surgeMargin"));
+
+  /** What the source of a runDynamic measurement is. */
+  private static final String MEASUREMENT_SOURCE = "Canonical stream port, separator for levelFraction, "
+      + "ThreePhaseSeparator for the oil or interface level, or mapped compressor for surge margin";
+
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
   /**
@@ -2059,7 +2068,7 @@ public final class SchemaCatalog {
    */
   private static Map<String, Object> controlPhilosophySchema() {
     Map<String, Object> philosophy = objectProp(
-        "Explicit transient controllers and pressure protection. Replaces inferred separator loops.");
+        "Explicit transient controllers, alarms, trips and pressure protection. Replaces inferred separator loops.");
     Map<String, Object> fields = new LinkedHashMap<>();
     fields.put("description", stringProp("Operating intent and cause-and-effect narrative"));
     fields.put("recordEquipment", stringArraySchema("Equipment names to sample, or [*] for every process unit"));
@@ -2068,9 +2077,8 @@ public final class SchemaCatalog {
         "Engineering-unit PID driving valve opening, compressor speed, or a dynamic cooler utility valve");
     Map<String, Object> pid = new LinkedHashMap<>();
     pid.put("tag", stringProp("Unique controller tag"));
-    pid.put("measurement", enumProp("Controlled quantity and unit",
-        Arrays.asList("pressure_bara", "temperature_K", "massFlow_kg_h", "levelFraction", "surgeMargin")));
-    pid.put("source", stringProp("Canonical stream port, separator for level, or mapped compressor for surge margin"));
+    pid.put("measurement", enumProp("Controlled quantity and unit", CONTROL_MEASUREMENTS));
+    pid.put("source", stringProp(MEASUREMENT_SOURCE));
     pid.put("actuator", stringProp("Name of manipulated equipment"));
     pid.put("setpoint", numberProp("Setpoint in measurement units"));
     pid.put("kp", numberProp("Proportional gain"));
@@ -2088,10 +2096,77 @@ public final class SchemaCatalog {
         Arrays.asList("tag", "measurement", "source", "actuator", "setpoint", "kp", "ti_seconds", "reverseActing"));
     loops.put("items", loop);
     fields.put("loops", loops);
+    fields.put("alarms", alarmSchema());
+    fields.put("trips", tripSchema());
     fields.put("pressureProtection", typedArraySchema(
         "PSDValve or HIPPSValve in valve, sensors [{tag,stream,highHigh_bara}], and voting for HIPPS (e.g. TWO_OUT_OF_THREE)."));
     philosophy.put("properties", fields);
     return philosophy;
+  }
+
+  /**
+   * Describes the alarms of a control philosophy.
+   *
+   * @return alarm list schema
+   */
+  private static Map<String, Object> alarmSchema() {
+    Map<String, Object> fields = measurementFields("Unique alarm tag");
+    fields.put("lowLow", numberProp("Low-low limit in measurement units"));
+    fields.put("low", numberProp("Low limit in measurement units"));
+    fields.put("high", numberProp("High limit in measurement units"));
+    fields.put("highHigh", numberProp("High-high limit in measurement units"));
+    fields.put("deadband", numberProp("Distance back from a limit before the alarm clears; default zero"));
+    fields.put("delay_seconds", numberProp("Time past a limit before the alarm is raised; default zero"));
+    return entrySchema("Alarms. They report in data.alarms and move no valve. Give at least one limit.", fields,
+        Arrays.asList("tag", "measurement", "source"));
+  }
+
+  /**
+   * Describes the latched trips of a control philosophy.
+   *
+   * @return trip list schema
+   */
+  private static Map<String, Object> tripSchema() {
+    Map<String, Object> fields = measurementFields("Unique trip tag");
+    fields.put("low", numberProp("Trip at or below this value; give either low or high"));
+    fields.put("high", numberProp("Trip at or above this value; give either low or high"));
+    fields.put("delay_seconds", numberProp("Time past the limit before the trip; default zero"));
+    fields.put("close", stringArraySchema("ESD, control or throttling valves to close and hold closed"));
+    return entrySchema("Latched trips, each with its own transmitter. Results are in data.trips.", fields,
+        Arrays.asList("tag", "measurement", "source", "close"));
+  }
+
+  /**
+   * Describes the fields that alarms and trips have in common.
+   *
+   * @param tag description of the tag
+   * @return new field map
+   */
+  private static Map<String, Object> measurementFields(String tag) {
+    Map<String, Object> fields = new LinkedHashMap<>();
+    fields.put("tag", stringProp(tag));
+    fields.put("measurement", enumProp("Measured quantity and unit", CONTROL_MEASUREMENTS));
+    fields.put("source", stringProp(MEASUREMENT_SOURCE));
+    fields.put("description", stringProp("Optional note"));
+    return fields;
+  }
+
+  /**
+   * Builds the schema of a list with objects.
+   *
+   * @param description purpose of the list
+   * @param fields fields of an entry
+   * @param required required fields
+   * @return list schema
+   */
+  private static Map<String, Object> entrySchema(String description, Map<String, Object> fields,
+      List<String> required) {
+    Map<String, Object> entry = objectProp("One entry");
+    entry.put("properties", fields);
+    entry.put("required", required);
+    Map<String, Object> list = typedArraySchema(description);
+    list.put("items", entry);
+    return list;
   }
 
   // ========== Dynamic Simulation Schemas ==========
@@ -2126,6 +2201,15 @@ public final class SchemaCatalog {
         "Feed stream name in stream, increasing time_seconds starting at zero, and matching pressure_bara and/or massFlow_kg_h arrays. A list with one object {stream, time_seconds, massFlow_kg_h} for each point is also read. A flow is only used when no valve follows the feed; a valve decides the flow from the pressures. The reply gives actualMassFlow_kg_h. Linear interpolation sampled at integration boundaries.");
     boundarySchedule.put("type", Arrays.asList("object", "array"));
     properties.put("boundarySchedule", boundarySchedule);
+    Map<String, Object> level = new LinkedHashMap<>();
+    level.put("separator", stringProp("Name of a ThreePhaseSeparator"));
+    level.put("oilLevel_m", numberProp("Height of the oil surface from the vessel bottom in metres"));
+    level.put("interfaceLevel_m", numberProp("Height of the oil/water interface from the vessel bottom in metres"));
+    properties.put("initialLevels",
+        entrySchema(
+            "Oil and interface level of three-phase separators at time zero. Without an entry, oil and water "
+                + "share the liquid volume in the ratio of their flows.",
+            level, Arrays.asList("separator", "oilLevel_m", "interfaceLevel_m")));
     properties.put("antiSurgeSystems", typedArraySchema(
         "Same block as in runProcess. The equipment names are checked, but the block does not act in the transient and gives a warning. For surge protection add a controlPhilosophy loop with measurement surgeMargin to processJson."));
     properties.put("duration_seconds", numberProp("Total dynamic simulation duration (seconds)"));

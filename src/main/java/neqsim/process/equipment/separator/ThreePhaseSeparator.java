@@ -382,6 +382,49 @@ public class ThreePhaseSeparator extends Separator {
   }
 
   /**
+   * Select the initial liquid inventories by the heights that a level instrument shows.
+   *
+   * <p>
+   * The heights are measured from the vessel bottom, as in {@link #getOilLevel()} and {@link #getWaterLevel()}. Each
+   * height gives the vessel volume below it, from the circle segment of a horizontal vessel or the cross-section of a
+   * vertical one. The volume below the interface is water and the volume between the two heights is oil. Set the
+   * orientation, diameter and length first, because {@link #setInitialLiquidPhaseVolumes(double, double)} keeps the
+   * volumes and not the heights.
+   * </p>
+   *
+   * @param oilLevelM height of the oil surface in metres
+   * @param interfaceLevelM height of the oil/water interface in metres, not above the oil surface
+   * @throws IllegalArgumentException if the vessel has no size, or a height is outside the vessel or in the wrong order
+   * @throws IllegalStateException if transient inventory has already been initialized
+   */
+  public void setInitialLiquidLevels(double oilLevelM, double interfaceLevelM) {
+    requireUninitializedPhaseVolumes();
+    double top = getMaxLiquidHeight();
+    if (!(getInternalDiameter() > 0.0) || !(getSeparatorLength() > 0.0)) {
+      throw new IllegalArgumentException("Set the vessel diameter and length before the initial levels");
+    }
+    if (!(interfaceLevelM >= 0.0) || !(oilLevelM >= interfaceLevelM) || !(oilLevelM < top)) {
+      throw new IllegalArgumentException("Initial levels must satisfy 0 <= interface <= oil level < " + top
+          + " m, but the interface is " + interfaceLevelM + " m and the oil level is " + oilLevelM + " m");
+    }
+    double waterVolume = volumeBelow(interfaceLevelM);
+    setInitialLiquidPhaseVolumes(volumeBelow(oilLevelM) - waterVolume, waterVolume);
+  }
+
+  /**
+   * Calculates the vessel volume below a height.
+   *
+   * @param heightM height above the vessel bottom in metres
+   * @return volume in cubic metres
+   */
+  private double volumeBelow(double heightM) {
+    if ("vertical".equalsIgnoreCase(getOrientation())) {
+      return Math.PI * getInternalDiameter() * getInternalDiameter() / 4.0 * heightM;
+    }
+    return liquidArea(heightM) * getSeparatorLength();
+  }
+
+  /**
    * Restore the default common-liquid-residence-time allocation before transient initialization.
    *
    * @throws IllegalStateException if transient inventory has already been initialized

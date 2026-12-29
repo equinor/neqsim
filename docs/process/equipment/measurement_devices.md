@@ -252,7 +252,8 @@ proposals.
 `OilLevelTransmitter` reads the total liquid height (the oil/gas interface) and
 `WaterLevelTransmitter` reads the water/oil interface from one authoritative
 `ThreePhaseSeparator`. Both values are metres from the vessel bottom; the oil-layer thickness is
-`oilLevel - waterLevel`.
+`oilLevel - waterLevel`. With the unit `fraction`, the value is the height divided by
+`getMaxLiquidHeight()`. The instrument range stays in metres until `setMaximumValue(1.0)` is called.
 
 ```java
 WaterLevelTransmitter waterInterface =

@@ -1080,6 +1080,16 @@ separator.setInitialLiquidPhaseVolumes(45.0, 33.0); // oil, aqueous; m3
 separator.initializeTransientCalculation();
 ```
 
+When the levels are known and not the volumes, give the two heights above the vessel bottom instead.
+Set the orientation, diameter and length first:
+
+```java
+separator.setInitialLiquidLevels(1.8, 1.0); // oil surface, oil/water interface; m
+```
+
+The volume below the interface is water, and the volume between the heights is oil. The JSON form for
+`runDynamic` is [`initialLevels`](../../integration/web_api_json_process_builder.md#three-phase-separator-levels-alarms-and-trips).
+
 The gas volume is the remaining cylindrical vessel volume. The initial inventory
 uses the equilibrium phase compositions and EOS phase volumes at the solved
 pressure and temperature. For component $i$, it forms

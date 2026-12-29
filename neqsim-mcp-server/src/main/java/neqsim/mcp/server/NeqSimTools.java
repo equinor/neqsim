@@ -1518,8 +1518,10 @@ public class NeqSimTools {
       + "'boundarySchedule' (feed disturbance, one object with lists of equal length: {stream: 'feed', "
       + "time_seconds: [0, 120], massFlow_kg_h: [60000, 30000]} and/or pressure_bara; a list of points is also read), "
       + "'events' (list of valve commands: [{time_seconds: 30, unit: 'XV', action: 'close'}, {time_seconds: 20, "
-      + "unit: 'PCV', property: 'percentValveOpening', value: 0, rampSeconds: 5}]) and 'dynamicPreparation' "
-      + "({autoSize, proposeControls, ...}). Put controlPhilosophy and highPressureTrip inside processJson. "
+      + "unit: 'PCV', property: 'percentValveOpening', value: 0, rampSeconds: 5}]), 'initialLevels' for three-phase "
+      + "separators ([{separator: 'V-101', oilLevel_m: 1.2, interfaceLevel_m: 0.6}]) and 'dynamicPreparation' "
+      + "({autoSize, proposeControls, ...}). Put controlPhilosophy (loops, alarms, trips, pressureProtection) and "
+      + "highPressureTrip inside processJson. "
       + "antiSurgeSystems does not act in a dynamic run; add a controlPhilosophy loop with measurement surgeMargin "
       + "for surge protection. A field that is not read gives a warning.") String dynamicJson) {
     String policyBlocked = enforceToolAccess("runDynamic");

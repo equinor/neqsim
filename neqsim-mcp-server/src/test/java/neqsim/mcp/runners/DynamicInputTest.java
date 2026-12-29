@@ -321,4 +321,56 @@ class DynamicInputTest {
     assertEquals(margin.get(0).getAsDouble(), manualMargin.get(0).getAsDouble(), 1.0e-8);
     assertTrue(margin.get(20).getAsDouble() > manualMargin.get(20).getAsDouble() + 0.1, manualMargin::toString);
   }
+
+  /**
+   * A wrong alarm, trip or start level stops the run with the reason, because a study without it would look protected.
+   *
+   * @param definition field of the process definition, or an empty text
+   * @param extra request field, or an empty text
+   * @param message part of the message
+   */
+  @ParameterizedTest
+  @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
+      "'alarms':[{'tag':'A','measurement':'levelFraction','source':'V','highhigh':0.8}] | '' | highhigh is not a known",
+      "'alarms':[{'tag':'A','measurement':'levelFraction','source':'V'}] | '' | A has no limit",
+      "'alarms':[{'tag':'A','measurement':'levelFraction','source':'V','low':0.8,'high':0.2}] | '' | must rise",
+      "'alarms':[{'tag':'A','measurement':'levelFraction','source':'V','low':0.4,'high':0.5,'deadband':0.1}] | '' | deadband",
+      "'alarms':[{'tag':'A','measurement':'levelFraction','source':'V','high':0.8,'delay_seconds':-1}] | '' | negative",
+      "'alarms':[{'tag':'A','measurement':'levelFraction','source':'feed','high':0.8}] | '' | needs a separator",
+      "'alarms':[{'tag':'A','measurement':'level','source':'V','high':0.8}] | '' | Unknown controlled measurement: level",
+      "'alarms':{'tag':'A'} | '' | must be a JSON list",
+      "'trips':[{'tag':'T','measurement':'levelFraction','source':'V','low':0.1,'high':0.8,'close':['X']}] | '' | either low or high",
+      "'trips':[{'tag':'T','measurement':'levelFraction','source':'V','high':0.8}] | '' | close must be a JSON list",
+      "'trips':[{'tag':'T','measurement':'levelFraction','source':'V','high':0.8,'close':[]}] | '' | has no valve",
+      "'trips':[{'tag':'T','measurement':'levelFraction','source':'V','high':0.8,'close':['V']}] | '' | but not: V",
+      "'trips':[{'tag':'T','measurement':'oilLevel_m','source':'V','high':0.8,'close':['V']}] | '' | ThreePhaseSeparator",
+      "'' | 'initialLevels':[{'separator':'V','oilLevel_m':1,'interfaceLevel_m':0.5}] | must name a ThreePhaseSeparator",
+      "'' | 'initialLevels':[{'separator':'V','oilLevel_m':0.4,'interfaceLevel_m':0.5}] | interfaceLevel_m <= oilLevel_m",
+      "'' | 'initialLevels':[{'separator':'V','oilLevel_m':0.4}] | interfaceLevel_m must be a finite number",
+      "'' | 'initialLevels':{'separator':'V'} | must be a JSON list"})
+  void wrongProtectionOrStartLevelIsRefused(String definition, String extra, String message) {
+    JsonObject reply = run(
+        "'fluid':{'model':'SRK','temperature':303.15,'pressure':30.0,'components':{'methane':1.0}},"
+            + "'process':[{'type':'Stream','name':'feed','properties':{'flowRate':[60000.0,'kg/hr']}},"
+            + "{'type':'Separator','name':'V','inlet':'feed'}]"
+            + ("''".equals(definition) ? "" : ",'controlPhilosophy':{" + definition + "}"),
+        "''".equals(extra) ? "" : extra);
+    assertEquals("error", reply.get("status").getAsString(), reply::toString);
+    assertTrue(reply.getAsJsonArray("errors").toString().replace("\\u003c", "<").contains(message), reply::toString);
+  }
+
+  /** Start levels above the vessel or without the phase in the feed are refused with the vessel name. */
+  @ParameterizedTest
+  @CsvSource({"2.5, 0.5, Initial levels must satisfy", "2.39, 0.5, minimum gas space", "1.0, 0.5, requested nonempty"})
+  void startLevelsMustFitTheVesselAndTheFeed(double oil, double water, String message) {
+    JsonObject reply = run(
+        "'fluid':{'model':'SRK','temperature':303.15,'pressure':30.0,'components':{'methane':1.0}},"
+            + "'process':[{'type':'Stream','name':'feed','properties':{'flowRate':[60000.0,'kg/hr']}},"
+            + "{'type':'ThreePhaseSeparator','name':'V','inlet':'feed',"
+            + "'properties':{'internalDiameter':2.4,'separatorLength':12.0}}]",
+        "'initialLevels':[{'separator':'V','oilLevel_m':" + oil + ",'interfaceLevel_m':" + water + "}]");
+    assertEquals("INPUT_ERROR", reply.getAsJsonArray("errors").get(0).getAsJsonObject().get("code").getAsString(),
+        reply::toString);
+    assertTrue(reply.toString().contains(message), reply::toString);
+  }
 }
