@@ -10,6 +10,7 @@ import neqsim.mcp.runners.StandardsRunner;
 import neqsim.mcp.runners.TransportModels;
 import neqsim.process.equipment.EquipmentFactory;
 import neqsim.process.fielddevelopment.economics.TaxModelRegistry;
+import neqsim.process.fielddevelopment.subsea.SubseaProductionSystem;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 
@@ -1910,9 +1911,34 @@ public final class SchemaCatalog {
     subsea.put("properties", Collections.singletonMap("action", Collections.singletonMap("const", "subsea")));
     subsea.put("required", Arrays.asList("action", "components", "architecture", "wellCount", "waterDepth_m",
         "gasEquivalentSm3dPerWell", "wellhead_bara", "wellhead_C", "tieback_km", "seabed_C", "u_W_m2K", "diameter_in"));
+    addSubseaProperties(properties);
     schema.put("oneOf", Arrays.asList(tank, vfp, coupling, forecast, subsea));
 
     return GSON.toJson(schema);
+  }
+
+  /**
+   * Adds the inputs of the subsea screening, with units and the ranges that the runner checks.
+   *
+   * @param properties properties of the reservoir input
+   */
+  private static void addSubseaProperties(Map<String, Object> properties) {
+    properties.put("architecture", enumProp("Subsea layout",
+        Arrays.stream(SubseaProductionSystem.SubseaArchitecture.values()).map(Enum::name).toList()));
+    properties.putIfAbsent("wellCount", intProp("Number of wells. For subsea 1 to 32"));
+    properties.put("waterDepth_m",
+        numberProp("Subsea: water depth in m, zero or positive. The riser gets the head of the produced fluid, not of "
+            + "seawater. Zero gives no riser. Lines end on the seabed; see risers in the reply for the host"));
+    properties.put("gasEquivalentSm3dPerWell", numberProp("Subsea: rate of each well in Sm3/day as gas, above zero"));
+    properties.put("wellhead_bara", numberProp("Subsea: wellhead pressure in bara, above 5"));
+    properties.put("wellhead_C", numberProp("Subsea: wellhead temperature in Celsius"));
+    properties.put("tieback_km", numberProp("Subsea: distance to the host in km, above zero"));
+    properties.put("seabed_C", numberProp("Subsea: seabed temperature in Celsius"));
+    properties.put("u_W_m2K",
+        numberProp("Subsea: overall heat transfer coefficient in W/(m2 K) on the inside area, zero or positive"));
+    properties.put("diameter_in",
+        numberProp("Subsea: inside diameter of all lines in inches, above zero. The reply warns when the velocity in a "
+            + "line is below 0.1 m/s or above the API RP 14E erosional velocity"));
   }
 
   // ========== Field Economics Schemas ==========

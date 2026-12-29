@@ -9,6 +9,7 @@ optionally, reproducibility.
 
 import itertools
 import os
+from bisect import bisect_left
 from datetime import timedelta
 
 from .cycle import _utc, run_cycle
@@ -253,37 +254,36 @@ def tune_drift(
 
 
 def score(events, expected, start, end):
-    """Match triggers to expected events; return per-event results and false alarms."""
-    results, used = [], set()
-    for item in expected:
+    """Match as many expected windows as possible, with one alert per window."""
+    results, windows, available = [], [], {}
+    for index, item in enumerate(expected):
         onset = _utc(parse_time(item["onset"]))
         limit = onset + timedelta(days=float(item.get("max_delay_days", 30)))
-        hit = next(
-            (
-                i
-                for i, e in enumerate(events)
-                if e["trigger"] == item["trigger"]
-                and onset <= _utc(parse_time(e["time"])) <= limit
-                and i not in used
-            ),
-            None,
-        )
-        if hit is not None:
+        windows.append((limit, onset, index))
+        results.append(dict(item, detected=False))
+        available.setdefault(item["trigger"], [])
+    watched = set(available)
+    for index, event in enumerate(events):
+        if event["trigger"] in watched:
+            available[event["trigger"]].append((_utc(parse_time(event["time"])), index))
+    for alerts in available.values():
+        alerts.sort()
+
+    # Give the earliest-deadline window its earliest eligible alert. Any later
+    # window that also admits it can use a later alert in this window instead.
+    used = set()
+    for limit, onset, index in sorted(windows):
+        row = results[index]
+        alerts = available[row["trigger"]]
+        pos = bisect_left(alerts, onset, key=lambda alert: alert[0])
+        if pos < len(alerts) and alerts[pos][0] <= limit:
+            when, hit = alerts.pop(pos)
             used.add(hit)
-            delay = (
-                _utc(parse_time(events[hit]["time"])) - onset
-            ).total_seconds() / 86400.0
-            results.append(
-                dict(
-                    item,
-                    detected=True,
-                    detected_at=events[hit]["time"],
-                    delay_days=round(delay, 2),
-                )
+            row.update(
+                detected=True,
+                detected_at=events[hit]["time"],
+                delay_days=round((when - onset).total_seconds() / 86400.0, 2),
             )
-        else:
-            results.append(dict(item, detected=False))
-    watched = {item["trigger"] for item in expected}
     false_alarms = [
         e for i, e in enumerate(events) if i not in used and e["trigger"] in watched
     ]

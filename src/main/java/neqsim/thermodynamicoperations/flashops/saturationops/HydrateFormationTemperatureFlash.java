@@ -468,18 +468,12 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
       // Update temperature
       temp = system.getTemperature() - dT;
 
-      // Once opposite signs have been evaluated, retain the root bracket. A periodic
-      // bisection prevents a nearly flat secant from repeatedly selecting one endpoint.
-      if (Double.isFinite(lowerTemperature) && Double.isFinite(upperTemperature)
-          && lowerTemperature < upperTemperature) {
-        double width = upperTemperature - lowerTemperature;
-        double interpolated = lowerTemperature + width * lowerResidual / (lowerResidual - upperResidual);
-        double margin = 0.1 * width;
-        if (iter % 4 == 0 || !Double.isFinite(interpolated) || interpolated <= lowerTemperature + margin
-            || interpolated >= upperTemperature - margin) {
-          interpolated = lowerTemperature + 0.5 * width;
-        }
-        temp = interpolated;
+      // Once opposite signs have been evaluated, retain the root bracket.
+      boolean bracketed = Double.isFinite(lowerTemperature) && Double.isFinite(upperTemperature)
+          && lowerTemperature < upperTemperature;
+      if (bracketed) {
+        temp = nextBracketedTemperature(temp, lowerTemperature, lowerResidual, upperTemperature, upperResidual,
+            iter > 2 && Math.abs(oldDiff) > 0.5 * Math.abs(oldOldDiff));
       }
 
       // Ensure temperature stays in reasonable range (150K to 350K)
@@ -498,8 +492,8 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
       // Calculate new difference
       diff = residual(system);
 
-      // Check for oscillation and dampen if needed
-      if (iter > 3 && Math.abs(diff) > Math.abs(oldDiff) * 1.1) {
+      // Check for oscillation and dampen if needed. A bracket already guards the search.
+      if (!bracketed && iter > 3 && Math.abs(diff) > Math.abs(oldDiff) * 1.1) {
         // Oscillating - take smaller step
         temp = (oldTemp + temp) / 2.0;
         system.setTemperature(temp);
@@ -541,6 +535,36 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
         throw new IllegalStateException("CO2/brine hydrate temperature did not converge: residual=" + diff);
       }
     }
+  }
+
+  /**
+   * Selects the next trial temperature inside a bracket of the hydrate boundary.
+   *
+   * <p>
+   * The secant step is kept wherever it falls inside the bracket, because it converges superlinearly near the root,
+   * where it lies close to one end. The bracket is halved when the last step did not halve the residual, so that a flat
+   * or discontinuous residual cannot hold the search at one end.
+   * </p>
+   *
+   * @param secant temperature proposed by the secant step in kelvin
+   * @param lower lower bracket temperature in kelvin
+   * @param lowerResidual residual at the lower temperature
+   * @param upper upper bracket temperature in kelvin
+   * @param upperResidual residual at the upper temperature, of opposite sign
+   * @param slowProgress whether the last step failed to halve the residual
+   * @return temperature strictly inside the bracket in kelvin
+   */
+  static double nextBracketedTemperature(double secant, double lower, double lowerResidual, double upper,
+      double upperResidual, boolean slowProgress) {
+    double middle = lower + 0.5 * (upper - lower);
+    if (slowProgress) {
+      return middle;
+    }
+    if (secant > lower && secant < upper) {
+      return secant;
+    }
+    double interpolated = lower + (upper - lower) * lowerResidual / (lowerResidual - upperResidual);
+    return interpolated > lower && interpolated < upper ? interpolated : middle;
   }
 
   /**

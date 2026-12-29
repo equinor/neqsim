@@ -1,8 +1,8 @@
 ---
 name: neqsim-depressurization-mdmt
-version: "1.1.1"
+version: "1.1.2"
 description: "Emergency depressurization (blowdown) per API 521 and MDMT assessment per ASME UCS-66 / API 579 / EN 13445 with a VU-flash transient model. USE WHEN: sizing a blowdown valve, producing a P-vs-time curve under fire or depressurization, checking MDMT against blowdown end-temperature, supplying relief/flare source terms, or separating blowdown from trapped-liquid rupture. Anchors on DepressurizationSimulator and MDMTCalculator."
-last_verified: "2026-12-27"
+last_verified: "2026-12-29"
 requires:
   java_packages:
     - neqsim.process.safety.depressurization
@@ -514,9 +514,16 @@ charging overpressure with relief-demand flag).
 - **`NonEquilibriumBlowdownModel` applies a fire by default.** For a cold (MDMT) blowdown call
   `setFireEnabled(false)`. Since 2026-11-21 the vapour balance includes flow-work cooling; before that a
   no-fire run kept the gas at its initial temperature, so older NEM MDMT results are not conservative.
-  The liquid zone now also flashes isenthalpically at each new pressure (`setFlashBoilOffEnabled`). For a
-  105 m³ separator (40 bara, 40 mm RO, no fire) NEM gave 3.2 barg after 15 min (equilibrium VU model 3.4 barg)
-  and a minimum gas temperature of 21 °C, between the equilibrium wet (+50 °C) and dry (−41 °C) cases.
+  The liquid zone also flashes at each new pressure (`setFlashBoilOffEnabled`).
+- **Read the coldest metal from `minimumMetalTemperatureK`, not from `wallTemperatureK`.** The first is the coldest
+  inner surface of the dry or wetted wall, the second the mean of all metal. Both pressures of the model are in **Pa**.
+  The vapour-side film coefficient is calculated from the vapour state; call `setInsideGasCoefficient(h)` only to test
+  the sensitivity, and use `setWallMaterial(15.0, 7900.0)` for austenitic stainless steel. Report the result as
+  screening and give the coldest fluid temperature as the lower bound.
+- **NeqSim 3.32.0 and earlier give a too warm wall and liquid from `NonEquilibriumBlowdownModel`.** They use one
+  lumped wall, a constant 30 W/(m²·K) and a flash that takes no latent heat from the liquid. In a 50 m³ condensate case
+  from 100 to 5 bara the liquid ended at 14 °C instead of −5 °C, and the coldest wall was 14.4 °C instead of 7.3 °C.
+  Rerun older cold blowdown results.
 
 ## Time-resolved flare loads
 

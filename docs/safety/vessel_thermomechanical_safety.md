@@ -100,7 +100,10 @@ The `NemResult` exposes time-series lists (`timeS`, `pressureBara`,
 `liquidMassKg`) and scalar summaries (`initialPressureBara`,
 `finalGasTemperatureK`, `finalLiquidTemperatureK`,
 `maxTemperatureBifurcationK`, `flashFallbackCount`, `temperatureFloorStepCount`,
-`wallUpperLimitStepCount`). Nonzero temperature limit counts identify a
+`wallUpperLimitStepCount`). For the metal it adds `minimumMetalTemperatureK`,
+`dryWallInnerTemperatureK`, `wettedWallInnerTemperatureK` and the basis of these numbers:
+`insideGasCoefficient`, `insideGasCoefficientCalculated`, `filmCoefficientFallbackCount` and
+`wallThicknessM`. `wallTemperatureK` is only the mean of all metal. Nonzero temperature limit counts identify a
 trajectory in which the model clipped an integrated temperature. Review the
 wall inputs and confirm timestep convergence before using its temperature extrema.
 
@@ -110,9 +113,49 @@ $m c_v \, dT = Q - (h - u)\, dm_{out}$ with $h - u = Z R T / M$, so the vapour n
 exchange, so a no-fire blowdown kept the gas at its initial temperature. In a fire case the vapour first dips below
 the liquid and is then superheated by the wall. The fire is applied by default (also when `setFireExposure` is not
 called). For an MDMT check without fire, call `model.setFireEnabled(false)`: the wall then exchanges heat only with
-the contents and the outside is adiabatic. Each step also flashes the liquid zone isenthalpically at the new pressure and moves the vapour it forms to the vapour zone (`setFlashBoilOffEnabled(false)` restores the earlier wall-heat-only boil-off); without it a cold blowdown emptied the vapour zone and stopped early. Only the first liquid phase (oil, else aqueous) forms the liquid zone, so
+the contents and the outside is adiabatic. Each step also flashes the liquid zone at the new pressure, with $dH = dQ + V\,dP$, and moves the vapour it forms to the vapour zone. The latent heat comes from the liquid, which cools (`setFlashBoilOffEnabled(false)` restores the earlier wall-heat-only boil-off); without it a cold blowdown emptied the vapour zone and stopped early. Only the first liquid phase (oil, else aqueous) forms the liquid zone, so
 an oil/water inventory should be lumped into one liquid phase before use. `NonEquilibriumBlowdownModelTest` covers
-both cases (measured 2026-11-21).
+both cases.
+
+**Wall model and coldest metal.** The metal behind the vapour and the metal behind the liquid are separate zones with
+conduction through the thickness. The thickness is wall mass / (density × wall area); `setWallMaterial(k, density)`
+replaces the carbon steel defaults of 45 W/(m·K) and 7850 kg/m³. The vapour-side film coefficient is calculated in
+every step from natural convection (Churchill-Chu) at the vapour state. `setInsideGasCoefficient(h)` replaces it with a
+constant. The liquid side uses the larger of nucleate boiling and natural convection.
+
+```java
+SystemInterface condensate = new SystemSrkEos(293.15, 100.0);
+String[] names = {"methane", "ethane", "propane", "n-butane", "n-pentane", "n-heptane", "nC10"};
+double[] fractions = {0.72, 0.08, 0.05, 0.04, 0.03, 0.05, 0.03};
+for (int i = 0; i < names.length; i++) {
+  condensate.addComponent(names[i], fractions[i]);
+}
+condensate.setMixingRule("classic");
+
+// 50 m3, 50 mm orifice, Cd 0.85. Back pressure and stop pressure are in Pa.
+NemResult cold = new NonEquilibriumBlowdownModel(condensate, 50.0, 0.050, 0.85, 1.013e5)
+    .setFireEnabled(false).setWall(12000.0, 480.0)
+    .setTimeStep(0.5).setMaxTime(900.0).setStopPressure(5.0e5).run();
+double coldestMetalC = cold.minimumMetalTemperatureK - 273.15; // 7.3 °C, wall 28.2 mm thick
+```
+
+In this case the vapour-side coefficient rises to 155 W/(m²·K) near 70 bara and falls to 23 W/(m²·K) at 5 bara. The
+coldest vapour is −54.0 °C and the liquid ends at −5.0 °C. The coldest metal depends strongly on the coefficient, so
+run a range as well:
+
+| Vapour-side coefficient | Coldest dry wall | Coldest wetted wall |
+| --- | --- | --- |
+| calculated | 7.3 °C | 8.9 °C |
+| 30 W/(m²·K) | 12.8 °C | 8.7 °C |
+| 100 W/(m²·K) | 2.1 °C | 8.8 °C |
+| 300 W/(m²·K) | −10.4 °C | 9.3 °C |
+| 1000 W/(m²·K) | −20.6 °C | 9.7 °C |
+
+`minimumMetalTemperatureK` is a screening value, not a qualified minimum design metal temperature. The model has one
+temperature along the height of each zone and no local effects at nozzles, supports or the blowdown line, where jets
+and condensate can make the metal colder. The vapour balance uses constant heat capacities within a step and leaves out
+the heat of condensation in the cold vapour. The model has not been compared with blowdown experiments. The
+coldest fluid temperature of the same run is a lower bound for the metal of the vessel wall.
 
 ---
 

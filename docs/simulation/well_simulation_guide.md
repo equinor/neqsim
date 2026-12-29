@@ -455,7 +455,7 @@ Model wells producing from multiple reservoir layers.
 
 ```java
 // Create fluid streams for each layer
-SystemInterface layer1Fluid = new SystemSrkEos(80, 200);
+SystemInterface layer1Fluid = new SystemSrkEos(273.15 + 80.0, 200.0);
 layer1Fluid.addComponent("methane", 0.90);
 layer1Fluid.addComponent("ethane", 0.07);
 layer1Fluid.addComponent("propane", 0.03);
@@ -463,7 +463,7 @@ layer1Fluid.setMixingRule("classic");
 Stream layer1Stream = new Stream("layer1", layer1Fluid);
 layer1Stream.run();
 
-SystemInterface layer2Fluid = new SystemSrkEos(95, 220);
+SystemInterface layer2Fluid = new SystemSrkEos(273.15 + 95.0, 220.0);
 layer2Fluid.addComponent("methane", 0.85);
 layer2Fluid.addComponent("ethane", 0.10);
 layer2Fluid.addComponent("propane", 0.05);
@@ -473,8 +473,9 @@ layer2Stream.run();
 
 // Create multi-layer well
 WellFlow well = new WellFlow("commingled_well");
-well.addLayer("Upper Sand", layer1Stream, 200.0, 1.0e-6);  // 200 bara, PI
-well.addLayer("Lower Sand", layer2Stream, 220.0, 1.5e-6);  // 220 bara, PI
+well.setInletStream(layer1Stream);  // Connects the well to the flowsheet
+well.addLayer("Upper Sand", layer1Stream, 200.0, 1.0e-6);  // 200 bara, PI in MSm3/day/bar²
+well.addLayer("Lower Sand", layer2Stream, 220.0, 1.5e-6);  // 220 bara, PI in MSm3/day/bar²
 well.setOutletPressure(150.0, "bara");  // Common BHP
 well.run();
 
@@ -484,6 +485,17 @@ System.out.println("Layer 1 flow: " + layerRates[0] + " MSm³/day");
 System.out.println("Layer 2 flow: " + layerRates[1] + " MSm³/day");
 System.out.println("Total flow: " + well.getOutletStream().getFlowRate("MSm3/day"));
 ```
+
+A `WellFlow` with layers is solved from the bottom-hole pressure to the rate, with
+`q = PI × (Pr² − Pwf²)` for each layer. A single-layer well is by default solved the other way,
+from the inlet rate to the bottom-hole pressure.
+
+- The layer index has the unit MSm³/day/bar², as in `setWellProductionIndex`. Divide an index in
+  Sm³/day/bar² by 1.0e6 first.
+- The outlet is the mixture of the flowing layers in proportion to their rates. Its temperature
+  follows from the energy balance of the mixing. A layer below the bottom-hole pressure is closed.
+- `getLayerFlowRates` accepts standard volume, molar and mass units, such as `MSm3/day`, `Sm3/day`,
+  `kmol/hr` and `kg/hr`. Other units are refused.
 
 ### Using WellSystem for Multi-Layer
 

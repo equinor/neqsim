@@ -3,6 +3,8 @@ package neqsim.pvtsimulation.flowassurance;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 import neqsim.pvtsimulation.flowassurance.ScaleBrineActivities.Model;
 
@@ -16,6 +18,53 @@ class CalciumSulfateEquilibriumTest {
   private static final double HYDRATION = 0.03603056;
   private static final String GYPSUM = "CaSO4.2H2O";
   private static final String ANHYDRITE = "CaSO4";
+
+  /** Reports the exact barite catalog omissions rather than implying coverage from an SI value. */
+  @Test
+  void reportsSixMissingPitzerRowsForBariteBrine() {
+    ScalePredictionCalculator p = water(80.0, 0.0, 0.00293, 1.4106);
+    p.setPressureBara(100.0);
+    p.setBariumConcentration(0.0018 * 137327.0);
+    MultiMineralScaleEquilibrium eq = solve(p, Model.PITZER, 1.0, 1.40834, 0.0, 0.0);
+    JsonObject report = JsonParser.parseString(eq.toJson()).getAsJsonObject();
+    JsonObject conditions = report.getAsJsonObject("conditions");
+    assertTrue(conditions.has("pitzerOmittedSourceRows"), conditions.toString());
+    var rows = conditions.getAsJsonArray("pitzerOmittedSourceRows");
+    assertEquals(6, rows.size(), rows.toString());
+    for (String prefix : new String[] {"B0:", "B1:", "C0:"}) {
+      assertTrue(rows.toString().contains(prefix + "[Ba++, SO4--]"), rows.toString());
+    }
+    JsonObject barite = report.getAsJsonObject("minerals").getAsJsonObject("BaSO4");
+    assertEquals("PITZER_PARAMETER_GAPS_UNQUALIFIED", barite.get("pitzerParameterEvidence").getAsString());
+    assertTrue(barite.get("precipitated_mgL").getAsDouble() > 0.0);
+    assertTrue(report.get("warnings").toString().contains("treated as zero"));
+  }
+
+  /** Full produced-water results name omitted rows and distinguish calcium solubility evidence. */
+  @Test
+  void reportsMixedSulphateOmissionsForBothTraceMinerals() {
+    ScalePredictionCalculator p = water(80.0, 0.09106, 0.00293, 1.4106);
+    p.setPressureBara(100.0);
+    p.setBariumConcentration(0.0018 * 137327.0);
+    p.setStrontiumConcentration(0.00451 * 87620.0);
+    MultiMineralScaleEquilibrium eq = solve(p, Model.PITZER, 1.0, 1.59948, 0.0, 0.0);
+    JsonObject report = JsonParser.parseString(eq.toJson()).getAsJsonObject();
+    JsonObject conditions = report.getAsJsonObject("conditions");
+    assertTrue(conditions.has("pitzerOmittedSourceRows"), conditions.toString());
+    assertEquals(18, conditions.getAsJsonArray("pitzerOmittedSourceRows").size(), conditions.toString());
+    assertEquals("OUT_OF_DOMAIN", conditions.get("calciumSulfateEvidence").getAsString());
+    JsonObject minerals = report.getAsJsonObject("minerals");
+    for (String formula : new String[] {"BaSO4", "SrSO4"}) {
+      assertEquals("PITZER_PARAMETER_GAPS_UNQUALIFIED",
+          minerals.getAsJsonObject(formula).get("pitzerParameterEvidence").getAsString());
+    }
+    assertEquals(408.0, minerals.getAsJsonObject("BaSO4").get("precipitated_mgL").getAsDouble(), 1.0);
+    // Reusing this solver in a legacy route must not retain full-Pitzer coverage diagnostics.
+    eq.setActivityModel(MultiMineralScaleEquilibrium.ActivityModel.DAVIES).solve();
+    JsonObject legacy = JsonParser.parseString(eq.toJson()).getAsJsonObject();
+    assertFalse(legacy.getAsJsonObject("conditions").has("pitzerOmittedSourceRows"));
+    assertFalse(legacy.has("warnings"));
+  }
 
   /**
    * Prepares concentrations on an explicit initial-litre basis.

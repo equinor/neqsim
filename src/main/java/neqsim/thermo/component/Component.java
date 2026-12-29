@@ -1795,10 +1795,17 @@ public abstract class Component implements ComponentInterface {
     return R * temperature * (-temperature * getdfugdt());
   }
 
-  /** {@inheritDoc} */
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * Uses the logarithm that the component keeps, because the fugacity coefficient of a divalent ion can be smaller than
+   * the smallest double.
+   * </p>
+   */
   @Override
   public final double getGresTP(double temperature) {
-    return R * temperature * (Math.log(getFugacityCoefficient()));
+    return R * temperature * getLogFugacityCoefficient();
   }
 
   /** {@inheritDoc} */

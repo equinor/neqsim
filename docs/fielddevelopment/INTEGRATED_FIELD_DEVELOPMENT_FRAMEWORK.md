@@ -787,6 +787,17 @@ System.out.println("  Pipeline: " + result.getPipelineCostMusd() + " MUSD");
 System.out.println("  Umbilical: " + result.getUmbilicalCostMusd() + " MUSD");
 ```
 
+The arrival pressure and temperature of the result are at the end of the flowline, on the seabed. The pressure at the
+host is the outlet pressure of the riser (`getRisers()` or `getSteelRisers()`). The riser has the head of the produced
+fluid, not of seawater, and no heat loss. A water depth of zero gives no riser. A negative water depth and a diameter
+that is not positive are refused.
+
+Check `getLineVelocities()` after a run. It gives the velocity at both ends of each flowline and riser, and
+`getWarning()` explains a velocity below 0.1 m/s or above the API RP 14E erosional velocity (c = 100). With a very low
+velocity the friction is close to zero and a line with heat loss ends at the seabed temperature, so the result looks
+normal although the diameter does not fit the flow. The MCP tool `runReservoir` with `action: subsea` gives the same
+velocities and warnings.
+
 ### Detailed SURF Equipment Modeling
 
 For detailed engineering, use the dedicated SURF equipment classes:
