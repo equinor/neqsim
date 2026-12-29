@@ -244,6 +244,8 @@ to pass:
 | Temperature | mean per-tray change of the last sweep | `~0.02 K x complexity`; `NaN` for simultaneous solvers, which then require the MESH gate instead |
 | Mass | external feed/product balance | `~0.016 x complexity` |
 | Energy | tray enthalpy balance | not enforced by default (`setEnforceEnergyBalanceTolerance(true)`) |
+| Whole-column energy | `getExternalEnergyBalanceError()`: products minus feeds and duties / sum of absolute duties | `0.02`, or a looser `setEnthalpyBalanceTolerance` |
+| Reflux ratio | published reflux / distillate against `setCondenserRefluxRatio` | `0.02`, or a looser `setMassBalanceTolerance` |
 | Internal traffic | max tray traffic / feed | 100 |
 | Internal-flow stationarity (sequential solvers) | `getLastInternalFlowChange()` — summed tray outlet flow change of the last sweep / feed | `getInternalFlowStationarityTolerance()`, default `max(1e-3, mass tolerance / 16)` |
 | Per-tray material balance | `getLastTrayMaterialBalanceError()` — summed absolute tray imbalance / tray throughput | `getTrayMaterialBalanceTolerance()`, default `0.02` |
@@ -258,6 +260,9 @@ duties or a tray profile.
 > component by its own throughput, so a trace component going from 1e-25 to
 > 1.2e-25 mol/hr reads as a 0.17 residual. Use
 > `getLastTrayMaterialBalanceError()`, which weights by tray throughput.
+
+A stripper with a Murphree efficiency below one normally fails the whole-column energy check: the sequential solvers
+correct the vapour of a tray and not its liquid. Use ideal stages, with fewer trays, and do not loosen the tolerance.
 
 ### Columns without a steady state (`isInternalInventoryAccumulating()`)
 
