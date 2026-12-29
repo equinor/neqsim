@@ -270,6 +270,11 @@ and makes `valid` false. Outside the covered routes, including water-hammer requ
 `runPipeline`, `SCHEMA_OK` qualifies the schema check with a skipped-field caveat (or
 `FIELD_CHECK_SKIPPED` accompanies a schema error). Use the dedicated `runWaterHammer` schema
 for that route. An unknown tool name gives the error `UNKNOWN_TOOL`.
+For process definitions, a narrower check reports `UNKNOWN_PROCESS_FLUID_FIELD` for unknown named
+fields directly inside `fluid` or named `fluids` definitions, including each area of a ProcessModel.
+These warnings also appear in successful `runProcess` results and lower a passed quality gate to warning.
+The calculation is not rewritten. This is not complete checking of nested cut/component data, equipment
+properties, or case-specific inputs; the request-level skipped-field caveat still applies.
 
 ## Browsable Resources (Stable)
 

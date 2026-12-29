@@ -125,6 +125,49 @@ public final class InputFieldCheck {
   }
 
   /**
+   * Checks only the named fields of fluid definitions in a single process area. Component names, cut data and other
+   * nested objects are not field names at this level. The rest of the process input is not a complete schema.
+   *
+   * @param process single-area process definition
+   * @return unused top-level fluid fields, qualified by their input path
+   */
+  public static List<UnusedField> findProcessFluidFields(JsonObject process) {
+    JsonObject schema = SCHEMAS.computeIfAbsent("run_process",
+        name -> JsonParser.parseString(SchemaCatalog.getSchema(name, "input")).getAsJsonObject());
+    JsonObject properties = schema.getAsJsonObject("properties").getAsJsonObject("fluid").getAsJsonObject("properties");
+    List<UnusedField> unused = new ArrayList<>();
+    collectFluidFields(process.get("fluid"), "fluid", properties, Set.of("temperature_C", "pressure_bara"), unused);
+    if (process.has("fluids") && process.get("fluids").isJsonObject()) {
+      for (Map.Entry<String, JsonElement> named : process.getAsJsonObject("fluids").entrySet()) {
+        collectFluidFields(named.getValue(), "fluids." + named.getKey(), properties, Collections.emptySet(), unused);
+      }
+    }
+    return unused;
+  }
+
+  /**
+   * Checks the fields at one fluid definition level without inspecting its data-valued keys.
+   *
+   * @param definition fluid input
+   * @param path path to the definition
+   * @param properties advertised builder fields
+   * @param aliases additional accepted fields
+   * @param unused findings to append
+   */
+  private static void collectFluidFields(JsonElement definition, String path, JsonObject properties,
+      Set<String> aliases, List<UnusedField> unused) {
+    if (definition == null || !definition.isJsonObject()) {
+      return;
+    }
+    JsonObject input = definition.getAsJsonObject();
+    for (String name : input.keySet()) {
+      if (!properties.has(name) && !aliases.contains(name) && !NOTES.contains(name)) {
+        unused.add(new UnusedField(path + "." + name, name, suggest(name, properties, Collections.emptySet(), input)));
+      }
+    }
+  }
+
+  /**
    * Adds a warning for every unused field to the reply of a tool, and lowers a passed quality gate to a warning. A
    * reply with an error is not changed, and a field that the runner has already named is not reported twice.
    *

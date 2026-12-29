@@ -626,6 +626,10 @@ public class Validator {
       }
       return;
     }
+    for (InputFieldCheck.UnusedField field : InputFieldCheck.findProcessFluidFields(root)) {
+      issues.add(Issue.warning("UNKNOWN_PROCESS_FLUID_FIELD", field.message("run_process"),
+          "Check the fluid definition; a default value may be used instead."));
+    }
     if (root.has("fluid")) {
       validateFluidBlock(root.getAsJsonObject("fluid"), issues);
     } else if (!root.has("fluids")) {

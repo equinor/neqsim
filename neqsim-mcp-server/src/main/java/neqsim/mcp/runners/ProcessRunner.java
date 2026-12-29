@@ -571,10 +571,43 @@ public class ProcessRunner {
     } else if (solvedIssue != null && !simulationFailed && !balanceFailed && !unitsUnsolved) {
       summary = solvedIssue.get("message").getAsString();
     }
+    JsonObject unusedFluidField = firstUnusedFluidField(validationIssues);
+    if (unusedFluidField != null && solvedIssue == null && !simulationFailed && !balanceFailed && !unitsUnsolved) {
+      summary = unusedFluidField.get("message").getAsString();
+    }
     boolean failed = simulationFailed || balanceFailed || solvedIssueFailed || productsEstimated;
-    String verdict = failed ? "failed" : unitsUnsolved || solvedIssue != null ? "warning" : "passed";
+    String verdict = failed ? "failed"
+        : unitsUnsolved || solvedIssue != null || unusedFluidField != null ? "warning" : "passed";
     ApiEnvelope.applyStandardFields(simObj, "runProcess", provenance, validation,
         ApiEnvelope.qualityGate(verdict, summary, true));
+  }
+
+  /**
+   * Finds the first warning about a fluid field that was ignored before the calculation.
+   *
+   * @param validationIssues all validation findings
+   * @return the first unused fluid field issue, or null
+   */
+  private static JsonObject firstUnusedFluidField(JsonArray validationIssues) {
+    if (validationIssues != null) {
+      for (JsonElement element : validationIssues) {
+        JsonObject issue = element.getAsJsonObject();
+        if (isUnusedFluidField(issue)) {
+          return issue;
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Identifies a pre-flight unused fluid field warning that should lower a passed gate.
+   *
+   * @param issue validation finding
+   * @return true for unknown fluid fields
+   */
+  private static boolean isUnusedFluidField(JsonObject issue) {
+    return issue.has("code") && "UNKNOWN_PROCESS_FLUID_FIELD".equals(issue.get("code").getAsString());
   }
 
   /**
@@ -2138,6 +2171,15 @@ public class ProcessRunner {
   private static void addValidationIssues(JsonObject response, JsonArray validationIssues) {
     if (validationIssues != null && validationIssues.size() > 0) {
       response.add("validationIssues", validationIssues);
+      for (JsonElement element : validationIssues) {
+        JsonObject issue = element.getAsJsonObject();
+        if (isUnusedFluidField(issue)) {
+          if (!response.has("warnings")) {
+            response.add("warnings", new JsonArray());
+          }
+          response.getAsJsonArray("warnings").add(issue.get("message").getAsString() + " A default value may be used.");
+        }
+      }
     }
   }
 
