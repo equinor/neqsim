@@ -27,8 +27,11 @@ The adapter uses `GasTurbineUnit` site rating, ambient pressure, degradation and
 exhaust-temperature derating, `ElectricMotor` inverse conversion and its optional
 `ElectricMotorDriver`, and `Generator` inverse conversion with an optional
 `LoadEfficiencyCurve`. Motor environmental derating is configured on its
-performance model in degrees Celsius and altitude in metres; turbine ambient
-temperature is in K. The motor/VFD model already includes drive losses: do not
+performance model in degrees Celsius and altitude in metres. The generic motor
+factor applies the altitude correction above 1,000 m independently of the
+temperature correction above 40 °C. When both apply, their factors multiply.
+Use the equipment-specific site rating for engineering qualification. Turbine
+ambient temperature is in K. The motor/VFD model already includes drive losses: do not
 apply a second generic VFD efficiency to the same stage.
 
 All power-train powers are positive **W**, mass rates **kg/s**, speed **rpm** and
