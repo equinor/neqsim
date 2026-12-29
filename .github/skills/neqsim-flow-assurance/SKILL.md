@@ -1,7 +1,7 @@
 ---
 name: neqsim-flow-assurance
 description: "Flow assurance patterns for NeqSim. USE WHEN: predicting hydrate, wax, asphaltene, CO2/H2S corrosion (NORSOK M-506), mineral scale and brine mixing, valve scale drift and remediation, sulfur S8 deposition, metal-loss screening, pipeline hydraulics, DNV-RP-F109/F105/F104/F110/F114 screening, water hammer, slug flow, thermal analysis or inhibitor dosing. Code patterns plus the governing standards for every threat."
-last_verified: "2026-12-27"
+last_verified: "2026-12-28"
 ---
 
 # Flow Assurance Analysis with NeqSim
@@ -603,6 +603,8 @@ For a rich gas line taken below its cricondenbar (settle-out, blowdown, hold, pa
 `CompositionalLinePackPipe` with `RetrogradeDewPointScanner` and `DewPointGuardedOutletController`
 ([docs](../../../docs/process/compositional-linepack-pipe.md)). It conserves component masses and energy and
 recovers the phase split from NeqSim flashes, so condensate forms and revaporises with the EOS.
+Set the outlet demand after an explicit steady run. Automatic initialisation on the first transient
+step retains an explicit demand, including zero. Check cumulative delivery against the requested schedule.
 
 Liquid movement: use `setLiquidTransportModel(LiquidTransportModel.STRATIFIED_TWO_FLUID)` for a predicted film
 velocity (Taitel-Dukler combined momentum equation with the `TwoFluidPipe` closures, level gradient for pooling,

@@ -339,7 +339,9 @@ double hy = valve.getValveHysteresis();
 These are modeled in the valve's `runTransient()` method. The effective valve
 position may differ from the commanded position due to these nonlinearities,
 which is critical for control loop performance analysis and valve diagnostics
-studies.
+studies. On the first scan after a reversal, hysteresis subtracts up to half the
+band from the requested travel. A smaller reversal holds position for that scan.
+If the target is held, normal travel resumes on the next scan.
 
 ---
 

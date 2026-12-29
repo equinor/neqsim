@@ -1,6 +1,6 @@
 ---
 name: flow-assurance
-last_verified: "2026-12-27"
+last_verified: "2026-12-28"
 description: "Performs flow assurance studies using NeqSim — hydrate formation temperature and margin, MEG/methanol inhibitor dosing for wet-gas export and subsea lines, wax appearance temperature, asphaltene stability, naphthenate and organic-acid soap precipitation, CO2/H2S corrosion, metal-loss, on-bottom stability, free-span, global-buckling and pipe-soil screening, pipeline pressure drop, slug flow and thermal-hydraulic analysis. Steady-state and transient pipe flow with heat transfer."
 required_skills:
 - neqsim-phase-envelope
@@ -261,7 +261,8 @@ gas-condensate lines, route `CompositionalLinePackPipe` with `RetrogradeDewPoint
 `DewPointGuardedOutletController` (skill `neqsim-flow-assurance` section 4). Report the liquid inventory
 in t and m3, where it sits, the two-fluid liquid transport result with both liquid-mobility bounds, the
 liquid leaving the outlet during blowdown, and the delivery policy. A restart must keep the
-outlet above the local dew point of the gas reaching it, not only the feed cricondenbar. State that
+outlet above the local dew point of the gas reaching it, not only the feed cricondenbar. Check cumulative
+delivery against the prescribed outlet schedule from the first interval, including shut-in. State that
 slug flow, annular films, terrain slugging and finite-rate evaporation are not modelled, and that the
 results are not validated against measured pipeline data. Repeat the base case in the `TwoFluidPipe`
 conservative-energy transient (set-up in the same skill section) and report both models side by side:

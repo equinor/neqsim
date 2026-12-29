@@ -93,7 +93,10 @@ within 20 minutes. With the combined equation the same line stays within ±0.05 
 - **Inlet stream:** supplies composition, mass flow (read at each `runTransient`) and specific enthalpy at
   the stream's own pressure and temperature. Throttling into the pipe is therefore isenthalpic, and
   Joule-Thomson cooling at an inlet choke is captured.
-- **Outlet:** the mass flow is prescribed with `setOutletMassFlowRate`.
+- **Outlet:** `setOutletMassFlowRate` sets the demand in kg/s. A first call to `runTransient` that
+  initialises the line automatically honours a prior demand, including zero for a closed outlet.
+  With no demand, it starts with the inlet flow. An explicit steady `run()` resets the outlet to the
+  inlet flow, so apply the transient demand after that call.
 - **Heat transfer:** `setHeatTransferCoefficient` (W/m²K, on the inner diameter) toward
   `setConstantSurfaceTemperature` (K).
 

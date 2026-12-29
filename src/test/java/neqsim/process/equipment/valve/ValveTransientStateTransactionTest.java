@@ -107,6 +107,29 @@ class ValveTransientStateTransactionTest {
     assertEquals(42.0, valve.getPercentValveOpening(), TOLERANCE);
   }
 
+  /** A reversal smaller than half the band holds for one scan, then tracks the held target. */
+  @Test
+  void smallHysteresisReversalsNeverMoveAwayFromTarget() {
+    for (int direction : new int[] {-1, 1}) {
+      ThrottlingValve valve = new ThrottlingValve("FV");
+      valve.setPercentValveOpening(50.0 - direction * 10.0);
+      valve.setValveHysteresis(4.0);
+      valve.setTravelModel(ValveTravelModel.LINEAR_RATE_LIMIT);
+      valve.setTravelTime(1.0);
+      valve.setTargetPercentValveOpening(50.0);
+      valve.runController(0.1, UUID.randomUUID());
+      assertEquals(50.0, valve.getPercentValveOpening(), TOLERANCE);
+
+      double target = 50.0 - direction * 0.5;
+      valve.setTargetPercentValveOpening(target);
+      valve.runController(0.1, UUID.randomUUID());
+      assertEquals(50.0, valve.getPercentValveOpening(), TOLERANCE);
+      assertEquals(target, valve.getTargetPercentValveOpening(), TOLERANCE);
+      valve.runController(0.1, UUID.randomUUID());
+      assertEquals(target, valve.getPercentValveOpening(), TOLERANCE);
+    }
+  }
+
   /** Rejected trials restore hidden stiction and hysteresis memory before replay. */
   @Test
   void rejectedTrialRestoresNonlinearActuatorMemory() {

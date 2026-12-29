@@ -1158,6 +1158,8 @@ Minimum result keys: `max_pressure_bara`, `max_level_m`, `min_temperature_C`,
 For long gas or gas-condensate export lines (hours to days, retrograde condensation, restart delivery
 policy) use `CompositionalLinePackPipe.runTransient(dt, id)` with `DewPointGuardedOutletController`; see
 `neqsim-flow-assurance` section 4 and [the docs](../../../docs/process/compositional-linepack-pipe.md).
+An explicit steady run resets the outlet to the inlet rate. Set the demand afterwards, or before
+the first automatically initialised transient step. Verify delivery as well as balance closure.
 
 ```java
 // For vessel depressurization, use the safety/depressuring agent
