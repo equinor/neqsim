@@ -177,6 +177,13 @@ public class FieldDevelopmentRunner {
       data.addProperty("npv_Musd", result.getNpv());
       List<String> notes = new ArrayList<String>();
       List<String> warnings = new ArrayList<String>();
+      List<String> unused = unusedCashFlowInputs(input);
+      JsonArray unusedInputs = new JsonArray();
+      for (String field : unused) {
+        unusedInputs.add(field);
+        warnings.add("Input '" + field + "' was not used; check spelling and data.assumptions for defaults.");
+      }
+      data.add("unusedInputs", unusedInputs);
       addIfFound(data, "irr", result.getIrr(), warnings,
           "There is no internal rate of return. No root was found between -99% and 1000%.");
       if (result.hasSeveralRatesOfReturn()) {
@@ -261,6 +268,53 @@ public class FieldDevelopmentRunner {
     } catch (Exception e) {
       return errorJson("ECONOMICS_ERROR", "Cash flow calculation failed: " + e.getMessage(),
           "Check CAPEX, production, and price inputs");
+    }
+  }
+
+  /**
+   * Identifies cash-flow inputs that the runner does not consume. Year keys inside schedules and production profiles
+   * are data, not property names.
+   *
+   * @param input request
+   * @return unused field paths
+   */
+  private static List<String> unusedCashFlowInputs(JsonObject input) {
+    List<String> unused = new ArrayList<>();
+    collectUnused(input, "", List.of("mode", "country", "discountRate", "capex", "opex", "oilPrice_usdPerBbl",
+        "gasPrice_usdPerSm3", "nglPrice_usdPerBbl", "oilTariff_usdPerBbl", "gasTariff_usdPerSm3", "production",
+        "calculateBreakeven"), unused);
+    if (input.has("capex") && input.get("capex").isJsonObject()) {
+      JsonObject capex = input.getAsJsonObject("capex");
+      collectUnused(capex, "capex.", capex.has("schedule") ? List.of("schedule") : List.of("totalMusd", "year"),
+          unused);
+    }
+    if (input.has("opex") && input.get("opex").isJsonObject()) {
+      collectUnused(input.getAsJsonObject("opex"), "opex.",
+          List.of("percentOfCapex", "fixedPerYearMusd", "variablePerBoe", "startYear"), unused);
+    }
+    if (input.has("production") && input.get("production").isJsonObject()) {
+      JsonObject production = input.getAsJsonObject("production");
+      collectUnused(production, "production.", List.of("oil", "gas", "ngl"), unused);
+      if (production.has("ngl") && !production.has("oil") && !production.has("gas")) {
+        unused.add("production.ngl");
+      }
+    }
+    return unused;
+  }
+
+  /**
+   * Records input keys that do not occur in a runner's consumed-field list.
+   *
+   * @param object JSON object at the relevant input level
+   * @param prefix field path prefix
+   * @param consumed recognized field names
+   * @param unused output list
+   */
+  private static void collectUnused(JsonObject object, String prefix, List<String> consumed, List<String> unused) {
+    for (String field : object.keySet()) {
+      if (!consumed.contains(field)) {
+        unused.add(prefix + field);
+      }
     }
   }
 

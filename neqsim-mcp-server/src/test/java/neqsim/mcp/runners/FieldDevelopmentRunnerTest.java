@@ -157,7 +157,8 @@ class FieldDevelopmentRunnerTest {
 
   @Test
   void rejectsAmbiguousOrInvalidDiscountRate() {
-    for (String value : new String[] {"9", "900", "-0.5", "1.01", "1e999", "null", "\"0.08\"", "[]"}) {
+    for (String value : new String[] {"8", "9", "900", "-1.5", "-1.0", "-0.999", "-0.5", "1.01", "1e999", "null",
+        "\"0.08\"", "[]"}) {
       JsonObject input = ncsReference();
       input.add("discountRate", JsonParser.parseString(value));
       assertRejected(input, "INVALID_DISCOUNT_RATE", "discountRate");
@@ -213,5 +214,55 @@ class FieldDevelopmentRunnerTest {
     assertEquals(0, fields.getAsJsonObject("discountRate").get("minimum").getAsInt());
     assertEquals(1, fields.getAsJsonObject("discountRate").get("maximum").getAsInt());
     assertEquals(0, fields.getAsJsonObject("gasPrice_usdPerSm3").get("minimum").getAsInt());
+    assertTrue(fields.has("calculateBreakeven"));
+    assertTrue(fields.getAsJsonObject("production").getAsJsonObject("properties").has("oil"));
+    assertTrue(fields.getAsJsonObject("opex").getAsJsonObject("properties").has("startYear"));
+    assertTrue(fields.has("declineType"));
+  }
+
+  @Test
+  void warnsWhenMisspelledPriceUsesDefault() {
+    JsonObject input = ncsReference();
+    input.remove("oilPrice_usdPerBbl");
+    input.addProperty("oilPrice_usdPerBarrel", 70.0);
+    JsonObject response = run(input);
+    assertEquals("success", response.get("status").getAsString());
+    assertEquals("warning", response.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    JsonObject data = response.getAsJsonObject("data");
+    assertEquals(1, data.getAsJsonArray("unusedInputs").size());
+    assertEquals("oilPrice_usdPerBarrel", data.getAsJsonArray("unusedInputs").get(0).getAsString());
+    assertTrue(response.getAsJsonArray("warnings").toString().contains("oilPrice_usdPerBarrel"));
+    assertEquals(75.0, data.getAsJsonObject("assumptions").get("oilPrice_usdPerBbl").getAsDouble(), 0.0);
+    input.remove("oilPrice_usdPerBarrel");
+    JsonObject omitted = run(input).getAsJsonObject("data");
+    assertEquals(omitted.get("npv_Musd").getAsDouble(), data.get("npv_Musd").getAsDouble(), 1e-9);
+    assertEquals(662.091, data.get("npv_Musd").getAsDouble(), 0.001);
+    assertEquals(0, omitted.getAsJsonArray("unusedInputs").size());
+    JsonObject correct = run(ncsReference());
+    assertEquals("passed", correct.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertEquals(611.4750964966054, correct.getAsJsonObject("data").get("npv_Musd").getAsDouble(), 0.001);
+    assertEquals(0.2359, correct.getAsJsonObject("data").get("irr").getAsDouble(), 0.0001);
+    assertEquals(0, correct.getAsJsonObject("data").getAsJsonArray("unusedInputs").size());
+  }
+
+  @Test
+  void identifiesUnusedNestedFieldsWithoutWarningOnCalendarYearKeys() {
+    JsonObject input = ncsReference();
+    input.getAsJsonObject("opex").addProperty("fixedPerYearMUSD", 99.0);
+    input.getAsJsonObject("production").add("oill", new JsonObject());
+    JsonObject capex = input.getAsJsonObject("capex");
+    JsonObject schedule = new JsonObject();
+    schedule.addProperty("2027", 1200.0);
+    capex.add("schedule", schedule);
+    JsonObject response = run(input);
+    assertEquals("warning", response.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    String unused = response.getAsJsonObject("data").getAsJsonArray("unusedInputs").toString();
+    assertTrue(unused.contains("opex.fixedPerYearMUSD"));
+    assertTrue(unused.contains("production.oill"));
+    assertTrue(unused.contains("capex.totalMusd"));
+    assertTrue(unused.contains("capex.year"));
+    assertFalse(unused.contains("2027"));
+    assertFalse(unused.contains("2029"));
+    assertEquals(611.4750964966054, response.getAsJsonObject("data").get("npv_Musd").getAsDouble(), 0.001);
   }
 }
