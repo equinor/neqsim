@@ -29,15 +29,15 @@ The [frozen reference values](../../src/test/resources/neqsim/pvtsimulation/flow
 | Run | Pitzer calcite / gypsum / anhydrite (mmol/initial L) | Electrolyte CPA-MM calcite / gypsum / anhydrite (mmol/initial L) |
 |---|---|---|
 | Dilute | 0 / 0 / 0 | 0 / 0 / 0 |
-| Saline | 3.619 / 52.506 / 0 | 3.362 / 60.969 / 0 |
-| Concentrated | 1.547 / 0 / 51.986 | 0.960 / 0 / 80.202 |
+| Saline | 3.619 / 52.506 / 0 | 3.462 / 53.571 / 0 |
+| Concentrated | 1.547 / 0 / 51.986 | 1.506 / 0 / 58.312 |
 | Zhetybai formation | 0.257 / 0 / 0 | 0.249 / 0 / 0 |
-| Zhetybai injection | 0.575 / 0 / 0 | 0.479 / 0 / 0 |
-| Zhetybai 50:50 | 1.762 / 0 / 0 | 1.678 / 0 / 11.063 |
+| Zhetybai injection | 0.575 / 0 / 0 | 0.443 / 0 / 0 |
+| Zhetybai 50:50 | 1.762 / 0 / 0 | 1.692 / 0 / 2.990 |
 
 Pitzer reproduces the initial molalities of nine species (Ca²⁺, Mg²⁺, SO₄²⁻, HSO₄⁻, HCO₃⁻, CO₃²⁻, CO₂, MgCO₃⁰ and MgOH⁺) within 1.4% across the three synthetic feeds. The maximum discrepancy reaches 5.3% for the field analyses at 50 bara. The aqueous reaction constants in NeqSim use their one-atmosphere temperature expressions. After solids redistribute the inventories, the largest individual Pitzer species discrepancy in this matrix is about 16.3%. The native sulfate solid correlations differ between models. In the 3 mol/kg NaCl case, Pitzer overpredicts anhydrite by 5.93 mmol/L (12.9%). Both models reach anhydrite saturation, at which the calculated gypsum SI is −0.273 in NeqSim and −0.141 in PHREEQC. Pitzer reproduces the PHREEQC solid assemblage in all six cases, although the smaller injection-water calcite amount differs by 26.9%.
 
-Electrolyte CPA-MM reproduces the dilute reference's seven represented free species within 2.8%. The EOS omits the explicit MgCO₃⁰ and MgOH⁺ species and displays larger errors in concentrated brines. In the 3 mol/kg NaCl control the initial anhydrite SI difference is +1.15 and the resulting anhydrite overprediction is 74%. In the Zhetybai 50:50 mixture the EOS predicts anhydrite precipitation while both Pitzer calculations leave the brine undersaturated. These differences limit use of this EOS route for concentrated-brine sulfate-treatment decisions. Agreement in elemental balance alone measures numerical conservation.
+Electrolyte CPA-MM reproduces the dilute reference's seven represented free species within 2.7%. The EOS omits the explicit MgCO₃⁰ and MgOH⁺ species and has larger errors in concentrated brines. In the 3 mol/kg NaCl control the initial anhydrite SI difference is +0.30 and the resulting anhydrite overprediction is 27%. In the Zhetybai 50:50 mixture the EOS predicts a small anhydrite precipitation while both Pitzer calculations leave the brine undersaturated. These differences limit use of this EOS route for concentrated-brine sulfate-treatment decisions. Agreement in elemental balance alone measures numerical conservation.
 
 The [checks against PHREEQC](../../src/test/java/neqsim/pvtsimulation/flowassurance/ReactiveScaleReferenceTest.java) reconstruct Ca, Mg, S, C and gypsum water from public outputs. They enforce separate limits on the initial free species, saturation indices, final dissolved species and solid amounts. The [gypsum brine-mixing experiment](gypsum_brine_mixing_experiment.md) compares dissolved calcium measurements and X-ray identification of the precipitate.
 

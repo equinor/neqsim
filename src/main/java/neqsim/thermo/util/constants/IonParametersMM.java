@@ -9,9 +9,12 @@
 package neqsim.thermo.util.constants;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Ion parameters from the Maribo-Mogensen PhD thesis (Tables 6.6, 6.11).
@@ -39,8 +42,17 @@ import java.util.Map;
  * logarithm of the molality-scale mean ionic activity coefficient ({@code getMolalMeanIonicActivity}) and on the
  * osmotic coefficient of the chloride at 0.1, 0.25, 0.5, 1, 1.5, 2 and 3 mol/kg. The reference is the PHREEQC
  * pitzer.dat parameter set as implemented and qualified in {@code PitzerParameterDatasets}. Average absolute deviations
- * at 298.15 K: NaCl 2.0 % in γ± and 1.2 % in φ, KCl 1.4 % and 0.8 %, CaCl2 7.1 % and 4.4 %, MgCl2 8.1 % and 4.7 %. All
- * other ions keep their thesis or estimated values and have not been checked against data in this form.
+ * at 298.15 K: NaCl 2.0 % in γ± and 1.2 % in φ, KCl 1.4 % and 0.8 %, CaCl2 7.1 % and 4.4 %, MgCl2 8.1 % and 4.7 %.
+ * </p>
+ *
+ * <p>
+ * Sr2+, Ba2+ and SO4-2 were refitted the same way on 2026-12-29, with the ion diameters unchanged and Cl- and Na+ kept
+ * at the values above: Sr2+ on SrCl2 and SO4-2 on Na2SO4, at 0.1 to 3 mol/kg against the same reference. Ba2+ was
+ * fitted on BaCl2 at 298.15 K and 0.1 to 1.5 mol/kg against Pitzer and Mayorga (1973), because the osmotic coefficient
+ * of the pitzer.dat row falls above 1 mol/kg where measured values rise. No traceable reference for BaCl2 at other
+ * temperatures was found, so uᵀ of Ba2+ is unchanged. Average absolute deviations at 298.15 K: SrCl2 7.1 % in γ± and
+ * 4.4 % in φ, BaCl2 7.7 % and 4.6 %, Na2SO4 3.4 % and 3.6 %. All other ions keep their thesis or estimated values and
+ * have not been checked against data in this form, see {@link #isShortRangeCheckedAgainstData(String)}.
  * </p>
  *
  * <h2>Huron-Vidal form</h2>
@@ -122,6 +134,11 @@ public final class IonParametersMM {
   /** Fitted Huron-Vidal energies of ions with MEG and methanol, by ion name, a vertical bar and the solvent name. */
   private static final Map<String, HuronVidalSolventEnergy> HURON_VIDAL_COSOLVENT_DATA = new HashMap<String, HuronVidalSolventEnergy>();
 
+  /** Ions whose short-range ion-water parameters were compared with activity data, with all their names. */
+  private static final Set<String> SHORT_RANGE_CHECKED_IONS = Collections
+      .unmodifiableSet(new HashSet<String>(Arrays.asList("Na+", "K+", "Mg2+", "Mg++", "Ca2+", "Ca++", "Sr2+", "Sr++",
+          "Ba2+", "Ba++", "Cl-", "SO4-2", "SO42-", "SO4--")));
+
   /** Map of (ion + solvent) key to solvent-specific interaction parameters. */
   private static final Map<String, SolventInteractionData> SOLVENT_SPECIFIC_DATA = new HashMap<String, SolventInteractionData>();
 
@@ -194,19 +211,22 @@ public final class IonParametersMM {
     ION_DATA.put("Mg++", new IonData(2.100, -3289.7, -14.378, 2)); // NeqSim alias
     ION_DATA.put("Ca2+", new IonData(2.374, -2697.6, -17.185, 2));
     ION_DATA.put("Ca++", new IonData(2.374, -2697.6, -17.185, 2)); // NeqSim alias
-    ION_DATA.put("Sr2+", new IonData(2.680, 4200.0, -28.0, 2));
-    ION_DATA.put("Sr++", new IonData(2.680, 4200.0, -28.0, 2)); // NeqSim alias
-    ION_DATA.put("Ba2+", new IonData(2.920, 4800.0, -25.0, 2));
-    ION_DATA.put("Ba++", new IonData(2.920, 4800.0, -25.0, 2)); // NeqSim alias
+    // Sr2+: u0 and uT refitted 2026-12-29 on SrCl2 (before: 4200.0/-28.0). Ba2+: u0 refitted 2026-12-29 on BaCl2 at
+    // 298.15 K (before: 4800.0), uT unchanged. See the class comment.
+    ION_DATA.put("Sr2+", new IonData(2.680, -2558.9, -30.927, 2));
+    ION_DATA.put("Sr++", new IonData(2.680, -2558.9, -30.927, 2)); // NeqSim alias
+    ION_DATA.put("Ba2+", new IonData(2.920, -2170.0, -25.0, 2));
+    ION_DATA.put("Ba++", new IonData(2.920, -2170.0, -25.0, 2)); // NeqSim alias
     ION_DATA.put("Fe2+", new IonData(2.280, 3200.0, -35.0, 2)); // Ferrous
     ION_DATA.put("Fe++", new IonData(2.280, 3200.0, -35.0, 2)); // NeqSim alias
     ION_DATA.put("Zn2+", new IonData(2.200, 3400.0, -36.0, 2)); // Zinc
     ION_DATA.put("Zn++", new IonData(2.200, 3400.0, -36.0, 2)); // NeqSim alias
 
     // Divalent anions
-    ION_DATA.put("SO4-2", new IonData(3.800, -4500.0, 8.0, -2));
-    ION_DATA.put("SO42-", new IonData(3.800, -4500.0, 8.0, -2)); // Alternative name
-    ION_DATA.put("SO4--", new IonData(3.800, -4500.0, 8.0, -2)); // NeqSim alias
+    // SO4-2: u0 and uT refitted 2026-12-29 on Na2SO4 (before: -4500.0/8.0); see the class comment.
+    ION_DATA.put("SO4-2", new IonData(3.800, -1783.8, 11.262, -2));
+    ION_DATA.put("SO42-", new IonData(3.800, -1783.8, 11.262, -2)); // Alternative name
+    ION_DATA.put("SO4--", new IonData(3.800, -1783.8, 11.262, -2)); // NeqSim alias
     ION_DATA.put("CO3-2", new IonData(3.600, -5000.0, 9.0, -2));
     ION_DATA.put("CO32-", new IonData(3.600, -5000.0, 9.0, -2)); // Alternative name
     ION_DATA.put("CO3--", new IonData(3.600, -5000.0, 9.0, -2)); // NeqSim alias
@@ -312,6 +332,21 @@ public final class IonParametersMM {
    */
   public static IonData getIonData(String ionName) {
     return ION_DATA.get(ionName);
+  }
+
+  /**
+   * Tells whether the short-range ion-water parameters of an ion were compared with activity and osmotic coefficients.
+   *
+   * <p>
+   * The class comment gives the salts, the ranges and the deviations. For any other ion the parameters are thesis or
+   * estimated values, and results can be wrong in sign as well as in size.
+   * </p>
+   *
+   * @param ionName component name of the ion, for example "SO4--"
+   * @return true for Na+, K+, Mg2+, Ca2+, Sr2+, Ba2+, Cl- and SO4-2 under any of their names, false otherwise
+   */
+  public static boolean isShortRangeCheckedAgainstData(String ionName) {
+    return SHORT_RANGE_CHECKED_IONS.contains(ionName);
   }
 
   /**

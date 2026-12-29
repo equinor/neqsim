@@ -27,10 +27,10 @@ The synthetic feeds contain calcium, sulfate, sodium and chloride in their analy
 | Mixed Ca (mmol/L) | Backend | Equilibrium dissolved Ca (mmol/L) | Predicted gypsum (mmol/L) | Calculated Ca minus last ICP-OES (mmol/L) | Calculated Ca minus late-time observation (mmol/L) |
 |---:|---|---:|---:|---:|---:|
 | 60 | Pitzer | 23.75 | 36.25 | −0.25 | −0.25 |
-| 60 | Electrolyte CPA | 20.13 | 39.87 | −3.87 | −3.87 |
+| 60 | Electrolyte CPA | 21.44 | 38.56 | −2.56 | −2.56 |
 | 100 | Pitzer | 27.28 | 72.72 | −5.12 | −2.32 |
-| 100 | Electrolyte CPA | 23.22 | 76.78 | −9.18 | −6.38 |
+| 100 | Electrolyte CPA | 25.57 | 74.43 | −6.83 | −4.03 |
 
 Both backends predict gypsum as the only precipitate. In the 60 mmol/L mixture the Pitzer equilibrium calcium falls within the final ICP-OES marker's graphical reading interval. Electrolyte CPA predicts more calcium removal than the data indicate. In the 100 mmol/L mixture both backends predict lower concentrations than the final in-situ readings. Precipitation continued after the last ICP-OES measurement in that mixture. The authors used conductivity and ISE conversions to estimate total Ca. Neither trace directly verifies attainment of thermodynamic equilibrium or a measured free-ion activity.
 
-The regression checks the XRD phase, element balance and complementarity. It also checks that the calculated equilibrium calcium stays below the last ICP-OES reading plus its graphical bound, consistent with the measured descending curve. The allowable differences from the late-time observations are 3 mmol/L for Pitzer and 7 mmol/L for electrolyte CPA, rounded up from the largest observed discrepancy for each backend. These bounds detect deterioration on these two cases. No interaction parameter, mineral constant, or kinetic law was fitted to the curves. [Executable experiment](../../src/test/java/neqsim/pvtsimulation/flowassurance/GypsumBrineMixingExperimentTest.java)
+The regression checks the XRD phase, element balance and complementarity. It also checks that the calculated equilibrium calcium stays below the last ICP-OES reading plus its graphical bound, consistent with the measured descending curve. The allowable differences from the late-time observations are 3 mmol/L for Pitzer and 5 mmol/L for electrolyte CPA, rounded up from the largest observed discrepancy for each backend. These bounds detect deterioration on these two cases. No interaction parameter, mineral constant, or kinetic law was fitted to the curves. [Executable experiment](../../src/test/java/neqsim/pvtsimulation/flowassurance/GypsumBrineMixingExperimentTest.java)

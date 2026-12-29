@@ -904,10 +904,10 @@ with no fitted parameter. The solvent correction on equilibration is below 0.1%.
 | Model | Mean absolute relative solubility error | Maximum absolute relative error |
 |---|---:|---:|
 | Full Pitzer | 2.68% | 4.68% |
-| Electrolyte CPA-MM, short-range | 23.43% | 33.81% |
+| Electrolyte CPA-MM, short-range | 10.27% | 32.77% |
 
 Both models select the observed stable phase across these points. The EOS underpredicts
-dissolved calcium sulfate at every measured point. `getCalciumSulfateEvidence()` classifies
+dissolved calcium sulfate by 23 to 33 % without NaCl and is within 4 % at 0.25 and 1 molal NaCl. `getCalciumSulfateEvidence()` classifies
 only the 12 measured temperature/salinity combinations at near-atmospheric pressure, with
 equimolar calcium and sulfate, NaCl background and solid present. Mixed-metal brines,
 intermediate temperatures and salinities, and pressures outside 1.01325 ± 0.02 bara are
@@ -926,10 +926,10 @@ anhydrite at 75 °C. The results use the **final** water mass for molality.
 |---:|---|---:|---:|
 | 25 °C | IPhreeqc | 15.046 | 1.98549 |
 | 25 °C | NeqSim Pitzer | 15.705 | 1.98485 |
-| 25 °C | NeqSim electrolyte CPA | 11.813 | 1.98861 |
+| 25 °C | NeqSim electrolyte CPA | 11.885 | 1.98854 |
 | 75 °C | IPhreeqc | 9.882 | 1.98976 |
 | 75 °C | NeqSim Pitzer | 8.498 | 1.99120 |
-| 75 °C | NeqSim electrolyte CPA | 5.934 | 1.99385 |
+| 75 °C | NeqSim electrolyte CPA | 5.948 | 1.99384 |
 
 The pinned IPhreeqc database switches between 54 and 55 °C. The older PHREEQC 2 manual
 reports a crossing near 58 °C and 15.64 mmol/kg at 25 °C. These differences reflect the

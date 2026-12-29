@@ -26,7 +26,7 @@ class GypsumBrineMixingExperimentTest {
    */
   @ParameterizedTest
   @CsvSource({"PITZER,0.060,0.0240,0.0007,0.0240,0.003", "PITZER,0.100,0.0324,0.0014,0.0296,0.003",
-      "ELECTROLYTE_CPA,0.060,0.0240,0.0007,0.0240,0.007", "ELECTROLYTE_CPA,0.100,0.0324,0.0014,0.0296,0.007"})
+      "ELECTROLYTE_CPA,0.060,0.0240,0.0007,0.0240,0.005", "ELECTROLYTE_CPA,0.100,0.0324,0.0014,0.0296,0.005"})
   void predictsGypsumAndTracksDissolvedCalcium(Model model, double mixedSaltMolL, double lastIcpMolL,
       double symbolHalfHeightMolL, double lateCalciumMolL, double maxDeviationMolL) {
     ScalePredictionCalculator predictor = new ScalePredictionCalculator();

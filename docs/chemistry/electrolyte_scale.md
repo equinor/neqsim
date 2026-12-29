@@ -184,8 +184,8 @@ detection and cost, while the tolerance controls refinement after detection.
 
 For calcium sulfate, there is a known limit to onset accuracy: against the
 12 near-atmospheric [Power, Fabuss and Satterfield equilibrium measurements](https://doi.org/10.1021/je60029a005)
-in the repository benchmark, CPA-MM underpredicts dissolved salt at all 12
-points (mean absolute relative error $23.43\%$, versus $2.68\%$ for Pitzer).
+in the repository benchmark, CPA-MM has a mean absolute relative error of $10.27\%$, versus $2.68\%$ for Pitzer.
+It is 23 to 33 % low without NaCl and within 4 % in 0.25 and 1 mol/kg NaCl.
 These are **solubility errors**, not mixing-fraction errors. They do not
 distinguish an error in free-ion activities from omitted ion association.
 Use the Pitzer result as a comparison on this grid rather than interpreting

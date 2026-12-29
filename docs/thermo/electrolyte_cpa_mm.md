@@ -16,7 +16,8 @@ The original benchmarks date from 2026-11-29. The joint density fit and screenin
 |---|---|---|
 | Water, gas, oil or MEG without ions | `SystemSrkCPAstatoil` | CPA-MM gives the same result and is slower |
 | Chloride brine of Na+, K+, Ca2+, Mg2+ with gas, oil or MEG | `SystemElectrolyteCPAMM` | parameters checked against data, fastest electrolyte equation of state |
-| Brine with sulfate, bromide, bicarbonate or other ions | `SystemElectrolyteCPAstatoil` | CPA-MM has unchecked parameters for these ions |
+| Brine that also holds Sr2+, Ba2+ or SO4 2- | `SystemPitzer` for aqueous activities; `SystemElectrolyteCPAMM` with gas or oil | CPA-MM is checked against activity data to 3 mol/kg, see [strontium, barium and sulfate](#strontium-barium-and-sulfate) |
+| Brine with bromide, bicarbonate or other ions | `SystemElectrolyteCPAstatoil` | CPA-MM has unchecked parameters for these ions and logs a warning |
 | Reactive CO2 or H2S chemistry, scale | `SystemElectrolyteCPAstatoil` or `SystemPitzer`, subject to their own qualification gates | CPA-MM reactive parameters and observables are unqualified; inspect `getReactiveEquilibriumQualification()` |
 | Water activity of a single-phase brine to 6 mol/kg | `SystemPitzer` | fitted directly to activity data |
 
@@ -104,7 +105,7 @@ across versions that also changed the underlying equations.
 | Temperature dependence | linear | quadratic, $\Delta U/R = U_{ref} + \alpha[(1-T/T_\alpha)^2 - (1-T_{ref}/T_\alpha)^2]$ |
 | SRK parameters of ions | the same for every ion, from database critical properties ($b$ = 17.8 cm3/mol) | no energy parameter, $b = N_A \pi \sigma^3/6$ |
 | Permittivity | solvent value reduced by the ion volume fraction in the Debye-Hückel term | solvent value, temperature only |
-| Ions with parameters | 45 (4 refitted) | Na+, K+, Ca2+, Mg2+ and Cl- |
+| Ions with parameters | 45 names (7 ions refitted) | Na+, K+, Ca2+, Mg2+ and Cl- |
 | Source | NeqSim | Olsen et al. (2021, 2023) |
 
 In the Huron-Vidal form the mixing rule adds
@@ -401,16 +402,29 @@ equilibrium accuracy.
 ### Short-range parameters
 
 **Short-range form.** The thesis ion-water energies do not reproduce activity data in this form.
-Those of Na+, K+, Ca2+ and Mg2+ were refitted on 2026-11-29 with Cl- kept at its thesis value.
-All other ions, sulfate and bromide included, keep thesis or estimated values and have not been
-checked against data: treat results for their salts as unqualified.
+Those of Na+, K+, Ca2+ and Mg2+ were refitted on 2026-11-29 with Cl- kept at its thesis value, and
+those of Sr2+, Ba2+ and SO4 2- on 2026-12-29 with Na+ and Cl- unchanged. All other ions, bromide and
+bicarbonate included, keep thesis or estimated values and have not been checked against data: treat
+results for their salts as unqualified. The model writes a warning to stderr once per ion
+combination, and `getUncheckedShortRangeIons()` lists them for a fluid:
 
-| Cation | $u^0$, thesis to refitted [K] | $u^T$ [K] |
+```java
+SystemElectrolyteCPAMM fluid = new SystemElectrolyteCPAMM(298.15, 1.01325);
+fluid.addComponent("water", 55.508);
+fluid.addComponent("Na+", 1.0);
+fluid.addComponent("Br-", 1.0);
+List<String> uncheckedIons = fluid.getUncheckedShortRangeIons();   // [Br-]
+```
+
+| Ion | $u^0$, before to refitted [K] | $u^T$ [K/K] |
 |---|---|---|
 | Na+ | 241.5 to -163.5 | -9.286 |
 | K+ | 1247.0 to -62.1 | -8.514 |
 | Ca2+ | 3768.0 to -2697.6 | -17.185 |
 | Mg2+ | 2800.0 to -3289.7 | -14.378 |
+| Sr2+ | 4200.0 to -2558.9 | -30.927 |
+| Ba2+ | 4800.0 to -2170.0 | -25.0, not refitted |
+| SO4 2- | -4500.0 to -1783.8 | 11.262 |
 
 ## Accuracy
 
@@ -517,6 +531,38 @@ Brines that were not part of any fit (Na-K-Ca, Na-Ca-Mg, K-Ca and Ca-Mg chloride
 348.15 K) deviate 1.4 to 6.3 % in the activity coefficients and at most 0.053 in the osmotic
 coefficient with the Huron-Vidal form, against 2.7 to 10.7 % and 0.069 with the short-range form.
 The catalogue has no K-Mg mixing parameter, so brines holding both are not checked. The joint density fit section gives separate experimental density checks for divalent salts.
+
+### Strontium, barium and sulfate
+
+These ions use the short-range form. Each energy was fitted to one salt, by least squares on the logarithm of
+$\gamma_\pm$ and on $\phi$: $u^0$ at 298.15 K and $u^T$ at 323.15 K. The ion diameters are unchanged.
+
+| Salt, range | Reference | $\gamma_\pm$ / $\phi$ before | $\gamma_\pm$ / $\phi$ refitted |
+|---|---|---|---|
+| SrCl2, 0.1 to 3 mol/kg | PHREEQC pitzer.dat | 69 % / 64 % | 7.1 % / 4.4 % |
+| BaCl2, 0.1 to 1.5 mol/kg | Pitzer and Mayorga (1973) | 56 % / 48 % | 7.7 % / 4.6 % |
+| Na2SO4, 0.1 to 3 mol/kg | PHREEQC pitzer.dat | 131 % / 51 % | 3.4 % / 3.6 % |
+
+These are mean absolute deviations at 298.15 K. SrCl2 stays within 8.8 % / 4.4 % from 278 to 373 K, and Na2SO4 within
+7.8 % / 6.9 %. The osmotic coefficient of 3 mol/kg SrCl2 was -0.23, which is not physical. It is now 1.68,
+and the measured value is 1.62.
+
+BaCl2 has its own reference because the osmotic coefficient of the pitzer.dat row falls from 1.02 to 1.00 between 1 and
+1.5 mol/kg, where the other equation rises from 0.94 to 1.02. No traceable temperature function for BaCl2 was
+found, so $u^T$ of Ba2+ is not checked.
+
+Results that were not fitted:
+
+| Quantity | Before | Refitted | Reference |
+|---|---|---|---|
+| Barite saturation index in 1 mol/kg NaCl, 25 °C, against Pitzer | -0.42 | +0.06 | 0 |
+| Barite saturation index in 3 mol/kg NaCl, 25 °C, against Pitzer | -1.20 | +0.19 | 0 |
+| Celestite saturation index in 3 mol/kg NaCl, 80 °C, against Pitzer | -0.77 | +0.31 | 0 |
+| Osmotic coefficient of 1 mol/kg MgSO4, 25 °C | 0.79 | 0.60 | 0.53 (Pitzer) |
+| [Calcium sulfate solubility](../pvtsimulation/scale_prediction_api.md#gypsum-and-anhydrite-in-chloridesulfate-brines), 12 points, mean error | 23.4 % | 10.3 % | measured |
+
+Calcium sulfate solubility without NaCl stays 23 to 33 % too low. Ion pairing, which the model leaves out, is strongest
+in such dilute divalent solutions.
 
 ### Gas, oil and brine
 
@@ -658,6 +704,12 @@ ion coefficients for mole fractions, so each coefficient is multiplied by the mo
 The measured values are from [a study of NaCl solubility](https://pmc.ncbi.nlm.nih.gov/articles/PMC11079913/) and the
 Sigma-Aldrich solubility table for KCl. No parameter was fitted to them.
 
+**Do not use the calculated Na2SO4 solubility.** The solubility product of Na2SO4 in `COMPSALT` is about 1.3 ln units above
+the activity product of the measured saturated solution at 60 °C, with Pitzer activities and with CPA-MM. The result
+is 6.8 mol/kg at 60 °C and 47 mol/kg at 25 °C, against about 3.2 mol/kg measured at 60 °C. At 100 °C it is
+2.9 against 3.0 mol/kg. Until 29 December 2026 an opposite error in the sulfate activity hid this, and the result was 45 to 59 %
+too low. Below 32.4 °C the stable solid is the decahydrate, which is not in the table.
+
 The calculated KCl solubility is too high above about 50 °C: 6.85 mol/kg at 60 °C, 12 % above measurements, and the
 difference grows with temperature. The conversion matters in concentrated brines. In pure water the solubility of calcium,
 strontium and barium sulfate changes by about 0.1 % or less, but in 1 mol/kg NaCl the barite saturation ratio is 7 % lower.
@@ -667,7 +719,8 @@ The calculation needs liquid water. It stops with an error if the flash gives on
 ## Limits
 
 - Huron-Vidal parameters exist for Na+, K+, Ca2+, Mg2+ and Cl- only. Any other ion switches an
-  automatically configured fluid to the short-range form, whose parameters for that ion are unchecked.
+  automatically configured fluid to the short-range form. Its parameters are checked for Sr2+, Ba2+ and
+  SO4 2- only, see [short-range parameters](#short-range-parameters).
 - The original activity comparison covered 3 mol/kg (2 mol/kg for CaCl2 and MgCl2). Above 348 K only NaCl
   was compared; its deviation grows to 9.4 % at 423 K and 6 mol/kg.
 - **Salt together with MEG or methanol: the default hydrate temperature is too low**, so it overstates the

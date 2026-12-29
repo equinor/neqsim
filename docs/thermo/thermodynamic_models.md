@@ -844,7 +844,7 @@ topology. This does not add missing ionic species, reactions or activity paramet
 `SystemElectrolyteCPAMM` is SRK-CPA with Debye-Hückel and Born terms and an ion-water
 interaction: brine with gas, oil, MEG and gas hydrate, 3 to 12 times faster than
 `SystemElectrolyteCPAstatoil`. Checked parameters exist for chloride brines of Na+, K+, Ca2+ and
-Mg2+. It reproduces 43 of 57 measured CO2 hydrate temperatures in brine within 1 K (NeqSim,
+Mg2+, and with lower accuracy for Sr2+, Ba2+ and sulfate. It reproduces 43 of 57 measured CO2 hydrate temperatures in brine within 1 K (NeqSim,
 2026-11-29). See [Electrolyte CPA-MM](electrolyte_cpa_mm.md) for equations, parameters, accuracy
 and limits.
 
