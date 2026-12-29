@@ -224,8 +224,8 @@ public class Detector implements java.io.Serializable {
     if (type == DetectorType.PRESSURE) {
       double absolutePressure = PressureUnit.convert(value, unit, "bara");
       if (!Double.isFinite(absolutePressure) || absolutePressure < 0.0) {
-        throw new IllegalArgumentException("Pressure setpoint for detector " + name
-            + " must be finite and nonnegative in absolute units");
+        throw new IllegalArgumentException(
+            "Pressure setpoint for detector " + name + " must be finite and nonnegative in absolute units");
       }
     }
   }

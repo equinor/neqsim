@@ -167,8 +167,8 @@ public class HIPPSLogic implements ProcessLogic {
   }
 
   /**
-   * Configures a simulation confirmation interval for a live pressure vote. Zero preserves immediate
-   * voting. A configured isolation command on lost voting capacity remains immediate.
+   * Configures a simulation confirmation interval for a live pressure vote. Zero preserves immediate voting. A
+   * configured isolation command on lost voting capacity remains immediate.
    *
    * @param seconds continuous voted-demand time in seconds
    * @throws IllegalArgumentException if the interval is negative or nonfinite
@@ -182,13 +182,13 @@ public class HIPPSLogic implements ProcessLogic {
   }
 
   /**
-   * Checks configured pressure setpoints against the declared maximum normal operating pressure.
-   * Call after configuring the pressure channels. This preflight leaves voting and latch state unchanged.
+   * Checks configured pressure setpoints against the declared maximum normal operating pressure. Call after configuring
+   * the pressure channels. This preflight leaves voting and latch state unchanged.
    *
    * @param maximumNormalPressure maximum normal operating pressure from the study basis
    * @param unit pressure unit, convertible by {@link PressureUnit}
-   * @throws IllegalArgumentException if the normal pressure is not positive and finite in absolute units,
-   *         or a setpoint is at or below the declared maximum normal operating pressure
+   * @throws IllegalArgumentException if the normal pressure is not positive and finite in absolute units, or a setpoint
+   * is at or below the declared maximum normal operating pressure
    */
   public void validateOperatingPressure(double maximumNormalPressure, String unit) {
     double normalBara = PressureUnit.convert(maximumNormalPressure, unit, "bara");
@@ -309,8 +309,7 @@ public class HIPPSLogic implements ProcessLogic {
       pendingDemandSeconds = 0.0;
       continuousDemandSeconds = 0.0;
     }
-    if (!isTripped && ((liveDemand && demandConfirmationTime == 0.0)
-        || (insufficient && tripOnLostVotingCapacity))) {
+    if (!isTripped && ((liveDemand && demandConfirmationTime == 0.0) || (insufficient && tripOnLostVotingCapacity))) {
       activate();
     }
     state = degraded ? LogicState.FAILED : (isTripped ? LogicState.RUNNING : LogicState.IDLE);

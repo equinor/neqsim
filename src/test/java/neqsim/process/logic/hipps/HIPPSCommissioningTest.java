@@ -178,8 +178,7 @@ class HIPPSCommissioningTest {
   void validatesPressureSetpointsAndNormalOperatingEnvelope() {
     assertThrows(IllegalArgumentException.class,
         () -> new Detector("invalid", Detector.DetectorType.PRESSURE, Detector.AlarmLevel.HIGH_HIGH, -10, "bara"));
-    Detector gauge =
-        new Detector("vacuum", Detector.DetectorType.PRESSURE, Detector.AlarmLevel.HIGH_HIGH, -0.1, "barg");
+    Detector gauge = new Detector("PT", Detector.DetectorType.PRESSURE, Detector.AlarmLevel.HIGH_HIGH, -0.1, "barg");
     assertThrows(IllegalArgumentException.class, () -> gauge.setSetpoint(Double.POSITIVE_INFINITY));
     assertEquals(-0.1, gauge.getSetpoint(), 0.0);
 
