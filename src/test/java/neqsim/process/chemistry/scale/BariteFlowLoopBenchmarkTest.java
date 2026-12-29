@@ -132,7 +132,7 @@ class BariteFlowLoopBenchmarkTest {
     List<double[]> rows = coupons();
     assertEquals(18, rows.size());
     // Calibrated only to run 4 total wall mass, conditional on this activity model and direct growth.
-    double directMs = model == Model.ELECTROLYTE_CPA ? 4.770414e-6 : 3.190155e-6;
+    double directMs = model == Model.ELECTROLYTE_CPA ? 3.176266e-6 : 3.190155e-6;
     Comparison training = compare(model, directMs, false, rows);
     assertEquals(0.5095, training.observedMassG, 0.0001);
     assertEquals(training.observedMassG, training.predictedMassG, 0.0002);

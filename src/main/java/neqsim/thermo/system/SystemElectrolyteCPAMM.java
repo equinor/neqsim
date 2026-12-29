@@ -8,6 +8,10 @@ package neqsim.thermo.system;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import neqsim.chemicalreactions.chemicalreaction.ChemicalReactionDataSource;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.component.ComponentSrkCPAMM;
@@ -28,8 +32,9 @@ import neqsim.thermo.util.constants.IonParametersMM;
  * <p>
  * The ion-water interaction has two forms, see {@link PhaseElectrolyteCPAMM.IonSolventModel}. The form follows the ions
  * of the fluid: the Huron-Vidal form of Olsen et al. (2021, 2023) when every ion has Huron-Vidal parameters, otherwise
- * the short-range form. {@link #setIonSolventModel(PhaseElectrolyteCPAMM.IonSolventModel)} selects one explicitly. Ions
- * other than Na+, K+, Ca2+, Mg2+ and Cl- have short-range parameters that are not checked against data.
+ * the short-range form. {@link #setIonSolventModel(PhaseElectrolyteCPAMM.IonSolventModel)} selects one explicitly. The
+ * short-range parameters of Na+, K+, Mg2+, Ca2+, Sr2+, Ba2+, Cl- and SO4-2 are fitted to or compared with activity
+ * data. Those of all other ions are not: a warning is logged and {@link #getUncheckedShortRangeIons()} lists them.
  * </p>
  *
  * <p>
@@ -70,6 +75,15 @@ import neqsim.thermo.util.constants.IonParametersMM;
 public class SystemElectrolyteCPAMM extends SystemSrkCPA {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+
+  /** Logger of the parameter warning, enabled by name in log4j2.properties because NeqSim logging is off by default. */
+  private static final Logger PARAMETER_LOGGER = LogManager.getLogger(SystemElectrolyteCPAMM.class);
+
+  /**
+   * Ion combinations already reported as unchecked. Shared by all fluids, because flashes, scale calculations and
+   * process models create many short-lived fluids with the same ions.
+   */
+  private static final Set<List<String>> REPORTED_UNCHECKED_IONS = ConcurrentHashMap.newKeySet();
 
   /** Prevents repeated qualification warnings from internal reactive clones and reinitialization. */
   private boolean reactiveQualificationWarningIssued;
@@ -417,6 +431,60 @@ public class SystemElectrolyteCPAMM extends SystemSrkCPA {
    */
   public PhaseElectrolyteCPAMM.IonSolventModel getIonSolventModel() {
     return ((PhaseElectrolyteCPAMM) phaseArray[0]).getIonSolventModel();
+  }
+
+  /**
+   * Lists the ions of this fluid whose parameters were never compared with measured activity data.
+   *
+   * <p>
+   * The list is about the short-range form, which is used when an ion has no Huron-Vidal parameters or when it is
+   * selected explicitly. With such ions the water activity, the activity coefficients and everything that follows from
+   * them, such as mineral saturation, can be far from measured values. Ions with zero amount are included, because they
+   * also decide which form is used. An empty list does not cover mixed solvents or states outside the documented
+   * ranges.
+   * </p>
+   *
+   * @return names in component order, empty if every ion is checked or the Huron-Vidal form is in use
+   */
+  public List<String> getUncheckedShortRangeIons() {
+    List<String> uncheckedIons = new ArrayList<String>();
+    if (getIonSolventModel() != PhaseElectrolyteCPAMM.IonSolventModel.SHORT_RANGE) {
+      return uncheckedIons;
+    }
+    for (int index = 0; index < getNumberOfComponents(); index++) {
+      ComponentInterface component = getPhase(0).getComponent(index);
+      if (component.getIonicCharge() != 0
+          && !IonParametersMM.isShortRangeCheckedAgainstData(component.getComponentName())) {
+        uncheckedIons.add(component.getComponentName());
+      }
+    }
+    return uncheckedIons;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void init(int initType) {
+    if (initType == 0) {
+      warnAboutUncheckedIons();
+    }
+    super.init(initType);
+  }
+
+  /**
+   * Logs a warning the first time a combination of unchecked ions is initialized in this process.
+   *
+   * <p>
+   * Only initialization type 0 calls this method. It starts every calculation and is outside the iteration loops, so
+   * the check costs nothing measurable.
+   * </p>
+   */
+  private void warnAboutUncheckedIons() {
+    List<String> uncheckedIons = getUncheckedShortRangeIons();
+    if (!uncheckedIons.isEmpty() && REPORTED_UNCHECKED_IONS.add(uncheckedIons)) {
+      PARAMETER_LOGGER.warn("The parameters of {} are not checked against measured activity data. "
+          + "Water activity, activity coefficients and mineral saturation can be wrong. Use "
+          + "SystemElectrolyteCPAstatoil or SystemPitzer for this brine.", uncheckedIons);
+    }
   }
 
   /**
