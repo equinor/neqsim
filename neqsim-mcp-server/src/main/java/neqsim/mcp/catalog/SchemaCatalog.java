@@ -1952,7 +1952,8 @@ public final class SchemaCatalog {
     Map<String, Object> schema = new LinkedHashMap<String, Object>();
     schema.put("$schema", "https://json-schema.org/draft/2020-12/schema");
     schema.put("title", "FieldEconomicsInput");
-    schema.put("description", "Input for field economics calculation (run_field_economics tool)");
+    schema.put("description",
+        "Field economics input. In cashflow mode, unconsumed field paths appear in data.unusedInputs and warnings.");
     schema.put("type", "object");
 
     Map<String, Object> properties = new LinkedHashMap<String, Object>();
@@ -1961,11 +1962,11 @@ public final class SchemaCatalog {
     properties.put("discountRate", Map.of("type", "number", "minimum", 0, "maximum", 1, "description",
         "Nonnegative annual discount fraction (0.08 = 8%; not 8). End-of-year discounting starts at period 1."));
     properties.put("oilPrice_usdPerBbl",
-        Map.of("type", "number", "minimum", 0, "description", "Nonnegative oil price USD/bbl"));
+        Map.of("type", "number", "minimum", 0, "description", "Nonnegative oil price USD/bbl, default 75"));
     properties.put("gasPrice_usdPerSm3",
-        Map.of("type", "number", "minimum", 0, "description", "Nonnegative gas price USD/Sm3"));
+        Map.of("type", "number", "minimum", 0, "description", "Nonnegative gas price USD/Sm3, default 0.25"));
     properties.put("nglPrice_usdPerBbl",
-        Map.of("type", "number", "minimum", 0, "description", "Nonnegative NGL price USD/bbl"));
+        Map.of("type", "number", "minimum", 0, "description", "Nonnegative NGL price USD/bbl, default 40"));
     properties.put("oilTariff_usdPerBbl", numberProp("Oil transport tariff USD/bbl, default 2.0"));
     properties.put("gasTariff_usdPerSm3", numberProp("Gas transport tariff USD/Sm3, default 0.02"));
     Map<String, Object> capex = objectProp("Investment in MUSD. Set schedule or set totalMusd and year.");
@@ -1978,8 +1979,31 @@ public final class SchemaCatalog {
     capex.put("anyOf",
         List.of(Map.of("required", List.of("schedule")), Map.of("required", List.of("totalMusd", "year"))));
     properties.put("capex", capex);
-    properties.put("opex", objectProp(
-        "percentOfCapex (default 0.04 per year), fixedPerYearMusd, variablePerBoe, startYear (default first project year)"));
+    Map<String, Object> opex = objectProp("Cashflow operating costs");
+    opex.put("properties",
+        Map.of("percentOfCapex", numberProp("Fraction of CAPEX per year, default 0.04"), "fixedPerYearMusd",
+            numberProp("Fixed OPEX in MUSD per year"), "variablePerBoe", numberProp("Variable OPEX in USD/boe"),
+            "startYear", Map.of("type", "integer", "description", "OPEX start year, default first project year")));
+    properties.put("opex", opex);
+    Map<String, Object> production = objectProp("Cashflow production profiles keyed by calendar year");
+    production.put("properties", Map.of("oil",
+        Map.of("type", "object", "description", "Oil in bbl/year", "additionalProperties", Map.of("type", "number")),
+        "gas",
+        Map.of("type", "object", "description", "Gas in Sm3/year", "additionalProperties", Map.of("type", "number")),
+        "ngl", Map.of("type", "object", "description", "NGL in bbl/year, with an oil or gas profile",
+            "additionalProperties", Map.of("type", "number"))));
+    properties.put("production", production);
+    properties.put("calculateBreakeven", boolProp("Calculate cashflow breakeven oil and gas prices, default false"));
+    properties.put("declineType",
+        stringProp("productionProfile decline type: EXPONENTIAL (default), HYPERBOLIC or HARMONIC"));
+    properties.put("initialRate_bblPerDay", numberProp("productionProfile initial oil rate, default 10000 bbl/day"));
+    properties.put("annualDeclineRate", numberProp("productionProfile annual decline fraction, default 0.10"));
+    properties.put("startYear", Map.of("type", "integer", "description", "productionProfile start year, default 2025"));
+    properties.put("totalYears", Map.of("type", "integer", "description", "productionProfile duration, default 20"));
+    properties.put("economicLimit_bblPerDay", numberProp("productionProfile economic limit, default 100 bbl/day"));
+    properties.put("plateauYears",
+        Map.of("type", "integer", "description", "Optional productionProfile plateau years"));
+    properties.put("bFactor", numberProp("productionProfile hyperbolic decline exponent, default 0.5"));
 
     schema.put("properties", properties);
     schema.put("required", Collections.singletonList("mode"));

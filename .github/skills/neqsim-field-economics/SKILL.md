@@ -83,6 +83,15 @@ double adjustedCost = baseCost * factors.getCostMultiplier();
 
 ## Cash Flow Engine
 
+For MCP `runFieldEconomics` cashflow requests, pass `discountRate` as a fraction
+between 0 and 1 (e.g. 0.08 for 8%). Specify commodity prices with their exact
+schema keys (`oilPrice_usdPerBbl`, `gasPrice_usdPerSm3`, `nglPrice_usdPerBbl`).
+Review `data.unusedInputs`, warnings and `data.assumptions` before accepting the
+result. Unconsumed inputs, including misspellings, produce a warning rather than
+silently implying that the requested value was used; intentionally omitted
+prices use the actual engine defaults reported in `data.assumptions`.
+This cashflow-specific guard is not cross-tool schema validation.
+
 ### Direct Lifecycle Integration
 
 `FieldLifecycleSimulator` aggregates live NeqSim reservoir/process results by calendar year and feeds oil and export
