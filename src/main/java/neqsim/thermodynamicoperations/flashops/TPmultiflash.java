@@ -73,6 +73,9 @@ public class TPmultiflash extends TPflash {
   private transient double[] reactiveOverallFractions;
   /** True only while refining an existing split on the restored non-reactive ionic inventory. */
   private transient volatile boolean refiningRestoredNonReactiveIons;
+
+  /** Use inhibitor-specific phase discovery and beta acceleration only for non-reactive brines with MEG or methanol. */
+  private transient boolean inhibitorBrine;
   /** Positive floor for reaction products introduced at trace level. */
   private static final double MINIMUM_REACTIVE_COMPONENT_MOLES = 1.0e-45;
   /** Margin by which both Rachford-Rice sums must exceed unity before a vapour phase is sought. */
@@ -427,7 +430,6 @@ public class TPmultiflash extends TPflash {
     DMatrixRMaj betaCorrection = new DMatrixRMaj(numberOfPhases, 1);
     double err = 1.0;
     double gradResidual = 1.0;
-    boolean nonReactiveIons = !system.isChemicalSystem() && system.hasIons();
     int iter = 1;
     do {
       iter++;
@@ -466,7 +468,7 @@ public class TPmultiflash extends TPflash {
       // Refining a restored ionic split, or solving the ion-free feed before it: take the full Newton step whenever it
       // keeps both phases well inside the feasible range. The phase-fraction objective is convex, so the undamped step
       // converges quadratically there.
-      double betaStepScale = (refineRestoredIons ? ionicFraction > 0.0 : nonReactiveIons && !(ionicFraction > 0.0))
+      double betaStepScale = (refineRestoredIons ? ionicFraction > 0.0 : inhibitorBrine && !(ionicFraction > 0.0))
           && isSmallIonicBetaStep(1.0, betaCorrection, ionicFraction) ? 1.0 : limitBetaStepScale(proposedScale);
       removePhase = false;
       for (int k = 0; k < system.getNumberOfPhases(); k++) {
@@ -493,7 +495,7 @@ public class TPmultiflash extends TPflash {
       }
       // System beta updates do not necessarily update Phase.getBeta() or the phase mole inventories.
       // Refresh these before calcE() and setXY() consume the phase state, including for restored ionic splits.
-      if (nonReactiveIons) {
+      if (inhibitorBrine) {
         // calcE() and setXY() read the phase fractions and the intensive fugacity coefficients only. These do not
         // change with the amount of a phase, so the volume solve at the old composition is left out.
         for (int k = 0; k < system.getNumberOfPhases(); k++) {
@@ -3137,7 +3139,7 @@ public class TPmultiflash extends TPflash {
         if (residual < 0.5 * bestResidual) {
           bestResidual = residual;
           stalledSolves = 0;
-        } else if (residual > 1.0e-10 && ++stalledSolves >= MAXIMUM_STALLED_BETA_SOLVES) {
+        } else if (inhibitorBrine && residual > 1.0e-10 && ++stalledSolves >= MAXIMUM_STALLED_BETA_SOLVES) {
           logger.debug("Restored non-reactive ionic phase split stalled at residual {}", bestResidual);
           return false;
         }
@@ -3162,7 +3164,9 @@ public class TPmultiflash extends TPflash {
   private void solveIonFreeSplit() {
     removeNumericalTracePhasesForIonicFlash();
     // A dense hydrocarbon phase can be found twice, once from the vapour and once from the liquid trial.
-    mergeEqualNonAqueousPhases();
+    if (inhibitorBrine) {
+      mergeEqualNonAqueousPhases();
+    }
     if (system.getNumberOfPhases() > 1) {
       refineIonFreeSplit();
     }
@@ -3191,7 +3195,7 @@ public class TPmultiflash extends TPflash {
       if (residual < 0.5 * bestResidual) {
         bestResidual = residual;
         stalledSolves = 0;
-      } else if (++stalledSolves >= MAXIMUM_STALLED_BETA_SOLVES) {
+      } else if (inhibitorBrine && ++stalledSolves >= MAXIMUM_STALLED_BETA_SOLVES) {
         logger.debug("Ion-free phase split stalled at residual {}", bestResidual);
         return;
       }
@@ -3908,6 +3912,7 @@ public class TPmultiflash extends TPflash {
     // Stripping replaces ionic fractions with numerical seeds. With no ionic inventory
     // there is nothing to restore, and those seeds would become part of the feed.
     boolean hasIons = system.isChemicalSystem() ? system.hasIons() : system.hasIonicInventory();
+    inhibitorBrine = false;
     boolean useIonFreeFlash = hasIons && (!system.isChemicalSystem() || isCoupledReactiveInventoryFlash());
 
     // Coupled and non-reactive electrolyte flashes stay on a normalized molecular basis until conservative
@@ -3917,6 +3922,10 @@ public class TPmultiflash extends TPflash {
       double ionicFraction = 0.0;
       for (int i = 0; i < system.getPhase(0).getNumberOfComponents(); i++) {
         ionFreeOverallZ[i] = getFlashOverallFraction(i);
+        if (!system.isChemicalSystem() && ionFreeOverallZ[i] > 0.0) {
+          String name = system.getPhase(0).getComponent(i).getComponentName();
+          inhibitorBrine |= "MEG".equalsIgnoreCase(name) || "methanol".equalsIgnoreCase(name);
+        }
         if (system.getPhase(0).getComponent(i).getIonicCharge() != 0 || system.getPhase(0).getComponent(i).isIsIon()) {
           ionicFraction += Math.max(ionFreeOverallZ[i], 0.0);
           // Temporarily set ion z to near-zero for stability analysis
@@ -4083,7 +4092,6 @@ public class TPmultiflash extends TPflash {
         }
         setDoubleArrays();
         iterations = 0;
-        boolean nonReactiveIons = !system.isChemicalSystem() && system.hasIons();
         double bestDiff = Double.POSITIVE_INFINITY;
         int stalledSolves = 0;
         do {
@@ -4101,7 +4109,7 @@ public class TPmultiflash extends TPflash {
           if (diff < 0.5 * bestDiff) {
             bestDiff = diff;
             stalledSolves = 0;
-          } else if (nonReactiveIons && ++stalledSolves >= MAXIMUM_STALLED_BETA_SOLVES) {
+          } else if (inhibitorBrine && ++stalledSolves >= MAXIMUM_STALLED_BETA_SOLVES) {
             break;
           }
         } while (diff > maxerr && !removePhase && (diff < oldDiff || iterations < 50) && iterations < 200);
@@ -4422,7 +4430,8 @@ public class TPmultiflash extends TPflash {
       solveIonFreeSplit();
       // The check above is reached only when the stability analysis added a phase. A brine with gas and oil can also
       // arrive here as one unstable hydrocarbon liquid, depending on the start of the two-phase flash.
-      if (!vapourPhaseSeedAttempted && hydrocarbonVapourShouldAppear() && !VAPOUR_RESTART_ACTIVE.get().booleanValue()) {
+      if (inhibitorBrine && !vapourPhaseSeedAttempted && hydrocarbonVapourShouldAppear()
+          && !VAPOUR_RESTART_ACTIVE.get().booleanValue()) {
         vapourPhaseSeedAttempted = true;
         restartMultiphaseFromFreshEstimate();
         solveIonFreeSplit();
@@ -4432,14 +4441,14 @@ public class TPmultiflash extends TPflash {
         restoreIonsToAqueousPhase(ionFreeOverallZ);
         brineSolved = refineRestoredNonReactiveIonicEquilibrium();
         // Salting out can turn a hydrocarbon-inhibitor liquid of the ion-free feed into the gas phase.
-        if (brineSolved && mergeEqualNonAqueousPhases()) {
+        if (inhibitorBrine && brineSolved && mergeEqualNonAqueousPhases()) {
           brineSolved = refineRestoredNonReactiveIonicEquilibrium();
         }
       }
       if (!brineSolved && !recoverBrineFromWaterInventory(ionFreeOverallZ)) {
         if (findPreferredAqueousPhase() < 0) {
           restoreIonsToAqueousPhase(ionFreeOverallZ);
-        } else if (getNonReactiveInventoryResidual() > MAXIMUM_IONIC_INVENTORY_RESIDUAL
+        } else if (inhibitorBrine && getNonReactiveInventoryResidual() > MAXIMUM_IONIC_INVENTORY_RESIDUAL
             && !solveBrineWithOneOtherPhase()) {
           logger.warn("No material-balanced phase split found for the fluid with salt at {} K and {} bara",
               system.getTemperature(), system.getPressure());
