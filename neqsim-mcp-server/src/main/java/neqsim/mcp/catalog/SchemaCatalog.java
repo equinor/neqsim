@@ -44,6 +44,9 @@ public final class SchemaCatalog {
       + "a number and a unit, such as temperature and temperatureUnit, for each {value, unit}, and no mixingRule. "
       + "See getExample with category tool.";
 
+  /** Other names that the pipeline runner accepts for a pipe setting, with the name to prefer. */
+  private static final Map<String, String> PIPE_ALIASES = pipeAliases();
+
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
   /**
@@ -1429,6 +1432,30 @@ public final class SchemaCatalog {
   // ========== Pipeline Schemas ==========
 
   /**
+   * Lists the other names that the pipeline runner accepts for a pipe setting.
+   *
+   * @return preferred field name by accepted name
+   */
+  private static Map<String, String> pipeAliases() {
+    Map<String, String> aliases = new LinkedHashMap<String, String>();
+    String[][] names = {{"length_m", "length"}, {"sectionLengths_m", "lengthProfile_m", "sectionLengths"},
+        {"diameter_m", "diameter"}, {"roughness_m", "pipeWallRoughness_m", "roughness"},
+        {"numberOfIncrements", "numberOfSegments", "numberOfNodes"}, {"elevation_m", "elevationChange_m"},
+        {"elevationProfile_m", "heightProfile_m", "elevationProfile"}, {"angle_degrees", "angle_deg"},
+        {"heatTransferCoefficient_W_m2K", "uValue_W_m2K", "heatTransferCoefficient", "U_value"},
+        {"heatTransferProfile_W_m2K", "uValueProfile_W_m2K", "heatTransferProfile"},
+        {"surfaceTemperature_C", "ambientTemperature_C"}, {"surfaceTemperature_K", "ambientTemperature_K"},
+        {"surfaceTemperatureProfile_C", "ambientTemperatureProfile_C"},
+        {"surfaceTemperatureProfile_K", "ambientTemperatureProfile_K"}};
+    for (String[] name : names) {
+      for (int i = 1; i < name.length; i++) {
+        aliases.put(name[i], name[0]);
+      }
+    }
+    return Collections.unmodifiableMap(aliases);
+  }
+
+  /**
    * Returns the JSON Schema for pipeline simulation input.
    *
    * @return JSON Schema string
@@ -1454,6 +1481,8 @@ public final class SchemaCatalog {
     properties.put("detailLevel",
         enumProp("Response detail (default: FULL). beggsBrill returns the profile only with FULL",
             Arrays.asList("FULL", "SUMMARY", "MINIMUM", "HIDE")));
+    properties.put("reportDetail", stringProp("Same as detailLevel"));
+    properties.put("mode", stringProp("Same as analysis"));
     properties.put("model", enumProp("Thermodynamic model", Arrays.asList("SRK", "PR", "CPA")));
 
     Map<String, Object> components = new LinkedHashMap<String, Object>();
@@ -1464,8 +1493,16 @@ public final class SchemaCatalog {
     components.put("additionalProperties", addProps);
     properties.put("components", components);
 
-    properties.put("temperature_C", numberProp("Inlet temperature in Celsius"));
-    properties.put("pressure_bara", numberProp("Inlet pressure in bara"));
+    properties.put("mixingRule", stringProp("Mixing rule; the default follows the model"));
+    properties.put("temperature_C", numberProp("Inlet temperature in Celsius; 15 C without a temperature"));
+    properties.put("temperature_K", numberProp("Inlet temperature in kelvin, instead of temperature_C"));
+    properties.put("temperature", valueWithUnitSchema("Inlet temperature, instead of temperature_C", "Temperature unit",
+        Arrays.asList("K", "C", "F", "R"), "K"));
+    properties.put("pressure_bara", numberProp("Inlet pressure in bara; 50 bara without a pressure"));
+    properties.put("pressure_bar", numberProp("Same as pressure_bara"));
+    properties.put("pressure_barg", numberProp("Inlet pressure in barg, instead of pressure_bara"));
+    properties.put("pressure", valueWithUnitSchema("Inlet pressure, instead of pressure_bara", "Pressure unit",
+        Arrays.asList("bara", "barg", "Pa", "kPa", "MPa", "psi", "psia", "atm"), "bara"));
 
     Map<String, Object> flowRate = new LinkedHashMap<String, Object>();
     flowRate.put("type", "object");
@@ -1505,6 +1542,10 @@ public final class SchemaCatalog {
         numberArraySchema("Per-section ambient/surface temperatures in kelvin, twoFluid only"));
     pipeProps.put("steadyStateMaxWallClockTime_s",
         numberProp("Optional twoFluid steady-state wall-clock limit in seconds"));
+    pipeProps.put("inletElevation_m", numberProp("Inlet elevation in metres, together with outletElevation_m"));
+    pipeProps.put("outletElevation_m", numberProp("Outlet elevation in metres, together with inletElevation_m"));
+    pipeProps.put("angle_degrees", numberProp("Pipe angle from horizontal in degrees, beggsBrill only"));
+    PIPE_ALIASES.forEach((alias, field) -> pipeProps.put(alias, Map.of("description", "Same as " + field)));
     pipe.put("properties", pipeProps);
     properties.put("pipe", pipe);
 
@@ -2150,11 +2191,23 @@ public final class SchemaCatalog {
     schema.put("type", "object");
 
     Map<String, Object> properties = new LinkedHashMap<String, Object>();
-    properties.put("reactorType",
-        enumProp("Reactor type", Arrays.asList("anaerobicDigester", "fermenter", "gasifier", "pyrolysis")));
-    properties.put("feedRate_kgPerHr", numberProp("Feed rate in kg/hr"));
+    properties.put("reactorType", enumProp("Reactor type. fermenter and fermentation are the same",
+        Arrays.asList("anaerobicDigester", "fermentation", "fermenter", "gasifier", "pyrolysis")));
+    properties.put("feedRate_kgPerHr",
+        numberProp("Feed rate in kg/hr. Required for anaerobicDigester; default 1000 for gasifier and pyrolysis"));
     properties.put("temperature_C", numberProp("Operating temperature (C)"));
-    properties.put("volume_m3", numberProp("Reactor volume (m3)"));
+    properties.put("volume_m3", numberProp("Reactor volume (m3) (anaerobicDigester, fermentation)"));
+    addDigesterFields(properties);
+    addFermentationFields(properties);
+    properties.put("pressure_bara", numberProp("Reactor pressure in bara (gasifier, pyrolysis); default 1.01325"));
+    properties.put("biomass", biomassSchema());
+    properties.put("gasifierType",
+        enumProp("Gasifier type (gasifier)", Arrays.asList("DOWNDRAFT", "UPDRAFT", "FLUIDIZED_BED")));
+    properties.put("carbonConversionEfficiency",
+        numberProp("Fraction of the carbon that becomes gas (gasifier); default 0.95"));
+    properties.put("mode", enumProp("Pyrolysis mode (pyrolysis)", Arrays.asList("SLOW", "FAST", "FLASH")));
+    properties.put("heatingRate_KPerS", numberProp("Heating rate in K/s (pyrolysis); default 100"));
+    properties.put("vapourResidenceTime_s", numberProp("Vapour residence time in s (pyrolysis); default 2"));
     properties.put("agentType",
         enumProp("Gasification agent (gasifier); default AIR", Arrays.asList("AIR", "OXYGEN", "STEAM", "AIR_STEAM")));
     properties.put("equivalenceRatio",
@@ -2166,6 +2219,65 @@ public final class SchemaCatalog {
     schema.put("required", Collections.singletonList("reactorType"));
 
     return GSON.toJson(schema);
+  }
+
+  /**
+   * Adds the fields that only the anaerobic digester uses.
+   *
+   * @param properties property map of the bioprocess schema
+   */
+  private static void addDigesterFields(Map<String, Object> properties) {
+    properties.put("substrateType", enumProp("Substrate, which sets the default yields (anaerobicDigester)",
+        Arrays.asList("SEWAGE_SLUDGE", "FOOD_WASTE", "MANURE", "CROP_RESIDUE", "ENERGY_CROP", "CUSTOM")));
+    properties.put("totalSolidsFraction",
+        numberProp("Dry solids in the feed, mass fraction 0-1. Required for anaerobicDigester"));
+    properties.put("specificMethaneYield_Nm3PerKgVS",
+        numberProp("Methane yield in Nm3/kg volatile solids (anaerobicDigester); default from substrateType"));
+    properties.put("vsDestruction",
+        numberProp("Destroyed fraction of the volatile solids 0-1 (anaerobicDigester); default from substrateType"));
+    properties.put("methaneFraction",
+        numberProp("Methane mole fraction in the biogas (anaerobicDigester); default 0.6"));
+  }
+
+  /**
+   * Adds the fields that only the fermentation reactor uses.
+   *
+   * @param properties property map of the bioprocess schema
+   */
+  private static void addFermentationFields(Map<String, Object> properties) {
+    properties.put("kineticModel", enumProp("Growth model (fermentation)",
+        Arrays.asList("MONOD", "CONTOIS", "SUBSTRATE_INHIBITED", "PRODUCT_INHIBITED")));
+    properties.put("operationMode",
+        enumProp("Operation (fermentation)", Arrays.asList("CONTINUOUS", "BATCH", "FED_BATCH")));
+    properties.put("maxSpecificGrowthRate",
+        numberProp("Maximum specific growth rate in 1/hr (fermentation); default 0.3"));
+    properties.put("monodConstant", numberProp("Monod constant in g/L (fermentation); default 1"));
+    properties.put("yieldBiomass", numberProp("g biomass per g substrate (fermentation); default 0.1"));
+    properties.put("yieldProduct", numberProp("g product per g substrate (fermentation); default 0.45"));
+    properties.put("substrateConcentration_gPerL",
+        numberProp("Substrate in the feed in g/L (fermentation); default 100"));
+    properties.put("biomassConcentration_gPerL", numberProp("Biomass at the start in g/L (fermentation); default 1"));
+    properties.put("residenceTime_hr", numberProp("Residence time in hr (fermentation)"));
+  }
+
+  /**
+   * Describes the biomass composition of the gasifier and the pyrolysis reactor.
+   *
+   * @return schema of the biomass object
+   */
+  private static Map<String, Object> biomassSchema() {
+    Map<String, Object> elements = new LinkedHashMap<String, Object>();
+    elements.put("carbon", numberProp("Carbon in wt%"));
+    elements.put("hydrogen", numberProp("Hydrogen in wt%; default 6"));
+    elements.put("oxygen", numberProp("Oxygen in wt%; default 42"));
+    elements.put("nitrogen", numberProp("Nitrogen in wt%; default 0.5"));
+    elements.put("sulfur", numberProp("Sulfur in wt%; default 0.1"));
+    elements.put("ash", numberProp("Ash in wt%; default 1"));
+    elements.put("moisture", numberProp("Moisture as a mass fraction 0-1; default 0.15"));
+    Map<String, Object> biomass = objectProp("Biomass composition. Required for gasifier and pyrolysis");
+    biomass.put("properties", elements);
+    biomass.put("required", Collections.singletonList("carbon"));
+    return biomass;
   }
 
   // ========== Equipment Sizing Schemas ==========
@@ -2959,6 +3071,8 @@ public final class SchemaCatalog {
     Map<String, Object> componentProps = new LinkedHashMap<String, Object>();
     componentProps.put("name", stringProp("Component name"));
     componentProps.put("type", enumProp("Subsystem", Arrays.asList("sensor", "logic", "finalElement")));
+    componentProps.put("architecture",
+        enumProp("Voting of this subsystem; default is the loop architecture", Arrays.asList("1oo1", "1oo2", "2oo3")));
     componentProps.put("pfd", numberProp("Component PFDavg (exactly one of pfd or lambdaDU_per_hr)"));
     componentProps.put("lambdaDU_per_hr",
         numberProp("Dangerous undetected failure rate [1/h]; PFD = lambdaDU * TI / 2"));
@@ -3169,9 +3283,14 @@ public final class SchemaCatalog {
     properties.put("generationMethod", stringProp("MEMBRANE, PSA or CRYOGENIC (nitrogen)"));
     properties.put("specificEnergyOverride", numberProp("Specific energy override [kWh/Nm3]"));
     properties.put("condensateReturnFraction", numberProp("Condensate return fraction 0-1 (steamNetwork)"));
-    properties.put("levels", typedArraySchema("Steam header levels with name and pressure (steamNetwork)"));
-    properties.put("demands", typedArraySchema("Steam demands per level (steamNetwork)"));
-    properties.put("localGeneration", typedArraySchema("Local steam generation per level (steamNetwork)"));
+    properties.put("levels",
+        recordArraySchema("Steam header levels (steamNetwork)",
+            Map.of("name", stringProp("Header name"), "pressureBara", numberProp("Header pressure [bara]"),
+                "saturationTempC", numberProp("Saturation temperature [C]"))));
+    properties.put("demands", recordArraySchema("Steam demands (steamNetwork)",
+        Map.of("level", stringProp("Header name"), "demandKgh", numberProp("Steam demand [kg/h]"))));
+    properties.put("localGeneration", recordArraySchema("Local steam generation (steamNetwork)",
+        Map.of("level", stringProp("Header name"), "generationKgh", numberProp("Steam generation [kg/h]"))));
     schema.put("properties", properties);
     schema.put("required", Collections.singletonList("utilityType"));
     return GSON.toJson(schema);
@@ -3915,6 +4034,22 @@ public final class SchemaCatalog {
     array.put("description", description);
     Map<String, Object> item = new LinkedHashMap<String, Object>();
     item.put("type", "object");
+    array.put("items", item);
+    return array;
+  }
+
+  /**
+   * Creates the schema of an array of objects with named fields.
+   *
+   * @param description the array description
+   * @param fields schema of each field by name
+   * @return the schema map
+   */
+  private static Map<String, Object> recordArraySchema(String description, Map<String, Object> fields) {
+    Map<String, Object> array = typedArraySchema(description);
+    Map<String, Object> item = new LinkedHashMap<String, Object>();
+    item.put("type", "object");
+    item.put("properties", fields);
     array.put("items", item);
     return array;
   }

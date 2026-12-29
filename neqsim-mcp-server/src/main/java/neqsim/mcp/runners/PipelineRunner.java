@@ -16,6 +16,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.catalog.FieldNames;
 import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.ResultProvenance;
 import neqsim.process.equipment.pipeline.PipeBeggsAndBrills;
@@ -835,9 +836,21 @@ public class PipelineRunner {
     for (String name : ignored) {
       warnings.add("Pipe setting '" + name + "' is ignored by solver " + solver + "."
           + (usedByOther.contains(name) ? " Use solver " + otherSolver + " to apply it."
-              : " It is not a known pipe setting."));
+              : " It is not a known pipe setting." + suggestSetting(name, used)));
     }
     return warnings;
+  }
+
+  /**
+   * Suggests the pipe setting that was probably meant.
+   *
+   * @param name unknown name in the pipe object
+   * @param known settings that the solver uses
+   * @return question with a leading space, or an empty text when no setting is similar
+   */
+  private static String suggestSetting(String name, Set<String> known) {
+    String similar = FieldNames.similar(name, known);
+    return similar == null ? "" : " Did you mean '" + similar + "'?";
   }
 
   /**

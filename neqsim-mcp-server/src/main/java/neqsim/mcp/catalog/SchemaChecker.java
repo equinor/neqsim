@@ -13,10 +13,11 @@ import com.google.gson.JsonParser;
  *
  * <p>
  * Supports the keywords the catalog actually uses: {@code type}, {@code required}, {@code properties}, {@code items},
- * {@code enum}, {@code const}, {@code minItems}, {@code allOf}, {@code anyOf}, {@code oneOf} and {@code if}/
- * {@code then}. Unknown keywords are ignored, so a schema that uses richer features still yields a best-effort check
- * rather than an exception. The purpose is pre-flight feedback to an agent: every violation is returned as a
- * human-readable message with a JSON-pointer-like path.
+ * {@code enum}, {@code const}, {@code minimum}, {@code maximum}, {@code exclusiveMinimum}, {@code exclusiveMaximum},
+ * {@code minItems}, {@code maxItems}, {@code additionalProperties}, {@code allOf}, {@code anyOf}, {@code oneOf} and
+ * {@code if}/{@code then}. Unknown keywords are ignored, so a schema that uses richer features still yields a
+ * best-effort check rather than an exception. The purpose is pre-flight feedback to an agent: every violation is
+ * returned as a human-readable message with a JSON-pointer-like path.
  * </p>
  *
  * @author Even Solbraa
@@ -69,6 +70,8 @@ public final class SchemaChecker {
       violations.add(path + " must be one of " + s.get("enum") + " but was " + instance);
     }
 
+    checkNumberLimits(s, instance, path, violations);
+
     if (instance != null && instance.isJsonObject()) {
       JsonObject obj = instance.getAsJsonObject();
       if (s.has("required")) {
@@ -85,12 +88,16 @@ public final class SchemaChecker {
           }
         }
       }
+      checkAdditionalProperties(s, obj, path, violations);
     }
 
     if (instance != null && instance.isJsonArray()) {
       JsonArray arr = instance.getAsJsonArray();
       if (s.has("minItems") && arr.size() < s.get("minItems").getAsInt()) {
         violations.add(path + " must have at least " + s.get("minItems").getAsInt() + " item(s)");
+      }
+      if (s.has("maxItems") && arr.size() > s.get("maxItems").getAsInt()) {
+        violations.add(path + " must have at most " + s.get("maxItems").getAsInt() + " item(s)");
       }
       if (s.has("items")) {
         for (int i = 0; i < arr.size(); i++) {
@@ -118,6 +125,65 @@ public final class SchemaChecker {
       if (matches != 1) {
         violations.add(path + " must satisfy exactly one of: " + summarize(s.getAsJsonArray("oneOf")) + " (matched "
             + matches + ")");
+      }
+    }
+  }
+
+  /**
+   * Checks a number against {@code minimum}, {@code maximum} and the two exclusive limits. Other values are skipped.
+   *
+   * @param schema schema node
+   * @param instance instance node
+   * @param path path of the instance node, used in messages
+   * @param violations mutable list receiving violation messages
+   */
+  private static void checkNumberLimits(JsonObject schema, JsonElement instance, String path, List<String> violations) {
+    if (instance == null || !instance.isJsonPrimitive() || !instance.getAsJsonPrimitive().isNumber()) {
+      return;
+    }
+    // The comparisons are written so that NaN, which is above and below nothing, breaks every limit.
+    double value = instance.getAsDouble();
+    if (schema.has("minimum") && !(value >= schema.get("minimum").getAsDouble())) {
+      violations.add(path + " must be at least " + schema.get("minimum") + " but was " + instance);
+    }
+    if (schema.has("maximum") && !(value <= schema.get("maximum").getAsDouble())) {
+      violations.add(path + " must be at most " + schema.get("maximum") + " but was " + instance);
+    }
+    if (schema.has("exclusiveMinimum") && !(value > schema.get("exclusiveMinimum").getAsDouble())) {
+      violations.add(path + " must be above " + schema.get("exclusiveMinimum") + " but was " + instance);
+    }
+    if (schema.has("exclusiveMaximum") && !(value < schema.get("exclusiveMaximum").getAsDouble())) {
+      violations.add(path + " must be below " + schema.get("exclusiveMaximum") + " but was " + instance);
+    }
+  }
+
+  /**
+   * Checks the fields that are not listed in {@code properties}. They are refused when {@code additionalProperties} is
+   * false, and checked one by one when it is a schema, for example that every component amount is a number.
+   *
+   * @param schema schema node
+   * @param instance instance object
+   * @param path path of the instance node, used in messages
+   * @param violations mutable list receiving violation messages
+   */
+  private static void checkAdditionalProperties(JsonObject schema, JsonObject instance, String path,
+      List<String> violations) {
+    JsonElement rule = schema.get("additionalProperties");
+    if (rule == null) {
+      return;
+    }
+    JsonObject listed = schema.has("properties") ? schema.getAsJsonObject("properties") : new JsonObject();
+    boolean refused = rule.isJsonPrimitive() && !rule.getAsBoolean();
+    for (Map.Entry<String, JsonElement> entry : instance.entrySet()) {
+      if (listed.has(entry.getKey())) {
+        continue;
+      }
+      if (refused) {
+        String similar = FieldNames.similar(entry.getKey(), listed.keySet());
+        violations.add(path + " has the unknown field '" + entry.getKey() + "'"
+            + (similar == null ? "" : ". Did you mean '" + similar + "'?"));
+      } else {
+        check(rule, entry.getValue(), path + "." + entry.getKey(), violations);
       }
     }
   }

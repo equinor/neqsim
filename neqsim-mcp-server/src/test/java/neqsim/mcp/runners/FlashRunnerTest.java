@@ -636,4 +636,16 @@ class FlashRunnerTest {
   private static JsonObject json(String source) {
     return JsonParser.parseString(source).getAsJsonObject();
   }
+
+  /** A misspelled pressure gives the density at 1 atm, so the reply must say which pressure was used. */
+  @Test
+  void testMissingPressureIsReported() {
+    String input = "{\"components\":{\"methane\":1.0},\"temperature\":{\"value\":25,\"unit\":\"C\"},"
+        + "\"%s\":{\"value\":100,\"unit\":\"bara\"}}";
+    JsonObject wrong = JsonParser.parseString(FlashRunner.run(String.format(input, "presure"))).getAsJsonObject();
+    assertEquals("warning", wrong.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertTrue(wrong.get("warnings").toString().contains("1.01325 bara"), wrong.get("warnings").toString());
+    JsonObject right = JsonParser.parseString(FlashRunner.run(String.format(input, "pressure"))).getAsJsonObject();
+    assertEquals("passed", right.getAsJsonObject("qualityGate").get("verdict").getAsString());
+  }
 }

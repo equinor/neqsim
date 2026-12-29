@@ -73,14 +73,17 @@ public class BioprocessRunner {
 
     switch (reactorType) {
     case "fermentation":
+    case "fermenter":
       return runFermentation(input);
     case "gasifier":
       return runGasification(input);
     case "pyrolysis":
       return runPyrolysis(input);
     case "anaerobicdigester":
-    default:
       return runAnaerobicDigestion(input);
+    default:
+      return errorJson("UNKNOWN_REACTOR_TYPE", "Unknown reactorType: " + input.get("reactorType").getAsString(),
+          "Use anaerobicDigester, fermentation, gasifier or pyrolysis");
     }
   }
 
@@ -92,6 +95,11 @@ public class BioprocessRunner {
    */
   private static String runAnaerobicDigestion(JsonObject input) {
     long startTime = System.currentTimeMillis();
+    // The two values are set together, so one of them alone would be dropped and leave a digester without feed.
+    if (!input.has("feedRate_kgPerHr") || !input.has("totalSolidsFraction")) {
+      return errorJson("INPUT_ERROR", "The digester needs both 'feedRate_kgPerHr' and 'totalSolidsFraction'",
+          "Provide the wet feed in kg/hr and the fraction of dry solids in it, for example 0.25 for food waste");
+    }
     try {
       // Create a feed stream with biogas-relevant components
       SystemInterface fluid = new SystemSrkEos(273.15 + 37.0, 1.013);

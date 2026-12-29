@@ -75,6 +75,16 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
 public class FlashRunner {
 
   /** Tells which volume a TV flash uses, because the equation of state also has one without volume correction. */
+  private static final double DEFAULT_TEMPERATURE_K = 288.15;
+  private static final double DEFAULT_PRESSURE_BARA = 1.01325;
+
+  /** Flash types where the temperature is given, and not only a start value for the solution. */
+  private static final List<String> NEEDS_TEMPERATURE = List.of("TP", "TV", "dewPointP", "bubblePointP");
+
+  /** Flash types where the pressure is given, and not only a start value for the solution. */
+  private static final List<String> NEEDS_PRESSURE = List.of("TP", "PH", "PS", "dewPointT", "bubblePointT",
+      "hydrateTP");
+
   private static final String TV_VOLUME_BASIS = "volume with volume correction: mass divided by the reported density";
 
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
@@ -116,6 +126,24 @@ public class FlashRunner {
   }
 
   /**
+   * Explains which default conditions a flash uses because the input does not give them.
+   *
+   * @param input flash input in the form of the runner
+   * @return one warning for each missing condition that the flash type needs
+   */
+  static List<String> missingConditionWarnings(JsonObject input) {
+    String flashType = normalizeFlashType(input.has("flashType") ? input.get("flashType").getAsString() : "TP");
+    List<String> missing = new ArrayList<>();
+    if (NEEDS_TEMPERATURE.contains(flashType) && !input.has("temperature")) {
+      missing.add("No 'temperature' was given, so the " + flashType + " flash uses " + DEFAULT_TEMPERATURE_K + " K.");
+    }
+    if (NEEDS_PRESSURE.contains(flashType) && !input.has("pressure")) {
+      missing.add("No 'pressure' was given, so the " + flashType + " flash uses " + DEFAULT_PRESSURE_BARA + " bara.");
+    }
+    return missing;
+  }
+
+  /**
    * Runs a flash calculation from a JSON input string.
    *
    * @param json the JSON flash specification
@@ -153,7 +181,7 @@ public class FlashRunner {
     }
 
     // --- Parse temperature ---
-    double temperatureK = 288.15; // default 15C
+    double temperatureK = DEFAULT_TEMPERATURE_K;
     if (input.has("temperature")) {
       temperatureK = parseTemperature(input.get("temperature"));
       if (Double.isNaN(temperatureK)) {
@@ -163,7 +191,7 @@ public class FlashRunner {
     }
 
     // --- Parse pressure ---
-    double pressureBara = 1.01325; // default 1 atm
+    double pressureBara = DEFAULT_PRESSURE_BARA;
     if (input.has("pressure")) {
       pressureBara = parsePressure(input.get("pressure"));
       if (Double.isNaN(pressureBara)) {
@@ -182,6 +210,7 @@ public class FlashRunner {
           "Use one of: " + SUPPORTED_FLASH_TYPES);
     }
     flashType = normalizeFlashType(flashType);
+    warnings.addAll(missingConditionWarnings(input));
 
     // --- Parse components ---
     if (!input.has("components")) {

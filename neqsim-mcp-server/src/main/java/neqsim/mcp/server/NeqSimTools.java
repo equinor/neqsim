@@ -10,6 +10,7 @@ import io.quarkiverse.mcp.server.ToolArg;
 import io.quarkiverse.mcp.server.ToolGuardrails;
 import jakarta.enterprise.context.ApplicationScoped;
 import neqsim.mcp.catalog.ExampleCatalog;
+import neqsim.mcp.catalog.InputFieldCheck;
 import neqsim.mcp.catalog.SchemaCatalog;
 import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.runners.BioprocessRunner;
@@ -371,7 +372,8 @@ public class NeqSimTools {
       + "checked for component names, T/P ranges, EOS compatibility, unresolved inlet references and equipment "
       + "parameters placed outside 'properties'. Any other tool input is validated against its catalog schema by "
       + "wrapping it: {\"tool\": \"runRelief\", \"input\": {...}} (camelCase or snake_case tool name). "
-      + "Returns issues with severity and fix suggestions. Validation is pre-flight only; a successful run must still "
+      + "Returns issues with severity and fix suggestions. UNKNOWN_FIELD means that the tool ignores a field and uses "
+      + "a default, so correct it before running. Validation is pre-flight only; a successful run must still "
       + "be checked for convergence, warnings, and mass/energy balance closure.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Validate input", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true))
   public String validateInput(@ToolArg(description = "JSON string to validate: a flash input, a process definition, or "
       + "{\"tool\": <toolName>, \"input\": <toolInput>} for schema-based validation of any tool.") String inputJson) {
@@ -1365,7 +1367,9 @@ public class NeqSimTools {
       return policyBlocked;
     }
     try {
-      return standardizeResponse("runPipeline", withAutoValidation(PipelineRunner.run(pipelineJson), "pipeline"),
+      return standardizeResponse("runPipeline",
+          withAutoValidation(
+              InputFieldCheck.addWarnings("run_pipeline", pipelineJson, PipelineRunner.run(pipelineJson)), "pipeline"),
           "general");
     } catch (Exception e) {
       return errorJson("Pipeline simulation failed: " + e.getMessage());
@@ -1480,7 +1484,9 @@ public class NeqSimTools {
       return policyBlocked;
     }
     try {
-      return standardizeResponse("runFieldEconomics", FieldDevelopmentRunner.run(economicsJson), "general");
+      return standardizeResponse("runFieldEconomics",
+          InputFieldCheck.addWarnings("run_field_economics", economicsJson, FieldDevelopmentRunner.run(economicsJson)),
+          "general");
     } catch (Exception e) {
       return errorJson("Field economics calculation failed: " + e.getMessage());
     } finally {
@@ -1561,7 +1567,9 @@ public class NeqSimTools {
       return policyBlocked;
     }
     try {
-      return standardizeResponse("runBioprocess", BioprocessRunner.run(bioprocessJson), "general");
+      return standardizeResponse("runBioprocess",
+          InputFieldCheck.addWarnings("run_bioprocess", bioprocessJson, BioprocessRunner.run(bioprocessJson)),
+          "general");
     } catch (Exception e) {
       return errorJson("Bioprocess simulation failed: " + e.getMessage());
     } finally {
@@ -2397,7 +2405,8 @@ public class NeqSimTools {
       return policyBlocked;
     }
     try {
-      return standardizeResponse("runRelief", ReliefRunner.run(reliefJson), "general");
+      return standardizeResponse("runRelief",
+          InputFieldCheck.addWarnings("run_relief", reliefJson, ReliefRunner.run(reliefJson)), "general");
     } catch (Exception e) {
       return errorJson("Relief sizing failed: " + e.getMessage());
     } finally {
@@ -2429,7 +2438,8 @@ public class NeqSimTools {
       return policyBlocked;
     }
     try {
-      return standardizeResponse("runLOPA", LOPARunner.run(lopaJson), "general");
+      return standardizeResponse("runLOPA", InputFieldCheck.addWarnings("run_lopa", lopaJson, LOPARunner.run(lopaJson)),
+          "general");
     } catch (Exception e) {
       return errorJson("LOPA calculation failed: " + e.getMessage());
     } finally {
@@ -2458,7 +2468,8 @@ public class NeqSimTools {
       return policyBlocked;
     }
     try {
-      return standardizeResponse("runSIL", SILRunner.run(silJson), "general");
+      return standardizeResponse("runSIL", InputFieldCheck.addWarnings("run_sil", silJson, SILRunner.run(silJson)),
+          "general");
     } catch (Exception e) {
       return errorJson("SIL screening could not be processed");
     } finally {
@@ -2520,7 +2531,8 @@ public class NeqSimTools {
       return policyBlocked;
     }
     try {
-      return standardizeResponse("runFlareNetwork", FlareRadiationRunner.run(flareJson), "general");
+      return standardizeResponse("runFlareNetwork",
+          InputFieldCheck.addWarnings("run_flare_network", flareJson, FlareRadiationRunner.run(flareJson)), "general");
     } catch (Exception e) {
       return errorJson("Flare radiation calculation failed: " + e.getMessage());
     } finally {

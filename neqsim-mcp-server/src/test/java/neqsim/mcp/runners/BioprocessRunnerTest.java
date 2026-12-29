@@ -152,4 +152,31 @@ class BioprocessRunnerTest {
         .getAsJsonObject();
     assertEquals("error", reply.get("status").getAsString());
   }
+
+  /** The schema calls the reactor fermenter. That name used to run the anaerobic digester. */
+  @Test
+  void testFermenterIsTheFermentationReactor() {
+    String input = "{\"reactorType\":\"%s\",\"kineticModel\":\"MONOD\",\"residenceTime_hr\":20.0}";
+    JsonObject fermenter = JsonParser.parseString(BioprocessRunner.run(String.format(input, "fermenter")))
+        .getAsJsonObject();
+    JsonObject fermentation = JsonParser.parseString(BioprocessRunner.run(String.format(input, "fermentation")))
+        .getAsJsonObject();
+    assertEquals("success", fermenter.get("status").getAsString(), fermenter.toString());
+    assertEquals(fermentation.get("data"), fermenter.get("data"));
+  }
+
+  /** An unknown reactor must not give the result of another reactor. */
+  @Test
+  void testUnknownReactorTypeIsRefused() {
+    String reply = BioprocessRunner
+        .run("{\"reactorType\":\"fermentor\",\"feedRate_kgPerHr\":5000,\"totalSolidsFraction\":0.25}");
+    assertTrue(reply.contains("UNKNOWN_REACTOR_TYPE"), reply);
+  }
+
+  /** One of the two feed values alone would be dropped, so the reply names both. */
+  @Test
+  void testDigesterNeedsFeedAndSolids() {
+    String reply = BioprocessRunner.run("{\"reactorType\":\"anaerobicDigester\",\"feedRate_kgPerHr\":5000}");
+    assertTrue(reply.contains("INPUT_ERROR") && reply.contains("totalSolidsFraction"), reply);
+  }
 }
