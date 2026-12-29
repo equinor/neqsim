@@ -621,6 +621,10 @@ element and charge rows. The final phase, mass, charge and reaction acceptance c
 - The multiphase flash confines ions to the aqueous phase. The fugacity coefficient of a divalent
   ion there is 1e-200 to 1e-305, so the solver scales it before forming the phase-fraction
   equations. See [Flash calculations](flash_calculations_guide.md).
+- `getFugacityCoefficient()` returns exactly 0 for an ion with a logarithm below about -745, for
+  example Mg++ below about 305 K at 1 mol/kg. Use `getLogFugacityCoefficient()`, which keeps the value (-765 for
+  1 mol/kg MgCl2 at 298.15 K and 10 bara). The consistency checks, `initNumeric` and the residual Gibbs energy
+  of a component use the logarithm. `DivalentIonFugacityUnderflowTest` covers this.
 - NeqSim 3.32.0 can lose the aqueous phase and all ions of gas, oil and brine, mostly near 1 to 4 bara, without
   an error. In these versions, compare the ion amounts before and after the flash.
 

@@ -456,7 +456,7 @@ double xMethaneOil = fluid.getPhase("oil").getComponent("methane").getx();
 |--------|-------------|------|
 | `getFugacityCoefficient()` | Fugacity coefficient (φ) | - |
 | `getFugacity(phase)` | Fugacity (f = φ·x·P) | Pa |
-| `getLogFugacityCoefficient()` | ln(φ) | - |
+| `getLogFugacityCoefficient()` | ln(φ). Use this for ions: φ of a divalent ion can round to 0 | - |
 | `getChemicalPotential(phase)` | Chemical potential (μ) | J/mol |
 | `getPartialMolarVolume()` | Partial molar volume | m3/mol |
 

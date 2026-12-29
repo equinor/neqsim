@@ -4477,7 +4477,14 @@ public abstract class SystemThermo implements SystemInterface {
     }
   }
 
-  /** {@inheritDoc} */
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * The differences are taken on the logarithm that the component keeps. The coefficient itself is zero in double
+   * precision for a divalent ion with a logarithm below -745, and its logarithm would turn every derivative into NaN.
+   * </p>
+   */
   @Override
   public void initNumeric() {
     double[][] gasfug = new double[2][getPhases()[0].getNumberOfComponents()];
@@ -4492,16 +4499,16 @@ public abstract class SystemThermo implements SystemInterface {
     init(1);
 
     for (int i = 0; i < getPhases()[0].getNumberOfComponents(); i++) {
-      gasfug[0][i] = Math.log(getPhases()[0].getComponent(i).getFugacityCoefficient());
-      liqfug[0][i] = Math.log(getPhases()[1].getComponent(i).getFugacityCoefficient());
+      gasfug[0][i] = getPhases()[0].getComponent(i).getLogFugacityCoefficient();
+      liqfug[0][i] = getPhases()[1].getComponent(i).getLogFugacityCoefficient();
     }
 
     setTemperature(getTemperature() - 2 * dt);
     init(1);
 
     for (int i = 0; i < getPhases()[0].getNumberOfComponents(); i++) {
-      gasfug[1][i] = Math.log(getPhases()[0].getComponent(i).getFugacityCoefficient());
-      liqfug[1][i] = Math.log(getPhases()[1].getComponent(i).getFugacityCoefficient());
+      gasfug[1][i] = getPhases()[0].getComponent(i).getLogFugacityCoefficient();
+      liqfug[1][i] = getPhases()[1].getComponent(i).getLogFugacityCoefficient();
       gasnumericDfugdt[0][i] = (gasfug[0][i] - gasfug[1][i]) / (2 * dt);
       liqnumericDfugdt[0][i] = (liqfug[0][i] - liqfug[1][i]) / (2 * dt);
       phaseArray[0].getComponent(i).setdfugdt(gasnumericDfugdt[0][i]);
@@ -4515,16 +4522,16 @@ public abstract class SystemThermo implements SystemInterface {
     init(1);
 
     for (int i = 0; i < getPhases()[0].getNumberOfComponents(); i++) {
-      gasfug[0][i] = Math.log(getPhases()[0].getComponent(i).getFugacityCoefficient());
-      liqfug[0][i] = Math.log(getPhases()[1].getComponent(i).getFugacityCoefficient());
+      gasfug[0][i] = getPhases()[0].getComponent(i).getLogFugacityCoefficient();
+      liqfug[0][i] = getPhases()[1].getComponent(i).getLogFugacityCoefficient();
     }
 
     setPressure(getPressure() - 2 * dp);
     init(1);
 
     for (int i = 0; i < getPhases()[0].getNumberOfComponents(); i++) {
-      gasfug[1][i] = Math.log(getPhases()[0].getComponent(i).getFugacityCoefficient());
-      liqfug[1][i] = Math.log(getPhases()[1].getComponent(i).getFugacityCoefficient());
+      gasfug[1][i] = getPhases()[0].getComponent(i).getLogFugacityCoefficient();
+      liqfug[1][i] = getPhases()[1].getComponent(i).getLogFugacityCoefficient();
       gasnumericDfugdp[0][i] = (gasfug[0][i] - gasfug[1][i]) / (2 * dp);
       liqnumericDfugdp[0][i] = (liqfug[0][i] - liqfug[1][i]) / (2 * dp);
       phaseArray[0].getComponent(i).setdfugdp(gasnumericDfugdp[0][i]);
@@ -4549,7 +4556,7 @@ public abstract class SystemThermo implements SystemInterface {
         init(1);
 
         for (int i = 0; i < getPhases()[0].getNumberOfComponents(); i++) {
-          liqfug[0][i] = Math.log(getPhase(phaseNum).getComponent(i).getFugacityCoefficient());
+          liqfug[0][i] = getPhase(phaseNum).getComponent(i).getLogFugacityCoefficient();
         }
 
         addComponent(k, -(dn + backward), phaseNum);
@@ -4558,9 +4565,7 @@ public abstract class SystemThermo implements SystemInterface {
         init(1);
 
         for (int i = 0; i < getPhases()[0].getNumberOfComponents(); i++) {
-          // gasfug[1][i] =
-          // Math.log(getPhases()[0].getComponent(i).getFugacityCoefficient());
-          liqfug[1][i] = Math.log(getPhase(phaseNum).getComponent(i).getFugacityCoefficient());
+          liqfug[1][i] = getPhase(phaseNum).getComponent(i).getLogFugacityCoefficient();
         }
 
         addComponent(k, backward, phaseNum);
@@ -4604,16 +4609,16 @@ public abstract class SystemThermo implements SystemInterface {
       init(1);
 
       for (int i = 0; i < getPhases()[0].getNumberOfComponents(); i++) {
-        gasfug[0][i] = Math.log(getPhases()[0].getComponent(i).getFugacityCoefficient());
-        liqfug[0][i] = Math.log(getPhases()[1].getComponent(i).getFugacityCoefficient());
+        gasfug[0][i] = getPhases()[0].getComponent(i).getLogFugacityCoefficient();
+        liqfug[0][i] = getPhases()[1].getComponent(i).getLogFugacityCoefficient();
       }
 
       setTemperature(getTemperature() - 2 * dt);
       init(1);
 
       for (int i = 0; i < getPhases()[0].getNumberOfComponents(); i++) {
-        gasfug[1][i] = Math.log(getPhases()[0].getComponent(i).getFugacityCoefficient());
-        liqfug[1][i] = Math.log(getPhases()[1].getComponent(i).getFugacityCoefficient());
+        gasfug[1][i] = getPhases()[0].getComponent(i).getLogFugacityCoefficient();
+        liqfug[1][i] = getPhases()[1].getComponent(i).getLogFugacityCoefficient();
       }
 
       for (int i = 0; i < getPhases()[0].getNumberOfComponents(); i++) {
@@ -4628,16 +4633,16 @@ public abstract class SystemThermo implements SystemInterface {
       init(1);
 
       for (int i = 0; i < getPhases()[0].getNumberOfComponents(); i++) {
-        gasfug[0][i] = Math.log(getPhases()[0].getComponent(i).getFugacityCoefficient());
-        liqfug[0][i] = Math.log(getPhases()[1].getComponent(i).getFugacityCoefficient());
+        gasfug[0][i] = getPhases()[0].getComponent(i).getLogFugacityCoefficient();
+        liqfug[0][i] = getPhases()[1].getComponent(i).getLogFugacityCoefficient();
       }
 
       setPressure(getPressure() - 2 * dp);
       init(1);
 
       for (int i = 0; i < getPhases()[0].getNumberOfComponents(); i++) {
-        gasfug[1][i] = Math.log(getPhases()[0].getComponent(i).getFugacityCoefficient());
-        liqfug[1][i] = Math.log(getPhases()[1].getComponent(i).getFugacityCoefficient());
+        gasfug[1][i] = getPhases()[0].getComponent(i).getLogFugacityCoefficient();
+        liqfug[1][i] = getPhases()[1].getComponent(i).getLogFugacityCoefficient();
       }
 
       for (int i = 0; i < getPhases()[0].getNumberOfComponents(); i++) {
@@ -4662,7 +4667,7 @@ public abstract class SystemThermo implements SystemInterface {
             init(1);
 
             for (int i = 0; i < getPhases()[0].getNumberOfComponents(); i++) {
-              liqfug[0][i] = Math.log(getPhase(phaseNum).getComponent(i).getFugacityCoefficient());
+              liqfug[0][i] = getPhase(phaseNum).getComponent(i).getLogFugacityCoefficient();
             }
 
             addComponent(k, -(dn + backward), phaseNum);
@@ -4671,9 +4676,7 @@ public abstract class SystemThermo implements SystemInterface {
             init(1);
 
             for (int i = 0; i < getPhases()[0].getNumberOfComponents(); i++) {
-              // gasfug[1][i] =
-              // Math.log(getPhases()[0].getComponent(i).getFugacityCoefficient());
-              liqfug[1][i] = Math.log(getPhase(phaseNum).getComponent(i).getFugacityCoefficient());
+              liqfug[1][i] = getPhase(phaseNum).getComponent(i).getLogFugacityCoefficient();
             }
             addComponent(k, backward, phaseNum);
             init_x_y();
