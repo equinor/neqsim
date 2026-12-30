@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.pump.Pump;
 import neqsim.process.equipment.reservoir.WellFlow;
@@ -22,6 +23,7 @@ import neqsim.thermo.system.SystemInterface;
  */
 class WellToExportDynamicsTest {
   /** Replays identical physical event times on two grids and compares the final vessel pressure. */
+  @Tag("slow")
   @Test
   void conservesInventoriesThroughLoadRejectionAndShutdown() {
     assertEquals(replay(0.1), replay(0.05), 0.025);

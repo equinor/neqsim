@@ -12,6 +12,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
 import neqsim.process.equipment.ProcessEquipmentInterface;
@@ -821,6 +822,7 @@ public class ProcessSystemTest extends neqsim.NeqSimTest {
     assertEquals(1.5449593316401103E-5, dehydratedGas.getFluid().getComponent("water").getx(), 1e-3);
   }
 
+  @Tag("slow")
   @Test
   public void testRun_step() {
     neqsim.thermo.system.SystemInterface feedGas = new neqsim.thermo.system.SystemSrkCPAstatoil(273.15 + 42.0, 10.00);

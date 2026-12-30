@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import neqsim.process.equipment.stream.Stream;
@@ -44,6 +45,7 @@ public class SarirAtmosphericFractionationSensitivityTest {
   private static final double MATERIAL_FLOW_FRACTION = 1.0e-8;
 
   /** Require two admissible property profiles to converge, conserve, separate, and differ. */
+  @Tag("slow")
   @Test
   @Timeout(value = 180, unit = TimeUnit.SECONDS)
   public void wholeCrudeConsistentProfilesProduceBoundedThirtyFourTraySensitivity() {

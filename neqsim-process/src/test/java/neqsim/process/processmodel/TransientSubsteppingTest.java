@@ -3,12 +3,14 @@ package neqsim.process.processmodel;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
  * Tests for automatic and capped transient sub-stepping in {@link ProcessSystem#runTransient(double, java.util.UUID)}.
  */
 public class TransientSubsteppingTest extends neqsim.NeqSimTest {
+  @Tag("slow")
   @Test
   public void largeStepsAreSubsteppedAndStayPhysical() {
     SeparatorControlFlowsheet sheet = new SeparatorControlFlowsheet();
@@ -55,6 +57,7 @@ public class TransientSubsteppingTest extends neqsim.NeqSimTest {
     assertEquals(1, process.getLastTransientSubstepCount());
   }
 
+  @Tag("slow")
   @Test
   public void setpointStepThatOpensInletValveIsAbsorbed() {
     SeparatorControlFlowsheet sheet = new SeparatorControlFlowsheet();

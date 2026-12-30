@@ -17,6 +17,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import org.apache.commons.lang3.SerializationUtils;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.pvtsimulation.util.CompositionalReservoirHistory.Result;
 import neqsim.pvtsimulation.util.CompositionalReservoirHistory.Step;
@@ -189,6 +190,7 @@ class IndependentGasLabTankTest {
    *
    * @throws Exception if complete inputs or diagnostics cannot be read/written
    */
+  @Tag("slow")
   @Test
   void matchesIndependentHistoryAndPreservesTrialRestart() throws Exception {
     JsonObject input = reference();
@@ -264,6 +266,7 @@ class IndependentGasLabTankTest {
    *
    * @throws Exception if the independent reference or complete diagnostics cannot be read or written
    */
+  @Tag("slow")
   @Test
   void convergesToContinuousGasBalanceAndPreservesZeroFlowLimits() throws Exception {
     JsonObject input;
@@ -401,6 +404,7 @@ class IndependentGasLabTankTest {
    *
    * @throws Exception if the independent reference or complete diagnostics cannot be read or written
    */
+  @Tag("slow")
   @Test
   void matchesIndependentUnequalSigmaAndBoundedInversion() throws Exception {
     JsonObject input;

@@ -16,6 +16,7 @@ import java.util.Set;
 import org.jboss.jandex.DotName;
 import org.jboss.jandex.Index;
 import org.jboss.jandex.MethodParameterInfo;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -391,6 +392,7 @@ class ExampleCatalogTest {
    *
    * @throws Exception when a tool method cannot be called
    */
+  @Tag("slow")
   @Test
   void everyToolRunsWithItsOwnExample() throws Exception {
     NeqSimTools tools = new NeqSimTools();
@@ -425,6 +427,7 @@ class ExampleCatalogTest {
    *
    * @throws Exception when a tool method cannot be called
    */
+  @Tag("slow")
   @Test
   void everyCategoryExampleRunsInItsTool() throws Exception {
     Map<String, String> toolOf = new HashMap<String, String>();

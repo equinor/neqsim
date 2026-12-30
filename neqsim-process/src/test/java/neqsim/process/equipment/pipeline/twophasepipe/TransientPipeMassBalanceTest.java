@@ -3,6 +3,7 @@ package neqsim.process.equipment.pipeline.twophasepipe;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.UUID;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -67,6 +68,7 @@ class TransientPipeMassBalanceTest {
    *
    * @param slope slope in degrees
    */
+  @Tag("slow")
   @ParameterizedTest
   @ValueSource(doubles = {0.0, 0.1, 1.0, -1.0})
   void constantFeedGoesThroughEveryCell(double slope) {

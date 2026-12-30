@@ -15,6 +15,7 @@ import neqsim.process.engineering.verticalslice.InletCompressionExportReferenceF
 import neqsim.process.engineering.verticalslice.InletCompressionExportReferenceFacility.Definition;
 import neqsim.process.engineering.verticalslice.ProductionVerticalSlicePreflight;
 import neqsim.process.engineering.verticalslice.ProductionVerticalSliceSimulator;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -37,6 +38,7 @@ class QualifiedEngineeringReferenceFacilityTest {
     assertFalse(configuration.isComplete() && configuration.getConfiguredTags().isEmpty());
   }
 
+  @Tag("slow")
   @Test
   void runsStrictClosedLoopSafetyQualificationAndPackageCompilation() throws Exception {
     Definition definition = InletCompressionExportReferenceFacility.build();

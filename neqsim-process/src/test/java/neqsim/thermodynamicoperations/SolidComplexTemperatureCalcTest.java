@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -75,6 +76,7 @@ class SolidComplexTemperatureCalcTest {
     assertEquals(solute, reverse.getComponent2());
   }
 
+  @Tag("slow")
   @ParameterizedTest
   @ValueSource(doubles = {100.0, 400.0})
   void findsMegComplexFromColdAndWarmStarts(double temperature) {

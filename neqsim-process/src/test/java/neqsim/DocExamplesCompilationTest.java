@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.ToDoubleFunction;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import neqsim.fluidmechanics.flowsolver.AxialDispersionBoundaryCondition;
@@ -877,6 +878,7 @@ public class DocExamplesCompilationTest {
    *
    * @throws Exception if the EOS scale-potential calculation fails
    */
+  @Tag("slow")
   @Test
   public void testScalePredictionApiDocExamples() throws Exception {
     ScalePredictionCalculator calc = new ScalePredictionCalculator();

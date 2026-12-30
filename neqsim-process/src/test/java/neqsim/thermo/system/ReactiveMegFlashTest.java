@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhasePitzer;
@@ -32,6 +33,7 @@ class ReactiveMegFlashTest {
       19.928875303550, .427698366087, .032746679416, .008555378193, .008705378193, .000075};
 
   /** Both alkalinity bases and the undosed control reject the invalid HP endpoint without consuming the feed. */
+  @Tag("slow")
   @Test
   void cpaPreservesFeedOnFailedFlash() {
     for (String basis : new String[] {"OH-", "HCO3-", ""}) {
@@ -90,6 +92,7 @@ class ReactiveMegFlashTest {
   }
 
   /** Reduced water carry-under at MP and LP exercises a fresh flash without propagating a rejected HP solution. */
+  @Tag("slow")
   @Test
   void downstreamStageFeedsAreChecked() {
     SystemElectrolyteCPAstatoil mp = new SystemElectrolyteCPAstatoil(303.15, 30.0);

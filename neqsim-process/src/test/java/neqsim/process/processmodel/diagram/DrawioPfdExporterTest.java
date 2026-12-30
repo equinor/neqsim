@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.xml.parsers.DocumentBuilderFactory;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.w3c.dom.Document;
@@ -658,6 +659,7 @@ public class DrawioPfdExporterTest {
    * The heating medium of an exchanger and of a column reboiler is drawn as dashed supply and return lines with the
    * medium name, and the reboiler carries its tag and duty line.
    */
+  @Tag("slow")
   @Test
   void drawsUtilityMediumAtExchangersAndReboilers() {
     ProcessSystem process = new ProcessSystem("Utility");

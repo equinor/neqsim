@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Map;
 import java.util.TreeMap;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.system.SystemInterface;
@@ -85,6 +86,7 @@ class PitzerCharacterizedOilBrineTest {
   }
 
   /** Characterized oil closes phase, ion, reaction and inventory balances at three nearby operating conditions. */
+  @Tag("slow")
   @Test
   void characterizedOilFlashesAcrossTemperatureAndPressure() {
     double[][] conditions = {{298.15, 10.0}, {313.15, 50.0}, {333.15, 100.0}};

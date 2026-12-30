@@ -3,6 +3,7 @@ package neqsim.process.equipment.distillation;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import neqsim.process.equipment.distillation.DistillationColumn.SolverType;
@@ -123,6 +124,7 @@ public class DistillationColumnAndersonSafeguardTest {
   }
 
   /** Rejected phases restore their best state, refund their sweeps and leave a converged column. */
+  @Tag("slow")
   @Test
   @Timeout(value = 180, unit = TimeUnit.SECONDS)
   public void rejectedPhasesRollBackAndStillConverge() {

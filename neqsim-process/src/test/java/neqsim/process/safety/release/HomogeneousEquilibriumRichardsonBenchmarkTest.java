@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.safety.release.ReleaseFlowResult.Station;
 import neqsim.thermo.system.SystemInterface;
@@ -30,6 +31,7 @@ class HomogeneousEquilibriumRichardsonBenchmarkTest extends neqsim.NeqSimTest {
    *
    * @throws Exception when the retained dataset or generated receipts cannot be read or written
    */
+  @Tag("slow")
   @Test
   void publishedWellMixedSeriesRetainsIndependentMulticomponentEvidence() throws Exception {
     List<Benchmark> benchmarks = Benchmark.readAll();

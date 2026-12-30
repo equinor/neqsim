@@ -174,6 +174,10 @@ Save time during development by skipping tests:
 ### Include excluded test groups
 
 The core module excludes `slow`, `benchmark`, and `documentation` tags by default.
+A test that takes longer than 15 seconds is tagged `@Tag("slow")` on the test method,
+measured as the per-test time in the Surefire report of the CI fast-test job (for a
+parameterized test, the total over its invocations). The other tests of the class stay
+in the default suite.
 Tests that read Markdown under `docs/` use the `documentation` tag; mixed-purpose
 classes tag only those methods so their other tests remain in the default suite.
 To run all groups:

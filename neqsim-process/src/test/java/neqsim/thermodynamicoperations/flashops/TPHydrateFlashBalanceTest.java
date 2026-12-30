@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -130,6 +131,7 @@ class TPHydrateFlashBalanceTest {
   }
 
   /** Verify cold CPA guest-limited feeds against the original component and mass inventories. */
+  @Tag("slow")
   @Test
   void coldCpaWaterRichFeedConservesOriginalInventory() {
     for (double temperature : new double[] {258.15, 268.15}) {

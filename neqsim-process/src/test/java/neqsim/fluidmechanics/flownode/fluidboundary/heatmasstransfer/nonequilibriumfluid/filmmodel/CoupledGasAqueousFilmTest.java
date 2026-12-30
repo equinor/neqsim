@@ -3,6 +3,7 @@ package neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfer.nonequilib
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfer.FluidBoundaryInterface;
 import neqsim.fluidmechanics.flownode.twophasenode.twophasepipeflownode.StratifiedFlowNode;
@@ -40,6 +41,7 @@ class CoupledGasAqueousFilmTest {
    * Water leaves the liquid when the pressure falls or the temperature rises and enters it in the opposite cases, for
    * fast and for slow gas. The transfer is controlled by the gas side, so it follows the gas speed.
    */
+  @Tag("slow")
   @Test
   void waterFollowsPressureAndTemperatureInBothDirections() {
     double[][] states = {{95.0, 278.15, -1.0}, {60.0, 278.15, -1.0}, {100.0, 283.15, -1.0}, {105.0, 278.15, 1.0},

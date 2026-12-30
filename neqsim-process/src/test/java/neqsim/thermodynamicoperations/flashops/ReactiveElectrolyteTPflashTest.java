@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -156,6 +157,7 @@ class ReactiveElectrolyteTPflashTest {
    * @param multiphase whether to search for more than two phases
    * @param feed component names and amounts in mol
    */
+  @Tag("slow")
   @ParameterizedTest
   @CsvSource({"FURST, 303.15, 14, true, methane=7 CO2=0.5 water=2.3 Na+=0.1 Cl-=0.1",
       "FURST, 303.15, 14, false, methane=7 CO2=0.5 water=2.3 Na+=0.1 Cl-=0.1",

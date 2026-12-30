@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -81,6 +82,7 @@ class BioprocessRunnerTest {
   }
 
   /** A dry-basis composition with ash and the same material on a dry-ash-free basis give the same result. */
+  @Tag("slow")
   @Test
   void testCompositionBasisDoesNotChangeResult() {
     JsonObject biomass = new JsonObject();

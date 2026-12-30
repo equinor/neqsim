@@ -3,6 +3,7 @@ package neqsim.process.equipment.network;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.network.FieldNetworkTopology.EdgeRole;
 import neqsim.process.equipment.network.FieldNetworkTopology.FlowDirection;
@@ -24,6 +25,7 @@ import neqsim.thermo.system.SystemSrkEos;
  */
 class FieldNetworkScaleAcceptanceTest {
   /** Solve a 12-well, three-template daisy chain with a brownfield satellite and mixed hydraulics. */
+  @Tag("slow")
   @Test
   void qualifiesMultiTemplateDaisyChainAndBrownfieldTieIn() {
     FieldNetworkTopology topology = productionField(4, 3, true);

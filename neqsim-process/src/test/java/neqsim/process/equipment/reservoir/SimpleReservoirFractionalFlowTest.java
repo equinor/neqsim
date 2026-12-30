@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.system.SystemInterface;
@@ -221,6 +222,7 @@ class SimpleReservoirFractionalFlowTest {
   }
 
   /** Run the example in docs/process/equipment/reservoirs.md. */
+  @Tag("slow")
   @Test
   void documentedWaterfloodExample() {
     SimpleReservoir reservoir = tank(30.0, 8.0e6, 2.0e6);

@@ -12,6 +12,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import com.google.gson.Gson;
 import neqsim.process.equipment.separator.SeparatorTransientEnergyBalanceReport;
@@ -259,6 +260,7 @@ class CompressorAutomationStudyTest {
   }
 
   /** Blocked export and control-air loss retain distinct physical initiators and quantitative outcomes. */
+  @Tag("slow")
   @Test
   @SuppressWarnings("unchecked")
   void blockedOutletAndControlAirLossProduceTraceableMetrics() {

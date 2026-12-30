@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import com.google.gson.JsonObject;
 import neqsim.process.equipment.absorber.SimpleTEGAbsorber;
@@ -1441,6 +1442,7 @@ class JsonProcessBuilderTest {
   /**
    * Verifies that the gas from a two-phase separator holds the stable amount of water (EvenSol/NeqSim-Colab#720).
    */
+  @Tag("slow")
   @Test
   void testWetFeedToTwoPhaseSeparatorGivesStableWaterContent() {
     SimulationResult result = runTwoPhaseSeparator(

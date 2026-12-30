@@ -9,6 +9,7 @@ import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.dynamics.TransientStepTransaction;
 import neqsim.process.equipment.separator.Separator;
@@ -37,6 +38,7 @@ class AdvancedV101PsvStudyTest {
    * Functioning upstream shutdown contains demand while the PSV remains physically closed throughout the sampled
    * window.
    */
+  @Tag("slow")
   @Test
   void normalAndJointProtectionDoNotInventReliefCredit() throws IOException {
     for (String mode : new String[] {"PSV_NORMAL", "SIS_STANDBY"}) {
@@ -60,6 +62,7 @@ class AdvancedV101PsvStudyTest {
   }
 
   /** A native pressure demand produces measured lift and positive actual discharge in PSV-only and backup-ESD cases. */
+  @Tag("slow")
   @Test
   void realReliefContainsPressureWithAndWithoutBackupShutdown() throws IOException {
     for (String mode : new String[] {"PSV_RELIEF", "HIPPS_FAILED_PSV"}) {
@@ -81,6 +84,7 @@ class AdvancedV101PsvStudyTest {
   /**
    * Failed, undersized, backpressured and slow relief stay failed; stuck-open relief fails even at low vessel pressure.
    */
+  @Tag("slow")
   @Test
   void negativeControlsRetainActualFunctionalFailures() throws IOException {
     for (String mode : new String[] {"PSV_FAILED_CLOSED", "PSV_STUCK_OPEN", "PSV_UNDERSIZED", "PSV_HIGH_BACKPRESSURE",
@@ -102,6 +106,7 @@ class AdvancedV101PsvStudyTest {
   }
 
   /** Reseat requires an observed pop followed by below-reseat exact seating, then a later actual reopening. */
+  @Tag("slow")
   @Test
   void cycleEvidenceRequiresOrderedPopExactReseatAndReopening() throws IOException {
     CaseBundle result = run("PSV_CYCLE", 0.1);
@@ -129,6 +134,7 @@ class AdvancedV101PsvStudyTest {
   /**
    * Frozen inputs and energy policy are retained at half timestep and a copied source replays the same native result.
    */
+  @Tag("slow")
   @Test
   void reliefRefinesAndReplaysWithoutMutatingCanonicalSource() throws IOException {
     CaseBundle coarse = run("PSV_RELIEF", 0.1);

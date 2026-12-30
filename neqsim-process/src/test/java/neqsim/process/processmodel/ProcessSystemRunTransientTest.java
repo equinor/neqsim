@@ -6,6 +6,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.SimulationInterface;
 import neqsim.process.controllerdevice.ControllerDeviceBaseClass;
@@ -534,6 +535,7 @@ public class ProcessSystemRunTransientTest extends neqsim.NeqSimTest {
     }
   }
 
+  @Tag("slow")
   @Test
   public void testSeparatorLevelRegulationExtremes() {
     SystemInterface wellfluid = new neqsim.thermo.system.SystemSrkEos(273.15 + 40.0, 9.0);

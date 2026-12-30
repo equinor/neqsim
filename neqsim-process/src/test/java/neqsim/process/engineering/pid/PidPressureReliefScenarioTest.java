@@ -9,6 +9,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import com.google.gson.GsonBuilder;
@@ -78,6 +79,7 @@ class PidPressureReliefScenarioTest {
   }
 
   /** An edited canonical response must actually run differently under unchanged pressure/deadline policy. */
+  @Tag("slow")
   @Test
   @SuppressWarnings("unchecked")
   void canonicalResponseEditRejectsStaleReceiptAndRerunsNativeFailureToPass() throws Exception {

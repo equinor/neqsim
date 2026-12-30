@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrEos;
@@ -300,6 +301,7 @@ public class CricondenBarThermFlashTest {
    * Test with the NJA 24-component natural gas composition using UMRPRU EOS. This is the challenging case from the
    * integration tests with cricondenbar around 107-110 bar.
    */
+  @Tag("slow")
   @Test
   void testCricondenBarNJAFluid() {
     SystemInterface fluid = new SystemUMRPRUMCEos(280.0, 10.0);
