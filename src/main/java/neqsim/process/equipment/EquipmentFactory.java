@@ -58,6 +58,7 @@ import neqsim.process.equipment.reactor.ReformerFurnace;
 import neqsim.process.equipment.reactor.StirredTankReactor;
 import neqsim.process.equipment.reactor.SyngasBurnerZone;
 import neqsim.process.equipment.reactor.WaterGasShiftReactor;
+import neqsim.process.equipment.refrigeration.RefrigerationSystem;
 import neqsim.process.equipment.reservoir.ReservoirCVDsim;
 import neqsim.process.equipment.reservoir.ReservoirDiffLibsim;
 import neqsim.process.equipment.reservoir.ReservoirTPsim;
@@ -341,6 +342,8 @@ public final class EquipmentFactory {
       return new Separator(name);
     case GasScrubber:
       return new GasScrubber(name);
+    case RefrigerationSystem:
+      return new RefrigerationSystem(name);
     case HeatExchanger:
       return new HeatExchanger(name);
     case Mixer:

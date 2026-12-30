@@ -966,6 +966,92 @@ public class RefrigerationSystem extends ProcessEquipmentBaseClass {
         resolveCondensingTemperature() - 273.15, approachK);
   }
 
+  /** {@inheritDoc} */
+  @Override
+  public boolean solved() {
+    return solved;
+  }
+
+  /**
+   * Exports the native configuration (not the calculated loads or state points) for process JSON replay. Only the
+   * standard fixed, cooler and cascade loads can be represented.
+   *
+   * @return configuration with explicit units and live source-equipment names
+   */
+  public synchronized Map<String, Object> toInputMap() {
+    requireRefrigerant();
+    Map<String, Object> input = new LinkedHashMap<>();
+    input.put("refrigerant", refrigerant.getName());
+    input.put("thermodynamicModel", refrigerant.getModelName());
+    if (Double.isNaN(coolingMediumSupplyTemperature)) {
+      input.put("condensingTemperature_C", condensingTemperature - 273.15);
+    } else {
+      Map<String, Object> medium = new LinkedHashMap<>();
+      medium.put("supplyTemperature_C", coolingMediumSupplyTemperature - 273.15);
+      medium.put("returnTemperature_C", coolingMediumReturnTemperature - 273.15);
+      medium.put("approach_K", condenserApproach);
+      medium.put("heatCapacity_J_per_kg_K", coolingMediumHeatCapacity);
+      input.put("condenserCoolingMedium", medium);
+    }
+    input.put("subcooling_K", subcooling);
+    input.put("condenserPressureDrop_bar", condenserPressureDrop);
+    input.put("isentropicEfficiency", isentropicEfficiency);
+    input.put("driverEfficiency", driverEfficiency);
+    input.put("economizerType", economizerType.name());
+    input.put("interstageCooling", interstageCooling.name());
+    input.put("minimumApproach_K", minimumApproach);
+    List<Map<String, Object>> levelInputs = new ArrayList<>();
+    for (RefrigerationLevel level : levels) {
+      Map<String, Object> levelInput = new LinkedHashMap<>();
+      levelInput.put("name", level.getName());
+      levelInput.put("evaporatingTemperature_C", level.getTemperature() - 273.15);
+      levelInput.put("superheat_K", level.getSuperheat());
+      levelInput.put("suctionPressureDrop_bar", level.getSuctionPressureDrop());
+      if (Double.isFinite(level.getIsentropicEfficiency())) {
+        levelInput.put("isentropicEfficiency", level.getIsentropicEfficiency());
+      }
+      if (Double.isFinite(level.getApproachToProcess())) {
+        levelInput.put("approachToProcess_K", level.getApproachToProcess());
+      }
+      List<Map<String, Object>> loadInputs = new ArrayList<>();
+      for (RefrigerationLoad load : level.getLoads()) {
+        loadInputs.add(loadInput(load));
+      }
+      levelInput.put("loads", loadInputs);
+      levelInputs.add(levelInput);
+    }
+    input.put("levels", levelInputs);
+    return input;
+  }
+
+  /**
+   * Exports a load without dereferencing the duty of live linked equipment.
+   *
+   * @param load native load
+   * @return load definition
+   */
+  private static Map<String, Object> loadInput(RefrigerationLoad load) {
+    Map<String, Object> input = new LinkedHashMap<>();
+    switch (load.getKind()) {
+    case FIXED:
+      input.put("name", load.getName());
+      input.put("duty_kW", load.getDuty() / 1000.0);
+      if (Double.isFinite(load.getProcessOutletTemperature())) {
+        input.put("processOutletTemperature_C", load.getProcessOutletTemperature() - 273.15);
+      }
+      break;
+    case COOLER:
+      input.put("cooler", load.getSourceEquipment().getName());
+      break;
+    case CASCADE:
+      input.put("cascadeCondenserOf", load.getSourceEquipment().getName());
+      break;
+    default:
+      throw new IllegalStateException("Custom refrigeration load '" + load.getName() + "' cannot be exported to JSON");
+    }
+    return input;
+  }
+
   /**
    * Builds an ordered results map suitable for JSON serialization.
    *

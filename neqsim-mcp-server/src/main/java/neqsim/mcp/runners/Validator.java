@@ -21,6 +21,7 @@ import neqsim.mcp.catalog.SchemaChecker;
 import neqsim.process.equipment.EquipmentFactory;
 import neqsim.process.equipment.util.StreamTransition;
 import neqsim.process.processmodel.JsonProcessBuilder;
+import neqsim.process.processmodel.JsonRefrigerationSystem;
 import neqsim.process.processmodel.JsonStreamConnections;
 import neqsim.process.processmodel.ProcessJsonValidator;
 import neqsim.process.processmodel.ProcessSystem;
@@ -613,6 +614,26 @@ public class Validator {
   }
 
   /**
+   * Checks whether every unit carries a native refrigerant instead of a common process fluid.
+   *
+   * @param units process array
+   * @return true for a non-empty refrigeration-only process
+   */
+  private static boolean isRefrigerationOnly(JsonElement units) {
+    if (units == null || !units.isJsonArray() || units.getAsJsonArray().isEmpty()) {
+      return false;
+    }
+    for (JsonElement unit : units.getAsJsonArray()) {
+      if (!unit.isJsonObject() || !unit.getAsJsonObject().has("type")
+          || !unit.getAsJsonObject().get("type").isJsonPrimitive()
+          || !JsonRefrigerationSystem.isRefrigerationType(unit.getAsJsonObject().get("type").getAsString())) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
    * Validates a process definition JSON, exempting units whose inlet is supplied from outside the area.
    *
    * @param root the parsed JSON
@@ -635,7 +656,7 @@ public class Validator {
     }
     if (root.has("fluid")) {
       validateFluidBlock(root.getAsJsonObject("fluid"), issues);
-    } else if (!root.has("fluids")) {
+    } else if (!root.has("fluids") && !isRefrigerationOnly(root.get("process"))) {
       issues.add(Issue.warning("NO_FLUID", "No 'fluid' or 'fluids' block defined",
           "Most process definitions need a fluid. Add a 'fluid' block with model, " + "components, etc."));
     }
@@ -709,6 +730,9 @@ public class Validator {
         }
       }
       validateInletReferences(unit, i, allNames, externallyFedUnits, issues);
+    }
+    for (SimulationResult.ErrorDetail problem : JsonRefrigerationSystem.validateDefinitions(processArray)) {
+      issues.add(Issue.error(problem.getCode(), problem.getMessage(), problem.getRemediation()));
     }
     for (SimulationResult.ErrorDetail problem : JsonStreamConnections.check(processArray)) {
       issues.add(Issue.error(problem.getCode(), problem.getMessage(), problem.getRemediation()));

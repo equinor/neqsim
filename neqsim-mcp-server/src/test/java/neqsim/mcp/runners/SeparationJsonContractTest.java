@@ -301,6 +301,11 @@ class SeparationJsonContractTest {
         units.add(JsonParser
             .parseString("{'type':'Splitter','name':'S','inlet':'K.outlet','properties':{'splitFactors':[0.9,0.1]}}"));
         unit.add("properties", JsonParser.parseString("{'calculatorInputs':['K'],'calculatorOutput':'S'}"));
+      } else if ("RefrigerationSystem".equals(type)) {
+        unit.add("properties",
+            JsonParser.parseString("{'refrigerant':'propane','condensingTemperature_C':35.0,"
+                + "'levels':[{'name':'chiller','evaporatingTemperature_C':-15.0,"
+                + "'loads':[{'name':'duty','duty_kW':100.0}]}]}"));
       }
       units.add(unit);
       base.add("process", units);
