@@ -22,7 +22,12 @@ import neqsim.process.equipment.compressor.CompressorAntiSurgeApplication;
 import neqsim.process.equipment.compressor.CompressorAntiSurgeApplication.CommissioningCheck;
 import neqsim.process.equipment.compressor.CompressorAntiSurgeApplication.CommissioningReport;
 import neqsim.process.equipment.compressor.CompressorAntiSurgeApplication.StageApplication;
+import neqsim.process.equipment.heatexchanger.AirCooler;
 import neqsim.process.equipment.heatexchanger.Cooler;
+import neqsim.process.equipment.heatexchanger.FiredHeater;
+import neqsim.process.equipment.heatexchanger.HeatExchanger;
+import neqsim.process.equipment.heatexchanger.Heater;
+import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchangerInterface;
 import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.pipeline.PipeBeggsAndBrills;
 import neqsim.process.equipment.stream.StreamInterface;
@@ -1315,6 +1320,9 @@ public class ProcessRunner {
           if (unit instanceof Compressor) {
             item.addProperty("warning", "Generated compressor map is a screening estimate, not vendor-certified.");
           }
+          if (hasSingleProcessStream(unit)) {
+            item.add("thermalDesign", GSON.toJsonTree(((Heater) unit).getMechanicalDesign().getThermalDesignSummary()));
+          }
           sizedCount++;
         } catch (RuntimeException exception) {
           item.addProperty("status", "failed");
@@ -1333,6 +1341,19 @@ public class ProcessRunner {
     report.addProperty("failedCount", failedCount);
     report.add("equipment", equipment);
     return report;
+  }
+
+  /**
+   * Reports whether a unit is a heater or cooler whose other side is a utility, so that the thermal design summary of
+   * its mechanical design applies.
+   *
+   * @param unit process equipment
+   * @return false for exchangers between process streams, fired heaters and air coolers with their own thermal model
+   */
+  private static boolean hasSingleProcessStream(ProcessEquipmentInterface unit) {
+    return unit instanceof Heater && !(unit instanceof HeatExchanger)
+        && !(unit instanceof MultiStreamHeatExchangerInterface) && !(unit instanceof FiredHeater)
+        && !(unit instanceof AirCooler);
   }
 
   /**

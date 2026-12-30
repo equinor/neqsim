@@ -896,4 +896,105 @@ class ProcessRunnerTest {
       }
     }
   }
+
+  /**
+   * Builds a feed stream and one heater or cooler. All exchanger cases are synthetic.
+   *
+   * @param type Heater or Cooler
+   * @param name unit name
+   * @param component pure component and fluid name
+   * @param flow mass flow in kg/hr
+   * @param temperatureC feed temperature in C
+   * @param pressure feed pressure in bara
+   * @param properties unit properties as JSON members
+   * @return two process units as JSON
+   */
+  private static String exchangerCase(String type, String name, String component, double flow, double temperatureC,
+      double pressure, String properties) {
+    return "{\"type\":\"Stream\",\"name\":\"" + name + " feed\",\"fluidRef\":\"" + component
+        + "\",\"properties\":{\"flowRate\":[" + flow + ",\"kg/hr\"],\"temperature\":[" + temperatureC
+        + ",\"C\"],\"pressure\":[" + pressure + ",\"bara\"]}},{\"type\":\"" + type + "\",\"name\":\"" + name
+        + "\",\"inlet\":\"" + name + " feed\",\"properties\":{" + properties + "}}";
+  }
+
+  private static String utilitySide(double supply, double utilityReturn, double coefficient) {
+    return "\"utilitySupplyTemperature\":[" + supply + ",\"C\"],\"utilityReturnTemperature\":[" + utilityReturn
+        + ",\"C\"],\"utilityOverallHeatTransferCoefficient\":" + coefficient
+        + ",\"heatExchangerType\":\"SHELL_AND_TUBE\"";
+  }
+
+  private static JsonObject runAutoSized(String... units) {
+    String json = "{\"autoSizing\":{\"enabled\":true},\"fluids\":{"
+        + "\"ethane\":{\"model\":\"PR\",\"temperature\":300.0,\"pressure\":10.0,\"components\":{\"ethane\":1.0}},"
+        + "\"propane\":{\"model\":\"PR\",\"temperature\":300.0,\"pressure\":10.0,\"components\":{\"propane\":1.0}}},"
+        + "\"process\":[" + String.join(",", units) + "]}";
+    return JsonParser.parseString(ProcessRunner.run(json)).getAsJsonObject();
+  }
+
+  private static JsonObject sizedUnit(JsonObject reply, String name) {
+    for (var element : reply.getAsJsonObject("autoSizing").getAsJsonArray("equipment")) {
+      if (name.equals(element.getAsJsonObject().get("name").getAsString())) {
+        return element.getAsJsonObject();
+      }
+    }
+    throw new AssertionError("No sizing entry for " + name + ": " + reply);
+  }
+
+  @Test
+  void cascadeExchangersGetAreaDimensionsAndWeight() {
+    String[] names = {"Evaporator", "Cascade condenser", "Propane condenser", "Desuperheater"};
+    JsonObject reply = runAutoSized(
+        exchangerCase("Heater", names[0], "ethane", 10760.0, -80.0, 2.0,
+            "\"duty\":1000000.0," + utilitySide(-60.0, -65.0, 600.0)),
+        exchangerCase("Cooler", names[1], "ethane", 10760.0, 47.0, 15.0,
+            "\"outTemperature\":[-25.0,\"C\"]," + utilitySide(-33.0, -33.0, 700.0)),
+        exchangerCase("Cooler", names[2], "propane", 23690.0, 78.0, 15.0,
+            "\"outTemperature\":[40.0,\"C\"]," + utilitySide(25.0, 35.0, 800.0)),
+        exchangerCase("Cooler", names[3], "ethane", 10760.0, 90.0, 15.0,
+            "\"outTemperature\":[45.0,\"C\"]," + utilitySide(25.0, 35.0, 200.0)));
+
+    assertEquals("success", reply.get("status").getAsString(), reply.toString());
+    for (String name : names) {
+      JsonObject design = sizedUnit(reply, name).getAsJsonObject("thermalDesign");
+      assertEquals("SCREENING", design.get("status").getAsString(), design.toString());
+      assertEquals("SPECIFIED", design.get("overallCoefficientSource").getAsString());
+      double transferred = design.get("overallCoefficient_W_m2K").getAsDouble() * design.get("area_m2").getAsDouble()
+          * design.get("lmtdCorrectionFactor").getAsDouble() * design.get("meanTemperatureDifference_K").getAsDouble();
+      double duty = 1000.0 * design.get("duty_kW").getAsDouble();
+      assertEquals(duty, transferred, 1.0e-6 * duty, name);
+      assertTrue(design.get("shellInnerDiameter_m").getAsDouble() > 0.0);
+      assertTrue(design.get("tubeCount").getAsInt() > 1);
+      double dry = design.get("dryWeight_kg").getAsDouble();
+      assertTrue(dry > 0.0 && design.get("waterFilledWeight_kg").getAsDouble() > dry);
+    }
+    double condenserArea = sizedUnit(reply, names[2]).getAsJsonObject("thermalDesign").get("area_m2").getAsDouble();
+    assertEquals(227.0, condenserArea, 5.0);
+  }
+
+  @Test
+  void coolerWithoutUtilitySaysThatNoAreaWasCalculated() {
+    JsonObject reply = runAutoSized(
+        exchangerCase("Cooler", "Cooler", "propane", 23690.0, 78.0, 15.0, "\"outTemperature\":[40.0,\"C\"]"));
+    JsonObject design = sizedUnit(reply, "Cooler").getAsJsonObject("thermalDesign");
+    assertEquals("NOT_CALCULATED", design.get("status").getAsString());
+    assertFalse(design.has("area_m2"));
+    assertTrue(design.getAsJsonArray("warnings").toString().contains("UTILITY_NOT_SPECIFIED"));
+  }
+
+  @Test
+  void impossibleUtilityFailsTheSizingAndNamesTheTemperatures() {
+    JsonObject reply = runAutoSized(exchangerCase("Cooler", "Cooler", "propane", 23690.0, 78.0, 15.0,
+        "\"outTemperature\":[40.0,\"C\"]," + utilitySide(45.0, 50.0, 800.0)));
+    JsonObject entry = sizedUnit(reply, "Cooler");
+    assertEquals("failed", entry.get("status").getAsString());
+    assertTrue(entry.get("error").getAsString().contains("temperature cross"), entry.toString());
+    assertEquals(1, reply.getAsJsonObject("autoSizing").get("failedCount").getAsInt());
+  }
+
+  @Test
+  void unknownExchangerTypeIsReported() {
+    JsonObject reply = runAutoSized(exchangerCase("Cooler", "Cooler", "propane", 23690.0, 78.0, 15.0,
+        "\"outTemperature\":[40.0,\"C\"],\"heatExchangerType\":\"KETTLE\""));
+    assertTrue(reply.toString().contains("Unknown heat exchanger type 'KETTLE'"), reply.toString());
+  }
 }

@@ -888,6 +888,23 @@ functions separately. It does not infer trip settings or SIL.
 
 For steady `runProcess`, root `autoSizing: {"enabled":true,"safetyFactor":1.2}`
 instead requests general native sizing (including screening compressor maps).
+
+A `Heater` or `Cooler` gets an area only when its utility side is given:
+
+```json
+{"type": "Cooler", "name": "E201", "inlet": "propane feed", "properties": {
+  "outTemperature": [40.0, "C"],
+  "utilitySupplyTemperature": [25.0, "C"], "utilityReturnTemperature": [35.0, "C"],
+  "utilityOverallHeatTransferCoefficient": 800.0, "heatExchangerType": "SHELL_AND_TUBE"}}
+```
+
+`autoSizing.equipment[].thermalDesign` then holds the mean and smallest temperature
+difference, F-correction, coefficient and its source, area, dimensions, dry weight and,
+for shell-and-tube, the weight full of water. The coefficient is in W/(m2 K). Without a
+utility the status is `NOT_CALCULATED`. A temperature cross gives the entry status
+`failed`. Read `thermalDesign.warnings` before the area is used. The method and its
+limits are in the [heat exchanger guide](../wiki/heat_exchanger_mechanical_design.md).
+
 Root `equipmentDesign` applies supplied values, not automatic sizing:
 `separatorSizing` (unitNames, innerDiameterM, tanTanLengthM), `valveSizingGroups`
 (unitNames, installedCv, normalOpeningPercent), `compressorSizing` and

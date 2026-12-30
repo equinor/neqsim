@@ -307,7 +307,9 @@ EquipmentList list = new EquipmentList(process).setVesselSizeBasis(EquipmentList
   (`SeparatorMechanicalDesign.verticalVesselTanTanLength`); horizontal separators raise the liquid level to at most
   50 % before the diameter grows.
 - Expect, against built plants: vessel T/T ratio about 1.0, vessel ID about 0.8 (datasheets carry envelope, TR1965
-  margins and derating), exchanger area about 0.5 unless `UtilityStreamSpecification` is set, design pressure about
+  margins and derating), exchanger area about 0.5 unless `UtilityStreamSpecification` is set
+  (without it the area is a placeholder, see `getThermalWarnings()`; in JSON set `utilitySupplyTemperature`,
+  `utilityReturnTemperature` and `utilityOverallHeatTransferCoefficient`), design pressure about
   0.7 (system design pressure comes from the protection philosophy, not the case MOP). Cost is US Gulf Coast: calibrate.
 - Full guide: `docs/process/early_phase_equipment_design.md`.
 
