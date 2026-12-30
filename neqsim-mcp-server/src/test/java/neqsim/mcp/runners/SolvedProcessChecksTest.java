@@ -632,6 +632,62 @@ class SolvedProcessChecksTest {
     }
   }
 
+  /**
+   * Dry ice after a valve is reported when the calculation leaves it out, and is calculated when it is asked for.
+   *
+   * @param temperature feed temperature in Celsius
+   * @param pressure feed pressure in bara
+   * @param solid true to look for dry ice
+   * @param expected verdict of the quality gate
+   * @param outletTemperature first digits of the temperature after the valve in Celsius
+   */
+  @ParameterizedTest
+  @CsvSource({"15, 100, false, warning, -81.2", "15, 100, true, passed, -73.2", "40, 60, false, passed, -39.7"})
+  void dryIceAfterAValveIsReported(double temperature, double pressure, boolean solid, String expected,
+      double outletTemperature) {
+    String field = solid ? "'solidPhaseCheck':'CO2'," : "";
+    JsonObject response = parse(ProcessRunner.run(("{'fluid':{'model':'SRK','temperature':[" + temperature
+        + ",'C'],'pressure':" + pressure + ",'mixingRule':'classic'," + field + "'components':{'CO2':1.0}},'process':["
+        + "{'type':'Stream','name':'feed','properties':{'flowRate':[10000.0,'kg/hr']}},"
+        + "{'type':'ThrottlingValve','name':'vent','inlet':'feed','properties':{'outletPressure':[1.5,'bara']}}]}")
+        .replace('\'', '"')));
+    assertEquals("success", response.get("status").getAsString(), response::toString);
+    boolean dense = response.toString().contains("DENSE_CO2_DENSITY");
+    assertEquals("warning".equals(expected), response.toString().contains("SOLID_EXPECTED"), response::toString);
+    boolean publicWarning = response.has("warnings")
+        && response.getAsJsonArray("warnings").toString().contains("SOLID_EXPECTED");
+    assertEquals("warning".equals(expected), publicWarning, response::toString);
+    assertEquals(dense ? "warning" : expected, verdict(response), response::toString);
+    assertTrue(response.toString().contains(String.valueOf(outletTemperature)), response::toString);
+  }
+
+  /** Missing dry ice remains prominent when another warning already determines the multi-area quality gate. */
+  @Test
+  void solidWarningIsExposedInMultiAreaProcess() {
+    String model = ("{'fluid':{'model':'SRK','temperature':[15,'C'],'pressure':100.0,"
+        + "'mixingRule':'classic','components':{'CO2':1.0}},'process':["
+        + "{'type':'Stream','name':'feed','properties':{'flowRate':[10000.0,'kg/hr']}},"
+        + "{'type':'ThrottlingValve','name':'vent','inlet':'feed','properties':{'outletPressure':[1.5,'bara']}}]}")
+        .replace('\'', '"');
+    JsonObject response = parse(ProcessRunner.run("{\"areas\":{\"vent-area\":" + model + "}}"));
+    assertEquals("success", response.get("status").getAsString(), response::toString);
+    assertEquals("warning", verdict(response), response::toString);
+    assertTrue(response.has("warnings"), response::toString);
+    assertTrue(response.getAsJsonArray("warnings").toString().contains("vent-area: SOLID_EXPECTED"),
+        response::toString);
+  }
+
+  /** A separator cannot separate a solid. The open mass balance must not pass. */
+  @Test
+  void solidIntoASeparatorDoesNotPass() {
+    JsonObject response = parse(ProcessRunner.run(("{'fluid':{'model':'SRK','temperature':288.15,'pressure':100.0,"
+        + "'mixingRule':'classic','solidPhaseCheck':'CO2','components':{'CO2':0.95,'nitrogen':0.05}},'process':["
+        + "{'type':'Stream','name':'feed','properties':{'flowRate':[10000.0,'kg/hr']}},"
+        + "{'type':'ThrottlingValve','name':'V','inlet':'feed','properties':{'outletPressure':[1.5,'bara']}},"
+        + "{'type':'Separator','name':'S','inlet':'V'}]}").replace('\'', '"')));
+    assertEquals("failed", verdict(response), response::toString);
+  }
+
   /** The message about an open mass balance names the empty feed too. */
   @Test
   void openMassBalanceNamesTheFeedWithoutFlow() {

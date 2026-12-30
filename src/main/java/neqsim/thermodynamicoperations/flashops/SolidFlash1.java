@@ -4,6 +4,7 @@ import static neqsim.thermo.ThermodynamicModelSettings.phaseFractionMinimumLimit
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.mathlib.linearalgebra.EjmlLinearAlgebra;
+import neqsim.mathlib.linearalgebra.LinearAlgebraException;
 import neqsim.mathlib.linearalgebra.LinearAlgebraOperations;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
@@ -371,7 +372,6 @@ public class SolidFlash1 extends TPflash {
   /** {@inheritDoc} */
   @Override
   public void run() {
-    int iter = 0;
     solidsNumber = 0;
     totalSolidFrac = 0.0;
 
@@ -418,13 +418,39 @@ public class SolidFlash1 extends TPflash {
       system.init(1);
       return;
     }
-    if (system.getNumberOfPhases() - solidsNumber == 1) {
-      if (removeIncipientSolidAtFluidBoundary()) {
-        solidsNumber = 0;
-        totalSolidFrac = 0.0;
-        system.init(1);
+    if (system.getNumberOfPhases() - solidsNumber == 1 && removeIncipientSolidAtFluidBoundary()) {
+      solidsNumber = 0;
+      totalSolidFrac = 0.0;
+      system.init(1);
+      return;
+    }
+    if (!PureSolidPrecipitation.supports(system)) {
+      solveFluidAndSolidAmounts();
+      return;
+    }
+    try {
+      solveFluidAndSolidAmounts();
+      if (PureSolidPrecipitation.confirms(system, solidIndex)) {
         return;
       }
+    } catch (LinearAlgebraException | IllegalStateException ex) {
+      logger.debug("The fast solid flash failed at {} K", system.getTemperature(), ex);
+    }
+    PureSolidPrecipitation.solve(system, solidIndex);
+  }
+
+  /**
+   * Solve the amounts and compositions of the fluid phases and the amount of solid with the fast method.
+   *
+   * <p>
+   * For three or more components the iteration can end without a closed material balance, for example when a fluid
+   * phase is taken out too early. It can also lose a liquid that is still stable. The caller therefore checks the
+   * result.
+   * </p>
+   */
+  private void solveFluidAndSolidAmounts() {
+    int iter = 0;
+    if (system.getNumberOfPhases() - solidsNumber == 1) {
       solveSingleFluidPhase();
       system.init(1);
       return;

@@ -584,6 +584,11 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * material, enthalpy cannot determine a temperature.
    * </p>
    *
+   * <p>
+   * With {@code setSolidPhaseCheck} on the fluid, {@link #PHsolidFlash(double)} is used, so that ice or dry ice after a
+   * pressure drop is found. The flash type is not used then.
+   * </p>
+   *
    * @param Hspec a double
    * @param type flash type (0 = standard) or (1 = direct PH flash if not pure component)
    * @throws IllegalArgumentException if a nonzero enthalpy is specified for an empty system
@@ -594,6 +599,8 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
           (neqsim.thermo.system.SystemSeawater) system, Hspec);
     } else if (system instanceof SystemWaterIF97) {
       operation = WaterIF97Flash.create((SystemWaterIF97) system, Hspec, false);
+    } else if (looksForSolids()) {
+      operation = new PHsolidFlash(system, Hspec);
     } else if (isPureComponentWithinEnthalpyRange(Hspec)) {
       operation = new PHflashSingleComp(system, Hspec, type);
     } else {
@@ -617,11 +624,20 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * bracket protection at every step. Zero or negative keeps the standard PH flash.
    */
   public void PHflash(double Hspec, int type, double singleResidualTolerance) {
-    if (system instanceof SystemWaterIF97 || isPureComponentWithinEnthalpyRange(Hspec)) {
+    if (system instanceof SystemWaterIF97 || looksForSolids() || isPureComponentWithinEnthalpyRange(Hspec)) {
       PHflash(Hspec, type);
       return;
     }
     runPHWithSaturationRecovery(Hspec, type, singleResidualTolerance);
+  }
+
+  /**
+   * Tells whether a flash must look for a solid. An empty system has no solid and keeps its temperature.
+   *
+   * @return true when the solid check is on and the system has material
+   */
+  private boolean looksForSolids() {
+    return system.doSolidPhaseCheck() && system.getTotalNumberOfMoles() > 0.0;
   }
 
   /**

@@ -65,12 +65,17 @@ public class ProcessRunner {
    * Issue codes that are found in the solved process and decide the quality gate, with the validation phase that is
    * reported for each.
    */
-  private static final Map<String, String> SOLVED_PROCESS_PHASES = Map.of("VALVE_PRESSURE_RISE", "valvePressure",
-      "EJECTOR_BREAKDOWN", "ejectorPressure", Validator.SINGLE_PHASE_PIPE_MODEL, "pipePhases",
-      Validator.HX_TEMPERATURE_CROSS, "exchangerTemperatures", ProcessValidator.PUMP_CAVITATION, "pumpSuction",
-      ProcessValidator.PUMP_NPSH_MARGIN, "pumpSuction", Validator.PIPE_NO_PRESSURE_LEFT, "pipePressure",
-      Validator.PIPE_NOT_CONVERGED, "pipeConvergence", ProcessValidator.MISSING_HEAT_CAPACITY, "heatCapacity",
-      ProcessValidator.DENSE_CO2_DENSITY, "denseCo2Density");
+  private static final Map<String, String> SOLVED_PROCESS_PHASES = Map.ofEntries(
+      Map.entry("VALVE_PRESSURE_RISE", "valvePressure"), Map.entry("EJECTOR_BREAKDOWN", "ejectorPressure"),
+      Map.entry(Validator.SINGLE_PHASE_PIPE_MODEL, "pipePhases"),
+      Map.entry(Validator.HX_TEMPERATURE_CROSS, "exchangerTemperatures"),
+      Map.entry(ProcessValidator.PUMP_CAVITATION, "pumpSuction"),
+      Map.entry(ProcessValidator.PUMP_NPSH_MARGIN, "pumpSuction"),
+      Map.entry(Validator.PIPE_NO_PRESSURE_LEFT, "pipePressure"),
+      Map.entry(Validator.PIPE_NOT_CONVERGED, "pipeConvergence"),
+      Map.entry(ProcessValidator.MISSING_HEAT_CAPACITY, "heatCapacity"),
+      Map.entry(ProcessValidator.DENSE_CO2_DENSITY, "denseCo2Density"),
+      Map.entry(ProcessValidator.SOLID_EXPECTED, "solidFormation"));
 
   /**
    * Private constructor — all methods are static.
@@ -441,7 +446,8 @@ public class ProcessRunner {
       addUnsolvedUnits(simObj, unsolved);
       for (Validator.Issue issue : Validator.solvedProcessIssues(process)) {
         validationIssues.add(issue.toJson());
-        if (ProcessValidator.VALVE_XT_DEFAULT.equals(issue.code)) {
+        if (ProcessValidator.VALVE_XT_DEFAULT.equals(issue.code)
+            || ProcessValidator.SOLID_EXPECTED.equals(issue.code)) {
           addWarning.accept(issue.code + ": " + issue.message);
         } else {
           provenance.addLimitation(issue.message);
@@ -1591,7 +1597,8 @@ public class ProcessRunner {
     for (String area : buildResult.model.getProcessSystemNames()) {
       for (Validator.Issue issue : Validator.solvedProcessIssues(buildResult.model.get(area))) {
         validationIssues.add(issue.withPrefix(area + ": ").toJson());
-        if (ProcessValidator.VALVE_XT_DEFAULT.equals(issue.code)) {
+        if (ProcessValidator.VALVE_XT_DEFAULT.equals(issue.code)
+            || ProcessValidator.SOLID_EXPECTED.equals(issue.code)) {
           if (!result.has("warnings")) {
             result.add("warnings", new JsonArray());
           }

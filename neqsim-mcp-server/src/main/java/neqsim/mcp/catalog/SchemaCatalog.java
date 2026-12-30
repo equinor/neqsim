@@ -44,6 +44,10 @@ public final class SchemaCatalog {
       + "a number and a unit, such as temperature and temperatureUnit, for each {value, unit}, and no mixingRule. "
       + "See getExample with category tool.";
 
+  /** Description of the field that selects one component as a possible solid. */
+  private static final String SOLID_PHASE_CHECK = "Name of one component that may freeze as a pure solid, for example "
+      + "CO2 (dry ice) or water (ice). Omit it for fluid phases only; a warning then tells when a solid is missing.";
+
   /** Other names that the pipeline runner accepts for a pipe setting, with the name to prefer. */
   private static final Map<String, String> PIPE_ALIASES = pipeAliases();
 
@@ -123,6 +127,7 @@ public final class SchemaCatalog {
     properties.put("volume",
         valueWithUnitSchema("Volume spec for TV flash. It is the real volume: mass divided by the density in the reply",
             "Volume unit", Arrays.asList("m3/mol", "m3", "L", "cm3"), "m3/mol"));
+    properties.put("solidPhaseCheck", stringProp(SOLID_PHASE_CHECK + " TP and PH flashes only, not with ions."));
 
     properties.put("viscosityModel", enumProp("Phase viscosity model", TransportModels.VISCOSITY_MODELS));
     properties.put("conductivityModel",
@@ -244,6 +249,9 @@ public final class SchemaCatalog {
         + " in components. All mole fractions including cuts must sum to one. Use model CPA and mixingRule 10 for SRK-CPA."));
     petroleum.put("binaryInteractionParameters", typedArraySchema("Post-lumping comp1, comp2 and kij overrides"));
     petroleum.put("e300FilePath", stringProp("Alternative E300 fluid file on the server"));
+    petroleum.put("solidPhaseCheck", stringProp(SOLID_PHASE_CHECK
+        + " The isentropic step of compressors and expanders is still without solid, "
+        + "and a separator can not separate it. Set multiPhaseCheck to true when the mixture can form two liquids."));
     fluid.put("properties", petroleum);
     properties.put("fluid", fluid);
 

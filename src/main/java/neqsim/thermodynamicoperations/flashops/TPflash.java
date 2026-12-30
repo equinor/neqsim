@@ -691,6 +691,32 @@ public class TPflash extends Flash {
   }
 
   /**
+   * Tells whether this flash must look for one selected solid in a neutral mixture.
+   *
+   * <p>
+   * {@link SolidFlash1} then finds all stable fluid phases first and adds the solid afterwards. The older route in
+   * {@link #solidPhaseFlash()} skips several checks for a missing liquid phase while the solid check is on, and could
+   * report ice above 0 °C where the water phase was missing. That route is kept for pure components, for several
+   * selected solids and for fluids with ions, reactions, wax or hydrate.
+   * </p>
+   *
+   * @return true when exactly one component of a neutral mixture is selected
+   */
+  private boolean hasOneSelectedSolidInMixture() {
+    if (!solidCheck || !system.doSolidPhaseCheck() || !PureSolidPrecipitation.supports(system)
+        || system.isMultiphaseWaxCheck() || system.getHydrateCheck() || system.isForcePhaseTypes()) {
+      return false;
+    }
+    int selected = 0;
+    for (int component = 0; component < system.getNumberOfComponents(); component++) {
+      if (system.getPhase(0).getComponent(component).doSolidCheck()) {
+        selected++;
+      }
+    }
+    return selected == 1;
+  }
+
+  /**
    * {@inheritDoc}
    *
    * <p>
@@ -736,6 +762,11 @@ public class TPflash extends Flash {
     validateCharacterizedFluidParameters();
     if (system.isForcePhaseTypes() && system.getMaxNumberOfPhases() == 1) {
       system.setNumberOfPhases(1);
+      return;
+    }
+
+    if (hasOneSelectedSolidInMixture()) {
+      new SolidFlash1(system).run();
       return;
     }
 

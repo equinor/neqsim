@@ -44,6 +44,7 @@ import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.util.DenseCo2DensityCheck;
 import neqsim.thermo.util.IdealGasHeatCapacityCheck;
 import neqsim.thermo.util.SaltBalanceCheck;
+import neqsim.thermo.util.SolidFormationCheck;
 
 /**
  * Validates a process system for mass balance closure, energy balance closure, and operating limit violations.
@@ -125,6 +126,8 @@ public class ProcessValidator implements Serializable {
   public static final String MISSING_HEAT_CAPACITY = "MISSING_HEAT_CAPACITY";
   /** Code for dense CO2 with a density that differs from GERG-2008. */
   public static final String DENSE_CO2_DENSITY = "DENSE_CO2_DENSITY";
+  /** Code for a stream where ice or dry ice would form, but the calculation has no solid. */
+  public static final String SOLID_EXPECTED = "SOLID_EXPECTED";
   /** Code for a flash result whose phases do not hold all salt, or not the feed of a fluid with salt. */
   public static final String SALT_NOT_IN_PHASES = "SALT_NOT_IN_PHASES";
   /** Code for a separator that does not close its energy balance. */
@@ -294,6 +297,7 @@ public class ProcessValidator implements Serializable {
     issues.addAll(compressorMapIssues(processSystem));
     issues.addAll(heatCapacityIssues(processSystem));
     issues.addAll(denseCo2DensityIssues(processSystem));
+    issues.addAll(solidFormationIssues(processSystem));
     issues.addAll(saltBalanceIssues(processSystem));
     int issuesBeforeMassBalance = issues.size();
     checkMassBalance();
@@ -918,6 +922,43 @@ public class ProcessValidator implements Serializable {
     if (worst != null) {
       issues.add(new ValidationIssue(Severity.WARNING, location, location + ": " + worst.describe(),
           100.0 * worst.getDeviation(), DENSE_CO2_DENSITY));
+    }
+    return issues;
+  }
+
+  /**
+   * Finds streams where ice or dry ice would form although the calculation has no solid. The outlets of all units are
+   * checked too, because the pressure drop in a valve or an expander is the usual cause.
+   *
+   * @param process solved process
+   * @return at most one warning for each of water and CO2, for the stream furthest past its freezing point. The value
+   * is the fugacity in the stream divided by the fugacity of the solid, which is above 1.
+   */
+  public static List<ValidationIssue> solidFormationIssues(ProcessSystem process) {
+    // Several units can hold the same stream object, so each fluid is checked once.
+    Set<SystemInterface> checked = Collections.newSetFromMap(new IdentityHashMap<>());
+    Map<String, SolidFormationCheck.Finding> worst = new LinkedHashMap<>();
+    Map<String, String> location = new LinkedHashMap<>();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      for (StreamInterface stream : streamsOf(unit)) {
+        SystemInterface fluid = stream == null ? null : stream.getThermoSystem();
+        if (fluid == null || !hasFlow(stream) || !checked.add(fluid)) {
+          continue;
+        }
+        for (SolidFormationCheck.Finding found : SolidFormationCheck.findExpected(fluid)) {
+          SolidFormationCheck.Finding previous = worst.get(found.getComponent());
+          if (previous == null || found.getSaturationRatio() > previous.getSaturationRatio()) {
+            worst.put(found.getComponent(), found);
+            location.put(found.getComponent(), unit.getName());
+          }
+        }
+      }
+    }
+    List<ValidationIssue> issues = new ArrayList<>();
+    for (SolidFormationCheck.Finding found : worst.values()) {
+      String name = location.get(found.getComponent());
+      issues.add(new ValidationIssue(Severity.WARNING, name, name + ": " + found.describe(), found.getSaturationRatio(),
+          SOLID_EXPECTED));
     }
     return issues;
   }

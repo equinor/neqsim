@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.Collections;
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -524,7 +526,7 @@ class FlashRunnerTest {
   void hydrogenFlashReportsReferenceViscosityAndModels() {
     NeqSimTools tools = new NeqSimTools();
     JsonObject chosen = json(tools.runFlash("{\"hydrogen\":1}", 25, "C", 900, "bara", "SRK", "TP", null, null, null,
-        "Muzny_mod", "H2Model"));
+        null, "Muzny_mod", "H2Model"));
     assertEquals("success", chosen.get("status").getAsString(), chosen.toString());
     assertEquals(11.873e-6, gasViscosity(chosen), 0.12e-6);
     JsonObject models = modelAt(chosen.getAsJsonObject("flash"));
@@ -543,7 +545,7 @@ class FlashRunnerTest {
   @Test
   void hydrogenFrictionTheoryDoesNotPassSilently() {
     JsonObject result = json(new NeqSimTools().runFlash("{\"hydrogen\":1}", 25, "C", 900, "bara", "SRK", "TP", null,
-        null, null, "friction theory", null));
+        null, null, null, "friction theory", null));
     assertEquals("success", result.get("status").getAsString(), result.toString());
     assertEquals("warning", result.getAsJsonObject("qualityGate").get("verdict").getAsString());
     assertTrue(result.getAsJsonArray("warnings").toString().contains("not fitted for hydrogen and helium"));
@@ -647,5 +649,49 @@ class FlashRunnerTest {
     assertTrue(wrong.get("warnings").toString().contains("1.01325 bara"), wrong.get("warnings").toString());
     JsonObject right = JsonParser.parseString(FlashRunner.run(String.format(input, "pressure"))).getAsJsonObject();
     assertEquals("passed", right.getAsJsonObject("qualityGate").get("verdict").getAsString());
+  }
+
+  /**
+   * Ice and dry ice that are missing give a warning, and the solid check puts them in the result.
+   *
+   * @param component component that freezes
+   * @param model equation of state
+   * @param temperature temperature in Celsius
+   * @param pressure pressure in bara
+   */
+  @ParameterizedTest
+  @CsvSource({"CO2, SRK, -70, 4", "CO2, PR, -90, 1.013", "water, CPA, -20, 1.013"})
+  void missingSolidIsReportedAndCanBeCalculated(String component, String model, double temperature, double pressure) {
+    String input = "{\"model\":\"" + model + "\",\"components\":{\"" + component + "\":1.0},\"temperature\":{\"value\":"
+        + temperature + ",\"unit\":\"C\"},\"pressure\":{\"value\":" + pressure + ",\"unit\":\"bara\"}";
+    JsonObject fluidOnly = json(FlashRunner.run(input + "}"));
+    assertEquals("warning", fluidOnly.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertTrue(fluidOnly.getAsJsonArray("warnings").toString().toLowerCase(Locale.ROOT).contains("ice would form"),
+        fluidOnly.toString());
+
+    String withSolid = input + ",\"solidPhaseCheck\":\"" + component + "\"}";
+    JsonObject solid = json(FlashRunner.run(withSolid));
+    assertEquals("success", solid.get("status").getAsString(), solid.toString());
+    assertEquals("passed", solid.getAsJsonObject("qualityGate").get("verdict").getAsString(), solid.toString());
+    assertEquals("[\"solid\"]", solid.getAsJsonObject("flash").getAsJsonArray("phases").toString());
+
+    ApiEnvelope<FlashResult> typed = FlashRunner.runTyped(FlashRequest.fromJson(json(withSolid)));
+    assertEquals(Collections.singletonList("solid"), typed.getData().getPhases());
+  }
+
+  /**
+   * A solid check that cannot be used is an error and is not ignored.
+   *
+   * @param flashType flash type
+   * @param solid value of the field
+   * @param expected part of the message
+   */
+  @ParameterizedTest
+  @CsvSource({"PS, CO2, not with PS", "bubblePointT, CO2, not with bubblePointT", "TP, water, one component"})
+  void solidCheckThatCanNotBeUsedIsRefused(String flashType, String solid, String expected) {
+    JsonObject reply = json(FlashRunner.run("{\"components\":{\"CO2\":1.0},\"flashType\":\"" + flashType
+        + "\",\"entropy\":100.0,\"temperature\":250.0," + "\"pressure\":10.0,\"solidPhaseCheck\":\"" + solid + "\"}"));
+    assertEquals("error", reply.get("status").getAsString());
+    assertTrue(reply.toString().contains(expected), reply.toString());
   }
 }

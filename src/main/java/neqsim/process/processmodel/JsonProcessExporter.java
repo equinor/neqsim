@@ -9,6 +9,8 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import neqsim.process.mechanicaldesign.valve.ControlValveSizingInterface;
 import neqsim.process.mechanicaldesign.valve.ControlValveSizing_IEC_60534;
 import neqsim.process.equipment.ProcessEquipmentInterface;
@@ -79,6 +81,7 @@ import neqsim.thermo.system.SystemInterface;
  * @version 1.0
  */
 public class JsonProcessExporter {
+  private static final Logger logger = LogManager.getLogger(JsonProcessExporter.class);
 
   /** Map from stream identity to the reference string that reaches it. */
   private final IdentityHashMap<StreamInterface, String> streamRefMap = new IdentityHashMap<StreamInterface, String>();
@@ -650,6 +653,28 @@ public class JsonProcessExporter {
   }
 
   /**
+   * Exports the component that the flashes look for as a solid. The JSON format holds one such component.
+   *
+   * @param fluid fluid with the solid check on
+   * @param fluidJson exported fluid
+   */
+  private static void exportSelectedSolid(SystemInterface fluid, JsonObject fluidJson) {
+    String selected = null;
+    for (int i = 0; i < fluid.getNumberOfComponents(); i++) {
+      if (fluid.getPhase(0).getComponent(i).doSolidCheck()) {
+        if (selected != null) {
+          logger.warn("The JSON format holds one solid component. The solid check for several is left out");
+          return;
+        }
+        selected = fluid.getPhase(0).getComponent(i).getComponentName();
+      }
+    }
+    if (selected != null) {
+      fluidJson.addProperty("solidPhaseCheck", selected);
+    }
+  }
+
+  /**
    * Exports a fluid (SystemInterface) to a JSON object matching the JsonProcessBuilder schema.
    *
    * <p>
@@ -685,6 +710,10 @@ public class JsonProcessExporter {
     } else if (fluid.hasComponent("water")) {
       // The builder switches the check on for wet fluids when the field is missing, so keep an explicit off.
       fluidJson.addProperty("multiPhaseCheck", false);
+    }
+
+    if (fluid.doSolidPhaseCheck()) {
+      exportSelectedSolid(fluid, fluidJson);
     }
 
     if (fluid.getPhase(0) != null) {
