@@ -96,7 +96,8 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   private static final double JUMP_BREAK_FACTOR = 3.0;
   /**
    * Multiple of the highest dew point pressure that the pressure limit must have before a bubble line that reaches the
-   * limit is called open. With a lower limit the line can still turn down again just above it.
+   * limit is called open. With a lower limit the line can still turn down again just above it. With a light gas the dew
+   * line itself rises very high, and the pressure at the highest dew point temperature is used instead.
    */
   private static final double OPEN_LINE_PRESSURE_RATIO = 2.0;
   /**
@@ -132,6 +133,8 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   private volatile boolean stoppedAtDewTurn;
   /** Temperature in K where a rising bubble line was cut, or NaN when the bubble line is not open. */
   private volatile double openBubbleLineTemperature = Double.NaN;
+  /** Temperature in K where a rising dew line was cut, or NaN when the dew line is not open. */
+  private volatile double openDewLineTemperature = Double.NaN;
 
   // --- Results: dynamic storage ---
   private ArrayList<Double> dewPointTemperatures = new ArrayList<Double>();
@@ -262,7 +265,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
    * </p>
    *
    * @throws IllegalStateException if no point converges, or if a pressure or point limit cuts the trace in another
-   * place than on an open bubble line, see {@link #isBubbleLineOpen()}
+   * place than on an open line, see {@link #isBubbleLineOpen()} and {@link #isDewLineOpen()}
    */
   @Override
   public void run() {
@@ -311,6 +314,27 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   }
 
   /**
+   * Tells if the dew line rises to the pressure limit without reaching a critical point. This is normal for mixtures
+   * with more than about 40 % hydrogen or much helium or neon. The dew line up to the limit and the cricondentherm are
+   * complete. There is no critical point, bubble line or cricondenbar below the limit, so the cricondenbar is NaN. A
+   * higher limit can still find a critical point.
+   *
+   * @return true if the dew line was cut at the pressure limit while it was rising
+   */
+  public boolean isDewLineOpen() {
+    return Double.isFinite(openDewLineTemperature);
+  }
+
+  /**
+   * Gets the temperature where an open dew line was cut.
+   *
+   * @return temperature in K, or NaN when the dew line is not open
+   */
+  public double getOpenDewLineTemperature() {
+    return openDewLineTemperature;
+  }
+
+  /**
    * Allocate the cricondentherm and cricondenbar composition arrays for the current fluid.
    *
    * <p>
@@ -333,6 +357,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
     traceLimitDetails = "";
     stoppedAtDewTurn = false;
     openBubbleLineTemperature = Double.NaN;
+    openDewLineTemperature = Double.NaN;
     dewPointTemperatures.clear();
     dewPointPressures.clear();
     bubblePointTemperatures.clear();
@@ -530,9 +555,20 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
         }
         bubbleLineFalls = onBubbleLine && currentP < previousP;
         if (rises && (hasLightGas && cools && currentT < minOpenLineTemperature
-            || currentP > maxPressure && maxPressure > OPEN_LINE_PRESSURE_RATIO * maximumDewPressure())) {
+            || currentP > maxPressure && (maxPressure > OPEN_LINE_PRESSURE_RATIO * maximumDewPressure()
+                || hasLightGas && isFarAboveCricondentherm(criticalPoints.get(0)[1])))) {
           openBubbleLineTemperature = previousT;
           useCricondenBarBeforeRise(barBeforeRise);
+          needRestart = false;
+          break;
+        }
+        // === Dew line that rises to the pressure limit ===
+        // With much hydrogen there is no critical point below the limit. The cricondentherm has been passed at a much
+        // lower pressure, so the part up to the limit is a result.
+        if (currentP > maxPressure && isDewPhase && criticalPoints.isEmpty() && hasLightGas
+            && isFarAboveCricondentherm(maxPressure)) {
+          openDewLineTemperature = previousT;
+          useCricondenBarBeforeRise(null);
           needRestart = false;
           break;
         }
@@ -725,6 +761,29 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   }
 
   /**
+   * Checks if a pressure on the envelope of a fluid with a light gas is so high that the line can be called open. An
+   * ordinary gas has its critical point and cricondenbar close to the pressure of the cricondentherm. Where the dew
+   * line goes on to more than twice that pressure, the light gas keeps the line rising.
+   *
+   * @param pressure pressure of the critical point, or the pressure limit when there is no critical point, in bara
+   * @return true if both the pressure and the pressure limit are more than {@link #OPEN_LINE_PRESSURE_RATIO} times the
+   * pressure at the highest dew point temperature
+   */
+  private boolean isFarAboveCricondentherm(double pressure) {
+    int hottest = -1;
+    int count = 0;
+    for (int i = 0; i < dewPointTemperatures.size(); i++) {
+      if (Double.isFinite(dewPointTemperatures.get(i))) {
+        count++;
+        if (hottest < 0 || dewPointTemperatures.get(i) > dewPointTemperatures.get(hottest)) {
+          hottest = i;
+        }
+      }
+    }
+    return count >= 3 && Math.min(pressure, maxPressure) > OPEN_LINE_PRESSURE_RATIO * dewPointPressures.get(hottest);
+  }
+
+  /**
    * Puts back the cricondenbar from before the open part of the bubble line.
    *
    * @param values point and phase compositions, or {@code null} when the line rises from the critical point
@@ -745,10 +804,10 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
    * Check whether the phase envelope is closed, meaning both dew and bubble branches have been successfully traced with
    * at least 3 points each.
    *
-   * @return true if both branches have at least 3 points, and the bubble line is not open
+   * @return true if both branches have at least 3 points, and neither line is open
    */
   public boolean isEnvelopeClosed() {
-    return !stoppedAtDewTurn && !reachedTraceLimit && !isBubbleLineOpen()
+    return !stoppedAtDewTurn && !reachedTraceLimit && !isBubbleLineOpen() && !isDewLineOpen()
         && java.util.Arrays.stream(dewTempArray).filter(Double::isFinite).count() >= 3
         && java.util.Arrays.stream(bubTempArray).filter(Double::isFinite).count() >= 3;
   }
@@ -1281,6 +1340,22 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   }
 
   /**
+   * Whether a stored envelope point is a recorded critical point.
+   *
+   * @param temperature temperature in Kelvin
+   * @param pressure pressure in bara
+   * @return true if the point is exactly one of the recorded critical points
+   */
+  private boolean isCriticalPoint(double temperature, double pressure) {
+    for (double[] known : criticalPoints) {
+      if (known[0] == temperature && known[1] == pressure) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
    * Record a critical point and make it the shared end point of the dew and bubble curves. It ends the branch that is
    * currently being traced and, if the trace has passed it, starts the opposite branch. A critical point already found
    * within one continuation step is reused, which makes the two passes of a restarted trace meet in the same point.
@@ -1461,7 +1536,9 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
 
   /**
    * Copy a single branch's parallel arrays, inserting a NaN sentinel into every array at the same index wherever the
-   * temperature or pressure step between two consecutive non-NaN points exceeds the supplied thresholds.
+   * temperature or pressure step between two consecutive non-NaN points exceeds the supplied thresholds. A step to or
+   * from a critical point is never a discontinuity: the point is interpolated between its neighbours, which can lie far
+   * apart in pressure where the envelope is steep.
    *
    * @param dTbreak temperature jump (K) above which a break is inserted
    * @param dPbreak pressure jump (bara) above which a break is inserted
@@ -1482,7 +1559,8 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
     ArrayList<Double> oS = new ArrayList<Double>(n);
     for (int i = 0; i < n; i++) {
       if (i > 0 && !Double.isNaN(T[i]) && !Double.isNaN(T[i - 1])
-          && (Math.abs(T[i] - T[i - 1]) > dTbreak || Math.abs(P[i] - P[i - 1]) > dPbreak)) {
+          && (Math.abs(T[i] - T[i - 1]) > dTbreak || Math.abs(P[i] - P[i - 1]) > dPbreak)
+          && !isCriticalPoint(T[i], P[i]) && !isCriticalPoint(T[i - 1], P[i - 1])) {
         oT.add(Double.NaN);
         oP.add(Double.NaN);
         oH.add(Double.NaN);

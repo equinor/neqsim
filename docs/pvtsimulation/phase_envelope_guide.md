@@ -109,7 +109,15 @@ The same happens in fluids that split into two liquids at low temperature, such 
 hydrocarbon liquid with much nitrogen. The line is then followed to the pressure limit, which must be at least twice
 the highest dew point pressure. The rising part is a boundary between two liquids. It can lie inside another two-phase
 region, so confirm a point on it with a flash with `setMultiPhaseCheck(true)`. A line that reaches the pressure limit on
-the dew side, before a critical point, still throws.
+the dew side, before a critical point, still throws, except for gases with much hydrogen, helium or neon.
+
+**Open dew line.** With more hydrogen the critical point moves up fast. For a natural gas with SRK it is at 240 bara
+with 30 % hydrogen, 580 bara with 40 % and 790 bara with 42 %. From about 45 % the dew line itself rises to the default
+limit of 1,000 bara. This is the normal case for refinery gas, recycle gas and coke oven gas. The dew line up to the
+limit and the cricondentherm are then returned, `isDewLineOpen()` is true, `getOpenDewLineTemperature()` tells where the
+line was cut, and `isEnvelopeClosed()` is false. There is no critical point, bubble line or cricondenbar below the limit,
+so the cricondenbar is `NaN`. The pressure limit must be more than twice the pressure at the cricondentherm. With a lower
+limit, or when the hottest dew point is close to the limit as in wet hydrogen, the trace still throws.
 
 The opposite-side restart is traced independently: its temperature can exceed
 the last temperature on the failed branch without indicating that the branches
