@@ -12,6 +12,8 @@ import java.util.Map;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import neqsim.process.costestimation.heatexchanger.BAHXCostEstimator;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
@@ -24,6 +26,7 @@ import neqsim.process.mechanicaldesign.heatexchanger.HeatExchangerDesignFeasibil
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * Tests for {@link LNGHeatExchanger}.
@@ -897,5 +900,238 @@ class LNGHeatExchangerTest {
     assertEquals(-7.0, exchanger.getHotCompositeCurve()[0][1] - exchanger.getColdCompositeCurve()[0][1], 1.0e-8);
     assertTrue(exchanger.getMITA() <= -7.0 + 1.0e-8);
     assertFalse(exchanger.isExergyBalanceValid());
+  }
+
+  // ══════════════════════════════════════════════════════════════════
+  // Composite curves at equal heat
+  // ══════════════════════════════════════════════════════════════════
+
+  /**
+   * Create and run an SRK stream.
+   *
+   * @param temperatureC temperature in degrees Celsius
+   * @param pressureBara pressure in bara
+   * @param massFlowKgPerHour mass flow in kg/h
+   * @param components component names
+   * @param fractions mole fractions
+   * @return solved stream
+   */
+  private static Stream srkStream(double temperatureC, double pressureBara, double massFlowKgPerHour,
+      String[] components, double[] fractions) {
+    SystemInterface fluid = new SystemSrkEos(273.15 + temperatureC, pressureBara);
+    for (int i = 0; i < components.length; i++) {
+      fluid.addComponent(components[i], fractions[i]);
+    }
+    fluid.setMixingRule("classic");
+    Stream stream = new Stream("stream", fluid);
+    stream.setFlowRate(massFlowKgPerHour, "kg/hr");
+    stream.run();
+    return stream;
+  }
+
+  /**
+   * Run an exchanger with fixed hot outlets and one cold stream with a calculated outlet.
+   *
+   * @param cold cold stream
+   * @param zones number of zones
+   * @param hotOutletC outlet temperatures of the hot streams in degrees Celsius
+   * @param hot hot streams
+   * @return solved exchanger
+   */
+  private static LNGHeatExchanger solvedExchanger(Stream cold, int zones, double[] hotOutletC, Stream... hot) {
+    LNGHeatExchanger exchanger = new LNGHeatExchanger("exchanger");
+    for (int i = 0; i < hot.length; i++) {
+      exchanger.addInStreamMSHE(hot[i], "hot", hotOutletC[i]);
+    }
+    exchanger.addInStreamMSHE(cold, "cold", null);
+    exchanger.setNumberOfZones(zones);
+    exchanger.run();
+    return exchanger;
+  }
+
+  /**
+   * Heat in kW that one side takes up between its cold end and a temperature, by a separate flash of each stream.
+   *
+   * @param exchanger solved exchanger
+   * @param first first stream index of the side
+   * @param last last stream index of the side
+   * @param temperatureC temperature in degrees Celsius
+   * @return heat in kW
+   */
+  private static double heatUpTo(LNGHeatExchanger exchanger, int first, int last, double temperatureC) {
+    double heat = 0.0;
+    for (int i = first; i <= last; i++) {
+      double cold = Math.min(exchanger.getInTemperature(i), exchanger.getOutTemperature(i));
+      double warm = Math.max(exchanger.getInTemperature(i), exchanger.getOutTemperature(i));
+      heat += exchanger.getInletStreams().get(i).getFlowRate("kg/sec")
+          * (enthalpy(exchanger, i, Math.min(warm, Math.max(cold, temperatureC))) - enthalpy(exchanger, i, cold));
+    }
+    return heat;
+  }
+
+  /**
+   * Specific enthalpy of an exchanger stream at its inlet pressure.
+   *
+   * @param exchanger solved exchanger
+   * @param index stream index
+   * @param temperatureC temperature in degrees Celsius
+   * @return enthalpy in kJ/kg
+   */
+  private static double enthalpy(LNGHeatExchanger exchanger, int index, double temperatureC) {
+    SystemInterface fluid = exchanger.getInletFluidForCalculation(index);
+    fluid.setTemperature(temperatureC, "C");
+    new ThermodynamicOperations(fluid).TPflash();
+    fluid.initThermoProperties();
+    return fluid.getEnthalpy("kJ/kg");
+  }
+
+  /**
+   * Smallest temperature difference by a reference that shares no code with the exchanger: for every hot temperature
+   * the heat is flashed, and the cold temperature with the same heat is found by bisection.
+   *
+   * @param exchanger solved exchanger with the cold stream last
+   * @param points number of hot temperatures
+   * @return smallest temperature difference in kelvin
+   */
+  private static double referenceApproach(LNGHeatExchanger exchanger, int points) {
+    int coldIndex = exchanger.getInletStreams().size() - 1;
+    double coldest = Double.POSITIVE_INFINITY;
+    double warmest = Double.NEGATIVE_INFINITY;
+    for (int i = 0; i < coldIndex; i++) {
+      coldest = Math.min(coldest, exchanger.getOutTemperature(i));
+      warmest = Math.max(warmest, exchanger.getInTemperature(i));
+    }
+    double smallest = Double.POSITIVE_INFINITY;
+    for (int point = 0; point <= points; point++) {
+      double hotTemperature = coldest + (warmest - coldest) * point / points;
+      double heat = heatUpTo(exchanger, 0, coldIndex - 1, hotTemperature);
+      double low = exchanger.getInTemperature(coldIndex);
+      double high = exchanger.getOutTemperature(coldIndex);
+      for (int iteration = 0; iteration < 25; iteration++) {
+        double middle = 0.5 * (low + high);
+        if (heatUpTo(exchanger, coldIndex, coldIndex, middle) < heat) {
+          low = middle;
+        } else {
+          high = middle;
+        }
+      }
+      smallest = Math.min(smallest, hotTemperature - 0.5 * (low + high));
+    }
+    return smallest;
+  }
+
+  private static final String[] ETHANE = {"ethane", "propane"};
+  private static final double[] ETHANE_FRACTIONS = {0.99, 0.01};
+  private static final String[] METHANE = {"methane"};
+  private static final double[] PURE = {1.0};
+
+  /** The pinch of a condensing stream lies at its dew point, inside the exchanger, for any number of zones. */
+  @ParameterizedTest
+  @ValueSource(ints = {5, 20, 100})
+  void findsThePinchOfCondensingEthaneInsideTheExchanger(int zones) {
+    LNGHeatExchanger exchanger = solvedExchanger(srkStream(-45.0, 40.0, 3.6e5, METHANE, PURE), zones,
+        new double[] {-15.0}, srkStream(40.0, 20.0, 1.0e5, ETHANE, ETHANE_FRACTIONS));
+
+    assertEquals(referenceApproach(exchanger, 400), exchanger.getMITA(), 0.1);
+    assertEquals(1.4, exchanger.getMITA(), 0.1);
+    // 1,161 kW/K from 4,000 flashes per stream. Equal temperature steps gave 402 kW/K.
+    assertEquals(1161.0, Arrays.stream(exchanger.getUAPerZone()).sum() / 1000.0, 6.0);
+    assertFalse(exchanger.hasTemperatureCross());
+    assertTrue(exchanger.isCompositeCurveClosureValid());
+    assertEquals(zones, exchanger.getMITAPerZone().length);
+    assertEquals(exchanger.getMITA(), exchanger.getMITAPerZone()[exchanger.getMITAZoneIndex()], 0.0);
+    for (int point = 0; point <= zones; point++) {
+      assertEquals(exchanger.getHotCompositeCurve()[point][0], exchanger.getColdCompositeCurve()[point][0], 1.0e-3);
+    }
+  }
+
+  /** Too little cold gas makes the curves cross. That must be visible in every result that depends on it. */
+  @Test
+  void reportsATemperatureCrossInsideTheExchanger() {
+    LNGHeatExchanger exchanger = solvedExchanger(srkStream(-45.0, 40.0, 2.9e5, METHANE, PURE), 20, new double[] {-15.0},
+        srkStream(40.0, 20.0, 1.0e5, ETHANE, ETHANE_FRACTIONS));
+
+    assertEquals(referenceApproach(exchanger, 400), exchanger.getMITA(), 0.1);
+    assertEquals(-8.0, exchanger.getMITA(), 0.1);
+    assertTrue(exchanger.hasTemperatureCross());
+    assertFalse(exchanger.isExergyBalanceValid());
+    assertTrue(Double.isNaN(exchanger.getUAPerZone()[exchanger.getMITAZoneIndex()]));
+    IllegalStateException refused = assertThrows(IllegalStateException.class, exchanger::sizeCore);
+    assertTrue(refused.getMessage().contains("exchanger"), refused.getMessage());
+    exchanger.setCoreThermalMass(4500.0);
+    exchanger.runCooldownTransient(-40.0, 20.0, 10, 1.0);
+    assertTrue(exchanger.getTransientResults().isEmpty());
+
+    HeatExchangerDesignFeasibilityReport report = exchanger.generateFeasibilityReport();
+    assertEquals("NOT_FEASIBLE", report.getVerdict());
+    assertTrue(report.getIssues().stream().anyMatch(issue -> "MITA".equals(issue.getCategory())
+        && issue.getSeverity() == HeatExchangerDesignFeasibilityReport.IssueSeverity.BLOCKER));
+  }
+
+  /** A pure fluid condenses at one temperature, so its latent heat lies between two neighbouring samples. */
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void resolvesIsothermalCondensationOfPurePropane(boolean reuseFlashState) {
+    LNGHeatExchanger exchanger = new LNGHeatExchanger("propane condenser");
+    exchanger.addInStreamMSHE(srkStream(80.0, 15.0, 1.0e5, new String[] {"propane"}, PURE), "hot", 30.0);
+    exchanger.addInStreamMSHE(srkStream(0.0, 40.0, 5.0e5, METHANE, PURE), "cold", null);
+    exchanger.setNumberOfZones(5);
+    exchanger.setReuseZoneFlashState(reuseFlashState);
+    exchanger.run();
+
+    assertEquals(referenceApproach(exchanger, 1000), exchanger.getMITA(), 0.1);
+    assertEquals(424.3, Arrays.stream(exchanger.getUAPerZone()).sum() / 1000.0, 1.0);
+  }
+
+  /** Hot streams with different temperature ranges are added at equal temperature, not at equal position. */
+  @Test
+  void addsParallelHotStreamsAtEqualTemperature() {
+    LNGHeatExchanger exchanger = solvedExchanger(srkStream(-45.0, 40.0, 5.0e5, METHANE, PURE), 10,
+        new double[] {-15.0, 10.0}, srkStream(40.0, 20.0, 1.0e5, ETHANE, ETHANE_FRACTIONS),
+        srkStream(60.0, 50.0, 0.8e5, METHANE, PURE));
+
+    assertEquals(referenceApproach(exchanger, 400), exchanger.getMITA(), 0.1);
+    assertEquals(-15.0, exchanger.getZoneTempProfileHotC()[0], 1.0e-9);
+    assertEquals(60.0, exchanger.getZoneTempProfileHotC()[10], 1.0e-9);
+  }
+
+  /** Two-phase pressure drop must follow from the fluid, not from the number of zones. */
+  @Test
+  void twoPhasePressureDropDoesNotDependOnTheNumberOfZones() {
+    double[] pressureDrop = new double[3];
+    int[] zones = {5, 20, 100};
+    for (int i = 0; i < zones.length; i++) {
+      pressureDrop[i] = condenserPressureDrop(zones[i], 1.0);
+    }
+    // A homogeneous model gives 0.007 bar and the separated-flow model with C = 20 about three times as much.
+    assertEquals(0.0202, pressureDrop[1], 0.002);
+    assertEquals(pressureDrop[1], pressureDrop[0], 0.02 * pressureDrop[1]);
+    assertEquals(pressureDrop[1], pressureDrop[2], 0.02 * pressureDrop[1]);
+    // Friction rises faster than linearly with flow.
+    assertTrue(condenserPressureDrop(20, 2.0) > 2.0 * pressureDrop[1]);
+  }
+
+  /**
+   * Pressure drop of condensing ethane and propane in a core of 5 x 1 x 1 m.
+   *
+   * @param zones number of zones
+   * @param flowFactor multiplier on both flow rates
+   * @return pressure drop in bar
+   */
+  private static double condenserPressureDrop(int zones, double flowFactor) {
+    LNGHeatExchanger exchanger = new LNGHeatExchanger("condenser");
+    exchanger.addInStreamMSHE(srkStream(50.0, 15.0, 2.0e4 * flowFactor, ETHANE, new double[] {0.5, 0.5}), "hot", -10.0);
+    exchanger.addInStreamMSHE(srkStream(-160.0, 10.0, 9.0e5 * flowFactor, new String[] {"nitrogen"}, PURE), "cold",
+        null);
+    exchanger.setNumberOfZones(zones);
+    LNGHeatExchanger.CoreGeometry core = new LNGHeatExchanger.CoreGeometry();
+    core.setLength(5.0);
+    core.setWidth(1.0);
+    core.setHeight(1.0);
+    exchanger.setCoreGeometry(core);
+    exchanger.setStreamFinGeometry(0, new LNGHeatExchanger.FinGeometry());
+    exchanger.run();
+    assertEquals(0.0, exchanger.getComputedStreamDP()[1], 0.0);
+    return exchanger.getComputedStreamDP()[0];
   }
 }
