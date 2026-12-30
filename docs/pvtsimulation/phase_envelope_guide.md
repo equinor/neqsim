@@ -133,6 +133,29 @@ Treat the partial segments as diagnostic data. A numerically closed trace
 alone does not validate model parameters against experiments. For a dew
 temperature at one pressure, use `dewPointTemperatureFlash()` directly.
 
+### Hydrogen blend example
+
+[Colab issue #839](https://github.com/EvenSol/NeqSim-Colab/issues/839) provides a synthetic base gas (mol%):
+86 methane, 6 ethane, 2.5 propane, 0.7 i-butane, 0.7 n-butane, 0.4 n-pentane, 0.2 n-hexane, 2 nitrogen and 1.5 CO₂.
+For a hydrogen mole fraction `x`, multiply every base-gas fraction by `1 − x` and add `x` hydrogen.
+The figure uses SRK with the classic mixing rule, a dew-first trace starting from 288.15 K and 1.01325 bara,
+and the default 1,000 bara tracing limit. Each plotted segment is drawn separately so a branch break does not
+create an artificial connection.
+
+![SRK pressure–temperature curves for four hydrogen blends. The 60 mol% blend terminates on the open dew branch at the pressure limit. Triangles locate the cricondentherms.](images/hydrogen-blend-phase-envelope.svg)
+
+| Hydrogen (mol%) | Cricondentherm (°C) | Pressure at cricondentherm (bara) | Trace |
+|---:|---:|---:|---|
+| 0 | 5.24 | 48.23 | Closed |
+| 10 | 4.27 | 52.60 | Open bubble branch |
+| 30 | 1.72 | 63.25 | Open bubble branch |
+| 60 | −5.10 | 86.06 | Open dew branch |
+
+At the tabulated pressures, independent multiphase TP flashes gave two phases at 0.5 K below each
+cricondentherm and one phase at 0.5 K above. At 60 mol% the marker near 1,000 bara is the end of the
+computed trace. The run returns no cricondenbar for that blend. These temperatures and trace classifications
+apply to this composition and model.
+
 ### Data Structure
 
 The Michelsen continuation method traces the envelope as two logical branches separated by the critical point:
