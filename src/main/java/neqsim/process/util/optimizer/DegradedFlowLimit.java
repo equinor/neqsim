@@ -10,7 +10,7 @@ import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.processmodel.ProcessSystem;
 
 /** Inlet mass-rate constraint relative to the measured normal operating point. */
-final class DegradedFlowLimit {
+final class DegradedFlowLimit implements FeedRateLimit {
   private final StreamInterface inlet;
   private final double maximumKgPerHour;
   private final double fraction;
@@ -44,54 +44,80 @@ final class DegradedFlowLimit {
     return new DegradedFlowLimit(inlet, factor * normal, factor);
   }
 
-  /**
-   * Scale the normal feed to obtain a trial point. Separations, other feeds and recycles may break proportionality.
-   *
-   * @param feedKgPerHour normal feed
-   * @return first trial feed
-   */
-  double trialFeed(double feedKgPerHour) {
+  /** {@inheritDoc} */
+  @Override
+  public double trialFeed(double feedKgPerHour) {
     return fraction * feedKgPerHour;
   }
 
-  /**
-   * Check actual unit throughput after solving the trial, allowing round-off at the bound.
-   *
-   * @return whether the simulated inlet is within its limit
-   */
-  boolean acceptsFlow() {
+  /** {@inheritDoc} */
+  @Override
+  public boolean acceptsFlow() {
     double flow = inlet.getFlowRate("kg/hr");
     return flow >= 0.0 && flow <= maximumKgPerHour * (1.0 + 1.0e-9);
   }
 
   /**
-   * Resolve a failure target. Sending low-pressure bypass flow to a common header cannot establish the consequence of
-   * isolating a parallel train.
+   * Find the failed unit.
    *
    * @param process operating copy
    * @param name failure target
-   * @param mode requested failure
    * @return equipment to modify
    */
-  static ProcessEquipmentInterface failureTarget(ProcessSystem process, String name, EquipmentFailureMode mode) {
+  static ProcessEquipmentInterface failureTarget(ProcessSystem process, String name) {
     ProcessEquipmentInterface unit = process.getUnit(name);
     if (unit == null) {
       throw new IllegalArgumentException("Equipment not found: " + name);
     }
-    if (mode.isCompleteFailure() && (unit instanceof Compressor || unit instanceof Pump)) {
-      StreamInterface inlet = ((TwoPortInterface) unit).getInletStream();
-      for (ProcessEquipmentInterface candidate : process.getUnitOperations()) {
-        if (candidate instanceof Splitter) {
-          Splitter splitter = (Splitter) candidate;
-          for (int i = 0; i < splitter.getSplitNumber(); i++) {
-            if (splitter.getSplitNumber() > 1 && splitter.getSplitStream(i) == inlet) {
-              throw new IllegalStateException("Train trip unresolved for " + name
-                  + ": model branch isolation and verify remaining train capacities before crediting production.");
-            }
+    return unit;
+  }
+
+  /**
+   * Find the feed restriction of one failure, and isolate the unit when it is in a parallel train.
+   *
+   * @param process operating copy, not yet solved with the failure
+   * @param unit failed equipment in that copy
+   * @param mode requested failure
+   * @param trains parallel trains that are already restricted in this case
+   * @return restriction, or null when the failure does not limit the feed directly
+   * @throws IllegalStateException when the consequence of a trip cannot be found from the model
+   */
+  static FeedRateLimit forFailure(ProcessSystem process, ProcessEquipmentInterface unit, EquipmentFailureMode mode,
+      ParallelTrainLimit trains) {
+    boolean stopped = mode.isCompleteFailure();
+    boolean stoppedMachine = stopped && (unit instanceof Compressor || unit instanceof Pump);
+    boolean partial = !stopped && mode.getCapacityFactor() < 1.0;
+    boolean bypassed = mode.getType() == EquipmentFailureMode.FailureType.BYPASSED;
+    if (!bypassed && (stoppedMachine || partial) && trains.restrict(unit, stopped ? 0.0 : mode.getCapacityFactor())) {
+      return trains;
+    }
+    if (stoppedMachine && isFedBySplitter(process, unit)) {
+      // The other outlets go elsewhere, or the unit is bypassed into the header of a running train.
+      throw new IllegalStateException("Train trip unresolved for " + unit.getName()
+          + ": model branch isolation and verify remaining train capacities before crediting production.");
+    }
+    return from(unit, mode);
+  }
+
+  /**
+   * Check whether a unit takes its flow directly from one of several splitter outlets.
+   *
+   * @param process operating copy
+   * @param unit two-port unit
+   * @return true when other outlets exist
+   */
+  private static boolean isFedBySplitter(ProcessSystem process, ProcessEquipmentInterface unit) {
+    StreamInterface inlet = ((TwoPortInterface) unit).getInletStream();
+    for (ProcessEquipmentInterface candidate : process.getUnitOperations()) {
+      if (candidate instanceof Splitter) {
+        Splitter splitter = (Splitter) candidate;
+        for (int i = 0; i < splitter.getSplitNumber(); i++) {
+          if (splitter.getSplitNumber() > 1 && splitter.getSplitStream(i) == inlet) {
+            return true;
           }
         }
       }
     }
-    return unit;
+    return false;
   }
 }

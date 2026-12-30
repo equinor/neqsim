@@ -37,9 +37,9 @@ public enum FailureType {
 | Method | Description |
 |--------|-------------|
 | `trip(String name)` | Create a trip failure (0% capacity) |
-| `trip(String name, String cause)` | Trip with cause description |
-| `degraded(String name, double capacity)` | Degraded operation at specified capacity |
-| `maintenance(String name, double hours)` | Planned maintenance |
+| `degraded(double capacityPercent)` | Degraded operation at a remaining capacity from 0 to 100 percent |
+| `bypassed()` | Flow routed around the equipment |
+| `maintenance(double durationHours)` | Planned maintenance |
 | `builder()` | Create a builder for custom failure modes |
 
 #### Builder Methods
@@ -180,6 +180,7 @@ OperationalRiskSimulator(ProcessSystem process)
 | `setFeedStreamName(String)` | `this` | Set feed stream (chainable) |
 | `setProductStreamName(String)` | `this` | Set product stream (chainable) |
 | `setRandomSeed(long)` | `this` | Set random seed (chainable) |
+| `setTrainCapacityFactor(double)` | `this` | Capacity of each parallel train relative to its normal flow, used when another train fails. Default 1.0 |
 | `addEquipmentReliability(String, double, double)` | `void` | Add equipment (name, failureRate, mttr) |
 | `addEquipmentReliability(String, double, double, EquipmentFailureMode)` | `void` | With custom failure mode |
 
@@ -257,6 +258,7 @@ ProductionImpactAnalyzer(ProcessSystem process)
 | `setFeedStreamName(String)` | `void` | Set feed stream |
 | `setProductStreamName(String)` | `void` | Set product stream |
 | `setProductPrice(double, String)` | `void` | Set price and unit |
+| `setTrainCapacityFactor(double)` | `this` | Capacity of each parallel train relative to its normal flow, used when another train fails. Default 1.0 |
 
 #### Analysis Methods
 
@@ -283,6 +285,7 @@ public class ProductionImpactResult
 | `getPercentLoss()` | `double` | Loss percentage (0-100) |
 | `getRevenueImpact()` | `double` | Revenue loss ($/hr) |
 | `getAffectedEquipment()` | `List<String>` | Affected equipment list |
+| `getParallelTrainHeader()` | `String` | Splitter where a failed parallel train was isolated, or null |
 | `getCascadeEffects()` | `List<String>` | Cascade effects |
 | `toJson()` | `String` | JSON export |
 
@@ -308,6 +311,7 @@ DegradedOperationOptimizer(ProcessSystem process)
 |--------|---------|-------------|
 | `setObjective(OptimizationObjective)` | `void` | Set optimization goal |
 | `addConstraint(OperatingConstraint)` | `void` | Add operating constraint |
+| `setTrainCapacityFactor(double)` | `this` | Capacity of each parallel train relative to its normal flow, used when another train fails. Default 1.0 |
 
 #### Optimization Methods
 

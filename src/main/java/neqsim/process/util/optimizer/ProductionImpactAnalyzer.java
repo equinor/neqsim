@@ -97,6 +97,9 @@ public class ProductionImpactAnalyzer implements Serializable {
   /** Optional minimum saleable-product pressure in bara. */
   private Double minimumProductPressureBara = null;
 
+  /** Capacity of each remaining parallel train relative to its normal flow. */
+  private double trainCapacityFactor = 1.0;
+
   /** Maximum iterations for optimization. */
   private int maxOptimizationIterations = 50;
 
@@ -208,6 +211,37 @@ public class ProductionImpactAnalyzer implements Serializable {
   }
 
   /**
+   * States the capacity of each parallel train relative to its normal flow. It is used when another train fails.
+   *
+   * <p>
+   * The default of 1 gives no credit for spare capacity: a train takes no more than in the normal case. Two trains that
+   * can each take the full flow have a factor of 2.
+   * </p>
+   *
+   * @param factor finite capacity factor of at least 1
+   * @return this analyzer for chaining
+   * @throws IllegalArgumentException for an invalid factor
+   */
+  public ProductionImpactAnalyzer setTrainCapacityFactor(double factor) {
+    trainCapacityFactor = validTrainCapacityFactor(factor);
+    return this;
+  }
+
+  /**
+   * Checks the train capacity shared by impact, optimization and risk calculations.
+   *
+   * @param factor capacity of a train relative to its normal flow
+   * @return the same factor
+   * @throws IllegalArgumentException for a factor that is not finite or below 1
+   */
+  public static double validTrainCapacityFactor(double factor) {
+    if (!Double.isFinite(factor) || factor < 1.0) {
+      throw new IllegalArgumentException("Train capacity factor must be finite and at least 1, was " + factor);
+    }
+    return factor;
+  }
+
+  /**
    * Sets the product price for economic calculations.
    *
    * @param pricePerKg price per kg of product
@@ -285,15 +319,17 @@ public class ProductionImpactAnalyzer implements Serializable {
       ProcessSystem failedProcess = processSystem.copy();
 
       // Apply failure to the equipment
-      DegradedFlowLimit limit = applyFailure(failedProcess, equipmentName, failureMode, result);
+      ParallelTrainLimit trains = new ParallelTrainLimit(failedProcess, trainCapacityFactor);
+      FeedRateLimit limit = applyFailure(failedProcess, equipmentName, failureMode, result, trains);
+      if (trains.isBlocked()) {
+        reportBlockedTrains(result, trains);
+        result.setAnalysisComputeTime(System.currentTimeMillis() - startTime);
+        return result;
+      }
       if (limit != null) {
-        ProcessEquipmentInterface feedUnit = failedProcess.getUnit(feedStreamName);
-        if (!(feedUnit instanceof StreamInterface)) {
-          throw new IllegalArgumentException("Feed stream not found: " + feedStreamName);
-        }
-        StreamInterface feed = (StreamInterface) feedUnit;
-        feed.setFlowRate(limit.trialFeed(feed.getFlowRate("kg/hr")), "kg/hr");
-        appendAnalysisNote(result, "Capacity is relative to the baseline equipment inlet mass flow.");
+        reduceFeed(failedProcess, limit);
+        appendAnalysisNote(result,
+            trains.isActive() ? trains.describe() : "Capacity is relative to the baseline equipment inlet mass flow.");
       }
 
       // Run the failed process
@@ -314,7 +350,7 @@ public class ProductionImpactAnalyzer implements Serializable {
 
         if (productStatus == ProductSpecificationStatus.UNRESOLVED) {
           consequenceResolved = false;
-        } else if (failureMode != null && failureMode.isCompleteFailure()
+        } else if (!trains.isActive() && failureMode != null && failureMode.isCompleteFailure()
             && productStatus == ProductSpecificationStatus.NOT_CONFIGURED
             && productionIsUnchanged(result.getBaselineProductionRate(), simulatedProductionWithFailure)) {
           consequenceResolved = false;
@@ -374,6 +410,39 @@ public class ProductionImpactAnalyzer implements Serializable {
   }
 
   /**
+   * Reduces the feed of a failed case to the estimate of its limit.
+   *
+   * @param process failed process
+   * @param limit throughput restriction
+   */
+  private void reduceFeed(ProcessSystem process, FeedRateLimit limit) {
+    ProcessEquipmentInterface feedUnit = process.getUnit(feedStreamName);
+    if (!(feedUnit instanceof StreamInterface)) {
+      throw new IllegalArgumentException("Feed stream not found: " + feedStreamName);
+    }
+    StreamInterface feed = (StreamInterface) feedUnit;
+    feed.setFlowRate(limit.trialFeed(feed.getFlowRate("kg/hr")), "kg/hr");
+  }
+
+  /**
+   * Reports zero production when no parallel train is left. There is no operating point to simulate.
+   *
+   * @param result result with the baseline values
+   * @param trains closed trains
+   */
+  private void reportBlockedTrains(ProductionImpactResult result, ParallelTrainLimit trains) {
+    result.setProductionWithFailure(0.0);
+    result.setPowerWithFailure(0.0);
+    result.setFullShutdownProduction(0.0);
+    result.calculateDerivedMetrics();
+    if (result.getFailureMode() != null) {
+      result.setEstimatedRecoveryTime(result.getFailureMode().getMttr());
+    }
+    appendAnalysisNote(result, trains.describe());
+    result.setConverged(true);
+  }
+
+  /**
    * Calculates baseline (normal operation) values.
    *
    * @param result the result object to populate with baseline values
@@ -408,12 +477,17 @@ public class ProductionImpactAnalyzer implements Serializable {
    * @param equipmentName the name of the equipment to fail
    * @param failureMode the failure mode to apply
    * @param result the result object to populate with failure details
+   * @param trains parallel trains restricted in this case
    * @return the partial capacity constraint, or null for an unrestricted trial
    */
-  private DegradedFlowLimit applyFailure(ProcessSystem process, String equipmentName, EquipmentFailureMode failureMode,
-      ProductionImpactResult result) {
+  private FeedRateLimit applyFailure(ProcessSystem process, String equipmentName, EquipmentFailureMode failureMode,
+      ProductionImpactResult result, ParallelTrainLimit trains) {
 
-    ProcessEquipmentInterface equipment = DegradedFlowLimit.failureTarget(process, equipmentName, failureMode);
+    ProcessEquipmentInterface equipment = DegradedFlowLimit.failureTarget(process, equipmentName);
+    FeedRateLimit limit = DegradedFlowLimit.forFailure(process, equipment, failureMode, trains);
+    if (trains.isActive()) {
+      result.setParallelTrainHeader(trains.getHeaderName());
+    }
 
     // Mark equipment as inactive for complete failures
     if (failureMode.isCompleteFailure()) {
@@ -457,7 +531,7 @@ public class ProductionImpactAnalyzer implements Serializable {
 
     // Find downstream equipment that may be affected
     identifyAffectedEquipment(process, equipmentName, result);
-    return DegradedFlowLimit.from(equipment, failureMode);
+    return limit;
   }
 
   /**
@@ -489,7 +563,7 @@ public class ProductionImpactAnalyzer implements Serializable {
    * @param limit optional inlet mass-rate constraint
    * @param result the production impact result to update with optimized values
    */
-  private void optimizeDegradedOperation(ProcessSystem failedProcess, DegradedFlowLimit limit,
+  private void optimizeDegradedOperation(ProcessSystem failedProcess, FeedRateLimit limit,
       ProductionImpactResult result) {
 
     try {
@@ -821,11 +895,23 @@ public class ProductionImpactAnalyzer implements Serializable {
       // Create a copy and apply all failures
       ProcessSystem failedProcess = processSystem.copy();
 
+      ParallelTrainLimit trains = new ParallelTrainLimit(failedProcess, trainCapacityFactor);
       for (String equipmentName : equipmentNames) {
-        applyFailure(failedProcess, equipmentName, EquipmentFailureMode.trip(equipmentName), result);
+        applyFailure(failedProcess, equipmentName, EquipmentFailureMode.trip(equipmentName), result, trains);
+      }
+      if (trains.isBlocked()) {
+        reportBlockedTrains(result, trains);
+        return result;
+      }
+      if (trains.isActive()) {
+        reduceFeed(failedProcess, trains);
+        appendAnalysisNote(result, trains.describe());
       }
 
       failedProcess.run();
+      if (!trains.acceptsFlow()) {
+        throw new IllegalStateException("Remaining train capacity exceeded at the scaled feed rate");
+      }
       ProductSpecificationStatus status = evaluateProductSpecification(failedProcess, result);
       double production = getProductionRate(failedProcess);
       result.setProductionWithFailure(status == ProductSpecificationStatus.OFF_SPECIFICATION ? 0.0 : production);
@@ -834,7 +920,7 @@ public class ProductionImpactAnalyzer implements Serializable {
       result.setFullShutdownProduction(0.0);
       result.calculateDerivedMetrics();
       boolean unresolved = status == ProductSpecificationStatus.UNRESOLVED
-          || (status == ProductSpecificationStatus.NOT_CONFIGURED && !equipmentNames.isEmpty()
+          || (status == ProductSpecificationStatus.NOT_CONFIGURED && !trains.isActive() && !equipmentNames.isEmpty()
               && productionIsUnchanged(result.getBaselineProductionRate(), production));
       result.setConverged(!unresolved);
       if (unresolved) {
