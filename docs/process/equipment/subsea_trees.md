@@ -309,6 +309,30 @@ At 1034 bar design pressure and 7 in bore, the unchanged screening equation give
 44.26 mm wall before the 25.4 mm minimum is applied. This simplified pressure screen
 is not a complete API 17D qualification, temperature derating, fatigue, or sour-service assessment.
 
+### Pressure rating, design pressure and weight
+
+The two pressures of a tree are different quantities:
+
+| Quantity | Set with | Decides |
+|----------|----------|---------|
+| Pressure rating (class) | `setPressureRating` | Dry and submerged weight, equipment cost |
+| Design pressure | `setDesignPressure` | Wall thickness, test pressure, connector capacity, actuator force |
+
+`setPressureRating` also sets the design pressure to the rating. `setDesignPressure` does not change the
+rating. If the design pressure is above the rating, `calcDesign()` logs a warning and the JSON report has
+`designPressureWithinRating: false`.
+
+The dry weight in tonnes is a screening estimate:
+
+$$W = 20 \cdot \frac{p_{rating}}{690} \cdot \left(\frac{d_{bore}}{5}\right)^{1.5} \cdot f_{type}$$
+
+with the rating in bar, the bore in inches, and a type factor of 1.1 for horizontal, 1.6 for dual bore and 1.0
+for other trees. A horizontal 5 in tree weighs 11.0, 22.0, 33.0 and 44.0 tonnes at 5,000, 10,000, 15,000 and
+20,000 psi, whatever its design pressure is.
+
+`calculateCostEstimate()` uses the same weight for the installation. To use a vendor weight, call
+`tree.setDryWeight(...)` after `calcDesign()`.
+
 ---
 
 ## Design Standards
