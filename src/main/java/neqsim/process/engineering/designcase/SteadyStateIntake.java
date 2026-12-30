@@ -15,7 +15,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import neqsim.process.engineering.model.EngineeringAssetIdentity;
-import neqsim.process.engineering.model.EngineeringEdge;
 import neqsim.process.engineering.model.EngineeringGraph;
 import neqsim.process.engineering.model.EngineeringNode;
 import neqsim.process.engineering.pid.PidElementType;
@@ -65,7 +64,8 @@ public final class SteadyStateIntake {
   /**
    * Resolves a case against a merged register graph. Explicitly unmapped assets require a reason. Multiple drawing
    * occurrences share the registered asset's case bindings. Declared javaClass and valve function must agree with each
-   * mapped runtime unit. The graph and inputs are never modified.
+   * mapped runtime unit. Canonical inlets supply the wiring. The register may cover only some assets, but any supplied
+   * material links, detailed segments and taps must agree. The graph and inputs are never modified.
    *
    * @param topology canonical single-area model
    * @param sheet case values and provenance
@@ -145,7 +145,7 @@ public final class SteadyStateIntake {
       checkNetwork(model);
       JsonObject evidence = graph == null ? null : evidence(graph, sheet, omissions, units.keySet());
       if (evidence != null) {
-        verifyLinks(graph, evidence.getAsJsonObject("bindings"));
+        new SteadyMaterialProjection(model, graph).verifyExplicit(evidence, inlets);
       }
       SimulationResult result = new JsonProcessBuilder().buildFromJsonObject(model);
       if (!result.isSuccess()) {
@@ -709,40 +709,6 @@ public final class SteadyStateIntake {
     result.add("bindings", included);
     result.add("omissions", excluded);
     return result;
-  }
-
-  /**
-   * Verifies direct material links without rewriting source or destination tags.
-   *
-   * @param graph merged graph
-   * @param included registered asset to case-local unit bindings
-   */
-  private void verifyLinks(EngineeringGraph graph, JsonObject included) {
-    // Cross-sheet drawing occurrences resolve to the same registered node. Check only explicit direct material
-    // links using EngineeringGraphBuilder's MATERIAL:sourcePort:targetPort convention.
-    for (EngineeringEdge edge : graph.getEdges().values()) {
-      if (edge.getKind() != EngineeringEdge.Kind.CONNECTS_TO || !edge.getRole().startsWith("MATERIAL:")) {
-        continue;
-      }
-      String[] ports = edge.getRole().split(":", -1);
-      check(ports.length == 3 && "inlet".equals(ports[2]), edge.getId() + ": expected a direct material inlet");
-      JsonArray sources = included.getAsJsonArray(edge.getSourceId());
-      JsonArray consumers = included.getAsJsonArray(edge.getTargetId());
-      check(sources != null && consumers != null, edge.getId() + ": unmapped material endpoint");
-      int matches = 0;
-      for (JsonElement source : sources) {
-        String name = source.getAsString();
-        boolean feed = "Stream".equals(text(units.get(name), "type"));
-        check(!feed || "outlet".equals(ports[1]), edge.getId() + ": expected stream outlet");
-        String ref = feed ? name : name + "." + ports[1];
-        for (JsonElement consumer : consumers) {
-          if (inlets.get(consumer.getAsString()).contains(ref)) {
-            matches++;
-          }
-        }
-      }
-      check(matches == 1, edge.getId() + ": missing or ambiguous material link");
-    }
   }
 
   /**
