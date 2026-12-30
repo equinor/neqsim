@@ -35,7 +35,7 @@ public class DensityModelsGuideDocumentationTest extends neqsim.NeqSimTest {
   @Test
   @Tag("documentation")
   void guideMatchesCurrentDensityApisAndBoundaries() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/physical_properties/density_models.md"));
     String costaldTest = read(repositoryRoot
         .resolve("neqsim-process/src/test/java/neqsim/physicalproperties/methods/liquidphysicalproperties/"
@@ -64,7 +64,7 @@ public class DensityModelsGuideDocumentationTest extends neqsim.NeqSimTest {
   @Test
   @Tag("documentation")
   void publishedUsageProgramCompilesAndRunsWithAssertions() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/physical_properties/density_models.md"));
     int start = guide.indexOf("## Usage Example");
     int end = guide.indexOf("## Model Selection Guide", start);

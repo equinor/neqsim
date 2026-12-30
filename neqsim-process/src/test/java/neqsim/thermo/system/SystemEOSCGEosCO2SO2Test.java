@@ -116,7 +116,7 @@ class SystemEOSCGEosCO2SO2Test extends neqsim.NeqSimTest {
   @Test
   @Tag("documentation")
   void documentedMixtureProgramCompilesAndRuns(@TempDir Path directory) throws Exception {
-    Path guide = Paths.get(System.getProperty("basedir", "."), "docs/thermo/eoscg_co2_so2.md");
+    Path guide = Paths.get(System.getProperty("neqsim.repositoryRoot", "."), "docs/thermo/eoscg_co2_so2.md");
     String markdown = new String(Files.readAllBytes(guide), StandardCharsets.UTF_8);
     Matcher example = Pattern.compile("(?s)```java\\R(.*?)```").matcher(markdown);
     assertTrue(example.find(), "The guide must contain its executable Java example");

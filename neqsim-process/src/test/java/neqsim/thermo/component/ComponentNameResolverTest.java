@@ -324,7 +324,7 @@ public class ComponentNameResolverTest {
 
   /** Reads the component package guide from the repository root. */
   private String readComponentGuide() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     return new String(Files.readAllBytes(repositoryRoot.resolve(COMPONENT_GUIDE)), StandardCharsets.UTF_8)
         .replace("\r\n", "\n");
   }

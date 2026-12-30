@@ -37,7 +37,7 @@ class GospTutorialDocumentationTest extends NeqSimTest {
   @Test
   @Tag("documentation")
   void publishedProgramCompilesAndRunsWithAssertions() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve(GUIDE));
     Matcher fences = JAVA_FENCE.matcher(guide);
 

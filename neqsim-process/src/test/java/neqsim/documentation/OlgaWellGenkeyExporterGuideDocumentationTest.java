@@ -35,7 +35,7 @@ public class OlgaWellGenkeyExporterGuideDocumentationTest extends neqsim.NeqSimT
   @Test
   @Tag("documentation")
   void olgaWellGenkeyExportExampleCompilesAndRunsWithAssertions() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     Path guidePath = repositoryRoot.resolve("docs/fielddevelopment/OLGA_WELL_GENKEY_EXPORT.md");
     String guide = new String(Files.readAllBytes(guidePath), StandardCharsets.UTF_8);
     String exporterSource = new String(

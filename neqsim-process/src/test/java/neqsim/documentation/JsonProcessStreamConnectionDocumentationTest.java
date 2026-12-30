@@ -26,7 +26,7 @@ public class JsonProcessStreamConnectionDocumentationTest extends neqsim.NeqSimT
   @Test
   @Tag("documentation")
   void connectedStreamExampleBuildsRunsAndRetainsUpstreamIdentity() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/process/json_process_models_and_systems.md"));
     String json = extractExample(guide);
 
@@ -53,7 +53,7 @@ public class JsonProcessStreamConnectionDocumentationTest extends neqsim.NeqSimT
   @Test
   @Tag("documentation")
   void guideStatesTheBuilderAndMetadataBoundaries() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/process/json_process_models_and_systems.md"));
     String builder = read(
         repositoryRoot.resolve("neqsim-process/src/main/java/neqsim/process/processmodel/JsonProcessBuilder.java"));

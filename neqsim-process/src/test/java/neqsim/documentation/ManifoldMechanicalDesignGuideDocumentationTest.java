@@ -35,7 +35,7 @@ public class ManifoldMechanicalDesignGuideDocumentationTest extends neqsim.NeqSi
   @Test
   @Tag("documentation")
   void guideMatchesCurrentSourceBoundary() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/process/equipment/manifold_design.md"));
     String normalizedGuide = guide.replaceAll("\\s+", " ");
     String calculator = read(repositoryRoot.resolve(
@@ -68,7 +68,7 @@ public class ManifoldMechanicalDesignGuideDocumentationTest extends neqsim.NeqSi
   @Test
   @Tag("documentation")
   void screeningExampleCompilesAndRunsWithAssertions() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/process/equipment/manifold_design.md"));
 
     Matcher fences = JAVA_FENCE.matcher(guide);

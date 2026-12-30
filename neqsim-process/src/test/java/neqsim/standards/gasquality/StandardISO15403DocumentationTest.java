@@ -43,7 +43,7 @@ class StandardISO15403DocumentationTest extends NeqSimTest {
   @Test
   @Tag("documentation")
   void guideMatchesCurrentApiAndEngineeringBoundaries() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     Path guidePath = repositoryRoot.resolve(GUIDE);
     String guide = read(guidePath);
     String body = guide.split("---", 3)[2];
@@ -74,7 +74,7 @@ class StandardISO15403DocumentationTest extends NeqSimTest {
   @Test
   @Tag("documentation")
   void publishedProgramCompilesAndRunsWithAssertions() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve(GUIDE));
     Matcher fences = JAVA_FENCE.matcher(guide);
 

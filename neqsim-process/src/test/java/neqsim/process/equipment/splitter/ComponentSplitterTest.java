@@ -409,7 +409,7 @@ class ComponentSplitterTest {
   @Test
   @Tag("documentation")
   public void mixersAndSplittersGuideCompilesAndRuns() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = new String(Files.readAllBytes(repositoryRoot.resolve(MIXER_SPLITTER_GUIDE)), StandardCharsets.UTF_8)
         .replace("\r\n", "\n");
 
