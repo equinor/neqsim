@@ -111,7 +111,8 @@ class WellNetworkJsonSolverTest {
   /** Cross-flow and a shut-in well must be reported as such, not as a failed calculation. */
   @Test
   void reportsCrossFlowAndShutInWells() {
-    JsonObject crossFlow = JsonParser.parseString(WellNetworkJsonSolver.solve(definition(190.0, 100.0).toString()))
+    // At 80 C the column in the tubing is light: 190 bara still produces 10 kg/s, and cross-flow starts near 160 bara.
+    JsonObject crossFlow = JsonParser.parseString(WellNetworkJsonSolver.solve(definition(150.0, 100.0).toString()))
         .getAsJsonObject();
     assertEquals("success", crossFlow.get("status").getAsString(), crossFlow.toString());
     JsonObject weakWell = named(crossFlow.getAsJsonArray("elements"), "W2_ipr");
@@ -396,5 +397,125 @@ class WellNetworkJsonSolverTest {
       String reply = WellNetworkJsonSolver.solve(other.toString());
       assertTrue(reply.contains("INVALID_DEFINITION") && reply.contains("does not support " + key), reply);
     }
+  }
+
+  /**
+   * Create two sources that deliver through Beggs-Brill pipes and a junction to a host (NeqSim-Colab #1044).
+   *
+   * @param temperatureC fluid temperature in Celsius
+   * @param components component object of the fluid
+   * @return definition as a JSON object
+   */
+  private static JsonObject beggsBrillLines(double temperatureC, String components) {
+    return JsonParser
+        .parseString("{'fluid':{'model':'SRK','temperature_C':" + temperatureC + ",'pressure_bara':80,'components':"
+            + components + "},'nodes':[{'name':'A','type':'source','pressure_bara':80},"
+            + "{'name':'B','type':'source','pressure_bara':80},{'name':'M','type':'junction'},"
+            + "{'name':'host','type':'sink','pressure_bara':70}],'elements':["
+            + "{'name':'jumperA','type':'pipe','from':'A','to':'M','length_m':1000,'diameter_m':0.2},"
+            + "{'name':'jumperB','type':'pipe','from':'B','to':'M','length_m':1000,'diameter_m':0.2},"
+            + "{'name':'line','type':'pipe','from':'M','to':'host','length_m':3000,'diameter_m':0.2}]}")
+        .getAsJsonObject();
+  }
+
+  /**
+   * Solve a definition and require convergence.
+   *
+   * @param definition network definition
+   * @return parsed result
+   */
+  private static JsonObject solved(JsonObject definition) {
+    JsonObject result = JsonParser.parseString(WellNetworkJsonSolver.solve(definition.toString())).getAsJsonObject();
+    assertEquals("success", result.get("status").getAsString(), result::toString);
+    return result;
+  }
+
+  /** The declared fluid temperature is used by the hydraulics, not only by the reported density. */
+  @Test
+  void fluidTemperatureChangesTheSolvedFlow() {
+    double coldFlow = 0.0;
+    double coldDensity = 0.0;
+    for (double temperatureC : new double[] {5.0, 90.0}) {
+      JsonObject result = solved(beggsBrillLines(temperatureC, "{'methane':1.0}"));
+      for (int i = 0; i < 4; i++) {
+        assertEquals(temperatureC,
+            result.getAsJsonArray("nodes").get(i).getAsJsonObject().get("temperature_C").getAsDouble(), 1.0e-9);
+      }
+      JsonObject jumper = named(result.getAsJsonArray("elements"), "jumperA");
+      double flow = jumper.get("flow_kg_s").getAsDouble();
+      double density = jumper.get("mixtureDensity_kg_m3").getAsDouble();
+      if (coldFlow > 0.0) {
+        // At a fixed pressure difference and almost constant friction factor, the mass rate follows the root of the
+        // density. Before the fix this ratio was exactly 1.
+        assertEquals(Math.sqrt(density / coldDensity), flow / coldFlow, 0.01);
+      }
+      coldFlow = flow;
+      coldDensity = density;
+    }
+  }
+
+  /** Leaving the node temperatures out gives the same rates as writing the fluid temperature on every node. */
+  @Test
+  void nodesWithoutTemperatureUseTheFluidTemperature() {
+    JsonObject implicit = definition(255.0, 100.0);
+    JsonObject explicit = implicit.deepCopy();
+    explicit.getAsJsonObject("settings").addProperty("thermal", false);
+    for (int i = 0; i < explicit.getAsJsonArray("nodes").size(); i++) {
+      explicit.getAsJsonArray("nodes").get(i).getAsJsonObject().addProperty("temperature_C", 80.0);
+    }
+    JsonArray left = solved(implicit).getAsJsonArray("elements");
+    JsonObject explicitResult = solved(explicit);
+    JsonArray right = explicitResult.getAsJsonArray("elements");
+    for (int i = 0; i < left.size(); i++) {
+      assertEquals(right.get(i).getAsJsonObject().get("flow_kg_s").getAsDouble(),
+          left.get(i).getAsJsonObject().get("flow_kg_s").getAsDouble(), 1.0e-9);
+    }
+    assertFalse(explicitResult.get("warnings").toString().contains("another temperature"));
+  }
+
+  /** A node that differs from the fluid is reported at its own temperature and named in a warning. */
+  @Test
+  void deviatingNodeAndMissingFluidTemperatureAreReported() {
+    JsonObject input = beggsBrillLines(30.0, "{'methane':1.0}");
+    input.getAsJsonArray("nodes").get(2).getAsJsonObject().addProperty("temperature_C", 60.0);
+    JsonObject result = solved(input);
+    assertEquals(60.0, named(result.getAsJsonArray("nodes"), "M").get("temperature_C").getAsDouble(), 1.0e-9);
+    assertTrue(result.get("warnings").toString().contains("Node 'M' has another temperature"), result::toString);
+    JsonArray elements = result.getAsJsonArray("elements");
+    assertTrue(named(elements, "line").get("mixtureDensity_kg_m3").getAsDouble() < 0.9
+        * named(elements, "jumperA").get("mixtureDensity_kg_m3").getAsDouble());
+
+    input = beggsBrillLines(30.0, "{'methane':1.0}");
+    input.getAsJsonObject("fluid").remove("temperature_C");
+    result = solved(input);
+    assertEquals(15.0, result.get("fluidTemplateTemperature_C").getAsDouble(), 1.0e-9);
+    assertTrue(result.get("warnings").toString().contains("fluid.temperature_C is missing"), result::toString);
+  }
+
+  /** A source with its own fluid and no node temperature starts at the temperature of that fluid. */
+  @Test
+  void sourceFluidGivesTheNodeTemperature() {
+    JsonObject input = beggsBrillLines(30.0, "{'methane':1.0}");
+    input.add("fluids",
+        JsonParser.parseString("{'hot':{'temperature_C':70,'pressure_bara':80,'components':{'methane':1.0}}}"));
+    input.getAsJsonArray("nodes").get(0).getAsJsonObject().addProperty("fluid", "hot");
+    LoopedPipeNetwork network = WellNetworkJsonSolver.build(input);
+    assertEquals(343.15, network.getNode("A").getTemperature(), 1.0e-9);
+    assertEquals(303.15, network.getNode("B").getTemperature(), 1.0e-9);
+    JsonArray nodes = solved(input).getAsJsonArray("nodes");
+    assertEquals(70.0, named(nodes, "A").get("temperature_C").getAsDouble(), 1.0e-9);
+    double mixed = named(nodes, "M").get("temperature_C").getAsDouble();
+    assertTrue(mixed > 30.0 && mixed < 70.0, "Mixed temperature " + mixed);
+  }
+
+  /** A dry gas in a Beggs-Brill pipe is not labelled multiphase, and a gas with condensate still is. */
+  @Test
+  void flowRegimeTellsSinglePhaseFromMultiphase() {
+    JsonObject dry = solved(beggsBrillLines(30.0, "{'methane':1.0}"));
+    JsonObject line = named(dry.getAsJsonArray("elements"), "line");
+    assertEquals("BB-SinglePhase", line.get("flowRegime").getAsString());
+    assertEquals("BEGGS_BRILL", line.get("status").getAsString());
+    JsonObject wet = solved(beggsBrillLines(30.0, "{'methane':0.8,'nC10':0.2}"));
+    assertEquals("BB-Multiphase", named(wet.getAsJsonArray("elements"), "line").get("flowRegime").getAsString());
   }
 }
