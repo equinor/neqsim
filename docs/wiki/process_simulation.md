@@ -235,6 +235,7 @@ Process modules are pre-configured collections of unit operations designed to pe
 |--------|---------|
 | `GlycolDehydrationlModule` | Once-through TEG dehydration design estimate |
 | `SeparationTrainModule` | Multi-stage separation |
+| `CO2RemovalModule` | Placeholder: removes a fixed 99 % of the CO2 and any MEG from the inlet separator gas, whatever the service |
 | `CompressionModule` | Multi-stage compression with intercooling |
 
 ### Using a Standard Module
