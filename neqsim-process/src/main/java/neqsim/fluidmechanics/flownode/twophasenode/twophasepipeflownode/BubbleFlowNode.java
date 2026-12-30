@@ -42,7 +42,7 @@ public class BubbleFlowNode extends TwoPhaseFlowNode {
     super(system, pipe);
     this.flowNodeType = "bubble";
     this.interphaseTransportCoefficient = new InterphaseDropletFlow(this);
-    this.fluidBoundary = new neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfercalc.nonequilibriumfluidboundary.filmmodelboundary.KrishnaStandartFilmModel(
+    this.fluidBoundary = new neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfer.nonequilibriumfluid.filmmodel.KrishnaStandartFilmModel(
         this);
   }
 
@@ -57,7 +57,7 @@ public class BubbleFlowNode extends TwoPhaseFlowNode {
     super(system, pipe);
     this.flowNodeType = "bubble";
     this.interphaseTransportCoefficient = new InterphaseDropletFlow(this);
-    this.fluidBoundary = new neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfercalc.nonequilibriumfluidboundary.filmmodelboundary.KrishnaStandartFilmModel(
+    this.fluidBoundary = new neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfer.nonequilibriumfluid.filmmodel.KrishnaStandartFilmModel(
         this);
   }
 

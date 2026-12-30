@@ -3,7 +3,7 @@ package neqsim.fluidmechanics.flownode.twophasenode;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.fluidmechanics.flownode.FlowNode;
-import neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfercalc.InterfacialAreaModel;
+import neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfer.InterfacialAreaModel;
 import neqsim.fluidmechanics.geometrydefinitions.GeometryDefinitionInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.util.nucleation.ClassicalNucleationTheory;
