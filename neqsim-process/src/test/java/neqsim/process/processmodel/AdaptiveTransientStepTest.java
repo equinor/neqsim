@@ -665,6 +665,7 @@ class AdaptiveTransientStepTest extends neqsim.NeqSimTest {
         + sortedAdaptive[2] + ",\"ratio\":" + ((double) sortedAdaptive[2] / sortedFixed[2]) + ",\"fixedEvaluations\":"
         + fixedEvaluations + ",\"adaptiveEvaluations\":" + adaptiveEvaluations + "}";
     try {
+      java.nio.file.Files.createDirectories(java.nio.file.Paths.get("target"));
       java.nio.file.Files.write(java.nio.file.Paths.get("target", "adaptive-transient-benchmark.json"),
           evidence.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     } catch (java.io.IOException failure) {

@@ -66,7 +66,7 @@ class AdsorptionCookbookDocumentationTest {
     assertFalse(Pattern.compile("(?m)^#\\s+").matcher(guide).find());
     assertEquals(3, guide.split("```java", -1).length - 1);
     assertTrue(guide.contains(
-        "[`AdsorptionCookbookDocumentationTest`](../../src/test/java/neqsim/documentation/AdsorptionCookbookDocumentationTest.java)"));
+        "[`AdsorptionCookbookDocumentationTest`](../../neqsim-process/src/test/java/neqsim/documentation/AdsorptionCookbookDocumentationTest.java)"));
     assertTrue(guide.contains("./mvnw -Dtest=AdsorptionCookbookDocumentationTest test"));
   }
 

@@ -191,6 +191,7 @@ class IdealGasPiggingModelTest {
         + finerEnd.getPigPositionM() + "," + finer.getUpstreamPressurePa(finerEnd) + ","
         + finer.getDownstreamPressurePa(finerEnd) + "\nnearby_bypass_diameter_m,absolute_bypass_mass_kg,,\n0.0025,"
         + smallerStep.getAbsoluteBypassMassKg() + ",,\n0.0035," + largerStep.getAbsoluteBypassMassKg() + ",,\n";
+    Files.createDirectories(Paths.get("target"));
     Files.write(Paths.get("target/ideal-gas-pigging-refinement.csv"), csv.getBytes(StandardCharsets.UTF_8));
 
     String receiptText = new String(
