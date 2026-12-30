@@ -275,12 +275,41 @@ public class CashFlowEngine implements Serializable {
   // ============================================================================
 
   /**
-   * Sets OPEX as percentage of total CAPEX per year.
+   * Sets the yearly OPEX as a fraction of total CAPEX.
    *
-   * @param percentage OPEX percentage (e.g., 0.04 for 4%)
+   * <p>
+   * In spite of the name, the value is a fraction and not a percentage: 0.04 means 4 % of CAPEX per year. This cost is
+   * added to the fixed and the variable OPEX. The default is {@link #DEFAULT_OPEX_PERCENT}, so set it to zero when the
+   * fixed or variable OPEX already covers the complete operating cost.
+   * </p>
+   *
+   * @param fraction yearly OPEX divided by total CAPEX, from 0 to 1 (for example 0.075 for 7.5 %)
+   * @throws IllegalArgumentException if the value is not a number from 0 to 1, for example 7.5 given for 7.5 %
    */
-  public void setOpexPercentOfCapex(double percentage) {
-    this.opexPercentOfCapex = percentage;
+  public void setOpexPercentOfCapex(double fraction) {
+    // The negated test also refuses NaN, for which every comparison is false.
+    if (!(fraction >= 0.0 && fraction <= 1.0)) {
+      throw new IllegalArgumentException("OPEX as a share of CAPEX must be a fraction from 0 to 1, but was " + fraction
+          + ". Use 0.075 for 7.5 % per year. Use setFixedOpexPerYear for a yearly OPEX above the total CAPEX.");
+    }
+    this.opexPercentOfCapex = fraction;
+  }
+
+  /**
+   * Multiplies the complete OPEX with one factor, whatever basis it was given on.
+   *
+   * <p>
+   * The yearly OPEX is the sum of a share of CAPEX, a fixed amount and an amount per produced barrel. Scaling all three
+   * terms scales the sum in every year, and keeps the start years and the split between the terms. The setters are not
+   * used, because a scaled share of CAPEX may exceed the range that is accepted from a user.
+   * </p>
+   *
+   * @param factor multiplier for all OPEX terms, 1.0 for no change
+   */
+  void scaleOpex(double factor) {
+    this.opexPercentOfCapex *= factor;
+    this.fixedOpexPerYear *= factor;
+    this.variableOpexPerBoe *= factor;
   }
 
   /**
@@ -1076,7 +1105,8 @@ public class CashFlowEngine implements Serializable {
     clone.setGasTariff(gasTariffUsdPerSm3);
     clone.setOilTariff(oilTariffUsdPerBbl);
     clone.setCommodityFeeSchedule(commodityFeeSchedule);
-    clone.setOpexPercentOfCapex(opexPercentOfCapex);
+    // Copied without the range check, so that an engine with scaled OPEX can be copied too.
+    clone.opexPercentOfCapex = opexPercentOfCapex;
     clone.setFixedOpexPerYear(fixedOpexPerYear);
     clone.setFixedOpexStartYear(fixedOpexStartYear);
     clone.setOpexPercentStartYear(opexPercentStartYear);

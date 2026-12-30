@@ -167,7 +167,7 @@ CashFlowEngine engine = new CashFlowEngine("BR");  // Brazil
 // Set project parameters
 engine.setCapex(800, 2025);           // 800 MUSD in 2025
 engine.addCapex(200, 2026);           // Additional 200 MUSD in 2026
-engine.setOpexPercentOfCapex(0.04);   // 4% of CAPEX per year
+engine.setOpexPercentOfCapex(0.04);   // Fraction: 0.04 is 4% of CAPEX per year (default)
 
 // Set commodity prices
 engine.setOilPrice(75.0);             // USD/bbl
@@ -188,6 +188,11 @@ System.out.println("IRR: " + result.getIrr() * 100 + "%");
 System.out.println("Payback: " + result.getPaybackYears() + " years");
 System.out.println(result.toMarkdownTable());
 ```
+
+The yearly OPEX is the sum of three terms: a share of CAPEX (`setOpexPercentOfCapex`), a fixed amount in MUSD
+(`setFixedOpexPerYear`) and an amount in USD per boe (`setVariableOpexPerBoe`). The share of CAPEX is a fraction from 0
+to 1, and other values are refused. Its default is 0.04, also when you set a fixed or variable OPEX. Set it to zero when
+these already cover the complete operating cost.
 
 ### Switching Tax Models
 
@@ -305,6 +310,11 @@ System.out.println("Most sensitive: " + mostSensitive.getParameterName());
 System.out.println("NPV swing: " + mostSensitive.getSwing() + " MUSD");
 ```
 
+The variation is a fraction from 0 to 1. The oil price, the gas price, the CAPEX and the OPEX are varied one at a time.
+The OPEX row varies the complete operating cost, and its name shows the terms in use: `OPEX (%CAPEX + MUSD/yr)` means
+that the share of CAPEX and a fixed yearly amount are varied together. `getLowNpv()` and `getHighNpv()` are the NPV at
+the low and at the high value of the parameter, so for a cost the first one is the larger.
+
 ### Monte Carlo Simulation
 
 ```java
@@ -323,11 +333,21 @@ analyzer.setRandomSeed(42);
 MonteCarloResult mc = analyzer.monteCarloAnalysis(10000);
 
 // Results
-System.out.println("NPV P10: " + mc.getNpvP10() + " MUSD");
-System.out.println("NPV P50: " + mc.getNpvP50() + " MUSD");
-System.out.println("NPV P90: " + mc.getNpvP90() + " MUSD");
+System.out.println("NPV low case: " + mc.getNpvLow() + " MUSD");     // 10th percentile
+System.out.println("NPV median: " + mc.getNpvP50() + " MUSD");
+System.out.println("NPV high case: " + mc.getNpvHigh() + " MUSD");   // 90th percentile
 System.out.println("P(NPV > 0): " + mc.getProbabilityPositiveNpv() * 100 + "%");
 ```
+
+**P10 and P90 have two meanings.** State which one a report uses.
+
+| Class | Low case | High case | Convention |
+|-------|----------|-----------|------------|
+| `SensitivityAnalyzer`, `MonteCarloRunner` | P10 | P90 | Statistical percentile: 10 % of the outcomes are below P10 |
+| `PscBidEconomics` | P90 | P10 | SPE-PRMS: 90 % of the outcomes are above P90 |
+
+`getNpvLow()` and `getNpvHigh()` in `SensitivityAnalyzer`, and `getEmvLow()` and `getEmvHigh()` in `PscBidEconomics`,
+do not depend on the convention.
 
 ### Scenario Analysis
 
