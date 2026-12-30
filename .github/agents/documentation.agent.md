@@ -77,8 +77,8 @@ Do NOT write code examples based on assumptions — always read the source class
    - Check inner classes and enums for exact names and fields
 
 2. **Write a JUnit test** that exercises every API call shown in the doc:
-   - Place in `src/test/java/neqsim/DocExamplesCompilationTest.java` (append to existing)
-   - Or create a dedicated test like `src/test/java/neqsim/<package>/DocExampleTest.java`
+   - Place in `neqsim-process/src/test/java/neqsim/DocExamplesCompilationTest.java` (append to existing)
+   - Or create a dedicated test like `neqsim-process/src/test/java/neqsim/<package>/DocExampleTest.java`
    - Test must instantiate the class, call every method shown in the doc, and assert non-null/positive results
    - Test name should reference the doc section: `testFluidBuilderFluentAPI`, `testPinchAnalyzerDoc`
 
@@ -104,7 +104,7 @@ Do NOT write code examples based on assumptions — always read the source class
 - See `neqsim-api-patterns` skill for common code recipes
 
 ### Reference Test
-The file `src/test/java/neqsim/DocExamplesCompilationTest.java` contains tests for all
+The file `neqsim-process/src/test/java/neqsim/DocExamplesCompilationTest.java` contains tests for all
 engineering utility doc examples. When adding new documentation with code examples,
 add corresponding tests to this file or a similar dedicated test class.
 

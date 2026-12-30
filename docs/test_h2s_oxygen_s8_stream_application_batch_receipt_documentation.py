@@ -7,11 +7,11 @@ GUIDE = (
     ROOT / "docs/chemicalreactions/h2s_oxygen_s8_stream_application_batch_receipt.md"
 )
 SOURCE = ROOT / (
-    "src/main/java/neqsim/process/equipment/reactor/"
+    "neqsim-process/src/main/java/neqsim/process/equipment/reactor/"
     "AqueousHydrogenSulfideOxidationS8StreamApplicationBatchReceipt.java"
 )
 TEST = ROOT / (
-    "src/test/java/neqsim/process/equipment/reactor/"
+    "neqsim-process/src/test/java/neqsim/process/equipment/reactor/"
     "AqueousHydrogenSulfideOxidationS8StreamApplicationBatchReceiptTest.java"
 )
 

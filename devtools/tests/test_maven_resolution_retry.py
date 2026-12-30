@@ -54,7 +54,7 @@ class MavenResolutionRetryTest(unittest.TestCase):
             root = Path(temporary)
             binaries = root / "bin"
             binaries.mkdir()
-            test_file = root / "src/test/java/example/ExampleTest.java"
+            test_file = root / "neqsim-process/src/test/java/example/ExampleTest.java"
             test_file.parent.mkdir(parents=True)
             test_file.write_text(
                 '@Tag("slow")\nclass ExampleTest {}\n', encoding="utf-8"

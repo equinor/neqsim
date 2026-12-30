@@ -42,7 +42,7 @@ def test_pr_rejects_unknown_or_detached_branch(monkeypatch, branch_result):
             "master",
             "title",
             "body",
-            ["src/main/java/neqsim/Foo.java"],
+            ["neqsim-process/src/main/java/neqsim/Foo.java"],
             False,
         )
         is None
@@ -70,7 +70,7 @@ def test_pr_stops_after_failed_commit(monkeypatch):
             "master",
             "title",
             "body",
-            ["src/main/java/neqsim/Foo.java"],
+            ["neqsim-process/src/main/java/neqsim/Foo.java"],
             False,
         )
         is None
@@ -78,7 +78,7 @@ def test_pr_stops_after_failed_commit(monkeypatch):
     assert not any(cmd[:2] == ["git", "push"] or cmd[0] == "gh" for cmd in calls)
     commit = next(cmd for cmd in calls if cmd[:2] == ["git", "commit"])
     assert "--only" in commit  # Unrelated staged files must remain uncommitted.
-    assert commit[commit.index("--") + 1 :] == ["src/main/java/neqsim/Foo.java"]
+    assert commit[commit.index("--") + 1 :] == ["neqsim-process/src/main/java/neqsim/Foo.java"]
 
 
 @pytest.mark.parametrize("hours", [0, -1, 1.5, 5, 25, float("nan"), float("inf")])

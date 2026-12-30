@@ -78,7 +78,7 @@ retain their source in model documentation. See the
 [component database guide](../../docs/thermo/component_database_guide.md#adding-custom-components)
 and `BisulfateDatabaseTest` for the identity and reference-boundary regression.
 When correcting an existing component's identity (for example glycerol, which was a TEG copy until #4069), update
-`COMP.csv` and `COMP_EXT.csv.gz` together. Also update `src/test/resources/data/comp_known_issues.tsv` and the Henry-water
+`COMP.csv` and `COMP_EXT.csv.gz` together. Also update `neqsim-process/src/test/resources/data/comp_known_issues.tsv` and the Henry-water
 dispositions with `devtools/check_henry_water_data.py`, and re-express CPA `a0`/`c1` if `TC` changes (see the
 `neqsim-eos-regression` skill). `GlycerolIdentityDataTest` shows the regression pattern.
 
@@ -361,6 +361,6 @@ trials to visit both reference-root orders. `FlashStabilityTrialOrderTest` check
 that iterations actually execute; `HuronVidalAqueousMegPressureAssessmentTest`
 checks the resolved tie-line and measured total pressures. Legacy traversal/reset
 remains unchanged. Follow the [initialization guidance](../skills/neqsim-thermodynamic-initialization/SKILL.md#enhanced-stability-trial-order-qualification)
-and [source assessment](../../src/test/resources/neqsim/thermo/mixingrule/hv-meg-aqueous/README.md).
+and [source assessment](../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-meg-aqueous/README.md).
 Do not equate numerical closure with measured inhibitor accuracy or silently
 transfer a source-paired pure-water alpha into a differently fitted inhibitor tuple.

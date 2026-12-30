@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
@@ -84,6 +85,58 @@ class WaterHammerStudyTest {
         """.formatted(duration, duration, speed, speed));
   }
 
+  /**
+   * The water line of EvenSol/NeqSim-Colab#1029: 1500 m of 0.25 m with 200 m3/hr from 30 bara.
+   *
+   * @param elevation outlet elevation above the inlet in m
+   * @param events JSON list of valve events
+   * @return study result
+   */
+  private static JsonObject waterLine(double elevation, String events) {
+    return run("""
+        {"components":{"water":1.0},"model":"SRK","temperature_C":20,"pressure_bara":30,
+         "flowRate":{"value":200,"unit":"m3/hr"},"designPressure_bara":80,
+         "pipe":{"length_m":1500,"diameter_m":0.25,"wallThickness_m":0.012,"roughness_m":4.5e-5,"elevation_m":%s},
+         "eventSchedule":%s,"simulationTime_s":20,"timeStep_s":0.002}
+        """.formatted(elevation, events));
+  }
+
+  /**
+   * The static head of a climbing line must not be counted as surge.
+   *
+   * @param elevation outlet elevation above the inlet in m
+   */
+  @ParameterizedTest
+  @ValueSource(doubles = {-120.0, 0.0, 30.0, 60.0, 120.0})
+  void surgeDoesNotDependOnTheElevationOfTheOutlet(double elevation) {
+    JsonObject result = waterLine(elevation, "[{\"startTime_s\":1,\"duration_s\":2}]");
+    JsonObject key = result.getAsJsonObject("keyResults");
+    double surge = key.get("pressureSurge_bar").getAsDouble();
+
+    assertEquals(15.56, surge, 0.02);
+    assertEquals(15.2755, key.get("joukowskySurgeEstimate_bar").getAsDouble(), 0.001);
+    assertEquals(surge, key.get("outletPressureSurge_bar").getAsDouble(), 0.01);
+    assertTrue(key.get("pressureSurgeLocation_m").getAsDouble() > 1400.0);
+    assertTrue(key.get("pressureSurgeBasis").getAsString().contains("before the event"));
+
+    double highestOutlet = Double.NEGATIVE_INFINITY;
+    for (JsonElement sample : result.getAsJsonObject("timeSeries").getAsJsonArray("outletPressure_bara")) {
+      highestOutlet = Math.max(highestOutlet, sample.getAsDouble());
+    }
+    assertEquals(highestOutlet - key.get("initialOutletPressure_bara").getAsDouble(),
+        key.get("outletPressureSurge_bar").getAsDouble(), 0.01);
+  }
+
+  @Test
+  void lineWithoutAnEventHasNoSurge() {
+    JsonObject key = waterLine(120.0, "[]").getAsJsonObject("keyResults");
+
+    assertTrue(key.get("maxPressure_bara").getAsDouble() > key.get("initialOutletPressure_bara").getAsDouble() + 10.0);
+    assertEquals(0.0, key.get("pressureSurge_bar").getAsDouble(), 0.0);
+    assertFalse(key.has("pressureSurgeLocation_m"));
+    assertEquals(0.0, key.get("outletPressureSurge_bar").getAsDouble(), 0.0);
+  }
+
   @ParameterizedTest
   @ValueSource(doubles = {5.0, 6.0})
   void rejectedCoastdownReportsOnlyAcceptedResults(double duration) {
@@ -123,7 +176,11 @@ class WaterHammerStudyTest {
     assertEquals(partial.get("coveredThrough_s"), time.get(time.size() - 1));
     JsonObject metrics = partial.getAsJsonObject("keyResults");
     assertEquals(21.8790, metrics.get("maxPressure_bara").getAsDouble(), 0.01);
-    assertEquals(0.33105, metrics.get("pressureSurge_bar").getAsDouble(), 0.01);
+    // A slowing pump raises the pressure nowhere. The 0.331 bar between inlet and outlet at the start is friction.
+    assertEquals(0.33105,
+        metrics.get("maxPressure_bara").getAsDouble() - metrics.get("initialOutletPressure_bara").getAsDouble(), 0.01);
+    assertEquals(0.0, metrics.get("pressureSurge_bar").getAsDouble(), 0.0);
+    assertFalse(metrics.has("pressureSurgeLocation_m"));
     JsonObject envelope = partial.getAsJsonObject("pressureEnvelope");
     JsonArray maximum = envelope.getAsJsonArray("maxPressure_bara");
     JsonArray minimum = envelope.getAsJsonArray("minPressure_bara");
@@ -143,7 +200,7 @@ class WaterHammerStudyTest {
   void completedCoastdownKeepsTheNormalResultContract() {
     for (JsonObject result : new JsonObject[] {pumpCoastdown(1200.0, 4.99), pumpCoastdown(1225.0, 5.0)}) {
       assertEquals("success", result.get("status").getAsString());
-      assertEquals(0.33105, result.getAsJsonObject("keyResults").get("pressureSurge_bar").getAsDouble(), 0.01);
+      assertEquals(0.0, result.getAsJsonObject("keyResults").get("pressureSurge_bar").getAsDouble(), 0.0);
       assertFalse(result.has("partialResults"));
       assertTrue(result.getAsJsonObject("timeSeries").has("inletFlow_m3_s"));
     }

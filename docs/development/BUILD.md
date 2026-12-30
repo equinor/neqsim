@@ -92,13 +92,12 @@ direction between them:
 
 | Module | Directory / POM | Artifact | Depends on | Content |
 |--------|-----------------|----------|------------|---------|
-| Process | `pom-process.xml` (sources in `src/`) | `neqsim-process` | - | Thermodynamics, PVT, fluid mechanics, process equipment and flowsheet solver, `ValidationResult` |
+| Process | `neqsim-process/pom.xml` (sources in `neqsim-process/src/`) | `neqsim-process` | - | Thermodynamics, PVT, fluid mechanics, process equipment and flowsheet solver, `ValidationResult` |
 | Distribution | `neqsim-distribution/` | `neqsim` | `neqsim-process` | Java 17 main JAR contains process classes without bundled third-party dependencies; a standalone `-shaded.jar` is also built. Neither includes MCP server classes. |
 | MCP server | `neqsim-mcp-server/` (profile `-Pserver`) | `neqsim-mcp-server` | `neqsim-process` | MCP runners, catalogs, validation helpers and Quarkus server; JDK 21 deployment |
 
-Spotless keeps a separate index per artifact in each build directory. This prevents
-the parent and process module, which share a directory, from invalidating each
-other's formatting cache. A clean build removes these indexes.
+Spotless keeps a separate index per artifact in each module's build directory. A
+clean build removes these indexes.
 
 The release profile is configured in the reactor parents so the parent and library
 artifacts are signed and staged together. Its parent output uses `target-parent/`;
@@ -134,7 +133,7 @@ clients, including clients that read values from response maps. The monitor
 
 ### Layering rules (ArchUnit)
 
-`src/test/java/neqsim/ArchitectureLayeringTest.java` encodes the dependency direction the
+`neqsim-process/src/test/java/neqsim/ArchitectureLayeringTest.java` encodes the dependency direction the
 planned further split of `neqsim-process` relies on (thermo incl. standards -> fluidmechanics ->
 pvtsimulation -> process equipment and flowsheet -> peripheral process packages such as
 `safety`, `fielddevelopment`, `ml`, `costestimation`, `optimization`). It runs with the normal

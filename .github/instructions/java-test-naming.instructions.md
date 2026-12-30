@@ -1,6 +1,6 @@
 ---
 description: "Use singular Test suffixes for Java test classes."
-applyTo: "**/src/test/java/**/*.java,src/test/java/**/*.java"
+applyTo: "**/src/test/java/**/*.java,neqsim-process/src/test/java/**/*.java"
 ---
 
 # Java test naming

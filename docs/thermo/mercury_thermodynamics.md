@@ -47,7 +47,7 @@ double pHg = fluid.getPhase(0).getComponent("mercury").getx() * fluid.getPressur
 
 A runnable repository example is available in:
 
-- [TestmercuryTPflash.java (repository source)](https://github.com/equinor/neqsim/blob/master/src/test/java/neqsim/thermo/util/example/TestmercuryTPflash.java)
+- [TestmercuryTPflash.java (repository source)](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/test/java/neqsim/thermo/util/example/TestmercuryTPflash.java)
 
 ## Minimal TPflash Example (Python)
 

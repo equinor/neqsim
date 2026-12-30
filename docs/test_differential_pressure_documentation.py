@@ -8,19 +8,19 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/process/equipment/differential_pressure.md"
-ORIFICE = ROOT / "src/main/java/neqsim/process/equipment/diffpressure/Orifice.java"
+ORIFICE = ROOT / "neqsim-process/src/main/java/neqsim/process/equipment/diffpressure/Orifice.java"
 CALCULATOR = (
-    ROOT / "src/main/java/neqsim/process/equipment/diffpressure/"
+    ROOT / "neqsim-process/src/main/java/neqsim/process/equipment/diffpressure/"
     "DifferentialPressureFlowCalculator.java"
 )
 JAVA_REGRESSION = (
-    ROOT / "src/test/java/neqsim/documentation/"
+    ROOT / "neqsim-process/src/test/java/neqsim/documentation/"
     "DifferentialPressureDocumentationTest.java"
 )
 MARKER = "<!-- differential-pressure-example: transient-orifice-uuid -->"
 OWNER_LINK = (
     "[`DifferentialPressureDocumentationTest`]"
-    "(../../../src/test/java/neqsim/documentation/"
+    "(../../../neqsim-process/src/test/java/neqsim/documentation/"
     "DifferentialPressureDocumentationTest.java)"
 )
 FOCUSED_COMMAND = "./mvnw -Dtest=DifferentialPressureDocumentationTest test"

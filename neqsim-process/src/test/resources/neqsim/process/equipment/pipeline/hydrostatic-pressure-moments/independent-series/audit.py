@@ -21,7 +21,7 @@ PROBE.write_text(
 )
 SOURCE = (
     REPO
-    / "src/main/java/neqsim/process/equipment/pipeline/twophasepipe/closure/GeometryCalculator.java"
+    / "neqsim-process/src/main/java/neqsim/process/equipment/pipeline/twophasepipe/closure/GeometryCalculator.java"
 )
 raw = SOURCE.read_bytes()
 if (

@@ -46,8 +46,8 @@ jobs:
               - '!docs/**'
             other_test_inputs:
               - '**/pom*.xml'
-              - 'src/main/resources/**'
-              - 'src/test/resources/**'
+              - 'neqsim-process/src/main/resources/**'
+              - 'neqsim-process/src/test/resources/**'
               - 'neqsim-mcp-server/src/main/resources/**'
               - 'neqsim-mcp-server/src/test/resources/**'
               - '.github/workflows/core-run-build-test-and-javadoc.yml'
@@ -463,7 +463,7 @@ jobs:
           SHARD_COUNT: ${{ strategy.job-total }}
         run: |
           mapfile -t slow_files < <(
-            grep -rl --include='*.java' '@Tag("slow")' src/test/java neqsim-mcp-server/src/test/java | sort
+            grep -rl --include='*.java' '@Tag("slow")' neqsim-process/src/test/java neqsim-mcp-server/src/test/java | sort
           )
           selected=()
           for index in "${!slow_files[@]}"; do

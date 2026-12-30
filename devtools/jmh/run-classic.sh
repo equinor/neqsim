@@ -5,7 +5,7 @@ set -euo pipefail
 src="$(cd "$(dirname "$0")" && pwd)/ClassicMixingBenchmark.java"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
-mvn=(./mvnw -q -f pom-process.xml)
+mvn=(./mvnw -q -f neqsim-process/pom.xml)
 "${mvn[@]}" compile dependency:build-classpath -DincludeScope=runtime -Dmdep.outputFile="$out/cp"
 for artifact in org.openjdk.jmh:jmh-core:1.37 org.openjdk.jmh:jmh-generator-annprocess:1.37 \
   net.sf.jopt-simple:jopt-simple:5.0.4 org.apache.commons:commons-math3:3.6.1; do

@@ -89,7 +89,7 @@ Audit runtime prerequisites separately in `DynamicActivationResolver` (see
 `-DexcludedTestGroups=benchmark -Dtest=DynamicCapabilityBuiltInInventoryTest`
 alongside focused equipment and activation tests.
 
-Create focused JUnit 5 tests under the matching package in `src/test/java/neqsim/...`.
+Create focused JUnit 5 tests under the matching package in `neqsim-process/src/test/java/neqsim/...`.
 
 Minimum test coverage for each dynamic implementation:
 

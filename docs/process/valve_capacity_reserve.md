@@ -59,7 +59,7 @@ quadratic upstream-loss estimate shown above.
 ## Executable Java example
 
 This example is exercised by
-[\`ValveCapacityReserveAssessmentTest#saturatedValveWithoutReserveIsFlagged\`](../../src/test/java/neqsim/process/diagnostics/ValveCapacityReserveAssessmentTest.java).
+[\`ValveCapacityReserveAssessmentTest#saturatedValveWithoutReserveIsFlagged\`](../../neqsim-process/src/test/java/neqsim/process/diagnostics/ValveCapacityReserveAssessmentTest.java).
 
 \`\`\`java
 import neqsim.process.diagnostics.ValveCapacityReserveAssessment;
@@ -134,4 +134,4 @@ These thresholds are screening rules implemented by the class, not IEC acceptanc
 
 - [Screening and sizing calculators](screening_calculators.md)
 - [Valve equipment guide](equipment/valves.md)
-- [\`ValveCapacityReserveAssessment\` source](../../src/main/java/neqsim/process/diagnostics/ValveCapacityReserveAssessment.java)
+- [\`ValveCapacityReserveAssessment\` source](../../neqsim-process/src/main/java/neqsim/process/diagnostics/ValveCapacityReserveAssessment.java)

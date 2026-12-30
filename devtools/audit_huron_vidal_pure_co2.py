@@ -8,7 +8,7 @@ import math
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "src/test/resources/neqsim/thermo/mixingrule/hv-co2-source"
+DATA = ROOT / "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-co2-source"
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument(
     "--native", type=Path, help="Native pure-co2.csv produced by the JUnit fixture"

@@ -79,7 +79,7 @@ print(f"Pressure drop: {pressure_drop:.2f} bar")
 The literal Python source above is syntax-checked by the
 [pipeline cookbook contract](../test_pipeline_transient_recipes_documentation.py),
 and the same case is executed by the
-[Java regression](../../src/test/java/neqsim/process/equipment/pipeline/PipelineTransientRecipesDocumentationTest.java).
+[Java regression](../../neqsim-process/src/test/java/neqsim/process/equipment/pipeline/PipelineTransientRecipesDocumentationTest.java).
 Run only that executable example with:
 
 ```bash

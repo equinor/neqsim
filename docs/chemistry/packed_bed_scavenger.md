@@ -158,7 +158,7 @@ interval of 30 days.
 
 ## Validation
 
-[`PackedBedScavengerReactorTest`](../../src/test/java/neqsim/process/chemistry/PackedBedScavengerReactorTest.java)
+[`PackedBedScavengerReactorTest`](../../neqsim-process/src/test/java/neqsim/process/chemistry/PackedBedScavengerReactorTest.java)
 checks the capacity by hand calculation, the mass balance, the example above
 and the breakthrough curve against a separate numerical integration of the two
 balance equations. The model has not been compared with measured breakthrough

@@ -704,7 +704,7 @@ neqsim doctor              # quick diagnostic if something isn't working
 | 3 | Create a Jupyter notebook example | Medium | Add a worked example to `examples/notebooks/` |
 | 4 | Add an MCP example to the catalog | Easy | Add a new entry in `ExampleCatalog.java` |
 | 5 | Fix a broken doc link | Easy | Search `docs/**/*.md` for dead links and fix them |
-| 6 | Add a unit test for existing equipment | Medium | Add tests under `src/test/java/neqsim/` |
+| 6 | Add a unit test for existing equipment | Medium | Add tests under `neqsim-process/src/test/java/neqsim/` |
 
 #### Community Skill and Agent Catalogs
 

@@ -1,5 +1,5 @@
 ---
-applyTo: "src/**/*.java,src/test/**/*.java,.github/skills/**/*.md,docs/**/*.md"
+applyTo: "neqsim-process/src/**/*.java,neqsim-process/src/test/**/*.java,.github/skills/**/*.md,docs/**/*.md"
 ---
 
 # Minimal thermodynamic initialization level

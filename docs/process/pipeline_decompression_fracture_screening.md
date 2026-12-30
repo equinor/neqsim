@@ -184,8 +184,8 @@ generic MCP capability runner uses the String-returning wrappers
 parse the returned string as JSON. These preserve explicit nulls and use the same
 validation, computation budget and result status. The
 complete executable small fixtures are
-[`decompression-static.json`](https://github.com/equinor/neqsim/blob/master/src/test/resources/pipeline/decompression-static.json)
-and [`fracture-arrest-static.json`](https://github.com/equinor/neqsim/blob/master/src/test/resources/pipeline/fracture-arrest-static.json).
+[`decompression-static.json`](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/test/resources/pipeline/decompression-static.json)
+and [`fracture-arrest-static.json`](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/test/resources/pipeline/fracture-arrest-static.json).
 
 The common input contains `fluid`, `minimumPressurePa`, `intervals`, and optional
 `derivativeRelativeStep`. The fluid requires `eos`, `temperatureK`, `pressurePa`,

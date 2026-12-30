@@ -78,16 +78,16 @@ class RoutingTest(unittest.TestCase):
 
     def test_code_and_mixed_changes_run_expected_suites(self):
         for path in (
-            "src/main/java/Example.java",
+            "neqsim-process/src/main/java/Example.java",
             "pom.xml",
-            "src/test/resources/input.csv",
+            "neqsim-process/src/test/resources/input.csv",
         ):
             with self.subTest(path=path):
                 self.assertEqual((True, False), self.routes([path]))
                 self.assertEqual((True, True), self.routes([path, "docs/guide.md"]))
 
     def test_markdown_test_fixture_still_runs_full_suites(self):
-        self.assertEqual((True, True), self.routes(["src/test/resources/example.md"]))
+        self.assertEqual((True, True), self.routes(["neqsim-process/src/test/resources/example.md"]))
 
     def test_inventory_and_workflow_changes_run_documentation_tests(self):
         for path in (

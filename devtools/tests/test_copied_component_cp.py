@@ -23,7 +23,7 @@ def test_copied_component_cp():
 
     tables = []
     for filename in ("COMP.csv", "COMP_EXT.csv.gz"):
-        path = ROOT / "src/main/resources/data" / filename
+        path = ROOT / "neqsim-process/src/main/resources/data" / filename
         selected = {}
         with _open_csv(path) as stream:
             for row in csv.DictReader(stream):

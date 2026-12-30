@@ -8,13 +8,13 @@ from urllib.parse import unquote
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "safety" / "blocked_in_liquid_thermal_expansion.md"
 SOURCE = ROOT / (
-    "src/main/java/neqsim/process/util/fire/" "BlockedInLiquidExpansionAnalysis.java"
+    "neqsim-process/src/main/java/neqsim/process/util/fire/" "BlockedInLiquidExpansionAnalysis.java"
 )
 JAVA_TEST = ROOT / (
-    "src/test/java/neqsim/process/util/fire/"
+    "neqsim-process/src/test/java/neqsim/process/util/fire/"
     "BlockedInLiquidExpansionAnalysisTest.java"
 )
-RELIEF_SOURCE = ROOT / ("src/main/java/neqsim/process/util/fire/ReliefValveSizing.java")
+RELIEF_SOURCE = ROOT / ("neqsim-process/src/main/java/neqsim/process/util/fire/ReliefValveSizing.java")
 
 
 def resolve_internal_target(destination):

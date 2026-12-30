@@ -154,7 +154,7 @@ class HuronVidalSummaryTest(unittest.TestCase):
         root = Path(__file__).resolve().parents[3]
         fixture = (
             root
-            / "src/test/resources/neqsim/thermo/mixingrule/hv-allocation-performance"
+            / "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-allocation-performance"
         )
         configurations = [
             ("", 64, 8),
@@ -183,7 +183,7 @@ class HuronVidalSummaryTest(unittest.TestCase):
     def test_original_published_default_matrix_remains_supported(self):
         root = Path(__file__).resolve().parents[3]
         fixture = (
-            root / "src/test/resources/neqsim/thermo/mixingrule/hv-clone-performance"
+            root / "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-clone-performance"
         )
         for name in ("rounds.csv.gz", "states.csv.gz"):
             shutil.copyfile(fixture / name, self.directory / name)

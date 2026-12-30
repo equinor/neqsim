@@ -53,7 +53,7 @@ the applicable database values. A custom pair value is set through
 <!-- mixing-rule-package-example: classic-custom-kij -->
 
 The repository regression
-[`MixingRulePackageDocumentationTest`](../../../src/test/java/neqsim/documentation/MixingRulePackageDocumentationTest.java)
+[`MixingRulePackageDocumentationTest`](../../../neqsim-process/src/test/java/neqsim/documentation/MixingRulePackageDocumentationTest.java)
 extracts this exact fence, compiles it with Java 17 source/target settings, enables assertions, and
 runs `main`. Run it with:
 

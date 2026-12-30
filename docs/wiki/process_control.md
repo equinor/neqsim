@@ -20,7 +20,7 @@ The framework provides:
 - **Measurement devices** with explicit unit handling plus optional Gaussian noise
   and sample delay to emulate realistic transmitters.
 
-See the unit tests in `src/test/java/neqsim/process/controllerdevice` for examples
+See the unit tests in `neqsim-process/src/test/java/neqsim/process/controllerdevice` for examples
 of how the controllers and control structures are used in simulations.
 
 For process-scheduled ratio control, register the `FlowRatioMeter`, PID, and
@@ -33,7 +33,7 @@ transactional process until separately qualified.
 
 ## Model predictive control
 
-The [`ModelPredictiveController`](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/process/controllerdevice/ModelPredictiveController.java)
+The [`ModelPredictiveController`](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/process/controllerdevice/ModelPredictiveController.java)
 class adds multivariable model predictive control (MPC) to the framework. The
 controller uses a first-order process model with configurable gain, time
 constant, bias and prediction horizon to calculate an optimal control move that

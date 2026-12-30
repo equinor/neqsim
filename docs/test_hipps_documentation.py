@@ -15,21 +15,21 @@ PAGES = {
 
 SOURCES = {
     "HIPPSValve": REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/equipment/valve/HIPPSValve.java",
+    / "neqsim-process/src/main/java/neqsim/process/equipment/valve/HIPPSValve.java",
     "HIPPSLogic": REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/logic/hipps/HIPPSLogic.java",
+    / "neqsim-process/src/main/java/neqsim/process/logic/hipps/HIPPSLogic.java",
     "VotingLogic": REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/logic/sis/VotingLogic.java",
+    / "neqsim-process/src/main/java/neqsim/process/logic/sis/VotingLogic.java",
     "Detector": REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/logic/sis/Detector.java",
+    / "neqsim-process/src/main/java/neqsim/process/logic/sis/Detector.java",
 }
 
 TESTS = {
     "HIPPSValveTest": REPOSITORY_ROOT
-    / "src/test/java/neqsim/process/equipment/valve/HIPPSValveTest.java",
+    / "neqsim-process/src/test/java/neqsim/process/equipment/valve/HIPPSValveTest.java",
     "ProcessSafetyOverviewDocumentationTest": REPOSITORY_ROOT
     / (
-        "src/test/java/neqsim/process/safety/"
+        "neqsim-process/src/test/java/neqsim/process/safety/"
         "ProcessSafetyOverviewDocumentationTest.java"
     ),
 }

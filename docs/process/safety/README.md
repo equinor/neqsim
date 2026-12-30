@@ -138,7 +138,7 @@ public final class ProcessSafetyOverviewQuickStart {
 ```
 
 The regression test
-`src/test/java/neqsim/process/safety/ProcessSafetyOverviewDocumentationTest.java` extracts,
+`neqsim-process/src/test/java/neqsim/process/safety/ProcessSafetyOverviewDocumentationTest.java` extracts,
 compiles, and executes this exact marked source. It protects the documented constructors, units,
 state transitions, and completion criteria without maintaining a separate copy.
 

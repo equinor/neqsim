@@ -194,7 +194,7 @@ frame so that sequence continuity and failure evidence are preserved.
 ### 5. Versioned neutral exchange contract
 
 Create a source-term contract under
-`src/main/resources/neqsim/process/safety/release/schema/` using JSON Schema Draft 2020-12.
+`neqsim-process/src/main/resources/neqsim/process/safety/release/schema/` using JSON Schema Draft 2020-12.
 Version 1 declares:
 
 - `schemaVersion = neqsim_safety_source_term.v1`;

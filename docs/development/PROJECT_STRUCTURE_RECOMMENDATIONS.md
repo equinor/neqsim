@@ -273,7 +273,7 @@ The `task_solve/` directory is gitignored (your local work area). Clean it perio
 
 ### After Completing a Task
 1. **Promote reusable outputs** to the main repo:
-   - Tests → `src/test/java/neqsim/`
+   - Tests → `neqsim-process/src/test/java/neqsim/`
    - Notebooks → `examples/notebooks/`
    - Docs → Appropriate docs/ subfolder
    - Add task log entry → `docs/development/TASK_LOG.md`
@@ -375,13 +375,13 @@ For a complete file index, see [REFERENCE_MANUAL_INDEX.md](REFERENCE_MANUAL_INDE
 ## 6. Test Organization
 
 ### Current State
-- Good: Tests mirror `src/main/java` structure
+- Good: Tests mirror `neqsim-process/src/main/java` structure
 - **Missing**: Test documentation explaining organization
 
 ### Recommendations
 
 #### A. Add Test Documentation
-Create `src/test/java/neqsim/README.md`:
+Create `neqsim-process/src/test/java/neqsim/README.md`:
 
 ```markdown
 # NeqSim Test Suite
@@ -390,10 +390,10 @@ This directory contains JUnit 5 unit tests mirroring the production code structu
 
 ## Organization
 
-Tests are organized to match `src/main/java/neqsim/`:
+Tests are organized to match `neqsim-process/src/main/java/neqsim/`:
 
 ```
-src/test/java/neqsim/
+neqsim-process/src/test/java/neqsim/
 ├── NeqSimTest.java          # Base test class (all tests extend this)
 ├── thermo/                  # Thermodynamics tests
 ├── process/                 # Process equipment tests
@@ -583,8 +583,8 @@ Read in order:
 
 **Key directories**:
 ```
-src/main/java/neqsim/    # Production code
-src/test/java/neqsim/    # Unit tests (mirrors main/)
+neqsim-process/src/main/java/neqsim/    # Production code
+neqsim-process/src/test/java/neqsim/    # Unit tests (mirrors main/)
 docs/                    # Documentation
 examples/notebooks/      # Jupyter examples
 task_solve/              # Your local work area (gitignored)
@@ -597,7 +597,7 @@ task_solve/              # Your local work area (gitignored)
 2. Comment on the issue to claim it
 3. Create a branch: `git checkout -b fix/issue-123`
 4. Make changes following [CODE_PATTERNS.md](CODE_PATTERNS.md)
-5. Add tests (mirror structure in `src/test/`)
+5. Add tests (mirror structure in `neqsim-process/src/test/`)
 6. Submit PR using [template](../../.github/pull_request_template.md)
 
 ### B. Solve an Engineering Task
