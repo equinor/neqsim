@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -37,6 +38,7 @@ class CompressorMechanicalDesignDocumentationTest {
 
   /** Verifies the page contract, compiles the literal Java 17 source, and executes it. */
   @Test
+  @Tag("documentation")
   void casingDesignExampleCompilesAndRuns() throws Exception {
     String source = exampleSource();
 

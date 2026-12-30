@@ -21,6 +21,7 @@ import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
 import neqsim.NeqSimTest;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -44,6 +45,7 @@ class PlugFlowReactorDocumentationTest extends NeqSimTest {
    * @throws Exception if reading, compiling or invoking an example fails
    */
   @Test
+  @Tag("documentation")
   void exactWorkedExamplesCompileAndRun() throws Exception {
     Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
     Path guidePath = repositoryRoot.resolve("docs/process/equipment/plug_flow_reactor.md");

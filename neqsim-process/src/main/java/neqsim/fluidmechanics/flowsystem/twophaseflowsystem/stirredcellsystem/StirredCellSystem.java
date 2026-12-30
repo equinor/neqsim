@@ -73,7 +73,7 @@ public class StirredCellSystem extends neqsim.fluidmechanics.flowsystem.twophase
   @Override
   public void solveTransient(int solverType, UUID id) {
     getTimeSeries().init(this);
-    display = new neqsim.fluidmechanics.util.fluidmechanicsvisualization.flowsystemvisualization.twophaseflowvisualization.twophasepipeflowvisualization.TwoPhasePipeFlowVisualization(
+    display = new neqsim.fluidmechanics.util.visualization.flowsystem.twophaseflow.twophasepipeflow.TwoPhasePipeFlowVisualization(
         this.getTotalNumberOfNodes(), getTimeSeries().getTime().length);
     for (int i = 0; i < this.getTimeSeries().getTime().length; i++) {
       getNode(0).setBulkSystem(this.getTimeSeries().getThermoSystem()[i]);

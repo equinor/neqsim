@@ -46,6 +46,7 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+          cache-read-only: true
 
       - name: Set up Python
         uses: actions/setup-python@v7

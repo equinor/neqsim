@@ -17,6 +17,7 @@ import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import com.google.gson.JsonArray;
@@ -42,6 +43,7 @@ class MpcAndCompressorGuideDocumentationTest {
   Path temporaryDirectory;
 
   @Test
+  @Tag("documentation")
   void completeMpcExampleExportsFiniteGainsAndPreservesMassBalance() throws Exception {
     String source = codeAfter(MPC_GUIDE, "### Complete Separator Control Example", "java");
     Path output = temporaryDirectory.resolve("mpc-output");
@@ -94,6 +96,7 @@ class MpcAndCompressorGuideDocumentationTest {
   }
 
   @Test
+  @Tag("documentation")
   void mpcWorkflowFragmentsProducePropertyTablesAndGasQualityResults() throws Exception {
     String complete = codeAfter(MPC_GUIDE, "### Complete Separator Control Example", "java");
     String imports = complete.substring(0, complete.indexOf("public class"));
@@ -131,6 +134,7 @@ class MpcAndCompressorGuideDocumentationTest {
   }
 
   @Test
+  @Tag("documentation")
   void compressorJsonExampleLoadsThePublishedChartAndRunsWithinItsRange() throws Exception {
     Path chart = temporaryDirectory.resolve("compressor_curve.json");
     Files.write(chart, codeAfter(COMPRESSOR_GUIDE, "#### JSON File Format", "json").getBytes(StandardCharsets.UTF_8));
@@ -154,6 +158,7 @@ class MpcAndCompressorGuideDocumentationTest {
   }
 
   @Test
+  @Tag("documentation")
   void compressorDynamicPythonExampleUsesCurrentGatewayAndApis() throws Exception {
     String python = codeAfter(COMPRESSOR_GUIDE, "### Python Example - Dynamic Simulation", "python");
     assertTrue(python.contains("from neqsim import jneqsim"));
@@ -212,6 +217,7 @@ class MpcAndCompressorGuideDocumentationTest {
   }
 
   @Test
+  @Tag("documentation")
   void modelValidationHelperRejectsInvalidPredictions() throws Exception {
     try (URLClassLoader loader = compile("ModelValidator",
         codeAfter(MPC_GUIDE, "### Continuous Model Monitoring", "java"))) {

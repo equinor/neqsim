@@ -20,7 +20,7 @@ MIXING_RULE_ENUM = (
 )
 JAVA_TEST = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"

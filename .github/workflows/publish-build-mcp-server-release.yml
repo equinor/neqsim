@@ -47,6 +47,7 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
+          cache-read-only: true
 
       # Package an inventory that matches this commit; the generator is stdlib-only.
       - name: Regenerate engineering capability inventory for this commit
@@ -76,7 +77,7 @@ jobs:
           mvn -B -ntp -Pserver clean package -Dneqsim.version="$VERSION" \
             -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
           for jar in "neqsim-thermo/target/neqsim-thermo-$VERSION.jar" \
-                     "target/neqsim-process-$VERSION.jar" \
+                     "neqsim-process/target/neqsim-process-$VERSION.jar" \
                      "neqsim-distribution/target/neqsim-$VERSION.jar" \
                      "neqsim-distribution/target/neqsim-$VERSION-shaded.jar"; do
             unzip -tq "$jar"
@@ -85,7 +86,7 @@ jobs:
           unzip -p "neqsim-distribution/target/neqsim-$VERSION-shaded.jar" neqsim/thermo/system/SystemSrkEos.class > standalone-thermo.class
           test -s thermo.class
           cmp thermo.class standalone-thermo.class
-          unzip -p "target/neqsim-process-$VERSION.jar" neqsim/process/processmodel/ProcessSystem.class > process.class
+          unzip -p "neqsim-process/target/neqsim-process-$VERSION.jar" neqsim/process/processmodel/ProcessSystem.class > process.class
           test -s process.class
           for jar in "neqsim-distribution/target/neqsim-$VERSION.jar" \
                      "neqsim-distribution/target/neqsim-$VERSION-shaded.jar"; do

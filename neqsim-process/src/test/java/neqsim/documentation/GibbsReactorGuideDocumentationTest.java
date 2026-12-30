@@ -22,6 +22,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -42,6 +43,7 @@ public class GibbsReactorGuideDocumentationTest extends NeqSimTest {
 
   /** Verifies metadata, topology, units, safeguards, and engineering boundaries. */
   @Test
+  @Tag("documentation")
   void guidePublishesOneBoundedCurrentApiProgram() throws Exception {
     String source = readGuide();
     List<String> programs = javaPrograms(source);
@@ -67,6 +69,7 @@ public class GibbsReactorGuideDocumentationTest extends NeqSimTest {
 
   /** Compiles the exact Java fence for Java 17 and runs it with assertions enabled. */
   @Test
+  @Tag("documentation")
   @Timeout(value = 180, unit = TimeUnit.SECONDS)
   void exactGuideProgramCompilesForJava17AndRuns() throws Exception {
     List<String> programs = javaPrograms(readGuide());

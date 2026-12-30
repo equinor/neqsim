@@ -14,6 +14,7 @@ import java.nio.file.Paths;
 import java.util.Map;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -34,6 +35,7 @@ class ProducedWaterDegassingDocumentationTest {
    * @throws Exception if reading, compilation, loading, or execution fails
    */
   @Test
+  @Tag("documentation")
   void supportedGuideExampleCompilesAndRuns() throws Exception {
     Path guide = Paths.get("docs/process/equipment/util/produced_water_degassing.md");
     String markdown = new String(Files.readAllBytes(guide), StandardCharsets.UTF_8);

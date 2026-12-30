@@ -65,10 +65,13 @@ ID, existing MCP tool, exact API anchors, skills, agents, test paths and limits.
 You don't need to regenerate the inventory at
 `neqsim-mcp-server/src/main/resources/neqsim/mcp/engineering-coverage.json` for routine changes:
 CI regenerates it when relevant inputs change, and release workflows regenerate
-it before packaging. To validate a registration locally, run
+it before packaging. Regenerate locally when validating coverage changes, when a
+local MCP build or test needs an inventory matching the current sources, or when
+resolving a generated-inventory merge conflict. To regenerate, run
 `uv run --project devtools --locked devtools/build_engineering_coverage.py`.
 It prints one summary line; add `--json` for the full summary, or `--check` to
-report stale output without writing it.
+report stale output without writing it. A PR-branch update by CI is conditional;
+the validated artifact is not necessarily committed to the branch.
 
 API rows record each type's identity, kind, domain, skill and agent mentions and
 registrations, but no source hash. Edits inside an existing Java type leave the

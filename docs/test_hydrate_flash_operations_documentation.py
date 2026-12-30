@@ -18,7 +18,7 @@ OPERATIONS = (
 )
 TP_HYDRATE_TEST = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"
@@ -28,7 +28,7 @@ TP_HYDRATE_TEST = (
 )
 TEMPERATURE_TEST = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"
@@ -39,7 +39,7 @@ TEMPERATURE_TEST = (
 )
 PITZER_TEST = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"

@@ -38,8 +38,8 @@ from datetime import date, datetime
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SOURCE_DIR = REPO_ROOT / "src" / "main" / "java" / "neqsim"
-TEST_SOURCE_DIR = REPO_ROOT / "src" / "test" / "java" / "neqsim"
+SOURCE_DIR = REPO_ROOT / "neqsim-process" / "src" / "main" / "java" / "neqsim"
+TEST_SOURCE_DIR = REPO_ROOT / "neqsim-process" / "src" / "test" / "java" / "neqsim"
 THERMO_SOURCE_DIR = REPO_ROOT / "neqsim-thermo" / "src" / "main" / "java" / "neqsim"
 THERMO_TEST_SOURCE_DIR = (
     REPO_ROOT / "neqsim-thermo" / "src" / "test" / "java" / "neqsim"

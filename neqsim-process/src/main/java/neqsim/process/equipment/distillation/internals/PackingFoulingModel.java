@@ -92,7 +92,7 @@ public class PackingFoulingModel implements Serializable {
     checkFraction("cleanVoidFraction", cleanVoidFraction);
     checkPositive("cleanSpecificSurfaceArea", cleanSpecificSurfaceArea);
     checkPositive("cleanPackingFactor", cleanPackingFactor);
-    if (!isFinite(voidLossFraction) || voidLossFraction < 0.0 || voidLossFraction >= 1.0) {
+    if (!Double.isFinite(voidLossFraction) || voidLossFraction < 0.0 || voidLossFraction >= 1.0) {
       throw new IllegalArgumentException("voidLossFraction must be finite and in [0, 1)");
     }
     double thickness = cleanVoidFraction * voidLossFraction / cleanSpecificSurfaceArea;
@@ -122,7 +122,7 @@ public class PackingFoulingModel implements Serializable {
     checkFraction("cleanVoidFraction", cleanVoidFraction);
     checkPositive("cleanSpecificSurfaceArea", cleanSpecificSurfaceArea);
     checkPositive("cleanPackingFactor", cleanPackingFactor);
-    if (!isFinite(depositThickness) || depositThickness < 0.0) {
+    if (!Double.isFinite(depositThickness) || depositThickness < 0.0) {
       throw new IllegalArgumentException("depositThickness must be finite and non-negative");
     }
     double loss = cleanSpecificSurfaceArea * depositThickness / cleanVoidFraction;
@@ -146,7 +146,7 @@ public class PackingFoulingModel implements Serializable {
    * @throws IllegalArgumentException if the ratio is not finite or is below 1
    */
   public static double voidLossFractionForPressureDropRatio(double pressureDropRatio) {
-    if (!isFinite(pressureDropRatio) || pressureDropRatio < 1.0) {
+    if (!Double.isFinite(pressureDropRatio) || pressureDropRatio < 1.0) {
       throw new IllegalArgumentException("pressureDropRatio must be finite and at least 1");
     }
     return 1.0 - Math.pow(pressureDropRatio, -1.0 / PRESSURE_DROP_EXPONENT);
@@ -282,7 +282,7 @@ public class PackingFoulingModel implements Serializable {
    * @throws IllegalArgumentException if the value is not finite or not inside (0, 1)
    */
   private static void checkFraction(String name, double value) {
-    if (!isFinite(value) || value <= 0.0 || value >= 1.0) {
+    if (!Double.isFinite(value) || value <= 0.0 || value >= 1.0) {
       throw new IllegalArgumentException(name + " must be finite and in (0, 1)");
     }
   }
@@ -295,19 +295,9 @@ public class PackingFoulingModel implements Serializable {
    * @throws IllegalArgumentException if the value is not finite or not positive
    */
   private static void checkPositive(String name, double value) {
-    if (!isFinite(value) || value <= 0.0) {
+    if (!Double.isFinite(value) || value <= 0.0) {
       throw new IllegalArgumentException(name + " must be finite and positive");
     }
-  }
-
-  /**
-   * Java 8 compatible finiteness test.
-   *
-   * @param value value to check
-   * @return true when the value is neither NaN nor infinite
-   */
-  private static boolean isFinite(double value) {
-    return !Double.isNaN(value) && !Double.isInfinite(value);
   }
 
   /** {@inheritDoc} */

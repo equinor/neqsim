@@ -96,6 +96,30 @@ class AnalysisInputTests(unittest.TestCase):
             ],
         )
 
+    def test_defaults_to_process_thermo_and_mcp_module_outputs(self):
+        core = self.root / "neqsim-process/target/classes"
+        thermo = self.root / "neqsim-thermo/target/classes"
+        mcp = self.root / "neqsim-mcp-server/target/classes"
+        self.write_classes(core, ["neqsim/Core.class"])
+        self.write_classes(thermo, ["neqsim/thermo/Model.class"])
+        self.write_classes(mcp, ["neqsim/mcp/Runner.class"])
+        output = self.root / "analysis"
+        previous_root = preparation.ROOT
+        try:
+            preparation.ROOT = self.root
+            self.assertEqual(0, preparation.main(["--output", str(output)]))
+        finally:
+            preparation.ROOT = previous_root
+        with zipfile.ZipFile(output / preparation.ARCHIVE) as archive:
+            self.assertEqual(
+                [
+                    "neqsim/Core.class",
+                    "neqsim/mcp/Runner.class",
+                    "neqsim/thermo/Model.class",
+                ],
+                archive.namelist(),
+            )
+
     def test_empty_input_and_output_within_classes_fail(self):
         source = self.root / "classes"
         with self.assertRaises(ValueError):

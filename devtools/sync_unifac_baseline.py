@@ -18,7 +18,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "neqsim-thermo" / "src" / "main" / "resources" / "data"
-BASELINE = ROOT / "src" / "test" / "resources" / "data" / "unifac_known_issues.tsv"
+BASELINE = (
+    ROOT
+    / "neqsim-process"
+    / "src"
+    / "test"
+    / "resources"
+    / "data"
+    / "unifac_known_issues.tsv"
+)
 
 CATEGORY = "missing_unifac_row"
 

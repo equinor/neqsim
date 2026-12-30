@@ -15,11 +15,12 @@ def main():
     parser.add_argument("--classpath-file", type=Path, required=True)
     args = parser.parse_args()
     root = Path(__file__).resolve().parent.parent
+    classes = root / "neqsim-process/target/classes"
     dependencies = args.classpath_file.read_text(encoding="utf-8").strip()
     jpype.startJVM(
         classpath=[
             str(root / "neqsim-thermo/target/classes"),
-            str(root / "neqsim-process/target/classes"),
+            str(classes),
         ]
         + dependencies.split(os.pathsep),
         convertStrings=True,
@@ -34,7 +35,7 @@ def main():
         location = str(
             pipe_class.class_.getProtectionDomain().getCodeSource().getLocation()
         )
-        assert str(root / "neqsim-process/target/classes") in location, location
+        assert str(classes) in location, location
         fluid = fluid_class(313.15, 100.0)
         fluid.addComponent("methane", 0.94)
         fluid.addComponent("nC10", 0.06)

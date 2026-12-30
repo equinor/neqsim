@@ -15,10 +15,12 @@ DATA = ROOT / "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-co2
 class PureCo2AuditTest(unittest.TestCase):
     """Check valid coverage and corrupt residuals hidden by aggregate maxima."""
 
-    def run_audit(self, column=None, value=None, row_index=-1):
+    def run_audit(self, column=None, value=None, row_index=-1, scale=None):
         """Run the actual auditor on a detached CSV with one optional corruption."""
         with (DATA / "pure-co2-native.csv").open(newline="") as stream:
             rows = list(csv.DictReader(stream))
+        if scale is not None:
+            value = repr(float(rows[row_index][column]) * scale)
         if column is not None:
             rows[row_index][column] = value
         with tempfile.TemporaryDirectory() as directory:
@@ -60,6 +62,21 @@ class PureCo2AuditTest(unittest.TestCase):
                         result = self.run_audit(column, value, row_index)
                         self.assertNotEqual(result.returncode, 0, result.stdout)
                         self.assertIn(column, result.stderr)
+
+    def test_retained_pressures_allow_roundoff_but_not_changed_values(self):
+        """Accept last-digit differences between platforms; reject real changes."""
+        for column in ("independent_bara", "reference_bara"):
+            for row_index in (0, 192, -1):
+                with self.subTest(column=column, row_index=row_index):
+                    result = self.run_audit(
+                        column, row_index=row_index, scale=1 + 1e-14
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    result = self.run_audit(
+                        column, row_index=row_index, scale=1 + 1e-10
+                    )
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+                    self.assertIn(column, result.stderr)
 
 
 if __name__ == "__main__":

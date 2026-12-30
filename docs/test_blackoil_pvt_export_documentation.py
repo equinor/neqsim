@@ -18,7 +18,7 @@ CONVERTER = (
 )
 EXECUTABLE_OWNER = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"

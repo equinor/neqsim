@@ -1,6 +1,6 @@
 package neqsim.fluidmechanics.flownode;
 
-import neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfercalc.FluidBoundaryInterface;
+import neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfer.FluidBoundaryInterface;
 import neqsim.fluidmechanics.flownode.fluidboundary.interphasetransportcoefficient.InterphaseTransportCoefficientInterface;
 import neqsim.fluidmechanics.geometrydefinitions.GeometryDefinitionInterface;
 import neqsim.thermo.system.SystemInterface;
@@ -23,7 +23,7 @@ public interface FlowNodeInterface extends Cloneable {
   /**
    * getFluidBoundary.
    *
-   * @return a {@link neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfercalc.FluidBoundaryInterface} object
+   * @return a {@link neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfer.FluidBoundaryInterface} object
    */
   public FluidBoundaryInterface getFluidBoundary();
 

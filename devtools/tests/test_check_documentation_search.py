@@ -6,6 +6,16 @@ from pathlib import Path
 from unittest import mock
 
 from devtools import check_documentation_search as audit
+from devtools import generate_equipment_documentation_catalog as equipment_catalog
+
+
+class EquipmentCatalogSourceTest(unittest.TestCase):
+    def test_missing_source_directory_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            missing = Path(temporary_directory) / "missing"
+            with mock.patch.object(equipment_catalog, "SOURCE_ROOT", missing):
+                with self.assertRaises(FileNotFoundError):
+                    equipment_catalog.expected_catalog()
 
 
 class DocumentationNotebookLinkAuditTest(unittest.TestCase):

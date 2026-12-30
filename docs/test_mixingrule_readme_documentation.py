@@ -31,7 +31,7 @@ SYSTEM_INTERFACE = (
 )
 JAVA_TEST = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"

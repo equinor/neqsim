@@ -272,7 +272,7 @@ class PhasePackageDocumentationContractTest(unittest.TestCase):
         guide = read(GUIDE)
         regression = read(
             ROOT
-            / "src"
+            / "neqsim-process/src"
             / "test"
             / "java"
             / "neqsim"

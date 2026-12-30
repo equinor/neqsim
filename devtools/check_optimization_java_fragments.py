@@ -4,7 +4,8 @@ Run with a JDK11+ and compiled repository classes::
 
     python devtools/check_optimization_java_fragments.py
 
-Maven must first write dependencies to target/optimization-classpath.txt. Every
+Maven must first write dependencies to
+neqsim-process/target/optimization-classpath.txt. Every
 run extracts current Markdown: no copied tutorial bodies are committed here.
 The complete tutorials additionally run in the Java documentation JUnit tests.
 Generated source, manifests, logs and exported tables remain below target.
@@ -171,20 +172,21 @@ def source_classpath():
     explicit = os.environ.get("NEQSIM_TEST_CLASSPATH")
     if explicit:
         return explicit.split(os.pathsep)
-    dependency_file = ROOT / "target/optimization-classpath.txt"
+    build = ROOT / "neqsim-process/target"
+    dependency_file = build / "optimization-classpath.txt"
     thermo_classes = ROOT / "neqsim-thermo/target/classes"
     if (
         not dependency_file.is_file()
-        or not (ROOT / "neqsim-process/target/classes").is_dir()
+        or not (build / "classes").is_dir()
         or not thermo_classes.is_dir()
     ):
         raise RuntimeError(
             "Compile the process and thermo modules and generate "
-            "target/optimization-classpath.txt first"
+            "neqsim-process/target/optimization-classpath.txt first"
         )
     return [
         str(thermo_classes),
-        str(ROOT / "neqsim-process/target/classes"),
+        str(build / "classes"),
     ] + dependency_file.read_text().strip().split(os.pathsep)
 
 

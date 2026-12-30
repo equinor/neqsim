@@ -16,6 +16,7 @@ import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.thermo.system.SystemInterface;
@@ -51,6 +52,7 @@ public class ThermalConductivityDocumentationTest {
    * @throws Exception if the source cannot be read, compiled, loaded, or invoked
    */
   @Test
+  @Tag("documentation")
   void publishedBasicExampleCompilesAndRuns() throws Exception {
     String source = markedPublishedExample();
     assertFalse(source.contains("System.out"));

@@ -405,7 +405,7 @@ class HomogeneousEquilibriumDenseCo2BenchmarkTest extends neqsim.NeqSimTest {
      * @throws Exception when the dataset cannot be read
      */
     private static List<Benchmark> readAll() throws Exception {
-      Path path = Paths.get("src", "test", "resources", "neqsim", "process", "safety", "release",
+      Path path = Paths.get("neqsim-process", "src", "test", "resources", "neqsim", "process", "safety", "release",
           "hammer-dense-co2-2022.csv");
       List<String> lines = Files.readAllLines(path, StandardCharsets.UTF_8);
       assertEquals(7, lines.size());

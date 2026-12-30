@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /** Tests the S8 checkpoint-transition-chain checkpoint documentation contract. */
@@ -16,6 +17,7 @@ class S8ManifestTransitionChainTransitionLedgerTransitionChainCheckpointTransiti
 
   /** Verify identity, sequence, digest, numerical, and evidence boundaries remain explicit. */
   @Test
+  @Tag("documentation")
   void testDocumentationContract() throws IOException {
     String documentation = new String(Files.readAllBytes(DOCUMENT), StandardCharsets.UTF_8);
 

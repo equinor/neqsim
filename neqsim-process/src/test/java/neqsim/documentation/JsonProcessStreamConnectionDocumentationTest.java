@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.stream.StreamInterface;
@@ -23,6 +24,7 @@ public class JsonProcessStreamConnectionDocumentationTest extends neqsim.NeqSimT
   private static final String EXAMPLE_END = "\n```\n<!-- connected-json-stream-example:end -->";
 
   @Test
+  @Tag("documentation")
   void connectedStreamExampleBuildsRunsAndRetainsUpstreamIdentity() throws Exception {
     Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/process/json_process_models_and_systems.md"));
@@ -49,10 +51,12 @@ public class JsonProcessStreamConnectionDocumentationTest extends neqsim.NeqSimT
   }
 
   @Test
+  @Tag("documentation")
   void guideStatesTheBuilderAndMetadataBoundaries() throws Exception {
     Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/process/json_process_models_and_systems.md"));
-    String builder = read(repositoryRoot.resolve("src/main/java/neqsim/process/processmodel/JsonProcessBuilder.java"));
+    String builder = read(
+        repositoryRoot.resolve("neqsim-process/src/main/java/neqsim/process/processmodel/JsonProcessBuilder.java"));
 
     assertTrue(guide.contains("A `Stream` without `inlet` or `inlets` is a standalone source."));
     assertTrue(guide.contains("It keeps that outlet's live fluid identity"));

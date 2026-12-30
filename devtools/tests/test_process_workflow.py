@@ -12,6 +12,8 @@ from process_workflow import (
     nonselective_recycle_seed,
 )
 
+pytestmark = pytest.mark.ci
+
 TOL = dict(xtol=1e-8, rtol=1e-12, residual_tol=1e-8, maxiter=80)
 
 

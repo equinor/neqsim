@@ -31,7 +31,9 @@ def main():
         default=Path("neqsim-process/target/test-classes"),
     )
     parser.add_argument(
-        "--classpath-file", type=Path, default=Path("target/hv-classpath.txt")
+        "--classpath-file",
+        type=Path,
+        default=Path("neqsim-process/target/hv-classpath.txt"),
     )
     parser.add_argument(
         "--output", type=Path, default=Path("target/hv-clone-performance/full")

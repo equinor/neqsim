@@ -24,7 +24,7 @@ HYDROCARBON_SOURCE = STANDARD_WATER_SOURCE.with_name(
 )
 JAVA_REGRESSION = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"

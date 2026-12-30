@@ -121,6 +121,7 @@ class WetGasFixedCellHandoffTest {
         }
       }
     }
+    Files.createDirectories(Paths.get("target"));
     Files.write(Paths.get("target", diagnosticName), new Gson().toJson(diagnostics).getBytes(StandardCharsets.UTF_8));
     assertTrue(failures.isEmpty(), failures.toString());
   }

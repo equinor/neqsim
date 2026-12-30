@@ -23,8 +23,8 @@ import neqsim.thermo.system.SystemInterface;
  * @author ESOL
  */
 class EclipseFluidReadWriteCacheTest extends neqsim.NeqSimTest {
-  private final String fluidFile = new File("src/test/java/neqsim/thermo/util/readwrite").getAbsolutePath()
-      + "/fluid1.e300";
+  private final String fluidFile = new File("neqsim-process/src/test/java/neqsim/thermo/util/readwrite")
+      .getAbsolutePath() + "/fluid1.e300";
 
   @BeforeEach
   public void setUpCache() {

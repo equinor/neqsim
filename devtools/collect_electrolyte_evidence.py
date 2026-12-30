@@ -21,12 +21,11 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 PACKAGE = "neqsim.thermodynamicoperations.flashops.saturationops."
-TARGET_DIR = "neqsim-process/target"
-SUREFIRE_REPORT_DIR = TARGET_DIR + "/surefire-reports"
 SOURCE_DIR = (
     "neqsim-process/src/test/java/neqsim/thermodynamicoperations/flashops/saturationops/"
 )
 FIXTURE_DIR = "neqsim-process/src/test/resources/data/chemistry_benchmarks/"
+SUREFIRE_DIR = "neqsim-process/target/surefire-reports"
 KAMPS_SENSITIVITY_CSV = "co2-kcl-kamps2007-furst-loading-sensitivity-assessment.csv"
 NEUTRAL_GAS_PRODUCER = "NeutralGasBrineQualificationAssessmentTest"
 METHANE_CANDIDATE_PRODUCER = "MethaneNaClCandidateAssessmentTest"
@@ -653,7 +652,7 @@ def collect(root, output, selected, context, checkout_sha):
             # Ignore leftover outputs and reports from tests not in this shard.
             continue
         try:
-            xml_path = root / SUREFIRE_REPORT_DIR / ("TEST-" + class_name + ".xml")
+            xml_path = root / SUREFIRE_DIR / ("TEST-" + class_name + ".xml")
             entry["producer_result"] = producer_result(xml_path, class_name)
             if xml_path.is_file():
                 entry["surefire_sha256"] = digest(xml_path)
@@ -687,7 +686,7 @@ def collect(root, output, selected, context, checkout_sha):
                 }
             else:
                 entry["fixture"] = {"path": source, "basis": "inline reference values"}
-            report = root / TARGET_DIR / filename
+            report = root / "target" / filename
             if report.is_symlink():
                 raise ValueError("Assessment output is a symlink")
             if report.is_file():

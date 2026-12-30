@@ -21,7 +21,7 @@ SYSTEM_INTERFACE = (
 )
 STREAM_INTERFACE = (
     REPO_ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"
@@ -32,7 +32,7 @@ STREAM_INTERFACE = (
 )
 JAVA_TEST = (
     REPO_ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"

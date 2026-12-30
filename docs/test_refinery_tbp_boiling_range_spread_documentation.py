@@ -7,7 +7,7 @@ GUIDE = ROOT / "docs" / "thermo" / "characterization" / "refinery_assay.md"
 INDEX = ROOT / "docs" / "thermo" / "characterization" / "README.md"
 SOURCE = (
     ROOT
-    / "src"
+    / "neqsim-thermo/src"
     / "main"
     / "java"
     / "neqsim"

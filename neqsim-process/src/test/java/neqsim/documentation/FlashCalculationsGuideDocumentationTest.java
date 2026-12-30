@@ -20,6 +20,7 @@ import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -38,6 +39,7 @@ class FlashCalculationsGuideDocumentationTest {
 
   /** Verifies the published example's source policy and isenthalpic engineering result. */
   @Test
+  @Tag("documentation")
   void phFlashJouleThomsonExampleCompilesAndRuns() throws Exception {
     String source = exampleSource();
 
@@ -62,6 +64,7 @@ class FlashCalculationsGuideDocumentationTest {
 
   /** Verifies every in-page table-of-contents link resolves to a Kramdown heading ID. */
   @Test
+  @Tag("documentation")
   void tableOfContentsAnchorsMatchKramdownIds() throws Exception {
     String markdown = new String(Files.readAllBytes(GUIDE), StandardCharsets.UTF_8);
     String prose = Pattern.compile("```.*?```", Pattern.DOTALL).matcher(markdown).replaceAll("");

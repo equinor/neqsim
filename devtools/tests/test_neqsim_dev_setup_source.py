@@ -153,7 +153,7 @@ def test_reused_jvm_with_rebuilt_checkout_fails(tmp_path, monkeypatch):
     (tmp_path / "pom.xml").write_text("<project/>", encoding="utf-8")
     (tmp_path / "neqsim-mcp-server").mkdir()
     (tmp_path / "neqsim-mcp-server/pom.xml").touch()
-    classes = tmp_path / "target" / "classes"
+    classes = tmp_path / "neqsim-process" / "target" / "classes"
     classes.mkdir(parents=True)
     monkeypatch.setattr(setup, "_startup_jar", None)
     monkeypatch.setattr(setup, "_ensure_jvm_available", lambda verbose=True: None)

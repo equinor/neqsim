@@ -1420,7 +1420,7 @@ public class DexpiXmlReaderTest extends NeqSimTest {
    */
   @Test
   public void testReadsStandardProteusReferenceExampleC01V04() throws Exception {
-    File file = new File("src/test/resources/dexpi/C01V04-VER.EX01.xml");
+    File file = new File("neqsim-process/src/test/resources/dexpi/C01V04-VER.EX01.xml");
     DexpiXmlReader.ImportResult result = DexpiXmlReader.readWithDiagnostics(file);
     ProcessSystem process = result.getProcessSystem();
 

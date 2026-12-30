@@ -225,7 +225,7 @@ def run_one(name, output_root, executor, timeout):
         "source_sha256": hashlib.sha256(source_bytes).hexdigest(),
         "executor": executor,
         "python_executable": sys.executable,
-        "java_source": "workspace target/classes via notebook devtools setup",
+        "java_source": "workspace neqsim-process/target/classes via notebook devtools setup",
         "status": "FAIL" if error else "PASS",
         "code_cells": len(code_cells),
         "executed_code_cells": sum(

@@ -31,7 +31,7 @@ SYSTEM_INTERFACE = (
 )
 EXECUTABLE_REGRESSION = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"

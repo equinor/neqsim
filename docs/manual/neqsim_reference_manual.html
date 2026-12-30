@@ -99696,8 +99696,8 @@ $$\frac{\partial (\alpha_k \rho_k h_k)}{\partial t} + \frac{\partial (\alpha_k \
 └── util/                             # Utilities
     ├── timeseries/
     │   └── TimeSeries.java
-    └── fluidmechanicsvisualization/
-        └── flowsystemvisualization/
+    └── visualization/
+        └── flowsystem/
             └── FlowSystemVisualization.java
 </code></pre>
 
@@ -106391,17 +106391,17 @@ CO₂ + OH⁻ ⇌ HCO₃⁻                   (parallel)
 <tbody>
 <tr>
   <td><code>FluidBoundary</code></td>
-  <td><code>flownode.fluidboundary.heatmasstransfercalc</code></td>
+  <td><code>flownode.fluidboundary.heatmasstransfer</code></td>
   <td>Base class for interphase calculations</td>
 </tr>
 <tr>
   <td><code>NonEquilibriumFluidBoundary</code></td>
-  <td><code>...nonequilibriumfluidboundary</code></td>
+  <td><code>...nonequilibriumfluid</code></td>
   <td>Non-equilibrium base</td>
 </tr>
 <tr>
   <td><code>KrishnaStandartFilmModel</code></td>
-  <td><code>...filmmodelboundary</code></td>
+  <td><code>...filmmodel</code></td>
   <td>Multicomponent film model</td>
 </tr>
 <tr>

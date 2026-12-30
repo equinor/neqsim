@@ -13,10 +13,13 @@ from pvt_data import identity
 from reservoir_history_intake import build_component_history
 
 ROOT = Path(__file__).resolve().parents[3]
-pytestmark = pytest.mark.skipif(
-    os.environ.get("NEQSIM_TEST_RESERVOIR_JAVA") != "1",
-    reason="Explicit compiled-workspace JVM qualification is enabled by the reservoir CI step",
-)
+pytestmark = [
+    pytest.mark.ci,
+    pytest.mark.skipif(
+        os.environ.get("NEQSIM_TEST_RESERVOIR_JAVA") != "1",
+        reason="Explicit compiled-workspace JVM qualification is enabled by the reservoir CI step",
+    ),
+]
 
 
 @pytest.fixture(scope="module")

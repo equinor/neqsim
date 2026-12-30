@@ -105,6 +105,7 @@ class CO2BrineHydrateMeasuredStateAssessmentTest {
       output.add(row);
       logger.info("MEASURED_STATE,{}", row);
     }
+    Files.createDirectories(Paths.get("target"));
     Path destination = Paths.get(OUTPUT);
     Files.write(destination, output, StandardCharsets.UTF_8);
     logger.info("PARTITION_COMPLETE rows={} failures={}", output.size() - 1, failed);

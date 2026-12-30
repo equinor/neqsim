@@ -83,6 +83,8 @@ def code_identity():
         for path in sorted(files)
     }
     for directory in (
+        ROOT / "neqsim-mcp-server/target/classes",
+        ROOT / "neqsim-mcp-server/src/main/resources",
         ROOT / "neqsim-process/target/classes",
         ROOT / "neqsim-process/src/main/resources",
         ROOT / "neqsim-thermo/target/classes",
@@ -94,26 +96,11 @@ def code_identity():
                     hashes[str(path.relative_to(ROOT))] = hashlib.sha256(
                         path.read_bytes()
                     ).hexdigest()
-    jars = [
-        path
-        for module in ("neqsim-process", "neqsim-thermo")
-        for path in (ROOT / module / "target").glob("neqsim-*.jar")
-        if not any(
-            marker in path.name for marker in ("-sources", "-javadoc", "original-")
-        )
-    ]
-    classpath_file = ROOT / "target/neqsim-dev-classpath.txt"
-    if jars:
-        dependencies = sorted(jars)
-    elif classpath_file.exists():
-        dependencies = [
-            Path(p)
-            for p in classpath_file.read_text(encoding="utf-8")
-            .strip()
-            .split(os.pathsep)
-            if p
-        ]
-    elif not (ROOT / "pom.xml").exists():
+    from neqsim_dev_setup import _build_dependency_classpath, _is_source_checkout
+
+    if _is_source_checkout(ROOT):
+        dependencies = [Path(p) for p in _build_dependency_classpath(ROOT)]
+    else:
         # Match the installed-toolkit fallback without starting or importing a JVM.
         configured = os.environ.get("NEQSIM_JAR")
         location = Path(configured) if configured else None
@@ -131,8 +118,6 @@ def code_identity():
                     dependencies.extend(
                         sorted((Path(package_root) / "lib").glob("*.jar"))
                     )
-    else:
-        dependencies = []
     for index, path in enumerate(dependencies):
         if not path.is_file():
             raise PVTStudyError("runtime dependency is unavailable: %s" % path.name)

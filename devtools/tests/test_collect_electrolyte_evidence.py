@@ -83,7 +83,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         producer = producer or self.producer
         class_name = evidence.PACKAGE + producer
         return self.write(
-            evidence.SUREFIRE_REPORT_DIR + "/TEST-" + class_name + ".xml",
+            evidence.SUREFIRE_DIR + "/TEST-" + class_name + ".xml",
             f'<testsuite name="{class_name}" tests="{tests}" failures="{failures}" '
             f'errors="{errors}" skipped="{skipped}"/>',
         )
@@ -91,7 +91,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
     def csv(self, filename=None, rows=None):
         if filename == evidence.KAMPS_SENSITIVITY_CSV:
             return self.write(
-                evidence.TARGET_DIR + "/" + filename,
+                "target/" + filename,
                 "record_type,calibration_family,holdout_family\r\n"
                 + "SOURCE_CONTROL,,\r\n" * 4
                 + "SENSITIVITY_STATE,,\r\n" * 126
@@ -102,7 +102,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         count = self.rows if rows is None else rows
         # NaN is deliberately preserved for non-measured control endpoints.
         return self.write(
-            evidence.TARGET_DIR + "/" + (filename or self.filename),
+            "target/" + (filename or self.filename),
             "recipe,value\r\n" + "control,NaN\r\n" * count,
         )
 
@@ -530,7 +530,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
                 data = "source_role,candidate_role,qualification_status\r\n"
                 data += f"{source_role},{role},EXPERIMENTAL_CANDIDATE\r\n" * count
             originals[filename] = self.write(
-                evidence.TARGET_DIR + "/" + filename, data
+                "target/" + filename, data
             ).read_bytes()
         manifest, errors = self.collect({evidence.PACKAGE + producer})
         self.assertEqual(errors, [])
@@ -1105,11 +1105,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
 
     def test_corrupt_xml_is_recorded_and_manifest_survives(self):
         self.write(
-            evidence.SUREFIRE_REPORT_DIR
-            + "/TEST-"
-            + evidence.PACKAGE
-            + self.producer
-            + ".xml",
+            f"{evidence.SUREFIRE_DIR}/TEST-{evidence.PACKAGE}{self.producer}.xml",
             "<not-closed",
         )
         manifest, errors = self.collect()
@@ -1135,7 +1131,9 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
     def test_symlink_output_is_rejected_without_copying_target(self):
         self.report()
         secret = self.write("not-an-assessment.txt", "private\n")
-        (self.root / evidence.TARGET_DIR / self.filename).symlink_to(secret)
+        link = self.root / "target" / self.filename
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(secret)
         _, errors = self.collect()
         self.assertIn("symlink", errors[0])
         self.assertFalse((self.output / self.filename).exists())

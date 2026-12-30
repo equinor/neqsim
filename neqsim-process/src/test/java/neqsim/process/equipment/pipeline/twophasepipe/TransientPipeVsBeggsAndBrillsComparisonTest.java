@@ -76,12 +76,6 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * TransientPipe model is designed for transient simulations and may require calibration for specific applications.
  * </p>
  *
- * <h2>Java Compatibility</h2>
- * <p>
- * This test class is compatible with Java 8 and above. All stream operations use Java 8 compatible syntax and no
- * features from later Java versions are used.
- * </p>
- *
  * @author NeqSim Development Team
  * @version 1.0
  * @since 3.1.3

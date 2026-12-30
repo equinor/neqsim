@@ -17,6 +17,7 @@ import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -40,6 +41,7 @@ class ThermodynamicOperationsReadmeDocumentationTest {
    * @throws Exception if the source cannot be compiled or executed
    */
   @Test
+  @Tag("documentation")
   void phaseEnvelopeExampleCompilesAndRunsFromGuide() throws Exception {
     String source = markedExampleSource();
 

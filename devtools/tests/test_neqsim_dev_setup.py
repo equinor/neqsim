@@ -11,6 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import neqsim_dev_setup  # noqa: E402
 
+pytestmark = pytest.mark.ci
+
 
 def test_checkout_selects_jdk21_when_java_home_is_older(monkeypatch):
     import java_locator
@@ -88,9 +90,6 @@ def test_checkout_ignores_packaged_jars_and_prefers_mcp_module_outputs(
     monkeypatch.setattr(neqsim_dev_setup, "_ensure_jvm_available", lambda verbose: None)
     monkeypatch.setattr(neqsim_dev_setup, "_ensure_checkout_jdk", lambda: "/jdk21/libjvm")
     # startJVM is stubbed below, so the loaded-source verification cannot query a JVM.
-    monkeypatch.setattr(
-        neqsim_dev_setup, "_attach_source", lambda *args, **kwargs: None
-    )
     verified = []
     monkeypatch.setattr(
         neqsim_dev_setup,
@@ -113,6 +112,12 @@ def test_checkout_ignores_packaged_jars_and_prefers_mcp_module_outputs(
     )
     monkeypatch.delenv("NEQSIM_JVM_AUTOSTART", raising=False)
 
+    attached_sources = []
+    monkeypatch.setattr(
+        neqsim_dev_setup,
+        "_attach_source",
+        lambda _ns, source, **_kwargs: attached_sources.append(source),
+    )
     neqsim_dev_setup.neqsim_init(project_root=tmp_path, verbose=False)
 
     assert captured["args"] == ("/jdk21/libjvm",)
@@ -125,6 +130,7 @@ def test_checkout_ignores_packaged_jars_and_prefers_mcp_module_outputs(
         str(tmp_path / "neqsim-process" / "src" / "main" / "resources"),
         "dependency.jar",
     ]
+    assert attached_sources == [tmp_path / "neqsim-process" / "target" / "classes"]
     assert verified == [
         (
             tmp_path / "neqsim-thermo" / "target" / "classes",

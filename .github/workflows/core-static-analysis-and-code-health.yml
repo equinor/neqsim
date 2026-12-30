@@ -23,6 +23,7 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+          cache-read-only: true
       - name: Install thermo artifact for source checks
         run: ./mvnw -B -ntp -pl :neqsim-thermo -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
       - name: Check source contracts and unused locals
@@ -69,6 +70,7 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+          cache-read-only: true
       - name: Compile classes
         env:
           MAVEN_OPTS: -Xmx3072m

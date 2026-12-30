@@ -127,8 +127,7 @@ class NeqSimXtreamDeserializationSecurityTest {
    * The legacy {@code java.beans.EventHandler} gadget must not execute a command either.
    *
    * <p>
-   * This gadget needs {@code java.desktop/java.beans} to be open, which is the case on Java 8, the platform this
-   * project targets. The assertion must hold on every platform regardless.
+   * The assertion must hold whether or not {@code java.desktop/java.beans} is open.
    * </p>
    *
    * @param tempDir a per-test scratch directory

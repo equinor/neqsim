@@ -62,7 +62,7 @@ class SolidHelmholtzDocumentationTest(unittest.TestCase):
     def test_both_examples_have_executable_java_regressions(self):
         source = (
             ROOT
-            / "src"
+            / "neqsim-process/src"
             / "test"
             / "java"
             / "neqsim"

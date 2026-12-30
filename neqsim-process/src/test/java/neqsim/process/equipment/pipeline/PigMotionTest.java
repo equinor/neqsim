@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.Random;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.pipeline.PigMotion.PositionEvent;
 import neqsim.process.equipment.pipeline.PigMotion.Step;
@@ -31,6 +32,7 @@ class PigMotionTest {
    * @throws Exception if documentation cannot be read
    */
   @Test
+  @Tag("documentation")
   void documentedStartStopRestartSchedule() throws Exception {
     // DOC_START
     PigMotion pig = new PigMotion(100.0, 0.01, 100.0, 50.0);
@@ -45,7 +47,8 @@ class PigMotionTest {
       assertEquals(0.0, step.getEnergyResidualJ(), 1.0e-12);
     }
     String source = new String(
-        Files.readAllBytes(Paths.get("src/test/java/neqsim/process/equipment/pipeline/PigMotionTest.java")),
+        Files.readAllBytes(
+            Paths.get("neqsim-process/src/test/java/neqsim/process/equipment/pipeline/PigMotionTest.java")),
         StandardCharsets.UTF_8);
     String snippet = source.substring(source.indexOf("// DOC_START") + "// DOC_START".length(),
         source.indexOf("// DOC_END"));
