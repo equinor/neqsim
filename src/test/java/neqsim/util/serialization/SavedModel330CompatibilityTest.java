@@ -19,7 +19,6 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.DisabledIfEnvironmentVariable;
 import neqsim.thermo.component.ComponentSrkCPAMM;
 import neqsim.thermo.phase.PhaseElectrolyteCPAMM;
 import neqsim.thermo.phase.PhaseElectrolyteCPAMM.IonSolventModel;
@@ -31,7 +30,6 @@ import neqsim.thermo.system.SystemElectrolyteCPAMM;
  * @author ESOL
  * @version 1.0
  */
-@DisabledIfEnvironmentVariable(named = "NEQSIM_SKIP_LEGACY_330_SAVED_MODELS", matches = "true", disabledReason = "The Java 8 CI distribution uses an incompatible EJML serialization version")
 public class SavedModel330CompatibilityTest {
   private static final String RESOURCE = "/neqsim/util/serialization/";
 

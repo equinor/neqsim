@@ -81,7 +81,6 @@ class OnePhaseConservativeSpeciesTest extends neqsim.NeqSimTest {
     verifyLowFlowConservation(first);
     verifyLowFlowConservation(repeated);
     OnePhaseSpeciesConservationReport firstSpecies = first.getSpeciesConservationReport();
-    // Independent Java 8 CI runs differed by two ulps in the final inventory.
     // Keep this comparison at roundoff scale, independently of the conservation gates above.
     assertRepeatabilityWithinRoundoff(firstSpecies.getFinalInventoryKg(),
         repeated.getSpeciesConservationReport().getFinalInventoryKg());

@@ -452,7 +452,7 @@ public final class TaxModelRegistry {
   public static String getSummaryTable() {
     StringBuilder sb = new StringBuilder();
     sb.append(String.format("%-8s %-30s %8s %8s %8s %8s%n", "Code", "Country", "Corp%", "Res%", "Total%", "Royalty%"));
-    sb.append(repeatChar('-', 80)).append("\n");
+    sb.append("-".repeat(80)).append("\n");
 
     for (FiscalParameters params : REGISTRY.values()) {
       sb.append(String.format("%-8s %-30s %8.1f %8.1f %8.1f %8.1f%n", params.getCountryCode(),
@@ -460,21 +460,6 @@ public final class TaxModelRegistry {
           params.getTotalMarginalTaxRate() * 100, params.getRoyaltyRate() * 100));
     }
 
-    return sb.toString();
-  }
-
-  /**
-   * Repeats a character n times (Java 8 compatible).
-   *
-   * @param c character to repeat
-   * @param n number of times
-   * @return repeated string
-   */
-  private static String repeatChar(char c, int n) {
-    StringBuilder sb = new StringBuilder(n);
-    for (int i = 0; i < n; i++) {
-      sb.append(c);
-    }
     return sb.toString();
   }
 

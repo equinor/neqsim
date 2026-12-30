@@ -1292,8 +1292,7 @@ public class TwoFluidConservationEquations implements Serializable {
     double waterOffset = probe.getWaterVelocity() - probe.getLiquidVelocity();
     double evaluatedGas = probe.getGasVelocity();
     double evaluatedLiquid = probe.getLiquidVelocity();
-    // NaN denotes unavailable secant history on the first iteration. Keep history in scalar
-    // locals rather than nullable arrays: Java 8 C2 has crashed compiling this loop.
+    // NaN denotes unavailable secant history on the first iteration.
     double previousEvaluatedGas = Double.NaN;
     double previousEvaluatedLiquid = Double.NaN;
     double previousSolvedGas = Double.NaN;
