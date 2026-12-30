@@ -29,8 +29,8 @@ import neqsim.NeqSimTest;
  */
 class EclipseE300ImportQuickStartDocumentationTest extends NeqSimTest {
   private static final Path GUIDE = Paths.get("docs", "pvtsimulation", "eclipse_e300_fluid_import.md");
-  private static final Path WATER_FIXTURE = Paths.get("src", "test", "java", "neqsim", "thermo", "util", "readwrite",
-      "fluid_water.E300");
+  private static final Path WATER_FIXTURE = Paths.get("neqsim-process", "src", "test", "java", "neqsim", "thermo",
+      "util", "readwrite", "fluid_water.E300");
   private static final String QUICK_START_MARKER = "<!-- e300-import-example: java-quickstart -->";
   private static final Pattern JAVA_FENCE = Pattern.compile("```java\\r?\\n(.*?)\\r?\\n```", Pattern.DOTALL);
 

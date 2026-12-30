@@ -86,8 +86,8 @@ jobs:
           name: safety-source-term-validation
           path: |
             neqsim-process/target/surefire-reports/
-            neqsim-process/target/source-term-contract-fixtures/
-            neqsim-process/target/source-term-benchmarks/
+            target/source-term-contract-fixtures/
+            target/source-term-benchmarks/
           retention-days: 14
 
 

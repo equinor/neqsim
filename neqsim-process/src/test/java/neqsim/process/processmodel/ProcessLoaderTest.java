@@ -83,7 +83,7 @@ class ProcessLoaderTest {
     File tempYamlFile = File.createTempFile("testProcess", ".yaml");
     tempYamlFile.deleteOnExit();
     // Load YAML content from the relative path
-    File yamlFile = new File("src/test/java/neqsim/process/processmodel/process.yaml");
+    File yamlFile = new File("neqsim-process/src/test/java/neqsim/process/processmodel/process.yaml");
     String yamlContent = new String(Files.readAllBytes(yamlFile.toPath()), StandardCharsets.UTF_8);
     Files.write(tempYamlFile.toPath(), yamlContent.getBytes(StandardCharsets.UTF_8));
 

@@ -36,12 +36,12 @@ public class ManifoldMechanicalDesignGuideDocumentationTest extends neqsim.NeqSi
     Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/process/equipment/manifold_design.md"));
     String normalizedGuide = guide.replaceAll("\\s+", " ");
-    String calculator = read(repositoryRoot
-        .resolve("src/main/java/neqsim/process/mechanicaldesign/manifold/ManifoldMechanicalDesignCalculator.java"));
-    String bridge = read(
-        repositoryRoot.resolve("src/main/java/neqsim/process/mechanicaldesign/manifold/ManifoldMechanicalDesign.java"));
+    String calculator = read(repositoryRoot.resolve(
+        "neqsim-process/src/main/java/neqsim/process/mechanicaldesign/manifold/ManifoldMechanicalDesignCalculator.java"));
+    String bridge = read(repositoryRoot.resolve(
+        "neqsim-process/src/main/java/neqsim/process/mechanicaldesign/manifold/ManifoldMechanicalDesign.java"));
     String baseDesign = read(
-        repositoryRoot.resolve("src/main/java/neqsim/process/mechanicaldesign/MechanicalDesign.java"));
+        repositoryRoot.resolve("neqsim-process/src/main/java/neqsim/process/mechanicaldesign/MechanicalDesign.java"));
 
     assertTrue(calculator.contains("Design pressure in MPa"));
     assertTrue(calculator.contains("public void setDesignPressure(double designPressure)"));

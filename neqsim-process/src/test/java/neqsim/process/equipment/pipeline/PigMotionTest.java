@@ -45,7 +45,8 @@ class PigMotionTest {
       assertEquals(0.0, step.getEnergyResidualJ(), 1.0e-12);
     }
     String source = new String(
-        Files.readAllBytes(Paths.get("src/test/java/neqsim/process/equipment/pipeline/PigMotionTest.java")),
+        Files.readAllBytes(
+            Paths.get("neqsim-process/src/test/java/neqsim/process/equipment/pipeline/PigMotionTest.java")),
         StandardCharsets.UTF_8);
     String snippet = source.substring(source.indexOf("// DOC_START") + "// DOC_START".length(),
         source.indexOf("// DOC_END"));

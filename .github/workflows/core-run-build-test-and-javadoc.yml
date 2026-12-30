@@ -363,15 +363,15 @@ jobs:
         with:
           name: model-spec-java-${{ matrix.java }}
           path: |
-            neqsim-process/target/model-spec/
+            target/model-spec/
             neqsim-process/target/surefire-reports/
           if-no-files-found: error
 
       - name: Publish model coverage summary
         if: always()
         run: |
-          if [ -f neqsim-process/target/model-spec/coverage.md ]; then
-            cat neqsim-process/target/model-spec/coverage.md >> "$GITHUB_STEP_SUMMARY"
+          if [ -f target/model-spec/coverage.md ]; then
+            cat target/model-spec/coverage.md >> "$GITHUB_STEP_SUMMARY"
           else
             echo 'Model inventory report missing; inspect the failed spec gate.' >> "$GITHUB_STEP_SUMMARY"
             exit 1

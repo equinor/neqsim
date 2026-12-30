@@ -36,8 +36,8 @@ public class SolutionGasWaterRatioGuideDocumentationTest extends neqsim.NeqSimTe
     Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/pvtsimulation/SolutionGasWaterRatio.md"));
     String normalizedGuide = guide.replaceAll("\\s+", " ");
-    String source = read(
-        repositoryRoot.resolve("src/main/java/neqsim/pvtsimulation/simulation/SolutionGasWaterRatio.java"));
+    String source = read(repositoryRoot
+        .resolve("neqsim-process/src/main/java/neqsim/pvtsimulation/simulation/SolutionGasWaterRatio.java"));
 
     assertTrue(source.contains("public enum CalculationMethod"));
     assertTrue(source.contains("public void setSalinity(double salinity, String unit)"));

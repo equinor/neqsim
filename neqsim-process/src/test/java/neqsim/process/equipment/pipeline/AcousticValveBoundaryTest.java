@@ -392,7 +392,8 @@ class AcousticValveBoundaryTest {
   @Test
   void studyInputAndOutput() throws Exception {
     JsonObject input = JsonParser.parseString(new String(
-        Files.readAllBytes(Paths.get("src/test/resources/neqsim/process/pipeline/safety-shutdown-valve/input.json")),
+        Files.readAllBytes(
+            Paths.get("neqsim-process/src/test/resources/neqsim/process/pipeline/safety-shutdown-valve/input.json")),
         StandardCharsets.UTF_8)).getAsJsonObject();
     JsonObject result = JsonParser.parseString(WaterHammerStudy.run(input.toString())).getAsJsonObject();
     assertEquals("success", result.get("status").getAsString(), result.toString());
