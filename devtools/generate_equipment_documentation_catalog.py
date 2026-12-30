@@ -11,7 +11,16 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE_ROOT = ROOT / "src" / "main" / "java" / "neqsim" / "process" / "equipment"
+SOURCE_ROOT = (
+    ROOT
+    / "neqsim-process"
+    / "src"
+    / "main"
+    / "java"
+    / "neqsim"
+    / "process"
+    / "equipment"
+)
 CATALOG = ROOT / "docs" / "process" / "equipment" / "equipment_catalog.md"
 
 
