@@ -62,8 +62,8 @@ class MathematicalModelsDocumentationTest {
   @Tag("documentation")
   void modelSelectionProgramCompilesAndRuns() throws Exception {
     String guide = guide();
-    assertTrue(guide.contains("[`MathematicalModelsDocumentationTest`]" + "(../../src/test/java/neqsim/documentation/"
-        + "MathematicalModelsDocumentationTest.java)"));
+    assertTrue(guide.contains("[`MathematicalModelsDocumentationTest`]"
+        + "(../../neqsim-process/src/test/java/neqsim/documentation/" + "MathematicalModelsDocumentationTest.java)"));
     assertTrue(guide.contains("./mvnw -Dtest=MathematicalModelsDocumentationTest test"));
 
     java.nio.file.Path directory = Files.createTempDirectory("mathematical-models-");
