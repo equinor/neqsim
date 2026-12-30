@@ -90,31 +90,40 @@ public final class SlugImpactForce {
    * @param density slug density [kg/m3]; must be positive
    * @param area flow area [m2]; must be positive
    * @param velocity slug arrival velocity [m/s]
-   * @param bendAngleDeg bend turning angle [deg] in the range [0, 180]
+   * @param bendAngleDeg finite bend turning angle [deg] in the range [0, 180]
    * @return resultant bend reaction force magnitude [N]
-   * @throws IllegalArgumentException if density or area is non-positive
+   * @throws IllegalArgumentException if density or area is non-positive or the bend angle is non-finite or outside [0,
+   * 180]
    */
   @AIExposable(description = "Calculate static slug bend reaction force", category = "flow-assurance", safe = true)
   public static double bendForce(double density, double area, double velocity, double bendAngleDeg) {
+    if (!Double.isFinite(bendAngleDeg) || bendAngleDeg < 0.0 || bendAngleDeg > 180.0) {
+      throw new IllegalArgumentException("bendAngleDeg must be finite and in [0, 180]");
+    }
     double axial = momentumForce(density, area, velocity);
     return 2.0 * axial * Math.sin(Math.toRadians(bendAngleDeg) / 2.0);
   }
 
   /**
-   * GVF- and DLF-corrected design force for a two-phase slug.
+   * GVF- and DLF-corrected axial design force for a two-phase slug. The load factor amplifies the axial momentum load;
+   * use {@link #bendForce(double, double, double, double)} to obtain the reaction for a particular bend angle.
    *
    * @param liquidDensity liquid density [kg/m3]; must be positive
    * @param gasDensity gas density [kg/m3]; must be non-negative
    * @param area flow area [m2]; must be positive
    * @param velocity slug arrival velocity [m/s]
    * @param gasVoidFraction gas void fraction in the range [0, 1]
-   * @param dynamicLoadFactor dynamic load factor (typically 1 to 2)
-   * @return design impact force [N]
-   * @throws IllegalArgumentException if inputs are out of physical range
+   * @param dynamicLoadFactor finite dynamic load factor, at least 1 (typically 1 to 2)
+   * @return axial design impact force [N]
+   * @throws IllegalArgumentException if the dynamic load factor is non-finite or below 1, or another input is out of
+   * its physical range
    */
   @AIExposable(description = "Calculate static slug design force", category = "flow-assurance", safe = true)
   public static double designForce(double liquidDensity, double gasDensity, double area, double velocity,
       double gasVoidFraction, double dynamicLoadFactor) {
+    if (!Double.isFinite(dynamicLoadFactor) || dynamicLoadFactor < 1.0) {
+      throw new IllegalArgumentException("dynamicLoadFactor must be finite and at least 1.0");
+    }
     double rhoEff = effectiveSlugDensity(liquidDensity, gasDensity, gasVoidFraction);
     return dynamicLoadFactor * momentumForce(rhoEff, area, velocity);
   }
