@@ -82,7 +82,10 @@ def code_identity():
         str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
         for path in sorted(files)
     }
-    for directory in (ROOT / "target/classes", ROOT / "neqsim-process/src/main/resources"):
+    for directory in (
+        ROOT / "neqsim-process/target/classes",
+        ROOT / "neqsim-process/src/main/resources",
+    ):
         if directory.exists():
             for path in sorted(directory.rglob("*")):
                 if path.is_file():
@@ -91,7 +94,7 @@ def code_identity():
                     ).hexdigest()
     jars = [
         path
-        for path in (ROOT / "target").glob("neqsim-*.jar")
+        for path in (ROOT / "neqsim-process/target").glob("neqsim-*.jar")
         if not any(
             marker in path.name for marker in ("-sources", "-javadoc", "original-")
         )

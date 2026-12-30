@@ -73,13 +73,13 @@ jobs:
         run: |
           mvn -B -ntp -Pserver clean package -Dneqsim.version="$VERSION" \
             -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
-          for jar in "target/neqsim-process-$VERSION.jar" \
+          for jar in "neqsim-process/target/neqsim-process-$VERSION.jar" \
                      "neqsim-distribution/target/neqsim-$VERSION.jar" \
                      "neqsim-distribution/target/neqsim-$VERSION-shaded.jar"; do
             unzip -tq "$jar"
             unzip -p "$jar" neqsim/thermo/system/SystemSrkEos.class > "$jar.class"
             test -s "$jar.class"
-            cmp "target/neqsim-process-$VERSION.jar.class" "$jar.class"
+            cmp "neqsim-process/target/neqsim-process-$VERSION.jar.class" "$jar.class"
           done
 
       - name: Verify the packaged engineering capability inventory

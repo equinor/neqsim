@@ -23,7 +23,7 @@ class ReservoirCouplingTest {
    * @throws java.io.IOException if the fixture cannot be read
    */
   private static String fixture(String name) throws java.io.IOException {
-    java.nio.file.Path path = java.nio.file.Paths.get("src/test/resources/reservoir", name);
+    java.nio.file.Path path = java.nio.file.Paths.get("neqsim-process/src/test/resources/reservoir", name);
     return new String(java.nio.file.Files.readAllBytes(path), java.nio.charset.StandardCharsets.UTF_8);
   }
 
