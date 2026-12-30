@@ -31,13 +31,16 @@ full test suites.
 
 The [documentation JUnit inventory](scripts/documentation-junit-tests.txt) lists
 the classes audited for repository documentation reads, plus documentation-example
-tests. Mixed-purpose classes run in their entirety; a selected slow-tagged class is
-also run. When adding or changing a documentation-reading test, update this inventory.
-The selector checks that every entry exists in exactly one module, but cannot discover
-an indirect documentation read automatically. The normal full suites continue to run
-these classes on Java changes; the inventory does not remove coverage from them.
-The job installs the current process module before running the MCP tests because
-Quarkus resolves that dependency from the local Maven repository.
+tests. Mixed-purpose classes run in their entirety. When adding or changing a
+documentation-reading test, update this inventory. The selector checks that every
+entry exists in exactly one module, but cannot discover an indirect documentation
+read automatically. The job installs the current process module before running the
+MCP tests because Quarkus resolves that dependency from the local Maven repository.
+
+The three standalone Markdown example tests previously tagged `slow` are tagged
+`documentation` instead. They are excluded from the default Java suite and run in
+[docs-junit-consistency.yml](workflows/docs-junit-consistency.yml), with the
+repository root as their working directory. They remain in the existing inventory.
 
 The model-specification and slow-test steps retry Maven once after 10 seconds only
 when it reports a plugin or dependency resolution failure, such as a Maven Central
@@ -127,6 +130,7 @@ not categorized as AI merely because an agent can use their results.
 
 | Workflow | Actions Display Name | Events | Responsibility and Side Effects |
 |---|---|---|---|
+| [docs-junit-consistency.yml](workflows/docs-junit-consistency.yml) | [Docs] JUnit Consistency | Push, PR, manual | Executes the three standalone Markdown examples previously in the slow suite and retains reports. |
 | [docs-convert-notebooks-to-markdown.yml](workflows/docs-convert-notebooks-to-markdown.yml) | [Docs] Convert Notebooks to Markdown | Push, manual | Converts documentation notebooks and opens a pull request for generated Markdown changes. |
 | [docs-documentation-search-coverage.yml](workflows/docs-documentation-search-coverage.yml) | [Docs] Documentation Search Coverage | PR, manual | Builds and verifies the documentation search index. |
 
