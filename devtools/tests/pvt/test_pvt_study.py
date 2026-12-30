@@ -26,6 +26,7 @@ def test_code_identity_tracks_checkout_dependencies_not_unused_engine_jar(
     source.mkdir(parents=True)
     (tmp_path / "pom.xml").touch()
     target = tmp_path / "neqsim-process/target"
+    target.mkdir()
     jar = target / "neqsim-process.jar"
     jar.write_bytes(b"packaged engine")
     dependency = tmp_path / "dependency.jar"
