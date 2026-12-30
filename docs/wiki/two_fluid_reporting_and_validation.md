@@ -89,7 +89,7 @@ Rich-gas geometry qualification is tracked in [#3298](https://github.com/equinor
 with boundary/retention work in [#4674](https://github.com/equinor/neqsim/issues/4674)
 and physical hydrocarbon rates in [#4675](https://github.com/equinor/neqsim/issues/4675).
 These tests do not establish stable transient pools or predictive depletion times.
-The [public static qualification inputs and independent generator](../../src/test/resources/neqsim/process/pipeline/hydrostatic-cell/README.md)
+The [public static qualification inputs and independent generator](../../neqsim-process/src/test/resources/neqsim/process/pipeline/hydrostatic-cell/README.md)
 retain 3060 cell references, fixed tolerances, provenance and mesh tables.
 
 ### Signed pressure moments at a stratified interface
@@ -101,7 +101,7 @@ and cosine of inclination gives the hydrostatic part of axial traction in N. The
 pressure times phase area is separate. The returned areas are also the depth derivatives
 of the corresponding moments. There is no transient solver call site or state mutation.
 See the [model definition and qualification limits](../process/TWOFLUIDPIPE_MODEL#stratified-hydrostatic-pressure-moments)
-and [executed integral/force record](../../src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/README.md).
+and [executed integral/force record](../../neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/README.md).
 These static identities do not establish liquid retention, pool levels or depletion times.
 
 ## Steady-state profile reporting
@@ -926,6 +926,6 @@ This is a numerical common-mixture-pressure qualification. Moving interfaces,
 stationary multiphase pools with different phase densities, enriched phase
 boundaries and physical evaporation remain separate gates under #3298, #4674 and
 #4675. No seeded liquid or fitted force correction is applied to make a pool
-stationary. See the [public analytical record](../../src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-interior-pressure/README.md).
+stationary. See the [public analytical record](../../neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-interior-pressure/README.md).
 
-The [closed-wall reproduction record](../../src/test/resources/neqsim/process/equipment/pipeline/closed-wall-pressure/README.md) includes exact source provenance, analytical acceptance, all 12–192-cell operator data, and measured RHS cost with shared-runner limitations.
+The [closed-wall reproduction record](../../neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/closed-wall-pressure/README.md) includes exact source provenance, analytical acceptance, all 12–192-cell operator data, and measured RHS cost with shared-runner limitations.

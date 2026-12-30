@@ -260,7 +260,7 @@ The relevant settings are:
 ```
 
 Code Health runs on JDK 21. Keep the Checkstyle version in this example,
-`pom-process.xml` and `.vscode/settings.json` aligned. Checkstyle 13 and later
+`neqsim-process/pom.xml` and `.vscode/settings.json` aligned. Checkstyle 13 and later
 [require Java 21](https://checkstyle.org/#JRE_and_JDK). Before upgrading, run
 `./mvnw -B -ntp -Pcode-health-source -pl :neqsim-process validate checkstyle:check pmd:check`
 on JDK 21 or newer.
@@ -286,9 +286,9 @@ SpotBugs goals for blocking rules and uploads broader reports for review.
 
 Most contributions will need to add production code, automated tests, and possibly supporting resources. The high-level layout is:
 
-* **Production code:** place Java sources under `src/main/java` following the existing package hierarchy (for example, `neqsim.thermo` or `neqsim.process`). Each directory boundary should map cleanly to a cohesive module (e.g., `thermo`, `physicalproperties`, `process`).
-* **Automated tests:** place JUnit tests under `src/test/java`, mirroring the package of the code under test. Keep small test fixtures in `src/test/resources` alongside the relevant package path when possible.
-* **Shared resources:** non-test resources that ship with the library belong in `src/main/resources`. Larger sample data or notebooks should go to `data/`, `examples/`, or `notebooks/` depending on audience and usage.
+* **Production code:** place Java sources under `neqsim-process/src/main/java` following the existing package hierarchy (for example, `neqsim.thermo` or `neqsim.process`). Each directory boundary should map cleanly to a cohesive module (e.g., `thermo`, `physicalproperties`, `process`).
+* **Automated tests:** place JUnit tests under `neqsim-process/src/test/java`, mirroring the package of the code under test. Keep small test fixtures in `neqsim-process/src/test/resources` alongside the relevant package path when possible.
+* **Shared resources:** non-test resources that ship with the library belong in `neqsim-process/src/main/resources`. Larger sample data or notebooks should go to `data/`, `examples/`, or `notebooks/` depending on audience and usage.
 
 ### Package naming and boundaries
 

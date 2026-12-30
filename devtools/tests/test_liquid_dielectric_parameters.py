@@ -4,7 +4,7 @@ import csv
 import gzip
 from pathlib import Path
 
-DATA = Path(__file__).resolve().parents[2] / "src/main/resources/data"
+DATA = Path(__file__).resolve().parents[2] / "neqsim-process/src/main/resources/data"
 FIELDS = tuple(f"DIELECTRICPARAMETER{i}" for i in range(1, 6))
 
 

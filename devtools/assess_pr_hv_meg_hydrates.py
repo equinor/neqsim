@@ -11,7 +11,7 @@ from statistics import mean
 import jpype
 
 ROOT = Path(__file__).resolve().parents[1]
-RESOURCES = ROOT / "src/test/resources"
+RESOURCES = ROOT / "neqsim-process/src/test/resources"
 HV = RESOURCES / "neqsim/thermo/mixingrule"
 ISSUE_SHA256 = "9be168416004d3d4ff4c8023ef82f7b7b307255890724beca30a43fb1855937f"
 # (water -> MEG) directed HVGIJ [K], HVGIJT [1], in tau = HVGIJ/T + HVGIJT.

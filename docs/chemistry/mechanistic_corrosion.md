@@ -196,7 +196,7 @@ double doseFor90 = inhibitor.getDoseForEfficiency(0.90, 80.0);
 
 ## Validation
 
-[`MechanisticCorrosionModelTest`](../../src/test/java/neqsim/process/chemistry/corrosion/MechanisticCorrosionModelTest.java)
+[`MechanisticCorrosionModelTest`](../../neqsim-process/src/test/java/neqsim/process/chemistry/corrosion/MechanisticCorrosionModelTest.java)
 checks the baseline against a hand calculation of NORSOK M-506 Rev. 2 (60 °C,
 80 bara, 2 mol% CO2, pH 5.0, 3 m/s, 0.25 m pipe: 8.08 mm/yr), the unit conversion
 of the diffusion limit, the behaviour outside the correlation range, invalid

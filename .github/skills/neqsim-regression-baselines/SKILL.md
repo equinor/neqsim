@@ -69,7 +69,7 @@ void captureBaseline_SRK_methane_density() {
 
 ### Step 3: Create Fixture File (Optional for Complex Baselines)
 
-For multi-point baselines, create JSON fixtures in `src/test/resources/baselines/`:
+For multi-point baselines, create JSON fixtures in `neqsim-process/src/test/resources/baselines/`:
 
 ```json
 {
@@ -188,7 +188,7 @@ Old error: 0.27%, New error: 0.09%.
 ## Existing Test Files to Reference
 
 When adding baselines, check existing tests for patterns:
-- `src/test/java/neqsim/thermo/` — Thermodynamic property tests
-- `src/test/java/neqsim/process/` — Process equipment tests
-- `src/test/java/neqsim/pvtsimulation/` — PVT simulation tests
-- `src/test/java/neqsim/standards/` — Standards calculation tests
+- `neqsim-process/src/test/java/neqsim/thermo/` — Thermodynamic property tests
+- `neqsim-process/src/test/java/neqsim/process/` — Process equipment tests
+- `neqsim-process/src/test/java/neqsim/pvtsimulation/` — PVT simulation tests
+- `neqsim-process/src/test/java/neqsim/standards/` — Standards calculation tests

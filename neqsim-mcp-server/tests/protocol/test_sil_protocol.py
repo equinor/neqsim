@@ -343,7 +343,7 @@ def test_inventory_promotes_contract_atomically(client):
         and record.get("benchmarkApplicability")
         == "NOT_APPLICABLE_BOUNDED_SIF_PFD_SCREENING_SOFTWARE_CONTRACT"
         and record.get("contractEvidenceCount") == 8
-        and "src/main/java/neqsim/process/safety/risk/sis/SafetyInstrumentedFunction.java"
+        and "neqsim-process/src/main/java/neqsim/process/safety/risk/sis/SafetyInstrumentedFunction.java"
         in record.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/SILRunnerTest.java"
         in record.get("contractEvidenceSources", [])

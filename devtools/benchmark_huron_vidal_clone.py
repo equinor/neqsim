@@ -78,12 +78,12 @@ def main():
     if not harness.is_file():
         parser.error("Missing compiled benchmark harness: " + str(harness))
     fixture_paths = [
-        "src/main/java/neqsim/thermo/component/ComponentGENRTLmodifiedHV.java",
-        "src/main/java/neqsim/thermo/component/attractiveeosterm/AttractiveTermBaseClass.java",
-        "src/main/java/neqsim/thermo/mixingrule/EosMixingRuleHandler.java",
-        "src/main/java/neqsim/thermo/phase/PhaseEos.java",
-        "src/main/java/neqsim/thermo/phase/PhaseGENRTLmodifiedHV.java",
-        "src/test/java/neqsim/thermo/mixingrule/HuronVidalClonePerformanceBenchmark.java",
+        "neqsim-process/src/main/java/neqsim/thermo/component/ComponentGENRTLmodifiedHV.java",
+        "neqsim-process/src/main/java/neqsim/thermo/component/attractiveeosterm/AttractiveTermBaseClass.java",
+        "neqsim-process/src/main/java/neqsim/thermo/mixingrule/EosMixingRuleHandler.java",
+        "neqsim-process/src/main/java/neqsim/thermo/phase/PhaseEos.java",
+        "neqsim-process/src/main/java/neqsim/thermo/phase/PhaseGENRTLmodifiedHV.java",
+        "neqsim-process/src/test/java/neqsim/thermo/mixingrule/HuronVidalClonePerformanceBenchmark.java",
     ]
     manifest = {
         "baseline": args.baseline_label,

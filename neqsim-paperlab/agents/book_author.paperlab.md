@@ -249,7 +249,7 @@ Minimum acceptance criteria for every chapter:
       units; NeqSim getter/setter calls in the notebook use matching unit
       strings.
 - [ ] Worked examples have a corresponding regression-baseline JUnit test in
-      `src/test/java/neqsim/book/<book_slug>/`.
+      `neqsim-process/src/test/java/neqsim/book/<book_slug>/`.
 
 ### 8. Pre-Render Workflow Steps
 

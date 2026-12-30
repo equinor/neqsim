@@ -187,10 +187,10 @@ the paper's saline-water interaction fit is not enabled by
 
 For current implementation evidence, inspect:
 
-- [`EmissionsCalculator`](../../src/main/java/neqsim/process/equipment/util/EmissionsCalculator.java)
-- [`ProducedWaterDegassingSystem`](../../src/main/java/neqsim/process/equipment/util/ProducedWaterDegassingSystem.java)
-- [`EmissionsCalculatorTest`](../../src/test/java/neqsim/process/equipment/util/EmissionsCalculatorTest.java)
-- [`ProducedWaterDegassingDocumentationTest`](../../src/test/java/neqsim/process/equipment/util/ProducedWaterDegassingDocumentationTest.java)
+- [`EmissionsCalculator`](../../neqsim-process/src/main/java/neqsim/process/equipment/util/EmissionsCalculator.java)
+- [`ProducedWaterDegassingSystem`](../../neqsim-process/src/main/java/neqsim/process/equipment/util/ProducedWaterDegassingSystem.java)
+- [`EmissionsCalculatorTest`](../../neqsim-process/src/test/java/neqsim/process/equipment/util/EmissionsCalculatorTest.java)
+- [`ProducedWaterDegassingDocumentationTest`](../../neqsim-process/src/test/java/neqsim/process/equipment/util/ProducedWaterDegassingDocumentationTest.java)
 
 ## Related documentation
 

@@ -393,7 +393,7 @@ exception and leaves overall extrema NaN. Do not report the largest retained
 point as a certified cricondenbar or silently discard this liquid-liquid branch
 in order to manufacture a closed VLE loop.
 
-The [independent reference and reproduction](../../src/test/resources/neqsim/thermodynamicoperations/phaseenvelopeops/asymmetric-srk-liquid-liquid/README.md)
+The [independent reference and reproduction](../../neqsim-process/src/test/resources/neqsim/thermodynamicoperations/phaseenvelopeops/asymmetric-srk-liquid-liquid/README.md)
 and `AsymmetricSrkLiquidLiquidEnvelopeTest` qualify the numerical topology.
 They do not validate cryogenic interaction parameters against experiments or
 account for solid formation.

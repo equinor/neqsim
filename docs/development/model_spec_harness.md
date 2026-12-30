@@ -32,7 +32,7 @@ not itself make that job a required merge status.
 ## Catalog and fixtures
 
 The UTF-8 tab-separated catalog is
-`src/test/resources/neqsim/thermo/spec/cases.tsv`. Its first line is the schema version,
+`neqsim-process/src/test/resources/neqsim/thermo/spec/cases.tsv`. Its first line is the schema version,
 followed by an exact header. Blank rows, extra/missing columns and unknown schema versions
 are errors. There is no reflection-based class or method execution.
 

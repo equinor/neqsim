@@ -294,7 +294,7 @@ four-argument `Stream.getRVP(...)` route. Keep the exact method label and 37.8 Â
 temperature with the reported value.
 
 The regression tests are in
-[RvpAddWaterSaturatedTest](../../src/test/java/neqsim/standards/oilquality/RvpAddWaterSaturatedTest.java).
+[RvpAddWaterSaturatedTest](../../neqsim-process/src/test/java/neqsim/standards/oilquality/RvpAddWaterSaturatedTest.java).
 
 ### Manual Route on an Audited Dry Fluid
 
@@ -343,9 +343,9 @@ limit only on the same quantity, temperature and water basis. `isOnSpec()` does 
 assessment.
 
 The synthetic API and preservation checks are in
-[OilVapourPressureWaterBasisTest](../../src/test/java/neqsim/standards/oilquality/OilVapourPressureWaterBasisTest.java);
+[OilVapourPressureWaterBasisTest](../../neqsim-process/src/test/java/neqsim/standards/oilquality/OilVapourPressureWaterBasisTest.java);
 the original workflow is exercised by
-[AstmD6377DocumentationTest](../../src/test/java/neqsim/standards/oilquality/AstmD6377DocumentationTest.java).
+[AstmD6377DocumentationTest](../../neqsim-process/src/test/java/neqsim/standards/oilquality/AstmD6377DocumentationTest.java).
 These are software regressions, not fabricated laboratory validation data.
 
 ## API Contract

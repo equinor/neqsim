@@ -452,7 +452,7 @@ fails try the next, and so on.
 
 **Workflow:**
 1. Capture baseline values before making changes
-2. Save baselines as JSON fixtures in `src/test/resources`
+2. Save baselines as JSON fixtures in `neqsim-process/src/test/resources`
 3. Write regression tests that compare against baselines with explicit tolerances
 4. Run regression tests after changes to detect drift
 

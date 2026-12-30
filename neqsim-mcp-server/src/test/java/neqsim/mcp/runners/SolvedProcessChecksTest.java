@@ -12,6 +12,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.process.equipment.expander.Expander;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.util.report.ProcessValidator;
@@ -778,6 +779,23 @@ class SolvedProcessChecksTest {
     assertEquals("warning".equals(expected), publicWarning, response::toString);
     assertEquals(dense ? "warning" : expected, verdict(response), response::toString);
     assertTrue(response.toString().contains(String.valueOf(outletTemperature)), response::toString);
+  }
+
+  /** The power of an expander is higher when its dry ice is calculated. */
+  @Test
+  void expanderPowerIncludesDryIce() {
+    double[] power = new double[2];
+    for (int i = 0; i < 2; i++) {
+      String field = i == 1 ? "'solidPhaseCheck':'CO2'," : "";
+      ProcessSystem process = ProcessSystem.fromJsonAndRun(("{'fluid':{'model':'SRK','temperature':[15,'C'],"
+          + "'pressure':100.0,'mixingRule':'classic'," + field + "'components':{'CO2':1.0}},'process':["
+          + "{'type':'Stream','name':'feed','properties':{'flowRate':[1.0,'kg/sec']}},"
+          + "{'type':'Expander','name':'expander','inlet':'feed','properties':{'outletPressure':[1.5,'bara'],"
+          + "'isentropicEfficiency':0.85}}]}").replace('\'', '"')).getProcessSystem();
+      power[i] = Math.abs(((Expander) process.getUnit("expander")).getPower("kW"));
+    }
+    assertEquals(40.26, power[0], 0.1);
+    assertEquals(48.64, power[1], 0.1);
   }
 
   /** Missing dry ice remains prominent when another warning already determines the multi-area quality gate. */

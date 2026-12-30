@@ -75,14 +75,14 @@ def code_identity():
     database or dependency update even if the adapter's source is unchanged.
     """
     files = list(HERE.glob("pvt_*.py"))
-    java = ROOT / "src/main/java/neqsim/pvtsimulation/util/PVTFluidStudy.java"
+    java = ROOT / "neqsim-process/src/main/java/neqsim/pvtsimulation/util/PVTFluidStudy.java"
     if java.exists():
         files.append(java)
     hashes = {
         str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
         for path in sorted(files)
     }
-    for directory in (ROOT / "target/classes", ROOT / "src/main/resources"):
+    for directory in (ROOT / "target/classes", ROOT / "neqsim-process/src/main/resources"):
         if directory.exists():
             for path in sorted(directory.rglob("*")):
                 if path.is_file():

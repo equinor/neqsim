@@ -28,7 +28,7 @@ Read these sources when they exist:
 - `docs/development/TASK_LOG.md`
 - `neqsim-paperlab/papers/*/plan.json`
 - `neqsim-paperlab/books/*/book.yaml`
-- recent Java source and test changes under `src/main/java/neqsim/` and `src/test/java/neqsim/`
+- recent Java source and test changes under `neqsim-process/src/main/java/neqsim/` and `neqsim-process/src/test/java/neqsim/`
 
 ## Workflow
 

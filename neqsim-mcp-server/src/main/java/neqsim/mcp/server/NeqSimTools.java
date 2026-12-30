@@ -1159,7 +1159,12 @@ public class NeqSimTools {
       + "A range without a bracket can return partial results with waxOnsetStatus and boundary wax fractions. "
       + "CO2Corrosion needs flowVelocity_m_s, erosion needs mixtureVelocity_m_s, and asphalteneStability needs SARA "
       + "or the oil with temperature_C and pressure_bara of the reservoir; "
-      + "deBoerBasis shows the numbers used. Assumed input is listed in warnings.") String flowAssuranceJson) {
+      + "deBoerBasis shows the numbers used. For pipelineCooldown supply internalDiameter_m, wallThickness_m, "
+      + "insulationThickness_m, overallUValue_W_m2K (or insulationConductivity_W_mK with thickness), "
+      + "ambientTemperature_C and optional targetTemperature_C at the top level or in thermal-only analysisConfig; "
+      + "Aliases overallUValue_Wm2K, wallThickness_mm and insulationThickness_mm are accepted; duplicates and unknown thermal fields are refused. "
+      + "The model is a lumped screening curve; use a resolved model if its time constant is below five minutes. "
+      + "Assumed input is listed in warnings.") String flowAssuranceJson) {
     String policyBlocked = enforceToolAccess("runFlowAssurance");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -1202,7 +1207,8 @@ public class NeqSimTools {
       return policyBlocked;
     }
     try {
-      return standardizeResponse("runChemistry", ChemistryRunner.run(chemistryJson), "general");
+      return standardizeResponse("runChemistry",
+          InputFieldCheck.addWarnings("run_chemistry", chemistryJson, ChemistryRunner.run(chemistryJson)), "general");
     } catch (Exception e) {
       return errorJson("Chemistry analysis failed: " + e.getMessage());
     } finally {
@@ -1415,7 +1421,10 @@ public class NeqSimTools {
     }
     try {
       return standardizeResponse("runWaterHammer",
-          withAutoValidation(WaterHammerRunner.run(waterHammerJson), "pipeline"), "general");
+          withAutoValidation(
+              InputFieldCheck.addWarnings("run_water_hammer", waterHammerJson, WaterHammerRunner.run(waterHammerJson)),
+              "pipeline"),
+          "general");
     } catch (Exception e) {
       return errorJson("Water-hammer study failed: " + e.getMessage());
     } finally {

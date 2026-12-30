@@ -86,7 +86,7 @@ Not yet covered: writing the draw.io drawing back to DEXPI. For NeqSim to DEXPI,
 
 | Element | Convention |
 |---|---|
-| Symbols | Monochrome stencils close to ISO 10628-2 (vessels, columns, exchangers, machines, valves, reactors, storage, pipelines, wells, subsea, energy). Library: `src/main/resources/neqsim/process/processmodel/diagram/neqsim-iso10628-pfd-symbols.xml`; each symbol is embedded in the file, so no draw.io library is needed. |
+| Symbols | Monochrome stencils close to ISO 10628-2 (vessels, columns, exchangers, machines, valves, reactors, storage, pipelines, wells, subsea, energy). Library: `neqsim-process/src/main/resources/neqsim/process/processmodel/diagram/neqsim-iso10628-pfd-symbols.xml`; each symbol is embedded in the file, so no draw.io library is needed. |
 | Colour | Black on white by default. `setColorMode(ColorMode.PHASE_COLOR)` colours process lines by phase (gas, oil, water, mixed); symbols stay black. |
 | Line weights | Main process lines heavier than symbol outlines (ISO 10628-1 hierarchy); energy/utility lines thin and dashed. |
 | Layout | Process flow left to right; equipment in three horizontal phase bands - gas on top, oil and mixed fluids in the middle, water at the bottom. Gas leaves vessels at the top, oil at the side, water at the bottom. Recycles are routed outside the main flow. |

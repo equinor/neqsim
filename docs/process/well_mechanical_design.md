@@ -357,7 +357,7 @@ Map<String, Double> lifecycle = dataSource.loadIso16530Requirements();
 
 ### CSV Standards Files
 
-The well design data comes from these standards CSV files in `src/main/resources/designdata/standards/`:
+The well design data comes from these standards CSV files in `neqsim-process/src/main/resources/designdata/standards/`:
 
 | File | Standards | Example Specifications |
 |------|----------|----------------------|
@@ -535,11 +535,11 @@ for which wells are platform wells and which are subsea wells.
 
 | File | Path | Content |
 |------|------|---------|
-| `WellCostData.csv` | `src/main/resources/designdata/` | Well cost parameters by type and rig |
-| `CasingProperties.csv` | `src/main/resources/designdata/` | API 5CT casing grade properties (SMYS, SMTS) |
-| `norsok_standards.csv` | `src/main/resources/designdata/standards/` | NORSOK D-010 design factors, barrier requirements |
-| `api_standards.csv` | `src/main/resources/designdata/standards/` | API RP 90 MAASP parameters, API TR 5C3 burst formula |
-| `dnv_iso_en_standards.csv` | `src/main/resources/designdata/standards/` | ISO 16530-1 lifecycle requirements |
+| `WellCostData.csv` | `neqsim-process/src/main/resources/designdata/` | Well cost parameters by type and rig |
+| `CasingProperties.csv` | `neqsim-process/src/main/resources/designdata/` | API 5CT casing grade properties (SMYS, SMTS) |
+| `norsok_standards.csv` | `neqsim-process/src/main/resources/designdata/standards/` | NORSOK D-010 design factors, barrier requirements |
+| `api_standards.csv` | `neqsim-process/src/main/resources/designdata/standards/` | API RP 90 MAASP parameters, API TR 5C3 burst formula |
+| `dnv_iso_en_standards.csv` | `neqsim-process/src/main/resources/designdata/standards/` | ISO 16530-1 lifecycle requirements |
 
 ## Related Documentation
 

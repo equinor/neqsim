@@ -84,7 +84,7 @@ convergence, material balance, distinct inlet nozzles, both cycle directions,
 node ownership, correct boundaries and deterministic regeneration.
 
 The authentic schema and Core, Plant, Process and Builtin declarations are bundled
-under `src/main/resources/dexpi/2.0.1/` with official source URLs, attribution and
+under `neqsim-process/src/main/resources/dexpi/2.0.1/` with official source URLs, attribution and
 reviewed SHA-256 fingerprints. The schema itself is unchanged from 2.0.0. The
 additional offline checks use the actual model declarations, including inheritance,
 property kinds, multiplicities, typed class relationships and enumeration identifiers.

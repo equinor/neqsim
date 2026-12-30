@@ -29,7 +29,7 @@ on:
       - "devtools/agent_eval_cases.json"
       - "devtools/capability_search.py"
       - "devtools/agent_capability_routes.json"
-      - "src/main/java/neqsim/**"
+      - "neqsim-process/src/main/java/neqsim/**"
       - "devtools/tests/test_agent_eval.py"
       - "neqsim-mcp-server/src/**"
       - ".github/workflows/ai-skills-and-agents-lint.yml"
@@ -42,7 +42,7 @@ on:
       - "devtools/capability_search.py"
       - "devtools/agent_capability_routes.json"
       - "devtools/tests/discovery/**"
-      - "src/main/java/neqsim/**"
+      - "neqsim-process/src/main/java/neqsim/**"
       - "neqsim-mcp-server/src/**"
 
 jobs:

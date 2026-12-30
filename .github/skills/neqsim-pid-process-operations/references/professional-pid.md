@@ -259,10 +259,10 @@ SIL, completes HAZOP/LOPA/SRS, grants safety credit or authorizes field operatio
 
 ## Source entry points
 
-- `src/main/java/neqsim/process/engineering/pid/`
-- `src/main/java/neqsim/process/processmodel/dexpi/Dexpi201XmlWriter.java`
-- `src/main/java/neqsim/process/engineering/dexpi/DexpiEngineeringExporter.java`
-- `src/main/java/neqsim/process/safety/scenario/DynamicSafetyScenarioRunner.java`
+- `neqsim-process/src/main/java/neqsim/process/engineering/pid/`
+- `neqsim-process/src/main/java/neqsim/process/processmodel/dexpi/Dexpi201XmlWriter.java`
+- `neqsim-process/src/main/java/neqsim/process/engineering/dexpi/DexpiEngineeringExporter.java`
+- `neqsim-process/src/main/java/neqsim/process/safety/scenario/DynamicSafetyScenarioRunner.java`
 - `docs/pid-design-synthesis.md`
 - `docs/engineering/dexpi-guide.md`
 

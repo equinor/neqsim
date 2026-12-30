@@ -187,7 +187,7 @@ discussion section. The remaining half is the cross-figure synthesis
 - Every block has all four parts.
 - `linked_claim_id` exists in `approved_claims.json` (Type 1 papers only — skipped when no claims manifest is present, e.g. book chapters, Type 2 task reports).
 - `linked_results` keys exist in `results.json["key_results"]` when `results.json` is present.
-- `neqsim_classes` strings match real classes in `src/main/java/` when supplied.
+- `neqsim_classes` strings match real classes in `neqsim-process/src/main/java/` when supplied.
 - No anti-pattern phrases (configurable list).
 
 A failing check is a `BLOCKER` for `journal-formatter` packaging (Type 1). For book builds and task reports, a failing check is a `WARNING` — the build proceeds but the issue is logged for the next iteration.

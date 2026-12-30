@@ -7,13 +7,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "process" / "equipment" / "separators.md"
 SEPARATOR_SOURCE = (
-    ROOT / "src/main/java/neqsim/process/equipment/separator/Separator.java"
+    ROOT / "neqsim-process/src/main/java/neqsim/process/equipment/separator/Separator.java"
 )
 THREE_PHASE_SOURCE = (
-    ROOT / "src/main/java/neqsim/process/equipment/separator/ThreePhaseSeparator.java"
+    ROOT / "neqsim-process/src/main/java/neqsim/process/equipment/separator/ThreePhaseSeparator.java"
 )
 DESIGN_SOURCE = ROOT / (
-    "src/main/java/neqsim/process/mechanicaldesign/separator/"
+    "neqsim-process/src/main/java/neqsim/process/mechanicaldesign/separator/"
     "SeparatorMechanicalDesign.java"
 )
 
@@ -157,7 +157,7 @@ class SeparatorCoreDocumentationTest(unittest.TestCase):
         java_test = (
             ROOT
             / (
-                "src/test/java/neqsim/process/equipment/separator/"
+                "neqsim-process/src/test/java/neqsim/process/equipment/separator/"
                 "SeparatorGuideDocumentationTest.java"
             )
         ).read_text(encoding="utf-8")

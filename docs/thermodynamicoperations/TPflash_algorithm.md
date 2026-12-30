@@ -409,7 +409,7 @@ The method can be selected via:
 RachfordRice.setMethod("Nielsen2023");  // or "Michelsen2001"
 ```
 
-See [RachfordRice.java](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/thermodynamicoperations/flashops/RachfordRice.java) for implementation details.
+See [RachfordRice.java](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/thermodynamicoperations/flashops/RachfordRice.java) for implementation details.
 
 ### 1.3 Successive Substitution
 
@@ -515,7 +515,7 @@ $$J_{ij} = \frac{\partial f_i}{\partial u_j} = \frac{1}{\beta}\left(\frac{\delta
 
 **NeqSim Implementation:**
 
-See [SysNewtonRhapsonTPflash.java](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/thermodynamicoperations/flashops/SysNewtonRhapsonTPflash.java) for the full implementation.
+See [SysNewtonRhapsonTPflash.java](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/thermodynamicoperations/flashops/SysNewtonRhapsonTPflash.java) for the full implementation.
 
 **Trace components.** For neutral `SystemSrkEos` and `SystemPrEos` feeds with a
 positive mole fraction at or below 1e-6, the solver adds `1e-8 * max(1, abs(Jii))` to each
@@ -2372,11 +2372,11 @@ GERG and adds no EOS initialization or endpoint snapshot to ordinary or cubic-EO
 
 | File | Description |
 |------|-------------|
-| [TPflash.java](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/thermodynamicoperations/flashops/TPflash.java) | Two-phase flash with SSI and Newton |
-| [TPmultiflash.java](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/thermodynamicoperations/flashops/TPmultiflash.java) | Multi-phase flash with stability analysis |
-| [RachfordRice.java](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/thermodynamicoperations/flashops/RachfordRice.java) | Rachford-Rice equation solvers |
-| [SysNewtonRhapsonTPflash.java](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/thermodynamicoperations/flashops/SysNewtonRhapsonTPflash.java) | Second-order Newton solver |
-| [ChemicalReactionOperations.java](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/chemicalreactions/ChemicalReactionOperations.java) | Chemical equilibrium solver |
+| [TPflash.java](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/thermodynamicoperations/flashops/TPflash.java) | Two-phase flash with SSI and Newton |
+| [TPmultiflash.java](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/thermodynamicoperations/flashops/TPmultiflash.java) | Multi-phase flash with stability analysis |
+| [RachfordRice.java](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/thermodynamicoperations/flashops/RachfordRice.java) | Rachford-Rice equation solvers |
+| [SysNewtonRhapsonTPflash.java](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/thermodynamicoperations/flashops/SysNewtonRhapsonTPflash.java) | Second-order Newton solver |
+| [ChemicalReactionOperations.java](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/chemicalreactions/ChemicalReactionOperations.java) | Chemical equilibrium solver |
 
 ---
 
@@ -2553,6 +2553,6 @@ visited in the order selected by the homogeneous reference: vapor then liquid fo
 a liquid reference, liquid then vapor for a gas reference. This trial order does
 not establish global stability.
 
-The linked [source assessment](../../src/test/resources/neqsim/thermo/mixingrule/hv-meg-aqueous/README.md)
+The linked [source assessment](../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-meg-aqueous/README.md)
 separates physical pressure errors from numerical closure. Do not loosen tolerances,
 force phases or refit interactions to conceal a failed discovery calculation.
