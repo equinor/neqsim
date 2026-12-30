@@ -34,6 +34,20 @@ public class OverpressureExtensionsTest {
     return fluid;
   }
 
+  /** A liquid that is too thick for the viscosity correction gives a warning in the study. */
+  @Test
+  public void tooViscousLiquidGivesStudyWarning() {
+    ProtectedItem item = new ProtectedItem("V-VISCOUS", 10.0).setReliefSetPressureBara(10.0).setBackPressureBara(1.0);
+    for (double viscosity : new double[] {1.0, 20.0}) {
+      ReliefScenario scenario = new ReliefScenario.Builder("Thick oil", ReliefCause.BLOCKED_OUTLET)
+          .phase(ReliefPhase.LIQUID).reliefRateKgPerS(1.08).reliefTemperatureK(310.0).densityKgPerM3(900.0)
+          .viscosityPaS(viscosity).build();
+      OverpressureStudyResult result = new OverpressureProtectionStudy(item).addScenario(scenario).evaluate();
+      boolean warned = result.getWarnings().stream().anyMatch(text -> text.contains("too viscous"));
+      assertEquals(viscosity > 10.0, warned, result.getWarnings().toString());
+    }
+  }
+
   /** Fire heat input scales with wetted area and the relief rate equals Q/latent heat. */
   @Test
   public void fireCaseReliefScalesWithWettedArea() {

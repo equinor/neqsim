@@ -73,6 +73,12 @@ public final class ReliefValveSizing {
    */
   private static final double AREA_ROUNDING_TOLERANCE = 1.0e-9;
 
+  /** Reynolds number in the orifice from which viscosity no longer reduces the liquid capacity. */
+  private static final double INVISCID_REYNOLDS_NUMBER = 1.0e5;
+
+  /** Lowest viscosity correction factor Kv that is used. The API 520 equation is not supported for thicker liquid. */
+  private static final double MINIMUM_VISCOSITY_FACTOR = 0.2;
+
   /** Largest number of parallel valves that is reported. A larger demand points to a wrong unit in the input. */
   private static final int MAX_PARALLEL_VALVES = 1000;
 
@@ -832,13 +838,31 @@ public final class ReliefValveSizing {
   }
 
   /**
-   * Validates that one standard orifice covers a liquid relief demand.
+   * Validates that one standard orifice covers a liquid relief demand, and that the liquid is not too thick for the
+   * viscosity correction.
    *
    * @param result liquid PSV sizing result to validate
    * @return validation message (empty if valid, otherwise describes the issue)
    */
   public static String validateSizing(LiquidPSVSizingResult result) {
-    return undersizedMessage(result.getRequiredAreaIn2(), result.getOrificeSelection());
+    return undersizedMessage(result.getRequiredAreaIn2(), result.getOrificeSelection()) + viscosityLimitMessage(result);
+  }
+
+  /**
+   * Warns when the viscosity correction is held at its lower limit. The equation then asks for a larger area than the
+   * one reported.
+   *
+   * @param result liquid PSV sizing result
+   * @return message ending with a space, or an empty text when the correction is inside its range
+   */
+  public static String viscosityLimitMessage(LiquidPSVSizingResult result) {
+    if (!result.isViscosityCorrectionAtLimit()) {
+      return "";
+    }
+    return String.format(Locale.ROOT,
+        "The liquid is too viscous for the API 520 viscosity correction: Kv is held at its lower limit of %.1f, so the "
+            + "required area can be too small. Use a capacity tested for this viscosity. ",
+        MINIMUM_VISCOSITY_FACTOR);
   }
 
   /**
@@ -916,6 +940,7 @@ public final class ReliefValveSizing {
     private final double kd;
     private final double kw;
     private final double kv;
+    private final double reynoldsNumber;
     private final OrificeSelection selection;
 
     /**
@@ -934,7 +959,7 @@ public final class ReliefValveSizing {
     public LiquidPSVSizingResult(double requiredAreaM2, double requiredAreaIn2, double massFlowRate,
         double volumeFlowRate, String recommendedOrifice, double selectedAreaIn2, double kd, double kw, double kv) {
       this(requiredAreaM2, requiredAreaIn2, massFlowRate, volumeFlowRate, recommendedOrifice, selectedAreaIn2, kd, kw,
-          kv, suppliedOrifice(recommendedOrifice, selectedAreaIn2, requiredAreaIn2));
+          kv, NOT_GIVEN, suppliedOrifice(recommendedOrifice, selectedAreaIn2, requiredAreaIn2));
     }
 
     /**
@@ -949,11 +974,12 @@ public final class ReliefValveSizing {
      * @param kd Discharge coefficient
      * @param kw Back pressure correction factor
      * @param kv Viscosity correction factor
+     * @param reynoldsNumber Reynolds number in one selected orifice, behind the viscosity correction
      * @param selection Orifice and number of valves for the demand
      */
     private LiquidPSVSizingResult(double requiredAreaM2, double requiredAreaIn2, double massFlowRate,
         double volumeFlowRate, String recommendedOrifice, double selectedAreaIn2, double kd, double kw, double kv,
-        OrificeSelection selection) {
+        double reynoldsNumber, OrificeSelection selection) {
       this.selection = selection;
       this.requiredAreaM2 = requiredAreaM2;
       this.requiredAreaIn2 = requiredAreaIn2;
@@ -964,6 +990,7 @@ public final class ReliefValveSizing {
       this.kd = kd;
       this.kw = kw;
       this.kv = kv;
+      this.reynoldsNumber = reynoldsNumber;
     }
 
     /**
@@ -1084,12 +1111,32 @@ public final class ReliefValveSizing {
     }
 
     /**
-     * Gets the viscosity correction factor.
+     * Gets the viscosity correction factor. It is calculated from {@link #getReynoldsNumber()}.
      *
      * @return viscosity correction Kv
      */
     public double getViscosityCorrectionFactor() {
       return kv;
+    }
+
+    /**
+     * Gets the Reynolds number behind the viscosity correction. It is the one for the flow through one valve and the
+     * selected standard orifice {@link #getSelectedAreaIn2()}, as in API 520.
+     *
+     * @return Reynolds number, infinite when no viscosity was given, NaN for a result created from supplied factors
+     */
+    public double getReynoldsNumber() {
+      return reynoldsNumber;
+    }
+
+    /**
+     * Checks whether the viscosity correction is held at its lower limit. The real correction is then stronger, and the
+     * required area can be too small.
+     *
+     * @return true when the liquid is too viscous for the correction
+     */
+    public boolean isViscosityCorrectionAtLimit() {
+      return kv <= MINIMUM_VISCOSITY_FACTOR;
     }
   }
 
@@ -1109,14 +1156,22 @@ public final class ReliefValveSizing {
    * pressure [psig].
    * </p>
    *
+   * <p>
+   * The viscosity correction Kv depends on the Reynolds number in the standard orifice that is fitted, not in the
+   * calculated area. The orifice is therefore selected without Kv first, Kv is calculated for that orifice, and the
+   * next larger orifice is tried until the corrected area fits. For several valves the required area is the sum for all
+   * valves, each with its own share of the flow.
+   * </p>
+   *
    * @param volumeFlowRate Volume flow rate at relieving conditions [m3/s]
    * @param liquidDensity Liquid density at relieving conditions [kg/m3]
    * @param setPressure PSV set pressure [Pa absolute]
    * @param overpressureFraction Overpressure fraction (0.10 or 0.25 for fire)
    * @param backPressure Downstream/back pressure [Pa absolute]
-   * @param viscosity Dynamic viscosity [Pa*s]
+   * @param viscosity Dynamic viscosity [Pa*s], zero or less for no viscosity correction
    * @param isBalancedBellows true for balanced-bellows PSV
    * @return Liquid PSV sizing result
+   * @throws IllegalArgumentException if an input is outside its physical range or more than 1000 valves are needed
    */
   public static LiquidPSVSizingResult calculateLiquidReliefArea(double volumeFlowRate, double liquidDensity,
       double setPressure, double overpressureFraction, double backPressure, double viscosity,
@@ -1126,6 +1181,9 @@ public final class ReliefValveSizing {
     }
     if (setPressure <= 0.0 || liquidDensity <= 0.0) {
       throw new IllegalArgumentException("Set pressure and density must be positive");
+    }
+    if (!Double.isFinite(viscosity)) {
+      throw new IllegalArgumentException("Viscosity must be finite");
     }
 
     double waterDensity = 999.0;
@@ -1151,8 +1209,6 @@ public final class ReliefValveSizing {
     }
 
     double dp = (relievingPressure - backPressure) / 6894.76;
-    double kv = liquidViscosityCorrection(volumeFlowRate, liquidDensity, viscosity,
-        QGpm / (38.0 * kd * kw) * Math.sqrt(specificGravity / dp));
 
     // Overpressure correction (Kp)
     double kp = 1.0;
@@ -1163,75 +1219,118 @@ public final class ReliefValveSizing {
 
     // Area without viscosity correction. It is linear in the flow, so n valves need 1/n of it each.
     double inviscidAreaIn2 = QGpm / (38.0 * kd * kw * kp) * Math.sqrt(specificGravity / dp);
+    OrificeSelection selection = selectLiquidOrifices(inviscidAreaIn2, volumeFlowRate, liquidDensity, viscosity);
+
+    // Kv of the selected orifice, so that the reported factor, orifice and area belong together.
+    int numberOfValves = selection.getNumberOfValves();
+    double reynolds = orificeReynoldsNumber(volumeFlowRate / numberOfValves, liquidDensity, viscosity,
+        selection.getAreaIn2());
+    double kv = viscosityCorrectionFactor(reynolds);
     double aIn2 = inviscidAreaIn2 / kv;
     double aM2 = aIn2 * M2_PER_IN2;
     double massFlowRate = volumeFlowRate * liquidDensity;
 
-    OrificeSelection selection = selectLiquidOrifices(inviscidAreaIn2, kp, volumeFlowRate, liquidDensity, viscosity,
-        minimumNumberOfValves(aIn2));
-
     return new LiquidPSVSizingResult(aM2, aIn2, massFlowRate, volumeFlowRate, selection.getOrifice(),
-        selection.getAreaIn2(), kd, kw, kv, selection);
+        selection.getAreaIn2(), kd, kw, kv, reynolds, selection);
   }
 
   /**
-   * Calculates the API 520 viscosity correction factor from the Reynolds number in the orifice.
+   * Calculates the Reynolds number in an orifice, with the diameter of a circle of the same area.
    *
    * @param volumeFlowRate flow through the orifice [m3/s]
    * @param liquidDensity liquid density [kg/m3]
-   * @param viscosity dynamic viscosity [Pa*s], zero or less for no correction
-   * @param inviscidAreaIn2 orifice area for that flow without viscosity and overpressure correction [in2]
-   * @return correction factor Kv from 0.2 to 1
+   * @param viscosity dynamic viscosity [Pa*s], zero or less when viscosity is ignored
+   * @param areaIn2 orifice area [in2]
+   * @return Reynolds number, infinite when viscosity is ignored
    */
-  private static double liquidViscosityCorrection(double volumeFlowRate, double liquidDensity, double viscosity,
-      double inviscidAreaIn2) {
-    if (viscosity <= 0.0 || inviscidAreaIn2 <= 0.0) {
-      return 1.0;
+  private static double orificeReynoldsNumber(double volumeFlowRate, double liquidDensity, double viscosity,
+      double areaIn2) {
+    if (viscosity <= 0.0) {
+      return Double.POSITIVE_INFINITY;
     }
-    double areaM2 = inviscidAreaIn2 * M2_PER_IN2;
+    double areaM2 = areaIn2 * M2_PER_IN2;
     double equivalentDiameter = Math.sqrt(4.0 * areaM2 / Math.PI);
     double velocity = volumeFlowRate / areaM2;
-    double reynolds = liquidDensity * velocity * equivalentDiameter / viscosity;
-    if (reynolds <= 0 || reynolds >= 100000) {
+    return liquidDensity * velocity * equivalentDiameter / viscosity;
+  }
+
+  /**
+   * Calculates the API 520 viscosity correction factor.
+   *
+   * @param reynolds Reynolds number in the selected orifice
+   * @return correction factor Kv from 0.2 to 1
+   */
+  private static double viscosityCorrectionFactor(double reynolds) {
+    if (reynolds >= INVISCID_REYNOLDS_NUMBER) {
       return 1.0;
     }
     // API 520 viscosity correction: Kv = (0.9935 + 2.878/Re^0.5 + 342.75/Re^1.5)^(-1)
-    double kv = 1.0 / (0.9935 + 2.878 / Math.sqrt(reynolds) + 342.75 / Math.pow(reynolds, 1.5));
-    return Math.min(Math.max(kv, 0.2), 1.0);
+    double rootReynolds = Math.sqrt(reynolds);
+    double kv = 1.0 / (0.9935 + 2.878 / rootReynolds + 342.75 / (reynolds * rootReynolds));
+    return Math.min(Math.max(kv, MINIMUM_VISCOSITY_FACTOR), 1.0);
   }
 
   /**
    * Selects the orifice and number of valves for liquid service.
    *
    * <p>
-   * A smaller orifice has a lower Reynolds number and therefore a lower viscosity factor, so n valves for a viscous
-   * liquid need slightly more than 1/n of the area each. The viscosity factor is calculated again for the flow through
-   * one valve, and valves are added until the area of each valve is not above the largest standard orifice.
+   * The search starts with the smallest number of valves that could pass the liquid without viscosity. When no standard
+   * orifice is large enough after the viscosity correction, one more valve is tried. Each valve is sized for its own
+   * share of the flow.
    * </p>
    *
    * @param inviscidAreaIn2 area for the full flow without viscosity correction [in2]
-   * @param kp overpressure correction factor included in that area
    * @param volumeFlowRate full volume flow [m3/s]
    * @param liquidDensity liquid density [kg/m3]
    * @param viscosity dynamic viscosity [Pa*s]
-   * @param firstNumberOfValves number of valves to try first
    * @return orifice and number of valves
+   * @throws IllegalArgumentException if the area is not finite and positive, or needs an unrealistic number of valves
    */
-  private static OrificeSelection selectLiquidOrifices(double inviscidAreaIn2, double kp, double volumeFlowRate,
-      double liquidDensity, double viscosity, int firstNumberOfValves) {
-    int numberOfValves = firstNumberOfValves;
-    while (numberOfValves <= MAX_PARALLEL_VALVES) {
-      double inviscidPerValveIn2 = inviscidAreaIn2 / numberOfValves;
-      double kv = liquidViscosityCorrection(volumeFlowRate / numberOfValves, liquidDensity, viscosity,
-          inviscidPerValveIn2 * kp);
-      double requiredPerValveIn2 = inviscidPerValveIn2 / kv;
-      if (minimumNumberOfValves(requiredPerValveIn2) == 1) {
-        return selectForValves(numberOfValves, requiredPerValveIn2);
+  private static OrificeSelection selectLiquidOrifices(double inviscidAreaIn2, double volumeFlowRate,
+      double liquidDensity, double viscosity) {
+    int firstNumberOfValves = minimumNumberOfValves(inviscidAreaIn2);
+    for (int valves = firstNumberOfValves; valves <= MAX_PARALLEL_VALVES; valves++) {
+      OrificeSelection selection = selectViscousOrifice(valves, inviscidAreaIn2 / valves, volumeFlowRate / valves,
+          liquidDensity, viscosity);
+      if (selection != null) {
+        return selection;
       }
-      numberOfValves++;
     }
     throw new IllegalArgumentException(
         "Viscous relief demand needs more than " + MAX_PARALLEL_VALVES + " parallel valves. Check the input units.");
+  }
+
+  /**
+   * Finds the smallest standard orifice that passes the flow of one valve after its own viscosity correction.
+   *
+   * <p>
+   * The same flow has a lower Reynolds number in a larger orifice, so the required area grows a little with every step.
+   * The sizes are tried in rising order. The first one that covers its own required area is the smallest that does, and
+   * no iteration is needed.
+   * </p>
+   *
+   * @param numberOfValves number of equal valves in parallel
+   * @param inviscidAreaIn2 area of one valve without viscosity correction [in2]
+   * @param volumeFlowRate flow through one valve [m3/s]
+   * @param liquidDensity liquid density [kg/m3]
+   * @param viscosity dynamic viscosity [Pa*s]
+   * @return selection, or null when the largest standard orifice is too small
+   */
+  private static OrificeSelection selectViscousOrifice(int numberOfValves, double inviscidAreaIn2,
+      double volumeFlowRate, double liquidDensity, double viscosity) {
+    for (int i = 0; i < STANDARD_ORIFICE_AREAS_IN2.length; i++) {
+      double orificeAreaIn2 = STANDARD_ORIFICE_AREAS_IN2[i];
+      if (orificeAreaIn2 < inviscidAreaIn2 * (1.0 - AREA_ROUNDING_TOLERANCE)) {
+        continue; // Too small even without viscosity, so its correction is not needed.
+      }
+      double kv = viscosityCorrectionFactor(
+          orificeReynoldsNumber(volumeFlowRate, liquidDensity, viscosity, orificeAreaIn2));
+      double requiredAreaIn2 = inviscidAreaIn2 / kv;
+      if (orificeAreaIn2 >= requiredAreaIn2 * (1.0 - AREA_ROUNDING_TOLERANCE)) {
+        return new OrificeSelection(numberOfValves, STANDARD_ORIFICE_LETTERS[i], orificeAreaIn2, requiredAreaIn2);
+      }
+    }
+    return null;
   }
 
   // ============================================================================

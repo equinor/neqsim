@@ -161,6 +161,11 @@ LiquidPSVSizingResult lpsv = ReliefValveSizing.calculateLiquidReliefArea(
 );
 ```
 
+Kv uses the Reynolds number in the selected standard orifice, as in API 520 (`getReynoldsNumber()`). NeqSim 3.32.0 and
+earlier used the calculated area, which gave too small areas for thick oil (593 instead of 688 mm2 for 0.012 m3/s at
+5 Pa s): calculate them again. When `isViscosityCorrectionAtLimit()` is true, Kv is held at 0.2 and the area can be too
+small; ask for a capacity that is tested for the viscosity.
+
 ## Pattern 4 — Two-phase area screening
 
 ```java

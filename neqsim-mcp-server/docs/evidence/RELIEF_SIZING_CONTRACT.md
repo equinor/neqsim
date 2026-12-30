@@ -43,6 +43,11 @@ optional inputs describe the back pressure:
 The area assumes full valve lift. When the back pressure can reduce the lift, the reply has `warnings` and the quality
 gate verdict is `warning`.
 
+For `liquid`, `Kv_viscosityCorrection` is calculated for the flow of one valve in the selected standard orifice, as in
+API 520. `Re_selectedOrifice` gives the Reynolds number behind it. When `Kv` is held at its lower limit of 0.2, the area
+can be too small, and the reply has a warning. NeqSim 3.32.0 and earlier used the smaller calculated area for the
+Reynolds number, which gave areas for thick oil that were too small.
+
 For `gas`, `liquid` and `twoPhase`, the `sizing` block gives the orifice as follows:
 
 | Field | Meaning |
