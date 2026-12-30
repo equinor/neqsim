@@ -117,8 +117,8 @@ and remains an explicit engineering `HOLD`.
 From the repository root with Java 17+, Maven, Python and JPype1 installed:
 
 ```sh
-./mvnw -B -ntp test-compile dependency:build-classpath -Dmdep.outputFile=target/relief-classpath.txt
-export NEQSIM_CLASSPATH="$PWD/target/test-classes:$PWD/target/classes:$(cat target/relief-classpath.txt)"
+./mvnw -B -ntp -pl :neqsim-process test-compile dependency:build-classpath -Dmdep.outputFile=target/relief-classpath.txt
+export NEQSIM_CLASSPATH="$PWD/neqsim-process/target/test-classes:$PWD/neqsim-process/target/classes:$(cat neqsim-process/target/relief-classpath.txt)"
 rev=$(git rev-parse HEAD)
 python examples/relief/verify_v101_disposal.py v101-results --revision "$rev" --run
 python examples/relief/steady_disposal_limit.py

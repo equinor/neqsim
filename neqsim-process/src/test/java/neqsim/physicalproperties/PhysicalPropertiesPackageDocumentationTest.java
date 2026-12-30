@@ -19,6 +19,7 @@ import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.physicalproperties.methods.commonphasephysicalproperties.viscosity.FrictionTheoryViscosityMethod;
@@ -48,6 +49,7 @@ class PhysicalPropertiesPackageDocumentationTest {
    * @throws Exception if guide source cannot be compiled or executed
    */
   @Test
+  @Tag("documentation")
   void literalGuideProgramsCompileAndRun() throws Exception {
     String[][] examples = {{"<!-- physical-properties-example: overview -->", "PhysicalPropertiesOverview"},
         {"<!-- physical-properties-example: phase-specific -->", "PhaseSpecificPhysicalProperties"},

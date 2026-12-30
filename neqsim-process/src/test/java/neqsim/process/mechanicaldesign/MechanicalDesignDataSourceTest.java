@@ -17,7 +17,7 @@ class MechanicalDesignDataSourceTest {
 
   @BeforeAll
   static void setup() {
-    csvPath = Paths.get("src", "test", "resources", "design_limits_test.csv");
+    csvPath = Paths.get("neqsim-process", "src", "test", "resources", "design_limits_test.csv");
   }
 
   @Test

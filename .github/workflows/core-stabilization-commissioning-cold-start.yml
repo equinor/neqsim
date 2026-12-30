@@ -44,7 +44,7 @@ jobs:
           ./mvnw -B -ntp -pl :neqsim-process dependency:build-classpath -Dmdep.outputFile=target/stabilization-classpath.txt
       - name: Execute native V-101 cold-start qualification
         run: |
-          export NEQSIM_CLASSPATH="$PWD/target/test-classes:$PWD/target/classes:$(cat target/stabilization-classpath.txt)"
+          export NEQSIM_CLASSPATH="$PWD/neqsim-process/target/test-classes:$PWD/neqsim-process/target/classes:$(cat neqsim-process/target/stabilization-classpath.txt)"
           mkdir -p target/stabilization-commissioning
           uv run --project devtools --locked python examples/stabilization-commissioning/cold_start.py             > target/stabilization-commissioning/cold-start-console.json
       - name: Retain procedure, trace and numerical evidence

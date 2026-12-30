@@ -134,7 +134,7 @@ The AI agent has a concrete reference for what "working code" looks like.
 ## Test Execution Notes
 
 ### Prerequisites
-- Java 21+ for the MCP module; the NeqSim core library also supports Java 8
+- Java 21+ for the MCP module; the NeqSim core library requires Java 17 or newer
 - Maven 3.8.9+
 - Current core installed with `./mvnw -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true` from the repository root
 

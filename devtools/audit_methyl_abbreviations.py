@@ -172,7 +172,16 @@ def main(argv=None):
     """
     here = os.path.dirname(os.path.abspath(__file__))
     default_comp = os.path.normpath(
-        os.path.join(here, os.pardir, "src", "main", "resources", "data", "COMP.csv")
+        os.path.join(
+            here,
+            os.pardir,
+            "neqsim-process",
+            "src",
+            "main",
+            "resources",
+            "data",
+            "COMP.csv",
+        )
     )
 
     parser = argparse.ArgumentParser(description=__doc__)

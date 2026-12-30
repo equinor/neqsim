@@ -25,7 +25,7 @@ KEYS = (Recovery("top", "propane", .77, .79), Recovery("bottom", "n-butane", .92
 def setUpModule():
     global Column, Stream, Fluid
     sys.dont_write_bytecode = True
-    classes = ROOT / "target" / "classes"
+    classes = ROOT / "neqsim-process" / "target" / "classes"
     if not ((classes / "neqsim/process/equipment/distillation/DistillationColumn.class").is_file()
             and (ROOT / "target/neqsim-dev-classpath.txt").is_file()
             and (ROOT / "pom.xml").is_file()):
@@ -82,7 +82,7 @@ class ColumnTests(unittest.TestCase):
         # equals mole recovery; do not use the production flow*z calculation.
         feed = c.getFeedStreams(2).get(0)
         for k, product, expected in [("propane", d, .7783), ("n-butane", b, .9346)]:
-            def mass(s):
+            def mass(s, k=k):
                 return s.getFluid().getComponent(k).getNumberOfmoles() * s.getFluid().getComponent(k).getMolarMass()
             self.assertAlmostEqual(mass(product)/mass(feed), expected, delta=.001)
             self.assertAlmostEqual(mass(d)+mass(b), mass(feed), delta=1e-6)
@@ -98,7 +98,7 @@ class ColumnTests(unittest.TestCase):
             with self.subTest(mode=mode):
                 builds = []
 
-                def factory():
+                def factory(builds=builds, mode=mode):
                     builds.append(binary(mode))
                     return builds[-1]
 

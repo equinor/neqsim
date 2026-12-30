@@ -768,8 +768,8 @@ public class ProcessInterconnectionDesign implements java.io.Serializable {
    */
   public String generatePipingReport() {
     StringBuilder sb = new StringBuilder();
-    String separator = repeat("=", 60);
-    String subSeparator = repeat("-", 60);
+    String separator = "=".repeat(60);
+    String subSeparator = "-".repeat(60);
 
     sb.append(separator).append("\n");
     sb.append("INTERCONNECTING PIPING ESTIMATE\n");
@@ -809,18 +809,4 @@ public class ProcessInterconnectionDesign implements java.io.Serializable {
     return sb.toString();
   }
 
-  /**
-   * Repeat a string n times (Java 8 compatible).
-   *
-   * @param str string to repeat
-   * @param count number of times
-   * @return repeated string
-   */
-  private static String repeat(String str, int count) {
-    StringBuilder sb = new StringBuilder();
-    for (int i = 0; i < count; i++) {
-      sb.append(str);
-    }
-    return sb.toString();
-  }
 }

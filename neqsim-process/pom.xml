@@ -35,10 +35,12 @@
 		<checkstyle.version>14.5.0</checkstyle.version>
 		<skipFlattening>false</skipFlattening>
 		<argLine></argLine>
-		<!-- Exclude slow and benchmark tests by default. Run with -DexcludedTestGroups= to include
+		<!-- Exclude slow, benchmark, and documentation tests by default. Run with -DexcludedTestGroups= to include
 		all tests. "benchmark" marks assertion-free profiling classes that only emit reports; they are
 		never run in CI. -->
-		<excludedTestGroups>slow,benchmark</excludedTestGroups>
+		<excludedTestGroups>slow,benchmark,documentation</excludedTestGroups>
+		<!-- Tests read repository files (docs, README, workflows), so they run from the root. -->
+		<testWorkingDirectory>${project.basedir}/..</testWorkingDirectory>
 		<surefire.forkCount>1</surefire.forkCount>
 		<!-- Keep Maven PMD's default rules and report locations for full Code Health runs. -->
 		<pmd.ruleset>/rulesets/java/maven-pmd-plugin-default.xml</pmd.ruleset>
@@ -423,12 +425,15 @@
 					<!-- Keep class execution order identical across filesystems and operating
 					systems. -->
 					<runOrder>alphabetical</runOrder>
+					<workingDirectory>${testWorkingDirectory}</workingDirectory>
+					<!-- Surefire sets the basedir system property from this parameter. -->
+					<basedir>${testWorkingDirectory}</basedir>
 					<!-- Test classes run in one JVM by default. CI sets -Dsurefire.forkCount=3 to
 					run
 					     classes in parallel JVMs (each with its own static state); reuseForks keeps JVM start-up cost low. -->
 					<forkCount>${surefire.forkCount}</forkCount>
 					<reuseForks>true</reuseForks>
-					<!-- Exclude slow tests by default. Run with -DincludeSlow=true to include them -->
+					<!-- Override excludedTestGroups when explicitly selecting excluded tests. -->
 					<excludedGroups>${excludedTestGroups}</excludedGroups>
 				</configuration>
 			</plugin>
@@ -442,6 +447,8 @@
 						--add-opens=java.base/java.lang=ALL-UNNAMED
 						--add-opens=java.base/java.io=ALL-UNNAMED
 						--add-opens=java.base/java.lang.reflect=ALL-UNNAMED</argLine>
+					<workingDirectory>${testWorkingDirectory}</workingDirectory>
+					<basedir>${testWorkingDirectory}</basedir>
 				</configuration>
 			</plugin>
 			<plugin>

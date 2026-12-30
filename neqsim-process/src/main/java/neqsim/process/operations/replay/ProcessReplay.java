@@ -381,7 +381,7 @@ public class ProcessReplay implements Serializable {
     if (steadyStateDetector != null) {
       for (Map.Entry<String, Double> entry : values.entrySet()) {
         if (steadyStateDetector.getVariable(entry.getKey()) != null && entry.getValue() != null
-            && ReplayBinding.isFinite(entry.getValue())) {
+            && Double.isFinite(entry.getValue())) {
           steadyStateDetector.updateVariable(entry.getKey(), entry.getValue());
         }
       }

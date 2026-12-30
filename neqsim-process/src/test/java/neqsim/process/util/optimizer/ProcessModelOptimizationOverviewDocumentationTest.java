@@ -21,6 +21,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.NeqSimTest;
@@ -165,6 +166,7 @@ public class ProcessModelOptimizationOverviewDocumentationTest extends NeqSimTes
   }
 
   @Test
+  @Tag("documentation")
   void advancedOverviewFragmentsCompileAndExecuteWithPhysicalFixtures() throws Exception {
     String document = new String(Files.readAllBytes(Paths.get("docs/process/optimization/OPTIMIZATION_OVERVIEW.md")),
         StandardCharsets.UTF_8);

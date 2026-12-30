@@ -17,6 +17,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.fluidmechanics.flownode.twophasenode.twophasepipeflownode.StratifiedFlowNode;
@@ -37,6 +38,7 @@ class PipelineGuideDocumentationTest extends neqsim.NeqSimTest {
   Path temporaryDirectory;
 
   @Test
+  @Tag("documentation")
   void gasExportConservesFlowAndDocumentsConstantTemperatureBehavior() throws Exception {
     AdiabaticPipe pipe = (AdiabaticPipe) runExample(PIPELINE_GUIDE, "gas-export", "pipeline");
     assertHydraulicResult(pipe);
@@ -47,6 +49,7 @@ class PipelineGuideDocumentationTest extends neqsim.NeqSimTest {
   }
 
   @Test
+  @Tag("documentation")
   void subseaExampleHasAlignedProfilesAndCooling() throws Exception {
     PipeBeggsAndBrills pipe = (PipeBeggsAndBrills) runExample(PIPELINE_GUIDE, "subsea-flowline", "pipeline");
     assertHydraulicResult(pipe);
@@ -59,6 +62,7 @@ class PipelineGuideDocumentationTest extends neqsim.NeqSimTest {
   }
 
   @Test
+  @Tag("documentation")
   void riserHasConsistentElevationAndPositiveHoldup() throws Exception {
     PipeBeggsAndBrills pipe = (PipeBeggsAndBrills) runExample(PIPELINE_GUIDE, "riser", "pipeline");
     assertHydraulicResult(pipe);
@@ -69,6 +73,7 @@ class PipelineGuideDocumentationTest extends neqsim.NeqSimTest {
   }
 
   @Test
+  @Tag("documentation")
   void mechanicalDesignUsesMetresAndIntegerLocationClass() throws Exception {
     double thicknessM = (Double) runExample(PIPELINE_GUIDE, "mechanical-design", "minimumThicknessM");
     assertTrue(thicknessM > 0.003 && thicknessM < 0.1,
@@ -76,6 +81,7 @@ class PipelineGuideDocumentationTest extends neqsim.NeqSimTest {
   }
 
   @Test
+  @Tag("documentation")
   void lowLevelSinglePhaseExampleConservesBoundaryFlux() throws Exception {
     PipeFlowSystem flow = (PipeFlowSystem) runExample("docs/fluidmechanics/README.md", "single-phase", "flow");
     assertTrue(flow.getConvergenceReport().isConverged(), flow.getConvergenceReport().getMessage());
@@ -106,6 +112,7 @@ class PipelineGuideDocumentationTest extends neqsim.NeqSimTest {
   }
 
   @Test
+  @Tag("documentation")
   void twoPhaseFactoryReturnsFiniteAlignedResults() throws Exception {
     PipeFlowResult result = (PipeFlowResult) runExample("docs/fluidmechanics/README.md", "two-phase-factory", "result");
     assertTrue(Double.isFinite(result.getOutletPressure()) && result.getOutletPressure() > 0.0);
@@ -118,6 +125,7 @@ class PipelineGuideDocumentationTest extends neqsim.NeqSimTest {
   }
 
   @Test
+  @Tag("documentation")
   void wallGeometryHasFiniteInsulatedResistance() throws Exception {
     PipeData pipe = (PipeData) runExample(HEAT_GUIDE, "wall-geometry", "pipe");
     assertEquals(0.06, pipe.getTotalWallThickness(), 1.0e-10);
@@ -126,6 +134,7 @@ class PipelineGuideDocumentationTest extends neqsim.NeqSimTest {
   }
 
   @Test
+  @Tag("documentation")
   void singlePhaseGasCoolsWithConservedComposition() throws Exception {
     PipeBeggsAndBrills pipe = (PipeBeggsAndBrills) runExample(HEAT_GUIDE, "gas-cooling", "pipeline");
     assertHydraulicResult(pipe);
@@ -135,6 +144,7 @@ class PipelineGuideDocumentationTest extends neqsim.NeqSimTest {
   }
 
   @Test
+  @Tag("documentation")
   void equilibriumNodeHasNoMaterialHeatDrivingForce() throws Exception {
     StratifiedFlowNode node = (StratifiedFlowNode) runExample(HEAT_GUIDE, "interphase-equilibrium", "node");
     assertEquals(2, node.getBulkSystem().getNumberOfPhases());
@@ -146,6 +156,7 @@ class PipelineGuideDocumentationTest extends neqsim.NeqSimTest {
   }
 
   @Test
+  @Tag("documentation")
   void coolingProducesCondensateWithConservedFlow() throws Exception {
     PipeBeggsAndBrills pipe = (PipeBeggsAndBrills) runExample(HEAT_GUIDE, "condensation", "pipeline");
     assertHydraulicResult(pipe);
@@ -157,6 +168,7 @@ class PipelineGuideDocumentationTest extends neqsim.NeqSimTest {
   }
 
   @Test
+  @Tag("documentation")
   void evaporationPreparationUsesCurrentStreamPackageAndConservesFeed() throws Exception {
     Stream inlet = (Stream) runExample("docs/fluidmechanics/MassTransferAPI.md", "evaporation-preparation", "inlet");
     assertEquals(100.0, inlet.getFlowRate("kg/hr"), 1.0e-7);

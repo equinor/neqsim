@@ -45,7 +45,7 @@ public class StirredCellNode extends TwoPhaseFlowNode {
     super(system, pipe);
     this.flowNodeType = "stirred cell";
     this.interphaseTransportCoefficient = new InterphaseStirredCellFlow(this);
-    this.fluidBoundary = new neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfercalc.nonequilibriumfluidboundary.filmmodelboundary.KrishnaStandartFilmModel(
+    this.fluidBoundary = new neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfer.nonequilibriumfluid.filmmodel.KrishnaStandartFilmModel(
         this);
   }
 
@@ -60,7 +60,7 @@ public class StirredCellNode extends TwoPhaseFlowNode {
     super(system, pipe);
     this.flowNodeType = "stirred cell";
     this.interphaseTransportCoefficient = new InterphaseStirredCellFlow(this);
-    this.fluidBoundary = new neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfercalc.nonequilibriumfluidboundary.filmmodelboundary.KrishnaStandartFilmModel(
+    this.fluidBoundary = new neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfer.nonequilibriumfluid.filmmodel.KrishnaStandartFilmModel(
         this);
   }
 

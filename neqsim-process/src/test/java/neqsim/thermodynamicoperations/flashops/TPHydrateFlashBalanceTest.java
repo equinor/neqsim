@@ -48,6 +48,7 @@ class TPHydrateFlashBalanceTest {
       logger.info("Issue 3871: T={} K, hydrate fraction={}, structure={}, residual={}", temperature, fraction,
           flash.getStableHydrateStructure(), flash.getLastResidual());
     }
+    java.nio.file.Files.createDirectories(java.nio.file.Paths.get("target"));
     java.nio.file.Files.write(java.nio.file.Paths.get("target/hydrate-3871-validation.csv"), evidence,
         java.nio.charset.StandardCharsets.UTF_8);
   }

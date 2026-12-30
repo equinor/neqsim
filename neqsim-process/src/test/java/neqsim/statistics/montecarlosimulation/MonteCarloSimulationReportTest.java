@@ -15,6 +15,7 @@ import java.util.Arrays;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.statistics.parameterfitting.SampleSet;
@@ -40,6 +41,7 @@ class MonteCarloSimulationReportTest {
    * @throws Exception if a documented snippet cannot be compiled or executed
    */
   @Test
+  @Tag("documentation")
   void documentedReportAnalysisCompilesAndRuns() throws Exception {
     String guide = new String(Files.readAllBytes(Paths.get("docs/statistics/monte_carlo_simulation.md")),
         StandardCharsets.UTF_8);

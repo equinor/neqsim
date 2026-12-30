@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.process.mechanicaldesign.DesignLimitData;
@@ -33,6 +34,7 @@ class MechanicalDesignGuideDocumentationTest {
   Path temporaryDirectory;
 
   @Test
+  @Tag("documentation")
   void designDatabaseFormatsAndExampleUseDeclaredUnits() throws Exception {
     String document = readDocument("mechanical_design_database.md");
     List<String> csvBlocks = codeBlocks(document, "csv");
@@ -54,6 +56,7 @@ class MechanicalDesignGuideDocumentationTest {
   }
 
   @Test
+  @Tag("documentation")
   void torgExampleLoadsAppliesAndCorrectsTemperatureUnits() throws Exception {
     String document = readDocument("torg_integration.md");
     List<String> csvBlocks = codeBlocks(document, "csv");
@@ -71,11 +74,13 @@ class MechanicalDesignGuideDocumentationTest {
   }
 
   @Test
+  @Tag("documentation")
   void fieldExampleExecutesDistinctThroughputsAndChecksPowerTrend() throws Exception {
     compileAndRun(readDocument("field_development_orchestration.md"));
   }
 
   @Test
+  @Tag("documentation")
   void processExampleChecksBalancePressureAndCompleteMechanicalResults() throws Exception {
     compileAndRun(readDocument("process_design_guide.md"));
   }

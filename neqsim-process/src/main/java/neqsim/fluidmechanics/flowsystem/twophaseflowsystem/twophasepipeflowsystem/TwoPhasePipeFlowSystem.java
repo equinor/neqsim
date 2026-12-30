@@ -491,7 +491,7 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
   public void solveSteadyState(int type, UUID id) {
     calcIdentifier = null;
     double[] times = {0.0};
-    display = new neqsim.fluidmechanics.util.fluidmechanicsvisualization.flowsystemvisualization.twophaseflowvisualization.twophasepipeflowvisualization.TwoPhasePipeFlowVisualization(
+    display = new neqsim.fluidmechanics.util.visualization.flowsystem.twophaseflow.twophasepipeflow.TwoPhasePipeFlowVisualization(
         this.getTotalNumberOfNodes(), 1);
     getTimeSeries().setTimes(times);
     neqsim.thermo.system.SystemInterface[] systems = {flowNode[0].getBulkSystem()};
@@ -611,7 +611,7 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
       times[i] = i * timeStep;
     }
 
-    display = new neqsim.fluidmechanics.util.fluidmechanicsvisualization.flowsystemvisualization.twophaseflowvisualization.twophasepipeflowvisualization.TwoPhasePipeFlowVisualization(
+    display = new neqsim.fluidmechanics.util.visualization.flowsystem.twophaseflow.twophasepipeflow.TwoPhasePipeFlowVisualization(
         this.getTotalNumberOfNodes(), times.length);
     getTimeSeries().setTimes(times);
     neqsim.thermo.system.SystemInterface[] systems = {flowNode[0].getBulkSystem()};

@@ -44,32 +44,14 @@ public class HIPPSWithESDExample {
   private static final Logger logger = LogManager.getLogger(HIPPSWithESDExample.class);
 
   /**
-   * Java 8 compatible string repeat utility method.
-   *
-   * @param str the string to repeat
-   * @param count the number of times to repeat
-   * @return the repeated string
-   */
-  private static String repeat(String str, int count) {
-    if (count <= 0) {
-      return "";
-    }
-    StringBuilder sb = new StringBuilder();
-    for (int i = 0; i < count; i++) {
-      sb.append(str);
-    }
-    return sb.toString();
-  }
-
-  /**
    * Main method to run the example.
    *
    * @param args command line arguments
    */
   public static void main(String[] args) {
-    logger.info(repeat("=", 80));
+    logger.info("=".repeat(80));
     logger.info("HIPPS WITH ESD ESCALATION EXAMPLE");
-    logger.info(repeat("=", 80));
+    logger.info("=".repeat(80));
 
     // Create process system
     SystemInterface fluid = new SystemSrkEos(298.15, 50.0);
@@ -105,7 +87,7 @@ public class HIPPSWithESDExample {
     double esdSetpoint = maop * 0.98; // ESD at 98% MAOP = 98 bara
 
     logger.info("SAFETY SYSTEM CONFIGURATION:");
-    logger.info(repeat("-", 80));
+    logger.info("-".repeat(80));
     logger.printf(org.apache.logging.log4j.Level.INFO, "Maximum Allowable Operating Pressure (MAOP): %.1f bara\n",
         maop);
     logger.printf(org.apache.logging.log4j.Level.INFO, "HIPPS Activation Setpoint (95%% MAOP):       %.1f bara\n",
@@ -138,7 +120,7 @@ public class HIPPSWithESDExample {
     hipps.linkToEscalationLogic(esdLogic, 5.0);
 
     logger.info("HIPPS CONFIGURATION:");
-    logger.info(repeat("-", 80));
+    logger.info("-".repeat(80));
     logger.info("Voting Logic: 2oo3 (2 out of 3 pressure transmitters must trip)");
     logger.info("Pressure Transmitters:");
     logger.info("  - PT-101A: Setpoint = " + hippsSetpoint + " bara");
@@ -148,16 +130,16 @@ public class HIPPSWithESDExample {
     logger.info("Escalation: ESD activation after 5 seconds if pressure remains high");
 
     logger.info("ESD CONFIGURATION:");
-    logger.info(repeat("-", 80));
+    logger.info("-".repeat(80));
     logger.info("Activation: Manual (backup) or automatic escalation from HIPPS");
     logger.info("Actions: Trip ESD valve");
 
     // ======================================================================================
     // SCENARIO 1: NORMAL OPERATION
     // ======================================================================================
-    logger.info(repeat("=", 80));
+    logger.info("=".repeat(80));
     logger.info("SCENARIO 1: NORMAL OPERATION (Pressure = 50 bara)");
-    logger.info(repeat("=", 80));
+    logger.info("=".repeat(80));
 
     feedStream.run();
     separator.run();
@@ -177,9 +159,9 @@ public class HIPPSWithESDExample {
     // ======================================================================================
     // SCENARIO 2: HIPPS ACTIVATION (Pressure rises to 96 bara)
     // ======================================================================================
-    logger.info(repeat("=", 80));
+    logger.info("=".repeat(80));
     logger.info("SCENARIO 2: HIPPS ACTIVATION (Pressure rises to 96 bara)");
-    logger.info(repeat("=", 80));
+    logger.info("=".repeat(80));
 
     // Simulate pressure rise
     double highPressure = 96.0; // Above HIPPS setpoint (95 bara)
@@ -192,7 +174,7 @@ public class HIPPSWithESDExample {
     hipps.update(highPressure, highPressure, highPressure);
 
     logger.info("IMMEDIATE RESPONSE:");
-    logger.info(repeat("-", 80));
+    logger.info("-".repeat(80));
     logger.info("PT-101A: " + hippsPT1.toString());
     logger.info("PT-101B: " + hippsPT2.toString());
     logger.info("PT-101C: " + hippsPT3.toString());
@@ -212,9 +194,9 @@ public class HIPPSWithESDExample {
     // ======================================================================================
     // SCENARIO 3: HIPPS FAILURE - ESCALATION TO ESD
     // ======================================================================================
-    logger.info(repeat("=", 80));
+    logger.info("=".repeat(80));
     logger.info("SCENARIO 3: HIPPS FAILURE - ESCALATION TO ESD");
-    logger.info(repeat("=", 80));
+    logger.info("=".repeat(80));
     logger.info("Simulating scenario where HIPPS trips but pressure remains high...");
     logger.info("(This would indicate HIPPS valve failure or continued pressure source)");
 
@@ -264,7 +246,7 @@ public class HIPPSWithESDExample {
     }
 
     logger.info("KEY FEATURES DEMONSTRATED:");
-    logger.info(repeat("-", 80));
+    logger.info("-".repeat(80));
     logger.info("✓ HIPPS acts as first line of defense (95% MAOP)");
     logger.info("✓ 2oo3 voting provides high reliability (SIL 3)");
     logger.info("✓ Rapid isolation valve closure prevents overpressure");
@@ -273,15 +255,15 @@ public class HIPPSWithESDExample {
     logger.info("✓ Defense in depth - multiple independent protection layers");
 
     logger.info("SAFETY INTEGRITY:");
-    logger.info(repeat("-", 80));
+    logger.info("-".repeat(80));
     System.out.println("• HIPPS prevents PSV lifting and flaring (environmental and economic benefit)");
     logger.info("• 2oo3 voting balances safety integrity with availability");
     logger.info("• Allows 1 sensor bypass for maintenance without compromising safety");
     logger.info("• ESD escalation ensures protection even if HIPPS fails");
     logger.info("• Complies with IEC 61508/61511 for SIL 2/3 applications");
 
-    logger.info(repeat("=", 80));
+    logger.info("=".repeat(80));
     logger.info("EXAMPLE COMPLETED");
-    logger.info(repeat("=", 80));
+    logger.info("=".repeat(80));
   }
 }

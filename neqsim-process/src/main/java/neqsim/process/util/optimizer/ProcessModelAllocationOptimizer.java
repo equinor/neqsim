@@ -107,7 +107,7 @@ public final class ProcessModelAllocationOptimizer {
     if (candidateEvaluator == null) {
       throw new IllegalArgumentException("Atomic candidate evaluator must not be null");
     }
-    if (!isFinite(fixedTotal) || fixedTotal <= 0.0) {
+    if (!Double.isFinite(fixedTotal) || fixedTotal <= 0.0) {
       throw new IllegalArgumentException("Fixed allocation total must be finite and positive");
     }
     this.unit = requireText(unit, "Fixed allocation total unit");
@@ -198,7 +198,7 @@ public final class ProcessModelAllocationOptimizer {
    * @return this optimizer
    */
   public ProcessModelAllocationOptimizer setInitialStepFraction(double initialStepFraction) {
-    if (!isFinite(initialStepFraction) || initialStepFraction <= 0.0 || initialStepFraction > 1.0) {
+    if (!Double.isFinite(initialStepFraction) || initialStepFraction <= 0.0 || initialStepFraction > 1.0) {
       throw new IllegalArgumentException("Initial step fraction must be finite and in (0, 1]");
     }
     this.initialStepFraction = initialStepFraction;
@@ -212,7 +212,7 @@ public final class ProcessModelAllocationOptimizer {
    * @return this optimizer
    */
   public ProcessModelAllocationOptimizer setRelativeStepTolerance(double relativeStepTolerance) {
-    if (!isFinite(relativeStepTolerance) || relativeStepTolerance <= 0.0) {
+    if (!Double.isFinite(relativeStepTolerance) || relativeStepTolerance <= 0.0) {
       throw new IllegalArgumentException("Relative step tolerance must be finite and positive");
     }
     this.relativeStepTolerance = relativeStepTolerance;
@@ -228,7 +228,7 @@ public final class ProcessModelAllocationOptimizer {
    */
   public ProcessModelAllocationOptimizer setObjectiveImprovementTolerance(double tolerance,
       String toleranceProvenance) {
-    if (!isFinite(tolerance) || tolerance < 0.0) {
+    if (!Double.isFinite(tolerance) || tolerance < 0.0) {
       throw new IllegalArgumentException("Objective improvement tolerance must be finite and non-negative");
     }
     this.objectiveImprovementTolerance = tolerance;
@@ -325,7 +325,7 @@ public final class ProcessModelAllocationOptimizer {
     double rawObjective = valueAt(evaluation.getRawObjectives(), objective.getIndex());
     double minimizerObjective = valueAt(evaluation.getObjectives(), objective.getIndex());
     boolean accepted = acceptedAsIncumbent && evaluation.isFeasible() && evaluation.isBaselineRestored()
-        && evaluation.isBaselineSimulationConverged() && isFinite(rawObjective);
+        && evaluation.isBaselineSimulationConverged() && Double.isFinite(rawObjective);
     CandidateRecord record = new CandidateRecord(records.size(), allocation, rawObjective, minimizerObjective, accepted,
         evaluation);
     records.add(record);
@@ -352,13 +352,13 @@ public final class ProcessModelAllocationOptimizer {
   /** Returns true when a candidate is safe and eligible to become the incumbent. */
   private static boolean isEligibleIncumbent(CandidateRecord candidate) {
     return candidate != null && candidate.getEvaluation().isFeasible() && candidate.getEvaluation().isBaselineRestored()
-        && candidate.getEvaluation().isBaselineSimulationConverged() && isFinite(candidate.getRawObjective());
+        && candidate.getEvaluation().isBaselineSimulationConverged() && Double.isFinite(candidate.getRawObjective());
   }
 
   /** Returns true for a candidate that has a sampled finite objective. */
   private static boolean isFiniteObjective(CandidateRecord candidate) {
     return candidate != null && candidate.getEvaluation().isCandidateSimulationConverged()
-        && isFinite(candidate.getRawObjective());
+        && Double.isFinite(candidate.getRawObjective());
   }
 
   /** Returns true when continuing would risk using a mutated or unconverged model baseline. */
@@ -392,7 +392,7 @@ public final class ProcessModelAllocationOptimizer {
         throw new IllegalArgumentException("Action unit must exactly match fixed-total unit for " + action.getId()
             + ": " + action.getUnit() + " != " + unit);
       }
-      if (!isFinite(action.getLowerBound()) || !isFinite(action.getUpperBound())) {
+      if (!Double.isFinite(action.getLowerBound()) || !Double.isFinite(action.getUpperBound())) {
         throw new IllegalArgumentException("Allocation action bounds must be finite: " + action.getId());
       }
     }
@@ -455,7 +455,7 @@ public final class ProcessModelAllocationOptimizer {
     double[] copy = allocation.clone();
     List<ProcessModelOperatingAction> actions = candidateEvaluator.getActions();
     for (int i = 0; i < copy.length; i++) {
-      if (!isFinite(copy[i])) {
+      if (!Double.isFinite(copy[i])) {
         throw new IllegalArgumentException(description + " contains a non-finite value at index " + i);
       }
       if (copy[i] < actions.get(i).getLowerBound() - totalTolerance()
@@ -528,11 +528,6 @@ public final class ProcessModelAllocationOptimizer {
       throw new IllegalArgumentException(description + " must not be blank");
     }
     return value.trim();
-  }
-
-  /** Returns true for a finite scalar on Java 8. */
-  private static boolean isFinite(double value) {
-    return !Double.isNaN(value) && !Double.isInfinite(value);
   }
 
   /** Immutable selected-objective identity. */

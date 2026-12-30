@@ -935,8 +935,8 @@ public class SystemMechanicalDesign implements java.io.Serializable {
    */
   public String generateSummaryReport() {
     StringBuilder sb = new StringBuilder();
-    String separator = repeat("=", 70);
-    String subSeparator = repeat("-", 70);
+    String separator = "=".repeat(70);
+    String subSeparator = "-".repeat(70);
 
     sb.append(separator).append("\n");
     sb.append("PROCESS MECHANICAL DESIGN SUMMARY\n");
@@ -1112,21 +1112,6 @@ public class SystemMechanicalDesign implements java.io.Serializable {
       return "";
     }
     return (str.length() <= maxLen) ? str : str.substring(0, maxLen - 2) + "..";
-  }
-
-  /**
-   * Repeat a string n times (Java 8 compatible).
-   *
-   * @param str string to repeat
-   * @param count number of times
-   * @return repeated string
-   */
-  private static String repeat(String str, int count) {
-    StringBuilder sb = new StringBuilder();
-    for (int i = 0; i < count; i++) {
-      sb.append(str);
-    }
-    return sb.toString();
   }
 
   /**

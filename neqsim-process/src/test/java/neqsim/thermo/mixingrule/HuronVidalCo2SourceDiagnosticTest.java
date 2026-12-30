@@ -36,8 +36,8 @@ class HuronVidalCo2SourceDiagnosticTest {
    */
   @Test
   void declaredPureCo2PressuresMatchIndependentRoots() throws Exception {
-    List<String> input = Files.readAllLines(Paths.get("src", "test", "resources", "neqsim", "thermo", "mixingrule",
-        "hv-co2-source", "pure-co2-reference.csv"), StandardCharsets.UTF_8);
+    List<String> input = Files.readAllLines(Paths.get("neqsim-process", "src", "test", "resources", "neqsim", "thermo",
+        "mixingrule", "hv-co2-source", "pure-co2-reference.csv"), StandardCharsets.UTF_8);
     List<String> report = new ArrayList<String>();
     report.add(
         "profile,T_K,rule,start_bara,history,native_bara,independent_bara,reference_bara,max_EOS_pressure_error_bara,log_fugacity_error");
@@ -124,8 +124,8 @@ class HuronVidalCo2SourceDiagnosticTest {
    */
   @Test
   void declaredPureWaterPressuresMatchIndependentRoots() throws Exception {
-    List<String> input = Files.readAllLines(Paths.get("src", "test", "resources", "neqsim", "thermo", "mixingrule",
-        "hv-co2-source", "pure-water-reference.csv"), StandardCharsets.UTF_8);
+    List<String> input = Files.readAllLines(Paths.get("neqsim-process", "src", "test", "resources", "neqsim", "thermo",
+        "mixingrule", "hv-co2-source", "pure-water-reference.csv"), StandardCharsets.UTF_8);
     List<String> report = new ArrayList<String>();
     report.add("EOS,T_K,rule,start_bara,native_bara,independent_bara,IAPWS_bara,relative_IAPWS_error");
     for (int line = 1; line < input.size(); line++) {
@@ -211,9 +211,8 @@ class HuronVidalCo2SourceDiagnosticTest {
    */
   @Test
   void assessesEveryUsablePrimaryObservationWithoutRetuning() throws IOException {
-    List<String> input = Files.readAllLines(
-        Paths.get("src", "test", "resources", "neqsim", "thermo", "mixingrule", "hv-co2-source", "input.csv"),
-        StandardCharsets.UTF_8);
+    List<String> input = Files.readAllLines(Paths.get("neqsim-process", "src", "test", "resources", "neqsim", "thermo",
+        "mixingrule", "hv-co2-source", "input.csv"), StandardCharsets.UTF_8);
     List<String> report = new ArrayList<String>();
     report.add(
         "profile,source,row,T_K,P_bara,direction,observed,author_Ux_k2,predicted,relative_error,phase0,phase1,max_balance_error,max_log_fugacity_error,max_normalization_error,status");

@@ -48,7 +48,7 @@ public class CompressorChartReaderTest {
     compressor.setOutletPressure(120.0, "bara");
 
     // Create a CompressorChartReader and set curves to the compressor
-    File file = new File("src/test/java/neqsim/process/equipment/compressor");
+    File file = new File("neqsim-process/src/test/java/neqsim/process/equipment/compressor");
     String fileFluid1 = file.getAbsolutePath() + "/curve.csv";
     CompressorChartReader chartReader = new CompressorChartReader(fileFluid1);
     chartReader.setCurvesToCompressor(compressor);

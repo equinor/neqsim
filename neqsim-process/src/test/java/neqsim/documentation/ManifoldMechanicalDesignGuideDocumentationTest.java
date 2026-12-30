@@ -19,6 +19,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -32,16 +33,17 @@ public class ManifoldMechanicalDesignGuideDocumentationTest extends neqsim.NeqSi
   Path temporaryDirectory;
 
   @Test
+  @Tag("documentation")
   void guideMatchesCurrentSourceBoundary() throws Exception {
     Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/process/equipment/manifold_design.md"));
     String normalizedGuide = guide.replaceAll("\\s+", " ");
-    String calculator = read(repositoryRoot
-        .resolve("src/main/java/neqsim/process/mechanicaldesign/manifold/ManifoldMechanicalDesignCalculator.java"));
-    String bridge = read(
-        repositoryRoot.resolve("src/main/java/neqsim/process/mechanicaldesign/manifold/ManifoldMechanicalDesign.java"));
+    String calculator = read(repositoryRoot.resolve(
+        "neqsim-process/src/main/java/neqsim/process/mechanicaldesign/manifold/ManifoldMechanicalDesignCalculator.java"));
+    String bridge = read(repositoryRoot.resolve(
+        "neqsim-process/src/main/java/neqsim/process/mechanicaldesign/manifold/ManifoldMechanicalDesign.java"));
     String baseDesign = read(
-        repositoryRoot.resolve("src/main/java/neqsim/process/mechanicaldesign/MechanicalDesign.java"));
+        repositoryRoot.resolve("neqsim-process/src/main/java/neqsim/process/mechanicaldesign/MechanicalDesign.java"));
 
     assertTrue(calculator.contains("Design pressure in MPa"));
     assertTrue(calculator.contains("public void setDesignPressure(double designPressure)"));
@@ -64,6 +66,7 @@ public class ManifoldMechanicalDesignGuideDocumentationTest extends neqsim.NeqSi
   }
 
   @Test
+  @Tag("documentation")
   void screeningExampleCompilesAndRunsWithAssertions() throws Exception {
     Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/process/equipment/manifold_design.md"));
