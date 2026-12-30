@@ -216,6 +216,11 @@ String json = validator.toJson();
 
 Sizes the cooling water circulation system from process cooling requirements. Calculates CW flow rate, pump power, cooling tower fan power, and annual operating cost.
 
+For a positive duty, the process outlet must be warmer than the cooling water supply. If the outlet is warmer
+but below supply temperature plus the requested minimum approach, `getWarnings()` and the JSON `warnings` array
+identify the cooler and both outlet limits. The circulation estimate still uses the specified supply-to-return
+enthalpy rise. This cold-end check does not size exchanger area or verify the hot-end temperature difference.
+
 ### Usage
 
 ```java
