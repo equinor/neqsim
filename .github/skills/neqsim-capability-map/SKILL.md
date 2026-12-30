@@ -125,6 +125,7 @@ and campaign #3153 completion gates.
 | Cricondentherm | `ops.calcPTphaseEnvelope()` → `.get("cricondentherm")` | Max temperature on envelope |
 | Solid flash | `ops.TPSolidflash()` | Wax, hydrate, ice, S8 precipitation |
 | Solid flash at given enthalpy | `ops.PHsolidFlash(H)` | Let-down with dry ice or ice: temperature and amount of solid from the heat balance |
+| Isentropic step with dry ice or ice | `fluid.setSolidPhaseCheck("CO2")`, then `ops.PSflash(S)` | Used by `Expander` and `Compressor`, so the power includes the heat of freezing |
 | Hydrate T | `ops.hydrateEquilibriumTemperature()` | Hydrate formation temperature |
 | Hydrate P | `ops.hydrateFormationPressure()` | Hydrate formation pressure |
 | Wax T | `ops.calcWAT()` | Wax appearance temperature |

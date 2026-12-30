@@ -33,6 +33,7 @@ import neqsim.thermodynamicoperations.flashops.PSFlashGERG2008;
 import neqsim.thermodynamicoperations.flashops.PSFlashLeachman;
 import neqsim.thermodynamicoperations.flashops.PSFlashVega;
 import neqsim.thermodynamicoperations.flashops.PSflashSingleComp;
+import neqsim.thermodynamicoperations.flashops.PSsolidFlash;
 import neqsim.thermodynamicoperations.flashops.PVFflash;
 import neqsim.thermodynamicoperations.flashops.PVflash;
 import neqsim.thermodynamicoperations.flashops.PVrefluxflash;
@@ -965,6 +966,12 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * place; a failed calculation must not be used as a solved state.
    * </p>
    *
+   * <p>
+   * With {@code setSolidPhaseCheck} on the fluid, {@link PSsolidFlash} is used, so that the isentropic step of an
+   * expander or compressor has the ice or dry ice that belongs to it. For a mixture with a solid, the noise of the
+   * inner flash can then leave a residual somewhat above the limit given here.
+   * </p>
+   *
    * @param Sspec total entropy in J/K for the current system amount
    * @throws IllegalArgumentException if entropy is non-finite or temperature, pressure or amount is invalid
    * @throws IllegalStateException if the equilibrium calculation cannot satisfy the specification
@@ -972,6 +979,8 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   public void PSflash(double Sspec) {
     if (system instanceof SystemWaterIF97 && !(system instanceof neqsim.thermo.system.SystemSeawater)) {
       operation = WaterIF97Flash.create((SystemWaterIF97) system, Sspec, true);
+    } else if (looksForSolids()) {
+      operation = new PSsolidFlash(system, Sspec);
     } else if (system.getMaxNumberOfPhases() >= 2 && system.getPhase(0).getNumberOfComponents() == 1) {
       operation = new PSflashSingleComp(system, Sspec, 0);
     } else {
