@@ -22,7 +22,12 @@ import neqsim.process.equipment.compressor.CompressorAntiSurgeApplication;
 import neqsim.process.equipment.compressor.CompressorAntiSurgeApplication.CommissioningCheck;
 import neqsim.process.equipment.compressor.CompressorAntiSurgeApplication.CommissioningReport;
 import neqsim.process.equipment.compressor.CompressorAntiSurgeApplication.StageApplication;
+import neqsim.process.equipment.heatexchanger.AirCooler;
 import neqsim.process.equipment.heatexchanger.Cooler;
+import neqsim.process.equipment.heatexchanger.FiredHeater;
+import neqsim.process.equipment.heatexchanger.HeatExchanger;
+import neqsim.process.equipment.heatexchanger.Heater;
+import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchangerInterface;
 import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.pipeline.PipeBeggsAndBrills;
 import neqsim.process.equipment.stream.StreamInterface;
@@ -75,7 +80,8 @@ public class ProcessRunner {
       Map.entry(Validator.PIPE_NOT_CONVERGED, "pipeConvergence"),
       Map.entry(ProcessValidator.MISSING_HEAT_CAPACITY, "heatCapacity"),
       Map.entry(ProcessValidator.DENSE_CO2_DENSITY, "denseCo2Density"),
-      Map.entry(ProcessValidator.SOLVENT_DEGRADATION, "solventTemperature"));
+      Map.entry(ProcessValidator.SOLVENT_DEGRADATION, "solventTemperature"),
+      Map.entry(ProcessValidator.SOLID_EXPECTED, "solidFormation"));
 
   /**
    * Private constructor — all methods are static.
@@ -446,7 +452,8 @@ public class ProcessRunner {
       addUnsolvedUnits(simObj, unsolved);
       for (Validator.Issue issue : Validator.solvedProcessIssues(process)) {
         validationIssues.add(issue.toJson());
-        if (ProcessValidator.VALVE_XT_DEFAULT.equals(issue.code)) {
+        if (ProcessValidator.VALVE_XT_DEFAULT.equals(issue.code)
+            || ProcessValidator.SOLID_EXPECTED.equals(issue.code)) {
           addWarning.accept(issue.code + ": " + issue.message);
         } else {
           provenance.addLimitation(issue.message);
@@ -576,10 +583,43 @@ public class ProcessRunner {
     } else if (solvedIssue != null && !simulationFailed && !balanceFailed && !unitsUnsolved) {
       summary = solvedIssue.get("message").getAsString();
     }
+    JsonObject unusedFluidField = firstUnusedFluidField(validationIssues);
+    if (unusedFluidField != null && solvedIssue == null && !simulationFailed && !balanceFailed && !unitsUnsolved) {
+      summary = unusedFluidField.get("message").getAsString();
+    }
     boolean failed = simulationFailed || balanceFailed || solvedIssueFailed || productsEstimated;
-    String verdict = failed ? "failed" : unitsUnsolved || solvedIssue != null ? "warning" : "passed";
+    String verdict = failed ? "failed"
+        : unitsUnsolved || solvedIssue != null || unusedFluidField != null ? "warning" : "passed";
     ApiEnvelope.applyStandardFields(simObj, "runProcess", provenance, validation,
         ApiEnvelope.qualityGate(verdict, summary, true));
+  }
+
+  /**
+   * Finds the first warning about a fluid field that was ignored before the calculation.
+   *
+   * @param validationIssues all validation findings
+   * @return the first unused fluid field issue, or null
+   */
+  private static JsonObject firstUnusedFluidField(JsonArray validationIssues) {
+    if (validationIssues != null) {
+      for (JsonElement element : validationIssues) {
+        JsonObject issue = element.getAsJsonObject();
+        if (isUnusedFluidField(issue)) {
+          return issue;
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Identifies a pre-flight unused fluid field warning that should lower a passed gate.
+   *
+   * @param issue validation finding
+   * @return true for unknown fluid fields
+   */
+  private static boolean isUnusedFluidField(JsonObject issue) {
+    return issue.has("code") && "UNKNOWN_PROCESS_FLUID_FIELD".equals(issue.get("code").getAsString());
   }
 
   /**
@@ -1281,6 +1321,9 @@ public class ProcessRunner {
           if (unit instanceof Compressor) {
             item.addProperty("warning", "Generated compressor map is a screening estimate, not vendor-certified.");
           }
+          if (hasSingleProcessStream(unit)) {
+            item.add("thermalDesign", GSON.toJsonTree(((Heater) unit).getMechanicalDesign().getThermalDesignSummary()));
+          }
           sizedCount++;
         } catch (RuntimeException exception) {
           item.addProperty("status", "failed");
@@ -1299,6 +1342,19 @@ public class ProcessRunner {
     report.addProperty("failedCount", failedCount);
     report.add("equipment", equipment);
     return report;
+  }
+
+  /**
+   * Reports whether a unit is a heater or cooler whose other side is a utility, so that the thermal design summary of
+   * its mechanical design applies.
+   *
+   * @param unit process equipment
+   * @return false for exchangers between process streams, fired heaters and air coolers with their own thermal model
+   */
+  private static boolean hasSingleProcessStream(ProcessEquipmentInterface unit) {
+    return unit instanceof Heater && !(unit instanceof HeatExchanger)
+        && !(unit instanceof MultiStreamHeatExchangerInterface) && !(unit instanceof FiredHeater)
+        && !(unit instanceof AirCooler);
   }
 
   /**
@@ -1563,7 +1619,8 @@ public class ProcessRunner {
     for (String area : buildResult.model.getProcessSystemNames()) {
       for (Validator.Issue issue : Validator.solvedProcessIssues(buildResult.model.get(area))) {
         validationIssues.add(issue.withPrefix(area + ": ").toJson());
-        if (ProcessValidator.VALVE_XT_DEFAULT.equals(issue.code)) {
+        if (ProcessValidator.VALVE_XT_DEFAULT.equals(issue.code)
+            || ProcessValidator.SOLID_EXPECTED.equals(issue.code)) {
           if (!result.has("warnings")) {
             result.add("warnings", new JsonArray());
           }
@@ -2143,6 +2200,15 @@ public class ProcessRunner {
   private static void addValidationIssues(JsonObject response, JsonArray validationIssues) {
     if (validationIssues != null && validationIssues.size() > 0) {
       response.add("validationIssues", validationIssues);
+      for (JsonElement element : validationIssues) {
+        JsonObject issue = element.getAsJsonObject();
+        if (isUnusedFluidField(issue)) {
+          if (!response.has("warnings")) {
+            response.add("warnings", new JsonArray());
+          }
+          response.getAsJsonArray("warnings").add(issue.get("message").getAsString() + " A default value may be used.");
+        }
+      }
     }
   }
 

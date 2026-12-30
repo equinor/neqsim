@@ -123,6 +123,9 @@ public class Validator {
         "Specify a colder utility and check both terminal approaches");
     advice.put(ProcessValidator.COOLER_CRITICAL_REGION,
         "Check the phase envelope and consider a cascade or another refrigerant");
+    advice.put(ProcessValidator.SEPARATOR_ENERGY_BALANCE,
+        "Do not use the products. Set multiPhaseCheck to true on the feed when it can hold water, or use another "
+            + "equation of state");
     advice.put(ProcessValidator.VALVE_XT_DEFAULT,
         "Supply the trim-specific xT in mechanicalDesign when the vendor data is available");
     return Collections.unmodifiableMap(advice);
@@ -497,6 +500,7 @@ public class Validator {
       issues.add(Issue.error("SCHEMA_VIOLATION", violation,
           "Compare with getSchema('" + toolName + "', 'input'); field names and units are listed per property"));
     }
+    boolean fieldCheckCovered = InputFieldCheck.covers(toolName, arguments);
     List<InputFieldCheck.UnusedField> unusedFields = InputFieldCheck.find(toolName, arguments);
     for (InputFieldCheck.UnusedField field : unusedFields) {
       issues.add(Issue.warning("UNKNOWN_FIELD", field.message(toolName),
@@ -506,12 +510,15 @@ public class Validator {
     if (!"run_flash".equals(toolName) && input.has("components") && input.get("components").isJsonObject()) {
       checkComponentNames(input.getAsJsonObject("components"), issues);
     }
+    String skippedFieldCheck = "Fields that are not in the schema were not checked for this request; "
+        + "compare the spelling with getSchema";
     if (violations.isEmpty() && unusedFields.isEmpty()) {
       issues.add(Issue.info("SCHEMA_OK",
-          "Input satisfies the " + toolName + " input schema"
-              + (InputFieldCheck.covers(toolName) ? ""
-                  : ". Fields that are not in the schema were not checked, so compare the spelling with getSchema"),
+          "Input satisfies the " + toolName + " input schema" + (fieldCheckCovered ? "" : ". " + skippedFieldCheck),
           "Run the tool; still inspect convergence and warnings in the result"));
+    } else if (!fieldCheckCovered) {
+      issues.add(Issue.info("FIELD_CHECK_SKIPPED", skippedFieldCheck,
+          "Use the schema of the actual calculation route; schema violations still need correction"));
     }
   }
 
@@ -621,6 +628,10 @@ public class Validator {
             "Use a fluid object and only one E300 source. Check the digest against the exact UTF-8 deck text."));
       }
       return;
+    }
+    for (InputFieldCheck.UnusedField field : InputFieldCheck.findProcessFluidFields(root)) {
+      issues.add(Issue.warning("UNKNOWN_PROCESS_FLUID_FIELD", field.message("run_process"),
+          "Check the fluid definition; a default value may be used instead."));
     }
     if (root.has("fluid")) {
       validateFluidBlock(root.getAsJsonObject("fluid"), issues);
@@ -1245,6 +1256,7 @@ public class Validator {
       issues.add(Issue.warning(issue.code, issue.message,
           "Lower the reboiler temperature, for example with a lower pressure or more stripping gas"));
     }
+    issues.addAll(solidFormationIssues(process));
     for (ProcessValidator.ValidationIssue issue : ProcessValidator.pumpSuctionIssues(process)) {
       issues.add(Issue.warning(issue.code, issue.message,
           "Give suctionLiquidHeight and suctionLinePressureDrop when they are known"));
@@ -1297,6 +1309,20 @@ public class Validator {
     List<Issue> issues = new ArrayList<>();
     for (ProcessValidator.ValidationIssue issue : ProcessValidator.denseCo2DensityIssues(process)) {
       issues.add(Issue.warning(issue.code, issue.message, FlashRunner.DENSE_CO2_ADVICE));
+    }
+    return issues;
+  }
+
+  /**
+   * Checks the solved process for streams where ice or dry ice would form although the calculation has no solid.
+   *
+   * @param process solved process
+   * @return at most one warning for each of water and CO2, or an empty list
+   */
+  static List<Issue> solidFormationIssues(ProcessSystem process) {
+    List<Issue> issues = new ArrayList<>();
+    for (ProcessValidator.ValidationIssue issue : ProcessValidator.solidFormationIssues(process)) {
+      issues.add(Issue.warning(issue.code, issue.message, FlashRunner.SOLID_ADVICE));
     }
     return issues;
   }

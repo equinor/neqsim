@@ -3,6 +3,8 @@ package neqsim.process.mechanicaldesign.subsea;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -32,6 +34,15 @@ public class SubseaTreeMechanicalDesign extends MechanicalDesign {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
+  /** Logger for design warnings. */
+  private static final Logger logger = LogManager.getLogger(SubseaTreeMechanicalDesign.class);
+
+  /** Dry weight in tonnes of the reference vertical tree: 10,000 psi rating and 5 in bore. */
+  private static final double REFERENCE_WEIGHT_TONNES = 20.0;
+
+  /** Bore of the reference tree in inches. */
+  private static final double REFERENCE_BORE_INCHES = 5.0;
+
   /** Reference to tree equipment. */
   private SubseaTree tree;
 
@@ -59,6 +70,9 @@ public class SubseaTreeMechanicalDesign extends MechanicalDesign {
 
   /** Actuator force required in kN. */
   private double actuatorForce = 0.0;
+
+  /** Dry weight in tonnes that calcDesign last stored on the tree; zero before the first design. */
+  private double calculatedDryWeight = 0.0;
 
   // ============ Cost Estimation Fields ============
   /** Cost estimator. */
@@ -102,11 +116,32 @@ public class SubseaTreeMechanicalDesign extends MechanicalDesign {
       return;
     }
 
+    warnIfDesignPressureExceedsRating();
     calculatePressureContainment();
     calculateConnectorCapacity();
     calculateValveSizing();
     calculateActuatorSizing();
     calculateWeight();
+  }
+
+  /**
+   * Checks that the pressure class of the tree covers the design pressure.
+   *
+   * @return true if the design pressure is not above the pressure rating
+   */
+  private boolean isDesignPressureWithinRating() {
+    return tree.getDesignPressure() <= tree.getPressureRating().getBar();
+  }
+
+  /**
+   * Warns when the tree is too weak for its design pressure. The weight follows the rating, so it does not grow to show
+   * this.
+   */
+  private void warnIfDesignPressureExceedsRating() {
+    if (!isDesignPressureWithinRating()) {
+      logger.warn("Subsea tree {}: design pressure {} bar is not covered by the {} rating ({} bar)", tree.getName(),
+          tree.getDesignPressure(), tree.getPressureRating(), tree.getPressureRating().getBar());
+    }
   }
 
   /**
@@ -178,36 +213,89 @@ public class SubseaTreeMechanicalDesign extends MechanicalDesign {
   }
 
   /**
-   * Calculate weight.
+   * Calculates the tree weight from the pressure rating and stores it on the tree. The design pressure is not used
+   * here; it sets the wall thickness, test pressure, connector capacity and actuator force.
    */
   private void calculateWeight() {
-    double boreSize = tree.getBoreSizeInches();
-    double designPressure = tree.getDesignPressure();
-
-    // Empirical weight estimation based on pressure rating and bore size
-    double baseWeight = 20.0; // Base weight in tonnes
-
-    // Scale with pressure rating
-    double pressureFactor = designPressure / 690; // Normalize to 10k psi
-
-    // Scale with bore size
-    double sizeFactor = boreSize / 5.0; // Normalize to 5"
-
-    double estimatedWeight = baseWeight * pressureFactor * Math.pow(sizeFactor, 1.5);
-
-    // Add for tree type
-    if (tree.getTreeType() == SubseaTree.TreeType.HORIZONTAL) {
-      estimatedWeight *= 1.1; // Horizontal trees slightly heavier
-    } else if (tree.getTreeType() == SubseaTree.TreeType.DUAL_BORE) {
-      estimatedWeight *= 1.6; // Dual bore significantly heavier
-    }
-
-    tree.setDryWeight(estimatedWeight);
-    tree.setSubmergedWeight(estimatedWeight * 0.87);
+    calculatedDryWeight = estimateDryWeight();
+    tree.setDryWeight(calculatedDryWeight);
+    tree.setSubmergedWeight(calculatedDryWeight * 0.87);
   }
 
   /**
-   * Calculate cost estimate for the subsea tree.
+   * Estimates the dry weight from the current tree configuration.
+   *
+   * @return dry weight in tonnes
+   */
+  private double estimateDryWeight() {
+    return estimateDryWeight(tree.getPressureRating().getBar(), tree.getBoreSizeInches(),
+        tree.getTreeType() == SubseaTree.TreeType.HORIZONTAL, tree.getTreeType() == SubseaTree.TreeType.DUAL_BORE);
+  }
+
+  /**
+   * Estimates the dry weight of a tree from its pressure class, bore and type.
+   *
+   * <p>
+   * The body, valves and connector are built for the pressure class. The weight is therefore linear in the pressure
+   * <b>rating</b> and does not change with the pressure the tree is designed or operated for. The mechanical design and
+   * the cost estimate share this method, so that one tree has one weight.
+   * </p>
+   *
+   * @param pressureRatingBar pressure rating in bar, not the design pressure
+   * @param boreSizeInches bore size in inches
+   * @param isHorizontal true for a horizontal tree
+   * @param isDualBore true for a dual bore tree; takes precedence over the horizontal factor
+   * @return dry weight in tonnes
+   * @throws IllegalArgumentException if the rating or bore is not a positive finite number
+   */
+  static double estimateDryWeight(double pressureRatingBar, double boreSizeInches, boolean isHorizontal,
+      boolean isDualBore) {
+    requirePositive(pressureRatingBar, "pressure rating");
+    requirePositive(boreSizeInches, "bore size");
+
+    double pressureFactor = pressureRatingBar / SubseaTree.PressureRating.PR10000.getBar();
+    double sizeFactor = Math.pow(boreSizeInches / REFERENCE_BORE_INCHES, 1.5);
+    double typeFactor = 1.0;
+    if (isDualBore) {
+      typeFactor = 1.6; // Two full bores with their own valves
+    } else if (isHorizontal) {
+      typeFactor = 1.1; // Larger spool body
+    }
+    return REFERENCE_WEIGHT_TONNES * pressureFactor * sizeFactor * typeFactor;
+  }
+
+  /**
+   * Refuses values that would give a NaN, zero or negative weight or cost.
+   *
+   * @param value value to check
+   * @param name name of the value for the message
+   * @throws IllegalArgumentException if the value is not a positive finite number
+   */
+  static void requirePositive(double value, String name) {
+    if (!(value > 0.0) || Double.isInfinite(value)) {
+      throw new IllegalArgumentException("Subsea tree " + name + " must be a positive finite number, got " + value);
+    }
+  }
+
+  /**
+   * Gets the dry weight for the cost estimate and bill of materials.
+   *
+   * <p>
+   * A weight that the user entered after calcDesign, such as a vendor weight, is used as it is. Otherwise the weight is
+   * estimated from the current configuration. This avoids both the placeholder weight of a new tree and an old weight
+   * from before a change of rating, bore or type.
+   * </p>
+   *
+   * @return dry weight in tonnes
+   */
+  private double getDryWeightForCost() {
+    boolean enteredByUser = calculatedDryWeight > 0.0 && tree.getDryWeight() != calculatedDryWeight;
+    return enteredByUser ? tree.getDryWeight() : estimateDryWeight();
+  }
+
+  /**
+   * Calculate cost estimate for the subsea tree. The installation is based on the same dry weight as the mechanical
+   * design, or on the weight set on the tree after calcDesign.
    */
   @Override
   public void calculateCostEstimate() {
@@ -220,7 +308,7 @@ public class SubseaTreeMechanicalDesign extends MechanicalDesign {
     boolean isDualBore = tree.getTreeType() == SubseaTree.TreeType.DUAL_BORE;
 
     costEstimator.calculateTreeCost(pressureRatingPsi, tree.getBoreSizeInches(), tree.getWaterDepth(), isHorizontal,
-        isDualBore);
+        isDualBore, getDryWeightForCost());
 
     totalCostUSD = costEstimator.getTotalCost();
     equipmentCostUSD = costEstimator.getEquipmentCost();
@@ -257,7 +345,7 @@ public class SubseaTreeMechanicalDesign extends MechanicalDesign {
     if (costEstimator == null) {
       costEstimator = new SubseaCostEstimator();
     }
-    return costEstimator.generateBOM("SubseaTree", tree.getDryWeight(), tree.getWaterDepth());
+    return costEstimator.generateBOM("SubseaTree", getDryWeightForCost(), tree.getWaterDepth());
   }
 
   /**
@@ -337,6 +425,8 @@ public class SubseaTreeMechanicalDesign extends MechanicalDesign {
 
     JsonObject design = new JsonObject();
     design.addProperty("designPressureBar", tree.getDesignPressure());
+    design.addProperty("pressureRatingBar", tree.getPressureRating().getBar());
+    design.addProperty("designPressureWithinRating", isDesignPressureWithinRating());
     design.addProperty("designTemperatureC", tree.getDesignTemperature());
     design.addProperty("waterDepthM", tree.getWaterDepth());
     jsonObj.add("designParameters", design);

@@ -185,6 +185,10 @@ that is not read adds a warning and sets the quality gate to `warning`. `antiSur
 only: `data.antiSurgeSystems.appliedInTransient` is false, and there is a warning for each compressor without an
 automatic `surgeMargin` loop in `controlPhilosophy`.
 
+`initialLevels` gives the oil and interface level of three-phase separators at time zero. `controlPhilosophy.alarms`
+and `controlPhilosophy.trips` give `data.alarms` and `data.trips`. An unknown field in one of these three lists returns
+`INPUT_ERROR`. A trip that was demanded does not change the quality gate; read `data.trips[].tripped`.
+
 ## Experimental Tools
 
 Functional but interfaces may evolve between minor versions. Includes
@@ -262,8 +266,19 @@ the one JSON argument of the tool, such as `processJson`. `validation/error-flas
 wrong on purpose, and `session/add-equipment` needs the `sessionId` of an open session.
 
 `validateInput` accepts `{"tool": ..., "input": {...}}` and also a whole tool example. A field that the tool does
-not read gives the warning `UNKNOWN_FIELD`, and `valid` stays true because the tool still runs, with a default value.
-An unknown tool name gives the error `UNKNOWN_TOOL`.
+not read gives the warning `UNKNOWN_FIELD` on the request routes listed in the
+[server guide](../docs/integration/mcp_server_guide.md). The warning does not invalidate the request by itself.
+Ambiguous suggestions are omitted rather than choosing a different unit or pressure basis.
+A schema violation, including a field forbidden by `additionalProperties: false`, is an error
+and makes `valid` false. Outside the covered routes, including water-hammer requests through
+`runPipeline`, `SCHEMA_OK` qualifies the schema check with a skipped-field caveat (or
+`FIELD_CHECK_SKIPPED` accompanies a schema error). Use the dedicated `runWaterHammer` schema
+for that route. An unknown tool name gives the error `UNKNOWN_TOOL`.
+For process definitions, a narrower check reports `UNKNOWN_PROCESS_FLUID_FIELD` for unknown named
+fields directly inside `fluid` or named `fluids` definitions, including each area of a ProcessModel.
+These warnings also appear in successful `runProcess` results and lower a passed quality gate to warning.
+The calculation is not rewritten. This is not complete checking of nested cut/component data, equipment
+properties, or case-specific inputs; the request-level skipped-field caveat still applies.
 
 ## Browsable Resources (Stable)
 
@@ -358,6 +373,13 @@ For `runMaterialsReview`, `runOpenDrainReview` and `runNorsokS001Clause10Review`
 returns `status: success` even when `overallVerdict` is `FAIL`. In that case `qualityGate.verdict` is
 `warning`. Inspect the failed items before using the result. The convergence flag describes execution
 of the review and does not certify compliance or the convergence of an embedded simulation.
+
+For `runMaterialsReview`, the nested service object accepts `hydrogen_partial_pressure_bara` or
+`hydrogen_mole_fraction` (also `h2_mole_fraction` and its legacy aliases). Explicit partial pressure requires total
+absolute or gauge pressure and cannot exceed absolute total pressure. Conflicting hydrogen inputs give
+`INPUT_ERROR`; unrecognized service keys produce item and report warnings. When hydrogen partial pressure exceeds
+0.1 bara, the material-selection recommendation is `NOT_ASSESSED` and the corrosion-only candidate is reported
+separately. See [materials review service inputs](../docs/process/corrosion/materials_review.md#recognized-service-inputs).
 
 Schema resource paths use snake_case tool names such as `run_flash`, but response `tool` values use
 the MCP method names such as `runFlash`. Schema lookups accept only `input` and `output` as schema
@@ -1072,3 +1094,9 @@ Failed cases and single outputs without a value give `status: success` with the 
 reason, and replaces the former `<address>_error` keys inside `outputs`. `unreadOutputs` lists each such address once
 with `reason`, `casesWithoutValue`, `closestAddresses` and `unitAddresses`. These fields are absent when every output
 was read. A swept value outside the physical limits of `runProcessLoop` fails its own case.
+
+A `unit` that does not belong to its output or sweep, such as `bar` for a power, stops the study with
+`UNSUPPORTED_UNIT` and no cases. `outputUnits` maps each output that was read to its unit, also when no unit was
+requested. Each `outputSummary` entry uses that same unit. Efficiency and valve-opening bounds are evaluated
+in the explicit fraction or percentage unit (for example, 80% and 0.8 are equivalent). `getSimulationVariable` refuses such a unit with the category `UNKNOWN_UNIT`, or with
+`INVALID_ADDRESS_OR_UNIT` in a batch, and evaluation trials list the read-back in `readbackErrors`.

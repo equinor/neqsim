@@ -36,6 +36,7 @@ import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermo.system.SystemUMRPRUMCEos;
 import neqsim.thermo.util.DenseCo2DensityCheck;
 import neqsim.thermo.util.IdealGasHeatCapacityCheck;
+import neqsim.thermo.util.SolidFormationCheck;
 import neqsim.thermo.util.gerg.ReferenceFluidMapping;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -99,6 +100,13 @@ public class FlashRunner {
   /** What to do when the density of dense CO2 is poor. A CPA user needs the other model for the water. */
   static final String DENSE_CO2_ADVICE = "Use GERG2008 for the density of dense CO2. With water, keep CPA for the "
       + "water content and the phases";
+
+  /** What to do when ice or dry ice is missing in a result. */
+  static final String SOLID_ADVICE = "Set solidPhaseCheck to \"water\" for ice or \"CO2\" for dry ice in the fluid to "
+      + "calculate the solid. The isentropic step of a compressor or expander is still without solid";
+
+  /** Flash types that can look for a solid. */
+  private static final List<String> SOLID_FLASH_TYPES = List.of("TP", "PH");
 
   /** Flash types that find the stable phases at a given state, where a third phase can exist. */
   private static final List<String> STATE_FLASH_TYPES = Collections
@@ -285,6 +293,9 @@ public class FlashRunner {
     SystemInterface fluid;
     try {
       fluid = prepareFlash(model, temperatureK, pressureBara, flashType, mixingRule, components);
+      if (input.has("solidPhaseCheck") && !input.get("solidPhaseCheck").isJsonNull()) {
+        selectSolid(fluid, input.get("solidPhaseCheck").getAsString(), flashType);
+      }
       warnings.addAll(modelWarnings(fluid));
     } catch (Exception e) {
       return errorJson("FLUID_ERROR", "Failed to create fluid: " + e.getMessage(),
@@ -354,6 +365,9 @@ public class FlashRunner {
       }
       addUnsplitWaterWarning(warnings, fluid, flashType);
       denseCo2DensityWarning(fluid).ifPresent(warnings::add);
+      if (STATE_FLASH_TYPES.contains(flashType)) {
+        warnings.addAll(missingSolidWarnings(fluid));
+      }
     } catch (Exception e) {
       return errorJson("FLASH_ERROR", "Flash calculation failed (" + flashType + "): " + e.getMessage(),
           "Check that inputs are physically reasonable. "
@@ -377,6 +391,7 @@ public class FlashRunner {
       meta.addProperty("flashType", flashType);
       meta.addProperty("numberOfPhases", fluid.getNumberOfPhases());
       meta.addProperty("multiPhaseCheck", fluid.doMultiPhaseCheck());
+      meta.addProperty("solidPhaseCheck", fluid.doSolidPhaseCheck());
       if ("TV".equals(flashType)) {
         meta.addProperty("volumeBasis", TV_VOLUME_BASIS);
       }
@@ -634,6 +649,44 @@ public class FlashRunner {
   static Optional<String> denseCo2DensityWarning(SystemInterface fluid) {
     return DenseCo2DensityCheck.findSignificant(fluid)
         .map(comparison -> comparison.describe() + ". " + DENSE_CO2_ADVICE);
+  }
+
+  /**
+   * Warns when ice or dry ice would form although the result has no solid phase.
+   *
+   * @param fluid fluid after the flash
+   * @return one warning for each of water and CO2 that would freeze, or an empty list
+   */
+  static List<String> missingSolidWarnings(SystemInterface fluid) {
+    List<String> warnings = new ArrayList<>();
+    for (SolidFormationCheck.Finding finding : SolidFormationCheck.findExpected(fluid)) {
+      warnings.add(finding.describe() + ". " + SOLID_ADVICE);
+    }
+    return warnings;
+  }
+
+  /**
+   * Lets the flash look for one component as a pure solid.
+   *
+   * @param fluid fluid with all components
+   * @param name component name or alias
+   * @param flashType normalized flash type
+   * @throws IllegalArgumentException if the component is not in the fluid, or the flash or the model has no solid
+   */
+  private static void selectSolid(SystemInterface fluid, String name, String flashType) {
+    String component = ComponentInterface.getComponentNameFromAlias(name);
+    if (!fluid.hasComponent(component)) {
+      throw new IllegalArgumentException(
+          "solidPhaseCheck must be the name of one component of the fluid, but is '" + name + "'");
+    }
+    if (!SOLID_FLASH_TYPES.contains(flashType)) {
+      throw new IllegalArgumentException("solidPhaseCheck can be used with flash type "
+          + String.join(" and ", SOLID_FLASH_TYPES) + ", not with " + flashType);
+    }
+    if (fluid.hasIons() || fluid instanceof SystemPCSAFT) {
+      throw new IllegalArgumentException("solidPhaseCheck can not be used with ions or with PCSAFT");
+    }
+    fluid.setSolidPhaseCheck(component);
   }
 
   /**
@@ -980,6 +1033,9 @@ public class FlashRunner {
     SystemInterface fluid;
     try {
       fluid = prepareFlash(model, temperatureK, pressureBara, flashType, mixingRule, components);
+      if (request.getSolidPhaseCheck() != null) {
+        selectSolid(fluid, request.getSolidPhaseCheck(), flashType);
+      }
       warnings.addAll(modelWarnings(fluid));
     } catch (Exception e) {
       return typedError("FLUID_ERROR", "Failed to create fluid: " + e.getMessage(),
@@ -1045,6 +1101,9 @@ public class FlashRunner {
       }
       addUnsplitWaterWarning(warnings, fluid, flashType);
       denseCo2DensityWarning(fluid).ifPresent(warnings::add);
+      if (STATE_FLASH_TYPES.contains(flashType)) {
+        warnings.addAll(missingSolidWarnings(fluid));
+      }
     } catch (Exception e) {
       return typedError("FLASH_ERROR", "Flash calculation failed (" + flashType + "): " + e.getMessage(),
           "Check that inputs are physically reasonable.");

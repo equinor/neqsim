@@ -10,6 +10,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import neqsim.mcp.catalog.ExampleCatalog;
 import neqsim.mcp.catalog.SchemaCatalog;
+import neqsim.mcp.server.NeqSimTools;
 
 /**
  * Tests for {@link FlowAssuranceRunner}.
@@ -716,6 +717,80 @@ class FlowAssuranceRunnerTest {
         .getAsJsonObject("data").getAsJsonObject("deBoerBasis");
     assertTrue(heavier.get("saturationPressure_bara").getAsDouble() < 100.0, heavier.toString());
     assertTrue(heavier.get("density_kg_m3").getAsDouble() > 650.0, heavier.toString());
+  }
+
+  /** Lab weight percent and legacy fractions give identical SARA screening and recorded basis. */
+  @Test
+  void saraWeightPercentMatchesMassFractions() {
+    String oil = "components:{methane:0.38,ethane:0.09,propane:0.07,'n-butane':0.05,'n-pentane':0.04,"
+        + "'n-heptane':0.12,nC10:0.13,nC16:0.12},temperature_C:90,pressure_bara:260,";
+    JsonObject pctReply = screenAsphaltenes(oil + "SARA:{saturates:62,aromatics:26,resins:9,asphaltenes:3}");
+    JsonObject fracReply = screenAsphaltenes(oil + "SARA:{saturates:0.62,aromatics:0.26,resins:0.09,asphaltenes:0.03}");
+    assertEquals("success", pctReply.get("status").getAsString(), pctReply.toString());
+    assertEquals("success", fracReply.get("status").getAsString(), fracReply.toString());
+    JsonObject pct = pctReply.getAsJsonObject("data");
+    JsonObject frac = fracReply.getAsJsonObject("data");
+    assertEquals("HIGH_RISK", pct.get("deBoerRisk").getAsString());
+    assertEquals(frac.get("deBoerRisk"), pct.get("deBoerRisk"));
+    assertEquals("SEVERE_RISK", pct.get("saraStability").getAsString());
+    assertEquals(frac.get("saraStability"), pct.get("saraStability"));
+    assertEquals(65.0 / 35.0, pct.get("colloidalInstabilityIndex").getAsDouble(), 1.0e-12);
+    assertEquals(frac.get("colloidalInstabilityIndex"), pct.get("colloidalInstabilityIndex"));
+    assertEquals(3.0, pct.get("resinToAsphalteneRatio").getAsDouble(), 1.0e-12);
+    assertEquals(frac.get("resinToAsphalteneRatio"), pct.get("resinToAsphalteneRatio"));
+    JsonObject pctBasis = pct.getAsJsonObject("saraBasis");
+    JsonObject fracBasis = frac.getAsJsonObject("saraBasis");
+    assertEquals("wt%", pctBasis.get("inputUnit").getAsString());
+    assertEquals("massFraction", fracBasis.get("inputUnit").getAsString());
+    assertEquals(100.0, pctBasis.get("inputSum").getAsDouble(), 1.0e-12);
+    assertEquals(1.0, fracBasis.get("inputSum").getAsDouble(), 1.0e-12);
+    assertEquals(fracBasis.getAsJsonObject("massFractions"), pctBasis.getAsJsonObject("massFractions"));
+    JsonObject property = JsonParser.parseString(SchemaCatalog.flowAssuranceInputSchema()).getAsJsonObject()
+        .getAsJsonObject("properties").getAsJsonObject("SARA");
+    assertTrue(
+        property.get("description").getAsString().contains("mass fractions summing to 1.0 or wt% summing to 100"));
+  }
+
+  /** Input errors are named before any thermodynamic calculation and never report a stable result. */
+  @Test
+  void saraRejectsMalformedAssays() {
+    for (String input : new String[] {"SARA:null", "SARA:[]", "SARA:{saturates:62,aromatics:26,resins:9}",
+        "SARA:{saturates:62,aromatics:26,resins:9,asphaltenes:30}",
+        "SARA:{saturates:-1,aromatics:80,resins:20,asphaltenes:1}",
+        "SARA:{saturates:'bad',aromatics:26,resins:9,asphaltenes:3}",
+        "SARA:{saturates:1e999,aromatics:26,resins:9,asphaltenes:3}"}) {
+      JsonObject reply = screenAsphaltenes(input);
+      assertEquals("error", reply.get("status").getAsString(), reply.toString());
+      JsonObject error = reply.getAsJsonArray("errors").get(0).getAsJsonObject();
+      assertEquals("INPUT_ERROR", error.get("code").getAsString(), reply.toString());
+      String message = error.get("message").getAsString();
+      assertTrue(message.contains("SARA") && message.contains("1.0") && message.contains("100"), message);
+      assertTrue(!reply.has("data"), reply.toString());
+    }
+  }
+
+  /** Public MCP envelope must distinguish input rejection from a completed screen. */
+  @Test
+  void saraInputErrorsFailPublicQualityGate() {
+    NeqSimTools tools = new NeqSimTools();
+    String prefix = "{\"analysis\":\"asphalteneStability\",\"reservoirPressure_bara\":260,"
+        + "\"saturationPressure_bara\":144,\"density_kg_m3\":607,\"SARA\":"
+        + "{\"saturates\":62,\"aromatics\":26,\"resins\":9,\"asphaltenes\":";
+    JsonObject passed = JsonParser.parseString(tools.runFlowAssurance(prefix + "3}}")).getAsJsonObject();
+    assertEquals("passed", passed.getAsJsonObject("qualityGate").get("verdict").getAsString(), passed.toString());
+    JsonObject failed = JsonParser.parseString(tools.runFlowAssurance(prefix + "30}}")).getAsJsonObject();
+    assertEquals("failed", failed.getAsJsonObject("qualityGate").get("verdict").getAsString(), failed.toString());
+    assertEquals("INPUT_ERROR", failed.getAsJsonArray("errors").get(0).getAsJsonObject().get("code").getAsString());
+  }
+
+  /** SARA-only screening remains available and the legacy one-percent total tolerance is retained. */
+  @Test
+  void saraPercentToleranceAndIndependentScreening() {
+    JsonObject pct = screenAsphaltenes("SARA:{saturates:61.5,aromatics:26,resins:9,asphaltenes:3}");
+    assertEquals("success", pct.get("status").getAsString(), pct.toString());
+    assertTrue(!pct.getAsJsonObject("data").has("deBoerRisk"), pct.toString());
+    assertTrue(pct.get("warnings").toString().contains("De Boer screening is not made"));
+    assertEquals(99.5, pct.getAsJsonObject("data").getAsJsonObject("saraBasis").get("inputSum").getAsDouble(), 1.0e-12);
   }
 
   /** Measured values go before calculated values. */

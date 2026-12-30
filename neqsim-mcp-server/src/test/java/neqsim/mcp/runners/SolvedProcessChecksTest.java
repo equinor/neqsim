@@ -12,7 +12,9 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.process.equipment.separator.Separator;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.process.util.report.ProcessValidator;
 
 /**
  * Checks that the study tools reject the same impossible solutions as runProcess (NeqSim-Colab issue 707).
@@ -344,6 +346,36 @@ class SolvedProcessChecksTest {
     assertEquals(SolvedProcessChecks.MASS_BALANCE_FAILED, code.getAsString());
   }
 
+  /** Gas that leaves a separator 60 C warmer than the feed carries energy from nowhere (NeqSim-Colab issue 726). */
+  @Test
+  void openEnergyBalanceOfASeparatorIsInvalid() {
+    ProcessSystem process = ProcessSystem.fromJsonAndRun((WET_FEED.replaceAll(",$", "") + "]}").replace('\'', '"'))
+        .getProcessSystem();
+    assertTrue(SolvedProcessChecks.of(process).isValid(), SolvedProcessChecks.of(process).getSummary());
+
+    Separator scrubber = (Separator) process.getUnit("Scrubber");
+    scrubber.getGasOutStream().setTemperature(100.0, "C");
+    scrubber.getGasOutStream().run();
+    SolvedProcessChecks checks = SolvedProcessChecks.of(process);
+    assertEquals("failed", checks.getVerdict());
+    assertTrue(checks.issuesToJson().toString().contains(ProcessValidator.SEPARATOR_ENERGY_BALANCE));
+  }
+
+  /** The separator finds the water that the feed was told not to look for, so runProcess gives a warning. */
+  @Test
+  void hiddenWaterInTheFeedOfASeparatorGivesAWarning() {
+    String model = ("{'fluid':{'model':'SRK','temperature':313.15,'pressure':45.0,'mixingRule':'classic',"
+        + "'multiPhaseCheck':false,'components':{'methane':0.6,'propane':0.2,'n-heptane':0.1,'water':0.1}},'process':["
+        + "{'type':'Stream','name':'feed','properties':{'flowRate':[10000.0,'kg/hr']}},"
+        + "{'type':'ThreePhaseSeparator','name':'separator','inlet':'feed'}]}").replace('\'', '"');
+    JsonObject hidden = parse(ProcessRunner.run(model));
+    assertEquals("warning", verdict(hidden), hidden.getAsJsonObject("qualityGate")::toString);
+    assertTrue(hidden.getAsJsonObject("validation").toString().contains(ProcessValidator.SEPARATOR_ENERGY_BALANCE));
+
+    JsonObject found = parse(ProcessRunner.run(model.replace("\"multiPhaseCheck\":false,", "")));
+    assertEquals("passed", verdict(found), found.getAsJsonObject("qualityGate")::toString);
+  }
+
   /** A process without findings passes and adds nothing to a trial. */
   @Test
   void cleanProcessPasses() {
@@ -614,6 +646,62 @@ class SolvedProcessChecksTest {
       assertTrue(response.getAsJsonObject("qualityGate").get("summary").getAsString().startsWith("E1: SRK"),
           response::toString);
     }
+  }
+
+  /**
+   * Dry ice after a valve is reported when the calculation leaves it out, and is calculated when it is asked for.
+   *
+   * @param temperature feed temperature in Celsius
+   * @param pressure feed pressure in bara
+   * @param solid true to look for dry ice
+   * @param expected verdict of the quality gate
+   * @param outletTemperature first digits of the temperature after the valve in Celsius
+   */
+  @ParameterizedTest
+  @CsvSource({"15, 100, false, warning, -81.2", "15, 100, true, passed, -73.2", "40, 60, false, passed, -39.7"})
+  void dryIceAfterAValveIsReported(double temperature, double pressure, boolean solid, String expected,
+      double outletTemperature) {
+    String field = solid ? "'solidPhaseCheck':'CO2'," : "";
+    JsonObject response = parse(ProcessRunner.run(("{'fluid':{'model':'SRK','temperature':[" + temperature
+        + ",'C'],'pressure':" + pressure + ",'mixingRule':'classic'," + field + "'components':{'CO2':1.0}},'process':["
+        + "{'type':'Stream','name':'feed','properties':{'flowRate':[10000.0,'kg/hr']}},"
+        + "{'type':'ThrottlingValve','name':'vent','inlet':'feed','properties':{'outletPressure':[1.5,'bara']}}]}")
+        .replace('\'', '"')));
+    assertEquals("success", response.get("status").getAsString(), response::toString);
+    boolean dense = response.toString().contains("DENSE_CO2_DENSITY");
+    assertEquals("warning".equals(expected), response.toString().contains("SOLID_EXPECTED"), response::toString);
+    boolean publicWarning = response.has("warnings")
+        && response.getAsJsonArray("warnings").toString().contains("SOLID_EXPECTED");
+    assertEquals("warning".equals(expected), publicWarning, response::toString);
+    assertEquals(dense ? "warning" : expected, verdict(response), response::toString);
+    assertTrue(response.toString().contains(String.valueOf(outletTemperature)), response::toString);
+  }
+
+  /** Missing dry ice remains prominent when another warning already determines the multi-area quality gate. */
+  @Test
+  void solidWarningIsExposedInMultiAreaProcess() {
+    String model = ("{'fluid':{'model':'SRK','temperature':[15,'C'],'pressure':100.0,"
+        + "'mixingRule':'classic','components':{'CO2':1.0}},'process':["
+        + "{'type':'Stream','name':'feed','properties':{'flowRate':[10000.0,'kg/hr']}},"
+        + "{'type':'ThrottlingValve','name':'vent','inlet':'feed','properties':{'outletPressure':[1.5,'bara']}}]}")
+        .replace('\'', '"');
+    JsonObject response = parse(ProcessRunner.run("{\"areas\":{\"vent-area\":" + model + "}}"));
+    assertEquals("success", response.get("status").getAsString(), response::toString);
+    assertEquals("warning", verdict(response), response::toString);
+    assertTrue(response.has("warnings"), response::toString);
+    assertTrue(response.getAsJsonArray("warnings").toString().contains("vent-area: SOLID_EXPECTED"),
+        response::toString);
+  }
+
+  /** A separator cannot separate a solid. The open mass balance must not pass. */
+  @Test
+  void solidIntoASeparatorDoesNotPass() {
+    JsonObject response = parse(ProcessRunner.run(("{'fluid':{'model':'SRK','temperature':288.15,'pressure':100.0,"
+        + "'mixingRule':'classic','solidPhaseCheck':'CO2','components':{'CO2':0.95,'nitrogen':0.05}},'process':["
+        + "{'type':'Stream','name':'feed','properties':{'flowRate':[10000.0,'kg/hr']}},"
+        + "{'type':'ThrottlingValve','name':'V','inlet':'feed','properties':{'outletPressure':[1.5,'bara']}},"
+        + "{'type':'Separator','name':'S','inlet':'V'}]}").replace('\'', '"')));
+    assertEquals("failed", verdict(response), response::toString);
   }
 
   /** The message about an open mass balance names the empty feed too. */

@@ -277,7 +277,8 @@ public class CapabilitiesRunner {
     JsonObject tools = new JsonObject();
     addToolCapability(tools, "runFlash", "run_flash", "FlashRunner", "thermodynamics",
         "Thermodynamic flash calculation", Arrays.asList("components"),
-        Arrays.asList("model", "temperature", "pressure", "flashType", "mixingRule", "enthalpy", "entropy", "volume"),
+        Arrays.asList("model", "temperature", "pressure", "flashType", "mixingRule", "enthalpy", "entropy", "volume",
+            "solidPhaseCheck"),
         eosModels(), thermoUnits(), "thermodynamic-flash",
         Arrays.asList("SRK/PR are weaker for polar and associating fluids",
             "Cubic EOS accuracy drops in near-critical and very high-pressure regions"));
@@ -910,9 +911,9 @@ public class CapabilitiesRunner {
     contract.add("rootFields", toJsonArray(Arrays.asList("name", "fluid", "fluids", "process", "connections", "areas",
         "interAreaLinks", "autoRun", "maxIterations", "flowTolerance", "temperatureTolerance", "pressureTolerance")));
     contract.add("fluidFields",
-        toJsonArray(
-            Arrays.asList("model", "temperature", "pressure", "mixingRule", "components", "characterizedComponents",
-                "e300FilePath", "mercuryContent", "binaryInteractionParameters", "multiPhaseCheck")));
+        toJsonArray(Arrays.asList("model", "temperature", "pressure", "mixingRule", "components",
+            "characterizedComponents", "e300FilePath", "mercuryContent", "binaryInteractionParameters",
+            "multiPhaseCheck", "solidPhaseCheck")));
     contract.add("unitFields", toJsonArray(Arrays.asList("type", "name", "inlet", "inlets", "fluidRef", "properties")));
     contract.add("connectionFields", toJsonArray(Arrays.asList("from", "sourcePort", "to", "targetPort", "type")));
     contract.add("supportedEquipmentTypes", toJsonArray(EquipmentFactory.getSupportedEquipmentTypes()));
@@ -933,8 +934,12 @@ public class CapabilitiesRunner {
     commonProperties.add("Compressor",
         toJsonArray(Arrays.asList("outletPressure", "isentropicEfficiency", "polytropicEfficiency")));
     commonProperties.add("Pump", toJsonArray(Arrays.asList("outletPressure", "isentropicEfficiency")));
-    commonProperties.add("Heater", toJsonArray(Arrays.asList("outTemperature", "energyInput")));
-    commonProperties.add("Cooler", toJsonArray(Arrays.asList("outTemperature", "energyInput")));
+    for (String type : Arrays.asList("Heater", "Cooler")) {
+      commonProperties.add(type,
+          toJsonArray(
+              Arrays.asList("outTemperature", "energyInput", "utilitySupplyTemperature", "utilityReturnTemperature",
+                  "utilityApproachTemperature", "utilityOverallHeatTransferCoefficient", "heatExchangerType")));
+    }
     commonProperties.add("ThrottlingValve", toJsonArray(Arrays.asList("outletPressure", "percentValveOpening")));
     commonProperties.add("Separator", toJsonArray(Arrays.asList("entrainment", "mechanicalDesign")));
     commonProperties.add("Splitter", toJsonArray(Arrays.asList("splitFactors")));

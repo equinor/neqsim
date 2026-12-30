@@ -437,9 +437,9 @@ phases) were:
 | 320 | 100 | 0.1 | 12 |
 | 400 | 50 | 0.1 | 11 |
 
-A TP flash with `initProperties()` took 15 to 120 µs in the same run. `CO2Model` is opt-in for these equations, and
-Span–Wagner, GERG and EOS-CG phases use their own density without this solve. `CO2ViscosityBenchmarkTest` now measures
-the SRK phase-bound call.
+A TP flash with `initProperties()` took 15 to 120 µs in the same run. The same calculation is the default for a fluid
+with CO₂ as its only component. Span–Wagner, GERG and EOS-CG phases use their own density without this solve.
+`CO2ViscosityBenchmarkTest` now measures the SRK phase-bound call.
 
 ## Remaining priorities and evidence gates
 

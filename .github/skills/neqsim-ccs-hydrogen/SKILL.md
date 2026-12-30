@@ -1,7 +1,7 @@
 ---
 name: neqsim-ccs-hydrogen
 description: "CO2 capture, transport, storage (CCS) and hydrogen systems patterns for NeqSim. USE WHEN: modeling CO2 pipelines, injection wells, impurity effects on phase behavior, CO2 dense phase transport, hydrogen blending, electrolysis, or any CCS/H2 value chain analysis. Covers CO2 phase behavior, impurity management, well integrity, and hydrogen systems."
-last_verified: "2026-12-28"
+last_verified: "2026-12-29"
 ---
 
 # CCS and Hydrogen Systems with NeqSim
@@ -389,5 +389,5 @@ double totalPower = comp1.getPower("kW") + comp2.getPower("kW")
 | Ignoring impurity effect on phase envelope | Always calculate phase envelope with impurities included |
 | H2 density too high | Verify EOS handles low-density H2 correctly at high P |
 | CO2 injection below fracture P | Check bottomhole P vs formation fracture gradient |
-| Ignoring JT cooling in CO2 expansion | CO2 expands significantly — can cause solid CO2 below -56.6°C |
+| Ignoring JT cooling in CO2 expansion | CO2 expands significantly — can cause solid CO2 below -56.6°C. Set `fluid.setSolidPhaseCheck("CO2")` (JSON: `"solidPhaseCheck": "CO2"`); without it a let-down below 5.18 bara gives liquid CO2 that cannot exist, reported as `SOLID_EXPECTED` |
 | Hydrogen embrittlement not flagged | Use ASME B31.12 for H2 service; flag H2 partial pressure > limits |

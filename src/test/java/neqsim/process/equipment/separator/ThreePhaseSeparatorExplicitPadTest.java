@@ -257,6 +257,53 @@ class ThreePhaseSeparatorExplicitPadTest {
     assertEquals(33.0, restored.getThermoSystem().getPhase("aqueous").getVolume("m3"), 1.0e-3);
   }
 
+  /** Given heights become the volumes of the circle segments, and the vessel starts with those heights. */
+  @Test
+  void initialLevelsFillTheHorizontalVesselToTheGivenHeights() {
+    ThreePhaseSeparator separator = ThreePhaseSeparatorPadInventoryTest.createCase().separator;
+    separator.setInitialLiquidLevels(1.8, 1.0);
+    double radius = 1.8;
+    double depth = radius - 1.0;
+    double waterVolume = 14.0
+        * (radius * radius * Math.acos(depth / radius) - depth * Math.sqrt(radius * radius - depth * depth));
+    double halfVessel = 14.0 * Math.PI * radius * radius / 2.0;
+    assertEquals(waterVolume, separator.getInitialAqueousVolumeM3(), 1.0e-9);
+    assertEquals(halfVessel - waterVolume, separator.getInitialOilVolumeM3(), 1.0e-9);
+    separator.initializeTransientCalculation();
+    assertEquals(1.8, separator.getOilLevel(), 1.0e-3);
+    assertEquals(1.0, separator.getWaterLevel(), 1.0e-3);
+    assertEquals(0.5, separator.getLiquidLevel(), 1.0e-3);
+    assertThrows(IllegalStateException.class, () -> separator.setInitialLiquidLevels(1.8, 1.0));
+  }
+
+  /** A vertical vessel uses its cross-section, up to its length. */
+  @Test
+  void initialLevelsOfAVerticalVesselUseTheCrossSection() {
+    ThreePhaseSeparator separator = new ThreePhaseSeparator("vertical");
+    separator.setOrientation("vertical");
+    separator.setInternalDiameter(2.0);
+    separator.setSeparatorLength(6.0);
+    separator.setInitialLiquidLevels(3.0, 1.0);
+    assertEquals(2.0 * Math.PI, separator.getInitialOilVolumeM3(), 1.0e-9);
+    assertEquals(Math.PI, separator.getInitialAqueousVolumeM3(), 1.0e-9);
+  }
+
+  /** Heights outside the vessel or in the wrong order leave the earlier selection in place. */
+  @Test
+  void impossibleInitialLevelsAreRefused() {
+    ThreePhaseSeparator separator = new ThreePhaseSeparator("levels");
+    separator.setInternalDiameter(2.0);
+    separator.setSeparatorLength(6.0);
+    separator.setInitialLiquidLevels(1.0, 0.0);
+    assertEquals(0.0, separator.getInitialAqueousVolumeM3());
+    double[][] wrong = {{0.5, 0.6}, {2.0, 0.5}, {1.0, -0.1}, {Double.NaN, 0.5}, {1.0, Double.NaN},
+        {Double.POSITIVE_INFINITY, 0.5}};
+    for (double[] levels : wrong) {
+      assertThrows(IllegalArgumentException.class, () -> separator.setInitialLiquidLevels(levels[0], levels[1]));
+    }
+    assertEquals(3.0 * Math.PI, separator.getInitialOilVolumeM3(), 1.0e-9);
+  }
+
   /**
    * Compare every component, pressure, temperature and energy without relying on an aggregate mass cancellation.
    *

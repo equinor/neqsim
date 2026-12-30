@@ -227,6 +227,27 @@ def test_eight_canonical_routes(client):
         require_success(client, definition, label)
 
 
+def test_one_water_for_all_scale_analyses(client):
+    water = {
+        "temperature_C": 80.0,
+        "pressure_bara": 100.0,
+        "na_mgL": 28000.0,
+        "cl_mgL": 46000.0,
+        "ca_mgL": 1800.0,
+        "ba_mgL": 120.0,
+        "so4_mgL": 180.0,
+        "hco3_mgL": 320.0,
+        "mineral": "BaSO4",
+    }
+    for analysis in (
+        "electrolyteScale",
+        "multiMineralScale",
+        "electrolyteScaleEquilibrium",
+        "electrolyteMultiScaleEquilibrium",
+    ):
+        require_success(client, {"analysis": analysis, **water}, analysis)
+
+
 def test_blank_input_fails_closed(client):
     result = client.call_tool("runChemistry", {"chemistryJson": ""})
     require(result.get("status") == "error", "blank input did not fail closed", result)
@@ -271,6 +292,7 @@ def main():
     client = McpClient()
     tests = [
         ("eight canonical chemistry routes", test_eight_canonical_routes),
+        ("one water for all scale analyses", test_one_water_for_all_scale_analyses),
         ("blank input fails closed", test_blank_input_fails_closed),
         ("malformed input fails closed", test_malformed_input_fails_closed),
         ("unknown analysis fails closed", test_unknown_analysis_fails_closed),

@@ -74,6 +74,8 @@ Where T is temperature in Kelvin. The coefficients A, B, C, D, E are stored in t
 | Gypsum | CaSO4·2H2O | 10^-4.58 | T < 40°C, lower salinity |
 | Anhydrite | CaSO4 | 10^-4.36 | T > 40°C, high salinity |
 | Barite | BaSO4 | 10^-9.97 | Seawater mixing; very insoluble |
+| Thenardite | Na2SO4 | 10^-0.30 | T > 32.4°C; very soluble |
+| Mirabilite | Na2SO4·10H2O | 10^-1.24 | T < 32.4°C; very soluble |
 | Celestite | SrSO4 | 10^-6.63 | Associated with barite |
 
 ### Chloride Scales
@@ -81,7 +83,7 @@ Where T is temperature in Kelvin. The coefficients A, B, C, D, E are stored in t
 | Mineral | Formula | K_sp (25°C) | Conditions |
 |---------|---------|-------------|------------|
 | Halite | NaCl | 10^+1.58 | Highly soluble; evaporative systems |
-| Sylvite | KCl | 10^+0.85 | Very soluble |
+| Sylvite | KCl | 10^+0.90 | Very soluble |
 
 ### Sulfide Scales
 
@@ -129,28 +131,51 @@ NeqSim includes the following salt correlations:
 | Chlorides | NaCl, KCl, HgCl2 |
 | Carbonates | CaCO3, FeCO3, MgCO3, BaCO3, SrCO3, Na2CO3, K2CO3 |
 | Bicarbonates | NaHCO3, KHCO3, Mg(HCO3)2 |
-| Sulfates | CaSO4_A, CaSO4_G, BaSO4, SrSO4, Na2SO4 |
+| Sulfates | CaSO4_A, CaSO4_G, BaSO4, SrSO4, Na2SO4, Na2SO4-10H2O |
 | Fluorides | CaF2 |
 | Hydroxides | Mg(OH)2 |
 | Sulfides | FeS |
 | Complex | Hydromagnesite |
 
-### Fluorite and thenardite correlations
+### Fluorite correlation
 
-The `CaF2` (fluorite) and `Na2SO4` (thenardite) rows use the analytical expressions in [PHREEQC's `phreeqc.dat`](https://github.com/phreeqc-dev/phreeqc3/blob/5c2475cadd37ec1e1b7124a86bc33366597b9b6e/database/phreeqc.dat).
-Both minerals dissolve into two ion species without releasing crystallization water.
+The `CaF2` (fluorite) row uses the analytical expression in [PHREEQC's `phreeqc.dat`](https://github.com/phreeqc-dev/phreeqc3/blob/5c2475cadd37ec1e1b7124a86bc33366597b9b6e/database/phreeqc.dat).
+It dissolves into two ion species without releasing crystallization water.
 
 | Salt | Aqueous dissolution products | Reference K_sp at 25 °C |
 |------|------------------------------|-------------------------|
 | CaF2 | Ca²⁺ + 2 F⁻ | 2.43445 × 10⁻¹¹ |
-| Na2SO4 | 2 Na⁺ + SO₄²⁻ | 4.46795 |
 
 For PHREEQC coefficients `A1` through `A5` in the
 [PHASES analytical expression](https://water.usgs.gov/water-resources/software/PHREEQC/documentation/phreeqc3-html/phreeqc3-36.htm),
 the corresponding COMPSALT coefficients `A` through `E` are
 `A3 * ln(10)`, `A1 * ln(10)`, `A4`, `A2 * ln(10)`, and `A5 * ln(10)`.
-Both entries use `Vdelta = 0` because the pressure correction requires the dissolution reaction volume change.
+The row uses `Vdelta = 0` because the pressure correction requires the dissolution reaction volume change.
 The PHREEQC phase molar volume alone does not give that change.
+
+### Sylvite, thenardite and mirabilite correlations
+
+The `KCl` (sylvite), `Na2SO4` (thenardite) and `Na2SO4-10H2O` (mirabilite) rows follow PHREEQC's `pitzer.dat`, which is
+made for 0 to 200 °C and for salts that are fully split into ions. That is also how the NeqSim electrolyte models treat them.
+
+| Salt | Aqueous dissolution products | ln K_sp at 0 °C | 25 °C | 60 °C | 100 °C | 200 °C |
+|------|------------------------------|------|-------|-------|--------|--------|
+| KCl | K⁺ + Cl⁻ | 1.28 | 2.08 | 2.71 | 3.06 | 2.88 |
+| Na2SO4 | 2 Na⁺ + SO₄²⁻ | -0.41 | -0.69 | -1.09 | -1.67 | -4.17 |
+| Na2SO4-10H2O | 2 Na⁺ + SO₄²⁻ + 10 H₂O | -5.87 | -2.86 | only below 32.4 °C | | |
+
+The PHREEQC expressions for sylvite and thenardite have a `T²` term, which COMPSALT does not have. Their five COMPSALT
+coefficients are therefore a least-squares fit to the expression from 0 to 200 °C, with a largest difference of 0.0017 in
+`ln K_sp`. Mirabilite needs no fit. Do not round the coefficients: large terms cancel each other. Outside 0 to 200 °C the
+values are extrapolated.
+
+Both products were replaced on 29 December 2026. The old `ln K_sp` was 0.30 too high for KCl at 60 °C and 0.92 at 100 °C,
+and for Na2SO4 2.2 too high at 25 °C and 1.4 at 60 °C. Saturation ratios from older
+versions change by the same factor: Na2SO4 at 25 °C was 9 times too low, and KCl at 25 °C 12 % too high.
+See [calculated and measured solubility](../thermo/electrolyte_cpa_mm.md#salt-solubility).
+
+`Na2SO4` and `Na2SO4-10H2O` are separate rows with the same ions, and `checkScalePotential` lists both. The one with the
+highest saturation ratio is the stable solid. The two rows use `Vdelta = 0`, so they have no pressure correction.
 
 ## Usage
 
@@ -368,7 +393,7 @@ The K_sp correlations in COMPSALT.csv are derived from:
 | WATEQ4F | Most minerals | Nordstrom & Munoz (1990) |
 | Langmuir | CaSO4_A, MgCO3 | Langmuir (1997) |
 | Plummer & Busenberg | CaCO3 | Geochim. Cosmochim. Acta 46:1011 (1982) |
-| NIST | KCl | Standard Reference Database 46 |
+| PHREEQC `pitzer.dat` | KCl, Na2SO4, Na2SO4-10H2O | U.S. Geological Survey |
 | Pitzer | NaCl | Activity Coefficients in Electrolyte Solutions (1991) |
 
 ## Best Practices
@@ -465,7 +490,7 @@ All K_sp correlations have been verified against literature values:
 | CaSO4_G (Gypsum) | -4.581 | -4.580 | 0.001 | WATEQ4F |
 | SrSO4 (Celestite) | -6.637 | -6.630 | 0.007 | WATEQ4F |
 | BaSO4 (Barite) | -9.970 | -9.970 | 0.000 | WATEQ4F |
-| KCl (Sylvite) | 0.851 | 0.850 | 0.001 | NIST |
+| KCl (Sylvite) | 0.902 | 0.900 | 0.002 | PHREEQC pitzer.dat |
 | NaCl (Halite) | 1.582 | 1.580 | 0.002 | Pitzer 1991 |
 | MgCO3 (Magnesite) | -7.491 | -7.460 | 0.031 | Langmuir 1997 |
 | CaCO3 (Calcite) | -8.531 | -8.480 | 0.051 | Plummer 1982 |

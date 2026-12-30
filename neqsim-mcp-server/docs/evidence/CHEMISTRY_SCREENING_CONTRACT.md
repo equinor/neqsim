@@ -14,6 +14,8 @@ safety, standards-conformance, or plant-operating claim.
   `electrolyteMultiScaleEquilibrium`, and `pitzerQualification`.
 - The MCP facade delegates to the existing runner; no MCP-only chemistry,
   equilibrium, corrosion, adsorption, reaction, or transport model is added.
+- The four scale analyses accept one water analysis in mg/L with either temperature unit. The equilibrium analyses
+  convert it to mol per litre of brine and report the conversion.
 - Direct Java runner tests exercise success, determinism, qualification
   boundaries, canonical equilibrium operations, and rejected inputs.
 - The focused packaged STDIO harness executes all eight routes and verifies

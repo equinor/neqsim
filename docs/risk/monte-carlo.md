@@ -53,8 +53,13 @@ window. Failure counts include each sampled start.
 
 The simulator integrates the saleable rate between successive failure and repair events. The
 baseline is the upper limit. While several repairs overlap, the lowest active single-failure rate
-limits production. This is an approximation. A coupled multi-failure process can lose more
-production, for example when two parallel trains both trip.
+limits production. This is an approximation for units in series and in separate systems. Compressors and
+pumps in parallel trains at the same splitter are handled together: each combination of failed trains that
+occurs is simulated once, so two of two trains down give zero production.
+
+For two equal trains with 12 failures per year each and 72 hours of repair, the simulated production is 90.6% of
+full production. Each train is available 90.6% of the time, because a new failure can start during a repair. If each
+train can take the full flow, set `setTrainCapacityFactor(2.0)`; production then stops only when both are down.
 
 ### Delivery pressure
 

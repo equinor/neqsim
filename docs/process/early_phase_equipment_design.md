@@ -70,7 +70,8 @@ Vessels sized from one design case come out smaller than built vessels. Datashee
 envelope, TR1965 gas margins and low-surface-tension derating at high pressure. Apply the design flow factor and size
 on the governing case of each item (the "design case for each main equipment" table of the simulation report).
 Exchanger areas are low (median 0.43) because the utility side is not simulated: give `UtilityStreamSpecification`
-(supply and return temperatures, U) on the heaters and coolers. Design pressures from the case operating pressure are
+(supply and return temperatures, U) on the heaters and coolers. Without it, `getThermalWarnings()` contains
+`UTILITY_NOT_SPECIFIED` and the area is a placeholder. Design pressures from the case operating pressure are
 below the datasheet values (median 0.71), because datasheets use the system design pressure (settle-out, upstream
 source, PSV philosophy), which must come from the pressure-protection philosophy.
 

@@ -151,10 +151,23 @@ public class FlowAssuranceRunner {
       return errorJson("UNKNOWN_ANALYSIS", "Unknown analysis type: " + analysis, "Use one of: " + SUPPORTED_ANALYSES);
     }
 
+    JsonObject saraBasis = null;
+    if ("asphalteneStability".equals(analysis) && input.has("SARA")) {
+      try {
+        saraBasis = saraBasis(input.get("SARA"));
+      } catch (IllegalArgumentException e) {
+        return errorJson("INPUT_ERROR", e.getMessage(),
+            "Provide four nonnegative SARA mass fractions summing to 1 or weight percentages summing to 100");
+      }
+    }
+
     try {
       if (input.has("model") && "ECPA".equalsIgnoreCase(input.get("model").getAsString())
           && !"hydrateRiskMap".equals(analysis)) {
         throw new IllegalArgumentException("ECPA is supported only for hydrateRiskMap in flow assurance");
+      }
+      if ("scalePrediction".equals(analysis)) {
+        input = WaterAnalysisInput.forFlowAssurance(input);
       }
       JsonObject result = new JsonObject();
       result.addProperty("status", "success");
@@ -179,7 +192,7 @@ public class FlowAssuranceRunner {
         }
         break;
       case "asphalteneStability":
-        data = runAsphalteneStability(input, warnings);
+        data = runAsphalteneStability(input, warnings, saraBasis);
         break;
       case "CO2Corrosion":
         data = runCO2Corrosion(input, warnings);
@@ -698,9 +711,10 @@ public class FlowAssuranceRunner {
    *
    * @param input the JSON input with a fluid or oil data at reservoir conditions, SARA fractions, or both
    * @param warnings list to extend with the screening that is left out
+   * @param saraBasis validated SARA input basis and mass fractions, or null when omitted
    * @return JSON object with asphaltene stability results and the oil data that is used
    */
-  private static JsonObject runAsphalteneStability(JsonObject input, List<String> warnings) {
+  private static JsonObject runAsphalteneStability(JsonObject input, List<String> warnings, JsonObject saraBasis) {
     AsphalteneStabilityAnalyzer analyzer = new AsphalteneStabilityAnalyzer();
     JsonObject data = new JsonObject();
     try {
@@ -712,17 +726,68 @@ public class FlowAssuranceRunner {
       }
       warnings.add("De Boer screening is not made. " + e.getMessage());
     }
-    if (input.has("SARA")) {
-      JsonObject sara = input.getAsJsonObject("SARA");
+    if (saraBasis != null) {
+      JsonObject sara = saraBasis.getAsJsonObject("massFractions");
       analyzer.setSARAFractions(sara.get("saturates").getAsDouble(), sara.get("aromatics").getAsDouble(),
           sara.get("resins").getAsDouble(), sara.get("asphaltenes").getAsDouble());
       data.addProperty("colloidalInstabilityIndex", analyzer.getColloidalInstabilityIndex());
       data.addProperty("resinToAsphalteneRatio", analyzer.getResinToAsphalteneRatio());
       data.addProperty("saraStability", analyzer.evaluateSARAStability().name());
+      data.add("saraBasis", saraBasis);
     } else {
       warnings.add("SARA screening is not made. It needs SARA with saturates, aromatics, resins and asphaltenes");
     }
     return data;
+  }
+
+  /**
+   * Resolve the documented MCP SARA weight-percent input or the legacy mass-fraction input. Keep the native analyzer's
+   * one-percent relative total tolerance, without silently renormalizing an off-total assay.
+   *
+   * @param value SARA object
+   * @return input unit, original total and mass fractions supplied to the analyzer
+   */
+  private static JsonObject saraBasis(JsonElement value) {
+    String guidance = "SARA must contain finite nonnegative saturates, aromatics, resins and asphaltenes "
+        + "as mass fractions summing to 1.0 or wt% summing to 100 (1% total tolerance)";
+    if (value == null || !value.isJsonObject()) {
+      throw new IllegalArgumentException(guidance);
+    }
+    JsonObject input = value.getAsJsonObject();
+    String[] names = {"saturates", "aromatics", "resins", "asphaltenes"};
+    double[] values = new double[names.length];
+    double sum = 0.0;
+    for (int i = 0; i < names.length; i++) {
+      JsonElement part = input.get(names[i]);
+      if (part == null || !part.isJsonPrimitive() || !part.getAsJsonPrimitive().isNumber()) {
+        throw new IllegalArgumentException("SARA." + names[i] + " is missing or not numeric. " + guidance);
+      }
+      values[i] = part.getAsDouble();
+      if (!Double.isFinite(values[i]) || values[i] < 0.0) {
+        throw new IllegalArgumentException("SARA." + names[i] + " is invalid. " + guidance);
+      }
+      sum += values[i];
+    }
+    double scale;
+    if (Math.abs(sum - 1.0) <= 0.01) {
+      scale = 1.0;
+    } else if (Math.abs(sum / 100.0 - 1.0) <= 0.01) {
+      scale = 100.0;
+    } else {
+      throw new IllegalArgumentException(guidance + "; got total " + sum);
+    }
+    JsonObject fractions = new JsonObject();
+    for (int i = 0; i < names.length; i++) {
+      if (values[i] > scale) {
+        throw new IllegalArgumentException("SARA." + names[i] + " exceeds the selected mass basis. " + guidance);
+      }
+      fractions.addProperty(names[i], values[i] / scale);
+    }
+    JsonObject basis = new JsonObject();
+    basis.addProperty("inputUnit", scale == 100.0 ? "wt%" : "massFraction");
+    basis.addProperty("inputSum", sum);
+    basis.add("massFractions", fractions);
+    return basis;
   }
 
   /**

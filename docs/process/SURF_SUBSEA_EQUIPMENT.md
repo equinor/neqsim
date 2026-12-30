@@ -554,9 +554,12 @@ estimator.calculatePLETCost(dryWeightTonnes, hubSizeInches, waterDepthM,
 estimator.calculatePLEMCost(dryWeightTonnes, numberOfSlots, branchSizeInches,
     waterDepthM, hasBranchIsolationValves);
 
-// Subsea Tree cost
+// Subsea Tree cost: the installed weight comes from the rating, bore and type
 estimator.calculateTreeCost(pressureRatingPsi, boreSizeInches, waterDepthM,
     isHorizontal, isDualBore);
+// The same with a known dry weight, for example from a vendor
+estimator.calculateTreeCost(pressureRatingPsi, boreSizeInches, waterDepthM,
+    isHorizontal, isDualBore, dryWeightTonnes);
 
 // Manifold cost
 estimator.calculateManifoldCost(numberOfSlots, dryWeightTonnes, waterDepthM,
@@ -690,6 +693,7 @@ SubseaTreeMechanicalDesign design =
 design.setMaxOperationPressure(1034.0);
 design.setRegion(SubseaCostEstimator.Region.NORWAY);
 design.calcDesign();
+design.calculateCostEstimate();
 
 // Display costs
 System.out.println("=== Subsea Tree Cost Estimate ===");

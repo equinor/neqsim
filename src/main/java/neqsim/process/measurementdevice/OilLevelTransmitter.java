@@ -78,11 +78,7 @@ public class OilLevelTransmitter extends MeasurementDeviceBaseClass
   /** {@inheritDoc} */
   @Override
   public double getMeasuredValue(String unit) {
-    if (!unit.equalsIgnoreCase("m") && !unit.equalsIgnoreCase("")) {
-      throw new RuntimeException(new neqsim.util.exception.InvalidInputException(this, "getMeasuredValue", "unit",
-          "currently only supports \"m\" or \"\""));
-    }
-    return separator.getOilLevel();
+    return convertHeight(separator.getOilLevel(), unit, "getMeasuredValue");
   }
 
   /** {@inheritDoc} */
@@ -130,11 +126,10 @@ public class OilLevelTransmitter extends MeasurementDeviceBaseClass
   /** {@inheritDoc} */
   @Override
   public double getTransientSample(String unit) {
-    validateLevelUnit(unit, "getTransientSample");
     if (lastTransientSampleIdentifier == null || !Double.isFinite(transientSampleValue)) {
       throw new IllegalStateException("Oil level transmitter has no held physical-step sample");
     }
-    return transientSampleValue;
+    return convertHeight(transientSampleValue, unit, "getTransientSample");
   }
 
   /**
@@ -211,16 +206,22 @@ public class OilLevelTransmitter extends MeasurementDeviceBaseClass
   }
 
   /**
-   * Validates the metre-only engineering-unit contract.
+   * Converts a height to the requested unit.
    *
-   * @param unit requested unit
+   * @param heightM height above the vessel bottom in metres
+   * @param unit "m" or an empty text for metres, or "fraction" for the part of the maximum liquid height of the vessel
    * @param method method name for diagnostics
+   * @return converted height
    */
-  private void validateLevelUnit(String unit, String method) {
-    if (unit == null || (!unit.equalsIgnoreCase("m") && !unit.equalsIgnoreCase(""))) {
-      throw new RuntimeException(new neqsim.util.exception.InvalidInputException(this, method, "unit",
-          "currently only supports \"m\" or \"\""));
+  private double convertHeight(double heightM, String unit, String method) {
+    if (unit != null && (unit.equalsIgnoreCase("m") || unit.isEmpty())) {
+      return heightM;
     }
+    if (unit != null && unit.equalsIgnoreCase("fraction")) {
+      return heightM / separator.getMaxLiquidHeight();
+    }
+    throw new RuntimeException(
+        new neqsim.util.exception.InvalidInputException(this, method, "unit", "supports \"m\", \"\" or \"fraction\""));
   }
 
   /** Immutable oil-level-transmitter rollback point. */

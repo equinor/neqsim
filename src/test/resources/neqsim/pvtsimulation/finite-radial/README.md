@@ -15,6 +15,10 @@ physical input units and API usage see the
   precision outputs, binary64 time encodings and verification results. It was
   generated using [the independent script](laplace_reference.py) with
   `python3 -O laplace_reference.py --workers 4` and mpmath 1.3.0.
+- [Wide-range fixture](wide_range_reference.csv) holds 56 more points for radius ratios
+  1.01, 1.1, 1.5, 15, 100, 1000, 1e6 and 1e12, from the same transform and acceptance
+  rule. It was generated with `python3 wide_range_reference.py 1` and mpmath 1.3.0. Its
+  times are multiples of the squared annulus width.
 - [Finite volumes](fv_reference.csv) contains the 12 rate-driven wall pressures in
   the finest case of the [Run70 positive conservative finite-volume benchmark](https://github.com/equinor/neqsim/issues/4740#issuecomment-6722563773).
   It uses 1024 spatial cells and a maximum relative time step of 0.005.
@@ -27,6 +31,12 @@ physical input units and API usage see the
   qualification of the model and of the history grid.
 
 ## Independent review and timing
+
+The records in this section were made when the prepared response was added. At that
+time it covered radius ratios 2 through 10, and the methods with a `double reD`
+argument still used the original approximation, which the review calls the legacy
+path. Those methods now use the prepared response too. The review therefore runs
+against the revision in `reviewed` below, and not against the working tree.
 
 `review_java8.txt` retains 11,228 bit/text comparisons against the parent and
 8,193 adjacent-double junction checks over the full supported radius interval.
@@ -64,14 +74,18 @@ using a Java 8 JDK, set `JDK8` to that installation's path:
 reference_dir=src/test/resources/neqsim/pvtsimulation/finite-radial
 package_dir=src/main/java/neqsim/pvtsimulation/reservoirproperties/materialbalance
 base=baf00059f4453eb82a84ead56fa00aacf9783996
+reviewed=40dc1dc7f14ebb6bab535d0cad8ef27ca08609be
 output_dir=$(mktemp -d)
-mkdir -p "$output_dir"/{original,baseline,current,drivers}
+mkdir -p "$output_dir"/{original,reviewed,baseline,current,drivers}
 for source in RadialInfiniteInfluence VanEverdingenHurstAquifer; do
   git show "$base:$package_dir/$source.java" > "$output_dir/original/$source.java"
 done
+for source in RadialBessel RadialInfiniteInfluence VanEverdingenHurstAquifer FiniteRadialAquiferInfluence; do
+  git show "$reviewed:$package_dir/$source.java" > "$output_dir/reviewed/$source.java"
+done
 "$JDK8/bin/javac" -source 8 -target 8 -d "$output_dir/baseline" "$output_dir"/original/*.java
 "$JDK8/bin/javac" -source 8 -target 8 -d "$output_dir/current" \
-  "$package_dir"/{RadialBessel,RadialInfiniteInfluence,VanEverdingenHurstAquifer,FiniteRadialAquiferInfluence}.java
+  "$output_dir"/reviewed/*.java
 "$JDK8/bin/javac" -source 8 -target 8 -cp "$output_dir/current" -d "$output_dir/drivers" \
   "$reference_dir"/{IndependentAnnulusReview,AnnulusTiming}.java
 "$JDK8/bin/java" -Xms256m -Xmx256m -cp "$output_dir/drivers" IndependentAnnulusReview \

@@ -1,9 +1,12 @@
 package neqsim.process.materials;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Pattern;
 import neqsim.process.corrosion.AmmoniaCompatibility;
 import neqsim.process.corrosion.ChlorideSCCAssessment;
@@ -71,13 +74,46 @@ public class MaterialsReviewEngine {
   private static final String[] H2S_KEYS = {"h2s_mole_fraction", "H2S", "h2s", "h2sMoleFraction"};
 
   /** Input names for the hydrogen mole fraction. */
-  private static final String[] H2_KEYS = {"h2_mole_fraction", "H2", "hydrogen", "h2MoleFraction"};
+  private static final String[] H2_KEYS = {"h2_mole_fraction", "hydrogen_mole_fraction", "H2", "hydrogen",
+      "h2MoleFraction"};
+
+  /** Explicit hydrogen partial pressure in absolute bar. */
+  private static final String H2_PARTIAL_PRESSURE = "hydrogen_partial_pressure_bara";
+
+  /** Existing hydrogen screening activation boundary, in bar absolute. */
+  private static final double H2_SCREENING_PRESSURE = 0.1;
+
+  /**
+   * Additional service inputs read by the mechanism-specific checks. Keep conditional inputs recognized even when the
+   * mechanism is not applicable to the current item. The extracted water mole fraction is trace data; free_water
+   * controls the wet corrosion assessment.
+   */
+  private static final Set<String> MECHANISM_SERVICE_KEYS = Set.of("design_temperature_C", "designTemperatureC",
+      "max_design_temperature_C", "maxDesignTemperatureC", "design_life_years", "designLifeYears", "chloride_mg_per_l",
+      "chloride_mg_L", "chloride_mg_l", "chloride_mg_per_L", "chlorideMgL", "chlorideConcentrationMgL", "free_water",
+      "freeWater", "materialType", "water_mole_fraction", "bicarbonate_mg_per_l", "bicarbonateMgL",
+      "ionic_strength_mol_per_l", "ionicStrengthMolL", "flow_velocity_m_per_s", "flowVelocityMS", "velocityMS",
+      "pipe_diameter_m", "pipeDiameterM", "liquid_density_kg_per_m3", "liquidDensityKgM3", "liquid_viscosity_pa_s",
+      "liquidViscosityPas", "hardness_HRC", "hardnessHRC", "pwht", "pwhtApplied", "elemental_sulfur", "stress_ratio",
+      "stressRatio", "dissolved_o2_ppb", "dissolvedO2Ppb", "oxygenPpb", "oxygen_present", "oxygen_scavenger",
+      "deaeration", "system_type", "water_ppmv", "waterContentPpmv", "o2_ppmv", "o2ContentPpmv", "so2_ppmv",
+      "so2ContentPpmv", "nox_ppmv", "noxContentPpmv", "n2_mole_fraction", "N2", "ar_mole_fraction", "Ar",
+      "nominal_wall_thickness_mm", "wallThicknessMm", "cyclic_service", "nh3_wt_percent", "nh3ConcentrationWtPct",
+      "ammonia_wt_percent", "anhydrous", "water_wt_percent", "waterContentWtPct", "o2_inhibitor_wt_percent",
+      "o2InhibitorWtPct", "dissolved_o2_ppm", "dissolvedO2Ppm", "insulated", "insulation_type", "insulationType",
+      "coating_age_years", "coatingAgeYears", "marine_environment", "marineEnvironment", "sand_mg_per_l", "sandMgL",
+      "stagnant", "dissimilar_metals", "coupled_material", "vibration", "originalThicknessMm", "nominalWallThicknessMm",
+      "current_wall_thickness_mm", "currentThicknessMm", "minimum_required_thickness_mm", "minimumRequiredThicknessMm",
+      "corrosion_rate_mm_per_year", "measuredCorrosionRateMmYr");
 
   /** Input names for the inhibitor efficiency as a fraction. */
   private static final String[] INHIBITOR_KEYS = {"inhibitor_efficiency", "inhibitorEfficiency"};
 
   /** Input names for the glycol weight fraction. */
   private static final String[] GLYCOL_KEYS = {"glycol_weight_fraction", "glycolWeightFraction"};
+
+  /** All recognized service keys, including aliases used by the existing numeric input checks. */
+  private static final Set<String> KNOWN_SERVICE_KEYS = knownServiceKeys();
 
   /**
    * Names of stainless steels, nickel alloys, titanium and copper-nickel. The chromium grades must not match low-alloy
@@ -154,13 +190,18 @@ public class MaterialsReviewEngine {
     double designLifeYears = value(service, defaultDesignLifeYears, "design_life_years", "designLifeYears");
     double co2MoleFraction = fractionValue(service, CO2_KEYS);
     double h2sMoleFraction = fractionValue(service, H2S_KEYS);
-    double h2MoleFraction = fractionValue(service, H2_KEYS);
+    // API 941 uses absolute hydrogen partial pressure. If provided, it is authoritative after input validation;
+    // normalize the fraction from the same total pressure for the other mechanisms.
+    double h2PartialPressure = value(service, pressureBara * fractionValue(service, H2_KEYS), H2_PARTIAL_PRESSURE);
+    double h2MoleFraction = service.has(H2_PARTIAL_PRESSURE) ? h2PartialPressure / pressureBara
+        : fractionValue(service, H2_KEYS);
     double chlorideMgL = value(service, 0.0, "chloride_mg_per_l", "chloride_mg_L", "chloride_mg_l", "chloride_mg_per_L",
         "chlorideMgL", "chlorideConcentrationMgL");
     boolean freeWater = service.getBoolean("free_water", service.getBoolean("freeWater", false));
     String material = item.getExistingMaterial().isEmpty() ? service.getString("materialType", "Carbon Steel")
         : item.getExistingMaterial();
 
+    reportInputCoverage(service, result, h2PartialPressure);
     NorsokM506Rev2Assessment co2Corrosion = assessCo2Corrosion(service, temperatureC, pressureBara, co2MoleFraction,
         chlorideMgL);
     boolean wetCO2 = freeWater && co2MoleFraction > NEGLIGIBLE_CO2;
@@ -172,16 +213,17 @@ public class MaterialsReviewEngine {
     reportCo2Corrosion(service, result, co2Corrosion, pressureBara * co2MoleFraction, pressureBara * h2sMoleFraction,
         freeWater, alloySurface);
     runMaterialSelection(service, result, co2Corrosion, wetCarbonSteelRate, pressureBara * co2MoleFraction,
-        pressureBara * h2sMoleFraction, designTemperatureC, designLifeYears, chlorideMgL, pH, freeWater);
+        pressureBara * h2sMoleFraction, designTemperatureC, designLifeYears, chlorideMgL, pH, freeWater,
+        h2PartialPressure);
     runSourService(service, result, material, temperatureC, pressureBara, co2MoleFraction, h2sMoleFraction, chlorideMgL,
         pH, freeWater);
     runChlorideScc(service, result, material, temperatureC, chlorideMgL, pH);
     runOxygenCorrosion(service, result, material, temperatureC, chlorideMgL);
     runDenseCo2(service, result, material, temperatureC, pressureBara, co2MoleFraction, h2sMoleFraction,
         h2MoleFraction);
-    runHydrogen(service, result, material, temperatureC, pressureBara, h2MoleFraction, h2sMoleFraction, chlorideMgL,
+    runHydrogen(service, result, material, temperatureC, pressureBara, h2PartialPressure, h2sMoleFraction, chlorideMgL,
         freeWater, designLifeYears);
-    runNelsonCurve(service, result, material, temperatureC, pressureBara, h2MoleFraction);
+    runNelsonCurve(result, material, temperatureC, h2PartialPressure);
     runAmmonia(service, result, material, temperatureC, pressureBara);
     runCui(service, result, material, temperatureC);
     runScreeningMechanisms(service, result, material, temperatureC, chlorideMgL, freeWater);
@@ -208,6 +250,7 @@ public class MaterialsReviewEngine {
       collectOutside(problems, item, 0.0, 100.0, CO2_KEYS);
       collectOutside(problems, item, 0.0, 100.0, H2S_KEYS);
       collectOutside(problems, item, 0.0, 100.0, H2_KEYS);
+      validateHydrogenInputs(problems, item);
       // An efficiency given in percent would otherwise be read as a perfect inhibitor and remove all corrosion.
       collectOutside(problems, item, 0.0, 1.0, INHIBITOR_KEYS);
       collectOutside(problems, item, 0.0, 1.0, GLYCOL_KEYS);
@@ -215,6 +258,81 @@ public class MaterialsReviewEngine {
     if (!problems.isEmpty()) {
       throw new IllegalArgumentException("Service values that are not possible: " + String.join("; ", problems));
     }
+  }
+
+  /**
+   * Validates redundant hydrogen inputs before using the explicit pressure. Conflicting aliases must not silently
+   * override an exposure; the tolerance only accommodates floating-point conversion between pressure and fraction.
+   *
+   * @param problems collected invalid input messages
+   * @param item review item
+   */
+  private void validateHydrogenInputs(List<String> problems, MaterialReviewItem item) {
+    MaterialServiceEnvelope service = item.getServiceEnvelope();
+    String tag = item.getTag().isEmpty() ? "item without tag" : item.getTag();
+    double totalPressure = pressureBara(service);
+    collectOutside(problems, item, 0.0, totalPressure, H2_PARTIAL_PRESSURE);
+    boolean hasPartial = service.has(H2_PARTIAL_PRESSURE);
+    if (hasPartial && !hasAny(service, PRESSURE_BARA_KEYS) && !hasAny(service, PRESSURE_BARG_KEYS)) {
+      problems.add(tag + ": " + H2_PARTIAL_PRESSURE + " requires total pressure_bara or pressure_barg");
+      return;
+    }
+    double reference = hasPartial ? service.getDouble(H2_PARTIAL_PRESSURE, Double.NaN) / totalPressure
+        : fractionValue(service, H2_KEYS);
+    for (String key : H2_KEYS) {
+      if (service.has(key) && Math.abs(fractionValue(service, key) - reference) > 1.0e-8) {
+        problems.add(tag + ": " + key + " conflicts with the supplied hydrogen fraction or " + H2_PARTIAL_PRESSURE);
+      }
+    }
+  }
+
+  /**
+   * Reports unrecognized service keys and missing conditions for hydrogen screening without dropping the raw register.
+   *
+   * @param service service envelope
+   * @param result item review result
+   * @param h2PartialPressure hydrogen partial pressure in absolute bar
+   */
+  private void reportInputCoverage(MaterialServiceEnvelope service, MaterialReviewResult result,
+      double h2PartialPressure) {
+    List<String> unknown = new ArrayList<>();
+    List<String> warnings = new ArrayList<>();
+    for (String key : service.getValues().keySet()) {
+      if (!KNOWN_SERVICE_KEYS.contains(key)) {
+        unknown.add(key);
+        warnings.add("Unrecognized service input '" + key + "' was not used by a materials review check.");
+      }
+    }
+    if (h2PartialPressure > H2_SCREENING_PRESSURE || fractionValue(service, H2_KEYS) > 0.0) {
+      if (!hasAny(service, TEMPERATURE_KEYS)) {
+        warnings.add("Hydrogen screening used the default temperature of 25 C; give temperature_C.");
+      }
+      if (!hasAny(service, PRESSURE_BARA_KEYS) && !hasAny(service, PRESSURE_BARG_KEYS)) {
+        warnings.add("Hydrogen screening used atmospheric total pressure; give pressure_bara or pressure_barg.");
+      }
+    }
+    if (!warnings.isEmpty()) {
+      result.addAssessment(DamageMechanismAssessment
+          .warning("Service input coverage", "NeqSim screening", "MEDIUM", String.join(" ", warnings),
+              "Correct service keys or store trace-only data as item metadata; confirm the "
+                  + "operating envelope before using the review.")
+          .addDetail("unknownServiceKeys", unknown).addDetail(DamageMechanismAssessment.WARNINGS_DETAIL, warnings));
+    }
+  }
+
+  /**
+   * Builds the vocabulary of the service envelope once, independently of mechanism activation.
+   *
+   * @return immutable set of recognized names
+   */
+  private static Set<String> knownServiceKeys() {
+    Set<String> keys = new HashSet<>(MECHANISM_SERVICE_KEYS);
+    keys.add(H2_PARTIAL_PRESSURE);
+    for (String[] aliases : new String[][] {TEMPERATURE_KEYS, PRESSURE_BARA_KEYS, PRESSURE_BARG_KEYS, PH_KEYS, CO2_KEYS,
+        H2S_KEYS, H2_KEYS, YIELD_STRENGTH_KEYS, INHIBITOR_KEYS, GLYCOL_KEYS}) {
+      keys.addAll(Arrays.asList(aliases));
+    }
+    return Collections.unmodifiableSet(keys);
   }
 
   /**
@@ -427,11 +545,12 @@ public class MaterialsReviewEngine {
    * @param chlorideMgL chloride concentration in mg/L
    * @param pH aqueous pH
    * @param freeWater true when free water is present
+   * @param h2PartialPressure hydrogen partial pressure in absolute bar
    */
   private void runMaterialSelection(MaterialServiceEnvelope service, MaterialReviewResult result,
       NorsokM506Rev2Assessment co2Corrosion, double carbonSteelRate, double co2PartialPressureBar,
       double h2sPartialPressureBar, double designTemperatureC, double designLifeYears, double chlorideMgL, double pH,
-      boolean freeWater) {
+      boolean freeWater, double h2PartialPressure) {
     NorsokM001MaterialSelection selection = new NorsokM001MaterialSelection();
     selection.setCO2CorrosionRateMmyr(carbonSteelRate);
     selection.setH2SPartialPressureBar(h2sPartialPressureBar);
@@ -445,13 +564,19 @@ public class MaterialsReviewEngine {
     selection.setFreeWaterPresent(freeWater);
     selection.evaluate();
     MaterialRecommendation recommendation = new MaterialRecommendation();
-    recommendation.setRecommendedMaterial(selection.getRecommendedMaterial());
+    boolean hydrogenService = h2PartialPressure > H2_SCREENING_PRESSURE;
+    recommendation.setRecommendedMaterial(hydrogenService ? "NOT_ASSESSED" : selection.getRecommendedMaterial());
     recommendation.setRecommendedCorrosionAllowanceMm(selection.getRecommendedCorrosionAllowanceMm());
     recommendation.setRationale("NORSOK M-001 service category " + selection.getServiceCategory() + ", sour class "
-        + selection.getSourClassification() + ", chloride SCC risk " + selection.getChlorideSCCRisk() + ".");
-    List<String> alternatives = selection.getAlternativeMaterials();
-    for (String alternative : alternatives) {
-      recommendation.addAlternativeMaterial(alternative);
+        + selection.getSourClassification() + ", chloride SCC risk " + selection.getChlorideSCCRisk() + "."
+        + " This is a corrosion-only screening selection, not a hydrogen compatibility assessment.");
+    if (hydrogenService) {
+      recommendation.addAction("No consolidated material selected for hydrogen service. Check the separate hydrogen "
+          + "and high-temperature hydrogen attack findings and qualify the material and design envelope.");
+    } else {
+      for (String alternative : selection.getAlternativeMaterials()) {
+        recommendation.addAlternativeMaterial(alternative);
+      }
     }
     for (String note : selection.getNotes()) {
       recommendation.addAction(note);
@@ -461,13 +586,23 @@ public class MaterialsReviewEngine {
       recommendation.addStandard("NORSOK M-506");
     }
     result.setRecommendation(recommendation);
-    result.addAssessment(DamageMechanismAssessment
-        .info("Material selection", "NORSOK M-001",
-            "Recommended material: " + selection.getRecommendedMaterial() + ", corrosion allowance "
-                + round(selection.getRecommendedCorrosionAllowanceMm()) + " mm.",
-            "Verify selected MDS/material class against project TR and procurement constraints.")
-        .addDetail("serviceCategory", selection.getServiceCategory())
-        .addDetail("recommendedMaterial", selection.getRecommendedMaterial())
+    String scope = "NORSOK M-001 corrosion screening only; hydrogen compatibility is not part of this selection.";
+    String message = hydrogenService
+        ? "No consolidated material recommended for hydrogen service. Corrosion-only candidate: "
+            + selection.getRecommendedMaterial() + "."
+        : "Recommended material: " + selection.getRecommendedMaterial() + ", corrosion allowance "
+            + round(selection.getRecommendedCorrosionAllowanceMm()) + " mm.";
+    DamageMechanismAssessment finding = hydrogenService
+        ? DamageMechanismAssessment.warning("Material selection", "NORSOK M-001", "MEDIUM", message,
+            "Verify hydrogen material compatibility and the operating/design envelope before selecting a grade.")
+        : DamageMechanismAssessment.info("Material selection", "NORSOK M-001", message,
+            "Verify selected MDS/material class against project TR and procurement constraints.");
+    if (hydrogenService) {
+      finding.addDetail(DamageMechanismAssessment.WARNINGS_DETAIL, Collections.singletonList(message));
+    }
+    result.addAssessment(finding.addDetail("serviceCategory", selection.getServiceCategory())
+        .addDetail("selectionScope", scope).addDetail("recommendedMaterial", recommendation.getRecommendedMaterial())
+        .addDetail("corrosionScreeningMaterial", selection.getRecommendedMaterial())
         .addDetail("recommendedCorrosionAllowance_mm", selection.getRecommendedCorrosionAllowanceMm()));
   }
 
@@ -668,23 +803,22 @@ public class MaterialsReviewEngine {
    * @param material material grade/type
    * @param temperatureC temperature in Celsius
    * @param pressureBara pressure in bara
-   * @param h2MoleFraction hydrogen mole fraction
+   * @param h2PartialPressure hydrogen partial pressure in absolute bar
    * @param h2sMoleFraction H2S mole fraction
    * @param chlorideMgL chloride concentration in mg/L
    * @param freeWater true when free water is present
    * @param designLifeYears design life in years
    */
   private void runHydrogen(MaterialServiceEnvelope service, MaterialReviewResult result, String material,
-      double temperatureC, double pressureBara, double h2MoleFraction, double h2sMoleFraction, double chlorideMgL,
+      double temperatureC, double pressureBara, double h2PartialPressure, double h2sMoleFraction, double chlorideMgL,
       boolean freeWater, double designLifeYears) {
-    double h2PartialPressure = pressureBara * h2MoleFraction;
-    if (h2PartialPressure <= 0.1 && h2sMoleFraction <= 0.0) {
+    if (h2PartialPressure <= H2_SCREENING_PRESSURE && h2sMoleFraction <= 0.0) {
       return;
     }
     HydrogenMaterialAssessment hydrogen = new HydrogenMaterialAssessment();
-    hydrogen.setH2PartialPressureBar(h2PartialPressure);
     hydrogen.setTotalPressureBar(pressureBara);
-    hydrogen.setH2MoleFractionGas(h2MoleFraction);
+    // The direct pressure setter also derives the fraction from the total pressure.
+    hydrogen.setH2PartialPressureBar(h2PartialPressure);
     hydrogen.setH2SPartialPressureBar(pressureBara * h2sMoleFraction);
     hydrogen.setDesignTemperatureC(value(service, temperatureC, "design_temperature_C", "designTemperatureC"));
     hydrogen.setMaxOperatingTemperatureC(temperatureC);
@@ -768,17 +902,14 @@ public class MaterialsReviewEngine {
   /**
    * Runs API 941 Nelson curve screening when hydrogen and high temperature are relevant.
    *
-   * @param service service envelope
    * @param result item result
    * @param material material grade/type
    * @param temperatureC temperature in Celsius
-   * @param pressureBara pressure in bara
-   * @param h2MoleFraction hydrogen mole fraction
+   * @param h2PartialPressure hydrogen partial pressure in absolute bar
    */
-  private void runNelsonCurve(MaterialServiceEnvelope service, MaterialReviewResult result, String material,
-      double temperatureC, double pressureBara, double h2MoleFraction) {
-    double h2PartialPressure = pressureBara * h2MoleFraction;
-    if (h2PartialPressure <= 0.1 || temperatureC < 200.0) {
+  private void runNelsonCurve(MaterialReviewResult result, String material, double temperatureC,
+      double h2PartialPressure) {
+    if (h2PartialPressure <= H2_SCREENING_PRESSURE || temperatureC < 200.0) {
       return;
     }
     NelsonCurveAssessment nelson = new NelsonCurveAssessment();
@@ -803,6 +934,7 @@ public class MaterialsReviewEngine {
             normalizeSeverity(nelson.getRiskLevel()), "Service exceeds the Nelson curve for " + curve + ".",
             nelson.getRecommendedUpgrade());
     assessment.addDetail("curve", curve);
+    assessment.addDetail("h2PartialPressure_bar", h2PartialPressure);
     if (!nelson.getNotes().isEmpty()) {
       assessment.addDetail(DamageMechanismAssessment.WARNINGS_DETAIL, nelson.getNotes());
     }
@@ -877,7 +1009,8 @@ public class MaterialsReviewEngine {
    */
   private void runCui(MaterialServiceEnvelope service, MaterialReviewResult result, String material,
       double temperatureC) {
-    boolean insulated = service.getBoolean("insulated", false) || !service.getString("insulation_type", "").isEmpty();
+    boolean insulated = service.getBoolean("insulated", false)
+        || !service.getString("insulation_type", service.getString("insulationType", "")).isEmpty();
     if (!insulated) {
       return;
     }

@@ -325,12 +325,14 @@ def test_advertised_schemas(client):
     required = set(FLASH) | {"components"}
     targets = {"enthalpy", "entropy", "volume"}
     transport = {"viscosityModel", "conductivityModel"}
+    solid = {"solidPhaseCheck"}
     require(
         flash["properties"]["components"]["type"] == ["object", "string"]
         and flash["properties"]["temperature"]["type"] == "number"
         and flash["properties"]["eos"]["type"] == "string"
         and set(flash["required"]) == required
-        and set(flash["properties"]) == required | targets | transport,
+        and set(flash["properties"]) == required | targets | transport | solid
+        and flash["properties"]["solidPhaseCheck"]["type"] == "string",
         "runFlash schema changed ordinary parameter types or required fields",
         flash,
     )
@@ -371,6 +373,30 @@ def test_advertised_schemas(client):
                 f"unexpected array item schema for {name}.{key}",
                 prop,
             )
+
+    # Exercise both the legacy call and the newly advertised optional argument.
+    cold_co2 = dict(FLASH, components={"CO2": 1.0}, temperature=-70.0, pressure=4.0, eos="SRK")
+    is_error, text = client.call("runFlash", cold_co2)
+    omitted = json.loads(text)
+    require(
+        not is_error
+        and omitted["status"] == "success"
+        and omitted["qualityGate"]["verdict"] == "warning"
+        and "solid" not in omitted["flash"]["phases"]
+        and "Dry ice would form" in str(omitted["warnings"]),
+        "omitting the optional solid argument did not preserve a warning-only flash",
+        omitted,
+    )
+    is_error, text = client.call("runFlash", dict(cold_co2, solidPhaseCheck="CO2"))
+    selected = json.loads(text)
+    require(
+        not is_error
+        and selected["status"] == "success"
+        and selected["flash"]["phases"] == ["solid"]
+        and "Dry ice would form" not in str(selected["warnings"]),
+        "the advertised solid option was not forwarded to the flash",
+        selected,
+    )
 
 
 def test_batch_arrays(client):

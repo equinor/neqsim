@@ -493,7 +493,12 @@ public class HeatExchangerDesignFeasibilityReport {
 
     // MITA check
     double mita = lngHX.getMITA();
-    if (mita < 1.0 && mita > 0) {
+    if (mita <= 0.0) {
+      issues.add(new FeasibilityIssue(IssueSeverity.BLOCKER, "MITA", "Temperature cross: MITA is "
+          + String.format("%.2f", mita)
+          + " C, so the hot side is not warmer than the cold side everywhere. No heat transfer area can deliver this "
+          + "duty. Change flow rates, pressures or outlet temperatures."));
+    } else if (mita < 1.0) {
       issues.add(new FeasibilityIssue(IssueSeverity.WARNING, "MITA", "MITA of " + String.format("%.2f", mita)
           + " C is very small. Risk of temperature cross. " + "Consider adding heat transfer area."));
     } else if (mita > 5.0) {

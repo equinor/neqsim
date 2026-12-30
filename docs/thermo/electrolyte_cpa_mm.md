@@ -694,24 +694,43 @@ product equals the solubility product in `COMPSALT`. The solubility products are
 ion coefficients for mole fractions, so each coefficient is multiplied by the mole fraction of water. Versions up to
 4.0.0-alpha.2 left this out for CPA-MM. Values in mol/kg water at 1.01325 bara:
 
-| Salt | Temperature [°C] | Before | Now | Measured |
-|------|------------------|--------|-----|----------|
+| Salt | Temperature [°C] | 4.0.0-alpha.2 | Now | Measured |
+|------|------------------|---------------|-----|----------|
 | NaCl | 25 | 5.60 | 6.31 | 6.15 |
 | NaCl | 60 | 5.56 | 6.23 | 6.34 |
-| KCl | 20 | 3.87 | 4.40 | 4.59 |
-| KCl | 40 | 4.87 | 5.63 | 5.41 |
+| KCl | 20 | 3.87 | 4.74 | 4.59 |
+| KCl | 40 | 4.87 | 5.52 | 5.41 |
 
 The measured values are from [a study of NaCl solubility](https://pmc.ncbi.nlm.nih.gov/articles/PMC11079913/) and the
-Sigma-Aldrich solubility table for KCl. No parameter was fitted to them.
+[Sigma-Aldrich solubility table](https://www.sigmaaldrich.com/US/en/support/calculators-and-apps/solubility-table-compounds-water-temperature)
+for KCl. No parameter was fitted to them.
 
-**Do not use the calculated Na2SO4 solubility.** The solubility product of Na2SO4 in `COMPSALT` is about 1.3 ln units above
-the activity product of the measured saturated solution at 60 °C, with Pitzer activities and with CPA-MM. The result
-is 6.8 mol/kg at 60 °C and 47 mol/kg at 25 °C, against about 3.2 mol/kg measured at 60 °C. At 100 °C it is
-2.9 against 3.0 mol/kg. Until 29 December 2026 an opposite error in the sulfate activity hid this, and the result was 45 to 59 %
-too low. Below 32.4 °C the stable solid is the decahydrate, which is not in the table.
+**KCl and Na2SO4 have new solubility products** from PHREEQC's `pitzer.dat`, see
+[the scale potential guide](../physical_properties/scale_potential.md#sylvite-thenardite-and-mirabilite-correlations).
+`Na2SO4` is the anhydrous solid, thenardite. It is stable above 32.4 °C. Below that, use the decahydrate
+`Na2SO4-10H2O`. Solubility in mol anhydrous salt per kg water at 10 bara, with the old and the new product and
+the same activity models:
 
-The calculated KCl solubility is too high above about 50 °C: 6.85 mol/kg at 60 °C, 12 % above measurements, and the
-difference grows with temperature. The conversion matters in concentrated brines. In pure water the solubility of calcium,
+| Salt | Temperature [°C] | CPA-MM, old | CPA-MM, new | Pitzer, old | Pitzer, new | Measured |
+|------|------------------|-------------|-------------|-------------|-------------|----------|
+| KCl | 0 | 3.21 | 3.64 | 3.20 | 3.62 | 3.78 |
+| KCl | 60 | 6.87 | 6.07 | 6.94 | 6.12 | 6.12 |
+| KCl | 80 | 8.09 | 6.42 | 8.69 | 6.77 | 6.84 |
+| KCl | 100 | 9.33 | 6.65 | 11.06 | 7.40 | 7.54 |
+| Na2SO4 | 40 | 13.9 | 3.90 | 7.17 | 3.41 | 3.39 |
+| Na2SO4 | 60 | 6.80 | 3.10 | not solved | 3.10 | 3.19 |
+| Na2SO4 | 80 | 4.20 | 2.64 | not solved | 2.93 | 3.03 |
+| Na2SO4 | 100 | 2.92 | 2.32 | 3.94 | 2.84 | 2.98 |
+| Na2SO4-10H2O | 0 | - | 0.28 | - | 0.30 | 0.32 |
+| Na2SO4-10H2O | 20 | - | 1.20 | - | 1.39 | 1.35 |
+
+The measured values are from the same Sigma-Aldrich table. Use `SystemPitzer` for these salts when there is no gas or oil:
+CPA-MM is 12 % low for KCl and 22 % low for Na2SO4 at 100 °C, because its activity coefficients there are too high.
+At 100 °C the old Na2SO4 product agreed better with CPA-MM, because two errors cancelled.
+`SystemElectrolyteCPAstatoil` still gives about 20 mol/kg for Na2SO4 and finds no KCl saturation at 60 °C and above: its
+activity coefficients do not fit these concentrated brines.
+
+The conversion matters in concentrated brines. In pure water the solubility of calcium,
 strontium and barium sulfate changes by about 0.1 % or less, but in 1 mol/kg NaCl the barite saturation ratio is 7 % lower.
 
 The calculation needs liquid water. It stops with an error if the flash gives only gas.
@@ -768,6 +787,13 @@ element and charge rows. The final phase, mass, charge and reaction acceptance c
 - Master before the end of December 2026 could still return gas and two oils for a live oil with CaCl2 or MgCl2 brine
   over the whole pressure range. The second oil had not converged, and the brine was missing. In 4000 random states at
   270 to 360 K and 1.5 to 122 bara this happened in 343, and in none after the correction.
+- The same versions could return oil and brine without the gas, with an oil supersaturated with methane. In random states
+  of live oil and brine at 235 to 350 K and 2 to 300 bara this happened in 38 of 3000 without inhibitor, 51 of 3000 with
+  methanol and 327 of 3000 with MEG. The converged oil is now tested for a gas phase, and 3 of the 9000 states are
+  left. Six more states, before and after, give brine only although a gas should form. Most of these nine have two
+  aqueous phases or more than 200 bara. The hydrate temperature follows the gas, so it could be some kelvin too high,
+  or missing. For 7.22 wt% MgCl2 and 17.05 wt% methanol with live oil at 48.94 bara it
+  goes from 274.2 to 271.1 K.
 
 ## References
 

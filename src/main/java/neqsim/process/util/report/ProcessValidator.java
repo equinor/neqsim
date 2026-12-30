@@ -29,7 +29,11 @@ import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.pipeline.AdiabaticPipe;
 import neqsim.process.equipment.pump.Pump;
+import neqsim.process.equipment.separator.GasScrubber;
 import neqsim.process.equipment.separator.Separator;
+import neqsim.process.equipment.separator.ThreePhaseGasScrubber;
+import neqsim.process.equipment.separator.ThreePhaseSeparator;
+import neqsim.process.equipment.separator.TwoPhaseSeparator;
 import neqsim.process.equipment.splitter.Splitter;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.valve.ThrottlingValve;
@@ -42,6 +46,7 @@ import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.util.DenseCo2DensityCheck;
 import neqsim.thermo.util.IdealGasHeatCapacityCheck;
 import neqsim.thermo.util.SaltBalanceCheck;
+import neqsim.thermo.util.SolidFormationCheck;
 import neqsim.thermo.util.SolventDegradationCheck;
 
 /**
@@ -56,6 +61,7 @@ import neqsim.thermo.util.SolventDegradationCheck;
  * <li>Negative flow rates</li>
  * <li>One-phase pipe models that hold both gas and liquid</li>
  * <li>Equipment outside its duty, and compressors outside their map</li>
+ * <li>Separators whose products carry another amount of energy than the feed</li>
  * <li>Streams with zero flow</li>
  * <li>Components without ideal gas heat capacity, which give too low duties</li>
  * <li>Dense CO2 where the equation of state has a poor density</li>
@@ -123,10 +129,21 @@ public class ProcessValidator implements Serializable {
   public static final String MISSING_HEAT_CAPACITY = "MISSING_HEAT_CAPACITY";
   /** Code for dense CO2 with a density that differs from GERG-2008. */
   public static final String DENSE_CO2_DENSITY = "DENSE_CO2_DENSITY";
+  /** Code for a stream where ice or dry ice would form, but the calculation has no solid. */
+  public static final String SOLID_EXPECTED = "SOLID_EXPECTED";
   /** Code for a flash result whose phases do not hold all salt, or not the feed of a fluid with salt. */
   public static final String SALT_NOT_IN_PHASES = "SALT_NOT_IN_PHASES";
   /** An amine or TEG is warmer than the highest normal reboiler temperature. */
   public static final String SOLVENT_DEGRADATION = "SOLVENT_DEGRADATION";
+  /** Code for a separator that does not close its energy balance. */
+  public static final String SEPARATOR_ENERGY_BALANCE = "SEPARATOR_ENERGY_BALANCE";
+  /** Separators that split the feed at its own temperature. Other types have their own energy model. */
+  private static final Set<Class<?>> EQUILIBRIUM_SEPARATORS = Set.of(Separator.class, TwoPhaseSeparator.class,
+      GasScrubber.class, ThreePhaseSeparator.class, ThreePhaseGasScrubber.class);
+  /** Energy imbalance of a separator that gives a warning, as a temperature change of the feed in K. */
+  private static final double SEPARATOR_ENERGY_WARNING_K = 1.0;
+  /** Energy imbalance of a separator that gives an error, as a temperature change of the feed in K. */
+  private static final double SEPARATOR_ENERGY_ERROR_K = 10.0;
   /** Issue code: a feed stream has no flow although other units carry flow. */
   public static final String EMPTY_FEED = "EMPTY_FEED";
   /** Mass fraction of the wrong phase that gives a warning. */
@@ -287,6 +304,7 @@ public class ProcessValidator implements Serializable {
     issues.addAll(compressorMapIssues(processSystem));
     issues.addAll(heatCapacityIssues(processSystem));
     issues.addAll(denseCo2DensityIssues(processSystem));
+    issues.addAll(solidFormationIssues(processSystem));
     issues.addAll(saltBalanceIssues(processSystem));
     issues.addAll(solventDegradationIssues(processSystem));
     int issuesBeforeMassBalance = issues.size();
@@ -440,6 +458,8 @@ public class ProcessValidator implements Serializable {
         found.add(new ValidationIssue(Severity.WARNING, unit.getName(), unit.getName() + ": " + basis.get("xTWarning"),
             ((Number) basis.get("xT")).doubleValue(), VALVE_XT_DEFAULT));
       }
+    } else if (EQUILIBRIUM_SEPARATORS.contains(unit.getClass())) {
+      checkSeparatorEnergy((Separator) unit, found);
     } else if (unit instanceof Cooler || unit.getClass() == Heater.class) {
       double duty = ((Heater) unit).getDuty() / 1000.0;
       double change = hasFluid(((Heater) unit).getInletStream())
@@ -456,6 +476,75 @@ public class ProcessValidator implements Serializable {
       }
     }
     return found;
+  }
+
+  /**
+   * Compares the energy of the products of a separator with its feed and heat input.
+   *
+   * <p>
+   * A separator only sorts phases, so the energy must be the same. When it is not, a product was changed to another
+   * state after the flash, for example a liquid that was sent out as gas. The imbalance is given as the temperature
+   * change that it would cause in the feed, because enthalpy itself has an arbitrary zero. A vessel with a pressure
+   * drop keeps the feed temperature in this model, and a vessel in a dynamic run stores energy, so these are not
+   * checked.
+   * </p>
+   *
+   * <p>
+   * A wet feed that was flashed without a multiphase check has its water in the wrong phase. The separator can then be
+   * right and the feed wrong, so this gives a warning and not an error.
+   * </p>
+   *
+   * @param separator solved separator
+   * @param found list to extend
+   */
+  private static void checkSeparatorEnergy(Separator separator, List<ValidationIssue> found) {
+    boolean heated = separator.isSetHeatInput() && separator.getHeatInput() != 0.0;
+    if (!separator.getCalculateSteadyState() || Math.abs(separator.getPressureDrop()) > 1.0e-6 && !heated) {
+      return;
+    }
+    double imbalance = heated ? -separator.getHeatInput() : 0.0;
+    double heatCapacity = 0.0;
+    boolean waterNotSearched = false;
+    for (StreamInterface inlet : separator.getInletStreams()) {
+      if (hasFluid(inlet)) {
+        SystemInterface fluid = energyState(inlet);
+        imbalance -= fluid.getEnthalpy();
+        heatCapacity += Math.abs(fluid.getCp());
+        waterNotSearched |= fluid.hasComponent("water") && !fluid.doMultiPhaseCheck();
+      }
+    }
+    if (heatCapacity <= 0.0) {
+      return;
+    }
+    for (StreamInterface outlet : separator.getOutletStreams()) {
+      if (hasFluid(outlet)) {
+        imbalance += energyState(outlet).getEnthalpy();
+      }
+    }
+    double temperatureError = Math.abs(imbalance) / heatCapacity;
+    if (temperatureError <= SEPARATOR_ENERGY_WARNING_K) {
+      return;
+    }
+    // Written so that a NaN balance is an error too.
+    boolean small = temperatureError <= SEPARATOR_ENERGY_ERROR_K;
+    found.add(new ValidationIssue(small || waterNotSearched ? Severity.WARNING : Severity.ERROR, separator.getName(),
+        String.format(Locale.ROOT,
+            "Separator %s does not close its energy balance: the products have %.4g kW %s energy than the feed. That is "
+                + "%.3g C in the feed temperature",
+            separator.getName(), Math.abs(imbalance) / 1000.0, imbalance > 0.0 ? "more" : "less", temperatureError),
+        imbalance / 1000.0, SEPARATOR_ENERGY_BALANCE));
+  }
+
+  /**
+   * Copies the fluid of a stream and calculates its enthalpy and heat capacity. The solved stream is not changed.
+   *
+   * @param stream solved stream with flow
+   * @return initialized copy
+   */
+  private static SystemInterface energyState(StreamInterface stream) {
+    SystemInterface fluid = stream.getFluid().clone();
+    fluid.init(2);
+    return fluid;
   }
 
   /**
@@ -841,6 +930,43 @@ public class ProcessValidator implements Serializable {
     if (worst != null) {
       issues.add(new ValidationIssue(Severity.WARNING, location, location + ": " + worst.describe(),
           100.0 * worst.getDeviation(), DENSE_CO2_DENSITY));
+    }
+    return issues;
+  }
+
+  /**
+   * Finds streams where ice or dry ice would form although the calculation has no solid. The outlets of all units are
+   * checked too, because the pressure drop in a valve or an expander is the usual cause.
+   *
+   * @param process solved process
+   * @return at most one warning for each of water and CO2, for the stream furthest past its freezing point. The value
+   * is the fugacity in the stream divided by the fugacity of the solid, which is above 1.
+   */
+  public static List<ValidationIssue> solidFormationIssues(ProcessSystem process) {
+    // Several units can hold the same stream object, so each fluid is checked once.
+    Set<SystemInterface> checked = Collections.newSetFromMap(new IdentityHashMap<>());
+    Map<String, SolidFormationCheck.Finding> worst = new LinkedHashMap<>();
+    Map<String, String> location = new LinkedHashMap<>();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      for (StreamInterface stream : streamsOf(unit)) {
+        SystemInterface fluid = stream == null ? null : stream.getThermoSystem();
+        if (fluid == null || !hasFlow(stream) || !checked.add(fluid)) {
+          continue;
+        }
+        for (SolidFormationCheck.Finding found : SolidFormationCheck.findExpected(fluid)) {
+          SolidFormationCheck.Finding previous = worst.get(found.getComponent());
+          if (previous == null || found.getSaturationRatio() > previous.getSaturationRatio()) {
+            worst.put(found.getComponent(), found);
+            location.put(found.getComponent(), unit.getName());
+          }
+        }
+      }
+    }
+    List<ValidationIssue> issues = new ArrayList<>();
+    for (SolidFormationCheck.Finding found : worst.values()) {
+      String name = location.get(found.getComponent());
+      issues.add(new ValidationIssue(Severity.WARNING, name, name + ": " + found.describe(), found.getSaturationRatio(),
+          SOLID_EXPECTED));
     }
     return issues;
   }

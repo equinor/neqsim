@@ -41,11 +41,11 @@ interior pressure-ramp extremum, is rejected. This lumped storage law is distinc
 from radial transient diffusion in `VanEverdingenHurstAquifer`; only common storage
 limits are compared, not claimed transient equivalence.
 
-The radial class provides infinite-acting mathematical diffusion and a prepared
-`FiniteRadialAquiferInfluence` for sealed annuli with outer/inner radius ratios
-2 through 10. The finite scalar radius option uses the unqualified legacy
-maximum policy. For independent radial comparisons, select the prepared API and
-preserve separate Carter–Tracy approximation and timestep evidence. See the
+The radial class provides infinite-acting mathematical diffusion and the response of
+sealed annuli with outer/inner radius ratios 1.01 through 1e12, either from the
+finite radius argument or from a prepared `FiniteRadialAquiferInfluence`. For
+independent radial comparisons, keep the Carter–Tracy approximation and timestep
+evidence separate. See the
 [annulus model and example](reservoir_material_balance.md#sealed-annulus-response).
 For physical radial inputs, use the inner reservoir radius, compressibility in
 1/Pa for `dimensionlessTime` and in 1/bar for `aquiferConstant` (multiply the

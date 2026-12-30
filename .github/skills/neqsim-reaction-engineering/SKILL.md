@@ -293,6 +293,9 @@ upgrader.setTechnology(BiogasUpgrader.UpgradingTechnology.MEMBRANE);
 // Options: WATER_SCRUBBING, AMINE_SCRUBBING, PSA, MEMBRANE
 upgrader.run();
 // Outputs: getBiomethaneOutStream(), getOffgasOutStream()
+// Quality: getWobbeIndex() is the superior ISO 6976 value (25 °C combustion, 0 °C metering, MJ/Nm3)
+// Grid check: meetsGridInjectionSpec(), getGridSpecificationFailures() names each limit not met
+//   (CH4, CO2, Wobbe, H2S, water, O2). Set the actual grid code on getGridSpecification().
 // Enum getters: tech.getMethaneRecovery(), tech.getCo2RemovalEfficiency()
 ```
 

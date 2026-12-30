@@ -125,6 +125,7 @@ public class ChemistryRunner {
     }
     long start = System.currentTimeMillis();
     try {
+      input = WaterAnalysisInput.forChemistry(input);
       JsonObject result = new JsonObject();
       result.addProperty("status", "success");
       result.addProperty("analysis", analysis);
@@ -146,10 +147,10 @@ public class ChemistryRunner {
         data = runPackedBedScavenger(input);
         break;
       case "electrolyteScaleEquilibrium":
-        data = runElectrolyteScaleEquilibrium(input);
+        data = runElectrolyteScaleEquilibrium(new ScaleEquilibriumRequest(input, false));
         break;
       case "electrolyteMultiScaleEquilibrium":
-        data = runElectrolyteMultiScaleEquilibrium(input);
+        data = runElectrolyteMultiScaleEquilibrium(new ScaleEquilibriumRequest(input, true));
         break;
       case "pitzerQualification":
         data = runPitzerQualification(input);
@@ -438,29 +439,23 @@ public class ChemistryRunner {
    * semantics while sharing the public {@link ThermodynamicOperations#precipitateScale(String)} operation.
    * </p>
    *
-   * @param input chemistry analysis input
+   * @param request water, conditions and mineral
    * @return precipitation ledger, aqueous-state diagnostics, and qualification boundary
    */
-  private static JsonObject runElectrolyteScaleEquilibrium(JsonObject input) {
-    double temperature = requiredFinitePositive(input, "temperature_K");
-    double pressure = requiredFinitePositive(input, "pressure_bara");
-    Map<String, Double> components = requiredComponentAmounts(input);
-    if (!hasPositiveWater(components)) {
-      throw new IllegalArgumentException("Electrolyte scale equilibrium requires a positive water amount in mol");
-    }
-    if (!input.has("mineral") || input.get("mineral").isJsonNull()
-        || input.get("mineral").getAsString().trim().isEmpty()) {
-      throw new IllegalArgumentException("A non-empty COMPSALT 'mineral' name is required");
-    }
-
-    String mineral = input.get("mineral").getAsString().trim();
+  private static JsonObject runElectrolyteScaleEquilibrium(ScaleEquilibriumRequest request) {
+    JsonObject input = request.getInput();
+    double temperature = request.getTemperatureK();
+    double pressure = request.getPressureBara();
+    Map<String, Double> components = request.getComponents();
+    String mineral = request.getMinerals().get(0);
     ScaleWaterInput water = new ScaleWaterInput(input, components, Collections.singletonList(mineral));
     components = water.getComponents();
     String model = input.has("model") ? input.get("model").getAsString().trim().toLowerCase() : "pitzer";
     String datasetSelector = input.has("dataset") ? input.get("dataset").getAsString().trim().toLowerCase()
         : "pitzer".equals(model) ? defaultScaleDataset(components) : "not-applicable";
     if (usesClosedCarbonateRoute(components, Collections.singletonList(mineral), model)) {
-      return closedCarbonateScale(water, temperature, pressure, model, Collections.singletonList(mineral), true);
+      return closedCarbonateScale(request, water, temperature, pressure, model, Collections.singletonList(mineral),
+          true);
     }
     water.requireSolvable(Collections.singletonList(mineral), CLOSED_SCALE_MINERALS.keySet(), model, datasetSelector);
     SystemInterface system;
@@ -540,6 +535,7 @@ public class ChemistryRunner {
       water.reportFixedBicarbonate(data, datasetSelector);
     }
     water.report(data);
+    request.report(data);
     addSaltyCpaWarning(data, components, model);
     data.addProperty("publicationReady", false);
     data.addProperty("publicationLimitation",
@@ -557,17 +553,15 @@ public class ChemistryRunner {
    * interaction parameter.
    * </p>
    *
-   * @param input chemistry analysis input
+   * @param request water, conditions and minerals
    * @return deterministic solid ledger, complementarity, aqueous-state, and qualification evidence
    */
-  private static JsonObject runElectrolyteMultiScaleEquilibrium(JsonObject input) {
-    double temperature = requiredFinitePositive(input, "temperature_K");
-    double pressure = requiredFinitePositive(input, "pressure_bara");
-    Map<String, Double> components = requiredComponentAmounts(input);
-    if (!hasPositiveWater(components)) {
-      throw new IllegalArgumentException("Electrolyte multi-scale equilibrium requires a positive water amount in mol");
-    }
-    String[] mineralNames = requiredMineralNames(input);
+  private static JsonObject runElectrolyteMultiScaleEquilibrium(ScaleEquilibriumRequest request) {
+    JsonObject input = request.getInput();
+    double temperature = request.getTemperatureK();
+    double pressure = request.getPressureBara();
+    Map<String, Double> components = request.getComponents();
+    String[] mineralNames = request.getMinerals().toArray(new String[0]);
     ScaleWaterInput water = new ScaleWaterInput(input, components, Arrays.asList(mineralNames));
     components = water.getComponents();
 
@@ -575,7 +569,7 @@ public class ChemistryRunner {
     String datasetSelector = input.has("dataset") ? input.get("dataset").getAsString().trim().toLowerCase()
         : "pitzer".equals(model) ? defaultScaleDataset(components) : "not-applicable";
     if (usesClosedCarbonateRoute(components, Arrays.asList(mineralNames), model)) {
-      return closedCarbonateScale(water, temperature, pressure, model, Arrays.asList(mineralNames), false);
+      return closedCarbonateScale(request, water, temperature, pressure, model, Arrays.asList(mineralNames), false);
     }
     water.requireSolvable(Arrays.asList(mineralNames), CLOSED_SCALE_MINERALS.keySet(), model, datasetSelector);
     SystemInterface system;
@@ -686,6 +680,7 @@ public class ChemistryRunner {
       data.add("calciumSulfatePhaseBoundaryQualification", calciumSulfateBoundaryEvidence(qualification));
     }
     water.report(data);
+    request.report(data);
     addSaltyCpaWarning(data, components, model);
     data.addProperty("publicationReady", false);
     data.addProperty("publicationLimitation",
@@ -738,44 +733,6 @@ public class ChemistryRunner {
     data.addProperty("diagnostic", qualification.formatDiagnostic());
     data.add("limitations", GSON.toJsonTree(qualification.getLimitations()));
     return data;
-  }
-
-  private static String[] requiredMineralNames(JsonObject input) {
-    if (!input.has("minerals") || !input.get("minerals").isJsonArray()
-        || input.getAsJsonArray("minerals").size() == 0) {
-      throw new IllegalArgumentException("'minerals' must be a non-empty JSON array of COMPSALT names");
-    }
-    JsonArray requested = input.getAsJsonArray("minerals");
-    String[] mineralNames = new String[requested.size()];
-    for (int index = 0; index < requested.size(); index++) {
-      if (requested.get(index).isJsonNull()) {
-        throw new IllegalArgumentException("COMPSALT mineral names cannot be null");
-      }
-      mineralNames[index] = requested.get(index).getAsString().trim();
-      if (mineralNames[index].isEmpty()) {
-        throw new IllegalArgumentException("COMPSALT mineral names cannot be blank");
-      }
-    }
-    return mineralNames;
-  }
-
-  private static Map<String, Double> requiredComponentAmounts(JsonObject input) {
-    if (!input.has("components") || !input.get("components").isJsonObject()) {
-      throw new IllegalArgumentException("'components' must be a JSON object of component moles");
-    }
-    Map<String, Double> components = new TreeMap<String, Double>();
-    for (Map.Entry<String, com.google.gson.JsonElement> entry : input.getAsJsonObject("components").entrySet()) {
-      String name = entry.getKey() == null ? "" : entry.getKey().trim();
-      if (name.isEmpty() || entry.getValue() == null || entry.getValue().isJsonNull()) {
-        throw new IllegalArgumentException("Electrolyte component names and amounts must not be empty");
-      }
-      double amount = entry.getValue().getAsDouble();
-      if (!Double.isFinite(amount) || amount < 0.0) {
-        throw new IllegalArgumentException("Component '" + name + "' amount must be finite and non-negative mol");
-      }
-      components.put(name, amount);
-    }
-    return components;
   }
 
   private static void addComponents(SystemInterface system, Map<String, Double> components) {
@@ -835,6 +792,7 @@ public class ChemistryRunner {
   /**
    * Calculates scale from a water with carbonate.
    *
+   * @param request input of the user
    * @param water water to calculate with
    * @param temperature temperature in K
    * @param pressure pressure in bara
@@ -843,8 +801,8 @@ public class ChemistryRunner {
    * @param single true for the reply with one mineral
    * @return data of the reply, with the same fields as for other minerals
    */
-  private static JsonObject closedCarbonateScale(ScaleWaterInput water, double temperature, double pressure,
-      String model, List<String> minerals, boolean single) {
+  private static JsonObject closedCarbonateScale(ScaleEquilibriumRequest request, ScaleWaterInput water,
+      double temperature, double pressure, String model, List<String> minerals, boolean single) {
     Map<String, Double> components = water.getComponents();
     double waterKg = components.get("water") * 0.01801528;
     Map<String, Double> molalities = new TreeMap<>();
@@ -910,6 +868,7 @@ public class ChemistryRunner {
     data.add("qualificationLimitations", GSON.toJsonTree(closed.getLimitations()));
     data.add("warnings", warnings);
     water.report(data);
+    request.report(data);
     addSaltyCpaWarning(data, components, model);
     data.addProperty("publicationReady", false);
     data.addProperty("publicationLimitation", "Compared with PHREEQC for four waters. Not compared with field data");
@@ -1001,8 +960,8 @@ public class ChemistryRunner {
    * @return deterministic qualification decision and evidence, apart from envelope timing/provenance
    */
   private static JsonObject runPitzerQualification(JsonObject input) {
-    double temperature = requiredFinitePositive(input, "temperature_K");
-    double pressure = requiredFinitePositive(input, "pressure_bara");
+    double temperature = WaterAnalysisInput.temperatureK(input);
+    double pressure = ScaleEquilibriumRequest.requiredFinitePositive(input, "pressure_bara");
     if (!input.has("components") || !input.get("components").isJsonObject()) {
       throw new IllegalArgumentException("'components' must be a JSON object of component moles");
     }
@@ -1095,17 +1054,6 @@ public class ChemistryRunner {
     data.addProperty("datasetSelector", selector);
     data.add("inputValidation", inputValidation);
     return data;
-  }
-
-  private static double requiredFinitePositive(JsonObject input, String key) {
-    if (!input.has(key) || input.get(key).isJsonNull()) {
-      throw new IllegalArgumentException("Missing required '" + key + "'");
-    }
-    double value = input.get(key).getAsDouble();
-    if (!Double.isFinite(value) || value <= 0.0) {
-      throw new IllegalArgumentException("'" + key + "' must be finite and positive");
-    }
-    return value;
   }
 
   private static boolean hasPositiveWater(Map<String, Double> components) {

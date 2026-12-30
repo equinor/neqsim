@@ -218,6 +218,7 @@ Equipment that is used outside its duty is reported in the same way:
 | `COOLER_NEEDS_COLD_UTILITY` | Standard cooler below the 20 °C screening reference without a specified cooling supply | `warning` |
 | `COOLER_CRITICAL_REGION` | Pure-fluid gas fraction falls near saturation within 5 K of criticality or at pressures at or above critical pressure | `warning` |
 | `PUMP_GAS_INLET` | More than 0.1 mass% gas at the inlet | `warning` |
+| `SEPARATOR_ENERGY_BALANCE` | The products of a separator carry another amount of energy than the feed and heat input: above 1 °C / above 10 °C in the feed temperature. Always `warning` for a wet feed with `multiPhaseCheck: false` | `warning` / `failed` |
 | `PUMP_NPSH_MARGIN` | Available NPSH below 1.3 times the required NPSH, or unknown. Give `suctionLiquidHeight` when the pump stands below a vessel. The code is `PUMP_CAVITATION` with `checkNPSH: true` | `warning` |
 
 `MISSING_HEAT_CAPACITY` gives `warning` when a neutral component has no ideal gas heat capacity in the
@@ -232,6 +233,11 @@ not have. The default model is still SRK.
 `SOLVENT_DEGRADATION` gives `warning` when MEA, DEA or MDEA is above 125 °C, or TEG is above 204.4 °C (400 °F), which is
 the top of the normal reboiler range. The message names the hottest unit. The models have no degradation, so the other
 results look normal. A `SimpleAmineRegenerator` with a reboiler colder than the rich amine stops with an error.
+
+`SOLID_EXPECTED` gives `warning` when ice or dry ice would form in a stream, but the calculation has no solid. The
+temperature after a valve is then too low, and the liquid in the result does not exist. `runFlash` gives the same
+warning. Set `solidPhaseCheck` to `"CO2"` or `"water"` in the fluid, for one component only. The isentropic step of
+compressors and expanders is still without solid, a separator cannot separate it, and hydrate is not checked.
 
 `EMPTY_FEED` names a feed stream without flow while other units carry flow. It is given only when a unit did not
 converge or a mass balance is open, and it does not change the gate. Check the `flowRate` of that stream first,
@@ -265,12 +271,26 @@ mass balances and estimated column products:
 An address uses `outletPressure` and `outletTemperature`, also where process JSON accepts `outPressure` and
 `outTemperature`.
 
+`outputUnits` names the unit of each output, including the default when omitted; the corresponding
+`outputSummary` uses the same unit. For efficiency and valve-opening sweeps, explicit
+fraction and percent inputs are checked against equivalent physical bounds. Accepted units are:
+
+| Output | Units |
+|--------|-------|
+| `power`, `duty` | `W` (when none is given), `kW`, `MW`, `hp`, `BTU/hr` |
+| `pressure`, `outletPressure` | `bara` (when none is given), `barg`, `psi`, `Pa`, `kPa`, `MPa`, `atm` |
+| `temperature`, `outletTemperature` | `K` (when none is given), `C`, `F`, `R` |
+| `flowRate` | `kg/hr` (when none is given), `kg/sec`, `m3/hr`, `Sm3/hr`, `MSm3/day`, `mole/sec` |
+| Efficiency, valve opening | `-`, `fraction`, `%` |
+| `polytropicHead` | `kJ/kg`, `J/kg`, `meter` |
+
 The cases decide the status:
 
 | Result | `status` | Quality gate |
 |--------|----------|--------------|
 | All cases converged and all outputs were read | `success` | `passed` |
 | Some cases failed, or an output could not be read | `success` | `warning`, with the reason in `warnings` |
+| A `unit` does not belong to its variable, such as a power in `bar` (`UNSUPPORTED_UNIT`) | `error` | `failed` |
 | No case converged (`NO_CASE_CONVERGED`), or no requested output had a value (`OUTPUT_NOT_READABLE`) | `error` | `failed` |
 
 `outputs` of a case holds only addresses with a value. The others are in `outputErrors` of the case. `unreadOutputs`

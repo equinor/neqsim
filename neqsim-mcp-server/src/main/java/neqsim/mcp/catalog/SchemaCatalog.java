@@ -44,8 +44,21 @@ public final class SchemaCatalog {
       + "a number and a unit, such as temperature and temperatureUnit, for each {value, unit}, and no mixingRule. "
       + "See getExample with category tool.";
 
+  /** Description of the field that selects one component as a possible solid. */
+  private static final String SOLID_PHASE_CHECK = "Name of one component that may freeze as a pure solid, for example "
+      + "CO2 (dry ice) or water (ice). Omit it for fluid phases only; a warning then tells when a solid is missing.";
+
   /** Other names that the pipeline runner accepts for a pipe setting, with the name to prefer. */
   private static final Map<String, String> PIPE_ALIASES = pipeAliases();
+
+  /** Quantities that a runDynamic loop, alarm or trip can measure. */
+  private static final List<String> CONTROL_MEASUREMENTS = Collections
+      .unmodifiableList(Arrays.asList("pressure_bara", "temperature_K", "massFlow_kg_h", "levelFraction", "oilLevel_m",
+          "oilLevelFraction", "interfaceLevel_m", "interfaceLevelFraction", "surgeMargin"));
+
+  /** What the source of a runDynamic measurement is. */
+  private static final String MEASUREMENT_SOURCE = "Canonical stream port, separator for levelFraction, "
+      + "ThreePhaseSeparator for the oil or interface level, or mapped compressor for surge margin";
 
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
@@ -123,6 +136,7 @@ public final class SchemaCatalog {
     properties.put("volume",
         valueWithUnitSchema("Volume spec for TV flash. It is the real volume: mass divided by the density in the reply",
             "Volume unit", Arrays.asList("m3/mol", "m3", "L", "cm3"), "m3/mol"));
+    properties.put("solidPhaseCheck", stringProp(SOLID_PHASE_CHECK + " TP and PH flashes only, not with ions."));
 
     properties.put("viscosityModel", enumProp("Phase viscosity model", TransportModels.VISCOSITY_MODELS));
     properties.put("conductivityModel",
@@ -227,11 +241,26 @@ public final class SchemaCatalog {
     fluid.put("type", "object");
     fluid.put("description", "Thermodynamic fluid definition with model, T, P, components, and mixing rule");
     Map<String, Object> petroleum = new LinkedHashMap<>();
+    petroleum.put("model", stringProp("Thermodynamic model"));
+    petroleum.put("temperature", Map.of("description", "Temperature in K, or a value with unit"));
+    petroleum.put("pressure", Map.of("description", "Pressure in bara, or a value with unit"));
+    petroleum.put("components", objectProp("Component-to-amount map"));
+    petroleum.put("mixingRule", Map.of("description", "Mixing rule name or number"));
+    petroleum.put("characterizedComponents", typedArraySchema("Characterized petroleum pseudo-components"));
+    petroleum.put("componentProperties", typedArraySchema("Overrides for existing component properties"));
+    petroleum.put("e300", objectProp("Embedded E300 deck and digest"));
+    petroleum.put("mercuryContent",
+        Map.of("type", "array", "description", "Mercury content and unit for an E300 UMR fluid"));
+    petroleum.put("useVolumeCorrection", boolProp("Enable the EOS volume correction"));
+    petroleum.put("multiPhaseCheck", boolProp("Enable multiphase equilibrium checking"));
     petroleum.put("tbpFractions", typedArraySchema("Cuts with name, moleFraction, molarMass_kg_mol and density_g_cm3"));
     petroleum.put("plusFraction", objectProp("Same cut fields plus groups for Pedersen PVT lumping. Include water"
         + " in components. All mole fractions including cuts must sum to one. Use model CPA and mixingRule 10 for SRK-CPA."));
     petroleum.put("binaryInteractionParameters", typedArraySchema("Post-lumping comp1, comp2 and kij overrides"));
     petroleum.put("e300FilePath", stringProp("Alternative E300 fluid file on the server"));
+    petroleum.put("solidPhaseCheck", stringProp(SOLID_PHASE_CHECK
+        + " The isentropic step of compressors and expanders is still without solid, "
+        + "and a separator can not separate it. Set multiPhaseCheck to true when the mixture can form two liquids."));
     fluid.put("properties", petroleum);
     properties.put("fluid", fluid);
 
@@ -1348,7 +1377,8 @@ public final class SchemaCatalog {
     properties.put("insulationConductivity_W_mK", numberProp("pipelineCooldown"));
     properties.put("fluidDensity_kg_m3", numberProp("pipelineCooldown: replaces the density of components"));
     properties.put("fluidSpecificHeat_J_kgK", numberProp("pipelineCooldown: replaces the heat capacity of components"));
-    properties.put("SARA", objectProp("asphalteneStability: saturates, aromatics, resins and asphaltenes in wt%"));
+    properties.put("SARA", objectProp("asphalteneStability: saturates, aromatics, resins and asphaltenes, "
+        + "either mass fractions summing to 1.0 or wt% summing to 100 (1% total tolerance)"));
     properties.put("reservoirPressure_bara", numberProp("asphalteneStability: default is pressure_bara"));
     properties.put("saturationPressure_bara",
         numberProp("asphalteneStability: measured value. Without it, calculated from components at temperature_C"));
@@ -1358,7 +1388,8 @@ public final class SchemaCatalog {
     properties.put("waterViscosity_cP", numberProp("emulsionViscosity"));
     properties.put("waterCut", numberProp("emulsionViscosity: volume fraction 0 to 1"));
     for (String ion : Arrays.asList("calcium", "barium", "strontium", "iron", "bicarbonate", "sulphate", "TDS")) {
-      properties.put(ion + "_mgL", numberProp("scalePrediction: mg/L in the water"));
+      properties.put(ion + "_mgL",
+          numberProp("scalePrediction: mg/L in the water. The name in runChemistry, such as ca_mgL, also works"));
     }
     properties.put("CO2PartialPressure_bara", numberProp("scalePrediction"));
     properties.put("pH", numberProp("scalePrediction"));
@@ -2059,7 +2090,7 @@ public final class SchemaCatalog {
    */
   private static Map<String, Object> controlPhilosophySchema() {
     Map<String, Object> philosophy = objectProp(
-        "Explicit transient controllers and pressure protection. Replaces inferred separator loops.");
+        "Explicit transient controllers, alarms, trips and pressure protection. Replaces inferred separator loops.");
     Map<String, Object> fields = new LinkedHashMap<>();
     fields.put("description", stringProp("Operating intent and cause-and-effect narrative"));
     fields.put("recordEquipment", stringArraySchema("Equipment names to sample, or [*] for every process unit"));
@@ -2068,9 +2099,8 @@ public final class SchemaCatalog {
         "Engineering-unit PID driving valve opening, compressor speed, or a dynamic cooler utility valve");
     Map<String, Object> pid = new LinkedHashMap<>();
     pid.put("tag", stringProp("Unique controller tag"));
-    pid.put("measurement", enumProp("Controlled quantity and unit",
-        Arrays.asList("pressure_bara", "temperature_K", "massFlow_kg_h", "levelFraction", "surgeMargin")));
-    pid.put("source", stringProp("Canonical stream port, separator for level, or mapped compressor for surge margin"));
+    pid.put("measurement", enumProp("Controlled quantity and unit", CONTROL_MEASUREMENTS));
+    pid.put("source", stringProp(MEASUREMENT_SOURCE));
     pid.put("actuator", stringProp("Name of manipulated equipment"));
     pid.put("setpoint", numberProp("Setpoint in measurement units"));
     pid.put("kp", numberProp("Proportional gain"));
@@ -2088,10 +2118,77 @@ public final class SchemaCatalog {
         Arrays.asList("tag", "measurement", "source", "actuator", "setpoint", "kp", "ti_seconds", "reverseActing"));
     loops.put("items", loop);
     fields.put("loops", loops);
+    fields.put("alarms", alarmSchema());
+    fields.put("trips", tripSchema());
     fields.put("pressureProtection", typedArraySchema(
         "PSDValve or HIPPSValve in valve, sensors [{tag,stream,highHigh_bara}], and voting for HIPPS (e.g. TWO_OUT_OF_THREE)."));
     philosophy.put("properties", fields);
     return philosophy;
+  }
+
+  /**
+   * Describes the alarms of a control philosophy.
+   *
+   * @return alarm list schema
+   */
+  private static Map<String, Object> alarmSchema() {
+    Map<String, Object> fields = measurementFields("Unique alarm tag");
+    fields.put("lowLow", numberProp("Low-low limit in measurement units"));
+    fields.put("low", numberProp("Low limit in measurement units"));
+    fields.put("high", numberProp("High limit in measurement units"));
+    fields.put("highHigh", numberProp("High-high limit in measurement units"));
+    fields.put("deadband", numberProp("Distance back from a limit before the alarm clears; default zero"));
+    fields.put("delay_seconds", numberProp("Time past a limit before the alarm is raised; default zero"));
+    return entrySchema("Alarms. They report in data.alarms and move no valve. Give at least one limit.", fields,
+        Arrays.asList("tag", "measurement", "source"));
+  }
+
+  /**
+   * Describes the latched trips of a control philosophy.
+   *
+   * @return trip list schema
+   */
+  private static Map<String, Object> tripSchema() {
+    Map<String, Object> fields = measurementFields("Unique trip tag");
+    fields.put("low", numberProp("Trip at or below this value; give either low or high"));
+    fields.put("high", numberProp("Trip at or above this value; give either low or high"));
+    fields.put("delay_seconds", numberProp("Time past the limit before the trip; default zero"));
+    fields.put("close", stringArraySchema("ESD, control or throttling valves to close and hold closed"));
+    return entrySchema("Latched trips, each with its own transmitter. Results are in data.trips.", fields,
+        Arrays.asList("tag", "measurement", "source", "close"));
+  }
+
+  /**
+   * Describes the fields that alarms and trips have in common.
+   *
+   * @param tag description of the tag
+   * @return new field map
+   */
+  private static Map<String, Object> measurementFields(String tag) {
+    Map<String, Object> fields = new LinkedHashMap<>();
+    fields.put("tag", stringProp(tag));
+    fields.put("measurement", enumProp("Measured quantity and unit", CONTROL_MEASUREMENTS));
+    fields.put("source", stringProp(MEASUREMENT_SOURCE));
+    fields.put("description", stringProp("Optional note"));
+    return fields;
+  }
+
+  /**
+   * Builds the schema of a list with objects.
+   *
+   * @param description purpose of the list
+   * @param fields fields of an entry
+   * @param required required fields
+   * @return list schema
+   */
+  private static Map<String, Object> entrySchema(String description, Map<String, Object> fields,
+      List<String> required) {
+    Map<String, Object> entry = objectProp("One entry");
+    entry.put("properties", fields);
+    entry.put("required", required);
+    Map<String, Object> list = typedArraySchema(description);
+    list.put("items", entry);
+    return list;
   }
 
   // ========== Dynamic Simulation Schemas ==========
@@ -2126,6 +2223,15 @@ public final class SchemaCatalog {
         "Feed stream name in stream, increasing time_seconds starting at zero, and matching pressure_bara and/or massFlow_kg_h arrays. A list with one object {stream, time_seconds, massFlow_kg_h} for each point is also read. A flow is only used when no valve follows the feed; a valve decides the flow from the pressures. The reply gives actualMassFlow_kg_h. Linear interpolation sampled at integration boundaries.");
     boundarySchedule.put("type", Arrays.asList("object", "array"));
     properties.put("boundarySchedule", boundarySchedule);
+    Map<String, Object> level = new LinkedHashMap<>();
+    level.put("separator", stringProp("Name of a ThreePhaseSeparator"));
+    level.put("oilLevel_m", numberProp("Height of the oil surface from the vessel bottom in metres"));
+    level.put("interfaceLevel_m", numberProp("Height of the oil/water interface from the vessel bottom in metres"));
+    properties.put("initialLevels",
+        entrySchema(
+            "Oil and interface level of three-phase separators at time zero. Without an entry, oil and water "
+                + "share the liquid volume in the ratio of their flows.",
+            level, Arrays.asList("separator", "oilLevel_m", "interfaceLevel_m")));
     properties.put("antiSurgeSystems", typedArraySchema(
         "Same block as in runProcess. The equipment names are checked, but the block does not act in the transient and gives a warning. For surge protection add a controlPhilosophy loop with measurement surgeMargin to processJson."));
     properties.put("duration_seconds", numberProp("Total dynamic simulation duration (seconds)"));
@@ -3144,9 +3250,12 @@ public final class SchemaCatalog {
     schema.put("$schema", "https://json-schema.org/draft/2020-12/schema");
     schema.put("title", "RunChemistryInput");
     schema.put("description",
-        "Input for run_chemistry. 'analysis' selects the calculator; ion concentrations are "
-            + "mg/L, temperature_C in Celsius, pressure_bara absolute. Electrolyte equilibrium analyses instead take "
-            + "temperature_K plus a 'components' map in mol (must include water) and a COMPSALT 'mineral' name.");
+        "Input for run_chemistry. 'analysis' selects the calculator. The four scale analyses "
+            + "(electrolyteScale, multiMineralScale, electrolyteScaleEquilibrium, electrolyteMultiScaleEquilibrium) "
+            + "take the same water analysis in mg/L, with temperature_C or temperature_K and pressure_bara absolute. "
+            + "electrolyteScaleEquilibrium also needs 'mineral'. The two equilibrium analyses can take the water in "
+            + "mol as 'components' instead, and pitzerQualification always does. A field description names the "
+            + "analyses that read the field.");
     schema.put("type", "object");
 
     Map<String, Object> properties = new LinkedHashMap<String, Object>();
@@ -3155,15 +3264,30 @@ public final class SchemaCatalog {
             Arrays.asList("electrolyteScale", "multiMineralScale", "mechanisticCorrosion", "langmuirInhibitor",
                 "packedBedScavenger", "electrolyteScaleEquilibrium", "electrolyteMultiScaleEquilibrium",
                 "pitzerQualification")));
-    properties.put("temperature_C", numberProp("Temperature [C]; default 60 (scale, corrosion, inhibitor)"));
-    properties.put("pressure_bara", numberProp("Pressure [bara]; default 50 (80 for mechanisticCorrosion)"));
+    properties.put("temperature_C",
+        numberProp("Temperature [C], or give temperature_K. Default 60 for electrolyteScale, "
+            + "multiMineralScale, mechanisticCorrosion and langmuirInhibitor. The equilibrium analyses and "
+            + "pitzerQualification have no default"));
+    properties.put("pressure_bara",
+        numberProp("Pressure [bara]. Default 50 for electrolyteScale and multiMineralScale, 80 for "
+            + "mechanisticCorrosion. The equilibrium analyses and pitzerQualification have no default"));
     properties.put("pH",
-        numberProp("Brine pH; default 6.5 scale / 5.5 corrosion; omit for auto-pH in multiMineralScale"));
-    properties.put("pCO2_bar", numberProp("CO2 partial pressure [bar]"));
+        numberProp("Brine pH. Default 6.5 for electrolyteScale and 5.5 for mechanisticCorrosion; omit for "
+            + "auto-pH in multiMineralScale. Not used by the equilibrium analyses"));
+    properties.put("pCO2_bar", numberProp("CO2 partial pressure [bar] (electrolyteScale, multiMineralScale)"));
     for (String ion : Arrays.asList("ca", "ba", "sr", "mg", "na", "k", "fe", "cl", "so4", "hco3", "co3")) {
-      properties.put(ion + "_mgL", numberProp(ion.toUpperCase() + " concentration [mg/L]; default 0"));
+      boolean screened = !Arrays.asList("cl", "k", "co3").contains(ion);
+      properties.put(ion + "_mgL",
+          numberProp(ion.toUpperCase() + " concentration [mg/L]; default 0 ("
+              + (screened ? "the four scale analyses" : "scale analyses except multiMineralScale")
+              + "). The name in runFlowAssurance scalePrediction also works"));
     }
-    properties.put("tds_mgL", numberProp("Total dissolved solids [mg/L] (multiMineralScale)"));
+    properties.put("co2_mgL", numberProp("Dissolved CO2 [mg/L] (the two equilibrium analyses)"));
+    properties.put("solventKgPerL", numberProp("Water in one litre of brine [kg/L]. The equilibrium analyses calculate "
+        + "it from the salt when it is absent; multiMineralScale needs it with sulfateBrineModel"));
+    properties.put("tds_mgL",
+        numberProp("Total dissolved solids [mg/L] (multiMineralScale, and the equilibrium analyses when "
+            + "it is more than the sum of the ions)"));
     properties.put("activityModel", enumProp("Activity model (multiMineralScale)", Arrays.asList("DAVIES", "BDOT")));
     properties.put("waterFlow_LPerDay", numberProp("Produced-water flow [L/day] to report kg/day scale rates"));
     properties.put("formationWater", objectProp("Formation analysis in mg/L including TDS"));
@@ -3209,17 +3333,20 @@ public final class SchemaCatalog {
     properties.put("nTimeSteps", intProp("Points on the internal breakthrough curve; does not change the reply"));
     properties.put("simTime_s", numberProp("Simulated time [s]; default 30 days"));
     properties.put("breakthroughFraction", numberProp("Outlet/inlet fraction defining breakthrough; default 0.05"));
-    properties.put("temperature_K", numberProp("Temperature [K] (electrolyte equilibrium analyses)"));
-    properties.put("components", objectProp("Component amounts in mol incl. water and ions (equilibrium analyses)"));
-    properties.put("ignoreIons", stringArraySchema("Names from 'components' to leave out, for example [\"Fe++\"]. Each "
+    properties.put("temperature_K", numberProp("Temperature [K], instead of temperature_C in every analysis"));
+    properties.put("components",
+        objectProp("Amounts in mol incl. water and ions. Required for pitzerQualification. The equilibrium "
+            + "analyses take it instead of the ions in mg/L"));
+    properties.put("ignoreIons", stringArraySchema("Component names to leave out, for example [\"Fe++\"]. Each "
         + "gives a warning (electrolyte scale equilibrium analyses)"));
     properties.put("chargeBalanceIon",
-        stringProp("Ion whose amount is changed until the charge is zero, for example Cl-. Default Cl- with "
-            + "'ignoreIons', otherwise the water must be electroneutral (electrolyte scale equilibrium analyses)"));
+        stringProp("Ion whose amount is changed until the charge is zero, for example Cl-. Default Cl- for a "
+            + "water in mg/L and with 'ignoreIons', otherwise the water must be electroneutral (electrolyte scale equilibrium analyses)"));
     properties.put("mineral",
         stringProp("COMPSALT mineral name: CaCO3, CaSO4_A (anhydrite), CaSO4_G (gypsum), BaSO4, SrSO4, NaCl "
             + "(electrolyteScaleEquilibrium)"));
-    properties.put("minerals", stringArraySchema("Mineral names (electrolyteMultiScaleEquilibrium)"));
+    properties.put("minerals", stringArraySchema("Mineral names (electrolyteMultiScaleEquilibrium). Default for "
+        + "a water in mg/L: those that its ions can form"));
     properties.put("model",
         enumProp("Electrolyte model; default pitzer", neqsim.mcp.runners.ChemistryRunner.SCALE_MODELS));
     properties.put("dataset",
@@ -3353,7 +3480,8 @@ public final class SchemaCatalog {
     sweepProps.put("from", numberProp("Range start (with to and steps instead of values)"));
     sweepProps.put("to", numberProp("Range end"));
     sweepProps.put("steps", intProp("Number of range points (>= 2)"));
-    sweepProps.put("unit", stringProp("Unit of the swept values, e.g. bara, C, kg/hr"));
+    sweepProps.put("unit", stringProp("Unit of the swept values, e.g. bara, C, kg/hr. A unit of another "
+        + "quantity stops the study with UNSUPPORTED_UNIT"));
     sweep.put("properties", sweepProps);
     sweep.put("required", Collections.singletonList("address"));
     sweep.put("anyOf", Arrays.asList(requiredSchema("values"), requiredSchema("from", "to", "steps")));
@@ -3370,7 +3498,10 @@ public final class SchemaCatalog {
         + "'<unit>.<stream port>.<property>', e.g. 'Compressor.power', 'Cooler.duty', 'Compressor.outletTemperature' "
         + "or 'Separator.gasOutStream.flowRate'. An address that cannot be read gives a warning and is listed in "
         + "unreadOutputs"));
-    outputProps.put("unit", stringProp("Unit for the recorded value, e.g. kW"));
+    outputProps.put("unit", stringProp("Unit for the recorded value: W, kW, MW or hp for power and duty, bara, "
+        + "barg, psi or Pa for pressure, C, K or F for temperature, kg/hr, m3/hr or MSm3/day for flow, m for length, % "
+        + "for an efficiency or opening. A unit of another quantity stops the study with UNSUPPORTED_UNIT. outputUnits "
+        + "in the reply names the unit used, also when none is given"));
     output.put("properties", outputProps);
     output.put("required", Collections.singletonList("address"));
     Map<String, Object> outputs = new LinkedHashMap<String, Object>();

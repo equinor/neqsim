@@ -187,9 +187,11 @@ public class PHsolidFlash extends Flash {
       return;
     }
     if (!pure) {
-      throw new IllegalStateException("PHsolidFlash: the enthalpy of the mixture jumps from "
-          + (enthalpyspec + lowError) + " to " + (enthalpyspec + highError) + " J at " + low
-          + " K and does not reach the specified " + enthalpyspec + " J");
+      throw new IllegalStateException(
+          "PHsolidFlash: the enthalpy of the mixture jumps from " + (enthalpyspec + lowError) + " to "
+              + (enthalpyspec + highError) + " J at " + low + " K and does not reach the specified " + enthalpyspec
+              + " J. A missing third fluid phase can give such a jump. "
+              + "Use setMultiPhaseCheck(true) for a mixture that can form two liquids");
     }
     splitPureComponent(low, lowError, high, highError);
   }

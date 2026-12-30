@@ -3,8 +3,11 @@ package neqsim.process.mechanicaldesign.heatexchanger;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -40,6 +43,22 @@ public class HeatExchangerMechanicalDesign extends MechanicalDesign {
   private double calculatedUA = Double.NaN;
   private double logMeanTemperatureDifference = Double.NaN;
   private double approachTemperature = Double.NaN;
+
+  /** Shells in series above which a shell-and-tube exchanger is normally the wrong type. */
+  private static final int MAX_PRACTICAL_SHELLS = 4;
+  /** Upper limit of the search for the number of shells in series. */
+  private static final int MAX_SHELL_SEARCH = 200;
+
+  /** True when a utility temperature or approach gave the driving force of a single-stream exchanger. */
+  private boolean utilityBasis;
+  /** True when the overall coefficient came from the utility specification. */
+  private boolean overallCoefficientSpecified;
+  /** Shell-and-tube correction of the counter-current mean temperature difference. */
+  private double lmtdCorrectionFactor = Double.NaN;
+  /** Number of shell-and-tube shells in series that the correction factor needs. */
+  private int shellsInSeries = 1;
+  /** Limits and assumptions of the last single-stream sizing. */
+  private List<String> thermalWarnings = new ArrayList<>();
 
   // ============================================================================
   // Process Design Parameters
@@ -210,6 +229,11 @@ public class HeatExchangerMechanicalDesign extends MechanicalDesign {
     calculatedUA = Double.NaN;
     logMeanTemperatureDifference = Double.NaN;
     approachTemperature = Double.NaN;
+    utilityBasis = false;
+    overallCoefficientSpecified = false;
+    lmtdCorrectionFactor = Double.NaN;
+    shellsInSeries = 1;
+    thermalWarnings = new ArrayList<>();
 
     if (equipment instanceof HeatExchanger) {
       HeatExchanger exchanger = (HeatExchanger) equipment;
@@ -225,6 +249,9 @@ public class HeatExchangerMechanicalDesign extends MechanicalDesign {
         throw new IllegalStateException(
             "Reboiler sizing requires utility temperature or approach and an overall coefficient");
       }
+      // Old geometry must not survive when a utility that cannot do the job stops the calculation.
+      sizingResults = new ArrayList<>();
+      selectedSizingResult = null;
       handleSingleStreamThermalData((TwoPortEquipment) equipment, specification, duty);
       finalizeThermalEstimates(duty);
       buildSizingResults(null, duty, false);
@@ -237,6 +264,9 @@ public class HeatExchangerMechanicalDesign extends MechanicalDesign {
     }
 
     selectPreferredResult();
+    if (equipment instanceof TwoPortEquipment && !(equipment instanceof HeatExchanger)) {
+      reportSelectedSingleStreamType(duty);
+    }
     applySelectedSizing();
     runShellAndTubeCalculator(equipment);
   }
@@ -326,18 +356,32 @@ public class HeatExchangerMechanicalDesign extends MechanicalDesign {
     }
   }
 
+  /**
+   * Calculates the driving force and UA of an exchanger with one process stream.
+   *
+   * <p>
+   * With a utility the driving force follows the process heating or cooling curve, see {@link UtilityDrivingForce}.
+   * Without a utility there is no driving force to calculate. The temperature change of the process stream is then used
+   * as a placeholder, as in earlier versions, and a warning says that the area is not a design value.
+   * </p>
+   *
+   * @param heater solved heater, cooler or reboiler
+   * @param specification utility specification, or null
+   * @param duty absolute duty in W
+   * @throws IllegalStateException if the utility temperatures cannot transfer the duty
+   */
   private void handleSingleStreamThermalData(TwoPortEquipment heater, UtilityStreamSpecification specification,
       double duty) {
     if (specification != null && specification.hasOverallHeatTransferCoefficient()) {
       usedOverallHeatTransferCoefficient = specification.getOverallHeatTransferCoefficient();
+      overallCoefficientSpecified = true;
     }
 
-    double[] temperatures = determineSingleStreamTemperatures(heater, specification, duty);
-    if (temperatures != null) {
-      double deltaT1 = Math.abs(temperatures[0] - temperatures[3]);
-      double deltaT2 = Math.abs(temperatures[1] - temperatures[2]);
-      logMeanTemperatureDifference = calculateLmtd(deltaT1, deltaT2);
-      approachTemperature = Math.min(deltaT1, deltaT2);
+    boolean heating = isHeating(heater);
+    double[] utility = duty > 0.0 ? determineUtilityTemperatures(heater, specification, duty, heating) : null;
+    if (utility != null) {
+      utilityBasis = true;
+      applyUtilityDrivingForce(heater, specification, utility, heating);
     } else {
       double processIn = heater.getInletStream() != null ? heater.getInletStream().getTemperature() : Double.NaN;
       double processOut = heater.getOutletStream() != null ? heater.getOutletStream().getTemperature() : Double.NaN;
@@ -346,10 +390,123 @@ public class HeatExchangerMechanicalDesign extends MechanicalDesign {
         logMeanTemperatureDifference = delta;
         approachTemperature = delta;
       }
+      if (duty > 0.0) {
+        thermalWarnings.add("UTILITY_NOT_SPECIFIED: no utility temperature was given, so the area, dimensions and "
+            + "weight are placeholders and not design values. Give the utility supply and return temperatures.");
+      }
     }
 
     if (duty > 0.0 && logMeanTemperatureDifference > 0.0) {
       calculatedUA = duty / logMeanTemperatureDifference;
+    }
+  }
+
+  /**
+   * Finds the direction of the heat flow from the duty, because an evaporating or condensing stream can keep its
+   * temperature or even change it the other way when the pressure drops.
+   *
+   * @param heater solved heater, cooler or reboiler
+   * @return true when the process stream receives heat
+   */
+  private static boolean isHeating(TwoPortEquipment heater) {
+    if (heater instanceof Heater) {
+      return ((Heater) heater).getDuty() >= 0.0;
+    }
+    return true; // A reboiler always heats.
+  }
+
+  /**
+   * Stores the mean temperature difference, approach and shell-and-tube correction for given utility temperatures.
+   *
+   * @param heater solved heater, cooler or reboiler
+   * @param specification utility specification
+   * @param utility utility supply and return temperature in K
+   * @param heating true when the process stream is heated
+   */
+  private void applyUtilityDrivingForce(TwoPortEquipment heater, UtilityStreamSpecification specification,
+      double[] utility, boolean heating) {
+    UtilityDrivingForce drivingForce = UtilityDrivingForce.calculate(heater.getName(), heater.getInletStream(),
+        heater.getOutletStream(), utility[0], utility[1], heating, UtilityDrivingForce.DEFAULT_STEPS);
+    logMeanTemperatureDifference = drivingForce.getMeanTemperatureDifference();
+    approachTemperature = drivingForce.getMinimumTemperatureDifference();
+
+    if (!drivingForce.isCurveResolved()) {
+      thermalWarnings.add("HEATING_CURVE_NOT_RESOLVED: the process temperatures between inlet and outlet could not be "
+          + "calculated. The mean temperature difference uses the end temperatures only, which is wrong for a stream "
+          + "that condenses or evaporates.");
+    }
+    if (!specification.hasReturnTemperature() && !specification.hasHeatCapacityRate()) {
+      thermalWarnings.add("UTILITY_RETURN_ASSUMED: the utility is taken as isothermal, as for a boiling or condensing "
+          + "utility. Give the return temperature or the heat capacity rate for water, oil or air.");
+    }
+    // An approach given together with a supply temperature is a requirement; alone, it defines the supply.
+    double minimumApproach = specification.hasApproachTemperature() ? specification.getApproachTemperature()
+        : minApproachTemperatureC;
+    if (approachTemperature < minimumApproach - 1.0e-6) {
+      thermalWarnings.add(String.format(Locale.ROOT,
+          "APPROACH_BELOW_MINIMUM: the smallest temperature difference is %.2f K, below the minimum of %.2f K.",
+          approachTemperature, minimumApproach));
+    }
+
+    double processIn = heater.getInletStream().getTemperature();
+    double processOut = heater.getOutletStream().getTemperature();
+    if (heating) {
+      calculateShellCorrection(utility[0], utility[1], processIn, processOut);
+    } else {
+      calculateShellCorrection(processIn, processOut, utility[0], utility[1]);
+    }
+  }
+
+  /**
+   * Finds the correction factor for shells with two or more tube passes.
+   *
+   * <p>
+   * Half of the tubes in such a shell run co-current, which lowers the driving force by the factor F of Bowman, Mueller
+   * and Nagle. Below F = 0.75 the curve is so steep that a small change in temperature stops the exchanger, so shells
+   * are added in series until F is at least 0.75. F is based on the end temperatures. It is conservative for a stream
+   * that condenses or evaporates at constant temperature inside those ends.
+   * </p>
+   *
+   * @param hotIn hot inlet temperature in K
+   * @param hotOut hot outlet temperature in K
+   * @param coldIn cold inlet temperature in K
+   * @param coldOut cold outlet temperature in K
+   */
+  private void calculateShellCorrection(double hotIn, double hotOut, double coldIn, double coldOut) {
+    for (int shells = 1; shells <= MAX_SHELL_SEARCH; shells++) {
+      double factor = LMTDcorrectionFactor.calcFt(hotIn, hotOut, coldIn, coldOut, shells);
+      if (factor >= LMTDcorrectionFactor.MIN_ACCEPTABLE_FT) {
+        lmtdCorrectionFactor = Math.min(factor, 1.0);
+        shellsInSeries = shells;
+        return;
+      }
+    }
+    // The ends almost touch. NaN removes the shell-and-tube type from the candidates.
+    lmtdCorrectionFactor = Double.NaN;
+  }
+
+  /**
+   * Adds the notes that depend on the selected type of a single-stream exchanger.
+   *
+   * @param duty absolute duty in W
+   */
+  private void reportSelectedSingleStreamType(double duty) {
+    if (selectedSizingResult == null || !(duty > 0.0) || !utilityBasis) {
+      return;
+    }
+    if (!overallCoefficientSpecified) {
+      usedOverallHeatTransferCoefficient = selectedSizingResult.getOverallHeatTransferCoefficient();
+      thermalWarnings.add(String.format(Locale.ROOT,
+          "OVERALL_COEFFICIENT_ASSUMED: %.0f W/(m2 K) is a typical value for the type %s, not a value for this "
+              + "service.",
+          usedOverallHeatTransferCoefficient, selectedSizingResult.getType()));
+    }
+    if (selectedSizingResult.getType() == HeatExchangerType.SHELL_AND_TUBE && shellsInSeries > 1) {
+      thermalWarnings.add(String.format(Locale.ROOT,
+          "SHELLS_IN_SERIES: %d shells in series are needed. The area is the total, and the dimensions and weight are "
+              + "for that area in one shell.%s",
+          shellsInSeries,
+          shellsInSeries > MAX_PRACTICAL_SHELLS ? " Consider a counter-current type such as plate or plate-fin." : ""));
     }
   }
 
@@ -394,13 +551,47 @@ public class HeatExchangerMechanicalDesign extends MechanicalDesign {
         uaForType = type.getTypicalOverallHeatTransferCoefficient();
       }
 
-      double sizingCoefficient = useTypeSpecificCoefficient ? type.getTypicalOverallHeatTransferCoefficient()
-          : Math.max(usedOverallHeatTransferCoefficient, type.getTypicalOverallHeatTransferCoefficient());
+      if (utilityBasis && type == HeatExchangerType.SHELL_AND_TUBE) {
+        if (Double.isNaN(lmtdCorrectionFactor)) {
+          if (manualSelection == type || typesToEvaluate.size() == 1) {
+            throw new IllegalStateException("A shell-and-tube exchanger cannot reach these end temperatures with any "
+                + "practical number of shells. Select a counter-current type or change the temperatures.");
+          }
+          continue;
+        }
+        // Q = U A F LMTD, so the required U A is larger than the counter-current value.
+        uaForType /= lmtdCorrectionFactor;
+      }
+
+      double sizingCoefficient = sizingCoefficient(type, useTypeSpecificCoefficient);
       double requiredArea = Math.max(uaForType / Math.max(sizingCoefficient, 1e-6), 0.1);
 
       HeatExchangerSizingResult result = type.createSizingResult(exchanger, requiredArea, uaForType, typeApproach);
       sizingResults.add(result);
     }
+  }
+
+  /**
+   * Selects the overall coefficient for the area of one exchanger type.
+   *
+   * <p>
+   * A coefficient given for the service is used as it is, also when it is below the typical value. Without a utility
+   * the earlier placeholder basis is kept, so that existing screening estimates do not change.
+   * </p>
+   *
+   * @param type exchanger type
+   * @param useTypeSpecificCoefficient true for exchangers with two process streams
+   * @return overall coefficient in W/(m2 K)
+   */
+  private double sizingCoefficient(HeatExchangerType type, boolean useTypeSpecificCoefficient) {
+    double typical = type.getTypicalOverallHeatTransferCoefficient();
+    if (useTypeSpecificCoefficient) {
+      return typical;
+    }
+    if (overallCoefficientSpecified) {
+      return usedOverallHeatTransferCoefficient;
+    }
+    return utilityBasis ? typical : Math.max(usedOverallHeatTransferCoefficient, typical);
   }
 
   private List<HeatExchangerType> determineTypesToEvaluate() {
@@ -526,6 +717,97 @@ public class HeatExchangerMechanicalDesign extends MechanicalDesign {
     return usedOverallHeatTransferCoefficient;
   }
 
+  /**
+   * Reports whether the last sizing of a heater, cooler or reboiler used utility temperatures.
+   *
+   * @return false when the area is only a placeholder, and always false for two-stream exchangers
+   */
+  public boolean hasUtilityBasis() {
+    return utilityBasis;
+  }
+
+  /**
+   * Reports whether the overall coefficient was given in the utility specification.
+   *
+   * @return false when a typical value for the exchanger type was used
+   */
+  public boolean isOverallCoefficientSpecified() {
+    return overallCoefficientSpecified;
+  }
+
+  /**
+   * Returns the shell-and-tube correction factor F of the counter-current mean temperature difference.
+   *
+   * @return factor between 0.75 and 1, or NaN when no utility was given or shell-and-tube cannot do the duty
+   */
+  public double getLmtdCorrectionFactor() {
+    return lmtdCorrectionFactor;
+  }
+
+  /**
+   * Returns the number of shell-and-tube shells in series that keeps the correction factor at or above 0.75.
+   *
+   * @return number of shells in series
+   */
+  public int getShellsInSeries() {
+    return shellsInSeries;
+  }
+
+  /**
+   * Returns the assumptions and limits of the last heater, cooler or reboiler sizing.
+   *
+   * @return unmodifiable list, each entry starting with a code such as UTILITY_NOT_SPECIFIED
+   */
+  public List<String> getThermalWarnings() {
+    return thermalWarnings == null ? Collections.emptyList() : Collections.unmodifiableList(thermalWarnings);
+  }
+
+  /**
+   * Collects the thermal sizing of a heater, cooler or reboiler for reports.
+   *
+   * <p>
+   * Without a utility the status is NOT_CALCULATED and no area or size is given, because those values are placeholders.
+   * The area is for the solved duty and has no design margin.
+   * </p>
+   *
+   * @return ordered report values with the unit in each key
+   */
+  public Map<String, Object> getThermalDesignSummary() {
+    Map<String, Object> summary = new LinkedHashMap<>();
+    boolean calculated = utilityBasis && selectedSizingResult != null;
+    summary.put("status", calculated ? "SCREENING" : "NOT_CALCULATED");
+    if (calculated) {
+      HeatExchangerSizingResult size = selectedSizingResult;
+      boolean shellAndTube = size.getType() == HeatExchangerType.SHELL_AND_TUBE;
+      summary.put("heatExchangerType", size.getType().name());
+      summary.put("duty_kW", determineDuty(getProcessEquipment()) / 1000.0);
+      summary.put("meanTemperatureDifference_K", logMeanTemperatureDifference);
+      summary.put("minimumTemperatureDifference_K", approachTemperature);
+      if (shellAndTube) {
+        summary.put("lmtdCorrectionFactor", lmtdCorrectionFactor);
+        summary.put("shellsInSeries", shellsInSeries);
+      }
+      summary.put("overallCoefficient_W_m2K", size.getOverallHeatTransferCoefficient());
+      summary.put("overallCoefficientSource", overallCoefficientSpecified ? "SPECIFIED" : "TYPICAL_FOR_TYPE");
+      summary.put("area_m2", size.getRequiredArea());
+      if (shellAndTube) {
+        summary.put("shellInnerDiameter_m", size.getInnerDiameter());
+        summary.put("tubeLength_m", size.getEstimatedLength());
+        summary.put("tubeCount", size.getTubeCount());
+        summary.put("tubePasses", size.getTubePasses());
+      }
+      summary.put("envelopeLength_m", size.getModuleLength());
+      summary.put("envelopeWidth_m", size.getModuleWidth());
+      summary.put("envelopeHeight_m", size.getModuleHeight());
+      summary.put("dryWeight_kg", size.getEstimatedWeight());
+      if (Double.isFinite(size.getWaterFilledWeight())) {
+        summary.put("waterFilledWeight_kg", size.getWaterFilledWeight());
+      }
+    }
+    summary.put("warnings", new ArrayList<>(getThermalWarnings()));
+    return summary;
+  }
+
   private double determineDuty(ProcessEquipmentInterface equipment) {
     if (equipment instanceof HeatExchanger) {
       return Math.abs(((HeatExchanger) equipment).getDuty());
@@ -556,52 +838,42 @@ public class HeatExchangerMechanicalDesign extends MechanicalDesign {
     return new double[] {in1, out1, in0, out0};
   }
 
-  private double[] determineSingleStreamTemperatures(TwoPortEquipment heater, UtilityStreamSpecification spec,
-      double duty) {
-    if (heater.getInletStream() == null || heater.getOutletStream() == null) {
+  /**
+   * Finds the utility supply and return temperatures from the values that were given.
+   *
+   * @param heater solved heater, cooler or reboiler
+   * @param spec utility specification, or null
+   * @param duty absolute duty in W
+   * @param heating true when the process stream is heated
+   * @return supply and return temperature in K, or null when the specification gives no temperature level
+   */
+  private double[] determineUtilityTemperatures(TwoPortEquipment heater, UtilityStreamSpecification spec, double duty,
+      boolean heating) {
+    if (spec == null || heater.getInletStream() == null || heater.getOutletStream() == null) {
       return null;
     }
-
-    double processIn = heater.getInletStream().getTemperature();
     double processOut = heater.getOutletStream().getTemperature();
-    if (Double.isNaN(processIn) || Double.isNaN(processOut)) {
+    if (Double.isNaN(heater.getInletStream().getTemperature()) || Double.isNaN(processOut)) {
       return null;
     }
 
-    boolean heating = processOut >= processIn;
-    double utilitySupply = Double.NaN;
-    double utilityReturn = Double.NaN;
-
-    if (spec != null) {
-      if (spec.hasSupplyTemperature()) {
-        utilitySupply = spec.getSupplyTemperature();
-      } else if (spec.hasApproachTemperature()) {
-        utilitySupply = heating ? processOut + spec.getApproachTemperature()
-            : processOut - spec.getApproachTemperature();
-      }
-
-      if (spec.hasReturnTemperature()) {
-        utilityReturn = spec.getReturnTemperature();
-      }
-
-      if (Double.isNaN(utilityReturn) && spec.hasHeatCapacityRate() && duty > 0.0 && !Double.isNaN(utilitySupply)) {
-        double deltaUtility = duty / spec.getHeatCapacityRate();
-        utilityReturn = heating ? utilitySupply - deltaUtility : utilitySupply + deltaUtility;
-      }
-
-      if (Double.isNaN(utilityReturn) && !Double.isNaN(utilitySupply)) {
-        utilityReturn = utilitySupply;
-      }
-    }
-
-    if (Double.isNaN(utilitySupply) || Double.isNaN(utilityReturn)) {
+    double direction = heating ? 1.0 : -1.0;
+    double supply;
+    if (spec.hasSupplyTemperature()) {
+      supply = spec.getSupplyTemperature();
+    } else if (spec.hasApproachTemperature()) {
+      supply = processOut + direction * spec.getApproachTemperature();
+    } else {
       return null;
     }
 
-    if (heating) {
-      return new double[] {utilitySupply, utilityReturn, processIn, processOut};
+    double utilityReturn = supply;
+    if (spec.hasReturnTemperature()) {
+      utilityReturn = spec.getReturnTemperature();
+    } else if (spec.hasHeatCapacityRate()) {
+      utilityReturn = supply - direction * duty / spec.getHeatCapacityRate();
     }
-    return new double[] {processIn, processOut, utilitySupply, utilityReturn};
+    return new double[] {supply, utilityReturn};
   }
 
   private double calculateLmtd(double deltaT1, double deltaT2) {

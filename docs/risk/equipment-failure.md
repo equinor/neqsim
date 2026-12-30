@@ -44,11 +44,10 @@ public enum FailureType {
 ```java
 // Quick creation for common failure types
 EquipmentFailureMode trip = EquipmentFailureMode.trip("Compressor A");
-EquipmentFailureMode trip2 = EquipmentFailureMode.trip("Compressor A", "High vibration");
 
-EquipmentFailureMode degraded = EquipmentFailureMode.degraded("Pump B", 0.5);  // 50% capacity
+EquipmentFailureMode degraded = EquipmentFailureMode.degraded(50.0);  // 50% capacity left
 
-EquipmentFailureMode maintenance = EquipmentFailureMode.maintenance("Heat Exchanger", 8.0);  // 8 hours
+EquipmentFailureMode maintenance = EquipmentFailureMode.maintenance(8.0);  // 8 hours
 ```
 
 ### Using Builder Pattern

@@ -15,7 +15,7 @@ When equipment fails, plants often continue operating at reduced capacity. The `
 Instead of a complete shutdown, degraded operation may allow:
 
 - **Partial production** at reduced rate
-- **Manual assessment** of isolation and spare capacity in parallel equipment
+- **Continued operation** of the remaining parallel trains
 - **Operating mode changes** to maximize output
 - **Graceful degradation** until repairs complete
 
@@ -110,10 +110,28 @@ public class OperatingAdjustment {
 
 ### 1. Parallel train trips
 
-A compressor or pump trip directly downstream of a multi-outlet splitter returns an unresolved result.
-The optimizer cannot infer isolation or prove spare capacity from the split fractions. Model the isolation
-and verify each remaining train's capacity before crediting production. The risk simulator flags unresolved
-equipment and conservatively credits zero during an unresolved outage.
+When a compressor or pump trips in one of several parallel trains, the optimizer closes that train at the
+splitter and keeps the others running. A train is a branch between a splitter and the mixer or separator where
+the branches meet again. It can hold more units, such as a scrubber, a second stage and an anti-surge recycle.
+
+The remaining trains take no more than their **normal flow**, and the feed is reduced until that fits. In a plant
+with 100,000 kg/h feed, 21,770 kg/h export gas and two equal trains, a trip of one gives 10,885 kg/h at 50,000 kg/h
+feed. If the trains have spare capacity, state it relative to the normal flow:
+
+```java
+// Two trains that can each take the full flow
+DegradedOperationResult spare = new DegradedOperationOptimizer(processSystem, "feed", "export")
+    .setMinimumProductPressure(90.0, "bara")
+    .setTrainCapacityFactor(2.0)
+    .optimizeWithEquipmentDown("Compressor A");
+```
+
+`getNotes()` names the splitter and the capacity that was used. The whole feed is reduced, so other products,
+such as oil, go down as well. The result is unresolved, with `isConverged() == false`, when
+
+- the remaining train has no flow in the normal case (a standby machine), since its capacity is not known,
+- the unit takes its flow from a splitter whose other outlets never meet the same stream again,
+- the machine is bypassed instead of stopped, or gas from elsewhere still enters the closed train.
 
 ### 2. Feed rate reduction
 
@@ -128,7 +146,8 @@ DegradedOperationResult reduced = optimizer.optimizeWithEquipmentDown(
 ```
 
 For a partial capacity, the percentage applies to the normal inlet mass rate of the two-port unit.
-The first trial scales the feed by the same fraction. Each candidate must meet the unit inlet
+The first trial scales the feed by the same fraction. In a parallel train, only that train is reduced: with
+two equal trains and one at 50%, the first trial is 75% of the normal feed. Each candidate must meet the unit inlet
 limit after simulation. This screening assumes no spare capacity and can miss better operating
 points in nonlinear networks. Check `isConverged()` and review `getNotes()` before using any rates.
 

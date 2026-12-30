@@ -12,6 +12,7 @@ import com.google.gson.GsonBuilder;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.standards.gasquality.Standard_ISO6976;
 import neqsim.thermo.ThermodynamicConstantsInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -61,6 +62,14 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * </tr>
  * </table>
  *
+ * <h2>Product quality</h2>
+ *
+ * <p>
+ * The Wobbe index is the superior (gross) real-gas value from ISO 6976 at 25 degC combustion and 0 degC metering, and
+ * it includes every component in the product. {@link #getResults()} compares the methane, CO2, H2S, water and oxygen
+ * content and the Wobbe index with {@link #getGridSpecification()}, and names each limit that is not met.
+ * </p>
+ *
  * <p>
  * Usage example:
  * </p>
@@ -84,6 +93,8 @@ public class BiogasUpgrader extends ProcessEquipmentBaseClass {
   private static final long serialVersionUID = 1003L;
   /** Logger instance. */
   private static final Logger logger = LogManager.getLogger(BiogasUpgrader.class);
+  /** Volume of one mole of ideal gas at 0 degC and 1 atm, in litres. */
+  private static final double NORMAL_MOLAR_VOLUME = 22.414;
 
   /**
    * Upgrading technology enumeration.
@@ -174,6 +185,8 @@ public class BiogasUpgrader extends ProcessEquipmentBaseClass {
   private double specificEnergyKWhPerNm3 = Double.NaN;
   /** Target outlet pressure for biomethane in bara. */
   private double outletPressureBara = Double.NaN;
+  /** Limits the biomethane is compared with. */
+  private BiomethaneGridSpecification gridSpecification = new BiomethaneGridSpecification();
 
   // ── Output streams ──
   /** Upgraded biomethane (methane-rich) outlet stream. */
@@ -186,8 +199,16 @@ public class BiogasUpgrader extends ProcessEquipmentBaseClass {
   private double biomethaneMethanePercent = Double.NaN;
   /** CO2 content in biomethane product (vol%). */
   private double biomethaneCO2Percent = Double.NaN;
-  /** Wobbe index of biomethane product in MJ/Nm3. */
+  /** H2S content in biomethane product in mg/Nm3. */
+  private double biomethaneH2S = Double.NaN;
+  /** Water content in biomethane product in mg/Nm3. */
+  private double biomethaneWater = Double.NaN;
+  /** Oxygen content in biomethane product (vol%). */
+  private double biomethaneOxygenPercent = Double.NaN;
+  /** Superior Wobbe index of biomethane product in MJ/Nm3. */
   private double wobbeIndex = Double.NaN;
+  /** Components that may burn, but have no known heating value, so the Wobbe index is too low. */
+  private List<String> componentsWithoutHeatingValue = new ArrayList<>();
   /** Energy consumption in kW. */
   private double energyConsumptionKW = Double.NaN;
   /** Methane slip to off-gas as percent of inlet methane. */
@@ -337,12 +358,92 @@ public class BiogasUpgrader extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Returns the Wobbe index of the biomethane product in MJ/Nm3.
+   * Returns the superior Wobbe index of the biomethane product in MJ/Nm3.
    *
-   * @return Wobbe index
+   * <p>
+   * The value follows ISO 6976 for a real gas, with combustion at 25 degC and metering at 0 degC and 1 atm. All
+   * components in the product are included.
+   * </p>
+   *
+   * @return Wobbe index, NaN when the product is empty or the upgrader has not been run
    */
   public double getWobbeIndex() {
     return wobbeIndex;
+  }
+
+  /**
+   * Returns the H2S content of the biomethane product.
+   *
+   * @return H2S content in mg/Nm3
+   */
+  public double getBiomethaneH2S() {
+    return biomethaneH2S;
+  }
+
+  /**
+   * Returns the water content of the biomethane product.
+   *
+   * @return water content in mg/Nm3
+   */
+  public double getBiomethaneWater() {
+    return biomethaneWater;
+  }
+
+  /**
+   * Returns the oxygen content of the biomethane product as volume percent.
+   *
+   * @return oxygen content in vol%
+   */
+  public double getBiomethaneOxygenPercent() {
+    return biomethaneOxygenPercent;
+  }
+
+  /**
+   * Returns the limits the biomethane is compared with. Change them to match the actual grid code.
+   *
+   * @return grid specification
+   */
+  public BiomethaneGridSpecification getGridSpecification() {
+    if (gridSpecification == null) {
+      // A model saved by an older version has no specification.
+      gridSpecification = new BiomethaneGridSpecification();
+    }
+    return gridSpecification;
+  }
+
+  /**
+   * Sets the limits the biomethane is compared with.
+   *
+   * @param specification grid specification
+   * @throws IllegalArgumentException if the specification is null
+   */
+  public void setGridSpecification(BiomethaneGridSpecification specification) {
+    if (specification == null) {
+      throw new IllegalArgumentException("Grid specification must be provided");
+    }
+    gridSpecification = specification;
+  }
+
+  /**
+   * Tells which grid limits the biomethane does not meet.
+   *
+   * @return one sentence for each limit that is not met, empty when all are met
+   */
+  public List<String> getGridSpecificationFailures() {
+    if (!hasRun) {
+      return Collections.singletonList("the upgrader has not been run");
+    }
+    return getGridSpecification().findFailures(biomethaneMethanePercent, biomethaneCO2Percent, wobbeIndex,
+        biomethaneH2S, biomethaneWater, biomethaneOxygenPercent);
+  }
+
+  /**
+   * Tells if the biomethane meets all limits of the grid specification.
+   *
+   * @return true when the upgrader has been run and no limit is exceeded
+   */
+  public boolean meetsGridInjectionSpec() {
+    return getGridSpecificationFailures().isEmpty();
   }
 
   /**
@@ -435,7 +536,7 @@ public class BiogasUpgrader extends ProcessEquipmentBaseClass {
 
     // ── Step 2: Calculate raw biogas flow ──
     double totalMolesPerHr = inletFluid.getFlowRate("mole/hr");
-    rawBiogasFlowNm3PerHr = totalMolesPerHr * 22.414 / 1000.0;
+    rawBiogasFlowNm3PerHr = totalMolesPerHr * NORMAL_MOLAR_VOLUME / 1000.0;
 
     // ── Step 3: Build split factors for biomethane stream ──
     // splitFactor[i] = fraction of component i that goes to biomethane (stream 0)
@@ -535,25 +636,55 @@ public class BiogasUpgrader extends ProcessEquipmentBaseClass {
 
     // Biomethane flow rate
     double biomethaneMolesPerHr = biomethaneFluid.getFlowRate("mole/hr");
-    biomethaneFlowNm3PerHr = biomethaneMolesPerHr * 22.414 / 1000.0;
+    biomethaneFlowNm3PerHr = biomethaneMolesPerHr * NORMAL_MOLAR_VOLUME / 1000.0;
 
     // Energy consumption
     energyConsumptionKW = rawBiogasFlowNm3PerHr * energyPerNm3;
 
-    // Wobbe index: W = HHV / sqrt(specific gravity)
-    // Approximate HHV from composition: CH4=39.82 MJ/Nm3, H2=12.75 MJ/Nm3
-    double ch4Frac = biomethaneMethanePercent / 100.0;
-    double h2Frac = getMoleFractionPercent(biomethaneFluid, "hydrogen") / 100.0;
-    double co2Frac = biomethaneCO2Percent / 100.0;
-    double n2Frac = getMoleFractionPercent(biomethaneFluid, "nitrogen") / 100.0;
+    biomethaneH2S = getMilligramPerNm3(biomethaneFluid, "H2S");
+    biomethaneWater = getMilligramPerNm3(biomethaneFluid, "water");
+    biomethaneOxygenPercent = getMoleFractionPercent(biomethaneFluid, "oxygen");
+    calculateWobbeIndex(biomethaneFluid);
+  }
 
-    double hhv = ch4Frac * 39.82 + h2Frac * 12.75; // MJ/Nm3
+  /**
+   * Calculates the superior Wobbe index with ISO 6976.
+   *
+   * <p>
+   * The Wobbe index is the heating value divided by the square root of the relative density. Both are sums over all
+   * components, so a component that is left out, or counted with the mass of another one, gives a wrong result.
+   * </p>
+   *
+   * @param biomethaneFluid the biomethane fluid system
+   */
+  private void calculateWobbeIndex(SystemInterface biomethaneFluid) {
+    wobbeIndex = Double.NaN;
+    componentsWithoutHeatingValue = new ArrayList<>();
+    if (!(biomethaneFluid.getTotalNumberOfMoles() > 0.0)) {
+      return;
+    }
+    // Metering at 0 degC (Nm3) and combustion at 25 degC. The standard returns kJ/Nm3.
+    Standard_ISO6976 iso6976 = new Standard_ISO6976(biomethaneFluid, 0.0, 25.0, "volume");
+    iso6976.calculate();
+    wobbeIndex = iso6976.getValue("SuperiorWobbeIndex") / 1000.0;
+    componentsWithoutHeatingValue.addAll(iso6976.getComponentsWithoutHeatingValue());
+  }
 
-    // Specific gravity relative to air (MW_mix / MW_air)
-    double mwMix = ch4Frac * 16.04 + co2Frac * 44.01 + n2Frac * 28.01 + h2Frac * 2.016
-        + (1.0 - ch4Frac - co2Frac - n2Frac - h2Frac) * 18.015;
-    double sg = mwMix / 28.97;
-    wobbeIndex = sg > 0 ? hhv / Math.sqrt(sg) : 0.0;
+  /**
+   * Returns the content of a component in mg per normal cubic metre of gas.
+   *
+   * @param fluid the fluid system
+   * @param componentName component name
+   * @return content in mg/Nm3, zero when the fluid does not have the component
+   */
+  private double getMilligramPerNm3(SystemInterface fluid, String componentName) {
+    if (!fluid.hasComponent(componentName)) {
+      return 0.0;
+    }
+    double moleFraction = getMoleFractionPercent(fluid, componentName) / 100.0;
+    double molarMassGram = fluid.getPhase(0).getComponent(componentName).getMolarMass() * 1000.0;
+    // g/mol divided by L/mol is g/L, and 1 g/L is 1e6 mg/m3.
+    return moleFraction * molarMassGram / NORMAL_MOLAR_VOLUME * 1.0e6;
   }
 
   /**
@@ -577,6 +708,11 @@ public class BiogasUpgrader extends ProcessEquipmentBaseClass {
   /**
    * Returns a map of key results from the upgrader simulation.
    *
+   * <p>
+   * {@code meetsGridInjectionSpec} is true only when all limits in {@code gridSpecification} are met.
+   * {@code gridSpecFailures} names each limit that is not met, with the value and the limit.
+   * </p>
+   *
    * @return map of result name to value
    */
   public Map<String, Object> getResults() {
@@ -586,13 +722,20 @@ public class BiogasUpgrader extends ProcessEquipmentBaseClass {
     results.put("biomethaneFlow_Nm3PerHr", biomethaneFlowNm3PerHr);
     results.put("biomethaneMethane_volPercent", biomethaneMethanePercent);
     results.put("biomethaneCO2_volPercent", biomethaneCO2Percent);
+    results.put("biomethaneH2S_mgPerNm3", biomethaneH2S);
+    results.put("biomethaneWater_mgPerNm3", biomethaneWater);
+    results.put("biomethaneOxygen_volPercent", biomethaneOxygenPercent);
     results.put("wobbeIndex_MJperNm3", wobbeIndex);
+    if (componentsWithoutHeatingValue != null && !componentsWithoutHeatingValue.isEmpty()) {
+      results.put("componentsWithoutHeatingValue", new ArrayList<>(componentsWithoutHeatingValue));
+    }
     results.put("methaneSlip_percent", methaneSlipPercent);
     results.put("energyConsumption_kW", energyConsumptionKW);
 
-    // Check grid injection quality (typical European spec)
-    boolean gridQuality = biomethaneMethanePercent >= 95.0 && biomethaneCO2Percent <= 2.5;
-    results.put("meetsGridInjectionSpec", gridQuality);
+    List<String> failures = getGridSpecificationFailures();
+    results.put("meetsGridInjectionSpec", failures.isEmpty());
+    results.put("gridSpecFailures", failures);
+    results.put("gridSpecification", getGridSpecification().toMap());
 
     return results;
   }
@@ -621,6 +764,9 @@ public class BiogasUpgrader extends ProcessEquipmentBaseClass {
         String.format("  Biomethane: %.1f Nm3/hr (%.1f%% CH4)%n", biomethaneFlowNm3PerHr, biomethaneMethanePercent));
     sb.append(String.format("  CO2 in product: %.2f%%%n", biomethaneCO2Percent));
     sb.append(String.format("  Wobbe index: %.1f MJ/Nm3%n", wobbeIndex));
+    List<String> failures = getGridSpecificationFailures();
+    sb.append("  Grid specification: ").append(failures.isEmpty() ? "met" : "not met, " + String.join("; ", failures))
+        .append(System.lineSeparator());
     sb.append(String.format("  Methane slip: %.2f%%%n", methaneSlipPercent));
     sb.append(String.format("  Energy: %.1f kW%n", energyConsumptionKW));
     return sb.toString();

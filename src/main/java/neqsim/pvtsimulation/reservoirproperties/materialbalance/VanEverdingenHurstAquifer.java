@@ -24,13 +24,18 @@ import java.math.RoundingMode;
  * </p>
  *
  * <p>
- * For a bounded (no-flow outer boundary) aquifer of dimensionless outer radius $r_{eD}$ the solution transitions to
- * pseudo-steady state; this is approximated as the maximum of the infinite-acting value and the pseudo-steady value
- * $P_D = 2 t_D/(r_{eD}^2 - 1) + \ln r_{eD} - 3/4$. This legacy bounded policy is not a qualified finite-annulus
- * transient solution: it can have a nonzero right limit at time zero and an inaccurate finite-radius intercept. Its
- * derivative selects the active branch; it does not establish bounded radial accuracy. The infinite-acting correction
- * does not resolve that separate physical-domain limitation. For a sealed annulus with outer/inner radius ratio 2
- * through 10, supply a prepared {@link FiniteRadialAquiferInfluence} to the finite-radius overloads.
+ * For a bounded aquifer (no flow across the outer boundary) of dimensionless outer radius $r_{eD}$ the response follows
+ * the infinite-acting solution until the pressure signal has returned from the outer boundary. After that it is the sum
+ * of the radial diffusion modes of the sealed annulus, which ends in the pseudo-steady line $P_D = 2 t_D/(r_{eD}^2 - 1)
+ * + B$. {@link FiniteRadialAquiferInfluence} calculates it, for $r_{eD}$ from 1.01 to 1e12. Above 1e12 the boundary is
+ * out of reach and the aquifer is treated as infinite. A positive outer radius below 1.01 times the inner radius is
+ * refused.
+ * </p>
+ *
+ * <p>
+ * The methods with a {@code double reD} argument prepare the bounded response themselves and remember the last one, so
+ * that a loop over times at one radius prepares it once. Supply a prepared {@link FiniteRadialAquiferInfluence} to the
+ * other overloads when several radii are used in turn.
  * </p>
  *
  * <h2>Units</h2>
@@ -48,6 +53,9 @@ public final class VanEverdingenHurstAquifer implements Serializable {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1L;
 
+  /** Most recently prepared bounded response; immutable, so that threads can share it without locking. */
+  private static volatile FiniteRadialAquiferInfluence lastPrepared;
+
   /** Prevents construction of the static aquifer utility. */
   private VanEverdingenHurstAquifer() {
     // Utility class
@@ -57,10 +65,11 @@ public final class VanEverdingenHurstAquifer implements Serializable {
    * Constant-terminal-rate dimensionless pressure for a radial aquifer.
    *
    * @param tD finite nonnegative dimensionless time; zero is the bookkeeping origin
-   * @param reD dimensionless outer radius; use {@code Double.POSITIVE_INFINITY} or a non-positive value for an
-   * infinite-acting aquifer
+   * @param reD outer radius divided by inner radius, at least 1.01; use {@code Double.POSITIVE_INFINITY} or a
+   * non-positive value for an infinite-acting aquifer
    * @return dimensionless pressure $P_D$
-   * @throws IllegalArgumentException if time is negative or non-finite, or the radius argument is NaN
+   * @throws IllegalArgumentException if time is negative or non-finite, or the radius argument is NaN or between 0 and
+   * 1.01
    */
   public static double dimensionlessPressure(double tD, double reD) {
     return influence(tD, reD)[0];
@@ -77,48 +86,92 @@ public final class VanEverdingenHurstAquifer implements Serializable {
   }
 
   /**
-   * Time derivative of the selected dimensionless pressure branch, $dP_D/dt_D$.
+   * Time derivative of the dimensionless pressure, $dP_D/dt_D$.
    *
    * <p>
-   * Uses the analytic derivative of the same infinite spectral approximation, or the active legacy bounded branch. At a
-   * bounded-policy crossing the derivative of the selected branch is returned; that approximate maximum is not
-   * differentiable at a genuine kink. Time zero returns zero as a bookkeeping convention, not as its physical
-   * right-derivative limit. Used by the Carter-Tracy influx method.
+   * This is the analytic derivative of the same infinite-acting or bounded solution as
+   * {@link #dimensionlessPressure(double, double)}. Time zero returns zero as a bookkeeping convention, not as its
+   * physical right-derivative limit. Used by the Carter-Tracy influx method.
    * </p>
    *
    * @param tD finite nonnegative dimensionless time; zero is the bookkeeping origin
-   * @param reD dimensionless outer radius (infinite if non-positive or infinite)
+   * @param reD outer radius divided by inner radius, at least 1.01 (infinite if non-positive or infinite)
    * @return derivative $dP_D/dt_D$
-   * @throws IllegalArgumentException if time is negative or non-finite, or the radius argument is NaN
+   * @throws IllegalArgumentException if time is negative or non-finite, or the radius argument is NaN or between 0 and
+   * 1.01
    */
   public static double dimensionlessPressureDerivative(double tD, double reD) {
     return influence(tD, reD)[1];
   }
 
   /**
-   * Evaluates pressure and derivative together, preserving the explicitly unqualified bounded maximum policy.
+   * Evaluates pressure and derivative together for an infinite or a bounded aquifer.
    *
    * @param time finite nonnegative dimensionless time
-   * @param radius legacy dimensionless outer-radius argument
-   * @return private pressure/derivative pair
+   * @param radius outer radius divided by inner radius (infinite if non-positive or infinite)
+   * @return array that starts with the pressure and its derivative
    */
   private static double[] influence(double time, double radius) {
+    FiniteRadialAquiferInfluence annulus = boundedResponse(radius, time);
+    return annulus == null ? RadialInfiniteInfluence.evaluate(time) : annulus.evaluate(time);
+  }
+
+  /**
+   * Finds the bounded response that a calculation up to a given time needs.
+   *
+   * <p>
+   * Preparing a bounded response takes thousands of times longer than evaluating it. It is therefore only prepared when
+   * the latest time is late enough for the outer boundary to matter, and the last one is kept for the next call.
+   * </p>
+   *
+   * @param radius outer radius divided by inner radius (infinite if non-positive or infinite)
+   * @param latestTime latest dimensionless time to be evaluated
+   * @return prepared response, or null when the aquifer is infinite-acting up to the latest time
+   * @throws IllegalArgumentException if the radius is NaN or between 0 and 1.01
+   */
+  private static FiniteRadialAquiferInfluence boundedResponse(double radius, double latestTime) {
+    checkOuterRadius(radius);
+    boolean infinite = radius <= 0.0 || radius > FiniteRadialAquiferInfluence.MAX_RADIUS_RATIO;
+    if (infinite || !(latestTime > FiniteRadialAquiferInfluence.infiniteActingUntil(radius))) {
+      return null;
+    }
+    FiniteRadialAquiferInfluence prepared = lastPrepared;
+    if (prepared == null || prepared.getRadiusRatio() != radius) {
+      prepared = new FiniteRadialAquiferInfluence(radius);
+      lastPrepared = prepared;
+    }
+    return prepared;
+  }
+
+  /**
+   * Refuses an outer radius that does not describe an aquifer.
+   *
+   * @param radius outer radius divided by inner radius (infinite if non-positive or infinite)
+   * @throws IllegalArgumentException if the radius is NaN or between 0 and 1.01
+   */
+  private static void checkOuterRadius(double radius) {
     if (Double.isNaN(radius)) {
       throw new IllegalArgumentException("Aquifer outer-radius argument must not be NaN");
     }
-    double[] result = RadialInfiniteInfluence.evaluate(time);
-    if (time == 0.0 || radius <= 0.0 || Double.isInfinite(radius)) {
-      return result;
+    if (radius > 0.0 && radius < FiniteRadialAquiferInfluence.MIN_RADIUS_RATIO) {
+      throw new IllegalArgumentException("Aquifer outer radius must be at least "
+          + FiniteRadialAquiferInfluence.MIN_RADIUS_RATIO + " times the inner radius, but the ratio was " + radius
+          + ". Use Double.POSITIVE_INFINITY for an infinite aquifer");
     }
-    double denominator = radius * radius - 1.0;
-    if (denominator > 1.0e-30) {
-      double bounded = 2.0 * time / denominator + Math.log(radius) - 0.75;
-      if (bounded > result[0]) {
-        result[0] = bounded;
-        result[1] = 2.0 / denominator;
-      }
+  }
+
+  /**
+   * Finds the latest of the times in a table.
+   *
+   * @param times dimensionless times in any order
+   * @return largest time, or zero for an empty table
+   */
+  private static double latest(double[] times) {
+    double latest = 0.0;
+    for (double time : times) {
+      latest = Math.max(latest, time);
     }
-    return result;
+    return latest;
   }
 
   /**
@@ -319,20 +372,22 @@ public final class VanEverdingenHurstAquifer implements Serializable {
    * where $\Delta p_n = p_i - p_n$ is the total pressure drop at the reservoir-aquifer boundary. Evaluation is
    * normalized by positive pressure and uses exponent-scaled products, without an absolute small-denominator freeze.
    * The existing projection to nonnegative cumulative influx is retained: negative total drops may decrease influx to
-   * zero, but do not create a negative cumulative water credit. This is not a water-mixing or recharge model. The
-   * bounded-radius influence remains the explicitly unqualified legacy policy described above.
+   * zero, but do not create a negative cumulative water credit. This is not a water-mixing or recharge model. A finite
+   * radius gives the same influx as the overload with a prepared {@link FiniteRadialAquiferInfluence}.
    * </p>
    *
    * @param tD nonempty finite nonnegative dimensionless times, strictly increasing; first entry may be zero
    * @param deltaP finite signed total pressure drops $p_i - p$ at each time (bar), same length as times
    * @param aquiferConstant finite nonnegative aquifer constant $U$ (reservoir m^3 per bar); zero gives zero influx
-   * @param reD dimensionless outer radius (infinite if non-positive or infinite)
+   * @param reD outer radius divided by inner radius, at least 1.01 (infinite if non-positive or infinite)
    * @return array of cumulative water influx at each time (reservoir m^3), initially zero
    * @throws IllegalArgumentException if history shape, ordering, finiteness, support or radius arguments are invalid
    * @throws ArithmeticException if the selected influence or a transition cannot be represented finitely
    */
   public static double[] cumulativeInfluxCarterTracy(double[] tD, double[] deltaP, double aquiferConstant, double reD) {
-    return cumulativeInflux(tD, deltaP, aquiferConstant, reD, null);
+    checkOuterRadius(reD);
+    checkHistory(tD, deltaP, aquiferConstant);
+    return cumulativeInflux(tD, deltaP, aquiferConstant, boundedResponse(reD, tD[tD.length - 1]));
   }
 
   /**
@@ -341,7 +396,7 @@ public final class VanEverdingenHurstAquifer implements Serializable {
    * <p>
    * The finite storage mode is canceled analytically in the recurrence denominator. The result depends on the
    * pressure-history time grid and the Carter–Tracy approximation. The zero-influx origin and nonnegative projection
-   * have the same semantics as the legacy overload.
+   * have the same semantics as the overload with a radius.
    * </p>
    *
    * @param tD nonempty finite nonnegative dimensionless times, strictly increasing
@@ -357,38 +412,49 @@ public final class VanEverdingenHurstAquifer implements Serializable {
     if (annulus == null) {
       throw new IllegalArgumentException("Prepared sealed radial response must not be null");
     }
-    return cumulativeInflux(tD, deltaP, aquiferConstant, 0.0, annulus);
+    checkHistory(tD, deltaP, aquiferConstant);
+    return cumulativeInflux(tD, deltaP, aquiferConstant, annulus);
   }
 
   /**
-   * Evaluates the common Carter–Tracy recurrence using the selected influence.
+   * Refuses a pressure history or an aquifer constant that the recurrence cannot use.
    *
-   * @param tD nonnegative dimensionless history times, strictly increasing
-   * @param deltaP aligned total pressure drops in bar
+   * @param tD dimensionless history times
+   * @param deltaP total pressure drops in bar
    * @param aquiferConstant aquifer storage constant in reservoir m^3 per bar
-   * @param reD legacy radius argument
-   * @param annulus prepared sealed-annulus response, or null for the legacy radius path
-   * @return cumulative reservoir-volume influx
+   * @throws IllegalArgumentException if shape, order, finiteness or sign is invalid
    */
-  private static double[] cumulativeInflux(double[] tD, double[] deltaP, double aquiferConstant, double reD,
-      FiniteRadialAquiferInfluence annulus) {
+  private static void checkHistory(double[] tD, double[] deltaP, double aquiferConstant) {
     if (tD == null || deltaP == null || tD.length != deltaP.length || tD.length == 0) {
       throw new IllegalArgumentException("tD and deltaP must be nonempty and of equal length");
     }
-    if (!Double.isFinite(aquiferConstant) || aquiferConstant < 0.0 || Double.isNaN(reD)) {
-      throw new IllegalArgumentException("Aquifer constant must be finite and nonnegative; radius must not be NaN");
+    if (!Double.isFinite(aquiferConstant) || aquiferConstant < 0.0) {
+      throw new IllegalArgumentException("Aquifer constant must be finite and nonnegative");
     }
     for (int i = 0; i < tD.length; i++) {
       if (!Double.isFinite(tD[i]) || tD[i] < 0.0 || (i > 0 && tD[i] <= tD[i - 1]) || !Double.isFinite(deltaP[i])) {
         throw new IllegalArgumentException("Times must be finite, nonnegative and strictly increasing; drops finite");
       }
     }
+  }
+
+  /**
+   * Evaluates the common Carter–Tracy recurrence for a checked history.
+   *
+   * @param tD nonnegative dimensionless history times, strictly increasing
+   * @param deltaP aligned total pressure drops in bar
+   * @param aquiferConstant aquifer storage constant in reservoir m^3 per bar
+   * @param annulus prepared bounded response, or null for an infinite-acting aquifer
+   * @return cumulative reservoir-volume influx
+   */
+  private static double[] cumulativeInflux(double[] tD, double[] deltaP, double aquiferConstant,
+      FiniteRadialAquiferInfluence annulus) {
     double[] we = new double[tD.length];
     if (aquiferConstant == 0.0) {
       return we;
     }
     for (int i = 1; i < tD.length; i++) {
-      double[] response = annulus == null ? influence(tD[i], reD) : annulus.evaluate(tD[i]);
+      double[] response = annulus == null ? RadialInfiniteInfluence.evaluate(tD[i]) : annulus.evaluate(tD[i]);
       double pd = response[0];
       double pdPrime = response[1];
       if (!Double.isFinite(pd) || pd <= 0.0 || !Double.isFinite(pdPrime)) {
@@ -399,7 +465,7 @@ public final class VanEverdingenHurstAquifer implements Serializable {
       double normalizedDivisor;
       double retained;
       if (annulus == null) {
-        // Keep the evaluation order of the legacy normalized recurrence.
+        // Keep the evaluation order of the original normalized recurrence.
         double elasticity = (tD[i] * pdPrime) / pd;
         normalizedDivisor = 1.0 - (tD[i - 1] / tD[i]) * elasticity;
         retained = (1.0 - elasticity) / normalizedDivisor;
@@ -458,18 +524,14 @@ public final class VanEverdingenHurstAquifer implements Serializable {
    * Build an influence table of dimensionless pressure versus dimensionless time.
    *
    * @param tD array of dimensionless times
-   * @param reD dimensionless outer radius (infinite if non-positive or infinite)
+   * @param reD outer radius divided by inner radius, at least 1.01 (infinite if non-positive or infinite)
    * @return array of dimensionless pressures aligned with {@code tD}
    */
   public static double[] influenceTable(double[] tD, double reD) {
     if (tD == null) {
       throw new IllegalArgumentException("tD must not be null");
     }
-    double[] pd = new double[tD.length];
-    for (int i = 0; i < tD.length; i++) {
-      pd[i] = dimensionlessPressure(tD[i], reD);
-    }
-    return pd;
+    return pressures(tD, boundedResponse(reD, latest(tD)));
   }
 
   /**
@@ -484,9 +546,20 @@ public final class VanEverdingenHurstAquifer implements Serializable {
     if (tD == null || annulus == null) {
       throw new IllegalArgumentException("Times and prepared sealed radial response must not be null");
     }
+    return pressures(tD, annulus);
+  }
+
+  /**
+   * Evaluates the wall pressure at each time of a table.
+   *
+   * @param tD dimensionless times in any order
+   * @param annulus prepared bounded response, or null for an infinite-acting aquifer
+   * @return dimensionless pressures in the order of the times
+   */
+  private static double[] pressures(double[] tD, FiniteRadialAquiferInfluence annulus) {
     double[] pressure = new double[tD.length];
     for (int i = 0; i < tD.length; i++) {
-      pressure[i] = annulus.dimensionlessPressure(tD[i]);
+      pressure[i] = annulus == null ? infiniteActingPd(tD[i]) : annulus.dimensionlessPressure(tD[i]);
     }
     return pressure;
   }
@@ -500,14 +573,14 @@ public final class VanEverdingenHurstAquifer implements Serializable {
    * </p>
    *
    * @param tD array of dimensionless times (should start above zero)
-   * @param reD dimensionless outer radius (infinite if non-positive or infinite)
+   * @param reD outer radius divided by inner radius, at least 1.01 (infinite if non-positive or infinite)
    * @return ECLIPSE {@code AQUTAB} include-file text
    */
   public static String exportAqutab(double[] tD, double reD) {
     if (tD == null || tD.length == 0) {
       throw new IllegalArgumentException("tD must be non-null and non-empty");
     }
-    return formatAqutab(tD, reD, null);
+    return formatAqutab(tD, influenceTable(tD, reD));
   }
 
   /**
@@ -525,25 +598,23 @@ public final class VanEverdingenHurstAquifer implements Serializable {
     if (annulus == null) {
       throw new IllegalArgumentException("Prepared sealed radial response must not be null");
     }
-    return formatAqutab(tD, 0.0, annulus);
+    return formatAqutab(tD, influenceTable(tD, annulus));
   }
 
   /**
-   * Computes and formats pressures using the shared ECLIPSE include layout.
+   * Formats an influence table in the ECLIPSE include layout.
    *
    * @param tD dimensionless table times
-   * @param reD legacy radius argument
-   * @param annulus prepared sealed-annulus response, or null for the legacy radius path
+   * @param pressure dimensionless pressures at these times
    * @return formatted include-file text
    */
-  private static String formatAqutab(double[] tD, double reD, FiniteRadialAquiferInfluence annulus) {
+  private static String formatAqutab(double[] tD, double[] pressure) {
     StringBuilder sb = new StringBuilder();
     sb.append("AQUTAB\n");
     sb.append("-- Constant-terminal-rate influence function (Van Everdingen-Hurst)\n");
     sb.append("--    tD            PD\n");
     for (int i = 0; i < tD.length; i++) {
-      double pd = annulus == null ? dimensionlessPressure(tD[i], reD) : annulus.dimensionlessPressure(tD[i]);
-      sb.append(String.format(java.util.Locale.ROOT, "  %12.6f  %12.6f%n", tD[i], pd));
+      sb.append(String.format(java.util.Locale.ROOT, "  %12.6f  %12.6f%n", tD[i], pressure[i]));
     }
     sb.append("/\n");
     return sb.toString();

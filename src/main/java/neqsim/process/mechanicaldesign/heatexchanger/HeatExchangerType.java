@@ -52,6 +52,19 @@ public enum HeatExchangerType {
     return geometryModel.size(this, exchanger, requiredArea, requiredUA, approachTemperature);
   }
 
+  /**
+   * Returns the coefficient that the area was sized with, so that the reported U, area and UA agree.
+   *
+   * @param type exchanger type
+   * @param requiredArea required area in m2
+   * @param requiredUA required UA in W/K
+   * @return overall coefficient in W/(m2 K)
+   */
+  private static double sizedCoefficient(HeatExchangerType type, double requiredArea, double requiredUA) {
+    return requiredArea > 0.0 && requiredUA > 0.0 ? requiredUA / requiredArea
+        : type.getTypicalOverallHeatTransferCoefficient();
+  }
+
   interface GeometryModel {
     HeatExchangerSizingResult size(HeatExchangerType type, HeatExchanger exchanger, double requiredArea,
         double requiredUA, double approachTemperature);
@@ -62,6 +75,7 @@ public enum HeatExchangerType {
     private static final double DEFAULT_TUBE_LENGTH = 6.0; // m
     private static final double SHELL_WALL_THICKNESS = 0.012; // m
     private static final double STEEL_DENSITY = 7850.0; // kg/m^3
+    private static final double WATER_DENSITY = 1000.0; // kg/m^3
     /** Tube wall thickness, 14 BWG for 19.05 mm tubes (TEMA). */
     private static final double TUBE_WALL_THICKNESS = 0.00211; // m
     /** Diametral clearance between bundle and shell (split-ring floating head, Sinnott Fig. 12.10). */
@@ -95,6 +109,10 @@ public enum HeatExchangerType {
       double baffleVolume = baffleCount * 0.75 * discArea * 0.006;
       double estimatedWeight = (shellSteelVolume + tubeSteelVolume + tubesheetVolume + channelVolume + baffleVolume)
           * STEEL_DENSITY;
+      // Both sides full of water: everything inside the shell except the tube metal, plus the two channels.
+      double channelContents = 2.0 * discArea * 0.5 * shellInnerDiameter;
+      double waterVolume = discArea * tubeLength - tubeSteelVolume + channelContents;
+      double waterFilledWeight = estimatedWeight + waterVolume * WATER_DENSITY;
       double estimatedPressureDrop = 0.05 * tubePasses * tubeLength; // qualitative proxy
 
       double moduleLength = tubeLength + 1.5;
@@ -102,12 +120,12 @@ public enum HeatExchangerType {
       double moduleHeight = shellOuterDiameter + 0.8;
 
       return HeatExchangerSizingResult.builder().type(type).requiredArea(requiredArea).requiredUA(requiredUA)
-          .overallHeatTransferCoefficient(requiredArea > 0.0 && requiredUA > 0.0 ? requiredUA / requiredArea
-              : type.getTypicalOverallHeatTransferCoefficient())
+          .overallHeatTransferCoefficient(sizedCoefficient(type, requiredArea, requiredUA))
           .approachTemperature(approachTemperature).tubeCount(tubeCount).tubePasses(tubePasses)
           .innerDiameter(shellInnerDiameter).outerDiameter(shellOuterDiameter).wallThickness(SHELL_WALL_THICKNESS)
           .estimatedLength(tubeLength).estimatedPressureDrop(estimatedPressureDrop).estimatedWeight(estimatedWeight)
-          .moduleLength(moduleLength).moduleWidth(moduleWidth).moduleHeight(moduleHeight).build();
+          .waterFilledWeight(waterFilledWeight).moduleLength(moduleLength).moduleWidth(moduleWidth)
+          .moduleHeight(moduleHeight).build();
     }
   }
 
@@ -132,7 +150,7 @@ public enum HeatExchangerType {
       double outerDiameter = equivalentDiameter + 2.0 * wallThickness;
 
       return HeatExchangerSizingResult.builder().type(type).requiredArea(requiredArea).requiredUA(requiredUA)
-          .overallHeatTransferCoefficient(type.getTypicalOverallHeatTransferCoefficient())
+          .overallHeatTransferCoefficient(sizedCoefficient(type, requiredArea, requiredUA))
           .approachTemperature(approachTemperature).tubeCount(plateCount).tubePasses(platePairs)
           .innerDiameter(equivalentDiameter).outerDiameter(outerDiameter).wallThickness(wallThickness)
           .estimatedLength(stackLength).estimatedPressureDrop(estimatedPressureDrop).estimatedWeight(estimatedWeight)
@@ -159,7 +177,7 @@ public enum HeatExchangerType {
       double outerDiameter = equivalentDiameter + 2.0 * wallThickness;
 
       return HeatExchangerSizingResult.builder().type(type).requiredArea(requiredArea).requiredUA(requiredUA)
-          .overallHeatTransferCoefficient(type.getTypicalOverallHeatTransferCoefficient())
+          .overallHeatTransferCoefficient(sizedCoefficient(type, requiredArea, requiredUA))
           .approachTemperature(approachTemperature).tubeCount(0).tubePasses(0).innerDiameter(equivalentDiameter)
           .outerDiameter(outerDiameter).wallThickness(wallThickness).estimatedLength(moduleLength)
           .estimatedPressureDrop(estimatedPressureDrop).estimatedWeight(estimatedWeight).finSurfaceArea(finSurfaceArea)
@@ -191,7 +209,7 @@ public enum HeatExchangerType {
       double moduleHeight = outerDiameter + 0.6;
 
       return HeatExchangerSizingResult.builder().type(type).requiredArea(requiredArea).requiredUA(requiredUA)
-          .overallHeatTransferCoefficient(type.getTypicalOverallHeatTransferCoefficient())
+          .overallHeatTransferCoefficient(sizedCoefficient(type, requiredArea, requiredUA))
           .approachTemperature(approachTemperature).tubeCount(tubeCount).tubePasses(tubePasses)
           .innerDiameter(innerDiameter).outerDiameter(outerDiameter).wallThickness(PIPE_WALL_THICKNESS)
           .estimatedLength(pipeLength).estimatedPressureDrop(estimatedPressureDrop).estimatedWeight(estimatedWeight)
@@ -231,7 +249,7 @@ public enum HeatExchangerType {
       double moduleHeight = coreHeight + 0.5;
 
       return HeatExchangerSizingResult.builder().type(type).requiredArea(requiredArea).requiredUA(requiredUA)
-          .overallHeatTransferCoefficient(type.getTypicalOverallHeatTransferCoefficient())
+          .overallHeatTransferCoefficient(sizedCoefficient(type, requiredArea, requiredUA))
           .approachTemperature(approachTemperature).tubeCount(0).tubePasses(0).innerDiameter(coreWidth)
           .outerDiameter(coreWidth + 2.0 * PLATE_WALL_THICKNESS).wallThickness(PLATE_WALL_THICKNESS)
           .estimatedLength(coreLength).estimatedPressureDrop(estimatedPressureDrop).estimatedWeight(estimatedWeight)

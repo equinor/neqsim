@@ -397,7 +397,7 @@ Validates a flash or process JSON before running. Auto-detects input type.
 required specs (enthalpy for PH, etc.), composition sum, equipment types, duplicate names.
 
 **Misspelled fields:** a tool uses its default for a field that it can not find. The warning
-`UNKNOWN_FIELD` names each field that is not read, with the closest known name:
+`UNKNOWN_FIELD` names an unknown field on the covered request routes, with an unambiguous suggestion when available:
 
 ```json
 {
@@ -409,10 +409,15 @@ required specs (enthalpy for PH, etc.), composition sum, equipment types, duplic
 
 This works for `runFlash`, `getPropertyTable`, `getPhaseEnvelope`, `runPipeline`, `runRelief`,
 `designUtilities`, `runFieldEconomics`, `runBioprocess`, `runSIL`, `runLOPA` and `runFlareNetwork`.
-For other tools, the `SCHEMA_OK` message says that field names outside the schema were not checked.
+The check excludes water-hammer requests routed through `runPipeline`. Use the dedicated `runWaterHammer` schema
+for that route. For uncovered requests, the `SCHEMA_OK` message states that field names outside the schema were not
+checked; if the schema itself fails, `FIELD_CHECK_SKIPPED` makes the same limitation explicit.
+An unknown-field warning alone does not make `valid` false, but an actual schema violation, including a field
+forbidden by `additionalProperties: false`, is an error. Ambiguous field hints are omitted, especially for units
+such as absolute versus gauge pressure.
 `runPipeline`, `runRelief`, `designUtilities`, `runFieldEconomics`, `runBioprocess`, `runSIL`,
-`runLOPA` and `runFlareNetwork` also give the warning in the result and lower the quality gate to
-`warning`. `MISSING_CONDITION` tells when a flash uses a default temperature or pressure, and
+`runLOPA` and `runFlareNetwork` also give the warning in the result on the covered routes and lower a
+passed quality gate to `warning`. `MISSING_CONDITION` tells when a flash uses a default temperature or pressure, and
 `UNKNOWN_TOOL` is an error for a tool name that does not exist.
 
 **Response format:**
@@ -578,8 +583,9 @@ in the compact report. A report label or JSON connection such as `HP Sep.oil`
 is not a variable address.
 
 Batch reads skip fuzzy correction and
-keep repeated addresses. `requestedUnit` records the supplied unit. Use the
-documented basis for fixed-unit properties. Invalid request shapes fail before
+keep repeated addresses. `requestedUnit` is the unit of the value. A unit of
+another quantity, such as a power in bar, gives an error row without a value.
+Invalid request shapes fail before
 solving. Limit the array text to 32,768 characters, each address to 256 and
 each unit to 32. Split larger requests and reuse a registered model ID.
 
@@ -1064,6 +1070,20 @@ The rejected trial is excluded. Use these pressures only for diagnosis. They do 
 outlet pressure or downstream conditions. Check the inlet state, rate, diameter and elevation,
 then rerun and check the effect of step size. The typed Java error carries the step and pressure
 in its message. Inverse boundary searches do not expose trial profiles as partial results.
+
+### `runProcess` reports a standby compressor or missing design basis
+
+A zero flow rate is valid for a standby train. A completed zero-flow compressor bypass has zero
+shaft power and volumetric flow. The response reports `compressionStateAvailable: false`: suction
+density is evaluated on a separate reference amount at the inlet state, while discharge temperature
+and density are absent because no compression state was calculated. Do not interpret the bypass
+as a flowing compression calculation at the specified pressure ratio.
+
+The utilization snapshot retains a numeric compatibility value and reports
+`capacityAssessmentAvailable: false` for a compressor without an enabled finite constraint.
+Such a compressor is excluded from the bottleneck ranking. The `EQUIPMENT_NOT_SIZED` warning
+continues to identify missing sizing data; configure an actual chart or rated power to assess
+capacity. This does not certify surge margin for an inactive machine.
 
 ### `runProcess` warns `COLUMN_PRODUCTS_ESTIMATED` or `UNIT_NOT_SOLVED`
 

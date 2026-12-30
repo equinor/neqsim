@@ -130,7 +130,12 @@ public class PhaseEnvelopeRunner {
       addExtremum(criticalPoints, "criticalPoint", ops.get("criticalPoint1"));
 
       PTPhaseEnvelopeMichelsen tracer = (PTPhaseEnvelopeMichelsen) ops.getOperation();
-      String openLine = tracer.isBubbleLineOpen() ? describeOpenLine(tracer, criticalPoints.has("cricondenbar")) : null;
+      String openLine = null;
+      if (tracer.isDewLineOpen()) {
+        openLine = describeOpenDewLine(tracer);
+      } else if (tracer.isBubbleLineOpen()) {
+        openLine = describeOpenLine(tracer, criticalPoints.has("cricondenbar"));
+      }
 
       // Build provenance
       ResultProvenance provenance = ResultProvenance.forPhaseEnvelope(model);
@@ -159,7 +164,8 @@ public class PhaseEnvelopeRunner {
       if (criticalPoints.size() > 0) {
         data.add("criticalPoints", criticalPoints.deepCopy());
       }
-      data.addProperty("bubbleLineOpen", openLine != null);
+      data.addProperty("bubbleLineOpen", tracer.isBubbleLineOpen());
+      data.addProperty("dewLineOpen", tracer.isDewLineOpen());
       result.add("data", data);
       if (openLine != null) {
         JsonArray warnings = new JsonArray();
@@ -236,6 +242,20 @@ public class PhaseEnvelopeRunner {
         tracer.getOpenBubbleLineTemperature() - 273.15,
         hasBar ? "The cricondenbar is the highest pressure before the line rises again."
             : "The pressure rises all the way from the critical point, so there is no cricondenbar.");
+  }
+
+  /**
+   * Explains an open dew line to the caller.
+   *
+   * @param tracer solved envelope
+   * @return warning text
+   */
+  private static String describeOpenDewLine(PTPhaseEnvelopeMichelsen tracer) {
+    return String.format(java.util.Locale.ROOT,
+        "The dew line rises to the pressure limit of the calculation, so the envelope does not close. This happens with "
+            + "much hydrogen, helium or neon. The line was cut at the limit, at %.1f °C. The cricondentherm is on the "
+            + "calculated part, but there is no critical point, bubble line or cricondenbar below the limit.",
+        tracer.getOpenDewLineTemperature() - 273.15);
   }
 
   /**

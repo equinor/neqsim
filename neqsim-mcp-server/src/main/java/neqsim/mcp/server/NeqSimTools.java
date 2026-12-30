@@ -117,6 +117,7 @@ public class NeqSimTools {
    * @param enthalpy PH target as a number in J/mol or a value and unit object
    * @param entropy PS target as a number in J/molK or a value and unit object
    * @param volume TV target as a number in m3/mol or a value and unit object
+   * @param solidPhaseCheck optional name of one component that may freeze as a pure solid
    * @param viscosityModel optional phase viscosity model
    * @param conductivityModel optional phase thermal conductivity model
    * @return JSON string with phase equilibrium results
@@ -148,6 +149,7 @@ public class NeqSimTools {
       @ToolArg(required = false, description = "PH: number in J/mol or {value, unit} (J/mol, J/kg, kJ/kg, J)") String enthalpy,
       @ToolArg(required = false, description = "PS: number in J/molK or {value, unit} (J/molK, J/kgK, kJ/kgK, J/K)") String entropy,
       @ToolArg(required = false, description = "TV: real volume (mass / density) as number in m3/mol or {value, unit} (m3/mol, m3, L, cm3)") String volume,
+      @ToolArg(required = false, description = "TP and PH: one component that may freeze as a pure solid, CO2 for dry ice or water for ice. Omit for fluid phases only.") String solidPhaseCheck,
       @ToolArg(required = false, description = "Case-sensitive viscosity model: PFCT, PFCT-Heavy-Oil, LBC, friction theory, Muzny, Muzny_mod or CO2Model. Omit to retain the phase default.") String viscosityModel,
       @ToolArg(required = false, description = "Case-sensitive conductivity model: PFCT, Chung, Chung-dense, friction theory, CO2Model, WaterModel or H2Model. Omit to retain the phase default.") String conductivityModel) {
     String policyBlocked = enforceToolAccess("runFlash");
@@ -186,6 +188,9 @@ public class NeqSimTools {
       if (conductivityModel != null) {
         json.addProperty("conductivityModel", conductivityModel);
       }
+      if (solidPhaseCheck != null) {
+        json.addProperty("solidPhaseCheck", solidPhaseCheck);
+      }
 
       return standardizeResponse("runFlash", withAutoValidation(FlashRunner.run(json.toString()), "flash"), "general");
     } catch (Exception e) {
@@ -213,7 +218,7 @@ public class NeqSimTools {
   public String runFlash(String components, double temperature, String temperatureUnit, double pressure,
       String pressureUnit, String eos, String flashType, String enthalpy, String entropy, String volume) {
     return runFlash(components, temperature, temperatureUnit, pressure, pressureUnit, eos, flashType, enthalpy, entropy,
-        volume, null, null);
+        volume, null, null, null);
   }
 
   /**
@@ -1063,7 +1068,8 @@ public class NeqSimTools {
           + "'sweeps' (array of sweep definitions with 'address', 'unit', and either "
           + "'values' array or 'from'/'to'/'steps' range), 'outputs' (array of {address, unit} "
           + "to extract from each case, e.g. 'Compressor.power' or 'Compressor.outletTemperature'; listUnitVariables "
-          + "gives the names, and an unknown one gives a warning), and optional 'mode' ('one_at_a_time' or "
+          + "gives the names, and an unknown one gives a warning; a unit of another quantity, such as bar for a power, "
+          + "gives an error), and optional 'mode' ('one_at_a_time' or "
           + "'full_factorial', default one_at_a_time). For capacity studies set baseProcess.autoSizing.enabled=true: "
           + "equipment is sized at the base case, held through the sweep, and each case reports utilization and the "
           + "bottleneck. Optional 'includeUtilization' reports the same for supplied dimensions.") String studyJson) {
@@ -1179,14 +1185,16 @@ public class NeqSimTools {
       + "+ Langmuir inhibitor), langmuirInhibitor (adsorption isotherm and dose-for-efficiency), "
       + "packedBedScavenger (1D plug-flow H2S scavenger breakthrough curve), "
       + "multiMineralScale (all scale minerals of a produced water, from mg/L), "
-      + "electrolyteScaleEquilibrium and electrolyteMultiScaleEquilibrium (scale from amounts in mol: sulfate "
+      + "electrolyteScaleEquilibrium and electrolyteMultiScaleEquilibrium (scale from mg/L or mol: sulfate "
       + "minerals in a water with Na, K, Ca, Mg, Ba, Sr, Cl, SO4 and HCO3, or calcite, gypsum and anhydrite in a "
       + "water without Ba and Sr), and pitzerQualification. "
       + "Designed for chemical-integrity digital twins and inhibitor selection.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Run chemistry", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runChemistry(@ToolArg(description = "JSON specification with 'analysis' field "
       + "(one of: electrolyteScale, multiMineralScale, electrolyteScaleEquilibrium, "
       + "electrolyteMultiScaleEquilibrium, pitzerQualification, mechanisticCorrosion, langmuirInhibitor, "
-      + "packedBedScavenger) and analysis-specific parameters.") String chemistryJson) {
+      + "packedBedScavenger). The four scale analyses take the same water in mg/L, such as na_mgL and cl_mgL, with "
+      + "temperature_C and pressure_bara; electrolyteScaleEquilibrium also needs 'mineral'. getSchema for "
+      + "run_chemistry names the analyses that read each field.") String chemistryJson) {
     String policyBlocked = enforceToolAccess("runChemistry");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -1216,7 +1224,10 @@ public class NeqSimTools {
   public String runMaterialsReview(
       @ToolArg(description = "JSON with optional 'processJson' (same format as runProcess), "
           + "'materialsRegister' or 'items' array, optional 'stidData' normalized extract, "
-          + "and optional 'projectName' and 'designLifeYears'.") String materialsReviewJson) {
+          + "and optional 'projectName' and 'designLifeYears'. In each item service, give temperature_C, "
+          + "total pressure_bara or pressure_barg, and hydrogen_partial_pressure_bara or hydrogen_mole_fraction "
+          + "(also h2_mole_fraction). Redundant hydrogen inputs must agree; unknown service keys warn. "
+          + "Hydrogen material selection is screening, not certification.") String materialsReviewJson) {
     String policyBlocked = enforceToolAccess("runMaterialsReview");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -1518,8 +1529,10 @@ public class NeqSimTools {
       + "'boundarySchedule' (feed disturbance, one object with lists of equal length: {stream: 'feed', "
       + "time_seconds: [0, 120], massFlow_kg_h: [60000, 30000]} and/or pressure_bara; a list of points is also read), "
       + "'events' (list of valve commands: [{time_seconds: 30, unit: 'XV', action: 'close'}, {time_seconds: 20, "
-      + "unit: 'PCV', property: 'percentValveOpening', value: 0, rampSeconds: 5}]) and 'dynamicPreparation' "
-      + "({autoSize, proposeControls, ...}). Put controlPhilosophy and highPressureTrip inside processJson. "
+      + "unit: 'PCV', property: 'percentValveOpening', value: 0, rampSeconds: 5}]), 'initialLevels' for three-phase "
+      + "separators ([{separator: 'V-101', oilLevel_m: 1.2, interfaceLevel_m: 0.6}]) and 'dynamicPreparation' "
+      + "({autoSize, proposeControls, ...}). Put controlPhilosophy (loops, alarms, trips, pressureProtection) and "
+      + "highPressureTrip inside processJson. "
       + "antiSurgeSystems does not act in a dynamic run; add a controlPhilosophy loop with measurement surgeMargin "
       + "for surge protection. A field that is not read gives a warning.") String dynamicJson) {
     String policyBlocked = enforceToolAccess("runDynamic");

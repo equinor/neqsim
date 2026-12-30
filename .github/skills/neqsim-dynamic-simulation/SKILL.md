@@ -1,7 +1,7 @@
 ---
 name: neqsim-dynamic-simulation
 description: "Dynamic simulation guidance for NeqSim. USE WHEN: running transient simulations, modeling startup/shutdown, tuning PID controllers, analyzing pressure/level dynamics, performing blowdown/depressurization, or setting up measurement devices and control loops. Covers runTransient, DynamicProcessHelper, controller tuning, and dynamic equipment configuration."
-last_verified: "2026-12-28"
+last_verified: "2026-12-29"
 ---
 
 # Dynamic Simulation Guidance
@@ -28,7 +28,13 @@ For JSON studies use the same process definition with `runProcess` and inside
 `runDynamic.processJson`. Declare named PID loops and pressure protection in
 `controlPhilosophy`. Inspect actual valve travel, measured surge margin and
 controller command on the same time grid. `antiSurgeSystems` does not act in
-`runDynamic`; use a `surgeMargin` loop and read `warnings` for unused fields. See the
+`runDynamic`; use a `surgeMargin` loop and read `warnings` for unused fields.
+For a `ThreePhaseSeparator` use one loop on `oilLevel_m` (oil valve) and one on `interfaceLevel_m`
+(water valve); `levelFraction` is all liquid together. Set the start with `initialLevels` beside
+`processJson`, and declare `alarms` (report only) and latched `trips` (close valves) in
+`controlPhilosophy`. Read `data.alarms.events` and `data.trips[].tripped`, because a trip does not
+change the quality gate. See the
+[three-phase example](../../../docs/integration/web_api_json_process_builder.md#three-phase-separator-levels-alarms-and-trips) and the
 [JSON separation and control example](../../../docs/integration/web_api_json_process_builder.md#dynamic-separation-anti-surge-control-and-pressure-protection).
 
 For a top-level `areas` definition, `runDynamic` retains the initialized
@@ -219,7 +225,8 @@ When initial oil/water pads are known, configure
 initialization. The default still allocates liquid holdup proportionally to
 equilibrium throughput phase volumes. Explicit pads change the initial component
 inventory while preserving global-equilibrium VU dynamics; finite-rate phase
-transfer is outside this option. The CPA MEG regression requires breakthrough
+transfer is outside this option. Use `setInitialLiquidLevels(oilLevelM, interfaceLevelM)` when
+the heights are known and not the volumes. The CPA MEG regression requires breakthrough
 and common-grid recovery refinement; pressure/level agreement alone is insufficient.
 The bounded local evidence completes the composition-only case; pressure-disturbed
 adaptive qualification remains open. Do not infer it from the fixed-step references.
@@ -1447,7 +1454,7 @@ constant, integer sample delay, noise basis and any sensor-fault rate. Flow conv
 `Nm^3/day` and `Sm^3/day` are frozen at the sample instant. Direct pressure/temperature reads retain the legacy
 read-driven modifier path; direct flow and interface-level reads remain raw. For a three-phase vessel, use one shared
 `ThreePhaseSeparator`: `WaterLevelTransmitter` reports the water/oil interface and `OilLevelTransmitter` reports the
-total-liquid (oil/gas interface) height, both in metres. This is separator-inventory sample/hold and transaction
+total-liquid (oil/gas interface) height, both in metres or as a `fraction` of the maximum liquid height. This is separator-inventory sample/hold and transaction
 qualification, not a bridle, displacer, nozzle-elevation or vendor response model. Treat a stuck or biased instrument as
 a study failure mode, not an independent safeguard. Vendor dynamics, alarm/trip integrity, SIL, voting and independence
 remain external evidence.

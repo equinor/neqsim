@@ -385,7 +385,8 @@ public class SubseaTree extends TwoPortEquipment {
   }
 
   /**
-   * Set pressure rating.
+   * Set pressure rating, the pressure class the tree is built to. It decides the tree weight. This also sets the design
+   * pressure to the rating, so call setDesignPressure afterwards if the design pressure is lower.
    *
    * @param pressureRating pressure rating
    */
@@ -422,7 +423,9 @@ public class SubseaTree extends TwoPortEquipment {
   }
 
   /**
-   * Set design pressure.
+   * Set design pressure, the pressure the well can expose the tree to. It decides the wall thickness, test pressure,
+   * connector capacity and actuator force. It does not change the pressure rating or the weight, and it should not be
+   * above the rating.
    *
    * @param designPressure design pressure in bara
    */
@@ -710,7 +713,8 @@ public class SubseaTree extends TwoPortEquipment {
   }
 
   /**
-   * Set dry weight.
+   * Set dry weight. The mechanical design replaces it with an estimate in calcDesign, so set a vendor weight after that
+   * call; the cost estimate then uses it.
    *
    * @param dryWeight dry weight in tonnes
    */

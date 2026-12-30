@@ -326,7 +326,7 @@ from mole fractions to molalities before the comparison. See
 The calculation throws `IllegalStateException` when the flash of an electrolyte CPA system, or of a `SystemPitzer`
 without reactions, leaves no liquid brine.
 
-With `SystemPitzer` the solubility at 25 °C and 1 atm is 6.12 mol/kg for NaCl (measured 6.15) and 4.56 for KCl
+With `SystemPitzer` the solubility at 25 °C and 1 atm is 6.12 mol/kg for NaCl (measured 6.15) and 4.80 for KCl
 (measured 4.77). In builds before 2026-12-29, a fluid without `setMultiPhaseCheck(true)` used the activity
 coefficients of the gas model and gave 6.78 and 2.79.
 

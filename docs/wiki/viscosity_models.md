@@ -107,6 +107,7 @@ Specialized correlation for **pure methane** viscosity using LBC as base with em
 Reference-quality correlation for **pure carbon dioxide** based on Laesecke et al. (JPCRD 2017).
 
 *   **Keyword**: `"CO2Model"`
+*   **Default**: Used automatically for a fluid with CO2 as its only component.
 *   **Best for**: Pure CO2 systems, CCS applications, supercritical CO2.
 *   **Limitations**: Only valid for pure CO2 - throws error for mixtures.
 *   **Features**:

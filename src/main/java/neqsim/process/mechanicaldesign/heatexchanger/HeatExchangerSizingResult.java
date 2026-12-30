@@ -20,6 +20,8 @@ public final class HeatExchangerSizingResult {
   private final double finSurfaceArea;
   private final double estimatedPressureDrop;
   private final double estimatedWeight;
+  /** Weight with both sides full of water in kg, or NaN when the type has no volume model. */
+  private final double waterFilledWeight;
   private final double moduleLength;
   private final double moduleWidth;
   private final double moduleHeight;
@@ -39,6 +41,7 @@ public final class HeatExchangerSizingResult {
     this.finSurfaceArea = builder.finSurfaceArea;
     this.estimatedPressureDrop = builder.estimatedPressureDrop;
     this.estimatedWeight = builder.estimatedWeight;
+    this.waterFilledWeight = builder.waterFilledWeight;
     this.moduleLength = builder.moduleLength;
     this.moduleWidth = builder.moduleWidth;
     this.moduleHeight = builder.moduleHeight;
@@ -104,6 +107,16 @@ public final class HeatExchangerSizingResult {
     return estimatedWeight;
   }
 
+  /**
+   * Returns the weight with both sides full of water. It is an upper limit for the operating weight when the process
+   * and utility fluids are lighter than water.
+   *
+   * @return weight in kg, or NaN when the exchanger type has no volume model
+   */
+  public double getWaterFilledWeight() {
+    return waterFilledWeight;
+  }
+
   public double getModuleLength() {
     return moduleLength;
   }
@@ -153,6 +166,7 @@ public final class HeatExchangerSizingResult {
     private double finSurfaceArea;
     private double estimatedPressureDrop;
     private double estimatedWeight;
+    private double waterFilledWeight = Double.NaN;
     private double moduleLength;
     private double moduleWidth;
     private double moduleHeight;
@@ -227,6 +241,17 @@ public final class HeatExchangerSizingResult {
 
     public Builder estimatedWeight(double estimatedWeight) {
       this.estimatedWeight = estimatedWeight;
+      return this;
+    }
+
+    /**
+     * Sets the weight with both sides full of water.
+     *
+     * @param waterFilledWeight weight in kg
+     * @return this builder
+     */
+    public Builder waterFilledWeight(double waterFilledWeight) {
+      this.waterFilledWeight = waterFilledWeight;
       return this;
     }
 

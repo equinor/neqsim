@@ -854,19 +854,14 @@ public class Compressor extends TwoPortEquipment
   }
 
   /**
-   * getPower.
+   * Gets the power in a chosen unit.
    *
-   * @param unit a {@link java.lang.String} object
-   * @return a double
+   * @param unit power unit: "W", "kW", "MW", "hp" or "BTU/hr"
+   * @return power in the unit
+   * @throws IllegalArgumentException if the unit is not a power unit
    */
   public double getPower(String unit) {
-    double conversionFactor = 1.0;
-    if (unit.equals("MW")) {
-      conversionFactor = 1.0 / 1.0e6;
-    } else if (unit.equals("kW")) {
-      conversionFactor = 1.0 / 1.0e3;
-    }
-    return conversionFactor * getPower();
+    return neqsim.util.unit.PowerUnit.convert(getPower(), "W", unit);
   }
 
   /** {@inheritDoc} */
@@ -7523,6 +7518,12 @@ public class Compressor extends TwoPortEquipment
     // A compressor in surge or operating outside its envelope should show high
     // utilization
     if (maxUtil == 0.0 && !isSimulationValid()) {
+      // A completed zero-flow bypass does not calculate a compression head. It is not an
+      // invalid operating point on a running compressor. Preserve the invalid-point sentinel
+      // for actual operation, and retain all enabled physical limits above.
+      if (!isActive() && thermoSystem != null && inStream != null && inStream.getFlowRate("kg/hr") == 0.0) {
+        return 0.0;
+      }
       return 1.5; // 150% utilization indicates operating beyond capacity
     }
     return maxUtil;

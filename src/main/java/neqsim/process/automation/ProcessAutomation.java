@@ -186,16 +186,18 @@ public class ProcessAutomation {
    */
   public String getVariableValueSafe(String address, String unitOfMeasure) {
     try {
-      double value = getVariableValue(address, unitOfMeasure);
+      Reading reading = read(address, unitOfMeasure);
+      double value = reading.in(unitOfMeasure);
       diagnostics.recordSuccess("get", address);
-      return buildSuccessJson(address, value, unitOfMeasure);
+      return buildSuccessJson(address, value, reading.unitOf(unitOfMeasure));
     } catch (IllegalArgumentException e) {
       AutomationDiagnostics.DiagnosticResult diag = diagnoseAndAttemptRecovery(address, e);
       if (diag.hasAutoCorrection()) {
         try {
-          double value = getVariableValue(diag.getAutoCorrection(), unitOfMeasure);
+          Reading reading = read(diag.getAutoCorrection(), unitOfMeasure);
+          double value = reading.in(unitOfMeasure);
           diagnostics.recordFailure("get", address, diag.getCategory(), diag.getAutoCorrection());
-          return buildAutoCorrectedJson(address, diag.getAutoCorrection(), value, unitOfMeasure, diag);
+          return buildAutoCorrectedJson(address, diag.getAutoCorrection(), value, reading.unitOf(unitOfMeasure), diag);
         } catch (Exception retryEx) {
           // Auto-correction also failed
         }
@@ -591,11 +593,82 @@ public class ProcessAutomation {
    *
    * @param address the dot-notation address, e.g. "separator-1.gasOutStream.temperature" or
    * "Separation::separator-1.gasOutStream.temperature"
-   * @param unitOfMeasure the desired unit, e.g. "C", "bara", "kg/hr". Pass null or empty for default units
+   * @param unitOfMeasure the desired unit, e.g. "C", "bara", "kg/hr". Pass null or empty for default units, which
+   * {@link #getUnitWhenNoneGiven(String)} names
    * @return the variable value in the requested unit
+   * @throws UnsupportedUnitException if the unit does not belong to the quantity, for example a power in bar
    * @throws IllegalArgumentException if the address cannot be resolved
    */
   public double getVariableValue(String address, String unitOfMeasure) {
+    return read(address, unitOfMeasure).in(unitOfMeasure);
+  }
+
+  /**
+   * Tells which unit {@link #getVariableValue(String, String)} uses when no unit is given.
+   *
+   * <p>
+   * It can differ from {@link SimulationVariable#getDefaultUnit()}, which is the unit that is suggested for display.
+   * The power of a compressor is listed in kW, but it is read in W when no unit is given.
+   * </p>
+   *
+   * @param address the dot-notation address
+   * @return the unit, or "-" for a number without unit
+   * @throws IllegalArgumentException if the address cannot be read
+   */
+  public String getUnitWhenNoneGiven(String address) {
+    return read(address, null).unitOf(null);
+  }
+
+  /**
+   * A value as the equipment gives it, with the unit it is in.
+   *
+   * <p>
+   * All reads pass through this class. The equipment is asked for one known unit, and the conversion to the requested
+   * unit is done in one place, so a unit that does not fit is refused and never ignored.
+   * </p>
+   *
+   * @param value value in {@code unit}
+   * @param quantity quantity to convert with, or null when the value already is in the requested unit
+   * @param unit unit of the value
+   */
+  private record Reading(double value, VariableQuantity quantity, String unit) {
+    /**
+     * Converts the value.
+     *
+     * @param requestedUnit requested unit, or null or empty to keep the unit
+     * @return the value in the requested unit
+     * @throws UnsupportedUnitException if the unit does not belong to the quantity
+     */
+    double in(String requestedUnit) {
+      if (quantity == null || VariableQuantity.isBlank(requestedUnit)) {
+        return value;
+      }
+      return quantity.convert(value, unit, requestedUnit);
+    }
+
+    /**
+     * Names the unit that {@link #in(String)} gives.
+     *
+     * @param requestedUnit requested unit, or null or empty
+     * @return the unit, or "-" for a number without unit
+     */
+    String unitOf(String requestedUnit) {
+      if (!VariableQuantity.isBlank(requestedUnit)) {
+        return requestedUnit;
+      }
+      return VariableQuantity.isBlank(unit) ? "-" : unit;
+    }
+  }
+
+  /**
+   * Reads a variable.
+   *
+   * @param address the dot-notation address
+   * @param unitOfMeasure requested unit, or null or empty. Only used for a flow rate, a mole fraction and equipment
+   * that converts its own values
+   * @return the value with its unit
+   */
+  private Reading read(String address, String unitOfMeasure) {
     if (address == null || address.trim().isEmpty()) {
       throw new IllegalArgumentException("Address must not be null or empty");
     }
@@ -615,18 +688,19 @@ public class ProcessAutomation {
     ProcessEquipmentInterface unit = findUnit(areaName, unitName);
 
     if (unit instanceof AutomationAddressable && parts.length >= 2) {
-      return ((AutomationAddressable) unit).getAutomationValue(localAddress.substring(unitName.length() + 1),
+      return readAddressable((AutomationAddressable) unit, localAddress.substring(unitName.length() + 1),
           unitOfMeasure);
     }
     if (unit instanceof FieldWellNetworkProcessUnit && parts.length == 3 && "route".equals(parts[1])) {
-      return getFieldRouteProperty((FieldWellNetworkProcessUnit) unit, parts[2], unitOfMeasure);
+      return new Reading(getFieldRouteProperty((FieldWellNetworkProcessUnit) unit, parts[2], unitOfMeasure), null, "-");
     }
     if (unit instanceof FieldWellNetworkProcessUnit && parts.length == 3 && "configuration".equals(parts[1])) {
-      return getFieldConfigurationProperty((FieldWellNetworkProcessUnit) unit, parts[2], unitOfMeasure);
+      return new Reading(getFieldConfigurationProperty((FieldWellNetworkProcessUnit) unit, parts[2], unitOfMeasure),
+          null, "-");
     }
     LoopedPipeNetwork addressableNetwork = getAddressableNetwork(unit);
     if (addressableNetwork != null && parts.length == 3) {
-      return getNetworkProperty(addressableNetwork, parts[1], parts[2], unitOfMeasure);
+      return getNetworkProperty(addressableNetwork, parts[1], parts[2]);
     }
 
     if (parts.length == 2) {
@@ -656,6 +730,7 @@ public class ProcessAutomation {
    * "Compression::Compressor.outletPressure"
    * @param value the value to set
    * @param unitOfMeasure the unit of the provided value, e.g. "bara", "C". Pass null or empty for default units
+   * @throws UnsupportedUnitException if the unit does not belong to the quantity, for example a pipe length in bar
    * @throws IllegalArgumentException if the address cannot be resolved or the variable is read-only
    */
   public void setVariableValue(String address, double value, String unitOfMeasure) {
@@ -681,7 +756,7 @@ public class ProcessAutomation {
     ProcessEquipmentInterface unit = findUnit(areaName, unitName);
 
     if (unit instanceof AutomationAddressable && parts.length >= 2) {
-      ((AutomationAddressable) unit).setAutomationValue(localAddress.substring(unitName.length() + 1), value,
+      writeAddressable((AutomationAddressable) unit, localAddress.substring(unitName.length() + 1), value,
           unitOfMeasure);
       this.dirty = true;
       return;
@@ -719,6 +794,139 @@ public class ProcessAutomation {
   }
 
   // ========================== Private helpers ==========================
+
+  /**
+   * Reads a variable of a unit that publishes its own addresses. Such a unit can ignore the requested unit, so the
+   * value is read in the unit of its variable list and converted here.
+   *
+   * @param unit the unit
+   * @param property property part of the address
+   * @param unitOfMeasure requested unit, or null or empty
+   * @return the value with its unit
+   */
+  private Reading readAddressable(AutomationAddressable unit, String property, String unitOfMeasure) {
+    String listedUnit = getListedUnit(unit, property);
+    VariableQuantity quantity = listedQuantity(property, listedUnit);
+    if (VariableQuantity.isBlank(unitOfMeasure) || quantity == null) {
+      // Without a request the unit answers in its listed unit
+      return new Reading(unit.getAutomationValue(property, unitOfMeasure), quantity, listedUnit);
+    }
+    return new Reading(unit.getAutomationValue(property, listedUnit), quantity, listedUnit);
+  }
+
+  /**
+   * Writes a variable of a unit that publishes its own addresses, in the unit of its variable list.
+   *
+   * @param unit the unit
+   * @param property property part of the address
+   * @param value value to set
+   * @param unitOfMeasure unit of the value, or null or empty
+   */
+  private void writeAddressable(AutomationAddressable unit, String property, double value, String unitOfMeasure) {
+    String listedUnit = getListedUnit(unit, property);
+    VariableQuantity quantity = listedQuantity(property, listedUnit);
+    if (VariableQuantity.isBlank(unitOfMeasure) || quantity == null) {
+      unit.setAutomationValue(property, value, unitOfMeasure);
+    } else {
+      unit.setAutomationValue(property, quantity.convert(value, unitOfMeasure, listedUnit), listedUnit);
+    }
+  }
+
+  /**
+   * Finds the quantity of a variable from its listed unit. A pressure margin is a difference, so it has no gauge
+   * offset.
+   *
+   * @param property property part of the address
+   * @param listedUnit unit from the variable list, may be null
+   * @return the quantity, or null when it is not known
+   */
+  private static VariableQuantity listedQuantity(String property, String listedUnit) {
+    VariableQuantity quantity = VariableQuantity.ofUnit(listedUnit);
+    boolean difference = quantity == VariableQuantity.PRESSURE && property.endsWith("Margin");
+    return difference ? VariableQuantity.PRESSURE_DROP : quantity;
+  }
+
+  /**
+   * Finds the unit in the variable list of a unit that publishes its own addresses.
+   *
+   * @param unit the unit
+   * @param property property part of the address
+   * @return the listed unit, or null when the property is not listed
+   */
+  private String getListedUnit(AutomationAddressable unit, String property) {
+    for (SimulationVariable variable : unit.getAutomationVariables("unit")) {
+      if (variable.getAddress().equals("unit." + property)) {
+        return variable.getDefaultUnit();
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Converts a value that is about to be set to the unit that the equipment takes.
+   *
+   * @param value value to set
+   * @param uom unit of the value, or null or empty when it already is in {@code equipmentUnit}
+   * @param quantity quantity of the variable
+   * @param equipmentUnit unit that the equipment takes
+   * @return the value in {@code equipmentUnit}
+   * @throws UnsupportedUnitException if the unit does not belong to the quantity
+   */
+  private static double toEquipmentUnit(double value, String uom, VariableQuantity quantity, String equipmentUnit) {
+    return VariableQuantity.isBlank(uom) ? value : quantity.convert(value, uom, equipmentUnit);
+  }
+
+  /**
+   * Reads a flow rate. The fluid converts it, because volume and molar units need its density and molar mass.
+   *
+   * @param stream the stream
+   * @param uom requested unit, or null or empty for kg/hr
+   * @return the flow rate in the requested unit
+   * @throws UnsupportedUnitException if the unit is not a flow unit
+   */
+  private static Reading readFlowRate(StreamInterface stream, String uom) {
+    String unit = VariableQuantity.isBlank(uom) ? "kg/hr" : uom.trim();
+    try {
+      return new Reading(stream.getFlowRate(unit), null, unit);
+    } catch (RuntimeException failure) {
+      throw explainFlowUnit(failure, unit);
+    }
+  }
+
+  /**
+   * Sets a flow rate.
+   *
+   * @param stream the stream
+   * @param value flow rate
+   * @param uom unit of the value, or null or empty for kg/hr
+   * @throws UnsupportedUnitException if the unit is not a flow unit
+   */
+  private static void writeFlowRate(Stream stream, double value, String uom) {
+    String unit = VariableQuantity.isBlank(uom) ? "kg/hr" : uom.trim();
+    try {
+      stream.setFlowRate(value, unit);
+    } catch (RuntimeException failure) {
+      throw explainFlowUnit(failure, unit);
+    }
+  }
+
+  /**
+   * Gives a refused flow unit the same error type as other refused units. Other errors are passed on.
+   *
+   * @param failure error from the fluid
+   * @param unit requested unit
+   * @return the error to throw
+   */
+  private static RuntimeException explainFlowUnit(RuntimeException failure, String unit) {
+    String reason = String.valueOf(failure.getMessage());
+    if (!reason.contains("not supported")) {
+      return failure;
+    }
+    int list = reason.indexOf("Supported units: ");
+    return new UnsupportedUnitException("Unit '" + unit + "' is not a flow unit. Use "
+        + (list < 0 ? "for example kg/hr, MSm3/day or m3/hr" : reason.substring(list + "Supported units: ".length())),
+        failure);
+  }
 
   /**
    * Holds a resolved unit and its address prefix for variable naming.
@@ -1364,7 +1572,7 @@ public class ProcessAutomation {
    */
   private void requireDimensionlessUnit(String unitOfMeasure) {
     if (unitOfMeasure != null && !unitOfMeasure.trim().isEmpty() && !"-".equals(unitOfMeasure)) {
-      throw new IllegalArgumentException("Exclusive route selection uses the dimensionless '-' unit");
+      throw new UnsupportedUnitException("Exclusive route selection uses the dimensionless '-' unit");
     }
   }
 
@@ -1374,28 +1582,27 @@ public class ProcessAutomation {
    * @param network network
    * @param group node/source/sink/edge/compressor/choke/regulator
    * @param targetAndProperty target name followed by property
-   * @param unit requested unit
-   * @return value
+   * @return value with its unit
    */
-  private double getNetworkProperty(LoopedPipeNetwork network, String group, String targetAndProperty, String unit) {
+  private Reading getNetworkProperty(LoopedPipeNetwork network, String group, String targetAndProperty) {
     String[] targetProperty = splitNetworkTargetProperty(targetAndProperty);
     String target = targetProperty[0];
     String property = targetProperty[1];
     if ("node".equals(group)) {
       LoopedPipeNetwork.NetworkNode node = network.getNode(target);
       if ("pressure".equals(property)) {
-        return convertPressureFromPa(node.getPressure(), unit, "bara");
+        return networkPressure(node.getPressure());
       }
       if ("temperature".equals(property)) {
-        return convertTemperatureFromK(node.getTemperature(), unit, "K");
+        return new Reading(node.getTemperature(), VariableQuantity.TEMPERATURE, "K");
       }
     } else if ("source".equals(group)) {
       LoopedPipeNetwork.NetworkNode node = network.getNode(target);
       if ("rate".equals(property)) {
-        return convertMassRateFromKgS(-node.getDemand(), unit, "kg/hr");
+        return new Reading(-node.getDemand() * 3600.0, VariableQuantity.MASS_FLOW, "kg/hr");
       }
       if ("pressure".equals(property)) {
-        return convertPressureFromPa(node.getPressure(), unit, "bara");
+        return networkPressure(node.getPressure());
       }
     } else if ("sink".equals(group)) {
       LoopedPipeNetwork.NetworkNode node = network.getNode(target);
@@ -1403,44 +1610,54 @@ public class ProcessAutomation {
         throw new IllegalArgumentException("Network node is not a sink: " + target);
       }
       if ("nomination".equals(property)) {
-        return convertMassRateFromKgS(node.getDemand(), unit, "kg/hr");
+        return new Reading(node.getDemand() * 3600.0, VariableQuantity.MASS_FLOW, "kg/hr");
       }
       if ("pressure".equals(property) && node.isPressureFixed()) {
-        return convertPressureFromPa(node.getPressure(), unit, "bara");
+        return networkPressure(node.getPressure());
       }
     } else {
       LoopedPipeNetwork.NetworkPipe edge = network.getPipe(target);
       if ("edge".equals(group)) {
         if ("flowRate".equals(property)) {
-          return convertMassRateFromKgS(edge.getFlowRate(), unit, "kg/hr");
+          return new Reading(edge.getFlowRate() * 3600.0, VariableQuantity.MASS_FLOW, "kg/hr");
         }
         if ("pressureDrop".equals(property)) {
-          return convertPressureFromPa(edge.getHeadLoss(), unit, "bar");
+          return new Reading(edge.getHeadLoss() / 1.0e5, VariableQuantity.PRESSURE_DROP, "bar");
         }
         if ("availability".equals(property)) {
-          return edge.getAvailability();
+          return new Reading(edge.getAvailability(), VariableQuantity.FRACTION, "-");
         }
       } else if ("compressor".equals(group)) {
         if ("speed".equals(property)) {
-          return edge.getCompressorSpeed();
+          return new Reading(edge.getCompressorSpeed(), VariableQuantity.ROTATIONAL_SPEED, "rpm");
         }
         if ("power".equals(property)) {
-          return edge.getCompressorPower();
+          return new Reading(edge.getCompressorPower(), VariableQuantity.POWER, "kW");
         }
       } else if ("pump".equals(group)) {
         if ("speed".equals(property)) {
-          return edge.getPumpSpeed();
+          return new Reading(edge.getPumpSpeed(), VariableQuantity.ROTATIONAL_SPEED, "rpm");
         }
         if ("power".equals(property)) {
-          return edge.getPumpPowerKW();
+          return new Reading(edge.getPumpPowerKW(), VariableQuantity.POWER, "kW");
         }
       } else if ("choke".equals(group) && "opening".equals(property)) {
-        return edge.getChokeOpening();
+        return new Reading(edge.getChokeOpening(), VariableQuantity.FRACTION, "%");
       } else if ("regulator".equals(group) && "setPoint".equals(property)) {
-        return convertPressureFromPa(edge.getRegulatorSetPoint(), unit, "bara");
+        return networkPressure(edge.getRegulatorSetPoint());
       }
     }
     throw new IllegalArgumentException("Unknown network address group/property: " + group + "." + targetAndProperty);
+  }
+
+  /**
+   * Gives a network pressure in the default unit of the variable list.
+   *
+   * @param pascals pressure in Pa
+   * @return the pressure in bara
+   */
+  private static Reading networkPressure(double pascals) {
+    return new Reading(pascals / 1.0e5, VariableQuantity.PRESSURE, "bara");
   }
 
   /**
@@ -1460,11 +1677,11 @@ public class ProcessAutomation {
     if ("source".equals(group)) {
       LoopedPipeNetwork.NetworkNode node = network.getNode(target);
       if ("rate".equals(property)) {
-        node.setDemand(-convertMassRateToKgS(value, unit, "kg/hr"));
+        node.setDemand(-toEquipmentUnit(value, unit, VariableQuantity.MASS_FLOW, "kg/hr") / 3600.0);
         return;
       }
       if ("pressure".equals(property)) {
-        node.setPressure(convertPressureToPa(value, unit, "bara"));
+        node.setPressure(toEquipmentUnit(value, unit, VariableQuantity.PRESSURE, "bara") * 1.0e5);
         return;
       }
     } else if ("sink".equals(group)) {
@@ -1473,33 +1690,33 @@ public class ProcessAutomation {
         throw new IllegalArgumentException("Network node is not a sink: " + target);
       }
       if ("nomination".equals(property)) {
-        node.setDemand(convertMassRateToKgS(value, unit, "kg/hr"));
+        node.setDemand(toEquipmentUnit(value, unit, VariableQuantity.MASS_FLOW, "kg/hr") / 3600.0);
         return;
       }
       if ("pressure".equals(property) && node.isPressureFixed()) {
-        node.setPressure(convertPressureToPa(value, unit, "bara"));
+        node.setPressure(toEquipmentUnit(value, unit, VariableQuantity.PRESSURE, "bara") * 1.0e5);
         return;
       }
     } else {
       LoopedPipeNetwork.NetworkPipe edge = network.getPipe(target);
       if ("edge".equals(group) && "availability".equals(property)) {
-        edge.setAvailability(value);
+        edge.setAvailability(toEquipmentUnit(value, unit, VariableQuantity.FRACTION, "-"));
         return;
       }
       if ("compressor".equals(group) && "speed".equals(property)) {
-        edge.setCompressorSpeed(value);
+        edge.setCompressorSpeed(toEquipmentUnit(value, unit, VariableQuantity.ROTATIONAL_SPEED, "rpm"));
         return;
       }
       if ("pump".equals(group) && "speed".equals(property)) {
-        edge.setPumpSpeed(value);
+        edge.setPumpSpeed(toEquipmentUnit(value, unit, VariableQuantity.ROTATIONAL_SPEED, "rpm"));
         return;
       }
       if ("choke".equals(group) && "opening".equals(property)) {
-        edge.setChokeOpening(value);
+        edge.setChokeOpening(toEquipmentUnit(value, unit, VariableQuantity.FRACTION, "%"));
         return;
       }
       if ("regulator".equals(group) && "setPoint".equals(property)) {
-        edge.setRegulatorSetPoint(convertPressureToPa(value, unit, "bara"));
+        edge.setRegulatorSetPoint(toEquipmentUnit(value, unit, VariableQuantity.PRESSURE, "bara") * 1.0e5);
         return;
       }
     }
@@ -1512,67 +1729,6 @@ public class ProcessAutomation {
       throw new IllegalArgumentException("Network address must include target and property");
     }
     return new String[] {targetAndProperty.substring(0, separator), targetAndProperty.substring(separator + 1)};
-  }
-
-  private double convertMassRateFromKgS(double value, String unit, String defaultUnit) {
-    String requested = unit == null || unit.trim().isEmpty() ? defaultUnit : unit;
-    if ("kg/s".equalsIgnoreCase(requested) || "kg/sec".equalsIgnoreCase(requested)) {
-      return value;
-    }
-    if ("kg/hr".equalsIgnoreCase(requested)) {
-      return value * 3600.0;
-    }
-    throw new IllegalArgumentException("Unsupported network mass-rate unit: " + requested);
-  }
-
-  private double convertMassRateToKgS(double value, String unit, String defaultUnit) {
-    String supplied = unit == null || unit.trim().isEmpty() ? defaultUnit : unit;
-    if ("kg/s".equalsIgnoreCase(supplied) || "kg/sec".equalsIgnoreCase(supplied)) {
-      return value;
-    }
-    if ("kg/hr".equalsIgnoreCase(supplied)) {
-      return value / 3600.0;
-    }
-    throw new IllegalArgumentException("Unsupported network mass-rate unit: " + supplied);
-  }
-
-  private double convertPressureFromPa(double value, String unit, String defaultUnit) {
-    String requested = unit == null || unit.trim().isEmpty() ? defaultUnit : unit;
-    if ("Pa".equalsIgnoreCase(requested)) {
-      return value;
-    }
-    if ("bara".equalsIgnoreCase(requested) || "bar".equalsIgnoreCase(requested)) {
-      return value / 1.0e5;
-    }
-    if ("barg".equalsIgnoreCase(requested)) {
-      return value / 1.0e5 - 1.01325;
-    }
-    throw new IllegalArgumentException("Unsupported network pressure unit: " + requested);
-  }
-
-  private double convertPressureToPa(double value, String unit, String defaultUnit) {
-    String supplied = unit == null || unit.trim().isEmpty() ? defaultUnit : unit;
-    if ("Pa".equalsIgnoreCase(supplied)) {
-      return value;
-    }
-    if ("bara".equalsIgnoreCase(supplied) || "bar".equalsIgnoreCase(supplied)) {
-      return value * 1.0e5;
-    }
-    if ("barg".equalsIgnoreCase(supplied)) {
-      return (value + 1.01325) * 1.0e5;
-    }
-    throw new IllegalArgumentException("Unsupported network pressure unit: " + supplied);
-  }
-
-  private double convertTemperatureFromK(double value, String unit, String defaultUnit) {
-    String requested = unit == null || unit.trim().isEmpty() ? defaultUnit : unit;
-    if ("K".equalsIgnoreCase(requested)) {
-      return value;
-    }
-    if ("C".equalsIgnoreCase(requested) || "degC".equalsIgnoreCase(requested)) {
-      return value - 273.15;
-    }
-    throw new IllegalArgumentException("Unsupported network temperature unit: " + requested);
   }
 
   /**
@@ -1721,16 +1877,16 @@ public class ProcessAutomation {
    * @param unit the equipment
    * @param property the property name
    * @param uom the desired unit of measure
-   * @return the property value
+   * @return the property value with its unit
    */
-  private double getEquipmentProperty(ProcessEquipmentInterface unit, String property, String uom) {
+  private Reading getEquipmentProperty(ProcessEquipmentInterface unit, String property, String uom) {
     boolean hasUnit = uom != null && !uom.trim().isEmpty();
 
     if (property.startsWith("splitFactor_") && unit instanceof Splitter) {
       int idx = parseIndexSuffix(property, "splitFactor_");
       double[] sf = ((Splitter) unit).getSplitFactors();
       if (idx >= 0 && idx < sf.length) {
-        return sf[idx];
+        return new Reading(sf[idx], VariableQuantity.FRACTION, "-");
       }
       throw new IllegalArgumentException("Split factor index out of range for " + unit.getName() + ": " + property);
     }
@@ -1738,260 +1894,262 @@ public class ProcessAutomation {
     switch (property) {
     case "temperature":
       if (unit.getFluid() == null) {
-        return Double.NaN;
+        return new Reading(Double.NaN, VariableQuantity.TEMPERATURE, "K");
       }
-      return hasUnit ? unit.getTemperature(uom) : unit.getTemperature();
+      return new Reading(hasUnit ? unit.getTemperature("K") : unit.getTemperature(), VariableQuantity.TEMPERATURE, "K");
     case "pressure":
       if (unit.getFluid() == null) {
-        return Double.NaN;
+        return new Reading(Double.NaN, VariableQuantity.PRESSURE, "bara");
       }
-      return hasUnit ? unit.getPressure(uom) : unit.getPressure();
+      return new Reading(hasUnit ? unit.getPressure("bara") : unit.getPressure(), VariableQuantity.PRESSURE, "bara");
     case "outletPressure":
       if (unit instanceof Compressor) {
-        return ((Compressor) unit).getOutletPressure();
+        Compressor compressor = (Compressor) unit;
+        // The compressor keeps its set point in the unit it was given in
+        return new Reading(VariableQuantity.PRESSURE.convert(compressor.getOutletPressure(),
+            compressor.getOutletPressureUnit(), "bara"), VariableQuantity.PRESSURE, "bara");
       }
       if (unit instanceof Pump) {
-        return ((Pump) unit).getOutletPressure();
+        // Unlike a compressor, a pump gives the pressure of its outlet stream, which is in bara
+        return new Reading(((Pump) unit).getOutletPressure(), VariableQuantity.PRESSURE, "bara");
       }
       if (unit instanceof ThrottlingValve) {
-        return ((ThrottlingValve) unit).getOutletPressure();
+        return new Reading(((ThrottlingValve) unit).getOutletPressure(), VariableQuantity.PRESSURE, "bara");
       }
       break;
     case "power":
       if (unit instanceof Compressor) {
-        return hasUnit ? ((Compressor) unit).getPower(uom) : ((Compressor) unit).getPower();
+        return new Reading(((Compressor) unit).getPower(), VariableQuantity.POWER, "W");
       }
       if (unit instanceof Pump) {
-        return hasUnit ? ((Pump) unit).getPower(uom) : ((Pump) unit).getPower();
+        return new Reading(((Pump) unit).getPower(), VariableQuantity.POWER, "W");
       }
       if (unit instanceof CompressorTrain) {
-        return hasUnit ? ((CompressorTrain) unit).getPower(uom) : ((CompressorTrain) unit).getPower();
+        return new Reading(((CompressorTrain) unit).getPower(), VariableQuantity.POWER, "W");
       }
       if (unit instanceof GibbsReactor) {
-        return hasUnit ? ((GibbsReactor) unit).getPower(uom) : ((GibbsReactor) unit).getPower();
+        return new Reading(((GibbsReactor) unit).getPower(), VariableQuantity.POWER, "W");
       }
       break;
     case "duty":
       // Heater is a superclass of HeatExchanger, so check HeatExchanger first
       if (unit instanceof HeatExchanger) {
-        return ((HeatExchanger) unit).getDuty();
+        return new Reading(((HeatExchanger) unit).getDuty(), VariableQuantity.POWER, "W");
       }
       if (unit instanceof Heater) {
-        return hasUnit ? ((Heater) unit).getDuty(uom) : ((Heater) unit).getDuty();
+        return new Reading(((Heater) unit).getDuty(), VariableQuantity.POWER, "W");
       }
       break;
     case "polytropicEfficiency":
       if (unit instanceof Compressor) {
-        return ((Compressor) unit).getPolytropicEfficiency();
+        return new Reading(((Compressor) unit).getPolytropicEfficiency(), VariableQuantity.FRACTION, "-");
       }
       if (unit instanceof CompressorTrain) {
-        return ((CompressorTrain) unit).getPolytropicEfficiency();
+        return new Reading(((CompressorTrain) unit).getPolytropicEfficiency(), VariableQuantity.FRACTION, "-");
       }
       break;
     case "isentropicEfficiency":
       if (unit instanceof Compressor) {
-        return ((Compressor) unit).getIsentropicEfficiency();
+        return new Reading(((Compressor) unit).getIsentropicEfficiency(), VariableQuantity.FRACTION, "-");
       }
       if (unit instanceof Pump) {
-        return ((Pump) unit).getIsentropicEfficiency();
+        return new Reading(((Pump) unit).getIsentropicEfficiency(), VariableQuantity.FRACTION, "-");
       }
       break;
     case "Cv":
       if (unit instanceof ThrottlingValve) {
-        return hasUnit ? ((ThrottlingValve) unit).getCv(uom) : ((ThrottlingValve) unit).getCv();
+        return new Reading(((ThrottlingValve) unit).getCv("US"), VariableQuantity.VALVE_COEFFICIENT, "US");
       }
       break;
     case "percentValveOpening":
       if (unit instanceof ThrottlingValve) {
-        return ((ThrottlingValve) unit).getPercentValveOpening();
+        return new Reading(((ThrottlingValve) unit).getPercentValveOpening(), VariableQuantity.FRACTION, "%");
       }
       if (unit instanceof WaterHammerPipe) {
-        return ((WaterHammerPipe) unit).getValveOpeningPercent();
+        return new Reading(((WaterHammerPipe) unit).getValveOpeningPercent(), VariableQuantity.FRACTION, "%");
       }
       break;
     case "valveOpening":
       if (unit instanceof WaterHammerPipe) {
-        return ((WaterHammerPipe) unit).getValveOpening();
+        return new Reading(((WaterHammerPipe) unit).getValveOpening(), VariableQuantity.FRACTION, "-");
       }
       break;
     case "valveOpeningPercent":
       if (unit instanceof WaterHammerPipe) {
-        return ((WaterHammerPipe) unit).getValveOpeningPercent();
+        return new Reading(((WaterHammerPipe) unit).getValveOpeningPercent(), VariableQuantity.FRACTION, "%");
       }
       break;
     case "UAvalue":
       if (unit instanceof HeatExchanger) {
-        return ((HeatExchanger) unit).getUAvalue();
+        return new Reading(((HeatExchanger) unit).getUAvalue(), VariableQuantity.HEAT_CONDUCTANCE, "W/K");
       }
       break;
     case "thermalEffectiveness":
       if (unit instanceof HeatExchanger) {
-        return ((HeatExchanger) unit).getThermalEffectiveness();
+        return new Reading(((HeatExchanger) unit).getThermalEffectiveness(), VariableQuantity.FRACTION, "-");
       }
       break;
     case "outletTemperature":
-      return hasUnit ? unit.getOutletTemperature(uom) : unit.getOutletTemperature("K");
+      return new Reading(unit.getOutletTemperature("K"), VariableQuantity.TEMPERATURE, "K");
     case "flowRate":
       if (unit instanceof StreamInterface) {
-        return hasUnit ? ((StreamInterface) unit).getFlowRate(uom) : ((StreamInterface) unit).getFlowRate("kg/hr");
+        return readFlowRate((StreamInterface) unit, uom);
       }
       break;
     case "density":
       if (unit instanceof StreamInterface) {
-        StreamInterface s = (StreamInterface) unit;
-        return s.getFluid() != null ? s.getFluid().getDensity("kg/m3") : Double.NaN;
+        return readDensity((StreamInterface) unit);
       }
       break;
     case "molarMass":
       if (unit instanceof StreamInterface) {
-        StreamInterface s = (StreamInterface) unit;
-        return s.getFluid() != null ? s.getFluid().getMolarMass("kg/mol") : Double.NaN;
+        return readMolarMass((StreamInterface) unit);
       }
       break;
     case "speed":
       if (unit instanceof Compressor) {
-        return ((Compressor) unit).getSpeed();
+        return new Reading(((Compressor) unit).getSpeed(), VariableQuantity.ROTATIONAL_SPEED, "rpm");
       }
       if (unit instanceof Pump) {
-        return ((Pump) unit).getSpeed();
+        return new Reading(((Pump) unit).getSpeed(), VariableQuantity.ROTATIONAL_SPEED, "rpm");
       }
       break;
     case "polytropicHead":
       if (unit instanceof Compressor) {
-        return hasUnit ? ((Compressor) unit).getPolytropicHead(uom) : ((Compressor) unit).getPolytropicHead();
+        return readPolytropicHead((Compressor) unit, uom);
       }
       break;
     case "compressionRatio":
       if (unit instanceof Compressor) {
-        return ((Compressor) unit).getCompressionRatio();
+        return new Reading(((Compressor) unit).getCompressionRatio(), VariableQuantity.NUMBER, "-");
       }
       break;
 
     case "condenserRefluxRatio":
       if (unit instanceof DistillationColumn) {
-        return ((DistillationColumn) unit).getCondenser().getRefluxRatio();
+        return new Reading(((DistillationColumn) unit).getCondenser().getRefluxRatio(), VariableQuantity.NUMBER, "-");
       }
       break;
     case "reboilerDuty":
       if (unit instanceof DistillationColumn && ((DistillationColumn) unit).hasReboiler()) {
-        return ((DistillationColumn) unit).getReboiler().getDuty(hasUnit ? uom : "W");
+        return new Reading(((DistillationColumn) unit).getReboiler().getDuty("W"), VariableQuantity.POWER, "W");
       }
       break;
     case "condenserDuty":
       if (unit instanceof DistillationColumn && ((DistillationColumn) unit).hasCondenser()) {
-        return ((DistillationColumn) unit).getCondenser().getDuty(hasUnit ? uom : "W");
+        return new Reading(((DistillationColumn) unit).getCondenser().getDuty("W"), VariableQuantity.POWER, "W");
       }
       break;
     case "reboilerTemperature":
       if (unit instanceof DistillationColumn && ((DistillationColumn) unit).hasReboiler()) {
-        return new neqsim.util.unit.TemperatureUnit(((DistillationColumn) unit).getReboiler().getTemperature(), "K")
-            .getValue(hasUnit ? uom : "K");
+        return new Reading(((DistillationColumn) unit).getReboiler().getTemperature(), VariableQuantity.TEMPERATURE,
+            "K");
       }
       break;
     case "condenserTemperature":
       if (unit instanceof DistillationColumn && ((DistillationColumn) unit).hasCondenser()) {
-        return new neqsim.util.unit.TemperatureUnit(((DistillationColumn) unit).getCondenser().getTemperature(), "K")
-            .getValue(hasUnit ? uom : "K");
+        return new Reading(((DistillationColumn) unit).getCondenser().getTemperature(), VariableQuantity.TEMPERATURE,
+            "K");
       }
       break;
     case "length":
       if (unit instanceof Pipeline) {
-        return ((Pipeline) unit).getLength();
+        return new Reading(((Pipeline) unit).getLength(), VariableQuantity.LENGTH, "m");
       }
       break;
     case "diameter":
       if (unit instanceof Pipeline) {
-        return ((Pipeline) unit).getDiameter();
+        return new Reading(((Pipeline) unit).getDiameter(), VariableQuantity.LENGTH, "m");
       }
       break;
     case "pipeWallRoughness":
       if (unit instanceof Pipeline) {
-        return ((Pipeline) unit).getPipeWallRoughness();
+        return new Reading(((Pipeline) unit).getPipeWallRoughness(), VariableQuantity.LENGTH, "m");
       }
       break;
     case "wallThickness":
       if (unit instanceof Pipeline) {
-        return ((Pipeline) unit).getWallThickness();
+        return new Reading(((Pipeline) unit).getWallThickness(), VariableQuantity.LENGTH, "m");
       }
       break;
     case "elevation":
       if (unit instanceof Pipeline) {
-        return ((Pipeline) unit).getElevation();
+        return new Reading(((Pipeline) unit).getElevation(), VariableQuantity.LENGTH, "m");
       }
       break;
     case "pressureDrop":
       if (unit instanceof Pipeline) {
-        return ((Pipeline) unit).getPressureDrop();
+        return new Reading(((Pipeline) unit).getPressureDrop(), VariableQuantity.PRESSURE_DROP, "bar");
       }
       break;
     case "numberOfNodes":
       if (unit instanceof WaterHammerPipe) {
-        return ((WaterHammerPipe) unit).getNumberOfNodes();
+        return new Reading(((WaterHammerPipe) unit).getNumberOfNodes(), VariableQuantity.NUMBER, "-");
       }
       break;
     case "courantNumber":
       if (unit instanceof WaterHammerPipe) {
-        return ((WaterHammerPipe) unit).getCourantNumber();
+        return new Reading(((WaterHammerPipe) unit).getCourantNumber(), VariableQuantity.NUMBER, "-");
       }
       break;
     case "waveSpeed":
       if (unit instanceof WaterHammerPipe) {
-        return ((WaterHammerPipe) unit).getWaveSpeed();
+        return new Reading(((WaterHammerPipe) unit).getWaveSpeed(), VariableQuantity.VELOCITY, "m/s");
       }
       break;
     case "maxStableTimeStep":
       if (unit instanceof WaterHammerPipe) {
-        return ((WaterHammerPipe) unit).getMaxStableTimeStep();
+        return new Reading(((WaterHammerPipe) unit).getMaxStableTimeStep(), VariableQuantity.TIME, "s");
       }
       break;
     case "waveRoundTripTime":
       if (unit instanceof WaterHammerPipe) {
-        return ((WaterHammerPipe) unit).getWaveRoundTripTime();
+        return new Reading(((WaterHammerPipe) unit).getWaveRoundTripTime(), VariableQuantity.TIME, "s");
       }
       break;
     case "maxPressure":
       if (unit instanceof WaterHammerPipe) {
-        return ((WaterHammerPipe) unit).getMaxPressure(hasUnit ? uom : "bar");
+        return new Reading(((WaterHammerPipe) unit).getMaxPressure("bar"), VariableQuantity.PRESSURE, "bara");
       }
       break;
     case "minPressure":
       if (unit instanceof WaterHammerPipe) {
-        return ((WaterHammerPipe) unit).getMinPressure(hasUnit ? uom : "bar");
+        return new Reading(((WaterHammerPipe) unit).getMinPressure("bar"), VariableQuantity.PRESSURE, "bara");
       }
       break;
     case "dischargePressure":
       if (unit instanceof Ejector) {
-        return ((Ejector) unit).getOutStream().getPressure();
+        return new Reading(((Ejector) unit).getOutStream().getPressure(), VariableQuantity.PRESSURE, "bara");
       }
       break;
     case "entrainmentRatio":
       if (unit instanceof Ejector) {
-        return ((Ejector) unit).getEntrainmentRatio();
+        return new Reading(((Ejector) unit).getEntrainmentRatio(), VariableQuantity.NUMBER, "-");
       }
       break;
     case "efficiencyIsentropic":
       if (unit instanceof Ejector) {
-        return ((Ejector) unit).getEfficiencyIsentropic();
+        return new Reading(((Ejector) unit).getEfficiencyIsentropic(), VariableQuantity.FRACTION, "-");
       }
       break;
     case "liquidLevel":
       if (unit instanceof Tank) {
-        return ((Tank) unit).getLiquidLevel();
+        return new Reading(((Tank) unit).getLiquidLevel(), VariableQuantity.FRACTION, "-");
       }
       break;
     case "volume":
       if (unit instanceof Tank) {
-        return ((Tank) unit).getVolume();
+        return new Reading(((Tank) unit).getVolume(), VariableQuantity.VOLUME, "m3");
       }
       break;
     case "errorTemperature":
       if (unit instanceof Recycle) {
-        return ((Recycle) unit).getErrorTemperature();
+        return new Reading(((Recycle) unit).getErrorTemperature(), VariableQuantity.FRACTION, "%");
       }
       break;
     case "errorFlow":
       if (unit instanceof Recycle) {
-        return ((Recycle) unit).getErrorFlow();
+        return new Reading(((Recycle) unit).getErrorFlow(), VariableQuantity.NUMBER, "-");
       }
       break;
     default:
@@ -1999,6 +2157,50 @@ public class ProcessAutomation {
     }
     throw new IllegalArgumentException("Unknown property '" + property + "' for unit " + unit.getName() + " ("
         + unit.getClass().getSimpleName() + ")");
+  }
+
+  /**
+   * Reads the density of a stream.
+   *
+   * @param stream the stream
+   * @return the density, NaN without a fluid
+   */
+  private static Reading readDensity(StreamInterface stream) {
+    double density = stream.getFluid() != null ? stream.getFluid().getDensity("kg/m3") : Double.NaN;
+    return new Reading(density, VariableQuantity.DENSITY, "kg/m3");
+  }
+
+  /**
+   * Reads the molar mass of a stream.
+   *
+   * @param stream the stream
+   * @return the molar mass, NaN without a fluid
+   */
+  private static Reading readMolarMass(StreamInterface stream) {
+    double molarMass = stream.getFluid() != null ? stream.getFluid().getMolarMass("kg/mol") : Double.NaN;
+    return new Reading(molarMass, VariableQuantity.MOLAR_MASS, "kg/mol");
+  }
+
+  /**
+   * Reads the polytropic head. The compressor keeps it both as energy and as a column height. Without a unit, the head
+   * unit of the compressor map in use decides.
+   *
+   * @param compressor the compressor
+   * @param uom requested unit, or null or empty
+   * @return the head with its unit
+   */
+  private static Reading readPolytropicHead(Compressor compressor, String uom) {
+    boolean mapInMeter = compressor.getCompressorChart() != null
+        && compressor.getCompressorChart().isUseCompressorChart()
+        && "meter".equals(compressor.getCompressorChart().getHeadUnit());
+    if (VariableQuantity.isBlank(uom)) {
+      return new Reading(compressor.getPolytropicHead(), VariableQuantity.HEAD, mapInMeter ? "meter" : "kJ/kg");
+    }
+    if (List.of("m", "meter").contains(VariableQuantity.HEAD.checked(uom))) {
+      // Use the height that the compressor has calculated, also in its reports, so that the two agree
+      return new Reading(compressor.getPolytropicHead("meter"), VariableQuantity.HEAD, "meter");
+    }
+    return new Reading(compressor.getPolytropicHead("kJ/kg"), VariableQuantity.HEAD, "kJ/kg");
   }
 
   /**
@@ -2019,7 +2221,8 @@ public class ProcessAutomation {
       if (idx < 0 || idx >= sf.length) {
         throw new IllegalArgumentException("Split factor index out of range for " + unit.getName() + ": " + property);
       }
-      if (!Double.isFinite(value) || value < 0.0 || value > 1.0) {
+      double factor = toEquipmentUnit(value, uom, VariableQuantity.FRACTION, "-");
+      if (!Double.isFinite(factor) || factor < 0.0 || factor > 1.0) {
         throw new IllegalArgumentException("Split factor must be finite and between 0 and 1");
       }
       double[] updated = sf.clone();
@@ -2032,8 +2235,8 @@ public class ProcessAutomation {
             otherSum += updated[i];
           }
         }
-        double remaining = 1.0 - value;
-        updated[idx] = value;
+        double remaining = 1.0 - factor;
+        updated[idx] = factor;
         for (int i = 0; i < updated.length; i++) {
           if (i != idx) {
             updated[i] = otherSum > 0.0 ? updated[i] * remaining / otherSum : remaining / (updated.length - 1);
@@ -2049,34 +2252,22 @@ public class ProcessAutomation {
     switch (property) {
     case "outletPressure":
       if (unit instanceof Compressor) {
-        if (hasUnit) {
-          ((Compressor) unit).setOutletPressure(value, uom);
-        } else {
-          ((Compressor) unit).setOutletPressure(value);
-        }
+        ((Compressor) unit).setOutletPressure(value, hasUnit ? VariableQuantity.PRESSURE.checked(uom) : "bara");
         return;
       }
       if (unit instanceof Pump) {
-        if (hasUnit) {
-          ((Pump) unit).setOutletPressure(value, uom);
-        } else {
-          ((Pump) unit).setOutletPressure(value);
-        }
+        ((Pump) unit).setOutletPressure(value, hasUnit ? VariableQuantity.PRESSURE.checked(uom) : "bara");
         return;
       }
       if (unit instanceof ThrottlingValve) {
-        if (hasUnit) {
-          ((ThrottlingValve) unit).setOutletPressure(value, uom);
-        } else {
-          ((ThrottlingValve) unit).setOutletPressure(value);
-        }
+        ((ThrottlingValve) unit).setOutletPressure(value, hasUnit ? VariableQuantity.PRESSURE.checked(uom) : "bara");
         return;
       }
       break;
     case "outletTemperature":
       if (unit instanceof Heater) {
         if (hasUnit) {
-          ((Heater) unit).setOutletTemperature(value, uom);
+          ((Heater) unit).setOutletTemperature(value, VariableQuantity.TEMPERATURE.checked(uom));
         } else {
           ((Heater) unit).setOutletTemperature(value);
         }
@@ -2085,60 +2276,56 @@ public class ProcessAutomation {
       break;
     case "polytropicEfficiency":
       if (unit instanceof Compressor) {
-        ((Compressor) unit).setPolytropicEfficiency(value);
+        ((Compressor) unit).setPolytropicEfficiency(toEquipmentUnit(value, uom, VariableQuantity.FRACTION, "-"));
         return;
       }
       break;
     case "isentropicEfficiency":
       if (unit instanceof Compressor) {
-        ((Compressor) unit).setIsentropicEfficiency(value);
+        ((Compressor) unit).setIsentropicEfficiency(toEquipmentUnit(value, uom, VariableQuantity.FRACTION, "-"));
         return;
       }
       if (unit instanceof Pump) {
-        ((Pump) unit).setIsentropicEfficiency(value);
+        ((Pump) unit).setIsentropicEfficiency(toEquipmentUnit(value, uom, VariableQuantity.FRACTION, "-"));
         return;
       }
       break;
     case "speed":
       if (unit instanceof Compressor) {
-        ((Compressor) unit).setSpeed(value);
+        ((Compressor) unit).setSpeed(toEquipmentUnit(value, uom, VariableQuantity.ROTATIONAL_SPEED, "rpm"));
         return;
       }
       if (unit instanceof Pump) {
-        ((Pump) unit).setSpeed(value);
+        ((Pump) unit).setSpeed(toEquipmentUnit(value, uom, VariableQuantity.ROTATIONAL_SPEED, "rpm"));
         return;
       }
       break;
     case "Cv":
       if (unit instanceof ThrottlingValve) {
-        if (hasUnit) {
-          ((ThrottlingValve) unit).setCv(value, uom);
-        } else {
-          ((ThrottlingValve) unit).setCv(value);
-        }
+        ((ThrottlingValve) unit).setCv(toEquipmentUnit(value, uom, VariableQuantity.VALVE_COEFFICIENT, "US"), "US");
         return;
       }
       break;
     case "percentValveOpening":
       if (unit instanceof ThrottlingValve) {
-        ((ThrottlingValve) unit).setPercentValveOpening(value);
+        ((ThrottlingValve) unit).setPercentValveOpening(toEquipmentUnit(value, uom, VariableQuantity.FRACTION, "%"));
         return;
       }
       if (unit instanceof WaterHammerPipe) {
-        ((WaterHammerPipe) unit).setValveOpeningPercent(value);
+        ((WaterHammerPipe) unit).setValveOpeningPercent(toEquipmentUnit(value, uom, VariableQuantity.FRACTION, "%"));
         return;
       }
       break;
     case "UAvalue":
       if (unit instanceof HeatExchanger) {
-        ((HeatExchanger) unit).setUAvalue(value);
+        ((HeatExchanger) unit).setUAvalue(toEquipmentUnit(value, uom, VariableQuantity.HEAT_CONDUCTANCE, "W/K"));
         return;
       }
       break;
     case "temperature":
       if (unit instanceof StreamInterface) {
         if (hasUnit) {
-          ((Stream) unit).setTemperature(value, uom);
+          ((Stream) unit).setTemperature(value, VariableQuantity.TEMPERATURE.checked(uom));
         } else {
           unit.setTemperature(value);
         }
@@ -2148,7 +2335,7 @@ public class ProcessAutomation {
     case "pressure":
       if (unit instanceof StreamInterface) {
         if (hasUnit) {
-          ((Stream) unit).setPressure(value, uom);
+          ((Stream) unit).setPressure(value, VariableQuantity.PRESSURE.checked(uom));
         } else {
           unit.setPressure(value);
         }
@@ -2157,98 +2344,99 @@ public class ProcessAutomation {
       break;
     case "flowRate":
       if (unit instanceof StreamInterface) {
-        String flowUnit = hasUnit ? uom : "kg/hr";
-        ((Stream) unit).setFlowRate(value, flowUnit);
+        writeFlowRate((Stream) unit, value, uom);
         return;
       }
       break;
     case "length":
       if (unit instanceof Pipeline) {
-        ((Pipeline) unit).setLength(value);
+        ((Pipeline) unit).setLength(toEquipmentUnit(value, uom, VariableQuantity.LENGTH, "m"));
         return;
       }
       break;
     case "diameter":
       if (unit instanceof Pipeline) {
-        ((Pipeline) unit).setDiameter(value);
+        ((Pipeline) unit).setDiameter(toEquipmentUnit(value, uom, VariableQuantity.LENGTH, "m"));
         return;
       }
       break;
     case "pipeWallRoughness":
       if (unit instanceof Pipeline) {
-        ((Pipeline) unit).setPipeWallRoughness(value);
+        ((Pipeline) unit).setPipeWallRoughness(toEquipmentUnit(value, uom, VariableQuantity.LENGTH, "m"));
         return;
       }
       break;
     case "wallThickness":
       if (unit instanceof Pipeline) {
-        ((Pipeline) unit).setWallThickness(value);
+        ((Pipeline) unit).setWallThickness(toEquipmentUnit(value, uom, VariableQuantity.LENGTH, "m"));
         return;
       }
       break;
     case "elevation":
       if (unit instanceof Pipeline) {
-        ((Pipeline) unit).setElevation(value);
+        ((Pipeline) unit).setElevation(toEquipmentUnit(value, uom, VariableQuantity.LENGTH, "m"));
         return;
       }
       break;
     case "valveOpening":
       if (unit instanceof WaterHammerPipe) {
-        ((WaterHammerPipe) unit).setValveOpening(value);
+        ((WaterHammerPipe) unit).setValveOpening(toEquipmentUnit(value, uom, VariableQuantity.FRACTION, "-"));
         return;
       }
       break;
     case "valveOpeningPercent":
       if (unit instanceof WaterHammerPipe) {
-        ((WaterHammerPipe) unit).setValveOpeningPercent(value);
+        ((WaterHammerPipe) unit).setValveOpeningPercent(toEquipmentUnit(value, uom, VariableQuantity.FRACTION, "%"));
         return;
       }
       break;
     case "numberOfNodes":
       if (unit instanceof WaterHammerPipe) {
-        ((WaterHammerPipe) unit).setNumberOfNodes((int) Math.round(value));
+        ((WaterHammerPipe) unit)
+            .setNumberOfNodes((int) Math.round(toEquipmentUnit(value, uom, VariableQuantity.NUMBER, "-")));
         return;
       }
       break;
     case "courantNumber":
       if (unit instanceof WaterHammerPipe) {
-        ((WaterHammerPipe) unit).setCourantNumber(value);
+        ((WaterHammerPipe) unit).setCourantNumber(toEquipmentUnit(value, uom, VariableQuantity.NUMBER, "-"));
         return;
       }
       break;
     case "waveSpeed":
       if (unit instanceof WaterHammerPipe) {
-        ((WaterHammerPipe) unit).setWaveSpeed(value);
+        ((WaterHammerPipe) unit).setWaveSpeed(toEquipmentUnit(value, uom, VariableQuantity.VELOCITY, "m/s"));
         return;
       }
       break;
     case "dischargePressure":
       if (unit instanceof Ejector) {
-        ((Ejector) unit).setDischargePressure(value);
+        ((Ejector) unit).setDischargePressure(toEquipmentUnit(value, uom, VariableQuantity.PRESSURE, "bara"));
         return;
       }
       break;
     case "efficiencyIsentropic":
       if (unit instanceof Ejector) {
-        ((Ejector) unit).setEfficiencyIsentropic(value);
+        ((Ejector) unit).setEfficiencyIsentropic(toEquipmentUnit(value, uom, VariableQuantity.FRACTION, "-"));
         return;
       }
       break;
     case "volume":
       if (unit instanceof Tank) {
-        ((Tank) unit).setVolume(value);
+        ((Tank) unit).setVolume(toEquipmentUnit(value, uom, VariableQuantity.VOLUME, "m3"));
         return;
       }
       break;
     case "condenserRefluxRatio":
       if (unit instanceof DistillationColumn) {
-        ((DistillationColumn) unit).setCondenserRefluxRatio(value);
+        ((DistillationColumn) unit).setCondenserRefluxRatio(toEquipmentUnit(value, uom, VariableQuantity.NUMBER, "-"));
         return;
       }
       break;
     case "reboilerTemperature":
       if (unit instanceof DistillationColumn && ((DistillationColumn) unit).hasReboiler()) {
-        ((DistillationColumn) unit).setReboilerTemperature(value, hasUnit ? uom : "K");
+        ((DistillationColumn) unit).setReboilerTemperature(value,
+            hasUnit ? VariableQuantity.TEMPERATURE.checked(uom) : "K");
         return;
       }
       break;
@@ -2258,7 +2446,8 @@ public class ProcessAutomation {
           throw new IllegalArgumentException("condenserTemperature of " + unit.getName()
               + " is not used, because the column has a reflux ratio. Change condenserRefluxRatio instead");
         }
-        ((DistillationColumn) unit).setCondenserTemperature(value, hasUnit ? uom : "K");
+        ((DistillationColumn) unit).setCondenserTemperature(value,
+            hasUnit ? VariableQuantity.TEMPERATURE.checked(uom) : "K");
         return;
       }
       break;
@@ -2340,27 +2529,30 @@ public class ProcessAutomation {
    * @param stream the stream
    * @param property the property name
    * @param uom the desired unit of measure
-   * @return the property value
+   * @return the property value with its unit
    */
-  private double getStreamProperty(StreamInterface stream, String property, String uom) {
+  private Reading getStreamProperty(StreamInterface stream, String property, String uom) {
     boolean hasUnit = uom != null && !uom.trim().isEmpty();
 
     switch (property) {
     case "temperature":
-      return hasUnit ? stream.getTemperature(uom) : stream.getTemperature();
+      return new Reading(hasUnit ? stream.getTemperature("K") : stream.getTemperature(), VariableQuantity.TEMPERATURE,
+          "K");
     case "pressure":
-      return hasUnit ? stream.getPressure(uom) : stream.getPressure();
+      return new Reading(hasUnit ? stream.getPressure("bara") : stream.getPressure(), VariableQuantity.PRESSURE,
+          "bara");
     case "flowRate":
-      return hasUnit ? stream.getFlowRate(uom) : stream.getFlowRate("kg/hr");
+      return readFlowRate(stream, uom);
     case "density":
-      return stream.getFluid() != null ? stream.getFluid().getDensity("kg/m3") : Double.NaN;
+      return readDensity(stream);
     case "molarMass":
-      return stream.getFluid() != null ? stream.getFluid().getMolarMass("kg/mol") : Double.NaN;
+      return readMolarMass(stream);
     default:
       break;
     }
     if (property.startsWith(MOLE_FRACTION_PREFIX) && property.length() > MOLE_FRACTION_PREFIX.length()) {
-      return getStreamMoleFraction(stream, property.substring(MOLE_FRACTION_PREFIX.length()), uom);
+      return new Reading(getStreamMoleFraction(stream, property.substring(MOLE_FRACTION_PREFIX.length()), uom), null,
+          VariableQuantity.isBlank(uom) ? "-" : uom.trim());
     }
     throw new IllegalArgumentException("Unknown stream property: " + property);
   }
@@ -2396,7 +2588,7 @@ public class ProcessAutomation {
     if ("ppm".equalsIgnoreCase(unit) || "ppmv".equalsIgnoreCase(unit) || "ppmmol".equalsIgnoreCase(unit)) {
       return fraction * 1.0e6;
     }
-    throw new IllegalArgumentException("Unknown unit for a mole fraction: " + uom + " (use fraction, mol% or ppm)");
+    throw new UnsupportedUnitException("Unknown unit for a mole fraction: " + uom + " (use fraction, mol% or ppm)");
   }
 
   /**
@@ -2419,20 +2611,20 @@ public class ProcessAutomation {
     switch (property) {
     case "temperature":
       if (hasUnit) {
-        s.setTemperature(value, uom);
+        s.setTemperature(value, VariableQuantity.TEMPERATURE.checked(uom));
       } else {
         s.setTemperature(value);
       }
       return;
     case "pressure":
       if (hasUnit) {
-        s.setPressure(value, uom);
+        s.setPressure(value, VariableQuantity.PRESSURE.checked(uom));
       } else {
         s.setPressure(value);
       }
       return;
     case "flowRate":
-      s.setFlowRate(value, hasUnit ? uom : "kg/hr");
+      writeFlowRate(s, value, uom);
       return;
     default:
       break;
@@ -2454,6 +2646,9 @@ public class ProcessAutomation {
     String msg = error.getMessage();
     if (msg == null) {
       msg = "";
+    }
+    if (error instanceof UnsupportedUnitException) {
+      return diagnoseUnsupportedUnit(address, msg);
     }
 
     // Parse address to extract components
@@ -2519,12 +2714,7 @@ public class ProcessAutomation {
     if (msg.toLowerCase(java.util.Locale.ROOT).contains("unknown unit")
         || msg.toLowerCase(java.util.Locale.ROOT).contains("unit not supported")
         || msg.toLowerCase(java.util.Locale.ROOT).contains("invalid unit")) {
-      java.util.Map<String, Object> ctx = new java.util.LinkedHashMap<String, Object>();
-      ctx.put("errorMessage", msg);
-      return new AutomationDiagnostics.DiagnosticResult(AutomationDiagnostics.ErrorCategory.UNKNOWN_UNIT, address, msg,
-          new ArrayList<String>(), null, "Unsupported unit of measure. Call getAllowedUnits(address) for a list of "
-              + "valid UOM strings, or pass null to use the variable's default unit.",
-          ctx);
+      return diagnoseUnsupportedUnit(address, msg);
     }
 
     // Convergence failure during write+run
@@ -2548,6 +2738,22 @@ public class ProcessAutomation {
         address, msg, new java.util.ArrayList<String>(), null,
         "Check address format. Expected: 'unitName.property' or 'unitName.port.property'. "
             + "Use getUnitList() and getVariableList(unitName) to discover valid addresses.",
+        context);
+  }
+
+  /**
+   * Describes a unit that does not belong to the variable.
+   *
+   * @param address the address
+   * @param message what is wrong
+   * @return the diagnosis
+   */
+  private static AutomationDiagnostics.DiagnosticResult diagnoseUnsupportedUnit(String address, String message) {
+    Map<String, Object> context = new LinkedHashMap<String, Object>();
+    context.put("errorMessage", message);
+    return new AutomationDiagnostics.DiagnosticResult(AutomationDiagnostics.ErrorCategory.UNKNOWN_UNIT, address,
+        message, new ArrayList<String>(), null, "Unsupported unit of measure. Call getAllowedUnits(address) for a list "
+            + "of valid UOM strings, or pass null to use the variable's default unit.",
         context);
   }
 
@@ -3767,7 +3973,10 @@ public class ProcessAutomation {
       if (snap.has("units") && snap.get("units").isJsonArray()) {
         for (com.google.gson.JsonElement el : snap.getAsJsonArray("units")) {
           if (el.isJsonObject() && el.getAsJsonObject().has("maxUtilizationPercent")) {
-            units.add(el.getAsJsonObject());
+            com.google.gson.JsonObject unit = el.getAsJsonObject();
+            if (!unit.has("capacityAssessmentAvailable") || unit.get("capacityAssessmentAvailable").getAsBoolean()) {
+              units.add(unit);
+            }
           }
         }
       }
@@ -4543,65 +4752,32 @@ public class ProcessAutomation {
   }
 
   /**
-   * Returns a list of unit-of-measure strings that are valid for a given address. For now this uses the variable's
-   * {@link SimulationVariable#getUnitFamily() unit family} to suggest typical UOMs; agents can also pass {@code null}
-   * to use the variable's default unit.
+   * Returns the units that {@link #getVariableValue(String, String)} accepts for an address. An agent can also pass
+   * {@code null} to use the default unit.
    *
    * @param address dot-notation address
-   * @return ordered list of suggested UOM strings (may be empty if the unit family is unknown)
+   * @return the accepted units, empty when the address cannot be read or the units are not listed here
    */
   public List<String> getAllowedUnits(String address) {
-    List<String> out = new ArrayList<String>();
     try {
-      String localAddress = address;
-      String areaName = null;
-      int areaSepIdx = address.indexOf(AREA_SEPARATOR);
-      if (areaSepIdx >= 0) {
-        areaName = address.substring(0, areaSepIdx);
-        localAddress = address.substring(areaSepIdx + AREA_SEPARATOR.length());
+      Reading reading = read(address, null);
+      if (reading.quantity() != null) {
+        return reading.quantity().unitNames();
       }
-      String unitName = localAddress.split("\\.", 2)[0];
-      String prefix = (areaName != null ? areaName + AREA_SEPARATOR : "") + unitName;
-      for (SimulationVariable v : getVariableList(prefix)) {
-        if (v.getAddress().equals(address)) {
-          String family = v.getUnitFamily();
-          if (family == null) {
-            return out;
-          }
-          if ("temperature".equalsIgnoreCase(family)) {
-            out.add("K");
-            out.add("C");
-            out.add("F");
-          } else if ("pressure".equalsIgnoreCase(family)) {
-            out.add("bara");
-            out.add("Pa");
-            out.add("psi");
-            out.add("barg");
-          } else if ("massFlow".equalsIgnoreCase(family)) {
-            out.add("kg/sec");
-            out.add("kg/hr");
-            out.add("tonnes/hr");
-          } else if ("molarFlow".equalsIgnoreCase(family)) {
-            out.add("mole/sec");
-          } else if ("density".equalsIgnoreCase(family)) {
-            out.add("kg/m3");
-          } else if ("power".equalsIgnoreCase(family)) {
-            out.add("W");
-            out.add("kW");
-            out.add("MW");
-          } else if ("length".equalsIgnoreCase(family)) {
-            out.add("m");
-          } else if ("volume".equalsIgnoreCase(family)) {
-            out.add("m3");
-          } else if ("rotationalSpeed".equalsIgnoreCase(family)) {
-            out.add("rpm");
-          }
-          return out;
-        }
+      if (address.contains("." + MOLE_FRACTION_PREFIX)) {
+        return new ArrayList<String>(java.util.Arrays.asList("fraction", "mol%", "ppm"));
       }
-    } catch (Exception e) {
-      // fall through, return empty
+      if (address.endsWith(".flowRate")) {
+        return new ArrayList<String>(FLOW_UNITS);
+      }
+    } catch (RuntimeException unreadable) {
+      logger.debug("No units for {}", address, unreadable);
     }
-    return out;
+    return new ArrayList<String>();
   }
+
+  /** Flow units that every fluid converts. */
+  private static final List<String> FLOW_UNITS = java.util.Collections.unmodifiableList(
+      java.util.Arrays.asList("kg/hr", "kg/sec", "kg/min", "kg/day", "m3/hr", "m3/sec", "m3/min", "m3/day", "Sm3/hr",
+          "Sm3/sec", "Sm3/min", "Sm3/day", "MSm3/day", "MSm3/hr", "idSm3/hr", "mole/sec", "kmole/hr", "lb/hr"));
 }

@@ -26,7 +26,6 @@ class FiniteRadialAquiferInfluenceTest {
     }
     assertEquals(36, fixture.getAsJsonArray("rows").size());
     assertEquals(0, fixture.getAsJsonArray("failures").size());
-    int parentFailures = 0;
     for (JsonElement entry : fixture.getAsJsonArray("rows")) {
       JsonObject row = entry.getAsJsonObject();
       double radius = row.get("radius").getAsDouble();
@@ -37,13 +36,10 @@ class FiniteRadialAquiferInfluenceTest {
       String point = "R=" + radius + " t=" + time;
       assertEquals(pressure, annulus.dimensionlessPressure(time), tolerance(pressure), point);
       assertEquals(slope, annulus.dimensionlessPressureDerivative(time), tolerance(slope), point);
-      if (Math.abs(pressure - VanEverdingenHurstAquifer.dimensionlessPressure(time, radius)) > tolerance(pressure)
-          || Math.abs(slope - VanEverdingenHurstAquifer.dimensionlessPressureDerivative(time, radius)) > tolerance(
-              slope)) {
-        parentFailures++;
-      }
+      assertEquals(pressure, VanEverdingenHurstAquifer.dimensionlessPressure(time, radius), tolerance(pressure), point);
+      assertEquals(slope, VanEverdingenHurstAquifer.dimensionlessPressureDerivative(time, radius), tolerance(slope),
+          point);
     }
-    assertTrue(parentFailures > 0, "The independent matrix must distinguish the legacy finite approximation");
     for (JsonElement entry : fixture.getAsJsonArray("lateLimits")) {
       JsonObject limit = entry.getAsJsonObject();
       FiniteRadialAquiferInfluence annulus = new FiniteRadialAquiferInfluence(limit.get("radius").getAsDouble());
@@ -51,6 +47,46 @@ class FiniteRadialAquiferInfluenceTest {
       double intercept = limit.get("lateIntercept").getAsDouble();
       assertEquals(slope, annulus.dimensionlessPressureDerivative(10000.0), 2.0e-11);
       assertEquals(intercept, annulus.dimensionlessPressure(10000.0) - slope * 10000.0, 2.0e-11);
+    }
+  }
+
+  /** Thin rings and very large aquifers, against a Laplace inversion that uses neither modes nor quadrature. */
+  @Test
+  void matchesIndependentResponsesFromThinRingsToVeryLargeAquifers() throws IOException {
+    try (BufferedReader input = fixture("wide_range_reference.csv")) {
+      assertEquals("radius,time,pressure,derivative", input.readLine());
+      int cases = 0;
+      String line;
+      while ((line = input.readLine()) != null) {
+        String[] row = line.split(",");
+        double time = Double.parseDouble(row[1]);
+        double[] response = new FiniteRadialAquiferInfluence(Double.parseDouble(row[0])).evaluate(time);
+        double pressure = Double.parseDouble(row[2]);
+        double slope = Double.parseDouble(row[3]);
+        // Relative bounds only: slopes are as small as 1e-24 and would pass any absolute bound.
+        assertEquals(1.0, response[0] / pressure, 5.0e-10, line);
+        assertEquals(1.0, response[1] / slope, 5.0e-10, line);
+        cases++;
+      }
+      assertEquals(56, cases);
+    }
+  }
+
+  /** The two solution methods must agree where they meet, at every radius and not only at the reference radii. */
+  @Test
+  void joinsBothMethodsSmoothlyOverTheWholeRadiusRange() {
+    double low = Math.log10(FiniteRadialAquiferInfluence.MIN_RADIUS_RATIO - 1.0);
+    double high = Math.log10(FiniteRadialAquiferInfluence.MAX_RADIUS_RATIO);
+    for (int i = 0; i <= 200; i++) {
+      double radius = Math.max(FiniteRadialAquiferInfluence.MIN_RADIUS_RATIO,
+          Math.min(FiniteRadialAquiferInfluence.MAX_RADIUS_RATIO, 1.0 + Math.pow(10.0, low + (high - low) * i / 200)));
+      FiniteRadialAquiferInfluence annulus = new FiniteRadialAquiferInfluence(radius);
+      double junction = FiniteRadialAquiferInfluence.infiniteActingUntil(radius);
+      double[] before = annulus.evaluate(junction);
+      double[] after = annulus.evaluate(Math.nextUp(junction));
+      for (int k = 0; k < 3; k++) {
+        assertEquals(1.0, after[k] / before[k], 1.0e-10, "quantity " + k + " at radius " + radius);
+      }
     }
   }
 
@@ -144,7 +180,7 @@ class FiniteRadialAquiferInfluenceTest {
 
   @Test
   void validatesEndpointsAndRunsDocumentedExample() {
-    for (double radius : new double[] {Math.nextDown(2.0), Math.nextUp(10.0), 0.0, Double.NaN,
+    for (double radius : new double[] {Math.nextDown(1.01), Math.nextUp(1.0e12), 1.0, 0.0, -5.0, Double.NaN,
         Double.POSITIVE_INFINITY}) {
       assertThrows(IllegalArgumentException.class, () -> new FiniteRadialAquiferInfluence(radius));
     }

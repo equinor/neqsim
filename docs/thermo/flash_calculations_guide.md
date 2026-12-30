@@ -1586,6 +1586,21 @@ precipitating candidates with `UnsupportedOperationException` before adding a so
 phase. `PHsolidFlash` returns fluid and solid together
 for a pure component on its freezing or sublimation line, see
 [solid enthalpy and density](empirical_solid_fugacity.md#enthalpy-entropy-heat-capacity-and-density).
+With `setSolidPhaseCheck("CO2")` or `setSolidPhaseCheck("water")` on the fluid, `TPflash` and `PHflash` look for that
+solid too, for pure components and for mixtures. Streams, valves, heaters, coolers and mixers use these two flashes, so
+the dry ice after a CO2 let-down is found in a process as well. Pure CO2 from 15 °C and 100 bara to 1.5 bara then gives
+-73.3 °C and 33 % dry ice, where a calculation without the check gives liquid CO2 at -81.2 °C, which cannot exist.
+
+- Select one component. `setSolidPhaseCheck(true)` selects all, and more than one possible solid is not supported.
+- Use `setMultiPhaseCheck(true)` for a mixture that can form two liquids, for example gas with water and oil.
+- `PSflash` has no solid. The isentropic step of a compressor or expander is therefore without solid, and only the
+  outlet state has it.
+- A separator does not separate a solid. It is left out of both outlets, and the mass balance of the separator is open.
+
+`SolidFormationCheck.findExpected(fluid)` tells when ice or dry ice is missing in a result without the check. It compares
+the fugacity of water and CO2 in the fluid with the fugacity of the pure solid. `ProcessValidator` reports the same as
+`SOLID_EXPECTED`. PC-SAFT is not covered, and hydrate is not checked.
+
 See the [sulfur precipitation guide](../chemicalreactions/sulfur_deposition_analysis.md#2-tpsolidflash--sulfur-solubility-and-precipitation)
 for a selected-S8 example and component-balance checks.
 
@@ -1606,6 +1621,11 @@ root jump from appearing as a false solid-equilibrium crossing; the methane/CO2 
 180 K and 2 bara and nearby pressure/temperature cases retain the gas carrier, close component
 inventory and close the CO2 gas/solid fugacity equality. It remains a one-pure-solid equilibrium model; the calculation does not
 represent simultaneous solids, particle transport or precipitation kinetics.
+
+The answer for a mixture is checked with one flash of the fluid that is left. When the feed is not closed, the fugacities
+differ, or a liquid phase is lost, the amount of solid is searched again with a full fluid flash for each trial. The
+fugacity of a component in a stable fluid falls when more of it is taken out, so only one amount fits.
+
 At the original single-fluid saturation boundary, an incipient solid below the existing
 phase-fraction resolution is omitted only when the selected-component fugacity also
 closes within the existing solver tolerance. This preserves the fluid inventory after

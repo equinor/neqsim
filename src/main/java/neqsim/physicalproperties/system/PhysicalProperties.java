@@ -345,7 +345,7 @@ public abstract class PhysicalProperties implements Cloneable, ThermodynamicCons
           + "state and can be more than 50 % low for a dense phase with " + phase.getClass().getSimpleName()
           + ". Use a density-based model or a cubic equation of state.";
     }
-    if (viscosityCalc instanceof CO2ViscosityMethod && !isPureCarbonDioxide(phase)) {
+    if (viscosityCalc instanceof CO2ViscosityMethod && !CO2ViscosityMethod.isPureCarbonDioxide(phase)) {
       return "The CO2Model viscosity supports pure CO2 only and is not calculated for this phase.";
     }
     return "";
@@ -362,16 +362,6 @@ public abstract class PhysicalProperties implements Cloneable, ThermodynamicCons
     return phase instanceof PhaseGERG2008Eos || phase instanceof PhaseGERG2004Eos || phase instanceof PhaseSpanWagnerEos
         || phase instanceof PhaseLeachmanEos || phase instanceof PhaseVegaEos || phase instanceof PhaseAmmoniaEos
         || phase instanceof PhaseWaterIAPWS;
-  }
-
-  /**
-   * Tells whether CO2 is the only component of a phase.
-   *
-   * @param phase phase to check
-   * @return true for pure CO2
-   */
-  private static boolean isPureCarbonDioxide(PhaseInterface phase) {
-    return phase.getNumberOfComponents() == 1 && "CO2".equalsIgnoreCase(phase.getComponent(0).getName());
   }
 
   /**
