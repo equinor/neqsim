@@ -19,7 +19,9 @@ import neqsim.process.processmodel.ProcessSystem;
  * <p>
  * Runs N iterations of a process simulation with randomly sampled input parameters drawn from triangular distributions.
  * Computes P10/P50/P90 percentiles, mean, standard deviation, and probability of exceeding thresholds. Also generates
- * tornado sensitivity data by varying each parameter individually between its low and high bounds.
+ * tornado sensitivity data by varying each parameter individually between its low and high bounds. Only finite sampled
+ * outputs enter the statistics; non-finite outputs count as failed samples. Statistics are conditional on the accepted
+ * sample, so missing results may still bias the estimated distribution.
  * </p>
  *
  * <h2>Usage:</h2>
@@ -172,6 +174,7 @@ public class MonteCarloSimulator implements Serializable {
     double[] outputs = new double[iterations];
     int successCount = 0;
     int failCount = 0;
+    int nonFiniteCount = 0;
 
     for (int i = 0; i < iterations; i++) {
       if (i % 50 == 0) {
@@ -188,12 +191,25 @@ public class MonteCarloSimulator implements Serializable {
 
         copy.run();
         double result = outputExtractor.apply(copy);
+        // A completed process run can still return NaN or infinity. Excluding these before sorting keeps the
+        // denominator of each empirical statistic equal to the number of finite, accepted observations.
+        if (!Double.isFinite(result)) {
+          failCount++;
+          nonFiniteCount++;
+          continue;
+        }
         outputs[successCount] = result;
         successCount++;
       } catch (Exception e) {
         failCount++;
         logger.debug("Monte Carlo iteration {} failed: {}", i + 1, e.getMessage());
       }
+    }
+
+    if (nonFiniteCount > 0) {
+      logger.warn(
+          "Monte Carlo excluded {} non-finite outputs from {} attempts; statistics are conditional on finite outputs",
+          nonFiniteCount, iterations);
     }
 
     // Trim to successful results
@@ -203,7 +219,8 @@ public class MonteCarloSimulator implements Serializable {
     // Compute tornado sensitivity
     List<TornadoEntry> tornado = computeTornado();
 
-    return new MonteCarloResult(outputName, validOutputs, iterations, successCount, failCount, tornado, parameters);
+    return new MonteCarloResult(outputName, validOutputs, iterations, successCount, failCount, nonFiniteCount, tornado,
+        parameters);
   }
 
   /**
@@ -257,6 +274,10 @@ public class MonteCarloSimulator implements Serializable {
         double highResult = runWithSingleParamOverride(i, param.high);
 
         double swing = Math.abs(highResult - lowResult);
+        if (!Double.isFinite(lowResult) || !Double.isFinite(highResult) || !Double.isFinite(swing)) {
+          logger.warn("Tornado calc omitted {}: non-finite endpoint or swing", param.name);
+          continue;
+        }
         String label = param.name + " (" + param.low + "-" + param.high + ")";
         tornado.add(new TornadoEntry(label, lowResult, highResult, swing));
       } catch (Exception e) {
@@ -369,6 +390,8 @@ public class MonteCarloSimulator implements Serializable {
     private final int totalIterations;
     private final int successCount;
     private final int failCount;
+    private final int nonFiniteCount;
+    private final int tornadoFailureCount;
     private final List<TornadoEntry> tornado;
     private final List<UncertainParameter> parameters;
 
@@ -378,20 +401,69 @@ public class MonteCarloSimulator implements Serializable {
      * @param outputName name of the output variable
      * @param sortedValues sorted array of successful output values
      * @param totalIterations total iterations attempted
-     * @param successCount successful iterations
-     * @param failCount failed iterations
+     * @param successCount iterations with finite accepted outputs
+     * @param failCount failed iterations, including non-finite outputs
+     * @param nonFiniteCount failed iterations that returned a non-finite output
      * @param tornado tornado sensitivity entries
      * @param parameters input parameters
      */
     MonteCarloResult(String outputName, double[] sortedValues, int totalIterations, int successCount, int failCount,
-        List<TornadoEntry> tornado, List<UncertainParameter> parameters) {
+        int nonFiniteCount, List<TornadoEntry> tornado, List<UncertainParameter> parameters) {
       this.outputName = outputName;
       this.sortedValues = sortedValues;
       this.totalIterations = totalIterations;
       this.successCount = successCount;
       this.failCount = failCount;
+      this.nonFiniteCount = nonFiniteCount;
+      this.tornadoFailureCount = parameters.size() - tornado.size();
       this.tornado = tornado;
       this.parameters = parameters;
+    }
+
+    /**
+     * Gets the number of randomly sampled iterations attempted, excluding tornado endpoint evaluations.
+     *
+     * @return total number of sample attempts
+     */
+    public int getTotalIterations() {
+      return totalIterations;
+    }
+
+    /**
+     * Gets the number of sampled iterations accepted into the statistics.
+     *
+     * @return count of finite accepted outputs
+     */
+    public int getSuccessCount() {
+      return successCount;
+    }
+
+    /**
+     * Gets the number of sampled iterations excluded from the statistics.
+     *
+     * @return count of failures, including non-finite outputs
+     */
+    public int getFailCount() {
+      return failCount;
+    }
+
+    /**
+     * Gets the subset of failed iterations whose extractor returned NaN or infinity.
+     *
+     * @return number of non-finite sampled outputs
+     */
+    public int getNonFiniteCount() {
+      return nonFiniteCount;
+    }
+
+    /**
+     * Gets the number of tornado parameter evaluations omitted because an endpoint failed or the swing was non-finite.
+     * These are not random samples and do not affect the sample counts.
+     *
+     * @return number of omitted tornado entries
+     */
+    public int getTornadoFailureCount() {
+      return tornadoFailureCount;
     }
 
     /**
@@ -455,10 +527,10 @@ public class MonteCarloSimulator implements Serializable {
     }
 
     /**
-     * Gets the probability that the output is below a threshold.
+     * Gets the empirical probability that the output is below a threshold, conditional on accepted finite outputs.
      *
      * @param threshold the threshold value
-     * @return probability (0 to 1)
+     * @return probability (0 to 1), or NaN when no finite output was accepted
      */
     public double getProbabilityBelow(double threshold) {
       if (sortedValues.length == 0) {
@@ -503,7 +575,18 @@ public class MonteCarloSimulator implements Serializable {
     }
 
     /**
-     * Converts results to JSON format.
+     * Writes a statistic, using JSON null when it is undefined (for example, when all samples fail).
+     *
+     * @param json target object
+     * @param name statistic name
+     * @param value statistic value
+     */
+    private static void addStatistic(JsonObject json, String name, double value) {
+      json.addProperty(name, Double.isFinite(value) ? Double.valueOf(value) : null);
+    }
+
+    /**
+     * Converts results to JSON format. Undefined statistics are represented by null, not a non-standard JSON number.
      *
      * @return JSON representation
      */
@@ -513,11 +596,13 @@ public class MonteCarloSimulator implements Serializable {
       json.addProperty("totalIterations", totalIterations);
       json.addProperty("successCount", successCount);
       json.addProperty("failCount", failCount);
-      json.addProperty("P10", getP10());
-      json.addProperty("P50", getP50());
-      json.addProperty("P90", getP90());
-      json.addProperty("mean", getMean());
-      json.addProperty("stdDev", getStdDev());
+      json.addProperty("nonFiniteCount", nonFiniteCount);
+      json.addProperty("tornadoFailureCount", tornadoFailureCount);
+      addStatistic(json, "P10", getP10());
+      addStatistic(json, "P50", getP50());
+      addStatistic(json, "P90", getP90());
+      addStatistic(json, "mean", getMean());
+      addStatistic(json, "stdDev", getStdDev());
 
       // Input parameters
       JsonArray paramArray = new JsonArray();
@@ -544,7 +629,8 @@ public class MonteCarloSimulator implements Serializable {
       }
       json.add("tornado", tornadoArray);
 
-      return new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create().toJson(json);
+      return new GsonBuilder().setPrettyPrinting().serializeNulls().serializeSpecialFloatingPointValues().create()
+          .toJson(json);
     }
   }
 }
