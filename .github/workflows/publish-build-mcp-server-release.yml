@@ -45,6 +45,7 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
+          cache-read-only: true
 
       # Package an inventory that matches this commit; the generator is stdlib-only.
       - name: Regenerate engineering capability inventory for this commit

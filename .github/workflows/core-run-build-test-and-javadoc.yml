@@ -107,6 +107,7 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
+          cache-read-only: true
       - name: Run documentation-reading JUnit tests
         shell: bash
         run: |
@@ -148,6 +149,7 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
+          cache-read-only: true
       - name: Generate javadoc
         run: mvn -Pserver compile javadoc:javadoc -ntp
 
@@ -276,6 +278,7 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
+          cache-read-only: true
       - name: Build distribution with JDK 21
         run: ./mvnw -B -ntp -Drevision=runtime-smoke -Dmaven.test.skip=true -Dmaven.javadoc.skip=true -Djacoco.skip=true clean package
       - uses: actions/setup-java@v6
@@ -326,6 +329,7 @@ jobs:
           distribution: 'temurin'
           java-version: ${{ matrix.java }}
           cache: 'maven'
+          cache-read-only: true
       - name: Run numerical and absence contracts
         shell: bash
         run: |
@@ -396,6 +400,7 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
+          cache-read-only: true
       - name: Install MCP server and process dependency for agentic benchmarks
         run: mvn -B -ntp -Pserver -pl :neqsim-mcp-server -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
       - name: Run AgentBenchmarkRunner accuracy gate
@@ -456,6 +461,7 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
+          cache-read-only: true
       - name: Run slow-test shard without JaCoCo
         shell: bash
         env:
