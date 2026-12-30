@@ -97,7 +97,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * // Check liquid accumulation
  * LiquidAccumulationTracker accumTracker = pipe.getAccumulationTracker();
  * for (AccumulationZone zone : accumTracker.getAccumulationZones()) {
- *   System.out.println("Accumulation at: " + zone.getPosition() + " m");
+ *   logger.info("Low point zone from {} to {} m", zone.startPosition, zone.endPosition);
  * }
  * }</pre>
  *
@@ -2545,8 +2545,8 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
    * <pre>{@code
    * LiquidAccumulationTracker tracker = pipe.getAccumulationTracker();
    * for (AccumulationZone zone : tracker.getAccumulationZones()) {
-   *   System.out.println("Low point at: " + zone.getPosition());
-   *   System.out.println("Accumulated: " + zone.getAccumulatedVolume() + " m3");
+   *   logger.info("Low point zone from {} to {} m", zone.startPosition, zone.endPosition);
+   *   logger.info("Liquid in zone: {} m3", zone.liquidVolume);
    * }
    * }</pre>
    *

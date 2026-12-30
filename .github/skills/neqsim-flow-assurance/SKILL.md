@@ -2218,6 +2218,8 @@ Check `getMassResidual()` (kg in, minus kg out, minus change in content, for the
 that entered, and compare the outlet stream with the feed. They are equal only at steady state. The residual
 is large for vertical pipes and pipes with a low point, where the accumulation model adds liquid. Do not use
 those results.
+A low point at the inlet or outlet (`AccumulationZone.isAtPipeEnd()`) is only measured: no liquid is added and no slug
+is released. Put the flowline and the riser in one pipe to study slugging at the riser base.
 
 ### TwoFluidPipe static terrain initialization
 
