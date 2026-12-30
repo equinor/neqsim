@@ -9,7 +9,10 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "devtools"))
 
 
-@pytest.mark.skipif(not (ROOT / "target" / "classes").is_dir(), reason="requires mvnw compile")
+@pytest.mark.skipif(
+    not (ROOT / "neqsim-process" / "target" / "classes").is_dir(),
+    reason="requires mvnw compile",
+)
 def test_common_driver(tmp_path):
     pytest.importorskip("jpype")
     from neqsim_dev_setup import neqsim_init

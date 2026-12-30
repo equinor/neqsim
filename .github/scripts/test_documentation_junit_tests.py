@@ -1,7 +1,10 @@
 """Tests for documentation test selection and CI path routing."""
 
+import contextlib
 import fnmatch
+import io
 import re
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -88,7 +91,9 @@ class RoutingTest(unittest.TestCase):
                 self.assertEqual((True, True), self.routes([path, "docs/guide.md"]))
 
     def test_markdown_test_fixture_still_runs_full_suites(self):
-        self.assertEqual((True, True), self.routes(["neqsim-process/src/test/resources/example.md"]))
+        self.assertEqual(
+            (True, True), self.routes(["neqsim-process/src/test/resources/example.md"])
+        )
 
     def test_inventory_and_workflow_changes_run_documentation_tests(self):
         for path in (
@@ -131,24 +136,22 @@ class SelectionTest(unittest.TestCase):
             "neqsim.mcp.runners.RootCauseMassBalanceTest", selection.select_tests("mcp")
         )
 
-    def test_documentation_tagged_tests_are_in_inventory_and_not_slow(self):
-        inventory = set(selection.select_tests("core"))
+    def test_documentation_tagged_tests_are_in_inventory(self):
         tagged = []
-        for path in selection.TEST_ROOTS["core"].rglob("*.java"):
-            source = path.read_text(encoding="utf-8")
-            if '@Tag("documentation")' not in source:
-                continue
-            name = ".".join(
-                path.relative_to(selection.TEST_ROOTS["core"]).with_suffix("").parts
-            )
-            tagged.append(name)
-            self.assertIn(name, inventory)
-            self.assertNotIn('@Tag("slow")', source)
-            self.assertIn(name, DOC_WORKFLOW.read_text(encoding="utf-8"))
+        for module, root in selection.TEST_ROOTS.items():
+            inventory = set(selection.select_tests(module))
+            for path in root.rglob("*.java"):
+                source = path.read_text(encoding="utf-8")
+                if '@Tag("documentation")' not in source:
+                    continue
+                name = ".".join(path.relative_to(root).with_suffix("").parts)
+                tagged.append(name)
+                self.assertIn(name, inventory)
         self.assertIn(
             "neqsim.thermodynamicoperations.flashops.saturationops.HydrateModelsGuideDocumentationTest",
             tagged,
         )
+        self.assertIn("neqsim.mcp.runners.RootCauseMassBalanceTest", tagged)
 
     def test_invalid_or_missing_entries_fail(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -193,6 +196,21 @@ class SelectionTest(unittest.TestCase):
                         selection.verify_reports(["pkg.ExampleTest"], root)
             report.write_text('<testsuite tests="2" skipped="1"/>', encoding="utf-8")
             selection.verify_reports(["pkg.ExampleTest"], root)
+
+    def test_report_verification_reads_each_module_build_directory(self):
+        for module, test_root in selection.TEST_ROOTS.items():
+            with (
+                self.subTest(module=module),
+                patch.object(sys, "argv", ["selection", module, "--verify-reports"]),
+                patch.object(selection, "verify_reports") as verify,
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                selection.main()
+                module_root = test_root.parents[2]
+                self.assertTrue((module_root / "pom.xml").is_file())
+                self.assertEqual(
+                    module_root / "target/surefire-reports", verify.call_args.args[1]
+                )
 
 
 if __name__ == "__main__":

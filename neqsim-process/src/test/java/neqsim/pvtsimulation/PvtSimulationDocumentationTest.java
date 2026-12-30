@@ -19,6 +19,7 @@ import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.pvtsimulation.simulation.MultiStageSeparatorTest;
@@ -44,6 +45,7 @@ class PvtSimulationDocumentationTest {
    * @throws Exception if the guide source cannot be compiled or executed
    */
   @Test
+  @Tag("documentation")
   void multiStageSeparatorQuickStartCompilesAndRunsFromGuide() throws Exception {
     String source = markedExampleSource();
 

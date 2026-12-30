@@ -156,6 +156,7 @@ class IndependentGasLabTankTest {
     }
     assertTrue(originalError > 1e-5);
     assertArrayEquals(before, SerializationUtils.serialize(model));
+    Files.createDirectories(Paths.get("target"));
     Files.write(Paths.get("target", "independent-gas-lab.json"),
         new Gson().toJson(diagnostics).getBytes(StandardCharsets.UTF_8));
   }
@@ -252,6 +253,7 @@ class IndependentGasLabTankTest {
     report.put("holdoutChiSquare", fit.getHoldoutChiSquare());
     report.put("shiftedHoldoutChiSquare", shifted.getHoldoutChiSquare());
     report.put("rows", diagnostics);
+    Files.createDirectories(Paths.get("target"));
     Files.write(Paths.get("target", "independent-gas-tank.json"),
         new Gson().toJson(report).getBytes(StandardCharsets.UTF_8));
   }
@@ -388,6 +390,7 @@ class IndependentGasLabTankTest {
       }
     }
     assertArrayEquals(before, SerializationUtils.serialize(model));
+    Files.createDirectories(Paths.get("target"));
     Files.write(Paths.get("target", "independent-gas-continuous.json"),
         new Gson().toJson(diagnostics).getBytes(StandardCharsets.UTF_8));
   }
@@ -481,6 +484,7 @@ class IndependentGasLabTankTest {
     assertEquals(results.get(0).getInitialVolumeM3(), results.get(3).getInitialVolumeM3(), 0);
     assertEquals(results.get(0).getCalibrationChiSquare(), results.get(3).getCalibrationChiSquare(), 0);
     assertArrayEquals(before, SerializationUtils.serialize(model));
+    Files.createDirectories(Paths.get("target"));
     Files.write(Paths.get("target", "independent-gas-weighted.json"),
         new Gson().toJson(diagnostics).getBytes(StandardCharsets.UTF_8));
   }

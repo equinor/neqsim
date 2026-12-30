@@ -2446,7 +2446,7 @@ public class DocExamplesCompilationTest {
   @Test
   void testMercuryDistributionStudyExample() {
     SystemInterface e300Fluid = neqsim.thermo.util.readwrite.EclipseFluidReadWrite
-        .read("src/test/java/neqsim/thermo/util/readwrite/fluid1.e300");
+        .read("neqsim-process/src/test/java/neqsim/thermo/util/readwrite/fluid1.e300");
     SystemInterface fluid = neqsim.thermo.util.mercury.MercuryFluidConverter.toUmrPruMc(e300Fluid, 100.0, "ug/Sm3");
 
     ProcessSystem process = new ProcessSystem();

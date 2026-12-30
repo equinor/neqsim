@@ -19,6 +19,7 @@ import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -43,13 +44,14 @@ public class DataSmootherTest {
   }
 
   @Test
+  @Tag("documentation")
   void documentationExampleCompilesAndRuns() throws Exception {
     Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
     Path guidePath = repositoryRoot.resolve("docs/statistics/data_analysis.md");
     String guide = new String(Files.readAllBytes(guidePath), StandardCharsets.UTF_8);
     String source = new String(
-        Files.readAllBytes(
-            repositoryRoot.resolve("src/main/java/neqsim/statistics/dataanalysis/datasmoothing/DataSmoother.java")),
+        Files.readAllBytes(repositoryRoot
+            .resolve("neqsim-process/src/main/java/neqsim/statistics/dataanalysis/datasmoothing/DataSmoother.java")),
         StandardCharsets.UTF_8);
 
     assertTrue(source.contains("public DataSmoother(double[] nonSmoothedNumbers, int nl, int nr, int ld, int m)"));

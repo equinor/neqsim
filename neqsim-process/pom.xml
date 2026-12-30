@@ -39,7 +39,8 @@
 		all tests. "benchmark" marks assertion-free profiling classes that only emit reports; they are
 		never run in CI. -->
 		<excludedTestGroups>slow,benchmark,documentation</excludedTestGroups>
-		<testWorkingDirectory>${project.basedir}</testWorkingDirectory>
+		<!-- Tests read repository files (docs, README, workflows), so they run from the root. -->
+		<testWorkingDirectory>${project.basedir}/..</testWorkingDirectory>
 		<surefire.forkCount>1</surefire.forkCount>
 		<!-- Keep Maven PMD's default rules and report locations for full Code Health runs. -->
 		<pmd.ruleset>/rulesets/java/maven-pmd-plugin-default.xml</pmd.ruleset>
@@ -425,6 +426,8 @@
 					systems. -->
 					<runOrder>alphabetical</runOrder>
 					<workingDirectory>${testWorkingDirectory}</workingDirectory>
+					<!-- Surefire sets the basedir system property from this parameter. -->
+					<basedir>${testWorkingDirectory}</basedir>
 					<!-- Test classes run in one JVM by default. CI sets -Dsurefire.forkCount=3 to
 					run
 					     classes in parallel JVMs (each with its own static state); reuseForks keeps JVM start-up cost low. -->
@@ -444,6 +447,8 @@
 						--add-opens=java.base/java.lang=ALL-UNNAMED
 						--add-opens=java.base/java.io=ALL-UNNAMED
 						--add-opens=java.base/java.lang.reflect=ALL-UNNAMED</argLine>
+					<workingDirectory>${testWorkingDirectory}</workingDirectory>
+					<basedir>${testWorkingDirectory}</basedir>
 				</configuration>
 			</plugin>
 			<plugin>

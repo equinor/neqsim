@@ -15,6 +15,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -24,6 +25,7 @@ class OptimizationGuideExamplesTest {
   Path temporaryDirectory;
 
   @Test
+  @Tag("documentation")
   void batchStudyExampleExecutesEveryCase() throws Exception {
     runExample("batch-studies.md", "### Basic Usage", "BatchGuideExample",
         "if (result.getSuccessCount() != 30 || result.getFailureCount() != 0) {"
@@ -31,6 +33,7 @@ class OptimizationGuideExamplesTest {
   }
 
   @Test
+  @Tag("documentation")
   void multiObjectiveExampleProducesFeasiblePowerThroughputTradeoffs() throws Exception {
     runExample("multi-objective-optimization.md", "### Example 1: Basic Throughput vs Power Optimization",
         "ParetoGuideExample",
@@ -41,6 +44,7 @@ class OptimizationGuideExamplesTest {
   }
 
   @Test
+  @Tag("documentation")
   void pressureBoundaryExampleFindsAFeasibleOperatingPoint() throws Exception {
     runExample("flow-rate-optimization.md", "### Basic Flow Rate Calculation", "FlowGuideExample",
         "if (result == null || !result.isFeasible() || result.getFlowRate() <= 0"
@@ -48,6 +52,7 @@ class OptimizationGuideExamplesTest {
   }
 
   @Test
+  @Tag("documentation")
   void algebraicSqpExampleReachesTheAnalyticalSolution() throws Exception {
     runExample("sqp_optimizer.md", "## Basic Usage", "SqpAlgebraGuideExample",
         "if (!result.isConverged() || Math.abs(result.getOptimalPoint()[0] - 1.5) > 1e-5"
@@ -56,6 +61,7 @@ class OptimizationGuideExamplesTest {
   }
 
   @Test
+  @Tag("documentation")
   void compressorSqpExampleRestoresTheOptimalProcess() throws Exception {
     runExample("sqp_optimizer.md", "## Process Optimization Example", "SqpProcessGuideExample",
         "if (!result.isConverged() || result.getOptimalPoint()[0] <= 8.0" + " || result.getOptimalPoint()[0] >= 60.0) {"
@@ -66,23 +72,27 @@ class OptimizationGuideExamplesTest {
   }
 
   @Test
+  @Tag("documentation")
   void synthesisExampleProducesAFeasibleProcess() throws Exception {
     runExample("process-researcher.md", "## Java Example", "ResearchGuideExample",
         "if (best.getProcessSystem() == null) { throw new AssertionError(\"No simulated candidate\"); }");
   }
 
   @Test
+  @Tag("documentation")
   void steadyStateExampleReachesReconciliation() throws Exception {
     runExample("data-reconciliation.md", "### SSD Java Example", "SteadyStateGuideExample",
         "if (!ssResult.isAtSteadyState()) { throw new AssertionError(\"SSD example never became steady\"); }");
   }
 
   @Test
+  @Tag("documentation")
   void completeReconciliationExampleRuns() throws Exception {
     runExample("data-reconciliation.md", "## Complete Java Example", "SeparatorReconciliation", "");
   }
 
   @Test
+  @Tag("documentation")
   void designFrameworkExampleStartsInsideTheMapAndRetainsFeasibleCapacity() throws Exception {
     runExample("../DESIGN_FRAMEWORK.md", "### Optimization with Multiple Equipment Types", "DesignCapacityGuideExample",
         "if (!result.isFeasible() || result.getBottleneckUtilization() > 0.95001"

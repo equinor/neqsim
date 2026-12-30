@@ -19,7 +19,7 @@ def _checkout_root():
     p = Path(__file__).resolve().parent
     for _ in range(5):
         if (p / "pom.xml").is_file() and (
-            p / "src" / "main" / "java" / "neqsim"
+            p / "neqsim-process" / "src" / "main" / "java" / "neqsim"
         ).is_dir():
             return p
         p = p.parent

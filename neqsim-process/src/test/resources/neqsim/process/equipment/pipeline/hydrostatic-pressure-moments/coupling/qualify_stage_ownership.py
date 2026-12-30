@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent
 REPO = next(path for path in ROOT.parents if (path / "pom.xml").is_file())
 SOURCE = (
     REPO
-    / "neqsim-process/src/main/java/neqsim/process/equipment/pipeline/twophasepipe/TwoFluidConservationEquations.java"
+    / "src/main/java/neqsim/process/equipment/pipeline/twophasepipe/TwoFluidConservationEquations.java"
 )
 
 

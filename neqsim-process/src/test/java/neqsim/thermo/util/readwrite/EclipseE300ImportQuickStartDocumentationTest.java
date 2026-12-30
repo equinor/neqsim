@@ -17,6 +17,7 @@ import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.NeqSimTest;
@@ -29,8 +30,8 @@ import neqsim.NeqSimTest;
  */
 class EclipseE300ImportQuickStartDocumentationTest extends NeqSimTest {
   private static final Path GUIDE = Paths.get("docs", "pvtsimulation", "eclipse_e300_fluid_import.md");
-  private static final Path WATER_FIXTURE = Paths.get("src", "test", "java", "neqsim", "thermo", "util", "readwrite",
-      "fluid_water.E300");
+  private static final Path WATER_FIXTURE = Paths.get("neqsim-process", "src", "test", "java", "neqsim", "thermo",
+      "util", "readwrite", "fluid_water.E300");
   private static final String QUICK_START_MARKER = "<!-- e300-import-example: java-quickstart -->";
   private static final Pattern JAVA_FENCE = Pattern.compile("```java\\r?\\n(.*?)\\r?\\n```", Pattern.DOTALL);
 
@@ -43,6 +44,7 @@ class EclipseE300ImportQuickStartDocumentationTest extends NeqSimTest {
    * @throws Exception if the guide, compiler, fixture, or example invocation fails
    */
   @Test
+  @Tag("documentation")
   void literalE300ImportExampleCompilesAndRuns() throws Exception {
     String markdown = new String(Files.readAllBytes(GUIDE), StandardCharsets.UTF_8);
     Matcher allFences = JAVA_FENCE.matcher(markdown);

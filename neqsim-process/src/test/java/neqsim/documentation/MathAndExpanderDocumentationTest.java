@@ -24,6 +24,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
 import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -49,6 +50,7 @@ class MathAndExpanderDocumentationTest {
    * @throws Exception if a source document cannot be read
    */
   @TestFactory
+  @Tag("documentation")
   List<DynamicTest> documentedExamples() throws Exception {
     Map<String, String> checks = new LinkedHashMap<String, String>();
     checks.put("math-newton", "assertEquals(Math.sqrt(2.0), root, 1e-9); assertTrue(residual < 1e-9);");

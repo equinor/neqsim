@@ -130,7 +130,7 @@ public class ConstantVolumeDepletionTest {
 
   @Test
   void testRunEclipseInput() {
-    File file = new File("src/test/java/neqsim/pvtsimulation/simulation");
+    File file = new File("neqsim-process/src/test/java/neqsim/pvtsimulation/simulation");
     String fileFluid1 = file.getAbsolutePath() + "/EclipseModel.e300";
     SystemInterface fluid1 = neqsim.thermo.util.readwrite.EclipseFluidReadWrite.read(fileFluid1);
     // TODO: check why not working with multiphase

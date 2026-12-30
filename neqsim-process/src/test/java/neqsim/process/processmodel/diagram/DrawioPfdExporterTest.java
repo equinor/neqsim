@@ -435,7 +435,7 @@ public class DrawioPfdExporterTest {
    */
   @Test
   void exportsDexpiPid() throws Exception {
-    File dexpi = new File("src/test/resources/dexpi/C01V04-VER.EX01.xml");
+    File dexpi = new File("neqsim-process/src/test/resources/dexpi/C01V04-VER.EX01.xml");
     if (!dexpi.exists()) {
       return;
     }

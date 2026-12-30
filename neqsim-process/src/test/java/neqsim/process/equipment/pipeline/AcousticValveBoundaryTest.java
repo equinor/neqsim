@@ -338,6 +338,7 @@ class AcousticValveBoundaryTest {
       row.addProperty("physicalConservation", Math.abs(residual) <= 1.0e-9 ? "PASS" : "FAIL");
       evidence.add(row);
     }
+    Files.createDirectories(Paths.get("target"));
     Files.write(Paths.get("target", "ss-physical-valve-volume.json"),
         evidence.toString().getBytes(StandardCharsets.UTF_8));
   }
@@ -380,6 +381,7 @@ class AcousticValveBoundaryTest {
         }
       }
     }
+    Files.createDirectories(Paths.get("target"));
     Files.write(Paths.get("target", "ss-physical-valve-matrix.json"),
         evidence.toString().getBytes(StandardCharsets.UTF_8));
   }
@@ -392,7 +394,8 @@ class AcousticValveBoundaryTest {
   @Test
   void studyInputAndOutput() throws Exception {
     JsonObject input = JsonParser.parseString(new String(
-        Files.readAllBytes(Paths.get("src/test/resources/neqsim/process/pipeline/safety-shutdown-valve/input.json")),
+        Files.readAllBytes(
+            Paths.get("neqsim-process/src/test/resources/neqsim/process/pipeline/safety-shutdown-valve/input.json")),
         StandardCharsets.UTF_8)).getAsJsonObject();
     JsonObject result = JsonParser.parseString(WaterHammerStudy.run(input.toString())).getAsJsonObject();
     assertEquals("success", result.get("status").getAsString(), result.toString());
@@ -411,6 +414,7 @@ class AcousticValveBoundaryTest {
     assertEquals(stored, result.getAsJsonObject("validation").get("acousticStoredVolume_m3").getAsDouble(), 1.0e-9);
     assertEquals("NOT_EVALUATED",
         result.getAsJsonObject("validation").get("safetyShutdownQualification").getAsString());
+    Files.createDirectories(Paths.get("target"));
     Files.write(Paths.get("target", "ss-physical-valve-input.json"), input.toString().getBytes(StandardCharsets.UTF_8));
     Files.write(Paths.get("target", "ss-physical-valve-output.json"),
         result.toString().getBytes(StandardCharsets.UTF_8));

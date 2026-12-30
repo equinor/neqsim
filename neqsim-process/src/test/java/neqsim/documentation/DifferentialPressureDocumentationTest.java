@@ -17,6 +17,7 @@ import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -77,10 +78,12 @@ class DifferentialPressureDocumentationTest {
    * @throws Exception if extraction, compilation, class loading, or execution fails
    */
   @Test
+  @Tag("documentation")
   void differentialPressureProgramCompilesAndRuns() throws Exception {
     String guideText = guide();
-    assertTrue(guideText.contains("[`DifferentialPressureDocumentationTest`]"
-        + "(../../../src/test/java/neqsim/documentation/" + "DifferentialPressureDocumentationTest.java)"));
+    assertTrue(guideText.contains(
+        "[`DifferentialPressureDocumentationTest`]" + "(../../../neqsim-process/src/test/java/neqsim/documentation/"
+            + "DifferentialPressureDocumentationTest.java)"));
     assertEquals(1, countOccurrences(guideText, "./mvnw -Dtest=DifferentialPressureDocumentationTest test"));
 
     Path outputDirectory = Files.createTempDirectory("differential-pressure-docs");

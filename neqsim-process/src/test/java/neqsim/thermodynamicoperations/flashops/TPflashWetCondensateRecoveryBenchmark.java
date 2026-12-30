@@ -39,7 +39,7 @@ public final class TPflashWetCondensateRecoveryBenchmark {
       allocationBean.setThreadAllocatedMemoryEnabled(true);
     }
     SystemInterface template = EclipseFluidReadWrite
-        .read("src/test/java/neqsim/thermo/util/readwrite/pa_universal.e300");
+        .read("neqsim-process/src/test/java/neqsim/thermo/util/readwrite/pa_universal.e300");
     EclipseFluidReadWrite.addWaterToFluid(template, 0.5);
     measure("dry-recovery-screen", template, 0.0, false, 2000);
     measure("undersaturated-recovery-screen", template, 0.006, false, 2000);

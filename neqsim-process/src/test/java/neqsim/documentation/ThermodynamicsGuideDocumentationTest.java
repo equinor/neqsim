@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -37,6 +38,7 @@ class ThermodynamicsGuideDocumentationTest {
 
   /** Verifies the guide contract, compiles the literal Java 17 source, and executes it. */
   @Test
+  @Tag("documentation")
   void independentDewPointExampleCompilesAndRuns() throws Exception {
     String source = exampleSource();
 

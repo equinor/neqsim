@@ -16,6 +16,7 @@ import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -113,6 +114,7 @@ class SystemEOSCGEosCO2SO2Test extends neqsim.NeqSimTest {
   }
 
   @Test
+  @Tag("documentation")
   void documentedMixtureProgramCompilesAndRuns(@TempDir Path directory) throws Exception {
     Path guide = Paths.get(System.getProperty("basedir", "."), "docs/thermo/eoscg_co2_so2.md");
     String markdown = new String(Files.readAllBytes(guide), StandardCharsets.UTF_8);

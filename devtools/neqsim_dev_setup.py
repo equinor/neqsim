@@ -449,7 +449,7 @@ def _run_compile(root):
 
 
 def _has_compiled_classes(classes_dir):
-    """Return True when target/classes contains compiled Java classes."""
+    """Return True when a module's target/classes contains compiled Java classes."""
     return classes_dir.exists() and any(classes_dir.rglob("*.class"))
 
 
@@ -547,7 +547,7 @@ def neqsim_init(
 
     Because this starts the JVM itself, a later ``from neqsim import jneqsim``
     (the pip wheel) attaches to THIS JVM and therefore resolves classes from
-    ``target/classes`` — no packaged/copied JAR needed. Pass
+    ``neqsim-process/target/classes`` — no packaged/copied JAR needed. Pass
     ``convert_strings=False`` for notebooks written against the wheel, whose
     default JVM uses ``convertStrings=False``.
 
@@ -636,13 +636,13 @@ def neqsim_init(
             ns = types.SimpleNamespace()
             ns.PROJECT_ROOT = root
             ns.JClass = jpype.JClass
-            _attach_source(ns, root / "target" / "classes", reused=True)
+            _attach_source(ns, root / "neqsim-process" / "target" / "classes", reused=True)
             _verify_mcp_runner_source(mcp_classes_dir, reused=True)
             return ns
 
     jvm_library = _ensure_checkout_jdk()
-    classes_dir = root / "target" / "classes"
-    resources_dir = root / "src" / "main" / "resources"
+    classes_dir = root / "neqsim-process" / "target" / "classes"
+    resources_dir = root / "neqsim-process" / "src" / "main" / "resources"
 
     if (
         recompile

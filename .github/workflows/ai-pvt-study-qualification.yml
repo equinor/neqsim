@@ -88,7 +88,7 @@ jobs:
           root = Path.cwd()
           test_module = root / "devtools/tests/pvt/test_pvt_proxy_integration.py"
           neqsim_init(project_root=root)
-          print("Verified engine:", verify_loaded_source(root / "target/classes"))
+          print("Verified engine:", verify_loaded_source(root / "neqsim-process/target/classes"))
           report = Path(os.environ["RUNNER_TEMP"]) / "pvt-evidence/proxy.xml"
           status = pytest.main(["-q", "-p", "no:faulthandler", str(test_module),
                                 "--junitxml", str(report)])

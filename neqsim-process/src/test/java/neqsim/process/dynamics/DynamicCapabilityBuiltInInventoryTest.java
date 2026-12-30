@@ -51,7 +51,7 @@ import neqsim.process.safety.release.ReleaseInventory;
 
 /** CI inventory gate for built-in implementations of the standard transient boundary. */
 public class DynamicCapabilityBuiltInInventoryTest extends neqsim.NeqSimTest {
-  private static final Path SOURCE_ROOT = Paths.get("src", "main", "java");
+  private static final Path SOURCE_ROOT = Paths.get("neqsim-process", "src", "main", "java");
   private static final Path PROCESS_SOURCE_ROOT = SOURCE_ROOT.resolve(Paths.get("neqsim", "process"));
   private static final Pattern STANDARD_TRANSIENT_OVERRIDE = Pattern.compile(
       "\\bvoid\\s+runTransient\\s*\\(\\s*(?:final\\s+)?double\\s+\\w+\\s*,\\s*(?:final\\s+)?(?:java\\.util\\.)?UUID\\s+\\w+");

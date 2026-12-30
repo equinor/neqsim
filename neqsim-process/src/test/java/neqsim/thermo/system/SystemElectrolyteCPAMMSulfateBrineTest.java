@@ -193,7 +193,8 @@ class SystemElectrolyteCPAMMSulfateBrineTest extends neqsim.NeqSimTest {
   @Test
   void shippedLoggingConfigurationShowsTheWarning() throws IOException {
     Properties configuration = new Properties();
-    try (InputStream stream = Files.newInputStream(Paths.get("src", "main", "resources", "log4j2.properties"))) {
+    try (InputStream stream = Files
+        .newInputStream(Paths.get("neqsim-process", "src", "main", "resources", "log4j2.properties"))) {
       configuration.load(stream);
     }
     assertEquals(SystemElectrolyteCPAMM.class.getName(), configuration.getProperty("logger.cpammions.name"));

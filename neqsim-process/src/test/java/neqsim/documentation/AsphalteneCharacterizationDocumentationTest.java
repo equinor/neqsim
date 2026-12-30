@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -42,6 +43,7 @@ class AsphalteneCharacterizationDocumentationTest {
    * @throws Exception if the example cannot be extracted, compiled, or executed
    */
   @Test
+  @Tag("documentation")
   void completeExampleCompilesAndRuns() throws Exception {
     String source = markedExampleSource();
     assertFalse(source.contains("System.out"));
@@ -64,6 +66,7 @@ class AsphalteneCharacterizationDocumentationTest {
    * @throws Exception if the guide cannot be read
    */
   @Test
+  @Tag("documentation")
   void guideUsesCurrentApisAndSafeBoundaries() throws Exception {
     String markdown = new String(Files.readAllBytes(GUIDE), StandardCharsets.UTF_8);
     assertFalse(markdown.contains("calcColloidalInstabilityIndex"));

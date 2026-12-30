@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "thermo" / "phase" / "README.md"
 PHASE_INTERFACE = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"
@@ -18,11 +18,11 @@ PHASE_INTERFACE = (
     / "PhaseInterface.java"
 )
 PHASE_TYPE = (
-    ROOT / "src" / "main" / "java" / "neqsim" / "thermo" / "phase" / "PhaseType.java"
+    ROOT / "neqsim-process/src" / "main" / "java" / "neqsim" / "thermo" / "phase" / "PhaseType.java"
 )
 SYSTEM_INTERFACE = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"
@@ -32,7 +32,7 @@ SYSTEM_INTERFACE = (
 )
 THERMODYNAMIC_OPERATIONS = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"
@@ -261,7 +261,7 @@ class PhasePackageDocumentationContractTest(unittest.TestCase):
         guide = read(GUIDE)
         regression = read(
             ROOT
-            / "src"
+            / "neqsim-process/src"
             / "test"
             / "java"
             / "neqsim"

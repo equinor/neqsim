@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PAGE_PATH = ROOT / "docs" / "safety" / "INTEGRATED_SAFETY_SYSTEMS.md"
 SOURCE_PATH = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"
