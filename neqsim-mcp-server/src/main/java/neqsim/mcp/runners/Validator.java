@@ -501,7 +501,7 @@ public class Validator {
       issues.add(Issue.error("SCHEMA_VIOLATION", violation,
           "Compare with getSchema('" + toolName + "', 'input'); field names and units are listed per property"));
     }
-    boolean fieldCheckCovered = InputFieldCheck.covers(toolName, arguments);
+    boolean fieldCheckCovered = InputFieldCheck.covers(toolName);
     List<InputFieldCheck.UnusedField> unusedFields = InputFieldCheck.find(toolName, arguments);
     for (InputFieldCheck.UnusedField field : unusedFields) {
       issues.add(Issue.warning("UNKNOWN_FIELD", field.message(toolName),

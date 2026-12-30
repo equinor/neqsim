@@ -1632,7 +1632,7 @@ public final class SchemaCatalog {
 
     Map<String, Object> properties = new LinkedHashMap<String, Object>();
     properties.put("studyName", stringProp("Study name or scenario identifier"));
-    properties.put("model", enumProp("Thermodynamic model", Arrays.asList("SRK", "PR")));
+    properties.put("model", enumProp("Thermodynamic model", Arrays.asList("SRK", "PR", "CPA")));
 
     Map<String, Object> components = new LinkedHashMap<String, Object>();
     components.put("type", "object");
@@ -1641,14 +1641,30 @@ public final class SchemaCatalog {
     addProps.put("type", "number");
     components.put("additionalProperties", addProps);
     properties.put("components", components);
+    properties.put("composition", sameAs("components"));
 
-    properties.put("temperature_C", numberProp("Inlet temperature in Celsius"));
+    properties.put("temperature_C", numberProp("Inlet temperature in Celsius; default 20"));
+    properties.put("inletTemperature_C", sameAs("temperature_C"));
     properties.put("pressure_bara",
-        numberProp("Inlet pressure in bara. Leave out with pumpBoundary: suction pressure plus pump head is used"));
-    properties.put("designPressure_bara", numberProp("Pipe design pressure or MAOP in bara"));
+        numberProp("Inlet pressure in bara. Default 10. Leave out with pumpBoundary: suction pressure plus "
+            + "pump head is used"));
+    properties.put("inletPressure_bara", sameAs("pressure_bara"));
+    properties.put("designPressure_bara",
+        numberProp("Pipe design pressure or MAOP in bara. Without it, the peak pressure is not compared with a limit"));
+    properties.put("maxAllowablePressure_bara", sameAs("designPressure_bara"));
+    properties.put("MAOP_bara", sameAs("designPressure_bara"));
     properties.put("simulationTime_s", numberProp("Simulation duration in seconds"));
+    properties.put("duration_s", sameAs("simulationTime_s"));
     properties.put("timeStep_s", numberProp("Requested transient time step in seconds"));
-    properties.put("closureTime_s", numberProp("Default valve closure duration in seconds"));
+    properties.put("dt_s", sameAs("timeStep_s"));
+    properties.put("closureTime_s", numberProp("Valve closure duration in seconds without eventSchedule; default 0.2"));
+    properties.put("valveClosureTime_s", sameAs("closureTime_s"));
+    properties.put("closureDuration_s", sameAs("closureTime_s"));
+    properties.put("closureStart_s", numberProp("Start of the closure in seconds without eventSchedule; default 0"));
+    properties.put("valveOpening", numberProp("Valve opening at the start, 0 to 1; default 1"));
+    properties.put("initialValveOpening", sameAs("valveOpening"));
+    properties.put("pipeName", stringProp("Name of the pipe"));
+    properties.put("sourceReferences", untypedArraySchema("Sources of the input, repeated in the result"));
 
     properties.put("valveBackPressure_bara", numberProp("Independent absolute valve receiver pressure, bara"));
     properties.put("upstreamBoundary", enumProp("Initial acoustic inlet condition",
@@ -1668,6 +1684,9 @@ public final class SchemaCatalog {
     liftProperties.put("maximumLift_m", numberProp("Positive upper stop, m"));
     liftProperties.put("initialLift_m", numberProp("Initial force/flow-balanced open lift, m"));
     liftProperties.put("provenance", stringProp("Required source/applicability; declare synthetic inputs"));
+    properties.put("downstreamBoundary", stringProp("Acoustic outlet condition; default VALVE"));
+    properties.put("pumpBoundary", pumpBoundarySchema());
+    properties.put("valveBoundary", valveBoundarySchema());
     liftValve.put("properties", liftProperties);
     liftValve.put("required", new ArrayList<String>(liftProperties.keySet()));
     properties.put("liftCheckValve", liftValve);
@@ -1676,6 +1695,7 @@ public final class SchemaCatalog {
     flowRate.put("type", "object");
     Map<String, Object> frProps = new LinkedHashMap<String, Object>();
     frProps.put("value", numberProp("Numeric flow-rate value"));
+    frProps.put("amount", sameAs("value"));
     frProps.put("unit", stringProp("Flow-rate unit, for example kg/hr"));
     flowRate.put("properties", frProps);
     properties.put("flowRate", flowRate);
@@ -1683,38 +1703,228 @@ public final class SchemaCatalog {
     Map<String, Object> pipe = new LinkedHashMap<String, Object>();
     pipe.put("type", "object");
     pipe.put("description", "Equivalent pipe geometry for single-line screening");
-    Map<String, Object> pipeProps = new LinkedHashMap<String, Object>();
-    pipeProps.put("length_m", numberProp("Pipe length in metres"));
-    pipeProps.put("diameter_m", numberProp("Pipe internal diameter in metres"));
-    pipeProps.put("wallThickness_m", numberProp("Pipe wall thickness in metres"));
-    pipeProps.put("roughness_m", numberProp("Pipe roughness in metres"));
-    pipeProps.put("elevation_m", numberProp("Elevation change from inlet to outlet in metres"));
-    pipeProps.put("numberOfNodes", intProp("Transient computational node count"));
-    pipeProps.put("waveSpeed_m_s", numberProp("Optional acoustic wave-speed override"));
+    Map<String, Object> pipeProps = hammerPipeFields();
+    Map<String, Object> numerics = new LinkedHashMap<String, Object>();
+    numerics.put("numberOfNodes", intProp("Transient computational node count; default 80"));
+    numerics.put("nodes", sameAs("numberOfNodes"));
+    numerics.put("courantNumber", numberProp("Courant number, at most 1; default 0.9"));
+    numerics.put("waveSpeed_m_s", numberProp("Optional acoustic wave-speed override"));
+    numerics.put("waveSpeed", sameAs("waveSpeed_m_s"));
+    pipeProps.putAll(numerics);
     pipe.put("properties", pipeProps);
     properties.put("pipe", pipe);
+    properties.put("pipeline", sameAs("pipe", pipeProps));
+    // The study reads the pipe fields at the top level too, but not with every alias.
+    properties.putAll(numerics);
+    for (String field : Arrays.asList("length_m", "diameter_m", "wallThickness_m", "wallThickness", "roughness_m",
+        "pipeWallRoughness", "elevation_m", "elevationChange_m")) {
+      properties.put(field, Map.of("description", "Same as pipe." + field + ", which has priority"));
+    }
 
     Map<String, Object> route = new LinkedHashMap<String, Object>();
     route.put("type", "object");
     route.put("description", "Optional STID/E3D route with segments containing length, diameter, elevation, "
         + "wall thickness, roughness, and minorLosses");
+    route.put("properties", Map.of("segments", hammerSegmentsSchema()));
     properties.put("stidRoute", route);
+    properties.put("route", sameAs("stidRoute", Map.of("segments", hammerSegmentsSchema())));
+    properties.put("lineListRoute", sameAs("stidRoute", Map.of("segments", hammerSegmentsSchema())));
 
     Map<String, Object> fieldData = new LinkedHashMap<String, Object>();
     fieldData.put("type", "object");
     fieldData.put("description", "Optional tagreader overrides such as inletPressure_bara, inletTemperature_C, "
         + "flowRate_kg_hr, and valveOpening");
+    Map<String, Object> measured = hammerFieldData();
+    fieldData.put("properties", measured);
     properties.put("fieldData", fieldData);
+    properties.put("tagreader", sameAs("fieldData", measured));
+    properties.put("tags", sameAs("fieldData", measured));
 
     Map<String, Object> events = new LinkedHashMap<String, Object>();
     events.put("type", "array");
     events.put("description", "Valve event schedule with type, startTime_s, duration_s, startOpening, endOpening");
-    events.put("items", objectProp("Valve closure or opening event"));
+    Map<String, Object> event = objectProp("Valve closure or opening event");
+    event.put("properties", hammerEventFields());
+    events.put("items", event);
     properties.put("eventSchedule", events);
 
     schema.put("properties", properties);
-    schema.put("required", Arrays.asList("flowRate", "pipe"));
+    schema.put("required", Collections.singletonList("flowRate"));
+    List<Map<String, Object>> geometries = new ArrayList<Map<String, Object>>();
+    for (String geometry : Arrays.asList("pipe", "pipeline", "stidRoute", "route", "lineListRoute", "length_m")) {
+      geometries.add(Map.of("required", Collections.singletonList(geometry)));
+    }
+    schema.put("anyOf", geometries);
     return GSON.toJson(schema);
+  }
+
+  /**
+   * Describes a field that is another name for a field.
+   *
+   * @param field main name of the field
+   * @return the schema map
+   */
+  private static Map<String, Object> sameAs(String field) {
+    return Map.of("description", "Same as " + field);
+  }
+
+  /**
+   * Describes an object that is another name for an object.
+   *
+   * @param field main name of the object
+   * @param fields fields of the object
+   * @return the schema map
+   */
+  private static Map<String, Object> sameAs(String field, Map<String, Object> fields) {
+    return Map.of("description", "Same as " + field, "properties", fields);
+  }
+
+  /**
+   * Lists the geometry fields of a pipe or a route segment in the water hammer input, with the other accepted names.
+   *
+   * @return changeable map of property schemas
+   */
+  private static Map<String, Object> hammerPipeFields() {
+    Map<String, Object> fields = new LinkedHashMap<String, Object>();
+    fields.put("length_m", numberProp("Length in metres; default 1000 for a pipe"));
+    fields.put("lengthMeters", sameAs("length_m"));
+    fields.put("length", sameAs("length_m"));
+    fields.put("diameter_m", numberProp("Internal diameter in metres; default 0.2"));
+    fields.put("internalDiameter_m", sameAs("diameter_m"));
+    fields.put("diameterMeters", sameAs("diameter_m"));
+    fields.put("diameter", sameAs("diameter_m"));
+    fields.put("wallThickness_m", numberProp("Wall thickness in metres; default 0.01"));
+    fields.put("wallThickness", sameAs("wallThickness_m"));
+    fields.put("wall_thickness_m", sameAs("wallThickness_m"));
+    fields.put("roughness_m", numberProp("Roughness in metres; default 4.6e-5"));
+    fields.put("pipeWallRoughness", sameAs("roughness_m"));
+    fields.put("roughness", sameAs("roughness_m"));
+    fields.put("elevation_m", numberProp("Elevation change from inlet to outlet in metres; default 0"));
+    fields.put("elevationChange_m", sameAs("elevation_m"));
+    fields.put("elevationChange", sameAs("elevation_m"));
+    return fields;
+  }
+
+  /**
+   * Describes the segments of a route in the water hammer input.
+   *
+   * @return the schema map
+   */
+  private static Map<String, Object> hammerSegmentsSchema() {
+    Map<String, Object> loss = new LinkedHashMap<String, Object>();
+    loss.put("kValue", numberProp("Loss coefficient K"));
+    loss.put("k_value", sameAs("kValue"));
+    loss.put("K", sameAs("kValue"));
+    loss.put("type", stringProp("Label only: kind of fitting"));
+    loss.put("fittingType", stringProp("Label only: kind of fitting"));
+    Map<String, Object> segment = hammerPipeFields();
+    segment.put("minorLosses", recordArraySchema("Fittings, added as equivalent length", loss));
+    for (String label : Arrays.asList("segmentId", "fromNode", "toNode", "pipeName", "lineNumber", "sourceRef",
+        "sourceReference", "sourceLength", "sourceNominalDiameter")) {
+      segment.put(label, Map.of("description", "Label only, not used in the calculation"));
+    }
+    return recordArraySchema("Pipe segments from inlet to outlet", segment);
+  }
+
+  /**
+   * Lists the measured values that replace design values in the water hammer input.
+   *
+   * @return map of property schemas
+   */
+  private static Map<String, Object> hammerFieldData() {
+    Map<String, Object> fields = new LinkedHashMap<String, Object>();
+    fields.put("inletTemperature_C", numberProp("Replaces temperature_C"));
+    fields.put("temperature_C", sameAs("inletTemperature_C"));
+    fields.put("inletPressure_bara", numberProp("Replaces pressure_bara"));
+    fields.put("pressure_bara", sameAs("inletPressure_bara"));
+    fields.put("flowRate_kg_hr", numberProp("Replaces flowRate"));
+    fields.put("massFlow_kg_hr", sameAs("flowRate_kg_hr"));
+    fields.put("valveOpening", numberProp("Replaces valveOpening, 0 to 1"));
+    fields.put("initialValveOpening", sameAs("valveOpening"));
+    fields.put("valveBackPressure_bara", numberProp("Replaces valveBackPressure_bara"));
+    for (String label : Arrays.asList("source", "timestamp")) {
+      fields.put(label, Map.of("description", "Label only, not used in the calculation"));
+    }
+    return fields;
+  }
+
+  /**
+   * Lists the fields of a valve event in the water hammer input.
+   *
+   * @return map of property schemas
+   */
+  private static Map<String, Object> hammerEventFields() {
+    Map<String, Object> fields = new LinkedHashMap<String, Object>();
+    fields.put("type", stringProp("VALVE_CLOSURE or VALVE_OPENING; default VALVE_CLOSURE"));
+    fields.put("startTime_s", numberProp("Start of the event in seconds; default 0"));
+    fields.put("time_s", sameAs("startTime_s"));
+    fields.put("duration_s", numberProp("Duration in seconds, 0 for an instantaneous event. Always needed"));
+    fields.put("startOpening", numberProp("Opening at the start, 0 to 1; default is the opening before the event"));
+    fields.put("startOpeningFraction", sameAs("startOpening"));
+    fields.put("endOpening", numberProp("Opening at the end, 0 to 1; default 0 for a closure and 1 for an opening"));
+    fields.put("endOpeningFraction", sameAs("endOpening"));
+    fields.put("source", Map.of("description", "Label only, not used in the calculation"));
+    return fields;
+  }
+
+  /**
+   * Describes the pump at the inlet in the water hammer input.
+   *
+   * @return the schema map
+   */
+  private static Map<String, Object> pumpBoundarySchema() {
+    Map<String, Object> fields = new LinkedHashMap<String, Object>();
+    fields.put("referenceSpeed_rpm", numberProp("Speed of the pump curve"));
+    fields.put("flow_m3_hr", numberArraySchema("Flow points of the pump curve"));
+    fields.put("head", numberArraySchema("Head at each flow, in headUnit"));
+    fields.put("headUnit", stringProp("Unit of head, for example meter"));
+    fields.put("efficiency_percent", numberArraySchema("Efficiency at each flow"));
+    fields.put("minimumSpeed_rpm", numberProp("Lowest speed where the curve holds"));
+    fields.put("maximumSpeed_rpm", numberProp("Highest speed where the curve holds"));
+    fields.put("time_s", numberArraySchema("Times of the actual speed"));
+    fields.put("actualSpeed_rpm", numberArraySchema("Actual speed at each time"));
+    fields.put("suctionPressure_bara", numberProp("Pressure at the pump suction in bara"));
+    fields.put("provenance", stringProp("Source of the curve; say so when it is invented"));
+    return hammerBoundary("Pump at the inlet, with upstreamBoundary PUMP", fields, Collections.emptySet());
+  }
+
+  /**
+   * Describes a valve with a given capacity and travel in the water hammer input.
+   *
+   * @return the schema map
+   */
+  private static Map<String, Object> valveBoundarySchema() {
+    Map<String, Object> fields = new LinkedHashMap<String, Object>();
+    fields.put("openingFraction", numberArraySchema("Opening points of the capacity curve, 0 to 1"));
+    fields.put("capacity", numberArraySchema("Capacity at each opening, in capacityUnit"));
+    fields.put("capacityUnit",
+        enumProp("Unit of capacity",
+            Arrays.stream(neqsim.process.equipment.pipeline.AcousticValveBoundary.CapacityUnit.values()).map(Enum::name)
+                .collect(java.util.stream.Collectors.toList())));
+    fields.put("travelTime_s", numberArraySchema("Times of the actual opening"));
+    fields.put("actualOpeningFraction", numberArraySchema("Actual opening at each time, 0 to 1"));
+    fields.put("commandTime_s", numberProp("Time of the command; default 0"));
+    fields.put("delay_s", numberProp("Delay from the command to the movement; default 0"));
+    return hammerBoundary("Outlet valve with measured capacity and travel, instead of eventSchedule", fields,
+        java.util.Set.of("commandTime_s", "delay_s"));
+  }
+
+  /**
+   * Creates the schema of a boundary block.
+   *
+   * @param description what the block is
+   * @param fields property schemas
+   * @param optional fields that can be left out
+   * @return the schema map
+   */
+  private static Map<String, Object> hammerBoundary(String description, Map<String, Object> fields,
+      java.util.Set<String> optional) {
+    Map<String, Object> boundary = objectProp(description);
+    boundary.put("properties", fields);
+    List<String> required = new ArrayList<String>(fields.keySet());
+    required.removeAll(optional);
+    boundary.put("required", required);
+    return boundary;
   }
 
   // ========== Root-Cause Analysis Schemas ==========
@@ -3308,15 +3518,17 @@ public final class SchemaCatalog {
     properties.put("co2_mgL", numberProp("Dissolved CO2 [mg/L] (the two equilibrium analyses)"));
     properties.put("solventKgPerL", numberProp("Water in one litre of brine [kg/L]. The equilibrium analyses calculate "
         + "it from the salt when it is absent; multiMineralScale needs it with sulfateBrineModel"));
+    properties.put("chlorideMolPerL",
+        numberProp("Chloride in one litre of brine [mol/L] (multiMineralScale with sulfateBrineModel)"));
     properties.put("tds_mgL",
         numberProp("Total dissolved solids [mg/L] (multiMineralScale, and the equilibrium analyses when "
             + "it is more than the sum of the ions)"));
     properties.put("activityModel", enumProp("Activity model (multiMineralScale)", Arrays.asList("DAVIES", "BDOT")));
     properties.put("waterFlow_LPerDay", numberProp("Produced-water flow [L/day] to report kg/day scale rates"));
-    properties.put("formationWater", objectProp("Formation analysis in mg/L including TDS"));
-    properties.put("injectionWater", objectProp("Injection analysis in mg/L including TDS"));
-    properties.put("profilePoints",
-        typedArraySchema("Local temperature_C, pressure_bara, pH or pCO2_bar, optional waterFlow_LPerDay"));
+    properties.put("formationWater", waterAnalysisSchema("Formation analysis in mg/L including TDS", properties));
+    properties.put("injectionWater", waterAnalysisSchema("Injection analysis in mg/L including TDS", properties));
+    properties.put("profilePoints", recordArraySchema(
+        "Local temperature_C, pressure_bara, pH or pCO2_bar, optional waterFlow_LPerDay", scaleStationFields()));
     properties.put("inhibitorDose_mgL",
         numberProp("Screen phosphonate at this dose without changing equilibrium precipitation"));
     properties.put("sulfateBrineModel",
@@ -3376,9 +3588,55 @@ public final class SchemaCatalog {
         enumProp("Pitzer parameters for the equilibrium analyses. Default phreeqc-scale-sulfate for a water with Ba or "
             + "Sr, otherwise phreeqc-catalog", neqsim.mcp.runners.ChemistryRunner.SCALE_DATASETS));
     properties.put("validationTarget", stringProp("Qualification target name (pitzerQualification)"));
+    neqsim.mcp.runners.ChemistryRunner.WATER_FIELD_ALIASES
+        .forEach((alias, field) -> properties.put(alias, sameAs(field)));
     schema.put("properties", properties);
     schema.put("required", Collections.singletonList("analysis"));
     return GSON.toJson(schema);
+  }
+
+  /**
+   * Describes a water analysis inside the chemistry input. It has the water fields of the top level.
+   *
+   * @param description what the water is
+   * @param topLevel property schemas of the top level, with every field of a water
+   * @return the schema map
+   */
+  private static Map<String, Object> waterAnalysisSchema(String description, Map<String, Object> topLevel) {
+    Map<String, Object> fields = new LinkedHashMap<String, Object>();
+    topLevel.forEach((name, field) -> {
+      if (name.endsWith("_mgL") || name.endsWith("PerL")) {
+        fields.put(name, numberProp("As at the top level"));
+      }
+    });
+    neqsim.mcp.runners.ChemistryRunner.WATER_FIELD_ALIASES.forEach((alias, field) -> {
+      if (fields.containsKey(field)) {
+        fields.put(alias, sameAs(field));
+      }
+    });
+    Map<String, Object> water = objectProp(description);
+    water.put("properties", fields);
+    return water;
+  }
+
+  /**
+   * Lists the fields of one station in a scale profile. The labels are repeated in the result.
+   *
+   * @return map of property schemas
+   */
+  private static Map<String, Object> scaleStationFields() {
+    Map<String, Object> fields = new LinkedHashMap<String, Object>();
+    fields.put("temperature_C", numberProp("Temperature [C], or give temperature_K"));
+    fields.put("temperature_K", numberProp("Temperature [K]"));
+    fields.put("pressure_bara", numberProp("Pressure [bara]"));
+    fields.put("pH", numberProp("Brine pH, or give pCO2_bar"));
+    fields.put("pCO2_bar", numberProp("CO2 partial pressure [bar]"));
+    fields.put("CO2PartialPressure_bara", sameAs("pCO2_bar"));
+    fields.put("waterFlow_LPerDay", numberProp("Water flow [L/day]"));
+    for (String label : Arrays.asList("station", "km", "distance_m", "depth_m")) {
+      fields.put(label, Map.of("description", "Label only, repeated in the result"));
+    }
+    return fields;
   }
 
   /**

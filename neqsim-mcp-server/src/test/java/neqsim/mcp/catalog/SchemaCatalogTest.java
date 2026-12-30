@@ -536,6 +536,13 @@ class SchemaCatalogTest {
   /** A misspelled input field is reported, before the calculation and in the reply of the tool. */
   @Nested
   class InputFields {
+    /** Other source files that read the input of a covered tool. */
+    private static final Map<String, List<Path>> MORE_SOURCES = Map.of("run_water_hammer",
+        List.of(Path.of("src/main/java/neqsim/process/operations/WaterHammerStudy.java")), "run_chemistry",
+        List.of(Path.of("neqsim-mcp-server/src/main/java/neqsim/mcp/runners/ScaleEquilibriumRequest.java"),
+            Path.of("neqsim-mcp-server/src/main/java/neqsim/mcp/runners/ScaleWaterInput.java"),
+            Path.of("neqsim-mcp-server/src/main/java/neqsim/mcp/runners/WaterAnalysisInput.java")));
+
     /** The tests run in the root of the repository. */
     private static final Path RUNNERS = Path.of("neqsim-mcp-server/src/main/java/neqsim/mcp/runners");
 
@@ -546,17 +553,29 @@ class SchemaCatalogTest {
         Map.entry("design_utilities", "UtilityDesignRunner"),
         Map.entry("run_field_economics", "FieldDevelopmentRunner"), Map.entry("run_bioprocess", "BioprocessRunner"),
         Map.entry("run_sil", "SILRunner"), Map.entry("run_lopa", "LOPARunner"),
-        Map.entry("run_flare_network", "FlareRadiationRunner"));
+        Map.entry("run_flare_network", "FlareRadiationRunner"), Map.entry("run_water_hammer", "WaterHammerRunner"),
+        Map.entry("run_chemistry", "ChemistryRunner"));
 
     /** Names that the runners read from their own reply or from a solved process, and never from the tool input. */
     private static final Set<String> NOT_INPUT = Set.of("status", "warnings", "properties", "conditions", "overall",
         "bubP", "bubT", "dewP", "dewT", "cricondenbar", "cricondentherm", "criticalPoint1", "vessel", "loadStream",
         "psv", "syngasComposition_molFrac", "surplus_kg_per_h", "headers", "pfdContribution", "liquidPeak_kg_s",
-        "maximumPipeResidual_kg", "meanProduction_kg_s", "outletBoundaryMode");
+        "maximumPipeResidual_kg", "meanProduction_kg_s", "outletBoundaryMode", "OPEN");
 
     /** A call that reads a named field, such as has("x"), get("x") or readNumber(input, "x"). */
     private static final Pattern FIELD_READ = Pattern.compile(
         "\\b(?:(?:has|get|getAsJsonObject|getAsJsonArray)\\(|(?:get|read|req|optional)\\w*\\(\\w+, )\"([A-Za-z]\\w*)\"");
+
+    /**
+     * A field read in the chemistry and water hammer sources, such as d(input, "x") or input.has("x"). These sources
+     * also read their own results, so only calls on input objects count.
+     */
+    private static final Pattern INPUT_READ = Pattern
+        .compile("(?:\\b(?:d|i|bool|hasValue|number|getString|readArray|requiredFinitePositive)\\(\\w+, "
+            + "|\\b(?:input|boundary|valve|loss|segment|event)\\.(?:has|get|getAsJsonObject|getAsJsonArray)\\()\"(\\w+)\"");
+
+    /** The names after the object and the default in getDoubleAny, which reads the first name that is present. */
+    private static final Pattern FIRST_OF = Pattern.compile("\"(\\w+)\"(?=(?:,\\s*\"\\w+\")*\\))");
 
     /** A list of accepted names in the pipeline runner. */
     private static final Pattern NAME_LIST = Pattern.compile("String\\[\\] [A-Z_]+ = \\{([^}]*)}");
@@ -601,7 +620,18 @@ class SchemaCatalogTest {
     void schemaHasEveryFieldThatTheRunnerReads(String tool) throws IOException {
       String source = Files.readString(RUNNERS.resolve(RUNNER_OF_TOOL.get(tool) + ".java"));
       Set<String> read = new TreeSet<>();
-      Matcher matcher = FIELD_READ.matcher(source);
+      for (Path path : MORE_SOURCES.getOrDefault(tool, List.of())) {
+        source += Files.readString(path);
+      }
+      if ("run_water_hammer".equals(tool)) {
+        for (String call : source.split("(?=getDoubleAny\\(|getObject\\()")) {
+          Matcher names = FIRST_OF.matcher(call.startsWith("get") ? call.split(";", 2)[0] : "");
+          while (names.find()) {
+            read.add(names.group(1));
+          }
+        }
+      }
+      Matcher matcher = (MORE_SOURCES.containsKey(tool) ? INPUT_READ : FIELD_READ).matcher(source);
       while (matcher.find()) {
         read.add(matcher.group(1));
       }
@@ -655,6 +685,17 @@ class SchemaCatalogTest {
         "run_relief | {'overpressure':0.1} | overpressure | overpressureFraction",
         "design_utilities | {'utilityType':'boiler','duties':[{'dutyKW':1},{'dutykw':1}]} | duties[1].dutykw | dutyKW",
         "run_flash | {'components':{'methane':1},'presure':10} | presure | pressure",
+        "run_water_hammer | {'designPressure_bar':95} | designPressure_bar | designPressure_bara",
+        "run_water_hammer | {'pipe':{'length_':1200}} | pipe.length_ | length_m",
+        "run_water_hammer | {'pipeline':{'diametr_m':0.2}} | pipeline.diametr_m | diameter_m",
+        "run_water_hammer | {'fieldData':{'inletPressur_bara':46}} | fieldData.inletPressur_bara | inletPressure_bara",
+        "run_water_hammer | {'stidRoute':{'segments':[{'minorLosses':[{'kvalu':1}]}]}} | stidRoute.segments[0].minorLosses[0].kvalu | kValue",
+        "run_water_hammer | {'eventSchedule':[{'startTme_s':1}]} | eventSchedule[0].startTme_s | startTime_s",
+        "run_pipeline | {'mode':'waterHammer','closureTim_s':1} | closureTim_s | closureTime_s",
+        "run_chemistry | {'analysis':'electrolyteScale','ca_mg':4000} | ca_mg | ca_mgL",
+        "run_chemistry | {'analysis':'electrolyteScale','sulfate_mg':500} | sulfate_mg | sulfate_mgL",
+        "run_chemistry | {'analysis':'multiMineralScale','formationWater':{'ba_mg':90}} | formationWater.ba_mg | ba_mgL",
+        "run_chemistry | {'profilePoints':[{'waterFlow_LPerDy':1}]} | profilePoints[0].waterFlow_LPerDy | waterFlow_LPerDay",
         "run_sil | {'proofTestInterval_hr':43800} | proofTestInterval_hr | proofTestInterval_hours"})
     void namesTheFieldThatWasMeant(String tool, String input, String path, String suggestion) {
       List<InputFieldCheck.UnusedField> unused = find(tool, input.replace('\'', '"'));
@@ -688,19 +729,21 @@ class SchemaCatalogTest {
       assertFalse(unused.get(0).message("run_pipeline").contains("Did you mean"));
     }
 
+    /** The pipeline tool hands the water hammer input over, so the fields of the water hammer tool count. */
     @Test
-    void pipelineWaterHammerPreflightDisclosesSkippedFieldCheck() {
+    void pipelineWaterHammerPreflightChecksTheWaterHammerFields() {
       String input = "{\"mode\":\"waterHammer\",\"components\":{\"water\":1},\"pipe\":{\"length_m\":100},"
           + "\"closureTime_s\":1}";
       JsonObject result = validate("run_pipeline", input);
       assertTrue(result.get("valid").getAsBoolean(), result.toString());
-      assertTrue(issues(result, "SCHEMA_OK").contains("were not checked"), result.toString());
+      assertFalse(issues(result, "SCHEMA_OK").isEmpty(), result.toString());
+      assertFalse(issues(result, "SCHEMA_OK").contains("were not checked"), result.toString());
       assertEquals("", issues(result, "UNKNOWN_FIELD"));
 
       JsonObject invalid = validate("run_pipeline", input.replace("\"mode\"", "\"analysis\""));
       assertFalse(invalid.get("valid").getAsBoolean(), invalid.toString());
       assertFalse(issues(invalid, "SCHEMA_VIOLATION").isEmpty(), invalid.toString());
-      assertFalse(issues(invalid, "FIELD_CHECK_SKIPPED").isEmpty(), invalid.toString());
+      assertEquals("", issues(invalid, "FIELD_CHECK_SKIPPED"));
       assertEquals("", issues(invalid, "SCHEMA_OK"));
     }
 
@@ -725,10 +768,9 @@ class SchemaCatalogTest {
       assertEquals("temperatureUnit", unused.get(0).path());
     }
 
-    /** The water hammer tool has other fields, and tools with an incomplete schema would get false warnings. */
+    /** A tool with an incomplete schema would get false warnings. */
     @Test
     void leavesOutInputThatItCanNotJudge() {
-      assertEquals(List.of(), find("run_pipeline", "{\"analysis\":\"waterHammer\",\"closureTime_s\":1}"));
       assertEquals(List.of(), find("run_flow_assurance", "{\"anything\":1}"));
       String message = issues(validate("run_reservoir", "{\"components\":{\"methane\":1.0},\"anything\":1}"),
           "SCHEMA_OK");
@@ -779,6 +821,55 @@ class SchemaCatalogTest {
       assertEquals(906.07, wrong.getAsJsonObject("sizing").get("requiredArea_mm2").getAsDouble(), 0.01);
       assertEquals("passed", verdict(right), right.toString());
       assertEquals(995.0, right.getAsJsonObject("sizing").get("requiredArea_mm2").getAsDouble(), 0.01);
+    }
+
+    /** Without the check, the study runs with 1000 m pipe or without a pressure limit, and the gate says passed. */
+    @ParameterizedTest
+    @CsvSource({"designPressure_bara,designPressure_bar", "length_m,length_", "flowRate_kg_hr,flowRat_kg_hr"})
+    void waterHammerReplyWarnsAndTheExampleIsClean(String field, String misspelled) {
+      NeqSimTools tools = new NeqSimTools();
+      String example = ExampleCatalog.waterHammerValveClosure();
+      JsonObject right = JsonParser.parseString(tools.runWaterHammer(example)).getAsJsonObject();
+      assertEquals("passed", verdict(right), right.toString());
+      JsonObject wrong = JsonParser
+          .parseString(tools.runWaterHammer(example.replace("\"" + field + "\"", "\"" + misspelled + "\"")))
+          .getAsJsonObject();
+      assertEquals("success", wrong.get("status").getAsString());
+      assertEquals("warning", verdict(wrong), wrong.get("qualityGate").toString());
+      assertTrue(wrong.get("warnings").toString().contains("Did you mean '" + field + "'?"),
+          wrong.get("warnings").toString());
+    }
+
+    /** The study names a wrong event field itself, so the reply must not say it twice. */
+    @Test
+    void waterHammerEventFieldIsReportedOnce() {
+      String input = ExampleCatalog.waterHammerValveClosure().replace("\"startOpening\"", "\"startOpenin\"");
+      JsonObject reply = JsonParser.parseString(new NeqSimTools().runWaterHammer(input)).getAsJsonObject();
+      assertEquals("warning", verdict(reply), reply.get("qualityGate").toString());
+      assertEquals(1, reply.getAsJsonArray("warnings").size(), reply.get("warnings").toString());
+    }
+
+    @Test
+    void waterHammerRouteWithoutPipePassesPreflight() {
+      String flow = "{\"flowRate\":{\"value\":1,\"unit\":\"kg/hr\"}";
+      String route = ",\"stidRoute\":{\"segments\":[{\"segmentId\":\"S1\",\"length_m\":120,\"sourceRef\":\"x\"}]}}";
+      JsonObject withRoute = validate("run_water_hammer", flow + route);
+      assertTrue(withRoute.get("valid").getAsBoolean(), withRoute.toString());
+      assertEquals("", issues(withRoute, "UNKNOWN_FIELD"));
+      assertFalse(validate("run_water_hammer", flow + "}").get("valid").getAsBoolean());
+    }
+
+    @Test
+    void chemistryReplyWarnsAndAcceptsBothNames() {
+      NeqSimTools tools = new NeqSimTools();
+      String water = "{\"analysis\":\"electrolyteScale\",\"temperature_C\":80,\"pressure_bara\":100,"
+          + "\"calcium_mgL\":4000,\"%s\":500,\"na_mgL\":20000,\"cl_mgL\":35000}";
+      JsonObject right = JsonParser.parseString(tools.runChemistry(String.format(water, "sulphate_mgL")))
+          .getAsJsonObject();
+      assertEquals("passed", verdict(right), right.toString());
+      JsonObject wrong = JsonParser.parseString(tools.runChemistry(String.format(water, "so4_mg"))).getAsJsonObject();
+      assertEquals("warning", verdict(wrong), wrong.toString());
+      assertTrue(wrong.get("warnings").toString().contains("Did you mean 'so4_mgL'?"), wrong.toString());
     }
 
     @Test

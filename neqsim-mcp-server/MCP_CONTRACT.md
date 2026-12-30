@@ -270,13 +270,14 @@ not read gives the warning `UNKNOWN_FIELD` on the request routes listed in the
 [server guide](../docs/integration/mcp_server_guide.md). The warning does not invalidate the request by itself.
 Ambiguous suggestions are omitted rather than choosing a different unit or pressure basis.
 A schema violation, including a field forbidden by `additionalProperties: false`, is an error
-and makes `valid` false. Outside the covered routes, including water-hammer requests through
-`runPipeline`, `SCHEMA_OK` qualifies the schema check with a skipped-field caveat (or
-`FIELD_CHECK_SKIPPED` accompanies a schema error). Use the dedicated `runWaterHammer` schema
-for that route. An unknown tool name gives the error `UNKNOWN_TOOL`.
+and makes `valid` false. Outside the covered routes, `SCHEMA_OK` qualifies the schema check with
+a skipped-field caveat (or `FIELD_CHECK_SKIPPED` accompanies a schema error). A water-hammer
+request through `runPipeline` is checked against the `runWaterHammer` schema. An unknown tool name gives the error `UNKNOWN_TOOL`.
 For process definitions, a narrower check reports `UNKNOWN_PROCESS_FLUID_FIELD` for unknown named
 fields directly inside `fluid` or named `fluids` definitions, including each area of a ProcessModel.
-These warnings also appear in successful `runProcess` results and lower a passed quality gate to warning.
+These warnings also appear in successful `runProcess`, `runDynamic`, `compareProcesses` and `manageSession` results
+and lower a passed quality gate to warning. The gate of `compareProcesses` is the worst gate of its cases, so it is
+`failed` when one case failed, while `status` stays `success`.
 The calculation is not rewritten. This is not complete checking of nested cut/component data, equipment
 properties, or case-specific inputs; the request-level skipped-field caveat still applies.
 

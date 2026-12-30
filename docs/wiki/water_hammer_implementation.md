@@ -128,7 +128,7 @@ NeqSim process model plus documentation and plant data:
 ### MCP `runWaterHammer` Input
 
 MCP clients can call `runWaterHammer` directly. `runPipeline` also dispatches to
-the same runner when `mode`, `analysis`, or `studyType` is set to `waterHammer`,
+the same runner when `analysis` or `mode` is set to `waterHammer`,
 `liquidHammer`, or `hydraulicTransient`.
 
 ```json
@@ -170,6 +170,12 @@ the same runner when `mode`, `analysis`, or `studyType` is set to `waterHammer`,
     ]
 }
 ```
+
+**Field names and units.** The MCP tools warn about a field that the study does not read, such as
+`designPressure_bar`, and set the quality gate to `warning`, because a default is then used: 1000 m pipe,
+0.2 m diameter, 10 bara, 100 t/h of water, and no comparison with a design pressure. Direct Java calls to
+`WaterHammerStudy.run` do not check the names outside `eventSchedule`. `flowRate` must be an object with `value` and
+`unit`; a plain number is refused. `fieldData.flowRate_kg_hr` is in kg/hr whatever unit `flowRate` has.
 
 **Event schedule and simulation time.** Every event needs `duration_s`, zero or positive;
 0 is an instantaneous event. A missing or negative duration is refused, and an unknown

@@ -132,6 +132,9 @@ and ESD handoff; this boundary adds no independent scheduler or solver.
 }
 ```
 
+A misspelled field gives a warning and the gate `warning`; correct it and run again, since a default was used
+(older servers say nothing). `flowRate` must have `value` and `unit`.
+
 Leave out `simulationTime_s` unless a longer study is wanted: the default covers the last
 event plus three wave round trips. Every event needs `duration_s`. Before reading the peak,
 check `validation.valveEventsCovered` and `validation.vaporPressureCheck.status`; both also
