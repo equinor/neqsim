@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GUIDE_PATH = ROOT / "docs" / "process" / "processmodel" / "process_system.md"
 SOURCE_PATH = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"
@@ -16,7 +16,7 @@ SOURCE_PATH = (
 )
 JAVA_TEST_PATH = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"
