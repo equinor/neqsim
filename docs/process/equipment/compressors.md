@@ -134,6 +134,22 @@ argument. The compressor setting is `setPolytropicLiquidMoleFractionLimit(...)`.
 Zero requires dry gas. This tolerance is intended for traces from dew-point
 flashes. The process outlet retains the overall feed composition and flow.
 
+For advisory field performance comparison, `CompressorFieldPerformance` combines
+the measured-endpoint result with a standard `CompressorChart` at measured
+total actual suction flow (including machine recycle) and speed. Use a map
+already on the measured gas, head-method and flow basis. The result retains
+signed measured-minus-map head (J/kg) and efficiency differences (percentage
+points) and combined independent standard uncertainties. Supply pressure,
+temperature, actual-volume flow, speed and independent chart uncertainty
+explicitly; zero means treated as exact. One-standard-uncertainty symmetric
+perturbations are combined in quadrature. Nominal and perturbed points outside
+either digitized head or efficiency range are rejected, not extrapolated.
+This is a local independent-input sensitivity screen, not correlated uncertainty
+analysis, a confidence interval or a vendor test acceptance decision. Apparent
+efficiency above unity is flagged instead of clipped. Gas-property/Reynolds
+correction, flow-meter correlation, instrument bias and heat loss must be
+assessed separately. It does not identify a unique fault or issue plant commands.
+
 The multistep defaults are ten initial equal-pressure-ratio intervals and a
 relative efficiency tolerance of `1e-5`. Each refinement doubles the grid
 up to 1000 intervals. The reported exponent is the endpoint pressure–volume exponent.
