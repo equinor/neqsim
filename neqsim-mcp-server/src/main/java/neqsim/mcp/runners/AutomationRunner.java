@@ -245,7 +245,7 @@ public class AutomationRunner {
     int failures = 0;
     for (JsonElement item : requests) {
       JsonObject row = item.getAsJsonObject();
-      // Some properties have fixed units. Record the request without claiming a conversion.
+      // The value is in this unit: a unit of another quantity gives an error row instead.
       row.add("requestedUnit", row.remove("unit"));
       readings.add(row);
       try {

@@ -108,6 +108,20 @@ class AutomationReadContractTest {
     }
   }
 
+  /** A fixed-unit property is converted, and a unit of another quantity gives no value (NeqSim-Colab issue 1016). */
+  @Test
+  void batchReadConvertsOrRefusesTheUnit() {
+    String address = "\"address\":\"HP Sep.gasOutStream.molarMass\"";
+    String batch = "[{" + address + ",\"unit\":\"kg/mol\"},{" + address + ",\"unit\":\"g/mol\"},{" + address
+        + ",\"unit\":\"bara\"}]";
+    JsonArray rows = JsonParser.parseString(AutomationRunner.getVariable(PROCESS_JSON, batch, "kg/mol"))
+        .getAsJsonObject().getAsJsonObject("data").getAsJsonArray("readings");
+    double kilogram = rows.get(0).getAsJsonObject().get("value").getAsDouble();
+    assertEquals(1000.0 * kilogram, rows.get(1).getAsJsonObject().get("value").getAsDouble(), 1.0e-9);
+    assertEquals("INVALID_ADDRESS_OR_UNIT", rows.get(2).getAsJsonObject().get("code").getAsString());
+    assertFalse(rows.get(2).getAsJsonObject().has("value"));
+  }
+
   @Test
   void invalidBatchFailsBeforeModelLookup() {
     String row = "{\"address\":\"feed.pressure\"}";

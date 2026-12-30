@@ -1,7 +1,7 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-12-28"
+last_verified: "2026-12-30"
 ---
 
 # NeqSim API Patterns
@@ -1205,6 +1205,9 @@ String eqType = auto.getEquipmentType("HP Sep");     // "Separator"
 // Read with unit conversion (dot-notation addressing)
 double temp = auto.getVariableValue("HP Sep.gasOutStream.temperature", "C");
 double flow = auto.getVariableValue("HP Sep.gasOutStream.flowRate", "kg/hr");
+
+// A unit of another quantity, for example a power in "bara", throws UnsupportedUnitException.
+// getAllowedUnits(address) lists the units; getUnitWhenNoneGiven(address) names the unit of a read with null.
 
 // Write INPUT variables, then re-run
 auto.setVariableValue("Compressor.outletPressure", 150.0, "bara");
