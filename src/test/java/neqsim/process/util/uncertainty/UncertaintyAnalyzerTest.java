@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import neqsim.process.automation.UnsupportedUnitException;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.measurementdevice.PressureTransmitter;
@@ -151,18 +152,65 @@ class UncertaintyAnalyzerTest {
   }
 
   /**
-   * Units that a variable ignores must be refused. The number would otherwise be used in the wrong unit.
+   * Newly supported compressor units must propagate the same absolute uncertainty as the default unit. Sensitivities
+   * are expressed per input unit; compare standard deviations and sampled means in K.
+   */
+  @Test
+  void compressorPressureAndEfficiencyUnitsAreUsed() {
+    assertEquivalentInputUnits("comp.outletPressure", 1.0, "bara", 14.503773773, "psi");
+    assertEquivalentInputUnits("comp.isentropicEfficiency", 0.01, null, 1.0, "%");
+    assertEquivalentInputUnits("comp.isentropicEfficiency", 0.01, null, 0.01, "fraction");
+  }
+
+  /**
+   * Compares equivalent absolute input uncertainties by analytical propagation and seeded Monte Carlo.
    *
-   * @param input address and unit, separated by a space
+   * @param address input address
+   * @param referenceDeviation standard deviation in the reference unit
+   * @param referenceUnit default or reference unit
+   * @param convertedDeviation equivalent standard deviation in the other unit
+   * @param convertedUnit other unit
+   */
+  private void assertEquivalentInputUnits(String address, double referenceDeviation, String referenceUnit,
+      double convertedDeviation, String convertedUnit) {
+    UncertaintyAnalyzer reference = analyzerForOutletTemperature();
+    reference.addInputUncertainty(address, referenceDeviation, referenceUnit);
+    UncertaintyAnalyzer converted = analyzerForOutletTemperature();
+    converted.addInputUncertainty(address, convertedDeviation, convertedUnit);
+
+    UncertaintyResult referenceLinear = reference.analyzeAnalytical();
+    UncertaintyResult convertedLinear = converted.analyzeAnalytical();
+    double expectedDeviation = referenceLinear.getUncertainty("TT-out").getStandardDeviation();
+    assertTrue(expectedDeviation > 0.01, "Input uncertainty must affect the output");
+    assertEquals(expectedDeviation, convertedLinear.getUncertainty("TT-out").getStandardDeviation(), 0.005);
+    double referenceSensitivity = referenceLinear.getSensitivityMatrix().getSensitivity("TT-out", address);
+    double convertedSensitivity = convertedLinear.getSensitivityMatrix().getSensitivity("TT-out", address);
+    assertEquals(referenceSensitivity * referenceDeviation, convertedSensitivity * convertedDeviation, 0.005);
+
+    UncertaintyResult referenceSampled = reference.analyzeMonteCarlo(50);
+    UncertaintyResult convertedSampled = converted.analyzeMonteCarlo(50);
+    assertEquals(0, referenceSampled.getFailedSamples());
+    assertEquals(0, convertedSampled.getFailedSamples());
+    assertEquals(referenceSampled.getUncertainty("TT-out").getMean(),
+        convertedSampled.getUncertainty("TT-out").getMean(), 0.005);
+    assertEquals(referenceSampled.getUncertainty("TT-out").getStandardDeviation(),
+        convertedSampled.getUncertainty("TT-out").getStandardDeviation(), 0.005);
+  }
+
+  /**
+   * Incompatible units must be refused rather than silently treating the supplied number as the default unit.
+   *
+   * @param input address and incompatible unit, separated by a space
    */
   @ParameterizedTest
-  @ValueSource(strings = {"comp.outletPressure psi", "comp.isentropicEfficiency %"})
-  void ignoredUnitIsRefused(String input) {
+  @ValueSource(strings = {"comp.outletPressure kW", "comp.isentropicEfficiency bara", "feed.pressure banana"})
+  void incompatibleUnitIsRefused(String input) {
     String[] addressAndUnit = input.split(" ");
     UncertaintyAnalyzer analyzer = analyzerForOutletTemperature();
     analyzer.addInputUncertainty(addressAndUnit[0], 1.0, addressAndUnit[1]);
-    IllegalArgumentException error = assertThrows(IllegalArgumentException.class, analyzer::analyzeAnalytical);
-    assertTrue(error.getMessage().contains("does not support the unit"), error.getMessage());
+    UnsupportedUnitException error = assertThrows(UnsupportedUnitException.class, analyzer::analyzeAnalytical);
+    assertTrue(error.getMessage().contains(addressAndUnit[1]), error.getMessage());
+    assertThrows(UnsupportedUnitException.class, () -> analyzer.analyzeMonteCarlo(10));
   }
 
   /** The given process must keep its inputs and results, also after an analysis with an error. */
