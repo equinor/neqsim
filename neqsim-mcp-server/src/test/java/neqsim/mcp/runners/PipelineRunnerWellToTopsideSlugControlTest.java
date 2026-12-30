@@ -24,6 +24,7 @@ class PipelineRunnerWellToTopsideSlugControlTest {
   }
 
   /** Verifies a bounded replay can be invoked and serialized through the existing runner. */
+  @Tag("slow")
   @Test
   void invokesShortReplayThroughPipelineRunner() {
     JsonObject result = JsonParser

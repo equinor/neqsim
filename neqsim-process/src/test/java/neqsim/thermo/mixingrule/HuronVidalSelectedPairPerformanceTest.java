@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.apache.commons.lang3.SerializationUtils;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.ThermodynamicModelTest;
 import neqsim.thermo.phase.PhaseInterface;
@@ -49,6 +50,7 @@ class HuronVidalSelectedPairPerformanceTest {
   }
 
   /** Checks every native acceptance identity on fresh, repeated, changed and returned multicomponent states. */
+  @Tag("slow")
   @Test
   void selectedPairMixturesRetainNativeConsistencyAndHistory() {
     for (int profile = 0; profile < 3; profile++) {

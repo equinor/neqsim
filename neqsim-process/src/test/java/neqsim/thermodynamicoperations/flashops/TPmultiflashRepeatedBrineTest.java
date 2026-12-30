@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -30,6 +31,7 @@ class TPmultiflashRepeatedBrineTest {
    * @param pressure pressure in bara
    * @param saturationRatio barite saturation ratio of the first, correct flash; 41.1 with Pitzer activities at 1.5 bara
    */
+  @Tag("slow")
   @ParameterizedTest
   @CsvSource({"MM, Na+ Cl- Ba++ SO4--, 1.5, 45.48", "MM, Na+ Ba++ Cl- SO4--, 1.5, 45.48",
       "STATOIL, Na+ Cl- Ba++ SO4--, 1.5, 46.13", "STATOIL, Na+ Ba++ Cl- SO4--, 1.5, 46.13",

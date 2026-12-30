@@ -1,6 +1,7 @@
 package neqsim.process.equipment.pipeline;
 
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.thermo.system.SystemInterface;
@@ -66,6 +67,7 @@ public class TwoFluidPipeWallFilmSplitTest {
    * NeqSim-Colab issue 753: a shut-in gas line cools as one body of steel and gas with the insulation outside. The hand
    * calculation is t = C / (U pi D) ln((60 - 4) / (20 - 4)), with C for 20 or 10 mm steel and the methane, per metre.
    */
+  @Tag("slow")
   @Test
   void shutInLineCoolsWithTheGivenHeatTransferCoefficient() {
     double thick = checkCooldown(5.0, 0.02, 3, 0.02);
@@ -112,6 +114,7 @@ public class TwoFluidPipeWallFilmSplitTest {
     return profile[profile.length - 1] - 273.15;
   }
 
+  @Tag("slow")
   @Test
   void testSteadyTemperatureIsAFixedPointWithBothSplits() {
     for (boolean physical : new boolean[] {true, false}) {
@@ -126,6 +129,7 @@ public class TwoFluidPipeWallFilmSplitTest {
     }
   }
 
+  @Tag("slow")
   @Test
   void testPhysicalSplitSlowsTheOutletTemperatureResponseToARateReduction() {
     TwoFluidPipe physical = buildGasPipe(true);

@@ -16,6 +16,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import org.apache.commons.lang3.SerializationUtils;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.pvtsimulation.simulation.ConstantVolumeDepletion;
 import neqsim.pvtsimulation.simulation.ConstantVolumeDepletion.FixedCellResult;
@@ -116,6 +117,7 @@ class FixedCellDepletionHandoffTest {
    *
    * @throws Exception if complete reference or diagnostics cannot be read or written
    */
+  @Tag("slow")
   @Test
   void independentOffGridMatrixPreservesAbsoluteInventoryPrecision() throws Exception {
     compareIndependentMatrix("off-grid-reference.json", new double[] {195, 160, 125, 90, 55}, 96, 960,

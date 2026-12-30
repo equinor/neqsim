@@ -3,6 +3,7 @@ package neqsim.process.equipment.separator;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -54,6 +55,7 @@ class PengRobinsonLightLiquidTest {
   }
 
   /** The reflux of a deethanizer must keep the liquid enthalpy, so that the duties close the energy balance. */
+  @Tag("slow")
   @Test
   void deethanizerClosesItsEnergyBalance() {
     double[] pengRobinson = solveDeethanizer(new SystemPrEos(318.15, 28.0));

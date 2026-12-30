@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import neqsim.process.equipment.distillation.SarirAtmosphericFractionationCase.OperatingInputs;
@@ -32,6 +33,7 @@ public class SarirAtmosphericFractionationCaseTest {
       {282.0965, 333.4095, 333.4095}, {282.0965, 360.7343, 360.7343}, {360.7343, 438.2205, 605.7733}};
 
   /** Require explicit inputs to build a conservative, ordered, non-fallback column solve. */
+  @Tag("slow")
   @Test
   @Timeout(value = 180, unit = TimeUnit.SECONDS)
   public void explicitEngineeringInputsCreateQualifiedColumnCase() {

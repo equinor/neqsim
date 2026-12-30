@@ -6,6 +6,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.pvtsimulation.simulation.SaturationPressure;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -150,6 +151,7 @@ class SystemUMRPRUMCEosNewTest extends neqsim.NeqSimTest {
    *
    * @throws Exception
    */
+  @Tag("slow")
   @Test
   @DisplayName("calculate phase envelope using UMR")
   public void checkPhaseEnvelope2() throws Exception {

@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.google.gson.Gson;
 import java.util.Arrays;
 import java.util.Collections;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.safety.scenario.DynamicScenarioCriterion;
 import neqsim.process.util.scenario.CompressorAutomationAcceptancePolicy.CriterionPolicy;
@@ -86,6 +87,7 @@ class CompressorAutomationAcceptancePolicyTest {
   }
 
   /** Policy-only changes revise verdict evidence while preserving every exact physical sample. */
+  @Tag("slow")
   @Test
   void policyOnlyLimitChangePreservesPhysicalTrajectory() {
     CaseDefinition definition = new CaseDefinition(Profile.NORMAL, 0.2, 8.0, 1.0);

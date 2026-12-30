@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -67,6 +68,7 @@ class MMPCalculatorTest {
    * @param low lowest pressure in bara
    * @param high highest pressure in bara
    */
+  @Tag("slow")
   @ParameterizedTest
   @CsvSource({"20, 400", "60, 500", "150, 350"})
   void methaneFollowsTheTieLineOfTheOil(double low, double high) {
@@ -77,6 +79,7 @@ class MMPCalculatorTest {
   }
 
   /** The cells must find the same tie lines as the separate calculation. */
+  @Tag("slow")
   @Test
   void tieLinesAreExact() {
     MMPCalculator calculator = new MMPCalculator(fluid("methane", 0.2, "n-butane", 0.3, "nC10", 0.5),
@@ -92,6 +95,7 @@ class MMPCalculatorTest {
   }
 
   /** CO2 needs the lowest pressure, and nitrogen is not miscible below 500 bara. */
+  @Tag("slow")
   @Test
   void gasesHaveTheRightOrder() {
     double co2 = run(fluid("CO2", 1.0), 60.0, 300.0).getMMP();
@@ -105,6 +109,7 @@ class MMPCalculatorTest {
   }
 
   /** A gas component that is not in the oil must count as much as one that is there with a trace. */
+  @Tag("slow")
   @Test
   void componentsThatTheOilDoesNotHaveAreIncluded() {
     MMPCalculator trace = new MMPCalculator(fluid("methane", 0.2, "n-butane", 0.3, "nC10", 0.4999, "CO2", 0.0001),

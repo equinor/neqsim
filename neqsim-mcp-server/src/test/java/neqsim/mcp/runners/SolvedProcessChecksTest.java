@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -287,6 +288,7 @@ class SolvedProcessChecksTest {
   /**
    * A column that stopped early gives a warning, as in runProcess, because its products can be close to the solution.
    */
+  @Tag("slow")
   @Test
   void columnThatStoppedEarlyOnlyWarns() {
     ProcessSystem process = ProcessSystem.fromJsonAndRun(depropanizer(16.5, 5.0)).getProcessSystem();

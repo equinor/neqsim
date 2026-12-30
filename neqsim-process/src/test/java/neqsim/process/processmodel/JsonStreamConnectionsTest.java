@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -150,6 +151,7 @@ class JsonStreamConnectionsTest {
     assertEquals("Use one of: mem.permeate, mem.retentate", result.getErrors().get(1).getRemediation());
   }
 
+  @Tag("slow")
   @ParameterizedTest
   @CsvSource({"sep,0", "sep.outlet,0", "sep.out,0", "sep.outStream,0", "sep.gas,0", "sep.gasOut,0", "sep.GASOUT,0",
       "sep.gasOutStream,0", "sep.outlet0,0", "sep.liquid,1", "sep.liquidOut,1", "sep.liquidOutStream,1",

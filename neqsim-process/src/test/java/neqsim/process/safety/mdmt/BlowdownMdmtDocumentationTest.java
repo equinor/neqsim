@@ -96,6 +96,7 @@ class BlowdownMdmtDocumentationTest {
   }
 
   /** The bisection finds an orifice that reaches half pressure just within 15 minutes. */
+  @Tag("slow")
   @Test
   void sizingExampleMeetsTarget() {
     SystemInterface gas = createGas();

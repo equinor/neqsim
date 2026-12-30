@@ -1,6 +1,7 @@
 package neqsim.process.equipment.compressor;
 
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.thermo.system.SystemInterface;
@@ -17,6 +18,7 @@ public class AntiSurgeRecycleCalculatorTest {
    * Compares stepped and direct turndown for three perfectly intercooled stages with local cold recycle. Each
    * interstage stream carries only the fresh mass; its pressure follows the preceding discharge.
    */
+  @Tag("slow")
   @Test
   void coldRecycleTurndownRestartsAtFreshFlowForEveryShaftTrial() {
     SystemInterface gas = new SystemSrkEos(303.15, 5.0);

@@ -17,6 +17,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import org.apache.commons.lang3.SerializationUtils;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.pvtsimulation.simulation.ConstantVolumeDepletion;
 import neqsim.pvtsimulation.simulation.DepletionSnapshot;
@@ -78,6 +79,7 @@ class WetGasFixedCellHandoffTest {
    *
    * @throws Exception if reference or diagnostic files cannot be accessed
    */
+  @Tag("slow")
   @Test
   void independentOffGridLongerPathsRetainTheDeclaredDomain() throws Exception {
     compareFixture("offgrid-reference.json", 27, 20, "wet-gas-fixed-cell-offgrid-metrics.json");

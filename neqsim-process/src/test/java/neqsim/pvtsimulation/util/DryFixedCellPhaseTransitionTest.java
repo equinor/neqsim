@@ -146,6 +146,7 @@ class DryFixedCellPhaseTransitionTest {
    *
    * @throws Exception if reference or diagnostic output cannot be read or written
    */
+  @Tag("slow")
   @Test
   void matchesIndependentTransitionsAndSeparatorInventories() throws Exception {
     JsonArray reference;

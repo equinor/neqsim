@@ -14,6 +14,7 @@ import java.util.Objects;
 import java.util.Random;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -139,6 +140,7 @@ public class JcaFrmsWorkflowTest extends neqsim.NeqSimTest {
     assertTrue(multiphaseStream.getFlowRate("kg/hr") > 0.0);
   }
 
+  @Tag("slow")
   @Test
   public void testFrmsWorkflowWithRandomVariation() throws Exception {
     Map<Integer, String> fluidMap = createFluidMap();

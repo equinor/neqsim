@@ -1,11 +1,13 @@
 package neqsim.pvtsimulation.simulation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 
 public class SlimTubeSimTest {
+  @Tag("slow")
   @Test
   void testRun() {
     SystemInterface gasSystem = new SystemSrkEos(298.0, 200.0);

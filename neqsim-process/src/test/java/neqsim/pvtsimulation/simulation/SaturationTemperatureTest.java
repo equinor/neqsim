@@ -3,6 +3,7 @@ package neqsim.pvtsimulation.simulation;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
@@ -75,6 +76,7 @@ class SaturationTemperatureTest extends neqsim.NeqSimTest {
    *
    * @throws Exception
    */
+  @Tag("slow")
   @Test
   @DisplayName("calculate phase envelope using UMR")
   public void checkSaturationTemperatureToPhaseEnvelope() throws Exception {

@@ -17,6 +17,7 @@ import java.nio.file.Paths;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.processmodel.ProcessModel;
 import neqsim.process.processmodel.ProcessSystem;
@@ -370,6 +371,7 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
     assertEquals(pressure, pipe.getUpstreamVesselFluid().getPressure("Pa"), pressure * 1.0e-12);
   }
 
+  @Tag("slow")
   @Test
   void upstreamVesselCflRefinementAndNearbyVolumesRemainPhysical() throws Exception {
     double[] cfls = new double[] {0.45, 0.30, 0.20};
@@ -707,6 +709,7 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
     }
   }
 
+  @Tag("slow")
   @Test
   void multiNodeCylindricalWallClosesGeometryEnergyAndRadialRefinement() throws Exception {
     int radialNodes = 4;

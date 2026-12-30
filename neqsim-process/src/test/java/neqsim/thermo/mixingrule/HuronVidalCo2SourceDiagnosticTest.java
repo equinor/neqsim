@@ -10,6 +10,7 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import org.apache.commons.lang3.SerializationUtils;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.ThermodynamicModelTest;
 import neqsim.thermo.component.ComponentInterface;
@@ -209,6 +210,7 @@ class HuronVidalCo2SourceDiagnosticTest {
    *
    * @throws IOException if the preserved input or diagnostic report cannot be read or written
    */
+  @Tag("slow")
   @Test
   void assessesEveryUsablePrimaryObservationWithoutRetuning() throws IOException {
     List<String> input = Files.readAllLines(Paths.get("neqsim-process", "src", "test", "resources", "neqsim", "thermo",

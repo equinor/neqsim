@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -128,6 +129,7 @@ class ProducedWaterFluidBuilderTest extends neqsim.NeqSimTest {
    *
    * @param diluent ethane from the notebook, nitrogen or propane
    */
+  @Tag("slow")
   @ParameterizedTest
   @ValueSource(strings = {"ethane", "nitrogen", "propane"})
   void conservesReactiveProducedWaterInventory(String diluent) {
