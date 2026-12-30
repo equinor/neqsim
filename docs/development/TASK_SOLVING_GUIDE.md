@@ -69,7 +69,7 @@ HTML reports — all in one session.
 4. **When done**, promote reusable outputs and optionally create a PR:
    - Tests → `neqsim-process/src/test/java/neqsim/`
    - Notebooks → `examples/notebooks/`
-   - API extensions → the owning module (`neqsim-thermo/src/main/java/neqsim/` for thermodynamics, `src/main/java/neqsim/` for process)
+   - API extensions → the owning module (`neqsim-thermo/src/main/java/neqsim/` for thermodynamics, `neqsim-process/src/main/java/neqsim/` for process)
    - Task log entry → `docs/development/TASK_LOG.md`
    - **Documentation fixes and improvements** → include in the same PR
      (wrong API signatures, missing docs, better examples, new warnings)
@@ -480,7 +480,7 @@ AI reads:  CONTEXT.md           → repo map, build commands, constraints
 
 ```
 AI searches:  neqsim-process/src/test/java/neqsim/     → existing tests doing similar things
-              src/main/java/neqsim/     → actual API methods available
+              neqsim-*/src/main/java/neqsim/           → actual API methods available
               examples/notebooks/        → Python examples
               docs/wiki/                 → explanations of the physics
 ```
@@ -611,7 +611,7 @@ point, verification strategy, and AI agent.
 |--------|--------|
 | Start from | Fluid creation pattern in `CONTEXT.md` |
 | EOS choice | See EOS Selection table in `CONTEXT.md` |
-| Code goes in | Test (`src/test/`) or notebook (`examples/notebooks/`) |
+| Code goes in | Test (`neqsim-process/src/test/`) or notebook (`examples/notebooks/`) |
 | Verify by | Compare against NIST, experiment, or published correlations |
 | AI agent | `@thermo-fluid` |
 
@@ -698,7 +698,7 @@ Key patterns:
 | Aspect | Detail |
 |--------|--------|
 | Pattern | [Mechanical Design & Well Design](AGENT_REFERENCE.md#mechanical-design--well-design-mandatory) |
-| Design data | `src/main/resources/designdata/` |
+| Design data | `neqsim-process/src/main/resources/designdata/` |
 | AI agent | `@mechanical-design` |
 
 ---
@@ -1778,7 +1778,7 @@ Instructions:
    - Tests → neqsim-process/src/test/java/neqsim/
 9. Create a PR:
    git checkout -b task/[slug]
-   git add examples/notebooks/ src/test/java/
+   git add examples/notebooks/ neqsim-process/src/test/java/
    git commit -m "Add [description] from task: [title]"
    git push -u origin task/[slug]
    gh pr create --title "Add [description]" --body "From task-solving workflow"

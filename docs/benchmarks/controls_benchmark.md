@@ -107,9 +107,9 @@ a non-converged or physically failed case.
 ## Evidence and reproduction
 
 The authoritative implementation is
-[`ControlsBenchmarkSuite.java`](../../neqsim-mcp-server/neqsim-process/src/main/java/neqsim/process/controllerdevice/ControlsBenchmarkSuite.java).
+[`ControlsBenchmarkSuite.java`](../../neqsim-mcp-server/src/main/java/neqsim/process/controllerdevice/ControlsBenchmarkSuite.java).
 The executable reference-value and acceptance contracts are in
-[`ControlsBenchmarkSuiteTest.java`](../../neqsim-mcp-server/neqsim-process/src/test/java/neqsim/process/controllerdevice/ControlsBenchmarkSuiteTest.java)
+[`ControlsBenchmarkSuiteTest.java`](../../neqsim-mcp-server/src/test/java/neqsim/process/controllerdevice/ControlsBenchmarkSuiteTest.java)
 and `AgentBenchmarkSuiteTest`.
 
 Run them with:

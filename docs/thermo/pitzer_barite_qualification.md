@@ -85,7 +85,7 @@ the all-row diagnostic is evaluated only when explicitly requested.
 ## Frozen public feed matrix
 
 The machine-readable fixture is
-[`barite-qualification-cases.csv`](../../src/test/resources/neqsim/thermo/phase/barite-qualification-cases.csv).
+[`barite-qualification-cases.csv`](../../neqsim-process/src/test/resources/neqsim/thermo/phase/barite-qualification-cases.csv).
 All seven feeds use **1 kg water, 298.15 K and 1.01325 bara**. Concentrations below are mol/kg water;
 water moles are calculated from the runtime water molar mass, not rounded to 55.508 mol.
 The exact original issue feed with 55.508 mol water is tested separately.
@@ -180,7 +180,7 @@ is included. `getWaterActivity()` uses pure liquid water at the same temperature
 
 The `ScaleBrineActivitiesTest` reference values were calculated with IPhreeqc 3.7.3, the complete
 3.9.0-17591 `pitzer.dat` database identified above, and the existing
-[database compatibility conversion](../../src/test/resources/neqsim/thermo/phase/reactive-carbonate/generate_reference.py).
+[database compatibility conversion](../../neqsim-process/src/test/resources/neqsim/thermo/phase/reactive-carbonate/generate_reference.py).
 Each reference is a PHREEQC `SOLUTION` in mol/kgw at 7.89538613 atm (8 bara), with Na and Cl
 each 1.002, one of Ca, Ba or Sr at 0.001, and S(6) at 0.001. Use `pH 7 charge`,
 `PITZER -macinnes false` and no equilibrium solids. Read water activity and divide each free-ion

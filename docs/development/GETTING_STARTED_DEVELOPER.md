@@ -63,11 +63,11 @@ cd neqsim
 neqsim/
 ├── neqsim-thermo/
 │   ├── src/main/java/neqsim/   # Thermodynamics, flash operations, properties, chemistry
-│   ├── neqsim-thermo/src/test/java/neqsim/    # Thermodynamics module tests
+│   ├── src/test/java/neqsim/   # Thermodynamics module tests
 │   └── src/main/resources/     # Thermodynamic databases and resources
 ├── neqsim-process/
 │   ├── src/main/java/neqsim/   # Process, fluid mechanics, PVT and remaining core code
-│   ├── neqsim-process/src/test/java/neqsim/   # Process and cross-module tests
+│   ├── src/test/java/neqsim/   # Process and cross-module tests
 │   └── src/main/resources/     # Process resources and fiscal data
 │
 ├── docs/                       # Documentation (markdown)

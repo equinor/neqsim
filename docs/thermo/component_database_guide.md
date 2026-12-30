@@ -1406,8 +1406,8 @@ been fixed, so the baselines can only shrink.
 
 | Test | Guards | Baseline |
 |------|--------|----------|
-| `ComponentDatabaseIntegrityTest` | COMP.csv | `src/test/resources/data/comp_known_issues.tsv` |
-| `UnifacDatabaseIntegrityTest` | UNIFAC tables | `src/test/resources/data/unifac_known_issues.tsv` |
+| `ComponentDatabaseIntegrityTest` | COMP.csv | `neqsim-process/src/test/resources/data/comp_known_issues.tsv` |
+| `UnifacDatabaseIntegrityTest` | UNIFAC tables | `neqsim-process/src/test/resources/data/unifac_known_issues.tsv` |
 
 `UnifacDatabaseIntegrityTest` checks subgroup R, Q and main group against the
 DDBST published values, duplicate component names, subgroups with no parameter
@@ -1419,8 +1419,8 @@ must be removed in the same change. Do not add newly introduced defects to make
 a test pass. The screening commands below can help inspect a proposed data change:
 
 ```bash
-uv run --project devtools --locked devtools/screen_unifac_tables.py --tsv > src/test/resources/data/unifac_known_issues.tsv
-uv run --project devtools --locked devtools/screen_component_database.py --tsv > src/test/resources/data/comp_known_issues.tsv
+uv run --project devtools --locked devtools/screen_unifac_tables.py --tsv > neqsim-process/src/test/resources/data/unifac_known_issues.tsv
+uv run --project devtools --locked devtools/screen_component_database.py --tsv > neqsim-process/src/test/resources/data/comp_known_issues.tsv
 ```
 
 Write these files as UTF-8 without a byte order mark. On Windows use Python

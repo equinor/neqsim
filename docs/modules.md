@@ -4,7 +4,7 @@ description: "Overview of NeqSim's seven foundational thermodynamic, property, f
 ---
 
 
-This page groups NeqSim into seven foundational module areas. Thermodynamic and physical-property packages are in `neqsim-thermo/src/main/java/neqsim`; process, fluid-mechanics, and PVT-simulation packages are under `neqsim-process/src/main/java/neqsim`. See the [Maven reactor map](development/BUILD.md#reactor-modules) for the module boundary and package exceptions. Process safety is a cross-cutting capability implemented primarily inside the process hierarchy.
+This page groups NeqSim into seven foundational module areas; process safety is a cross-cutting capability implemented primarily inside the process hierarchy. Thermodynamic and physical-property packages are in `neqsim-thermo/src/main/java/neqsim`; process, fluid-mechanics, and PVT-simulation packages are under `neqsim-process/src/main/java/neqsim`. See the [Maven reactor map](development/BUILD.md#reactor-modules) for the module boundary and package exceptions.
 
 ## Thermodynamic routines
 - **Location:** `neqsim-thermo/src/main/java/neqsim/thermo` and `neqsim-thermo/src/main/java/neqsim/thermodynamicoperations`

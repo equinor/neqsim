@@ -481,7 +481,7 @@ jobs:
           SHARD_COUNT: ${{ strategy.job-total }}
         run: |
           mapfile -t slow_files < <(
-            grep -rl --include='*.java' '@Tag("slow")' src/test/java neqsim-mcp-server/src/test/java | sort
+            grep -rl --include='*.java' '@Tag("slow")' neqsim-process/src/test/java neqsim-mcp-server/src/test/java | sort
           )
           selected=()
           for index in "${!slow_files[@]}"; do

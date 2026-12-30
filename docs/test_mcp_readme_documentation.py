@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 README = ROOT / "neqsim-mcp-server/src/main/java/neqsim/mcp/README.md"
-JAVA_RUNTIME_TEST = ROOT / "neqsim-mcp-server/neqsim-process/src/test/java/neqsim/mcp/runners/FlashRunnerTest.java"
+JAVA_RUNTIME_TEST = ROOT / "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/FlashRunnerTest.java"
 EXAMPLE_MARKER = "<!-- mcp-readme-example: python-flash-runner -->"
 PYTHON_EXAMPLE = re.compile(
     rf"{re.escape(EXAMPLE_MARKER)}\n```python\n(?P<source>.*?)\n```",

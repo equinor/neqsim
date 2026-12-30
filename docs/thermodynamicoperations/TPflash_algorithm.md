@@ -2553,6 +2553,6 @@ visited in the order selected by the homogeneous reference: vapor then liquid fo
 a liquid reference, liquid then vapor for a gas reference. This trial order does
 not establish global stability.
 
-The linked [source assessment](../../src/test/resources/neqsim/thermo/mixingrule/hv-meg-aqueous/README.md)
+The linked [source assessment](../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-meg-aqueous/README.md)
 separates physical pressure errors from numerical closure. Do not loosen tolerances,
 force phases or refit interactions to conceal a failed discovery calculation.

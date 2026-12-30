@@ -142,7 +142,7 @@ states: 298.15, 313.15 and 323.15 K; 0.1, 1 and 3 mol/kg total chloride; NaCl, K
 50/50 mixture; and 0.001 or 0.1 mol/kg total dissolved inorganic carbon. MacInnes scaling is
 explicitly disabled. Frozen species molalities, unscaled pH, water activity and individual
 activity coefficients are stored with their reproducible generator under
-`src/test/resources/neqsim/thermo/phase/reactive-carbonate/`. The exact full database input is
+`neqsim-process/src/test/resources/neqsim/thermo/phase/reactive-carbonate/`. The exact full database input is
 Git blob `324f852784be84650b77bd7f07f8316aafd8188b`; the older reference executable omits only
 unused gas-EOS and mean-gamma reporting blocks, leaving all aqueous reactions and interactions
 unchanged. The frozen regression limits are 0.001 pH unit, 0.00005 water activity and

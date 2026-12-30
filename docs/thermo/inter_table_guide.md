@@ -457,7 +457,7 @@ where $n$ is configurable (default = 6).
 ## Staged PR-HV water-pair fitting
 
 The next campaign water–TEG and water–DEG fits are retained in
-[`pr-hv-water-fit`](../../src/test/resources/neqsim/thermo/mixingrule/pr-hv-water-fit/README.md).
+[`pr-hv-water-fit`](../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/pr-hv-water-fit/README.md).
 They use ordinary PR alpha and two bounded directed HV coefficients with fixed
 nonrandomness. Calibration-only boiling-temperature improvements do not qualify
 new `_PR` defaults. Primary-image verification, independent source-family VLE and

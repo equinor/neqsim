@@ -12,8 +12,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
 SOURCE_ROOTS = (
-    ROOT / "src/main/java",
-    ROOT / "src/test/java",
+    ROOT / "neqsim-process/src/main/java",
+    ROOT / "neqsim-process/src/test/java",
     ROOT / "neqsim-thermo/src/main/java",
     ROOT / "neqsim-thermo/src/test/java",
     ROOT / "neqsim-mcp-server/src/main/java",
