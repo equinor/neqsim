@@ -126,8 +126,8 @@ public class PoolFireModel implements Serializable {
   }
 
   /**
-   * Prescribe a source-labelled surface emissive power instead of the smoky hydrocarbon pool correlation. This
-   * does not change the flame geometry or qualify the value for a particular fuel, pool diameter or weather.
+   * Prescribe a source-labelled surface emissive power instead of the smoky hydrocarbon pool correlation. This does not
+   * change the flame geometry or qualify the value for a particular fuel, pool diameter or weather.
    *
    * @param emissivePowerWPerM2 positive finite surface emissive power in W/m²
    * @param source non-blank measurement, correlation or project-assumption identifier supplied by the caller
@@ -168,8 +168,8 @@ public class PoolFireModel implements Serializable {
   }
 
   /**
-   * Surface emissive power (SEP), using the prescribed value when available or the Mudan smoke-corrected
-   * correlation: SEP = SEP_max · exp(-s·D) + SEP_smoke · (1 − exp(-s·D)).
+   * Surface emissive power (SEP), using the prescribed value when available or the Mudan smoke-corrected correlation:
+   * SEP = SEP_max · exp(-s·D) + SEP_smoke · (1 − exp(-s·D)).
    *
    * @return SEP in W/m²
    */
