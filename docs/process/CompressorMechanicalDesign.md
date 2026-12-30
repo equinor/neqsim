@@ -1,6 +1,6 @@
 ---
 title: Compressor Mechanical Design
-description: "Mechanical design calculations for centrifugal compressors in NeqSim: staging, impeller sizing, casing wall thickness per ASME VIII, flange rating per ASME B16.5, nozzle loads per API 617, NACE MR0175 compliance, thermal growth, split-line bolting, and barrel casing design."
+description: "Mechanical design calculations for compressors in NeqSim: centrifugal, screw or reciprocating type, staging, impeller sizing, casing wall thickness per ASME VIII, flange rating per ASME B16.5, nozzle loads per API 617, NACE MR0175 compliance, thermal growth, split-line bolting, and barrel casing design."
 ---
 
 # Compressor Mechanical Design
@@ -36,6 +36,75 @@ The mechanical design module provides sizing and design calculations for centrif
 | ASME B16.47 | Large Diameter Steel Flanges (NPS 26–60) |
 | NACE MR0175 / ISO 15156 | Materials for Sour (H2S) Service |
 
+## Compressor Type
+
+The design is centrifugal by default. `Compressor.setCompressorType(...)`, or `compressorType` in
+the JSON properties of a compressor, selects another machine:
+
+| Value | Design |
+|-------|--------|
+| not set, `centrifugal` | Centrifugal, as described under Design Calculations |
+| `screw` | Oil-injected twin screw, one stage, direct-driven motor |
+| `reciprocating` | Balanced-opposed frame with double-acting cylinders |
+| `auto` | The first type that fits the duty |
+
+```java
+compressor.setCompressorType("auto");
+compressor.run();
+CompressorMechanicalDesign design = compressor.getMechanicalDesign();
+design.calcDesign();
+String type = design.getDesignedType().getLabel();
+String reason = design.getCompressorTypeReason();
+double weight = design.getWeightTotal();
+boolean usable = design.isGeometryAndWeightValid();
+```
+
+Below 1500 kW shaft power `auto` tries screw, reciprocating and centrifugal in that order. From
+1500 kW it tries centrifugal first. The limit is a screening value. A compressor with an active
+performance map stays centrifugal. `getCompressorTypeReason()` says why each other type was
+rejected. When no type fits, the centrifugal result and its warnings are shown.
+
+An example is an ethane refrigeration compressor, 10,760 kg/h from 2 to 15 bara at -75 °C suction
+(0.78 m³/s, 492 kW, isentropic efficiency 0.75):
+
+| Type | Size | Weight | Length x width of the package |
+|------|------|--------|-------------------------------|
+| `centrifugal` at 3000 rpm | Fails: flow coefficient 0.0016 | not valid | not valid |
+| `screw` (also `auto`) | 321 mm rotor, L/D 1.15, 3000 rpm | 7.5 t | 5.8 x 4.0 m |
+| `reciprocating` | 2 throws, 2 stages, 1000 rpm | 11.9 t | 4.8 x 7.3 m |
+
+**Screw.** The swept volume is $0.48 D^3 (L/D) N$. The method takes the smallest rotor diameter
+(163, 204, 255, 321 or 510 mm), and then the lowest motor speed (1500 or 3000 rpm), that sweeps
+the inlet flow with 85 % volumetric efficiency and a rotor length of 1.10 to 1.93 diameters.
+Limits: tip speed 54 m/s, pressure ratio 20, discharge 25 bara.
+
+**Reciprocating.** The number of stages is the lowest that keeps the ratio per stage at or below 4
+and each discharge at or below 135 °C. Cooling to 40 °C between the stages is assumed only when it
+is needed, and a note says so. Each bore follows from the stage flow and the volumetric efficiency
+$0.94 - 0.12 (r^{1/n} - 1)$. Two frames with 2, 4 or 6 throws are checked for bore, gas rod load
+and power, and the lightest that fits is used.
+
+**Data basis.** The screw data come from the
+[WRV 204 data sheet](https://souzimport.ru/upload/files/Product%20spec%20sheet%20-%20WRV%20204.pdf), the
+[WRVT 510 leaflet](https://files.chartindustries.com/Howden_ScrewCompressor_WRV510_Leaflet.pdf) and the
+[oil-injected screw brochure](https://www.cobey.com/Images/Howden%20Oil%20Injected%20Screw%20Compressor%20Brochure.pdf).
+The weight is fitted to the 204 mm machine within 3 % and scaled with $D^3$ to the other sizes,
+which is an assumption. The reciprocating frames use published data of the
+[140 mm](https://www.dayamitra.com.my/site/pdf/JGK-T.pdf) and
+[165 mm](https://www.arielcorp.com/compressors/compressor-landing-page/jgc-jgd-jgf.html) stroke
+machines of one vendor. The skid, piping, oil system and access space use the same factors as a
+centrifugal package. The total weight of a screw or reciprocating package includes the motor; the
+centrifugal weight does not.
+
+The type does not change the process calculation. A screw compressor with oil cooling, or a
+reciprocating compressor with intercoolers, has a lower discharge temperature than the process
+model gives. Oil separator, oil cooler and intercoolers are not separate units in the model.
+Integrally geared and oil-free screw compressors are not included. All sizes are screening
+results, not a vendor selection.
+
+`autoSize()` attaches no performance map to a screw or reciprocating compressor. Cost estimation
+uses the designed type unless `CompressorCostEstimate.setCompressorType(...)` is called.
+
 ## Design Calculations
 
 ### 1. Number of Stages
@@ -56,8 +125,9 @@ headPerStage = totalPolytropicHead / numberOfStages
 Impeller sizing tries this stage count and then additional equal-head stages up to
 `getMaxStagesPerCasing()` (default 10). It selects the first count satisfying all the
 preliminary impeller limits below while keeping the specified shaft speed and total
-head unchanged. If none is feasible, it retains the initial head-based candidate for
-diagnostics and reports infeasibility.
+head unchanged. For a fixed speed, an infeasible screen retains the initial
+head-based candidate for diagnostics. With an unspecified speed the search also
+varies the preliminary mechanical speed as described below.
 
 ### 2. Impeller Sizing
 
@@ -94,7 +164,7 @@ inlet flow, not standard flow. Every candidate satisfies both identities:
 $$U=\frac{\pi D N}{60}$$
 $$H_{\mathrm{stage}}=\frac{0.50 U^2}{1000}\quad[\mathrm{kJ/kg}]$$
 
-`N` is the specified shaft speed in rpm. The diameter must be 100–1500 mm, tip speed
+`N` is the fixed or selected shaft speed in rpm. The diameter must be 100–1500 mm, tip speed
 must be at most 350 m/s, head per stage at most 30 kJ/kg, and inlet flow coefficient
 0.01–0.15. These are the model's preliminary screening limits, not a vendor map or
 universal API 617 acceptance criteria. The work coefficient remains fixed at 0.50.
@@ -109,10 +179,31 @@ inlet flow or head produces unavailable impeller quantities (`NaN` in Java, `nul
 in JSON), not a default diameter. Changes to sizing inputs or manual stage/diameter
 overrides invalidate qualification; rerun the process and `calcDesign()`.
 
-For an efficiency-only calculation, the compressor can retain its initial speed
-of 3000 rpm. Verify the shaft speed against the driver and compressor data before
-using the skid weight. A failed screen logs the equipment name, speed and violated
-limits. The system keeps the calculated weight in its totals and exposes the
+#### Preliminary speed selection
+
+When an efficiency-only compressor has no assigned speed, active map, driver,
+controller or speed solve, the process retains its initial 3000 rpm. Mechanical
+sizing considers each stage count in ascending order. For each tip speed `U`,
+it intersects the diameter bounds with the interval from
+`sqrt(Q / (0.15 U))` to `sqrt(Q / (0.01 U))`, using inlet flow in m³/s.
+It converts the resulting diameter interval to rpm and intersects it with
+`getMinimumSpeed()` and `getMaximumSpeed()`. The geometric mean of the first
+feasible speed interval gives equal multiplicative margins to its endpoints.
+The shaft, mechanical losses and rotor screening use this candidate without
+changing the process speed. Calling `setSpeed(3000.0)` or the builder's
+`speed(3000.0)` explicitly keeps the speed fixed.
+
+Read `isImpellerSpeedSelected()` and `getImpellerSizingSpeedRPM()` for the
+selection and speed. `getTwoPoleGearRatio(50.0)` and `getTwoPoleGearRatio(60.0)`
+report compressor rpm divided by synchronous motor rpm (3000 or 3600).
+A ratio above one implies a speed increase. This preliminary comparison assumes
+two poles and zero slip. Motor, gearbox, map and rotor qualification remain separate.
+
+If no speed and stage count pass, automatic sizing leaves dimensions and weights
+unavailable and returns no ratio. Check `isGeometryAndWeightValid()` or the JSON
+field `geometryAndWeightValid` before using the results. For a failed fixed-speed
+screen, diagnostic numbers remain available for compatibility and the flag is
+false. The system keeps that diagnostic weight in its totals and exposes the
 warning through `SystemMechanicalDesign.getSizingWarnings()` and the summary reports.
 In JSON, check `sizingWarnings` on the mechanical design and
 `detailedEstimateResult.qualityFlags` on the cost estimate. A power-based purchase
@@ -289,7 +380,25 @@ For barrel casings, the calculator also sizes:
 - **Outer barrel**: cylindrical shell wall thickness via the same ASME VIII UG-27 formula
 - **Inner bundle**: 2 mm radial clearance from casing ID
 - **End cover**: flat head per ASME VIII UG-34 formula $t = d\sqrt{C \times P / (S \times E)}$ with $C = 0.33$
-- **End cover bolting**: M36 bolts on bolt circle, minimum 12 bolts (even count)
+- **End cover bolting**: legacy preliminary default M36 on a bolt circle, minimum 12 bolts (even count).
+
+For a project configuration, provide a `CompressorCasingDesignCalculator.BarrelEndCoverBoltInput`
+to `setBarrelEndCoverBoltInput(input)` before `calculate()`. It requires the nominal diameter
+(mm), bolt count, effective thread tensile stress area per bolt (mm²), tensile stress limit
+(MPa at the governing temperature), and a source label for the area and stress basis.
+A null input restores the legacy default. Invalid values are rejected rather than replaced.
+
+The `getBarrelEndCoverBoltScreen()` result (also in `barrelCasing.endCoverBoltScreen`)
+reports the selected input, pressure force, average pressure-only tensile stress, stated
+allowable, basis source and `pressureOnlyPass`. The calculation distributes
+the pressure force $F=P\pi D^2/4$ uniformly over the total tensile area: $\sigma=F/(N A_t)$.
+Use a differential design pressure in MPa with the diameter and area in mm and mm².
+The default 172 MPa is an illustrative legacy assumption, not a verified code-table value.
+This screen does not calculate gasket seating, preload, prying or bending, joint separation,
+thread engagement, fatigue, thermal effects, bolt-circle fit or vendor conformity.
+See [Barrett, Fastener Design Manual, NASA RP-1228 (1990)](https://ntrs.nasa.gov/citations/19900009424)
+for general bolted-joint loading considerations. A passing pressure-only screen does not
+approve the design.
 
 #### NACE MR0175 / ISO 15156 Sour Service
 
@@ -302,16 +411,22 @@ When sour service is flagged or H2S partial pressure exceeds 0.3 kPa, the calcul
 
 ### 6. Rotor Dynamics
 
-#### Critical Speeds
+#### Speed envelope and bare-shaft screening
 
 ```
 maxContinuousSpeed = operatingSpeed × 1.05
 tripSpeed = maxContinuousSpeed × 1.05
 ```
 
-The first lateral critical speed is estimated using simplified Rayleigh-Ritz formulation based on shaft geometry.
+The automatic mechanical design reports an ideal first bare-shaft bending frequency in Hz.
+It assumes a uniform solid steel shaft on simple supports and uses
+$f_1 = (\pi / L)^2 \sqrt{EI/(\rho A)} / (2\pi)$, with bearing span $L$ in m,
+Young's modulus $E$ in Pa, second area moment $I$ in m⁴ and linear mass
+$\rho A$ in kg/m. See [Egle (1969), NASA CR-1317, p. 6](https://ntrs.nasa.gov/citations/19690014678).
 
-**API 617 Requirement:** Separation margin from critical speed ≥ 15%
+The assembled rotor critical speed is unavailable from these inputs. The shaft screen excludes
+impeller masses and inertia, gyroscopic effects, bearings and seals. Use a qualified
+rotor-bearing analysis or vendor data for critical speeds and separation margins.
 
 #### Bearing Span
 
@@ -368,6 +483,8 @@ The mechanical design integrates with `CompressorMechanicalLosses` for:
 - **Lube oil system sizing** - Based on heat removal requirements
 
 When `setDesign()` is called, the mechanical losses model is automatically initialized with the calculated shaft diameter.
+
+When the compressor has a mechanical losses model, `calcDesign()` updates it with the calculated shaft diameter and the operating point, and adds the loss to the shaft power before the driver margin. Without the model the driver power contains no mechanical loss.
 
 ## Executable Casing-Design Example
 
@@ -473,7 +590,8 @@ hard-coded conditions as example inputs, not a reusable design basis.
 | Driver power | `getDriverPower()` | kW |
 | Max continuous speed | `getMaxContinuousSpeed()` | rpm |
 | Trip speed | `getTripSpeed()` | rpm |
-| First critical speed | `getFirstCriticalSpeed()` | rpm |
+| First critical speed (unavailable from automatic sizing) | `getFirstCriticalSpeed()` | rpm |
+| Ideal bare-shaft first bending frequency | `getBareShaftFirstBendingFrequencyHz()` | Hz |
 | Casing weight | `getCasingWeight()` | kg |
 | Bundle weight | `getBundleWeight()` | kg |
 | Total skid weight | `getWeightTotal()` | kg |

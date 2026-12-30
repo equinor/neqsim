@@ -124,16 +124,20 @@ The `TopsidePiping` class provides specialized modeling for offshore platform an
 
 ### Service Types
 
-| Type                 | Description        | Velocity Factor |
-| -------------------- | ------------------ | --------------- |
-| `PROCESS_GAS`        | Hydrocarbon gas    | 1.0             |
-| `PROCESS_LIQUID`     | Hydrocarbon liquid | 1.0             |
-| `MULTIPHASE`         | Two-phase flow     | 0.8             |
-| `STEAM`              | Steam service      | 1.2             |
-| `FLARE`              | Flare headers      | 1.5             |
-| `FUEL_GAS`           | Fuel gas system    | 0.9             |
-| `COOLING_WATER`      | Cooling water      | 1.0             |
-| `CHEMICAL_INJECTION` | Chemical injection | 0.8             |
+| Type                 | Description                | Velocity Factor |
+| -------------------- | -------------------------- | --------------- |
+| `PROCESS_GAS`        | Hydrocarbon gas service    | 0.72            |
+| `PROCESS_LIQUID`     | Hydrocarbon liquid service | 0.72            |
+| `MULTIPHASE`         | Two-phase gas/liquid       | 0.67            |
+| `PRODUCED_WATER`     | Produced water             | 0.72            |
+| `STEAM`              | Steam service              | 0.80            |
+| `UTILITY_AIR`        | Instrument and utility air | 0.72            |
+| `FLARE`              | Flare system               | 0.67            |
+| `FUEL_GAS`           | Fuel gas system            | 0.72            |
+| `COOLING_MEDIUM`     | Cooling medium             | 0.72            |
+| `CHEMICAL_INJECTION` | Chemical injection         | 0.67            |
+| `VENT_DRAIN`         | Vent and drain             | 0.50            |
+| `RELIEF`             | Relief valve outlet        | 0.67            |
 
 ### Factory Methods
 
@@ -149,10 +153,10 @@ gasHeader.setDiameter(0.2032);  // 8 inch
 TopsidePiping flareHeader = TopsidePiping.createFlareHeader("HP Flare", feed);
 
 // Steam line
-TopsidePiping steamLine = TopsidePiping.createSteamLine("HP Steam", feed);
+TopsidePiping steamLine = TopsidePiping.createSteam("HP Steam", feed);
 
-// Cooling water
-TopsidePiping cwLine = TopsidePiping.createCoolingWater("CW Supply", feed);
+// Cooling medium (service types without a factory method use the constructor)
+TopsidePiping coolingLine = new TopsidePiping(TopsidePiping.ServiceType.COOLING_MEDIUM, "CM Supply", feed);
 ```
 
 ### Configuration
@@ -170,10 +174,13 @@ pipe.setOperatingEnvelope(5.0, 80.0,   // Min/max pressure (bara)
                           -10.0, 60.0); // Min/max temperature (°C)
 
 // Set fittings
-pipe.setFittings(4, 2, 1, 2);  // 4 elbows, 2 tees, 1 reducer, 2 valves
+pipe.setFittings(4, 2, 1, 2);  // 4 elbows of 90°, 2 of 45°, 1 tee, 2 valves
 
 // Set insulation
 pipe.setInsulation(TopsidePiping.InsulationType.MINERAL_WOOL, 0.05);  // 50mm
+pipe.setAmbientTemperature(5.0);       // °C in this class (K in PipeBeggsAndBrills)
+pipe.setHeatTransferMode(PipeBeggsAndBrills.HeatTransferMode.DETAILED_U); // counts the insulation
+pipe.setOuterHeatTransferCoefficient(20.0); // W/(m²·K)
 
 // Set flange rating
 pipe.setFlangeRating(300);  // ASME B16.5 Class 300
@@ -362,6 +369,13 @@ String calcJson = calc.toJson();
 | Colebrook   | Single-phase implicit  |
 
 ### Beggs-Brill Correlation
+
+Use a finite positive pipe length and a positive number of calculation increments.
+When the length is inferred from elevation and inclination, those inputs must imply a
+finite positive length. A downhill line uses a positive length and negative elevation
+change. Its outlet can exceed its inlet when static head recovery exceeds friction.
+Diameter is a positive bore in metres unless an explicit unit is supplied. Check the
+diameter units separately before interpreting a very small calculated pressure drop.
 
 ```java
 PipeBeggsAndBrills pipe = new PipeBeggsAndBrills("Pipe", stream);

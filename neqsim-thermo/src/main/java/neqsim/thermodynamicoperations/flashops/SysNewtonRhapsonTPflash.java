@@ -76,6 +76,9 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
   /** True when the last step was discarded and the caller must supply a new iterate. */
   private boolean lastStepDiscarded = false;
 
+  /** True when the last step was discarded because the linear solve gave a NaN or infinite correction. */
+  private boolean lastStepNonFinite = false;
+
   /**
    * Constructor for sysNewtonRhapsonTPflash.
    *
@@ -350,14 +353,55 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
   }
 
   /**
+   * Check whether a step crosses a component amount bound while both phases remain present.
+   *
+   * <p>
+   * The composition update clips such a mole fraction to a numerical floor. The split then violates the material
+   * balance, the next Newton step can be negligibly small, and the iteration stops as if it had converged. Reject a
+   * newly crossed bound, not an already infeasible iterate: restoring the latter cannot recover feasibility and can
+   * repeatedly restart the same substitution step (observed in electrolyte CPA). The existing recovery path still
+   * handles an already infeasible component or a phase fraction outside its interval.
+   * </p>
+   *
+   * @param alpha step length applied to the Newton direction
+   * @return true if the phase fraction stays between zero and one and a component crosses either feed bound
+   */
+  private boolean crossesComponentBoundInsideSplit(double alpha) {
+    double betaTrial = 0.0;
+    boolean crossedBound = false;
+    for (int i = 0; i < numberOfComponents; i++) {
+      double amount = uVector[i] - alpha * dxVector.get(i, 0);
+      crossedBound |= z[i] > 0.0 && ((amount < 0.0 && uVector[i] >= 0.0) || (amount > z[i] && uVector[i] <= z[i]));
+      betaTrial += amount;
+    }
+    return crossedBound && betaTrial > 0.0 && betaTrial < 1.0;
+  }
+
+  /**
    * Reports whether the line search restored the previous iterate. Direct VLE seeds and constrained active sets require
    * an accepted trial. The ordinary path discards an unaccepted step if it is longer than the feasible composition
-   * interval. After a discard the caller should take a successive substitution step.
+   * interval, if it newly crosses a component amount bound while both phases remain present, or if it is not finite.
+   * After a discard the caller should take a successive substitution step, or stop if {@link #wasLastStepNonFinite()}
+   * is true.
    *
    * @return true if the last Newton step was discarded
    */
   public boolean wasLastStepDiscarded() {
     return lastStepDiscarded;
+  }
+
+  /**
+   * Reports whether the last step was discarded because it was NaN or infinite.
+   *
+   * <p>
+   * The system then holds the last finite split, and further Newton steps would fail in the same way. The usual reason
+   * is a component whose fugacity coefficient underflows to zero, such as Ca++ or Mg++ in a brine.
+   * </p>
+   *
+   * @return true if the last Newton step was not finite
+   */
+  boolean wasLastStepNonFinite() {
+    return lastStepNonFinite;
   }
 
   /**
@@ -437,6 +481,7 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
       setu();
       lastStepDiscarded = false;
     }
+    lastStepNonFinite = false;
     init();
 
     double qCurrent = computeQ(uVector);
@@ -483,6 +528,17 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
     double slope = 0.0;
     for (int i = 0; i < neq; i++) {
       slope += fvecVector.get(i, 0) * dxVector.get(i, 0);
+    }
+
+    // Every correction enters the dot product. Even zero times infinity is NaN, so a finite
+    // slope guarantees a finite direction without a second scan. A NaN step would
+    // pass the bound checks, enter the saved phase amounts and read as converged. The
+    // saved amounts outlive this flash when the operation is reused, for example by a PH flash.
+    if (!useResidualFallback && !Double.isFinite(slope)) {
+      lastStepNonFinite = true;
+      lastStepDiscarded = true;
+      // No trial has changed the split since init() evaluated it at level 3.
+      return 1.0;
     }
 
     // Near a critical point the Hessian can be indefinite. Reverse an uphill direction
@@ -535,8 +591,8 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
       init();
       return 0.0;
     }
-    if (!accepted && (requireDescent || exceedsFeasibleInterval(alpha))) {
-      // Preserve the feasible split instead of taking the untested next half-step.
+    if (!accepted && (requireDescent || exceedsFeasibleInterval(alpha) || crossesComponentBoundInsideSplit(alpha))) {
+      // Preserve the previous split instead of taking the untested next half-step.
       // Restore its K-values and fugacities before the caller continues by successive substitution.
       lastStepDiscarded = true;
       initWithLevel(1);

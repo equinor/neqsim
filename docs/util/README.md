@@ -8,7 +8,7 @@ The `util` package provides common utilities for database access, unit conversio
 ## Table of Contents
 - [Overview](#overview)
 - [Package Structure](#package-structure)
-- [PropertyGenerator transition](#propertygenerator-transition)
+- [PropertyGenerator removal in NeqSim 4.0](#propertygenerator-removal-in-neqsim-40)
 - [Database Access](#database-access)
 - [Unit Conversion](#unit-conversion)
 - [Serialization](#serialization)
@@ -52,9 +52,6 @@ util/
 │   ├── ThermoException.java
 │   └── NotImplementedException.java
 │
-├── generator/                    # Code generation
-│   └── PropertyGenerator.java
-│
 ├── manifest/                     # Manifest handling
 │   └── ManifestHandler.java
 │
@@ -72,13 +69,34 @@ util/
     └── Utilities.java
 ```
 
-## PropertyGenerator transition
+## PropertyGenerator removal in NeqSim 4.0
 
-`PropertyGenerator` and its `calculate()` method are deprecated; their legacy behavior remains unchanged. For a single PT point, flash the fluid with `ThermodynamicOperations.TPflash()`, call `fluid.init(2)` and `fluid.initPhysicalProperties()`, then use `fluid.getProperties().getProperties()` for the named `HashMap<String, Double>`.
+`PropertyGenerator` has been removed on the NeqSim 4.0 release line as a major-version API break. For a single PT point, flash the fluid with `ThermodynamicOperations.TPflash()`, call `fluid.init(2)` and `fluid.initPhysicalProperties()`, then use `fluid.getProperties().getProperties()` for the named `HashMap<String, Double>`.
 
-For multiple points, use `ThermodynamicOperations.propertyFlash()` as in the IOC API: provide paired pressure (bara) and temperature (K) lists with flash mode 1. Initialize the fluid composition with `init(0)` before a fixed-composition sweep. The returned `CalculationResult` has a `fluidProperties` row and a `calculationError` entry per point; check the error before using each row. `SystemProperties.getPropertyNames()` provides the column names. See [Property flash workflows](../wiki/property_flash_workflows) for tested usage and online compositions.
+For multiple PT points, use `ThermodynamicOperations.propertyFlash()` with paired pressure (bara) and temperature (K) lists and flash mode 1. Initialize the fixed fluid composition with `init(0)` before the sweep. The returned `CalculationResult` has a `fluidProperties` row and a `calculationError` entry per point. Check each error before reading its row; failed points do not produce usable property values. Use `SystemProperties.getPropertyNames()` to interpret the `Double[]` columns rather than relying on numeric positions.
 
-`SystemProperties` has its own names, units and phase conventions, which differ from the legacy map; no conversion to legacy values is performed. Some phase-property names in the named map differ in spacing depending on whether that phase is present, so callers should use the actual map keys for each point.
+`propertyFlash` supports fixed-composition PT sweeps, but it does not preserve the legacy `HashMap<String, double[]>` schema or every legacy phase-specific property. The following mixture properties are directly mappable; the values below describe the legacy numeric values and their actual units, not always the units written in the legacy key:
+
+| Legacy map key | Legacy value unit | `SystemProperties` column | Conversion from `propertyFlash` value to legacy value |
+|---|---|---|---|
+| `numberofphases[-]` | count | `Mix Number of Phases` | unchanged |
+| `pressure[Pa]` | Pa | `Mix Pressure [Pa]` | unchanged |
+| `temperature[K]` | K | `Mix Temperature [K]` | unchanged |
+| `molefraction[-]` | fraction | `Mix Mole Percent` | divide by 100 |
+| `molarvolume[m3/mol]` | m3/mol | `Mix Molar Volume [m3/mol]` | unchanged |
+| `density[kg/m3]` | kg/m3 | `Mix Density [kg/m3]` | unchanged |
+| `Z[-]` | dimensionless | `Mix Z Factor` | unchanged |
+| `molarmass[kg/mol]` | kg/mol | `Mix Molecular Weight [g/mol]` | divide by 1000 |
+| `enthalpy[J/mol]` | J/mol | `Mix Enthalpy [J/mol]` | unchanged |
+| `entropy[J/molK]` | J/molK | `Mix Entropy [J/molK]` | unchanged |
+| `Cp[J/molK]` | kJ/kgK | `Mix Heat Capacity-Cp [J/molK]` | divide by molecular weight in g/mol |
+| `Cv[J/molK]` | kJ/kgK | `Mix Heat Capacity-Cv [J/molK]` | divide by molecular weight in g/mol |
+| `viscosity[kg/msec]` | cP | `Mix Viscosity [Pa s] or [kg/(m*s)]` | multiply by 1000 |
+| `thermalconductivity[W/mK]` | W/mK | `Mix Thermal Conductivity [W/mK]` | unchanged |
+
+`PropertyFlashMigrationTest` compares the named PT-sweep columns with direct flashes and checks the corresponding unit conversions for a methane/ethane mixture at two conditions; other fluids and phase behavior require separate validation. The removed legacy output also contained phase-specific values that are not all represented by `SystemProperties`; callers needing those should check the available named columns and phase semantics before migrating. Absent-phase properties are `NaN`, not zeros, and some properties are `NaN` even when the phase exists. Its `getValue(String)` method returned a constant zero and has no replacement.
+
+Some phase-property names in the named map differ in spacing depending on whether that phase is present, so use the actual map keys for single-point access. See [Property flash workflows](../wiki/property_flash_workflows) for tested usage and online compositions.
 
 ---
 

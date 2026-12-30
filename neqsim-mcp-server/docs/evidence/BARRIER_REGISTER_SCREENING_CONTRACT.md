@@ -13,6 +13,13 @@ The qualification covers:
   in an object, 4,096 characters in a text value, and 12 nested levels;
 - fail-closed malformed JSON, wrong collection or item types, non-numeric or
   non-finite quantitative fields, and exceeded admission bounds;
+- fail-closed explicit barrier PFD outside `(0,1]`, or unrecognized type
+  (`PREVENTION`, `MITIGATION`, `BOTH`) or status (`AVAILABLE`, `IMPAIRED`,
+  `BYPASSED`, `OUT_OF_SERVICE`, `UNKNOWN`), including embedded SCE barriers.
+  Each invalid field is reported with its location, barrier ID and supplied value;
+  no handoffs are generated. Omitted/null fields retain incomplete-register
+  defaults (type `PREVENTION`, status `UNKNOWN`, unspecified PFD). Missing
+  qualification evidence remains a separate advisory finding, not an admission error;
 - deterministic caller order, summary accounting, validation findings, impaired
   barrier reporting, and equipment-to-barrier mapping;
 - quantitative LOPA/SIL handoff eligibility only when an available barrier has
@@ -51,7 +58,7 @@ no plant write, controller action, external data retrieval, or automatic approva
 Focused Java tests cover the catalog example, compact documentation example,
 validation findings, deterministic screening fields, impaired/unqualified
 exclusion, and fail-closed structural bounds. The focused
-`test_barrier_register_protocol.py` runs seven scenarios through the packaged
+`test_barrier_register_protocol.py` runs eight scenarios through the packaged
 MCP server.
 
 Merged PR #3711 left Phase 0 inventory version `1.39` at

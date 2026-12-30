@@ -143,7 +143,7 @@ Each tool has documented accuracy bounds and clear error behavior.
 | `validateResults`             | ADVISORY    | Validate results against engineering design rules               |
 | `searchComponents`            | ADVISORY    | Fuzzy search across 100+ components                             |
 | `getCapabilities`             | ADVISORY    | Structured capabilities manifest                                |
-| `getExample`                  | ADVISORY    | Ready-to-use JSON templates                                     |
+| `getExample`                  | ADVISORY    | One runnable example call for each tool, and more by category   |
 | `getSchema`                   | ADVISORY    | JSON Schema definitions                                         |
 | `getBenchmarkTrust`           | ADVISORY    | Per-tool validation status and accuracy bounds                  |
 | `checkToolAccess`             | ADVISORY    | Pre-flight tool access check                                    |
@@ -297,7 +297,7 @@ code-level `enforceAccess()` — returns structured error JSON, not a silent ski
 | Tool                            | Description                                                                                                                                          |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `runPVT`                      | PVT lab experiments (CME, CVD, DL, separator, swelling, GOR)                                                                                         |
-| `runPipeline`                 | Multiphase pipeline flow (Beggs & Brill)                                                                                                             |
+| `runPipeline`                 | Multiphase pipeline flow (Beggs & Brill or two-fluid) with heat transfer to the surroundings and profiles                                            |
 | `runFlowAssurance`            | Hydrate, wax, asphaltene, corrosion, erosion, cooldown, emulsion                                                                                     |
 | `runChemistry`                | Pitzer qualification, activity-consistent single/competing scale equilibrium, screening scale, corrosion, inhibitors, and scavengers        |
 | `runWaterHammer`              | Water/liquid-hammer screening for valve closure, pump trip, and check-valve scenarios                                                                |
@@ -327,6 +327,57 @@ code-level `enforceAccess()` — returns structured error JSON, not a silent ski
 | `runHazopScenario`            | Quantify a single HAZOP deviation (node + guide-word/parameter) against a process simulation                                                         |
 | `runBarrierRegister`          | Evidence-linked PSF/SCE barrier register handoffs                                                                                                    |
 | `runSafetySystemPerformance`  | Active/passive safety-system performance analysis with quantitative SIL/PFD bridge                                                                   |
+
+### Capacity study: how far can the rate go, and what stops it?
+
+`runParametricStudy` sizes the equipment at the base case when `baseProcess` holds
+`"autoSizing": {"enabled": true, "safetyFactor": 1.2}`, and holds those sizes while the
+inputs are swept. Supplied dimensions, compressor charts and valve Cv values are kept.
+
+```json
+{
+  "baseProcess": {"autoSizing": {"enabled": true}, "fluid": {}, "process": []},
+  "sweeps": [{"address": "feed.flowRate", "unit": "kg/hr", "from": 80000, "to": 140000, "steps": 7}]
+}
+```
+
+Each case has a `utilization` object with the percentage and limiting constraint per
+unit and the `bottleneck`. With one swept input, `capacityLimit` gives the highest
+sampled value with every unit at or below 100 % and what stops the next one. Values are
+not interpolated, so refine the sweep around the limit. Generated sizes and compressor
+maps are screening estimates. Repeated `runProcess` calls with `autoSizing` size the
+equipment again for each rate and cannot show a bottleneck.
+
+With utilization enabled, each solved case also provides `byTag`. Use
+`cases[i].byTag["V-101"]` for a unit with `tagName: "V-101"`. The key falls back
+to the unit name for a blank or absent tag. Each value is an array so shared
+tags and collisions with fallback names keep all rows. Read `name` and
+`keySource` to identify the model unit. Check `converged` and `valid` before
+using a case. These fields and the original name-keyed `utilization.units`
+remain authoritative for the study.
+
+Rows include shaft power in `power_kW` where available and the solved capacity
+snapshot's `constraints`. Each constraint retains its unit, basis, applicable
+limit, role and source when supplied. A disabled check reports
+`status: "not_evaluated"` and omits its reading and utilization. A unit with
+no evaluated checks has `capacityStatus: "not_evaluated"`. The snapshot
+reflects the checks enabled by the study, including automatic sizing.
+
+The per-unit `massBalance` reports the solver's residual in `unit` (kg/sec)
+and `percentError` when `evaluated` is true. The case's `massBalanceStatus`
+uses the configured per-unit threshold. Facility closure and instrument
+registration are outside this report. `energyBalanceStatus` is
+`not_evaluated` because the unit mass checks provide no energy residual.
+
+`tagReportStatus` is `reported`, `not_evaluated` for a failed solve, or
+`unavailable` if diagnostic collection failed. Complete `byTag` objects have
+a shared 512 KiB budget per study, measured as individually serialized
+UTF-8 JSON. The first case exceeding that budget and later solved cases
+report `omitted_size_limit` without losing ordinary results. Use a smaller
+sweep to retrieve their detail.
+
+`runProcess` warns with `EQUIPMENT_NOT_SIZED` when a separator or compressor has no
+design basis, because its utilization is then not meaningful.
 
 ---
 
@@ -637,8 +688,8 @@ into the task-solving format for report generation:
 ```json
 {
   "action": "toResultsJson",
-  "toolOutput": "<flash result JSON>",
-  "toolName": "runFlash",
+  "toolOutput": {"status": "success", "flash": {"numberOfPhases": 1}},
+  "sourceRunner": "runFlash",
   "taskTitle": "Dew Point Study"
 }
 ```
@@ -647,6 +698,19 @@ The bridge extracts runner-specific key results (flash properties, process
 equipment data, PVT measurements, pipeline profiles, economics, standards
 compliance) and maps them into the standard `results.json` structure with
 `key_results`, `validation`, `approach`, and `conclusions` sections.
+
+Send the whole reply of the calculation tool as `toolOutput`, not only its `data`. The bridge does not check the
+results, but it repeats what the source says about them:
+
+| Source | `qualityGate` of the bridge | `validation.acceptance_criteria_met` | Generated `conclusions` |
+| --- | --- | --- | --- |
+| success, gate `passed` | `passed` | `true` | names the tool |
+| gate `warning`, status `partial`, not converged, or no status at all | `warning` | `false` | says that the results are not accepted, and why |
+| gate `failed` or `blocked` | `failed` | `false` | says that the results are not accepted, and why |
+| status `error` | `failed` | `false` | says that the calculation failed, and why |
+
+The `status` of the reply is `success` when the conversion worked, also for a failed source. Your own `conclusions`
+are used unchanged, so write them yourself for anything that goes into a report.
 
 ---
 
@@ -714,6 +778,12 @@ The `generateVisualization` tool returns inline visual content:
 | `barChart`       | —                               | SVG     | Bar chart from labels and values                  |
 | `pieChart`       | —                               | SVG     | Pie chart from categories and values              |
 | `lineChart`      | —                               | SVG     | Line chart from xValues and yValues               |
+
+Flowsheet diagrams take a non-empty `equipment` list. Give equipment unique names
+and use those exact names in connection `from` and `to` fields. Names can contain
+spaces, brackets, and punctuation. Omit `connections` to join adjacent equipment
+in list order, or pass an empty list to draw unconnected nodes. A `process`
+definition without an `equipment` list returns a warning instead of a diagram.
 
 ---
 
@@ -851,7 +921,7 @@ NEQSIM_MCP_ADMIN_TOKEN=<secret> \
 NEQSIM_MCP_ALLOWED_ORIGINS=https://copilotstudio.microsoft.com \
 QUARKUS_OIDC_AUTH_SERVER_URL=https://login.microsoftonline.com/<tenant-id>/v2.0 \
 QUARKUS_OIDC_CLIENT_ID=<client-id> \
-java -jar target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar
+java -jar target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar
 ```
 
 Never widen the CORS allowlist to `*` — it is the Origin gate that prevents
@@ -890,30 +960,34 @@ If you want to build from source (for development or to use the latest unrelease
 ```bash
 cd neqsim-mcp-server
 
-# Linux / macOS (use public release version)
+# Linux / macOS (use the revision from the server POM)
 ../mvnw package -DskipTests -Dmaven.javadoc.skip=true
 
-# Linux / macOS (use local SNAPSHOT — matches parent pom revision)
+# Linux / macOS (use the local reactor revision)
 ../mvnw package -DskipTests -Dmaven.javadoc.skip=true -Plocal-dev
 
 # Windows
 ..\mvnw.cmd package -DskipTests "-Dmaven.javadoc.skip=true"
 
-# Windows (local SNAPSHOT)
+# Windows (local reactor revision)
 ..\mvnw.cmd package -DskipTests "-Dmaven.javadoc.skip=true" -Plocal-dev
 ```
 
 > **Tip:** The `-Plocal-dev` profile resolves NeqSim from Maven's configured local
-> repository using the SNAPSHOT version, so you can test MCP server changes
+> repository using the configured revision, so you can test MCP server changes
 > against unreleased NeqSim core changes without publishing a release.
 
-This produces: `target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar` (~55 MB).
+This produces: `target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar`.
+The runner filename uses the MCP POM's version. Combined core and MCP releases
+use exactly the same version; a separately dispatched MCP release may use a
+higher patch version on the same core major/minor line. Prerelease images do not
+replace the stable `latest` tag.
 
 **3. Verify the server works:**
 
 ```bash
 echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1.0.0"}}}' \
-  | java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dquarkus.profile=stdio -jar target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar 2>/dev/null
+  | java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dquarkus.profile=stdio -jar target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar 2>/dev/null
 ```
 
 **4. Run the comprehensive test suite:**
@@ -925,7 +999,7 @@ python tests/protocol/test_mcp_server.py
 **5. (Optional) Test with MCP Inspector:**
 
 ```bash
-npx @modelcontextprotocol/inspector java -jar target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar
+npx @modelcontextprotocol/inspector java -jar target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar
 ```
 
 ---
@@ -942,7 +1016,7 @@ For other clients, use the same config snippets from [Connect to Your LLM](#conn
 replacing the jar path with your local build output:
 
 ```
-target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar
+target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar
 ```
 
 ---
@@ -969,6 +1043,9 @@ known-limit/trust gaps, see
    discover available data and setup patterns.
 2. **Learning the format** — The LLM calls `getExample` or `getSchema`, or fetches
    `neqsim://setup-templates/{id}`, to see the expected JSON format and workflow setup.
+   `getExample` with category `tool` and a tool name (`runPVT` or `run_pvt`) returns
+   `{"tool": ..., "arguments": {...}}`. Send `arguments` unchanged in `tools/call`, then
+   change the values. A `note` tells which call must come first or next.
 3. **Validation (optional)** — Before running an expensive calculation, the LLM
    calls `validateInput` to catch typos and missing fields.
 4. **Computation** — The LLM calls `runFlash`, `runProcess`, `runPVT`,
@@ -1002,7 +1079,9 @@ For `PH`, `PS` or `TV`, keep the same starting inputs and add the corresponding
 top-level target: `enthalpy` (J/mol), `entropy` (J/molK) or `volume` (m3/mol).
 Pass a number in the default unit or an object such as
 `"volume": {"value": 0.28366408527, "unit": "L"}`. Litres specify total
-volume, not molar volume. Missing required targets return `MISSING_SPEC`.
+volume, not molar volume. For `TV`, the volume is the real one: mass divided by
+the density in the reply, so a volume from a `TP` reply gives its pressure back.
+`flash.volumeBasis` in the reply repeats this. Missing required targets return `MISSING_SPEC`.
 
 **LLM responds:** "The gas density is approximately 62.3 kg/m³ at 80 bara and 35°C
 (SRK equation of state, single gas phase, Z-factor = 0.88)."

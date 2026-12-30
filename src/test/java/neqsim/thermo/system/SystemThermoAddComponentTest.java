@@ -219,4 +219,83 @@ public class SystemThermoAddComponentTest extends neqsim.NeqSimTest {
     sys.setTotalNumberOfMoles(moles);
     Assertions.assertEquals(moles, sys.getTotalNumberOfMoles());
   }
+
+  /**
+   * Creates a fluid with 1 mol methane, 1 mol water and 0.1 mol methanol.
+   *
+   * @return initialized fluid with a total of 2.1 mol
+   */
+  private static SystemInterface createMethanolFluid() {
+    SystemInterface fluid = new SystemSrkCPAstatoil(290.0, 60.0);
+    fluid.addComponent("methane", 1.0);
+    fluid.addComponent("water", 1.0);
+    fluid.addComponent("methanol", 0.1);
+    fluid.setMixingRule(10);
+    fluid.setMultiPhaseCheck(true);
+    fluid.init(0);
+    return fluid;
+  }
+
+  /**
+   * Changes the amount of methanol by name or by component number.
+   *
+   * @param fluid fluid to change
+   * @param byName true to use the name, false to use the component number
+   * @param moles change in mol
+   */
+  private static void changeMethanol(SystemInterface fluid, boolean byName, double moles) {
+    if (byName) {
+      fluid.addComponent("methanol", moles);
+    } else {
+      fluid.addComponent(2, moles);
+    }
+  }
+
+  /**
+   * Checks every amount and that the total is the sum of the components.
+   *
+   * @param fluid fluid to check
+   * @param methanol expected methanol in mol
+   */
+  private static void assertInventory(SystemInterface fluid, double methanol) {
+    Assertions.assertEquals(1.0, fluid.getComponent("methane").getNumberOfmoles(), 1e-9);
+    Assertions.assertEquals(1.0, fluid.getComponent("water").getNumberOfmoles(), 1e-9);
+    Assertions.assertEquals(methanol, fluid.getComponent("methanol").getNumberOfmoles(), 1e-9);
+    Assertions.assertEquals(2.0 + methanol, fluid.getTotalNumberOfMoles(), 1e-9);
+  }
+
+  /** Removing more than there is must not take the rest from the other components. */
+  @Test
+  void removingTooMuchKeepsTotalEqualToSumOfComponents() {
+    for (boolean byName : new boolean[] {true, false}) {
+      for (boolean flashFirst : new boolean[] {true, false}) {
+        SystemInterface fluid = createMethanolFluid();
+        if (flashFirst) {
+          new ThermodynamicOperations(fluid).TPflash();
+        }
+        changeMethanol(fluid, byName, -0.5);
+        assertInventory(fluid, 0.0);
+
+        // Nothing is left, so a second removal changes nothing.
+        changeMethanol(fluid, byName, -0.5);
+        assertInventory(fluid, 0.0);
+
+        changeMethanol(fluid, byName, 0.2);
+        new ThermodynamicOperations(fluid).TPflash();
+        assertInventory(fluid, 0.2);
+      }
+    }
+  }
+
+  /** Removing a part, or exactly everything, works as asked. */
+  @Test
+  void removingAvailableAmountChangesTotalByThatAmount() {
+    for (boolean byName : new boolean[] {true, false}) {
+      SystemInterface fluid = createMethanolFluid();
+      changeMethanol(fluid, byName, -0.04);
+      assertInventory(fluid, 0.06);
+      changeMethanol(fluid, byName, -fluid.getComponent("methanol").getNumberOfmoles());
+      assertInventory(fluid, 0.0);
+    }
+  }
 }

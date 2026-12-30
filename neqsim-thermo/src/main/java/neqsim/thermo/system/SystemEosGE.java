@@ -42,6 +42,18 @@ public abstract class SystemEosGE extends SystemEos implements HybridEosGeFlashM
   /** Minimum practical phase fraction retained as an active hybrid phase. */
   private static final double HYBRID_ACTIVE_PHASE_FRACTION = 1.0e-10;
 
+  /** Largest ratio of volume to co-volume of a liquid root, as in the cubic phases. */
+  private static final double LIQUID_VOLUME_TO_COVOLUME_LIMIT = 1.75;
+
+  /** Critical temperature (K) that separates gases from polar solvents in the search for a missing EOS phase. */
+  private static final double MAXIMUM_GAS_CRITICAL_TEMPERATURE = 450.0;
+
+  /** Iteration limit of the search for a missing EOS phase. */
+  private static final int MAXIMUM_MISSING_PHASE_ITERATIONS = 100;
+
+  /** Largest change of the trial mole numbers at convergence, and the scale of the stability margin. */
+  private static final double MISSING_PHASE_TOLERANCE = 1.0e-9;
+
   /** Creation-order slot containing the EOS gas object. */
   private int eosGasPhaseSlot = 0;
 
@@ -737,6 +749,188 @@ public abstract class SystemEosGE extends SystemEos implements HybridEosGeFlashM
     completeInactiveHybridPhaseMapping(survivingSlots, survivorCount);
     restoreHybridEosGeActivePhaseTypes();
     return true;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public boolean removeLiquidWaterFromEosRoles() {
+    if (!hybridEosGeTopologyConfigured) {
+      return false;
+    }
+    int[] activeSlots = new int[3];
+    double[] activeFractions = new double[3];
+    int activeCount = 0;
+    double aqueousFraction = 0.0;
+    boolean removed = false;
+    for (int phaseNumber = 0; phaseNumber < getNumberOfPhases(); phaseNumber++) {
+      int slot = getPhaseIndex(phaseNumber);
+      if (slot == geLiquidPhaseSlot) {
+        aqueousFraction += getBeta(phaseNumber);
+      } else if (isLiquidWater(getPhase(phaseNumber))) {
+        // The water goes back to the aqueous role.
+        aqueousFraction += getBeta(phaseNumber);
+        removed = true;
+      } else {
+        activeSlots[activeCount] = slot;
+        activeFractions[activeCount++] = getBeta(phaseNumber);
+      }
+    }
+    if (!removed) {
+      return false;
+    }
+    activeSlots[activeCount] = geLiquidPhaseSlot;
+    activeFractions[activeCount++] = aqueousFraction;
+
+    seedHybridPhaseCompositions();
+    setNumberOfPhases(activeCount);
+    for (int phaseNumber = 0; phaseNumber < activeCount; phaseNumber++) {
+      setPhaseIndex(phaseNumber, activeSlots[phaseNumber]);
+      setBeta(phaseNumber, activeFractions[phaseNumber]);
+    }
+    completeInactiveHybridPhaseMapping(activeSlots, activeCount);
+    normalizeBeta();
+    restoreHybridEosGeActivePhaseTypes();
+    return true;
+  }
+
+  /**
+   * Tell whether an EOS phase is a liquid of mostly water.
+   *
+   * <p>
+   * The volume limit is the one the cubic phases use to tell a gas root from a liquid root, so steam is not a match.
+   * </p>
+   *
+   * @param phase initialized EOS phase
+   * @return {@code true} for a liquid with more than half water
+   */
+  private static boolean isLiquidWater(PhaseInterface phase) {
+    return phase.hasComponent("water") && phase.getComponent("water").getx() > 0.5
+        && phase.getVolume() / phase.getB() < LIQUID_VOLUME_TO_COVOLUME_LIMIT;
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * This is the tangent-plane test of Michelsen for one phase next to the aqueous phase. A phase in equilibrium with it
+   * has the mole numbers Y_i = f_i / (phi_i P), where f_i is the fugacity in the aqueous phase. Phi depends on the
+   * composition Y, so the method repeats the calculation until Y is stable. The phase forms when the sum of Y is above
+   * one. Two starts are used, one on the gas root and one on the liquid root.
+   * </p>
+   *
+   * <p>
+   * The trial holds water, gases and hydrocarbons. Glycols, alcohols and amines are left out, because without fitted
+   * parameters their fugacity in the aqueous phase can be far too high, which would split a mixed solvent.
+   * </p>
+   */
+  @Override
+  public boolean addMissingEosPhase() {
+    if (!hybridEosGeTopologyConfigured || getNumberOfPhases() != 1 || getPhaseIndex(0) != geLiquidPhaseSlot) {
+      return false;
+    }
+    PhaseInterface aqueous = getPhase(0);
+    int numberOfComponents = aqueous.getNumberOfComponents();
+    double[] relativeFugacity = new double[numberOfComponents];
+    boolean gasOrOilPresent = false;
+    for (int i = 0; i < numberOfComponents; i++) {
+      neqsim.thermo.component.ComponentInterface component = aqueous.getComponent(i);
+      boolean gasOrOil = isGasOrOilComponent(component);
+      if (gasOrOil || "water".equals(component.getComponentName())) {
+        relativeFugacity[i] = component.getx() * component.getFugacityCoefficient();
+      }
+      gasOrOilPresent |= gasOrOil && component.getz() > 0.0;
+    }
+    if (!gasOrOilPresent) {
+      // The solver already has a gas role for steam and solvent vapour.
+      return false;
+    }
+    for (PhaseType root : new PhaseType[] {PhaseType.GAS, PhaseType.LIQUID}) {
+      PhaseInterface trial = phaseArray[eosGasPhaseSlot].clone();
+      if (isMissingPhase(trial, relativeFugacity, root)) {
+        activateMissingEosPhase(trial);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Tells whether a component can be the main part of a gas or of a hydrocarbon liquid.
+   *
+   * <p>
+   * The limit on the critical temperature includes H2S (373 K), ammonia (405 K) and SO2 (431 K), and leaves out amines
+   * (above 600 K).
+   * </p>
+   *
+   * @param component component to classify
+   * @return {@code true} for hydrocarbons, petroleum fractions and gases
+   */
+  private boolean isGasOrOilComponent(neqsim.thermo.component.ComponentInterface component) {
+    return !isAqueousComponent(component) && (component.isHydrocarbon() || component.isIsTBPfraction()
+        || component.isIsPlusFraction() || component.getTC() < MAXIMUM_GAS_CRITICAL_TEMPERATURE);
+  }
+
+  /**
+   * Iterates the composition of a trial phase next to the aqueous phase.
+   *
+   * @param trial EOS phase that receives the composition
+   * @param relativeFugacity fugacity divided by pressure of each component in the aqueous phase
+   * @param root gas or liquid root of the equation of state
+   * @return {@code true} when the trial converged to a phase that forms and that is not liquid water
+   */
+  private boolean isMissingPhase(PhaseInterface trial, double[] relativeFugacity, PhaseType root) {
+    double[] moleNumbers = relativeFugacity.clone();
+    double sum = 0.0;
+    for (int iteration = 0; iteration < MAXIMUM_MISSING_PHASE_ITERATIONS; iteration++) {
+      sum = java.util.Arrays.stream(moleNumbers).sum();
+      if (!(sum > 0.0) || !Double.isFinite(sum)) {
+        return false;
+      }
+      for (int i = 0; i < moleNumbers.length; i++) {
+        trial.getComponent(i).setx(Math.max(moleNumbers[i] / sum, 1.0e-50));
+      }
+      trial.init(getTotalNumberOfMoles(), moleNumbers.length, 1, root, 1.0);
+      double change = 0.0;
+      for (int i = 0; i < moleNumbers.length; i++) {
+        if (relativeFugacity[i] <= 0.0) {
+          continue;
+        }
+        double updated = relativeFugacity[i] / trial.getComponent(i).fugcoef(trial);
+        change += Math.abs(updated - moleNumbers[i]);
+        moleNumbers[i] = updated;
+      }
+      if (change < MISSING_PHASE_TOLERANCE) {
+        break;
+      }
+    }
+    return sum > 1.0 + 10.0 * MISSING_PHASE_TOLERANCE && !isLiquidWater(trial);
+  }
+
+  /**
+   * Activates the gas or oil role with the composition of a trial phase.
+   *
+   * @param trial phase that forms next to the aqueous phase
+   */
+  private void activateMissingEosPhase(PhaseInterface trial) {
+    boolean liquid = trial.getVolume() / trial.getB() < LIQUID_VOLUME_TO_COVOLUME_LIMIT;
+    int newSlot = liquid ? eosOilPhaseSlot : eosGasPhaseSlot;
+    double nonAqueousFeed = 0.0;
+    for (int i = 0; i < trial.getNumberOfComponents(); i++) {
+      neqsim.thermo.component.ComponentInterface component = phaseArray[newSlot].getComponent(i);
+      component.setx(trial.getComponent(i).getx());
+      if (isGasOrOilComponent(component)) {
+        nonAqueousFeed += component.getz();
+      }
+    }
+    double fraction = Math.min(0.99, Math.max(nonAqueousFeed, HYBRID_INITIAL_PHASE_FRACTION));
+    int[] activeSlots = new int[] {newSlot, geLiquidPhaseSlot, 0};
+    setNumberOfPhases(2);
+    setPhaseIndex(0, newSlot);
+    setPhaseIndex(1, geLiquidPhaseSlot);
+    setBeta(0, fraction);
+    setBeta(1, 1.0 - fraction);
+    completeInactiveHybridPhaseMapping(activeSlots, 2);
+    restoreHybridEosGeActivePhaseTypes();
   }
 
   /**

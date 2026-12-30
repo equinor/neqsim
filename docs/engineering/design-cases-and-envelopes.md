@@ -179,6 +179,21 @@ loss or mixing along that path, the same material stream reaches the downstream 
 therefore assigns `HP.liquidOut` to `letdown.inlet`. A branch requires explicit equipment outside
 this profile. Detailed port and pipe-segment edges, when present, must agree with the direct links.
 
+Before simplifying this path, `prepareFromGraph` checks the omitted line and boundary and the
+matched segment and both endpoints. For example, if the segment on `HP-tie` declares
+`pidElementType=SHUTDOWN_VALVE`, preparation reports the segment ID, edge ID and conflicting
+field and returns no process. Check the register against the drawing. A real valve needs its
+own equipment record and an appropriate operating model. Even an open valve cannot be
+represented by a continuation with a `NormalPosition` or `normalPosition` field.
+
+These declarations are optional. A passive member can declare its own graph kind as
+`physicalCategory`, and a pipe segment can also declare `LINE`. Only a line can declare the
+`javaClass` of `neqsim.process.equipment.stream.Stream`. Supported `pidElementType` annotations
+are `OFF_PAGE_CONNECTOR` on a boundary, `NOZZLE` on a nozzle and `SPEC_BREAK` or `INSULATION`
+on a line or pipe segment. The latter two describe the drawing under the assumed negligible
+losses. They supply neither a pressure drop nor a heat duty. Omit the role on a plain port.
+Other declared roles require review before projection.
+
 Inspect `result.getMetadata().getAsJsonObject("engineeringIntake")` on success. The
 `materialPaths` entry keyed by `HP-tie` contains the ordered edge IDs, source reference and consumer.
 A pressure indicator attached through `HAS_PORT` to a process tap that `MEASURES` the line appears
@@ -189,6 +204,31 @@ Run `SteadyMaterialProjectionTest` in the MCP server module for the complete exa
 the two-sheet model at 2.5 kg/s with explicit canonical wiring and check gas, oil and water ports on
 the three-phase case. The graph must already be merged and use explicit material roles. This method
 does not pair raw off-page symbols, infer hydraulic losses, or infer controller actions.
+
+#### Check registered valves before a steady run
+
+Both registered preparation routes check each mapped asset against the actual builder result.
+An optional `javaClass` is the fully qualified implementation name. A declared `physicalCategory`
+of `VALVE` requires a throttling valve. Use these optional properties on the registered equipment
+node for the normal operating case. The process JSON and case sheet stay unchanged.
+
+| Register evidence | Interpretation in this steady profile |
+| --- | --- |
+| `pidElementType` | Supply the exact `PidElementType` name from the drawing. Only `CONTROL_VALVE` represents a specified letdown. |
+| `NormalPosition` | If supplied, the position must be `Open` (case insensitive). The spelling `normalPosition` is also checked. Conflicting values block preparation. |
+| No function or position supplied | Preserve the generic throttle. Do not infer a function, position or controller from a tag. |
+
+For example, the synthetic `V-20` control valve maps to `letdown`. A feed at 4 MPa absolute
+enters at 40 bara. Specifying 10 bara at the outlet fixes the pressure independently of valve
+travel. Alternatively, a 2800 kPa loss leaves 12 bara. An actuator that fails closed may be
+open in normal operation. A normally closed path cannot carry this steady feed.
+
+Inspect `engineeringIntake.valveEvidence` by registered node ID and then runtime name.
+The entry records the actual Java class and the checked function and position when declared.
+Shutdown, isolation, check, blowdown and relief valves and rupture disks need a different
+operating model. A standby branch outside the projected material path can have a documented
+omission. A successful pressure calculation does not establish a controller response, valve
+capacity, trip action or relief performance. See `SteadyRegisterEvidenceTest` for both routes.
 
 ## Complete executable example
 

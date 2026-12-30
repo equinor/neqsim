@@ -18,8 +18,9 @@ if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 
 from support.mcp_test_client import require
+from test_artifact_version_contract import mcp_runner_jar
 
-JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
+JAR = str(mcp_runner_jar())
 
 
 def payload(response):
@@ -329,6 +330,33 @@ def test_fail_closed_types_and_numbers(client):
         assert_error(client.call_barriers(request), "INVALID_INPUT")
 
 
+def test_invalid_barrier_values_fail_quality_gate(client):
+    request = {
+        "registerId": "BR-BAD",
+        "barriers": [
+            {"id": "B-3", "pfd": 5.0},
+            {"id": "B-4", "type": "banana"},
+            {"id": "B-5", "pfd": -0.2},
+            {"id": "B-6", "status": "VERIFIED"},
+        ],
+        "safetyCriticalElements": [
+            {"id": "SCE-1", "barriers": [{"id": "B-ZERO", "pfd": 0}]}
+        ],
+    }
+    response = client.call_barriers(request)
+    assert_error(response, "INVALID_INPUT")
+    result = payload(response)
+    require(
+        result.get("qualityGate", {}).get("verdict") == "failed",
+        "malformed barrier values must fail the quality gate",
+        result,
+    )
+    encoded = json.dumps(result)
+    for token in ("B-3", "5.0", "B-4", "banana", "B-5", "-0.2", "B-6", "VERIFIED", "B-ZERO"):
+        require(token in encoded, "missing named invalid value: " + token, result)
+    require("lopaHandoff" not in result, "invalid barrier generated handoff", result)
+
+
 def test_collection_text_and_request_bounds(client):
     assert_error(
         client.call_barriers({"barriers": [{"id": "B"}] * 101}), "INVALID_INPUT"
@@ -378,6 +406,7 @@ def main():
             test_traceable_and_impaired_accounting,
             test_unqualified_barrier_is_not_credited,
             test_fail_closed_types_and_numbers,
+            test_invalid_barrier_values_fail_quality_gate,
             test_collection_text_and_request_bounds,
             test_deterministic_and_inventory_boundary,
         ]
@@ -385,7 +414,7 @@ def main():
             scenario(client)
     finally:
         client.close()
-    print("PASS: bounded barrier-register packaged-MCP qualification (7 scenarios)")
+    print("PASS: bounded barrier-register packaged-MCP qualification (8 scenarios)")
 
 
 if __name__ == "__main__":

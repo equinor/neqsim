@@ -4,9 +4,12 @@ import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 
@@ -117,6 +120,7 @@ public class MultiMineralScaleEquilibrium implements Serializable {
   private double finalSolventKgPerL;
   private double finalWaterActivity;
   private String electrolyteDataset;
+  private transient List<String> pitzerOmittedSourceRows = Collections.emptyList();
 
   /**
    * Selects a charge-balanced chloride/sulfate brine calculation with gypsum, anhydrite, barite and celestite sharing
@@ -359,6 +363,7 @@ public class MultiMineralScaleEquilibrium implements Serializable {
     maximumIonBalanceResidualMolPerL = Double.NaN;
 
     reactiveResult = null;
+    pitzerOmittedSourceRows = Collections.emptyList();
     if (reactiveBrine) {
       return solveReactiveBrine();
     }
@@ -376,7 +381,8 @@ public class MultiMineralScaleEquilibrium implements Serializable {
       gamma2 = pitzer.getIonActivityCoefficient(PitzerScaleActivityModel.Ion.CALCIUM);
       putPitzerActivityCoefficients(pitzer);
     } else {
-      gamma2 = divalentActivityCoefficient(ionicStrength);
+      gamma2 = activityModel == ActivityModel.DAVIES ? Math.sqrt(predictor.getActivityProduct("CaSO4"))
+          : divalentActivityCoefficient(ionicStrength);
       activityCoefficients.put("divalent", gamma2);
     }
     divalentGamma = gamma2;
@@ -394,16 +400,18 @@ public class MultiMineralScaleEquilibrium implements Serializable {
 
     // Mineral definitions: {cation index, anion index, Ksp, molar mass, name, formula}.
     List<Mineral> minerals = new ArrayList<Mineral>();
-    addMineral(minerals, BA, SO4, predictor.getKspBarite(), MW_BASO4, "BaSO4", "barite", free,
-        activityProduct(pitzer, PitzerScaleActivityModel.Ion.BARIUM, PitzerScaleActivityModel.Ion.SULPHATE, gamma2));
+    addMineral(minerals, BA, SO4, predictor.getKspBarite(), MW_BASO4, "BaSO4", "barite", free, activityProduct(pitzer,
+        PitzerScaleActivityModel.Ion.BARIUM, PitzerScaleActivityModel.Ion.SULPHATE, commonGamma("BaSO4", gamma2)));
     addMineral(minerals, SR, SO4, predictor.getKspCelestite(), MW_SRSO4, "SrSO4", "celestite", free,
-        activityProduct(pitzer, PitzerScaleActivityModel.Ion.STRONTIUM, PitzerScaleActivityModel.Ion.SULPHATE, gamma2));
+        activityProduct(pitzer, PitzerScaleActivityModel.Ion.STRONTIUM, PitzerScaleActivityModel.Ion.SULPHATE,
+            commonGamma("SrSO4", gamma2)));
     addMineral(minerals, CA, SO4, predictor.getKspAnhydrite(), MW_CASO4, "CaSO4", "anhydrite", free,
         activityProduct(pitzer, PitzerScaleActivityModel.Ion.CALCIUM, PitzerScaleActivityModel.Ion.SULPHATE, gamma2));
-    addMineral(minerals, CA, CO3, predictor.getKspCalcite(), MW_CACO3, "CaCO3", "calcite", free,
-        activityProduct(pitzer, PitzerScaleActivityModel.Ion.CALCIUM, PitzerScaleActivityModel.Ion.CARBONATE, gamma2));
+    addMineral(minerals, CA, CO3, predictor.getKspCalcite(), MW_CACO3, "CaCO3", "calcite", free, activityProduct(pitzer,
+        PitzerScaleActivityModel.Ion.CALCIUM, PitzerScaleActivityModel.Ion.CARBONATE, commonGamma("CaCO3", gamma2)));
     addMineral(minerals, FE, CO3, predictor.getKspSiderite(), MW_FECO3, "FeCO3", "siderite", free,
-        activityProduct(pitzer, PitzerScaleActivityModel.Ion.FERROUS, PitzerScaleActivityModel.Ion.CARBONATE, gamma2));
+        activityProduct(pitzer, PitzerScaleActivityModel.Ion.FERROUS, PitzerScaleActivityModel.Ion.CARBONATE,
+            commonGamma("FeCO3", gamma2)));
 
     // Record initial (pre-precipitation) saturation indices.
     for (Mineral m : minerals) {
@@ -607,6 +615,12 @@ public class MultiMineralScaleEquilibrium implements Serializable {
     finalWaterActivity = state.activities.getWaterActivity();
     finalSolventKgPerL = state.waterKg;
     electrolyteDataset = state.activities.getDatasetId();
+    if (sulfateBrineModel == ScaleBrineActivities.Model.PITZER) {
+      // Initial SI and final inventories can involve different dissolved species.
+      Set<String> omitted = new TreeSet<>(initial.getOmittedSourceRows());
+      omitted.addAll(state.activities.getOmittedSourceRows());
+      pitzerOmittedSourceRows = Collections.unmodifiableList(new ArrayList<>(omitted));
+    }
     for (String ion : new String[] {"Ca++", "Ba++", "Sr++", "SO4--", "Na+", "Cl-"}) {
       if (state.activities.getActivity(ion) > 0.0) {
         activityCoefficients.put(ion, state.activities.getActivityCoefficient(ion));
@@ -861,6 +875,17 @@ public class MultiMineralScaleEquilibrium implements Serializable {
     minerals.add(m);
   }
 
+  /**
+   * Gets the mean activity coefficient of the two ions in a mineral.
+   *
+   * @param mineral formula of the mineral
+   * @param gamma coefficient of the selected charge-based model
+   * @return coefficient from the predictor for the default model, else the given one
+   */
+  private double commonGamma(String mineral, double gamma) {
+    return activityModel == ActivityModel.DAVIES ? Math.sqrt(predictor.getActivityProduct(mineral)) : gamma;
+  }
+
   private double activityProduct(PitzerScaleActivityModel pitzer, PitzerScaleActivityModel.Ion cation,
       PitzerScaleActivityModel.Ion anion, double commonDivalentGamma) {
     if (pitzer == null) {
@@ -1088,6 +1113,36 @@ public class MultiMineralScaleEquilibrium implements Serializable {
   }
 
   /**
+   * Reports required PHREEQC source rows omitted by the permissive full-Pitzer sulfate calculation.
+   *
+   * <p>
+   * The list covers the supplied feed and the final aqueous state. Explicit source zeros are excluded. Absence of
+   * listed gaps establishes neither parameter accuracy nor experimental qualification.
+   * </p>
+   *
+   * @return immutable, sorted omitted rows, empty if none apply
+   */
+  public List<String> getPitzerOmittedSourceRows() {
+    ensureSolved();
+    return pitzerOmittedSourceRows;
+  }
+
+  /**
+   * Reports the evidence boundary of a full-Pitzer barite or celestite result.
+   *
+   * @param mineral formula key, for example BaSO4 or SrSO4
+   * @return qualification label, or NOT_APPLICABLE for other mineral results and routes
+   */
+  public String getPitzerSulfateEvidence(String mineral) {
+    ensureSolved();
+    if (sulfateBrineModel != ScaleBrineActivities.Model.PITZER || reactiveBrine || !results.containsKey(mineral)
+        || !("BaSO4".equals(mineral) || "SrSO4".equals(mineral))) {
+      return "NOT_APPLICABLE";
+    }
+    return pitzerOmittedSourceRows.isEmpty() ? "PITZER_BRINE_UNQUALIFIED" : "PITZER_PARAMETER_GAPS_UNQUALIFIED";
+  }
+
+  /**
    * Invalidates cached equilibrium and diagnostic state after deserialization.
    *
    * <p>
@@ -1144,7 +1199,8 @@ public class MultiMineralScaleEquilibrium implements Serializable {
     if (sulfateBrineModel == null) {
       predictor.describeScreeningSpeciation(conditions);
       conditions.put("ionicStrength_molL", predictor.getIonicStrengthMolPerL());
-      conditions.put("mineralActivityConvention", activityModel.name());
+      conditions.put("mineralActivityConvention",
+          activityModel == ActivityModel.DAVIES ? predictor.getActivityModelName() : activityModel.name());
     } else {
       conditions.put("aqueousSpeciation", reactiveBrine ? "REACTIVE_FIXED_PH" : "FREE_CHLORIDE_SULFATE_IONS");
       conditions.put("mineralActivityConvention", electrolyteDataset);
@@ -1159,6 +1215,9 @@ public class MultiMineralScaleEquilibrium implements Serializable {
       conditions.put("initialGypsum_molL", initialGypsumMolPerL);
       conditions.put("initialAnhydrite_molL", initialAnhydriteMolPerL);
       conditions.put("calciumSulfateEvidence", getCalciumSulfateEvidence());
+      if (sulfateBrineModel == ScaleBrineActivities.Model.PITZER && !reactiveBrine) {
+        conditions.put("pitzerOmittedSourceRows", getPitzerOmittedSourceRows());
+      }
     }
     if (reactiveBrine) {
       conditions.put("fixedActivityPH", predictor.getFixedPH());
@@ -1182,6 +1241,7 @@ public class MultiMineralScaleEquilibrium implements Serializable {
     out.put("conditions", conditions);
 
     Map<String, Object> mineralMap = new LinkedHashMap<String, Object>();
+    List<String> unqualifiedSulfates = new ArrayList<>();
     for (MineralResult r : results.values()) {
       Map<String, Object> e = new LinkedHashMap<String, Object>();
       e.put("formula", r.formula);
@@ -1192,9 +1252,22 @@ public class MultiMineralScaleEquilibrium implements Serializable {
       e.put("precipitated_mgL", r.precipitatedMassMgPerL);
       e.put("precipitated_g", r.precipitatedMassGrams);
       e.put("limitingIonExhausted", r.limitingIonExhausted);
+      String evidence = getPitzerSulfateEvidence(r.name);
+      if (!"NOT_APPLICABLE".equals(evidence)) {
+        e.put("pitzerParameterEvidence", evidence);
+        unqualifiedSulfates.add(r.name);
+      }
       mineralMap.put(r.name, e);
     }
     out.put("minerals", mineralMap);
+    if (!unqualifiedSulfates.isEmpty()) {
+      String warning = "Full Pitzer " + String.join(", ", unqualifiedSulfates) + " brine results are unqualified.";
+      if (!pitzerOmittedSourceRows.isEmpty()) {
+        warning += " Missing PHREEQC interaction rows treated as zero: " + String.join("; ", pitzerOmittedSourceRows)
+            + ".";
+      }
+      out.put("warnings", Collections.singletonList(warning));
+    }
     out.put("totalScaleMass_mgL", getTotalScaleMassMgPerL());
     out.put("residualFreeIons_molL", residualFreeIons);
 

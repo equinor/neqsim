@@ -8,7 +8,7 @@ Pass metric-coupling.json to runReservoir. Check validation before using the MET
 
 Use producer.vfp with action=vfp for standalone generation. Supply separate stock-tank gas and oil mole compositions. For oil tables call createWellStream(oilSm3PerDay, waterCut, gasOilRatio, alq), then flowline.withTubing(tubing).bottomHolePressure(oilSm3PerDay, hostBara, waterCut, gasOilRatio, 0) for the inverse. Without the line the pressure argument is wellhead pressure. GOR is Sm³/Sm³ and cut is a fraction of liquid. Use increasing axes and check getLastFailure() on the providers after a nonfinite trial.
 
-At 2500 Sm³/day, 10% water cut, GOR 170 and 60 bara delivery, expect about 201.5 bara bottom-hole pressure with tubing alone and 202.7 bara with the 8 km flowline. The surface fluids are independent illustrative inputs. Calibrate against separator data.
+At 2500 Sm³/day, 10% water cut, GOR 170 and 60 bara delivery, expect about 208.9 bara bottom-hole pressure with tubing alone and 210.0 bara with the 8 km flowline. The fluid cools linearly with depth from the bottom-hole to the wellhead temperature. The surface fluids are independent illustrative inputs. Calibrate against separator data.
 
 Place the PVT include in PROPS and VFP tables before the associated controls in SCHEDULE. Verify well names, datum, table numbers, rate bases and THP location. Avoid counting tieback losses twice. Run a separate matching Flow case and inspect convergence and material balance.
 

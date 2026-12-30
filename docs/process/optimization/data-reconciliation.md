@@ -953,7 +953,7 @@ logger.info(result.toReport());
 
 ## Gross Error Elimination
 
-When one sensor has a large systematic bias, simple reconciliation distorts all other readings. Use iterative elimination to automatically identify and downweight the faulty sensor:
+When one sensor has a large systematic bias, simple reconciliation distorts all other readings. Use iterative elimination to automatically identify and leave out the faulty sensor:
 
 ```java
 // Set a stricter threshold (99% confidence)
@@ -964,18 +964,21 @@ ReconciliationResult result = engine.reconcileWithGrossErrorElimination(2);
 
 // Check which sensors were flagged
 for (ReconciliationVariable ge : result.getGrossErrors()) {
-    logger.info("Faulty sensor: " + ge.getName()
-        + " (normalized residual: " + ge.getNormalizedResidual() + ")");
+    logger.info("Faulty sensor: " + ge.getName() + ", reconciled value " + ge.getReconciledValue());
 }
 ```
 
 **How it works:**
 1. Run standard reconciliation
 2. Find the variable with the largest normalized residual exceeding the threshold
-3. Set that variable's uncertainty to a very large number (1×10¹²) — effectively removing it
+3. Remove that measurement: the variable becomes an unknown that the balances solve for
 4. Re-reconcile
 5. Repeat until no more gross errors or max eliminations reached
-6. Restore original uncertainties and report all identified gross errors
+6. Return the last calculation, made without the eliminated sensors.
+
+`getGrossErrors()` holds the eliminated sensors in the order they were found, then any sensor that still fails the test. Each elimination removes one degree of freedom from the global test, so at most (number of constraints − 1) sensors can be eliminated.
+
+A single balance cannot tell which of its sensors is wrong, because all have the same normalized residual. Nothing is then eliminated, and `getErrorMessage()` says why. Add an independent balance or a redundant measurement. Balances that follow from each other are refused with a message.
 
 ---
 

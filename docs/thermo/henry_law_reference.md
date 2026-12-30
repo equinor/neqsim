@@ -121,7 +121,8 @@ published root-mean-square deviation in `ln(kH)`.
 | Generic aqueous GE | use the mole-fraction reference for a supported neutral gas in water, including H2/He/Ar rows historically marked as solvents | retain the GE model's own activity coefficient |
 | Pitzer, no ionic component topology | use the explicit molality conversion above | no salting-out claim; this is the pure-water limit |
 | Pitzer, ions and a coverage-checked neutral family | use the molality reference | apply the explicitly selected `lambda`, `zeta`, `mu`, and `eta` family |
-| Pitzer, ions without a qualified neutral family | preserve the established database/capping reference for the complete calculation | do not silently combine IAPWS with a unit neutral activity coefficient |
+| Pitzer, methane and water with only H3O+ and OH- added | keep the pure-water methane reference for fugacity and its temperature derivative | water dissociation alone introduces no salt interaction parameters |
+| Pitzer, other ionic mixtures without a qualified neutral family | preserve the established database/capping reference for the complete calculation | do not silently combine IAPWS with a unit neutral activity coefficient |
 | SRK, PR, CPA, and electrolyte EOS | do not dispatch through this GE reference | retain EOS fugacity, association, and mixing-rule semantics |
 
 The Pitzer decision depends on component topology, not the instantaneous ionic
@@ -210,7 +211,7 @@ mole-fraction-to-molality mapping, and exercises fail-closed behavior.
 `ComponentGEHenryDerivativeTest` retains the legacy database-correlation
 regressions, including the dimensional identity, corrects the historic
 H2/He/Ar solvent classification in aqueous GE phases, and verifies that an
-ionic Pitzer topology without a qualified neutral family remains on one
+ionic Pitzer salt mixture without a qualified neutral family remains on one
 deterministic compatibility path even at trace ionic strength. It also checks
 the system-level `init(2)` derivative dispatch against an IAPWS analytical
 temperature derivative and a centered pressure finite difference, including
@@ -222,11 +223,27 @@ $$\frac{\mathrm{d}\ln H}{\mathrm{d}T}=\frac{1}{H}\frac{\mathrm{d}H}{\mathrm{d}T}
 
 `PitzerCo2PureWaterPressureAssessmentTest` converts each measured Guo molality
 on its one-kilogram-water basis into a fixed dissolved inventory, then predicts
-the gas-appearance pressure with the current Pitzer/IAPWS reference. The
+the gas-appearance pressure with the current reactive-CO2 Pitzer compatibility
+path. That path selects the legacy database molality-scale Henry reference when
+no complete neutral-interaction family is active; it does not select IAPWS
+merely because the solvent is pure water. The test asserts the live
+`LEGACY_DATABASE` diagnostic and the identity
+$f_{CO_2}^{aq}=m_{CO_2}\gamma_{CO_2}H_m$. It records the independent IAPWS
+saturation reference only as an explicitly labelled counterfactual. The
 eight-point 313.15 K matrix spans 10–120 MPa and reports the pressure residual,
 logarithmic correction and phase-boundary closure diagnostics. It selects or
 fits no pressure term. The full 131-row source family remains frozen, and the
 independent Bermejo CO2–Na2SO4 family remains a separate saline holdout.
+
+The same assessment now reinitializes the converged boundary phases at each
+measured total pressure without flashing or changing either phase composition.
+It records the boundary and source-pressure CO2 gas fugacity coefficient, gas
+fugacity, aqueous fugacity and water activity, then checks the exact
+fixed-composition logarithmic fugacity identity. These are model-side
+decomposition fields: Guo reports total pressure and dissolved molality, not a
+measured gas fugacity coefficient or phase composition. The decomposition
+therefore cannot qualify a pressure term or convert the frozen source family
+into calibration data.
 
 These tests are implementation and source-table regressions. They are separate
 from independent VLE/VLLE or brine validation. In particular, six held-out

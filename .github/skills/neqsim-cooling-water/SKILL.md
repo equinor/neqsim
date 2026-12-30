@@ -1,7 +1,7 @@
 ---
 name: neqsim-cooling-water
 description: "Model fresh-water and seawater cooling in NeqSim heat exchangers, reference IAPWS utility properties, coolant flow and pump duty, fixed-UA or outlet-temperature cases and seasonal/fouling checks. Use for water-cooled gas coolers, closed cooling water, seawater exchangers and cooling-water utility sizing."
-last_verified: "2026-12-11"
+last_verified: "2026-12-24"
 ---
 
 # Reference cooling water and seawater
@@ -92,8 +92,10 @@ verified Java/JPype interface; do not invent a curated MCP execution route.
   and relevant properties against independent data before adopting a different property basis.
 - **UA definition.** Compare end-point counterflow LMTD
   (`HeatExchanger.getLogMeanTemperatureDifference()` and `getEndPointUA()`) with like-for-like
-  results. The NeqSim steady UA mode uses effectiveness-NTU with secant heat capacity; this is not
-  necessarily identical when fluid properties vary strongly.
+  results. The NeqSim steady UA mode uses effectiveness-NTU for nearly constant heat capacities, and zones
+  (sum of zone heat / zone LMTD) when a stream condenses, evaporates or changes heat capacity by more than 5 %.
+  End-point UA then differs from the specified UA. Report the pinch with
+  `getMinimumInternalTemperatureDifference()`, not only the end approaches.
 - **Dynamic counterflow.** `setDynamicModelEnabled(true)` defaults to one mixed cell per side and wall.
   `setThermalCellCount(n)` selects equal-area counterflow cells; specify the two film coefficients and
   area independently of steady-mode UA. For a counterflow exchanger also call

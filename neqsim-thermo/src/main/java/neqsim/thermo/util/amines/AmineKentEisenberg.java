@@ -18,17 +18,18 @@ import org.apache.logging.log4j.Logger;
  * <p>
  * Carbonate and water dissociation constants are the molality-based correlations of Edwards, Maurer, Newman and
  * Prausnitz (AIChE J., 1978), and the physical CO2 Henry's constant is the Versteeg and van Swaaij (1988) correlation.
- * The amine protonation constants (and, for MEA/DEA, the carbamate reversion constants) are apparent constants tuned so
- * the model reproduces the classic vapour-liquid-equilibrium datasets of Jou, Mather and Otto (Can. J. Chem. Eng.,
- * 1982, for MDEA) and Jou, Mather and Otto / Lee, Otto and Mather (for MEA).
+ * The amine protonation constants (and, for MEA/DEA, the carbamate reversion constants) are apparent constants. For
+ * MDEA they follow the data of Jou, Mather and Otto (1982). For MEA they are fitted to 235 points: Dugas and Rochelle
+ * (J. Chem. Eng. Data 56, 2011, 2187), Wagner et al. (J. Chem. Eng. Data 58, 2013, 883) and Xu (University of Texas,
+ * 2011), from 40 to 170 C, 15 to 44 wt% MEA and loading 0.1 to 1.3.
  * </p>
  *
  * <p>
- * The model is intended as a robust screening correlation. Like all Kent-Eisenberg implementations it is most accurate
- * in the engineering loading window (roughly 0.2-0.5 mol/mol for primary and secondary amines, 0.1-1.0 mol/mol for
- * tertiary amines) where its CO2 partial pressure is typically within a factor of about two of the data. It does not
- * resolve activity-coefficient or ionic-strength effects rigorously; for that use the electrolyte equation-of-state
- * path exposed by {@link AmineSystem#getCO2PartialPressureRigorous()}.
+ * The model is intended as a robust screening correlation. For MEA the average deviation from the data is a factor of
+ * 1.2, and 99 % of the points with a loading above 0.2 are within a factor of two. Below a loading of 0.2 the pressure
+ * is up to four times too low. MDEA is within a factor of about two for loading 0.1-1.0. The model does not resolve
+ * activity-coefficient or ionic-strength effects rigorously; for that use the electrolyte equation-of-state path
+ * exposed by {@link AmineSystem#getCO2PartialPressureRigorous()}.
  * </p>
  *
  * <table>
@@ -49,13 +50,13 @@ import org.apache.logging.log4j.Logger;
  * <td>MEA</td>
  * <td>primary</td>
  * <td>yes</td>
- * <td>regression-tested vs Jou/Lee et al.</td>
+ * <td>fitted to Dugas and Rochelle (2011), Wagner et al. (2013) and Xu (2011)</td>
  * </tr>
  * <tr>
  * <td>DEA</td>
  * <td>secondary</td>
  * <td>yes</td>
- * <td>screening only (constants not regression-tuned)</td>
+ * <td>not compared with data; only for trends</td>
  * </tr>
  * </table>
  *
@@ -139,6 +140,16 @@ public class AmineKentEisenberg implements java.io.Serializable {
   }
 
   /**
+   * Temperature function of a reaction with a constant change in heat capacity. It is zero at 80 C.
+   *
+   * @param temperatureK temperature in Kelvin (must be positive)
+   * @return ln(T/T0) + T0/T - 1 with T0 = 353.15 K
+   */
+  private static double heatCapacityTerm(double temperatureK) {
+    return Math.log(temperatureK / 353.15) + 353.15 / temperatureK - 1.0;
+  }
+
+  /**
    * Apparent amine protonation (dissociation) constant, AmineH+ = Amine + H+.
    *
    * @param type amine type (must not be null)
@@ -150,7 +161,7 @@ public class AmineKentEisenberg implements java.io.Serializable {
     case MDEA:
       return Math.exp(-6.40 - 4210.0 / temperatureK);
     case MEA:
-      return Math.exp(-3.10 - 5630.0 / temperatureK);
+      return Math.exp(-6.593 - 4783.9 / temperatureK - 52.15 * heatCapacityTerm(temperatureK));
     case DEA:
       return Math.exp(-3.66 - 5000.0 / temperatureK);
     default:
@@ -173,7 +184,7 @@ public class AmineKentEisenberg implements java.io.Serializable {
   private static double kCarbamate(AmineType type, double temperatureK) {
     switch (type) {
     case MEA:
-      return Math.exp(3.90 - 1800.0 / temperatureK);
+      return Math.exp(8.346 - 3769.4 / temperatureK + 18.78 * heatCapacityTerm(temperatureK));
     case DEA:
       return Math.exp(4.80 - 1800.0 / temperatureK);
     default:

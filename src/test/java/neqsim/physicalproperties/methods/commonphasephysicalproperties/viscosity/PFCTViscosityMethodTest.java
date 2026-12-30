@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import neqsim.physicalproperties.system.PhysicalProperties;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -13,6 +14,24 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  */
 public class PFCTViscosityMethodTest extends neqsim.NeqSimTest {
   static neqsim.thermo.system.SystemInterface testSystem = null;
+
+  /** The rounded 1984 coupling factors should map dense methane almost exactly onto itself. */
+  @Test
+  void denseMethanePreservesReferenceState() {
+    double temperature = 120.0;
+    double pressure = 10.0;
+    neqsim.thermo.system.SystemSrkEos methane = new neqsim.thermo.system.SystemSrkEos(temperature, pressure);
+    methane.addComponent("methane", 1.0);
+    methane.setMixingRule("classic");
+    new ThermodynamicOperations(methane).TPflash();
+    PFCTViscosityMethod model = new PFCTViscosityMethod(methane.getPhase(0).getPhysicalProperties());
+    double viscosity = model.calcViscosity();
+    assertTrue(Double.isFinite(viscosity) && viscosity > 0.0);
+
+    // For pure methane both reduced state ratios equal alfa0 / alfaMix.
+    assertEquals(1.0, model.referenceSystem.getTemperature() / temperature, 5e-5);
+    assertEquals(1.0, model.referenceSystem.getPressure() / pressure, 5e-5);
+  }
 
   /** Verify PFCT gas viscosity deviates less than 10% from the methane reference model. */
   @Test

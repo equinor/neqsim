@@ -139,6 +139,14 @@ BlockedOutletOverpressureAnalyzer.BlockedOutletResult r = analyzer.run();
 // r.reliefDemand, r.timeToReliefSetSeconds, r.maxPressureBara, r.toJson()
 ```
 
+The supply pressure is the highest pressure the feed can deliver. The filling stops
+there, so a supply below the relief set pressure gives `reliefDemand = false` and
+`supplyCanReachSetPressure = false`. This answer is for that feed only, not for fire
+or heating of trapped liquid. The vessel may hold gas, liquid or both;
+`finalLiquidVolumeFraction` above zero means that the relief load can be liquid or
+two-phase. `run()` throws an `IllegalStateException` when the pressure build-up can
+not be calculated, so a missing answer is never read as "no relief demand".
+
 The front-end supplies the trapped vessel volume, the upstream supply pressure
 and inlet mass flow, and the protected equipment's relief set pressure
 (section 3).

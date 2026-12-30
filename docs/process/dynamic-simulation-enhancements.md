@@ -108,7 +108,15 @@ logic for modeling startup/shutdown procedures, ESD logic, and batch operations.
 
 An SFC consists of **steps** (with entry/active/exit actions) connected by
 **transitions** (with guard conditions). The chart advances when the active
-step's outgoing transition evaluates to `true`.
+step's outgoing transition evaluates to `true`. Source and target names must
+match declared step names exactly, including case. Build steps and transitions
+in any order while stopped; `validate()` reports unknown endpoints without
+evaluating guards or actions. `start()` rejects an invalid graph before changing
+chart state or invoking entry actions. A running chart rejects newly added
+transitions with unknown endpoints. If an older saved chart still attempts to
+enter an unknown step, it stops and records the error without invoking the
+transition's exit or entry action. These checks validate the simulator graph,
+not the actual plant safeguarding logic.
 
 ```java
 SequentialFunctionChart sfc = new SequentialFunctionChart("Startup Sequence");
@@ -136,7 +144,7 @@ sfc.start();
 
 // During transient loop
 for (int i = 0; i < steps; i++) {
-    sfc.runTransient(dt);
+    sfc.runStep(dt);
     process.runTransient();
 }
 
@@ -153,10 +161,10 @@ List<String> history = sfc.getEventHistory();
 | `addStep(SfcStep)` | Adds a step (first added becomes initial step) |
 | `addTransition(from, to, guard)` | Adds a conditional transition |
 | `addTimedTransition(from, to, seconds)` | Adds a time-based transition |
-| `start()` | Activates the initial step |
+| `validate()` | Lists unknown transition endpoints |
+| `start()` | Validates the graph and activates the initial step |
 | `stop()` | Deactivates the chart |
-| `reset()` | Returns to initial step |
-| `runTransient(double dt)` | Advances time and evaluates transitions |
+| `runStep(double dt)` | Advances time and evaluates transitions |
 | `getActiveStepName()` | Returns the currently active step |
 | `getEventHistory()` | Returns the transition event log |
 
@@ -331,7 +339,9 @@ double hy = valve.getValveHysteresis();
 These are modeled in the valve's `runTransient()` method. The effective valve
 position may differ from the commanded position due to these nonlinearities,
 which is critical for control loop performance analysis and valve diagnostics
-studies.
+studies. On the first scan after a reversal, hysteresis subtracts up to half the
+band from the requested travel. A smaller reversal holds position for that scan.
+If the target is held, normal travel resumes on the next scan.
 
 ---
 
@@ -624,12 +634,44 @@ The transient network modes make ownership of flow and pressure explicit:
 
 | Equipment | Mode | Use |
 |-----------|------|-----|
-| `Compressor` | `MAP_FLOW_SOLVER` (default) | The compressor map solves the upstream flow, preserving historical behavior. |
+| `Compressor` | `MAP_FLOW_SOLVER` (default) | The map solves upstream flow and the outlet temperature from suction state, speed and discharge pressure, and checks the point before updating the streams. |
 | `Compressor` | `QUASI_STEADY` | Upstream dynamic equipment owns flow; the map evaluates discharge pressure, head, and power algebraically. |
 | `Splitter` | `DOWNSTREAM_DEMAND` (default) | Pressure-driven downstream branches calculate flow and the splitter aggregates their demand. |
 | `Splitter` | `PRESCRIBED_SPLIT` | The current inlet flow is distributed from configured split factors or branch flow rates. |
 | `Cooler` | dynamic temperature control disabled (default) | Historical specified-temperature behavior is retained. |
 | `Cooler` | configured dynamic temperature control | A bounded utility-valve/NTU model applies actuator and process thermal lags. |
+
+For a non-empty compressor step, `MAP_FLOW_SOLVER` takes the suction state and
+speed as they are and the discharge pressure from the downstream volume. The
+head relation selected for steady state gives the head needed to reach that
+pressure, and the map gives the flow at that head. The efficiency is repeated
+until the trial value and the map agree within 1e-6. The outlet temperature
+follows from a pressure-enthalpy flash with the shaft work, and the outlet takes
+the composition of the suction gas. A step therefore gives the same temperature,
+head and power as a steady-state run at the same flow. The old outlet
+temperature is only a first guess for the flash. The compressor holds no gas and
+its metal heat capacity is not included.
+
+The solver checks that the candidate flow lies
+within the digitized flow range when the chart provides that range. The flow
+and map head must be finite and positive, and the fractional efficiency must
+lie in (0, 1]. Dividing the map head by the efficiency must reproduce the
+specific work within 1e-6 in the chart's head unit (kJ/kg or metres).
+An extrapolated flow can meet this residual even with a negative head and
+efficiency. The range and physical checks therefore apply independently.
+
+The compressor throws `IllegalStateException` for a rejected point before
+writing the candidate flow to either stream or advancing its clock.
+Inspect the suction and discharge states, speed and applicable map before
+retrying. A discharge pressure that the current speed cannot reach asks for a
+flow below the map, for example after an instant speed drop, and is rejected.
+The solver does not locate every possible root or simulate surge. Discharge
+pressure now acts on the flow, so a small discharge volume before a nearly open
+valve can need a shorter time step.
+
+Use `QUASI_STEADY` only when upstream equipment sets the flow. In that mode the
+speed does not change the flow, so a speed controller on suction pressure has no
+effect on the suction pressure and runs to its limit.
 
 The dynamic cooler advances its actuator and thermal state once per physical
 timestep. Repeated evaluations with the same non-null calculation UUID reuse

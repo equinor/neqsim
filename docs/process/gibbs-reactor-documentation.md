@@ -509,10 +509,21 @@ double Hstd = reactor.calculateMixtureEnthalpyStandard(names, moles, componentMa
 ```java
 GibbsReactorCO2 reactor = new GibbsReactorCO2("acid gas reactor", inletStream);
 reactor.run();
-Stream outlet = reactor.getOutletStream();
+StreamInterface outlet = reactor.getOutletStream();
 ```
 
-No configuration is needed — the reactor auto-configures based on inlet composition.
+The wrapper selects the stages from the feed composition. It solves on a cloned
+feed at 10⁸ mol/s so that 1 ppm represents 100 mol/s, well above the fixed
+component seeds and Newton tolerance. It restores the physical inlet mass rate
+before flashing the outlet. Specify the actual pipeline rate on the inlet.
+
+Check `isReactionSkipped()` first. For a reacting feed, `hasConverged()` requires
+each internal stage to converge and the published outlet to pass the element
+audit. `getElementBalanceErrors()` gives signed outlet minus inlet amounts in
+mol/s for elements represented in the Gibbs database. The audit checks every
+element against 0.1% of its own feed inventory and requires zero for an absent
+element. `isElementBalanceSatisfied()` reports this check independently. A
+balanced outlet can still be an unconverged iterate.
 
 ### 4.3 Automatic Routing Logic
 
@@ -524,9 +535,16 @@ The reactor inspects inlet composition (in ppm) and selects one of three pathway
 | O₂ > 0.01 ppm | Two-stage oxidation | Stage 1: H₂S oxidation; Stage 2: SO₂ processing |
 | Otherwise | Single reactor with SO₂ inert | SO₂ is marked non-reactive |
 
+The second stage retains the historical rule that oxygen is inert at or
+below 0.01 **mole fraction** (1%). This is separate from the 0.01 ppm inlet
+routing test. Changing the second-stage rule changes the predicted products
+and requires separate chemistry validation.
+
 ### 4.4 CO₂ Density Guard
 
-Reactions are **skipped entirely** when the CO₂ phase density is below 300 kg/m³. At low densities, the CO₂ is in a gas-like state where bulk-phase reaction kinetics are negligible. The inlet composition is passed through unchanged.
+The wrapper uses bulk fluid density as a proxy for CO₂ density. It passes the
+inlet through unchanged below 300 kg/m³ or at zero flow. A bypass reports
+`isReactionSkipped()` true, `hasConverged()` false and an empty residual map.
 
 ### 4.5 Default Configuration
 
@@ -670,28 +688,34 @@ double ppm_S8 = reactor.getOutletStream().getThermoSystem().getComponent("S8").g
 ### 6.4 Acid Gas Equilibrium in CO₂ Transport (GibbsReactorCO2)
 
 ```java
-SystemSrkEos system = new SystemSrkEos(275.15, 100.0);
-system.addComponent("CO2", 1e6, "mole/sec");
-system.addComponent("water", 50.0, "mole/sec");
-system.addComponent("H2S", 10.0, "mole/sec");
-system.addComponent("oxygen", 30.0, "mole/sec");
-system.addComponent("NO2", 0.0, "mole/sec");
-system.addComponent("SO2", 0.0, "mole/sec");
-system.addComponent("S8", 0.0, "mole/sec");
-// ... add other potential products at 0.0
-system.setMixingRule(2);
-
-Stream inlet = new Stream("CO2 Pipeline", system);
+SystemSrkEos system = new SystemSrkEos(283.15, 100.0);
+system.addComponent("CO2", 999920.0);
+system.addComponent("water", 50.0);
+system.addComponent("H2S", 10.0);
+system.addComponent("oxygen", 20.0);
+for (String name : new String[] {"SO2", "NO2", "NO", "sulfuric acid", "nitric acid", "S8"}) {
+    system.addComponent(name, 0.0);
+}
+system.setMixingRule("classic");
+Stream inlet = new Stream("CO2 pipeline", system);
+inlet.setFlowRate(100000.0, "kg/hr");
 inlet.run();
 
-GibbsReactorCO2 reactor = new GibbsReactorCO2("Acid Gas Equilibrium", inlet);
+GibbsReactorCO2 reactor = new GibbsReactorCO2("Acid gas equilibrium", inlet);
 reactor.run();
-
-// Outlet composition — H2S consumed, SO2 and water formed
+if (reactor.isReactionSkipped()) {
+    throw new IllegalStateException("Reaction bypassed");
+}
+if (!reactor.hasConverged()) {
+    throw new IllegalStateException("Diagnostic outlet only. Residuals in mol/s " + reactor.getElementBalanceErrors());
+}
 SystemInterface outlet = reactor.getOutletStream().getThermoSystem();
-double h2s_ppm = outlet.getComponent("H2S").getz() * 1e6;
-double so2_ppm = outlet.getComponent("SO2").getz() * 1e6;
+double sulfurPpm = outlet.getComponent("S8").getz() * 1e6;
 ```
+
+This nitrogen-free numerical control gives about 1.25 ppm S₈ molecules, or
+10 ppm sulfur atoms. Use element molar rates for conservation checks because
+the total molar flow can change.
 
 ---
 
@@ -703,7 +727,7 @@ double so2_ppm = outlet.getComponent("SO2").getz() * 1e6;
 |---------|-------------|-----|
 | Oscillating residuals, never converges | Damping too large | Reduce `setDampingComposition()` (try 0.001) |
 | Very slow convergence (> 10000 iter) | Damping too small or stiff system | Enable `setUseAdaptiveStepSize(true)` with `setMinIterations(3)` for isothermal, or increase damping |
-| `null` outlet from `GibbsReactorCO2` | Two-stage pathway diverged | RT-corrected Jacobian is now always on; check that inlet has expected components |
+| `GibbsReactorCO2.hasConverged()` is false | Bypass, a stage reached its iteration limit, or element imbalance | Inspect `isReactionSkipped()`, the logged stage status and `getElementBalanceErrors()`. Use an unconverged outlet for diagnostics only. |
 | Mass balance error > 0.1% | Premature convergence | Decrease `setConvergenceTolerance()` (try 1e-6) |
 | Converges but takes 100+ iterations for simple system | `minIterations` too high | Set `setMinIterations(3)` + `setUseAdaptiveStepSize(true)` |
 

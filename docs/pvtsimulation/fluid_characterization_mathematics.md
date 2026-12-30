@@ -457,10 +457,12 @@ where:
 | You Set | Calculation | Final Result |
 |---------|-------------|--------------|
 | `plusFractionGroups(8)` | Direct: 8 lumped | 4 TBP + 8 lumped = **12 total** |
+| `plusFractionGroups(1)` | Raised to at least 7 in total | 4 TBP + 3 lumped = **7 total** |
+| `exactPlusFractionGroups(1)` | Direct: 1 lumped | 4 TBP + 1 lumped = **5 total** |
 | `totalPseudoComponents(12)` | 12 - 4 = 8 lumped | 4 TBP + 8 lumped = **12 total** |
 | `totalPseudoComponents(5)` | 5 - 4 = 1 < 7 (default) → **override** | 4 + 7 = **11 total** (not 5!) |
 
-**Recommendation**: Use `plusFractionGroups()` or `getLumpingModel().setNumberOfLumpedComponents(n)` for `PVTlumpingModel` to avoid unexpected overrides.
+**Recommendation**: Use `plusFractionGroups()` or `getLumpingModel().setNumberOfLumpedComponents(n)` for `PVTlumpingModel` to avoid unexpected overrides, and `exactPlusFractionGroups()` when the number of groups is small.
 
 ---
 

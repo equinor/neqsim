@@ -35,4 +35,20 @@ class EventTreeAnalyzerTest {
     assertEquals(1.0, sum, 1.0e-9);
     assertTrue(eta.report().contains("Event Tree"));
   }
+
+  /** The event tree example in docs/safety/event_fault_trees.md. */
+  @Test
+  void documentationExample() {
+    EventTreeAnalyzer eta = new EventTreeAnalyzer("Gas leak", 1.0e-4);
+    eta.addBranch("Immediate ignition", 0.10);
+    eta.addBranch("Delayed ignition", 0.20);
+    eta.addBranch("Unfavourable wind", 0.50);
+    double explosionFrequency = 0.0;
+    for (EventTreeAnalyzer.Outcome outcome : eta.evaluate()) {
+      if (outcome.path.equals("Immediate ignition=N; Delayed ignition=Y; Unfavourable wind=Y")) {
+        explosionFrequency = outcome.frequencyPerYear;
+      }
+    }
+    assertEquals(9.0e-6, explosionFrequency, 1.0e-15);
+  }
 }

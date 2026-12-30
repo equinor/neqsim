@@ -118,6 +118,8 @@ class TPflashIncipientPhaseStabilityTest {
     fluid.addComponent("hydrogen", 1.5);
     fluid.addComponent("methane", 1.0);
     fluid.setMixingRule(2);
+    // The reference values were calculated with this parameter. The database value has changed since then.
+    fluid.setBinaryInteractionParameter("CO2", "hydrogen", 0.0362);
     return fluid;
   }
 
@@ -299,6 +301,10 @@ class TPflashIncipientPhaseStabilityTest {
       fluid.addComponent("methane", 0.01);
     }
     fluid.setMixingRule("classic");
+    if (fluid.hasComponent("hydrogen")) {
+      // The reference values were calculated with this parameter. The database value has changed since then.
+      fluid.setBinaryInteractionParameter("CO2", "hydrogen", 0.0362);
+    }
     fluid.setMultiPhaseCheck(false);
     flash(fluid);
     String label = fluid.getModelName() + " " + temperature + " K " + pressure + " bara";

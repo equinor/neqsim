@@ -2,6 +2,7 @@ package neqsim.thermo.system;
 
 import neqsim.chemicalreactions.chemicalreaction.ChemicalReactionConcentrationBasis;
 import neqsim.chemicalreactions.chemicalreaction.ChemicalReactionDataSource;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhasePitzer;
 import neqsim.thermo.phase.PitzerGasSolubilityDiagnostic;
 import neqsim.thermo.phase.PitzerParameterDatasets;
@@ -15,10 +16,12 @@ import neqsim.thermo.phase.PhaseSrkEos;
  * <p>
  * Supports vapor-liquid-liquid equilibrium (VLLE) with creation-order roles {@code phaseArray[0]} = SRK gas,
  * {@code phaseArray[1]} = Pitzer aqueous and {@code phaseArray[2]} = SRK oil. Enable the dedicated hybrid strategy by
- * calling {@code setMultiPhaseCheck(true)} before running the flash. Phase disappearance only changes the active
- * mapping; repeated flashes, cloning and serialization retain the role objects. Systems initialized through
- * {@code chemicalReactionInit()} alternate fixed-role phase equilibrium with chemical equilibrium in the Pitzer aqueous
- * phase, enabling reactive gas-aqueous and gas-oil-aqueous scale-potential calculations.
+ * calling {@code setMultiPhaseCheck(true)} before running the flash. Without that check the ordinary two-phase flash
+ * runs first, and the hybrid strategy takes over when liquid water ends in the SRK model or when the brine is
+ * oversaturated. Phase disappearance only changes the active mapping; repeated flashes, cloning and serialization
+ * retain the role objects. Systems initialized through {@code chemicalReactionInit()} alternate fixed-role phase
+ * equilibrium with chemical equilibrium in the Pitzer aqueous phase, enabling reactive gas-aqueous and gas-oil-aqueous
+ * scale-potential calculations.
  * </p>
  *
  * <p>
@@ -79,7 +82,12 @@ public class SystemPitzer extends SystemEosGE {
   public void chemicalReactionInit() {
     super.chemicalReactionInit();
     if (isChemicalSystem()) {
-      ((PhasePitzer) phaseArray[1]).prepareAutomaticReactiveCarbonateSelection();
+      // The aqueous phase takes the first slot after a gas phase has disappeared.
+      for (PhaseInterface phase : phaseArray) {
+        if (phase instanceof PhasePitzer) {
+          ((PhasePitzer) phase).prepareAutomaticReactiveCarbonateSelection();
+        }
+      }
     }
   }
 
@@ -336,6 +344,18 @@ public class SystemPitzer extends SystemEosGE {
    */
   public void applyPhreeqcCalciumMagnesiumChlorideSulfateParameters() {
     PitzerParameterDatasets.applyPhreeqcCalciumMagnesiumChlorideSulfate((PhasePitzer) phaseArray[1]);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public int getAqueousPhaseSlot() {
+    return 1;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public boolean needsCoupledReactionCheck() {
+    return true;
   }
 
   /** {@inheritDoc} */

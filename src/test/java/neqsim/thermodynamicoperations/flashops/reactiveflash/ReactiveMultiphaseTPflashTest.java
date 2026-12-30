@@ -508,25 +508,40 @@ public class ReactiveMultiphaseTPflashTest {
     system.init(0);
     system.init(1);
 
-    // Compute initial Gibbs energy (single phase)
-    double G0 = 0.0;
-    for (int i = 0; i < system.getPhase(0).getNumberOfComponents(); i++) {
-      double xi = system.getPhase(0).getComponent(i).getx();
-      if (xi > 1e-30) {
-        G0 += xi * (Math.log(xi) + system.getPhase(0).getComponent(i).getLogFugacityCoefficient());
-      }
-    }
+    // The hydrocarbons can react, so the energies must include the formation terms.
+    double initialEnergy = totalGibbsEnergy(system, 1);
 
-    // Run reactive flash
     ReactiveMultiphaseTPflash flash = new ReactiveMultiphaseTPflash(system);
     flash.run();
 
-    if (flash.isConverged() && system.getNumberOfPhases() > 1) {
-      double Gfinal = flash.getFinalGibbsEnergy();
-      // For a well-converged flash, the final G should be <= initial G
-      // (2-phase is more stable than single phase when VLE exists)
-      assertTrue(Gfinal <= G0 + 1e-6, "Gibbs energy should decrease: G_initial=" + G0 + ", G_final=" + Gfinal);
+    assertTrue(flash.isConverged());
+    double finalEnergy = totalGibbsEnergy(system, system.getNumberOfPhases());
+    assertTrue(finalEnergy <= initialEnergy + 1.0e-6,
+        "Gibbs energy must decrease from " + initialEnergy + " to " + finalEnergy);
+  }
+
+  /**
+   * Sum the chemical potentials over the phases.
+   *
+   * @param system fluid
+   * @param phases number of phases to include; one phase holds the whole feed
+   * @return total Gibbs energy divided by RT in mol
+   */
+  private static double totalGibbsEnergy(SystemInterface system, int phases) {
+    double[] standard = system.createReactionStandardState(new FormulaMatrix(system).getReactiveSpecies())
+        .getStandardPotentials();
+    double energy = 0.0;
+    for (int j = 0; j < phases; j++) {
+      double moles = system.getTotalNumberOfMoles() * (phases == 1 ? 1.0 : system.getBeta(j));
+      for (int i = 0; i < standard.length; i++) {
+        double x = system.getPhase(j).getComponent(i).getx();
+        if (x > 1.0e-30) {
+          energy += moles * x
+              * (standard[i] + Math.log(x) + system.getPhase(j).getComponent(i).getLogFugacityCoefficient());
+        }
+      }
     }
+    return energy;
   }
 
   /** Verify that the public convenience API preserves an explicit one-phase limit. */

@@ -10,6 +10,7 @@ import io.quarkiverse.mcp.server.ToolArg;
 import io.quarkiverse.mcp.server.ToolGuardrails;
 import jakarta.enterprise.context.ApplicationScoped;
 import neqsim.mcp.catalog.ExampleCatalog;
+import neqsim.mcp.catalog.InputFieldCheck;
 import neqsim.mcp.catalog.SchemaCatalog;
 import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.runners.BioprocessRunner;
@@ -116,6 +117,9 @@ public class NeqSimTools {
    * @param enthalpy PH target as a number in J/mol or a value and unit object
    * @param entropy PS target as a number in J/molK or a value and unit object
    * @param volume TV target as a number in m3/mol or a value and unit object
+   * @param solidPhaseCheck optional name of one component that may freeze as a pure solid
+   * @param viscosityModel optional phase viscosity model
+   * @param conductivityModel optional phase thermal conductivity model
    * @return JSON string with phase equilibrium results
    */
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
@@ -133,7 +137,7 @@ public class NeqSimTools {
       @ToolArg(description = "Pressure unit: bara, barg, Pa, kPa, MPa, psi, or atm") String pressureUnit,
       @ToolArg(description = "Equation of state: SRK (Soave-Redlich-Kwong, general purpose), "
           + "PR (Peng-Robinson), CPA (CPA-SRK for associating fluids like water/methanol/glycol), "
-          + "GERG2008 (high-accuracy natural gas), PCSAFT (PC-SAFT), "
+          + "GERG2008 (high-accuracy natural gas and dense-phase CO2, only for its 21 components: C1 to nC10, N2, CO2, H2, O2, CO, water, H2S, He, Ar), PCSAFT (PC-SAFT), "
           + "UMRPRU (UMR-PRU with Mathias-Copeman), ECPA (nonreactive TP or hydrateTP only, "
           + "water and charge-balanced ions such as Na+ and Cl-, rule 10). "
           + "See fluid.properties.aqueous for activities and molality per kg water.") String eos,
@@ -144,7 +148,10 @@ public class NeqSimTools {
           + "hydrateTP (hydrate equilibrium T at given P)") String flashType,
       @ToolArg(required = false, description = "PH: number in J/mol or {value, unit} (J/mol, J/kg, kJ/kg, J)") String enthalpy,
       @ToolArg(required = false, description = "PS: number in J/molK or {value, unit} (J/molK, J/kgK, kJ/kgK, J/K)") String entropy,
-      @ToolArg(required = false, description = "TV: number in m3/mol or {value, unit} (m3/mol, m3, L, cm3)") String volume) {
+      @ToolArg(required = false, description = "TV: real volume (mass / density) as number in m3/mol or {value, unit} (m3/mol, m3, L, cm3)") String volume,
+      @ToolArg(required = false, description = "TP and PH: one component that may freeze as a pure solid, CO2 for dry ice or water for ice. Omit for fluid phases only.") String solidPhaseCheck,
+      @ToolArg(required = false, description = "Case-sensitive viscosity model: PFCT, PFCT-Heavy-Oil, LBC, friction theory, Muzny, Muzny_mod or CO2Model. Omit to retain the phase default.") String viscosityModel,
+      @ToolArg(required = false, description = "Case-sensitive conductivity model: PFCT, Chung, Chung-dense, friction theory, CO2Model, WaterModel or H2Model. Omit to retain the phase default.") String conductivityModel) {
     String policyBlocked = enforceToolAccess("runFlash");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -175,12 +182,43 @@ public class NeqSimTools {
         json.add("volume", flashTarget("volume", volume, "m3/mol", "m3", "L", "cm3"));
       }
 
+      if (viscosityModel != null) {
+        json.addProperty("viscosityModel", viscosityModel);
+      }
+      if (conductivityModel != null) {
+        json.addProperty("conductivityModel", conductivityModel);
+      }
+      if (solidPhaseCheck != null) {
+        json.addProperty("solidPhaseCheck", solidPhaseCheck);
+      }
+
       return standardizeResponse("runFlash", withAutoValidation(FlashRunner.run(json.toString()), "flash"), "general");
     } catch (Exception e) {
       return errorJson("Flash calculation failed: " + e.getMessage());
     } finally {
       McpRequestContext.clear();
     }
+  }
+
+  /**
+   * Runs a flash with default transport methods.
+   *
+   * @param components fluid composition as JSON
+   * @param temperature temperature value
+   * @param temperatureUnit temperature unit
+   * @param pressure pressure value
+   * @param pressureUnit pressure unit
+   * @param eos equation of state
+   * @param flashType flash type
+   * @param enthalpy optional PH target
+   * @param entropy optional PS target
+   * @param volume optional TV target
+   * @return JSON string with phase equilibrium results
+   */
+  public String runFlash(String components, double temperature, String temperatureUnit, double pressure,
+      String pressureUnit, String eos, String flashType, String enthalpy, String entropy, String volume) {
+    return runFlash(components, temperature, temperatureUnit, pressure, pressureUnit, eos, flashType, enthalpy, entropy,
+        volume, null, null, null);
   }
 
   /**
@@ -217,7 +255,7 @@ public class NeqSimTools {
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Characterize one PR or SRK laboratory bottle with Pedersen TBP/plus cuts, an optional bounded two-target GOR and bubble-pressure fit, same-bottle holdout residuals, and E300 export. Screening only: the public Volve fixture and deck replay do not establish general fluid accuracy, measurement uncertainty, extrapolation validity, facility applicability, or accountable engineering approval.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "characterizeFluid", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String characterizeFluid(
-      @ToolArg(description = "Recombined mol%, TBP and plus cuts in g/mol and g/cm3, temperatureC, groups, eos, optional lab and fit") String reportJson) {
+      @ToolArg(description = "Recombined mol%, TBP and plus cuts in g/mol and g/cm3, temperatureC, groups (1 to 40, 8 to 12 is a good choice), eos, optional lab and fit. Unknown fields and densities that no hydrocarbon cut of that molar mass has are refused") String reportJson) {
     String blocked = enforceToolAccess("characterizeFluid");
     if (blocked != null) {
       return blocked;
@@ -233,15 +271,15 @@ public class NeqSimTools {
   }
 
   /**
-   * Evaluate a process model with constraints [{path: unit name, outletIndex, method, optional min or max}]. Methods
-   * TVP37_8Bara, VPCR4_37_8Bara, CCT_C, CCB_bara, CO2_molPct, ISO6976_WI_MJ_m3_0_15, HCdew_C and waterDew_C. Dew points
-   * require pressureBara.
+   * Evaluate a process model with constraints [{path: unit name, outletIndex, method, min, max, unit}]. A constraint
+   * needs min or max, or readOnly to only read the value. Methods TVP37_8Bara, VPCR4_37_8Bara, CCT_C, CCB_bara,
+   * CO2_molPct, ISO6976_WI_MJ_m3_0_15, HCdew_C and waterDew_C. Dew points require pressureBara.
    *
    * @param studyJson single-area study definition
    * @return screened points and feasibility
    */
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
-  @Tool(description = "Evaluate a canonical single-area process model with constraints [{path: unit name, outletIndex, method, optional min or max}]. Methods TVP37_8Bara, VPCR4_37_8Bara, CCT_C, CCB_bara, CO2_molPct, ISO6976_WI_MJ_m3_0_15, HCdew_C and waterDew_C. Dew points require pressureBara. Bounded screening only: this does not validate model or property accuracy, contractual specifications, safe operating limits, plant authority, or accountable engineering approval.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "checkProductSpecs", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true))
+  @Tool(description = "Evaluate a canonical single-area process model with constraints [{path: unit name, outletIndex, method, min and/or max as numbers, optional unit such as kPa}]. Limits are in the given unit, otherwise in the unit of the method. Use readOnly: true instead of a limit to only read a value. Unknown fields are refused. Methods TVP37_8Bara, VPCR4_37_8Bara, CCT_C, CCB_bara, CO2_molPct, ISO6976_WI_MJ_m3_0_15, HCdew_C and waterDew_C. Dew points require pressureBara. Published limits can be selected with specification: {set: easeeGasH or northDakotaCrude, path: unit name}. The reply has onSpec and specificationTable with pass, fail, screening only or not calculated for each limit. TVP37_8Bara and VPCR4_37_8Bara use the selected whole stream composition (VPCR4 is not ASTM D6377). The source phase count and sample basis are reported; with gas present the pressure is screening only, not a liquid-product specification check. onSpec is left out when no limit is broken but one could not be checked. status is error only when the process or every limit could not be calculated. Bounded screening only: this does not validate model or property accuracy, contractual specifications, safe operating limits, plant authority, or accountable engineering approval.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "checkProductSpecs", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true))
   public String checkProductSpecs(
       @ToolArg(description = "JSON object containing model and study parameters") String studyJson) {
     String blocked = enforceToolAccess("checkProductSpecs");
@@ -266,7 +304,7 @@ public class NeqSimTools {
    * @return screened points and feasibility
    */
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
-  @Tool(description = "Minimize weighted objective terms over a bounded grid of independent canonical single-area process trials. Supply model, variables [{path: unit.property, min, max, points}], objective [{path, method, weight or priceKey}], optional utilities and constraints. Use existing [value, unit] settings. Maximum 256 trials. Screening only: this does not establish a local or global optimum, engineering or economic accuracy, safe operating limits, plant control, or accountable approval.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "runOptimization", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true))
+  @Tool(description = "Minimize weighted objective terms over a bounded grid of independent canonical single-area process trials. Supply model, variables [{path: unit.property, min, max, points}], objective [{path, method, weight or priceKey}], optional utilities and constraints [{path, method, outletIndex, min and/or max as numbers, optional unit such as kPa}]. Limits are in the given unit, otherwise in the unit of the method. Unknown fields are refused. Use existing [value, unit] settings. Maximum 256 trials. Screening only: this does not establish a local or global optimum, engineering or economic accuracy, safe operating limits, plant control, or accountable approval.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "runOptimization", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true))
   public String runOptimization(
       @ToolArg(description = "JSON object containing model and study parameters") String studyJson) {
     String blocked = enforceToolAccess("runOptimization");
@@ -313,7 +351,9 @@ public class NeqSimTools {
           + "top-level 'areas' containing named process-area JSON objects, or fluid, nodes and elements for a network. "
           + "See getSchema(well_network,input) and getExample(category='well-network', name='two-wells'). "
           + "Use getExample(category='process', name='simple-separation') for a basic template or "
-          + "name='mixer-splitter-recycle' for plural inlets, ports, forward references, and recycle wiring.") String processJson) {
+          + "name='mixer-splitter-recycle' for plural inlets, ports, forward references, and recycle wiring. "
+          + "For a Compressor with a compressorChart, outletPressure is a target only with solveSpeed=true in its "
+          + "properties. Without it the speed is fixed and the map sets the pressure.") String processJson) {
     String policyBlocked = enforceToolAccess("runProcess");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -339,7 +379,8 @@ public class NeqSimTools {
       + "checked for component names, T/P ranges, EOS compatibility, unresolved inlet references and equipment "
       + "parameters placed outside 'properties'. Any other tool input is validated against its catalog schema by "
       + "wrapping it: {\"tool\": \"runRelief\", \"input\": {...}} (camelCase or snake_case tool name). "
-      + "Returns issues with severity and fix suggestions. Validation is pre-flight only; a successful run must still "
+      + "Returns issues with severity and fix suggestions. UNKNOWN_FIELD means that the tool ignores a field and uses "
+      + "a default, so correct it before running. Validation is pre-flight only; a successful run must still "
       + "be checked for convergence, warnings, and mass/energy balance closure.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Validate input", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true))
   public String validateInput(@ToolArg(description = "JSON string to validate: a flash input, a process definition, or "
       + "{\"tool\": <toolName>, \"input\": <toolInput>} for schema-based validation of any tool.") String inputJson) {
@@ -387,19 +428,20 @@ public class NeqSimTools {
    * @param name the example name
    * @return JSON example string
    */
-  @Tool(description = "Get an example JSON template for NeqSim tools. "
-      + "Categories: flash (tp-simple-gas, tp-two-phase, dew-point-t, "
+  @Tool(description = "Get an example input for a NeqSim tool. For any tool, use category 'tool' and the tool name "
+      + "(runPVT or run_pvt): the reply has the arguments object to send unchanged in tools/call, and a note when "
+      + "another call must come first or next. More examples by category: flash (tp-simple-gas, tp-two-phase, dew-point-t, "
       + "bubble-point-p, cpa-with-water), process (simple-separation, "
       + "compression-with-cooling, mixer-splitter-recycle), validation (error-flash), "
       + "batch (temperature-sweep, pressure-sweep), " + "property-table (temperature-sweep, pressure-sweep), "
-      + "phase-envelope (natural-gas), safety (barrier-register, hazop-study), "
-      + "and tool examples keyed by schema-backed tool name. Use getCapabilities "
-      + "or neqsim://example-catalog to discover available examples.", annotations = @Tool.Annotations(title = "Get example", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
+      + "phase-envelope (natural-gas), safety (barrier-register, hazop-study). Examples in flash, batch, "
+      + "property-table and phase-envelope are the arguments of their tool. Others are the value of its one JSON "
+      + "argument, such as processJson. See neqsim://example-catalog for all examples.", annotations = @Tool.Annotations(title = "Get example", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String getExample(
       @ToolArg(description = "Example category: flash, process, validation, safety, "
           + "tool, etc.") final String category,
       @ToolArg(description = "Example name, e.g. 'tp-simple-gas', "
-          + "'simple-separation', 'hazop-study', or a schema-backed tool name "
+          + "'simple-separation', 'hazop-study', or a tool name such as 'runPVT' or 'run_pvt' "
           + "when category is 'tool'") final String name) {
     String policyBlocked = enforceToolAccess("getExample");
     if (policyBlocked != null) {
@@ -410,8 +452,7 @@ public class NeqSimTools {
       if (example != null) {
         return example;
       }
-      return errorJson("Example not found: " + category + "/" + name
-          + ". Use getExample with a listed category such as flash, process, validation, " + "safety, or tool");
+      return errorJson(ExampleCatalog.notFoundMessage(category, name));
     } finally {
       McpRequestContext.clear();
     }
@@ -424,8 +465,8 @@ public class NeqSimTools {
    * @param schemaType input or output
    * @return JSON schema string
    */
-  @Tool(description = "Get the JSON schema for a NeqSim tool's input or output format. Tool names are snake_case "
-      + "(runRelief -> run_relief). For run_process, the input schema is the authoritative discoverable grammar for "
+  @Tool(description = "Get the JSON schema for a NeqSim tool's input or output format. Both name forms work "
+      + "(runRelief or run_relief). For run_process, the input schema is the authoritative discoverable grammar for "
       + "ProcessSystem and ProcessModel JSON, including equipment types, inlet/inlets wiring, "
       + "port aliases, named fluids, connections, areas, interAreaLinks, and convergence settings. "
       + "Every calculation tool (run_flash, run_process, run_pvt, run_flow_assurance, run_chemistry, "
@@ -435,9 +476,7 @@ public class NeqSimTools {
       + "run_materials_review, run_root_cause_analysis, run_parametric_study, compare_processes, ...) has an "
       + "input schema whose field names and units mirror the runner exactly; pass the same JSON to validateInput "
       + "as {tool, input} to check it before running. Types: input, output.", annotations = @Tool.Annotations(title = "Get schema", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
-  public String getSchema(
-      @ToolArg(description = "Schema-backed tool name, e.g. run_flash, run_process, "
-          + "run_dynamic, run_hazop, or run_safety_system_performance") final String toolName,
+  public String getSchema(@ToolArg(description = "Tool name, such as runFlash or run_flash") final String toolName,
       @ToolArg(description = "Schema type: input or output") final String schemaType) {
     String policyBlocked = enforceToolAccess("getSchema");
     if (policyBlocked != null) {
@@ -448,7 +487,7 @@ public class NeqSimTools {
       if (schema != null) {
         return schema;
       }
-      return errorJson("Schema not found: " + toolName + "/" + schemaType);
+      return errorJson(SchemaCatalog.notFoundMessage(toolName, schemaType));
     } finally {
       McpRequestContext.clear();
     }
@@ -722,7 +761,8 @@ public class NeqSimTools {
   public String runOperationalStudy(
       @ToolArg(description = "JSON with 'action'. For validateTagMap/applyFieldData/runScenario: "
           + "include 'processJson' plus optional 'tagBindings' and 'fieldData'. Scenario actions "
-          + "support SET_VARIABLE, SET_VALVE_OPENING, APPLY_FIELD_INPUTS, RUN_STEADY_STATE, and "
+          + "support SET_VARIABLE, SET_VALVE_OPENING (add sizeCvFromBaseCase true for a valve that has a "
+          + "given outlet pressure and no Cv), APPLY_FIELD_INPUTS, RUN_STEADY_STATE, and "
           + "RUN_TRANSIENT. For runEvidencePackage, include optional scenarios, evidenceReferences, "
           + "assumptions, and benchmarkToleranceFraction. For controller response: include setPoint, "
           + "timeSeconds, processValue, controllerOutput, outputMin, outputMax, and "
@@ -758,6 +798,8 @@ public class NeqSimTools {
    * @param fixedUnit the fixed condition unit
    * @param points number of data points
    * @param eos equation of state
+   * @param viscosityModel optional phase viscosity model
+   * @param conductivityModel optional phase thermal conductivity model
    * @return JSON property table
    */
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
@@ -780,7 +822,9 @@ public class NeqSimTools {
       @ToolArg(description = "Unit for fixed condition: bara/barg/Pa/kPa/MPa/psi "
           + "(if fixed pressure) or C/K/F (if fixed temperature)") String fixedUnit,
       @ToolArg(description = "Number of data points (2-200, default 20)") int points,
-      @ToolArg(description = "Equation of state: SRK, PR, CPA, GERG2008, " + "PCSAFT, UMRPRU") String eos) {
+      @ToolArg(description = "Equation of state: SRK, PR, CPA, GERG2008, " + "PCSAFT, UMRPRU") String eos,
+      @ToolArg(required = false, description = "Case-sensitive viscosity model: PFCT, PFCT-Heavy-Oil, LBC, friction theory, Muzny, Muzny_mod or CO2Model. Omit to retain the phase default.") String viscosityModel,
+      @ToolArg(required = false, description = "Case-sensitive conductivity model: PFCT, Chung, Chung-dense, friction theory, CO2Model, WaterModel or H2Model. Omit to retain the phase default.") String conductivityModel) {
     String policyBlocked = enforceToolAccess("getPropertyTable");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -815,12 +859,40 @@ public class NeqSimTools {
         json.add("fixedTemperature", fixedT);
       }
 
+      if (viscosityModel != null) {
+        json.addProperty("viscosityModel", viscosityModel);
+      }
+      if (conductivityModel != null) {
+        json.addProperty("conductivityModel", conductivityModel);
+      }
+
       return standardizeResponse("getPropertyTable", PropertyTableRunner.run(json.toString()), "general");
     } catch (Exception e) {
       return errorJson("Property table calculation failed: " + e.getMessage());
     } finally {
       McpRequestContext.clear();
     }
+  }
+
+  /**
+   * Gets a property table with default transport methods.
+   *
+   * @param components fluid composition as JSON
+   * @param sweep sweep variable
+   * @param sweepFrom start value
+   * @param sweepFromUnit start unit
+   * @param sweepTo end value
+   * @param sweepToUnit end unit
+   * @param fixedValue fixed condition value
+   * @param fixedUnit fixed condition unit
+   * @param points number of points
+   * @param eos equation of state
+   * @return JSON property table
+   */
+  public String getPropertyTable(String components, String sweep, double sweepFrom, String sweepFromUnit,
+      double sweepTo, String sweepToUnit, double fixedValue, String fixedUnit, int points, String eos) {
+    return getPropertyTable(components, sweep, sweepFrom, sweepFromUnit, sweepTo, sweepToUnit, fixedValue, fixedUnit,
+        points, eos, null, null);
   }
 
   /**
@@ -963,8 +1035,10 @@ public class NeqSimTools {
       @ToolArg(description = "JSON specification with: 'baseProcess' (standard process JSON), "
           + "'models' (array of EoS names, e.g. [\"SRK\",\"PR\",\"CPA\",\"GERG2008\"]), "
           + "'compareVariables' (array of {address, unit} to track across models), and "
-          + "optional 'tolerances' ({\"temperature\": 2.0, \"density\": 5.0, \"default\": 10.0} "
-          + "as percent thresholds).") String crossValidationJson) {
+          + "optional 'tolerances' ({\"temperature\": 2.0, \"density\": 5.0, \"default\": 10.0}: "
+          + "temperature in K, others in percent). Each model gets its own mixing rule, unless "
+          + "'mixingRules' ({\"CPA\": \"10\"}) gives one. Not for fluids from E300 files, where the file "
+          + "decides the model.") String crossValidationJson) {
     String policyBlocked = enforceToolAccess("crossValidateModels");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -995,8 +1069,12 @@ public class NeqSimTools {
       @ToolArg(description = "JSON specification with: 'baseProcess' (standard process JSON), "
           + "'sweeps' (array of sweep definitions with 'address', 'unit', and either "
           + "'values' array or 'from'/'to'/'steps' range), 'outputs' (array of {address, unit} "
-          + "to extract from each case), and optional 'mode' ('one_at_a_time' or "
-          + "'full_factorial', default one_at_a_time).") String studyJson) {
+          + "to extract from each case, e.g. 'Compressor.power' or 'Compressor.outletTemperature'; listUnitVariables "
+          + "gives the names, and an unknown one gives a warning; a unit of another quantity, such as bar for a power, "
+          + "gives an error), and optional 'mode' ('one_at_a_time' or "
+          + "'full_factorial', default one_at_a_time). For capacity studies set baseProcess.autoSizing.enabled=true: "
+          + "equipment is sized at the base case, held through the sweep, and each case reports utilization and the "
+          + "bottleneck. Optional 'includeUtilization' reports the same for supplied dimensions.") String studyJson) {
     String policyBlocked = enforceToolAccess("runParametricStudy");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -1026,8 +1104,9 @@ public class NeqSimTools {
       + "differentialLiberation, saturationPressure, saturationTemperature, "
       + "separatorTest, swellingTest, GOR (gas-oil ratio), and viscosity measurements. "
       + "Requires fluid composition, experiment type, and conditions.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Run PVT", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
-  public String runPVT(@ToolArg(description = "JSON specification with: 'components' (composition map), "
-      + "'model' (SRK/PR/CPA), 'temperature_C' and 'pressure_bara' for the reservoir "
+  public String runPVT(@ToolArg(description = "JSON specification with 'components' (composition map) "
+      + "or 'e300' (inline deck from characterizeFluid, with no components, model or mixingRule overrides), "
+      + "optional 'model' (SRK/PR/CPA) for a component map, 'temperature_C' and 'pressure_bara' for the reservoir "
       + "conditions, 'experiment' (CME, CVD, differentialLiberation, saturationPressure, "
       + "saturationTemperature, separatorTest, swellingTest, GOR, viscosity), and "
       + "'experimentConfig' with experiment-specific parameters like 'pressures_bara' "
@@ -1058,18 +1137,29 @@ public class NeqSimTools {
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run a flow assurance analysis on a fluid mixture. "
       + "Supports: hydrateRiskMap (hydrate onset and margin at each station), "
-      + "hydrateDose (free-water CPA), waxAppearance (WAT), asphalteneStability (onset pressure), "
+      + "hydrateDose (free-water CPA), waxAppearance (WAT), asphalteneStability (De Boer and SARA screening), "
       + "CO2Corrosion (corrosion rate), scalePrediction, erosion, "
       + "pipelineCooldown (temperature profile during shutdown), and "
       + "emulsionViscosity calculation. Essential for pipeline design and operation.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Run flow assurance", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runFlowAssurance(@ToolArg(description = "JSON specification with: 'components' (composition map), "
-      + "'model' (SRK/PR/CPA), 'temperature_C', 'pressure_bara', "
+      + "'model' (SRK/PR/CPA; ECPA for hydrateRiskMap with explicit charge-balanced ions), "
+      + "'temperature_C', 'pressure_bara', "
       + "'analysis' (hydrateRiskMap, hydrateDose, waxAppearance, asphalteneStability, CO2Corrosion, "
       + "scalePrediction, erosion, pipelineCooldown, emulsionViscosity, "
       + "demulsifierDoseOptimization). For hydrateRiskMap use a single pressure_bara and temperature_C "
       + "or ordered profilePoints with km, pressure_bara and temperature_C. Include water and any "
       + "inhibitor in components on the same mole basis. Do not use analysisConfig for this map. "
-      + "Verify the returned feed, model and mixingRule before comparing margins.") String flowAssuranceJson) {
+      + "Verify the returned feed, model and mixingRule before comparing margins. "
+      + "For hydrateDose supply inhibitor (MEG, methanol or ethanol), waterBasis=freeWater, pressure_bara, "
+      + "temperature_C, requiredMargin_C, waterKgPerHour (total feed water) and maxKgPerKgWater "
+      + "(total pure inhibitor, initial plus added, greater than 0 and at most 2 kg/kg total water). "
+      + "Include wet feed and any existing selected inhibitor in components. The reported injection is additional "
+      + "pure inhibitor; aqueous concentration and partition are total inhibitor. "
+      + "For waxAppearance, temperatureRange is an object with startC, endC and optional stepC. "
+      + "A range without a bracket can return partial results with waxOnsetStatus and boundary wax fractions. "
+      + "CO2Corrosion needs flowVelocity_m_s, erosion needs mixtureVelocity_m_s, and asphalteneStability needs SARA "
+      + "or the oil with temperature_C and pressure_bara of the reservoir; "
+      + "deBoerBasis shows the numbers used. Assumed input is listed in warnings.") String flowAssuranceJson) {
     String policyBlocked = enforceToolAccess("runFlowAssurance");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -1095,17 +1185,25 @@ public class NeqSimTools {
       + "Supports: electrolyteScale (Davies activity-coefficient saturation indices for "
       + "CaCO3/BaSO4/CaSO4/SrSO4), mechanisticCorrosion (NORSOK M-506 + Nesic mass-transfer "
       + "+ Langmuir inhibitor), langmuirInhibitor (adsorption isotherm and dose-for-efficiency), "
-      + "and packedBedScavenger (1D plug-flow H2S scavenger breakthrough curve). "
+      + "packedBedScavenger (1D plug-flow H2S scavenger breakthrough curve), "
+      + "multiMineralScale (all scale minerals of a produced water, from mg/L), "
+      + "electrolyteScaleEquilibrium and electrolyteMultiScaleEquilibrium (scale from mg/L or mol: sulfate "
+      + "minerals in a water with Na, K, Ca, Mg, Ba, Sr, Cl, SO4 and HCO3, or calcite, gypsum and anhydrite in a "
+      + "water without Ba and Sr), and pitzerQualification. "
       + "Designed for chemical-integrity digital twins and inhibitor selection.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Run chemistry", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runChemistry(@ToolArg(description = "JSON specification with 'analysis' field "
-      + "(one of: electrolyteScale, mechanisticCorrosion, langmuirInhibitor, "
-      + "packedBedScavenger) and analysis-specific parameters.") String chemistryJson) {
+      + "(one of: electrolyteScale, multiMineralScale, electrolyteScaleEquilibrium, "
+      + "electrolyteMultiScaleEquilibrium, pitzerQualification, mechanisticCorrosion, langmuirInhibitor, "
+      + "packedBedScavenger). The four scale analyses take the same water in mg/L, such as na_mgL and cl_mgL, with "
+      + "temperature_C and pressure_bara; electrolyteScaleEquilibrium also needs 'mineral'. getSchema for "
+      + "run_chemistry names the analyses that read each field.") String chemistryJson) {
     String policyBlocked = enforceToolAccess("runChemistry");
     if (policyBlocked != null) {
       return policyBlocked;
     }
     try {
-      return standardizeResponse("runChemistry", ChemistryRunner.run(chemistryJson), "general");
+      return standardizeResponse("runChemistry",
+          InputFieldCheck.addWarnings("run_chemistry", chemistryJson, ChemistryRunner.run(chemistryJson)), "general");
     } catch (Exception e) {
       return errorJson("Chemistry analysis failed: " + e.getMessage());
     } finally {
@@ -1129,7 +1227,10 @@ public class NeqSimTools {
   public String runMaterialsReview(
       @ToolArg(description = "JSON with optional 'processJson' (same format as runProcess), "
           + "'materialsRegister' or 'items' array, optional 'stidData' normalized extract, "
-          + "and optional 'projectName' and 'designLifeYears'.") String materialsReviewJson) {
+          + "and optional 'projectName' and 'designLifeYears'. In each item service, give temperature_C, "
+          + "total pressure_bara or pressure_barg, and hydrogen_partial_pressure_bara or hydrogen_mole_fraction "
+          + "(also h2_mole_fraction). Redundant hydrogen inputs must agree; unknown service keys warn. "
+          + "Hydrogen material selection is screening, not certification.") String materialsReviewJson) {
     String policyBlocked = enforceToolAccess("runMaterialsReview");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -1224,7 +1325,7 @@ public class NeqSimTools {
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Calculate gas or oil properties per industry standards. "
       + "Supports 22 standards: ISO 6976 (calorific value, Wobbe index), "
-      + "ISO 12213 (compressibility), ISO 13443 (energy), ISO 18453 (cricondentherm), "
+      + "ISO 12213 (compressibility), ISO 13443 (volume conversion), ISO 18453 (water dew point), "
       + "ISO 14687 (hydrogen fuel), ISO 15112 (energy determination), "
       + "ISO 6578 (LNG custody), AGA 3 (flow measurement), AGA 7 (ultrasonic), "
       + "GPA 2145/2172 (physical constants), EN 16723/16726 (gas quality), "
@@ -1233,7 +1334,9 @@ public class NeqSimTools {
   public String calculateStandard(@ToolArg(description = "JSON specification with: 'components' (composition map), "
       + "'model' (SRK/PR), 'temperature_C', 'pressure_bara', and "
       + "'standard' (ISO6976, ISO12213, AGA3, ASTM_D86, etc.). "
-      + "Some standards require additional parameters in 'standardConfig'.") String standardJson) {
+      + "'standardConfig' has the options. AGA3 needs orificeDiameter_mm, pipeDiameter_mm and "
+      + "differentialPressure_mbar, AGA7 needs pipeDiameter_mm and velocity_m_s, and ISO15112 needs "
+      + "volumeFlowRate_Sm3_h. Unknown options are refused.") String standardJson) {
     String policyBlocked = enforceToolAccess("calculateStandard");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -1261,22 +1364,26 @@ public class NeqSimTools {
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Simulate multiphase pipeline flow using Beggs & Brill (default) or the "
       + "finite-volume two-fluid solver. Calculates pressure, temperature, liquid holdup, flow regime, "
-      + "phase velocities, inventory, erosion margin, and flow-assurance/slug indicators. The two-fluid "
-      + "solver accepts nonuniform length, elevation, heat-transfer, and ambient-temperature profiles and "
-      + "can return full section profiles or summary/minimum responses.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Run pipeline", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
+      + "phase velocities, inventory, erosion margin, and flow-assurance/slug indicators. Both solvers accept "
+      + "a uniform heat-transfer coefficient and surface temperature and return a profile along the pipe. "
+      + "Without a coefficient Beggs & Brill is isothermal and two-fluid is adiabatic; data.thermal states the "
+      + "model used. Only the two-fluid solver accepts nonuniform length, elevation, heat-transfer, and "
+      + "ambient-temperature profiles. Settings that the solver ignores are named in 'warnings'.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Run pipeline", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runPipeline(@ToolArg(description = "JSON specification with: 'components' (composition map), "
       + "'model' (SRK/PR), 'temperature_C', 'pressure_bara', "
       + "'flowRate' ({value, unit}), optional 'solver' (beggsBrill/twoFluid), "
       + "optional 'detailLevel' (FULL/SUMMARY/MINIMUM/HIDE), and 'pipe' ({diameter_m, length_m, "
       + "elevation_m or elevationProfile_m, roughness_m, numberOfIncrements or sectionLengths_m, "
-      + "heatTransferCoefficient_W_m2K or heatTransferProfile_W_m2K, and "
-      + "surfaceTemperature_C/K or surfaceTemperatureProfile_C/K}).") String pipelineJson) {
+      + "heatTransferCoefficient_W_m2K and surfaceTemperature_C/K (both solvers), or "
+      + "heatTransferProfile_W_m2K and surfaceTemperatureProfile_C/K (twoFluid only)}).") String pipelineJson) {
     String policyBlocked = enforceToolAccess("runPipeline");
     if (policyBlocked != null) {
       return policyBlocked;
     }
     try {
-      return standardizeResponse("runPipeline", withAutoValidation(PipelineRunner.run(pipelineJson), "pipeline"),
+      return standardizeResponse("runPipeline",
+          withAutoValidation(
+              InputFieldCheck.addWarnings("run_pipeline", pipelineJson, PipelineRunner.run(pipelineJson)), "pipeline"),
           "general");
     } catch (Exception e) {
       return errorJson("Pipeline simulation failed: " + e.getMessage());
@@ -1309,7 +1416,10 @@ public class NeqSimTools {
     }
     try {
       return standardizeResponse("runWaterHammer",
-          withAutoValidation(WaterHammerRunner.run(waterHammerJson), "pipeline"), "general");
+          withAutoValidation(
+              InputFieldCheck.addWarnings("run_water_hammer", waterHammerJson, WaterHammerRunner.run(waterHammerJson)),
+              "pipeline"),
+          "general");
     } catch (Exception e) {
       return errorJson("Water-hammer study failed: " + e.getMessage());
     } finally {
@@ -1339,10 +1449,14 @@ public class NeqSimTools {
           + "For VFPINJ use action=vfp and wellType=waterInjector. For VFPPROD use action=vfp with gasComposition, optional liquidComposition, "
           + "wellType, survey and axes. For material balance use JSON with: 'components' (composition map), "
           + "'model' (SRK/PR), 'reservoirTemperature_C', 'reservoirPressure_bara', "
-          + "'gasVolume_Sm3', 'oilVolume_Sm3', 'waterVolume_Sm3', "
-          + "volumes in reservoir m3, types gas (default), oil, water, waterInjector or gasInjector, "
-          + "'producers' (array of {name, type, flowRate: {value, unit}}), "
-          + "'simulationYears' (optional), 'timeStepDays' (optional).") String reservoirJson) {
+          + "'gasInPlace_GSm3' or 'oilInPlace_MSm3' (volume in place at standard conditions), "
+          + "or 'gasVolume_m3', 'oilVolume_m3', 'waterVolume_m3', "
+          + "volumes in reservoir m3 for phases that the fluid has at the start (a volume for another phase is not used and gives a warning), "
+          + "types gas (default), oil, water, waterInjector or gasInjector, "
+          + "'producers' (array of {name, type, flowRate: {value, unit}}, with composition for a gasInjector), "
+          + "'volumeBasis' (optional, corrected or eos), "
+          + "'simulationYears' (optional), 'timeStepDays' (optional), 'lowPressureLimit_bara' (optional, all wells "
+          + "stop below this reservoir pressure, default 50).") String reservoirJson) {
     String policyBlocked = enforceToolAccess("runReservoir");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -1387,7 +1501,9 @@ public class NeqSimTools {
       return policyBlocked;
     }
     try {
-      return standardizeResponse("runFieldEconomics", FieldDevelopmentRunner.run(economicsJson), "general");
+      return standardizeResponse("runFieldEconomics",
+          InputFieldCheck.addWarnings("run_field_economics", economicsJson, FieldDevelopmentRunner.run(economicsJson)),
+          "general");
     } catch (Exception e) {
       return errorJson("Field economics calculation failed: " + e.getMessage());
     } finally {
@@ -1415,8 +1531,16 @@ public class NeqSimTools {
   public String runDynamic(@ToolArg(description = "JSON specification with: 'processJson' (standard process "
       + "definition or a modelId returned by manageModel), 'duration_seconds' "
       + "(simulation length), 'timeStep_seconds' (step size, default 1.0), and optional "
-      + "'tuning' ({pressure: {kp, ti}, "
-      + "level: {kp, ti}, flow: {kp, ti}, temperature: {kp, ti}}).") String dynamicJson) {
+      + "'tuning' ({pressure: {kp, ti}, level: {kp, ti}, flow: {kp, ti}, temperature: {kp, ti}}), "
+      + "'boundarySchedule' (feed disturbance, one object with lists of equal length: {stream: 'feed', "
+      + "time_seconds: [0, 120], massFlow_kg_h: [60000, 30000]} and/or pressure_bara; a list of points is also read), "
+      + "'events' (list of valve commands: [{time_seconds: 30, unit: 'XV', action: 'close'}, {time_seconds: 20, "
+      + "unit: 'PCV', property: 'percentValveOpening', value: 0, rampSeconds: 5}]), 'initialLevels' for three-phase "
+      + "separators ([{separator: 'V-101', oilLevel_m: 1.2, interfaceLevel_m: 0.6}]) and 'dynamicPreparation' "
+      + "({autoSize, proposeControls, ...}). Put controlPhilosophy (loops, alarms, trips, pressureProtection) and "
+      + "highPressureTrip inside processJson. "
+      + "antiSurgeSystems does not act in a dynamic run; add a controlPhilosophy loop with measurement surgeMargin "
+      + "for surge protection. A field that is not read gives a warning.") String dynamicJson) {
     String policyBlocked = enforceToolAccess("runDynamic");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -1453,15 +1577,18 @@ public class NeqSimTools {
       + "(FOOD_WASTE, MANURE, SEWAGE_SLUDGE, etc.), 'feedRate_kgPerHr', "
       + "'totalSolidsFraction', 'temperature_C'. For fermentation: 'kineticModel' "
       + "(MONOD, CONTOIS), 'maxSpecificGrowthRate', 'yieldBiomass', 'yieldProduct'. "
-      + "For gasifier: 'biomass' ({carbon, hydrogen, oxygen, nitrogen, sulfur, ash}), "
-      + "'gasifierType' (DOWNDRAFT, UPDRAFT, FLUIDIZED_BED), 'agentType' (AIR, OXYGEN, STEAM). "
+      + "For gasifier: 'biomass' ({carbon, hydrogen, oxygen, nitrogen, sulfur, ash} in wt%, moisture as fraction), "
+      + "'agentType' (AIR, OXYGEN, STEAM, AIR_STEAM), 'equivalenceRatio', 'steamToBiomassRatio', "
+      + "'temperature_C' (omit for a balance without heat loss). "
       + "For pyrolysis: 'biomass' (same), 'mode' (SLOW, FAST, FLASH), " + "'temperature_C'.") String bioprocessJson) {
     String policyBlocked = enforceToolAccess("runBioprocess");
     if (policyBlocked != null) {
       return policyBlocked;
     }
     try {
-      return standardizeResponse("runBioprocess", BioprocessRunner.run(bioprocessJson), "general");
+      return standardizeResponse("runBioprocess",
+          InputFieldCheck.addWarnings("run_bioprocess", bioprocessJson, BioprocessRunner.run(bioprocessJson)),
+          "general");
     } catch (Exception e) {
       return errorJson("Bioprocess simulation failed: " + e.getMessage());
     } finally {
@@ -1630,13 +1757,15 @@ public class NeqSimTools {
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Compose a multi-domain workflow by chaining simulation steps. "
       + "Define a sequence of runners (flash, process, pipeline, pvt, flow_assurance, "
-      + "reservoir, economics, dynamic, standards, bioprocess) and chain them together — "
-      + "results from each step flow to the next. Example: Reservoir → Process → "
-      + "Pipeline → Economics for a full field development evaluation.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Compose workflow", readOnlyHint = false, destructiveHint = false, idempotentHint = false, openWorldHint = true))
+      + "reservoir, economics, dynamic, standards, bioprocess). A step starts from a solved stream of an "
+      + "earlier process or pipeline step only when it names it, for example 'inletFrom': 'plant.cooler'. "
+      + "Otherwise it uses its own input and the shared fluid.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Compose workflow", readOnlyHint = false, destructiveHint = false, idempotentHint = false, openWorldHint = true))
   public String composeWorkflow(@ToolArg(description = "JSON with: 'workflow' (name), 'fluid' (shared fluid), "
-      + "'steps' array of {runner, name, input} objects. Runners: flash, process, "
+      + "'steps' array of {runner, name, inletFrom, input} objects. Runners: flash, process, "
       + "pipeline, pvt, flow_assurance, reservoir, economics, dynamic, standards, "
-      + "bioprocess. Each step's output is available to subsequent steps.") String workflowJson) {
+      + "bioprocess. 'inletFrom' is '<step>.<unit>' or '<step>.<unit>.gasOut' and gives composition, "
+      + "temperature, pressure and flow to a process, flash, pipeline, pvt, flow_assurance or standards step. "
+      + "Values in the step's own input always win.") String workflowJson) {
     String policyBlocked = enforceToolAccess("composeWorkflow");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -1697,8 +1826,9 @@ public class NeqSimTools {
       + "compression ratio (<4.5 per stage per API 617), separator residence time "
       + "(>60s per NORSOK P-001), heat exchanger approach temperature (>3C per TEMA), "
       + "pipeline erosional velocity (<25 m/s per API RP 14E), mass/energy balance closure, "
-      + "convergence status, hydrate risk, and material selection limits. "
-      + "Returns PASS / PASS_WITH_WARNINGS / FAIL verdict with remediation hints.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Validate results", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
+      + "convergence status, and temperatures below -40 C. "
+      + "Returns PASS / PASS_WITH_WARNINGS / FAIL verdict with remediation hints and the list of checks that ran, "
+      + "or NOT_CHECKED when no rule covers the result.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Validate results", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String validateResults(
       @ToolArg(description = "JSON with simulation results to validate. Can be output "
           + "from any runner (flash, process, pipeline, etc.).") String resultsJson,
@@ -1735,7 +1865,9 @@ public class NeqSimTools {
       + "flow_assurance, equipment_design, custom.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Generate report", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String generateReport(@ToolArg(description = "JSON with: 'reportType' (process_summary|pvt_study|"
       + "parametric_sweep|flow_assurance|equipment_design|custom), 'title' (report "
-      + "title), 'data' (simulation results to report on), optional 'author', "
+      + "title), 'data' (the whole reply of runProcess, runPVT, runFlash or another NeqSim tool), "
+      + "optional 'units' (field name to unit; else the unit is read from the end of the field name, "
+      + "such as _K, _bara or _kg_s, and is never guessed), 'inputs', 'conclusions', 'author', "
       + "'includeValidation' (true/false), 'includeChartData' (true/false).") String reportJson) {
     String policyBlocked = enforceToolAccess("generateReport");
     if (policyBlocked != null) {
@@ -1771,7 +1903,9 @@ public class NeqSimTools {
   public String bridgeTaskWorkflow(@ToolArg(description = "JSON with: 'action' ('toResultsJson' or 'getSchema'). "
       + "For toResultsJson: 'toolOutput' (raw output from any MCP tool), "
       + "'sourceRunner' (tool name, e.g. 'runFlash'), optional 'taskTitle', "
-      + "'approach' (methodology description), 'conclusions'.") String bridgeJson) {
+      + "'approach' (methodology description), 'conclusions'. Give your own conclusions: without them the text "
+      + "only names the tool and says whether it failed or needs review. The qualityGate of the reply repeats the "
+      + "verdict of toolOutput; the bridge itself checks no results.") String bridgeJson) {
     String policyBlocked = enforceToolAccess("bridgeTaskWorkflow");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -1885,9 +2019,13 @@ public class NeqSimTools {
       + "startWellNetwork, startDynamicStreaming, startMonteCarlo, pollResults, cancelOperation, listOperations.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Stream simulation", readOnlyHint = false, destructiveHint = true, idempotentHint = false, openWorldHint = false))
   public String streamSimulation(
       @ToolArg(description = "JSON with action. startWellNetwork takes a network object with fluid, nodes and elements. Sweep: components, sweepVariable "
-          + "(temperature|pressure), from, to, points and documented units. Dynamic: processJson, "
-          + "totalTime and timeStep. Monte Carlo: components, iterations and distribution "
-          + "parameters. Poll: operationId and non-negative lastIndex. List reports active "
+          + "(temperature|pressure, default temperature), model (SRK), mixingRule (model default), "
+          + "from (0), to (100), points (20), unit (C by default; for pressure choose an explicit pressure unit), "
+          + "fixedPressure (1), fixedPressureUnit (bara), fixedTemperature (25), fixedTemperatureUnit (C). "
+          + "Sweep, dynamic and Monte Carlo starts reject unknown top-level fields. Dynamic: processJson, "
+          + "totalTime and timeStep (seconds). Monte Carlo: components, model, mixingRule, iterations, "
+          + "temperatureMean and temperatureStd (C), pressureMean and pressureStd (bara). "
+          + "Poll: operationId and non-negative lastIndex. List reports active "
           + "execution and fixed request limits.") String streamJson) {
     String policyBlocked = enforceToolAccess("streamSimulation");
     if (policyBlocked != null) {
@@ -1917,11 +2055,13 @@ public class NeqSimTools {
       + "Produces SVG charts, Mermaid flowsheet diagrams, and styled HTML tables. "
       + "Types: phaseEnvelope, flowsheet, compressorMap, propertyTable, barChart, pieChart, "
       + "lineChart. Aliases: flowsheetDiagram, styledTable, table.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Generate visualization", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
-  public String generateVisualization(
-      @ToolArg(description = "JSON with 'type'. Chart inputs: barChart labels/values, pieChart "
-          + "categories/values, lineChart xValues/yValues. Flowsheet accepts equipment and "
-          + "connections. propertyTable accepts headers, rows, and title or caption. "
-          + "Aliases: flowsheetDiagram, styledTable, table.") String vizJson) {
+  public String generateVisualization(@ToolArg(description = "JSON with 'type'. Chart inputs: barChart and pieChart "
+      + "labels/values, lineChart xValues/yValues or series [{name, x, y}]. phaseEnvelope takes components "
+      + "and model. compressorMap needs speeds, flows and heads (or compressorChart), or inletFlow and "
+      + "pressureRatio. Line, envelope and map also take points [{label, x, y}] and limits "
+      + "[{label, axis, value}]. Flowsheet accepts equipment and "
+      + "connections. propertyTable accepts headers, rows, and title or caption. "
+      + "Aliases: flowsheetDiagram, styledTable, table.") String vizJson) {
     String policyBlocked = enforceToolAccess("generateVisualization");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -2201,13 +2341,14 @@ public class NeqSimTools {
   @Tool(description = "Perform screening-level utility-system design (boiler, deaerator, "
       + "refrigeration cycle, nitrogen generation, or multi-pressure steam network). "
       + "Sizes duties, flows, power, CO2 emissions, and operating cost from a design basis. "
-      + "Use getExample with category 'utility-design' for templates.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Design utilities", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
+      + "Use getExample with category 'tool' and name 'designUtilities' for a template.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Design utilities", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String designUtilities(@ToolArg(description = "JSON with: 'utilityType' "
       + "(boiler|deaerator|refrigeration|nitrogen|steamNetwork) and the matching parameters. "
       + "boiler: 'duties' [{name,dutyKW}] or 'dutyKW', 'boilerEfficiency'. "
       + "deaerator: 'feedwaterFlowKgh', 'feedwaterInletTempC', 'operatingPressureBara'. "
-      + "refrigeration: 'duties' or 'dutyKW', 'evaporatorTempC', 'condenserTempC'. "
-      + "nitrogen: 'nitrogenDemandNm3h', 'purityPercent', 'generationMethod'. "
+      + "refrigeration: 'duties' or 'dutyKW', 'evaporatorTempC', 'condenserTempC', 'refrigerant'. "
+      + "nitrogen: 'nitrogenDemandNm3h', 'purityPercent', 'generationMethod', 'deliveryPressureBarg'. "
+      + "Both: 'co2GridFactorKgPerKWh'. "
       + "steamNetwork: 'levels', 'demands', 'localGeneration'.") String utilityJson) {
     String policyBlocked = enforceToolAccess("designUtilities");
     if (policyBlocked != null) {
@@ -2264,14 +2405,16 @@ public class NeqSimTools {
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run bounded pressure-relief sizing screening (maximum 16384 UTF-8 bytes) "
       + "using NeqSim's canonical API 520/API 521-oriented equations. Supports gas, liquid, "
-      + "twoPhase, and fireHeatInput cases. Returns sizing evidence and explicit advisory "
+      + "twoPhase, and fireHeatInput cases. When one standard orifice is not enough, numberOfValves gives the "
+      + "number of valves, and the reply has a warning. Returns sizing evidence and explicit advisory "
       + "boundaries; it does not establish scenario completeness, certify standard-edition "
       + "conformance or installation acceptability, authorize plant action, or replace "
       + "qualified pressure-relief/process-safety review.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Run relief", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runRelief(@ToolArg(description = "JSON with: 'case' (gas|liquid|twoPhase|fireHeatInput). "
       + "For gas: 'massFlowRate_kg_s', 'setPressure_bara', 'temperature_K', "
       + "'molecularWeight_kg_mol', optional 'overpressureFraction' (default 0.21), "
-      + "'backPressure_bara', 'compressibility', 'specificHeatRatio', " + "'balancedBellows', 'ruptureDisk'. "
+      + "'backPressure_bara', 'compressibility', 'specificHeatRatio', " + "'balancedBellows', 'ruptureDisk', "
+      + "'builtUpBackPressure_bar', 'bellowsBackPressureFactor'. "
       + "For liquid: 'volumeFlowRate_m3_s', 'liquidDensity_kg_m3', 'setPressure_bara', " + "optional 'viscosity_Pa_s'. "
       + "For twoPhase: 'massFlowRate_kg_s', 'gasMassFraction', 'gasDensity_kg_m3', "
       + "'liquidDensity_kg_m3', 'latentHeat_J_kg', 'liquidCp_J_kgK', 'temperature_K'. "
@@ -2281,7 +2424,8 @@ public class NeqSimTools {
       return policyBlocked;
     }
     try {
-      return standardizeResponse("runRelief", ReliefRunner.run(reliefJson), "general");
+      return standardizeResponse("runRelief",
+          InputFieldCheck.addWarnings("run_relief", reliefJson, ReliefRunner.run(reliefJson)), "general");
     } catch (Exception e) {
       return errorJson("Relief sizing failed: " + e.getMessage());
     } finally {
@@ -2313,7 +2457,8 @@ public class NeqSimTools {
       return policyBlocked;
     }
     try {
-      return standardizeResponse("runLOPA", LOPARunner.run(lopaJson), "general");
+      return standardizeResponse("runLOPA", InputFieldCheck.addWarnings("run_lopa", lopaJson, LOPARunner.run(lopaJson)),
+          "general");
     } catch (Exception e) {
       return errorJson("LOPA calculation failed: " + e.getMessage());
     } finally {
@@ -2342,7 +2487,8 @@ public class NeqSimTools {
       return policyBlocked;
     }
     try {
-      return standardizeResponse("runSIL", SILRunner.run(silJson), "general");
+      return standardizeResponse("runSIL", InputFieldCheck.addWarnings("run_sil", silJson, SILRunner.run(silJson)),
+          "general");
     } catch (Exception e) {
       return errorJson("SIL screening could not be processed");
     } finally {
@@ -2404,7 +2550,8 @@ public class NeqSimTools {
       return policyBlocked;
     }
     try {
-      return standardizeResponse("runFlareNetwork", FlareRadiationRunner.run(flareJson), "general");
+      return standardizeResponse("runFlareNetwork",
+          InputFieldCheck.addWarnings("run_flare_network", flareJson, FlareRadiationRunner.run(flareJson)), "general");
     } catch (Exception e) {
       return errorJson("Flare radiation calculation failed: " + e.getMessage());
     } finally {

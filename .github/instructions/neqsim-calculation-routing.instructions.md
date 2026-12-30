@@ -47,8 +47,7 @@ fluid = ns.JClass("neqsim.thermo.system.SystemSrkEos")(298.15, 50.0)
   `mvnw compile`) and run the same script again. Do not work around it in Python.
 - An MCP tool answers from the JAR its server was built with. To examine or change behaviour of the
   checkout, reproduce the calculation with the snippet above.
-- Another session may be building in the same checkout (see "Concurrent agent builds" in AGENTS.md).
-  If so, use a separate `git worktree` with its own `target/classes` and pass it as `project_root`.
+- Use a separate `git worktree` for parallel sessions and pass its root as `project_root`.
 
 On an Apple-silicon Mac, starting the JVM inside the Command Line Tools Python (`/usr/bin/python3`)
 has been seen to kill the process with `SIGBUS` in `CodeHeap::allocate` (JPype 1.8.1, JDK 25), while

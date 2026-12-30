@@ -4,6 +4,7 @@ import static neqsim.thermo.ThermodynamicModelSettings.phaseFractionMinimumLimit
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.mathlib.linearalgebra.EjmlLinearAlgebra;
+import neqsim.mathlib.linearalgebra.LinearAlgebraException;
 import neqsim.mathlib.linearalgebra.LinearAlgebraOperations;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
@@ -29,6 +30,7 @@ public class SolidFlash1 extends TPflash {
   private static final LinearAlgebraOperations ALGEBRA = new EjmlLinearAlgebra();
   private static final double SINGLE_FLUID_FUGACITY_TOLERANCE = 1.0e-10;
   private static final int SINGLE_FLUID_BRACKET_SAMPLES = 128;
+  private static final double MATERIAL_BALANCE_TOLERANCE = 1.0e-8;
 
   // SystemInterface clonedSystem;
   boolean multiPhaseTest = false;
@@ -370,11 +372,9 @@ public class SolidFlash1 extends TPflash {
   /** {@inheritDoc} */
   @Override
   public void run() {
-    int iter = 0;
     solidsNumber = 0;
     totalSolidFrac = 0.0;
 
-    ThermodynamicOperations ops = new ThermodynamicOperations(system);
     if (!system.doSolidPhaseCheck()) {
       system.setSolidPhaseCheck(true);
     }
@@ -385,7 +385,7 @@ public class SolidFlash1 extends TPflash {
     // Nested multiphase refinements also inspect the system flag, so the operation flag alone is insufficient.
     system.setSolidPhaseCheck(false);
     try {
-      ops.TPflash(false);
+      new TPflash(system, false).run();
     } finally {
       system.setSolidPhaseCheck(true);
       // Newly activated phase buffers must inherit the same selection as the feed phase.
@@ -418,13 +418,39 @@ public class SolidFlash1 extends TPflash {
       system.init(1);
       return;
     }
-    if (system.getNumberOfPhases() - solidsNumber == 1) {
-      if (removeIncipientSolidAtFluidBoundary()) {
-        solidsNumber = 0;
-        totalSolidFrac = 0.0;
-        system.init(1);
+    if (system.getNumberOfPhases() - solidsNumber == 1 && removeIncipientSolidAtFluidBoundary()) {
+      solidsNumber = 0;
+      totalSolidFrac = 0.0;
+      system.init(1);
+      return;
+    }
+    if (!PureSolidPrecipitation.supports(system)) {
+      solveFluidAndSolidAmounts();
+      return;
+    }
+    try {
+      solveFluidAndSolidAmounts();
+      if (PureSolidPrecipitation.confirms(system, solidIndex)) {
         return;
       }
+    } catch (LinearAlgebraException | IllegalStateException ex) {
+      logger.debug("The fast solid flash failed at {} K", system.getTemperature(), ex);
+    }
+    PureSolidPrecipitation.solve(system, solidIndex);
+  }
+
+  /**
+   * Solve the amounts and compositions of the fluid phases and the amount of solid with the fast method.
+   *
+   * <p>
+   * For three or more components the iteration can end without a closed material balance, for example when a fluid
+   * phase is taken out too early. It can also lose a liquid that is still stable. The caller therefore checks the
+   * result.
+   * </p>
+   */
+  private void solveFluidAndSolidAmounts() {
+    int iter = 0;
+    if (system.getNumberOfPhases() - solidsNumber == 1) {
       solveSingleFluidPhase();
       system.init(1);
       return;
@@ -450,7 +476,7 @@ public class SolidFlash1 extends TPflash {
        */
     } while (Math.abs((beta - oldBeta) / beta) > 1e-6 && iter < 20);
 
-    boolean retainedCarrierPhase = retainCarrierPhaseIfAllDeactivated();
+    boolean retainedCarrierPhase = retainCarrierPhaseIfAllDeactivated() || retainCarrierPhaseIfBinaryIsOpen();
     for (int i = system.getNumberOfPhases() - solidsNumber - 1; i >= 0; i--) {
       if (FluidPhaseActiveDescriptors[i] == 0) {
         int removedPhaseIndex = system.getPhaseIndex(i);
@@ -525,6 +551,47 @@ public class SolidFlash1 extends TPflash {
       throw new IllegalStateException("Solid equilibrium has no fluid carrier phase");
     }
     FluidPhaseActiveDescriptors[retainedPhase] = 1;
+    return true;
+  }
+
+  /**
+   * Retains the largest fluid phase when the beta solve of a two-component feed ends without material balance.
+   *
+   * <p>
+   * Two components can hold a solid and two fluid phases only on a line in temperature and pressure. At other
+   * conditions the beta solve has no such solution. It then stops at its iteration limit, either with a trace fluid
+   * phase and phase fractions that do not add up to one, or with one fluid phase whose mole fractions do not. The
+   * caller replaces that state with the one-fluid solution.
+   * </p>
+   *
+   * @return true when one carrier phase was retained and any other fluid phase was deactivated
+   */
+  private boolean retainCarrierPhaseIfBinaryIsOpen() {
+    int fluidPhases = system.getNumberOfPhases() - solidsNumber;
+    if (system.getNumberOfComponents() != 2 || fluidPhases < 2) {
+      return false;
+    }
+    int retainedPhase = 0;
+    double totalBeta = system.getBeta(system.getNumberOfPhases() - 1);
+    double largestError = 0.0;
+    for (int phase = 0; phase < fluidPhases; phase++) {
+      if (FluidPhaseActiveDescriptors[phase] == 1) {
+        totalBeta += system.getBeta(phase);
+        double totalMoleFraction = system.getPhase(phase).getComponent(0).getx()
+            + system.getPhase(phase).getComponent(1).getx();
+        largestError = Math.max(largestError, Math.abs(totalMoleFraction - 1.0));
+      }
+      if (system.getBeta(phase) > system.getBeta(retainedPhase)) {
+        retainedPhase = phase;
+      }
+    }
+    largestError = Math.max(largestError, Math.abs(totalBeta - 1.0));
+    if (largestError <= MATERIAL_BALANCE_TOLERANCE) {
+      return false;
+    }
+    for (int phase = 0; phase < fluidPhases; phase++) {
+      FluidPhaseActiveDescriptors[phase] = phase == retainedPhase ? 1 : 0;
+    }
     return true;
   }
 

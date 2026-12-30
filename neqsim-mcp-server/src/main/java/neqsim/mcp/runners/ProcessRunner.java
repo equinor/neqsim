@@ -22,18 +22,26 @@ import neqsim.process.equipment.compressor.CompressorAntiSurgeApplication;
 import neqsim.process.equipment.compressor.CompressorAntiSurgeApplication.CommissioningCheck;
 import neqsim.process.equipment.compressor.CompressorAntiSurgeApplication.CommissioningReport;
 import neqsim.process.equipment.compressor.CompressorAntiSurgeApplication.StageApplication;
+import neqsim.process.equipment.heatexchanger.AirCooler;
 import neqsim.process.equipment.heatexchanger.Cooler;
+import neqsim.process.equipment.heatexchanger.FiredHeater;
+import neqsim.process.equipment.heatexchanger.HeatExchanger;
+import neqsim.process.equipment.heatexchanger.Heater;
+import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchangerInterface;
 import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.pipeline.PipeBeggsAndBrills;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.util.Recycle;
+import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.processmodel.JsonProcessBuilder;
 import neqsim.process.processmodel.JsonProcessExporter;
 import neqsim.process.processmodel.ProcessModel;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.process.util.report.ProcessValidator;
 import neqsim.process.processmodel.SimulationResult;
 import neqsim.process.processmodel.diagram.DrawioPfdExporter;
+import neqsim.process.mechanicaldesign.compressor.CompressorMechanicalDesign;
 
 /**
  * Stateless process simulation runner for MCP integration.
@@ -58,6 +66,23 @@ import neqsim.process.processmodel.diagram.DrawioPfdExporter;
 public class ProcessRunner {
 
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
+
+  /**
+   * Issue codes that are found in the solved process and decide the quality gate, with the validation phase that is
+   * reported for each.
+   */
+  private static final Map<String, String> SOLVED_PROCESS_PHASES = Map.ofEntries(
+      Map.entry("VALVE_PRESSURE_RISE", "valvePressure"), Map.entry("EJECTOR_BREAKDOWN", "ejectorPressure"),
+      Map.entry(Validator.SINGLE_PHASE_PIPE_MODEL, "pipePhases"),
+      Map.entry(Validator.HX_TEMPERATURE_CROSS, "exchangerTemperatures"),
+      Map.entry(ProcessValidator.PUMP_CAVITATION, "pumpSuction"),
+      Map.entry(ProcessValidator.PUMP_NPSH_MARGIN, "pumpSuction"),
+      Map.entry(Validator.PIPE_NO_PRESSURE_LEFT, "pipePressure"),
+      Map.entry(Validator.PIPE_NOT_CONVERGED, "pipeConvergence"),
+      Map.entry(ProcessValidator.MISSING_HEAT_CAPACITY, "heatCapacity"),
+      Map.entry(ProcessValidator.DENSE_CO2_DENSITY, "denseCo2Density"),
+      Map.entry(ProcessValidator.SOLVENT_DEGRADATION, "solventTemperature"),
+      Map.entry(ProcessValidator.SOLID_EXPECTED, "solidFormation"));
 
   /**
    * Private constructor — all methods are static.
@@ -142,8 +167,16 @@ public class ProcessRunner {
               .parseString(neqsim.process.equipment.network.WellNetworkJsonSolver.solve(resolvedTrim))
               .getAsJsonObject();
           boolean ok = "success".equals(report.get("status").getAsString());
-          ApiEnvelope.applyStandardFields(report, "runProcess", null, null, ApiEnvelope
-              .qualityGate(ok ? "passed" : "failed", ok ? "Network converged" : "Network solve failed", true));
+          boolean fallback = false;
+          if (ok) {
+            for (com.google.gson.JsonElement element : report.getAsJsonArray("elements")) {
+              fallback = fallback || element.getAsJsonObject().has("fallbackReason");
+            }
+          }
+          ApiEnvelope.applyStandardFields(report, "runProcess", null, null,
+              fallback ? ApiEnvelope.qualityGate("warning", "An element did not use its selected hydraulic model", true)
+                  : ApiEnvelope.qualityGate(ok ? "passed" : "failed", ok ? "Network converged" : "Network solve failed",
+                      true));
           return GSON.toJson(report);
         }
       } catch (RuntimeException ex) {
@@ -260,9 +293,9 @@ public class ProcessRunner {
       }
 
       ProcessSystem process = simResult.getProcessSystem();
-      List<Validator.Issue> pressureIssues = Validator.valvePressureIssues(process);
-      if (!pressureIssues.isEmpty()) {
-        Validator.Issue issue = pressureIssues.get(0);
+      List<Validator.Issue> solvedIssues = Validator.solvedProcessIssues(process);
+      if (!solvedIssues.isEmpty() && "error".equals(solvedIssues.get(0).severity)) {
+        Validator.Issue issue = solvedIssues.get(0);
         return typedError(issue.code, issue.message, issue.remediation);
       }
       String name = process != null ? process.getName() : "unknown";
@@ -273,23 +306,61 @@ public class ProcessRunner {
           extractMixingRule(normalizedJson), extractEquipmentCount(normalizedJson));
       provenance.setBenchmarkTrustLevel(BenchmarkTrust.getMaturityLevel("runProcess"));
       provenance.addValidationPassed("Process simulation completed");
+      UnsolvedUnits unsolved = UnsolvedUnits.of(process);
+      provenance.setConverged(unsolved.isEmpty());
 
       ApiEnvelope<ProcessResult> envelope = ApiEnvelope.success(result).withProvenance(provenance)
-          .withTool("runProcess")
-          .withValidation(ApiEnvelope.validationStatus(true, "simulation", "Typed process execution completed"))
-          .withQualityGate(ApiEnvelope.qualityGate("passed", "Process simulation completed", true));
+          .withTool("runProcess").withValidation(typedValidation(unsolved, "Typed process execution completed"))
+          .withQualityGate(typedQualityGate(unsolved, solvedIssues, "Process simulation completed"));
 
       for (String warning : simResult.getWarnings()) {
         envelope.addWarning(warning);
       }
 
       warnMixerLetdown(process, "", envelope::addWarning);
+      unsolved.getWarnings().forEach(envelope::addWarning);
+      solvedIssues.forEach(issue -> envelope.addWarning(issue.code + ": " + issue.message));
       return envelope;
     } catch (Exception e) {
       return typedError("SIMULATION_ERROR", "Process simulation failed: " + e.getMessage(),
           "Use Validator.validate() first, then compare the definition with getSchema(run_process,input) and "
               + "the mixer-splitter-recycle example. Check inlet ports, forward references, named fluids, and area links.");
     }
+  }
+
+  /**
+   * Builds the validation block of a typed result. Estimated column products are not valid results.
+   *
+   * @param unsolved units that did not converge
+   * @param completedMessage message for a usable result
+   * @return validation block
+   */
+  private static JsonObject typedValidation(UnsolvedUnits unsolved, String completedMessage) {
+    return unsolved.hasEstimatedProducts() ? ApiEnvelope.validationStatus(false, "convergence", unsolved.getSummary())
+        : ApiEnvelope.validationStatus(true, "simulation", completedMessage);
+  }
+
+  /**
+   * Builds the quality gate of a typed result with the same verdicts as the JSON response.
+   *
+   * @param unsolved units that did not converge
+   * @param solvedWarnings warnings from the checks of the solved process
+   * @param completedSummary summary when every unit converged
+   * @return quality gate block
+   */
+  private static JsonObject typedQualityGate(UnsolvedUnits unsolved, List<Validator.Issue> solvedWarnings,
+      String completedSummary) {
+    if (unsolved.isEmpty()) {
+      for (Validator.Issue issue : solvedWarnings) {
+        if (solvedPhase(issue.code) != null) {
+          return ApiEnvelope.qualityGate("warning", issue.message, true);
+        }
+      }
+    }
+    if (unsolved.isEmpty()) {
+      return ApiEnvelope.qualityGate("passed", completedSummary, true);
+    }
+    return ApiEnvelope.qualityGate(unsolved.hasEstimatedProducts() ? "failed" : "warning", unsolved.getSummary(), true);
   }
 
   /**
@@ -348,6 +419,7 @@ public class ProcessRunner {
 
     JsonObject simObj = JsonParser.parseString(simJson).getAsJsonObject();
     String responseProcessJson = normalizedJson;
+    UnsolvedUnits unsolved = null;
     if (!result.isError() && result.getProcessSystem() != null) {
       ProcessSystem process = result.getProcessSystem();
       JsonObject autoSizing = applyAutoSizing(process, normalizedJson);
@@ -366,21 +438,39 @@ public class ProcessRunner {
           refreshProcessReport(simObj, process);
         }
       }
-      warnMixerLetdown(process, "", warning -> {
+      Consumer<String> addWarning = warning -> {
         if (!simObj.has("warnings")) {
           simObj.add("warnings", new JsonArray());
         }
         simObj.getAsJsonArray("warnings").add(warning);
         provenance.addLimitation(warning);
-      });
-      for (Validator.Issue issue : Validator.valvePressureIssues(process)) {
+      };
+      warnMixerLetdown(process, "", addWarning);
+      // Autosizing and anti-surge maps rerun the process above, so convergence is read only now.
+      unsolved = UnsolvedUnits.of(process);
+      provenance.setConverged(unsolved.isEmpty());
+      unsolved.getWarnings().forEach(addWarning);
+      addUnsolvedUnits(simObj, unsolved);
+      for (Validator.Issue issue : Validator.solvedProcessIssues(process)) {
         validationIssues.add(issue.toJson());
-        provenance.addLimitation(issue.message);
+        if (ProcessValidator.VALVE_XT_DEFAULT.equals(issue.code)
+            || ProcessValidator.SOLID_EXPECTED.equals(issue.code)) {
+          addWarning.accept(issue.code + ": " + issue.message);
+        } else {
+          provenance.addLimitation(issue.message);
+        }
+      }
+      if (!unsolved.isEmpty() || !process.getFailedMassBalance().isEmpty()) {
+        for (Validator.Issue issue : Validator.emptyFeedIssues(process)) {
+          validationIssues.add(issue.toJson());
+          addWarning.accept(issue.code + ": " + issue.message);
+        }
       }
       if (request.has("reliefCases")) {
         simObj.add("reliefCases", processReliefCases(request, process, null));
+        copyReliefWarnings(simObj);
       }
-      attachProcessDesignData(simObj, process);
+      attachProcessDesignData(simObj, process, request);
       if (request.has("includeDrawio") && request.get("includeDrawio").getAsBoolean()) {
         simObj.add("drawio",
             ProcessDrawing.export(new DrawioPfdExporter(process),
@@ -393,19 +483,45 @@ public class ProcessRunner {
         solvedProcess.accept(process);
       }
       if (OperatingReport.requested(request)) {
-        simObj.add("operatingReport", OperatingReport.build(process, exporter, request));
+        JsonObject report = OperatingReport.build(process, exporter, request);
+        simObj.add("operatingReport", report);
+        copyOperatingWarnings(simObj, report, "");
       }
     }
     addValidationIssues(simObj, validationIssues);
     simObj.add("provenance", GSON.toJsonTree(provenance));
     addProcessDefinition(simObj, responseProcessJson);
     ensureProcessDataBlock(simObj);
-    applyProcessValidation(simObj, provenance, preValidationPassed, validationIssues, result.isError());
+    applyProcessValidation(simObj, provenance, preValidationPassed, validationIssues, result.isError(), unsolved);
     FullProcessReport.attachIfRequested(request, simObj,
         FullProcessReport.wantsEquipment(request) && result.isSuccess() && result.getProcessSystem() != null
             ? new EquipmentList(result.getProcessSystem())
             : null);
     return GSON.toJson(simObj);
+  }
+
+  /**
+   * Checks convergence of a multi-area model. A model with one area has no boundary streams to iterate on, so its units
+   * decide alone.
+   *
+   * @param model model after its last run
+   * @param unsolved units that did not converge
+   * @return true when the units and the area boundaries converged
+   */
+  private static boolean isModelSolved(ProcessModel model, UnsolvedUnits unsolved) {
+    return unsolved.isEmpty() && (model.isModelConverged() || model.size() <= 1);
+  }
+
+  /**
+   * Lists unsolved units in the response. The field is left out when every unit converged.
+   *
+   * @param response process response to extend
+   * @param unsolved units that did not converge
+   */
+  private static void addUnsolvedUnits(JsonObject response, UnsolvedUnits unsolved) {
+    if (!unsolved.isEmpty()) {
+      response.add("unsolvedUnits", unsolved.toJson());
+    }
   }
 
   /**
@@ -419,32 +535,147 @@ public class ProcessRunner {
    */
   static void applyProcessValidation(JsonObject simObj, ResultProvenance provenance, boolean preValidationPassed,
       JsonArray validationIssues, boolean simulationFailed) {
+    applyProcessValidation(simObj, provenance, preValidationPassed, validationIssues, simulationFailed, null);
+  }
+
+  /**
+   * Reports execution, unit convergence and the configured unit mass-balance checks in the public response.
+   *
+   * <p>
+   * Estimated column products fail the gate, because they are not a separation result. Any other unsolved unit gives
+   * the verdict {@code warning}: its numbers can be close to the solution, but the caller has to check them.
+   * </p>
+   *
+   * @param simObj response containing the unit report
+   * @param provenance simulation provenance
+   * @param preValidationPassed whether preflight passed
+   * @param validationIssues preflight issues
+   * @param simulationFailed whether execution failed
+   * @param unsolved units that did not converge, or {@code null} when convergence was not checked
+   */
+  private static void applyProcessValidation(JsonObject simObj, ResultProvenance provenance,
+      boolean preValidationPassed, JsonArray validationIssues, boolean simulationFailed, UnsolvedUnits unsolved) {
     JsonObject validation = buildProcessValidationBlock(preValidationPassed, validationIssues);
     JsonObject report = simObj.has("report") && simObj.get("report").isJsonObject() ? simObj.getAsJsonObject("report")
         : null;
     boolean balanceFailed = report != null && report.has("massBalanceEvidence")
         && report.getAsJsonObject("massBalanceEvidence").get("failedUnitCount").getAsInt() > 0;
     String summary = simulationFailed ? "Process simulation returned errors" : "Process simulation completed";
+    boolean unitsUnsolved = unsolved != null && !unsolved.isEmpty();
+    boolean productsEstimated = unitsUnsolved && unsolved.hasEstimatedProducts();
+    if (unitsUnsolved && !simulationFailed) {
+      summary = unsolved.getSummary();
+      if (productsEstimated) {
+        validation = ApiEnvelope.validationStatus(false, "convergence", summary);
+        validation.add("issues", validationIssues != null ? validationIssues : new JsonArray());
+      }
+    }
     if (balanceFailed) {
-      summary = "One or more units failed the configured mass-balance threshold";
+      summary = "One or more units failed the configured mass-balance threshold" + describeEmptyFeeds(validationIssues);
       validation = ApiEnvelope.validationStatus(false, "massBalance", summary);
       validation.add("issues", validationIssues != null ? validationIssues : new JsonArray());
     }
-    boolean pressureFailed = false;
+    JsonObject solvedIssue = firstSolvedProcessIssue(validationIssues);
+    boolean solvedIssueFailed = solvedIssue != null && "error".equals(solvedIssue.get("severity").getAsString());
+    if (solvedIssueFailed) {
+      summary = solvedIssue.get("message").getAsString();
+      validation = ApiEnvelope.validationStatus(false, solvedPhase(solvedIssue.get("code").getAsString()), summary);
+      validation.add("issues", validationIssues);
+    } else if (solvedIssue != null && !simulationFailed && !balanceFailed && !unitsUnsolved) {
+      summary = solvedIssue.get("message").getAsString();
+    }
+    JsonObject unusedFluidField = firstUnusedFluidField(validationIssues);
+    if (unusedFluidField != null && solvedIssue == null && !simulationFailed && !balanceFailed && !unitsUnsolved) {
+      summary = unusedFluidField.get("message").getAsString();
+    }
+    boolean failed = simulationFailed || balanceFailed || solvedIssueFailed || productsEstimated;
+    String verdict = failed ? "failed"
+        : unitsUnsolved || solvedIssue != null || unusedFluidField != null ? "warning" : "passed";
+    ApiEnvelope.applyStandardFields(simObj, "runProcess", provenance, validation,
+        ApiEnvelope.qualityGate(verdict, summary, true));
+  }
+
+  /**
+   * Finds the first warning about a fluid field that was ignored before the calculation.
+   *
+   * @param validationIssues all validation findings
+   * @return the first unused fluid field issue, or null
+   */
+  private static JsonObject firstUnusedFluidField(JsonArray validationIssues) {
     if (validationIssues != null) {
       for (JsonElement element : validationIssues) {
-        if (element.getAsJsonObject().has("code")
-            && "VALVE_PRESSURE_RISE".equals(element.getAsJsonObject().get("code").getAsString())) {
-          pressureFailed = true;
-          summary = element.getAsJsonObject().get("message").getAsString();
-          validation = ApiEnvelope.validationStatus(false, "valvePressure", summary);
-          validation.add("issues", validationIssues);
-          break;
+        JsonObject issue = element.getAsJsonObject();
+        if (isUnusedFluidField(issue)) {
+          return issue;
         }
       }
     }
-    ApiEnvelope.applyStandardFields(simObj, "runProcess", provenance, validation, ApiEnvelope
-        .qualityGate(simulationFailed || balanceFailed || pressureFailed ? "failed" : "passed", summary, true));
+    return null;
+  }
+
+  /**
+   * Identifies a pre-flight unused fluid field warning that should lower a passed gate.
+   *
+   * @param issue validation finding
+   * @return true for unknown fluid fields
+   */
+  private static boolean isUnusedFluidField(JsonObject issue) {
+    return issue.has("code") && "UNKNOWN_PROCESS_FLUID_FIELD".equals(issue.get("code").getAsString());
+  }
+
+  /**
+   * Adds the feeds without flow to the summary of an open mass balance, because they are the likely cause.
+   *
+   * @param validationIssues all issues of the response, or {@code null}
+   * @return text to append, empty when every feed has flow
+   */
+  private static String describeEmptyFeeds(JsonArray validationIssues) {
+    StringBuilder text = new StringBuilder();
+    if (validationIssues != null) {
+      for (JsonElement element : validationIssues) {
+        JsonObject issue = element.getAsJsonObject();
+        if (issue.has("code") && ProcessValidator.EMPTY_FEED.equals(issue.get("code").getAsString())) {
+          text.append(". ").append(issue.get("message").getAsString());
+        }
+      }
+    }
+    return text.toString();
+  }
+
+  /**
+   * Finds the check of the solved process that an issue belongs to.
+   *
+   * @param code issue code
+   * @return name of the check, or {@code null} when the issue does not decide the quality gate
+   */
+  private static String solvedPhase(String code) {
+    if (ProcessValidator.COMPRESSOR_NEAR_SURGE.equals(code)) {
+      return null;
+    }
+    return Validator.DUTY_REMEDIATION.containsKey(code) ? "equipmentDuty" : SOLVED_PROCESS_PHASES.get(code);
+  }
+
+  /**
+   * Finds the most serious issue that was found in the solved process. Issues from the check of the input are skipped,
+   * because they do not decide the quality gate.
+   *
+   * @param validationIssues all issues of the response, or {@code null}
+   * @return the first error, else the first warning, or {@code null} when the solved process has no issue
+   */
+  private static JsonObject firstSolvedProcessIssue(JsonArray validationIssues) {
+    JsonObject firstWarning = null;
+    if (validationIssues != null) {
+      for (JsonElement element : validationIssues) {
+        JsonObject issue = element.getAsJsonObject();
+        if (issue.has("code") && solvedPhase(issue.get("code").getAsString()) != null) {
+          if ("error".equals(issue.get("severity").getAsString())) {
+            return issue;
+          }
+          firstWarning = firstWarning == null ? issue : firstWarning;
+        }
+      }
+    }
+    return firstWarning;
   }
 
   /**
@@ -466,8 +697,9 @@ public class ProcessRunner {
    *
    * @param response process response object to mutate
    * @param process live process system after its final run
+   * @param request normalized process definition
    */
-  private static void attachProcessDesignData(JsonObject response, ProcessSystem process) {
+  private static void attachProcessDesignData(JsonObject response, ProcessSystem process, JsonObject request) {
     response.add("designReport", parseJsonOrString(process.getDesignReportJson()));
     process.applyMechanicalDesignCapacityConstraints();
     process.getAutomation().enableCapacityConstraints(true);
@@ -476,6 +708,7 @@ public class ProcessRunner {
     response.add("utilizationSnapshot", parseJsonOrString(process.getAutomation().getUtilizationSnapshot()));
     response.add("bottleneckRanking",
         parseJsonOrString(process.getAutomation().getBottleneckRankingJson(process.getUnitOperations().size())));
+    warnUnsizedEquipment(response, findUnsizedEquipment(process, request));
   }
 
   /**
@@ -490,6 +723,7 @@ public class ProcessRunner {
       String requestJson) {
     JsonObject exported = exporter.toJsonObject(process);
     JsonObject request = JsonParser.parseString(requestJson).getAsJsonObject();
+    retainTurbineConfiguration(request, exported);
     if (request.has("autoSizing")) {
       exported.add("autoSizing", request.get("autoSizing"));
     }
@@ -503,6 +737,36 @@ public class ProcessRunner {
       }
     }
     return GSON.toJson(exported);
+  }
+
+  /**
+   * Keep the builder-only turbine wiring in the replay definition. The generic exporter knows only its fuel inlet.
+   *
+   * @param request validated process definition
+   * @param exported live process definition
+   */
+  private static void retainTurbineConfiguration(JsonObject request, JsonObject exported) {
+    if (!request.has("process") || !exported.has("process")) {
+      return;
+    }
+    for (JsonElement element : request.getAsJsonArray("process")) {
+      JsonObject source = element.getAsJsonObject();
+      if (!"GasTurbineUnit".equalsIgnoreCase(source.get("type").getAsString()) || !source.has("name")) {
+        continue;
+      }
+      for (JsonElement item : exported.getAsJsonArray("process")) {
+        JsonObject target = item.getAsJsonObject();
+        if (source.get("name").equals(target.get("name"))
+            && "GasTurbineUnit".equals(target.get("type").getAsString())) {
+          for (String key : Validator.TURBINE_KEYS) {
+            if (source.has(key)) {
+              target.add(key, source.get(key));
+            }
+          }
+          break;
+        }
+      }
+    }
   }
 
   /**
@@ -525,6 +789,56 @@ public class ProcessRunner {
       results.add(ReliefRunner.fromProcess(area, definition));
     }
     return results;
+  }
+
+  /**
+   * Copies the warnings of the relief cases to the reply level, with the load stream or vessel in front.
+   *
+   * @param response process response that contains the relief cases
+   */
+  private static void copyReliefWarnings(JsonObject response) {
+    for (JsonElement element : response.getAsJsonArray("reliefCases")) {
+      JsonObject reliefCase = element.getAsJsonObject();
+      if (!reliefCase.has("warnings")) {
+        continue;
+      }
+      if (!response.has("warnings")) {
+        response.add("warnings", new JsonArray());
+      }
+      for (JsonElement warning : reliefCase.getAsJsonArray("warnings")) {
+        response.getAsJsonArray("warnings")
+            .add("Relief case " + reliefCase.get("source").getAsString() + ": " + warning.getAsString());
+      }
+    }
+  }
+
+  /**
+   * Copies the warnings of the operating report to the reply level, so that they are seen without opening the report. A
+   * pump that already has a warning with its suction head is not repeated.
+   *
+   * @param response process response to extend
+   * @param report operating report of one flowsheet
+   * @param prefix text before each warning, such as the area name, or an empty string
+   */
+  private static void copyOperatingWarnings(JsonObject response, JsonObject report, String prefix) {
+    JsonArray found = report.getAsJsonArray("warnings");
+    if (found.size() == 0) {
+      return;
+    }
+    if (!response.has("warnings")) {
+      response.add("warnings", new JsonArray());
+    }
+    JsonArray warnings = response.getAsJsonArray("warnings");
+    List<String> present = new ArrayList<>();
+    warnings.forEach(warning -> present.add(warning.getAsString()));
+    for (JsonElement element : found) {
+      String text = element.getAsString();
+      // The report writes "name: reason", and the suction check writes "Pump 'name': reason".
+      String detailed = prefix + "Pump '" + text.substring(0, text.lastIndexOf(": ")) + "': ";
+      if (present.stream().noneMatch(warning -> warning.startsWith(detailed))) {
+        warnings.add(prefix + text);
+      }
+    }
   }
 
   /**
@@ -968,15 +1282,12 @@ public class ProcessRunner {
    * @param normalizedJson canonical request JSON containing the optional {@code autoSizing} object
    * @return sizing result JSON, or {@code null} when autosizing is not requested
    */
-  private static JsonObject applyAutoSizing(ProcessSystem process, String normalizedJson) {
+  static JsonObject applyAutoSizing(ProcessSystem process, String normalizedJson) {
     JsonObject root = JsonParser.parseString(normalizedJson).getAsJsonObject();
-    if (!root.has("autoSizing") || !root.get("autoSizing").isJsonObject()) {
+    if (!isAutoSizingEnabled(root)) {
       return null;
     }
     JsonObject options = root.getAsJsonObject("autoSizing");
-    if (!readBoolean(options, "enabled", false)) {
-      return null;
-    }
 
     double safetyFactor = options.has("safetyFactor") ? options.get("safetyFactor").getAsDouble() : 1.2;
     if (!Double.isFinite(safetyFactor) || safetyFactor <= 0.0) {
@@ -1009,7 +1320,10 @@ public class ProcessRunner {
           item.addProperty("status", "sized");
           item.addProperty("provenance", "generated_screening");
           if (unit instanceof Compressor) {
-            item.addProperty("warning", "Generated compressor map is a screening estimate, not vendor-certified.");
+            describeCompressorSizing((Compressor) unit, item);
+          }
+          if (hasSingleProcessStream(unit)) {
+            item.add("thermalDesign", GSON.toJsonTree(((Heater) unit).getMechanicalDesign().getThermalDesignSummary()));
           }
           sizedCount++;
         } catch (RuntimeException exception) {
@@ -1029,6 +1343,107 @@ public class ProcessRunner {
     report.addProperty("failedCount", failedCount);
     report.add("equipment", equipment);
     return report;
+  }
+
+  /**
+   * Adds the result of compressor auto-sizing: the selected type and size, and what the sizing does not qualify.
+   *
+   * @param compressor sized compressor
+   * @param item report entry of the compressor
+   */
+  private static void describeCompressorSizing(Compressor compressor, JsonObject item) {
+    CompressorMechanicalDesign design = compressor.getMechanicalDesign();
+    if (compressor.getCompressorType() != null) {
+      item.addProperty("compressorType", design.getDesignedType().getLabel());
+      item.addProperty("compressorTypeReason", design.getCompressorTypeReason());
+    }
+    if (design.getPositiveDisplacementSizing() == null) {
+      item.addProperty("warning", "Generated compressor map is a screening estimate, not vendor-certified.");
+      return;
+    }
+    item.add("compressorDesign", GSON.toJsonTree(design.getPositiveDisplacementSizing().toMap()));
+    if (!design.isGeometryAndWeightValid()) {
+      item.addProperty("warning", design.getImpellerSizingWarning());
+      return;
+    }
+    item.addProperty("driverPower_kW", design.getDriverPower());
+    item.addProperty("packageWeight_kg", design.getWeightTotal());
+    item.addProperty("packageLength_m", design.getModuleLength());
+    item.addProperty("packageWidth_m", design.getModuleWidth());
+    item.addProperty("packageHeight_m", design.getModuleHeight());
+    item.addProperty("warning", "Size, weight and footprint are screening estimates, not a vendor selection.");
+  }
+
+  /**
+   * Reports whether a unit is a heater or cooler whose other side is a utility, so that the thermal design summary of
+   * its mechanical design applies.
+   *
+   * @param unit process equipment
+   * @return false for exchangers between process streams, fired heaters and air coolers with their own thermal model
+   */
+  private static boolean hasSingleProcessStream(ProcessEquipmentInterface unit) {
+    return unit instanceof Heater && !(unit instanceof HeatExchanger)
+        && !(unit instanceof MultiStreamHeatExchangerInterface) && !(unit instanceof FiredHeater)
+        && !(unit instanceof AirCooler);
+  }
+
+  /**
+   * Reports whether a process definition asks for equipment sizing.
+   *
+   * @param root process definition
+   * @return true when {@code autoSizing.enabled} is true
+   */
+  static boolean isAutoSizingEnabled(JsonObject root) {
+    return root.has("autoSizing") && root.get("autoSizing").isJsonObject()
+        && readBoolean(root.getAsJsonObject("autoSizing"), "enabled", false);
+  }
+
+  /**
+   * Lists separators and compressors whose utilization has no design basis.
+   *
+   * <p>
+   * A separator always has a diameter in NeqSim, so a default is recognized by the request not supplying a size.
+   * </p>
+   *
+   * @param process solved process
+   * @param request process or process-area definition
+   * @return names of units that are neither sized, supplied with dimensions nor limited by a design value
+   */
+  private static java.util.List<String> findUnsizedEquipment(ProcessSystem process, JsonObject request) {
+    java.util.List<String> unsized = new java.util.ArrayList<>();
+    String equipmentDesign = request.has("equipmentDesign") ? request.get("equipmentDesign").toString() : "";
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (!(unit instanceof Separator || unit instanceof Compressor) || ((AutoSizeable) unit).isAutoSized()
+          || getExplicitSizingEvidence(unit, request) != null
+          || equipmentDesign.contains(GSON.toJson(unit.getName()))) {
+        continue;
+      }
+      // A compressor without a chart still has a design basis when a driver or design power limits it.
+      if (unit instanceof Compressor && ((Compressor) unit).getBottleneckConstraint() != null) {
+        continue;
+      }
+      unsized.add(unit.getName());
+    }
+    return unsized;
+  }
+
+  /**
+   * Warns that the utilization of the listed units means nothing until they have a size.
+   *
+   * @param response response receiving the warning
+   * @param unsized names of units without a design basis
+   */
+  private static void warnUnsizedEquipment(JsonObject response, java.util.List<String> unsized) {
+    if (unsized.isEmpty()) {
+      return;
+    }
+    if (!response.has("warnings")) {
+      response.add("warnings", new JsonArray());
+    }
+    response.getAsJsonArray("warnings")
+        .add("EQUIPMENT_NOT_SIZED: utilization and bottleneck ranking are not meaningful for "
+            + String.join(", ", unsized) + ". Supply dimensions, a compressor chart or a design power, or set "
+            + "autoSizing.enabled to true to size the equipment at the submitted conditions.");
   }
 
   /**
@@ -1158,7 +1573,13 @@ public class ProcessRunner {
 
     for (String area : buildResult.model.getProcessSystemNames()) {
       warnMixerLetdown(buildResult.model.get(area), area + ": ", buildResult.warnings::add);
+      for (ProcessValidator.ValidationIssue issue : ProcessValidator.pumpSuctionIssues(buildResult.model.get(area))) {
+        buildResult.warnings.add(area + ": " + issue.message);
+      }
     }
+    UnsolvedUnits unsolved = UnsolvedUnits.of(buildResult.model);
+    buildResult.warnings.addAll(unsolved.getWarnings());
+    addUnsolvedUnits(result, unsolved);
     if (!buildResult.warnings.isEmpty()) {
       JsonArray warnings = new JsonArray();
       for (String warning : buildResult.warnings) {
@@ -1194,14 +1615,17 @@ public class ProcessRunner {
         ProcessSystem system = buildResult.model.get(area);
         JsonProcessExporter exporter = new JsonProcessExporter();
         exporter.toJsonObject(system);
-        areas.add(area, OperatingReport.build(system, exporter, request));
+        JsonObject areaReport = OperatingReport.build(system, exporter, request);
+        areas.add(area, areaReport);
+        copyOperatingWarnings(result, areaReport, area + ": ");
       }
       result.add("operatingReport", areas);
     }
     if (request.has("reliefCases")) {
       result.add("reliefCases", processReliefCases(request, null, buildResult.model));
+      copyReliefWarnings(result);
     }
-    attachProcessModelDesignData(result, buildResult.model);
+    attachProcessModelDesignData(result, buildResult.model, JsonParser.parseString(normalizedJson).getAsJsonObject());
     if (request.has("includeDrawio") && request.get("includeDrawio").getAsBoolean()) {
       result.add("drawio", ProcessDrawing.export(new DrawioPfdExporter(buildResult.model),
           buildResult.model.isModelConverged(), readBoolean(request, "allowDrawioWarnings", false)));
@@ -1211,7 +1635,7 @@ public class ProcessRunner {
         extractMixingRule(normalizedJson), extractEquipmentCount(normalizedJson));
     provenance.setBenchmarkTrustLevel(BenchmarkTrust.getMaturityLevel("runProcess"));
     provenance.setComputationTimeMs(System.currentTimeMillis() - startTime);
-    provenance.setConverged(buildResult.model.isModelConverged() || buildResult.model.size() <= 1);
+    provenance.setConverged(isModelSolved(buildResult.model, unsolved));
     provenance.addAssumption("Multi-area ProcessModel executed from top-level JSON areas");
     provenance.addLimitation("ProcessModel contains " + buildResult.model.size()
         + " areas - verify inter-area stream references and convergence summary");
@@ -1223,8 +1647,15 @@ public class ProcessRunner {
       provenance.addLimitation("Warning: " + warning);
     }
     for (String area : buildResult.model.getProcessSystemNames()) {
-      for (Validator.Issue issue : Validator.valvePressureIssues(buildResult.model.get(area))) {
+      for (Validator.Issue issue : Validator.solvedProcessIssues(buildResult.model.get(area))) {
         validationIssues.add(issue.withPrefix(area + ": ").toJson());
+        if (ProcessValidator.VALVE_XT_DEFAULT.equals(issue.code)
+            || ProcessValidator.SOLID_EXPECTED.equals(issue.code)) {
+          if (!result.has("warnings")) {
+            result.add("warnings", new JsonArray());
+          }
+          result.getAsJsonArray("warnings").add(area + ": " + issue.code + ": " + issue.message);
+        }
       }
     }
     addValidationIssueLimitations(provenance, validationIssues);
@@ -1232,7 +1663,7 @@ public class ProcessRunner {
     result.add("provenance", GSON.toJsonTree(provenance));
     addProcessDefinition(result, exportCanonicalProcessModel(buildResult.model, normalizedJson));
     ensureProcessDataBlock(result);
-    applyProcessValidation(result, provenance, preValidationPassed, validationIssues, false);
+    applyProcessValidation(result, provenance, preValidationPassed, validationIssues, false, unsolved);
 
     FullProcessReport.attachIfRequested(request, result,
         FullProcessReport.wantsEquipment(request) ? new EquipmentList(buildResult.model) : null);
@@ -1372,8 +1803,9 @@ public class ProcessRunner {
    *
    * @param response process-model response object to mutate
    * @param model live process model after its final run
+   * @param request normalized process-model definition
    */
-  private static void attachProcessModelDesignData(JsonObject response, ProcessModel model) {
+  private static void attachProcessModelDesignData(JsonObject response, ProcessModel model, JsonObject request) {
     JsonObject designReport = new JsonObject();
     JsonObject areas = new JsonObject();
     int unitCount = 0;
@@ -1390,6 +1822,14 @@ public class ProcessRunner {
         "Enabled design gas volume flow where available, otherwise separator gas-load checks. Explicit checks remain active. Compressor power constraint is percent of available power.");
     response.add("utilizationSnapshot", parseJsonOrString(model.getAutomation().getUtilizationSnapshot()));
     response.add("bottleneckRanking", parseJsonOrString(model.getAutomation().getBottleneckRankingJson(unitCount)));
+    java.util.List<String> unsized = new java.util.ArrayList<>();
+    for (String areaName : model.getProcessSystemNames()) {
+      for (String name : findUnsizedEquipment(model.get(areaName),
+          request.getAsJsonObject("areas").getAsJsonObject(areaName))) {
+        unsized.add(areaName + "::" + name);
+      }
+    }
+    warnUnsizedEquipment(response, unsized);
   }
 
   /**
@@ -1428,12 +1868,16 @@ public class ProcessRunner {
 
     try {
       buildResult.model.run();
+      List<Validator.Issue> solvedWarnings = new java.util.ArrayList<>();
       for (String area : buildResult.model.getProcessSystemNames()) {
         warnMixerLetdown(buildResult.model.get(area), area + ": ", buildResult.warnings::add);
-        List<Validator.Issue> pressureIssues = Validator.valvePressureIssues(buildResult.model.get(area));
-        if (!pressureIssues.isEmpty()) {
-          Validator.Issue issue = pressureIssues.get(0);
-          return typedError(issue.code, area + ": " + issue.message, issue.remediation);
+        for (Validator.Issue found : Validator.solvedProcessIssues(buildResult.model.get(area))) {
+          Validator.Issue issue = found.withPrefix(area + ": ");
+          if ("error".equals(issue.severity)) {
+            return typedError(issue.code, issue.message, issue.remediation);
+          }
+          solvedWarnings.add(issue);
+          buildResult.warnings.add(issue.code + ": " + issue.message);
         }
       }
       ProcessResult result = new ProcessResult("json-process-model", buildResult.model,
@@ -1443,9 +1887,12 @@ public class ProcessRunner {
           extractMixingRule(normalizedJson), extractEquipmentCount(normalizedJson));
       provenance.setBenchmarkTrustLevel(BenchmarkTrust.getMaturityLevel("runProcess"));
       provenance.addAssumption("Multi-area ProcessModel executed from top-level JSON areas");
+      UnsolvedUnits unsolved = UnsolvedUnits.of(buildResult.model);
+      provenance.setConverged(isModelSolved(buildResult.model, unsolved));
+      buildResult.warnings.addAll(unsolved.getWarnings());
       envelope.withProvenance(provenance)
-          .withValidation(ApiEnvelope.validationStatus(true, "simulation", "Typed ProcessModel execution completed"))
-          .withQualityGate(ApiEnvelope.qualityGate("passed", "ProcessModel simulation completed", true));
+          .withValidation(typedValidation(unsolved, "Typed ProcessModel execution completed"))
+          .withQualityGate(typedQualityGate(unsolved, solvedWarnings, "ProcessModel simulation completed"));
       for (String warning : buildResult.warnings) {
         envelope.addWarning(warning);
       }
@@ -1783,6 +2230,15 @@ public class ProcessRunner {
   private static void addValidationIssues(JsonObject response, JsonArray validationIssues) {
     if (validationIssues != null && validationIssues.size() > 0) {
       response.add("validationIssues", validationIssues);
+      for (JsonElement element : validationIssues) {
+        JsonObject issue = element.getAsJsonObject();
+        if (isUnusedFluidField(issue)) {
+          if (!response.has("warnings")) {
+            response.add("warnings", new JsonArray());
+          }
+          response.getAsJsonArray("warnings").add(issue.get("message").getAsString() + " A default value may be used.");
+        }
+      }
     }
   }
 

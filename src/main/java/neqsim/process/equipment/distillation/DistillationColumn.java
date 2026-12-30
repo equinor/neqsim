@@ -78,6 +78,10 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
   private static final double DEFAULT_SIDE_DRAW_PRODUCT_TOLERANCE = 1.0e-6;
   /** Recommended base enthalpy balance tolerance for adaptive defaults. */
   private static final double DEFAULT_ENTHALPY_BALANCE_TOLERANCE = 1.6e-2;
+  /** Largest accepted energy imbalance over the whole column, and largest accepted error in the reflux ratio. */
+  private static final double COLUMN_BOUNDARY_TOLERANCE = 2.0e-2;
+  /** Temperature change of the feeds that sets the energy scale of a column with little or no duty, in K. */
+  private static final double BOUNDARY_ENERGY_TEMPERATURE_SCALE = 100.0;
   /** Default scaled MESH residual tolerance when residual gating is enabled. */
   private static final double DEFAULT_MESH_RESIDUAL_TOLERANCE = 1.0;
   /**
@@ -4100,7 +4104,9 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
       trays.get(i).setCalculationIdentifier(id);
     }
     updateMeshResiduals();
-    if (accepted && residualConvergenceSatisfied() && Double.isFinite(getLastMeshEnergyResidualNorm())) {
+    String boundaryMismatch = accepted ? describeBoundaryMismatch() : null;
+    if (accepted && boundaryMismatch == null && residualConvergenceSatisfied()
+        && Double.isFinite(getLastMeshEnergyResidualNorm())) {
       lastSolveStatus = SolveStatus.RIGOROUS_CONVERGED;
       lastSolveStatusReason = "Published Naphtali-Sandholm streams and duties satisfy the active convergence gates";
     } else {
@@ -4108,6 +4114,8 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
       if (accepted && hasCondenser && getCondenser() != null
           && !getCondenser().isFixedLiquidRefluxSpecificationSatisfied()) {
         lastSolveStatusReason = "Available condenser liquid was insufficient for the fixed liquid reflux specification";
+      } else if (boundaryMismatch != null) {
+        lastSolveStatusReason = boundaryMismatch;
       } else {
         lastSolveStatusReason = accepted ? "Published Naphtali-Sandholm state failed the active convergence gates"
             : "Naphtali-Sandholm solver did not accept its result";
@@ -11474,6 +11482,9 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
     diagnostics.append("    energy: ").append(lastEnergyResidual).append(" (tolerance ")
         .append(getEffectiveEnthalpyBalanceTolerance()).append(", enforced=").append(enforceEnergyBalanceTolerance)
         .append(")\n");
+    diagnostics.append("    energy over the whole column: ").append(getExternalEnergyBalanceError())
+        .append(" of the duties (tolerance ")
+        .append(getBoundaryTolerance(enthalpyBalanceToleranceCustomized, enthalpyBalanceTolerance)).append(")\n");
     diagnostics.append("    mesh infinity norm: ").append(getLastMeshResidualNorm()).append(" (tolerance ")
         .append(meshResidualTolerance).append(", enforced=").append(isEffectiveMeshResidualToleranceEnforced())
         .append(")\n");
@@ -13483,6 +13494,156 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
   }
 
   /**
+   * Calculate the energy imbalance between the published products and the feeds of the whole column.
+   *
+   * <p>
+   * {@link #getEnergyBalanceError()} compares the inlets and outlets of one tray at a time. The duty of a condenser or
+   * reboiler is defined as that difference, so the tray check is zero there by construction. It also cannot see a tray
+   * that received another stream than its neighbour delivered. This method draws the boundary around the column:
+   * products and side draws minus feeds, reboiler and condenser duty, tray heat input and pumparound duty. Both errors
+   * show here.
+   * </p>
+   *
+   * @return products minus feeds and duties in W, or {@link Double#NaN} when the balance has no meaning: without feeds,
+   * for a reactive column, and for a condenser that also delivers a separate liquid product
+   */
+  public double getExternalEnergyImbalance() {
+    if (!hasExternalEnergyBalance()) {
+      return Double.NaN;
+    }
+    double imbalance = 0.0;
+    for (StreamInterface product : getOutletStreams()) {
+      imbalance += getFiniteStreamEnthalpy(product, true);
+    }
+    for (StreamInterface feed : getAllExternalFeedStreams()) {
+      imbalance -= getFiniteStreamEnthalpy(feed, true);
+    }
+    for (double duty : getExternalDuties()) {
+      imbalance -= duty;
+    }
+    return imbalance;
+  }
+
+  /**
+   * Calculate the energy imbalance of the whole column relative to the heat it exchanges.
+   *
+   * <p>
+   * Enthalpy has an arbitrary zero, so the enthalpy of a stream is not a usable scale. The scale is the sum of the
+   * absolute duties. For a column with little or no duty, such as an absorber, it is the heat that changes the feeds by
+   * 100 K.
+   * </p>
+   *
+   * @return absolute imbalance divided by the scale, or {@link Double#NaN} when {@link #getExternalEnergyImbalance()}
+   * has no value
+   */
+  public double getExternalEnergyBalanceError() {
+    if (!hasExternalEnergyBalance()) {
+      return Double.NaN;
+    }
+    double dutyScale = 0.0;
+    for (double duty : getExternalDuties()) {
+      dutyScale += Math.abs(duty);
+    }
+    double feedHeatCapacity = 0.0;
+    for (StreamInterface feed : getAllExternalFeedStreams()) {
+      if (feed.getFlowRate("kg/hr") > 1.0e-12) {
+        SystemInterface fluid = feed.getThermoSystem().clone();
+        fluid.init(2);
+        feedHeatCapacity += Math.abs(fluid.getCp());
+      }
+    }
+    double scale = Math.max(dutyScale, feedHeatCapacity * BOUNDARY_ENERGY_TEMPERATURE_SCALE);
+    double imbalance = Math.abs(getExternalEnergyImbalance());
+    return scale > 0.0 ? imbalance / scale : imbalance;
+  }
+
+  /**
+   * Check whether feeds, published products and duties describe one complete energy balance.
+   *
+   * @return {@code false} for a column that has no feeds or products yet, with reactions, or with a condenser liquid
+   * product that is not one of the outlet streams
+   */
+  private boolean hasExternalEnergyBalance() {
+    // The products hold a copy of the feed from the time it is connected. Only a solve gives them an identifier.
+    if (isReactive() || getAllExternalFeedStreams().isEmpty() || gasOutStream.getCalculationIdentifier() == null
+        || liquidOutStream.getCalculationIdentifier() == null) {
+      return false;
+    }
+    StreamInterface condenserLiquid = hasCondenser ? getCondenser().getLiquidProductStream() : null;
+    return condenserLiquid == null || condenserLiquid.getFlowRate("kg/hr") <= 1.0e-12;
+  }
+
+  /**
+   * Collect the heat that crosses the column boundary, positive into the column.
+   *
+   * @return duties in W of all trays, followed by the pumparounds
+   */
+  private double[] getExternalDuties() {
+    double[] duties = new double[numberOfTrays + pumparounds.size()];
+    for (int trayIndex = 0; trayIndex < numberOfTrays; trayIndex++) {
+      SimpleTray tray = trays.get(trayIndex);
+      if (tray instanceof Reboiler) {
+        duties[trayIndex] = ((Reboiler) tray).getDuty();
+      } else if (tray instanceof Condenser) {
+        duties[trayIndex] = ((Condenser) tray).getDuty();
+      } else if (tray.isSetOutTemperature()) {
+        // A tray with a fixed temperature takes the heat that its streams need.
+        duties[trayIndex] = tray.getMaterialOutletEnthalpy() - tray.calcMixStreamEnthalpy0();
+      } else {
+        duties[trayIndex] = tray.getSpecifiedHeatInput();
+      }
+    }
+    for (int index = 0; index < pumparounds.size(); index++) {
+      ColumnPumparound pumparound = pumparounds.get(index);
+      duties[numberOfTrays + index] = pumparound.getReturnStream() == null ? 0.0 : pumparound.getDuty();
+    }
+    return duties;
+  }
+
+  /**
+   * Select the tolerance for the balance over the whole column.
+   *
+   * @param customized whether the user has set the tolerance
+   * @param userTolerance tolerance set by the user
+   * @return the default limit, or the tolerance of the user when that is looser
+   */
+  private static double getBoundaryTolerance(boolean customized, double userTolerance) {
+    return customized ? Math.max(COLUMN_BOUNDARY_TOLERANCE, userTolerance) : COLUMN_BOUNDARY_TOLERANCE;
+  }
+
+  /**
+   * Compare the published column with what enters it and with the reflux ratio that was asked for.
+   *
+   * <p>
+   * The tray residuals can all be small while the streams between the trays, or a product that was replaced after the
+   * tray solve, do not fit together. A looser tolerance set by the user also applies here.
+   * </p>
+   *
+   * @return reason why the column cannot be accepted, or {@code null} when it closes
+   */
+  String describeBoundaryMismatch() {
+    if (hasExternalEnergyBalance()) {
+      double tolerance = getBoundaryTolerance(enthalpyBalanceToleranceCustomized, enthalpyBalanceTolerance);
+      double error = getExternalEnergyBalanceError();
+      if (!(error <= tolerance)) {
+        return String.format(Locale.ROOT,
+            "Products, feeds and duties do not close the energy balance: %.4g kW is missing, %.3g %% of the duties "
+                + "(limit %.3g %%)",
+            getExternalEnergyImbalance() / 1.0e3, 100.0 * error, 100.0 * tolerance);
+      }
+    }
+    if (hasCondenser && getCondenser().isRefluxSet() && !getCondenser().isSeparation_with_liquid_reflux()) {
+      double tolerance = getBoundaryTolerance(massBalanceToleranceCustomized, massBalanceTolerance);
+      double requested = getCondenser().getRefluxRatio();
+      double actual = evaluateTerminalRefluxRatio(ColumnSpecification.ProductLocation.TOP);
+      if (!(Math.abs(actual - requested) <= tolerance * Math.max(requested, tolerance))) {
+        return String.format(Locale.ROOT, "Condenser reflux ratio is %.4g, but %.4g was specified", actual, requested);
+      }
+    }
+    return null;
+  }
+
+  /**
    * Calculate the historical energy signal used by the adaptive relaxation controller.
    *
    * <p>
@@ -13967,8 +14128,8 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
     }
     boolean fallbackProductsApplied = false;
     if ((!internalTrafficSatisfied() || lastMassResidual > getEffectiveMassBalanceTolerance()
-        || getExternalMassBalanceError() > getEffectiveMassBalanceTolerance() || bottomProductPhaseInvalid())
-        && updateProductsFromOverallFeedFlash(id)) {
+        || getExternalMassBalanceError() > getEffectiveMassBalanceTolerance() || bottomProductPhaseInvalid()
+        || condenserRatioUndefined()) && updateProductsFromOverallFeedFlash(id)) {
       fallbackProductsApplied = true;
     }
     if (fallbackProductsApplied && hasCondenser && getCondenser().isSeparation_with_liquid_reflux()) {
@@ -14117,6 +14278,10 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
       setLastSolveStatus(SolveStatus.FAILED, "Internal tray traffic exceeded the rigorous solved-state guard");
       return;
     }
+    if (condenserRatioUndefined()) {
+      setLastSolveStatus(SolveStatus.FAILED, "No distillate flow to establish the specified condenser reflux ratio");
+      return;
+    }
     if (hasCondenser && getCondenser() != null && getCondenser().isSeparation_with_liquid_reflux()
         && !getCondenser().isFixedLiquidRefluxSpecificationSatisfied()) {
       setLastSolveStatus(SolveStatus.FAILED,
@@ -14145,6 +14310,12 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
         return;
       }
     }
+    String boundaryMismatch = describeBoundaryMismatch();
+    if (boundaryMismatch != null) {
+      setLastSolveStatus(SolveStatus.FAILED, boundaryMismatch);
+      logger.warn("Column {} did not converge: {}", getName(), boundaryMismatch);
+      return;
+    }
     if (productReconciled) {
       if (!isEffectiveMeshResidualToleranceEnforced()) {
         setLastSolveStatus(SolveStatus.RECONCILED_PRODUCTS,
@@ -14164,6 +14335,18 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
   private void setLastSolveStatus(SolveStatus status, String reason) {
     lastSolveStatus = status == null ? SolveStatus.FAILED : status;
     lastSolveStatusReason = reason == null ? "" : reason;
+  }
+
+  /**
+   * Detect an empty condenser in a ratio-controlled solve. With no vapor reaching the condenser, both the reflux and
+   * the distillate can be zero while the entire feed leaves the bottom. The material and energy balances then close
+   * even though the specified liquid-to-distillate ratio cannot be evaluated.
+   *
+   * @return true when an active condenser reflux ratio has no finite value
+   */
+  private boolean condenserRatioUndefined() {
+    return hasCondenserRatioControl()
+        && !Double.isFinite(evaluateTerminalRefluxRatio(ColumnSpecification.ProductLocation.TOP));
   }
 
   /**

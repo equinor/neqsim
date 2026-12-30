@@ -75,7 +75,14 @@ holdup/phase-velocity profiles. `createInitializedTwoFluidPipe()` only succeeds 
 `TWO_FLUID_CONVERGED` evidence and returns an independent deep copy retaining the
 accepted steady fields. `createConservativeEnergyInitializedTwoFluidPipe()` additionally
 initializes component inventories from that accepted state and selects the supported
-conservative-energy transient configuration without another steady solve. Zero-flow evaluation uses the existing static
+conservative-energy transient configuration without another steady solve. Where the
+accepted steady reference is a single component with gas and oil and no independent
+aqueous feed, the existing mass in each cell phase becomes the inventory of that
+component. A TP flash cannot determine the vapour fraction of a pure fluid at
+saturation, so there is no second TP-based phase discovery for this case. This
+preserves a steady state supplied by the hydraulic solver; it does not add a PH
+boundary to the graph, validate the steady phase split, or qualify a transient step.
+Zero-flow evaluation uses the existing static
 Darcy/hydrostatic screening calculation and reports `ZERO_FLOW_STATIC`.
 Legacy Beggs-Brill fallback remains available and reports `BEGGS_BRILL_FALLBACK_DARCY`.
 Inspect this status before accepting an engineering result.

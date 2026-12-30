@@ -11,6 +11,7 @@ import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhasePitzer;
 import neqsim.thermo.phase.PitzerParameterQualification.ValidationTarget;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.thermodynamicoperations.flashops.reactiveflash.ReactiveMultiphasePHflash;
 import neqsim.thermodynamicoperations.flashops.reactiveflash.ReactiveMultiphaseTPflash;
 
 /**
@@ -36,18 +37,56 @@ class ReactiveMegFlashTest {
     for (String basis : new String[] {"OH-", "HCO3-", ""}) {
       SystemElectrolyteCPAstatoil fluid = new SystemElectrolyteCPAstatoil(308.15, 100.0);
       configure(fluid, HP, basis, true);
-      assertRejectedWithoutMutation(fluid, false);
+      assertRejectedWithoutMutation(fluid);
     }
   }
 
-  /** The molal carbonate option and the alternate RAND entry point must also reject invalid states. */
+  /**
+   * The molal carbonate option must also reject an invalid ordinary endpoint without consuming the feed. The coupled
+   * RAND flash solves the same feed, so its result must hold the whole feed in three phases at equilibrium.
+   */
   @Test
   void alternateSolversCannotAcceptInvalidState() {
     SystemElectrolyteCPAstatoil fluid = new SystemElectrolyteCPAstatoil(308.15, 100.0);
     fluid.setUseMolalCarbonateChemistry(true);
     configure(fluid, HP, "HCO3-", true);
-    assertRejectedWithoutMutation(fluid, false);
-    assertRejectedWithoutMutation(fluid, true);
+    assertRejectedWithoutMutation(fluid);
+
+    SystemInterface feed = fluid.clone();
+    ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
+    operations.reactiveTPflash();
+    assertTrue(((ReactiveMultiphaseTPflash) operations.getOperation()).isConverged());
+    assertEquals(3, fluid.getNumberOfPhases());
+    ReactiveMegFlash.validate(feed, fluid);
+    for (String name : new String[] {"methane", "MEG", "Na+", "Cl-", "Ca++"}) {
+      double amount = 0.0;
+      for (int phase = 0; phase < 3; phase++) {
+        amount += fluid.getPhase(phase).getComponent(name).getNumberOfMolesInPhase();
+      }
+      double expected = feed.getPhase(0).getComponent(name).getNumberOfmoles();
+      assertEquals(expected, amount, 1.0e-8 * expected, name);
+    }
+    double hydrocarbon = fluid.getPhase("oil").getFugacity("methane");
+    assertEquals(hydrocarbon, fluid.getPhase("gas").getFugacity("methane"), 1.0e-5 * hydrocarbon);
+    assertEquals(hydrocarbon, fluid.getPhase("aqueous").getFugacity("methane"), 1.0e-5 * hydrocarbon);
+  }
+
+  /** The energy flash solves MEG feeds on a copy, which needs a standard state of that copy. */
+  @Test
+  void energyFlashRecoversTheTemperature() {
+    SystemElectrolyteCPAstatoil fluid = new SystemElectrolyteCPAstatoil(308.15, 100.0);
+    fluid.setUseMolalCarbonateChemistry(true);
+    configure(fluid, HP, "HCO3-", true);
+    ReactiveMultiphaseTPflash equilibrium = new ReactiveMultiphaseTPflash(fluid);
+    equilibrium.run();
+    assertTrue(equilibrium.isConverged());
+    fluid.init(2);
+    SystemInterface cooled = fluid.clone();
+    cooled.setTemperature(306.15);
+    ReactiveMultiphasePHflash flash = new ReactiveMultiphasePHflash(cooled, fluid.getEnthalpy());
+    flash.run();
+    assertTrue(flash.isConverged());
+    assertEquals(308.15, cooled.getTemperature(), 1.0e-3);
   }
 
   /** Reduced water carry-under at MP and LP exercises a fresh flash without propagating a rejected HP solution. */
@@ -55,10 +94,10 @@ class ReactiveMegFlashTest {
   void downstreamStageFeedsAreChecked() {
     SystemElectrolyteCPAstatoil mp = new SystemElectrolyteCPAstatoil(303.15, 30.0);
     configure(mp, MP, "OH-", true);
-    assertRejectedWithoutMutation(mp, false);
+    assertRejectedWithoutMutation(mp);
     SystemElectrolyteCPAstatoil lp = new SystemElectrolyteCPAstatoil(298.15, 5.0);
     configure(lp, LP, "HCO3-", true);
-    assertRejectedWithoutMutation(lp, false);
+    assertRejectedWithoutMutation(lp);
   }
 
   /** A dissolved-gas brine that meets all checks can be flashed again on the live system. */
@@ -148,9 +187,8 @@ class ReactiveMegFlashTest {
    * Records the live phase and chemistry objects as well as every overall species amount before invoking the solver.
    *
    * @param fluid initialized reactive feed
-   * @param alternate select modified RAND
    */
-  private static void assertRejectedWithoutMutation(SystemInterface fluid, boolean alternate) {
+  private static void assertRejectedWithoutMutation(SystemInterface fluid) {
     assertTrue(ReactiveMegFlash.appliesTo(fluid));
     int phases = fluid.getNumberOfPhases();
     PhaseInterface original = fluid.getPhase(0);
@@ -161,12 +199,7 @@ class ReactiveMegFlashTest {
       moles[i] = original.getComponent(i).getNumberOfmoles();
     }
     ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
-    if (alternate) {
-      assertThrows(IllegalStateException.class, operations::reactiveTPflash);
-      assertFalse(((ReactiveMultiphaseTPflash) operations.getOperation()).isConverged());
-    } else {
-      assertThrows(IllegalStateException.class, operations::TPflash);
-    }
+    assertThrows(IllegalStateException.class, operations::TPflash);
     assertEquals(total, fluid.getTotalNumberOfMoles(), 0.0);
     assertEquals(phases, fluid.getNumberOfPhases());
     assertSame(original, fluid.getPhase(0));

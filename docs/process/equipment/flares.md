@@ -26,7 +26,7 @@ For the pressure, Mach number and back pressure in the header system upstream of
 | Class | Description |
 |-------|-------------|
 | `Flare` | Main flare combustion unit |
-| `FlareStack` | Flare stack with dispersion |
+| `FlareStack` | Heat release, emissions, ground radiation and tip pressure loss |
 | `FlareCapacityDTO` | Capacity check results |
 | `FlarePerformanceDTO` | Performance metrics |
 
@@ -277,21 +277,63 @@ flare.resetCumulative();
 
 ## FlareStack Class
 
-The FlareStack class includes additional features for dispersion modeling:
+`FlareStack` calculates the heat release, the emissions, the radiation at the ground and the pressure loss in the tip.
+Use `Flare` for capacity checks, cumulative values and dispersion data.
 
 ```java
 import neqsim.process.equipment.flare.FlareStack;
 
-FlareStack flareStack = new FlareStack("Main Flare Stack", inletStream);
-flareStack.setStackHeight(100.0);  // m
+// inletStream: 36,000 kg/hr methane at 30 C and 1.5 bara
+FlareStack flareStack = new FlareStack("Main Flare Stack");
+flareStack.setReliefInlet(inletStream);
+flareStack.setTipElevation(60.0);  // m
 flareStack.setTipDiameter(0.6);    // m
 flareStack.run();
 
-// Get dispersion parameters
-FlareDispersionSurrogateDTO dispersion = flareStack.getDispersionSurrogate();
-double effectiveHeight = dispersion.getEffectiveStackHeight();
-double plumeMomentum = dispersion.getPlumeMomentum();
+double heat = flareStack.getHeatReleaseMW();                          // 493 MW
+double co2 = flareStack.getEmissionsKgPerHr().get("CO2_kg_h");        // 96,500 kg/hr
+double unburnt = flareStack.getEmissionsKgPerHr().get("THC_kg_h");    // 717 kg/hr
+double nox = flareStack.getEmissionsKgPerHr().get("NOx_kg_h");        // 57.5 kg/hr
+double flux = flareStack.heatFlux_W_m2(60.0);                         // 980 W/m2, 60 m from the stack
+double tipVelocity = flareStack.getTipExitVelocity();                 // 54.7 m/s
+double tipMach = flareStack.getTipMachNumber();                       // 0.12
+double backPressure = flareStack.getTipBackpressureBar();             // 1.023 bara, needed upstream of the tip
 ```
+
+**Combustion.** The heat release is the net heating value of the gas (ISO 6976, the same as in `Flare`) times the burning
+efficiency, 98.5 % by default. An open flare takes its air from the surroundings, so assist air does not change the heat.
+Nitrogen, CO2 and other gases that do not burn add no heat. For a closed flare that only gets the assist air, call
+`setCombustionLimitedByAssistAir(true)`.
+
+**Emissions.** The keys are `CO2_kg_h`, `H2O_kg_h`, `SO2_kg_h`, `NOx_kg_h`, `CO_kg_h` and `THC_kg_h`. The carbon in CO2,
+CO and THC is equal to the carbon in the gas. THC is the unburnt gas, given as methane with the same amount of carbon. CO2
+that was already in the gas is included in `CO2_kg_h`. NOx uses 0.0292 g per MJ of gross heat, which is 0.068 lb per
+million Btu for elevated flares in [US EPA AP-42, section 13.5](https://www.epa.gov/sites/production/files/2020-10/documents/13.5_industrial_flares.pdf).
+Use `setNOxEmissionFactor` when your authority requires another factor.
+
+**Tip velocity and back pressure.** The gas expands before it leaves the tip. Density, velocity and speed of sound are
+therefore calculated at ambient pressure (`setAmbient`) and the temperature of the relief stream, with a flash of the
+relief gas. The pressure of the relief stream does not change the result. The back pressure is the pressure in the tip
+opening plus the loss $K \tfrac{1}{2} \rho u^2$, with $K$ from `setTipLossK`.
+
+- When the gas would be faster than sound at ambient pressure, the tip is choked. The pressure in the opening then rises
+  until the Mach number is 1, and `getTipExitPressureBar()` is higher than the ambient pressure.
+- The log has a warning when the Mach number is above 0.5 (change it with `setMaxTipMachNumber`), when the flow is sonic,
+  when there is liquid at the tip, and when the relief stream has a lower pressure than the tip needs.
+- Cooling from a valve between the relief stream and the tip is not included. Give the relief stream the temperature it
+  has downstream of the valve. Assist air and steam are not included in the velocity.
+
+**Radiation.** Both models spread the same radiated power (`setRadiantFraction`, 0.18 by default) and assume a receiver
+that faces the flame, without loss in the air.
+
+| `setRadiationModel` | Position of the heat | Flux for the case above, 60 m from the stack |
+|---|---|---|
+| `POINT_SOURCE` (default) | All heat at the tip | 980 W/m2 |
+| `CHAMBERLAIN` | Along the flame, with length from API 521 and tilt from the wind | 696 W/m2 |
+
+The point source gives more heat close to the stack, because the flame is really above the tip. In strong wind the flame
+leans towards the receiver, so check both. `setChamberlainAttenuation` adds loss in the air. This is a screening model.
+Use a qualified radiation study for the final safe distances.
 
 ---
 

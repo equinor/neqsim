@@ -122,11 +122,36 @@ double dH = hoa.calcHeatOfAbsorptionCO2(); // kJ/mol CO2 (negative = exothermic)
 
 ## Validation status
 
-The screening model is calibrated and regression-tested against the engineering
-loading windows of each amine class. In the validated windows it reproduces
-literature isotherms to within roughly **a factor of two on CO2 partial
-pressure** — adequate for solvent screening and loading/circulation estimates,
+The model is adequate for solvent screening and loading/circulation estimates,
 but not for final tower rating.
+
+| Amine | Compared with | Deviation in CO2 pressure |
+|-------|---------------|---------------------------|
+| MEA | 235 points, 40 to 170 °C, 15 to 44 wt%, loading 0.1 to 1.3 | factor 1.2 on average. Above loading 0.2, 99 % of the points are within a factor of two |
+| MDEA | Jou et al. (1982), 40 °C | within about a factor of two |
+| DEA | not compared with data | unknown, use only for trends |
+
+Below a loading of 0.2 the pressure over MEA is up to four times too low.
+
+CO2 pressure over 30 wt% MEA, measured and calculated:
+
+| Temperature, °C | Loading | Measured, kPa | NeqSim, kPa | Source |
+|---|---|---|---|---|
+| 40 | 0.25 | 0.0157 | 0.0128 | Dugas |
+| 40 | 0.35 | 0.077 | 0.0661 | Dugas |
+| 40 | 0.43 | 0.465 | 0.396 | Dugas |
+| 40 | 0.50 | 4.22 | 3.73 | Dugas |
+| 60 | 0.35 | 0.66 | 0.559 | Dugas |
+| 80 | 0.37 | 4.44 | 4.68 | Dugas |
+| 100 | 0.37 | 19.0 | 23.2 | Dugas |
+| 120 | 0.39 | 62 | 122 | Xu |
+| 120 | 0.42 | 237 | 202 | Xu |
+| 120 | 0.49 | 387 | 549 | Xu |
+| 140 | 0.41 | 613 | 512 | Xu |
+| 160 | 0.36 | 724 | 704 | Xu |
+| 40 | 0.71 | 442 | 496 | Wagner |
+| 80 | 0.73 | 2,670 | 2,490 | Wagner |
+| 120 | 0.71 | 7,070 | 5,330 | Wagner |
 
 Selected regression anchors (verified in
 `AmineCO2SolubilityTest`):
@@ -192,8 +217,12 @@ construction. The test checks equilibrium and feed conservation after each run.
 - Jou, F.-Y., Mather, A.E., Otto, F.D. (1982). *Solubility of H2S and CO2 in
   aqueous methyldiethanolamine solutions.* Ind. Eng. Chem. Process Des. Dev.,
   21(4), 539–544.
-- Lee, J.I., Otto, F.D., Mather, A.E. (1976). *Equilibrium between carbon dioxide
-  and aqueous monoethanolamine solutions.* J. Appl. Chem. Biotechnol., 26, 541–549.
+- Dugas, R.E., Rochelle, G.T. (2011). *CO2 absorption rate into concentrated aqueous
+  monoethanolamine and piperazine.* J. Chem. Eng. Data, 56, 2187–2195.
+- Wagner, M., von Harbou, I., Kim, J., Ermatchkova, I., Maurer, G., Hasse, H. (2013).
+  *Solubility of carbon dioxide in aqueous solutions of monoethanolamine in the low and
+  high gas loading regions.* J. Chem. Eng. Data, 58, 883–895.
+- Xu, Q. (2011). *Thermodynamics of CO2 loaded aqueous amines.* PhD thesis, University of Texas at Austin.
 - Versteeg, G.F., van Swaaij, W.P.M. (1988). *Solubility and diffusivity of acid
   gases (CO2, N2O) in aqueous alkanolamine solutions.* J. Chem. Eng. Data, 33, 29–34.
 

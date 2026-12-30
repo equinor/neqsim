@@ -27,6 +27,12 @@ public class CompressorMechanicalDesignResponse extends MechanicalDesignResponse
   /** Compressor type (centrifugal, reciprocating, screw, axial). */
   private String compressorType;
 
+  /** Reason for the compressor type; null when no type was asked for. */
+  private String compressorTypeReason;
+
+  /** Size of a screw or reciprocating compressor; null for a centrifugal design. */
+  private Map<String, Object> positiveDisplacementSizing;
+
   /** Casing type (horizontal split, barrel, vertical split). */
   private String casingType;
 
@@ -56,6 +62,14 @@ public class CompressorMechanicalDesignResponse extends MechanicalDesignResponse
 
   /** Whether the preliminary coupled impeller sizing checks pass. */
   private boolean impellerSizingFeasible;
+  /** True when mechanical screening selected the shaft speed. */
+  private boolean impellerSpeedSelected;
+  /** Whether the preliminary geometry and weight pass the current impeller screen. */
+  private boolean geometryAndWeightValid;
+  /** Compressor rpm divided by 3000 rpm, neglecting motor slip. */
+  private double twoPoleGearRatio50Hz = Double.NaN;
+  /** Compressor rpm divided by 3600 rpm, neglecting motor slip. */
+  private double twoPoleGearRatio60Hz = Double.NaN;
 
   /** Impeller sizing limit violations and stale-input diagnostics. */
   private List<String> impellerSizingIssues;
@@ -66,8 +80,11 @@ public class CompressorMechanicalDesignResponse extends MechanicalDesignResponse
   /** Trip speed [rpm]. */
   private double tripSpeed = Double.NaN;
 
-  /** First lateral critical speed [rpm]. */
+  /** First lateral critical speed [rpm]; unavailable for the automatic shaft screen. */
   private double firstCriticalSpeed = Double.NaN;
+
+  /** First ideal bare-shaft bending frequency [Hz], for preliminary screening. */
+  private double bareShaftFirstBendingFrequencyHz = Double.NaN;
 
   /** Required driver power [kW]. */
   private double driverPower = Double.NaN;
@@ -177,6 +194,9 @@ public class CompressorMechanicalDesignResponse extends MechanicalDesignResponse
       return;
     }
 
+    this.compressorType = mecDesign.getDesignedType().getLabel();
+    this.compressorTypeReason = mecDesign.getCompressorTypeReason().isEmpty() ? null
+        : mecDesign.getCompressorTypeReason();
     this.numberOfStages = mecDesign.getNumberOfStages();
     this.headPerStage = mecDesign.getHeadPerStage();
     this.impellerDiameter = mecDesign.getImpellerDiameter();
@@ -186,9 +206,14 @@ public class CompressorMechanicalDesignResponse extends MechanicalDesignResponse
     this.impellerSizingSpeedRPM = mecDesign.getImpellerSizingSpeedRPM();
     this.impellerSizingIssues = mecDesign.getImpellerSizingIssues();
     this.impellerSizingFeasible = impellerSizingIssues.isEmpty();
+    this.impellerSpeedSelected = mecDesign.isImpellerSpeedSelected();
+    this.geometryAndWeightValid = mecDesign.isGeometryAndWeightValid();
+    this.twoPoleGearRatio50Hz = mecDesign.getTwoPoleGearRatio(50.0);
+    this.twoPoleGearRatio60Hz = mecDesign.getTwoPoleGearRatio(60.0);
     this.maxContinuousSpeed = mecDesign.getMaxContinuousSpeed();
     this.tripSpeed = mecDesign.getTripSpeed();
     this.firstCriticalSpeed = mecDesign.getFirstCriticalSpeed();
+    this.bareShaftFirstBendingFrequencyHz = mecDesign.getBareShaftFirstBendingFrequencyHz();
     this.driverPower = mecDesign.getDriverPower();
     this.driverMargin = mecDesign.getDriverMargin();
     this.casingWeight = mecDesign.getCasingWeight();
@@ -212,7 +237,13 @@ public class CompressorMechanicalDesignResponse extends MechanicalDesignResponse
     setMaxDesignPressure(mecDesign.getDesignPressure() > 0.0 ? mecDesign.getDesignPressure() : Double.NaN);
     setMaxDesignTemperature(mecDesign.getDesignPressure() > 0.0 ? mecDesign.getDesignTemperature() : Double.NaN);
 
-    if (mecDesign.getCasingType() != null) {
+    // The API 617 casing types describe centrifugal machines only
+    PositiveDisplacementSizing displacementSizing = mecDesign.getPositiveDisplacementSizing();
+    this.positiveDisplacementSizing = displacementSizing == null ? null : displacementSizing.toMap();
+    if (displacementSizing != null) {
+      setDesignStandard(mecDesign.getDesignedType() == CompressorType.SCREW ? "API 619" : "API 618");
+      this.casingType = null;
+    } else if (mecDesign.getCasingType() != null) {
       this.casingType = mecDesign.getCasingType().name();
     }
 
@@ -320,6 +351,15 @@ public class CompressorMechanicalDesignResponse extends MechanicalDesignResponse
 
   public void setTripSpeed(double tripSpeed) {
     this.tripSpeed = tripSpeed;
+  }
+
+  /**
+   * Gets the ideal bare-shaft bending frequency.
+   *
+   * @return bare-shaft screening frequency in Hz
+   */
+  public double getBareShaftFirstBendingFrequencyHz() {
+    return bareShaftFirstBendingFrequencyHz;
   }
 
   public double getFirstCriticalSpeed() {
@@ -500,5 +540,23 @@ public class CompressorMechanicalDesignResponse extends MechanicalDesignResponse
 
   public void setMaxVibrationUnfiltered(double maxVibrationUnfiltered) {
     this.maxVibrationUnfiltered = maxVibrationUnfiltered;
+  }
+
+  /**
+   * Get the reason for the compressor type.
+   *
+   * @return reason, or null when no type was asked for
+   */
+  public String getCompressorTypeReason() {
+    return compressorTypeReason;
+  }
+
+  /**
+   * Get the size of a screw or reciprocating compressor.
+   *
+   * @return results by name, or null for a centrifugal design
+   */
+  public Map<String, Object> getPositiveDisplacementSizing() {
+    return positiveDisplacementSizing;
   }
 }

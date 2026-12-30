@@ -165,26 +165,36 @@ double dewP = fluid.getPressure("bara");
 
 ---
 
-## Slim Tube Simulation
+## Minimum Miscibility Pressure
 
-Minimum miscibility pressure (MMP) determination:
+`MMPCalculator` finds the lowest pressure where an injected gas becomes miscible with the oil. It uses multiple mixing
+cells (Ahmadi and Johns, 2011): gas and oil are mixed and flashed many times, and the MMP is the pressure where the
+shortest tie line disappears.
 
 ```java
-import neqsim.pvtsimulation.simulation.SlimTubeSim;
+import neqsim.pvtsimulation.simulation.MMPCalculator;
 
 // Create injection gas
 SystemSrkEos injectionGas = new SystemSrkEos(373.15, 200.0);
 injectionGas.addComponent("CO2", 1.0);
 injectionGas.setMixingRule("classic");
 
-// Configure slim tube
-SlimTubeSim slimTube = new SlimTubeSim(reservoirFluid, injectionGas);
-slimTube.setTemperature(100.0, "C");
-slimTube.setPressures(new double[] {150, 200, 250, 300, 350, 400});
-slimTube.runCalc();
+MMPCalculator calculator = new MMPCalculator(reservoirFluid, injectionGas);
+calculator.setTemperature(100.0);               // °C
+calculator.setPressureRange(80.0, 500.0);       // bara
+calculator.run();
 
-double[] recovery = slimTube.getOilRecovery();
+double mmp = calculator.getMMP();               // NaN if the MMP cannot be determined in this range
+boolean tooHigh = calculator.isUpperEstimate(); // true when the real MMP is lower
 ```
+
+If fewer than three usable tie lines are found, the mechanism is `UNKNOWN` and the MMP is `NaN`.
+Check the reported pressures and choose a range that includes the two-phase region.
+
+The result is the MMP without dispersion. A slim tube test with much dispersion, and a cell calculation with few
+contacts, give a higher pressure. The method sees gas and one liquid only, so it does not cover cold CO2 with two
+liquids. Tune the equation of state to the oil first, since the MMP follows the phase behaviour. `SlimTubeSim` is an
+older displacement model without a method for the MMP or the recovery.
 
 ---
 

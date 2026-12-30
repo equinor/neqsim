@@ -37,7 +37,7 @@ derives molality from the water mass.
 
 | Field | Unit | Required / values |
 |-------|------|-------------------|
-| `temperature_K` | K | required, finite and positive |
+| `temperature_K` or `temperature_C` | K or °C | one is required |
 | `pressure_bara` | bara | required, finite and positive |
 | `components` | mol | required object; positive `water` and non-negative finite amounts |
 | `dataset` | – | `auto` (default), `legacy`, `phreeqc-na-k-cl`, `phreeqc-co2-na2so4`, or `phreeqc-catalog` |
@@ -89,6 +89,50 @@ particular, the PHREEQC `H2Sg`/`(H2Sg)2` source topology is not aliased to
 NeqSim `H2S`; it remains visibly incomplete.
 
 
+<a id="one-water-analysis"></a>
+### One water analysis for the four scale analyses
+
+`electrolyteScale`, `multiMineralScale`, `electrolyteScaleEquilibrium` and `electrolyteMultiScaleEquilibrium` take the
+same input. Change only `analysis`. `electrolyteScaleEquilibrium` also needs `mineral`, for example `"BaSO4"`.
+
+```json
+{
+  "analysis": "electrolyteMultiScaleEquilibrium",
+  "temperature_C": 80,
+  "pressure_bara": 50,
+  "pH": 6.5,
+  "ca_mgL": 2000,
+  "ba_mgL": 100,
+  "so4_mgL": 100,
+  "hco3_mgL": 500,
+  "na_mgL": 20000,
+  "cl_mgL": 34000
+}
+```
+
+- **Temperature.** Every analysis takes `temperature_C` or `temperature_K`. Two different temperatures give an error.
+- **Names of the ions.** The names of `scalePrediction` in `runFlowAssurance`, such as `calcium_mgL`, `sulphate_mgL`,
+  `TDS_mgL` and `CO2PartialPressure_bara`, also work here, and the names here work there. Two names for one ion with
+  different values give an error.
+- **From mg/L to mol.** The equilibrium analyses calculate with one litre of brine. The water in it is the density of
+  Batzle and Wang (1992) at 20 °C minus the dissolved salt, or `solventKgPerL` when you give it. `waterAnalysis` in the
+  reply has the amounts, and `precipitatedMass_g` is then g per litre.
+- **Electrical balance.** The equilibrium analyses change chloride until the charge is zero, or the ion in
+  `chargeBalanceIon`. `waterChanges` has the change, and an error above 5 % gives a warning.
+- **pH and CO2.** The equilibrium analyses do not use `pH` and `pCO2_bar`, and give a warning when they are in the input.
+  Dissolved CO2 can be given as `co2_mgL`. Add it until `initialPH` is the measured pH. Without it calcite is too high.
+- **Missing fields.** An equilibrium analysis names everything that is missing in one error, with an input that works.
+
+Barite in an invented water with Na 28,000, Cl 46,000, Ca 1,800, Ba 120, SO4 180 and HCO3 320 mg/L at 80 °C and
+100 bara:
+
+| Analysis | log10 of the saturation ratio | Barite, mg/L |
+|---|---|---|
+| `electrolyteScale` | 1.549 | not calculated |
+| `multiMineralScale` | 1.549 | 193.6 |
+| `electrolyteScaleEquilibrium` | 1.554 | 193.8 |
+| `electrolyteMultiScaleEquilibrium` | 1.554 | 193.8 |
+
 ### `electrolyteScaleEquilibrium`
 
 Thin JSON/MCP adapter over the authoritative Java
@@ -99,12 +143,15 @@ than inserting a NeqSim solid phase.
 
 | Field | Unit | Required / values |
 |-------|------|-------------------|
-| `temperature_K` | K | required, finite and positive |
+| `temperature_C` or `temperature_K` | °C or K | one is required |
 | `pressure_bara` | bara | required, finite and positive |
-| `components` | mol | required electroneutral object; positive water, finite non-negative amounts |
+| `na_mgL`, `cl_mgL`, `ca_mgL` and the other ions | mg/L | the water, see [one water analysis](#one-water-analysis) |
+| `components` | mol | the water in mol instead of mg/L: electroneutral, with a positive `water` amount |
 | `model` | – | `pitzer` (default) or `electrolyte-cpa` |
-| `dataset` | – | for Pitzer: `phreeqc-ca-mg-cl-so4` (default) or `phreeqc-catalog`; not applicable to electrolyte CPA |
+| `dataset` | – | for Pitzer: `phreeqc-catalog`, `phreeqc-ca-mg-cl-so4` or `phreeqc-scale-sulfate`. The default is `phreeqc-scale-sulfate` for a water with Ba or Sr, otherwise `phreeqc-catalog`. Not applicable to electrolyte CPA |
 | `mineral` | – | required pure COMPSALT name, for example `CaSO4_A` |
+| `ignoreIons` | – | optional array of component names to leave out, for example `Fe++` |
+| `chargeBalanceIon` | – | optional ion whose amount is changed until the charge is zero. The default is `Cl-` for a water in mg/L |
 
 The response reports precipitated mol and g, initial/final saturation ratio,
 pure-phase complementarity violation, maximum ion-ledger residual, aqueous
@@ -140,6 +187,60 @@ reaction constants, mineral log K values, SIT/eNRTL terms, or electrolyte-EOS
 parameters. Multi-mineral competition, solid solutions, kinetics, deposition
 and inhibitor physics remain outside this operation.
 
+Which model for which mineral:
+
+| Mineral | Model | Compared with PHREEQC |
+|---------|-------|-----------------------|
+| Gypsum and anhydrite (`CaSO4_G`, `CaSO4_A`) | `pitzer` | saturation ratio within 26 % up to 1 mol/kg NaCl |
+| Halite (`NaCl`) | `pitzer` | 0.99 against 0.98 at 25 °C, 0.72 against 0.77 at 90 °C |
+| Barite and strontium sulfate (`BaSO4`, `SrSO4`) | `pitzer` for a water with only Na, K, Ca, Mg, Ba, Sr, Cl, SO4 and HCO3, otherwise `electrolyte-cpa` | see the table for a produced water |
+| Calcite (`CaCO3`) | `pitzer` | see the table below |
+
+Electrolyte CPA gives a warning above an ionic strength of 4 mol/kg, since it can show salt that does not form.
+
+**Water with carbonate.** When the water has `HCO3-`, `CO3--` or `CO2`, calcite, gypsum and anhydrite are calculated with
+`ClosedScaleEquilibrium`. The pH is from the charge balance, and no CO2 leaves the water. The reply has `initialPH` and
+`finalPH`. Saturation ratio and calcite at 1.013 bara, where PHREEQC is shown with `phreeqc.dat` and `pitzer.dat`:
+
+| Water, mol/kg | Temperature, °C | PHREEQC, ratio | `pitzer` | `electrolyte-cpa` | PHREEQC, mmol/kg | `pitzer` | `electrolyte-cpa` |
+|---|---|---|---|---|---|---|---|
+| Ca 0.002, HCO3 0.002, Na 0.05 | 25 | 2.0 to 3.0 | 2.8 | 2.5 | 0.05 to 0.07 | 0.061 | 0.045 |
+| Ca 0.01, HCO3 0.01, Na 1.0 | 25 | 6.7 to 11.8 | 11.1 | 12.9 | 1.0 to 1.2 | 1.15 | 0.89 |
+| Ca 0.01, HCO3 0.01, Na 1.0 | 60 | 6.5 to 24 | 19.3 | 21.5 | 1.5 to 1.8 | 1.64 | 1.42 |
+| Ca 0.05, HCO3 0.02, Na 2.0 | 90 | 48 to 306 | 258 | 507 | 7.3 to 7.6 | 7.46 | 7.58 |
+
+<a id="produced-water"></a>
+**A complete produced water.** No single calculation takes sulfate scale and calcite in the same water. Use two calls:
+
+| Analysis | Unit | Ions | Minerals | pH |
+|---|---|---|---|---|
+| `electrolyteMultiScaleEquilibrium`, sulfate | mg/L or mol | Na, K, Ca, Mg, Ba, Sr, Cl, SO4, HCO3 | `BaSO4`, `SrSO4`, `CaSO4_A`, `CaSO4_G`, `NaCl` | not calculated. HCO3 has a fixed amount |
+| `electrolyteMultiScaleEquilibrium`, carbonate | mg/L or mol | Na, K, Ca, Mg, Cl, SO4, HCO3, CO3, CO2 | `CaCO3`, `CaSO4_A`, `CaSO4_G` | from the charge balance |
+| `multiMineralScale` | mg/L, balances chloride itself | Na, Ca, Mg, Ba, Sr, Fe, SO4, HCO3 | barite, celestite, calcium sulfate, calcite and siderite together | given, or from the CO2 pressure |
+
+For calcite in a water with barium and strontium, set `"ignoreIons": ["Ba++", "Sr++"]`. The reply names each ion that
+is left out, with its share of the charge, and the quality gate is `warning`. An ion that is part of a mineral you ask
+for cannot be left out.
+
+A laboratory analysis is seldom electroneutral. Set `"chargeBalanceIon": "Cl-"` to change chloride until the charge is
+zero. With `ignoreIons` this is the default. `waterChanges` in the reply has the amount before and after. A water with
+more than 5 % error in the balance gives a warning.
+
+Barite in a water with Na 1.0657, K 0.0123, Ca 0.0524, Mg 0.0156, Ba 0.00045, Sr 0.00354, Cl 1.1897, SO4 0.00099 and
+HCO3 0.0303 mol per 55.508 mol water, against IPhreeqc 3.7.3 with the same `pitzer.dat` rows at pH 7:
+
+| Temperature, pressure | Saturation ratio, NeqSim | PHREEQC | Barite, mmol, NeqSim | PHREEQC |
+|---|---|---|---|---|
+| 25 °C, 1.013 bara | 38.4 | 31.6 | 0.429 | 0.425 |
+| 80 °C, 150 bara | 8.32 | 8.06 | 0.365 | 0.362 |
+| 120 °C, 150 bara | 5.81 | 4.73 | 0.334 | 0.312 |
+
+The activity coefficients of Ba, Sr and SO4 agree within 3 %. The rest of the difference is the solubility product, and
+is the same without K, Mg and HCO3.
+
+`electrolyte-cpa` refuses calcite in a water with Ba or Sr and carbonate. It gave a saturation ratio of 0.5 for the water
+above, where the carbonate calculation gives 250. For other carbonate minerals, such as `SrCO3`, it gives a warning.
+
 ### `electrolyteMultiScaleEquilibrium`
 
 Thin JSON/MCP adapter over the authoritative Java
@@ -150,12 +251,15 @@ sorted internally, so caller order does not change the coupled result.
 
 | Field | Unit | Required / values |
 |-------|------|-------------------|
-| `temperature_K` | K | required, finite and positive |
+| `temperature_C` or `temperature_K` | °C or K | one is required |
 | `pressure_bara` | bara | required, finite and positive |
-| `components` | mol | required electroneutral object; positive water, finite non-negative amounts |
+| `na_mgL`, `cl_mgL`, `ca_mgL` and the other ions | mg/L | the water, see [one water analysis](#one-water-analysis) |
+| `components` | mol | the water in mol instead of mg/L: electroneutral, with a positive `water` amount |
 | `model` | – | `pitzer` (default) or `electrolyte-cpa` |
-| `dataset` | – | for Pitzer: `phreeqc-catalog` (default) or `phreeqc-ca-mg-cl-so4`; not applicable to electrolyte CPA |
-| `minerals` | – | required non-empty array of unique pure COMPSALT names |
+| `dataset` | – | as for `electrolyteScaleEquilibrium` |
+| `minerals` | – | array of unique pure COMPSALT names. Required with `components`. The default for a water in mg/L is every mineral of `BaSO4`, `SrSO4`, `CaSO4_A`, `CaSO4_G` and `CaCO3` that its ions can form in one calculation |
+| `ignoreIons` | – | optional array of component names to leave out, for example `Fe++` |
+| `chargeBalanceIon` | – | optional ion whose amount is changed until the charge is zero. The default is `Cl-` for a water in mg/L |
 
 ```json
 {
@@ -206,7 +310,7 @@ Standards: NACE TM0374, NORSOK M-001.
 
 | Field | Unit | Default |
 |-------|------|---------|
-| `temperature_C` | °C | 60 |
+| `temperature_C` or `temperature_K` | °C or K | 60 °C |
 | `pressure_bara` | bara | 50 |
 | `pH` | – | 6.5 |
 | `pCO2_bar` | bar | 1.0 |
@@ -215,8 +319,15 @@ Standards: NACE TM0374, NORSOK M-001.
 
 ### `mechanisticCorrosion`
 
-NORSOK M-506 base rate × Nesic mass-transfer (Sherwood correlation) × Langmuir
-inhibitor reduction. Standards: NORSOK M-506, NACE SP0775.
+NORSOK M-506 Rev. 2 bare-steel rate, in series with a CO2 diffusion limit
+(Sherwood correlation), reduced by a Langmuir inhibitor isotherm. Standards: NORSOK
+M-506, NACE SP0775.
+
+The reply names the correlation in `data.rateModel`. An input outside the NORSOK
+M-506 Rev. 2 range is evaluated at the nearest range limit; the reply then has
+`warnings` and the quality gate `warning`. A negative `pH` means unknown and
+selects the legacy screening rate, also with a warning. See the
+[model reference](mechanistic_corrosion.md).
 
 | Field | Unit | Default |
 |-------|------|---------|
@@ -224,8 +335,8 @@ inhibitor reduction. Standards: NORSOK M-506, NACE SP0775.
 | `pressure_bara` | bara | 80 |
 | `co2_mol`, `h2s_mol` | mol fraction | 0.05 / 0 |
 | `pH` | – | 5.5 |
-| `bicarb_mgL` | mg/L | 100 |
-| `ionicStrength_molL` | mol/L | 0.5 |
+| `bicarb_mgL` | mg/L | 100 (used only when the pH is unknown) |
+| `ionicStrength_molL` | mol/L | 0.5 (used only when the pH is unknown) |
 | `velocity_ms` | m/s | 2.0 |
 | `diameter_m` | m | 0.15 |
 | `density_kgm3` | kg/m³ | 1000 |
@@ -246,21 +357,29 @@ Adsorption isotherm and dose-for-efficiency lookup. Standards: NACE SP0775.
 
 ### `packedBedScavenger`
 
-1D plug-flow H2S scavenger breakthrough simulator. Standards: NACE TM0169.
+Breakthrough of a solid H2S scavenger bed, from the exact 1D plug-flow solution. Standards: NACE TM0169.
 
 | Field | Unit | Default |
 |-------|------|---------|
 | `diameter_m`, `height_m` | m | 0.5 / 2.0 |
 | `voidage` | – | 0.4 |
-| `loading_mol_kg` | mol H2S / kg media | 5.0 |
-| `bulkDensity_kgm3` | kg/m³ | 1100 |
-| `stoichiometricRatio` | mol H2S / mol active site | 1.0 |
-| `k_per_s` | 1/s | 5.0 |
+| `loading_mol_kg` | mol active sites / kg media | 5.0 |
+| `bulkDensity_kgm3` | kg/m³ of packed bed, voids included | 1100 |
+| `stoichiometricRatio` | mol H2S / mol active site (1 if the loading is already mol H2S/kg) | 1.0 |
+| `k_per_s` | 1/s, per second of gas residence time in the voids | 5.0 |
 | `cInlet_molm3` | mol/m³ | 1.0 |
 | `flow_m3s` | m³/s | 0.005 |
-| `nCells`, `nTimeSteps` | – | 50 / auto |
+| `nCells`, `nTimeSteps` | – | accepted, but do not change the reply |
 | `simTime_s` | s | 30 days |
 | `breakthroughFraction` | – | 0.05 |
+
+Use `breakthroughTimeS`, `h2sRemovedAtBreakthroughKg` and `bedUtilisationAtBreakthrough` for bed sizing.
+`totalH2sRemovedKg` and `finalBedUtilisation` are values at the end of `simTime_s`, which can be long after
+breakthrough. When `breakthroughReached` is `false`, breakthrough comes later than `simTime_s`: the two values at
+breakthrough are `null` and `breakthroughTimeS` is the text `Infinity`.
+
+Zero, negative or non-finite input, and a voidage or breakthrough fraction outside 0 to 1, gives an error. A bed that
+is too short to hold the limit from the start gives a warning.
 
 ## See also
 

@@ -1,7 +1,7 @@
 ---
 name: neqsim-water-hammer
 description: "Water hammer and liquid hammer screening workflow for NeqSim. USE WHEN: evaluating fast valve closures, pump trips, check-valve slam, hydraulic surge, STID/P&ID route extraction, tagreader event windows, or MCP runWaterHammer studies. Covers WaterHammerPipe, WaterHammerStudy, STID route geometry, tagreader field-data overrides, pressure envelopes, Joukowsky checks, and screening limitations."
-last_verified: "2026-12-14"
+last_verified: "2026-12-27"
 ---
 
 # Water Hammer and Liquid Hammer Screening
@@ -44,6 +44,7 @@ forward-flow data, head units and suction pressure with matching velocity and
 elevation bases. Configure before `run()` and reinitialize after replacing the
 boundary. Speed and valve knots share the existing conservative pipe clock.
 An explicit empty `eventSchedule` selects a pump-only study.
+Leave out `pressure_bara` in a pump study: it starts at suction pressure plus pump head.
 
 Use the [complete API/JSON contract and executed evidence](../../../docs/wiki/water_hammer_implementation.md#safety-shutdown-forward-pump-coastdown).
 Read `pumpHydraulicWork_J` as accepted interval hydraulic work, not shaft/EOS
@@ -66,12 +67,25 @@ and ESD handoff; this boundary adds no independent scheduler or solver.
    flow rate, valve opening, pump speed/status, and downstream pressure.
 4. Run `WaterHammerStudy` or MCP `runWaterHammer` with the equivalent route,
    field-data overrides, and event schedule.
+   The sound speed of liquid water is from IAPWS-IF97 (check `keyResults.fluidSoundSpeedSource`). For other liquids give
+   `pipe.waveSpeed_m_s`: SRK sound speed is 4 to 22 % too low for C3 to C10. Servers up to 3.32.0 give an
+   80 % too high surge for water unless the wave speed is given.
 5. Report wave speed, Courant time step, wave round-trip time, Joukowsky surge,
    max/min pressure envelope, design-pressure margin, assumptions, and evidence.
    For direct `WaterHammerPipe` runs, check the [pure water pressure screen](../../../docs/wiki/water_hammer_implementation.md#pure-water-pressure-screen).
    If `getWaterVaporPressurePa()` is finite, report the first accepted crossing time
    and distance when `hasWaterVaporPressureCrossing()` is true. Other fluids need
    a separate phase-limit check. A positive wave-speed override takes precedence.
+   Use the largest stable time step: leave out `timeStep_s`, or step with `getMaxStableTimeStep()`. Shorter steps smear
+   the front and can hide more than half of the force on a pipe leg. Refine with more nodes. Check
+   `validation.averageCourantNumber`: the default is 0.9, and `courantNumber` 1.0 gives the sharpest front.
+   For the force between two bends use `TransientForceCalculator.fromWaterHammerPipe(pipe, start, end)`, see
+   [force on pipe supports](../../../docs/wiki/water_hammer_implementation.md#force-on-pipe-supports). Servers up to
+   3.32.0 give about twice the right force: use the change in `(p2 - p1) * area` from the start instead.
+   If a dynamic boundary rejects an interval, report the failed gate and the
+   `partialResults.coveredThrough_s` horizon. The partial pressure envelope and
+   outlet series are useful for diagnosing the stop. For a forward pump, check the
+   curve against the changing incident characteristic before qualifying the continuation.
 6. Recommend detailed surge analysis when peak pressure approaches design
    pressure, the route has varying diameters/branches, vapor cavities are likely,
    or support loads/stress checks are required.
@@ -117,6 +131,14 @@ and ESD handoff; this boundary adds no independent scheduler or solver.
   ]
 }
 ```
+
+A misspelled field gives a warning and the gate `warning`; correct it and run again, since a default was used
+(older servers say nothing). `flowRate` must have `value` and `unit`.
+
+Leave out `simulationTime_s` unless a longer study is wanted: the default covers the last
+event plus three wave round trips. Every event needs `duration_s`. Before reading the peak,
+check `validation.valveEventsCovered` and `validation.vaporPressureCheck.status`; both also
+set the quality gate to `warning`.
 
 For route extraction, use `stidRoute.segments` with segment lengths, diameters,
 wall thickness, roughness, elevation change, and `minorLosses` K values. The

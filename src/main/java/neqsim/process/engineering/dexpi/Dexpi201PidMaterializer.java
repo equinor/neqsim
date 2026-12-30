@@ -31,6 +31,7 @@ import neqsim.process.engineering.pid.PidDesignModel;
 import neqsim.process.engineering.pid.PidElement;
 import neqsim.process.engineering.pid.PidElementType;
 import neqsim.process.engineering.pid.PidPhysicalProjection;
+import neqsim.process.engineering.pid.PidPipingItem;
 import neqsim.process.engineering.pid.PidPhysicalProjection.Attachment;
 import neqsim.process.engineering.pid.PidPhysicalProjection.Kind;
 import neqsim.process.engineering.pid.PidSimulationBindings;
@@ -228,6 +229,8 @@ public final class Dexpi201PidMaterializer {
     private final List<Map<String, String>> signalLinks = new ArrayList<Map<String, String>>();
     /** Passive PSV gauge properties require a caller-declared absolute atmospheric reference. */
     private final List<Map<String, Object>> pressureReliefMappings = new ArrayList<Map<String, Object>>();
+    /** Declared piping items in flow order; they are inserted after the valves of the same line. */
+    private final List<PidElement> pipingItems = new ArrayList<PidElement>();
     private final Element plant;
 
     /**
@@ -279,12 +282,21 @@ public final class Dexpi201PidMaterializer {
           groups.get(routeId).add(element);
         }
       }
+      for (PidElement element : model.getElements()) {
+        if (projection.getAttachments().get(element.getTag()).getKind() == Kind.PIPING_ITEM) {
+          pipingItems.add(element);
+        }
+      }
+      pipingItems.sort(java.util.Comparator.comparingInt(PidPipingItem::order));
       Set<String> projectedGroups = new LinkedHashSet<String>();
       // Inline devices must exist before equipment-owned tee anchors are resolved.
       // Otherwise proposal iteration order can move a recycle across isolation/check valves.
       for (int phase = 0; phase < 2; phase++) {
         for (PidElement element : model.getElements()) {
           Attachment attachment = projection.getAttachments().get(element.getTag());
+          if (attachment.getKind() == Kind.PIPING_ITEM) {
+            continue;
+          }
           boolean auxiliary = attachment.getKind() == Kind.AUXILIARY_ROUTE
               || !attachment.getPhysicalRouteId().isEmpty();
           if (auxiliary != (phase == 1)) {
@@ -301,6 +313,13 @@ public final class Dexpi201PidMaterializer {
           } catch (IllegalArgumentException ex) {
             unresolved.put(element.getTag(), ex.getMessage());
           }
+        }
+      }
+      for (PidElement element : pipingItems) {
+        try {
+          pipingItem(element, projection.getAttachments().get(element.getTag()));
+        } catch (IllegalArgumentException ex) {
+          unresolved.put(element.getTag(), ex.getMessage());
         }
       }
       for (PidElement element : model.getElements()) {
@@ -388,6 +407,187 @@ public final class Dexpi201PidMaterializer {
       if (attachment.getKind() == Kind.AUXILIARY_ROUTE) {
         auxiliary(element, attachment);
       }
+    }
+
+    /**
+     * Adds one declared piping item with its DEXPI 2.0.1 class.
+     *
+     * <p>
+     * DEXPI 2.0.1 has no sample-point class and no property for a locked valve. A sample point is written as its
+     * take-off valve, and the normal position is written in the component name.
+     * </p>
+     *
+     * @param element declared item
+     * @param attachment resolved line
+     */
+    private void pipingItem(PidElement element, Attachment attachment) {
+      if (byTag.containsKey(element.getTag())) {
+        throw new IllegalArgumentException("PIPING_ITEM_TAG_ALREADY_IN_NATIVE_EXPORT");
+      }
+      String key = attachment.getEquipmentTag() + ":" + attachment.getDirection() + ":" + attachment.getStreamTag();
+      Element pipe = tails.get(key);
+      if (pipe == null) {
+        pipe = pipe(attachment.getEquipmentTag(), attachment.getDirection(), attachment.getStreamIndex());
+      }
+      Element segment = ancestor(pipe, "Plant/Piping.PipingNetworkSegment");
+      Map<String, Object> values = element.getAttributes();
+      if (PidPipingItem.isLineData(element)) {
+        if (element.getType() == PidElementType.INSULATION) {
+          setData(segment, "InsulationType", String.valueOf(values.get("insulationType")));
+          quantity(segment, "InsulationThickness", values.get("insulationThicknessMm"),
+              "Core/PhysicalQuantities.LengthUnit.Millimetre");
+        } else {
+          String tracing = String.valueOf(values.get("heatTracingType"));
+          Element literal = document.createElement("DataReference");
+          literal.setAttribute("data", "Plant/Enumerations.HeatTracingTypeClassification." + tracing.charAt(0)
+              + tracing.substring(1).toLowerCase(java.util.Locale.ROOT) + "HeatTracingSystem");
+          data(segment, "HeatTracingType").appendChild(literal);
+          quantity(segment, "LowerLimitHeatTracingTemperature", values.get("holdTemperatureC"),
+              "Core/PhysicalQuantities.TemperatureUnit.DegreeCelsius");
+        }
+        identifier(segment, element.getTag());
+        nativeIds.put(element.getTag(), segment.getAttribute("id"));
+        return;
+      }
+      if (PidPipingItem.isBranch(element)) {
+        Element tee = pipingObject("PidTee_Item_" + safe(element.getId()), "PipeTee", segment, "Inlet", "Outlet",
+            "Branch");
+        tails.put(key, insert(pipe, tee, "Inlet", "Outlet"));
+        branch(element, tee);
+        return;
+      }
+      Element item;
+      if (element.getType() == PidElementType.ISOLATION_VALVE) {
+        item = valve(element, segment);
+        position(item, values);
+      } else if (element.getType() == PidElementType.SPEC_BREAK) {
+        item = pipingObject("PidItem_" + safe(element.getId()), "PropertyBreak", segment, "Inlet", "Outlet");
+        Element literal = document.createElement("DataReference");
+        literal.setAttribute("data", "Plant/Enumerations.PipingClassBreakClassification.PipingClassBreak");
+        data(item, "PipingClassBreak").appendChild(literal);
+        identifier(item, element.getTag());
+      } else {
+        item = pipingObject("PidItem_" + safe(element.getId()),
+            element.getType() == PidElementType.REDUCER ? "PipeReducer" : "LineBlind", segment, "Inlet", "Outlet");
+        setData(item, "PipingComponentNumber", element.getTag());
+        if (element.getType() == PidElementType.REDUCER) {
+          setData(item, "PipingComponentName",
+              values.get("upstreamNominalSize") + " x " + values.get("downstreamNominalSize"));
+        } else {
+          position(item, values);
+        }
+      }
+      tails.put(key, insert(pipe, item, "Inlet", "Outlet"));
+      byTag.put(element.getTag(), item);
+      nativeIds.put(element.getTag(), item.getAttribute("id"));
+    }
+
+    /**
+     * Adds the branch of a drain, vent, sample point or blind flange.
+     *
+     * @param element declared item
+     * @param tee tee on the main line
+     */
+    private void branch(PidElement element, Element tee) {
+      String suffix = safe(element.getId());
+      String line = element.getTag() + "-BRANCH";
+      Element segment = object("PidItemSegment_" + suffix, "Plant/Piping.PipingNetworkSegment");
+      setData(segment, "SegmentNumber", line);
+      Element system = object("PidItemSystem_" + suffix, "Plant/Piping.PipingNetworkSystem");
+      setData(system, "LineNumber", line);
+      components(system, "Segments").appendChild(segment);
+      components(plant, "PipingNetworkSystems").appendChild(system);
+      Element source = tee;
+      String node = "Branch";
+      Element target;
+      if (element.getType() == PidElementType.BLIND_FLANGE) {
+        target = pipingObject("PidItem_" + suffix, "BlindFlange", segment, "Node");
+        setData(target, "PipingComponentNumber", element.getTag());
+        nativeIds.put(element.getTag(), target.getAttribute("id"));
+        byTag.put(element.getTag(), target);
+      } else {
+        Element valve = valve(element, segment);
+        position(valve, element.getAttributes());
+        appendPipe(segment, "PidItemPipe_" + suffix, tee.getAttribute("id"), tee.getAttribute("id") + "Branch",
+            valve.getAttribute("id"), valve.getAttribute("id") + "Inlet");
+        source = valve;
+        node = "Outlet";
+        target = pipingObject("PidItemDestination_" + suffix, "FlowOutPipeOffPageConnector", segment, "Node");
+        setData(target, "PipeConnectorNumber", String.valueOf(element.getAttributes().get("destinationTag")));
+      }
+      appendPipe(segment, "PidItemEnd_" + suffix, source.getAttribute("id"), source.getAttribute("id") + node,
+          target.getAttribute("id"), target.getAttribute("id") + "Node");
+      reference(segment, "SourceItem", tee.getAttribute("id"));
+      reference(segment, "SourceNode", tee.getAttribute("id") + "Branch");
+      reference(segment, "TargetItem", target.getAttribute("id"));
+      reference(segment, "TargetNode", target.getAttribute("id") + "Node");
+    }
+
+    /**
+     * Creates a piping object with its nodes in a segment.
+     *
+     * @param id native ID
+     * @param family DEXPI piping class name
+     * @param segment owning segment
+     * @param nodes node suffixes
+     * @return new object
+     */
+    private Element pipingObject(String id, String family, Element segment, String... nodes) {
+      Element result = object(id, "Plant/Piping." + family);
+      for (String node : nodes) {
+        components(result, "Nodes").appendChild(object(id + node, "Plant/Piping.PipingNode"));
+      }
+      components(segment, "Items").appendChild(result);
+      return result;
+    }
+
+    /**
+     * Writes the normal position of a manual item as component name.
+     *
+     * @param item native piping component
+     * @param values declared attributes
+     */
+    private void position(Element item, Map<String, Object> values) {
+      String position = String.valueOf(values.get(PidPipingItem.NORMAL_POSITION));
+      setData(item, "PipingComponentName", "LO".equals(position) ? "LOCKED OPEN"
+          : "LC".equals(position) ? "LOCKED CLOSED" : "NO".equals(position) ? "NORMALLY OPEN" : "NORMALLY CLOSED");
+    }
+
+    /**
+     * Keeps the project tag of an object whose class has no tag property.
+     *
+     * @param owner native object
+     * @param tag project tag
+     */
+    private void identifier(Element owner, String tag) {
+      Element identifier = object("PidIdentifier_" + safe(tag), "Core/PersistentIdentifier");
+      setData(identifier, "Context", "NeqSim P&ID tag");
+      setData(identifier, "Value", tag);
+      components(owner, "PersistentIdentifiers").appendChild(identifier);
+    }
+
+    /**
+     * Writes a physical quantity when the project has given a number.
+     *
+     * @param owner native object
+     * @param property property name
+     * @param value declared value
+     * @param unit full native unit reference
+     */
+    private void quantity(Element owner, String property, Object value, String unit) {
+      if (!(value instanceof Number) || direct(owner, "Data", property) != null) {
+        return;
+      }
+      Element quantity = document.createElement("AggregatedDataValue");
+      quantity.setAttribute("type", "Core/PhysicalQuantities.PhysicalQuantity");
+      Element unitData = data(quantity, "Unit");
+      Element reference = document.createElement("DataReference");
+      reference.setAttribute("data", unit);
+      unitData.appendChild(reference);
+      Element number = document.createElement("Double");
+      number.setTextContent(Double.toString(((Number) value).doubleValue()));
+      data(quantity, "Value").appendChild(number);
+      data(owner, property).appendChild(quantity);
     }
 
     /**
@@ -914,10 +1114,34 @@ public final class Dexpi201PidMaterializer {
           candidates.add(value);
         }
       }
+      if (candidates.size() > 1) {
+        // A tee or header owns several pipes at one end; its nodes follow the port order, inlets first.
+        String node = portNode(port, "INLET".equals(direction) ? index : index + 1);
+        candidates.removeIf(value -> !node.equals(ref(value, "INLET".equals(direction) ? "TargetNode" : "SourceNode")));
+      }
       if (candidates.size() != 1) {
         throw new IllegalArgumentException("NO_UNAMBIGUOUS_NATIVE_PIPE_FOR_SOURCE_PORT");
       }
       return candidates.get(0);
+    }
+
+    /**
+     * Finds one connection node of a tee or header.
+     *
+     * @param component native piping component
+     * @param position zero-based node position
+     * @return node identity, or empty text when the component has fewer nodes
+     */
+    private String portNode(Element component, int position) {
+      NodeList objects = component.getElementsByTagName("Object");
+      int found = 0;
+      for (int i = 0; i < objects.getLength(); i++) {
+        Element value = (Element) objects.item(i);
+        if ("Plant/Piping.PipingNode".equals(value.getAttribute("type")) && found++ == position) {
+          return value.getAttribute("id");
+        }
+      }
+      return "";
     }
 
     /**

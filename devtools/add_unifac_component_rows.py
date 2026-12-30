@@ -23,7 +23,7 @@ import csv
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "src" / "main" / "resources" / "data"
+DATA = ROOT / "neqsim-thermo" / "src" / "main" / "resources" / "data"
 
 # UMR-PRU takes priority, and its assignments follow NTUA/Voutsas rather than DDBST.
 # UNIFACcomp.csv serves the original UNIFAC and UNIQUAC models and is left alone.

@@ -96,11 +96,11 @@ class AddIonToScaleSaturationTest {
    *
    * @param temperatureK brine temperature in kelvin
    * @param fluoriteKsp reference fluorite Ksp from the PHREEQC analytical expression
-   * @param thenarditeKsp reference thenardite Ksp from the PHREEQC analytical expression
+   * @param thenarditeKsp thenardite Ksp from the COMPSALT fit to the expression in pitzer.dat, within 0.2 % of it
    * @throws IsNaNException if a scale operation fails
    */
   @ParameterizedTest
-  @CsvSource({"298.15, 2.434446320626e-11, 4.467947455438", "323.15, 3.154881881563e-11, 1.940086962980"})
+  @CsvSource({"298.15, 2.434446320626e-11, 0.501221204051", "323.15, 3.154881881563e-11, 0.377846725789"})
   void reportsPhreeqcMineralData(double temperatureK, double fluoriteKsp, double thenarditeKsp) throws IsNaNException {
     SystemInterface brine = new SystemElectrolyteCPAstatoil(temperatureK, 1.01325);
     brine.addComponent("water", 1.0, "kg/sec");

@@ -1,10 +1,21 @@
 """Check issue #5313 reference points and parity of the two shipped CSVs."""
 
 import csv
+import gzip
 from pathlib import Path
+import subprocess
+import sys
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 CP_FIELDS = ("CPA", "CPB", "CPC", "CPD", "CPE")
+
+
+def _open_csv(path: Path):
+    if path.suffix == ".gz":
+        return gzip.open(path, "rt", encoding="utf-8-sig", newline="")
+    return path.open(encoding="utf-8-sig", newline="")
 
 
 def test_copied_component_cp():
@@ -15,10 +26,10 @@ def test_copied_component_cp():
     assert len(references) == 34
 
     tables = []
-    for filename in ("COMP.csv", "COMP_EXT.csv"):
+    for filename in ("COMP.csv", "COMP_EXT.csv.gz"):
         path = ROOT / "neqsim-thermo/src/main/resources/data" / filename
         selected = {}
-        with path.open(encoding="utf-8-sig", newline="") as stream:
+        with _open_csv(path) as stream:
             for row in csv.DictReader(stream):
                 name = row["NAME"]
                 if name not in references:
@@ -44,3 +55,21 @@ def test_copied_component_cp():
         assert selected.keys() == references.keys()
         tables.append(selected)
     assert tables[0] == tables[1]
+
+
+@pytest.mark.parametrize(
+    ("script", "expected"),
+    [
+        ("audit_methyl_abbreviations.py", "abbreviated methyl names parsed:"),
+        ("report_hc_umrpru_gap.py", "HC components in COMP.csv"),
+    ],
+)
+def test_read_only_database_tools_find_thermo_resources(script, expected):
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "devtools" / script)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert expected in result.stdout

@@ -154,6 +154,49 @@ A design is not complete when the first package is generated. NeqSim can retain 
 change as an event, traverse engineering dependencies, and identify calculations, documents, validations, and
 approvals that have become stale.
 
+Use `EngineeringCaseReview` when a changed segment, instrument or calculation has no direct case key.
+For example, changing the bore of an east-train segment from 100 to 150 mm can affect the pressure
+drop of its registered line. The west train can keep its previous result for review if the only
+connection is shared drawing membership.
+
+```java
+// With the original and renamed graph above, no case sheets are in use.
+EngineeringCaseReview review = EngineeringCaseReview.compare(
+    original, renamed, java.util.List.of(), java.util.List.of());
+System.out.println(review.getInvalidatedCaseIds());
+System.out.println(review.getHeldCaseIds());
+System.out.println(review.getRetainedCaseIds());
+System.out.println(review.toJson());
+```
+
+Supply the complete old and proposed `EngineeringCaseSheet` collections when using overlays. Match
+each target to its exact case-local runtime ID. Reordering rows preserves the result. Changes to a value,
+unit, source revision, assumption or approval assertion invalidate the corresponding case. Comparison
+uses the supplied value representation, so even equivalent unit conversions can trigger review.
+
+The graph comparison seeds a breadth-first search across both revisions. Material, energy, signal,
+measurement, protection and technical dependency links carry impact in both directions to account
+for feedback and back pressure. A moved connection can therefore affect both trains. A shared
+`CONTAINS` or `APPROVES` edge alone cannot carry impact. The traversal visits each reachable node
+and edge a bounded number of times, in addition to graph comparison, sheet indexing and evidence sorting.
+
+| Proposal | Reviewer action |
+| --- | --- |
+| Invalidated | Exclude stale results. Recalculate current cases and archive removed cases. |
+| Held | Resolve missing bindings, attribute disconnected changes or calculate a new case. |
+| Retained | Check that the register and input scope are complete before carrying results forward. |
+
+`getReasons()` reports one affected node per connected component or the changed target and field.
+Use `getGraphDiff()` for the full graph delta. An impacted component with no case link holds all
+otherwise reusable cases. Missing links in a partially mapped component cannot be inferred.
+This proposal leaves stored results, approved revisions and the canonical model untouched.
+
+Before using a retained result, match the project and proposed revision, then call
+`bindings.assertCurrent(project, pid)` and `bindings.requireBindings(requiredTags)` on the
+`PidSimulationBindings` for that study. Check inventory geometry, controller settings and protection
+logic independently. Binding checks alone establish neither dynamic operability nor safety performance.
+See `EngineeringCaseReviewTest` for the executable two-train example and shutdown and relief checks.
+
 | Topic | Documentation |
 | --- | --- |
 | Controlled change events | [Model Change Events](../process/model-change-events.md) |

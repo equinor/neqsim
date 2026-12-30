@@ -1,7 +1,7 @@
 ---
 name: neqsim-rotating-equipment-design
 description: "NeqSim rotating-equipment studies. USE WHEN: labyrinth seal leakage, balance piston, choking, dry gas seal or seal gas conditioning troubleshooting, regulator JT condensation, primary vent leakage, buffer/separation gas, API 692/ISO 6368 scope, startup and standby margins, compressor vendor maps/trains, turboexpanders, pump NPSH/API 610 or mechanical screening. APIs: DryGasSealAnalyzer, SealGasSupplyConditioning, DryGasSealMonitor, LabyrinthSealFlowCalculator, CompressorThermalModel."
-last_verified: "2026-12-19"
+last_verified: "2026-12-28"
 ---
 
 # Rotating Equipment Design
@@ -26,7 +26,7 @@ Use this skill when an agent needs to create, correct, apply or interpret compre
 | `CompressorChartAlternativeMapLookup`, `CompressorChartAlternativeMapLookupExtrapolate`, `CompressorChartKhader2015` | `neqsim.process.equipment.compressor` | Alternative map lookup, explicit extrapolation variant and Khader chart form | `getPolytropicHead(...)`, `getPolytropicEfficiency(...)`, `setCurves(...)` |
 | `Compressor`, `CompressorTrain` | `neqsim.process.equipment.compressor` | Core machine and a separator-compressor-aftercooler composite | `setCompressorChart(...)`, `getChartFlowStatus()`, `isChartExtrapolated()`, `getValidatedDistanceToSurge()`, `getCompressor()` |
 | `OperatingEnvelope`, `CompressorThermalModel`, `StartupProfile`, `ShutdownProfile` | `neqsim.process.equipment.compressor` | Surge/stonewall boundaries, compressor heat network and speed-versus-time profiles | `getSurgeMargin(double,double,double)`, `getStonewallMargin(double,double,double)`, `getNodes()`, `getTargetSpeedAtTime(double,double)` |
-| `CompressorOperatingHistory`, `CompressorWashing`, `CompressorMechanicalLosses`, `RecycleFlowCoordinator`, `AdvancedAntiSurgeControlSystem` | `neqsim.process.equipment.compressor` | History, degradation/wash, seal and bearing losses, recycle and advanced controller calculations | `getCurrentFoulingFactor()`, `getTotalMechanicalLoss()`, `getLastRecycleFlow()`, `calculateValveCommand(double,double,double)` |
+| `CompressorOperatingHistory`, `CompressorWashing`, `CompressorMechanicalLosses`, `RecycleFlowCoordinator`, `AdvancedAntiSurgeControlSystem` | `neqsim.process.equipment.compressor` | History, degradation/wash, screening estimates of bearing loss (Petroff) and seal leakage (seal pressure to vent; check `getWarnings()` and replace with supplier data), recycle and advanced controller calculations | `getCurrentFoulingFactor()`, `getTotalMechanicalLoss()`, `getLastRecycleFlow()`, `calculateValveCommand(double,double,double)` |
 | `TurboExpanderCompressor`, `MapTurboExpanderCompressor`, `Expander` | `neqsim.process.equipment.expander` | Expander or coupled expander/compressor machine and power-balance state | `getPowerExpander("kW")`, `getPowerCompressor("kW")`, `getPowerBalanceResidual()`, `getOperatingStatus()` |
 | `TurboExpanderMapIngestion`, `RadialExpanderGeometryMap`, `TurboExpanderOperatingEnvelope`, `ExpanderChartKhader` | `neqsim.process.equipment.expander` | Map anchors, geometry-derived curves, operating grid and Khader chart lookup | `addAnchorPoint(String,double,double,double)`, `setReferenceFluid(SystemInterface)`, `setGrid(double[],double[])`, `getFeasibility()` |
 | `Pump`, `PumpChart`, `SuckerRodPump` | `neqsim.process.equipment.pump` | Centrifugal pump thermodynamics/map; sucker-rod pump specialty model | `setOutletPressure(double)`, `getPower(String)`, `getPumpChart()`, chart `getHead(double,double)` and `getNPSHRequired(double,double)` |
@@ -49,6 +49,14 @@ be treated as unlimited. Use supplied OEM maps for actual machine qualification.
 3. Attach via `Compressor.setCompressorChart(...)`; evaluate head and efficiency at representative vendor points before using a full process train.
 4. Apply only corrections supported by documented inputs. `CompressorChartCalibrator.fitSurgeCurve(...)` installs a measured surge curve; its molecular-weight method returns a correction factor, it does not alter a map by itself.
 5. At every design, sweep and optimizer point, inspect `getChartFlowStatus()` and `isChartExtrapolated()`. Use `getValidatedDistanceToSurge()` where distance-to-surge is consumed by a safety/optimization decision.
+
+For field troubleshooting, use `CompressorFieldPerformance` with steady measured
+suction/discharge gas states, total actual suction flow including recycle, speed,
+the standard chart already on the same basis, and explicit independent standard
+uncertainties. Retain signed head and efficiency differences, uncertainty and
+the apparent efficiency plausibility flag. Off-grid uncertainty points are
+rejected; never convert an unresolved map comparison into a healthy or faulty
+machine verdict. See [measured-state comparison](../../../docs/process/equipment/compressors.md#polytropic-compression).
 
 Turboexpander map work is separate: create `TurboExpanderMapIngestion`, add vendor/test anchor points with velocity ratio, IGV opening and measured efficiency, configure the reference fluid and impeller diameters, then validate against the expander/compressor operating envelope. Geometry-derived maps and `ExpanderChartKhader` are correlations/models, not converted vendor data.
 
@@ -204,7 +212,7 @@ power_kw = train.getPower("kW")
 | Train power | `CompressorTrain.getPower("kW")` |
 | Pump map | `PumpChart.getHead(flow,speed)`, `getEfficiency(flow,speed)`, `getNPSHRequired(flow,speed)` |
 | Fixed-impeller vendor pump data | `PumpReferenceCurve.polynomial(...)` or `table(...)` with `getPumpChart().setReferenceCurve(...)`. Supply actual m³/h, rpm, head unit, optional NPSHr in metres, and either percent efficiency or shaft watts with test density. Polynomial coefficients start at the constant term. |
-| Pump NPSH/hydraulics | `PumpHydraulicsNpshCalculator.getNpshAvailable()`, `getNpshMargin()`, `getHydraulicPower()`, `getBrakePower()` |
+| Pump NPSH/hydraulics | `PumpHydraulicsNpshCalculator.getNpshAvailable()`, `getNpshMargin()`, `getHydraulicPower()`, `getBrakePower()`. In a flowsheet, `ProcessValidator.pumpSuctionIssues(process)` and the `runProcess` gate report `PUMP_NPSH_MARGIN`; give `suctionLiquidHeight` for a pump below a vessel |
 | API 610 review | `PumpApi610DesignCalculator.getAssessmentStatus()`, `getChecks()` and per-check unit/limit/status |
 | Expander/compressor power | `getPowerExpander("kW")`, `getPowerCompressor("kW")`; coupled machine residual from `getPowerBalanceResidual()` |
 | Mechanical screens | Check units on each result class; examples include casing thickness mm/pressure MPa, thrust N, and unbalance g·mm |
@@ -324,3 +332,7 @@ Use `CompressorTrainTest`, `CompressorChartGeneratorTest`, `CompressorChartSpeed
 - `neqsim-power-generation` — gas-turbine/driver coupling
 - `neqsim-dynamic-simulation` — transient controllers and process response
 - `neqsim-vfp-lift-curves` — compressor capacity vs suction pressure as a VFP rate cap (scan the feasible flow band; a chart at low pressure ratio is not a bisection problem)
+
+For barrel end-cover bolt screening, use an explicit `BarrelEndCoverBoltInput` on the casing calculator when the project supplies the nominal size, count, tensile stress area, stress limit and provenance. Preserve the pressure-only screen and review-required status; do not infer joint approval or rotor dynamics from it.
+
+For preliminary compressor sizing, `getBareShaftFirstBendingFrequencyHz()` is the first mode of an ideal simply supported uniform shaft. The assembled rotor critical speed remains unavailable without qualified rotor-bearing evidence. Keep the feasibility report's rotor qualification warning visible.

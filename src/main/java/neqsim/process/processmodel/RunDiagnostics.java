@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import com.google.gson.GsonBuilder;
+import neqsim.process.equipment.util.TearStreamDiagnostics;
 
 /**
  * Diagnostics of the last run of a {@link ProcessSystem} or {@link ProcessModel}: wall-clock time, budget outcome
@@ -30,6 +31,7 @@ public final class RunDiagnostics implements Serializable {
   private final double bestResidual;
   private final int residualCount;
   private final List<Double> residualHistory;
+  private final List<TearStreamDiagnostics> tearStreams;
 
   /**
    * Creates a diagnostics record.
@@ -45,10 +47,11 @@ public final class RunDiagnostics implements Serializable {
    * @param bestResidual best recorded normalised residual
    * @param residualCount number of recorded residuals
    * @param residualHistory most recent residuals
+   * @param tearStreams convergence records of the recycles
    */
   RunDiagnostics(RunBudget.Outcome outcome, String reason, String unitName, double elapsedSeconds,
       double maxRunTimeSeconds, int stallWindow, int passCount, double lastResidual, double bestResidual,
-      int residualCount, List<Double> residualHistory) {
+      int residualCount, List<Double> residualHistory, List<TearStreamDiagnostics> tearStreams) {
     this.outcome = outcome.name();
     this.reason = reason == null ? "" : reason;
     this.unitName = unitName;
@@ -60,6 +63,7 @@ public final class RunDiagnostics implements Serializable {
     this.bestResidual = bestResidual;
     this.residualCount = residualCount;
     this.residualHistory = Collections.unmodifiableList(new ArrayList<Double>(residualHistory));
+    this.tearStreams = Collections.unmodifiableList(new ArrayList<TearStreamDiagnostics>(tearStreams));
   }
 
   /**
@@ -189,6 +193,16 @@ public final class RunDiagnostics implements Serializable {
   }
 
   /**
+   * Gets the convergence record of each recycle in the last pass: iterations, residual of each variable and limiting
+   * variable.
+   *
+   * @return unmodifiable list in process order, empty for a process without recycles and for a {@link ProcessModel}
+   */
+  public List<TearStreamDiagnostics> getTearStreams() {
+    return tearStreams;
+  }
+
+  /**
    * Returns the diagnostics as an ordered map.
    *
    * @return map of names to values
@@ -206,6 +220,11 @@ public final class RunDiagnostics implements Serializable {
     m.put("bestResidual", bestResidual);
     m.put("residualCount", residualCount);
     m.put("residualHistory", residualHistory);
+    List<Map<String, Object>> tears = new ArrayList<Map<String, Object>>();
+    for (TearStreamDiagnostics tearStream : tearStreams) {
+      tears.add(tearStream.toMap());
+    }
+    m.put("tearStreams", tears);
     return m;
   }
 

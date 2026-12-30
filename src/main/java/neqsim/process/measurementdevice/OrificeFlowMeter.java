@@ -438,45 +438,35 @@ public class OrificeFlowMeter extends DifferentialPressureFlowMeter {
     return ExpansibilityModel.ORIFICE;
   }
 
-  /**
-   * Returns the upstream tapping spacing term L1 for the selected tapping arrangement.
-   *
-   * @return L1 [-]
-   */
-  private double getL1() {
-    switch (tappingArrangement) {
-    case D_AND_D_HALF:
-      return 1.0;
-    case FLANGE:
-      return 25.4 / getPipeDiameter("mm");
-    case CORNER:
-    default:
-      return 0.0;
-    }
-  }
-
-  /**
-   * Returns the downstream tapping spacing term L2' for the selected tapping arrangement.
-   *
-   * @return L2' [-]
-   */
-  private double getL2Prime() {
-    switch (tappingArrangement) {
-    case D_AND_D_HALF:
-      return 0.47;
-    case FLANGE:
-      return 25.4 / getPipeDiameter("mm");
-    case CORNER:
-    default:
-      return 0.0;
-    }
-  }
-
   /** {@inheritDoc} */
   @Override
   protected double calcDischargeCoefficient(double beta, double reynoldsD) {
-    double l1 = getL1();
-    double l2Prime = getL2Prime();
+    return calculateDischargeCoefficient(tappingArrangement, getPipeDiameter("mm"), beta, reynoldsD);
+  }
+
+  /**
+   * Calculates the Reader-Harris/Gallagher (1998) discharge coefficient, ISO 5167-2:2022 Formula (4). The formula is
+   * given in the class description. Does not check the limits of use, see
+   * {@link #findLimitViolations(TappingArrangement, double, double, double, boolean)}.
+   *
+   * @param tappingArrangement pressure-tapping arrangement, must be non-null
+   * @param pipeDiameterMm upstream pipe inside diameter D [mm]
+   * @param beta diameter ratio d/D [-], between 0 and 1
+   * @param reynoldsD pipe Reynolds number Re,D [-], must be positive
+   * @return discharge coefficient C [-]
+   */
+  public static double calculateDischargeCoefficient(TappingArrangement tappingArrangement, double pipeDiameterMm,
+      double beta, double reynoldsD) {
+    // Distances from the plate to the upstream (l1) and downstream (l2Prime) tapping, divided by D.
+    double l1 = 0.0;
+    double l2Prime = 0.0;
+    if (tappingArrangement == TappingArrangement.D_AND_D_HALF) {
+      l1 = 1.0;
+      l2Prime = 0.47;
+    } else if (tappingArrangement == TappingArrangement.FLANGE) {
+      l1 = 25.4 / pipeDiameterMm;
+      l2Prime = l1;
+    }
     double beta2 = beta * beta;
     double beta4 = beta2 * beta2;
     double beta8 = beta4 * beta4;
@@ -489,7 +479,6 @@ public class OrificeFlowMeter extends DifferentialPressureFlowMeter {
             / (1.0 - beta4)
         - 0.031 * (m2Prime - 0.8 * Math.pow(m2Prime, 1.1)) * Math.pow(beta, 1.3);
 
-    double pipeDiameterMm = getPipeDiameter("mm");
     if (pipeDiameterMm < 71.12) {
       c += 0.011 * (0.75 - beta) * (2.8 - pipeDiameterMm / 25.4);
     }
@@ -834,24 +823,37 @@ public class OrificeFlowMeter extends DifferentialPressureFlowMeter {
    * @return list of human-readable violations, empty when the point is inside the validity window
    */
   private List<String> getDryValidityViolations() {
+    return findLimitViolations(tappingArrangement, getPipeDiameter("mm"), getThroatDiameter("mm"),
+        getReynoldsNumberPipe(), isWithinExpansibilityPressureRatio());
+  }
+
+  /**
+   * Lists the ISO 5167-2 limits of use that an operating point violates.
+   *
+   * @param tappingArrangement pressure-tapping arrangement, must be non-null
+   * @param pipeDiameterMm upstream pipe inside diameter D [mm]
+   * @param boreDiameterMm orifice bore diameter d [mm]
+   * @param reynoldsD pipe Reynolds number Re,D [-]; NaN skips the Reynolds-number check
+   * @param withinPressureRatio true when p2 / p1 is at least 0.75
+   * @return list of human-readable violations, empty when the point is inside the limits
+   */
+  public static List<String> findLimitViolations(TappingArrangement tappingArrangement, double pipeDiameterMm,
+      double boreDiameterMm, double reynoldsD, boolean withinPressureRatio) {
     List<String> violations = newViolationList();
-    double throatDiameterMm = getThroatDiameter("mm");
-    if (!(throatDiameterMm >= MIN_ORIFICE_DIAMETER_MM)) {
-      violations.add("d = " + throatDiameterMm + " mm is below " + MIN_ORIFICE_DIAMETER_MM + " mm");
+    if (!(boreDiameterMm >= MIN_ORIFICE_DIAMETER_MM)) {
+      violations.add("d = " + boreDiameterMm + " mm is below " + MIN_ORIFICE_DIAMETER_MM + " mm");
     }
-    double pipeDiameterMm = getPipeDiameter("mm");
     if (!(pipeDiameterMm >= MIN_PIPE_DIAMETER_MM && pipeDiameterMm <= MAX_PIPE_DIAMETER_MM)) {
       violations
           .add("D = " + pipeDiameterMm + " mm outside " + MIN_PIPE_DIAMETER_MM + " to " + MAX_PIPE_DIAMETER_MM + " mm");
     }
-    double beta = getBetaRatio();
+    double beta = boreDiameterMm / pipeDiameterMm;
     if (!(beta >= MIN_BETA && beta <= MAX_BETA)) {
       violations.add("beta = " + beta + " outside " + MIN_BETA + " to " + MAX_BETA);
     }
-    if (!isWithinExpansibilityPressureRatio()) {
+    if (!withinPressureRatio) {
       violations.add("p2 / p1 below 0.75");
     }
-    double reynoldsD = getReynoldsNumberPipe();
     if (!Double.isNaN(reynoldsD)) {
       if (tappingArrangement == TappingArrangement.FLANGE) {
         double minReynolds = Math.max(5000.0, 170.0 * beta * beta * pipeDiameterMm);

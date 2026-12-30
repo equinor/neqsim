@@ -137,6 +137,30 @@ from a fluid model. In that workflow:
 - check that bubble-point and live-oil-density calculations are finite and physically credible;
 - preserve the measured-property screen as a comparison when suitable data exist.
 
+`calculateSaturationPressure()` returns NaN when the fluid has no bubble point at the reservoir temperature, for
+example for a gas. `performScreening()` then says that the risk is not available.
+
+The MCP tool `runFlowAssurance` with `asphalteneStability` uses the same calculation for `components` at
+`temperature_C` and `pressure_bara`. The fields `reservoirPressure_bara`, `saturationPressure_bara` and
+`density_kg_m3` go before calculated values. `deBoerBasis` in the reply shows the numbers used and where they come
+from. Prefer a measured density: cubic equations of state can be several percent off for liquids, and a too low
+density gives a too high risk.
+
+
+For the independent SARA screen, the MCP interface accepts laboratory weight percentages (sum 100)
+or mass fractions (sum 1.0), preserving the analyzer's 1% total tolerance. For example, supply this
+JSON as the value of `flowAssuranceJson` to `runFlowAssurance`:
+
+```json
+{"analysis":"asphalteneStability","reservoirPressure_bara":260,"saturationPressure_bara":144,
+ "density_kg_m3":607,"SARA":{"saturates":62,"aromatics":26,"resins":9,"asphaltenes":3}}
+```
+
+The equivalent fractions are 0.62, 0.26, 0.09 and 0.03. `saraBasis` records the input unit,
+original total and mass fractions passed to the native analyzer, with no renormalization of an
+off-total assay. The two screens remain independent. Missing, negative, nonfinite or invalid-total
+SARA values return an input error instead of a stability result.
+
 A fluid model adds property-model uncertainty; it does not convert the empirical chart into a
 thermodynamic precipitation model.
 

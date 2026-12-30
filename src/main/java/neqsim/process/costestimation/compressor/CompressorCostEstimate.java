@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import neqsim.process.costestimation.UnitCostEstimateBaseClass;
 import neqsim.process.mechanicaldesign.compressor.CompressorMechanicalDesign;
+import neqsim.process.mechanicaldesign.compressor.PositiveDisplacementSizing;
 
 /**
  * Cost estimation class for compressors.
@@ -23,6 +24,9 @@ public class CompressorCostEstimate extends UnitCostEstimateBaseClass {
 
   /** Compressor type. */
   private String compressorType = "centrifugal";
+
+  /** True when the compressor type was set by the user. */
+  private boolean typeSet = false;
 
   /** Driver type. */
   private String driverType = "electric-motor";
@@ -62,15 +66,28 @@ public class CompressorCostEstimate extends UnitCostEstimateBaseClass {
    */
   public void setCompressorType(String type) {
     this.compressorType = type;
+    this.typeSet = true;
   }
 
   /**
-   * Get the compressor type.
+   * Get the compressor type: the one set here, or else the screw or reciprocating type of the mechanical design.
    *
    * @return compressor type
    */
   public String getCompressorType() {
-    return compressorType;
+    PositiveDisplacementSizing sizing = getPositiveDisplacementSizing();
+    return typeSet || sizing == null ? compressorType : sizing.getType().getLabel();
+  }
+
+  /**
+   * Get the screw or reciprocating size of the mechanical design.
+   *
+   * @return the size, or null for a centrifugal design
+   */
+  private PositiveDisplacementSizing getPositiveDisplacementSizing() {
+    return mechanicalEquipment instanceof CompressorMechanicalDesign
+        ? ((CompressorMechanicalDesign) mechanicalEquipment).getPositiveDisplacementSizing()
+        : null;
   }
 
   /**
@@ -144,6 +161,10 @@ public class CompressorCostEstimate extends UnitCostEstimateBaseClass {
     if (stagesSet) {
       return Math.max(1, numberOfStages);
     }
+    PositiveDisplacementSizing sizing = getPositiveDisplacementSizing();
+    if (sizing != null && sizing.isFeasible()) {
+      return sizing.getStages();
+    }
     double ratio = Double.NaN;
     try {
       if (mechanicalEquipment != null
@@ -188,11 +209,11 @@ public class CompressorCostEstimate extends UnitCostEstimateBaseClass {
 
     // Calculate compressor cost
     double compressorCost;
-    if ("reciprocating".equalsIgnoreCase(compressorType)) {
+    if ("reciprocating".equalsIgnoreCase(getCompressorType())) {
       compressorCost = getCostCalculator().calcReciprocatingCompressorCost(power);
-    } else if ("screw".equalsIgnoreCase(compressorType)) {
+    } else if ("screw".equalsIgnoreCase(getCompressorType())) {
       compressorCost = calcScrewCompressorCost(power);
-    } else if ("axial".equalsIgnoreCase(compressorType)) {
+    } else if ("axial".equalsIgnoreCase(getCompressorType())) {
       compressorCost = calcAxialCompressorCost(power);
     } else {
       // Default centrifugal
@@ -337,7 +358,7 @@ public class CompressorCostEstimate extends UnitCostEstimateBaseClass {
     }
 
     // Reciprocating compressors have higher maintenance
-    double maintenanceFactor = "reciprocating".equalsIgnoreCase(compressorType) ? 0.06 : 0.04;
+    double maintenanceFactor = "reciprocating".equalsIgnoreCase(getCompressorType()) ? 0.06 : 0.04;
     return purchasedEquipmentCost * maintenanceFactor;
   }
 
@@ -365,7 +386,7 @@ public class CompressorCostEstimate extends UnitCostEstimateBaseClass {
 
     calculateCostEstimate();
 
-    breakdown.put("compressorType", compressorType);
+    breakdown.put("compressorType", getCompressorType());
     breakdown.put("driverType", driverType);
     breakdown.put("numberOfStages", getNumberOfSections());
     breakdown.put("includeDriver", includeDriver);

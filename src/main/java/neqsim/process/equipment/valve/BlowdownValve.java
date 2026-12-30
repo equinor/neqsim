@@ -33,22 +33,18 @@ import neqsim.process.equipment.stream.StreamInterface;
  * Splitter splitter = new Splitter("Gas Splitter", separator.getGasOutStream());
  * splitter.setSplitFactors(new double[] {1.0, 0.0}); // Initially all to process
  *
- * // Create blowdown valve (normally closed)
+ * // Create blowdown valve (normally closed). Cv sets the blowdown rate, also for a downstream orifice.
  * BlowdownValve bdValve = new BlowdownValve("BD-101", splitter.getSplitStream(1));
  * bdValve.setOpeningTime(5.0); // 5 seconds to fully open
+ * bdValve.setCv(60.0);
+ * bdValve.setOutletPressure(1.5); // Flare header pressure
  *
- * // Create orifice to control blowdown flow rate
- * ThrottlingValve orifice = new ThrottlingValve("BD Orifice", bdValve.getOutletStream());
- * orifice.setCv(150.0); // Size for controlled depressurization
- * orifice.setOutletPressure(1.5); // Flare header pressure
- *
- * // In emergency situation
+ * // In emergency situation. The valves decide the flow of each branch, so the splitter is not changed.
  * bdValve.activate(); // Open blowdown valve
- * splitter.setSplitFactors(new double[] {0.0, 1.0}); // Redirect flow to blowdown
  *
  * // In dynamic simulation loop
  * system.runTransient(dt, UUID.randomUUID());
- * // Valve gradually opens and gas flows to flare through orifice
+ * // Valve gradually opens and gas flows to flare
  * </pre>
  *
  * @author ESOL
@@ -214,6 +210,20 @@ public class BlowdownValve extends ThrottlingValve {
 
     // Run base class transient calculation
     super.runTransient(dt, id);
+  }
+
+  /**
+   * Lets an activated valve calculate its flow from Cv and pressure difference although it had no flow before.
+   *
+   * <p>
+   * A blowdown valve is closed in normal operation, so it always starts from zero flow.
+   * </p>
+   *
+   * @return true when the valve is activated and not closed
+   */
+  @Override
+  protected boolean isZeroFlowPressureBoundaryEnabled() {
+    return isActivated && getPercentValveOpening() > 0.0;
   }
 
   /** {@inheritDoc} */

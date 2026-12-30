@@ -37,6 +37,17 @@ above available to it. `ProcessSystem.makeRecycles()` and `ProcessModel.makeRecy
 implicit loops and close them with tuned recycles - see
 [Automatic recycle insertion](../process/controllers.md#automatic-recycle-insertion).
 
+### Unit order and convergence
+
+Add units in calculation order: each unit after the units that feed it, and the `Recycle` last. Each pass then uses the
+current tear stream everywhere, and the loop converges in the fewest passes.
+
+`ProcessSystem` also handles units that were added too early, for example a `Mixer` added before the valves that feed
+it. Such a unit reads the previous pass, so the recycle can compare two old states and look converged while the mass
+balance is open. The solver counts the delayed connections on the worst path and requires that many extra converged
+passes before it accepts the solution. Units downstream of the loops are repeated in the same way. The result is the
+same as in calculation order, but a loop with one delayed connection can need about twice as many passes.
+
 ---
 
 ## Understanding Recycles
@@ -114,7 +125,7 @@ recycle.setAccelerationMethod(AccelerationMethod.DIRECT_SUBSTITUTION);
 
 ### Per-recycle acceleration coordinates
 
-A `Recycle` accelerates the **overall mole fractions** in component order. Its
+By default a `Recycle` accelerates the **overall mole fractions** in component order. Its
 Broyden matrix is therefore `n` by `n` for `n` components. Temperature, pressure
 and total molar flow retain the current mixed/flashed return-stream values;
 there are no unused thermal or flow coordinates in the accelerator.
@@ -131,11 +142,35 @@ the previous tear estimate, so damping or clipping cannot hide a residual.
 This scope applies to acceleration inside each `Recycle`. The separate
 `RecycleController` simultaneous-acceleration interface has its own coordinates.
 
+#### Flow acceleration
+
+`setFlowAcceleration(true)` replaces the mole fractions with the `n` component molar
+flows, so the total return flow is extrapolated too. Use it for loops that return most
+of their own flow. JSON processes take `"flowAcceleration": true` in the `Recycle`
+properties. The setting has no effect with direct substitution.
+
+- One step changes the total flow by at most a factor of three from the calculated return.
+- A component proposed at zero or below keeps its calculated flow.
+- Convergence is still tested on the unaccelerated return.
+
+Passes for three successive solves (feed 100, 110 and 80 t/h) of a separator at 2 bara
+whose recompressed and cooled gas returns its condensate, tolerance 1e-3
+(`RecycleFlowAccelerationTest`):
+
+| Separator temperature | Direct | Wegstein, composition | Wegstein, flow | Broyden, composition | Broyden, flow |
+| --- | --- | --- | --- | --- | --- |
+| 70 °C | 23 + 17 + 21 | 17 + 13 + 16 | 18 + 13 + 13 | 15 + 16 + 18 | 16 + 12 + 15 |
+| 85 °C | 31 + 22 + 26 | 23 + 17 + 20 | 17 + 12 + 13 | 17 + 23 + 25 | 21 + 15 + 19 |
+| 100 °C | 38 + 26 + 32 | 26 + 20 + 23 | 15 + 12 + 15 | 30 + 27 + 22 | 28 + 25 + 27 |
+
+The gain grows with the share of the flow that returns. Prefer Wegstein for this
+pattern; Broyden gained little or nothing here.
+
 #### Diagnostic compatibility
 
 | API | Coordinate layout |
 | --- | --- |
-| `getCompositionWegsteinQFactors()` | `n` factors for overall mole fractions in component order |
+| `getCompositionWegsteinQFactors()` | `n` factors for overall mole fractions, or component flows with flow acceleration, in component order |
 | `getWegsteinQFactors()` | Existing `3 + n` layout; T, P and flow entries are reserved zeros, followed by composition factors |
 | `getBroydenAccelerator().getInverseJacobian()` | `n` by `n` composition matrix for this recycle |
 
@@ -586,6 +621,10 @@ void setWegsteinQMin(double qMin)  // Default: -5.0
 void setWegsteinQMax(double qMax)  // Default: 0.0
 double getWegsteinQMin()
 double getWegsteinQMax()
+
+// Variables of Wegstein and Broyden
+void setFlowAcceleration(boolean flow)  // Default: false, composition only
+boolean isFlowAcceleration()
 
 // Tolerances
 void setTolerance(double tolerance)

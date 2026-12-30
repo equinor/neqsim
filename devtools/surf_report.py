@@ -16,6 +16,8 @@ import matplotlib.pyplot as plt  # noqa: E402
 import psr_report  # noqa: E402
 import surf_dataset  # noqa: E402
 import surf_sheets_a  # noqa: E402
+import surf_spec  # noqa: E402
+import surf_validate  # noqa: E402
 
 PALETTE = ["#1f3a5f", "#b03a2e", "#1e8449", "#7d3c98", "#b9770e", "#117a8b"]
 STYLES = ["-", "--", "-.", ":", (0, (5, 1.5)), (0, (3, 1, 1, 1, 1, 1))]
@@ -26,6 +28,14 @@ def _style(ds):
         c["id"]: (PALETTE[i % len(PALETTE)], STYLES[i % len(STYLES)])
         for i, c in enumerate(ds["cases"])
     }
+
+
+def _pressure_by_case(cases, node):
+    """Reservoir pressure used for one well: a single value, or one value per case when the cases differ."""
+    used = [(c["id"], surf_spec.reservoir_pressure_bara(c, node)) for c in cases]
+    if len({pressure for _case, pressure in used}) == 1:
+        return "%g" % used[0][1]
+    return ", ".join("%s %g" % item for item in used)
 
 
 def make_figures(ds, fig_dir):
@@ -757,6 +767,16 @@ class SurfReportBuilder(psr_report.ReportBuilder):
             "DNV-ST-F101, F201 and F301 cover different systems, so passing one screen satisfies none of the others; DNV-RP-O101 is a documentation reference and ISO process symbols alone do not establish SURF design conformance."
         )
 
+    def closed_in_statement(self):
+        """Sentences that compare the design pressures with the closed-in pressure, for every concept."""
+        found = surf_validate.closed_in_messages(self.ds)
+        if found:
+            return " ".join(found)
+        return (
+            "No production line with a stated design pressure is below the highest reservoir pressure of the producers, "
+            "which is used as a safe first estimate of the closed-in pressure."
+        )
+
     # --- 4 interfaces ---
     def interfaces(self):
         ds = self.ds
@@ -823,7 +843,7 @@ class SurfReportBuilder(psr_report.ReportBuilder):
                             if "productivity_index_msm3d_per_bar2" in w
                             else "Jm %.2f kg/s/bar" % w["injectivity_kg_s_per_bar"]
                         ),
-                        "%g" % w["reservoir_pressure_bara"],
+                        _pressure_by_case(ds["cases"], n),
                         "%g"
                         % w.get(
                             "wellhead_temperature_c",
@@ -837,13 +857,13 @@ class SurfReportBuilder(psr_report.ReportBuilder):
                 "Tag",
                 "Role",
                 "Inflow basis (specified)",
-                "Reservoir p (bara)",
+                "Reservoir p used, by case (bara)",
                 "Wellhead T / fracture p",
             ],
             rows,
             caption="Well boundary data (synthetic; producers: wellhead temperature degC, injectors: fracture pressure bara)",
             font=7,
-            widths=[14, 20, 28, 52, 24, 32],
+            widths=[14, 20, 26, 42, 38, 30],
             align=["left"] * 6,
         )
         rows = [
@@ -1191,6 +1211,10 @@ class SurfReportBuilder(psr_report.ReportBuilder):
                 self.criterion_results("hydrate_margin_min_k"),
                 self.criterion_results("cooldown_time_h"),
             )
+        )
+        self.P(
+            "The p/p design ratio uses the highest solved flowing pressure. "
+            + self.closed_in_statement()
         )
         self.P(
             "The erosion screen uses a C-factor of %g in SI units. The reference concept criteria give %s."

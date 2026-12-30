@@ -365,7 +365,10 @@ public class BowTieAnalyzer implements Serializable {
           break;
         }
 
-        if (matches) {
+        // The generator can run more than once. A function that is already in the bow-tie must not get credit twice.
+        boolean alreadyAdded = model.getBarriers().stream()
+            .anyMatch(existing -> sif.getName().equals(existing.getId()));
+        if (matches && !alreadyAdded) {
           BowTieModel.Barrier barrier = new BowTieModel.Barrier(sif.getName(), sif.getName(), sif.getPfdAvg());
           barrier.setBarrierType(BowTieModel.BarrierType.PREVENTION);
           barrier.setSif(sif);

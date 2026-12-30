@@ -10,12 +10,14 @@ import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.EosGeFlashModel;
 import neqsim.thermo.system.HybridEosGeFlashModel;
 import neqsim.thermo.system.ReactiveAmineFlash;
+import neqsim.thermo.system.ReactiveIonicFlashRecovery;
 import neqsim.thermo.system.ReactiveMegFlash;
 import neqsim.thermo.system.ReactiveElectrolyteCPAMMFlash;
 import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemThermo;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.thermodynamicoperations.flashops.reactiveflash.ReactiveMultiphaseTPflash;
 import neqsim.util.exception.IsNaNException;
 import neqsim.util.exception.TooManyIterationsException;
 
@@ -30,6 +32,8 @@ public class TPflash extends Flash {
   private static final long serialVersionUID = 1000;
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(TPflash.class);
+  /** Reason why the last reactive electrolyte result is unverified, or an empty text. */
+  private String reactiveEndpointWarning = "";
   /** Local lower-temperature seed step for the rare hydrocarbon endpoint continuation rescue. */
   private static final double MULTIPHASE_RESCUE_TEMPERATURE_STEP = 2.0;
   /** Lower sum(zK) bound for a general gas endpoint rescue. */
@@ -66,6 +70,8 @@ public class TPflash extends Flash {
   private static final double LIQUID_LIQUID_CRITICAL_TEMPERATURE_MARGIN = 115.0;
   /** Minimum critical-temperature margin above the flash temperature for a single-endpoint retry. */
   private static final double MULTIPHASE_ENDPOINT_CRITICAL_TEMPERATURE_MARGIN = 80.0;
+  /** Volume over covolume above which a liquid is near its critical point; same cutoff as the phase labels. */
+  private static final double EXPANDED_LIQUID_VOLUME_OVER_B = 1.75;
   /** Minimum gas-phase V/B ratio that justifies a second stability minimum search. */
   private static final double METASTABLE_GAS_VOLUME_OVER_B_LIMIT = 4.0;
   /** Maximum beta for replacing an invalid incipient sour-gas phase with a balanced endpoint. */
@@ -115,6 +121,8 @@ public class TPflash extends Flash {
   private static final double COLLAPSED_HYDROCARBON_MATERIAL_BALANCE_TOLERANCE = 1.0e-10;
   /** Maximum component-balance error accepted after neutral two-phase amount synchronization. */
   private static final double NEUTRAL_TWO_PHASE_AMOUNT_BALANCE_TOLERANCE = 1.0e-10;
+  /** Smallest mole fraction of ions that makes a gas-only result wrong. Smaller amounts are numerical placeholders. */
+  private static final double SIGNIFICANT_ION_FRACTION = 1.0e-10;
   /** Minimum component-balance error that activates neutral two-phase amount synchronization. */
   private static final double NEUTRAL_TWO_PHASE_AMOUNT_REPAIR_THRESHOLD = 1.0e-8;
   /** Maximum beta correction accepted by final neutral two-phase amount synchronization. */
@@ -131,6 +139,8 @@ public class TPflash extends Flash {
   private static final double PHASE_ROOT_EQUILIBRIUM_TOLERANCE = 1.0e-8;
   /** Target log-fugacity residual for polishing a qualified neutral two-phase endpoint. */
   private static final double NEUTRAL_TWO_PHASE_POLISH_FUGACITY_TOLERANCE = 1.0e-12;
+  /** Numerical floor for the residual target as one of the two cubic phases disappears. */
+  private static final double EXPANDED_LIQUID_FUGACITY_FLOOR = 1.0e-14;
   /** Maximum absolute Z or composition change for recognizing an unchanged stable one-phase state. */
   private static final double UNCHANGED_SINGLE_PHASE_STATE_TOLERANCE = 1.0e-11;
   /** Maximum final SSI updates retained for legacy neutral endpoint repair. */
@@ -681,6 +691,32 @@ public class TPflash extends Flash {
   }
 
   /**
+   * Tells whether this flash must look for one selected solid in a neutral mixture.
+   *
+   * <p>
+   * {@link SolidFlash1} then finds all stable fluid phases first and adds the solid afterwards. The older route in
+   * {@link #solidPhaseFlash()} skips several checks for a missing liquid phase while the solid check is on, and could
+   * report ice above 0 °C where the water phase was missing. That route is kept for pure components, for several
+   * selected solids and for fluids with ions, reactions, wax or hydrate.
+   * </p>
+   *
+   * @return true when exactly one component of a neutral mixture is selected
+   */
+  private boolean hasOneSelectedSolidInMixture() {
+    if (!solidCheck || !system.doSolidPhaseCheck() || !PureSolidPrecipitation.supports(system)
+        || system.isMultiphaseWaxCheck() || system.getHydrateCheck() || system.isForcePhaseTypes()) {
+      return false;
+    }
+    int selected = 0;
+    for (int component = 0; component < system.getNumberOfComponents(); component++) {
+      if (system.getPhase(0).getComponent(component).doSolidCheck()) {
+        selected++;
+      }
+    }
+    return selected == 1;
+  }
+
+  /**
    * {@inheritDoc}
    *
    * <p>
@@ -699,6 +735,7 @@ public class TPflash extends Flash {
    */
   @Override
   public void run() {
+    reactiveEndpointWarning = "";
     if (ReactiveElectrolyteCPAMMFlash.appliesTo(system)) {
       ReactiveElectrolyteCPAMMFlash.solve(system, candidate -> new TPflash(candidate, solidCheck).run());
       return;
@@ -728,6 +765,11 @@ public class TPflash extends Flash {
       return;
     }
 
+    if (hasOneSelectedSolidInMixture()) {
+      new SolidFlash1(system).run();
+      return;
+    }
+
     // Warm-start safety: if the previous flash converged to 3+ phases, the
     // K-values stored on phase[0]/phase[1] only describe the gas ↔ HC-liquid
     // split and are blind to the aqueous (or second liquid) phase. Using them
@@ -741,12 +783,28 @@ public class TPflash extends Flash {
     if (disableWarmStart) {
       neqsim.thermo.ThermodynamicModelSettings.setUseWarmStartKValues(false);
     }
+    final double[] reactiveFeed = !solidCheck && ReactiveIonicFlashRecovery.appliesTo(system)
+        ? ReactiveIonicFlashRecovery.readInventory(system)
+        : null;
     try {
       if (!flashStableWaterIonBrine()) {
-        runInternal();
+        try {
+          runInternal();
+        } catch (IllegalStateException failure) {
+          if (reactiveFeed == null
+              || !ReactiveIonicFlashRecovery.recover(system, reactiveFeed, TPflash::solveCoupledReactions).isEmpty()) {
+            throw failure;
+          }
+        }
+        if (reactiveFeed != null && !ReactiveIonicFlashRecovery.isConsistent(system, reactiveFeed)) {
+          reactiveEndpointWarning = ReactiveIonicFlashRecovery.recover(system, reactiveFeed,
+              TPflash::solveCoupledReactions);
+        }
         if (phaseRemovedDuringFlash) {
           recoverNonconservativeHydrocarbonCollapse();
         }
+        moveWaterToActivityModel();
+        recoverBrineReturnedAsGas();
       }
       repairInvalidMultiphaseHydrocarbonEndpoint();
       synchronizeEquilibratedAqueousPhaseAmounts();
@@ -762,6 +820,38 @@ public class TPflash extends Flash {
         neqsim.thermo.ThermodynamicModelSettings.setUseWarmStartKValues(prevWarmStart);
       }
     }
+  }
+
+  /**
+   * Get the reason why the result of a reactive electrolyte flash is not a verified equilibrium.
+   *
+   * <p>
+   * The text is not empty when the neutral fugacities or the material balance of the result failed the check and the
+   * coupled solver could not replace it. The fluid then holds the unverified result. An empty text means that no check
+   * failed. Fluids outside {@link ReactiveIonicFlashRecovery#appliesTo(SystemInterface)} and results without an aqueous
+   * phase are not checked.
+   * </p>
+   *
+   * @return reason, or an empty text
+   */
+  public String getReactiveEndpointWarning() {
+    return reactiveEndpointWarning;
+  }
+
+  /**
+   * Solve the phase split and the aqueous reactions together with the modified RAND method.
+   *
+   * @param fluid isolated reactive electrolyte fluid
+   * @return true when the coupled solver converged
+   */
+  private static boolean solveCoupledReactions(SystemInterface fluid) {
+    ReactiveMultiphaseTPflash flash = new ReactiveMultiphaseTPflash(fluid);
+    if (!fluid.doMultiPhaseCheck()) {
+      // Without the multiphase check the ordinary flash returns at most two phases.
+      flash.setMaxNumberOfPhases(2);
+    }
+    flash.run();
+    return flash.isConverged();
   }
 
   /**
@@ -834,12 +924,8 @@ public class TPflash extends Flash {
         || system.getHydrateCheck() || system.isMultiphaseWaxCheck()) {
       return false;
     }
-    for (int componentIndex = 0; componentIndex < system.getNumberOfComponents(); componentIndex++) {
-      neqsim.thermo.component.ComponentInterface component = system.getComponent(componentIndex);
-      if (!"water".equals(component.getComponentName()) && !component.isIsIon() && component.getIonicCharge() == 0.0
-          && component.getNumberOfmoles() > 0.0) {
-        return false;
-      }
+    if (!hasOnlyWaterAndIons()) {
+      return false;
     }
     try {
       SystemInterface aqueousCandidate = system.clone();
@@ -852,19 +938,7 @@ public class TPflash extends Flash {
         return false;
       }
       aqueousCandidate.init(1);
-      PhaseInterface aqueous = aqueousCandidate.getPhase(0);
-      int waterIndex = aqueous.getComponent("water").getComponentNumber();
-      SystemInterface vaporCandidate = aqueousCandidate.clone();
-      vaporCandidate.isChemicalSystem(false);
-      vaporCandidate.setEmptyFluid();
-      vaporCandidate.addComponent(waterIndex, aqueousCandidate.getTotalNumberOfMoles());
-      vaporCandidate.setForceSinglePhase(PhaseType.GAS);
-      vaporCandidate.init(1);
-      PhaseInterface vapor = vaporCandidate.getPhase(0);
-      double aqueousWaterFugacity = aqueous.getFugacity(waterIndex);
-      double vaporWaterFugacity = vapor.getFugacity(waterIndex);
-      if (!(aqueousWaterFugacity > 0.0) || !Double.isFinite(aqueousWaterFugacity) || !(vaporWaterFugacity > 0.0)
-          || !Double.isFinite(vaporWaterFugacity) || aqueousWaterFugacity > vaporWaterFugacity) {
+      if (!isBelowBoilingPoint(aqueousCandidate)) {
         return false;
       }
       system.setTotalNumberOfMoles(aqueousCandidate.getTotalNumberOfMoles());
@@ -875,6 +949,177 @@ public class TPflash extends Flash {
       logger.debug("Aqueous brine endpoint trial failed: {}", ex.getMessage());
       return false;
     }
+  }
+
+  /**
+   * Tells whether water is the only neutral component with an amount above zero.
+   *
+   * @return true for a brine without gas, oil or solvent
+   */
+  private boolean hasOnlyWaterAndIons() {
+    for (int componentIndex = 0; componentIndex < system.getNumberOfComponents(); componentIndex++) {
+      neqsim.thermo.component.ComponentInterface component = system.getComponent(componentIndex);
+      if (!"water".equals(component.getComponentName()) && !component.isIsIon() && component.getIonicCharge() == 0.0
+          && component.getNumberOfmoles() > 0.0) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Compares the water fugacity of a single-phase brine with that of pure steam at the same state.
+   *
+   * <p>
+   * Steam is the only gas that a brine without other neutral components can form. The brine is stable as a liquid as
+   * long as its water has the lower fugacity.
+   * </p>
+   *
+   * @param brine initialized single-phase aqueous fluid
+   * @return true when both fugacities are valid and no steam forms
+   */
+  private static boolean isBelowBoilingPoint(SystemInterface brine) {
+    int waterIndex = brine.getPhase(0).getComponent("water").getComponentNumber();
+    SystemInterface steam = brine.clone();
+    steam.isChemicalSystem(false);
+    steam.setEmptyFluid();
+    steam.addComponent(waterIndex, brine.getTotalNumberOfMoles());
+    steam.setForceSinglePhase(PhaseType.GAS);
+    steam.init(1);
+    double brineWaterFugacity = brine.getPhase(0).getFugacity(waterIndex);
+    double steamWaterFugacity = steam.getPhase(0).getFugacity(waterIndex);
+    return brineWaterFugacity > 0.0 && Double.isFinite(brineWaterFugacity) && steamWaterFugacity > 0.0
+        && Double.isFinite(steamWaterFugacity) && brineWaterFugacity <= steamWaterFugacity;
+  }
+
+  /**
+   * Solves the feed again when liquid water ended in the gas and oil model of an EOS-GE system.
+   *
+   * <p>
+   * A system such as {@code SystemPitzer} has a cubic equation for gas and oil, and an activity model for water with
+   * ions. Without the multiphase check, the flash compares the Gibbs energies of the two models for the whole feed. The
+   * models have different reference states, so that comparison says nothing about water or a brine, and the cubic
+   * equation often wins. The ion activity coefficients are then close to one.
+   * </p>
+   *
+   * <p>
+   * The hybrid multiphase flash gives each phase its own model. It also finds the steam, gas or oil next to the brine,
+   * so the result can have more phases than before. It is also used when the ordinary flash gave only the aqueous
+   * phase, but that phase is oversaturated with gas or oil.
+   * </p>
+   */
+  private void moveWaterToActivityModel() {
+    if (!(system instanceof HybridEosGeFlashModel) || system.doMultiPhaseCheck() || system.isForcePhaseTypes()
+        || system.isChemicalSystem() || solidCheck || system.doSolidPhaseCheck() || system.isMultiphaseWaxCheck()) {
+      return;
+    }
+    HybridEosGeFlashModel model = (HybridEosGeFlashModel) system;
+    if (!model.isHybridEosGeTopologyConfigured()) {
+      return;
+    }
+    // The search for a missing phase changes the phases when it finds one. The hybrid flash resets them.
+    if (!hasWaterInEosModel(model) && !model.addMissingEosPhase()) {
+      return;
+    }
+    try {
+      system.setMultiPhaseCheck(true);
+      new TPHybridEosGeFlash(system, model).run();
+    } catch (RuntimeException ex) {
+      logger.warn(
+          "TPflash could not solve the aqueous phase with its activity model at {} K and {} bara. "
+              + "The aqueous properties are not valid: {}",
+          system.getTemperature(), system.getPressure(), ex.getMessage());
+      // The failed solution changed the phases, so the ordinary flash starts again from the feed.
+      system.setMultiPhaseCheck(false);
+      system.setNumberOfPhases(2);
+      system.setPhaseIndex(0, 0);
+      system.setPhaseIndex(1, 1);
+      runInternal();
+    } finally {
+      system.setMultiPhaseCheck(false);
+    }
+  }
+
+  /**
+   * Finds a liquid of mostly water, a phase with ions, or a single phase of mostly water in the gas and oil model.
+   *
+   * <p>
+   * The phase type alone is not enough: liquid H2S is also labelled aqueous. A single phase of mostly water can be
+   * steam. The cubic equation cannot decide that, because it does not have the vapour pressure of the activity model.
+   * </p>
+   *
+   * @param model phase roles of the system
+   * @return true when the activity model must decide
+   */
+  private boolean hasWaterInEosModel(HybridEosGeFlashModel model) {
+    for (int phaseNumber = 0; phaseNumber < system.getNumberOfPhases(); phaseNumber++) {
+      PhaseInterface phase = system.getPhase(phaseNumber);
+      if (model.isHybridEosGeAqueousPhase(phaseNumber) || !phase.hasComponent("water")) {
+        continue;
+      }
+      boolean mostlyWater = phase.getComponent("water").getx() > 0.5;
+      boolean canBeLiquid = system.getNumberOfPhases() == 1 || phase.getType() == PhaseType.AQUEOUS;
+      if ((mostlyWater && canBeLiquid) || ionFraction(phase) > SIGNIFICANT_ION_FRACTION) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Returns a brine to its liquid root when the flash put water and ions in a single gas phase.
+   *
+   * <p>
+   * The flash picks the root of a single phase from the Gibbs energy of the whole feed. Near the boiling point of a
+   * concentrated brine the gas root can win, because the fugacity coefficients of ions have no meaning in a gas. Ions
+   * cannot evaporate, so that result is never right. For a feed of water and ions the liquid is the answer below the
+   * boiling point, which follows from the water fugacity alone. A brine that boils, and a feed with other neutral
+   * components, keeps its result, and a warning is logged. All other results cost one check of the phase type.
+   * </p>
+   */
+  private void recoverBrineReturnedAsGas() {
+    if (system.getNumberOfPhases() != 1 || system.getPhase(0).getType() != PhaseType.GAS || system.isForcePhaseTypes()
+        || system.isChemicalSystem() || !system.getPhase(0).hasComponent("water")
+        || ionFraction(system.getPhase(0)) < SIGNIFICANT_ION_FRACTION) {
+      return;
+    }
+    // Systems with an activity model for the liquid keep another phase class in the gas slot.
+    boolean oneModelForAllPhases = system.getPhases()[0].getClass() == system.getPhases()[1].getClass();
+    if (oneModelForAllPhases && hasOnlyWaterAndIons()) {
+      try {
+        SystemInterface brine = system.clone();
+        for (int component = 0; component < brine.getNumberOfComponents(); component++) {
+          brine.getPhase(0).getComponent(component).setx(brine.getPhase(0).getComponent(component).getz());
+        }
+        brine.setForceSinglePhase(PhaseType.AQUEOUS);
+        brine.setBeta(0, 1.0);
+        brine.init(1);
+        if (isBelowBoilingPoint(brine)) {
+          copyFlashStateFrom(brine);
+          return;
+        }
+      } catch (RuntimeException ex) {
+        logger.debug("Liquid root of a brine returned as gas failed: {}", ex.getMessage());
+      }
+    }
+    logger.warn("TPflash left ions in a single gas phase at {} K and {} bara. The result is not an equilibrium.",
+        system.getTemperature(), system.getPressure());
+  }
+
+  /**
+   * Sums the mole fractions of the ions in a phase.
+   *
+   * @param phase phase to check
+   * @return mole fraction of all ions together
+   */
+  private static double ionFraction(PhaseInterface phase) {
+    double fraction = 0.0;
+    for (int component = 0; component < phase.getNumberOfComponents(); component++) {
+      if (phase.getComponent(component).getIonicCharge() != 0) {
+        fraction += phase.getComponent(component).getx();
+      }
+    }
+    return fraction;
   }
 
   /**
@@ -1506,6 +1751,8 @@ public class TPflash extends Flash {
     // with brine, retain the ionic K-value constraint until the multiphase refinement.
     boolean ionicHydrateTrial = system.getHydrateCheck() && system.doMultiPhaseCheck()
         && system instanceof neqsim.thermo.system.SystemElectrolyteCPAstatoil && system.hasIons();
+    // Set after a NaN or infinite Newton step. The two-phase stage then ends with the last finite split.
+    boolean newtonStepNonFinite = false;
     int timeFromLastGibbsFail = 0;
     int iterationLimit = gammaPhiModel == null ? maxNumberOfIterations
         : Math.max(maxNumberOfIterations, DIRECT_GAMMA_PHI_MAXIMUM_ITERATIONS);
@@ -1558,7 +1805,8 @@ public class TPflash extends Flash {
           }
           try {
             deviation = usingDirectVleSeed ? secondOrderSolver.solveDirectVleStep() : secondOrderSolver.solve();
-            if (secondOrderSolver.wasLastStepDiscarded()) {
+            newtonStepNonFinite = secondOrderSolver.wasLastStepNonFinite();
+            if (secondOrderSolver.wasLastStepDiscarded() && !newtonStepNonFinite) {
               sucsSubs();
             }
           } catch (Exception ex) {
@@ -1581,7 +1829,7 @@ public class TPflash extends Flash {
           timeFromLastGibbsFail++;
           setNewK();
         }
-      } while ((deviation > 1e-10) && (iterations < iterationLimit));
+      } while ((deviation > 1e-10) && (iterations < iterationLimit) && !newtonStepNonFinite);
 
       if (system.isChemicalSystem()) {
         oldChemDiff = chemdev;
@@ -2132,7 +2380,8 @@ public class TPflash extends Flash {
     if (system.getNumberOfPhases() == 1) {
       if ((!isNearCriticalRichGasRefinementCase()
           && !hasPotentialAsymmetricNeutralInstability(MULTIPHASE_ENDPOINT_CRITICAL_TEMPERATURE_MARGIN))
-          || !hasPotentialMultiphaseEndpoint(system.getPhase(0).getType())) {
+          || !(hasPotentialMultiphaseEndpoint(system.getPhase(0).getType())
+              || isExpandedLiquid(system.getPhase(0)) && hasPotentialMultiphaseEndpoint(PhaseType.GAS))) {
         return;
       }
     } else {
@@ -3146,14 +3395,37 @@ public class TPflash extends Flash {
   /**
    * Checks that a bounded beta refinement has not changed either selected phase identity.
    *
+   * <p>
+   * Gas and oil count as one class. The label of a dense hydrocarbon or CO2 phase follows its volume and can change
+   * from gas to oil while the refinement converges on the same phase. Rejecting that would discard a valid split. The
+   * callers check material balance, equal fugacities and Gibbs energy.
+   * </p>
+   *
    * @param candidate refined thermodynamic system
    * @param referencePhaseTypes phase types captured before refinement
-   * @return true when the same two phase types remain at the same phase indices
+   * @return true when two phases of the same classes remain at the same phase indices
    */
   static boolean preservesTwoPhaseActiveSet(SystemInterface candidate, PhaseType[] referencePhaseTypes) {
     return candidate.getNumberOfPhases() == 2 && referencePhaseTypes != null && referencePhaseTypes.length == 2
-        && candidate.getPhase(0).getType() == referencePhaseTypes[0]
-        && candidate.getPhase(1).getType() == referencePhaseTypes[1];
+        && isSamePhaseClass(candidate.getPhase(0).getType(), referencePhaseTypes[0])
+        && isSamePhaseClass(candidate.getPhase(1).getType(), referencePhaseTypes[1]);
+  }
+
+  /**
+   * Compares two phase types, with gas and oil as one class.
+   *
+   * <p>
+   * The generic liquid type is not included. It is a request for the liquid root, so a change to it means that the root
+   * was switched.
+   * </p>
+   *
+   * @param first first phase type
+   * @param second second phase type
+   * @return true when both types are equal or one is gas and the other oil
+   */
+  private static boolean isSamePhaseClass(PhaseType first, PhaseType second) {
+    return first == second || first == PhaseType.GAS && second == PhaseType.OIL
+        || first == PhaseType.OIL && second == PhaseType.GAS;
   }
 
   /**
@@ -3467,22 +3739,40 @@ public class TPflash extends Flash {
    *
    * <p>
    * Phase cleanup performed after an accepted reciprocal flash can reopen a small near-critical fugacity residual. This
-   * last bounded update is restricted to the qualified rich-gas and sour-gas families and restores the complete
+   * last bounded update applies to rich gas, sour gas and dry cubic splits with an expanded liquid. It restores the
    * pre-polish state unless material balance, the selected active set, Gibbs energy, and the family-specific
    * log-fugacity target all pass. Sour-gas endpoints use the campaign's tighter deterministic polishing target after
    * phase-slot lifecycle operations so ordinary and multiphase paths no longer retain seed-dependent fractions.
    * </p>
    */
   private void polishQualifiedNeutralTwoPhaseEndpoint() {
+    if (system.getNumberOfPhases() != 2) {
+      return;
+    }
     boolean sourGasCase = isSourGasConsistencyRefinementCase();
     boolean nearCriticalRichGasCase = isNearCriticalRichGasRefinementCase();
-    if ((!sourGasCase && (system.doMultiPhaseCheck() || !nearCriticalRichGasCase)) || system.getNumberOfPhases() != 2) {
+    boolean expandedSplit = !sourGasCase && !system.isForcePhaseTypes() && system.allowPhaseShift()
+        && system.getPhase(0).getPressure() == system.getPhase(1).getPressure()
+        && (system.getClass() == neqsim.thermo.system.SystemSrkEos.class
+            || system.getClass() == neqsim.thermo.system.SystemPrEos.class)
+        && (isExpandedLiquid(system.getPhase(0)) || isExpandedLiquid(system.getPhase(1))) && !system.isChemicalSystem()
+        && !system.hasIons() && !system.hasComponent("water") && !solidCheck && !system.doSolidPhaseCheck()
+        && !system.isMultiphaseWaxCheck() && !system.getHydrateCheck() && getDirectGammaPhiModel() == null
+        && getHybridEosGeFlashModel() == null;
+    if (!sourGasCase && !expandedSplit && (system.doMultiPhaseCheck() || !nearCriticalRichGasCase)) {
       return;
     }
     system.init(1);
     double polishTolerance = sourGasCase ? NEUTRAL_TWO_PHASE_POLISH_FUGACITY_TOLERANCE
         : NEAR_CRITICAL_EQUILIBRIUM_TOLERANCE;
-    int maximumRefinements = sourGasCase ? MAX_FINAL_BETA_REFINEMENT_ITERATIONS
+    if (expandedSplit) {
+      // Near an expanded liquid root a small phase can retain a seed-dependent fraction despite a small residual.
+      // Scale the target with its share and apply the same check on the ordinary and multiphase paths.
+      double minorFraction = Math.min(system.getBeta(0), system.getBeta(1));
+      polishTolerance = Math.max(EXPANDED_LIQUID_FUGACITY_FLOOR,
+          NEUTRAL_TWO_PHASE_POLISH_FUGACITY_TOLERANCE * minorFraction);
+    }
+    int maximumRefinements = sourGasCase || expandedSplit ? MAX_FINAL_BETA_REFINEMENT_ITERATIONS
         : MAX_NEAR_CRITICAL_BETA_REFINEMENT_ITERATIONS;
     double initialResidual = maximumLogFugacityResidual(system.getPhase(0), system.getPhase(1));
     if (!Double.isFinite(initialResidual) || initialResidual < polishTolerance
@@ -3828,7 +4118,8 @@ public class TPflash extends Flash {
         hasHydrocarbon = true;
       }
     }
-    return hasHydrocarbon && hasPotentialMultiphaseEndpointLegacy(phaseType);
+    return hasHydrocarbon && (hasPotentialMultiphaseEndpointLegacy(phaseType)
+        || isExpandedLiquid(phase) && hasPotentialMultiphaseEndpointLegacy(PhaseType.GAS));
   }
 
   /**
@@ -3866,7 +4157,24 @@ public class TPflash extends Flash {
         hasHydrocarbon = true;
       }
     }
-    return hasHydrocarbon && hasPotentialMultiphaseEndpoint(phaseType);
+    return hasHydrocarbon && (hasPotentialMultiphaseEndpoint(phaseType)
+        || isExpandedLiquid(phase) && hasPotentialMultiphaseEndpoint(PhaseType.GAS));
+  }
+
+  /**
+   * Checks whether a phase with a liquid label has the volume of a near-critical fluid.
+   *
+   * <p>
+   * Such a feed can split into a gas and a liquid just like a dense gas can, so it must also pass the gas screen before
+   * a single-phase result is trusted. Ordinary liquids stay below this volume and keep the cheaper liquid screen.
+   * </p>
+   *
+   * @param phase phase of the current single-phase endpoint
+   * @return true for a liquid that is expanded beyond the generic liquid cutoff
+   */
+  private static boolean isExpandedLiquid(PhaseInterface phase) {
+    return (phase.getType() == PhaseType.OIL || phase.getType() == PhaseType.LIQUID)
+        && phase.getVolume() / phase.getB() > EXPANDED_LIQUID_VOLUME_OVER_B;
   }
 
   /**

@@ -17,7 +17,9 @@ import org.apache.logging.log4j.Logger;
  * </p>
  *
  * <ul>
- * <li>Σ available power of running units ≥ demand (with optional N+1 spare reserve margin)</li>
+ * <li>Σ available power of running units ≥ demand</li>
+ * <li>If N+1 is required, keep at least one standby unit and cover demand with the site-rated capacity remaining after
+ * losing the largest running unit, assuming all standby units can ultimately start and share the load.</li>
  * <li>Each running unit operates between its minimum stable load fraction and its site-corrected available power</li>
  * </ul>
  *
@@ -25,6 +27,11 @@ import org.apache.logging.log4j.Logger;
  * The current implementation enumerates all on/off combinations for fleets up to {@value #BRUTE_FORCE_LIMIT} units (2^N
  * feasible for small dispatch problems) and within each combination distributes load by greedy heat-rate-curve
  * ordering. For larger fleets, a heuristic merit-order dispatch is used.
+ * </p>
+ *
+ * <p>
+ * N+1 here is a static capacity screen, not a spinning reserve, start-time or frequency-transient assessment. The
+ * caller must supply only serviceable candidate units. Minimum stable load and normal dispatch are evaluated as before.
  * </p>
  *
  * @author neqsim
@@ -55,9 +62,10 @@ public class TurbineDispatchOptimizer implements Serializable {
   }
 
   /**
-   * Toggle the N+1 spare requirement.
+   * Toggle the static N+1 capacity requirement.
    *
-   * @param requireNplusOne true to require one spare unit on stand-by
+   * @param requireNplusOne true to require a non-empty standby set and enough total site capacity to meet demand after
+   * the loss of the largest running unit
    */
   public void setRequireNplusOne(boolean requireNplusOne) {
     this.requireNplusOne = requireNplusOne;
@@ -93,16 +101,98 @@ public class TurbineDispatchOptimizer implements Serializable {
     if (fleet == null || fleet.isEmpty()) {
       return DispatchResult.infeasible("Empty fleet");
     }
+    if (!Double.isFinite(demandedPowerW) || demandedPowerW < 0) {
+      return DispatchResult.infeasible("Demand must be finite and non-negative");
+    }
+    for (GasTurbineUnit unit : fleet) {
+      if (unit == null || unit.getSpec() == null) {
+        return DispatchResult.infeasible("Every candidate turbine requires a specification");
+      }
+    }
+    // Evaluate every candidate at its actual site conditions, including standby machines. Capacity is independent of
+    // the requested load; do this once rather than repeating a zero-load run for each on/off combination.
+    for (GasTurbineUnit unit : fleet) {
+      stopUnit(unit);
+      if (!Double.isFinite(unit.getAvailablePowerW()) || unit.getAvailablePowerW() < 0) {
+        return DispatchResult.infeasible("Invalid site capacity for " + unit.getName());
+      }
+    }
     if (fleet.size() > BRUTE_FORCE_LIMIT) {
       return dispatchMeritOrder(fleet, demandedPowerW);
     }
     return dispatchBruteForce(fleet, demandedPowerW);
   }
 
+  /**
+   * Evaluate one turbine at zero demand, preserving its site capacity but clearing trial fuel and shaft duty.
+   *
+   * @param unit candidate turbine
+   */
+  private void stopUnit(GasTurbineUnit unit) {
+    unit.setDemandedPower(0.0);
+    unit.run();
+  }
+
+  /**
+   * Calculate the capacity remaining following the worst single running-unit loss. The surviving running units can
+   * increase load and all standby candidates are assumed available eventually (static, not spinning reserve).
+   *
+   * @param running selected running units
+   * @param spare standby units
+   * @return remaining shaft capacity [W]
+   */
+  private double postContingencyCapacity(List<GasTurbineUnit> running, List<GasTurbineUnit> spare) {
+    double largestRunning = 0.0;
+    double total = 0.0;
+    for (GasTurbineUnit unit : running) {
+      double available = unit.getAvailablePowerW();
+      total += available;
+      largestRunning = Math.max(largestRunning, available);
+    }
+    for (GasTurbineUnit unit : spare) {
+      total += unit.getAvailablePowerW();
+    }
+    return total - largestRunning;
+  }
+
+  /**
+   * Check the same static reserve rule in both dispatch paths.
+   *
+   * @param running selected running units
+   * @param spare standby units
+   * @param demandW required shaft power [W]
+   * @return whether the enabled N+1 requirement is met
+   */
+  private boolean satisfiesNplusOne(List<GasTurbineUnit> running, List<GasTurbineUnit> spare, double demandW) {
+    return !requireNplusOne || (!spare.isEmpty() && postContingencyCapacity(running, spare) >= demandW);
+  }
+
+  /**
+   * Attach capacity evidence for a selected feasible dispatch, even when N+1 was disabled.
+   *
+   * @param result selected dispatch result
+   * @param spare standby units
+   */
+  private void attachReserveEvidence(DispatchResult result, List<GasTurbineUnit> spare) {
+    result.spareUnits = spare;
+    result.spareAvailablePowerW = spare.stream().mapToDouble(GasTurbineUnit::getAvailablePowerW).sum();
+    result.postContingencyAvailablePowerW = postContingencyCapacity(result.runningUnits, spare);
+    result.nPlusOneMarginW = result.postContingencyAvailablePowerW - result.demandedPowerW;
+  }
+
+  /**
+   * Enumerate feasible running sets and restore the selected combination's actual operating states.
+   *
+   * @param fleet site-evaluated fleet
+   * @param demandedPowerW required shaft power [W]
+   * @return selected dispatch or infeasible result
+   */
   private DispatchResult dispatchBruteForce(List<GasTurbineUnit> fleet, double demandedPowerW) {
     int n = fleet.size();
     int combos = 1 << n;
-    DispatchResult best = DispatchResult.infeasible("No feasible combination");
+    DispatchResult best = DispatchResult.infeasible(requireNplusOne
+        ? "No feasible combination meets demand, minimum load and N+1 capacity after the largest running-unit loss"
+        : "No feasible combination");
     double bestCost = Double.POSITIVE_INFINITY;
 
     for (int mask = 1; mask < combos; mask++) {
@@ -115,7 +205,7 @@ public class TurbineDispatchOptimizer implements Serializable {
           spare.add(fleet.get(i));
         }
       }
-      if (requireNplusOne && spare.isEmpty()) {
+      if (!satisfiesNplusOne(running, spare, demandedPowerW)) {
         continue;
       }
       DispatchResult candidate = evaluateRunningSet(running, demandedPowerW);
@@ -129,9 +219,31 @@ public class TurbineDispatchOptimizer implements Serializable {
         best = candidate;
       }
     }
-    return best;
+    if (!best.feasible) {
+      for (GasTurbineUnit unit : fleet) {
+        stopUnit(unit);
+      }
+      return best;
+    }
+    // Trial evaluations mutate turbine duties. Reapply the winner and stop its spares so the returned unit objects
+    // agree with the selected costs and fuel consumption, rather than the last enumerated combination.
+    for (GasTurbineUnit unit : best.spareUnits) {
+      stopUnit(unit);
+    }
+    DispatchResult selected = evaluateRunningSet(best.runningUnits, demandedPowerW);
+    if (selected.feasible) {
+      attachReserveEvidence(selected, best.spareUnits);
+    }
+    return selected;
   }
 
+  /**
+   * Heuristic merit-order dispatch for a larger fleet.
+   *
+   * @param fleet site-evaluated fleet
+   * @param demandedPowerW required shaft power [W]
+   * @return dispatch result
+   */
   private DispatchResult dispatchMeritOrder(List<GasTurbineUnit> fleet, double demandedPowerW) {
     // Sort by ISO heat rate ascending — pick most efficient first
     List<GasTurbineUnit> sorted = new ArrayList<GasTurbineUnit>(fleet);
@@ -145,9 +257,6 @@ public class TurbineDispatchOptimizer implements Serializable {
     double cum = 0.0;
     for (GasTurbineUnit u : sorted) {
       running.add(u);
-      // Force evaluation to get site-corrected power
-      u.setDemandedPower(0.0);
-      u.run();
       cum += u.getAvailablePowerW();
       if (cum >= demandedPowerW) {
         break;
@@ -155,41 +264,49 @@ public class TurbineDispatchOptimizer implements Serializable {
     }
     List<GasTurbineUnit> spare = new ArrayList<GasTurbineUnit>(sorted);
     spare.removeAll(running);
-    if (requireNplusOne && spare.isEmpty()) {
-      return DispatchResult.infeasible("N+1 not met in merit order");
+    if (!satisfiesNplusOne(running, spare, demandedPowerW)) {
+      return DispatchResult.infeasible(
+          "N+1 not met in merit order: insufficient capacity after largest running-unit loss " + "or no standby unit");
     }
     DispatchResult res = evaluateRunningSet(running, demandedPowerW);
-    res.runningUnits = running;
-    res.spareUnits = spare;
+    if (res.feasible) {
+      attachReserveEvidence(res, spare);
+    }
     return res;
   }
 
+  /**
+   * Evaluate normal load and operating costs using pre-evaluated site capacities.
+   *
+   * @param running candidate running units
+   * @param demandedPowerW required shaft power [W]
+   * @return candidate result
+   */
   private DispatchResult evaluateRunningSet(List<GasTurbineUnit> running, double demandedPowerW) {
     // Compute available power
     double totalAvailable = 0.0;
     for (GasTurbineUnit u : running) {
-      u.setDemandedPower(0.0);
-      u.run();
       totalAvailable += u.getAvailablePowerW();
     }
-    if (totalAvailable < demandedPowerW) {
+    if (totalAvailable <= 0 || totalAvailable < demandedPowerW) {
       return DispatchResult.infeasible("Insufficient available power");
     }
 
     // Equal-load-fraction distribution (good starting heuristic — minimises
     // part-load penalty in flat heat-rate region for similar units)
     double loadFraction = demandedPowerW / totalAvailable;
+    for (GasTurbineUnit u : running) {
+      double minLoad = u.getPerformanceMap().getMinLoadFraction();
+      if (u.getAvailablePowerW() <= 0 || loadFraction < minLoad) {
+        return DispatchResult.infeasible("No positive capacity or load fraction " + String.format("%.2f", loadFraction)
+            + " below min " + String.format("%.2f", minLoad));
+      }
+    }
     double totalFuelKgPerS = 0.0;
     double totalCO2KgPerS = 0.0;
     double totalAvailableUsed = 0.0;
     for (GasTurbineUnit u : running) {
       double unitPower = u.getAvailablePowerW() * loadFraction;
-      // Enforce minimum stable load — if violated, this candidate is infeasible
-      double minLoad = u.getPerformanceMap().getMinLoadFraction();
-      if (loadFraction < minLoad) {
-        return DispatchResult.infeasible(
-            "Load fraction " + String.format("%.2f", loadFraction) + " below min " + String.format("%.2f", minLoad));
-      }
       u.setDemandedPower(unitPower);
       u.run();
       totalFuelKgPerS += u.getFuelMassFlowKgPerS();
@@ -227,6 +344,17 @@ public class TurbineDispatchOptimizer implements Serializable {
     public double demandedPowerW;
     /** Sum of available power across running units [W]. */
     public double totalAvailablePowerW;
+    /** Sum of available site power across standby units [W]; meaningful for feasible results. */
+    public double spareAvailablePowerW;
+    /**
+     * Site power remaining after losing the largest running unit [W], for a feasible dispatch; assumes standby units
+     * can start.
+     */
+    public double postContingencyAvailablePowerW;
+    /**
+     * Post-contingency capacity minus demand [W], for a feasible dispatch; negative means a static capacity shortfall.
+     */
+    public double nPlusOneMarginW;
     /** Common load fraction across running units. */
     public double loadFraction;
     /** Total fuel consumption [kg/hr]. */

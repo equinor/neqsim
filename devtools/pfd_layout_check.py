@@ -785,7 +785,7 @@ def check_spec(spec, options=None, name=None):
                 )
 
     _crossings_and_overlaps(rep, s, edges, junction_pts, tol, attach_tol, o)
-    _arrows(rep, s, edges, nodes, attach_tol)
+    _arrows(rep, s, edges, nodes, attach_tol, junction_pts)
     _direction_rules(rep, s, edges, nodes, real_nodes, W, H, o, attach_tol)
     _bands(rep, s, edges, real_nodes, o, attach_tol)
     _ports(rep, s, edges, nodes, real_nodes, attach_tol, o, diag)
@@ -1056,7 +1056,7 @@ def _collinear_overlap(p1, p2, p3, p4, tol):
     return 0.0
 
 
-def _arrows(rep, s, edges, nodes, attach_tol):
+def _arrows(rep, s, edges, nodes, attach_tol, junction_pts):
     for e in edges:
         # An impulse/sensing connection is not a bulk-flow stream. Require explicit
         # P&ID semantics and a field-instrument target; do not waive ordinary pipes.
@@ -1070,6 +1070,12 @@ def _arrows(rep, s, edges, nodes, attach_tol):
         if len(e["points"]) < 2:
             continue
         has_end = e.get("arrow_end") or e.get("arrow_start")
+        # A line that joins another at a drawn junction dot shares the arrow of that line.
+        end = e["points"][-1]
+        if not has_end and any(
+            math.hypot(end[0] - j[0], end[1] - j[1]) <= attach_tol for j in junction_pts
+        ):
+            continue
         touches = e.get("from") or e.get("to")
         if not has_end and not e.get("arrow_mid"):
             if touches:

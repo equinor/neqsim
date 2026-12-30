@@ -62,7 +62,7 @@ NeqSim supports comprehensive compressor performance modeling through compressor
 | `SafeSplineSurgeCurve` | Spline-based surge curve with safe extrapolation |
 | `SafeSplineStoneWallCurve` | Spline-based stone wall (choke) curve |
 | `CompressorCurve` | Individual speed curve (flow, head, efficiency) |
-| `CompressorMechanicalLosses` | **Seal gas and bearing loss calculations** (API 692/617) |
+| `CompressorMechanicalLosses` | **Seal gas and bearing loss estimates** (screening formulas) |
 | `CompressorChartLibrary` | **Named bundle/database of several charts** for one compressor (select by name, JSON round-trip) |
 | `CompressorChartMetadata` | **Self-describing metadata** for a chart (casing/model, service, tag, document, curve type, reference conditions) |
 
@@ -927,6 +927,8 @@ compressor.getCompressorChart().generateStoneWallCurve();
 ```
 
 The surge curve is created by connecting the **minimum flow points** from each speed curve.
+Maps from `CompressorChartGenerator` already carry a surge curve made this way, so it passes through the surge point of
+every generated speed line.
 The stone wall curve is created by connecting the **maximum flow points** from each speed curve.
 
 ---
@@ -1112,6 +1114,10 @@ Distance to Stone Wall = (Single Stone Wall Flow Point / Operating Flow) - 1
 
 ## Speed Calculation from Operating Point
 
+With a fixed speed, the map sets the outlet pressure and a pressure from `setOutletPressure(...)` is not used.
+`ProcessValidator` reports a difference above 0.5 % as `COMPRESSOR_PRESSURE_NOT_MET`. Read the achieved
+pressure from the outlet stream, or use `setSolveSpeed(true)` to make the pressure the target.
+
 When `Compressor.setSolveSpeed(true)` solves an outlet-pressure target, the
 accepted speed is retained once the pressure residual is within 0.001 bar.
 The reported speed, chart head, efficiency and power therefore describe the same
@@ -1121,7 +1127,9 @@ operating point across its limit.
 
 The outlet stream is always calculated from the returned speed using the same
 chart-forward calculation as fixed-speed operation, including guide-vane and
-anti-surge effects. An unreachable pressure target must not be interpreted as a
+anti-surge effects. With `getAntiSurge().setActive(true)` each trial speed uses the
+gross map flow, that is the net suction flow or the protected flow when the net flow
+is inside surge, so the target can also be met while gas is recycled. An unreachable pressure target must not be interpreted as a
 successful operating point just because `run()` returns:
 
 - `isSpeedSolveConverged()` reports whether the final outlet pressure is within
@@ -1284,7 +1292,7 @@ and the [dynamic compressor good maps notebook](https://github.com/equinor/neqsi
 
 ### Surge Control Factor
 
-For a fixed-speed chart, the built-in steady-state recycle assumes the returned
+For a fixed or solved speed, the built-in steady-state recycle assumes the returned
 gas has the suction composition, pressure and temperature. When the point crosses
 the surge line, the compressor looks up head and efficiency again at the
 protected flow. Supply the surge curve in the same head units as the map.
@@ -2744,7 +2752,11 @@ comp.setDriver(driver);
 
 ### Startup/Shutdown Profiles
 
-Define sequenced startup and shutdown procedures:
+The default startup commands half idle speed after the pre-start delay. It ramps from there
+to idle at the warmup rate, holds idle and then ramps to the target at the normal rate.
+For 1,000 rpm idle, 10 s delay, 30 s hold and 50 rpm/s for both ramps, the final ramp starts
+at 50 s and reaches 10,000 rpm at 230 s. Shutdown timing setters rebuild the selected profile.
+Actual shaft response also depends on the driver and acceleration limits.
 
 ```java
 // Create startup profile
@@ -2786,7 +2798,7 @@ The enhanced `AntiSurge` class supports multiple control strategies:
 | `PROPORTIONAL` | Linear valve opening based on margin | Most applications |
 | `PID` | Full PID control with anti-windup | Precise control, variable load |
 | `PREDICTIVE` | Uses rate-of-change prediction | Rapid load changes |
-| `DUAL_LOOP` | Separate surge and capacity loops | Complex systems |
+| `DUAL_LOOP` | Same as proportional control, without a capacity loop | Compatibility only |
 
 ```java
 AntiSurge antiSurge = comp.getAntiSurge();

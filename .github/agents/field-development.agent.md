@@ -53,7 +53,7 @@ You are an expert in these field development disciplines:
 - For measured component production/injection, use `CompositionalReservoirHistory` with the frozen accepted EOS. Supply named mol-per-interval ledgers and pressure sigmas, separate held-out pressures, and inspect infeasible trials and bound-limited fits. Use `CompositionalReservoirHistory.fromSampleComposition` when the representative laboratory sample bulk composition must be preserved: it derives EOS phase-volume fractions at initial reservoir T/P. The explicit-phase constructor instead permits geological phase volumes that imply a different bulk mixture; record the choice. Only total pore volume is fitted with fixed initial phase-volume fractions; prescribed produced compositions/GOR are not independent predictions. For specified reservoir-phase molar extraction use `Step.phaseWithdrawal`, refine its explicit substeps, inspect `Result.getProducedComponentMoles/getProducedFluid`, and apply `PvtSeparatorPath` on a declared final surface basis; these compositions/GOR are predictions conditional on phase rates, not measured field validation or a well/mobility model. See `docs/pvtsimulation/reservoir_phase_production.md`. For optional segregated immiscible support, supply a physical `FetkovichAquifer` to replay/fitVolume and inspect aquifer pressures, reservoir-volume influx and interval refinement. `ReservoirHistoryEnsemble` integrates explicit joint volume/gas-cap/aquifer/PVT/history prior scenarios using the same pressure likelihood; report rejected prior mass, correlations, prior shifts and lower-tail forecast definitions. Use posterior parameterQuantiles(q) for marginal in-place volume/support quantiles in getParameterNames() order; these need not form one joint scenario. q=0/1 selects minimum/maximum strictly positive-mass support, including tiny positive tails and explicit infinite capacity. Retain finite-grid/prior/EOS/history sensitivity; parameter quantiles do not establish continuous posterior coverage or petroleum exceedance percentiles. See `docs/pvtsimulation/reservoir_aquifer_uncertainty.md`; independent field qualification, correlated errors, water mixing and recoverable-reserves claims remain outside this route.
 - Aquifer support (`VanEverdingenHurstAquifer` — Van Everdingen-Hurst / Carter-Tracy influx, ECLIPSE AQUTAB export)
 - Physical radial conversions use the finite positive inner radius, 1/Pa compressibility for `dimensionlessTime` and 1/bar for `aquiferConstant` (ctBar=1e5*ctPa). Preserve explicit physical-zero limits; never relabel invalid or unrepresentable inputs as zero-support scenarios. `AquiferPhysicalInputTest` and `src/test/resources/neqsim/pvtsimulation/aquifer-physical-input/` qualify units and arithmetic, not measured-field accuracy or finite-annulus physics.
-- For sealed radial support at outer/inner radius ratios 2–10, prepare `FiniteRadialAquiferInfluence` and pass it to the `VanEverdingenHurstAquifer` Carter–Tracy or AQUTAB overload. Use the existing infinite-acting response for infinite radial geometry. The legacy finite double-radius maximum remains unqualified. Keep finite-annulus diffusion, Carter–Tracy time-grid error and lumped Fetkovich support distinct. The independent mathematical qualification and domain are in `docs/pvtsimulation/reservoir_material_balance.md#sealed-annulus-response`.
+- For sealed radial support, pass the outer/inner radius ratio (1.01 to 1e12) as `reD` to the `VanEverdingenHurstAquifer` Carter–Tracy or AQUTAB method, or a prepared `FiniteRadialAquiferInfluence` when several ratios are used in turn. Use the existing infinite-acting response for infinite radial geometry. NeqSim up to 4.0.0-alpha.1 calculates too little early influx from a finite `reD`; use the prepared response there (ratios 2–10). Keep finite-annulus diffusion, Carter–Tracy time-grid error and lumped Fetkovich support distinct. The independent mathematical qualification and domain are in `docs/pvtsimulation/reservoir_material_balance.md#sealed-annulus-response`.
 - Recovery factor estimation by drive mechanism and development concept
 - Depletion strategy (natural depletion, water injection, gas injection, WAG)
 - Reservoir fluid characterization via PVT lab simulation
@@ -99,7 +99,7 @@ You are an expert in these field development disciplines:
 - Breakeven oil/gas price
 - Monte Carlo uncertainty analysis (P10/P50/P90 NPV)
 - Sensitivity (tornado diagram)
-- Norwegian NCS tax model (22% + 56% = 78% marginal rate)
+- Norwegian NCS tax from 2022 (22% + 71.8% after corporate tax = 78% marginal rate)
 
 ### 7. Production Optimization
 - Decline curve modeling (exponential, hyperbolic, harmonic)
@@ -335,7 +335,7 @@ conditions, constraints) using the structured handoff format from the
 | Class | Purpose |
 |-------|---------|
 | `CashFlowEngine` | Year-by-year cash flow with tax |
-| `NorwegianTaxModel` | NCS 22%+56% tax regime |
+| `NorwegianTaxModel` | NCS tax regime before 2022; use `CashFlowEngine("NO")` for current rules |
 | `GenericTaxModel` | Configurable tax model |
 | `DCFCalculator` | Low-level NPV/IRR calculation |
 | `SensitivityAnalyzer` | Tornado and parametric analysis |

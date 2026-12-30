@@ -20,6 +20,12 @@ import neqsim.thermo.mixingrule.MixingRuleTypeInterface;
 public class PhaseModifiedFurstElectrolyteEos extends PhaseSrkEos {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+
+  /** Largest remaining Newton step of a volume root, relative to the reduced density. */
+  private static final double ROOT_STEP_TOLERANCE = 1.0e-8;
+
+  /** Number of densities used to bracket a volume root. */
+  private static final int ROOT_SCAN_POINTS = 200;
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(PhaseModifiedFurstElectrolyteEos.class);
 
@@ -867,13 +873,9 @@ public class PhaseModifiedFurstElectrolyteEos extends PhaseSrkEos {
       Z = pressure * getMolarVolume() / (R * temperature);
     } while (Math.abs((BonV - BonVold) / BonV) > 1.0e-10 && iterations < maxIterations);
     this.volInit();
-    if (iterations >= maxIterations) {
-      logger.warn("molarVolume did not converge after {} iterations for phase {}. Using last"
-          + " valid estimate to continue calculations.", iterations, pt);
-      BonV = Math.max(Math.min(BonV, 1.0 - 1.0e-6), 1.0e-8);
-      setMolarVolume(1.0 / BonV * Btemp / numberOfMolesInPhase);
-      Z = pressure * getMolarVolume() / (R * temperature);
-      return getMolarVolume();
+    if (iterations >= maxIterations || Math.abs(d1 / BonV) > ROOT_STEP_TOLERANCE) {
+      // The damped steps can stop or cycle where the requested root does not exist.
+      return findBracketedVolume(pressure, temperature, Btemp, pt);
     }
     if (Double.isNaN(getMolarVolume())) {
       throw new neqsim.util.exception.IsNaNException(this, "molarVolume", "Molar volume");
@@ -885,6 +887,60 @@ public class PhaseModifiedFurstElectrolyteEos extends PhaseSrkEos {
     // + fVV());
 
     return getMolarVolume();
+  }
+
+  /**
+   * Find a volume root by scanning the reduced density and bisection. The residual is negative for a dilute gas and
+   * positive near the co-volume, so at least one root exists. A phase without its own root gets the remaining one.
+   *
+   * @param pressure pressure in bara
+   * @param temperature temperature in K
+   * @param coVolume co-volume of the phase
+   * @param pt requested root; the root of lowest density for a gas, otherwise the root of highest density
+   * @return molar volume
+   * @throws neqsim.util.exception.TooManyIterationsException if the pressure equation has no root
+   */
+  private double findBracketedVolume(double pressure, double temperature, double coVolume, PhaseType pt)
+      throws neqsim.util.exception.TooManyIterationsException {
+    double start = pt == PhaseType.GAS ? 1.0e-8 : 1.0 - 1.0e-8;
+    double end = pt == PhaseType.GAS ? 1.0 - 1.0e-8 : 1.0e-8;
+    double lower = start;
+    double startResidual = calcVolumeResidual(start, pressure, temperature, coVolume);
+    for (int point = 1; point <= ROOT_SCAN_POINTS; point++) {
+      double upper = start + (end - start) * point / ROOT_SCAN_POINTS;
+      if (calcVolumeResidual(upper, pressure, temperature, coVolume) * startResidual > 0.0) {
+        lower = upper;
+        continue;
+      }
+      for (int bisection = 0; bisection < 60 && Math.abs(upper - lower) > 1.0e-14 * upper; bisection++) {
+        double middle = 0.5 * (lower + upper);
+        if (calcVolumeResidual(middle, pressure, temperature, coVolume) * startResidual > 0.0) {
+          lower = middle;
+        } else {
+          upper = middle;
+        }
+      }
+      calcVolumeResidual(upper, pressure, temperature, coVolume);
+      Z = pressure * getMolarVolume() / (R * temperature);
+      return getMolarVolume();
+    }
+    throw new neqsim.util.exception.TooManyIterationsException(this, "molarVolume", ROOT_SCAN_POINTS);
+  }
+
+  /**
+   * Set the volume and evaluate the pressure equation.
+   *
+   * @param reducedDensity co-volume divided by volume
+   * @param pressure pressure in bara
+   * @param temperature temperature in K
+   * @param coVolume co-volume of the phase
+   * @return residual of the pressure equation, zero at a root
+   */
+  private double calcVolumeResidual(double reducedDensity, double pressure, double temperature, double coVolume) {
+    setMolarVolume(coVolume / numberOfMolesInPhase / reducedDensity);
+    volInit();
+    return reducedDensity - coVolume / numberOfMolesInPhase * dFdV()
+        - pressure * coVolume / (numberOfMolesInPhase * R * temperature);
   }
 
   /**

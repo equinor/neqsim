@@ -25,7 +25,7 @@ The `neqsim.process.mechanicaldesign.heatexchanger` package includes comprehensi
 
 **Key Classes:**
 - `TEMAStandard` - TEMA nomenclature and standard values
-- `ShellAndTubeDesignCalculator` - Complete design calculations
+- `ShellAndTubeDesignCalculator` - Preliminary sizing and cost estimates
 - `HeatExchangerMechanicalDesign` - Integration with process equipment
 
 **Standards Reference:**
@@ -275,18 +275,29 @@ CA = Corrosion allowance (mm)
 
 ### Tubesheet Thickness
 
-Per TEMA:
+Use `getTubesheetScreeningThickness()` for an initial plate estimate in millimetres.
+The legacy `getTubesheetThicknessUHX()` returns the same value. The calculator does
+not run ASME VIII UHX-13. The estimate can be high, and it does not establish a
+safe upper bound for every load case. Obtain a configuration-specific tubesheet
+analysis before selecting plate thickness or accepting a design.
 
-```
-t = G × √(0.785 × P / S) / η + CA
+The JSON output distinguishes two estimates. Both use the shell inside diameter
+$G$ in mm, shell allowable stress $S$ in MPa at the design temperature, shell corrosion
+allowance $CA$ in mm and the same minimum by class. Pass both side pressures in
+**bara**. The model uses the higher pressure converted to MPa for $P$.
 
-Where:
-G  = Gasket diameter (mm)
-P  = Design pressure (MPa)
-S  = Allowable stress (MPa)
-η  = Ligament efficiency
-CA = Corrosion allowance (mm)
-```
+- `pressureDesign.tubesheetThickness_mm` uses $G\sqrt{0.785 P/(\eta S)} + CA$.
+  The model sets $\eta = \max(0.25, 1 - OD/\mathrm{pitch})$. See
+  `pressureDesign.tubesheetLigamentEfficiency` and `pressureDesign.tubesheetBasis`.
+  The status `pressureDesign.tubesheetStatus` is `SCREENING_ONLY` for a finite result.
+- `weights.tubesheetThickness_mm` uses $G\sqrt{0.785 P/S}/0.70 + CA$.
+  The weight estimate uses this thickness, the shell outside diameter and one sheet
+  for a U-tube bundle or two otherwise. Material and fabrication costs use this weight.
+
+For example, a BEU exchanger with 350 m² area, 4.5 m tubes, two passes, 55 bara shell,
+10 bara tube and 120 °C design temperature gives a 1,016 mm shell ID and approximately
+363 mm pressure screening thickness with default materials. This reproduces the
+arithmetic in [Colab issue 893](https://github.com/EvenSol/NeqSim-Colab/issues/893).
 
 ---
 
@@ -295,20 +306,12 @@ CA = Corrosion allowance (mm)
 ### Weight-Based Estimation
 
 ```java
-// Get component weights
-double shellWeight = calc.getShellWeight();
-double tubeWeight = calc.getTubeWeight();
-double tubesheetWeight = calc.getTubesheetWeight();
-double headWeight = calc.getHeadWeight();
-double baffleWeight = calc.getBaffleWeight();
-
-// Total weights
+// Use the separate tubesheet estimate included in the weight report.
+java.util.Map<?, ?> weights = (java.util.Map<?, ?>) calc.toMap().get("weights");
+double tubesheetWeight = ((Number) weights.get("tubesheets_kg")).doubleValue();
+double weightBasisMm = ((Number) weights.get("tubesheetThickness_mm")).doubleValue();
 double dryWeight = calc.getTotalDryWeight();
 double operatingWeight = calc.getOperatingWeight();
-
-// Cost estimate
-double materialCost = calc.getMaterialCost();
-double fabricationCost = calc.getFabricationCost();
 double totalCost = calc.getTotalCost();
 ```
 

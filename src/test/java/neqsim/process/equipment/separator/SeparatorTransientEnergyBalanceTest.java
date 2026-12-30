@@ -174,9 +174,11 @@ class SeparatorTransientEnergyBalanceTest {
     assertEquals(EnergyVerdict.INCOMPLETE, f.separator.assessTransientEnergyBalance(Double.MAX_VALUE));
   }
 
-  /** Supplied liquid flow excluded by the native phase condition is not silently qualified as all-port closure. */
+  /**
+   * Without liquid in the vessel, the flow through the liquid outlet is taken from the gas and is part of the balance.
+   */
   @Test
-  void absentLiquidWithStaleWithdrawalMarksCoverageIncomplete() {
+  void flowThroughTheLiquidOutletOfADryVesselIsCounted() {
     Fixture f = fixture(false);
     closeAllBoundaries(f);
     f.separator.getLiquidOutStream().setFlowRate(1.0, "kg/hr");
@@ -184,11 +186,11 @@ class SeparatorTransientEnergyBalanceTest {
     f.separator.runTransient(0.1, id(1));
     SeparatorTransientEnergyBalanceReport r = f.separator.getLastTransientEnergyBalanceReport();
     assertNotNull(r);
-    assertFalse(r.isLiquidOutletTermApplied());
+    assertTrue(r.isLiquidOutletTermApplied());
     assertTrue(r.getLiquidOutletMolarRateMolPerSecond() > 0.0);
-    assertEquals(0.0, r.getLiquidOutletEnthalpyRateW());
-    assertEquals(CoverageIssue.EXCLUDED_NONZERO_LIQUID_OUTLET, r.getCoverageIssue());
-    assertEquals(EnergyVerdict.INCOMPLETE, r.assess(1.0));
+    assertTrue(r.getLiquidOutletEnthalpyRateW() != 0.0);
+    assertEquals(CoverageIssue.NONE, r.getCoverageIssue());
+    assertTrue(f.separator.getTransientMassBalanceErrorFraction() < 1.0e-9);
   }
 
   /** Steady reevaluation keeps the prior numerical evidence but explicitly breaks dynamic-window coverage. */

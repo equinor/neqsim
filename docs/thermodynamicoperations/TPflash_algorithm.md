@@ -590,7 +590,24 @@ for the single-phase labelling convention.
 **Other Newton steps.** The ordinary iteration retains its fixed-weight trial
 comparison and endpoint recovery. When all eight trials fail, it can take
 a step of 1/256 unless that step exceeds the feasible interval of a component
-or of the phase fraction. A discarded step triggers successive substitution.
+or of the phase fraction. The step is also discarded when it crosses a component's amount bound while
+the phase fraction stays between zero and one. Clipping that mole fraction
+would break the material balance, and the next step could look converged.
+This additional guard does not reject a step simply for retaining an existing
+bound violation: restoring an already infeasible iterate cannot repair it and
+can repeat the same substitution step, as observed in electrolyte CPA. Existing
+recovery remains responsible for these iterates. A discarded step triggers
+successive substitution.
+
+**Steps that are not finite.** In brines with divalent ions such as Ca²⁺ or
+Mg²⁺, the liquid fugacity coefficient of the ion can underflow to zero. Its
+logarithm then makes the complete Newton step NaN. The solver discards such a
+step, keeps the last finite split and reports it through
+`wasLastStepNonFinite()`. `TPflash` ends the two-phase stage there, because the
+next Newton step would fail in the same way. With the multiphase check on, the
+multiphase stage continues from that split. NaN therefore never reaches the
+unknowns that a later `run()` of the same instance starts from, and a PH flash
+of such a brine can repeat its TP flash at each trial temperature.
 
 **Fresh-state stability recovery.** A fresh TP flash runs composition-perturbation
 tangent-plane trials when all of the following hold: pressure is below 50 bar; at least four active
@@ -824,6 +841,8 @@ When `system.setMultiPhaseCheck(true)` is called, NeqSim uses the `TPmultiflash`
 │  IF seedHydrocarbonLiquidFromFeed():                                           │
 │     → Add hydrocarbon liquid phase if conditions met                            │
 │     → multiPhaseTest = true                                                     │
+│     → If this trial empties and the solve stalls, solve the split before it     │
+│       again (section 3.5.3)                                                     │
 └─────────────────────────────────────────────────────────────────────────────────┘
                                         ↓
 ┌─────────────────────────────────────────────────────────────────────────────────┐
@@ -1747,6 +1766,9 @@ resets the clone to a fresh two-phase GAS/liquid estimate, calls `init(0)` and `
 `TPmultiflash`. The snapshot retains both logical phase roles and their physical phase-array slots. A thread-local guard
 and a per-operation one-shot flag prevent reciprocal recursion.
 
+The recovered vapour can occupy a storage slot that still carries a liquid label. When the trial has gained a phase but
+holds no GAS phase, its phases are therefore ordered by density and initialized again before the checks below.
+
 The trial replaces the retained endpoint only if it preserves every original phase role, adds GAS, stays within the
 configured phase-count limit, and lowers extensive Gibbs energy. An exception, missing phase, non-improving Gibbs
 energy, or rejected trial leaves the snapshot in place; beta, phase compositions, K-values, and initialized properties
@@ -1803,6 +1825,25 @@ if (waterZ > 1.0e-6 && !system.hasPhaseType(PhaseType.AQUEOUS)) {
     system.setBeta(aquPhaseIndex, 1e-5);
 }
 ```
+
+#### 3.5.3 Oil Trial Beside a Small Aqueous Phase
+
+When the stability analysis finds gas and water, and the feed has enough C4 and heavier
+hydrocarbons, `seedHydrocarbonLiquidFromFeed()` adds an oil trial as a third phase. This trial is
+a guess. Just below the water dew point the aqueous phase holds only some `1e-5` of the fluid. If
+no oil exists there, the Newton step for the oil fraction ends below zero and is clipped. The
+aqueous step was calculated together with it, so the aqueous fraction is clipped too, or stalls at
+a value that does not close the material balance.
+
+`TPmultiflash` therefore keeps the split from before the oil trial. When the solve stalls and the
+oil trial is empty, `recoverSplitBeforeOilTrial()` solves the gas and aqueous split alone. It
+accepts the result only if material balance and fugacities agree. The later search for a third
+phase still runs. Without this step the aqueous phase was lost while the gas was still up to 0.4 %
+supersaturated. The enthalpy then had a jump at the dew point, and a PH flash inside the jump
+stopped with `PHflash did not converge`.
+
+This applies to fluids without ions and chemical reactions. `TPflashTraceAqueousAtDewPointTest`
+covers SRK, PR and CPA.
 
 ---
 

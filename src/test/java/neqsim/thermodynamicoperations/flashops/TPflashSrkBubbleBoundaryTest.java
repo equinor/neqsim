@@ -92,7 +92,7 @@ class TPflashSrkBubbleBoundaryTest {
         () -> assertEquals(gasRate, gasOutlet(carbonDioxideFeed(temperature, below), true), 0.002));
 
     SystemSrkEos fluid = carbonDioxideFeed(temperature, below);
-    fluid.setMixingRule("classic");
+    setMixingRuleOfTheReference(fluid);
     ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
     for (double pressure : new double[] {below, above, below}) {
       fluid.setPressure(pressure);
@@ -107,6 +107,19 @@ class TPflashSrkBubbleBoundaryTest {
   }
 
   /**
+   * Sets the mixing rule, with the CO2-hydrogen parameter that the reference values were calculated with. The database
+   * value has changed since then.
+   *
+   * @param fluid fluid with components
+   */
+  private static void setMixingRuleOfTheReference(SystemInterface fluid) {
+    fluid.setMixingRule("classic");
+    if (fluid.hasComponent("hydrogen")) {
+      fluid.setBinaryInteractionParameter("CO2", "hydrogen", 0.0362);
+    }
+  }
+
+  /**
    * Exercise the actual equipment boundary because mass closure alone also passes for an all-gas misclassification.
    *
    * @param fluid unflashed feed
@@ -114,7 +127,7 @@ class TPflashSrkBubbleBoundaryTest {
    * @return gas outlet in kg/h
    */
   private static double gasOutlet(SystemInterface fluid, boolean split) {
-    fluid.setMixingRule("classic");
+    setMixingRuleOfTheReference(fluid);
     Stream feed = new Stream("feed", fluid);
     feed.setFlowRate(1000.0, "kg/hr");
     feed.run();

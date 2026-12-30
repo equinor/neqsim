@@ -78,8 +78,8 @@ boolean withinWaterDewPointLimit =
 `isOnSpec()` compares the calculated value with
 `getSalesContract().getWaterDewPointTemperature()`. The default embedded
 `BaseContract` limit is not evidence for a particular delivery point.
-`setDewPointTemperatureSpec(double)` stores a separate class field that the
-current `isOnSpec()` implementation does not read. Prefer the explicit
+`setDewPointTemperatureSpec(double)` sets this limit in the attached contract.
+Versions up to 3.32.0 ignore the value in `isOnSpec()`. Prefer the explicit
 comparison above unless a verified `ContractInterface` has been attached.
 
 The direct operation solves equality of water fugacity between the feed gas and

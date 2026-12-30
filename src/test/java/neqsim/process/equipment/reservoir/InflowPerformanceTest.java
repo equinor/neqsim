@@ -200,6 +200,23 @@ public class InflowPerformanceTest {
         "the SI Darcy constant must match the field-unit expression to better than 0.5 %");
   }
 
+  /** Verifies both boundary conditions and preserves the legacy pseudo-steady-state numerical convention. */
+  @Test
+  void radialProductivityIndexDistinguishesPressureBases() {
+    double[] skins = {0.0, 2.0, 5.0, -2.0};
+    for (double skin : skins) {
+      double common = 0.053577 * 120.0 * 25.0 / (1.2 * 1.25);
+      double logRadiusRatio = Math.log(500.0 / 0.1);
+      double pseudoSteady = InflowPerformance.radialProductivityIndex(120.0, 25.0, 500.0, 0.1, 1.2, 1.25, skin);
+      double steady = InflowPerformance.steadyStateRadialProductivityIndex(120.0, 25.0, 500.0, 0.1, 1.2, 1.25, skin);
+      assertEquals(common / (logRadiusRatio - 0.75 + skin), pseudoSteady, 1e-12);
+      assertEquals(common / (logRadiusRatio + skin), steady, 1e-12);
+      assertTrue(pseudoSteady > steady);
+    }
+    assertThrows(IllegalArgumentException.class,
+        () -> InflowPerformance.steadyStateRadialProductivityIndex(120.0, 25.0, 0.05, 0.1, 1.2, 1.25, 0.0));
+  }
+
   /**
    * The Joshi productivity index must exceed the radial one for the same rock, and must fall as the vertical
    * permeability is reduced.

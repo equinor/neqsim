@@ -1,10 +1,13 @@
 package neqsim.mcp.runners;
 
+import java.util.List;
+import java.util.Map;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.ResultProvenance;
 import neqsim.process.equipment.reactor.AnaerobicDigester;
 import neqsim.process.equipment.reactor.BiomassGasifier;
@@ -70,14 +73,17 @@ public class BioprocessRunner {
 
     switch (reactorType) {
     case "fermentation":
+    case "fermenter":
       return runFermentation(input);
     case "gasifier":
       return runGasification(input);
     case "pyrolysis":
       return runPyrolysis(input);
     case "anaerobicdigester":
-    default:
       return runAnaerobicDigestion(input);
+    default:
+      return errorJson("UNKNOWN_REACTOR_TYPE", "Unknown reactorType: " + input.get("reactorType").getAsString(),
+          "Use anaerobicDigester, fermentation, gasifier or pyrolysis");
     }
   }
 
@@ -89,6 +95,11 @@ public class BioprocessRunner {
    */
   private static String runAnaerobicDigestion(JsonObject input) {
     long startTime = System.currentTimeMillis();
+    // The two values are set together, so one of them alone would be dropped and leave a digester without feed.
+    if (!input.has("feedRate_kgPerHr") || !input.has("totalSolidsFraction")) {
+      return errorJson("INPUT_ERROR", "The digester needs both 'feedRate_kgPerHr' and 'totalSolidsFraction'",
+          "Provide the wet feed in kg/hr and the fraction of dry solids in it, for example 0.25 for food waste");
+    }
     try {
       // Create a feed stream with biogas-relevant components
       SystemInterface fluid = new SystemSrkEos(273.15 + 37.0, 1.013);
@@ -249,27 +260,12 @@ public class BioprocessRunner {
   private static String runGasification(JsonObject input) {
     long startTime = System.currentTimeMillis();
     try {
-      BiomassGasifier gasifier = new BiomassGasifier("Gasifier");
-
-      // Biomass characterization
-      BiomassCharacterization biomass = new BiomassCharacterization("Biomass");
-      double moisturePct = 15.0;
-      if (input.has("biomass")) {
-        JsonObject bm = input.getAsJsonObject("biomass");
-        if (bm.has("carbon")) {
-          biomass.setUltimateAnalysis(bm.get("carbon").getAsDouble(),
-              bm.has("hydrogen") ? bm.get("hydrogen").getAsDouble() : 6.0,
-              bm.has("oxygen") ? bm.get("oxygen").getAsDouble() : 42.0,
-              bm.has("nitrogen") ? bm.get("nitrogen").getAsDouble() : 0.5,
-              bm.has("sulfur") ? bm.get("sulfur").getAsDouble() : 0.1,
-              bm.has("ash") ? bm.get("ash").getAsDouble() : 1.0);
-        }
-        if (bm.has("moisture")) {
-          moisturePct = bm.get("moisture").getAsDouble() * 100.0;
-        }
-        double ashPct = bm.has("ash") ? bm.get("ash").getAsDouble() : 1.0;
-        biomass.setProximateAnalysis(moisturePct, 80.0, 20.0 - ashPct, ashPct);
+      if (!input.has("biomass") || !input.get("biomass").isJsonObject()) {
+        return errorJson("INPUT_ERROR", "The gasifier needs a biomass composition",
+            "Provide 'biomass' with the elements and ash in wt%, and moisture as a mass fraction");
       }
+      BiomassGasifier gasifier = new BiomassGasifier("Gasifier");
+      BiomassCharacterization biomass = createBiomass(input.getAsJsonObject("biomass"));
       double feedRate = input.has("feedRate_kgPerHr") ? input.get("feedRate_kgPerHr").getAsDouble() : 1000.0;
       gasifier.setBiomass(biomass, feedRate);
 
@@ -283,6 +279,9 @@ public class BioprocessRunner {
       }
       if (input.has("equivalenceRatio")) {
         gasifier.setEquivalenceRatio(input.get("equivalenceRatio").getAsDouble());
+      }
+      if (input.has("steamToBiomassRatio")) {
+        gasifier.setSteamToBiomassRatio(input.get("steamToBiomassRatio").getAsDouble());
       }
       if (input.has("temperature_C")) {
         gasifier.setGasificationTemperature(input.get("temperature_C").getAsDouble(), "C");
@@ -301,6 +300,8 @@ public class BioprocessRunner {
       data.addProperty("syngasYield_Nm3PerKg", gasifier.getSyngasYieldNm3PerKg());
       data.addProperty("syngasLHV_MjPerNm3", gasifier.getSyngasLHVMjPerNm3());
       data.addProperty("charYieldFraction", gasifier.getCharYieldFraction());
+      data.addProperty("syngasTemperature_C", gasifier.getSyngasOutStream().getTemperature("C"));
+      data.add("syngasComposition_molFrac", GSON.toJsonTree(gasifier.getResults().get("syngasComposition_molFrac")));
 
       JsonObject response = new JsonObject();
       response.addProperty("status", "success");
@@ -308,8 +309,9 @@ public class BioprocessRunner {
 
       ResultProvenance provenance = new ResultProvenance();
       provenance.setCalculationType("biomass gasification simulation");
-      provenance.setConverged(true);
+      provenance.setConverged(true); // the gasifier throws when its equilibrium does not converge
       provenance.setComputationTimeMs(System.currentTimeMillis() - startTime);
+      publishWarnings(response, gasifier.getWarnings(), provenance);
       response.add("provenance", GSON.toJsonTree(provenance));
 
       return GSON.toJson(response);
@@ -317,6 +319,81 @@ public class BioprocessRunner {
       return errorJson("GASIFICATION_ERROR", "Gasification simulation failed: " + e.getMessage(),
           "Check biomass characterization and gasifier parameters");
     }
+  }
+
+  /**
+   * Creates the feedstock of the gasifier or the pyrolysis reactor.
+   *
+   * <p>
+   * The composition may be given on a dry basis (the elements and ash add up to 100) or on a dry-ash-free basis (the
+   * elements add up to 100). Only the ratios between the elements are used: they are scaled to 100 % of the
+   * dry-ash-free material, which gives the correct composition for both.
+   * </p>
+   *
+   * @param input biomass object of the request
+   * @return biomass characterization
+   * @throws IllegalArgumentException if a value is missing or outside its physical range
+   */
+  private static BiomassCharacterization createBiomass(JsonObject input) {
+    if (!input.has("carbon")) {
+      throw new IllegalArgumentException("biomass.carbon is required");
+    }
+    double carbon = getNumber(input, "carbon", 0.0);
+    double hydrogen = getNumber(input, "hydrogen", 6.0);
+    double oxygen = getNumber(input, "oxygen", 42.0);
+    double nitrogen = getNumber(input, "nitrogen", 0.5);
+    double sulfur = getNumber(input, "sulfur", 0.1);
+    double ash = getNumber(input, "ash", 1.0);
+    double moisture = getNumber(input, "moisture", 0.15);
+
+    double elementSum = carbon + hydrogen + oxygen + nitrogen + sulfur;
+    if (!(Math.min(carbon, Math.min(Math.min(hydrogen, oxygen), Math.min(nitrogen, sulfur))) >= 0.0)
+        || !(elementSum > 0.0 && elementSum <= 101.0)) {
+      throw new IllegalArgumentException(
+          "biomass elements are wt% and must be non-negative with a sum up to 100, but the sum is " + elementSum);
+    }
+    if (!(moisture >= 0.0 && moisture < 1.0)) {
+      throw new IllegalArgumentException("biomass.moisture is a mass fraction from 0 to 1, but it is " + moisture);
+    }
+
+    BiomassCharacterization biomass = new BiomassCharacterization("Biomass");
+    double toDryAshFree = 100.0 / elementSum;
+    biomass.setUltimateAnalysis(carbon * toDryAshFree, hydrogen * toDryAshFree, oxygen * toDryAshFree,
+        nitrogen * toDryAshFree, sulfur * toDryAshFree, 0.0);
+    biomass.setProximateAnalysis(moisture * 100.0, 80.0, 20.0 - ash, ash);
+    return biomass;
+  }
+
+  /**
+   * Reads a number from a JSON object.
+   *
+   * @param input JSON object
+   * @param name property name
+   * @param defaultValue value used when the property is absent
+   * @return the number
+   */
+  private static double getNumber(JsonObject input, String name, double defaultValue) {
+    return input.has(name) ? input.get(name).getAsDouble() : defaultValue;
+  }
+
+  /**
+   * Copies model warnings to the reply and lowers its quality gate, so that a client that reads only the envelope sees
+   * them. A reply without warnings is left unchanged.
+   *
+   * @param response reply to extend
+   * @param modelWarnings warnings of the model
+   * @param provenance provenance block of the reply
+   */
+  private static void publishWarnings(JsonObject response, List<String> modelWarnings, ResultProvenance provenance) {
+    if (modelWarnings.isEmpty()) {
+      return;
+    }
+    for (String warning : modelWarnings) {
+      provenance.addApplicabilityWarning(warning);
+    }
+    response.add("warnings", GSON.toJsonTree(modelWarnings));
+    response.add("qualityGate",
+        ApiEnvelope.qualityGate("warning", "Calculation completed with model applicability warnings", true));
   }
 
   /**
@@ -328,27 +405,12 @@ public class BioprocessRunner {
   private static String runPyrolysis(JsonObject input) {
     long startTime = System.currentTimeMillis();
     try {
-      PyrolysisReactor reactor = new PyrolysisReactor("Pyrolysis");
-
-      // Biomass characterization
-      BiomassCharacterization biomass = new BiomassCharacterization("Biomass");
-      double moisturePct = 15.0;
-      if (input.has("biomass")) {
-        JsonObject bm = input.getAsJsonObject("biomass");
-        if (bm.has("carbon")) {
-          biomass.setUltimateAnalysis(bm.get("carbon").getAsDouble(),
-              bm.has("hydrogen") ? bm.get("hydrogen").getAsDouble() : 6.0,
-              bm.has("oxygen") ? bm.get("oxygen").getAsDouble() : 42.0,
-              bm.has("nitrogen") ? bm.get("nitrogen").getAsDouble() : 0.5,
-              bm.has("sulfur") ? bm.get("sulfur").getAsDouble() : 0.1,
-              bm.has("ash") ? bm.get("ash").getAsDouble() : 1.0);
-        }
-        if (bm.has("moisture")) {
-          moisturePct = bm.get("moisture").getAsDouble() * 100.0;
-        }
-        double ashPct = bm.has("ash") ? bm.get("ash").getAsDouble() : 1.0;
-        biomass.setProximateAnalysis(moisturePct, 80.0, 20.0 - ashPct, ashPct);
+      if (!input.has("biomass") || !input.get("biomass").isJsonObject()) {
+        return errorJson("INPUT_ERROR", "The pyrolysis reactor needs a biomass composition",
+            "Provide 'biomass' with the elements and ash in wt%, and moisture as a mass fraction");
       }
+      PyrolysisReactor reactor = new PyrolysisReactor("Pyrolysis");
+      BiomassCharacterization biomass = createBiomass(input.getAsJsonObject("biomass"));
       double feedRate = input.has("feedRate_kgPerHr") ? input.get("feedRate_kgPerHr").getAsDouble() : 1000.0;
       reactor.setBiomass(biomass, feedRate);
 
@@ -379,6 +441,11 @@ public class BioprocessRunner {
       data.addProperty("biocharHHV_MjPerKg", reactor.getBiocharHHV());
       data.addProperty("gasLHV_MjPerNm3", reactor.getGasLHVMjPerNm3());
       data.addProperty("energyYield", reactor.getEnergyYield());
+      Map<String, Object> results = reactor.getResults();
+      for (String name : new String[] {"gasFlow_kgPerHr", "bioOilFlow_kgPerHr", "biocharFlow_kgPerHr",
+          "gasComposition_molFrac"}) {
+        data.add(name, GSON.toJsonTree(results.get(name)));
+      }
 
       JsonObject response = new JsonObject();
       response.addProperty("status", "success");
@@ -386,8 +453,9 @@ public class BioprocessRunner {
 
       ResultProvenance provenance = new ResultProvenance();
       provenance.setCalculationType("pyrolysis simulation");
-      provenance.setConverged(true);
+      provenance.setConverged(true); // the reactor throws when its equilibrium does not converge
       provenance.setComputationTimeMs(System.currentTimeMillis() - startTime);
+      publishWarnings(response, reactor.getWarnings(), provenance);
       response.add("provenance", GSON.toJsonTree(provenance));
 
       return GSON.toJson(response);

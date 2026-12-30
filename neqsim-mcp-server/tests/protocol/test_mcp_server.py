@@ -57,9 +57,10 @@ from pathlib import Path
 from test_artifact_version_contract import (
     assert_default_mcp_revision_matches_core,
     assert_packaged_modules_match,
+    mcp_runner_jar,
 )
 
-JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
+JAR = str(mcp_runner_jar())
 
 # ---------------------------------------------------------------------------
 # MCP client helpers
@@ -129,9 +130,10 @@ def start_server():
             },
         }
     )
-    recv()
+    initialization = recv()
     send({"jsonrpc": "2.0", "method": "notifications/initialized"})
     time.sleep(0.3)
+    return initialization
 
 
 def stop_server():
@@ -615,9 +617,9 @@ def test_examples_and_schemas():
     )
 
     r = call_tool("getExample", {"category": "flash", "name": "tp-simple-gas"})
-    check("flash example has model", "model" in r)
     check("flash example has components", "components" in r)
-    check("flash example model=SRK", r.get("model") == "SRK")
+    check("flash example eos=SRK", r.get("eos") == "SRK")
+    check("flash example has a flat temperature", r.get("temperature") == 25.0)
 
     r = call_tool("getExample", {"category": "flash", "name": "tp-two-phase"})
     check("two-phase example exists", "components" in r)
@@ -727,7 +729,7 @@ def test_flash_targets():
     for kind, key, value, unit, expected in [
         ("PH", "enthalpy", -1113.6352579027716, "J/mol", -8.042),
         ("PS", "entropy", get_phase_prop(reference, "gas", "entropy"), "J/molK", -36.329),
-        ("TV", "volume", 0.00028366408527, "m3/mol", 70.0),
+        ("TV", "volume", 0.000282612107688, "m3/mol", 70.0),
     ]:
         check(f"{key} optional", key not in schema.get("required", []))
         check(f"{key} shapes", {"number", "object"} <= set(schema["properties"][key]["type"]))
@@ -1558,6 +1560,40 @@ def test_flash_error_unknown_model():
 # ---------------------------------------------------------------------------
 
 
+def check_all_tool_examples():
+    """Send the arguments of every tool example unchanged in tools/call."""
+    print("\n=== Run All Tool Examples ===")
+
+    send({"jsonrpc": "2.0", "id": next_id(), "method": "tools/list", "params": {}})
+    failed = []
+    names = [tool["name"] for tool in recv()["result"]["tools"]]
+    for name in names:
+        example = call_tool("getExample", {"category": "tool", "name": name})
+        if "arguments" not in example:
+            failed.append(f"{name}: no arguments")
+            continue
+        result = call_tool(name, example["arguments"])
+        if name in ("getExample", "getSchema"):
+            passed = "arguments" in result or "properties" in result
+        elif name == "diagnoseAutomation":
+            passed = result.get("status") == "diagnostic"
+        else:
+            passed = result.get("status") == "success"
+        if not passed:
+            failed.append(f"{name}: {str(result)[:300]}")
+        if result.get("sessionId"):
+            call_tool(
+                "manageSession",
+                {"sessionJson": {"action": "close", "sessionId": result["sessionId"]}},
+            )
+        if name == "manageModel" and result.get("modelId"):
+            call_tool(
+                name,
+                {"modelJson": {"action": "delete", "modelId": result["modelId"]}},
+            )
+    check(f"all {len(names)} tool examples run unchanged", not failed, str(failed))
+
+
 def test_run_all_flash_examples():
     """Run every flash example from the catalog through FlashRunner."""
     print("\n=== Run All Flash Examples ===")
@@ -1574,35 +1610,14 @@ def test_run_all_flash_examples():
             check(f"example '{name}' retrieved", False, "no components")
             continue
 
-        # Run the example directly through FlashRunner via runFlash
-        comps = example["components"]
-        temp = example.get("temperature", {})
-        pres = example.get("pressure", {})
-        model = example.get("model", "SRK")
-        ft = example.get("flashType", "TP")
-
-        temp_val = temp.get("value", 25.0) if isinstance(temp, dict) else temp
-        temp_unit = temp.get("unit", "C") if isinstance(temp, dict) else "K"
-        pres_val = pres.get("value", 50.0) if isinstance(pres, dict) else pres
-        pres_unit = pres.get("unit", "bara") if isinstance(pres, dict) else "bara"
-
-        result = call_tool(
-            "runFlash",
-            {
-                "components": json.dumps(comps),
-                "temperature": temp_val,
-                "temperatureUnit": temp_unit,
-                "pressure": pres_val,
-                "pressureUnit": pres_unit,
-                "eos": model,
-                "flashType": ft,
-            },
-        )
+        result = call_tool("runFlash", example)
         check(
             f"flash example '{name}' runs",
             result.get("status") == "success",
             result.get("message", ""),
         )
+
+    check_all_tool_examples()
 
 
 def test_run_all_process_examples():
@@ -1718,15 +1733,7 @@ def test_batch_example_from_catalog():
     )
     check("batch example retrieved", "cases" in example)
 
-    r = call_tool(
-        "runBatch",
-        {
-            "components": json.dumps(example.get("components", {})),
-            "eos": example.get("model", "SRK"),
-            "flashType": example.get("flashType", "TP"),
-            "cases": json.dumps(example.get("cases", [])),
-        },
-    )
+    r = call_tool("runBatch", example)
     check("batch example runs", r.get("status") == "success", r.get("message", ""))
 
 
@@ -1810,21 +1817,7 @@ def test_property_table_example_from_catalog():
     )
     check("prop table example retrieved", "sweep" in example)
 
-    r = call_tool(
-        "getPropertyTable",
-        {
-            "components": json.dumps(example.get("components", {})),
-            "sweep": example.get("sweep", "temperature"),
-            "sweepFrom": example["sweepFrom"]["value"],
-            "sweepFromUnit": example["sweepFrom"]["unit"],
-            "sweepTo": example["sweepTo"]["value"],
-            "sweepToUnit": example["sweepTo"]["unit"],
-            "fixedValue": example["fixedPressure"]["value"],
-            "fixedUnit": example["fixedPressure"]["unit"],
-            "points": example.get("points", 13),
-            "eos": example.get("model", "SRK"),
-        },
-    )
+    r = call_tool("getPropertyTable", example)
     check("prop table example runs", r.get("status") == "success", r.get("message", ""))
 
 
@@ -1872,13 +1865,7 @@ def test_phase_envelope_example_from_catalog():
     )
     check("phase env example has components", "components" in example)
 
-    r = call_tool(
-        "getPhaseEnvelope",
-        {
-            "components": json.dumps(example.get("components", {})),
-            "eos": example.get("model", "SRK"),
-        },
-    )
+    r = call_tool("getPhaseEnvelope", example)
     check("phase env example runs", r.get("status") == "success", r.get("message", ""))
 
 
@@ -1980,8 +1967,8 @@ def test_capabilities():
     guides = evidence.get("guides", {})
     limitations = evidence.get("knownLimitations", {})
     check(
-        "evidence inventory freezes 97 Java test classes",
-        tests.get("javaTestClassCount") == 97,
+        "evidence inventory freezes 108 Java test classes",
+        tests.get("javaTestClassCount") == 108,
         str(tests),
     )
     check(
@@ -2811,9 +2798,7 @@ def test_reservoir_simple_tank():
             "model": "SRK",
             "reservoirTemperature_C": 100.0,
             "reservoirPressure_bara": 200.0,
-            "gasVolume_Sm3": 1e9,
-            "oilVolume_Sm3": 0.0,
-            "waterVolume_Sm3": 0.0,
+            "gasInPlace_GSm3": 12.0,
             "producers": json.dumps(
                 [{"name": "well1", "flowRate": {"value": 100000.0, "unit": "Sm3/day"}}]
             ),
@@ -3472,6 +3457,25 @@ def test_relief_screening_contract():
         and sizing.get("selectedArea_mm2", 0.0) >= sizing.get("requiredArea_mm2"),
         str(sizing),
     )
+    large = call_tool(
+        "runRelief",
+        {
+            "case": "gas",
+            "massFlowRate_kg_s": 200.0,
+            "setPressure_bara": 20.0,
+            "temperature_K": 350.0,
+            "molecularWeight_kg_mol": 0.020,
+            "compressibility": 0.95,
+            "specificHeatRatio": 1.3,
+        },
+    )
+    check(
+        "relief demand above one orifice gives the number of valves and a warning",
+        large.get("sizing", {}).get("valveArrangement") == "3 x T"
+        and large.get("qualityGate", {}).get("verdict") == "warning"
+        and len(large.get("warnings", [])) == 1,
+        str(large),
+    )
     invalid = call_tool(
         "runRelief",
         {
@@ -3725,13 +3729,16 @@ def test_compose_workflow():
         "composeWorkflow",
         {
             "workflow": "test-workflow",
-            "fluid": json.dumps({"methane": 0.9, "ethane": 0.1}),
+            "fluid": json.dumps({"components": {"methane": 0.9, "ethane": 0.1}}),
             "steps": json.dumps(
                 [
                     {
                         "runner": "flash",
                         "name": "step1",
-                        "input": {"temperature_C": 25.0, "pressure_bara": 50.0},
+                        "input": {
+                            "temperature": {"value": 25.0, "unit": "C"},
+                            "pressure": {"value": 50.0, "unit": "bara"},
+                        },
                     },
                 ]
             ),
@@ -4077,9 +4084,17 @@ if __name__ == "__main__":
 
     assert_default_mcp_revision_matches_core()
     assert_packaged_modules_match()
-    start_server()
+    initialization = start_server()
 
     try:
+        expected_version = Path(JAR).name.removeprefix(
+            "neqsim-mcp-server-"
+        ).removesuffix("-runner.jar")
+        actual_version = initialization["result"]["serverInfo"]["version"]
+        if actual_version != expected_version:
+            raise AssertionError(
+                f"Server version {actual_version!r} does not match {expected_version!r}"
+            )
         # Protocol
         test_protocol()
 

@@ -1,5 +1,9 @@
 package neqsim.thermo.characterization;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -310,5 +314,41 @@ public class TBPfractionModelTest {
       assertEquals(80.9, fluid.getTotalNumberOfMoles(), 1e-6);
       assertEquals(mass, fluid.getFlowRate("kg/hr"), mass * 1e-5);
     }
+  }
+
+  /**
+   * Checks light cuts that have the molar mass and density of a known hydrocarbon.
+   *
+   * @param model TBP model name
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"RiaziDaubert", "Cavett"})
+  void lightCutsBoilLikeTheHydrocarbonTheyResemble(String model) {
+    // g/mol, g/cm3, normal boiling point K, acentric factor: nC6, nC7, toluene, nC10, nC16
+    double[][] cuts = {{86.18, 0.664, 341.9, 0.30}, {100.2, 0.688, 371.6, 0.35}, {92.14, 0.871, 383.8, 0.26},
+        {142.28, 0.734, 447.3, 0.49}, {226.4, 0.777, 560.0, 0.72}};
+    for (double[] cut : cuts) {
+      SystemInterface fluid = new SystemSrkEos(cut[2], 1.0);
+      fluid.getCharacterization().setTBPModel(model);
+      fluid.addTBPfraction("X", 1.0, cut[0] / 1000.0, cut[1]);
+      fluid.setMixingRule("classic");
+      String label = model + " " + cut[0];
+      assertEquals(cut[2], fluid.getComponent(0).getNormalBoilingPoint(), 10.0, label);
+      assertEquals(cut[3], fluid.getComponent(0).getAcentricFactor(), 0.1, label);
+      assertDoesNotThrow(() -> new ThermodynamicOperations(fluid).bubblePointPressureFlash(false));
+      assertTrue(fluid.getPressure() > 0.7 && fluid.getPressure() < 1.4, label + ": " + fluid.getPressure());
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"RiaziDaubert", "Cavett"})
+  void boilingPointIsContinuousAndCanBeGiven(String model) {
+    TBPModelInterface tbp = new TBPfractionModel().getModel(model);
+    assertEquals(tbp.calcTB(300.0, 0.85), tbp.calcTB(300.01, 0.85), 8.0);
+
+    SystemInterface fluid = new SystemSrkEos(298.15, 1.0);
+    fluid.getCharacterization().setTBPModel(model);
+    fluid.addTBPfraction4("X", 1.0, 0.1002, 0.688, 380.0);
+    assertEquals(380.0, fluid.getComponent(0).getNormalBoilingPoint(), 1e-6);
   }
 }

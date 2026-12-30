@@ -18,8 +18,9 @@ if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 
 from support.mcp_test_client import require
+from test_artifact_version_contract import mcp_runner_jar
 
-JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
+JAR = str(mcp_runner_jar())
 
 
 def payload(response):
@@ -27,7 +28,7 @@ def payload(response):
     if not isinstance(data, dict):
         return response
     merged = dict(data)
-    for key in ("status", "tool", "errors", "message", "validation", "qualityGate"):
+    for key in ("status", "tool", "errors", "message", "validation", "qualityGate", "warnings"):
         if key in response:
             merged.setdefault(key, response[key])
     return merged
@@ -134,7 +135,7 @@ def valid_case(name, pressure):
     }
 
 
-def assert_success(response):
+def assert_success(response, expected_gate="passed"):
     result = payload(response)
     require(result.get("status") == "success", "comparison request failed", response)
     require(result.get("tool") == "compareProcesses", "tool identity drifted", response)
@@ -144,8 +145,8 @@ def assert_success(response):
         response,
     )
     require(
-        result.get("qualityGate", {}).get("verdict") == "passed",
-        "gate failed",
+        result.get("qualityGate", {}).get("verdict") == expected_gate,
+        f"quality gate should be {expected_gate}",
         response,
     )
     return result
@@ -252,18 +253,47 @@ def test_partial_failure_is_visible(client):
     failing = valid_case("Invalid", 80.0)
     failing["fluid"]["components"] = {"fakey": 1.0}
     result = assert_success(
-        client.call_compare({"cases": [valid_case("Valid", 30.0), failing]})
+        client.call_compare({"cases": [valid_case("Valid", 30.0), failing]}),
+        expected_gate="failed",
     )
+    successful = result.get("cases", [None, None])[0]
     failed = result.get("cases", [None, None])[1]
     require(
         result.get("complete") is False
         and result.get("successfulCaseCount") == 1
         and result.get("failedCaseCount") == 1
         and len(result.get("errors", [])) == 1
+        and successful.get("converged") is True
+        and successful.get("result", {}).get("status") == "success"
+        and successful.get("result", {}).get("qualityGate", {}).get("verdict") == "passed"
         and failed.get("converged") is False
         and failed.get("result", {}).get("status") == "error"
+        and failed.get("result", {}).get("qualityGate", {}).get("verdict") == "failed"
         and isinstance(failed.get("error"), str),
         "partial failure accounting drifted",
+        result,
+    )
+
+
+def test_warning_gate_is_propagated(client):
+    misspelled = valid_case("Misspelled", 80.0)
+    misspelled["fluid"]["pressur"] = misspelled["fluid"].pop("pressure")
+    result = assert_success(
+        client.call_compare({"cases": [valid_case("Valid", 30.0), misspelled]}),
+        expected_gate="warning",
+    )
+    valid, warned = result.get("cases", [])
+    require(
+        result.get("complete") is True
+        and result.get("successfulCaseCount") == 2
+        and result.get("failedCaseCount") == 0
+        and valid.get("result", {}).get("qualityGate", {}).get("verdict") == "passed"
+        and warned.get("result", {}).get("qualityGate", {}).get("verdict") == "warning"
+        and any(
+            "Misspelled:" in warning and "Did you mean 'pressure'?" in warning
+            for warning in result.get("warnings", [])
+        ),
+        "comparison warning did not propagate from the named case",
         result,
     )
 
@@ -326,6 +356,7 @@ def main():
             test_complete_canonical_comparison,
             test_repeated_order_is_stable,
             test_partial_failure_is_visible,
+            test_warning_gate_is_propagated,
             test_fail_closed_bounds,
             test_inventory_promotion,
         ]
@@ -333,7 +364,7 @@ def main():
             scenario(client)
     finally:
         client.close()
-    print("PASS: bounded process-comparison packaged-MCP contract (7 scenarios)")
+    print("PASS: bounded process-comparison packaged-MCP contract (8 scenarios)")
 
 
 if __name__ == "__main__":

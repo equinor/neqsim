@@ -164,7 +164,7 @@ Located in `neqsim.process.mechanicaldesign.<equipment>/`:
 - `separator/SeparatorMechanicalDesign`
 - `pipeline/PipelineMechanicalDesign`
 - `heatexchanger/HeatExchangerMechanicalDesign`
-- `compressor/CompressorMechanicalDesign`
+- `compressor/CompressorMechanicalDesign` (small or high-ratio duty: `compressor.setCompressorType("auto")` also tries screw and reciprocating)
 - `valve/ValveMechanicalDesign`
 - `tank/TankMechanicalDesign`
 - `subsea/SubseaMechanicalDesign`

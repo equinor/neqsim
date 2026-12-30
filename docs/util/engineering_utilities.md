@@ -153,10 +153,36 @@ System.out.println("P(NPV<0)=" + result.getProbabilityBelow(0));
 System.out.println(result.toJson());
 ```
 
+### Sample acceptance and diagnostics
+
+Only iterations with finite extracted outputs contribute to P10/P50/P90, the
+mean, sample standard deviation and probability estimates. A run returning
+NaN or positive or negative infinity is a failed sample, even if the process
+run did not throw. The JSON counts and matching Java getters distinguish:
+
+- `totalIterations` / `getTotalIterations()`: all random sample attempts.
+- `successCount` / `getSuccessCount()`: accepted finite outputs.
+- `failCount` / `getFailCount()`: all excluded attempts.
+- `nonFiniteCount` / `getNonFiniteCount()`: the non-finite-output subset of
+  failures (not an additional count).
+
+The success and failure counts sum to the total attempted; the random sampling
+sequence is unchanged. The percentiles describe the **conditional distribution
+of finite outputs**, not the missing runs. Failed samples can be concentrated
+in a physically important part of the input distribution, so inspect the
+failure count before using the statistics for sizing or risk decisions.
+With no accepted outputs, the Java statistics return NaN and the corresponding
+JSON fields are null. A sample standard deviation also needs at least two
+accepted outputs.
+
 ### Tornado Sensitivity
 
 Tornado data is automatically computed by varying each parameter individually
-between its low and high bounds. Access via `result.getTornado()`.
+between its low and high bounds. Access via `result.getTornado()`. A parameter
+whose endpoint fails or whose endpoint or swing is non-finite is omitted;
+`getTornadoFailureCount()` (JSON `tornadoFailureCount`) reports the number
+of omitted entries. Tornado evaluations are separate from the random sample
+counts.
 
 ---
 

@@ -108,6 +108,10 @@ double relDensity = iso6976.getValue("RelativeDensity");
 
 For MCP ISO 6976 check `edition`, `energyUnit` and both reference temperatures
 before comparing results. Do not read a mass or normal-volume result as `Sm3`.
+Report the components in `componentsNotDefinedByStandard` as estimated. The heating
+value is too low when `componentsWithoutHeatingValue` is not empty. NeqSim 3.32.0 and
+older skip every component after one that is not in the table (CO, COS, SO2, MEG,
+nC11): there, list such components last and check the molar mass.
 
 Use the [ISO 6976 unit guide](../../docs/standards/iso6976_calorific_values.md#stream-convenience-method-summary)
 to label each result. Record both temperatures and the basis. Relative density is dimensionless.

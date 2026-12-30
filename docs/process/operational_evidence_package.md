@@ -63,7 +63,7 @@ Use `runOperationalStudy` with `action = "runEvidencePackage"`.
     {
       "scenarioName": "raise valve loading",
       "actions": [
-        { "type": "SET_VALVE_OPENING", "target": "Outlet Valve", "value": 90.0 },
+        { "type": "SET_VALVE_OPENING", "target": "Outlet Valve", "value": 90.0, "sizeCvFromBaseCase": true },
         { "type": "RUN_STEADY_STATE" }
       ]
     }
@@ -74,6 +74,14 @@ Use `runOperationalStudy` with `action = "runEvidencePackage"`.
   "assumptions": ["Private historian tags are resolved outside the public model."]
 }
 ```
+
+**Valve openings.** The opening changes flow and pressure only when the valve has a calculated outlet pressure. Give it
+`"Cv"` and `"isCalcOutPressure": true` in `processJson`, or put `"sizeCvFromBaseCase": true` on the action. The valve
+then keeps the Cv that the base case needs at its opening. A scenario that moves a valve with a given outlet pressure
+fails with a message. So does an opening outside 0 to 100 %, and a valve that cannot pass the given feed flow.
+
+**Tag roles.** Only tags with role `INPUT` are written to the model. The other tags with a value are in `comparedOnly`
+in the replies from `applyFieldData` and `runScenario`. An unknown role is an error.
 
 The response includes:
 

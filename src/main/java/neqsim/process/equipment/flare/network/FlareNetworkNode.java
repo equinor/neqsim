@@ -260,8 +260,15 @@ public final class FlareNetworkNode implements Serializable {
   }
 
   /**
-   * Sets the inside diameter of the exit of a tip. With it the network reports the Mach number of the gas leaving the
-   * tip ({@link FlareHeaderNetwork#getTipExitMach()}), which is not the Mach number of the stack below the tip.
+   * Sets the inside diameter of the exit of a tip. With it the network calculates the pressure and the Mach number of
+   * the gas leaving the tip ({@link FlareHeaderNetwork#getTipExitPressure()},
+   * {@link FlareHeaderNetwork#getTipExitMach()}), which are not those of the stack below the tip.
+   *
+   * <p>
+   * An exit that is narrower than the stack raises the pressure in the stack: the gas accelerates to the exit in a
+   * loss-free nozzle, and a loss coefficient of the tip is added to that. A tip with a vendor curve keeps the pressure
+   * of the curve; the network warns if the curve gives less than a sonic exit of this diameter needs.
+   * </p>
    *
    * @param diameterM inside diameter of the tip exit, m
    * @return this node
@@ -314,6 +321,15 @@ public final class FlareNetworkNode implements Serializable {
     if (type != NodeType.TEE) {
       throw new IllegalStateException("node " + name + " is not a tee");
     }
+  }
+
+  /**
+   * Tells whether the pressure drop of the tip comes from a vendor curve.
+   *
+   * @return true if the tip has a curve
+   */
+  boolean hasPressureDropCurve() {
+    return tipMassFlowKgPerH.length > 0;
   }
 
   /**
@@ -435,6 +451,15 @@ public final class FlareNetworkNode implements Serializable {
    */
   public double getTipLossCoefficient() {
     return tipLossCoefficient;
+  }
+
+  /**
+   * Returns the flow area of the exit of a tip.
+   *
+   * @return area, m2, or NaN if no exit diameter has been set
+   */
+  double getExitArea() {
+    return 0.25 * Math.PI * tipExitDiameterM * tipExitDiameterM;
   }
 
   /**

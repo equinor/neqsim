@@ -6,6 +6,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.ResultProvenance;
 import neqsim.process.safety.processsafetysystem.ProcessSafetySystemReviewEngine;
 import neqsim.process.safety.processsafetysystem.ProcessSafetySystemReviewInput;
@@ -131,13 +132,18 @@ public final class NorsokS001Clause10ReviewRunner {
   private static void addProvenance(JsonObject root, ProcessSafetySystemReviewReport report, long startTime) {
     ResultProvenance provenance = new ResultProvenance();
     provenance.setCalculationType("NORSOK S-001 Clause 10 process safety system review");
-    provenance.setConverged(!"FAIL".equals(report.getOverallVerdict()));
+    provenance.setConverged(true);
     provenance.setComputationTimeMs(System.currentTimeMillis() - startTime);
     provenance.addAssumption("Normalized technical-document and instrument-data evidence supplied by caller.");
     provenance.addLimitation("No direct STID or tagreader connection is opened by the Java runner.");
     provenance.addLimitation(
         "Dynamic simulations are embedded when supplied as dynamicSimulationInput; the review engine itself remains deterministic.");
     root.add("provenance", GSON.toJsonTree(provenance));
+    if ("FAIL".equals(report.getOverallVerdict())) {
+      root.add("qualityGate",
+          ApiEnvelope.qualityGate("warning", "Clause 10 review completed with verdict FAIL. Failed items: "
+              + root.get("failedItems").getAsInt() + ". See results for details.", true));
+    }
   }
 
   /**

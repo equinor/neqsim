@@ -21,7 +21,7 @@ and qualification boundaries:
   DEXPI conformance.
 - **Controlled native 2.0.1 binding intake** — `Dexpi201DynamicBindingReader` accepts only an
   exact, conformant Plant profile together with revision-bound runtime-binding evidence.
-- **Visualization** — auto-layout uses ISO 10628:2012 shapes, instruments, signal lines, drawing
+- **Visualization** — auto-layout uses shapes in the style of ISO 10628-2 and ISA-5.1 (not verified against the standards), instruments, signal lines, drawing
   borders, stream tables, and symbol legends.
 
 ## Architecture overview
@@ -166,6 +166,13 @@ if (feedPump.getMappedEquipment() == EquipmentEnum.Pump) {
   // handle pump metadata
 }
 ```
+
+Native DEXPI 2.0.1 Plant export represents a NeqSim `Filter` as
+[`Plant/ProcessEquipment.Filter`](https://dexpi.org/specification/2.0.1/html/models/Plant/ProcessEquipment/Filter.html),
+with connected material nozzles where the process has them. The separate
+Proteus runnable builder maps `ComponentClass="Filter"` to a NeqSim filter
+and reports the missing operating specification. Native Plant XML import into
+a runnable process and filter performance-data exchange remain outside this mapping.
 
 ### Structured supported-subset diagnostics
 
@@ -819,39 +826,15 @@ attribute for downstream visualization tools.
 The `DexpiLayoutEngine` computes auto-layout positions and renders a full set of graphical
 elements that produce professional-quality P&ID drawings.
 
-### ISO 10628:2012 shape catalogue
+### Shape catalogue
 
-The `DexpiShapeCatalog` generates a `<ShapeCatalogue>` with 22 standardized shapes drawn using
-DEXPI graphical primitives (Circle, PolyLine, TrimmedCurve). Each shape records its ISO 10628
-registration number via a `ComponentName` attribute.
+The Proteus export carries its own `ShapeCatalogue`, drawn with DEXPI graphical primitives. Vessels, compressor, pump,
+heat exchanger and the gate, check, control, shutdown and relief valves use the same artwork as the professional P&ID
+drawings (`ProfessionalPidSymbolLibrary`). Piping meets each symbol at its drawn outline. Shutdown, blowdown, PSD and
+HIPPS valves show an actuator, as do control valves. The symbols follow common practice in the style of ISO 10628-2 and
+ISA-5.1. They have not been verified against either standard, no conformance is claimed and
+`SymbolRegistrationNumberAssignmentClass` is left empty.
 
-| Shape | ISO Reference | Description |
-|-------|--------------|-------------|
-| Vertical separator | ISO 10628:2012-2091-A | Vessel body with dished heads |
-| Three-phase separator | ISO 10628:2012-2091-A | Vessel with weir partition |
-| Centrifugal compressor | ISO 10628:2012-2331-A | Trapezoid with circle driver |
-| Centrifugal pump | ISO 10628:2012-2301-A | Circle with discharge triangle |
-| Air-cooled heat exchanger | ISO 10628:2012-2141-A | Rectangular with fan symbol |
-| Fired heater | ISO 10628:2012-2191-A | Rectangular enclosure with flame |
-| Shell-and-tube heat exchanger | ISO 10628:2012-2131-A | Rectangular with tube passes |
-| Globe valve | ISO 10628:2012-X8058-A | Double-triangle (bowtie) |
-| Gate valve | ISO 10628:2012-X8062-A | Bowtie with vertical bar |
-| Ball valve | ISO 10628:2012-X8038-A | Bowtie with filled circle |
-| Check valve | ISO 10628:2012-X8072-A | Triangle with vertical stop |
-| Butterfly valve | ISO 10628:2012-X8042-A | Bowtie with vertical line |
-| Expander/turbine | ISO 10628:2012-2331-A | Reversed trapezoid |
-| Mixer | — | Converging tee |
-| Splitter | — | Diverging tee |
-| Nozzle | — | Small stub |
-| Generic equipment | — | Dashed rectangle (fallback) |
-| Distillation column | ISO 10628:2012-2092-A | Tall vessel with 5 internal tray lines |
-| Relief valve | ISO 10628:2012-X8088-A | Triangle with spring/bonnet line and arrowhead |
-| Solenoid valve | — | Diamond outline with coil symbol |
-| Utility supply | — | Circle with incoming arrow |
-
-### Auto-layout features
-
-The layout engine automatically arranges equipment left-to-right following process flow topology.
 Per ISO 10628 drafting practice, a separator's **gas/overhead branch routes to the upper part** of
 the sheet and the **liquid/bottoms branch to the lower part**, with the inlet train and any
 recombined streams kept on the centre line. This keeps the gas train (compressors, coolers,
@@ -913,7 +896,7 @@ projection; generated sheets still require project-specific engineering and draf
 
 **Safety elements:**
 - PST (Partial Stroke Test) annotation boxes near safety valves
-- Relief valve shapes with ISO 10628 spring/bonnet symbol
+- Angle relief valve shape with spring
 
 **Piping detail:**
 - Heat trace indication marks (zigzag pattern with ET/ST type labels)
@@ -1094,6 +1077,8 @@ a severity, a stable code, the DEXPI element id, and a message:
 | Code | Severity | Meaning |
 | --- | --- | --- |
 | `DEXPI_BUILD_SPECIFICATION_MISSING` | WARNING | A compressor, pump, valve, heater or cooler has no operating outlet value; set it before `run()` |
+| `DEXPI_BUILD_EQUIPMENT_UNSUPPORTED` | WARNING | An equipment item has a `ComponentClass` without a NeqSim mapping and is not simulated |
+| `DEXPI_BUILD_FILTER_SPECIFICATION_MISSING` | WARNING | A generic Proteus `Filter` uses NeqSim filter defaults. Supply pressure-drop and filtration data before use. |
 | `DEXPI_BUILD_ADDITIONAL_FEED` | WARNING | A unit without an upstream connection, or an inbound connector without a boundary feed, received its own copy of the builder feed |
 | `DEXPI_BUILD_BOUNDARY_FEED` | INFO | An off-page connector became a feed stream (its own boundary feed, or the builder feed) |
 | `DEXPI_BUILD_BOUNDARY_FEED_UNRESOLVED` | WARNING | An `addBoundaryFeed` reference matched no connector, or several |

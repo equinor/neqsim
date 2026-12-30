@@ -1,44 +1,66 @@
 /*
- * PhaseSrkEos.java
+ * PhasePrEosvolcor.java
  *
  * Created on 3. juni 2000, 14:38
  */
 
 package neqsim.thermo.phase;
 
-import neqsim.thermo.component.ComponentEosInterface;
 import neqsim.thermo.component.ComponentPRvolcor;
+import neqsim.util.exception.IsNaNException;
+import neqsim.util.exception.TooManyIterationsException;
 
 /**
- * PhasePrEosvolcor class.
+ * Volume-translated Peng-Robinson equation-of-state phase.
+ *
+ * <p>
+ * Applies a consistent per-component Pénéloux volume translation inside the reduced residual Helmholtz energy, sharing
+ * its translation primitives, derivative caches, and analytical translated root solver with other translated cubic
+ * phases via {@link PhaseVolumeTranslatedInterface} and {@link CubicVolumeTranslation}.
+ * </p>
  *
  * @author Even Solbraa
  * @version $Id: $Id
  */
-public class PhasePrEosvolcor extends PhasePrEos {
+public class PhasePrEosvolcor extends PhasePrEos implements PhaseVolumeTranslatedInterface {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+  /** Extensive volume translation parameter {@code C}. */
   double loc_C = 0;
+  /** Temperature derivative {@code dC/dT} of the extensive translation parameter. */
   private double CT;
+  /** Extensive volume translation parameter (mixing-rule result). */
   public double C;
+  /** Total extensive volume translation parameter. */
   public double Ctot = 0;
-  private double[] cachedCi;
-  private double[] cachedCiT;
-  private double[][] cachedCij;
+  /** Lazily allocated transient cache of mole-number translation derivatives. */
+  private transient CubicVolumeTranslation translationCache;
 
   /**
-   * Creates new PhaseSrkEos.
+   * Creates a new volume-translated Peng-Robinson phase.
    */
   public PhasePrEosvolcor() {
     thermoPropertyModelName = "PR-EoS-volcorr";
   }
 
+  /**
+   * Returns the lazily allocated mole-number derivative cache owned by this phase instance.
+   *
+   * @return derivative cache for {@code C_i}, {@code C_iT}, and {@code C_ij}
+   */
+  private CubicVolumeTranslation translationCache() {
+    if (translationCache == null) {
+      translationCache = new CubicVolumeTranslation();
+    }
+    return translationCache;
+  }
+
   /** {@inheritDoc} */
   @Override
   public void init(double totalNumberOfMoles, int numberOfComponents, int initType, PhaseType pt, double beta) {
-    cachedCi = null;
-    cachedCiT = null;
-    cachedCij = null;
+    if (translationCache != null) {
+      translationCache.invalidate();
+    }
     super.init(totalNumberOfMoles, numberOfComponents, initType, pt, beta);
     if (initType == 0) {
       // PhaseEos skips calcB at level zero, but component translation inputs are already initialized.
@@ -74,566 +96,184 @@ public class PhasePrEosvolcor extends PhasePrEos {
    * @param B molar co-volume parameter
    * @param pt requested vapor or liquid root
    * @return translated molar volume in NeqSim internal units
-   * @throws neqsim.util.exception.IsNaNException if the translated root is non-finite or non-positive
-   * @throws neqsim.util.exception.TooManyIterationsException if the cubic solver fails
+   * @throws IsNaNException if the translated root is non-finite or non-positive
+   * @throws TooManyIterationsException if the cubic solver fails
    */
   @Override
   public double molarVolume(double pressure, double temperature, double A, double B, PhaseType pt)
-      throws neqsim.util.exception.IsNaNException, neqsim.util.exception.TooManyIterationsException {
-    double volume = molarVolumeAnalytical(pressure, temperature, pt) - loc_C / numberOfMolesInPhase;
-    if (!Double.isFinite(volume) || volume <= 0.0) {
-      throw new neqsim.util.exception.IsNaNException(this, "molarVolume", "translated molar volume");
-    }
-    setMolarVolume(volume);
-    Z = pressure * volume / (R * temperature);
-    return volume;
+      throws IsNaNException, TooManyIterationsException {
+    return CubicVolumeTranslation.calcMolarVolume(this, pressure, temperature, pt, loc_C);
   }
 
   /**
-   * getCT.
+   * {@inheritDoc}
    *
-   * @return a double
+   * <p>
+   * The liquid test is valid for the root of the cubic, so the translation is removed from the phase volume first.
+   * </p>
    */
+  @Override
+  boolean isSubcriticalLiquidRoot(double volumeOverB) {
+    return getClass() == PhasePrEosvolcor.class && isPrLiquidRoot(volumeOverB + loc_C / getB());
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getC() {
+    return loc_C;
+  }
+
+  /** {@inheritDoc} */
+  @Override
   public double getCT() {
     return CT;
   }
 
   /**
-   * getCTT.
+   * Returns the second temperature derivative of the pair translation mixing rule.
    *
-   * @return a double
-   */
-  public double getCTT() {
-    return 0;
-  }
-
-  /** {@inheritDoc} */
-  @Override
-  public double calcg() {
-    return Math.log(1.0 - (getb() - getc()) / molarVolume);
-  }
-
-  /** {@inheritDoc} */
-  @Override
-  public double calcf() {
-    return (1.0 / (R * getB() * (delta1 - delta2)) * Math
-        .log((1.0 + (delta1 * getb() + getc()) / molarVolume) / (1.0 + (delta2 * getb() + getc()) / (molarVolume))));
-  }
-
-  /** {@inheritDoc} */
-  @Override
-  public double dFdV() {
-    // return super.dFdV();
-    return -numberOfMolesInPhase * gV() - getA() / temperature * fv();
-  }
-
-  // note that in future the next thre lines should be modified to handle various mixing rules for
-  // the translation
-
-  /**
-   * getcij.
-   *
-   * @param compArray a {@link neqsim.thermo.component.ComponentEosInterface} object
-   * @param compArray2 a {@link neqsim.thermo.component.ComponentEosInterface} object
-   * @return a double
-   */
-  public double getcij(ComponentEosInterface compArray, ComponentEosInterface compArray2) {
-    return ((((ComponentPRvolcor) compArray).getc()) + (((ComponentPRvolcor) compArray2).getc())) * 0.5;
-  }
-
-  /**
-   * getcijT.
-   *
-   * @param compArray a {@link neqsim.thermo.component.ComponentEosInterface} object
-   * @param compArray2 a {@link neqsim.thermo.component.ComponentEosInterface} object
-   * @return a double
-   */
-  public double getcijT(ComponentEosInterface compArray, ComponentEosInterface compArray2) {
-    return (((ComponentPRvolcor) compArray).getcT() + ((ComponentPRvolcor) compArray2).getcT()) * 0.5;
-  }
-
-  /**
-   * getcijTT.
-   *
-   * @param compi a {@link neqsim.thermo.component.ComponentPRvolcor} object
-   * @param compj a {@link neqsim.thermo.component.ComponentPRvolcor} object
-   * @return a double
+   * @param compi first component
+   * @param compj second component
+   * @return second temperature derivative of {@code c_ij} (zero for the linear mixing rule)
    */
   public double getcijTT(ComponentPRvolcor compi, ComponentPRvolcor compj) {
-    // return (compi.getcTT() + compj.getcTT()) * 0.5;
     return 0;
   }
 
-  // @Override
-  /**
-   * calcCi.
-   *
-   * @param compNumb a int
-   * @param phase a {@link neqsim.thermo.phase.PhaseInterface} object
-   * @param temperature a double
-   * @param pressure a double
-   * @param numbcomp a int
-   * @return a double
-   */
-  public double calcCi(int compNumb, PhaseInterface phase, double temperature, double pressure, int numbcomp) {
-    ensureCiCache(numbcomp);
-    return cachedCi[compNumb];
-  }
-
-  /**
-   * calcCij.
-   *
-   * @param compNumb a int
-   * @param compNumbj a int
-   * @param phase a {@link neqsim.thermo.phase.PhaseInterface} object
-   * @param temperature a double
-   * @param pressure a double
-   * @param numbcomp a int
-   * @return a double
-   */
-  public double calcCij(int compNumb, int compNumbj, PhaseInterface phase, double temperature, double pressure,
-      int numbcomp) {
-    ensureCijCache(numbcomp);
-    return cachedCij[compNumb][compNumbj];
-  }
-
-  /**
-   * calcCiT.
-   *
-   * @param compNumb a int
-   * @param phase a {@link neqsim.thermo.phase.PhaseInterface} object
-   * @param temperature a double
-   * @param pressure a double
-   * @param numbcomp a int
-   * @return a double
-   */
-  public double calcCiT(int compNumb, PhaseInterface phase, double temperature, double pressure, int numbcomp) {
-    ensureCiTCache(numbcomp);
-    return cachedCiT[compNumb];
-  }
-
-  /**
-   * calcCT.
-   *
-   * @param phase a {@link neqsim.thermo.phase.PhaseInterface} object
-   * @param temperature a double
-   * @param pressure a double
-   * @param numbcomp a int
-   * @return a double
-   */
-  public double calcCT(PhaseInterface phase, double temperature, double pressure, int numbcomp) {
-    double locCT = 0.0;
-    ComponentEosInterface[] compArray = (ComponentEosInterface[]) phase.getcomponentArray();
-
-    for (int i = 0; i < numbcomp; i++) {
-      for (int j = 0; j < numbcomp; j++) {
-        locCT += compArray[i].getNumberOfMolesInPhase() * compArray[j].getNumberOfMolesInPhase()
-            * getcijT(compArray[i], compArray[j]);
-      }
-    }
-
-    return locCT / phase.getNumberOfMolesInPhase();
-  }
-
-  private void ensureCiCache(int numbcomp) {
-    if (cachedCi != null && cachedCi.length >= numbcomp) {
-      return;
-    }
-
-    cachedCi = new double[numbcomp];
-    ComponentEosInterface[] compArray = (ComponentEosInterface[]) this.getcomponentArray();
-    double totalMolesInPhase = getNumberOfMolesInPhase();
-    for (int i = 0; i < numbcomp; i++) {
-      double CiVal = 0.0;
-      for (int j = 0; j < numbcomp; j++) {
-        CiVal += compArray[j].getNumberOfMolesInPhase() * getcij(compArray[i], compArray[j]);
-      }
-      cachedCi[i] = (2.0 * CiVal - getC()) / totalMolesInPhase;
-    }
-  }
-
-  private void ensureCiTCache(int numbcomp) {
-    if (cachedCiT != null && cachedCiT.length >= numbcomp) {
-      return;
-    }
-
-    cachedCiT = new double[numbcomp];
-    ComponentEosInterface[] compArray = (ComponentEosInterface[]) this.getcomponentArray();
-    double totalMolesInPhase = getNumberOfMolesInPhase();
-    for (int i = 0; i < numbcomp; i++) {
-      double CiTVal = 0.0;
-      for (int j = 0; j < numbcomp; j++) {
-        CiTVal += compArray[j].getNumberOfMolesInPhase() * getcijT(compArray[i], compArray[j]);
-      }
-      cachedCiT[i] = (2.0 * CiTVal - getCT()) / totalMolesInPhase;
-    }
-  }
-
-  private void ensureCijCache(int numbcomp) {
-    if (cachedCij != null && cachedCij.length >= numbcomp) {
-      return;
-    }
-
-    cachedCij = new double[numbcomp][numbcomp];
-    ensureCiCache(numbcomp);
-    ComponentEosInterface[] compArray = (ComponentEosInterface[]) this.getcomponentArray();
-    double totalMolesInPhase = getNumberOfMolesInPhase();
-    for (int i = 0; i < numbcomp; i++) {
-      for (int j = 0; j < numbcomp; j++) {
-        double cij = getcij(compArray[i], compArray[j]);
-        cachedCij[i][j] = (2.0 * cij - cachedCi[i] - cachedCi[j]) / totalMolesInPhase;
-      }
-    }
-  }
-
-  /**
-   * calcC.
-   *
-   * @param phase a {@link neqsim.thermo.phase.PhaseInterface} object
-   * @param temperature a double
-   * @param pressure a double
-   * @param numbcomp a int
-   * @return a double
-   */
+  /** {@inheritDoc} */
+  @Override
   public double calcC(PhaseInterface phase, double temperature, double pressure, int numbcomp) {
-    C = 0.0;
-    ComponentEosInterface[] compArray = (ComponentEosInterface[]) phase.getcomponentArray();
-
-    for (int i = 0; i < numbcomp; i++) {
-      for (int j = 0; j < numbcomp; j++) {
-        C += compArray[i].getNumberOfMolesInPhase() * compArray[j].getNumberOfMolesInPhase()
-            * getcij(compArray[i], compArray[j]); // (compArray[i].getb()+compArray[j].getb())/2;
-      }
-    }
-    C /= phase.getNumberOfMolesInPhase();
+    C = CubicVolumeTranslation.calcC(this, phase, numbcomp, getClass() == PhasePrEosvolcor.class);
     Ctot = C;
     loc_C = C;
     return C;
   }
 
-  private double loc_C() {
-    return loc_C;
+  /** {@inheritDoc} */
+  @Override
+  public double calcCT(PhaseInterface phase, double temperature, double pressure, int numbcomp) {
+    return CubicVolumeTranslation.calcCT(this, phase, numbcomp, getClass() == PhasePrEosvolcor.class);
   }
 
-  /**
-   * getc.
-   *
-   * @return a double
-   */
-  public double getc() {
-    return loc_C() / numberOfMolesInPhase;
+  /** {@inheritDoc} */
+  @Override
+  public double calcCi(int compNumb, PhaseInterface phase, double temperature, double pressure, int numbcomp) {
+    return translationCache().calcCi(this, compNumb, numbcomp, getClass() == PhasePrEosvolcor.class);
   }
 
-  /**
-   * getC.
-   *
-   * @return a double
-   */
-  public double getC() {
-    return loc_C();
+  /** {@inheritDoc} */
+  @Override
+  public double calcCiT(int compNumb, PhaseInterface phase, double temperature, double pressure, int numbcomp) {
+    return translationCache().calcCiT(this, compNumb, numbcomp, getClass() == PhasePrEosvolcor.class);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double calcCij(int compNumb, int compNumbj, PhaseInterface phase, double temperature, double pressure,
+      int numbcomp) {
+    return translationCache().calcCij(this, compNumb, compNumbj, numbcomp, getClass() == PhasePrEosvolcor.class);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double calcg() {
+    return CubicVolumeTranslation.calcG(this, getc());
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double calcf() {
+    return CubicVolumeTranslation.calcF(this, getc());
   }
 
   /** {@inheritDoc} */
   @Override
   public double gV() {
-    return (getb() - getc()) / (molarVolume * (numberOfMolesInPhase * molarVolume + loc_C() - getB()));
-    // molarvolume is m^3/mol/10^5
-    // old is-->return getb() / (molarVolume * (numberOfMolesInPhase * molarVolume - loc_B));
-    // aks Dr. Soolbra whats the difference between getb and loc_B and
-    // why the molar volume in the bracket is multiplied by the numberofmolesinphase (is it because
-    // of the units of molarvolume?)
+    return CubicVolumeTranslation.calcGv(this, getC(), getc());
   }
 
   /** {@inheritDoc} */
   @Override
   public double gVV() {
-    double val1 = numberOfMolesInPhase * getMolarVolume();
-    double val2 = val1 + getC() - getB();
-    return -1.0 / (val2 * val2) + 1.0 / (val1 * val1);
-
-    // old is -->double val1 = numberOfMolesInPhase * getMolarVolume();
-    // double val2 = val1 + getC - getB();
-    // return -1.0 / (val2 * val2) + 1.0 / (val1 * val1);
+    return CubicVolumeTranslation.calcGvv(this, getC());
   }
 
   /** {@inheritDoc} */
   @Override
   public double gVVV() {
-    double val1 = numberOfMolesInPhase * getMolarVolume();
-    double val2 = val1 + getC() - getB();
-    return 2.0 / (val2 * val2 * val2) - 2.0 / (val1 * val1 * val1);
+    return CubicVolumeTranslation.calcGvvv(this, getC());
   }
 
   /** {@inheritDoc} */
   @Override
   public double fv() {
-    return -1.0 / (R * (numberOfMolesInPhase * molarVolume + delta1 * getB() + loc_C())
-        * (numberOfMolesInPhase * molarVolume + delta2 * getB() + loc_C()));
-
-    // OLD IS--> return -1.0 / (R * (numberOfMolesInPhase * molarVolume + delta1 * loc_B)
-    // * (numberOfMolesInPhase * molarVolume + delta2 * loc_B));
+    return CubicVolumeTranslation.calcFv(this, getC());
   }
 
   /** {@inheritDoc} */
   @Override
   public double fVV() {
-    double val1 = (numberOfMolesInPhase * molarVolume + delta1 * getB() + loc_C());
-    double val2 = (numberOfMolesInPhase * molarVolume + delta2 * getB() + loc_C());
-    return 1.0 / (R * getB() * (delta1 - delta2)) * (-1.0 / (val1 * val1) + 1.0 / (val2 * val2));
-
-    // old is-->double val1 = (numberOfMolesInPhase * molarVolume + delta1 * loc_B);
-    // double val2 = (numberOfMolesInPhase * molarVolume + delta2 * loc_B);
-    // return 1.0 / (R * loc_B * (delta1 - delta2)) * (-1.0 / (val1 * val1) + 1.0 / (val2 * val2));
+    return CubicVolumeTranslation.calcFvv(this, getC());
   }
 
   /** {@inheritDoc} */
   @Override
   public double fVVV() {
-    double val1 = numberOfMolesInPhase * molarVolume + getB() * delta1 + getC();
-    double val2 = numberOfMolesInPhase * molarVolume + getB() * delta2 + getC();
-    return 1.0 / (R * getB() * (delta1 - delta2)) * (2.0 / (val1 * val1 * val1) - 2.0 / (val2 * val2 * val2));
-
-    // old is -->double val1 = numberOfMolesInPhase * molarVolume + getB() * delta1;
-    // double val2 = numberOfMolesInPhase * molarVolume + getB() * delta2;
-    // return 1.0 / (R * getB() * (delta1 - delta2)) * (2.0 / (val1 * val1 * val1) - 2.0 / (val2 *
-    // val2 * val2));
+    return CubicVolumeTranslation.calcFvvv(this, getC());
   }
-
-  // derivative of small g with regards to b
-  // problem with the loc_b in gb(),gc()-->it says that it is not visible and I think this is
-  // because loc_B is marked as private
-  // in PhaseEoS...so for now I switch it to getb and we will see
 
   /** {@inheritDoc} */
   @Override
   public double gb() {
-    // return -1.0 / (numberOfMolesInPhase * molarVolume - loc_B + loc_C);
-    return -1.0 / (numberOfMolesInPhase * molarVolume - getB() + getC());
-  }
-
-  // derivative of small g with regards to c
-  /**
-   * gc.
-   *
-   * @return a double
-   */
-  public double gc() {
-    // return 1.0 / (numberOfMolesInPhase * molarVolume - loc_B + loc_C);
-    return 1.0 / (numberOfMolesInPhase * molarVolume - getB() + getC());
-  }
-
-  // derivative of small f with regards to c-->equal to fv
-  /**
-   * fc.
-   *
-   * @return a double
-   */
-  public double fc() {
-    return -1.0 / (R * (numberOfMolesInPhase * molarVolume + delta1 * getB() + loc_C())
-        * (numberOfMolesInPhase * molarVolume + delta2 * getB() + loc_C()));
+    return CubicVolumeTranslation.calcGb(this, getC());
   }
 
   /** {@inheritDoc} */
   @Override
   public double fb() {
-    return -(calcf() + (numberOfMolesInPhase * molarVolume + getC()) * fv()) / getB();
+    return CubicVolumeTranslation.calcFb(this, getC());
   }
 
-  // second derivative of small f with regards to cc-->equal to fvv
-  /**
-   * fcc.
-   *
-   * @return a double
-   */
-  public double fcc() {
-    return fVV();
-  }
-
-  // second derivative of small f with regards to bc-->equal to fvv
-  /**
-   * fbc.
-   *
-   * @return a double
-   */
-  public double fbc() {
-    return fBV();
-  }
-
-  // second derivative of small f with regards to cv-->equal to fvv
-  /**
-   * fcv.
-   *
-   * @return a double
-   */
-  public double fcv() {
-    return fVV();
-  }
-
-  // second derivative of small f with regards to bv-->
   /** {@inheritDoc} */
   @Override
   public double fBV() {
-    return -(2.0 * fv() + (numberOfMolesInPhase * molarVolume + getC()) * fVV()) / getB();
+    return CubicVolumeTranslation.calcFbv(this, getC());
   }
 
-  // second derivative of small f with regards to bb-->
   /** {@inheritDoc} */
   @Override
   public double fBB() {
-    return -(2.0 * fb() + (numberOfMolesInPhase * molarVolume + getC()) * fBV()) / getB();
+    return CubicVolumeTranslation.calcFbb(this, getC());
   }
 
-  // second derivative of small g with regards to bv-->
   /** {@inheritDoc} */
   @Override
   public double gBV() {
-    double val = numberOfMolesInPhase * getMolarVolume() - getB() + getC();
-    return 1.0 / (val * val);
+    return CubicVolumeTranslation.calcGbv(this, getC());
   }
 
-  // second derivative of small g with regards to bb-->
   /** {@inheritDoc} */
   @Override
   public double gBB() {
-    double val = numberOfMolesInPhase * getMolarVolume() - getB() + getC();
-    return -1.0 / (val * val);
-  }
-
-  // second derivative of small g with regards to bc-->
-  /**
-   * gBC.
-   *
-   * @return a double
-   */
-  public double gBC() {
-    double val = numberOfMolesInPhase * getMolarVolume() - getB() + getC();
-    return 1.0 / (val * val);
-  }
-
-  // second derivative of small g with regards to cv-->
-  /**
-   * gCV.
-   *
-   * @return a double
-   */
-  public double gCV() {
-    double val = numberOfMolesInPhase * getMolarVolume() - getB() + getC();
-    return -1.0 / (val * val);
-  }
-
-  // second derivative of small g with regards to cc-->
-  /**
-   * gCC.
-   *
-   * @return a double
-   */
-  public double gCC() {
-    double val = numberOfMolesInPhase * getMolarVolume() - getB() + getC();
-    return -1.0 / (val * val);
-  }
-
-  // Below are the partial derivatives of F with regards to model parameters
-
-  /** {@inheritDoc} */
-  @Override
-  public double F() {
-    return super.F();
-  }
-
-  // derivative of big F with regards to C
-  // @Override
-  /**
-   * FC.
-   *
-   * @return a double
-   */
-  public double FC() {
-    return -numberOfMolesInPhase * gc() - getA() / temperature * fc();
-  }
-
-  /**
-   * FnC.
-   *
-   * @return a double
-   */
-  public double FnC() {
-    return -gc();
-  }
-
-  /**
-   * FTC.
-   *
-   * @return a double
-   */
-  public double FTC() {
-    return getA() * fc() / temperature / temperature;
-  }
-
-  /**
-   * FBC.
-   *
-   * @return a double
-   */
-  public double FBC() {
-    return -numberOfMolesInPhase * gBC() - getA() * fbc() / temperature;
-  }
-
-  /**
-   * FCV.
-   *
-   * @return a double
-   */
-  public double FCV() {
-    return -numberOfMolesInPhase * gCV() - getA() * fcv() / temperature;
-  }
-
-  /**
-   * FCC.
-   *
-   * @return a double
-   */
-  public double FCC() {
-    return -numberOfMolesInPhase * gCC() - getA() * fcc() / temperature;
-  }
-
-  /**
-   * FCD.
-   *
-   * @return a double
-   */
-  public double FCD() {
-    return -fc() / temperature;
-  }
-
-  /** {@inheritDoc} */
-  @Override
-  public double dFdVdV() {
-    return -numberOfMolesInPhase * gVV() - getA() * fVV() / temperature;
-  }
-
-  /** {@inheritDoc} */
-  @Override
-  public double dFdVdVdV() {
-    return -numberOfMolesInPhase * gVVV() - getA() * fVVV() / temperature;
-  }
-
-  /** {@inheritDoc} */
-  @Override
-  public double dFdTdV() {
-    return FTV() + FDV() * getAT() + FCV() * getCT();
+    return CubicVolumeTranslation.calcGbb(this, getC());
   }
 
   /** {@inheritDoc} */
   @Override
   public double dFdT() {
-    return FT() + FD() * getAT() + FC() * getCT();
+    return CubicVolumeTranslation.calcDfDt(this);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double dFdTdV() {
+    return CubicVolumeTranslation.calcDfDtDv(this);
   }
 
   /** {@inheritDoc} */
   @Override
   public double dFdTdT() {
-    return FTT() + 2.0 * FDT() * getAT() + FD() * getATT() + 2 * FTC() * getCT() + FCC() * getCT() * getCT()
-        + FC() * getCTT() + 2 * FCD() * getCT() * getAT();
+    return CubicVolumeTranslation.calcDfDtDt(this);
   }
 
   /**
@@ -650,7 +290,7 @@ public class PhasePrEosvolcor extends PhasePrEos {
       logger.error("Cloning failed.", ex);
       throw new IllegalStateException("Unable to complete clone of PhasePrEosvolcor", ex);
     }
-
+    clonedPhase.translationCache = null;
     return clonedPhase;
   }
 

@@ -317,8 +317,12 @@ public class ProcessSystemRunTransientTest extends neqsim.NeqSimTest {
       p.runTransient();
     }
 
-    compressor1.setSpeed(compressor1.getSpeed() - 500);
+    // An instant drop of 500 rpm would leave the discharge volume at a pressure that the lower speed cannot reach,
+    // which is surge and is rejected. The ramp gives the volumes time to follow.
+    double fastSpeed = compressor1.getSpeed();
+    double hotOutlet = compressor1.getOutletStream().getTemperature("K");
     for (int i = 0; i < 200; i++) {
+      compressor1.setSpeed(fastSpeed - Math.min(500.0, 5.0 * (i + 1)));
       /*
        * logger.info("time " + i + " speed " + compressor1.getSpeed() + "feed flow " + stream1.getFlowRate("kg/hr") +
        * " compressor flow rate " + compressor1.getInletStream().getFlowRate("kg/hr") + " out flow " +
@@ -328,6 +332,8 @@ public class ProcessSystemRunTransientTest extends neqsim.NeqSimTest {
        */
       p.runTransient();
     }
+    assertTrue(compressor1.getOutletStream().getTemperature("K") < hotOutlet - 1.0,
+        "less head at the lower speed must give a colder discharge");
   }
 
   @Test
@@ -435,6 +441,8 @@ public class ProcessSystemRunTransientTest extends neqsim.NeqSimTest {
 
     Compressor compressor1 = new Compressor("comp1", separator1.getGasOutStream());
     compressor1.setCalculateSteadyState(false);
+    // The suction separator supplies flow while the controller changes the operating point.
+    compressor1.setTransientCalculationMode(Compressor.TransientCalculationMode.QUASI_STEADY);
     compressor1.setOutletPressure(100.0);
 
     Separator separator2 = new Separator("separator_2");
@@ -659,6 +667,11 @@ public class ProcessSystemRunTransientTest extends neqsim.NeqSimTest {
 
     Compressor compressor1 = new Compressor("comp", separator1.getGasOutStream());
     compressor1.setCalculateSteadyState(false);
+    // The suction separator supplies flow while the controller changes the operating point.
+    compressor1.setTransientCalculationMode(Compressor.TransientCalculationMode.QUASI_STEADY);
+    // The default calculation is isentropic; set its efficiency before deriving the map.
+    // This avoids a nonphysical 100%-efficient design point and subsequent interpolant overshoot.
+    compressor1.setIsentropicEfficiency(0.78);
     compressor1.setOutletPressure(100.0);
     CompressorMonitor surgemonitor = new CompressorMonitor(compressor1);
     surgemonitor.setMaximumValue(5.0);
@@ -725,6 +738,7 @@ public class ProcessSystemRunTransientTest extends neqsim.NeqSimTest {
 
     p.run();
     assertEquals(100.0, compressor1.getOutletStream().getPressure(), 0.01);
+    assertTrue(compressor1.getPolytropicEfficiency() < 1.0, "The generated map needs a non-ideal design point");
     recycleValve.setCv(valve2.getCv());
     /*
      * logger.info(" speed " + compressor1.getSpeed() + "feed flow " + stream1.getFlowRate("kg/hr") +

@@ -65,6 +65,19 @@ System.out.println("Outlet temperature: " + outletT + " °C");
 
 ## Calculation Methods
 
+`setIsentropicEfficiency` and `setPolytropicEfficiency` take a fraction above 0
+and at most 1. Any other value, such as `75` for 75 %, throws an
+`IllegalArgumentException` and the old value is kept. Efficiencies that the
+compressor calculates or reads from its map are still limited to this range with
+a warning in the log.
+
+For compression duty the outlet pressure must be above the inlet pressure. Equal
+pressures are permitted as a zero-work operating point. A compressor set to a lower
+pressure still runs and reports negative power. Check the solved process with
+`ProcessValidator`, which gives the error `COMPRESSOR_PRESSURE_DROP`. The run also
+logs a warning, but NeqSim logging is off by default. Use an `Expander` or a valve
+to lower the pressure.
+
 For single-phase inlets, `setUseGERG2008(true)`, `setUseLeachman(true)` or
 `setUseVega(true)` selects the matching PS solver for the model's entropy
 reference. Isentropic, polytropic and specified-outlet-temperature calculations
@@ -120,6 +133,22 @@ fraction and limit through `getSuctionLiquidMoleFraction()` and
 argument. The compressor setting is `setPolytropicLiquidMoleFractionLimit(...)`.
 Zero requires dry gas. This tolerance is intended for traces from dew-point
 flashes. The process outlet retains the overall feed composition and flow.
+
+For advisory field performance comparison, `CompressorFieldPerformance` combines
+the measured-endpoint result with a standard `CompressorChart` at measured
+total actual suction flow (including machine recycle) and speed. Use a map
+already on the measured gas, head-method and flow basis. The result retains
+signed measured-minus-map head (J/kg) and efficiency differences (percentage
+points) and combined independent standard uncertainties. Supply pressure,
+temperature, actual-volume flow, speed and independent chart uncertainty
+explicitly; zero means treated as exact. One-standard-uncertainty symmetric
+perturbations are combined in quadrature. Nominal and perturbed points outside
+either digitized head or efficiency range are rejected, not extrapolated.
+This is a local independent-input sensitivity screen, not correlated uncertainty
+analysis, a confidence interval or a vendor test acceptance decision. Apparent
+efficiency above unity is flagged instead of clipped. Gas-property/Reynolds
+correction, flow-meter correlation, instrument bias and heat loss must be
+assessed separately. It does not identify a unique fault or issue plant commands.
 
 The multistep defaults are ten initial equal-pressure-ratio intervals and a
 relative efficiency tolerance of `1e-5`. Each refinement doubles the grid
@@ -360,6 +389,9 @@ a chart, the no-argument getter follows the chart head unit. Request
   `detailed` path uses one additional pressure-entropy flash on a copy of
   the inlet for the overall efficiency. An unavailable detailed reference
   returns NaN.
+- With liquid at the inlet, the polytropic mode calculates the isentropic
+  efficiency from the same definition, with one extra pressure-entropy flash.
+  Versions up to 3.32.0 return 1.0 there.
 
 Calculated efficiencies above unity by at most 1e-7 are rounded to one.
 Larger violations return NaN. Read the result before changing the mode or efficiencies. The calculated
@@ -392,6 +424,13 @@ compressor.setSpeed(10000);  // Operating speed
 
 ### Operating Point
 
+With a map and a fixed speed, flow and speed give the head, and the map sets the outlet pressure. A pressure from
+`setOutletPressure(...)` is then not used. After the run, `getOutletPressure()` returns the calculated pressure and
+`getRequestedOutletPressure("bara")` the one that was set. `isOutletPressureSetByMap()` tells whether this applies.
+`ProcessValidator` reports a difference above 0.5 % as `COMPRESSOR_PRESSURE_NOT_MET`. To meet a pressure, call
+`setSolveSpeed(true)`. If the compressor has already run at a fixed speed, call `setOutletPressure(...)` again first,
+because the solve uses the current `getOutletPressure()`.
+
 For fixed-speed map calculations, `run()` rejects nonfinite or negative head and
 nonfinite efficiencies outside `(0, 100]` percent before computing discharge
 pressure or requesting a PH flash. The exception includes the compressor name,
@@ -416,6 +455,24 @@ double actualFlow = compressor.getActualFlow("m3/hr");
 double head = compressor.getPolytropicHead("kJ/kg");
 double efficiency = compressor.getPolytropicEfficiency();
 ```
+
+### Changing Settings After a Run
+
+`process.run()` skips a compressor when its inlet and settings are the same as in the last run.
+Besides speed, pressure and efficiency, it compares the guide-vane opening and model, the
+anti-surge control (`setActive`, `setSurgeControlFactor`), the maximum outlet pressure, the
+deposit model, and the data of the active chart and its surge curve. This also works for objects
+that are changed in place, so a separate `compressor.run()` is not needed:
+
+```java
+compressor.setInletGuideVaneOpening(0.6);
+compressor.getInletGuideVaneModel().setHeadDrop(0.1);
+compressor.getAntiSurge().setActive(true);
+process.run();  // uses all three changes
+```
+
+The separate maps inside a `CompressorChartMWInterpolation` are not compared. After editing one of
+them, call `compressor.setCompressorChart(chart)` again to force a new calculation.
 
 ---
 
@@ -1028,17 +1085,17 @@ A separate seal calculation leaves compressor mass flow and power unchanged.
 Route an internal return explicitly when closing a process balance. Keep
 primary face leakage, secondary vent gas and external seal supply separate.
 
-NeqSim supports modeling of compressor mechanical losses and seal gas consumption per **API 617** (bearings) and **API 692** (dry gas seals).
+`CompressorMechanicalLosses` gives screening estimates of bearing losses, lube oil demand and seal gas consumption. The formulas are not taken from API 617, API 692 or API 614. Use supplier data for design.
 
 ### Overview
 
 The `CompressorMechanicalLosses` class models:
 
-| Component | Standard | Description |
-|-----------|----------|-------------|
-| **Dry Gas Seals** | API 692 | Primary/secondary leakage, buffer gas, separation gas |
-| **Bearings** | API 617 | Radial and thrust bearing friction losses |
-| **Lube Oil System** | API 614 | Oil flow requirements and cooler duty |
+| Component | Basis | Description |
+|-----------|-------|-------------|
+| **Dry gas seals** | Power law through two published leakage values | Primary/secondary leakage, buffer gas, separation gas |
+| **Bearings** | Petroff's formula for a laminar oil film | Radial and thrust bearing friction losses |
+| **Lube oil system** | Heat balance | Oil flow requirement and cooler duty |
 
 ### Quick Start
 
@@ -1075,11 +1132,19 @@ losses.setSealType(CompressorMechanicalLosses.SealType.LABYRINTH);       // Non-
 losses.setSealType(CompressorMechanicalLosses.SealType.OIL_FILM);        // Legacy
 ```
 
-### Seal Gas Flows (API 692)
+### Seal Gas Flows
+
+The primary leakage is driven by the pressure at the seal minus the vent pressure. Both ends of a compressor are normally connected to suction pressure, so suction pressure is the default. The discharge pressure has no direct effect.
+
+$$
+Q = 2.4 \cdot \frac{D}{101.6} \left(\frac{\Delta p}{41.4}\right)^{1.2} \frac{0.0185}{\mu} \cdot \frac{294}{T} \cdot \frac{1}{Z} \cdot f
+$$
+
+$Q$ is in Nm³/hr per seal, $D$ is the shaft diameter in mm, $\Delta p$ is in bar, $\mu$ is the gas viscosity in cP, and $T$ is in K. The factor $f$ is 1 for a tandem, 1.5 for a single, 0.75 for a double and 10 for a labyrinth seal; these ratios are rough. The level and the exponent come from two values for air in [Pennink, 1985](https://oaktrust.library.tamu.edu/bitstreams/0dc7f8ed-74db-4cb4-9a94-dfed377a3a3e/download): 1.5 scfm for a 4 inch shaft and 600 psi, and 0.2 scfm for a 2 inch shaft and 200 psi. The exponent assumes that leakage is proportional to shaft diameter. A result above 100 bar is a long extrapolation and gives a warning.
 
 | Flow Type | Description | Typical Range |
 |-----------|-------------|---------------|
-| **Primary Leakage** | Gas escaping past primary seal | 0.5-5 Nm³/hr per seal |
+| **Primary Leakage** | Gas escaping past primary seal | 0.1-15 Nm³/hr per seal, rising with suction pressure |
 | **Secondary Leakage** | Gas past secondary seal (tandem) | 10-30% of primary |
 | **Buffer Gas** | Clean gas between seals | 2-10 Nm³/hr per seal |
 | **Separation Gas** | N₂ to prevent oil mist ingress | 1-5 Nm³/hr per seal |
@@ -1105,7 +1170,36 @@ losses.setBearingType(CompressorMechanicalLosses.BearingType.MAGNETIC_ACTIVE); /
 losses.setBearingType(CompressorMechanicalLosses.BearingType.GAS_FOIL);       // Oil-free
 ```
 
-### Bearing and Lube Oil Calculations (API 617)
+### Bearing and Lube Oil Calculations
+
+The loss of one radial bearing is the drag in the oil film between shaft and pads:
+
+$$
+P = k \cdot \mu \cdot U^2 \cdot \frac{\pi D L}{c}
+$$
+
+| Symbol | Meaning | Default |
+|--------|---------|---------|
+| $k$ | Part of the circumference covered by pads | 0.75 tilting pad, 1.0 plain sleeve |
+| $\mu$ | Oil viscosity in the film | 18 cP (about ISO VG 32 at 50 °C), `setLubeOilViscosity` |
+| $U$ | Surface speed of the shaft | from shaft diameter and speed |
+| $L$ | Bearing length | half the shaft diameter, `setBearingLength` |
+| $c$ | Clearance on the radius | 0.075 % of the shaft diameter, `setBearingRadialClearance` |
+
+One thrust bearing is taken as 1.75 times one radial bearing. Magnetic and gas foil bearings use 1/8 and 1/4 of the tilting pad loss, which are rough ratios, and need no lube oil.
+
+Total loss of two radial tilting pad bearings and one thrust bearing with default values:
+
+| Shaft | Speed | Bearing loss | Efficiency at shaft power | Oil flow, 15 °C rise |
+|-------|-------|--------------|---------------------------|----------------------|
+| 60 mm | 15,000 rpm | 14.1 kW | 99.2 % at 1.7 MW | 33 L/min |
+| 100 mm | 11,000 rpm | 35.2 kW | 99.5 % at 7.5 MW | 82 L/min |
+| 150 mm | 9,000 rpm | 79.5 kW | 99.5 % at 17 MW | 185 L/min |
+| 200 mm | 8,000 rpm | 148.9 kW | 99.6 % at 40 MW | 346 L/min |
+
+With the real geometry and 15 cP the formula gives 13.9 kW for a [Miba catalogue example](https://www.miba.com/fileadmin/user_upload/Miba_Tilting_Pad_Journal_Bearings_Catalog.pdf) (12.3 kW, 60 mm, 28,650 rpm) and 12.9 kW for a bearing calculated by [Brockwell et al.](https://www.kingsbury.com/wp-content/uploads/pdf/39-Performance-Evaluation-of-LEG.pdf) (13.2 kW, 98 mm, 16,500 rpm). Expect an uncertainty of a factor of two with default geometry.
+
+Results are not limited to a typical range. `getWarnings()` lists inputs outside the reasonable range: surface speed above 100 m/s, an oil film that is no longer laminar, a seal pressure difference above 100 bar, or a seal gas supply below the pressure at the seal.
 
 ```java
 // Bearing losses
@@ -1129,12 +1223,18 @@ CompressorMechanicalLosses losses = compressor.initMechanicalLosses(100.0);
 // Seal configuration
 losses.setSealType(CompressorMechanicalLosses.SealType.DRY_GAS_TANDEM);
 losses.setNumberOfSeals(2);  // Typically 2 for single-shaft
-losses.setSealGasSupplyPressure(105.0);  // bara
+losses.setSealCavityPressure(52.0);      // bara, default is suction pressure
+losses.setPrimaryVentPressure(1.5);      // bara, default is atmospheric pressure
+losses.setSealGasSupplyPressure(55.0);   // bara, only used to check that it is above the pressure at the seal
+losses.setSealGasViscosity(0.012);       // cP
 losses.setSealGasSupplyTemperature(40.0);  // °C
 
 // Bearing configuration
 losses.setBearingType(CompressorMechanicalLosses.BearingType.TILTING_PAD);
 losses.setNumberOfRadialBearings(2);
+losses.setLubeOilViscosity(18.0);         // cP in the oil film
+losses.setBearingLength(50.0);            // mm
+losses.setBearingRadialClearance(0.075);  // mm on the radius
 
 // Compressor updates operating conditions automatically
 compressor.updateMechanicalLosses();
@@ -1150,7 +1250,7 @@ gas.addComponent("ethane", 0.1);
 gas.setMixingRule("classic");
 
 Stream inlet = new Stream("inlet", gas);
-inlet.setFlowRate(5000.0, "kg/hr");
+inlet.setFlowRate(100000.0, "kg/hr");
 inlet.run();
 
 // Create and configure compressor
@@ -1182,6 +1282,8 @@ System.out.println("Oil flow: " + losses.calculateLubeOilFlowRate() + " L/min");
 System.out.println("Cooler duty: " + losses.calculateLubeOilCoolerDuty() + " kW");
 ```
 
+Result: 4,557 kW gas power, 72.3 kW bearing loss, 98.4 % mechanical efficiency and 22.2 Nm³/hr seal gas, of which 8.8 Nm³/hr is buffer gas.
+
 ### Python Example
 
 ```python
@@ -1196,7 +1298,7 @@ gas.addComponent('ethane', 0.1)
 gas.setMixingRule('classic')
 
 inlet = stream(gas)
-inlet.setFlowRate(5000.0, 'kg/hr')
+inlet.setFlowRate(100000.0, 'kg/hr')
 inlet.setTemperature(25.0, 'C')
 inlet.setPressure(50.0, 'bara')
 inlet.run()

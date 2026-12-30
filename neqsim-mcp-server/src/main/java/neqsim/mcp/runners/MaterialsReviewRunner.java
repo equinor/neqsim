@@ -6,6 +6,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.ResultProvenance;
 import neqsim.process.materials.MaterialsReviewEngine;
 import neqsim.process.materials.MaterialsReviewInput;
@@ -83,10 +84,21 @@ public final class MaterialsReviewRunner {
       }
       ResultProvenance provenance = new ResultProvenance();
       provenance.setCalculationType("materials review");
-      provenance.setConverged(!"FAIL".equals(report.getOverallVerdict()));
+      provenance.setConverged(true);
       provenance.setComputationTimeMs(System.currentTimeMillis() - startTime);
       root.add("provenance", GSON.toJsonTree(provenance));
+      if ("FAIL".equals(report.getOverallVerdict())) {
+        root.add("qualityGate",
+            ApiEnvelope.qualityGate("warning", "Materials review completed with verdict FAIL. Failed items: "
+                + root.get("failedItems").getAsInt() + ". See items for details.", true));
+      } else if (root.getAsJsonArray("warnings").size() > 0) {
+        root.add("qualityGate", ApiEnvelope.qualityGate("warning",
+            "Review completed with assumed input or a model outside its range. See warnings.", true));
+      }
       return GSON.toJson(root);
+    } catch (IllegalArgumentException ex) {
+      return errorJson("INPUT_ERROR", ex.getMessage(),
+          "Correct the values, or leave a field out when it is not known. Use Celsius, bara or barg, and fractions.");
     } catch (Exception ex) {
       return errorJson("MATERIALS_REVIEW_ERROR", "Materials review failed during evaluation.",
           "Check material register keys, numeric units, and process JSON compatibility.");

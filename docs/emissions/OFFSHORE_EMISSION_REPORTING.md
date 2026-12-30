@@ -86,7 +86,7 @@ This document provides guidance for calculating and reporting greenhouse gas (GH
 > **Implementation Note:** All emission sources shown above are supported in NeqSim. Key classes include:
 > - **Combustion:** `GasTurbine`, `Flare`, `FlareStack`, `FurnaceBurner`, `DetailedEmissionsCalculator`
 > - **Venting:** `ProducedWaterDegassingSystem` (multi-stage CPA-EoS), `EmissionsCalculator`, `Tank`
-> - **Fugitive:** `CompressorMechanicalLosses` (API 692 dry gas seals), EPA component count methods
+> - **Fugitive:** `CompressorMechanicalLosses` (dry gas seal estimate), EPA component count methods
 >
 > See `DetailedEmissionsCalculator` for facility-level emission inventory calculations.
 
@@ -355,8 +355,12 @@ double co2eq_tonnes_yr = calc.getCO2Equivalents("tonnes/year");
 // Get gas composition
 Map<String, Double> composition = calc.getGasCompositionMole();
 
-// Compare with conventional method
+// Conventional method alone, in tonnes
 double conv_ch4 = EmissionsCalculator.calculateConventionalCH4(waterVolume_m3, dP_bar);
+
+// Compare both methods for the water that released this gas; read "warnings" before "differences"
+calc.setProducedWaterRate(waterRate_m3hr);
+Map<String, Object> comparison = calc.compareWithConventionalMethodForPeriod(dP_bar, 8760.0);
 ```
 
 #### Python API (via JPype)

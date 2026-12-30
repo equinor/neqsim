@@ -30,9 +30,19 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * <ul>
  * <li><b>ISOTHERMAL</b> - Constant temperature throughout</li>
  * <li><b>LINEAR_GRADIENT</b> - Linear from BH to surface</li>
- * <li><b>RAMEY</b> - Ramey (1962) steady-state geothermal</li>
- * <li><b>HASAN_KABIR</b> - Full energy balance</li>
+ * <li><b>RAMEY</b> - Ramey (1962) relaxation towards the local formation temperature</li>
+ * <li><b>HASAN_KABIR</b> - Ramey heat exchange plus Joule-Thomson and elevation terms</li>
  * </ul>
+ *
+ * <p>
+ * All correlations update the fluid temperature segment by segment with the selected model. For upward flow, the RAMEY
+ * profile with z the true vertical depth is T(z) = Tf(z) + g A + (Tbh - Tf(L) - g A) exp(-(L - z) / A) in a vertical
+ * well, where Tf is the formation temperature, g the geothermal gradient, Tbh the inlet stream temperature and A = w cp
+ * [1 / (r U) + f(t) / k] / (2 pi) the relaxation distance. Here w is the mass rate, cp the inlet heat capacity, r the
+ * tubing inner radius, U the overall heat transfer coefficient, k the formation conductivity and f(t) the Hasan and
+ * Kabir time function for a 0.15 m wellbore radius and a formation diffusivity of 1e-6 m2/s. The outlet approaches the
+ * surface formation temperature at low rate and the bottomhole temperature at high rate.
+ * </p>
  *
  * <h2>Deviated wells and VFP tables</h2>
  *
@@ -41,9 +51,10 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * solver {@link #calculateInletPressureForOutlet(SystemInterface, double, double)} gives the bottomhole pressure for a
  * wellhead pressure and underlies {@code neqsim.process.fielddevelopment.reservoir.TubingVlpProvider} and
  * {@code VfpTableBuilder}. For gas wells use {@link CorrelationType#GRAY}; Beggs-Brill over-predicts lean-gas tubing
- * pressure drop. For BEGGS_BRILL and GRAY, gas and liquid properties are read by phase type (all liquids combined), so
- * a trace of water or condensate does not change the correlation regime; the other correlations still address phases by
- * index.
+ * pressure drop. {@link CorrelationType#BEGGS_BRILL} is a simplified form without a flow-regime map; use
+ * {@link CorrelationType#BEGGS_BRILL_FLOW_MAP} for oil wells. For the Beggs-Brill options and GRAY, gas and liquid
+ * properties are read by phase type (all liquids combined), so a trace of water or condensate does not change the
+ * correlation regime; the other correlations still address phases by index.
  * </p>
  *
  * <h2>Example Usage</h2>
@@ -64,6 +75,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * }</pre>
  *
  * @author NeqSim development team
+ * @version 1.0
  * @see neqsim.process.equipment.pipeline.PipeBeggsAndBrills
  */
 public class TubingPerformance extends Pipeline {
@@ -72,8 +84,17 @@ public class TubingPerformance extends Pipeline {
 
   /** VLP correlation types. */
   public enum CorrelationType {
-    /** Beggs and Brill (1973) - all inclinations. */
+    /**
+     * Simplified Beggs and Brill: the segregated-flow holdup constants are used for every flow regime, the liquid
+     * velocity number is fixed at one and the two-phase friction multiplier is left out. Kept unchanged for existing
+     * studies; it over-predicts the pressure drop of oil wells in intermittent and distributed flow.
+     */
     BEGGS_BRILL,
+    /**
+     * Beggs and Brill (1973) with the published flow-regime map, regime-specific holdup and inclination correction, and
+     * two-phase friction multiplier, as in {@link PipeBeggsAndBrills}.
+     */
+    BEGGS_BRILL_FLOW_MAP,
     /** Hagedorn and Brown (1965) - vertical oil wells. */
     HAGEDORN_BROWN,
     /** Gray (1974) - gas wells. */
@@ -90,14 +111,35 @@ public class TubingPerformance extends Pipeline {
     ISOTHERMAL,
     /** Linear gradient from BH to surface. */
     LINEAR_GRADIENT,
-    /** Ramey (1962) steady-state geothermal model. */
+    /** Ramey (1962) relaxation towards the local formation temperature. */
     RAMEY,
-    /** Hasan-Kabir energy balance model. */
+    /** Ramey heat exchange with Joule-Thomson and elevation terms; kinetic energy is neglected. */
     HASAN_KABIR
   }
 
+  /** Beggs and Brill (1973) horizontal holdup coefficients for segregated flow. */
+  private static final double[] SEGREGATED_HOLDUP = {0.98, 0.4846, 0.0868};
+  /** Beggs and Brill (1973) horizontal holdup coefficients for intermittent flow. */
+  private static final double[] INTERMITTENT_HOLDUP = {0.845, 0.5351, 0.0173};
+  /** Beggs and Brill (1973) horizontal holdup coefficients for distributed flow. */
+  private static final double[] DISTRIBUTED_HOLDUP = {1.065, 0.5824, 0.0609};
+  /** Uphill correction exponents (factor, liquid fraction, velocity number, Froude number), segregated flow. */
+  private static final double[] SEGREGATED_UPHILL = {0.011, -3.768, 3.539, -1.614};
+  /** Uphill correction exponents (factor, liquid fraction, velocity number, Froude number), intermittent flow. */
+  private static final double[] INTERMITTENT_UPHILL = {2.96, 0.305, -0.4473, 0.0978};
+  /** Downhill correction exponents (factor, liquid fraction, liquid velocity number, Froude number), all regimes. */
+  private static final double[] DOWNHILL = {4.70, -0.3692, 0.1244, -0.5056};
+  /** Lower bound of the gas-liquid surface tension in the flow-map option, N/m. */
+  private static final double MINIMUM_SURFACE_TENSION = 1.0e-3;
+
   /** Upper limit of the inlet pressure search in {@link #calculateInletPressureForOutlet}. */
   private static final double MAX_INLET_PRESSURE_BARA = 1500.0;
+
+  /** Wellbore radius in m at the cement/formation interface, used in the formation time function. */
+  private static final double WELLBORE_RADIUS = 0.15;
+
+  /** Formation thermal diffusivity in m2/s, used in the formation time function. */
+  private static final double FORMATION_DIFFUSIVITY = 1.0e-6;
 
   // Tubing geometry
   private double diameter = 0.1; // m
@@ -128,6 +170,15 @@ public class TubingPerformance extends Pipeline {
   private double[] surveyMd;
   private double[] surveyTvd;
   private double[] surveyId;
+
+  /** Fluid temperature in °C at the current position of the pressure integration. */
+  private transient double fluidTemperature;
+
+  /** Inlet mass flow times specific heat in W/K of the fluid being integrated (RAMEY model). */
+  private transient double inletHeatCapacityRate;
+
+  /** Vertical depth in m below the wellhead of the top of the section being integrated. */
+  private transient double sectionTopDepth;
 
   /** Ensures the lean-gas Beggs-Brill warning is logged once per instance. */
   private transient boolean leanGasWarningLogged = false;
@@ -178,6 +229,14 @@ public class TubingPerformance extends Pipeline {
   private double[] evaluateOutlet(SystemInterface system, ThermodynamicOperations ops) {
     double inletPressure = system.getPressure("bara");
     double inletTemp = system.getTemperature("C");
+    fluidTemperature = inletTemp;
+    sectionTopDepth = 0.0;
+    if (temperatureModel == TemperatureModel.RAMEY) {
+      // The relaxation distance belongs to the rate and state of this fluid, not to the inlet stream.
+      ops.TPflash();
+      system.initThermoProperties();
+      inletHeatCapacityRate = system.getFlowRate("kg/sec") * system.getCp("J/kgK");
+    }
 
     double dP = hasSurvey() ? calculateSurveyPressureDrop(system) : calculatePressureDrop(system, ops);
     pressureDrop = dP;
@@ -277,14 +336,17 @@ public class TubingPerformance extends Pipeline {
    * follows from its true vertical depth change over its measured length. Pressure is integrated from the inlet stream
    * (bottomhole) up to the wellhead. In survey mode the {@code LINEAR_GRADIENT} temperature model interpolates linearly
    * over true vertical depth between {@link #setBottomholeTemperature(double)} and
-   * {@link #setSurfaceTemperature(double)}; {@code ISOTHERMAL} is also supported. {@link #setLength(double)},
-   * {@link #setDiameter(double)} and {@link #setInclination(double)} are ignored while a survey is set.
+   * {@link #setSurfaceTemperature(double)}; {@code RAMEY} and {@code HASAN_KABIR} use the formation temperature at the
+   * true vertical depth below the first station and carry the fluid temperature from section to section.
+   * {@link #setLength(double)}, {@link #setDiameter(double)} and {@link #setInclination(double)} are ignored while a
+   * survey is set.
    * </p>
    *
    * @param md measured depths of the stations in m, strictly increasing from the wellhead
    * @param tvd true vertical depths of the stations in m (same length as {@code md})
    * @param innerDiameter inner diameter in m of each interval ({@code md.length - 1} values)
-   * @throws IllegalArgumentException if the arrays are inconsistent, not increasing or contain non-positive diameters
+   * @throws IllegalArgumentException if the arrays are inconsistent, contain nonfinite values, are not increasing, have
+   * non-positive diameters or an absolute vertical-depth change greater than the measured-depth interval
    */
   public void setSurvey(double[] md, double[] tvd, double[] innerDiameter) {
     if (md == null || tvd == null || innerDiameter == null || md.length < 2 || tvd.length != md.length
@@ -293,12 +355,30 @@ public class TubingPerformance extends Pipeline {
           "Survey needs md and tvd of equal length (>= 2) and one diameter per interval");
     }
     for (int i = 0; i < md.length; i++) {
-      if (Double.isNaN(md[i]) || Double.isNaN(tvd[i]) || (i > 0 && md[i] <= md[i - 1])) {
+      if (!Double.isFinite(md[i]) || (i > 0 && md[i] <= md[i - 1])) {
         throw new IllegalArgumentException("Measured depths must be finite and strictly increasing");
       }
-      if (i > 0 && (Double.isNaN(innerDiameter[i - 1]) || innerDiameter[i - 1] <= 0.0)) {
-        throw new IllegalArgumentException("Inner diameters must be positive");
+      if (!Double.isFinite(tvd[i])) {
+        throw new IllegalArgumentException("True vertical depth must be finite at station " + (i + 1));
       }
+      if (i == 0) {
+        continue;
+      }
+      if (!Double.isFinite(innerDiameter[i - 1]) || innerDiameter[i - 1] <= 0.0) {
+        throw new IllegalArgumentException("Inner diameters must be finite and positive");
+      }
+      double measuredAdvance = md[i] - md[i - 1];
+      double verticalAdvance = tvd[i] - tvd[i - 1];
+      // Allow only roundoff at the vertical limit, not physically impossible survey intervals.
+      double tolerance = 1.0e-9 * Math.max(1.0, measuredAdvance);
+      if (!Double.isFinite(measuredAdvance) || !Double.isFinite(verticalAdvance)
+          || Math.abs(verticalAdvance) - measuredAdvance > tolerance) {
+        throw new IllegalArgumentException("Survey interval " + i + ": TVD change " + verticalAdvance
+            + " m exceeds MD advance " + measuredAdvance + " m in magnitude");
+      }
+    }
+    if (!Double.isFinite(md[md.length - 1] - md[0])) {
+      throw new IllegalArgumentException("Total measured-depth span must be finite");
     }
     this.surveyMd = md.clone();
     this.surveyTvd = tvd.clone();
@@ -367,18 +447,17 @@ public class TubingPerformance extends Pipeline {
         double fracTop = totalTvd == 0.0 ? 0.0 : (surveyTvd[i] - surveyTvd[0]) / totalTvd;
         double tBottom = savedSurface + (savedBottomhole - savedSurface) * fracBottom;
         double tTop = savedSurface + (savedBottomhole - savedSurface) * fracTop;
-        bottomholeTemperature = tBottom;
-        surfaceTemperature = tTop;
+        sectionTopDepth = surveyTvd[i] - surveyTvd[0];
         system.setPressure(pressure, "bara");
         if (temperatureModel == TemperatureModel.LINEAR_GRADIENT) {
-          system.setTemperature(tBottom, "C");
+          bottomholeTemperature = tBottom;
+          surfaceTemperature = tTop;
+          fluidTemperature = tBottom;
         }
+        system.setTemperature(fluidTemperature, "C");
         ThermodynamicOperations ops = new ThermodynamicOperations(system);
         double dP = calculatePressureDrop(system, ops);
         pressure = Math.max(1.0, pressure - dP);
-        if (temperatureModel == TemperatureModel.LINEAR_GRADIENT) {
-          system.setTemperature(tTop, "C");
-        }
       }
     } finally {
       diameter = savedDiameter;
@@ -402,17 +481,31 @@ public class TubingPerformance extends Pipeline {
   private double calculatePressureDrop(SystemInterface system, ThermodynamicOperations ops) {
     switch (correlationType) {
     case HAGEDORN_BROWN:
-      return calculateHagedornBrown(system, ops);
+      return calculateHagedornBrown(system);
     case GRAY:
-      return calculateGray(system, ops);
+      return calculateGray(system);
     case HASAN_KABIR:
-      return calculateHasanKabir(system, ops);
+      return calculateHasanKabir(system);
     case DUNS_ROS:
-      return calculateDunsRos(system, ops);
+      return calculateDunsRos(system);
+    case BEGGS_BRILL_FLOW_MAP:
+      return calculateBeggsBrill(system, ops, true);
     case BEGGS_BRILL:
     default:
-      return calculateBeggsBrill(system, ops);
+      return calculateBeggsBrill(system, ops, false);
     }
+  }
+
+  /**
+   * Checks the actual phase type because a single liquid also uses the gas velocity slot.
+   *
+   * @param fluid flashed well fluid
+   * @param gasVelocity superficial gas velocity in m/s
+   * @param mixtureVelocity total superficial velocity in m/s
+   * @return whether the lean gas warning applies
+   */
+  static boolean isLeanGas(SystemInterface fluid, double gasVelocity, double mixtureVelocity) {
+    return mixtureVelocity > 0.0 && gasVelocity / mixtureVelocity > 0.97 && fluid.hasPhaseType("gas");
   }
 
   /**
@@ -420,9 +513,10 @@ public class TubingPerformance extends Pipeline {
    *
    * @param system thermodynamic system
    * @param ops thermodynamic operations
+   * @param useFlowMap true for the published flow-regime map and friction multiplier, false for the simplified form
    * @return pressure drop in bar
    */
-  private double calculateBeggsBrill(SystemInterface system, ThermodynamicOperations ops) {
+  private double calculateBeggsBrill(SystemInterface system, ThermodynamicOperations ops, boolean useFlowMap) {
     double segmentLength = length / numberOfSegments;
     double sinTheta = Math.sin(Math.toRadians(inclination));
     double totalDp = 0.0;
@@ -437,21 +531,22 @@ public class TubingPerformance extends Pipeline {
       workingSystem.initProperties();
 
       // Get properties
-      PhaseState state = readPhaseState(workingSystem);
-      double rhoL = state.rhoL;
-      double rhoG = state.rhoG;
-      double muL = state.muL * 1000; // cP
-      double muG = state.muG * 1000; // cP
+      GasLiquidState state = new GasLiquidState(workingSystem);
+      double rhoL = state.getLiquidDensity();
+      double rhoG = state.getGasDensity();
+      double muL = state.getLiquidViscosity() * 1000; // cP
+      double muG = state.getGasViscosity() * 1000; // cP
+      double sigma = readSurfaceTension(workingSystem);
 
       // Superficial velocities
       double area = Math.PI * diameter * diameter / 4.0;
-      double qL = state.qL;
-      double qG = state.qG;
+      double qL = state.getLiquidFlow();
+      double qG = state.getGasFlow();
       double vsL = qL / area;
       double vsG = qG / area;
       double vm = vsL + vsG;
 
-      if (!leanGasWarningLogged && inclination > 30.0 && vm > 0.0 && vsG / vm > 0.97) {
+      if (!leanGasWarningLogged && inclination > 30.0 && isLeanGas(workingSystem, vsG, vm)) {
         leanGasWarningLogged = true;
         logger.warn("Beggs-Brill with gas volume fraction {} in tubing inclined {} deg tends to over-predict the "
             + "pressure drop of lean gas wells; consider CorrelationType.GRAY", vsG / vm, inclination);
@@ -463,10 +558,16 @@ public class TubingPerformance extends Pipeline {
       // Froude number
       double nFr = vm * vm / (ThermodynamicConstantsInterface.gravity * diameter);
 
-      // Liquid velocity number
-
       // Determine flow pattern and holdup
-      double holdup = calculateBeggsBrillHoldup(lambdaL, nFr, inclination);
+      double holdup;
+      double frictionMultiplier = 1.0;
+      if (useFlowMap) {
+        double nLv = vsL * Math.pow(rhoL / (ThermodynamicConstantsInterface.gravity * sigma), 0.25);
+        holdup = calculateFlowMapHoldup(lambdaL, nFr, nLv, inclination);
+        frictionMultiplier = Math.exp(PipeBeggsAndBrills.frictionSlipExponent(lambdaL, holdup));
+      } else {
+        holdup = calculateBeggsBrillHoldup(lambdaL, nFr, inclination);
+      }
 
       // Mixture density
       double rhoM = holdup * rhoL + (1 - holdup) * rhoG;
@@ -479,7 +580,7 @@ public class TubingPerformance extends Pipeline {
 
       // Pressure gradients (Pa/m)
       double dpGravity = rhoM * ThermodynamicConstantsInterface.gravity * sinTheta;
-      double dpFriction = f * rhoNs * vm * vm / (2 * diameter);
+      double dpFriction = frictionMultiplier * f * rhoNs * vm * vm / (2 * diameter);
 
       // Total segment pressure drop (bar)
       double dpSegment = (dpGravity + dpFriction) * segmentLength / 1e5;
@@ -490,17 +591,76 @@ public class TubingPerformance extends Pipeline {
       if (currentPressure < 1.0) {
         currentPressure = 1.0;
       }
-      workingSystem.setPressure(currentPressure, "bara");
-
-      // Update temperature if using gradient
-      if (temperatureModel != TemperatureModel.ISOTHERMAL) {
-        double depth = length - (i + 1) * segmentLength;
-        double temp = calculateTemperatureAtDepth(depth);
-        workingSystem.setTemperature(temp, "C");
-      }
+      moveToSegmentOutlet(workingSystem, currentPressure, segmentLength, i);
     }
 
     return totalDp;
+  }
+
+  /**
+   * Calculates the liquid holdup with the Beggs and Brill (1973) flow-regime map.
+   *
+   * <p>
+   * In the transition region the inclination-corrected holdups of segregated and intermittent flow are interpolated in
+   * the Froude number, so the holdup is continuous at both transition boundaries.
+   * </p>
+   *
+   * @param lambdaL input liquid fraction
+   * @param nFr mixture Froude number
+   * @param nLv liquid velocity number
+   * @param angle inclination angle (degrees from horizontal)
+   * @return liquid holdup between the input liquid fraction and one
+   */
+  private static double calculateFlowMapHoldup(double lambdaL, double nFr, double nLv, double angle) {
+    if (lambdaL <= 0.0 || nFr <= 0.0) {
+      return 0.0;
+    }
+    if (lambdaL >= 1.0) {
+      return 1.0;
+    }
+    double l1 = 316.0 * Math.pow(lambdaL, 0.302);
+    double l2 = 0.0009252 * Math.pow(lambdaL, -2.4684);
+    double l3 = 0.10 * Math.pow(lambdaL, -1.4516);
+    double l4 = 0.5 * Math.pow(lambdaL, -6.738);
+    double holdup;
+    if (lambdaL < 0.01 && nFr < l1 || lambdaL >= 0.01 && nFr < l2) {
+      holdup = regimeHoldup(SEGREGATED_HOLDUP, SEGREGATED_UPHILL, lambdaL, nFr, nLv, angle);
+    } else if (lambdaL >= 0.01 && nFr <= l3) {
+      double segregatedShare = (l3 - nFr) / (l3 - l2);
+      holdup = segregatedShare * regimeHoldup(SEGREGATED_HOLDUP, SEGREGATED_UPHILL, lambdaL, nFr, nLv, angle)
+          + (1.0 - segregatedShare) * regimeHoldup(INTERMITTENT_HOLDUP, INTERMITTENT_UPHILL, lambdaL, nFr, nLv, angle);
+    } else if (lambdaL >= 0.01 && nFr <= (lambdaL < 0.4 ? l1 : l4)) {
+      holdup = regimeHoldup(INTERMITTENT_HOLDUP, INTERMITTENT_UPHILL, lambdaL, nFr, nLv, angle);
+    } else {
+      holdup = regimeHoldup(DISTRIBUTED_HOLDUP, null, lambdaL, nFr, nLv, angle);
+    }
+    return Math.max(lambdaL, Math.min(1.0, holdup));
+  }
+
+  /**
+   * Calculates the inclination-corrected holdup of one Beggs and Brill flow regime.
+   *
+   * @param horizontal coefficients a, b and c of the horizontal holdup a lambda^b / Fr^c
+   * @param uphill coefficients d, e, f and g of the uphill correction, or null when the regime has none
+   * @param lambdaL input liquid fraction
+   * @param nFr mixture Froude number
+   * @param nLv liquid velocity number
+   * @param angle inclination angle (degrees from horizontal)
+   * @return liquid holdup before the final bounds are applied
+   */
+  private static double regimeHoldup(double[] horizontal, double[] uphill, double lambdaL, double nFr, double nLv,
+      double angle) {
+    double horizontalHoldup = Math.max(lambdaL,
+        horizontal[0] * Math.pow(lambdaL, horizontal[1]) / Math.pow(nFr, horizontal[2]));
+    double[] inclined = angle >= 0.0 ? uphill : DOWNHILL;
+    if (inclined == null) {
+      return horizontalHoldup;
+    }
+    double argument = inclined[0] * Math.pow(lambdaL, inclined[1]) * Math.pow(nLv, inclined[2])
+        * Math.pow(nFr, inclined[3]);
+    double c = argument > 0.0 ? Math.max(0.0, (1.0 - lambdaL) * Math.log(argument)) : 0.0;
+    double sine = Math.sin(1.8 * Math.toRadians(angle));
+    return horizontalHoldup * (1.0 + c * (sine - sine * sine * sine / 3.0));
   }
 
   /**
@@ -564,367 +724,148 @@ public class TubingPerformance extends Pipeline {
   }
 
   /**
-   * Calculate pressure drop using Hagedorn-Brown correlation.
+   * Calculate pressure drop using the modified Hagedorn-Brown correlation, primarily for vertical wells.
    *
    * @param system thermodynamic system
-   * @param ops thermodynamic operations
    * @return pressure drop in bar
    */
-  private double calculateHagedornBrown(SystemInterface system, ThermodynamicOperations ops) {
-    // Hagedorn-Brown is primarily for vertical wells
-    // Uses empirical correlations for holdup
-    double segmentLength = length / numberOfSegments;
-    double sinTheta = Math.sin(Math.toRadians(inclination));
-    double totalDp = 0.0;
-
-    SystemInterface workingSystem = system.clone();
-    double currentPressure = workingSystem.getPressure("bara");
-
-    for (int i = 0; i < numberOfSegments; i++) {
-      ops = new ThermodynamicOperations(workingSystem);
-      try {
-        ops.TPflash();
-        workingSystem.initProperties();
-      } catch (Exception e) {
-        // If flash fails, use properties from previous segment
-        logger.warn("TPflash failed in segment " + i + ", using previous properties");
-      }
-
-      double rhoL = workingSystem.getPhase(1).getDensity("kg/m3");
-      double rhoG = workingSystem.getPhase(0).getDensity("kg/m3");
-      double muL = workingSystem.getPhase(1).getViscosity("kg/msec") * 1000;
-
-      // Check for invalid values
-      if (Double.isNaN(rhoL) || Double.isNaN(rhoG) || rhoL <= 0 || rhoG <= 0) {
-        logger.warn("Invalid density in segment " + i + ", using simplified calculation");
-        // Use a simplified single-phase approach
-        rhoL = 800.0; // Default liquid density
-        rhoG = workingSystem.getDensity("kg/m3");
-        if (Double.isNaN(rhoG) || rhoG <= 0) {
-          rhoG = 50.0; // Default gas density
-        }
-      }
-
-      double area = Math.PI * diameter * diameter / 4.0;
-      double qL = workingSystem.getPhase(1).getFlowRate("m3/sec");
-      double qG = workingSystem.getPhase(0).getFlowRate("m3/sec");
-      double vsL = qL / area;
-      double vsG = qG / area;
-      double vm = vsL + vsG;
-
-      // Hagedorn-Brown holdup correlation
-      double holdup = calculateHBHoldup(vsL, vsG, rhoL, rhoG, muL, diameter);
-
-      double rhoM = holdup * rhoL + (1 - holdup) * rhoG;
-
-      double lambdaL = vsL / (vm + 1e-10);
-      double rhoNs = rhoL * lambdaL + rhoG * (1 - lambdaL);
-      double Re = rhoNs * vm * diameter / (muL * 0.001 + 1e-10);
-      double f = calculateFrictionFactor(Re, roughness, diameter);
-
-      double dpGravity = rhoM * ThermodynamicConstantsInterface.gravity * sinTheta;
-      double dpFriction = f * rhoNs * vm * vm / (2 * diameter);
-
-      double dpSegment = (dpGravity + dpFriction) * segmentLength / 1e5;
-      totalDp += dpSegment;
-
-      currentPressure -= dpSegment;
-      if (currentPressure < 1.0) {
-        currentPressure = 1.0;
-      }
-      workingSystem.setPressure(currentPressure, "bara");
-    }
-
-    return totalDp;
+  private double calculateHagedornBrown(SystemInterface system) {
+    return integrateWithHoldup(system,
+        (fluid, state, vsL, vsG) -> HagedornBrownHoldup.calculate(vsL, vsG, state.getLiquidDensity(),
+            state.getLiquidViscosity(), readSurfaceTension(fluid), diameter, fluid.getPressure("bara")),
+        false);
   }
 
   /**
-   * Calculate Hagedorn-Brown holdup.
-   *
-   * @param vsL superficial liquid velocity (m/s)
-   * @param vsG superficial gas velocity (m/s)
-   * @param rhoL liquid density (kg/m³)
-   * @param rhoG gas density (kg/m³)
-   * @param muL liquid viscosity (Pa·s)
-   * @param d pipe diameter (m)
-   * @return liquid holdup fraction (dimensionless)
-   */
-  private double calculateHBHoldup(double vsL, double vsG, double rhoL, double rhoG, double muL, double d) {
-    double vm = vsL + vsG;
-    double lambdaL = vsL / (vm + 1e-10);
-
-    // Simplified HB correlation
-    double nD = 120.872 * d * Math.sqrt(rhoL / 72.0);
-    double nL = 0.15726 * muL * Math.pow(1.0 / (rhoL * 72.0 * 72.0 * 72.0), 0.25);
-    double nLv = 1.938 * vsL * Math.pow(rhoL / 72.0, 0.25);
-
-    // Dimensionless holdup
-    double a = -0.10306 + 0.61777 * Math.log10(nLv + 1) + 0.63295 * Math.log10(nD) - 0.29598 * Math.log10(nL * nLv + 1);
-    double holdup = Math.pow(10, a);
-
-    if (holdup > 1.0) {
-      holdup = 1.0;
-    }
-    if (holdup < lambdaL) {
-      holdup = lambdaL;
-    }
-
-    return holdup;
-  }
-
-  /**
-   * Calculate pressure drop using Gray correlation (gas wells).
+   * Calculate pressure drop using Gray correlation (gas wells), with a simplified holdup for mist flow.
    *
    * @param system thermodynamic system
-   * @param ops thermodynamic operations
    * @return pressure drop in bar
    */
-  private double calculateGray(SystemInterface system, ThermodynamicOperations ops) {
-    double segmentLength = length / numberOfSegments;
-    double sinTheta = Math.sin(Math.toRadians(inclination));
-    double totalDp = 0.0;
-
-    SystemInterface workingSystem = system.clone();
-    double currentPressure = workingSystem.getPressure("bara");
-
-    for (int i = 0; i < numberOfSegments; i++) {
-      ops = new ThermodynamicOperations(workingSystem);
-      ops.TPflash();
-      workingSystem.initProperties();
-
-      PhaseState state = readPhaseState(workingSystem);
-      double rhoL = state.rhoL;
-      double rhoG = state.rhoG;
-
-      double area = Math.PI * diameter * diameter / 4.0;
-      double qL = state.qL;
-      double qG = state.qG;
-      double vsL = qL / area;
-      double vsG = qG / area;
-      double vm = vsL + vsG;
-
-      // Gray correlation - developed for gas condensate wells
-      double lambdaL = vsL / (vm + 1e-10);
-
-      // Simplified Gray holdup - assumes mist flow dominance
-      double holdup = lambdaL * 1.2; // Gray adjustment for entrainment
-      if (holdup > 1.0) {
-        holdup = 1.0;
-      }
-
-      double rhoM = holdup * rhoL + (1 - holdup) * rhoG;
-
-      double rhoNs = rhoL * lambdaL + rhoG * (1 - lambdaL);
-      double muG = state.muG * 1000;
-      double Re = rhoNs * vm * diameter / (muG * 0.001 + 1e-10);
-      double f = calculateFrictionFactor(Re, roughness, diameter);
-
-      double dpGravity = rhoM * ThermodynamicConstantsInterface.gravity * sinTheta;
-      double dpFriction = f * rhoNs * vm * vm / (2 * diameter);
-
-      double dpSegment = (dpGravity + dpFriction) * segmentLength / 1e5;
-      totalDp += dpSegment;
-
-      currentPressure -= dpSegment;
-      if (currentPressure < 1.0) {
-        currentPressure = 1.0;
-      }
-      workingSystem.setPressure(currentPressure, "bara");
-    }
-
-    return totalDp;
-  }
-
-  /** Gas and combined liquid properties of a flashed fluid, independent of phase ordering. */
-  private static final class PhaseState {
-    private double rhoG = 50.0;
-    private double rhoL = 800.0;
-    private double muG = 2.0e-5;
-    private double muL = 1.0e-3;
-    private double qG = 0.0;
-    private double qL = 0.0;
+  private double calculateGray(SystemInterface system) {
+    return integrateWithHoldup(system, (fluid, state, vsL, vsG) -> 1.2 * vsL / (vsL + vsG), true);
   }
 
   /**
-   * Reads gas and liquid properties by phase type. A single-phase fluid is treated as gas without slip; all liquid
-   * phases (oil and aqueous) are combined with volume-weighted density and viscosity. This avoids the discontinuity
-   * that index-based access gives between dry gas and gas with a trace of liquid.
+   * Reads the gas-liquid surface tension of a flashed fluid.
    *
    * @param flashed fluid after TPflash and initProperties
-   * @return gas and combined liquid properties in SI units
+   * @return surface tension in N/m
    */
-  private PhaseState readPhaseState(SystemInterface flashed) {
-    PhaseState st = new PhaseState();
-    int n = flashed.getNumberOfPhases();
-    double liquidRhoVolume = 0.0;
-    double liquidMuVolume = 0.0;
-    for (int i = 0; i < n; i++) {
-      double q = flashed.getPhase(i).getFlowRate("m3/sec");
-      double rho = flashed.getPhase(i).getDensity("kg/m3");
-      double mu = flashed.getPhase(i).getViscosity("kg/msec");
-      boolean gas = n == 1 || flashed.getPhase(i).getType() == neqsim.thermo.phase.PhaseType.GAS;
-      if (gas) {
-        st.qG += q;
-        st.rhoG = rho;
-        st.muG = mu;
-      } else {
-        st.qL += q;
-        liquidRhoVolume += rho * q;
-        liquidMuVolume += mu * q;
-      }
-    }
-    if (st.qL > 0.0) {
-      st.rhoL = liquidRhoVolume / st.qL;
-      st.muL = liquidMuVolume / st.qL;
-    }
-    if (n >= 2) {
+  private static double readSurfaceTension(SystemInterface flashed) {
+    if (flashed.getNumberOfPhases() >= 2) {
       // Keep the interfacial model's validation of the flashed phase pair.
-      flashed.getInterphaseProperties().getSurfaceTension(0, 1);
+      double sigma = flashed.getInterphaseProperties().getSurfaceTension(0, 1);
+      if (Double.isFinite(sigma)) {
+        return Math.max(MINIMUM_SURFACE_TENSION, sigma);
+      }
     }
-    return st;
+    return 0.02;
   }
 
   /**
-   * Calculate pressure drop using Hasan-Kabir mechanistic model.
+   * Liquid holdup of a correlation.
+   */
+  @FunctionalInterface
+  private interface HoldupModel {
+    /**
+     * Calculates the holdup when both gas and liquid flow.
+     *
+     * @param fluid flashed fluid
+     * @param state gas and combined liquid properties
+     * @param vsL superficial liquid velocity in m/s, above zero
+     * @param vsG superficial gas velocity in m/s, above zero
+     * @return liquid holdup
+     */
+    double calculate(SystemInterface fluid, GasLiquidState state, double vsL, double vsG);
+  }
+
+  /**
+   * Integrates the pressure from the bottom to the top with the holdup of a correlation.
    *
-   * @param system thermodynamic system
-   * @param ops thermodynamic operations
+   * <p>
+   * The holdup is never below the input liquid fraction, so the column is never lighter than one without slip. With
+   * only gas or only liquid the correlation is not used, and all correlations give the same pressure.
+   * </p>
+   *
+   * @param system thermodynamic system at the bottom
+   * @param holdupModel holdup of the correlation
+   * @param gasFriction true when the Reynolds number uses the gas viscosity, as for mist flow
    * @return pressure drop in bar
    */
-  private double calculateHasanKabir(SystemInterface system, ThermodynamicOperations ops) {
+  private double integrateWithHoldup(SystemInterface system, HoldupModel holdupModel, boolean gasFriction) {
     double segmentLength = length / numberOfSegments;
     double sinTheta = Math.sin(Math.toRadians(inclination));
+    double area = Math.PI * diameter * diameter / 4.0;
     double totalDp = 0.0;
 
     SystemInterface workingSystem = system.clone();
     double currentPressure = workingSystem.getPressure("bara");
 
     for (int i = 0; i < numberOfSegments; i++) {
-      ops = new ThermodynamicOperations(workingSystem);
-      ops.TPflash();
+      new ThermodynamicOperations(workingSystem).TPflash();
       workingSystem.initProperties();
-
-      double rhoL = workingSystem.getPhase(1).getDensity("kg/m3");
-      double rhoG = workingSystem.getPhase(0).getDensity("kg/m3");
-      double sigma = workingSystem.getInterphaseProperties().getSurfaceTension(0, 1);
-
-      double area = Math.PI * diameter * diameter / 4.0;
-      double qL = workingSystem.getPhase(1).getFlowRate("m3/sec");
-      double qG = workingSystem.getPhase(0).getFlowRate("m3/sec");
-      double vsL = qL / area;
-      double vsG = qG / area;
+      GasLiquidState state = new GasLiquidState(workingSystem);
+      double rhoL = state.getLiquidDensity();
+      double rhoG = state.getGasDensity();
+      double vsL = state.getLiquidFlow() / area;
+      double vsG = state.getGasFlow() / area;
       double vm = vsL + vsG;
-
-      // Hasan-Kabir uses drift-flux model
-      double C0 = 1.2; // Distribution coefficient
-      double vd = 1.53
-          * Math.pow(ThermodynamicConstantsInterface.gravity * sigma * (rhoL - rhoG) / (rhoL * rhoL + 1e-10), 0.25); // Drift
-      // velocity
-
       double lambdaL = vsL / (vm + 1e-10);
+
       double holdup;
-      if (vsG < 0.001) {
+      if (vsL <= 0.0) {
+        holdup = 0.0;
+      } else if (vsG <= 0.0) {
         holdup = 1.0;
       } else {
-        holdup = 1 - vsG / (C0 * vm + vd);
-        if (holdup < 0) {
-          holdup = lambdaL;
-        }
-        if (holdup > 1) {
-          holdup = 1.0;
-        }
+        holdup = Math.max(lambdaL, Math.min(1.0, holdupModel.calculate(workingSystem, state, vsL, vsG)));
       }
-
       double rhoM = holdup * rhoL + (1 - holdup) * rhoG;
-
-      double muL = workingSystem.getPhase(1).getViscosity("kg/msec") * 1000;
       double rhoNs = rhoL * lambdaL + rhoG * (1 - lambdaL);
-      double Re = rhoNs * vm * diameter / (muL * 0.001 + 1e-10);
+      double viscosity = vsL <= 0.0 || gasFriction && vsG > 0.0 ? state.getGasViscosity() : state.getLiquidViscosity();
+      double Re = rhoNs * vm * diameter / (viscosity + 1e-10);
       double f = calculateFrictionFactor(Re, roughness, diameter);
 
       double dpGravity = rhoM * ThermodynamicConstantsInterface.gravity * sinTheta;
       double dpFriction = f * rhoNs * vm * vm / (2 * diameter);
-
       double dpSegment = (dpGravity + dpFriction) * segmentLength / 1e5;
       totalDp += dpSegment;
 
-      currentPressure -= dpSegment;
-      if (currentPressure < 1.0) {
-        currentPressure = 1.0;
-      }
-      workingSystem.setPressure(currentPressure, "bara");
+      currentPressure = Math.max(1.0, currentPressure - dpSegment);
+      moveToSegmentOutlet(workingSystem, currentPressure, segmentLength, i);
     }
 
     return totalDp;
   }
 
   /**
-   * Calculate pressure drop using Duns-Ros correlation.
+   * Calculate pressure drop using Hasan-Kabir drift-flux model.
    *
    * @param system thermodynamic system
-   * @param ops thermodynamic operations
    * @return pressure drop in bar
    */
-  private double calculateDunsRos(SystemInterface system, ThermodynamicOperations ops) {
-    double segmentLength = length / numberOfSegments;
-    double sinTheta = Math.sin(Math.toRadians(inclination));
-    double totalDp = 0.0;
+  private double calculateHasanKabir(SystemInterface system) {
+    return integrateWithHoldup(system, (fluid, state, vsL, vsG) -> {
+      double rhoL = state.getLiquidDensity();
+      double driftVelocity = 1.53 * Math.pow(ThermodynamicConstantsInterface.gravity * readSurfaceTension(fluid)
+          * Math.max(0.0, rhoL - state.getGasDensity()) / (rhoL * rhoL), 0.25);
+      return 1.0 - vsG / (1.2 * (vsL + vsG) + driftVelocity);
+    }, false);
+  }
 
-    SystemInterface workingSystem = system.clone();
-    double currentPressure = workingSystem.getPressure("bara");
-
-    for (int i = 0; i < numberOfSegments; i++) {
-      ops = new ThermodynamicOperations(workingSystem);
-      ops.TPflash();
-      workingSystem.initProperties();
-
-      double rhoL = workingSystem.getPhase(1).getDensity("kg/m3");
-      double rhoG = workingSystem.getPhase(0).getDensity("kg/m3");
-      double sigma = workingSystem.getInterphaseProperties().getSurfaceTension(0, 1);
-      double muL = workingSystem.getPhase(1).getViscosity("kg/msec") * 1000;
-
-      double area = Math.PI * diameter * diameter / 4.0;
-      double qL = workingSystem.getPhase(1).getFlowRate("m3/sec");
-      double qG = workingSystem.getPhase(0).getFlowRate("m3/sec");
-      double vsL = qL / area;
-      double vsG = qG / area;
-      double vm = vsL + vsG;
-
-      double lambdaL = vsL / (vm + 1e-10);
-
-      // Duns-Ros dimensionless groups
-      double nLv = 1.938 * vsL * Math.pow(rhoL / (sigma * 1000 + 1e-10), 0.25);
-      double nGv = 1.938 * vsG * Math.pow(rhoL / (sigma * 1000 + 1e-10), 0.25);
-
-      // Simplified holdup
-      double holdup = lambdaL * (1 + 0.3 * nGv / (nLv + 1));
-      if (holdup > 1) {
-        holdup = 1.0;
-      }
-      if (holdup < lambdaL) {
-        holdup = lambdaL;
-      }
-
-      double rhoM = holdup * rhoL + (1 - holdup) * rhoG;
-
-      double rhoNs = rhoL * lambdaL + rhoG * (1 - lambdaL);
-      double Re = rhoNs * vm * diameter / (muL * 0.001 + 1e-10);
-      double f = calculateFrictionFactor(Re, roughness, diameter);
-
-      double dpGravity = rhoM * ThermodynamicConstantsInterface.gravity * sinTheta;
-      double dpFriction = f * rhoNs * vm * vm / (2 * diameter);
-
-      double dpSegment = (dpGravity + dpFriction) * segmentLength / 1e5;
-      totalDp += dpSegment;
-
-      currentPressure -= dpSegment;
-      if (currentPressure < 1.0) {
-        currentPressure = 1.0;
-      }
-      workingSystem.setPressure(currentPressure, "bara");
-    }
-
-    return totalDp;
+  /**
+   * Calculate pressure drop using Duns-Ros correlation, with a simplified holdup.
+   *
+   * @param system thermodynamic system
+   * @return pressure drop in bar
+   */
+  private double calculateDunsRos(SystemInterface system) {
+    return integrateWithHoldup(system, (fluid, state, vsL, vsG) -> {
+      double velocityFactor = 1.938
+          * Math.pow(state.getLiquidDensity() / (readSurfaceTension(fluid) * 1000 + 1e-10), 0.25);
+      return vsL / (vsL + vsG) * (1.0 + 0.3 * vsG * velocityFactor / (vsL * velocityFactor + 1.0));
+    }, false);
   }
 
   /**
@@ -949,7 +890,7 @@ public class TubingPerformance extends Pipeline {
   }
 
   /**
-   * Calculate outlet temperature based on selected model.
+   * Calculate outlet temperature based on selected model after the pressure integration.
    *
    * @param inletTemp inlet temperature (°C)
    * @return outlet temperature (°C)
@@ -959,9 +900,8 @@ public class TubingPerformance extends Pipeline {
     case LINEAR_GRADIENT:
       return surfaceTemperature;
     case RAMEY:
-      return calculateRameyTemperature(inletTemp);
     case HASAN_KABIR:
-      return calculateHKTemperature(inletTemp);
+      return fluidTemperature;
     case ISOTHERMAL:
     default:
       return inletTemp;
@@ -969,76 +909,92 @@ public class TubingPerformance extends Pipeline {
   }
 
   /**
-   * Calculate temperature at a given depth using selected model.
+   * Sets the working fluid to the pressure and temperature at the outlet (top) of a segment.
    *
-   * @param depth depth from surface (m)
-   * @return temperature at depth (°C)
+   * @param fluid working fluid, flashed and with properties initialised at the segment inlet
+   * @param outletPressure segment outlet pressure (bara)
+   * @param segmentLength measured length of the segment (m)
+   * @param segment zero-based segment number counted from the bottom of the section
    */
-  private double calculateTemperatureAtDepth(double depth) {
-    switch (temperatureModel) {
-    case LINEAR_GRADIENT:
-      return surfaceTemperature + (bottomholeTemperature - surfaceTemperature) * depth / length;
-    case RAMEY:
-      return surfaceTemperature + geothermalGradient * depth;
-    case ISOTHERMAL:
-    default:
-      return bottomholeTemperature;
+  private void moveToSegmentOutlet(SystemInterface fluid, double outletPressure, double segmentLength, int segment) {
+    double distanceToTop = length - (segment + 1) * segmentLength;
+    if (temperatureModel == TemperatureModel.LINEAR_GRADIENT) {
+      fluidTemperature = surfaceTemperature + (bottomholeTemperature - surfaceTemperature) * distanceToTop / length;
+    } else if (temperatureModel != TemperatureModel.ISOTHERMAL) {
+      double pressureChange = outletPressure - fluid.getPressure("bara");
+      fluidTemperature = calculateHeatExchangeTemperature(fluid, pressureChange, segmentLength, distanceToTop);
+    }
+    fluid.setPressure(outletPressure, "bara");
+    if (temperatureModel != TemperatureModel.ISOTHERMAL) {
+      fluid.setTemperature(fluidTemperature, "C");
     }
   }
 
   /**
-   * Calculate Ramey (1962) steady-state temperature.
+   * Calculate the segment outlet temperature for the RAMEY and HASAN_KABIR models.
    *
-   * @param inletTemp inlet temperature (°C)
-   * @return outlet temperature (°C)
+   * <p>
+   * The energy balance is integrated analytically over the segment for the difference between fluid and formation
+   * temperature. With constant properties, the RAMEY result therefore equals the closed-form profile for any number of
+   * segments. HASAN_KABIR uses the local heat capacity and adds the Joule-Thomson and elevation terms.
+   * </p>
+   *
+   * @param fluid working fluid with properties initialised at the segment inlet
+   * @param pressureChange outlet minus inlet pressure of the segment (bar)
+   * @param segmentLength measured length of the segment (m)
+   * @param distanceToTop measured distance from the segment outlet to the top of the section (m)
+   * @return fluid temperature at the segment outlet (°C)
    */
-  private double calculateRameyTemperature(double inletTemp) {
-    // Ramey's relaxation distance
-    double massFlowRate = getInletStream().getFlowRate("kg/sec");
-    double cp = 2000.0; // Approximate specific heat J/kg·K
+  private double calculateHeatExchangeTemperature(SystemInterface fluid, double pressureChange, double segmentLength,
+      double distanceToTop) {
+    double sinTheta = Math.sin(Math.toRadians(inclination));
+    double formationOutlet = surfaceTemperature + geothermalGradient * (sectionTopDepth + distanceToTop * sinTheta);
+    double formationDrop = geothermalGradient * segmentLength * sinTheta;
 
-    double A = massFlowRate * cp / (2 * Math.PI * formationThermalConductivity);
-
-    // Geothermal temperature at bottom
-    double Tgeo = surfaceTemperature + geothermalGradient * length;
-
-    // Time function f(t)
-
-    // Outlet temperature
-    double Tout = Tgeo - (Tgeo - inletTemp) * Math.exp(-length / A);
-
-    if (Tout < surfaceTemperature) {
-      Tout = surfaceTemperature;
+    double heatCapacityRate = inletHeatCapacityRate;
+    double adiabaticChange = 0.0;
+    if (temperatureModel == TemperatureModel.HASAN_KABIR) {
+      double cp = fluid.getCp("J/kgK");
+      heatCapacityRate = fluid.getFlowRate("kg/sec") * cp;
+      adiabaticChange = fluid.getJouleThomsonCoefficient("K/bar") * pressureChange
+          - ThermodynamicConstantsInterface.gravity * segmentLength * sinTheta / cp;
+    }
+    if (heatCapacityRate <= 0.0) {
+      return formationOutlet;
     }
 
-    return Tout;
+    double transferUnits = calculateHeatTransferPerLength() * segmentLength / heatCapacityRate;
+    double relaxation = transferUnits > 1.0e-12 ? -Math.expm1(-transferUnits) / transferUnits : 1.0;
+    double inletExcess = fluidTemperature - (formationOutlet + formationDrop);
+    return formationOutlet + inletExcess * Math.exp(-transferUnits) + (formationDrop + adiabaticChange) * relaxation;
   }
 
   /**
-   * Calculate Hasan-Kabir energy balance temperature.
+   * Calculate the heat transfer per length and temperature difference between fluid and undisturbed formation from the
+   * wellbore resistance (overall coefficient at the tubing inner radius) in series with the transient formation
+   * resistance.
    *
-   * @param inletTemp inlet temperature (°C)
-   * @return outlet temperature (°C)
+   * @return heat transfer coefficient per length in W/(m·K); zero for a perfectly insulated tubing
    */
-  private double calculateHKTemperature(double inletTemp) {
-    // Simplified H-K: accounts for Joule-Thomson
-    getInletStream().getFlowRate("kg/sec");
-    double muJT = 0.5; // °C/bar (typical gas)
+  private double calculateHeatTransferPerLength() {
+    double wellboreResistance = 1.0 / (diameter / 2.0 * overallHeatTransferCoefficient);
+    double formationResistance = calculateFormationTimeFunction() / formationThermalConductivity;
+    return 2.0 * Math.PI / (wellboreResistance + formationResistance);
+  }
 
-    double dP = pressureDrop;
-    double Tgeo = surfaceTemperature + geothermalGradient * length;
-
-    // Temperature change from JT effect
-    double dTjt = muJT * dP;
-
-    // Combined heat loss and JT
-    double Tout = inletTemp - dTjt * 0.5 - (inletTemp - Tgeo) * 0.3;
-
-    if (Tout < surfaceTemperature) {
-      Tout = surfaceTemperature;
+  /**
+   * Calculate the dimensionless time function of Hasan and Kabir for transient radial heat conduction in the formation
+   * at the production time.
+   *
+   * @return time function (dimensionless)
+   */
+  private double calculateFormationTimeFunction() {
+    double time = FORMATION_DIFFUSIVITY * productionTime * 86400.0 / (WELLBORE_RADIUS * WELLBORE_RADIUS);
+    if (time <= 1.5) {
+      double root = Math.sqrt(Math.max(0.0, time));
+      return 1.1281 * root * (1.0 - 0.3 * root);
     }
-
-    return Tout;
+    return (0.4063 + 0.5 * Math.log(time)) * (1.0 + 0.6 / time);
   }
 
   /**
@@ -1211,7 +1167,8 @@ public class TubingPerformance extends Pipeline {
   }
 
   /**
-   * Set surface temperature.
+   * Set surface temperature: the wellhead fluid temperature for LINEAR_GRADIENT, and the formation temperature at the
+   * wellhead for RAMEY and HASAN_KABIR.
    *
    * @param temp temperature in °C
    */
@@ -1220,7 +1177,7 @@ public class TubingPerformance extends Pipeline {
   }
 
   /**
-   * Set bottomhole temperature.
+   * Set bottomhole temperature for LINEAR_GRADIENT. RAMEY and HASAN_KABIR start from the inlet fluid temperature.
    *
    * @param temp temperature in °C
    */
@@ -1229,16 +1186,16 @@ public class TubingPerformance extends Pipeline {
   }
 
   /**
-   * Set geothermal gradient.
+   * Set geothermal gradient for RAMEY and HASAN_KABIR.
    *
-   * @param gradient gradient in °C/m
+   * @param gradient gradient in °C per m true vertical depth
    */
   public void setGeothermalGradient(double gradient) {
     this.geothermalGradient = gradient;
   }
 
   /**
-   * Set formation thermal conductivity.
+   * Set formation thermal conductivity for RAMEY and HASAN_KABIR.
    *
    * @param k conductivity in W/m·K
    */
@@ -1247,7 +1204,8 @@ public class TubingPerformance extends Pipeline {
   }
 
   /**
-   * Set overall heat transfer coefficient.
+   * Set overall heat transfer coefficient between fluid and formation interface for RAMEY and HASAN_KABIR, referenced
+   * to the tubing inner radius. Zero gives a perfectly insulated tubing.
    *
    * @param u coefficient in W/m²·K
    */
@@ -1256,7 +1214,7 @@ public class TubingPerformance extends Pipeline {
   }
 
   /**
-   * Set production time for Ramey model.
+   * Set production time of the formation time function for RAMEY and HASAN_KABIR.
    *
    * @param days production time in days
    */

@@ -120,6 +120,43 @@ public class NeqSimLeachman {
   }
 
   /**
+   * Get the mass density at the temperature and pressure of the phase, on the gas or on the liquid side of the critical
+   * density.
+   *
+   * <p>
+   * Below the critical temperature the equation can have a gas root and a liquid root at the same pressure. The given
+   * density only selects which of them is wanted, so it can come from a less accurate equation of state. From the
+   * critical temperature there is one root.
+   * </p>
+   *
+   * @param massDensity approximate mass density in kg/m3 that selects the side
+   * @return mass density in kg/m3, or NaN if the equation has no stable root on that side
+   */
+  public double getDensityOnSideOf(double massDensity) {
+    double temperature = phase.getTemperature();
+    double target = phase.getPressure() * 100.0;
+    boolean subcritical = temperature < Leachman.Tc;
+    if (subcritical && massDensity > Leachman.Dc * Leachman.M_L) {
+      try {
+        return getLiquidMolarDensity(temperature, target) * Leachman.M_L;
+      } catch (IllegalStateException ex) {
+        return Double.NaN;
+      }
+    }
+    // A negative value is a first guess for the solver, and zero starts it at the ideal gas density. With one root the
+    // given density is a close and safe start. Below the critical temperature the ideal gas side leads to the gas root.
+    boolean usableGuess = !subcritical && Double.isFinite(massDensity) && massDensity > 0.0;
+    doubleW density = new doubleW(usableGuess ? -massDensity / Leachman.M_L : 0.0);
+    intW error = new intW(0);
+    Leachman.DensityLeachman(0, temperature, target, density, error, new StringW(""));
+    // The solver restarts on the liquid side when it finds no gas root, and gives the ideal gas density when it fails.
+    boolean onWantedSide = !subcritical || density.val < Leachman.Dc;
+    boolean solved = error.val == 0 && density.val > 0.0
+        && Math.abs(pressureResidual(temperature, density.val, target)) <= 1.0e-6 * target;
+    return onWantedSide && solved ? density.val * Leachman.M_L : Double.NaN;
+  }
+
+  /**
    * Check whether a subcritical hydrogen TP flash has only a vapor root. Call on the vapor trial after init(0).
    *
    * <p>

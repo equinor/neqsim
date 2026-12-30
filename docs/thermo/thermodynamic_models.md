@@ -461,6 +461,40 @@ ops.TPflash();
 double gergDensity = fluid.getPhase(0).getDensity_GERG2008();
 ```
 
+#### Density of dense CO2
+
+Use GERG-2008 when the density of dense CO2 matters: pipelines, injection wells, static columns and stored mass. SRK, PR
+and CPA are several percent too low there, and the error is largest near the critical point. Difference from the
+Span-Wagner reference equation (CoolProp 8) for pure CO2, in percent:
+
+| State | Span-Wagner, kg/m3 | SRK | PR | CPA | GERG-2008 |
+|-------|--------------------|-----|----|-----|-----------|
+| 10 °C, 100 bara | 920.5 | -5.6 | -4.2 | -11.5 | +0.03 |
+| 25 °C, 100 bara | 817.6 | -9.5 | -7.6 | -14.3 | -0.01 |
+| 25 °C, 150 bara | 876.5 | -5.7 | -4.5 | -11.3 | +0.02 |
+| 40 °C, 200 bara | 839.8 | -5.4 | -4.5 | -10.8 | +0.01 |
+
+`DenseCo2DensityCheck` compares the density of a flashed fluid with GERG-2008. The result is empty when no dense,
+CO2-rich phase differs by 2 % or more:
+
+```java
+import neqsim.thermo.util.DenseCo2DensityCheck;
+
+SystemInterface co2 = new SystemSrkEos(298.15, 100.0);
+co2.addComponent("CO2", 1.0);
+co2.setMixingRule("classic");
+new ThermodynamicOperations(co2).TPflash();
+co2.initProperties();
+DenseCo2DensityCheck.findSignificant(co2).ifPresent(found -> {
+  double fraction = found.getDeviation();            // -0.095
+  double reference = found.getReferenceDensity();    // 817.6 kg/m3
+});
+```
+
+With water in the CO2, use CPA for the water content and the phases, and GERG-2008 for the density. A single phase of
+pure CO2 above the critical pressure can have the name `gas` or `oil` in the results. The name does not say that the CO2
+has boiled or that it is an oil.
+
 ### 5.3 GERG-2008-H2 (Hydrogen Enhanced)
 
 Extension for hydrogen-rich blends with improved H2 binary parameters:
@@ -507,6 +541,15 @@ double density = fluid.getPhase(0).getDensity_EOSCG();
 | `SystemSolidHelmholtzEos` | Extensible pure-solid Helmholtz system | Custom single-component solid equations |
 | `SystemVegaEos` | Vega equation | Specialized applications |
 | `SystemAmmoniaEos` | Gao 2020 Helmholtz reference equation | Pure ammonia |
+
+**Fixed-temperature/volume initialization:** Span-Wagner, Leachman, Vega, Ammonia and EOS-CG currently
+evaluate phase properties through a pressure-based density solve. Calling
+`setUseTVasIndependentVariables(true)` (or enabling constant phase volume directly) for these models
+throws `UnsupportedOperationException` rather than silently replacing the specified volume.
+This restriction is on direct phase initialization, not on iterative flash operations that evaluate
+pressure-based states. Direct reference-EOS evaluation at specified density remains to be qualified.
+GERG-2008 behavior is unchanged; in particular, fresh-state initialization and multiple-root selection
+at specified volume are not qualified by this guard.
 
 For subcritical liquid hydrogen with the Leachman EOS, NeqSim checks the
 dense-root interval above the isomer's critical density using Chebyshev
@@ -801,7 +844,7 @@ topology. This does not add missing ionic species, reactions or activity paramet
 `SystemElectrolyteCPAMM` is SRK-CPA with Debye-Hückel and Born terms and an ion-water
 interaction: brine with gas, oil, MEG and gas hydrate, 3 to 12 times faster than
 `SystemElectrolyteCPAstatoil`. Checked parameters exist for chloride brines of Na+, K+, Ca2+ and
-Mg2+. It reproduces 43 of 57 measured CO2 hydrate temperatures in brine within 1 K (NeqSim,
+Mg2+, and with lower accuracy for Sr2+, Ba2+ and sulfate. It reproduces 43 of 57 measured CO2 hydrate temperatures in brine within 1 K (NeqSim,
 2026-11-29). See [Electrolyte CPA-MM](electrolyte_cpa_mm.md) for equations, parameters, accuracy
 and limits.
 

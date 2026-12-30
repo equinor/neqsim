@@ -30,6 +30,7 @@ import neqsim.thermo.phase.PhasePrEosvolcor;
 import neqsim.thermo.phase.PhaseSrkCPA;
 import neqsim.thermo.phase.PhaseSrkEos;
 import neqsim.thermo.phase.PhaseSrkEosvolcor;
+import neqsim.thermo.phase.PhaseUMRCPAvolcor;
 import neqsim.thermo.system.SystemGEWilson;
 import neqsim.thermo.system.SystemDesmukhMather;
 import neqsim.thermo.system.SystemElectrolyteCPAAdvanced;
@@ -79,7 +80,7 @@ class CloneFailureContractTest {
   @Test
   void phaseClonePropagatesRequiredComponentFailure() {
     PhaseEos[] phases = {new PhaseSrkEos(), new PhasePrEos(), new PhasePCSAFT(), new PhaseElectrolyteCPAMM(),
-        new PhaseSrkEosvolcor(), new PhaseCSPsrkEos(), new PhasePrEosvolcor()};
+        new PhaseSrkEosvolcor(), new PhaseCSPsrkEos(), new PhasePrEosvolcor(), new PhaseUMRCPAvolcor()};
     for (PhaseEos phase : phases) {
       phase.addComponent("methane", 1.0, 1.0, 0);
       IllegalStateException cause = new IllegalStateException("Injected required component-copy failure");

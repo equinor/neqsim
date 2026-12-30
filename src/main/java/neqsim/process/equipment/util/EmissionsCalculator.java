@@ -1,7 +1,10 @@
 package neqsim.process.equipment.util;
 
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.StreamInterface;
@@ -66,9 +69,10 @@ import neqsim.thermo.system.SystemInterface;
  * System.out.println("Methane: " + calc.getMethaneEmissionRate("kg/hr") + " kg/hr");
  * System.out.println("CO2 equivalents: " + calc.getCO2Equivalents("tonnes/year") + " t/yr");
  *
- * // Compare with conventional method
- * double conventionalCH4 = EmissionsCalculator.calculateConventionalCH4(waterVol, dP);
- * System.out.println("Conventional method gives: " + conventionalCH4 + " kg");
+ * // Compare with the conventional method over one year, for the water that released this gas
+ * calc.setProducedWaterRate(100.0); // m3/hr
+ * Map<String, Object> comparison = calc.compareWithConventionalMethodForPeriod(10.0, 8760.0);
+ * System.out.println(comparison.get("warnings") + " " + comparison.get("differences"));
  * }
  * </pre>
  *
@@ -103,8 +107,24 @@ public class EmissionsCalculator implements Serializable {
    */
   public static final double HANDBOOK_F_NMVOC = 3.5;
 
+  /**
+   * Relative difference between the declared water rate and the rate implied by a compared volume, above which the
+   * comparison gives a warning.
+   */
+  private static final double WATER_RATE_TOLERANCE = 0.10;
+
+  /**
+   * Largest mass of gas, without water vapour, that one m3 of water can release, in kg/m3. SRK-CPA gives at most 94
+   * kg/m3 of dissolved CO2, 231 kg/m3 of H2S and 6 kg/m3 of methane between 5 and 150 C and up to 600 bara, so a larger
+   * value means that the gas and the water do not belong together.
+   */
+  private static final double MAX_GAS_PER_WATER = 250.0;
+
   // Input stream
   private StreamInterface gasStream;
+
+  /** Water rate in m3/hr whose degassing produced the gas stream. Zero means that it is not declared. */
+  private double producedWaterRate = 0.0;
 
   // Calculated emissions (kg/s)
   private double co2EmissionRate = 0.0;
@@ -141,6 +161,33 @@ public class EmissionsCalculator implements Serializable {
    */
   public EmissionsCalculator(Separator separator) {
     this.gasStream = separator.getGasOutStream();
+  }
+
+  /**
+   * Declare the produced water rate whose degassing gave the gas stream of this calculator.
+   *
+   * <p>
+   * The gas stream does not tell how much water it came from. With the rate declared, the comparison with the
+   * conventional method can check that both methods describe the same water.
+   * </p>
+   *
+   * @param waterRate_m3hr produced water rate in m³/hr, finite and above zero
+   * @throws IllegalArgumentException if the rate is not finite or not above zero
+   */
+  public void setProducedWaterRate(double waterRate_m3hr) {
+    if (!Double.isFinite(waterRate_m3hr) || waterRate_m3hr <= 0.0) {
+      throw new IllegalArgumentException("Produced water rate must be finite and above zero, got " + waterRate_m3hr);
+    }
+    producedWaterRate = waterRate_m3hr;
+  }
+
+  /**
+   * Get the declared produced water rate.
+   *
+   * @return water rate in m³/hr, or zero if it is not declared
+   */
+  public double getProducedWaterRate() {
+    return producedWaterRate;
   }
 
   /**
@@ -525,57 +572,188 @@ public class EmissionsCalculator implements Serializable {
   }
 
   /**
-   * Compare thermodynamic vs conventional method results.
+   * Compare both methods over an operating period, with the water volume taken from the declared water rate.
    *
    * <p>
-   * Generates a comparison showing how much the conventional method differs from the thermodynamic calculation. Useful
-   * for demonstrating the improvement from virtual measurement.
+   * This is the safest form of the comparison, because both methods then rest on one declared water rate.
    * </p>
    *
-   * @param producedWaterVolume_m3 produced water volume in m³
    * @param pressureDrop_bar pressure drop in bar
-   * @return map with comparison metrics
+   * @param periodHours operating period in hours
+   * @return map with comparison metrics, see {@link #compareWithConventionalMethod(double, double, double)}
+   * @throws IllegalStateException if {@link #setProducedWaterRate(double)} has not been called
+   * @throws IllegalArgumentException if an argument is negative or non-finite, or the gas cannot come from the water
+   */
+  public Map<String, Object> compareWithConventionalMethodForPeriod(double pressureDrop_bar, double periodHours) {
+    if (producedWaterRate <= 0.0) {
+      throw new IllegalStateException("Call setProducedWaterRate with the water rate that released the gas stream");
+    }
+    return compareWithConventionalMethod(producedWaterRate * periodHours, pressureDrop_bar, periodHours);
+  }
+
+  /**
+   * Compare thermodynamic and conventional method results on an annual (8,760 hours) basis.
+   *
+   * @param producedWaterVolume_m3 volume in m³ of the water that released the gas stream during the same year
+   * @param pressureDrop_bar pressure drop in bar
+   * @return map with comparison metrics, see {@link #compareWithConventionalMethod(double, double, double)}
+   * @throws IllegalArgumentException if an argument is negative or non-finite, or the gas cannot come from the water
    */
   public java.util.Map<String, Object> compareWithConventionalMethod(double producedWaterVolume_m3,
       double pressureDrop_bar) {
-    java.util.Map<String, Object> comparison = new HashMap<>();
+    return compareWithConventionalMethod(producedWaterVolume_m3, pressureDrop_bar, HOURS_PER_YEAR);
+  }
 
-    // Thermodynamic results (current calculation, converted to tonnes)
-    double thermoHours = producedWaterVolume_m3 / 100.0; // Assume 100 m³/hr basis
-    double thermoCH4 = getMethaneEmissionRate("tonnes/year") * thermoHours / HOURS_PER_YEAR;
-    double thermoNMVOC = getNMVOCEmissionRate("tonnes/year") * thermoHours / HOURS_PER_YEAR;
-    double thermoCO2 = getCO2EmissionRate("tonnes/year") * thermoHours / HOURS_PER_YEAR;
+  /**
+   * Compare thermodynamic and conventional method results over an explicit operating period.
+   *
+   * <p>
+   * The calculated gas stream emission rates are assumed constant for the period. The conventional factors are applied
+   * to the water volume. The two only describe the same case when the volume is the water whose degassing gave the gas
+   * stream, over the same period. The gas stream does not carry its water rate, so declare it with
+   * {@link #setProducedWaterRate(double)}. The volume is then checked against it.
+   * </p>
+   *
+   * <p>
+   * The map holds <code>thermodynamicMethod</code>, <code>conventionalMethod</code>, <code>differences</code>,
+   * <code>basis</code> (what was compared) and <code>warnings</code> (a list of texts, empty when the basis is
+   * confirmed). Read the warnings before the differences.
+   * </p>
+   *
+   * @param producedWaterVolume_m3 volume in m³ of the water that released the gas stream during the operating period
+   * @param pressureDrop_bar pressure drop in bar
+   * @param periodHours non-negative finite operating period in hours
+   * @return map with comparison metrics
+   * @throws IllegalArgumentException if an argument is negative or non-finite, if a water volume is given for a period
+   * of zero hours, or if the gas stream is more than the water can release
+   */
+  public java.util.Map<String, Object> compareWithConventionalMethod(double producedWaterVolume_m3,
+      double pressureDrop_bar, double periodHours) {
+    requireNonNegative("Operating period", periodHours);
+    requireNonNegative("Produced water volume", producedWaterVolume_m3);
+    requireNonNegative("Pressure drop", pressureDrop_bar);
+    if (periodHours == 0.0 && producedWaterVolume_m3 > 0.0) {
+      throw new IllegalArgumentException("A water volume needs an operating period above zero hours");
+    }
+    double gasPerWater = requirePossibleGasPerWater(producedWaterVolume_m3, periodHours);
+
+    // Thermodynamic rates are independent of the water volume; integrate over the explicit period.
+    double periodYears = periodHours / HOURS_PER_YEAR;
+    double thermoCH4 = getMethaneEmissionRate("tonnes/year") * periodYears;
+    double thermoNMVOC = getNMVOCEmissionRate("tonnes/year") * periodYears;
+    double thermoCO2 = getCO2EmissionRate("tonnes/year") * periodYears;
     double thermoCO2eq = thermoCO2 + thermoCH4 * GWP_METHANE + thermoNMVOC * GWP_NMVOC;
-
-    // Conventional results
-    double convCH4 = calculateConventionalCH4(producedWaterVolume_m3, pressureDrop_bar);
-    double convNMVOC = calculateConventionalNMVOC(producedWaterVolume_m3, pressureDrop_bar);
-    double convCO2eq = convCH4 * GWP_METHANE + convNMVOC * GWP_NMVOC;
-
-    // Thermodynamic results
     java.util.Map<String, Double> thermoResults = new HashMap<>();
     thermoResults.put("CH4_tonnes", thermoCH4);
     thermoResults.put("nmVOC_tonnes", thermoNMVOC);
     thermoResults.put("CO2_tonnes", thermoCO2);
     thermoResults.put("CO2eq_tonnes", thermoCO2eq);
-    comparison.put("thermodynamicMethod", thermoResults);
 
-    // Conventional results
-    java.util.Map<String, Double> convResults = new HashMap<>();
-    convResults.put("CH4_tonnes", convCH4);
-    convResults.put("nmVOC_tonnes", convNMVOC);
-    convResults.put("CO2_tonnes", 0.0);
-    convResults.put("CO2eq_tonnes", convCO2eq);
-    comparison.put("conventionalMethod", convResults);
+    java.util.Map<String, Double> convResults = calculateConventionalEmissions(producedWaterVolume_m3,
+        pressureDrop_bar);
+    double convCH4 = convResults.get("CH4_tonnes");
+    double convCO2eq = convResults.get("CO2eq_tonnes");
 
-    // Differences
     java.util.Map<String, Double> diff = new HashMap<>();
     diff.put("CH4_difference_percent", convCH4 > 0 ? (convCH4 - thermoCH4) / convCH4 * 100 : 0);
     diff.put("CO2eq_difference_percent", convCO2eq > 0 ? (convCO2eq - thermoCO2eq) / convCO2eq * 100 : 0);
     diff.put("CO2_missed_tonnes", thermoCO2); // CO2 completely missed by conventional
-    comparison.put("differences", diff);
 
+    double impliedWaterRate = periodHours > 0.0 ? producedWaterVolume_m3 / periodHours : 0.0;
+    java.util.Map<String, Double> basis = new HashMap<>();
+    basis.put("producedWaterVolume_m3", producedWaterVolume_m3);
+    basis.put("pressureDrop_bar", pressureDrop_bar);
+    basis.put("periodHours", periodHours);
+    basis.put("producedWaterRate_m3hr", impliedWaterRate);
+    basis.put("gasRate_kghr", getTotalGasRate("kg/hr"));
+    basis.put("dryGasPerWater_kg_m3", gasPerWater);
+    if (producedWaterRate > 0.0) {
+      basis.put("declaredProducedWaterRate_m3hr", producedWaterRate);
+    }
+
+    java.util.Map<String, Object> comparison = new HashMap<>();
+    comparison.put("thermodynamicMethod", thermoResults);
+    comparison.put("conventionalMethod", convResults);
+    comparison.put("differences", diff);
+    comparison.put("basis", basis);
+    comparison.put("warnings", comparisonWarnings(impliedWaterRate, periodHours, convCH4, thermoCO2eq));
     return comparison;
+  }
+
+  /**
+   * Refuse a water volume that cannot have released the gas stream.
+   *
+   * <p>
+   * The gas mass of the period, without water vapour, is divided by the water volume. The solubility of gas in water
+   * limits that ratio, whatever the pressure drop is.
+   * </p>
+   *
+   * @param waterVolume_m3 water volume in m³
+   * @param periodHours operating period in hours
+   * @return gas mass per water volume in kg/m³, zero when there is no gas
+   * @throws IllegalArgumentException if the ratio is above the solubility limit
+   */
+  private double requirePossibleGasPerWater(double waterVolume_m3, double periodHours) {
+    double dryGasMass = (totalGasRate - waterVaporRate) * 3600.0 * periodHours;
+    if (dryGasMass <= 0.0) {
+      return 0.0;
+    }
+    if (dryGasMass > MAX_GAS_PER_WATER * waterVolume_m3) {
+      throw new IllegalArgumentException(String.format(Locale.ROOT,
+          "The gas stream gives %.4g kg of gas in %.4g hours, which cannot come from %.4g m3 of water (limit %.0f kg/m3)."
+              + " Give the volume of the water that released this gas over the same period",
+          dryGasMass, periodHours, waterVolume_m3, MAX_GAS_PER_WATER));
+    }
+    return dryGasMass / waterVolume_m3;
+  }
+
+  /**
+   * List the reasons why the two halves of a comparison may not describe the same case.
+   *
+   * @param impliedWaterRate water rate in m³/hr that follows from the volume and the period
+   * @param periodHours operating period in hours
+   * @param conventionalMethane methane from the conventional method in tonnes
+   * @param thermodynamicCO2Equivalents CO2 equivalents from the gas stream in tonnes
+   * @return warnings, empty when the declared water rate confirms the volume
+   */
+  private List<String> comparisonWarnings(double impliedWaterRate, double periodHours, double conventionalMethane,
+      double thermodynamicCO2Equivalents) {
+    List<String> warnings = new ArrayList<>();
+    if (periodHours == 0.0) {
+      return warnings; // Nothing was emitted by either method, so there is nothing to compare.
+    }
+    if (producedWaterRate <= 0.0) {
+      warnings.add(String.format(Locale.ROOT,
+          "The water rate behind the gas stream is not declared, so it is not checked that the gas came from %.4g m3/hr"
+              + " of water. The differences follow the given volume. Call setProducedWaterRate",
+          impliedWaterRate));
+    } else if (Math.abs(impliedWaterRate - producedWaterRate) > WATER_RATE_TOLERANCE * producedWaterRate) {
+      warnings.add(String.format(Locale.ROOT,
+          "The water volume means %.4g m3/hr, but the gas stream was released from %.4g m3/hr. The two methods describe"
+              + " different flows, so the differences are not valid",
+          impliedWaterRate, producedWaterRate));
+    }
+    if (totalGasRate <= 0.0) {
+      warnings.add("The gas rate is zero. Call calculate() after the stream has run, or check that the stream has gas");
+    }
+    if (conventionalMethane <= 0.0 && thermodynamicCO2Equivalents > 0.0) {
+      warnings.add("The conventional method gives zero emissions, so the percentage differences are not defined and"
+          + " are set to 0");
+    }
+    return warnings;
+  }
+
+  /**
+   * Check that a value is finite and not negative.
+   *
+   * @param quantity name of the quantity for the message
+   * @param value value to check
+   * @throws IllegalArgumentException if the value is negative or non-finite
+   */
+  private static void requireNonNegative(String quantity, double value) {
+    if (!Double.isFinite(value) || value < 0.0) {
+      throw new IllegalArgumentException(quantity + " must be finite and non-negative, got " + value);
+    }
   }
 
   // ============================================================================
@@ -604,11 +782,10 @@ public class EmissionsCalculator implements Serializable {
       return 0.0;
     }
 
-    // Gas flow at standard conditions (Sm³/hr)
-    // Using ideal gas approximation: n*R*T_std/P_std
-    double totalGasMoles = fluid.getPhase("gas").getNumberOfMolesInPhase()
-        * fluid.getPhase("gas").getFlowRate("mole/sec") * 3600.0;
-    double gasStdVolume = totalGasMoles * 22.414 / 1000.0; // Sm³/hr at 0°C, 1 atm
+    // Ideal gas at 0 °C and 1 atm: 22.414 m³/kmol. The rate alone gives the moles per hour; multiplying it by the
+    // moles in the phase as well would make the ratio grow with the square of the gas rate.
+    double gasMolesPerHour = fluid.getPhase("gas").getFlowRate("mole/sec") * 3600.0;
+    double gasStdVolume = gasMolesPerHour * 22.414 / 1000.0;
 
     return gasStdVolume / waterFlowRate_m3hr;
   }

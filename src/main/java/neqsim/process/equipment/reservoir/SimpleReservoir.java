@@ -7,7 +7,12 @@
 package neqsim.process.equipment.reservoir;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.apache.commons.lang3.SerializationUtils;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
@@ -15,6 +20,7 @@ import neqsim.process.equipment.pipeline.AdiabaticTwoPhasePipe;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.ThermodynamicConstantsInterface;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
@@ -55,6 +61,11 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
   double reservoirVolume = 0.0;
   double lowPressureLimit = 50.0;
 
+  /** Initial volume in m3 for each phase that is in the tank, by phase type name. */
+  private Map<String, Double> initialPhaseVolumes = new LinkedHashMap<>();
+  /** Given initial volume in m3 for each phase that the fluid does not have, by phase type name. */
+  private Map<String, Double> unusedInitialVolumes = new LinkedHashMap<>();
+
   /** True once a transient step was skipped because the reservoir pressure fell below the low pressure limit. */
   private boolean lowPressureLimitReached = false;
 
@@ -67,6 +78,16 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
   private boolean componentHistoryReplayUsed = false;
   /** Segregated support volume retained between measured-component intervals, reservoir m3. */
   private double externalReplayWaterVolumeM3;
+  /** True to measure the tank with the volume-corrected phase densities instead of the untranslated EOS volume. */
+  private boolean useCorrectedVolume = false;
+  /** Pore volume compressibility in 1/bar. */
+  private double rockCompressibility = 0.0;
+  /** Pore volume of the connected pot aquifer in m3 at the initial pressure. */
+  private double aquiferVolume = 0.0;
+  /** Total compressibility of the pot aquifer (water and rock) in 1/bar. */
+  private double aquiferCompressibility = 0.0;
+  /** Pressure at which the pore volume equals the initial fluid volume in bara. */
+  private double initialReservoirPressure = Double.NaN;
   /** Reservoir time at each recorded history point (s). */
   private final ArrayList<Double> timeHistory = new ArrayList<Double>();
   /** Average reservoir pressure at each recorded history point (bara). */
@@ -109,9 +130,13 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
    */
   private static void initializeProducerFlow(SystemInterface fluid) {
     fluid.setTotalFlowRate(1.0e-1, "kg/sec");
-    // phaseToSystem retains inactive phase slots from the tank. After rescaling, the liquid trial can
-    // still carry tank-scale derivatives and lose the oil split in the first stock-tank stability
-    // check (NeqSim-Colab #420). Refresh the trial once without activating it or changing the feed.
+    // phaseToSystem runs init(3) at tank scale and retains inactive phase slots from the tank.
+    // setTotalFlowRate only initializes to level 1, leaving tank-scale temperature derivatives on
+    // phase 0 and inactive trial slots (NeqSim-Colab #420). Refresh them at well scale without
+    // changing the feed.
+    if (fluid.isPhase(0)) {
+      fluid.init(2, 0);
+    }
     if (fluid.doMultiPhaseCheck() && fluid.getMaxNumberOfPhases() > 1 && fluid.isPhase(1)) {
       fluid.init(2, 1);
     }
@@ -127,7 +152,7 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
     Well newWell = new Well(name);
     gasProducer.add(newWell);
     StreamInterface gasOutStream = new Stream("gasOutStream");
-    gasOutStream.setFluid(thermoSystem.phaseToSystem("gas"));
+    gasOutStream.setFluid(wellFluid(name, "gas"));
     initializeProducerFlow(gasOutStream.getFluid());
     newWell.setStream(gasOutStream);
     return newWell.getStream();
@@ -143,10 +168,80 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
     Well newWell = new Well(name);
     oilProducer.add(newWell);
     StreamInterface oilOutStream = Stream.liquidWellBoundary("oilOutStream", "oil");
-    oilOutStream.setFluid(thermoSystem.phaseToSystem("oil"));
+    oilOutStream.setFluid(wellFluid(name, "oil"));
     initializeProducerFlow(oilOutStream.getFluid());
     newWell.setStream(oilOutStream);
     return newWell.getStream();
+  }
+
+  /**
+   * Adds an oil producer that also draws mobile water and gas from the tank.
+   *
+   * <p>
+   * {@link #addOilProducer(String)} takes the reservoir oil phase only. With a fractional flow model the well stream is
+   * a mixture of the reservoir phases, so water cut and gas-oil ratio follow the tank saturations. The mixture is
+   * updated after each transient step at a constant molar rate. Set the flow rate again after each step to hold an oil
+   * rate in Sm3/day or a mass rate. Saturations use the volume basis of the tank, and flowing volumes are converted to
+   * amounts with the phase densities.
+   * </p>
+   *
+   * @param name well name
+   * @param fractionalFlow relative permeability model of the well
+   * @return the well stream. Sm3/day uses flashed stock-tank oil.
+   * @throws IllegalArgumentException if the model is null
+   * @throws IllegalStateException if no reservoir phase is mobile
+   */
+  public StreamInterface addOilProducer(String name, CoreyFractionalFlow fractionalFlow) {
+    if (fractionalFlow == null) {
+      throw new IllegalArgumentException("A fractional flow model is required");
+    }
+    double[] composition = flowingComposition(fractionalFlow);
+    if (composition == null) {
+      throw new IllegalStateException("Reservoir " + getName() + " has no mobile phase for well " + name);
+    }
+    StreamInterface stream = addOilProducer(name);
+    oilProducer.get(oilProducer.size() - 1).setFractionalFlow(fractionalFlow);
+    stream.getFluid().setMolarComposition(composition);
+    stream.run();
+    return stream;
+  }
+
+  /**
+   * Calculates the composition that a well with fractional flow draws from the tank.
+   *
+   * @param model relative permeability model
+   * @return mole fractions of the well stream, or null if no phase is mobile
+   */
+  private double[] flowingComposition(CoreyFractionalFlow model) {
+    String[] phaseTypes = {"gas", "oil", "aqueous"};
+    double[] volumes = new double[3];
+    double[] viscosities = new double[3];
+    for (int i = 0; i < 3; i++) {
+      if (thermoSystem.hasPhaseType(phaseTypes[i])) {
+        volumes[i] = phaseVolume(thermoSystem.getPhase(phaseTypes[i]));
+        viscosities[i] = thermoSystem.getPhase(phaseTypes[i]).getViscosity("kg/msec");
+      }
+    }
+    double[] flow = model.calculate(volumes, viscosities);
+    double[] composition = new double[thermoSystem.getNumberOfComponents()];
+    double total = 0.0;
+    for (int i = 0; i < 3; i++) {
+      if (flow[i] > 0.0) {
+        PhaseInterface phase = thermoSystem.getPhase(phaseTypes[i]);
+        double moles = flow[i] * phase.getDensity("kg/m3") / phase.getMolarMass();
+        for (int j = 0; j < composition.length; j++) {
+          composition[j] += moles * phase.getComponent(j).getx();
+        }
+        total += moles;
+      }
+    }
+    if (!(total > 0.0)) {
+      return null;
+    }
+    for (int j = 0; j < composition.length; j++) {
+      composition[j] /= total;
+    }
+    return composition;
   }
 
   /**
@@ -159,7 +254,7 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
     Well newWell = new Well(name);
     waterInjector.add(newWell);
     StreamInterface waterInStream = Stream.liquidWellBoundary("waterInStream", "aqueous");
-    waterInStream.setFluid(thermoSystem.phaseToSystem("aqueous"));
+    waterInStream.setFluid(wellFluid(name, "aqueous"));
     // waterInStream.init(0);
     waterInStream.getFluid().setTotalFlowRate(1.0e-1, "kg/sec");
     newWell.setStream(waterInStream);
@@ -176,26 +271,97 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
     Well newWell = new Well(name);
     waterProducer.add(newWell);
     StreamInterface waterOutStream = Stream.liquidWellBoundary("waterOutStream", "aqueous");
-    waterOutStream.setFluid(thermoSystem.phaseToSystem("aqueous"));
+    waterOutStream.setFluid(wellFluid(name, "aqueous"));
     waterOutStream.getFluid().setTotalFlowRate(1.0e-1, "kg/sec");
     newWell.setStream(waterOutStream);
     return newWell.getStream();
   }
 
   /**
-   * addGasInjector.
+   * Adds a gas injector with the composition of the reservoir gas.
+   *
+   * <p>
+   * An undersaturated reservoir has no gas phase, and the well then gets the composition of another phase. Use
+   * {@link #addGasInjector(String, SystemInterface)} for such a reservoir.
+   * </p>
    *
    * @param name a {@link java.lang.String} object
    * @return a {@link neqsim.process.equipment.stream.StreamInterface} object
    */
   public StreamInterface addGasInjector(String name) {
+    return connectGasInjector(name, wellFluid(name, "gas"));
+  }
+
+  /**
+   * Adds a gas injector with a given composition, for example lean gas into an undersaturated oil reservoir.
+   *
+   * <p>
+   * Components are matched by name. Reservoir components that the injection gas does not contain get zero flow. Only
+   * the composition is used: the stream starts at reservoir pressure and temperature and 0.1 kg/sec.
+   * </p>
+   *
+   * @param name well name
+   * @param injectionGas fluid with the injection gas composition. It is not changed.
+   * @return the injection stream
+   * @throws IllegalArgumentException if the injection gas is empty or has a component that the reservoir fluid lacks
+   */
+  public StreamInterface addGasInjector(String name, SystemInterface injectionGas) {
+    double[] composition = new double[thermoSystem.getNumberOfComponents()];
+    double total = 0.0;
+    for (int i = 0; i < injectionGas.getNumberOfComponents(); i++) {
+      double moles = injectionGas.getComponent(i).getNumberOfmoles();
+      if (!(moles > 0.0)) {
+        continue;
+      }
+      String component = injectionGas.getComponent(i).getComponentName();
+      if (!thermoSystem.hasComponent(component)) {
+        throw new IllegalArgumentException("Gas injector " + name + ": add " + component
+            + " to the reservoir fluid before setReservoirFluid, for example with a small amount");
+      }
+      composition[thermoSystem.getComponent(component).getComponentNumber()] += moles;
+      total += moles;
+    }
+    if (!(total > 0.0)) {
+      throw new IllegalArgumentException("Gas injector " + name + ": the injection gas has no composition");
+    }
+    for (int i = 0; i < composition.length; i++) {
+      composition[i] /= total;
+    }
+    SystemInterface fluid = thermoSystem.phaseToSystem(0);
+    fluid.setMolarComposition(composition);
+    return connectGasInjector(name, fluid);
+  }
+
+  /**
+   * Adds a gas injector that owns the given fluid.
+   *
+   * @param name well name
+   * @param fluid fluid on the component list of the reservoir
+   * @return the injection stream
+   */
+  private StreamInterface connectGasInjector(String name, SystemInterface fluid) {
     Well newWell = new Well(name);
     gasInjector.add(newWell);
     StreamInterface gasInStream = new Stream("gasInStream");
-    gasInStream.setFluid(thermoSystem.phaseToSystem("gas"));
+    gasInStream.setFluid(fluid);
     gasInStream.getFluid().setTotalFlowRate(1.0e-1, "kg/sec");
     newWell.setStream(gasInStream);
     return newWell.getStream();
+  }
+
+  /**
+   * Creates the start fluid of a well from a reservoir phase.
+   *
+   * @param wellName well name used in the warning
+   * @param phase phase type name: gas, oil or aqueous
+   * @return fluid with the composition of the phase, or of the first phase if the reservoir does not have it
+   */
+  private SystemInterface wellFluid(String wellName, String phase) {
+    if (!thermoSystem.hasPhaseType(phase)) {
+      logger.warn("Reservoir {} has no {} phase: well {} starts with the composition of the {} phase", getName(), phase,
+          wellName, thermoSystem.getPhase(0).getPhaseTypeName());
+    }
+    return thermoSystem.phaseToSystem(phase);
   }
 
   /**
@@ -239,6 +405,200 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
   }
 
   /**
+   * Selects the volume basis of the tank. Call this method before {@link #setReservoirFluid}.
+   *
+   * <p>
+   * The default basis is the untranslated EOS volume. Phase densities, stream volume flows and surface rates use the
+   * volume correction, so the two bases differ, by about 30 % for SRK water. With this option on, the volumes given to
+   * {@link #setReservoirFluid}, the tank volume during {@link #runTransient(double, UUID)} and the volumes in place all
+   * use the corrected volume, so a voidage balance from stream rates agrees with the tank.
+   * </p>
+   *
+   * @param useCorrectedVolume true to use the volume-corrected basis
+   * @throws IllegalStateException if the reservoir fluid is already set
+   */
+  public void setUseCorrectedVolume(boolean useCorrectedVolume) {
+    if (thermoSystem != null) {
+      throw new IllegalStateException("Select the volume basis before setReservoirFluid");
+    }
+    this.useCorrectedVolume = useCorrectedVolume;
+  }
+
+  /**
+   * Returns the volume basis of the tank.
+   *
+   * @return true if the tank uses volume-corrected phase densities
+   */
+  public boolean isUseCorrectedVolume() {
+    return useCorrectedVolume;
+  }
+
+  /**
+   * Sets the pore volume compressibility used in {@link #runTransient(double, UUID)}.
+   *
+   * @param compressibility the relative pore volume change per bar, zero (default) for a rigid tank
+   */
+  public void setRockCompressibility(double compressibility) {
+    this.rockCompressibility = requireNonNegative(compressibility, "Rock compressibility");
+  }
+
+  /**
+   * Gets the pore volume compressibility.
+   *
+   * @return the relative pore volume change per bar
+   */
+  public double getRockCompressibility() {
+    return rockCompressibility;
+  }
+
+  /**
+   * Connects a pot aquifer that is always at reservoir pressure.
+   *
+   * <p>
+   * The aquifer delivers {@code volume * compressibility * (initial pressure - pressure)} of water to the pore space.
+   * The water is immiscible: it takes up volume but is not part of the reservoir fluid and cannot be produced.
+   * </p>
+   *
+   * @param volume the aquifer pore volume in m3
+   * @param compressibility the total compressibility of the aquifer (water and rock) in 1/bar
+   */
+  public void setPotAquifer(double volume, double compressibility) {
+    this.aquiferVolume = requireNonNegative(volume, "Aquifer volume");
+    this.aquiferCompressibility = requireNonNegative(compressibility, "Aquifer compressibility");
+  }
+
+  /**
+   * Gets the net volume of water that has entered the reservoir from the pot aquifer.
+   *
+   * @return the influx in reservoir m3, negative when the pressure is above the initial pressure
+   */
+  public double getAquiferInflux() {
+    double support = aquiferVolume * aquiferCompressibility;
+    return support > 0.0 ? support * (initialReservoirPressure - thermoSystem.getPressure("bara")) : 0.0;
+  }
+
+  /**
+   * Gets the volume available to the reservoir fluid at the current pressure.
+   *
+   * @return the initial fluid volume, plus the pore volume change of the rock and minus the aquifer influx, in m3
+   */
+  public double getFluidPoreVolume() {
+    return fluidPoreVolume(thermoSystem.getPressure("bara"));
+  }
+
+  /**
+   * Calculates the volume available to the reservoir fluid.
+   *
+   * @param pressure the reservoir pressure in bara
+   * @return the volume in m3
+   */
+  private double fluidPoreVolume(double pressure) {
+    double support = reservoirVolume * rockCompressibility + aquiferVolume * aquiferCompressibility;
+    return support > 0.0 ? reservoirVolume + support * (pressure - initialReservoirPressure) : reservoirVolume;
+  }
+
+  /**
+   * Checks an input that cannot be negative.
+   *
+   * @param value the value
+   * @param name the name used in the error text
+   * @return the value
+   */
+  private static double requireNonNegative(double value, String name) {
+    if (!Double.isFinite(value) || value < 0.0) {
+      throw new IllegalArgumentException(name + " must be finite and not negative");
+    }
+    return value;
+  }
+
+  /**
+   * Gets the volume of a phase on the selected basis.
+   *
+   * @param phase the phase, with physical properties initialized
+   * @return the volume in m3
+   */
+  private double phaseVolume(PhaseInterface phase) {
+    return useCorrectedVolume ? phase.getCorrectedVolume() : phase.getVolume("m3");
+  }
+
+  /**
+   * Flashes the tank fluid at reservoir temperature and a trial pressure.
+   *
+   * @param pressure the trial pressure in bara
+   * @return the fluid volume minus the available pore volume in m3
+   */
+  private double tankVolumeError(double pressure) {
+    thermoSystem.setPressure(pressure);
+    new ThermodynamicOperations(thermoSystem).TPflash();
+    thermoSystem.initProperties();
+    double volume = 0.0;
+    for (int i = 0; i < thermoSystem.getNumberOfPhases(); i++) {
+      volume += phaseVolume(thermoSystem.getPhase(i));
+    }
+    return volume - fluidPoreVolume(pressure);
+  }
+
+  /**
+   * Finds the pressure where the fluid fills the tank at constant temperature.
+   *
+   * <p>
+   * The rigid tank on the untranslated volume uses the TV flash. The other cases solve for pressure with TP flashes.
+   * The fluid volume falls and the pore volume rises with pressure, so there is one solution.
+   * </p>
+   */
+  private void closeTankVolume() {
+    boolean rigid = rockCompressibility == 0.0 && aquiferVolume * aquiferCompressibility == 0.0;
+    if (rigid && !useCorrectedVolume) {
+      new ThermodynamicOperations(thermoSystem).TVflash(reservoirVolume, "m3");
+      thermoSystem.initProperties();
+      return;
+    }
+    double tolerance = 1.0e-9 * reservoirVolume;
+    double low = thermoSystem.getPressure("bara");
+    double lowError = tankVolumeError(low);
+    if (Math.abs(lowError) <= tolerance) {
+      return;
+    }
+    // Step towards the solution until the error changes sign.
+    double high = low;
+    double highError = lowError;
+    double factor = 1.02;
+    while (lowError * highError > 0.0) {
+      low = high;
+      lowError = highError;
+      high = lowError > 0.0 ? low * factor : low / factor;
+      factor *= factor;
+      if (!Double.isFinite(high) || high > 1.0e4 || high < 1.0e-3) {
+        throw new IllegalStateException("Reservoir " + getName() + ": no pressure closes the tank volume");
+      }
+      highError = tankVolumeError(high);
+    }
+    for (int iteration = 0; iteration < 100 && Math.abs(highError) > tolerance; iteration++) {
+      // Illinois variant of the false position method, with bisection as a safeguard.
+      double trial = high - highError * (high - low) / (highError - lowError);
+      if (!(trial > Math.min(low, high) && trial < Math.max(low, high))) {
+        trial = 0.5 * (low + high);
+      }
+      double trialError = tankVolumeError(trial);
+      if (trialError * highError < 0.0) {
+        low = high;
+        lowError = highError;
+      } else {
+        lowError *= 0.5;
+      }
+      double step = Math.abs(trial - high);
+      high = trial;
+      highError = trialError;
+      if (step < 1.0e-12 * high) {
+        break;
+      }
+    }
+    if (!(Math.abs(highError) <= 1.0e-6 * reservoirVolume)) {
+      throw new IllegalStateException("Reservoir " + getName() + ": the tank volume did not close");
+    }
+  }
+
+  /**
    * getGasInPlace.
    *
    * @param unit a {@link java.lang.String} object
@@ -253,7 +613,7 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
     locStream.initProperties();
     double volume = Double.NaN;
     if (locStream.hasPhaseType("gas")) {
-      volume = locStream.getPhase("gas").getVolume("m3");
+      volume = phaseVolume(locStream.getPhase("gas"));
     }
     if (unit.equals("GSm3")) {
       return volume / 1.0e9;
@@ -276,12 +636,39 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
     locStream.initProperties();
     double volume = Double.NaN;
     if (locStream.hasPhaseType("oil")) {
-      volume = locStream.getPhase("oil").getVolume("m3");
+      volume = phaseVolume(locStream.getPhase("oil"));
     }
     if (unit.equals("MSm3")) {
       return volume / 1.0e6;
     }
     return volume;
+  }
+
+  /**
+   * Gets all gas producers.
+   *
+   * @return unmodifiable list of the gas producers, in the order they were added
+   */
+  public List<Well> getGasProducers() {
+    return Collections.unmodifiableList(gasProducer);
+  }
+
+  /**
+   * Gets all oil producers.
+   *
+   * @return unmodifiable list of the oil producers, in the order they were added
+   */
+  public List<Well> getOilProducers() {
+    return Collections.unmodifiableList(oilProducer);
+  }
+
+  /**
+   * Gets all water producers.
+   *
+   * @return unmodifiable list of the water producers, in the order they were added
+   */
+  public List<Well> getWaterProducers() {
+    return Collections.unmodifiableList(waterProducer);
   }
 
   /**
@@ -358,12 +745,27 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
    * parameters so that the tank does not need to rebuild the interaction matrices.
    * </p>
    *
+   * <p>
+   * The volumes are untranslated EOS volumes unless {@link #setUseCorrectedVolume(boolean)} is on.
+   * </p>
+   *
+   * <p>
+   * Each volume is for a phase that the fluid has at its present temperature and pressure. A volume for a phase that
+   * the fluid does not have, such as gas in an oil above its bubble point, is left out of the tank with a warning in
+   * the log. {@link #getUnusedInitialVolumes()} returns these volumes and {@link #getInitialPhaseVolumes()} the others.
+   * </p>
+   *
    * @param thermoSystem a {@link neqsim.thermo.system.SystemInterface} object
-   * @param gasVolume initial gas volume in untranslated EOS m3 at reservoir conditions
-   * @param oilVolume initial oil volume in untranslated EOS m3 at reservoir conditions
-   * @param waterVolume initial water volume in untranslated EOS m3 at reservoir conditions
+   * @param gasVolume initial gas volume in m3 at reservoir conditions
+   * @param oilVolume initial oil volume in m3 at reservoir conditions
+   * @param waterVolume initial water volume in m3 at reservoir conditions
+   * @throws IllegalArgumentException if a volume is negative or not a finite number, or if no volume is for a phase
+   * that the fluid has, so that the tank would be empty
    */
   public void setReservoirFluid(SystemInterface thermoSystem, double gasVolume, double oilVolume, double waterVolume) {
+    requireInitialVolume("gas", gasVolume);
+    requireInitialVolume("oil", oilVolume);
+    requireInitialVolume("water", waterVolume);
     externalReplayWaterVolumeM3 = 0.0;
     this.thermoSystem = thermoSystem;
     this.oilVolume = oilVolume;
@@ -384,19 +786,14 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
     }
 
     thermoSystem.initProperties();
+    Map<String, Double> flashedVolumes = getVolumeByTankPhase(thermoSystem);
+    sortInitialVolumes(flashedVolumes.keySet(), gasVolume, oilVolume, waterVolume);
     SystemInterface thermoSystem2 = thermoSystem.clone();
     thermoSystem.setEmptyFluid();
     for (int j = 0; j < thermoSystem.getNumberOfPhases(); j++) {
-      String phaseType = thermoSystem.getPhase(j).getPhaseTypeName();
-      double relFact = gasVolume / (thermoSystem2.getPhase(j).getVolume() * 1.0e-5);
-      if (phaseType.equals("oil")) {
-        relFact = oilVolume / (thermoSystem2.getPhase(j).getVolume() * 1.0e-5);
-        // totalliquidVolume += oilVolume / thermoSystem2.getPhase(j).getMolarVolume();
-      } else if (phaseType.equals("aqueous")) {
-        relFact = waterVolume / (thermoSystem2.getPhase(j).getVolume() * 1.0e-5);
-      } else {
-        relFact = gasVolume / (thermoSystem2.getPhase(j).getVolume() * 1.0e-5);
-      }
+      // Two phases of the same type share the given volume in the same ratio as in the flash.
+      String tankPhase = getTankPhase(thermoSystem.getPhase(j));
+      double relFact = initialPhaseVolumes.get(tankPhase) / flashedVolumes.get(tankPhase);
       for (int i = 0; i < thermoSystem.getPhase(j).getNumberOfComponents(); i++) {
         thermoSystem.addComponent(thermoSystem.getPhase(j).getComponent(i).getComponentNumber(),
             relFact * thermoSystem2.getPhase(j).getComponent(i).getNumberOfMolesInPhase(), j);
@@ -406,13 +803,119 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
     ThermodynamicOperations ops2 = new ThermodynamicOperations(thermoSystem);
     ops2.TPflash();
     thermoSystem.initProperties();
-    reservoirVolume = gasVolume + oilVolume + waterVolume;
+    // Only phases with fluid may add to the tank. An empty volume would make the pressure fall at the first time step.
+    reservoirVolume = 0.0;
+    for (double phaseVolume : initialPhaseVolumes.values()) {
+      reservoirVolume += phaseVolume;
+    }
+    initialReservoirPressure = thermoSystem.getPressure("bara");
 
     OOIP = getOilInPlace("Sm3");
     OGIP = getGasInPlace("Sm3");
     lowPressureLimit = 50.0;
     clearProductionHistory();
     recordProductionHistoryPoint();
+  }
+
+  /**
+   * Checks one initial volume.
+   *
+   * @param name phase name for the message
+   * @param volume volume in m3
+   * @throws IllegalArgumentException if the volume is negative or not a finite number
+   */
+  private void requireInitialVolume(String name, double volume) {
+    if (!(volume >= 0.0) || Double.isInfinite(volume)) {
+      throw new IllegalArgumentException("Reservoir " + getName() + ": the initial " + name
+          + " volume must be a finite number of zero or higher, but is " + volume + " m3");
+    }
+  }
+
+  /**
+   * Finds the initial volume that a phase belongs to. Every phase that is not oil or aqueous counts as gas.
+   *
+   * @param phase phase of the reservoir fluid
+   * @return gas, oil or aqueous
+   */
+  private static String getTankPhase(PhaseInterface phase) {
+    String phaseType = phase.getPhaseTypeName();
+    return phaseType.equals("oil") || phaseType.equals("aqueous") ? phaseType : "gas";
+  }
+
+  /**
+   * Adds the phase volumes of a fluid for gas, oil and aqueous.
+   *
+   * @param fluid flashed reservoir fluid
+   * @return volume in m3 for each of the three that the fluid has
+   */
+  private Map<String, Double> getVolumeByTankPhase(SystemInterface fluid) {
+    Map<String, Double> volumes = new LinkedHashMap<>();
+    for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
+      volumes.merge(getTankPhase(fluid.getPhase(i)), phaseVolume(fluid.getPhase(i)), Double::sum);
+    }
+    return volumes;
+  }
+
+  /**
+   * Splits the given volumes into those for phases that the fluid has and those without a phase.
+   *
+   * @param phaseNames phases that the fluid has: gas, oil or aqueous
+   * @param gasVolume given gas volume in m3
+   * @param oilVolume given oil volume in m3
+   * @param waterVolume given water volume in m3
+   * @throws IllegalArgumentException if no phase gets a volume
+   */
+  private void sortInitialVolumes(Set<String> phaseNames, double gasVolume, double oilVolume, double waterVolume) {
+    initialPhaseVolumes = new LinkedHashMap<>();
+    unusedInitialVolumes = new LinkedHashMap<>();
+    sortInitialVolume("gas", gasVolume, phaseNames.contains("gas"));
+    sortInitialVolume("oil", oilVolume, phaseNames.contains("oil"));
+    sortInitialVolume("aqueous", waterVolume, phaseNames.contains("aqueous"));
+
+    String state = String.format(Locale.ROOT, "%.1f bara and %.1f C", thermoSystem.getPressure("bara"),
+        thermoSystem.getTemperature("C"));
+    if (initialPhaseVolumes.values().stream().noneMatch(volume -> volume > 0.0)) {
+      throw new IllegalArgumentException("Reservoir " + getName() + " would be empty: the fluid has the phases "
+          + phaseNames + " at " + state + ", but the volumes in m3 are gas " + gasVolume + ", oil " + oilVolume
+          + " and water " + waterVolume + ". Give a volume for a phase that the fluid has.");
+    }
+    for (Map.Entry<String, Double> unused : unusedInitialVolumes.entrySet()) {
+      logger.warn("Reservoir {}: the fluid has no {} phase at {}, so the given volume of {} m3 is not used", getName(),
+          unused.getKey(), state, unused.getValue());
+    }
+  }
+
+  /**
+   * Stores one given volume as used or unused.
+   *
+   * @param phase phase type name
+   * @param volume given volume in m3
+   * @param present true if the fluid has the phase
+   */
+  private void sortInitialVolume(String phase, double volume, boolean present) {
+    if (present) {
+      initialPhaseVolumes.put(phase, volume);
+    } else if (volume > 0.0) {
+      unusedInitialVolumes.put(phase, volume);
+    }
+  }
+
+  /**
+   * Gets the initial volume of each phase in the tank.
+   *
+   * @return volume in m3 at reservoir conditions by phase type name: gas, oil and aqueous
+   */
+  public Map<String, Double> getInitialPhaseVolumes() {
+    return new LinkedHashMap<>(initialPhaseVolumes);
+  }
+
+  /**
+   * Gets the initial volumes that were given for a phase that the fluid did not have. They are not a part of the tank.
+   *
+   * @return volume in m3 by phase type name, empty if every given volume is used
+   */
+  public Map<String, Double> getUnusedInitialVolumes() {
+    return new LinkedHashMap<>(unusedInitialVolumes);
   }
 
   /** {@inheritDoc} */
@@ -438,7 +941,7 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
       gasInjector.get(i).getStream().run(id);
     }
 
-    // gasOutStream.setFluid(thermoSystem.phaseToSystem("gas"));
+    // gasOutStream.setFluid(wellFluid(name, "gas"));
     // gasOutStream.run(id);
 
     setCalculationIdentifier(id);
@@ -541,8 +1044,8 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
     if (thermoSystem.getPressure("bara") < lowPressureLimit) {
       if (!lowPressureLimitReached) {
         logger.warn(
-            "Reservoir {} pressure {} bara is below the low pressure limit {} bara: production is stopped; "
-                + "lower it with setLowPressureLimit(...) to keep producing",
+            "Reservoir {} pressure {} bara is below the low pressure limit {} bara: production is stopped, and the "
+                + "well streams keep their last rate; lower it with setLowPressureLimit(...) to keep producing",
             getName(), thermoSystem.getPressure("bara"), lowPressureLimit);
       }
       lowPressureLimitReached = true;
@@ -578,9 +1081,7 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
       }
     }
 
-    ThermodynamicOperations ops = new ThermodynamicOperations(thermoSystem);
-    ops.TVflash(reservoirVolume, "m3");
-    thermoSystem.initProperties();
+    closeTankVolume();
 
     /*
      * if (thermoSystem.hasPhaseType("gas")) System.out.println("gas volume " +
@@ -598,11 +1099,16 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
         gasProducer.get(k).getStream().run(id);
       }
     }
-    if (thermoSystem.hasPhaseType("oil")) {
-      for (int k = 0; k < oilProducer.size(); k++) {
-        oilProducer.get(k).getStream().getFluid()
-            .setMolarComposition(thermoSystem.getPhase("oil").getMolarComposition());
-        oilProducer.get(k).getStream().run(id);
+    for (Well well : oilProducer) {
+      double[] composition = null;
+      if (well.getFractionalFlow() != null) {
+        composition = flowingComposition(well.getFractionalFlow());
+      } else if (thermoSystem.hasPhaseType("oil")) {
+        composition = thermoSystem.getPhase("oil").getMolarComposition();
+      }
+      if (composition != null) {
+        well.getStream().getFluid().setMolarComposition(composition);
+        well.getStream().run(id);
       }
     }
     /*
@@ -692,7 +1198,8 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
    * @param externalWaterVolumeM3 cumulative segregated water occupying the fixed pore volume, reservoir m3
    * @param id accepted calculation identity
    * @throws IllegalArgumentException if amounts or the remaining tracked-fluid volume are invalid
-   * @throws IllegalStateException if setup or conservation checks fail
+   * @throws IllegalStateException if setup or conservation checks fail, or if corrected volume, rock compressibility or
+   * a pot aquifer is in use
    */
   public void advanceComponentAmounts(double dt, double[] producedMoles, double[] injectedMoles,
       double externalWaterVolumeM3, UUID id) {
@@ -700,6 +1207,10 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
         || !(reservoirVolume > 0.0) || !Double.isFinite(reservoirVolume)) {
       throw new IllegalStateException("Component replay requires an initialized dedicated tank, no wells and "
           + "setRecordProductionHistory(false)");
+    }
+    if (useCorrectedVolume || rockCompressibility > 0.0 || aquiferVolume * aquiferCompressibility > 0.0) {
+      throw new IllegalStateException(
+          "Component replay supports only a rigid tank on the untranslated volume without a pot aquifer");
     }
     double trackedVolume = reservoirVolume - externalWaterVolumeM3;
     if (!Double.isFinite(externalWaterVolumeM3) || externalWaterVolumeM3 < 0.0 || !(trackedVolume > 0.0)) {
@@ -961,7 +1472,8 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Setter for the field <code>lowPressureLimit</code>.
+   * Sets the reservoir pressure where production and injection stop. The default is 50 bara. The well streams keep
+   * their last rate after the stop, so check {@link #isLowPressureLimitReached()} before they are used downstream.
    *
    * @param value a double
    * @param unit a {@link java.lang.String} object

@@ -794,7 +794,7 @@ String material = design.getRecommendedMaterial();           // e.g. "Carbon ste
 double ca = design.getRecommendedCorrosionAllowanceMm();     // mm
 ```
 
-`runCorrosionAnalysis()` automatically extracts temperature, pressure, CO2/H2S mole fractions, flow velocity, and fluid properties from the pipeline's outlet stream. The resulting corrosion allowance is applied to the wall thickness calculator.
+`runCorrosionAnalysis()` automatically extracts temperature, pressure, CO2/H2S mole fractions, and liquid properties from the pipeline's outlet stream. Set the pH and the flow velocity on `getCorrosionModel()`; without a pH it is estimated from the CO2 content. `getCorrosionAssessment()` gives the pH, the factors and any warnings behind the rate. In the JSON report, `corrosionAnalysis_NORSOK_M506` holds this rate and `corrosionScreening_deWaardMilliams` holds the older NeqSim screening rate. The resulting corrosion allowance is applied to the wall thickness calculator.
 
 ### Pipeline Convenience Methods
 

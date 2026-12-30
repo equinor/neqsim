@@ -188,4 +188,18 @@ public class DeBoerAsphalteneScreeningTest {
     // Check that values were calculated
     assertTrue(s.getSaturationPressure() > 0 || Double.isNaN(s.getSaturationPressure()));
   }
+
+  /** A lean gas has no bubble point at 100 C, so there is no saturation pressure and no risk class. */
+  @Test
+  void testGasHasNoBubblePoint() {
+    SystemInterface gas = new SystemSrkEos(288.15, 50.0);
+    gas.addComponent("methane", 0.90);
+    gas.addComponent("ethane", 0.07);
+    gas.addComponent("propane", 0.03);
+    gas.setMixingRule("classic");
+    DeBoerAsphalteneScreening s = new DeBoerAsphalteneScreening(gas, 300.0, 373.15);
+    assertTrue(Double.isNaN(s.calculateSaturationPressure()));
+    assertTrue(Double.isNaN(s.getSaturationPressure()));
+    assertTrue(s.performScreening().contains("Not available"));
+  }
 }

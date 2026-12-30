@@ -128,6 +128,25 @@ class BarrierRegisterTest {
     assertTrue(register.toJson().contains("TR2237 onshore"));
   }
 
+  /** A standalone native barrier must receive its own validation, including invalid PFDs. */
+  @Test
+  void testStandaloneInvalidPfdFindings() {
+    BarrierRegister register = new BarrierRegister("BR-INVALID");
+    register.addBarrier(new SafetyBarrier("B-HIGH").setName("High").setPfd(5.0));
+    register.addBarrier(new SafetyBarrier("B-NEG").setName("Negative").setPfd(-0.2));
+    register.addBarrier(new SafetyBarrier("B-ZERO").setName("Zero").setPfd(0.0));
+    register.addBarrier(new SafetyBarrier("B-ONE").setName("One").setPfd(1.0));
+    register.addBarrier(new SafetyBarrier("B-UNSPECIFIED").setName("Unspecified"));
+    for (String id : new String[] {"B-HIGH", "B-NEG", "B-ZERO"}) {
+      assertTrue(register.validate().stream().anyMatch(f -> f.contains(id) && f.contains("PFD")),
+          register.validate().toString());
+    }
+    for (String id : new String[] {"B-ONE", "B-UNSPECIFIED"}) {
+      assertFalse(register.validate().stream().anyMatch(f -> f.contains(id) && f.contains("PFD")),
+          register.validate().toString());
+    }
+  }
+
   /**
    * Creates reusable traceable evidence for tests.
    *

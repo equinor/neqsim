@@ -3,6 +3,8 @@ package neqsim.process.mechanicaldesign;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.compressor.Compressor;
@@ -23,6 +25,7 @@ import neqsim.thermo.system.SystemSrkEos;
  */
 public class MechanicalDesignJsonExportTest {
   private ProcessSystem process;
+  private Stream inlet;
   private Separator separator;
   private Compressor compressor;
   private ThrottlingValve valve;
@@ -36,7 +39,7 @@ public class MechanicalDesignJsonExportTest {
     fluid.addComponent("propane", 0.05);
     fluid.setMixingRule("classic");
 
-    Stream inlet = new Stream("inlet", fluid);
+    inlet = new Stream("inlet", fluid);
     inlet.setFlowRate(100.0, "kg/hr");
 
     separator = new Separator("separator", inlet);
@@ -60,6 +63,34 @@ public class MechanicalDesignJsonExportTest {
     process.add(compressedGas);
     process.add(valve);
     process.run();
+  }
+
+  /** Use a feasible centrifugal duty for tests that require a numeric weight. */
+  private void runSizedCompressorDuty() {
+    inlet.setFlowRate(10000.0, "kg/hr");
+    compressor.setSpeed(20000.0);
+    process.run();
+  }
+
+  @Test
+  public void testUnavailableCompressorWeightPropagatesToSystemExport() {
+    // The original 100 kg/hr duty is below the inlet-flow screen at every permitted speed and stage count.
+    SystemMechanicalDesign system = new SystemMechanicalDesign(process);
+    system.runDesignCalculation();
+
+    assertFalse(compressor.getMechanicalDesign().isGeometryAndWeightValid());
+    assertTrue(compressor.getMechanicalDesign().getImpellerSizingWarning().contains("No feasible stage count"));
+    assertTrue(Double.isNaN(compressor.getMechanicalDesign().getResponse().getTotalWeight()));
+    assertTrue(Double.isNaN(system.getResponse().getTotalWeight()));
+    JsonObject equipment = JsonParser.parseString(compressor.getMechanicalDesign().toJson()).getAsJsonObject();
+    assertFalse(equipment.get("geometryAndWeightValid").getAsBoolean());
+    assertTrue(equipment.get("totalWeight").isJsonNull());
+    for (String export : new String[] {system.toJson(), system.toCompactJson()}) {
+      JsonObject aggregate = JsonParser.parseString(export).getAsJsonObject();
+      assertTrue(aggregate.get("totalWeight").isJsonNull());
+      assertTrue(aggregate.getAsJsonArray("sizingWarnings").asList().stream()
+          .anyMatch(warning -> warning.getAsString().contains("compressor: impeller sizing failed")));
+    }
   }
 
   @Test
@@ -117,6 +148,7 @@ public class MechanicalDesignJsonExportTest {
 
   @Test
   public void testMechanicalDesignResponseFromSystemDesign() {
+    runSizedCompressorDuty();
     SystemMechanicalDesign sysMecDesign = new SystemMechanicalDesign(process);
     sysMecDesign.runDesignCalculation();
 
@@ -126,6 +158,7 @@ public class MechanicalDesignJsonExportTest {
     assertNotNull(response);
     assertTrue(response.isSystemLevel());
     assertTrue(response.getEquipmentCount() > 0, "Should have equipment");
+    assertTrue(compressor.getMechanicalDesign().isGeometryAndWeightValid());
     assertTrue(response.getTotalWeight() > 0, "Should have total weight");
     assertNotNull(response.getWeightByType());
     assertFalse(response.getWeightByType().isEmpty(), "Should have weight by type");
@@ -254,12 +287,14 @@ public class MechanicalDesignJsonExportTest {
 
   @Test
   public void testSpecializedResponseInheritance() {
+    runSizedCompressorDuty();
     compressor.getMechanicalDesign().calcDesign();
     CompressorMechanicalDesignResponse response = (CompressorMechanicalDesignResponse) compressor.getMechanicalDesign()
         .getResponse();
 
     // Verify inherited fields from base class are populated
     assertNotNull(response.getName());
+    assertTrue(compressor.getMechanicalDesign().isGeometryAndWeightValid());
     assertTrue(response.getTotalWeight() >= 0, "Weight should be non-negative");
 
     // Verify design standard is set

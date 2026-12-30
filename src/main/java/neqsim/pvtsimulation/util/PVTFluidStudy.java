@@ -14,6 +14,7 @@ import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.Locale;
 import neqsim.physicalproperties.methods.commonphasephysicalproperties.viscosity.LBCViscosityMethod;
+import neqsim.pvtsimulation.simulation.BasePVTsimulation;
 import neqsim.pvtsimulation.simulation.ConstantMassExpansion;
 import neqsim.pvtsimulation.simulation.ConstantVolumeDepletion;
 import neqsim.pvtsimulation.simulation.DifferentialLiberation;
@@ -283,13 +284,13 @@ public final class PVTFluidStudy {
       simulation.setTemperature(temperatureK, "K");
       simulation.setPressures(pressures.clone());
       simulation.runCalc();
-      values.add("relativeVolume", finiteArray(simulation.getRelativeVolume(), "CCE relative volume"));
+      values.add("relativeVolume", saturationRelative(simulation, simulation.getRelativeVolume(), "CCE"));
       values.add("liquidRelativeVolume", array(simulation.getLiquidRelativeVolume()));
       values.add("phaseZeroDensityKgPerM3", array(simulation.getDensity()));
       values.add("oilDensityKgPerM3", array(simulation.getOilDensity()));
       values.add("gasZ", array(simulation.getZgas()));
       values.add("yFactor", array(simulation.getYfactor()));
-      result.addProperty("saturationPressureBara", simulation.getSaturationPressure());
+      addSaturation(result, simulation);
       report.addCCE(simulation);
     } else if ("CVD".equals(experiment)) {
       requireDescending(pressures);
@@ -297,12 +298,12 @@ public final class PVTFluidStudy {
       simulation.setTemperature(temperatureK, "K");
       simulation.setPressures(pressures.clone());
       simulation.runCalc();
-      values.add("relativeVolume", finiteArray(simulation.getRelativeVolume(), "CVD relative volume"));
+      values.add("relativeVolume", saturationRelative(simulation, simulation.getRelativeVolume(), "CVD"));
       values.add("liquidRelativeVolume", array(simulation.getLiquidRelativeVolume()));
       values.add("gasZ", array(simulation.getZgas()));
       values.add("mixtureZ", array(simulation.getZmix()));
       values.add("cumulativeMolePercentDepleted", array(simulation.getCummulativeMolePercDepleted()));
-      result.addProperty("saturationPressureBara", simulation.getSaturationPressure());
+      addSaturation(result, simulation);
       report.addCVD(simulation);
     } else if ("DLE".equals(experiment)) {
       requireDescending(pressures);
@@ -315,7 +316,7 @@ public final class PVTFluidStudy {
       values.add("bgM3PerSm3", array(simulation.getBg()));
       values.add("oilDensityKgPerM3", array(simulation.getOilDensity()));
       values.add("gasZ", array(simulation.getZgas()));
-      result.addProperty("saturationPressureBara", simulation.getSaturationPressure());
+      addSaturation(result, simulation);
       report.addDLE(simulation);
     } else if ("VISCOSITY".equals(experiment)) {
       ViscositySim simulation = new ViscositySim(trial);
@@ -343,7 +344,8 @@ public final class PVTFluidStudy {
       simulation.run();
       double saturation = simulation.getSaturationPressure();
       result.addProperty("saturationPressureBara", saturation);
-      result.addProperty("qualifiedBoundary", saturation > 1.0 && saturation < 1000.0);
+      result.addProperty("qualifiedBoundary", simulation.isSaturationPointFound());
+      result.addProperty("saturationPointType", simulation.getSaturationPointType().name());
       result.addProperty("searchLimitBara", 1000.0);
       report.addSaturationPressure(simulation);
     } else {
@@ -511,8 +513,12 @@ public final class PVTFluidStudy {
         .getAsJsonObject();
     JsonObject actualCCE = JsonParser.parseString(simulate(imported, "CCE", temperatureK, pressures)).getAsJsonObject();
     compareTree("CCE", expectedCCE.getAsJsonObject("values"), actualCCE.getAsJsonObject("values"), differences);
-    compareNumber("CCE.saturationPressureBara", expectedCCE.get("saturationPressureBara").getAsDouble(),
-        actualCCE.get("saturationPressureBara").getAsDouble(), differences);
+    compareTree("CCE.saturationPointType", expectedCCE.get("saturationPointType"), actualCCE.get("saturationPointType"),
+        differences);
+    if (expectedCCE.has("saturationPressureBara")) {
+      compareTree("CCE.saturationPressureBara", expectedCCE.get("saturationPressureBara"),
+          actualCCE.get("saturationPressureBara"), differences);
+    }
     result.add("originalCCE", expectedCCE.get("values"));
     result.add("importedCCE", actualCCE.get("values"));
     JsonArray consistencyByState = new JsonArray();
@@ -887,6 +893,32 @@ public final class PVTFluidStudy {
       }
     }
     return array(values);
+  }
+
+  /**
+   * Encode volumes relative to the saturation volume, which are undefined when the fluid has no saturation point.
+   *
+   * @param simulation completed experiment
+   * @param values relative volumes
+   * @param experiment experiment name used in errors
+   * @return finite values, or nulls without a saturation point
+   */
+  private static JsonArray saturationRelative(BasePVTsimulation simulation, double[] values, String experiment) {
+    return simulation.isSaturationPointFound() ? finiteArray(values, experiment + " relative volume") : array(values);
+  }
+
+  /**
+   * Adds the kind of saturation point and its pressure. The pressure is left out when the fluid has no saturation point
+   * between 1 and 1000 bara.
+   *
+   * @param result experiment result
+   * @param simulation completed experiment
+   */
+  private static void addSaturation(JsonObject result, BasePVTsimulation simulation) {
+    result.addProperty("saturationPointType", simulation.getSaturationPointType().name());
+    if (simulation.isSaturationPointFound()) {
+      result.addProperty("saturationPressureBara", simulation.getSaturationPressure());
+    }
   }
 
   /**

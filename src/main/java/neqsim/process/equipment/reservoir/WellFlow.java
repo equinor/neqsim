@@ -15,6 +15,8 @@ import org.apache.logging.log4j.Logger;
 import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.capacity.CapacityConstraint;
 import neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType;
+import neqsim.process.equipment.mixer.Mixer;
+import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.mechanicaldesign.well.WellFlowMechanicalDesign;
@@ -22,6 +24,7 @@ import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.unit.PressureUnit;
+import neqsim.util.unit.RateUnit;
 
 /**
  * WellFlow class - Inflow Performance Relationship (IPR) model for reservoir-to-wellbore flow.
@@ -76,19 +79,26 @@ import neqsim.util.unit.PressureUnit;
  * WellFlow commingledWell = new WellFlow("commingled producer");
  * commingledWell.setInletStream(mainReservoirStream);
  *
- * // Add multiple producing layers
+ * // Add multiple producing layers, with the index in MSm3/day/bar²
  * commingledWell.addLayer("Upper Sand", upperStream, 220.0, 3.0e-4);
  * commingledWell.addLayer("Middle Sand", middleStream, 200.0, 2.0e-4);
  * commingledWell.addLayer("Lower Sand", lowerStream, 180.0, 1.5e-4);
  *
  * // Solve for commingled production at specified BHP
  * commingledWell.setOutletPressure(150.0, "bara");
- * commingledWell.solveFlowFromOutletPressure(true);
  * commingledWell.run();
  *
  * // Get individual layer contributions
- * double[] layerRates = commingledWell.getLayerFlowRates("Sm3/day");
+ * double[] layerRates = commingledWell.getLayerFlowRates("MSm3/day");
  * }</pre>
+ *
+ * <p>
+ * A well with layers is always solved from the bottom-hole pressure given with
+ * {@link #setOutletPressure(double, String)} to the rate. A single-layer well is solved the other way by default: from
+ * the rate of the inlet stream to the bottom-hole pressure. In a commingled producer the layer streams give the fluids,
+ * and the outlet is their mixture in proportion to the calculated layer rates. The inlet stream only connects the well
+ * to the flowsheet.
+ * </p>
  *
  * <h2>Integration with Process Simulation</h2>
  *
@@ -447,13 +457,15 @@ public class WellFlow extends TwoPortEquipment {
    *
    * <p>
    * Multiple layers can contribute to the total well flow. Each layer has its own reservoir pressure and productivity
-   * index. The flow from each layer is calculated based on the common bottom-hole pressure.
+   * index. The flow from each layer is calculated based on the common bottom-hole pressure as q = PI * (Pr² - Pwf²),
+   * and a layer below the bottom-hole pressure does not flow. The index has the same basis as
+   * {@link #setWellProductionIndex(double)}. An index in Sm3/day/bar² must be divided by 1.0e6 first.
    * </p>
    *
    * @param name layer identifier
    * @param stream stream representing the layer fluid
    * @param reservoirPressure layer reservoir pressure (bara)
-   * @param pi layer productivity index (Sm3/day/bar² for gas)
+   * @param pi layer productivity index (gas-equivalent MSm3/day/bar², absolute pressures)
    */
   public void addLayer(String name, StreamInterface stream, double reservoirPressure, double pi) {
     requireLegacyLayerBasis();
@@ -679,7 +691,7 @@ public class WellFlow extends TwoPortEquipment {
    */
   public boolean[] getZoneFractureRisk() {
     boolean[] risks = new boolean[layers.size()];
-    double bhp = liquidMassInjection ? new PressureUnit(pressureOut, pressureUnit).getValue("bara") : pressureOut;
+    double bhp = getSpecifiedBottomHolePressureBara();
     for (int i = 0; i < layers.size(); i++) {
       ReservoirLayer layer = layers.get(i);
       if (layer.fracturePressure > 0) {
@@ -711,22 +723,18 @@ public class WellFlow extends TwoPortEquipment {
   /**
    * Get total out-of-zone injection rate (sum of rates into non-target zones).
    *
-   * @param unit legacy volume label, or "kg/sec", "kg/s", "kg/hr", "kg/day" for liquid mass injection
+   * @param unit a unit accepted by {@link #getLayerFlowRates(String)}
    * @return out-of-zone rate
+   * @throws IllegalArgumentException if the unit is not supported
    */
   public double getOutOfZoneRate(String unit) {
     requireLiquidRateEvidence();
+    double[] rates = getLayerFlowRates(unit);
     double oozRate = 0.0;
-    for (ReservoirLayer layer : layers) {
-      if (!layer.isTargetZone && layer.calculatedRate > 0) {
-        oozRate += layer.calculatedRate;
+    for (int i = 0; i < rates.length; i++) {
+      if (!layers.get(i).isTargetZone && rates[i] > 0.0) {
+        oozRate += rates[i];
       }
-    }
-    if (liquidMassInjection) {
-      return convertLiquidMassRate(oozRate, unit);
-    }
-    if ("MSm3/day".equalsIgnoreCase(unit)) {
-      oozRate /= 1.0e6;
     }
     return oozRate;
   }
@@ -743,23 +751,74 @@ public class WellFlow extends TwoPortEquipment {
   /**
    * Get flow rates from individual layers.
    *
-   * Legacy volume-label behavior is preserved for compatibility. Explicit liquid injection accepts only mass units.
+   * <p>
+   * Layers with an index in MSm3/day/bar² accept standard volume, molar and mass units, for example "MSm3/day",
+   * "Sm3/day", "kmol/hr" and "kg/hr". Mass uses the molar mass of the layer fluid, or of the injected fluid for an
+   * injector. Explicit liquid injection accepts only mass units.
+   * </p>
    *
-   * @param unit legacy volume label, or "kg/sec", "kg/s", "kg/hr", "kg/day" for liquid mass injection
+   * @param unit flow unit; only "kg/sec", "kg/s", "kg/hr" or "kg/day" for liquid mass injection
    * @return array of layer flow rates
+   * @throws IllegalArgumentException if the unit is not supported
    */
   public double[] getLayerFlowRates(String unit) {
     double[] rates = new double[layers.size()];
     for (int i = 0; i < layers.size(); i++) {
-      double rate = layers.get(i).calculatedRate;
-      if (liquidMassInjection) {
-        rate = convertLiquidMassRate(rate, unit);
-      } else if (unit.equalsIgnoreCase("MSm3/day")) {
-        rate /= 1.0e6;
-      }
-      rates[i] = rate;
+      ReservoirLayer layer = layers.get(i);
+      rates[i] = liquidMassInjection ? convertLiquidMassRate(layer.calculatedRate, unit)
+          : convertStandardVolumeRate(layer, unit);
     }
     return rates;
+  }
+
+  /**
+   * Convert the rate of a layer with a squared-pressure index, which is stored in MSm3/day.
+   *
+   * <p>
+   * Units that need a density at flowing conditions are refused. The layer rate alone does not define one, and
+   * {@link RateUnit} would return zero or infinity.
+   * </p>
+   *
+   * @param layer layer with a calculated rate
+   * @param unit requested standard volume, molar or mass unit
+   * @return converted rate
+   * @throws IllegalArgumentException if the unit is null or not supported
+   */
+  private double convertStandardVolumeRate(ReservoirLayer layer, String unit) {
+    // Both volume labels were accepted in any letter case before, so keep that.
+    if ("MSm3/day".equalsIgnoreCase(unit)) {
+      return layer.calculatedRate;
+    }
+    if ("Sm3/day".equalsIgnoreCase(unit)) {
+      return layer.calculatedRate * 1.0e6;
+    }
+    if (unit == null || !unit.matches("(M?Sm\\^?3|k?mole?|kg)/.+")) {
+      throw new IllegalArgumentException("Layer rates of well '" + getName() + "' are available in standard volume, "
+          + "molar and mass units, for example MSm3/day, Sm3/day, kmol/hr or kg/hr, not in '" + unit + "'");
+    }
+    String rateUnit = "kg/s".equals(unit) ? "kg/sec" : unit;
+    double molarMass = unit.startsWith("kg") ? getLayerFluidStream(layer).getThermoSystem().getMolarMass() : 0.0;
+    return RateUnit.convert(layer.calculatedRate, "MSm3/day", rateUnit, molarMass, 0.0, 0.0);
+  }
+
+  /**
+   * Get the stream with the fluid that flows through a layer: the layer fluid for a producer, and the injected fluid
+   * for an injector.
+   *
+   * @param layer reservoir layer
+   * @return stream with the flowing fluid
+   */
+  private StreamInterface getLayerFluidStream(ReservoirLayer layer) {
+    return flowMode == FlowMode.INJECTION && getInletStream() != null ? getInletStream() : layer.stream;
+  }
+
+  /**
+   * Get the specified bottom-hole pressure in the unit of the layer pressures.
+   *
+   * @return specified bottom-hole pressure in bara
+   */
+  private double getSpecifiedBottomHolePressureBara() {
+    return new PressureUnit(pressureOut, pressureUnit).getValue("bara");
   }
 
   /**
@@ -840,10 +899,7 @@ public class WellFlow extends TwoPortEquipment {
         double x = (-b + Math.sqrt(disc)) / (2.0 * a);
         outStream.setPressure(presRes * x, "bara");
       } else {
-        double pwf = thermoSystem.getPressure("bara");
-        double term = 1.0 - 0.2 * (pwf / presRes) - 0.8 * Math.pow(pwf / presRes, 2.0);
-        double flow = vogelQmax * term;
-        outStream.setFlowRate(flow, "MSm3/day");
+        outStream.setFlowRate(calculateProducedRate(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
       }
       break;
     case FETKOVICH:
@@ -857,9 +913,7 @@ public class WellFlow extends TwoPortEquipment {
         }
         outStream.setPressure(Math.sqrt(Math.pow(presRes, 2.0) - delta), "bara");
       } else {
-        double pwf = thermoSystem.getPressure("bara");
-        double flow = fetkovichC * Math.pow(Math.pow(presRes, 2.0) - Math.pow(pwf, 2.0), fetkovichN);
-        outStream.setFlowRate(flow, "MSm3/day");
+        outStream.setFlowRate(calculateProducedRate(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
       }
       break;
     case BACKPRESSURE:
@@ -873,10 +927,7 @@ public class WellFlow extends TwoPortEquipment {
         }
         outStream.setPressure(Math.sqrt(Math.pow(presRes, 2.0) - delta), "bara");
       } else {
-        double pwf = thermoSystem.getPressure("bara");
-        double delta = Math.pow(presRes, 2.0) - Math.pow(pwf, 2.0);
-        double flow = computeBackpressureFlow(delta);
-        outStream.setFlowRate(flow, "MSm3/day");
+        outStream.setFlowRate(calculateProducedRate(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
       }
       break;
     case TABLE:
@@ -888,8 +939,7 @@ public class WellFlow extends TwoPortEquipment {
         double q = getInletStream().getFlowRate("MSm3/day");
         outStream.setPressure(interpolatePressureForFlow(q), "bara");
       } else {
-        double pwf = thermoSystem.getPressure("bara");
-        outStream.setFlowRate(interpolateFlowForPressure(pwf), "MSm3/day");
+        outStream.setFlowRate(calculateProducedRate(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
       }
       break;
     case LIQUID_INFLOW:
@@ -903,7 +953,8 @@ public class WellFlow extends TwoPortEquipment {
       } else {
         liquidRateSm3PerDay = inflowPerformance.rate(thermoSystem.getPressure("bara"));
         if (hasProducedMassPerStockTankVolume()) {
-          outStream.setFlowRate(liquidRateSm3PerDay * producedMassPerStockTankVolumeKgPerSm3 / 86400.0, "kg/sec");
+          outStream.setFlowRate(Math.max(0.0, liquidRateSm3PerDay) * producedMassPerStockTankVolumeKgPerSm3 / 86400.0,
+              "kg/sec");
         }
       }
       break;
@@ -922,9 +973,7 @@ public class WellFlow extends TwoPortEquipment {
           }
           outStream.setPressure(presout, "bara");
         } else {
-          double flow = wellProductionIndex
-              * (Math.pow(presRes, 2.0) - Math.pow(thermoSystem.getPressure("bara"), 2.0));
-          outStream.setFlowRate(flow, "MSm3/day");
+          outStream.setFlowRate(calculateProducedRate(thermoSystem.getPressure("bara"), presRes), "MSm3/day");
         }
       } else {
         wellProductionIndex = getInletStream().getFlowRate("MSm3/day")
@@ -933,6 +982,106 @@ public class WellFlow extends TwoPortEquipment {
       break;
     }
     outStream.run();
+  }
+
+  /**
+   * Calculate the rate that the outlet stream gets. A well with a bottom-hole pressure at or above the reservoir
+   * pressure does not flow. The inflow models are negative there, or not a number for Fetkovich, because crossflow into
+   * the reservoir is not modelled.
+   *
+   * @param pwf flowing bottom-hole pressure in bara
+   * @param presRes reservoir pressure in bara
+   * @return rate in MSm3/day, zero when the reservoir can not deliver
+   */
+  private double calculateProducedRate(double pwf, double presRes) {
+    if (inflowModel == InflowPerformanceModel.FETKOVICH && pwf >= presRes) {
+      return 0.0;
+    }
+    return Math.max(0.0, calculateStreamInflow(pwf, presRes));
+  }
+
+  /**
+   * Evaluate the single-layer inflow models that give the rate of the complete well stream.
+   *
+   * @param pwf flowing bottom-hole pressure in bara
+   * @param presRes reservoir pressure in bara
+   * @return rate in MSm3/day
+   */
+  private double calculateStreamInflow(double pwf, double presRes) {
+    double squaredDrawdown = Math.pow(presRes, 2.0) - Math.pow(pwf, 2.0);
+    switch (inflowModel) {
+    case VOGEL:
+      return vogelQmax * (1.0 - 0.2 * (pwf / presRes) - 0.8 * Math.pow(pwf / presRes, 2.0));
+    case FETKOVICH:
+      return fetkovichC * Math.pow(squaredDrawdown, fetkovichN);
+    case BACKPRESSURE:
+      return computeBackpressureFlow(squaredDrawdown);
+    case TABLE:
+      return interpolateFlowForPressure(pwf);
+    default:
+      return wellProductionIndex * squaredDrawdown;
+    }
+  }
+
+  /**
+   * Calculate how much the reservoir delivers at a flowing bottom-hole pressure, with the inflow model that is set. No
+   * stream is changed or flashed, so this is fast enough for use inside an iteration. A liquid inflow model needs
+   * {@link #setProducedMassPerStockTankVolume(double)}, because the stock-tank volume alone does not give the rate of
+   * the complete well stream.
+   *
+   * @param pressure flowing bottom-hole pressure
+   * @param unit pressure unit
+   * @return standard gas-equivalent rate of the complete well stream in Sm3/day, zero at or above reservoir pressure
+   * @throws IllegalStateException if the well is an injector, or if no usable inflow model is set
+   */
+  public double calculateInflowRate(double pressure, String unit) {
+    if (flowMode == FlowMode.INJECTION) {
+      throw new IllegalStateException("Well '" + getName() + "' is an injector and has no inflow from the reservoir");
+    }
+    double pwf = PressureUnit.convert(pressure, unit, "bara");
+    double reservoirPressure = getShutInBottomHolePressure();
+    if (pwf >= reservoirPressure) {
+      return 0.0;
+    }
+    if (isMultiLayer) {
+      double rate = 0.0;
+      for (ReservoirLayer layer : layers) {
+        rate += Math.max(0.0, layer.productivityIndex * (Math.pow(layer.reservoirPressure, 2.0) - Math.pow(pwf, 2.0)));
+      }
+      return rate * 1.0e6;
+    }
+    if (inflowModel == InflowPerformanceModel.LIQUID_INFLOW) {
+      if (!hasProducedMassPerStockTankVolume()) {
+        throw new IllegalStateException("Well '" + getName()
+            + "' has a liquid inflow model. Use setProducedMassPerStockTankVolume to give the rate of the well stream");
+      }
+      inflowPerformance.setReservoirPressure(reservoirPressure);
+      double massRate = Math.max(0.0, inflowPerformance.rate(pwf)) * producedMassPerStockTankVolumeKgPerSm3 / 86400.0;
+      return RateUnit.convert(massRate, "kg/sec", "Sm3/day", getInletStream().getThermoSystem().getMolarMass(), 0.0,
+          0.0);
+    }
+    if (inflowModel == InflowPerformanceModel.PRODUCTION_INDEX && !(wellProductionIndex > 0.0)) {
+      throw new IllegalStateException("Well '" + getName()
+          + "' has no inflow model. Use setWellProductionIndex, setVogelParameters or one of the other models");
+    }
+    return Math.max(0.0, calculateStreamInflow(pwf, reservoirPressure)) * 1.0e6;
+  }
+
+  /**
+   * Get the bottom-hole pressure where the inflow stops: the reservoir pressure, or the highest one when the well has
+   * several layers.
+   *
+   * @return pressure in bara
+   */
+  double getShutInBottomHolePressure() {
+    if (!isMultiLayer) {
+      return getInletStream().getPressure("bara");
+    }
+    double highest = 0.0;
+    for (ReservoirLayer layer : layers) {
+      highest = Math.max(highest, layer.reservoirPressure);
+    }
+    return highest;
   }
 
   /**
@@ -956,12 +1105,21 @@ public class WellFlow extends TwoPortEquipment {
           "- No layers defined for multi-layer well"));
     }
 
-    double pwf = pressureOut; // Common bottom-hole pressure
+    if (getInletStream() == null || outStream == null) {
+      throw new IllegalStateException(
+          "Well '" + getName() + "' has layers but no inlet stream. Call setInletStream before run");
+    }
+
+    double pwf = getSpecifiedBottomHolePressureBara(); // Common bottom-hole pressure
+    if (!Double.isFinite(pwf) || pwf <= 0.0) {
+      throw new IllegalArgumentException(
+          "Well '" + getName() + "' needs a positive bottom-hole pressure, not " + pressureOut + " " + pressureUnit);
+    }
 
     if (flowMode == FlowMode.INJECTION) {
-      runMultiLayerInjection(pwf);
+      runMultiLayerInjection(pwf, id);
     } else {
-      runMultiLayerProduction(pwf);
+      runMultiLayerProduction(pwf, id);
     }
   }
 
@@ -980,7 +1138,7 @@ public class WellFlow extends TwoPortEquipment {
     if (flowMode != FlowMode.INJECTION || layers.isEmpty() || getInletStream() == null) {
       throw new IllegalStateException("Liquid mass injection requires injection mode, zones and an inlet stream");
     }
-    double pwf = new PressureUnit(pressureOut, pressureUnit).getValue("bara");
+    double pwf = getSpecifiedBottomHolePressureBara();
     if (!Double.isFinite(pwf) || pwf <= 0.0) {
       throw new IllegalArgumentException("Liquid injection BHP must be positive and finite");
     }
@@ -1035,25 +1193,14 @@ public class WellFlow extends TwoPortEquipment {
    * Run multi-layer production calculation.
    *
    * @param pwf common bottom-hole pressure (bara)
+   * @param id calculation UUID
    */
-  private void runMultiLayerProduction(double pwf) {
+  private void runMultiLayerProduction(double pwf, UUID id) {
     double totalFlow = 0.0;
     for (ReservoirLayer layer : layers) {
-      double presRes = layer.reservoirPressure;
-      double pi = layer.productivityIndex;
-      double layerFlow = pi * (Math.pow(presRes, 2.0) - Math.pow(pwf, 2.0));
-      if (layerFlow < 0) {
-        layerFlow = 0.0;
-      }
-      layer.calculatedRate = layerFlow;
-      totalFlow += layerFlow;
+      totalFlow += calculateLayerRate(layer, layer.reservoirPressure, pwf);
     }
-
-    thermoSystem = layers.get(0).stream.getThermoSystem().clone();
-    thermoSystem.setPressure(pwf, "bara");
-    outStream.setThermoSystem(thermoSystem);
-    outStream.setFlowRate(totalFlow, "MSm3/day");
-    outStream.run();
+    publishLayeredOutlet(mixProducingLayers(pwf), pwf, totalFlow, id);
   }
 
   /**
@@ -1062,30 +1209,95 @@ public class WellFlow extends TwoPortEquipment {
    * <p>
    * For injection, fluid enters the wellbore from the surface and distributes across open zones based on each zone's
    * injectivity and pressure differential. This legacy path uses q_i = II_i * (Pwf² - Pres_i²) in MSm3/day for every
-   * fluid. Explicit liquid mass injection is handled separately without changing this compatibility path.
+   * fluid. Explicit liquid mass injection is handled separately without changing this compatibility path. The outlet
+   * has the composition and temperature of the injected fluid, which is the inlet stream. The zone streams describe
+   * what is already in the reservoir.
    * </p>
    *
    * @param pwf common bottom-hole pressure (bara)
+   * @param id calculation UUID
    */
-  private void runMultiLayerInjection(double pwf) {
+  private void runMultiLayerInjection(double pwf, UUID id) {
     double totalFlow = 0.0;
     for (ReservoirLayer layer : layers) {
-      double presRes = layer.reservoirPressure;
-      double ii = layer.productivityIndex;
       // Injection: flow from wellbore into reservoir (Pwf > Pres)
-      double layerFlow = ii * (Math.pow(pwf, 2.0) - Math.pow(presRes, 2.0));
-      if (layerFlow < 0) {
-        layerFlow = 0.0; // Zone not accepting fluid if Pres > Pwf
-      }
-      layer.calculatedRate = layerFlow;
-      totalFlow += layerFlow;
+      totalFlow += calculateLayerRate(layer, pwf, layer.reservoirPressure);
     }
+    publishLayeredOutlet(getInletStream().getThermoSystem().clone(), pwf, totalFlow, id);
+  }
 
-    thermoSystem = layers.get(0).stream.getThermoSystem().clone();
-    thermoSystem.setPressure(pwf, "bara");
+  /**
+   * Calculate and store the rate of one layer from its squared-pressure index. The fluid flows from the upstream to the
+   * downstream pressure. A layer with the opposite pressure difference is closed, because crossflow is not modelled.
+   *
+   * @param layer layer to update
+   * @param upstreamPressure pressure where the fluid comes from (bara)
+   * @param downstreamPressure pressure where the fluid goes to (bara)
+   * @return rate in MSm3/day, zero or greater
+   * @throws IllegalArgumentException if the index or the layer pressure gives no finite rate
+   */
+  private double calculateLayerRate(ReservoirLayer layer, double upstreamPressure, double downstreamPressure) {
+    double rate = layer.productivityIndex * (Math.pow(upstreamPressure, 2.0) - Math.pow(downstreamPressure, 2.0));
+    if (!Double.isFinite(rate)) {
+      throw new IllegalArgumentException(
+          "Layer '" + layer.name + "' of well '" + getName() + "' needs a finite index and reservoir pressure, not "
+              + layer.productivityIndex + " MSm3/day/bar2 and " + layer.reservoirPressure + " bara");
+    }
+    layer.calculatedRate = Math.max(0.0, rate);
+    return layer.calculatedRate;
+  }
+
+  /**
+   * Mix the fluids of the flowing layers at the bottom-hole pressure, in proportion to their calculated rates.
+   *
+   * <p>
+   * Each fluid is brought to the bottom-hole pressure at its reservoir temperature, as in a single-layer well. The
+   * mixer then adds the component amounts and finds the temperature where the mixture has the sum of the enthalpies.
+   * Closed layers are left out, so their composition does not reach the wellbore. With one flowing layer there is
+   * nothing to mix and no extra flash is done.
+   * </p>
+   *
+   * @param pwf common bottom-hole pressure (bara)
+   * @return new fluid with the composition and temperature of the well stream
+   */
+  private SystemInterface mixProducingLayers(double pwf) {
+    List<ReservoirLayer> flowingLayers = new ArrayList<>();
+    for (ReservoirLayer layer : layers) {
+      if (layer.calculatedRate > 0.0) {
+        flowingLayers.add(layer);
+      }
+    }
+    if (flowingLayers.size() < 2) {
+      // A shut-in well has no mixture. Its outlet keeps the first layer fluid at zero flow.
+      ReservoirLayer source = flowingLayers.isEmpty() ? layers.get(0) : flowingLayers.get(0);
+      return source.stream.getThermoSystem().clone();
+    }
+    Mixer mixer = new Mixer(getName() + " layer mixer");
+    for (ReservoirLayer layer : flowingLayers) {
+      Stream layerFlow = new Stream(layer.name, layer.stream.getThermoSystem().clone());
+      layerFlow.setPressure(pwf, "bara");
+      layerFlow.setFlowRate(layer.calculatedRate, "MSm3/day");
+      layerFlow.run();
+      mixer.addStream(layerFlow);
+    }
+    mixer.run();
+    return mixer.getOutletStream().getThermoSystem();
+  }
+
+  /**
+   * Put the calculated well stream in the outlet and flash it.
+   *
+   * @param fluid fluid with the composition and temperature of the well stream; it is owned by the outlet afterwards
+   * @param pwf common bottom-hole pressure (bara)
+   * @param totalFlow sum of the layer rates (MSm3/day)
+   * @param id calculation UUID
+   */
+  private void publishLayeredOutlet(SystemInterface fluid, double pwf, double totalFlow, UUID id) {
+    fluid.setPressure(pwf, "bara");
+    thermoSystem = fluid;
     outStream.setThermoSystem(thermoSystem);
     outStream.setFlowRate(totalFlow, "MSm3/day");
-    outStream.run();
+    outStream.run(id);
   }
 
   /** {@inheritDoc} */
@@ -1102,7 +1314,7 @@ public class WellFlow extends TwoPortEquipment {
       // Preserve the calibrated PI boundary: downstream equipment may supply the flowing pressure.
       double flow = wellProductionIndex
           * (Math.pow(getInletStream().getPressure("bara"), 2.0) - Math.pow(thermoSystem.getPressure("bara"), 2.0));
-      outStream.setFlowRate(flow, "MSm3/day");
+      outStream.setFlowRate(Math.max(0.0, flow), "MSm3/day");
       outStream.run(id);
     }
     if (dt > 0.0 && (id == null || !id.equals(lastTransientInterval))) {
@@ -1318,6 +1530,20 @@ public class WellFlow extends TwoPortEquipment {
   public void setWellProductionIndex(double wellProductionIndex) {
     useWellProductionIndex = true;
     this.wellProductionIndex = wellProductionIndex;
+  }
+
+  /**
+   * Specify the well outlet pressure in bara. This is the same as {@link #setOutletPressure(double, String)} with
+   * "bara". An existing outlet stream also gets the pressure at once.
+   *
+   * @param pressure outlet pressure in bara
+   */
+  @Override
+  public void setOutletPressure(double pressure) {
+    setOutletPressure(pressure, "bara");
+    if (outStream != null) {
+      outStream.setPressure(pressure, "bara");
+    }
   }
 
   /**
@@ -1541,21 +1767,72 @@ public class WellFlow extends TwoPortEquipment {
   }
 
   /**
-   * Estimate well production index from Darcy law parameters. Units: permeability in mD, viscosity in cP and lengths in
-   * meter.
+   * Estimate the gas pressure-squared production index from steady radial Darcy flow using the inlet temperature and
+   * gas compressibility factor. The inlet must be a single gas phase; its state is flashed on a private copy. Use the
+   * overload with explicit temperature and Z when representative gas properties are known independently.
    *
-   * @param permeability reservoir permeability
-   * @param thickness reservoir thickness
-   * @param viscosity fluid viscosity
-   * @param reservoirRadius drainage radius
-   * @param wellRadius wellbore radius
-   * @param skinFactor skin factor
+   * @param permeability reservoir permeability in mD
+   * @param thickness net reservoir thickness in m
+   * @param viscosity representative gas viscosity in cP
+   * @param reservoirRadius drainage radius in m
+   * @param wellRadius wellbore radius in m
+   * @param skinFactor dimensionless skin factor
+   * @throws IllegalArgumentException if the inlet is missing, is not single-phase gas or inputs are invalid
    */
   public void setDarcyLawParameters(double permeability, double thickness, double viscosity, double reservoirRadius,
       double wellRadius, double skinFactor) {
-    double numerator = 0.00708 * permeability * thickness;
-    double denominator = viscosity * (Math.log(reservoirRadius / wellRadius) + skinFactor);
-    setWellProductionIndex(numerator / denominator);
+    if (getInletStream() == null || getInletStream().getThermoSystem() == null) {
+      throw new IllegalArgumentException("Set the gas inlet stream first or supply temperature and Z explicitly");
+    }
+    SystemInterface fluid = getInletStream().getThermoSystem().clone();
+    new ThermodynamicOperations(fluid).TPflash();
+    if (fluid.getNumberOfPhases() != 1 || fluid.getPhase(0).getType() != PhaseType.GAS) {
+      throw new IllegalArgumentException(
+          "Radial gas Darcy index requires a single gas phase or explicit gas properties");
+    }
+    setDarcyLawParameters(permeability, thickness, viscosity, reservoirRadius, wellRadius, skinFactor,
+        fluid.getTemperature("K"), fluid.getPhase(0).getZ());
+  }
+
+  /**
+   * Estimate the constant gas production index J in MSm3/day/bar squared from steady radial Darcy flow, assuming
+   * constant viscosity and Z over the drawdown. Integration of Darcy's law with ideal standard-volume conversion gives
+   * q = pi*k*h*Tsc*(Pr^2-Pwf^2)/(mu*Z*T*Psc*(ln(re/rw)+skin)). This is a local pressure-squared approximation, not a
+   * real-gas pseudopressure or non-Darcy model.
+   *
+   * @param permeability reservoir permeability in mD
+   * @param thickness net reservoir thickness in m
+   * @param viscosity representative gas viscosity in cP
+   * @param reservoirRadius drainage radius in m
+   * @param wellRadius wellbore radius in m
+   * @param skinFactor dimensionless skin factor
+   * @param temperature representative reservoir gas temperature in K
+   * @param z representative dimensionless gas compressibility factor
+   * @throws IllegalArgumentException if any input or the effective radial resistance is invalid
+   */
+  public void setDarcyLawParameters(double permeability, double thickness, double viscosity, double reservoirRadius,
+      double wellRadius, double skinFactor, double temperature, double z) {
+    if (!Double.isFinite(permeability) || permeability <= 0.0 || !Double.isFinite(thickness) || thickness <= 0.0
+        || !Double.isFinite(viscosity) || viscosity <= 0.0 || !Double.isFinite(wellRadius) || wellRadius <= 0.0
+        || !Double.isFinite(reservoirRadius) || reservoirRadius <= wellRadius || !Double.isFinite(skinFactor)
+        || !Double.isFinite(temperature) || temperature <= 0.0 || !Double.isFinite(z) || z <= 0.0) {
+      throw new IllegalArgumentException("Radial gas Darcy parameters must be finite, positive and re > rw");
+    }
+    double resistance = Math.log(reservoirRadius / wellRadius) + skinFactor;
+    if (!Double.isFinite(resistance) || resistance <= 0.0) {
+      throw new IllegalArgumentException("Radial gas Darcy resistance ln(re/rw) + skin must be positive");
+    }
+    // Convert mD to m2, cP to Pa s, bar squared to Pa squared and m3/s to MSm3/day.
+    // Standard rate uses the same ideal reference as RateUnit (288.15 K, 101325 Pa).
+    double conversion = Math.PI * 9.869233e-16 * 1.0e10 * 86400.0 / (1.0e-3 * 1.0e6)
+        * neqsim.thermo.ThermodynamicConstantsInterface.standardStateTemperature
+        / neqsim.thermo.ThermodynamicConstantsInterface.atm;
+    double index = conversion * permeability * thickness / (viscosity * z * temperature * resistance);
+    if (!Double.isFinite(index) || index <= 0.0) {
+      throw new IllegalArgumentException("Radial gas Darcy production index is not finite and positive");
+    }
+    inflowModel = InflowPerformanceModel.PRODUCTION_INDEX;
+    setWellProductionIndex(index);
   }
 
   private double computeBackpressureFlow(double drawdown) {

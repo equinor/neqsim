@@ -10,9 +10,9 @@ import java.io.Serializable;
  * operating load:
  * </p>
  * <ul>
- * <li><b>Part-load heat rate</b> — polynomial in load fraction (load = actual power / rated power at site conditions).
- * Default coefficients reproduce the classical aeroderivative shape: ~+5 % heat rate at 75 % load, ~+18 % at 50 %, ~+45
- * % at 30 %.</li>
+ * <li><b>Part-load heat rate</b> — a straight fuel line in load (load = actual power / rated power at site conditions):
+ * fuel at no load plus a part that follows the load. The default reproduces the classical aeroderivative shape, ~+5 %
+ * heat rate at 75 % load, ~+18 % at 50 %, ~+45 % at 30 %, within 2 percentage points.</li>
  * <li><b>Ambient temperature correction</b> — linear loss of available power above 15 °C ISO (~0.7 %/°C for
  * aeroderivatives, ~0.5 %/°C for industrial frames) and a small heat-rate penalty.</li>
  * <li><b>Site pressure / altitude correction</b> — power scales linearly with ambient pressure ratio relative to 1.013
@@ -35,7 +35,9 @@ public class GasTurbinePerformanceMap implements Serializable {
   /** ISO reference ambient pressure [bara]. */
   public static final double P_ISO_BARA = 1.01325;
 
-  // Heat-rate polynomial: HR / HR_iso = a0 + a1*x + a2*x^2 with x = load fraction
+  // Heat rate: HR / HR_iso = idle/x + a0 + a1*x + a2*x^2 with x = load fraction. The defaults only use idle and a0.
+  /** Fuel at no load, as a fraction of the fuel at full load. */
+  private double idleFuelFraction;
   private double heatRatePolyA0;
   private double heatRatePolyA1;
   private double heatRatePolyA2;
@@ -71,14 +73,24 @@ public class GasTurbinePerformanceMap implements Serializable {
    * Create a default map suitable for a low-emission aeroderivative turbine.
    */
   public GasTurbinePerformanceMap() {
-    // Calibrated so that HR/HRiso(1.0)=1.00, HR/HRiso(0.75)=1.05,
-    // HR/HRiso(0.50)=1.18, HR/HRiso(0.30)=1.45
-    // Least-squares fit of polynomial a0 + a1*x + a2*x^2.
-    this.heatRatePolyA0 = 2.106;
-    this.heatRatePolyA1 = -2.587;
-    this.heatRatePolyA2 = 1.481;
+    // Targets: HR/HRiso(1.0)=1.00, HR/HRiso(0.75)=1.05, HR/HRiso(0.50)=1.18, HR/HRiso(0.30)=1.45.
+    // 20 % idle fuel gives 1.00, 1.067, 1.20 and 1.467, and fuel that always rises with load.
+    setStraightFuelLine(0.20);
     this.powerLossPerKelvin = 0.007;
     this.heatRateRisePerKelvin = 0.0008;
+  }
+
+  /**
+   * Selects a straight line for the fuel: fuel / full load fuel = idle + (1 - idle) x. Divided by the load x, this
+   * gives the relative heat rate idle / x + (1 - idle).
+   *
+   * @param idle fuel at no load, as a fraction of the fuel at full load
+   */
+  private void setStraightFuelLine(double idle) {
+    this.idleFuelFraction = idle;
+    this.heatRatePolyA0 = 1.0 - idle;
+    this.heatRatePolyA1 = 0.0;
+    this.heatRatePolyA2 = 0.0;
   }
 
   /**
@@ -88,9 +100,8 @@ public class GasTurbinePerformanceMap implements Serializable {
    */
   public static GasTurbinePerformanceMap forIndustrial() {
     GasTurbinePerformanceMap m = new GasTurbinePerformanceMap();
-    m.heatRatePolyA0 = 1.825;
-    m.heatRatePolyA1 = -1.973;
-    m.heatRatePolyA2 = 1.148;
+    // 14 % idle fuel gives 1.047, 1.14 and 1.21 at 75, 50 and 40 % load.
+    m.setStraightFuelLine(0.14);
     m.powerLossPerKelvin = 0.005;
     m.heatRateRisePerKelvin = 0.0006;
     m.minLoadFraction = 0.40;
@@ -143,7 +154,7 @@ public class GasTurbinePerformanceMap implements Serializable {
           "Load, ISO heat rate and absolute ambient temperature must be positive and finite");
     }
     double x = Math.min(1.10, loadFraction);
-    double partLoadMultiplier = heatRatePolyA0 + heatRatePolyA1 * x + heatRatePolyA2 * x * x;
+    double partLoadMultiplier = idleFuelFraction / x + heatRatePolyA0 + heatRatePolyA1 * x + heatRatePolyA2 * x * x;
     if (partLoadHeatRateFactors != null) {
       partLoadMultiplier = interpolate(partLoadFractions, partLoadHeatRateFactors, x, false);
     } else if (partLoadMultiplier < 1.0) {
@@ -166,7 +177,7 @@ public class GasTurbinePerformanceMap implements Serializable {
   }
 
   /**
-   * Installs vendor part-load heat-rate factors, replacing the generic polynomial.
+   * Installs vendor part-load heat-rate factors, replacing the generic curve.
    *
    * <p>
    * Load is relative to site-available shaft power; factors are relative to the full-load heat rate at that ambient
@@ -189,7 +200,7 @@ public class GasTurbinePerformanceMap implements Serializable {
     this.partLoadHeatRateFactors = heatRateFactors.clone();
   }
 
-  /** Removes the vendor part-load table and restores the configured polynomial. */
+  /** Removes the vendor part-load table and restores the configured curve. */
   public void clearPartLoadHeatRateTable() {
     this.partLoadFractions = null;
     this.partLoadHeatRateFactors = null;
@@ -453,13 +464,16 @@ public class GasTurbinePerformanceMap implements Serializable {
   }
 
   /**
-   * Override the part-load polynomial coefficients.
+   * Override the part-load heat rate with a polynomial, a0 + a1*x + a2*x^2. It replaces the straight fuel line. A value
+   * below 1 is raised to about 1, so check that the polynomial does not dip below 1 between the points it was fitted
+   * to.
    *
    * @param a0 constant term
    * @param a1 linear term
    * @param a2 quadratic term
    */
   public void setHeatRatePolynomial(double a0, double a1, double a2) {
+    this.idleFuelFraction = 0.0;
     this.heatRatePolyA0 = a0;
     this.heatRatePolyA1 = a1;
     this.heatRatePolyA2 = a2;

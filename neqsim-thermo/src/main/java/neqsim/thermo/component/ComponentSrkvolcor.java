@@ -8,7 +8,7 @@ package neqsim.thermo.component;
 
 import neqsim.thermo.ThermodynamicModelSettings;
 import neqsim.thermo.phase.PhaseInterface;
-import neqsim.thermo.phase.PhaseSrkEosvolcor;
+import neqsim.thermo.phase.PhaseVolumeTranslatedInterface;
 
 /**
  * ComponentSrkvolcor class.
@@ -16,7 +16,7 @@ import neqsim.thermo.phase.PhaseSrkEosvolcor;
  * @author Even Solbraa
  * @version $Id: $Id
  */
-public class ComponentSrkvolcor extends ComponentSrk {
+public class ComponentSrkvolcor extends ComponentSrk implements ComponentVolumeTranslatedInterface {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
   private double c;
@@ -97,20 +97,14 @@ public class ComponentSrkvolcor extends ComponentSrk {
     return super.getVolumeCorrection();
   }
 
-  /**
-   * getc.
-   *
-   * @return a double
-   */
+  /** {@inheritDoc} */
+  @Override
   public double getc() {
     return c;
   }
 
-  /**
-   * getcT.
-   *
-   * @return a double
-   */
+  /** {@inheritDoc} */
+  @Override
   public double getcT() {
     return cT;
   }
@@ -120,43 +114,35 @@ public class ComponentSrkvolcor extends ComponentSrk {
   @Override
   public void Finit(PhaseInterface phase, double temp, double pres, double totMoles, double beta,
       int numberOfComponents, int initType) {
-    super.Finit(phase, temp, pres, totMoles, beta, numberOfComponents, initType);
-    Ci = ((PhaseSrkEosvolcor) phase).calcCi(componentNumber, phase, temp, pres, numberOfComponents);
+    PhaseVolumeTranslatedInterface translated = (PhaseVolumeTranslatedInterface) phase;
+    Ci = translated.calcCi(componentNumber, phase, temp, pres, numberOfComponents);
     if (initType >= 2) {
-      CiT = ((PhaseSrkEosvolcor) phase).calcCiT(componentNumber, phase, temp, pres, numberOfComponents);
+      CiT = translated.calcCiT(componentNumber, phase, temp, pres, numberOfComponents);
     }
 
     if (initType >= 3) {
       for (int j = 0; j < numberOfComponents; j++) {
-        Cij[j] = ((PhaseSrkEosvolcor) phase).calcCij(componentNumber, j, phase, temp, pres, numberOfComponents);
+        Cij[j] = translated.calcCij(componentNumber, j, phase, temp, pres, numberOfComponents);
       }
     }
+    // The inherited partial molar volume evaluates dFdNdV, which consumes the current Ci.
+    super.Finit(phase, temp, pres, totMoles, beta, numberOfComponents, initType);
   }
 
-  /**
-   * getCi.
-   *
-   * @return a double
-   */
+  /** {@inheritDoc} */
+  @Override
   public double getCi() {
     return Ci;
   }
 
-  /**
-   * getCiT.
-   *
-   * @return a double
-   */
+  /** {@inheritDoc} */
+  @Override
   public double getCiT() {
     return CiT;
   }
 
-  /**
-   * getCij.
-   *
-   * @param j a int
-   * @return a double
-   */
+  /** {@inheritDoc} */
+  @Override
   public double getCij(int j) {
     return Cij[j];
   }
@@ -166,7 +152,7 @@ public class ComponentSrkvolcor extends ComponentSrk {
 
   // second derivative of C with regards to mole fraction and temperature
   /**
-   * getCiT.
+   * getcTT.
    *
    * @return a double
    */
@@ -177,7 +163,8 @@ public class ComponentSrkvolcor extends ComponentSrk {
   /** {@inheritDoc} */
   @Override
   public double dFdN(PhaseInterface phase, int numberOfComponents, double temperature, double pressure) {
-    return phase.Fn() + phase.FB() * getBi() + phase.FD() * getAi() + ((PhaseSrkEosvolcor) phase).FC() * getCi();
+    return phase.Fn() + phase.FB() * getBi() + phase.FD() * getAi()
+        + ((PhaseVolumeTranslatedInterface) phase).FC() * getCi();
   }
 
   /**
@@ -190,19 +177,20 @@ public class ComponentSrkvolcor extends ComponentSrk {
    * @return a double
    */
   public double getFC(PhaseInterface phase, int numberOfComponents, double temperature, double pressure) {
-    return ((PhaseSrkEosvolcor) phase).FC();
+    return ((PhaseVolumeTranslatedInterface) phase).FC();
   }
 
   /** {@inheritDoc} */
   @Override
   public double dFdNdT(PhaseInterface phase, int numberOfComponents, double temperature, double pressure) {
-    double loc_CT = ((PhaseSrkEosvolcor) phase).getCT();
-    double loc_FnC = ((PhaseSrkEosvolcor) phase).FnC();
-    double loc_FBC = ((PhaseSrkEosvolcor) phase).FBC();
-    double loc_FCD = ((PhaseSrkEosvolcor) phase).FCD();
-    double loc_FC = ((PhaseSrkEosvolcor) phase).FC();
-    double loc_FCT = ((PhaseSrkEosvolcor) phase).FTC();
-    double loc_FCC = ((PhaseSrkEosvolcor) phase).FCC();
+    PhaseVolumeTranslatedInterface translated = (PhaseVolumeTranslatedInterface) phase;
+    double loc_CT = translated.getCT();
+    double loc_FnC = translated.FnC();
+    double loc_FBC = translated.FBC();
+    double loc_FCD = translated.FCD();
+    double loc_FC = translated.FC();
+    double loc_FCT = translated.FTC();
+    double loc_FCC = translated.FCC();
 
     return loc_FnC * loc_CT + (phase.FBT() + phase.FBD() * phase.getAT() + loc_FBC * loc_CT) * getBi()
         + (loc_FCD * loc_CT + phase.FDT()) * getAi() + (loc_FCT + loc_FCC * loc_CT + loc_FCD * phase.getAT()) * getCi()
@@ -212,18 +200,14 @@ public class ComponentSrkvolcor extends ComponentSrk {
   /** {@inheritDoc} */
   @Override
   public double dFdNdN(int j, PhaseInterface phase, int numberOfComponents, double temperature, double pressure) {
-    double loc_FnC = ((PhaseSrkEosvolcor) phase).FnC();
-    double loc_FBC = ((PhaseSrkEosvolcor) phase).FBC();
-    double loc_FCD = ((PhaseSrkEosvolcor) phase).FCD();
-    double loc_FC = ((PhaseSrkEosvolcor) phase).FC();
-    double loc_FCC = ((PhaseSrkEosvolcor) phase).FCC();
+    PhaseVolumeTranslatedInterface translated = (PhaseVolumeTranslatedInterface) phase;
+    double loc_FnC = translated.FnC();
+    double loc_FBC = translated.FBC();
+    double loc_FCD = translated.FCD();
+    double loc_FC = translated.FC();
+    double loc_FCC = translated.FCC();
     ComponentEosInterface[] comp_Array = (ComponentEosInterface[]) phase.getcomponentArray();
-    // return phase.FnB() * (getBi() + comp_Array[j].getBi())
-    // + phase.FBD() * (getBi() * comp_Array[j].getAi() + comp_Array[j].getBi() * getAi())
-    // + phase.FB() * getBij(j) + phase.FBB() * getBi() * comp_Array[j].getBi()
-    // + phase.FD() * getAij(j);
-    double loc_Cj = ((ComponentSrkvolcor) comp_Array[j]).getCi();
-    // double loc_Ci= ((ComponentSrkvolcor)) component.getCi();
+    double loc_Cj = ((ComponentVolumeTranslatedInterface) comp_Array[j]).getCi();
     return phase.FnB() * comp_Array[j].getBi() + loc_FnC * loc_Cj
         + (phase.FnB() + phase.FBB() * comp_Array[j].getBi() + loc_FBC * loc_Cj + phase.FBD() * comp_Array[j].getAi())
             * getBi()
@@ -236,7 +220,7 @@ public class ComponentSrkvolcor extends ComponentSrk {
   /** {@inheritDoc} */
   @Override
   public double dFdNdV(PhaseInterface phase, int numberOfComponents, double temperature, double pressure) {
-    double loc_FCV = ((PhaseSrkEosvolcor) phase).FCV();
+    double loc_FCV = ((PhaseVolumeTranslatedInterface) phase).FCV();
     return phase.FnV() + phase.FBV() * getBi() + phase.FDV() * getAi() + loc_FCV * getCi();
   }
 

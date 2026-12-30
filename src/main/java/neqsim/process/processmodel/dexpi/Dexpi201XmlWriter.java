@@ -100,6 +100,12 @@ public final class Dexpi201XmlWriter {
           item.put("calculationLogic", "RETAINED_IN_EXECUTABLE_SIMULATION_MODEL_ONLY");
         }
         omitted.add(item);
+      } else if (Dexpi20XmlWriter.isPipeRun(unit)) {
+        Map<String, Object> item = new LinkedHashMap<String, Object>();
+        item.put("sourceTag", unit.getName());
+        item.put("sourceJavaType", unit.getClass().getName());
+        item.put("projection", "REPRESENTED_AS_PIPING_SEGMENT");
+        omitted.add(item);
       } else if (!(unit instanceof StreamInterface)) {
         Map<String, Object> item = new LinkedHashMap<String, Object>();
         item.put("sourceTag", unit.getName());

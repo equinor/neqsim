@@ -203,8 +203,8 @@ public class ProductionChemistrySkillExamplesTest {
     thi.setLeanInhibitorWtPctInWater(0.0);
     thi.evaluate();
 
-    assertTrue(thi.getRequiredInhibitorWtPctInWater() > 0.0);
-    assertTrue(thi.getRequiredInjectionKgPerHour() > 0.0);
+    assertEquals(27.7, thi.getRequiredInhibitorWtPctInWater(), 0.05);
+    assertEquals(666.0, thi.getRequiredInjectionKgPerHour(), 1.0);
     assertNotNull(thi.getWarnings());
     assertTrue(thi.toJson().length() > 0);
 

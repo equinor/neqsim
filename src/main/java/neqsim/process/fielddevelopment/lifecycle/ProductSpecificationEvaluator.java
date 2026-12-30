@@ -173,12 +173,16 @@ public final class ProductSpecificationEvaluator {
   }
 
   private static double calculateOilRvp(StreamInterface stream, List<String> violations) {
+    double rvp;
     try {
-      return stream.getRVP(37.8, "C", "bara");
+      rvp = stream.getRVP(37.8, "C", "bara");
     } catch (RuntimeException ex) {
-      violations.add("oil RVP could not be calculated");
-      return Double.NaN;
+      rvp = Double.NaN;
     }
+    if (Double.isNaN(rvp)) {
+      violations.add("oil RVP could not be calculated");
+    }
+    return rvp;
   }
 
   private static double calculateOilBsw(StreamInterface stream, List<String> violations) {

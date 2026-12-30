@@ -56,7 +56,7 @@ public final class DexpiXmlReader {
     equipmentMap.put("Column", EquipmentEnum.Column);
     equipmentMap.put("Agitator", EquipmentEnum.Mixer);
     equipmentMap.put("Boiler", EquipmentEnum.Heater);
-    equipmentMap.put("Filter", EquipmentEnum.Separator);
+    equipmentMap.put("Filter", EquipmentEnum.Filter);
     equipmentMap.put("Cyclone", EquipmentEnum.Separator);
     equipmentMap.put("InlineAnalyzer", EquipmentEnum.Calculator);
     equipmentMap.put("GasAnalyzer", EquipmentEnum.Calculator);

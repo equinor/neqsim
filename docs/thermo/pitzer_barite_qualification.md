@@ -4,6 +4,14 @@ description: "Frozen Na–Ba–Cl–SO4 feeds, exact catalog gaps, primary liter
 keywords: "Pitzer, barite, barium, sulfate, formation water, precipitation, parameter coverage, qualification"
 ---
 
+
+The permissive full-Pitzer chloride–sulfate equilibrium now exposes its omitted
+feed/final catalog interactions with the reported barite and celestite result.
+These inputs still use zero for the omitted terms. The resulting saturation
+indices and precipitated quantities remain unqualified for mixed brines.
+See the [scale prediction API](../pvtsimulation/scale_prediction_api.md) for
+the Java, JSON and MCP reporting fields.
+
 ## Decision and scope
 
 **Full-Pitzer barite precipitation in Na–Ba–Cl–SO4 water remains unqualified.**

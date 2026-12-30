@@ -147,10 +147,21 @@ public class NozzleFlowMeter extends DifferentialPressureFlowMeter {
       return 0.9858 - 0.196 * Math.pow(beta, 4.5);
     case ISA_1932:
     default:
-      double beta2 = beta * beta;
-      return 0.9900 - 0.2262 * Math.pow(beta, 4.1)
-          - (0.00175 * beta2 - 0.0033 * Math.pow(beta, 4.15)) * Math.pow(1.0e6 / reynoldsD, 1.15);
+      return calculateIsa1932DischargeCoefficient(beta, reynoldsD);
     }
+  }
+
+  /**
+   * Calculates the ISA 1932 nozzle discharge coefficient, ISO 5167-3 Formula (5). Does not check the limits of use, see
+   * {@link #findIsa1932LimitViolations(double, double, double, boolean)}.
+   *
+   * @param beta diameter ratio d/D [-], between 0 and 1
+   * @param reynoldsD pipe Reynolds number Re,D [-], must be positive
+   * @return discharge coefficient C [-]
+   */
+  public static double calculateIsa1932DischargeCoefficient(double beta, double reynoldsD) {
+    return 0.9900 - 0.2262 * Math.pow(beta, 4.1)
+        - (0.00175 * beta * beta - 0.0033 * Math.pow(beta, 4.15)) * Math.pow(1.0e6 / reynoldsD, 1.15);
   }
 
   /**
@@ -197,23 +208,36 @@ public class NozzleFlowMeter extends DifferentialPressureFlowMeter {
    * @return list of human-readable violations
    */
   private List<String> getIsa1932ValidityViolations() {
+    return findIsa1932LimitViolations(getPipeDiameter("mm"), getThroatDiameter("mm"), getReynoldsNumberPipe(),
+        isWithinExpansibilityPressureRatio());
+  }
+
+  /**
+   * Lists the ISO 5167-3 5.1.6.1 limits of use for the ISA 1932 nozzle that an operating point violates.
+   *
+   * @param pipeDiameterMm upstream pipe inside diameter D [mm]
+   * @param throatDiameterMm nozzle throat diameter d [mm]
+   * @param reynoldsD pipe Reynolds number Re,D [-]; NaN skips the Reynolds-number check
+   * @param withinPressureRatio true when p2 / p1 is at least 0.75
+   * @return list of human-readable violations, empty when the point is inside the limits
+   */
+  public static List<String> findIsa1932LimitViolations(double pipeDiameterMm, double throatDiameterMm,
+      double reynoldsD, boolean withinPressureRatio) {
     List<String> violations = newViolationList();
-    double pipeDiameterMm = getPipeDiameter("mm");
     if (!(pipeDiameterMm >= 50.0 && pipeDiameterMm <= 500.0)) {
       violations.add("D = " + pipeDiameterMm + " mm outside 50 to 500 mm");
     }
-    double beta = getBetaRatio();
+    double beta = throatDiameterMm / pipeDiameterMm;
     if (!(beta >= 0.3 && beta <= 0.8)) {
       violations.add("beta = " + beta + " outside 0.3 to 0.8");
     }
-    double reynoldsD = getReynoldsNumberPipe();
     if (!Double.isNaN(reynoldsD)) {
       double minReynolds = beta < 0.44 ? 7.0e4 : 2.0e4;
       if (!(reynoldsD >= minReynolds && reynoldsD <= 1.0e7)) {
         violations.add("Re,D = " + reynoldsD + " outside " + minReynolds + " to 1.0e7");
       }
     }
-    if (!isWithinExpansibilityPressureRatio()) {
+    if (!withinPressureRatio) {
       violations.add("p2 / p1 below 0.75");
     }
     return violations;

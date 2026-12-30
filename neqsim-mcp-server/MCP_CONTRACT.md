@@ -40,7 +40,7 @@ benchmark trust metadata.
 | `validateResults` | ADVISORY | v1.1 | Validate results against engineering design rules |
 | `searchComponents` | ADVISORY | v1.0 | Component database search |
 | `getCapabilities` | ADVISORY | v1.0 | Capabilities discovery manifest |
-| `getExample` | ADVISORY | v1.0 | Example templates for all tools |
+| `getExample` | ADVISORY | v1.0 | One runnable example call for each tool, and more by category |
 | `getSchema` | ADVISORY | v1.0 | JSON Schema definitions |
 | `getBenchmarkTrust` | ADVISORY | v1.2 | Per-tool validation status, accuracy bounds, limitations |
 | `checkToolAccess` | ADVISORY | v1.2 | Pre-flight tool access check for governed deployments |
@@ -67,6 +67,21 @@ rejected input, `warning` for accepted input with warnings, and `passed` for cle
 
 `runProcess` includes per-unit mass-balance evidence in `report.massBalanceEvidence`. A failed
 configured unit threshold fails the quality gate even when the process run completes.
+
+For a compressor driver, put the catalogue model, the list of preceding compressors
+and the optional dynamic shaft settings on the `GasTurbineUnit` itself. For example,
+after defining a fuel stream and compressor K1, use
+
+```json
+{"type":"GasTurbineUnit","name":"GT1","inlet":"fuel","catalogModel":"TAURUS_60","compressors":["K1"]}
+```
+
+A loaded turbine requires a fuel inlet with a positive ISO 6976 lower heating value.
+The outlet represents consumed fuel. Reconcile the supplied flow with the reported
+`fuelMassFlowKgPerS` when checking the mass balance. Read `report.GT1.demandedPowerW`
+against `availablePowerW`. The delivered `shaftPowerW` may be capped even when
+`overloaded` is true. The optional `shaft` object takes `ratedRpm`, `minRpm`,
+`maxRpm`, `inertiaKgM2`, `droop` and `strokeRatePerS`.
 
 ## Stable Platform
 
@@ -143,6 +158,16 @@ be reviewed by a qualified engineer before operational use.
 
 ## Multi-area dynamic execution
 
+The steady-state library saves the `runProcess` response as `result.json`.
+With `includeStreamSummary` or `includeOperatingReport`, solved entries in
+`data.operatingReport.streams` include `specificEnthalpy_kJ_kg`,
+`specificEntropy_kJ_kg_K` and `density_kg_m3` where available. These are bulk
+stream properties from the model identified by `fluidModel`. Enthalpy and
+entropy use the model's own reference states. `includesFormationEnthalpy`
+records the stream's NeqSim formation enthalpy setting. Compare caloric
+properties only on a consistent model, composition and reference basis.
+Empty streams and unavailable properties omit the corresponding fields.
+
 `runDynamic` accepts the same compact top-level `areas` object as `runProcess`, both inline and through a
 principal-scoped registered `modelId`. Every physical interval is delegated to
 `ProcessModel.runTransientTransactional` with one shared calculation identifier. A successful response reports the
@@ -153,6 +178,16 @@ The first multi-area contract intentionally accepts only `processJson`, `duratio
 until their equipment references can be area-qualified. Native controllers already declared in an area still execute.
 Automatic transmitter/controller instrumentation and tool-level event histories remain available for single-area
 requests. These limitations are returned as explicit warnings; they are never silently ignored.
+
+A `runDynamic` block with a wrong JSON shape returns `INPUT_ERROR` before the solve, with the field name in `message`
+and the right shape in `remediation`. `boundarySchedule` is one object with parallel lists or a list of points. A field
+that is not read adds a warning and sets the quality gate to `warning`. `antiSurgeSystems` is bound in the steady state
+only: `data.antiSurgeSystems.appliedInTransient` is false, and there is a warning for each compressor without an
+automatic `surgeMargin` loop in `controlPhilosophy`.
+
+`initialLevels` gives the oil and interface level of three-phase separators at time zero. `controlPhilosophy.alarms`
+and `controlPhilosophy.trips` give `data.alarms` and `data.trips`. An unknown field in one of these three lists returns
+`INPUT_ERROR`. A trip that was demanded does not change the quality gate; read `data.trips[].tripped`.
 
 ## Experimental Tools
 
@@ -180,6 +215,13 @@ domain-specific runners with limited qualification evidence.
 | `runPlugin` | PLATFORM | v1.1 | Run or list registered MCP runner plugins |
 | `bridgeTaskWorkflow` | ADVISORY | v1.2 | Convert MCP tool output to task_solve results.json format |
 
+`solveTask` picks the first matching family in this order — compression, separation,
+dehydration (including the whole word TEG), pipeline, PVT, flow assurance,
+reservoir, economics and dynamic. A failed required step or required quality gate
+stops the task with an error. Optional failures and step warnings identify the
+affected step in `warnings` and raise the task gate to `warning` if required steps
+succeeded. Inspect `stepResults` for the original diagnostics.
+
 Execution tools (`solveTask`, `composeWorkflow`, `manageSession`) perform
 multi-step or stateful operations. They are **not part of any governed tier**
 and must not be used for engineering decisions without independent validation.
@@ -203,6 +245,41 @@ feasibility, model fidelity, convergence, conservation, standards
 applicability, safety adequacy, plant authority, certification, or accountable
 engineering approval. See
 [`MULTI_SERVER_COMPOSITION_CONTRACT.md`](docs/evidence/MULTI_SERVER_COMPOSITION_CONTRACT.md).
+
+## Examples and Schemas
+
+`getExample` and `getSchema` accept the tool name as `runPVT` or `run_pvt`. An unknown
+name gives an error with the closest tool names.
+
+`getExample` with category `tool` returns:
+
+| Field | Content |
+|-------|---------|
+| `tool` | Name for `tools/call`, such as `runPVT` |
+| `arguments` | Arguments that run unchanged, with invented or public data |
+| `note` | Only when needed: the call that must come first or next |
+
+The other categories give more examples. In `flash`, `batch`, `property-table` and
+`phase-envelope`, an example has the arguments of the tool: one number and one unit for
+each value, and `eos` for the model. In all other categories, an example is the value of
+the one JSON argument of the tool, such as `processJson`. `validation/error-flash` is
+wrong on purpose, and `session/add-equipment` needs the `sessionId` of an open session.
+
+`validateInput` accepts `{"tool": ..., "input": {...}}` and also a whole tool example. A field that the tool does
+not read gives the warning `UNKNOWN_FIELD` on the request routes listed in the
+[server guide](../docs/integration/mcp_server_guide.md). The warning does not invalidate the request by itself.
+Ambiguous suggestions are omitted rather than choosing a different unit or pressure basis.
+A schema violation, including a field forbidden by `additionalProperties: false`, is an error
+and makes `valid` false. Outside the covered routes, `SCHEMA_OK` qualifies the schema check with
+a skipped-field caveat (or `FIELD_CHECK_SKIPPED` accompanies a schema error). A water-hammer
+request through `runPipeline` is checked against the `runWaterHammer` schema. An unknown tool name gives the error `UNKNOWN_TOOL`.
+For process definitions, a narrower check reports `UNKNOWN_PROCESS_FLUID_FIELD` for unknown named
+fields directly inside `fluid` or named `fluids` definitions, including each area of a ProcessModel.
+These warnings also appear in successful `runProcess`, `runDynamic`, `compareProcesses` and `manageSession` results
+and lower a passed quality gate to warning. The gate of `compareProcesses` is the worst gate of its cases, so it is
+`failed` when one case failed, while `status` stays `success`.
+The calculation is not rewritten. This is not complete checking of nested cut/component data, equipment
+properties, or case-specific inputs; the request-level skipped-field caveat still applies.
 
 ## Browsable Resources (Stable)
 
@@ -266,6 +343,16 @@ Every tool response follows this envelope structure:
 }
 ```
 
+For `runBatch`, read the ordered case objects from top-level `results`. The
+`data` block carries the summary, and the case array is serialized only once.
+The byte limit applies to the reply, so the case count that fits depends on the
+case payload. If the budget is exceeded, the response preserves the longest
+fitting prefix and the summary of all executed calculations. It reports
+`status: partial` if every calculation succeeded and raises a passed quality
+gate to warning. Read `truncation.omitted[0].droppedCaseIndices` to rerun
+the omitted cases in smaller batches. With a very small configured budget,
+the start index and count may describe the omitted suffix.
+
 String-based runners may also preserve legacy top-level fields such as `flash`, `fluid`,
 `process`, `units`, or `diff` for backward compatibility. New clients should read the canonical
 payload from `data` and use `tool` to identify the MCP operation that produced the response.
@@ -283,6 +370,18 @@ payload from `data` and use `tool` to identify the MCP operation that produced t
 | `qualityGate.verdict` | string | Present on standardized runner responses |
 | `warnings` | array | Always present on standardized runner responses |
 
+For `runMaterialsReview`, `runOpenDrainReview` and `runNorsokS001Clause10Review`, a completed review
+returns `status: success` even when `overallVerdict` is `FAIL`. In that case `qualityGate.verdict` is
+`warning`. Inspect the failed items before using the result. The convergence flag describes execution
+of the review and does not certify compliance or the convergence of an embedded simulation.
+
+For `runMaterialsReview`, the nested service object accepts `hydrogen_partial_pressure_bara` or
+`hydrogen_mole_fraction` (also `h2_mole_fraction` and its legacy aliases). Explicit partial pressure requires total
+absolute or gauge pressure and cannot exceed absolute total pressure. Conflicting hydrogen inputs give
+`INPUT_ERROR`; unrecognized service keys produce item and report warnings. When hydrogen partial pressure exceeds
+0.1 bara, the material-selection recommendation is `NOT_ASSESSED` and the corrosion-only candidate is reported
+separately. See [materials review service inputs](../docs/process/corrosion/materials_review.md#recognized-service-inputs).
+
 Schema resource paths use snake_case tool names such as `run_flash`, but response `tool` values use
 the MCP method names such as `runFlash`. Schema lookups accept only `input` and `output` as schema
 types; any other type is treated as schema-not-found.
@@ -294,6 +393,23 @@ top-level and canonical `data` views are reduced together. For `getCapabilities`
 `implementationInventory` and `phase0EvidenceInventory` are retained because neither has an
 equivalent selective-retrieval route; larger catalog sections may be queried through `getSchema`,
 `getExample`, `getBenchmarkTrust`, and the MCP catalog resources.
+
+### Viscosity and thermal conductivity
+
+The `runFlash` and `getPropertyTable` tools accept optional, case-sensitive
+`viscosityModel` and `conductivityModel` strings. The input schemas list valid values.
+Omitting either field keeps the corresponding phase default. The flash metadata and
+each sweep row include `transportModels`, with the selected name or default method
+class for each active phase. An explicit property-table selection includes that
+property in the table. Applicability warnings appear in the response `warnings`
+and the quality gate reports `warning`.
+
+Use `Muzny` or `Muzny_mod` for pure hydrogen when selecting a viscosity method
+explicitly. Friction-theory viscosity emits an applicability warning on
+hydrogen- or helium-rich phases. Pure-CO₂ `CO2Model` transport uses reference
+density where supported. The conductivity fit has a high-temperature limitation
+and does not model critical enhancement. The equation of state still determines
+the thermodynamic phase state and the density reported to the caller.
 
 ### Warning taxonomy
 
@@ -307,6 +423,9 @@ codes where a machine-readable code is available:
 | `MISSING_REFERENCE_DATA` | WARNING | No experimental data available for this binary pair |
 | `TWO_PHASE_UNCERTAINTY` | CAUTION | Near phase boundary; small input changes may shift phase count |
 | `NEAR_CRITICAL` | CAUTION | Operating within 10% of critical point |
+| `COLUMN_PRODUCTS_ESTIMATED` | ERROR | A distillation column did not converge and its products are an estimate. The quality gate is `failed` |
+| `UNIT_NOT_SOLVED` | WARNING | Another unit in the process did not converge. The quality gate is `warning` |
+| `EMPTY_FEED` | WARNING | A feed stream has no flow although other units carry flow. Given with an unsolved unit or an open mass balance, as the likely cause. Does not change the quality gate |
 | `CONVERGENCE_WARNING` | WARNING | Converged but residual above typical threshold |
 | `COMPOSITION_NORMALIZED` | INFO | Input composition did not sum to 1.0; was normalized |
 | `HYDRATE_APPROXIMATE` | INFO | Hydrate model is correlative, not rigorous |
@@ -812,14 +931,25 @@ Validation results include:
 ```json
 {
   "autoValidation": {
-    "overall": "PASS | WARNING | FAIL",
-    "checks": [
-      { "rule": "...", "status": "PASS", "message": "..." }
-    ],
-    "timestamp": "2025-01-15T10:30:00Z"
+    "validationContext": "process",
+    "totalFindings": 1,
+    "errors": 0,
+    "warnings": 1,
+    "infos": 0,
+    "warningCount": 1,
+    "checksRun": 2,
+    "checks": ["TEMPERATURE_RANGE", "PRESSURE_RANGE"],
+    "passed": true,
+    "verdict": "PASS_WITH_WARNINGS — 1 warning(s). Review before finalizing design.",
+    "findings": [
+      { "code": "LOW_TEMPERATURE", "severity": "WARNING", "message": "...", "remediation": "..." }
+    ]
   }
 }
 ```
+
+`checks` lists the rules that found a value to check. When there are none, the verdict starts with
+`NOT_CHECKED` and `passed` is `false`: the result is neither approved nor rejected.
 
 Auto-validated tools: `runFlash`, `runProcess`, `runPVT`, `runFlowAssurance`,
 `runWaterHammer`, `runMaterialsReview`, `calculateStandard`, `runPipeline`.
@@ -859,7 +989,9 @@ the same canonical `ProcessSystem` basis as the grid search. Product screening
 performs one evaluation; optimization accepts only a deterministic grid and at
 most 256 independent trials. Each accepted trial must complete without process
 warnings or errors and pass the canonical solved, completion, and unit
-mass-balance gates.
+mass-balance gates. Unknown fields, constraints without a numeric `min` or `max`
+and units that do not fit the method are refused before the first trial. Use
+`"readOnly": true` to read a value without a limit.
 
 Inventory 1.52 classifies the two process tools as `CONTRACT_TESTED` software
 contracts; neither has a qualified engineering-accuracy benchmark. Inventory
@@ -876,8 +1008,12 @@ and [screening examples](../devtools/process_capacity_basis.md).
 
 ## PVT experiment inputs and result rows
 
-Pass a JSON object as `pvtJson` to `runPVT`. Use `model`, a `components` mole-fraction map,
-`temperature_C`, `pressure_bara` and `experiment`. The two reservoir conditions default to
+Pass a JSON object as `pvtJson` to `runPVT`. Set `experiment`, `temperature_C` and `pressure_bara`.
+For database fluids, provide a `components` mole-fraction map and optionally `model` and `mixingRule`.
+For a characterized fluid, pass the complete `characterizeFluid` result's `data.e300` string as `e300`
+and omit `components`, `model` and `mixingRule`. The inline deck carries the overall feed, EOS and
+binary interactions. Reported phase compositions such as `after.oilMolPct` lack the cut properties.
+The experiment uses its request temperature and pressure. The two reservoir conditions default to
 100 °C and 100 bara. Legacy `temperature` and `pressure` accept values in K and bara or
 objects with value and unit. Use just one spelling for each condition.
 
@@ -909,9 +1045,59 @@ schedule and `saturationPressures_bara`. The viscosity experiment reports cP
 unconverted Pa s values in the cP fields. Check the runner revision before
 comparing archived data.
 
+`data.saturationPointType` is `BUBBLE_POINT`, `DEW_POINT`, `OTHER` (for example a boundary with a
+water phase) or `NOT_FOUND`. All experiments search between 1 and 1000 bara:
+
+- `saturationPressure` and `saturationTemperature` return the error `NO_SATURATION_POINT` when the
+  fluid has no phase boundary in the searched range. They never return the end of the range.
+- `CME` and `CVD` then leave out `saturationPressure_bara` and give null for `relativeVolume`. Density,
+  Z and other absolute results are still valid. The quality gate is `warning`, with the reason in
+  `warnings`. `CVD` returns an error when the fluid also splits into phases at a requested pressure.
+- `differentialLiberation` refuses a gas or a gas condensate. Use `CVD` for these.
+
+An unknown `model` returns the error `UNKNOWN_MODEL` instead of an SRK result. A missing or nonfinite
+main result, such as Bo in a differential liberation, also returns an error.
+
+For `separatorTest`, `GOR` holds the gas from each stage only. `stockTankGOR` is the gas released in
+the stock tank at 15 °C and 1.01325 bara, and `totalGOR` is the sum of all stages and the tank.
+`stockTankOilDensity` is in kg/m3. When the request has a reservoir temperature and the fluid has a
+bubble point there, `BoAtBubblePoint` is the oil volume at the bubble point per volume of stock-tank oil.
+`data.units` states the unit of each result.
+
 For CME, `viscosity` in Pa s and `isoThermalCompressibility` in 1/bar are
 single-phase columns. Multiphase rows contain JSON null. Use
 `oilViscosity_Pa_s` and `oilDensity_kg_m3` where oil is present.
 Legacy `density` reports phase zero, which may change identity. Liquid relative
 volume is a percentage and total relative volume is a ratio. Nonfinite array
 entries become null without shifting row positions. Do not treat null as zero.
+
+
+## Wax appearance temperature window
+
+For `runFlowAssurance` with `analysis: "waxAppearance"`, the optional
+`temperatureRange` object accepts `startC`, `endC` and `stepC` (default 5 °C).
+A numeric onset requires a bracket within the sampled range. If the warm boundary
+already contains wax or no wax is found across the sampled grid, the result has
+status `partial` and a warning. `waxOnsetStatus` distinguishes those cases,
+a bracketed onset, a fluid without wax formers, and a failed flash search.
+`warmBoundary` and `coldBoundary` retain raw wax mass fractions. The onset is
+unavailable outside a valid bracket. Calibration and profile margins still
+require a numeric onset.
+
+
+## Parametric study status and unread outputs
+
+The cases decide the status of `runParametricStudy`. `status` is `error` only when no case converged
+(`NO_CASE_CONVERGED`) or when no requested output has a value in any converged case (`OUTPUT_NOT_READABLE`).
+Failed cases and single outputs without a value give `status: success` with the quality gate `warning`.
+
+`cases[].outputs` holds only requested addresses with a value. `cases[].outputErrors` maps the other addresses to the
+reason, and replaces the former `<address>_error` keys inside `outputs`. `unreadOutputs` lists each such address once
+with `reason`, `casesWithoutValue`, `closestAddresses` and `unitAddresses`. These fields are absent when every output
+was read. A swept value outside the physical limits of `runProcessLoop` fails its own case.
+
+A `unit` that does not belong to its output or sweep, such as `bar` for a power, stops the study with
+`UNSUPPORTED_UNIT` and no cases. `outputUnits` maps each output that was read to its unit, also when no unit was
+requested. Each `outputSummary` entry uses that same unit. Efficiency and valve-opening bounds are evaluated
+in the explicit fraction or percentage unit (for example, 80% and 0.8 are equivalent). `getSimulationVariable` refuses such a unit with the category `UNKNOWN_UNIT`, or with
+`INVALID_ADDRESS_OR_UNIT` in a batch, and evaluation trials list the read-back in `readbackErrors`.

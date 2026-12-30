@@ -18,8 +18,9 @@ if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 
 from support.mcp_test_client import require
+from test_artifact_version_contract import mcp_runner_jar
 
-JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
+JAR = str(mcp_runner_jar())
 
 
 def payload(response):
@@ -279,7 +280,8 @@ def test_canonical_local_scenario(client):
             {
                 "type": "SET_VALVE_OPENING",
                 "target": "Outlet Valve",
-                "value": 25.0,
+                "value": 90.0,
+                "sizeCvFromBaseCase": True,
             },
             {"type": "RUN_STEADY_STATE"},
         ],
@@ -288,7 +290,7 @@ def test_canonical_local_scenario(client):
     require(result.get("successful") is True, "scenario did not complete", result)
     after = result.get("scenarioResult", {}).get("afterValues", {})
     require(
-        after.get("Outlet Valve.percentValveOpening") == 25.0,
+        after.get("Outlet Valve.percentValveOpening") == 90.0,
         "canonical valve action drifted",
         result,
     )

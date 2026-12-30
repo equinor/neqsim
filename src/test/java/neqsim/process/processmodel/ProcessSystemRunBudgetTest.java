@@ -5,7 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -156,33 +159,34 @@ class ProcessSystemRunBudgetTest {
     assertTrue(elapsed < 1.5, "took " + elapsed);
   }
 
+  /**
+   * Calls an action on another thread and waits for it. Used from inside a unit run, so that the action always comes
+   * while that unit is running, also on a loaded runner.
+   *
+   * @param action action to call
+   */
+  private static void runOnAnotherThread(Runnable action) {
+    Thread thread = new Thread(action);
+    thread.start();
+    try {
+      thread.join();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
+  }
+
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
-  void requestStopFromAnotherThreadStopsTheRun(boolean optimized) throws Exception {
-    Object[] parts = slowProcess("p", "slow loop", 100L, optimized);
+  void requestStopFromAnotherThreadStopsTheRun(boolean optimized) {
+    Object[] parts = slowProcess("p", "slow loop", 1L, optimized);
     ProcessSystem process = (ProcessSystem) parts[0];
     SlowOpenLoop loop = (SlowOpenLoop) parts[1];
-    Thread stopper = new Thread(new Runnable() {
-      @Override
-      public void run() {
-        try {
-          Thread.sleep(250L);
-        } catch (InterruptedException e) {
-          Thread.currentThread().interrupt();
-        }
-        process.requestStop();
-      }
-    });
-    long t0 = System.nanoTime();
-    stopper.start();
+    loop.onFirstRun = () -> runOnAnotherThread(process::requestStop);
     process.run();
-    double elapsed = (System.nanoTime() - t0) * 1.0e-9;
-    stopper.join();
     RunStatus status = process.getRunStatus();
     assertTrue(status.isStopped(), status.getTerminationReason());
     assertEquals("slow loop", status.getBudgetUnitName());
-    assertTrue(elapsed < 1.1, "took " + elapsed);
-    assertTrue(loop.runs.get() < 14, "loop ran " + loop.runs.get());
+    assertEquals(1, loop.runs.get(), "the stop request must end the run after the unit in progress");
     assertTrue(process.getLastRunDiagnostics().isStopped());
     // a stop request does not leak into the next run
     process.setMaxRunTimeSeconds(0.0);
@@ -239,10 +243,24 @@ class ProcessSystemRunBudgetTest {
     Object[] b = slowProcess("b", "slow loop B", 80L, true);
     model.add("area a", (ProcessSystem) a[0]);
     model.add("area b", (ProcessSystem) b[0]);
-    model.setMaxRunTimeSeconds(0.3);
-    long t0 = System.nanoTime();
+    // The areas may run in parallel and share the name of the last started unit. Arm the budget when both slow loops
+    // are running; their delay then crosses the deadline before another unit can start.
+    CountDownLatch bothRunning = new CountDownLatch(2);
+    AtomicLong armedAt = new AtomicLong();
+    Runnable arm = () -> {
+      bothRunning.countDown();
+      try {
+        bothRunning.await(5, TimeUnit.SECONDS);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+      armedAt.compareAndSet(0L, System.nanoTime());
+      model.setMaxRunTimeSeconds(0.05);
+    };
+    ((SlowOpenLoop) a[1]).onFirstRun = arm;
+    ((SlowOpenLoop) b[1]).onFirstRun = arm;
     model.run();
-    double elapsed = (System.nanoTime() - t0) * 1.0e-9;
+    double elapsed = (System.nanoTime() - armedAt.get()) * 1.0e-9;
     assertTrue(elapsed < 2.0, "took " + elapsed);
     RunStatus status = model.getRunStatus();
     assertTrue(status.isTimedOut(), status.getTerminationReason());
@@ -254,27 +272,14 @@ class ProcessSystemRunBudgetTest {
   }
 
   @Test
-  void modelRequestStopFromAnotherThread() throws Exception {
+  void modelRequestStopFromAnotherThread() {
     ProcessModel model = new ProcessModel();
-    Object[] a = slowProcess("a", "slow loop A", 100L, true);
+    Object[] a = slowProcess("a", "slow loop A", 1L, true);
     model.add("area a", (ProcessSystem) a[0]);
-    Thread stopper = new Thread(new Runnable() {
-      @Override
-      public void run() {
-        try {
-          Thread.sleep(250L);
-        } catch (InterruptedException e) {
-          Thread.currentThread().interrupt();
-        }
-        model.requestStop();
-      }
-    });
-    long t0 = System.nanoTime();
-    stopper.start();
+    SlowOpenLoop loop = (SlowOpenLoop) a[1];
+    loop.onFirstRun = () -> runOnAnotherThread(model::requestStop);
     model.run();
-    double elapsed = (System.nanoTime() - t0) * 1.0e-9;
-    stopper.join();
     assertTrue(model.getRunStatus().isStopped(), model.getRunStatus().getTerminationReason());
-    assertTrue(elapsed < 1.2, "took " + elapsed);
+    assertEquals(1, loop.runs.get(), "the stop request must end the run after the unit in progress");
   }
 }

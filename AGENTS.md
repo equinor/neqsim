@@ -147,14 +147,9 @@ and `@code-review` for independent code review. Commands and blocking rules live
 - **Layering:** `ArchitectureLayeringTest` (core) fails when thermo/standards, fluidmechanics, pvtsimulation or
   `process.equipment` reach into a higher layer; move the type down instead of adding an exception
   (rules and tracked exceptions: `docs/development/BUILD.md` "Layering rules").
-- **Concurrent agent builds:** Before a build, test, formatter or analyzer that writes this checkout,
-  coordinate with other sessions and atomically acquire the checkout-root `.agent-build.lock` directory
-  (`mkdir`, not a check followed by creation). Record the owning host, PID and task inside it; hold the
-  lock until the entire command and its children finish, then remove only your own lock. If acquisition
-  fails or an uncoordinated build is active, wait or agree on another checkout; never remove a lock of
-  unknown ownership or assume it is stale. Keep locks outside `target`, which Maven may clean. Separate
-  worktrees are optional unless isolation is explicitly required; avoid overwriting shared local Maven
-  artifacts by using distinct candidate versions or separate local repositories.
+- **Concurrent agent builds:** One modifying or building session per checkout; give each parallel
+  session its own `git worktree` and branch. For Maven installs during parallel work, use a
+  worktree-specific `-Drevision=...` or `-Dmaven.repo.local=...` for the install and follow-up builds.
 - **"Package and update python":** `.\mvnw.cmd package -DskipTests`, then copy
   `target\neqsim-<version>.jar` into `...\site-packages\neqsim\lib\` (flat, not a java11 subfolder).
 
@@ -164,8 +159,9 @@ and `@code-review` for independent code review. Commands and blocking rules live
   introduce a separate `Dynamic*` unit operation. Preserve stream/tag/DEXPI identity and steady defaults.
   See `.github/skills/neqsim-dynamic-simulation/SKILL.md` for mode-transition and rollback checks.
 
-- **EJML-only numerical code:** Use primitive arrays at public numerical boundaries and EJML or
-  `LinearAlgebraOperations` for calculations. Do not restore a JAMA dependency or reference backend.
+- **Numerical linear algebra:** Use primitive arrays at public numerical boundaries and EJML, ojAlgo, or
+  `LinearAlgebraOperations` for calculations. Do not restore a JAMA dependency or reference backend. Do not
+  increase usage of Apache Commons Math or MTJ unless strictly required.
   Former matrix-specific hooks and accessors now use EJML `SimpleMatrix`; downstream callers must migrate.
   Preserve dimensions, orientation, ownership and subclass-hook dispatch. EJML LU `setA` can accept a singular
   matrix: reject non-finite results. Pure-component phase-envelope points must satisfy the EOS pressure equation

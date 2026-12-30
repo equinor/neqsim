@@ -1,0 +1,44 @@
+{
+  "fluid": {
+    "model": "SRK", "mixingRule": "classic", "multiPhaseCheck": true,
+    "temperature": 313.15, "pressure": 60.0,
+    "components": {
+      "methane": 0.60, "ethane": 0.05, "propane": 0.05, "n-hexane": 0.05, "nC10": 0.10, "water": 0.15
+    }
+  },
+  "process": [
+    {"type": "Stream", "name": "Feed", "properties": {"flowRate": [180000.0, "kg/hr"]}},
+    {"type": "ESDValve", "name": "XV-101", "inlet": "Feed", "properties": {"outletPressure": 50.0, "strokeTime": 5.0}},
+    {"type": "ThreePhaseSeparator", "name": "V-101", "inlet": "XV-101",
+      "properties": {"internalDiameter": 2.4, "separatorLength": 12.0}},
+    {"type": "ThrottlingValve", "name": "PV-101", "inlet": "V-101.gasOut",
+      "properties": {"outletPressure": 45.0, "percentValveOpening": 50.0}},
+    {"type": "ThrottlingValve", "name": "LV-101", "inlet": "V-101.oilOut",
+      "properties": {"outletPressure": 15.0, "percentValveOpening": 50.0}},
+    {"type": "ThrottlingValve", "name": "LV-102", "inlet": "V-101.waterOut",
+      "properties": {"outletPressure": 5.0, "percentValveOpening": 50.0}}
+  ],
+  "controlPhilosophy": {
+    "description": "Invented inlet separator. Gas valve on pressure, oil valve on oil level, water valve on interface.",
+    "loops": [
+      {"tag": "PIC-101", "measurement": "pressure_bara", "source": "V-101.gasOut", "actuator": "PV-101",
+        "setpoint": 50.0, "kp": 5.0, "ti_seconds": 50.0, "reverseActing": false, "minOutput": 0, "maxOutput": 100},
+      {"tag": "LIC-101", "measurement": "oilLevel_m", "source": "V-101", "actuator": "LV-101",
+        "setpoint": 1.2, "kp": 100.0, "ti_seconds": 200.0, "reverseActing": false, "minOutput": 0, "maxOutput": 100},
+      {"tag": "LIC-102", "measurement": "interfaceLevel_m", "source": "V-101", "actuator": "LV-102",
+        "setpoint": 0.6, "kp": 100.0, "ti_seconds": 200.0, "reverseActing": false, "minOutput": 0, "maxOutput": 100}
+    ],
+    "alarms": [
+      {"tag": "LT-101", "measurement": "oilLevel_m", "source": "V-101",
+        "lowLow": 0.8, "low": 0.9, "high": 1.5, "highHigh": 1.7, "deadband": 0.05, "delay_seconds": 2},
+      {"tag": "LT-102", "measurement": "interfaceLevel_m", "source": "V-101",
+        "low": 0.3, "high": 0.8, "deadband": 0.05, "delay_seconds": 2}
+    ],
+    "trips": [
+      {"tag": "LAHH-103", "measurement": "oilLevel_m", "source": "V-101",
+        "high": 1.8, "delay_seconds": 3, "close": ["XV-101"]},
+      {"tag": "LALL-104", "measurement": "interfaceLevel_m", "source": "V-101",
+        "low": 0.2, "delay_seconds": 3, "close": ["LV-102"]}
+    ]
+  }
+}

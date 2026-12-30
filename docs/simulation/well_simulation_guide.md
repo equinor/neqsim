@@ -19,6 +19,13 @@ NeqSim provides three main classes for well simulation:
 | `TubingPerformance` | Vertical Lift (VLP)      | Beggs-Brill, Hagedorn-Brown, Gray, Hasan-Kabir, Duns-Ros |
 | `WellSystem`        | Integrated Well Model    | IPR+VLP coupling, Operating point solver, Lift curves    |
 
+There are two classes with the name `TubingPerformance`. The one in `neqsim.process.equipment.pipeline` is a process unit
+for pressure drop, and is used in the examples under Vertical Lift Performance. The one in
+`neqsim.process.equipment.reservoir` makes lift curves and finds operating points. They have different methods, so check
+the import.
+
+Use `WellSystem` for the operating point of a well in a process model.
+
 ## Table of Contents
 
 1. [Inflow Performance Relationships (IPR)](#inflow-performance-relationships-ipr)
@@ -178,8 +185,11 @@ double pressureDrop = tubing.getPressureDrop();
 ### Setting VLP Correlation
 
 ```java
-// Beggs-Brill (default, all inclinations)
+// Simplified Beggs-Brill (default; segregated-flow holdup in every regime)
 tubing.setCorrelationType(TubingPerformance.CorrelationType.BEGGS_BRILL);
+
+// Beggs-Brill with the published flow-regime map, as in PipeBeggsAndBrills
+tubing.setCorrelationType(TubingPerformance.CorrelationType.BEGGS_BRILL_FLOW_MAP);
 
 // Hagedorn-Brown (vertical oil wells)
 tubing.setCorrelationType(TubingPerformance.CorrelationType.HAGEDORN_BROWN);
@@ -193,6 +203,11 @@ tubing.setCorrelationType(TubingPerformance.CorrelationType.HASAN_KABIR);
 // Duns-Ros (gas-liquid)
 tubing.setCorrelationType(TubingPerformance.CorrelationType.DUNS_ROS);
 ```
+
+Oil and water are combined to one liquid by volume, and the liquid fraction in the pipe is never below that of a
+column without slip. When only gas or only liquid flows, all correlations give the same pressure. `HAGEDORN_BROWN` is
+the modified method with the published chart fits and Griffith's holdup in bubble flow. The holdups of `GRAY` and
+`DUNS_ROS` are simplified forms. Compare at least two correlations, and calibrate against a well test.
 
 ### Table-Based VLP
 
@@ -305,6 +320,38 @@ the absolute pressure residual satisfies the configured tolerance; inspect the s
 suite replays horizontal and vertical dry- and rich-gas cases through standalone tubing to verify
 the requested wellhead pressure.
 
+### Operating Point from WellFlow and TubingPerformance
+
+`TubingPerformance.findOperatingPoint` (reservoir package) finds the operating point for any inflow model of `WellFlow`,
+without a process unit:
+
+```java
+import neqsim.process.equipment.reservoir.TubingPerformance;
+import neqsim.process.equipment.reservoir.WellFlow;
+
+// reservoirStream: 250 bara and 90 C, 93 % methane, 5 % ethane and 2 % propane (SRK)
+WellFlow inflow = new WellFlow("inflow");
+inflow.setInletStream(reservoirStream);
+inflow.setVogelParameters(1.5, 180.0, 250.0);  // MSm3/day, bara, bara
+
+TubingPerformance tubing = new TubingPerformance("tubing", inflow.getOutletStream());
+tubing.setTubingLength(2500.0, "m");
+tubing.setTubingDiameter(0.12, "m");
+tubing.setTemperatureModel(TubingPerformance.TemperatureModel.ISOTHERMAL);
+
+double[] point = tubing.findOperatingPoint(inflow, 120.0, "bara");
+double rate = point[0];        // 1.70e6 Sm3/day
+double bottomHole = point[1];  // 168.8 bara
+```
+
+- Rate 0 means that the well can not flow at this wellhead pressure. `NaN` means that no solution was found for a
+  numerical reason.
+- Some wells with liquid can flow, but can not start alone, because the column is heavier at rest than in flow.
+  `findOperatingPoint` returns the stable flowing point and gives a warning. `WellSystem` reports such a well as not
+  converged.
+- A liquid inflow model needs `WellFlow.setProducedMassPerStockTankVolume`.
+- Without `setBottomHoleTemperature` the temperature of the inlet stream is used.
+
 ### IPR Models Available
 
 | Model | Enum Value | Parameters |
@@ -408,7 +455,7 @@ Model wells producing from multiple reservoir layers.
 
 ```java
 // Create fluid streams for each layer
-SystemInterface layer1Fluid = new SystemSrkEos(80, 200);
+SystemInterface layer1Fluid = new SystemSrkEos(273.15 + 80.0, 200.0);
 layer1Fluid.addComponent("methane", 0.90);
 layer1Fluid.addComponent("ethane", 0.07);
 layer1Fluid.addComponent("propane", 0.03);
@@ -416,7 +463,7 @@ layer1Fluid.setMixingRule("classic");
 Stream layer1Stream = new Stream("layer1", layer1Fluid);
 layer1Stream.run();
 
-SystemInterface layer2Fluid = new SystemSrkEos(95, 220);
+SystemInterface layer2Fluid = new SystemSrkEos(273.15 + 95.0, 220.0);
 layer2Fluid.addComponent("methane", 0.85);
 layer2Fluid.addComponent("ethane", 0.10);
 layer2Fluid.addComponent("propane", 0.05);
@@ -426,8 +473,9 @@ layer2Stream.run();
 
 // Create multi-layer well
 WellFlow well = new WellFlow("commingled_well");
-well.addLayer("Upper Sand", layer1Stream, 200.0, 1.0e-6);  // 200 bara, PI
-well.addLayer("Lower Sand", layer2Stream, 220.0, 1.5e-6);  // 220 bara, PI
+well.setInletStream(layer1Stream);  // Connects the well to the flowsheet
+well.addLayer("Upper Sand", layer1Stream, 200.0, 1.0e-6);  // 200 bara, PI in MSm3/day/bar²
+well.addLayer("Lower Sand", layer2Stream, 220.0, 1.5e-6);  // 220 bara, PI in MSm3/day/bar²
 well.setOutletPressure(150.0, "bara");  // Common BHP
 well.run();
 
@@ -437,6 +485,17 @@ System.out.println("Layer 1 flow: " + layerRates[0] + " MSm³/day");
 System.out.println("Layer 2 flow: " + layerRates[1] + " MSm³/day");
 System.out.println("Total flow: " + well.getOutletStream().getFlowRate("MSm3/day"));
 ```
+
+A `WellFlow` with layers is solved from the bottom-hole pressure to the rate, with
+`q = PI × (Pr² − Pwf²)` for each layer. A single-layer well is by default solved the other way,
+from the inlet rate to the bottom-hole pressure.
+
+- The layer index has the unit MSm³/day/bar², as in `setWellProductionIndex`. Divide an index in
+  Sm³/day/bar² by 1.0e6 first.
+- The outlet is the mixture of the flowing layers in proportion to their rates. Its temperature
+  follows from the energy balance of the mixing. A layer below the bottom-hole pressure is closed.
+- `getLayerFlowRates` accepts standard volume, molar and mass units, such as `MSm3/day`, `Sm3/day`,
+  `kmol/hr` and `kg/hr`. Other units are refused.
 
 ### Using WellSystem for Multi-Layer
 
@@ -471,8 +530,11 @@ Configure wellbore temperature profile for accurate property calculations.
 | --------------- | ------------------------- | ---------------------- |
 | ISOTHERMAL      | Constant temperature      | Quick estimates        |
 | LINEAR_GRADIENT | Linear geothermal         | Simple wells           |
-| RAMEY           | Ramey (1962) steady-state | Established production |
-| HASAN_KABIR     | Energy balance            | Transient, accurate    |
+| RAMEY           | Heat exchange with the local formation temperature | Rate-dependent wellhead temperature |
+| HASAN_KABIR     | RAMEY heat exchange plus Joule-Thomson and elevation terms | Gas wells with large pressure drop |
+
+All pressure-drop correlations of `neqsim.process.equipment.pipeline.TubingPerformance` update the
+fluid temperature segment by segment with the selected model, in single-section and survey mode.
 
 ### Setting Temperature Model
 
@@ -496,12 +558,24 @@ tubing.setTemperatureModel(TubingPerformance.TemperatureModel.HASAN_KABIR);
 
 ### Ramey Temperature Model
 
-The Ramey (1962) model accounts for:
+For upward flow in a vertical well, with $z$ the depth from the surface, the fluid temperature is
 
-- Geothermal gradient
-- Heat transfer to formation
-- Joule-Thomson effects
-- Production time dependency
+$$T(z) = T_f(z) + g A + \left(T_{bh} - T_f(L) - g A\right) e^{-(L - z)/A}$$
+
+$$A = \frac{w c_p}{2 \pi} \left(\frac{1}{r U} + \frac{f(t)}{k}\right)$$
+
+where $T_f(z) = T_s + g z$ is the formation temperature, $T_s$ the surface temperature, $g$ the
+geothermal gradient, $T_{bh}$ the inlet stream temperature, $w$ the mass rate, $c_p$ the inlet heat
+capacity of the fluid, $r$ the tubing inner radius, $U$ the overall heat transfer coefficient, $k$ the
+formation conductivity and $f(t)$ the Hasan-Kabir time function at the production time (0.15 m
+wellbore radius and $10^{-6}$ m²/s formation diffusivity). The outlet approaches the surface formation
+temperature at low rate and the bottomhole temperature at high rate. In deviated wells the formation
+temperature follows true vertical depth.
+
+`RAMEY` does not include Joule-Thomson cooling. `HASAN_KABIR` uses the same heat exchange with the
+local heat capacity and adds the Joule-Thomson and elevation terms; kinetic energy is neglected.
+Both models start from the inlet stream temperature and ignore `setBottomholeTemperature`, which
+belongs to `LINEAR_GRADIENT`.
 
 ```java
 tubing.setTemperatureModel(TubingPerformance.TemperatureModel.RAMEY);

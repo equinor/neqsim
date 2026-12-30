@@ -73,6 +73,58 @@ public class NorsokM506ElectrolyteBridgeTest {
   }
 
   /**
+   * The default reaction data give a pH about 0.9 too high. The bridge must use the molality scale also when the caller
+   * did not select it, and must not depend on that choice.
+   */
+  @Test
+  void carbonateBrineUsesMolalityScaleChemistry() {
+    NorsokM506ElectrolyteBridge fromDefault = new NorsokM506ElectrolyteBridge(buildBrine(60.0, 50.0));
+    fromDefault.run();
+
+    SystemElectrolyteCPAstatoil molal = new SystemElectrolyteCPAstatoil(60.0 + 273.15, 50.0);
+    molal.setUseMolalCarbonateChemistry(true);
+    molal.addComponent("CO2", 0.10);
+    molal.addComponent("water", 0.88);
+    molal.addComponent("Na+", 0.01);
+    molal.addComponent("Cl-", 0.01);
+    molal.chemicalReactionInit();
+    molal.createDatabase(true);
+    molal.setMixingRule(10);
+    molal.setMultiPhaseCheck(true);
+    NorsokM506ElectrolyteBridge fromMolal = new NorsokM506ElectrolyteBridge(molal);
+    fromMolal.run();
+
+    assertTrue(fromDefault.isMolalityBasis());
+    assertTrue(fromDefault.getWarnings().isEmpty());
+    assertEquals(3.26, fromDefault.getInSituPH(), 0.02);
+    assertEquals(fromMolal.getInSituPH(), fromDefault.getInSituPH(), 1.0e-3);
+  }
+
+  /**
+   * H2S has reactions outside the carbonate set, so the default data are kept and the result carries a warning.
+   */
+  @Test
+  void sourFluidKeepsDefaultReactionsAndWarns() {
+    SystemInterface fluid = new SystemElectrolyteCPAstatoil(60.0 + 273.15, 50.0);
+    fluid.addComponent("CO2", 0.10);
+    fluid.addComponent("H2S", 0.01);
+    fluid.addComponent("water", 0.87);
+    fluid.addComponent("Na+", 0.01);
+    fluid.addComponent("Cl-", 0.01);
+    fluid.chemicalReactionInit();
+    fluid.createDatabase(true);
+    fluid.setMixingRule(10);
+    fluid.setMultiPhaseCheck(true);
+
+    NorsokM506ElectrolyteBridge bridge = new NorsokM506ElectrolyteBridge(fluid);
+    bridge.run();
+
+    assertFalse(bridge.isMolalityBasis());
+    assertEquals(1, bridge.getWarnings().size());
+    assertTrue(bridge.toJson().contains("too high"));
+  }
+
+  /**
    * Verifies that the caller's fluid is not mutated by the bridge (the flash runs on a clone).
    */
   @Test

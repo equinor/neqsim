@@ -79,6 +79,10 @@ DistillationColumn.SolveStatus status = column.getLastSolveStatus(); // report i
 DistillationColumn.SolverType used = column.getLastSolverTypeUsed(); // may differ after a fallback
 ```
 
+Through MCP `runProcess`, read `provenance.converged` and `unsolvedUnits` instead. The warning
+`COLUMN_PRODUCTS_ESTIMATED` means `FALLBACK_PRODUCTS`: the quality gate is `failed` and the products must not be
+used. `"solverType": "AUTO"` in the column's `properties` selects the solver.
+
 Evidence (2026-11, seven SRK light-hydrocarbon columns of 5-20 trays, each solver on the nominal
 case plus 21 perturbed feeds/pressures/duties; see `docs/process/equipment/distillation.md`,
 "Choosing a solver"):
@@ -240,6 +244,8 @@ to pass:
 | Temperature | mean per-tray change of the last sweep | `~0.02 K x complexity`; `NaN` for simultaneous solvers, which then require the MESH gate instead |
 | Mass | external feed/product balance | `~0.016 x complexity` |
 | Energy | tray enthalpy balance | not enforced by default (`setEnforceEnergyBalanceTolerance(true)`) |
+| Whole-column energy | `getExternalEnergyBalanceError()`: products minus feeds and duties / sum of absolute duties | `0.02`, or a looser `setEnthalpyBalanceTolerance` |
+| Reflux ratio | published reflux / distillate against `setCondenserRefluxRatio` | `0.02`, or a looser `setMassBalanceTolerance` |
 | Internal traffic | max tray traffic / feed | 100 |
 | Internal-flow stationarity (sequential solvers) | `getLastInternalFlowChange()` — summed tray outlet flow change of the last sweep / feed | `getInternalFlowStationarityTolerance()`, default `max(1e-3, mass tolerance / 16)` |
 | Per-tray material balance | `getLastTrayMaterialBalanceError()` — summed absolute tray imbalance / tray throughput | `getTrayMaterialBalanceTolerance()`, default `0.02` |
@@ -254,6 +260,9 @@ duties or a tray profile.
 > component by its own throughput, so a trace component going from 1e-25 to
 > 1.2e-25 mol/hr reads as a 0.17 residual. Use
 > `getLastTrayMaterialBalanceError()`, which weights by tray throughput.
+
+A stripper with a Murphree efficiency below one normally fails the whole-column energy check: the sequential solvers
+correct the vapour of a tray and not its liquid. Use ideal stages, with fewer trays, and do not loosen the tolerance.
 
 ### Columns without a steady state (`isInternalInventoryAccumulating()`)
 
@@ -413,6 +422,14 @@ $$
 $$
 R_{min} = \frac{1}{\alpha - 1}\left(\frac{x_D}{\alpha - \theta} - \frac{1 - x_D}{1 - \theta}\right)
 $$
+
+For `ShortcutDistillationColumn`, inspect the EOS volatility and Underwood feed-quality basis
+before using stage/reflux estimates: `getVolatilityBasis()` reports feed VLE, the feed bubble
+point for a single liquid, or the feed dew point for a single vapor. `getFeedQuality()` is
+the liquid molar fraction in two phases and uses a local saturation-enthalpy correction for
+single-phase feed, so it may be outside 0–1. A missing saturation reference must not be
+replaced with a Wilson estimate. These are conceptual feed-based values, not rigorous
+tray-by-tray predictions. See [Shortcut initialization](../../../docs/process/equipment/distillation.md#shortcut-initialization-and-tray-optimization).
 
 ### Design Heuristics
 

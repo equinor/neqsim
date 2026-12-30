@@ -1,7 +1,7 @@
 ---
 name: neqsim-capability-map
 description: "Structured inventory of NeqSim's capabilities by engineering discipline. USE WHEN: checking what NeqSim can do, planning implementations, assessing gaps for engineering tasks, or routing work to the right agent. Covers thermodynamics, process equipment, PVT, standards, mechanical design, flow assurance, safety, and economics."
-last_verified: "2026-12-19"
+last_verified: "2026-12-27"
 ---
 
 # NeqSim Capability Map
@@ -83,7 +83,7 @@ and campaign #3153 completion gates.
 
 | Class | Fluid Type | Notes |
 |-------|-----------|-------|
-| `SystemPCSAFT` | Polymers, non-associating fluids | PC-SAFT without site association |
+| `SystemPCSAFT` | Polymers, non-associating fluids | PC-SAFT without site association; do not use for water, alcohols, glycols or amines. About 85 database components have parameters; others stop with an error that names them |
 | `SystemPCSAFTa` | Associating fluids | Check the site schemes and SAFT energy/volume parameters. `PhasePCSAFTaTest` checks 2B methanol and 4C water/2B methanol site balances; it does not validate caloric properties. |
 
 ### Other / Specialized
@@ -114,7 +114,7 @@ and campaign #3153 completion gates.
 | TP flash | `ops.TPflash()` | Standard pressure-temperature |
 | PH flash | `ops.PHflash()` | Pressure-enthalpy |
 | PS flash | `ops.PSflash()` | Pressure-entropy |
-| TV flash | `ops.TVflash()` | Temperature-volume |
+| TV flash | `ops.TVflash()`, `ops.TVflashCorrectedVolume()` | Temperature-volume, without and with volume correction |
 | UV flash | `ops.UVflash()` | Internal energy-volume |
 | Dew point P | `ops.dewPointPressureFlash()` | At given T |
 | Dew point T | `ops.dewPointTemperatureFlash()` | At given P |
@@ -124,6 +124,7 @@ and campaign #3153 completion gates.
 | Cricondenbar | `ops.calcPTphaseEnvelope()` → `.get("cricondenbar")` | Max pressure on envelope |
 | Cricondentherm | `ops.calcPTphaseEnvelope()` → `.get("cricondentherm")` | Max temperature on envelope |
 | Solid flash | `ops.TPSolidflash()` | Wax, hydrate, ice, S8 precipitation |
+| Solid flash at given enthalpy | `ops.PHsolidFlash(H)` | Let-down with dry ice or ice: temperature and amount of solid from the heat balance |
 | Hydrate T | `ops.hydrateEquilibriumTemperature()` | Hydrate formation temperature |
 | Hydrate P | `ops.hydrateFormationPressure()` | Hydrate formation pressure |
 | Wax T | `ops.calcWAT()` | Wax appearance temperature |
@@ -197,7 +198,7 @@ transport properties (viscosity, thermal conductivity, density).
 
 | Class | Type | Package |
 |-------|------|---------|
-| `AdiabaticPipe` | Adiabatic pipe flow | `process.equipment.pipeline` |
+| `AdiabaticPipe` | Pipe flow with one phase only; use `PipeBeggsAndBrills` for gas and liquid | `process.equipment.pipeline` |
 | `PipeBeggsAndBrills` | Beggs & Brill correlation (+ formation temperature gradient) | `process.equipment.pipeline` |
 | `PipeGray` | Gray (1974) multiphase vertical flow for gas / gas-condensate wells (Woldesemayat-Ghajar holdup option) | `process.equipment.pipeline` |
 | `VoidFractionCorrelations` | Two-phase void-fraction / gas-holdup correlations (Woldesemayat-Ghajar 2007) | `process.equipment.pipeline` |
@@ -327,7 +328,7 @@ transport properties (viscosity, thermal conductivity, density).
 | `DeclineCurveAnalysis` | Arps + Duong (2011) decline; forward rate/EUR and least-squares history matching (`fitArps`, `fitDuong`) | `pvtsimulation.util` |
 | `GasMaterialBalance` | Gas P/Z straight line (OGIP), Cole plot aquifer diagnostic, Havlena-Odeh | `pvtsimulation.reservoirproperties.materialbalance` |
 | `OilMaterialBalance` | Havlena-Odeh oil balance (OOIP, gas-cap ratio m, water drive, Pirson drive indices) | `pvtsimulation.reservoirproperties.materialbalance` |
-| `VanEverdingenHurstAquifer`, `FiniteRadialAquiferInfluence` | Infinite radial and opt-in sealed-annulus rate influence, Carter–Tracy cumulative influx and ECLIPSE AQUTAB export. The prepared response supports outer/inner radius ratios 2–10. | `pvtsimulation.reservoirproperties.materialbalance` |
+| `VanEverdingenHurstAquifer`, `FiniteRadialAquiferInfluence` | Infinite radial and sealed-annulus rate influence, Carter–Tracy cumulative influx and ECLIPSE AQUTAB export. A finite radius ratio (1.01 to 1e12) gives the sealed annulus; prepare the response when several ratios are used in turn. | `pvtsimulation.reservoirproperties.materialbalance` |
 
 ### Flow Assurance (PVT module)
 
@@ -340,9 +341,9 @@ transport properties (viscosity, thermal conductivity, density).
 | Class | Assessment | Package |
 |-------|-----------|---------|
 | `NorsokM506Rev2` | NORSOK M-506 Rev. 2 unmitigated corrosion rate for water-wet carbon steel | `process.corrosion` |
-| `NorsokM506CorrosionRate` | Legacy de Waard-Milliams CO2 corrosion screening (fugacity, in-situ pH, FeCO3 film, shear, glycol/inhibitor) | `process.corrosion` |
+| `NorsokM506CorrosionRate` | `assessRev2()`: M-506 Rev. 2 rate with pH estimate, glycol/inhibitor factors and range warnings. `calculate()`: legacy de Waard-Milliams screening (FeCO3 film) | `process.corrosion` |
 | `NorsokM506ElectrolyteBridge` | Drives legacy corrosion screening from a `SystemElectrolyteCPAstatoil` brine (rigorous pH + FeCO3 supersaturation) | `process.corrosion` |
-| `CO2CorrosionAnalyzer` | de Waard-Milliams from an electrolyte fluid | `pvtsimulation.flowassurance` |
+| `CO2CorrosionAnalyzer` | de Waard-Milliams from an electrolyte fluid (molality-scale pH; H2S acidity not included) | `pvtsimulation.flowassurance` |
 | `PipeSegmentIntegrity` | Per-segment CO2 corrosion + CaCO3 scale profile along a line (`fromPipe`) | `process.corrosion` |
 | `RobustAqueousPH` | Always-finite, source-tagged in-situ pH with explicit pCO2 basis (rigorous else CO2-water correlation) | `process.corrosion` |
 | `FlowAcceleratedCorrosion` | FAC screening index for closed hot-water/glycol loops: Berger-Hau mass transfer, 150 &deg;C solubility peak, pH, bend/weld geometry, Cr content. **Distinct from erosion-corrosion and from NORSOK M-506 CO2 corrosion** | `process.corrosion` |
@@ -415,7 +416,7 @@ No ASTM D2887 (simulated distillation by GC) class exists; use `Standard_ASTM_D8
 | `DnvStF101PipelineDesignKernel` | Fail-closed 2021 screening: containment, collapse, propagation, load interaction, fatigue, pressure cases, derating, safety class, ovality, fabrication route, installation strain. `SCREENING` only; independent approval required. | `process.engineering.calculation` |
 | `DnvRpF109OnBottomStabilityKernel` | Fail-closed DNV-RP-F109 vertical, absolute-static lateral, external required-weight, and external-displacement screening; always review-required | `process.engineering.calculation` |
 | `DnvRpF109OnBottomStabilityCalculator` | Pure on-bottom load, resistance, required submerged-weight, and utilization calculation | `process.mechanicaldesign.subsea` |
-| `CompressorMechanicalDesign` | Compressor design | `process.mechanicaldesign.compressor` |
+| `CompressorMechanicalDesign` | Compressor design: centrifugal, or screw/reciprocating with `Compressor.setCompressorType("auto")` | `process.mechanicaldesign.compressor` |
 | `ValveMechanicalDesign` | Valve mechanical design | `process.mechanicaldesign.valve` |
 | `HeatExchangerMechanicalDesign` | HX mechanical design with auto-selection (min area/weight/dP) | `process.mechanicaldesign.heatexchanger` |
 | `CompressorDesignFeasibilityReport` | Compressor feasibility (design + cost + suppliers + curves) | `process.mechanicaldesign.compressor` |
@@ -588,6 +589,7 @@ The tested guides in `docs/physical_properties/` cover more than the short table
 | Hydrotest section planning | `PipelineHydrotestPlan` | Both ends of every span, varying grades, grid-minimum partition, fill and small-change sealed-hold response; independent 17/7/5/3 regression |
 | Buried restraint | `BuriedPipeRestraintAnalysis` | Soil-friction bounds, signed force, finite/free-end response and separate load cases; no nonlinear soil-spring station model |
 | Decompression and fracture | `PipelineDecompressionCurve`, `DuctileFractureArrestScreening` | Equilibrium sound-speed derivative and bounded toughness comparison; CO2, hydrogen and high-strength applicability referrals |
+| Thermoplastic-lined pipe | `LinedPipeAnnulusModel` | Transient gas permeation into a sealed annulus, depressurisation rate limit and liner collapse screen; permeability and solubility are required inputs, no full-scale validation. Applies to subsea and onshore pipe |
 | Onshore crossings and stability | `OnshoreRouteScreeningCalculator` | Explicit API RP 1102 chart factors, buoyancy and half-sine overbend screen; no automatic table interpretation or geotechnical qualification |
 
 Use the scalar JSON-text facade methods exposed by `OnshorePipelineScreening`,

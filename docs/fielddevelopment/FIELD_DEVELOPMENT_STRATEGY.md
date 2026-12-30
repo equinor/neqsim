@@ -89,7 +89,7 @@ The original gap list has now moved from architecture planning into implemented 
 |--------------|------------------------|--------------|
 | Tie-back analysis engine | `TiebackAnalyzer`, `TiebackOption`, `TiebackReport`, `HostFacility`, and `TiebackRouteNetwork` screen hosts, route networks, hydraulics, flow assurance, capacity, CAPEX, and NPV. | `TiebackTest` |
 | Multi-field portfolio | `PortfolioOptimizer` ranks field, tieback, IOR, exploration, and infrastructure projects under total and annual capital constraints. | `PortfolioOptimizerTest` |
-| Norwegian petroleum economics | `NorwegianTaxModel`, `TaxModelRegistry`, `FiscalParameters`, and `CashFlowEngine` cover the 22% corporate plus 56% petroleum-tax model and generic fiscal alternatives. | `EconomicsTest`, `TaxModelTest`, `FieldDevelopmentNPVTest` |
+| Norwegian petroleum economics | `NorwegianTaxModel`, `TaxModelRegistry`, `FiscalParameters`, and `CashFlowEngine` cover the 22% corporate plus 71.8% cash-flow petroleum tax from 2022, the rules before 2022, and generic fiscal alternatives. | `EconomicsTest`, `TaxModelTest`, `FieldDevelopmentNPVTest` |
 | Facilities integration | `ConceptToProcessLinker` generates screening-to-concept process systems from `FieldConcept` definitions and exposes utility summaries from the generated `ProcessSystem`. | `FieldDevelopmentIntegrationUtilitiesTest` |
 | Time-series export | `ReservoirCouplingExporter` generates VFP production/injection tables, schedule keywords, group/well controls, separator efficiency tables, and CSV production forecasts for reservoir coupling. | `FieldDevelopmentIntegrationUtilitiesTest` |
 | Decision support | `DevelopmentOptionRanker`, `ConceptEvaluator`, and `BatchConceptRunner` provide multi-criteria ranking, concept KPI scoring, and batch comparison. | `DevelopmentOptionRankerTest`, `FieldDevelopmentEngineTest` |
@@ -221,14 +221,14 @@ and higher-fidelity multiphase hydraulics comparisons.
 
 ## Appendix: Norwegian Petroleum Economics Reference
 
-### Tax Rates (2024)
+### Tax Rates (from income year 2022)
 - Corporate tax: 22%
-- Special petroleum tax: 56%
+- Special petroleum tax: 71.8% of the cash flow after calculated corporate tax
 - **Total marginal rate: 78%**
 
 ### Deductions
-- Depreciation: Straight-line over 6 years
-- Uplift: 5.5% per year for 4 years (22% total)
+- Corporate tax: straight-line depreciation over 6 years
+- Special petroleum tax: investments are deducted at once, and the tax value of a loss is paid out the year after
 - Exploration costs: 100% deductible
 
 ### Tariffs (Typical)

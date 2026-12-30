@@ -21,7 +21,7 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
   /** Constant for liquids (flow in m^3/h, pressure in kPa). */
   static final double N1 = 0.1;
   /** Constant for gases (flow in m^3/h, pressure in kPa, T in K @ 0°C ref). */
-  static final double N9 = 24.6;
+  static final double N9 = IecControlValveConstants.N9;
   /** Reference density of water [kg/m^3] used in the standard. */
   static final double rho0 = 999.103;
   /** Universal gas constant [J/(mol*K)]. */
@@ -288,6 +288,16 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
       return effectiveKv;
     }
     return effectiveKv / valveMechanicalDesign.getValveCharacterizationMethod().getOpeningFactor(percentOpening);
+  }
+
+  /**
+   * Warning used by the IEC gas sizing result and its reporting surfaces.
+   *
+   * @return warning for the inherited default, or null when xT has been supplied
+   */
+  public String getDefaultXtWarning() {
+    return usesLegacyDefaultXt() ? "Gas sizing uses the legacy xT of 0.137. Set the trim-specific xT from vendor data."
+        : null;
   }
 
   /**
@@ -606,7 +616,7 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
    * @param P2 Downstream pressure [Pa]
    * @param Q Volumetric flow rate at inlet conditions [m^3/s]
    * @param percentOpening Valve opening percentage (0-100)
-   * @return A map containing the sizing results (Kv, Kv, Y, choked, etc.).
+   * @return sizing results including Kv, Cv, Y, choking ratio and the applied xT basis
    */
   public Map<String, Object> sizeControlValveGas(double T, double MW, double gamma, double Z, double P1, double P2,
       double Q, double percentOpening) {
@@ -643,6 +653,13 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
     ans.put("choked", choked);
     ans.put("Y", Y);
     ans.put("Fgamma", Fgamma);
+    ans.put("xT", this.xT);
+    ans.put("chokePressureDropRatio", Fgamma * this.xT);
+    boolean xTFromDefault = isXtFromDefault();
+    ans.put("xTFromDefault", xTFromDefault);
+    if (xTFromDefault) {
+      ans.put("xTWarning", getDefaultXtWarning());
+    }
     ans.put("Kv", Kv);
     ans.put("Cv", Kv_to_Cv(Kv));
 

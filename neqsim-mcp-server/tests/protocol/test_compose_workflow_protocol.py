@@ -20,8 +20,9 @@ if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 
 from support.mcp_test_client import require
+from test_artifact_version_contract import mcp_runner_jar
 
-JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
+JAR = str(mcp_runner_jar())
 
 
 class McpClient:
@@ -216,7 +217,7 @@ def test_shared_fluid_flash(client):
 
 
 def test_unknown_runner_stops(client):
-    result = assert_standard_success(
+    result = assert_error(
         client.call_workflow(
             {
                 "workflow": "fail-closed",
@@ -225,11 +226,18 @@ def test_unknown_runner_stops(client):
                     {"runner": "flash", "name": "skipped", "input": {}},
                 ],
             }
-        )
+        ),
+        "WORKFLOW_STEP_FAILED",
+    )
+    require(
+        result.get("qualityGate", {}).get("verdict") == "failed",
+        "a stopped workflow passed its software gate",
+        result,
     )
     require(
         result.get("totalSteps") == 2
-        and result.get("completedSteps") == 1
+        and result.get("attemptedSteps") == 1
+        and result.get("completedSteps") == 0
         and result.get("success") is False,
         "workflow did not stop on the first failed step",
         result,
@@ -332,8 +340,4 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except Exception as error:
-        print("FAIL:", error, file=sys.stderr)
-        sys.exit(1)
+    main()

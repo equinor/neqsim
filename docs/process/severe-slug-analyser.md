@@ -35,7 +35,14 @@ See [TwoFluidPipe model](TWOFLUIDPIPE_MODEL) for the Taitel diagnostic.
 
 The gas mass inflow is proportional to `usg × gasReferencePressure`. If you pass a velocity
 measured at standard conditions keep the default reference pressure; if you compute it from a
-stream, the stream-based constructors set the reference pressure for you.
+stream, the stream-based constructors set the reference pressure for you. Stream-based evaluations
+refresh the fluid properties and derive any velocity that has not been explicitly set.
+Each velocity setter independently overrides its phase's stream-derived value for both
+`getPredictedFlowRegime()` and `getMeasuredValue()`. An explicit gas velocity retains its gas
+reference pressure; set that pressure explicitly if the velocity refers to another condition.
+Call `clearSuperficialVelocityOverrides()` to restore both stream-derived velocities and
+the stream gas pressure at the next evaluation. Overrides do not turn a single-phase fluid
+into a two-phase fluid; both phases must still exist to evaluate the screen.
 
 ## Model
 
@@ -75,6 +82,8 @@ on `numberOfTimeSteps`; that parameter only sets the resolution of the stored tr
 | `getPressureTrend()`, `getTimeTrend()` | bara, s | Simulated trend |
 
 All statistics use the **second half** of the simulation, after the start-up transient.
+`getFlowPattern()` reports the last evaluated label and throws before the first evaluation;
+if the screen is not applicable, the statistics are zero and the trends are empty.
 
 | Label | Condition |
 |-------|-----------|
@@ -120,6 +129,14 @@ analyser.setSuperficialLiquidVelocity(0.1);
 analyser.setSuperficialGasVelocity(0.5); // at 1.0e5 Pa reference pressure
 String regime = analyser.getPredictedFlowRegime(airWater, pipe, analyser);
 ```
+
+For a stream-driven lab-loop example, use methane at 0.0005 MSm³/day and n-heptane
+at 0.0055 MSm³/day at 15 °C and 10 bara, SRK with mixing rule 2. With diameter 0.05 m,
+flowline 167 m at 2°, riser 7.7 m, outlet pressure 1 bara, simulation temperature 20 °C,
+and 200 s/20,000 output samples, the stream-derived velocities are approximately 0.200
+and 0.118 m/s and the calculated pressure swing is about 0.448 bar. Compare it with the
+liquid-full riser head (approximately 0.514 bar for this fluid); this is a model screening
+example, not independent experimental validation.
 
 ## Choosing the simulation time
 

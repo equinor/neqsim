@@ -58,6 +58,7 @@ import neqsim.process.equipment.reactor.ReformerFurnace;
 import neqsim.process.equipment.reactor.StirredTankReactor;
 import neqsim.process.equipment.reactor.SyngasBurnerZone;
 import neqsim.process.equipment.reactor.WaterGasShiftReactor;
+import neqsim.process.equipment.refrigeration.RefrigerationSystem;
 import neqsim.process.equipment.reservoir.ReservoirCVDsim;
 import neqsim.process.equipment.reservoir.ReservoirDiffLibsim;
 import neqsim.process.equipment.reservoir.ReservoirTPsim;
@@ -283,7 +284,7 @@ public final class EquipmentFactory {
    *
    * <p>
    * This combines recursively discovered classes with enum-backed types such as {@link DistillationColumn} that use
-   * specialized construction. Context-dependent equipment, such as an {@link Ejector} requiring two inlet streams, is
+   * specialized construction. Context-dependent equipment, such as a {@link GORfitter} requiring an inlet stream, is
    * excluded.
    * </p>
    *
@@ -308,7 +309,6 @@ public final class EquipmentFactory {
    */
   private static boolean isNameOnlyConstructible(EquipmentEnum equipmentType) {
     switch (equipmentType) {
-    case Ejector:
     case GORfitter:
     case ReservoirCVDsim:
     case ReservoirDiffLibsim:
@@ -342,6 +342,8 @@ public final class EquipmentFactory {
       return new Separator(name);
     case GasScrubber:
       return new GasScrubber(name);
+    case RefrigerationSystem:
+      return new RefrigerationSystem(name);
     case HeatExchanger:
       return new HeatExchanger(name);
     case Mixer:
@@ -380,7 +382,7 @@ public final class EquipmentFactory {
     case ThreePhaseGasScrubber:
       return new ThreePhaseGasScrubber(name);
     case Ejector:
-      throw new IllegalArgumentException("Ejector requires motive and suction streams. Use createEjector instead.");
+      return new Ejector(name);
     case GORfitter:
       throw new IllegalArgumentException("GORfitter requires an inlet stream. Use createGORfitter instead.");
     case Adjuster:

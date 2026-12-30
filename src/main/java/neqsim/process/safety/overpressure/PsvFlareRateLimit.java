@@ -7,8 +7,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.DoublePredicate;
-import neqsim.mathlib.linearalgebra.ApacheCommonsMathLinearAlgebra;
 import neqsim.mathlib.linearalgebra.LinearAlgebraException;
+import neqsim.mathlib.linearalgebra.OjAlgoLinearAlgebra;
 import neqsim.process.safety.vibration.AcousticInducedVibrationScreening;
 
 /**
@@ -483,7 +483,7 @@ public final class PsvFlareRateLimit implements Serializable {
     }
     double[] c;
     try {
-      c = new ApacheCommonsMathLinearAlgebra().solveLeastSquares(design, offsets);
+      c = new OjAlgoLinearAlgebra().solveLeastSquares(design, offsets);
     } catch (LinearAlgebraException failure) {
       throw new IllegalArgumentException("quadratic pressure fit needs three independent factors", failure);
     }

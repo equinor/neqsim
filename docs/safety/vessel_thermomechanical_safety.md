@@ -92,12 +92,20 @@ flash each step; boil-off transfers moles from the liquid zone to the vapour
 zone; and the vapour discharges through a choked / subsonic orifice. This is a
 screening-grade non-equilibrium method (NEM): all flashes are guarded, so a
 transient property failure degrades a single step rather than aborting the run.
+Set the wall mass and specific heat before either a cold or fire-exposed run.
+The model requires an explicit finite, positive wall heat capacity.
 
 The `NemResult` exposes time-series lists (`timeS`, `pressureBara`,
 `gasTemperatureK`, `liquidTemperatureK`, `wallTemperatureK`, `gasMassKg`,
 `liquidMassKg`) and scalar summaries (`initialPressureBara`,
 `finalGasTemperatureK`, `finalLiquidTemperatureK`,
-`maxTemperatureBifurcationK`, `flashFallbackCount`).
+`maxTemperatureBifurcationK`, `flashFallbackCount`, `temperatureFloorStepCount`,
+`wallUpperLimitStepCount`). For the metal it adds `minimumMetalTemperatureK`,
+`dryWallInnerTemperatureK`, `wettedWallInnerTemperatureK` and the basis of these numbers:
+`insideGasCoefficient`, `insideGasCoefficientCalculated`, `filmCoefficientFallbackCount` and
+`wallThicknessM`. `wallTemperatureK` is only the mean of all metal. Nonzero temperature limit counts identify a
+trajectory in which the model clipped an integrated temperature. Review the
+wall inputs and confirm timestep convergence before using its temperature extrema.
 
 **Cold blowdown and expansion cooling.** The vapour energy balance includes the flow work of the discharged gas,
 $m c_v \, dT = Q - (h - u)\, dm_{out}$ with $h - u = Z R T / M$, so the vapour now cools on depressurization
@@ -105,9 +113,49 @@ $m c_v \, dT = Q - (h - u)\, dm_{out}$ with $h - u = Z R T / M$, so the vapour n
 exchange, so a no-fire blowdown kept the gas at its initial temperature. In a fire case the vapour first dips below
 the liquid and is then superheated by the wall. The fire is applied by default (also when `setFireExposure` is not
 called). For an MDMT check without fire, call `model.setFireEnabled(false)`: the wall then exchanges heat only with
-the contents and the outside is adiabatic. Each step also flashes the liquid zone isenthalpically at the new pressure and moves the vapour it forms to the vapour zone (`setFlashBoilOffEnabled(false)` restores the earlier wall-heat-only boil-off); without it a cold blowdown emptied the vapour zone and stopped early. Only the first liquid phase (oil, else aqueous) forms the liquid zone, so
+the contents and the outside is adiabatic. Each step also flashes the liquid zone at the new pressure, with $dH = dQ + V\,dP$, and moves the vapour it forms to the vapour zone. The latent heat comes from the liquid, which cools (`setFlashBoilOffEnabled(false)` restores the earlier wall-heat-only boil-off); without it a cold blowdown emptied the vapour zone and stopped early. Only the first liquid phase (oil, else aqueous) forms the liquid zone, so
 an oil/water inventory should be lumped into one liquid phase before use. `NonEquilibriumBlowdownModelTest` covers
-both cases (measured 2026-11-21).
+both cases.
+
+**Wall model and coldest metal.** The metal behind the vapour and the metal behind the liquid are separate zones with
+conduction through the thickness. The thickness is wall mass / (density × wall area); `setWallMaterial(k, density)`
+replaces the carbon steel defaults of 45 W/(m·K) and 7850 kg/m³. The vapour-side film coefficient is calculated in
+every step from natural convection (Churchill-Chu) at the vapour state. `setInsideGasCoefficient(h)` replaces it with a
+constant. The liquid side uses the larger of nucleate boiling and natural convection.
+
+```java
+SystemInterface condensate = new SystemSrkEos(293.15, 100.0);
+String[] names = {"methane", "ethane", "propane", "n-butane", "n-pentane", "n-heptane", "nC10"};
+double[] fractions = {0.72, 0.08, 0.05, 0.04, 0.03, 0.05, 0.03};
+for (int i = 0; i < names.length; i++) {
+  condensate.addComponent(names[i], fractions[i]);
+}
+condensate.setMixingRule("classic");
+
+// 50 m3, 50 mm orifice, Cd 0.85. Back pressure and stop pressure are in Pa.
+NemResult cold = new NonEquilibriumBlowdownModel(condensate, 50.0, 0.050, 0.85, 1.013e5)
+    .setFireEnabled(false).setWall(12000.0, 480.0)
+    .setTimeStep(0.5).setMaxTime(900.0).setStopPressure(5.0e5).run();
+double coldestMetalC = cold.minimumMetalTemperatureK - 273.15; // 7.3 °C, wall 28.2 mm thick
+```
+
+In this case the vapour-side coefficient rises to 155 W/(m²·K) near 70 bara and falls to 23 W/(m²·K) at 5 bara. The
+coldest vapour is −54.0 °C and the liquid ends at −5.0 °C. The coldest metal depends strongly on the coefficient, so
+run a range as well:
+
+| Vapour-side coefficient | Coldest dry wall | Coldest wetted wall |
+| --- | --- | --- |
+| calculated | 7.3 °C | 8.9 °C |
+| 30 W/(m²·K) | 12.8 °C | 8.7 °C |
+| 100 W/(m²·K) | 2.1 °C | 8.8 °C |
+| 300 W/(m²·K) | −10.4 °C | 9.3 °C |
+| 1000 W/(m²·K) | −20.6 °C | 9.7 °C |
+
+`minimumMetalTemperatureK` is a screening value, not a qualified minimum design metal temperature. The model has one
+temperature along the height of each zone and no local effects at nozzles, supports or the blowdown line, where jets
+and condensate can make the metal colder. The vapour balance uses constant heat capacities within a step and leaves out
+the heat of condensation in the cold vapour. The model has not been compared with blowdown experiments. The
+coldest fluid temperature of the same run is a lower bound for the metal of the vessel wall.
 
 ---
 
@@ -243,6 +291,53 @@ lists (`time`, `pressureBara`, `temperatureK`, `massKg`, `wallTempK`) and the
 scalar flags `maxFluidTemperatureK`, `minFluidTemperatureK`, `maxPressureBara`,
 `linerOverTemperature`, `linerUnderTemperature`, and `linerLimitsMet`.
 
+### When the filling stops
+
+The inflow is constant until the vessel reaches the target pressure or the supply
+pressure, whichever is lower. Nothing can flow in above the supply pressure. The
+last time step is shortened to end at that pressure. `stopReason` is
+`TARGET_PRESSURE`, `SUPPLY_PRESSURE`, `MAX_TIME` or `NOT_SOLVED`. With
+`NOT_SOLVED` (`isCompleted()` is false) the result is only valid up to the last
+recorded time. The start fluid is not changed by `run()`.
+
+In reality the flow falls as the pressure difference gets smaller. The time to
+reach the supply pressure is therefore too short, which is on the safe side for
+overpressure.
+
+### Vessels with liquid
+
+The vessel may hold gas, liquid or both. `initialLiquidVolumeFraction` and
+`finalLiquidVolumeFraction` show how much of the volume is liquid. When the last
+gas is gone, the pressure rises very fast. `warnings` then tells that the pressure
+changed by more than 20 % in one time step; use a shorter step to see the rise.
+
+Start pressure and pressure after 10 s of a small inflow at the vessel temperature
+(Peng-Robinson), compared with a mass and energy balance with CoolProp:
+
+| Vessel | Inflow | Start, bara | After 10 s, bara | CoolProp, bara |
+|--------|--------|-------------|------------------|----------------|
+| 5 m³ liquid CO₂, 5 °C | 0.01 kg/s from 100 bara | 60.0 | 60.04 | 60.06 |
+| 5 m³ liquid propane, 20 °C | 0.01 kg/s from 25 bara | 15.0 | 15.07 | 15.12 |
+
+The mass in the vessel follows the volume of the equation of state, without the
+volume correction. For a light oil this mass was 3 % (Peng-Robinson) and 16 %
+(SRK) lower than vessel volume times the corrected density. For a liquid-filled
+vessel, check how much the time to the set pressure depends on the equation of
+state.
+
+### Blocked outlet
+
+`BlockedOutletOverpressureAnalyzer` uses the same calculation. Give it the highest
+pressure that the feed can deliver. If this is below the relief set pressure,
+`supplyCanReachSetPressure` and `reliefDemand` are false. That answer is only for
+this feed. Fire and heating of trapped liquid need their own check. For a 20 m³ gas
+vessel at 30 bara, with 5 kg/s in and a relief valve set at 80 bara:
+
+| Supply pressure | Answer |
+|-----------------|--------|
+| 90 bara | reaches 80 bara in 130 s, relief demand |
+| 40 bara | stops at 40 bara, no relief demand from this source |
+
 ---
 
 ## Cryogenic Boil-Off
@@ -309,6 +404,25 @@ temperature-derated allowable tensile strength of the material throughout a fire
 or blowdown transient. Rupture is predicted at the first crossover where the
 stress reaches the allowable strength; the crossover time is found by linear
 interpolation. The temperature derating is supplied by `MaterialStrengthCurve`.
+
+The default `carbonSteel()` and `forApi5LPipeGrade()` paths apply the same
+legacy retained-strength factors to ambient yield and tensile strength. The
+factors are **0.52 at 400 °C** and **0.32 at 500 °C**, relative to their 20 °C
+inputs. API 5L grade lookup only supplies ambient SMYS and SMTS. The
+elevated-temperature factors have unverified provenance, which the result's
+`dataSource` now exposes.
+
+`PipeFireRuptureMaterial.spreadsheetCarbonSteel360Api5lX52()` supplies a
+different workbook benchmark. It uses absolute UTS of 480 MPa at 400 °C
+and 400 MPa at 500 °C with separate strain-rate and rupture-strain inputs.
+Relative to the workbook's **0 °C** point of 545 MPa, those are about 0.881
+and 0.734. Use the appropriate reference temperature when comparing factors.
+This contrast does not establish an equivalent curve for every X52 pipe
+or for LPG vessels. See the [Scandpower fire guidelines, Appendix B](https://www.iomosaic.com/diersweb/docs/Scandpower%20Fire%20Guidelines%20Version%202.pdf)
+for the role and uncertainty of temperature-dependent material data in pipe
+rupture analysis. The code identifies the implementation's workbook source
+separately. The existing factors remain the default. For qualification, select a
+traceable curve for the actual material, failure model and temperature range.
 
 ```java
 import neqsim.process.safety.rupture.VesselRuptureAnalyzer;

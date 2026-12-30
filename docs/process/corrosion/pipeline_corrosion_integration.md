@@ -1,11 +1,11 @@
 ---
 title: "Pipeline Corrosion Integration"
-description: "How to run legacy CO2 corrosion screening and M-001 material selection integrated with pipeline mechanical design in NeqSim. Covers automatic stream extraction, convenience methods, and combined wall thickness + corrosion design."
+description: "How to run NORSOK M-506 Rev. 2 CO2 corrosion screening and M-001 material selection integrated with pipeline mechanical design in NeqSim. Covers automatic stream extraction, convenience methods, and combined wall thickness + corrosion design."
 ---
 
 # Pipeline Corrosion Integration
 
-The NORSOK corrosion analysis module integrates directly with NeqSim's pipeline mechanical design system. After running a pipeline simulation, you can automatically extract operating conditions from the process stream and run the legacy de Waard-Milliams corrosion screen. For an explicit NORSOK M-506 Rev. 2 rate, supply local wall shear stress, in-situ pH and CO2 fugacity to `NorsokM506Rev2.rateMmPerYear`.
+The NORSOK corrosion analysis module integrates directly with NeqSim's pipeline mechanical design system. After running a pipeline simulation, you can automatically extract operating conditions from the process stream and evaluate the NORSOK M-506 Rev. 2 rate for water-wet carbon steel. The pH is estimated from the CO2 content unless you set it on the corrosion model, and the estimate is reported as a warning.
 
 ## Architecture
 
@@ -24,8 +24,8 @@ Pipeline / PipeBeggsAndBrills / AdiabaticPipe
    - Temperature (°C) and pressure (bara)
    - CO2 and H2S mole fractions from gas phase
    - Liquid density and viscosity (after `initPhysicalProperties()`)
-   - Flow velocity from flow rate and pipe diameter
-3. Runs `NorsokM506CorrosionRate.calculate()`
+   - The flow velocity is not extracted. The model default is 2 m/s; set another value with `getCorrosionModel().setFlowVelocityMs(double)`
+3. Runs `NorsokM506CorrosionRate.assessRev2()`
 4. Feeds results to `NorsokM001MaterialSelection.evaluate()`
 5. Applies the resulting corrosion allowance (mm) to the wall thickness calculator
 
@@ -80,7 +80,7 @@ System.out.println("CA: " + pipe.getRecommendedCorrosionAllowanceMm() + " mm");
 
 | Method | Description |
 |--------|-------------|
-| `runCorrosionAnalysis()` | Run legacy corrosion screening and M-001 material selection from stream data |
+| `runCorrosionAnalysis()` | Run M-506 Rev. 2 corrosion screening and M-001 material selection from stream data |
 | `setDesignLifeYears(double)` | Set design life (default 25 years) |
 | `setInhibitorEfficiency(double)` | Set inhibitor efficiency (0.0 – 1.0) |
 | `setGlycolWeightFraction(double)` | Set glycol fraction (0.0 – 1.0) |
@@ -132,7 +132,8 @@ System.out.println(materialSelector.toJson());
 | `setDesignLifeYears(double)` | Design life for CA calculation |
 | `setInhibitorEfficiency(double)` | Inhibitor efficiency (0–1) |
 | `setGlycolWeightFraction(double)` | Glycol weight fraction (0–1) |
-| `getCorrosionRate()` | Corrected rate (mm/yr) |
+| `getCorrosionRate()` | M-506 Rev. 2 rate with inhibitor and glycol factors (mm/yr) |
+| `getCorrosionAssessment()` | The same rate with model name, pH, factors and warnings |
 | `getRecommendedMaterial()` | Material recommendation |
 | `getRecommendedCorrosionAllowanceMm()` | CA (mm) |
 

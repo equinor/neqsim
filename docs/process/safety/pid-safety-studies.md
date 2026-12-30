@@ -29,7 +29,7 @@ Run the studies after `PidStandardConnectionProposals.complete(...)` and before
 | Design pressure | max(operating x 1.10, operating + 3.5 bar), gauge | relief valve `studyProtectedDesignPressureBarg`; equipment callout `DESIGN: ... (PROP.)` |
 | Relief, blocked outlet | Inlet flashed at relieving pressure; all vapour relieved | `studyReliefCases` |
 | Relief, external fire | API 521: Q = 43200 F A^0.82 W on the wetted area at normal liquid level; latent heat from a bubble-point flash at relieving pressure | `studyReliefCases` |
-| Relief, gas blow-by | A liquid valve from a higher-pressure vessel fails open: IEC 60534 choked gas flow with the valve's rated Cv | `studyReliefCases`; the HAZOP of the upstream vessel |
+| Relief, gas blow-by | A liquid valve from a higher-pressure vessel fails open: IEC 60534 gas flow, choked or not, with the valve's Kv at 100 % opening | `studyReliefCases`; the HAZOP of the upstream vessel |
 | Relief valve size | API 520 gas sizing for the governing case; standard orifice letter | `studySetPressureBarg`, `studyRelievingRateKgPerH`, `studyOrifice`; drawing `SET 64.9 barg / J`; DEXPI `SetPressureHigh` |
 | Blowdown | `DepressurizationSimulator`, vapour withdrawal, smallest orifice reaching the lower of 6.9 barg and 50 % of design pressure within 15 min (API 521) | `orificeSizing`, `studyPeakBlowdownRateKgPerH`, `studyMinimumFluidTemperatureC`; drawing `RO 8 mm` |
 | Flare load | Simultaneous blowdown of every sized segment against the largest single relief case | `flareLoad` in the report |
@@ -51,8 +51,8 @@ Findings in the result and the report list what the studies could not settle. Ty
   blowdown. Review the material selection.
 - `FIRE_CASE_SUPERCRITICAL`: the liquid has no distinct latent heat at relieving pressure. Use the
   API 521 supercritical method.
-- `BLOWBY_VALVE_CV_ASSUMED`: the liquid valve runs fully open in the model, so its operating Cv is used
-  as the rated Cv. Use the datasheet Cv.
+- `BLOWBY_VALVE_CV_ASSUMED`: the liquid valve runs fully open in the model, so its calculated Cv only
+  covers the normal flow. A real valve is larger and passes more gas. Use the datasheet Cv.
 - `SIF_FINAL_ELEMENT_REQUIRED`: a trip has no final element yet (typically the low-low level trip).
 - `SIF_REDUNDANT_FINAL_ELEMENT`: the SIL target needs a second valve in series, which is not drawn.
 

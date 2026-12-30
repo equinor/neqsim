@@ -254,7 +254,7 @@ The model is set per tubing element with `TubingModel`:
 
 | `TubingModel` | Method | Typical use |
 |---------------|--------|-------------|
-| `SIMPLIFIED` (default) | Homogeneous gravity plus Darcy friction, below | Fast screening, single-phase wells |
+| `SIMPLIFIED` (default) | Gravity plus Darcy friction in segments, no slip between gas and liquid | Single-phase wells, fast screening |
 | `BEGGS_BRILL` | `PipeBeggsAndBrills` | General multiphase, deviated wells |
 | `HAGEDORN_BROWN` | `PipeHagedornBrown` | Vertical oil wells |
 | `GRAY` | `PipeGray` | Gas and condensate wells |
@@ -265,13 +265,29 @@ The correlation models run the NeqSim multiphase pipe class along the tubing
 from the bottomhole node pressure and temperature, flashing the fluid in each
 segment, so liquid holdup and slip are included. If a correlation fails at a
 trial point, the element falls back to the simplified model for that
-evaluation. `NetworkPipe.getTubingModelStatus()` records the model actually used:
+evaluation. When the pressure runs out in a tubing or a Beggs and Brill pipe, the
+trial flow is too high. No other model is used then: the head loss is
+extended from the largest flow that the selected model can pass, so the solver
+goes back to a lower flow. `NetworkPipe.getTubingModelStatus()` records the model
+actually used:
 
 - `TUBING_HAGEDORN_BROWN` or `TUBING_BEGGS_BRILL_GASLIFT`: the selected correlation ran.
 - `TUBING_GRAY_FALLBACK_SIMPLIFIED`: the correlation failed and the simplified model was used.
+  `runProcess` then has the quality gate `warning`.
+- `TUBING_GRAY_FLOW_ABOVE_CAPACITY`: the pressure ran out at the last trial flow. This is not a solution.
 - `TUBING_VFP_TABLE_EXTRAPOLATED`: the VFP lookup extrapolated outside the table.
 
 The status names the model, so the other correlations give the same forms.
+
+Methane from 250 bara with 1 kg/s/bar, 2500 m vertical tubing of 0.1 m and a 3 km line of 0.2 m, at
+60 °C. The hand values are stepwise with CoolProp density and viscosity:
+
+| Sink, bara | Hand, kg/s | `SIMPLIFIED` | `BEGGS_BRILL` |
+|-----------:|-----------:|-------------:|--------------:|
+| 60 | 19.55 | 19.44 | 19.91 |
+| 30 | 20.20 | 20.14 | 20.75 |
+| 10 | 20.39 | 20.36 | 21.05 |
+| 5 | 20.41 | 20.38 | 21.09 |
 
 ```java
 // Vertical oil well: reservoir -> IPR -> bottomhole -> Hagedorn-Brown tubing -> wellhead
@@ -648,13 +664,39 @@ the simplified tubing model and `DARCY_WEISBACH` pipes there and run correlation
 | Field | Meaning |
 |-------|---------|
 | node `type` | `source` (fixed pressure), `junction`, or `sink` with `pressure_bara` (fixed pressure) or `rate_kg_hr` |
+| fluid `tbpFractions` | petroleum cuts, see below |
 | node `fluid` | name of an entry under top-level `fluids`; turns on composition mixing |
 | `wellIPR` | `productivityIndex_kg_s_bar` for liquid inflow, `productivityIndex_kg_s_bar2` for gas |
-| `tubing` `model` | `SIMPLIFIED`, `BEGGS_BRILL`, `HAGEDORN_BROWN`, `GRAY`, `MUKHERJEE_BRILL` |
+| `tubing` `model` | `SIMPLIFIED`, `BEGGS_BRILL`, `HAGEDORN_BROWN`, `GRAY`, `MUKHERJEE_BRILL`, `VFP_TABLE` |
+| `tubing` `vfpTable` | VFPPROD text for `VFP_TABLE`. `length_m` and `diameter_m` are then not needed |
+| `tubing` gas lift | `gasLiftRate_kg_hr` or `gasLiftRate_Sm3_day`, and `gasLiftDepth_m` (default: tubing bottom) |
+| `liftGas` | top-level fluid with the lift-gas composition. The default is the produced gas |
 | `pipe` `hydraulicModel` | `BEGGS_BRILL` (default), `DARCY_WEISBACH`, `TWO_FLUID` |
 | pipe thermal fields | `heatTransferCoefficient_W_m2K`, `ambientTemperature_C`, `wallThickness_m` |
 | `settings.thermal` | carries source temperature downstream and applies pipe heat transfer |
+| `settings.couplingFlowTolerance_kg_s` | largest accepted change of any element rate between two outer iterations, default 1e-6 kg/s |
+| `settings.couplingPressureTolerance_Pa` | largest accepted change of any node pressure between two outer iterations, default 10 Pa |
+| `settings.couplingMaxIterations` | limit of the outer loop, default 20 |
 | `settings.timeout_ms` | optional positive integer solve budget, checked cooperatively between iterations and thermal edges, not during a flash |
+
+#### Coupling tolerances for thermal and multi-fluid networks
+
+A network with `thermal`, `compositional` or a fluid per well has two loops. The inner loop solves the hydraulics to
+`tolerance_Pa`. The outer loop repeats it with updated fluid properties until rates and pressures stop changing. The
+default outer tolerances are tight, and Beggs-Brill with multiphase flashes can have more numerical noise than that, so a
+large network can return `not_converged` with an inner residual below `tolerance_Pa`.
+
+The reply then shows which loop stopped the calculation. `coupling` holds `outerIterations`, `flowResidual_kg_s`,
+`pressureResidual_Pa`, `temperatureResidual_K`, the tolerances in use, and `unmetCriteria` with any of `hydraulic`,
+`compositionAndTemperature`, `couplingFlow` and `couplingPressure`. If only the last two are listed, choose tolerances
+that suit the study, for example:
+
+```json
+"settings": {"tolerance_Pa": 200.0, "thermal": true, "couplingFlowTolerance_kg_s": 0.02,
+             "couplingPressureTolerance_Pa": 2000.0, "couplingMaxIterations": 20}
+```
+
+Compare the reported residuals with the accuracy you need before you use the result.
 
 Set `fluid.temperature_C` explicitly even with `thermal: false`. The template
 temperature affects hydraulic properties and is reported as `fluidTemplateTemperature_C`
@@ -670,12 +712,45 @@ element and node for hydraulic state failures, and `NETWORK_NOT_CONVERGED`
 identifies the largest head and mass residual locations when available.
 These locations describe the last iterate, not necessarily the root cause.
 
+#### Petroleum cuts in network fluids
+
+`fluid` and each entry under `fluids` accept `tbpFractions`, in the format of the `runProcess` fluid block:
+
+```json
+"fluid": {"model": "SRK", "temperature_C": 80.0, "pressure_bara": 150.0,
+          "components": {"methane": 0.45, "propane": 0.10},
+          "tbpFractions": [
+            {"name": "C7", "moleFraction": 0.20, "molarMass_kg_mol": 0.100, "density_g_cm3": 0.74},
+            {"name": "C15", "moleFraction": 0.25, "molarMass_kg_mol": 0.210, "density_g_cm3": 0.83}]}
+```
+
+The Pedersen correlations give the critical properties. Wells that mix need the same cuts, with the same molar mass and
+density, in each fluid; only the amounts may differ. `arrivalProcess` returns the cuts in the same format. Versions up to
+3.32.0 ignored `tbpFractions` without a message. `plusFraction`, `characterizedComponents` and E300 input are refused, so
+split a plus fraction first.
+
 The result has `status` (`success`, `not_converged` or `error`), `iterations`, `maxResidual_Pa`,
 `massBalanceError`, a pressure and temperature per node, and rate, pressure drop and model status per element. A
 well reports `FLOWING`, `NO_FLOW` or `CROSS_FLOW`. A `not_converged` result holds the last iterate and is not an
 operating point. `toJson()` and `fromJson()` on `LoopedPipeNetwork` now also carry the inflow parameters and the
 tubing inclination, model and segment count, so a replayed well network gives the same solution. A VFP lift table
 is runtime data and must be bound again with `addTubingVfp`.
+
+#### Gas lift and VFP tables in JSON
+
+```json
+"liftGas": {"temperature_C": 80.0, "pressure_bara": 100.0, "components": {"methane": 0.9, "ethane": 0.1}},
+"elements": [
+  {"name": "W1_tubing", "type": "tubing", "from": "W1_bh", "to": "W1_wh", "length_m": 2500.0, "diameter_m": 0.1,
+   "model": "BEGGS_BRILL", "gasLiftRate_Sm3_day": 50000.0, "gasLiftDepth_m": 2000.0}]
+```
+
+`gasLiftDepth_m` is the measured depth below the tubing top. Gas lift needs a correlation model. The lift gas changes the
+pressure loss of the tubing only: the reported rates and the downstream pipes exclude it, and the reply has a warning.
+Add a gas source at the wellhead if the flowline must carry the gas. A VFP table has one fixed lift quantity, so a
+gas-lift rate together with `VFP_TABLE` is refused. The text of `vfpTable` follows the same rules as
+`VfpTable.fromString`: gas rate, WGR and OGR or GOR axes. The reply warns when the solution is outside the table axes and
+gives no velocity for the element. Versions up to 3.32.0 ignored the gas-lift fields without a message.
 
 ### Adaptive Relaxation
 

@@ -66,6 +66,12 @@ public class SeparatorPerformanceCalculator implements Serializable {
   /** Gravitational acceleration [m/s2]. */
   private static final double G = 9.81;
 
+  /**
+   * Smallest liquid flow used in a residence time [m3/s]. A liquid that stands still has no finite residence time; this
+   * limit gives a very long one instead of a division by zero.
+   */
+  private static final double MIN_LIQUID_FLOW = 1.0e-9;
+
   // -- Configuration --
 
   /** Inlet droplet size distribution for liquid-in-gas. */
@@ -121,6 +127,21 @@ public class SeparatorPerformanceCalculator implements Serializable {
    * thermodynamic system.
    */
   private double oilVolumeFraction = 0.5;
+
+  /** Whether the actual volume flows are known. When false the liquid flow is estimated from the gas velocity. */
+  private boolean actualVolumeFlowsKnown = false;
+
+  /** Actual gas volume flow [m3/s]; only used when the flows are known. */
+  private double actualGasVolumeFlow = 0.0;
+
+  /** Actual oil volume flow [m3/s]; only used when the flows are known. */
+  private double actualOilVolumeFlow = 0.0;
+
+  /** Actual water volume flow [m3/s]; only used when the flows are known. */
+  private double actualWaterVolumeFlow = 0.0;
+
+  /** Liquid residence time used in the last calculation [s], 0 when none was calculated. */
+  private double liquidResidenceTime = 0.0;
 
   /** Whether to apply turbulent diffusion correction to the gravity cut diameter. */
   private boolean applyTurbulenceCorrection = true;
@@ -203,6 +224,13 @@ public class SeparatorPerformanceCalculator implements Serializable {
    * <p>
    * This method calculates entrainment fractions for all relevant phase pairs based on the configured droplet size
    * distributions, grade efficiency curves, and separator geometry.
+   * </p>
+   *
+   * <p>
+   * Call {@link #setActualVolumeFlows(double, double, double)} first. The inlet pipe velocities and the residence times
+   * are then flow divided by area and volume divided by flow. Without the flows only the gas velocity in the vessel is
+   * known, and the liquid flow is a rough estimate from that velocity and the liquid level;
+   * {@link #isLiquidFlowEstimated()} is then true.
    * </p>
    *
    * @param gasDensity gas phase density [kg/m3]
@@ -288,6 +316,7 @@ public class SeparatorPerformanceCalculator implements Serializable {
     // --- Gas-liquid separation ---
     if (gasLiquidDSD != null && (oilDensity > 0 || waterDensity > 0)) {
       double liquidDensity = (oilDensity > 0) ? oilDensity : waterDensity;
+      kFactor = SeparatorGeometryCalculator.calcKFactor(gasVelocity, gasDensity, liquidDensity);
 
       calcGasLiquidSeparation(gasDensity, liquidDensity, gasViscosity, gasVelocity, vesselDiameter, vesselLength,
           orientation, liquidLevelFraction);
@@ -322,12 +351,9 @@ public class SeparatorPerformanceCalculator implements Serializable {
 
     // --- Build API 12J compliance if enough info is available ---
     if (gravityCutDiameter > 0) {
-      double liqResTime = estimateLiquidResidenceTime(vesselDiameter, vesselLength, orientation, liquidLevelFraction,
+      liquidResidenceTime = calcLiquidResidenceTime(vesselDiameter, vesselLength, orientation, liquidLevelFraction,
           gasVelocity);
-      boolean hasMe = (mistEliminatorCurve != null);
-      boolean isThreePhase = (oilDensity > 0 && waterDensity > 0);
-      apiComplianceResult = DropletSettlingCalculator.checkApi12JCompliance(gravityCutDiameter, kFactor, hasMe,
-          liqResTime, orientation, isThreePhase);
+      updateApiCompliance(orientation, oilDensity > 0 && waterDensity > 0);
     }
   }
 
@@ -374,10 +400,17 @@ public class SeparatorPerformanceCalculator implements Serializable {
       flowRegimeCalc = new MultiphaseFlowRegime();
     }
 
-    // Estimate superficial liquid velocity from gas velocity and liquid fraction
-    double superficialLiquidVelocity = gasVelocity * liquidLevelFraction / (1.0 - liquidLevelFraction + 1e-10);
-    if (superficialLiquidVelocity < 0.001) {
-      superficialLiquidVelocity = 0.01; // minimum to avoid degenerate regime
+    // Velocities in the inlet pipe: actual flow divided by the pipe area. The gas velocity of the vessel is only used
+    // as a stand-in when the flows are not known.
+    double pipeArea = Math.PI * inletPipeDiameter * inletPipeDiameter / 4.0;
+    double pipeGasVelocity;
+    double pipeLiquidVelocity;
+    if (actualVolumeFlowsKnown) {
+      pipeGasVelocity = actualGasVolumeFlow / pipeArea;
+      pipeLiquidVelocity = (actualOilVolumeFlow + actualWaterVolumeFlow) / pipeArea;
+    } else {
+      pipeGasVelocity = gasVelocity;
+      pipeLiquidVelocity = estimateSuperficialLiquidVelocity(gasVelocity, liquidLevelFraction);
     }
 
     // Configure and run flow regime prediction
@@ -387,8 +420,8 @@ public class SeparatorPerformanceCalculator implements Serializable {
     flowRegimeCalc.setLiquidViscosity(liquidViscosity);
     flowRegimeCalc.setSurfaceTension(surfaceTension);
     flowRegimeCalc.setPipeDiameter(inletPipeDiameter);
-    flowRegimeCalc.setGasSuperficialVelocity(gasVelocity);
-    flowRegimeCalc.setLiquidSuperficialVelocity(superficialLiquidVelocity);
+    flowRegimeCalc.setGasSuperficialVelocity(pipeGasVelocity);
+    flowRegimeCalc.setLiquidSuperficialVelocity(pipeLiquidVelocity);
     flowRegimeCalc.setPipeOrientation(isVertical ? "vertical" : "horizontal");
     flowRegimeCalc.predict();
     inletFlowRegime = flowRegimeCalc.getPredictedRegime();
@@ -406,10 +439,8 @@ public class SeparatorPerformanceCalculator implements Serializable {
       inletDeviceModel = new InletDeviceModel(InletDeviceModel.InletDeviceType.HALF_PIPE);
     }
 
-    // Estimate actual volume flows from superficial velocities and pipe area
-    double pipeArea = Math.PI * inletPipeDiameter * inletPipeDiameter / 4.0;
-    double gasVolumeFlow = gasVelocity * pipeArea;
-    double liquidVolumeFlow = superficialLiquidVelocity * pipeArea;
+    double gasVolumeFlow = pipeGasVelocity * pipeArea;
+    double liquidVolumeFlow = pipeLiquidVelocity * pipeArea;
 
     inletDeviceModel.setInletNozzleDiameter(inletPipeDiameter);
     if (workingDSD != null) {
@@ -435,19 +466,8 @@ public class SeparatorPerformanceCalculator implements Serializable {
     geometryCalc.setTangentToTangentLength(vesselLength);
     geometryCalc.setNormalLiquidLevel(liquidLevelFraction);
 
-    // Estimate actual vessel flows from vessel geometry
-    double vesselArea = Math.PI * vesselDiameter * vesselDiameter / 4.0;
-    double vesselGasFlow = gasVelocity * vesselArea * (1.0 - liquidLevelFraction);
-    double vesselLiquidFlow = superficialLiquidVelocity * vesselArea * liquidLevelFraction;
-
-    if (oilDensity > 0 && waterDensity > 0) {
-      // Three-phase: use configured oil volume fraction (default 0.5; set via setOilVolumeFraction)
-      double oilFrac = Math.max(0.01, Math.min(0.99, oilVolumeFraction));
-      geometryCalc.calculateThreePhase(vesselGasFlow, vesselLiquidFlow * oilFrac, vesselLiquidFlow * (1.0 - oilFrac),
-          oilFrac);
-    } else {
-      geometryCalc.calculate(vesselGasFlow, vesselLiquidFlow);
-    }
+    calcVesselGeometry(gasVelocity, pipeLiquidVelocity, vesselDiameter, liquidLevelFraction,
+        oilDensity > 0 && waterDensity > 0);
 
     // K-factor from Souders-Brown
     kFactor = SeparatorGeometryCalculator.calcKFactor(gasVelocity, gasDensity, liquidDensity);
@@ -512,15 +532,12 @@ public class SeparatorPerformanceCalculator implements Serializable {
 
     // --- API 12J compliance check ---
     if (gravityCutDiameter > 0) {
-      double liqResTime = geometryCalc.getLiquidResidenceTime();
-      if (liqResTime <= 0) {
-        liqResTime = estimateLiquidResidenceTime(vesselDiameter, vesselLength, orientation, liquidLevelFraction,
+      liquidResidenceTime = geometryCalc.getLiquidResidenceTime();
+      if (liquidResidenceTime <= 0) {
+        liquidResidenceTime = calcLiquidResidenceTime(vesselDiameter, vesselLength, orientation, liquidLevelFraction,
             gasVelocity);
       }
-      boolean hasMe = (mistEliminatorCurve != null);
-      boolean isThreePhase = (oilDensity > 0 && waterDensity > 0);
-      apiComplianceResult = DropletSettlingCalculator.checkApi12JCompliance(gravityCutDiameter, kFactor, hasMe,
-          liqResTime, orientation, isThreePhase);
+      updateApiCompliance(orientation, oilDensity > 0 && waterDensity > 0);
     }
 
     // Apply inlet device bulk efficiency (pre-gravity removal)
@@ -545,12 +562,12 @@ public class SeparatorPerformanceCalculator implements Serializable {
     // ============================================================
     if (gasBubbleDSD != null && liquidDensity > 0) {
       double liquidHeight = geometryCalc.getEffectiveLiquidSettlingHeight();
-      double liquidResidenceTime = geometryCalc.getLiquidResidenceTime();
-      if (liquidResidenceTime <= 0) {
-        liquidResidenceTime = 120.0;
+      double bubbleResidenceTime = geometryCalc.getLiquidResidenceTime();
+      if (bubbleResidenceTime <= 0) {
+        bubbleResidenceTime = 120.0;
       }
 
-      double bubbleCutDiameter = DropletSettlingCalculator.calcCriticalDiameter(liquidHeight, liquidResidenceTime,
+      double bubbleCutDiameter = DropletSettlingCalculator.calcCriticalDiameter(liquidHeight, bubbleResidenceTime,
           liquidDensity, gasDensity, liquidViscosity);
       GradeEfficiencyCurve bubbleGravity = GradeEfficiencyCurve.gravity(bubbleCutDiameter);
       double bubbleEff = bubbleGravity.calcOverallEfficiency(gasBubbleDSD);
@@ -605,6 +622,96 @@ public class SeparatorPerformanceCalculator implements Serializable {
         liquidLiquidGravityEfficiency = gravEff;
       }
     }
+  }
+
+  /**
+   * Guesses the liquid velocity from the gas velocity and the liquid level, for use without actual flows.
+   *
+   * @param gasVelocity gas velocity in the vessel [m/s]
+   * @param liquidLevelFraction liquid level fraction [0-1]
+   * @return estimated superficial liquid velocity [m/s]
+   */
+  private static double estimateSuperficialLiquidVelocity(double gasVelocity, double liquidLevelFraction) {
+    double estimate = gasVelocity * liquidLevelFraction / (1.0 - liquidLevelFraction + 1e-10);
+    return estimate < 0.001 ? 0.01 : estimate; // minimum to avoid degenerate regime
+  }
+
+  /**
+   * Calculates areas, settling heights and residence times of the vessel from the volume flows through it.
+   *
+   * @param gasVelocity gas velocity in the vessel [m/s], used to estimate the flows when they are not known
+   * @param estimatedLiquidVelocity estimated liquid velocity [m/s], used when the flows are not known
+   * @param vesselDiameter vessel internal diameter [m]
+   * @param liquidLevelFraction liquid level fraction [0-1]
+   * @param threePhase true when both oil and water are present
+   */
+  private void calcVesselGeometry(double gasVelocity, double estimatedLiquidVelocity, double vesselDiameter,
+      double liquidLevelFraction, boolean threePhase) {
+    double gasFlow;
+    double oilFlow;
+    double waterFlow;
+    if (actualVolumeFlowsKnown) {
+      gasFlow = actualGasVolumeFlow;
+      oilFlow = Math.max(actualOilVolumeFlow, MIN_LIQUID_FLOW);
+      waterFlow = Math.max(actualWaterVolumeFlow, MIN_LIQUID_FLOW);
+    } else {
+      // Three-phase: use configured oil volume fraction (default 0.5; set via setOilVolumeFraction)
+      double vesselArea = Math.PI * vesselDiameter * vesselDiameter / 4.0;
+      double oilShare = Math.max(0.01, Math.min(0.99, oilVolumeFraction));
+      double liquidFlow = estimatedLiquidVelocity * vesselArea * liquidLevelFraction;
+      gasFlow = gasVelocity * vesselArea * (1.0 - liquidLevelFraction);
+      oilFlow = liquidFlow * oilShare;
+      waterFlow = liquidFlow * (1.0 - oilShare);
+    }
+    if (threePhase) {
+      geometryCalc.calculateThreePhase(gasFlow, oilFlow, waterFlow, oilFlow / (oilFlow + waterFlow));
+    } else {
+      geometryCalc.calculate(gasFlow, oilFlow + waterFlow);
+    }
+  }
+
+  /**
+   * Calculates how long the liquid stays in the vessel: liquid volume divided by liquid flow. Falls back to the
+   * estimate from the gas velocity when the flows are not known.
+   *
+   * @param diameter vessel internal diameter [m]
+   * @param length vessel tangent-to-tangent length [m]
+   * @param orientation "horizontal" or "vertical"
+   * @param liquidLevelFrac liquid level as fraction of the diameter (horizontal) or length (vertical) [0-1]
+   * @param gasVelocity gas velocity in the vessel [m/s]
+   * @return liquid residence time [s]
+   */
+  private double calcLiquidResidenceTime(double diameter, double length, String orientation, double liquidLevelFrac,
+      double gasVelocity) {
+    if (!actualVolumeFlowsKnown) {
+      return estimateLiquidResidenceTime(diameter, length, orientation, liquidLevelFrac, gasVelocity);
+    }
+    double liquidVolume;
+    if ("vertical".equalsIgnoreCase(orientation)) {
+      liquidVolume = Math.PI * diameter * diameter / 4.0 * length * liquidLevelFrac;
+    } else {
+      liquidVolume = SeparatorGeometryCalculator.calcSegmentArea(diameter, diameter * liquidLevelFrac) * length;
+    }
+    return liquidVolume / Math.max(actualOilVolumeFlow + actualWaterVolumeFlow, MIN_LIQUID_FLOW);
+  }
+
+  /**
+   * Compares the calculated cut diameter, K-factor and liquid residence time with API 12J, and says in the comment on
+   * the liquid section when the liquid flow was only estimated.
+   *
+   * @param orientation "horizontal" or "vertical"
+   * @param threePhase true when both oil and water are present
+   */
+  private void updateApiCompliance(String orientation, boolean threePhase) {
+    DropletSettlingCalculator.ApiComplianceResult check = DropletSettlingCalculator.checkApi12JCompliance(
+        gravityCutDiameter, kFactor, mistEliminatorCurve != null, liquidResidenceTime, orientation, threePhase);
+    if (!actualVolumeFlowsKnown) {
+      check = new DropletSettlingCalculator.ApiComplianceResult(check.gasLiquidSectionCompliant,
+          check.liquidSectionCompliant, check.gasLiquidComment,
+          check.liquidComment + "; liquid flow is estimated from the gas velocity", check.gravityCutDiameter_um,
+          check.kFactorUtilization);
+    }
+    apiComplianceResult = check;
   }
 
   /**
@@ -741,13 +848,12 @@ public class SeparatorPerformanceCalculator implements Serializable {
     }
 
     // Compute liquid residence time from vessel geometry and continuity (not hardcoded)
-    double liquidResidenceTime = estimateLiquidResidenceTime(diameter, length, orientation, liquidLevelFrac,
-        gasVelocity);
+    double bubbleResidenceTime = calcLiquidResidenceTime(diameter, length, orientation, liquidLevelFrac, gasVelocity);
     if (liquidHeight <= 0) {
-      liquidResidenceTime = 0.0;
+      bubbleResidenceTime = 0.0;
     }
 
-    double bubbleCutDiameter = DropletSettlingCalculator.calcCriticalDiameter(liquidHeight, liquidResidenceTime,
+    double bubbleCutDiameter = DropletSettlingCalculator.calcCriticalDiameter(liquidHeight, bubbleResidenceTime,
         liquidDensity, gasDensity, liquidViscosity);
 
     GradeEfficiencyCurve bubbleGravity = GradeEfficiencyCurve.gravity(bubbleCutDiameter);
@@ -781,12 +887,17 @@ public class SeparatorPerformanceCalculator implements Serializable {
 
     // Assume oil-water interface is at mid-liquid level
     double settlingHeight = liquidHeight / 2.0;
-    // Default residence time for liquid-liquid separation
-    double liquidResidenceTime = 300.0; // 5 minutes default
+    // A time set by the user goes first, then the time from the actual flows, then a default of 5 minutes
+    double settlingTime = 300.0;
+    if (liquidLiquidResidenceTimeOverride > 0) {
+      settlingTime = liquidLiquidResidenceTimeOverride;
+    } else if (actualVolumeFlowsKnown) {
+      settlingTime = calcLiquidResidenceTime(diameter, length, orientation, liquidLevelFrac, 0.0);
+    }
 
     // Water droplets settling in oil (water-in-oil)
     if (waterInOilDSD != null) {
-      double dCut = DropletSettlingCalculator.calcCriticalDiameter(settlingHeight, liquidResidenceTime, oilDensity,
+      double dCut = DropletSettlingCalculator.calcCriticalDiameter(settlingHeight, settlingTime, oilDensity,
           waterDensity, oilViscosity);
 
       GradeEfficiencyCurve gravityCurve = GradeEfficiencyCurve.gravity(dCut);
@@ -802,7 +913,7 @@ public class SeparatorPerformanceCalculator implements Serializable {
 
     // Oil droplets rising in water (oil-in-water)
     if (oilInWaterDSD != null) {
-      double dCut = DropletSettlingCalculator.calcCriticalDiameter(settlingHeight, liquidResidenceTime, waterDensity,
+      double dCut = DropletSettlingCalculator.calcCriticalDiameter(settlingHeight, settlingTime, waterDensity,
           oilDensity, waterViscosity);
 
       GradeEfficiencyCurve gravityCurve = GradeEfficiencyCurve.gravity(dCut);
@@ -835,6 +946,8 @@ public class SeparatorPerformanceCalculator implements Serializable {
     liquidLiquidGravityEfficiency = 0.0;
     kFactor = 0.0;
     kFactorUtilization = 0.0;
+    liquidResidenceTime = 0.0;
+    apiComplianceResult = null;
     inletDeviceBulkEfficiency = 0.0;
     inletFlowRegime = null;
     mistEliminatorFlooded = false;
@@ -852,6 +965,9 @@ public class SeparatorPerformanceCalculator implements Serializable {
     result.put("gravitySectionEfficiency", gravitySectionEfficiency);
     result.put("mistEliminatorEfficiency", mistEliminatorEfficiency);
     result.put("gravityCutDiameter_um", gravityCutDiameter * 1e6);
+    result.put("kFactor", kFactor);
+    result.put("liquidResidenceTime_s", liquidResidenceTime);
+    result.put("liquidFlowBasis", actualVolumeFlowsKnown ? "ACTUAL" : "ESTIMATED_FROM_GAS_VELOCITY");
     result.put("oilInGasFraction", oilInGasFraction);
     result.put("waterInGasFraction", waterInGasFraction);
     result.put("gasInOilFraction", gasInOilFraction);
@@ -881,7 +997,6 @@ public class SeparatorPerformanceCalculator implements Serializable {
     // Enhanced calculation results
     if (useEnhancedCalculation) {
       result.put("enhancedCalculation", true);
-      result.put("kFactor", kFactor);
       result.put("kFactorUtilization", kFactorUtilization);
       result.put("mistEliminatorFlooded", mistEliminatorFlooded);
       result.put("inletDeviceBulkEfficiency", inletDeviceBulkEfficiency);
@@ -989,6 +1104,71 @@ public class SeparatorPerformanceCalculator implements Serializable {
    */
   public double getMistEliminatorEfficiency() {
     return mistEliminatorEfficiency;
+  }
+
+  /**
+   * Sets the actual volume flows through the separator, at the pressure and temperature in the vessel.
+   *
+   * <p>
+   * They give the velocities in the inlet pipe and the residence times. A {@code Separator} sets them before every
+   * calculation. The values are kept until they are set again or removed with {@link #clearActualVolumeFlows()}.
+   * </p>
+   *
+   * @param gasFlow actual gas flow [m3/s]
+   * @param oilFlow actual oil flow [m3/s], 0 if no oil
+   * @param waterFlow actual water flow [m3/s], 0 if no water
+   * @throws IllegalArgumentException if a flow is negative or not a finite number
+   */
+  public void setActualVolumeFlows(double gasFlow, double oilFlow, double waterFlow) {
+    requireValidFlow("gas", gasFlow);
+    requireValidFlow("oil", oilFlow);
+    requireValidFlow("water", waterFlow);
+    actualGasVolumeFlow = gasFlow;
+    actualOilVolumeFlow = oilFlow;
+    actualWaterVolumeFlow = waterFlow;
+    actualVolumeFlowsKnown = true;
+  }
+
+  /**
+   * Refuses a volume flow that is negative, infinite or not a number.
+   *
+   * @param phaseName phase name for the message
+   * @param flow volume flow [m3/s]
+   * @throws IllegalArgumentException if the flow is not valid
+   */
+  private static void requireValidFlow(String phaseName, double flow) {
+    if (!Double.isFinite(flow) || flow < 0.0) {
+      throw new IllegalArgumentException(
+          "Actual " + phaseName + " volume flow must be zero or positive and finite, but is " + flow + " m3/s");
+    }
+  }
+
+  /**
+   * Removes the actual volume flows. The next calculation estimates the liquid flow from the gas velocity.
+   */
+  public void clearActualVolumeFlows() {
+    actualVolumeFlowsKnown = false;
+    actualGasVolumeFlow = 0.0;
+    actualOilVolumeFlow = 0.0;
+    actualWaterVolumeFlow = 0.0;
+  }
+
+  /**
+   * Tells whether the liquid flow is only an estimate, because no actual volume flows were given.
+   *
+   * @return true when residence times and inlet velocities are based on an estimated liquid flow
+   */
+  public boolean isLiquidFlowEstimated() {
+    return !actualVolumeFlowsKnown;
+  }
+
+  /**
+   * Gets the liquid residence time that was compared with API 12J in the last calculation.
+   *
+   * @return liquid residence time [s], 0 when it was not calculated
+   */
+  public double getLiquidResidenceTime() {
+    return liquidResidenceTime;
   }
 
   /**

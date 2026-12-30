@@ -46,6 +46,12 @@ public abstract class ComponentEos extends Component implements ComponentEosInte
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Logarithm of the smallest number with full double precision. */
+  private static final double MIN_NORMAL_LOG = -708.0;
+
+  /** Last evaluated logarithmic fugacity coefficient, used when the coefficient is too small to be stored. */
+  private double underflowLogFugacity = 0.0;
+
   public double a = 1;
 
   public double b = 1;
@@ -274,6 +280,20 @@ public abstract class ComponentEos extends Component implements ComponentEosInte
     attractiveTermNumber = i;
   }
 
+  /**
+   * Checks whether the component has fitted Twu-Coon parameters.
+   *
+   * @return true if at least one parameter is not zero
+   */
+  private boolean hasTwuCoonParams() {
+    for (double parameter : getTwuCoonParams()) {
+      if (parameter != 0.0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private AttractiveTermInterface selectAttractiveTerm(int i) {
     switch (i) {
     case 0:
@@ -301,7 +321,10 @@ public abstract class ComponentEos extends Component implements ComponentEosInte
     case 11:
       return new AttractiveTermTwuCoon(this);
     case 12:
-      return new AttractiveTermTwuCoonParam(this, getTwuCoonParams());
+      // Zero means "no fitted values". The function would then be 1 at all temperatures, which gives a vapour
+      // pressure that is several times too high. Use the ordinary SRK function of the acentric factor instead.
+      return hasTwuCoonParams() ? new AttractiveTermTwuCoonParam(this, getTwuCoonParams())
+          : new AttractiveTermSrk(this);
     case 13:
       return new AttractiveTermMatCopPR(this, getMatiascopemanParamsPR());
     case 14:
@@ -427,8 +450,23 @@ public abstract class ComponentEos extends Component implements ComponentEosInte
   /** {@inheritDoc} */
   @Override
   public double fugcoef(PhaseInterface phase) {
-    fugacityCoefficient = Math.exp(calculateLogFugacityCoefficient(phase));
+    underflowLogFugacity = calculateLogFugacityCoefficient(phase);
+    fugacityCoefficient = Math.exp(underflowLogFugacity);
     return fugacityCoefficient;
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * Divalent ions can have a logarithm below -745, where the coefficient itself is zero in double precision. Neutral
+   * species keep negative infinity in that case, since the stability tests use it to skip a species in a trial phase.
+   * </p>
+   */
+  @Override
+  public double getLogFugacityCoefficient() {
+    boolean underflow = fugacityCoefficient < Double.MIN_NORMAL && underflowLogFugacity < MIN_NORMAL_LOG;
+    return underflow && getIonicCharge() != 0 ? underflowLogFugacity : Math.log(fugacityCoefficient);
   }
 
   /**

@@ -610,25 +610,26 @@ Throttling valves are primary sources of Acoustic-Induced Vibration (AIV) due to
 
 ### AIV Calculation
 
-The `ThrottlingValve` class includes AIV analysis per Energy Institute Guidelines:
+The sound power level of a let-down source is calculated from gas flow and pressure ratio (Carucci and Mueller):
 
-$$W_{acoustic} = 3.2 \times 10^{-9} \cdot \dot{m} \cdot P_1 \cdot \left(\frac{\Delta P}{P_1}\right)^{3.6} \cdot \left(\frac{T}{273.15}\right)^{0.8}$$
+$$L_W = 10 \log_{10}\left[\left(\frac{\Delta P}{P_1}\right)^{3.6} \dot{m}^2 \left(\frac{T_1}{M}\right)^{1.2}\right] + 126.1$$
 
-Where:
-- $W_{acoustic}$ = Acoustic power (kW)
-- $\dot{m}$ = Mass flow rate (kg/s)
-- $P_1$ = Upstream pressure (Pa)
-- $\Delta P$ = Pressure drop across valve (Pa)
-- $T$ = Temperature (K)
+with $L_W$ in dB (reference $10^{-12}$ W), $\dot{m}$ gas flow in kg/s, $T_1$ in K and $M$ in g/mol. The sound power in W is
+$10^{-12} \cdot 10^{L_W/10}$. For example, 14 kg/s of natural gas let down from 100 to 50 bara gives about 1.8 kW (152 dB).
 
 ### AIV Risk Levels
 
-| Acoustic Power (kW) | Risk Level | Action Required            |
-| ------------------- | ---------- | -------------------------- |
-| < 1                 | LOW        | No action required         |
-| 1 - 10              | MEDIUM     | Review piping layout       |
-| 10 - 25             | HIGH       | Detailed analysis required |
-| > 25                | VERY HIGH  | Mitigation required        |
+The likelihood of failure score compares $L_W$ with the acceptance level $173.6 - 0.125\,D_i/t$ dB of the downstream pipe:
+
+| Margin to acceptance level | Score | Risk |
+|---|---|---|
+| More than 10 dB below | 0.1 | LOW |
+| 0 to 10 dB below | 0.3 | MEDIUM |
+| 0 to 10 dB above | 0.6 | HIGH |
+| 10 dB or more above | 0.9 | VERY HIGH |
+
+The limit set with `setMaxDesignAIV` is a sound power in kW and does not depend on the wall thickness. A pipe with
+$D_i/t$ = 100 accepts about 13 kW, and one with $D_i/t$ = 40 about 72 kW.
 
 ### Using AIV Analysis
 

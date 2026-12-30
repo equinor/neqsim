@@ -411,8 +411,8 @@ public class SafetyBarrier implements Serializable {
     if (name.isEmpty() && description.isEmpty()) {
       findings.add("Barrier name or description is missing.");
     }
-    if (!Double.isNaN(pfd) && (pfd < 0.0 || pfd > 1.0)) {
-      findings.add("Barrier PFD must be in the range 0 to 1.");
+    if (!Double.isNaN(pfd) && (pfd <= 0.0 || pfd > 1.0)) {
+      findings.add("Barrier PFD must be in the range (0,1].");
     }
     if (!Double.isNaN(effectiveness) && (effectiveness < 0.0 || effectiveness > 1.0)) {
       findings.add("Barrier effectiveness must be in the range 0 to 1.");

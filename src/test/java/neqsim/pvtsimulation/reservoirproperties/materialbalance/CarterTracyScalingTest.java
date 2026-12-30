@@ -54,9 +54,9 @@ class CarterTracyScalingTest {
     }
   }
 
-  /** Checks arithmetic of the retained positive-intercept bounded policy without qualifying its physics. */
+  /** Checks that a bounded aquifer keeps its first step at the smallest positive time. */
   @Test
-  void retainedBoundedPolicyCannotLoseItsFirstStepBeforeVolumeScaling() {
+  void boundedAquiferCannotLoseItsFirstStepBeforeVolumeScaling() {
     double time = Double.MIN_VALUE;
     double pressure = VanEverdingenHurstAquifer.dimensionlessPressure(time, 100);
     double expected = new BigDecimal(time).multiply(new BigDecimal(1e200), PRECISION)

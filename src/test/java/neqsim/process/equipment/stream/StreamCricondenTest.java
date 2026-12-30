@@ -237,4 +237,21 @@ public class StreamCricondenTest extends neqsim.NeqSimTest {
     assertEquals(3, countingStream.getCricondenTraceCount(),
         "changing an EOS binary-interaction parameter must invalidate the cache");
   }
+
+  /** A little hydrogen must not remove the cricondenbar and the cricondentherm. */
+  @org.junit.jupiter.api.Test
+  void hydrogenGasHasCricondenPoints() {
+    neqsim.thermo.system.SystemInterface gas = new neqsim.thermo.system.SystemSrkEos(288.15, 50.0);
+    gas.addComponent("hydrogen", 0.001);
+    gas.addComponent("methane", 0.899);
+    gas.addComponent("ethane", 0.06);
+    gas.addComponent("propane", 0.03);
+    gas.addComponent("n-butane", 0.01);
+    gas.setMixingRule("classic");
+    Stream stream = new Stream("gas", gas);
+    stream.run();
+
+    org.junit.jupiter.api.Assertions.assertEquals(77.1, stream.CCB("bara"), 0.3);
+    org.junit.jupiter.api.Assertions.assertEquals(-24.6, stream.CCT("C"), 0.2);
+  }
 }

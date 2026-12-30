@@ -57,10 +57,47 @@ public final class TwoFluidComponentTransport implements Serializable {
    */
   public TwoFluidComponentTransport(SystemInterface fluidTemplate, TwoFluidSection[] sections,
       SystemInterface aqueousFluid) {
+    this(fluidTemplate, sections, aqueousFluid, false);
+  }
+
+  /**
+   * Initialize named-component inventories from an accepted steady hydraulic state.
+   *
+   * <p>
+   * For a pure fluid admitted with distinct gas and oil phases, both accepted phase masses belong to the same
+   * component. A cell TP flash cannot resolve the phase amounts on a pure-fluid saturation line; it may remove a phase
+   * that the accepted hydraulic state carries. Use the accepted masses unchanged in this case. Mixtures and independent
+   * aqueous inventories still use the existing phase-composition initialization.
+   * </p>
+   *
+   * @param fluidTemplate accepted inlet/reference fluid
+   * @param sections accepted steady hydrodynamic cells
+   * @param aqueousFluid independent aqueous composition, or null when not prescribed
+   * @return transport initialized without changing the hydraulic cells
+   */
+  public static TwoFluidComponentTransport fromAcceptedSteadyState(SystemInterface fluidTemplate,
+      TwoFluidSection[] sections, SystemInterface aqueousFluid) {
+    return new TwoFluidComponentTransport(fluidTemplate, sections, aqueousFluid, true);
+  }
+
+  /**
+   * Initialize from the configured composition or the accepted pure-fluid phase inventories.
+   *
+   * @param fluidTemplate inlet/reference fluid
+   * @param sections initialized hydrodynamic cells
+   * @param aqueousFluid independent aqueous composition, or null when not prescribed
+   * @param acceptedSteadyState true only when the hydraulic cells came from a converged steady solution
+   */
+  private TwoFluidComponentTransport(SystemInterface fluidTemplate, TwoFluidSection[] sections,
+      SystemInterface aqueousFluid, boolean acceptedSteadyState) {
     if (fluidTemplate == null || sections == null || sections.length == 0) {
       throw new IllegalArgumentException("Component transport requires a fluid template and at least one section");
     }
-    SystemInterface prepared = prepareFluid(fluidTemplate, "initial component transport state");
+    boolean acceptedPureGasOil = acceptedSteadyState && aqueousFluid == null
+        && fluidTemplate.getNumberOfComponents() == 1 && fluidTemplate.getNumberOfPhases() == 2
+        && fluidTemplate.hasPhaseType("gas") && fluidTemplate.hasPhaseType("oil");
+    SystemInterface prepared = acceptedPureGasOil ? fluidTemplate
+        : prepareFluid(fluidTemplate, "initial component transport state");
     componentNames = sortedComponentNames(prepared);
     if (componentNames.length < 1) {
       throw new IllegalArgumentException("Component-resolved transport requires at least one component");
@@ -69,6 +106,14 @@ public final class TwoFluidComponentTransport implements Serializable {
     cellCount = sections.length;
     componentInventoryKg = new double[cellCount][PHASE_COUNT][componentNames.length];
     for (int cell = 0; cell < cellCount; cell++) {
+      if (acceptedPureGasOil) {
+        if (phaseMassKg(sections[cell], WATER) != 0.0) {
+          throw new IllegalArgumentException("Unexpected aqueous inventory in pure gas/oil cell " + cell);
+        }
+        componentInventoryKg[cell][GAS][0] = phaseMassKg(sections[cell], GAS);
+        componentInventoryKg[cell][OIL][0] = phaseMassKg(sections[cell], OIL);
+        continue;
+      }
       SystemInterface localFluid = prepared.clone();
       localFluid.setPressure(sections[cell].getPressure() / 1.0e5, "bara");
       localFluid.setTemperature(sections[cell].getTemperature(), "K");

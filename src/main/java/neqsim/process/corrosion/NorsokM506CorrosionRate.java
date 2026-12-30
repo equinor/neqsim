@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import neqsim.pvtsimulation.flowassurance.M506Evaluation;
 
 /**
  * CO2 corrosion calculations for water-wet carbon steel.
@@ -14,7 +15,7 @@ import com.google.gson.GsonBuilder;
  * <p>
  * {@link #calculate()} and the stored result getters use the historical NeqSim de Waard-Milliams screening model with
  * NeqSim pH, flow, scale, glycol and inhibitor adjustments. For the separate bare-steel correlation in NORSOK M-506
- * Rev. 2 (June 2005), section 5.2, use {@link #calculateRev2UnmitigatedRate(double, double)}.
+ * Rev. 2 (June 2005), section 5.2, use {@link #assessRev2()} or {@link #calculateRev2UnmitigatedRate(double, double)}.
  * </p>
  *
  * <p>
@@ -443,6 +444,26 @@ public class NorsokM506CorrosionRate implements Serializable {
   }
 
   /**
+   * Evaluates the NORSOK M-506 Rev. 2 rate for the configured service, with inhibitor and glycol factors.
+   *
+   * <p>
+   * The pH from {@link #setActualPH(double)} is used when it is positive. Otherwise the pH is estimated with
+   * {@link #calculateEquilibriumPH()} and the result carries a warning. The wall shear stress comes from
+   * {@link #calculateWallShearStress()}. The switches for the pH, scale and flow corrections and the FeCO3 saturation
+   * ratio belong to the legacy model and have no effect here. The stored legacy screening results are left unchanged.
+   * </p>
+   *
+   * @return corrosion rate with model name, inputs and warnings
+   * @throws IllegalArgumentException if an input is not finite or not physically possible
+   */
+  public NorsokM506Rev2Assessment assessRev2() {
+    boolean pHSupplied = actualPH > 0.0;
+    return new NorsokM506Rev2Assessment(temperatureC, totalPressureBara, co2MoleFraction,
+        pHSupplied ? actualPH : calculateEquilibriumPH(), pHSupplied, calculateWallShearStress(),
+        1.0 - inhibitorEfficiency, calculateGlycolCorrectionFactor());
+  }
+
+  /**
    * Calculates the fugacity coefficient used in the legacy screening model.
    *
    * <p>
@@ -745,25 +766,7 @@ public class NorsokM506CorrosionRate implements Serializable {
    * @return wall shear stress in Pa
    */
   public double calculateWallShearStress() {
-    if (flowVelocityMs <= 0.0 || pipeDiameterM <= 0.0) {
-      return 0.0;
-    }
-    if (liquidDensityKgM3 <= 0.0 || liquidViscosityPas <= 0.0) {
-      return 0.0;
-    }
-
-    double re = liquidDensityKgM3 * flowVelocityMs * pipeDiameterM / liquidViscosityPas;
-
-    double fanningF;
-    if (re < 2300) {
-      // Laminar flow
-      fanningF = 16.0 / re;
-    } else {
-      // Turbulent: Blasius correlation
-      fanningF = 0.046 * Math.pow(re, -0.2);
-    }
-
-    return 0.5 * fanningF * liquidDensityKgM3 * flowVelocityMs * flowVelocityMs;
+    return M506Evaluation.wallShearStress(flowVelocityMs, pipeDiameterM, liquidDensityKgM3, liquidViscosityPas);
   }
 
   /**

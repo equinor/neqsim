@@ -234,6 +234,7 @@ public class HeatExchangerMechanicalDesignResponse extends MechanicalDesignRespo
       this.requiredArea = sizing.getRequiredArea();
       this.overallHeatTransferCoeff = sizing.getOverallHeatTransferCoefficient();
       this.lmtd = mecDesign.getLogMeanTemperatureDifference();
+      this.lmtdCorrectionFactor = mecDesign.getLmtdCorrectionFactor();
       if (sizing.getType() == HeatExchangerType.SHELL_AND_TUBE) {
         this.shellInnerDiameter = sizing.getInnerDiameter() * 1000.0;
         this.shellWallThickness = sizing.getWallThickness() * 1000.0;

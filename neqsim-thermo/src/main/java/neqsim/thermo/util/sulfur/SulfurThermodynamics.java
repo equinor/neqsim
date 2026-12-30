@@ -12,9 +12,9 @@ import java.util.Map;
  * Gas-phase sulfur is treated as an ideal reacting mixture of {@code S2} through {@code S8}. The equilibrium
  * calculation minimizes the ideal-gas Gibbs energy subject to a single sulfur-atom balance. Reference enthalpies and
  * entropies are from the NIST-JANAF Thermochemical Tables, fourth edition (Chase, 1998). Heat capacities for
- * {@code S2-S7} are constant reference values; {@code S8} uses the NIST Shomate correlation. This is a considerably
- * better representation than treating all sulfur vapour as {@code S8}, while keeping the calculation independent of
- * cubic-EOS pseudo-component parameters.
+ * {@code S3-S7} are constant reference values, {@code S2} uses the NASA polynomial in {@link ClausGasSpecies} and
+ * {@code S8} uses the NIST Shomate correlation. This is a considerably better representation than treating all sulfur
+ * vapour as {@code S8}, while keeping the calculation independent of cubic-EOS pseudo-component parameters.
  * </p>
  *
  * <p>
@@ -51,6 +51,19 @@ public final class SulfurThermodynamics {
       1.33322e-3, 1.33322e-2, 1.33322e-1, 1.01325, 2.02650, 5.06625, 10.1325, 20.2650, 40.5300, 50.6625, 101.325,
       202.650};
 
+  /** Bisection steps for the chemical potential, enough for the resolution of a double. */
+  static final int POTENTIAL_ITERATIONS = 60;
+
+  /** Melting point where the liquid polynomial starts [K]. */
+  private static final double LIQUID_MIN_TEMPERATURE_K = 388.36;
+
+  /** Temperature where the liquid polynomial ends [K]. */
+  private static final double LIQUID_MAX_TEMPERATURE_K = 1000.0;
+
+  /** NASA coefficients a1 to a6 of liquid sulfur, per mole of atoms. */
+  private static final double[] LIQUID_COEFFICIENTS = {-72.7405684, 0.481222534, -0.00107842233, 1.03257728e-06,
+      -3.5888449e-10, 8291.34856};
+
   /** NIST-JANAF reference data for S2-S8. */
   private static final SpeciesData[] SPECIES = {new SpeciesData(2, 128600.0, 228.165, 32.1),
       new SpeciesData(3, 141500.0, 269.5, 57.8), new SpeciesData(4, 145800.0, 310.6, 70.0),
@@ -78,27 +91,24 @@ public final class SulfurThermodynamics {
     requirePositiveFinite(temperatureK, "temperatureK");
     requirePositiveFinite(sulfurPartialPressureBar, "sulfurPartialPressureBar");
 
-    double targetLogPressure = Math.log(sulfurPartialPressureBar / STANDARD_PRESSURE_BAR);
-    double lowerChemicalPotential = -1.0e6;
-    double upperChemicalPotential = 1.0e6;
-
-    for (int iteration = 0; iteration < 200; iteration++) {
-      double chemicalPotential = 0.5 * (lowerChemicalPotential + upperChemicalPotential);
-      double logPressure = logSumOfSpeciesActivities(temperatureK, chemicalPotential);
-      if (logPressure > targetLogPressure) {
-        upperChemicalPotential = chemicalPotential;
+    double[] gibbs = reducedGibbsEnergies(temperatureK);
+    double targetPressure = sulfurPartialPressureBar / STANDARD_PRESSURE_BAR;
+    double upper = upperPotential(gibbs, targetPressure);
+    double lower = lowerPotential(gibbs, targetPressure);
+    for (int iteration = 0; iteration < POTENTIAL_ITERATIONS; iteration++) {
+      double potential = 0.5 * (lower + upper);
+      if (sumPressures(gibbs, potential, false) > targetPressure) {
+        upper = potential;
       } else {
-        lowerChemicalPotential = chemicalPotential;
+        lower = potential;
       }
     }
 
-    double chemicalPotential = 0.5 * (lowerChemicalPotential + upperChemicalPotential);
-    double normalizationLog = logSumOfSpeciesActivities(temperatureK, chemicalPotential);
+    double potential = 0.5 * (lower + upper);
+    double calculatedPressure = sumPressures(gibbs, potential, false);
     Map<String, Double> fractions = new LinkedHashMap<String, Double>();
-    for (SpeciesData species : SPECIES) {
-      double exponent = (species.sulfurAtoms * chemicalPotential - species.gibbsEnergyJPerMol(temperatureK))
-          / (R * temperatureK);
-      fractions.put(species.getName(), Math.exp(exponent - normalizationLog));
+    for (int i = 0; i < SPECIES.length; i++) {
+      fractions.put(SPECIES[i].getName(), Math.exp(SPECIES[i].sulfurAtoms * potential - gibbs[i]) / calculatedPressure);
     }
     return Collections.unmodifiableMap(fractions);
   }
@@ -208,26 +218,151 @@ public final class SulfurThermodynamics {
   }
 
   /**
-   * Stable log-sum-exp evaluation of the sulfur species activities.
+   * Calculate the sulfur molecules in a gas that also has other species.
+   *
+   * <p>
+   * All pressures follow from one unknown, the chemical potential of a sulfur atom. A higher potential always gives
+   * more sulfur atoms in the gas, so bisection finds the only solution.
+   * </p>
+   *
+   * @param temperatureK gas temperature [K]
+   * @param totalPressureBar total gas pressure [bar]
+   * @param otherMoles moles of all other species, positive
+   * @param sulfurAtomMoles moles of sulfur atoms in elemental sulfur
+   * @return amount, partial pressure and enthalpy of the sulfur vapour
+   */
+  public static SulfurVapourState calculateVapourState(double temperatureK, double totalPressureBar, double otherMoles,
+      double sulfurAtomMoles) {
+    requirePositiveFinite(temperatureK, "temperatureK");
+    requirePositiveFinite(totalPressureBar, "totalPressureBar");
+    requirePositiveFinite(otherMoles, "otherMoles");
+    if (!Double.isFinite(sulfurAtomMoles) || sulfurAtomMoles < 0.0) {
+      throw new IllegalArgumentException("sulfurAtomMoles must be finite and not negative");
+    }
+    if (sulfurAtomMoles == 0.0) {
+      return new SulfurVapourState(0.0, 0.0, 0.0);
+    }
+    double[] gibbs = reducedGibbsEnergies(temperatureK);
+    double targetRatio = sulfurAtomMoles / otherMoles;
+    double upper = upperPotential(gibbs, totalPressureBar);
+    double lower = lowerPotential(gibbs, Math.min(1.0, targetRatio) * totalPressureBar);
+    for (int iteration = 0; iteration < POTENTIAL_ITERATIONS; iteration++) {
+      double potential = 0.5 * (lower + upper);
+      if (atomsPerOtherMolecule(gibbs, potential, totalPressureBar) > targetRatio) {
+        upper = potential;
+      } else {
+        lower = potential;
+      }
+    }
+    double potential = 0.5 * (lower + upper);
+    double atomPressure = sumPressures(gibbs, potential, true);
+    double moleculePressure = sumPressures(gibbs, potential, false);
+    double enthalpyPressure = 0.0;
+    for (int i = 0; i < SPECIES.length; i++) {
+      enthalpyPressure += Math.exp(SPECIES[i].sulfurAtoms * potential - gibbs[i])
+          * SPECIES[i].enthalpyJPerMol(temperatureK);
+    }
+    // Scale with the known number of atoms, so that the sulfur balance is exact.
+    double molesPerBar = sulfurAtomMoles / atomPressure;
+    return new SulfurVapourState(moleculePressure * molesPerBar, moleculePressure, enthalpyPressure * molesPerBar);
+  }
+
+  /**
+   * Calculate the enthalpy of liquid sulfur from the NASA polynomial (McBride, Gordon and Reno, 1993).
+   *
+   * @param temperatureK temperature [K]; the heat capacity is constant below the melting point and above 1000 K
+   * @return enthalpy relative to orthorhombic sulfur at 298.15 K [J per mol of sulfur atoms]
+   */
+  public static double calculateLiquidEnthalpyJPerMolAtoms(double temperatureK) {
+    requirePositiveFinite(temperatureK, "temperatureK");
+    double t = Math.max(LIQUID_MIN_TEMPERATURE_K, Math.min(LIQUID_MAX_TEMPERATURE_K, temperatureK));
+    double[] a = LIQUID_COEFFICIENTS;
+    double heatCapacity = R * (a[0] + t * (a[1] + t * (a[2] + t * (a[3] + t * a[4]))));
+    double enthalpy = R * (a[5] + t * (a[0] + t * (a[1] / 2.0 + t * (a[2] / 3.0 + t * (a[3] / 4.0 + t * a[4] / 5.0)))));
+    return enthalpy + heatCapacity * (temperatureK - t);
+  }
+
+  /**
+   * Calculate the standard Gibbs energy of every allotrope divided by RT.
    *
    * @param temperatureK temperature [K]
-   * @param atomicChemicalPotential sulfur atomic chemical potential [J/mol atom]
-   * @return logarithm of the summed dimensionless species activities
+   * @return dimensionless Gibbs energies of S2 to S8
    */
-  private static double logSumOfSpeciesActivities(double temperatureK, double atomicChemicalPotential) {
-    double maximumExponent = -Double.MAX_VALUE;
-    double[] exponents = new double[SPECIES.length];
+  static double[] reducedGibbsEnergies(double temperatureK) {
+    double[] gibbs = new double[SPECIES.length];
+    for (int i = 0; i < gibbs.length; i++) {
+      gibbs[i] = SPECIES[i].gibbsEnergyJPerMol(temperatureK) / (R * temperatureK);
+    }
+    return gibbs;
+  }
+
+  /**
+   * Sum the equilibrium pressures of the allotropes.
+   *
+   * @param gibbs reduced Gibbs energies of S2 to S8
+   * @param potential chemical potential of a sulfur atom divided by RT
+   * @param countAtoms true to multiply each pressure with the atoms in the molecule
+   * @return sum [bar]
+   */
+  private static double sumPressures(double[] gibbs, double potential, boolean countAtoms) {
+    double sum = 0.0;
     for (int i = 0; i < SPECIES.length; i++) {
-      SpeciesData species = SPECIES[i];
-      exponents[i] = (species.sulfurAtoms * atomicChemicalPotential - species.gibbsEnergyJPerMol(temperatureK))
-          / (R * temperatureK);
-      maximumExponent = Math.max(maximumExponent, exponents[i]);
+      int atoms = SPECIES[i].sulfurAtoms;
+      sum += (countAtoms ? atoms : 1.0) * Math.exp(atoms * potential - gibbs[i]);
     }
-    double scaledSum = 0.0;
-    for (double exponent : exponents) {
-      scaledSum += Math.exp(exponent - maximumExponent);
+    return sum;
+  }
+
+  /**
+   * Calculate how many sulfur atoms are in the gas for each molecule of the other species.
+   *
+   * @param gibbs reduced Gibbs energies of S2 to S8
+   * @param potential chemical potential of a sulfur atom divided by RT
+   * @param totalPressureBar total gas pressure [bar]
+   * @return ratio, infinite when sulfur alone would exceed the total pressure
+   */
+  static double atomsPerOtherMolecule(double[] gibbs, double potential, double totalPressureBar) {
+    double otherPressure = otherPressure(gibbs, potential, totalPressureBar);
+    return otherPressure > 0.0 ? sumPressures(gibbs, potential, true) / otherPressure : Double.POSITIVE_INFINITY;
+  }
+
+  /**
+   * Calculate the pressure that is left for the other species.
+   *
+   * @param gibbs reduced Gibbs energies of S2 to S8
+   * @param potential chemical potential of a sulfur atom divided by RT
+   * @param totalPressureBar total gas pressure [bar]
+   * @return pressure [bar], negative when sulfur alone would exceed the total pressure
+   */
+  static double otherPressure(double[] gibbs, double potential, double totalPressureBar) {
+    return totalPressureBar - sumPressures(gibbs, potential, false);
+  }
+
+  /**
+   * Find a potential where one allotrope alone reaches a pressure, so that the sum is at least this pressure.
+   *
+   * @param gibbs reduced Gibbs energies of S2 to S8
+   * @param pressureBar pressure [bar]
+   * @return upper limit for the potential of a sulfur atom divided by RT
+   */
+  static double upperPotential(double[] gibbs, double pressureBar) {
+    double limit = Double.POSITIVE_INFINITY;
+    for (int i = 0; i < gibbs.length; i++) {
+      limit = Math.min(limit, (Math.log(pressureBar) + gibbs[i]) / SPECIES[i].sulfurAtoms);
     }
-    return maximumExponent + Math.log(scaledSum);
+    return limit;
+  }
+
+  /**
+   * Find a potential where all allotropes together stay below a pressure, also when each is counted with its atoms.
+   *
+   * @param gibbs reduced Gibbs energies of S2 to S8
+   * @param pressureBar pressure [bar]
+   * @return lower limit for the potential of a sulfur atom divided by RT
+   */
+  static double lowerPotential(double[] gibbs, double pressureBar) {
+    // Seven allotropes with at most eight atoms each: 100 times less for each one keeps the sum below the pressure.
+    return upperPotential(gibbs, pressureBar / 100.0);
   }
 
   /** Validate a positive finite input. */
@@ -288,19 +423,64 @@ public final class SulfurThermodynamics {
       return heatCapacityJPerMolK;
     }
 
-    /** Calculate ideal-gas Gibbs energy on the common JANAF reference basis. */
+    /**
+     * Calculate ideal-gas Gibbs energy on the common JANAF reference basis.
+     *
+     * @param temperatureK temperature [K]
+     * @return Gibbs energy [J/mol]
+     */
     private double gibbsEnergyJPerMol(double temperatureK) {
-      double enthalpy;
-      double entropy;
-      if (sulfurAtoms == 8) {
-        double boundedTemperature = Math.max(298.0, Math.min(6000.0, temperatureK));
-        enthalpy = enthalpyJPerMolAt298K + calculateS8EnthalpyIncrementJPerMol(boundedTemperature);
-        entropy = entropyJPerMolKAt298K + calculateS8EntropyIncrementJPerMolK(boundedTemperature);
-      } else {
-        enthalpy = enthalpyJPerMolAt298K + heatCapacityJPerMolK * (temperatureK - REFERENCE_TEMPERATURE_K);
-        entropy = entropyJPerMolKAt298K + heatCapacityJPerMolK * Math.log(temperatureK / REFERENCE_TEMPERATURE_K);
+      if (sulfurAtoms == 2) {
+        return s2GibbsEnergyJPerMol(temperatureK);
       }
-      return enthalpy - temperatureK * entropy;
+      double entropy = entropyJPerMolKAt298K;
+      if (sulfurAtoms == 8) {
+        entropy += calculateS8EntropyIncrementJPerMolK(boundS8Temperature(temperatureK));
+      } else {
+        entropy += heatCapacityJPerMolK * Math.log(temperatureK / REFERENCE_TEMPERATURE_K);
+      }
+      return enthalpyJPerMol(temperatureK) - temperatureK * entropy;
+    }
+
+    /**
+     * Calculate ideal-gas enthalpy relative to orthorhombic sulfur at 298.15 K.
+     *
+     * @param temperatureK temperature [K]
+     * @return enthalpy [J/mol]
+     */
+    private double enthalpyJPerMol(double temperatureK) {
+      double increment;
+      if (sulfurAtoms == 2) {
+        increment = ClausGasSpecies.S2.enthalpyJPerMol(temperatureK)
+            - ClausGasSpecies.S2.enthalpyJPerMol(REFERENCE_TEMPERATURE_K);
+      } else if (sulfurAtoms == 8) {
+        increment = calculateS8EnthalpyIncrementJPerMol(boundS8Temperature(temperatureK));
+      } else {
+        increment = heatCapacityJPerMolK * (temperatureK - REFERENCE_TEMPERATURE_K);
+      }
+      return enthalpyJPerMolAt298K + increment;
+    }
+
+    /**
+     * Calculate the Gibbs energy of S2 from its NASA polynomial, moved to the reference values of this class.
+     *
+     * @param temperatureK temperature [K]
+     * @return Gibbs energy [J/mol]
+     */
+    private double s2GibbsEnergyJPerMol(double temperatureK) {
+      double entropyIncrement = ClausGasSpecies.S2.entropyJPerMolK(temperatureK)
+          - ClausGasSpecies.S2.entropyJPerMolK(REFERENCE_TEMPERATURE_K);
+      return enthalpyJPerMol(temperatureK) - temperatureK * (entropyJPerMolKAt298K + entropyIncrement);
+    }
+
+    /**
+     * Keep the temperature inside the range of the S8 correlation.
+     *
+     * @param temperatureK temperature [K]
+     * @return temperature between 298 and 6000 K
+     */
+    private static double boundS8Temperature(double temperatureK) {
+      return Math.max(298.0, Math.min(6000.0, temperatureK));
     }
 
     /** Integrate the S8 Shomate heat capacity from 298.15 K to the requested temperature. */

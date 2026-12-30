@@ -101,6 +101,21 @@ System.out.println("Stack power:   " + power / 1.0e3 + " kW");
 
 ---
 
+### Process JSON and operating report
+
+The water electrolyzer registers one material inlet and two distinct product
+outlets. For a unit named `PEM unit`, connect downstream JSON equipment using
+`PEM unit.hydrogen` (also the default outlet) or `PEM unit.oxygen`.
+`outlet0` and `outlet1` select hydrogen and oxygen respectively. An unknown
+named port is rejected. The pure product fluids explicitly use the classic EOS
+mixing rule so their model metadata is defined when a report is exported.
+
+The MCP operating report includes the actual stack electrical power in kW,
+hydrogen and oxygen production in kg/h, and stack-specific energy in kWh/kg H₂
+when hydrogen production is positive. This is not total plant energy including
+balance-of-plant duties. In power mode the inlet records the consumed-water
+demand; there is no residual-water product.
+
 ## Technologies and I-V Models
 
 Select a technology to apply cell voltage, current density and nominal Faradaic

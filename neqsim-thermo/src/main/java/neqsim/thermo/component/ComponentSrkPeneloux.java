@@ -3,7 +3,12 @@ package neqsim.thermo.component;
 import neqsim.thermo.component.attractiveeosterm.AttractiveTermSrk;
 
 /**
- * ComponentSrkPeneloux class.
+ * Component for SRK with the Peneloux volume correction.
+ *
+ * <p>
+ * The correction only shifts the volume that is used for density. It is not part of the covolume, so vapor pressures
+ * and phase compositions are the same as with SRK.
+ * </p>
  *
  * @author Even Solbraa
  * @version $Id: $Id
@@ -11,8 +16,6 @@ import neqsim.thermo.component.attractiveeosterm.AttractiveTermSrk;
 public class ComponentSrkPeneloux extends ComponentSrk {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
-
-  private double factTemp = Math.pow(2.0, 1.0 / 3.0);
 
   /**
    * Constructor for ComponentSrkPeneloux.
@@ -70,29 +73,5 @@ public class ComponentSrkPeneloux extends ComponentSrk {
     }
 
     return clonedComponent;
-  }
-
-  /** {@inheritDoc} */
-  @Override
-  public double getVolumeCorrection() {
-    if (hasVolumeCorrection()) {
-      return super.getVolumeCorrection();
-    }
-    if (ionicCharge != 0) {
-      return 0.0;
-    }
-    if (Math.abs(this.getRacketZ()) < 1e-10) {
-      racketZ = 0.29056 - 0.08775 * getAcentricFactor();
-    }
-    // System.out.println("racket Z " + racketZ + " vol correction " +
-    // (0.40768*(0.29441-this.getRacketZ())*R*criticalTemperature/criticalPressure));
-    return 0.40768 * (0.29441 - this.getRacketZ()) * R * criticalTemperature / criticalPressure;
-  }
-
-  /** {@inheritDoc} */
-  @Override
-  public double calcb() {
-    double volCorr = getVolumeCorrection();
-    return (factTemp - 1.0) / 3.0 * R * criticalTemperature / criticalPressure - volCorr;
   }
 }

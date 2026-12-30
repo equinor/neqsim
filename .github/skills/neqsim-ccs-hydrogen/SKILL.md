@@ -1,7 +1,7 @@
 ---
 name: neqsim-ccs-hydrogen
 description: "CO2 capture, transport, storage (CCS) and hydrogen systems patterns for NeqSim. USE WHEN: modeling CO2 pipelines, injection wells, impurity effects on phase behavior, CO2 dense phase transport, hydrogen blending, electrolysis, or any CCS/H2 value chain analysis. Covers CO2 phase behavior, impurity management, well integrity, and hydrogen systems."
-last_verified: "2026-08-02"
+last_verified: "2026-12-29"
 ---
 
 # CCS and Hydrogen Systems with NeqSim
@@ -33,6 +33,18 @@ systems, including CO2 transport, injection wells, impurity effects, and H2 blen
 | Hydrogen quality | ISO 14687 (fuel cell), EN 16726 (grid) | Purity requirements |
 
 ## 1. CO2 Phase Behavior
+
+### Choose the model for the density first
+
+Use `SystemGERG2008Eos` (MCP: `GERG2008`) when the density of dense CO2 matters: pipeline, injection well, static column,
+stored mass. The default SRK is not suitable there. Measured 2026-12-28 for pure CO2 at 10 to 40 °C and 100 to 200 bara
+against Span-Wagner (CoolProp 8): SRK 3 to 10 % low, PR 3 to 8 %, CPA 10 to 14 %, GERG-2008 within 0.03 %. In a 2000 m
+static column that is 14 bar too low with SRK and 23 bar with CPA, so a fracture margin looks larger than it is.
+
+- `DenseCo2DensityCheck.findSignificant(fluid)` gives the difference for a flashed fluid. `ProcessValidator` and the MCP
+  tools report it as `DENSE_CO2_DENSITY` or as a warning.
+- With water, keep CPA for the water content and the phases, and take the density from GERG-2008.
+- GERG-2008 does not have SO2, NO2 or glycols. Above 1 mol% of such components there is no check and no warning.
 
 ### CO2 Critical Point and Phase Envelope
 
@@ -187,6 +199,7 @@ analyzer.addTrackedComponent("hydrogen", 0.10);  // impurity limit
 analyzer.runFullAnalysis();
 
 boolean safe = analyzer.isSafeToOperate();
+// With SRK, PR or CPA, use design_case.BHP_with_GERG2008_bara against the fracture pressure.
 // Checks: phase transitions in wellbore, impurity enrichment, thermal stress
 ```
 
@@ -376,5 +389,5 @@ double totalPower = comp1.getPower("kW") + comp2.getPower("kW")
 | Ignoring impurity effect on phase envelope | Always calculate phase envelope with impurities included |
 | H2 density too high | Verify EOS handles low-density H2 correctly at high P |
 | CO2 injection below fracture P | Check bottomhole P vs formation fracture gradient |
-| Ignoring JT cooling in CO2 expansion | CO2 expands significantly — can cause solid CO2 below -56.6°C |
+| Ignoring JT cooling in CO2 expansion | CO2 expands significantly — can cause solid CO2 below -56.6°C. Set `fluid.setSolidPhaseCheck("CO2")` (JSON: `"solidPhaseCheck": "CO2"`); without it a let-down below 5.18 bara gives liquid CO2 that cannot exist, reported as `SOLID_EXPECTED` |
 | Hydrogen embrittlement not flagged | Use ASME B31.12 for H2 service; flag H2 partial pressure > limits |

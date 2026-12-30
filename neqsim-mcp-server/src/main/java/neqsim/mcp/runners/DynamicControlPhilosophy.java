@@ -1,7 +1,9 @@
 package neqsim.mcp.runners;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -16,6 +18,7 @@ import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.separator.Separator;
+import neqsim.process.equipment.separator.ThreePhaseSeparator;
 import neqsim.process.equipment.splitter.Splitter;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.valve.ControlValve;
@@ -26,9 +29,11 @@ import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.measurementdevice.CompressorSurgeMarginMeasurement;
 import neqsim.process.measurementdevice.LevelTransmitter;
 import neqsim.process.measurementdevice.MeasurementDeviceInterface;
+import neqsim.process.measurementdevice.OilLevelTransmitter;
 import neqsim.process.measurementdevice.PressureTransmitter;
 import neqsim.process.measurementdevice.TemperatureTransmitter;
 import neqsim.process.measurementdevice.VolumeFlowTransmitter;
+import neqsim.process.measurementdevice.WaterLevelTransmitter;
 import neqsim.process.processmodel.JsonProcessExporter;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.util.DynamicProcessHelper;
@@ -49,6 +54,7 @@ final class DynamicControlPhilosophy {
   private final Map<String, ThrottlingValve> surgeValves = new LinkedHashMap<>();
   private final Map<String, String> blockedBranches = new LinkedHashMap<>();
   private final JsonObject specification;
+  private final DynamicAlarmsAndTrips protection;
 
   /**
    * Resolves all tags before stepping the process.
@@ -62,6 +68,7 @@ final class DynamicControlPhilosophy {
     this.helper = helper;
     specification = definition.getAsJsonObject("controlPhilosophy");
     ports = specification == null ? Collections.emptyMap() : JsonProcessExporter.indexStreams(process);
+    protection = new DynamicAlarmsAndTrips(process, specification, this::protectionTransmitter);
     if (specification != null) {
       for (JsonElement loop : entries("loops")) {
         bindLoop(loop.getAsJsonObject());
@@ -78,6 +85,83 @@ final class DynamicControlPhilosophy {
           histories.put(unit(name.getAsString()), new JsonArray());
         }
       }
+    }
+  }
+
+  /**
+   * Checks the shape of the control philosophy before the steady-state solve.
+   *
+   * @param definition process definition
+   */
+  static void checkShape(JsonObject definition) {
+    if (!definition.has("controlPhilosophy")) {
+      return;
+    }
+    String shape = "Give an object with the optional lists loops, alarms, trips, pressureProtection and "
+        + "recordEquipment, for example "
+        + "{\"loops\": [{\"tag\": \"PC-1\", \"measurement\": \"pressure_bara\", \"source\": \"V.gasOut\", "
+        + "\"actuator\": \"PV\", \"setpoint\": 60, \"kp\": 1, \"ti_seconds\": 50, \"reverseActing\": false}]}.";
+    JsonObject philosophy = DynamicInput.object(definition, "controlPhilosophy", "controlPhilosophy", shape);
+    for (JsonObject loop : objects(philosophy, "loops", "controlPhilosophy.loops", shape)) {
+      requireTexts(loop, "controlPhilosophy.loops", shape, "tag", "measurement", "source", "actuator");
+      if (loop.has("coolerDesign")) {
+        DynamicInput.object(loop, "coolerDesign", "controlPhilosophy.loops.coolerDesign",
+            "Give an object with massFlow_kg_h, inlet_K, outlet_K and coolant_K.");
+      }
+    }
+    String protection = "Give valve and a list of sensors, for example {\"valve\": \"PSD-1\", \"sensors\": "
+        + "[{\"tag\": \"PT-A\", \"stream\": \"feed\", \"highHigh_bara\": 63}]}. A HIPPSValve also needs voting.";
+    for (JsonObject system : objects(philosophy, "pressureProtection", "controlPhilosophy.pressureProtection",
+        protection)) {
+      requireTexts(system, "controlPhilosophy.pressureProtection", protection, "valve");
+      String sensors = "controlPhilosophy.pressureProtection.sensors";
+      DynamicInput.array(system, "sensors", sensors, protection);
+      for (JsonObject sensor : objects(system, "sensors", sensors, protection)) {
+        requireTexts(sensor, sensors, protection, "tag", "stream");
+      }
+    }
+    DynamicAlarmsAndTrips.checkShape(philosophy);
+    if (philosophy.has("recordEquipment")) {
+      String names = "Give a list of equipment names, or [\"*\"] for every unit.";
+      for (JsonElement name : DynamicInput.array(philosophy, "recordEquipment", "controlPhilosophy.recordEquipment",
+          names)) {
+        if (!name.isJsonPrimitive()) {
+          throw new DynamicInput.InvalidField("controlPhilosophy.recordEquipment must hold names", names);
+        }
+      }
+    }
+  }
+
+  /**
+   * Reads an optional list in which every entry is an object.
+   *
+   * @param parent object with the list
+   * @param key field name
+   * @param label field name for the message, with its path
+   * @param shape the right shape
+   * @return entries, or an empty list when the field is missing
+   */
+  private static List<JsonObject> objects(JsonObject parent, String key, String label, String shape) {
+    List<JsonObject> entries = new ArrayList<JsonObject>();
+    if (parent.has(key)) {
+      for (JsonElement entry : DynamicInput.array(parent, key, label, shape)) {
+        entries.add(DynamicInput.requireObject(entry, label + " entry", shape));
+      }
+    }
+    return entries;
+  }
+
+  /**
+   * Checks that an entry has each of the named texts.
+   *
+   * @param entry entry to check
+   * @param label path of the entry
+   * @param shape the right shape
+   * @param keys field names
+   */
+  private static void requireTexts(JsonObject entry, String label, String shape, String... keys) {
+    for (String key : keys) {
+      DynamicInput.string(entry, key, label + "." + key, shape);
     }
   }
 
@@ -154,7 +238,7 @@ final class DynamicControlPhilosophy {
     if (actuator instanceof Cooler) {
       configureCooler((Cooler) actuator, loop.getAsJsonObject("coolerDesign"));
     }
-    MeasurementDeviceInterface pv = measurement(tag, loop.get("measurement").getAsString(),
+    MeasurementDeviceInterface pv = measurement(tag + "-PV", tag, loop.get("measurement").getAsString(),
         loop.get("source").getAsString());
     if (pv instanceof CompressorSurgeMarginMeasurement && actuator instanceof ThrottlingValve) {
       checkRecycleBranch(tag, (ThrottlingValve) actuator);
@@ -215,15 +299,29 @@ final class DynamicControlPhilosophy {
   }
 
   /**
-   * Creates a native engineering measurement for a process loop.
+   * Creates and registers the own transmitter of an alarm or a trip.
    *
-   * @param tag loop tag
+   * @param entry definition with tag, measurement and source
+   * @return transmitter with the tag as its name
+   */
+  private MeasurementDeviceInterface protectionTransmitter(JsonObject entry) {
+    String tag = entry.get("tag").getAsString();
+    MeasurementDeviceInterface sensor = measurement(tag, tag, entry.get("measurement").getAsString(),
+        entry.get("source").getAsString());
+    register(sensor);
+    return sensor;
+  }
+
+  /**
+   * Creates a native engineering measurement for a process loop, an alarm or a trip.
+   *
+   * @param name name of the transmitter
+   * @param tag tag of the loop, alarm or trip
    * @param kind signal type
    * @param source canonical stream reference or equipment name
    * @return typed transmitter
    */
-  private MeasurementDeviceInterface measurement(String tag, String kind, String source) {
-    String name = tag + "-PV";
+  private MeasurementDeviceInterface measurement(String name, String tag, String kind, String source) {
     MeasurementDeviceInterface sensor;
     switch (kind) {
     case "pressure_bara":
@@ -239,8 +337,17 @@ final class DynamicControlPhilosophy {
       sensor.setUnit("kg/hr");
       break;
     case "levelFraction":
+      if (!(unit(source) instanceof Separator)) {
+        throw new IllegalArgumentException(tag + ": levelFraction needs a separator as source, but got " + source);
+      }
       sensor = new LevelTransmitter(name, (Separator) unit(source));
       sensor.setUnit("fraction");
+      break;
+    case "oilLevel_m":
+    case "oilLevelFraction":
+    case "interfaceLevel_m":
+    case "interfaceLevelFraction":
+      sensor = phaseLevel(name, tag, kind, source);
       break;
     case "surgeMargin":
       Compressor compressor = (Compressor) unit(source);
@@ -252,6 +359,30 @@ final class DynamicControlPhilosophy {
       break;
     default:
       throw new IllegalArgumentException("Unknown controlled measurement: " + kind);
+    }
+    return sensor;
+  }
+
+  /**
+   * Creates a transmitter for the oil surface or the oil/water interface.
+   *
+   * @param name name of the transmitter
+   * @param tag tag of the loop, alarm or trip
+   * @param kind signal type, in metres from the vessel bottom or as part of the maximum liquid height
+   * @param source name of a three-phase separator
+   * @return level transmitter
+   */
+  private MeasurementDeviceInterface phaseLevel(String name, String tag, String kind, String source) {
+    if (!(unit(source) instanceof ThreePhaseSeparator)) {
+      throw new IllegalArgumentException(tag + ": " + kind + " needs a ThreePhaseSeparator as source, but got " + source
+          + ". Use levelFraction for a two-phase separator.");
+    }
+    ThreePhaseSeparator separator = (ThreePhaseSeparator) unit(source);
+    MeasurementDeviceInterface sensor = kind.startsWith("oil") ? new OilLevelTransmitter(name, separator)
+        : new WaterLevelTransmitter(name, separator);
+    if (kind.endsWith("Fraction")) {
+      sensor.setUnit("fraction");
+      sensor.setMaximumValue(1.0);
     }
     return sensor;
   }
@@ -348,8 +479,18 @@ final class DynamicControlPhilosophy {
     return warnings;
   }
 
+  /**
+   * Gets the alarms and trips of this philosophy.
+   *
+   * @return alarms and trips, without entries when none are declared
+   */
+  DynamicAlarmsAndTrips protection() {
+    return protection;
+  }
+
   /** Samples equipment and controller histories on the common time grid. */
   void record() {
+    protection.record();
     for (Map.Entry<String, ThrottlingValve> entry : surgeValves.entrySet()) {
       ThrottlingValve valve = entry.getValue();
       String tag = entry.getKey();
@@ -399,6 +540,7 @@ final class DynamicControlPhilosophy {
       JsonObject equipment = new JsonObject();
       histories.forEach((unit, samples) -> equipment.add(unit.getName(), samples));
       data.add("equipmentHistory", equipment);
+      protection.addResults(data);
     }
   }
 }

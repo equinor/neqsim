@@ -107,4 +107,29 @@ class ProcessComparisonRunnerTest {
     }
     return value.toString();
   }
+
+  /** The comparison must not say passed when one case ran at another pressure than the caller gave. */
+  @Test
+  void takesTheWorstGateOfTheCases() {
+    String fluid = "{\"model\":\"SRK\",\"temperature\":298.15,\"%s\":50.0,\"mixingRule\":\"classic\","
+        + "\"components\":{\"methane\":0.9,\"ethane\":0.1}}";
+    String stream = "[{\"type\":\"Stream\",\"name\":\"feed\",\"properties\":{\"flowRate\":[1000.0,\"kg/hr\"]}}]";
+    String request = "{\"cases\":[{\"name\":\"a\",\"fluid\":" + String.format(fluid, "pressure") + ",\"process\":"
+        + stream + "},{\"name\":\"b\",\"fluid\":" + String.format(fluid, "%s") + ",\"process\":" + stream + "}]}";
+    JsonObject good = JsonParser.parseString(ProcessComparisonRunner.run(request.replace("%s", "pressure")))
+        .getAsJsonObject();
+    assertFalse(good.has("qualityGate"), "A clean comparison gets its passed gate from the server");
+    assertEquals(0, good.getAsJsonArray("warnings").size());
+
+    JsonObject misspelled = JsonParser.parseString(ProcessComparisonRunner.run(request.replace("%s", "pressur")))
+        .getAsJsonObject();
+    assertEquals("warning", misspelled.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    String warning = misspelled.getAsJsonArray("warnings").get(0).getAsString();
+    assertTrue(warning.startsWith("b: ") && warning.contains("Did you mean 'pressure'?"), warning);
+
+    JsonObject broken = JsonParser
+        .parseString(ProcessComparisonRunner.run(request.replace("%s", "pressure").replaceFirst("methane", "metane")))
+        .getAsJsonObject();
+    assertEquals("failed", broken.getAsJsonObject("qualityGate").get("verdict").getAsString());
+  }
 }

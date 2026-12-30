@@ -224,6 +224,25 @@ class AnaerobicDigesterTest {
     assertTrue(digester.getResults().containsKey("calculationWarnings"));
   }
 
+  /** Biogas, digestate water and digestate solids add up to the wet feed, with dry and with wet biogas. */
+  @Test
+  void productsAddUpToFeed() {
+    AnaerobicDigester digester = new AnaerobicDigester("AD-balance");
+    digester.setSubstrateType(AnaerobicDigester.SubstrateType.MANURE);
+    digester.setFeedRate(5000.0, 0.08);
+    digester.setVesselVolume(2500.0);
+    digester.setDigesterTemperature(38.0, "C");
+    for (boolean saturated : new boolean[] {true, false}) {
+      digester.setSaturateBiogasWithWater(saturated);
+      digester.run();
+      double solids = digester.getDigestionResult().getDigestateSolidsKgPerDay() / 24.0;
+      double water = digester.getDigestateOutStream().getFlowRate("kg/hr");
+      double biogas = digester.getBiogasOutStream().getFlowRate("kg/hr");
+      assertEquals(5000.0, biogas + water + solids, 5.0);
+      assertTrue(water > 4600.0 && water < 4744.0);
+    }
+  }
+
   /** Check atmospheric water loading independently of the EOS and preserve dry-gas production. */
   @Test
   void saturatesBiogasAtDigesterTemperature() {

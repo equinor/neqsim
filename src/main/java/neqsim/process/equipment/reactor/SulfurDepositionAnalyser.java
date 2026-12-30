@@ -767,18 +767,11 @@ public class SulfurDepositionAnalyser extends TwoPortEquipment {
       corrosionAssessment.put("corrosionSeverity", dwAssessment.get("severity"));
 
       // ========== FeCO3 scale formation assessment ==========
-      double feCO3SI = dwModel.getFeCO3SaturationIndex();
-      corrosionAssessment.put("FeCO3_saturationIndex", feCO3SI);
-      boolean feCO3ScaleForming = feCO3SI > 1.0;
-      corrosionAssessment.put("FeCO3_scaleForming", feCO3ScaleForming);
-      if (feCO3ScaleForming) {
+      if (co2CorrosionRisk) {
         corrosionAssessment.put("FeCO3_note",
-            "FeCO3 (siderite) scale is supersaturated (SI=" + String.format("%.2f", feCO3SI)
-                + "). Protective scale may form, reducing CO2 corrosion rate. "
-                + "Scale protectiveness increases with temperature above 60 C.");
-      } else if (co2CorrosionRisk) {
-        corrosionAssessment.put("FeCO3_note", "FeCO3 undersaturated (SI=" + String.format("%.2f", feCO3SI)
-            + "). No protective scale. Bare steel corrosion expected.");
+            "The saturation of FeCO3 (siderite) is not calculated, because it needs the dissolved iron in the water. "
+                + "The rate includes the film factor of de Waard, Lotz and Milliams above the scaling "
+                + "temperature.");
       }
 
       // FeS scale morphology from integrated model

@@ -278,9 +278,11 @@ class WellFlowLiquidInjectionTest {
     assertEquals(100.0, original.getLayer(0).getRadialDarcyWaterInjectivityResult().getReservoirPressureBara(), 0.0);
   }
 
-  /** Preserve the old coefficient and rate-getter behavior, including its documented legacy unit defect. */
+  /**
+   * Preserve the legacy squared-pressure coefficient and total rate, and report the zone rates in the requested unit.
+   */
   @Test
-  void preservesLegacyInjectionExactly() {
+  void preservesLegacyInjectionCoefficientBasis() {
     WellFlow well = new WellFlow("legacy gas");
     Stream gas = stream("gas", "methane", 100.0);
     well.setInletStream(gas);
@@ -290,8 +292,8 @@ class WellFlowLiquidInjectionTest {
     double expected = 7.0e-8 * (150.0 * 150.0 - 100.0 * 100.0);
     assertFalse(well.isLiquidMassInjection());
     assertEquals(expected, well.getOutletStream().getFlowRate("MSm3/day"), 1.0e-12);
-    assertEquals(expected, well.getLayerFlowRates("Sm3/day")[0], 1.0e-12);
-    assertEquals(expected / 1.0e6, well.getLayerFlowRates("MSm3/day")[0], 1.0e-15);
-    assertEquals(expected, well.getOutOfZoneRate("Sm3/day"), 1.0e-12);
+    assertEquals(expected, well.getLayerFlowRates("MSm3/day")[0], 1.0e-15);
+    assertEquals(expected * 1.0e6, well.getLayerFlowRates("Sm3/day")[0], 1.0e-9);
+    assertEquals(expected * 1.0e6, well.getOutOfZoneRate("Sm3/day"), 1.0e-9);
   }
 }

@@ -47,7 +47,31 @@ class ReactiveElectrolyteCPAMMFlashTest extends neqsim.NeqSimTest {
   /** The modified RAND entry point applies the same acceptance and rollback to an initialized CPA-MM fluid. */
   @Test
   void alternateReactiveSolverRetainsTheSameAcceptanceBoundary() {
-    assertRejectedWithoutMutation(reactiveFeed("CO2", 5.0, 0.5, 1.0), true);
+    assertRejectedWithoutMutation(largeCarbonFeed(), true);
+  }
+
+  /** With mole-fraction carbonate constants, two independent solvers accept the same state of the original feed. */
+  @Test
+  void bothReactiveSolversAgreeOnTheOriginalCarbonDioxideFeed() {
+    SystemElectrolyteCPAMM rand = reactiveFeed("CO2", 5.0, 0.5, 1.0);
+    new ThermodynamicOperations(rand).reactiveTPflash();
+    SystemElectrolyteCPAMM coupled = reactiveFeed("CO2", 5.0, 0.5, 1.0);
+    ReactiveElectrolyteCPAMMFlash.solveCoupled(coupled);
+    for (String name : new String[] {"CO2", "HCO3-", "CO3--", "H3O+"}) {
+      double expected = coupled.getPhase("aqueous").getComponent(name).getNumberOfMolesInPhase();
+      double actual = rand.getPhase("aqueous").getComponent(name).getNumberOfMolesInPhase();
+      assertTrue(expected > 0.0, name);
+      assertEquals(1.0, actual / expected, 1.0e-4, name);
+    }
+    for (SystemElectrolyteCPAMM fluid : new SystemElectrolyteCPAMM[] {rand, coupled}) {
+      double carbon = 0.0;
+      for (int phase = 0; phase < fluid.getNumberOfPhases(); phase++) {
+        for (String name : new String[] {"CO2", "HCO3-", "CO3--"}) {
+          carbon += fluid.getPhase(phase).getComponent(name).getNumberOfMolesInPhase();
+        }
+      }
+      assertEquals(0.5, carbon, 1.0e-8);
+    }
   }
 
   /** Explicit reactive operations require a complete reaction basis before the transaction starts. */
@@ -197,7 +221,11 @@ class ReactiveElectrolyteCPAMMFlashTest extends neqsim.NeqSimTest {
   void coupledGasBrinePreservesSpectators() {
     for (String gas : new String[] {"CO2", "H2S"}) {
       SystemElectrolyteCPAMM original = reactiveFeed(gas, 5.0, 0.05, 1.0);
+      double sulfur = "H2S".equals(gas) ? sulfurInventory(original) : 0.0;
       ReactiveElectrolyteCPAMMFlash.solveCoupled(original);
+      if ("H2S".equals(gas)) {
+        assertEquals(sulfur, sulfurInventory(original), 5.0e-10);
+      }
       SystemElectrolyteCPAMM copy = original.clone();
       for (int step = 0; step < 2; step++) {
         if (step == 1) {
@@ -222,14 +250,54 @@ class ReactiveElectrolyteCPAMMFlashTest extends neqsim.NeqSimTest {
     }
   }
 
-  /** The larger carbonic acid extent still exceeds the mass tolerance and must roll back. */
+  /** Check the sulfur inventory in the individual phases at low H2S loading. */
+  @Test
+  void coupledFlashConservesSulfurAtLowLoading() {
+    for (double loading : new double[] {0.01, 0.05}) {
+      SystemElectrolyteCPAMM fluid = reactiveFeed("H2S", 5.0, loading, 1.0);
+      double initial = sulfurInventory(fluid);
+      ReactiveElectrolyteCPAMMFlash.solveCoupled(fluid);
+      double actual = 0.0;
+      for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
+        for (String name : new String[] {"H2S", "HS-", "S--"}) {
+          actual += fluid.getPhase(i).getComponent(name).getNumberOfMolesInPhase();
+        }
+      }
+      assertEquals(initial, actual, 1e-10);
+      assertTrue(fluid.getChemicalReactionOperations().getMaximumAbsoluteReactionLogResidual() <= 2e-6);
+    }
+  }
+
+  /**
+   * Counts every sulfur-bearing species in the overall feed or the committed two-phase solution.
+   *
+   * @param fluid initialized hydrogen sulfide feed
+   * @return total moles of sulfur
+   */
+  private static double sulfurInventory(SystemElectrolyteCPAMM fluid) {
+    return fluid.getComponent("H2S").getNumberOfmoles() + fluid.getComponent("HS-").getNumberOfmoles()
+        + fluid.getComponent("S--").getNumberOfmoles();
+  }
+
+  /** A large carbonic acid extent exceeds the mass tolerance and must roll back. */
   @Test
   void coupledFailureRollsBack() {
-    SystemElectrolyteCPAMM fluid = reactiveFeed("CO2", 5.0, 0.5, 1.0);
+    SystemElectrolyteCPAMM fluid = largeCarbonFeed();
     PhaseInterface original = fluid.getPhase(0);
     assertThrows(IllegalStateException.class, () -> ReactiveElectrolyteCPAMMFlash.solveCoupled(fluid));
     assertSame(original, fluid.getPhase(0));
-    assertEquals(0.5, fluid.getComponent("CO2").getNumberOfmoles(), 1.0e-14);
+    assertEquals(5.0, fluid.getComponent("CO2").getNumberOfmoles(), 1.0e-14);
+  }
+
+  /**
+   * Constructs a feed whose reaction extent exceeds the mass tolerance, because database molar masses are rounded.
+   *
+   * @return reactive CPA-MM fluid with 5 mol CO2 at 298.15 K and 50 bara
+   */
+  private static SystemElectrolyteCPAMM largeCarbonFeed() {
+    SystemElectrolyteCPAMM fluid = reactiveFeed("CO2", 5.0, 5.0, 1.0);
+    fluid.setPressure(50.0);
+    return fluid;
   }
 
   /** Exercise the original loading in both orders with reaction-consistent product masses. */

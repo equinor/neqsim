@@ -30,95 +30,50 @@ public class AcidTest extends neqsim.NeqSimTest {
   }
 
   /**
-   * testtestBubpAcid.
+   * The vapour pressure of formic acid follows a DIPPR correlation. The acid has no usable CPA set in the database, so
+   * SRK-CPA uses the SRK parameters without association sites.
+   *
+   * @throws Exception if the bubble point calculation fails
    */
   @Test
   @DisplayName("test bublepoint of formic acid")
-  public void testtestBubpAcid() {
-    neqsim.thermo.system.SystemSrkCPAstatoil testSystem = new neqsim.thermo.system.SystemSrkCPAstatoil(373.0,
-        1.3501325);
-    testSystem.addComponent("formic acid", 25.0, "kg/sec");
-    testSystem.setMixingRule(10);
-    ThermodynamicOperations testOps = new ThermodynamicOperations(testSystem);
-    try {
-      testOps.bubblePointPressureFlash(false);
-      testSystem.initProperties();
-    } catch (Exception e) {
-      logger.error(e.getMessage());
-    }
-
-    assertEquals(33.2215005, testSystem.getPressure(), 0.001);
-    assertEquals(928.6031593220451, testSystem.getDensity("kg/m3"), 0.001);
-
+  public void testtestBubpAcid() throws Exception {
     double t = 373.0;
     double vapp = Math.exp(50.323 + -5378.2 / t + -4.2030 * Math.log(t) + 3.4697e-6 * Math.pow(t, 2)) / 1e5;
-
     assertEquals(0.9857520491, vapp, 0.001);
-
-    // double dens = 1.938 / (0.24225 * (1 + Math.pow(1 - t / 588, 0.24435)));// *
-    // 46.025;
-    // assertEquals(1002.54762, dens, 0.001);
-
-    String scheme = testSystem.getPhase(PhaseType.AQUEOUS).getComponent("formic acid").getAssociationScheme();
-    double aCPA = ((ComponentSrkCPA) testSystem.getPhase(PhaseType.AQUEOUS).getComponent("formic acid")).geta();
-    double bCPA = ((ComponentSrkCPA) testSystem.getPhase(PhaseType.AQUEOUS).getComponent("formic acid")).getb();
-    double boundvol = ((ComponentSrkCPA) testSystem.getPhase(PhaseType.AQUEOUS).getComponent("formic acid"))
-        .getAssociationVolume();
-    double assenergy = ((ComponentSrkCPA) testSystem.getPhase(PhaseType.AQUEOUS).getComponent("formic acid"))
-        .getAssociationEnergy();
-    double m = ((ComponentSrkCPA) testSystem.getPhase(PhaseType.AQUEOUS).getComponent("formic acid"))
-        .getAttractiveTerm().getm();
-    assertEquals("1A", scheme);
-    assertEquals(53663.0, aCPA);
-    assertEquals(3.0, bCPA);
-    assertEquals(0.0155, boundvol);
-    assertEquals(41917.0, assenergy);
-    assertEquals(0.3338, m);
+    assertAcidFollowsSrk("formic acid", t, vapp);
   }
 
   /**
-   * testtestBubpAcid.
+   * Acetic acid boils at 391.05 K and 1.01325 bara.
+   *
+   * @throws Exception if the bubble point calculation fails
    */
   @Test
   @DisplayName("test bublepoint of acetic acid")
-  public void testtestBubpaceticacid() {
-    neqsim.thermo.system.SystemSrkCPAstatoil testSystem = new neqsim.thermo.system.SystemSrkCPAstatoil(273.15 + 117.9,
-        10.01325);
-    testSystem.addComponent("acetic acid", 25.0, "kg/sec");
+  public void testtestBubpaceticacid() throws Exception {
+    assertAcidFollowsSrk("acetic acid", 391.05, 1.01325);
+  }
+
+  /**
+   * Checks the vapour pressure of a pure acid, and that no parameters of an association fit are used without its sites.
+   *
+   * @param name component name
+   * @param temperature temperature in K
+   * @param reference reference vapour pressure in bara
+   * @throws Exception if the bubble point calculation fails
+   */
+  private static void assertAcidFollowsSrk(String name, double temperature, double reference) throws Exception {
+    SystemInterface testSystem = new SystemSrkCPAstatoil(temperature, 1.3501325);
+    testSystem.addComponent(name, 25.0, "kg/sec");
     testSystem.setMixingRule(10);
-    ThermodynamicOperations testOps = new ThermodynamicOperations(testSystem);
-    try {
-      testOps.bubblePointPressureFlash();
-      testSystem.initProperties();
-    } catch (Exception e) {
-      logger.error(e.getMessage());
-    }
+    new ThermodynamicOperations(testSystem).bubblePointPressureFlash(false);
+    assertEquals(reference, testSystem.getPressure(), 0.08 * reference);
 
-    assertEquals(16.6071906279100, testSystem.getPressure(), 0.001);
-    assertEquals(826.2416600071817, testSystem.getDensity("kg/m3"), 0.001);
-
-    double t = 373.0;
-    double vapp = Math.exp(50.323 + -5378.2 / t + -4.2030 * Math.log(t) + 3.4697e-6 * Math.pow(t, 2)) / 1e5;
-
-    assertEquals(0.9857520491, vapp, 0.001);
-
-    // double dens = 1.938 / (0.24225 * (1 + Math.pow(1 - t / 588, 0.24435)));// *
-    // 46.025;
-    // assertEquals(1002.54762, dens, 0.001);
-
-    String scheme = testSystem.getPhase(PhaseType.AQUEOUS).getComponent(0).getAssociationScheme();
-    double aCPA = ((ComponentSrkCPA) testSystem.getPhase(PhaseType.AQUEOUS).getComponent(0)).geta();
-    double bCPA = ((ComponentSrkCPA) testSystem.getPhase(PhaseType.AQUEOUS).getComponent(0)).getb();
-    double boundvol = ((ComponentSrkCPA) testSystem.getPhase(PhaseType.AQUEOUS).getComponent(0)).getAssociationVolume();
-    double assenergy = ((ComponentSrkCPA) testSystem.getPhase(PhaseType.AQUEOUS).getComponent(0))
-        .getAssociationEnergy();
-    double m = ((ComponentSrkCPA) testSystem.getPhase(PhaseType.AQUEOUS).getComponent(0)).getAttractiveTerm().getm();
-    assertEquals("1A", scheme);
-    assertEquals(91195.7, aCPA);
-    assertEquals(4.6818, bCPA);
-    assertEquals(0.00452, boundvol);
-    assertEquals(40323.0, assenergy);
-    assertEquals(0.4644000000000, m, 0.0001);
+    ComponentSrkCPA acid = (ComponentSrkCPA) testSystem.getPhase(PhaseType.AQUEOUS).getComponent(name);
+    assertEquals(0, acid.getNumberOfAssociationSites());
+    assertEquals(0.0, acid.getAssociationEnergy());
+    assertEquals(0.0, acid.getAssociationVolume());
   }
 
   /**

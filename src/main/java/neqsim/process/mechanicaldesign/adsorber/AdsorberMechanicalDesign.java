@@ -74,6 +74,7 @@ public class AdsorberMechanicalDesign extends MechanicalDesign {
       Separator separator = (Separator) getProcessEquipment();
       separator.setInternalDiameter(innerDiameter);
       separator.setSeparatorLength(tantanLength);
+      separator.setGeometrySpecified(false, false);
     } else {
       super.setDesign();
     }

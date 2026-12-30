@@ -5,7 +5,7 @@ description: "Complete guide to the NeqSim MCP Server — a Quarkus-based Model 
 
 The NeqSim MCP Server is a [Model Context Protocol](https://modelcontextprotocol.io/) server
 that gives any LLM the ability to run rigorous thermodynamic calculations and process
-simulations through NeqSim. It ships as a single uber-jar (~55 MB) and communicates
+simulations through NeqSim. It ships as a single uber-jar and communicates
 via STDIO transport for local clients or Streamable HTTP for web-based clients.
 
 ## What Can an LLM Do With This?
@@ -104,7 +104,7 @@ cd neqsim-mcp-server
 ..\mvnw.cmd package -DskipTests "-Dmaven.javadoc.skip=true"
 ```
 
-Output: `target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar` (~55 MB uber-jar)
+Output: `target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar` (uber-jar)
 
 ### Step 3: Verify
 
@@ -112,7 +112,7 @@ Output: `target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar` (~55 MB uber-jar)
 
 ```bash
 echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1.0.0"}}}' \
-  | java -jar target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar 2>/dev/null
+  | java -jar target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar 2>/dev/null
 ```
 
 Expected: a JSON-RPC response with `serverInfo.name: "neqsim"` and tool capabilities.
@@ -133,7 +133,7 @@ Add to `.vscode/mcp.json` in your workspace:
       "command": "java",
       "args": [
         "-jar",
-        "${workspaceFolder}/neqsim-mcp-server/target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
+        "${workspaceFolder}/neqsim-mcp-server/target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar"
       ]
     }
   }
@@ -161,7 +161,7 @@ Edit the config file:
       "command": "java",
       "args": [
         "-jar",
-        "/absolute/path/to/neqsim-mcp-server/target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
+        "/absolute/path/to/neqsim-mcp-server/target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar"
       ]
     }
   }
@@ -175,7 +175,7 @@ Restart Claude Desktop to activate.
 Any client supporting MCP STDIO transport can connect:
 
 ```bash
-java -jar /path/to/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar
+java -jar /path/to/neqsim-mcp-server-4.0.0-alpha.2-runner.jar
 ```
 
 ### MCP Inspector (Development)
@@ -183,7 +183,7 @@ java -jar /path/to/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar
 For interactive testing with Node.js:
 
 ```bash
-npx @modelcontextprotocol/inspector java -jar target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar
+npx @modelcontextprotocol/inspector java -jar target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar
 ```
 
 ---
@@ -227,6 +227,18 @@ thermal conductivities, heat capacities, compressibility factors, and compositio
 | `flashType` | string | Yes | Flash type algorithm |
 
 **Supported EOS models:** `SRK`, `PR`, `CPA`, `GERG2008`, `PCSAFT`, `UMRPRU`, `ECPA`
+
+For `runFlowAssurance` with `analysis: "hydrateRiskMap"`, use `model: "ECPA"` to account for dissolved
+salt on the same molar basis as the wet feed. Supply both counterions (for NaCl, equal moles of
+`Na+` and `Cl-`), not molecular salt names; rule 10 is selected by default. Other flow-assurance
+analyses do not accept ECPA through this adapter. Non-electrolyte model requests with dissolved
+salt species carry an applicability warning rather than a passed quality gate. No automatic salt
+dissociation, reactive speciation or validation outside the model's qualified domain is implied.
+
+`PCSAFT` has no association term, so `runFlash` and `getPropertyTable` give a warning
+for water, alcohols, glycols and amines. A component without PC-SAFT parameters gives
+an error in `runFlash`. In `getPropertyTable` its points are left out, and the warning
+names the component.
 
 Use `eos: "ECPA"` (`model: "ECPA"` in the runner JSON) for nonreactive `TP` and
 `hydrateTP` flashes with water. This selects `SystemElectrolyteCPAstatoil`, rule 10
@@ -292,6 +304,7 @@ reactive speciation, or experimental accuracy for a particular brine.
     "model": "SRK",
     "flashType": "TP",
     "numberOfPhases": 1,
+    "multiPhaseCheck": true,
     "phases": ["gas"]
   },
   "fluid": {
@@ -364,6 +377,9 @@ Heater, Cooler, HeatExchanger, Mixer, Splitter, Valve, Pump, DistillationColumn,
 AdiabaticPipe, PipeBeggsAndBrills, Recycle, Adjuster, and more.
 
 **Outlet port selectors:** `<name>.gasOut`, `<name>.liquidOut`, `<name>.oilOut`, `<name>.waterOut`
+(the last two on three-phase separators only). `validateInput` and `runProcess` refuse a port that
+the unit does not have (`UNKNOWN_OUTLET_PORT`) and two feeds to a unit with one inlet
+(`TOO_MANY_INLETS`). A feed that nothing uses gives the warning `UNUSED_FEED`.
 
 **Multiple fluids:** Use `"fluids"` (plural) with `"fluidRef"` on each stream.
 
@@ -375,10 +391,37 @@ Validates a flash or process JSON before running. Auto-detects input type.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `inputJson` | JSON string | Yes | Flash or process JSON to validate |
+| `inputJson` | JSON string | Yes | Flash or process JSON, or `{"tool": "runRelief", "input": {...}}` for any tool |
 
 **Checks performed:** component names, temperature/pressure ranges, EOS model, flash type,
 required specs (enthalpy for PH, etc.), composition sum, equipment types, duplicate names.
+
+**Misspelled fields:** a tool uses its default for a field that it can not find. The warning
+`UNKNOWN_FIELD` names an unknown field on the covered request routes, with an unambiguous suggestion when available:
+
+```json
+{
+  "severity": "warning",
+  "code": "UNKNOWN_FIELD",
+  "message": "Input 'overpressure' is not used by run_relief. Did you mean 'overpressureFraction'?"
+}
+```
+
+This works for `runFlash`, `getPropertyTable`, `getPhaseEnvelope`, `runPipeline`, `runRelief`,
+`designUtilities`, `runFieldEconomics`, `runBioprocess`, `runSIL`, `runLOPA`, `runFlareNetwork`,
+`runWaterHammer` and `runChemistry`. A water-hammer request through `runPipeline` is checked against the
+`runWaterHammer` schema. For uncovered requests, the `SCHEMA_OK` message states that field names outside the schema were not
+checked; if the schema itself fails, `FIELD_CHECK_SKIPPED` makes the same limitation explicit.
+An unknown-field warning alone does not make `valid` false, but an actual schema violation, including a field
+forbidden by `additionalProperties: false`, is an error. Ambiguous field hints are omitted, especially for units
+such as absolute versus gauge pressure.
+`runPipeline`, `runRelief`, `designUtilities`, `runFieldEconomics`, `runBioprocess`, `runSIL`,
+`runLOPA`, `runFlareNetwork`, `runWaterHammer` and `runChemistry` also give the warning in the result and lower a
+passed quality gate to `warning`. `runProcess`, `runDynamic`, `compareProcesses` and `manageSession` do the same for
+the fields directly inside `fluid`; a session repeats it in every later reply with results. The gate of
+`compareProcesses` is the worst gate of its cases. For `runChemistry` the check does not tell that a known field
+belongs to another `analysis`; the schema descriptions name the analyses that read each field. `MISSING_CONDITION` tells when a flash uses a default temperature or pressure, and
+`UNKNOWN_TOOL` is an error for a tool name that does not exist.
 
 **Response format:**
 
@@ -413,14 +456,16 @@ are retained, and each database name appears once.
 
 ### 5. `getExample` — Example Templates
 
-Returns ready-to-use JSON templates for tools.
+Returns input that runs. With category `tool` and a tool name, the reply is
+`{"tool": ..., "arguments": {...}}`. Send `arguments` unchanged in `tools/call`, then change the
+values. A `note` tells which call must come first or next.
 
 **Parameters:**
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `category` | string | Yes | `flash`, `process`, `validation`, `safety`, or `tool` |
-| `name` | string | Yes | Example name (see table below) |
+| `category` | string | Yes | `tool`, or a category in the table below |
+| `name` | string | Yes | Tool name (`runPVT` or `run_pvt`), or example name (see table below) |
 
 **Available examples:**
 
@@ -436,7 +481,11 @@ Returns ready-to-use JSON templates for tools.
 | `validation` | `error-flash` | Deliberately invalid input |
 | `safety` | `hazop-study` | Simulation-backed HAZOP study template |
 | `safety` | `barrier-register` | Evidence-linked barrier register template |
-| `tool` | `<schema tool name>` | Canonical or contract-level starter for any advertised MCP tool |
+| `tool` | `<tool name>` | One runnable call for each MCP tool |
+
+The table shows a selection. See `neqsim://example-catalog` for all examples. An example in `flash`,
+`batch`, `property-table` or `phase-envelope` has the arguments of its tool. Other examples are the
+value of the one JSON argument of their tool, such as `processJson`.
 
 ### 6. `getSchema` — JSON Schemas
 
@@ -446,7 +495,7 @@ Returns JSON Schema (Draft 2020-12) definitions for tool inputs and outputs.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `toolName` | string | Yes | Schema-backed tool name, for example `run_flash`, `run_process`, `run_dynamic`, or `run_hazop` |
+| `toolName` | string | Yes | Tool name, for example `runFlash` or `run_flash` |
 | `schemaType` | string | Yes | `input` or `output` |
 
 Use `getCapabilities` or `neqsim://schema-catalog` to discover the full schema-backed tool list.
@@ -537,8 +586,9 @@ in the compact report. A report label or JSON connection such as `HP Sep.oil`
 is not a variable address.
 
 Batch reads skip fuzzy correction and
-keep repeated addresses. `requestedUnit` records the supplied unit. Use the
-documented basis for fixed-unit properties. Invalid request shapes fail before
+keep repeated addresses. `requestedUnit` is the unit of the value. A unit of
+another quantity, such as a power in bar, gives an error row without a value.
+Invalid request shapes fail before
 solving. Limit the array text to 32,768 characters, each address to 256 and
 each unit to 32. Split larger requests and reuse a registered model ID.
 
@@ -559,7 +609,8 @@ port with fluid reports pressure (bara), temperature (K), mass flow (kg/h)
 and molar flow (mol/s). For a flowing stream, `vaporMoleFraction` is the sum
 of the gas phase mole fractions of the total stream. It is unavailable for an
 empty outlet. Read `operatingReport.equipment` for compressor and pump
-`power_kW` and heater or cooler `duty_kW`. Cooling duty is negative.
+`power_kW` and heater or cooler `duty_kW`. Cooling duty is negative. The warnings of
+the operating report are also in the top-level `warnings` of the reply.
 
 Successful compact responses omit composition and phase arrays, the bulk
 `report`, `processDefinition` and `pythonScript`. Add `includeDesignReport: true`
@@ -667,6 +718,12 @@ Key outputs include maximum/minimum pressure envelopes, Joukowsky surge estimate
 wave speed, acoustic round-trip time, Courant-limited timestep, and design-pressure
 validation flags.
 
+When a pump or lift boundary stops a study early, the response carries a failed
+quality gate. Use `partialResults.coveredThrough_s` and `plannedDuration_s` to
+interpret the sampled outlet pressure series, envelope and extrema. These values
+cover the accepted part of the study, so they do not establish a full-study
+pressure margin.
+
 ```json
 {
   "method": "tools/call",
@@ -680,7 +737,7 @@ validation flags.
 ```
 
 For workflow-style agents, the same runner can be reached through `runPipeline`
-when the payload sets `mode`, `analysis`, or `studyType` to `waterHammer`,
+when the payload sets `analysis` or `mode` to `waterHammer`,
 `liquidHammer`, or `hydraulicTransient`.
 
 The synthetic wellhead-choke/riser/inlet-separator replay is selected with
@@ -893,6 +950,37 @@ The LLM uses `eos: "CPA"` which is the correct choice for associating fluids:
 
 ---
 
+## Reusable SVG chart data
+
+`generateVisualization` returns the existing SVG and MIME type plus `chartData` and
+`chartProvenance` for line charts, phase envelopes, compressor maps, bar charts and
+pie charts. The JSON is suitable for redrawing a figure without reading rounded pixel
+coordinates from the SVG.
+
+- XY data contains the title, axis labels (include units in supplied labels), series
+  with exact numeric `x`/`y` arrays, labelled points and limits. A null coordinate
+  marks a missing sample; the SVG does not join the line across the gap.
+- Category data contains `labels`, signed numeric `values` for bars, and
+  `valueLabel`. Pie data must be non-negative with a finite positive total; a sole
+  positive category is drawn as a full circle.
+- `chartProvenance.rendererNeqSimVersion` is the version generating the chart.
+  `dataOrigin: phaseEnvelopeCalculation` reports the actual model; other chart data
+  are `callerSupplied`. Rendering does not establish the calculation method or
+  suitability of externally supplied values. Include source/date details in the
+  optional line-chart `footer` when known.
+- The existing phase-envelope `dataPoints` and `criticalPoints` fields remain.
+  PNG export and additional ready-made engineering figure adapters are separate.
+
+Example (supplied data, not a NeqSim fluid calculation):
+
+```json
+{"type":"lineChart","title":"Pipeline pressure","xLabel":"Distance (km)",
+ "yLabel":"Pressure (bara)","xValues":[0,10,20,30],
+ "series":[{"name":"Case A","y":[80,77,null,72]},
+           {"name":"Case B","y":[80,78,76,74]}],
+ "limits":[{"label":"Minimum operating pressure","axis":"y","value":70}]}
+```
+
 ## Testing
 
 ### Integration Test Suite
@@ -986,6 +1074,38 @@ outlet pressure or downstream conditions. Check the inlet state, rate, diameter 
 then rerun and check the effect of step size. The typed Java error carries the step and pressure
 in its message. Inverse boundary searches do not expose trial profiles as partial results.
 
+### `runProcess` reports a standby compressor or missing design basis
+
+A zero flow rate is valid for a standby train. A completed zero-flow compressor bypass has zero
+shaft power and volumetric flow. The response reports `compressionStateAvailable: false`: suction
+density is evaluated on a separate reference amount at the inlet state, while discharge temperature
+and density are absent because no compression state was calculated. Do not interpret the bypass
+as a flowing compression calculation at the specified pressure ratio.
+
+The utilization snapshot retains a numeric compatibility value and reports
+`capacityAssessmentAvailable: false` for a compressor without an enabled finite constraint.
+Such a compressor is excluded from the bottleneck ranking. The `EQUIPMENT_NOT_SIZED` warning
+continues to identify missing sizing data; configure an actual chart or rated power to assess
+capacity. This does not certify surge margin for an inactive machine.
+
+### `runProcess` warns `COLUMN_PRODUCTS_ESTIMATED` or `UNIT_NOT_SOLVED`
+
+A run can finish without an error and still not be solved. `status` is then `success`, `provenance.converged` is
+`false`, and `unsolvedUnits` lists each unit with its name, type and reason (and its area in a multi-area model).
+The field is left out when every active unit converged. Bypassed and locked units are not checked.
+
+| Warning | `qualityGate.verdict` | Meaning | What to do |
+|---------|-----------------------|---------|------------|
+| `COLUMN_PRODUCTS_ESTIMATED` | `failed` | The column rejected its tray solution. Its products are a flash of the mixed feed, not a separation result | Do not use the products or duties. Check that the feed can boil at the reboiler temperature and column pressure, or try `"solverType": "AUTO"` in the column's `properties` |
+| `UNIT_NOT_SOLVED` | `warning` | A column, recycle loop, adjuster or other unit stopped before its tolerance was met | Read the reason, adjust the specification or solver, and rerun before using the numbers |
+| `EMPTY_FEED` | not changed | A feed stream has no flow although other units carry flow. Given together with an unsolved unit or an open mass balance | Check the `flowRate` of the named stream before the recycles and specifications |
+
+With `includeStreamSummary` or `includeOperatingReport`, the entry for a column in `operatingReport.equipment` gives
+`solved`, `solveStatus`, `solveStatusReason`, `reboilerDuty_kW` and `condenserDuty_kW`. `runParametricStudy` and
+`compareProcesses` use the same check for `converged`. `setSimulationVariable` gives the same verdict as `runProcess`,
+and `runOptimization`, `runProcessLoop` and `runParametricStudy` do not accept a point with estimated products. `runDynamic` does not
+start from estimated column products.
+
 ### `runProcess` returns `UNIT_NOT_CREATED`, `INLET_NOT_WIRED` or `PROPERTY_NOT_APPLIED`
 
 A process whose units could not all be created, wired and configured is reported as an error, with
@@ -1030,7 +1150,7 @@ with DNV line design and SURF cost is not part of the server yet.
 
 ### LLM Doesn't See the Tools
 
-1. Ensure the JAR is built: check `target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar` exists
+1. Ensure the JAR is built: check `target/neqsim-mcp-server-4.0.0-alpha.2-runner.jar` exists
 2. Verify `.vscode/mcp.json` (or equivalent config) points to the correct jar path
 3. Restart VS Code / Claude Desktop after configuration changes
 4. Open a **new** chat session — existing sessions don't see newly added MCP servers

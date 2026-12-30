@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import neqsim.pvtsimulation.flowassurance.ScalePredictionCalculator;
 import neqsim.process.chemistry.util.StandardsRegistry;
 
 /**
@@ -30,13 +31,9 @@ import neqsim.process.chemistry.util.StandardsRegistry;
  * </pre>
  *
  * <p>
- * Temperature-corrected solubility products (Ksp(T)) follow Plummer-Busenberg (1982) for calcite, Templeton (1960)
- * extrapolations for barite/celestite, and Marshall-Slusher (1966) for gypsum.
- *
- * <p>
- * Outputs replace, but are also benchmarked against, the empirical Oddo-Tomson approach used by
- * {@link neqsim.pvtsimulation.flowassurance.ScalePredictionCalculator}. The bridge therefore gives the user a rigorous
- * EOS-consistent number while preserving the legacy code path.
+ * Solubility products and ion pairs are those of {@link ScalePredictionCalculator}. The Davies equation is used up to
+ * an ionic strength of 0.3 mol/kg, and the Pitzer model of that class from 0.5 mol/kg. {@link #getActivityModel()}
+ * tells which one was used.
  *
  * <p>
  * Standards informational: NACE TM0374 (CaSO4 stability), NORSOK M-001 (mineral scale), Plummer &amp; Busenberg (1982)
@@ -74,6 +71,9 @@ public class ElectrolyteScaleCalculator implements Serializable {
   private double baso4SaturationIndex = 0.0;
   private double caso4SaturationIndex = 0.0;
   private double srso4SaturationIndex = 0.0;
+  private String activityModel = "DAVIES";
+  private String calciumSulfateMineral = "gypsum";
+  private List<String> warnings = java.util.Collections.emptyList();
   private double bruciteSaturationIndex = 0.0;
   private double hydroxideActivity = 0.0;
   private boolean evaluated = false;
@@ -235,24 +235,27 @@ public class ElectrolyteScaleCalculator implements Serializable {
     activityCoefficients.put("SO42-", g2);
     activityCoefficients.put("CO32-", g2);
 
-    // Carbonate ion activity from pH and HCO3- (K2 carbonic acid)
-    // CO3^2- = HCO3- * K2 / [H+]
+    ScalePredictionCalculator indices = scaleIndices();
+    activityModel = indices.getActivityModelName();
+    warnings = indices.getActivityWarnings();
+    if (!"DAVIES".equals(activityModel)) {
+      String[][] names = {{"Ca2+", "Ca++"}, {"Ba2+", "Ba++"}, {"Sr2+", "Sr++"}, {"Mg2+", "Mg++"}, {"Fe2+", "Fe++"},
+          {"Na+", "Na+"}, {"K+", "Na+"}, {"HCO3-", "HCO3-"}, {"Cl-", "Cl-"}, {"SO42-", "SO4--"}, {"CO32-", "CO3--"}};
+      for (String[] name : names) {
+        activityCoefficients.put(name[0], indices.getPitzerActivityCoefficient(name[1]));
+      }
+      g2 = activityCoefficients.get("Mg2+");
+    }
+    caco3SaturationIndex = finiteIndex(indices.getCaCO3SaturationIndex());
+    baso4SaturationIndex = finiteIndex(indices.getBaSO4SaturationIndex());
+    // Gypsum is the stable calcium sulfate in cold water, and anhydrite in hot water.
+    double anhydrite = indices.getCaSO4SaturationIndex();
+    double gypsum = indices.getGypsumSaturationIndex();
+    calciumSulfateMineral = gypsum > anhydrite ? "gypsum" : "anhydrite";
+    caso4SaturationIndex = finiteIndex(Math.max(anhydrite, gypsum));
+    srso4SaturationIndex = finiteIndex(indices.getSrSO4SaturationIndex());
+
     double tK = temperatureC + 273.15;
-    double pK2 = 10.329 + 0.013 * (tK - 298.15) / 25.0; // Plummer-Busenberg-ish trend
-    double mCO3Eff = mHCO3 * Math.pow(10.0, pH - pK2);
-
-    // Solubility products (Ksp at T)
-    double pKspCaCO3 = ksPCaCO3(tK);
-    double pKspBaSO4 = ksPBaSO4(tK);
-    double pKspCaSO4 = ksPCaSO4(tK);
-    double pKspSrSO4 = ksPSrSO4(tK);
-
-    // SI = log10( (γ_M * m_M) * (γ_X * m_X) / Ksp )
-    caco3SaturationIndex = saturationIndex(g2 * Math.max(mCa, 1e-15), g2 * Math.max(mCO3Eff + mCO3, 1e-15), pKspCaCO3);
-    baso4SaturationIndex = saturationIndex(g2 * Math.max(mBa, 1e-15), g2 * Math.max(mSO4, 1e-15), pKspBaSO4);
-    caso4SaturationIndex = saturationIndex(g2 * Math.max(mCa, 1e-15), g2 * Math.max(mSO4, 1e-15), pKspCaSO4);
-    srso4SaturationIndex = saturationIndex(g2 * Math.max(mSr, 1e-15), g2 * Math.max(mSO4, 1e-15), pKspSrSO4);
-
     // Brucite Mg(OH)2: OH- activity follows from pH via the ion product of water at T.
     // a(OH-) = Kw(T) / a(H+); the Mg2+ activity uses the same Davies gamma as the other divalents.
     hydroxideActivity = Math.pow(10.0, -pKw(tK) + pH);
@@ -262,6 +265,64 @@ public class ElectrolyteScaleCalculator implements Serializable {
 
     evaluated = true;
     return this;
+  }
+
+  /**
+   * Sets up the calculator that has the solubility products, ion pairs and the model for salty water.
+   *
+   * @return calculator with this water
+   */
+  private ScalePredictionCalculator scaleIndices() {
+    ScalePredictionCalculator indices = new ScalePredictionCalculator();
+    indices.setTemperatureCelsius(temperatureC);
+    indices.setPressureBara(pressureBara);
+    indices.setPH(pH);
+    indices.setCalciumConcentration(calciumMgL);
+    indices.setBariumConcentration(bariumMgL);
+    indices.setStrontiumConcentration(strontiumMgL);
+    indices.setIronConcentration(ironMgL);
+    indices.setMagnesiumConcentration(magnesiumMgL);
+    // Potassium has the same charge as sodium and is counted as sodium.
+    indices.setSodiumConcentration(sodiumMgL + potassiumMgL * MM_NA / MM_K);
+    indices.setBicarbonateConcentration(bicarbonateMgL);
+    indices.setCarbonateConcentration(carbonateMgL);
+    indices.setSulphateConcentration(sulphateMgL);
+    indices.setTotalDissolvedSolids(calciumMgL + bariumMgL + strontiumMgL + ironMgL + magnesiumMgL + sodiumMgL
+        + potassiumMgL + chlorideMgL + sulphateMgL + bicarbonateMgL + carbonateMgL);
+    indices.setIonicStrength(ionicStrengthMolKg);
+    indices.calculate();
+    return indices;
+  }
+
+  private static double finiteIndex(double index) {
+    return Double.isNaN(index) ? Double.NaN : Math.max(index, -10.0);
+  }
+
+  /**
+   * Tells which model gave the activity coefficients.
+   *
+   * @return DAVIES, DAVIES_AND_PITZER, PITZER or NOT_AVAILABLE
+   */
+  public String getActivityModel() {
+    return activityModel;
+  }
+
+  /**
+   * Tells which calcium sulfate the index of {@link #getCaSO4SaturationIndex()} is for.
+   *
+   * @return gypsum or anhydrite, the one with the highest index
+   */
+  public String getCalciumSulfateMineral() {
+    return calciumSulfateMineral;
+  }
+
+  /**
+   * Lists what a user must know about the activities.
+   *
+   * @return warnings, empty when the water is covered
+   */
+  public List<String> getWarnings() {
+    return new java.util.ArrayList<String>(warnings);
   }
 
   /**
@@ -298,26 +359,6 @@ public class ElectrolyteScaleCalculator implements Serializable {
 
   private double pKsp(double ksp0, double tK, double vDelta) {
     return -Math.log10(applyPressureCorrection(ksp0, tK, vDelta));
-  }
-
-  private double ksPCaCO3(double tK) {
-    double log10Ksp = -171.9065 - 0.077993 * tK + 2839.319 / tK + 71.595 * Math.log10(tK);
-    return pKsp(Math.pow(10.0, log10Ksp), tK, -58.4);
-  }
-
-  private double ksPBaSO4(double tK) {
-    double lnKsp = 37588.0 / tK - 747.610 + Math.log(tK) * 119.280 - tK * 0.162830 - 2880000.0 / (tK * tK);
-    return pKsp(Math.exp(lnKsp), tK, -46.4);
-  }
-
-  private double ksPCaSO4(double tK) {
-    double lnKsp = -26309.9 / tK + 815.978 + Math.log(tK) * -138.361 + tK * 0.167863 + 18.6143 / (tK * tK);
-    return pKsp(Math.exp(lnKsp), tK, -33.0);
-  }
-
-  private double ksPSrSO4(double tK) {
-    double lnKsp = -10452.9 / tK + 19.790;
-    return pKsp(Math.exp(lnKsp), tK, -47.0);
   }
 
   /**
@@ -403,7 +444,7 @@ public class ElectrolyteScaleCalculator implements Serializable {
   }
 
   /**
-   * Returns the activity-corrected CaSO4 (gypsum) saturation index.
+   * Returns the activity-corrected CaSO4 saturation index, for gypsum or anhydrite, whichever is higher.
    *
    * @return SI value
    */
@@ -476,6 +517,9 @@ public class ElectrolyteScaleCalculator implements Serializable {
     map.put("pH", pH);
     map.put("ionicStrengthMolKg", ionicStrengthMolKg);
     map.put("debyeHueckelA", debyeHueckelA);
+    map.put("activityModel", activityModel);
+    map.put("calciumSulfateMineral", calciumSulfateMineral);
+    map.put("warnings", getWarnings());
     map.put("activityCoefficients", new LinkedHashMap<String, Double>(activityCoefficients));
     map.put("caco3SaturationIndex", caco3SaturationIndex);
     map.put("baso4SaturationIndex", baso4SaturationIndex);

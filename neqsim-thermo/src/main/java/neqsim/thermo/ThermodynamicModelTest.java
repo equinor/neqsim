@@ -52,6 +52,11 @@ public class ThermodynamicModelTest implements ThermodynamicConstantsInterface {
   /**
    * Checks the residual Gibbs-energy identity independently in each active logical phase.
    *
+   * <p>
+   * The sum uses the logarithm of the fugacity coefficient. The coefficient of a divalent ion can be zero in double
+   * precision while its logarithm is finite, so only the logarithm decides whether a component can be checked.
+   * </p>
+   *
    * @return true when every finite phase residual is within the configured absolute tolerance
    */
   public boolean checkFugacityCoefficients() {
@@ -63,12 +68,12 @@ public class ThermodynamicModelTest implements ThermodynamicConstantsInterface {
       double residual = -state.getGresTP() / (R * state.getTemperature());
       for (int component = 0; component < state.getNumberOfComponents(); component++) {
         ComponentInterface species = state.getComponent(component);
-        double coefficient = species.getFugacityCoefficient();
+        double logCoefficient = species.getLogFugacityCoefficient();
         double moles = species.getNumberOfMolesInPhase();
-        if (!(coefficient > 0.0) || !Double.isFinite(coefficient) || !Double.isFinite(moles) || moles < 0.0) {
+        if (!Double.isFinite(logCoefficient) || !Double.isFinite(moles) || moles < 0.0) {
           return false;
         }
-        residual += moles * Math.log(coefficient);
+        residual += moles * logCoefficient;
       }
       if (!withinTolerance(residual)) {
         return false;
@@ -192,7 +197,7 @@ public class ThermodynamicModelTest implements ThermodynamicConstantsInterface {
    *
    * <p>
    * Each active logical phase is checked on its retained root without flashing or mutating the supplied fluid. Two
-   * second-order estimates, at a step and half that step, must agree with each other and with the analytic derivative.
+   * independent estimates, at a step and half that step, must agree with each other and with the analytic derivative.
    * Finite unresolved estimates permit at most four step halvings, retaining the same tolerance and requiring agreement
    * for every component. A non-finite estimate fails immediately rather than being hidden by refinement. Their
    * tolerance is {@code maxError * max(1, abs(analytic), abs(numerical))}; callers must choose an accuracy that their
@@ -274,7 +279,7 @@ public class ThermodynamicModelTest implements ThermodynamicConstantsInterface {
   }
 
   /**
-   * Computes all logarithmic fugacity derivatives for one coordinate using an independent second-order stencil.
+   * Computes all logarithmic fugacity derivatives for one coordinate using a centered or forward stencil.
    *
    * @param snapshot serialized initialized reference state
    * @param phase logical phase index
@@ -287,9 +292,13 @@ public class ThermodynamicModelTest implements ThermodynamicConstantsInterface {
     double[] plus = evaluate(snapshot, phase, variable, step);
     double[] other = evaluate(snapshot, phase, variable, central ? -step : 2.0 * step);
     double[] origin = central ? null : evaluate(snapshot, phase, variable, 0.0);
+    // At a trace mole fraction, halving a one-sided step can reach roundoff before the curvature
+    // error has fallen far enough. Cancel the quadratic error with a third-order forward stencil.
+    double[] third = central ? null : evaluate(snapshot, phase, variable, 3.0 * step);
     for (int component = 0; component < plus.length; component++) {
       plus[component] = central ? (plus[component] - other[component]) / (2.0 * step)
-          : (-3.0 * origin[component] + 4.0 * plus[component] - other[component]) / (2.0 * step);
+          : (18.0 * (plus[component] - origin[component]) - 9.0 * (other[component] - origin[component])
+              + 2.0 * (third[component] - origin[component])) / (6.0 * step);
     }
     return plus;
   }
@@ -318,8 +327,8 @@ public class ThermodynamicModelTest implements ThermodynamicConstantsInterface {
     trial.init(1, phase);
     double[] values = new double[state.getNumberOfComponents()];
     for (int component = 0; component < values.length; component++) {
-      double coefficient = state.getComponent(component).getFugacityCoefficient();
-      values[component] = coefficient > 0.0 && Double.isFinite(coefficient) ? Math.log(coefficient) : Double.NaN;
+      double logCoefficient = state.getComponent(component).getLogFugacityCoefficient();
+      values[component] = Double.isFinite(logCoefficient) ? logCoefficient : Double.NaN;
     }
     return values;
   }

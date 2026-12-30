@@ -214,11 +214,15 @@ class CompressorImpellerSizingTest extends neqsim.NeqSimTest {
     CompressorMechanicalDesign design = compressor.getMechanicalDesign();
     design.calcDesign();
     CompressorMechanicalDesignResponse response = new CompressorMechanicalDesignResponse(design);
-    assertFalse(JsonParser.parseString(response.toJson()).getAsJsonObject().get("casingDesign").isJsonNull());
+    JsonObject initial = JsonParser.parseString(response.toJson()).getAsJsonObject();
+    assertFalse(initial.get("casingDesign").isJsonNull());
+    assertTrue(initial.get("bareShaftFirstBendingFrequencyHz").getAsDouble() > 0.0);
     compressor.setSpeed(0.0);
     design.calcDesign();
     response.populateFromCompressorDesign(design);
-    assertTrue(JsonParser.parseString(response.toJson()).getAsJsonObject().get("casingDesign").isJsonNull());
+    JsonObject refreshed = JsonParser.parseString(response.toJson()).getAsJsonObject();
+    assertTrue(refreshed.get("casingDesign").isJsonNull());
+    assertTrue(refreshed.get("bareShaftFirstBendingFrequencyHz").isJsonNull());
   }
 
   @ParameterizedTest
@@ -245,11 +249,12 @@ class CompressorImpellerSizingTest extends neqsim.NeqSimTest {
     assertFalse(design.validateDesign().getIssues().toString().contains("Infinity"));
     for (double value : new double[] {design.getShaftDiameter(), design.getBearingSpan(), design.getHeadPerStage(),
         design.getDriverPower(), design.getPower(), design.getFirstCriticalSpeed(), design.getMaxContinuousSpeed(),
-        design.getTripSpeed(), design.getRotorWeight(), design.getCasingWeight(), design.getBundleWeight(),
-        design.getInnerDiameter(), design.getOuterDiameter(), design.getWallThickness(), design.getTantanLength(),
-        design.getWeightTotal(), design.getWeigthVesselShell(), design.getWeigthInternals(), design.getWeightNozzle(),
-        design.getWeightPiping(), design.getWeightElectroInstrument(), design.getWeightStructualSteel(),
-        design.getModuleLength(), design.getModuleWidth(), design.getModuleHeight()}) {
+        design.getBareShaftFirstBendingFrequencyHz(), design.getTripSpeed(), design.getRotorWeight(),
+        design.getCasingWeight(), design.getBundleWeight(), design.getInnerDiameter(), design.getOuterDiameter(),
+        design.getWallThickness(), design.getTantanLength(), design.getWeightTotal(), design.getWeigthVesselShell(),
+        design.getWeigthInternals(), design.getWeightNozzle(), design.getWeightPiping(),
+        design.getWeightElectroInstrument(), design.getWeightStructualSteel(), design.getModuleLength(),
+        design.getModuleWidth(), design.getModuleHeight()}) {
       assertTrue(Double.isNaN(value), "Unavailable sizing must clear all dependent results, found " + value);
     }
   }
@@ -286,6 +291,36 @@ class CompressorImpellerSizingTest extends neqsim.NeqSimTest {
     assertFalse(mechanical.get("impellerSizingFeasible").getAsBoolean());
     assertTrue(mechanical.get("impellerDiameter_mm").isJsonNull());
     assertTrue(mechanical.get("inletFlowCoefficient").isJsonNull());
+  }
+
+  /** Verifies the SI simply supported beam reference without assigning an assembled critical speed. */
+  @Test
+  void reportsBareShaftFirstBendingFrequencySeparatelyFromCriticalSpeed() {
+    Compressor compressor = runCompressor(18000.0);
+    CompressorDesignFeasibilityReport report = new CompressorDesignFeasibilityReport(compressor);
+    report.setGenerateCurves(false);
+    report.generateReport();
+    CompressorMechanicalDesign design = report.getMechanicalDesign();
+    assertQualified(compressor);
+
+    // Independent solid-circle check: sqrt(I/A) = d/4 for diameter d in metres.
+    double diameterM = design.getShaftDiameter() / 1000.0;
+    double lengthM = design.getBearingSpan() / 1000.0;
+    double expectedHz = Math.PI * diameterM * Math.sqrt(2.1e11 / 7850.0) / (8.0 * lengthM * lengthM);
+    assertEquals(expectedHz, design.getBareShaftFirstBendingFrequencyHz(), 1e-10);
+    assertTrue(Double.isNaN(design.getFirstCriticalSpeed()));
+
+    JsonObject direct = JsonParser.parseString(design.toJson()).getAsJsonObject();
+    assertTrue(direct.get("firstCriticalSpeed").isJsonNull());
+    assertEquals(expectedHz, direct.get("bareShaftFirstBendingFrequencyHz").getAsDouble(), 1e-10);
+
+    JsonObject mechanical = JsonParser.parseString(report.toJson()).getAsJsonObject()
+        .getAsJsonObject("mechanicalDesign");
+    assertTrue(mechanical.get("firstCriticalSpeed_rpm").isJsonNull());
+    assertEquals(expectedHz, mechanical.get("bareShaftFirstBendingFrequency_Hz").getAsDouble(), 0.00501);
+    assertEquals("NOT_EVALUATED", mechanical.get("rotorCriticalSpeedStatus").getAsString());
+    assertTrue(report.getIssues().stream().anyMatch(issue -> "ROTOR_DYNAMICS_UNVERIFIED".equals(issue.getCategory())
+        && issue.getSeverity() == CompressorDesignFeasibilityReport.IssueSeverity.WARNING));
   }
 
   private void assertQualified(Compressor compressor) {

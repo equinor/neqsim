@@ -13,6 +13,8 @@ import neqsim.process.costestimation.EstimateClass;
 import neqsim.process.costestimation.MaterialTakeOffItem;
 import neqsim.process.engineering.calculation.EngineeringCalculationContext;
 import neqsim.process.engineering.calculation.EngineeringCalculationResult;
+import neqsim.process.equipment.splitter.Splitter;
+import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.network.FieldNetworkTopology;
 import neqsim.process.equipment.network.FieldNetworkTopology.EdgeRole;
 import neqsim.process.equipment.network.LoopedPipeNetwork;
@@ -264,10 +266,14 @@ public class SubseaProductionSystem implements Serializable {
   /**
    * Sets water depth.
    *
-   * @param depthM water depth in meters
+   * @param depthM water depth in meters, positive downwards; zero gives a system without risers
    * @return this for chaining
+   * @throws IllegalArgumentException when the depth is negative or not finite
    */
   public SubseaProductionSystem setWaterDepthM(double depthM) {
+    if (!Double.isFinite(depthM) || depthM < 0) {
+      throw new IllegalArgumentException("Expected nonnegative water depth in m, got " + depthM);
+    }
     this.waterDepthM = depthM;
     return this;
   }
@@ -426,8 +432,12 @@ public class SubseaProductionSystem implements Serializable {
    *
    * @param diameterInches flowline ID in inches
    * @return this for chaining
+   * @throws IllegalArgumentException when the diameter is not positive or not finite
    */
   public SubseaProductionSystem setFlowlineDiameterInches(double diameterInches) {
+    if (!Double.isFinite(diameterInches) || diameterInches <= 0) {
+      throw new IllegalArgumentException("Expected positive flowline diameter in inches, got " + diameterInches);
+    }
     this.flowlineDiameterInches = diameterInches;
     return this;
   }
@@ -703,8 +713,6 @@ public class SubseaProductionSystem implements Serializable {
       manifolds.add(manifold);
 
       // Create wells for this manifold
-      List<StreamInterface> manifoldInputs = new ArrayList<>();
-
       int wellsThisManifold = Math.min(wellsPerManifold, wellCount - wellIndex);
       for (int w = 0; w < wellsThisManifold; w++) {
         String wellName = name + " Well " + (wellIndex + 1);
@@ -736,7 +744,6 @@ public class SubseaProductionSystem implements Serializable {
         SimpleFlowLine infieldLine = new SimpleFlowLine(wellName + " infield", jumper.getOutletStream());
         configureFlowline(infieldLine, infieldLength);
 
-        manifoldInputs.add(infieldLine.getOutletStream());
         manifold.addWellStream(infieldLine.getOutletStream(), wellName);
 
         subseaProcess.add(wellStream);
@@ -752,11 +759,10 @@ public class SubseaProductionSystem implements Serializable {
       subseaProcess.add(manifold);
 
       // Create trunk flowline from manifold to host
-      // For simplicity, use first input stream as basis (would be mixed at manifold)
-      if (!manifoldInputs.isEmpty()) {
+      if (wellsThisManifold > 0) {
         String trunkName = name + " Trunk M" + (m + 1);
-        SimpleFlowLine trunkLine = new SimpleFlowLine(trunkName, manifoldInputs.get(0));
-        configureFlowline(trunkLine, tiebackDistanceKm / manifoldCount);
+        SimpleFlowLine trunkLine = new SimpleFlowLine(trunkName, manifold.bindHeader(false));
+        configureFlowline(trunkLine, tiebackDistanceKm);
         flowlines.add(trunkLine);
         subseaProcess.add(trunkLine);
       }
@@ -764,10 +770,11 @@ public class SubseaProductionSystem implements Serializable {
   }
 
   /**
-   * Builds daisy chain architecture (wells connected in series).
+   * Builds daisy chain architecture (wells connected in series). The first well is farthest from the host, and each new
+   * well is mixed into the line. The segments add up to the tieback distance.
    */
   private void buildDaisyChain() {
-    double segmentLength = tiebackDistanceKm / (wellCount + 1);
+    double segmentLength = tiebackDistanceKm / wellCount;
     StreamInterface previousOutput = null;
 
     for (int i = 0; i < wellCount; i++) {
@@ -801,23 +808,22 @@ public class SubseaProductionSystem implements Serializable {
       subseaProcess.add(choke);
       subseaProcess.add(jumper);
 
-      previousOutput = jumper.getOutletStream();
-
-      // Add flowline segment if not last well
-      if (i < wellCount - 1) {
-        SimpleFlowLine segment = new SimpleFlowLine(wellName + " segment", jumper.getOutletStream());
-        configureFlowline(segment, segmentLength);
-        subseaProcess.add(segment);
-        previousOutput = segment.getOutletStream();
+      StreamInterface lineInlet = jumper.getOutletStream();
+      if (previousOutput != null) {
+        Mixer tieIn = new Mixer(wellName + " tie-in");
+        tieIn.addStream(previousOutput);
+        tieIn.addStream(lineInlet);
+        subseaProcess.add(tieIn);
+        lineInlet = tieIn.getOutletStream();
       }
-    }
-
-    // Final trunk line to host
-    if (previousOutput != null) {
-      SimpleFlowLine trunkLine = new SimpleFlowLine(name + " trunk", previousOutput);
-      configureFlowline(trunkLine, segmentLength);
-      flowlines.add(trunkLine);
-      subseaProcess.add(trunkLine);
+      boolean last = i == wellCount - 1;
+      SimpleFlowLine segment = new SimpleFlowLine(last ? name + " trunk" : wellName + " segment", lineInlet);
+      configureFlowline(segment, segmentLength);
+      subseaProcess.add(segment);
+      previousOutput = segment.getOutletStream();
+      if (last) {
+        flowlines.add(segment);
+      }
     }
   }
 
@@ -844,6 +850,8 @@ public class SubseaProductionSystem implements Serializable {
     well.setReservoirPressure(reservoirPressureBara);
     well.setReservoirTemperature(reservoirTemperatureC);
     well.setMaxWellheadPressure(Math.max(reservoirPressureBara, wellheadPressureBara));
+    // The streams have wellhead conditions, so the tubing is only used for design and cost.
+    well.setTubingCalculated(false);
     AdiabaticTwoPhasePipe tubing = well.getPipeline();
     tubing.setDiameter(tubingDiameterInches * 0.0254); // Convert to meters
     tubing.setLength(wellDepthM);
@@ -1021,14 +1029,24 @@ public class SubseaProductionSystem implements Serializable {
     umbilicals.add(umbilical);
     subseaProcess.add(umbilical);
 
-    if (includeRisers) {
+    if (hasRisers()) {
       int riserCount = Math.max(1, productionRiserCount);
       double diameter = riserDiameterInches > 0 ? riserDiameterInches : flowlineDiameterInches;
       StreamInterface riserInlet = getRiserInletStream();
       if (riserInlet == null) {
         return;
       }
+      StreamInterface commonInlet = riserInlet;
+      Splitter riserSplit = null;
+      if (riserCount > 1) {
+        riserSplit = new Splitter(name + " Riser Split", commonInlet, riserCount);
+        double[] shares = new double[riserCount];
+        java.util.Arrays.fill(shares, 1.0 / riserCount);
+        riserSplit.setSplitFactors(shares);
+        subseaProcess.add(riserSplit);
+      }
       for (int i = 0; i < riserCount; i++) {
+        riserInlet = riserSplit == null ? commonInlet : riserSplit.getSplitStream(i);
         if (flexibleRiser) {
           FlexiblePipe riser = FlexiblePipe.createDynamicRiser(name + " Flexible Riser " + (i + 1), riserInlet,
               FlexiblePipe.RiserConfiguration.LAZY_WAVE);
@@ -1050,13 +1068,22 @@ public class SubseaProductionSystem implements Serializable {
   }
 
   /**
+   * Tells whether the system has risers.
+   *
+   * @return true when risers are included and there is a water depth to rise through
+   */
+  private boolean hasRisers() {
+    return includeRisers && waterDepthM > 0.0;
+  }
+
+  /**
    * Gets the outlet stream feeding generated risers.
    *
    * @return stream downstream of PLEM, PLET or final flowline
    */
   private StreamInterface getRiserInletStream() {
-    if (!plets.isEmpty()) {
-      return plets.get(plets.size() - 1).getOutletStream();
+    if (plets.size() == 1) {
+      return plets.get(0).getOutletStream();
     }
     if (!plems.isEmpty()) {
       return plems.get(plems.size() - 1).getOutletStream();
@@ -1091,7 +1118,7 @@ public class SubseaProductionSystem implements Serializable {
       build();
     }
 
-    subseaProcess.run();
+    runProcess(() -> subseaProcess.run());
     hasRun = true;
 
     // Build result
@@ -1109,13 +1136,50 @@ public class SubseaProductionSystem implements Serializable {
       build();
     }
 
-    subseaProcess.run(id);
+    runProcess(() -> subseaProcess.run(id));
     hasRun = true;
 
     result = new SubseaSystemResult(name);
     extractResults();
   }
 
+  /**
+   * Runs the process and explains a failure.
+   *
+   * @param calculation process run
+   * @throws IllegalStateException when a unit fails or a line has too little pressure for the flow
+   */
+  private void runProcess(Runnable calculation) {
+    try {
+      calculation.run();
+    } catch (RuntimeException ex) {
+      Throwable cause = ex;
+      while (cause.getCause() != null) {
+        cause = cause.getCause();
+      }
+      throw new IllegalStateException(ex.getMessage() + " (" + cause.getMessage()
+          + "). For a flowline or riser this normally means that the pressure is too low for the flow. "
+          + "Use a larger flowline, a higher wellhead pressure or a lower rate", ex);
+    }
+    requireArrivalPressure();
+  }
+
+  /**
+   * Stops when a line has too little pressure for the flow.
+   *
+   * @throws IllegalStateException when a line ends below atmospheric pressure
+   */
+  private void requireArrivalPressure() {
+    for (SimpleFlowLine line : flowlines) {
+      double pressure = line.getOutletStream().getPressure("bara");
+      if (!(pressure > 1.01325)) {
+        throw new IllegalStateException("The pressure is too low for the flow in " + line.getName()
+            + ". Use a larger flowline, a higher wellhead pressure or a lower rate");
+      }
+    }
+  }
+
+  /** Collects arrival conditions, rates and cost after a run. */
   private void extractResults() {
     // Extract arrival conditions from last flowline
     if (!flowlines.isEmpty()) {
@@ -1124,7 +1188,10 @@ public class SubseaProductionSystem implements Serializable {
       if (outlet != null && outlet.getFluid() != null) {
         result.arrivalPressureBara = outlet.getPressure("bara");
         result.arrivalTemperatureC = outlet.getTemperature("C");
-        result.arrivalFlowrateSm3d = outlet.getFluid().getFlowRate("Sm3/day");
+      }
+      result.arrivalFlowrateSm3d = 0.0;
+      for (SimpleFlowLine line : flowlines) {
+        result.arrivalFlowrateSm3d += line.getOutletStream().getFluid().getFlowRate("Sm3/day");
       }
     }
 
@@ -1135,6 +1202,12 @@ public class SubseaProductionSystem implements Serializable {
       if (outlet != null && outlet.getFluid() != null) {
         result.totalProductionSm3d += outlet.getFluid().getFlowRate("Sm3/day");
       }
+    }
+
+    if (!flowlines.isEmpty()
+        && Math.abs(result.arrivalFlowrateSm3d - result.totalProductionSm3d) > 1.0e-3 * result.totalProductionSm3d) {
+      throw new IllegalStateException("The flow to the host (" + result.arrivalFlowrateSm3d
+          + " Sm3/day) is not the flow from the wells (" + result.totalProductionSm3d + " Sm3/day)");
     }
 
     // Calculate pressure drops
@@ -1226,7 +1299,7 @@ public class SubseaProductionSystem implements Serializable {
     surf.setUmbilicalChemicalLines(2);
     surf.setUmbilicalElectricalCables(2);
     surf.setUmbilicalDynamic(includeRisers);
-    surf.setIncludeRisers(includeRisers);
+    surf.setIncludeRisers(hasRisers());
     surf.setFlexibleRiser(flexibleRiser);
     surf.setNumberOfProductionRisers(Math.max(1, productionRiserCount));
     surf.setRiserDiameterInches(riserDiameterInches > 0 ? riserDiameterInches : flowlineDiameterInches);
@@ -1235,7 +1308,7 @@ public class SubseaProductionSystem implements Serializable {
     surf.setInfieldFlowlineLengthKm(getInfieldFlowlineLengthKm());
     surf.setInfieldFlowlineDiameterInches(flowlineDiameterInches);
     surf.setInfieldFlowlineFlexible("Flexible".equalsIgnoreCase(flowlineMaterial));
-    surf.setExportPipelineLengthKm(tiebackDistanceKm);
+    surf.setExportPipelineLengthKm(getExportLineLengthKm());
     surf.setExportPipelineDiameterInches(flowlineDiameterInches);
     surf.setPipelineWallThicknessMm(flowlineWallThicknessMm);
     surf.setPipelineDesignPressureBar(Math.max(reservoirPressureBara, wellheadPressureBara));
@@ -1891,9 +1964,21 @@ public class SubseaProductionSystem implements Serializable {
     if (architecture == SubseaArchitecture.MANIFOLD_CLUSTER || architecture == SubseaArchitecture.TEMPLATE) {
       return Math.min(2.0, tiebackDistanceKm * 0.1) * wellCount;
     } else if (architecture == SubseaArchitecture.DAISY_CHAIN) {
-      return tiebackDistanceKm;
+      return tiebackDistanceKm * (wellCount - 1) / wellCount;
     }
     return 0.0;
+  }
+
+  /**
+   * Adds the lengths of the modelled lines to the host, for the cost estimate.
+   *
+   * @return total length in km
+   */
+  private double getExportLineLengthKm() {
+    if (architecture == SubseaArchitecture.DAISY_CHAIN) {
+      return tiebackDistanceKm / wellCount;
+    }
+    return tiebackDistanceKm * Math.max(1, flowlines.size());
   }
 
   /**
@@ -1978,7 +2063,8 @@ public class SubseaProductionSystem implements Serializable {
   }
 
   /**
-   * Gets arrival pressure at host.
+   * Gets the pressure at the end of the last flowline, on the seabed. The pressure on the host is the outlet pressure
+   * of the riser, see {@link #getRisers()} and {@link #getSteelRisers()}.
    *
    * @return arrival pressure in bara
    */
@@ -1990,7 +2076,7 @@ public class SubseaProductionSystem implements Serializable {
   }
 
   /**
-   * Gets arrival temperature at host.
+   * Gets the temperature at the end of the last flowline, on the seabed.
    *
    * @return arrival temperature in Celsius
    */
@@ -2101,6 +2187,30 @@ public class SubseaProductionSystem implements Serializable {
    */
   public List<SimpleFlowLine> getFlowlines() {
     return flowlines;
+  }
+
+  /**
+   * Calculates the velocity in the flowlines to the host and in the risers. The short infield lines are not included.
+   *
+   * @return one entry for each line, flowlines first
+   */
+  public List<SubseaLineVelocity> getLineVelocities() {
+    if (!hasRun) {
+      run();
+    }
+    List<SubseaLineVelocity> velocities = new ArrayList<>();
+    List<SimpleFlowLine> steelLines = new ArrayList<>(flowlines);
+    steelLines.addAll(steelRisers);
+    for (SimpleFlowLine line : steelLines) {
+      AdiabaticTwoPhasePipe pipe = line.getPipeline();
+      velocities.add(new SubseaLineVelocity(line.getName(), line.getInletStream(), line.getOutletStream(),
+          pipe.getDiameter(), pipe.getLength()));
+    }
+    for (FlexiblePipe riser : risers) {
+      velocities.add(new SubseaLineVelocity(riser.getName(), riser.getInletStream(), riser.getOutletStream(),
+          riser.getInnerDiameterInches() * 0.0254, riser.getLength()));
+    }
+    return velocities;
   }
 
   /**

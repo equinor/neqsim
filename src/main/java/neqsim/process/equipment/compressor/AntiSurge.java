@@ -29,7 +29,7 @@ public class AntiSurge implements java.io.Serializable {
     PID,
     /** Predictive control using rate of change. */
     PREDICTIVE,
-    /** Dual-loop control with separate surge and capacity controllers. */
+    /** Compatibility option using proportional control only. No secondary capacity loop. */
     DUAL_LOOP
   }
 
@@ -80,7 +80,9 @@ public class AntiSurge implements java.io.Serializable {
   /** Rate of change of the surge margin. */
   private double surgeApproachRate = 0.0; // Rate of change of surge margin
   /** Surge margin from the previous evaluation. */
-  private double lastSurgeFraction = 0.0; // Previous surge fraction for rate calculation
+  private double previousMargin;
+  /** Whether a prior controller sample is available. */
+  private boolean hasPreviousMargin;
   /** Prediction horizon in seconds. */
   private double predictiveHorizon = 5.0; // Prediction horizon in seconds
   /** Gain applied to the predicted surge approach. */
@@ -201,7 +203,6 @@ public class AntiSurge implements java.io.Serializable {
    * @param currentSurgeFraction the surge fraction
    */
   public void setCurrentSurgeFraction(double currentSurgeFraction) {
-    this.lastSurgeFraction = this.currentSurgeFraction;
     this.currentSurgeFraction = currentSurgeFraction;
   }
 
@@ -310,6 +311,9 @@ public class AntiSurge implements java.io.Serializable {
    * @param rateLimit rate limit per second
    */
   public void setValveRateLimit(double rateLimit) {
+    if (!Double.isFinite(rateLimit) || rateLimit < 0) {
+      throw new IllegalArgumentException("Valve travel rate must be finite and nonnegative");
+    }
     this.valveRateLimit = rateLimit;
   }
 
@@ -339,6 +343,9 @@ public class AntiSurge implements java.io.Serializable {
    * @return the calculated valve position
    */
   public double updateController(double surgeMargin, double timeStep) {
+    if (!Double.isFinite(timeStep) || timeStep <= 0.0 || !Double.isFinite(surgeMargin)) {
+      throw new IllegalArgumentException("Expected a finite surge margin and a positive finite time step");
+    }
     // Update surge cycle tracking
     timeSinceLastSurge += timeStep;
     if (timeSinceLastSurge > surgeCycleResetTime) {
@@ -346,7 +353,9 @@ public class AntiSurge implements java.io.Serializable {
     }
 
     // Calculate surge approach rate
-    surgeApproachRate = (currentSurgeFraction - lastSurgeFraction) / timeStep;
+    surgeApproachRate = hasPreviousMargin ? (surgeMargin - previousMargin) / timeStep : 0.0;
+    previousMargin = surgeMargin;
+    hasPreviousMargin = true;
 
     // Calculate target valve position based on control strategy
     switch (controlStrategy) {
@@ -482,22 +491,9 @@ public class AntiSurge implements java.io.Serializable {
   private void updateValvePosition(double timeStep) {
     double positionError = targetValvePosition - valvePosition;
 
-    // Apply rate limiting
     double maxChange = valveRateLimit * timeStep;
-    double actualChange;
-
-    if (Math.abs(positionError) <= maxChange) {
-      actualChange = positionError;
-    } else {
-      actualChange = Math.signum(positionError) * maxChange;
-    }
-
-    // Apply first-order response
-    double tau = valveResponseTime;
-    if (tau > 0) {
-      double alpha = timeStep / (tau + timeStep);
-      actualChange = alpha * positionError;
-    }
+    double alpha = valveResponseTime > 0 ? timeStep / (valveResponseTime + timeStep) : 1.0;
+    double actualChange = Math.max(-maxChange, Math.min(maxChange, alpha * positionError));
 
     valvePosition = Math.max(0.0, Math.min(1.0, valvePosition + actualChange));
   }

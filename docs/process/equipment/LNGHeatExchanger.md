@@ -23,15 +23,15 @@ The `LNGHeatExchanger` class provides a production-grade model for **brazed alum
 
 | Feature | ID | Description |
 |---------|-----|-------------|
-| Rigorous H-T curves | P1 | TP-flash at every zone boundary captures phase transitions |
+| Rigorous H-T curves | P1 | TP-flash along every stream and at its phase boundaries; hot and cold side are compared at equal heat |
 | Per-stream pressure drop | P2 | Linear ΔP interpolation shifts saturation temperatures |
 | Exergy analysis | P3 | Zone-by-zone entropy generation and second-law efficiency |
-| Adaptive zone refinement | P4 | Auto-subdivides zones near phase boundaries |
+| Adaptive zone refinement | P4 | Adds zones and flashes where the enthalpy of a stream changes fast |
 | Manglik-Bergles correlations | P5 | Offset-strip fin j-factor and f-factor |
 | Two-phase pressure drop | P6 | Lockhart-Martinelli separated flow model |
-| Dynamic cool-down transient | P7 | Lumped thermal mass model for start-up |
+| Dynamic cool-down transient | P7 | Lumped thermal mass, limited by the flow of the cooling gas |
 | Core sizing | P8 | BAHX L × W × H from duty and fin geometry |
-| Freeze-out detection | P9 | CO₂ and heavy hydrocarbon solid risk per zone |
+| Freeze-out detection | P9 | Solid CO₂ at the composition, temperature and pressure of each stream |
 | Flow maldistribution | P10 | MITA correction factor for non-uniform distribution |
 | Thermal stress assessment | — | Gradient-based fatigue warning per API 662 Part II |
 | Mercury risk assessment | — | LME risk check for aluminium BAHX |
@@ -48,7 +48,7 @@ LNGHeatExchanger (process equipment)
 ├── extends MultiStreamHeatExchanger2
 │   └── NR solver for outlet temperatures
 ├── computeRigorousZoneData()
-│   ├── P1: TP-flash at each zone boundary
+│   ├── P1: TP-flash along each stream, composite curves at equal heat
 │   ├── P2: Per-stream pressure interpolation
 │   ├── P3: Exergy destruction per zone
 │   ├── P4: Adaptive zone refinement
@@ -182,7 +182,7 @@ Holds the core dimensions from sizing or manual input.
 
 ### TransientPoint
 
-Immutable snapshot from cool-down transient analysis.
+Immutable snapshot from cool-down transient analysis. Duty is instantaneous at the reported time. With a cooling gas stream, the outlet temperature and the duty follow from its flow. Without a stream, the outlet temperature is set equal to the metal temperature.
 
 | Field | Unit | Description |
 |-------|------|-------------|
@@ -199,7 +199,7 @@ Immutable snapshot from cool-down transient analysis.
 
 | Method | Default | Description |
 |--------|---------|-------------|
-| `setNumberOfZones(int)` | 20 | Axial discretisation count |
+| `setNumberOfZones(int)` | 20 | Number of zones with equal heat, and of temperature steps per stream |
 | `setExchangerType(String)` | `"BAHX"` | Type: `"BAHX"`, `"PCHE"`, `"CWHE"` |
 
 ### Pressure Drop (P2)
@@ -225,7 +225,7 @@ Pressure is linearly interpolated from inlet to outlet during the zone analysis.
 | `setMaxAdaptiveZones(int)` | 100 | Maximum zones after refinement |
 | `setAdaptiveThresholdFactor(double)` | 2.0 | Gradient multiplier for refinement trigger |
 
-When enabled, zones where enthalpy gradient exceeds `thresholdFactor × average` are bisected. This improves resolution near phase boundaries (e.g., MR evaporation onset).
+When enabled, temperature steps where the enthalpy change exceeds `thresholdFactor × average` are halved, and the number of zones grows by the same number. The dew point and bubble point of every stream are located with or without this option, so the default is sufficient for most cases.
 
 ### Fin Geometry (P5)
 
@@ -237,7 +237,9 @@ When enabled, zones where enthalpy gradient exceeds `thresholdFactor × average`
 When fin geometry is set, Manglik-Bergles (1995) correlations compute:
 - **j-factor** (Colburn analogy heat transfer coefficient)
 - **f-factor** (Fanning friction factor)
-- **Detailed ΔP** (single-phase + Lockhart-Martinelli two-phase correction)
+- **Detailed ΔP** (friction of liquid and gas flowing alone, combined with Lockhart-Martinelli-Chisholm)
+
+The pressure drop uses the calculated density and viscosity of each phase and the mass fraction of gas. The heat of a stream is spread evenly over the core length. The Chisholm constant is 20, the value for turbulent flow of both phases. Passages with laminar flow have a lower value, so the result is then on the high side. Acceleration, gravity, headers and distributors are not included.
 
 ### Maldistribution (P10)
 
@@ -260,7 +262,30 @@ Reduces effective UA and MITA. A factor of 0.90 means 10% performance loss due t
 | Method | Description |
 |--------|-------------|
 | `setCoreThermalMass(double kJ/K)` | Set metal thermal mass |
-| `runCooldownTransient(targetC, ambientC, steps, hours)` | Run transient |
+| `runCooldownTransient(coolingGas, targetC, ambientC, steps, hours)` | Cool the core with a stream of limited flow |
+| `runCooldownTransient(targetC, ambientC, steps, hours)` | Unlimited cooling flow; the time is a lower bound and a warning is logged |
+
+The gas enters at the temperature of its stream, warms up along the core and leaves at most as warm as the metal. Its heat capacity is taken from flashes between the inlet and the ambient temperature. The calculation stops when the metal reaches the target.
+
+```java
+exchanger.run();
+exchanger.sizeCore(); // or setCoreThermalMass(...)
+exchanger.runCooldownTransient(coolingNitrogen, -140.0, 20.0, 100, 24.0);
+double hours = exchanger.getCooldownTimeHours(); // NaN when the target is not reached
+```
+
+Example: a core of 4,500 kJ/K with a UA of 109 kW/K is cooled from 20 to -140 °C with nitrogen of -150 °C and 12 bara.
+
+| Cooling gas | Time |
+|-------------|------|
+| 500 kg/h | 21.4 h |
+| 1,000 kg/h | 10.7 h |
+| 5,000 kg/h | 2.1 h |
+| 20,000 kg/h | 32 min |
+| 300,000 kg/h (design flow) | 3.2 min |
+| Unlimited flow | 1.9 min |
+
+The metal has one temperature, the UA is that of the solved exchanger, and the thermal mass is constant. Heat leakage, the other passages and the largest allowed cooling rate of the core are not included. A cool-down procedure from the vendor normally limits the rate, so the real time can be longer.
 
 ### Thermal Stress
 
@@ -276,7 +301,8 @@ Reduces effective UA and MITA. A factor of 0.90 means 10% performance loss due t
 
 | Method | Returns | Unit |
 |--------|---------|------|
-| `getMITA()` | Minimum internal temperature approach | °C |
+| `getMITA()` | Minimum internal temperature approach; negative for a temperature cross | °C |
+| `hasTemperatureCross()` | True when the hot side is colder than the cold side somewhere | — |
 | `getMITAZoneIndex()` | Zone index where MITA occurs | — |
 | `getMITAPerZone()` | Per-zone approaches | °C[] |
 
@@ -285,7 +311,9 @@ Reduces effective UA and MITA. A factor of 0.90 means 10% performance loss due t
 | Method | Returns | Description |
 |--------|---------|-------------|
 | `getHotCompositeCurve()` | `double[nPoints][2]` | Col 0: cumulative duty (kW), Col 1: temperature (°C) |
-| `getColdCompositeCurve()` | `double[nPoints][2]` | Same format |
+| `getColdCompositeCurve()` | `double[nPoints][2]` | Same format. The same row has the same heat on both curves |
+
+The rows are the zone boundaries. The curves can come closer between two rows, and `getMITA()` includes that. Use more zones to show the pinch in a plot.
 
 ### Exergy
 
@@ -299,7 +327,9 @@ Reduces effective UA and MITA. A factor of 0.90 means 10% performance loss due t
 
 | Method | Returns | Unit |
 |--------|---------|------|
-| `getUAPerZone()` | Per-zone UA values | W/K[] |
+| `getUAPerZone()` | Per-zone UA values; NaN in a zone with a temperature cross | W/K[] |
+
+`sizeCore()` throws an `IllegalStateException` when there is a temperature cross, because no finite core can transfer the heat.
 
 ### Pressure Drop Correlations
 
@@ -311,9 +341,15 @@ Reduces effective UA and MITA. A factor of 0.90 means 10% performance loss due t
 
 ### Freeze-Out (P9)
 
+The check compares the fugacity of CO₂ in each stream with that of solid CO₂ at the same temperature and pressure. Solid forms where the ratio is 1 or more. A stream with 50 ppm CO₂ can therefore reach -155 °C without a warning, and one with 2 % at 50 bara gets a warning below about -113 °C. CO₂ can also freeze from the gas and dissolve again in liquid that condenses at a lower temperature, so every zone is searched and not only the cold end.
+
+The flag has no margin. Use the ratio to add one: at 0.5 the stream could hold about twice as much CO₂. When the fluid model has no solid CO₂, zones below the triple point (-56.6 °C) are flagged and a warning is logged. Heavy hydrocarbons, water and hydrate are not checked.
+
 | Method | Returns | Description |
 |--------|---------|-------------|
-| `getFreezeOutRiskPerZone()` | `boolean[]` | True if zone below CO₂ triple point (-56.6 °C) |
+| `getFreezeOutRiskPerZone()` | `boolean[]` | True if solid CO₂ is stable somewhere in the zone |
+| `getCO2SaturationRatioPerZone()` | `double[]` | Largest ratio in the zone; 0 when no stream with CO₂ is below the triple point, NaN when unknown |
+| `getCO2FreezeOutTemperatureC(streamIndex)` | `double` | Warmest temperature with solid CO₂ in °C, or NaN |
 | `hasFreezeOutRisk()` | `boolean` | True if any zone has risk |
 
 ### Temperature Profiles
@@ -327,7 +363,7 @@ Reduces effective UA and MITA. A factor of 0.90 means 10% performance loss due t
 
 | Method | Returns | Description |
 |--------|---------|-------------|
-| `getThermalGradientPerZone()` | `double[]` | Gradient in °C/m |
+| `getThermalGradientPerZone()` | `double[]` | Gradient in °C/m, with equal length for all zones |
 | `hasThermalStressWarning()` | `boolean` | True if any zone exceeds limit |
 
 ### Mercury Risk
@@ -342,6 +378,7 @@ Reduces effective UA and MITA. A factor of 0.90 means 10% performance loss due t
 | Method | Returns | Description |
 |--------|---------|-------------|
 | `getTransientResults()` | `List<TransientPoint>` | Time-series data |
+| `getCooldownTimeHours()` | `double` | Time to the target with a cooling gas stream, or NaN |
 
 ---
 
@@ -457,7 +494,7 @@ Combines mechanical design, cost estimation, supplier matching, and feasibility 
 - Mercury risk (aluminium LME)
 - Freeze-out risk (CO₂ solidification)
 - Thermal stress (gradient limit)
-- MITA adequacy (> 1.0 °C)
+- MITA adequacy: a temperature cross (≤ 0 °C) is a blocker, below 1.0 °C gives a warning
 - Thermal fatigue utilisation (< 1.0)
 - Exergy efficiency (> 50%)
 
@@ -530,6 +567,24 @@ HeatExchangerDesignFeasibilityReport report = lngHX.generateFeasibilityReport();
 ### Composite Curves and MITA
 
 In a multi-stream heat exchanger, composite curves represent the aggregated temperature-duty relationship of all hot streams (being cooled) and all cold streams (being heated). The minimum internal temperature approach (MITA) is the closest point between these curves and represents the thermodynamic bottleneck.
+
+The two curves must be read at the same heat. At one place in the exchanger the hot streams have given off as much heat, counted from the cold end, as the cold streams have taken up. Equal steps in temperature do not have that property when a stream condenses or boils. The calculation has these steps:
+
+1. Each stream is flashed at equal temperature steps. Where the phases differ between two steps, the interval is halved until the dew point or bubble point is known within 0.05 °C.
+2. The heat of all hot streams is added at each temperature, and the same is done for the cold streams.
+3. The temperature difference is read at every kink of both curves. The smallest value is the MITA.
+4. UA is the sum of heat divided by logarithmic mean difference over all parts between the kinks.
+
+Example with SRK: 100 t/h ethane with 1 mol% propane at 20 bara is cooled from 40 to -15 °C by methane at 40 bara and -45 °C.
+
+| Methane flow | MITA | UA | Meaning |
+|---|---|---|---|
+| 360 t/h | 1.4 °C | 1,160 kW/K | Pinch at the dew point of ethane, inside the exchanger. The smallest end difference is 30 °C |
+| 290 t/h | -8.0 °C | NaN | Temperature cross. The exchanger cannot work |
+
+The number of zones has little effect. With 5 to 100 zones the MITA of these cases changes by less than 0.05 °C.
+
+A specified approach (`setTemperatureApproach`) or UA is solved by the parent class with straight lines between inlet and outlet temperatures. Compare it with `getMITA()` after the run when a stream condenses or boils.
 
 For LNG exchangers, the MITA typically occurs at:
 - MR evaporation onset (where the cold curve flattens due to latent heat)

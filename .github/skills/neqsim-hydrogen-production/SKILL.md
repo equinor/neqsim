@@ -1,7 +1,7 @@
 ---
 name: neqsim-hydrogen-production
 description: "Hydrogen production routes with NeqSim - SMR, ATR, POX, WGS, PSA, CO2 capture, electrolysis (PEM/Alkaline/SOEC/AEM), ammonia cracking, blue/green H2 flowsheets and plant cost. USE WHEN: modeling reformers, syngas generators, shift reactors, PSA, H2 drying/compression/export, electrolyzer I-V curves, para/ortho conversion or catalyst deactivation. Covers ReformerFurnace, WaterGasShiftReactor, BlueHydrogenPlantBuilder, PSACascade, Electrolyzer."
-last_verified: "2026-05-27"
+last_verified: "2026-12-27"
 ---
 
 # Hydrogen Production with NeqSim
@@ -34,7 +34,7 @@ H2), and water electrolysis (green/pink H2). Companion to
 | ISO 14687 | Hydrogen fuel quality (PEM-FC grade ≥ 99.97% H₂) |
 | ISO 22734 | Industrial water electrolyzers — safety |
 | IEC 62282 | Fuel cell technologies (electrochemistry conventions) |
-| API 941 | Steels for H₂ service (Nelson curves) |
+| API 941 | Steels for H₂ service (Nelson curves): `NelsonCurveAssessment` or `runMaterialsReview` with names such as `2.25Cr-1Mo`, `P22` or `316L`. "Not assessed" means no curve for the material, not approval. C-0.5Mo uses the carbon steel limit |
 | ASME B31.12 | Hydrogen piping and pipelines |
 | EIGA Doc 121 | H₂ generator design (SMR/electrolysis) |
 | IRENA 2022 | Green H₂ cost benchmarks |
@@ -163,7 +163,7 @@ String resultsJson = builder.toJson();
 - The default sequence is SMR furnace → HT WGS → LT WGS → cooler/KO → CO2
   capture → CO2 compressor → PSA → H2 dryer → H2 compressor.
 - `WaterGasShiftReactor` treats methane, nitrogen, and oxygen as inert and
-  reports CO conversion, H2 gain, CO2 formation, heat duty, and WGS ratio.
+  reports CO conversion, H2 gain, CO2 formation, heat duty (positive when heat is released), and WGS ratio.
 - `ComponentCaptureUnit` is a screening placeholder. Use it for CO2 capture and
   H2 drying when detailed amine, membrane, or molecular-sieve packages are not
   yet available.
@@ -252,6 +252,10 @@ double purity   = cascade.getH2Purity();        // > 99.9 %
 double recovery = cascade.getH2Recovery();      // single-bed + cascade uplift
 Stream tail     = cascade.getTailGasStream();   // for SMR fuel-gas balance
 ```
+
+Product and tail gas are fixed stream objects from the moment the feed is connected, so connect downstream
+units to `getOutletStream()` and `getTailGasStream()` before the process runs. NeqSim 3.32.0 replaced both in
+every run: there, units after the PSA got the PSA feed.
 
 **Cascade uplift table** (pressure equalisation steps → recovery gain over a single bed):
 

@@ -26,7 +26,7 @@ refrigerant equation of state; nothing is scaled from a Carnot reference.
 
 | Need | Class |
 |------|-------|
-| Early screening from a duty and two temperatures | `neqsim.process.util.utilitydesign.RefrigerationCycle` (Carnot COP times an efficiency factor) |
+| Early screening from a duty and two temperatures | `neqsim.process.util.utilitydesign.RefrigerationCycle` (single-stage cycle with the refrigerant, or a fraction of the Carnot COP) |
 | Compressor power, flows, discharge temperatures and stage sizing for a pure-refrigerant plant | `RefrigerationSystem` (this page) |
 | Mixed-refrigerant liquefaction (SMR, DMR, C3MR) | `neqsim.process.lng.LNGProcessBuilder`, see [LNG liquefaction](../lng_liquefaction) |
 

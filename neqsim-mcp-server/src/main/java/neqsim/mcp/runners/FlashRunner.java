@@ -4,8 +4,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -17,14 +20,24 @@ import neqsim.mcp.model.FlashRequest;
 import neqsim.mcp.model.FlashResult;
 import neqsim.mcp.model.ResultProvenance;
 import neqsim.mcp.model.ValueWithUnit;
+import neqsim.thermo.component.ComponentInterface;
+import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.util.readwrite.FluidResponse;
+import neqsim.thermo.system.SystemElectrolyteCPAMM;
+import neqsim.thermo.system.SystemFurstElectrolyteEos;
 import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPCSAFT;
+import neqsim.thermo.system.SystemPitzer;
 import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermo.system.SystemUMRPRUMCEos;
+import neqsim.thermo.util.DenseCo2DensityCheck;
+import neqsim.thermo.util.IdealGasHeatCapacityCheck;
+import neqsim.thermo.util.SolidFormationCheck;
+import neqsim.thermo.util.gerg.ReferenceFluidMapping;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
@@ -62,6 +75,19 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  */
 public class FlashRunner {
 
+  /** Tells which volume a TV flash uses, because the equation of state also has one without volume correction. */
+  private static final double DEFAULT_TEMPERATURE_K = 288.15;
+  private static final double DEFAULT_PRESSURE_BARA = 1.01325;
+
+  /** Flash types where the temperature is given, and not only a start value for the solution. */
+  private static final List<String> NEEDS_TEMPERATURE = List.of("TP", "TV", "dewPointP", "bubblePointP");
+
+  /** Flash types where the pressure is given, and not only a start value for the solution. */
+  private static final List<String> NEEDS_PRESSURE = List.of("TP", "PH", "PS", "dewPointT", "bubblePointT",
+      "hydrateTP");
+
+  private static final String TV_VOLUME_BASIS = "volume with volume correction: mass divided by the reported density";
+
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   private static final List<String> SUPPORTED_FLASH_TYPES = Collections
@@ -71,10 +97,58 @@ public class FlashRunner {
   private static final List<String> SUPPORTED_MODELS = Collections
       .unmodifiableList(Arrays.asList("SRK", "PR", "CPA", "ECPA", "GERG2008", "PCSAFT", "UMRPRU"));
 
+  /** What to do when the density of dense CO2 is poor. A CPA user needs the other model for the water. */
+  static final String DENSE_CO2_ADVICE = "Use GERG2008 for the density of dense CO2. With water, keep CPA for the "
+      + "water content and the phases";
+
+  /** What to do when ice or dry ice is missing in a result. */
+  static final String SOLID_ADVICE = "Set solidPhaseCheck to \"water\" for ice or \"CO2\" for dry ice in the fluid to "
+      + "calculate the solid. The isentropic step of a compressor or expander is still without solid";
+
+  /** Flash types that can look for a solid. */
+  private static final List<String> SOLID_FLASH_TYPES = List.of("TP", "PH");
+
+  /** Flash types that find the stable phases at a given state, where a third phase can exist. */
+  private static final List<String> STATE_FLASH_TYPES = Collections
+      .unmodifiableList(Arrays.asList("TP", "PH", "PS", "TV"));
+
+  /** Mole fraction of water and of hydrocarbons that can not both be exceeded in one real liquid. */
+  private static final double MAX_MUTUAL_SOLUBILITY = 0.1;
+
+  /** Highest temperature in K where water and liquid hydrocarbons are treated as immiscible. */
+  private static final double MAX_IMMISCIBLE_TEMPERATURE_K = 473.15;
+
+  /** Largest accepted difference from a PH target in J/mol. It is at most about 0.05 K. */
+  private static final double ENTHALPY_TOLERANCE_J_PER_MOL = 1.0;
+
+  /** Largest accepted difference from a PS target in J/molK. It is about 1 J/mol at 300 K. */
+  private static final double ENTROPY_TOLERANCE_J_PER_MOL_K = 0.003;
+
+  /** Extra accepted difference relative to a PH or PS target, for targets with a large absolute value. */
+  private static final double RELATIVE_TARGET_TOLERANCE = 1.0e-6;
+
   /**
    * Private constructor — all methods are static.
    */
   private FlashRunner() {
+  }
+
+  /**
+   * Explains which default conditions a flash uses because the input does not give them.
+   *
+   * @param input flash input in the form of the runner
+   * @return one warning for each missing condition that the flash type needs
+   */
+  static List<String> missingConditionWarnings(JsonObject input) {
+    String flashType = normalizeFlashType(input.has("flashType") ? input.get("flashType").getAsString() : "TP");
+    List<String> missing = new ArrayList<>();
+    if (NEEDS_TEMPERATURE.contains(flashType) && !input.has("temperature")) {
+      missing.add("No 'temperature' was given, so the " + flashType + " flash uses " + DEFAULT_TEMPERATURE_K + " K.");
+    }
+    if (NEEDS_PRESSURE.contains(flashType) && !input.has("pressure")) {
+      missing.add("No 'pressure' was given, so the " + flashType + " flash uses " + DEFAULT_PRESSURE_BARA + " bara.");
+    }
+    return missing;
   }
 
   /**
@@ -90,13 +164,20 @@ public class FlashRunner {
 
     JsonObject input;
     try {
-      input = JsonParser.parseString(json).getAsJsonObject();
+      input = FlatArguments.toRunnerInput(JsonParser.parseString(json).getAsJsonObject());
     } catch (Exception e) {
       return errorJson("JSON_PARSE_ERROR", "Failed to parse JSON: " + e.getMessage(), "Ensure the JSON is well-formed");
     }
 
     long startTime = System.currentTimeMillis();
     List<String> warnings = new ArrayList<>();
+
+    TransportModels transport;
+    try {
+      transport = TransportModels.parse(input);
+    } catch (IllegalArgumentException e) {
+      return errorJson("TRANSPORT_MODEL_ERROR", e.getMessage(), "Use a supported transport model or omit the field.");
+    }
 
     // --- Parse model ---
     String model = "SRK";
@@ -108,7 +189,7 @@ public class FlashRunner {
     }
 
     // --- Parse temperature ---
-    double temperatureK = 288.15; // default 15C
+    double temperatureK = DEFAULT_TEMPERATURE_K;
     if (input.has("temperature")) {
       temperatureK = parseTemperature(input.get("temperature"));
       if (Double.isNaN(temperatureK)) {
@@ -118,7 +199,7 @@ public class FlashRunner {
     }
 
     // --- Parse pressure ---
-    double pressureBara = 1.01325; // default 1 atm
+    double pressureBara = DEFAULT_PRESSURE_BARA;
     if (input.has("pressure")) {
       pressureBara = parsePressure(input.get("pressure"));
       if (Double.isNaN(pressureBara)) {
@@ -137,6 +218,7 @@ public class FlashRunner {
           "Use one of: " + SUPPORTED_FLASH_TYPES);
     }
     flashType = normalizeFlashType(flashType);
+    warnings.addAll(missingConditionWarnings(input));
 
     // --- Parse components ---
     if (!input.has("components")) {
@@ -148,10 +230,8 @@ public class FlashRunner {
     for (Map.Entry<String, JsonElement> entry : componentsJson.entrySet()) {
       String name = entry.getKey();
       if (!ComponentQuery.isValid(name)) {
-        String suggestion = ComponentQuery.closestMatch(name);
-        return errorJson("UNKNOWN_COMPONENT",
-            "Unknown component: '" + name + "'" + (suggestion != null ? ". Did you mean '" + suggestion + "'?" : ""),
-            "Use ComponentQuery.search() to find valid component names");
+        return errorJson("UNKNOWN_COMPONENT", ComponentQuery.unknownMessage(name),
+            "Use searchComponents to find valid component names");
       }
       components.put(name, entry.getValue().getAsDouble());
     }
@@ -213,6 +293,10 @@ public class FlashRunner {
     SystemInterface fluid;
     try {
       fluid = prepareFlash(model, temperatureK, pressureBara, flashType, mixingRule, components);
+      if (input.has("solidPhaseCheck") && !input.get("solidPhaseCheck").isJsonNull()) {
+        selectSolid(fluid, input.get("solidPhaseCheck").getAsString(), flashType);
+      }
+      warnings.addAll(modelWarnings(fluid));
     } catch (Exception e) {
       return errorJson("FLUID_ERROR", "Failed to create fluid: " + e.getMessage(),
           "Check component names and fluid parameters");
@@ -245,7 +329,7 @@ public class FlashRunner {
           return errorJson("MISSING_SPEC", "TV flash requires 'volume' specification",
               "Provide volume as {\"value\": 0.001, \"unit\": \"m3/mol\"} or a number");
         }
-        ops.TVflash(volumeSpec, volumeUnit);
+        ops.TVflashCorrectedVolume(volumeSpec, volumeUnit);
         break;
       case "dewPointT":
         ops.dewPointTemperatureFlash();
@@ -273,6 +357,17 @@ public class FlashRunner {
         ElectrolyteFlash.checkPhase(fluid);
       }
       fluid.initProperties();
+      transport.apply(fluid);
+      if ("PH".equals(flashType)) {
+        requireEnthalpy(fluid, enthalpySpec, enthalpyUnit);
+      } else if ("PS".equals(flashType)) {
+        requireEntropy(fluid, entropySpec, entropyUnit);
+      }
+      addUnsplitWaterWarning(warnings, fluid, flashType);
+      denseCo2DensityWarning(fluid).ifPresent(warnings::add);
+      if (STATE_FLASH_TYPES.contains(flashType)) {
+        warnings.addAll(missingSolidWarnings(fluid));
+      }
     } catch (Exception e) {
       return errorJson("FLASH_ERROR", "Flash calculation failed (" + flashType + "): " + e.getMessage(),
           "Check that inputs are physically reasonable. "
@@ -295,11 +390,17 @@ public class FlashRunner {
       meta.addProperty("model", model);
       meta.addProperty("flashType", flashType);
       meta.addProperty("numberOfPhases", fluid.getNumberOfPhases());
+      meta.addProperty("multiPhaseCheck", fluid.doMultiPhaseCheck());
+      meta.addProperty("solidPhaseCheck", fluid.doSolidPhaseCheck());
+      if ("TV".equals(flashType)) {
+        meta.addProperty("volumeBasis", TV_VOLUME_BASIS);
+      }
       JsonArray phaseNames = new JsonArray();
       for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
         phaseNames.add(fluid.getPhase(i).getPhaseTypeName());
       }
       meta.add("phases", phaseNames);
+      meta.add("transportModels", transport.describe(fluid, warnings));
       result.add("flash", meta);
 
       // Fluid data
@@ -518,6 +619,161 @@ public class FlashRunner {
           + "SRK/PR envelope. Use CPA or an electrolyte model when phase behavior or water "
           + "content is decision-critical.");
     }
+    String missingAssociation = missingAssociationWarning(model, components);
+    if (missingAssociation != null) {
+      warnings.add(missingAssociation);
+    }
+  }
+
+  /**
+   * Gives a warning when the model has no association term for the polar components in the fluid.
+   *
+   * @param model thermodynamic model name
+   * @param components component amounts by name
+   * @return a warning text, or {@code null} when the model covers the components
+   */
+  static String missingAssociationWarning(String model, Map<String, Double> components) {
+    if (!"PCSAFT".equalsIgnoreCase(model) || !containsAssociatingComponent(components)) {
+      return null;
+    }
+    return "PCSAFT has no association term for water, alcohols or glycols here. It keeps far too much of them in the "
+        + "gas and in the oil, and can miss the water phase. Use CPA for this fluid.";
+  }
+
+  /**
+   * Warns when the model gives a poor density for a dense CO2-rich phase.
+   *
+   * @param fluid fluid after the flash, with calculated physical properties
+   * @return warning with the density of the model and of GERG-2008, or empty
+   */
+  static Optional<String> denseCo2DensityWarning(SystemInterface fluid) {
+    return DenseCo2DensityCheck.findSignificant(fluid)
+        .map(comparison -> comparison.describe() + ". " + DENSE_CO2_ADVICE);
+  }
+
+  /**
+   * Warns when ice or dry ice would form although the result has no solid phase.
+   *
+   * @param fluid fluid after the flash
+   * @return one warning for each of water and CO2 that would freeze, or an empty list
+   */
+  static List<String> missingSolidWarnings(SystemInterface fluid) {
+    List<String> warnings = new ArrayList<>();
+    for (SolidFormationCheck.Finding finding : SolidFormationCheck.findExpected(fluid)) {
+      warnings.add(finding.describe() + ". " + SOLID_ADVICE);
+    }
+    return warnings;
+  }
+
+  /**
+   * Lets the flash look for one component as a pure solid.
+   *
+   * @param fluid fluid with all components
+   * @param name component name or alias
+   * @param flashType normalized flash type
+   * @throws IllegalArgumentException if the component is not in the fluid, or the flash or the model has no solid
+   */
+  private static void selectSolid(SystemInterface fluid, String name, String flashType) {
+    String component = ComponentInterface.getComponentNameFromAlias(name);
+    if (!fluid.hasComponent(component)) {
+      throw new IllegalArgumentException(
+          "solidPhaseCheck must be the name of one component of the fluid, but is '" + name + "'");
+    }
+    if (!SOLID_FLASH_TYPES.contains(flashType)) {
+      throw new IllegalArgumentException("solidPhaseCheck can be used with flash type "
+          + String.join(" and ", SOLID_FLASH_TYPES) + ", not with " + flashType);
+    }
+    if (fluid.hasIons() || fluid instanceof SystemPCSAFT) {
+      throw new IllegalArgumentException("solidPhaseCheck can not be used with ions or with PCSAFT");
+    }
+    fluid.setSolidPhaseCheck(component);
+  }
+
+  /**
+   * Adds a warning when the flash left water and oil in one liquid.
+   *
+   * @param warnings warning list to append to
+   * @param fluid fluid after the flash
+   * @param flashType flash type; saturation points are left out because their second phase has no amount
+   */
+  private static void addUnsplitWaterWarning(List<String> warnings, SystemInterface fluid, String flashType) {
+    String warning = STATE_FLASH_TYPES.contains(flashType) ? unsplitWaterWarning(fluid) : null;
+    if (warning != null) {
+      warnings.add(warning);
+    }
+  }
+
+  /**
+   * Warns when the selected model does not describe some of the components, or when they have no heat capacity.
+   *
+   * @param fluid fluid with all components added
+   * @return warnings that name the components, or an empty list
+   * @throws IllegalArgumentException when more than 1 mol% is not covered by GERG-2008
+   */
+  static List<String> modelWarnings(SystemInterface fluid) {
+    List<String> warnings = associationWarnings(fluid);
+    warnings.addAll(salinityWarnings(fluid));
+    if (fluid instanceof SystemGERG2008Eos) {
+      warnings.addAll(ReferenceFluidMapping.checkGergCoverage(fluid, ((SystemGERG2008Eos) fluid).getGergModelType()));
+    }
+    List<String> withoutHeatCapacity = IdealGasHeatCapacityCheck.findMissing(fluid);
+    if (!withoutHeatCapacity.isEmpty()) {
+      warnings.add(IdealGasHeatCapacityCheck.describe(withoutHeatCapacity) + ".");
+    }
+    return warnings;
+  }
+
+  /**
+   * Warn when salt species are used without an ionic model, or when molecular salt was not dissociated.
+   *
+   * @param fluid fluid on its original molar basis
+   * @return warnings naming the unsupported species
+   */
+  private static List<String> salinityWarnings(SystemInterface fluid) {
+    boolean electrolyte = fluid instanceof SystemFurstElectrolyteEos || fluid instanceof SystemElectrolyteCPAMM
+        || fluid instanceof SystemPitzer;
+    List<String> unsupported = new ArrayList<>();
+    for (int i = 0; i < fluid.getNumberOfComponents(); i++) {
+      ComponentInterface component = fluid.getComponent(i);
+      if (component.getNumberOfmoles() > 0.0 && (ElectrolyteFlash.isMolecularSalt(component.getComponentName())
+          || (!electrolyte && component.getIonicCharge() != 0))) {
+        unsupported.add(component.getComponentName());
+      }
+    }
+    if (unsupported.isEmpty()) {
+      return Collections.emptyList();
+    }
+    return Collections.singletonList("Salt species " + String.join(", ", unsupported)
+        + " are not represented as dissolved ions by this model/input. Salinity and hydrate inhibition can be wrong. "
+        + "Use ECPA with explicit charge-balanced ions for supported TP or hydrate calculations.");
+  }
+
+  /**
+   * Warns when PC-SAFT without association is used for components that need the association term.
+   *
+   * <p>
+   * The parameters of water, alcohols, glycols, amines and acids were fitted together with an association energy and
+   * volume. {@link SystemPCSAFT} leaves that term out, so these molecules attract each other too weakly.
+   * </p>
+   *
+   * @param fluid fluid with all components added
+   * @return one warning that names the components, or an empty list
+   */
+  static List<String> associationWarnings(SystemInterface fluid) {
+    List<String> associating = new ArrayList<>();
+    if (fluid instanceof SystemPCSAFT) {
+      for (int i = 0; i < fluid.getNumberOfComponents(); i++) {
+        if (fluid.getComponent(i).getAssociationEnergySAFT() > 0.0) {
+          associating.add(fluid.getComponent(i).getComponentName());
+        }
+      }
+    }
+    if (associating.isEmpty()) {
+      return new ArrayList<>();
+    }
+    return new ArrayList<>(Arrays.asList("PCSAFT leaves out the association (hydrogen bonding) that the parameters of "
+        + String.join(", ", associating) + " were made for. Phase, density and phase split can be wrong: water at "
+        + "20 °C and 1 bara becomes a gas. Use CPA for these components."));
   }
 
   /**
@@ -538,14 +794,24 @@ public class FlashRunner {
    */
   private static boolean containsAssociatingComponent(Map<String, Double> components) {
     for (String componentName : components.keySet()) {
-      String normalized = componentName.toLowerCase();
-      if (normalized.contains("water") || normalized.contains("h2o") || normalized.contains("methanol")
-          || normalized.contains("ethanol") || normalized.contains("meg") || normalized.contains("deg")
-          || normalized.contains("teg") || normalized.contains("glycol")) {
+      if (isAssociatingName(componentName)) {
         return true;
       }
     }
     return false;
+  }
+
+  /**
+   * Checks if a component name is water, an alcohol or a glycol.
+   *
+   * @param componentName component name
+   * @return true for an associating or strongly polar component
+   */
+  private static boolean isAssociatingName(String componentName) {
+    String normalized = componentName.toLowerCase(Locale.ROOT);
+    return normalized.contains("water") || normalized.contains("h2o") || normalized.contains("methanol")
+        || normalized.contains("ethanol") || normalized.contains("meg") || normalized.contains("deg")
+        || normalized.contains("teg") || normalized.contains("glycol");
   }
 
   /**
@@ -564,12 +830,106 @@ public class FlashRunner {
     if ("ECPA".equals(model)) {
       return ElectrolyteFlash.create(temperatureK, pressureBara, type, rule, components);
     }
+    SystemInterface fluid = createMixture(model, temperatureK, pressureBara, rule, components);
+    if (!STATE_FLASH_TYPES.contains(type)) {
+      // Dew, bubble and hydrate point routines do not use the check, so the reply must not claim it.
+      fluid.setMultiPhaseCheck(false);
+    }
+    return fluid;
+  }
+
+  /**
+   * Creates a fluid that is ready for a flash, with the search for a third phase switched on.
+   *
+   * <p>
+   * Without the multiphase check a flash stops at two phases. A fluid with gas, oil and water then gets one liquid with
+   * the water dissolved in the oil, which is not the stable state, and too much water in the gas. The check tests the
+   * two-phase answer for a further phase and keeps the state with the lowest Gibbs energy. A pure component has no
+   * second liquid, so the check stays off for it.
+   * </p>
+   *
+   * @param model equation of state name, see {@link #getSupportedModels()}
+   * @param temperatureK absolute temperature in K
+   * @param pressureBara absolute pressure in bar
+   * @param rule mixing rule name or number
+   * @param components relative molar amounts by component name
+   * @return fluid with components and mixing rule set, before the flash
+   */
+  static SystemInterface createMixture(String model, double temperatureK, double pressureBara, String rule,
+      Map<String, Double> components) {
     SystemInterface fluid = createFluid(model, temperatureK, pressureBara);
-    for (Map.Entry<String, Double> comp : components.entrySet()) {
-      fluid.addComponent(comp.getKey(), comp.getValue());
+    for (Map.Entry<String, Double> component : components.entrySet()) {
+      fluid.addComponent(component.getKey(), component.getValue());
     }
     fluid.setMixingRule(rule);
+    fluid.setMultiPhaseCheck(components.size() > 1);
     return fluid;
+  }
+
+  /**
+   * Finds a liquid that holds both water and hydrocarbons, which real fluids do not form.
+   *
+   * <p>
+   * Water and liquid hydrocarbons dissolve less than a few mol% in each other at normal process temperatures. A liquid
+   * with more than {@value #MAX_MUTUAL_SOLUBILITY} of both means that the model or its flash could not split them.
+   * Alcohols and glycols can keep the two together, and near the critical point of water they do mix, so these cases
+   * are left out.
+   * </p>
+   *
+   * @param fluid fluid after the flash
+   * @return a warning text, or {@code null} when every liquid is plausible
+   */
+  static String unsplitWaterWarning(SystemInterface fluid) {
+    if (!fluid.hasComponent("water") || fluid.getTemperature() > MAX_IMMISCIBLE_TEMPERATURE_K) {
+      return null;
+    }
+    for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
+      PhaseInterface phase = fluid.getPhase(i);
+      if (phase.getType() == PhaseType.GAS) {
+        continue;
+      }
+      double hydrocarbons = 0.0;
+      double solvents = 0.0;
+      for (int j = 0; j < phase.getNumberOfComponents(); j++) {
+        ComponentInterface component = phase.getComponent(j);
+        if (component.isHydrocarbon()) {
+          hydrocarbons += component.getx();
+        } else if (isAssociatingName(component.getComponentName())
+            && !"water".equalsIgnoreCase(component.getComponentName())) {
+          solvents += component.getx();
+        }
+      }
+      double water = phase.getComponent("water").getx();
+      if (water > MAX_MUTUAL_SOLUBILITY && hydrocarbons > MAX_MUTUAL_SOLUBILITY && solvents < 0.01) {
+        return String.format(Locale.ROOT,
+            "The %s phase holds %.0f mol%% water together with %.0f mol%% hydrocarbons. Water and oil do not mix like "
+                + "this, so the water phase is missing. Use %s for this fluid.",
+            phase.getPhaseTypeName(), 100.0 * water, 100.0 * hydrocarbons, otherWaterModels(fluid));
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Lists the models that normally split water from oil, without the one that just failed to do so.
+   *
+   * <p>
+   * The exact class is compared, because CPA and PC-SAFT extend the SRK class and UMR-PRU extends the PR class.
+   * </p>
+   *
+   * @param fluid fluid that was calculated
+   * @return model names as text, for example {@code SRK, PR or UMRPRU}
+   */
+  private static String otherWaterModels(SystemInterface fluid) {
+    Map<String, Class<?>> modelClasses = new LinkedHashMap<>();
+    modelClasses.put("CPA", SystemSrkCPAstatoil.class);
+    modelClasses.put("SRK", SystemSrkEos.class);
+    modelClasses.put("PR", SystemPrEos.class);
+    modelClasses.put("UMRPRU", SystemUMRPRUMCEos.class);
+    modelClasses.values().remove(fluid.getClass());
+    List<String> models = new ArrayList<>(modelClasses.keySet());
+    String last = models.remove(models.size() - 1);
+    return String.join(", ", models) + " or " + last;
   }
 
   /**
@@ -654,11 +1014,8 @@ public class FlashRunner {
     }
     for (Map.Entry<String, Double> entry : components.entrySet()) {
       if (!ComponentQuery.isValid(entry.getKey())) {
-        String suggestion = ComponentQuery.closestMatch(entry.getKey());
-        return typedError("UNKNOWN_COMPONENT",
-            "Unknown component: '" + entry.getKey() + "'"
-                + (suggestion != null ? ". Did you mean '" + suggestion + "'?" : ""),
-            "Use ComponentQuery.search() to find valid component names");
+        return typedError("UNKNOWN_COMPONENT", ComponentQuery.unknownMessage(entry.getKey()),
+            "Use searchComponents to find valid component names");
       }
     }
 
@@ -676,6 +1033,10 @@ public class FlashRunner {
     SystemInterface fluid;
     try {
       fluid = prepareFlash(model, temperatureK, pressureBara, flashType, mixingRule, components);
+      if (request.getSolidPhaseCheck() != null) {
+        selectSolid(fluid, request.getSolidPhaseCheck(), flashType);
+      }
+      warnings.addAll(modelWarnings(fluid));
     } catch (Exception e) {
       return typedError("FLUID_ERROR", "Failed to create fluid: " + e.getMessage(),
           "Check component names and fluid parameters");
@@ -706,7 +1067,7 @@ public class FlashRunner {
         if (volumeSpec == null) {
           return typedError("MISSING_SPEC", "TV flash requires volume specification", "Set volume via setVolume()");
         }
-        ops.TVflash(volumeSpec.getValue(), volumeSpec.getUnit());
+        ops.TVflashCorrectedVolume(volumeSpec.getValue(), volumeSpec.getUnit());
         break;
       case "dewPointT":
         ops.dewPointTemperatureFlash();
@@ -733,6 +1094,16 @@ public class FlashRunner {
         ElectrolyteFlash.checkPhase(fluid);
       }
       fluid.initProperties();
+      if ("PH".equals(flashType)) {
+        requireEnthalpy(fluid, enthalpySpec.getValue(), enthalpySpec.getUnit());
+      } else if ("PS".equals(flashType)) {
+        requireEntropy(fluid, entropySpec.getValue(), entropySpec.getUnit());
+      }
+      addUnsplitWaterWarning(warnings, fluid, flashType);
+      denseCo2DensityWarning(fluid).ifPresent(warnings::add);
+      if (STATE_FLASH_TYPES.contains(flashType)) {
+        warnings.addAll(missingSolidWarnings(fluid));
+      }
     } catch (Exception e) {
       return typedError("FLASH_ERROR", "Flash calculation failed (" + flashType + "): " + e.getMessage(),
           "Check that inputs are physically reasonable.");
@@ -750,7 +1121,8 @@ public class FlashRunner {
         phaseNames.add(fluid.getPhase(i).getPhaseTypeName());
       }
 
-      FlashResult result = new FlashResult(model, flashType, fluid.getNumberOfPhases(), phaseNames, fluidResponse);
+      FlashResult result = new FlashResult(model, flashType, fluid.getNumberOfPhases(), phaseNames, fluidResponse,
+          fluid.doMultiPhaseCheck());
 
       ResultProvenance provenance = ResultProvenance.forFlash(model, flashType, mixingRule);
       provenance.setBenchmarkTrustLevel(BenchmarkTrust.getMaturityLevel("runFlash"));
@@ -771,6 +1143,68 @@ public class FlashRunner {
       return typedError("RESPONSE_ERROR", "Failed to build response: " + e.getMessage(),
           "This is an internal error — please report it");
     }
+  }
+
+  /**
+   * Checks that a PH or PS flash ended at the requested enthalpy or entropy, before the result is reported as passed.
+   *
+   * @param quantity enthalpy or entropy, for the message
+   * @param target requested value
+   * @param reached value of the solved fluid in the same unit
+   * @param unit unit of both values
+   * @param tolerance largest accepted difference in the same unit
+   * @throws IllegalStateException if the difference is too large or not a number
+   */
+  static void requireTarget(String quantity, double target, double reached, String unit, double tolerance) {
+    if (!(Math.abs(reached - target) <= tolerance + RELATIVE_TARGET_TOLERANCE * Math.abs(target))) {
+      throw new IllegalStateException(
+          "The flash ended at " + quantity + " " + reached + " " + unit + ", but the target is " + target + " " + unit);
+    }
+  }
+
+  /**
+   * Converts a tolerance per mole to the unit of a flash target.
+   *
+   * @param fluid solved fluid
+   * @param molarTolerance tolerance in J/mol or J/molK
+   * @param unit unit of the target, for example J/kg, kJ/kgK or J
+   * @return tolerance in the unit of the target
+   */
+  private static double toleranceIn(SystemInterface fluid, double molarTolerance, String unit) {
+    if (unit.contains("/mol")) {
+      return molarTolerance;
+    }
+    double perKg = molarTolerance / fluid.getMolarMass();
+    if (unit.startsWith("kJ/kg")) {
+      return perKg / 1000.0;
+    }
+    return unit.startsWith("J/kg") ? perKg : molarTolerance * fluid.getTotalNumberOfMoles();
+  }
+
+  /**
+   * Checks that the solved fluid has the requested enthalpy.
+   *
+   * @param fluid solved fluid with calculated properties
+   * @param target requested enthalpy
+   * @param unit J, J/mol, J/kg or kJ/kg
+   * @throws IllegalStateException if the enthalpy differs from the target
+   */
+  private static void requireEnthalpy(SystemInterface fluid, double target, String unit) {
+    requireTarget("enthalpy", target, fluid.getEnthalpy(unit), unit,
+        toleranceIn(fluid, ENTHALPY_TOLERANCE_J_PER_MOL, unit));
+  }
+
+  /**
+   * Checks that the solved fluid has the requested entropy.
+   *
+   * @param fluid solved fluid with calculated properties
+   * @param target requested entropy
+   * @param unit J/K, J/molK, J/kgK or kJ/kgK
+   * @throws IllegalStateException if the entropy differs from the target
+   */
+  private static void requireEntropy(SystemInterface fluid, double target, String unit) {
+    requireTarget("entropy", target, fluid.getEntropy(unit), unit,
+        toleranceIn(fluid, ENTROPY_TOLERANCE_J_PER_MOL_K, unit));
   }
 
   /**

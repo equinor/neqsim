@@ -94,6 +94,13 @@ order. The tank scales each phase present after the initial flash to its request
 total EOS volume fixed during depletion. Use `getPhase("aqueous").getVolume("m3")` on the reservoir
 fluid to check the initial water volume. Standard volumes (Sm³) refer to a different temperature and pressure.
 
+Each volume is for a phase that the fluid has at the start. Oil above its bubble point has no gas, and a dry gas has no
+oil. A volume for such a missing phase is not a part of the tank: it gives a warning in the log and is in
+`getUnusedInitialVolumes()`. The volumes that are used are in `getInitialPhaseVolumes()`. If no volume fits a phase, the
+tank would be empty and `setReservoirFluid` stops with an error. In NeqSim 3.32.0 and older the volume of a missing
+phase made the tank larger without fluid in it, and the pressure fell at the first time step. Give 0 for missing phases
+with these versions.
+
 With volume translation enabled, mass divided by density and stream rates in m³/day use the corrected
 volume. The correction differs by phase. For example, the Peng–Robinson case in
 [LiquidWellRateTest](../../../src/test/java/neqsim/process/equipment/reservoir/LiquidWellRateTest.java)
@@ -124,19 +131,77 @@ for (int month = 0; month < 36; month++) {
 This keeps the pressure at 180 bara in the isothermal regression case. Other mixtures can change
 pressure on mixing or phase redistribution even when the incoming and outgoing volumes match.
 
+### Corrected volume basis, rock and aquifer support
+
+The Java tank starts with all three options off. The MCP tool `runReservoir` enables corrected volumes
+by default. It uses mass divided by density for the tank balance. Set `volumeBasis` to `eos` to reproduce
+the uncorrected volume calculation. Put injection wells in `producers` alongside the production wells.
+
+Give the size of the reservoir with one field for each phase that the fluid has at the start:
+
+| Field | Meaning |
+|-------|---------|
+| `gasInPlace_GSm3`, `oilInPlace_MSm3` | Volume in place at 15 °C and 1.01325 bara, of the gas phase and of the oil phase in the reservoir |
+| `gasVolume_m3`, `oilVolume_m3`, `waterVolume_m3` | Volume of the phase at reservoir conditions |
+| `gasVolume_Sm3`, `oilVolume_Sm3`, `waterVolume_Sm3` | Old names of the row above. They are m³ in the reservoir, not standard m³. Gas and oil give a warning with the volume in place |
+
+The reply counts all gas and all oil at standard conditions. With both gas and oil in the reservoir, its
+`gasInPlace_GSm3` is therefore higher than the input, because it also has the gas that is dissolved in the oil.
+
+This five-year example uses an oil producer and a water injector.
+
+```json
+{
+  "components": {"methane": 0.40, "ethane": 0.06, "propane": 0.05, "n-butane": 0.04,
+    "n-hexane": 0.05, "n-heptane": 0.08, "nC10": 0.14, "nC16": 0.13, "water": 0.05},
+  "reservoirPressure_bara": 280, "reservoirTemperature_C": 85,
+  "volumeBasis": "corrected", "oilVolume_m3": 9e7, "waterVolume_m3": 5e7,
+  "simulationYears": 5, "timeStepDays": 30,
+  "producers": [
+    {"name": "P", "type": "oil", "flowRate": {"value": 6000, "unit": "Sm3/day"}},
+    {"name": "W", "type": "waterInjector", "flowRate": {"value": 6800, "unit": "Sm3/day"}}
+  ]
+}
+```
+
+In Java, enable the corrected basis before loading the initial fluid.
+
+```java
+SimpleReservoir reservoir = new SimpleReservoir("Oil Field");
+reservoir.setUseCorrectedVolume(true);      // before setReservoirFluid
+reservoir.setReservoirFluid(fluid, 0.0, 1.0e6, 2.0e5);
+reservoir.setRockCompressibility(5.0e-5);   // 1/bar
+reservoir.setPotAquifer(5.0e6, 1.0e-4);     // m3 and 1/bar
+```
+
+- With `setUseCorrectedVolume(true)` the tank uses mass divided by density, as stream volume rates do. Injecting the
+  reservoir volume that is produced then holds the pressure. On the default basis the same balance over-pressurizes an
+  SRK tank, because the EOS volume of water is about 30 % too large.
+- The rock changes the pore volume linearly with pressure from the initial pressure.
+- The pot aquifer is always at reservoir pressure. Its water takes up pore volume but is not mixed into the reservoir
+  fluid and cannot be produced. There is no time-dependent (Fetkovich) inflow.
+- `advanceComponentAmounts(...)` supports only the default rigid tank and rejects these options.
+
 ### Key Methods
 
 | Method | Description |
 |--------|-------------|
 | `setReservoirFluid(SystemInterface, double, double, double)` | Set fluid and gas, oil, water volumes in reservoir EOS m³ |
+| `getInitialPhaseVolumes()` / `getUnusedInitialVolumes()` | Initial volumes in the tank, and given volumes without a phase, in m³ |
+| `setUseCorrectedVolume(boolean)` | Use volume-corrected m³ for the tank; call before `setReservoirFluid` |
+| `setRockCompressibility(double)` | Pore volume compressibility in 1/bar |
+| `setPotAquifer(double, double)` | Aquifer pore volume in m³ and total compressibility in 1/bar |
+| `getFluidPoreVolume()` / `getAquiferInflux()` | Volume available to the fluid and net water influx, in reservoir m³ |
 | `addGasProducer(String)` | Add gas production well |
-| `addOilProducer(String)` | Add oil production well |
+| `addOilProducer(String)` | Add oil production well that takes the reservoir oil phase |
 | `addWaterProducer(String)` | Add water production well |
-| `addGasInjector(String)` | Add gas injection well |
+| `addGasInjector(String)` | Add gas injection well with the reservoir gas composition |
+| `addGasInjector(String, SystemInterface)` | Add gas injection well with a given composition |
 | `addWaterInjector(String)` | Add water injection well |
 | `getGasInPlace(String)` | Get remaining gas in place |
 | `getOilInPlace(String)` | Get remaining oil in place |
 | `getReservoirFluid().getPressure("bara")` | Get current reservoir pressure |
+| `addOilProducer(String, CoreyFractionalFlow)` | Add oil production well with water cut and gas breakthrough |
 | `run()` | Update well streams |
 | `runTransient(double)` | Advance the material balance by the specified seconds |
 
@@ -157,6 +222,24 @@ reservoir.getGasProducer(0).getStream().setFlowRate(1.0, "MSm3/day");
 reservoir.getOilProducer(0).getStream().setFlowRate(1000, "m3/day");
 ```
 
+### Gas Injection Without a Reservoir Gas Phase
+
+An undersaturated oil reservoir has no gas phase, and `addGasInjector("GI-1")` then starts
+with the composition of another phase, normally the oil, and logs a warning. Give the
+injection gas instead:
+
+```java
+SystemInterface leanGas = new SystemSrkEos(288.15, 10.0);
+leanGas.addComponent("methane", 95.0);
+leanGas.addComponent("ethane", 5.0);
+StreamInterface injection = reservoir.addGasInjector("GI-1", leanGas);
+injection.setFlowRate(1.0, "MSm3/day");
+```
+
+Components are matched by name. Each one must be in the reservoir fluid before
+`setReservoirFluid`, if necessary in a small amount. In the MCP tool `runReservoir`, give the
+`gasInjector` entry a `composition` map.
+
 ### Retrieving Wells
 
 ```java
@@ -170,6 +253,41 @@ Well namedWell = reservoir.getOilProducer("Well-O1");
 // Access well stream
 StreamInterface wellStream = gasWell.getStream();
 ```
+
+### Water Cut and Gas Breakthrough
+
+`addOilProducer("OP-1")` takes the reservoir oil phase only, so its water cut and gas-oil ratio do not follow
+waterflooding or gas coming out of solution. Give the well a `CoreyFractionalFlow` model to draw all mobile phases:
+
+```java
+CoreyFractionalFlow flow = new CoreyFractionalFlow();
+flow.setEndPointSaturations(0.20, 0.25, 0.20, 0.05); // Swc, Sorw, Sorg, Sgc
+flow.setEndPointPermeabilities(0.35, 1.0, 0.8);      // krw, kro, krg
+flow.setExponents(2.5, 2.0, 2.0);                    // water, oil, gas
+flow.setContactedFraction(0.6, 1.0);                 // pore volume reached by water and by gas
+
+StreamInterface oil = reservoir.addOilProducer("OP-1", flow);
+StreamInterface water = reservoir.addWaterInjector("WI-1");
+reservoir.run();
+for (int month = 0; month < 24; month++) {
+    oil.setFlowRate(3000.0, "Sm3/day");   // stock-tank oil. Set it again because the mixture changes.
+    water.setFlowRate(5000.0, "Sm3/day");
+    reservoir.runTransient(30.4375 * 86400.0);
+}
+double waterCut = reservoir.getOilProducer(0).getWaterCut();
+double gor = reservoir.getOilProducer(0).getGOR();
+```
+
+The Corey model uses the tank's volume basis for phase saturations. By default it uses untranslated EOS volumes.
+With `setUseCorrectedVolume(true)` before `setReservoirFluid`, 6 million m³ of oil and 4 million m³ of water
+give a water saturation of 0.40 on the corrected basis. The flowing volume fractions are each phase's
+`kr/mu` divided by the sum across mobile phases, using NeqSim phase viscosities. Gravity, capillary pressure and coning are not included. The residual oil saturation with three phases is the
+average of `Sorw` and `Sorg`, weighted by mobile water and gas. The stream keeps its molar rate between steps when the
+rate is not set again.
+
+A tank has one average saturation. `setContactedFraction` concentrates the mobile water or the gas in part of the pore
+volume, which gives earlier breakthrough. Match it, together with the relative permeabilities, to production history or
+to a reservoir simulation. The defaults are placeholders and not data for a specific rock.
 
 ---
 
@@ -198,6 +316,21 @@ wellFlow.setReservoirPressure(250.0, "bara");
 wellFlow.setWellheadPressure(80.0, "bara");
 wellFlow.setProductivityIndex(10.0);  // m³/day/bar
 ```
+
+### Radial Darcy productivity index
+
+`InflowPerformance.radialProductivityIndex` retains the pseudo-steady-state circular drainage-area
+formula with denominator `ln(re/rw) - 0.75 + skin`. Use the **average reservoir pressure** as the
+reference for drawdown to flowing bottomhole pressure in a closed drainage area.
+
+`InflowPerformance.steadyStateRadialProductivityIndex` uses `ln(re/rw) + skin` for a constant-pressure
+outer boundary. Its drawdown reference is the **pressure at the drainage radius**, not the average
+reservoir pressure. Both return Sm³/(day·bar) for k in mD, thickness and radii in metres, viscosity
+in cP and formation volume factor in rm³/Sm³. The two boundary conditions are not interchangeable.
+
+For surveys passed to `TubingPerformance.setSurvey`, the absolute change in TVD over each interval
+must not exceed its measured-depth advance (apart from roundoff). Vertical, horizontal and upward
+intervals remain valid; physically impossible geometry is rejected before changing the survey.
 
 ---
 
@@ -267,6 +400,11 @@ oilField.getWaterInjector(0).getStream().setFlowRate(6000, "bbl/day");
 // Run simulation
 oilField.run();
 ```
+
+All wells, also injectors, stop when the reservoir pressure is below the limit. The default is 50 bara. The
+well streams keep their last rate, so check `isLowPressureLimitReached()` before you use them downstream. The
+MCP tool `runReservoir` has the input `lowPressureLimit_bara`. When the limit is reached, the reply has a
+warning, `productionStopped_years`, and a rate of zero in `gasRate_Sm3_day` and `producers`.
 
 ### Integrated Reservoir-Process System
 

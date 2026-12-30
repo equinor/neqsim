@@ -2,7 +2,7 @@
 name: neqsim-pid-process-operations
 version: "1.10.1"
 description: "Prepare professional P&ID drawing packages with native DEXPI 2.0.1 from a NeqSim process model, add traceable instrumentation and safeguards, and bind final P&ID tags to steady-state simulations and dynamic tests. Also interpret P&ID symbols, import process topology, link historian tags, evaluate valve/equipment changes and prepare water-hammer or blowdown/flare handoffs."
-last_verified: "2026-12-03"
+last_verified: "2026-12-28"
 requires:
   python_packages: [pandas]
 ---
@@ -61,6 +61,15 @@ tests using the final drawing. Start from the runnable NeqSim model and
 governed project; produce actual vector drawings, native exchange data,
 registers, P&ID-to-simulation bindings and validation evidence. Keep proposed
 engineering additions and unresolved design decisions explicit.
+
+For separator vessel sizing, retain the dimensions used by the runnable model.
+The drawing and native DEXPI 2.0.1 callout mark given dimensions `MODEL` and a
+calculated screening size `PREL.` or `CALC.` as applicable. Review
+`EQUIPMENT_SIZE_CHECK` in the drawing content report and the
+`equipmentWarnings` in `pid-sizing.json` before accepting discrepancies.
+Use `calcDesignForSpecifiedGeometry()` when rating an existing vessel;
+`calcDesign()` can replace the operating dimensions. Do not interpret either
+screening size or a missing check as approved mechanical design.
 
 ## P&ID Symbol Interpretation Model
 
@@ -261,7 +270,8 @@ the DEXPI file"), use `DexpiSimulationBuilder` on a Proteus-profile file, then
 read `getDiagnostics()` before `run()`. Resolve every
 `DEXPI_BUILD_SPECIFICATION_MISSING` (set outlet pressure or temperature on the
 named unit) and review `DEXPI_BUILD_ADDITIONAL_FEED` and
-`DEXPI_BUILD_SPLIT_FACTORS_ASSUMED`; never hide them. The builder keeps in-line
+`DEXPI_BUILD_SPLIT_FACTORS_ASSUMED`; never hide them. `DEXPI_BUILD_EQUIPMENT_UNSUPPORTED`
+names equipment that is not simulated; check it against the drawing. The builder keeps in-line
 control valves, resolves separator gas/liquid/water outlets from the
 `NeqSimPortAttributes` nozzle roles (with fallbacks), wires all mixer inlets,
 closes loops with `Recycle`, and applies exported outlet specifications. Segments

@@ -22,6 +22,22 @@ import com.google.gson.JsonParser;
  */
 class ChemistryRunnerTest {
 
+  /** Carries full-Pitzer sulfate coverage into the MCP root applicability warning and data. */
+  @Test
+  void fullPitzerSulfateReportsCatalogGapsInEnvelope() {
+    String json = "{\"analysis\":\"multiMineralScale\",\"sulfateBrineModel\":\"PITZER\","
+        + "\"temperature_C\":80,\"pressure_bara\":100,\"solventKgPerL\":1.0,\"chlorideMolPerL\":1.40834,"
+        + "\"na_mgL\":32429.369562,\"ba_mgL\":247.1886,\"so4_mgL\":281.4558}";
+    JsonObject result = JsonParser.parseString(ChemistryRunner.run(json)).getAsJsonObject();
+    assertEquals("success", result.get("status").getAsString(), result.toString());
+    assertEquals("warning", result.getAsJsonObject("qualityGate").get("verdict").getAsString(), result.toString());
+    assertTrue(result.getAsJsonArray("warnings").get(0).getAsString().contains("B0:[Ba++, SO4--]"), result.toString());
+    JsonObject data = result.getAsJsonObject("data");
+    assertEquals(6, data.getAsJsonObject("conditions").getAsJsonArray("pitzerOmittedSourceRows").size());
+    assertEquals("PITZER_PARAMETER_GAPS_UNQUALIFIED",
+        data.getAsJsonObject("minerals").getAsJsonObject("BaSO4").get("pitzerParameterEvidence").getAsString());
+  }
+
   /**
    * Keeps the serialized charge residual on its declared water-mass basis even in concentrated brine.
    *
@@ -75,6 +91,40 @@ class ChemistryRunnerTest {
     assertEquals("success", obj.get("status").getAsString());
   }
 
+  /** An ordinary CO2 case must agree with NORSOK M-506 Rev. 2, name that correlation and carry no warning. */
+  @Test
+  void mechanisticCorrosionAgreesWithNorsokRev2() {
+    JsonObject obj = JsonParser.parseString(ChemistryRunner.run("{\"analysis\":\"mechanisticCorrosion\","
+        + "\"temperature_C\":60,\"pressure_bara\":80,\"co2_mol\":0.02,\"pH\":5.0,"
+        + "\"velocity_ms\":3,\"diameter_m\":0.25}")).getAsJsonObject();
+    JsonObject data = obj.getAsJsonObject("data");
+    assertEquals(8.08, data.get("mixedControlRateMmYr").getAsDouble(), 0.25);
+    assertEquals("NORSOK M-506 Rev. 2 section 5.2", data.get("rateModel").getAsString());
+    assertEquals(0, data.getAsJsonArray("warnings").size());
+    assertFalse(obj.has("qualityGate"), "the standard envelope sets the gate when there is no warning");
+  }
+
+  /** A case outside the correlation range must show its warning at reply level and lower the quality gate. */
+  @Test
+  void mechanisticCorrosionOutsideRangeLowersQualityGate() {
+    JsonObject obj = JsonParser
+        .parseString(ChemistryRunner.run("{\"analysis\":\"mechanisticCorrosion\"," + "\"co2_mol\":0.3}"))
+        .getAsJsonObject();
+    assertEquals("success", obj.get("status").getAsString());
+    assertTrue(obj.getAsJsonArray("warnings").get(0).getAsString().contains("CO2 fugacity"));
+    assertEquals("warning", obj.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertEquals(1, obj.getAsJsonObject("provenance").getAsJsonArray("applicabilityWarnings").size());
+  }
+
+  /** Input that is not physical must give a structured error instead of a rate. */
+  @Test
+  void mechanisticCorrosionRejectsZeroDiameter() {
+    JsonObject obj = JsonParser
+        .parseString(ChemistryRunner.run("{\"analysis\":\"mechanisticCorrosion\"," + "\"diameter_m\":0}"))
+        .getAsJsonObject();
+    assertEquals("error", obj.get("status").getAsString());
+  }
+
   @Test
   void langmuirInhibitorViaJson() {
     String json = "{\"analysis\":\"langmuirInhibitor\",\"temperature_C\":60,"
@@ -93,6 +143,41 @@ class ChemistryRunnerTest {
     String out = ChemistryRunner.run(json);
     JsonObject obj = JsonParser.parseString(out).getAsJsonObject();
     assertEquals("success", obj.get("status").getAsString());
+  }
+
+  /**
+   * A lower stoichiometric ratio gives a smaller bed capacity, and the reply separates breakthrough from end of run.
+   */
+  @Test
+  void packedBedScavengerReportsCapacityAndBreakthrough() {
+    JsonObject reply = runPackedBed("\"stoichiometricRatio\":0.6,\"k_per_s\":0.2,\"simTime_s\":7776000");
+    JsonObject data = reply.getAsJsonObject("data");
+
+    assertEquals("success", reply.get("status").getAsString());
+    assertEquals(795.0, data.get("bedCapacityH2sKg").getAsDouble(), 0.1);
+    assertEquals(795.0, data.get("totalH2sRemovedKg").getAsDouble(), 0.1);
+    assertEquals(3.99, data.get("breakthroughTimeS").getAsDouble() / 86400.0, 0.01);
+    assertTrue(data.get("breakthroughReached").getAsBoolean());
+    assertTrue(data.get("h2sRemovedAtBreakthroughKg").getAsDouble() < 795.0);
+    assertFalse(reply.has("warnings"));
+  }
+
+  @Test
+  void packedBedScavengerWarnsForTooShortBedAndRefusesImpossibleInput() {
+    JsonObject tooShort = runPackedBed("\"k_per_s\":0.0002");
+    assertEquals(1, tooShort.getAsJsonArray("warnings").size());
+    assertEquals("warning", tooShort.getAsJsonObject("qualityGate").get("verdict").getAsString());
+
+    assertEquals("error", runPackedBed("\"voidage\":40").get("status").getAsString());
+    assertEquals("error", runPackedBed("\"k_per_s\":-1").get("status").getAsString());
+  }
+
+  /** Runs an invented 1.5 m x 4 m bed with extra input fields. */
+  private static JsonObject runPackedBed(String extraFields) {
+    return JsonParser
+        .parseString(ChemistryRunner.run("{\"analysis\":\"packedBedScavenger\",\"diameter_m\":1.5,\"height_m\":4.0,"
+            + "\"cInlet_molm3\":1.0,\"flow_m3s\":0.05," + extraFields + "}"))
+        .getAsJsonObject();
   }
 
   @Test
@@ -362,5 +447,202 @@ class ChemistryRunnerTest {
     JsonObject second = JsonParser.parseString(ChemistryRunner.run(input)).getAsJsonObject().getAsJsonObject("data");
 
     assertEquals(first, second);
+  }
+
+  private static JsonObject scale(String extra, String mineral, double temperature, String components) {
+    return JsonParser.parseString(ChemistryRunner.run("{\"analysis\":\"electrolyteScaleEquilibrium\"," + extra
+        + "\"temperature_K\":" + temperature + ",\"pressure_bara\":1.01325,\"mineral\":\"" + mineral
+        + "\",\"components\":{\"water\":55.508," + components + "}}")).getAsJsonObject();
+  }
+
+  /**
+   * NeqSim-Colab issue 805: calcite in four waters. The range is from PHREEQC with phreeqc.dat and pitzer.dat.
+   */
+  @Test
+  void calciteFollowsPhreeqc() {
+    Object[][] waters = {{298.15, 0.05, 0.002, 0.002, 2.0, 3.0, 0.05, 0.07},
+        {298.15, 1.0, 0.01, 0.01, 6.7, 11.8, 1.0, 1.2}, {333.15, 1.0, 0.01, 0.01, 6.5, 24.0, 1.5, 1.8},
+        {363.15, 2.0, 0.05, 0.02, 48.0, 306.0, 7.3, 7.6}};
+    for (Object[] water : waters) {
+      double sodium = (Double) water[1];
+      double calcium = (Double) water[2];
+      double bicarbonate = (Double) water[3];
+      String components = "\"Na+\":" + sodium + ",\"Ca++\":" + calcium + ",\"HCO3-\":" + bicarbonate + ",\"Cl-\":"
+          + (sodium + 2.0 * calcium - bicarbonate);
+      JsonObject data = scale("", "CaCO3", (Double) water[0], components).getAsJsonObject("data");
+      double ratio = data.get("initialSaturationRatio").getAsDouble();
+      double millimoles = 1000.0 * data.get("precipitatedMoles_mol").getAsDouble();
+      assertTrue(ratio > (Double) water[4] && ratio < (Double) water[5], "ratio " + ratio + " for " + components);
+      assertTrue(millimoles > (Double) water[6] && millimoles < (Double) water[7], millimoles + " for " + components);
+      assertEquals(1.0, data.get("finalSaturationRatio").getAsDouble(), 1.0e-5);
+      assertTrue(data.get("finalPH").getAsDouble() < data.get("initialPH").getAsDouble());
+      assertEquals(0.0, data.getAsJsonObject("aqueousPhaseState").get("chargeResidual_molPerKgWater").getAsDouble(),
+          1.0e-9);
+    }
+    JsonObject cpa = scale("\"model\":\"electrolyte-cpa\",", "CaCO3", 298.15,
+        "\"Na+\":1.0,\"Ca++\":0.01,\"HCO3-\":0.01,\"Cl-\":1.01").getAsJsonObject("data");
+    assertEquals(12.9, cpa.get("initialSaturationRatio").getAsDouble(), 1.0);
+  }
+
+  /**
+   * The default settings work for a water without magnesium, and for barite. Both Pitzer sets give the same anhydrite.
+   */
+  @Test
+  void defaultSettingsNeedNoExtraIons() {
+    String water = "\"Na+\":1.0,\"Ca++\":0.1,\"Cl-\":1.0,\"SO4--\":0.1";
+    JsonObject first = scale("", "CaSO4_A", 353.15, water);
+    assertEquals("success", first.get("status").getAsString(), first.toString());
+    double grams = first.getAsJsonObject("data").get("precipitatedMass_g").getAsDouble();
+    assertTrue(grams > 0.0);
+    assertEquals(grams, scale("\"dataset\":\"phreeqc-ca-mg-cl-so4\",", "CaSO4_A", 353.15, water).getAsJsonObject("data")
+        .get("precipitatedMass_g").getAsDouble(), 0.01 * grams);
+    JsonObject barite = scale("", "BaSO4", 298.15, "\"Na+\":1.0,\"Ba++\":0.001,\"Cl-\":1.0,\"SO4--\":0.001");
+    assertEquals("success", barite.get("status").getAsString(), barite.toString());
+    assertEquals(0.23, barite.getAsJsonObject("data").get("precipitatedMass_g").getAsDouble(), 0.02);
+  }
+
+  /** Electrolyte CPA shows halite that does not form, so the answer is not passed. Pitzer gives no halite. */
+  @Test
+  void saltyWaterWithCpaGivesAWarning() {
+    String brine = "\"Na+\":6.1,\"Cl-\":6.1";
+    JsonObject cpa = scale("\"model\":\"electrolyte-cpa\",", "NaCl", 363.15, brine);
+    assertEquals("warning", cpa.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertTrue(cpa.getAsJsonArray("warnings").toString().contains("Use model pitzer"));
+    assertFalse(scale("", "NaCl", 363.15, brine).getAsJsonObject("data").get("precipitatedSolid").getAsBoolean());
+  }
+
+  /** Each model and each parameter set in the schema is accepted by the tool. */
+  @Test
+  void schemaOnlyOffersNamesThatWork() {
+    JsonObject properties = JsonParser.parseString(neqsim.mcp.catalog.SchemaCatalog.chemistryInputSchema())
+        .getAsJsonObject().getAsJsonObject("properties");
+    for (String field : new String[] {"model", "dataset"}) {
+      for (com.google.gson.JsonElement name : properties.getAsJsonObject(field).getAsJsonArray("enum")) {
+        JsonObject result = scale("\"" + field + "\":\"" + name.getAsString() + "\",", "CaSO4_A", 353.15,
+            "\"Na+\":1.0,\"Ca++\":0.1,\"Cl-\":1.0,\"SO4--\":0.1");
+        assertEquals("success", result.get("status").getAsString(), name + ": " + result);
+      }
+    }
+  }
+
+  /** NeqSim-Colab issue 946: a hot formation water with the common ions, 1 kg of water. The charge is 0.0192 mol. */
+  private static final String FORMATION_WATER = "\"Na+\":1.0657,\"K+\":0.0123,\"Ca++\":0.0524,\"Mg++\":0.0156,"
+      + "\"Ba++\":0.00045,\"Sr++\":0.00354,\"Cl-\":1.1705,\"SO4--\":0.00099,\"HCO3-\":0.03032";
+
+  /**
+   * Asks for several minerals at 80 °C and 150 bara.
+   *
+   * @param extra more JSON fields, each with a comma after
+   * @param minerals names in quotation marks
+   * @param ions amounts in mol per 55.508 mol water
+   * @return reply of the tool
+   */
+  private static JsonObject scales(String extra, String minerals, String ions) {
+    return JsonParser.parseString(ChemistryRunner.run("{\"analysis\":\"electrolyteMultiScaleEquilibrium\"," + extra
+        + "\"temperature_K\":353.15,\"pressure_bara\":150.0,\"minerals\":[" + minerals
+        + "],\"components\":{\"water\":55.508," + ions + "}}")).getAsJsonObject();
+  }
+
+  /**
+   * Asks for minerals that must be refused.
+   *
+   * @param extra more JSON fields, each with a comma after
+   * @param minerals names in quotation marks
+   * @param ions amounts in mol per 55.508 mol water
+   * @return message of the error
+   */
+  private static String refusal(String extra, String minerals, String ions) {
+    JsonObject result = scales(extra, minerals, ions);
+    assertEquals("error", result.get("status").getAsString(), result.toString());
+    return result.getAsJsonArray("errors").get(0).getAsJsonObject().get("message").getAsString();
+  }
+
+  /** The sulfate minerals run with the whole water. IPhreeqc 3.7.3 gives 8.06 and 0.230, and 0.362 mmol barite. */
+  @Test
+  void wholeProducedWaterGivesBariteAndCelestite() {
+    JsonObject result = scales("\"chargeBalanceIon\":\"Cl-\",", "\"BaSO4\",\"SrSO4\"", FORMATION_WATER);
+    assertEquals("success", result.get("status").getAsString(), result.toString());
+    assertFalse(result.has("warnings"), "a small charge correction is not a warning");
+    JsonObject data = result.getAsJsonObject("data");
+    JsonObject barite = data.getAsJsonObject("mineralResults").getAsJsonObject("BaSO4");
+    assertEquals(8.06, barite.get("initialSaturationRatio").getAsDouble(), 0.4);
+    assertEquals(3.62e-4, barite.get("precipitatedMoles_mol").getAsDouble(), 0.1e-4);
+    assertEquals(0.230,
+        data.getAsJsonObject("mineralResults").getAsJsonObject("SrSO4").get("initialSaturationRatio").getAsDouble(),
+        0.05);
+    JsonObject balance = data.getAsJsonObject("waterChanges").getAsJsonObject("chargeBalance");
+    assertEquals("Cl-", balance.get("ion").getAsString());
+    assertEquals(1.18968, balance.get("used_mol").getAsDouble(), 1.0e-12);
+    assertTrue(data.get("qualificationLimitations").toString().contains("HCO3- has a fixed amount"));
+  }
+
+  /** Calcite with Ba++ and Sr++ left out is the same as for a water without them, and the reply says what was done. */
+  @Test
+  void calciteRunsWhenBariumAndStrontiumAreLeftOut() {
+    JsonObject result = scales("\"ignoreIons\":[\"Ba++\",\"Sr++\"],", "\"CaCO3\"", FORMATION_WATER);
+    assertEquals("success", result.get("status").getAsString(), result.toString());
+    assertEquals("warning", result.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertEquals(2, result.getAsJsonArray("warnings").size());
+    assertTrue(result.get("warnings").toString().contains("Ba++ is left out as asked"));
+    JsonObject data = result.getAsJsonObject("data");
+    assertEquals(0.00354, data.getAsJsonObject("waterChanges").getAsJsonObject("ignored_mol").get("Sr++").getAsDouble(),
+        0.0);
+    double left = data.getAsJsonObject("mineralResults").getAsJsonObject("CaCO3").get("precipitatedMoles_mol")
+        .getAsDouble();
+    JsonObject without = scales("\"chargeBalanceIon\":\"Cl-\",", "\"CaCO3\"",
+        FORMATION_WATER.replace("0.00045", "0.0").replace("0.00354", "0.0")).getAsJsonObject("data");
+    assertEquals(
+        without.getAsJsonObject("mineralResults").getAsJsonObject("CaCO3").get("precipitatedMoles_mol").getAsDouble(),
+        left, 1.0e-9);
+    assertTrue(left > 0.01);
+  }
+
+  /** A refusal names the ions and minerals that stop the calculation, and what to do. No catalog rows. */
+  @Test
+  void refusalNamesTheIonsAndTheWayOut() {
+    for (String model : new String[] {"pitzer", "electrolyte-cpa"}) {
+      String message = refusal("\"model\":\"" + model + "\",\"chargeBalanceIon\":\"Cl-\",", "\"BaSO4\",\"CaCO3\"",
+          FORMATION_WATER);
+      assertTrue(message.contains("does not cover Ba++, Sr++, BaSO4"), message);
+      assertTrue(message.contains("'ignoreIons': [\"Ba++\", \"Sr++\"]"), message);
+      assertTrue(message.contains("multiMineralScale"), message);
+    }
+    String iron = refusal("\"chargeBalanceIon\":\"Cl-\",", "\"BaSO4\"", FORMATION_WATER + ",\"Fe++\":0.0005");
+    assertTrue(iron.contains("do not cover Fe++") && iron.contains("'ignoreIons': [\"Fe++\"]"), iron);
+    assertTrue(refusal("", "\"BaSO4\"", FORMATION_WATER).contains("chargeBalanceIon"));
+  }
+
+  /** A mineral whose ion is not calculated would look undersaturated, so it is refused or has a warning. */
+  @Test
+  void carbonateMineralsAreNotSilentlyUndersaturated() {
+    String balance = "\"chargeBalanceIon\":\"Cl-\",";
+    assertTrue(refusal(balance, "\"SrCO3\"", FORMATION_WATER).contains("SrCO3 needs CO3--"));
+    assertTrue(refusal(balance, "\"BaSO4\"", FORMATION_WATER.replace("0.00045", "0.0")).contains("no Ba++"));
+    JsonObject cpa = scales(balance + "\"model\":\"electrolyte-cpa\",", "\"SrCO3\"", FORMATION_WATER);
+    assertEquals("warning", cpa.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertTrue(cpa.get("warnings").toString().contains("SrCO3 is not reliable"));
+  }
+
+  /** Wrong names, an ion of the mineral, and an ion that cannot balance the charge are refused. */
+  @Test
+  void impossibleChangesOfTheWaterAreRefused() {
+    String barite = "\"BaSO4\"";
+    assertTrue(refusal("\"ignoreIons\":[\"K\"],", barite, FORMATION_WATER).contains("not an ion in 'components'"));
+    assertTrue(refusal("\"ignoreIons\":[\"water\"],", barite, FORMATION_WATER).contains("not an ion"));
+    assertTrue(refusal("\"ignoreIons\":\"K+\",", barite, FORMATION_WATER).contains("must be a JSON array"));
+    assertTrue(refusal("\"ignoreIons\":[\"Ba++\"],", barite, FORMATION_WATER).contains("Ba++ is part of BaSO4"));
+    assertTrue(refusal("\"ignoreIons\":[\"Cl-\"],", barite, FORMATION_WATER).contains("is in 'ignoreIons'"));
+    assertTrue(refusal("\"chargeBalanceIon\":\"CO2\",", barite, FORMATION_WATER).contains("must be an ion"));
+    assertTrue(refusal("\"chargeBalanceIon\":\"K+\",", barite, FORMATION_WATER).contains("cannot restore"));
+  }
+
+  /** A large error in the analysis, and a change of an ion in the mineral, give a warning. */
+  @Test
+  void largeChargeCorrectionGivesAWarning() {
+    String poor = scales("\"chargeBalanceIon\":\"Cl-\",", "\"BaSO4\"", FORMATION_WATER.replace("1.1705", "0.95"))
+        .get("warnings").toString();
+    assertTrue(poor.contains("10.9 % in the electrical balance"), poor);
+    String sulfate = scales("\"chargeBalanceIon\":\"SO4--\",", "\"BaSO4\"", FORMATION_WATER).get("warnings").toString();
+    assertTrue(sulfate.contains("SO4-- is part of BaSO4"), sulfate);
   }
 }

@@ -18,7 +18,9 @@ import neqsim.process.engineering.model.EngineeringAssetIdentity;
 import neqsim.process.engineering.model.EngineeringEdge;
 import neqsim.process.engineering.model.EngineeringGraph;
 import neqsim.process.engineering.model.EngineeringNode;
+import neqsim.process.engineering.pid.PidElementType;
 import neqsim.process.equipment.ProcessEquipmentInterface;
+import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.equipment.separator.ThreePhaseSeparator;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.util.Recycle;
@@ -62,7 +64,8 @@ public final class SteadyStateIntake {
 
   /**
    * Resolves a case against a merged register graph. Explicitly unmapped assets require a reason. Multiple drawing
-   * occurrences share the registered asset's case bindings. The graph and inputs are never modified.
+   * occurrences share the registered asset's case bindings. Declared javaClass and valve function must agree with each
+   * mapped runtime unit. The graph and inputs are never modified.
    *
    * @param topology canonical single-area model
    * @param sheet case values and provenance
@@ -81,7 +84,8 @@ public final class SteadyStateIntake {
 
   /**
    * Projects a complete registered material graph onto a detached single-area equipment list. Explicit inlets and case
-   * phase choices must agree with the graph. Use the ordinary prepare overload for partial registers.
+   * phase choices must agree with the graph. Mapped control valves represent a fixed steady pressure constraint. Use
+   * the ordinary prepare overload for partial registers.
    *
    * @param topology canonical units, fluid definitions, specifications and ordered mixer inlets
    * @param sheet case values with provenance
@@ -102,8 +106,7 @@ public final class SteadyStateIntake {
       if (!result.isSuccess()) {
         return result;
       }
-      projection.verifyEquipment(result.getProcessSystem());
-      return withEvidence(result, evidence);
+      return withEvidence(result, evidence, graph);
     } catch (RuntimeException ex) {
       return SimulationResult.error("MATERIAL_PROJECTION", "Cannot project graph: " + ex.getMessage(),
           "Check registered paths and case specifications");
@@ -150,7 +153,7 @@ public final class SteadyStateIntake {
       }
       check(!result.hasWarnings(), result.getWarnings().toString());
       checkLive(result.getProcessSystem());
-      return evidence == null ? result : withEvidence(result, evidence);
+      return evidence == null ? result : withEvidence(result, evidence, graph);
     } catch (RuntimeException ex) {
       return SimulationResult.error("STEADY_INTAKE", "Cannot prepare model: " + ex.getMessage(),
           "Resolve the indicated specification or connection before running");
@@ -162,12 +165,110 @@ public final class SteadyStateIntake {
    *
    * @param result successful preparation
    * @param evidence detached mapping record
+   * @param graph original register for checking both explicit and projected material paths
    * @return successful result including the mapping record
    */
-  private static SimulationResult withEvidence(SimulationResult result, JsonObject evidence) {
+  private static SimulationResult withEvidence(SimulationResult result, JsonObject evidence, EngineeringGraph graph) {
+    verifyEquipment(result.getProcessSystem(), graph, evidence);
     JsonObject metadata = result.hasMetadata() ? result.getMetadata() : new JsonObject();
     metadata.add("engineeringIntake", evidence);
     return SimulationResult.success(result.getProcessSystem(), null, result.getWarnings(), metadata);
+  }
+
+  /**
+   * A declared implementation is stronger evidence than the broad physical category. Compare the actual builder product
+   * without loading classes from the register or inferring function from a drawing tag. Apply the same checks to
+   * partial registers, where an asset may have several case-local targets.
+   *
+   * @param process prepared process with verified wiring
+   * @param graph merged engineering register
+   * @param evidence selected bindings and exclusions, augmented only for mapped throttles
+   */
+  private static void verifyEquipment(ProcessSystem process, EngineeringGraph graph, JsonObject evidence) {
+    Map<String, ProcessEquipmentInterface> live = new HashMap<>();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      live.put(unit.getName(), unit);
+    }
+    JsonObject valves = new JsonObject();
+    for (Map.Entry<String, JsonElement> entry : evidence.getAsJsonObject("bindings").entrySet()) {
+      EngineeringNode node = graph.getNode(entry.getKey());
+      Object declared = node.getProperties().get("javaClass");
+      for (JsonElement binding : entry.getValue().getAsJsonArray()) {
+        String name = binding.getAsString();
+        ProcessEquipmentInterface unit = live.get(name);
+        String actual = unit.getClass().getName();
+        if (declared != null && !declared.equals(actual)) {
+          throw new IllegalArgumentException(
+              node.getId() + ": registered javaClass " + declared + " differs from " + actual + " for " + name);
+        }
+        verifyValve(node, unit, valves);
+      }
+    }
+    if (valves.size() != 0) {
+      evidence.add("valveEvidence", valves);
+    }
+  }
+
+  /**
+   * A pressure constraint describes a steady letdown only. It cannot model a trip, a relief set point, a non-return
+   * device or an isolation state. Allow a declared control valve only as a fixed pressure surrogate. The normal
+   * operating position is independent of the actuator's position on loss of power.
+   *
+   * @param node registered owner of the case-local operation
+   * @param unit live builder product
+   * @param valves checked evidence by asset and runtime ID
+   */
+  private static void verifyValve(EngineeringNode node, ProcessEquipmentInterface unit, JsonObject valves) {
+    Map<String, Object> properties = node.getProperties();
+    Object role = properties.get("pidElementType");
+    boolean throttle = unit.getClass() == ThrottlingValve.class;
+    boolean valve = "VALVE".equals(properties.get("physicalCategory"));
+    if (role != null) {
+      PidElementType type;
+      try {
+        type = PidElementType.valueOf(role.toString());
+      } catch (IllegalArgumentException ex) {
+        throw new IllegalArgumentException(node.getId() + ": unknown pidElementType " + role, ex);
+      }
+      switch (type) {
+      case CONTROL_VALVE:
+        valve = true;
+        break;
+      case ISOLATION_VALVE:
+      case SHUTDOWN_VALVE:
+      case BLOWDOWN_VALVE:
+      case CHECK_VALVE:
+      case SAFETY_RELIEF_VALVE:
+      case RUPTURE_DISK:
+        throw new IllegalArgumentException(node.getId() + ": unsupported steady valve function " + type);
+      default:
+        check(!throttle && !valve, node.getId() + ": inconsistent pidElementType " + type);
+        break;
+      }
+    }
+    if (!throttle && !valve) {
+      return;
+    }
+    check(throttle && node.getKind() == EngineeringNode.Kind.EQUIPMENT,
+        node.getId() + ": expected a throttling valve for " + unit.getName());
+    JsonObject record = new JsonObject();
+    record.addProperty("javaClass", unit.getClass().getName());
+    if (role != null) {
+      record.addProperty("pidElementType", role.toString());
+    }
+    // Check both the DEXPI attribute and the register spelling so that neither masks a conflicting declaration.
+    for (String field : List.of("NormalPosition", "normalPosition")) {
+      Object position = properties.get(field);
+      if (position != null) {
+        check(position instanceof String && "Open".equalsIgnoreCase((String) position),
+            node.getId() + ": " + field + " must be Open for a steady letdown, found " + position);
+        record.addProperty("NormalPosition", "Open");
+      }
+    }
+    if (!valves.has(node.getId())) {
+      valves.add(node.getId(), new JsonObject());
+    }
+    valves.getAsJsonObject(node.getId()).add(unit.getName(), record);
   }
 
   /**

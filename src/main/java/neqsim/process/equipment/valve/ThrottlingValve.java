@@ -14,6 +14,9 @@ import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.mechanicaldesign.designstandards.LetDownSoundPower;
+import neqsim.process.mechanicaldesign.valve.ControlValveSizing;
+import neqsim.process.mechanicaldesign.valve.ControlValveSizingInterface;
 import neqsim.process.mechanicaldesign.valve.ControlValveSizing_IEC_60534;
 import neqsim.process.mechanicaldesign.valve.ValveMechanicalDesign;
 import neqsim.process.mechanicaldesign.valve.ValveTrimSizingResult;
@@ -21,6 +24,7 @@ import neqsim.process.util.monitor.ValveResponse;
 import neqsim.process.util.report.ReportConfig;
 import neqsim.process.util.report.ReportConfig.DetailLevel;
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
@@ -28,6 +32,9 @@ import neqsim.util.unit.PressureUnit;
 
 /**
  * ThrottlingValve class.
+ *
+ * For gas sizing, select the mechanical-design sizing method first and then supply the vendor's terminal pressure-drop
+ * ratio factor via {@link ValveMechanicalDesign#setxT(double)}.
  *
  * @author esol
  * @version $Id: $Id
@@ -494,13 +501,11 @@ public class ThrottlingValve extends TwoPortEquipment
   }
 
   /**
-   * Run an isenthalpic (PH) flash and recover gracefully when the default first-order solver raises an IsNaN-derived
-   * RuntimeException. The default {@code PHflash} (type 0) damped Newton iteration on 1/T is fragile for low-flow,
-   * single-phase gas at high reduced pressure: an intermediate temperature can drive the cubic EOS into a region with
-   * no positive compressibility-factor root, producing {@code PhasePrEos:molarVolumeAnalytical} NaN. The second-order
-   * solver (type 1, {@code SysNewtonRhapsonPHflash}) re-initialises from a fresh TP flash and converges robustly on the
-   * same well-posed problem, so it is used as the primary recovery. A multi-phase-check-disabled retry is kept as a
-   * final fallback.
+   * Run the isenthalpic flash. It looks for ice or dry ice when the solid check of the fluid is on.
+   *
+   * <p>
+   * For a fluid-only flash, a NaN in the first-order solver triggers a retry with the second-order solver. The last
+   * fallback retries with multiphase checking disabled.
    *
    * @param thermoOps thermodynamic operations bound to the valve thermo system
    * @param enthalpy target total enthalpy in J
@@ -624,6 +629,13 @@ public class ThrottlingValve extends TwoPortEquipment
         deltaP = Math.max(inStream.getPressure("bara") - outPres, 0.0);
       }
 
+      // No fluid crosses the valve without a forward pressure difference.
+      // Keep the downstream pressure boundary without flashing the upstream fluid to it.
+      if (!(deltaP > 0.0)) {
+        applyZeroTransientFlowState(id);
+        return;
+      }
+
       ThermodynamicOperations thermoOps = new ThermodynamicOperations(thermoSystem);
       if (isIsoThermal()) {
         thermoOps.TPflashForModel();
@@ -633,13 +645,8 @@ public class ThrottlingValve extends TwoPortEquipment
       thermoSystem.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
       outStream.setThermoSystem(thermoSystem);
 
-      if (deltaP > 0.0) {
-        molarFlow = ensureValidMolarFlow(calculateMolarFlow());
-        if (molarFlow <= 0.0) {
-          applyZeroTransientFlowState(id);
-          return;
-        }
-      } else {
+      molarFlow = ensureValidMolarFlow(calculateMolarFlow());
+      if (molarFlow <= 0.0) {
         applyZeroTransientFlowState(id);
         return;
       }
@@ -968,7 +975,12 @@ public class ThrottlingValve extends TwoPortEquipment
     deltaPressure = snapshot.deltaPressure;
     allowChoked = snapshot.allowChoked;
     getMechanicalDesign().getValveSizingMethod().setAllowChoked(snapshot.sizingAllowChoked);
-    getMechanicalDesign().getValveSizingMethod().setxT(snapshot.sizingXt);
+    ControlValveSizingInterface sizing = getMechanicalDesign().getValveSizingMethod();
+    if (sizing instanceof ControlValveSizing) {
+      ((ControlValveSizing) sizing).restoreXt(snapshot.sizingXt, snapshot.sizingXtFromDefault);
+    } else {
+      sizing.setxT(snapshot.sizingXt);
+    }
     if (snapshot.sizingFl > 0.0
         && getMechanicalDesign().getValveSizingMethod() instanceof ControlValveSizing_IEC_60534) {
       ((ControlValveSizing_IEC_60534) getMechanicalDesign().getValveSizingMethod()).setFL(snapshot.sizingFl);
@@ -1052,6 +1064,8 @@ public class ThrottlingValve extends TwoPortEquipment
     private final boolean allowChoked;
     private final boolean sizingAllowChoked;
     private final double sizingXt;
+    // Null in old serialized snapshots or for a custom sizing method without this provenance.
+    private final Boolean sizingXtFromDefault;
     private final double sizingFl;
     private final boolean allowLaminar;
     private final double lastInletTemperature;
@@ -1124,7 +1138,10 @@ public class ThrottlingValve extends TwoPortEquipment
       deltaPressure = source.deltaPressure;
       allowChoked = source.allowChoked;
       sizingAllowChoked = source.getMechanicalDesign().getValveSizingMethod().isAllowChoked();
-      sizingXt = source.getMechanicalDesign().getValveSizingMethod().getxT();
+      ControlValveSizingInterface sizing = source.getMechanicalDesign().getValveSizingMethod();
+      sizingXt = sizing.getxT();
+      sizingXtFromDefault = sizing instanceof ControlValveSizing ? ((ControlValveSizing) sizing).usesLegacyDefaultXt()
+          : null;
       sizingFl = source.getMechanicalDesign().getFL();
       allowLaminar = source.allowLaminar;
       lastInletTemperature = source.lastInletTemperature;
@@ -1194,8 +1211,9 @@ public class ThrottlingValve extends TwoPortEquipment
     if (valveHysteresis > 0.0 && Math.abs(effectiveTarget - current) > 1e-12) {
       int direction = effectiveTarget > current ? 1 : -1;
       if (direction != lastMoveDirection && lastMoveDirection != 0) {
-        // Direction reversal — apply half hysteresis band as offset
-        effectiveTarget = effectiveTarget - direction * valveHysteresis / 2.0;
+        // On the reversal scan the half-band can absorb the entire requested movement, but never reverse it.
+        double offset = Math.min(valveHysteresis / 2.0, Math.abs(effectiveTarget - current));
+        effectiveTarget -= direction * offset;
       }
       lastMoveDirection = direction;
     }
@@ -1318,7 +1336,8 @@ public class ThrottlingValve extends TwoPortEquipment
 
   /**
    * Sets the valve hysteresis band in percent. This models the positional offset between increasing and decreasing
-   * signal directions.
+   * signal directions. On the first scan after a reversal, up to half the band is taken from the requested movement. A
+   * held target resumes normal travel on the next scan.
    *
    * @param hysteresis hysteresis band in percent (0 to 100)
    */
@@ -1643,6 +1662,16 @@ public class ThrottlingValve extends TwoPortEquipment
   }
 
   /**
+   * Tells whether the outlet pressure is calculated from Kv, opening and flow. When it is not, the opening does not
+   * change a steady-state result.
+   *
+   * @return true when the outlet pressure is calculated
+   */
+  public boolean isCalcOutPressure() {
+    return isCalcPressure;
+  }
+
+  /**
    * setIsCalcOutPressure.
    *
    * @param isSetPres a boolean
@@ -1771,90 +1800,33 @@ public class ThrottlingValve extends TwoPortEquipment
   // ============================================================================
 
   /**
-   * Calculate Acoustic-Induced Vibration (AIV) power level.
+   * Calculate the sound power that the pressure drop of the gas generates, for acoustic-induced vibration (AIV) of the
+   * downstream piping. See {@link LetDownSoundPower#level}. Liquid does not contribute.
    *
-   * <p>
-   * AIV is most significant at control valves where high pressure drops occur. The acoustic power generated is a
-   * function of mass flow rate, pressure drop, and temperature. This method implements the Energy Institute Guidelines
-   * formula for AIV screening.
-   * </p>
-   *
-   * <p>
-   * AIV Power Level interpretation (per Energy Institute Guidelines):
-   * </p>
-   * <ul>
-   * <li>&lt; 1 kW: Low risk - no special measures required</li>
-   * <li>1 - 10 kW: Medium risk - screening required</li>
-   * <li>10 - 25 kW: High risk - detailed assessment required</li>
-   * <li>&gt; 25 kW: Very high risk - design modifications needed</li>
-   * </ul>
-   *
-   * @return AIV acoustic power level in kW
+   * @return sound power in kW
    */
   public double calculateAIV() {
-    if (inStream == null || outStream == null) {
+    if (inStream == null || outStream == null || inStream.getFluid() == null
+        || !inStream.getFluid().hasPhaseType("gas")) {
       return 0.0;
     }
-
-    double p1 = inStream.getPressure("Pa"); // Upstream pressure in Pa
-    double p2 = outStream.getPressure("Pa"); // Downstream pressure in Pa
-
-    if (p1 <= 0 || p2 <= 0 || p1 <= p2) {
-      return 0.0; // No pressure drop or invalid pressures
-    }
-
-    double tempK = inStream.getTemperature("K");
-    double mdot = inStream.getFlowRate("kg/sec"); // Mass flow rate in kg/s
-
-    // Pressure ratio for acoustic power calculation
-    double pressureRatio = (p1 - p2) / p1;
-    if (pressureRatio > 1.0) {
-      pressureRatio = 1.0;
-    }
-
-    // Energy Institute formula for acoustic power level
-    // W_acoustic = 3.2e-9 * mdot * P1 * (dP/P1)^3.6 * (T/273.15)^0.8
-    double acousticPowerWatts = 3.2e-9 * mdot * p1 * Math.pow(pressureRatio, 3.6) * Math.pow(tempK / 273.15, 0.8);
-
-    return acousticPowerWatts / 1000.0; // Return in kW
+    PhaseInterface gas = inStream.getFluid().getPhase("gas");
+    double gasFlow = gas.getNumberOfMolesInPhase() * gas.getMolarMass(); // kg/s
+    return LetDownSoundPower.power(gasFlow, inStream.getPressure("bara"), outStream.getPressure("bara"),
+        inStream.getTemperature("K"), gas.getMolarMass() * 1000.0) / 1000.0;
   }
 
   /**
-   * Calculate AIV Likelihood of Failure based on acoustic power and downstream pipe geometry.
+   * Calculate the AIV likelihood of failure score for the pipe immediately downstream of the valve. A thin wall
+   * relative to the diameter tolerates less sound power. A score of 0.6 or more means that the sound power is above the
+   * acceptance level.
    *
-   * <p>
-   * AIV LOF interpretation:
-   * </p>
-   * <ul>
-   * <li>&lt; 0.3: Low risk</li>
-   * <li>0.3 - 0.5: Medium risk - monitoring recommended</li>
-   * <li>0.5 - 0.7: High risk - detailed assessment required</li>
-   * <li>&gt; 0.7: Very high risk - design changes needed</li>
-   * </ul>
-   *
-   * @param downstreamDiameter downstream pipe diameter in meters
+   * @param downstreamDiameter downstream pipe inside diameter in meters
    * @param downstreamThickness downstream pipe wall thickness in meters
-   * @return AIV likelihood of failure (0.0-1.0)
+   * @return score between 0.1 and 0.9, see {@link LetDownSoundPower#likelihoodOfFailure}
    */
   public double calculateAIVLikelihoodOfFailure(double downstreamDiameter, double downstreamThickness) {
-    double acousticPowerKW = calculateAIV();
-
-    double externalDiameter = downstreamDiameter + 2 * downstreamThickness;
-    double dtRatio = externalDiameter / downstreamThickness;
-
-    // Screening parameter: acoustic power * (D/t)^2
-    double screeningParam = acousticPowerKW * 1000 * Math.pow(dtRatio, 2); // Convert to W
-
-    // LOF based on screening parameter thresholds
-    if (screeningParam < 1e4) {
-      return 0.1;
-    } else if (screeningParam < 1e5) {
-      return 0.3;
-    } else if (screeningParam < 1e6) {
-      return 0.6;
-    } else {
-      return 0.9;
-    }
+    return LetDownSoundPower.likelihoodOfFailure(calculateAIV() * 1000.0, downstreamDiameter, downstreamThickness);
   }
 
   /**
@@ -1883,6 +1855,62 @@ public class ThrottlingValve extends TwoPortEquipment
   private final java.util.Map<String, neqsim.process.equipment.capacity.CapacityConstraint> capacityConstraints = new java.util.LinkedHashMap<>();
 
   /**
+   * Calculates the flow coefficient that the current flow, pressures and fluid require, using the sizing method of the
+   * mechanical design. The result is the effective Cv, so it is compared directly with the installed full-open Cv from
+   * {@link #getCv()}. It changes with the operating point, unlike the installed Cv.
+   *
+   * @return required Cv in US units, 0 with no flow, or NaN if it cannot be calculated, for example with flow and no
+   * pressure drop
+   */
+  public double getRequiredCv() {
+    if (getInletStream() == null || getOutletStream() == null) {
+      return Double.NaN;
+    }
+    if (!(getInletStream().getFlowRate("kg/hr") > 1e-6)) {
+      return 0.0;
+    }
+    if (!(getInletStream().getPressure("bara") > getOutletStream().getPressure("bara"))) {
+      return Double.NaN;
+    }
+    try {
+      // At 100 % travel the rated coefficient of the sizing method equals the effective one.
+      Object cv = getMechanicalDesign().getValveSizingMethod().calcValveSize(100.0).get("Cv");
+      double requiredCv = ((Number) cv).doubleValue();
+      return requiredCv >= 0.0 && !Double.isInfinite(requiredCv) ? requiredCv : Double.NaN;
+    } catch (RuntimeException ex) {
+      logger.debug("Valve {}: required Cv could not be calculated: {}", getName(), ex.getMessage());
+      return Double.NaN;
+    }
+  }
+
+  /**
+   * Finds the opening at which the installed valve, with its characteristic, passes the current flow.
+   *
+   * @return opening in percent, 100 if the installed Cv is too small, or NaN if the required or installed Cv is not
+   * available
+   */
+  public double getRequiredOpening() {
+    double requiredCv = getRequiredCv();
+    double installedCv = getCv();
+    if (Double.isNaN(requiredCv) || !(installedCv > 0.0)) {
+      return Double.NaN;
+    }
+    double target = requiredCv / installedCv;
+    // Bisection: opening factors increase monotonically with travel for all characteristics.
+    double low = 0.0;
+    double high = 100.0;
+    for (int i = 0; i < 40 && target > 0.0; i++) {
+      double mid = 0.5 * (low + high);
+      if (getMechanicalDesign().getValveCharacterizationMethod().getOpeningFactor(mid) < target) {
+        low = mid;
+      } else {
+        high = mid;
+      }
+    }
+    return target > 0.0 ? high : 0.0;
+  }
+
+  /**
    * Initializes default capacity constraints for the valve.
    *
    * <p>
@@ -1891,11 +1919,12 @@ public class ThrottlingValve extends TwoPortEquipment
    * </p>
    */
   protected void initializeCapacityConstraints() {
-    // Cv utilization constraint (HARD limit) - disabled by default
+    // Cv utilization constraint (HARD limit) - enabled by autoSize
     addCapacityConstraint(new neqsim.process.equipment.capacity.CapacityConstraint("cvUtilization", "",
         neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType.HARD)
         .setDesignValue(getMechanicalDesign().maxDesignCv).setWarningThreshold(0.9)
-        .setDescription("Cv utilization vs design maximum").setValueSupplier(() -> getCv()).setEnabled(false));
+        .setDescription("Cv required by the current flow and pressures vs installed Cv")
+        .setValueSupplier(this::getRequiredCv).setEnabled(false));
 
     // Volume flow constraint (DESIGN limit) - disabled by default
     addCapacityConstraint(new neqsim.process.equipment.capacity.CapacityConstraint("volumeFlow", "m3/hr",
@@ -1904,18 +1933,18 @@ public class ThrottlingValve extends TwoPortEquipment
         .setDescription("Volume flow vs design maximum")
         .setValueSupplier(() -> getOutStream() != null ? getOutStream().getFlowRate("m3/hr") : 0.0).setEnabled(false));
 
-    // Valve opening constraint (SOFT limit) - disabled by default
+    // Valve opening constraint (SOFT limit) - enabled by autoSize
     addCapacityConstraint(new neqsim.process.equipment.capacity.CapacityConstraint("valveOpening", "%",
         neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType.SOFT).setDesignValue(maxValveOpening)
-        .setWarningThreshold(0.9).setDescription("Valve opening percentage").setValueSupplier(() -> percentValveOpening)
-        .setEnabled(false));
+        .setWarningThreshold(0.9).setDescription("Opening needed to pass the current flow")
+        .setValueSupplier(this::getRequiredOpening).setEnabled(false));
 
     // AIV (Acoustic-Induced Vibration) constraint - critical for control valves -
     // disabled by default
     addCapacityConstraint(new neqsim.process.equipment.capacity.CapacityConstraint("AIV", "kW",
         neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType.SOFT).setDesignValue(maxDesignAIV)
         .setMaxValue(50.0).setWarningThreshold(0.4)
-        .setDescription("AIV acoustic power (<1kW=low, 1-10kW=medium, >25kW=very high risk)")
+        .setDescription("Sound power from valve pressure drop vs configured limit")
         .setValueSupplier(() -> calculateAIV()).setEnabled(false));
   }
 
@@ -2147,6 +2176,10 @@ public class ThrottlingValve extends TwoPortEquipment
     // Clear and reinitialize capacity constraints with new design values
     capacityConstraints.clear();
     initializeCapacityConstraints();
+    // A sized valve has a known installed Cv, so these two limits are meaningful. Volume flow and AIV are screening
+    // values and stay opt-in.
+    capacityConstraints.get("cvUtilization").setEnabled(getMechanicalDesign().maxDesignCv > 0.0);
+    capacityConstraints.get("valveOpening").setEnabled(getMechanicalDesign().maxDesignCv > 0.0);
 
     autoSized = true;
   }
@@ -2311,6 +2344,10 @@ public class ThrottlingValve extends TwoPortEquipment
     reportData.put("equipmentName", getName());
     reportData.put("equipmentType", "ThrottlingValve");
     reportData.put("autoSized", autoSized);
+    Map<String, Object> gasSizingBasis = getMechanicalDesign().getCurrentIecGasSizingBasis();
+    if (!gasSizingBasis.isEmpty()) {
+      reportData.put("currentIecGasSizingBasis", gasSizingBasis);
+    }
 
     if (autoSized && getInletStream() != null) {
       // Operating conditions

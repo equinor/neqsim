@@ -3,10 +3,13 @@ package neqsim.thermo.phase;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Arrays;
+import java.util.stream.Stream;
 import org.apache.commons.lang3.SerializationUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import neqsim.thermo.component.ComponentSrkCPAMM;
 import neqsim.thermo.system.SystemElectrolyteCPAMM;
 import neqsim.thermo.system.SystemInterface;
@@ -41,14 +44,29 @@ class ElectrolyteCPAMMDebyeHuckelDerivativeTest {
   }
 
   /**
+   * Includes both screening models with every solvent rule and the short-range dielectric decrement.
+   *
+   * @return dielectric rule, individual screening setting and short-range setting
+   */
+  static Stream<Arguments> screeningCases() {
+    return Stream.concat(
+        Arrays.stream(PhaseElectrolyteCPAMM.DielectricMixingRule.values())
+            .flatMap(rule -> Stream.of(Arguments.of(rule, false, false), Arguments.of(rule, true, false))),
+        Stream.of(Arguments.of(PhaseElectrolyteCPAMM.DielectricMixingRule.MOLAR_AVERAGE, true, true)));
+  }
+
+  /**
    * Checks the complete temperature and volume derivative blocks against independently evaluated states.
    *
    * @param rule solvent dielectric mixing rule
+   * @param individual true for per-ion screening
+   * @param shortRange true for the short-range interaction model
    */
   @ParameterizedTest
-  @EnumSource(PhaseElectrolyteCPAMM.DielectricMixingRule.class)
-  void phaseDerivativesMatchFixedAmountDifferences(PhaseElectrolyteCPAMM.DielectricMixingRule rule) {
-    SystemInterface fluid = fluid(rule);
+  @MethodSource("screeningCases")
+  void phaseDerivativesMatchFixedAmountDifferences(PhaseElectrolyteCPAMM.DielectricMixingRule rule, boolean individual,
+      boolean shortRange) {
+    SystemInterface fluid = fluid(rule, individual, shortRange);
     byte[] snapshot = SerializationUtils.serialize(fluid);
     PhaseElectrolyteCPAMM phase = phase(fluid);
     DebyeHuckelDerivativeState state = state(fluid);
@@ -76,11 +94,14 @@ class ElectrolyteCPAMMDebyeHuckelDerivativeTest {
    * Checks all component rows and columns at fixed total volume and verifies the delegated component API.
    *
    * @param rule solvent dielectric mixing rule
+   * @param individual true for per-ion screening
+   * @param shortRange true for the short-range interaction model
    */
   @ParameterizedTest
-  @EnumSource(PhaseElectrolyteCPAMM.DielectricMixingRule.class)
-  void componentDerivativesMatchFixedVolumeDifferences(PhaseElectrolyteCPAMM.DielectricMixingRule rule) {
-    SystemInterface fluid = fluid(rule);
+  @MethodSource("screeningCases")
+  void componentDerivativesMatchFixedVolumeDifferences(PhaseElectrolyteCPAMM.DielectricMixingRule rule,
+      boolean individual, boolean shortRange) {
+    SystemInterface fluid = fluid(rule, individual, shortRange);
     byte[] snapshot = SerializationUtils.serialize(fluid);
     PhaseElectrolyteCPAMM phase = phase(fluid);
     DebyeHuckelDerivativeState state = state(fluid);
@@ -125,14 +146,24 @@ class ElectrolyteCPAMMDebyeHuckelDerivativeTest {
    * Creates a mixed-solvent KCl phase so every dielectric rule has nontrivial composition derivatives.
    *
    * @param rule solvent dielectric mixing rule
+   * @param individual true for per-ion screening
+   * @param shortRange true for the short-range interaction model
    * @return initialized single aqueous phase
    */
-  private static SystemInterface fluid(PhaseElectrolyteCPAMM.DielectricMixingRule rule) {
-    SystemInterface fluid = new SystemElectrolyteCPAMM(298.15, 50.0);
+  private static SystemInterface fluid(PhaseElectrolyteCPAMM.DielectricMixingRule rule, boolean individual,
+      boolean shortRange) {
+    SystemElectrolyteCPAMM fluid = new SystemElectrolyteCPAMM(298.15, 50.0);
+    fluid.setIonSpecificDebyeHuckel(individual);
+    if (shortRange) {
+      fluid.setIonSolventModel(PhaseElectrolyteCPAMM.IonSolventModel.SHORT_RANGE);
+    }
     fluid.addComponent("water", 1.0);
     fluid.addComponent("MEG", 0.2);
     fluid.addComponent("K+", 0.02);
-    fluid.addComponent("Cl-", 0.02);
+    if (individual) {
+      fluid.addComponent("Mg++", 0.016);
+    }
+    fluid.addComponent("Cl-", individual ? 0.052 : 0.02);
     fluid.setMixingRule(10);
     ((PhaseElectrolyteCPAMM) fluid.getPhase(0)).setDielectricMixingRule(rule);
     fluid.setForceSinglePhase(PhaseType.AQUEOUS);

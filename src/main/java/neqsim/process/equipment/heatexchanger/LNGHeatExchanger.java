@@ -2,12 +2,17 @@ package neqsim.process.equipment.heatexchanger;
 
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.TreeSet;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.util.SolidFormationCheck;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
@@ -17,15 +22,16 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * Provides a comprehensive set of capabilities for MCHE design and analysis:
  * </p>
  * <ol>
- * <li><b>Rigorous H-T curves</b> &mdash; TP-flash at interior zone boundaries (P1).</li>
+ * <li><b>Rigorous H-T curves</b> &mdash; TP-flash along every stream; hot and cold side compared at equal heat
+ * (P1).</li>
  * <li><b>Per-stream pressure drop</b> &mdash; linear or correlated P interpolation (P2).</li>
  * <li><b>Exergy analysis</b> &mdash; zone-by-zone entropy generation and eta-II (P3).</li>
  * <li><b>Adaptive zone refinement</b> &mdash; auto-refines near phase boundaries (P4).</li>
  * <li><b>Manglik-Bergles fin correlations</b> &mdash; offset-strip j/f factors (P5).</li>
  * <li><b>Two-phase pressure drop</b> &mdash; Lockhart-Martinelli separated flow (P6).</li>
- * <li><b>Dynamic cool-down transient</b> &mdash; lumped thermal mass model (P7).</li>
+ * <li><b>Dynamic cool-down transient</b> &mdash; lumped thermal mass, limited by the cooling gas flow (P7).</li>
  * <li><b>Core sizing</b> &mdash; BAHX L x W x H from duty and fin geometry (P8).</li>
- * <li><b>Freeze-out detection</b> &mdash; CO2 and heavy HC solid risk per zone (P9).</li>
+ * <li><b>Freeze-out detection</b> &mdash; solid CO2 per zone at the composition of the stream (P9).</li>
  * <li><b>Flow maldistribution</b> &mdash; MITA correction factor (P10).</li>
  * </ol>
  *
@@ -39,8 +45,26 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
   /** Default reference temperature for exergy calculations: 15 deg C (288.15 K). */
   private static final double DEFAULT_REFERENCE_TEMP_K = 288.15;
 
-  /** CO2 triple point temperature in deg C (-56.6 deg C). */
-  private static final double CO2_FREEZE_TEMP_C = -56.6;
+  /** CO2 triple point temperature in deg C. No fluid gives solid CO2 above it at the pressures of an exchanger. */
+  private static final double CO2_TRIPLE_POINT_C = -56.6;
+
+  /** Largest share of the temperature difference to the cooling gas that one cool-down substep removes. */
+  private static final double LARGEST_COOLDOWN_SUBSTEP = 0.05;
+
+  /** Temperature difference in kelvin at which the core counts as being as cold as the cooling gas. */
+  private static final double COOLDOWN_FINISHED_K = 1.0e-9;
+
+  /** Temperature step in kelvin at which the search for a phase boundary along a stream stops. */
+  private static final double PHASE_BOUNDARY_TOLERANCE_K = 0.05;
+
+  /** Largest number of extra flashes per stream in the search for phase boundaries. */
+  private static final int MAX_PHASE_BOUNDARY_FLASHES = 60;
+
+  /** Shortest part of the exchanger that is evaluated, as share of the heat. Shorter parts are rounding errors. */
+  private static final double SMALLEST_HEAT_SHARE = 1.0e-9;
+
+  /** Chisholm constant for turbulent flow of both phases. It is the largest and gives the largest pressure drop. */
+  private static final double CHISHOLM_TURBULENT = 20.0;
 
   /** Mercury safe limit in ppb for aluminium BAHX. */
   private static final double MERCURY_SAFE_LIMIT_PPB = 10.0;
@@ -287,6 +311,152 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
   }
 
   /**
+   * State of one stream at one position along its own path through the exchanger.
+   *
+   * @author NeqSim
+   * @version 1.0
+   */
+  private static final class StreamState {
+    /** Position as share of the temperature change, 0 at the inlet and 1 at the outlet. */
+    private final double position;
+    /** Temperature in degrees Celsius. */
+    private final double temperatureC;
+    /** Specific enthalpy in kJ/kg. */
+    private final double enthalpy;
+    /** Specific entropy in kJ/(kg K). */
+    private final double entropy;
+    /** Types of the phases that are present. A change between two states shows a phase boundary. */
+    private final String phases;
+    /** Phase split and transport properties, or null when the pressure drop is not calculated. */
+    private final PassageFluid passageFluid;
+    /** Fugacity of CO2 divided by that of solid CO2. Solid forms at 1. NaN when it is not calculated. */
+    private final double co2SaturationRatio;
+
+    /**
+     * Read the state from an initialized fluid.
+     *
+     * @param position share of the temperature change, 0 at the inlet and 1 at the outlet
+     * @param temperatureC temperature in degrees Celsius
+     * @param fluid initialized fluid
+     * @param passageFluid phase split and transport properties, or null
+     * @param co2SaturationRatio fugacity of CO2 divided by that of solid CO2, or NaN
+     */
+    private StreamState(double position, double temperatureC, SystemInterface fluid, PassageFluid passageFluid,
+        double co2SaturationRatio) {
+      this.position = position;
+      this.temperatureC = temperatureC;
+      this.enthalpy = fluid.getEnthalpy("kJ/kg");
+      this.entropy = fluid.getEntropy("kJ/kgK");
+      this.passageFluid = passageFluid;
+      this.co2SaturationRatio = co2SaturationRatio;
+      StringBuilder types = new StringBuilder();
+      for (int phase = 0; phase < fluid.getNumberOfPhases(); phase++) {
+        types.append(fluid.getPhase(phase).getPhaseTypeName()).append(';');
+      }
+      this.phases = types.toString();
+    }
+  }
+
+  /**
+   * Gas and liquid in a passage. A phase that is absent has NaN for density and viscosity.
+   *
+   * @author NeqSim
+   * @version 1.0
+   */
+  private static final class PassageFluid {
+    /** Mass fraction of gas. */
+    private final double quality;
+    /** Liquid density in kg/m3. */
+    private final double liquidDensity;
+    /** Liquid viscosity in Pa s. */
+    private final double liquidViscosity;
+    /** Gas density in kg/m3. */
+    private final double gasDensity;
+    /** Gas viscosity in Pa s. */
+    private final double gasViscosity;
+
+    /**
+     * Create a passage state.
+     *
+     * @param quality mass fraction of gas
+     * @param liquidDensity liquid density in kg/m3, or NaN
+     * @param liquidViscosity liquid viscosity in Pa s, or NaN
+     * @param gasDensity gas density in kg/m3, or NaN
+     * @param gasViscosity gas viscosity in Pa s, or NaN
+     */
+    private PassageFluid(double quality, double liquidDensity, double liquidViscosity, double gasDensity,
+        double gasViscosity) {
+      this.quality = quality;
+      this.liquidDensity = liquidDensity;
+      this.liquidViscosity = liquidViscosity;
+      this.gasDensity = gasDensity;
+      this.gasViscosity = gasViscosity;
+    }
+
+    /**
+     * Read the phase split and the transport properties of a flashed fluid. All phases that are not gas are treated as
+     * one liquid, with volumes added and viscosities weighted by mass.
+     *
+     * @param fluid flashed fluid with thermodynamic properties
+     * @return passage state
+     */
+    private static PassageFluid of(SystemInterface fluid) {
+      fluid.initPhysicalProperties();
+      double gasMass = 0.0;
+      double gasDensity = Double.NaN;
+      double gasViscosity = Double.NaN;
+      double liquidMass = 0.0;
+      double liquidVolume = 0.0;
+      double liquidMassViscosity = 0.0;
+      for (int phase = 0; phase < fluid.getNumberOfPhases(); phase++) {
+        double massFraction = fluid.getWtFraction(phase);
+        double density = fluid.getPhase(phase).getDensity("kg/m3");
+        double viscosity = fluid.getPhase(phase).getViscosity("kg/msec");
+        if (fluid.getPhase(phase).getType() == PhaseType.GAS) {
+          gasMass += massFraction;
+          gasDensity = density;
+          gasViscosity = viscosity;
+        } else {
+          liquidMass += massFraction;
+          liquidVolume += massFraction / density;
+          liquidMassViscosity += massFraction * viscosity;
+        }
+      }
+      boolean hasLiquid = liquidMass > 0.0;
+      return new PassageFluid(gasMass / (gasMass + liquidMass), hasLiquid ? liquidMass / liquidVolume : Double.NaN,
+          hasLiquid ? liquidMassViscosity / liquidMass : Double.NaN, gasDensity, gasViscosity);
+    }
+
+    /**
+     * Interpolate between two passage states. A property of a phase that exists at one end only is taken from that end.
+     *
+     * @param next state at the other end
+     * @param share share of the way to the other end, 0 to 1
+     * @return state in between
+     */
+    private PassageFluid towards(PassageFluid next, double share) {
+      return new PassageFluid(quality + share * (next.quality - quality),
+          between(liquidDensity, next.liquidDensity, share), between(liquidViscosity, next.liquidViscosity, share),
+          between(gasDensity, next.gasDensity, share), between(gasViscosity, next.gasViscosity, share));
+    }
+
+    /**
+     * Interpolate one property that can be absent at either end.
+     *
+     * @param first value at the start, or NaN
+     * @param second value at the end, or NaN
+     * @param share share of the way to the end, 0 to 1
+     * @return interpolated value, or NaN when it is absent at both ends
+     */
+    private static double between(double first, double second, double share) {
+      if (Double.isNaN(first)) {
+        return second;
+      }
+      return Double.isNaN(second) ? first : first + share * (second - first);
+    }
+  }
+
+  /**
    * Snapshot of a single time step in a cool-down transient (P7).
    *
    * @author NeqSim
@@ -422,6 +592,12 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
   /** Per-zone CO2 freeze-out risk flag (P9). */
   private boolean[] freezeOutRiskPerZone;
 
+  /** Largest ratio of the CO2 fugacity to that of solid CO2 per zone (P9). */
+  private double[] co2SaturationRatioPerZone;
+
+  /** Warmest temperature per stream at which solid CO2 forms, in deg C (P9). */
+  private double[] co2FreezeOutTemperatureC;
+
   /** Per-zone temperature in deg C for freeze-out assessment (P9). */
   private double[] zoneTempProfileHotC;
 
@@ -445,6 +621,9 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
 
   /** Cool-down transient results (P7). */
   private List<TransientPoint> transientResults = new ArrayList<>();
+
+  /** Time at which the last cool-down with a cooling gas reached its target in hours, or NaN (P7). */
+  private double cooldownTimeHours = Double.NaN;
 
   /** Mercury risk assessment result. */
   private boolean mercuryRiskPresent = false;
@@ -844,7 +1023,13 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
   // ════════════════════════════════════════════════════════════════════
 
   /**
-   * Get the minimum internal temperature approach (MITA) across all zones.
+   * Get the minimum internal temperature approach (MITA).
+   *
+   * <p>
+   * This is the smallest difference between the hot and the cold composite curve at equal heat. It is read at every
+   * kink of the two curves, also between the zone boundaries, so it can be smaller than the difference at any zone
+   * boundary. A negative value is a temperature cross: the exchanger cannot work with these outlet temperatures.
+   * </p>
    *
    * @return MITA in degrees (same value in K and C for a temperature difference)
    */
@@ -863,6 +1048,15 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
   }
 
   /**
+   * Check whether the hot side is colder than the cold side somewhere in the exchanger.
+   *
+   * @return true when {@link #getMITA()} is negative after a run
+   */
+  public boolean hasTemperatureCross() {
+    return minimumInternalTemperatureApproach < 0.0;
+  }
+
+  /**
    * Get the zone index (0-based from cold end) where MITA occurs.
    *
    * @return zone index, or -1 if not yet computed
@@ -872,9 +1066,10 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
   }
 
   /**
-   * Get the per-zone UA values.
+   * Get the per-zone UA values. All zones transfer the same heat.
    *
-   * @return array of UA values (W/K), length = numberOfZones
+   * @return array of UA values (W/K), length = numberOfZones. NaN in a zone where the temperature difference is zero or
+   * negative, because no area can transfer that heat
    */
   public double[] getUAPerZone() {
     return uaPerZone != null ? uaPerZone.clone() : new double[0];
@@ -893,7 +1088,7 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
    * Get the hot composite curve data (from rigorous zone-by-zone flash).
    *
    * @return 2D array [numberOfZones+1][2] where col 0 = cumulative duty (kW) from cold end and col 1 = temperature (deg
-   * C)
+   * C). Rows with the same index have the same heat on both curves
    */
   public double[][] getHotCompositeCurve() {
     return hotCompositeCurve;
@@ -903,7 +1098,7 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
    * Get the cold composite curve data (from rigorous zone-by-zone flash).
    *
    * @return 2D array [numberOfZones+1][2] where col 0 = cumulative duty (kW) from cold end and col 1 = temperature (deg
-   * C)
+   * C). Rows with the same index have the same heat on both curves
    */
   public double[][] getColdCompositeCurve() {
     return coldCompositeCurve;
@@ -992,6 +1187,12 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
   /**
    * Get the per-zone CO2 freeze-out risk flags (P9).
    *
+   * <p>
+   * A zone is flagged when solid CO2 is stable somewhere in it, at the composition, temperature and pressure of a
+   * stream with CO2. There is no margin in this flag. {@link #getCO2SaturationRatioPerZone()} tells how close the other
+   * zones are.
+   * </p>
+   *
    * @return boolean array; true if freeze-out risk exists in that zone
    */
   public boolean[] getFreezeOutRiskPerZone() {
@@ -1013,6 +1214,39 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
       }
     }
     return false;
+  }
+
+  /**
+   * Get how close each zone is to forming solid CO2 (P9).
+   *
+   * <p>
+   * The value is the fugacity of CO2 in the stream divided by the fugacity of solid CO2, at the worst place in the
+   * zone. Solid forms at 1. At 0.5 a stream with little CO2 could hold about twice as much. Zero means that no stream
+   * with CO2 is below the triple point there. NaN means that the fluid model could not give a value. Such a zone is
+   * flagged by {@link #getFreezeOutRiskPerZone()} because it is colder than the triple point.
+   * </p>
+   *
+   * @return array of ratios, one per zone from the cold end
+   */
+  public double[] getCO2SaturationRatioPerZone() {
+    return co2SaturationRatioPerZone != null ? co2SaturationRatioPerZone.clone() : new double[0];
+  }
+
+  /**
+   * Get the temperature at which solid CO2 starts to form when a stream is cooled along the exchanger (P9).
+   *
+   * @param streamIndex index of the stream (0-based, in order of registration)
+   * @return warmest temperature with solid CO2 in deg C, or NaN when none forms between inlet and outlet or the fluid
+   * model could not tell
+   * @throws IndexOutOfBoundsException if the exchanger has not been run or has no such stream
+   */
+  public double getCO2FreezeOutTemperatureC(int streamIndex) {
+    int streams = co2FreezeOutTemperatureC == null ? 0 : co2FreezeOutTemperatureC.length;
+    if (streamIndex < 0 || streamIndex >= streams) {
+      throw new IndexOutOfBoundsException(
+          getName() + " has CO2 results for " + streams + " streams, not for stream index " + streamIndex);
+    }
+    return co2FreezeOutTemperatureC[streamIndex];
   }
 
   /**
@@ -1072,6 +1306,15 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
    */
   public List<TransientPoint> getTransientResults() {
     return new ArrayList<>(transientResults);
+  }
+
+  /**
+   * Get the time at which the last cool-down with a cooling gas reached its target (P7).
+   *
+   * @return time in hours, or NaN when the target was not reached or no such cool-down was calculated
+   */
+  public double getCooldownTimeHours() {
+    return cooldownTimeHours;
   }
 
   /**
@@ -1213,52 +1456,142 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
   }
 
   /**
-   * Preserve solved boundary states in both the refinement scan and the final profile. A TP flash cannot recover the
-   * vapor fraction of a saturated pure fluid, and a warm start can follow a different phase branch at the outlet.
+   * Calculates states of one stream along its path. The positions divide the temperature change of the stream.
    *
-   * @param index stream index
-   * @param point boundary index in stream flow direction
-   * @param count number of boundaries
-   * @param temperature temperature in degrees Celsius
-   * @param pressure pressure in bara
-   * @param inlet captured inlet
-   * @param scratch optional reusable flash state
-   * @param operations flash operations bound to the scratch state, or null
-   * @return initialized zone state for immediate use
+   * @author NeqSim
+   * @version 1.0
    */
-  private SystemInterface zoneState(int index, int point, int count, double temperature, double pressure,
-      SystemInterface inlet, SystemInterface scratch, ThermodynamicOperations operations) {
-    if (point == 0) {
-      return inlet;
+  private final class StreamSampler {
+    /** Stream index. */
+    private final int index;
+    /** Whether phase split and transport properties are needed for the pressure drop. */
+    private final boolean withPassageFluid;
+    /** Captured inlet state. */
+    private final SystemInterface inlet;
+    /** Fluid that is flashed again and again, or null when every flash starts from the inlet state. */
+    private final SystemInterface scratch;
+    /** Flash operations of the scratch fluid, or null. */
+    private final ThermodynamicOperations scratchOperations;
+    /** Closeness to solid CO2, or null when the stream has no CO2 or stays above the CO2 triple point. */
+    private final SolidFormationCheck.SaturationRatio co2Saturation;
+    /** Number of flashes spent on phase boundaries. */
+    private int phaseBoundaryFlashes = 0;
+
+    /**
+     * Create a sampler for the solved stream.
+     *
+     * @param index stream index
+     * @param withPassageFluid true to read phase split and transport properties
+     */
+    private StreamSampler(int index, boolean withPassageFluid) {
+      this.index = index;
+      this.withPassageFluid = withPassageFluid;
+      this.inlet = getInletFluidForCalculation(index);
+      this.scratch = reuseZoneFlashState ? inlet.clone() : null;
+      this.scratchOperations = reuseZoneFlashState ? new ThermodynamicOperations(scratch) : null;
+      boolean co2CanFreeze = getMassFlowForCalculation(index) > 0.0 && inlet.hasComponent("CO2")
+          && inlet.getComponent("CO2").getz() > 0.0
+          && Math.min(getInTemperature(index), getOutTemperature(index)) < CO2_TRIPLE_POINT_C;
+      this.co2Saturation = co2CanFreeze ? new SolidFormationCheck.SaturationRatio(inlet, "CO2") : null;
     }
-    // A specified profile pressure drop is not applied by the parent outlet solver.
-    if (point == count - 1 && getStreamPressureDrop(index) == 0.0) {
-      SystemInterface outlet = getOutStream(index).getFluid().clone();
-      outlet.initThermoProperties();
-      return outlet;
+
+    /**
+     * Calculate the state at one position.
+     *
+     * @param position share of the temperature change, 0 at the inlet and 1 at the outlet
+     * @return stream state
+     */
+    private StreamState stateAt(double position) {
+      double temperature = getInTemperature(index) + position * (getOutTemperature(index) - getInTemperature(index));
+      SystemInterface fluid = fluidAt(position, temperature);
+      double co2Ratio = co2Saturation == null ? Double.NaN : co2Saturation.of(fluid);
+      return new StreamState(position, temperature, fluid, withPassageFluid ? PassageFluid.of(fluid) : null, co2Ratio);
     }
-    SystemInterface fluid = scratch == null ? inlet.clone() : scratch;
-    fluid.setTemperature(temperature, "C");
-    fluid.setPressure(pressure, "bara");
-    ThermodynamicOperations flash = operations == null ? new ThermodynamicOperations(fluid) : operations;
-    flash.TPflash();
-    fluid.initThermoProperties();
-    return fluid;
+
+    /**
+     * Get the initialized fluid at one position. The solved inlet and outlet states are used as they are. A TP flash
+     * cannot recover the vapor fraction of a saturated pure fluid, and a warm start can follow a different phase branch
+     * at the outlet.
+     *
+     * @param position share of the temperature change, 0 at the inlet and 1 at the outlet
+     * @param temperature temperature in degrees Celsius
+     * @return initialized fluid for immediate use
+     */
+    private SystemInterface fluidAt(double position, double temperature) {
+      if (position <= 0.0) {
+        return inlet;
+      }
+      double pressureDrop = getStreamPressureDrop(index);
+      // A specified profile pressure drop is not applied by the parent outlet solver.
+      if (position >= 1.0 && pressureDrop == 0.0) {
+        SystemInterface outlet = getOutStream(index).getFluid().clone();
+        outlet.initThermoProperties();
+        return outlet;
+      }
+      SystemInterface fluid = scratch == null ? inlet.clone() : scratch;
+      fluid.setTemperature(temperature, "C");
+      fluid.setPressure(Math.max(0.01, getInletPressureForCalculation(index) - position * pressureDrop), "bara");
+      ThermodynamicOperations flash = scratchOperations == null ? new ThermodynamicOperations(fluid)
+          : scratchOperations;
+      flash.TPflash();
+      fluid.initThermoProperties();
+      return fluid;
+    }
+
+    /**
+     * Calculate the states at the given positions and close to every phase boundary between them.
+     *
+     * <p>
+     * The curve of heat against temperature has a kink at the dew point and the bubble point, and the smallest
+     * temperature difference of an exchanger is normally at such a kink. Fixed positions miss it. A pure fluid even
+     * takes up all its latent heat between two neighbouring positions.
+     * </p>
+     *
+     * @param positions increasing positions from 0 to 1
+     * @return states in flow direction
+     */
+    private List<StreamState> statesAt(List<Double> positions) {
+      List<StreamState> states = new ArrayList<>();
+      StreamState previous = stateAt(positions.get(0));
+      states.add(previous);
+      for (int i = 1; i < positions.size(); i++) {
+        StreamState next = stateAt(positions.get(i));
+        addPhaseBoundaries(previous, next, states);
+        states.add(next);
+        previous = next;
+      }
+      return states;
+    }
+
+    /**
+     * Halve an interval with different phases at its ends until the phase boundary is enclosed closely.
+     *
+     * @param first state at the start of the interval
+     * @param second state at the end of the interval
+     * @param states list that receives the new states in flow direction
+     */
+    private void addPhaseBoundaries(StreamState first, StreamState second, List<StreamState> states) {
+      if (first.phases.equals(second.phases)
+          || Math.abs(second.temperatureC - first.temperatureC) <= PHASE_BOUNDARY_TOLERANCE_K
+          || phaseBoundaryFlashes >= MAX_PHASE_BOUNDARY_FLASHES) {
+        return;
+      }
+      phaseBoundaryFlashes++;
+      StreamState middle = stateAt(0.5 * (first.position + second.position));
+      addPhaseBoundaries(first, middle, states);
+      states.add(middle);
+      addPhaseBoundaries(middle, second, states);
+    }
   }
 
   /**
-   * Rigorous zone-by-zone analysis with TP-flash at interior zone boundaries.
+   * Zone analysis of the solved exchanger: composite curves, temperature approach, UA, exergy and risk screens.
    *
    * <p>
-   * This is the core method that distinguishes this class from the parent. For each stream, the temperature range is
-   * divided into {@code numberOfZones} intervals and a full TP-flash is performed at interior points. This captures the
-   * non-linear enthalpy-temperature relationship across phase transitions (methane condensation, MR evaporation), which
-   * is where the MITA pinch typically occurs in LNG exchangers.
-   * </p>
-   *
-   * <p>
-   * Includes adaptive zone refinement (P4), freeze-out detection (P9), flow maldistribution (P10), and thermal stress
-   * assessment.
+   * The states of each stream are calculated along its own temperature change. The heat of all hot streams is added at
+   * equal temperature, and the same is done for the cold streams. The two composite curves are then read at the same
+   * heat, because that is what the two sides have in common at one place in the exchanger. The zones divide the heat in
+   * equal parts.
    * </p>
    */
   private void computeRigorousZoneData() {
@@ -1270,264 +1603,368 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
       return;
     }
 
-    // ── Step 0: Determine effective zone count (P4 adaptive refinement) ──
-    int effectiveZones = numberOfZones;
-    List<Double> zoneFractions = buildUniformFractions(numberOfZones);
-
-    // First pass with uniform zones to detect phase boundaries
+    List<Double> positions = buildUniformFractions(numberOfZones);
     if (adaptiveRefinement) {
-      List<Double> refinedFractions = computeAdaptiveFractions(zoneFractions);
-      if (refinedFractions.size() - 1 <= maxAdaptiveZones) {
-        zoneFractions = refinedFractions;
-        effectiveZones = zoneFractions.size() - 1;
+      List<Double> refined = computeAdaptiveFractions(positions);
+      if (refined.size() - 1 <= maxAdaptiveZones) {
+        positions = refined;
       }
     }
 
-    int nPoints = effectiveZones + 1;
-
-    // ── Step 1: Sample solved endpoints and flash interior states ──────────────
-    double[][] streamH = new double[streamCount][nPoints]; // kJ/kg
-    double[][] streamS = new double[streamCount][nPoints]; // kJ/(kg·K)
-    double[][] streamTempC = new double[streamCount][nPoints];
-    double[][] streamVapFrac = new double[streamCount][nPoints]; // for 2-phase DP
-    double[][] streamDensity = new double[streamCount][nPoints]; // kg/m3
-    double[][] streamViscosity = new double[streamCount][nPoints]; // Pa·s
-    double[] massFlowKgS = new double[streamCount];
-    double[] inletTempC = new double[streamCount];
-    double[] outletTempC = new double[streamCount];
-    double[] streamDutyScale = new double[streamCount];
-    boolean streamProfilesMatchSolvedLoads = true;
-    double largestStreamDutyCorrection = 0.0;
-
+    List<List<StreamState>> streamStates = new ArrayList<>();
+    Co2FreezeOutCurve[] freezeOutCurves = new Co2FreezeOutCurve[streamCount];
     for (int i = 0; i < streamCount; i++) {
-      inletTempC[i] = getInTemperature(i);
-      outletTempC[i] = getOutTemperature(i);
-      double pIn = getInletPressureForCalculation(i);
-      double deltaP = (i < streamPressureDrops.size()) ? streamPressureDrops.get(i) : 0.0;
-      massFlowKgS[i] = getMassFlowForCalculation(i);
-
-      SystemInterface baseFluid = getInletFluidForCalculation(i);
-      SystemInterface reusableZoneFluid = reuseZoneFlashState ? baseFluid.clone() : null;
-      ThermodynamicOperations reusableOperations = reuseZoneFlashState ? new ThermodynamicOperations(reusableZoneFluid)
-          : null;
-
-      for (int z = 0; z < nPoints; z++) {
-        double frac = zoneFractions.get(z);
-        double temp = inletTempC[i] + frac * (outletTempC[i] - inletTempC[i]);
-        double pres = pIn - frac * deltaP;
-        if (pres < 0.01) {
-          pres = 0.01;
-        }
-
-        SystemInterface zoneFluid = zoneState(i, z, nPoints, temp, pres, baseFluid, reusableZoneFluid,
-            reusableOperations);
-        streamH[i][z] = zoneFluid.getEnthalpy("kJ/kg");
-        streamS[i][z] = zoneFluid.getEntropy("kJ/kgK");
-        streamTempC[i][z] = temp;
-
-        // Capture phase info for two-phase DP (P6) and freeze-out (P9)
-        int nPhases = zoneFluid.getNumberOfPhases();
-        if (nPhases > 1 && zoneFluid.hasPhaseType("gas")) {
-          int gasIdx = zoneFluid.getPhaseNumberOfPhase("gas");
-          streamVapFrac[i][z] = zoneFluid.getPhase(gasIdx).getBeta();
-        } else if (nPhases == 1 && zoneFluid.hasPhaseType("gas")) {
-          streamVapFrac[i][z] = 1.0;
-        } else {
-          streamVapFrac[i][z] = 0.0;
-        }
-        streamDensity[i][z] = zoneFluid.getDensity("kg/m3");
-        if (nPhases > 0) {
-          streamViscosity[i][z] = zoneFluid.getPhase(0).getViscosity("kg/msec");
-        }
-      }
+      boolean hasFins = i < streamFinGeometry.size() && streamFinGeometry.get(i) != null;
+      StreamSampler sampler = new StreamSampler(i, hasFins);
+      streamStates.add(sampler.statesAt(positions));
+      freezeOutCurves[i] = sampler.co2Saturation != null ? freezeOutCurve(streamStates.get(i)) : null;
     }
 
+    StreamHeatProfile[] profiles = new StreamHeatProfile[streamCount];
+    boolean profilesMatchSolvedLoads = buildHeatProfiles(streamStates, profiles);
+    CompositeHeatCurve hotCurve = buildCompositeCurve(profiles, true);
+    CompositeHeatCurve coldCurve = buildCompositeCurve(profiles, false);
+
+    int zones = positions.size() - 1;
+    readCurvesAtZoneBoundaries(hotCurve, coldCurve, zones);
+    calculateApproachAndUA(hotCurve, coldCurve, zones);
+    calculateExergy(streamStates, hotCurve, coldCurve, zones);
+    screenFreezeOut(freezeOutCurves, zones);
+    screenThermalStress(zones);
+    checkCurveClosure(profilesMatchSolvedLoads);
+    computeDetailedPressureDrop(streamStates);
+
+    if (hasTemperatureCross()) {
+      logger.warn(
+          "{}: temperature cross. The hot side is {} C colder than the cold side in zone {} from the cold end, "
+              + "so the exchanger cannot work with these outlet temperatures",
+          getName(), -minimumInternalTemperatureApproach, mitaZoneIndex);
+    }
+    logger.debug("{}: zones={}, MITA={} C (zone {}), eta_II={}, exergy destruction={} kW", getName(), zones,
+        minimumInternalTemperatureApproach, mitaZoneIndex, secondLawEfficiency, totalExergyDestruction);
+  }
+
+  /**
+   * Convert the stream states to heat profiles from the cold end, scaled to the solved stream loads.
+   *
+   * @param streamStates states per stream in flow direction
+   * @param profiles array that receives one profile per stream, null for a stream without heat
+   * @return true when no profile needed a correction to match the solved load
+   */
+  private boolean buildHeatProfiles(List<List<StreamState>> streamStates, StreamHeatProfile[] profiles) {
+    boolean matchSolvedLoads = true;
+    compositeCurveProfileCorrectionFraction = 0.0;
     for (int i = 0; i < streamCount; i++) {
-      double profileLoadKW = massFlowKgS[i] * (streamH[i][nPoints - 1] - streamH[i][0]);
-      double solverLoadKW = getStreamLoadForCalculationKW(i);
-      if (Math.abs(profileLoadKW) > 1.0e-9 && Double.isFinite(profileLoadKW) && Double.isFinite(solverLoadKW)) {
-        streamDutyScale[i] = solverLoadKW / profileLoadKW;
+      double solvedLoadKW = getStreamLoadForCalculationKW(i);
+      if (solvedLoadKW == 0.0) {
+        continue;
+      }
+      // A stream that takes up heat enters at its cold end. A stream that gives off heat leaves there.
+      List<StreamState> fromColdEnd = new ArrayList<>(streamStates.get(i));
+      if (solvedLoadKW < 0.0) {
+        Collections.reverse(fromColdEnd);
+      }
+      int points = fromColdEnd.size();
+      double massFlow = getMassFlowForCalculation(i);
+      double coldEnthalpy = fromColdEnd.get(0).enthalpy;
+      double coldEntropy = fromColdEnd.get(0).entropy;
+      double sampledLoadKW = massFlow * (fromColdEnd.get(points - 1).enthalpy - coldEnthalpy);
+      double scale = Math.abs(solvedLoadKW) / sampledLoadKW;
+      if (!Double.isFinite(scale) || scale <= 0.0) {
+        // The sampled states do not describe the solved load. Use a straight line and report the curve as not closed.
+        logger.warn("{}: the states of stream {} do not add up to its solved load of {} kW", getName(), i,
+            solvedLoadKW);
+        fromColdEnd = List.of(fromColdEnd.get(0), fromColdEnd.get(points - 1));
+        points = 2;
+        scale = Double.NaN;
+        matchSolvedLoads = false;
       } else {
-        streamDutyScale[i] = 1.0;
-        if (Math.abs(profileLoadKW - solverLoadKW) > 1.0e-6) {
-          streamProfilesMatchSolvedLoads = false;
-        }
+        compositeCurveProfileCorrectionFraction = Math.max(compositeCurveProfileCorrectionFraction,
+            Math.abs(scale - 1.0));
+        matchSolvedLoads &= Math.abs(scale - 1.0) <= 1.0e-3;
       }
-      if (!Double.isFinite(streamDutyScale[i]) || streamDutyScale[i] < 0.0) {
-        streamDutyScale[i] = 1.0;
-        streamProfilesMatchSolvedLoads = false;
-      } else if (Math.abs(streamDutyScale[i] - 1.0) > 1.0e-3) {
-        streamProfilesMatchSolvedLoads = false;
+
+      double[] temperature = new double[points];
+      double[] heat = new double[points];
+      double[] entropy = new double[points];
+      for (int point = 0; point < points; point++) {
+        StreamState state = fromColdEnd.get(point);
+        // Guard against reversed temperatures, which only occur within rounding for a solved stream.
+        temperature[point] = point == 0 ? state.temperatureC : Math.max(temperature[point - 1], state.temperatureC);
+        heat[point] = scale * massFlow * (state.enthalpy - coldEnthalpy);
+        entropy[point] = massFlow * (state.entropy - coldEntropy);
       }
-      largestStreamDutyCorrection = Math.max(largestStreamDutyCorrection, Math.abs(streamDutyScale[i] - 1.0));
+      heat[0] = 0.0;
+      heat[points - 1] = Math.abs(solvedLoadKW);
+      profiles[i] = new StreamHeatProfile(temperature, heat, entropy);
+      if (profiles[i].getLargestHeatCorrectionKW() > 1.0e-3 * Math.abs(solvedLoadKW)) {
+        logger.warn(
+            "{}: stream {} has a state that is out of order by {} kW of {} kW. A flash probably missed a phase, "
+                + "for example at the inlet, so MITA and UA are uncertain",
+            getName(), i, profiles[i].getLargestHeatCorrectionKW(), Math.abs(solvedLoadKW));
+      }
+      if (registeredIsHot.get(i) != (solvedLoadKW < 0.0)) {
+        logger.warn("{}: stream {} is registered as {} but {} heat", getName(), i,
+            registeredIsHot.get(i) ? "hot" : "cold", solvedLoadKW < 0.0 ? "gives off" : "takes up");
+      }
+    }
+    return matchSolvedLoads;
+  }
+
+  /**
+   * Build the composite curve of one side. The sign of the solved load decides the side, not the registered type.
+   *
+   * @param profiles heat profiles per stream, null for a stream without heat
+   * @param hotSide true for the streams that give off heat
+   * @return composite curve; at constant temperature when the side exchanges no heat
+   */
+  private CompositeHeatCurve buildCompositeCurve(StreamHeatProfile[] profiles, boolean hotSide) {
+    List<StreamHeatProfile> selected = new ArrayList<>();
+    double limitingTemperature = hotSide ? Double.POSITIVE_INFINITY : Double.NEGATIVE_INFINITY;
+    for (int i = 0; i < streamCount; i++) {
+      if (profiles[i] != null && getStreamLoadForCalculationKW(i) < 0.0 == hotSide) {
+        selected.add(profiles[i]);
+      }
+      if (registeredIsHot.get(i) == hotSide) {
+        limitingTemperature = hotSide ? Math.min(limitingTemperature, getInTemperature(i))
+            : Math.max(limitingTemperature, getInTemperature(i));
+      }
+    }
+    return selected.isEmpty() ? CompositeHeatCurve.withoutHeat(limitingTemperature)
+        : CompositeHeatCurve.combine(selected);
+  }
+
+  /**
+   * Store both composite curves at the zone boundaries.
+   *
+   * @param hotCurve hot composite curve
+   * @param coldCurve cold composite curve
+   * @param zones number of zones with equal heat
+   */
+  private void readCurvesAtZoneBoundaries(CompositeHeatCurve hotCurve, CompositeHeatCurve coldCurve, int zones) {
+    hotCompositeCurve = new double[zones + 1][2];
+    coldCompositeCurve = new double[zones + 1][2];
+    zoneTempProfileHotC = new double[zones + 1];
+    zoneTempProfileColdC = new double[zones + 1];
+    for (int boundary = 0; boundary <= zones; boundary++) {
+      double share = (double) boundary / zones;
+      // Where a curve jumps, the colder value of the hot side and the warmer value of the cold side limit the design.
+      hotCompositeCurve[boundary][0] = share * hotCurve.getTotalHeatKW();
+      hotCompositeCurve[boundary][1] = hotCurve.getTemperatureC(share, boundary == 0);
+      coldCompositeCurve[boundary][0] = share * coldCurve.getTotalHeatKW();
+      coldCompositeCurve[boundary][1] = coldCurve.getTemperatureC(share, boundary < zones);
+      zoneTempProfileHotC[boundary] = hotCompositeCurve[boundary][1];
+      zoneTempProfileColdC[boundary] = coldCompositeCurve[boundary][1];
+    }
+  }
+
+  /**
+   * Calculate the smallest temperature difference and UA of every zone.
+   *
+   * <p>
+   * The exchanger is divided at every kink of the two curves and at every zone boundary. Within such a part both
+   * temperatures are linear in heat, so the logarithmic mean difference is exact and the smallest difference is at one
+   * of its ends. The result therefore does not depend on where the zone boundaries are.
+   * </p>
+   *
+   * @param hotCurve hot composite curve
+   * @param coldCurve cold composite curve
+   * @param zones number of zones with equal heat
+   */
+  private void calculateApproachAndUA(CompositeHeatCurve hotCurve, CompositeHeatCurve coldCurve, int zones) {
+    uaPerZone = new double[zones];
+    mitaPerZone = new double[zones];
+    Arrays.fill(mitaPerZone, Double.POSITIVE_INFINITY);
+    double dutyW = 1000.0 * Math.max(hotCurve.getTotalHeatKW(), coldCurve.getTotalHeatKW());
+
+    TreeSet<Double> positions = new TreeSet<>();
+    hotCurve.addPositionsTo(positions);
+    coldCurve.addPositionsTo(positions);
+    for (int boundary = 0; boundary <= zones; boundary++) {
+      positions.add((double) boundary / zones);
     }
 
-    // ── Step 2: Build composite curves (cold end to hot end) ─────────
-    hotCompositeCurve = new double[nPoints][2];
-    coldCompositeCurve = new double[nPoints][2];
-    uaPerZone = new double[effectiveZones];
-    mitaPerZone = new double[effectiveZones];
-    exergyDestructionPerZone = new double[effectiveZones];
-    freezeOutRiskPerZone = new boolean[effectiveZones];
-    thermalGradientPerZone = new double[effectiveZones];
-    zoneTempProfileHotC = new double[nPoints];
-    zoneTempProfileColdC = new double[nPoints];
-    minimumInternalTemperatureApproach = Double.MAX_VALUE;
+    double start = positions.first();
+    for (double end : positions.tailSet(start, false)) {
+      if (end - start >= SMALLEST_HEAT_SHARE) {
+        int zone = Math.min(zones - 1, (int) (0.5 * (start + end) * zones));
+        double coldEndDifference = hotCurve.getTemperatureC(start, true) - coldCurve.getTemperatureC(start, true);
+        double warmEndDifference = hotCurve.getTemperatureC(end, false) - coldCurve.getTemperatureC(end, false);
+        mitaPerZone[zone] = Math.min(mitaPerZone[zone], Math.min(coldEndDifference, warmEndDifference));
+        if (dutyW > 0.0) {
+          uaPerZone[zone] += (end - start) * dutyW / logMeanDifference(coldEndDifference, warmEndDifference);
+        }
+      }
+      start = end;
+    }
+
+    minimumInternalTemperatureApproach = Double.POSITIVE_INFINITY;
     mitaZoneIndex = -1;
+    for (int zone = 0; zone < zones; zone++) {
+      // P10: maldistribution penalty on UA and on a positive approach
+      uaPerZone[zone] *= flowMaldistributionFactor;
+      if (mitaPerZone[zone] > 0.0 && flowMaldistributionFactor < 1.0) {
+        mitaPerZone[zone] *= flowMaldistributionFactor;
+      }
+      if (mitaPerZone[zone] < minimumInternalTemperatureApproach) {
+        minimumInternalTemperatureApproach = mitaPerZone[zone];
+        mitaZoneIndex = zone;
+      }
+    }
+  }
+
+  /**
+   * Logarithmic mean of the temperature differences at the two ends of a part with linear temperatures.
+   *
+   * @param first temperature difference at one end in kelvin
+   * @param second temperature difference at the other end in kelvin
+   * @return logarithmic mean in kelvin, or NaN when a difference is not positive and no area can transfer the heat
+   */
+  private static double logMeanDifference(double first, double second) {
+    if (!(first > 0.0) || !(second > 0.0)) {
+      return Double.NaN;
+    }
+    // The logarithm loses its precision for equal differences, where the mean value is exact enough.
+    double relativeDifference = Math.abs(first - second) / Math.max(first, second);
+    return relativeDifference < 1.0e-6 ? 0.5 * (first + second) : (first - second) / Math.log(first / second);
+  }
+
+  /**
+   * Calculate exergy destruction per zone and the second-law efficiency (P3).
+   *
+   * @param streamStates states per stream in flow direction
+   * @param hotCurve hot composite curve
+   * @param coldCurve cold composite curve
+   * @param zones number of zones with equal heat
+   */
+  private void calculateExergy(List<List<StreamState>> streamStates, CompositeHeatCurve hotCurve,
+      CompositeHeatCurve coldCurve, int zones) {
+    // The entropy that the cold side gains and the hot side loses in a zone. The difference is generated.
+    exergyDestructionPerZone = new double[zones];
     totalExergyDestruction = 0.0;
-    thermalStressWarning = false;
-
-    double cumHotDuty = 0.0;
-    double cumColdDuty = 0.0;
-
-    // Cold end (p=0)
-    hotCompositeCurve[0][0] = 0.0;
-    hotCompositeCurve[0][1] = compositeTempAdaptive(streamTempC, massFlowKgS, true, effectiveZones, 0);
-    coldCompositeCurve[0][0] = 0.0;
-    coldCompositeCurve[0][1] = compositeTempAdaptive(streamTempC, massFlowKgS, false, effectiveZones, 0);
-    zoneTempProfileHotC[0] = hotCompositeCurve[0][1];
-    zoneTempProfileColdC[0] = coldCompositeCurve[0][1];
-
-    for (int p = 1; p <= effectiveZones; p++) {
-      int hotZPrev = effectiveZones - p + 1;
-      int hotZCurr = effectiveZones - p;
-      int coldZPrev = p - 1;
-      int coldZCurr = p;
-
-      double hotZoneDuty = 0.0;
-      double coldZoneDuty = 0.0;
-      for (int i = 0; i < streamCount; i++) {
-        if (registeredIsHot.get(i)) {
-          hotZoneDuty += streamDutyScale[i] * massFlowKgS[i] * (streamH[i][hotZCurr] - streamH[i][hotZPrev]);
-        } else {
-          coldZoneDuty += streamDutyScale[i] * massFlowKgS[i] * (streamH[i][coldZCurr] - streamH[i][coldZPrev]);
-        }
-      }
-
-      cumHotDuty += hotZoneDuty;
-      cumColdDuty += coldZoneDuty;
-
-      double hotTempP = compositeTempAdaptive(streamTempC, massFlowKgS, true, effectiveZones, p);
-      double coldTempP = compositeTempAdaptive(streamTempC, massFlowKgS, false, effectiveZones, p);
-
-      hotCompositeCurve[p][0] = cumHotDuty;
-      hotCompositeCurve[p][1] = hotTempP;
-      coldCompositeCurve[p][0] = cumColdDuty;
-      coldCompositeCurve[p][1] = coldTempP;
-      zoneTempProfileHotC[p] = hotTempP;
-      zoneTempProfileColdC[p] = coldTempP;
+    double previousEntropy = 0.0;
+    for (int zone = 0; zone < zones; zone++) {
+      double share = (double) (zone + 1) / zones;
+      double entropy = coldCurve.getEntropyKWPerK(share) - hotCurve.getEntropyKWPerK(share);
+      exergyDestructionPerZone[zone] = referenceTemperatureK * (entropy - previousEntropy);
+      totalExergyDestruction += exergyDestructionPerZone[zone];
+      previousEntropy = entropy;
     }
 
-    // ── Step 3: Per-zone MITA, UA, exergy, freeze-out, thermal stress ──
-    for (int p = 0; p < effectiveZones; p++) {
-      double hotT1 = hotCompositeCurve[p][1];
-      double coldT1 = coldCompositeCurve[p][1];
-      double hotT2 = hotCompositeCurve[p + 1][1];
-      double coldT2 = coldCompositeCurve[p + 1][1];
-
-      double dT1 = hotT1 - coldT1;
-      double dT2 = hotT2 - coldT2;
-      double minApproach = Math.min(dT1, dT2);
-
-      // P10: Flow maldistribution correction on MITA
-      if (minApproach > 0.0 && flowMaldistributionFactor < 1.0) {
-        minApproach = minApproach * flowMaldistributionFactor;
-      }
-      mitaPerZone[p] = minApproach;
-
-      if (minApproach < minimumInternalTemperatureApproach) {
-        minimumInternalTemperatureApproach = minApproach;
-        mitaZoneIndex = p;
-      }
-
-      // UA per zone via LMTD
-      double zoneDuty = hotCompositeCurve[p + 1][0] - hotCompositeCurve[p][0];
-      if (dT1 > 0.01 && dT2 > 0.01) {
-        double lmtd;
-        if (Math.abs(dT1 - dT2) < 0.01) {
-          lmtd = (dT1 + dT2) / 2.0;
-        } else {
-          lmtd = (dT1 - dT2) / Math.log(dT1 / dT2);
-        }
-        double uaRaw = Math.abs(zoneDuty) * 1000.0 / lmtd;
-        // P10: Maldistribution penalty on UA
-        uaPerZone[p] = uaRaw * flowMaldistributionFactor;
-      }
-
-      // Exergy destruction
-      double entropyGen = 0.0;
-      for (int i = 0; i < streamCount; i++) {
-        int zIn;
-        int zOut;
-        if (registeredIsHot.get(i)) {
-          zIn = effectiveZones - p - 1;
-          zOut = effectiveZones - p;
-        } else {
-          zIn = p;
-          zOut = p + 1;
-        }
-        entropyGen += massFlowKgS[i] * (streamS[i][zOut] - streamS[i][zIn]);
-      }
-      exergyDestructionPerZone[p] = referenceTemperatureK * entropyGen;
-      totalExergyDestruction += exergyDestructionPerZone[p];
-
-      // P9: Freeze-out detection
-      double minZoneTemp = Math.min(Math.min(hotT1, hotT2), Math.min(coldT1, coldT2));
-      freezeOutRiskPerZone[p] = minZoneTemp < CO2_FREEZE_TEMP_C;
-
-      // Thermal stress: gradient = |dT| / zone_length
-      if (coreGeometry != null && coreGeometry.getLength() > 0.0) {
-        double zoneLength = coreGeometry.getLength() / effectiveZones;
-        double maxDT = Math.max(Math.abs(hotT2 - hotT1), Math.abs(coldT2 - coldT1));
-        thermalGradientPerZone[p] = maxDT / zoneLength;
-        if (thermalGradientPerZone[p] > maxAllowableThermalGradient) {
-          thermalStressWarning = true;
-        }
-      }
-    }
-
-    // ── Step 4: Second-law efficiency ────────────────────────────────
     double exergyInput = 0.0;
     double exergyOutput = 0.0;
-    secondLawEfficiency = 0.0;
     for (int i = 0; i < streamCount; i++) {
-      double dH = streamH[i][nPoints - 1] - streamH[i][0];
-      double dS = streamS[i][nPoints - 1] - streamS[i][0];
-      double exergyChange = massFlowKgS[i] * (dH - referenceTemperatureK * dS);
-
+      StreamState inlet = streamStates.get(i).get(0);
+      StreamState outlet = streamStates.get(i).get(streamStates.get(i).size() - 1);
+      double exergyChange = getMassFlowForCalculation(i)
+          * (outlet.enthalpy - inlet.enthalpy - referenceTemperatureK * (outlet.entropy - inlet.entropy));
       if (exergyChange < 0.0) {
-        exergyInput += Math.abs(exergyChange);
+        exergyInput -= exergyChange;
       } else {
         exergyOutput += exergyChange;
       }
     }
+    secondLawEfficiency = exergyInput > 1.0e-6 ? exergyOutput / exergyInput : 0.0;
 
-    if (exergyInput > 1e-6) {
-      secondLawEfficiency = exergyOutput / exergyInput;
-    }
     double exergyToleranceKW = 1.0e-6 * Math.max(1.0, Math.abs(totalExergyDestruction));
     boolean efficiencyValid = Double.isFinite(secondLawEfficiency) && secondLawEfficiency >= 0.0
         && secondLawEfficiency <= 1.0 + 1.0e-6;
     exergyBalanceValid = Double.isFinite(totalExergyDestruction) && totalExergyDestruction >= -exergyToleranceKW
         && Double.isFinite(solverEnergyBalanceResidualKW) && Math.abs(solverEnergyBalanceResidualKW) <= 1.0e-3
         && efficiencyValid && isSpecificationMet() && minimumInternalTemperatureApproach >= 0.0;
+  }
 
+  /**
+   * Collect the CO2 saturation of one stream against its temperature.
+   *
+   * @param states states in flow direction
+   * @return curve from the cold end to the warm end
+   */
+  private static Co2FreezeOutCurve freezeOutCurve(List<StreamState> states) {
+    List<StreamState> fromColdEnd = new ArrayList<>(states);
+    if (states.get(0).temperatureC > states.get(states.size() - 1).temperatureC) {
+      Collections.reverse(fromColdEnd);
+    }
+    double[] temperature = new double[fromColdEnd.size()];
+    double[] ratio = new double[fromColdEnd.size()];
+    for (int point = 0; point < temperature.length; point++) {
+      temperature[point] = fromColdEnd.get(point).temperatureC;
+      ratio[point] = fromColdEnd.get(point).co2SaturationRatio;
+    }
+    return new Co2FreezeOutCurve(temperature, ratio, CO2_TRIPLE_POINT_C);
+  }
+
+  /**
+   * Flag zones where solid CO2 is stable at the composition, temperature and pressure of a stream (P9).
+   *
+   * <p>
+   * A stream with little CO2 freezes far below the triple point, and one with much CO2 close to it. The fugacities of
+   * the calculated states already contain that, so no extra flash is needed. When the fluid model has no solid CO2, the
+   * triple point is used instead, because freezing cannot be excluded below it.
+   * </p>
+   *
+   * @param curves CO2 saturation per stream, null for a stream that cannot freeze
+   * @param zones number of zones with equal heat
+   */
+  private void screenFreezeOut(Co2FreezeOutCurve[] curves, int zones) {
+    freezeOutRiskPerZone = new boolean[zones];
+    co2SaturationRatioPerZone = new double[zones];
+    co2FreezeOutTemperatureC = new double[streamCount];
+    Arrays.fill(co2FreezeOutTemperatureC, Double.NaN);
+    for (int i = 0; i < streamCount; i++) {
+      if (curves[i] == null) {
+        continue;
+      }
+      co2FreezeOutTemperatureC[i] = curves[i].getFreezeOutTemperatureC();
+      if (!curves[i].isComplete()) {
+        logger.warn("{}: the fluid model of stream {} gives no value for solid CO2. Zones below the triple point at "
+            + "{} C are flagged without a calculation", getName(), i, CO2_TRIPLE_POINT_C);
+      }
+      boolean withoutHeat = getStreamLoadForCalculationKW(i) == 0.0;
+      double[] side = getStreamLoadForCalculationKW(i) < 0.0 ? zoneTempProfileHotC : zoneTempProfileColdC;
+      for (int zone = 0; zone < zones; zone++) {
+        // Without heat the stream has the same temperature in all zones.
+        double ratio = withoutHeat ? curves[i].largestRatio(Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY)
+            : curves[i].largestRatio(side[zone], side[zone + 1]);
+        // Math.max keeps NaN, so one stream without a value is not hidden by another one.
+        co2SaturationRatioPerZone[zone] = Math.max(co2SaturationRatioPerZone[zone], ratio);
+        freezeOutRiskPerZone[zone] = !(co2SaturationRatioPerZone[zone] < 1.0);
+      }
+    }
+  }
+
+  /**
+   * Compare the temperature change per metre with the allowed gradient. All zones are taken to have the same length.
+   *
+   * @param zones number of zones with equal heat
+   */
+  private void screenThermalStress(int zones) {
+    thermalGradientPerZone = new double[zones];
+    thermalStressWarning = false;
+    if (coreGeometry == null || coreGeometry.getLength() <= 0.0) {
+      return;
+    }
+    double zoneLength = coreGeometry.getLength() / zones;
+    for (int zone = 0; zone < zones; zone++) {
+      double largestChange = Math.max(Math.abs(zoneTempProfileHotC[zone + 1] - zoneTempProfileHotC[zone]),
+          Math.abs(zoneTempProfileColdC[zone + 1] - zoneTempProfileColdC[zone]));
+      thermalGradientPerZone[zone] = largestChange / zoneLength;
+      thermalStressWarning |= thermalGradientPerZone[zone] > maxAllowableThermalGradient;
+    }
+  }
+
+  /**
+   * Compare the end points of both curves with the solved duty.
+   *
+   * @param profilesMatchSolvedLoads whether the stream states reproduce the solved loads without correction
+   */
+  private void checkCurveClosure(boolean profilesMatchSolvedLoads) {
     int lastPoint = hotCompositeCurve.length - 1;
     double solvedDutyKW = getDuty() / 1000.0;
     compositeCurveDutyResidualKW = Math.max(Math.abs(hotCompositeCurve[lastPoint][0] - solvedDutyKW),
         Math.abs(coldCompositeCurve[lastPoint][0] - solvedDutyKW));
-    compositeCurveProfileCorrectionFraction = largestStreamDutyCorrection;
     double closureToleranceKW = Math.max(1.0e-3, Math.abs(solvedDutyKW) * 1.0e-6);
-    compositeCurveClosureValid = streamProfilesMatchSolvedLoads && compositeCurveDutyResidualKW <= closureToleranceKW;
-
-    // ── Step 5: Detailed DP correlations (P5/P6) ─────────────────────
-    computeDetailedPressureDrop(streamDensity, streamViscosity, streamVapFrac, massFlowKgS, effectiveZones);
-
-    logger.info(String.format(
-        "LNG HX rigorous: zones=%d, MITA=%.2f C (zone %d), eta_II=%.1f%%, "
-            + "exergy_dest=%.1f kW, freezeRisk=%b, thermalStress=%b",
-        effectiveZones, minimumInternalTemperatureApproach, mitaZoneIndex, secondLawEfficiency * 100.0,
-        totalExergyDestruction, hasFreezeOutRisk(), thermalStressWarning));
+    compositeCurveClosureValid = profilesMatchSolvedLoads && compositeCurveDutyResidualKW <= closureToleranceKW;
   }
 
   // ════════════════════════════════════════════════════════════════════
@@ -1571,23 +2008,10 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
 
     // Scan every registered stream so refrigerant phase transitions can trigger refinement.
     for (int i = 0; i < streamCount; i++) {
-      double inletTemperature = getInTemperature(i);
-      double outletTemperature = getOutTemperature(i);
-      double inletPressure = getInletPressureForCalculation(i);
-      double pressureDrop = i < streamPressureDrops.size() ? streamPressureDrops.get(i) : 0.0;
-      SystemInterface baseFluid = getInletFluidForCalculation(i);
-      SystemInterface reusableFluid = reuseZoneFlashState ? baseFluid.clone() : null;
-      ThermodynamicOperations reusableOperations = reuseZoneFlashState ? new ThermodynamicOperations(reusableFluid)
-          : null;
-
+      StreamSampler sampler = new StreamSampler(i, false);
       double[] enthalpy = new double[numberOfPoints];
       for (int z = 0; z < numberOfPoints; z++) {
-        double fraction = uniformFracs.get(z);
-        double temperature = inletTemperature + fraction * (outletTemperature - inletTemperature);
-        double pressure = Math.max(0.01, inletPressure - fraction * pressureDrop);
-        SystemInterface zoneFluid = zoneState(i, z, numberOfPoints, temperature, pressure, baseFluid, reusableFluid,
-            reusableOperations);
-        enthalpy[z] = zoneFluid.getEnthalpy("kJ/kg");
+        enthalpy[z] = sampler.stateAt(uniformFracs.get(z)).enthalpy;
       }
 
       double[] gradients = new double[numberOfIntervals];
@@ -1670,110 +2094,124 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
   // ════════════════════════════════════════════════════════════════════
 
   /**
-   * Compute two-phase pressure drop multiplier using the Lockhart-Martinelli separated flow model.
+   * Friction pressure gradient of gas and liquid that flow together, by Lockhart, Martinelli and Chisholm.
    *
    * <p>
-   * The Martinelli parameter X_tt for turbulent-turbulent flow is computed from quality, density, and viscosity ratios.
-   * The two-phase multiplier phi_L squared is then evaluated using the Chisholm (1967) C-parameter correlation.
+   * The gradient is first calculated for the liquid flowing alone and for the gas flowing alone, each with its own
+   * share of the mass flow. With the Martinelli parameter X&sup2; = liquid gradient / gas gradient, the Chisholm
+   * multiplier 1 + C/X + 1/X&sup2; on the liquid gradient equals liquid + C sqrt(liquid gas) + gas. The sum is used
+   * here because it has no singularity: it goes to the pure liquid and the pure gas value at the two ends.
    * </p>
    *
-   * @param x vapour quality (mass fraction), 0 to 1
-   * @param rhoL liquid density in kg/m3
-   * @param rhoG gas density in kg/m3
-   * @param muL liquid viscosity in Pa s
-   * @param muG gas viscosity in Pa s
-   * @return two-phase multiplier phi_L squared (dimensionless, &gt;= 1.0)
+   * @param fluid gas and liquid in the passage
+   * @param massFlux total mass flux in kg/(m2 s)
+   * @param fin fin geometry
+   * @return pressure gradient in Pa/m
    */
-  private double lockhartMartinelliPhiL2(double x, double rhoL, double rhoG, double muL, double muG) {
-    if (x <= 0.001 || x >= 0.999) {
-      return 1.0; // effectively single-phase
-    }
-    if (rhoG < 0.01 || muG < 1e-10 || muL < 1e-10) {
-      return 1.0;
-    }
+  private double frictionGradient(PassageFluid fluid, double massFlux, FinGeometry fin) {
+    double liquid = fluid.quality < 1.0
+        ? singlePhaseGradient(massFlux * (1.0 - fluid.quality), fluid.liquidDensity, fluid.liquidViscosity, fin)
+        : 0.0;
+    double gas = fluid.quality > 0.0
+        ? singlePhaseGradient(massFlux * fluid.quality, fluid.gasDensity, fluid.gasViscosity, fin)
+        : 0.0;
+    return liquid + CHISHOLM_TURBULENT * Math.sqrt(liquid * gas) + gas;
+  }
 
-    // Martinelli parameter X_tt for turbulent-turbulent flow
-    double xtt = Math.pow((1.0 - x) / x, 0.9) * Math.pow(rhoG / rhoL, 0.5) * Math.pow(muL / muG, 0.1);
-
-    // Chisholm C-parameter: C = 20 for turbulent-turbulent
-    double c = 20.0;
-    double phiL2 = 1.0 + c / xtt + 1.0 / (xtt * xtt);
-    return phiL2;
+  /**
+   * Friction pressure gradient of one phase that flows alone in the passage.
+   *
+   * @param massFlux mass flux of the phase in kg/(m2 s)
+   * @param density density in kg/m3
+   * @param viscosity viscosity in Pa s
+   * @param fin fin geometry
+   * @return pressure gradient in Pa/m
+   */
+  private double singlePhaseGradient(double massFlux, double density, double viscosity, FinGeometry fin) {
+    double diameter = fin.getHydraulicDiameter();
+    double friction = manglikBerglesOSF(massFlux * diameter / viscosity, fin)[1];
+    return 2.0 * friction * massFlux * massFlux / (diameter * density);
   }
 
   /**
    * Compute detailed pressure drop per stream using Manglik-Bergles (P5) and Lockhart-Martinelli (P6) correlations.
    *
-   * @param streamDensity density at each zone boundary [stream][point] in kg/m3
-   * @param streamViscosity viscosity at each zone boundary [stream][point] in Pa s
-   * @param streamVapFrac vapour fraction at each zone boundary [stream][point]
-   * @param massFlowKgS mass flow rate per stream in kg/s
-   * @param effectiveZones number of zones used
+   * <p>
+   * The heat of a stream is taken to be spread evenly over the core length. The gradient is integrated between the
+   * sampled states with Simpson's rule on the gas fraction, because a pure fluid can change from gas to liquid between
+   * two states. Only friction is included, not acceleration, gravity, headers or distributors.
+   * </p>
+   *
+   * @param streamStates states per stream in flow direction
    */
-  private void computeDetailedPressureDrop(double[][] streamDensity, double[][] streamViscosity,
-      double[][] streamVapFrac, double[] massFlowKgS, int effectiveZones) {
+  private void computeDetailedPressureDrop(List<List<StreamState>> streamStates) {
     computedStreamDP = new double[streamCount];
     streamJFactor = new double[streamCount];
     streamFFactor = new double[streamCount];
+    // Weights of Simpson's rule on four equal steps, divided by their sum.
+    final double[] weights = {1.0 / 12.0, 4.0 / 12.0, 2.0 / 12.0, 4.0 / 12.0, 1.0 / 12.0};
 
     for (int i = 0; i < streamCount; i++) {
-      FinGeometry fin = (i < streamFinGeometry.size()) ? streamFinGeometry.get(i) : null;
-      if (fin == null) {
+      FinGeometry fin = i < streamFinGeometry.size() ? streamFinGeometry.get(i) : null;
+      double massFlow = getMassFlowForCalculation(i);
+      if (fin == null || massFlow <= 0.0) {
         continue; // No fin geometry set, skip correlation-based DP
       }
-
-      double dh = fin.getHydraulicDiameter();
-      double sigma = fin.getSigma();
-      double totalDP = 0.0;
-      double jSum = 0.0;
-      double fSum = 0.0;
-
-      // Assume core frontal area from core geometry if available, else 1 m2
-      double aFrontal = 1.0;
+      // Core frontal area and length from core geometry if available, else 1 m2 and 1 m
+      double frontalArea = 1.0;
       if (coreGeometry.getWidth() > 0 && coreGeometry.getHeight() > 0) {
-        aFrontal = coreGeometry.getWidth() * coreGeometry.getHeight();
+        frontalArea = coreGeometry.getWidth() * coreGeometry.getHeight();
       }
-      double aFreeFlow = sigma * aFrontal;
-      double massVelocity = massFlowKgS[i] / aFreeFlow; // kg/(m2·s)
+      double length = coreGeometry.getLength() > 0 ? coreGeometry.getLength() : 1.0;
+      double massFlux = massFlow / (fin.getSigma() * frontalArea);
 
-      for (int z = 0; z < effectiveZones; z++) {
-        double rho = (streamDensity[i][z] + streamDensity[i][z + 1]) / 2.0;
-        double mu = (streamViscosity[i][z] + streamViscosity[i][z + 1]) / 2.0;
-        if (rho < 0.01 || mu < 1e-12) {
-          continue;
+      List<StreamState> states = streamStates.get(i);
+      double[] lengthShare = lengthShares(states);
+      for (int part = 0; part < lengthShare.length; part++) {
+        PassageFluid start = states.get(part).passageFluid;
+        PassageFluid end = states.get(part + 1).passageFluid;
+        for (int step = 0; step < weights.length; step++) {
+          PassageFluid fluid = start.towards(end, step / 4.0);
+          double weight = weights[step] * lengthShare[part];
+          computedStreamDP[i] += weight * length * frictionGradient(fluid, massFlux, fin) / 1.0e5; // Pa to bar
+          double[] factors = manglikBerglesOSF(massFlux * fin.getHydraulicDiameter() / mixtureViscosity(fluid), fin);
+          streamJFactor[i] += weight * factors[0];
+          streamFFactor[i] += weight * factors[1];
         }
-
-        double re = massVelocity * dh / mu;
-        double[] jf = manglikBerglesOSF(re, fin);
-        jSum += jf[0];
-        fSum += jf[1];
-
-        // Zone length
-        double zoneLength = (coreGeometry.getLength() > 0) ? coreGeometry.getLength() / effectiveZones
-            : 1.0 / effectiveZones;
-
-        // Single-phase friction DP for this zone
-        double dpZone = 2.0 * jf[1] * (zoneLength / dh) * massVelocity * massVelocity / rho;
-
-        // Two-phase correction (P6)
-        double x = (streamVapFrac[i][z] + streamVapFrac[i][z + 1]) / 2.0;
-        if (x > 0.001 && x < 0.999) {
-          // Need liquid and gas properties — use simplified split
-          double rhoL = rho / (1.0 - x + 0.001);
-          double rhoG = rho * 0.1; // approximation for LNG conditions
-          double muL = mu;
-          double muG = mu * 0.05;
-          double phiL2 = lockhartMartinelliPhiL2(x, rhoL, rhoG, muL, muG);
-          dpZone *= phiL2;
-        }
-
-        totalDP += dpZone;
       }
-
-      computedStreamDP[i] = totalDP / 1e5; // Pa to bar
-      streamJFactor[i] = jSum / effectiveZones;
-      streamFFactor[i] = fSum / effectiveZones;
     }
+  }
+
+  /**
+   * Divide the core length over the parts between the states of a stream, in proportion to their heat.
+   *
+   * @param states states in flow direction
+   * @return share of the length for each part, with sum one
+   */
+  private static double[] lengthShares(List<StreamState> states) {
+    double[] shares = new double[states.size() - 1];
+    double total = 0.0;
+    for (int part = 0; part < shares.length; part++) {
+      shares[part] = Math.abs(states.get(part + 1).enthalpy - states.get(part).enthalpy);
+      total += shares[part];
+    }
+    for (int part = 0; part < shares.length; part++) {
+      // Without heat the state is the same everywhere, and any division gives the same result.
+      shares[part] = total > 0.0 ? shares[part] / total : 1.0 / shares.length;
+    }
+    return shares;
+  }
+
+  /**
+   * Viscosity of the gas and liquid mixture by McAdams, for the average j and f factors of a passage.
+   *
+   * @param fluid gas and liquid in the passage
+   * @return viscosity in Pa s
+   */
+  private static double mixtureViscosity(PassageFluid fluid) {
+    double gasPart = fluid.quality > 0.0 ? fluid.quality / fluid.gasViscosity : 0.0;
+    double liquidPart = fluid.quality < 1.0 ? (1.0 - fluid.quality) / fluid.liquidViscosity : 0.0;
+    return 1.0 / (gasPart + liquidPart);
   }
 
   // ════════════════════════════════════════════════════════════════════
@@ -1793,7 +2231,10 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
    * </pre>
    *
    * <p>
-   * The core thermal mass and UA must be set before calling this method.
+   * The constant-utility balance is integrated analytically. The core thermal mass and UA must be set before calling
+   * this method. The utility temperature is imposed everywhere in the core, as if the cooling flow had no limit. The
+   * time is therefore a lower bound, often seconds where the real cool-down takes hours. Use
+   * {@link #runCooldownTransient(StreamInterface, double, double, int, double)} to include the flow.
    * </p>
    *
    * @param targetTempC target metal temperature in deg C
@@ -1803,8 +2244,14 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
    */
   public void runCooldownTransient(double targetTempC, double ambientTempC, int timeSteps, double totalTimeHours) {
     transientResults.clear();
+    cooldownTimeHours = Double.NaN;
 
-    if (coreThermalMassKJK <= 0.0) {
+    if (timeSteps <= 0 || !Double.isFinite(totalTimeHours) || totalTimeHours <= 0.0 || !Double.isFinite(targetTempC)
+        || !Double.isFinite(ambientTempC) || targetTempC > ambientTempC) {
+      throw new IllegalArgumentException(
+          "Cool-down requires finite temperatures, a non-warmer utility and positive time");
+    }
+    if (!Double.isFinite(coreThermalMassKJK) || coreThermalMassKJK <= 0.0) {
       logger.warn("Core thermal mass not set for transient analysis. " + "Use setCoreThermalMass(kJ/K).");
       return;
     }
@@ -1816,11 +2263,15 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
         totalUA_WK += ua;
       }
     }
-    if (totalUA_WK <= 0.0) {
-      logger.warn("UA not available for transient analysis. Run steady-state first.");
+    if (!Double.isFinite(totalUA_WK) || totalUA_WK <= 0.0) {
+      logger.warn(
+          "UA not available for transient analysis of {}. Run steady-state first and remove any temperature cross.",
+          getName());
       return;
     }
 
+    logger.warn("{}: this cool-down assumes an unlimited flow of cooling gas, so the time is a lower bound. "
+        + "Give the cooling gas stream to include its flow", getName());
     double totalUA_kWK = totalUA_WK / 1000.0;
     double dtHours = totalTimeHours / timeSteps;
     double dtSeconds = dtHours * 3600.0;
@@ -1832,12 +2283,11 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
     transientResults.add(new TransientPoint(0.0, metalTemp, fluidTempC, 0.0));
 
     for (int step = 1; step <= timeSteps; step++) {
-      double duty = totalUA_kWK * (metalTemp - fluidTempC); // kW
-      double dTMetal = -duty * dtSeconds / coreThermalMassKJK; // deg C
-      metalTemp += dTMetal;
-
-      // Fluid outlet warms up as metal cools (simplified approach ratio)
-      double fluidOutTemp = fluidTempC + duty / (totalUA_kWK + 1e-10);
+      double approach = (ambientTempC - fluidTempC) * Math.exp(-totalUA_kWK / coreThermalMassKJK * dtSeconds * step);
+      metalTemp = fluidTempC + approach;
+      double duty = totalUA_kWK * approach;
+      // Same lumped outlet screening assumption as the temperature balance.
+      double fluidOutTemp = metalTemp;
 
       transientResults.add(new TransientPoint(step * dtHours, metalTemp, fluidOutTemp, duty));
 
@@ -1845,6 +2295,112 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
         break; // Converged to target
       }
     }
+  }
+
+  /**
+   * Cool the core with a gas of limited flow (P7).
+   *
+   * <p>
+   * The gas enters at its own temperature, warms up along the core and leaves at most as warm as the metal. The heat it
+   * takes up cools the metal:
+   * </p>
+   *
+   * <pre>
+   *   m_metal * Cp_metal * dT_metal/dt = -m_gas * (h_gas,out - h_gas,in)
+   * </pre>
+   *
+   * <p>
+   * The metal has one temperature, the pressure of the gas is constant, and the heat transfer capacity is the UA of the
+   * last solved exchanger. A cool-down flow is normally much smaller than the design flow. UA then matters little,
+   * because the gas leaves almost as warm as the metal. Heat leakage, the other passages and the limit for the cooling
+   * rate of the core are not included.
+   * </p>
+   *
+   * <p>
+   * The calculation stops when the metal reaches the target. {@link #getCooldownTimeHours()} gives that time, and
+   * {@link #getTransientResults()} the points until then.
+   * </p>
+   *
+   * @param coolingGas calculated stream of cooling gas, with its flow rate, inlet temperature and pressure
+   * @param targetTempC metal temperature at which the cool-down is finished in deg C, not below the gas temperature
+   * @param ambientTempC initial metal temperature in deg C, above the gas temperature
+   * @param timeSteps number of reported time steps; the accuracy does not depend on it
+   * @param totalTimeHours longest time in hours
+   * @throws IllegalArgumentException if the temperatures, the time or the flow of the gas cannot give a cool-down
+   * @throws IllegalStateException if the thermal mass or a valid UA is missing
+   */
+  public void runCooldownTransient(StreamInterface coolingGas, double targetTempC, double ambientTempC, int timeSteps,
+      double totalTimeHours) {
+    transientResults.clear();
+    cooldownTimeHours = Double.NaN;
+    SystemInterface gas = coolingGas.getFluid();
+    double inletC = gas.getTemperature("C");
+    double massFlow = gas.getFlowRate("kg/sec");
+    if (timeSteps <= 0 || !Double.isFinite(totalTimeHours) || totalTimeHours <= 0.0) {
+      throw new IllegalArgumentException("Cool-down requires a positive time and at least one time step");
+    }
+    if (!Double.isFinite(ambientTempC) || !(inletC <= targetTempC) || !(targetTempC < ambientTempC)) {
+      throw new IllegalArgumentException(String.format(java.util.Locale.ROOT,
+          "Cool-down from %.1f to %.1f C is not possible with gas of %.1f C", ambientTempC, targetTempC, inletC));
+    }
+    if (!Double.isFinite(massFlow) || massFlow <= 0.0) {
+      throw new IllegalArgumentException("Cool-down requires a flow of cooling gas in " + coolingGas.getName());
+    }
+    double totalUA = uaPerZone == null ? 0.0 : Arrays.stream(uaPerZone).sum() / 1000.0;
+    if (!Double.isFinite(coreThermalMassKJK) || coreThermalMassKJK <= 0.0 || !Double.isFinite(totalUA)
+        || totalUA <= 0.0) {
+      throw new IllegalStateException(
+          "Cool-down of " + getName() + " needs a core thermal mass above zero, now " + coreThermalMassKJK
+              + " kJ/K, and the UA of a solved exchanger without temperature cross, now " + totalUA + " kW/K");
+    }
+
+    CoolingGasHeatCurve curve = CoolingGasHeatCurve.of(gas, massFlow, ambientTempC);
+    double metalC = ambientTempC;
+    double stepSeconds = totalTimeHours * 3600.0 / timeSteps;
+    addCooldownPoint(curve, 0.0, metalC, totalUA);
+    for (int step = 1; step <= timeSteps && Double.isNaN(cooldownTimeHours); step++) {
+      double elapsed = 0.0;
+      while (elapsed < stepSeconds && metalC > targetTempC && metalC - inletC > COOLDOWN_FINISHED_K) {
+        double difference = metalC - inletC;
+        // The heat flow is written as rate * difference. The rate changes slowly, so an exponential step is stable.
+        double rate = curve.outletAt(metalC, totalUA)[1] / difference / coreThermalMassKJK;
+        double substep = Math.min(stepSeconds - elapsed, LARGEST_COOLDOWN_SUBSTEP / rate);
+        double middleC = inletC + difference * Math.exp(-0.5 * rate * substep);
+        rate = curve.outletAt(middleC, totalUA)[1] / (middleC - inletC) / coreThermalMassKJK;
+        double nextC = inletC + difference * Math.exp(-rate * substep);
+        if (nextC <= targetTempC) {
+          // Find the moment inside the substep at which the target is reached.
+          substep = targetTempC > inletC ? Math.log(difference / (targetTempC - inletC)) / rate : substep;
+          nextC = targetTempC;
+        }
+        metalC = nextC;
+        elapsed += substep;
+      }
+      double hours = ((step - 1) * stepSeconds + Math.min(elapsed, stepSeconds)) / 3600.0;
+      if (metalC <= targetTempC) {
+        cooldownTimeHours = hours;
+      } else {
+        hours = step * stepSeconds / 3600.0;
+      }
+      addCooldownPoint(curve, hours, metalC, totalUA);
+    }
+    if (Double.isNaN(cooldownTimeHours)) {
+      logger.warn("{}: the core is at {} C after {} hours and has not reached the target of {} C", getName(), metalC,
+          totalTimeHours, targetTempC);
+    }
+  }
+
+  /**
+   * Store one point of a cool-down with a cooling gas.
+   *
+   * @param curve heat curve of the cooling gas
+   * @param hours time in hours
+   * @param metalC metal temperature in deg C
+   * @param totalUA heat transfer capacity in kW/K
+   */
+  private void addCooldownPoint(CoolingGasHeatCurve curve, double hours, double metalC, double totalUA) {
+    double[] outlet = curve.outletAt(metalC, totalUA);
+    transientResults.add(new TransientPoint(hours, metalC, outlet[0], outlet[1]));
   }
 
   // ════════════════════════════════════════════════════════════════════
@@ -1874,6 +2430,9 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
    * Also computes core weight assuming aluminium 3003 alloy density (2730 kg/m3) and typical void fraction of 0.3 (70%
    * metal fraction including headers and bars).
    * </p>
+   *
+   * @throws IllegalStateException if the temperature difference is zero or negative somewhere, because no finite core
+   * can transfer the heat
    */
   public void sizeCore() {
     // Total UA
@@ -1882,6 +2441,12 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
       for (double ua : uaPerZone) {
         totalUA_WK += ua;
       }
+    }
+    if (Double.isNaN(totalUA_WK)) {
+      throw new IllegalStateException(
+          "Cannot size the core of " + getName() + ": the smallest temperature difference is "
+              + String.format(java.util.Locale.ROOT, "%.2f", minimumInternalTemperatureApproach)
+              + " C. Change flow rates or outlet temperatures first.");
     }
     if (totalUA_WK <= 0.0) {
       logger.warn("Cannot size core: run steady-state first to get UA.");
@@ -1986,54 +2551,5 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
       mercuryRiskPresent = false;
       mercuryRiskMessage = "";
     }
-  }
-
-  // ════════════════════════════════════════════════════════════════════
-  // Composite temperature helpers
-  // ════════════════════════════════════════════════════════════════════
-
-  /**
-   * Use the coldest and hottest active temperatures at the composite ends, respectively. A mass average at an endpoint
-   * can conceal a temperature cross. Interior points retain the mass-flow-weighted approximation.
-   *
-   * <p>
-   * Used with adaptive zone refinement where zone positions are non-uniform.
-   * </p>
-   *
-   * @param streamTempC pre-computed temperatures per stream per zone point
-   * @param massFlowKgS mass flow rates in kg/s per stream
-   * @param hotSide true for hot composite, false for cold composite
-   * @param effectiveZones total number of effective zones
-   * @param posFromColdEnd position index from cold end (0 to effectiveZones)
-   * @return composite temperature in deg C
-   */
-  private double compositeTempAdaptive(double[][] streamTempC, double[] massFlowKgS, boolean hotSide,
-      int effectiveZones, int posFromColdEnd) {
-    double terminal = posFromColdEnd == 0 ? Double.POSITIVE_INFINITY : Double.NEGATIVE_INFINITY;
-    double weightedSum = 0.0;
-    double massSum = 0.0;
-    for (int i = 0; i < streamCount; i++) {
-      if (registeredIsHot.get(i) != hotSide || massFlowKgS[i] <= 0.0) {
-        continue;
-      }
-      int zIdx;
-      if (hotSide) {
-        zIdx = effectiveZones - posFromColdEnd;
-      } else {
-        zIdx = posFromColdEnd;
-      }
-      double temperature = streamTempC[i][zIdx];
-      if (posFromColdEnd == 0) {
-        terminal = Math.min(terminal, temperature);
-      } else if (posFromColdEnd == effectiveZones) {
-        terminal = Math.max(terminal, temperature);
-      }
-      weightedSum += massFlowKgS[i] * temperature;
-      massSum += massFlowKgS[i];
-    }
-    if (Double.isFinite(terminal)) {
-      return terminal;
-    }
-    return massSum > 0.0 ? weightedSum / massSum : 0.0;
   }
 }

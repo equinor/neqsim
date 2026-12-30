@@ -73,9 +73,14 @@ public class SaturationTemperature extends BasePVTsimulation {
   /**
    * Calculates the upper saturation temperature using the global grid or explicit tuning bounds.
    *
+   * <p>
+   * The returned value alone does not show a failed search. Check {@link #isSaturationPointFound()} before using it.
+   * </p>
+   *
    * @return saturation temperature in kelvin, or 1200 K if the global grid finds no boundary
    */
   public double calcSaturationTemperature() {
+    saturationPointType = SaturationPointType.NOT_FOUND;
     boolean isMultiPhaseCheckChanged = false;
     if (!getThermoSystem().doMultiPhaseCheck()) {
       isMultiPhaseCheckChanged = true;
@@ -173,6 +178,8 @@ public class SaturationTemperature extends BasePVTsimulation {
         maxTemp = trialTemperature;
       }
     } while (Math.abs(maxTemp - minTemp) > TEMPERATURE_TOLERANCE_K && iteration < MAXIMUM_BISECTION_ITERATIONS);
+    isTwoPhaseAtTemperature(minTemp);
+    saturationPointType = SaturationPointType.classify(getThermoSystem());
     getThermoSystem().setTemperature(maxTemp);
     thermoOps.TPflashForModel();
     return getThermoSystem().getTemperature();

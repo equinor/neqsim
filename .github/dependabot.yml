@@ -10,6 +10,10 @@ updates:
     open-pull-requests-limit: 5
     allow:
       - dependency-type: "direct"
+    # ojAlgo 58 requires Java 22. NeqSim core supports Java 17.
+    ignore:
+      - dependency-name: "org.ojalgo:ojalgo"
+        versions: ["[58.0.0,59.0.0)"]
     # Review Maven wrapper updates in a release-bundle qualification before accepting them.
     reviewers:
       - "equinor/security-team"

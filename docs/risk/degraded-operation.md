@@ -15,7 +15,7 @@ When equipment fails, plants often continue operating at reduced capacity. The `
 Instead of a complete shutdown, degraded operation may allow:
 
 - **Partial production** at reduced rate
-- **Alternative routing** through parallel equipment
+- **Continued operation** of the remaining parallel trains
 - **Operating mode changes** to maximize output
 - **Graceful degradation** until repairs complete
 
@@ -40,20 +40,14 @@ The optimizer can target different objectives:
 ### Basic Usage
 
 ```java
-// Create optimizer
-DegradedOperationOptimizer optimizer = new DegradedOperationOptimizer(processSystem);
-
-// Define failure scenario
-EquipmentFailureMode failure = EquipmentFailureMode.trip("Compressor A");
-
-// Find optimal degraded operation
-DegradedOperationResult result = optimizer.optimizeWithEquipmentDown(failure);
-
-// Apply recommendations
-System.out.println("Optimal production: " + result.getOptimalProduction() + " kg/hr");
-System.out.println("Operating adjustments:");
-for (OperatingAdjustment adj : result.getAdjustments()) {
-    System.out.println("  " + adj.getEquipment() + ": " + adj.getAction());
+DegradedOperationOptimizer optimizer = new DegradedOperationOptimizer(processSystem, "feed", "export")
+    .setMinimumProductPressure(90.0, "bara");
+DegradedOperationResult result = optimizer.optimizeWithEquipmentDown("Compressor A");
+if (result.isConverged()) {
+    System.out.println("Feed (kg/h) " + result.getOptimalFlowRate());
+    System.out.println("Product (kg/h) " + result.getOptimalProduction());
+} else {
+    System.out.println(result.getNotes());
 }
 ```
 
@@ -114,48 +108,48 @@ public class OperatingAdjustment {
 
 ## Optimization Strategies
 
-### 1. Parallel Equipment Redistribution
+### 1. Parallel train trips
 
-When one train fails, load is shifted to parallel equipment:
+When a compressor or pump trips in one of several parallel trains, the optimizer closes that train at the
+splitter and keeps the others running. A train is a branch between a splitter and the mixer or separator where
+the branches meet again. It can hold more units, such as a scrubber, a second stage and an anti-surge recycle.
 
-```
-Before failure:
-  Compressor A: 50% load → Compressor B: 50% load = 100% total
-
-After Compressor A trips:
-  Compressor A: 0% load → Compressor B: 100% load = ~95% total*
-
-* Limited by maximum capacity
-```
+The remaining trains take no more than their **normal flow**, and the feed is reduced until that fits. In a plant
+with 100,000 kg/h feed, 21,770 kg/h export gas and two equal trains, a trip of one gives 10,885 kg/h at 50,000 kg/h
+feed. If the trains have spare capacity, state it relative to the normal flow:
 
 ```java
-// Optimizer automatically handles parallel redistribution
-DegradedOperationResult result = optimizer.optimizeWithEquipmentDown(
-    EquipmentFailureMode.trip("Compressor A")
-);
-
-for (OperatingAdjustment adj : result.getAdjustments()) {
-    if (adj.getEquipment().equals("Compressor B")) {
-        System.out.println("Increase Compressor B to: " + adj.getRecommendedValue());
-    }
-}
+// Two trains that can each take the full flow
+DegradedOperationResult spare = new DegradedOperationOptimizer(processSystem, "feed", "export")
+    .setMinimumProductPressure(90.0, "bara")
+    .setTrainCapacityFactor(2.0)
+    .optimizeWithEquipmentDown("Compressor A");
 ```
 
-### 2. Feed Rate Reduction
+`getNotes()` names the splitter and the capacity that was used. The whole feed is reduced, so other products,
+such as oil, go down as well. The result is unresolved, with `isConverged() == false`, when
 
-Reduce feed to match available processing capacity:
+- the remaining train has no flow in the normal case (a standby machine), since its capacity is not known,
+- the unit takes its flow from a splitter whose other outlets never meet the same stream again,
+- the machine is bypassed instead of stopped, or gas from elsewhere still enters the closed train.
+
+### 2. Feed rate reduction
+
+The optimizer searches ten descending feed rates from 100% to 10% of the first trial. For a trip, it
+starts at the normal **feed** mass rate. In a separator plant, for example, a 100,000 kg/h feed may
+produce only 21,770 kg/h of export gas. A cooler bypass that preserves the configured delivery pressure
+can retain both normal rates.
 
 ```java
-OperatingAdjustment feedReduction = result.getAdjustments().stream()
-    .filter(a -> a.getParameter().equals("feed_rate"))
-    .findFirst()
-    .orElse(null);
-
-if (feedReduction != null) {
-    System.out.println("Reduce feed rate to: " +
-        feedReduction.getRecommendedValue() + " kg/hr");
-}
+DegradedOperationResult reduced = optimizer.optimizeWithEquipmentDown(
+    "Compressor A", EquipmentFailureMode.degraded(50.0));
 ```
+
+For a partial capacity, the percentage applies to the normal inlet mass rate of the two-port unit.
+The first trial scales the feed by the same fraction. In a parallel train, only that train is reduced: with
+two equal trains and one at 50%, the first trial is 75% of the normal feed. Each candidate must meet the unit inlet
+limit after simulation. This screening assumes no spare capacity and can miss better operating
+points in nonlinear networks. Check `isConverged()` and review `getNotes()` before using any rates.
 
 ### 3. Operating Point Shift
 
@@ -319,20 +313,13 @@ if (result.hasViolatedConstraints()) {
 
 ### Multiple Equipment Down
 
+The combined scenario accepts a list of names and treats each failure as a complete trip.
+
 ```java
-// Two compressors down simultaneously
-List<EquipmentFailureMode> failures = Arrays.asList(
-    EquipmentFailureMode.trip("Compressor A"),
-    EquipmentFailureMode.degraded("Compressor C", 0.5)
-);
-
-DegradedOperationResult result = optimizer.optimizeWithMultipleFailures(failures);
-
-if (result.getOptimalProduction() == 0) {
-    System.out.println("No feasible operating point - recommend shutdown");
-} else {
-    System.out.println("Partial operation possible at " +
-        result.getProductionRecovery() + "% capacity");
+DegradedOperationResult combined = optimizer.optimizeWithMultipleFailures(
+    java.util.Arrays.asList("Compressor A", "Compressor C"));
+if (!combined.isConverged()) {
+    System.out.println(combined.getNotes());
 }
 ```
 

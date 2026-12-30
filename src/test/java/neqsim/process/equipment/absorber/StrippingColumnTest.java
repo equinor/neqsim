@@ -1,6 +1,7 @@
 package neqsim.process.equipment.absorber;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -43,7 +44,17 @@ class StrippingColumnTest extends NeqSimTest {
     reducedEfficiencyCase.process.run();
 
     assertAcceptedAndConservative(idealCase);
-    assertAcceptedAndConservative(reducedEfficiencyCase);
+
+    // The Murphree correction changes the vapour without balancing the liquid. Check the rejection
+    // independently of the component transfer and mass conservation checks below.
+    StrippingColumn reduced = reducedEfficiencyCase.stripper;
+    String diagnostics = reduced.getConvergenceDiagnostics();
+    assertFalse(reduced.solved(), diagnostics);
+    assertEquals(DistillationColumn.SolveStatus.FAILED, reduced.getLastSolveStatus(), diagnostics);
+    assertTrue(reduced.getLastSolveStatusReason().contains("do not close the energy balance"), diagnostics);
+    double error = reduced.getExternalEnergyBalanceError();
+    assertTrue(Double.isFinite(error) && error > reduced.getEnthalpyBalanceTolerance(), diagnostics);
+    assertMaterialBalance(reducedEfficiencyCase);
 
     double idealStrippedFraction = strippedFraction(idealCase, "methanol");
     double reducedEfficiencyStrippedFraction = strippedFraction(reducedEfficiencyCase, "methanol");
@@ -188,6 +199,17 @@ class StrippingColumnTest extends NeqSimTest {
     StrippingColumn stripper = stripperCase.stripper;
     String diagnostics = stripper.getConvergenceDiagnostics();
     assertTrue(stripper.solved(), diagnostics);
+    assertMaterialBalance(stripperCase);
+  }
+
+  /**
+   * Check published streams and material conservation independently of energy acceptance.
+   *
+   * @param stripperCase column and its feed streams
+   */
+  private static void assertMaterialBalance(StripperCase stripperCase) {
+    StrippingColumn stripper = stripperCase.stripper;
+    String diagnostics = stripper.getConvergenceDiagnostics();
     assertNotEquals(DistillationColumn.SolveStatus.FALLBACK_PRODUCTS, stripper.getLastSolveStatus(), diagnostics);
     assertEquals(DistillationColumn.SolverType.MESH_RESIDUAL, stripper.getLastSolverTypeUsed(), diagnostics);
     assertTrue(stripper.isEnforceMeshResidualTolerance(), diagnostics);

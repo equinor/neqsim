@@ -18,8 +18,9 @@ if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 
 from support.mcp_test_client import require
+from test_artifact_version_contract import mcp_runner_jar
 
-JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
+JAR = str(mcp_runner_jar())
 
 
 class McpClient:
@@ -211,12 +212,39 @@ def test_structured_report(client):
     )
     rows = result["tables"][0].get("rows", [])
     require(rows[0] == ["temperature_C", 25.0, "C"], "temperature row drifted", rows)
-    require(rows[1] == ["pressure_bar", 50.0, "bara"], "pressure row drifted", rows)
+    require(rows[1] == ["pressure_bar", 50.0, "bar"], "pressure row drifted", rows)
+
+
+def test_report_units(client):
+    result = payload(
+        client.report(
+            {
+                "includeValidation": False,
+                "units": {"level": "m"},
+                "data": {"gas_temperature_K": 310.0, "level": 2.0, "pressure": 12.0},
+            }
+        )
+    )
+    units = {row[0]: row[2] for row in result["tables"][0].get("rows", [])}
+    require(
+        units == {"gas_temperature_K": "K", "level": "m", "pressure": "not stated"},
+        "report units drifted",
+        result,
+    )
+    require(
+        "The unit is not stated for pressure" in str(result.get("warnings")),
+        "missing unit was not reported",
+        result,
+    )
 
 
 def test_report_switches_and_fail_closed_input(client):
     response = client.report(
-        {"includeChartData": False, "includeValidation": False, "data": {}}
+        {
+            "includeChartData": False,
+            "includeValidation": False,
+            "data": {"power_kW": 1.0},
+        }
     )
     report = response.get("data", response)
     result = payload(response)
@@ -226,6 +254,18 @@ def test_report_switches_and_fail_closed_input(client):
         "validation" not in report, "disabled report validation was emitted", report
     )
     require(isinstance(result.get("tables"), list), "tables field is absent", result)
+
+    for data, code in (
+        ({}, "NO_RESULTS"),
+        ({"status": "error", "message": "did not converge"}, "SOURCE_FAILED"),
+    ):
+        error = payload(client.report({"data": data}))
+        require(
+            error.get("status") == "error"
+            and error.get("errors", [{}])[0].get("code") == code,
+            "report without results was accepted",
+            error,
+        )
 
     for malformed in ("{bad json}", "[]"):
         error = payload(client.report(malformed))
@@ -306,6 +346,44 @@ def test_bridge_results_json(client):
         require(
             isinstance(handoff.get(field), expected_type),
             field + " shape drifted",
+            handoff,
+        )
+
+
+def test_bridge_repeats_source_verdict(client):
+    """The reply envelope must not turn a failed source into a passed gate."""
+    for source, verdict in (
+        ({"status": "error", "error": "Flash did not converge"}, "failed"),
+        (
+            {
+                "status": "success",
+                "validation": {"valid": False},
+                "qualityGate": {"verdict": "failed", "summary": "VALVE_PRESSURE_RISE"},
+            },
+            "failed",
+        ),
+        ({"status": "success", "qualityGate": {"verdict": "warning"}}, "warning"),
+        ({"status": "success", "qualityGate": {"verdict": "passed"}}, "passed"),
+    ):
+        result = payload(
+            client.bridge({"sourceRunner": "runFlash", "toolOutput": source})
+        )
+        handoff = result.get("resultsJson", {})
+        passed = verdict == "passed"
+        require(
+            result.get("qualityGate", {}).get("verdict") == verdict,
+            "bridge gate differs from the source",
+            result,
+        )
+        require(
+            handoff.get("validation", {}).get("acceptance_criteria_met") is passed,
+            "acceptance differs from the source",
+            handoff,
+        )
+        require(
+            (handoff.get("conclusions") == "Results generated via runFlash tool.")
+            is passed,
+            "conclusion hides the source verdict",
             handoff,
         )
 
@@ -404,11 +482,13 @@ def main():
     client = McpClient()
     tests = [
         ("structured report", test_structured_report),
+        ("report units", test_report_units),
         (
             "report switches and fail-closed input",
             test_report_switches_and_fail_closed_input,
         ),
         ("results.json bridge", test_bridge_results_json),
+        ("bridge repeats source verdict", test_bridge_repeats_source_verdict),
         ("bridge schema", test_bridge_schema),
         ("bridge fail-closed input", test_bridge_fail_closed_input),
         (
@@ -427,8 +507,4 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except Exception as error:
-        print("FAIL:", error, file=sys.stderr)
-        sys.exit(1)
+    main()

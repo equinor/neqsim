@@ -866,7 +866,8 @@ public class PTPhaseEnvelopeRobustnessTest {
     fluid.setMixingRule("classic");
 
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-    assertPressureLimitedEnvelope(ops);
+    ops.calcPTphaseEnvelope();
+    assertTrue(((PTPhaseEnvelopeMichelsen) ops.getOperation()).isBubbleLineOpen());
 
     double[] dewT = ops.get("dewT");
     assertNotNull(dewT, "H2-containing gas should have dew curve");
@@ -874,6 +875,87 @@ public class PTPhaseEnvelopeRobustnessTest {
     PTPhaseEnvelopeMichelsen envelope = (PTPhaseEnvelopeMichelsen) ops.getOperation();
     assertEquals(1, envelope.getNumberOfCriticalPoints(),
         "Diverged K-values after the crossing must not repeatedly trigger false critical points");
+  }
+
+  /**
+   * Makes the gas of NeqSim-Colab issue 721, where a light gas replaces methane.
+   *
+   * @param lightGas component name
+   * @param amount mole fraction
+   * @param temperature temperature in K
+   * @param pressure pressure in bara
+   * @return fluid
+   */
+  private static SystemInterface gasWith(String lightGas, double amount, double temperature, double pressure) {
+    SystemInterface fluid = new SystemSrkEos(temperature, pressure);
+    fluid.addComponent(lightGas, amount);
+    fluid.addComponent("methane", 0.90 - amount);
+    fluid.addComponent("ethane", 0.06);
+    fluid.addComponent("propane", 0.03);
+    fluid.addComponent("n-butane", 0.01);
+    fluid.setMixingRule("classic");
+    return fluid;
+  }
+
+  /**
+   * Counts the phases with a flash.
+   *
+   * @param lightGas component name
+   * @param amount mole fraction
+   * @param temperature temperature in K
+   * @param pressure pressure in bara
+   * @return number of phases
+   */
+  private static int phases(String lightGas, double amount, double temperature, double pressure) {
+    SystemInterface fluid = gasWith(lightGas, amount, temperature, pressure);
+    new ThermodynamicOperations(fluid).TPflash();
+    return fluid.getNumberOfPhases();
+  }
+
+  /** A little hydrogen or helium opens the bubble line, but the highest points of the dew line are still known. */
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({"hydrogen, 0.001, 248.5, 77.1", "hydrogen, 0.05, 249.6, 87.1",
+      "helium, 0.002, 248.6, 77.4"})
+  void lightGasOpensTheBubbleLine(String lightGas, double amount, double therm, double bar) {
+    for (boolean bubbleFirst : new boolean[] {false, true}) {
+      ThermodynamicOperations ops = new ThermodynamicOperations(gasWith(lightGas, amount, 288.15, 1.01325));
+      ops.calcPTphaseEnvelope(bubbleFirst);
+      PTPhaseEnvelopeMichelsen envelope = (PTPhaseEnvelopeMichelsen) ops.getOperation();
+      assertTrue(envelope.isBubbleLineOpen());
+      assertTrue(!envelope.isEnvelopeClosed());
+      assertTrue(envelope.getOpenBubbleLineTemperature() < 110.0);
+      double[] cricondentherm = ops.get("cricondentherm");
+      double[] cricondenbar = ops.get("cricondenbar");
+      assertEquals(therm, cricondentherm[0], 0.2);
+      assertEquals(bar, cricondenbar[1], 0.3);
+
+      assertEquals(2, phases(lightGas, amount, cricondentherm[0] - 0.5, cricondentherm[1]));
+      assertEquals(1, phases(lightGas, amount, cricondentherm[0] + 0.5, cricondentherm[1]));
+      assertEquals(2, phases(lightGas, amount, cricondenbar[0], cricondenbar[1] - 0.5));
+      assertEquals(1, phases(lightGas, amount, cricondenbar[0], cricondenbar[1] + 0.5));
+    }
+  }
+
+  /** With much hydrogen the pressure rises all the way from the critical point, so there is no highest pressure. */
+  @Test
+  void muchHydrogenHasNoCricondenbar() {
+    ThermodynamicOperations ops = new ThermodynamicOperations(gasWith("hydrogen", 0.20, 288.15, 1.01325));
+    ops.calcPTphaseEnvelope();
+    assertTrue(((PTPhaseEnvelopeMichelsen) ops.getOperation()).isBubbleLineOpen());
+    assertTrue(Double.isNaN(ops.get("cricondenbar")[1]));
+    double[] therm = ops.get("cricondentherm");
+    assertEquals(2, phases("hydrogen", 0.20, therm[0] - 0.5, therm[1]));
+    assertEquals(1, phases("hydrogen", 0.20, therm[0] + 0.5, therm[1]));
+  }
+
+  /** A trace that ends on the dew line is still an error. */
+  @Test
+  void pressureLimitOnTheDewLineIsAnError() {
+    PTPhaseEnvelopeMichelsen envelope = new PTPhaseEnvelopeMichelsen(gasWith("hydrogen", 0.05, 288.15, 1.01325), null,
+        1.0 - 1.0e-10, 1.0, false);
+    envelope.setMaxPressure(60.0);
+    assertThrows(IllegalStateException.class, envelope::run);
+    assertTrue(!envelope.isBubbleLineOpen());
   }
 
   /** Check the explicit failure contract while retaining finite, converged diagnostic segments. */
@@ -994,8 +1076,8 @@ public class PTPhaseEnvelopeRobustnessTest {
   /**
    * Methane + n-heptane (80/20) with SRK has one critical point, and below about 140 K its bubble curve continues as a
    * liquid-liquid boundary that rises with falling temperature. The trace follows that boundary to the pressure limit,
-   * so the envelope is open and is reported as such. A flash, which does not use the tracer, confirms two liquids below
-   * the boundary and one above.
+   * so the bubble line is open and is reported as such. A flash, which does not use the tracer, confirms two liquids
+   * below the boundary and one above.
    */
   @Test
   void testOneCP_MethaneHeptane() {
@@ -1005,10 +1087,11 @@ public class PTPhaseEnvelopeRobustnessTest {
     fluid.setMixingRule("classic");
 
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-    IllegalStateException open = assertThrows(IllegalStateException.class, ops::calcPTphaseEnvelope);
-    assertTrue(open.getMessage().contains("limit"));
+    ops.calcPTphaseEnvelope();
 
     PTPhaseEnvelopeMichelsen env = (PTPhaseEnvelopeMichelsen) ops.getOperation();
+    assertTrue(env.isBubbleLineOpen());
+    assertTrue(!env.isEnvelopeClosed());
     assertEquals(1, env.getNumberOfCriticalPoints());
     assertEquals(396.90, ops.get("criticalPoint1")[0], 0.05);
     assertEquals(240.15, ops.get("criticalPoint1")[1], 0.05);
@@ -1092,7 +1175,7 @@ public class PTPhaseEnvelopeRobustnessTest {
   /**
    * Highly asymmetric: methane/n-hexane/nC10 (80/10/10). The large size difference between CH4 and nC10 creates a very
    * wide boundary that continues into liquid-liquid equilibrium below its critical crossing. The low-temperature branch
-   * reaches the configured pressure bound, so retained segments must not be reported as a complete VLE loop. The
+   * reaches the configured pressure bound, so the bubble line is open and not reported as a complete VLE loop. The
    * independent SRK onset reference is qualified by {@link AsymmetricSrkLiquidLiquidEnvelopeTest}.
    */
   @Test
@@ -1104,9 +1187,11 @@ public class PTPhaseEnvelopeRobustnessTest {
     fluid.setMixingRule("classic");
 
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-    assertPressureLimitedEnvelope(ops);
+    ops.calcPTphaseEnvelope();
 
     PTPhaseEnvelopeMichelsen env = (PTPhaseEnvelopeMichelsen) ops.getOperation();
+    assertTrue(env.isBubbleLineOpen());
+    assertTrue(!env.isEnvelopeClosed());
     int numCPs = env.getNumberOfCriticalPoints();
 
     assertEquals(1, numCPs, "The liquid-liquid continuation must not create spurious critical crossings");

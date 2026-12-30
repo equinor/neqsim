@@ -7,6 +7,7 @@
 package neqsim.thermodynamicoperations.flashops;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.Locale;
 import neqsim.thermo.ThermodynamicModelSettings;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
@@ -281,7 +282,7 @@ public class PHflash extends Flash {
     lastIterationCount = iterations;
     if (!Double.isFinite(error) || (!stalled && !tightlyConverged && Math.abs(error) > 1e-8)) {
       String message = "PHflash did not converge after " + iterations + " iterations: relative enthalpy residual = "
-          + error;
+          + error + describeLastState();
       if (Double.isFinite(error) && findsThirdFluidPhase()) {
         message += ". A separate TP flash at the last trial temperature and pressure found gas, oil and aqueous phases."
             + " Enable setMultiPhaseCheck(true) on the feed before the inlet flash and recompute the inlet enthalpy.";
@@ -289,6 +290,23 @@ public class PHflash extends Flash {
       throw new ConvergenceException(message);
     }
     return 1.0 / nyTemp;
+  }
+
+  /**
+   * Describe the last trial state for the convergence message. An isolated wrong phase split gives a jump in the
+   * enthalpy curve, which the temperature and the phase fractions make visible.
+   *
+   * @return temperature, pressure and mole fraction of each phase, starting with a separator
+   */
+  private String describeLastState() {
+    StringBuilder text = new StringBuilder(
+        String.format(Locale.ROOT, " at the last trial temperature %.6f K and %.6f bara, phase mole fractions:",
+            system.getTemperature(), system.getPressure()));
+    for (int i = 0; i < system.getNumberOfPhases(); i++) {
+      text.append(i == 0 ? " " : ", ").append(system.getPhase(i).getType())
+          .append(String.format(Locale.ROOT, " %.6f", system.getBeta(i)));
+    }
+    return text.toString();
   }
 
   /**

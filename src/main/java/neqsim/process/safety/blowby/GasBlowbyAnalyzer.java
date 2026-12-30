@@ -5,7 +5,9 @@ import java.util.ArrayList;
 import java.util.List;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * Screening calculator for HP-to-LP gas blowby through a failed-open restriction (for example a level-control valve
@@ -20,7 +22,14 @@ import neqsim.thermo.system.SystemInterface;
  *
  * <p>
  * This is a screening tool: real valve trim, two-phase carry-over and transient inventory effects are not modelled. The
- * specific-heat ratio and molar mass may be supplied directly or derived from a NeqSim fluid.
+ * specific-heat ratio and molar mass may be supplied directly or derived from a NeqSim fluid. The fluid may be the
+ * whole separator content: it is flashed at upstream conditions, and only its gas phase is used.
+ * </p>
+ *
+ * <p>
+ * The nozzle relations treat the gas as ideal (compressibility factor 1). The real rate of a dense gas is higher, by a
+ * few percent for natural gas at 100 bara and by more than ten percent for CO2 at 60 bara. Add a margin when a relief
+ * capacity is only just large enough.
  * </p>
  *
  * @author ESOL
@@ -182,7 +191,13 @@ public class GasBlowbyAnalyzer implements Serializable {
   /**
    * Sets a NeqSim fluid from which the specific-heat ratio and molar mass are derived during {@link #analyze()}.
    *
-   * @param gas the gas fluid; not null
+   * <p>
+   * This can be the gas alone or the whole separator content. The fluid is flashed at upstream pressure and
+   * temperature, and only the gas phase is used, because that is what flows when the liquid level is lost. The given
+   * fluid is not changed.
+   * </p>
+   *
+   * @param gas the gas, or a fluid that has a gas phase at upstream conditions; not null
    * @return this analyzer for chaining
    */
   public GasBlowbyAnalyzer setGas(SystemInterface gas) {
@@ -216,14 +231,18 @@ public class GasBlowbyAnalyzer implements Serializable {
    * Runs the gas blowby screening.
    *
    * @return an immutable {@link GasBlowbyResult}
-   * @throws IllegalStateException if mandatory inputs are missing or non-physical
+   * @throws IllegalStateException if mandatory inputs are missing or non-physical, or if the given fluid cannot be
+   * flashed or has no gas phase at upstream conditions
    */
   public GasBlowbyResult analyze() {
     List<String> warnings = new ArrayList<String>();
     validateInputs();
 
-    double k = resolveSpecificHeatRatio(warnings);
-    double m = resolveMolarMass(warnings);
+    // One flash is enough for both properties, and none is needed when both are given.
+    boolean needsFluid = Double.isNaN(specificHeatRatio) || Double.isNaN(molarMassKgPerMol);
+    SystemInterface upstreamGas = needsFluid ? findUpstreamGas(warnings) : null;
+    double k = resolveSpecificHeatRatio(upstreamGas, warnings);
+    double m = resolveMolarMass(upstreamGas);
 
     double p1Pa = upstreamPressureBara * 1.0e5;
     double p2Pa = downstreamPressureBara * 1.0e5;
@@ -296,58 +315,75 @@ public class GasBlowbyAnalyzer implements Serializable {
   }
 
   /**
-   * Resolves the specific-heat ratio, preferring an explicit value and falling back to a NeqSim fluid.
+   * Finds the gas that flows through the restriction when the liquid level is lost.
+   *
+   * <p>
+   * The fluid is flashed at upstream pressure and temperature, and the gas phase is taken out as a fluid of its own.
+   * The properties of the whole system cannot be used when liquid is present: its isentropic exponent mixes the volume
+   * and compressibility of all phases and becomes 100 or more, and its molar mass includes the liquid.
+   * </p>
    *
    * @param warnings list to append warnings to
-   * @return the specific-heat ratio to use
+   * @return the gas at upstream conditions, with initialized properties
+   * @throws IllegalStateException if the flash fails or gives no gas phase
    */
-  private double resolveSpecificHeatRatio(List<String> warnings) {
-    if (!Double.isNaN(specificHeatRatio)) {
-      return specificHeatRatio;
-    }
+  private SystemInterface findUpstreamGas(List<String> warnings) {
+    SystemInterface state = gas.clone();
     try {
-      SystemInterface state = gas.clone();
       state.setPressure(upstreamPressureBara, "bara");
       state.setTemperature(upstreamTemperatureK);
-      new neqsim.thermodynamicoperations.ThermodynamicOperations(state).TPflash();
-      state.initProperties();
-      double k = state.getKappa();
-      if (Double.isNaN(k) || k <= 1.0) {
-        warnings.add("Fluid Cp/Cv non-physical; using default specific-heat ratio 1.3");
-        return 1.3;
-      }
-      return k;
-    } catch (Exception ex) {
-      warnings.add("Failed to evaluate Cp/Cv from fluid (" + ex.getMessage() + "); using default 1.3");
-      return 1.3;
+      new ThermodynamicOperations(state).TPflash();
+    } catch (RuntimeException ex) {
+      throw new IllegalStateException("the fluid could not be flashed at upstream pressure and temperature", ex);
     }
+    if (!state.hasPhaseType(PhaseType.GAS)) {
+      throw new IllegalStateException("the fluid has no gas phase at upstream pressure and temperature; check the fluid"
+          + " and the conditions, or supply both specific-heat ratio and molar mass directly");
+    }
+    if (state.getNumberOfPhases() > 1) {
+      state = state.phaseToSystem(state.getPhaseNumberOfPhase(PhaseType.GAS));
+      warnings.add("The fluid has liquid at upstream conditions; only its gas phase is used. Liquid carried over with"
+          + " the gas is not included.");
+    }
+    state.initProperties();
+    return state;
   }
 
   /**
-   * Resolves the molar mass, preferring an explicit value and falling back to a NeqSim fluid.
+   * Resolves the specific-heat ratio, preferring an explicit value and falling back to the gas from the fluid.
    *
+   * @param upstreamGas gas at upstream conditions; only used without an explicit value
    * @param warnings list to append warnings to
-   * @return the molar mass in kg/mol to use
+   * @return the specific-heat ratio to use
    */
-  private double resolveMolarMass(List<String> warnings) {
+  private double resolveSpecificHeatRatio(SystemInterface upstreamGas, List<String> warnings) {
+    if (!Double.isNaN(specificHeatRatio)) {
+      return specificHeatRatio;
+    }
+    double k = upstreamGas.getKappa();
+    if (!Double.isFinite(k) || k <= 1.0) {
+      warnings.add("Fluid Cp/Cv non-physical; using default specific-heat ratio 1.3");
+      return 1.3;
+    }
+    return k;
+  }
+
+  /**
+   * Resolves the molar mass, preferring an explicit value and falling back to the gas from the fluid.
+   *
+   * @param upstreamGas gas at upstream conditions; only used without an explicit value
+   * @return the molar mass in kg/mol to use
+   * @throws IllegalStateException if the gas has no valid molar mass
+   */
+  private double resolveMolarMass(SystemInterface upstreamGas) {
     if (!Double.isNaN(molarMassKgPerMol)) {
       return molarMassKgPerMol;
     }
-    try {
-      SystemInterface state = gas.clone();
-      state.setPressure(upstreamPressureBara, "bara");
-      state.setTemperature(upstreamTemperatureK);
-      new neqsim.thermodynamicoperations.ThermodynamicOperations(state).TPflash();
-      double mm = state.getMolarMass("kg/mol");
-      if (Double.isNaN(mm) || mm <= 0.0) {
-        warnings.add("Fluid molar mass non-physical; using default 0.018 kg/mol");
-        return 0.018;
-      }
-      return mm;
-    } catch (Exception ex) {
-      warnings.add("Failed to evaluate molar mass from fluid (" + ex.getMessage() + "); using default 0.018 kg/mol");
-      return 0.018;
+    double molarMass = upstreamGas.getMolarMass("kg/mol");
+    if (!Double.isFinite(molarMass) || molarMass <= 0.0) {
+      throw new IllegalStateException("the gas phase of the fluid has no valid molar mass: " + molarMass + " kg/mol");
     }
+    return molarMass;
   }
 
   /**

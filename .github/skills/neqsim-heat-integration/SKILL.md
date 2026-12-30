@@ -2,7 +2,7 @@
 name: neqsim-heat-integration
 version: "1.0.0"
 description: "Pinch analysis and heat integration — composite curves, ΔTmin selection, MER targeting, grand composite, HEN synthesis, retrofit. USE WHEN: a task involves reducing utility cost, evaluating heat recovery, sizing utility duties, or comparing process alternatives on energy efficiency. Anchors on neqsim.process.equipment.heatexchanger.heatintegration.PinchAnalysis."
-last_verified: "2026-11-26"
+last_verified: "2026-12-26"
 requires:
   java_packages: [neqsim.process.equipment.heatexchanger.heatintegration]
 ---
@@ -110,7 +110,7 @@ Identify cross-pinch transfer with stream-level diagnostics (each violation cost
 
 | Mistake                                                 | Fix                                                                       |
 | ------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Using mass flow instead of mCp                          | mCp = ṁ × cp (kW/K); for phase-change, treat as multiple linear segments  |
+| Using mass flow instead of mCp                          | mCp = ṁ × cp (kW/K); for phase-change, use `fromProcessSystem` or `addProcessStream`, which follow the real heat curve, or give several linear segments  |
 | Single ΔTmin for both gas–gas and liquid–liquid         | Use stream-individual film coefficients or split into zones               |
 | Counting reboiler/condenser duties as process streams   | They are utilities — exclude or model as utility curves above pinch       |
 | Ignoring soft constraints (forbidden matches)           | Note them in the report; pinch gives the target, HEN respects constraints |

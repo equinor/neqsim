@@ -77,11 +77,22 @@ public class BaseContract implements ContractInterface {
         StandardInterface method = getMethod(system, dataSet.getString("METHOD"));
         double referencePressure = Double.parseDouble(dataSet.getString("ReferencePbar"));
         method.setReferencePressure(referencePressure);
+        String unit = dataSet.getString("UNIT");
+        double combustionTemperature = Double.parseDouble(dataSet.getString("ReferenceTdegC"));
+        double measurementTemperature = combustionTemperature;
+        if (method instanceof Standard_ISO6976) {
+          // The bundled GCV/Wobbe rows use Sm3 (15 C) and a distinct combustion reference.
+          if (unit.trim().replace("³", "3").replace("m^3", "m3").endsWith("/Sm3")) {
+            measurementTemperature = 15.0;
+          }
+          Standard_ISO6976 gasQuality = (Standard_ISO6976) method;
+          gasQuality.setVolRefT(measurementTemperature);
+          gasQuality.setEnergyRefT(combustionTemperature);
+        }
         spesifications.add(getSpecification(method, dataSet.getString("NAME"), dataSet.getString("SPECIFICATION"),
             dataSet.getString("COUNTRY"), dataSet.getString("TERMINAL"),
-            Double.parseDouble(dataSet.getString("MINVALUE")), Double.parseDouble(dataSet.getString("MAXVALUE")),
-            dataSet.getString("UNIT"), Double.parseDouble(dataSet.getString("ReferenceTdegC")),
-            Double.parseDouble(dataSet.getString("ReferenceTdegC")), referencePressure, "")); // dataSet.getString("Comments"));
+            Double.parseDouble(dataSet.getString("MINVALUE")), Double.parseDouble(dataSet.getString("MAXVALUE")), unit,
+            measurementTemperature, combustionTemperature, referencePressure, "")); // dataSet.getString("Comments"));
         // System.out.println(dataSet.getString("Comments"));
         // System.out.println("specification added..." + numb);
       }

@@ -96,6 +96,84 @@ public class ProductionOptimizerTest {
     Assertions.assertTrue(softViolated, "Soft constraint should be tracked as violated without blocking feasibility");
   }
 
+  /**
+   * A smooth scalar objective isolates search termination from the physical optimizer's candidate replay.
+   */
+  private OptimizationResult scalarSearch(SearchMode mode, int maxIterations, int stagnationIterations,
+      double tolerance, boolean constantScore) {
+    SystemSrkEos system = new SystemSrkEos(298.15, 15.0);
+    system.addComponent("methane", 1.0);
+    Stream feed = new Stream("feed", system);
+    feed.setFlowRate(45.0, "kg/hr");
+    ProcessSystem process = new ProcessSystem();
+    process.add(feed);
+    ManipulatedVariable variable = new ManipulatedVariable("flow", 20.0, 100.0, "kg/hr",
+        (proc, value) -> feed.setFlowRate(value, "kg/hr"));
+    OptimizationConfig config = new OptimizationConfig(20.0, 100.0).searchMode(mode).maxIterations(maxIterations)
+        .stagnationIterations(stagnationIterations).tolerance(tolerance);
+    OptimizationObjective objective = new OptimizationObjective("quadratic",
+        proc -> constantScore ? 1.0 : Math.pow(feed.getFlowRate("kg/hr") - 53.15, 2), 1.0, ObjectiveType.MINIMIZE);
+    OptimizationResult result = new ProductionOptimizer().optimize(process, Collections.singletonList(variable), config,
+        Collections.singletonList(objective), Collections.emptyList());
+    Assertions.assertTrue(result.isFeasible());
+    Assertions.assertEquals(result.getDecisionVariables().get("flow"), feed.getFlowRate("kg/hr"), 1e-8);
+    return result;
+  }
+
+  @Test
+  public void goldenSectionDistinguishesBudgetFromTolerance() {
+    OptimizationResult capped = scalarSearch(SearchMode.GOLDEN_SECTION_SCORE, 3, 5, 0.05, false);
+    Assertions.assertEquals(SearchTermination.ITERATION_LIMIT, capped.getSearchTermination());
+    Assertions.assertEquals(3, capped.getIterations());
+    Assertions.assertTrue(capped.exportIterationHistoryAsJson().contains("\"searchTermination\": \"ITERATION_LIMIT\""));
+    Assertions.assertTrue(capped.getFinalSearchWidths().get("flow") > 0.05);
+    Assertions.assertTrue(Math.abs(capped.getDecisionVariables().get("flow") - 53.15) > 0.05);
+
+    OptimizationResult finished = scalarSearch(SearchMode.GOLDEN_SECTION_SCORE, 60, 5, 0.05, false);
+    Assertions.assertEquals(SearchTermination.CONVERGED, finished.getSearchTermination());
+    Assertions.assertTrue(finished.getIterations() < 60);
+    Assertions.assertTrue(finished.getFinalSearchWidths().get("flow") <= 0.05);
+    Assertions.assertEquals(53.15, finished.getDecisionVariables().get("flow"), 0.05);
+    Assertions.assertThrows(UnsupportedOperationException.class,
+        () -> finished.getFinalSearchWidths().put("flow", 0.0));
+  }
+
+  @Test
+  public void intervalSearchRecordsActualIterationCount() {
+    OptimizationResult capped = scalarSearch(SearchMode.BINARY_FEASIBILITY, 1, 5, 0.05, false);
+    Assertions.assertEquals(1, capped.getIterations());
+    Assertions.assertEquals(SearchTermination.ITERATION_LIMIT, capped.getSearchTermination());
+    Assertions.assertEquals(40.0, capped.getFinalSearchWidths().get("flow"), 1e-10);
+    OptimizationResult finished = scalarSearch(SearchMode.BINARY_FEASIBILITY, 60, 5, 0.05, false);
+    Assertions.assertEquals(SearchTermination.CONVERGED, finished.getSearchTermination());
+    Assertions.assertTrue(finished.getFinalSearchWidths().get("flow") <= 0.05);
+  }
+
+  @Test
+  public void nelderMeadReportsBudgetRatherThanInventingConvergence() {
+    OptimizationResult capped = scalarSearch(SearchMode.NELDER_MEAD_SCORE, 3, 5, 0.05, false);
+    Assertions.assertEquals(SearchTermination.ITERATION_LIMIT, capped.getSearchTermination());
+    Assertions.assertEquals(3, capped.getIterations());
+    Assertions.assertTrue(capped.getFinalSearchWidths().get("flow") > 0.05);
+    OptimizationResult tightSimplex = scalarSearch(SearchMode.NELDER_MEAD_SCORE, 60, 5, 0.05, false);
+    Assertions.assertEquals(SearchTermination.ITERATION_LIMIT, tightSimplex.getSearchTermination());
+    Assertions.assertEquals(60, tightSimplex.getIterations());
+    Assertions.assertTrue(tightSimplex.getFinalSearchWidths().get("flow") <= 0.05);
+    Assertions.assertEquals(53.15, tightSimplex.getDecisionVariables().get("flow"), 0.05);
+  }
+
+  @Test
+  public void particleSwarmReportsStagnationAndBudgetSeparately() {
+    OptimizationResult capped = scalarSearch(SearchMode.PARTICLE_SWARM_SCORE, 1, 5, 0.05, false);
+    Assertions.assertEquals(SearchTermination.ITERATION_LIMIT, capped.getSearchTermination());
+    Assertions.assertEquals(1, capped.getIterations());
+    Assertions.assertTrue(capped.getFinalSearchWidths().isEmpty());
+    OptimizationResult stagnated = scalarSearch(SearchMode.PARTICLE_SWARM_SCORE, 60, 2, 0.05, true);
+    Assertions.assertEquals(SearchTermination.STAGNATED, stagnated.getSearchTermination());
+    Assertions.assertEquals(2, stagnated.getIterations());
+    Assertions.assertTrue(stagnated.getFinalSearchWidths().isEmpty());
+  }
+
   @Test
   public void testGoldenSectionSearchTracksHistory() {
     SystemSrkEos testSystem = new SystemSrkEos(298.15, 10.0);
@@ -724,8 +802,8 @@ public class ProductionOptimizerTest {
     double liquidDensity = separator.getThermoSystem().getPhase("oil").getDensity("kg/m3");
     double allowableGasVelocity = Math.min(design.getMaxGasVelocityLimit(),
         design.getGasLoadFactor() * Math.sqrt((liquidDensity - gasDensity) / gasDensity));
-    // Sizing retains its EOS-volume basis; operating utilization uses density-corrected flow.
-    double gasSizingFlow = separator.getThermoSystem().getPhase("gas").getVolume("m3");
+    // Both sizing and operating utilization use the actual gas flow from mass flow and density.
+    double gasSizingFlow = separator.getThermoSystem().getPhase("gas").getFlowRate("kg/sec") / gasDensity;
     double liquidSizingFlow = separator.getThermoSystem().getPhase("oil").getVolume("m3");
     double gasDiameter = Math.sqrt(4.0 * gasSizingFlow / (Math.PI * allowableGasVelocity * design.getFg()));
     double requiredLiquidVolume = liquidSizingFlow * retentionTime * design.getFoamAllowanceFactor()

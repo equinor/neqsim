@@ -1,5 +1,9 @@
 package neqsim.standards.gasquality;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import neqsim.standards.SpecificationLimit;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.system.SystemInterface;
@@ -212,6 +216,24 @@ public class Standard_EN16723 extends neqsim.standards.Standard {
       return "mg/m3";
     }
     return "MJ/m3";
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public List<SpecificationLimit> getSpecificationLimits() {
+    if (part != 1) {
+      return Arrays.asList(new SpecificationLimit("methane", methaneContent, "mol%", methaneMinPart2, Double.NaN),
+          new SpecificationLimit("CO2", co2Content, "mol%", Double.NaN, co2MaxPart2),
+          new SpecificationLimit("oxygen", o2Content, "mol%", Double.NaN, o2MaxPart2));
+    }
+    List<SpecificationLimit> limits = new ArrayList<>(
+        Arrays.asList(new SpecificationLimit("CO2", co2Content, "mol%", Double.NaN, co2MaxPart1),
+            new SpecificationLimit("oxygen", o2Content, "mol%", Double.NaN, o2MaxPart1),
+            new SpecificationLimit("hydrogen", h2Content, "mol%", Double.NaN, h2MaxPart1),
+            new SpecificationLimit("totalInerts", totalInerts, "mol%", Double.NaN, totalInertsMaxPart1)));
+    // Part 1 also needs EN 16726. The strictest limit of a component decides.
+    limits.addAll(en16726.getSpecificationLimits());
+    return limits;
   }
 
   /** {@inheritDoc} */

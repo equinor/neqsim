@@ -21,6 +21,57 @@ import neqsim.mcp.catalog.ExampleCatalog;
  */
 class ProcessRunnerTest {
 
+  /** The fuel feed is matched to the consumed fuel port for this particular driver and compressor load. */
+  private static final String DRIVER_TRAIN = """
+      {"fluid":{"model":"SRK","temperature":303.15,"pressure":30.0,"mixingRule":"classic",
+      "components":{"methane":0.95,"ethane":0.05}},"process":[
+      {"type":"Stream","name":"feed","properties":{"flowRate":[20000,"kg/hr"]}},
+      {"type":"Stream","name":"fuel","properties":{"flowRate":[285.97,"kg/hr"]}},
+      {"type":"Compressor","name":"K1","inlet":"feed","properties":{"outletPressure":60.0,"isentropicEfficiency":0.75}},
+      {"type":"GasTurbineUnit","name":"GT1","inlet":"fuel","catalogModel":"TAURUS_60","compressors":["K1"]}]}
+      """;
+
+  @Test
+  void gasTurbineDrivesCompressorAndSurvivesReplay() {
+    JsonObject response = JsonParser.parseString(ProcessRunner.validateAndRun(DRIVER_TRAIN)).getAsJsonObject();
+    assertEquals("success", response.get("status").getAsString(), response.toString());
+    assertEquals("passed", response.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    JsonObject report = response.getAsJsonObject("report");
+    JsonObject gt = report.getAsJsonObject("GT1");
+    double demand = report.getAsJsonObject("K1").get("power").getAsDouble() * 1000;
+    assertTrue(demand > 790000 && demand < 810000);
+    assertEquals(demand, gt.get("demandedPowerW").getAsDouble(), 1e-5);
+    assertEquals(5700000, gt.get("availablePowerW").getAsDouble(), 1e-5);
+    assertEquals(demand / 5700000, gt.get("loadFraction").getAsDouble(), 1e-9);
+    assertFalse(gt.get("overloaded").getAsBoolean());
+    String replay = ProcessRunner.validateAndRun(response.get("processDefinition").toString());
+    JsonObject rerun = JsonParser.parseString(replay).getAsJsonObject().getAsJsonObject("report");
+    assertEquals(demand, rerun.getAsJsonObject("GT1").get("demandedPowerW").getAsDouble(), 1.0);
+  }
+
+  @Test
+  void turbineConfigurationIsSpecificToTheDriverAndRequiresFuel() {
+    JsonObject train = JsonParser.parseString(DRIVER_TRAIN).getAsJsonObject();
+    JsonObject gt = train.getAsJsonArray("process").get(3).getAsJsonObject();
+    gt.add("shaft", JsonParser.parseString("""
+        {"ratedRpm":3000,"minRpm":1800,"maxRpm":3300,"inertiaKgM2":30,"droop":0.04,"strokeRatePerS":0.5}
+        """));
+    assertTrue(
+        JsonParser.parseString(Validator.validate(train.toString())).getAsJsonObject().get("valid").getAsBoolean());
+    gt.remove("shaft");
+    gt.remove("inlet");
+    assertTrue(ProcessRunner.validateAndRun(train.toString()).contains("MISSING_TURBINE_FUEL"));
+    gt.addProperty("inlet", "fuel");
+    gt.addProperty("type", "Compressor");
+    assertTrue(Validator.validate(train.toString()).contains("MISPLACED_UNIT_PARAMETERS"));
+    gt.addProperty("type", "GasTurbineUnit");
+    JsonObject nested = new JsonObject();
+    nested.add("catalogModel", gt.remove("catalogModel"));
+    nested.add("compressors", gt.remove("compressors"));
+    gt.add("properties", nested);
+    assertTrue(Validator.validate(train.toString()).contains("MISPLACED_TURBINE_CONFIGURATION"));
+  }
+
   /**
    * Exercises the same validation and execution paths as the MCP tools, including a JSON export round trip.
    */
@@ -214,6 +265,31 @@ class ProcessRunnerTest {
     assertTrue(root.getAsJsonObject("data").has("designReport"));
     assertTrue(root.getAsJsonObject("data").has("utilizationSnapshot"));
     assertTrue(root.getAsJsonObject("data").has("bottleneckRanking"));
+  }
+
+  /** The refrigeration duty of NeqSim-Colab issue 859 is sized as a screw compressor with weight and footprint. */
+  @Test
+  void testAutoSizingReportsTheSelectedCompressorType() {
+    String json = "{\"autoSizing\": {\"enabled\": true}, \"fluid\": {\"model\": \"PR\", \"temperature\": 198.15,"
+        + "\"pressure\": 2.0, \"components\": {\"ethane\": 1.0}}, \"process\": ["
+        + "{\"type\": \"Stream\", \"name\": \"feed\", \"properties\": {\"flowRate\": [10760.0, \"kg/hr\"]}},"
+        + "{\"type\": \"Compressor\", \"name\": \"K-1\", \"inlet\": \"feed\", \"properties\": {"
+        + "\"outletPressure\": [15.0, \"bara\"], \"isentropicEfficiency\": 0.75, \"compressorType\": \"TYPE\"}}]}";
+    JsonObject root = JsonParser.parseString(ProcessRunner.run(json.replace("TYPE", "auto"))).getAsJsonObject();
+    assertEquals("success", root.get("status").getAsString(), root.toString());
+    JsonObject item = root.getAsJsonObject("autoSizing").getAsJsonArray("equipment").get(0).getAsJsonObject();
+    assertEquals("sized", item.get("status").getAsString());
+    assertEquals("screw", item.get("compressorType").getAsString());
+    assertTrue(item.get("compressorTypeReason").getAsString().contains("first type that fits"));
+    assertEquals(321.0, item.getAsJsonObject("compressorDesign").get("rotorDiameter_mm").getAsDouble(), 1.0e-9);
+    assertTrue(item.get("packageWeight_kg").getAsDouble() > 3000.0);
+    assertTrue(item.get("packageLength_m").getAsDouble() >= 4.0);
+    assertFalse(root.toString().contains("impeller sizing failed"));
+
+    JsonObject refused = JsonParser.parseString(ProcessRunner.run(json.replace("TYPE", "scroll"))).getAsJsonObject();
+    assertEquals("error", refused.get("status").getAsString());
+    assertTrue(refused.toString().contains("INVALID_COMPRESSOR_TYPE"));
+    assertTrue(neqsim.mcp.catalog.SchemaCatalog.processInputSchema().contains("compressorType"));
   }
 
   @Test
@@ -507,6 +583,27 @@ class ProcessRunnerTest {
     }
   }
 
+  /** Compare the report to the property getters on the same solved stream. */
+  @Test
+  void streamSummaryExportsSpecificThermodynamicProperties() {
+    JsonObject request = JsonParser.parseString(ExampleCatalog.processCompressionWithCooling()).getAsJsonObject();
+    request.addProperty("includeStreamSummary", true);
+    java.util.concurrent.atomic.AtomicReference<neqsim.process.processmodel.ProcessSystem> solved = new java.util.concurrent.atomic.AtomicReference<>();
+    JsonObject response = JsonParser.parseString(ProcessRunner.validateAndRun(request.toString(), solved::set))
+        .getAsJsonObject();
+    assertEquals("success", response.get("status").getAsString(), response.toString());
+    JsonObject rows = response.getAsJsonObject("data").getAsJsonObject("operatingReport").getAsJsonObject("streams");
+    assertTrue(rows.size() > 1, rows.toString());
+    JsonObject row = rows.getAsJsonObject("feed");
+    neqsim.thermo.system.SystemInterface fluid = solved.get().getAllStreams().stream()
+        .filter(stream -> "feed".equals(stream.getName())).findFirst().orElseThrow().getFluid();
+    assertEquals(fluid.getEnthalpy("kJ/kg"), row.get("specificEnthalpy_kJ_kg").getAsDouble(), 1e-9);
+    assertEquals(fluid.getEntropy("kJ/kgK"), row.get("specificEntropy_kJ_kg_K").getAsDouble(), 1e-9);
+    assertEquals(fluid.getDensity("kg/m3"), row.get("density_kg_m3").getAsDouble(), 1e-9);
+    assertEquals(fluid.getModelName(), row.get("fluidModel").getAsString());
+    assertEquals(fluid.isUsingIdealGasEnthalpyOfFormation(), row.get("includesFormationEnthalpy").getAsBoolean());
+  }
+
   /** Compare the gas split to the independent outlet molar flows. */
   @Test
   void compactFractionUsesTheGasPhaseEvenWhenTheFirstPhaseIsLiquid() {
@@ -772,6 +869,20 @@ class ProcessRunnerTest {
     throw new AssertionError("Process unit not found: " + name);
   }
 
+  /** Checks the runProcess gate for the ethane condenser in Colab #866. */
+  @Test
+  void coldCondenserWarnsWithoutFailing() {
+    String model = ("{'fluid':{'model':'SRK','temperature':353.15,'pressure':30.0,'mixingRule':'classic',"
+        + "'components':{'ethane':1.0}},'process':[{'type':'Stream','name':'feed',"
+        + "'properties':{'flowRate':[10000.0,'kg/hr']}},{'type':'Cooler','name':'Condenser','inlet':'feed',"
+        + "'properties':{'outTemperature':[8,'C']}}]}").replace('\'', '"');
+    JsonObject result = JsonParser.parseString(ProcessRunner.run(model)).getAsJsonObject();
+    assertEquals("warning", result.getAsJsonObject("qualityGate").get("verdict").getAsString(), result::toString);
+    String validation = result.getAsJsonObject("validation").toString();
+    assertTrue(validation.contains("COOLER_NEEDS_COLD_UTILITY"), validation);
+    assertTrue(validation.contains("8.00 C") && validation.contains("cascade"), validation);
+  }
+
   @Test
   void imposedOutletImbalanceFailsProcessGate() {
     String definition = "{\"fluid\":{\"model\":\"SRK\",\"components\":{\"methane\":0.7,\"n-heptane\":0.3}},"
@@ -809,5 +920,106 @@ class ProcessRunnerTest {
         assertEquals("passed", response.getAsJsonObject("qualityGate").get("verdict").getAsString());
       }
     }
+  }
+
+  /**
+   * Builds a feed stream and one heater or cooler. All exchanger cases are synthetic.
+   *
+   * @param type Heater or Cooler
+   * @param name unit name
+   * @param component pure component and fluid name
+   * @param flow mass flow in kg/hr
+   * @param temperatureC feed temperature in C
+   * @param pressure feed pressure in bara
+   * @param properties unit properties as JSON members
+   * @return two process units as JSON
+   */
+  private static String exchangerCase(String type, String name, String component, double flow, double temperatureC,
+      double pressure, String properties) {
+    return "{\"type\":\"Stream\",\"name\":\"" + name + " feed\",\"fluidRef\":\"" + component
+        + "\",\"properties\":{\"flowRate\":[" + flow + ",\"kg/hr\"],\"temperature\":[" + temperatureC
+        + ",\"C\"],\"pressure\":[" + pressure + ",\"bara\"]}},{\"type\":\"" + type + "\",\"name\":\"" + name
+        + "\",\"inlet\":\"" + name + " feed\",\"properties\":{" + properties + "}}";
+  }
+
+  private static String utilitySide(double supply, double utilityReturn, double coefficient) {
+    return "\"utilitySupplyTemperature\":[" + supply + ",\"C\"],\"utilityReturnTemperature\":[" + utilityReturn
+        + ",\"C\"],\"utilityOverallHeatTransferCoefficient\":" + coefficient
+        + ",\"heatExchangerType\":\"SHELL_AND_TUBE\"";
+  }
+
+  private static JsonObject runAutoSized(String... units) {
+    String json = "{\"autoSizing\":{\"enabled\":true},\"fluids\":{"
+        + "\"ethane\":{\"model\":\"PR\",\"temperature\":300.0,\"pressure\":10.0,\"components\":{\"ethane\":1.0}},"
+        + "\"propane\":{\"model\":\"PR\",\"temperature\":300.0,\"pressure\":10.0,\"components\":{\"propane\":1.0}}},"
+        + "\"process\":[" + String.join(",", units) + "]}";
+    return JsonParser.parseString(ProcessRunner.run(json)).getAsJsonObject();
+  }
+
+  private static JsonObject sizedUnit(JsonObject reply, String name) {
+    for (var element : reply.getAsJsonObject("autoSizing").getAsJsonArray("equipment")) {
+      if (name.equals(element.getAsJsonObject().get("name").getAsString())) {
+        return element.getAsJsonObject();
+      }
+    }
+    throw new AssertionError("No sizing entry for " + name + ": " + reply);
+  }
+
+  @Test
+  void cascadeExchangersGetAreaDimensionsAndWeight() {
+    String[] names = {"Evaporator", "Cascade condenser", "Propane condenser", "Desuperheater"};
+    JsonObject reply = runAutoSized(
+        exchangerCase("Heater", names[0], "ethane", 10760.0, -80.0, 2.0,
+            "\"duty\":1000000.0," + utilitySide(-60.0, -65.0, 600.0)),
+        exchangerCase("Cooler", names[1], "ethane", 10760.0, 47.0, 15.0,
+            "\"outTemperature\":[-25.0,\"C\"]," + utilitySide(-33.0, -33.0, 700.0)),
+        exchangerCase("Cooler", names[2], "propane", 23690.0, 78.0, 15.0,
+            "\"outTemperature\":[40.0,\"C\"]," + utilitySide(25.0, 35.0, 800.0)),
+        exchangerCase("Cooler", names[3], "ethane", 10760.0, 90.0, 15.0,
+            "\"outTemperature\":[45.0,\"C\"]," + utilitySide(25.0, 35.0, 200.0)));
+
+    assertEquals("success", reply.get("status").getAsString(), reply.toString());
+    for (String name : names) {
+      JsonObject design = sizedUnit(reply, name).getAsJsonObject("thermalDesign");
+      assertEquals("SCREENING", design.get("status").getAsString(), design.toString());
+      assertEquals("SPECIFIED", design.get("overallCoefficientSource").getAsString());
+      double transferred = design.get("overallCoefficient_W_m2K").getAsDouble() * design.get("area_m2").getAsDouble()
+          * design.get("lmtdCorrectionFactor").getAsDouble() * design.get("meanTemperatureDifference_K").getAsDouble();
+      double duty = 1000.0 * design.get("duty_kW").getAsDouble();
+      assertEquals(duty, transferred, 1.0e-6 * duty, name);
+      assertTrue(design.get("shellInnerDiameter_m").getAsDouble() > 0.0);
+      assertTrue(design.get("tubeCount").getAsInt() > 1);
+      double dry = design.get("dryWeight_kg").getAsDouble();
+      assertTrue(dry > 0.0 && design.get("waterFilledWeight_kg").getAsDouble() > dry);
+    }
+    double condenserArea = sizedUnit(reply, names[2]).getAsJsonObject("thermalDesign").get("area_m2").getAsDouble();
+    assertEquals(227.0, condenserArea, 5.0);
+  }
+
+  @Test
+  void coolerWithoutUtilitySaysThatNoAreaWasCalculated() {
+    JsonObject reply = runAutoSized(
+        exchangerCase("Cooler", "Cooler", "propane", 23690.0, 78.0, 15.0, "\"outTemperature\":[40.0,\"C\"]"));
+    JsonObject design = sizedUnit(reply, "Cooler").getAsJsonObject("thermalDesign");
+    assertEquals("NOT_CALCULATED", design.get("status").getAsString());
+    assertFalse(design.has("area_m2"));
+    assertTrue(design.getAsJsonArray("warnings").toString().contains("UTILITY_NOT_SPECIFIED"));
+  }
+
+  @Test
+  void impossibleUtilityFailsTheSizingAndNamesTheTemperatures() {
+    JsonObject reply = runAutoSized(exchangerCase("Cooler", "Cooler", "propane", 23690.0, 78.0, 15.0,
+        "\"outTemperature\":[40.0,\"C\"]," + utilitySide(45.0, 50.0, 800.0)));
+    JsonObject entry = sizedUnit(reply, "Cooler");
+    assertEquals("failed", entry.get("status").getAsString());
+    assertTrue(entry.get("error").getAsString().contains("temperature cross"), entry.toString());
+    assertEquals(1, reply.getAsJsonObject("autoSizing").get("failedCount").getAsInt());
+  }
+
+  @Test
+  void unknownExchangerTypeIsReported() {
+    JsonObject reply = runAutoSized(exchangerCase("Cooler", "Cooler", "propane", 23690.0, 78.0, 15.0,
+        "\"outTemperature\":[40.0,\"C\"],\"heatExchangerType\":\"KETTLE\""));
+    assertTrue(reply.toString().contains("Unknown heat exchanger type 'KETTLE'"), reply.toString());
   }
 }

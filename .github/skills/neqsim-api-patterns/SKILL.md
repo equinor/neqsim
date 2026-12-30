@@ -1,7 +1,7 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-12-21"
+last_verified: "2026-12-30"
 ---
 
 # NeqSim API Patterns
@@ -30,6 +30,11 @@ the `pvt-simulation` agent. For APIs absent from this recipe list, follow
 For TV/PV flashes pass explicit total volume (`m3`, `L`, `cm3`) or molar
 volume (`m3/mol`). On 3.32.0 use total `m3` only. The one-argument overload
 expects internal volume, not SI. Reject a pressure-limit failure.
+`TVflash` uses `getVolume`, without volume correction. For a measured volume or a
+volume from a reported density use `TVflashCorrectedVolume`; for liquids the pressure
+differs by up to 100 bar or more. MCP `runFlash` `TV` uses the corrected volume.
+NeqSim 3.32.0 can return a TV state with a wrong volume for boiling pure fluids, LPG
+and LNG: compare `getVolume("m3")` with the target. Later versions throw instead.
 
 **Default policy: prefer MCP** for a bounded calculation when its capabilities
 and version fit the request. Reproducible Python or Java is also appropriate
@@ -76,6 +81,13 @@ For ISO 6976 on `calculateStandard`, specify `volumeReferenceTemperature_C`,
 Check `edition` and `energyUnit` before selecting a result key. Older 3.32.0
 servers ignore the 2016 reference options; use the four-argument Java constructor there.
 
+The other standards of `calculateStandard` give named values with the unit in the name.
+AGA3 needs `orificeDiameter_mm`, `pipeDiameter_mm` and `differentialPressure_mbar`, AGA7 needs
+`pipeDiameter_mm` and `velocity_m_s`, and ISO15112 needs `volumeFlowRate_Sm3_h`. Read
+`specificationLimits` to see which limit failed. A standard without limits says so in
+`specificationCheck`; do not report that as on specification. Servers up to 3.32.0 give no values
+for these standards; use the Java classes there.
+
 When a calculation is not exposed by a curated MCP domain tool, use the generic runtime index
 before proposing a new tool:
 
@@ -96,15 +108,19 @@ standards before using the result for engineering decisions.
 
 ### MCP tool inputs: schema first, validate, then run
 
-Every calculation tool (`run*`, `sizeEquipment`, `designUtilities`, `calculateStandard`) has a
-tool-specific input schema whose field names and units mirror the runner exactly. Do not guess
-field names such as `flowRate_kg_hr` or `setPressure_barg`:
+Use each calculation tool's input schema (`run*`, `sizeEquipment`, `designUtilities`, `calculateStandard`)
+for documented field names and units. Schema coverage varies by tool and calculation route.
+Do not guess field names such as `flowRate_kg_hr` or `setPressure_barg`:
 
 1. `getSchema("run_relief", "input")` — snake_case or camelCase (`runRelief`) both resolve.
    `required` / `allOf` (mode-dependent, e.g. `case: gas`) / `oneOf` tell you what to send.
 2. `validateInput({"tool": "runRelief", "input": {...}})` — any tool; returns
-   `SCHEMA_VIOLATION` issues naming the missing or mistyped field. Flash and process JSON may
-   also be passed bare (auto-detected).
+   `SCHEMA_VIOLATION` issues naming the missing or mistyped field, and `UNKNOWN_FIELD` warnings
+   on the covered request routes (see the server guide). Fix those too: the warning alone does not
+   invalidate the request, but a schema violation (including a field forbidden by `additionalProperties: false`)
+   does. Do not infer a pressure or temperature basis from an ambiguous hint. A skipped-field caveat
+   means the check was not performed for this request. Flash and process JSON may also be passed bare
+   (auto-detected).
 3. Run, then read `status`, `qualityGate`, `provenance.converged` and `warnings`.
 
 Process JSON pre-flight is strict: `UNRESOLVED_INLET` (an `inlet` naming no unit — feeds are
@@ -252,6 +268,10 @@ and rule/field combinations that would otherwise ignore or symmetrize a coeffici
 - `SSHIFT` / `SSHIFTS` — optional reservoir and surface volume shifts. An explicit zero means zero translation. If both arrays are present, the surface shifts take precedence.
 - `PEDERSEN` — activates Pedersen viscosity model
 
+**Units**: `METRIC` and `FIELD` decks are both converted to K, bara and m3/kmol. A deck without a unit keyword is read as
+`METRIC`. `LAB` and `PVT-M` decks are refused, and so is a deck where the critical point of a known component does not fit
+the unit keyword. Correct the deck then; do not work around the error.
+
 **EOS keyword determines fluid class:**
 - `EOS\nSRK /` → `SystemSrkEos`
 - `EOS\nPR /\nPRCORR` → `SystemPrEos1978`
@@ -361,6 +381,13 @@ ops.calcPTphaseEnvelope();              // Phase envelope
 >     ThermodynamicOperations(c).TPflash(); phases.append(c.getNumberOfPhases())
 > assert phases == [2, 1], "bubble point not bracketed by a phase change"
 > ```
+>
+> **Pure components are different.** `bubblePointPressureFlash()` and
+> `dewPointPressureFlash()` return a vapor pressure only for two separate density roots
+> with equal fugacity, whatever the start pressure, and throw otherwise. NeqSim 3.32.0 and
+> older could return the starting guess for CPA, PC-SAFT and other models that are not plain
+> SRK or PR (CPA propane at 340 K: 38.0 bara instead of 23.9). With those releases, use SRK
+> or PR for the vapor pressure of a pure hydrocarbon.
 
 ### Re-flashing a characterised fluid many times (CRITICAL for loops)
 
@@ -688,7 +715,7 @@ The step count alone leaves Schultz power unchanged.
 ```java
 Compressor comp = new Compressor("Comp", gasStream);
 comp.setOutletPressure(120.0);
-// comp.setIsentropicEfficiency(0.75);
+// comp.setIsentropicEfficiency(0.75);  // fraction above 0 and at most 1; 75 throws
 Stream out = comp.getOutletStream();
 // After run: comp.getPower("kW")
 ```
@@ -784,6 +811,12 @@ Stream out = cooler.getOutletStream();
 
 **IMPORTANT:** Do NOT use `getOutletStream()` when you need a specific
 side — it only returns side 0. Always use `getOutStream(int)`.
+
+With `setUAvalue`, a condensing or evaporating stream is calculated in zones, so the streams cannot
+cross inside. `setDeltaT(kelvin)` keeps the smallest temperature difference at the given approach, also inside.
+With a specified outlet temperature or effectiveness the streams can cross: check that `getInfeasibilityReason()` is
+empty and that `getMinimumInternalTemperatureDifference()` is positive. `getUAvalue()` gives the UA of a specified
+approach or outlet, or NaN when the streams cross. `getTemperatureProfile()` gives the heat curve.
 
 ```java
 HeatExchanger hx = new HeatExchanger("E-100");
@@ -886,13 +919,14 @@ dry_gas = water_dehydration.getSplitStream(0)
 ```java
 Pump pump = new Pump("P-100", liquidStream);
 pump.setOutletPressure(20.0);           // bara
-pump.setIsentropicEfficiency(0.75);     // 0-1
+pump.setIsentropicEfficiency(0.75);     // fraction above 0 and at most 1; 75 stops the run
 Stream out = pump.getOutletStream();
 // After run: pump.getPower("kW")
 ```
 
 **Three operating modes:**
-1. **Isentropic (default):** PS flash → isentropic enthalpy → divide by efficiency → PH flash
+1. **Isentropic (default):** PS flash → isentropic work with the corrected volume → divide by efficiency → PH flash.
+   Power follows the reported density, so check `getDensity("kg/m3")` first (SRK methanol is 22 % too dense)
 2. **Fixed outlet temperature:** `pump.setOutletTemperature(40.0, "C")` → back-calculates power
 3. **Pump chart:** `pump.getPumpChart()` → head, efficiency, NPSH curves
 
@@ -982,7 +1016,8 @@ recycle.setFlowTolerance(1e-3);          // flow convergence (default 1e-2)
 recycle.setTemperatureTolerance(1e-3);   // temperature convergence
 recycle.setCompositionTolerance(1e-3);   // composition convergence
 recycle.setPriority(50);                 // lower = solved first (default 100)
-recycle.setAccelerationMethod("Wegstein"); // or "Direct Substitution", "Broyden"
+recycle.setAccelerationMethod(AccelerationMethod.WEGSTEIN); // or DIRECT_SUBSTITUTION, BROYDEN
+recycle.setFlowAcceleration(true);       // also extrapolate the return flow, for loops that return most of their flow
 ```
 
 **Priority-based nesting:** Set lower priority numbers on inner recycle loops.
@@ -1174,6 +1209,9 @@ String eqType = auto.getEquipmentType("HP Sep");     // "Separator"
 double temp = auto.getVariableValue("HP Sep.gasOutStream.temperature", "C");
 double flow = auto.getVariableValue("HP Sep.gasOutStream.flowRate", "kg/hr");
 
+// A unit of another quantity, for example a power in "bara", throws UnsupportedUnitException.
+// getAllowedUnits(address) lists the units; getUnitWhenNoneGiven(address) names the unit of a read with null.
+
 // Write INPUT variables, then re-run
 auto.setVariableValue("Compressor.outletPressure", 150.0, "bara");
 process.run();
@@ -1225,7 +1263,7 @@ ms.saveToFile("plant_v1.json");
 
 // Version diff
 ProcessModelState.ModelDiff diff = ProcessModelState.compare(v1, v2);
-// diff.getModifiedParameters(), diff.getAddedEquipment(), diff.getRemovedEquipment()
+// diff.getChanges() (unit, property, old and new value), diff.getAddedEquipment(), diff.getRemovedEquipment()
 
 // Compressed bytes for API transfer
 byte[] bytes = ms.toCompressedBytes();
@@ -1361,7 +1399,11 @@ stCalc.calculate();  // Runs mechanical + thermal + vibration
 String json = stCalc.toJson();  // MAWP, wall thickness, U, dP, vibration, cost, BOM
 ```
 
-**Standards:** TEMA R/C/B, ASME VIII Div.1 (UHX-13, UG-27, UG-37, UG-99),
+Report `pressureDesign.tubesheetThickness_mm` as a preliminary plate screen only.
+The calculator does not implement UHX-13. Weight and cost use the separate
+`weights.tubesheetThickness_mm` estimate.
+
+**Standards:** TEMA R/C/B, ASME VIII Div.1 (UG-27, UG-37, UG-99),
 NACE MR0175/ISO 15156, Bell-Delaware, Gnielinski, Von Karman, Connors criterion.
 
 ## CO2 Injection Well Analysis

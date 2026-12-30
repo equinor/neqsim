@@ -398,6 +398,7 @@ public final class DexpiXmlReader {
       equipmentMap.put("ShellAndTubeHeatExchanger", EquipmentEnum.HeatExchanger);
       equipmentMap.put("TubularHeatExchanger", EquipmentEnum.HeatExchanger);
       equipmentMap.put("AirCooledHeatExchanger", EquipmentEnum.HeatExchanger);
+      equipmentMap.put("Pump", EquipmentEnum.Pump);
       equipmentMap.put("CentrifugalPump", EquipmentEnum.Pump);
       equipmentMap.put("ReciprocatingPump", EquipmentEnum.Pump);
       equipmentMap.put("CentrifugalCompressor", EquipmentEnum.Compressor);
@@ -409,7 +410,7 @@ public final class DexpiXmlReader {
       equipmentMap.put("Column", EquipmentEnum.Column);
       equipmentMap.put("Agitator", EquipmentEnum.Mixer);
       equipmentMap.put("Boiler", EquipmentEnum.Heater);
-      equipmentMap.put("Filter", EquipmentEnum.Separator);
+      equipmentMap.put("Filter", EquipmentEnum.Filter);
       equipmentMap.put("Cyclone", EquipmentEnum.Separator);
       equipmentMap.put("InlineAnalyzer", EquipmentEnum.Calculator);
       equipmentMap.put("GasAnalyzer", EquipmentEnum.Calculator);

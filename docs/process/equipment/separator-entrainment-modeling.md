@@ -187,6 +187,37 @@ print(f"Overall efficiency: "
 When `setEnhancedEntrainmentCalculation(true)` is called, the `SeparatorPerformanceCalculator`
 executes a 7-stage pipeline. Each stage feeds the next.
 
+### Which Flows Each Stage Uses
+
+A `Separator` gives the calculator the actual gas, oil and water volume flows (m³/s at vessel
+conditions) of the state that was just flashed, before any carry-over is moved between the phases.
+The phases are found by type, not by number.
+
+| Stage | Flow | Used for |
+|-------|------|----------|
+| 1 and 3, inlet pipe and inlet device | gas and total liquid | flow / area of the inlet pipe |
+| 4, K-factor | gas | flow / gas area of the vessel |
+| 4 and 5, gas residence time | gas | gravity section length / gas velocity |
+| 4, 6 and 7, liquid residence time | oil and water | liquid volume / liquid flow |
+
+The gas area for the K-factor follows the level given with `setLiquidLevel(...)`. When no level is
+given it is the design gas area (`setDesignLiquidLevelFraction(...)`) of a horizontal vessel. A vertical
+vessel uses the full cross-section.
+
+**Worked example.** Horizontal three-phase separator, 2.0 m x 8.0 m, half full, 0.3 m inlet pipe,
+40 bara and 40 °C, with 40 t/h methane, 50 t/h n-decane and 20 t/h water (SRK):
+
+| Result | By hand | NeqSim |
+|--------|---------|--------|
+| K-factor | Q_gas / 1.571 m² x sqrt(rho_gas / (rho_oil - rho_gas)) = 0.0517 m/s | 0.0517 m/s |
+| Inlet nozzle velocity | (Q_gas + Q_oil + Q_water) / 0.0707 m² = 6.24 m/s | 6.24 m/s |
+| Residence time of all liquid, standard path | 12.57 m³ / (Q_oil + Q_water) = 492 s | 492 s |
+| Residence time of the oil, enhanced path | oil volume above the water layer, over 55 % of the length, / Q_oil = 305 s | 305 s |
+
+The enhanced path only counts the length between the inlet device and the weir (5 % to 60 % of the
+vessel length) for a horizontal three-phase separator, and compares the oil residence time with
+API 12J. `SeparatorEntrainmentFlowTest` checks these values.
+
 ### Stage 1: Inlet Flow Regime Prediction
 
 **Class:** `MultiphaseFlowRegime`
@@ -883,6 +914,10 @@ calc.setSurfaceTension(0.025);
 calc.setInletDeviceModel(
     new InletDeviceModel(InletDeviceModel.InletDeviceType.INLET_VANE));
 
+// Actual gas, oil and water flow at vessel conditions [m3/s]. Without this line the
+// liquid flow is only estimated from the gas velocity (isLiquidFlowEstimated() is true).
+calc.setActualVolumeFlows(4.7, 0.02, 0.0);
+
 // Run: gas density, oil density, water density,
 //      gas viscosity, oil viscosity, water viscosity,
 //      gas velocity, separator diameter, separator length,
@@ -942,7 +977,9 @@ print(f"Flow regime: {regime_calc.getPredictedRegime()}")
 ## JSON Output
 
 The `toJson()` method on `SeparatorPerformanceCalculator` produces a comprehensive
-JSON report. When enhanced mode is active, it includes additional sections:
+JSON report. `liquidFlowBasis` is `ACTUAL` when the residence times and inlet velocities come from
+actual flows, and `ESTIMATED_FROM_GAS_VELOCITY` when no flows were given; the API 12J comment then says
+so too. When enhanced mode is active, the report includes additional sections:
 
 ```json
 {
@@ -1170,8 +1207,8 @@ During each `runTransient(dt, id)` call the following sequence executes:
    multicomponent operation reports convergence.
 2. **Performance calculator update** — If enhanced entrainment is enabled, the calculator
    reads physical properties directly from the post-flash vessel state (`thermoSystem`),
-   estimates gas velocity from the previous-timestep outlet stream, and runs the full
-   7-stage calculation chain.
+   takes the gas flow from the previous-timestep outlet stream and the liquid flow from the
+   feed, and runs the full 7-stage calculation chain.
 3. **Clone and redistribute** — The vessel inventory is **cloned** (never modified), and
    `addPhaseFractionToPhase()` is applied to the clone to model imperfect separation.
    Outlet stream compositions are set from the modified clone.
@@ -1291,6 +1328,7 @@ for (int step = 0; step < 3600; step++) {
 | Aspect | Detail |
 |--------|--------|
 | Gas velocity source | Estimated from gas outlet stream flow rate (previous timestep), not from vessel inventory |
+| Liquid flow source | Total liquid flow of the feed, split between oil and water as the liquid in the vessel |
 | Liquid level | Read from `liquidLevel` field, which is updated each timestep by the VU flash |
 | Oil volume fraction | Computed from vessel phase volumes (moles × molar volume) |
 | Vessel inventory | **Never modified** by entrainment—only outlet compositions change |
@@ -1373,6 +1411,10 @@ Main orchestrator. Call `calculate()` with fluid properties and vessel geometry.
 | Method | Description |
 |--------|-------------|
 | `calculate(...)` | Run standard or enhanced calculation |
+| `setActualVolumeFlows(gas, oil, water)` | Actual flows [m3/s] for inlet velocities and residence times; set by `Separator` in every run |
+| `clearActualVolumeFlows()` | Go back to a liquid flow estimated from the gas velocity |
+| `isLiquidFlowEstimated()` | True when no actual flows were given |
+| `getLiquidResidenceTime()` | Liquid residence time compared with API 12J [s] |
 | `setUseEnhancedCalculation(boolean)` | Switch between standard and enhanced |
 | `setGasLiquidDSD(DropletSizeDistribution)` | Set inlet DSD (overrides flow regime prediction) |
 | `setMistEliminatorCurve(GradeEfficiencyCurve)` | Set mist eliminator grade efficiency |

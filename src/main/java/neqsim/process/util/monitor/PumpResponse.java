@@ -1,6 +1,7 @@
 package neqsim.process.util.monitor;
 
 import java.util.HashMap;
+import neqsim.process.equipment.pump.ESPPump;
 import neqsim.process.equipment.pump.Pump;
 import neqsim.thermo.util.readwrite.Value;
 
@@ -25,6 +26,8 @@ public class PumpResponse extends BaseResponse {
   public Double dischargeVolumeFlow;
   public Double molarMass;
   public Double suctionMassDensity;
+  /** ESP liquid-mixture density used for head, in kg/m3; absent when no head calculation was made. */
+  public Double liquidDensityForHead;
   public Double dischargeMassDensity;
   public Double massflow;
   public Integer speed;
@@ -68,5 +71,12 @@ public class PumpResponse extends BaseResponse {
     data.put("mass flow", new Value(Double.toString(massflow), neqsim.util.unit.Units.getSymbol("mass flow")));
     data.put("duty", new Value(Double.toString(duty), neqsim.util.unit.Units.getSymbol("duty")));
     data.put("power", new Value(Double.toString(power), "W"));
+    if (inputPump instanceof ESPPump) {
+      double density = ((ESPPump) inputPump).getLiquidDensityForHead();
+      if (Double.isFinite(density)) {
+        liquidDensityForHead = density;
+        data.put("liquid density for head", new Value(Double.toString(density), "kg/m3"));
+      }
+    }
   }
 }

@@ -5,6 +5,8 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.ThermodynamicConstantsInterface;
+import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -86,6 +88,8 @@ public class ESPPump extends Pump {
   private boolean isSurging = false;
   /** Whether gas lock was detected. */
   private boolean isGasLocked = false;
+  /** Liquid-mixture density used for the last completed head calculation in kg/m3. */
+  private double liquidDensityForHead = Double.NaN;
 
   // Degradation model parameters (empirical correlation)
   /** Linear gas void fraction coefficient in the head degradation correlation. */
@@ -139,12 +143,20 @@ public class ESPPump extends Pump {
           String.format("%.1f%%", effectiveGVF * 100));
     }
 
-    // Check for gas lock condition
-    if (effectiveGVF > maxGVF) {
+    // Clear the previous-run status before deciding whether the pump can lift liquid.
+    isGasLocked = false;
+    isSurging = false;
+    liquidDensityForHead = Double.NaN;
+    double liquidDensity = calculateLiquidDensity();
+
+    // Even an idealized gas separator cannot supply liquid to a gas-only inlet.
+    if (effectiveGVF > maxGVF || !Double.isFinite(liquidDensity)) {
       isGasLocked = true;
       headDegradationFactor = 0.0;
-      logger.warn("ESP {} is GAS LOCKED: GVF={} exceeds maximum {}", getName(),
-          String.format("%.1f%%", effectiveGVF * 100), String.format("%.1f%%", maxGVF * 100));
+      dH = 0.0;
+      logger.warn("ESP {} is GAS LOCKED: effective GVF={}, maximum={}, liquid available={}", getName(),
+          String.format("%.1f%%", effectiveGVF * 100), String.format("%.1f%%", maxGVF * 100),
+          Double.isFinite(liquidDensity));
 
       // Set minimal pressure rise (pump effectively stalled)
       outStream.setThermoSystem(thermoSystem);
@@ -166,9 +178,6 @@ public class ESPPump extends Pump {
     // Calculate total head with degradation
     double totalHead = calculateTotalHead();
 
-    // Get liquid density for pressure calculation
-    double liquidDensity = getLiquidDensity();
-
     // Calculate pressure rise: ΔP = ρ_liquid × g × H_degraded
     double deltaP_Pa = liquidDensity * ThermodynamicConstantsInterface.gravity * totalHead;
     double deltaP_bar = deltaP_Pa / 1.0e5;
@@ -181,7 +190,10 @@ public class ESPPump extends Pump {
     double hydraulicPower = volumetricFlow * deltaP_Pa; // W
 
     // Efficiency decreases with GVF
-    double efficiency = getIsentropicEfficiency() / 100.0 * (1.0 - 0.5 * effectiveGVF);
+    // Accept both conventions of the base class: a fraction (default 1.0) or a percentage.
+    double baseEfficiency = getIsentropicEfficiency();
+    double efficiencyFraction = baseEfficiency > 1.0 ? baseEfficiency / 100.0 : baseEfficiency;
+    double efficiency = efficiencyFraction * (1.0 - 0.5 * effectiveGVF);
     double shaftPower = hydraulicPower / efficiency;
     dH = shaftPower;
 
@@ -199,6 +211,7 @@ public class ESPPump extends Pump {
     // Set output stream
     outStream.setThermoSystem(thermoSystem);
     outStream.setCalculationIdentifier(id);
+    liquidDensityForHead = liquidDensity;
     setCalculationIdentifier(id);
   }
 
@@ -222,7 +235,7 @@ public class ESPPump extends Pump {
       double phaseVolume = sys.getPhase(i).getVolume("m3");
       totalVolume += phaseVolume;
 
-      if (sys.getPhase(i).getType().toString().equals("gas")) {
+      if (sys.getPhase(i).getType() == PhaseType.GAS) {
         gasVolumeFraction = phaseVolume;
       }
     }
@@ -277,22 +290,44 @@ public class ESPPump extends Pump {
   }
 
   /**
-   * Get liquid phase density.
+   * Calculate the inlet liquid-mixture density for the head-to-pressure relation. Liquid volumes are based on the
+   * reported physical phase densities (mass/density), not uncorrected EOS volumes. Free gas is accounted for by the GVF
+   * degradation model separately; solid phases are not liquid.
    *
-   * @return liquid density in kg/m³
+   * @return total liquid mass divided by liquid volume in kg/m3, or NaN if no liquid is present
    */
-  private double getLiquidDensity() {
+  private double calculateLiquidDensity() {
     SystemInterface sys = inStream.getThermoSystem();
-
-    // Try oil phase first, then aqueous
-    if (sys.hasPhaseType("oil")) {
-      return sys.getPhase(sys.getPhaseNumberOfPhase("oil")).getDensity("kg/m3");
-    } else if (sys.hasPhaseType("aqueous")) {
-      return sys.getPhase(sys.getPhaseNumberOfPhase("aqueous")).getDensity("kg/m3");
+    double liquidMass = 0.0;
+    double liquidVolume = 0.0;
+    for (int i = 0; i < sys.getNumberOfPhases(); i++) {
+      PhaseInterface phase = sys.getPhase(i);
+      PhaseType type = phase.getType();
+      if (type != PhaseType.OIL && type != PhaseType.AQUEOUS && type != PhaseType.LIQUID
+          && type != PhaseType.LIQUID_ASPHALTENE) {
+        continue;
+      }
+      double mass = phase.getMass();
+      if (mass == 0.0) {
+        continue;
+      }
+      double density = phase.getDensity("kg/m3");
+      if (!Double.isFinite(mass) || mass < 0.0 || !Double.isFinite(density) || density <= 0.0) {
+        throw new IllegalStateException("Invalid ESP inlet liquid phase mass or density");
+      }
+      liquidMass += mass;
+      liquidVolume += mass / density;
     }
+    return liquidVolume > 0.0 ? liquidMass / liquidVolume : Double.NaN;
+  }
 
-    // Fallback to mixture density
-    return sys.getDensity("kg/m3");
+  /**
+   * Get the density used by the last completed head-to-pressure calculation.
+   *
+   * @return liquid-mixture density in kg/m3, or NaN when no pressure calculation was performed
+   */
+  public double getLiquidDensityForHead() {
+    return liquidDensityForHead > 0.0 ? liquidDensityForHead : Double.NaN;
   }
 
   // ============= GETTERS AND SETTERS =============
@@ -402,6 +437,9 @@ public class ESPPump extends Pump {
    * @param gasSeparatorEfficiency efficiency (0-1)
    */
   public void setGasSeparatorEfficiency(double gasSeparatorEfficiency) {
+    if (!Double.isFinite(gasSeparatorEfficiency) || gasSeparatorEfficiency < 0.0 || gasSeparatorEfficiency > 1.0) {
+      throw new IllegalArgumentException("ESP gas separator efficiency must be a finite fraction from 0 to 1");
+    }
     this.gasSeparatorEfficiency = gasSeparatorEfficiency;
   }
 

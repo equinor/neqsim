@@ -51,6 +51,8 @@ import org.apache.logging.log4j.Logger;
  * <li>Fan, T., Wang, J., Buckley, J.S. (2002). "Evaluating Crude Oils by SARA Analysis." SPE 75228.</li>
  * <li>Wattana, P. et al. (2003). "Characterization of Polarity-Based Asphaltene Subfractions." Energy and Fuels, 17,
  * 1532-1539.</li>
+ * <li>Vargas, F.M., Chapman, W.G. (2010). "Application of the One-Third rule in hydrocarbon and crude oil systems."
+ * Fluid Phase Equilibria, 290, 103-108.</li>
  * </ul>
  *
  * @author ESOL
@@ -60,6 +62,9 @@ public class RefractiveIndexAsphalteneScreening {
 
   /** Logger object for class. */
   private static final Logger logger = LogManager.getLogger(RefractiveIndexAsphalteneScreening.class);
+
+  /** Lorentz-Lorenz function of a hydrocarbon liquid divided by its density in g/cm3 (the one-third rule). */
+  private static final double LORENTZ_LORENZ_PER_DENSITY = 1.0 / 3.0;
 
   /** Refractive index of the crude oil at measurement conditions. */
   private double riOil = Double.NaN;
@@ -135,29 +140,27 @@ public class RefractiveIndexAsphalteneScreening {
   }
 
   /**
-   * Estimates the refractive index from oil density using the Lorentz-Lorenz derived correlation.
+   * Estimates the refractive index of a hydrocarbon liquid from its density with the one-third rule.
    *
    * <p>
-   * The correlation used is: n = 1.0 + 0.5 * FRI, where FRI (function of RI) = 0.0003889 * rho - 0.02755 for rho in
-   * kg/m3.
+   * The Lorentz-Lorenz function is proportional to the density, and for hydrocarbons and crude oils the factor is close
+   * to one third (Vargas and Chapman, 2010): (n^2 - 1) / (n^2 + 2) = rho / 3 with rho in g/cm3. The function is then
+   * solved for n. For n-heptane, n-decane, n-hexadecane, toluene and benzene near 20 degrees C the result is 0.005 to
+   * 0.015 below the handbook value. The stability classes are only 0.01 wide, so use a measured index when the margin
+   * is smaller than about 0.02.
    * </p>
    *
-   * <p>
-   * Alternative simplified correlation (Buckley, 1998): n = 1.0 + 0.2867 * (rho/1000) ^0.5 + 0.1439 * (rho/1000)
-   * </p>
-   *
-   * @param density oil density at conditions (kg/m3)
+   * @param density oil density at conditions (kg/m3), positive and below 3000
    * @return estimated refractive index
+   * @throws IllegalArgumentException if the density is outside the range where the rule has a solution
    */
   public double estimateRIFromDensity(double density) {
-    // Lorentz-Lorenz based correlation (Buckley et al., 1998)
-    double sg = density / 1000.0;
-    double fri = 0.2898 * sg + 0.07602 * sg * sg;
-    double nSquared = (1.0 + 2.0 * fri) / (1.0 - fri);
-    if (nSquared < 1.0) {
-      nSquared = 1.0;
+    double lorentzLorenz = LORENTZ_LORENZ_PER_DENSITY * density / 1000.0;
+    // The negated test also refuses NaN. The function is 1 for an infinite index.
+    if (!(lorentzLorenz > 0.0 && lorentzLorenz < 1.0)) {
+      throw new IllegalArgumentException("Oil density must be positive and below 3000 kg/m3, but is " + density);
     }
-    return Math.sqrt(nSquared);
+    return Math.sqrt((1.0 + 2.0 * lorentzLorenz) / (1.0 - lorentzLorenz));
   }
 
   /**
@@ -409,7 +412,7 @@ public class RefractiveIndexAsphalteneScreening {
   }
 
   /**
-   * Sets the API gravity. Converts to density if density not set.
+   * Sets the API gravity. Converts to density if density not set, and then calculates the estimated RI if not set.
    *
    * @param apiGravity API gravity
    */
@@ -417,7 +420,7 @@ public class RefractiveIndexAsphalteneScreening {
     this.apiGravity = apiGravity;
     if (Double.isNaN(oilDensity)) {
       double sg = 141.5 / (apiGravity + 131.5);
-      this.oilDensity = sg * 1000.0;
+      setOilDensity(sg * 1000.0);
     }
   }
 

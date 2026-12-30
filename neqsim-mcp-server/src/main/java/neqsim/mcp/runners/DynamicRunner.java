@@ -9,6 +9,7 @@ import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import neqsim.mcp.catalog.InputFieldCheck;
 import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.ResultProvenance;
 import neqsim.process.equipment.ProcessEquipmentInterface;
@@ -16,6 +17,7 @@ import neqsim.process.equipment.separator.Separator;
 import neqsim.process.measurementdevice.LevelTransmitter;
 import neqsim.process.measurementdevice.MeasurementDeviceInterface;
 import neqsim.process.measurementdevice.PressureTransmitter;
+import neqsim.process.measurementdevice.WaterLevelTransmitter;
 import neqsim.process.processmodel.ProcessModel;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.util.DynamicProcessHelper;
@@ -35,6 +37,9 @@ import neqsim.process.util.DynamicProcessHelper;
 public class DynamicRunner {
 
   private static final int MAX_STEPS = 10000;
+
+  /** Part of the mass in a vessel that the flows may miss before the result needs review. */
+  private static final double MASS_BALANCE_LIMIT = 1.0e-3;
 
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
@@ -68,7 +73,38 @@ public class DynamicRunner {
         warnings.add(tag + ": liquid level reached 90% or vessel emptied");
         return;
       }
+      if (device instanceof WaterLevelTransmitter && initial > 0 && value == 0) {
+        warnings.add(tag + ": the water layer is gone, so oil or gas can leave through the water outlet");
+        return;
+      }
     }
+  }
+
+  /**
+   * Compares the mass in each separator with the start mass and all flow in and out.
+   *
+   * @param process process after the dynamic run
+   * @param warnings review findings
+   * @return error for each separator that had a dynamic calculation
+   */
+  private static JsonArray vesselMassBalances(ProcessSystem process, JsonArray warnings) {
+    JsonArray balances = new JsonArray();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (unit instanceof Separator && !unit.getCalculateSteadyState()) {
+        Separator separator = (Separator) unit;
+        double fraction = separator.getTransientMassBalanceErrorFraction();
+        JsonObject balance = new JsonObject();
+        balance.addProperty("name", unit.getName());
+        balance.addProperty("error_kg", separator.getTransientMassBalanceError());
+        balance.addProperty("errorPartOfMass", fraction);
+        balances.add(balance);
+        if (!(fraction <= MASS_BALANCE_LIMIT)) {
+          warnings.add(unit.getName() + ": the mass in the vessel differs from the flows in and out by "
+              + String.format(java.util.Locale.ROOT, "%.2g", 100.0 * fraction) + " %. Use a shorter time step");
+        }
+      }
+    }
+    return balances;
   }
 
   /**
@@ -113,6 +149,10 @@ public class DynamicRunner {
    * <li>"duration_seconds" — total simulation duration</li>
    * <li>"timeStep_seconds" — time step for each transient step</li>
    * <li>"tuning" (optional) — controller tuning parameters</li>
+   * <li>"boundarySchedule" (optional) — pressure or mass flow of a feed against time</li>
+   * <li>"events" (optional) — list of valve commands</li>
+   * <li>"initialLevels" (optional) — oil and interface level of three-phase separators at the start</li>
+   * <li>"dynamicPreparation" (optional) — sizing before the run</li>
    * </ul>
    *
    * @param json the JSON dynamic simulation specification
@@ -132,8 +172,11 @@ public class DynamicRunner {
     }
 
     long startTime = System.currentTimeMillis();
+    // The simulated time that was reached, or a negative value before the transient starts.
+    double reachedTime = -1.0;
 
     try {
+      DynamicInput.normalize(input);
       // --- Build and run steady-state process first ---
       if (!input.has("processJson")) {
         return errorJson("MISSING_PROCESS", "No 'processJson' provided",
@@ -142,8 +185,9 @@ public class DynamicRunner {
 
       String processJsonStr = input.get("processJson").isJsonObject()
           ? GSON.toJson(input.getAsJsonObject("processJson"))
-          : ModelRegistry.resolve(input.get("processJson").getAsString());
-      String normalizedProcessJson = ProcessRunner.normalizeProcessJson(processJsonStr);
+          : ModelRegistry.resolve(DynamicInput.string(input, "processJson", "processJson",
+              "Give the process definition as an object, or the modelId of a registered model."));
+      String normalizedProcessJson = checkDefinition(input, ProcessRunner.normalizeProcessJson(processJsonStr));
 
       java.util.concurrent.atomic.AtomicReference<ProcessSystem> initialized = new java.util.concurrent.atomic.AtomicReference<ProcessSystem>();
       java.util.concurrent.atomic.AtomicReference<ProcessModel> initializedModel = new java.util.concurrent.atomic.AtomicReference<ProcessModel>();
@@ -173,9 +217,16 @@ public class DynamicRunner {
         return GSON.toJson(ssResponse);
       }
 
+      java.util.List<String> fluidWarnings = InputFieldCheck
+          .processFluidWarnings(JsonParser.parseString(normalizedProcessJson).getAsJsonObject());
       ProcessModel processModel = initializedModel.get();
       if (processModel != null) {
-        return runProcessModelDynamic(input, processModel, startTime);
+        JsonArray areaWarnings = new JsonArray();
+        fluidWarnings.forEach(areaWarnings::add);
+        JsonObject areaResults = new JsonObject();
+        DynamicAntiSurge.addResults(JsonParser.parseString(normalizedProcessJson).getAsJsonObject(), ssResponse,
+            areaResults, areaWarnings);
+        return runProcessModelDynamic(input, processModel, startTime, areaResults, areaWarnings);
       }
 
       ProcessSystem process = initialized.get();
@@ -199,51 +250,42 @@ public class DynamicRunner {
             "Use positive finite values with at most 10000 distinct integration steps.");
       }
 
+      DynamicLoops.requireOneValvePerStream(process);
       for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
         if (unit instanceof Separator) {
           ((Separator) unit).prepareDryGasStartup();
         }
       }
+      DynamicInitialLevels initialLevels = new DynamicInitialLevels(input, process);
+      JsonArray startLevels = initialLevels.startLevels();
       DynamicProcessHelper helper = new DynamicProcessHelper(process);
       helper.setDefaultTimeStep(timeStep);
 
       // Apply optional tuning
       if (input.has("tuning")) {
-        JsonObject tuning = input.getAsJsonObject("tuning");
-        if (tuning.has("pressure")) {
-          JsonObject pt = tuning.getAsJsonObject("pressure");
-          helper.setPressureTuning(pt.get("kp").getAsDouble(), pt.get("ti").getAsDouble());
-        }
-        if (tuning.has("level")) {
-          JsonObject lt = tuning.getAsJsonObject("level");
-          helper.setLevelTuning(lt.get("kp").getAsDouble(), lt.get("ti").getAsDouble());
-        }
-        if (tuning.has("flow")) {
-          JsonObject ft = tuning.getAsJsonObject("flow");
-          helper.setFlowTuning(ft.get("kp").getAsDouble(), ft.get("ti").getAsDouble());
-        }
-        if (tuning.has("temperature")) {
-          JsonObject tt = tuning.getAsJsonObject("temperature");
-          helper.setTemperatureTuning(tt.get("kp").getAsDouble(), tt.get("ti").getAsDouble());
-        }
+        applyTuning(helper, input.getAsJsonObject("tuning"));
       }
 
       JsonObject definition = JsonParser.parseString(normalizedProcessJson).getAsJsonObject();
       DynamicBoundaryScenario scenario = new DynamicBoundaryScenario(input, definition, process);
       helper.instrumentAndControl(!definition.has("controlPhilosophy"));
       DynamicControlPhilosophy philosophy = new DynamicControlPhilosophy(process, helper, definition);
+      DynamicLoops loops = new DynamicLoops(process, helper.getControllers(), definition);
       DynamicValveEvents events = new DynamicValveEvents(process,
           input.has("events") ? input.getAsJsonArray("events") : new JsonArray(), timeGrid);
       timeGrid = events.times();
-      events.sample(0);
+      philosophy.protection().sample(0.0);
+      events.sample(0, philosophy.protection().latchedValves());
       scenario.sample(0.0);
       philosophy.record();
+      loops.record();
       DynamicVesselHistory vessels = new DynamicVesselHistory(process, preparation != null || input.has("events"));
       vessels.record();
 
       // --- Run transient ---
       int steps = timeGrid.length - 1;
       double previousTime = 0.0;
+      reachedTime = 0.0;
 
       // Collect time-series for all transmitters
       java.util.Map<String, MeasurementDeviceInterface> transmitters = helper.getTransmitters();
@@ -270,9 +312,12 @@ public class DynamicRunner {
           throw new IllegalStateException("Transient step was interrupted at " + previousTime + " s");
         }
         previousTime = t;
-        events.sample(t);
+        reachedTime = t;
+        philosophy.protection().sample(t);
+        events.sample(t, philosophy.protection().latchedValves());
         scenario.sample(t);
         philosophy.record();
+        loops.record();
         vessels.record();
         timeArr.add(t);
         for (java.util.Map.Entry<String, MeasurementDeviceInterface> entry : transmitters.entrySet()) {
@@ -287,6 +332,9 @@ public class DynamicRunner {
       data.addProperty("totalSteps", steps);
       data.add("time_seconds", timeArr);
       scenario.addResults(data);
+      if (input.has("initialLevels")) {
+        data.add("initialLevels", startLevels);
+      }
       philosophy.addResults(data);
       if (preparation != null) {
         data.add("dynamicPreparation", preparation);
@@ -301,11 +349,19 @@ public class DynamicRunner {
 
       JsonObject seriesObj = new JsonObject();
       JsonArray warnings = philosophy.recycleWarnings();
+      scenario.addWarnings(warnings);
+      DynamicInput.warnUnusedFields(input, warnings);
+      fluidWarnings.forEach(warnings::add);
+      DynamicAntiSurge.addResults(definition, ssResponse, data, warnings);
       JsonObject capabilities = new JsonObject();
       for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
         capabilities.addProperty(unit.getName(), unit.getDynamicCapability().name());
       }
       data.add("dynamicCapabilities", capabilities);
+      JsonArray massBalances = vesselMassBalances(process, warnings);
+      if (massBalances.size() > 0) {
+        data.add("separatorMassBalance", massBalances);
+      }
       for (java.util.Map.Entry<String, JsonArray> entry : series.entrySet()) {
         checkTrend(entry.getKey(), transmitters.get(entry.getKey()), entry.getValue(), warnings);
         JsonObject tagData = new JsonObject();
@@ -320,17 +376,7 @@ public class DynamicRunner {
       data.add("transmitters", seriesObj);
       checkControllerLimits(data, warnings);
 
-      // Controller info
-      java.util.Map<String, neqsim.process.controllerdevice.ControllerDeviceInterface> controllers = helper
-          .getControllers();
-      JsonArray controllerArr = new JsonArray();
-      for (java.util.Map.Entry<String, neqsim.process.controllerdevice.ControllerDeviceInterface> entry : controllers
-          .entrySet()) {
-        JsonObject ctrl = new JsonObject();
-        ctrl.addProperty("tag", entry.getKey());
-        controllerArr.add(ctrl);
-      }
-      data.add("controllers", controllerArr);
+      data.add("controllers", loops.results(warnings));
 
       JsonObject response = new JsonObject();
       response.addProperty("status", "success");
@@ -352,8 +398,10 @@ public class DynamicRunner {
               : ApiEnvelope.qualityGate("warning", "Dynamic trends require review", true));
 
       return GSON.toJson(response);
+    } catch (DynamicInput.InvalidField e) {
+      return errorJson("INPUT_ERROR", e.getMessage(), e.getRemediation());
     } catch (RuntimeException e) {
-      String hint = "Ensure process is valid and converges in steady-state first";
+      String hint = failureHint(e, reachedTime);
       String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
       if (msg != null
           && (msg.contains("gasOutStream") || msg.contains("liquidOutStream") || msg.contains("no inlet stream"))) {
@@ -368,6 +416,72 @@ public class DynamicRunner {
   }
 
   /**
+   * Checks the blocks of the process definition that only a dynamic run reads.
+   *
+   * @param input dynamic request
+   * @param processJson normalized process definition
+   * @return definition for the steady-state solve, with the anti-surge systems of the request
+   */
+  private static String checkDefinition(JsonObject input, String processJson) {
+    JsonObject definition;
+    try {
+      definition = JsonParser.parseString(processJson).getAsJsonObject();
+    } catch (JsonParseException | IllegalStateException e) {
+      // The steady-state solve explains a definition that is not valid JSON.
+      return processJson;
+    }
+    DynamicControlPhilosophy.checkShape(definition);
+    if (definition.has("highPressureTrip")) {
+      DynamicBoundaryScenario.checkTrip(definition);
+    }
+    return DynamicAntiSurge.moveIntoDefinition(input, definition) ? GSON.toJson(definition) : processJson;
+  }
+
+  /**
+   * Applies the gains that the request gives for the automatic controllers.
+   *
+   * @param helper instrument registry
+   * @param tuning checked tuning block
+   */
+  private static void applyTuning(DynamicProcessHelper helper, JsonObject tuning) {
+    for (String type : DynamicInput.TUNING_FIELDS) {
+      if (!tuning.has(type)) {
+        continue;
+      }
+      double kp = tuning.getAsJsonObject(type).get("kp").getAsDouble();
+      double ti = tuning.getAsJsonObject(type).get("ti").getAsDouble();
+      if ("pressure".equals(type)) {
+        helper.setPressureTuning(kp, ti);
+      } else if ("level".equals(type)) {
+        helper.setLevelTuning(kp, ti);
+      } else if ("flow".equals(type)) {
+        helper.setFlowTuning(kp, ti);
+      } else {
+        helper.setTemperatureTuning(kp, ti);
+      }
+    }
+  }
+
+  /**
+   * Gives advice that fits the point where the run stopped. A failed steady state has its own reply, so the steady
+   * state is not the cause of an error that reaches this method after the solve.
+   *
+   * @param error error that stopped the run
+   * @param reachedTime simulated time in seconds, or a negative value before the transient starts
+   * @return advice for the reply
+   */
+  private static String failureHint(RuntimeException error, double reachedTime) {
+    if (reachedTime >= 0.0) {
+      return "The steady state was solved. The dynamic run stopped after " + reachedTime
+          + " s. Correct what the message names. For a numerical failure, use a shorter timeStep_seconds.";
+    }
+    if (error instanceof IllegalArgumentException) {
+      return "Correct the field or the equipment that the message names.";
+    }
+    return "Ensure process is valid and converges in steady-state first";
+  }
+
+  /**
    * Runs coordinated native transient steps across every area in a ProcessModel.
    *
    * <p>
@@ -379,9 +493,12 @@ public class DynamicRunner {
    * @param input dynamic request
    * @param model initialized multi-area model retained from the steady-state build
    * @param startTime request start time in milliseconds
+   * @param areaResults extra results for the reply
+   * @param areaWarnings extra warnings for the reply
    * @return standard runDynamic response
    */
-  private static String runProcessModelDynamic(JsonObject input, ProcessModel model, long startTime) {
+  private static String runProcessModelDynamic(JsonObject input, ProcessModel model, long startTime,
+      JsonObject areaResults, JsonArray areaWarnings) {
     for (java.util.Map.Entry<String, JsonElement> field : input.entrySet()) {
       String name = field.getKey();
       if (!"processJson".equals(name) && !"duration_seconds".equals(name) && !"timeStep_seconds".equals(name)) {
@@ -461,6 +578,8 @@ public class DynamicRunner {
         + "instrumentation is currently single-area only.");
     warnings.add("Tool-level dynamicPreparation, events, tuning, and scenario fields require area-qualified "
         + "references and are rejected for multi-area requests.");
+    warnings.addAll(areaWarnings);
+    areaResults.entrySet().forEach(entry -> data.add(entry.getKey(), entry.getValue()));
 
     JsonObject response = new JsonObject();
     response.addProperty("status", "success");

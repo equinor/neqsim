@@ -168,7 +168,7 @@ class FieldDevelopmentApiGuideDocumentationContractTest(unittest.TestCase):
             "public ConceptKPIs quickScreen(FieldConcept concept)",
             evaluator_flat,
         )
-        self.assertNotIn("builder.npv10(", self.concept_evaluator)
+        self.assertIn("builder.npv10(value)", self.concept_evaluator)
         self.assertNotIn("builder.breakEvenPrice(", self.concept_evaluator)
 
         for getter in (

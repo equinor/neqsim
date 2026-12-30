@@ -1,7 +1,7 @@
 ---
 name: neqsim-flow-assurance
 description: "Flow assurance patterns for NeqSim. USE WHEN: predicting hydrate, wax, asphaltene, CO2/H2S corrosion (NORSOK M-506), mineral scale and brine mixing, valve scale drift and remediation, sulfur S8 deposition, metal-loss screening, pipeline hydraulics, DNV-RP-F109/F105/F104/F110/F114 screening, water hammer, slug flow, thermal analysis or inhibitor dosing. Code patterns plus the governing standards for every threat."
-last_verified: "2026-12-15"
+last_verified: "2026-12-28"
 ---
 
 # Flow Assurance Analysis with NeqSim
@@ -52,7 +52,10 @@ gates until it passes; completion and an enforced sign alone are not physical qu
 - Thermal insulation sizing for subsea pipelines
 - Arrival temperature and cooldown calculations
   (for `TwoFluidPipe` no-touch times use `calculateColdestSectionHydrateCooldownTime()` after `run()`;
-  `calculateHydrateCooldownTime()` starts from the inlet temperature and overstates the time for the riser base)
+  `calculateHydrateCooldownTime()` starts from the inlet temperature and overstates the time for the riser base.
+  Call `setWallThickness()` before `configureSubseaThermalModel()`. The layered model counts the heat in fluid, steel,
+  insulation and concrete; it agrees with a separate conduction solution within 1 %, 5 cases, 2026-12-27. NeqSim
+  3.32.0 and older give far too short times with the layered model, 0.2 h instead of 30 h with 50 mm PU foam)
 
 ## Applicable Standards
 
@@ -143,6 +146,13 @@ parameterized `SystemPitzer`** so the salt
 thermodynamic (hydrate-suppression) effect is captured — plain
 `SystemSrkCPAstatoil` ignores ion activity and underestimates subcooling margin.
 
+For brine that also holds MEG or methanol, neither electrolyte CPA model is accurate by default: on 108 measured
+hydrate points `SystemElectrolyteCPAMM` is 5.0 K too cold on average and `SystemElectrolyteCPAstatoil` 4.0 K too warm
+(28 Dec 2026). `SystemElectrolyteCPAMM.useFittedIonCosolventEnergies()`, off by default, brings the first to -0.15 K
+on average and 1.8 K at worst up to 15 wt% salt and 40 wt% inhibitor; load `neqsim-electrolyte-systems` for its limits.
+Otherwise add the separate depressions of the salt and of the inhibitor, both relative to the water alone
+(mean -0.1 K, worst 1.7 K), and state this uncertainty with any dose.
+
 For Pitzer hydrate onset, load `neqsim-electrolyte-systems` and read
 `docs/thermo/pitzer_hydrate_equilibrium.md`. Accept its hand-off of salt mole basis, dataset,
 explicit CO2-chloride zeta values (and K-Mg theta when both ions are present), pressure grid and operating temperature. Use the standard
@@ -193,6 +203,15 @@ Call `setHydrateCheck(true)`. Since 21 Nov 2026 `hydrateFormationTemperature()` 
 contain `water`. `HydrateRiskMapper` (and MCP `runFlowAssurance` `hydrateRiskMap`) now sets the
 flag itself and returns `RiskLevel.UNKNOWN` / `RESULT_NOT_AVAILABLE` with `failureReasons` when
 no equilibrium temperature exists — never treat an unavailable hydrate temperature as safe.
+
+MCP `runFlowAssurance` `CO2Corrosion` uses CO2 and H2S of the gas phase of `components` and needs
+`flowVelocity_m_s`. `CO2MoleFraction` and `H2SMoleFraction` replace the values of the gas phase.
+`pipelineCooldown` and `erosion` take density and heat capacity from `components`. Read `warnings`: it
+lists every assumed input. Servers up to 3.32.0 ignore `components` here and use 95 mol% CO2.
+`corrosionResults` is the de Waard-Milliams rate and `norsokM506` the NORSOK M-506 Rev. 2 rate for the same
+water. A warning tells when they differ by more than a factor of two, which is common below 40 °C: report the
+higher one. Servers up to 3.32.0 give no `norsokM506`, and their rate above 80 °C is far too high (79 mm/yr
+at 120 °C where M-506 gives about 11): use `NorsokM506Rev2.rateMmPerYear` there.
 
 ### Hydrate Equilibrium Curve (Multiple Pressures)
 
@@ -477,6 +496,11 @@ Gotchas:
   SARA and thermodynamic risk.
 - De Boer boundaries are ordered (no-problem <= slight <= severe); `AsphalteneStabilityAnalyzer.deBoerScreening`
   delegates to `DeBoerAsphalteneScreening`. Risk index for 350/150 bara at 750 kg/m3 is 200/120 = 1.667.
+- MCP `runFlowAssurance` `asphalteneStability`: give `components`, `temperature_C` and `pressure_bara` of the reservoir,
+  and measured `saturationPressure_bara` and `density_kg_m3` when they exist. Read `deBoerBasis` for the numbers used.
+  Servers up to 3.32.0 ignore the fluid and use 300 bara, 200 bara and 800 kg/m3: give all three fields there.
+- `RefractiveIndexAsphalteneScreening` estimates the index from density with the one-third rule, good within about
+  0.02. Up to 3.32.0 the estimate was up to 0.036 too high. Use a measured index when the margin is below 0.02.
 
 ### Flory-Huggins (`FloryHugginsAsphalteneModel`)
 
@@ -563,9 +587,11 @@ m.calculateArnOnsetPH(); m.calculateCalciumSoapOnsetPH();
 
 For Mukherjee-Brill holdup, compare the final segment with the local gas and liquid
 velocity numbers. Horizontal and uphill flow share coefficients. Downhill flow
-uses separate stratified and non-stratified sets. In wet condensate with both
-oil and water present, this correlation uses gas and oil only. Treat the result
-as a two-phase screen. Beggs-Brill mixture viscosity profiles use cP.
+uses separate stratified and non-stratified sets. Oil and water are combined
+to one liquid (volume-weighted properties), as in `PipeHagedornBrown` and `PipeGray`;
+NeqSim 3.32.0 leaves the water out, so do not use Mukherjee-Brill with water there. For
+wells with much gas, `PipeHagedornBrown` in 3.32.0 holds about twice the right liquid
+(61 instead of 76 bara at the top of a 1,500 m well): use `PipeGray`. Beggs-Brill mixture viscosity profiles use cP.
 
 For a steady, source-free thermal `OnePhasePipeLine`, check the inlet and outlet
 mass rates and each cell's density times velocity times local area under mesh
@@ -579,6 +605,8 @@ For a rich gas line taken below its cricondenbar (settle-out, blowdown, hold, pa
 `CompositionalLinePackPipe` with `RetrogradeDewPointScanner` and `DewPointGuardedOutletController`
 ([docs](../../../docs/process/compositional-linepack-pipe.md)). It conserves component masses and energy and
 recovers the phase split from NeqSim flashes, so condensate forms and revaporises with the EOS.
+Set the outlet demand after an explicit steady run. Automatic initialisation on the first transient
+step retains an explicit demand, including zero. Check cumulative delivery against the requested schedule.
 
 Liquid movement: use `setLiquidTransportModel(LiquidTransportModel.STRATIFIED_TWO_FLUID)` for a predicted film
 velocity (Taitel-Dukler combined momentum equation with the `TwoFluidPipe` closures, level gradient for pooling,
@@ -629,6 +657,9 @@ double liquidKg = pipe.getLiquidInventory("kg");            // "kg", "tonnes", "
 
 
 ### Simple Adiabatic Pipe
+
+For one phase only. With gas and liquid it leaves out slip and flow regime, so the pressure drop is too small.
+Use `PipeBeggsAndBrills` for flowlines, risers and wells.
 
 ```java
 AdiabaticPipe pipe = new AdiabaticPipe("Export Pipeline", feedStream);
@@ -882,7 +913,13 @@ for (double qgMSm3d : gasRates) {
 > [TwoFluidPipe model, run time](../../../docs/process/TWOFLUIDPIPE_MODEL.md#run-time-and-where-it-goes).
 
 > **MCP `runPipeline` solver and response handoff.** Omit `solver` (or use
-> `beggsBrill`) for the established correlation path. Use `solver: "twoFluid"`
+> `beggsBrill`) for the established correlation path. **Give
+> `heatTransferCoefficient_W_m2K` and `surfaceTemperature_C` for every arrival
+> temperature, hydrate or wax question**: without a coefficient `beggsBrill` is
+> isothermal and `twoFluid` adiabatic. Check `data.thermal.model` and `warnings`
+> before quoting a temperature; `warnings` names each pipe setting that the solver
+> ignored. NeqSim 3.32.0 and older drop both keys in `beggsBrill` without a
+> warning; use `twoFluid` there. Both solvers return `data.profile`. Use `solver: "twoFluid"`
 > when the task needs finite-volume pressure, temperature, holdup, phase-velocity,
 > flow-regime, inventory, erosion-margin, hydrate/wax, or slug profiles. Pass
 > `sectionLengths_m`, `elevationProfile_m`, `heatTransferProfile_W_m2K`, and
@@ -1423,7 +1460,10 @@ and NORSOK M-506 (Vcorr = Kt * fCO2^0.62 * (S/19)^0.146).
 ### Legacy CO2 corrosion screening from a brine (electrolyte pH + FeCO3 film)
 
 `NorsokM506CorrosionRate` (`neqsim.process.corrosion`) uses de Waard-Milliams screening equations (fugacity, in-situ pH, FeCO3 scaling temperature, wall shear, glycol,
-inhibitor). By default it estimates pH from a CO2-water correlation. To drive it
+inhibitor) in `calculate()`. For a carbon steel rate that is reported as NORSOK M-506, call `assessRev2()` instead: it uses
+the Rev. 2 correlation and lists the pH basis, the inhibitor and glycol factors and range warnings. In eight cases at
+20-120 °C and pH 4.5-6, `calculate()` gave 0.02-1.1 times the Rev. 2 rate (2026-12-24).
+By default the model estimates pH from a CO2-water correlation. To drive it
 from **rigorous electrolyte thermodynamics** instead, use `NorsokM506ElectrolyteBridge`
 — the M-506 analogue of `CO2CorrosionAnalyzer`:
 
@@ -1439,11 +1479,17 @@ double sr   = bridge.getFeCO3SaturationRatio();  // IAP/Ksp, or -1 if no Fe++/CO
 boolean suspect = bridge.isElectrolytePhaseSuspect(); // true -> correlation pH was used
 ```
 
-Gotcha (2026-11-22): the electrolyte CPA pH of CO2-saturated water is about 0.9 units high
-(4.84 vs about 3.9 at 25 C, 1 bar CO2), which gives non-conservative rates. The bridge falls back to
-the correlation pH when the aqueous phase is suspect (water < 0.7 mol frac) or pH is outside 2.5-10;
+pH basis (measured 2026-12-23): with the default reaction data the electrolyte CPA pH of CO2-saturated
+water is about 0.9 units high (4.84 vs about 3.96 at 25 C, 1 bar CO2), which gives non-conservative rates.
+`CO2CorrosionAnalyzer` and the bridge therefore use the molality-scale carbonate chemistry. The bridge keeps
+the default data for fluids with H2S or amine reactions: check `isMolalityBasis()` and `getWarnings()`.
+`CO2CorrosionAnalyzer` ignores H2S dissociation in the pH and warns about it. When you read `getpH()` from your
+own `SystemElectrolyteCPAstatoil` carbonate fluid, call `setUseMolalCarbonateChemistry(true)` before
+`chemicalReactionInit()`. The bridge falls back to the correlation pH when the aqueous phase is suspect (water < 0.7 mol frac) or pH is outside 2.5-10;
 check `isElectrolytePhaseSuspect()` and compare with the correlation pH. `ChlorideSCCAssessment`
-reports carbon and low-alloy steels as "Not susceptible" (they used to fall through to 316L).
+reports carbon and low-alloy steels as "Not susceptible" (they used to fall through to 316L). For 904L, alloy 825
+and unknown names check `isAssessed()`: false means no verified limit, not a failure. NeqSim 3.32.0 and earlier read
+Super 13Cr as super duplex, 6Mo and titanium as 316L, and did not lower the duplex limit with oxygen.
 
 **FeCO3 film feedback (closes the corrosion↔scaling loop):** when the aqueous phase
 is supersaturated in siderite (SR>1), a protective film suppresses corrosion even
@@ -1495,7 +1541,7 @@ Regression test for the fallback: `neqsim.chemicalreactions.AcidGasPHTest`
 ### Per-segment corrosion + scale along a line (PipeSegmentIntegrity)
 
 `PipeSegmentIntegrity` (`neqsim.process.corrosion`) walks a temperature/pressure/
-velocity profile and reports, per segment, the legacy screening corrosion rate AND the
+velocity profile and reports, per segment, the NORSOK M-506 Rev. 2 corrosion rate AND the
 CaCO3 scale saturation, then ranks the worst corrosion and worst scale segments —
 so mitigation can be located along the line. Feed it a run `PipeBeggsAndBrills`:
 
@@ -1939,6 +1985,7 @@ compressors and to recommend a wash fluid.
 // A = pipe surface area per unit length (m2/m)
 // m = fluid mass per unit length (kg/m)
 // Cp = fluid heat capacity (J/kgK)
+// For gas, add the heat capacity of the steel wall to m * Cp. It is often several times that of the gas.
 ```
 
 ### Burial, trenching and rock dump change the thermal basis
@@ -2167,6 +2214,12 @@ from density, holdup, cross-sectional area and phase velocity at zero time.
 Inspect the full pressure and velocity profiles after advancing. The inherited
 `isSimulationValid()` check alone cannot establish numerical stability. Compare
 CFL 0.5 with 0.1. Values below 0.1 are clamped to 0.1.
+Check `getMassResidual()` (kg in, minus kg out, minus change in content, for the last call) against the mass
+that entered, and compare the outlet stream with the feed. They are equal only at steady state. The residual
+is large for vertical pipes and pipes with a low point, where the accumulation model adds liquid. Do not use
+those results.
+A low point at the inlet or outlet (`AccumulationZone.isAtPipeEnd()`) is only measured: no liquid is added and no slug
+is released. Put the flowline and the riser in one pipe to study slugging at the riser base.
 
 ### TwoFluidPipe static terrain initialization
 

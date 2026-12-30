@@ -1225,6 +1225,15 @@ public class AdsorptionBed extends TwoPortEquipment {
   }
 
   /**
+   * Whether the bed is configured to evaluate the Ergun pressure drop.
+   *
+   * @return true when pressure-drop calculation is enabled
+   */
+  public boolean isPressureDropCalculationEnabled() {
+    return calculatePressureDrop;
+  }
+
+  /**
    * Get the elapsed simulation time.
    *
    * @return elapsed time in seconds

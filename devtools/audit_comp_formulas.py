@@ -27,7 +27,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-COMP_CSV = ROOT / "src" / "main" / "resources" / "data" / "COMP.csv"
+COMP_CSV = ROOT / "neqsim-thermo" / "src" / "main" / "resources" / "data" / "COMP.csv"
 
 # Tolerance on molar mass agreement, g/mol. Loose enough for isotope-averaged tables,
 # tight enough that a wrong molecule cannot slip through.

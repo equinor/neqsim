@@ -20,7 +20,11 @@ total channels for 1oo1, 1oo2, 2oo2, 2oo3, 2oo4, and 3oo4 patterns.
 Add no more than the enum's declared channel count with
 `addPressureSensor(Detector)`. `Detector` stores its type, alarm level, numerical set
 point, and unit text. The caller is responsible for converting each update value to the
-declared unit and for retaining source and calibration context.
+declared unit and for retaining source and calibration context. Pressure detector setpoints
+must be finite and nonnegative on an absolute-pressure scale. Convert gauge pressure with
+its declared unit. After wiring, call `validateOperatingPressure(maximumNormalPressure, unit)`
+to reject a setpoint at or below the explicitly reviewed normal operating envelope. The
+preflight is optional and does not change a vote or a latch.
 
 Connect the final element with `setIsolationValve(ThrottlingValve)`. The reference is
 optional in software, but a trip without a linked valve cannot isolate a modeled stream.
@@ -38,6 +42,13 @@ capacity. An unavailable voting quorum gives a `FAILED` diagnostic.
 `setTripOnLostVotingCapacity(true)` also commands isolation on quorum loss.
 Choose this response explicitly for a project's degraded-mode policy.
 
+The default live-vote response is immediate. For a simulation with a documented
+confirmation interval, `setDemandConfirmationTime(seconds)` requires a continuous
+voted demand. A cleared vote or override resets the pending interval. During a pending
+vote `isActive()` allows an active-only scheduler to call `execute(dt)`; use
+`isTripped()` to check the latch. The trial latches at the end of the first scan that
+meets the interval. A configured quorum-loss isolation command remains immediate.
+
 ## Time and escalation
 
 Link the primary valve with `setIsolationValve(ThrottlingValve)` and additional
@@ -50,7 +61,8 @@ uses the instantaneous position. A generic throttling valve receives the target
 and requires separate coordination of any competing controller commands.
 
 `linkToEscalationLogic(ProcessLogic, double)` commands a secondary sequence once
-the current pressure vote stays high continuously for the configured delay.
+the current pressure vote stays high continuously for the configured delay after trip.
+Time spent confirming a live vote does not count toward post-trip escalation.
 Call `update` at the start of each pressure scan, advance the plant and actuators
 over the interval, and call `execute(dt)` once for that interval. Clearing the vote
 restarts the escalation timer. Trapped gas can sustain a high pressure after the

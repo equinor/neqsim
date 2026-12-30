@@ -1352,3 +1352,230 @@ def test_single_well_structures_share_detail_labels(reverse):
     assert labels <= texts
     assets = {item["id"]: item["members"] for item in sheet.items if item.get("kind") == "template"}
     assert assets == {s["id"]: [s["id"][2:]] for s in spec["structures"]}
+
+
+# --- well pressures and closed-in pressure ----------------------------------------------------------
+def _case(spec, case_id):
+    return next(c for c in spec["cases"] if c["id"] == case_id)
+
+
+def _well(spec, node_id):
+    return next(n for n in spec["nodes"] if n["id"] == node_id)["well"]
+
+
+def _plan_pressures(spec, case_id, service="production"):
+    findings, model = surf_spec.check_spec(spec)
+    assert not codes(findings), findings
+    plan = surf_model.build_plan(spec, model, "A", case_id, service)
+    return {
+        o["node"]: o["reservoir_p_bara"]
+        for o in plan
+        if o["op"] == "well_" + service
+    }
+
+
+def test_example_keeps_the_case_pressure_for_every_well_and_has_no_closed_in_warning():
+    spec = load_demo()
+    for case in spec["cases"]:
+        produced = _plan_pressures(spec, case["id"])
+        injected = _plan_pressures(spec, case["id"], "injection")
+        assert set(produced.values()) == {case["production_reservoir_pressure_bara"]}
+        assert set(injected.values()) == {case["injection_reservoir_pressure_bara"]}
+    findings, _model = surf_spec.check_spec(spec)
+    assert "CLOSED-IN-PRESSURE" not in codes(findings, "warning")
+
+
+def test_well_pressure_that_the_case_would_replace_is_an_input_error():
+    """Before the check, P1 was solved at 300 bara while the report printed 150."""
+    spec = load_demo()
+    _well(spec, "P1")["reservoir_pressure_bara"] = 150.0
+    findings, _model = surf_spec.check_spec(spec)
+    conflicts = [f for f in findings if f["code"] == "WELL-PRESSURE-CONFLICT"]
+    # LATE is a depletion case, but wells with different pressures do not deplete as one reservoir.
+    assert {f["where"].split(".")[0] for f in conflicts if "well P1 " in f["message"]} == {
+        "BASE",
+        "TURNDOWN",
+        "LATE",
+    }
+    assert "well_reservoir_pressure_bara: {P1: <bara>}" in conflicts[0]["message"]
+
+
+def test_case_pressure_per_well_reaches_the_plan_and_the_report():
+    from surf_report import _pressure_by_case
+
+    spec = load_demo()
+    _case(spec, "BASE")["well_reservoir_pressure_bara"] = {"P1": 150.0, "I1": 170.0}
+    produced = _plan_pressures(spec, "BASE")
+    assert produced == {"P1": 150.0, "P2": 300.0, "P3": 300.0, "P4": 300.0}
+    assert _plan_pressures(spec, "BASE", "injection") == {"I1": 170.0, "I2": 160.0}
+    assert _plan_pressures(spec, "TURNDOWN")["P1"] == 300.0
+
+    _findings, model = surf_spec.check_spec(spec)
+    plan = surf_model.build_plan(spec, model, "A", "BASE", "production")
+    start = {o["id"]: o["initial_p_bara"] for o in plan if o.get("type") == "live_well"}
+    assert start["P1"] == 75.0 and start["P2"] == 150.0
+    rows = {
+        r["id"]: r for r in surf_quantities.equipment_register(spec, model, "A")
+    }
+    cases = list(model["cases"].values())
+    assert _pressure_by_case(cases, rows["P1"]) == "BASE 150, TURNDOWN 300, LATE 190"
+    assert _pressure_by_case(cases[:2], rows["P2"]) == "300"
+
+
+def test_single_stated_pressure_is_not_replaced_in_a_scenario_case():
+    """Only P1 states a pressure and only the design case resolves it: the other cases must not replace it silently."""
+    spec = load_demo()
+    for node_id in ("P2", "P3", "P4"):
+        del _well(spec, node_id)["reservoir_pressure_bara"]
+    _well(spec, "P1")["reservoir_pressure_bara"] = 150.0
+    _case(spec, "BASE")["well_reservoir_pressure_bara"] = {"P1": 150.0}
+    findings, _model = surf_spec.check_spec(spec)
+    where = {
+        f["where"].split(".")[0]
+        for f in findings
+        if f["code"] == "WELL-PRESSURE-CONFLICT"
+    }
+    assert where == {"TURNDOWN", "LATE"}
+
+
+def test_well_block_pressure_is_optional():
+    spec = load_demo()
+    del _well(spec, "P1")["reservoir_pressure_bara"]
+    assert _plan_pressures(spec, "LATE")["P1"] == 190.0
+
+
+@pytest.mark.parametrize("value", [0.0, -300.0, None, "300", float("nan"), True])
+@pytest.mark.parametrize(
+    "node_id, key",
+    [
+        ("P1", "reservoir_pressure_bara"),
+        ("P1", "productivity_index_msm3d_per_bar2"),
+        ("I1", "reservoir_pressure_bara"),
+        ("I1", "injectivity_kg_s_per_bar"),
+    ],
+)
+def test_well_inputs_must_be_positive_numbers(node_id, key, value):
+    spec = load_demo()
+    _well(spec, node_id)[key] = value
+    findings, _model = surf_spec.check_spec(spec)
+    assert any(
+        f["code"] == "WELL-INPUT" and f["where"] == "%s.well.%s" % (node_id, key)
+        for f in findings
+    )
+
+
+def test_well_without_inflow_data_is_an_input_error():
+    spec = load_demo()
+    del _well(spec, "P1")["productivity_index_msm3d_per_bar2"]
+    next(n for n in spec["nodes"] if n["id"] == "I1").pop("well")
+    findings, _model = surf_spec.check_spec(spec)
+    where = {f["where"] for f in findings if f["code"] == "WELL-INPUT"}
+    assert where == {"P1.well.productivity_index_msm3d_per_bar2", "I1.well"}
+
+
+@pytest.mark.parametrize(
+    "override", [{"P1": 0.0}, {"P1": -5.0}, {"P9": 200.0}, {"M1": 200.0}, [200.0]]
+)
+def test_invalid_case_pressure_per_well_is_an_input_error(override):
+    spec = load_demo()
+    _case(spec, "BASE")["well_reservoir_pressure_bara"] = override
+    findings, _model = surf_spec.check_spec(spec)
+    assert "CASE-WELL" in codes(findings)
+
+
+def test_design_pressure_below_the_closed_in_pressure_gives_a_warning():
+    spec = load_demo()
+    next(e for e in spec["edges"] if e["id"] == "FL-T2")["design"][
+        "pressure_bara"
+    ] = 100.0
+    findings, model = surf_spec.check_spec(spec)
+    assert not codes(findings), findings
+    warnings = [f for f in findings if f["code"] == "CLOSED-IN-PRESSURE"]
+    with_line = {c for c, v in model["concepts"].items() if "FL-T2" in v["edges"]}
+    assert with_line and {f["where"] for f in warnings} == with_line
+    assert all(
+        "300 bara" in f["message"] and "FL-T2 (100 bara)" in f["message"]
+        for f in warnings
+    )
+
+
+def test_closed_in_check_uses_concept_overrides_and_the_strongest_well():
+    spec = load_demo()
+    concept = next(c for c in spec["concepts"] if c["id"] == "C")
+    concept["edge_overrides"]["FL-TRUNK"]["design"] = {"pressure_bara": 250.0}
+    findings, _model = surf_spec.check_spec(spec)
+    assert [f["where"] for f in findings if f["code"] == "CLOSED-IN-PRESSURE"] == ["C"]
+
+    # A higher pressure of one well in one case governs every line that is open to it.
+    spec = load_demo()
+    _case(spec, "TURNDOWN")["well_reservoir_pressure_bara"] = {"P3": 400.0}
+    findings, model = surf_spec.check_spec(spec)
+    found = surf_spec.closed_in_exceedance(
+        list(model["nodes"].values()),
+        [
+            (r["id"], r["service"], r["design_pressure_bara"])
+            for r in surf_quantities.line_register(spec, model, "A")
+        ],
+        model["cases"].values(),
+    )
+    assert (found["pressure_bara"], found["well"], found["case"]) == (
+        400.0,
+        "P3",
+        "TURNDOWN",
+    )
+    assert "FL-TRUNK" in found["lines"] and "IFL-1" not in found["lines"]
+
+
+@pytest.mark.parametrize("design, status", [(345.0, "PASS"), (100.0, "WARN")])
+def test_closed_in_pressure_is_reported_and_validated(design, status):
+    from types import SimpleNamespace
+
+    from surf_report import SurfReportBuilder
+
+    spec = load_demo()
+    next(e for e in spec["edges"] if e["id"] == "FL-T2")["design"][
+        "pressure_bara"
+    ] = design
+    _findings, model = surf_spec.check_spec(spec)
+    ds = {
+        "cases": list(model["cases"].values()),
+        "registers": {
+            cid: {
+                "equipment": surf_quantities.equipment_register(spec, model, cid),
+                "lines": surf_quantities.line_register(spec, model, cid),
+            }
+            for cid in model["concepts"]
+        },
+    }
+    check = surf_validate.closed_in_check(ds)
+    text = SurfReportBuilder.closed_in_statement(SimpleNamespace(ds=ds))
+    assert (check["id"], check["status"]) == ("V-CLOSED-IN", status)
+    assert ("FL-T2 (100 bara)" in check["detail"]) == (status == "WARN")
+    assert ("FL-T2 (100 bara)" in text) == (status == "WARN")
+
+
+def test_report_chapter_four_prints_the_pressures_of_the_plan():
+    from unittest.mock import MagicMock
+
+    from surf_report import SurfReportBuilder
+
+    spec = load_demo()
+    _case(spec, "BASE")["well_reservoir_pressure_bara"] = {"P1": 150.0}
+    used = {c["id"]: _plan_pressures(spec, c["id"])["P1"] for c in spec["cases"]}
+    _findings, model = surf_spec.check_spec(spec)
+    builder = MagicMock()
+    # MagicMock reads a keyword named spec as its own setting, so the attributes are set afterwards.
+    builder.ref, builder.spec, builder.cases = "A", spec, list(model["cases"])
+    builder.ds = {
+        "cases": list(model["cases"].values()),
+        "registers": {
+            "A": {"equipment": surf_quantities.equipment_register(spec, model, "A")}
+        },
+    }
+    SurfReportBuilder.interfaces(builder)
+    header, rows = next(
+        call.args for call in builder.table.call_args_list if call.args[0][0] == "Well"
+    )
+    column = header.index("Reservoir p used, by case (bara)")
+    p1 = next(row for row in rows if row[0] == "P1")
+    assert p1[column] == ", ".join("%s %g" % item for item in used.items())

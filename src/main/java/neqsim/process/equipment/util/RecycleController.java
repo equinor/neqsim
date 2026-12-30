@@ -14,6 +14,7 @@ import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.util.uncertainty.SensitivityMatrix;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -66,6 +67,9 @@ public class RecycleController implements Serializable {
    */
   private List<Recycle> acceptedRecycleSeeds = new ArrayList<Recycle>();
 
+  /** Optional convergence test on product streams, used instead of the flow test of each recycle. */
+  private ProductConvergenceMonitor productMonitor = new ProductConvergenceMonitor();
+
   /** Stable provenance identity for this controller's transaction state. */
   private String transientStateIdentity = UUID.randomUUID().toString();
 
@@ -82,6 +86,7 @@ public class RecycleController implements Serializable {
     minimumPriorityLevel = 100;
     maximumPriorityLevel = 100;
     acceptedRecycleSeeds().clear();
+    productMonitor().startNewSolve();
     for (Recycle recyc : recycleArray) {
       boolean hadAcceptedState = hasReusableAcceptedState(recyc);
       recyc.resetIterations();
@@ -237,11 +242,103 @@ public class RecycleController implements Serializable {
   }
 
   /**
-   * solvedAll.
+   * Accepts the recycle loops when a product stream is close enough to its final flow.
    *
-   * @return a boolean
+   * <p>
+   * With one or more products, the products decide when the loops are converged. The flow, composition and temperature
+   * tolerances of each recycle are then not used. Pressure tolerances and tolerances on selected components or aqueous
+   * tracers still apply.
+   * </p>
+   *
+   * @param product the product stream
+   * @param relativeTolerance accepted relative error of the product mass flow, for example 1e-4
+   * @throws IllegalArgumentException if the stream is null or the tolerance is not between 0 and 1
+   */
+  public void setProductTolerance(StreamInterface product, double relativeTolerance) {
+    productMonitor().setProduct(product, relativeTolerance);
+  }
+
+  /** Removes all product tolerances, so that the tolerances of each recycle decide again. */
+  public void clearProductTolerances() {
+    productMonitor().clear();
+  }
+
+  /**
+   * Gets the product streams that decide the convergence.
+   *
+   * @return the product streams, empty when each recycle is tested on its own tolerances
+   */
+  public List<StreamInterface> getToleranceProducts() {
+    return productMonitor().getStreams();
+  }
+
+  /** Reads the product flows. Call once after each pass through the recycle loops. */
+  public void recordProductFlows() {
+    productMonitor().recordPass();
+  }
+
+  /**
+   * Checks whether the loops are accepted because the products have converged.
+   *
+   * <p>
+   * The overall mass balance is open by the amount that the return flows still change from pass to pass. A product can
+   * be steady while a return stream to another part of the plant is not, so the sum of these changes must also be below
+   * the accepted product error.
+   * </p>
+   *
+   * @return true if product tolerances are set and met, the mass balance is closed to the same accuracy, and no recycle
+   * has an open pressure, component or tracer check
+   */
+  public boolean isConvergedOnProducts() {
+    if (!productMonitor().isConverged()) {
+      return false;
+    }
+    double openMassBalance = 0.0;
+    for (Recycle recycle : recycleArray) {
+      if (isDeactivated(recycle)) {
+        continue;
+      }
+      if (!meetsChecksOutsideProductTolerance(recycle)) {
+        return false;
+      }
+      openMassBalance += recycle.getAbsoluteFlowChange();
+    }
+    // Written so that an unknown (NaN) flow change is not accepted.
+    return openMassBalance <= productMonitor().getSmallestAcceptedError();
+  }
+
+  /**
+   * Tests the criteria that a product flow cannot replace.
+   *
+   * @param recycle an active recycle
+   * @return true if pressure, selected components and aqueous tracers are within their tolerances
+   */
+  private static boolean meetsChecksOutsideProductTolerance(Recycle recycle) {
+    return Math.abs(recycle.getErrorPressure()) < recycle.getPressureTolerance()
+        && recycle.getMaxNormalizedComponentError() < 1.0 && recycle.getMaxNormalizedAqueousTracerError() <= 1.0;
+  }
+
+  /**
+   * Returns the product monitor, recreating it after deserialization of an older model.
+   *
+   * @return the product monitor
+   */
+  private ProductConvergenceMonitor productMonitor() {
+    if (productMonitor == null) {
+      productMonitor = new ProductConvergenceMonitor();
+    }
+    return productMonitor;
+  }
+
+  /**
+   * Checks whether all recycles are solved, or accepted on the product tolerances when these are set.
+   *
+   * @return true if the recycle loops need no more passes
    */
   public boolean solvedAll() {
+    if (productMonitor().isEnabled()) {
+      return isConvergedOnProducts();
+    }
     for (Recycle recyc : recycleArray) {
       if (isDeactivated(recyc)) {
         continue;
@@ -338,11 +435,15 @@ public class RecycleController implements Serializable {
    * Compute the maximum tolerance-normalized error across all registered recycles. Each recycle contributes the largest
    * of its flow, composition, temperature, pressure, selected component and native aqueous-tracer errors divided by
    * their tolerances. A value below 1.0 means every recycle is within its tolerances. Used by the process solver to
-   * detect a stalled (non-improving) recycle set so it can stop early instead of iterating to the cap.
+   * detect a stalled (non-improving) recycle set so it can stop early instead of iterating to the cap. With product
+   * tolerances, the estimated product errors are used instead.
    *
    * @return the maximum normalized recycle error, or 0.0 when there are no recycles
    */
   public double getMaxNormalizedError() {
+    if (productMonitor().isEnabled()) {
+      return productMonitor().getLargestNormalizedError();
+    }
     double maxNorm = 0.0;
     for (Recycle recyc : recycleArray) {
       if (isDeactivated(recyc)) {

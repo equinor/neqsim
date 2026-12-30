@@ -72,6 +72,13 @@ import neqsim.thermo.system.SystemSrkEos;
  * @version 1.0
  */
 public final class CompressorAutomationStudy {
+  /** Upper speed of the synthetic map and pressure-capacity controller. */
+  static final double MAXIMUM_SPEED_RPM = 11000.0;
+  /** Modeled response of one channel or logic-solver stage. */
+  private static final double TRIP_STAGE_DELAY_SECONDS = 0.05;
+  /** Nominal combined channel and logic-solver response allowance. */
+  static final double TRIP_SIGNAL_DELAY_SECONDS = 2.0 * TRIP_STAGE_DELAY_SECONDS;
+
   /** Prevents instantiation of the factory. */
   private CompressorAutomationStudy() {
   }
@@ -308,6 +315,11 @@ public final class CompressorAutomationStudy {
                   process -> fromProcess(process).antiSurgeValve.getOutletStream().getFlowRate("kg/sec"))));
         }
       } else {
+        double holdAfterSeconds = Math.max(
+            Math.max(acceptance.get("SHAFT_STOP").resolveDeadline(definition),
+                acceptance.get("RECYCLE_FAIL_OPEN").resolveDeadline(definition)),
+            Math.max(acceptance.get("INLET_ISOLATED").resolveDeadline(definition),
+                acceptance.get("EXPORT_ISOLATED").resolveDeadline(definition)));
         builder.addCriterion(applyAcceptance(acceptance.get("SHAFT_STOP"), definition,
             DynamicScenarioCriterion.builder("SHAFT_STOP", "Actual native shaft stop", "rpm",
                 "CompressorAutomationStudy.shaft-speed.v1", process -> fromProcess(process).compressor.getSpeed())));
@@ -324,10 +336,10 @@ public final class CompressorAutomationStudy {
                 "CompressorAutomationStudy.asv-trip-position.v1",
                 process -> fromProcess(process).antiSurgeValve.getPercentValveOpening())));
         builder.addCriterion(applyAcceptance(acceptance.get("HOLD_FINAL_ELEMENTS"), definition,
-            DynamicScenarioCriterion.builder("HOLD_FINAL_ELEMENTS", "Hold actual shutdown state after four seconds",
+            DynamicScenarioCriterion.builder("HOLD_FINAL_ELEMENTS", "Hold actual shutdown state after the deadlines",
                 "boolean", "CompressorAutomationStudy.post-deadline-hold.v1", process -> {
                   Train train = fromProcess(process);
-                  if (process.getTime() < definition.eventSeconds + 4.0 - 1.0e-9) {
+                  if (process.getTime() < definition.eventSeconds + holdAfterSeconds - 1.0e-9) {
                     return 1.0;
                   }
                   return train.compressor.getSpeed() <= 1.0 && train.inletValve.getPercentValveOpening() <= 0.1
@@ -447,7 +459,8 @@ public final class CompressorAutomationStudy {
       result.put("acceptancePolicyFingerprint", bundle.acceptancePolicy.getFingerprint());
       result.put("nativeResult", bundle.nativeResult.toMap());
       result.put("samples", getSamples());
-      result.put("quantitativeMetrics", performanceMetrics(getSamples(), bundle.configured, bundle.definition));
+      result.put("quantitativeMetrics", performanceMetrics(getSamples(), bundle.configured, bundle.definition,
+          bundle.acceptancePolicy.getCriterion(bundle.definition.profile, "DISCHARGE_ENVELOPE")));
       result.put("qualification", "SYNTHETIC_MAP_AND_DRIVER_PROFILE; CONTROLLED_STANDARDS_VENDOR_SIL_APPROVAL_HOLD");
       return jsonSafe(result);
     }
@@ -498,7 +511,10 @@ public final class CompressorAutomationStudy {
    * @return native case bundle
    */
   public static CaseBundle createCase(Train source, CaseDefinition definition, ConfigurationObserver observer) {
-    return createCase(source, definition, observer, CompressorAutomationAcceptancePolicy.defaultPolicy());
+    if (source == null) {
+      throw new IllegalArgumentException("A source compressor train is required");
+    }
+    return createCase(source, definition, observer, CompressorAutomationAcceptancePolicy.defaultPolicy(source.design));
   }
 
   /**
@@ -1366,9 +1382,9 @@ public final class CompressorAutomationStudy {
       capacityPressureController.setReverseActing(true);
       capacityPressureController.setControllerParameters(design.capacityPressureGainRpmPerBar,
           design.capacityPressureIntegralTimeSeconds, 0.0);
-      capacityPressureController.setOutputLimits(7000.0, 11000.0);
+      capacityPressureController.setOutputLimits(7000.0, MAXIMUM_SPEED_RPM);
       compressor.setMinimumSpeed(7000.0);
-      compressor.setMaximumSpeed(11000.0);
+      compressor.setMaximumSpeed(MAXIMUM_SPEED_RPM);
       compressor.setMaxAccelerationRate(500.0);
       compressor.setControllerSpeedRateLimitEnabled(true);
       compressor.setController(capacityPressureController);
@@ -1450,7 +1466,7 @@ public final class CompressorAutomationStudy {
 
     /** Installs a declared synthetic fan-law map with below-surge points inside its geometric lookup domain. */
     private void installSyntheticMap() {
-      double[] speeds = {100.0, 1000.0, 3000.0, 5000.0, 7000.0, 8500.0, 10000.0, 11000.0};
+      double[] speeds = {100.0, 1000.0, 3000.0, 5000.0, 7000.0, 8500.0, 10000.0, MAXIMUM_SPEED_RPM};
       double[] flowFactors = {0.01, 0.20, 0.38, 0.60, 0.80, 1.0, 1.20, 1.42};
       double[] headFactors = {1.19998, 1.192, 1.17112, 1.128, 1.072, 1.0, 0.912, 0.79672};
       double[][] flows = new double[speeds.length][flowFactors.length];
@@ -1566,20 +1582,21 @@ public final class CompressorAutomationStudy {
         finalElements.addAction(group, 0.0);
         String sif = "30-SIF-" + type;
         ClosedLoopSafetyFunction.Builder builder = ClosedLoopSafetyFunction
-            .builder(sif, sif, process, VotingPattern.ONE_OUT_OF_ONE, finalElements).logicSolverDelaySeconds(0.05);
+            .builder(sif, sif, process, VotingPattern.ONE_OUT_OF_ONE, finalElements)
+            .logicSolverDelaySeconds(TRIP_STAGE_DELAY_SECONDS);
         if ("PRESSURE".equals(type)) {
           builder.addChannel(SafetyFunctionChannel
               .highTripFromMeasurement(process.getMeasurementDevice("30-PT-102"), "bara", design.pressureTripBara)
-              .responseDelaySeconds(0.05).build());
+              .responseDelaySeconds(TRIP_STAGE_DELAY_SECONDS).build());
         } else if ("TEMPERATURE".equals(type)) {
           builder.addChannel(SafetyFunctionChannel
               .highTripFromMeasurement(process.getMeasurementDevice("30-TT-103"), "K", design.temperatureTripK)
-              .responseDelaySeconds(0.05).build());
+              .responseDelaySeconds(TRIP_STAGE_DELAY_SECONDS).build());
         } else if (type.contains("LEVEL")) {
           builder.addChannel(SafetyFunctionChannel
               .highTripFromMeasurement(process.getMeasurementDevice("LEVEL".equals(type) ? "30-LT-102" : "30-LT-103"),
                   "fraction", design.levelTripFraction)
-              .responseDelaySeconds(0.05).build());
+              .responseDelaySeconds(TRIP_STAGE_DELAY_SECONDS).build());
         } else {
           builder.addChannel(SafetyFunctionChannel
               .manualTripFromPushButton((PushButton) process.getMeasurementDevice("30-HS-100")).build());
@@ -1619,7 +1636,8 @@ public final class CompressorAutomationStudy {
      */
     private void initiate(CaseDefinition definition) {
       if (controlCase(definition.profile) && definition.profile != Profile.NORMAL) {
-        exportValve.setOutletPressure(70.0, "bara");
+        double normalExportHeadBar = design.dischargePressureBara - design.exportPressureBara;
+        exportValve.setOutletPressure(design.exportPressureBara + 2.0 * normalExportHeadBar, "bara");
       }
       if (definition.profile == Profile.FT_BIASED_HIGH) {
         ((MeasurementDeviceBaseClass) process.getMeasurementDevice("30-FT-100")).setFault(SensorFaultType.BIAS,
@@ -2394,15 +2412,20 @@ public final class CompressorAutomationStudy {
    * @param samples actual accepted-step samples
    * @param train actual configured train retaining governed policy and native SIF timings
    * @param definition initiating-event timing
+   * @param pressureEnvelope declared discharge limits used by the native acceptance criterion
    * @return strict structured metric evidence
    */
   private static Map<String, Object> performanceMetrics(List<Map<String, Object>> samples, Train train,
-      CaseDefinition definition) {
+      CaseDefinition definition, CompressorAutomationAcceptancePolicy.CriterionPolicy pressureEnvelope) {
     Design design = train.design;
     Map<String, Object> result = new LinkedHashMap<String, Object>();
     Map<String, Object> policy = new LinkedHashMap<String, Object>();
     policy.put("pressureSetPointBara", design.dischargePressureBara);
     policy.put("pressureToleranceBar", design.metricPressureToleranceBar);
+    Double lowerPressureBara = pressureEnvelope.getLowerLimit();
+    Double upperPressureBara = pressureEnvelope.getUpperLimit();
+    policy.put("minimumDischargePressureBara", lowerPressureBara);
+    policy.put("maximumDischargePressureBara", upperPressureBara);
     policy.put("temperatureSetPointK", design.coolerTemperatureK);
     policy.put("temperatureToleranceK", design.metricTemperatureToleranceK);
     policy.put("levelSetPointFraction", design.levelSetPointFraction);
@@ -2441,7 +2464,8 @@ public final class CompressorAutomationStudy {
       minimumTemperature = Math.min(minimumTemperature, temperature);
       peakSuctionLevel = Math.max(peakSuctionLevel, suctionLevel);
       peakDischargeLevel = Math.max(peakDischargeLevel, dischargeLevel);
-      boolean violated = pressure > 68.0 || temperature > design.temperatureTripK
+      boolean violated = (lowerPressureBara != null && pressure < lowerPressureBara)
+          || (upperPressureBara != null && pressure > upperPressureBara) || temperature > design.temperatureTripK
           || suctionLevel > design.levelTripFraction || dischargeLevel > design.levelTripFraction;
       Object applicable = sample.get("marginApplicable");
       Object margin = sample.get("validatedMargin");

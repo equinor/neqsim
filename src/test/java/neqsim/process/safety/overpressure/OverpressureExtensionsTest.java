@@ -98,6 +98,19 @@ public class OverpressureExtensionsTest {
     assertNotNull(result.getRecommendedOrifice());
   }
 
+  /** Swapped gas and liquid densities leave the case unresolved with a warning, and give no valve size. */
+  @Test
+  public void twoPhaseWithSwappedDensitiesIsNotSized() {
+    ProtectedItem item = new ProtectedItem("V-505", 40.0).setReliefSetPressureBara(40.0).setBackPressureBara(1.5);
+    ReliefScenario swapped = new ReliefScenario.Builder("Swapped densities", ReliefCause.FIRE)
+        .phase(ReliefPhase.TWO_PHASE).reliefRateKgPerS(20.0).reliefTemperatureK(360.0).gasMassFraction(0.3)
+        .gasDensityKgPerM3(600.0).liquidDensityKgPerM3(25.0).latentHeatJPerKg(300000.0)
+        .liquidHeatCapacityJPerKgK(2400.0).build();
+    OverpressureStudyResult result = new OverpressureProtectionStudy(item).addScenario(swapped).evaluate();
+    assertTrue(Double.isNaN(result.getRequiredAreaIn2()));
+    assertFalse(result.getWarnings().isEmpty());
+  }
+
   /** A two-phase case missing omega inputs is not sized and raises a warning. */
   @Test
   public void twoPhaseMissingInputsRaisesWarning() {
@@ -107,6 +120,20 @@ public class OverpressureExtensionsTest {
     OverpressureProtectionStudy study = new OverpressureProtectionStudy(item).addScenario(twoPhase);
     OverpressureStudyResult result = study.evaluate();
     assertFalse(result.getWarnings().isEmpty());
+  }
+
+  /** The study gives the total back pressure only, so it warns when the built-up part can be above the overpressure. */
+  @Test
+  public void vapourStudyWarnsAboutHighBackPressure() {
+    ReliefScenario scenario = new ReliefScenario.Builder("Blocked outlet", ReliefCause.BLOCKED_OUTLET)
+        .phase(ReliefPhase.VAPOUR).reliefRateKgPerS(12.0).reliefTemperatureK(320.0).molarMassKgPerMol(0.019)
+        .compressibility(0.95).specificHeatRatio(1.28).build();
+    for (double backPressureBara : new double[] {1.5, 60.0}) {
+      ProtectedItem item = new ProtectedItem("V-610", 100.0).setReliefSetPressureBara(100.0)
+          .setBackPressureBara(backPressureBara);
+      OverpressureStudyResult result = new OverpressureProtectionStudy(item).addScenario(scenario).evaluate();
+      assertEquals(backPressureBara > 10.0, result.getWarnings().toString().contains("built-up part is not given"));
+    }
   }
 
   /** The compliance checker passes a well-formed vapour study. */
@@ -210,5 +237,22 @@ public class OverpressureExtensionsTest {
     String findingsJson = TR3001ComplianceChecker.findingsToJson(findings);
     assertNotNull(findingsJson);
     assertTrue(findingsJson.contains("PASS") || findingsJson.contains("status"));
+  }
+
+  /** A demand above the largest orifice stays not accepted, and the warning gives the number of valves. */
+  @Test
+  public void studyReportsNumberOfValvesForLargeDemand() {
+    ProtectedItem item = new ProtectedItem("V-600", 20.0).setReliefSetPressureBara(20.0).setBackPressureBara(1.0);
+    ReliefScenario twoPhase = new ReliefScenario.Builder("Two-phase fire", ReliefCause.FIRE)
+        .phase(ReliefPhase.TWO_PHASE).reliefRateKgPerS(1500.0).reliefTemperatureK(360.0).gasMassFraction(0.3)
+        .gasDensityKgPerM3(15.0).liquidDensityKgPerM3(600.0).latentHeatJPerKg(300000.0)
+        .liquidHeatCapacityJPerKgK(2400.0).build();
+    OverpressureStudyResult result = new OverpressureProtectionStudy(item).addScenario(twoPhase).evaluate();
+    int valves = (int) Math.ceil(result.getRequiredAreaIn2() / 26.0);
+    assertTrue(valves > 1);
+    assertFalse(result.isCapacityAdequate());
+    assertTrue(result.getSelectedOrificeCapacityKgPerS() < 1500.0);
+    assertTrue(result.getWarnings().get(0).contains(valves + " x " + result.getRecommendedOrifice()),
+        result.getWarnings().toString());
   }
 }

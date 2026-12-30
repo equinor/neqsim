@@ -3,12 +3,18 @@ package neqsim.thermodynamicoperations.flashops;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.io.StringWriter;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.core.appender.WriterAppender;
+import org.apache.logging.log4j.core.layout.PatternLayout;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkEos;
@@ -16,6 +22,56 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /** Regression coverage for issue #3890: an inactive solid must preserve fluid equilibrium. */
 class SolidCheckFluidEquilibriumTest extends neqsim.NeqSimTest {
+  /**
+   * The ordinary PR and GERG-2008 flashes identify omitted solid checks at the reported ethane conditions.
+   */
+  @Test
+  void fluidOnlyEthaneFlashWarnsBelowTriplePoint() {
+    org.apache.logging.log4j.core.Logger flashLogger = (org.apache.logging.log4j.core.Logger) LogManager
+        .getLogger(ThermodynamicOperations.class);
+    Level previous = flashLogger.getLevel();
+    StringWriter output = new StringWriter();
+    WriterAppender capture = WriterAppender.newBuilder().setName("fluid-only-triple-point-test").setTarget(output)
+        .setLayout(PatternLayout.newBuilder().withPattern("%m%n").build()).build();
+    capture.start();
+    flashLogger.addAppender(capture);
+    try {
+      flashLogger.setLevel(Level.WARN);
+      for (SystemInterface fluid : new SystemInterface[] {new SystemPrEos(80.0, 1.0),
+          new SystemGERG2008Eos(80.0, 1.0)}) {
+        fluid.addComponent("ethane", 1.0);
+        ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
+        operations.TPflash();
+        assertTrue(output.toString().contains("Fluid-only TP flash for ethane at 80.0 K"));
+        assertTrue(output.toString().contains("Use TPSolidflash()"));
+        assertFalse(fluid.hasPhaseType("solid"));
+
+        output.getBuffer().setLength(0);
+        fluid.setTemperature(90.0);
+        fluid.setPressure(0.0011);
+        operations.TPflash(false);
+        assertTrue(output.toString().contains("Fluid-only TP flash for ethane at 90.0 K"));
+
+        output.getBuffer().setLength(0);
+        fluid.setTemperature(100.0);
+        operations.TPflash();
+        assertFalse(output.toString().contains("Fluid-only TP flash"));
+
+        output.getBuffer().setLength(0);
+        fluid.setTemperature(80.0);
+        fluid.setPressure(1.0);
+        fluid.setSolidPhaseCheck("ethane");
+        operations.TPSolidflash();
+        assertTrue(fluid.hasPhaseType("solid"));
+        assertFalse(output.toString().contains("Fluid-only TP flash"));
+      }
+    } finally {
+      flashLogger.removeAppender(capture);
+      flashLogger.setLevel(previous);
+      capture.stop();
+    }
+  }
+
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
   void methaneSolidCheckPreservesTwoPhaseFluid(boolean multiphase) {

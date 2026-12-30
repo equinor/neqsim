@@ -18,9 +18,9 @@ class LegacyPitzerScaleScreenTest {
    * kg solvent/L for the analytical estimate of the override ionic strength.
    */
   @ParameterizedTest(name = "formation fraction {0}")
-  @CsvSource({"1.0, -4.43283446, -5.35719937, -9.87208590, -11.05701797, -9.59644579, -10.67931103",
-      "0.5, -1.18507177, -0.42998023, -3.91602878, -3.32733974, -3.59006000, -2.94724201",
-      "0.0, -0.15975862, -0.14897691, -0.33856286, -0.38381431, -0.09189602, -0.11579868"})
+  @CsvSource({"1.0, 0.81938805, -2.39914004, 0.77287291, -2.85820463, 1.04851302, -2.48049769",
+      "0.5, 1.08407345, -0.14802772, 1.20518750, -0.32138028, 1.53115629, 0.05871745",
+      "0.0, 0.16798675, -0.47086617, 0.37561025, -0.32035012, 0.62227710, -0.05233449"})
   void binaryOverrideChangesOnlyActivityProducts(double formationFraction, double predictorCalcite,
       double predictorAnhydrite, double calcite, double anhydrite, double halfStrengthCalcite,
       double halfStrengthAnhydrite) {
@@ -59,18 +59,20 @@ class LegacyPitzerScaleScreenTest {
     eq.setPitzerIonicStrengthMolal(ionicStrength / 2).solve();
     assertMineral(eq, "CaCO3", halfStrengthCalcite, freeCa * freeCo3, predictor.getKspCalcite());
     assertMineral(eq, "CaSO4", halfStrengthAnhydrite, freeCa * freeSo4, predictor.getKspAnhydrite());
-    assertEquals(freeCa, eq.getResidualFreeIonMolPerL("Ca++"), freeCa * 1e-12);
-    assertEquals(freeSo4, eq.getResidualFreeIonMolPerL("SO4--"), freeSo4 * 1e-12);
-    assertEquals(freeCo3, eq.getResidualFreeIonMolPerL("CO3--"), freeCo3 * 1e-12);
-    assertEquals(0.0, eq.getMaximumIonBalanceResidualMolPerL(), 1e-14);
-    assertEquals(0.0, eq.getMaximumComplementarityViolation(), 1e-12);
+    double calcite1 = eq.getResults().get("CaCO3").getPrecipitatedMolPerL();
+    double anhydrite1 = eq.getResults().get("CaSO4").getPrecipitatedMolPerL();
+    assertEquals(freeCa, eq.getResidualFreeIonMolPerL("Ca++") + calcite1 + anhydrite1, freeCa * 1e-9);
+    assertEquals(freeSo4, eq.getResidualFreeIonMolPerL("SO4--") + anhydrite1, freeSo4 * 1e-9);
+    assertEquals(freeCo3, eq.getResidualFreeIonMolPerL("CO3--") + calcite1, freeCo3 * 1e-9);
+    assertEquals(0.0, eq.getMaximumIonBalanceResidualMolPerL(), 1e-12);
+    assertEquals(0.0, eq.getMaximumComplementarityViolation(), 1e-8);
     JsonObject conditions = JsonParser.parseString(eq.toJson()).getAsJsonObject().getAsJsonObject("conditions");
     assertEquals("PITZER_BINARY", conditions.get("activityModel").getAsString());
-    assertEquals("LEGACY_FROZEN_ION_PAIRS", conditions.get("aqueousSpeciation").getAsString());
+    assertEquals("TOTAL_IONS", conditions.get("aqueousSpeciation").getAsString());
     assertEquals("PITZER_BINARY", conditions.get("mineralActivityConvention").getAsString());
     assertTrue(conditions.get("concentrationBasis").getAsString().contains("mol/L"));
     assertTrue(conditions.get("standardState").getAsString().contains("mol/L"));
-    assertEquals(formationFraction == 0.0 ? "DILUTE_SCREEN" : "OUTSIDE_DAVIES_RANGE",
+    assertEquals(formationFraction == 0.0 ? "DAVIES_AND_PITZER" : "PITZER",
         conditions.get("associationApplicability").getAsString());
     assertEquals(ionicStrength / 2, conditions.get("pitzerIonicStrength_molKg").getAsDouble(), 1e-12);
   }
@@ -82,11 +84,14 @@ class LegacyPitzerScaleScreenTest {
   private static void assertMineral(MultiMineralScaleEquilibrium eq, String mineral, double expectedSi,
       double freeConcentrationProduct, double ksp) {
     MineralResult result = eq.getResults().get(mineral);
-    assertTrue(result.getInitialSI() < 0.0);
     assertEquals(expectedSi, result.getInitialSI(), 1e-7);
     assertEquals(Math.log10(result.getActivityCoefficientProduct() * freeConcentrationProduct / ksp),
         result.getInitialSI(), 1e-10);
-    assertEquals(result.getInitialSI(), result.getFinalSI(), 1e-12);
-    assertEquals(0.0, result.getPrecipitatedMolPerL(), 1e-16);
+    if (expectedSi < 0.0) {
+      assertEquals(0.0, result.getPrecipitatedMolPerL(), 1e-16);
+    } else {
+      assertEquals(0.0, result.getFinalSI(), 1e-6);
+      assertTrue(result.getPrecipitatedMolPerL() > 0.0);
+    }
   }
 }

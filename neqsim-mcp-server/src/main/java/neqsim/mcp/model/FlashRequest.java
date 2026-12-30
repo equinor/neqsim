@@ -34,6 +34,7 @@ public class FlashRequest {
   private ValueWithUnit enthalpy;
   private ValueWithUnit entropy;
   private ValueWithUnit volume;
+  private String solidPhaseCheck;
 
   /**
    * Default constructor. Creates a request with default values (SRK, TP, 15C, 1 atm, classic).
@@ -97,6 +98,9 @@ public class FlashRequest {
     }
     if (root.has("volume")) {
       req.volume = ValueWithUnit.fromJson(root.get("volume"), "m3/mol");
+    }
+    if (root.has("solidPhaseCheck") && !root.get("solidPhaseCheck").isJsonNull()) {
+      req.solidPhaseCheck = root.get("solidPhaseCheck").getAsString();
     }
 
     return req;
@@ -295,6 +299,26 @@ public class FlashRequest {
    */
   public FlashRequest setVolume(ValueWithUnit volume) {
     this.volume = volume;
+    return this;
+  }
+
+  /**
+   * Gets the component that the flash looks for as a pure solid.
+   *
+   * @return component name, or null when no solid is looked for
+   */
+  public String getSolidPhaseCheck() {
+    return solidPhaseCheck;
+  }
+
+  /**
+   * Sets the component that the flash looks for as a pure solid.
+   *
+   * @param solidPhaseCheck component name, for example water for ice or CO2 for dry ice, or null for no solid
+   * @return this request for chaining
+   */
+  public FlashRequest setSolidPhaseCheck(String solidPhaseCheck) {
+    this.solidPhaseCheck = solidPhaseCheck;
     return this;
   }
 }

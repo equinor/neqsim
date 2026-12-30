@@ -505,7 +505,7 @@ fails try the next, and so on.
 - Economics workflow (volumetrics → profile → revenue → cash flow → NPV)
 - CAPEX/OPEX estimation patterns and typical ranges
 - CashFlowEngine and DCFCalculator usage
-- Norwegian NCS tax (22% corporate + 56% special = 78% marginal rate)
+- Norwegian NCS tax (22% corporate + 71.8% special after corporate tax = 78% marginal rate)
 - UK UKCS tax (30% RFCT + 10% SC = 40%)
 - Generic configurable tax model
 - Sensitivity and Monte Carlo analysis
@@ -546,7 +546,7 @@ fails try the next, and so on.
 **Contains:**
 - Decline curve types (exponential, hyperbolic, harmonic)
 - ProductionProfile and ProductionProfileGenerator
-- FieldProductionScheduler with drill schedule and facility constraints
+- FieldProductionScheduler with gas plateau, well schedule and facility limits
 - BottleneckAnalyzer and FacilityCapacity
 - ProductionAllocator for multi-field systems
 - NetworkSolver for multi-well gathering

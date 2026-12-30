@@ -191,6 +191,23 @@ triangular and square pitch layouts.
 calc.setShellSideMethod(ThermalDesignCalculator.ShellSideMethod.KERN);
 ```
 
+**Kern shell-side pressure drop:**
+
+$$
+\Delta P_s = \frac{f \, D_s (N_b + 1) \, \rho v^2}{2 D_e (\mu/\mu_w)^{0.14}}
+$$
+
+where $D_s$ is the shell inside diameter and $N_b$ the number of baffles. The
+friction factor $f$ belongs to this equation only; it is not a Fanning factor.
+
+| Re (based on $D_e$) | Friction factor |
+|---------------------|-----------------|
+| below 50 | $f = 64/\text{Re}$ |
+| 50 to 400 | log-log line between the two neighbours |
+| from 400, valid to $10^6$ | $f = \exp(0.576 - 0.19 \ln \text{Re})$ |
+
+Nozzle losses are not included.
+
 ### Bell-Delaware Method
 
 The Bell-Delaware method provides a more accurate shell-side prediction by applying
@@ -217,6 +234,33 @@ The ideal crossflow HTC uses the Zhukauskas correlation for tube banks with
 Reynolds-number-dependent coefficients for both staggered (triangular) and inline
 (square) layouts.
 
+**Bell-Delaware shell-side pressure drop:**
+
+$$
+\Delta P_s = (N_b - 1) \Delta P_i R_b R_l + N_b \Delta P_w R_l
++ 2 \Delta P_i \left(1 + \frac{N_{cw}}{N_{cc}}\right) R_b
+$$
+
+$$
+\Delta P_i = \frac{2 f N_{cc} G^2}{\rho} \left(\frac{\mu_w}{\mu}\right)^{0.14}, \qquad
+\Delta P_w = \frac{(2 + 0.6 N_{cw}) \, \dot{m}^2}{2 \rho S_m S_w}
+$$
+
+$f$ is Taborek's Fanning-type factor for the tube layout (30, 45 or 90 degrees;
+60 degrees uses the 30 degree values) and is valid to $\text{Re} = 10^5$ based on
+the tube outer diameter. $N_{cc}$ and $N_{cw}$ are the tube rows between the
+baffle tips and in one window, $S_m$ is the crossflow area and $S_w$ the free
+window area. $R_l$ and $R_b$ correct for leakage and bypass.
+
+- Use `calc.setTubeLayoutAngle(45)` for rotated square pitch. `setTriangularPitch`
+  selects 30 or 90 degrees.
+- Give both baffle clearances as diametral clearances (difference in diameter).
+- The bypass correction $R_b$ is not below 0.3. Without `setBypassArea`, the gap
+  between bundle and shell is assumed to be 10 % of the shell diameter, which gives
+  this lowest value for the usual pitch ratios. Set the bypass area when the bundle
+  diameter is known; a tight bundle has a higher pressure drop.
+- The window equation is for turbulent flow and is not valid for Re below 100.
+
 #### Using Bell-Delaware Directly
 
 For advanced use, the `BellDelawareMethod` utility class exposes all correlations
@@ -237,7 +281,7 @@ double hKern = BellDelawareMethod.calcKernShellSideHTC(
 
 // Bell-Delaware correction factors
 double Jc = BellDelawareMethod.calcJc(0.25);
-double Jl = BellDelawareMethod.calcJl(0.0004, 0.003, aCross, 100, 0.01905, 0.2);
+double Jl = BellDelawareMethod.calcJl(0.0004, 0.003, aCross, 100, 0.01905, 0.5, 0.25);
 double Jb = BellDelawareMethod.calcJb(0.005, aCross, true, 2, 15);
 double Js = BellDelawareMethod.calcJs(0.2, 0.25, 0.25, 10);
 double Jr = BellDelawareMethod.calcJr(20000.0, 15);
@@ -325,14 +369,16 @@ int passes = LMTDcorrectionFactor.requiredShellPasses(200.0, 50.0, 30.0, 170.0);
 
 ## Flow-Induced Vibration Screening
 
-The `VibrationAnalysis` class evaluates four vibration mechanisms per TEMA RCB-4.6:
+The `VibrationAnalysis` class screens vortex shedding, fluid-elastic instability and first-mode acoustic resonance using TEMA RCB-4.6 screening correlations. Turbulent buffeting is not evaluated by this implementation.
+
+Pass dimensions in metres (not millimetres), modulus in Pa, densities in kg/m³ and velocities in m/s. Invalid geometry and non-finite values are rejected with a named argument. Missing shell density, damping or sound speed (zero) makes affected criteria `NOT ASSESSED`: their ratios are NaN in Java and null in the design result map. An otherwise valid zero crossflow is a calculated no-excitation condition. Overall PASS requires all three screened criteria to be assessed and noncritical; any known critical criterion is FAIL even if another criterion is unavailable. This is not a full vibration qualification.
 
 | Mechanism | Criterion | Critical If |
 |-----------|-----------|-------------|
 | Vortex shedding | $f_{vs} / f_n$ ratio | 0.8 - 1.2 (near resonance) |
 | Fluid-elastic instability | Connors: $V / (0.5 \cdot V_{crit})$ | &gt; 1.0 |
 | Acoustic resonance | $f_{vs} / f_{acoustic}$ ratio | 0.8 - 1.2 |
-| Turbulent buffeting | Random excitation | Assessed qualitatively |
+| Turbulent buffeting | Random excitation | Outside this screening |
 
 ### Complete Screening
 
@@ -356,7 +402,7 @@ VibrationAnalysis.VibrationResult result = VibrationAnalysis.performScreening(
 
 System.out.println(result.getSummary());
 if (!result.passed) {
-    System.out.println("REDESIGN NEEDED: vibration risk detected");
+    System.out.println("REVIEW NEEDED: " + result.getStatus());
 }
 ```
 
@@ -517,6 +563,9 @@ System.out.println("Weight: " + design.getWeightTotal() + " kg");
 | `calcIdealCrossflowHTC(...)` | Zhukauskas ideal tube-bank HTC |
 | `calcKernShellSideHTC(...)` | Kern method shell-side HTC |
 | `calcKernShellSidePressureDrop(...)` | Kern method shell-side dP |
+| `calcKernFrictionFactor(Re)` | Friction factor for the Kern dP equation |
+| `calcIdealCrossflowFrictionFactor(...)` | Taborek friction factor for a tube bank |
+| `calcIdealCrossflowDP(...)` | Ideal tube bank dP for one baffle compartment |
 | `calcShellEquivDiameter(...)` | Shell equivalent diameter for Kern |
 | `calcCrossflowArea(...)` | Bundle crossflow area |
 | `calcJc(baffleCut)` | Baffle cut correction |

@@ -261,6 +261,15 @@ public class RefrigerationLevel implements Serializable {
   }
 
   /**
+   * Gets the approach used to follow process load temperatures.
+   *
+   * @return approach in K, or NaN for a fixed evaporating temperature
+   */
+  public double getApproachToProcess() {
+    return approachToProcess;
+  }
+
+  /**
    * Gets the loads served by this level.
    *
    * @return unmodifiable list of loads

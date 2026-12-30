@@ -199,10 +199,11 @@ public class TransientWellModelTest {
     model.setBoundaryType(TransientWellModel.BoundaryType.NO_FLOW);
     model.setDrainageRadius(300.0, "m");
 
-    // With small drainage radius, should see boundary effects earlier
-    TransientWellModel.DrawdownResult result = model.calculateDrawdown(100.0, 100.0);
-    assertNotNull(result, "Bounded system calculation should work");
-    assertTrue(result.radiusOfInvestigation > 0, "Should calculate radius of investigation");
+    TransientWellModel.DrawdownResult closed = model.calculateDrawdown(100.0, 1000.0);
+    model.setBoundaryType(TransientWellModel.BoundaryType.INFINITE);
+    TransientWellModel.DrawdownResult infinite = model.calculateDrawdown(100.0, 1000.0);
+
+    assertTrue(closed.flowingPressure < infinite.flowingPressure, "A closed reservoir loses pressure faster");
   }
 
   @Test

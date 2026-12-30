@@ -1,9 +1,12 @@
 package neqsim.process.operations;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -15,9 +18,12 @@ import neqsim.process.equipment.pipeline.AcousticLiftCheckValve;
 import neqsim.process.equipment.pipeline.AcousticValveBoundary;
 import neqsim.process.equipment.pipeline.AcousticPumpBoundary;
 import neqsim.process.equipment.stream.Stream;
+import neqsim.thermo.phase.StateOfMatter;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrEos;
+import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * Runs fast water-hammer and liquid-hammer screening studies from process, STID, and tag data.
@@ -32,9 +38,25 @@ import neqsim.thermo.system.SystemSrkEos;
  * @version 1.0
  */
 public final class WaterHammerStudy {
+  /** Logger object for class. */
+  private static final Logger logger = LogManager.getLogger(WaterHammerStudy.class);
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
   private static final double DEFAULT_MINOR_LOSS_FRICTION_FACTOR = 0.02;
   private static final int MAX_TIME_STEPS = 100000;
+  /** Valve closure time in seconds when the input gives neither events nor a closure time. */
+  private static final double DEFAULT_CLOSURE_DURATION = 0.2;
+  /** Fields read from an event, and free text fields that are accepted. */
+  private static final List<String> EVENT_FIELDS = Arrays.asList("type", "startTime_s", "time_s", "duration_s",
+      "startOpening", "startOpeningFraction", "endOpening", "endOpeningFraction", "name", "tag", "description",
+      "source");
+
+  /**
+   * Largest accepted difference between the given start pressure and the pump curve, as a fraction of the pump head.
+   */
+  private static final double PUMP_START_TOLERANCE = 0.005;
+
+  /** Gravity in m/s2, the same value as in the water-hammer pipe and the pump boundary. */
+  private static final double GRAVITY = 9.81;
 
   /**
    * Private constructor for utility class.
@@ -60,7 +82,9 @@ public final class WaterHammerStudy {
       root.addProperty("status", "error");
       root.addProperty("message", e.getMessage());
       root.addProperty("remediation",
-          "Provide components, temperature/pressure, flowRate, and pipe or route geometry.");
+          e instanceof PumpStartException
+              ? "Change pressure_bara, flowRate or suctionPressure_bara, or leave out pressure_bara."
+              : "Provide components, temperature/pressure, flowRate, and pipe or route geometry.");
       return GSON.toJson(root);
     }
   }
@@ -77,13 +101,17 @@ public final class WaterHammerStudy {
     SystemInterface fluid = createFluid(input);
     Stream feed = createFeedStream(input, fluid);
     feed.run();
+    JsonObject pumpStart = matchPumpStartPressure(input, feed, warnings);
 
     WaterHammerPipe pipe = createPipe(input, geometry, feed);
-    JsonArray events = getEventSchedule(input, pipe.getValveOpening());
+    JsonArray events = getEventSchedule(input, pipe.getValveOpening(), warnings);
+    double lastEventEnd = getLastEventEnd(events);
+    double bubblePointBar = calculateBubblePoint(feed.getThermoSystem());
     UUID id = UUID.randomUUID();
     pipe.run(id);
     pipe.resetEnvelopes();
     double[] initialCellPressure = pipe.getCellPressureProfile();
+    checkSoundSpeed(input, pipe, feed, warnings);
 
     double initialOutletPressureBar = last(pipe.getPressureProfile("bar"));
     double initialVelocity = last(pipe.getVelocityProfile());
@@ -97,7 +125,8 @@ public final class WaterHammerStudy {
       warnings.add("Requested time step exceeded the Courant limit and was reduced to " + stableTimeStep + " s");
     }
 
-    double defaultDuration = Math.max(pipe.getWaveRoundTripTime() * 3.0, getDefaultClosureDuration(input) * 4.0);
+    double roundTripTime = pipe.getWaveRoundTripTime();
+    double defaultDuration = Math.max(roundTripTime * 3.0, DEFAULT_CLOSURE_DURATION * 4.0) + lastEventEnd;
     double simulationTime = getDoubleAny(input, defaultDuration, "simulationTime_s", "duration_s");
     if (!Double.isFinite(simulationTime) || simulationTime <= 0.0) {
       throw new IllegalArgumentException("simulationTime_s must be finite and positive");
@@ -108,6 +137,15 @@ public final class WaterHammerStudy {
       simulationTime = numberOfSteps * timeStep;
       warnings.add("Simulation was capped at " + MAX_TIME_STEPS + " time steps for screening.");
     }
+    boolean eventsCovered = events.size() == 0 || simulationTime >= lastEventEnd + roundTripTime * (1.0 - 1.0e-9);
+    if (!eventsCovered) {
+      warnings.add(String.format(Locale.ROOT,
+          "The simulation ends at %.3g s, but the last valve event ends at %.3g s and "
+              + "the pressure wave needs %.3g s to return. The highest pressure can be higher than reported. Use "
+              + "simulationTime_s of at least %.3g s.",
+          simulationTime, lastEventEnd, roundTripTime, lastEventEnd + 3.0 * roundTripTime));
+    }
+    double boilingTime = pipe.getMinPressure("bar") < bubblePointBar ? 0.0 : Double.NaN;
     int sampleInterval = Math.max(1, numberOfSteps / 500);
 
     JsonArray sampledTime = new JsonArray();
@@ -139,7 +177,10 @@ public final class WaterHammerStudy {
         if (pipe.getPumpBoundary() == null && pipe.getLiftCheckValve() == null) {
           throw exception;
         }
-        return failedBoundaryStudy(input, pipe, time, exception);
+        return failedBoundaryStudy(input, pipe, time, simulationTime, initialOutletPressureBar, warnings, exception);
+      }
+      if (Double.isNaN(boilingTime) && pipe.getMinPressure("bar") < bubblePointBar) {
+        boilingTime = time;
       }
       if (step % sampleInterval == 0 || step == numberOfSteps) {
         addLiftSample(pipe, sampledLift);
@@ -158,9 +199,9 @@ public final class WaterHammerStudy {
     result.addProperty("studyType", "water_hammer_screening");
     result.addProperty("studyName", getString(input, "studyName", "Safety Shutdown water hammer screening"));
     result.addProperty("calculation", "Method of Characteristics single-line acoustic transient");
-    result.add("inputSummary", buildInputSummary(input, geometry, pipe, feed));
+    result.add("inputSummary", buildInputSummary(events, geometry, pipe, feed));
     result.add("keyResults",
-        buildKeyResults(input, pipe, initialOutletPressureBar, initialVelocity, timeStep, simulationTime));
+        buildKeyResults(input, events, pipe, initialOutletPressureBar, initialVelocity, timeStep, simulationTime));
     result.add("timeSeries", buildTimeSeries(sampledTime, sampledOutletPressure, sampledValveOpening));
     if (pipe.getPumpBoundary() != null) {
       JsonObject series = result.getAsJsonObject("timeSeries");
@@ -169,6 +210,7 @@ public final class WaterHammerStudy {
       series.add("inletPressure_bara", sampledInletPressure);
       series.add("pumpHydraulicWork_J", sampledPumpWork);
       result.getAsJsonObject("inputSummary").add("pumpBoundary", input.get("pumpBoundary").deepCopy());
+      result.getAsJsonObject("inputSummary").add("pumpStart", pumpStart);
       warnings.add("Forward-only prescribed-speed pump curve: no stopped/reverse pump, shaft inertia, suction-line "
           + "storage, fluid corrections, cavitation or check-valve slam qualification. Endpoint-held hydraulic work "
           + "is not shaft/EOS energy closure. Refine space/time and qualify actual data independently.");
@@ -202,7 +244,20 @@ public final class WaterHammerStudy {
     cells.add("pressure_Pa", toJsonArray(pipe.getCellPressureProfile()));
     cells.add("flow_m3_s", toJsonArray(pipe.getCellFlowProfile()));
     result.add("finalCellState", cells);
-    result.add("validation", buildValidation(input, pipe, warnings));
+    JsonObject vaporPressureCheck = buildVaporPressureCheck(pipe, bubblePointBar, boilingTime, warnings);
+    checkTimeStepLength(pipe, warnings);
+    JsonObject validation = buildValidation(input, pipe, warnings);
+    validation.addProperty("valveEventsCovered", eventsCovered);
+    validation.add("vaporPressureCheck", vaporPressureCheck);
+    result.add("validation", validation);
+    if (!eventsCovered || !Double.isNaN(boilingTime) || pipe.hasWaterVaporPressureCrossing()) {
+      JsonObject gate = new JsonObject();
+      gate.addProperty("verdict", "warning");
+      gate.addProperty("summary", !eventsCovered ? "The simulation ends before the effect of the valve events is seen"
+          : "The pressure falls below the bubble point; column separation is not modelled");
+      gate.addProperty("engineeringReviewRequired", true);
+      result.add("qualityGate", gate);
+    }
     if (pipe.getValveBoundary() != null || pipe.getPumpBoundary() != null || pipe.getLiftCheckValve() != null) {
       result.getAsJsonObject("validation").addProperty("safetyShutdownQualification", "NOT_EVALUATED");
     }
@@ -301,11 +356,14 @@ public final class WaterHammerStudy {
    * @param input original public input
    * @param pipe last accepted acoustic state
    * @param requestedEnd rejected external request endpoint, s
+   * @param simulationTime planned study duration, s
+   * @param initialOutletPressureBar outlet pressure at initialization, bara
+   * @param warnings diagnostics collected before the rejection
    * @param failure interval failure with physical endpoint in its message
    * @return explicit error with partial accepted state and unqualified physics flags
    */
   private static JsonObject failedBoundaryStudy(JsonObject input, WaterHammerPipe pipe, double requestedEnd,
-      IllegalStateException failure) {
+      double simulationTime, double initialOutletPressureBar, List<String> warnings, IllegalStateException failure) {
     JsonObject result = new JsonObject();
     result.addProperty("status", "error");
     result.addProperty("studyName", getString(input, "studyName", "Safety Shutdown dynamic acoustic boundary"));
@@ -313,14 +371,47 @@ public final class WaterHammerStudy {
     result.addProperty("requestedEnd_s", requestedEnd);
     result.addProperty("lastAcceptedTime_s", pipe.getCurrentTime());
     result.add("input", input.deepCopy());
+    // These getters return defensive copies. Snapshot once so reporting a long failed run is linear.
+    List<Double> acceptedTimes = pipe.getTimeHistory();
+    List<Double> acceptedPressures = pipe.getPressureHistory();
     JsonArray time = new JsonArray();
     JsonArray pressure = new JsonArray();
-    for (int i = 0; i < pipe.getTimeHistory().size(); i++) {
-      time.add(pipe.getTimeHistory().get(i));
-      pressure.add(pipe.getPressureHistory().get(i));
+    JsonArray partialTime = new JsonArray();
+    JsonArray partialPressure = new JsonArray();
+    partialTime.add(0.0);
+    partialPressure.add(initialOutletPressureBar);
+    // Keep the chart series bounded for MCP. The original arrays retain every accepted endpoint.
+    int sampleInterval = Math.max(1, (acceptedTimes.size() + 499) / 500);
+    for (int i = 0; i < acceptedTimes.size(); i++) {
+      double acceptedTime = acceptedTimes.get(i);
+      double outletPressurePa = acceptedPressures.get(i);
+      time.add(acceptedTime);
+      pressure.add(outletPressurePa);
+      if ((i + 1) % sampleInterval == 0 || i == acceptedTimes.size() - 1) {
+        partialTime.add(acceptedTime);
+        partialPressure.add(outletPressurePa / 1.0e5);
+      }
     }
     result.add("acceptedInternalTime_s", time);
     result.add("acceptedOutletPressure_Pa", pressure);
+    JsonObject partial = new JsonObject();
+    partial.addProperty("coverage", "ACCEPTED_INTERVALS_ONLY");
+    partial.addProperty("plannedDuration_s", simulationTime);
+    partial.addProperty("coveredThrough_s", pipe.getCurrentTime());
+    partial.addProperty("acceptedIntervals", acceptedTimes.size());
+    JsonObject series = new JsonObject();
+    series.add("time_s", partialTime);
+    series.add("outletPressure_bara", partialPressure);
+    partial.add("timeSeries", series);
+    partial.add("pressureEnvelope", buildPressureEnvelope(pipe));
+    JsonObject metrics = new JsonObject();
+    double maxPressureBar = pipe.getMaxPressure("bar");
+    metrics.addProperty("initialOutletPressure_bara", initialOutletPressureBar);
+    metrics.addProperty("maxPressure_bara", maxPressureBar);
+    metrics.addProperty("minPressure_bara", pipe.getMinPressure("bar"));
+    metrics.addProperty("pressureSurge_bar", maxPressureBar - initialOutletPressureBar);
+    partial.add("keyResults", metrics);
+    result.add("partialResults", partial);
     JsonObject state = new JsonObject();
     state.addProperty("basis", "PHYSICAL_CELL_MEANS");
     state.addProperty("cellWidth_m", pipe.getLength() / (pipe.getNumberOfNodes() - 1));
@@ -342,7 +433,20 @@ public final class WaterHammerStudy {
     validation.addProperty("fullTripAndSlam", "NOT_EVALUATED");
     validation.addProperty("safetyShutdownQualification", "NOT_EVALUATED");
     validation.addProperty("physicalConservation", "NOT_EVALUATED");
+    validation.addProperty("completeStudy", false);
     result.add("validation", validation);
+    JsonObject gate = new JsonObject();
+    gate.addProperty("verdict", "failed");
+    gate.addProperty("summary", "The dynamic boundary rejected an interval. The pressure extrema cover only the "
+        + "accepted part of the study.");
+    gate.addProperty("engineeringReviewRequired", true);
+    result.add("qualityGate", gate);
+    if (pipe.getPumpBoundary() != null) {
+      warnings.add("A speed within the pump curve's declared range can still have no forward operating point. "
+          + "The pump curve must intersect the incoming line characteristic at each step. Stopped/reverse operation "
+          + "and check-valve closure require a qualified boundary model.");
+    }
+    result.add("warnings", toJsonArray(warnings));
     result.addProperty("remediation", "Inspect the rejected interval, refine within the declared physical domain and "
         + "qualify any missing continuation. Earlier accepted substeps remain accepted; this is not global rollback.");
     return result;
@@ -363,10 +467,18 @@ public final class WaterHammerStudy {
     String model = getString(input, "model", "SRK").toUpperCase(Locale.ROOT);
 
     SystemInterface fluid;
-    if ("PR".equals(model)) {
-      fluid = new SystemPrEos(273.15 + temperatureC, pressureBara);
-    } else {
+    switch (model) {
+    case "SRK":
       fluid = new SystemSrkEos(273.15 + temperatureC, pressureBara);
+      break;
+    case "PR":
+      fluid = new SystemPrEos(273.15 + temperatureC, pressureBara);
+      break;
+    case "CPA":
+      fluid = new SystemSrkCPAstatoil(273.15 + temperatureC, pressureBara);
+      break;
+    default:
+      throw new IllegalArgumentException("Unknown model " + model + ". Use SRK, PR or CPA");
     }
 
     JsonObject components = getObject(input, "components", "composition");
@@ -378,8 +490,74 @@ public final class WaterHammerStudy {
       }
     }
     fluid.createDatabase(true);
-    fluid.setMixingRule("classic");
+    if ("CPA".equals(model)) {
+      fluid.setMixingRule(10);
+    } else {
+      fluid.setMixingRule("classic");
+    }
     return fluid;
+  }
+
+  /**
+   * Reads the wave speed of the input.
+   *
+   * @param input parsed JSON input
+   * @return wave speed in m/s, NaN when it is not given
+   */
+  private static double readWaveSpeed(JsonObject input) {
+    return getDoubleAny(getObject(input, "pipe", "pipeline"),
+        getDoubleAny(input, Double.NaN, "waveSpeed_m_s", "waveSpeed"), "waveSpeed_m_s", "waveSpeed");
+  }
+
+  /**
+   * Tells whether the input has a wave speed.
+   *
+   * @param input parsed JSON input
+   * @return true when it is given
+   */
+  private static boolean hasWaveSpeed(JsonObject input) {
+    return !Double.isNaN(readWaveSpeed(input));
+  }
+
+  /**
+   * Warn when the time steps are so short that the wave front is smeared. The peak pressure is then often still right,
+   * but forces from the pressure difference between two bends are too low.
+   *
+   * @param pipe pipe after the simulation
+   * @param warnings list to extend
+   */
+  private static void checkTimeStepLength(WaterHammerPipe pipe, List<String> warnings) {
+    if (pipe.isWaveFrontSmeared()) {
+      warnings.add(String.format(Locale.ROOT,
+          "The time steps move a wave only %.2g cells on average. This smears the wave front, and pipe forces from the "
+              + "pressures come out too low. Leave out timeStep_s if it is given, and use more nodes for better "
+              + "resolution.",
+          pipe.getAverageCourantNumber()));
+    }
+  }
+
+  /**
+   * Warns when the sound speed of a liquid comes from an equation of state, which is not made for it.
+   *
+   * @param input parsed JSON input
+   * @param pipe initialized pipe
+   * @param feed feed stream
+   * @param warnings list to extend
+   */
+  private static void checkSoundSpeed(JsonObject input, WaterHammerPipe pipe, Stream feed, List<String> warnings) {
+    if (hasWaveSpeed(input) || WaterHammerPipe.REFERENCE_WATER.equals(pipe.getSoundSpeedSource())
+        || !StateOfMatter.isLiquid(feed.getThermoSystem().getPhase(0).getType())) {
+      return;
+    }
+    double speed = pipe.getFluidSoundSpeed();
+    String advice = " Give pipe.waveSpeed_m_s from a measurement or a liquid correlation.";
+    if (speed < 900.0 || speed > 1700.0) {
+      warnings.add("The liquid sound speed from the equation of state is " + Math.round(speed)
+          + " m/s, outside the usual 900 to 1700 m/s. Surge pressure is proportional to it." + advice);
+    } else {
+      warnings.add("The liquid sound speed is from the equation of state. For propane to n-decane it is up to 22 % too "
+          + "low, and then the surge is too low too." + advice);
+    }
   }
 
   /**
@@ -394,14 +572,119 @@ public final class WaterHammerStudy {
     JsonObject fieldData = getObject(input, "fieldData", "tagreader", "tags");
     double flowValue = 100000.0;
     String flowUnit = "kg/hr";
-    if (input.has("flowRate") && input.get("flowRate").isJsonObject()) {
+    if (input.has("flowRate") && !input.get("flowRate").isJsonNull()) {
+      if (!input.get("flowRate").isJsonObject()) {
+        // A plain number has no unit. Skipping it would run the study with the default flow.
+        throw new IllegalArgumentException(
+            "flowRate must be an object with value and unit, for example {\"value\": 120000, \"unit\": \"kg/hr\"}");
+      }
       JsonObject flowRate = input.getAsJsonObject("flowRate");
       flowValue = getDoubleAny(flowRate, flowValue, "value", "amount");
       flowUnit = getString(flowRate, "unit", flowUnit);
     }
-    flowValue = getDoubleAny(fieldData, flowValue, "flowRate_kg_hr", "massFlow_kg_hr");
+    double measuredFlow = getDoubleAny(fieldData, Double.NaN, "flowRate_kg_hr", "massFlow_kg_hr");
+    if (!Double.isNaN(measuredFlow)) {
+      // The measured flow has its own unit, whatever unit the design flow has.
+      flowValue = measuredFlow;
+      flowUnit = "kg/hr";
+    }
     feed.setFlowRate(flowValue, flowUnit);
     return feed;
+  }
+
+  /** Tells that the given start pressure does not fit the pump curve. */
+  private static final class PumpStartException extends IllegalArgumentException {
+    /** Serialization version UID. */
+    private static final long serialVersionUID = 1L;
+
+    /**
+     * Creates the exception.
+     *
+     * @param message message with the given pressure and the pressure from the pump curve
+     */
+    private PumpStartException(String message) {
+      super(message);
+    }
+  }
+
+  /**
+   * Sets the start pressure of a pump study to the suction pressure plus the pump head at the given flow.
+   *
+   * <p>
+   * The user can leave out the pressure. A given pressure may differ from the pump curve by 0.5 % of the pump head; the
+   * pressure of the curve is then used, with a warning. The pressure is found by repeated flashes, since the density
+   * and so the head in bar depend on it.
+   * </p>
+   *
+   * @param input parsed JSON input
+   * @param feed solved feed stream. Its pressure is changed
+   * @param warnings warnings to add to
+   * @return given and used pressure, flow and pump head, or null without a pump
+   * @throws PumpStartException if the given pressure is too far from the pump curve
+   */
+  private static JsonObject matchPumpStartPressure(JsonObject input, Stream feed, List<String> warnings) {
+    if (!input.has("pumpBoundary")) {
+      return null;
+    }
+    AcousticPumpBoundary pump = createPumpBoundary(input.getAsJsonObject("pumpBoundary"));
+    JsonObject fieldData = getObject(input, "fieldData", "tagreader", "tags");
+    double given = getDoubleAny(fieldData, getDoubleAny(input, Double.NaN, "pressure_bara", "inletPressure_bara"),
+        "pressure_bara", "inletPressure_bara");
+    double massFlow = feed.getFlowRate("kg/sec");
+    double pressure = feed.getPressure("bara");
+    double flow = 0.0;
+    double head = 0.0;
+    for (int iteration = 0; iteration < 50; iteration++) {
+      SystemInterface fluid = feed.getThermoSystem().clone();
+      fluid.initProperties();
+      double density = fluid.getDensity("kg/m3");
+      flow = massFlow / density;
+      head = pump.getHead(flow, 0.0);
+      double next = (pump.getSuctionPressure() + density * GRAVITY * head) / 1.0e5;
+      if (!(next > 0.0) || !Double.isFinite(next)) {
+        throw new PumpStartException("The pump curve and the suction pressure give no positive start pressure");
+      }
+      boolean solved = Math.abs(next - pressure) <= 1.0e-13 * next;
+      pressure = next;
+      if (solved) {
+        break;
+      }
+      feed.setPressure(pressure, "bara");
+      feed.run();
+    }
+    double pumpHeadBar = pressure - pump.getSuctionPressure() / 1.0e5;
+    String numbers = String.format(Locale.ROOT,
+        "pressure_bara is %.6g, and suction pressure plus pump head is %.6g bara at %.5g m3/h, where the pump head is "
+            + "%.5g m",
+        given, pressure, flow * 3600.0, head);
+    if (Double.isFinite(given) && Math.abs(given - pressure) > PUMP_START_TOLERANCE * pumpHeadBar) {
+      throw new PumpStartException("The start pressure does not fit the pump: " + numbers);
+    }
+    if (Double.isFinite(given) && Math.abs(given - pressure) > 1.0e-6) {
+      warnings.add("The start pressure is taken from the pump curve: " + numbers);
+    }
+    JsonObject start = new JsonObject();
+    if (Double.isFinite(given)) {
+      start.addProperty("givenPressure_bara", given);
+    }
+    start.addProperty("usedPressure_bara", pressure);
+    start.addProperty("flow_m3_hr", flow * 3600.0);
+    start.addProperty("pumpHead_m", head);
+    return start;
+  }
+
+  /**
+   * Creates the pump boundary from its JSON input.
+   *
+   * @param boundary the pumpBoundary object
+   * @return pump boundary
+   */
+  private static AcousticPumpBoundary createPumpBoundary(JsonObject boundary) {
+    return new AcousticPumpBoundary(boundary.get("referenceSpeed_rpm").getAsDouble(), readArray(boundary, "flow_m3_hr"),
+        readArray(boundary, "head"), readArray(boundary, "efficiency_percent"), boundary.get("headUnit").getAsString(),
+        boundary.get("minimumSpeed_rpm").getAsDouble(), boundary.get("maximumSpeed_rpm").getAsDouble(),
+        readArray(boundary, "time_s"), readArray(boundary, "actualSpeed_rpm"),
+        boundary.get("suctionPressure_bara").getAsDouble(), boundary.get("provenance").getAsString());
   }
 
   /**
@@ -424,9 +707,8 @@ public final class WaterHammerStudy {
     pipe.setNumberOfNodes((int) Math
         .round(getDoubleAny(pipeInput, getDoubleAny(input, 80.0, "numberOfNodes", "nodes"), "numberOfNodes", "nodes")));
     pipe.setCourantNumber(getDoubleAny(pipeInput, getDoubleAny(input, 0.9, "courantNumber"), "courantNumber"));
-    double waveSpeed = getDoubleAny(pipeInput, getDoubleAny(input, Double.NaN, "waveSpeed_m_s", "waveSpeed"),
-        "waveSpeed_m_s", "waveSpeed");
-    if (!Double.isNaN(waveSpeed)) {
+    double waveSpeed = readWaveSpeed(input);
+    if (hasWaveSpeed(input)) {
       pipe.setWaveSpeed(waveSpeed);
     }
     pipe.setUpstreamBoundary(getString(input, "upstreamBoundary", "RESERVOIR"));
@@ -436,13 +718,7 @@ public final class WaterHammerStudy {
     pipe.setValveOpening(getDoubleAny(fieldData, getDoubleAny(input, 1.0, "valveOpening", "initialValveOpening"),
         "valveOpening", "initialValveOpening"));
     if (input.has("pumpBoundary")) {
-      JsonObject boundary = input.getAsJsonObject("pumpBoundary");
-      pipe.setPumpBoundary(new AcousticPumpBoundary(boundary.get("referenceSpeed_rpm").getAsDouble(),
-          readArray(boundary, "flow_m3_hr"), readArray(boundary, "head"), readArray(boundary, "efficiency_percent"),
-          boundary.get("headUnit").getAsString(), boundary.get("minimumSpeed_rpm").getAsDouble(),
-          boundary.get("maximumSpeed_rpm").getAsDouble(), readArray(boundary, "time_s"),
-          readArray(boundary, "actualSpeed_rpm"), boundary.get("suctionPressure_bara").getAsDouble(),
-          boundary.get("provenance").getAsString()));
+      pipe.setPumpBoundary(createPumpBoundary(input.getAsJsonObject("pumpBoundary")));
     }
     if (input.has("valveBoundary")) {
       JsonObject boundary = input.getAsJsonObject("valveBoundary");
@@ -579,11 +855,18 @@ public final class WaterHammerStudy {
   /**
    * Returns the event schedule or creates a default valve closure event.
    *
+   * <p>
+   * The returned events are copies with a checked start time and duration, and with an explicit start opening: the end
+   * opening of the previous event, or the initial opening for the first one.
+   * </p>
+   *
    * @param input parsed JSON input
    * @param initialOpening initial valve opening fraction
+   * @param warnings mutable warning list
    * @return event schedule array
+   * @throws IllegalArgumentException if the type, opening or timing is invalid or the events overlap
    */
-  private static JsonArray getEventSchedule(JsonObject input, double initialOpening) {
+  private static JsonArray getEventSchedule(JsonObject input, double initialOpening, List<String> warnings) {
     if (input.has("valveBoundary") || input.has("liftCheckValve")) {
       if (input.has("eventSchedule") && input.getAsJsonArray("eventSchedule").size() != 0) {
         throw new IllegalArgumentException(
@@ -596,7 +879,7 @@ public final class WaterHammerStudy {
       return new JsonArray();
     }
     if (input.has("eventSchedule") && input.get("eventSchedule").isJsonArray()) {
-      return input.getAsJsonArray("eventSchedule");
+      return checkEvents(input.getAsJsonArray("eventSchedule"), initialOpening, warnings);
     }
     JsonArray events = new JsonArray();
     JsonObject event = new JsonObject();
@@ -606,7 +889,165 @@ public final class WaterHammerStudy {
     event.addProperty("startOpening", initialOpening);
     event.addProperty("endOpening", 0.0);
     events.add(event);
+    return checkEvents(events, initialOpening, warnings);
+  }
+
+  /**
+   * Checks and completes a valve event schedule.
+   *
+   * @param schedule events as given by the user, not changed
+   * @param initialOpening initial valve opening fraction
+   * @param warnings mutable warning list
+   * @return completed copies of the events
+   */
+  private static JsonArray checkEvents(JsonArray schedule, double initialOpening, List<String> warnings) {
+    JsonArray events = new JsonArray();
+    double opening = initialOpening;
+    double previousEnd = 0.0;
+    for (JsonElement element : schedule) {
+      JsonObject event = element.getAsJsonObject().deepCopy();
+      for (String name : event.keySet()) {
+        if (!EVENT_FIELDS.contains(name)) {
+          warnings.add("Unknown field '" + name + "' in eventSchedule is ignored. Known fields: " + EVENT_FIELDS);
+        }
+      }
+      String type = getString(event, "type", "VALVE_CLOSURE").toUpperCase(Locale.ROOT);
+      if (!type.contains("VALVE")) {
+        throw new IllegalArgumentException("Unsupported acoustic event: " + type);
+      }
+      double startTime = getDoubleAny(event, 0.0, "startTime_s", "time_s");
+      double duration = getDoubleAny(event, Double.NaN, "duration_s");
+      if (!Double.isFinite(startTime) || startTime < 0.0) {
+        throw new IllegalArgumentException("startTime_s in eventSchedule must be zero or positive");
+      }
+      if (!Double.isFinite(duration) || duration < 0.0) {
+        throw new IllegalArgumentException(
+            "Every event in eventSchedule needs duration_s, zero or positive. Use 0 for an instantaneous event");
+      }
+      if (startTime < previousEnd - Math.ulp(previousEnd)) {
+        throw new IllegalArgumentException("startTime_s must be at or after the previous event ends in eventSchedule");
+      }
+      previousEnd = startTime + duration;
+      if (!Double.isFinite(previousEnd)) {
+        throw new IllegalArgumentException("startTime_s plus duration_s must be finite in eventSchedule");
+      }
+      double startOpening = getDoubleAny(event, opening, "startOpening", "startOpeningFraction");
+      opening = getDoubleAny(event, type.contains("OPEN") ? 1.0 : 0.0, "endOpening", "endOpeningFraction");
+      if (!(startOpening >= 0.0 && startOpening <= 1.0 && opening >= 0.0 && opening <= 1.0)) {
+        throw new IllegalArgumentException("Valve opening fractions in eventSchedule must be between 0 and 1");
+      }
+      event.addProperty("type", type);
+      event.addProperty("startTime_s", startTime);
+      event.addProperty("startOpening", startOpening);
+      event.addProperty("endOpening", opening);
+      events.add(event);
+    }
     return events;
+  }
+
+  /**
+   * Finds when the last valve event is finished.
+   *
+   * @param events checked events
+   * @return end time in seconds, zero without events
+   */
+  private static double getLastEventEnd(JsonArray events) {
+    double end = 0.0;
+    for (JsonElement element : events) {
+      JsonObject event = element.getAsJsonObject();
+      end = Math.max(end, event.get("startTime_s").getAsDouble() + event.get("duration_s").getAsDouble());
+    }
+    return end;
+  }
+
+  /**
+   * Compares the fastest valve closure with the wave round trip time.
+   *
+   * @param events checked events
+   * @param roundTripTime wave round trip time in seconds
+   * @return {@code fast_closure}, {@code slow_closure}, or {@code no_closure} when no event closes the valve
+   */
+  private static String getClosureRegime(JsonArray events, double roundTripTime) {
+    double fastest = Double.POSITIVE_INFINITY;
+    for (JsonElement element : events) {
+      JsonObject event = element.getAsJsonObject();
+      if (event.get("endOpening").getAsDouble() < event.get("startOpening").getAsDouble()) {
+        fastest = Math.min(fastest, event.get("duration_s").getAsDouble());
+      }
+    }
+    if (Double.isInfinite(fastest)) {
+      return "no_closure";
+    }
+    return fastest <= roundTripTime ? "fast_closure" : "slow_closure";
+  }
+
+  /**
+   * Calculates the bubble point pressure at the line temperature.
+   *
+   * <p>
+   * Pure water is left out because {@link WaterHammerPipe} has its own check with a water property model. Mixtures with
+   * water are left out because a single-liquid bubble point is far too high when the water is a separate phase.
+   * </p>
+   *
+   * @param fluid flowing fluid
+   * @return bubble point pressure in bara, or NaN when it is not available
+   */
+  private static double calculateBubblePoint(SystemInterface fluid) {
+    if (fluid.hasComponent("water")) {
+      return Double.NaN;
+    }
+    SystemInterface work = fluid.clone();
+    try {
+      new ThermodynamicOperations(work).bubblePointPressureFlash(false);
+    } catch (Exception exception) {
+      logger.warn("Bubble point pressure not available for the water hammer study: {}", exception.getMessage());
+      return Double.NaN;
+    }
+    return work.getPressure();
+  }
+
+  /**
+   * Reports whether the liquid would boil.
+   *
+   * @param pipe simulated pipe
+   * @param bubblePointBar bubble point pressure in bara, or NaN when it is not available
+   * @param boilingTime first time below the bubble point in seconds, or NaN
+   * @param warnings mutable warning list
+   * @return check with status PASS, FAIL or NOT_EVALUATED
+   */
+  private static JsonObject buildVaporPressureCheck(WaterHammerPipe pipe, double bubblePointBar, double boilingTime,
+      List<String> warnings) {
+    JsonObject check = new JsonObject();
+    if (Double.isNaN(bubblePointBar)) {
+      double waterVaporPressure = pipe.getWaterVaporPressurePa();
+      if (Double.isNaN(waterVaporPressure)) {
+        check.addProperty("status", "NOT_EVALUATED");
+      } else {
+        check.addProperty("status", pipe.hasWaterVaporPressureCrossing() ? "FAIL" : "PASS");
+        check.addProperty("bubblePointPressure_bara", waterVaporPressure / 1.0e5);
+      }
+      return check;
+    }
+    check.addProperty("status", Double.isNaN(boilingTime) ? "PASS" : "FAIL");
+    check.addProperty("bubblePointPressure_bara", bubblePointBar);
+    if (!Double.isNaN(boilingTime)) {
+      double[] lowest = pipe.getMinPressureEnvelope("bar");
+      int node = 0;
+      for (int i = 1; i < lowest.length; i++) {
+        if (lowest[i] < lowest[node]) {
+          node = i;
+        }
+      }
+      double position = node * pipe.getLength() / (pipe.getNumberOfNodes() - 1);
+      check.addProperty("firstTimeBelow_s", boilingTime);
+      check.addProperty("lowestPressurePosition_m", position);
+      warnings.add(String.format(Locale.ROOT,
+          "The pressure falls to %.1f bara at %.0f m, below the bubble point of %.1f "
+              + "bara, first at %.3g s. The liquid would boil. Column separation is not modelled, and the pressure when it "
+              + "closes can be higher than reported.",
+          lowest[node], position, bubblePointBar, boilingTime));
+    }
+    return check;
   }
 
   /**
@@ -616,28 +1057,24 @@ public final class WaterHammerStudy {
    * @return closure duration in seconds
    */
   private static double getDefaultClosureDuration(JsonObject input) {
-    return getDoubleAny(input, 0.2, "closureTime_s", "valveClosureTime_s", "closureDuration_s");
+    return getDoubleAny(input, DEFAULT_CLOSURE_DURATION, "closureTime_s", "valveClosureTime_s", "closureDuration_s");
   }
 
   /**
    * Applies all active valve events at the current transient time.
    *
    * @param pipe transient pipe
-   * @param events event schedule array
+   * @param events checked event schedule array
    * @param time current simulation time in seconds
    */
   private static void applyValveEvents(WaterHammerPipe pipe, JsonArray events, double time) {
     Double opening = null;
     for (JsonElement element : events) {
       JsonObject event = element.getAsJsonObject();
-      String type = getString(event, "type", "VALVE_CLOSURE").toUpperCase(Locale.ROOT);
-      if (!type.contains("VALVE")) {
-        throw new IllegalArgumentException("Unsupported acoustic event: " + type);
-      }
-      double startTime = getDoubleAny(event, 0.0, "startTime_s", "time_s");
-      double duration = Math.max(1.0e-12, getDoubleAny(event, 0.0, "duration_s"));
-      double startOpening = getDoubleAny(event, pipe.getValveOpening(), "startOpening", "startOpeningFraction");
-      double endOpening = getDoubleAny(event, type.contains("OPEN") ? 1.0 : 0.0, "endOpening", "endOpeningFraction");
+      double startTime = event.get("startTime_s").getAsDouble();
+      double duration = event.get("duration_s").getAsDouble();
+      double startOpening = event.get("startOpening").getAsDouble();
+      double endOpening = event.get("endOpening").getAsDouble();
       if (time >= startTime + duration) {
         opening = endOpening;
       } else if (time >= startTime) {
@@ -670,13 +1107,13 @@ public final class WaterHammerStudy {
   /**
    * Builds the input summary for the JSON result.
    *
-   * @param input parsed JSON input
+   * @param events checked events
    * @param geometry normalized geometry
    * @param pipe configured pipe
    * @param feed inlet stream
    * @return input summary JSON object
    */
-  private static JsonObject buildInputSummary(JsonObject input, PipeGeometry geometry, WaterHammerPipe pipe,
+  private static JsonObject buildInputSummary(JsonArray events, PipeGeometry geometry, WaterHammerPipe pipe,
       Stream feed) {
     JsonObject summary = new JsonObject();
     summary.addProperty("temperature_C", feed.getTemperature("C"));
@@ -692,14 +1129,15 @@ public final class WaterHammerStudy {
     summary.addProperty("upstreamBoundary", pipe.getUpstreamBoundaryName());
     summary.addProperty("downstreamBoundary", pipe.getDownstreamBoundaryName());
     summary.addProperty("valveBackPressure_bara", pipe.getValveBackPressure());
-    summary.add("events", getEventSchedule(input, pipe.getValveOpening()));
+    summary.add("events", events);
     return summary;
   }
 
   /**
    * Builds key study results.
    *
-   * @param input parsed JSON input
+   * @param input original study, including any prescribed wave speed
+   * @param events checked events
    * @param pipe simulated pipe
    * @param initialOutletPressureBar initial outlet pressure in bar
    * @param initialVelocity initial pipe velocity in meters per second
@@ -707,8 +1145,8 @@ public final class WaterHammerStudy {
    * @param simulationTime simulated duration in seconds
    * @return key results JSON object
    */
-  private static JsonObject buildKeyResults(JsonObject input, WaterHammerPipe pipe, double initialOutletPressureBar,
-      double initialVelocity, double timeStep, double simulationTime) {
+  private static JsonObject buildKeyResults(JsonObject input, JsonArray events, WaterHammerPipe pipe,
+      double initialOutletPressureBar, double initialVelocity, double timeStep, double simulationTime) {
     JsonObject key = new JsonObject();
     double maxPressureBar = pipe.getMaxPressure("bar");
     double minPressureBar = pipe.getMinPressure("bar");
@@ -720,12 +1158,15 @@ public final class WaterHammerStudy {
     key.addProperty("pressureSurge_bar", surgeBar);
     key.addProperty("joukowskySurgeEstimate_bar", joukowskyBar);
     key.addProperty("waveSpeed_m_s", pipe.getWaveSpeed());
+    key.addProperty("fluidSoundSpeed_m_s", pipe.getFluidSoundSpeed());
+    key.addProperty("fluidSoundSpeedSource", pipe.getSoundSpeedSource());
+    key.addProperty("waveSpeedSource",
+        hasWaveSpeed(input) ? "input" : "fluid sound speed and elasticity of the pipe wall");
     key.addProperty("waveRoundTripTime_s", pipe.getWaveRoundTripTime());
     key.addProperty("maxStableTimeStep_s", pipe.getMaxStableTimeStep());
     key.addProperty("timeStepUsed_s", timeStep);
     key.addProperty("simulationTime_s", simulationTime);
-    key.addProperty("closureRegime",
-        getDefaultClosureDuration(input) <= pipe.getWaveRoundTripTime() ? "fast_closure" : "slow_closure");
+    key.addProperty("closureRegime", getClosureRegime(events, pipe.getWaveRoundTripTime()));
     return key;
   }
 
@@ -773,6 +1214,7 @@ public final class WaterHammerStudy {
     JsonObject validation = new JsonObject();
     validation.addProperty("method", "Conservative cell-integrated acoustic characteristics; first order");
     validation.addProperty("timeStepWithinCourantLimit", true);
+    validation.addProperty("averageCourantNumber", pipe.getAverageCourantNumber());
     validation.addProperty("boundaryTimeQuadrature", "RIGHT_ENDPOINT_HOLD");
     if (pipe.getLiftCheckValve() != null) {
       validation.addProperty("liftTimeQuadrature", "PREVIOUS_ACCEPTED_LIFT_ORIFICE_WITH_BACKWARD_EULER_MECHANICS");

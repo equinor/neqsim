@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
 import neqsim.process.controllerdevice.ControllerDeviceInterface;
 import neqsim.process.equipment.ProcessEquipmentInterface;
@@ -44,9 +45,10 @@ final class DynamicValveEvents {
     }
     for (JsonElement item : events) {
       JsonObject event = item.getAsJsonObject();
-      ProcessEquipmentInterface unit = process.getUnit(event.get("unit").getAsString());
-      if (!(unit instanceof ESDValve || unit instanceof ControlValve
-          || unit != null && unit.getClass() == ThrottlingValve.class)) {
+      ProcessEquipmentInterface unit = process.getUnit(DynamicInput.string(event, "unit", "events.unit",
+          "Give the name of the valve in unit, for example {\"time_seconds\": 30, \"unit\": \"XV\", "
+              + "\"action\": \"close\"}."));
+      if (!isCommandValve(unit)) {
         throw new IllegalArgumentException("Expected an ESD or throttling valve: " + event.get("unit"));
       }
       Move move = new Move((ThrottlingValve) unit, event);
@@ -71,6 +73,67 @@ final class DynamicValveEvents {
   }
 
   /**
+   * Tells whether a unit is a valve that a study can move directly.
+   *
+   * @param unit process unit or null
+   * @return true for an ESD, control or throttling valve
+   */
+  private static boolean isCommandValve(ProcessEquipmentInterface unit) {
+    return unit instanceof ESDValve || unit instanceof ControlValve
+        || unit != null && unit.getClass() == ThrottlingValve.class;
+  }
+
+  /**
+   * Finds a valve that a trip can close.
+   *
+   * @param process initialized process
+   * @param name valve name
+   * @return the valve
+   * @throws IllegalArgumentException if there is no such valve, or if it cannot close fully
+   */
+  static ThrottlingValve closableValve(ProcessSystem process, String name) {
+    ProcessEquipmentInterface unit = process.getUnit(name);
+    if (!isCommandValve(unit)) {
+      throw new IllegalArgumentException("A trip can close an ESD, control or throttling valve, but not: " + name);
+    }
+    ThrottlingValve valve = (ThrottlingValve) unit;
+    double closed = valve instanceof ESDValve ? ((ESDValve) valve).getFailSafePosition()
+        : valve.getMinimumValveOpening();
+    if (closed > 0.0) {
+      throw new IllegalArgumentException(
+          "A trip cannot close " + name + ", because its fail-safe or minimum opening is " + closed + " %");
+    }
+    return valve;
+  }
+
+  /**
+   * Closes a valve. An ESD valve moves with its stroke time, and another valve closes at once.
+   *
+   * @param valve valve to close
+   */
+  static void close(ThrottlingValve valve) {
+    if (valve instanceof ESDValve) {
+      ((ESDValve) valve).trip();
+    } else {
+      setOpening(valve, 0.0);
+    }
+  }
+
+  /**
+   * Takes a valve out of automatic control and sets its opening.
+   *
+   * @param valve normal valve
+   * @param opening opening in percent
+   */
+  private static void setOpening(ThrottlingValve valve, double opening) {
+    if (valve.getController() != null) {
+      valve.getController().setMode(ControllerDeviceInterface.ControllerMode.MANUAL);
+      valve.getController().setManualOutput(opening);
+    }
+    valve.setPercentValveOpening(opening);
+  }
+
+  /**
    * Returns the integration boundaries.
    *
    * @return sorted time samples in seconds
@@ -83,10 +146,11 @@ final class DynamicValveEvents {
    * Applies due changes and records actual travel once per valve.
    *
    * @param time accepted sample time in seconds
+   * @param latched valves closed by a trip, which ignore the commands
    */
-  void sample(double time) {
+  void sample(double time, Set<ThrottlingValve> latched) {
     for (Move move : moves) {
-      if (time >= move.start && time <= move.end) {
+      if (time >= move.start && time <= move.end && !latched.contains(move.valve)) {
         move.apply(time);
       }
     }
@@ -158,11 +222,7 @@ final class DynamicValveEvents {
         initial = valve.getPercentValveOpening();
       }
       double value = time == end ? target : initial + (target - initial) * ((time - start) / (end - start));
-      if (valve.getController() != null) {
-        valve.getController().setMode(ControllerDeviceInterface.ControllerMode.MANUAL);
-        valve.getController().setManualOutput(value);
-      }
-      valve.setPercentValveOpening(value);
+      setOpening(valve, value);
     }
   }
 }

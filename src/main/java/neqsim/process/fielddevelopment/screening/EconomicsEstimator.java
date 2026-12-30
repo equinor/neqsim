@@ -49,6 +49,7 @@ import neqsim.process.fielddevelopment.facility.FacilityConfig;
  * </p>
  * <ul>
  * <li>Platform base cost: 500 MUSD</li>
+ * <li>Tie-back to an existing platform: 30 MUSD for changes on the host and 35 MUSD for a manifold or template</li>
  * <li>FPSO base cost: 800 MUSD</li>
  * <li>Subsea well: 80 MUSD per well</li>
  * <li>Platform well: 40 MUSD per well</li>
@@ -103,6 +104,12 @@ public class EconomicsEstimator {
    * capacity. Adjusted for water depth using depth factor in calculations.
    */
   private static final double PLATFORM_BASE_MUSD = 500.0;
+
+  /** Changes on an existing host for a tie-back in million USD, as in {@code TiebackAnalyzer}. */
+  private static final double HOST_MODIFICATION_MUSD = 30.0;
+
+  /** Manifold or template for a subsea tie-back in million USD, as in {@code TiebackAnalyzer}. */
+  private static final double TIEBACK_MANIFOLD_MUSD = 35.0;
 
   /**
    * Base capital cost for an FPSO (Floating Production Storage and Offloading) in million USD. Higher than platform due
@@ -310,10 +317,11 @@ public class EconomicsEstimator {
     builder.addOpexItem("power", powerOPEX);
 
     // Calculate metrics
-    double annualProductionMboe = getAnnualProductionMboe(concept);
-    if (annualProductionMboe > 0) {
-      double capexPerBoe = totalCAPEX * 1000.0 / (annualProductionMboe * 1000.0);
-      double opexPerBoe = totalOPEX * 1000.0 / (annualProductionMboe * 1000.0);
+    double annualProductionMillionBoe = getAnnualProductionMillionBoe(concept);
+    if (annualProductionMillionBoe > 0) {
+      // Million USD divided by million barrels gives USD per barrel
+      double capexPerBoe = totalCAPEX / annualProductionMillionBoe;
+      double opexPerBoe = totalOPEX / annualProductionMillionBoe;
       builder.capexPerBoeUSD(capexPerBoe);
       builder.opexPerBoeUSD(opexPerBoe);
     }
@@ -413,8 +421,8 @@ public class EconomicsEstimator {
    *
    * <p>
    * Applies depth factor to account for increased costs in deeper water: - Every 500m of water depth adds ~50% to base
-   * cost - Subsea facilities scale with number of templates needed - Onshore facilities are typically 60% of platform
-   * cost
+   * cost - A tie-back to an existing host has only changes on the host and a manifold - Subsea facilities scale with
+   * number of templates needed - Onshore facilities are typically 60% of platform cost
    * </p>
    *
    * @param concept the field concept with infrastructure data
@@ -431,6 +439,9 @@ public class EconomicsEstimator {
     double depthFactor = 1.0 + (waterDepth / 500.0) * 0.5; // 50% increase per 500m
 
     switch (infra.getProcessingLocation()) {
+    case HOST_PLATFORM:
+      return HOST_MODIFICATION_MUSD + (concept.isSubseaTieback() ? TIEBACK_MANIFOLD_MUSD : 0.0);
+    case NEW_PLATFORM:
     case PLATFORM:
       return PLATFORM_BASE_MUSD * depthFactor;
     case FPSO:
@@ -638,23 +649,18 @@ public class EconomicsEstimator {
   }
 
   /**
-   * Calculates annual production in million barrels of oil equivalent (Mboe).
+   * Calculates annual production in million barrels of oil equivalent.
    *
    * <p>
-   * Conversion assumes 6000 Sm3 of gas per barrel of oil equivalent, which is a standard industry conversion factor.
+   * Gas and oil are converted with {@link neqsim.process.fielddevelopment.concept.OilEquivalent}: 1000 Sm3 gas is 6.29
+   * boe, the same as 1 Sm3 oil. An oil concept also gets its associated gas.
    * </p>
    *
    * @param concept the field concept with production rates
-   * @return annual production in Mboe
+   * @return annual production in million boe
    */
-  private double getAnnualProductionMboe(FieldConcept concept) {
-    if (concept.getWells() == null) {
-      return 10.0; // Default 10 Mboe/year
-    }
-
-    double sm3d = concept.getWells().getRatePerWellSm3d() * concept.getWells().getProducerCount();
-    double boepd = sm3d / 6000.0;
-    return boepd * 365.0 / 1000.0; // Mboe
+  private double getAnnualProductionMillionBoe(FieldConcept concept) {
+    return ConceptProduction.of(concept).getBoePerYear() / 1.0e6;
   }
 
   // ============================================================================

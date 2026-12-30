@@ -10,6 +10,7 @@ import static neqsim.util.util.ArrayUtils.infinityNorm;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.mathlib.linearalgebra.EjmlLinearAlgebra;
+import neqsim.mathlib.linearalgebra.LinearAlgebraException;
 import neqsim.mathlib.linearalgebra.LinearAlgebraOperations;
 import neqsim.mathlib.nonlinearsolver.NewtonRhapson;
 import neqsim.thermo.system.SystemInterface;
@@ -410,9 +411,25 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
   }
 
   /**
-   * calcInc.
+   * Computes a continuation tangent without advancing beyond the last accepted equilibrium state.
    *
-   * @param np a int
+   * @return the tangent for the current specification
+   * @throws IllegalStateException when the branch has no usable tangent
+   */
+  private double[] continuationTangent() {
+    try {
+      return ALGEBRA.solve(Jac, fvec);
+    } catch (LinearAlgebraException ex) {
+      throw new IllegalStateException("Phase envelope has no usable continuation tangent at " + system.getTemperature()
+          + " K and " + system.getPressure() + " bara", ex);
+    }
+  }
+
+  /**
+   * Predicts the next point on the current equilibrium branch.
+   *
+   * @param np one-based point number
+   * @throws IllegalStateException when the branch has no usable tangent
    */
   public void calcInc(int np) {
     // First we need the sensitivity vector dX/dS
@@ -437,7 +454,7 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
       clearArray(fvec);
       fvec[speceq] = 1.0;
       previousTangent = dxds;
-      dxds = ALGEBRA.solve(Jac, fvec);
+      dxds = continuationTangent();
       double dp = 0.1;
       ds = dp / dxds[numberOfComponents + 1];
 
@@ -468,7 +485,7 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
 
       // calculate the dxds of the system
       previousTangent = dxds;
-      dxds = ALGEBRA.solve(Jac, fvec);
+      dxds = continuationTangent();
 
       tangentsTrusted = tangentPredictorReliable && tangentsMatchLastStep();
       double along = 0.0;
@@ -907,7 +924,7 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
     setJac();
     clearArray(fvec);
     fvec[numberOfComponents + 1] = 1.0;
-    dxds = ALGEBRA.solve(Jac, fvec);
+    dxds = continuationTangent();
     System.arraycopy(Xgij[speceq], 0, s, 0, 4);
     if (sameSide && Math.abs(predicted) >= landing) {
       ds = predicted - current;
@@ -1256,6 +1273,8 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
         }
       }
       double predictedLogK = u[reference];
+      double predictedTemperature = Math.exp(u[numberOfComponents]);
+      double predictedPressure = Math.exp(u[numberOfComponents + 1]);
       try {
         init();
         setfvec();
@@ -1280,8 +1299,10 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
             if (!isPhysicalPoint() || reversesDirection(np, previous)
                 || criticalPassage && numberOfComponents > 1
                     && !(u[reference] * predictedLogK > COLLAPSE_FRACTION * predictedLogK * predictedLogK)
-                || np > 1 && !(Math.abs(system.getTemperature() - Math.exp(previous[numberOfComponents])) <= 3.0 * dTmax
-                    && Math.abs(system.getPressure() - Math.exp(previous[numberOfComponents + 1])) <= 3.0 * dPmax)) {
+                || np > 1
+                    && !isWithinStepLimit(Math.exp(previous[numberOfComponents]),
+                        Math.exp(previous[numberOfComponents + 1]))
+                    && !(criticalStep && isWithinStepLimit(predictedTemperature, predictedPressure))) {
               // The corrector has converged on a state that is not accepted; more iterations cannot change it.
               break;
             }
@@ -1314,6 +1335,24 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
     u = copyArray(previous);
     init();
     throw new IllegalStateException("Phase envelope point " + np + " did not converge after 15 step reductions");
+  }
+
+  /**
+   * Whether the current state lies within three continuation steps of a reference state.
+   *
+   * <p>
+   * An ordinary point is compared with the last accepted point. A jump across a critical point has a fixed length in ln
+   * K, not in pressure. Near a steep critical point at high pressure, as in gas with much hydrogen, the same jump
+   * covers 30 to 120 bar. The jump is therefore also accepted when it ends close to its predicted point.
+   * </p>
+   *
+   * @param temperature reference temperature in K
+   * @param pressure reference pressure in bara
+   * @return true if both the temperature and the pressure are within the limit
+   */
+  private boolean isWithinStepLimit(double temperature, double pressure) {
+    return Math.abs(system.getTemperature() - temperature) <= 3.0 * dTmax
+        && Math.abs(system.getPressure() - pressure) <= 3.0 * dPmax;
   }
 
   /**

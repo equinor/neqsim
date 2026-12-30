@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.catalog.ExampleCatalog;
 
 /**
@@ -29,6 +30,8 @@ class NorsokS001Clause10ReviewRunnerTest {
     assertEquals("success", output.get("status").getAsString());
     assertEquals("norsok_s001_clause10_review", output.get("reviewType").getAsString());
     assertEquals("PASS", output.get("overallVerdict").getAsString());
+    ApiEnvelope.applyStandardFields(output, null, null, null, null);
+    assertEquals("passed", output.getAsJsonObject("qualityGate").get("verdict").getAsString());
     assertTrue(output.has("provenance"));
   }
 

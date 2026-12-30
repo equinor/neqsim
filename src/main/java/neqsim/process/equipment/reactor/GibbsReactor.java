@@ -1570,7 +1570,7 @@ public class GibbsReactor extends TwoPortEquipment {
    * @param elementBalance Array to store the element balance
    * @param inventory amounts in system component order, in mol/s
    */
-  private void calculateElementMoleBalance(SystemInterface system, double[] elementBalance, List<Double> inventory) {
+  void calculateElementMoleBalance(SystemInterface system, double[] elementBalance, List<Double> inventory) {
     // Reset balance
     for (int i = 0; i < elementBalance.length; i++) {
       elementBalance[i] = 0.0;
@@ -2571,7 +2571,8 @@ public class GibbsReactor extends TwoPortEquipment {
             // Set new moles
             double currentMoles = system.getComponent(compIndex).getNumberOfMolesInPhase();
             double molesToAdd = newMoles - currentMoles;
-            if ((molesToAdd < 0.0) && (Math.abs(Math.abs(molesToAdd) - currentMoles)) < 1e-6) {
+            if (!isComponentInert(compName) && molesToAdd < 0.0
+                && Math.abs(Math.abs(molesToAdd) - currentMoles) < 1e-6) {
               // Prevent removing more moles than present
               molesToAdd = -currentMoles + 1e-6; // leave a tiny amount to avoid zero
             }

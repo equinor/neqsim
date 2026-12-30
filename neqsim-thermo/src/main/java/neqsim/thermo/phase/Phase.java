@@ -45,10 +45,7 @@ public abstract class Phase implements PhaseInterface {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(Phase.class);
 
-  /**
-   * Inverse of water molality (1/55.51 mol/kg). Used for converting activity coefficients from mole fraction scale to
-   * molality scale: γ_m = γ_x * x_w / 55.51
-   */
+  /** Inverse molality of pure water, 1/55.51 kg/mol. Converts coefficients that refer to the pure liquid. */
   private static final double INV_WATER_MOLALITY = 1.0 / 55.51;
 
   public int numberOfComponents = 0;
@@ -1408,10 +1405,12 @@ public abstract class Phase implements PhaseInterface {
     return ion;
   }
 
-  /** {@inheritDoc} */
-  @Override
-  public double getEntropy() {
-    ensureCaloricDerivatives();
+  /**
+   * Calculates the ideal-gas entropy of this phase at its current temperature, pressure, and composition.
+   *
+   * @return ideal-gas entropy in J/K
+   */
+  protected final double getIdealGasEntropy() {
     double tempVar = 0.0;
     for (int i = 0; i < numberOfComponents; i++) {
       tempVar += componentArray[i].getx() * componentArray[i].getIdEntropy(temperature);
@@ -1425,7 +1424,14 @@ public abstract class Phase implements PhaseInterface {
     }
 
     return tempVar * numberOfMolesInPhase - numberOfMolesInPhase * R * Math.log(pressure / referencePressure)
-        + tempVar2 * numberOfMolesInPhase + this.getSresTP();
+        + tempVar2 * numberOfMolesInPhase;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getEntropy() {
+    ensureCaloricDerivatives();
+    return getIdealGasEntropy() + this.getSresTP();
   }
 
   /**
@@ -1741,51 +1747,39 @@ public abstract class Phase implements PhaseInterface {
     return Math.exp(oldFug - fug);
   }
 
-  /** {@inheritDoc} */
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * With {@code m_i = x_i / (x_w M_w)}, the factor between the scales follows from the reference state of the
+   * component:
+   * </p>
+   * <ul>
+   * <li>Infinite dilution in water (ions and dissolved gases): both coefficients approach 1 in pure water, so
+   * {@code gamma_m = gamma_x x_w}. The factor {@code 1 / M_w} = 55.51 mol/kg belongs to the standard state.</li>
+   * <li>Pure liquid (water, glycols, alcohols): the activity itself is kept, {@code gamma_m m_i = gamma_x x_i}, so
+   * {@code gamma_m = gamma_x x_w / 55.51}.</li>
+   * </ul>
+   *
+   * <p>
+   * The molarity scale uses the molality value. For a solute at infinite dilution the exact ratio is
+   * {@code rho_w0 m_i / c_i} with the density of pure water {@code rho_w0}: 1 in dilute water, about 1.02 in 1 mol/kg
+   * and 1.13 in 6 mol/kg NaCl at 25 degrees C.
+   * </p>
+   */
   @Override
   public double getActivityCoefficient(int k, String scale) {
-    double gammaX = getActivityCoefficient(k); // mole fraction scale
-
-    if (scale.equalsIgnoreCase("molefraction")) {
-      return gammaX;
+    double moleFractionCoefficient = getActivityCoefficient(k);
+    boolean waterMassScale = scale.equalsIgnoreCase("molality") || scale.equalsIgnoreCase("molarity");
+    if (!waterMassScale || !hasComponent("water")) {
+      return moleFractionCoefficient;
     }
-
-    // Get water index and mole fraction
-    int waterIndex = -1;
-    if (hasComponent("water")) {
-      waterIndex = getComponent("water").getComponentNumber();
-    }
-
-    if (waterIndex < 0) {
-      // No water - return mole fraction activity coefficient
-      return gammaX;
-    }
-
-    double xWater = getComponent(waterIndex).getx();
-
-    // Defensive check: if essentially pure water, return mole fraction γ
+    double xWater = getComponent("water").getx();
     if (xWater < 1e-12) {
-      return gammaX;
+      return moleFractionCoefficient;
     }
-
-    // Conversion from mole fraction to molality scale:
-    // From a_i = γ_x * x_i = γ_m * m_i / m° and m_i = (x_i / x_w) * (1000 / M_w)
-    // we get: γ_m = γ_x * x_w / 55.51 (where 55.51 mol/kg is molality of pure
-    // water)
-    // Note: This conversion is independent of total molality and component i
-    if (scale.equalsIgnoreCase("molality")) {
-      return gammaX * xWater * INV_WATER_MOLALITY;
-    }
-
-    if (scale.equalsIgnoreCase("molarity")) {
-      // For dilute aqueous solutions: γ_c ≈ γ_m
-      // The exact relation γ_c = γ_x * c° / ρ_n requires total molar density,
-      // but for practical purposes γ_c ≈ γ_m is sufficient
-      return gammaX * xWater * INV_WATER_MOLALITY;
-    }
-
-    // Unknown scale - return mole fraction
-    return gammaX;
+    boolean pureLiquidReference = getComponent(k).getReferenceStateType().equals("solvent");
+    return moleFractionCoefficient * xWater * (pureLiquidReference ? INV_WATER_MOLALITY : 1.0);
   }
 
   /** {@inheritDoc} */
@@ -2297,8 +2291,7 @@ public abstract class Phase implements PhaseInterface {
 
         double h3oMoles = componentArray[i].getNumberOfMolesInPhase();
         double waterMoles = getComponent(waterIndex).getNumberOfMolesInPhase();
-        double waterMolarMass = 0.018015; // kg/mol
-        double waterMass = waterMoles * waterMolarMass; // kg
+        double waterMass = waterMoles * getComponent(waterIndex).getMolarMass(); // kg
 
         double h3oMolality = h3oMoles / waterMass; // mol/kg (relative to m° = 1 mol/kg)
         double gammaMolality = getActivityCoefficient(i, "molality");
@@ -2321,21 +2314,31 @@ public abstract class Phase implements PhaseInterface {
   }
 
   /**
-   * Calculate pH based on activity (mole fraction * activity coefficient).
+   * Activity of H3O+ behind the default pH.
+   *
+   * <p>
+   * This class uses the mole fraction scale, the basis of the default reaction constants. A model with coefficients on
+   * another scale must override the method.
+   * </p>
+   *
+   * @param hydronium component index of H3O+
+   * @return dimensionless activity of H3O+
+   */
+  protected double getHydroniumActivity(int hydronium) {
+    double gamma = hasComponent("water") ? getActivityCoefficient(hydronium, getComponent("water").getComponentNumber())
+        : getActivityCoefficient(hydronium);
+    return componentArray[hydronium].getx() * gamma;
+  }
+
+  /**
+   * Calculate pH from the activity given by {@link #getHydroniumActivity(int)}.
    *
    * @return pH value based on H3O+ activity, or NaN if result is physically unrealistic
    */
   private double getpH_activity() {
     for (int i = 0; i < numberOfComponents; i++) {
       if (componentArray[i].getName().equals("H3O+")) {
-        int watNumb = -1;
-        if (hasComponent("water")) {
-          watNumb = getComponent("water").getComponentNumber();
-        }
-
-        double gamma = watNumb >= 0 ? getActivityCoefficient(i, watNumb) : getActivityCoefficient(i);
-
-        double activity = componentArray[i].getx() * gamma;
+        double activity = getHydroniumActivity(i);
         // Check for numerically invalid activity (essentially zero or numerical noise).
         // When the electrolyte reaction solver is unstable (e.g. at low pressure it can
         // yield near-zero or NaN H3O+), fall back to the acid-gas dissociation estimate

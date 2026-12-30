@@ -3,7 +3,7 @@
 import json
 import os
 import types
-from datetime import UTC
+from datetime import UTC, datetime
 
 import neqsim_continuous as nc
 import numpy as np
@@ -520,6 +520,49 @@ def _fake_backtest(tmp_path, values, onset_index):
         )
     )
     return task
+
+
+@pytest.mark.parametrize("reverse_expected", [False, True])
+@pytest.mark.parametrize("reverse_events", [False, True])
+def test_score_matches_overlapping_windows_before_their_deadlines(
+    reverse_expected, reverse_events
+):
+    expected = [
+        {"trigger": "same", "onset": "2026-01-01", "max_delay_days": 10},
+        {"trigger": "same", "onset": "2026-01-03", "max_delay_days": 2},
+    ]
+    events = [{"trigger": "same", "time": f"2026-01-{day:02d}"} for day in (4, 6, 20)]
+    if reverse_expected:
+        expected.reverse()
+    if reverse_events:
+        events.reverse()
+    other = {"trigger": "other", "time": "unscored"}
+    result = backtest.score(
+        events + [other], expected, datetime(2026, 1, 1), datetime(2026, 1, 31)
+    )
+    assert result["detected"] == 2 and result["missed"] == 0
+    assert result["false_alarms"] == [{"trigger": "same", "time": "2026-01-20"}]
+    assert result["false_alarms_per_month"] == 1 and result["other_triggers"] == [other]
+    assert [r["onset"] for r in result["expected"]] == [e["onset"] for e in expected]
+    assert {
+        r["onset"]: (r["detected_at"], r["delay_days"]) for r in result["expected"]
+    } == {
+        "2026-01-01": ("2026-01-06", 5.0),
+        "2026-01-03": ("2026-01-04", 1.0),
+    }
+
+
+def test_score_uses_inclusive_windows_and_each_observation_once():
+    expected = [
+        {"trigger": "same", "onset": "2026-01-02T00:00:00Z", "max_delay_days": 0},
+        {"trigger": "same", "onset": "2026-01-01T00:00:00Z", "max_delay_days": 1},
+    ]
+    event = {"trigger": "same", "time": "2026-01-02T01:00:00+01:00"}
+    result = backtest.score(
+        [event], expected, datetime(2026, 1, 1), datetime(2026, 2, 1)
+    )
+    assert (result["detected"], result["missed"], result["false_alarms"]) == (1, 1, [])
+    assert sum(r["detected"] for r in result["expected"]) == 1
 
 
 def test_tune_drift_prefers_settings_that_detect_without_false_alarms(tmp_path):

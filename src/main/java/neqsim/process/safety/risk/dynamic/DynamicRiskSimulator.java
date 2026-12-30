@@ -500,7 +500,7 @@ public class DynamicRiskSimulator extends OperationalRiskSimulator {
    */
   private double calculateDegradedProduction(String equipmentName) {
     ProductionImpactAnalyzer analyzer = new ProductionImpactAnalyzer(getProcessSystem(), getFeedStreamName(),
-        getProductStreamName());
+        getProductStreamName()).setTrainCapacityFactor(getTrainCapacityFactor());
     try {
       return analyzer.analyzeFailureImpact(equipmentName).getProductionWithFailure();
     } catch (Exception e) {

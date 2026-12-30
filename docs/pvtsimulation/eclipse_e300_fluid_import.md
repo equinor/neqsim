@@ -20,7 +20,7 @@ An E300 fluid file is a plain-text file (commonly with `.e300` or `.txt` extensi
 - **Comments** start with `--` and run to the end of the line
 - **Data termination** uses `/` at the end of the last data line or on its own line
 - **Whitespace** is flexible — values can be separated by spaces or appear one per line
-- **Units** follow the unit system declared in the `METRIC` or `FIELD` keyword
+- **Units** follow the unit system declared with the `METRIC` or `FIELD` keyword, see [Unit Systems](#unit-systems)
 
 ### Supported Keywords
 
@@ -28,7 +28,7 @@ The table below lists all keywords supported by NeqSim's E300 reader:
 
 | Keyword    | Description                                                      | Unit (METRIC) | Required |
 | ---------- | ---------------------------------------------------------------- | ------------- | -------- |
-| `METRIC`   | Unit system declaration                                          | —             | Yes      |
+| `METRIC` or `FIELD` | Unit system declaration; a deck without it is read as `METRIC` | —      | Recommended |
 | `NCOMPS`   | Number of components                                             | —             | Optional |
 | `EOS`      | Equation of state type (`SRK` or `PR`)                           | —             | Yes      |
 | `PRCORR`   | Peng-Robinson volume correction (follows `EOS PR`)               | —             | If PR    |
@@ -53,6 +53,26 @@ The table below lists all keywords supported by NeqSim's E300 reader:
 | `PEDERSEN` | Flag to use Pedersen (PFCT) viscosity model                      | —             | Optional |
 | `OMEGAA`   | EOS OmegaA parameter                                             | —             | Optional |
 | `OMEGAB`   | EOS OmegaB parameter                                             | —             | Optional |
+
+### Unit Systems
+
+Every reader converts the deck to the metric units directly after parsing, so a
+`METRIC` and a `FIELD` deck of the same fluid give the same result:
+
+| Keywords | `METRIC` | `FIELD` | From `FIELD` to metric |
+| --- | --- | --- | --- |
+| `TCRIT`, `TBOIL` | K | °R | divide by 1.8 |
+| `PCRIT` | bara | psia | multiply by 0.0689476 |
+| `VCRIT`, `VCRITVIS` | m³/kmol | ft³/lb-mole | multiply by 0.0624280 |
+
+- `LAB` and `PVT-M` decks are refused with an error. Export them in `METRIC` or `FIELD` units.
+- A deck without a unit keyword is read as `METRIC`. A deck with both keywords is refused.
+- After the conversion, the critical point of each component that NeqSim finds in its
+  database is compared with the database value. The import stops when the critical
+  temperature differs by more than a factor of 1.34 or the critical pressure by more
+  than a factor of 3.8. These limits lie halfway between a correct value and one in
+  the wrong unit, so tuned values pass and a wrong or missing unit keyword is found.
+  A deck with only pseudo-components cannot be checked in this way.
 
 ### Volume translation
 
@@ -105,8 +125,8 @@ reader that replicates components with fluid-name suffixes perform this conversi
 
 Older NeqSim writers exported cm³/mol values under the m³/kmol label and
 overstated `ZCRIT` by a factor of 1000. For compatibility, the reader treats the
-entire `VCRIT` block as legacy cm³/mol when its largest absolute value is at
-least 20; otherwise it converts from m³/kmol. This magnitude-based detection
+entire `VCRIT` block of a metric deck as legacy cm³/mol when its largest
+absolute value is at least 20; otherwise it converts from m³/kmol. This magnitude-based detection
 assumes ordinary fluid critical volumes and cannot distinguish a standard file
 containing unusually large values from a legacy file. Mixed units within one
 block are unsupported.
@@ -417,13 +437,13 @@ The [ECLIPSE Reference Manual](https://www.ipt.ntnu.no/~kleppe/TPG4150/EclipseRe
 printed page 2370, defines `VCRITVIS` as the per-component viscosity-only critical
 volume. Its METRIC unit is m³/kg-mole, equivalently m³/kmol. NeqSim converts these
 values to cm³/mol by multiplying by exactly **1000**; `VCRIT` remains unchanged.
-The current `VCRITVIS` import path requires `METRIC` units and rejects other
-declared systems. Arrays must contain one positive finite value per source
+A `FIELD` deck gives `VCRITVIS` in ft³/lb-mole, which is converted first.
+Arrays must contain one positive finite value per source
 component. The replicated-fluid reader repeats that ordered source array for
 all named fluid blocks and initializes every allocated phase.
 
 Files without `VCRITVIS` but with `LBCCOEF` use the file's `VCRIT` values as the
-LBC critical volumes, as Eclipse E300 does. This applies to `METRIC` files with
+LBC critical volumes, as Eclipse E300 does. This applies to files with
 one positive finite `VCRIT` per source component; other files without `VCRITVIS`
 retain the existing NeqSim LBC estimation behavior.
 Explicit viscosity volumes take precedence over that estimate without changing
@@ -838,6 +858,8 @@ prediction-fidelity evidence.
 | Problem                                                       | Cause                           | Solution                                                     |
 | ------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------ |
 | `IllegalArgumentException: Eclipse fluid file does not exist` | Wrong file path                 | Verify the path is correct and the file exists               |
+| `TCRIT of ... is ... when the deck is read in METRIC units` | The unit keyword does not match the numbers | Correct the `METRIC` or `FIELD` keyword, or export the deck again |
+| `E300 unit system LAB is not supported` | The deck is in `LAB` or `PVT-M` units | Export the deck in `METRIC` or `FIELD` units |
 | Wrong EOS used                                                | Missing `PRCORR` after `EOS PR` | Add `PRCORR` keyword on the line after `PR /`                |
 | Negative densities or unrealistic properties                  | Missing `SSHIFT` or `PARACHOR`  | Ensure the E300 file includes volume shift and parachor data |
 | Composition does not sum to 1.0                               | E300 file has unnormalized `ZI` | NeqSim normalizes internally, but check for typos            |

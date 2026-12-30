@@ -25,9 +25,9 @@ The calculator supports multiple differential pressure device types:
 | Venturi | 0.985 |
 | Orifice | Calculated (Reader-Harris/Gallagher) |
 | V-Cone | 0.82 |
-| Nozzle | Calculated |
+| Nozzle | Calculated (ISA 1932, ISO 5167-3) |
 | DallTube | Calculated |
-| Annubar | Calculated |
+| Annubar | Calculated from pipe diameter and sensor size 1, 2 or 3 (Rosemount 485) |
 | Simplified | User-provided Cv |
 | Perrys-Orifice | Subsonic: 0.62, Sonic: 0.75-0.84 |
 
@@ -303,9 +303,9 @@ $$
 
 ### ISA 1932 Nozzle
 
-Uses a similar approach to Venturi but with a different discharge coefficient correlation:
+Uses the isentropic expansibility factor with the pressure ratio $P_2/P_1$, and this discharge coefficient (ISO 5167-3):
 $$
-C = 0.99 - 0.2262\beta^{4.1} - (0.00175\beta^2 - 0.0033\beta^{4.15})\left(\frac{10^7}{Re_D}\right)^{1.15}
+C = 0.99 - 0.2262\beta^{4.1} - (0.00175\beta^2 - 0.0033\beta^{4.15})\left(\frac{10^6}{Re_D}\right)^{1.15}
 $$
 
 ### V-Cone
@@ -331,7 +331,7 @@ The implementations are based on:
 
 1. **Compressibility**: The expansibility factor is critical for gas flow; for liquids, ε ≈ 1.0
 2. **Beta Ratio Limits**: Typically valid for 0.2 ≤ β ≤ 0.75
-3. **Reynolds Number**: Correlations are valid for Re > 4000 (turbulent flow)
+3. **Reynolds Number**: The limits depend on the device and the diameter ratio. For the types Orifice, Nozzle and Annubar, `getValidityViolations()` on the result lists the points outside the limits. See [Differential-pressure devices](../process/equipment/differential_pressure)
 4. **Pressure Recovery**: Venturi meters have better pressure recovery (~90%) compared to orifice plates (~40%)
 5. **Accuracy**: Typical uncertainty is ±0.5% to ±1.5% depending on installation and calibration
 

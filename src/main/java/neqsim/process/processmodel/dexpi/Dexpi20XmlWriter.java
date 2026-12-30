@@ -31,6 +31,7 @@ import neqsim.process.equipment.heatexchanger.HeatExchanger;
 import neqsim.process.equipment.heatexchanger.AirCooler;
 import neqsim.process.equipment.heatexchanger.FiredHeater;
 import neqsim.process.equipment.heatexchanger.Heater;
+import neqsim.process.equipment.filter.Filter;
 import neqsim.process.equipment.pump.Pump;
 import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.splitter.Splitter;
@@ -41,6 +42,11 @@ import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.tank.Tank;
+import neqsim.process.equipment.pipeline.PipeLineInterface;
+import neqsim.process.equipment.valve.BlowdownValve;
+import neqsim.process.equipment.valve.ESDValve;
+import neqsim.process.equipment.valve.HIPPSValve;
+import neqsim.process.equipment.valve.PSDValve;
 import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.equipment.valve.CheckValve;
 import neqsim.process.equipment.valve.RuptureDisk;
@@ -54,6 +60,17 @@ public final class Dexpi20XmlWriter {
   private static final String PLANT_MODEL = "https://data.dexpi.org/models/2.0.0/Plant.xml";
 
   private Dexpi20XmlWriter() {
+  }
+
+  /**
+   * Writes equipment and piping only, for callers that add instrumentation from their own design register.
+   *
+   * @param processSystem source simulation topology
+   * @param file destination DEXPI XML file
+   * @throws IOException if serialization or validation fails
+   */
+  public static void writeWithoutInstrumentation(ProcessSystem processSystem, File file) throws IOException {
+    writeValidated(processSystem, file, Dexpi20PlantExportOptions.equipmentAndPipingOnly());
   }
 
   /** Writes and validates a native DEXPI 2.0 model using the compatibility path. */
@@ -194,6 +211,7 @@ public final class Dexpi20XmlWriter {
     }
     Dexpi20PlantExportMetadata metadata = options == null ? null : options.getMetadata();
     boolean specification201 = options != null && options.isSpecification201();
+    ProcessSystem source = processSystem;
     if (specification201) {
       processSystem = RefrigerationPlantProjection.of(processSystem);
     }
@@ -237,10 +255,17 @@ public final class Dexpi20XmlWriter {
       Map<String, String> nodeOwners = new LinkedHashMap<String, String>();
       Set<String> namedOutletNodes = new LinkedHashSet<String>();
       Map<String, String> boundaryOutletNodes = new LinkedHashMap<String, String>();
+      Map<String, Element> equipmentByName = new LinkedHashMap<String, Element>();
+      Map<StreamInterface, Element> segmentByStream = new IdentityHashMap<StreamInterface, Element>();
+      Map<String, Element> valveSegments = new LinkedHashMap<String, Element>();
+      Map<String, String> nodeUnits = new LinkedHashMap<String, String>();
+      Map<String, ProcessEquipmentInterface> unitsByName = new LinkedHashMap<String, ProcessEquipmentInterface>();
+      DexpiLineList lineList = options == null ? null : options.getLineList();
       int equipmentNumber = 1;
       int nodeNumber = 1;
       for (ProcessEquipmentInterface unit : processSystem.getUnitOperations()) {
-        if (unit == null || unit instanceof Stream || specification201 && isNumericalHelper(unit)) {
+        if (unit == null || unit instanceof Stream
+            || specification201 && (isNumericalHelper(unit) || isPipeRun(unit))) {
           continue;
         }
         String equipmentId = "Equipment" + equipmentNumber++;
@@ -250,7 +275,51 @@ public final class Dexpi20XmlWriter {
               "No reviewed DEXPI 2.0.1 Plant mapping for " + unit.getClass().getName() + " (" + unit.getName() + ")");
         }
         Element equipment = object(document, equipmentId, equipmentType);
-        boolean pipingComponent = specification201 && equipmentType.startsWith("Plant/Piping.");
+        boolean pipingComponent = equipmentType.startsWith("Plant/Piping.");
+        unitsByName.put(unit.getName(), unit);
+        if (specification201 && unit instanceof Splitter && unit.getOutletStreams().size() > 2) {
+          String inletNode = "PipingNode" + nodeNumber++;
+          inletNodes.put(unit.getName(), inletNode);
+          distinctInletNodes.put(unit.getName(), Collections.singletonList(inletNode));
+          List<StreamInterface> branches = unit.getOutletStreams();
+          String teeInlet = inletNode;
+          for (int tee = 0; tee < branches.size() - 1; tee++) {
+            String teeId = tee == 0 ? equipmentId : equipmentId + "Tee" + (tee + 1);
+            boolean last = tee == branches.size() - 2;
+            Element item = object(document, teeId, "Plant/Piping.PipeTee");
+            data(document, item, "PipingComponentNumber", tee == 0 ? unit.getName() : unit.getName() + "-" + (tee + 1));
+            Element nodes = components(document, item, "Nodes");
+            appendNozzle(document, nodes, teeId, teeInlet, "INLET");
+            nodeOwners.put(teeInlet, teeId);
+            String branchNode = "PipingNode" + nodeNumber++;
+            appendNozzle(document, nodes, teeId, branchNode, "OUTLET_1");
+            String throughNode = "PipingNode" + nodeNumber++;
+            appendNozzle(document, nodes, teeId, throughNode, "OUTLET_2");
+            for (int port = 0; port < (last ? 2 : 1); port++) {
+              String node = port == 0 ? branchNode : throughNode;
+              StreamInterface outlet = branches.get(tee + port);
+              nodeOwners.put(node, teeId);
+              nodeUnits.put(node, unit.getName());
+              outletNodes.put(outlet, node);
+              boundaryOutletNodes.put(node, boundaryLabel(outlet, unit.getName() + " product " + (tee + port + 1)));
+            }
+            Element teeSegment = object(document, "ValveSegment_" + teeId, "Plant/Piping.PipingNetworkSegment");
+            components(document, teeSegment, "Items").appendChild(item);
+            references(document, teeSegment, "SourceItem", teeId);
+            references(document, teeSegment, "SourceNode", teeInlet);
+            references(document, teeSegment, "TargetItem", teeId);
+            references(document, teeSegment, "TargetNode", branchNode);
+            segments.appendChild(teeSegment);
+            if (!last) {
+              String nextInlet = "PipingNode" + nodeNumber++;
+              Element link = appendSegment(document, segments, 1000 + nodeNumber, throughNode, nextInlet, teeId,
+                  equipmentId + "Tee" + (tee + 2), null, null);
+              declare(link, lineList, unitsByName, unit.getName(), unit.getName());
+              teeInlet = nextInlet;
+            }
+          }
+          continue;
+        }
         data(document, equipment,
             pipingComponent
                 ? ("Plant/Piping.SafetyValveOrFitting".equals(equipmentType)
@@ -274,6 +343,7 @@ public final class Dexpi20XmlWriter {
           }
           unitInletNodes.add(inletNode);
           nodeOwners.put(inletNode, inletNozzleId);
+          nodeUnits.put(inletNode, unit.getName());
         }
         distinctInletNodes.put(unit.getName(), unitInletNodes);
 
@@ -285,6 +355,7 @@ public final class Dexpi20XmlWriter {
           String outletNozzleId = pipingComponent ? equipmentId : equipmentId + "Outlet";
           appendNozzle(document, nozzles, outletNozzleId, outletNode, "OUTLET");
           nodeOwners.put(outletNode, outletNozzleId);
+          nodeUnits.put(outletNode, unit.getName());
           boundaryOutletNodes.put(outletNode, unit.getName() + " product");
         } else {
           for (int i = 0; i < outlets.size(); i++) {
@@ -295,6 +366,7 @@ public final class Dexpi20XmlWriter {
             String outletNozzleId = pipingComponent ? equipmentId : equipmentId + "Outlet" + (i + 1);
             appendNozzle(document, nozzles, outletNozzleId, outletNode, "OUTLET_" + (i + 1));
             nodeOwners.put(outletNode, outletNozzleId);
+            nodeUnits.put(outletNode, unit.getName());
             if (outlets.get(i) != null) {
               outletNodes.put(outlets.get(i), outletNode);
               if (sizing != null && outlets.get(i).getName() != null) {
@@ -318,22 +390,39 @@ public final class Dexpi20XmlWriter {
             references(document, valveSegment, "TargetNode", firstOutletNode);
           }
           segments.appendChild(valveSegment);
+          valveSegments.put(unit.getName(), valveSegment);
         } else {
           taggedItems.appendChild(equipment);
         }
+        equipmentByName.put(unit.getName(), equipment);
       }
 
+      Map<String, ProcessEquipmentInterface> pipeByNode = new LinkedHashMap<String, ProcessEquipmentInterface>();
+      Map<StreamInterface, ProcessEquipmentInterface> pipeByRoot = new IdentityHashMap<StreamInterface, ProcessEquipmentInterface>();
+      if (specification201) {
+        for (ProcessEquipmentInterface unit : processSystem.getUnitOperations()) {
+          if (unit != null && isPipeRun(unit)) {
+            StreamInterface root = resolveAlias(unit.getOutletStreams().get(0), aliases);
+            pipeByRoot.put(root, unit);
+            if (outletNodes.containsKey(root)) {
+              pipeByNode.put(outletNodes.get(root), unit);
+            }
+          }
+        }
+      }
       int segmentNumber = 1;
       Set<String> connectedOutletNodes = new LinkedHashSet<String>();
       for (ProcessEquipmentInterface unit : processSystem.getUnitOperations()) {
-        if (unit == null || unit instanceof Stream || specification201 && isNumericalHelper(unit)) {
+        if (unit == null || unit instanceof Stream
+            || specification201 && (isNumericalHelper(unit) || isPipeRun(unit))) {
           continue;
         }
         String targetNode = inletNodes.get(unit.getName());
         List<StreamInterface> inlets = unit.getInletStreams();
         if ((inlets == null || inlets.isEmpty()) && explicitBoundaryConnectors && targetNode != null) {
-          appendBoundarySegment(document, segments, segmentNumber++, true, targetNode, nodeOwners.get(targetNode),
-              unit.getName() + " feed", null);
+          Element feed = appendBoundarySegment(document, segments, segmentNumber++, true, targetNode,
+              nodeOwners.get(targetNode), unit.getName() + " feed", null);
+          declare(feed, lineList, unitsByName, null, unit.getName());
         } else if (inlets != null) {
           for (int inletIndex = 0; inletIndex < inlets.size(); inletIndex++) {
             StreamInterface inlet = inlets.get(inletIndex);
@@ -343,13 +432,22 @@ public final class Dexpi20XmlWriter {
             String sourceNode = outletNodes.get(specification201 ? resolveAlias(inlet, aliases) : inlet);
             if (sourceNode == null || targetNode == null) {
               if (explicitBoundaryConnectors && targetNode != null) {
-                appendBoundarySegment(document, segments, segmentNumber++, true, targetNode, nodeOwners.get(targetNode),
-                    boundaryLabel(inlet, unit.getName() + " feed"), inlet == null ? null : sizing);
+                Element feed = appendBoundarySegment(document, segments, segmentNumber++, true, targetNode,
+                    nodeOwners.get(targetNode), boundaryLabel(inlet, unit.getName() + " feed"),
+                    inlet == null ? null : sizing);
+                declare(feed, lineList, unitsByName, null, unit.getName());
+                if (inlet != null) {
+                  pipeRun(feed, pipeByRoot.get(resolveAlias(inlet, aliases)));
+                  segmentByStream.put(inlet, feed);
+                }
               }
               continue;
             }
-            appendSegment(document, segments, segmentNumber++, sourceNode, targetNode, nodeOwners.get(sourceNode),
-                nodeOwners.get(targetNode), inlet == null ? null : inlet.getName(), sizing);
+            Element segment = appendSegment(document, segments, segmentNumber++, sourceNode, targetNode,
+                nodeOwners.get(sourceNode), nodeOwners.get(targetNode), inlet == null ? null : inlet.getName(), sizing);
+            pipeRun(segment, pipeByNode.get(sourceNode));
+            declare(segment, lineList, unitsByName, nodeUnits.get(sourceNode), unit.getName());
+            segmentByStream.put(inlet, segment);
             connectedOutletNodes.add(sourceNode);
           }
         }
@@ -357,17 +455,42 @@ public final class Dexpi20XmlWriter {
       if (explicitBoundaryConnectors) {
         for (Map.Entry<String, String> boundary : boundaryOutletNodes.entrySet()) {
           if (!connectedOutletNodes.contains(boundary.getKey())) {
-            appendBoundarySegment(document, segments, segmentNumber++, false, boundary.getKey(),
+            Element product = appendBoundarySegment(document, segments, segmentNumber++, false, boundary.getKey(),
                 nodeOwners.get(boundary.getKey()), boundary.getValue(),
                 namedOutletNodes.contains(boundary.getKey()) ? sizing : null);
+            pipeRun(product, pipeByNode.get(boundary.getKey()));
+            declare(product, lineList, unitsByName, nodeUnits.get(boundary.getKey()), null);
+            for (Map.Entry<StreamInterface, String> outlet : outletNodes.entrySet()) {
+              if (outlet.getValue().equals(boundary.getKey())) {
+                segmentByStream.put(outlet.getKey(), product);
+              }
+            }
           }
         }
       }
 
-      if (equipmentNumber == 1 || specification201 && !taggedItems.hasChildNodes()) {
+      for (StreamInterface alias : aliases.keySet()) {
+        Element carrier = segmentByStream.get(resolveAlias(alias, aliases));
+        if (carrier != null) {
+          segmentByStream.put(alias, carrier);
+        }
+      }
+      DexpiNativeAuxiliaries auxiliaries = new DexpiNativeAuxiliaries(document, plant, specification201,
+          equipmentByName, segmentByStream, valveSegments);
+      if (options == null || options.isInstrumentation()) {
+        auxiliaries.instrumentation(source);
+      }
+      if (lineList != null) {
+        auxiliaries.utilityLines(pipingSystems, lineList);
+      }
+
+      if (equipmentNumber == 1 || !taggedItems.hasChildNodes()) {
         plant.removeChild(taggedItems);
       }
-      if (segmentNumber == 1 && (!specification201 || !segments.hasChildNodes())) {
+      if (!segments.hasChildNodes()) {
+        pipingSystems.removeChild(pipingSystem);
+      }
+      if (!pipingSystems.hasChildNodes()) {
         plant.removeChild(pipingSystems);
       }
 
@@ -461,7 +584,7 @@ public final class Dexpi20XmlWriter {
     nozzles.appendChild(nozzle);
   }
 
-  private static void appendBoundarySegment(Document document, Element segments, int number, boolean inbound,
+  private static Element appendBoundarySegment(Document document, Element segments, int number, boolean inbound,
       String equipmentNode, String equipmentItem, String label, PidSizing sizing) {
     Element segment = object(document, "PipingNetworkSegment" + number, "Plant/Piping.PipingNetworkSegment");
     Element items = components(document, segment, "Items");
@@ -493,9 +616,10 @@ public final class Dexpi20XmlWriter {
     data(document, segment, "SegmentNumber", Integer.toString(number));
     Dexpi201SizingWriter.line(segment, label, sizing);
     segments.appendChild(segment);
+    return segment;
   }
 
-  private static void appendSegment(Document document, Element segments, int number, String sourceNode,
+  private static Element appendSegment(Document document, Element segments, int number, String sourceNode,
       String targetNode, String sourceItem, String targetItem, String label, PidSizing sizing) {
     Element segment = object(document, "PipingNetworkSegment" + number, "Plant/Piping.PipingNetworkSegment");
     Element connections = components(document, segment, "Connections");
@@ -514,6 +638,102 @@ public final class Dexpi20XmlWriter {
     data(document, segment, "SegmentNumber", Integer.toString(number));
     Dexpi201SizingWriter.line(segment, label, sizing);
     segments.appendChild(segment);
+    return segment;
+  }
+
+  /**
+   * Writes declared line data, or the modelled inside diameter of an adjacent pipe when no size is declared.
+   *
+   * @param segment written segment
+   * @param lineList declared lines, may be null
+   * @param units source equipment by name
+   * @param from upstream equipment name, or null
+   * @param to downstream equipment name, or null
+   */
+  private static void declare(Element segment, DexpiLineList lineList, Map<String, ProcessEquipmentInterface> units,
+      String from, String to) {
+    DexpiLineList.Line line = lineList == null ? null : lineList.find(from, to);
+    if (line != null) {
+      if (line.getNumber() != null) {
+        replaceData(segment, "SegmentNumber", line.getNumber());
+      }
+      if (line.getNominalDiameter() != null) {
+        removeData(segment, "NominalDiameterRepresentation");
+        removeData(segment, "NominalDiameterTypeRepresentation");
+        removeData(segment, "NominalDiameterNumericalValueRepresentation");
+      }
+      if (line.getPipingClass() != null) {
+        removeData(segment, "PipingClassCode");
+      }
+      DexpiNativeAuxiliaries.line(segment, line);
+    }
+    if (hasData(segment, "NominalDiameterRepresentation")) {
+      return;
+    }
+    for (String name : new String[] {from, to}) {
+      ProcessEquipmentInterface unit = name == null ? null : units.get(name);
+      if (unit instanceof PipeLineInterface) {
+        double diameter = ((PipeLineInterface) unit).getDiameter();
+        if (diameter > 0.0 && !Double.isInfinite(diameter)) {
+          data(segment.getOwnerDocument(), segment, "NominalDiameterRepresentation",
+              "ID " + Math.round(diameter * 1000.0) + " mm");
+          return;
+        }
+      }
+    }
+  }
+
+  /**
+   * Tests whether an object carries a data property.
+   *
+   * @param object object element
+   * @param property property name
+   * @return true when present
+   */
+  private static boolean hasData(Element object, String property) {
+    return findData(object, property) != null;
+  }
+
+  /**
+   * Finds a direct data child.
+   *
+   * @param object object element
+   * @param property property name
+   * @return the data element, or null
+   */
+  private static Element findData(Element object, String property) {
+    for (org.w3c.dom.Node child = object.getFirstChild(); child != null; child = child.getNextSibling()) {
+      if (child instanceof Element && "Data".equals(((Element) child).getTagName())
+          && property.equals(((Element) child).getAttribute("property"))) {
+        return (Element) child;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Removes a data property when present.
+   *
+   * @param object object element
+   * @param property property name
+   */
+  private static void removeData(Element object, String property) {
+    Element data = findData(object, property);
+    if (data != null) {
+      object.removeChild(data);
+    }
+  }
+
+  /**
+   * Replaces a data property.
+   *
+   * @param object object element
+   * @param property property name
+   * @param value new value
+   */
+  private static void replaceData(Element object, String property, String value) {
+    removeData(object, property);
+    data(object.getOwnerDocument(), object, property, value);
   }
 
   private static void references(Document document, Element parent, String property, String id) {
@@ -543,6 +763,40 @@ public final class Dexpi20XmlWriter {
   }
 
   /**
+   * Recognizes a two-port pipe model, which DEXPI represents as part of a line rather than as equipment.
+   *
+   * @param unit source simulation object
+   * @return whether the unit is a single pipe run
+   */
+  static boolean isPipeRun(ProcessEquipmentInterface unit) {
+    if (!(unit instanceof PipeLineInterface)) {
+      return false;
+    }
+    List<StreamInterface> inlets = unit.getInletStreams();
+    List<StreamInterface> outlets = unit.getOutletStreams();
+    return inlets != null && inlets.size() == 1 && inlets.get(0) != null && outlets != null && outlets.size() == 1
+        && outlets.get(0) != null;
+  }
+
+  /**
+   * Carries the tag and modelled inside diameter of a pipe run onto its segment.
+   *
+   * @param segment written segment
+   * @param pipe pipe model, or null
+   */
+  private static void pipeRun(Element segment, ProcessEquipmentInterface pipe) {
+    if (pipe == null) {
+      return;
+    }
+    replaceData(segment, "SegmentNumber", pipe.getName());
+    double diameter = ((PipeLineInterface) pipe).getDiameter();
+    if (diameter > 0.0 && !Double.isInfinite(diameter) && !hasData(segment, "NominalDiameterRepresentation")) {
+      data(segment.getOwnerDocument(), segment, "NominalDiameterRepresentation",
+          "ID " + Math.round(diameter * 1000.0) + " mm");
+    }
+  }
+
+  /**
    * Builds stream-identity aliases without introducing physical recycle equipment.
    *
    * @param process source model
@@ -552,7 +806,9 @@ public final class Dexpi20XmlWriter {
   static Map<StreamInterface, StreamInterface> numericalAliases(ProcessSystem process) throws IOException {
     Map<StreamInterface, StreamInterface> result = new IdentityHashMap<StreamInterface, StreamInterface>();
     for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
-      if (unit instanceof Recycle || unit instanceof StreamInterface) {
+      if (isPipeRun(unit)) {
+        putAlias(result, unit.getOutletStreams().get(0), unit.getInletStreams().get(0));
+      } else if (unit instanceof Recycle || unit instanceof StreamInterface) {
         List<StreamInterface> inlets = unit.getInletStreams();
         List<StreamInterface> outlets = unit instanceof Recycle ? unit.getOutletStreams()
             : Collections.<StreamInterface>emptyList();
@@ -635,10 +891,13 @@ public final class Dexpi20XmlWriter {
     if (unit instanceof Mixer) {
       return "Plant/ProcessEquipment.Mixer";
     }
+    if (unit instanceof Filter) {
+      return "Plant/ProcessEquipment.Filter";
+    }
     if (unit instanceof Splitter) {
       List<StreamInterface> outlets = unit.getOutletStreams();
-      if (outlets == null || outlets.size() != 2) {
-        throw new IllegalArgumentException("DEXPI 2.0.1 PipeTee requires a two-outlet Splitter: " + unit.getName());
+      if (outlets == null || outlets.size() < 2) {
+        throw new IllegalArgumentException("DEXPI 2.0.1 PipeTee requires at least two outlets: " + unit.getName());
       }
       return "Plant/Piping.PipeTee";
     }
@@ -658,6 +917,19 @@ public final class Dexpi20XmlWriter {
   }
 
   private static String dexpiType(ProcessEquipmentInterface unit) {
+    if (unit instanceof RuptureDisk) {
+      return "Plant/Piping.RuptureDisc";
+    }
+    if (unit instanceof SafetyValve || unit instanceof SafetyReliefValve) {
+      return "Plant/Piping.SafetyValveOrFitting";
+    }
+    if (unit instanceof CheckValve) {
+      return "Plant/Piping.CheckValve";
+    }
+    if (unit instanceof ESDValve || unit instanceof BlowdownValve || unit instanceof PSDValve
+        || unit instanceof HIPPSValve) {
+      return "Plant/Piping.OperatedValve";
+    }
     if (unit instanceof Compressor) {
       return "Plant/ProcessEquipment.CentrifugalCompressor";
     }

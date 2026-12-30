@@ -13,6 +13,10 @@ class PrTranslatedLiquidRootTest {
     SystemInterface translated = new SystemPrEosvolcor(280.0, 1.0);
     for (SystemInterface fluid : new SystemInterface[] {reference, translated}) {
       fluid.addComponent("cumene", 1.0);
+      // A low Rackett factor gives the large volume shift that puts the liquid root below the covolume.
+      for (int phase = 0; phase < fluid.getMaxNumberOfPhases(); phase++) {
+        fluid.getPhase(phase).getComponent(0).setRacketZ(0.235662374);
+      }
       fluid.setMixingRule("classic");
       fluid.init(0);
       fluid.setBeta(0.5);

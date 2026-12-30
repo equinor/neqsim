@@ -62,34 +62,12 @@ public class PumpDensityCorrectionTest extends neqsim.NeqSimTest {
   }
 
   @Test
-  void testCorrectionForLighterFluid() {
-    // Lighter fluid (lower density) should result in higher head
-    // H_actual = H_chart × (ρ_chart / ρ_actual)
-    double flow = 40.0;
-    double speed = 1000.0;
-    double lighterDensity = 800.0; // e.g., light hydrocarbon
-
-    double chartHead = pumpChart.getHead(flow, speed);
-    double correctedHead = pumpChart.getCorrectedHead(flow, speed, lighterDensity);
-
-    double expectedHead = chartHead * (998.0 / 800.0);
-    Assertions.assertEquals(expectedHead, correctedHead, 0.01, "Head should increase for lighter fluid");
-    Assertions.assertTrue(correctedHead > chartHead, "Corrected head should be higher for lighter fluid");
-  }
-
-  @Test
-  void testCorrectionForHeavierFluid() {
-    // Heavier fluid (higher density) should result in lower head
-    double flow = 40.0;
-    double speed = 1000.0;
-    double heavierDensity = 1200.0; // e.g., brine
-
-    double chartHead = pumpChart.getHead(flow, speed);
-    double correctedHead = pumpChart.getCorrectedHead(flow, speed, heavierDensity);
-
-    double expectedHead = chartHead * (998.0 / 1200.0);
-    Assertions.assertEquals(expectedHead, correctedHead, 0.01, "Head should decrease for heavier fluid");
-    Assertions.assertTrue(correctedHead < chartHead, "Corrected head should be lower for heavier fluid");
+  void testHeadIsIndependentOfDensity() {
+    // Head in metres of a rotodynamic pump does not depend on the fluid; pressure rise does.
+    double chartHead = pumpChart.getHead(40.0, 1000.0);
+    for (double density : new double[] {800.0, 1200.0}) {
+      Assertions.assertEquals(chartHead, pumpChart.getCorrectedHead(40.0, 1000.0, density), 1e-9);
+    }
   }
 
   @Test

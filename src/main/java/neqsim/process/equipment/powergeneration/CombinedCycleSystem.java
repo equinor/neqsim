@@ -166,6 +166,16 @@ public class CombinedCycleSystem extends TwoPortEquipment implements CapacityCon
   }
 
   /**
+   * Get the CO2 from the fuel burned in the gas turbine.
+   *
+   * @param unit "kg/sec" or "kg/hr"
+   * @return CO2 mass flow, or zero before the first run
+   */
+  public double getCO2Emission(String unit) {
+    return gasTurbine == null ? 0.0 : gasTurbine.getCO2Emission(unit);
+  }
+
+  /**
    * Get total combined-cycle power output.
    *
    * @return total power in Watts

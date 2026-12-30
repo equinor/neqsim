@@ -258,7 +258,7 @@ public class NorsokM001MaterialSelection implements Serializable {
    * @return sour service classification string
    */
   private String classifySourService() {
-    if (h2sPartialPressureBar < 0.003) {
+    if (h2sPartialPressureBar < SourServiceLimits.SOUR_SERVICE_H2S_BAR) {
       return "Non-sour";
     } else if (h2sPartialPressureBar < 0.01) {
       return "Mild sour (SSC Region 0)";
@@ -275,7 +275,7 @@ public class NorsokM001MaterialSelection implements Serializable {
    * @return service category string
    */
   private String determineServiceCategory() {
-    boolean isSour = h2sPartialPressureBar >= 0.003;
+    boolean isSour = h2sPartialPressureBar >= SourServiceLimits.SOUR_SERVICE_H2S_BAR;
     boolean hasChlorides = chlorideConcentrationMgL > 50;
     boolean hasCO2 = co2PartialPressureBar > 0 || co2CorrosionRateMmyr > 0;
 
@@ -337,7 +337,7 @@ public class NorsokM001MaterialSelection implements Serializable {
    * Selects the recommended material and alternatives based on service conditions.
    */
   private void selectMaterial() {
-    boolean isSour = h2sPartialPressureBar >= 0.003;
+    boolean isSour = h2sPartialPressureBar >= SourServiceLimits.SOUR_SERVICE_H2S_BAR;
     boolean isSevereSour = h2sPartialPressureBar >= 0.1;
     boolean highChloride = chlorideConcentrationMgL > 1000;
     boolean veryHighChloride = chlorideConcentrationMgL > 50000;
@@ -432,20 +432,18 @@ public class NorsokM001MaterialSelection implements Serializable {
     notes.add("Sour service: materials must comply with NACE MR0175/ISO 15156");
 
     if (isSevereSour) {
-      // Severe sour: very restricted material options
-      if (veryHighChloride) {
-        recommendedMaterial = "Alloy C-276 (UNS N10276)";
-        materialMaxTemperatureC = 300.0;
-        alternativeMaterials = Arrays.asList("Alloy C-276 (UNS N10276)", "Alloy 625 (UNS N06625)");
-        notes.add("Severe sour + high chloride: nickel alloy required");
-      } else if (highChloride) {
+      // Severe sour: 22Cr duplex is limited to 0.1 bar H2S, and 25Cr super duplex to 0.2 bar.
+      if (h2sPartialPressureBar <= SourServiceLimits.AlloyFamily.SUPER_DUPLEX.getMaxH2SPartialPressureBar()
+          && !veryHighChloride) {
         recommendedMaterial = "25Cr Super Duplex SS (UNS S32750)";
         materialMaxTemperatureC = 200.0;
         alternativeMaterials = Arrays.asList("25Cr Super Duplex SS (UNS S32750)", "Alloy 625 (UNS N06625)");
       } else {
-        recommendedMaterial = "22Cr Duplex SS (UNS S31803)";
-        materialMaxTemperatureC = 200.0;
-        alternativeMaterials = Arrays.asList("22Cr Duplex SS (UNS S31803)", "25Cr Super Duplex SS (UNS S32750)");
+        recommendedMaterial = "Alloy C-276 (UNS N10276)";
+        materialMaxTemperatureC = 300.0;
+        alternativeMaterials = Arrays.asList("Alloy C-276 (UNS N10276)", "Alloy 625 (UNS N06625)");
+        notes.add("Severe sour: above the H2S limits of 22Cr and 25Cr duplex, or very high chloride. "
+            + "Nickel alloy required");
       }
       notes.add("Severe sour (H2S pp > 0.1 bar): CS HIC/SSC risk, CRA required");
       notes.add("All materials must be qualified per ISO 15156-3 for sour service");
@@ -504,7 +502,7 @@ public class NorsokM001MaterialSelection implements Serializable {
       baseCa = Math.max(1.0, baseCa);
 
       // Additional allowance for sour service (pitting factor)
-      boolean isSour = h2sPartialPressureBar >= 0.003;
+      boolean isSour = h2sPartialPressureBar >= SourServiceLimits.SOUR_SERVICE_H2S_BAR;
       if (isSour) {
         baseCa += 1.0;
         notes.add("Added 1.0 mm CA for sour service localized corrosion risk");

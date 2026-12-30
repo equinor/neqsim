@@ -49,6 +49,8 @@ whether or not you wrapped `run()` in a `try`/`catch`.
 | `getFailedUnitName()` | Name of the first unit that failed, or `null` |
 | `getFailedUnitError()` | Error message of the first failed unit, or `null` |
 | `getUnits()` | Unmodifiable list of per-unit `UnitRunStatus` entries |
+| `isMassBalanceClosed()` | True if no checked unit lost or created mass (see Mass Balance below) |
+| `getMassImbalances()` | `UnitMassImbalance` entries with unit, inlet and outlet flow in kg/hr and the error in per cent |
 | `toJson()` / `toJsonObject()` | Schema-versioned JSON representation |
 
 ### UnitRunStatus
@@ -62,6 +64,39 @@ Each entry in `getUnits()` is a `UnitRunStatus` describing one unit operation:
 | `isSuccess()` | Whether this unit ran successfully |
 | `getErrorMessage()` | Error message if this unit failed, else `null` |
 | `getAreaName()` | Owning process area name (set by `ProcessModel`), else `null` |
+
+## Mass Balance
+
+A run can finish without an exception while a unit loses mass, for example when a unit that was bypassed on low flow
+still blocks a stream that has returned. `isSuccess()` and `isConverged()` do not cover this. After each run,
+`RunStatus` compares the declared outlet streams of every unit with its inlet streams. Check it before a result is used
+in a study or an optimizer:
+
+```java
+import neqsim.process.processmodel.ProcessSystem;
+import neqsim.process.processmodel.RunStatus;
+import neqsim.process.processmodel.UnitMassImbalance;
+
+ProcessSystem process = buildProcess();
+process.run();
+RunStatus status = process.getRunStatus();
+if (!status.isMassBalanceClosed()) {
+  for (UnitMassImbalance imbalance : status.getMassImbalances()) {
+    logger.warn("{}: {} kg/hr in, {} kg/hr out", imbalance.getUnitName(), imbalance.getInletFlow(),
+        imbalance.getOutletFlow());
+  }
+}
+```
+
+- The limit is 0.1 % of the inlet flow and follows the threshold set with `setMassBalanceErrorThreshold(...)`.
+- Units locked inactive by the user and units below their low-flow cutoff are skipped.
+- `isBypassed()` is true for a unit that was inactive while its inlet carried flow.
+- A unit that removes or adds mass without a stream for it, such as a scavenger or a stream saturator, is listed too.
+- The check does not change the run: nothing is thrown, and `isConverged()` keeps its meaning.
+
+A `Recycle` whose return flow drops to zero needs one more pass before it counts as solved, because the units
+upstream still carry the old return flow. A flowsheet that switches between flow and no flow is reported as not
+converged.
 
 ## ProcessModel Aggregation
 
@@ -153,7 +188,28 @@ logger.info("elapsed {} s, outcome {}", diag.getElapsedSeconds(), diag.getOutcom
 | `setStallDetection(int window, double minRelImprovement)` | Stops with `STALLED` when the worst tolerance-normalised recycle or adjuster residual (outer boundary residual for `ProcessModel`) does not improve for `window` consecutive iterations |
 | `requestStop()` | Thread-safe cooperative cancellation from another thread; the run reports `STOPPED` |
 | `getRunStatus()` | `getTerminationReason()` is `TIMED_OUT`, `STALLED` or `STOPPED`; `getBudgetUnitName()` and `getBudgetReason()` give the unit that was running and why |
-| `getLastRunDiagnostics()` | `RunDiagnostics` with elapsed time, outcome, unit, pass count and residual history (`toJson()`) |
+| `getLastRunDiagnostics()` | `RunDiagnostics` with elapsed time, outcome, unit, pass count, residual history and tear streams (`toJson()`) |
+
+### Tear stream history
+
+`getLastRunDiagnostics().getTearStreams()` holds one `TearStreamDiagnostics` per `Recycle`, also when no watchdog is
+set. It gives the iteration count, the acceleration method, the variable with the largest residual relative to its
+tolerance, and the flow, composition, temperature and pressure residual of each iteration:
+
+```java
+import neqsim.process.equipment.util.TearStreamDiagnostics;
+import neqsim.process.processmodel.ProcessSystem;
+
+ProcessSystem process = buildProcess();
+process.run();
+for (TearStreamDiagnostics tear : process.getLastRunDiagnostics().getTearStreams()) {
+  logger.info("{}: {} iterations, limited by {}", tear.getName(), tear.getIterationCount(), tear.getLimitingVariable());
+}
+```
+
+Read it before you change tolerances or the acceleration method. The residuals are measured before acceleration and use
+the units of the `Recycle` tolerances: the flow residual is in kg/s below 1 kg/s and in per cent above. The last 200
+iterations are kept. For a `ProcessModel`, read the diagnostics of each area.
 
 Notes:
 

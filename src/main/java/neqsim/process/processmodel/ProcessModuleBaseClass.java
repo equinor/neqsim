@@ -142,12 +142,15 @@ public abstract class ProcessModuleBaseClass extends SimulationBaseClass impleme
   }
 
   /**
-   * setSpecification.
+   * Sets a module setting in its default unit. A module with settings overrides this method.
    *
-   * @param specificationName a {@link java.lang.String} object
-   * @param value a double
+   * @param specificationName name of the setting
+   * @param value value in the default unit of the setting
+   * @throws IllegalArgumentException if the module has no settings, because the value would have no effect
    */
   public void setSpecification(String specificationName, double value) {
+    throw new IllegalArgumentException(
+        getClass().getSimpleName() + " '" + getName() + "' has no setting '" + specificationName + "'");
   }
 
   /** {@inheritDoc} */
@@ -168,13 +171,19 @@ public abstract class ProcessModuleBaseClass extends SimulationBaseClass impleme
   }
 
   /**
-   * setProperty.
+   * Sets a module setting with a unit. A module that converts units overrides this method.
    *
-   * @param propertyName a {@link java.lang.String} object
-   * @param value a double
-   * @param unit a {@link java.lang.String} object
+   * @param propertyName name of the setting
+   * @param value value of the setting
+   * @param unit unit of the value, or null or empty for the default unit of the setting
+   * @throws IllegalArgumentException if a unit is given and the module cannot convert it
    */
   public void setProperty(String propertyName, double value, String unit) {
+    if (unit != null && !unit.isEmpty()) {
+      throw new IllegalArgumentException(getClass().getSimpleName() + " '" + getName() + "' cannot convert the unit '"
+          + unit + "' of '" + propertyName + "'. Use setProperty(name, value) with the default unit");
+    }
+    setSpecification(propertyName, value);
   }
 
   /** {@inheritDoc} */

@@ -77,6 +77,41 @@ class CompositionalLinePackPipeTest {
     return pipe;
   }
 
+  /** Automatic initialisation must honour both a specified outflow and an explicit shut-in. */
+  @Test
+  void firstTransientStepPreservesOutletBoundary() {
+    for (double demand : new double[] {0.5, 0.0}) {
+      CompositionalLinePackPipe implicit = pipe(4, 500.0, 1.0);
+      CompositionalLinePackPipe explicit = pipe(4, 500.0, 1.0);
+      explicit.run(UUID.randomUUID());
+      double initialMass = explicit.totalMass();
+      implicit.setOutletMassFlowRate(demand);
+      explicit.setOutletMassFlowRate(demand);
+
+      for (int step = 1; step <= 2; step++) {
+        implicit.runTransient(0.5, UUID.randomUUID());
+        explicit.runTransient(0.5, UUID.randomUUID());
+        assertEquals(demand, implicit.getOutletMassFlowRate(), 1e-12);
+        assertEquals(demand * step * 0.5, implicit.getCumulativeOutletMass(), 1e-10);
+        assertEquals(initialMass + (1.0 - demand) * step * 0.5, implicit.totalMass(), 1e-7);
+        assertEquals(explicit.totalMass(), implicit.totalMass(), 1e-7);
+        assertEquals(explicit.getPressureProfile()[3], implicit.getPressureProfile()[3], 1e-8);
+      }
+    }
+  }
+
+  /** Without an outlet request the line starts balanced. A fresh steady run restores that default. */
+  @Test
+  void steadyInitialisationBalancesUnspecifiedOutflow() {
+    CompositionalLinePackPipe line = pipe(4, 500.0, 1.0);
+    line.runTransient(0.5, UUID.randomUUID());
+    assertEquals(0.5, line.getCumulativeOutletMass(), 1e-10);
+    line.setOutletMassFlowRate(0.0);
+    line.run(UUID.randomUUID());
+    assertEquals(1.0, line.getOutletMassFlowRate(), 1e-10);
+    assertEquals(0.0, line.getCumulativeOutletMass(), 1e-10);
+  }
+
   /** Upper dew point from the scanner brackets the TP-flash phase change and stays below the cricondenbar. */
   @Test
   @Timeout(value = 2, unit = TimeUnit.MINUTES)

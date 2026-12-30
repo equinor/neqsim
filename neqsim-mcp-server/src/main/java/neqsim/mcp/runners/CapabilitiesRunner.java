@@ -96,8 +96,8 @@ public class CapabilitiesRunner {
         toJsonArray(Arrays.asList("SRK — Soave-Redlich-Kwong (general purpose, hydrocarbons + inorganics)",
             "PR — Peng-Robinson (general purpose, slightly better liquid density)",
             "CPA — CPA-SRK for associating fluids (water, methanol, glycols, MEG)",
-            "GERG2008 — High-accuracy reference EOS for natural gas (ISO 20765)",
-            "PCSAFT — PC-SAFT for polymers and complex molecules",
+            "GERG2008 — High-accuracy reference EOS for natural gas (ISO 20765) and dense-phase CO2",
+            "PCSAFT — PC-SAFT for hydrocarbons, CO2 and polymers (no association: not for water, alcohols, glycols)",
             "UMRPRU — UMR-PRU with Mathias-Copeman alpha function")));
     thermo.add("flashTypes",
         toJsonArray(Arrays.asList("TP — Temperature-Pressure (most common)", "PH — Pressure-Enthalpy",
@@ -126,7 +126,8 @@ public class CapabilitiesRunner {
         "DistillationColumn — Multi-stage distillation (standard, damped, inside-out solvers)",
         "Pump, Expander, Tank, Manifold, Flare, FlareStack, and SimpleReservoir",
         "FuelCell, Electrolyzer, CO2Electrolyzer, wind/solar/battery power equipment",
-        "AdiabaticPipe — Adiabatic pipeline flow", "PipeBeggsAndBrills — Beggs & Brill multiphase flow correlation",
+        "AdiabaticPipe (also types pipe and pipeline) — Pipe model for one phase only",
+        "PipeBeggsAndBrills — Flowlines, risers and wells with gas and liquid, or one phase (Beggs & Brill)",
         "Recycle — Convergence of recycle loops", "Adjuster — Set-point adjustment (design spec)",
         "GasTurbine — Gas turbine with fuel consumption", "SteamTurbine — Steam power generation",
         "HRSG — Heat recovery steam generator", "SubseaWell — Subsea well with casing design")));
@@ -276,7 +277,8 @@ public class CapabilitiesRunner {
     JsonObject tools = new JsonObject();
     addToolCapability(tools, "runFlash", "run_flash", "FlashRunner", "thermodynamics",
         "Thermodynamic flash calculation", Arrays.asList("components"),
-        Arrays.asList("model", "temperature", "pressure", "flashType", "mixingRule", "enthalpy", "entropy", "volume"),
+        Arrays.asList("model", "temperature", "pressure", "flashType", "mixingRule", "enthalpy", "entropy", "volume",
+            "solidPhaseCheck"),
         eosModels(), thermoUnits(), "thermodynamic-flash",
         Arrays.asList("SRK/PR are weaker for polar and associating fluids",
             "Cubic EOS accuracy drops in near-critical and very high-pressure regions"));
@@ -353,8 +355,9 @@ public class CapabilitiesRunner {
             "Two-fluid predictions require mesh, closure-model, convergence, and timestep review"));
     addToolCapability(tools, "runReservoir", "run_reservoir", "ReservoirRunner", "reservoir",
         "Material-balance reservoir simulation", Arrays.asList("components"),
-        Arrays.asList("gasVolume_Sm3", "oilVolume_Sm3", "producers", "simulationYears"), Arrays.asList("SRK", "PR"),
-        processUnits(), "reservoir-forecast",
+        Arrays.asList("gasInPlace_GSm3", "oilInPlace_MSm3", "gasVolume_m3", "oilVolume_m3", "waterVolume_m3",
+            "producers", "simulationYears"),
+        Arrays.asList("SRK", "PR"), processUnits(), "reservoir-forecast",
         Arrays.asList("Tank models are screening-level and do not replace reservoir simulation"));
     addToolCapability(tools, "runFieldEconomics", "run_field_economics", "FieldDevelopmentRunner", "economics",
         "Field-development economics and decline curves", Arrays.asList("mode"),
@@ -908,9 +911,9 @@ public class CapabilitiesRunner {
     contract.add("rootFields", toJsonArray(Arrays.asList("name", "fluid", "fluids", "process", "connections", "areas",
         "interAreaLinks", "autoRun", "maxIterations", "flowTolerance", "temperatureTolerance", "pressureTolerance")));
     contract.add("fluidFields",
-        toJsonArray(
-            Arrays.asList("model", "temperature", "pressure", "mixingRule", "components", "characterizedComponents",
-                "e300FilePath", "mercuryContent", "binaryInteractionParameters", "multiPhaseCheck")));
+        toJsonArray(Arrays.asList("model", "temperature", "pressure", "mixingRule", "components",
+            "characterizedComponents", "e300FilePath", "mercuryContent", "binaryInteractionParameters",
+            "multiPhaseCheck", "solidPhaseCheck")));
     contract.add("unitFields", toJsonArray(Arrays.asList("type", "name", "inlet", "inlets", "fluidRef", "properties")));
     contract.add("connectionFields", toJsonArray(Arrays.asList("from", "sourcePort", "to", "targetPort", "type")));
     contract.add("supportedEquipmentTypes", toJsonArray(EquipmentFactory.getSupportedEquipmentTypes()));
@@ -931,8 +934,12 @@ public class CapabilitiesRunner {
     commonProperties.add("Compressor",
         toJsonArray(Arrays.asList("outletPressure", "isentropicEfficiency", "polytropicEfficiency")));
     commonProperties.add("Pump", toJsonArray(Arrays.asList("outletPressure", "isentropicEfficiency")));
-    commonProperties.add("Heater", toJsonArray(Arrays.asList("outTemperature", "energyInput")));
-    commonProperties.add("Cooler", toJsonArray(Arrays.asList("outTemperature", "energyInput")));
+    for (String type : Arrays.asList("Heater", "Cooler")) {
+      commonProperties.add(type,
+          toJsonArray(
+              Arrays.asList("outTemperature", "energyInput", "utilitySupplyTemperature", "utilityReturnTemperature",
+                  "utilityApproachTemperature", "utilityOverallHeatTransferCoefficient", "heatExchangerType")));
+    }
     commonProperties.add("ThrottlingValve", toJsonArray(Arrays.asList("outletPressure", "percentValveOpening")));
     commonProperties.add("Separator", toJsonArray(Arrays.asList("entrainment", "mechanicalDesign")));
     commonProperties.add("Splitter", toJsonArray(Arrays.asList("splitFactors")));

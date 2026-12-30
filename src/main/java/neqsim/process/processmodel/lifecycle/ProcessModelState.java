@@ -13,12 +13,11 @@ import java.io.Serializable;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 import com.google.gson.Gson;
@@ -481,49 +480,38 @@ public class ProcessModelState implements Serializable {
   }
 
   /**
-   * Compares two ProcessModelState instances and returns a diff describing the changes.
+   * Compares two states of a plant.
+   *
+   * <p>
+   * Areas that are only in one state are listed by area name, and units by {@code area::unit}. For units in both
+   * states, the saved properties, the fluid and the outlet connections are compared. Differences below a relative 1e-6
+   * count as solver noise.
+   * </p>
    *
    * @param oldState the baseline state
    * @param newState the updated state
-   * @return a ModelDiff describing differences
+   * @return the added and removed equipment and the changed values
    */
   public static ModelDiff compare(ProcessModelState oldState, ProcessModelState newState) {
     ModelDiff diff = new ModelDiff();
-    Set<String> oldKeys = oldState.processStates != null ? oldState.processStates.keySet() : new HashSet<String>();
-    Set<String> newKeys = newState.processStates != null ? newState.processStates.keySet() : new HashSet<String>();
-
-    // Added processes
-    for (String key : newKeys) {
-      if (!oldKeys.contains(key)) {
-        diff.addedEquipment.add(key);
+    Map<String, ProcessSystemState> oldAreas = oldState.processStates != null ? oldState.processStates
+        : new HashMap<String, ProcessSystemState>();
+    Map<String, ProcessSystemState> newAreas = newState.processStates != null ? newState.processStates
+        : new HashMap<String, ProcessSystemState>();
+    for (String area : newAreas.keySet()) {
+      if (!oldAreas.containsKey(area)) {
+        diff.addedEquipment.add(area);
       }
     }
-
-    // Removed processes
-    for (String key : oldKeys) {
-      if (!newKeys.contains(key)) {
-        diff.removedEquipment.add(key);
+    for (Map.Entry<String, ProcessSystemState> entry : oldAreas.entrySet()) {
+      ProcessSystemState newArea = newAreas.get(entry.getKey());
+      if (newArea == null) {
+        diff.removedEquipment.add(entry.getKey());
+      } else {
+        StateComparison.compare(entry.getValue(), newArea, entry.getKey() + "::", diff);
       }
     }
-
-    // Modified - compare equipment counts and versions
-    for (String key : newKeys) {
-      if (oldKeys.contains(key)) {
-        ProcessSystemState oldPs = oldState.processStates.get(key);
-        ProcessSystemState newPs = newState.processStates.get(key);
-        int oldEqCount = oldPs.getEquipmentStates() != null ? oldPs.getEquipmentStates().size() : 0;
-        int newEqCount = newPs.getEquipmentStates() != null ? newPs.getEquipmentStates().size() : 0;
-        if (oldEqCount != newEqCount) {
-          diff.modifiedParameters.put(key, "equipmentCount: " + oldEqCount + " -> " + newEqCount);
-        }
-      }
-    }
-
-    // Compare versions
-    if (oldState.version != null && newState.version != null && !oldState.version.equals(newState.version)) {
-      diff.modifiedParameters.put("version", oldState.version + " -> " + newState.version);
-    }
-
+    diff.compareVersions(oldState.version, newState.version);
     return diff;
   }
 
@@ -1269,7 +1257,40 @@ public class ProcessModelState implements Serializable {
 
     private List<String> addedEquipment = new ArrayList<>();
     private List<String> removedEquipment = new ArrayList<>();
-    private Map<String, String> modifiedParameters = new HashMap<>();
+    private Map<String, String> modifiedParameters = new LinkedHashMap<>();
+    private List<ValueChange> changes = new ArrayList<>();
+
+    /**
+     * Adds a changed value.
+     *
+     * @param change the change
+     */
+    void addChange(ValueChange change) {
+      changes.add(change);
+      modifiedParameters.put(change.getEquipment() + "." + change.getProperty(),
+          (change.getOldValue() + " -> " + change.getNewValue() + " " + change.getUnit()).trim());
+    }
+
+    /**
+     * Adds a changed version text.
+     *
+     * @param oldVersion version of the baseline, or null
+     * @param newVersion version of the updated state, or null
+     */
+    void compareVersions(String oldVersion, String newVersion) {
+      if (oldVersion != null && newVersion != null && !oldVersion.equals(newVersion)) {
+        modifiedParameters.put("version", oldVersion + " -> " + newVersion);
+      }
+    }
+
+    /**
+     * Gets the changed values of equipment that is in both states.
+     *
+     * @return changes in the order of the process
+     */
+    public List<ValueChange> getChanges() {
+      return Collections.unmodifiableList(changes);
+    }
 
     /**
      * Gets the list of added equipment or process names.
@@ -1290,9 +1311,9 @@ public class ProcessModelState implements Serializable {
     }
 
     /**
-     * Gets modified parameters with change descriptions.
+     * Gets the changed values and the changed version as text.
      *
-     * @return map of parameter name to change description
+     * @return map from {@code unit.property}, or {@code version}, to a text such as {@code 20.0 -&gt; 25.0}
      */
     public Map<String, String> getModifiedParameters() {
       return modifiedParameters;
@@ -1311,6 +1332,81 @@ public class ProcessModelState implements Serializable {
     public String toString() {
       return "ModelDiff{added=" + addedEquipment.size() + ", removed=" + removedEquipment.size() + ", modified="
           + modifiedParameters.size() + "}";
+    }
+  }
+
+  /**
+   * One changed value of a unit that is in both states.
+   */
+  public static class ValueChange implements Serializable {
+    private static final long serialVersionUID = 1L;
+
+    private final String equipment;
+    private final String property;
+    private final Serializable oldValue;
+    private final Serializable newValue;
+    private final String unit;
+
+    /**
+     * Creates a change.
+     *
+     * @param equipment name of the unit, with the area name in a plant model
+     * @param property name of the property
+     * @param oldValue number or text in the baseline, or null when it was not there
+     * @param newValue number or text in the updated state, or null when it is not there
+     * @param unit measurement unit, or an empty text
+     */
+    ValueChange(String equipment, String property, Object oldValue, Object newValue, String unit) {
+      this.equipment = equipment;
+      this.property = property;
+      this.oldValue = (Serializable) oldValue;
+      this.newValue = (Serializable) newValue;
+      this.unit = unit;
+    }
+
+    /**
+     * Gets the name of the unit.
+     *
+     * @return unit name, with the area name in a plant model
+     */
+    public String getEquipment() {
+      return equipment;
+    }
+
+    /**
+     * Gets the name of the property.
+     *
+     * @return property name
+     */
+    public String getProperty() {
+      return property;
+    }
+
+    /**
+     * Gets the value in the baseline.
+     *
+     * @return number or text, or null when it was not there
+     */
+    public Object getOldValue() {
+      return oldValue;
+    }
+
+    /**
+     * Gets the value in the updated state.
+     *
+     * @return number or text, or null when it is not there
+     */
+    public Object getNewValue() {
+      return newValue;
+    }
+
+    /**
+     * Gets the measurement unit.
+     *
+     * @return unit, or an empty text when it has none or follows the unit given in the model
+     */
+    public String getUnit() {
+      return unit;
     }
   }
 

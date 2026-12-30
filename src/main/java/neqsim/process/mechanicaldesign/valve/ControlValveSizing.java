@@ -35,17 +35,19 @@ public class ControlValveSizing implements ControlValveSizingInterface, Serializ
   /** Standard pressure for IEC 60534 gas volumetric flow [kPa]. */
   static final double P_STD_KPA = 101.325;
 
+  private static final double LEGACY_DEFAULT_XT = 0.137;
+
   /**
    * Terminal pressure-drop ratio factor xT of the IEC 60534-2-1 gas equations (dimensionless).
    *
    * <p>
-   * The default of 0.137 chokes the flow at x = Fgamma * xT (about 0.17) and, through the expansion factor Y = 1 - x /
-   * (3 Fgamma xT), roughly doubles the pressure drop of a gas valve operating at dP/P1 of about 0.14 compared with xT =
-   * 0.7. Set the value from the vendor datasheet with {@link #setxT(double)} before running a gas valve at a pressure
-   * ratio above about 0.1 (see ThrottlingValveGasXtBenchmarkTest).
+   * The legacy default affects the expansion factor and the onset of choking. Set a trim-specific value from the vendor
+   * datasheet with {@link #setxT(double)} before using a result for sizing.
    * </p>
    */
-  double xT = 0.137;
+  double xT = LEGACY_DEFAULT_XT;
+  private boolean xTExplicitlySet;
+
   /** Whether the sizing equations cap flow at the choked-flow limit. */
   boolean allowChoked = false;
 
@@ -79,6 +81,37 @@ public class ControlValveSizing implements ControlValveSizingInterface, Serializ
   @Override
   public void setxT(double xT) {
     this.xT = xT;
+    xTExplicitlySet = true;
+  }
+
+  /**
+   * Identifies an unchanged legacy default, including older serialized methods without a provenance field.
+   *
+   * @return whether the applied xT has the default value and no explicit setting is recorded
+   */
+  protected boolean isXtFromDefault() {
+    return !xTExplicitlySet && xT == LEGACY_DEFAULT_XT;
+  }
+
+  /**
+   * Whether the current terminal pressure ratio is the inherited legacy value, rather than a supplied value.
+   *
+   * @return true if the applied xT is the legacy default and no explicit setting is recorded
+   */
+  public boolean usesLegacyDefaultXt() {
+    return isXtFromDefault();
+  }
+
+  /**
+   * Restore both the value and its provenance from a transient checkpoint. Older checkpoints have no separate
+   * provenance, so the legacy number is conservatively treated as the default.
+   *
+   * @param factor saved dimensionless xT
+   * @param fromDefault saved default provenance, or null for an older checkpoint
+   */
+  public void restoreXt(double factor, Boolean fromDefault) {
+    setxT(factor);
+    xTExplicitlySet = !(fromDefault == null ? factor == LEGACY_DEFAULT_XT : fromDefault.booleanValue());
   }
 
   /**
@@ -181,7 +214,7 @@ public class ControlValveSizing implements ControlValveSizingInterface, Serializ
       // Simplified gas formula based on IEC 60534:
       // Kv = Q_std / (N9 * P1 * Y) * sqrt(M * T * Z / x)
       // N9 = 24.6 for standard flow in m3/h, P in kPa, T in K
-      double N9 = 24.6; // IEC 60534 constant for standard m3/h, P in kPa, T in K
+      double N9 = IecControlValveConstants.N9;
       double flowM3sec = fluid.getFlowRate("m3/sec");
       double flowM3hr = flowM3sec * 3600.0;
       double T = fluid.getTemperature(); // Kelvin
@@ -264,7 +297,7 @@ public class ControlValveSizing implements ControlValveSizingInterface, Serializ
     } else {
       // IEC 60534 gas formula (inverse of calcKv):
       // Q = Kv * N9 * P1 * Y / sqrt(M * T * Z / x)
-      double N9 = 24.6;
+      double N9 = IecControlValveConstants.N9;
       double T = fluid.getTemperature();
       double MW = fluid.getMolarMass("gr/mol");
       double Z = fluid.getZ();
@@ -391,7 +424,7 @@ public class ControlValveSizing implements ControlValveSizingInterface, Serializ
     } else {
       // Gas valve: use bisection to find P2 such that calcKv gives the target Kv
       // This is needed because the gas Kv formula is not easily invertible
-      double N9 = 24.6;
+      double N9 = IecControlValveConstants.N9;
       double T = fluid.getTemperature();
       double MW = fluid.getMolarMass("gr/mol");
       double Z = fluid.getZ();

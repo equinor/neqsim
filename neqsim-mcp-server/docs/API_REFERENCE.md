@@ -36,7 +36,7 @@ and compositions.
 | `PR` | Peng-Robinson | General purpose, slightly different liquid densities |
 | `CPA` | CPA-SRK | Systems with water, methanol, MEG, or other associating fluids |
 | `GERG2008` | GERG-2008 | High-accuracy natural gas (reference-quality) |
-| `PCSAFT` | PC-SAFT | Polymers, associating fluids |
+| `PCSAFT` | PC-SAFT | Polymers and non-polar mixtures. No association term for water, alcohols or glycols, so these give a warning |
 | `UMRPRU` | UMR-PRU with Mathias-Copeman | Advanced mixing rules |
 
 **Supported Flash Types:**
@@ -47,11 +47,17 @@ and compositions.
 | `PH` | Pressure-Enthalpy flash (requires `enthalpy` in input) |
 | `PS` | Pressure-Entropy flash (requires `entropy` in input) |
 | `TV` | Temperature-Volume flash (requires `volume` in input) |
-| `dewPointT` | Dew point temperature at given pressure |
+| `dewPointT` | Dew point temperature at given pressure. The warmer one when there are two; an error when there is none. With water in the fluid: the water dew point |
 | `dewPointP` | Dew point pressure at given temperature |
-| `bubblePointT` | Bubble point temperature at given pressure |
+| `bubblePointT` | Bubble point temperature at given pressure; an error when there is none |
 | `bubblePointP` | Bubble point pressure at given temperature |
 | `hydrateTP` | Hydrate equilibrium temperature at given pressure |
+
+**Third phase:** for a mixture, the `TP`, `PH`, `PS` and `TV` flashes look for a third phase, such as water next to gas
+and oil. `flash.multiPhaseCheck` in the reply tells whether this check was on. `getPropertyTable`, `runBatch` and the
+streamed sweeps do the same. When two liquids have the same type, the second one has its phase index in the key, for
+example `oil` and `oil[2]`. A liquid that still holds more than 10 mol% of both water and hydrocarbons gives a warning,
+because the model could not split them. This happens with `PCSAFT` and `GERG2008`.
 
 **Example call (via MCP JSON-RPC):**
 
@@ -82,6 +88,7 @@ and compositions.
     "model": "SRK",
     "flashType": "TP",
     "numberOfPhases": 1,
+    "multiPhaseCheck": true,
     "phases": ["gas"]
   },
   "fluid": {
@@ -170,6 +177,10 @@ generic JSON pattern.
 | `<name>.liquidOut` | Liquid outlet from separator |
 | `<name>.oilOut` | Oil outlet from three-phase separator |
 | `<name>.waterOut` | Water outlet from three-phase separator |
+| `<name>.permeate`, `<name>.retentate` | Outlets of a membrane separator |
+
+A port that the unit does not have is refused with `UNKNOWN_OUTLET_PORT`. The message lists the ports
+of the unit. Two feeds to a unit with one inlet are refused with `TOO_MANY_INLETS`; add a `Mixer`.
 
 **Multiple fluids** — use `"fluids"` (plural) with named references:
 
@@ -524,6 +535,13 @@ and returns actionable fix suggestions.
 - Composition sums are reasonable
 - Process equipment types are recognized
 - Duplicate equipment names detected
+- Fields that the tool does not read (`UNKNOWN_FIELD`, a warning with an unambiguous suggestion when available),
+  for the request routes listed in the [server guide](../../docs/integration/mcp_server_guide.md).
+  Other routes, including water hammer through `runPipeline`, disclose that the unknown-field check was skipped.
+  Schema violations, including `additionalProperties: false`, remain errors.
+- Number limits, array sizes, map values and component names for `{"tool": ..., "input": {...}}`
+- Unknown tool names (`UNKNOWN_TOOL`), and flash input without the temperature or pressure that the flash type
+  needs (`MISSING_CONDITION`)
 
 **Example response (with errors):**
 
@@ -807,6 +825,37 @@ independence or common cause, standards applicability or conformance, safe
 operating limits, plant or control authority, certification, or accountable
 engineering/process-safety approval.
 
+## `runPipeline` — Pipeline heat transfer, profiles and warnings
+
+Both solvers read `heatTransferCoefficient_W_m2K` and `surfaceTemperature_C`
+(or `surfaceTemperature_K`) from the `pipe` object or from the top level.
+
+| Input | `beggsBrill` (default) | `twoFluid` |
+| --- | --- | --- |
+| No coefficient | Isothermal | Adiabatic, cools on expansion |
+| Coefficient and surface temperature | Heat exchange with the surroundings | Heat exchange with the surroundings |
+| Coefficient of 0 | Adiabatic, cools on expansion | Adiabatic, cools on expansion |
+| Coefficient without surface temperature | 15 °C is assumed, with a warning | 15 °C is assumed, with a warning |
+| Surface temperature without coefficient | No effect, with a warning | No effect, with a warning |
+| `heatTransferProfile_W_m2K`, `surfaceTemperatureProfile_C/K`, `elevationProfile_m`, `sectionLengths_m` | Ignored, with a warning | Applied |
+
+`data.thermal.model` states what was calculated: `isothermal`, `adiabatic` or
+`heatTransferToSurroundings`. In the last case the block also gives the uniform
+coefficient and surface temperature that were used.
+
+Each pipe setting that the chosen solver ignores, also a misspelled name in the
+`pipe` object, is named in `warnings`. The verdict in `qualityGate` is then
+`warning`. A negative coefficient or a temperature at or below absolute zero
+returns an error.
+
+With `detailLevel` `FULL`, which is the default, `data.profile` holds `positionM`,
+`elevationM`, `pressureBara`, `temperatureC`, `liquidHoldup`, `gasVelocityMS`,
+`liquidVelocityMS` and `flowRegime` for both solvers. Two differences remain:
+
+- `beggsBrill` gives values at the inlet and at the end of each increment.
+  `twoFluid` gives values at the middle of each section.
+- Each solver uses the flow-regime names of its own flow-regime map.
+
 ## Pipeline control replay evidence
 
 For `runPipeline` with `analysis="wellToTopsideSlugControl"`, the runner returns
@@ -833,6 +882,23 @@ C10+ mass of 320 g/mol. Omit fit to leave it fixed. Set massSource to
 measured only for a reported mass. Initial methane to plus-group kij
 defaults to zero.
 
+The input is used as written or refused. An unknown field, such as a misspelled
+`groups` or another split model, is refused with the allowed fields. `groups` is a
+whole number from 1 to 40, and the plus fraction gets that many groups. Use 8 to 12:
+for an invented near-critical oil 8, 12 and 40 groups give the same bubble point
+within 1 %, and one group is 6 % low, which gives a warning.
+
+The density of each cut is compared with its molar mass through the Watson
+characterization factor, estimated as `4.5579 M^0.15178 / SG^0.84573` (Whitson, 1983):
+
+| Watson factor | Density of a cut of 255 g/mol | Result |
+| --- | --- | --- |
+| 11 to 13 | 0.78 to 0.95 g/cm³ | Ordinary petroleum cut |
+| 8.5 to 11 and 13 to 14.5 | 0.69 to 0.78 and 0.95 to 1.29 g/cm³ | Result with a warning and quality gate `warning` |
+| Below 8.5 or above 14.5 | Below 0.69 or above 1.29 g/cm³ | Refused |
+
+The check finds typing errors. It does not confirm a density inside the range.
+
 For a gas or condensate without a resolved bubble point, omit `fit`, `lab`
 and `flashLabMolPct`. The component split and E300 deck remain available
 with a warning, and `pbBara`, `gor`, `bo` and `pbDensityKgM3` are null.
@@ -851,7 +917,7 @@ corrected bubble liquid volume over stock oil volume. Gas gravity uses a
 density (712 versus 701 kg/m³), stock oil density (887 versus 883 kg/m³)
 and gas gravity (0.882 versus 0.885). Flash composition errors are predicted
 minus observed mole percentage points after aggregating the plus groups.
-The result includes cut properties and an E300 deck with RTEMP. The regression
+The result includes cut properties and an E300 deck with RTEMP. Pass the complete `data.e300` string to `runPVT` as `e300` to run a PVT experiment on the characterized feed. The regression
 test reimports that deck and compares bubble pressure and GOR.
 
 Inventory 1.53 qualifies only this public bottle, its same-bottle holdouts,

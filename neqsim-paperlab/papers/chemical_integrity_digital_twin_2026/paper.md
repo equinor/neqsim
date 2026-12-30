@@ -92,7 +92,7 @@ The history of diameters and velocities is exposed for engineering judgement and
 
 ## 7. Packed-Bed H$_2$S Scavenger Breakthrough
 
-`PackedBedScavengerReactor` discretises a packed-bed scavenger into $N$ cells and integrates over time. For each cell the local pseudo-first-order rate constant is reduced as the bed depletes, $k_\text{local} = k \cdot (\text{remaining capacity}) / (\text{initial capacity})$, and the cell outlet is $c_\text{out} = c_\text{in} \exp(-k_\text{local} \tau)$ with residence time $\tau = V_\text{cell} \varepsilon / Q$. Capacity decreases by $Q (c_\text{in} - c_\text{out}) \Delta t$. The breakthrough time at a chosen fraction $f_\text{break}$ is recorded, together with total H$_2$S removed (kg) and final bed utilisation.
+`PackedBedScavengerReactor` describes the bed with quasi-steady plug flow and a rate that is first order in H$_2$S and proportional to the remaining capacity. For constant feed this has the exact Bohart-Adams solution $c_\text{out}/c_\text{in} = 1/(1 + (e^{A}-1)\,e^{-Bt})$, with $A = k \varepsilon V / Q$, $B = A\,Q\,c_\text{in}/N$ and the bed capacity $N$ = bed volume × bulk density × loading × mol H$_2$S per mol site. The breakthrough time at a chosen fraction $f_\text{break}$ follows directly, together with the H$_2$S removed (kg) and the bed utilisation, both at breakthrough and at the end of the simulated time.
 
 ## 8. Bayesian Root-Cause Analysis
 

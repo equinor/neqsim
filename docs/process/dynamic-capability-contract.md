@@ -74,6 +74,9 @@ examples illustrate why:
 - `GasTurbineUnit` is inactive in steady mode. In dynamic mode, `isShaftConfigured()` checks for a configured
   governor and shaft, specification, fuel connection and synchronized compressor loads with positive finite
   rotor inertias and no conflicting steady overrides. Activation does not validate the running map or fuel quality.
+- `ElectricMotor` with connected compressors is inactive in steady mode. In dynamic mode, `isShaftConfigured()` checks for
+  a performance model, a configured shaft and compressors with inertia and speeds that match the gear ratios. A motor
+  that is used only through energy ports remains `UNVERIFIED`.
 - `HeatExchanger` enters its wall-energy transient path only when `dynamicModelEnabled` is true and both wall mass and
   heat-transfer area are positive. Requesting dynamic mode while those prerequisites are missing is reported as
   `INCOMPLETE_CONFIGURATION` and blocks strict preflight.
@@ -146,7 +149,7 @@ state identities are rejected. Systems containing a mutable process element with
 configured recycle whose equipment or shared `RecycleController` state cannot be restored in place, fail before opening a trial.
 
 Concrete `TransferFunctionBlock` and `LogicBlock` instances are covered participants. Transfer-function snapshots
-include both lag states, the complete circular dead-time buffer and index, output, physical-step identifier, tuning,
+include both lag states, the complete dead-time history with its sample times, output, physical-step identifier, tuning,
 biases, activity, unit, name, and the original transmitter binding. Logic snapshots include evaluated output,
 physical-step identifier, comparison tolerance, activity, unit, name, and an identity-preserving copy of the input-list
 membership. Both blocks reject duplicate advancement for the same non-null physical-step identifier and allow exact

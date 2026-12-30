@@ -106,6 +106,8 @@ public class CompositionalLinePackPipe extends Pipeline {
   private double refreshCompositionTolerance = 2.0e-5;
   /** Prescribed outlet mass flow in kg/s (positive out of the pipe). */
   private double outletMassFlowRate = 0.0;
+  /** Distinguishes an explicit shut-in from the unset default during automatic initialisation. */
+  private boolean outletMassFlowRateSpecified;
 
   // ------------------------------------------------------------------ state
   /** Working fluid used for all flashes. */
@@ -431,12 +433,14 @@ public class CompositionalLinePackPipe extends Pipeline {
   }
 
   /**
-   * Prescribes the outlet mass flow rate.
+   * Prescribes the outlet mass flow rate, including for an automatically initialised first transient step. An explicit
+   * steady {@link #run(UUID)} resets the outlet to the inlet flow.
    *
    * @param kgPerSecond outlet mass flow in kg/s (0 closes the outlet)
    */
   public synchronized void setOutletMassFlowRate(double kgPerSecond) {
     this.outletMassFlowRate = Math.max(0.0, kgPerSecond);
+    this.outletMassFlowRateSpecified = true;
   }
 
   /**
@@ -611,6 +615,7 @@ public class CompositionalLinePackPipe extends Pipeline {
     }
     Arrays.fill(massFlux, gs);
     outletMassFlowRate = mdot;
+    outletMassFlowRateSpecified = false;
     finishInitialisation();
     setCalculationIdentifier(id);
   }
@@ -1041,7 +1046,13 @@ public class CompositionalLinePackPipe extends Pipeline {
   @Override
   public synchronized void runTransient(double dt, UUID id) {
     if (!initialized) {
+      // Initialise the line at steady flow, then apply the requested transient boundary before the first flux.
+      boolean restoreOutlet = outletMassFlowRateSpecified;
+      double requestedOutlet = outletMassFlowRate;
       run(id);
+      if (restoreOutlet) {
+        setOutletMassFlowRate(requestedOutlet);
+      }
     }
     readInletBoundary();
     double end = time + dt;

@@ -33,15 +33,15 @@ The [benchmark test](../../src/test/java/neqsim/process/chemistry/scale/BariteFl
 
 | Held-out result | Observed | Electrolyte CPA-MM | Full Pitzer |
 |---|---:|---:|---:|
-| Velocity fitted on run 4 (µm/s) | — | 4.77041 | 3.19016 |
-| Wall mass (g) | 0.4790 | 0.4623 | 0.4178 |
-| Relative wall-mass error | — | −3.5% | −12.8% |
-| Axial wall-mass centroid (m) | 0.4192 | 0.4242 | 0.4380 |
-| Coupon flux RMSE, 18 coupons (g/m²/day) | — | 7.86 | 8.09 |
+| Velocity fitted on run 4 (µm/s) | — | 3.17627 | 3.19016 |
+| Wall mass (g) | 0.4790 | 0.4176 | 0.4178 |
+| Relative wall-mass error | — | −12.8% | −12.8% |
+| Axial wall-mass centroid (m) | 0.4192 | 0.4374 | 0.4380 |
+| Coupon flux RMSE, 18 coupons (g/m²/day) | — | 8.16 | 8.09 |
 | Axial maximum (m) | broad peak over roughly 0.15–0.40 | 0.025 | 0.025 |
-| Total outlet Ba (mmol/kg water) | 0.409 terminal | 0.488 | 0.498 |
+| Total outlet Ba (mmol/kg water) | 0.409 terminal | 0.498 | 0.498 |
 
-At the held-out rate, the center of deposited mass is within half of one ordinary coupon length (0.025 m) for both models. The maximum lies at the inlet in the model, well upstream of the measured band. The steady coefficients also overpredict terminal effluent Ba by 0.079 and 0.089 mmol/kg water. The fit used wall mass integrated across the experiment including startup, whereas the terminal samples reflect the conditioned wall. These comparisons do not qualify the location of blockage, pressure-drop evolution or extrapolation to a different wall, velocity or brine.
+At the held-out rate, the center of deposited mass is within half of one ordinary coupon length (0.025 m) for both models. The maximum lies at the inlet in the model, well upstream of the measured band. The steady coefficients also overpredict terminal effluent Ba by 0.089 mmol/kg water for both models. The two models agree because their barium and sulfate activities agree in this brine. The barium and sulfate parameters of CPA-MM were refitted on 29 December 2026. The earlier parameters gave a wall mass 3.5% low, with a barite saturation far below Pitzer that the calibrated velocity compensated. The fit used wall mass integrated across the experiment including startup, whereas the terminal samples reflect the conditioned wall. These comparisons do not qualify the location of blockage, pressure-drop evolution or extrapolation to a different wall, velocity or brine.
 
 ## Formation and transport evidence from Rafiee et al.
 

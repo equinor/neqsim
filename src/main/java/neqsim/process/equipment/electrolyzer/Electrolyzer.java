@@ -1,6 +1,7 @@
 package neqsim.process.equipment.electrolyzer;
 
 import neqsim.process.mechanicaldesign.electrolyzer.ElectrolyzerMechanicalDesign;
+import java.util.List;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -207,8 +208,10 @@ public class Electrolyzer extends ProcessEquipmentBaseClass {
     }
     this.waterInlet = inletStream;
     SystemInterface h2System = new Fluid().create2(new String[] {"hydrogen"}, new double[] {1.0}, "mole/sec");
+    h2System.setMixingRule("classic");
     hydrogenOutStream = new Stream("hydrogenOutStream", h2System);
     SystemInterface o2System = new Fluid().create2(new String[] {"oxygen"}, new double[] {1.0}, "mole/sec");
+    o2System.setMixingRule("classic");
     oxygenOutStream = new Stream("oxygenOutStream", o2System);
 
     double pressure = inletStream.getPressure("bara");
@@ -217,6 +220,27 @@ public class Electrolyzer extends ProcessEquipmentBaseClass {
     hydrogenOutStream.setTemperature(temperature, "K");
     oxygenOutStream.setPressure(pressure, "bara");
     oxygenOutStream.setTemperature(temperature, "K");
+  }
+
+  /**
+   * Returns the water-demand inlet when connected.
+   *
+   * @return the connected water stream, or an empty list before wiring
+   */
+  @Override
+  public List<StreamInterface> getInletStreams() {
+    return waterInlet == null ? List.of() : List.of(waterInlet);
+  }
+
+  /**
+   * Returns both physical product ports, hydrogen first (the default outlet), then oxygen.
+   *
+   * @return the product streams, or an empty list before wiring
+   */
+  @Override
+  public List<StreamInterface> getOutletStreams() {
+    return hydrogenOutStream == null || oxygenOutStream == null ? List.of()
+        : List.of(hydrogenOutStream, oxygenOutStream);
   }
 
   /**

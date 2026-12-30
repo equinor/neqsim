@@ -19,8 +19,9 @@ if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 
 from support.mcp_test_client import require
+from test_artifact_version_contract import mcp_runner_jar
 
-JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
+JAR = str(mcp_runner_jar())
 
 
 def payload(response):
@@ -252,7 +253,8 @@ def test_required_failure_stops(client):
     require(
         result.get("taskType") == "compression"
         and result.get("totalSteps") == 3
-        and result.get("completedSteps") == 1
+        and result.get("attemptedSteps") == 1
+        and result.get("completedSteps") == 0
         and result.get("success") is False,
         "required-step failure accounting drifted",
         result,
@@ -322,8 +324,4 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except Exception as error:
-        print("FAIL:", error, file=sys.stderr)
-        sys.exit(1)
+    main()

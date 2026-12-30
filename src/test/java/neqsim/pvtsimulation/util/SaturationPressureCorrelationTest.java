@@ -31,8 +31,7 @@ public class SaturationPressureCorrelationTest {
   void testVasquezBeggsCorrelation() {
     double Pb = SaturationPressureCorrelation.vasquezBeggs(RS, GAMMA_G, API, TEMP_F);
 
-    // VB can give higher values for high-Rs systems
-    assertTrue(Pb > 500 && Pb < 25000, "Bubble point should be in reasonable range, got: " + Pb + " psia");
+    assertTrue(Pb > 1500 && Pb < 4000, "Bubble point should be in reasonable range, got: " + Pb + " psia");
   }
 
   @Test
@@ -46,8 +45,7 @@ public class SaturationPressureCorrelationTest {
   void testPetroskyFarshadCorrelation() {
     double Pb = SaturationPressureCorrelation.petroskyFarshad(RS, GAMMA_G, API, TEMP_F);
 
-    // PF can give higher values for certain input ranges
-    assertTrue(Pb > 500 && Pb < 25000, "Bubble point should be in reasonable range, got: " + Pb + " psia");
+    assertTrue(Pb > 1500 && Pb < 4000, "Bubble point should be in reasonable range, got: " + Pb + " psia");
   }
 
   @Test
@@ -80,7 +78,6 @@ public class SaturationPressureCorrelationTest {
     double PbLight = SaturationPressureCorrelation.vasquezBeggs(RS, GAMMA_G, 40.0, TEMP_F);
     assertTrue(PbLight > 0, "Should work for light oil");
 
-    // Light oil typically has higher Pb at same Rs
     assertNotEquals(PbHeavy, PbLight, 100, "Different API should give different results");
   }
 
@@ -157,8 +154,7 @@ public class SaturationPressureCorrelationTest {
     double max = stats[2];
     double stdDev = stats[3];
 
-    // Different correlations can give quite different results
-    assertTrue(avg > 500 && avg < 25000, "Average should be reasonable, got: " + avg + " psia");
+    assertTrue(avg > 1500 && avg < 4000, "Average should be reasonable, got: " + avg + " psia");
     assertTrue(min <= avg, "Min should be <= average");
     assertTrue(max >= avg, "Max should be >= average");
     assertTrue(stdDev >= 0, "Std dev should be non-negative");
@@ -241,5 +237,49 @@ public class SaturationPressureCorrelationTest {
     // Very low Rs should give atmospheric pressure
     double Pb = SaturationPressureCorrelation.standing(1.0, GAMMA_G, API, TEMP_F);
     assertEquals(14.7, Pb, 1.0, "Minimum Pb should be atmospheric");
+  }
+
+  @Test
+  void testCorrelationsAgreeWithIndependentCalculation() {
+    // Rs 700 scf/STB, gas gravity 0.80, 35 API and 200 F. Values from a separate calculation of the published formulas.
+    assertEquals(3077.2, SaturationPressureCorrelation.vasquezBeggs(700.0, 0.80, 35.0, 200.0), 0.5);
+    assertEquals(3123.7, SaturationPressureCorrelation.glaso(700.0, 0.80, 35.0, 200.0), 0.5);
+    assertEquals(3173.3, SaturationPressureCorrelation.petroskyFarshad(700.0, 0.80, 35.0, 200.0), 0.5);
+    double[] statistics = SaturationPressureCorrelation.estimateWithStatistics(700.0, 0.80, 35.0, 200.0);
+    assertEquals(3036.0, statistics[0], 0.5);
+    assertTrue(statistics[2] / statistics[1] < 1.2, "The four correlations should be within 20 % of each other");
+  }
+
+  @Test
+  void testBothClassesGiveTheSameBubblePoint() {
+    double[][] oils = {{200.0, 0.65, 20.0, 120.0}, {500.0, 0.75, 30.0, 180.0}, {500.0, 0.75, 30.1, 180.0},
+        {1500.0, 0.90, 45.0, 280.0}};
+    for (double[] oil : oils) {
+      assertEquals(BlackOilCorrelations.bubblePointStanding(oil[0], oil[1], oil[2], oil[3], true),
+          SaturationPressureCorrelation.standing(oil[0], oil[1], oil[2], oil[3]), 1.0e-9);
+      assertEquals(BlackOilCorrelations.bubblePointVasquezBeggs(oil[0], oil[1], oil[2], oil[3]),
+          SaturationPressureCorrelation.vasquezBeggs(oil[0], oil[1], oil[2], oil[3]), 1.0e-9);
+      assertEquals(BlackOilCorrelations.bubblePointGlaso(oil[0], oil[1], oil[2], oil[3]),
+          SaturationPressureCorrelation.glaso(oil[0], oil[1], oil[2], oil[3]), 1.0e-9);
+    }
+  }
+
+  @Test
+  void testBubblePointFollowsGasTemperatureAndOilGravity() {
+    double base = SaturationPressureCorrelation.petroskyFarshad(RS, GAMMA_G, API, TEMP_F);
+    assertTrue(SaturationPressureCorrelation.petroskyFarshad(RS + 100.0, GAMMA_G, API, TEMP_F) > base);
+    assertTrue(SaturationPressureCorrelation.petroskyFarshad(RS, GAMMA_G, API, TEMP_F + 50.0) > base);
+    assertTrue(SaturationPressureCorrelation.petroskyFarshad(RS, GAMMA_G, API + 5.0, TEMP_F) < base);
+
+    double vasquezBeggs = SaturationPressureCorrelation.vasquezBeggs(RS, GAMMA_G, API, TEMP_F);
+    assertTrue(SaturationPressureCorrelation.vasquezBeggs(RS, GAMMA_G, API, TEMP_F + 50.0) > vasquezBeggs);
+    assertTrue(SaturationPressureCorrelation.vasquezBeggs(RS, GAMMA_G, API + 5.0, TEMP_F) < vasquezBeggs);
+  }
+
+  @Test
+  void testInvalidInputGivesNaNInAllCorrelations() {
+    assertTrue(Double.isNaN(SaturationPressureCorrelation.vasquezBeggs(0.0, GAMMA_G, API, TEMP_F)));
+    assertTrue(Double.isNaN(SaturationPressureCorrelation.glaso(RS, GAMMA_G, API, 0.0)));
+    assertTrue(Double.isNaN(SaturationPressureCorrelation.petroskyFarshad(RS, 0.0, API, TEMP_F)));
   }
 }

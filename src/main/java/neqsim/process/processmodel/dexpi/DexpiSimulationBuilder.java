@@ -32,6 +32,7 @@ import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.mixer.Mixer;
+import neqsim.process.equipment.filter.Filter;
 import neqsim.process.equipment.pump.Pump;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.separator.ThreePhaseSeparator;
@@ -719,6 +720,11 @@ public class DexpiSimulationBuilder {
       addDiagnostic(BuildDiagnostic.Severity.WARNING, "DEXPI_BUILD_HIPPS_NOT_SIMULATED", id,
           equipment.getName() + " rebuilt as a throttling valve without HIPPS voting, SIL or closure dynamics");
     }
+    if (equipment instanceof Filter) {
+      addDiagnostic(BuildDiagnostic.Severity.WARNING, "DEXPI_BUILD_FILTER_SPECIFICATION_MISSING", id,
+          equipment.getName()
+              + " uses NeqSim filter defaults; supply its pressure-drop and filtration data before use");
+    }
     double pressure = DexpiFlowsheetGraph.operatingPressureBara(element);
     double temperature = DexpiFlowsheetGraph.operatingTemperatureK(element);
     boolean needsPressure = equipment instanceof Compressor || equipment instanceof Pump
@@ -748,7 +754,7 @@ public class DexpiSimulationBuilder {
 
   /**
    * Restore only the explicitly dimensionless NeqSim extension. Validate before calling the compressor setter, which
-   * otherwise clamps invalid inputs and can hide an error such as a percentage in a fraction field.
+   * throws for a value such as a percentage, so the import continues with a diagnostic.
    *
    * @param compressor rebuilt compressor
    * @param id DEXPI equipment identifier
@@ -812,7 +818,8 @@ public class DexpiSimulationBuilder {
         equipEnum = pipingMapping.get(componentClass);
       }
       if (equipEnum == null) {
-        logger.debug("No mapping for ComponentClass '{}', skipping '{}'", componentClass, equipId);
+        addDiagnostic(BuildDiagnostic.Severity.WARNING, "DEXPI_BUILD_EQUIPMENT_UNSUPPORTED", equipId,
+            "no NeqSim equipment mapping for ComponentClass '" + componentClass + "'; the item is not simulated");
         continue;
       }
 

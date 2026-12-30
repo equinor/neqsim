@@ -16,6 +16,9 @@ MW = {
 }
 STD_DEFAULT = {"t_c": 15.0, "p_bara": ATM_BAR}
 
+#: Hammerschmidt constant for a hydrate-temperature depression in kelvin and a molar mass in g/mol.
+HAMMERSCHMIDT_CONSTANT_KELVIN = 1297.0
+
 
 class FlowAssuranceError(Exception):
     """Base class of the errors raised by the flow-assurance toolkit (bad input, not a software fault)."""
@@ -279,9 +282,10 @@ def aqueous_wt_after_injection(water_rate, lean_rate, purity_wt):
 def hammerschmidt_depression_k(wt_frac, inhibitor="MEG"):
     """Hammerschmidt screening estimate of the hydrate-temperature depression (K); an empirical rule, never a validation.
 
-    dT = K * W / (M * (100 - W)) with W in wt% and K = 2335 (SI, K in kelvin). It overpredicts at high concentration.
+    dT = K * W / (M * (100 - W)) with W in wt%, M in g/mol and K = 1297 for dT in kelvin. The often printed K = 2335
+    is the same constant for dT in degrees Fahrenheit (2335 / 1.8 = 1297).
     """
     w = 100.0 * wt_frac
     if w >= 100.0:
         raise FlowAssuranceError("wt% must be below 100")
-    return 2335.0 * w / (MW[inhibitor] * (100.0 - w))
+    return HAMMERSCHMIDT_CONSTANT_KELVIN * w / (MW[inhibitor] * (100.0 - w))

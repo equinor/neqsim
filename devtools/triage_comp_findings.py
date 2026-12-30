@@ -33,7 +33,7 @@ def print(*args, **kwargs):
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-DATABASE = ROOT / "src" / "main" / "resources" / "data" / "COMP.csv"
+DATABASE = ROOT / "neqsim-thermo" / "src" / "main" / "resources" / "data" / "COMP.csv"
 BASELINE = ROOT / "src" / "test" / "resources" / "data" / "comp_known_issues.tsv"
 
 ATOMIC_MASS = {

@@ -97,6 +97,28 @@ diagnostics after this exception. A partially traced envelope
 can still contain valid points: inspect its segments and `isEnvelopeClosed()`
 before treating it as a complete boundary. This method counts finite points,
 not segment separators, and is not proof that two restarted branches meet.
+
+**Open bubble line.** With hydrogen, helium or neon the bubble line turns up at low temperature and does not
+close. That is not an error: the trace is cut when the rising line passes 100 K
+(`PTPhaseEnvelopeMichelsen.setMinOpenLineTemperature`) or the pressure limit, `isBubbleLineOpen()` is true,
+`isEnvelopeClosed()` is false, and `getOpenBubbleLineTemperature()` tells where it was cut. The cricondentherm is
+complete. The cricondenbar is the highest pressure before the line turns up, so there are two phases above it at low
+temperature. It is `NaN` when the line rises all the way from the critical point, for example with 20 % hydrogen.
+
+The same happens in fluids that split into two liquids at low temperature, such as 70 % methane with 30 % n-decane, or a
+hydrocarbon liquid with much nitrogen. The line is then followed to the pressure limit, which must be at least twice
+the highest dew point pressure. The rising part is a boundary between two liquids. It can lie inside another two-phase
+region, so confirm a point on it with a flash with `setMultiPhaseCheck(true)`. A line that reaches the pressure limit on
+the dew side, before a critical point, still throws, except for gases with much hydrogen, helium or neon.
+
+**Open dew line.** With more hydrogen the critical point moves up fast. For a natural gas with SRK it is at 240 bara
+with 30 % hydrogen, 580 bara with 40 % and 790 bara with 42 %. From about 45 % the dew line itself rises to the default
+limit of 1,000 bara. This is the normal case for refinery gas, recycle gas and coke oven gas. The dew line up to the
+limit and the cricondentherm are then returned, `isDewLineOpen()` is true, `getOpenDewLineTemperature()` tells where the
+line was cut, and `isEnvelopeClosed()` is false. There is no critical point, bubble line or cricondenbar below the limit,
+so the cricondenbar is `NaN`. The pressure limit must be more than twice the pressure at the cricondentherm. With a lower
+limit, or when the hottest dew point is close to the limit as in wet hydrogen, the trace still throws.
+
 The opposite-side restart is traced independently: its temperature can exceed
 the last temperature on the failed branch without indicating that the branches
 have met. The critical point is interpolated between accepted envelope points
@@ -110,6 +132,29 @@ can reach the default 1,000 bara pressure limit before the trace closes.
 Treat the partial segments as diagnostic data. A numerically closed trace
 alone does not validate model parameters against experiments. For a dew
 temperature at one pressure, use `dewPointTemperatureFlash()` directly.
+
+### Hydrogen blend example
+
+[Colab issue #839](https://github.com/EvenSol/NeqSim-Colab/issues/839) provides a synthetic base gas (mol%):
+86 methane, 6 ethane, 2.5 propane, 0.7 i-butane, 0.7 n-butane, 0.4 n-pentane, 0.2 n-hexane, 2 nitrogen and 1.5 CO₂.
+For a hydrogen mole fraction `x`, multiply every base-gas fraction by `1 − x` and add `x` hydrogen.
+The figure uses SRK with the classic mixing rule, a dew-first trace starting from 288.15 K and 1.01325 bara,
+and the default 1,000 bara tracing limit. Each plotted segment is drawn separately so a branch break does not
+create an artificial connection.
+
+![SRK pressure–temperature curves for four hydrogen blends. The 60 mol% blend terminates on the open dew branch at the pressure limit. Triangles locate the cricondentherms.](images/hydrogen-blend-phase-envelope.svg)
+
+| Hydrogen (mol%) | Cricondentherm (°C) | Pressure at cricondentherm (bara) | Trace |
+|---:|---:|---:|---|
+| 0 | 5.24 | 48.23 | Closed |
+| 10 | 4.27 | 52.60 | Open bubble branch |
+| 30 | 1.72 | 63.25 | Open bubble branch |
+| 60 | −5.10 | 86.06 | Open dew branch |
+
+At the tabulated pressures, independent multiphase TP flashes gave two phases at 0.5 K below each
+cricondentherm and one phase at 0.5 K above. At 60 mol% the marker near 1,000 bara is the end of the
+computed trace. The run returns no cricondenbar for that blend. These temperatures and trace classifications
+apply to this composition and model.
 
 ### Data Structure
 
@@ -677,6 +722,13 @@ double[] massFrac = ops.get("qualityMassFrac_0.5"); // Mass fractions
 
 ## Direct Cricondenbar and Cricondentherm Refinement
 
+For both maxima without supplying coordinates or selecting a branch, call
+`new ThermodynamicOperations(fluid).calcEnvelopeExtrema()`. The feed stays unchanged.
+Read `cricondenbar()` and `pressureAtCricondentherm()` in bara, and
+`cricondentherm()` and `temperatureAtCricondenbar()` in K.
+`usedEnvelopeTrace()` identifies a fallback to a shared trace. These are local maxima.
+For mixtures with multiple disconnected envelopes, inspect the branches separately.
+
 The tracer returns the largest sampled pressure and temperature. To refine either one, pass its
 coordinates and the two compositions from the same trace to the corresponding operation. Use
 a separate operations object if you need to read more data from the completed trace.
@@ -686,6 +738,13 @@ a separate operations object if you need to read more data from the completed tr
 | `calcCricoP` | Maximum pressure along the local branch, with $dP/dT=0$ |
 | `calcCricoT` | Maximum temperature along the local branch, with $dT/dP=0$ |
 | `calcCricondenBar()` | Trace the mixture envelope, refine its pressure maximum and return the pressure in bara |
+
+When a nearby operating point and the bulk phase are known, use
+`calcCricoP(point, dew)` or `calcCricoT(point, dew)` without tracing. Supply a two-element
+array in K and bara. Set `dew` to true for bulk vapor or false for bulk liquid. The two
+maxima can lie on different branches. On success the operation updates the array and fluid.
+These are local searches. Trace the envelope if the branch is unknown, the iteration fails,
+or you need to compare multiple local maxima.
 
 ```java
 ThermodynamicOperations trace = new ThermodynamicOperations(fluid.clone());

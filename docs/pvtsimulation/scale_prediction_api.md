@@ -8,8 +8,8 @@ NeqSim provides the following approaches for mineral scale prediction.
 1. **Rigorous EOS-based** (`CheckScalePotential`) — Uses Electrolyte CPA or Pitzer activity coefficients from a full thermodynamic flash. Best accuracy, requires complete fluid definition.
 2. **High-salinity standalone** (`PitzerScaleActivityModel` + `MultiMineralScaleEquilibrium`) — Uses published binary
    Pitzer parameters and coupled shared-ion precipitation for NaCl-dominated brines.
-3. **Empirical standalone** (`ScalePredictionCalculator`) — Uses Davies equation with ion pairing corrections. Fast
-   dilute-brine screening, needs only water analysis data.
+3. **Empirical standalone** (`ScalePredictionCalculator`) — Uses the Davies equation with ion pairs in
+   fresh water, and the Pitzer model from an ionic strength of 0.5 mol/L. Needs only water analysis data.
 4. **Reactive brine equilibrium** (`MultiMineralScaleEquilibrium.setReactiveBrineModel`) — Recalculates dissolved
    species as calcite, gypsum and anhydrite compete. Both electrolyte CPA-MM and full Pitzer support this fixed-pH
    route. The inputs include solvent kg per initial litre, analytical chloride and total dissolved inorganic carbon.
@@ -69,6 +69,17 @@ At 10% injection water, barite SR was 13.25 in eCPA and 9.79 in PHREEQC.
 Gypsum and anhydrite stayed undersaturated across the sampled mixing range
 in both models. Use the spread when interpreting the synthetic benchmark.
 
+
+The full Pitzer chloride–sulfate result reports the union of the required PHREEQC
+source rows omitted from the feed and final aqueous state in
+`getPitzerOmittedSourceRows()` and `conditions.pitzerOmittedSourceRows`.
+Explicit zeros in the source catalog are distinct from omitted rows. Barite
+and celestite expose their evidence labels through `getPitzerSulfateEvidence`
+and per-mineral `pitzerParameterEvidence`. The MCP `multiMineralScale` response
+carries the same diagnostics and lowers its quality gate to `warning` for these
+unqualified results. The missing interactions still evaluate as zero. The
+equilibrium equations and reported amounts are unchanged.
+
 ## Architecture Overview
 
 ```
@@ -110,8 +121,8 @@ calc.setCalciumConcentration(400.0);     // mg/L
 calc.setBariumConcentration(10.0);       // mg/L
 calc.setStrontiumConcentration(5.0);     // mg/L
 calc.setIronConcentration(2.0);          // mg/L
-calc.setMagnesiumConcentration(1300.0);  // mg/L (for ion pairing)
-calc.setSodiumConcentration(11000.0);    // mg/L (for ion pairing)
+calc.setMagnesiumConcentration(1300.0);  // mg/L (for the activity of the ions)
+calc.setSodiumConcentration(11000.0);    // mg/L (for the activity of the ions)
 calc.setBicarbonateConcentration(150.0); // mg/L
 calc.setSulphateConcentration(10.0);     // mg/L
 calc.setTotalDissolvedSolids(35000.0);   // mg/L
@@ -170,7 +181,11 @@ Where $\Delta V^\circ$ (cm³/mol) values are: CaCO3 = -58.4, BaSO4 = -46.4, SrSO
 
 ### Ion Pairing
 
-Six aqueous ion pairs are modelled with association constants (25°C):
+Below an ionic strength of 0.5 mol/L, six aqueous ion pairs are modelled with association constants (25°C). From
+0.5 mol/L the Pitzer model takes over, and the interactions are part of its parameters. See
+[salty water](../chemistry/electrolyte_scale.md#salty-water) for the limits and a comparison with PHREEQC. When sodium and
+magnesium are not given, the salt up to the total dissolved solids is counted as NaCl. `getActivityModelName()` and
+`getActivityWarnings()` tell which model was used.
 
 | Ion Pair | $\log_{10} K_{assoc}$ | Effect |
 |----------|----------------------|--------|
@@ -304,6 +319,16 @@ saturated, whether the solve reached its iteration limit, and the absolute resid
 saturation. These diagnostics expose the existing calculation's work without adding flashes or
 changing its `1e-6` saturation-ratio tolerance. They do not create a solid phase, describe
 precipitated mass, or qualify the COMPSALT, Ksp, reaction-volume, or activity-model parameters.
+
+For electrolyte CPA (`SystemElectrolyteCPAstatoil` and `SystemElectrolyteCPAMM`) the ion coefficients are converted
+from mole fractions to molalities before the comparison. See
+[salt solubility with CPA-MM](../thermo/electrolyte_cpa_mm.md#salt-solubility) for a comparison with measurements.
+The calculation throws `IllegalStateException` when the flash of an electrolyte CPA system, or of a `SystemPitzer`
+without reactions, leaves no liquid brine.
+
+With `SystemPitzer` the solubility at 25 °C and 1 atm is 6.12 mol/kg for NaCl (measured 6.15) and 4.80 for KCl
+(measured 4.77). In builds before 2026-12-29, a fluid without `setMultiPhaseCheck(true)` used the activity
+coefficients of the gas model and gave 6.78 and 2.79.
 
 ### Activity-consistent pure-mineral precipitation
 
@@ -879,10 +904,10 @@ with no fitted parameter. The solvent correction on equilibration is below 0.1%.
 | Model | Mean absolute relative solubility error | Maximum absolute relative error |
 |---|---:|---:|
 | Full Pitzer | 2.68% | 4.68% |
-| Electrolyte CPA-MM, short-range | 23.43% | 33.81% |
+| Electrolyte CPA-MM, short-range | 10.27% | 32.77% |
 
 Both models select the observed stable phase across these points. The EOS underpredicts
-dissolved calcium sulfate at every measured point. `getCalciumSulfateEvidence()` classifies
+dissolved calcium sulfate by 23 to 33 % without NaCl and is within 4 % at 0.25 and 1 molal NaCl. `getCalciumSulfateEvidence()` classifies
 only the 12 measured temperature/salinity combinations at near-atmospheric pressure, with
 equimolar calcium and sulfate, NaCl background and solid present. Mixed-metal brines,
 intermediate temperatures and salinities, and pressures outside 1.01325 ± 0.02 bara are
@@ -901,10 +926,10 @@ anhydrite at 75 °C. The results use the **final** water mass for molality.
 |---:|---|---:|---:|
 | 25 °C | IPhreeqc | 15.046 | 1.98549 |
 | 25 °C | NeqSim Pitzer | 15.705 | 1.98485 |
-| 25 °C | NeqSim electrolyte CPA | 11.813 | 1.98861 |
+| 25 °C | NeqSim electrolyte CPA | 11.885 | 1.98854 |
 | 75 °C | IPhreeqc | 9.882 | 1.98976 |
 | 75 °C | NeqSim Pitzer | 8.498 | 1.99120 |
-| 75 °C | NeqSim electrolyte CPA | 5.934 | 1.99385 |
+| 75 °C | NeqSim electrolyte CPA | 5.948 | 1.99384 |
 
 The pinned IPhreeqc database switches between 54 and 55 °C. The older PHREEQC 2 manual
 reports a crossing near 58 °C and 15.64 mmol/kg at 25 °C. These differences reflect the
@@ -915,13 +940,13 @@ accuracy. [PHREEQC 2, Example 2](https://wwwbrr.cr.usgs.gov/projects/GWC_coupled
 
 ## Comparison of thermodynamic routes
 
-| Feature | Davies standalone | Pitzer binary + coupled solids | Electrolyte EOS / full Pitzer |
+| Feature | Standalone calculator | Pitzer binary + coupled solids | Electrolyte EOS / full Pitzer |
 |---------|--------------------|--------------------------------|-------------------------------|
-| Activity coefficients | Charge-based Davies | Ion-specific binary Pitzer | Full fluid speciation/model |
-| Ion pairing | 6 explicit pairs | 6 pairs plus trace-ion activity mapping | Thermodynamic phase model |
+| Activity coefficients | Davies, or Pitzer from 0.5 mol/L | Ion-specific binary Pitzer | Full fluid speciation/model |
+| Ion pairing | 6 explicit pairs, only in fresh water | 6 pairs plus trace-ion activity mapping | Thermodynamic phase model |
 | Input | Water analysis | Water analysis + salinity/molality | Full fluid definition |
-| Best for | Dilute screening | NaCl-dominated oilfield-brine screening | Detailed design, complex brines |
-| Ionic strength | Approximately <=0.5 mol/kg | Validated against NaCl data to 6 mol/kg | Model/database dependent |
+| Best for | Screening from a water analysis | NaCl-dominated oilfield-brine screening | Detailed design, complex brines |
+| Ionic strength | Checked against PHREEQC up to 3 mol/L | Validated against NaCl data to 6 mol/kg | Model/database dependent |
 
 See [High-Salinity Mineral Scale and Production-Chemical Validation](mineral_scale_chemical_treatment_validation.md)
 for published-data errors, treatment scenarios and limitations.

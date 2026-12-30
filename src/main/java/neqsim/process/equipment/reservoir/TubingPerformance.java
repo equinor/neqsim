@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.DoubleUnaryOperator;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.process.equipment.TwoPortEquipment;
@@ -82,20 +83,21 @@ import neqsim.util.unit.TimeUnit;
  * <h2>Integration with WellFlow (IPR-VLP Nodal Analysis)</h2>
  *
  * <pre>{@code
- * // Create WellFlow for IPR
+ * // Reservoir gas at 250 bara and 90 C: 93 % methane, 5 % ethane and 2 % propane (SRK)
  * WellFlow ipr = new WellFlow("well IPR");
  * ipr.setInletStream(reservoirStream);
- * ipr.setVogelParameters(5000, 180, 250); // qTest, pwfTest, pRes
+ * ipr.setVogelParameters(1.5, 180, 250); // qTest in MSm3/day, pwfTest and pRes in bara
  *
  * // Create TubingPerformance for VLP
  * TubingPerformance vlp = new TubingPerformance("tubing VLP", ipr.getOutletStream());
  * vlp.setTubingLength(2500, "m");
- * vlp.setTubingDiameter(0.1016, "m");
+ * vlp.setTubingDiameter(0.12, "m");
+ * vlp.setTemperatureModel(TubingPerformance.TemperatureModel.ISOTHERMAL);
  *
  * // Find operating point
- * double[] operatingPoint = vlp.findOperatingPoint(ipr, 50.0, "bara"); // WHP = 50 bara
- * // operatingPoint[0] = operating flow rate (Sm3/day)
- * // operatingPoint[1] = bottom-hole flowing pressure (bara)
+ * double[] operatingPoint = vlp.findOperatingPoint(ipr, 120.0, "bara"); // WHP = 120 bara
+ * // operatingPoint[0] = operating flow rate: 1.70e6 Sm3/day
+ * // operatingPoint[1] = bottom-hole flowing pressure: 168.8 bara
  * }</pre>
  *
  * @author Even Solbraa
@@ -108,6 +110,8 @@ public class TubingPerformance extends TwoPortEquipment {
   private static final long serialVersionUID = 1000L;
   /** Logger object for class. */
   private static final Logger logger = LogManager.getLogger(TubingPerformance.class);
+  /** Number of pressure steps from reservoir pressure to wellhead pressure in the search for the operating point. */
+  private static final int OPERATING_POINT_INTERVALS = 20;
 
   /**
    * Available multiphase pressure-drop correlations.
@@ -181,7 +185,8 @@ public class TubingPerformance extends TwoPortEquipment {
   private TemperatureModel temperatureModel = TemperatureModel.LINEAR_GRADIENT;
 
   // Temperature parameters
-  private double bottomHoleTemperature = 373.15; // K
+  /** Bottom-hole temperature in K, or NaN to use the temperature of the inlet stream. */
+  private double bottomHoleTemperature = Double.NaN;
   private double wellheadTemperature = 313.15; // K
   private double geothermalGradient = 0.03; // K/m
   private double overallHeatTransferCoeff = 25.0; // W/(m²·K)
@@ -295,7 +300,8 @@ public class TubingPerformance extends TwoPortEquipment {
   }
 
   /**
-   * Set bottom-hole temperature (reservoir temperature).
+   * Set bottom-hole temperature (reservoir temperature). When it is not set, the temperature of the inlet stream is
+   * used.
    *
    * @param temperature bottom-hole temperature
    * @param unit temperature unit ("K", "C", "F")
@@ -927,6 +933,27 @@ public class TubingPerformance extends TwoPortEquipment {
     if (!Double.isFinite(lower) || !Double.isFinite(upper) || lower > 0.0 || upper < 0.0) {
       return Double.NaN;
     }
+    return solveBracket(pressure -> trialPressure(sample, pressure) - target, low, lower, high, upper, tolerance);
+  }
+
+  /**
+   * Close a bracket with a secant step that is safeguarded by bisection. An interval that collapses without a small
+   * residual, for example at a phase transition, is not accepted as a solution.
+   *
+   * @param function pressure residual in bar as a function of bottom-hole pressure in bara
+   * @param lowPressure pressure with a negative residual in bara
+   * @param lowResidual residual at the low pressure in bar
+   * @param highPressure pressure with a residual of zero or more in bara
+   * @param highResidual residual at the high pressure in bar
+   * @param tolerance accepted residual in bar
+   * @return pressure in bara, or NaN when unresolved
+   */
+  private static double solveBracket(DoubleUnaryOperator function, double lowPressure, double lowResidual,
+      double highPressure, double highResidual, double tolerance) {
+    double low = lowPressure;
+    double lower = lowResidual;
+    double high = highPressure;
+    double upper = highResidual;
     if (Math.abs(upper) < tolerance) {
       return high;
     }
@@ -936,7 +963,7 @@ public class TubingPerformance extends TwoPortEquipment {
         fraction = 0.5;
       }
       double trial = low + fraction * (high - low);
-      double residual = trialPressure(sample, trial) - target;
+      double residual = function.applyAsDouble(trial);
       if (!Double.isFinite(residual)) {
         return Double.NaN;
       }
@@ -993,81 +1020,151 @@ public class TubingPerformance extends TwoPortEquipment {
   }
 
   /**
-   * Find the operating point (intersection of IPR and VLP).
+   * Find the operating point: the rate where the inflow from the reservoir meets the lift of the tubing.
    *
    * <p>
-   * Given a WellFlow (IPR model) and target wellhead pressure, finds the flow rate and bottom-hole pressure where IPR =
-   * VLP.
+   * The search is done on the bottom-hole pressure, because its limits are known for every well: the reservoir
+   * pressure, where the inflow stops, and the wellhead pressure. At each pressure the inflow model gives the rate, and
+   * one calculation up the tubing gives the wellhead pressure for that rate. The surplus is this pressure minus the
+   * requested one. The search starts at the reservoir pressure and goes down. The first change from surplus to deficit
+   * is the stable operating point: a small increase in rate then gives too little pressure, which brings the rate back.
+   * </p>
+   *
+   * <p>
+   * All inflow models of {@link WellFlow} work, see {@link WellFlow#calculateInflowRate(double, String)}. The tubing is
+   * calculated with the selected correlation, not with a loaded lift table. {@link WellSystem} solves the same problem
+   * as a process unit.
    * </p>
    *
    * @param iprModel WellFlow object representing the IPR
-   * @param wellheadPressure target wellhead pressure
+   * @param wellheadPressure target wellhead pressure, above 1 bara and not more than 1000 bara
    * @param pressureUnit pressure unit
-   * @return double[2]: [0]=operating flow rate (Sm3/day), [1]=BHP (bara)
+   * @return double[2]: [0]=operating flow rate of the well stream (Sm3/day), [1]=BHP (bara). The rate is zero, with the
+   * reservoir pressure, only when the well can not flow. Both are NaN when no solution was found for a numerical
+   * reason.
+   * @throws IllegalArgumentException if the inflow model is missing or the wellhead pressure is outside the range
+   * @throws IllegalStateException if the inflow model can not give a rate
    */
   public double[] findOperatingPoint(WellFlow iprModel, double wellheadPressure, String pressureUnit) {
-    double targetWHP = PressureUnit.convert(wellheadPressure, pressureUnit, "bara");
-    double reservoirPressure = iprModel.getInletStream().getPressure("bara");
-
-    // Generate VLP curve
-    double maxFlow = reservoirPressure * 100; // Rough estimate
-    double[] testFlows = new double[20];
-    for (int i = 0; i < 20; i++) {
-      testFlows[i] = maxFlow * (i + 1) / 20.0;
+    double target = PressureUnit.convert(wellheadPressure, pressureUnit, "bara");
+    if (iprModel == null || !(target > 1.0 && target <= 1000.0)) {
+      throw new IllegalArgumentException("findOperatingPoint needs an inflow model and a wellhead pressure above 1 and"
+          + " up to 1000 bara, but the pressure is " + target + " bara");
+    }
+    double reservoirPressure = iprModel.getShutInBottomHolePressure();
+    double lowestPressure = inclination >= 0.0 ? target : 1.0;
+    if (reservoirPressure <= lowestPressure) {
+      logger.warn("{}: the well can not flow. Reservoir pressure {} bara, wellhead pressure {} bara", getName(),
+          reservoirPressure, target);
+      return new double[] {0.0, reservoirPressure};
     }
 
-    double[][] vlpCurve = generateVLPCurve(testFlows, "Sm3/day", "bara", targetWHP);
+    SystemInterface inlet = getInletStream().getThermoSystem().clone();
+    DoubleUnaryOperator surplus = bottomHole -> {
+      double rate = iprModel.calculateInflowRate(bottomHole, "bara");
+      // Approach shut-in from the flowing side, so that the weight of the column is kept
+      inlet.setTotalFlowRate(Math.max(rate, 1.0e-6) / 86400.0, "Sm3/sec");
+      return trialPressure(inlet, bottomHole) - target;
+    };
 
-    // Generate IPR curve at same flow rates
-    double[] iprBHP = new double[testFlows.length];
-    for (int i = 0; i < testFlows.length; i++) {
-      iprBHP[i] = calculateIPRPressure(iprModel, testFlows[i], reservoirPressure);
-    }
-
-    // Find intersection (where IPR_BHP = VLP_BHP)
-    for (int i = 0; i < testFlows.length - 1; i++) {
-      double vlpBHP1 = vlpCurve[1][i];
-      double vlpBHP2 = vlpCurve[1][i + 1];
-      double iprBHP1 = iprBHP[i];
-      double iprBHP2 = iprBHP[i + 1];
-
-      // Check for crossing
-      if ((vlpBHP1 - iprBHP1) * (vlpBHP2 - iprBHP2) <= 0) {
-        // Linear interpolation to find crossing
-        double diff1 = vlpBHP1 - iprBHP1;
-        double diff2 = vlpBHP2 - iprBHP2;
-        double fraction = diff1 / (diff1 - diff2);
-        double opFlow = testFlows[i] + fraction * (testFlows[i + 1] - testFlows[i]);
-        double opBHP = iprBHP1 + fraction * (iprBHP2 - iprBHP1);
-        return new double[] {opFlow, opBHP};
+    // Go down from the reservoir pressure until the surplus changes to a deficit
+    double[] pressures = new double[OPERATING_POINT_INTERVALS + 1];
+    double[] surpluses = new double[OPERATING_POINT_INTERVALS + 1];
+    int best = 0;
+    int low = -1;
+    for (int i = 0; i <= OPERATING_POINT_INTERVALS && low < 0; i++) {
+      pressures[i] = reservoirPressure - (reservoirPressure - lowestPressure) * i / OPERATING_POINT_INTERVALS;
+      surpluses[i] = surplus.applyAsDouble(pressures[i]);
+      if (!Double.isFinite(surpluses[i])) {
+        return unresolvedOperatingPoint(target);
+      }
+      if (i > 0 && surpluses[i - 1] >= 0.0 && surpluses[i] < 0.0) {
+        low = i;
+      } else if (surpluses[i] > surpluses[best]) {
+        best = i;
       }
     }
 
-    // No intersection found - well cannot flow at this WHP
-    logger.warn("No operating point found - well may not flow at WHP = {} bara", targetWHP);
-    return new double[] {0.0, reservoirPressure};
+    double highPressure;
+    double highSurplus;
+    if (low > 0) {
+      highPressure = pressures[low - 1];
+      highSurplus = surpluses[low - 1];
+    } else if (surpluses[best] >= 0.0) {
+      return unresolvedOperatingPoint(target); // surplus down to the lowest pressure, only possible in downward flow
+    } else {
+      // All points have a deficit. Look for a narrow window with surplus between the points beside the best one.
+      low = Math.min(best + 1, OPERATING_POINT_INTERVALS);
+      highPressure = findSurplusBetween(surplus, pressures[low], pressures[Math.max(best - 1, 0)]);
+      if (Double.isNaN(highPressure)) {
+        logger.warn("{}: the well can not flow at a wellhead pressure of {} bara", getName(), target);
+        return new double[] {0.0, reservoirPressure};
+      }
+      highSurplus = surplus.applyAsDouble(highPressure);
+    }
+
+    double tolerance = Math.min(0.01, (target - 1.0) / 2.0);
+    double bottomHole = solveBracket(surplus, pressures[low], surpluses[low], highPressure, highSurplus, tolerance);
+    if (Double.isNaN(bottomHole)) {
+      return unresolvedOperatingPoint(target);
+    }
+    if (surpluses[0] < 0.0) {
+      logger.warn("{}: the well can flow at a wellhead pressure of {} bara, but it needs help to start: at rest the "
+          + "fluid column is too heavy.", getName(), target);
+    }
+    return new double[] {iprModel.calculateInflowRate(bottomHole, "bara"), bottomHole};
   }
 
   /**
-   * Calculate IPR pressure for a given flow rate using the WellFlow model.
+   * Report that the search failed for a numerical reason. It must not look like a well that can not flow.
    *
-   * @param iprModel the WellFlow IPR model
-   * @param flowRate the flow rate
-   * @param reservoirPressure the reservoir pressure in bar
-   * @return the calculated bottom-hole pressure in bar
+   * @param target requested wellhead pressure in bara
+   * @return NaN for rate and pressure
    */
-  private double calculateIPRPressure(WellFlow iprModel, double flowRate, double reservoirPressure) {
-    // This is a simplified calculation - actual implementation would use WellFlow's
-    // internal IPR model
-    double pi = iprModel.getWellProductionIndex();
-    if (pi > 0) {
-      // PI model: q = PI * (Pr² - Pwf²)
-      double pwf2 = Math.pow(reservoirPressure, 2) - flowRate / pi;
-      if (pwf2 > 0) {
-        return Math.sqrt(pwf2);
+  private double[] unresolvedOperatingPoint(double target) {
+    logger.warn("{}: no operating point was found at a wellhead pressure of {} bara for a numerical reason. "
+        + "The result is NaN; it does not mean that the well can not flow.", getName(), target);
+    return new double[] {Double.NaN, Double.NaN};
+  }
+
+  /**
+   * Look for a pressure with surplus by golden-section search for the highest surplus.
+   *
+   * @param surplus wellhead pressure surplus in bar as a function of bottom-hole pressure in bara
+   * @param lowPressure lower end of the interval in bara
+   * @param highPressure upper end of the interval in bara
+   * @return first pressure found with surplus in bara, or NaN when there is none
+   */
+  private static double findSurplusBetween(DoubleUnaryOperator surplus, double lowPressure, double highPressure) {
+    double ratio = (Math.sqrt(5.0) - 1.0) / 2.0;
+    double low = lowPressure;
+    double high = highPressure;
+    double left = high - ratio * (high - low);
+    double right = low + ratio * (high - low);
+    double atLeft = surplus.applyAsDouble(left);
+    double atRight = surplus.applyAsDouble(right);
+    for (int i = 0; i < 10; i++) {
+      if (atLeft >= 0.0) {
+        return left;
+      }
+      if (atRight >= 0.0) {
+        return right;
+      }
+      if (atLeft > atRight) {
+        high = right;
+        right = left;
+        atRight = atLeft;
+        left = high - ratio * (high - low);
+        atLeft = surplus.applyAsDouble(left);
+      } else {
+        low = left;
+        left = right;
+        atLeft = atRight;
+        right = low + ratio * (high - low);
+        atRight = surplus.applyAsDouble(right);
       }
     }
-    return 0.0;
+    return Double.NaN;
   }
 
   /**

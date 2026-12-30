@@ -197,7 +197,7 @@ Generic voting logic for redundant sensors or conditions, applicable beyond just
 ### Key Features
 - **Digital voting**: Boolean conditions (1oo2, 2oo3, etc.)
 - **Analog voting**: Continuous values (median, average, mid-value)
-- **Fault handling**: Excludes faulty sensors from voting
+- **Fault handling**: Leaves faulty sensors, and values that are null, NaN or infinite, out of the vote
 - **Standard patterns**: 1oo1, 1oo2, 2oo2, 2oo3, 2oo4, 3oo4
 
 ### Example - Digital Voting
@@ -209,7 +209,26 @@ voting.addInput(pt2.isHigh(), pt2.isFaulty());
 voting.addInput(pt3.isHigh(), pt3.isFaulty());
 
 boolean alarmActive = voting.evaluateDigital();
+boolean degraded = voting.isDegraded(); // true when any sensor is lost
 ```
+
+### Faulty sensors
+
+A faulty sensor cannot vote, and the number of votes needed does not change. This is the same rule as in `HIPPSLogic`:
+
+| Pattern | One faulty sensor | Two faulty sensors |
+|---------|-------------------|--------------------|
+| 1oo1 | capacity lost | |
+| 1oo2 | 1 of the other 1 | capacity lost |
+| 2oo2 | capacity lost | capacity lost |
+| 2oo3 | 2 of the other 2 | capacity lost |
+| 2oo4 | 2 of the other 3 | 2 of the other 2 |
+| 3oo4 | 3 of the other 3 | capacity lost |
+
+With lost capacity the pattern can never be met. `evaluateDigital()` then returns false, unless
+`setTripOnLostVotingCapacity(true)` is set. Set it for a shutdown function where a lost sensor group must lead to the
+safe state. The number of inputs must match the pattern: add a missing sensor as a faulty input, or
+`evaluateDigital()` throws `IllegalStateException`.
 
 ### Example - Analog Voting
 ```java

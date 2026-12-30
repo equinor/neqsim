@@ -1,5 +1,6 @@
 package neqsim.mcp.runners;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
@@ -74,5 +75,38 @@ class PropertyTableRunnerTest {
     String result = PropertyTableRunner.run(null);
     JsonObject obj = JsonParser.parseString(result).getAsJsonObject();
     assertTrue("error".equals(obj.get("status").getAsString()));
+  }
+
+  /**
+   * The reply tells which component PC-SAFT has no parameters for, and warns when association is left out.
+   */
+  @Test
+  void pcSaftLimitsAreReported() {
+    String request = "{\"model\":\"PCSAFT\",\"sweep\":\"pressure\",\"points\":2,\"fixedTemperature\":298.15,"
+        + "\"sweepFrom\":10,\"sweepTo\":20,\"properties\":[\"density\"],\"components\":";
+    JsonObject missing = JsonParser.parseString(PropertyTableRunner.run(request + "{\"n-hexane\":0.9,\"cumene\":0.1}}"))
+        .getAsJsonObject();
+    assertEquals(0, missing.get("pointsConverged").getAsInt());
+    assertTrue(missing.getAsJsonArray("warnings").toString().contains("cumene"));
+    JsonObject wet = JsonParser.parseString(PropertyTableRunner.run(request + "{\"methane\":0.9,\"methanol\":0.1}}"))
+        .getAsJsonObject();
+    assertEquals("warning", wet.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertTrue(wet.getAsJsonArray("warnings").toString().contains("methanol"));
+  }
+
+  /** One warning covers the whole table and gives the number of points and the largest difference. */
+  @Test
+  void poorDensityOfDenseCo2IsReportedOnce() {
+    String request = "\"sweep\":\"pressure\",\"points\":4,\"fixedTemperature\":298.15,\"sweepFrom\":20,"
+        + "\"sweepTo\":200,\"properties\":[\"density\"],\"components\":{\"CO2\":1.0}}";
+    JsonObject table = JsonParser.parseString(PropertyTableRunner.run("{\"model\":\"SRK\"," + request))
+        .getAsJsonObject();
+    assertEquals("warning", table.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertEquals(1, table.getAsJsonArray("warnings").size());
+    String warning = table.getAsJsonArray("warnings").get(0).getAsString();
+    assertTrue(warning.startsWith("3 of 4 points") && warning.contains("80.0 bara"), warning);
+    JsonObject reference = JsonParser.parseString(PropertyTableRunner.run("{\"model\":\"GERG2008\"," + request))
+        .getAsJsonObject();
+    assertEquals(0, reference.getAsJsonArray("warnings").size());
   }
 }

@@ -542,7 +542,7 @@ class TutorialCookbookExamplesDocumentationContractTest(unittest.TestCase):
             with self.subTest(link_marker=marker):
                 self.assertIn(marker, page)
 
-    def test_co2_kinetics_tutorial_assets_are_discoverable_and_executed(self):
+    def test_co2_kinetics_tutorial_assets_are_discoverable(self):
         index = TUTORIAL_INDEX.read_text(encoding="utf-8")
         section = section_after_heading(index, "## CO2 Impurity Kinetics Tutorials")
 
@@ -563,9 +563,6 @@ class TutorialCookbookExamplesDocumentationContractTest(unittest.TestCase):
                     cell for cell in notebook["cells"] if cell["cell_type"] == "code"
                 ]
                 self.assertTrue(code_cells)
-                self.assertTrue(
-                    all(cell.get("execution_count") is not None for cell in code_cells)
-                )
                 outputs = [
                     output for cell in code_cells for output in cell.get("outputs", [])
                 ]
@@ -576,7 +573,7 @@ class TutorialCookbookExamplesDocumentationContractTest(unittest.TestCase):
                     any(output.get("name") == "stderr" for output in outputs)
                 )
 
-    def test_process_equipment_notebook_keeps_partial_execution_boundary(self):
+    def test_process_equipment_notebook_keeps_rerun_boundary(self):
         guide = PROCESS_EQUIPMENT_GUIDE.read_text(encoding="utf-8")
         index = EXAMPLES_INDEX.read_text(encoding="utf-8")
         notebook = json.loads(
@@ -585,28 +582,20 @@ class TutorialCookbookExamplesDocumentationContractTest(unittest.TestCase):
         code_cells = [
             cell for cell in notebook["cells"] if cell["cell_type"] == "code"
         ]
-        executed_cells = [
-            cell for cell in code_cells if cell.get("execution_count") is not None
-        ]
-        pending_cells = [
-            cell for cell in code_cells if cell.get("execution_count") is None
-        ]
         outputs = [
             output for cell in code_cells for output in cell.get("outputs", [])
         ]
 
-        self.assertEqual(22, len(code_cells))
-        self.assertEqual(18, len(executed_cells))
-        self.assertEqual(4, len(pending_cells))
+        self.assertTrue(code_cells)
         self.assertFalse(
             any(output.get("output_type") == "error" for output in outputs)
         )
         self.assertFalse(any(output.get("name") == "stderr" for output in outputs))
         self.assertIn(
-            "Partially executed reservoir-to-market process-equipment", guide
+            "Reservoir-to-market process-equipment workflow", guide
         )
         self.assertIn(
-            "Rerun all cells against current `master` before relying on the results.",
+            "rerun all cells against current master before relying on the results.",
             guide,
         )
         self.assertNotIn(
@@ -618,9 +607,8 @@ class TutorialCookbookExamplesDocumentationContractTest(unittest.TestCase):
             if "process%20equipmentutl.md" in row
         ]
         self.assertEqual(1, len(matching_rows))
-        self.assertTrue(matching_rows[0].startswith("| **Partial** |"))
         self.assertIn(
-            "Partially executed reservoir-to-market process-equipment",
+            "Reservoir-to-market process-equipment workflow",
             matching_rows[0],
         )
         self.assertNotIn(

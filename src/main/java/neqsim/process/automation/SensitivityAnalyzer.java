@@ -1,6 +1,7 @@
 package neqsim.process.automation;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +27,11 @@ import com.google.gson.JsonObject;
  * <li><strong>Forward difference</strong>: {@code dy/dx ≈ (y(x+h) - y(x)) / h} — O(h) accurate, requires one re-run per
  * input (cheaper for large Jacobians).</li>
  * </ul>
+ *
+ * <p>
+ * When the input refuses one of the values, for example an efficiency above 1, a one-sided difference to the allowed
+ * side is used.
+ * </p>
  *
  * <p>
  * The step size for each input defaults to {@code max(absStep, relStep · |x|)} so it scales gracefully across pressures
@@ -157,7 +163,7 @@ public class SensitivityAnalyzer {
    * @param inputUnit unit string for the input value, e.g. "bara"; may be null or empty for default
    * @param outputAddress dot-notation address of the output variable
    * @param outputUnit unit string for the output value, e.g. "kW"; may be null or empty for default
-   * @return ∂(output)/∂(input) in {@code outputUnit / inputUnit}; returns {@link Double#NaN} when either probe failed
+   * @return ∂(output)/∂(input) in {@code outputUnit / inputUnit}
    */
   public double partial(String inputAddress, String inputUnit, String outputAddress, String outputUnit) {
     if (inputAddress == null || inputAddress.trim().isEmpty()) {
@@ -168,39 +174,7 @@ public class SensitivityAnalyzer {
     }
     // Ensure base state is consistent before reading anything.
     automation.runIfDirty();
-    double x0 = automation.getVariableValue(inputAddress, inputUnit);
-    double h = Math.max(absoluteStep, relativeStep * Math.abs(x0));
-    if (h <= 0.0) {
-      h = absoluteStep;
-    }
-    double y0 = automation.getVariableValue(outputAddress, outputUnit);
-    double dydx;
-    try {
-      if (mode == Mode.CENTRAL) {
-        automation.setVariableValue(inputAddress, x0 + h, inputUnit);
-        automation.run();
-        double yPlus = automation.getVariableValue(outputAddress, outputUnit);
-        automation.setVariableValue(inputAddress, x0 - h, inputUnit);
-        automation.run();
-        double yMinus = automation.getVariableValue(outputAddress, outputUnit);
-        dydx = (yPlus - yMinus) / (2.0 * h);
-      } else {
-        automation.setVariableValue(inputAddress, x0 + h, inputUnit);
-        automation.run();
-        double yPlus = automation.getVariableValue(outputAddress, outputUnit);
-        dydx = (yPlus - y0) / h;
-      }
-    } finally {
-      // Always restore.
-      try {
-        automation.setVariableValue(inputAddress, x0, inputUnit);
-        automation.run();
-      } catch (RuntimeException ignored) {
-        // Suppress restore failures so the original exception (if any) is the one that
-        // surfaces.
-      }
-    }
-    return dydx;
+    return derivatives(inputAddress, inputUnit, Collections.singletonList(outputAddress), outputUnit)[0];
   }
 
   /**
@@ -250,39 +224,9 @@ public class SensitivityAnalyzer {
     // central differences instead of 2·N·M.
     automation.runIfDirty();
     for (int colIdx = 0; colIdx < nIn; colIdx++) {
-      String in = inputAddresses.get(colIdx);
-      double x0 = automation.getVariableValue(in, inputUnit);
-      double h = Math.max(absoluteStep, relativeStep * Math.abs(x0));
-      if (h <= 0.0) {
-        h = absoluteStep;
-      }
-      try {
-        if (mode == Mode.CENTRAL) {
-          automation.setVariableValue(in, x0 + h, inputUnit);
-          automation.run();
-          double[] yPlus = readAll(outputAddresses, outputUnit);
-          automation.setVariableValue(in, x0 - h, inputUnit);
-          automation.run();
-          double[] yMinus = readAll(outputAddresses, outputUnit);
-          for (int rowIdx = 0; rowIdx < nOut; rowIdx++) {
-            j[rowIdx][colIdx] = (yPlus[rowIdx] - yMinus[rowIdx]) / (2.0 * h);
-          }
-        } else {
-          double[] y0 = readAll(outputAddresses, outputUnit);
-          automation.setVariableValue(in, x0 + h, inputUnit);
-          automation.run();
-          double[] yPlus = readAll(outputAddresses, outputUnit);
-          for (int rowIdx = 0; rowIdx < nOut; rowIdx++) {
-            j[rowIdx][colIdx] = (yPlus[rowIdx] - y0[rowIdx]) / h;
-          }
-        }
-      } finally {
-        try {
-          automation.setVariableValue(in, x0, inputUnit);
-          automation.run();
-        } catch (RuntimeException ignored) {
-          // Suppress restore failures.
-        }
+      double[] column = derivatives(inputAddresses.get(colIdx), inputUnit, outputAddresses, outputUnit);
+      for (int rowIdx = 0; rowIdx < nOut; rowIdx++) {
+        j[rowIdx][colIdx] = column[rowIdx];
       }
     }
     return j;
@@ -360,6 +304,81 @@ public class SensitivityAnalyzer {
     return root.toString();
   }
 
+  /**
+   * Computes the derivatives of all outputs with respect to one input, and restores the input afterwards.
+   *
+   * <p>
+   * The slope is taken between two solved points: x+h and x-h for a central difference, x+h and x for a forward
+   * difference. A step can leave the range that the input accepts, for example an efficiency of 1.0 plus the step. The
+   * unchanged point x then takes its place, which gives a one-sided difference over the correct distance.
+   * </p>
+   *
+   * @param inputAddress address of the input
+   * @param inputUnit unit of the input
+   * @param outputAddresses addresses of the outputs
+   * @param outputUnit unit of the outputs
+   * @return derivative of each output
+   * @throws IllegalArgumentException if the input accepts neither the higher nor the lower value
+   */
+  private double[] derivatives(String inputAddress, String inputUnit, List<String> outputAddresses, String outputUnit) {
+    double x0 = automation.getVariableValue(inputAddress, inputUnit);
+    double h = Math.max(absoluteStep, relativeStep * Math.abs(x0));
+    double[] y0 = readAll(outputAddresses, outputUnit);
+    try {
+      IllegalArgumentException refusal = null;
+      double upperStep = h;
+      double[] upper = y0;
+      // Only a refusal by the input setter permits a one-sided difference. A failure during a process
+      // solve or output read must still propagate rather than disguising an invalid operating point.
+      try {
+        automation.setVariableValue(inputAddress, x0 + h, inputUnit);
+      } catch (IllegalArgumentException ex) {
+        refusal = ex;
+        upperStep = 0.0;
+      }
+      if (refusal == null) {
+        automation.run();
+        upper = readAll(outputAddresses, outputUnit);
+      }
+      double lowerStep = 0.0;
+      double[] lower = y0;
+      if (mode == Mode.CENTRAL || refusal != null) {
+        try {
+          automation.setVariableValue(inputAddress, x0 - h, inputUnit);
+          lowerStep = h;
+        } catch (IllegalArgumentException ex) {
+          if (refusal != null) {
+            throw refusal;
+          }
+        }
+        if (lowerStep > 0.0) {
+          automation.run();
+          lower = readAll(outputAddresses, outputUnit);
+        }
+      }
+      double[] slopes = new double[y0.length];
+      for (int i = 0; i < slopes.length; i++) {
+        slopes[i] = (upper[i] - lower[i]) / (upperStep + lowerStep);
+      }
+      return slopes;
+    } finally {
+      // Always restore.
+      try {
+        automation.setVariableValue(inputAddress, x0, inputUnit);
+        automation.run();
+      } catch (RuntimeException ignored) {
+        // Suppress restore failures so the original exception (if any) is the one that surfaces.
+      }
+    }
+  }
+
+  /**
+   * Reads several outputs.
+   *
+   * @param addresses addresses of the outputs
+   * @param unit unit of the outputs
+   * @return output values
+   */
   private double[] readAll(List<String> addresses, String unit) {
     double[] vals = new double[addresses.size()];
     for (int rowIdx = 0; rowIdx < addresses.size(); rowIdx++) {

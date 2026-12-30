@@ -16,10 +16,13 @@ import neqsim.process.equipment.compressor.CompressorMechanicalLosses;
 import neqsim.process.mechanicaldesign.MechanicalDesign;
 import neqsim.process.mechanicaldesign.data.ProcessDesignParameters;
 import neqsim.process.mechanicaldesign.designstandards.CompressorDesignStandard;
+import neqsim.process.mechanicaldesign.motor.MotorMechanicalDesign;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
 
 /**
- * Mechanical design calculations for centrifugal compressors.
+ * Mechanical design calculations for compressors. The design is centrifugal unless
+ * {@link Compressor#setCompressorType(String)} asks for a screw or reciprocating compressor, or for an automatic
+ * choice.
  *
  * <p>
  * This class provides sizing and design calculations for centrifugal compressors based on API 617 and industry
@@ -106,6 +109,12 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
 
   /** Shaft speed used for the last impeller sizing [rpm]. */
   private double impellerSizingSpeedRPM = Double.NaN;
+  /** Whether the shaft speed is a mechanical screening choice independent of the process speed. */
+  private boolean automaticSizingSpeed;
+  /** Configured speed limits at selection, used to detect stale results. */
+  private double sizingMinimumRPM;
+  /** Upper speed limit at selection in rpm. */
+  private double sizingMaximumRPM;
 
   /** Actual inlet volume flow used for the last sizing [m3/hr]. */
   private double impellerSizingFlowM3hr = Double.NaN;
@@ -134,8 +143,8 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
   /** Trip speed (typically 105% of max continuous) [rpm]. */
   private double tripSpeed = 0.0;
 
-  /** First lateral critical speed [rpm]. */
-  private double firstCriticalSpeed = 0.0;
+  /** First ideal bare-shaft bending frequency [Hz]. */
+  private double bareShaftFirstBendingFrequencyHz = Double.NaN;
 
   /** Polytropic head per stage [kJ/kg]. */
   private double headPerStage = 0.0;
@@ -154,6 +163,18 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
 
   /** Bundle (rotor + internals) weight [kg]. */
   private double bundleWeight = 0.0;
+
+  /** Shaft power below which the automatic choice tries screw and reciprocating compressors first [kW]. */
+  private static final double POSITIVE_DISPLACEMENT_POWER_LIMIT = 1500.0;
+
+  /** Type that was asked for in the last design, or null when none was. */
+  private CompressorType requestedType = null;
+
+  /** Reason for the type of the last design; empty when no type was asked for. */
+  private String compressorTypeReason = "";
+
+  /** Size of a screw or reciprocating compressor, or null for a centrifugal design. */
+  private PositiveDisplacementSizing positiveDisplacementSizing = null;
 
   /** Mechanical losses model reference. */
   private CompressorMechanicalLosses mechanicalLosses = null;
@@ -206,9 +227,6 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
 
   /** Speed range requirement - maximum [% of rated]. */
   private double maxSpeedPercent = 105.0;
-
-  /** Separation margin from first critical speed [%]. */
-  private double criticalSpeedMarginPercent = 15.0;
 
   /** Anti-surge control response time requirement [seconds]. */
   private double antiSurgeResponseTimeSec = 2.0;
@@ -319,31 +337,48 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
     designPressure = dischargePressure * DESIGN_PRESSURE_MARGIN;
     designTemperature = dischargeTemperature + DESIGN_TEMPERATURE_MARGIN;
 
+    // A screw or reciprocating compressor has no impeller, so it leaves the centrifugal calculation here
+    selectCompressorType(compressor);
+    if (positiveDisplacementSizing != null) {
+      applyPositiveDisplacementSizing(shaftPowerKW);
+      logSizingWarning();
+      return;
+    }
+
     // Select casing type based on pressure
     selectCasingType(designPressure);
 
-    // Calculate number of stages
-    calculateNumberOfStages(polytropicHead);
-
-    // Calculate impeller sizing
-    calculateImpellerSizing(volumeFlowRate, polytropicHead, compressor.getSpeed());
-    String warning = getImpellerSizingWarning();
-    if (!warning.isEmpty() && !warning.equals(lastSizingWarning)) {
-      logger.warn("{}", warning);
-    }
-    lastSizingWarning = warning;
+    // Calculate number of stages and impeller sizing
+    sizeImpeller(compressor, volumeFlowRate, polytropicHead);
+    logSizingWarning();
     if (!Double.isFinite(impellerDiameter)) {
       return;
     }
 
     // Calculate shaft diameter
-    calculateShaftDiameter(shaftPowerKW, compressor.getSpeed());
+    calculateShaftDiameter(shaftPowerKW, impellerSizingSpeedRPM);
+
+    // The driver must also cover the mechanical losses, so update them for this shaft and operating point first
+    mechanicalLosses = compressor.getMechanicalLosses();
+    if (mechanicalLosses != null) {
+      if (automaticSizingSpeed) {
+        // A preliminary selection must not change the process operating point or its loss model.
+        mechanicalLosses = org.apache.commons.lang3.SerializationUtils.clone(mechanicalLosses);
+        mechanicalLosses.setShaftDiameter(shaftDiameter);
+        mechanicalLosses.setOperatingConditions(compressor.getInletStream().getPressure("bara"), dischargePressure,
+            impellerSizingSpeedRPM, compressor.getInletStream().getFluid().getMolarMass() * 1000.0,
+            compressor.getInletStream().getFluid().getZ());
+      } else {
+        mechanicalLosses.setShaftDiameter(shaftDiameter);
+        compressor.updateMechanicalLosses();
+      }
+    }
 
     // Calculate driver sizing
     calculateDriverSizing(shaftPowerKW);
 
     // Calculate rotor dynamics (critical speeds)
-    calculateRotorDynamics(compressor.getSpeed());
+    calculateShaftScreening(impellerSizingSpeedRPM);
 
     // Calculate weights
     calculateWeights(massFlowRate, designPressure);
@@ -351,14 +386,206 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
     // Calculate module dimensions
     calculateModuleDimensions();
 
-    // Get or create mechanical losses model
-    if (compressor.getMechanicalLosses() != null) {
-      mechanicalLosses = compressor.getMechanicalLosses();
-      mechanicalLosses.setShaftDiameter(shaftDiameter);
-    }
-
     // Run casing mechanical design per API 617 / ASME Section VIII
     calculateCasingDesign(compressor, shaftPowerKW);
+  }
+
+  /** Log the sizing warning, once for each new text. */
+  private void logSizingWarning() {
+    String warning = getImpellerSizingWarning();
+    if (!warning.isEmpty() && !warning.equals(lastSizingWarning)) {
+      logger.warn("{}", warning);
+    }
+    lastSizingWarning = warning;
+  }
+
+  /**
+   * Calculate the number of stages and the impeller of a centrifugal compressor.
+   *
+   * @param compressor solved compressor
+   * @param volumeFlowRate inlet volume flow in m3/hr
+   * @param polytropicHead total polytropic head in kJ/kg
+   */
+  private void sizeImpeller(Compressor compressor, double volumeFlowRate, double polytropicHead) {
+    calculateNumberOfStages(polytropicHead);
+    automaticSizingSpeed = compressor.canSelectMechanicalDesignSpeed();
+    sizingMinimumRPM = compressor.getMinimumSpeed();
+    sizingMaximumRPM = compressor.getMaximumSpeed();
+    calculateImpellerSizing(volumeFlowRate, polytropicHead, compressor.getSpeed());
+  }
+
+  /**
+   * Select the compressor type, with the size of a screw or reciprocating compressor and the reason.
+   *
+   * <p>
+   * Without a requested type the design stays centrifugal. The automatic choice takes the first type that fits. Below
+   * 1500 kW the order is screw, reciprocating, centrifugal, because small centrifugal impellers need a high-speed gear
+   * and have narrow flow passages. From 1500 kW centrifugal comes first. The limit is a screening value. A compressor
+   * with an active performance map stays centrifugal, because the map describes such a machine.
+   * </p>
+   *
+   * @param compressor solved compressor
+   */
+  private void selectCompressorType(Compressor compressor) {
+    requestedType = compressor.getCompressorType() == null ? null
+        : CompressorType.fromName(compressor.getCompressorType());
+    if (requestedType == null) {
+      return;
+    }
+    if (requestedType != CompressorType.AUTO) {
+      compressorTypeReason = "Set by the user.";
+      usePositiveDisplacement(sizePositiveDisplacement(requestedType, CompressorDuty.of(compressor)));
+      return;
+    }
+    if (compressor.getCompressorChart() != null && compressor.getCompressorChart().isUseCompressorChart()) {
+      compressorTypeReason = "centrifugal: the compressor has an active performance map.";
+      return;
+    }
+    CompressorDuty duty = CompressorDuty.of(compressor);
+    boolean small = duty.shaftPower < POSITIVE_DISPLACEMENT_POWER_LIMIT;
+    CompressorType[] order = small
+        ? new CompressorType[] {CompressorType.SCREW, CompressorType.RECIPROCATING, CompressorType.CENTRIFUGAL}
+        : new CompressorType[] {CompressorType.CENTRIFUGAL, CompressorType.SCREW, CompressorType.RECIPROCATING};
+    selectFirstFeasibleType(compressor, duty, order);
+  }
+
+  /**
+   * Try the types in order and keep the first that fits. When none fits, the design stays centrifugal and reports its
+   * own sizing issues.
+   *
+   * @param compressor solved compressor
+   * @param duty operating point
+   * @param order types to try
+   */
+  private void selectFirstFeasibleType(Compressor compressor, CompressorDuty duty, CompressorType[] order) {
+    StringBuilder rejected = new StringBuilder();
+    for (CompressorType type : order) {
+      PositiveDisplacementSizing candidate = sizePositiveDisplacement(type, duty);
+      List<String> candidateIssues;
+      if (candidate == null) {
+        sizeImpeller(compressor, compressor.getInletStream().getFlowRate("m3/hr"), compressor.getPolytropicFluidHead());
+        candidateIssues = getImpellerSizingIssues();
+      } else {
+        candidateIssues = candidate.getIssues();
+      }
+      if (candidateIssues.isEmpty()) {
+        compressorTypeReason = String.format(java.util.Locale.ROOT,
+            "%s: first type that fits %.3f m3/s at the inlet, pressure ratio %.2f and %.0f kW.", type.getLabel(),
+            duty.inletFlow, duty.getPressureRatio(), duty.shaftPower) + rejected;
+        usePositiveDisplacement(candidate);
+        return;
+      }
+      rejected.append(" Not ").append(type.getLabel()).append(": ").append(String.join(" ", candidateIssues));
+    }
+    compressorTypeReason = "No type fits, so the centrifugal result is shown." + rejected;
+  }
+
+  /**
+   * Size a screw or reciprocating compressor.
+   *
+   * @param type compressor type
+   * @param duty operating point
+   * @return the size, or null for other types
+   */
+  private static PositiveDisplacementSizing sizePositiveDisplacement(CompressorType type, CompressorDuty duty) {
+    if (type == CompressorType.SCREW) {
+      return new ScrewCompressorSizing(duty);
+    }
+    return type == CompressorType.RECIPROCATING ? new ReciprocatingCompressorSizing(duty) : null;
+  }
+
+  /**
+   * Use a screw or reciprocating size, and remove what a centrifugal trial has left behind.
+   *
+   * @param sizing selected size, or null for a centrifugal design
+   */
+  private void usePositiveDisplacement(PositiveDisplacementSizing sizing) {
+    if (sizing == null) {
+      return;
+    }
+    double keptPressure = designPressure;
+    double keptTemperature = designTemperature;
+    String keptReason = compressorTypeReason;
+    clearCalculatedDesign();
+    designPressure = keptPressure;
+    designTemperature = keptTemperature;
+    compressorTypeReason = keptReason;
+    positiveDisplacementSizing = sizing;
+  }
+
+  /**
+   * Calculate driver, weights and footprint around a screw or reciprocating compressor.
+   *
+   * <p>
+   * The skid shares and the access space are the same screening factors as for a centrifugal compressor. Unlike the
+   * centrifugal weight, the total here includes the electric motor.
+   * </p>
+   *
+   * @param shaftPowerKW shaft power in kW
+   */
+  private void applyPositiveDisplacementSizing(double shaftPowerKW) {
+    PositiveDisplacementSizing sizing = positiveDisplacementSizing;
+    if (!sizing.isFeasible()) {
+      return;
+    }
+    // The driver margin covers the friction of these machines. The loss model describes a centrifugal shaft.
+    mechanicalLosses = null;
+    calculateDriverSizing(shaftPowerKW);
+    MotorMechanicalDesign motor = new MotorMechanicalDesign(driverPower);
+    motor.setPoles(sizing.motorPoles);
+    motor.setRatedSpeedRPM(sizing.speed);
+    motor.calcDesign();
+
+    numberOfStages = sizing.getStages();
+    casingWeight = sizing.getMachineWeight();
+    double driveTrainWeight = casingWeight + motor.getMotorWeightKg();
+    double pipingWeight = casingWeight * 0.2;
+    double electricalWeight = motor.getMotorWeightKg() + driverPower * 0.5;
+    double structuralWeight = driveTrainWeight * (0.3 + 0.15);
+    double oilSystemWeight = 200.0 + driverPower * 0.1;
+    setWeigthVesselShell(casingWeight);
+    setWeigthInternals(oilSystemWeight);
+    setWeightNozzle(0.0);
+    setWeightPiping(pipingWeight);
+    setWeightElectroInstrument(electricalWeight);
+    setWeightStructualSteel(structuralWeight);
+    setWeightTotal(casingWeight + oilSystemWeight + pipingWeight + electricalWeight + structuralWeight);
+
+    double couplingSpace = 0.5;
+    double auxiliarySpace = 2.0;
+    double accessWidth = 3.0;
+    double pipingHeight = 2.0;
+    setModuleLength(
+        Math.max(4.0, sizing.machineLength + motor.getMotorLengthMm() / 1000.0 + couplingSpace + auxiliarySpace));
+    setModuleWidth(Math.max(3.0, sizing.machineWidth + accessWidth));
+    setModuleHeight(Math.max(3.0, sizing.machineHeight + pipingHeight));
+  }
+
+  /**
+   * List what prevents the use of a screw or reciprocating size.
+   *
+   * @return sizing issues, and a message when the process or the requested type changed after sizing
+   */
+  private List<String> getPositiveDisplacementIssues() {
+    List<String> issues = new ArrayList<String>(positiveDisplacementSizing.getIssues());
+    Compressor compressor = (Compressor) getProcessEquipment();
+    if (compressor.getInletStream() == null || compressor.getOutletStream() == null
+        || compressor.getThermoSystem() == null
+        || !positiveDisplacementSizing.duty.isSameAs(CompressorDuty.of(compressor))) {
+      issues.add("Compressor operating point changed after sizing; rerun the process and calcDesign().");
+    }
+    return issues;
+  }
+
+  /**
+   * Check whether another compressor type was asked for after the last design.
+   *
+   * @return true when the design is out of date
+   */
+  private boolean isRequestedTypeChanged() {
+    Compressor compressor = (Compressor) getProcessEquipment();
+    String current = compressor == null ? null : compressor.getCompressorType();
+    return requestedType != (current == null ? null : CompressorType.fromName(current));
   }
 
   /**
@@ -366,7 +593,10 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
    * Configured design limits, materials and the process mechanical-loss model are preserved.
    */
   private void clearCalculatedDesign() {
+    positiveDisplacementSizing = null;
+    compressorTypeReason = "";
     impellerSizingCalculated = false;
+    automaticSizingSpeed = false;
     casingDesignCalculator = null;
     impellerSizingSpeedRPM = Double.NaN;
     impellerSizingFlowM3hr = Double.NaN;
@@ -384,7 +614,7 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
     designTemperature = Double.NaN;
     maxContinuousSpeed = Double.NaN;
     tripSpeed = Double.NaN;
-    firstCriticalSpeed = Double.NaN;
+    bareShaftFirstBendingFrequencyHz = Double.NaN;
     bearingSpan = Double.NaN;
     casingWeight = Double.NaN;
     rotorWeight = Double.NaN;
@@ -493,11 +723,11 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
   }
 
   /**
-   * Size equal-head stages at the specified shaft speed using a fixed preliminary work coefficient.
+   * Size equal-head stages at a fixed or selected shaft speed using a preliminary work coefficient.
    *
    * <p>
-   * Additional stages may satisfy the diameter, tip-speed and inlet-flow limits. If no stage count up to
-   * {@link #getMaxStagesPerCasing()} is feasible, retain the head-based candidate without clamping its dimensions;
+   * For fixed speeds, additional stages may satisfy the diameter, tip-speed and inlet-flow limits. If no stage count up
+   * to {@link #getMaxStagesPerCasing()} is feasible, retain the head-based candidate without clamping its dimensions;
    * {@link #getImpellerSizingIssues()} reports the violated limits. This is a preliminary inlet-stage screen, not an
    * aerodynamic performance map or an API 617 qualification.
    * </p>
@@ -508,7 +738,7 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
    */
   private void calculateImpellerSizing(double volumeFlowM3hr, double polytropicHead, double speedRPM) {
     impellerSizingCalculated = true;
-    impellerSizingSpeedRPM = speedRPM;
+    impellerSizingSpeedRPM = automaticSizingSpeed ? Double.NaN : speedRPM;
     impellerSizingFlowM3hr = volumeFlowM3hr;
     impellerSizingHead = polytropicHead;
     impellerDiameter = Double.NaN;
@@ -521,6 +751,10 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
       return;
     }
 
+    if (automaticSizingSpeed) {
+      selectImpellerSpeed();
+      return;
+    }
     int headBasedStages = numberOfStages;
     // Larger stage counts decrease D and U and increase the inlet flow coefficient monotonically.
     for (int stages = headBasedStages; stages > 0 && stages <= maxStagesPerCasing; stages++) {
@@ -533,6 +767,41 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
       }
     }
     setImpellerCandidate(headBasedStages);
+  }
+
+  /**
+   * Intersect the diameter and inlet-flow intervals for each equal-head stage count. At fixed tip speed U, the flow
+   * coefficient is Q/(D^2 U), so both diameter bounds map directly to rpm. Use the geometric midpoint to leave equal
+   * multiplicative margins to the limiting speeds. This is a screening choice, not an optimum.
+   */
+  private void selectImpellerSpeed() {
+    if (Double.isFinite(sizingMinimumRPM) && Double.isFinite(sizingMaximumRPM) && sizingMinimumRPM >= 0.0
+        && sizingMaximumRPM > 0.0 && sizingMinimumRPM <= sizingMaximumRPM) {
+      double flow = impellerSizingFlowM3hr / 3600.0;
+      for (int stages = numberOfStages; stages > 0 && stages <= maxStagesPerCasing; stages++) {
+        double tip = Math.sqrt(impellerSizingHead / stages * 1000.0 / WORK_COEFFICIENT);
+        double minDiameter = Math.max(MIN_IMPELLER_DIAMETER / 1000.0, Math.sqrt(flow / (tip * FLOW_COEFFICIENT_MAX)));
+        double maxDiameter = Math.min(MAX_IMPELLER_DIAMETER / 1000.0, Math.sqrt(flow / (tip * FLOW_COEFFICIENT_MIN)));
+        double lower = Math.max(sizingMinimumRPM, 60.0 * tip / (Math.PI * maxDiameter));
+        double upper = Math.min(sizingMaximumRPM, 60.0 * tip / (Math.PI * minDiameter));
+        if (upper < sizingMinimumRPM || minDiameter > MAX_IMPELLER_DIAMETER / 1000.0) {
+          break;
+        }
+        if (tip <= MAX_TIP_SPEED && lower <= upper) {
+          impellerSizingSpeedRPM = lower == upper ? lower : Math.sqrt(lower * upper);
+          setImpellerCandidate(stages);
+          if (getImpellerSizingIssues().isEmpty()) {
+            return;
+          }
+        }
+      }
+    }
+    numberOfStages = 0;
+    headPerStage = Double.NaN;
+    impellerSizingSpeedRPM = Double.NaN;
+    impellerDiameter = Double.NaN;
+    flowCoefficient = Double.NaN;
+    tipSpeed = Double.NaN;
   }
 
   /**
@@ -608,11 +877,11 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
   }
 
   /**
-   * Calculate rotor dynamics parameters.
+   * Estimate the speed envelope, bearing span and ideal bare-shaft bending frequency.
    *
    * @param operatingSpeedRPM operating speed in rpm
    */
-  private void calculateRotorDynamics(double operatingSpeedRPM) {
+  private void calculateShaftScreening(double operatingSpeedRPM) {
     // Maximum continuous speed (typically 105% of rated)
     maxContinuousSpeed = operatingSpeedRPM * 1.05;
 
@@ -622,12 +891,17 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
     // Estimate bearing span based on number of stages and impeller diameter
     bearingSpan = numberOfStages * (impellerDiameter * 0.8) + impellerDiameter;
 
-    // Simplified first critical speed estimation (Rayleigh-Ritz)
-    double stiffnessFactor = 48.0 * 2.1e11 * Math.PI * Math.pow(shaftDiameter / 2000.0, 4) / 64.0;
-    double massPerLength = 7850.0 * Math.PI * Math.pow(shaftDiameter / 2000.0, 2);
-    if (bearingSpan > 0) {
-      firstCriticalSpeed = (946.0 / (2.0 * Math.PI))
-          * Math.sqrt(stiffnessFactor / (massPerLength * Math.pow(bearingSpan / 1000.0, 3))) * 60.0;
+    // Egle (1969), NASA CR-1317, p. 6 (https://ntrs.nasa.gov/citations/19690014678):
+    // omega_1 = (pi / L)^2 sqrt(EI / (rho A)), L [m], E [Pa], I [m^4], rho A [kg/m].
+    // The idealized uniform, non-rotating bare shaft excludes disk masses, bearing dynamics and seals.
+    double diameterM = shaftDiameter / 1000.0;
+    double spanM = bearingSpan / 1000.0;
+    if (Double.isFinite(diameterM) && diameterM > 0.0 && Double.isFinite(spanM) && spanM > 0.0) {
+      double area = Math.PI * diameterM * diameterM / 4.0;
+      double secondMoment = Math.PI * Math.pow(diameterM, 4) / 64.0;
+      double massPerLength = 7850.0 * area;
+      double angularFrequency = Math.pow(Math.PI / spanM, 2) * Math.sqrt(2.1e11 * secondMoment / massPerLength);
+      bareShaftFirstBendingFrequencyHz = angularFrequency / (2.0 * Math.PI);
     }
   }
 
@@ -731,6 +1005,10 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
   public void setDesign() {
     // Apply calculated design parameters back to compressor
     Compressor compressor = (Compressor) getProcessEquipment();
+    if (positiveDisplacementSizing != null) {
+      maxDesignPower = driverPower;
+      return;
+    }
 
     // Initialize mechanical losses with calculated shaft diameter
     if (compressor.getMechanicalLosses() == null) {
@@ -820,9 +1098,10 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
     table[row][2] = "rpm";
 
     row++;
-    table[row][0] = "First Critical Speed";
-    table[row][1] = String.format("%.0f", firstCriticalSpeed);
-    table[row][2] = "rpm";
+    table[row][0] = "Bare-shaft first bending frequency (screening)";
+    double bareShaftFrequency = getBareShaftFirstBendingFrequencyHz();
+    table[row][1] = Double.isFinite(bareShaftFrequency) ? String.format("%.1f", bareShaftFrequency) : "Unavailable";
+    table[row][2] = "Hz";
 
     row++;
     table[row][0] = "Casing Weight";
@@ -864,6 +1143,33 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
   // ============================================================================
   // Getters and Setters
   // ============================================================================
+
+  /**
+   * Get the compressor type of the last design.
+   *
+   * @return centrifugal, screw or reciprocating
+   */
+  public CompressorType getDesignedType() {
+    return positiveDisplacementSizing == null ? CompressorType.CENTRIFUGAL : positiveDisplacementSizing.getType();
+  }
+
+  /**
+   * Get the reason for the compressor type.
+   *
+   * @return reason, or an empty string when no type was asked for
+   */
+  public String getCompressorTypeReason() {
+    return compressorTypeReason == null ? "" : compressorTypeReason;
+  }
+
+  /**
+   * Get the size of a screw or reciprocating compressor.
+   *
+   * @return the size, or null for a centrifugal design
+   */
+  public PositiveDisplacementSizing getPositiveDisplacementSizing() {
+    return positiveDisplacementSizing;
+  }
 
   /**
    * Get the calculated number of stages.
@@ -940,7 +1246,38 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
   }
 
   /**
-   * Get the fixed shaft speed used to size the impeller.
+   * Check whether mechanical sizing selected a preliminary shaft speed independently of the process.
+   *
+   * @return true for a selected speed, false for fixed or unavailable speed
+   */
+  public boolean isImpellerSpeedSelected() {
+    return impellerSizingCalculated && automaticSizingSpeed && Double.isFinite(impellerSizingSpeedRPM);
+  }
+
+  /**
+   * Check whether the impeller screen supports using the preliminary dimensions and weight.
+   *
+   * @return true only for a current feasible screen with calculated shaft and skid weight
+   */
+  public boolean isGeometryAndWeightValid() {
+    boolean shaftValid = positiveDisplacementSizing != null || Double.isFinite(shaftDiameter) && shaftDiameter > 0.0;
+    return isImpellerSizingFeasible() && shaftValid && Double.isFinite(getWeightTotal()) && getWeightTotal() > 0.0;
+  }
+
+  /**
+   * Get the implied multiplier from a synchronous two-pole motor to the compressor shaft.
+   *
+   * @param frequencyHz positive supply frequency in Hz
+   * @return shaft rpm divided by synchronous motor rpm, or NaN for invalid inputs or infeasible sizing
+   */
+  public double getTwoPoleGearRatio(double frequencyHz) {
+    return Double.isFinite(frequencyHz) && frequencyHz > 0.0 && isImpellerSizingFeasible()
+        ? impellerSizingSpeedRPM / (60.0 * frequencyHz)
+        : Double.NaN;
+  }
+
+  /**
+   * Get the fixed or selected shaft speed used to size the impeller.
    *
    * @return sizing speed in rpm, or NaN before sizing
    */
@@ -958,8 +1295,7 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
   }
 
   /**
-   * Qualify weights derived from the fixed-speed impeller candidate. Preserve the shaft speed because changing it
-   * independently of the compressor would invalidate the common basis for diameter, torque and rotor dynamics.
+   * Qualify the geometry and weight from the last preliminary impeller screen.
    *
    * @return equipment, sizing speed and violated limits, or an empty string when the inlet screen passes
    */
@@ -969,9 +1305,15 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
       return "";
     }
     String name = getProcessEquipment() == null ? "Compressor" : getProcessEquipment().getName();
+    if (positiveDisplacementSizing != null) {
+      return name + ": sizing as a " + getDesignedType().getLabel() + " compressor failed. " + String.join(" ", issues);
+    }
+    if (automaticSizingSpeed && !isImpellerSpeedSelected()) {
+      return name + ": impeller sizing failed. Geometry and weight unavailable. " + String.join(" ", issues);
+    }
     return name + ": impeller sizing failed at " + impellerSizingSpeedRPM
-        + " rpm. Verify shaft speed before using the skid weight or weight-based estimates. "
-        + String.join(" ", issues);
+        + " rpm. Verify shaft speed before using the skid weight or weight-based estimates. " + String.join(" ", issues)
+        + (requestedType == null ? " Set compressorType to auto to also try screw and reciprocating compressors." : "");
   }
 
   /**
@@ -982,12 +1324,29 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
    * downstream-stage aerodynamics, rotor dynamics, casing design or a vendor compressor map.
    * </p>
    *
+   * <p>
+   * For a screw or reciprocating design the list holds the sizing issues of that machine, so that one check covers all
+   * types.
+   * </p>
+   *
    * @return independent list of violated limits and stale-input diagnostics
    */
   public List<String> getImpellerSizingIssues() {
     List<String> issues = new ArrayList<String>();
+    if ((impellerSizingCalculated || positiveDisplacementSizing != null) && isRequestedTypeChanged()) {
+      issues.add("Compressor type changed after sizing; rerun calcDesign().");
+      return issues;
+    }
+    if (positiveDisplacementSizing != null) {
+      return getPositiveDisplacementIssues();
+    }
     if (!impellerSizingCalculated) {
       issues.add("Impeller sizing has not been calculated or geometry was overridden; run calcDesign().");
+      return issues;
+    }
+    if (automaticSizingSpeed && !isImpellerSpeedSelected() && Double.isFinite(impellerSizingFlowM3hr)
+        && impellerSizingFlowM3hr > 0.0 && Double.isFinite(impellerSizingHead) && impellerSizingHead > 0.0) {
+      issues.add("No feasible stage count and shaft speed within the configured speed, casing and impeller limits.");
       return issues;
     }
     if (!Double.isFinite(impellerSizingSpeedRPM) || impellerSizingSpeedRPM <= 0.0
@@ -1002,8 +1361,11 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
       issues.add("Compressor is missing or not properly initialized; rerun the process and calcDesign().");
       return issues;
     }
-    if (Double.compare(compressor.getSpeed(), impellerSizingSpeedRPM) != 0
-        || Double.compare(compressor.getInletStream().getFlowRate("m3/hr"), impellerSizingFlowM3hr) != 0
+    boolean speedChanged = automaticSizingSpeed
+        ? !compressor.canSelectMechanicalDesignSpeed() || compressor.getMinimumSpeed() != sizingMinimumRPM
+            || compressor.getMaximumSpeed() != sizingMaximumRPM
+        : Double.compare(compressor.getSpeed(), impellerSizingSpeedRPM) != 0;
+    if (speedChanged || Double.compare(compressor.getInletStream().getFlowRate("m3/hr"), impellerSizingFlowM3hr) != 0
         || Double.compare(compressor.getPolytropicFluidHead(), impellerSizingHead) != 0) {
       issues.add("Compressor speed, inlet flow or head changed after sizing; rerun the process and calcDesign().");
     }
@@ -1085,12 +1447,23 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
   }
 
   /**
-   * Get first lateral critical speed.
+   * Gets the assembled rotor's first lateral critical speed.
    *
-   * @return first critical speed in rpm
+   * @return NaN, because this mechanical design has no assembled rotor-bearing model
    */
   public double getFirstCriticalSpeed() {
-    return firstCriticalSpeed;
+    return Double.NaN;
+  }
+
+  /**
+   * Gets the first bending frequency of an ideal uniform, simply supported and non-rotating bare shaft.
+   *
+   * @return shaft screening frequency in Hz, or NaN for unavailable geometry
+   */
+  public double getBareShaftFirstBendingFrequencyHz() {
+    return Double.isFinite(bareShaftFirstBendingFrequencyHz) && bareShaftFirstBendingFrequencyHz > 0.0
+        ? bareShaftFirstBendingFrequencyHz
+        : Double.NaN;
   }
 
   /**
@@ -1631,7 +2004,9 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
     double suctionPressure = compressor.getInletStream().getPressure("bara");
     double dischargePressure = compressor.getOutletStream().getPressure("bara");
     double totalPressureRatio = dischargePressure / suctionPressure;
-    if (numberOfStages > 0) {
+    // The limits for pressure ratio per stage and surge apply to centrifugal compressors only
+    boolean centrifugal = positiveDisplacementSizing == null;
+    if (centrifugal && numberOfStages > 0) {
       double pressureRatioPerStage = Math.pow(totalPressureRatio, 1.0 / numberOfStages);
       if (!validatePressureRatioPerStage(pressureRatioPerStage)) {
         result.addIssue("Pressure ratio per stage " + String.format("%.2f", pressureRatioPerStage) + " exceeds maximum "
@@ -1640,7 +2015,7 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
     }
 
     // Validate surge margin
-    if (surgeMarginPercent < 10.0) {
+    if (centrifugal && surgeMarginPercent < 10.0) {
       result.addIssue("Surge margin " + String.format("%.1f", surgeMarginPercent) + "% below recommended minimum 10%");
     }
 

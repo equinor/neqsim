@@ -9,9 +9,12 @@
 package neqsim.thermo.util.constants;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Ion parameters from the Maribo-Mogensen PhD thesis (Tables 6.6, 6.11).
@@ -32,15 +35,24 @@ import java.util.Map;
  *
  * <h2>Refitted ion-water parameters of the short-range form</h2>
  * <p>
- * The thesis parameters belong to the Huron-Vidal/NRTL form of e-CPA. NeqSim's default form uses them in the
+ * The thesis parameters belong to the Huron-Vidal/NRTL form of e-CPA. NeqSim's short-range form uses them in the
  * short-range term {@code F = W / (nT T (1 - η))}, and with the thermodynamically consistent amount derivatives of that
  * term they do not reproduce activity data. The parameters of Na+, K+, Ca2+ and Mg2+ were therefore refitted on
  * 2026-11-29, with Cl- kept at its thesis value: u⁰ at 298.15 K and uᵀ at 323.15 K, each by least squares on the
  * logarithm of the molality-scale mean ionic activity coefficient ({@code getMolalMeanIonicActivity}) and on the
  * osmotic coefficient of the chloride at 0.1, 0.25, 0.5, 1, 1.5, 2 and 3 mol/kg. The reference is the PHREEQC
  * pitzer.dat parameter set as implemented and qualified in {@code PitzerParameterDatasets}. Average absolute deviations
- * at 298.15 K: NaCl 2.0 % in γ± and 1.2 % in φ, KCl 1.4 % and 0.8 %, CaCl2 7.1 % and 4.4 %, MgCl2 8.1 % and 4.7 %. All
- * other ions keep their thesis or estimated values and have not been checked against data in this form.
+ * at 298.15 K: NaCl 2.0 % in γ± and 1.2 % in φ, KCl 1.4 % and 0.8 %, CaCl2 7.1 % and 4.4 %, MgCl2 8.1 % and 4.7 %.
+ * </p>
+ *
+ * <p>
+ * Sr2+, Ba2+ and SO4-2 were refitted the same way on 2026-12-29, with the ion diameters unchanged and Cl- and Na+ kept
+ * at the values above: Sr2+ on SrCl2 and SO4-2 on Na2SO4, at 0.1 to 3 mol/kg against the same reference. Ba2+ was
+ * fitted on BaCl2 at 298.15 K and 0.1 to 1.5 mol/kg against Pitzer and Mayorga (1973), because the osmotic coefficient
+ * of the pitzer.dat row falls above 1 mol/kg where measured values rise. No traceable reference for BaCl2 at other
+ * temperatures was found, so uᵀ of Ba2+ is unchanged. Average absolute deviations at 298.15 K: SrCl2 7.1 % in γ± and
+ * 4.4 % in φ, BaCl2 7.7 % and 4.6 %, Na2SO4 3.4 % and 3.6 %. All other ions keep their thesis or estimated values and
+ * have not been checked against data in this form, see {@link #isShortRangeCheckedAgainstData(String)}.
  * </p>
  *
  * <h2>Huron-Vidal form</h2>
@@ -55,8 +67,8 @@ import java.util.Map;
  * the activity coefficients of mixed NaCl-KCl at 3 mol/kg. The reference is the PHREEQC pitzer.dat catalogue in
  * {@code PitzerParameterDatasets}. Average absolute deviations at 298.15 K, single salt and mixtures with NaCl: KCl 2.5
  * % in γ± and 0.6 % in φ, 2.2 % and 1.9 %; CaCl2 3.1 % and 2.2 %, 1.6 % and 1.7 %; MgCl2 3.7 % and 2.4 %, 1.6 % and 1.9
- * %. Density was not part of the fit for these three ions, because the repository holds no density reference for their
- * salts; their diameters are effective values.
+ * %. Density was not part of the fit for these three ions, so their default diameters are effective values. The
+ * optional density fit is documented separately.
  * </p>
  *
  * <h2>Born Radius Correlations (Maribo-Mogensen Table 6.6)</h2>
@@ -114,6 +126,19 @@ public final class IonParametersMM {
   /** Ion parameters of the Huron-Vidal form of e-CPA, by ion name. */
   private static final Map<String, HuronVidalIonData> HURON_VIDAL_DATA = new HashMap<String, HuronVidalIonData>();
 
+  /** Experimental joint fit of aqueous CaCl2 density and Pitzer activities. */
+  private static final HuronVidalIonData DENSITY_CA = new HuronVidalIonData(2.6616, 1.73, -5480.8, 2668.7, 1307.5);
+  /** Experimental joint fit of aqueous MgCl2 density and Pitzer activities. */
+  private static final HuronVidalIonData DENSITY_MG = new HuronVidalIonData(2.4967, 1.46, -8240.8, 2668.7, -7068.4);
+
+  /** Fitted Huron-Vidal energies of ions with MEG and methanol, by ion name, a vertical bar and the solvent name. */
+  private static final Map<String, HuronVidalSolventEnergy> HURON_VIDAL_COSOLVENT_DATA = new HashMap<String, HuronVidalSolventEnergy>();
+
+  /** Ions whose short-range ion-water parameters were compared with activity data, with all their names. */
+  private static final Set<String> SHORT_RANGE_CHECKED_IONS = Collections
+      .unmodifiableSet(new HashSet<String>(Arrays.asList("Na+", "K+", "Mg2+", "Mg++", "Ca2+", "Ca++", "Sr2+", "Sr++",
+          "Ba2+", "Ba++", "Cl-", "SO4-2", "SO42-", "SO4--")));
+
   /** Map of (ion + solvent) key to solvent-specific interaction parameters. */
   private static final Map<String, SolventInteractionData> SOLVENT_SPECIFIC_DATA = new HashMap<String, SolventInteractionData>();
 
@@ -138,6 +163,22 @@ public final class IonParametersMM {
     HURON_VIDAL_DATA.put("Ca++", new HuronVidalIonData(3.756, 1.73, -1478.0, 2668.7, -8675.1)); // NeqSim alias
     HURON_VIDAL_DATA.put("Mg2+", new HuronVidalIonData(3.749, 1.46, -2154.9, 2668.7, -14650.4));
     HURON_VIDAL_DATA.put("Mg++", new HuronVidalIonData(3.749, 1.46, -2154.9, 2668.7, -14650.4)); // NeqSim alias
+
+    // Ion-MEG and ion-methanol energies, fitted 2026-12-28 with the ion-water values above fixed. Only the energy at
+    // 298.15 K is fitted; the temperature amplitude is that of the ion with water. Na+ and Cl- share one value. No
+    // hydrate data were used. Data and deviations: docs/thermo/electrolyte_cpa_mm.md. Mg2+ with MEG has no data.
+    putCosolventEnergy("Na+", "MEG", -1092.6);
+    putCosolventEnergy("Cl-", "MEG", -1092.6);
+    putCosolventEnergy("K+", "MEG", 277.0);
+    putCosolventEnergy("Ca2+", "MEG", -4648.4);
+    putCosolventEnergy("Ca++", "MEG", -4648.4); // NeqSim alias
+    putCosolventEnergy("Na+", "methanol", -863.6);
+    putCosolventEnergy("Cl-", "methanol", -863.6);
+    putCosolventEnergy("K+", "methanol", 987.0);
+    putCosolventEnergy("Ca2+", "methanol", -3095.5);
+    putCosolventEnergy("Ca++", "methanol", -3095.5); // NeqSim alias
+    putCosolventEnergy("Mg2+", "methanol", -3760.8);
+    putCosolventEnergy("Mg++", "methanol", -3760.8); // NeqSim alias
 
     // Monovalent cations - Maribo-Mogensen Table 6.11
     ION_DATA.put("Li+", new IonData(1.800, -1070.0, -8.94, 1));
@@ -170,19 +211,22 @@ public final class IonParametersMM {
     ION_DATA.put("Mg++", new IonData(2.100, -3289.7, -14.378, 2)); // NeqSim alias
     ION_DATA.put("Ca2+", new IonData(2.374, -2697.6, -17.185, 2));
     ION_DATA.put("Ca++", new IonData(2.374, -2697.6, -17.185, 2)); // NeqSim alias
-    ION_DATA.put("Sr2+", new IonData(2.680, 4200.0, -28.0, 2));
-    ION_DATA.put("Sr++", new IonData(2.680, 4200.0, -28.0, 2)); // NeqSim alias
-    ION_DATA.put("Ba2+", new IonData(2.920, 4800.0, -25.0, 2));
-    ION_DATA.put("Ba++", new IonData(2.920, 4800.0, -25.0, 2)); // NeqSim alias
+    // Sr2+: u0 and uT refitted 2026-12-29 on SrCl2 (before: 4200.0/-28.0). Ba2+: u0 refitted 2026-12-29 on BaCl2 at
+    // 298.15 K (before: 4800.0), uT unchanged. See the class comment.
+    ION_DATA.put("Sr2+", new IonData(2.680, -2558.9, -30.927, 2));
+    ION_DATA.put("Sr++", new IonData(2.680, -2558.9, -30.927, 2)); // NeqSim alias
+    ION_DATA.put("Ba2+", new IonData(2.920, -2170.0, -25.0, 2));
+    ION_DATA.put("Ba++", new IonData(2.920, -2170.0, -25.0, 2)); // NeqSim alias
     ION_DATA.put("Fe2+", new IonData(2.280, 3200.0, -35.0, 2)); // Ferrous
     ION_DATA.put("Fe++", new IonData(2.280, 3200.0, -35.0, 2)); // NeqSim alias
     ION_DATA.put("Zn2+", new IonData(2.200, 3400.0, -36.0, 2)); // Zinc
     ION_DATA.put("Zn++", new IonData(2.200, 3400.0, -36.0, 2)); // NeqSim alias
 
     // Divalent anions
-    ION_DATA.put("SO4-2", new IonData(3.800, -4500.0, 8.0, -2));
-    ION_DATA.put("SO42-", new IonData(3.800, -4500.0, 8.0, -2)); // Alternative name
-    ION_DATA.put("SO4--", new IonData(3.800, -4500.0, 8.0, -2)); // NeqSim alias
+    // SO4-2: u0 and uT refitted 2026-12-29 on Na2SO4 (before: -4500.0/8.0); see the class comment.
+    ION_DATA.put("SO4-2", new IonData(3.800, -1783.8, 11.262, -2));
+    ION_DATA.put("SO42-", new IonData(3.800, -1783.8, 11.262, -2)); // Alternative name
+    ION_DATA.put("SO4--", new IonData(3.800, -1783.8, 11.262, -2)); // NeqSim alias
     ION_DATA.put("CO3-2", new IonData(3.600, -5000.0, 9.0, -2));
     ION_DATA.put("CO32-", new IonData(3.600, -5000.0, 9.0, -2)); // Alternative name
     ION_DATA.put("CO3--", new IonData(3.600, -5000.0, 9.0, -2)); // NeqSim alias
@@ -253,6 +297,34 @@ public final class IonParametersMM {
   }
 
   /**
+   * Stores a fitted ion-solvent energy with the temperature function of the ion-water energy.
+   *
+   * @param ionName ion name, already present in the Huron-Vidal table
+   * @param solventName component name of the solvent
+   * @param uRef interaction energy over R at 298.15 K in kelvin
+   */
+  private static void putCosolventEnergy(String ionName, String solventName, double uRef) {
+    HuronVidalIonData water = HURON_VIDAL_DATA.get(ionName);
+    HURON_VIDAL_COSOLVENT_DATA.put(ionName + "|" + solventName,
+        new HuronVidalSolventEnergy(uRef, water.tAlpha, water.alpha));
+  }
+
+  /**
+   * Get the fitted Huron-Vidal energy between an ion and MEG or methanol.
+   *
+   * <p>
+   * The values belong to the default Huron-Vidal ion parameters, not to the density fit.
+   * </p>
+   *
+   * @param ionName component name of the ion
+   * @param solventName component name of the solvent
+   * @return the fitted energy, or null if there is none
+   */
+  public static HuronVidalSolventEnergy getFittedCosolventEnergy(String ionName, String solventName) {
+    return HURON_VIDAL_COSOLVENT_DATA.get(ionName + "|" + solventName);
+  }
+
+  /**
    * Get ion data for a given ion name.
    *
    * @param ionName the name of the ion (e.g., "Na+", "Cl-", "Ca2+")
@@ -263,6 +335,21 @@ public final class IonParametersMM {
   }
 
   /**
+   * Tells whether the short-range ion-water parameters of an ion were compared with activity and osmotic coefficients.
+   *
+   * <p>
+   * The class comment gives the salts, the ranges and the deviations. For any other ion the parameters are thesis or
+   * estimated values, and results can be wrong in sign as well as in size.
+   * </p>
+   *
+   * @param ionName component name of the ion, for example "SO4--"
+   * @return true for Na+, K+, Mg2+, Ca2+, Sr2+, Ba2+, Cl- and SO4-2 under any of their names, false otherwise
+   */
+  public static boolean isShortRangeCheckedAgainstData(String ionName) {
+    return SHORT_RANGE_CHECKED_IONS.contains(ionName);
+  }
+
+  /**
    * Get the ion parameters of the Huron-Vidal form of e-CPA.
    *
    * @param ionName the name of the ion (e.g., "Na+", "Cl-")
@@ -270,6 +357,99 @@ public final class IonParametersMM {
    */
   public static HuronVidalIonData getHuronVidalIonData(String ionName) {
     return HURON_VIDAL_DATA.get(ionName);
+  }
+
+  /**
+   * Selects the optional joint fit for divalent chlorides without modifying the shared parameter table. The diameter,
+   * reference energy and amplitude replace the activity-only fit for Ca and Mg. The Born radius and characteristic
+   * temperature remain fixed. See docs/thermo/electrolyte_cpa_mm.md for data, objective and transfer limits.
+   *
+   * @param ionName ion name or database alias
+   * @param densityFit true to use the joint activity and density calibration
+   * @return immutable parameters or null for an unsupported ion
+   */
+  public static HuronVidalIonData getHuronVidalIonData(String ionName, boolean densityFit) {
+    if (densityFit) {
+      if ("Ca++".equals(ionName) || "Ca2+".equals(ionName)) {
+        return DENSITY_CA;
+      }
+      if ("Mg++".equals(ionName) || "Mg2+".equals(ionName)) {
+        return DENSITY_MG;
+      }
+    }
+    return getHuronVidalIonData(ionName);
+  }
+
+  /**
+   * Interaction energy between an ion and a neutral component other than water in the Huron-Vidal form of e-CPA.
+   *
+   * <p>
+   * The temperature function is that of the water-ion energy, see {@link HuronVidalIonData}. An amplitude of zero gives
+   * a constant energy. Without an explicit setting in the fluid the energy is zero. Fitted values for MEG and methanol
+   * are returned by {@link #getFittedCosolventEnergy}.
+   * </p>
+   *
+   * @author Even Solbraa
+   * @version 1.0
+   */
+  public static final class HuronVidalSolventEnergy implements java.io.Serializable {
+    /** Serialization version UID. */
+    private static final long serialVersionUID = 1000L;
+    /** Interaction energy over R at 298.15 K [K]. */
+    public final double uRef;
+    /** Temperature parameter of the interaction energy [K]. */
+    public final double tAlpha;
+    /** Amplitude of the temperature dependence of the interaction energy [K]. */
+    public final double alpha;
+
+    /**
+     * Constructor for HuronVidalSolventEnergy.
+     *
+     * @param uRef interaction energy over R at 298.15 K in kelvin
+     * @param tAlpha temperature parameter in kelvin, above zero
+     * @param alpha amplitude of the temperature dependence in kelvin
+     * @throws IllegalArgumentException if a value is not finite or the temperature parameter is not positive
+     */
+    public HuronVidalSolventEnergy(double uRef, double tAlpha, double alpha) {
+      if (!Double.isFinite(uRef) || !Double.isFinite(alpha) || !Double.isFinite(tAlpha) || tAlpha <= 0.0) {
+        throw new IllegalArgumentException(
+            "Ion-solvent energy needs finite uRef and alpha and a finite tAlpha above zero");
+      }
+      this.uRef = uRef;
+      this.tAlpha = tAlpha;
+      this.alpha = alpha;
+    }
+
+    /**
+     * Calculate the interaction energy over R.
+     *
+     * @param temperature temperature in kelvin
+     * @return interaction energy over R in kelvin
+     */
+    public double getInteractionEnergy(double temperature) {
+      double current = 1.0 - temperature / tAlpha;
+      double reference = 1.0 - T_REF / tAlpha;
+      return uRef + alpha * (current * current - reference * reference);
+    }
+
+    /**
+     * Calculate the temperature derivative of the interaction energy over R.
+     *
+     * @param temperature temperature in kelvin
+     * @return derivative in K/K
+     */
+    public double getInteractionEnergydT(double temperature) {
+      return -2.0 * alpha * (1.0 - temperature / tAlpha) / tAlpha;
+    }
+
+    /**
+     * Calculate the second temperature derivative of the interaction energy over R.
+     *
+     * @return second derivative in 1/K
+     */
+    public double getInteractionEnergydTdT() {
+      return 2.0 * alpha / (tAlpha * tAlpha);
+    }
   }
 
   /**

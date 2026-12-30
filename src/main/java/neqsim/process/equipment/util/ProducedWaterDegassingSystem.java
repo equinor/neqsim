@@ -617,6 +617,14 @@ public class ProducedWaterDegassingSystem implements Serializable {
     degasserEmissions = new EmissionsCalculator(degasser);
     cfuEmissions = new EmissionsCalculator(cfu);
     caissonEmissions = new EmissionsCalculator(caisson);
+
+    // The same water passes all stages, so a comparison of one stage can be checked against its rate.
+    double waterRate_m3hr = waterFlowRate_kghr / 1000.0;
+    if (waterRate_m3hr > 0.0) {
+      degasserEmissions.setProducedWaterRate(waterRate_m3hr);
+      cfuEmissions.setProducedWaterRate(waterRate_m3hr);
+      caissonEmissions.setProducedWaterRate(waterRate_m3hr);
+    }
   }
 
   /**

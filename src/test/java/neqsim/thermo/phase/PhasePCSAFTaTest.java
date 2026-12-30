@@ -65,7 +65,10 @@ public class PhasePCSAFTaTest {
     }
   }
 
-  /** Check distinct vapour and liquid solutions with two compatible partners per 4C site. */
+  /**
+   * Check distinct vapour and liquid solutions with one compatible partner per site, since PC-SAFT uses two sites (2B)
+   * for water.
+   */
   @Test
   void waterAssociatesOnBothLowPressureRoots() {
     SystemPCSAFTa fluid = new SystemPCSAFTa(300.0, 0.05);
@@ -77,16 +80,15 @@ public class PhasePCSAFTaTest {
     Assertions.assertTrue(fluid.getPhase(1).getZ() < 0.01);
     for (int root = 0; root < 2; root++) {
       PhasePCSAFTa phase = (PhasePCSAFTa) fluid.getPhase(root);
-      double delta = phase.cpamix.calcDelta(0, 2, 0, 0, phase, 300.0, 0.05, 1);
-      double x = 2.0 / (1.0 + Math.sqrt(1.0 + 8.0 * delta / phase.getMolarVolume()));
-      Assertions.assertArrayEquals(new double[] {x, x, x, x}, ((ComponentPCSAFTa) phase.getComponent(0)).getXsite(),
-          1e-10);
+      double delta = phase.cpamix.calcDelta(0, 1, 0, 0, phase, 300.0, 0.05, 1);
+      double x = 2.0 / (1.0 + Math.sqrt(1.0 + 4.0 * delta / phase.getMolarVolume()));
+      Assertions.assertArrayEquals(new double[] {x, x}, ((ComponentPCSAFTa) phase.getComponent(0)).getXsite(), 1e-10);
       Assertions.assertTrue(phase.FCPA() < 0.0);
       Assertions.assertEquals(0.05, phase.calcPressure(), 1e-8);
     }
   }
 
-  /** Each site has two compatible water partners and one compatible methanol partner. */
+  /** Each site has one compatible water partner and one compatible methanol partner. */
   @Test
   void waterMethanolSitesIncludeCrossAssociation() {
     SystemPCSAFTa fluid = new SystemPCSAFTa(280.0, 10.0);
@@ -102,7 +104,7 @@ public class PhasePCSAFTaTest {
         for (int j = 0; j < 2; j++) {
           ComponentPCSAFTa partner = (ComponentPCSAFTa) phase.getComponent(j);
           double delta = phase.cpamix.calcDelta(0, 1, i, j, phase, 280.0, 10.0, 2);
-          sum += (j == 0 ? 2.0 : 1.0) * partner.getNumberOfMolesInPhase() * partner.getXsite()[0] * delta;
+          sum += partner.getNumberOfMolesInPhase() * partner.getXsite()[0] * delta;
         }
         for (double x : ((ComponentPCSAFTa) phase.getComponent(i)).getXsite()) {
           Assertions.assertEquals(1.0, x * (1.0 + sum / phase.getTotalVolume()), 1e-10);

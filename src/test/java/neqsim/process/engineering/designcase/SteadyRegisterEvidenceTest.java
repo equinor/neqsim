@@ -14,6 +14,7 @@ import neqsim.process.engineering.model.EngineeringEdge;
 import neqsim.process.engineering.model.EngineeringEdge.Kind;
 import neqsim.process.engineering.model.EngineeringGraph;
 import neqsim.process.engineering.model.EngineeringNode;
+import neqsim.process.engineering.pid.PidElementType;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.processmodel.SimulationResult;
@@ -252,5 +253,133 @@ class SteadyRegisterEvidenceTest {
     measure(feed);
     graph.addNode(new EngineeringNode("sig", EngineeringNode.Kind.SIGNAL_CONNECTION, "sig", "signal"));
     blocked("unsupported coupling");
+  }
+
+  /**
+   * Prepares the same circuit on either side of the register completeness boundary.
+   *
+   * @param projectLinks true to project the material links from the register
+   * @return construction result without execution
+   */
+  SimulationResult prepareRoute(boolean projectLinks) {
+    if (projectLinks) {
+      return prepare();
+    }
+    JsonObject wired = model.deepCopy();
+    wired.getAsJsonArray("process").get(1).getAsJsonObject().addProperty("inlet", "feed");
+    wired.getAsJsonArray("process").get(2).getAsJsonObject().addProperty("inlet", "letdown.outlet");
+    return SteadyStateIntake.prepare(wired, sheet, graph, omissions);
+  }
+
+  /**
+   * Neither path may return a runnable process after a conflict.
+   *
+   * @param detail expected diagnostic fragment
+   */
+  private void rejectBoth(String detail) {
+    String original = graph.toJson();
+    for (boolean projectLinks : new boolean[] {false, true}) {
+      SimulationResult result = prepareRoute(projectLinks);
+      assertFalse(result.isSuccess(), detail);
+      assertNull(result.getProcessSystem());
+      assertTrue(result.getErrors().toString().contains(detail), () -> result.getErrors().toString());
+    }
+    assertEquals(original, graph.toJson());
+  }
+
+  /** A class conflict must also block a caller that supplies its own material inlets. */
+  @Test
+  void rejectsSpecializedClassOnExplicitTopology() {
+    measure(feed);
+    valve.putProperty("javaClass", "example.ShutdownValve");
+    rejectBoth("example.ShutdownValve");
+  }
+
+  /** Functional intent cannot be established from a generic valve class or a plausible pressure. */
+  @Test
+  void rejectsSpecialFunctionsEvenWithoutJavaClass() {
+    measure(feed);
+    valve.putProperty("javaClass", null);
+    for (PidElementType role : new PidElementType[] {PidElementType.SHUTDOWN_VALVE, PidElementType.SAFETY_RELIEF_VALVE,
+        PidElementType.BLOWDOWN_VALVE, PidElementType.RUPTURE_DISK, PidElementType.CHECK_VALVE,
+        PidElementType.ISOLATION_VALVE}) {
+      valve.putProperty("pidElementType", role.name());
+      rejectBoth(role.name());
+    }
+    valve.putProperty("pidElementType", "UNRECOGNIZED");
+    rejectBoth("pidElementType");
+  }
+
+  /** Normal operating position is distinct from an actuator's fail action. */
+  @Test
+  void rejectsClosedOrUncertainFlowPath() {
+    measure(feed);
+    valve.putProperty("NormalPosition", "Closed");
+    rejectBoth("NormalPosition");
+    valve.putProperty("NormalPosition", "unknown");
+    rejectBoth("NormalPosition");
+    valve.putProperty("NormalPosition", "Open").putProperty("normalPosition", "Closed");
+    rejectBoth("normalPosition");
+  }
+
+  /** A role-bearing valve cannot point at a separator even without a category or implementation. */
+  @Test
+  void rejectsMisassignedValveFunction() {
+    measure(feed);
+    vessel.putProperty("pidElementType", PidElementType.CONTROL_VALVE.name());
+    rejectBoth(vessel.getId());
+    vessel.putProperty("pidElementType", null).putProperty("physicalCategory", "VALVE");
+    rejectBoth("expected a throttling valve");
+  }
+
+  /** Both routes must preserve case-local evidence and the material balance over the pressure reduction. */
+  @Test
+  void recordsNormalControlValveAndClosesBalance() {
+    measure(feed);
+    valve.putProperty("pidElementType", PidElementType.CONTROL_VALVE.name()).putProperty("NormalPosition", "Open")
+        .putProperty("failAction", "Closed");
+    String original = graph.toJson();
+    for (boolean projectLinks : new boolean[] {false, true}) {
+      SimulationResult result = prepareRoute(projectLinks);
+      assertTrue(result.isSuccess(), () -> result.getErrors().toString());
+      JsonObject evidence = result.getMetadata().getAsJsonObject("engineeringIntake").getAsJsonObject("valveEvidence")
+          .getAsJsonObject(valve.getId()).getAsJsonObject("letdown");
+      assertEquals("CONTROL_VALVE", evidence.get("pidElementType").getAsString());
+      assertEquals("Open", evidence.get("NormalPosition").getAsString());
+      assertEquals(ThrottlingValve.class.getName(), evidence.get("javaClass").getAsString());
+      result.getProcessSystem().run();
+      Separator lp = (Separator) result.getProcessSystem().getUnit("LP");
+      assertEquals(10.0, lp.getInletStreams().get(0).getPressure("bara"), 1e-9);
+      double product = lp.getGasOutStream().getFlowRate("kg/hr") + lp.getLiquidOutStream().getFlowRate("kg/hr");
+      assertEquals(10000.0, product, 1e-6);
+    }
+    assertEquals(original, graph.toJson());
+  }
+
+  /** A pressure difference is a loss, independent of the valve's fail action or drawing tag. */
+  @Test
+  void retainsLegacyThrottleWithoutInferringAControlLoop() {
+    measure(feed);
+    JsonObject properties = model.getAsJsonArray("process").get(1).getAsJsonObject().getAsJsonObject("properties");
+    properties.remove("outletPressure");
+    properties.add("deltaPressure", JsonParser.parseString("[2800,\"kPa\"]"));
+    EngineeringNode spare = asset("PSV-90", EngineeringNode.Kind.EQUIPMENT, null).putProperty("pidElementType",
+        PidElementType.SAFETY_RELIEF_VALVE.name());
+    omissions.put(spare.getId(), "Standby relief branch outside normal flow");
+    for (boolean projectLinks : new boolean[] {false, true}) {
+      SimulationResult result = prepareRoute(projectLinks);
+      assertTrue(result.isSuccess(), () -> result.getErrors().toString());
+      JsonObject evidence = result.getMetadata().getAsJsonObject("engineeringIntake");
+      assertTrue(evidence.getAsJsonObject("omissions").has(spare.getId()));
+      JsonObject valves = evidence.getAsJsonObject("valveEvidence");
+      assertEquals(1, valves.size());
+      JsonObject detail = valves.getAsJsonObject(valve.getId()).getAsJsonObject("letdown");
+      assertFalse(detail.has("pidElementType"));
+      assertFalse(detail.has("NormalPosition"));
+      result.getProcessSystem().run();
+      Separator lp = (Separator) result.getProcessSystem().getUnit("LP");
+      // The absolute feed pressure is 40 bara. A 2800 kPa differential is 28 bar.
+      assertEquals(12.0, lp.getInletStreams().get(0).getPressure("bara"), 1e-9);
+    }
   }
 }

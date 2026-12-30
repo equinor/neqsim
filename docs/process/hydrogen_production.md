@@ -67,7 +67,7 @@ capture, or vendor reactor design data.
 | Technology | NeqSim pattern | Maturity | Remaining high-fidelity scope |
 |---|---|---:|---|
 | Steam methane reforming (SMR) | `ReformerFurnace` + `CatalyticTubeReformer` + `FurnaceBurner` | 4/5 | Detailed radiant-box view factors, burner CFD, tube metallurgy/vendor rating |
-| Autothermal reforming (ATR) | `AutothermalReformer` with `SyngasBurnerZone` + catalytic `GibbsReactor` | 4/5 | Burner aerodynamics, oxygen-mixing CFD, rate-based catalyst bed calibration |
+| Autothermal reforming (ATR) | `AutothermalReformer` with `SyngasBurnerZone` (adiabatic equilibrium with heat of formation) | 4/5 | Burner aerodynamics, oxygen-mixing CFD, rate-based catalyst bed calibration |
 | Partial oxidation (POX) | `PartialOxidationReactor` + `SyngasBurnerZone` + `QuenchSection` | 3/5 | Fast-quench kinetics, refractory thermal model, soot/coke kinetics |
 
 ### Direct catalytic tube reformer
@@ -109,6 +109,19 @@ converges to about 81% methane conversion. The regression requires conversion
 between 75% and 90%, positive heat duty, a steam-to-carbon ratio of 3.0, and an
 outlet pressure of 23 bara. The duty includes feed heating from 650 K to the
 specified reforming temperature as well as the equilibrium reaction enthalpy.
+`hasConverged()` tells whether the composition and the duty can be used.
+
+A **positive duty means heat that the reformer needs.** For the shift reactor, `getHeatDutyKW()` is positive for heat
+that is **released**.
+
+Duty for 1 mol/s methane with a feed at 500 °C, compared with Cantera 3 (GRI-Mech 3.0, ideal gas equilibrium):
+
+| Outlet | Steam/carbon | Duty, Cantera, kW | Accepted deviation in the test |
+|---|---|---|---|
+| 850 °C, 25 bara | 3.0 | 238.4 | 3 % |
+| 750 °C, 20 bara | 3.0 | 172.6 | 3 % |
+| 650 °C, 5 bara | 2.5 | 137.2 | 3 % |
+| 950 °C, 30 bara | 1.5 | 232.4 | 3 % |
 
 The class is a screening equilibrium model. It does not represent reaction-rate
 limits, axial profiles, burner CFD, detailed radiation, catalyst-pellet transport,
@@ -132,9 +145,19 @@ double heatBalance = furnace.getHeatBalanceRatio();
 double methaneConversion = furnace.getTubeReformer().getMethaneConversion();
 ```
 
+The fuel is 0.65 mol methane for each mol in the process feed, set with `setFuelToFeedMethaneRatio`. This gives enough
+radiant heat for 850 °C when the feed is at 500 °C. With too little fuel the furnace lowers the reforming temperature,
+and `getHeatBalanceRatio()` tells how much of the heat is there. In a real plant the tail gas of the PSA gives a part of
+the fuel. That is not in the model.
+
 `ReformerFurnace` exposes stable syngas and flue-gas outlet streams, so downstream
 equipment such as WGS reactors, heat exchangers, PSA, or CO₂-capture units can be
 wired from `getSyngasOutStream()` and `getFlueGasOutStream()`.
+
+In the plant builders the combustion air stream holds all the air, including 15 % excess, and the excess air
+fraction of the furnace is 0. All feeds are then visible and the material balance closes. In a flowsheet of
+your own, `setExcessAirFraction` (default 0.15) makes the burner scale the connected air stream. That extra air
+is not in any feed stream.
 
 ### ATR and POX builders
 
@@ -158,6 +181,10 @@ ProcessSystem poxProcess = new POXHydrogenPlantBuilder().setName("POX screening"
   .setSteamToCarbonRatio(0.20)
   .build();
 ```
+
+The burner zone finds the temperature where the products have the same enthalpy as the feed, with the heat of formation.
+Compared with Cantera, the outlet temperature is within 10 °C: 1035, 1031 and 927 °C for a feed at 500 °C and 30 bara with
+steam/carbon 1.5, 0.6 and 3.0, and oxygen/carbon 0.60, 0.55 and 0.60.
 
 ATR and POX both rebuild the controlled inlet composition from the methane basis
 before running, so `setOxygenToCarbonTarget()` and `setSteamToCarbonTarget()`
@@ -196,6 +223,9 @@ double residualIntensity = builder.getCarbonIntensityKgCO2PerKgH2();
 double grossIntensity = builder.getGrossCarbonIntensityKgCO2PerKgH2();
 String resultsJson = builder.toJson();
 ```
+
+This case gives 2,134 kg/h hydrogen and 3.99 kg CO2/kg H2 left after capture. The tail gas of the PSA is an
+outlet of the plant. It is not returned to the furnace, but its carbon is counted in the carbon intensity.
 
 The CO2 capture and H2 dryer blocks use `ComponentCaptureUnit`: a deterministic
 component-removal placeholder that routes a selected component fraction to a
@@ -255,6 +285,10 @@ double recovery = psa.getH2Recovery();
 Stream tailGas = psa.getTailGasStream();
 ```
 
+The product and tail gas streams exist as soon as the feed is connected, and are the same objects after every
+run. Connect other units to `getOutletStream()` and `getTailGasStream()` before the process runs. The tail gas
+is at 1.2 bara.
+
 | Configuration | Beds | Pressure equalisation steps | Recovery uplift |
 |---|---:|---:|---:|
 | `BEDS_2` | 2 | 0 | 0.00 |
@@ -264,9 +298,24 @@ Stream tailGas = psa.getTailGasStream();
 | `BEDS_10` | 10 | 4 | 0.11 |
 | `BEDS_12` | 12 | 5 | 0.12 |
 
-Cascade recovery is `perBedRecoveryTarget + uplift`, capped at 0.93. Purity is
-taken from the template bed because pressure equalisation mainly recovers H₂
-that would otherwise leave with tail gas; it does not change sorbent selectivity.
+The cascade uses a **specified screening recovery target**, `perBedRecoveryTarget
++ uplift`, capped at 0.93. This ceiling is a model assumption rather than a
+universal industrial limit. The default target of 0.85 reaches the ceiling for
+six or more beds. `getUncappedCascadeRecoveryTarget()` and
+`isRecoveryTargetCapped()` expose this distinction; a capped run logs the
+requested and applied target. Purity comes from the template bed's equilibrium
+and NTU approximation, not a cycle-resolved simulation.
+
+The feed pressure must exceed the cascade's 1.2 bara tail-gas pressure. When
+Ergun pressure-drop calculation is enabled (default), the calculated packed-bed
+loss must be smaller than the available feed-to-tail pressure head. The
+`getFeedSuperficialVelocity()` diagnostic reports actual feed volume divided by
+bed cross section in m/s. Above 0.5 m/s a screening advisory (upper end of the
+typical range in [Colab #978](https://github.com/EvenSol/NeqSim-Colab/issues/978))
+asks the user to check pressure loss and fluidisation against the actual
+sorbent. This is not a universal fluidisation limit. Cycle timing, sorbent
+working capacity and pressure equalisation require separate qualification to
+predict recovery rather than specify it.
 
 ## Benchmark validation
 
@@ -485,14 +534,14 @@ the result for guaranteed catalyst run length.
 | `ElectrolyzerIVCharacteristicTest` | $E_{rev}$ vs $T$, Tafel monotonicity, technology ordering |
 | `ElectrolyzerTest` | Backward compat + $\eta_F$ + I-V + specific-energy band |
 | `ElectrolyzerCostEstimateTest` | Per-tech ordering, BoP toggle, scale economy |
-| `PSACascadeTest` | Bed-count uplift, 0.93 recovery cap, tail-gas balance, invalid inputs |
+| `PSACascadeTest` | Bed-count uplift, 0.93 recovery cap, tail-gas balance, connected units, invalid inputs |
 | `PSACostEstimateTest` | Bed-count cost scaling, sorbent cost ordering, BoP toggle, cascade constructor |
 | `ParaOrthoH2CorrectionTest` | Equilibrium para fraction, conversion heat, Cp correction, conductivity factor, catalyst time ranking |
 | `CatalystDeactivationKineticsTest` | Catalyst-family sensitivity, coking, sintering, dominant mechanism, CatalystBed activity update |
 | `HydrogenProductionReactorTest` | SMR tube/furnace metrics, WGS metrics, ATR ratio controls, POX quench/refractory metrics, equipment factory aliases |
 | `ComponentCaptureUnitTest` | Selective component capture, actual removal fraction, and mass balance |
 | `HydrogenPlantBuilderTest` | Runnable SMR, ATR, POX, and full blue-H₂ plant builder templates |
-| `HydrogenProductionBenchmarkTest` | Benchmark envelopes for SMR, ATR, POX, PSA/capture, full blue-H2 chain, and carbon-intensity metrics |
+| `HydrogenProductionBenchmarkTest` | Benchmark envelopes for SMR, ATR, POX, PSA/capture, full blue-H2 chain, atom balances, and carbon-intensity metrics |
 
 ## Deferred to Horizon 2 / 3
 

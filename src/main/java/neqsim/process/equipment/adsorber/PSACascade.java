@@ -1,5 +1,7 @@
 package neqsim.process.equipment.adsorber;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -18,12 +20,13 @@ import neqsim.thermo.system.SystemInterface;
  * </p>
  *
  * <p>
- * This class is a thin time-averaged wrapper around a template {@link PressureSwingAdsorptionBed}:
+ * This class is a screening-level, time-averaged wrapper around a template {@link PressureSwingAdsorptionBed}. Recovery
+ * is a specified factor with a configuration uplift and a 0.93 cap, not a cycle-resolved prediction:
  * </p>
  * <ol>
- * <li>The feed stream is split equally among {@code numberOfBeds} identical beds.</li>
- * <li>At cyclic steady state one bed is always in adsorption — so the product flow rate equals the feed flow rate
- * scaled by the cascade-level recovery.</li>
+ * <li>The complete feed is evaluated by one template bed; the number of beds is used for the configured recovery
+ * uplift, not an explicit feed split or individual bed inventory.</li>
+ * <li>The template predicts a product purity and applies the cascade-level recovery target to its hydrogen flow.</li>
  * <li>Recovery improves with bed count because more beds allow more pressure-equalisation steps. The cascade applies a
  * configuration-dependent uplift on top of the single-bed recovery target; see {@link CascadeConfiguration} for the
  * bed-count → number-of-equalisations mapping.</li>
@@ -42,8 +45,10 @@ import neqsim.thermo.system.SystemInterface;
  * </ul>
  *
  * <p>
- * Provides one outlet stream (the cycle-averaged H2 product) plus a {@code tailGasStream} accessor for the off-gas fed
- * to the SMR furnace fuel system.
+ * The unit has two outlets: the cycle-averaged H2 product ({@link #getOutletStream()}) and the tail gas
+ * ({@link #getTailGasStream()}), which normally goes to the SMR furnace as fuel. Both stream objects are created when
+ * the feed is connected and stay the same in every run. Other units can therefore be connected to them before the first
+ * run.
  * </p>
  *
  * @author NeqSim contributors
@@ -105,7 +110,7 @@ public class PSACascade extends TwoPortEquipment {
    * </table>
    *
    * <p>
-   * Cycle-averaged recovery is capped at 0.93 (no industrial unit exceeds ~93% on a wet shifted syngas feed).
+   * This screening model caps the configured recovery target at 0.93; this is not a universal industrial limit.
    * </p>
    */
   public enum CascadeConfiguration {
@@ -160,8 +165,11 @@ public class PSACascade extends TwoPortEquipment {
     }
   }
 
-  /** Hard ceiling on cascade-level recovery (industry benchmark). */
+  /** Ceiling on the configured cascade-level screening recovery target. */
   private static final double MAX_RECOVERY = 0.93;
+
+  /** Advisory upper end of the typical feed velocity range cited in Colab issue 978 (m/s), not a design limit. */
+  private static final double ADVISORY_FEED_VELOCITY_M_S = 0.5;
 
   /** Cascade configuration (bed count + equalisations). */
   private CascadeConfiguration configuration = CascadeConfiguration.BEDS_4;
@@ -175,7 +183,13 @@ public class PSACascade extends TwoPortEquipment {
   /** Per-bed single-bed recovery target (passed to the template bed). */
   private double perBedRecoveryTarget = 0.85;
 
-  /** Tail-gas stream (set by {@link #run(UUID)}). */
+  /** Tail-gas pressure in bara, a typical blowdown pressure. */
+  private static final double TAIL_GAS_PRESSURE_BARA = 1.2;
+
+  /**
+   * Tail-gas stream, created with the inlet stream. It must not get an initial value here, because the super
+   * constructor already connects the inlet stream.
+   */
   private Stream tailGasStream;
 
   /** Cascade-level H2 purity from the last run. */
@@ -207,6 +221,46 @@ public class PSACascade extends TwoPortEquipment {
   public PSACascade(String name, StreamInterface inletStream) {
     super(name, inletStream);
     this.templateBed = new PressureSwingAdsorptionBed(name + "-bed");
+  }
+
+  // --------------------------------------------------------------------------
+  // Connections
+  // --------------------------------------------------------------------------
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * Also prepares the tail-gas stream. Until the first run it has the composition of the feed. A new feed keeps the
+   * outlet stream objects, so units that are already connected stay connected.
+   * </p>
+   */
+  @Override
+  public void setInletStream(StreamInterface stream) {
+    super.setInletStream(stream);
+    SystemInterface tailGas = stream.getThermoSystem().clone();
+    tailGas.setPressure(TAIL_GAS_PRESSURE_BARA, "bara");
+    if (tailGasStream == null) {
+      tailGasStream = new Stream(getName() + "-tailGas", tailGas);
+    } else {
+      tailGasStream.setThermoSystem(tailGas);
+    }
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public List<StreamInterface> getOutletStreams() {
+    List<StreamInterface> streams = new ArrayList<StreamInterface>(super.getOutletStreams());
+    if (tailGasStream != null) {
+      streams.add(tailGasStream);
+    }
+    return streams;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getMassBalance(String unit) {
+    return super.getMassBalance(unit) + tailGasStream.getThermoSystem().getFlowRate(unit);
   }
 
   // --------------------------------------------------------------------------
@@ -249,7 +303,7 @@ public class PSACascade extends TwoPortEquipment {
    * @param cycleTime cycle time (s); must be positive
    */
   public void setCycleTime(double cycleTime) {
-    if (cycleTime <= 0.0) {
+    if (!Double.isFinite(cycleTime) || cycleTime <= 0.0) {
       throw new IllegalArgumentException("cycleTime must be positive, got " + cycleTime);
     }
     this.cycleTime = cycleTime;
@@ -271,7 +325,7 @@ public class PSACascade extends TwoPortEquipment {
    * @param target single-bed recovery target (0,1]
    */
   public void setPerBedRecoveryTarget(double target) {
-    if (target <= 0.0 || target > 1.0) {
+    if (!Double.isFinite(target) || target <= 0.0 || target > 1.0) {
       throw new IllegalArgumentException("perBedRecoveryTarget must be in (0,1], got " + target);
     }
     this.perBedRecoveryTarget = target;
@@ -332,12 +386,40 @@ public class PSACascade extends TwoPortEquipment {
   }
 
   /**
-   * Get the predicted cascade-level recovery.
+   * Get the applied cascade-level screening recovery target (not a cycle simulation result).
    *
    * @return cascade recovery, dimensionless (0..1)
    */
   public double getCascadeRecoveryTarget() {
-    return Math.min(MAX_RECOVERY, perBedRecoveryTarget + configuration.getRecoveryUplift());
+    return Math.min(MAX_RECOVERY, getUncappedCascadeRecoveryTarget());
+  }
+
+  /**
+   * Get the requested recovery target before the screening ceiling is applied.
+   *
+   * @return uncapped target including configuration uplift
+   */
+  public double getUncappedCascadeRecoveryTarget() {
+    return perBedRecoveryTarget + configuration.getRecoveryUplift();
+  }
+
+  /**
+   * Whether the configured screening recovery target is limited by the ceiling.
+   *
+   * @return true when the requested target exceeds the ceiling
+   */
+  public boolean isRecoveryTargetCapped() {
+    return getUncappedCascadeRecoveryTarget() > MAX_RECOVERY;
+  }
+
+  /**
+   * Calculate the actual feed volumetric flow divided by the template bed area.
+   *
+   * @return feed superficial velocity (m/s) for the current feed and geometry
+   */
+  public double getFeedSuperficialVelocity() {
+    double diameter = templateBed.getBedDiameter();
+    return getInletStream().getThermoSystem().getFlowRate("m3/hr") / (3600.0 * Math.PI * diameter * diameter / 4.0);
   }
 
   // --------------------------------------------------------------------------
@@ -348,8 +430,8 @@ public class PSACascade extends TwoPortEquipment {
    * {@inheritDoc}
    *
    * <p>
-   * Runs the template bed at the cascade-level recovery target, then exposes the result on the outlet stream and
-   * constructs a separate tail-gas stream.
+   * Runs the template bed at the cascade-level recovery target, then copies the product and the tail gas into the two
+   * outlet streams. The stream objects are kept, because downstream units hold a reference to them.
    * </p>
    *
    * @param id calculation identifier
@@ -361,21 +443,60 @@ public class PSACascade extends TwoPortEquipment {
     }
     StreamInterface feed = getInletStream();
 
+    double feedPressure = feed.getPressure("bara");
+    if (!Double.isFinite(feedPressure) || feedPressure <= TAIL_GAS_PRESSURE_BARA) {
+      throw new IllegalArgumentException("PSACascade " + getName() + " feed pressure " + feedPressure
+          + " bara must exceed tail-gas pressure " + TAIL_GAS_PRESSURE_BARA + " bara");
+    }
+    double diameter = templateBed.getBedDiameter();
+    double length = templateBed.getBedLength();
+    if (!(Double.isFinite(diameter) && diameter > 0.0 && Double.isFinite(length) && length > 0.0)) {
+      throw new IllegalArgumentException(
+          "PSACascade " + getName() + " requires finite positive bed diameter and length");
+    }
+    double velocity = getFeedSuperficialVelocity();
+    if (!Double.isFinite(velocity) || velocity < 0.0) {
+      throw new IllegalArgumentException(
+          "PSACascade " + getName() + " has invalid feed superficial velocity " + velocity);
+    }
+    if (velocity > ADVISORY_FEED_VELOCITY_M_S) {
+      logger.warn(
+          "PSACascade {} feed superficial velocity {} m/s exceeds the {} m/s screening advisory; "
+              + "check particle fluidisation and pressure losses for the actual sorbent",
+          getName(), velocity, ADVISORY_FEED_VELOCITY_M_S);
+    }
+    if (isRecoveryTargetCapped()) {
+      logger.warn(
+          "PSACascade {} configured recovery target {} capped at {}; recovery is specified, not cycle-predicted",
+          getName(), getUncappedCascadeRecoveryTarget(), MAX_RECOVERY);
+    }
+
     // Configure the template bed at the cascade-level recovery target.
     double effectiveRecovery = getCascadeRecoveryTarget();
     templateBed.setRecoveryTarget(effectiveRecovery);
     templateBed.setInletStream(feed);
     templateBed.run(id);
 
-    // Expose the bed product as the cascade outlet.
-    StreamInterface bedProduct = templateBed.getOutletStream();
-    setOutletStream(bedProduct);
+    // The template already evaluated Ergun at the feed state. Do not publish an outlet at the
+    // original pressure when the computed loss would exhaust the feed-to-tail pressure head.
+    if (templateBed.isPressureDropCalculationEnabled()) {
+      double pressureLoss = templateBed.getPressureDrop("bar");
+      if (!Double.isFinite(pressureLoss) || pressureLoss < 0.0
+          || pressureLoss >= feedPressure - TAIL_GAS_PRESSURE_BARA) {
+        throw new IllegalArgumentException("PSACascade " + getName() + " calculated packed-bed pressure drop "
+            + pressureLoss + " bar exceeds available feed-to-tail pressure head "
+            + (feedPressure - TAIL_GAS_PRESSURE_BARA) + " bar at superficial velocity " + velocity + " m/s");
+      }
+    }
+
+    // Only the fluid is replaced. With a new stream object the units downstream would keep reading the old one.
+    getOutletStream().setThermoSystem(templateBed.getOutletStream().getThermoSystem().clone());
+    getOutletStream().run(id);
 
     cascadeH2Purity = templateBed.getH2Purity();
     cascadeH2Recovery = templateBed.getH2Recovery();
 
-    // Build a tail-gas stream from the per-component tail flows.
-    tailGasStream = buildTailGasStream(feed);
+    updateTailGasStream(feed, id);
 
     if (logger.isDebugEnabled()) {
       logger.debug("PSACascade {} ({} beds): purity={}, recovery={}", getName(), configuration.getBeds(),
@@ -385,38 +506,24 @@ public class PSACascade extends TwoPortEquipment {
   }
 
   /**
-   * Build the tail-gas stream by cloning the feed and overwriting the per-component flows with the vented amounts from
-   * the template bed.
+   * Update the tail-gas stream with the component flows that the template bed vents. The feed fluid is cloned, and each
+   * component is then changed from its feed flow to its tail-gas flow.
    *
    * @param feed cascade feed stream
-   * @return tail-gas stream at feed temperature and 1 bara (typical blowdown pressure)
+   * @param id calculation identifier
    */
-  private Stream buildTailGasStream(StreamInterface feed) {
+  private void updateTailGasStream(StreamInterface feed, UUID id) {
     double[] tailMoles = templateBed.getTailGasMoleFlow();
-    if (tailMoles == null) {
-      return null;
-    }
-    SystemInterface tailSys = feed.getThermoSystem().clone();
-    // Zero out, then set tail-gas mole flows.
-    int n = tailSys.getPhase(0).getNumberOfComponents();
-    double totalTail = 0.0;
-    for (int i = 0; i < n; i++) {
-      totalTail += tailMoles[i];
-    }
-    if (totalTail <= 0.0) {
-      return null;
-    }
-    for (int i = 0; i < n; i++) {
-      double current = tailSys.getPhase(0).getComponent(i).getNumberOfmoles();
-      double delta = tailMoles[i] - current;
-      if (Math.abs(delta) > 1e-18) {
-        tailSys.addComponent(i, delta);
+    SystemInterface tailGas = feed.getThermoSystem().clone();
+    for (int i = 0; i < tailMoles.length; i++) {
+      double change = tailMoles[i] - tailGas.getPhase(0).getComponent(i).getNumberOfmoles();
+      if (Math.abs(change) > 1e-18) {
+        tailGas.addComponent(i, change);
       }
     }
-    tailSys.setPressure(1.2, "bara");
-    Stream tail = new Stream(getName() + "-tailGas", tailSys);
-    tail.run();
-    return tail;
+    tailGas.setPressure(TAIL_GAS_PRESSURE_BARA, "bara");
+    tailGasStream.setThermoSystem(tailGas);
+    tailGasStream.run(id);
   }
 
   // --------------------------------------------------------------------------
@@ -442,10 +549,10 @@ public class PSACascade extends TwoPortEquipment {
   }
 
   /**
-   * Get the tail-gas stream (off-gas, typically routed to SMR furnace fuel system). Returns {@code null} until
-   * {@link #run(UUID)} has been called.
+   * Get the tail-gas stream (off-gas, typically routed to SMR furnace fuel system). It is available as soon as the
+   * inlet stream is connected, and gets its composition and flow in {@link #run(UUID)}.
    *
-   * @return tail-gas stream, or null
+   * @return tail-gas stream, or null when no inlet stream is connected
    */
   public Stream getTailGasStream() {
     return tailGasStream;

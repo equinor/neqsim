@@ -15,8 +15,9 @@ if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 
 from support.mcp_test_client import require
+from test_artifact_version_contract import mcp_runner_jar
 
-JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
+JAR = str(mcp_runner_jar())
 
 FLASH = {
     "temperature": 20.0,
@@ -323,15 +324,28 @@ def test_advertised_schemas(client):
     flash = tools["runFlash"]["inputSchema"]
     required = set(FLASH) | {"components"}
     targets = {"enthalpy", "entropy", "volume"}
+    transport = {"viscosityModel", "conductivityModel"}
+    solid = {"solidPhaseCheck"}
     require(
         flash["properties"]["components"]["type"] == ["object", "string"]
         and flash["properties"]["temperature"]["type"] == "number"
         and flash["properties"]["eos"]["type"] == "string"
         and set(flash["required"]) == required
-        and set(flash["properties"]) == required | targets,
+        and set(flash["properties"]) == required | targets | transport | solid
+        and flash["properties"]["solidPhaseCheck"]["type"] == "string",
         "runFlash schema changed ordinary parameter types or required fields",
         flash,
     )
+    for tool in ("runFlash", "getPropertyTable"):
+        schema = tools[tool]["inputSchema"]
+        models = schema["properties"]
+        require(
+            "Muzny_mod" in models["viscosityModel"]["enum"]
+            and "CO2Model" in models["conductivityModel"]["enum"]
+            and not transport.intersection(schema["required"]),
+            f"{tool} does not advertise optional transport models",
+            schema,
+        )
     flow = tools["runFlowAssurance"]["inputSchema"]["properties"]["flowAssuranceJson"]
     require(
         all(term in flow["description"] for term in ("profilePoints", "inhibitor", "mole basis")),
@@ -359,6 +373,30 @@ def test_advertised_schemas(client):
                 f"unexpected array item schema for {name}.{key}",
                 prop,
             )
+
+    # Exercise both the legacy call and the newly advertised optional argument.
+    cold_co2 = dict(FLASH, components={"CO2": 1.0}, temperature=-70.0, pressure=4.0, eos="SRK")
+    is_error, text = client.call("runFlash", cold_co2)
+    omitted = json.loads(text)
+    require(
+        not is_error
+        and omitted["status"] == "success"
+        and omitted["qualityGate"]["verdict"] == "warning"
+        and "solid" not in omitted["flash"]["phases"]
+        and "Dry ice would form" in str(omitted["warnings"]),
+        "omitting the optional solid argument did not preserve a warning-only flash",
+        omitted,
+    )
+    is_error, text = client.call("runFlash", dict(cold_co2, solidPhaseCheck="CO2"))
+    selected = json.loads(text)
+    require(
+        not is_error
+        and selected["status"] == "success"
+        and selected["flash"]["phases"] == ["solid"]
+        and "Dry ice would form" not in str(selected["warnings"]),
+        "the advertised solid option was not forwarded to the flash",
+        selected,
+    )
 
 
 def test_batch_arrays(client):
@@ -389,7 +427,9 @@ def test_batch_arrays(client):
             "batch did not solve both cases",
             payload,
         )
-        outputs.append([case["fluid"]["properties"] for case in data["results"]])
+        require("results" not in data, "duplicate batch results in data", payload)
+        require(len(payload["results"]) == len(cases), "missing batch results", payload)
+        outputs.append([case["fluid"]["properties"] for case in payload["results"]])
     require(outputs[0] == outputs[1], "batch properties changed with argument encoding")
 
 
@@ -399,6 +439,69 @@ def test_wrong_containers(client):
         arguments[field] = value
         error, text = client.call("runFlash", arguments)
         require(error and field in text, "invalid container reached runner", text)
+
+
+def test_transport_models(client):
+    arguments = dict(
+        FLASH,
+        components={"hydrogen": 1},
+        temperature=25,
+        temperatureUnit="C",
+        pressure=900,
+        eos="SRK",
+        viscosityModel="Muzny_mod",
+        conductivityModel="H2Model",
+    )
+    is_error, text = client.call("runFlash", arguments)
+    result = json.loads(text)
+    require(not is_error and result["status"] == "success", "hydrogen flash failed", text)
+    viscosity = float(result["fluid"]["properties"]["gas"]["viscosity"]["value"])
+    models = result["flash"]["transportModels"][0]
+    require(
+        abs(viscosity - 11.873e-6) < 0.12e-6
+        and models["viscosityModel"] == "Muzny_mod"
+        and models["conductivityModel"] == "H2Model",
+        "hydrogen model or reference viscosity was not returned",
+        models,
+    )
+    arguments["viscosityModel"] = "friction theory"
+    is_error, text = client.call("runFlash", arguments)
+    result = json.loads(text)
+    require(
+        not is_error
+        and result["qualityGate"]["verdict"] == "warning"
+        and "not fitted for hydrogen and helium" in str(result["warnings"]),
+        "friction-theory warning did not reach MCP",
+        result.get("warnings"),
+    )
+
+    is_error, text = client.call(
+        "getPropertyTable",
+        {
+            "components": {"CO2": 1},
+            "sweep": "pressure",
+            "sweepFrom": 80,
+            "sweepFromUnit": "bara",
+            "sweepTo": 100,
+            "sweepToUnit": "bara",
+            "fixedValue": 10,
+            "fixedUnit": "C",
+            "points": 2,
+            "eos": "SRK",
+            "viscosityModel": "CO2Model",
+            "conductivityModel": "CO2Model",
+        },
+    )
+    result = json.loads(text)
+    require(not is_error and result["status"] == "success", "CO2 property sweep failed", text)
+    row = result["table"][-1]
+    require(
+        row["transportModels"][0]["viscosityModel"] == "CO2Model"
+        and abs(row["liquidViscosity_cP"] - 0.0982) < 0.001
+        and row["liquidThermalConductivity_W_mK"] > 0.05,
+        "CO2 transport methods or values were not returned",
+        row,
+    )
 
 
 def test_scalars_unchanged(client):
@@ -417,6 +520,7 @@ def main():
         ("nested object definition accepted", test_nested_definition_object),
         ("call without arguments member", test_omitted_arguments),
         ("schemas advertise object form", test_advertised_schemas),
+        ("transport models through the tool protocol", test_transport_models),
         ("plain string arguments unchanged", test_scalars_unchanged),
         ("native and encoded batch arrays agree", test_batch_arrays),
         ("wrong containers rejected", test_wrong_containers),

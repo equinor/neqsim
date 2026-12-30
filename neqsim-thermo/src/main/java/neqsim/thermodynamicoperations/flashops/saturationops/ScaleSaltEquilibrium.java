@@ -4,6 +4,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.thermo.phase.PhaseElectrolyteCPAMM;
 import neqsim.thermo.phase.PhaseElectrolyteCPAstatoil;
 import neqsim.thermo.phase.PhaseInterface;
 
@@ -110,21 +111,48 @@ final class ScaleSaltEquilibrium {
     return computeSRLogSpace(phase, m1, m2, i, j, water, firstPower, secondPower, waterPower, ksp);
   }
 
-  private static boolean usesStatoilStandardStates(PhaseInterface phase) {
+  /**
+   * Tells whether the activity coefficients of a phase are on the mole-fraction scale.
+   *
+   * <p>
+   * These phases give the coefficient of an ion relative to infinite dilution in water, and that of water relative to
+   * pure water, both for mole fractions. The solubility products in COMPSALT are for molalities, so the ion
+   * coefficients must be converted.
+   * </p>
+   *
+   * @param phase aqueous phase
+   * @return true for electrolyte CPA in its Statoil and CPA-MM forms
+   */
+  private static boolean usesMoleFractionStandardStates(PhaseInterface phase) {
     // CPA-Advanced subclasses the Statoil phase; retain its existing scale convention.
-    return phase.getClass() == PhaseElectrolyteCPAstatoil.class;
+    return phase.getClass() == PhaseElectrolyteCPAstatoil.class || phase instanceof PhaseElectrolyteCPAMM;
   }
 
+  /**
+   * Returns the coefficient that turns the molality of an ion into its activity.
+   *
+   * @param phase aqueous phase
+   * @param ion component number of the ion
+   * @param water component number of water
+   * @return activity coefficient, on the molality scale for the phases that are converted
+   */
   static double ionCoefficient(PhaseInterface phase, int ion, int water) {
     double gamma = phase.getActivityCoefficient(ion, water);
-    // The Statoil reference is phi_i at infinite dilution in water, on the mole-fraction scale.
+    // The electrolyte CPA reference is phi_i at infinite dilution in water, on the mole-fraction scale.
     // Since x_i = m_i M_water x_water, gamma_i(m) = x_water gamma_i(x).
-    return usesStatoilStandardStates(phase) ? phase.getComponent(water).getx() * gamma : gamma;
+    return usesMoleFractionStandardStates(phase) ? phase.getComponent(water).getx() * gamma : gamma;
   }
 
+  /**
+   * Returns the activity of the water that enters a hydrated mineral.
+   *
+   * @param phase aqueous phase
+   * @param water component number of water
+   * @return water activity relative to pure water, or the mole fraction for phases without such a coefficient
+   */
   static double crystallizationWaterActivity(PhaseInterface phase, int water) {
     double activity = phase.getComponent(water).getx();
-    if (usesStatoilStandardStates(phase) || phase.getComponent(water).calcActivity()) {
+    if (usesMoleFractionStandardStates(phase) || phase.getComponent(water).calcActivity()) {
       activity *= phase.getActivityCoefficient(water, water);
     }
     return activity;
@@ -204,9 +232,9 @@ final class ScaleSaltEquilibrium {
       return 0.0;
     }
 
-    // Crystallization water uses a pure-liquid reference in Statoil, not a solute molality.
+    // Crystallization water uses a pure-liquid reference in electrolyte CPA, not a solute molality.
     double waterFactor = phase.getComponent(waterCompNumb).getx();
-    if (!usesStatoilStandardStates(phase)) {
+    if (!usesMoleFractionStandardStates(phase)) {
       waterFactor /= waterDenom;
     }
     if (!phase.hasComponent("OH-")) {

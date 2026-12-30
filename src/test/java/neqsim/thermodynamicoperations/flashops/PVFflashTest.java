@@ -84,4 +84,35 @@ class PVFflashTest {
 
     assertEquals(0.3, fluid2.getBeta(), 0.02, "TP flash at PVF temperature should give same vapor fraction");
   }
+
+  /**
+   * The temperature search spends few TP flashes from starts below, inside and above the two-phase region, and finds
+   * the same temperature from each of them (EvenSol/NeqSim-Colab#621).
+   */
+  @Test
+  void testFewTrialsAndSameTemperatureFromAnyStart() {
+    double[] startTemperatures = {150.0, 230.0, 300.0, 450.0};
+    double[] specifications = {0.05, 0.5, 1.0 / 1.3, 0.99};
+    for (double specification : specifications) {
+      double reference = Double.NaN;
+      for (double start : startTemperatures) {
+        SystemInterface fluid = new SystemSrkEos(start, 10.0);
+        fluid.addComponent("methane", 0.5);
+        fluid.addComponent("propane", 0.2);
+        fluid.addComponent("n-hexane", 0.3);
+        fluid.setMixingRule("classic");
+
+        PVFflash flash = new PVFflash(fluid, specification);
+        flash.run();
+
+        assertEquals(specification, fluid.getBeta(), 1.0e-7);
+        if (Double.isNaN(reference)) {
+          reference = fluid.getTemperature();
+        }
+        assertEquals(reference, fluid.getTemperature(), 1.0e-4);
+        assertTrue(flash.getTemperatureTrials() <= 20,
+            "Trials from " + start + " K to " + specification + ": " + flash.getTemperatureTrials());
+      }
+    }
+  }
 }

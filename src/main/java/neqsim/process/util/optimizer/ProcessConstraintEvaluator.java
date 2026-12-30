@@ -693,6 +693,9 @@ public class ProcessConstraintEvaluator implements Serializable {
 
       for (Map.Entry<String, CapacityConstraint> entry : constraints.entrySet()) {
         CapacityConstraint constraint = entry.getValue();
+        if (!constraint.isEnabled()) {
+          continue;
+        }
         double util = constraint.getUtilization();
 
         if (!Double.isNaN(util) && !Double.isInfinite(util)) {

@@ -15,6 +15,7 @@ import com.google.gson.JsonParser;
 import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.ResultProvenance;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.util.DenseCo2DensityCheck;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
@@ -66,9 +67,16 @@ public class PropertyTableRunner {
 
     JsonObject input;
     try {
-      input = JsonParser.parseString(json).getAsJsonObject();
+      input = FlatArguments.toRunnerInput(JsonParser.parseString(json).getAsJsonObject());
     } catch (Exception e) {
       return errorJson("JSON_PARSE_ERROR", "Failed to parse JSON: " + e.getMessage(), "Ensure the JSON is well-formed");
+    }
+
+    TransportModels transport;
+    try {
+      transport = TransportModels.parse(input);
+    } catch (IllegalArgumentException e) {
+      return errorJson("TRANSPORT_MODEL_ERROR", e.getMessage(), "Use a supported transport model or omit the field.");
     }
 
     // --- Parse model ---
@@ -157,10 +165,23 @@ public class PropertyTableRunner {
       requestedProps.addAll(Arrays.asList("density", "viscosity", "Cp", "Z", "enthalpy"));
     }
 
+    if (transport.conductivity() != null && !requestedProps.contains("thermalConductivity")) {
+      requestedProps.add("thermalConductivity");
+    }
+    if (transport.viscosity() != null && !requestedProps.contains("viscosity")) {
+      requestedProps.add("viscosity");
+    }
+
     // --- Build property table ---
     try {
       JsonArray tableRows = new JsonArray();
       int convergedCount = 0;
+      String firstFailure = null;
+      List<String> modelWarnings = new ArrayList<String>();
+      int unsplitCount = 0;
+      String unsplitExample = null;
+      int densityCount = 0;
+      DenseCo2DensityCheck.Comparison worstDensity = null;
 
       for (int i = 0; i < points; i++) {
         double fraction = (double) i / (double) (points - 1);
@@ -177,19 +198,33 @@ public class PropertyTableRunner {
         }
 
         // Create fresh fluid for each point
-        SystemInterface fluid = FlashRunner.createFluid(model, tK, pBara);
-        for (Map.Entry<String, Double> comp : components.entrySet()) {
-          fluid.addComponent(comp.getKey(), comp.getValue());
+        SystemInterface fluid = FlashRunner.createMixture(model, tK, pBara, mixingRule, components);
+        if (i == 0) {
+          modelWarnings.addAll(FlashRunner.modelWarnings(fluid));
         }
-        fluid.setMixingRule(mixingRule);
 
         ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
         try {
           ops.TPflash();
           fluid.initProperties();
+          transport.apply(fluid);
           convergedCount++;
+          String unsplit = FlashRunner.unsplitWaterWarning(fluid);
+          if (unsplit != null) {
+            unsplitCount++;
+            unsplitExample = unsplitExample == null ? unsplit : unsplitExample;
+          }
+          DenseCo2DensityCheck.Comparison density = DenseCo2DensityCheck.findSignificant(fluid).orElse(null);
+          if (density != null) {
+            densityCount++;
+            worstDensity = worstDensity == null
+                || Math.abs(density.getDeviation()) > Math.abs(worstDensity.getDeviation()) ? density : worstDensity;
+          }
         } catch (Exception e) {
-          // Skip non-converged points
+          // Leave the point out of the table, and tell why in the reply
+          if (firstFailure == null) {
+            firstFailure = e.getMessage();
+          }
           continue;
         }
 
@@ -204,12 +239,19 @@ public class PropertyTableRunner {
         }
 
         row.addProperty("numberOfPhases", fluid.getNumberOfPhases());
+        row.add("phases", phaseNames(fluid));
+        row.add("transportModels", transport.describe(fluid, modelWarnings));
 
         for (String prop : requestedProps) {
           addProperty(row, fluid, prop);
         }
 
         tableRows.add(row);
+      }
+
+      if (convergedCount == 0 && (transport.viscosity() != null || transport.conductivity() != null)) {
+        return errorJson("CALCULATION_ERROR", "No property-table point succeeded: " + firstFailure,
+            "Check whether the selected transport models apply to the fluid and sweep range.");
       }
 
       // --- Build response with provenance ---
@@ -226,7 +268,23 @@ public class PropertyTableRunner {
 
       JsonArray warnings = new JsonArray();
       if (convergedCount < points) {
-        warnings.add((points - convergedCount) + " of " + points + " property-table points failed to converge");
+        warnings.add((points - convergedCount) + " of " + points + " property-table points failed to converge"
+            + (firstFailure == null ? "" : ". First error: " + firstFailure));
+      }
+      for (String modelWarning : modelWarnings) {
+        warnings.add(modelWarning);
+        provenance.addApplicabilityWarning(modelWarning);
+      }
+      String missingAssociation = FlashRunner.missingAssociationWarning(model, components);
+      if (missingAssociation != null) {
+        warnings.add(missingAssociation);
+      }
+      if (unsplitCount > 0) {
+        warnings.add(unsplitCount + " of " + points + " points: " + unsplitExample);
+      }
+      if (worstDensity != null) {
+        warnings.add(densityCount + " of " + points + " points have a poor density. The largest difference: "
+            + worstDensity.describe() + ". " + FlashRunner.DENSE_CO2_ADVICE);
       }
 
       JsonObject result = new JsonObject();
@@ -245,9 +303,14 @@ public class PropertyTableRunner {
       result.add("data", data);
       result.add("warnings", warnings);
 
-      String gateVerdict = convergedCount == points ? "passed" : "warning";
-      String gateSummary = convergedCount == points ? "All property-table points converged"
-          : "Property table completed with non-converged points";
+      String gateVerdict = warnings.isEmpty() ? "passed" : "warning";
+      String gateSummary;
+      if (convergedCount < points) {
+        gateSummary = "Property table completed with non-converged points";
+      } else {
+        gateSummary = warnings.isEmpty() ? "All property-table points converged"
+            : "Property table completed with applicability warnings";
+      }
       ApiEnvelope.applyStandardFields(result, "getPropertyTable", provenance,
           ApiEnvelope.validationStatus(convergedCount > 0, "calculation", gateSummary),
           ApiEnvelope.qualityGate(gateVerdict, gateSummary, true));
@@ -266,6 +329,20 @@ public class PropertyTableRunner {
    */
   public static List<String> getAvailableProperties() {
     return AVAILABLE_PROPERTIES;
+  }
+
+  /**
+   * Lists the phases of a flashed fluid, so that a missing or extra phase is visible in each row.
+   *
+   * @param fluid fluid after the flash
+   * @return phase type names in phase order
+   */
+  private static JsonArray phaseNames(SystemInterface fluid) {
+    JsonArray names = new JsonArray();
+    for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
+      names.add(fluid.getPhase(i).getPhaseTypeName());
+    }
+    return names;
   }
 
   /**

@@ -1,5 +1,6 @@
 package neqsim.process.mechanicaldesign.valve;
 
+import neqsim.process.sandmanagement.DnvO501ErosionModel;
 import java.awt.BorderLayout;
 import java.awt.Container;
 import java.util.ArrayList;
@@ -16,6 +17,7 @@ import org.apache.logging.log4j.Logger;
 import neqsim.process.costestimation.valve.ValveCostEstimate;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.valve.ThrottlingValve;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.process.equipment.valve.ValveInterface;
 import neqsim.process.mechanicaldesign.MechanicalDesign;
 import neqsim.process.mechanicaldesign.designstandards.ValveDesignStandard;
@@ -377,6 +379,40 @@ public class ValveMechanicalDesign extends MechanicalDesign {
    */
   public ControlValveSizingInterface getValveSizingMethod() {
     return valveSizingMethod;
+  }
+
+  /**
+   * Basis of the current required-Cv screening for the basic IEC gas sizing method. The same gas-phase dispatch as the
+   * native sizing method is used. Do not label the inherited factor as vendor data, or apply this diagnostic to liquid,
+   * no-flow, no-pressure-drop, proprietary or different sizing methods. No additional flash or sizing solve is needed
+   * to obtain the basis.
+   *
+   * @return current IEC gas sizing basis, or an empty map when the diagnostic is not applicable
+   */
+  public Map<String, Object> getCurrentIecGasSizingBasis() {
+    if (!(getProcessEquipment() instanceof ThrottlingValve)) {
+      return java.util.Collections.emptyMap();
+    }
+    ControlValveSizingInterface sizing = getValveSizingMethod();
+    if (sizing == null || sizing.getClass() != ControlValveSizing_IEC_60534.class) {
+      return java.util.Collections.emptyMap();
+    }
+    ThrottlingValve valve = (ThrottlingValve) getProcessEquipment();
+    if (valve.getInletStream() == null || valve.getOutletStream() == null || valve.getInletStream().getFluid() == null
+        || valve.getOutletStream().getFluid() == null || !(valve.getInletStream().getFlowRate("kg/hr") > 1e-6)
+        || !(valve.getInletStream().getPressure("bara") > valve.getOutletStream().getPressure("bara"))
+        || !valve.getInletStream().getFluid().hasPhaseType(PhaseType.GAS)) {
+      return java.util.Collections.emptyMap();
+    }
+    ControlValveSizing_IEC_60534 iec = (ControlValveSizing_IEC_60534) sizing;
+    Map<String, Object> basis = new java.util.LinkedHashMap<>();
+    basis.put("xT", iec.getxT());
+    basis.put("xTFromDefault", iec.usesLegacyDefaultXt());
+    String warning = iec.getDefaultXtWarning();
+    if (warning != null) {
+      basis.put("xTWarning", warning);
+    }
+    return basis;
   }
 
   /**
@@ -1197,5 +1233,18 @@ public class ValveMechanicalDesign extends MechanicalDesign {
   @Override
   public String toJson() {
     return getResponse().toJson();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  protected double calcErosionRate(DnvO501ErosionModel model) {
+    // A choke has no straight pipe of its own: it needs the gallery geometry or an explicit bend radius.
+    if (hasErosionChokeGallery()) {
+      return super.calcErosionRate(model);
+    }
+    if (Double.isFinite(getErosionBendRadiusRatio())) {
+      return model.bend(getErosionBendRadiusRatio()).getAnnualLossMmPerYear();
+    }
+    return Double.NaN;
   }
 }

@@ -1,6 +1,7 @@
 package neqsim.mcp.runners;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import com.google.gson.JsonObject;
@@ -95,6 +96,47 @@ class OperationalStudyRunnerTest {
         scenarioResult.getAsJsonObject("afterValues").get("Outlet Valve.percentValveOpening").getAsDouble(), 1.0e-10);
   }
 
+  /** A scenario that cannot change the result does not pass (NeqSim-Colab issue 681). */
+  @Test
+  void valveWithFixedOutletPressureFailsTheQualityGate() {
+    String start = "{\"action\":\"runScenario\"," + processJsonField()
+        + ",\"actions\":[{\"type\":\"SET_VALVE_OPENING\",\"target\":\"Outlet Valve\",\"value\":70.0";
+    String end = "},{\"type\":\"RUN_STEADY_STATE\"}]}";
+    JsonObject fixed = JsonParser.parseString(OperationalStudyRunner.run(start + end)).getAsJsonObject();
+    assertFalse(fixed.get("successful").getAsBoolean());
+    assertEquals("failed", fixed.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertTrue(fixed.toString().contains("sizeCvFromBaseCase"));
+    JsonObject sized = JsonParser.parseString(OperationalStudyRunner.run(start + ",\"sizeCvFromBaseCase\":true" + end))
+        .getAsJsonObject();
+    assertTrue(sized.get("successful").getAsBoolean(), sized.toString());
+  }
+
+  /** An unknown role is refused, and a benchmark tag is not reported as applied (NeqSim-Colab issue 681). */
+  @Test
+  void onlyInputTagsAreReportedAsApplied() {
+    String json = "{\"action\":\"applyFieldData\"," + processJsonField() + ",\"tagBindings\":["
+        + "{\"logicalTag\":\"feed_flow\",\"automationAddress\":\"feed.flowRate\",\"unit\":\"kg/hr\",\"role\":\"INPUT\"},"
+        + "{\"logicalTag\":\"outlet\",\"automationAddress\":\"Outlet Valve.outletPressure\",\"unit\":\"bara\","
+        + "\"role\":\"BENCHMARK\"}],\"fieldData\":{\"feed_flow\":8000.0,\"outlet\":49.0}}";
+    JsonObject reply = JsonParser.parseString(OperationalStudyRunner.run(json)).getAsJsonObject();
+    assertEquals(1, reply.getAsJsonObject("applied").size(), reply.toString());
+    assertEquals(8000.0, reply.getAsJsonObject("modelValues").get("feed_flow").getAsDouble(), 0.1);
+    assertEquals(49.0, reply.getAsJsonObject("comparedOnly").get("outlet").getAsDouble(), 0.0);
+    String mistyped = OperationalStudyRunner.run(json.replace("\"INPUT\"", "\"INPT\""));
+    assertTrue(mistyped.contains("Unknown tag role") && mistyped.contains("INPT") && mistyped.contains("BENCHMARK"),
+        mistyped);
+  }
+
+  /** Keys that are not used in a pipe section give a warning (NeqSim-Colab issue 681). */
+  @Test
+  void unknownPipeSectionKeyGivesAWarning() {
+    String reply = OperationalStudyRunner.run("{\"action\":\"analyzePipeSections\",\"fluid\":{\"model\":\"SRK\","
+        + "\"temperature_C\":25.0,\"pressure_bara\":50.0,\"components\":{\"methane\":1.0}},\"pipeSections\":["
+        + "{\"name\":\"L1\",\"innerDiameter_m\":0.2,\"length_m\":100.0,\"pressure_bara\":70.0,"
+        + "\"flowRate\":{\"value\":10000.0,\"unit\":\"kg/hr\"}}]}");
+    assertTrue(reply.contains(" is not used") && reply.contains("inletPressure_bara"), reply);
+  }
+
   /**
    * Verifies controller-response screening output.
    */
@@ -124,7 +166,7 @@ class OperationalStudyRunnerTest {
         + "\"fieldData\":{\"outlet_valve_position\":70.0,\"outlet_pressure\":49.0},"
         + "\"scenarios\":[{\"scenarioName\":\"raise valve loading\","
         + "\"actions\":[{\"type\":\"SET_VALVE_OPENING\",\"target\":\"Outlet Valve\","
-        + "\"value\":90.0},{\"type\":\"RUN_STEADY_STATE\"}]}]}";
+        + "\"value\":90.0,\"sizeCvFromBaseCase\":true},{\"type\":\"RUN_STEADY_STATE\"}]}]}";
 
     JsonObject result = JsonParser.parseString(OperationalStudyRunner.run(json)).getAsJsonObject();
     assertEquals("success", result.get("status").getAsString(), result.toString());

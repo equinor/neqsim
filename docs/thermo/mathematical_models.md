@@ -43,7 +43,8 @@ $v/b$ cutoff of 1.75 misses. The flash still determines how many phases coexist 
 For example, 69.5 mol% methane and 30.5 mol% CO₂ at 200.56 K and 44.45 bara with the classic
 mixing rule give a single liquid (`OIL`). At 250 K and 300 bara, the same mixture has a smaller
 molar volume but a supercritical isotherm and keeps the `GAS` label. This additional SRK check
-does not apply to water-bearing feeds, CPA or other derived equations.
+does not apply to water-bearing feeds, CPA or other derived equations. Peng-Robinson has
+[its own constants](#dense-roots-in-peng-robinson).
 
 A mixture may have a monotone fixed-composition isotherm and still be unstable to
 composition changes. For classic SRK with linear covolume, NeqSim also checks the
@@ -66,6 +67,25 @@ A nonnegative diagonal is inconclusive. The existing label then remains in
 place. The test uses cached mixing derivatives and does not solve for the
 mixture critical point or change the equilibrium compositions. A component
 listed with zero water inventory is treated as dry.
+
+### Dense roots in Peng-Robinson
+
+Peng-Robinson uses the same two checks. Only the constants and the attraction term differ:
+
+| Quantity | SRK | Peng-Robinson |
+| --- | --- | --- |
+| Critical $x_c=v_c/b$ | 3.8473 | 3.9514 |
+| Critical $a/(bRT)$ | 4.9340 | 5.8774 |
+| Attraction term $L(u)$, $u=B/V$ | $\ln(1+u)$ | $\ln\frac{1+(1+\sqrt2)u}{1+(1-\sqrt2)u}/(2\sqrt2)$ |
+
+The saturated Peng-Robinson liquid passes $v/b=1.75$ near $0.88\,T_c$. For example, liquid CO₂ at 5 °C and
+45 bara has $v/b=1.88$ and is labelled `OIL`. The check covers `SystemPrEos`, `SystemPrEos1978`, the
+Mathias-Copeman and UMR-PRU variants, `SystemPrEosvolcor` (on the volume before translation) and `SystemPrCPA`
+without association bonds. Water-bearing feeds, UMR-CPA, Søreide-Whitson and other derived equations keep the
+generic cutoff. A light liquid near its critical temperature can therefore still be labelled `GAS` there.
+
+A label is a description of a solved phase. `phaseToSystem(int)` and the distillation trays keep the solved
+volume when a label and a volume disagree, so that enthalpy and density do not change.
 
 ## Complete Java 17 model-selection example
 

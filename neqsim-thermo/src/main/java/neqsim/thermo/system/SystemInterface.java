@@ -136,10 +136,11 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
   public void addComponent(ComponentInterface inComponent);
 
   /**
-   * addComponent.
+   * Changes the amount of a component that is already in the fluid.
    *
    * @param index Component number to add
-   * @param moles number of moles (per second) of the component to be added to the fluid
+   * @param moles number of moles (per second) of the component to be added to the fluid. A negative number removes the
+   * component. Not more is removed than the fluid has, and a warning is logged if more was asked for.
    */
   public void addComponent(int index, double moles);
 
@@ -168,7 +169,8 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
    * add a component to a fluid. If component already exists, the moles will be added to the existing component.
    *
    * @param name Name of the component to add. See NeqSim database for component in the database.
-   * @param moles number of moles (per second) of the component to be added to the fluid
+   * @param moles number of moles (per second) of the component to be added to the fluid. A negative number removes an
+   * existing component. Not more is removed than the fluid has, and a warning is logged if more was asked for.
    */
   public void addComponent(String name, double moles);
 
@@ -1012,6 +1014,47 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
   public neqsim.thermo.characterization.Characterise getCharacterization();
 
   /**
+   * Check whether the model gives fugacity coefficients of ions that can be tied to infinite dilution in water, with
+   * matching enthalpy and entropy. Reactions between ions can then use formation data.
+   *
+   * @return true if the model has an aqueous reference state for ions
+   */
+  public default boolean hasAqueousIonReference() {
+    return false;
+  }
+
+  /**
+   * Check whether an ordinary TP flash of this model solves aqueous reactions and phase equilibrium in turn, so that
+   * the endpoint must be verified and may be replaced by the coupled reactive flash.
+   *
+   * @return true if the endpoint of a reactive electrolyte flash must be verified
+   */
+  public default boolean needsCoupledReactionCheck() {
+    return false;
+  }
+
+  /**
+   * Get the storage slot of the phase equation that can hold ions. Models with one equation for all phases use the
+   * first slot. Models that combine an equation of state with an activity model override this method.
+   *
+   * @return index in the phase array for a single aqueous phase
+   */
+  public default int getAqueousPhaseSlot() {
+    return 0;
+  }
+
+  /**
+   * Create the standard state used by Gibbs-energy flashes of this model. Models with their own reference state for
+   * reacting species override this method. The flash algorithms use nothing else from the model but its fugacities.
+   *
+   * @param reactive for each component, whether its amount can change by reaction
+   * @return standard potentials and caloric reference of the species
+   */
+  public default ReactionStandardState createReactionStandardState(boolean[] reactive) {
+    return new ReactionStandardState(this, reactive);
+  }
+
+  /**
    * getChemicalReactionOperations.
    *
    * @return a {@link neqsim.chemicalreactions.ChemicalReactionOperations} object
@@ -1287,9 +1330,14 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
   /**
    * method to return exergy in a specified unit.
    *
+   * <p>
+   * The fluid of a stream holds the amount per second, so J and W give the same number.
+   * </p>
+   *
    * @param temperatureOfSurroundings in Kelvin
-   * @param exergyUnit a {@link java.lang.String} object
+   * @param exergyUnit J, kJ, MJ, W, kW, MW, J/mol, J/kg or kJ/kg
    * @return exergy in specified unit
+   * @throws IllegalArgumentException if the unit is not supported
    */
   public double getExergy(double temperatureOfSurroundings, String exergyUnit);
 
@@ -2442,10 +2490,16 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
   public SystemInterface phaseToSystem(int phaseNumber1, int phaseNumber2);
 
   /**
-   * phaseToSystem.
+   * Change this fluid into a single-phase fluid with the content of one phase.
    *
-   * @param newPhase a {@link neqsim.thermo.phase.PhaseInterface} object
-   * @return a {@link neqsim.thermo.system.SystemInterface} object
+   * <p>
+   * This method changes the fluid it is called on and returns that same object. All other phases are lost. To take out
+   * more than one phase of a flashed fluid, use {@link #phaseToSystem(int)}, which returns an independent fluid and
+   * leaves the source unchanged, or make a clone for each phase first.
+   * </p>
+   *
+   * @param newPhase phase to keep
+   * @return this fluid, now with only the selected phase
    */
   public SystemInterface phaseToSystem(PhaseInterface newPhase);
 

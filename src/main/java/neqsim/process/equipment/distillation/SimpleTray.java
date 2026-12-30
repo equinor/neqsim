@@ -8,6 +8,7 @@ import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemThermo;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.unit.TemperatureUnit;
 
@@ -763,6 +764,7 @@ public class SimpleTray extends neqsim.process.equipment.mixer.Mixer implements 
     // number of phases and slot 0 reverts to the default (gas) type, which would make
     // getEnthalpy() evaluate the wrong EOS root for a liquid outlet.
     PhaseType extractedPhaseType = phaseSystem.getPhase(0).getType();
+    double extractedMolarVolume = phaseSystem.getPhase(0).getMolarVolume();
     if (!Double.isFinite(currentMoles) || currentMoles <= 0.0 || !Double.isFinite(targetMoles)) {
       phaseSystem.setTotalNumberOfMoles(0.0);
       return;
@@ -803,6 +805,8 @@ public class SimpleTray extends neqsim.process.equipment.mixer.Mixer implements 
     phaseSystem.setNumberOfPhases(1);
     phaseSystem.setPhaseType(0, extractedPhaseType);
     phaseSystem.init(2);
+    // Scaling does not change the state, so the outlet must keep the volume that the tray flash solved.
+    SystemThermo.keepSolvedVolumeRoot(phaseSystem, extractedPhaseType, extractedMolarVolume, 2);
   }
 
   /** {@inheritDoc} */

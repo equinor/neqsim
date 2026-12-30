@@ -29,6 +29,73 @@ public final class EngineeringDiagramRevisionImpact implements Serializable {
     CHANGED
   }
 
+  /** Relative difference below which a recalculated value counts as unchanged. */
+  private static final double RELATIVE_TOLERANCE = 1.0e-4;
+
+  /** One changed design or operating value. */
+  public static final class ValueChange implements Serializable {
+    private static final long serialVersionUID = 1000L;
+    private final String objectId;
+    private final String tag;
+    private final String name;
+    private final Double before;
+    private final Double after;
+
+    /**
+     * Creates a change.
+     *
+     * @param objectId semantic object id
+     * @param tag displayed tag
+     * @param name value name with basis and unit
+     * @param before baseline value, or null
+     * @param after revised value, or null
+     */
+    private ValueChange(String objectId, String tag, String name, Double before, Double after) {
+      this.objectId = objectId;
+      this.tag = tag;
+      this.name = name;
+      this.before = before;
+      this.after = after;
+    }
+
+    /** @return displayed tag */
+    public String getTag() {
+      return tag;
+    }
+
+    /** @return value name with its basis prefix and unit suffix */
+    public String getName() {
+      return name;
+    }
+
+    /** @return baseline value, or null when it was not recorded */
+    public Double getBefore() {
+      return before;
+    }
+
+    /** @return revised value, or null when it is no longer recorded */
+    public Double getAfter() {
+      return after;
+    }
+
+    /** @return true for a design input, false for a simulation result */
+    public boolean isDesignValue() {
+      return name.startsWith("design.");
+    }
+
+    /** @return machine-readable change */
+    private Map<String, Object> toMap() {
+      Map<String, Object> result = new LinkedHashMap<String, Object>();
+      result.put("semanticObjectId", objectId);
+      result.put("tag", tag);
+      result.put("name", name);
+      result.put("before", before);
+      result.put("after", after);
+      return result;
+    }
+  }
+
+  private final List<ValueChange> valueChanges;
   private final String documentSetId;
   private final String plantId;
   private final String baselineRevision;
@@ -44,7 +111,8 @@ public final class EngineeringDiagramRevisionImpact implements Serializable {
 
   private EngineeringDiagramRevisionImpact(EngineeringDiagramDocumentSet baseline,
       EngineeringDiagramDocumentSet revised, List<String> addedIds, List<String> removedIds, List<String> modifiedIds,
-      List<String> sheetIds, List<String> drawingIds) {
+      List<String> sheetIds, List<String> drawingIds, List<ValueChange> changes) {
+    this.valueChanges = Collections.unmodifiableList(new ArrayList<ValueChange>(changes));
     this.documentSetId = baseline.getId();
     this.plantId = baseline.getPlantId();
     this.baselineRevision = baseline.getRevision();
@@ -64,8 +132,10 @@ public final class EngineeringDiagramRevisionImpact implements Serializable {
    * Compares two revisions of the same controlled diagram document set.
    *
    * <p>
-   * Impact is based on canonical semantic-object content, including reviewed designations. Added, removed, and modified
-   * object identities are projected to every sheet and drawing that contains the object in either revision.
+   * Impact is based on canonical semantic-object content, including reviewed designations, and on the recorded design
+   * and operating values. Values are compared only when both revisions record them, with a relative tolerance of 1e-4.
+   * Added, removed, and modified object identities are projected to every sheet and drawing that contains the object in
+   * either revision.
    * </p>
    *
    * @param baseline controlled baseline revision
@@ -99,6 +169,13 @@ public final class EngineeringDiagramRevisionImpact implements Serializable {
         modified.add(objectId);
       }
     }
+    List<ValueChange> values = valueChanges(baseline, revised, revisedObjects);
+    for (ValueChange change : values) {
+      if (!modified.contains(change.objectId)) {
+        modified.add(change.objectId);
+      }
+    }
+    Collections.sort(modified);
     Set<String> changedIds = new TreeSet<String>();
     changedIds.addAll(added);
     changedIds.addAll(removed);
@@ -108,7 +185,46 @@ public final class EngineeringDiagramRevisionImpact implements Serializable {
     collectAffectedViews(baseline, changedIds, sheets, drawings);
     collectAffectedViews(revised, changedIds, sheets, drawings);
     return new EngineeringDiagramRevisionImpact(baseline, revised, added, removed, modified,
-        new ArrayList<String>(sheets), new ArrayList<String>(drawings));
+        new ArrayList<String>(sheets), new ArrayList<String>(drawings), values);
+  }
+
+  /**
+   * Compares recorded values of objects that exist in both revisions. Nozzles repeat the values of their equipment and
+   * are left out, so one change is reported once.
+   *
+   * @param baseline baseline revision
+   * @param revised revised revision
+   * @param objects revised objects by id
+   * @return changes in object and name order
+   */
+  private static List<ValueChange> valueChanges(EngineeringDiagramDocumentSet baseline,
+      EngineeringDiagramDocumentSet revised, Map<String, EngineeringDiagramDocumentSet.SemanticObject> objects) {
+    List<ValueChange> result = new ArrayList<ValueChange>();
+    Map<String, Map<String, Double>> before = baseline.getEngineeringValues();
+    Map<String, Map<String, Double>> after = revised.getEngineeringValues();
+    for (Map.Entry<String, Map<String, Double>> entry : after.entrySet()) {
+      Map<String, Double> old = before.get(entry.getKey());
+      EngineeringDiagramDocumentSet.SemanticObject object = objects.get(entry.getKey());
+      if (old == null || object == null || entry.getKey().startsWith("nozzle:")) {
+        continue;
+      }
+      Set<String> names = new TreeSet<String>(old.keySet());
+      names.addAll(entry.getValue().keySet());
+      for (String name : names) {
+        Double first = old.get(name);
+        Double second = entry.getValue().get(name);
+        if (first == null || second == null || Math.abs(first.doubleValue() - second.doubleValue()) > RELATIVE_TOLERANCE
+            * Math.max(1.0e-6, Math.max(Math.abs(first.doubleValue()), Math.abs(second.doubleValue())))) {
+          result.add(new ValueChange(entry.getKey(), object.getLabel(), name, first, second));
+        }
+      }
+    }
+    return result;
+  }
+
+  /** @return changed design and operating values, in object and name order */
+  public List<ValueChange> getValueChanges() {
+    return valueChanges;
   }
 
   public String getDocumentSetId() {
@@ -173,6 +289,11 @@ public final class EngineeringDiagramRevisionImpact implements Serializable {
     result.put("addedSemanticObjectIds", immutableStrings(addedSemanticObjectIds));
     result.put("removedSemanticObjectIds", immutableStrings(removedSemanticObjectIds));
     result.put("modifiedSemanticObjectIds", immutableStrings(modifiedSemanticObjectIds));
+    List<Map<String, Object>> changes = new ArrayList<Map<String, Object>>();
+    for (ValueChange change : valueChanges) {
+      changes.add(change.toMap());
+    }
+    result.put("valueChanges", changes);
     result.put("affectedSheetIds", immutableStrings(affectedSheetIds));
     result.put("affectedDrawingIds", immutableStrings(affectedDrawingIds));
     result.put("fingerprint", fingerprint(result));

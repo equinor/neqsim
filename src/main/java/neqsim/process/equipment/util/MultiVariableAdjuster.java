@@ -434,7 +434,8 @@ public class MultiVariableAdjuster extends ProcessEquipmentBaseClass {
     } else if ("temperature".equals(av.variable)) {
       stream.setTemperature(value, av.unit);
     } else if ("flow".equals(av.variable) || "mass flow".equals(av.variable)) {
-      stream.setFlowRate(value, av.unit);
+      // A trial step can go below zero. The nearest possible flow is a closed stream.
+      stream.setFlowRate(Math.max(0.0, value), av.unit);
     } else {
       stream.getThermoSystem().setTotalNumberOfMoles(value);
     }

@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.util.Collections;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.phase.PhaseElectrolyteCPAMM;
 import neqsim.thermo.phase.PhaseInterface;
@@ -29,6 +31,10 @@ public class ElectrolyteCpaMmGuideDocumentationTest extends neqsim.NeqSimTest {
     assertTrue(page.contains("double hydrateTemperature = fluid.getTemperature(\"C\");   // 7.6 °C"));
     assertTrue(page.contains("aqueous.getMolalMeanIonicActivity(cation, anion);   // 0.635"));
     assertTrue(page.contains("aqueous.getOsmoticCoefficientOfWater();               // 0.937"));
+    assertTrue(page.contains("fluid.setIonCosolventEnergy(\"Mg++\", \"methanol\", -2979.0, 2668.7, 0.0);"));
+    assertTrue(page.contains("double hydrateTemperature = fluid.getTemperature();   // 254.4 K;"));
+    assertTrue(page.contains("List<String> missing = fluid.useFittedIonCosolventEnergies();"));
+    assertTrue(page.contains("List<String> uncheckedIons = fluid.getUncheckedShortRangeIons();   // [Br-]"));
   }
 
   /**
@@ -60,6 +66,46 @@ public class ElectrolyteCpaMmGuideDocumentationTest extends neqsim.NeqSimTest {
     operations.hydrateFormationTemperature();
     double hydrateTemperature = fluid.getTemperature("C");
     assertEquals(7.6, hydrateTemperature, 0.3);
+  }
+
+  /**
+   * Methane hydrate with methanol and MgCl2, with the ion-methanol energies of the page.
+   *
+   * @throws Exception if the calculation fails
+   */
+  @Test
+  void hydrateTemperatureWithIonMethanolEnergies() throws Exception {
+    SystemElectrolyteCPAMM fluid = new SystemElectrolyteCPAMM(280.0, 73.5);
+    fluid.addComponent("methane", 5.0);
+    fluid.addComponent("water", 33.52);
+    fluid.addComponent("methanol", 9.363);
+    fluid.addComponent("Mg++", 1.0093);
+    fluid.addComponent("Cl-", 2.0187);
+    fluid.setMixingRule(10);
+    fluid.setMultiPhaseCheck(true);
+    SystemElectrolyteCPAMM unset = fluid.clone();
+    fluid.setIonCosolventEnergy("Mg++", "methanol", -2979.0, 2668.7, 0.0);
+    fluid.setIonCosolventEnergy("Cl-", "methanol", -730.0, 2668.7, 0.0);
+
+    fluid.setHydrateCheck(true);
+    new ThermodynamicOperations(fluid).hydrateFormationTemperature();
+    double hydrateTemperature = fluid.getTemperature();
+    assertEquals(254.4, hydrateTemperature, 0.1);
+
+    unset.setHydrateCheck(true);
+    new ThermodynamicOperations(unset).hydrateFormationTemperature();
+    assertEquals(244.4, unset.getTemperature(), 0.1);
+  }
+
+  /** Lists the ions without checked short-range parameters, as in the example of the page. */
+  @Test
+  void uncheckedIonsOfTheBromideExample() {
+    SystemElectrolyteCPAMM fluid = new SystemElectrolyteCPAMM(298.15, 1.01325);
+    fluid.addComponent("water", 55.508);
+    fluid.addComponent("Na+", 1.0);
+    fluid.addComponent("Br-", 1.0);
+    List<String> uncheckedIons = fluid.getUncheckedShortRangeIons();
+    assertEquals(Collections.singletonList("Br-"), uncheckedIons);
   }
 
   /**

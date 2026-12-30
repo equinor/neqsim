@@ -420,6 +420,7 @@ public class SeparatorSizingCalculator implements Serializable {
     Separator sep = new Separator(name, feed);
     sep.setInternalDiameter(result.internalDiameter);
     sep.setSeparatorLength(result.tanTanLength);
+    sep.setGeometrySpecified(false, false);
     if (result.separatorType == SeparatorType.VERTICAL) {
       sep.setOrientation("vertical");
     } else {

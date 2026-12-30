@@ -9,7 +9,7 @@ import org.ejml.interfaces.linsol.LinearSolverDense;
 import neqsim.fluidmechanics.flownode.FlowNodeInterface;
 import neqsim.fluidmechanics.flownode.twophasenode.twophasepipeflownode.AnnularFlow;
 import neqsim.fluidmechanics.geometrydefinitions.pipe.PipeData;
-import neqsim.mathlib.linearalgebra.ApacheCommonsMathLinearAlgebra;
+import neqsim.mathlib.linearalgebra.OjAlgoLinearAlgebra;
 import neqsim.mathlib.linearalgebra.RealBlockEigenDecomposition;
 import neqsim.thermo.ThermodynamicConstantsInterface;
 import neqsim.thermo.system.SystemInterface;
@@ -34,7 +34,7 @@ public class KrishnaStandartFilmModel extends
   private static final long serialVersionUID = 1001;
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(KrishnaStandartFilmModel.class);
-  private static final ApacheCommonsMathLinearAlgebra ALGEBRA = new ApacheCommonsMathLinearAlgebra();
+  private static final OjAlgoLinearAlgebra ALGEBRA = new OjAlgoLinearAlgebra();
   private transient boolean complexSpectrumWarningLogged;
   /** Opt-in numerical route; the historical segregated route remains the default. */
   private boolean coupledMassHeatTransferEnabled;

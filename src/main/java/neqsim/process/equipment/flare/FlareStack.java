@@ -1,34 +1,50 @@
 package neqsim.process.equipment.flare;
 
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import neqsim.process.mechanicaldesign.flare.FlareMechanicalDesign;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import neqsim.physicalproperties.PhysicalPropertyType;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.mechanicaldesign.flare.FlareMechanicalDesign;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * FlareStack: Combusts relief gas and computes heat release, emissions, radiation and tip backpressure.
  *
  * <p>
- * Radiation models:
+ * Combustion: an open flare takes its air from the surroundings, so the heat release is the net heating value (ISO
+ * 6976) of the gas times the burning efficiency. Assist air does not limit it, unless
+ * {@link #setCombustionLimitedByAssistAir(boolean)} is used. Gases that do not burn, such as nitrogen and CO2, add no
+ * heat.
+ * </p>
+ *
+ * <p>
+ * Radiation models. Both spread the same radiated power, chi_r * Q, and assume a receiver that faces the flame:
  * <ul>
- * <li>POINT_SOURCE: q = chi_r * Q / (4 pi R^2)</li>
- * <li>CHAMBERLAIN: line-source style with emissive power, flame length, wind tilt, and atmospheric attenuation.</li>
+ * <li>POINT_SOURCE: q = chi_r * Q / (4 pi R^2), with all heat at the tip</li>
+ * <li>CHAMBERLAIN: line source along a flame that is tilted by the wind, with optional atmospheric attenuation</li>
  * </ul>
  *
  * <p>
  * Tip ΔP/backpressure:
  * <ul>
  * <li>ΔP_tip = K_tip * 0.5 * rho_exit * u_exit^2</li>
+ * <li>rho_exit and u_exit are taken where the gas leaves the tip: at the temperature of the relief stream and at
+ * ambient pressure. The pressure of the relief stream does not count, since the gas has expanded before it leaves.</li>
+ * <li>A tip can not pass more than the speed of sound. When the gas would be faster at ambient pressure, the pressure
+ * in the tip opening rises until the speed is sonic, see {@link #getTipExitPressureBar()}.</li>
  * </ul>
  *
  * <p>
  * NOTES:
  * <ul>
- * <li>Coefficients for Chamberlain are exposed so you can calibrate to your standard/vendor.</li>
+ * <li>Coefficients for the line source are exposed so you can calibrate to your standard/vendor.</li>
  * <li>This is an engineering model; validate before use for regulatory work.</li>
  * </ul>
  *
@@ -36,6 +52,8 @@ import neqsim.thermo.system.SystemInterface;
  */
 public class FlareStack extends ProcessEquipmentBaseClass {
   private static final long serialVersionUID = 1L;
+  /** Logger object for class. */
+  private static final Logger logger = LogManager.getLogger(FlareStack.class);
 
   /** Retains sizing inputs and results across plant reports and design runs. */
   private FlareMechanicalDesign mechanicalDesign;
@@ -74,17 +92,37 @@ public class FlareStack extends ProcessEquipmentBaseClass {
   private double unburnedTHCFraction = 0.005; // mass fraction of C to THC
   private double coFraction = 0.003; // mass fraction of C to CO
   private double excessAirFrac = 0.0; // additional O2 in airAssist
+  /** True for a closed flare that gets no other air than the assist air. */
+  private boolean combustionLimitedByAssistAir = false;
+  /**
+   * NOx factor in g per MJ of gross heat. 0.068 lb per million Btu for elevated flares, US EPA AP-42 section 13.5,
+   * table 13.5-1.
+   */
+  private double noxEmissionFactor = 0.0292;
 
   // Cached values from the last run for mass balance reporting
   private double inletMassKgPerSec = Double.NaN;
   private double airAssistMassKgPerSec = 0.0;
   private double steamAssistMassKgPerSec = 0.0;
-  private double oxygenConsumedKmolPerSec = Double.NaN;
-  private double emissionsMassKgPerSec = Double.NaN;
+  /** Oxygen the flame takes from the surroundings, in addition to the assist air. */
+  private double ambientOxygenMassKgPerSec = 0.0;
+  private double outletMassKgPerSec = Double.NaN;
 
   // Tip loss / backpressure model
   private double tipLossK = 1.0; // dimensionless K for tip
   private double tipBackpressureBar = 1.03; // computed each run()
+  /** Highest Mach number that gives no warning. 0.5 is the default in {@link FlareMechanicalDesign} as well. */
+  private double maxTipMachNumber = 0.5;
+  /** Most pressure updates in the search for the sonic tip pressure. */
+  private static final int MAX_SONIC_ITERATIONS = 50;
+  /** Relative accuracy of the sonic tip pressure. */
+  private static final double SONIC_TOLERANCE = 1.0e-8;
+  /** Pressure in the tip opening in the last run, bara. */
+  private double tipExitPressureBar = Double.NaN;
+  /** Gas velocity in the tip opening in the last run, m/s. */
+  private double tipExitVelocity = Double.NaN;
+  /** Mach number in the tip opening in the last run. */
+  private double tipMachNumber = Double.NaN;
 
   // Radiation model selection
   public enum RadiationModel {
@@ -93,21 +131,22 @@ public class FlareStack extends ProcessEquipmentBaseClass {
 
   private RadiationModel radiationModel = RadiationModel.POINT_SOURCE;
 
-  // --- Chamberlain coefficients (tunable) ---
+  // --- Line source coefficients (tunable) ---
   // Emissive power (kW/m2): EP = epC * (Q_MW)^epA (typical epA ~ 0.12..0.2, epC ~ 140..220)
   private double ch_epC_kWm2 = 160.0;
   private double ch_epA = 0.12;
 
-  // Flame length (m): L = lfC * (Q_MW)^lfA / (Dt_m)^lfB (typical lfA ~ 0.4..0.5, lfB ~ 0.2..0.3)
-  private double ch_lfC = 12.0;
-  private double ch_lfA = 0.45;
-  private double ch_lfB = 0.20;
+  // Flame length (m): L = lfC * (Q_MW)^lfA / (Dt_m)^lfB. The default is the correlation in API 521,
+  // L = 0.00326 Q^0.478 with Q in W, as in Api537FlareFlameModel: 0.00326 * (1e6)^0.478 = 2.405.
+  private double ch_lfC = 2.405;
+  private double ch_lfA = 0.478;
+  private double ch_lfB = 0.0;
 
   // Tilt angle (rad): tan(theta) = kTilt * U / Vexit (kTilt ~ O(1))
   private double ch_kTilt = 1.3;
 
-  // Atmospheric transmissivity: tau = exp(-ka * R) (ka ~ 0.005..0.02 1/m depending on humidity)
-  private double ch_kAtten = 0.008;
+  // Atmospheric transmissivity: tau = exp(-ka * R). Zero gives no loss, which is on the safe side.
+  private double ch_kAtten = 0.0;
 
   // Line integration segments for radiation
   private int ch_lineSegments = 30;
@@ -115,6 +154,8 @@ public class FlareStack extends ProcessEquipmentBaseClass {
   // Results
   private double heatReleaseMW = 0.0;
   private Map<String, Double> emissionsKgPerHr = new HashMap<>();
+  /** Components in the last run that may burn, but count as gas that does not. */
+  private List<String> componentsWithoutCombustionData = Collections.emptyList();
 
   /**
    * Constructor for FlareStack.
@@ -182,11 +223,13 @@ public class FlareStack extends ProcessEquipmentBaseClass {
 
   // --- Config setters ---
   /**
-   * setTipDiameter.
+   * Sets the inner diameter of the tip opening.
    *
-   * @param m a double
+   * @param m diameter in m
+   * @throws IllegalArgumentException if the diameter is not finite and positive
    */
   public void setTipDiameter(double m) {
+    requirePositive(m, "tip diameter in m");
     this.tipDiameter_m = m;
   }
 
@@ -245,23 +288,80 @@ public class FlareStack extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Setter for the field <code>excessAirFrac</code>.
+   * Sets additional oxygen, as a fraction of the oxygen in the assist air. It is only used when the combustion is
+   * limited by the assist air.
    *
-   * @param f a double
+   * @param f fraction, zero or greater
+   * @see #setCombustionLimitedByAssistAir(boolean)
    */
   public void setExcessAirFrac(double f) {
     this.excessAirFrac = Math.max(0.0, f);
   }
 
   /**
-   * setAmbient.
+   * Selects if the assist air is the only air the flame gets. This is false for an open flare, which takes air from the
+   * surroundings. Use true for a closed flare. The part of the gas that burns is then not larger than the oxygen in the
+   * assist air allows.
    *
-   * @param tempK a double
-   * @param pressBar a double
+   * @param limited true when there is no other air than the assist air
+   */
+  public void setCombustionLimitedByAssistAir(boolean limited) {
+    this.combustionLimitedByAssistAir = limited;
+  }
+
+  /**
+   * Tells if the assist air is the only air the flame gets.
+   *
+   * @return true when the combustion is limited by the assist air
+   */
+  public boolean isCombustionLimitedByAssistAir() {
+    return combustionLimitedByAssistAir;
+  }
+
+  /**
+   * Sets the NOx emission factor. The default is 0.0292 g/MJ, which is 0.068 lb per million Btu in US EPA AP-42, table
+   * 13.5-1, for elevated flares.
+   *
+   * @param gramPerMJ NOx in g per MJ of heat, on the higher (gross) heating value
+   * @throws IllegalArgumentException if the factor is negative or not finite
+   */
+  public void setNOxEmissionFactor(double gramPerMJ) {
+    if (!Double.isFinite(gramPerMJ) || gramPerMJ < 0.0) {
+      throw new IllegalArgumentException("NOx emission factor must be finite and not negative, got " + gramPerMJ);
+    }
+    this.noxEmissionFactor = gramPerMJ;
+  }
+
+  /**
+   * Gets the NOx emission factor.
+   *
+   * @return NOx in g per MJ of heat, on the higher (gross) heating value
+   */
+  public double getNOxEmissionFactor() {
+    return noxEmissionFactor;
+  }
+
+  /**
+   * Sets the state of the air around the tip. The gas leaves the tip at this pressure, unless the flow is sonic.
+   *
+   * @param tempK ambient temperature in K
+   * @param pressBar ambient pressure in bara
+   * @throws IllegalArgumentException if the temperature or the pressure is not finite and positive
    */
   public void setAmbient(double tempK, double pressBar) {
+    requirePositive(tempK, "ambient temperature in K");
+    requirePositive(pressBar, "ambient pressure in bara");
     this.ambientTempK = tempK;
     this.ambientPressBar = pressBar;
+  }
+
+  /**
+   * Gets the ambient temperature. It is information only. The heating value has a fixed reference temperature.
+   *
+   * @return ambient temperature in K
+   */
+  public double getAmbientTemperature() {
+    return ambientTempK;
   }
 
   /**
@@ -283,6 +383,20 @@ public class FlareStack extends ProcessEquipmentBaseClass {
   }
 
   /**
+   * Sets the highest Mach number in the tip that gives no warning. The default is 0.5. Use a lower value for a tip with
+   * a lower limit from the vendor, and 1.0 for a tip that is made for sonic flow. It does not change any result.
+   *
+   * @param mach Mach number, above 0 and at most 1
+   * @throws IllegalArgumentException if the Mach number is outside this range
+   */
+  public void setMaxTipMachNumber(double mach) {
+    if (!(mach > 0.0 && mach <= 1.0)) {
+      throw new IllegalArgumentException("FlareStack: maximum tip Mach number must be in (0,1], got " + mach);
+    }
+    this.maxTipMachNumber = mach;
+  }
+
+  /**
    * Setter for the field <code>radiationModel</code>.
    *
    * @param m a {@link neqsim.process.equipment.flare.FlareStack.RadiationModel} object
@@ -293,10 +407,12 @@ public class FlareStack extends ProcessEquipmentBaseClass {
 
   // Chamberlain tuners
   /**
-   * setChamberlainEmissivePower.
+   * Sets the emissive power of the flame surface, EP = epC * Q^epA with Q in MW. It decides the width of the flame, see
+   * {@link #getChamberlainFlameWidth()}. It does not change the heat flux at the ground, because the radiated power is
+   * given by the radiant fraction.
    *
-   * @param epC_kWm2 a double
-   * @param epA a double
+   * @param epC_kWm2 emissive power at 1 MW, in kW/m2
+   * @param epA exponent on the heat release
    */
   public void setChamberlainEmissivePower(double epC_kWm2, double epA) {
     this.ch_epC_kWm2 = epC_kWm2;
@@ -304,11 +420,12 @@ public class FlareStack extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * setChamberlainFlameLength.
+   * Sets the flame length, L = lfC * Q^lfA / D^lfB with L and the tip diameter D in m and Q in MW. The default (2.405,
+   * 0.478, 0) is the correlation in API 521.
    *
-   * @param lfC a double
-   * @param lfA a double
-   * @param lfB a double
+   * @param lfC flame length at 1 MW and 1 m tip diameter, in m
+   * @param lfA exponent on the heat release
+   * @param lfB exponent on the tip diameter
    */
   public void setChamberlainFlameLength(double lfC, double lfA, double lfB) {
     this.ch_lfC = lfC;
@@ -326,9 +443,9 @@ public class FlareStack extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * setChamberlainAttenuation.
+   * Sets the loss of radiation in the air, tau = exp(-kAtten * R) for a distance R in m. The default is zero, no loss.
    *
-   * @param kAtten_1_per_m a double
+   * @param kAtten_1_per_m attenuation in 1/m, zero or greater
    */
   public void setChamberlainAttenuation(double kAtten_1_per_m) {
     this.ch_kAtten = Math.max(0.0, kAtten_1_per_m);
@@ -354,21 +471,63 @@ public class FlareStack extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Getter for the field <code>emissionsKgPerHr</code>.
+   * Gets the emissions of the last run. The names are CO2_kg_h, H2O_kg_h, SO2_kg_h, NOx_kg_h, CO_kg_h and THC_kg_h. THC
+   * is the unburnt gas, given as methane with the same amount of carbon. CO2 and water in the gas to the flare are
+   * included.
    *
-   * @return a {@link java.util.Map} object
+   * @return emissions in kg/hr by name
    */
   public Map<String, Double> getEmissionsKgPerHr() {
     return emissionsKgPerHr;
   }
 
   /**
-   * Getter for the field <code>tipBackpressureBar</code>.
+   * Gets the components in the last run that may burn, but have no combustion data. They count as gas that does not
+   * burn, so heat and CO2 are too low when this list is not empty.
    *
-   * @return a double
+   * @return names of the components
+   */
+  public List<String> getComponentsWithoutCombustionData() {
+    return componentsWithoutCombustionData;
+  }
+
+  /**
+   * Gets the pressure upstream of the tip that is needed for the flow of the last run. It is the pressure in the tip
+   * opening plus the tip loss, K * 0.5 * rho * u^2, with density and velocity in the tip opening. It does not depend on
+   * the pressure of the relief stream.
+   *
+   * @return back pressure in bara
    */
   public double getTipBackpressureBar() {
     return tipBackpressureBar;
+  }
+
+  /**
+   * Gets the pressure in the tip opening in the last run. It is the ambient pressure, or higher when the flow is sonic.
+   *
+   * @return pressure in bara, NaN before the first run
+   */
+  public double getTipExitPressureBar() {
+    return tipExitPressureBar;
+  }
+
+  /**
+   * Gets the velocity of the relief gas in the tip opening in the last run. The wind tilt of the line source uses this
+   * velocity. Assist air and steam are not included.
+   *
+   * @return velocity in m/s, NaN before the first run
+   */
+  public double getTipExitVelocity() {
+    return tipExitVelocity;
+  }
+
+  /**
+   * Gets the Mach number of the relief gas in the tip opening in the last run. The value is 1 for sonic flow.
+   *
+   * @return Mach number, NaN before the first run and when there is no gas in the tip
+   */
+  public double getTipMachNumber() {
+    return tipMachNumber;
   }
 
   /** {@inheritDoc} */
@@ -378,76 +537,199 @@ public class FlareStack extends ProcessEquipmentBaseClass {
       throw new RuntimeException("FlareStack: relief inlet not connected.");
     }
 
-    // 1) Clone inlet for mixture properties at ambient (for LHV, elements)
-    SystemInterface mix = reliefInlet.getThermoSystem().clone();
-    mix.setTemperature(ambientTempK);
-    mix.setPressure(ambientPressBar);
-    mix.init(0);
+    if (coFraction + unburnedTHCFraction > 1.0) {
+      throw new IllegalStateException("FlareStack: the CO and unburned THC fractions add up to more than one: "
+          + coFraction + " and " + unburnedTHCFraction);
+    }
 
-    // Mass and molar rates
+    // 1) Mass and molar rates
     double mdot_kg_s = safeRate(reliefInlet.getFlowRate("kg/sec"));
+    double gasKmolPerSec = safeRate(reliefInlet.getFlowRate("mole/sec")) / 1000.0;
     airAssistMassKgPerSec = airAssist != null ? safeRate(airAssist.getFlowRate("kg/sec")) : 0.0;
     steamAssistMassKgPerSec = steamAssist != null ? safeRate(steamAssist.getFlowRate("kg/sec")) : 0.0;
     inletMassKgPerSec = mdot_kg_s + airAssistMassKgPerSec + steamAssistMassKgPerSec;
 
-    // 2) Mixture LHV and stoichiometric O2
-    CombustionMixProps props = CombustionMixProps.fromSystem(mix);
-    double LHV_J_per_kg = props.LHV_J_per_kg;
-    double O2_stoich_kmol_s = props.O2Stoich_kmol_per_kg * mdot_kg_s;
-
-    // 3) Available O2 from air assist (optional)
-    double O2_avail_kmol_s = 0.0;
-    if (airAssist != null) {
-      double kmol_s = safeRate(airAssist.getMolarRate() / 1000.0);
-      double yO2 = getMoleFrac(airAssist.getThermoSystem(), "oxygen");
-      O2_avail_kmol_s += kmol_s * yO2 * (1.0 + excessAirFrac);
+    // 2) Heating value and atoms of the gas
+    FlareGasCombustion gas = new FlareGasCombustion(reliefInlet);
+    componentsWithoutCombustionData = gas.componentsWithoutData;
+    if (!componentsWithoutCombustionData.isEmpty()) {
+      logger.warn("{}: no combustion data for {}. They count as gas that does not burn, so heat and CO2 are too low.",
+          getName(), componentsWithoutCombustionData);
     }
 
-    // 4) O2 limitation & effective efficiency
-    double extent = (O2_stoich_kmol_s > 1e-12) ? Math.min(1.0, O2_avail_kmol_s / O2_stoich_kmol_s) : 1.0;
-    double etaEff = burningEfficiency * extent;
-    oxygenConsumedKmolPerSec = etaEff * O2_stoich_kmol_s;
+    // 3) The part of the fuel that burns, and the heat it gives
+    double assistOxygenKmolPerSec = assistOxygenKmolPerSec();
+    double efficiency = burningEfficiency
+        * oxygenLimit(gas.fuel.getOxygenDemand() * gasKmolPerSec, assistOxygenKmolPerSec);
+    this.heatReleaseMW = efficiency * gasKmolPerSec * 1000.0 * gas.lowerHeatingValue * 1.0e-6;
 
-    // 5) Heat release
-    double Qdot_W = etaEff * mdot_kg_s * LHV_J_per_kg;
-    this.heatReleaseMW = Qdot_W * 1e-6;
+    // 4) Emissions
+    FlareEmissions emissions = new FlareEmissions(gas, gasKmolPerSec, efficiency, unburnedTHCFraction, coFraction,
+        so2Conversion, noxEmissionFactor);
+    this.emissionsKgPerHr = emissions.toMapKgPerHr();
 
-    // 6) Emissions (simplified)
-    EmissionResult er = EmissionResult.compute(mix, mdot_kg_s, etaEff, unburnedTHCFraction, coFraction, so2Conversion);
-    this.emissionsKgPerHr = er.toMapKgPerHr();
-    this.emissionsMassKgPerSec = er.totalMassKgPerSec();
+    // 5) Oxygen comes from the assist air first, and the rest from the surroundings
+    double oxygenUsedKgPerSec = emissions.getOxygenUsedKgPerSec();
+    double assistOxygenUsedKgPerSec = Math.min(oxygenUsedKgPerSec, assistOxygenKmolPerSec * FlareEmissions.O2_MASS);
+    ambientOxygenMassKgPerSec = oxygenUsedKgPerSec - assistOxygenUsedKgPerSec;
+    this.outletMassKgPerSec = emissions.getTotalMassKgPerSec() + airAssistMassKgPerSec - assistOxygenUsedKgPerSec
+        + steamAssistMassKgPerSec;
 
-    // 7) Tip ΔP/backpressure
-    // Exit density & velocity from RELIEF STREAM (pre-flame), using its current T/P/comp.
-    // The upstream unit may intentionally leave physical properties lazy.
-    reliefInlet.getThermoSystem().initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
-    double rho_exit = Math.max(0.1, reliefInlet.getThermoSystem().getDensity("kg/m3"));
-    double area = Math.PI * tipDiameter_m * tipDiameter_m / 4.0;
-    double u_exit = (rho_exit > 1e-9 && area > 1e-9) ? mdot_kg_s / (rho_exit * area) : 0.0;
-
-    double deltaP_bar = tipLossK * 0.5 * rho_exit * u_exit * u_exit / 1.0e5; // Pa→bar
-    this.tipBackpressureBar = ambientPressBar + deltaP_bar;
+    // 6) Velocity and pressure loss in the tip
+    calculateTipFlow(mdot_kg_s);
 
     setCalculationIdentifier(id);
   }
 
-  /** {@inheritDoc} */
+  /**
+   * Finds the state of the relief gas in the tip opening, and the pressure that is needed upstream of the tip.
+   *
+   * <p>
+   * The gas is flashed at ambient pressure and the temperature of the relief stream. This gives the density, and the
+   * mass flow gives the velocity. If the velocity is above the speed of sound, the tip is choked: the pressure in the
+   * opening rises until the gas leaves at the speed of sound.
+   * </p>
+   *
+   * @param massFlow mass flow of relief gas in kg/s
+   */
+  private void calculateTipFlow(double massFlow) {
+    tipExitPressureBar = ambientPressBar;
+    if (massFlow <= 0.0) {
+      tipExitVelocity = 0.0;
+      tipMachNumber = 0.0;
+      tipBackpressureBar = ambientPressBar;
+      return;
+    }
+
+    double massFlux = massFlow / (Math.PI * tipDiameter_m * tipDiameter_m / 4.0);
+    // The clone keeps the relief stream at its own pressure.
+    SystemInterface tipGas = reliefInlet.getThermoSystem().clone();
+    updateTipState(tipGas, massFlux);
+    if (tipMachNumber > 1.0) {
+      findSonicTipPressure(tipGas, massFlux);
+    }
+    // Pa to bar
+    tipBackpressureBar = tipExitPressureBar + tipLossK * 0.5 * massFlux * tipExitVelocity / 1.0e5;
+    warnAboutTipFlow(tipGas);
+  }
+
+  /**
+   * Flashes the gas at the pressure in the tip opening and updates velocity and Mach number.
+   *
+   * @param tipGas relief gas, flashed by this method
+   * @param massFlux mass flow per tip area in kg/(m2 s)
+   */
+  private void updateTipState(SystemInterface tipGas, double massFlux) {
+    tipGas.setPressure(tipExitPressureBar, "bara");
+    new ThermodynamicOperations(tipGas).TPflash();
+    // Third-order initialization gives the derivatives that the speed of sound needs.
+    tipGas.init(3);
+    tipGas.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
+    double exitDensity = tipGas.getDensity("kg/m3");
+    if (!Double.isFinite(exitDensity) || exitDensity <= 0.0) {
+      throw new IllegalStateException("FlareStack " + getName() + ": no valid gas density in the tip at "
+          + tipExitPressureBar + " bara, got " + exitDensity + " kg/m3");
+    }
+    tipExitVelocity = massFlux / exitDensity;
+    tipMachNumber = tipGas.hasPhaseType("gas") ? tipExitVelocity / tipGas.getPhase("gas").getSoundSpeed() : Double.NaN;
+  }
+
+  /**
+   * Finds the pressure in the tip opening where the gas leaves at the speed of sound.
+   *
+   * <p>
+   * At a fixed mass flow and temperature the velocity falls almost as 1/P, while the speed of sound hardly changes. The
+   * Mach number times the pressure is therefore nearly constant, and P_new = P * Mach comes close to the answer in a
+   * few steps. Mach is 1 when the pressure stops changing.
+   * </p>
+   *
+   * @param tipGas relief gas, flashed by this method
+   * @param massFlux mass flow per tip area in kg/(m2 s)
+   */
+  private void findSonicTipPressure(SystemInterface tipGas, double massFlux) {
+    for (int iteration = 0; iteration < MAX_SONIC_ITERATIONS; iteration++) {
+      tipExitPressureBar *= tipMachNumber;
+      updateTipState(tipGas, massFlux);
+      if (Math.abs(tipMachNumber - 1.0) < SONIC_TOLERANCE) {
+        return;
+      }
+    }
+    throw new IllegalStateException("FlareStack " + getName() + ": found no pressure with sonic flow in a tip of "
+        + tipDiameter_m + " m. Check the relief rate and the tip diameter.");
+  }
+
+  /**
+   * Logs what the user must know about the flow in the tip.
+   *
+   * @param tipGas relief gas at the state in the tip opening
+   */
+  private void warnAboutTipFlow(SystemInterface tipGas) {
+    if (tipGas.getNumberOfPhases() > 1 || !tipGas.hasPhaseType("gas")) {
+      logger.warn("{}: the relief stream is not only gas at the tip ({} bara). The tip velocity uses the mean density, "
+          + "and the Mach number is for the gas.", getName(), tipExitPressureBar);
+    }
+    if (tipExitPressureBar > ambientPressBar) {
+      logger.warn("{}: sonic flow in the tip. The pressure in the tip opening is {} bara.", getName(),
+          tipExitPressureBar);
+    }
+    if (tipMachNumber > maxTipMachNumber + SONIC_TOLERANCE) {
+      logger.warn("{}: Mach {} in the tip is above the limit of {}. Use a larger tip or set another limit.", getName(),
+          tipMachNumber, maxTipMachNumber);
+    }
+    double reliefPressure = reliefInlet.getThermoSystem().getPressure("bara");
+    if (tipBackpressureBar > reliefPressure) {
+      logger.warn(
+          "{}: the tip needs {} bara upstream, but the relief stream has {} bara. The flow can not pass the tip.",
+          getName(), tipBackpressureBar, reliefPressure);
+    }
+  }
+
+  /**
+   * Gives the oxygen in the assist air.
+   *
+   * @return oxygen in kmol/s, zero without assist air
+   */
+  private double assistOxygenKmolPerSec() {
+    if (airAssist == null || !airAssist.getThermoSystem().hasComponent("oxygen")) {
+      return 0.0;
+    }
+    double airKmolPerSec = safeRate(airAssist.getFlowRate("mole/sec")) / 1000.0;
+    return airKmolPerSec * airAssist.getThermoSystem().getComponent("oxygen").getz();
+  }
+
+  /**
+   * Finds the part of the fuel that has enough oxygen. An open flare has no limit, since it takes air from the
+   * surroundings.
+   *
+   * @param demandKmolPerSec oxygen needed to burn all fuel, kmol/s
+   * @param assistKmolPerSec oxygen in the assist air, kmol/s
+   * @return part of the fuel that can burn, 0 to 1
+   */
+  private double oxygenLimit(double demandKmolPerSec, double assistKmolPerSec) {
+    if (!combustionLimitedByAssistAir || demandKmolPerSec <= 0.0) {
+      return 1.0;
+    }
+    if (airAssist == null) {
+      throw new IllegalStateException(
+          "FlareStack: combustion is limited by the assist air, but no assist air is connected. Use setAirAssist.");
+    }
+    return Math.min(1.0, assistKmolPerSec * (1.0 + excessAirFrac) / demandKmolPerSec);
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * Oxygen that the flame takes from the surroundings counts as a feed. NOx is left out, because it is made from air.
+   * </p>
+   */
   @Override
   public double getMassBalance(String unit) {
-    if (Double.isNaN(inletMassKgPerSec) || Double.isNaN(emissionsMassKgPerSec)) {
+    if (Double.isNaN(inletMassKgPerSec) || Double.isNaN(outletMassKgPerSec)) {
       return Double.NaN;
     }
-
-    double oxygenConsumedKgPerSec = Double.isNaN(oxygenConsumedKmolPerSec) ? 0.0 : oxygenConsumedKmolPerSec * 31.998;
-    double inertAirKgPerSec = Math.max(0.0, airAssistMassKgPerSec - oxygenConsumedKgPerSec);
-
-    double outletKgPerSec = emissionsMassKgPerSec + inertAirKgPerSec + steamAssistMassKgPerSec;
-    double balanceKgPerSec = outletKgPerSec - inletMassKgPerSec;
-
-    if ("kg/hr".equals(unit)) {
-      return balanceKgPerSec * 3600.0;
-    }
-    return balanceKgPerSec;
+    double balanceKgPerSec = outletMassKgPerSec - inletMassKgPerSec - ambientOxygenMassKgPerSec;
+    return "kg/hr".equals(unit) ? balanceKgPerSec * 3600.0 : balanceKgPerSec;
   }
 
   // ========================= Radiation APIs =========================
@@ -482,75 +764,89 @@ public class FlareStack extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Chamberlain-style line source with tilt, emissive power and attenuation.
+   * Heat flux from a flame that is tilted by the wind, for a receiver at ground level downwind of the stack.
    *
-   * @param groundRange_m a double
-   * @return a double
+   * <p>
+   * The radiated power, radiant fraction times heat release, is spread evenly along the flame. Each short piece of the
+   * flame is a point source with its own distance to the receiver, and the fluxes are added. The wind tilts the flame
+   * by the ratio of the wind speed and the gas velocity in the tip opening, {@link #getTipExitVelocity()}. The radiated
+   * power is kept, so the result approaches {@link #pointSourceHeatFlux(double)} far away. The receiver faces the
+   * flame.
+   * </p>
+   *
+   * @param groundRange_m distance downwind from the stack in m
+   * @return heat flux in W/m2
    */
   public double chamberlainHeatFlux(double groundRange_m) {
     if (heatReleaseMW <= 1e-9) {
       return 0.0;
     }
+    double radiatedPerPieceW = radiantFraction * heatReleaseMW * 1.0e6 / ch_lineSegments;
+    double pieceLength = getChamberlainFlameLength() / ch_lineSegments;
+    double tilt = flameTiltRad();
 
-    // Emissive power (W/m2)
-    double EP = (ch_epC_kWm2 * 1e3) * Math.pow(Math.max(1e-3, heatReleaseMW), ch_epA);
-
-    // Exit velocity for tilt
-    double mdot_kg_s = safeRate(reliefInlet.getFlowRate("kg/sec"));
-    double rho_exit = Math.max(0.1, reliefInlet.getThermoSystem().getDensity("kg/m3"));
-    double area = Math.PI * tipDiameter_m * tipDiameter_m / 4.0;
-    double Vexit = (rho_exit > 1e-9 && area > 1e-9) ? mdot_kg_s / (rho_exit * area) : 0.0;
-
-    // Flame length (m)
-    double Lf = ch_lfC * Math.pow(Math.max(1e-3, heatReleaseMW), ch_lfA)
-        / Math.pow(Math.max(1e-6, tipDiameter_m), ch_lfB);
-
-    // Tilt angle (rad), limit to < ~65 deg to avoid singular geometries
-    double theta = Math.atan(ch_kTilt * windSpeed10m / Math.max(0.5, Vexit));
-    theta = Math.min(theta, Math.toRadians(65.0));
-
-    // Discretize line from tip along tilt; assume uniform EP
-    int N = ch_lineSegments;
-    double ds = Lf / N;
-    double q_sum = 0.0;
-
-    // Flame start point at tip elevation
-    double x0 = 0.0; // horizontal at base
-    double z0 = tipElevation_m;
-
-    for (int i = 0; i < N; i++) {
-      double s_mid = (i + 0.5) * ds;
-      // Segment midpoint
-      double x = x0 + s_mid * Math.sin(theta);
-      double z = z0 + s_mid * Math.cos(theta);
-
-      // Distance from ground receptor located on centerline downwind at (R, 0)
-      double dx = groundRange_m - x;
-      double dz = z; // ground z=0
-      double R = Math.sqrt(dx * dx + dz * dz);
-
-      // View factor for an elemental patch ~ ds / (4πR^2) with cosine to receptor assumed ~ dz/R
-      double view = ds / (4.0 * Math.PI * R * R);
-      double cosTerm = dz / R; // crude projection toward ground
-      if (cosTerm < 0) {
-        cosTerm = 0;
-      }
-
-      // Atmospheric attenuation
-      double tau = Math.exp(-ch_kAtten * R);
-
-      q_sum += EP * view * cosTerm * tau;
+    double heatFlux = 0.0;
+    for (int i = 0; i < ch_lineSegments; i++) {
+      double distanceAlongFlame = (i + 0.5) * pieceLength;
+      double dx = groundRange_m - distanceAlongFlame * Math.sin(tilt);
+      double dz = tipElevation_m + distanceAlongFlame * Math.cos(tilt);
+      double distanceSquared = dx * dx + dz * dz;
+      double transmissivity = Math.exp(-ch_kAtten * Math.sqrt(distanceSquared));
+      heatFlux += transmissivity * radiatedPerPieceW / (4.0 * Math.PI * distanceSquared);
     }
-    return q_sum;
+    return heatFlux;
   }
 
-  // ========================= Helpers & Sub-models =========================
-
-  private static double getMoleFrac(SystemInterface s, String comp) {
-    try {
-      return s.getPhase(0).getComponent(comp).getz();
-    } catch (Exception e) {
+  /**
+   * Gets the flame length that the line source uses.
+   *
+   * @return flame length in m, zero without heat release
+   */
+  public double getChamberlainFlameLength() {
+    if (heatReleaseMW <= 1e-9) {
       return 0.0;
+    }
+    return ch_lfC * Math.pow(heatReleaseMW, ch_lfA) / Math.pow(Math.max(1e-6, tipDiameter_m), ch_lfB);
+  }
+
+  /**
+   * Gets the width of a cylindrical flame with the emissive power from
+   * {@link #setChamberlainEmissivePower(double, double)}. The side of the cylinder, pi times width times length, sends
+   * out the radiated power.
+   *
+   * @return flame width in m, zero without heat release
+   */
+  public double getChamberlainFlameWidth() {
+    if (heatReleaseMW <= 1e-9) {
+      return 0.0;
+    }
+    double emissivePowerWm2 = ch_epC_kWm2 * 1.0e3 * Math.pow(heatReleaseMW, ch_epA);
+    return radiantFraction * heatReleaseMW * 1.0e6 / (Math.PI * getChamberlainFlameLength() * emissivePowerWm2);
+  }
+
+  /**
+   * Calculates how far the wind tilts the flame, from the ratio of the wind speed and the gas speed in the tip opening
+   * in the last run.
+   *
+   * @return angle from the vertical in radians, at most 65 degrees
+   */
+  private double flameTiltRad() {
+    double tilt = Math.atan(ch_kTilt * windSpeed10m / Math.max(0.5, tipExitVelocity));
+    return Math.min(tilt, Math.toRadians(65.0));
+  }
+
+  // ========================= Helpers =========================
+
+  /**
+   * Refuses a setting that is not finite and positive.
+   *
+   * @param value value of the setting
+   * @param description name and unit of the setting
+   * @throws IllegalArgumentException if the value is not finite and positive
+   */
+  private static void requirePositive(double value, String description) {
+    if (!Double.isFinite(value) || value <= 0.0) {
+      throw new IllegalArgumentException("FlareStack: " + description + " must be finite and positive, got " + value);
     }
   }
 
@@ -560,164 +856,5 @@ public class FlareStack extends ProcessEquipmentBaseClass {
 
   private static double safeRate(double v) {
     return Double.isFinite(v) ? Math.max(0.0, v) : 0.0;
-  }
-
-  // --- Mixture props, emissions (same style as earlier draft) ---
-  static class CombustionMixProps {
-    double LHV_J_per_kg;
-    double O2Stoich_kmol_per_kg;
-
-    static CombustionMixProps fromSystem(SystemInterface s) {
-      CombustionMixProps p = new CombustionMixProps();
-      double MWmix = s.getMolarMass(); // kg/kmol
-      double LHV_J_per_kmol = 0.0;
-      double O2_kmol_per_kmolFuel = 0.0;
-
-      int nc = s.getPhase(0).getNumberOfComponents();
-      for (int i = 0; i < nc; i++) {
-        neqsim.thermo.component.ComponentInterface comp = s.getPhase(0).getComponent(i);
-        String name = comp.getComponentName().toLowerCase();
-        double zi = comp.getz();
-        SpeciesData sd = SpeciesData.of(name);
-        LHV_J_per_kmol += zi * sd.LHV_J_per_kmol;
-        O2_kmol_per_kmolFuel += zi * sd.O2_stoich_per_kmolFuel;
-      }
-      p.LHV_J_per_kg = LHV_J_per_kmol / MWmix;
-      p.O2Stoich_kmol_per_kg = O2_kmol_per_kmolFuel / MWmix;
-      return p;
-    }
-  }
-
-  static class EmissionResult {
-    double co2_kg_s, h2o_kg_s, so2_kg_s, nox_kg_s, co_kg_s, thc_kg_s;
-
-    Map<String, Double> toMapKgPerHr() {
-      Map<String, Double> m = new HashMap<>();
-      m.put("CO2_kg_h", co2_kg_s * 3600.0);
-      m.put("H2O_kg_h", h2o_kg_s * 3600.0);
-      m.put("SO2_kg_h", so2_kg_s * 3600.0);
-      m.put("NOx_kg_h", nox_kg_s * 3600.0);
-      m.put("CO_kg_h", co_kg_s * 3600.0);
-      m.put("THC_kg_h", thc_kg_s * 3600.0);
-      return m;
-    }
-
-    double totalMassKgPerSec() {
-      return co2_kg_s + h2o_kg_s + so2_kg_s + nox_kg_s + co_kg_s + thc_kg_s;
-    }
-
-    static EmissionResult compute(SystemInterface s, double mdot_kg_s, double etaEff, double fracTHC, double fracCO,
-        double fracSO2) {
-      EmissionResult r = new EmissionResult();
-      double MWmix = s.getMolarMass();
-      double kmolFuel_s = (MWmix > 1e-12) ? mdot_kg_s / MWmix : 0.0;
-
-      double C_kmol = 0.0, H_kmol = 0.0, S_kmol = 0.0;
-      int nc = s.getPhase(0).getNumberOfComponents();
-      for (int i = 0; i < nc; i++) {
-        neqsim.thermo.component.ComponentInterface c = s.getPhase(0).getComponent(i);
-        double z = c.getz() * kmolFuel_s;
-        ElementStoich es = ElementStoich.of(c.getComponentName().toLowerCase());
-        C_kmol += z * es.C;
-        H_kmol += z * es.H;
-        S_kmol += z * es.S;
-      }
-
-      double C_to_CO2 = etaEff * (1.0 - fracCO - fracTHC) * C_kmol;
-      double C_to_CO = etaEff * fracCO * C_kmol;
-      double C_to_THC = (1.0 - etaEff) * C_kmol + etaEff * fracTHC * C_kmol;
-
-      double H_to_H2O = etaEff * H_kmol / 2.0;
-      double S_to_SO2 = etaEff * fracSO2 * S_kmol;
-
-      r.co2_kg_s = C_to_CO2 * 44.0095;
-      r.co_kg_s = C_to_CO * 28.010;
-      r.thc_kg_s = C_to_THC * 16.043; // CH4 eqv
-      r.h2o_kg_s = H_to_H2O * 18.015;
-      r.so2_kg_s = S_to_SO2 * 64.066;
-
-      // Simple NOx EF (g/MJ)
-      double EF_NOx_g_per_MJ = 0.3;
-      double LHV_J_per_kg = SpeciesData.mixLHV_J_per_kg(s);
-      r.nox_kg_s = etaEff * mdot_kg_s * (LHV_J_per_kg * 1e-6) * (EF_NOx_g_per_MJ / 1e6);
-      return r;
-    }
-  }
-
-  static class SpeciesData {
-    final double LHV_J_per_kmol;
-    final double O2_stoich_per_kmolFuel;
-
-    private SpeciesData(double LHV_J_per_kmol, double O2) {
-      this.LHV_J_per_kmol = LHV_J_per_kmol;
-      this.O2_stoich_per_kmolFuel = O2;
-    }
-
-    static SpeciesData of(String name) {
-      switch (name) {
-      case "methane":
-        return new SpeciesData(802.3e6, 2.0);
-      case "ethane":
-        return new SpeciesData(1429e6, 3.5);
-      case "propane":
-        return new SpeciesData(2043e6, 5.0);
-      case "n-butane":
-      case "butane":
-        return new SpeciesData(2658e6, 6.5);
-      case "n-pentane":
-      case "pentane":
-        return new SpeciesData(3273e6, 8.0);
-      case "hydrogen":
-        return new SpeciesData(242e6, 0.5);
-      case "carbon monoxide":
-      case "co":
-        return new SpeciesData(283e6, 0.5);
-      case "h2s":
-        return new SpeciesData(518e6, 1.5);
-      default:
-        return new SpeciesData(1200e6, 3.0); // generic CH1.8 proxy
-      }
-    }
-
-    static double mixLHV_J_per_kg(SystemInterface s) {
-      CombustionMixProps p = CombustionMixProps.fromSystem(s);
-      return p.LHV_J_per_kg;
-    }
-  }
-
-  static class ElementStoich {
-    final double C, H, S;
-
-    private ElementStoich(double C, double H, double S) {
-      this.C = C;
-      this.H = H;
-      this.S = S;
-    }
-
-    static ElementStoich of(String name) {
-      switch (name) {
-      case "methane":
-        return new ElementStoich(1, 4, 0);
-      case "ethane":
-        return new ElementStoich(2, 6, 0);
-      case "propane":
-        return new ElementStoich(3, 8, 0);
-      case "n-butane":
-      case "butane":
-        return new ElementStoich(4, 10, 0);
-      case "n-pentane":
-      case "pentane":
-        return new ElementStoich(5, 12, 0);
-      case "hydrogen":
-        return new ElementStoich(0, 2, 0);
-      case "carbon monoxide":
-      case "co":
-        return new ElementStoich(1, 0, 0);
-      case "h2s":
-        return new ElementStoich(0, 2, 1);
-      default:
-        return new ElementStoich(1, 1.8, 0);
-      }
-    }
   }
 }

@@ -76,7 +76,7 @@ public class GibbsReactorCO2ScenariosTest {
    */
   private SystemSrkEos createBaseSystem(double temperatureK, double pressureBara) {
     SystemSrkEos sys = new SystemSrkEos(temperatureK, pressureBara);
-    // CO2 must be 1e6 moles/sec in all cases
+    // Use a million-mole reference to specify the trace feeds before rescaling.
     sys.addComponent("CO2", 1e6, "mole/sec");
     // Initialize other common components to 0 explicitly
     String[] comps = new String[] {"hydrogen", "N2O3", "N2O", "nitrogen", "N2H4", "COS", "ammonia", "SO2", "SO3", "NO2",
@@ -219,10 +219,14 @@ public class GibbsReactorCO2ScenariosTest {
     sys.addComponent("NO2", 10.0);
     sys.addComponent("oxygen", 10.0);
     sys.addComponent("H2S", 10.0);
-    double[] expectedPpm = new double[] {13.7, 16.4, 0.0, 0.0, 0.0, 8.55, 0.0, 0.0, 2.16, 1.44, 0.0, 0.0};
+    // SRK regression with corrected NO and SO3 critical temperatures. The former 13.7 ppm water and
+    // 8.55 ppm NO reference values used the old component data.
+    double[] expectedPpm = new double[] {1.761, 11.652, 0.0, 0.0, 0.0, 1.650, 0.0, 0.005, 6.258, 2.089, 3.128, 0.0};
     String[] expectedNames = new String[] {"water", "SO2", "NO2", "oxygen", "H2S", "NO", "nitric acid", "HNO2",
         "sulfuric acid", "NH4HSO4", "NH4NO3", "S8"};
-    runAndPrintWithAssertions(sys, "7", expectedNames, expectedPpm);
+    SystemInterface outlet = runAndPrintWithAssertions(sys, "7", expectedNames, expectedPpm);
+    assertSelectedPpm(outlet, expectedNames, expectedPpm, 0.01, "7");
+    assertOutletInventory(outlet);
   }
 
   // Scenario 8
@@ -260,6 +264,14 @@ public class GibbsReactorCO2ScenariosTest {
     SystemInterface outSys = runReactor(system);
     printComposition(outSys, label);
     assertSelectedPpm(outSys, names, expectedPpm, 2.0, label);
+    SystemInterface small = system.clone();
+    small.setTotalFlowRate(1.0, "mole/sec");
+    SystemInterface smallOutlet = runReactor(small);
+    assertSelectedPpm(smallOutlet, names, expectedPpm, 2.0, label + " at 1 mol/s");
+    for (String name : names) {
+      Assertions.assertEquals(outSys.getComponent(name).getz() * 1e6, smallOutlet.getComponent(name).getz() * 1e6, 0.01,
+          name + " ppm changed with flow in scenario " + label);
+    }
     return outSys;
   }
 

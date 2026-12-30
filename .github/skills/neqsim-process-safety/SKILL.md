@@ -1,8 +1,8 @@
 ---
 name: neqsim-process-safety
-version: "1.7.0"
+version: "1.7.2"
 description: "Process safety methodology - barriers, PSFs/SCEs, HAZOP, LOPA, SIL per IEC 61511, integrated safety response, change revalidation, bow-tie, risk matrix, TR3001 overpressure studies, trapped-liquid rupture. USE WHEN: a task needs barrier registers, hazard identification, LOPA, SIF SIL assignment, ESD/blowdown/relief/flare evidence, safety revalidation, overpressure governing cases, PFP demand or risk evaluation. Anchors on neqsim.process.safety.barrier, .risk, .overpressure, .rupture."
-last_verified: "2026-12-15"
+last_verified: "2026-12-27"
 requires:
   java_packages: [neqsim.process.safety.barrier, neqsim.process.safety.risk, neqsim.process.safety.overpressure, neqsim.process.safety.rupture, neqsim.process.safety.risk.sis.nog070, neqsim.process.safety.esd, neqsim.process.safety.api14c, neqsim.process.safety.compliance]
 ---
@@ -77,6 +77,8 @@ Recommended sequence:
    material grade, flange class, fire basis, PFP endurance, relief availability,
    acceptance criteria, and evidence gaps.
 3. Use `TrappedInventoryCalculator` to calculate trapped mass and volume.
+   For a blowdown, give `DepressurizationSimulator` `createDepressurizationFluid()` with the gas volume when the
+   section has no liquid, and `createTotalInventoryFluid()` with the total volume when it has.
 4. Use `FireExposureScenario`, `MaterialStrengthCurve`, and
    `TrappedLiquidFireRuptureStudy` to calculate event times and limiting mode.
 5. Convert outputs to `SafetySystemDemand` for PFP checks and to
@@ -101,6 +103,11 @@ Recommended sequence:
 4. Group barriers under `SafetyCriticalElement` records using process equipment tags.
 5. Run MCP `runBarrierRegister` to get validation findings plus `lopaHandoff`,
    `silHandoff`, `bowTieHandoff`, and `qraHandoff` blocks.
+
+Supply PFD in `(0,1]` when known, type `PREVENTION`, `MITIGATION` or `BOTH`,
+and status `AVAILABLE`, `IMPAIRED`, `BYPASSED`, `OUT_OF_SERVICE` or `UNKNOWN`.
+Invalid explicit values block the register handoff; correct the reported fields
+rather than assigning a different barrier type or claiming credit.
 
 Credit rule: do not claim LOPA credit unless the barrier is `AVAILABLE`, has a valid
 PFD, has a linked performance standard, and has traceable evidence. Missing evidence
@@ -142,7 +149,12 @@ limit is a data-sheet value or a screening default. Equipment design limits
 (`neqsim.process.mechanicaldesign.DesignConditions`) round-trip into DEXPI as a
 `GenericAttributes Set="DesignConditions"` group, and blocked-outlet MORE
 PRESSURE deviations can be screened with
-`neqsim.process.safety.depressurization.BlockedOutletOverpressureAnalyzer`. See
+`neqsim.process.safety.depressurization.BlockedOutletOverpressureAnalyzer`. It
+accepts gas, liquid or both. The inflow is constant until the vessel is at the
+supply pressure, so give the highest pressure the feed can deliver (well shut-in,
+pump shut-off). Read `supplyCanReachSetPressure`, `finalLiquidVolumeFraction` and
+`warnings` with `reliefDemand`. NeqSim 3.32.0 and older ignore the supply pressure
+as a limit and give wrong pressures for a vessel with liquid. See
 `docs/safety/ai_hazop_input_format.md` for the full input-data format.
 
 ### Method 1b — Quantify the governing deviations of a separator node
@@ -169,6 +181,10 @@ Three heuristics that repeatedly decide the outcome:
   set purely by the open area of the level-control valve, not by downstream
   pressure. When the valve Cv is unknown, present a 2″–8″ equivalent-diameter
   sensitivity rather than picking one number.
+  Give `GasBlowbyAnalyzer.setGas` the gas or the whole separator content: the class
+  flashes it and uses only the gas phase, and stops when there is no gas. Its nozzle
+  formula is for ideal gas. Against an isentropic nozzle with SRK at 40 °C it is 4 %
+  low for methane at 80 to 150 bara and 15 % low for CO2 at 60 bara, so add a margin.
 - **A thick-walled vessel does not reach MDMT during blowdown.** Model the wall
   (`setWall(mass, area, cp, htc)`); several hundred tonnes of steel keeps the
   metal near ambient. The cold spot is the BDV/PSV tail pipe — check it with an
@@ -414,18 +430,31 @@ Use [`BowTieModel`](../../../src/main/java/neqsim/process/safety/risk/bowtie/Bow
 
 ```java
 import neqsim.process.safety.risk.bowtie.BowTieModel;
+import neqsim.process.safety.risk.bowtie.BowTieModel.Barrier;
+import neqsim.process.safety.risk.bowtie.BowTieModel.BarrierType;
+import neqsim.process.safety.risk.bowtie.BowTieModel.Consequence;
 import neqsim.process.safety.risk.bowtie.BowTieModel.Threat;
-import neqsim.process.safety.risk.bowtie.BowTieAnalyzer;
 
-BowTieModel bt = new BowTieModel("Loss of containment — V-100 gas phase");
-bt.addThreat(new Threat("Overpressure", 0.1));
-bt.addThreat(new Threat("Corrosion-induced rupture", 0.01));
-// preventive barriers reduce threat → top-event frequency
-// mitigative barriers reduce consequence severity
-
-BowTieAnalyzer analyzer = new BowTieAnalyzer(bt);
-double topEventFreq = analyzer.calculateTopEventFrequency();
+BowTieModel bt = new BowTieModel("H1", "Loss of containment - V-100 gas phase");
+bt.addThreat(new Threat("T1", "Overpressure", 0.1));                 // per year
+bt.addThreat(new Threat("T2", "Corrosion-induced rupture", 0.01));
+bt.addConsequence(new Consequence("C1", "Jet fire", 5));
+bt.addBarrier(new Barrier("B1", "HIPPS", 0.001));                    // PFD, type PREVENTION
+Barrier shutdown = new Barrier("B2", "Gas detection and ESD", 0.05);
+shutdown.setBarrierType(BarrierType.MITIGATION);
+bt.addBarrier(shutdown);
+bt.linkBarrierToThreat("T1", "B1");                                  // no credit for T2
+bt.linkBarrierToConsequence("C1", "B2");
+bt.calculateRisk();
+double topEventFrequency = bt.getMitigatedFrequency();               // 0.1 * 0.001 + 0.01 = 0.0101
+double fireFrequency = bt.getFrequencyForConsequence("C1");          // 0.0101 * 0.05
 ```
+
+Link every barrier to the threats or consequences it acts on. A barrier without a link is counted on every path of its
+side, which is often too optimistic. Always report `getCalculationNotes()`: it lists such barriers and placeholder
+values. A result that needs a placeholder is NaN. The PFD values are multiplied, so check that the barriers are
+independent. NeqSim 3.32.0 and older ignored the links and gave every threat credit for every barrier; with these
+versions, calculate each threat with LOPA and add the results.
 
 Export to SVG with `BowTieSvgExporter` for the report.
 
@@ -526,8 +555,8 @@ ReliefScenario blocked = new BlockedOutletRelief().setName("Blocked gas outlet")
 ReliefScenario fire = new FireCaseRelief().setName("Pool fire")
     .setVesselDiameterM(2.0).setWettedHeightM(3.0)     // or setWettedAreaM2(..)
     .setHasDrainage(true).setHasFireFighting(true)
-    .setLatentHeatJPerKg(350000.0).setReliefPressureBara(60.0)
-    .setReliefTemperatureC(120.0).setFluid(gas).calculate();
+    .setReliefPressureBara(60.0)
+    .setFluid(vesselLiquid).calculate();              // latent heat from the vessel liquid
 
 // 2. Engine: governing case + sizing + acceptance
 ProtectedItem item = new ProtectedItem("V-100", 100.0)   // tag, MAWP [bara]
@@ -538,7 +567,7 @@ OverpressureStudyResult result = new OverpressureProtectionStudy(item)
 result.getGoverningScenario().getName();   // worst credible case
 result.getRequiredAreaIn2();               // API 526 required orifice area
 result.getRecommendedOrifice();            // orifice letter
-result.isCapacityAdequate();               // area-based adequacy
+result.isCapacityAdequate();               // false when one orifice is not enough; see getWarnings()
 result.getAcceptance().getAccumulationFraction();
 
 // 3. TR3001 compliance findings (PASS / FAIL / NEEDS_REVIEW)
@@ -555,6 +584,13 @@ disposal.getGoverningContributor();
 
 - Cause calculators: `BlockedOutletRelief`, `CheckValveLeakRelief`,
   `ControlValveFailureRelief`, `TubeRuptureRelief`, `FireCaseRelief`.
+- Always supply the fluid. Without it the leak and valve classes can only assume gas, and the fire
+  class uses 350 kJ/kg. With it, liquid, two-phase and dense gas (Z below 0.8) get the real flow, and
+  the scenario has the phase after the restriction. Search the assumptions for `WARNING`.
+- `FireCaseRelief`: give the vessel content, not a gas sample. The latent heat is found at the bubble
+  point for the relief pressure. Set `setLatentHeatJPerKg` only when you have a better value.
+- `ControlValveFailureRelief.setCv` uses IEC 60534-2-1 with xT 0.75 and FL 0.90. Set
+  `setPressureDropRatioFactor` and `setLiquidPressureRecoveryFactor` from the valve data sheet.
 - Mark double-jeopardy cases non-credible with `.credible(false)` to exclude
   them from governing-case selection.
 - `TR3001ComplianceChecker` emits six findings: credible scenarios (SR-26500),

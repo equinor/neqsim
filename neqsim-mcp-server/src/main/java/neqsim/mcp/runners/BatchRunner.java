@@ -68,7 +68,7 @@ public class BatchRunner {
 
     JsonObject input;
     try {
-      input = JsonParser.parseString(json).getAsJsonObject();
+      input = FlatArguments.toRunnerInput(JsonParser.parseString(json).getAsJsonObject());
     } catch (Exception e) {
       return errorJson("JSON_PARSE_ERROR", "Failed to parse JSON: " + e.getMessage(), "Ensure the JSON is well-formed");
     }
@@ -180,7 +180,7 @@ public class BatchRunner {
 
     JsonObject data = new JsonObject();
     data.add("summary", summary.deepCopy());
-    data.add("results", results.deepCopy());
+    // Keep the established top-level results path without serializing the full batch twice.
     response.add("data", data);
 
     String gateVerdict = errorCount == 0 ? "passed" : (successCount == 0 ? "failed" : "warning");

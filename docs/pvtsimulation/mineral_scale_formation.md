@@ -109,7 +109,7 @@ $$\text{Sr}^{2+} + \text{SO}_4^{2-} \leftrightarrow \text{SrSO}_4 \downarrow$$
 | Mineral | Formula | $K_{sp}$ (25°C) | Notes |
 |---------|---------|-----------------|-------|
 | Halite | NaCl | 10^+1.58 | Only in evaporative systems |
-| Sylvite | KCl | 10^+0.85 | Very soluble |
+| Sylvite | KCl | 10^+0.90 | Very soluble |
 
 Chloride scales are highly soluble and only form under extreme conditions (evaporation, cold spots).
 
@@ -590,9 +590,9 @@ While NeqSim doesn't model inhibitor chemistry, it provides the thermodynamic dr
 |----------|-----------------|-------------|
 | **Carbonates** | CaCO3, FeCO3, MgCO3, BaCO3, SrCO3, Na2CO3, K2CO3 | Plummer 1982, WATEQ4F |
 | **Bicarbonates** | NaHCO3, KHCO3, Mg(HCO3)2 | WATEQ4F |
-| **Sulfates** | CaSO4_A, CaSO4_G, BaSO4, SrSO4, Na2SO4 | Langmuir 1997, WATEQ4F, PHREEQC |
+| **Sulfates** | CaSO4_A, CaSO4_G, BaSO4, SrSO4, Na2SO4, Na2SO4-10H2O | Langmuir 1997, WATEQ4F, PHREEQC |
 | **Fluorides** | CaF2 | PHREEQC |
-| **Chlorides** | NaCl, KCl, HgCl2 | Pitzer 1991, NIST |
+| **Chlorides** | NaCl, KCl, HgCl2 | Pitzer 1991, PHREEQC |
 | **Hydroxides** | Mg(OH)2 | WATEQ4F |
 | **Sulfides** | FeS | WATEQ4F |
 | **Complex** | Hydromagnesite | WATEQ4F |
@@ -608,7 +608,7 @@ The K_sp correlations are stored in `neqsim-thermo/src/main/resources/data/COMPS
 | stoc1, stoc2 | Stoichiometric coefficients |
 | Kspwater, Kspwater2, ... | K_sp correlation coefficients |
 
-See the [scale potential guide](../physical_properties/scale_potential.md#fluorite-and-thenardite-correlations) for the fluorite and thenardite data sources and conversion.
+See the [scale potential guide](../physical_properties/scale_potential.md#fluorite-correlation) for the fluorite, sylvite, thenardite and mirabilite data sources and conversion.
 
 ---
 

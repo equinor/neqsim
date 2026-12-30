@@ -13,7 +13,7 @@ import csv
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "src" / "main" / "resources" / "data"
+DATA = ROOT / "neqsim-thermo" / "src" / "main" / "resources" / "data"
 
 # Names that are placeholders or duplicates rather than distinct substances.
 NOT_A_SUBSTANCE = {"default"}

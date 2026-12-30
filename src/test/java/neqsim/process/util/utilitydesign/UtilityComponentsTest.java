@@ -144,4 +144,89 @@ public class UtilityComponentsTest {
       }
     });
   }
+
+  /**
+   * Compares the refrigeration power with a cycle from CoolProp 8.0.0: 3000 kW, -35 to 40 °C, 78 % isentropic
+   * efficiency (NeqSim-Colab issue 742).
+   *
+   * @param refrigerant refrigerant
+   * @param expectedKW compressor power in kW
+   */
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({"propane, 1840", "ammonia, 1679"})
+  void refrigerationPowerDependsOnTheRefrigerant(String refrigerant, double expectedKW) {
+    RefrigerationCycle cycle = new RefrigerationCycle("chiller");
+    cycle.setRefrigerant(refrigerant);
+    cycle.setCompressorEfficiency(0.78);
+    cycle.setEvaporatorTempC(-35.0);
+    cycle.setCondenserTempC(40.0);
+    cycle.addRefrigerationDuty("load", 3000.0);
+    assertEquals(expectedKW, cycle.getCompressorPowerKW(), 0.03 * expectedKW);
+  }
+
+  /** Input that can not work must be refused. */
+  @Test
+  void impossibleInputIsRefused() {
+    RefrigerationCycle cycle = new RefrigerationCycle("chiller");
+    cycle.addRefrigerationDuty("load", 3000.0);
+    cycle.setEvaporatorTempC(50.0);
+    cycle.setCondenserTempC(40.0);
+    assertThrows(IllegalArgumentException.class, cycle::calculate);
+    cycle.setEvaporatorTempC(-300.0);
+    assertThrows(IllegalArgumentException.class, cycle::calculate);
+    cycle.setEvaporatorTempC(-35.0);
+    cycle.setRefrigerant("xyz");
+    assertThrows(RuntimeException.class, cycle::calculate);
+    cycle.setRefrigerant("ethane");
+    assertTrue(assertThrows(IllegalArgumentException.class, cycle::calculate).getMessage().contains("critical"));
+    assertTrue(assertThrows(IllegalArgumentException.class, () -> new Boiler().setBoilerEfficiency(88.0)).getMessage()
+        .contains("0.88"));
+    assertThrows(IllegalArgumentException.class, () -> new NitrogenSystem().setPurityPercent(150.0));
+  }
+
+  /** The booster needs at least the work at constant temperature, 148 kW for 1500 Nm3/h from 8 to 201 bara. */
+  @Test
+  void nitrogenPowerIncreasesWithPressure() {
+    NitrogenSystem nitrogen = new NitrogenSystem();
+    nitrogen.setNitrogenDemandNm3h(1500.0);
+    nitrogen.setPurityPercent(95.0);
+    nitrogen.setDeliveryPressureBarg(7.0);
+    assertEquals(525.0, nitrogen.getPowerKW(), 0.1);
+    nitrogen.setDeliveryPressureBarg(200.0);
+    assertTrue(nitrogen.getBoosterPowerKW() > 148.0 && nitrogen.getBoosterPowerKW() < 2.0 * 148.0,
+        "booster " + nitrogen.getBoosterPowerKW());
+    assertEquals(525.0 + nitrogen.getBoosterPowerKW(), nitrogen.getPowerKW(), 1.0e-9);
+    nitrogen.setPurityPercent(99.999);
+    assertTrue(!nitrogen.isPurityWithinMethod());
+  }
+
+  /** CO2 is power, hours and grid factor, and left out without a factor. */
+  @Test
+  void co2FromElectricity() {
+    RefrigerationCycle cycle = new RefrigerationCycle("chiller");
+    cycle.setCycleEfficiency(0.5);
+    cycle.setEvaporatorTempC(-23.15);
+    cycle.setCondenserTempC(26.85);
+    cycle.addRefrigerationDuty("load", 2500.0);
+    assertEquals(1000.0, cycle.getCompressorPowerKW(), 1.0e-6);
+    assertTrue(!cycle.toResultsMap().get("results").toString().contains("co2_tonne_per_year"));
+    cycle.setCo2GridFactorKgPerKWh(0.4);
+    assertEquals(3200.0, cycle.getCo2TonnePerYear(), 1.0e-6);
+  }
+
+  /** A header that makes more steam than it uses must show the rest, and a second calculation must not add duty. */
+  @Test
+  void steamSurplusIsShown() {
+    SteamNetwork network = new SteamNetwork();
+    network.addLevel("HP", 40.0, 250.0);
+    network.addLevel("LP", 4.0, 144.0);
+    network.addDemand("HP", 20000.0);
+    network.addDemand("LP", 35000.0);
+    network.setLocalGeneration("LP", 50000.0);
+    network.calculate();
+    String first = network.toJson();
+    network.calculate();
+    assertEquals(first, network.toJson());
+    assertTrue(first.contains("\"surplus_kg_per_h\": 15000.0"), first);
+  }
 }
