@@ -33,7 +33,7 @@ def validate_decisions(root):
         return True
 
     validator = Draft202012Validator(definition, format_checker=formats)
-    directory = root / "target/source-term-benchmarks/qualification"
+    directory = root / "neqsim-process/target/source-term-benchmarks/qualification"
     # Compare the wire text too: datetime.fromisoformat truncates sub-microsecond digits.
     boundary_times = {
         "first": "0001-01-01T00:00:00Z",
@@ -91,7 +91,7 @@ def main():
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
     Draft202012Validator.check_schema(schema)
     validator = Draft202012Validator(schema, format_checker=FormatChecker())
-    fixtures = sorted((root / "target/source-term-contract-fixtures").glob("*.json"))
+    fixtures = sorted((root / "neqsim-process/target/source-term-contract-fixtures").glob("*.json"))
     if len(fixtures) < 6:
         raise RuntimeError(
             "Run SourceTermFrameTest to generate the six required fixtures"
@@ -119,10 +119,10 @@ def main():
                 if abs(sum(station[field].values()) - 1.0) > 1e-8:
                     raise AssertionError(f"Unclosed {field} in {path.name}")
     valid = json.loads(
-        (root / "target/source-term-contract-fixtures/valid.json").read_text()
+        (root / "neqsim-process/target/source-term-contract-fixtures/valid.json").read_text()
     )
     pipe = json.loads(
-        (root / "target/source-term-contract-fixtures/fanno-pipe.json").read_text()
+        (root / "neqsim-process/target/source-term-contract-fixtures/fanno-pipe.json").read_text()
     )
     if pipe["source"]["flowPathLength"]["unit"] != "m":
         raise AssertionError("Finite-pipe fixture is missing SI path length")

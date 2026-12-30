@@ -15,7 +15,31 @@ sys.path.insert(0, str(HERE))
 import pvt_data
 import pvt_report
 import pvt_study
+import neqsim_dev_setup
 from pvt_data import PVTStudyError
+
+
+def test_code_identity_tracks_checkout_dependencies_not_unused_engine_jar(
+    tmp_path, monkeypatch
+):
+    source = tmp_path / "neqsim-process/src/main/java"
+    source.mkdir(parents=True)
+    (tmp_path / "pom.xml").touch()
+    target = tmp_path / "neqsim-process/target"
+    jar = target / "neqsim-process.jar"
+    jar.write_bytes(b"packaged engine")
+    dependency = tmp_path / "dependency.jar"
+    dependency.write_bytes(b"first dependency")
+    monkeypatch.setattr(pvt_study, "ROOT", tmp_path)
+    monkeypatch.setattr(pvt_study, "HERE", tmp_path)
+    monkeypatch.setattr(
+        neqsim_dev_setup, "_build_dependency_classpath", lambda root: [str(dependency)]
+    )
+    initial = pvt_study.code_identity()
+    jar.write_bytes(b"new packaged engine")
+    assert pvt_study.code_identity() == initial
+    dependency.write_bytes(b"updated dependency")
+    assert pvt_study.code_identity() != initial
 
 
 @pytest.fixture

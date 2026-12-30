@@ -468,7 +468,7 @@ jobs:
           selected=()
           for index in "${!slow_files[@]}"; do
             if ((index % SHARD_COUNT == SHARD_INDEX)); then
-              class_name="${slow_files[$index]#src/test/java/}"
+              class_name="${slow_files[$index]#neqsim-process/src/test/java/}"
               class_name="${class_name#neqsim-mcp-server/src/test/java/}"
               class_name="${class_name%.java}"
               selected+=("${class_name//\//.}")
