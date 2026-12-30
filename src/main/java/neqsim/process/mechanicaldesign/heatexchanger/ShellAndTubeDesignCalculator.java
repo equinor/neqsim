@@ -863,7 +863,11 @@ public class ShellAndTubeDesignCalculator {
     // Estimate crossflow velocity
     double crossflowArea = BellDelawareMethod.calcCrossflowArea(shellInsideDiameter / 1000.0, baffleSpacing / 1000.0,
         tubeOD, tubePitch / 1000.0);
-    double crossflowVelocity = (crossflowArea > 0) ? shellSideMassFlowRate / (shellSideDensity * crossflowArea) : 0.0;
+    if (!Double.isFinite(crossflowArea) || crossflowArea <= 0.0) {
+      throw new IllegalArgumentException(
+          "Vibration screening requires a positive crossflowArea (m2): " + crossflowArea);
+    }
+    double crossflowVelocity = shellSideMassFlowRate / (shellSideDensity * crossflowArea);
 
     // Estimate sonic velocity (rough estimate for natural gas / steam)
     double sonicVelocity = Math.sqrt(1.4 * 8314.0 * 300.0 / 29.0); // ~ 347 m/s for air-like gas
@@ -876,11 +880,7 @@ public class ShellAndTubeDesignCalculator {
         sonicVelocity, dampingRatio,
         pitchPattern == TubePitchPattern.TRIANGULAR_30 || pitchPattern == TubePitchPattern.TRIANGULAR_60);
 
-    if (vibrationResult != null && !vibrationResult.passed) {
-      appliedStandards.add("TEMA RCB-4.6 (Vibration Screening - FAIL)");
-    } else {
-      appliedStandards.add("TEMA RCB-4.6 (Vibration Screening - PASS)");
-    }
+    appliedStandards.add("TEMA RCB-4.6 (Vibration Screening - " + vibrationResult.getStatus() + ")");
   }
 
   // ============================================================================
@@ -1280,15 +1280,28 @@ public class ShellAndTubeDesignCalculator {
     if (vibrationResult != null) {
       Map<String, Object> vibration = new LinkedHashMap<String, Object>();
       vibration.put("passed", vibrationResult.passed);
-      vibration.put("naturalFrequency_Hz", vibrationResult.naturalFrequencyHz);
-      vibration.put("vortexSheddingFrequency_Hz", vibrationResult.vortexSheddingFrequencyHz);
-      vibration.put("vortexSheddingRatio", vibrationResult.vortexSheddingRatio);
+      vibration.put("status", vibrationResult.getStatus());
+      vibration.put("zeroCrossflow", vibrationResult.zeroCrossflow);
+      vibration.put("vortexSheddingNotAssessed", vibrationResult.vortexSheddingNotAssessed);
+      vibration.put("fluidElasticNotAssessed", vibrationResult.fluidElasticNotAssessed);
+      vibration.put("acousticNotAssessed", vibrationResult.acousticNotAssessed);
+      vibration.put("naturalFrequency_Hz",
+          Double.isFinite(vibrationResult.naturalFrequencyHz) ? vibrationResult.naturalFrequencyHz : null);
+      vibration.put("vortexSheddingFrequency_Hz",
+          Double.isFinite(vibrationResult.vortexSheddingFrequencyHz) ? vibrationResult.vortexSheddingFrequencyHz
+              : null);
+      vibration.put("vortexSheddingRatio",
+          Double.isFinite(vibrationResult.vortexSheddingRatio) ? vibrationResult.vortexSheddingRatio : null);
       vibration.put("vortexSheddingCritical", vibrationResult.vortexSheddingCritical);
-      vibration.put("criticalVelocity_mps", vibrationResult.criticalVelocityMs);
-      vibration.put("velocityRatio", vibrationResult.velocityRatio);
+      vibration.put("criticalVelocity_mps",
+          Double.isFinite(vibrationResult.criticalVelocityMs) ? vibrationResult.criticalVelocityMs : null);
+      vibration.put("velocityRatio",
+          Double.isFinite(vibrationResult.velocityRatio) ? vibrationResult.velocityRatio : null);
       vibration.put("fluidElasticCritical", vibrationResult.fluidElasticCritical);
-      vibration.put("acousticFrequency_Hz", vibrationResult.acousticFrequencyHz);
-      vibration.put("acousticRatio", vibrationResult.acousticRatio);
+      vibration.put("acousticFrequency_Hz",
+          Double.isFinite(vibrationResult.acousticFrequencyHz) ? vibrationResult.acousticFrequencyHz : null);
+      vibration.put("acousticRatio",
+          Double.isFinite(vibrationResult.acousticRatio) ? vibrationResult.acousticRatio : null);
       vibration.put("acousticCritical", vibrationResult.acousticCritical);
       result.put("vibrationScreening", vibration);
     }
