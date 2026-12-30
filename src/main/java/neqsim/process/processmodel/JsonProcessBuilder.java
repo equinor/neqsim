@@ -632,7 +632,7 @@ public class JsonProcessBuilder {
         process.run();
         return true;
       } catch (Exception e) {
-        warnings.add("process.run() threw: " + e.getMessage() + " — partial results may still be available");
+        warnings.add("process.run() threw: " + describeRunFailure(e) + " — partial results may still be available");
         return false;
       }
     }
@@ -642,7 +642,7 @@ public class JsonProcessBuilder {
         process.run();
         lastRunError = null;
       } catch (Exception e) {
-        lastRunError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+        lastRunError = describeRunFailure(e);
       }
       if (process.solved()) {
         break;
@@ -653,6 +653,19 @@ public class JsonProcessBuilder {
           .add("process.run() threw on the final pass: " + lastRunError + " — partial results may still be available");
     }
     return lastRunError == null;
+  }
+
+  /**
+   * Describes a failed run. The process names only the unit that failed, and the reason is in the cause, so both are
+   * given.
+   *
+   * @param failure exception from the run
+   * @return message with the reason, or the class name when the exception has no message
+   */
+  private static String describeRunFailure(Exception failure) {
+    String message = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
+    String reason = failure.getCause() == null ? null : failure.getCause().getMessage();
+    return reason == null || message.contains(reason) ? message : message + ": " + reason;
   }
 
   /**

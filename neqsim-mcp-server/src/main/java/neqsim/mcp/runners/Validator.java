@@ -1241,6 +1241,10 @@ public class Validator {
     issues.addAll(equipmentDutyIssues(process));
     issues.addAll(heatCapacityIssues(process));
     issues.addAll(denseCo2DensityIssues(process));
+    for (ProcessValidator.ValidationIssue issue : ProcessValidator.solventDegradationIssues(process)) {
+      issues.add(Issue.warning(issue.code, issue.message,
+          "Lower the reboiler temperature, for example with a lower pressure or more stripping gas"));
+    }
     for (ProcessValidator.ValidationIssue issue : ProcessValidator.pumpSuctionIssues(process)) {
       issues.add(Issue.warning(issue.code, issue.message,
           "Give suctionLiquidHeight and suctionLinePressureDrop when they are known"));

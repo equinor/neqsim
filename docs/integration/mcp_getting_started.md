@@ -229,6 +229,10 @@ The message has both densities, for the stream with the largest difference. `run
 injection well. The check needs at least 50 mol% CO2 in the phase, and at most 1 mol% of components that GERG-2008 does
 not have. The default model is still SRK.
 
+`SOLVENT_DEGRADATION` gives `warning` when MEA, DEA or MDEA is above 125 °C, or TEG is above 204.4 °C (400 °F), which is
+the top of the normal reboiler range. The message names the hottest unit. The models have no degradation, so the other
+results look normal. A `SimpleAmineRegenerator` with a reboiler colder than the rich amine stops with an error.
+
 `EMPTY_FEED` names a feed stream without flow while other units carry flow. It is given only when a unit did not
 converge or a mass balance is open, and it does not change the gate. Check the `flowRate` of that stream first,
 because an empty feed is a more likely cause than the recycles. A negative `flowRate` is refused with `status` `error`.

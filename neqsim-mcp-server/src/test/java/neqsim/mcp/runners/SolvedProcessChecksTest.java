@@ -581,6 +581,22 @@ class SolvedProcessChecksTest {
     assertEquals(expected, pipe.toString().contains("lower than GERG-2008"), pipe::toString);
   }
 
+  /** An amine reboiler above 125 degC gives a warning, and one below the rich amine temperature gives an error. */
+  @ParameterizedTest
+  @CsvSource({"120.0,success,passed", "300.0,success,warning", "-69.0,error,failed"})
+  void amineReboilerTemperatureIsChecked(double reboilerC, String status, String expected) {
+    JsonObject response = parse(ProcessRunner.run(("{'fluid':{'model':'SRK','temperature':333.15,'pressure':2.0,"
+        + "'mixingRule':'classic','components':{'CO2':0.04,'water':0.78,'MDEA':0.18}},'process':["
+        + "{'type':'Stream','name':'rich','properties':{'flowRate':[50000.0,'kg/hr']}},"
+        + "{'type':'SimpleAmineRegenerator','name':'Regen','inlet':'rich','properties':{'reboilerTemperatureC':"
+        + reboilerC + "}}]}").replace('\'', '"')));
+    assertEquals(status, response.get("status").getAsString(), response::toString);
+    assertEquals(expected, verdict(response), response::toString);
+    assertEquals("warning".equals(expected), response.toString().contains("SOLVENT_DEGRADATION"), response::toString);
+    assertEquals("error".equals(status), response.toString().contains("colder than the rich amine"),
+        response::toString);
+  }
+
   /** The feed is gas and only the outlet of the cooler is dense, so the outlets of the units must be checked. */
   @ParameterizedTest
   @CsvSource({"SRK,120.0,warning", "GERG2008,120.0,passed", "SRK,70.0,passed"})
