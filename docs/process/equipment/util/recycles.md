@@ -65,6 +65,45 @@ process.run();
 
 ---
 
+### Repeated hybrid solves with shared feeds
+
+When several loops share an upstream manifold or a downstream export mixer,
+the links between them can be one-way. Hybrid execution uses the directed
+process graph to find strongly connected components (SCCs). In an SCC, each
+unit can affect every other unit through a sequence of directed connections.
+
+Every new solve still evaluates the first physical pass. For previously
+converged loops, the scheduler can then omit a single-recycle SCC for the
+rest of that solve if its inputs have settled and the recycle is active and
+at an accepted fixed point. That means the recycle is solved, each of its
+flow, composition, temperature and pressure residuals is at most `1e-12`
+(one absolute limit for all four), and every selected component and
+aqueous tracer residual is at most one millionth of its tolerance. A
+downstream mixer stays in the iteration while any supplying loop can still
+change. A local change in one branch therefore need not restart iteration
+in its neighbors. A change in the common feed can affect every branch.
+
+The shortcut is used only when all of these hold:
+
+- post-recycle deferral is on (`setDeferPostRecycleUnits`, or the
+  `neqsim.process.deferPostRecycleUnits` property), and loop-compressor
+  deferral, coordinated acceleration and recycle product tolerances are off
+- the iterative section has at least two recycles, all plain `Recycle`
+  units with direct substitution, no adaptive or flow acceleration, and
+  the same priority
+- every unit in the process is a plain stream-connected class without an
+  energy stream, and every graph edge is a material or recycle edge
+- no stream that wraps another stream has a specification other than `TP`,
+  because such a stream writes its flashed state back to the wrapped stream
+- no controller device is registered on the process, because controllers
+  are not process units and the equipment check cannot see what they change
+
+Otherwise every loop is iterated as before. Backward material dependencies
+and multiple recycles in one SCC also keep a loop in the iteration.
+Measurement devices only read stream values and do not affect the shortcut.
+The normal convergence criteria stay in place. The execution profile
+reports the actual equipment runs.
+
 ## Steady-to-Dynamic Handoff
 
 External mass balance can close while an internal loop is still drifting:

@@ -2314,6 +2314,132 @@ public class ProcessSystem extends SimulationBaseClass {
           neqsim.process.equipment.pump.Pump.class, neqsim.process.equipment.expander.Expander.class));
 
   /**
+   * Identifies stationary recycle components after the first physical pass. A shared upstream feed is fixed during
+   * iteration and a downstream mixer cannot affect its suppliers. A path from another iterative component, however, can
+   * still change the inlet on a later pass.
+   *
+   * @param section hybrid units in execution order
+   * @return equipment that can be omitted for the rest of this invocation, compared by identity
+   */
+  private java.util.Set<ProcessEquipmentInterface> stationaryRecycleUnits(List<ProcessEquipmentInterface> section) {
+    // Compressor deferral finishes its units outside the pass loop and a product tolerance replaces the bulk recycle
+    // criteria. Neither has been qualified together with omitted loops. Registered controllers are not process units,
+    // so the equipment check below cannot see what they change.
+    if (!deferPostRecycleUnits || deferLoopCompressors || recycleController.isUseCoordinatedAcceleration()
+        || !recycleController.getToleranceProducts().isEmpty()
+        || (controllerDevices != null && !controllerDevices.isEmpty())) {
+      return Collections.emptySet();
+    }
+    Map<ProcessEquipmentInterface, Integer> order = new IdentityHashMap<>();
+    int recycles = 0;
+    int priority = 0;
+    for (int i = 0; i < section.size(); i++) {
+      ProcessEquipmentInterface unit = section.get(i);
+      if (unit instanceof Recycle) {
+        Recycle recycle = (Recycle) unit;
+        if (unit.getClass() != Recycle.class || recycle.isAdaptiveAcceleration() || recycle.isFlowAcceleration()
+            || recycle.getAccelerationMethod() != neqsim.process.equipment.util.AccelerationMethod.DIRECT_SUBSTITUTION
+            || (recycles > 0 && priority != recycle.getPriority())) {
+          return Collections.emptySet();
+        }
+        priority = recycle.getPriority();
+        recycles++;
+      }
+      order.put(unit, i);
+    }
+    if (recycles < 2) {
+      return Collections.emptySet();
+    }
+
+    ProcessGraph graph = buildGraph();
+    for (ProcessEquipmentInterface unit : unitOperations) {
+      if ((unit.getClass() != Recycle.class && !STREAM_ONLY_EQUIPMENT.contains(unit.getClass()))
+          || graph.getNode(unit) == null || ((ProcessEquipmentBaseClass) unit).isSetEnergyStream()) {
+        return Collections.emptySet();
+      }
+      // A stream that wraps another stream writes its flashed fluid back to it, and the graph has no edge for that.
+      // With a specification other than TP the write changes the wrapped stream after its loop was judged settled.
+      if (unit instanceof neqsim.process.equipment.stream.Stream && !unit.getInletStreams().isEmpty()
+          && !"TP".equals(unit.getSpecification())) {
+        return Collections.emptySet();
+      }
+    }
+    for (ProcessEdge edge : graph.getEdges()) {
+      if (edge.getEdgeType() != ProcessEdge.EdgeType.MATERIAL && edge.getEdgeType() != ProcessEdge.EdgeType.RECYCLE) {
+        return Collections.emptySet();
+      }
+    }
+
+    java.util.Set<ProcessEquipmentInterface> finished = Collections.newSetFromMap(new IdentityHashMap<>());
+    ProcessGraph.SCCResult components = graph.findStronglyConnectedComponents();
+    Map<ProcessNode, Integer> membership = components.getNodeToComponent();
+    // The hybrid plan puts the tear last within a loop. Propagate settled inputs in actual execution
+    // order. An upstream stage may share a graph level with a recycle yet have no varying inputs.
+    for (ProcessEquipmentInterface unit : section) {
+      ProcessNode current = graph.getNode(unit);
+      List<ProcessNode> loop = components.getComponents().get(membership.get(current));
+      if ((unit instanceof Recycle || loop.size() == 1) && hasStationaryInputs(loop, order, membership, finished)) {
+        for (ProcessNode node : loop) {
+          finished.add(node.getEquipment());
+        }
+      }
+    }
+    return finished;
+  }
+
+  /**
+   * Checks a component and its directed inputs. After cutting the recycle edge, every internal producer must have run
+   * before its consumer. An external input must be fixed for the rest of this solve.
+   *
+   * @param loop strongly connected component of the process graph
+   * @param order position of each unit in the hybrid iteration
+   * @param membership component index of each graph node
+   * @param finished equipment that has settled earlier in this pass
+   * @return true for a fixed acyclic stage or a physically confirmed single-tear loop
+   */
+  private boolean hasStationaryInputs(List<ProcessNode> loop, Map<ProcessEquipmentInterface, Integer> order,
+      Map<ProcessNode, Integer> membership, java.util.Set<ProcessEquipmentInterface> finished) {
+    Recycle tear = null;
+    for (ProcessNode node : loop) {
+      ProcessEquipmentInterface unit = node.getEquipment();
+      Integer position = order.get(unit);
+      if (position == null || !unit.isActive() || unit.isLockedInactive() || node.getIncomingEdges().isEmpty()) {
+        return false;
+      }
+      if (unit instanceof Recycle) {
+        if (tear != null) {
+          return false;
+        }
+        tear = (Recycle) unit;
+      }
+      for (ProcessEdge edge : node.getIncomingEdges()) {
+        ProcessNode source = edge.getSource();
+        Integer predecessor = order.get(source.getEquipment());
+        if (predecessor == null) {
+          continue;
+        }
+        boolean internal = membership.get(node).equals(membership.get(source));
+        if (internal && source.getEquipment() instanceof Recycle) {
+          continue;
+        }
+        if (predecessor >= position || (!internal && !finished.contains(source.getEquipment()))) {
+          return false;
+        }
+      }
+    }
+    if (loop.size() == 1) {
+      return tear == null;
+    }
+    // The controller's accepted-state test also covers selected components and aqueous tracers, which can still move
+    // while the bulk residuals are zero. It scales with the configured tolerances, so the absolute floor is kept too:
+    // a loop is omitted only when another pass could not change it.
+    final double floor = 1e-12;
+    return tear != null && RecycleController.hasReusableAcceptedState(tear) && Math.abs(tear.getErrorFlow()) <= floor
+        && Math.abs(tear.getErrorComposition()) <= floor && Math.abs(tear.getErrorTemperature()) <= floor
+        && Math.abs(tear.getErrorPressure()) <= floor;
+  }
+
+  /**
    * Finds the units of the iterative section that lie downstream of every recycle loop.
    *
    * <p>
@@ -2701,6 +2827,7 @@ public class ProcessSystem extends SimulationBaseClass {
       recycleController.init();
 
       // Iterate until convergence
+      java.util.Set<ProcessEquipmentInterface> finished = Collections.emptySet();
       boolean isConverged = true;
       int iter = 0;
       int settledPasses = 0;
@@ -2721,6 +2848,9 @@ public class ProcessSystem extends SimulationBaseClass {
           }
           if (loopBudget.checkStop(null)) {
             break;
+          }
+          if (finished.contains(unit)) {
+            continue;
           }
           if (!(unit instanceof Recycle)) {
             try {
@@ -2812,6 +2942,10 @@ public class ProcessSystem extends SimulationBaseClass {
         }
         if (!isConverged && loopBudget.getStallWindow() > 0 && !loopBudget.isTripped()) {
           stallTracker.record(normalizedLoopResidual(plan.iterativeSection, true), iter);
+        }
+        if (iter == 1 && !isConverged && !requireRecycleConfirmation && !loopBudget.isTripped()
+            && !Thread.currentThread().isInterrupted()) {
+          finished = stationaryRecycleUnits(plan.iterativeSection);
         }
       } while ((!isConverged || (iter < 2 && (requireRecycleConfirmation || hasAutoDeactivatedRecycle()))) && iter < 100
           && !Thread.currentThread().isInterrupted() && !loopBudget.checkStop(null));
