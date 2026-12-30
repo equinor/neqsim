@@ -252,7 +252,10 @@ continuation branch, throws and leaves extrema unavailable; the cutoff is not a
 computed cricondenbar. The exception is a bubble line that rises towards low
 temperature after the critical point, with the pressure limit at least twice the
 highest dew point pressure. That line has no end, so the trace is returned with
-`isBubbleLineOpen()` true.
+`isBubbleLineOpen()` true. With hydrogen, helium or neon the dew line itself can rise to several hundred bara, and the
+pressure at the highest dew point temperature is used for this check instead: both the critical pressure and the limit
+must be more than twice as high. If such a fluid has no critical point below the limit, the trace is returned with
+`isDewLineOpen()` true, the cricondentherm, and no cricondenbar.
 
 After 15 failed backtrack attempts, an `IllegalStateException` signals failure to `PTPhaseEnvelopeMichelsen`, which then either terminates the current tracing pass or starts a second pass from the opposite end.
 
@@ -318,7 +321,9 @@ Each predicted step is examined:
    current point is further away than $1.5\,\delta$.
 3. **Jump.** From within $1.5\,\delta$ the step goes to the mirrored value $-\ln K_{\mathrm{ref}}$ with the phase
    types exchanged. If the corrector fails there, longer jumps ($-1.5$, $-2$, ... times the value) are tried, since
-   halving the step would aim at the critical point itself.
+   halving the step would aim at the critical point itself. The jump has a fixed length in $\ln K$, not in pressure.
+   Near a steep critical point at high pressure it covers 30 to 120 bar, so it is also accepted when it ends within
+   three step limits of the predicted point.
 
 The first step after a jump keeps $\ln K_{\mathrm{ref}}$ as specification and its direction, because the last tangent
 belongs to the far side of the critical point.

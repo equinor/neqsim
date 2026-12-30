@@ -117,8 +117,6 @@ class PhaseEnvelopeRunnerTest {
    */
   @ParameterizedTest
   @ValueSource(strings = {"""
-      {"model":"SRK","components":{"hydrogen":0.60,"methane":0.20,"ethane":0.10,"propane":0.07,"n-butane":0.03}}
-      """, """
       {"model":"SRK","components":{"nitrogen":0.50,"methane":0.43,"ethane":0.04,"propane":0.02,"n-hexane":0.01}}
       """})
   void returnsDiagnosticPointsForTruncatedEnvelope(String input) {
@@ -266,6 +264,34 @@ class PhaseEnvelopeRunnerTest {
     assertEquals(548.17, points.getAsJsonObject("criticalPoint").get("temperature_K").getAsDouble(), 0.01);
     assertEquals(166.47, points.getAsJsonObject("criticalPoint").get("pressure_bara").getAsDouble(), 0.01);
     assertEquals(298.6, points.getAsJsonObject("cricondenbar").get("pressure_bara").getAsDouble(), 0.1);
+  }
+
+  /**
+   * With much hydrogen the dew line itself rises to the pressure limit (NeqSim-Colab issue 839). The points and the
+   * cricondentherm are returned with a warning, and no cricondenbar or critical point is claimed.
+   *
+   * @param components gas composition as JSON
+   * @param cricondentherm expected cricondentherm in degrees Celsius, from the issue
+   */
+  @ParameterizedTest
+  @CsvSource(delimiter = '|', value = {
+      "{'hydrogen':0.60,'methane':0.20,'ethane':0.10,'propane':0.07,'n-butane':0.03} | 29.4",
+      "{'hydrogen':0.55,'methane':0.25,'CO':0.08,'nitrogen':0.05,'ethylene':0.04,'CO2':0.03} | -77.7"}, quoteCharacter = '`')
+  void muchHydrogenGivesTheOpenDewLineWithAWarning(String components, double cricondentherm) {
+    JsonObject result = JsonParser
+        .parseString(PhaseEnvelopeRunner.run("{'model':'SRK','components':" + components + "}")).getAsJsonObject();
+
+    assertEquals("success", result.get("status").getAsString(), result::toString);
+    assertEquals("warning", result.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertTrue(result.getAsJsonArray("warnings").get(0).getAsString().contains("no critical point"));
+    JsonObject data = result.getAsJsonObject("data");
+    assertTrue(data.get("dewLineOpen").getAsBoolean());
+    assertFalse(data.get("bubbleLineOpen").getAsBoolean());
+    assertTrue(data.get("numberOfPoints").getAsInt() > 50);
+    JsonObject points = result.getAsJsonObject("criticalPoints");
+    assertEquals(cricondentherm, points.getAsJsonObject("cricondentherm").get("temperature_C").getAsDouble(), 0.1);
+    assertFalse(points.has("cricondenbar"));
+    assertFalse(points.has("criticalPoint"));
   }
 
   /** Hydrogen opens the bubble line: the points are returned with a warning. */
