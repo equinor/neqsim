@@ -1142,7 +1142,7 @@
               "designForce": "N"
             }
           },
-          "applicability": "Homogeneous two-phase slug momentum-force screening with caller-supplied dynamic load factor; it is not a qualified piping design.",
+          "applicability": "Homogeneous two-phase axial slug momentum-force screening with a finite caller-supplied dynamic load factor of at least 1; it is not a qualified piping design.",
           "route": "runCapability action=invoke",
           "example": {
             "arguments": [
