@@ -276,14 +276,14 @@ public class ExergyAnalysisReport implements Serializable {
         .append(unit).append(")\n");
     sb.append(String.format("%-30s %-20s %-15s %15s %15s%n", "Unit", "Type", "Area", "dE (" + unit + ")",
         "Destr (" + unit + ")"));
-    sb.append(repeat('-', 100)).append('\n');
+    sb.append("-".repeat(100)).append('\n');
     List<Entry> sorted = getTopDestructionHotspots(0);
     for (Entry e : sorted) {
       sb.append(
           String.format("%-30s %-20s %-15s %15.3f %15.3f%n", clip(e.name, 30), clip(e.type == null ? "" : e.type, 20),
               clip(e.area == null ? "" : e.area, 15), e.getExergyChange(unit), e.getExergyDestruction(unit)));
     }
-    sb.append(repeat('-', 100)).append('\n');
+    sb.append("-".repeat(100)).append('\n');
     sb.append(
         String.format("%-67s %15.3f %15.3f%n", "TOTAL", getTotalExergyChange(unit), getTotalExergyDestruction(unit)));
     for (Entry e : entries) {
@@ -354,21 +354,6 @@ public class ExergyAnalysisReport implements Serializable {
    */
   private static String toJsonNumber(double value) {
     return Double.isFinite(value) ? Double.toString(value) : "null";
-  }
-
-  /**
-   * Java-8 compatible string repeat.
-   *
-   * @param c character to repeat
-   * @param n number of repetitions
-   * @return the resulting string
-   */
-  private static String repeat(char c, int n) {
-    char[] buf = new char[Math.max(0, n)];
-    for (int i = 0; i < buf.length; i++) {
-      buf[i] = c;
-    }
-    return new String(buf);
   }
 
   /**

@@ -186,12 +186,19 @@ or qualification of mixture partition.
 Run the JUnit method `declaredPureCo2PressuresMatchIndependentRoots`, then
 `python3 devtools/audit_huron_vidal_pure_co2.py --native target/hv-co2-native/pure-co2.csv`.
 The auditor preserves every row and rejects mismatched profiles/temperatures,
-projection values or incomplete native output. Each retained residual must be
+projection values or incomplete native output. Profiles and temperatures must
+match exactly. Retained independent and reference pressures must agree with
+their recomputation within 1e-12 relative, because the last digits depend on the
+platform math library: on macOS arm64 with Python 3.14 (2026-12-30), 2 of the 24
+independent pressures differed from the retained values by at most 8.9e-16
+relative. This allowance is not a physical acceptance limit. Each retained
+residual must be
 finite, non-negative and below its existing numerical limit before computing
 aggregate maxima. This prevents NaN or negative error fields in later rows from
 being hidden by an otherwise valid maximum. Run
 `python3 -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_pure_co2.py`
-for the valid matrix and 30 first/middle/last-row corruption controls.
+for the valid matrix, 30 first/middle/last-row corruption controls and the
+round-off allowance on both retained pressures.
 The devtools workflow runs this exact unittest command on both Python 3.11
 and the current Python test job; its explicit pytest lists alone do not include it.
 Below the triple point, solids,

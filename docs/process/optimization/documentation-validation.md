@@ -45,7 +45,7 @@ workspace. Java snippets are compiled against the Java 17 API. In the commands b
 `python` means that selected interpreter.
 
 ```bash
-./mvnw -B -ntp -DskipTests compile dependency:build-classpath \
+./mvnw -B -ntp -pl :neqsim-process -DskipTests compile dependency:build-classpath \
   -Dmdep.outputFile=target/optimization-classpath.txt
 python -m pip install neqsim==3.20.0 numpy scipy pandas matplotlib nlopt \
   nbformat nbclient nbconvert ipykernel
@@ -55,18 +55,20 @@ The workflow contains the complete affected Java regression selection. Its docum
 tests can also be run directly:
 
 ```bash
-./mvnw -B -ntp \
+./mvnw -B -ntp -pl :neqsim-process \
   -Dtest=PracticalOptimizationDocumentationTest,OptimizationEntryDocumentationTest,ProductionOptimizationGuideExamplesTest,ProcessModelOptimizationOverviewDocumentationTest,OptimizationGuideExamplesTest,CapacityOptimizationDocumentationTest,OptimizationIntegrationDocumentationTest \
   test
 uv sync --project devtools --group test --group optimization-docs --upgrade-package neqsim
 uv run --project devtools --locked devtools/check_optimization_java_fragments.py
 ```
 
-Select the compiled Java source for Python checks; otherwise the two standalone example
+Maven resolves the relative `mdep.outputFile` in the selected module, so the classpath
+file is `neqsim-process/target/optimization-classpath.txt`. Select the compiled Java
+source for Python checks; otherwise the two standalone example
 tests use the installed `neqsim` package's JAR:
 
 ```bash
-export NEQSIM_TEST_CLASSPATH="$PWD/target/classes:$(cat target/optimization-classpath.txt)"
+export NEQSIM_TEST_CLASSPATH="$PWD/neqsim-process/target/classes:$(cat neqsim-process/target/optimization-classpath.txt)"
 uv run --project devtools --locked --group test --group optimization-docs python -m unittest devtools.tests.optimization.test_practical_optimization_examples -v
 uv run --project devtools --locked --group test --group optimization-docs python -m unittest devtools.tests.optimization.test_optimization_entry_examples -v
 python neqsim-process/src/test/python/test_production_optimization_guides.py

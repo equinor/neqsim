@@ -235,29 +235,12 @@ public class StoichiometricReaction implements Serializable {
       }
     }
 
-    sb.append(join(reactantParts, " + "));
+    sb.append(String.join(" + ", reactantParts));
     sb.append(" -> ");
-    sb.append(join(productParts, " + "));
+    sb.append(String.join(" + ", productParts));
     sb.append(" | X=").append(conversion);
     sb.append(" (limiting: ").append(limitingReactant).append(")");
     return sb.toString();
   }
 
-  /**
-   * Join strings with a delimiter (Java 8 compatible).
-   *
-   * @param parts list of strings
-   * @param delimiter the delimiter
-   * @return joined string
-   */
-  private static String join(List<String> parts, String delimiter) {
-    StringBuilder sb = new StringBuilder();
-    for (int i = 0; i < parts.size(); i++) {
-      if (i > 0) {
-        sb.append(delimiter);
-      }
-      sb.append(parts.get(i));
-    }
-    return sb.toString();
-  }
 }
