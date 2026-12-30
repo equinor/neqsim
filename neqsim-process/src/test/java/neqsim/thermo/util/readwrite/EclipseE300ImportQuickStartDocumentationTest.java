@@ -17,6 +17,7 @@ import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.NeqSimTest;
@@ -43,6 +44,7 @@ class EclipseE300ImportQuickStartDocumentationTest extends NeqSimTest {
    * @throws Exception if the guide, compiler, fixture, or example invocation fails
    */
   @Test
+  @Tag("documentation")
   void literalE300ImportExampleCompilesAndRuns() throws Exception {
     String markdown = new String(Files.readAllBytes(GUIDE), StandardCharsets.UTF_8);
     Matcher allFences = JAVA_FENCE.matcher(markdown);

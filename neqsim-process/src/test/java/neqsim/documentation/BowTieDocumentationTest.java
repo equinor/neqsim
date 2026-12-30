@@ -17,6 +17,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.NeqSimTest;
@@ -30,6 +31,7 @@ class BowTieDocumentationTest extends NeqSimTest {
   Path outputDirectory;
 
   @Test
+  @Tag("documentation")
   void guideProgramRunsWithItsOwnAssertions() throws Exception {
     Matcher fences = JAVA_FENCE.matcher(read("docs/risk/bowtie-analysis.md"));
     assertTrue(fences.find(), "The guide must contain a Java program");

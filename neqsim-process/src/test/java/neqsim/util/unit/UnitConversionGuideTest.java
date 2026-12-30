@@ -17,6 +17,7 @@ import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -37,6 +38,7 @@ class UnitConversionGuideTest {
    * @throws Exception if compilation, loading or execution fails
    */
   @Test
+  @Tag("documentation")
   void guideExamplesCompileAndProduceDocumentedValues() throws Exception {
     String guide = new String(Files.readAllBytes(Paths.get("docs/util/unit_conversion.md")), StandardCharsets.UTF_8);
     Matcher blocks = Pattern.compile("```java\\s*\\n(.*?)```", Pattern.DOTALL).matcher(guide);

@@ -15,6 +15,7 @@ import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /** Executable contract for the published PSV finite-input example. */
@@ -36,6 +37,7 @@ class PsvFiniteInputDocumentationTest {
   }
 
   @Test
+  @Tag("documentation")
   void finiteInputProgramCompilesAndRuns() throws Exception {
     String guide = guide();
     assertTrue(guide.contains(
