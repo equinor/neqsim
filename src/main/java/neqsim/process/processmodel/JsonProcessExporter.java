@@ -1341,6 +1341,9 @@ public class JsonProcessExporter {
       props.addProperty("minimumSpeed", comp.getMinimumSpeed());
       props.addProperty("maximumSpeed", comp.getMaximumSpeed());
       props.addProperty("solveSpeed", comp.isSolveSpeed());
+      if (comp.getCompressorType() != null) {
+        props.addProperty("compressorType", comp.getCompressorType());
+      }
       props.addProperty("autoSpeedMode", comp.isAutoSpeedMode());
       double targetSpeed = comp.getTargetSpeed();
       if (targetSpeed > 0.0) {

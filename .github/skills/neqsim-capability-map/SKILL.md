@@ -416,7 +416,7 @@ No ASTM D2887 (simulated distillation by GC) class exists; use `Standard_ASTM_D8
 | `DnvStF101PipelineDesignKernel` | Fail-closed 2021 screening: containment, collapse, propagation, load interaction, fatigue, pressure cases, derating, safety class, ovality, fabrication route, installation strain. `SCREENING` only; independent approval required. | `process.engineering.calculation` |
 | `DnvRpF109OnBottomStabilityKernel` | Fail-closed DNV-RP-F109 vertical, absolute-static lateral, external required-weight, and external-displacement screening; always review-required | `process.engineering.calculation` |
 | `DnvRpF109OnBottomStabilityCalculator` | Pure on-bottom load, resistance, required submerged-weight, and utilization calculation | `process.mechanicaldesign.subsea` |
-| `CompressorMechanicalDesign` | Compressor design | `process.mechanicaldesign.compressor` |
+| `CompressorMechanicalDesign` | Compressor design: centrifugal, or screw/reciprocating with `Compressor.setCompressorType("auto")` | `process.mechanicaldesign.compressor` |
 | `ValveMechanicalDesign` | Valve mechanical design | `process.mechanicaldesign.valve` |
 | `HeatExchangerMechanicalDesign` | HX mechanical design with auto-selection (min area/weight/dP) | `process.mechanicaldesign.heatexchanger` |
 | `CompressorDesignFeasibilityReport` | Compressor feasibility (design + cost + suppliers + curves) | `process.mechanicaldesign.compressor` |

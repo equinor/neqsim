@@ -27,6 +27,12 @@ public class CompressorMechanicalDesignResponse extends MechanicalDesignResponse
   /** Compressor type (centrifugal, reciprocating, screw, axial). */
   private String compressorType;
 
+  /** Reason for the compressor type; null when no type was asked for. */
+  private String compressorTypeReason;
+
+  /** Size of a screw or reciprocating compressor; null for a centrifugal design. */
+  private Map<String, Object> positiveDisplacementSizing;
+
   /** Casing type (horizontal split, barrel, vertical split). */
   private String casingType;
 
@@ -188,6 +194,9 @@ public class CompressorMechanicalDesignResponse extends MechanicalDesignResponse
       return;
     }
 
+    this.compressorType = mecDesign.getDesignedType().getLabel();
+    this.compressorTypeReason = mecDesign.getCompressorTypeReason().isEmpty() ? null
+        : mecDesign.getCompressorTypeReason();
     this.numberOfStages = mecDesign.getNumberOfStages();
     this.headPerStage = mecDesign.getHeadPerStage();
     this.impellerDiameter = mecDesign.getImpellerDiameter();
@@ -228,7 +237,13 @@ public class CompressorMechanicalDesignResponse extends MechanicalDesignResponse
     setMaxDesignPressure(mecDesign.getDesignPressure() > 0.0 ? mecDesign.getDesignPressure() : Double.NaN);
     setMaxDesignTemperature(mecDesign.getDesignPressure() > 0.0 ? mecDesign.getDesignTemperature() : Double.NaN);
 
-    if (mecDesign.getCasingType() != null) {
+    // The API 617 casing types describe centrifugal machines only
+    PositiveDisplacementSizing displacementSizing = mecDesign.getPositiveDisplacementSizing();
+    this.positiveDisplacementSizing = displacementSizing == null ? null : displacementSizing.toMap();
+    if (displacementSizing != null) {
+      setDesignStandard(mecDesign.getDesignedType() == CompressorType.SCREW ? "API 619" : "API 618");
+      this.casingType = null;
+    } else if (mecDesign.getCasingType() != null) {
       this.casingType = mecDesign.getCasingType().name();
     }
 
@@ -525,5 +540,23 @@ public class CompressorMechanicalDesignResponse extends MechanicalDesignResponse
 
   public void setMaxVibrationUnfiltered(double maxVibrationUnfiltered) {
     this.maxVibrationUnfiltered = maxVibrationUnfiltered;
+  }
+
+  /**
+   * Get the reason for the compressor type.
+   *
+   * @return reason, or null when no type was asked for
+   */
+  public String getCompressorTypeReason() {
+    return compressorTypeReason;
+  }
+
+  /**
+   * Get the size of a screw or reciprocating compressor.
+   *
+   * @return results by name, or null for a centrifugal design
+   */
+  public Map<String, Object> getPositiveDisplacementSizing() {
+    return positiveDisplacementSizing;
   }
 }

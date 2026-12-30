@@ -87,6 +87,9 @@ public class CompressorDesignFeasibilityReport {
   /** Compressor type. */
   private String compressorType = "centrifugal";
 
+  /** Whether the report type was set by the user. */
+  private boolean compressorTypeSet = false;
+
   /** Annual operating hours for OPEX calculation. */
   private double annualOperatingHours = 8000.0;
 
@@ -151,6 +154,7 @@ public class CompressorDesignFeasibilityReport {
    * @return this report for method chaining
    */
   public CompressorDesignFeasibilityReport setCompressorType(String compressorType) {
+    this.compressorTypeSet = true;
     this.compressorType = compressorType;
     return this;
   }
@@ -296,6 +300,10 @@ public class CompressorDesignFeasibilityReport {
     compressor.initMechanicalDesign();
     mechanicalDesign = compressor.getMechanicalDesign();
     mechanicalDesign.calcDesign();
+    if (!compressorTypeSet) {
+      // Cost and suppliers follow the type of the mechanical design, which Compressor.setCompressorType controls
+      compressorType = mechanicalDesign.getDesignedType().getLabel();
+    }
   }
 
   /**
@@ -421,8 +429,8 @@ public class CompressorDesignFeasibilityReport {
    */
   private void checkPressureRatioPerStage() {
     int stages = mechanicalDesign.getNumberOfStages();
-    if (stages <= 0) {
-      // The impeller-sizing check already reports that no stage count is available.
+    if (stages <= 0 || mechanicalDesign.getPositiveDisplacementSizing() != null) {
+      // The sizing check already covers a missing stage count, and the ratio limits of screw and reciprocating stages.
       return;
     }
     double prPerStage = Math.pow(pressureRatio, 1.0 / stages);
