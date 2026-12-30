@@ -12,6 +12,13 @@ import java.util.List;
  * drainage, filling, and surge-out events.
  * </p>
  *
+ * <p>
+ * A low point is a section, or a run of level sections, with no lower neighbour and at least one higher neighbour. It
+ * may lie inside the pipe or at the inlet or outlet. A low point at a pipe end is only measured: the riser or line that
+ * would hold the liquid back is outside this pipe, so no liquid is added to the flow solution and no slug is released
+ * (see {@link AccumulationZone#isAtPipeEnd()}). Include the riser in the same pipe to calculate terrain slugs from it.
+ * </p>
+ *
  * @author Even Solbraa
  * @version 1.0
  */
@@ -19,6 +26,8 @@ public class LiquidAccumulationTracker implements Serializable {
 
   private static final long serialVersionUID = 1L;
   private static final double GRAVITY = 9.81;
+  /** Elevation difference (m) below which two sections are level. It only absorbs round-off in the profile. */
+  private static final double LEVEL_TOLERANCE = 1.0e-6;
 
   /**
    * Represents a liquid accumulation zone.
@@ -47,14 +56,30 @@ public class LiquidAccumulationTracker implements Serializable {
     public double timeSinceSlug;
     /** Associated pipe sections. */
     public List<Integer> sectionIndices;
-    /** Whether liquidVolume is an observation of conservative cell inventory. */
+    /** Whether liquidVolume is measured from the sections, not accumulated by the empirical model. */
     private boolean conservativeObservation;
+    /** Whether the low point touches the inlet or outlet of the pipe. */
+    private boolean atPipeEnd;
 
     /**
      * Constructor.
      */
     public AccumulationZone() {
       this.sectionIndices = new ArrayList<>();
+    }
+
+    /**
+     * Check if the low point of this zone touches the inlet or outlet of the pipe.
+     *
+     * <p>
+     * Such a zone reports where liquid can collect and how much liquid is there now. It never adds liquid to the flow
+     * solution and never releases a slug, because what happens beyond the pipe end is not part of the model.
+     * </p>
+     *
+     * @return true if the low point is at a pipe end, false if it lies inside the pipe
+     */
+    public boolean isAtPipeEnd() {
+      return atPipeEnd;
     }
   }
 
@@ -72,56 +97,123 @@ public class LiquidAccumulationTracker implements Serializable {
   /**
    * Identify low points and potential accumulation zones in the pipeline.
    *
+   * <p>
+   * The profile is read as a series of level runs, where a run is one or more neighbouring sections at the same
+   * elevation. A run is a low point when no neighbour is lower and at least one is higher. A pipe end has no neighbour
+   * and therefore does not rule a run out. A level step on a slope is not a low point, because it drains to the lower
+   * side, and neither is a pipe that is level all the way. Each section is visited once, so the search is linear in the
+   * number of sections.
+   * </p>
+   *
    * @param sections Array of pipe sections
    */
   public void identifyAccumulationZones(PipeSection[] sections) {
     accumulationZones.clear();
 
+    int runStart = 0;
+    while (runStart < sections.length) {
+      int runEnd = findLevelRunEnd(sections, runStart);
+      if (isLowRun(sections, runStart, runEnd)) {
+        accumulationZones.add(createLowPointZone(sections, runStart, runEnd));
+      }
+      runStart = runEnd + 1;
+    }
+
+    markHighPoints(sections);
+    addRiserBaseZones(sections);
+  }
+
+  /**
+   * Find the last section of the level run that starts at a given section.
+   *
+   * @param sections Array of pipe sections
+   * @param runStart index of the first section in the run
+   * @return index of the last section in the run, equal to runStart when the next section is higher or lower
+   */
+  private static int findLevelRunEnd(PipeSection[] sections, int runStart) {
+    // Compare with the first section, not the previous one, so that a very gentle slope cannot pass as level.
+    double runElevation = sections[runStart].getElevation();
+    int runEnd = runStart;
+    while (runEnd < sections.length - 1
+        && Math.abs(sections[runEnd + 1].getElevation() - runElevation) <= LEVEL_TOLERANCE) {
+      runEnd++;
+    }
+    return runEnd;
+  }
+
+  /**
+   * Check if a level run is a local low point.
+   *
+   * @param sections Array of pipe sections
+   * @param runStart index of the first section in the run
+   * @param runEnd index of the last section in the run
+   * @return true if no neighbour is lower and at least one neighbour is higher
+   */
+  private static boolean isLowRun(PipeSection[] sections, int runStart, int runEnd) {
+    double runElevation = sections[runStart].getElevation();
+    boolean startsAtInlet = runStart == 0;
+    boolean endsAtOutlet = runEnd == sections.length - 1;
+    boolean higherUpstream = !startsAtInlet && sections[runStart - 1].getElevation() > runElevation;
+    boolean higherDownstream = !endsAtOutlet && sections[runEnd + 1].getElevation() > runElevation;
+    return (higherUpstream || startsAtInlet) && (higherDownstream || endsAtOutlet)
+        && (higherUpstream || higherDownstream);
+  }
+
+  /**
+   * Create the accumulation zone of a low point: its level bottom and the slopes that drain into it.
+   *
+   * @param sections Array of pipe sections
+   * @param runStart index of the first section in the level bottom
+   * @param runEnd index of the last section in the level bottom
+   * @return zone with its position, section indices and pipe volume
+   */
+  private static AccumulationZone createLowPointZone(PipeSection[] sections, int runStart, int runEnd) {
+    for (int i = runStart; i <= runEnd; i++) {
+      sections[i].setLowPoint(true);
+    }
+
+    // Follow the pipe upwards on both sides. Stop at the first level section, which is a shoulder outside the zone.
+    int startIdx = runStart;
+    while (startIdx > 0 && sections[startIdx - 1].getInclination() < 0) {
+      startIdx--;
+    }
+    int endIdx = runEnd;
+    while (endIdx < sections.length - 1 && sections[endIdx + 1].getInclination() > 0) {
+      endIdx++;
+    }
+
+    AccumulationZone zone = new AccumulationZone();
+    zone.atPipeEnd = runStart == 0 || runEnd == sections.length - 1;
+    zone.startPosition = sections[startIdx].getPosition() - 0.5 * sections[startIdx].getLength();
+    zone.endPosition = sections[endIdx].getPosition() + 0.5 * sections[endIdx].getLength();
+    for (int i = startIdx; i <= endIdx; i++) {
+      zone.sectionIndices.add(i);
+      zone.maxVolume += sections[i].getArea() * sections[i].getLength();
+    }
+    zone.isActive = true;
+    return zone;
+  }
+
+  /**
+   * Mark the interior sections where the profile stops rising.
+   *
+   * @param sections Array of pipe sections
+   */
+  private static void markHighPoints(PipeSection[] sections) {
     for (int i = 1; i < sections.length - 1; i++) {
-      double elev_prev = sections[i - 1].getElevation();
-      double elev_curr = sections[i].getElevation();
-      double elev_next = sections[i + 1].getElevation();
-
-      // Check for local minimum (low point)
-      if (elev_curr < elev_prev && elev_curr <= elev_next) {
-        sections[i].setLowPoint(true);
-
-        // Create accumulation zone centered on low point
-        AccumulationZone zone = new AccumulationZone();
-        zone.sectionIndices.add(i);
-
-        // Extend zone to adjacent downward sections
-        int startIdx = i;
-        while (startIdx > 0 && sections[startIdx - 1].getInclination() < 0) {
-          startIdx--;
-          zone.sectionIndices.add(0, startIdx);
-        }
-
-        int endIdx = i;
-        while (endIdx < sections.length - 1 && sections[endIdx + 1].getInclination() > 0) {
-          endIdx++;
-          zone.sectionIndices.add(endIdx);
-        }
-
-        zone.startPosition = sections[startIdx].getPosition() - 0.5 * sections[startIdx].getLength();
-        zone.endPosition = sections[endIdx].getPosition() + 0.5 * sections[endIdx].getLength();
-
-        // Calculate max volume (pipe volume in the zone)
-        zone.maxVolume = 0;
-        for (int idx : zone.sectionIndices) {
-          zone.maxVolume += sections[idx].getArea() * sections[idx].getLength();
-        }
-
-        zone.isActive = true;
-        accumulationZones.add(zone);
-
-      } else if (elev_curr > elev_prev && elev_curr >= elev_next) {
-        // High point
+      double elevation = sections[i].getElevation();
+      if (elevation > sections[i - 1].getElevation() && elevation >= sections[i + 1].getElevation()) {
         sections[i].setHighPoint(true);
       }
     }
+  }
 
-    // Special case: riser base (transition from horizontal/downward to upward)
+  /**
+   * Add a zone at each riser base, the transition from level or downward pipe to steep upward pipe.
+   *
+   * @param sections Array of pipe sections
+   */
+  private void addRiserBaseZones(PipeSection[] sections) {
     for (int i = 1; i < sections.length; i++) {
       double incl_prev = sections[i - 1].getInclination();
       double incl_curr = sections[i].getInclination();
@@ -197,14 +289,7 @@ public class LiquidAccumulationTracker implements Serializable {
         double waterVolumePerLength = section.getWaterMassPerLength() / waterDensity;
         liquidVolume += (oilVolumePerLength + waterVolumePerLength) * section.getLength();
       }
-      zone.netInflowRate = zone.conservativeObservation ? (liquidVolume - zone.liquidVolume) / dt : 0.0;
-      zone.conservativeObservation = true;
-      zone.liquidVolume = liquidVolume;
-      double fillFraction = liquidVolume / Math.max(zone.maxVolume, 1e-10);
-      zone.isOverflowing = fillFraction > 0.20 || (zone.netInflowRate > 0.001 && fillFraction > 0.15);
-      double avgArea = zone.maxVolume / (zone.endPosition - zone.startPosition);
-      zone.liquidLevel = liquidVolume / (avgArea + 1e-10);
-      zone.timeSinceSlug += dt;
+      recordMeasuredVolume(zone, liquidVolume, dt);
     }
   }
 
@@ -225,6 +310,11 @@ public class LiquidAccumulationTracker implements Serializable {
    */
   private void updateZone(AccumulationZone zone, PipeSection[] sections, double dt) {
     if (!zone.isActive || zone.sectionIndices.isEmpty()) {
+      return;
+    }
+
+    if (zone.atPipeEnd) {
+      measurePipeEndZone(zone, sections, dt);
       return;
     }
 
@@ -321,6 +411,46 @@ public class LiquidAccumulationTracker implements Serializable {
   }
 
   /**
+   * Measure the liquid in a zone at a pipe end without changing the flow solution.
+   *
+   * <p>
+   * The empirical model for interior zones adds liquid to the sections. That is not justified where the pipe simply
+   * ends, and it would spoil the mass balance of a line that only rises or only falls.
+   * </p>
+   *
+   * @param zone the accumulation zone to measure
+   * @param sections array of pipe sections
+   * @param dt time step [s]
+   */
+  private static void measurePipeEndZone(AccumulationZone zone, PipeSection[] sections, double dt) {
+    double liquidVolume = 0.0;
+    for (int index : zone.sectionIndices) {
+      PipeSection section = sections[index];
+      liquidVolume += section.getLiquidHoldup() * section.getArea() * section.getLength();
+    }
+    recordMeasuredVolume(zone, liquidVolume, dt);
+  }
+
+  /**
+   * Store a measured liquid volume in a zone and update the quantities that follow from it.
+   *
+   * @param zone the accumulation zone to update
+   * @param liquidVolume measured liquid volume in the zone [m³]
+   * @param dt time since the previous measurement [s]
+   */
+  private static void recordMeasuredVolume(AccumulationZone zone, double liquidVolume, double dt) {
+    // The first measurement has no earlier value to compare with, so it gives no rate.
+    zone.netInflowRate = zone.conservativeObservation ? (liquidVolume - zone.liquidVolume) / dt : 0.0;
+    zone.conservativeObservation = true;
+    zone.liquidVolume = liquidVolume;
+    double fillFraction = liquidVolume / Math.max(zone.maxVolume, 1e-10);
+    zone.isOverflowing = fillFraction > 0.20 || (zone.netInflowRate > 0.001 && fillFraction > 0.15);
+    double avgArea = zone.maxVolume / (zone.endPosition - zone.startPosition);
+    zone.liquidLevel = liquidVolume / (avgArea + 1e-10);
+    zone.timeSinceSlug += dt;
+  }
+
+  /**
    * Distribute accumulated liquid among sections in the zone.
    *
    * <p>
@@ -398,12 +528,16 @@ public class LiquidAccumulationTracker implements Serializable {
    * <li>Previous slug has cleared the zone exit (prevents immediate merging)</li>
    * </ul>
    *
+   * <p>
+   * A zone at a pipe end never releases a slug, see {@link AccumulationZone#isAtPipeEnd()}.
+   * </p>
+   *
    * @param zone Accumulation zone
    * @param sections Pipe sections
    * @return Slug characteristics if slug released, null otherwise
    */
   public SlugCharacteristics checkForSlugRelease(AccumulationZone zone, PipeSection[] sections) {
-    if (!zone.isOverflowing) {
+    if (!zone.isOverflowing || zone.atPipeEnd) {
       return null;
     }
 
@@ -541,6 +675,11 @@ public class LiquidAccumulationTracker implements Serializable {
   /**
    * Get list of accumulation zones.
    *
+   * <p>
+   * The list is empty only when the elevation profile has no low point and no riser base, for example a level pipe.
+   * Zones can overlap.
+   * </p>
+   *
    * @return List of zones
    */
   public List<AccumulationZone> getAccumulationZones() {
@@ -548,7 +687,12 @@ public class LiquidAccumulationTracker implements Serializable {
   }
 
   /**
-   * Get zones that are currently overflowing (about to slug).
+   * Get zones that hold enough liquid to slug.
+   *
+   * <p>
+   * For a zone at a pipe end this only says that the liquid content is above the same limit. The slug itself is not
+   * calculated, because the pipe that follows is not part of the model.
+   * </p>
    *
    * @return List of overflowing zones
    */
