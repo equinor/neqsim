@@ -25,6 +25,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import org.apache.commons.lang3.SerializationUtils;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.pvtsimulation.simulation.ConstantVolumeDepletion;
 import neqsim.pvtsimulation.simulation.ConstantVolumeDepletion.FixedCellResult;
@@ -329,6 +330,7 @@ class DryFixedCellPhaseTransitionTest {
    * @throws Exception if the marked guide source cannot be compiled or executed
    */
   @Test
+  @Tag("documentation")
   void literalGuideExampleCompilesAndRuns() throws Exception {
     String guide = new String(Files.readAllBytes(Paths.get("docs/pvtsimulation/depletion_pvt_generation.md")),
         StandardCharsets.UTF_8);

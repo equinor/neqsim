@@ -19,6 +19,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.NeqSimTest;
@@ -36,6 +37,7 @@ public class LateLifeOperationsGuideDocumentationTest extends NeqSimTest {
   Path temporaryDirectory;
 
   @Test
+  @Tag("documentation")
   void guideStatesUnitsSemanticsAndDecisionBoundaries() throws Exception {
     String guide = readGuide();
     String prose = guide.replaceAll("\\s+", " ");
@@ -60,6 +62,7 @@ public class LateLifeOperationsGuideDocumentationTest extends NeqSimTest {
   }
 
   @Test
+  @Tag("documentation")
   void publishedProgramCompilesAndRunsWithAssertions() throws Exception {
     Matcher fence = EXECUTABLE_JAVA.matcher(readGuide());
 

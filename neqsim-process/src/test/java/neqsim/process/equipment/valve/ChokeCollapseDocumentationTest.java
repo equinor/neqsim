@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.thermo.system.SystemInterface;
@@ -33,6 +34,7 @@ class ChokeCollapseDocumentationTest {
    * @throws Exception if the guide cannot be read
    */
   @Test
+  @Tag("documentation")
   void pythonExampleUsesSupportedGatewayAndCurrentApis() throws Exception {
     String source = pythonExample();
 

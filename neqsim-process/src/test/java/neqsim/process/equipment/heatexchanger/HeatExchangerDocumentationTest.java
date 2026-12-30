@@ -17,6 +17,7 @@ import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.process.equipment.stream.Stream;
@@ -43,6 +44,7 @@ public class HeatExchangerDocumentationTest extends neqsim.NeqSimTest {
    * @throws Exception if guide source cannot be compiled or executed
    */
   @Test
+  @Tag("documentation")
   public void literalQuickStartCompilesAndRuns() throws Exception {
     String source = markedExampleSource(QUICK_START_MARKER, "HeatExchangerGuideExample");
     assertFalse(source.contains("System.out"));

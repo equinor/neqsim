@@ -20,6 +20,7 @@ import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
 import neqsim.NeqSimTest;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -36,6 +37,7 @@ public class Iso6578LngDensityGuideDocumentationTest extends NeqSimTest {
   Path temporaryDirectory;
 
   @Test
+  @Tag("documentation")
   void guideStatesInputUnitAndReportingBoundaries() throws Exception {
     String guide = readGuide();
     String prose = guide.replaceAll("\\s+", " ");
@@ -61,6 +63,7 @@ public class Iso6578LngDensityGuideDocumentationTest extends NeqSimTest {
   }
 
   @Test
+  @Tag("documentation")
   void publishedProgramCompilesAndRunsWithAssertions() throws Exception {
     Matcher fence = EXECUTABLE_JAVA.matcher(readGuide());
 

@@ -19,6 +19,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -32,6 +33,7 @@ public class SolutionGasWaterRatioGuideDocumentationTest extends neqsim.NeqSimTe
   Path temporaryDirectory;
 
   @Test
+  @Tag("documentation")
   void guideMatchesCurrentSourceBoundary() throws Exception {
     Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/pvtsimulation/SolutionGasWaterRatio.md"));
@@ -62,6 +64,7 @@ public class SolutionGasWaterRatioGuideDocumentationTest extends neqsim.NeqSimTe
   }
 
   @Test
+  @Tag("documentation")
   void referenceExampleCompilesAndRunsWithAssertions() throws Exception {
     Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/pvtsimulation/SolutionGasWaterRatio.md"));

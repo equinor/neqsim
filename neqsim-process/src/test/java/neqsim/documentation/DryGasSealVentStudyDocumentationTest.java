@@ -19,6 +19,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.NeqSimTest;
@@ -44,6 +45,7 @@ class DryGasSealVentStudyDocumentationTest extends NeqSimTest {
    * @throws Exception if extraction, compilation, loading, or execution fails
    */
   @Test
+  @Tag("documentation")
   void publishedProgramCompilesAndRuns() throws Exception {
     String source = markedExampleSource();
 

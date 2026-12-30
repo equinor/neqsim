@@ -16,6 +16,7 @@ import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /** Executable contracts for the adsorption cookbook programs. */
@@ -61,6 +62,7 @@ class AdsorptionCookbookDocumentationTest {
   }
 
   @Test
+  @Tag("documentation")
   void guideOwnsThreeExecutablePrograms() throws Exception {
     String guide = guide();
     assertFalse(Pattern.compile("(?m)^#\\s+").matcher(guide).find());
@@ -71,16 +73,19 @@ class AdsorptionCookbookDocumentationTest {
   }
 
   @Test
+  @Tag("documentation")
   void competitiveEquilibriumProgramCompilesAndRuns() throws Exception {
     compileAndRun("<!-- adsorption-example: competitive-equilibrium -->", "CompetitiveAdsorptionScreen");
   }
 
   @Test
+  @Tag("documentation")
   void bedScreenProgramCompilesAndRuns() throws Exception {
     compileAndRun("<!-- adsorption-example: bed-screen -->", "AdsorptionBedScreen");
   }
 
   @Test
+  @Tag("documentation")
   void cycleScheduleProgramCompilesAndRuns() throws Exception {
     compileAndRun("<!-- adsorption-example: cycle-schedule -->", "AdsorptionCycleSchedule");
   }
