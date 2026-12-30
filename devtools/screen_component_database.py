@@ -412,7 +412,16 @@ def default_database_path():
     """
     here = os.path.dirname(os.path.abspath(__file__))
     return os.path.abspath(
-        os.path.join(here, os.pardir, "src", "main", "resources", "data", "COMP.csv")
+        os.path.join(
+            here,
+            os.pardir,
+            "neqsim-process",
+            "src",
+            "main",
+            "resources",
+            "data",
+            "COMP.csv",
+        )
     )
 
 

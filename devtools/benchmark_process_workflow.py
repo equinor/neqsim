@@ -314,7 +314,7 @@ def main():
     if args.warmups < 0 or args.repeats < 1:
         parser.error("--warmups must be nonnegative and --repeats positive")
     root = args.runtime_checkout.resolve()
-    classes = root / "target" / "classes"
+    classes = root / "neqsim-process" / "target" / "classes"
     if not all(
         path.is_file()
         for path in (

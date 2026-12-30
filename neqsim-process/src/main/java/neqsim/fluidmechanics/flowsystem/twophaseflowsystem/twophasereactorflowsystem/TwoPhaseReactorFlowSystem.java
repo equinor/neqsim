@@ -1,7 +1,7 @@
 package neqsim.fluidmechanics.flowsystem.twophaseflowsystem.twophasereactorflowsystem;
 
 import java.util.UUID;
-import neqsim.fluidmechanics.util.fluidmechanicsvisualization.flowsystemvisualization.twophaseflowvisualization.twophasepipeflowvisualization.TwoPhasePipeFlowVisualization;
+import neqsim.fluidmechanics.util.visualization.flowsystem.twophaseflow.twophasepipeflow.TwoPhasePipeFlowVisualization;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
 
 /**

@@ -15,6 +15,7 @@ import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -58,10 +59,11 @@ class H2SScavengerDocumentationTest {
    * @throws Exception if compilation, loading, or execution fails
    */
   @Test
+  @Tag("documentation")
   void h2sScavengerProgramCompilesAndRuns() throws Exception {
     String guide = guide();
     assertTrue(guide.contains("[`H2SScavengerDocumentationTest`]"
-        + "(../../src/test/java/neqsim/documentation/H2SScavengerDocumentationTest.java)"));
+        + "(../../neqsim-process/src/test/java/neqsim/documentation/H2SScavengerDocumentationTest.java)"));
     assertTrue(guide.contains("./mvnw -Dtest=H2SScavengerDocumentationTest test"));
 
     java.nio.file.Path directory = Files.createTempDirectory("h2s-scavenger-");

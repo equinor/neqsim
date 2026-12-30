@@ -23,6 +23,7 @@ from pathlib import Path
 
 COMP_CSV = (
     Path(__file__).resolve().parents[1]
+    / "neqsim-process"
     / "src"
     / "main"
     / "resources"

@@ -24,7 +24,7 @@ import org.junit.jupiter.api.io.TempDir;
 import neqsim.NeqSimTest;
 
 /** Compiles and executes the literal quick start published in the flare equipment guide. */
-@Tag("slow")
+@Tag("documentation")
 class FlareGuideDocumentationTest extends NeqSimTest {
   private static final Path GUIDE = Paths.get("docs", "process", "equipment", "flares.md");
   private static final String QUICK_START_MARKER = "<!-- flare-guide-example: java-quickstart -->";

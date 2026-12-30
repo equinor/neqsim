@@ -166,7 +166,7 @@ public final class ProcessModelOperatingPointOptimizer {
    * @return this optimizer
    */
   public ProcessModelOperatingPointOptimizer setInitialStepFraction(double initialStepFraction) {
-    if (!isFinite(initialStepFraction) || initialStepFraction <= 0.0 || initialStepFraction > 1.0) {
+    if (!Double.isFinite(initialStepFraction) || initialStepFraction <= 0.0 || initialStepFraction > 1.0) {
       throw new IllegalArgumentException("Initial step fraction must be finite and in (0, 1]");
     }
     this.initialStepFraction = initialStepFraction;
@@ -180,7 +180,7 @@ public final class ProcessModelOperatingPointOptimizer {
    * @return this optimizer
    */
   public ProcessModelOperatingPointOptimizer setRelativeStepTolerance(double relativeStepTolerance) {
-    if (!isFinite(relativeStepTolerance) || relativeStepTolerance <= 0.0) {
+    if (!Double.isFinite(relativeStepTolerance) || relativeStepTolerance <= 0.0) {
       throw new IllegalArgumentException("Relative step tolerance must be finite and positive");
     }
     this.relativeStepTolerance = relativeStepTolerance;
@@ -196,7 +196,7 @@ public final class ProcessModelOperatingPointOptimizer {
    */
   public ProcessModelOperatingPointOptimizer setObjectiveImprovementTolerance(double tolerance,
       String toleranceProvenance) {
-    if (!isFinite(tolerance) || tolerance < 0.0) {
+    if (!Double.isFinite(tolerance) || tolerance < 0.0) {
       throw new IllegalArgumentException("Objective improvement tolerance must be finite and non-negative");
     }
     this.objectiveImprovementTolerance = tolerance;
@@ -212,7 +212,7 @@ public final class ProcessModelOperatingPointOptimizer {
    * @return this optimizer
    */
   public ProcessModelOperatingPointOptimizer setReplayRelativeTolerance(double tolerance, String toleranceProvenance) {
-    if (!isFinite(tolerance) || tolerance < 0.0) {
+    if (!Double.isFinite(tolerance) || tolerance < 0.0) {
       throw new IllegalArgumentException("Replay tolerance must be finite and non-negative");
     }
     this.replayRelativeTolerance = tolerance;
@@ -487,7 +487,7 @@ public final class ProcessModelOperatingPointOptimizer {
   /** Returns true only for feasible, finite, fully restored candidates. */
   private static boolean eligible(CandidateRecord record) {
     return record != null && record.getEvaluation().isFeasible() && record.getEvaluation().isBaselineRestored()
-        && record.getEvaluation().isBaselineSimulationConverged() && isFinite(record.getRawObjective());
+        && record.getEvaluation().isBaselineSimulationConverged() && Double.isFinite(record.getRawObjective());
   }
 
   /** Returns true when further evaluation would risk stale model state. */
@@ -548,7 +548,7 @@ public final class ProcessModelOperatingPointOptimizer {
 
   /** Returns true when replay retained the selected raw objective within relative tolerance. */
   private boolean sameObjective(double selected, double replayed) {
-    if (!isFinite(selected) || !isFinite(replayed)) {
+    if (!Double.isFinite(selected) || !Double.isFinite(replayed)) {
       return false;
     }
     double scale = Math.max(1.0, Math.max(Math.abs(selected), Math.abs(replayed)));
@@ -566,11 +566,6 @@ public final class ProcessModelOperatingPointOptimizer {
       throw new IllegalArgumentException(description + " must not be blank");
     }
     return value.trim();
-  }
-
-  /** Returns true for a finite Java 8 scalar. */
-  private static boolean isFinite(double value) {
-    return !Double.isNaN(value) && !Double.isInfinite(value);
   }
 
   /** Immutable selected-objective identity. */
@@ -933,12 +928,12 @@ public final class ProcessModelOperatingPointOptimizer {
       }
       CandidateSetEvaluationResult evaluation = acceptedPointReplay.getEvaluation();
       for (CandidateConstraintEvidence row : evaluation.getConstraintEvidence()) {
-        if (!isFinite(row.getValue()) || !isFinite(row.getMargin())) {
+        if (!Double.isFinite(row.getValue()) || !Double.isFinite(row.getMargin())) {
           return false;
         }
       }
       for (InstalledEquipmentCapacityEvidence row : evaluation.getInstalledEquipmentCapacityEvidence()) {
-        if (!row.hasFiniteEvidence() || !isFinite(row.getNormalizedUtilization())) {
+        if (!row.hasFiniteEvidence() || !Double.isFinite(row.getNormalizedUtilization())) {
           return false;
         }
       }
@@ -957,11 +952,11 @@ public final class ProcessModelOperatingPointOptimizer {
 
     /** @return true when accepted setpoints and objective are finite */
     public boolean isCandidateFinite() {
-      if (acceptedPointReplay == null || !isFinite(acceptedPointReplay.getRawObjective())) {
+      if (acceptedPointReplay == null || !Double.isFinite(acceptedPointReplay.getRawObjective())) {
         return false;
       }
       for (double value : acceptedPointReplay.getCandidateValues()) {
-        if (!isFinite(value)) {
+        if (!Double.isFinite(value)) {
           return false;
         }
       }
@@ -984,9 +979,10 @@ public final class ProcessModelOperatingPointOptimizer {
       evidence.put("objective_unit", objective.getUnit());
       evidence.put("termination_reason", outcome.name());
       evidence.put("initial_objective_value",
-          initial != null && isFinite(initial.getRawObjective()) ? Double.valueOf(initial.getRawObjective()) : null);
+          initial != null && Double.isFinite(initial.getRawObjective()) ? Double.valueOf(initial.getRawObjective())
+              : null);
       evidence.put("accepted_objective_value",
-          acceptedPointReplay != null && isFinite(acceptedPointReplay.getRawObjective())
+          acceptedPointReplay != null && Double.isFinite(acceptedPointReplay.getRawObjective())
               ? Double.valueOf(acceptedPointReplay.getRawObjective())
               : null);
       evidence.put("replay_relative_tolerance", Double.valueOf(replayRelativeTolerance));

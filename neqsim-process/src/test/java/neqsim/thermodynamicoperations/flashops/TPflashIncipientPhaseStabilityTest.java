@@ -339,7 +339,7 @@ class TPflashIncipientPhaseStabilityTest {
     assertClosedState(ordinary, "ordinary incipient vapour");
     assertClosedState(multiphase, "multiphase incipient vapour");
     // Both paths meet the independent beta and closure checks above. Allow the observed
-    // Java 8/21 rounding spread after normalizing the approximately 3.5e-5 vapour fraction.
+    // rounding spread after normalizing the approximately 3.5e-5 vapour fraction.
     assertEquivalentState(ordinary, multiphase, 1.0e-8, "incipient-vapour algorithm agreement");
 
     SystemInterface previous = ordinary.clone();

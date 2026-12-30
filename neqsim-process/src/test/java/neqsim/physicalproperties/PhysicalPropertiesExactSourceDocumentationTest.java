@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -41,6 +42,7 @@ class PhysicalPropertiesExactSourceDocumentationTest {
 
   /** Verifies that every marked physical-properties program is the exact executable source. */
   @Test
+  @Tag("documentation")
   void physicalPropertiesExamplesCompileAndRun() throws Exception {
     assertEquals(MARKERS.size(), CLASS_NAMES.size());
     for (int exampleIndex = 0; exampleIndex < MARKERS.size(); exampleIndex++) {

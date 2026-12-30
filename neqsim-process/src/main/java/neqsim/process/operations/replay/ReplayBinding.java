@@ -128,7 +128,7 @@ public final class ReplayBinding implements Serializable {
    * @return converted value (NaN if the raw value is not finite)
    */
   public double convert(double raw) {
-    if (!isFinite(raw)) {
+    if (!Double.isFinite(raw)) {
       return Double.NaN;
     }
     double value = raw * scale + offset;
@@ -145,17 +145,7 @@ public final class ReplayBinding implements Serializable {
    * @return true when the value is usable
    */
   public boolean isValid(double converted) {
-    return isFinite(converted) && converted >= minValid && converted <= maxValid;
-  }
-
-  /**
-   * Java 8 compatible finite check.
-   *
-   * @param value value to check
-   * @return true when the value is neither NaN nor infinite
-   */
-  static boolean isFinite(double value) {
-    return !Double.isNaN(value) && !Double.isInfinite(value);
+    return Double.isFinite(converted) && converted >= minValid && converted <= maxValid;
   }
 
   /**

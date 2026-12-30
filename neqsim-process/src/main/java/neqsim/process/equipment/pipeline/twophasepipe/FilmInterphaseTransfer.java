@@ -2,7 +2,7 @@ package neqsim.process.equipment.pipeline.twophasepipe;
 
 import java.io.Serializable;
 import java.util.Arrays;
-import neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfercalc.FluidBoundaryInterface;
+import neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfer.FluidBoundaryInterface;
 import neqsim.fluidmechanics.flownode.FlowNodeInterface;
 import neqsim.fluidmechanics.flownode.twophasenode.twophasepipeflownode.AnnularFlow;
 import neqsim.fluidmechanics.flownode.twophasenode.twophasepipeflownode.BubbleFlowNode;

@@ -17,6 +17,7 @@ import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -40,6 +41,7 @@ public class DexpiEngineeringGuideDocumentationTest extends neqsim.NeqSimTest {
    * @throws Exception if the guide source cannot be compiled, executed, or inspected
    */
   @Test
+  @Tag("documentation")
   public void literalNativeExportCompilesRunsAndWritesSidecars() throws Exception {
     String source = markedExampleSource(NATIVE_EXPORT_MARKER, "Dexpi20ExportExample");
     assertFalse(source.contains("System.out"));

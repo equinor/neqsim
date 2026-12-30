@@ -4,7 +4,7 @@
 Compile the current workspace and prepare ``target/neqsim-dev-classpath.txt``
 before running. Install ``neqsim``, ``numpy``, ``scipy``, ``pandas``,
 ``matplotlib``, ``nbformat``, ``nbclient``, ``nbconvert`` and ``ipykernel`` with
-the selected Python interpreter. The notebook setup cells load target/classes
+the selected Python interpreter. The notebook setup cells load module classes
 through neqsim_dev_setup without changing any notebook source.
 
 Default execution uses one fresh nbclient kernel per notebook. For environments
@@ -225,7 +225,7 @@ def run_one(name, output_root, executor, timeout):
         "source_sha256": hashlib.sha256(source_bytes).hexdigest(),
         "executor": executor,
         "python_executable": sys.executable,
-        "java_source": "workspace target/classes via notebook devtools setup",
+        "java_source": "workspace neqsim-process/target/classes via notebook devtools setup",
         "status": "FAIL" if error else "PASS",
         "code_cells": len(code_cells),
         "executed_code_cells": sum(
@@ -291,7 +291,7 @@ def main():
     if args.timeout <= 0 or args.notebook_timeout <= 0:
         parser.error("Timeouts must be positive")
     if not (
-        PROJECT_ROOT / "target/classes/neqsim/thermo/system/SystemSrkEos.class"
+        PROJECT_ROOT / "neqsim-process/target/classes/neqsim/thermo/system/SystemSrkEos.class"
     ).is_file():
         parser.error(
             "Compile the current workspace before executing the documentation notebooks"

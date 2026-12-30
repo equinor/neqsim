@@ -18,6 +18,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -38,6 +39,7 @@ public class GasPseudoPressureDocumentationTest extends neqsim.NeqSimTest {
 
   /** Extracts, compiles, and runs the exact Java 17 example with assertions enabled. */
   @Test
+  @Tag("documentation")
   void literalProgramCompilesAndRuns() throws Exception {
     Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
     String guide = new String(

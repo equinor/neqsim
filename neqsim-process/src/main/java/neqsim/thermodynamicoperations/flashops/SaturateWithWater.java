@@ -59,7 +59,7 @@ public class SaturateWithWater extends QfuncFlash {
     this.tpFlash = new TPflash(system);
 
     // The TPflash can diverge for a vanishingly small aqueous phase; the exact point of divergence
-    // depends on the JVM's transcendental math implementation (JDK 8 vs newer), so a flash failure
+    // depends on the JVM's transcendental math implementation, so a flash failure
     // is recovered instead of aborting the whole flowsheet.
     if (!runFlashSafely(captureMoles(system))) {
       // Flood flash diverged: do not leave the fluid flooded - restore the caller's composition.
@@ -135,7 +135,7 @@ public class SaturateWithWater extends QfuncFlash {
    * <p>
    * On a {@link RuntimeException} the system is restored to the supplied last converged composition and a single
    * recovery flash is attempted, so that water saturation never propagates a flash failure up to the calling unit
-   * operation. The point of divergence is JVM-dependent (JDK 8 transcendental math differs from newer JDKs).
+   * operation. The point of divergence is JVM-dependent.
    * </p>
    *
    * @param lastConvergedMoles absolute component mole numbers of the last converged state, as produced by

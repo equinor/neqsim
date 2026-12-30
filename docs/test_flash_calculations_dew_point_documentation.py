@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "thermo" / "flash_calculations_guide.md"
-JAVA_TEST = ROOT / "src" / "test" / "java" / "neqsim" / "DocExamplesCompilationTest.java"
+JAVA_TEST = ROOT / "neqsim-process/src" / "test" / "java" / "neqsim" / "DocExamplesCompilationTest.java"
 
 
 def _example(mark: str, language: str) -> str:

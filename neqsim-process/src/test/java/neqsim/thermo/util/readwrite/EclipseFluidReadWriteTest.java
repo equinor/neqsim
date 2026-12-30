@@ -36,7 +36,7 @@ class EclipseFluidReadWriteTest extends neqsim.NeqSimTest {
 
   static neqsim.thermo.system.SystemInterface testSystem = null;
 
-  File file = new File("src/test/java/neqsim/thermo/util/readwrite");
+  File file = new File("neqsim-process/src/test/java/neqsim/thermo/util/readwrite");
   String fileFluid1 = file.getAbsolutePath() + "/fluid1.e300";
   String fileA1 = file.getAbsolutePath() + "/A-1.E300";
   String fileA13 = file.getAbsolutePath() + "/A-13.E300";

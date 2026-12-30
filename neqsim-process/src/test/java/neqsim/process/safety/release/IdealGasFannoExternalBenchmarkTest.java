@@ -96,7 +96,7 @@ class IdealGasFannoExternalBenchmarkTest extends neqsim.NeqSimTest {
     }
 
     private static Benchmark read() throws Exception {
-      Path path = Paths.get("src", "test", "resources", "neqsim", "process", "safety", "release",
+      Path path = Paths.get("neqsim-process", "src", "test", "resources", "neqsim", "process", "safety", "release",
           "nasa-gfssp-fanno-2007.csv");
       List<String> lines = Files.readAllLines(path, StandardCharsets.UTF_8);
       assertEquals(2, lines.size());

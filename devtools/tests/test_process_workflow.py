@@ -12,6 +12,8 @@ from process_workflow import (
     nonselective_recycle_seed,
 )
 
+pytestmark = pytest.mark.ci
+
 TOL = dict(xtol=1e-8, rtol=1e-12, residual_tol=1e-8, maxiter=80)
 
 
@@ -61,7 +63,9 @@ def test_reject_nonloop_or_unbounded_return_before_cloning(fraction):
 def runtime():
     """Never implicitly compile, download or use a packaged simulator in these tests."""
     root = Path(os.getenv("NEQSIM_PROJECT_ROOT", Path(__file__).resolve().parents[2]))
-    if not (root / "target/classes/neqsim/thermo/system/SystemSrkEos.class").is_file():
+    if not (
+        root / "neqsim-process/target/classes/neqsim/thermo/system/SystemSrkEos.class"
+    ).is_file():
         pytest.skip("requires a compiled checkout; set NEQSIM_PROJECT_ROOT")
     if not (
         (root / "target/neqsim-dev-classpath.txt").is_file()

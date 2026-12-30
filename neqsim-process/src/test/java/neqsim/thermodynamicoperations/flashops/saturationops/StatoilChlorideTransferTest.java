@@ -25,7 +25,7 @@ import neqsim.thermodynamicoperations.flashops.saturationops.LowSalinityNaClCO2S
  */
 @Tag("slow")
 class StatoilChlorideTransferTest {
-  private static final String DATA = "src/test/resources/data/chemistry_benchmarks/co2_divalent_mcb2024.csv";
+  private static final String DATA = "neqsim-process/src/test/resources/data/chemistry_benchmarks/co2_divalent_mcb2024.csv";
   private final List<String> rows = new ArrayList<>();
 
   /**

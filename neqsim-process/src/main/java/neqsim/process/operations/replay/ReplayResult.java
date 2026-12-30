@@ -384,7 +384,7 @@ public class ReplayResult implements Serializable {
     for (int i = from; i < to; i++) {
       ReplayStepRecord step = steps.get(i);
       double residual = step.getResidual(tag);
-      if (step.isConverged() && ReplayBinding.isFinite(residual)) {
+      if (step.isConverged() && Double.isFinite(residual)) {
         sum += residual;
         sumSq += residual * residual;
         n++;
@@ -400,7 +400,7 @@ public class ReplayResult implements Serializable {
       for (int i = from; i < to; i++) {
         ReplayStepRecord step = steps.get(i);
         double residual = step.getResidual(tag);
-        if (step.isConverged() && ReplayBinding.isFinite(residual)) {
+        if (step.isConverged() && Double.isFinite(residual)) {
           ss += (residual - mean) * (residual - mean);
         }
       }
@@ -476,14 +476,14 @@ public class ReplayResult implements Serializable {
     if (stats == null) {
       throw new IllegalStateException("set a baseline window before standardising residuals");
     }
-    double mean = ReplayBinding.isFinite(stats.getBias()) ? stats.getBias() : 0.0;
-    double sigma = ReplayBinding.isFinite(stats.getStandardDeviation()) ? stats.getStandardDeviation() : 0.0;
+    double mean = Double.isFinite(stats.getBias()) ? stats.getBias() : 0.0;
+    double sigma = Double.isFinite(stats.getStandardDeviation()) ? stats.getStandardDeviation() : 0.0;
     sigma = Math.max(sigma, Math.max(minSigma, Double.MIN_NORMAL));
     double[] z = new double[steps.size()];
     for (int i = 0; i < steps.size(); i++) {
       ReplayStepRecord step = steps.get(i);
       double residual = step.getResidual(tag);
-      z[i] = step.isConverged() && ReplayBinding.isFinite(residual) ? (residual - mean) / sigma : Double.NaN;
+      z[i] = step.isConverged() && Double.isFinite(residual) ? (residual - mean) / sigma : Double.NaN;
     }
     return z;
   }
@@ -516,7 +516,7 @@ public class ReplayResult implements Serializable {
     int lowerStart = -1;
     double level = 0.0;
     for (int i = 0; i < z.length; i++) {
-      if (!ReplayBinding.isFinite(z[i])) {
+      if (!Double.isFinite(z[i])) {
         continue;
       }
       double deviation = z[i] - level;
@@ -540,7 +540,7 @@ public class ReplayResult implements Serializable {
         int n = 0;
         int segmentEnd = Math.min(z.length, Math.max(i + 1, start + LEVEL_SEGMENT_ROWS));
         for (int j = start; j < segmentEnd; j++) {
-          if (ReplayBinding.isFinite(z[j])) {
+          if (Double.isFinite(z[j])) {
             sum += z[j];
             n++;
           }
@@ -572,7 +572,7 @@ public class ReplayResult implements Serializable {
     double sum = 0.0;
     int n = 0;
     for (int t = end; t >= Math.max(0, first); t--) {
-      if (!ReplayBinding.isFinite(z[t])) {
+      if (!Double.isFinite(z[t])) {
         continue;
       }
       sum += z[t] - level;
@@ -797,7 +797,7 @@ public class ReplayResult implements Serializable {
    * @param value value
    */
   private static void addNumber(JsonObject json, String name, double value) {
-    if (ReplayBinding.isFinite(value)) {
+    if (Double.isFinite(value)) {
       json.addProperty(name, value);
     } else {
       json.add(name, com.google.gson.JsonNull.INSTANCE);
@@ -811,7 +811,7 @@ public class ReplayResult implements Serializable {
    * @return text, empty for null or non-finite values
    */
   private static String format(Double value) {
-    if (value == null || !ReplayBinding.isFinite(value.doubleValue())) {
+    if (value == null || !Double.isFinite(value.doubleValue())) {
       return "";
     }
     return Double.toString(value.doubleValue());

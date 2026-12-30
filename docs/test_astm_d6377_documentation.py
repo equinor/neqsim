@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DOC = ROOT / "docs" / "standards" / "astm_d6377_rvp.md"
 SOURCE = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"
@@ -18,7 +18,7 @@ SOURCE = (
 )
 JAVA_TEST = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"

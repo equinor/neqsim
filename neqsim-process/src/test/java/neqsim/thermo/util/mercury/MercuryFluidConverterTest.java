@@ -21,7 +21,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  */
 class MercuryFluidConverterTest {
   /** Characterized oil with lumped pseudo-components and the Peng-Robinson equation of state. */
-  private static final String E300_FILE = "src/test/java/neqsim/thermo/util/readwrite/fluid1.e300";
+  private static final String E300_FILE = "neqsim-process/src/test/java/neqsim/thermo/util/readwrite/fluid1.e300";
 
   /** Moles of ideal gas in one standard cubic metre at 15 C and 1.01325 bara. */
   private static final double MOLES_PER_SM3 = 42.29255785;
