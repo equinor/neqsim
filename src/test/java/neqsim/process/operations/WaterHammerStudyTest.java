@@ -265,4 +265,24 @@ class WaterHammerStudyTest {
     assertEquals("PASS",
         high.getAsJsonObject("validation").getAsJsonObject("vaporPressureCheck").get("status").getAsString());
   }
+
+  /** A plain number has no unit. The study used its default of 100 t/h instead, without a message. */
+  @Test
+  void flowRateWithoutUnitIsRefused() {
+    JsonObject result = run("{\"flowRate\": 600000, \"pipe\": {\"length_m\": 100}}");
+
+    assertEquals("error", result.get("status").getAsString());
+    assertTrue(result.get("message").getAsString().contains("value and unit"));
+  }
+
+  /** The unit of the design flow must not be used for the measured flow, which is in kg/hr. */
+  @Test
+  void measuredFlowKeepsItsOwnUnit() {
+    String input = "{\"flowRate\": {\"value\": 120, \"unit\": \"%s\"}, \"fieldData\": {\"flowRate_kg_hr\": 118000},"
+        + "\"pipe\": {\"length_m\": 100}}";
+    for (String unit : new String[] {"kg/hr", "kg/sec", "m3/hr"}) {
+      JsonObject summary = run(String.format(input, unit)).getAsJsonObject("inputSummary");
+      assertEquals(118000.0, summary.get("flowRate_kg_hr").getAsDouble(), 0.1, unit);
+    }
+  }
 }

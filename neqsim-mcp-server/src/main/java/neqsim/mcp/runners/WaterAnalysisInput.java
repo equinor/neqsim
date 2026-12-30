@@ -123,6 +123,28 @@ final class WaterAnalysisInput {
   }
 
   /**
+   * Returns the other names that {@code runChemistry} accepts for its own fields.
+   *
+   * @return name in {@code runChemistry} for each other name
+   */
+  static Map<String, String> otherNames() {
+    Map<String, String> names = new TreeMap<>();
+    for (Ion ion : Ion.values()) {
+      addOtherNames(ion.fields, names);
+    }
+    for (String[] fields : OTHER_FIELDS) {
+      addOtherNames(fields, names);
+    }
+    return names;
+  }
+
+  private static void addOtherNames(String[] fields, Map<String, String> names) {
+    for (int i = 1; i < fields.length; i++) {
+      names.put(fields[i], fields[0]);
+    }
+  }
+
+  /**
    * Tells whether the input has the concentration of an ion.
    *
    * @param input input from {@link #forChemistry(JsonObject)}

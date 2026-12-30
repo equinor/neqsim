@@ -1202,7 +1202,8 @@ public class NeqSimTools {
       return policyBlocked;
     }
     try {
-      return standardizeResponse("runChemistry", ChemistryRunner.run(chemistryJson), "general");
+      return standardizeResponse("runChemistry",
+          InputFieldCheck.addWarnings("run_chemistry", chemistryJson, ChemistryRunner.run(chemistryJson)), "general");
     } catch (Exception e) {
       return errorJson("Chemistry analysis failed: " + e.getMessage());
     } finally {
@@ -1415,7 +1416,10 @@ public class NeqSimTools {
     }
     try {
       return standardizeResponse("runWaterHammer",
-          withAutoValidation(WaterHammerRunner.run(waterHammerJson), "pipeline"), "general");
+          withAutoValidation(
+              InputFieldCheck.addWarnings("run_water_hammer", waterHammerJson, WaterHammerRunner.run(waterHammerJson)),
+              "pipeline"),
+          "general");
     } catch (Exception e) {
       return errorJson("Water-hammer study failed: " + e.getMessage());
     } finally {

@@ -572,12 +572,22 @@ public final class WaterHammerStudy {
     JsonObject fieldData = getObject(input, "fieldData", "tagreader", "tags");
     double flowValue = 100000.0;
     String flowUnit = "kg/hr";
-    if (input.has("flowRate") && input.get("flowRate").isJsonObject()) {
+    if (input.has("flowRate") && !input.get("flowRate").isJsonNull()) {
+      if (!input.get("flowRate").isJsonObject()) {
+        // A plain number has no unit. Skipping it would run the study with the default flow.
+        throw new IllegalArgumentException(
+            "flowRate must be an object with value and unit, for example {\"value\": 120000, \"unit\": \"kg/hr\"}");
+      }
       JsonObject flowRate = input.getAsJsonObject("flowRate");
       flowValue = getDoubleAny(flowRate, flowValue, "value", "amount");
       flowUnit = getString(flowRate, "unit", flowUnit);
     }
-    flowValue = getDoubleAny(fieldData, flowValue, "flowRate_kg_hr", "massFlow_kg_hr");
+    double measuredFlow = getDoubleAny(fieldData, Double.NaN, "flowRate_kg_hr", "massFlow_kg_hr");
+    if (!Double.isNaN(measuredFlow)) {
+      // The measured flow has its own unit, whatever unit the design flow has.
+      flowValue = measuredFlow;
+      flowUnit = "kg/hr";
+    }
     feed.setFlowRate(flowValue, flowUnit);
     return feed;
   }
