@@ -166,6 +166,9 @@ public class FlowAssuranceRunner {
           && !"hydrateRiskMap".equals(analysis)) {
         throw new IllegalArgumentException("ECPA is supported only for hydrateRiskMap in flow assurance");
       }
+      if ("scalePrediction".equals(analysis)) {
+        input = WaterAnalysisInput.forFlowAssurance(input);
+      }
       JsonObject result = new JsonObject();
       result.addProperty("status", "success");
       result.addProperty("analysis", analysis);
