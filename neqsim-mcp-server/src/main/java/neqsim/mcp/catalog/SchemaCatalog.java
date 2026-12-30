@@ -1644,6 +1644,15 @@ public final class SchemaCatalog {
         numberArraySchema("Per-section ambient/surface temperatures in kelvin, twoFluid only"));
     pipeProps.put("steadyStateMaxWallClockTime_s",
         numberProp("Optional twoFluid steady-state wall-clock limit in seconds"));
+    pipeProps.put("hydrateFormationTemperature_C",
+        numberProp("Hydrate formation temperature in Celsius at the highest pressure in the line, twoFluid only. "
+            + "Sections below it are counted as hydrate risk; without it the hydrate risk is not assessed"));
+    pipeProps.put("hydrateFormationTemperature_K",
+        numberProp("Same in kelvin, used when hydrateFormationTemperature_C is missing"));
+    pipeProps.put("waxAppearanceTemperature_C", numberProp("Wax appearance temperature in Celsius, twoFluid only. "
+        + "hasWaxRisk tells if a section is below it; without it the wax risk is not assessed"));
+    pipeProps.put("waxAppearanceTemperature_K",
+        numberProp("Same in kelvin, used when waxAppearanceTemperature_C is missing"));
     pipeProps.put("inletElevation_m", numberProp("Inlet elevation in metres, together with outletElevation_m"));
     pipeProps.put("outletElevation_m", numberProp("Outlet elevation in metres, together with inletElevation_m"));
     pipeProps.put("angle_degrees", numberProp("Pipe angle from horizontal in degrees, beggsBrill only"));
