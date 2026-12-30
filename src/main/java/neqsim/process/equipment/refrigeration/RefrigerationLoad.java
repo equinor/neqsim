@@ -18,6 +18,20 @@ import neqsim.process.equipment.heatexchanger.Heater;
  * @version 1.0
  */
 public interface RefrigerationLoad extends Serializable {
+  /** Kind of native load; custom implementations are not representable by the process JSON contract. */
+  enum Kind {
+    FIXED, COOLER, CASCADE, CUSTOM
+  }
+
+  /**
+   * Identifies the configuration of this load without evaluating its current duty.
+   *
+   * @return native load kind or CUSTOM for independently implemented loads
+   */
+  default Kind getKind() {
+    return Kind.CUSTOM;
+  }
+
   /**
    * Gets the load name.
    *
@@ -79,6 +93,11 @@ public interface RefrigerationLoad extends Serializable {
       private static final long serialVersionUID = 1000L;
 
       @Override
+      public Kind getKind() {
+        return Kind.FIXED;
+      }
+
+      @Override
       public String getName() {
         return name;
       }
@@ -112,6 +131,11 @@ public interface RefrigerationLoad extends Serializable {
     }
     return new RefrigerationLoad() {
       private static final long serialVersionUID = 1000L;
+
+      @Override
+      public Kind getKind() {
+        return Kind.COOLER;
+      }
 
       @Override
       public String getName() {
@@ -154,6 +178,11 @@ public interface RefrigerationLoad extends Serializable {
     }
     return new RefrigerationLoad() {
       private static final long serialVersionUID = 1000L;
+
+      @Override
+      public Kind getKind() {
+        return Kind.CASCADE;
+      }
 
       @Override
       public String getName() {

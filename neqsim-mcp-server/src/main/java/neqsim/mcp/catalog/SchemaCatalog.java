@@ -428,6 +428,24 @@ public final class SchemaCatalog {
             + "(percent). headUnit is kJ/kg or meter. chartType is simple, interpolate or interpolate and extrapolate. "
             + "Optional surgeCurve and stoneWallCurve with flow and head lists. Or use generate or template");
     schema.put("x-mappedCompressor", mappedCompressor);
+    Map<String, Object> refrigeration = new LinkedHashMap<>();
+    refrigeration.put("type", "RefrigerationSystem: one native refrigerant per unit; no material inlet");
+    refrigeration.put("properties",
+        "refrigerant (name or ASHRAE ID), condensingTemperature_C OR condenserCoolingMedium "
+            + "{supplyTemperature_C, returnTemperature_C, approach_K, optional heatCapacity_J_per_kg_K}, "
+            + "isentropicEfficiency (fraction), levels array; optional subcooling_K, condenserPressureDrop_bar, "
+            + "driverEfficiency, economizerType (FLASH_TANK or NONE), interstageCooling (NONE or FLASH_INTERCOOLER), "
+            + "minimumApproach_K");
+    refrigeration.put("levels",
+        "Each level: name, evaporatingTemperature_C, loads array; optional superheat_K, suctionPressureDrop_bar, "
+            + "isentropicEfficiency, approachToProcess_K. Empty loads denote an economizer.");
+    refrigeration.put("loads",
+        "Exactly one of {name,duty_kW, optional processOutletTemperature_C}, {cooler: preceding Heater name}, "
+            + "{cascadeCondenserOf: preceding RefrigerationSystem name}. Each live source can be linked only once.");
+    refrigeration.put("cascade",
+        "Put the cold circuit first and the warm circuit second. Their coupled condenser load is calculated natively. "
+            + "A process consisting only of refrigeration systems does not need a common fluid block.");
+    schema.put("x-refrigerationSystem", refrigeration);
     schema.put("x-wellNetworkSchema", "getSchema(well_network,input) for fluid, nodes and elements");
     schema.put("x-recommendedWorkflow", Arrays.asList("getCapabilities", "getSchema(run_process,input)",
         "getExample(process,...)", "validateInput", "runProcess", "inspect convergence and balance evidence"));
@@ -437,6 +455,11 @@ public final class SchemaCatalog {
     Map<String, Object> processSystemRequired = new LinkedHashMap<String, Object>();
     processSystemRequired.put("required", Arrays.asList("fluid", "process"));
     alternatives.add(processSystemRequired);
+    Map<String, Object> refrigerationOnly = new LinkedHashMap<>();
+    refrigerationOnly.put("required", Collections.singletonList("process"));
+    refrigerationOnly.put("properties", Map.of("process", Map.of("type", "array", "minItems", 1, "items", Map.of("type",
+        "object", "required", List.of("type"), "properties", Map.of("type", Map.of("const", "RefrigerationSystem"))))));
+    alternatives.add(refrigerationOnly);
     Map<String, Object> processModelRequired = new LinkedHashMap<String, Object>();
     processModelRequired.put("required", Collections.singletonList("areas"));
     alternatives.add(processModelRequired);
