@@ -374,6 +374,13 @@ returns `status: success` even when `overallVerdict` is `FAIL`. In that case `qu
 `warning`. Inspect the failed items before using the result. The convergence flag describes execution
 of the review and does not certify compliance or the convergence of an embedded simulation.
 
+For `runMaterialsReview`, the nested service object accepts `hydrogen_partial_pressure_bara` or
+`hydrogen_mole_fraction` (also `h2_mole_fraction` and its legacy aliases). Explicit partial pressure requires total
+absolute or gauge pressure and cannot exceed absolute total pressure. Conflicting hydrogen inputs give
+`INPUT_ERROR`; unrecognized service keys produce item and report warnings. When hydrogen partial pressure exceeds
+0.1 bara, the material-selection recommendation is `NOT_ASSESSED` and the corrosion-only candidate is reported
+separately. See [materials review service inputs](../docs/process/corrosion/materials_review.md#recognized-service-inputs).
+
 Schema resource paths use snake_case tool names such as `run_flash`, but response `tool` values use
 the MCP method names such as `runFlash`. Schema lookups accept only `input` and `output` as schema
 types; any other type is treated as schema-not-found.

@@ -1221,7 +1221,10 @@ public class NeqSimTools {
   public String runMaterialsReview(
       @ToolArg(description = "JSON with optional 'processJson' (same format as runProcess), "
           + "'materialsRegister' or 'items' array, optional 'stidData' normalized extract, "
-          + "and optional 'projectName' and 'designLifeYears'.") String materialsReviewJson) {
+          + "and optional 'projectName' and 'designLifeYears'. In each item service, give temperature_C, "
+          + "total pressure_bara or pressure_barg, and hydrogen_partial_pressure_bara or hydrogen_mole_fraction "
+          + "(also h2_mole_fraction). Redundant hydrogen inputs must agree; unknown service keys warn. "
+          + "Hydrogen material selection is screening, not certification.") String materialsReviewJson) {
     String policyBlocked = enforceToolAccess("runMaterialsReview");
     if (policyBlocked != null) {
       return policyBlocked;
