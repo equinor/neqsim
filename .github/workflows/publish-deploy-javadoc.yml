@@ -20,4 +20,4 @@ jobs:
           target-folder: javadoc # url will be https://equinor.github.io/neqsim/javadoc
           project: maven
           custom-command: mvn -f neqsim-process/pom.xml javadoc:javadoc
-          javadoc-source-folder: target/reports/apidocs
+          javadoc-source-folder: neqsim-process/target/reports/apidocs
