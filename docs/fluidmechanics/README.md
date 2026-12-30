@@ -112,7 +112,7 @@ Where:
 | `flownode.onephasenode.onephasepipeflownode` | `onePhasePipeFlowNode` |
 | `flownode.twophasenode.twophasepipeflownode` | `StratifiedFlowNode`, `AnnularFlow`, `DropletFlowNode` |
 | `geometrydefinitions.pipe` | `PipeData` |
-| `flownode.fluidboundary.heatmasstransfercalc` | `FluidBoundary`, `FluidBoundaryInterface` |
+| `flownode.fluidboundary.heatmasstransfer` | `FluidBoundary`, `FluidBoundaryInterface` |
 | `flowsolver.onephaseflowsolver.onephasepipeflowsolver` | `OnePhaseFixedStaggeredGrid` |
 | `flowsolver.twophaseflowsolver.twophasepipeflowsolver` | `TwoPhaseFixedStaggeredGridSolver`, `MassTransferConfig` |
 

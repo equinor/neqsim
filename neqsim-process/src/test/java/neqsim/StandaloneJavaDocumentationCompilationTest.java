@@ -22,6 +22,7 @@ import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -76,6 +77,7 @@ public class StandaloneJavaDocumentationCompilationTest {
 
   /** Verifies that the chemical-reactions package guide uses the maintained public workflow. */
   @Test
+  @Tag("documentation")
   void testChemicalReactionGuideUsesCurrentExecutableContract() throws IOException {
     Path guidePath = Paths.get(System.getProperty("user.dir"), "docs", "chemicalreactions", "README.md")
         .toAbsolutePath();

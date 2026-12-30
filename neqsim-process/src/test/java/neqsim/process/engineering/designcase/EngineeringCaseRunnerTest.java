@@ -23,6 +23,7 @@ import neqsim.process.engineering.numerics.EngineeringNumericalHealthCriteria;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -124,6 +125,7 @@ class EngineeringCaseRunnerTest {
   }
 
   @Test
+  @Tag("documentation")
   void documentationExampleCompilesAndRunsWithAssertionsEnabled() throws Exception {
     String markdown = new String(Files.readAllBytes(GUIDE), StandardCharsets.UTF_8);
     Matcher matcher = JAVA_FENCE.matcher(markdown);

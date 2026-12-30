@@ -6,7 +6,10 @@ import unittest
 import zipfile
 from pathlib import Path
 
+import pytest
 import prepare_code_health_input as preparation
+
+pytestmark = pytest.mark.ci
 
 
 class AnalysisInputTests(unittest.TestCase):
@@ -75,6 +78,23 @@ class AnalysisInputTests(unittest.TestCase):
         self.write_classes(mcp, ["neqsim/Core.class"])
         with self.assertRaisesRegex(ValueError, "Duplicate class"):
             preparation.prepare(core, output, [mcp])
+
+    def test_defaults_to_process_and_mcp_module_outputs(self):
+        core = self.root / "neqsim-process/target/classes"
+        mcp = self.root / "neqsim-mcp-server/target/classes"
+        self.write_classes(core, ["neqsim/Core.class"])
+        self.write_classes(mcp, ["neqsim/mcp/Runner.class"])
+        output = self.root / "analysis"
+        previous_root = preparation.ROOT
+        try:
+            preparation.ROOT = self.root
+            self.assertEqual(0, preparation.main(["--output", str(output)]))
+        finally:
+            preparation.ROOT = previous_root
+        with zipfile.ZipFile(output / preparation.ARCHIVE) as archive:
+            self.assertEqual(
+                ["neqsim/Core.class", "neqsim/mcp/Runner.class"], archive.namelist()
+            )
 
     def test_empty_input_and_output_within_classes_fail(self):
         source = self.root / "classes"

@@ -174,6 +174,7 @@ class OnshorePipelineCapabilityTest {
    * @throws Exception if absent
    */
   private static String fixture(String name) throws Exception {
-    return new String(Files.readAllBytes(Paths.get("src/test/resources/pipeline", name)), StandardCharsets.UTF_8);
+    return new String(Files.readAllBytes(Paths.get("neqsim-process/src/test/resources/pipeline", name)),
+        StandardCharsets.UTF_8);
   }
 }

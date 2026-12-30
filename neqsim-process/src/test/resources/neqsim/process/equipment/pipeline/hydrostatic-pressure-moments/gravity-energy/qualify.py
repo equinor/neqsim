@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 REPO = next(p for p in ROOT.parents if (p / "pom.xml").is_file())
 SOURCE = (
     REPO
-    / "neqsim-process/src/main/java/neqsim/process/equipment/pipeline/twophasepipe/closure/GeometryCalculator.java"
+    / "src/main/java/neqsim/process/equipment/pipeline/twophasepipe/closure/GeometryCalculator.java"
 )
 FIELDS = [
     "diameter_m",

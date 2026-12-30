@@ -28,7 +28,7 @@ import neqsim.NeqSimTest;
  * @author NeqSim Development Team
  * @version 1.0
  */
-@Tag("slow")
+@Tag("documentation")
 class HydrateModelsGuideDocumentationTest extends NeqSimTest {
   private static final Path GUIDE = Paths.get("docs", "thermo", "hydrate_models.md");
   private static final String QUICK_START_MARKER = "<!-- hydrate-models-example: java-quickstart -->";

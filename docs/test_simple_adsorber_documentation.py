@@ -11,7 +11,7 @@ REFERENCE_INDEX = ROOT / "docs" / "REFERENCE_MANUAL_INDEX.md"
 ADSORPTION_GUIDE = ROOT / "docs" / "process" / "equipment" / "adsorption_bed.md"
 SIMPLE_SOURCE = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"
@@ -22,7 +22,7 @@ SIMPLE_SOURCE = (
 )
 SIMPLE_TEST = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"

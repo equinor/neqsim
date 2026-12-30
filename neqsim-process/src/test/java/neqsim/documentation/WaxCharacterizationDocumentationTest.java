@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -38,6 +39,7 @@ class WaxCharacterizationDocumentationTest {
 
   /** Verifies the guide contract, compiles the literal Java 17 source, and executes it. */
   @Test
+  @Tag("documentation")
   void completeWaxScreenCompilesAndRuns() throws Exception {
     String source = exampleSource();
 
@@ -69,6 +71,7 @@ class WaxCharacterizationDocumentationTest {
    * @throws Exception if the guide cannot be read or the snippet cannot be compiled or run
    */
   @Test
+  @Tag("documentation")
   void namedParaffinSnippetCompilesAndRuns() throws Exception {
     String markdown = new String(Files.readAllBytes(GUIDE), StandardCharsets.UTF_8);
     int markerIndex = markdown.indexOf(NAMED_PARAFFIN_MARKER);

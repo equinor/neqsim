@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -39,6 +40,7 @@ class LandingPageQuickStartDocumentationTest {
 
   /** Verifies the canonical quick-start source, its replicas, and its Java 17 execution. */
   @Test
+  @Tag("documentation")
   void landingQuickStartExampleCompilesAndRuns() throws Exception {
     String source = markedExampleSource();
 
