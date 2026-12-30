@@ -7523,6 +7523,12 @@ public class Compressor extends TwoPortEquipment
     // A compressor in surge or operating outside its envelope should show high
     // utilization
     if (maxUtil == 0.0 && !isSimulationValid()) {
+      // A completed zero-flow bypass does not calculate a compression head. It is not an
+      // invalid operating point on a running compressor. Preserve the invalid-point sentinel
+      // for actual operation, and retain all enabled physical limits above.
+      if (!isActive() && thermoSystem != null && inStream != null && inStream.getFlowRate("kg/hr") == 0.0) {
+        return 0.0;
+      }
       return 1.5; // 150% utilization indicates operating beyond capacity
     }
     return maxUtil;

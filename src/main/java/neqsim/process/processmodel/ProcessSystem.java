@@ -10625,6 +10625,7 @@ public class ProcessSystem extends SimulationBaseClass {
       String limitingConstraint = null;
       boolean feasible = true;
       boolean hardLimitExceeded = false;
+      boolean hasEnabledConstraint = false;
       com.google.gson.JsonArray constraintsArr = new com.google.gson.JsonArray();
       if (analysisEnabled) {
         try {
@@ -10679,7 +10680,9 @@ public class ProcessSystem extends SimulationBaseClass {
             if (c.getUnit() != null) {
               co.addProperty("unit", c.getUnit());
             }
-            co.addProperty("enabled", c.isEnabled());
+            boolean enabled = c.isEnabled();
+            hasEnabledConstraint |= enabled && Double.isFinite(cu);
+            co.addProperty("enabled", enabled);
             co.addProperty("violated", c.isViolated());
             if (c.getDataSource() != null) {
               co.addProperty("dataSource", c.getDataSource());
@@ -10697,6 +10700,11 @@ public class ProcessSystem extends SimulationBaseClass {
         }
       }
 
+      // Chartless compressors without a rating are not capacity observations. Preserve the
+      // legacy numeric field for callers, but do not rank a machine against a missing limit.
+      if (unit instanceof neqsim.process.equipment.compressor.Compressor) {
+        u.addProperty("capacityAssessmentAvailable", hasEnabledConstraint);
+      }
       u.addProperty("maxUtilization", Double.isNaN(maxUtil) ? 0.0 : maxUtil);
       u.addProperty("maxUtilizationPercent", Double.isNaN(maxUtil) ? 0.0 : maxUtil * 100.0);
       if (limitingConstraint != null) {
