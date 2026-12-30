@@ -818,6 +818,36 @@ stages to actual trays for cost ranking.
 `ShortcutDistillationColumn` provides Fenske-Underwood-Gilliland estimates. A rigorous column can
 use those estimates directly as a starting design.
 
+### Shortcut feed equilibrium basis
+
+The shortcut uses vapor/liquid relative volatilities from the feed equation of state at
+the feed pressure, not Wilson estimates for single-phase feeds. The reported
+`getVolatilityBasis()` (also `volatilityBasis` in the JSON results) identifies:
+
+- `FEED_VLE`: the vapor and liquid produced by the feed TP flash.
+- `FEED_BUBBLE_POINT`: incipient vapor in equilibrium with a single liquid feed's overall composition.
+- `FEED_DEW_POINT`: incipient liquid in equilibrium with a single vapor feed's overall composition.
+
+For the two single-phase cases the saturation reference is calculated on a clone; the actual
+feed temperature, enthalpy, and composition are retained for material and heat balances.
+`getFeedQuality()` (JSON `feedQuality_Underwood`) is the liquid mole fraction for two-phase
+feeds. Outside the two-phase region it uses the approximate enthalpy definition
+$q=(h_V-h_F)/(h_V-h_L)$ with molar enthalpies (J/mol) of the actual feed and the two
+equilibrium phases at the corresponding saturation reference. This energy interpolation
+makes $q>1$ possible for subcooled liquid and $q<0$ for superheated vapor. The local mixture
+phase-enthalpy difference is an approximation to the vaporization heat; near criticality,
+or if the required saturation reference is unavailable, do not interpret the result as a
+qualified separation. A failed saturation is reported rather than silently substituting
+Wilson values.
+
+For example, a 17 bara SRK depropanizer with 3% ethane, 42% propane, 13% i-butane,
+27% n-butane, 7% i-pentane and 8% n-pentane (mole basis; 98% light and heavy key recoveries,
+1.3 reflux multiplier) crosses its 73.1218 °C bubble point. At 73.0718 and 73.1718 °C,
+the expected reflux ratios are approximately 2.016 and 2.020 instead of the previous
+1.057 and 2.020. A warmer two-phase feed at 75 °C retains its original 2.139 reflux ratio.
+These are feed-equilibrium FUG screening numbers, not a rigorous tray-by-tray design
+or an iterative geometric mean at the condenser and reboiler.
+
 ### Shortcut products and heat duties
 
 The shortcut assumes a **partial condenser** with a saturated vapor distillate at
@@ -845,7 +875,7 @@ Applying a latent heat to the entire overhead flow would also condense the
 vapor product.
 
 These screening estimates exclude heat loss, pressure loss across the condenser,
-subcooling and superheat. Each saturation calculation requires distinct roots and
+product subcooling and product superheat. Each saturation calculation requires distinct roots and
 a sum of absolute component fugacity differences divided by pressure no larger
 than 1e-5. If a required state cannot be obtained, the shortcut reports failure
 and clears its products and duties. Check the

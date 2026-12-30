@@ -31,7 +31,11 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * <p>
  * The user must specify the light key component, heavy key component, and desired recoveries or product compositions.
  * Products are saturated vapor from a partial condenser and saturated liquid from a reboiler. Their pressures default
- * to the feed pressure. Duties are enthalpy-balance estimates without heat losses.
+ * to the feed pressure. Duties are enthalpy-balance estimates without heat losses. Relative volatilities use the feed
+ * EOS vapor-liquid equilibrium: the flashed phases for a two-phase feed, its bubble-point equilibrium for a subcooled
+ * liquid, or its dew-point equilibrium for a superheated vapor, all at the feed pressure. Single-phase sensible
+ * heating/cooling is included in the approximate Underwood feed quality. This is a feed-based shortcut, not a rigorous
+ * column or a condenser/reboiler-average volatility guarantee.
  * </p>
  *
  * @author NeqSim
@@ -91,6 +95,12 @@ public class ShortcutDistillationColumn extends ProcessEquipmentBaseClass implem
 
   /** Relative volatility of light key to heavy key. */
   private double alphaLKHK = 0.0;
+
+  /** Equilibrium state used for the component relative volatilities. */
+  private volatile String volatilityBasis;
+
+  /** Underwood feed quality (liquid fraction at saturation, enthalpy correction outside). */
+  private volatile double feedQuality = Double.NaN;
 
   /** Distillate stream. */
   private StreamInterface distillateStream;
@@ -223,6 +233,12 @@ public class ShortcutDistillationColumn extends ProcessEquipmentBaseClass implem
   public void run(UUID id) {
     solved = false;
     nActual = 0.0;
+    nMin = 0.0;
+    rMin = 0.0;
+    rActual = 0.0;
+    alphaLKHK = 0.0;
+    volatilityBasis = null;
+    feedQuality = Double.NaN;
     feedTrayNumber = 0;
     condenserDuty = 0.0;
     reboilerDuty = 0.0;
@@ -260,33 +276,40 @@ public class ShortcutDistillationColumn extends ProcessEquipmentBaseClass implem
     int hkIdx = feedFluid.getPhase(0).getComponent(heavyKey).getComponentNumber();
     int numComponents = feedFluid.getNumberOfComponents();
 
-    // Calculate K-values (from equilibrium phases)
-    double[] kValues = new double[numComponents];
+    // Use a real EOS vapor-liquid equilibrium on either side of each saturation boundary.
+    // Do not change the feed state or silently substitute Wilson estimates for a missing phase.
+    SystemInterface equilibrium = feedFluid;
     int gasPhaseIndex = findPhaseIndex(feedFluid, "gas");
     int liquidPhaseIndex = findLiquidPhaseIndex(feedFluid);
     if (gasPhaseIndex >= 0 && liquidPhaseIndex >= 0 && gasPhaseIndex != liquidPhaseIndex) {
-      for (int i = 0; i < numComponents; i++) {
-        double yi = feedFluid.getPhase(gasPhaseIndex).getComponent(i).getx();
-        double xi = feedFluid.getPhase(liquidPhaseIndex).getComponent(i).getx();
-        kValues[i] = (xi > 1.0e-20) ? yi / xi : 1.0e10;
-      }
+      volatilityBasis = "FEED_VLE";
+      feedQuality = computeFeedQuality(feedFluid);
+    } else if (feedFluid.getNumberOfPhases() == 1) {
+      boolean vaporFeed = feedFluid.getPhase(0).getType() == PhaseType.GAS;
+      equilibrium = feedFluid.clone();
+      saturate(equilibrium, vaporFeed, "feed volatility reference");
+      gasPhaseIndex = findPhaseIndex(equilibrium, "gas");
+      liquidPhaseIndex = findLiquidPhaseIndex(equilibrium);
+      feedQuality = computeSinglePhaseFeedQuality(feedFluid, equilibrium, vaporFeed);
+      volatilityBasis = vaporFeed ? "FEED_DEW_POINT" : "FEED_BUBBLE_POINT";
     } else {
-      // Single phase — estimate K-values using Wilson correlation
-      for (int i = 0; i < numComponents; i++) {
-        double Tc = feedFluid.getPhase(0).getComponent(i).getTC();
-        double Pc = feedFluid.getPhase(0).getComponent(i).getPC();
-        double omega = feedFluid.getPhase(0).getComponent(i).getAcentricFactor();
-        double T = feedFluid.getTemperature();
-        double P = feedFluid.getPressure();
-        kValues[i] = (Pc / P) * Math.exp(5.373 * (1.0 + omega) * (1.0 - Tc / T));
-      }
+      throw new IllegalStateException("Shortcut column requires a vapor-liquid equilibrium basis for " + getName());
+    }
+    if (gasPhaseIndex < 0 || liquidPhaseIndex < 0 || gasPhaseIndex == liquidPhaseIndex) {
+      throw new IllegalStateException("Missing equilibrium phases for shortcut volatility for " + getName());
+    }
+    double[] kValues = new double[numComponents];
+    for (int i = 0; i < numComponents; i++) {
+      double yi = equilibrium.getPhase(gasPhaseIndex).getComponent(i).getx();
+      double xi = equilibrium.getPhase(liquidPhaseIndex).getComponent(i).getx();
+      kValues[i] = (xi > 1.0e-20) ? yi / xi : 1.0e10;
     }
 
     double kLK = kValues[lkIdx];
     double kHK = kValues[hkIdx];
     alphaLKHK = kLK / kHK;
 
-    if (alphaLKHK <= 1.0) {
+    if (!Double.isFinite(alphaLKHK) || alphaLKHK <= 1.0) {
       logger.error("Relative volatility alpha_LK/HK <= 1.0 (" + alphaLKHK
           + "). Light key is less volatile than heavy key. Check key assignment.");
       solved = false;
@@ -321,7 +344,7 @@ public class ShortcutDistillationColumn extends ProcessEquipmentBaseClass implem
     // ============================
     // Solve for theta: sum(alpha_i * z_i / (alpha_i - theta)) = 1 - q
     // where q = feed quality (1.0 for saturated liquid, 0.0 for saturated vapor)
-    double q = computeFeedQuality(feedFluid);
+    double q = feedQuality;
 
     // Find theta between 1 and alpha_LK/HK using bisection
     double theta = solveUnderwood(alpha, zFeed, q, numComponents);
@@ -400,6 +423,36 @@ public class ShortcutDistillationColumn extends ProcessEquipmentBaseClass implem
     }
 
     solved = true;
+  }
+
+  /**
+   * Estimate the Underwood liquid feed quality outside the two-phase region. The usual enthalpy definition q = (hV -
+   * hF) / (hV - hL) uses the two limiting phase molar enthalpies at the feed saturation point (J/mol). The saturated
+   * phase matching the feed composition is liquid at the bubble point and vapor at the dew point. Consequently q tends
+   * to one and zero, respectively, as the single-phase feed approaches saturation. The difference of the incipient
+   * equilibrium phase enthalpies is a local latent-heat approximation for a mixture.
+   *
+   * @param feedFluid flashed single-phase feed at its actual temperature
+   * @param saturation validated feed-composition saturation at the same pressure
+   * @param vaporFeed true for a vapor feed referenced to the dew point
+   * @return finite, unclipped Underwood feed quality (may be above one or below zero)
+   */
+  private double computeSinglePhaseFeedQuality(SystemInterface feedFluid, SystemInterface saturation,
+      boolean vaporFeed) {
+    // saturate() initializes the two distinct equilibrium roots before we read their molar enthalpies.
+    double liquidEnthalpy = saturation.getPhase(1).getEnthalpy("J/mol");
+    double vaporEnthalpy = saturation.getPhase(0).getEnthalpy("J/mol");
+    double latentEnthalpy = vaporEnthalpy - liquidEnthalpy;
+    double feedEnthalpy = feedFluid.getEnthalpy("J/mol");
+    if (!Double.isFinite(latentEnthalpy) || latentEnthalpy <= 0.0 || !Double.isFinite(feedEnthalpy)) {
+      throw new IllegalStateException("Invalid feed reference enthalpy for shortcut column " + getName());
+    }
+    double sensibleEnthalpy = (vaporFeed ? vaporEnthalpy : liquidEnthalpy) - feedEnthalpy;
+    double quality = (vaporFeed ? 0.0 : 1.0) + sensibleEnthalpy / latentEnthalpy;
+    if (!Double.isFinite(quality)) {
+      throw new IllegalStateException("Invalid feed quality for shortcut column " + getName());
+    }
+    return quality;
   }
 
   /**
@@ -803,6 +856,25 @@ public class ShortcutDistillationColumn extends ProcessEquipmentBaseClass implem
   }
 
   /**
+   * Get the EOS equilibrium basis used for the shortcut volatility estimate.
+   *
+   * @return FEED_VLE, FEED_BUBBLE_POINT or FEED_DEW_POINT, or UNAVAILABLE before a reference is calculated
+   */
+  public String getVolatilityBasis() {
+    return volatilityBasis == null ? "UNAVAILABLE" : volatilityBasis;
+  }
+
+  /**
+   * Get the Underwood liquid feed quality. For two phases it is the liquid molar fraction; for a single phase it
+   * includes the approximate sensible enthalpy correction.
+   *
+   * @return dimensionless quality, or NaN before calculation
+   */
+  public double getFeedQuality() {
+    return volatilityBasis == null ? Double.NaN : feedQuality;
+  }
+
+  /**
    * Get the distillate (overhead) stream.
    *
    * @return distillate stream
@@ -843,6 +915,8 @@ public class ShortcutDistillationColumn extends ProcessEquipmentBaseClass implem
     results.addProperty("lightKeyRecoveryDistillate", lightKeyRecoveryDistillate);
     results.addProperty("heavyKeyRecoveryBottoms", heavyKeyRecoveryBottoms);
     results.addProperty("relativeVolatility_LK_HK", alphaLKHK);
+    results.addProperty("volatilityBasis", getVolatilityBasis());
+    results.addProperty("feedQuality_Underwood", Double.isFinite(getFeedQuality()) ? feedQuality : null);
     results.addProperty("minimumStages_Fenske", nMin);
     results.addProperty("minimumRefluxRatio_Underwood", rMin);
     results.addProperty("actualRefluxRatio", rActual);
