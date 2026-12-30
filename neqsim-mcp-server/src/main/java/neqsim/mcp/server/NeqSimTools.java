@@ -967,7 +967,10 @@ public class NeqSimTools {
       + "studies and parameter sweeps. Define a base fluid, then provide an array of cases "
       + "each varying temperature, pressure, or composition. Much more efficient than "
       + "calling runFlash repeatedly. Returns per-case results with a summary. "
-      + "Max 500 cases per batch.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Run batch", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
+      + "Max 500 cases per batch, but the default 307200-byte reply limit is reached earlier: "
+      + "about 20 to 55 TP flashes fit, fewer with more components. Then status is partial, results holds "
+      + "the first cases, and truncation.omitted names the dropped case indices to send again in "
+      + "smaller batches.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Run batch", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runBatch(
       @ToolArg(description = "Base fluid composition as JSON object mapping component names "
           + "to mole fractions, e.g. {\"methane\": 0.85, \"ethane\": 0.10}. "
