@@ -10,6 +10,7 @@ from unittest.mock import patch
 import documentation_junit_tests as selection
 
 WORKFLOW = selection.ROOT / ".github/workflows/core-run-build-test-and-javadoc.yml"
+DOC_WORKFLOW = selection.ROOT / ".github/workflows/docs-junit-consistency.yml"
 
 
 def workflow_filters() -> dict[str, list[str]]:
@@ -109,6 +110,14 @@ class RoutingTest(unittest.TestCase):
             job.index("-pl :neqsim-mcp-server -am test"),
         )
 
+    def test_documentation_only_workflow_runs_on_all_pull_requests_and_pushes(self):
+        workflow = DOC_WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("  pull_request:\n    branches: [master]", workflow)
+        self.assertIn("  push:\n    branches: [master]", workflow)
+        self.assertNotIn("    paths:", workflow)
+        self.assertIn("-DtestWorkingDirectory=$GITHUB_WORKSPACE", workflow)
+        self.assertIn("-Dgroups=documentation", workflow)
+
 
 class SelectionTest(unittest.TestCase):
     """Fail closed on stale, duplicate or empty inventories."""
@@ -120,6 +129,25 @@ class SelectionTest(unittest.TestCase):
         )
         self.assertIn(
             "neqsim.mcp.runners.RootCauseMassBalanceTest", selection.select_tests("mcp")
+        )
+
+    def test_documentation_tagged_tests_are_in_inventory_and_not_slow(self):
+        inventory = set(selection.select_tests("core"))
+        tagged = []
+        for path in selection.TEST_ROOTS["core"].rglob("*.java"):
+            source = path.read_text(encoding="utf-8")
+            if '@Tag("documentation")' not in source:
+                continue
+            name = ".".join(
+                path.relative_to(selection.TEST_ROOTS["core"]).with_suffix("").parts
+            )
+            tagged.append(name)
+            self.assertIn(name, inventory)
+            self.assertNotIn('@Tag("slow")', source)
+            self.assertIn(name, DOC_WORKFLOW.read_text(encoding="utf-8"))
+        self.assertIn(
+            "neqsim.thermodynamicoperations.flashops.saturationops.HydrateModelsGuideDocumentationTest",
+            tagged,
         )
 
     def test_invalid_or_missing_entries_fail(self):

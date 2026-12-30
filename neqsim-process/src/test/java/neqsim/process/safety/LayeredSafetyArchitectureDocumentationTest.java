@@ -30,7 +30,7 @@ import neqsim.NeqSimTest;
  * @author NeqSim Development Team
  * @version 1.0
  */
-@Tag("slow")
+@Tag("documentation")
 class LayeredSafetyArchitectureDocumentationTest extends NeqSimTest {
   private static final Path GUIDE = Paths.get("docs", "safety", "layered_safety_architecture.md");
   private static final String QUICK_START_MARKER = "<!-- layered-safety-example: hipps-esd-quickstart -->";
