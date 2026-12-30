@@ -146,7 +146,16 @@ screening and warns when diameters vary.
 
 - `maxPressure_bara` and `minPressure_bara`: pressure envelope extrema during
   the transient.
-- `pressureSurge_bar`: calculated surge above the initial outlet pressure.
+- `pressureSurge_bar`: largest rise at one location above the pressure there before the
+  event. Static head and friction between inlet and outlet are not part of it. It is zero
+  when the pressure rises nowhere, for example after a pump slows down.
+- `pressureSurgeLocation_m`: distance from the inlet to that location, left out when the
+  surge is zero. With `stidRoute` it is measured along the equivalent line, which includes
+  `equivalentMinorLossLength_m`.
+- `outletPressureSurge_bar`: rise at the outlet above its own start. Compare this one with
+  `joukowskySurgeEstimate_bar` for a valve at the outlet.
+- For a check against the design pressure, use `maxPressure_bara`. Do not add the surge to
+  the inlet pressure.
 - `joukowskySurgeEstimate_bar`: independent screening estimate using rho times
   wave speed times velocity change.
 - `waveRoundTripTime_s`: acoustic round-trip time; closure faster than this is
