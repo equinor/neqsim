@@ -9,7 +9,7 @@ GUIDE = (
 )
 PRODUCTION = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"
@@ -20,7 +20,7 @@ PRODUCTION = (
 )
 TEST = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"

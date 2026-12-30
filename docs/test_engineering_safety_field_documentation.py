@@ -11,21 +11,21 @@ REFERENCE_MANUAL_INDEX = DOCS / "REFERENCE_MANUAL_INDEX.md"
 HOST_TIE_IN_PAGE = DOCS / "fielddevelopment/HOST_TIE_IN_CAPACITY.md"
 HOST_TIE_IN_TEST = (
     DOCS.parent
-    / "src/test/java/neqsim/process/fielddevelopment/FieldDevelopmentOverviewDocumentationTest.java"
+    / "neqsim-process/src/test/java/neqsim/process/fielddevelopment/FieldDevelopmentOverviewDocumentationTest.java"
 )
 FIELD_LIFECYCLE_PAGE = DOCS / "fielddevelopment/FIELD_LIFECYCLE_SIMULATION.md"
 FIELD_LIFECYCLE_CASE = DOCS.parent / (
-    "src/main/java/neqsim/process/fielddevelopment/lifecycle/NorwegianOilFieldCase.java"
+    "neqsim-process/src/main/java/neqsim/process/fielddevelopment/lifecycle/NorwegianOilFieldCase.java"
 )
 FIELD_LIFECYCLE_TEST = DOCS.parent / (
-    "src/test/java/neqsim/process/fielddevelopment/lifecycle/NorwegianOilFieldLifecycleTest.java"
+    "neqsim-process/src/test/java/neqsim/process/fielddevelopment/lifecycle/NorwegianOilFieldLifecycleTest.java"
 )
 PRESSURE_MONITORING_PAGE = DOCS / "safety/PRESSURE_MONITORING_ESD.md"
 ESD_BLOWDOWN_EXAMPLE = DOCS.parent / (
-    "src/test/java/neqsim/process/util/example/ESDBlowdownSystemExample.java"
+    "neqsim-process/src/test/java/neqsim/process/util/example/ESDBlowdownSystemExample.java"
 )
 ESD_BLOWDOWN_TEST = DOCS.parent / (
-    "src/test/java/neqsim/process/equipment/valve/BlowdownValveESDSystemTest.java"
+    "neqsim-process/src/test/java/neqsim/process/equipment/valve/BlowdownValveESDSystemTest.java"
 )
 SCOPE_PAGES = (
     DOCS / "examples/FieldDevelopmentWorkflow.md",
@@ -269,11 +269,11 @@ class EngineeringSafetyFieldDocumentationContractTest(unittest.TestCase):
 
         for source_link in (
             (
-                "../../src/main/java/neqsim/process/fielddevelopment/lifecycle/"
+                "../../neqsim-process/src/main/java/neqsim/process/fielddevelopment/lifecycle/"
                 "NorwegianOilFieldCase.java"
             ),
             (
-                "../../src/test/java/neqsim/process/fielddevelopment/lifecycle/"
+                "../../neqsim-process/src/test/java/neqsim/process/fielddevelopment/lifecycle/"
                 "NorwegianOilFieldLifecycleTest.java"
             ),
         ):
@@ -306,11 +306,11 @@ class EngineeringSafetyFieldDocumentationContractTest(unittest.TestCase):
         self.assertNotIn("System.err", page)
         for source_link in (
             (
-                "../../src/test/java/neqsim/process/util/example/"
+                "../../neqsim-process/src/test/java/neqsim/process/util/example/"
                 "ESDBlowdownSystemExample.java"
             ),
             (
-                "../../src/test/java/neqsim/process/equipment/valve/"
+                "../../neqsim-process/src/test/java/neqsim/process/equipment/valve/"
                 "BlowdownValveESDSystemTest.java"
             ),
         ):

@@ -150,4 +150,4 @@ def test_module_inventory_distinguishes_foundations_from_safety() -> None:
         "process/equipment/tank",
         "process/util/fire",
     ):
-        assert (ROOT / "src/main/java/neqsim" / package_path).is_dir(), package_path
+        assert (ROOT / "neqsim-process/src/main/java/neqsim" / package_path).is_dir(), package_path

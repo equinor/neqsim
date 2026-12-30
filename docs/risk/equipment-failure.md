@@ -152,7 +152,7 @@ double failureRate = source.getFailureRate("Compressor");  // Failures per year
 
 ### CSV Data Format
 
-Reliability data is stored in CSV files under `src/main/resources/reliabilitydata/`:
+Reliability data is stored in CSV files under `neqsim-process/src/main/resources/reliabilitydata/`:
 
 **equipment_reliability.csv**:
 ```csv

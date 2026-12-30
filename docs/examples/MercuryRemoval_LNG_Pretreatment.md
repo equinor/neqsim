@@ -1089,7 +1089,7 @@ plt.show()
   packed-bed sorbent screening in carrier gases. Its flue-gas experiments are context, not an LNG
   natural-gas benchmark for this synthetic case.
 - The exact implementation is the current
-  [`MercuryRemovalBed.java`](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/process/equipment/adsorber/MercuryRemovalBed.java),
+  [`MercuryRemovalBed.java`](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/process/equipment/adsorber/MercuryRemovalBed.java),
   with screening design and cost logic in the adjacent mechanical-design and cost-estimation
   classes.
 

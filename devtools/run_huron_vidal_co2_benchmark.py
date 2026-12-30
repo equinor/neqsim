@@ -91,7 +91,7 @@ def main():
     hashes = {}
     for name in (diagnostic, benchmark.rsplit(".", 1)[1]):
         for parent, suffix in (
-            ("src/test/java", ".java"),
+            ("neqsim-process/src/test/java", ".java"),
             ("target/test-classes", ".class"),
         ):
             path = ROOT / parent / "neqsim/thermo/mixingrule" / (name + suffix)

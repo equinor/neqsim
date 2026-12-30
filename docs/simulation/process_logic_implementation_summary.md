@@ -194,26 +194,26 @@ esdButton.push();  // Activates entire coordinated sequence
 ## Files Created
 
 ### Core Framework
-- `src/main/java/neqsim/process/logic/ProcessLogic.java`
-- `src/main/java/neqsim/process/logic/LogicState.java`
-- `src/main/java/neqsim/process/logic/LogicAction.java`
+- `neqsim-process/src/main/java/neqsim/process/logic/ProcessLogic.java`
+- `neqsim-process/src/main/java/neqsim/process/logic/LogicState.java`
+- `neqsim-process/src/main/java/neqsim/process/logic/LogicAction.java`
 
 ### Actions
-- `src/main/java/neqsim/process/logic/action/TripValveAction.java`
-- `src/main/java/neqsim/process/logic/action/ActivateBlowdownAction.java`
-- `src/main/java/neqsim/process/logic/action/SetSplitterAction.java`
+- `neqsim-process/src/main/java/neqsim/process/logic/action/TripValveAction.java`
+- `neqsim-process/src/main/java/neqsim/process/logic/action/ActivateBlowdownAction.java`
+- `neqsim-process/src/main/java/neqsim/process/logic/action/SetSplitterAction.java`
 
 ### ESD Implementation
-- `src/main/java/neqsim/process/logic/esd/ESDLogic.java`
+- `neqsim-process/src/main/java/neqsim/process/logic/esd/ESDLogic.java`
 
 ### Examples
-- `src/test/java/neqsim/process/util/example/ESDLogicExample.java`
+- `neqsim-process/src/test/java/neqsim/process/util/example/ESDLogicExample.java`
 
 ### Documentation
 - `docs/process_logic_framework.md` - Comprehensive design document
 
 ### Modified Files
-- `src/main/java/neqsim/process/measurementdevice/PushButton.java` - Added logic linking
+- `neqsim-process/src/main/java/neqsim/process/measurementdevice/PushButton.java` - Added logic linking
 
 ## Testing Recommendations
 

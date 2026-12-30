@@ -67,7 +67,7 @@ solver. This is the recommended approach for vessel/tank fire depressurization c
 See [Vessel Depressurization - Stefan-Boltzmann Fire Model](../process/equipment/vessel_depressurization.md#stefan-boltzmann-fire-model) for full API reference and worked examples.
 
 ## Separator fire blowdown worked example
-The runnable `SeparatorFireDepressurizationExample` (`src/test/java/neqsim/process/util/example/SeparatorFireDepressurizationExample.java`)
+The runnable `SeparatorFireDepressurizationExample` (`neqsim-process/src/test/java/neqsim/process/util/example/SeparatorFireDepressurizationExample.java`)
 illustrates how to couple a separator depressurization to the flare with the fire utilities:
 - Dynamic separator blowdown via `BlowdownValve` + `Orifice` feeding a `Flare`
 - API 521 pool-fire loads plus generalized Stefan–Boltzmann radiative flux

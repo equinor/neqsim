@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PAGE_PATH = ROOT / "docs" / "safety" / "INTEGRATED_SAFETY_SYSTEMS.md"
 SOURCE_PATH = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"
@@ -33,7 +33,7 @@ def test_page_has_metadata_and_the_maintained_entry_point() -> None:
     assert page.startswith("---\n")
     assert "title: Integrated Safety Systems Demonstration" in page
     assert (
-        "../../src/test/java/neqsim/process/util/example/"
+        "../../neqsim-process/src/test/java/neqsim/process/util/example/"
         "IntegratedSafetySystemExample.java"
     ) in page
     assert "illustrative test software" in page

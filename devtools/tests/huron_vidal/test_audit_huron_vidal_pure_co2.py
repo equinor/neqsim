@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-DATA = ROOT / "src/test/resources/neqsim/thermo/mixingrule/hv-co2-source"
+DATA = ROOT / "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-co2-source"
 
 
 class PureCo2AuditTest(unittest.TestCase):

@@ -35,7 +35,7 @@
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 	</properties>
 	<modules>
-		<module>pom-process.xml</module>
+		<module>neqsim-process/pom.xml</module>
 		<module>neqsim-distribution/pom.xml</module>
 	</modules>
 	<build>

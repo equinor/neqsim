@@ -191,7 +191,7 @@ def _parse_git_log(repo_root, since_days=180):
         "--numstat",
         "--diff-filter=AMR",
         "--",
-        "src/main/java/neqsim/",
+        "neqsim-process/src/main/java/neqsim/",
     ]
     try:
         result = subprocess.run(
@@ -236,7 +236,7 @@ def _parse_git_log(repo_root, since_days=180):
     return commits
 
 
-def _find_java_classes(repo_root, subdir="src/main/java/neqsim"):
+def _find_java_classes(repo_root, subdir="neqsim-process/src/main/java/neqsim"):
     """List all Java source files under the given subdir."""
     root = Path(repo_root) / subdir
     if not root.exists():

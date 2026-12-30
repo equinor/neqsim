@@ -124,7 +124,7 @@ enthalpy including kinetic energy. Rusanov dissipates `alpha * (rho * H - p)`, w
 energy flux remains `alpha * rho * u * H`. It returns consistent pressure/area metadata and a
 Rusanov holdup flux. Exactly absent phase properties are unused; positive traces use the same
 equations. Invalid occupied states, unrepresentable interface holdup and nonfinite outputs reject explicitly.
-The [executed local-flux record](../../src/test/resources/neqsim/process/equipment/pipeline/rusanov-total-energy/README.md)
+The [executed local-flux record](../../neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/rusanov-total-energy/README.md)
 includes independent ideal-gas controls, dry/trace limits, default-AUSM equivalence and 324 SRK
 gas/oil local queries. SRK controls explicitly convert EOS internal energy to the existing
 physical-density mechanical-energy convention; they do not validate translated-EOS thermodynamics
@@ -167,7 +167,7 @@ Normal gravity is `g*cos(inclination)`. These explicit, read-only cross-sectiona
 have independent analytical/80-digit reference qualification; they add no serialized fields and
 do not enter the transient solver or thermodynamic recovery. Centreline-elevation, internal,
 kinetic and wall energy remain separate. See the
-[executed gravity-energy record](../../src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/gravity-energy/README.md).
+[executed gravity-energy record](../../neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/gravity-energy/README.md).
 
 The opt-in geometry query `GeometryCalculator.calculateStratifiedPressureMoments(depth, diameter)`
 returns immutable signed first moments `getLiquidMoment()` and `getGasMoment()` in m3, plus
@@ -187,7 +187,7 @@ unrepresentable geometry fails explicitly without changing the supplied depth.
 
 `StratifiedPressureMomentsTest` verifies independent angular quadrature, analytical half/full
 sections, trace limits, complement symmetry, area derivatives, serialization and signed
-finite-volume gravity/traction identities. The [executed numerical record](../../src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/README.md)
+finite-volume gravity/traction identities. The [executed numerical record](../../neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/README.md)
 retains every case, refinement and measured opt-in query cost. The geometry query remains
 side-effect free.
 
@@ -198,7 +198,7 @@ fraction rounds to one. Recovered occupied-volume weights are checked against th
 1e-10 closure bound and converted to geometric fractions only; conserved variables are unchanged. The historical `calculateFromHoldup` depth floor and absolute area tolerance
 are unsuitable for this pressure-work adapter and are not used by it. An independent 162-section,
 80-digit series inversion covers both phase limits and positive fractions down to `1e-30`; see the
-[coupling record](../../src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/coupling/README.md).
+[coupling record](../../neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/coupling/README.md).
 
 **Transient qualification blocker:** with the switch enabled, the historical 12/24-cell rich-gas
 ramp currently rejects the requested 0.5/0.375 s intervals after 0.25 s accepted time on both meshes.
@@ -220,7 +220,7 @@ Simultaneous positive oil and water or a diameter step therefore fail explicitly
 analytical/numerical operator evidence, not elapsed pool retention, terrain drainage, cooldown,
 restart, severe-slugging or pigging qualification. Capillarity, waves, entrainment, separate
 oil/water interfaces and predictive hydrocarbon evaporation remain outside this API. See the
-[coupling record](../../src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/coupling/README.md).
+[coupling record](../../neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/coupling/README.md).
 
 
 ## Overview
@@ -919,7 +919,7 @@ limits accompany the explicit area-model change.
 The cycle crosses the dense-root $V/B=1.75$
 diagnostic-label transition with the configured liquid root, positive compressibility and recovery
 Jacobian retained; no phase relabeling, mass clipping or guard weakening is used. See the
-[qualification receipt](../../src/test/resources/neqsim/process/pipeline/hydrocarbon-pool-transfer/README.md).
+[qualification receipt](../../neqsim-process/src/test/resources/neqsim/process/pipeline/hydrocarbon-pool-transfer/README.md).
 
 These changes advance a wall-inventory shutdown/cooldown/restart screening path, but they do not
 complete physical restart qualification. The 0.25 s trace retains one sub-2 kPa opening reversal.
@@ -3180,7 +3180,7 @@ This establishes an analytical common-mixture-pressure fixed point. It does not 
 stationary gas/liquid pool with different phase densities, a moving-interface closure, or physical
 slugging/restart behavior. The original riser fixture and its historical measurements above retain
 their original sampling convention. Reproduction details and the unchanged gates are in the
-[interior hydrostatic record](../../src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-interior-pressure/README.md).
+[interior hydrostatic record](../../neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-interior-pressure/README.md).
 
 The unequal-density extension checks the instantaneous inviscid phase force
 `alpha[k] * A * (-dp/ds - rho[k] * g * sin(theta))`. Under a common mixture-hydrostatic

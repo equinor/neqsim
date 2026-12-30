@@ -7,7 +7,7 @@ description: Mechanical design entry points, separate sizing methods and the sco
 
 The [equipment-by-equipment inventory](equipment-sizing-coverage.csv) identifies the
 design entry point for every concrete, named, top-level Java implementation of
-`ProcessEquipmentInterface` in `src/main/java`. It includes units outside
+`ProcessEquipmentInterface` in `neqsim-process/src/main/java`. It includes units outside
 `neqsim.process.equipment`, Java API types needing additional constructor arguments
 and the canonical names offered by the name-only equipment factory and MCP schema.
 
@@ -65,7 +65,7 @@ python devtools/equipment_sizing_coverage.py --check
 The generator walks superclass and interface declarations, checks the source of the design
 getter and initializer, resolves public String constructors and the explicit factory
 switches, and emits the sorted CSV. The companion runtime resource
-`src/main/resources/neqsim/process/mechanicaldesign/nonphysical-equipment.txt` contains
+`neqsim-process/src/main/resources/neqsim/process/mechanicaldesign/nonphysical-equipment.txt` contains
 only reviewed calculation-only types with generic design dispatch and no separate sizing
 route. A missing or unfamiliar physical type stays visible for review.
 

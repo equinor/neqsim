@@ -73,12 +73,12 @@ recommendations.
 
 ## Maintained evidence
 
-- [HIPPSValve source](../../src/main/java/neqsim/process/equipment/valve/HIPPSValve.java)
-- [HIPPSLogic source](../../src/main/java/neqsim/process/logic/hipps/HIPPSLogic.java)
-- [VotingLogic source](../../src/main/java/neqsim/process/logic/sis/VotingLogic.java)
-- [Detector source](../../src/main/java/neqsim/process/logic/sis/Detector.java)
-- [HIPPSValve enabled regression](../../src/test/java/neqsim/process/equipment/valve/HIPPSValveTest.java)
-- [Safety-overview enabled regression](../../src/test/java/neqsim/process/safety/ProcessSafetyOverviewDocumentationTest.java)
+- [HIPPSValve source](../../neqsim-process/src/main/java/neqsim/process/equipment/valve/HIPPSValve.java)
+- [HIPPSLogic source](../../neqsim-process/src/main/java/neqsim/process/logic/hipps/HIPPSLogic.java)
+- [VotingLogic source](../../neqsim-process/src/main/java/neqsim/process/logic/sis/VotingLogic.java)
+- [Detector source](../../neqsim-process/src/main/java/neqsim/process/logic/sis/Detector.java)
+- [HIPPSValve enabled regression](../../neqsim-process/src/test/java/neqsim/process/equipment/valve/HIPPSValveTest.java)
+- [Safety-overview enabled regression](../../neqsim-process/src/test/java/neqsim/process/safety/ProcessSafetyOverviewDocumentationTest.java)
 - [Maintained executable safety quick start](../process/safety/README.md#executable-java-17-quick-start)
 
 The executable quick start demonstrates current package integration for safety equipment

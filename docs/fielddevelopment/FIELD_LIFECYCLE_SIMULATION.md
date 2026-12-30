@@ -287,9 +287,9 @@ HP/LP separation, oil export pumping, gas export and two-stage gas-injection com
 `WellCostEstimator` and `SURFCostEstimator`; topsides and project costs are Class-4 parametric allowances.
 
 The maintained reference assembly is
-[`NorwegianOilFieldCase`](../../src/main/java/neqsim/process/fielddevelopment/lifecycle/NorwegianOilFieldCase.java).
+[`NorwegianOilFieldCase`](../../neqsim-process/src/main/java/neqsim/process/fielddevelopment/lifecycle/NorwegianOilFieldCase.java).
 Its focused
-[`NorwegianOilFieldLifecycleTest`](../../src/test/java/neqsim/process/fielddevelopment/lifecycle/NorwegianOilFieldLifecycleTest.java)
+[`NorwegianOilFieldLifecycleTest`](../../neqsim-process/src/test/java/neqsim/process/fielddevelopment/lifecycle/NorwegianOilFieldLifecycleTest.java)
 executes the reservoir-to-economics workflow and checks production, injection, energy, emissions, economics, reservoir
 pressure, facility sizing, utilization, and product-quality evidence. These regression checks establish executable
 software behavior; they do not qualify the synthetic assumptions for a real asset.

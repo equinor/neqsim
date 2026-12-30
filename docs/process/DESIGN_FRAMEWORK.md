@@ -227,7 +227,7 @@ DesignStandard vesselStandard =
 
 > **Verified examples.** The runnable snippets in this "Quick Start" section are exercised by
 > `neqsim.process.design.DesignFrameworkDocExampleTest`
-> (`src/test/java/neqsim/process/design/DesignFrameworkDocExampleTest.java`). The test uses only
+> (`neqsim-process/src/test/java/neqsim/process/design/DesignFrameworkDocExampleTest.java`). The test uses only
 > classes that exist in the source tree, so if the public design API changes the test fails and this
 > document must be updated in lock-step. Run it with
 > `./mvnw test -Dtest=DesignFrameworkDocExampleTest`.
@@ -522,7 +522,7 @@ The AutoSizeable interface connects to NeqSim's comprehensive mechanical design 
                             │
                             ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│          Database Tables (src/main/resources/designdata/)       │
+│          Database Tables (neqsim-process/src/main/resources/designdata/)       │
 │  ┌──────────────────────────────────────────────────────────┐  │
 │  │ TechnicalRequirements_Process.csv                        │  │
 │  │ - Equipment-specific parameters by Company               │  │

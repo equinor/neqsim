@@ -46,8 +46,8 @@ jobs:
               - '!docs/**'
             other_test_inputs:
               - '**/pom*.xml'
-              - 'src/main/resources/**'
-              - 'src/test/resources/**'
+              - 'neqsim-process/src/main/resources/**'
+              - 'neqsim-process/src/test/resources/**'
               - 'neqsim-mcp-server/src/main/resources/**'
               - 'neqsim-mcp-server/src/test/resources/**'
               - '.github/workflows/core-run-build-test-and-javadoc.yml'
@@ -107,6 +107,7 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
+          cache-read-only: true
       - name: Run documentation-reading JUnit tests
         shell: bash
         run: |
@@ -127,7 +128,7 @@ jobs:
         with:
           name: documentation-junit-reports
           path: |
-            target/surefire-reports/
+            neqsim-process/target/surefire-reports/
             neqsim-mcp-server/target/surefire-reports/
           if-no-files-found: warn
 
@@ -148,6 +149,7 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
+          cache-read-only: true
       - name: Generate javadoc
         run: mvn -Pserver compile javadoc:javadoc -ntp
 
@@ -233,7 +235,7 @@ jobs:
         with:
           name: fast-test-reports-${{ matrix.platform }}
           path: |
-            target/surefire-reports/
+            neqsim-process/target/surefire-reports/
             neqsim-mcp-server/target/surefire-reports/
           if-no-files-found: warn
       - name: Retain JVM crash logs
@@ -276,6 +278,7 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
+          cache-read-only: true
       - name: Build distribution with JDK 21
         run: ./mvnw -B -ntp -Drevision=runtime-smoke -Dmaven.test.skip=true -Dmaven.javadoc.skip=true -Djacoco.skip=true clean package
       - uses: actions/setup-java@v6
@@ -326,6 +329,7 @@ jobs:
           distribution: 'temurin'
           java-version: ${{ matrix.java }}
           cache: 'maven'
+          cache-read-only: true
       - name: Run numerical and absence contracts
         shell: bash
         run: |
@@ -360,7 +364,7 @@ jobs:
           name: model-spec-java-${{ matrix.java }}
           path: |
             target/model-spec/
-            target/surefire-reports/
+            neqsim-process/target/surefire-reports/
           if-no-files-found: error
 
       - name: Publish model coverage summary
@@ -396,6 +400,7 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
+          cache-read-only: true
       - name: Install MCP server and process dependency for agentic benchmarks
         run: mvn -B -ntp -Pserver -pl :neqsim-mcp-server -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
       - name: Run AgentBenchmarkRunner accuracy gate
@@ -456,6 +461,7 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
+          cache-read-only: true
       - name: Run slow-test shard without JaCoCo
         shell: bash
         env:
@@ -463,12 +469,12 @@ jobs:
           SHARD_COUNT: ${{ strategy.job-total }}
         run: |
           mapfile -t slow_files < <(
-            grep -rl --include='*.java' '@Tag("slow")' src/test/java neqsim-mcp-server/src/test/java | sort
+            grep -rl --include='*.java' '@Tag("slow")' neqsim-process/src/test/java neqsim-mcp-server/src/test/java | sort
           )
           selected=()
           for index in "${!slow_files[@]}"; do
             if ((index % SHARD_COUNT == SHARD_INDEX)); then
-              class_name="${slow_files[$index]#src/test/java/}"
+              class_name="${slow_files[$index]#neqsim-process/src/test/java/}"
               class_name="${class_name#neqsim-mcp-server/src/test/java/}"
               class_name="${class_name%.java}"
               selected+=("${class_name//\//.}")
@@ -511,7 +517,7 @@ jobs:
         with:
           name: slow-test-reports-${{ matrix.shard }}
           path: |
-            target/surefire-reports/
+            neqsim-process/target/surefire-reports/
             neqsim-mcp-server/target/surefire-reports/
           if-no-files-found: warn
       - name: Collect electrolyte assessment evidence

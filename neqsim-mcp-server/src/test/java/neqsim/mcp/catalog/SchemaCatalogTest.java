@@ -538,7 +538,8 @@ class SchemaCatalogTest {
   class InputFields {
     /** Other source files that read the input of a covered tool. */
     private static final Map<String, List<Path>> MORE_SOURCES = Map.of("run_water_hammer",
-        List.of(Path.of("src/main/java/neqsim/process/operations/WaterHammerStudy.java")), "run_chemistry",
+        List.of(Path.of("neqsim-process/src/main/java/neqsim/process/operations/WaterHammerStudy.java")),
+        "run_chemistry",
         List.of(Path.of("neqsim-mcp-server/src/main/java/neqsim/mcp/runners/ScaleEquilibriumRequest.java"),
             Path.of("neqsim-mcp-server/src/main/java/neqsim/mcp/runners/ScaleWaterInput.java"),
             Path.of("neqsim-mcp-server/src/main/java/neqsim/mcp/runners/WaterAnalysisInput.java")));

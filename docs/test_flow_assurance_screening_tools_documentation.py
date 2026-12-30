@@ -9,17 +9,17 @@ GUIDE = ROOT / "docs/pvtsimulation/flowassurance/flow_assurance_screening_tools.
 LANDING = ROOT / "docs/pvtsimulation/flowassurance/README.md"
 JAVA_TEST = (
     ROOT
-    / "src/test/java/neqsim/pvtsimulation/flowassurance/FlowAssuranceDocumentationTest.java"
+    / "neqsim-process/src/test/java/neqsim/pvtsimulation/flowassurance/FlowAssuranceDocumentationTest.java"
 )
 SOURCES = {
     "cooldown": ROOT
-    / "src/main/java/neqsim/pvtsimulation/flowassurance/PipelineCooldownCalculator.java",
+    / "neqsim-process/src/main/java/neqsim/pvtsimulation/flowassurance/PipelineCooldownCalculator.java",
     "corrosion": ROOT
-    / "src/main/java/neqsim/pvtsimulation/flowassurance/DeWaardMilliamsCorrosion.java",
+    / "neqsim-process/src/main/java/neqsim/pvtsimulation/flowassurance/DeWaardMilliamsCorrosion.java",
     "scale": ROOT
-    / "src/main/java/neqsim/pvtsimulation/flowassurance/ScalePredictionCalculator.java",
+    / "neqsim-process/src/main/java/neqsim/pvtsimulation/flowassurance/ScalePredictionCalculator.java",
     "wax": ROOT
-    / "src/main/java/neqsim/pvtsimulation/flowassurance/WaxCurveCalculator.java",
+    / "neqsim-process/src/main/java/neqsim/pvtsimulation/flowassurance/WaxCurveCalculator.java",
 }
 
 

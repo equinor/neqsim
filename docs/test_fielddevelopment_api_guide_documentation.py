@@ -10,31 +10,31 @@ OVERVIEW = DOCS_DIR / "fielddevelopment" / "README.md"
 REFERENCE_INDEX = DOCS_DIR / "REFERENCE_MANUAL_INDEX.md"
 FIELD_CONCEPT = (
     REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/fielddevelopment/concept/FieldConcept.java"
+    / "neqsim-process/src/main/java/neqsim/process/fielddevelopment/concept/FieldConcept.java"
 )
 RESERVOIR_INPUT = (
     REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/fielddevelopment/concept/ReservoirInput.java"
+    / "neqsim-process/src/main/java/neqsim/process/fielddevelopment/concept/ReservoirInput.java"
 )
 WELLS_INPUT = (
     REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/fielddevelopment/concept/WellsInput.java"
+    / "neqsim-process/src/main/java/neqsim/process/fielddevelopment/concept/WellsInput.java"
 )
 INFRASTRUCTURE_INPUT = (
     REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/fielddevelopment/concept/InfrastructureInput.java"
+    / "neqsim-process/src/main/java/neqsim/process/fielddevelopment/concept/InfrastructureInput.java"
 )
 CONCEPT_EVALUATOR = (
     REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/fielddevelopment/evaluation/ConceptEvaluator.java"
+    / "neqsim-process/src/main/java/neqsim/process/fielddevelopment/evaluation/ConceptEvaluator.java"
 )
 CONCEPT_KPIS = (
     REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/fielddevelopment/evaluation/ConceptKPIs.java"
+    / "neqsim-process/src/main/java/neqsim/process/fielddevelopment/evaluation/ConceptKPIs.java"
 )
 OPTION_RANKER = (
     REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/fielddevelopment/evaluation"
+    / "neqsim-process/src/main/java/neqsim/process/fielddevelopment/evaluation"
     / "DevelopmentOptionRanker.java"
 )
 

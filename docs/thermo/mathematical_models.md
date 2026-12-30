@@ -134,7 +134,7 @@ public final class MathematicalModelsQuickStart {
 ```
 
 The literal fence is compiled with Java 17 source/target, run with assertions, and owned by
-[`MathematicalModelsDocumentationTest`](../../src/test/java/neqsim/documentation/MathematicalModelsDocumentationTest.java).
+[`MathematicalModelsDocumentationTest`](../../neqsim-process/src/test/java/neqsim/documentation/MathematicalModelsDocumentationTest.java).
 Run the focused regression with
 `./mvnw -Dtest=MathematicalModelsDocumentationTest test`.
 

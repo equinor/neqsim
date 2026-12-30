@@ -308,7 +308,7 @@ duration and chemistry — the standard handoff format described in
 
 ## Verification Tests
 
-`src/test/java/neqsim/process/safety/{fire,dispersion,qra}/` contain JUnit 5
+`neqsim-process/src/test/java/neqsim/process/safety/{fire,dispersion,qra}/` contain JUnit 5
 tests for every model. Run:
 
 ```bash

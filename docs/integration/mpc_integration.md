@@ -633,7 +633,7 @@ ProductionIndex=  8
 
 ## Export versus injection with a scheduled takeaway reduction
 
-The executable [export/injection example](../../src/test/java/neqsim/process/mpc/ExportInjectionMpcExampleTest.java)
+The executable [export/injection example](../../neqsim-process/src/test/java/neqsim/process/mpc/ExportInjectionMpcExampleTest.java)
 routes 100 kg/h of methane through a NeqSim splitter. A local response model represents the effect
 of third-stage suction pressure on the split. At 48 bara, injection takes 20 kg/h. Raising suction
 by 1 bar diverts another 2 kg/h from export to injection. The assumed export-header pressure rises

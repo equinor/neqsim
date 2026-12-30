@@ -33,9 +33,8 @@
   convenience overloads, enum locations or getter arguments.
 - **Java builds use Maven:** the ordinary Java build and test goals do not require `uv`.
   Python package and devtools work uses its Python-specific setup. Repository-wide quality gates,
-  including engineering coverage regeneration, still use the locked devtools runner where
-  specified. If it is unavailable locally, record validation as pending;
-  do not bypass the corresponding CI gates.
+  when run locally, use the locked devtools runner where specified. If a required local
+  validation cannot run, record it as pending; do not bypass the corresponding CI gates.
 - **Discover across all functionality:** in a source checkout use
   `uv run --project devtools --locked devtools/capability_search.py "<task or API>" --json`.
   It returns current source types, workflow agents/skills, guides and test references;
@@ -80,10 +79,11 @@
   `test_no_implicit_interactive_login.py`; exceptions need `# quiet-ok: <reason>` / `# interactive-ok: <reason>`.
   Full rule: "Quiet by default" in each skills/agents repo's `CONTRIBUTING.md`.
 - **Agent/MCP coverage:** CI and release builds regenerate
-  `neqsim-mcp-server/src/main/resources/neqsim/mcp/engineering-coverage.json`; don't regenerate it routinely or edit it by
-  hand (merge conflicts: `docs/development/ENGINEERING_CAPABILITY_COVERAGE.md`). Register engineering
-  operations with routes and evidence in `devtools/engineering_capabilities.json`; source presence is
-  not validation.
+  `neqsim-mcp-server/src/main/resources/neqsim/mcp/engineering-coverage.json` when needed. Do not
+  regenerate it routinely or edit it by hand; regenerate locally for coverage-specific validation,
+  a fresh local MCP inventory, or merge conflicts (see `docs/development/ENGINEERING_CAPABILITY_COVERAGE.md`).
+  CI's PR-branch update is conditional, not guaranteed. Register engineering operations with routes
+  and evidence in `devtools/engineering_capabilities.json`; source presence is not validation.
 - **Plugin updates use pushed default branches only:** before generating a plugin update, verify every
   source repository is clean and its checked-out commit exactly matches its fetched remote default-branch
   head. Never generate an update from uncommitted changes, local overlays, unmerged branches, or stale

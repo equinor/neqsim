@@ -37,7 +37,7 @@ Pair with:
 
 1. Extract Java and Python code blocks, inline API names, notebook imports, and
    class references from chapter text.
-2. Search `src/main/java/neqsim/` for each class and method.
+2. Search `neqsim-process/src/main/java/neqsim/` for each class and method.
 3. Read constructors and overloads before judging snippet correctness.
 4. Check for required NeqSim setup patterns: mixing rule, `createDatabase(true)`
    when needed, flash calculation, and `initProperties()` before transport
@@ -55,7 +55,7 @@ Pair with:
       "symbol": "Cooler",
       "kind": "class",
       "status": "valid",
-      "source": "src/main/java/neqsim/process/equipment/heatexchanger/Cooler.java",
+      "source": "neqsim-process/src/main/java/neqsim/process/equipment/heatexchanger/Cooler.java",
       "evidence": "constructor Cooler(String, StreamInterface)",
       "recommendation": "none"
     }

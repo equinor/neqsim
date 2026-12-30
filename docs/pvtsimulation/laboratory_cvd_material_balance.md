@@ -123,7 +123,7 @@ calculated final liquid column is derived by material balance; it is not an
 independent measurement or an EOS holdout. The experimental final liquid is a
 separate observation, with incomplete published measurement uncertainty.
 
-The [source receipt and runnable benchmark](../../src/test/resources/neqsim/pvtsimulation/cvd-material-balance/README.md)
+The [source receipt and runnable benchmark](../../neqsim-process/src/test/resources/neqsim/pvtsimulation/cvd-material-balance/README.md)
 retain all seven admitted rows, 11 components, both final-liquid columns, an
 offline standard-library 50-digit decimal reference and complete six-stage
 outputs. Tests compare 66 liquid compositions and 198 produced/remaining/liquid

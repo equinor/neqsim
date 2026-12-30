@@ -8,14 +8,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "cookbook" / "pipeline-recipes.md"
 PIPELINE_SOURCE = (
-    ROOT / "src" / "main" / "java" / "neqsim" / "process" / "equipment" / "pipeline"
+    ROOT / "neqsim-process/src" / "main" / "java" / "neqsim" / "process" / "equipment" / "pipeline"
 )
 TWO_FLUID_SOURCE = PIPELINE_SOURCE / "TwoFluidPipe.java"
 MASS_REPORT_SOURCE = PIPELINE_SOURCE / "TwoFluidMassBalanceReport.java"
 LAGRANGIAN_SOURCE = PIPELINE_SOURCE / "twophasepipe" / "LagrangianSlugTracker.java"
 JAVA_REGRESSION = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"

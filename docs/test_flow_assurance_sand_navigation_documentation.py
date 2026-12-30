@@ -11,12 +11,12 @@ SIMPLIFIED_GUIDE = DOCS / "pvtsimulation/flowassurance/erosion_prediction.md"
 DNV_GUIDE = DOCS / "process/sand_management.md"
 SIMPLIFIED_SOURCE = (
     REPOSITORY
-    / "src/main/java/neqsim/pvtsimulation/flowassurance/"
+    / "neqsim-process/src/main/java/neqsim/pvtsimulation/flowassurance/"
     "ErosionPredictionCalculator.java"
 )
 DNV_SOURCE = (
     REPOSITORY
-    / "src/main/java/neqsim/process/sandmanagement/DnvO501ErosionModel.java"
+    / "neqsim-process/src/main/java/neqsim/process/sandmanagement/DnvO501ErosionModel.java"
 )
 
 
