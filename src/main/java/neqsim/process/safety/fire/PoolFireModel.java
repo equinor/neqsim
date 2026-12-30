@@ -29,6 +29,12 @@ public class PoolFireModel implements Serializable {
   private final double burnRateKgPerM2PerS;
   private double airDensityKgPerM3;
 
+  /** Optional user-prescribed surface emissive power in W/m²; null retains the Mudan correlation. */
+  private Double prescribedSurfaceEmissivePowerWPerM2;
+
+  /** Source of the prescribed emissive power, or null when using the correlation. */
+  private String prescribedSurfaceEmissivePowerSource;
+
   /**
    * Construct a pool-fire model.
    *
@@ -120,12 +126,57 @@ public class PoolFireModel implements Serializable {
   }
 
   /**
-   * Surface emissive power (SEP) using Mudan smoke-corrected correlation: SEP = SEP_max · exp(-s·D) + SEP_smoke · (1 −
-   * exp(-s·D)).
+   * Prescribe a source-labelled surface emissive power instead of the smoky hydrocarbon pool correlation. This
+   * does not change the flame geometry or qualify the value for a particular fuel, pool diameter or weather.
+   *
+   * @param emissivePowerWPerM2 positive finite surface emissive power in W/m²
+   * @param source non-blank measurement, correlation or project-assumption identifier supplied by the caller
+   * @return this model for chaining
+   * @throws IllegalArgumentException if power is not positive and finite or the source is missing
+   */
+  public PoolFireModel setSurfaceEmissivePowerWPerM2(double emissivePowerWPerM2, String source) {
+    if (!Double.isFinite(emissivePowerWPerM2) || emissivePowerWPerM2 <= 0.0) {
+      throw new IllegalArgumentException("Surface emissive power must be positive and finite (W/m²)");
+    }
+    if (source == null || source.isBlank()) {
+      throw new IllegalArgumentException("A source for the prescribed surface emissive power is required");
+    }
+    prescribedSurfaceEmissivePowerWPerM2 = emissivePowerWPerM2;
+    prescribedSurfaceEmissivePowerSource = source.trim();
+    return this;
+  }
+
+  /**
+   * Restore the default smoke-corrected hydrocarbon correlation.
+   *
+   * @return this model for chaining
+   */
+  public PoolFireModel clearSurfaceEmissivePowerOverride() {
+    prescribedSurfaceEmissivePowerWPerM2 = null;
+    prescribedSurfaceEmissivePowerSource = null;
+    return this;
+  }
+
+  /**
+   * Identify the origin of the current emissive power. The user-supplied label is provenance, not validation.
+   *
+   * @return the user-supplied label or the name of the default correlation
+   */
+  public String getSurfaceEmissivePowerSource() {
+    return prescribedSurfaceEmissivePowerSource == null ? "Mudan (1984), smoke-corrected hydrocarbon correlation"
+        : prescribedSurfaceEmissivePowerSource;
+  }
+
+  /**
+   * Surface emissive power (SEP), using the prescribed value when available or the Mudan smoke-corrected
+   * correlation: SEP = SEP_max · exp(-s·D) + SEP_smoke · (1 − exp(-s·D)).
    *
    * @return SEP in W/m²
    */
   public double surfaceEmissivePowerWPerM2() {
+    if (prescribedSurfaceEmissivePowerWPerM2 != null) {
+      return prescribedSurfaceEmissivePowerWPerM2;
+    }
     double sepMax = 140000.0; // 140 kW/m² for clean flames
     double sepSmoke = 20000.0; // 20 kW/m² smoke-blocked
     double s = 0.12;

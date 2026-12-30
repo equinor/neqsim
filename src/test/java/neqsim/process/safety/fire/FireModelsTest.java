@@ -1,8 +1,13 @@
 package neqsim.process.safety.fire;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import org.junit.jupiter.api.Test;
 
 class FireModelsTest {
@@ -179,6 +184,71 @@ class FireModelsTest {
     // projected flame area D*H over pi*x^2
     double farField = 10.0 * pool.flameHeightM() / (Math.PI * 600.0 * 600.0);
     assertEquals(farField, pool.viewFactorVertical(600.0), 0.01 * farField);
+  }
+
+  /** Prescribed emissive power scales flux without changing the cylinder and gives a consistent contour. */
+  @Test
+  void prescribedPoolEmissivePowerUsesSameGeometryAndContour() {
+    for (double[] condition : new double[][] {{20.0, 153000.0}, {35.0, 265000.0}}) {
+      double diameter = condition[0];
+      double prescribed = condition[1];
+      PoolFireModel pool = new PoolFireModel(diameter, 0.055);
+      double distance = diameter;
+      double height = pool.flameHeightM();
+      double defaultPower = pool.surfaceEmissivePowerWPerM2();
+      double defaultFlux = pool.incidentHeatFlux(distance);
+      assertTrue(pool.getSurfaceEmissivePowerSource().contains("Mudan"));
+      assertSame(pool, pool.setSurfaceEmissivePowerWPerM2(prescribed, "Colab #962 test input"));
+      assertEquals("Colab #962 test input", pool.getSurfaceEmissivePowerSource());
+      assertEquals(prescribed, pool.surfaceEmissivePowerWPerM2());
+      assertEquals(height, pool.flameHeightM());
+      assertEquals(defaultFlux * prescribed / defaultPower, pool.incidentHeatFlux(distance), 1.0e-8);
+      double independentFlux = prescribed * integrateViewFactor(diameter / 2.0, height, distance);
+      assertEquals(independentFlux, pool.incidentHeatFlux(distance), 0.002 * independentFlux);
+      double contourDistance = pool.distanceToFlux(12500.0);
+      assertTrue(Double.isFinite(contourDistance));
+      assertEquals(12500.0, prescribed * integrateViewFactor(diameter / 2.0, height, contourDistance), 25.0);
+      assertSame(pool, pool.clearSurfaceEmissivePowerOverride());
+      assertEquals(defaultPower, pool.surfaceEmissivePowerWPerM2());
+      assertTrue(pool.getSurfaceEmissivePowerSource().contains("Mudan"));
+      assertEquals(defaultFlux, pool.incidentHeatFlux(distance));
+    }
+  }
+
+  /** A missing source or invalid value must not replace an earlier valid prescription. */
+  @Test
+  void invalidPrescribedEmissivePowerDoesNotChangeModel() {
+    PoolFireModel pool = new PoolFireModel(20.0, 0.055).setSurfaceEmissivePowerWPerM2(153000.0, " test source ");
+    for (double value : new double[] {0.0, -1.0, Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
+      assertThrows(IllegalArgumentException.class, () -> pool.setSurfaceEmissivePowerWPerM2(value, "valid"));
+    }
+    for (String source : new String[] {null, "", "  "}) {
+      assertThrows(IllegalArgumentException.class, () -> pool.setSurfaceEmissivePowerWPerM2(265000.0, source));
+    }
+    assertEquals(153000.0, pool.surfaceEmissivePowerWPerM2());
+    assertEquals("test source", pool.getSurfaceEmissivePowerSource());
+  }
+
+  /**
+   * Retain prescribed power and source through Java serialization and preserve the reset path.
+   *
+   * @throws Exception if the serialized model cannot be restored
+   */
+  @Test
+  void prescribedPoolEmissivePowerSurvivesSerialization() throws Exception {
+    PoolFireModel pool = new PoolFireModel(20.0, 0.055).setSurfaceEmissivePowerWPerM2(153000.0, "project case");
+    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+    try (ObjectOutputStream output = new ObjectOutputStream(bytes)) {
+      output.writeObject(pool);
+    }
+    try (ObjectInputStream input = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+      PoolFireModel restored = (PoolFireModel) input.readObject();
+      assertEquals(pool.getSurfaceEmissivePowerSource(), restored.getSurfaceEmissivePowerSource());
+      assertEquals(pool.surfaceEmissivePowerWPerM2(), restored.surfaceEmissivePowerWPerM2());
+      assertEquals(pool.incidentHeatFlux(20.0), restored.incidentHeatFlux(20.0));
+      double defaultPower = new PoolFireModel(20.0, 0.055).surfaceEmissivePowerWPerM2();
+      assertEquals(defaultPower, restored.clearSurfaceEmissivePowerOverride().surfaceEmissivePowerWPerM2());
+    }
   }
 
   /**
