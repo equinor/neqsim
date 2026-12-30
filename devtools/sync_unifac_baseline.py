@@ -17,8 +17,16 @@ import csv
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "src" / "main" / "resources" / "data"
-BASELINE = ROOT / "src" / "test" / "resources" / "data" / "unifac_known_issues.tsv"
+DATA = ROOT / "neqsim-process" / "src" / "main" / "resources" / "data"
+BASELINE = (
+    ROOT
+    / "neqsim-process"
+    / "src"
+    / "test"
+    / "resources"
+    / "data"
+    / "unifac_known_issues.tsv"
+)
 
 CATEGORY = "missing_unifac_row"
 
