@@ -37,22 +37,22 @@ public class OlgaWellGenkeyExporterGuideDocumentationTest extends neqsim.NeqSimT
     Path guidePath = repositoryRoot.resolve("docs/fielddevelopment/OLGA_WELL_GENKEY_EXPORT.md");
     String guide = new String(Files.readAllBytes(guidePath), StandardCharsets.UTF_8);
     String exporterSource = new String(
-        Files.readAllBytes(repositoryRoot
-            .resolve("src/main/java/neqsim/process/fielddevelopment/olga/" + "OlgaWellGenkeyExporter.java")),
+        Files.readAllBytes(repositoryRoot.resolve(
+            "neqsim-process/src/main/java/neqsim/process/fielddevelopment/olga/" + "OlgaWellGenkeyExporter.java")),
         StandardCharsets.UTF_8);
     String trajectorySource = new String(
-        Files.readAllBytes(repositoryRoot
-            .resolve("src/main/java/neqsim/process/fielddevelopment/olga/" + "SyntheticWellTrajectory.java")),
+        Files.readAllBytes(repositoryRoot.resolve(
+            "neqsim-process/src/main/java/neqsim/process/fielddevelopment/olga/" + "SyntheticWellTrajectory.java")),
         StandardCharsets.UTF_8);
 
     assertTrue(guide.startsWith("---\ntitle: Export a well as OLGA GENKEY text"));
     assertFalse(Pattern.compile("(?m)^#\\s+").matcher(guide).find(),
         "The front-matter title must not be repeated as a rendered H1");
     for (String sourceContract : Arrays.asList(
-        "../../src/main/java/neqsim/process/fielddevelopment/olga/OlgaWellGenkeyExporter.java",
-        "../../src/main/java/neqsim/process/fielddevelopment/olga/SyntheticWellTrajectory.java",
-        "../../src/main/java/neqsim/process/equipment/reservoir/InflowPerformance.java",
-        "../../src/test/java/neqsim/documentation/OlgaWellGenkeyExporterGuideDocumentationTest.java",
+        "../../neqsim-process/src/main/java/neqsim/process/fielddevelopment/olga/OlgaWellGenkeyExporter.java",
+        "../../neqsim-process/src/main/java/neqsim/process/fielddevelopment/olga/SyntheticWellTrajectory.java",
+        "../../neqsim-process/src/main/java/neqsim/process/equipment/reservoir/InflowPerformance.java",
+        "../../neqsim-process/src/test/java/neqsim/documentation/OlgaWellGenkeyExporterGuideDocumentationTest.java",
         "./mvnw -Dtest=OlgaWellGenkeyExporterGuideDocumentationTest test")) {
       assertTrue(guide.contains(sourceContract), "Missing guide source contract: " + sourceContract);
     }

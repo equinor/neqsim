@@ -53,7 +53,7 @@ public class CombinedModelsTest {
   /** Logger object for class. */
 
   public ProcessSystem getinletModel() {
-    File file = new File("src/test/java/neqsim/process/processmodel");
+    File file = new File("neqsim-process/src/test/java/neqsim/process/processmodel");
     String fileFluid1 = file.getAbsolutePath() + "/feedfluid.e300";
     SystemInterface wellFluid = neqsim.thermo.util.readwrite.EclipseFluidReadWrite.read(fileFluid1);
     // wellFluid.setMultiPhaseCheck(true);

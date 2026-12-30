@@ -49,9 +49,9 @@ public class JavaGettingStartedGuideDocumentationTest extends neqsim.NeqSimTest 
     String guide = read(repositoryRoot.resolve("docs/java-getting-started.md"));
     String quickstart = read(repositoryRoot.resolve("docs/quickstart/java-quickstart.md"));
     String heaterSource = read(
-        repositoryRoot.resolve("src/main/java/neqsim/process/equipment/heatexchanger/Heater.java"));
+        repositoryRoot.resolve("neqsim-process/src/main/java/neqsim/process/equipment/heatexchanger/Heater.java"));
     String compressorSource = read(
-        repositoryRoot.resolve("src/main/java/neqsim/process/equipment/compressor/Compressor.java"));
+        repositoryRoot.resolve("neqsim-process/src/main/java/neqsim/process/equipment/compressor/Compressor.java"));
 
     Matcher release = Pattern.compile("<artifactId>neqsim</artifactId>\\s*<version>(\\d+\\.\\d+\\.\\d+)</version>")
         .matcher(quickstart);
@@ -96,7 +96,7 @@ public class JavaGettingStartedGuideDocumentationTest extends neqsim.NeqSimTest 
   void documentedSeparatorTestSelectorsExist() throws Exception {
     Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
     String separatorTestSource = read(
-        repositoryRoot.resolve("src/test/java/neqsim/process/equipment/separator/SeparatorTest.java"));
+        repositoryRoot.resolve("neqsim-process/src/test/java/neqsim/process/equipment/separator/SeparatorTest.java"));
 
     for (String relativePath : Arrays.asList("README.md", "docs/java-getting-started.md", "docs/development/BUILD.md",
         "docs/development/GETTING_STARTED_DEVELOPER.md", "docs/development/PROJECT_STRUCTURE_RECOMMENDATIONS.md")) {

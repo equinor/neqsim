@@ -273,7 +273,7 @@ class JsonFluidReadWriteTest extends neqsim.NeqSimTest {
   @Test
   void testE300ToJsonConversion() throws IOException {
     // Read an E300 file and convert to JSON
-    File dir = new File("src/test/java/neqsim/thermo/util/readwrite");
+    File dir = new File("neqsim-process/src/test/java/neqsim/thermo/util/readwrite");
     String e300File = dir.getAbsolutePath() + "/fluid1.e300";
 
     SystemInterface e300Fluid = EclipseFluidReadWrite.read(e300File);
@@ -298,7 +298,7 @@ class JsonFluidReadWriteTest extends neqsim.NeqSimTest {
 
   @Test
   void testConvertE300ToJsonFile() throws IOException {
-    File dir = new File("src/test/java/neqsim/thermo/util/readwrite");
+    File dir = new File("neqsim-process/src/test/java/neqsim/thermo/util/readwrite");
     String e300File = dir.getAbsolutePath() + "/fluid1.e300";
     Path jsonOutput = tempDir.resolve("converted.json");
 

@@ -364,7 +364,7 @@ jobs:
           name: model-spec-java-${{ matrix.java }}
           path: |
             target/model-spec/
-            target/surefire-reports/
+            neqsim-process/target/surefire-reports/
           if-no-files-found: error
 
       - name: Publish model coverage summary
@@ -474,7 +474,7 @@ jobs:
           selected=()
           for index in "${!slow_files[@]}"; do
             if ((index % SHARD_COUNT == SHARD_INDEX)); then
-              class_name="${slow_files[$index]#src/test/java/}"
+              class_name="${slow_files[$index]#neqsim-process/src/test/java/}"
               class_name="${class_name#neqsim-mcp-server/src/test/java/}"
               class_name="${class_name%.java}"
               selected+=("${class_name//\//.}")

@@ -33,7 +33,7 @@ public class LargeCombinedModelsTest {
   private static final Logger logger = LogManager.getLogger(LargeCombinedModelsTest.class);
 
   /** Logger object for class. */
-  File file = new File("src/test/java/neqsim/process/processmodel");
+  File file = new File("neqsim-process/src/test/java/neqsim/process/processmodel");
   String fileFluid1 = file.getAbsolutePath() + "/feedfluid.e300";
   SystemInterface wellFluid = neqsim.thermo.util.readwrite.EclipseFluidReadWrite.read(fileFluid1);
   ProcessInput inp = new ProcessInput();

@@ -17,7 +17,7 @@ import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.thermo.system.SystemInterface;
 
 public class SalesGasAndStableOilTest extends neqsim.NeqSimTest {
-  File file = new File("src/test/java/neqsim/process/processmodel");
+  File file = new File("neqsim-process/src/test/java/neqsim/process/processmodel");
   String fileFluid1 = file.getAbsolutePath() + "/feedfluid.e300";
 
   @Test

@@ -12,10 +12,13 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 FOLDER = ROOT / "neqsim-process/src/test/resources/neqsim/pvtsimulation/binary-tank"
-pytestmark = pytest.mark.skipif(
-    os.environ.get("NEQSIM_TEST_RESERVOIR_JAVA") != "1",
-    reason="Dedicated compiled-workspace JVM qualification",
-)
+pytestmark = [
+    pytest.mark.ci,
+    pytest.mark.skipif(
+        os.environ.get("NEQSIM_TEST_RESERVOIR_JAVA") != "1",
+        reason="Dedicated compiled-workspace JVM qualification",
+    ),
+]
 
 
 def require_finite(values):
@@ -72,7 +75,7 @@ def java():
                 .getPath()
             )
         )
-        assert location.resolve() == (ROOT / "target/classes").resolve()
+        assert location.resolve() == (ROOT / "neqsim-process/target/classes").resolve()
         yield ns
     finally:
         jpype.shutdownJVM()

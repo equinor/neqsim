@@ -36,7 +36,8 @@ public class ManifoldGuideDocumentationTest extends neqsim.NeqSimTest {
     Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
     Path guidePath = repositoryRoot.resolve("docs/process/equipment/manifolds.md");
     String guide = new String(Files.readAllBytes(guidePath), StandardCharsets.UTF_8);
-    Path sourcePath = repositoryRoot.resolve("src/main/java/neqsim/process/equipment/manifold/Manifold.java");
+    Path sourcePath = repositoryRoot
+        .resolve("neqsim-process/src/main/java/neqsim/process/equipment/manifold/Manifold.java");
     String source = new String(Files.readAllBytes(sourcePath), StandardCharsets.UTF_8);
 
     assertTrue(guide.contains("not a vibration qualification"));

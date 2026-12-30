@@ -48,7 +48,8 @@ class IdealGasPiggingModelTest {
     assertEquals(0.0, result.getTotalMassResidualKg(), 1.0e-14);
 
     String source = new String(
-        Files.readAllBytes(Paths.get("src/test/java/neqsim/process/equipment/pipeline/IdealGasPiggingModelTest.java")),
+        Files.readAllBytes(
+            Paths.get("neqsim-process/src/test/java/neqsim/process/equipment/pipeline/IdealGasPiggingModelTest.java")),
         StandardCharsets.UTF_8);
     String snippet = source.substring(source.indexOf("// COUPLED_DOC_START") + "// COUPLED_DOC_START".length(),
         source.indexOf("// COUPLED_DOC_END"));
@@ -193,8 +194,8 @@ class IdealGasPiggingModelTest {
     Files.write(Paths.get("target/ideal-gas-pigging-refinement.csv"), csv.getBytes(StandardCharsets.UTF_8));
 
     String receiptText = new String(
-        Files.readAllBytes(
-            Paths.get("src/test/resources/neqsim/process/equipment/pipeline/ideal-gas-pigging/validation.json")),
+        Files.readAllBytes(Paths.get(
+            "neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/ideal-gas-pigging/validation.json")),
         StandardCharsets.UTF_8);
     JsonObject receipt = JsonParser.parseString(receiptText).getAsJsonObject();
     JsonArray refinement = receipt.getAsJsonArray("refinement");

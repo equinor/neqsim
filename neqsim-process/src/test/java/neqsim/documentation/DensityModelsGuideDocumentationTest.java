@@ -35,8 +35,9 @@ public class DensityModelsGuideDocumentationTest extends neqsim.NeqSimTest {
   void guideMatchesCurrentDensityApisAndBoundaries() throws Exception {
     Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/physical_properties/density_models.md"));
-    String costaldTest = read(repositoryRoot.resolve(
-        "src/test/java/neqsim/physicalproperties/methods/liquidphysicalproperties/" + "density/CostaldTest.java"));
+    String costaldTest = read(repositoryRoot
+        .resolve("neqsim-process/src/test/java/neqsim/physicalproperties/methods/liquidphysicalproperties/"
+            + "density/CostaldTest.java"));
 
     assertNotNull(neqsim.thermo.system.SystemInterface.class.getMethod("setLiquidDensityModel", String.class));
     assertEquals(double.class,
