@@ -861,7 +861,8 @@ class ModelSpecHarnessTest {
 
   @Test
   void dataAndCatalogOnlyChangesSelectTheCiGate() throws IOException {
-    String workflow = new String(Files.readAllBytes(Paths.get("../.github/workflows/core-run-build-test-and-javadoc.yml")),
+    String workflow = new String(
+        Files.readAllBytes(Paths.get("../.github/workflows/core-run-build-test-and-javadoc.yml")),
         StandardCharsets.UTF_8);
     String filter = workflow.substring(workflow.indexOf("run_tests:"), workflow.indexOf("  test_javadoc:"));
     assertTrue(filter.contains("- '**/*.java'"));
