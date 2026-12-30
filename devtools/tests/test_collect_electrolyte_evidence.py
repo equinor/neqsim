@@ -1216,7 +1216,10 @@ class EvidenceWorkflowContractTest(unittest.TestCase):
         self.assertNotIn("continue-on-error", collector)
         self.assertCountEqual(
             by_name["Retain slow-test reports"]["with"]["path"].splitlines(),
-            ["target/surefire-reports/", "neqsim-mcp-server/target/surefire-reports/"],
+            [
+                "neqsim-process/target/surefire-reports/",
+                "neqsim-mcp-server/target/surefire-reports/",
+            ],
         )
 
     def test_changes_trigger_full_existing_matrix_and_keep_required_gate(self):
