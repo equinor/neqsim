@@ -40,7 +40,7 @@ public class AdsorptionRecipesDocumentationTest extends neqsim.NeqSimTest {
   void adsorptionRecipesCompileAndRunWithPhysicalAssertions() throws Exception {
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
     assertNotNull(compiler, "Documentation examples require a JDK compiler");
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     Path document = repositoryRoot.resolve("docs/cookbook/adsorption-recipes.md");
     String markdown = new String(Files.readAllBytes(document), StandardCharsets.UTF_8);
     Matcher fences = JAVA_FENCE.matcher(markdown);

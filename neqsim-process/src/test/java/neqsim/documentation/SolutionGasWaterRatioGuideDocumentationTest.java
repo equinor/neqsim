@@ -35,7 +35,7 @@ public class SolutionGasWaterRatioGuideDocumentationTest extends neqsim.NeqSimTe
   @Test
   @Tag("documentation")
   void guideMatchesCurrentSourceBoundary() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/pvtsimulation/SolutionGasWaterRatio.md"));
     String normalizedGuide = guide.replaceAll("\\s+", " ");
     String source = read(repositoryRoot
@@ -66,7 +66,7 @@ public class SolutionGasWaterRatioGuideDocumentationTest extends neqsim.NeqSimTe
   @Test
   @Tag("documentation")
   void referenceExampleCompilesAndRunsWithAssertions() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/pvtsimulation/SolutionGasWaterRatio.md"));
 
     Matcher fences = JAVA_FENCE.matcher(guide);

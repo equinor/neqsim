@@ -431,8 +431,10 @@
 					systems. -->
 					<runOrder>alphabetical</runOrder>
 					<workingDirectory>${testWorkingDirectory}</workingDirectory>
-					<!-- Surefire sets the basedir system property from this parameter. -->
-					<basedir>${testWorkingDirectory}</basedir>
+					<!-- Surefire always sets basedir to the module directory, so tests read this instead. -->
+					<systemPropertyVariables>
+						<neqsim.repositoryRoot>${testWorkingDirectory}</neqsim.repositoryRoot>
+					</systemPropertyVariables>
 					<!-- Test classes run in one JVM by default. CI sets -Dsurefire.forkCount=3 to
 					run
 					     classes in parallel JVMs (each with its own static state); reuseForks keeps JVM start-up cost low. -->
@@ -453,7 +455,9 @@
 						--add-opens=java.base/java.io=ALL-UNNAMED
 						--add-opens=java.base/java.lang.reflect=ALL-UNNAMED</argLine>
 					<workingDirectory>${testWorkingDirectory}</workingDirectory>
-					<basedir>${testWorkingDirectory}</basedir>
+					<systemPropertyVariables>
+						<neqsim.repositoryRoot>${testWorkingDirectory}</neqsim.repositoryRoot>
+					</systemPropertyVariables>
 				</configuration>
 			</plugin>
 			<plugin>

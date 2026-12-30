@@ -36,7 +36,7 @@ public class QraIntegrationGuideDocumentationTest extends neqsim.NeqSimTest {
   @Test
   @Tag("documentation")
   void literalProgramCompilesRunsAndWritesExports() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = new String(Files.readAllBytes(repositoryRoot.resolve("docs/integration/QRA_INTEGRATION_GUIDE.md")),
         StandardCharsets.UTF_8);
     assertTrue(guide.startsWith("---\ntitle:"));

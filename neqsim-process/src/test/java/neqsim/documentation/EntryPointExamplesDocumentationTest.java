@@ -47,7 +47,7 @@ public class EntryPointExamplesDocumentationTest extends NeqSimTest {
   @Test
   @Tag("documentation")
   void primaryEntryPointsUseExplicitUnitsAndTruthfulCorrectionGuidance() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String readme = read(repositoryRoot.resolve(README));
     String pythonGuide = read(repositoryRoot.resolve(PYTHON_GUIDE));
 
@@ -67,7 +67,7 @@ public class EntryPointExamplesDocumentationTest extends NeqSimTest {
   @Test
   @Tag("documentation")
   void pythonFlashQuickstartApiExecutes() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve(PYTHON_GUIDE));
     String source = markedPythonSource(guide, "<!-- python-quickstart-example: flash -->");
 
@@ -98,7 +98,7 @@ public class EntryPointExamplesDocumentationTest extends NeqSimTest {
   @Test
   @Tag("documentation")
   void pythonProcessQuickstartApiExecutes() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve(PYTHON_GUIDE));
     String source = markedPythonSource(guide, "<!-- python-quickstart-example: process -->");
 
@@ -143,7 +143,7 @@ public class EntryPointExamplesDocumentationTest extends NeqSimTest {
 
   @Test
   void publishedReadmeProgramCompilesAndRunsWithAssertions() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String readme = read(repositoryRoot.resolve(README));
     Matcher fences = README_JAVA.matcher(readme);
 

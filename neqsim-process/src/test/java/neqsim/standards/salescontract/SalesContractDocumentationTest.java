@@ -87,7 +87,7 @@ class SalesContractDocumentationTest extends NeqSimTest {
   @Test
   @Tag("documentation")
   void literalSalesContractQuickStartCompilesAndRuns() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     Path guidePath = repositoryRoot.resolve("docs/standards/sales_contracts.md");
     String guide = new String(Files.readAllBytes(guidePath), StandardCharsets.UTF_8);
 

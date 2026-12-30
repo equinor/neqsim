@@ -35,7 +35,7 @@ public class JavaFromColabGuideDocumentationTest extends neqsim.NeqSimTest {
   @Test
   @Tag("documentation")
   void guideMatchesMaintainedApisAndRejectsStalePatterns() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/wiki/java_simulation_from_colab_notebooks.md"));
     String processSystem = read(
         repositoryRoot.resolve("neqsim-process/src/main/java/neqsim/process/processmodel/ProcessSystem.java"));
@@ -57,7 +57,7 @@ public class JavaFromColabGuideDocumentationTest extends neqsim.NeqSimTest {
   @Test
   @Tag("documentation")
   void everyJavaProgramCompilesAndRunsWithAssertions() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/wiki/java_simulation_from_colab_notebooks.md"));
     Matcher fences = JAVA_FENCE.matcher(guide);
     int programCount = 0;

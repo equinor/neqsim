@@ -45,7 +45,7 @@ public class DeBoerScreeningDocumentationTest extends NeqSimTest {
   @Test
   @Tag("documentation")
   void publishedDeBoerProgramCompilesAndRunsWithAssertions() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/pvtsimulation/flowassurance/asphaltene_deboer_screening.md"));
     Matcher exactExample = EXACT_EXAMPLE.matcher(guide);
 
@@ -72,7 +72,7 @@ public class DeBoerScreeningDocumentationTest extends NeqSimTest {
   @Test
   @Tag("documentation")
   void guideRetainsInputAndEngineeringBoundaries() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/pvtsimulation/flowassurance/asphaltene_deboer_screening.md"));
     String normalized = guide.replaceAll("\\s+", " ");
     String lowerGuide = normalized.toLowerCase(Locale.ROOT);

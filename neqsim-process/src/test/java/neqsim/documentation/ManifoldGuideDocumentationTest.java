@@ -35,7 +35,7 @@ public class ManifoldGuideDocumentationTest extends neqsim.NeqSimTest {
   @Test
   @Tag("documentation")
   void productionManifoldExampleCompilesAndRunsWithAssertions() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     Path guidePath = repositoryRoot.resolve("docs/process/equipment/manifolds.md");
     String guide = new String(Files.readAllBytes(guidePath), StandardCharsets.UTF_8);
     Path sourcePath = repositoryRoot

@@ -156,7 +156,7 @@ class TEGDehydrationTutorialTest extends NeqSimTest {
   @Test
   @Tag("documentation")
   void literalTegEquilibriumScreeningCompilesAndRuns() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     Path guidePath = repositoryRoot.resolve("docs/tutorials/teg_dehydration_tutorial.md");
     String guide = new String(Files.readAllBytes(guidePath), StandardCharsets.UTF_8);
 

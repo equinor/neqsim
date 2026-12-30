@@ -45,7 +45,7 @@ class HuronVidalMixingRulesDocumentationTest extends NeqSimTest {
   @Test
   @Tag("documentation")
   void exactPublishedProgramCompilesAndRuns() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     Path guidePath = repositoryRoot.resolve("docs/thermo/mixing_rules_guide.md");
     String guide = new String(Files.readAllBytes(guidePath), StandardCharsets.UTF_8);
 
