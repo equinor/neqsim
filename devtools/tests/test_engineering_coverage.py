@@ -9,11 +9,11 @@ import pytest
 @pytest.fixture
 def source_tree(tmp_path):
     files = {
-        "src/main/java/neqsim/thermo/Example.java": "package neqsim.thermo; public class Example { public static double calculate(double value) { return value; } }",
+        "neqsim-thermo/src/main/java/neqsim/thermo/Example.java": "package neqsim.thermo; public class Example { public static double calculate(double value) { return value; } }",
         "neqsim-mcp-server/src/main/java/neqsim/mcp/runners/McpImplementationInventory.java": 'bind(implementations, "runFlash", "FlashRunner");',
         ".github/skills/example/SKILL.md": "Example and neqsim.thermo.Example",
         ".github/agents/specialist.agent.md": "---\nrequired_skills:\n- example\n---\n",
-        "src/test/java/ExampleTest.java": "test source",
+        "neqsim-process/src/test/java/ExampleTest.java": "test source",
     }
     for name, content in files.items():
         path = tmp_path / name
@@ -29,7 +29,7 @@ def source_tree(tmp_path):
                 "apis": ["neqsim.thermo.Example"],
                 "skills": ["example"],
                 "agents": ["specialist"],
-                "testSources": ["src/test/java/ExampleTest.java"],
+                "testSources": ["neqsim-process/src/test/java/ExampleTest.java"],
                 "limitations": "An example only",
             }
         ]
@@ -57,7 +57,7 @@ def test_source_presence_is_not_execution_or_qualification(source_tree):
         ("apis", ["neqsim.Missing"]),
         ("skills", ["missing"]),
         ("agents", ["missing"]),
-        ("testSources", ["src/test/java/Missing.java"]),
+        ("testSources", ["neqsim-process/src/test/java/Missing.java"]),
         ("limitations", ""),
     ],
 )
@@ -72,7 +72,7 @@ def test_broken_registration_is_rejected(source_tree, field, value):
 
 def test_unregistered_api_is_visible_and_changes_digest(source_tree):
     before = coverage.build(source_tree)
-    path = source_tree / "src/main/java/neqsim/thermo/NewModel.java"
+    path = source_tree / "neqsim-thermo/src/main/java/neqsim/thermo/NewModel.java"
     path.write_text("package neqsim.thermo; public class NewModel {}")
     after = coverage.build(source_tree)
     assert after["summary"]["reviewRequired"] == 1
@@ -82,7 +82,7 @@ def test_unregistered_api_is_visible_and_changes_digest(source_tree):
 
 def test_edits_inside_existing_type_leave_inventory_unchanged(source_tree):
     before = coverage.build(source_tree)
-    path = source_tree / "src/main/java/neqsim/thermo/Example.java"
+    path = source_tree / "neqsim-thermo/src/main/java/neqsim/thermo/Example.java"
     path.write_text(
         "package neqsim.thermo; public class Example { public static double "
         "calculate(double value) { return 2 * value; } public double added() {return 1;} }"
@@ -97,7 +97,7 @@ def test_check_detects_stale_inventory_without_rewriting(source_tree, monkeypatc
     original_inventory = inventory.read_bytes()
     assert coverage.main(["--check"]) == 0
 
-    path = source_tree / "src/main/java/neqsim/thermo/NewModel.java"
+    path = source_tree / "neqsim-thermo/src/main/java/neqsim/thermo/NewModel.java"
     path.write_text("package neqsim.thermo; public class NewModel {}")
     assert coverage.main(["--check"]) == 1
     assert inventory.read_bytes() == original_inventory
@@ -136,7 +136,7 @@ def test_thermo_module_test_sources_are_accepted(source_tree):
 
 
 def test_comments_literals_and_nested_types_do_not_inflate_inventory(source_tree):
-    path = source_tree / "src/main/java/neqsim/thermo/Fake.java"
+    path = source_tree / "neqsim-thermo/src/main/java/neqsim/thermo/Fake.java"
     path.write_text(
         "package neqsim.thermo; /* public class Fake {} */ class Holder { "
         'String text="public class Fake {}"; public class Fake {} }'
@@ -163,7 +163,7 @@ def example_operation():
             "expected": 2.0,
             "absoluteTolerance": 0.0,
         },
-        "evidenceSources": ["src/test/java/ExampleTest.java"],
+        "evidenceSources": ["neqsim-process/src/test/java/ExampleTest.java"],
     }
 
 
@@ -186,7 +186,7 @@ def test_supported_operation_contract_is_counted(source_tree):
         ("classification", "guessed"),
         ("api", "neqsim.thermo.Missing"),
         ("method", "missing"),
-        ("evidenceSources", ["src/test/java/Missing.java"]),
+        ("evidenceSources", ["neqsim-process/src/test/java/Missing.java"]),
     ],
 )
 def test_invalid_operation_contract_is_rejected(source_tree, field, value):

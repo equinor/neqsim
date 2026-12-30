@@ -93,7 +93,7 @@ direction between them:
 | Module | Directory / POM | Artifact | Depends on | Content |
 |--------|-----------------|----------|------------|---------|
 | Thermodynamics | `neqsim-thermo/pom.xml` | `neqsim-thermo` | - | Thermodynamic systems and operations, physical properties, chemistry, standards, black-oil utilities, statistics, and shared utilities |
-| Process | `pom-process.xml` (process sources in `src/`) | `neqsim-process` | `neqsim-thermo` | PVT, fluid mechanics, process equipment and flowsheet solver, plus the deprecated `CrudeDesalterCalculator` stream adapter |
+| Process | `neqsim-process/pom.xml` (process sources in `neqsim-process/src/`) | `neqsim-process` | `neqsim-thermo` | PVT, fluid mechanics, process equipment and flowsheet solver, plus the deprecated `CrudeDesalterCalculator` stream adapter |
 | Distribution | `neqsim-distribution/` | `neqsim` | `neqsim-process` | Java 17 main JAR contains process classes without bundled third-party dependencies; a standalone `-shaded.jar` is also built. Neither includes MCP server classes. |
 | MCP server | `neqsim-mcp-server/` (profile `-Pserver`) | `neqsim-mcp-server` | `neqsim-process` | MCP runners, catalogs, validation helpers and Quarkus server; JDK 21 deployment |
 
@@ -143,7 +143,7 @@ clients, including clients that read values from response maps. The monitor
 
 ### Layering rules (ArchUnit)
 
-`src/test/java/neqsim/ArchitectureLayeringTest.java` encodes the remaining dependency direction
+`neqsim-process/src/test/java/neqsim/ArchitectureLayeringTest.java` encodes the remaining dependency direction
 (thermo incl. standards -> fluidmechanics ->
 pvtsimulation -> process equipment and flowsheet -> peripheral process packages such as
 `safety`, `fielddevelopment`, `ml`, `costestimation`, `optimization`). It runs with the normal
@@ -243,7 +243,7 @@ a selector that matches no tests in its owning module must fail.
 
 ### Test Output
 - **Console**: Test results printed to terminal
-- **Reports**: `target/surefire-reports/` for the root process module; module builds write to `<module>/target/surefire-reports/` (HTML and XML)
+- **Reports**: `neqsim-thermo/target/surefire-reports/` and `neqsim-process/target/surefire-reports/` for core modules; module builds write to `<module>/target/surefire-reports/` (HTML and XML)
 - **Coverage**: `target/site/jacoco/` (if jacoco enabled)
 
 ---

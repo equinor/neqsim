@@ -1469,8 +1469,8 @@ bridge for the cross-language acceptance workflow. It executes the same independ
 returns the exact schema-v8 exporter output; Python does not assemble or repair its nested evidence. The executable
 `devtools.tests.test_field_to_facility_living_workflow` regression binds that output to a generated living-task cycle and
 requires the existing production guard, ledger, promotion, living report and canonical report to accept the same
-immutable block. The production-optimization documentation workflow compiles `target/test-classes` and runs this
-regression against current source.
+immutable block. The production-optimization documentation workflow compiles
+`neqsim-process/target/test-classes` and runs this regression against current source.
 
 These checks establish repeated-solve conservation and expected trends, not vendor-map
 qualification, a production forecast, coupled reservoir material balance, optimal

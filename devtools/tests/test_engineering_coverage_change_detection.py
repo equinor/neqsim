@@ -9,11 +9,11 @@ import pytest
 
 pytestmark = pytest.mark.ci
 
-JAVA = "src/main/java/neqsim/thermo/Example.java"
-REGISTERED = "src/main/java/neqsim/thermo/Registered.java"
+JAVA = "neqsim-thermo/src/main/java/neqsim/thermo/Example.java"
+REGISTERED = "neqsim-thermo/src/main/java/neqsim/thermo/Registered.java"
 SKILL = ".github/skills/example/SKILL.md"
 AGENT = ".github/agents/specialist.agent.md"
-TEST = "src/test/java/RegisteredTest.java"
+TEST = "neqsim-process/src/test/java/RegisteredTest.java"
 
 
 def git(root, *args):
@@ -87,7 +87,7 @@ def check(repo, path, content):
         (JAVA, "package neqsim.other; public class Example {}", True),
         (JAVA, None, True),
         (
-            "src/main/java/neqsim/thermo/New.java",
+            "neqsim-thermo/src/main/java/neqsim/thermo/New.java",
             "package neqsim.thermo; public class New {}",
             True,
         ),
@@ -133,7 +133,7 @@ def test_registered_evidence_rename_rebuilds(repo):
 
 def test_ambiguous_simple_skill_names_do_not_count(repo):
     root, _ = repo
-    duplicate = root / "src/main/java/neqsim/other/Example.java"
+    duplicate = root / "neqsim-process/src/main/java/neqsim/other/Example.java"
     duplicate.parent.mkdir(parents=True)
     duplicate.write_text(
         "package neqsim.other; public class Example {}", encoding="utf-8"

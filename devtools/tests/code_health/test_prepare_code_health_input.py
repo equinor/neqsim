@@ -88,7 +88,7 @@ class AnalysisInputTests(unittest.TestCase):
                 self.assertEqual(0, preparation.main([]))
 
         prepare.assert_called_once_with(
-            self.root / "target/classes",
+            self.root / "neqsim-process/target/classes",
             self.root / "target/code-health-input",
             [
                 self.root / "neqsim-thermo/target/classes",

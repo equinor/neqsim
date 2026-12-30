@@ -78,16 +78,16 @@ class RoutingTest(unittest.TestCase):
 
     def test_code_and_mixed_changes_run_expected_suites(self):
         for path in (
-            "src/main/java/Example.java",
+            "neqsim-process/src/main/java/Example.java",
             "pom.xml",
-            "src/test/resources/input.csv",
+            "neqsim-process/src/test/resources/input.csv",
         ):
             with self.subTest(path=path):
                 self.assertEqual((True, False), self.routes([path]))
                 self.assertEqual((True, True), self.routes([path, "docs/guide.md"]))
 
     def test_markdown_test_fixture_still_runs_full_suites(self):
-        self.assertEqual((True, True), self.routes(["src/test/resources/example.md"]))
+        self.assertEqual((True, True), self.routes(["neqsim-process/src/test/resources/example.md"]))
 
     def test_inventory_and_workflow_changes_run_documentation_tests(self):
         for path in (
@@ -119,6 +119,22 @@ class RoutingTest(unittest.TestCase):
 
 class SelectionTest(unittest.TestCase):
     """Fail closed on stale, duplicate or empty inventories."""
+
+    def test_report_verification_uses_the_owning_module_output(self):
+        for module, report_root in (
+            ("core", selection.ROOT / "neqsim-process/target/surefire-reports"),
+            ("mcp", selection.ROOT / "neqsim-mcp-server/target/surefire-reports"),
+        ):
+            with self.subTest(module=module):
+                with (
+                    patch(
+                        "sys.argv",
+                        ["documentation_junit_tests.py", module, "--verify-reports"],
+                    ),
+                    patch.object(selection, "verify_reports") as verify_reports,
+                ):
+                    selection.main()
+                self.assertEqual(verify_reports.call_args.args[1], report_root)
 
     def test_repository_inventory_selects_both_modules(self):
         self.assertIn(

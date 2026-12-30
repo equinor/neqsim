@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-HERE = ROOT / "src/test/resources/neqsim/pvtsimulation/discrete-posterior"
+HERE = ROOT / "neqsim-process/src/test/resources/neqsim/pvtsimulation/discrete-posterior"
 SPEC = importlib.util.spec_from_file_location(
     "discrete_posterior_audit", HERE / "audit.py"
 )

@@ -144,11 +144,14 @@ def test_atomic_csv_roundtrip(tmp_path):
 def mock_runtime(tmp_path, monkeypatch):
     """Provide mocked JVM receipts to test orchestration; no thermodynamic or timing acceptance is inferred."""
     project = tmp_path / "project"
-    for root in (project / "target/classes", project / "target/test-classes"):
+    for root in (
+        project / "neqsim-process/target/classes",
+        project / "neqsim-process/target/test-classes",
+    ):
         root.mkdir(parents=True)
     harness = (
         project
-        / "target/test-classes"
+        / "neqsim-process/target/test-classes"
         / Path(BENCHMARK.HARNESS.replace(".", "/") + ".class")
     )
     harness.parent.mkdir(parents=True)

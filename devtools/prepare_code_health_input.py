@@ -91,7 +91,7 @@ def main(argv=None) -> int:
     )
     args = parser.parse_args(argv)
     try:
-        classes = args.classes or ROOT / "target/classes"
+        classes = args.classes or ROOT / "neqsim-process/target/classes"
         additional = args.additional_classes
         if args.classes is None:
             additional = [

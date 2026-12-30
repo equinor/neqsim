@@ -104,7 +104,7 @@ class Iso6976NumericalDocumentationTest(unittest.TestCase):
         ):
             self.assertNotIn(stale, self.example)
         java = (
-            ROOT / "src/test/java/neqsim/standards/gasquality/"
+            ROOT / "neqsim-process/src/test/java/neqsim/standards/gasquality/"
             "Iso6976NumericalDocumentationTest.java"
         ).read_text(encoding="utf-8")
         for method in (

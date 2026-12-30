@@ -8,10 +8,10 @@ from urllib.parse import unquote
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/quickstart/java-quickstart.md"
 JAVA_TEST = (
-    ROOT / "src/test/java/neqsim/documentation/JavaQuickstartDocumentationTest.java"
+    ROOT / "neqsim-process/src/test/java/neqsim/documentation/JavaQuickstartDocumentationTest.java"
 )
-TWO_PORT = ROOT / "src/main/java/neqsim/process/equipment/TwoPortInterface.java"
-STREAM = ROOT / "src/main/java/neqsim/process/equipment/stream/StreamInterface.java"
+TWO_PORT = ROOT / "neqsim-process/src/main/java/neqsim/process/equipment/TwoPortInterface.java"
+STREAM = ROOT / "neqsim-process/src/main/java/neqsim/process/equipment/stream/StreamInterface.java"
 SYSTEM = ROOT / "neqsim-thermo/src/main/java/neqsim/thermo/system/SystemInterface.java"
 
 

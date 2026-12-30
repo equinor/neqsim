@@ -169,7 +169,7 @@ def test_literal_example_has_one_owner_and_one_marker() -> None:
     assert (
         guide.count(
             "[`MixingRulePackageDocumentationTest`]"
-            "(../../../src/test/java/neqsim/documentation/"
+            "(../../../neqsim-process/src/test/java/neqsim/documentation/"
             "MixingRulePackageDocumentationTest.java)"
         )
         == 1

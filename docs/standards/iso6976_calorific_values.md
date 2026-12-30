@@ -865,7 +865,7 @@ The extra digits below support arithmetic reproduction, not measurement accuracy
 Thus this fixture gives approximately **37.54 MJ/m³ GCV** and
 **49.00 MJ/m³ superior Wobbe index**, both on the stated real 15/15 basis.
 The executable regression
-[Iso6976NumericalDocumentationTest](../../src/test/java/neqsim/standards/gasquality/Iso6976NumericalDocumentationTest.java)
+[Iso6976NumericalDocumentationTest](../../neqsim-process/src/test/java/neqsim/standards/gasquality/Iso6976NumericalDocumentationTest.java)
 compares the Java calculator with this formula chain and checks that multiplying
 every input amount by the same positive factor leaves the quality unchanged.
 The Python documentation contract recalculates the published table from the CSV.

@@ -38,7 +38,7 @@ the NeqSim flowsheet.
 
 ## 1. Environment setup
 
-Load NeqSim from the workspace build (`target/classes`) via the devtools helper
+Load NeqSim from the workspace module classes via the devtools helper
 so the latest Java classes are available.
 
 

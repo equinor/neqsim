@@ -1,7 +1,7 @@
 ---
 name: neqsim-troubleshooting
 description: "Troubleshoot oil and gas process operating problems and NeqSim simulation failures. Route measured plant disturbances to the root-cause agent. USE WHEN: a simulation fails to converge, produces unexpected results, throws exceptions, or gives zero/NaN values. Covers flash non-convergence, recycle divergence, equipment errors, phase identification issues, and numerical problems."
-last_verified: "2026-12-29"
+last_verified: "2026-12-30"
 ---
 
 # NeqSim Troubleshooting Playbook
@@ -37,7 +37,7 @@ plant symptom, record which independent measurement could test its proposed caus
 | 4 | Add `fluid.init(0); fluid.init(1);` before flash to force re-initialization | Clears stale internal state from prior calculations |
 | 5 | Slightly perturb T or P (1 K or 0.1 bar) and re-flash | Exact phase boundary conditions can trap the solver |
 | 6 | For mixtures with water + hydrocarbons, use CPA: `SystemSrkCPAstatoil` with mixing rule `10` | SRK/PR cannot model hydrogen bonding — water phase behavior is wrong |
-| 7 | Check component names against `src/main/resources/data/COMP.csv` | Misspelled component names silently fail or load wrong parameters |
+| 7 | Check component names against `neqsim-thermo/src/main/resources/data/COMP.csv` | Misspelled component names silently fail or load wrong parameters |
 
 ### A small update leaves a non-equilibrium two-phase split
 
@@ -512,7 +512,7 @@ power, speed and the outlet flash. Guard with `Double.isNaN(...)` explicitly —
 | `java.sql.SQLException` | Component not in database | Check spelling, verify against COMP.csv |
 | `StackOverflowError` in recycle | Infinite loop in process topology | Check for circular references without a Recycle unit |
 | `IllegalAccessError` / `NoSuchMethodError` between two NeqSim classes in the **same** package | Two `neqsim-*.jar` versions on one classpath | See "Stale or Duplicate Runtime JAR" below |
-| `Java package 'neqsim.x.y' has no attribute 'Z'` for a class that exists in `src/` | Installed JAR is older than the repo source | See "Stale or Duplicate Runtime JAR" below |
+| `Java package 'neqsim.x.y' has no attribute 'Z'` for a class that exists in `neqsim-process/src/` | Installed JAR is older than the repo source | See "Stale or Duplicate Runtime JAR" below |
 
 ## No JVM Found (JPype Cannot Start Java)
 
@@ -581,9 +581,9 @@ devtools/neqsim_doctor.py` reports this as "Single NeqSim JAR on runtime
 classpath".
 
 **Related symptom — version skew, not a missing class:** `has no attribute 'X'`
-for a class that exists under `src/main/java/` means the released JAR predates
+for a class that exists under `neqsim-process/src/main/java/` means the released JAR predates
 `<revision>` in `pom.xml`. Point the run at workspace classes instead:
-`NEQSIM_TEST_CLASSPATH=target/classes` plus dependencies, or use the
+`NEQSIM_TEST_CLASSPATH=neqsim-process/target/classes:neqsim-thermo/target/classes` plus dependencies, or use the
 `devtools/neqsim_dev_setup.py` bootstrap.
 
 `neqsim doctor` reports an old packaged JAR as "NeqSim JAR up to date": it
@@ -642,5 +642,5 @@ else:
 1. **Simplify radically** — reduce to 2-3 components, remove equipment, test one unit at a time
 2. **Check a known-good case** — run an existing test (e.g., `SeparatorTest`) to verify NeqSim works
 3. **Compare with standalone flash** — take the inlet fluid, run TPflash manually, check phases
-4. **Search existing tests** — `grep_search` for similar equipment/components in `src/test/java/neqsim/`
+4. **Search existing tests** — `grep_search` for similar equipment/components in `neqsim-process/src/test/java/neqsim/`
 5. **Report the issue** — if it's a genuine NeqSim bug, file a GitHub issue with minimal reproducer

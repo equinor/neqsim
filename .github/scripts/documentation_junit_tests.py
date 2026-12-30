@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 INVENTORY = Path(__file__).with_name("documentation-junit-tests.txt")
 TEST_ROOTS = {
-    "core": ROOT / "src/test/java",
+    "core": ROOT / "neqsim-process/src/test/java",
     "mcp": ROOT / "neqsim-mcp-server/src/test/java",
 }
 
@@ -62,7 +62,11 @@ def main() -> None:
     args = parser.parse_args()
     names = select_tests(args.module)
     if args.verify_reports:
-        target = ROOT if args.module == "core" else ROOT / "neqsim-mcp-server"
+        target = (
+            ROOT / "neqsim-process"
+            if args.module == "core"
+            else ROOT / "neqsim-mcp-server"
+        )
         verify_reports(names, target / "target/surefire-reports")
         print(f"Verified executed reports for {len(names)} {args.module} classes")
     else:

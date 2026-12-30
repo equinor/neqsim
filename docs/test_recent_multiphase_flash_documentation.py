@@ -17,7 +17,7 @@ WAX_FLASH = (
 )
 REGRESSION = (
     ROOT
-    / "src/test/java/neqsim/thermodynamicoperations/flashops/"
+    / "neqsim-process/src/test/java/neqsim/thermodynamicoperations/flashops/"
     / "TPmultiflashTrivialSplitTest.java"
 )
 

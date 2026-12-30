@@ -116,7 +116,7 @@ class ThermodynamicWorkflowsDocumentationTest(unittest.TestCase):
     def test_complete_example_and_clone_have_executable_java_regressions(self):
         source = (
             ROOT
-            / "src/test/java/neqsim/thermo/ThermodynamicWorkflowsDocumentationTest.java"
+            / "neqsim-process/src/test/java/neqsim/thermo/ThermodynamicWorkflowsDocumentationTest.java"
         ).read_text(encoding="utf-8")
         for contract in (
             "buildFlashAndReadExample",

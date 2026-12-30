@@ -104,7 +104,7 @@ and therefore LBC viscosity even when the EOS phase split agrees. When this fiel
 is absent, the existing acentric-factor fallback remains active. Writer-produced
 pseudo-component names already ending in `_PC` are normalized once during
 allocation and retain their original name on reload. These behaviors are covered
-by [LbcFluidRoundTripTest](../../src/test/java/neqsim/thermo/util/readwrite/LbcFluidRoundTripTest.java).
+by [LbcFluidRoundTripTest](../../neqsim-process/src/test/java/neqsim/thermo/util/readwrite/LbcFluidRoundTripTest.java).
 
 The optional `omegaB` value uses the
 [PR covolume tuning contract](../thermo/characterization/README#persistent-pr-covolume-tuning).
@@ -194,7 +194,7 @@ retain the existing component/TBP estimation route.
 
 The corresponding E300 field is [`VCRITVIS`](eclipse_e300_fluid_import.md#viscosity-only-critical-volumes-vcritvis),
 whose METRIC m³/kmol values differ from this JSON cm³/mol array by a factor of
-1000. [LbcFluidRoundTripTest](../../src/test/java/neqsim/thermo/util/readwrite/LbcFluidRoundTripTest.java)
+1000. [LbcFluidRoundTripTest](../../neqsim-process/src/test/java/neqsim/thermo/util/readwrite/LbcFluidRoundTripTest.java)
 checks effective volumes, oil-viscosity replay, invalid inputs, component order,
 replication and defensive native/clone ownership. These supported transport
 fields do not expand the JSON schema into an arbitrary native-model snapshot.

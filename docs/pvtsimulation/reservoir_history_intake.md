@@ -242,7 +242,7 @@ contains the source/selection hashes and initialization reference. The
 it is not a content hash of every EOS parameter.
 
 The [compiled-Java bridge test](../../devtools/tests/reservoir/test_reservoir_history_java.py)
-reuses the [independent gas-only laboratory/tank reference](../../src/test/resources/neqsim/pvtsimulation/gas-lab-tank/reference.json).
+reuses the [independent gas-only laboratory/tank reference](../../neqsim-process/src/test/resources/neqsim/pvtsimulation/gas-lab-tank/reference.json).
 The numerical reference and its independent generator predate this handoff.
 Production and injection components enter as prescribed interval amounts.
 The test compares retained inventories and pressures, fits volume with the
@@ -262,7 +262,7 @@ separate from the reservoir pressure calibration and held-out pressure.
 
 Run that test with `NEQSIM_TEST_RESERVOIR_JAVA=1` after compiling the selected
 workspace and its Maven dependency classpath. It asserts that the loaded
-history class comes from that workspace's `target/classes`. The Python
+history class comes from that workspace's process-module classes. The Python
 workflow compiles and executes this gate explicitly. Ordinary hermetic
 source-audit tests leave it disabled. Run the opt-in suite in its own Python
 process: its fixture owns the JVM and shuts it down before pytest restores

@@ -48,6 +48,8 @@ jobs:
               - '**/pom*.xml'
               - 'src/main/resources/**'
               - 'src/test/resources/**'
+              - 'neqsim-process/src/main/resources/**'
+              - 'neqsim-process/src/test/resources/**'
               - 'neqsim-thermo/src/main/resources/**'
               - 'neqsim-thermo/src/test/resources/**'
               - 'neqsim-mcp-server/src/main/resources/**'
@@ -132,7 +134,8 @@ jobs:
         with:
           name: documentation-junit-reports
           path: |
-            target/surefire-reports/
+            neqsim-thermo/target/surefire-reports/
+            neqsim-process/target/surefire-reports/
             neqsim-mcp-server/target/surefire-reports/
           if-no-files-found: warn
 
@@ -238,7 +241,8 @@ jobs:
         with:
           name: fast-test-reports-${{ matrix.platform }}
           path: |
-            target/surefire-reports/
+            neqsim-thermo/target/surefire-reports/
+            neqsim-process/target/surefire-reports/
             neqsim-mcp-server/target/surefire-reports/
           if-no-files-found: warn
       - name: Retain JVM crash logs
@@ -367,7 +371,8 @@ jobs:
           name: model-spec-java-${{ matrix.java }}
           path: |
             target/model-spec/
-            target/surefire-reports/
+            neqsim-thermo/target/surefire-reports/
+            neqsim-process/target/surefire-reports/
           if-no-files-found: error
 
       - name: Publish model coverage summary
@@ -518,7 +523,8 @@ jobs:
         with:
           name: slow-test-reports-${{ matrix.shard }}
           path: |
-            target/surefire-reports/
+            neqsim-thermo/target/surefire-reports/
+            neqsim-process/target/surefire-reports/
             neqsim-mcp-server/target/surefire-reports/
           if-no-files-found: warn
       - name: Collect electrolyte assessment evidence

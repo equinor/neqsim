@@ -17,7 +17,7 @@ def main():
     dependencies = args.classpath_file.read_text(encoding="utf-8").strip()
     classpath = [
         str(root / "neqsim-thermo/target/classes"),
-        str(root / "target/classes"),
+        str(root / "neqsim-process/target/classes"),
     ] + dependencies.split(os.pathsep)
     jpype.startJVM(classpath=classpath, convertStrings=True)
     try:

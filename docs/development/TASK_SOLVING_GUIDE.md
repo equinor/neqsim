@@ -67,7 +67,7 @@ HTML reports — all in one session.
 2. **Open the generated README** — it has AI prompts ready to paste for each step
 3. **Work through Steps 1–3**, saving artifacts in the corresponding subfolder
 4. **When done**, promote reusable outputs and optionally create a PR:
-   - Tests → `src/test/java/neqsim/`
+   - Tests → `neqsim-process/src/test/java/neqsim/`
    - Notebooks → `examples/notebooks/`
    - API extensions → the owning module (`neqsim-thermo/src/main/java/neqsim/` for thermodynamics, `src/main/java/neqsim/` for process)
    - Task log entry → `docs/development/TASK_LOG.md`
@@ -337,7 +337,7 @@ Task notebooks must load NeqSim with `devtools/neqsim_dev_setup.py`, not
 `from neqsim import jneqsim`. The setup cell should find `NEQSIM_PROJECT_ROOT`,
 put `<repo>/devtools` on `sys.path`, call `neqsim_init(project_root=PROJECT_ROOT,
 recompile=False, ...)`, and use classes from `ns.*` or `ns.JClass(...)`. This
-loads workspace Java classes from `target/classes`, so newly edited classes are
+loads workspace Java classes from the `neqsim-process` and `neqsim-thermo` module outputs, so newly edited classes are
 available without copying a packaged JAR into the Python `neqsim` package.
 
 Notebook files should be created with VS Code notebook tools, `nbformat`, or
@@ -479,7 +479,7 @@ AI reads:  CONTEXT.md           → repo map, build commands, constraints
 ### Phase 2: Investigate (2–5 minutes)
 
 ```
-AI searches:  src/test/java/neqsim/     → existing tests doing similar things
+AI searches:  neqsim-process/src/test/java/neqsim/     → existing tests doing similar things
               src/main/java/neqsim/     → actual API methods available
               examples/notebooks/        → Python examples
               docs/wiki/                 → explanations of the physics
@@ -636,7 +636,7 @@ System.out.println("Density: " + fluid.getDensity("kg/m3"));
 | Aspect | Detail |
 |--------|--------|
 | Start from | Process pattern in `CONTEXT.md` |
-| Look at | `src/test/java/neqsim/process/` for similar flowsheets |
+| Look at | `neqsim-process/src/test/java/neqsim/process/` for similar flowsheets |
 | Code goes in | Notebook (best for presentation) or test (best for regression) |
 | Verify by | Mass/energy balance, physical reasonableness |
 | AI agent | `@solve-process` or `@process-model` |
@@ -658,7 +658,7 @@ Key patterns:
 
 | Aspect | Detail |
 |--------|--------|
-| Start from | `src/main/java/neqsim/pvtsimulation/simulation/` |
+| Start from | `neqsim-process/src/main/java/neqsim/pvtsimulation/simulation/` |
 | Experiments | CME, CVD, DL, SaturationPressure, GOR, SwellingTest, MMP |
 | Verify by | Compare against lab data |
 | AI agent | `@pvt-simulation` |
@@ -683,9 +683,9 @@ Key patterns:
 
 | Aspect | Detail |
 |--------|--------|
-| Find the class | `src/main/java/neqsim/process/equipment/<package>/` |
+| Find the class | `neqsim-process/src/main/java/neqsim/process/equipment/<package>/` |
 | Read the interface | `*Interface.java` for method contracts |
-| Write tests first | Mirror location in `src/test/java/neqsim/` |
+| Write tests first | Mirror location in `neqsim-process/src/test/java/neqsim/` |
 | Verify by | `.\mvnw.cmd test -Dtest=YourTest` then `checkstyle:check` |
 | AI agent | `@neqsim-test` for test writing |
 
@@ -885,7 +885,7 @@ The JT effect is a thermodynamic property; the valve is process equipment.
 
 AI searches for existing valve tests:
 ```
-grep_search: "ThrottlingValve" in src/test/java/neqsim/
+grep_search: "ThrottlingValve" in neqsim-process/src/test/java/neqsim/
 → finds ValveTest.java with basic valve operations
 ```
 
@@ -961,7 +961,7 @@ Add to `TASK_LOG.md`:
 ### 2026-03-01 — JT cooling for rich gas across valve
 **Type:** A+B (Property + Process)
 **Keywords:** Joule-Thomson, JT, valve, isenthalpic, cooling, rich gas
-**Solution:** src/test/java/neqsim/process/equipment/valve/ValveJTTest.java
+**Solution:** neqsim-process/src/test/java/neqsim/process/equipment/valve/ValveJTTest.java
 **Notes:** Used SystemPrEos. JT coefficient ≈ 0.30 K/bar at 200 bar.
 Rich gas (C1-C5 + CO2) cools from 40°C to -5°C expanding to 50 bar.
 ```
@@ -974,7 +974,7 @@ Before writing anything, search for prior solutions:
 
 ```
 1. TASK_LOG.md     → keyword search for the topic
-2. Tests           → grep in src/test/java/neqsim/
+2. Tests           → grep in neqsim-process/src/test/java/neqsim/
 3. Notebooks       → ls examples/notebooks/
 4. Wiki            → docs/wiki/ (60+ topic files)
 5. Reference index → docs/REFERENCE_MANUAL_INDEX.md
@@ -1263,7 +1263,7 @@ Choose one or more of these output formats:
 
 ### Option 1: Write a Test (always do this)
 
-Put a test in `src/test/java/neqsim/<matching_package>/`. Tests are:
+Put a test in `neqsim-process/src/test/java/neqsim/<matching_package>/`. Tests are:
 - Searchable (grep finds them)
 - Runnable (proof the solution works)
 - Regression-proof (CI catches breakage)
@@ -1613,7 +1613,7 @@ troubleshooting.
 | Hardcoded exchange rates in formulas | Rate change requires editing every formula | Define `USD_TO_NOK = 10.5` as a variable; reference throughout |
 | Missing loss carry-forward in tax model | Tax paid in loss years, wrong NPV | Track cumulative tax loss per pool; only pay tax when taxable income > 0 |
 | Formula from memory without verification | Incorrect equations compound through calculation | Always verify governing equations against the applicable standard or textbook |
-| Old JAR in Python site-packages | `from neqsim import jneqsim` loads stale class | Use the devtools setup cell and `ns.JClass()` so notebooks load workspace classes from `target/classes` |
+| Old JAR in Python site-packages | `from neqsim import jneqsim` loads stale class | Use the devtools setup cell and `ns.JClass()` so notebooks load workspace module classes |
 | Report generator missing sections | Benchmark/uncertainty/risk data in results.json but absent from report | Add rendering to `build_sections()`, `build_word_report()`, AND `build_html_report()` for each data section |
 | Figure captions only from main notebook | Benchmark/uncertainty figures show generic captions | Add ALL figure filenames to `results.json["figure_captions"]` from every notebook |
 | Stale numbers in report_sections.json | Executive summary/conclusions don't match latest results | Write conclusions in `results.json["conclusions"]`; update `manual_sections` when parameters change |
@@ -1775,7 +1775,7 @@ Instructions:
 7. Update and run step3_report/generate_report.py
 8. Copy reusable outputs to proper locations:
    - Notebook → examples/notebooks/
-   - Tests → src/test/java/neqsim/
+   - Tests → neqsim-process/src/test/java/neqsim/
 9. Create a PR:
    git checkout -b task/[slug]
    git add examples/notebooks/ src/test/java/
@@ -1812,7 +1812,7 @@ extensions), contribute them back via PR:
 git checkout -b task/your-task-name
 
 # Copy and stage reusable outputs (don't commit task_solve/ contents)
-git add src/test/java/neqsim/...              # tests
+git add neqsim-process/src/test/java/neqsim/...              # tests
 git add examples/notebooks/...                 # notebooks
 # TASK_LOG.md remains local and is ignored by Git; do not stage it.
 

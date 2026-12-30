@@ -75,7 +75,7 @@ def code_identity():
     database or dependency update even if the adapter's source is unchanged.
     """
     files = list(HERE.glob("pvt_*.py"))
-    java = ROOT / "src/main/java/neqsim/pvtsimulation/util/PVTFluidStudy.java"
+    java = ROOT / "neqsim-process/src/main/java/neqsim/pvtsimulation/util/PVTFluidStudy.java"
     if java.exists():
         files.append(java)
     hashes = {
@@ -83,8 +83,8 @@ def code_identity():
         for path in sorted(files)
     }
     for directory in (
-        ROOT / "target/classes",
-        ROOT / "src/main/resources",
+        ROOT / "neqsim-process/target/classes",
+        ROOT / "neqsim-process/src/main/resources",
         ROOT / "neqsim-thermo/target/classes",
         ROOT / "neqsim-thermo/src/main/resources",
     ):
@@ -96,14 +96,15 @@ def code_identity():
                     ).hexdigest()
     jars = [
         path
-        for path in (ROOT / "target").glob("neqsim-*.jar")
+        for module in ("neqsim-process", "neqsim-thermo")
+        for path in (ROOT / module / "target").glob("neqsim-*.jar")
         if not any(
             marker in path.name for marker in ("-sources", "-javadoc", "original-")
         )
     ]
     classpath_file = ROOT / "target/neqsim-dev-classpath.txt"
     if jars:
-        dependencies = [sorted(jars)[-1]]
+        dependencies = sorted(jars)
     elif classpath_file.exists():
         dependencies = [
             Path(p)

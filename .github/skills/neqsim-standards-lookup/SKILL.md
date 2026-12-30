@@ -71,7 +71,7 @@ subagent may have no CLI access. Refresh it with `neqsim documents --index .`.
 
 ## Equipment → Standards Mapping
 
-NeqSim's standards database is in `src/main/resources/designdata/standards/`.
+NeqSim's standards database is in `neqsim-process/src/main/resources/designdata/standards/`.
 The index file `standards_index.csv` maps equipment types to applicable standards:
 
 | Equipment Type | Primary Standards | NeqSim CSV File |

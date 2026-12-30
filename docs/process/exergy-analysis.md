@@ -15,7 +15,7 @@ NeqSim provides a unified exergy API at three levels:
 | Flowsheet | `ProcessSystem` | One process area / single flowsheet |
 | Multi-area plant | `ProcessModel` | Full plants composed of multiple `ProcessSystem` areas |
 
-Results are returned as an [`ExergyAnalysisReport`](../../src/main/java/neqsim/process/util/exergy/ExergyAnalysisReport.java) — a structured, JSON-exportable object designed for large plants with hundreds of units.
+Results are returned as an [`ExergyAnalysisReport`](../../neqsim-process/src/main/java/neqsim/process/util/exergy/ExergyAnalysisReport.java) — a structured, JSON-exportable object designed for large plants with hundreds of units.
 
 ---
 

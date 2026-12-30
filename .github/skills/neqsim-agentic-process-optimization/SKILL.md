@@ -2,7 +2,7 @@
 name: neqsim-agentic-process-optimization
 version: "1.0.1"
 description: "Agentic closed-loop optimization of large multi-area NeqSim ProcessModel plants with convergence gating and equipment introspection. USE WHEN: an agent must optimize a live full-plant flowsheet (setpoints, compressor pressures, heater temperatures, routing fractions) across years/scenarios with surge/RVP/spec constraints and per-trial feasibility gating. Covers getAdjustableParameters, runUntilConverged, RunStatus, getOperatingPoint surge margins, RVP, copy() sweeps."
-last_verified: "2026-12-26"
+last_verified: "2026-12-30"
 requires:
   java_packages:
     - neqsim.process.automation
@@ -370,7 +370,7 @@ New Java methods (like `getOperatingPoint`, `runUntilConverged`,
 the Python classpath. Two supported paths:
 
 **A. Devtools (workspace classes, no repackaging)** — best for repo task
-notebooks; picks up `target/classes` ahead of the shaded JAR:
+notebooks; picks up `neqsim-process/target/classes` and `neqsim-thermo/target/classes` ahead of the shaded JAR:
 
 ```python
 import os, sys

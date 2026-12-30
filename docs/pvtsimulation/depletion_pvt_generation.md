@@ -40,7 +40,7 @@ wet withdrawal protocols and critical-degenerate splits remain rejected.
 `NativeCceHandoffTest` verifies provenance/ownership, both EOS selections, no-flow
 and phase limits, failures, named cell/separator conservation, independent pure
 SRK pressure-equation roots and six binary SRK coexistence states. The bounded
-[independent reference](../../src/test/resources/neqsim/pvtsimulation/native-cce/README.md)
+[independent reference](../../neqsim-process/src/test/resources/neqsim/pvtsimulation/native-cce/README.md)
 contains explicit inputs and outputs. These are analytical software checks, not
 measured laboratory calibration/holdouts or an accepted laboratory-to-field chain.
 The native CVD saturation-reference refinement below remains separate from closed-mass CCE.
@@ -134,7 +134,7 @@ wet/critical qualification or recoverable-reserves acceptance.
 
 ### Independent binary qualification and the CVD saturation reference
 
-The [reproducible binary SRK audit](../../src/test/resources/neqsim/pvtsimulation/native-depletion/README.md)
+The [reproducible binary SRK audit](../../neqsim-process/src/test/resources/neqsim/pvtsimulation/native-depletion/README.md)
 adds independent phase-equilibrium, lever-rule and gas-withdrawal predictions for
 nine synthetic DLE/CVD states. In the archived audit, the phase-count scan gave
 359.241739 bara against the independent upper dew of 359.245071 bara. The
@@ -327,7 +327,7 @@ for the one-mole fixtures. These bounds establish numerical consistency within
 the stated synthetic cases, not measured-fluid accuracy or near-critical validity.
 
 Full equations, probe inputs, predictions and provenance are retained in
-`src/test/resources/neqsim/pvtsimulation/native-wet-cce`.
+`neqsim-process/src/test/resources/neqsim/pvtsimulation/native-wet-cce`.
 
 
 ## Native wet differential liberation
@@ -350,7 +350,7 @@ are recomputed from retained inventories before properties or separation are rea
 `WetDleHandoffTest` compares a methane/n-decane/water SRK path at 350 K and
 200/100/50 bara against six independent fugacity equations and three component
 balances, followed by complete gas removal. Inputs, equations and complete
-reference outputs are in `src/test/resources/neqsim/pvtsimulation/native-wet-dle`.
+reference outputs are in `neqsim-process/src/test/resources/neqsim/pvtsimulation/native-wet-dle`.
 Frozen relative volume and absolute phase-composition/amount bounds are 1e-8;
 whole-cell component closure is 1e-10 mol for the one-mole fixture. Tests also
 check two-liquid no-gas behavior, checkpoint ownership, repeat replay, separator
@@ -407,7 +407,7 @@ Its 108 additional reference-only controls cover classic SRK/PR, volume correcti
 off/on and nearby T/P. Analytic extensivity and fresh homogeneous constructions
 verify this energy calculation; they do not qualify a new depletion path or an
 independently calibrated or measured fluid. See the frozen EOS-control scope in
-`src/test/resources/neqsim/pvtsimulation/fixed-cell-feasible-gibbs/`.
+`neqsim-process/src/test/resources/neqsim/pvtsimulation/fixed-cell-feasible-gibbs/`.
 
 Precise occupied-volume restoration reuses the already flashed, density-initialized
 and refined endpoint for its first volume check. It flashes again after any gas
@@ -416,7 +416,7 @@ the bounded zero-inventory registration controls in `FixedCellInitialStateTest`.
 Zero registered components retain exactly zero moles; the existing equilibrium,
 volume and component bounds remain unchanged. The legacy saturation-scan route
 keeps its existing flash sequence. See the reproducible initial-state evidence in
-`src/test/resources/neqsim/pvtsimulation/fixed-cell-initial-state/`.
+`neqsim-process/src/test/resources/neqsim/pvtsimulation/fixed-cell-initial-state/`.
 
 This explicit initial-volume convention does **not** infer a wet upper dew point,
 normalize measured PVT to saturation, replace `replayNative`'s upper-dew protocol,
@@ -426,7 +426,7 @@ protocol; an attractive numerical match cannot change that protocol's identity.
 Keep original/tuned laboratory calibration and whole-experiment holdouts separate
 from reservoir-volume matching and held-out field pressures/GOR/composition.
 
-The [independent reference and reproduction instructions](../../src/test/resources/neqsim/pvtsimulation/fixed-cell/README.md)
+The [independent reference and reproduction instructions](../../neqsim-process/src/test/resources/neqsim/pvtsimulation/fixed-cell/README.md)
 cover the original 216 synthetic states across 72 complete pressure paths and 480
 additional states across 96 five-pressure paths, including wet gas without
 oil, nearby temperatures and three sample sizes. Both checkpoint selections and
@@ -436,9 +436,9 @@ measured laboratory/field accuracy, critical or global phase-stability acceptanc
 ## Dry phase-changing fixed-cell experiment
 
 For an independently declared **dry** initial-volume experiment, select
-[`DepletionPvtHistoryGenerator.replayNativeDryPhaseChangingFixedCell`](../../src/main/java/neqsim/pvtsimulation/util/DepletionPvtHistoryGenerator.java).
+[`DepletionPvtHistoryGenerator.replayNativeDryPhaseChangingFixedCell`](../../neqsim-process/src/main/java/neqsim/pvtsimulation/util/DepletionPvtHistoryGenerator.java).
 Its core API is
-[`ConstantVolumeDepletion.runDryPhaseChangingFixedCellDepletion`](../../src/main/java/neqsim/pvtsimulation/simulation/ConstantVolumeDepletion.java).
+[`ConstantVolumeDepletion.runDryPhaseChangingFixedCellDepletion`](../../neqsim-process/src/main/java/neqsim/pvtsimulation/simulation/ConstantVolumeDepletion.java).
 Both preserve the
 explicit first occupied volume and permit oil to appear or disappear while gas
 remains present. `FixedCellResult.allowsDryPhaseChanges()` records this opt-in in
@@ -457,7 +457,7 @@ This does not infer a wet upper dew or qualify near-critical gas condensates.
 
 The following one-mole synthetic example is compiled and executed directly from
 this guide by
-[`DryFixedCellPhaseTransitionTest`](../../src/test/java/neqsim/pvtsimulation/util/DryFixedCellPhaseTransitionTest.java).
+[`DryFixedCellPhaseTransitionTest`](../../neqsim-process/src/test/java/neqsim/pvtsimulation/util/DryFixedCellPhaseTransitionTest.java).
 The two checkpoints are separately labeled numerical controls, not an experimental
 EOS tune. The whole-experiment identity includes the initial-volume convention;
 separator volumes remain actual volumes at the final stated pressure and
@@ -516,7 +516,7 @@ Retained and withdrawn separator products are available separately, with no
 withdrawn product at the initial state. These are laboratory protocol predictions,
 not independently predicted field production or recoverable reserves.
 
-The [complete independent reference](../../src/test/resources/neqsim/pvtsimulation/fixed-cell-transitions/README.md)
+The [complete independent reference](../../neqsim-process/src/test/resources/neqsim/pvtsimulation/fixed-cell-transitions/README.md)
 covers 27 experiments / 243 states, 272.5/275/277.5 K, methane mole fractions
 0.94/0.95/0.96, coarse/refined schedules and initially gas/oil cells. Tests use
 0.001/1/1000 mol and both frozen checkpoint selections. Cubic roots, binary
@@ -556,7 +556,7 @@ published only after all pressure steps and separator balances succeed. Existing
 1e-12 log-fugacity/volume and component/Gibbs/critical-degeneracy gates remain.
 Neither shared flash defaults nor EOS parameters change.
 
-The [complete executable qualification](../../src/test/java/neqsim/pvtsimulation/util/WetGasFixedCellHandoffTest.java)
+The [complete executable qualification](../../neqsim-process/src/test/java/neqsim/pvtsimulation/util/WetGasFixedCellHandoffTest.java)
 is an output-bearing laboratory-to-separator example: it builds both labeled
 synthetic checkpoints, replays each full path, checks every retained/withdrawn
 component and all separator products, and writes every case outcome to
@@ -564,7 +564,7 @@ component and all separator products, and writes every case outcome to
 298.15 K; reported product volumes are actual volumes at that stated basis.
 Original/tuned labels in this numerical control do not claim measured calibration.
 
-The [independent reference and frozen scope](../../src/test/resources/neqsim/pvtsimulation/wet-gas-fixed-cell/README.md)
+The [independent reference and frozen scope](../../neqsim-process/src/test/resources/neqsim/pvtsimulation/wet-gas-fixed-cell/README.md)
 cover classic unshifted binary SRK methane/water at 440/450/460 K, water mole
 fractions 0.05/0.08/0.10, three sample scales and ten pressures from 200 to 2 bara.
 They solve cubic branches, a binary common tangent and the phase lever rule
@@ -574,7 +574,7 @@ accuracy. Additional off-grid qualification uses 27 complete paths at
 442.5/452.5/457.5 K, water fractions 0.06/0.085/0.095 and three intermediate
 sample scales, with 20 pressures from 200 to 2 bara. Its 540 independent reference
 states give 1080 comparisons across both checkpoint selections, at the original
-unchanged bounds. The [complete off-grid receipt](../../src/test/resources/neqsim/pvtsimulation/wet-gas-fixed-cell/OFFGRID_VALIDATION.md)
+unchanged bounds. The [complete off-grid receipt](../../neqsim-process/src/test/resources/neqsim/pvtsimulation/wet-gas-fixed-cell/OFFGRID_VALIDATION.md)
 retains every declared case and the current-master compatibility evidence.
 Each pressure schedule is its own explicit experiment protocol; the longer paths
 do not establish equality across different withdrawal schedules or timestep convergence.

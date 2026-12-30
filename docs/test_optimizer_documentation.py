@@ -9,11 +9,11 @@ EXTERNAL_GUIDE = DOCS_DIR / "integration" / "EXTERNAL_OPTIMIZER_INTEGRATION.md"
 OVERVIEW = DOCS_DIR / "process" / "optimization" / "OPTIMIZATION_OVERVIEW.md"
 PROCESS_EVALUATOR = (
     REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/util/optimizer/ProcessSimulationEvaluator.java"
+    / "neqsim-process/src/main/java/neqsim/process/util/optimizer/ProcessSimulationEvaluator.java"
 )
 MODEL_EVALUATOR = (
     REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/util/optimizer/ProcessModelSimulationEvaluator.java"
+    / "neqsim-process/src/main/java/neqsim/process/util/optimizer/ProcessModelSimulationEvaluator.java"
 )
 GATEWAY_GUIDES = (
     DOCS_DIR / "process" / "optimization" / "batch-studies.md",

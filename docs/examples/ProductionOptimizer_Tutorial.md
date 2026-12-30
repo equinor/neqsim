@@ -54,7 +54,7 @@ The `ProductionOptimizer` is a general-purpose optimization utility for NeqSim p
 
 
 ## 2. Setup and Imports
-Run cells in order. In a compiled NeqSim checkout, the setup uses `target/classes`;
+Run cells in order. In a compiled NeqSim checkout, the setup uses workspace module classes;
 in Colab it installs NeqSim 3.20.0 or later if missing. Restart the kernel after
 changing Java classes or upgrading NeqSim. All examples use illustrative equipment
 ratings, absolute pressure, and mass flow in kg/hr.
@@ -99,7 +99,7 @@ if PROJECT_ROOT is None:
                            "--detach", "FETCH_HEAD"])
     print(f"Fetched NeqSim documentation source: {source_ref}")
 
-if not (PROJECT_ROOT / "target/classes/neqsim/thermo/system/SystemSrkEos.class").is_file():
+if not (PROJECT_ROOT / "neqsim-thermo/target/classes/neqsim/thermo/system/SystemSrkEos.class").is_file():
     # Requires Git and JDK 17+ before the first source build.
     # The Maven wrapper downloads its own Maven distribution and dependencies.
     wrapper = "mvnw.cmd" if os.name == "nt" else "mvnw"
@@ -119,7 +119,7 @@ from neqsim_dev_setup import neqsim_classes, neqsim_init
 
 ns = neqsim_classes(neqsim_init(project_root=PROJECT_ROOT,
                               recompile=False, verbose=False))
-NEQSIM_MODE = "workspace target/classes"
+NEQSIM_MODE = "workspace module classes"
 import matplotlib.pyplot as plt
 import numpy as np
 from neqsim import jneqsim
@@ -168,7 +168,7 @@ print(f"Available search modes: {[str(m) for m in SearchMode.values()]}")
 
 ```
 All NeqSim classes imported OK
-NeqSim source: workspace target/classes
+NeqSim source: workspace module classes
 NeqSim ProductionOptimizer loaded successfully!
 Available search modes: ['BINARY_FEASIBILITY', 'GOLDEN_SECTION_SCORE', 'NELDER_MEAD_SCORE', 'PARTICLE_SWARM_SCORE', 'GRADIENT_DESCENT_SCORE']
 ```

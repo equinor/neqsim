@@ -9,8 +9,8 @@ Use this workflow to verify the simulated sequence from emergency shutdown (ESD)
 
 The maintained implementation evidence is:
 
-- [ESDBlowdownSystemExample.java](../../src/test/java/neqsim/process/util/example/ESDBlowdownSystemExample.java), an executable end-to-end example;
-- [BlowdownValveESDSystemTest.java](../../src/test/java/neqsim/process/equipment/valve/BlowdownValveESDSystemTest.java), including the focused `testPressureReliefViaBlowdown` regression.
+- [ESDBlowdownSystemExample.java](../../neqsim-process/src/test/java/neqsim/process/util/example/ESDBlowdownSystemExample.java), an executable end-to-end example;
+- [BlowdownValveESDSystemTest.java](../../neqsim-process/src/test/java/neqsim/process/equipment/valve/BlowdownValveESDSystemTest.java), including the focused `testPressureReliefViaBlowdown` regression.
 
 The reported pressures, flows, valve positions, and flare loads depend on the fluid, inventory, equipment parameters, event timing, and time step. Run the current model to obtain results; do not treat example output or generic percentages as design criteria.
 

@@ -43,7 +43,7 @@ bridge = AgentBridge(task_dir="task_solve/2026-04-08_my_task")
 # AgentBridge auto-detects the NeqSim project root and runner workers expose
 # NEQSIM_PROJECT_ROOT plus <repo>/devtools to notebooks. Task notebooks should
 # use neqsim_dev_setup/ns.* so workspace Java classes are loaded directly from
-# target/classes.
+# neqsim-process/target/classes and neqsim-thermo/target/classes.
 
 # Submit a notebook — produces an executed .ipynb with all cell outputs
 job_id = bridge.submit_notebook(
@@ -209,7 +209,7 @@ save_result({"power_kW": final_power, "temperature_C": final_temp})
 | `NEQSIM_JOB_ARGS` | JSON string with job arguments |
 | `NEQSIM_OUTPUT_DIR` | Directory for result files |
 | `NEQSIM_CHECKPOINT_PATH` | Path for checkpoint file |
-| `NEQSIM_MODE` | `"devtools"` (checkout `target/classes`) or `"packaged"` (no checkout, e.g. plugin install: the `neqsim` pip package JAR) |
+| `NEQSIM_MODE` | `"devtools"` (checkout `neqsim-process/target/classes` and `neqsim-thermo/target/classes`) or `"packaged"` (no checkout, e.g. plugin install: the `neqsim` pip package JAR) |
 | `NEQSIM_PROJECT_ROOT` | NeqSim project root (devtools mode only) |
 
 ## Task Progress (Context Survival)

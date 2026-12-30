@@ -53,7 +53,7 @@ REFERENCE_MANUAL_INDEX = DOCS / "REFERENCE_MANUAL_INDEX.md"
 STANDARDS_LANDING_PAGE = DOCS / "standards/README.md"
 PVT_SEPARATOR_TEST = (
     DOCS.parent
-    / "src/test/java/neqsim/pvtsimulation/PvtSimulationDocumentationTest.java"
+    / "neqsim-process/src/test/java/neqsim/pvtsimulation/PvtSimulationDocumentationTest.java"
 )
 E300_IMPORT_PAGE = DOCS / "pvtsimulation/eclipse_e300_fluid_import.md"
 E300_READER = (
@@ -61,16 +61,16 @@ E300_READER = (
     / "neqsim-thermo/src/main/java/neqsim/thermo/util/readwrite/EclipseFluidReadWrite.java"
 )
 E300_READER_TEST = (
-    DOCS.parent / "src/test/java/neqsim/thermo/util/readwrite/"
+    DOCS.parent / "neqsim-process/src/test/java/neqsim/thermo/util/readwrite/"
     "EclipseFluidReadWriteTest.java"
 )
 EROSION_GUIDE = DOCS / "pvtsimulation/flowassurance/erosion_prediction.md"
 EROSION_SOURCE = (
-    DOCS.parent / "src/main/java/neqsim/pvtsimulation/flowassurance/"
+    DOCS.parent / "neqsim-process/src/main/java/neqsim/pvtsimulation/flowassurance/"
     "ErosionPredictionCalculator.java"
 )
 EROSION_TEST = (
-    DOCS.parent / "src/test/java/neqsim/pvtsimulation/flowassurance/"
+    DOCS.parent / "neqsim-process/src/test/java/neqsim/pvtsimulation/flowassurance/"
     "ErosionPredictionCalculatorTest.java"
 )
 

@@ -74,7 +74,7 @@ fluid.setMixingRule("classic")
 `neqsim_init()` starts a JVM with this classpath (in priority order):
 
 1. **`neqsim-mcp-server/target/classes/`** and its source resources — MCP runner classes
-2. **`target/classes/`** and **`src/main/resources/`** — process classes and resources
+2. **`neqsim-process/target/classes/`** and **`neqsim-thermo/target/classes/`**, plus each module's resources — core classes and resources
 3. **Maven runtime dependencies** — third-party libraries resolved from the process POM
 
 Packaged NeqSim JARs are not placed on the source-checkout classpath. Restart the
@@ -97,7 +97,7 @@ process. Once classes are loaded, they cannot be reloaded. This means:
 |-----------|-----------------------------------|
 | `ns.PROJECT_ROOT` | Path to the checkout, or `None` in packaged-JAR mode |
 | `ns.JClass` | JPype shortcut for looking up Java classes |
-| `ns.REQUESTED_SOURCE` | Resolved path to the requested JAR or checkout's `target/classes` |
+| `ns.REQUESTED_SOURCE` | Resolved path to the requested JAR or checkout's process-module classes |
 | `ns.LOADED_SOURCE` | Path obtained from the loaded NeqSim class and verified against the request |
 | `ns.LOADED_SHA256` | SHA-256 captured at managed JAR startup and checked on reuse. Class directories and JVMs started outside this module return `None`. |
 
@@ -225,7 +225,7 @@ but has two limitations for development:
    package, not the Java package. That's why we use `jpype.JClass()` with
    fully qualified class names instead.
 
-The `devtools/` approach loads classes directly from `target/classes/`,
+The `devtools/` approach loads classes directly from the process and thermodynamics module output directories,
 giving you instant access to any Java change you compile.
 
 ## Project root detection

@@ -371,7 +371,7 @@ flash on a copy and reproduce each component by summing phase fraction times
 phase composition. If a candidate fails, the group keeps its physical returns.
 The next physical pass must still meet the configured convergence tests.
 
-See [CoordinatedRecycleMaterialTest](https://github.com/equinor/neqsim/blob/master/src/test/java/neqsim/process/equipment/util/CoordinatedRecycleMaterialTest.java)
+See [CoordinatedRecycleMaterialTest](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/test/java/neqsim/process/equipment/util/CoordinatedRecycleMaterialTest.java)
 for the two-return methane/heptane example and an infeasible secant step.
 
 ### Convergence Diagnostics

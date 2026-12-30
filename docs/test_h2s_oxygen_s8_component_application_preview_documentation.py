@@ -5,11 +5,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/chemicalreactions/h2s_oxygen_s8_component_application_preview.md"
 SOURCE = ROOT / (
-    "src/main/java/neqsim/process/equipment/reactor/"
+    "neqsim-process/src/main/java/neqsim/process/equipment/reactor/"
     "AqueousHydrogenSulfideOxidationS8ComponentApplicationPreview.java"
 )
 TEST = ROOT / (
-    "src/test/java/neqsim/process/equipment/reactor/"
+    "neqsim-process/src/test/java/neqsim/process/equipment/reactor/"
     "AqueousHydrogenSulfideOxidationS8ComponentApplicationPreviewTest.java"
 )
 

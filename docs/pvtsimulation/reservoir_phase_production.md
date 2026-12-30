@@ -83,8 +83,8 @@ retaining its dry two-hydrocarbon-phase requirement and fixed 1.01325 bara /
 
 ### Independent gas-only laboratory-to-tank chain
 
-[`IndependentGasLabTankTest`](../../src/test/java/neqsim/pvtsimulation/util/IndependentGasLabTankTest.java)
-and its [complete reference protocol and data](../../src/test/resources/neqsim/pvtsimulation/gas-lab-tank/README.md)
+[`IndependentGasLabTankTest`](../../neqsim-process/src/test/java/neqsim/pvtsimulation/util/IndependentGasLabTankTest.java)
+and its [complete reference protocol and data](../../neqsim-process/src/test/resources/neqsim/pvtsimulation/gas-lab-tank/README.md)
 provide a separate, independently calculated binary-SRK benchmark. One synthetic
 closed-cell laboratory point identifies the sole interaction parameter; a whole
 420 K CCE is held out before the calibrated checkpoint enters the reservoir.
@@ -99,14 +99,14 @@ independent analytical solution, with 1 through 1,024 explicit substeps for
 alternating injection and equal injection/production. Withdrawal-only,
 injection-only and no-flow endpoints are invariant under refinement. A constant
 total inventory still changes composition according to the exponential mixing
-limit. The [frozen refinement scope](../../src/test/resources/neqsim/pvtsimulation/gas-lab-tank/REFINEMENT_SCOPE.md)
+limit. The [frozen refinement scope](../../neqsim-process/src/test/resources/neqsim/pvtsimulation/gas-lab-tank/REFINEMENT_SCOPE.md)
 retains the failed 1 mol target at 64 substeps and tests finer meshes against the
 same target. The four-substep finite-protocol benchmark above must not be treated
 as a converged continuous-flow answer. These limits assume uniform gas mixing
 and prescribed molar rates; they do not qualify well inflow, relative permeability
 or spatial displacement.
 
-The [unequal-sigma inversion reference](../../src/test/resources/neqsim/pvtsimulation/gas-lab-tank/WEIGHTED_SCOPE.md)
+The [unequal-sigma inversion reference](../../neqsim-process/src/test/resources/neqsim/pvtsimulation/gas-lab-tank/WEIGHTED_SCOPE.md)
 adds declared synthetic pressure perturbations and independently minimizes the
 calibration-only weighted objective. It compares unequal and equal sigmas,
 common sigma scaling, held-out exclusion, an inactive upper bound and an active
@@ -122,7 +122,7 @@ volume, and no recoverable-reserves interpretation is introduced.
 ### Existing two-phase consistency and refinement checks
 
 The full reproducible example is
-[`PhaseWithdrawalReservoirHistoryTest`](../../src/test/java/neqsim/pvtsimulation/util/PhaseWithdrawalReservoirHistoryTest.java).
+[`PhaseWithdrawalReservoirHistoryTest`](../../neqsim-process/src/test/java/neqsim/pvtsimulation/util/PhaseWithdrawalReservoirHistoryTest.java).
 It defines untuned PR/classic methane/n-heptane, a 100 m3 tank at 323.15 K and
 80 bara, initial gas/oil volume fractions 0.7/0.3, and one 86400 s interval:
 80000 mol gas and 20000 mol oil withdrawn, with 2000 mol methane and 100 mol
@@ -153,7 +153,7 @@ a 1017.3 m3 forward case. A held-out pressure shifted by 5 bara with 0.5 bara
 sigma gives held-out chi-square 100.000006 and does not enter the fit. These
 are numerical checks with deliberately synthetic observations, not field accuracy.
 
-[`PvtSeparatorPathTest`](../../src/test/java/neqsim/pvtsimulation/util/PvtSeparatorPathTest.java)
+[`PvtSeparatorPathTest`](../../neqsim-process/src/test/java/neqsim/pvtsimulation/util/PvtSeparatorPathTest.java)
 also checks an independent stock-tank flash, offgas condensation, explicit final
 conditions, water accounting and ownership. Existing CVD/DLE generator tests guard
 the shared implementation. These establish analytical/numerical software behavior,
@@ -186,7 +186,7 @@ pressure likelihood. In-place pore volume is not recoverable reserves.
 
 ## Independent binary two-phase numerical chain
 
-The [binary PR reference](../../src/test/resources/neqsim/pvtsimulation/binary-tank/SCOPE.md)
+The [binary PR reference](../../neqsim-process/src/test/resources/neqsim/pvtsimulation/binary-tank/SCOPE.md)
 adds finite-protocol two-phase predictions independently of NeqSim. Its standard-library
 oracle isolates cubic roots by derivative extrema/bisection, solves liquid/vapor
 fugacity equality for binary tie lines, applies the lever rule and bisects pressure
@@ -217,7 +217,7 @@ The fourth pressure, produced composition and GOR are held out. The native
 at the fitted volume, independent reference inventories, held-out exclusion,
 failed-trial restart and byte-identical EOS checkpoints. It also compares matched
 finite protocols at 1/2/4/8/16 substeps. No finite subdivision count is silently
-called a converged continuous-flow result. The [retained reference values](../../src/test/resources/neqsim/pvtsimulation/binary-tank/reference.json)
+called a converged continuous-flow result. The [retained reference values](../../neqsim-process/src/test/resources/neqsim/pvtsimulation/binary-tank/reference.json)
 and frozen tolerances make the numerical benchmark reproducible.
 
 | Interval | Reference pressure, bara | Produced methane, mol/mol | Reference surface GOR, m3/m3 |
@@ -230,7 +230,7 @@ and frozen tolerances make the numerical benchmark reproducible.
 Run the oracle's `test_*.py` modules with unittest discovery. Compile the workspace
 and dependency classpath, then run `devtools/tests/reservoir/test_binary_reservoir_java.py` through
 pytest in its own process with `NEQSIM_TEST_RESERVOIR_JAVA=1`. The test owns its JVM
-and validates that history classes come from workspace `target/classes`. CI performs
+and validates that history classes come from the workspace process-module classes. CI performs
 both commands explicitly and retains numerical diagnostics in its log.
 
 This strengthens **independent synthetic numerical qualification** of the existing
@@ -279,7 +279,7 @@ check does not establish temporal or phase feasibility; the existing
 withdrawal-before-injection availability checks still apply. It adds no replay
 TP flash and leaves measured-component replay unchanged.
 
-The [same-sample benchmark](../../src/test/resources/neqsim/pvtsimulation/binary-tank/SAME_SAMPLE_SCOPE.md)
+The [same-sample benchmark](../../neqsim-process/src/test/resources/neqsim/pvtsimulation/binary-tank/SAME_SAMPLE_SCOPE.md)
 keeps methane0.8/n-heptane0.2 throughout the laboratory and initial tank. It uses
 the same independent PR constants and600K/200bara kij identification as the binary
 family test, retains the entire650K CCE holdout, and adds an entire323.15K
@@ -292,7 +292,7 @@ split initializes100m3. Four prescribed extraction/injection intervals and a
 single288.15K/1.01325bara separator give independently predicted pressures,
 produced compositions and final-basis GOR. The first three pressures alone fit
 volume over[80,120]m3; the final pressure/composition/GOR are held out. The
-[complete reference outputs](../../src/test/resources/neqsim/pvtsimulation/binary-tank/same-sample-reference.json)
+[complete reference outputs](../../neqsim-process/src/test/resources/neqsim/pvtsimulation/binary-tank/same-sample-reference.json)
 and native receipts preserve the numerical results, frozen bounds and runtime.
 The Java test `SampleCompositionReservoirHistoryTest` checks the factory call,
 named-basis conservation, gas/oil/wet limits, duplicate/unsupported phase guards,

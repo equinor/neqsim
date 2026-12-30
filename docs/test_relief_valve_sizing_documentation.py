@@ -8,7 +8,7 @@ REPOSITORY_ROOT = DOCS_DIR.parent
 GUIDE = DOCS_DIR / "safety" / "relief_valve_sizing_api.md"
 SAFETY_INDEX = DOCS_DIR / "safety" / "README.md"
 SOURCE = (
-    REPOSITORY_ROOT / "src/main/java/neqsim/process/util/fire/ReliefValveSizing.java"
+    REPOSITORY_ROOT / "neqsim-process/src/main/java/neqsim/process/util/fire/ReliefValveSizing.java"
 )
 
 

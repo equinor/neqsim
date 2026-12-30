@@ -121,8 +121,8 @@ def test_checkout_ignores_packaged_jars_and_prefers_mcp_module_outputs(
         str(tmp_path / "neqsim-mcp-server" / "src" / "main" / "resources"),
         str(tmp_path / "neqsim-thermo" / "target" / "classes"),
         str(tmp_path / "neqsim-thermo" / "src" / "main" / "resources"),
-        str(tmp_path / "target" / "classes"),
-        str(tmp_path / "src" / "main" / "resources"),
+        str(tmp_path / "neqsim-process" / "target" / "classes"),
+        str(tmp_path / "neqsim-process" / "src" / "main" / "resources"),
         "dependency.jar",
     ]
     assert verified == [
@@ -220,7 +220,7 @@ def test_legacy_embedded_mcp_output_forces_compile_even_when_modules_exist(
 
 def test_transport_only_mcp_output_forces_compile(monkeypatch, tmp_path):
     for name in (
-        "target/classes/neqsim/thermo/System.class",
+        "neqsim-process/target/classes/neqsim/thermo/System.class",
         "neqsim-mcp-server/target/classes/neqsim/mcp/server/Server.class",
     ):
         path = tmp_path / name
@@ -268,7 +268,7 @@ def test_reuses_running_jvm_without_locating_another_jdk(monkeypatch, tmp_path):
     runner.parent.mkdir(parents=True)
     runner.touch()
     (module / "pom.xml").touch()
-    core_classes = tmp_path / "target/classes"
+    core_classes = tmp_path / "neqsim-process/target/classes"
     core_classes.mkdir(parents=True)
     (tmp_path / "neqsim-thermo/target/classes").mkdir(parents=True)
     (tmp_path / "pom.xml").touch()
@@ -387,7 +387,12 @@ def test_reused_mcp_runner_rejects_classes_rebuilt_after_start(monkeypatch, tmp_
 
 @pytest.mark.parametrize(
     "pom_name",
-    ["pom.xml", "pom-process.xml", "neqsim-thermo/pom.xml", "neqsim-mcp-server/pom.xml"],
+    [
+        "pom.xml",
+        "neqsim-process/pom.xml",
+        "neqsim-thermo/pom.xml",
+        "neqsim-mcp-server/pom.xml",
+    ],
 )
 def test_dependency_classpath_cache(tmp_path, monkeypatch, pom_name):
     """A changed module POM or missing dependency triggers cache regeneration."""

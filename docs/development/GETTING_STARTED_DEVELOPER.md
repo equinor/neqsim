@@ -63,11 +63,12 @@ cd neqsim
 neqsim/
 ├── neqsim-thermo/
 │   ├── src/main/java/neqsim/   # Thermodynamics, flash operations, properties, chemistry
-│   ├── src/test/java/neqsim/   # Thermodynamics module tests
+│   ├── neqsim-thermo/src/test/java/neqsim/    # Thermodynamics module tests
 │   └── src/main/resources/     # Thermodynamic databases and resources
-├── src/main/java/neqsim/       # Process, fluid mechanics, PVT and remaining core code
-├── src/test/java/neqsim/       # Process and cross-module tests
-├── src/main/resources/         # Process resources and fiscal data
+├── neqsim-process/
+│   ├── src/main/java/neqsim/   # Process, fluid mechanics, PVT and remaining core code
+│   ├── neqsim-process/src/test/java/neqsim/   # Process and cross-module tests
+│   └── src/main/resources/     # Process resources and fiscal data
 │
 ├── docs/                       # Documentation (markdown)
 ├── examples/                   # Jupyter notebooks, Java examples
@@ -115,12 +116,12 @@ Choose the contribution type that fits your goal:
    ```
 
 3. **Make changes**:
-   - Edit code in `src/main/java/neqsim/`
+   - Edit code in `neqsim-process/src/main/java/neqsim/` or the owning thermo module
    - Follow [CODE_PATTERNS.md](CODE_PATTERNS.md) for examples
    - Add JavaDoc (required for all public methods)
 
 4. **Add tests**:
-   - Create/update test in `src/test/java/neqsim/` (mirror structure)
+   - Create/update tests in the owning module's `src/test/java/` tree
    - Extend `NeqSimTest` base class
    - Use descriptive test method names
 
@@ -188,7 +189,7 @@ Then follow the workflow in `task_solve/<your_task>/README.md`:
 **After completing**:
 - Copy reusable outputs to main repo:
   - Notebooks → `examples/notebooks/`
-  - Tests → `src/test/java/neqsim/`
+  - Tests → the owning module's `neqsim-process/src/test/java/neqsim/` or `neqsim-thermo/src/test/java/neqsim/`
   - Docs → `docs/`
 - Add entry to `docs/development/TASK_LOG.md`
 - Create PR with promoted files
@@ -565,8 +566,8 @@ git fetch origin && git rebase origin/master
 ```
 
 ### File Locations
-- Production code: `src/main/java/neqsim/`
-- Tests: `src/test/java/neqsim/`
+- Production code: `neqsim-process/src/main/java/neqsim/`
+- Tests: `neqsim-process/src/test/java/neqsim/`
 - Documentation: `docs/`
 - Examples: `examples/`
 - Your work: `task_solve/`

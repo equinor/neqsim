@@ -11,28 +11,28 @@ PACKAGE_INDEX = ROOT / "docs/chemicalreactions/README.md"
 REFERENCE_INDEX = ROOT / "docs/REFERENCE_MANUAL_INDEX.md"
 DIAGNOSTICS = (
     ROOT
-    / "src/main/java/neqsim/process/equipment/reactor/"
+    / "neqsim-process/src/main/java/neqsim/process/equipment/reactor/"
     / "KineticReactionDiagnostics.java"
 )
 QUALIFICATION = (
     ROOT
-    / "src/main/java/neqsim/process/equipment/reactor/"
+    / "neqsim-process/src/main/java/neqsim/process/equipment/reactor/"
     / "KineticReactionQualification.java"
 )
 HYDRATION_KINETICS = (
     ROOT
-    / "src/main/java/neqsim/process/equipment/reactor/"
+    / "neqsim-process/src/main/java/neqsim/process/equipment/reactor/"
     / "AqueousCO2HydrationKinetics.java"
 )
 PRESSURE_KINETICS = (
     ROOT
-    / "src/main/java/neqsim/process/equipment/reactor/"
+    / "neqsim-process/src/main/java/neqsim/process/equipment/reactor/"
     / "AqueousCO2PressureKinetics.java"
 )
 SYSTEM_INTERFACE = ROOT / "neqsim-thermo/src/main/java/neqsim/thermo/system/SystemInterface.java"
 JAVA_TEST = (
     ROOT
-    / "src/test/java/neqsim/documentation/"
+    / "neqsim-process/src/test/java/neqsim/documentation/"
     / "CO2TransportReactionKineticsDocumentationTest.java"
 )
 

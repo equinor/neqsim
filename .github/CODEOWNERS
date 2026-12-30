@@ -8,39 +8,39 @@
 * @EvenSol
 
 # Thermodynamics and physical properties
-/src/main/java/neqsim/thermo/ @EvenSol
-/src/main/java/neqsim/thermodynamicoperations/ @EvenSol
-/src/main/java/neqsim/physicalproperties/ @EvenSol
-/src/test/java/neqsim/thermo/ @EvenSol
-/src/test/java/neqsim/thermodynamicoperations/ @EvenSol
-/src/test/java/neqsim/physicalproperties/ @EvenSol
+/neqsim-thermo/src/main/java/neqsim/thermo/ @EvenSol
+/neqsim-thermo/src/main/java/neqsim/thermodynamicoperations/ @EvenSol
+/neqsim-thermo/src/main/java/neqsim/physicalproperties/ @EvenSol
+/neqsim-process/src/test/java/neqsim/thermo/ @EvenSol
+/neqsim-process/src/test/java/neqsim/thermodynamicoperations/ @EvenSol
+/neqsim-process/src/test/java/neqsim/physicalproperties/ @EvenSol
 
 # Process simulation
-/src/main/java/neqsim/process/ @EvenSol
-/src/test/java/neqsim/process/ @EvenSol
+/neqsim-process/src/main/java/neqsim/process/ @EvenSol
+/neqsim-process/src/test/java/neqsim/process/ @EvenSol
 /docs/process/ @EvenSol
 
 # Governed engineering workflows
-/src/main/java/neqsim/process/engineering/ @EvenSol
-/src/test/java/neqsim/process/engineering/ @EvenSol
-/src/main/resources/neqsim/process/engineering/ @EvenSol
+/neqsim-process/src/main/java/neqsim/process/engineering/ @EvenSol
+/neqsim-process/src/test/java/neqsim/process/engineering/ @EvenSol
+/neqsim-process/src/main/resources/neqsim/process/engineering/ @EvenSol
 /docs/integration/process-to-engineering-simulator.md @EvenSol
 /docs/integration/engineering-production-vertical-slice.md @EvenSol
 
 # DEXPI and engineering exchange
-/src/main/java/neqsim/process/processmodel/dexpi/ @EvenSol
-/src/test/java/neqsim/process/processmodel/dexpi/ @EvenSol
+/neqsim-process/src/main/java/neqsim/process/processmodel/dexpi/ @EvenSol
+/neqsim-process/src/test/java/neqsim/process/processmodel/dexpi/ @EvenSol
 /docs/integration/dexpi-engineering-generation.md @EvenSol
 /docs/integration/dexpi-reader.md @EvenSol
 
 # Safety and risk
-/src/main/java/neqsim/process/safety/ @EvenSol
-/src/test/java/neqsim/process/safety/ @EvenSol
+/neqsim-process/src/main/java/neqsim/process/safety/ @EvenSol
+/neqsim-process/src/test/java/neqsim/process/safety/ @EvenSol
 /docs/safety/ @EvenSol
 
 # MCP and agent-facing API
-/src/main/java/neqsim/mcp/ @EvenSol
-/src/test/java/neqsim/mcp/ @EvenSol
+/neqsim-process/src/main/java/neqsim/mcp/ @EvenSol
+/neqsim-process/src/test/java/neqsim/mcp/ @EvenSol
 /neqsim-mcp-server/ @EvenSol
 /docs/integration/mcp_server_guide.md @EvenSol
 
@@ -52,5 +52,5 @@
 
 # Java build and shared utilities
 /pom.xml @EvenSol @fannemel
-/src/main/java/neqsim/util/ @EvenSol @fannemel
-/src/test/java/neqsim/util/ @EvenSol @fannemel
+/neqsim-thermo/src/main/java/neqsim/util/ @EvenSol @fannemel
+/neqsim-process/src/test/java/neqsim/util/ @EvenSol @fannemel

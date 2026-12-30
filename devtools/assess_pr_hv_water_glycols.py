@@ -16,7 +16,10 @@ import numpy as np
 from scipy.optimize import brentq, least_squares
 
 ROOT = Path(__file__).resolve().parents[1]
-FIXTURE = ROOT / "src/test/resources/neqsim/thermo/mixingrule/pr-hv-water-fit"
+FIXTURE = (
+    ROOT
+    / "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/pr-hv-water-fit"
+)
 PURE = {
     r["NAME"]: (float(r["TC"]) + 273.15, float(r["PC"]), float(r["ACSFACT"]))
     for r in csv.DictReader(

@@ -70,7 +70,7 @@ ALWAYS read these skills before proceeding:
    candidates, unit, readbacks, maxParallel)` runs each candidate on its own
    `ProcessSystem.copy()` thread (parallel, live model untouched) and returns per-candidate
    convergence detail — ideal for SciPy/BoTorch/GA populations.
-9. **Pick up new NeqSim functionality** via devtools (`target/classes`) or by
+9. **Pick up new NeqSim functionality** via devtools (workspace module classes) or by
    repackaging the shaded JAR into the pip `neqsim` (see skill §8). Verify the new
    methods are callable before relying on them.
 10. **Honest about gaps.** NeqSim has no Bayesian optimization / MINLP / LHS — bridge

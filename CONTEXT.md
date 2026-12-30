@@ -26,21 +26,21 @@ Core, community, enterprise and local-private capabilities remain distinct; see
 
 | Capability | Source location |
 |---|---|
-| EOS systems, phases, components and mixing rules | `src/main/java/neqsim/thermo/` |
-| Flash, stability and phase-envelope operations | `src/main/java/neqsim/thermodynamicoperations/` |
-| Density, viscosity, conductivity and interfacial tension | `src/main/java/neqsim/physicalproperties/` |
-| Equipment and process execution | `src/main/java/neqsim/process/equipment/`, `process/processmodel/` |
-| String-addressed process automation | `src/main/java/neqsim/process/automation/` |
-| Persisted model state and version comparisons | `src/main/java/neqsim/process/processmodel/lifecycle/` |
-| Equipment/utility/SURF design and cost | `src/main/java/neqsim/process/mechanicaldesign/` |
-| Energy networks and power generation | `src/main/java/neqsim/process/equipment/energy/`, `equipment/powergeneration/` |
-| Wells, subsea and pipeline networks | `src/main/java/neqsim/process/equipment/well/`, `equipment/subsea/`, `equipment/pipeline/` |
-| DEXPI import/export and engineering diagrams | `src/main/java/neqsim/process/processmodel/dexpi/` |
-| PVT experiments and fitting | `src/main/java/neqsim/pvtsimulation/`, `statistics/` |
-| Reactions and gas-quality standards | `src/main/java/neqsim/chemicalreactions/`, `standards/` |
-| Hydraulic solvers | `src/main/java/neqsim/fluidmechanics/` |
-| Component and design data | `src/main/resources/data/`, `src/main/resources/designdata/` |
-| Tests | `src/test/java/neqsim/` mirrors production packages |
+| EOS systems, phases, components and mixing rules | `neqsim-thermo/src/main/java/neqsim/thermo/` |
+| Flash, stability and phase-envelope operations | `neqsim-thermo/src/main/java/neqsim/thermodynamicoperations/` |
+| Density, viscosity, conductivity and interfacial tension | `neqsim-thermo/src/main/java/neqsim/physicalproperties/` |
+| Equipment and process execution | `neqsim-process/src/main/java/neqsim/process/equipment/`, `process/processmodel/` |
+| String-addressed process automation | `neqsim-process/src/main/java/neqsim/process/automation/` |
+| Persisted model state and version comparisons | `neqsim-process/src/main/java/neqsim/process/processmodel/lifecycle/` |
+| Equipment/utility/SURF design and cost | `neqsim-process/src/main/java/neqsim/process/mechanicaldesign/` |
+| Energy networks and power generation | `neqsim-process/src/main/java/neqsim/process/equipment/energy/`, `equipment/powergeneration/` |
+| Wells, subsea and pipeline networks | `neqsim-process/src/main/java/neqsim/process/equipment/well/`, `equipment/subsea/`, `equipment/pipeline/` |
+| DEXPI import/export and engineering diagrams | `neqsim-process/src/main/java/neqsim/process/processmodel/dexpi/` |
+| PVT experiments and fitting | `neqsim-process/src/main/java/neqsim/pvtsimulation/`, `statistics/` |
+| Reactions and gas-quality standards | `neqsim-thermo/src/main/java/neqsim/chemicalreactions/`, `standards/` |
+| Hydraulic solvers | `neqsim-process/src/main/java/neqsim/fluidmechanics/` |
+| Component and design data | `neqsim-thermo/src/main/resources/data/`, `neqsim-process/src/main/resources/designdata/` |
+| Tests | `neqsim-process/src/test/java/neqsim/` mirrors production packages |
 | CLI, discovery, validators and reports | `devtools/` |
 | User documentation and executable examples | `docs/REFERENCE_MANUAL_INDEX.md`, `examples/notebooks/` |
 

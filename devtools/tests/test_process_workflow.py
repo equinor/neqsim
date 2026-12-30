@@ -67,7 +67,8 @@ def runtime():
             / "neqsim-thermo/target/classes/neqsim/thermo/system/SystemSrkEos.class"
         ).is_file()
         or not (
-            root / "target/classes/neqsim/process/processmodel/ProcessSystem.class"
+            root
+            / "neqsim-process/target/classes/neqsim/process/processmodel/ProcessSystem.class"
         ).is_file()
     ):
         pytest.skip("requires a compiled checkout; set NEQSIM_PROJECT_ROOT")

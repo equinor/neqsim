@@ -11,7 +11,7 @@ ELECTROLYTE_GUIDE = ROOT / "docs/thermo/ElectrolyteCPAModel.md"
 PITZER_GUIDE = ROOT / "docs/thermo/pitzer_parameter_provenance.md"
 SOURCE = ROOT / "neqsim-thermo/src/main/java/neqsim/thermo/system/ReactiveMegFlash.java"
 ACCEPTANCE_SOURCE = ROOT / "neqsim-thermo/src/main/java/neqsim/thermo/system/ReactiveFlashAcceptance.java"
-REGRESSION = ROOT / "src/test/java/neqsim/thermo/system/ReactiveMegFlashTest.java"
+REGRESSION = ROOT / "neqsim-process/src/test/java/neqsim/thermo/system/ReactiveMegFlashTest.java"
 
 
 def test_reactive_flash_guide_remains_publishable_and_indexed() -> None:

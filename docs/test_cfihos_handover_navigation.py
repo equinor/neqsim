@@ -10,17 +10,17 @@ GUIDE = ROOT / "docs/integration/cfihos-20-engineering-handover.md"
 REFERENCE_INDEX = ROOT / "docs/REFERENCE_MANUAL_INDEX.md"
 EXPORTER_SOURCE = (
     ROOT
-    / "src/main/java/neqsim/process/engineering/handover/"
+    / "neqsim-process/src/main/java/neqsim/process/engineering/handover/"
     "Cfihos20HandoverExporter.java"
 )
 MAPPING_SOURCE = (
     ROOT
-    / "src/main/java/neqsim/process/engineering/handover/"
+    / "neqsim-process/src/main/java/neqsim/process/engineering/handover/"
     "Cfihos20ReferenceDataMapping.java"
 )
 JAVA_TEST = (
     ROOT
-    / "src/test/java/neqsim/process/engineering/handover/"
+    / "neqsim-process/src/test/java/neqsim/process/engineering/handover/"
     "Cfihos20HandoverExporterTest.java"
 )
 

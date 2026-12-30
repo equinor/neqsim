@@ -8,17 +8,17 @@ GUIDE = ROOT / "docs/chemicalreactions/co2_impurity_qualified_execution.md"
 PACKAGE_INDEX = ROOT / "docs/chemicalreactions/README.md"
 IMPLEMENTATION = (
     ROOT
-    / "src/main/java/neqsim/process/equipment/reactor/"
+    / "neqsim-process/src/main/java/neqsim/process/equipment/reactor/"
     / "QualifiedCO2ImpurityKineticReactor.java"
 )
 REPORT = (
     ROOT
-    / "src/main/java/neqsim/process/equipment/reactor/"
+    / "neqsim-process/src/main/java/neqsim/process/equipment/reactor/"
     / "CO2ImpurityKineticsQualificationReport.java"
 )
 JAVA_TEST = (
     ROOT
-    / "src/test/java/neqsim/process/equipment/reactor/"
+    / "neqsim-process/src/test/java/neqsim/process/equipment/reactor/"
     / "QualifiedCO2ImpurityKineticReactorTest.java"
 )
 

@@ -145,7 +145,7 @@ applied before standards, and round line, relief, driver and vessel sizes to sta
 (`neqsim-standard-equipment-sizes`; company or project datasheet sizes take precedence).
 
 After building any process simulation, identify and check applicable design standards.
-NeqSim's standards database (`src/main/resources/designdata/standards/`) provides design
+NeqSim's standards database (`neqsim-process/src/main/resources/designdata/standards/`) provides design
 limits for common equipment. Load the `neqsim-standards-lookup` skill for lookup patterns.
 
 Identify equipment-specific standards through the current project basis and
@@ -192,7 +192,7 @@ or `includeOperatingReport` when component fractions are needed.
 
 ## Output Format
 - **Java**: runnable `main()` method, compatible with the Java 17 core target. Use no APIs newer than the module target.
-- **Python (Jupyter or runner scripts inside this repo)**: use `devtools/neqsim_dev_setup.py`, `neqsim_init(...)`, and `ns.*` / `ns.JClass(...)` so the simulation uses workspace Java classes from `target/classes`.
+- **Python (Jupyter or runner scripts inside this repo)**: use `devtools/neqsim_dev_setup.py`, `neqsim_init(...)`, and `ns.*` / `ns.JClass(...)` so the simulation uses workspace Java classes from `neqsim-process/target/classes` and `neqsim-thermo/target/classes`.
 - **Published external/Colab examples only**: the installed `neqsim` package gateway may be used when the notebook is intentionally demonstrating the released package rather than local workspace changes.
 
 ## Key NeqSim Patterns

@@ -677,7 +677,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         )
         self.assertEqual(
             item["provenance"]["path"],
-            "src/test/resources/data/chemistry_benchmarks/"
+            "neqsim-process/src/test/resources/data/chemistry_benchmarks/"
             "electrolyte_cpa_mm_mousavi_loading_kernel_matrix.md",
         )
 
@@ -1246,7 +1246,11 @@ class EvidenceWorkflowContractTest(unittest.TestCase):
         self.assertNotIn("continue-on-error", collector)
         self.assertCountEqual(
             by_name["Retain slow-test reports"]["with"]["path"].splitlines(),
-            ["target/surefire-reports/", "neqsim-mcp-server/target/surefire-reports/"],
+            [
+                "neqsim-thermo/target/surefire-reports/",
+                "neqsim-process/target/surefire-reports/",
+                "neqsim-mcp-server/target/surefire-reports/",
+            ],
         )
 
     def test_changes_trigger_full_existing_matrix_and_keep_required_gate(self):

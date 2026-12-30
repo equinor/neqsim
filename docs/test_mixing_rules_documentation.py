@@ -25,7 +25,7 @@ EOS_MIXING_RULE_INTERFACE = (
 )
 CLASSIC_TX_DIRECTIONAL_TEST = (
     REPOSITORY_ROOT
-    / "src/test/java/neqsim/thermo/mixingrule/ClassicTxDirectionalTemperatureTest.java"
+    / "neqsim-process/src/test/java/neqsim/thermo/mixingrule/ClassicTxDirectionalTemperatureTest.java"
 )
 
 CLASSIC_T_EQUATION = (

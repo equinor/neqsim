@@ -1,7 +1,7 @@
 ---
 name: neqsim-notebook-patterns
 description: "Jupyter notebook patterns for NeqSim. USE WHEN: creating or reviewing Jupyter notebooks that use NeqSim for process simulation, thermodynamics, or PVT analysis. Covers devtools workspace setup, class imports, notebook structure, visualization requirements, and results.json schema."
-last_verified: "2026-12-06"
+last_verified: "2026-12-30"
 ---
 
 # Jupyter Notebook Patterns for NeqSim
@@ -12,7 +12,7 @@ Standard patterns for creating Jupyter notebooks that use workspace NeqSim Java 
 
 Task notebooks under the resolved task root MUST load NeqSim through
 `devtools/neqsim_dev_setup.py`. This puts workspace Java classes from
-`target/classes` on the JVM classpath, so new or modified Java classes are
+`neqsim-process/target/classes` and `neqsim-thermo/target/classes` on the JVM classpath, so new or modified Java classes are
 available without copying a packaged JAR into the `neqsim` Python package.
 
 ```python

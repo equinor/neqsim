@@ -84,16 +84,16 @@ def main():
     classpath = os.pathsep.join(
         [
             str(ROOT / "neqsim-thermo/target/classes"),
-            str(ROOT / "target/classes"),
-            str(ROOT / "target/test-classes"),
+            str(ROOT / "neqsim-process/target/classes"),
+            str(ROOT / "neqsim-process/target/test-classes"),
             args.classpath_file.resolve().read_text().strip(),
         ]
     )
     hashes = {}
     for name in (diagnostic, benchmark.rsplit(".", 1)[1]):
         for parent, suffix in (
-            ("src/test/java", ".java"),
-            ("target/test-classes", ".class"),
+            ("neqsim-process/src/test/java", ".java"),
+            ("neqsim-process/target/test-classes", ".class"),
         ):
             path = ROOT / parent / "neqsim/thermo/mixingrule" / (name + suffix)
             hashes[str(path.relative_to(ROOT))] = hashlib.sha256(

@@ -66,10 +66,10 @@ Select the compiled Java source for Python checks; otherwise the two standalone 
 tests use the installed `neqsim` package's JAR:
 
 ```bash
-export NEQSIM_TEST_CLASSPATH="$PWD/target/classes:$(cat target/optimization-classpath.txt)"
+export NEQSIM_TEST_CLASSPATH="$PWD/neqsim-process/target/classes:$PWD/neqsim-thermo/target/classes:$(cat target/optimization-classpath.txt)"
 uv run --project devtools --locked --group test --group optimization-docs python -m unittest devtools.tests.optimization.test_practical_optimization_examples -v
 uv run --project devtools --locked --group test --group optimization-docs python -m unittest devtools.tests.optimization.test_optimization_entry_examples -v
-python src/test/python/test_production_optimization_guides.py
+python neqsim-process/src/test/python/test_production_optimization_guides.py
 uv run --project devtools --locked --group test --group optimization-docs python -m unittest devtools.tests.optimization.test_optimizer_guide_examples -v
 uv run --project devtools --locked --group test --group optimization-docs devtools/tests/optimization/test_optimization_integration_examples.py
 ```

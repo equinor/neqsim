@@ -4,8 +4,8 @@ on:
   pull_request:
     paths:
       - "examples/notebooks/complete_pid_design_synthesis.ipynb"
-      - "src/main/java/neqsim/process/engineering/pid/**"
-      - "src/test/java/neqsim/process/engineering/pid/**"
+      - "neqsim-process/src/main/java/neqsim/process/engineering/pid/**"
+      - "neqsim-process/src/test/java/neqsim/process/engineering/pid/**"
       - ".github/workflows/examples-execute-complete-pid-synthesis-notebook.yml"
   workflow_dispatch:
 

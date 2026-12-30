@@ -144,7 +144,7 @@ at most 0.00016 K. The assessment retains the faster 0.5 K/h Me50 run, phase dia
 of inhibitor in the vapor. Its bounds apply to these methane–water–alcohol systems.
 
 [Pointwise calculations and sensitivity runs](data/semenov_2023_srk_cpa.csv) ·
-[Source data, units and reproduction instructions](../../src/test/resources/data/hydrate/README.md) ·
+[Source data, units and reproduction instructions](../../neqsim-process/src/test/resources/data/hydrate/README.md) ·
 [Semenov et al., Data in Brief](https://doi.org/10.1016/j.dib.2023.108892)
 
 ### Peng-Robinson Huron-Vidal calibration for methane hydrate with MEG
@@ -212,13 +212,13 @@ shared pair. Omitting `--refit` skips the parameter optimization.
 ```bash
 ./mvnw -q -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/meg-classpath.txt
 uv run --project devtools --locked --group optimization-docs python devtools/assess_pr_hv_meg_hydrates.py \
-  --classpath "target/classes:$(cat target/meg-classpath.txt)" \
+  --classpath "neqsim-process/target/classes:neqsim-thermo/target/classes:$(cat target/meg-classpath.txt)" \
   --issue-data methane-water-MEG.csv --output target/pr_hv_meg_assessment.csv --refit
 ```
 
 [Pointwise predictions](data/pr_hv_meg_hydrate_assessment.csv) ·
-[Partition measurements and feed reconstruction](../../src/test/resources/neqsim/thermo/mixingrule/hv-meg-qualification/README.md) ·
-[Aqueous pressure measurements](../../src/test/resources/neqsim/thermo/mixingrule/hv-meg-aqueous/README.md)
+[Partition measurements and feed reconstruction](../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-meg-qualification/README.md) ·
+[Aqueous pressure measurements](../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-meg-aqueous/README.md)
 
 ### SRK-CPA water–MEG pair fitted to binary water + MEG data
 
@@ -298,13 +298,13 @@ section above and run from the repository root on Linux or macOS:
 ```bash
 ./mvnw -q -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/meg-classpath.txt
 uv run --project devtools --locked --group optimization-docs python devtools/assess_srk_cpa_meg.py \
-  --classpath "target/classes:$(cat target/meg-classpath.txt)" \
+  --classpath "neqsim-process/target/classes:neqsim-thermo/target/classes:$(cat target/meg-classpath.txt)" \
   --issue-data methane-water-MEG.csv --output target/srk_cpa_meg_assessment.csv --refit
 ```
 
 [Pointwise comparison](data/srk_cpa_meg_assessment.csv) ·
-[Boiling-point measurements](../../src/test/resources/neqsim/thermo/mixingrule/cpa-meg-water/README.md) ·
-[Regression test](../../src/test/java/neqsim/thermo/mixingrule/CpaWaterMegInteractionTest.java)
+[Boiling-point measurements](../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/cpa-meg-water/README.md) ·
+[Regression test](../../neqsim-process/src/test/java/neqsim/thermo/mixingrule/CpaWaterMegInteractionTest.java)
 
 ---
 

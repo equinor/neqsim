@@ -25,7 +25,7 @@ An empty file is a gate failure, not a pass.
 
 Targets:
 
-- **neqsim** - Java in `src/main/java/neqsim/`, test in `src/test/java/neqsim/`,
+- **neqsim** - Java in `neqsim-process/src/main/java/neqsim/`, test in `neqsim-process/src/test/java/neqsim/`,
   `mvnw spotless:apply` run, test green. Raise the PR before closing the task.
 - **agent** - `.github/agents/*.agent.md`, or the community/enterprise agent repos.
 - **skill** - `.github/skills/*/SKILL.md`, or the community/enterprise skill repos.

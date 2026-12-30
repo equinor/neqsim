@@ -7,7 +7,7 @@ description: "How to set design limits through the MechanicalDesign object so th
 
 This guide explains how to make **capacity utilization** available for *any* piece of
 NeqSim equipment by setting design limits on its
-[`MechanicalDesign`](../../src/main/java/neqsim/process/mechanicaldesign/MechanicalDesign.java)
+[`MechanicalDesign`](../../neqsim-process/src/main/java/neqsim/process/mechanicaldesign/MechanicalDesign.java)
 object. It complements the
 [Capacity Constraint Framework](CAPACITY_CONSTRAINT_FRAMEWORK.md), which describes the
 constraint model and the equipment-specific strategy library.

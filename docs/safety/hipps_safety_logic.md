@@ -100,9 +100,9 @@ For each scenario, retain at least:
 - project-specific acceptance criteria, uncertainty, reviewer, and approval status.
 
 Use the enabled
-[ProcessSafetyOverviewDocumentationTest](../../src/test/java/neqsim/process/safety/ProcessSafetyOverviewDocumentationTest.java)
+[ProcessSafetyOverviewDocumentationTest](../../neqsim-process/src/test/java/neqsim/process/safety/ProcessSafetyOverviewDocumentationTest.java)
 as source-linked executable evidence for the public `HIPPSLogic` surface. Use
-[HIPPSValveTest](../../src/test/java/neqsim/process/equipment/valve/HIPPSValveTest.java)
+[HIPPSValveTest](../../neqsim-process/src/test/java/neqsim/process/equipment/valve/HIPPSValveTest.java)
 only for the separate equipment-centric API.
 
 ## Qualification boundary

@@ -99,7 +99,7 @@ def test_two_neqsim_jars_are_rejected_before_jvm_start(tmp_path, monkeypatch):
 
 
 def test_reused_jvm_from_other_build_fails_in_checkout(tmp_path, monkeypatch):
-    (tmp_path / "src/main/java").mkdir(parents=True)
+    (tmp_path / "neqsim-process/src/main/java").mkdir(parents=True)
     (tmp_path / "pom.xml").write_text("<project/>", encoding="utf-8")
     (tmp_path / "neqsim-mcp-server").mkdir()
     (tmp_path / "neqsim-mcp-server/pom.xml").touch()
@@ -125,14 +125,18 @@ def _mock_running_java_version(monkeypatch):
 
 
 def test_class_rebuilt_after_jvm_start_is_detected(tmp_path, monkeypatch):
-    classes = tmp_path / "target" / "classes" / "neqsim"
+    classes = tmp_path / "neqsim-process" / "target" / "classes" / "neqsim"
     classes.mkdir(parents=True)
     (classes / "Old.class").write_bytes(b"")
     _jvm_started_at(monkeypatch, time.time() + 3600)
-    assert setup.changed_since_jvm_start(tmp_path / "target" / "classes") is None
+    assert setup.changed_since_jvm_start(
+        tmp_path / "neqsim-process" / "target" / "classes"
+    ) is None
     _jvm_started_at(monkeypatch, time.time() - 3600)
     with pytest.raises(setup.NeqSimStaleClassesError, match="Old.class"):
-        setup.verify_classes_unchanged(tmp_path / "target" / "classes")
+        setup.verify_classes_unchanged(
+            tmp_path / "neqsim-process" / "target" / "classes"
+        )
 
 
 @pytest.mark.skipif(os.name != "nt", reason="MAX_PATH applies to Windows only")
@@ -145,7 +149,7 @@ def test_class_path_beyond_windows_max_path_is_scanned(tmp_path, monkeypatch):
 
 
 def test_reused_jvm_with_rebuilt_checkout_fails(tmp_path, monkeypatch):
-    (tmp_path / "src/main/java").mkdir(parents=True)
+    (tmp_path / "neqsim-process/src/main/java").mkdir(parents=True)
     (tmp_path / "pom.xml").write_text("<project/>", encoding="utf-8")
     (tmp_path / "neqsim-mcp-server").mkdir()
     (tmp_path / "neqsim-mcp-server/pom.xml").touch()
@@ -164,11 +168,11 @@ def test_reused_jvm_with_rebuilt_checkout_fails(tmp_path, monkeypatch):
 
 
 def test_reused_jvm_with_rebuilt_thermo_module_fails(tmp_path, monkeypatch):
-    (tmp_path / "src/main/java").mkdir(parents=True)
+    (tmp_path / "neqsim-process/src/main/java").mkdir(parents=True)
     (tmp_path / "pom.xml").write_text("<project/>", encoding="utf-8")
     (tmp_path / "neqsim-mcp-server").mkdir()
     (tmp_path / "neqsim-mcp-server/pom.xml").touch()
-    classes = tmp_path / "target" / "classes"
+    classes = tmp_path / "neqsim-process" / "target" / "classes"
     classes.mkdir(parents=True)
     thermo_classes = tmp_path / "neqsim-thermo" / "target" / "classes"
     thermo_classes.mkdir(parents=True)
@@ -250,5 +254,5 @@ def test_external_jvm_source_discovery(tmp_path):
 def test_devtools_only_checkout_does_not_trigger_maven(tmp_path):
     (tmp_path / "pom.xml").touch()
     assert not setup._is_source_checkout(tmp_path)
-    (tmp_path / "src/main/java").mkdir(parents=True)
+    (tmp_path / "neqsim-process/src/main/java").mkdir(parents=True)
     assert setup._is_source_checkout(tmp_path)

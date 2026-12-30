@@ -191,7 +191,7 @@ class ProcessDocumentationRenderingContractTest(unittest.TestCase):
         self.assertIn(guide.resolve(), candidates)
         self.assertTrue(any(candidate.exists() for candidate in candidates))
 
-        source_root = DOCS.parent / "src/main/java/neqsim/process/equipment/separator"
+        source_root = DOCS.parent / "neqsim-process/src/main/java/neqsim/process/equipment/separator"
         interface_source = (
             source_root / "entrainment/EnhancedEntrainmentProvider.java"
         ).read_text(encoding="utf-8")
@@ -201,7 +201,7 @@ class ProcessDocumentationRenderingContractTest(unittest.TestCase):
         separator_source = (source_root / "Separator.java").read_text(encoding="utf-8")
         regression = (
             DOCS.parent
-            / "src/test/java/neqsim/process/equipment/separator/entrainment"
+            / "neqsim-process/src/test/java/neqsim/process/equipment/separator/entrainment"
             / "EntrainmentProviderSpiTest.java"
         ).read_text(encoding="utf-8")
         guide_source = guide.read_text(encoding="utf-8")
@@ -318,7 +318,7 @@ class ProcessDocumentationRenderingContractTest(unittest.TestCase):
 
         regression = (
             DOCS.parent
-            / "src/test/java/neqsim/documentation/LNGHeatExchangerQuickStartTest.java"
+            / "neqsim-process/src/test/java/neqsim/documentation/LNGHeatExchangerQuickStartTest.java"
         ).read_text(encoding="utf-8")
         for token in (
             "testDocumentedQuickStartRunsAndReturnsBoundedDiagnostics",

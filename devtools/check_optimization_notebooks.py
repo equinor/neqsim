@@ -293,7 +293,8 @@ def main():
     required_classes = (
         PROJECT_ROOT
         / "neqsim-thermo/target/classes/neqsim/thermo/system/SystemSrkEos.class",
-        PROJECT_ROOT / "target/classes/neqsim/process/processmodel/ProcessSystem.class",
+        PROJECT_ROOT
+        / "neqsim-process/target/classes/neqsim/process/processmodel/ProcessSystem.class",
     )
     if not all(path.is_file() for path in required_classes):
         parser.error(

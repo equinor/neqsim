@@ -19,7 +19,7 @@ ISOTHERM_TYPE = (
 )
 JAVA_REGRESSION = (
     ROOT
-    / "src/test/java/neqsim/physicalproperties/interfaceproperties"
+    / "neqsim-process/src/test/java/neqsim/physicalproperties/interfaceproperties"
     / "InterfacialPropertiesDocumentationTest.java"
 )
 

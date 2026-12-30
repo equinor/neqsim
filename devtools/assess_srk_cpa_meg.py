@@ -26,7 +26,7 @@ from pathlib import Path
 import jpype
 
 ROOT = Path(__file__).resolve().parents[1]
-RESOURCES = ROOT / "src/test/resources"
+RESOURCES = ROOT / "neqsim-process/src/test/resources"
 MIXINGRULE = RESOURCES / "neqsim/thermo/mixingrule"
 INTER = ROOT / "neqsim-thermo/src/main/resources/data/INTER.csv"
 ISSUE_SHA256 = "9be168416004d3d4ff4c8023ef82f7b7b307255890724beca30a43fb1855937f"

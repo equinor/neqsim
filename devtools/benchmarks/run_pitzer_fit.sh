@@ -6,7 +6,7 @@ set -euo pipefail
 base=${1:-9d059bad6df8a9de01a0cb756d1500d57120f02f}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-src=src/main/java/neqsim
+src=neqsim-process/src/main/java/neqsim
 fit=$src/thermo/phase/PitzerBinaryVolumetricRegression.java
 git show "$base:$fit" > "$work/base.java"
 cp "$fit" "$work/reuse.java"

@@ -22,7 +22,7 @@ no handbook property database or book text is redistributed.
 ## Coverage matrix
 
 “Present” below means source/API coverage, not full numerical qualification. Paths are relative
-to `src/main/java/neqsim/`. The nearest guides document existing choices and constraints.
+to `neqsim-process/src/main/java/neqsim/`. The nearest guides document existing choices and constraints.
 
 | Property family | Existing architecture and examples | Evidence and remaining work |
 |---|---|---|
@@ -43,7 +43,7 @@ to `src/main/java/neqsim/`. The nearest guides document existing choices and con
 
 `IdealGasCaloricReferenceTest` checks the existing `Component.getCp0/getCv0/getHID/getIdEntropy`
 methods without changing production Java or database coefficients. Frozen independent values are in
-`src/test/resources/neqsim/thermo/component/ideal_gas_caloric_nist.csv`.
+`neqsim-process/src/test/resources/neqsim/thermo/component/ideal_gas_caloric_nist.csv`.
 
 The primary references are the NIST WebBook Shomate records for
 [methane](https://webbook.nist.gov/cgi/cbook.cgi?ID=C74828&Type=JANAFG),

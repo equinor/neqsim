@@ -196,8 +196,8 @@ def main():
     artifacts = [
         variants["baseline"],
         variants["candidate"],
-        project / "target/classes",
-        project / "target/test-classes",
+        project / "neqsim-process/target/classes",
+        project / "neqsim-process/target/test-classes",
         *dependency_entries,
     ]
     java = shutil.which("java")
@@ -227,7 +227,9 @@ def main():
         "component_class_sha256": inputs,
         "component_class_versions": versions,
         "harness_class_sha256": digest(
-            project / "target/test-classes" / Path(HARNESS.replace(".", "/") + ".class")
+            project
+            / "neqsim-process/target/test-classes"
+            / Path(HARNESS.replace(".", "/") + ".class")
         ),
         "forks": args.forks,
         "warmup_batches": args.warmups,
@@ -291,8 +293,8 @@ def main():
                 classpath = os.pathsep.join(
                     [
                         str(variants[variant]),
-                        str(project / "target/classes"),
-                        str(project / "target/test-classes"),
+                        str(project / "neqsim-process/target/classes"),
+                        str(project / "neqsim-process/target/test-classes"),
                         dependencies,
                     ]
                 )

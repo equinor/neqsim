@@ -38,10 +38,10 @@ Java/Maven setup, then install JPype1 in a separate Python environment:
 ```bash
 ./mvnw -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/runtime-classpath.txt
 python examples/pipeline/qualify_vertical_well.py \
-  --classpath "target/classes:$(cat target/runtime-classpath.txt)" \
+  --classpath "neqsim-process/target/classes:neqsim-thermo/target/classes:$(cat target/runtime-classpath.txt)" \
   --revision "$(git rev-parse HEAD)" --cells 20 --dt 0.5 --duration 600 > held20.jsonl
 python examples/pipeline/qualify_vertical_well.py \
-  --classpath "target/classes:$(cat target/runtime-classpath.txt)" \
+  --classpath "neqsim-process/target/classes:neqsim-thermo/target/classes:$(cat target/runtime-classpath.txt)" \
   --revision "$(git rev-parse HEAD)" --cells 20 --dt 0.5 \
   --duration 1200 --step-at 600 > step20.jsonl
 ```

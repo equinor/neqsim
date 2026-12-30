@@ -12,15 +12,15 @@ on:
       - 'devtools/pyproject.toml'
       - 'neqsim-thermo/**'
       - 'examples/production-decision/**'
-      - 'src/main/java/neqsim/process/equipment/pipeline/TwoFluidPipe.java'
-      - 'src/main/java/neqsim/process/equipment/pipeline/CompositionalLinePackPipe.java'
-      - 'src/main/java/neqsim/process/equipment/pipeline/StratifiedLiquidMomentum.java'
-      - 'src/main/java/neqsim/process/equipment/pipeline/RetrogradeDewPointScanner.java'
-      - 'src/main/java/neqsim/process/equipment/pipeline/DewPointGuardedOutletController.java'
-      - 'src/test/java/neqsim/process/equipment/pipeline/CompositionalLinePackPipeTest.java'
-      - 'src/test/java/neqsim/process/equipment/pipeline/StratifiedLiquidMomentumTest.java'
-      - 'src/main/java/neqsim/process/equipment/pipeline/twophasepipe/**'
-      - 'src/test/java/neqsim/process/equipment/pipeline/twophasepipe/TwoFluidUnsplitTengesdalPreparationTest.java'
+      - 'neqsim-process/src/main/java/neqsim/process/equipment/pipeline/TwoFluidPipe.java'
+      - 'neqsim-process/src/main/java/neqsim/process/equipment/pipeline/CompositionalLinePackPipe.java'
+      - 'neqsim-process/src/main/java/neqsim/process/equipment/pipeline/StratifiedLiquidMomentum.java'
+      - 'neqsim-process/src/main/java/neqsim/process/equipment/pipeline/RetrogradeDewPointScanner.java'
+      - 'neqsim-process/src/main/java/neqsim/process/equipment/pipeline/DewPointGuardedOutletController.java'
+      - 'neqsim-process/src/test/java/neqsim/process/equipment/pipeline/CompositionalLinePackPipeTest.java'
+      - 'neqsim-process/src/test/java/neqsim/process/equipment/pipeline/StratifiedLiquidMomentumTest.java'
+      - 'neqsim-process/src/main/java/neqsim/process/equipment/pipeline/twophasepipe/**'
+      - 'neqsim-process/src/test/java/neqsim/process/equipment/pipeline/twophasepipe/TwoFluidUnsplitTengesdalPreparationTest.java'
       - '.github/workflows/ai-production-restart-and-pipeline-qualification.yml'
 
 permissions:
@@ -50,7 +50,7 @@ jobs:
         run: ./mvnw -B -ntp -pl :neqsim-thermo -am install -DskipTests -Djacoco.skip=true -Dmaven.javadoc.skip=true
       - name: Compile the PR physics and resolve its runtime classpath
         id: compile
-        run: ./mvnw -B -ntp -pl :neqsim-process -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/restart-classpath.txt
+        run: ./mvnw -B -ntp -pl :neqsim-process -DskipTests compile dependency:build-classpath -Dmdep.outputFile="$RUNNER_TEMP/restart-classpath.txt"
       - name: Qualify integrated compositional and two-fluid inventory contracts
         run: >-
           ./mvnw -B -ntp -pl :neqsim-process
@@ -70,7 +70,7 @@ jobs:
       - name: Exercise the installed restart, instrument holdouts and blind decisions
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: |
-          export NEQSIM_CLASSPATH="$PWD/target/classes:$(cat target/restart-classpath.txt)"
+          export NEQSIM_CLASSPATH="$PWD/neqsim-process/target/classes:$PWD/neqsim-thermo/target/classes:$(cat "$RUNNER_TEMP/restart-classpath.txt")"
           uv run --project devtools --locked python -m unittest discover -s examples/production-decision -v
 
   tracked:

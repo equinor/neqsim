@@ -19,7 +19,7 @@ DIAGNOSTICS_SOURCE = (
 )
 REGRESSION = (
     REPOSITORY
-    / "src/test/java/neqsim/thermodynamicoperations/flashops/saturationops/"
+    / "neqsim-process/src/test/java/neqsim/thermodynamicoperations/flashops/saturationops/"
     "HydrateAutomaticWaterReferenceTest.java"
 )
 

@@ -19,7 +19,7 @@ def main():
     jpype.startJVM(
         classpath=[
             str(root / "neqsim-thermo/target/classes"),
-            str(root / "target/classes"),
+            str(root / "neqsim-process/target/classes"),
         ]
         + dependencies.split(os.pathsep),
         convertStrings=True,
@@ -34,7 +34,7 @@ def main():
         location = str(
             pipe_class.class_.getProtectionDomain().getCodeSource().getLocation()
         )
-        assert str(root / "target/classes") in location, location
+        assert str(root / "neqsim-process/target/classes") in location, location
         fluid = fluid_class(313.15, 100.0)
         fluid.addComponent("methane", 0.94)
         fluid.addComponent("nC10", 0.06)

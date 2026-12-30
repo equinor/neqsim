@@ -13,7 +13,11 @@ ROOT = Path(__file__).resolve().parents[1]
 BINDINGS = (
     "neqsim-mcp-server/src/main/java/neqsim/mcp/runners/McpImplementationInventory.java"
 )
-JAVA_ROOTS = ("src/main/java/neqsim/", "neqsim-mcp-server/src/main/java/neqsim/")
+JAVA_ROOTS = (
+    "neqsim-process/src/main/java/neqsim/",
+    "neqsim-thermo/src/main/java/neqsim/",
+    "neqsim-mcp-server/src/main/java/neqsim/",
+)
 FORCE_FILES = {
     str(coverage.REGISTRY),
     str(coverage.OUTPUT),

@@ -65,7 +65,7 @@ runtime APIs; they need separate reviewed semantics before strict P&ID safety bi
 ## Components Created
 
 ### 1. BlowdownValve Class
-**Location:** `src/main/java/neqsim/process/equipment/valve/BlowdownValve.java`
+**Location:** `neqsim-process/src/main/java/neqsim/process/equipment/valve/BlowdownValve.java`
 
 **Key Features:**
 - Normally closed (fail-safe design)
@@ -90,7 +90,7 @@ if (bdValve.isActivated()) {
 ```
 
 ### 2. PushButton Instrument
-**Location:** `src/main/java/neqsim/process/measurementdevice/PushButton.java`
+**Location:** `neqsim-process/src/main/java/neqsim/process/measurementdevice/PushButton.java`
 
 **Key Features:**
 - Binary state: pushed (1.0) or not pushed (0.0)
@@ -117,7 +117,7 @@ esdButton.reset();
 ```
 
 ### 3. Orifice Class (Transient Mode)
-**Location:** `src/main/java/neqsim/process/equipment/diffpressure/Orifice.java`
+**Location:** `neqsim-process/src/main/java/neqsim/process/equipment/diffpressure/Orifice.java`
 
 **Key Features:**
 - ISO 5167 compliant flow calculations
@@ -167,7 +167,7 @@ bdOrifice.runTransient(timeStep, uuid);
 - Essential for realistic depressurization rate calculations
 
 ### 4. Complete ESD System Test
-**Location:** `src/test/java/neqsim/process/equipment/valve/BlowdownValveESDSystemTest.java`
+**Location:** `neqsim-process/src/test/java/neqsim/process/equipment/valve/BlowdownValveESDSystemTest.java`
 
 **Test Coverage:**
 - Complete ESD blowdown scenario with dynamic simulation
@@ -188,7 +188,7 @@ bdOrifice.runTransient(timeStep, uuid);
 7. Flare tracks heat release and emissions
 
 ### 5. Demonstration Example
-**Location:** `src/test/java/neqsim/process/util/example/ESDBlowdownSystemExample.java`
+**Location:** `neqsim-process/src/test/java/neqsim/process/util/example/ESDBlowdownSystemExample.java`
 
 A standalone runnable example showing:
 - System configuration

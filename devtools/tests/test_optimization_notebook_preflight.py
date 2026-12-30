@@ -10,7 +10,9 @@ import check_optimization_notebooks  # noqa: E402
 THERMO_CLASS = Path(
     "neqsim-thermo/target/classes/neqsim/thermo/system/SystemSrkEos.class"
 )
-PROCESS_CLASS = Path("target/classes/neqsim/process/processmodel/ProcessSystem.class")
+PROCESS_CLASS = Path(
+    "neqsim-process/target/classes/neqsim/process/processmodel/ProcessSystem.class"
+)
 
 
 def _create_workspace_classes(project_root):

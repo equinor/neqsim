@@ -735,7 +735,7 @@ WEST_AFRICA: $3,722,263
 ### Cost Data Sources
 
 `SubseaCostEstimator` currently combines hardcoded screening correlations with the
-following bundled reference data in `src/main/resources/designdata/`. These are
+following bundled reference data in `neqsim-process/src/main/resources/designdata/`. These are
 engineering cost estimates, not current vendor quotations. Table availability does
 not imply every estimator reads it:
 

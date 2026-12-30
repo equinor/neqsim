@@ -52,7 +52,7 @@ model configuration or bookkeeping. They do not calculate probability of failure
 demand or demonstrate SIL achievement.
 
 The enabled
-[HIPPSValveTest](../../src/test/java/neqsim/process/equipment/valve/HIPPSValveTest.java)
+[HIPPSValveTest](../../neqsim-process/src/test/java/neqsim/process/equipment/valve/HIPPSValveTest.java)
 is the executable contract for this API.
 
 ## Option B: logic-centric `HIPPSLogic`
@@ -83,7 +83,7 @@ its stroke model. Couple the resulting throughput to the protected inventory
 and record its pressure trajectory.
 
 The
-[ProcessSafetyOverviewDocumentationTest](../../src/test/java/neqsim/process/safety/ProcessSafetyOverviewDocumentationTest.java)
+[ProcessSafetyOverviewDocumentationTest](../../neqsim-process/src/test/java/neqsim/process/safety/ProcessSafetyOverviewDocumentationTest.java)
 protects the documented constructor and method types.
 
 ## Executable evidence

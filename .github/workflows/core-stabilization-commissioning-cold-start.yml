@@ -7,10 +7,10 @@ on:
       - 'examples/stabilization-commissioning/cold_start.py'
       - 'examples/stabilization-commissioning/verify.py'
       - 'examples/stabilization-commissioning/README.md'
-      - 'src/main/java/neqsim/process/logic/condition/SeparatorLevelCondition.java'
-      - 'src/main/java/neqsim/process/equipment/separator/Separator.java'
-      - 'src/test/java/neqsim/process/logic/condition/SeparatorLevelConditionTest.java'
-      - 'src/test/java/neqsim/process/equipment/separator/SeparatorConservativeTransientEnergyIntegrationTest.java'
+      - 'neqsim-process/src/main/java/neqsim/process/logic/condition/SeparatorLevelCondition.java'
+      - 'neqsim-process/src/main/java/neqsim/process/equipment/separator/Separator.java'
+      - 'neqsim-process/src/test/java/neqsim/process/logic/condition/SeparatorLevelConditionTest.java'
+      - 'neqsim-process/src/test/java/neqsim/process/equipment/separator/SeparatorConservativeTransientEnergyIntegrationTest.java'
       - 'docs/simulation/operating_procedure_execution.md'
       - 'docs/process/equipment/separators.md'
       - '.github/workflows/core-stabilization-commissioning-cold-start.yml'
@@ -43,10 +43,10 @@ jobs:
       - name: Compile the native model and focused condition
         run: |
           ./mvnw -B -ntp -pl :neqsim-process -Dtest=SeparatorLevelConditionTest,SeparatorConservativeTransientEnergyIntegrationTest -Dsurefire.failIfNoSpecifiedTests=true test
-          ./mvnw -B -ntp -pl :neqsim-process dependency:build-classpath -Dmdep.outputFile=target/stabilization-classpath.txt
+          ./mvnw -B -ntp -pl :neqsim-process dependency:build-classpath -Dmdep.outputFile="$RUNNER_TEMP/stabilization-classpath.txt"
       - name: Execute native V-101 cold-start qualification
         run: |
-          export NEQSIM_CLASSPATH="$PWD/target/test-classes:$PWD/target/classes:$(cat target/stabilization-classpath.txt)"
+          export NEQSIM_CLASSPATH="$PWD/neqsim-process/target/test-classes:$PWD/neqsim-process/target/classes:$PWD/neqsim-thermo/target/test-classes:$PWD/neqsim-thermo/target/classes:$(cat "$RUNNER_TEMP/stabilization-classpath.txt")"
           mkdir -p target/stabilization-commissioning
           uv run --project devtools --locked python examples/stabilization-commissioning/cold_start.py             > target/stabilization-commissioning/cold-start-console.json
       - name: Retain procedure, trace and numerical evidence

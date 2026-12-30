@@ -311,7 +311,7 @@ Regenerate it whenever documents are added and before finalizing the task.
 
    **Step 2 — Analysis & Evaluation**
    - Create a Jupyter notebook in `step2_analysis/` using NeqSim
-  - Use the devtools setup cell (see below) so workspace Java classes load from `target/classes`
+  - Use the devtools setup cell (see below) so workspace Java classes load from `neqsim-process/target/classes` and `neqsim-thermo/target/classes`
    - Run all cells, validate results against acceptance criteria
    - **MANDATORY: Include detailed results table** with all key outputs and units
    - **MANDATORY: Include at least 2-3 matplotlib figures** (profiles, sensitivities, comparisons) with axis labels, units, titles, legends, and grids
@@ -457,7 +457,7 @@ Regenerate it whenever documents are added and before finalizing the task.
    git checkout -b task/task-slug
    # Copy reusable files to proper locations (NEVER commit task_solve/ contents)
    cp task_solve/.../notebook.ipynb examples/notebooks/
-   cp task_solve/.../SomeTest.java src/test/java/neqsim/...
+   cp task_solve/.../SomeTest.java neqsim-process/src/test/java/neqsim/...
    git add examples/notebooks/ src/test/java/
    git commit -m "Add [description] from task: [title]"
    git push -u origin task/task-slug
@@ -479,7 +479,7 @@ Regenerate it whenever documents are added and before finalizing the task.
 #### Devtools notebook cell (use in every task notebook)
 
 Task notebooks and runner workflows must use `neqsim_dev_setup.py` so Java
-classes come from the workspace (`target/classes`) instead of the installed
+classes come from the workspace module outputs instead of the installed
 Python `neqsim` package. This makes new Java classes available without copying
 a packaged JAR into `site-packages/neqsim/lib/`.
 
@@ -1427,25 +1427,25 @@ ImpurityMonitor = ns.JClass("neqsim.process.measurementdevice.ImpurityMonitor")
 | `neqsim-thermo/src/main/java/neqsim/` | Thermodynamics, flash operations, physical properties, chemistry, and selected standards |
 | `neqsim-thermo/src/test/java/neqsim/` | Thermodynamics module tests |
 | `src/main/java/neqsim/` | Process, fluid mechanics, PVT simulations, and remaining core code |
-| `src/test/java/neqsim/` | Process and cross-module JUnit 5 tests |
-| `src/main/java/neqsim/process/equipment/` | ProcessEquipmentInterface, MultiPortEquipment, stream introspection |
-| `src/main/java/neqsim/process/processmodel/` | ProcessSystem, ProcessConnection, ProcessElementInterface, JsonProcessBuilder, SimulationResult |
-| `src/main/java/neqsim/process/automation/` | ProcessAutomation (string-addressable variable API), AutomationDiagnostics (fuzzy matching, auto-correction, physical validation, learning), SimulationVariable (INPUT/OUTPUT descriptor) |
-| `src/main/java/neqsim/process/processmodel/lifecycle/` | ProcessSystemState, ProcessModelState — JSON lifecycle snapshots, version comparison, compressed transfer |
+| `neqsim-process/src/test/java/neqsim/` | Process and cross-module JUnit 5 tests |
+| `neqsim-process/src/main/java/neqsim/process/equipment/` | ProcessEquipmentInterface, MultiPortEquipment, stream introspection |
+| `neqsim-process/src/main/java/neqsim/process/processmodel/` | ProcessSystem, ProcessConnection, ProcessElementInterface, JsonProcessBuilder, SimulationResult |
+| `neqsim-process/src/main/java/neqsim/process/automation/` | ProcessAutomation (string-addressable variable API), AutomationDiagnostics (fuzzy matching, auto-correction, physical validation, learning), SimulationVariable (INPUT/OUTPUT descriptor) |
+| `neqsim-process/src/main/java/neqsim/process/processmodel/lifecycle/` | ProcessSystemState, ProcessModelState — JSON lifecycle snapshots, version comparison, compressed transfer |
 | `devtools/unisim_reader.py` | UniSim COM reader → NeqSim Python/notebook/EOT/JSON (UniSimReader, UniSimToNeqSim, UniSimComparator). 45+ typed operation handlers via `UniSimOperationHandler`, port-specific forward refs, auto-recycle wiring. **Default E300 fluid export**: `read(export_e300=True)` extracts Tc, Pc, omega, MW, BIPs from COM and writes E300 files for all fluid packages. `build_and_run()` auto-loads E300 fluids via `EclipseFluidReadWrite.read()` and `ProcessSystem.fromJsonAndRun(json, fluid)`. Generated JSON includes `_unisim_operation_mapping` for native/adapter/reference/control/internal/skip traceability. **Full mode default**: `full_mode=True` (all 4 methods) auto-classifies sub-flowsheets as process/utility, includes only process SFs in ProcessModel. Verified with TUTOR1.usc (11/13 streams match) and R510 SG Condensation (31 comp, 250 ops, 8 SFs: 78% isolated match, 71% connected). |
 | `devtools/tests/unisim/test_unisim_outputs.py` | Pure-Python tests for UniSim converter output modes, E300 fluid export, operation handler registry strategy, and JSON mapping summaries (no COM needed — synthetic models) |
 | `examples/notebooks/tutor1_gas_processing.ipynb` | End-to-end UniSim→NeqSim verification: TUTOR1 gas processing (7 comp, PR EOS, 13 ops). Reference for conversion workflows. |
-| `src/main/java/neqsim/process/mechanicaldesign/subsea/` | Well & SURF design, cost estimation |
-| `src/main/java/neqsim/process/mechanicaldesign/` | Engineering deliverables (StudyClass, InstrumentScheduleGenerator, etc.) |
-| `src/main/java/neqsim/process/mechanicaldesign/heatexchanger/` | HX thermal-hydraulic design (ThermalDesignCalculator, BellDelawareMethod, VibrationAnalysis) |
-| `src/main/java/neqsim/process/equipment/subsea/` | SubseaWell, SubseaTree equipment |
-| `src/main/java/neqsim/process/equipment/pipeline/` | Pipe flow, TwoFluidPipe, CO2InjectionWellAnalyzer, TransientWellbore |
-| `src/main/java/neqsim/process/measurementdevice/` | Transmitters (PT, TT, LT, FT, DifferentialPressureTransmitter), CompositionAnalyzer, FlowRatioMeter, AlarmConfig, ImpurityMonitor |
-| `src/main/java/neqsim/process/dynamics/` | Pluggable transient integrators (`IntegratorStrategy`, `ExplicitEulerIntegrator`, `BDFIntegrator`) and `EventScheduler` (ESD trips, setpoint ramps) wired into `ProcessSystem.runTransient` and `ProcessModel.runTransient` |
-| `src/main/java/neqsim/process/synthesis/` | `SeparationDuty` + `FlowsheetSynthesisEngine` for agentic flowsheet generation |
-| `src/main/java/neqsim/process/safety/selfheating/` | Self-heating criticality — `PorousMediaSelfHeatingAnalyzer` (Frank-Kamenetskii), `SemenovSelfHeatingAnalyzer`, `SelfHeatingInductionSolver` (time to ignition), `BasketTestRegression` (EN 15188 / ASTM E2021 kinetics fitting). Distinct from the lumped-adiabatic `RunawayReactionAnalyzer` |
-| `src/main/java/neqsim/process/safety/firewater/` | Fire-water / deluge coverage design — `FireWaterDemandCalculator` (area + dedicated object rates, simultaneous-release factor, AFFF), `DelugeNozzleLayout` (nozzle count from **both** the flow and the spray-overlap criterion), `FireMonitorCoverage` (wind drift, line-of-sight), `FireWaterCoverageAssessment` (separates coverage / flow / **pressure** deficits), `ActiveFireProtectionScreening` (inventory→PFP→fire-water hierarchy, one-directional substitution rule) |
-| `src/main/java/neqsim/process/automation/` | `ProcessAutomation` with typed write validation, `setValuesWithRollback`, and audit-log diagnostics |
+| `neqsim-process/src/main/java/neqsim/process/mechanicaldesign/subsea/` | Well & SURF design, cost estimation |
+| `neqsim-process/src/main/java/neqsim/process/mechanicaldesign/` | Engineering deliverables (StudyClass, InstrumentScheduleGenerator, etc.) |
+| `neqsim-process/src/main/java/neqsim/process/mechanicaldesign/heatexchanger/` | HX thermal-hydraulic design (ThermalDesignCalculator, BellDelawareMethod, VibrationAnalysis) |
+| `neqsim-process/src/main/java/neqsim/process/equipment/subsea/` | SubseaWell, SubseaTree equipment |
+| `neqsim-process/src/main/java/neqsim/process/equipment/pipeline/` | Pipe flow, TwoFluidPipe, CO2InjectionWellAnalyzer, TransientWellbore |
+| `neqsim-process/src/main/java/neqsim/process/measurementdevice/` | Transmitters (PT, TT, LT, FT, DifferentialPressureTransmitter), CompositionAnalyzer, FlowRatioMeter, AlarmConfig, ImpurityMonitor |
+| `neqsim-process/src/main/java/neqsim/process/dynamics/` | Pluggable transient integrators (`IntegratorStrategy`, `ExplicitEulerIntegrator`, `BDFIntegrator`) and `EventScheduler` (ESD trips, setpoint ramps) wired into `ProcessSystem.runTransient` and `ProcessModel.runTransient` |
+| `neqsim-process/src/main/java/neqsim/process/synthesis/` | `SeparationDuty` + `FlowsheetSynthesisEngine` for agentic flowsheet generation |
+| `neqsim-process/src/main/java/neqsim/process/safety/selfheating/` | Self-heating criticality — `PorousMediaSelfHeatingAnalyzer` (Frank-Kamenetskii), `SemenovSelfHeatingAnalyzer`, `SelfHeatingInductionSolver` (time to ignition), `BasketTestRegression` (EN 15188 / ASTM E2021 kinetics fitting). Distinct from the lumped-adiabatic `RunawayReactionAnalyzer` |
+| `neqsim-process/src/main/java/neqsim/process/safety/firewater/` | Fire-water / deluge coverage design — `FireWaterDemandCalculator` (area + dedicated object rates, simultaneous-release factor, AFFF), `DelugeNozzleLayout` (nozzle count from **both** the flow and the spray-overlap criterion), `FireMonitorCoverage` (wind drift, line-of-sight), `FireWaterCoverageAssessment` (separates coverage / flow / **pressure** deficits), `ActiveFireProtectionScreening` (inventory→PFP→fire-water hierarchy, one-directional substitution rule) |
+| `neqsim-process/src/main/java/neqsim/process/automation/` | `ProcessAutomation` with typed write validation, `setValuesWithRollback`, and audit-log diagnostics |
 | `examples/notebooks/` | Jupyter notebook examples |
 | `devtools/new_task.py` | Task-solving script |
 | `devtools/neqsim_runner/` | Supervised simulation runner — isolated subprocess per job, auto-retry, checkpoint/resume, SQLite state. Use `AgentBridge` for task-solving integration. |
@@ -1472,12 +1472,12 @@ ImpurityMonitor = ns.JClass("neqsim.process.measurementdevice.ImpurityMonitor")
 | `.github/agents/field-development.agent.md` | Field development studies, concept selection, economics |
 | `.github/agents/engineering-deliverables.agent.md` | Engineering deliverables (PFD, instruments, fire, noise, etc.) |
 | `.github/agents/extract-process.agent.md` | Extract process info from documents → NeqSim JSON / ProcessModule → simulation |
-| `src/main/java/neqsim/process/fielddevelopment/` | Field development workflows, economics, screening |
-| `src/main/java/neqsim/process/util/fielddevelopment/` | Production profiles, scheduling, DCF calculator |
+| `neqsim-process/src/main/java/neqsim/process/fielddevelopment/` | Field development workflows, economics, screening |
+| `neqsim-process/src/main/java/neqsim/process/util/fielddevelopment/` | Production profiles, scheduling, DCF calculator |
 | `docs/fielddevelopment/` | Field development documentation |
-| `src/main/java/neqsim/process/equipment/heatexchanger/heatintegration/` | Pinch analysis (PinchAnalysis, HeatStream) for heat integration |
-| `src/main/java/neqsim/process/equipment/powergeneration/` | Power generation (GasTurbine, SteamTurbine, HRSG, CombinedCycleSystem) |
-| `src/main/java/neqsim/util/agentic/` | Agentic infrastructure (TaskResultValidator, SimulationQualityGate, AgentSession). `AgentBenchmarkSuite` declares reference problems and `AgentBenchmarkRunner` executes them against NeqSim; `AgentBenchmarkRunnerTest` is the CI accuracy gate (`agent_benchmark` job in `core-run-build-test-and-javadoc.yml`) and writes `target/agent_benchmark_summary.txt` for the job summary. Reference values are sourced from CoolProp HEOS via `devtools/source_benchmark_references.py` — regenerate them there rather than editing numbers by hand. Only problems whose reference source is **not** prefixed `UNVERIFIED` are asserted on; the two still unverified are underdetermined (no declared flow rate / vessel volume) and stay visible in the summary. |
+| `neqsim-process/src/main/java/neqsim/process/equipment/heatexchanger/heatintegration/` | Pinch analysis (PinchAnalysis, HeatStream) for heat integration |
+| `neqsim-process/src/main/java/neqsim/process/equipment/powergeneration/` | Power generation (GasTurbine, SteamTurbine, HRSG, CombinedCycleSystem) |
+| `neqsim-thermo/src/main/java/neqsim/util/agentic/` | Agentic infrastructure (TaskResultValidator, SimulationQualityGate, AgentSession). `AgentBenchmarkSuite` declares reference problems and `AgentBenchmarkRunner` executes them against NeqSim; `AgentBenchmarkRunnerTest` is the CI accuracy gate (`agent_benchmark` job in `core-run-build-test-and-javadoc.yml`) and writes `target/agent_benchmark_summary.txt` for the job summary. Reference values are sourced from CoolProp HEOS via `devtools/source_benchmark_references.py` — regenerate them there rather than editing numbers by hand. Only problems whose reference source is **not** prefixed `UNVERIFIED` are asserted on; the two still unverified are underdetermined (no declared flow rate / vessel volume) and stay visible in the summary. |
 | `.github/agents/reaction-engineering.agent.md` | Reaction engineering systems design |
 | `.github/agents/control-system.agent.md` | Control system and instrumentation design |
 | `.github/agents/emissions-environmental.agent.md` | Emissions calculation and environmental compliance |
@@ -1549,7 +1549,7 @@ Before using any NeqSim class in examples or notebooks:
 Every code example in documentation, tutorials, or cookbooks MUST be verified by a runnable test:
 
 1. **Write a JUnit test** that calls every API method shown in the doc
-   - Append to `src/test/java/neqsim/DocExamplesCompilationTest.java`
+   - Append to `neqsim-process/src/test/java/neqsim/DocExamplesCompilationTest.java`
    - Or create a dedicated test in the appropriate package
 2. **Run the test** and confirm it passes before finalizing the doc
    - Use `./mvnw test -Dtest=DocExamplesCompilationTest` (or the specific test class)
@@ -1732,7 +1732,7 @@ When creating example files or documentation that references existing classes:
 When writing documentation that includes Java or Python code examples:
 
 1. **Write a JUnit 5 test** that exercises every API call shown in the documentation.
-   - Append to `src/test/java/neqsim/DocExamplesCompilationTest.java` for general utilities.
+   - Append to `neqsim-process/src/test/java/neqsim/DocExamplesCompilationTest.java` for general utilities.
    - Or create a dedicated test in the appropriate package directory.
    - The test must instantiate classes, call all documented methods, and assert results are non-null/valid.
 

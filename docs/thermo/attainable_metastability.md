@@ -147,7 +147,7 @@ predicts the **limit** of metastability, not the subsequent two-phase flashing
 flow.
 
 - For the equilibrium blowdown driving force, use
-  [`DepressurizationSimulator`](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/process/safety/depressurization/DepressurizationSimulator.java).
+  [`DepressurizationSimulator`](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/process/safety/depressurization/DepressurizationSimulator.java).
 - For metastable / spinodal region classification, use
   [`SpinodalDecompositionDetector`](https://github.com/equinor/neqsim/blob/master/neqsim-thermo/src/main/java/neqsim/util/nucleation/SpinodalDecompositionDetector.java).
 

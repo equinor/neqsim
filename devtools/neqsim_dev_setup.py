@@ -81,9 +81,9 @@ def _find_packaged_jars():
     """Return NeqSim JARs available without a source checkout, or [].
 
     Order: ``NEQSIM_JAR`` (file or directory), then the ``lib/`` folder of the
-    installed ``neqsim`` pip package. Used when no ``pom.xml``/``target/classes``
-    is reachable - the situation of a user who installed the agent plugin but
-    not the repository.
+    installed ``neqsim`` pip package. Used when no Maven project or module class
+    output is reachable - the situation of a user who installed the agent plugin
+    but not the repository.
     """
     env_jar = os.environ.get("NEQSIM_JAR")
     if env_jar:
@@ -112,7 +112,7 @@ def _is_source_checkout(root):
     return (
         root is not None
         and (Path(root) / "pom.xml").is_file()
-        and (Path(root) / "src/main/java").is_dir()
+        and (Path(root) / "neqsim-process/src/main/java").is_dir()
     )
 
 
@@ -450,7 +450,7 @@ def _run_compile(root):
 
 
 def _has_compiled_classes(classes_dir):
-    """Return True when target/classes contains compiled Java classes."""
+    """Return True when a module class output contains compiled Java classes."""
     return classes_dir.exists() and any(classes_dir.rglob("*.class"))
 
 
@@ -463,7 +463,7 @@ def _build_dependency_classpath(root):
     inputs_file = target_dir / "neqsim-dev-classpath.inputs"
     inputs = [
         root / "pom.xml",
-        root / "pom-process.xml",
+        root / "neqsim-process" / "pom.xml",
         root / "neqsim-thermo" / "pom.xml",
         root / "neqsim-mcp-server" / "pom.xml",
         root / ".mvn" / "wrapper" / "maven-wrapper.properties",
@@ -665,7 +665,9 @@ def neqsim_init(
             ns = types.SimpleNamespace()
             ns.PROJECT_ROOT = root
             ns.JClass = jpype.JClass
-            _attach_source(ns, root / "target" / "classes", reused=True)
+            _attach_source(
+                ns, root / "neqsim-process" / "target" / "classes", reused=True
+            )
             thermo_classes_dir = root / "neqsim-thermo" / "target" / "classes"
             verify_loaded_source(thermo_classes_dir, THERMO_PROBE_CLASS)
             verify_classes_unchanged(thermo_classes_dir)
@@ -673,9 +675,9 @@ def neqsim_init(
             return ns
 
     jvm_library = _ensure_checkout_jdk()
-    classes_dir = root / "target" / "classes"
+    classes_dir = root / "neqsim-process" / "target" / "classes"
     thermo_classes_dir = root / "neqsim-thermo" / "target" / "classes"
-    resources_dir = root / "src" / "main" / "resources"
+    resources_dir = root / "neqsim-process" / "src" / "main" / "resources"
     thermo_resources_dir = root / "neqsim-thermo" / "src" / "main" / "resources"
 
     if (

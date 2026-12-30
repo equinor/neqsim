@@ -4,10 +4,10 @@ on:
   pull_request:
     paths:
       - "examples/notebooks/process_to_engineering_simulator.ipynb"
-      - "src/main/java/neqsim/process/engineering/**"
-      - "src/main/java/neqsim/process/processmodel/dexpi/**"
-      - "src/test/java/neqsim/process/engineering/**"
-      - "src/test/java/neqsim/process/processmodel/dexpi/**"
+      - "neqsim-process/src/main/java/neqsim/process/engineering/**"
+      - "neqsim-process/src/main/java/neqsim/process/processmodel/dexpi/**"
+      - "neqsim-process/src/test/java/neqsim/process/engineering/**"
+      - "neqsim-process/src/test/java/neqsim/process/processmodel/dexpi/**"
       - ".github/workflows/examples-execute-process-to-engineering-simulator-notebook.yml"
   workflow_dispatch:
 

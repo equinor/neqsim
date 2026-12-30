@@ -44,7 +44,7 @@ arguments. Alternate which version runs first in each independent pair:
 
 ```sh
 java -Xbatch -Xms256m -Xmx768m -XX:+UseSerialGC \
-  -cp "target/test-classes:target/classes:$(cat target/dilute-water-classpath)" \
+  -cp "neqsim-process/target/test-classes:neqsim-process/target/classes:neqsim-thermo/target/test-classes:neqsim-thermo/target/classes:$(cat target/dilute-water-classpath)" \
   neqsim.thermodynamicoperations.flashops.DiluteWaterRecoveryBenchmark \
   results.json 128 7 1024
 ```

@@ -26,7 +26,9 @@ def main():
         default=Path("neqsim-thermo/target/classes"),
     )
     parser.add_argument(
-        "--test-classes", type=Path, default=Path("target/test-classes")
+        "--test-classes",
+        type=Path,
+        default=Path("neqsim-process/target/test-classes"),
     )
     parser.add_argument(
         "--classpath-file", type=Path, default=Path("target/hv-classpath.txt")
@@ -85,7 +87,7 @@ def main():
         "neqsim-thermo/src/main/java/neqsim/thermo/mixingrule/EosMixingRuleHandler.java",
         "neqsim-thermo/src/main/java/neqsim/thermo/phase/PhaseEos.java",
         "neqsim-thermo/src/main/java/neqsim/thermo/phase/PhaseGENRTLmodifiedHV.java",
-        "src/test/java/neqsim/thermo/mixingrule/HuronVidalClonePerformanceBenchmark.java",
+        "neqsim-process/src/test/java/neqsim/thermo/mixingrule/HuronVidalClonePerformanceBenchmark.java",
     ]
     manifest = {
         "baseline": args.baseline_label,

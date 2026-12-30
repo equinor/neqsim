@@ -36,7 +36,7 @@ def source_classpath():
     thermo_classes = ROOT / "neqsim-thermo/target/classes"
     if (
         not dependency_file.is_file()
-        or not (ROOT / "target/classes").is_dir()
+        or not (ROOT / "neqsim-process/target/classes").is_dir()
         or not thermo_classes.is_dir()
     ):
         raise RuntimeError(
@@ -45,7 +45,7 @@ def source_classpath():
         )
     return [
         str(thermo_classes),
-        str(ROOT / "target/classes"),
+        str(ROOT / "neqsim-process/target/classes"),
     ] + dependency_file.read_text().strip().split(os.pathsep)
 
 
