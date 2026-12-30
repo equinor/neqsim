@@ -347,13 +347,13 @@ rows with five zeros. Calculated liquid heat capacity at 40 °C and 5 bara, in k
 | Liquid | Model | Up to 3.32.0 | Now | Measured |
 |---|---|---:|---:|---:|
 | MDEA | CPA | 0.88 | 2.31 | 2.34 |
-| MEA | CPA | 1.74 | 3.18 | 2.77 |
-| DEA | SRK | 0.80 | 2.51 | 2.51 |
+| MEA | CPA | 1.74 | 2.83 | 2.77 |
+| DEA | SRK | 0.80 | 2.91 | 2.51 |
+| DEA | CPA | error | 2.32 | 2.51 |
 | Water/MDEA/piperazine 0.90/0.08/0.02 (mole), 30 °C | CPA | 2.77 | 3.32 | 3.46 |
 
 The measured values are from Mundhwa and Henni (2007, MDEA), Zábranský et al. (MEA and DEA, as given by the
 package `thermo`) and [NIST ThermoML](https://trc.nist.gov/ThermoML/10.1016/j.jct.2009.07.005.html) (the blend).
-Pure MEA is 15 % too high with CPA, because the residual part from its CPA parameters is too large.
 
 #### Repaired water Cp placeholders (issue #4049)
 
@@ -564,14 +564,13 @@ extended database, rows with the values of water are read as zero.
 | H2S, benzene, toluene, m- and p-xylene | Own values, with sites for solvation in water |
 | Propane to nC13 with i-butane, c-hexane, ethylbenzene, propylbenzene | Own values without sites |
 | Ammonia | The row is a copy of methanol. `ComponentSrkCPAs` replaces it with a published set; PR-CPA does not |
-| Acetone, MEA | Not reliable. The liquid density of acetone is about 80 % too high, and the vapour pressure of MEA is 8 times too low |
-| DEA | Stops with an error, because the row has sites without a scheme |
+| Acetone, MEA, DEA | Own values with association sites, fitted after 3.32.0, see below |
 | Acetic and formic acid | Zero. The boiling point is right, but hydrogen bonding is left out: the liquid density is 30 to 55 % too low, and too much acid goes to a gas above water |
 | NO, SO3, HCN, CS2, CH2O, N2H4, `C2H4O` (ethylene oxide), `C2H4` | Zero. Up to 3.32.0 these rows had the critical temperature and the CPA parameters of acetic acid, see below |
 | N2O3, N2O5, HNO2, NH2OH, S, NH4NO3, NH4HSO4 | Not reliable with any equation of state. The rows still have the critical temperature of acetic acid, and no value was found that also gives the right boiling point |
 
-In PR-CPA, the alcohols, acetone and ammonia share one set of values, and MEG and PG
-another. Use SRK-CPA for these components.
+In PR-CPA, the alcohols and ammonia share one set of values, and MEG and PG
+another. Acetone, MEA and DEA use the ordinary PR parameters there, without hydrogen bonds. Use SRK-CPA for these components.
 
 **Critical temperatures corrected after 3.32.0.** Eight small molecules had 592 K, the critical
 temperature of acetic acid (NO had 631 K). The critical pressure and acentric factor in the same rows were right.
@@ -595,6 +594,35 @@ and ethylene. The liquid density of HCN and CH2O is 20 to 30 % too low with SRK,
 MCP component lookup and validation now accept all eight corrected database names, including `NO`,
 `HCN` and `C2H4`. Names with uncorrected placeholder critical data remain excluded.
 Catalog availability is not a qualification of binary interaction parameters or other properties.
+
+**Acetone, MEA and DEA corrected after 3.32.0.** Up to 3.32.0, acetone had the acentric factor of methanol and a CPA set
+close to that of methanol, MEA had the CPA set of the much larger MDEA, and DEA had the critical data of ethanol. SRK gave
+DEA a vapour pressure of 0.29 bara at 50 °C, where 0.000013 bara is right, and CPA with DEA stopped with an error.
+
+| Component | Tc, K | Pc, bar | Acentric factor | a, b and m of SRK-CPA | Energy, J/mol, and volume | Sites |
+|-----------|------:|--------:|----------------:|-----------------------|---------------------------|-------|
+| Acetone | 508.1 | 46.92 | 0.3071 | 122744.5, 6.27053, 0.75098 | 8000, 0.1 | 2B |
+| MEA | 638.0 (not changed) | 68.7 (not changed) | 0.7966 (not changed) | 51526.2, 5.36416, 2.33308 | 13290.8, 0.125344 | 4C |
+| DEA | 736.6 | 42.7 | 0.953 | 73275.7, 8.52445, 2.15086 | 25573.2, 0.024947 | 4C |
+
+The CPA values are a fit made for NeqSim, not a published set. The fit is to vapour pressure and saturated liquid density from
+the reference equations of state (fits in the Python package `thermo`): acetone at 260 to 460 K, MEA at 300 to 540 K and DEA
+at 303 to 640 K. The average deviation is 0.1 to 0.7 % in vapour pressure and 0.3 to 1.6 % in density. For acetone the energy
+and volume of the sites were chosen and not fitted. The liquid heat capacity was not used in the fit. At 40 °C it is 2.12 for
+acetone (reference 2.18), 2.83 for MEA (2.77) and 2.32 kJ/(kg K) for DEA (2.51).
+
+`INTER.csv` has these interaction parameters with water for SRK-CPA:
+
+| Pair | Value | Adjusted to | Quality |
+|------|------:|-------------|---------|
+| MEA-water | -0.22 | Total pressures of [Belabbaci et al. (2009)](https://doi.org/10.1021/je800530u), 10 to 70 °C | Within 8 % up to 0.38 mole fraction MEA, 10 to 42 % too high above that |
+| Acetone-water | -0.14 | Modified UNIFAC (Dortmund), not measurements | Pressure within 12 % at 25 to 100 °C |
+| DEA-water | -0.12 | Modified UNIFAC (Dortmund), not measurements | **Estimate.** Pressure within 11 % up to 0.2 mole fraction DEA, up to 47 % off above that |
+
+MEA in the gas above its solution in water was compared with 15 points of
+[Kim et al. (2008)](https://doi.org/10.1021/je800290k) at 60 to 100 °C that were not used in the fit. It is 35 % too high on
+average, and was 14 times too low before. The other pairs with DEA, such as DEA-CO2, still have a value of 1 in `INTER.csv`,
+which removes the attraction between the two. SRK and PR have it for DEA-water too, so use SRK-CPA for that mixture.
 
 #### PC-SAFT Parameters
 
@@ -627,6 +655,7 @@ vapour pressure they give:
 | Ethanol | 2B | Gross and Sadowski (2002) | 0.99 at the normal boiling point |
 | 1-propanol, `i-propanol` | 2B | Gross and Sadowski (2002) | 1.00 at the normal boiling points |
 | Ammonia, MEG, TEG | 2B, 4C, 4C | not documented | 0.10 for ammonia at 300 K, 0.18 for MEG at 470 K. Do not use |
+| MEA, DEA, acetone | 4C, 4C, none in effect | not documented | 0.51 for MEA at 400 K, 7.2 for DEA at 470 K, 2.4 for acetone at 329 K. Do not use, take SRK-CPA |
 
 The liquid density of water is 8 % too low with this set (922 against 997 kg/m³ at 25 °C). That is a known weakness of it. Use CPA when the density
 of water matters.

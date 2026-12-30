@@ -14,6 +14,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrCPA;
+import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -29,12 +30,12 @@ import neqsim.util.database.NeqSimDataBase;
 class CpaParameterDatabaseTest {
   /**
    * Names that may share a CPA set with another substance. Water, methanol and MEG have aliases. Ammonia gets its own
-   * published set in {@link ComponentSrkCPAs}. NaCl and CaCl2 are salts. MEA and DEA belong to the amine models. The
-   * other names have the critical temperature of acetic acid in their row, so SRK and CPA are both wrong for them.
+   * published set in {@link ComponentSrkCPAs}. NaCl and CaCl2 are salts. The other names have the critical temperature
+   * of acetic acid in their row, so SRK and CPA are both wrong for them.
    */
   private static final Set<String> KNOWN_SHARED = new HashSet<>(
-      Arrays.asList("seawater", "NaCl", "CaCl2", "methanolPVTsim", "ammonia", "MEGPVTsim18", "MEGPVTsim19", "MEA",
-          "DEA", "N2O5", "N2O3", "S", "HNO2", "NH4NO3", "NH4HSO4", "NH2OH"));
+      Arrays.asList("seawater", "NaCl", "CaCl2", "methanolPVTsim", "ammonia", "MEGPVTsim18", "MEGPVTsim19", "N2O5",
+          "N2O3", "S", "HNO2", "NH4NO3", "NH4HSO4", "NH2OH"));
 
   /**
    * Calculates the bubble point pressure of a pure component.
@@ -210,6 +211,123 @@ class CpaParameterDatabaseTest {
     fluid.addComponent("NO", 1.0e-4);
     fluid.setMixingRule(2);
     new ThermodynamicOperations(fluid).TPflash();
+    return fluid;
+  }
+
+  /**
+   * Pure acetone, MEA and DEA against their reference equations of state. Acetone had the acentric factor and CPA set
+   * of methanol, MEA had the CPA set of the twice as large MDEA, and DEA had the critical data of ethanol. The SRK
+   * vapour pressure of DEA at 323 K was 22,000 times too high, and CPA with DEA stopped with an index error.
+   *
+   * @param name component name
+   * @param temperature temperature in K
+   * @param pressure reference vapour pressure in bara
+   * @param density reference density of the saturated liquid in kg/m3
+   * @throws Exception if the calculation fails
+   */
+  @ParameterizedTest
+  @CsvSource({"acetone, 273.15, 0.09299, 812.2", "acetone, 329.22, 1.0131, 749.0", "acetone, 423.15, 11.423, 619.2",
+      "MEA, 303.15, 8.587E-4, 1008.4", "MEA, 353.15, 0.023828, 967.7", "MEA, 443.56, 1.0131, 885.6",
+      "DEA, 323.15, 1.283E-5, 1077.2", "DEA, 400.0, 3.686E-3, 1022.3", "DEA, 541.23, 1.0131, 905.4"})
+  void acetoneAndAminesFollowTheirReferenceEquations(String name, double temperature, double pressure, double density)
+      throws Exception {
+    double calculated = vapourPressure(new SystemSrkCPAstatoil(temperature, 0.9 * pressure), name, 10);
+    assertEquals(pressure, calculated, 0.015 * pressure);
+
+    SystemInterface liquid = new SystemSrkCPAstatoil(temperature, 1.5 * pressure);
+    liquid.addComponent(name, 1.0);
+    liquid.setMixingRule(10);
+    new ThermodynamicOperations(liquid).TPflash();
+    assertEquals(density, liquid.getPhase(0).getDensity(), 0.03 * density);
+  }
+
+  /**
+   * SRK, PR and PR-CPA use the critical data of the row. They must give the boiling point too.
+   *
+   * @param name component name
+   * @param boilingPoint normal boiling point in K
+   * @throws Exception if the calculation fails
+   */
+  @ParameterizedTest
+  @CsvSource({"acetone, 329.22", "MEA, 443.56", "DEA, 541.23"})
+  void cubicEquationsGiveTheBoilingPointOfAcetoneAndAmines(String name, double boilingPoint) throws Exception {
+    assertEquals(1.013, vapourPressure(new SystemSrkEos(boilingPoint, 1.0), name, 2), 0.05);
+    assertEquals(1.013, vapourPressure(new SystemPrEos(boilingPoint, 1.0), name, 2), 0.12);
+    assertEquals(1.013, vapourPressure(new SystemPrCPA(boilingPoint, 1.0), name, 10), 0.12);
+  }
+
+  /**
+   * Total pressure above MEA and water, measured by Belabbaci et al. (2009), doi:10.1021/je800530u. The binary
+   * interaction parameter was adjusted to these data. Before, the pressure at 0.27 mole fraction was 1.9 times too
+   * high.
+   *
+   * @param moleFraction liquid mole fraction of MEA
+   * @param temperature temperature in K
+   * @param pressure measured pressure in kPa
+   * @throws Exception if the calculation fails
+   */
+  @ParameterizedTest
+  @CsvSource({"0.0527, 303.15, 3.9488", "0.119, 303.15, 3.6387", "0.274, 303.15, 2.6291", "0.119, 343.15, 26.9824",
+      "0.2023, 343.15, 23.6113", "0.3759, 343.15, 15.7391"})
+  void vapourPressureOfWaterAndMeaIsRight(double moleFraction, double temperature, double pressure) throws Exception {
+    SystemInterface fluid = bubblePoint("MEA", moleFraction, temperature, pressure / 100.0);
+    assertEquals(pressure, 100.0 * fluid.getPressure(), 0.10 * pressure);
+  }
+
+  /**
+   * MEA in the gas above its solution in water, measured by Kim et al. (2008), doi:10.1021/je800290k. These data were
+   * not used in the fit. The calculated content was about 14 times too low before.
+   *
+   * @param moleFraction liquid mole fraction of MEA
+   * @param temperature temperature in K
+   * @param gasFraction measured mole fraction of MEA in the gas
+   * @throws Exception if the calculation fails
+   */
+  @ParameterizedTest
+  @CsvSource({"0.3966, 333.23, 0.0192", "0.4190, 353.11, 0.0301", "0.4310, 373.13, 0.0490"})
+  void meaInTheGasAboveWaterHasTheRightSize(double moleFraction, double temperature, double gasFraction)
+      throws Exception {
+    double calculated = bubblePoint("MEA", moleFraction, temperature, 0.3).getPhase(0).getComponent("MEA").getx();
+    assertTrue(calculated > gasFraction / 1.5 && calculated < gasFraction * 1.5, "MEA in the gas " + calculated);
+  }
+
+  /**
+   * Acetone, MEA and DEA mix with water in all proportions. DEA had an interaction parameter of 1 with water, which
+   * removes the attraction between the two.
+   *
+   * @param name component name
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"acetone", "MEA", "DEA"})
+  void acetoneAndAminesMixWithWater(String name) {
+    for (double moleFraction : new double[] {0.02, 0.1, 0.3, 0.5, 0.8}) {
+      SystemInterface fluid = new SystemSrkCPAstatoil(298.15, 5.0);
+      fluid.addComponent(name, moleFraction);
+      fluid.addComponent("water", 1.0 - moleFraction);
+      fluid.setMixingRule(10);
+      fluid.setMultiPhaseCheck(true);
+      new ThermodynamicOperations(fluid).TPflash();
+      assertEquals(1, fluid.getNumberOfPhases(), name + " at mole fraction " + moleFraction);
+    }
+  }
+
+  /**
+   * Calculates the bubble point of a component in water with SRK-CPA.
+   *
+   * @param name component name
+   * @param moleFraction liquid mole fraction of the component
+   * @param temperature temperature in K
+   * @param startPressure start pressure in bara
+   * @return the fluid at its bubble point, with the gas as phase 0
+   * @throws Exception if the calculation fails
+   */
+  private static SystemInterface bubblePoint(String name, double moleFraction, double temperature, double startPressure)
+      throws Exception {
+    SystemInterface fluid = new SystemSrkCPAstatoil(temperature, startPressure);
+    fluid.addComponent(name, moleFraction);
+    fluid.addComponent("water", 1.0 - moleFraction);
+    fluid.setMixingRule(10);
+    new ThermodynamicOperations(fluid).bubblePointPressureFlash(false);
     return fluid;
   }
 
