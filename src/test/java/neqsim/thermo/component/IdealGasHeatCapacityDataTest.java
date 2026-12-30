@@ -119,8 +119,8 @@ class IdealGasHeatCapacityDataTest {
    * @param tolerance relative tolerance
    */
   @ParameterizedTest
-  @CsvSource({"MDEA, true, 2.34, 0.05", "MEA, true, 2.77, 0.05", "DEA, true, 2.51, 0.09", "3-M-C6, false, 2.21, 0.05",
-      "234-TM-C5, false, 2.17, 0.05", "2.2-DM-C7, false, 2.21, 0.05"})
+  @CsvSource({"MDEA, true, 2.34, 0.05", "MEA, true, 2.77, 0.05", "DEA, false, 2.51, 0.05", "DEA, true, 2.51, 0.05",
+      "3-M-C6, false, 2.21, 0.05", "234-TM-C5, false, 2.17, 0.05", "2.2-DM-C7, false, 2.21, 0.05"})
   void liquidHeatCapacityIsNearMeasuredValue(String name, boolean cpa, double measured, double tolerance) {
     assertEquals(measured, fluid(cpa, 40.0, name, 1.0).getCp("kJ/kgK"), tolerance * measured);
   }
