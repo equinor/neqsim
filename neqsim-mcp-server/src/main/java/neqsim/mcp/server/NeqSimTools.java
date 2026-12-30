@@ -1068,7 +1068,8 @@ public class NeqSimTools {
           + "'sweeps' (array of sweep definitions with 'address', 'unit', and either "
           + "'values' array or 'from'/'to'/'steps' range), 'outputs' (array of {address, unit} "
           + "to extract from each case, e.g. 'Compressor.power' or 'Compressor.outletTemperature'; listUnitVariables "
-          + "gives the names, and an unknown one gives a warning), and optional 'mode' ('one_at_a_time' or "
+          + "gives the names, and an unknown one gives a warning; a unit of another quantity, such as bar for a power, "
+          + "gives an error), and optional 'mode' ('one_at_a_time' or "
           + "'full_factorial', default one_at_a_time). For capacity studies set baseProcess.autoSizing.enabled=true: "
           + "equipment is sized at the base case, held through the sweep, and each case reports utilization and the "
           + "bottleneck. Optional 'includeUtilization' reports the same for supplied dimensions.") String studyJson) {

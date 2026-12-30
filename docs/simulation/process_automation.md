@@ -170,7 +170,8 @@ Each stream port exposes:
 | `temperature` | K | Temperature |
 | `pressure` | bara | Pressure |
 | `flowRate` | kg/hr | Mass flow rate |
-| `molarFlowRate` | mole/sec | Molar flow rate |
+| `density` | kg/m3 | Mass density |
+| `molarMass` | kg/mol | Molar mass |
 
 ## SimulationVariable
 
@@ -198,7 +199,7 @@ The automation API covers 20+ equipment types:
 
 | Equipment | Key Properties |
 |-----------|---------------|
-| `Stream` | temperature, pressure, flowRate, molarFlowRate |
+| `Stream` | temperature, pressure, flowRate, density, molarMass |
 | `Separator` | temperature, pressure, liquidLevel + stream ports |
 | `ThreePhaseSeparator` | Same as Separator + waterLevel + waterOutStream |
 | `Tank` | temperature, pressure, liquidLevel + stream ports |
@@ -402,13 +403,13 @@ throwing. This means a single malformed candidate degrades one trial instead of 
 > Returning structured run feedback as JSON avoids the common pitfall of trying to read a `void`
 > `run()` and then juggling `RunStatus`, `solved()`, and the convergence report separately.
 
-A convenience overload uses one unit for both setpoints and read-backs with robust defaults
+A convenience overload uses one unit for both setpoints and read-backs, so they must be of the same quantity, with robust defaults
 (30 iterations, relative tolerance `5e-3` — chosen because plants with near-zero-flow anti-surge
 recycles rarely reach a strict `1e-4`):
 
 ```java
 String json = auto.evaluate(setpoints, "bara",
-    Arrays.asList("Compression::Export Compressor.power"));
+    Arrays.asList("Compression::Export Compressor.outletStream.pressure"));
 ```
 
 ### `runUntilConvergedJson(...)` and `runJson()`
@@ -443,7 +444,7 @@ flag).
 ## Unit Conversion
 
 
-The API handles unit conversion for common properties:
+The API converts between the units of each quantity:
 
 ```java
 // Temperature in different units
@@ -456,8 +457,31 @@ double pBara = auto.getVariableValue("Compressor.outletStream.pressure", "bara")
 
 // Flow rates
 double massFlow = auto.getVariableValue("feed.flowRate", "kg/hr");
-double molarFlow = auto.getVariableValue("feed.molarFlowRate", "mole/sec");
+double molarFlow = auto.getVariableValue("feed.flowRate", "mole/sec");
 ```
+
+`getVariableValue(address, unit)` gives the value in the requested unit, or throws `UnsupportedUnitException` when the
+unit does not belong to the quantity. `setVariableValue` checks and converts in the same way.
+
+| Quantity | Units |
+|----------|-------|
+| Power, duty | `W`, `kW`, `MW`, `hp`, `BTU/hr` |
+| Pressure | `bara`, `bar`, `barg`, `psi`, `psia`, `psig`, `Pa`, `kPa`, `MPa`, `atm` |
+| Temperature | `K`, `C`, `F`, `R` |
+| Length | `m`, `cm`, `mm`, `km`, `in`, `ft`, `mi` |
+| Efficiency, opening, split factor | `-`, `fraction`, `%` |
+| Speed | `rpm`, `Hz` |
+| UA | `W/K`, `kW/K`, `MW/K` |
+| Density, molar mass | `kg/m3`, `g/cm3`, `lb/ft3`; `kg/mol`, `g/mol`, `kg/kmol` |
+| Polytropic head | `kJ/kg`, `J/kg`, `meter` |
+| Valve `Cv` | `US` (Cv), `SI` (Kv) |
+| Flow rate | `kg/hr`, `kg/sec`, `m3/hr`, `Sm3/hr`, `MSm3/day`, `mole/sec` and others |
+
+`getAllowedUnits(address)` lists the units of one variable. With `null` or an empty unit, a read uses the unit that
+`getUnitWhenNoneGiven(address)` names. For a power this is `W`, also where the variable list suggests `kW` for display.
+
+`evaluate` uses one unit for all setpoints and one for all read-backs. A read-back of another quantity is listed in
+`readbackErrors`, and such a setpoint in `setpointsRejected`. Pass `null` for a mix of quantities.
 
 
 ## Self-Healing Safe Accessors

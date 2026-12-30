@@ -234,7 +234,11 @@ An input is the address of a variable that can be set, such as `feed.pressure` o
 (see `ProcessSystem.getAutomation()`). A measuring device can not be an input, because it only shows a value.
 An output is the name of a measuring device, or an address.
 
-Uncertainties are **absolute standard deviations**: 1.0 with the unit `bara` is 1 bar, not 1 %.
+Uncertainties are **absolute standard deviations**: 1.0 with the unit `bara` is 1 bar, not 1 %. The same uncertainty
+can be expressed in any supported automation unit: for example, 1 bar and 14.503773773 psi for compressor outlet
+pressure, or 0.01 as a fraction and 1 percentage point (unit `%`) for isentropic efficiency. Incompatible units are
+rejected before sampling. The reported sensitivities are per input unit; equivalent uncertainty units give the same
+propagated output uncertainty.
 
 ```java
 import neqsim.process.util.uncertainty.SensitivityMatrix;

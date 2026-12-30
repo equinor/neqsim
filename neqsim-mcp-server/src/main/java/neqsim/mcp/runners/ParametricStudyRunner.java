@@ -15,6 +15,7 @@ import neqsim.mcp.model.ApiEnvelope;
 import neqsim.process.automation.AutomationDiagnostics;
 import neqsim.process.automation.ProcessAutomation;
 import neqsim.process.automation.SimulationVariable;
+import neqsim.process.automation.UnsupportedUnitException;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.processmodel.SimulationResult;
@@ -51,6 +52,12 @@ import neqsim.process.processmodel.SimulationResult;
  * The cases decide the status of a study. An output that cannot be read is left out of {@code outputs}, named in
  * {@code outputErrors} of the case and in {@code unreadOutputs} of the study, and gives a warning. The study fails only
  * when no case converged, no case passed its checks, or none of the requested outputs could be read.
+ * </p>
+ *
+ * <p>
+ * A unit that does not belong to its variable, such as a power in bar, is a mistake in the request and not a property
+ * of a case. The study then stops at the first case with {@code UNSUPPORTED_UNIT}. {@code outputUnits} names the unit
+ * of each output that was read.
  * </p>
  *
  * @author Even Solbraa @version 1.0
@@ -180,6 +187,10 @@ public class ParametricStudyRunner {
         return errorJson("UNKNOWN_ADDRESS", caseResult.get("unknownAddress").getAsString(),
             "No case was run. Use listSimulationUnits and listUnitVariables to find the addresses");
       }
+      if (caseResult.has("unsupportedUnit")) {
+        return errorJson("UNSUPPORTED_UNIT", caseResult.get("unsupportedUnit").getAsString(),
+            "Correct the 'unit', or leave it out to get the value in the unit that 'outputUnits' names");
+      }
       caseResults.add(caseResult);
       if (caseResult.has("converged") && caseResult.get("converged").getAsBoolean()) {
         convergedCount++;
@@ -205,6 +216,7 @@ public class ParametricStudyRunner {
 
     // Summary statistics for each output variable
     if (!outputs.isEmpty()) {
+      result.add("outputUnits", buildOutputUnits(outputs));
       result.add("outputSummary", buildOutputSummary(outputs, caseResults));
     }
 
@@ -539,6 +551,9 @@ public class ParametricStudyRunner {
         requirePossibleValue(auto, sweep, value);
         try {
           auto.setVariableValue(sweep.address, value, sweep.unit);
+        } catch (UnsupportedUnitException wrongUnit) {
+          caseResult.addProperty("unsupportedUnit", "Input '" + sweep.address + "': " + wrongUnit.getMessage());
+          return caseResult;
         } catch (IllegalArgumentException refused) {
           throw new IllegalArgumentException(
               refused.getMessage() + "." + findUsableAddresses(auto, sweep.address, true).suggestion(), refused);
@@ -568,6 +583,12 @@ public class ParametricStudyRunner {
           try {
             double val = auto.getVariableValue(out.address, out.unit);
             outputVals.addProperty(out.address, val);
+            if (out.unitUsed == null) {
+              out.unitUsed = out.unit.trim().isEmpty() ? auto.getUnitWhenNoneGiven(out.address) : out.unit;
+            }
+          } catch (UnsupportedUnitException wrongUnit) {
+            caseResult.addProperty("unsupportedUnit", "Output '" + out.address + "': " + wrongUnit.getMessage());
+            return caseResult;
           } catch (Exception e) {
             outputErrors.addProperty(out.address, String.valueOf(e.getMessage()));
             if (out.help == null) {
@@ -871,6 +892,22 @@ public class ParametricStudyRunner {
   }
 
   /**
+   * Names the unit of each output that was read in at least one case.
+   *
+   * @param outputs the output variable definitions
+   * @return unit for each address, "-" for a number without unit
+   */
+  private static JsonObject buildOutputUnits(List<OutputDef> outputs) {
+    JsonObject units = new JsonObject();
+    for (OutputDef output : outputs) {
+      if (output.unitUsed != null) {
+        units.addProperty(output.address, output.unitUsed);
+      }
+    }
+    return units;
+  }
+
+  /**
    * Builds summary statistics for each output variable across all converged and physically possible cases.
    *
    * @param outputs the output variable definitions
@@ -900,7 +937,7 @@ public class ParametricStudyRunner {
         stats.addProperty("range", max - min);
         stats.addProperty("rangePct", mean != 0 ? Math.round(((max - min) / Math.abs(mean)) * 10000.0) / 100.0 : 0);
         stats.addProperty("sampleCount", values.size());
-        stats.addProperty("unit", out.unit);
+        stats.addProperty("unit", out.unitUsed);
         summary.add(out.address, stats);
       }
     }
@@ -919,6 +956,8 @@ public class ParametricStudyRunner {
   private static class OutputDef {
     final String address;
     final String unit;
+    /** Unit of the recorded values, null until a value has been read. */
+    String unitUsed;
     /** Addresses to use instead, null until the output could not be read. */
     AddressHelp help;
 

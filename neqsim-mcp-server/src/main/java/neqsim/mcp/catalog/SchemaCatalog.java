@@ -3480,7 +3480,8 @@ public final class SchemaCatalog {
     sweepProps.put("from", numberProp("Range start (with to and steps instead of values)"));
     sweepProps.put("to", numberProp("Range end"));
     sweepProps.put("steps", intProp("Number of range points (>= 2)"));
-    sweepProps.put("unit", stringProp("Unit of the swept values, e.g. bara, C, kg/hr"));
+    sweepProps.put("unit", stringProp("Unit of the swept values, e.g. bara, C, kg/hr. A unit of another "
+        + "quantity stops the study with UNSUPPORTED_UNIT"));
     sweep.put("properties", sweepProps);
     sweep.put("required", Collections.singletonList("address"));
     sweep.put("anyOf", Arrays.asList(requiredSchema("values"), requiredSchema("from", "to", "steps")));
@@ -3497,7 +3498,10 @@ public final class SchemaCatalog {
         + "'<unit>.<stream port>.<property>', e.g. 'Compressor.power', 'Cooler.duty', 'Compressor.outletTemperature' "
         + "or 'Separator.gasOutStream.flowRate'. An address that cannot be read gives a warning and is listed in "
         + "unreadOutputs"));
-    outputProps.put("unit", stringProp("Unit for the recorded value, e.g. kW"));
+    outputProps.put("unit", stringProp("Unit for the recorded value: W, kW, MW or hp for power and duty, bara, "
+        + "barg, psi or Pa for pressure, C, K or F for temperature, kg/hr, m3/hr or MSm3/day for flow, m for length, % "
+        + "for an efficiency or opening. A unit of another quantity stops the study with UNSUPPORTED_UNIT. outputUnits "
+        + "in the reply names the unit used, also when none is given"));
     output.put("properties", outputProps);
     output.put("required", Collections.singletonList("address"));
     Map<String, Object> outputs = new LinkedHashMap<String, Object>();

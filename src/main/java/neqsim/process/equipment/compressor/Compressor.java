@@ -854,19 +854,14 @@ public class Compressor extends TwoPortEquipment
   }
 
   /**
-   * getPower.
+   * Gets the power in a chosen unit.
    *
-   * @param unit a {@link java.lang.String} object
-   * @return a double
+   * @param unit power unit: "W", "kW", "MW", "hp" or "BTU/hr"
+   * @return power in the unit
+   * @throws IllegalArgumentException if the unit is not a power unit
    */
   public double getPower(String unit) {
-    double conversionFactor = 1.0;
-    if (unit.equals("MW")) {
-      conversionFactor = 1.0 / 1.0e6;
-    } else if (unit.equals("kW")) {
-      conversionFactor = 1.0 / 1.0e3;
-    }
-    return conversionFactor * getPower();
+    return neqsim.util.unit.PowerUnit.convert(getPower(), "W", unit);
   }
 
   /** {@inheritDoc} */

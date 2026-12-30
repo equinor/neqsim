@@ -530,9 +530,9 @@ public class UncertaintyAnalyzer {
   }
 
   /**
-   * Finds the unit to read and set an input in, and checks that the input supports it. Some variables have only one
-   * unit and ignore the one that is asked for. The value is then the same number as in the default unit, and the
-   * uncertainty would be used in the wrong unit.
+   * Finds the unit to read and set an input in, and checks that the input supports it. The automation layer converts
+   * and validates known quantities, including equivalent unit aliases whose numerical value need not change. For
+   * extension quantities without declared units, retain the legacy check for silently ignored units.
    *
    * @param name address of the input
    * @return the given unit, or null when it is the default unit of the variable
@@ -542,7 +542,12 @@ public class UncertaintyAnalyzer {
     inputUnits.remove(name);
     double defaultValue = getInputValue(name);
     String unit = inputUncertainties.get(name).getUnit();
-    if (unit == null || workingCopy.getAutomation().getVariableValue(name, unit) != defaultValue) {
+    if (unit == null || unit.trim().isEmpty()) {
+      return null;
+    }
+    ProcessAutomation automation = workingCopy.getAutomation();
+    double explicitValue = automation.getVariableValue(name, unit);
+    if (explicitValue != defaultValue || !automation.getAllowedUnits(name).isEmpty()) {
       return unit;
     }
     String defaultUnit = getDefaultUnit(name);

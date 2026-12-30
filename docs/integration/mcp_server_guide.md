@@ -583,8 +583,9 @@ in the compact report. A report label or JSON connection such as `HP Sep.oil`
 is not a variable address.
 
 Batch reads skip fuzzy correction and
-keep repeated addresses. `requestedUnit` records the supplied unit. Use the
-documented basis for fixed-unit properties. Invalid request shapes fail before
+keep repeated addresses. `requestedUnit` is the unit of the value. A unit of
+another quantity, such as a power in bar, gives an error row without a value.
+Invalid request shapes fail before
 solving. Limit the array text to 32,768 characters, each address to 256 and
 each unit to 32. Split larger requests and reuse a registered model ID.
 

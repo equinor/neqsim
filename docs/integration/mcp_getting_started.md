@@ -267,12 +267,26 @@ mass balances and estimated column products:
 An address uses `outletPressure` and `outletTemperature`, also where process JSON accepts `outPressure` and
 `outTemperature`.
 
+`outputUnits` names the unit of each output, including the default when omitted; the corresponding
+`outputSummary` uses the same unit. For efficiency and valve-opening sweeps, explicit
+fraction and percent inputs are checked against equivalent physical bounds. Accepted units are:
+
+| Output | Units |
+|--------|-------|
+| `power`, `duty` | `W` (when none is given), `kW`, `MW`, `hp`, `BTU/hr` |
+| `pressure`, `outletPressure` | `bara` (when none is given), `barg`, `psi`, `Pa`, `kPa`, `MPa`, `atm` |
+| `temperature`, `outletTemperature` | `K` (when none is given), `C`, `F`, `R` |
+| `flowRate` | `kg/hr` (when none is given), `kg/sec`, `m3/hr`, `Sm3/hr`, `MSm3/day`, `mole/sec` |
+| Efficiency, valve opening | `-`, `fraction`, `%` |
+| `polytropicHead` | `kJ/kg`, `J/kg`, `meter` |
+
 The cases decide the status:
 
 | Result | `status` | Quality gate |
 |--------|----------|--------------|
 | All cases converged and all outputs were read | `success` | `passed` |
 | Some cases failed, or an output could not be read | `success` | `warning`, with the reason in `warnings` |
+| A `unit` does not belong to its variable, such as a power in `bar` (`UNSUPPORTED_UNIT`) | `error` | `failed` |
 | No case converged (`NO_CASE_CONVERGED`), or no requested output had a value (`OUTPUT_NOT_READABLE`) | `error` | `failed` |
 
 `outputs` of a case holds only addresses with a value. The others are in `outputErrors` of the case. `unreadOutputs`

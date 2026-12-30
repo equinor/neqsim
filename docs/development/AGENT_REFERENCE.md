@@ -927,7 +927,9 @@ AutomationDiagnostics.DiagnosticResult issue = auto.validateAddress("HP Sep.foo"
 if (issue != null) { /* handle without try/catch */ }
 
 // UOM hints
-List<String> uoms = auto.getAllowedUnits("HP Sep.pressure");  // ["bara","Pa","psia","barg"]
+List<String> uoms = auto.getAllowedUnits("HP Sep.pressure");  // ["bara","bar","barg","psi",...]
+String used = auto.getUnitWhenNoneGiven("Compressor.power");  // "W", the unit of a read with null
+// A unit of another quantity, for example power in "bara", throws UnsupportedUnitException
 
 // Stable JSON schema for all *Safe / describe / snapshot / topology outputs
 String SCHEMA = ProcessAutomation.SCHEMA_VERSION;  // "1.0"
@@ -970,8 +972,9 @@ String json = auto.evaluate(setpoints, null, readbacks, "kW", 30, 5.0e-3);
 //  "runSucceeded":true,"converged":true,"iterations":7,"maxError":0.0021,
 //  "failedUnitName":null,"feasible":true,"readbacks":{...},"readbackErrors":{}}
 
-// Convenience overload: same unit for setpoints+readbacks, defaults (30 iter, tol 5e-3)
-String quick = auto.evaluate(setpoints, "bara", readbacks);
+// Convenience overload: same unit for setpoints+readbacks, defaults (30 iter, tol 5e-3).
+// Pass null for a mix of quantities: a unit of another quantity is refused, not ignored.
+String quick = auto.evaluate(setpoints, null, readbacks);
 ```
 
 Gate optimizer trials on the single **`feasible`** flag — it is `true` only when the run did not

@@ -880,14 +880,25 @@ public class AutomationDiagnostics implements Serializable {
       return new PhysicalBound(0.0, 0.0, 1.0E9, 1.0E12);
     }
 
-    // Efficiency
+    // Efficiency and valve opening are fractions or percentages. Compare in the requested unit,
+    // otherwise a valid 80% efficiency would be rejected against a fractional limit of 1.
+    // Leave a wrong quantity to the unit converter, which can explain the unsupported unit.
     if (prop.contains("efficiency")) {
-      return new PhysicalBound(0.0, 0.3, 1.0, 1.0);
+      if ("%".equals(u)) {
+        return new PhysicalBound(0.0, 30.0, 100.0, 100.0);
+      }
+      if (u.isEmpty() || VariableQuantity.FRACTION.unitNames().contains(u)) {
+        return new PhysicalBound(0.0, 0.3, 1.0, 1.0);
+      }
     }
 
-    // Valve opening
     if (prop.contains("valveopening") || prop.contains("opening")) {
-      return new PhysicalBound(0.0, 0.0, 100.0, 100.0);
+      if ("%".equals(u) || u.isEmpty()) {
+        return new PhysicalBound(0.0, 0.0, 100.0, 100.0);
+      }
+      if (VariableQuantity.FRACTION.unitNames().contains(u)) {
+        return new PhysicalBound(0.0, 0.0, 1.0, 1.0);
+      }
     }
 
     return null;

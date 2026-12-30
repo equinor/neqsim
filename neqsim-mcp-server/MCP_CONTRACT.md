@@ -1094,3 +1094,9 @@ Failed cases and single outputs without a value give `status: success` with the 
 reason, and replaces the former `<address>_error` keys inside `outputs`. `unreadOutputs` lists each such address once
 with `reason`, `casesWithoutValue`, `closestAddresses` and `unitAddresses`. These fields are absent when every output
 was read. A swept value outside the physical limits of `runProcessLoop` fails its own case.
+
+A `unit` that does not belong to its output or sweep, such as `bar` for a power, stops the study with
+`UNSUPPORTED_UNIT` and no cases. `outputUnits` maps each output that was read to its unit, also when no unit was
+requested. Each `outputSummary` entry uses that same unit. Efficiency and valve-opening bounds are evaluated
+in the explicit fraction or percentage unit (for example, 80% and 0.8 are equivalent). `getSimulationVariable` refuses such a unit with the category `UNKNOWN_UNIT`, or with
+`INVALID_ADDRESS_OR_UNIT` in a batch, and evaluation trials list the read-back in `readbackErrors`.
