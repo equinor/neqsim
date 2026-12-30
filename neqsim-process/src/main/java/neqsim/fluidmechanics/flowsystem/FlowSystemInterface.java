@@ -10,7 +10,7 @@ import java.util.UUID;
 import neqsim.fluidmechanics.flownode.FlowNodeInterface;
 import neqsim.fluidmechanics.flowsolver.FlowSolverInterface;
 import neqsim.fluidmechanics.geometrydefinitions.GeometryDefinitionInterface;
-import neqsim.fluidmechanics.util.fluidmechanicsvisualization.flowsystemvisualization.FlowSystemVisualizationInterface;
+import neqsim.fluidmechanics.util.visualization.flowsystem.FlowSystemVisualizationInterface;
 import neqsim.fluidmechanics.util.timeseries.TimeSeries;
 import neqsim.thermo.system.SystemInterface;
 
@@ -58,9 +58,7 @@ public interface FlowSystemInterface {
   /**
    * getDisplay.
    *
-   * @return a
-   * {@link neqsim.fluidmechanics.util.fluidmechanicsvisualization.flowsystemvisualization.FlowSystemVisualizationInterface}
-   * object
+   * @return a {@link neqsim.fluidmechanics.util.visualization.flowsystem.FlowSystemVisualizationInterface} object
    */
   public FlowSystemVisualizationInterface getDisplay();
 
