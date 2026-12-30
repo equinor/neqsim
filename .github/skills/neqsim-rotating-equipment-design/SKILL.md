@@ -50,6 +50,14 @@ be treated as unlimited. Use supplied OEM maps for actual machine qualification.
 4. Apply only corrections supported by documented inputs. `CompressorChartCalibrator.fitSurgeCurve(...)` installs a measured surge curve; its molecular-weight method returns a correction factor, it does not alter a map by itself.
 5. At every design, sweep and optimizer point, inspect `getChartFlowStatus()` and `isChartExtrapolated()`. Use `getValidatedDistanceToSurge()` where distance-to-surge is consumed by a safety/optimization decision.
 
+For field troubleshooting, use `CompressorFieldPerformance` with steady measured
+suction/discharge gas states, total actual suction flow including recycle, speed,
+the standard chart already on the same basis, and explicit independent standard
+uncertainties. Retain signed head and efficiency differences, uncertainty and
+the apparent efficiency plausibility flag. Off-grid uncertainty points are
+rejected; never convert an unresolved map comparison into a healthy or faulty
+machine verdict. See [measured-state comparison](../../../docs/process/equipment/compressors.md#polytropic-compression).
+
 Turboexpander map work is separate: create `TurboExpanderMapIngestion`, add vendor/test anchor points with velocity ratio, IGV opening and measured efficiency, configure the reference fluid and impeller diameters, then validate against the expander/compressor operating envelope. Geometry-derived maps and `ExpanderChartKhader` are correlations/models, not converted vendor data.
 
 ### Turboexpander capacity / IGV / JT bypass
