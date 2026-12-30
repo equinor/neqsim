@@ -1,11 +1,13 @@
 package neqsim.pvtsimulation.reservoirproperties.relpermeability;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 /**
  * Tests for relative permeability table generation.
@@ -227,6 +229,79 @@ class RelativePermeabilityGeneratorTest {
     assertEquals(1.0, table.get("Krog")[14], 1e-10);
   }
 
+  /** Each oil curve starts to rise at its own residual, and the table has a row exactly there. */
+  @Test
+  void sof3CurvesStartAtTheirOwnResidual() {
+    RelativePermeabilityGenerator gen = sof3Generator(0.15, 0.20, 0.10);
+    Map<String, double[]> table = gen.generate();
+    double[] so = table.get("So");
+
+    assertEquals(11, so.length);
+    assertEquals(0.10, so[0], 1e-12, "The table starts at the lower residual");
+    assertEquals(0.85, so[10], 1e-12);
+    assertAscending(so);
+    assertEquals(0.0, table.get("Krow")[0]);
+    assertEquals(0.0, table.get("Krog")[0]);
+    int residualRow = indexOf(so, 0.20);
+    assertEquals(0.0, table.get("Krow")[residualRow]);
+    assertTrue(table.get("Krow")[residualRow + 1] > 0.0);
+    // By hand: 0.85 * ((0.20 - 0.10) / (1 - 0.15 - 0.10))^2
+    assertEquals(0.0151111111, table.get("Krog")[residualRow], 1e-9);
+
+    // The mirrored case gives the same table with the columns exchanged.
+    Map<String, double[]> mirrored = sof3Generator(0.15, 0.10, 0.20).generate();
+    assertArrayEquals(so, mirrored.get("So"), 0.0);
+    assertArrayEquals(table.get("Krog"), mirrored.get("Krow"), 0.0);
+    assertArrayEquals(table.get("Krow"), mirrored.get("Krog"), 0.0);
+  }
+
+  /** The LET curves follow the same end points as the Corey curves. */
+  @Test
+  void sof3LetCurvesStartAtTheirOwnResidual() {
+    RelativePermeabilityGenerator gen = sof3Generator(0.15, 0.20, 0.10);
+    gen.setModelFamily(RelPermModelFamily.LET);
+    Map<String, double[]> table = gen.generate();
+    int residualRow = indexOf(table.get("So"), 0.20);
+    assertEquals(0.0, table.get("Krow")[residualRow]);
+    // By hand, Sn = 2/15 and L = T = 2, E = 1: 0.85 * Sn^2 / (Sn^2 + (1 - Sn)^2)
+    assertEquals(0.85 * 4.0 / 173.0, table.get("Krog")[residualRow], 1e-12);
+  }
+
+  /** Equal residuals keep the evenly spaced table that was right before. */
+  @Test
+  void sof3EqualResidualsAreEvenlySpaced() {
+    Map<String, double[]> table = sof3Generator(0.15, 0.15, 0.15).generate();
+    double[] so = table.get("So");
+    for (int i = 0; i < so.length; i++) {
+      assertEquals(0.15 + 0.07 * i, so[i], 1e-12);
+    }
+    assertArrayEquals(table.get("Krow"), table.get("Krog"), 0.0);
+    assertEquals(0.0, table.get("Krow")[0]);
+  }
+
+  /** The So column ascends in the exported deck for close, distant and extreme residuals and few or many rows. */
+  @Test
+  void sof3SaturationsAscendForAllResiduals() {
+    double[] residuals = {0.0, 1.0e-12, 1.0e-6, 0.001, 0.1, 0.1000005, 0.37, 0.8, 0.849, 0.8498};
+    for (double sorw : residuals) {
+      for (double sorg : residuals) {
+        for (int rows : new int[] {3, 4, 11, 200}) {
+          RelativePermeabilityGenerator gen = sof3Generator(0.15, sorw, sorg);
+          gen.setRows(rows);
+          Map<String, double[]> table = gen.generate();
+          assertEquals(rows, table.get("So").length);
+          assertAscending(table.get("So"));
+          assertEquals(0.0, table.get("Krow")[0]);
+          assertEquals(0.0, table.get("Krog")[0]);
+          for (int i = 1; i < rows; i++) {
+            assertTrue(table.get("Krow")[i] >= table.get("Krow")[i - 1]);
+            assertTrue(table.get("Krog")[i] >= table.get("Krog")[i - 1]);
+          }
+        }
+      }
+    }
+  }
+
   // ========== ECLIPSE KEYWORD EXPORT ==========
 
   @Test
@@ -371,5 +446,148 @@ class RelativePermeabilityGeneratorTest {
     assertEquals(0.9, gen.getEog(), 1e-10);
     gen.setTog(1.8);
     assertEquals(1.8, gen.getTog(), 1e-10);
+  }
+
+  /** A saturation or maximum relative permeability outside 0 to 1 is refused by name and does not change the input. */
+  @Test
+  void fractionsOutsideZeroToOneAreRefused() {
+    RelativePermeabilityGenerator gen = new RelativePermeabilityGenerator();
+    gen.setSorw(0.2);
+    for (double bad : new double[] {20.0, -0.2, 1.0000001, Double.NaN, Double.POSITIVE_INFINITY}) {
+      assertRefused("Swc", () -> gen.setSwc(bad));
+      assertRefused("Swcr", () -> gen.setSwcr(bad));
+      assertRefused("Sorw", () -> gen.setSorw(bad));
+      assertRefused("Sorg", () -> gen.setSorg(bad));
+      assertRefused("Sgcr", () -> gen.setSgcr(bad));
+      assertRefused("KroMax", () -> gen.setKroMax(bad));
+      assertRefused("KrwMax", () -> gen.setKrwMax(bad));
+      assertRefused("KrgMax", () -> gen.setKrgMax(bad));
+    }
+    assertEquals(0.2, gen.getSorw());
+  }
+
+  /** Corey exponents and LET parameters must be positive, because zero or less gives no valid curve. */
+  @Test
+  void curveParametersMustBePositive() {
+    RelativePermeabilityGenerator gen = new RelativePermeabilityGenerator();
+    for (double bad : new double[] {0.0, -2.0, Double.NaN, Double.POSITIVE_INFINITY}) {
+      assertRefused("no", () -> gen.setNo(bad));
+      assertRefused("nw", () -> gen.setNw(bad));
+      assertRefused("ng", () -> gen.setNg(bad));
+      assertRefused("nog", () -> gen.setNog(bad));
+      assertRefused("Lo", () -> gen.setLo(bad));
+      assertRefused("Ew", () -> gen.setEw(bad));
+      assertRefused("Tog", () -> gen.setTog(bad));
+    }
+  }
+
+  /** End points that are valid alone but fill the pore volume together are refused for the tables that use them. */
+  @Test
+  void endPointsWithoutMobileRangeAreRefused() {
+    RelativePermeabilityGenerator gen = sof3Generator(0.70, 0.40, 0.10);
+    assertNoTable(gen, RelPermTableType.SOF3, "Swc + Sorw");
+    assertNoTable(gen, RelPermTableType.SWOF, "Swc + Sorw");
+    gen.setTableType(RelPermTableType.SGOF);
+    assertAscending(gen.generate().get("Sg")); // Sorw is not used in a gas-oil table
+
+    gen.setSorw(0.10);
+    gen.setSorg(0.30); // exactly the whole pore volume
+    assertNoTable(gen, RelPermTableType.SOF3, "Swc + Sorg");
+    assertNoTable(gen, RelPermTableType.SGOF, "Swc + Sorg + Sgcr");
+    assertNoTable(gen, RelPermTableType.SLGOF, "Swc + Sorg + Sgcr");
+
+    gen.setSorg(0.299999); // a range of 1e-6 is too narrow for 11 different rows
+    assertNoTable(gen, RelPermTableType.SGOF, "Swc + Sorg + Sgcr");
+
+    gen.setSorg(0.10);
+    gen.setSgcr(0.25);
+    assertNoTable(gen, RelPermTableType.SGOF, "Swc + Sorg + Sgcr");
+  }
+
+  /** The critical water saturation lies between the connate water and the residual oil, and -1 means not set. */
+  @Test
+  void criticalWaterSaturationIsChecked() {
+    RelativePermeabilityGenerator gen = new RelativePermeabilityGenerator();
+    gen.setSwc(0.20);
+    gen.setSorw(0.20);
+    gen.setSwcr(0.10);
+    assertNoTable(gen, RelPermTableType.SWOF, "Swcr");
+    gen.setSwcr(0.80);
+    assertNoTable(gen, RelPermTableType.SWOF, "Swcr + Sorw");
+    gen.setSwcr(0.30);
+    assertAscending(gen.generate().get("Sw"));
+    gen.setSwcr(-1.0);
+    assertAscending(gen.generate().get("Sw"));
+  }
+
+  /**
+   * Make a Corey SOF3 generator with 11 rows, exponents of 2 and a maximum oil relative permeability of 0.85.
+   *
+   * @param swc connate water saturation
+   * @param sorw residual oil saturation to water
+   * @param sorg residual oil saturation to gas
+   * @return the generator
+   */
+  private static RelativePermeabilityGenerator sof3Generator(double swc, double sorw, double sorg) {
+    RelativePermeabilityGenerator gen = new RelativePermeabilityGenerator();
+    gen.setTableType(RelPermTableType.SOF3);
+    gen.setSwc(swc);
+    gen.setSorw(sorw);
+    gen.setSorg(sorg);
+    gen.setKroMax(0.85);
+    gen.setRows(11);
+    return gen;
+  }
+
+  /**
+   * Check that a setter refuses its value and names the input.
+   *
+   * @param name expected start of the message
+   * @param setter call that must fail
+   */
+  private static void assertRefused(String name, Executable setter) {
+    String message = assertThrows(IllegalArgumentException.class, setter).getMessage();
+    assertTrue(message.startsWith(name + " must be"), message);
+  }
+
+  /**
+   * Check that a table is refused and that the message names the end points.
+   *
+   * @param gen generator with impossible end points
+   * @param type table to generate
+   * @param names expected start of the message
+   */
+  private static void assertNoTable(RelativePermeabilityGenerator gen, RelPermTableType type, String names) {
+    gen.setTableType(type);
+    String message = assertThrows(IllegalStateException.class, gen::generate).getMessage();
+    assertTrue(message.startsWith(names), message);
+  }
+
+  /**
+   * Check that saturations are still strictly ascending with the eight decimals of an exported deck.
+   *
+   * @param saturations saturation column
+   */
+  private static void assertAscending(double[] saturations) {
+    for (int i = 1; i < saturations.length; i++) {
+      assertTrue(Math.round(saturations[i] * 1.0e8) > Math.round(saturations[i - 1] * 1.0e8),
+          "Saturation must ascend at row " + i);
+    }
+  }
+
+  /**
+   * Find the row with a saturation.
+   *
+   * @param saturations saturation column
+   * @param value saturation that must be in the column
+   * @return row index
+   */
+  private static int indexOf(double[] saturations, double value) {
+    for (int i = 0; i < saturations.length; i++) {
+      if (Math.abs(saturations[i] - value) < 1.0e-12) {
+        return i;
+      }
+    }
+    throw new AssertionError("No row at saturation " + value);
   }
 }
