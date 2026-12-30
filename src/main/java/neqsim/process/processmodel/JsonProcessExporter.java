@@ -34,6 +34,7 @@ import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchanger;
 import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchanger2;
 import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchangerInterface;
 import neqsim.process.equipment.heatexchanger.Heater;
+import neqsim.process.equipment.refrigeration.RefrigerationSystem;
 import neqsim.process.equipment.manifold.Manifold;
 import neqsim.process.equipment.membrane.MembraneSeparator;
 import neqsim.process.equipment.mixer.Mixer;
@@ -1319,6 +1320,9 @@ public class JsonProcessExporter {
   private JsonObject exportProperties(ProcessEquipmentInterface unit) {
     JsonObject props = new JsonObject();
 
+    if (unit instanceof RefrigerationSystem) {
+      return new com.google.gson.Gson().toJsonTree(((RefrigerationSystem) unit).toInputMap()).getAsJsonObject();
+    }
     if (unit instanceof Compressor) {
       Compressor comp = (Compressor) unit;
       double outP = comp.getOutletPressure();

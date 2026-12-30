@@ -14,7 +14,7 @@ public enum EquipmentEnum {
   ComponentCaptureUnit, ReservoirCVDsim, ReservoirDiffLibsim, VirtualStream, ReservoirTPsim, SimpleReservoir, Manifold,
   Flare, FlareStack, FuelCell, CO2Electrolyzer, Electrolyzer, WindTurbine, BatteryStorage, SolarPanel, WindFarm,
   OffshoreEnergySystem, AmmoniaSynthesisReactor, SubseaPowerCable, AdiabaticPipe, PipeBeggsAndBrills, WaterHammerPipe,
-  StreamSaturatorUtil, WaterStripperColumn, Filter, SimpleAbsorber;
+  StreamSaturatorUtil, WaterStripperColumn, Filter, SimpleAbsorber, RefrigerationSystem;
 
   /** {@inheritDoc} */
   @Override

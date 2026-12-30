@@ -4,18 +4,17 @@ package neqsim.process.mechanicaldesign.heatexchanger;
  * Flow-induced vibration analysis for shell and tube heat exchangers.
  *
  * <p>
- * Evaluates four vibration mechanisms per TEMA RCB-4.6 and industry practice:
+ * Screens three vibration mechanisms using the existing TEMA RCB-4.6 and industry-practice correlations:
  * </p>
  * <ul>
  * <li><b>Vortex shedding</b> - Von Karman vortices at specific Strouhal frequencies</li>
  * <li><b>Fluid-elastic instability</b> - Connors criterion for critical velocity</li>
  * <li><b>Acoustic resonance</b> - Standing waves in shell cavity</li>
- * <li><b>Turbulent buffeting</b> - Random excitation from turbulence</li>
  * </ul>
  *
  * <p>
- * If any critical velocity ratio exceeds 1.0, the exchanger should be redesigned (wider pitch, shorter span, different
- * baffle type).
+ * This screening does not assess turbulent buffeting and is not a complete vibration design qualification. A critical
+ * or unassessed mechanism requires engineering review.
  * </p>
  *
  * @author NeqSim Development Team
@@ -213,10 +212,12 @@ public final class VibrationAnalysis {
   }
 
   /**
-   * Performs a complete vibration screening for a shell and tube exchanger.
+   * Performs a three-criterion vibration screening for a shell and tube exchanger.
    *
    * <p>
-   * Returns a result object with pass/fail status and individual mechanism assessments.
+   * Returns a result with individual mechanism assessments. All dimensions are in metres; properties use SI units. Zero
+   * shell density, sonic velocity or damping represents unavailable assessment data; a true zero crossflow with
+   * otherwise valid properties is a valid no-excitation condition. Invalid geometry and non-finite inputs are rejected.
    * </p>
    *
    * @param tubeOD tube outer diameter (m)
@@ -233,12 +234,36 @@ public final class VibrationAnalysis {
    * @param dampingRatio tube damping ratio (typical 0.03 in liquid, 0.01 in gas)
    * @param triangularPitch true for triangular layout
    * @return vibration screening result
+   * @throws IllegalArgumentException if an input is non-finite or physically invalid
    */
   public static VibrationResult performScreening(double tubeOD, double tubeID, double unsupportedSpan, double tubePitch,
       double tubeMaterialE, double tubeDensity, double crossflowVelocity, double shellFluidDensity,
       double tubeFluidDensity, double shellID, double sonicVelocity, double dampingRatio, boolean triangularPitch) {
 
+    requirePositive("tubeOD (m)", tubeOD);
+    requirePositive("tubeID (m)", tubeID);
+    if (tubeID >= tubeOD) {
+      throw new IllegalArgumentException("tubeID (m)=" + tubeID + " must be less than tubeOD (m)=" + tubeOD);
+    }
+    requirePositive("unsupportedSpan (m)", unsupportedSpan);
+    requirePositive("tubePitch (m)", tubePitch);
+    if (tubePitch <= tubeOD) {
+      throw new IllegalArgumentException("tubePitch (m)=" + tubePitch + " must exceed tubeOD (m)=" + tubeOD);
+    }
+    requirePositive("tubeMaterialE (Pa)", tubeMaterialE);
+    requirePositive("tubeDensity (kg/m3)", tubeDensity);
+    requireNonnegative("crossflowVelocity (m/s)", crossflowVelocity);
+    requireNonnegative("shellFluidDensity (kg/m3)", shellFluidDensity);
+    requireNonnegative("tubeFluidDensity (kg/m3)", tubeFluidDensity);
+    requirePositive("shellID (m)", shellID);
+    if (shellID <= tubeOD) {
+      throw new IllegalArgumentException("shellID (m)=" + shellID + " must exceed tubeOD (m)=" + tubeOD);
+    }
+    requireNonnegative("sonicVelocity (m/s)", sonicVelocity);
+    requireNonnegative("dampingRatio", dampingRatio);
+
     VibrationResult result = new VibrationResult();
+    result.zeroCrossflow = crossflowVelocity == 0.0;
 
     // 1. Natural frequency
     double fn = calcNaturalFrequency(tubeOD, tubeID, unsupportedSpan, tubeMaterialE, tubeDensity, tubeFluidDensity,
@@ -248,7 +273,8 @@ public final class VibrationAnalysis {
     // 2. Vortex shedding
     double fvs = calcVortexSheddingFrequency(crossflowVelocity, tubeOD, tubePitch);
     result.vortexSheddingFrequencyHz = fvs;
-    result.vortexSheddingRatio = (fn > 0) ? fvs / fn : 0.0;
+    result.vortexSheddingRatio = shellFluidDensity > 0 ? assessedRatio(fvs, fn) : Double.NaN;
+    result.vortexSheddingNotAssessed = !Double.isFinite(result.vortexSheddingRatio);
     result.vortexSheddingCritical = (result.vortexSheddingRatio > 0.8 && result.vortexSheddingRatio < 1.2);
 
     // 3. Fluid-elastic instability
@@ -256,22 +282,63 @@ public final class VibrationAnalysis {
     double aCore = Math.PI / 4.0 * tubeID * tubeID;
     double mEff = tubeDensity * aTube + tubeFluidDensity * aCore + shellFluidDensity * Math.PI / 4.0 * tubeOD * tubeOD;
     double vCrit = calcCriticalVelocityConnors(fn, tubeOD, dampingRatio, mEff, shellFluidDensity, triangularPitch);
-    result.criticalVelocityMs = vCrit;
-    result.velocityRatio = (vCrit > 0 && vCrit < Double.MAX_VALUE)
-        ? crossflowVelocity / (vCrit * FLUIDELASTIC_SAFETY_FACTOR)
-        : 0.0;
+    result.criticalVelocityMs = shellFluidDensity > 0 && dampingRatio > 0 && fn > 0 && Double.isFinite(fn) && vCrit > 0
+        && vCrit < Double.MAX_VALUE ? vCrit : Double.NaN;
+    result.velocityRatio = assessedRatio(crossflowVelocity, result.criticalVelocityMs * FLUIDELASTIC_SAFETY_FACTOR);
+    result.fluidElasticNotAssessed = !Double.isFinite(result.velocityRatio);
     result.fluidElasticCritical = result.velocityRatio > 1.0;
 
     // 4. Acoustic resonance
     double fac1 = calcAcousticFrequency(shellID, sonicVelocity, 1);
     result.acousticFrequencyHz = fac1;
-    result.acousticRatio = (fac1 > 0) ? fvs / fac1 : 0.0;
+    result.acousticRatio = shellFluidDensity > 0 ? assessedRatio(fvs, fac1) : Double.NaN;
+    result.acousticNotAssessed = !Double.isFinite(result.acousticRatio);
     result.acousticCritical = (result.acousticRatio > 0.8 && result.acousticRatio < 1.2);
 
     // Overall assessment
-    result.passed = !result.vortexSheddingCritical && !result.fluidElasticCritical && !result.acousticCritical;
+    result.passed = !result.vortexSheddingCritical && !result.fluidElasticCritical && !result.acousticCritical
+        && !result.vortexSheddingNotAssessed && !result.fluidElasticNotAssessed && !result.acousticNotAssessed;
 
     return result;
+  }
+
+  /**
+   * Requires a finite, strictly positive screening parameter.
+   *
+   * @param name parameter name and unit
+   * @param value parameter value
+   */
+  private static void requirePositive(String name, double value) {
+    if (!Double.isFinite(value) || value <= 0.0) {
+      throw new IllegalArgumentException(name + "=" + value + " must be finite and positive");
+    }
+  }
+
+  /**
+   * Requires a finite, nonnegative screening parameter.
+   *
+   * @param name parameter name and unit
+   * @param value parameter value
+   */
+  private static void requireNonnegative(String name, double value) {
+    if (!Double.isFinite(value) || value < 0.0) {
+      throw new IllegalArgumentException(name + "=" + value + " must be finite and nonnegative");
+    }
+  }
+
+  /**
+   * Returns a physically interpretable ratio, or NaN if the calculation cannot be assessed.
+   *
+   * @param numerator nonnegative excitation
+   * @param denominator positive reference
+   * @return finite nonnegative ratio or NaN
+   */
+  private static double assessedRatio(double numerator, double denominator) {
+    if (!Double.isFinite(numerator) || numerator < 0.0 || !Double.isFinite(denominator) || denominator <= 0.0) {
+      return Double.NaN;
+    }
+    double ratio = numerator / denominator;
+    return Double.isFinite(ratio) ? ratio : Double.NaN;
   }
 
   /**
@@ -311,7 +378,19 @@ public final class VibrationAnalysis {
     /** True if acoustic resonance near vortex shedding. */
     public boolean acousticCritical;
 
-    /** Overall pass/fail: true if no critical vibration mechanism found. */
+    /** True for a specified zero crossflow velocity, not for an unavailable ratio. */
+    public boolean zeroCrossflow;
+
+    /** True if the vortex shedding criterion could not be assessed. */
+    public boolean vortexSheddingNotAssessed = true;
+
+    /** True if the fluid-elastic criterion could not be assessed. */
+    public boolean fluidElasticNotAssessed = true;
+
+    /** True if the acoustic criterion could not be assessed. */
+    public boolean acousticNotAssessed = true;
+
+    /** True only if all three screened criteria were assessed and none is critical. */
     public boolean passed;
 
     /**
@@ -321,20 +400,46 @@ public final class VibrationAnalysis {
     }
 
     /**
+     * Returns the overall status; known critical criteria take precedence over unavailable criteria.
+     *
+     * @return PASS, FAIL or NOT ASSESSED
+     */
+    public String getStatus() {
+      if (vortexSheddingCritical || fluidElasticCritical || acousticCritical) {
+        return "FAIL";
+      }
+      return passed ? "PASS" : "NOT ASSESSED";
+    }
+
+    /**
+     * Returns the individual criterion status.
+     *
+     * @param critical whether the criterion is critical
+     * @param notAssessed whether the criterion was unavailable
+     * @return criterion status
+     */
+    private String criterionStatus(boolean critical, boolean notAssessed) {
+      return notAssessed ? "NOT ASSESSED" : critical ? "CRITICAL" : "OK";
+    }
+
+    /**
      * Returns a summary message indicating the vibration screening status.
      *
      * @return summary status string
      */
     public String getSummary() {
       StringBuilder sb = new StringBuilder();
-      sb.append("Vibration Screening: ").append(passed ? "PASS" : "FAIL").append("\n");
+      sb.append("Vibration Screening: ").append(getStatus()).append("\n");
+      if (zeroCrossflow) {
+        sb.append("  Zero crossflow: no crossflow excitation; unavailable criteria remain NOT ASSESSED.\n");
+      }
       sb.append(String.format("  Natural frequency: %.1f Hz%n", naturalFrequencyHz));
       sb.append(String.format("  Vortex shedding: %.1f Hz (ratio=%.2f) %s%n", vortexSheddingFrequencyHz,
-          vortexSheddingRatio, vortexSheddingCritical ? "CRITICAL" : "OK"));
+          vortexSheddingRatio, criterionStatus(vortexSheddingCritical, vortexSheddingNotAssessed)));
       sb.append(String.format("  Fluid-elastic: V_crit=%.2f m/s (ratio=%.2f) %s%n", criticalVelocityMs, velocityRatio,
-          fluidElasticCritical ? "CRITICAL" : "OK"));
+          criterionStatus(fluidElasticCritical, fluidElasticNotAssessed)));
       sb.append(String.format("  Acoustic: %.1f Hz (ratio=%.2f) %s%n", acousticFrequencyHz, acousticRatio,
-          acousticCritical ? "CRITICAL" : "OK"));
+          criterionStatus(acousticCritical, acousticNotAssessed)));
       return sb.toString();
     }
   }

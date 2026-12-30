@@ -500,6 +500,109 @@ class SolvedProcessChecksTest {
     assertTrue(mappedCompressor.has("speed") && mappedCompressor.has("compressorChart"));
   }
 
+  /**
+   * Builds an export compressor from 40 bara with a map for 8,550 to 10,000 rpm (NeqSim-Colab issue 1024).
+   *
+   * @param name compressor name
+   * @param properties properties besides the map, each followed by a comma
+   * @return compressor unit
+   */
+  private static String exportCompressor(String name, String properties) {
+    return "{'type':'Compressor','name':'" + name + "','inlet':'feed','properties':{" + properties
+        + "'compressorChart':{'chartType':'interpolate and extrapolate','headUnit':'kJ/kg','useCompressorChart':true,"
+        + "'speeds':[8550,9500,10000],'flows':[[7000,9958,11452],[7745,11065,15491],[8000,11500,16000]],"
+        + "'heads':[[91.3,83.0,74.7],[112.8,102.5,71.8],[125.0,113.0,80.0]],"
+        + "'polytropicEfficiencies':[[69,78,74],[69,78,66],[69,78,65]]}}}";
+  }
+
+  /**
+   * Connects units to 300 t/h of lean gas at 40 bara and 25 °C.
+   *
+   * @param units units with the inlet {@code feed}
+   * @return process definition
+   */
+  private static String exportGas(String... units) {
+    return ("{'fluid':{'model':'SRK','temperature':298.15,'pressure':40.0,'mixingRule':'classic',"
+        + "'components':{'methane':0.9,'ethane':0.07,'propane':0.03}},'process':[{'type':'Stream','name':'feed',"
+        + "'properties':{'flowRate':[300000.0,'kg/hr']}}," + String.join(",", units) + "]}").replace('\'', '"');
+  }
+
+  /**
+   * Reads the summary of the quality gate.
+   *
+   * @param response runProcess response
+   * @return summary text
+   */
+  private static String gateSummary(JsonObject response) {
+    return response.getAsJsonObject("qualityGate").get("summary").getAsString();
+  }
+
+  /** The gate shows one finding, so a speed outside the map must not hide the missed pressure (issue 1024). */
+  @ParameterizedTest
+  @CsvSource({"55.0", "90.0", "140.0"})
+  void speedOutsideTheMapDoesNotHideTheMissedPressure(double requested) {
+    String target = "'outletPressure':[" + requested + ",'bara'],";
+    JsonObject missed = parse(ProcessRunner.run(exportGas(exportCompressor("K-101", target))));
+    assertEquals("warning", verdict(missed));
+    String summary = gateSummary(missed);
+    assertTrue(summary.contains("outside the speeds of its map"), summary);
+    assertTrue(summary.contains("delivers 50.269 bara, not the requested " + requested + "00 bara"), summary);
+
+    JsonObject solved = parse(ProcessRunner.run(exportGas(exportCompressor("K-101", target + "'solveSpeed':true,"))));
+    assertFalse(solved.toString().contains("not the requested"), gateSummary(solved));
+    double delivered = solved.getAsJsonObject("report").getAsJsonObject("K-101").get("dischargePressure").getAsDouble();
+    assertEquals(requested, delivered, 0.001);
+  }
+
+  /** Each message names the pressure of its own compressor, and a speed without a pressure target misses nothing. */
+  @Test
+  void missedPressureStaysWithItsCompressor() {
+    String model = exportGas(exportCompressor("K-101", ""),
+        exportCompressor("K-102", "'outletPressure':[90.0,'bara'],"));
+    Map<String, String> outsideMap = new LinkedHashMap<>();
+    for (JsonElement element : parse(ProcessRunner.run(model)).getAsJsonObject("validation").getAsJsonArray("issues")) {
+      JsonObject issue = element.getAsJsonObject();
+      if (ProcessValidator.COMPRESSOR_OUTSIDE_MAP.equals(issue.get("code").getAsString())) {
+        String message = issue.get("message").getAsString();
+        outsideMap.merge(message.split(" ")[1], message, String::concat);
+      }
+    }
+    assertEquals(java.util.Set.of("K-101", "K-102"), outsideMap.keySet());
+    assertFalse(outsideMap.get("K-101").contains("not the requested"), outsideMap::toString);
+    String second = outsideMap.get("K-102");
+    assertTrue(second.contains("Compressor K-102 delivers"), second);
+    assertEquals(second.indexOf("not the requested"), second.lastIndexOf("not the requested"), second);
+  }
+
+  /** A client that reads only standard JSON Schema keywords must also find the inputs (issue 1024). */
+  @Test
+  void processSchemaDeclaresSolveSpeedAsEquipmentProperty() {
+    JsonObject declared = parse(neqsim.mcp.catalog.SchemaCatalog.processInputSchema()).getAsJsonObject("properties")
+        .getAsJsonObject("process").getAsJsonObject("items").getAsJsonObject("properties").getAsJsonObject("properties")
+        .getAsJsonObject("properties");
+    for (String name : new String[] {"outletPressure", "speed", "solveSpeed", "compressorChart"}) {
+      assertTrue(declared.getAsJsonObject(name).has("description"), name);
+    }
+    assertTrue(declared.getAsJsonObject("outletPressure").get("description").getAsString().contains("solveSpeed"));
+
+    // The declaration must not refuse other properties, or a pressure given as a plain number.
+    for (String pressure : new String[] {"[90.0,'bara']", "90.0"}) {
+      String model = exportGas(
+          exportCompressor("K-101", "'usePolytropicCalc':true,'solveSpeed':true,'outletPressure':" + pressure + ","));
+      JsonObject checked = parse(Validator.validate("{\"tool\":\"runProcess\",\"input\":" + model + "}"));
+      assertTrue(checked.get("valid").getAsBoolean(), checked::toString);
+      assertFalse(checked.toString().contains("UNKNOWN_FIELD"), checked::toString);
+    }
+  }
+
+  /** A client that lists the tools and never calls getSchema must also learn about the flag (issue 1024). */
+  @Test
+  void runProcessArgumentMentionsSolveSpeed() throws NoSuchMethodException {
+    String description = neqsim.mcp.server.NeqSimTools.class.getMethod("runProcess", String.class).getParameters()[0]
+        .getAnnotation(io.quarkiverse.mcp.server.ToolArg.class).description();
+    assertTrue(description.contains("solveSpeed=true"), description);
+  }
+
   /** A sweep must not choose a point in surge, and a refused trial must not change the next one (issue 715). */
   @Test
   void loopRejectsSurgeAndRecoversFromARefusedTrial() {
@@ -611,6 +714,22 @@ class SolvedProcessChecksTest {
     assertEquals("success", pipe.get("status").getAsString(), pipe::toString);
     assertEquals(expected, pipe.has("warnings"), pipe::toString);
     assertEquals(expected, pipe.toString().contains("lower than GERG-2008"), pipe::toString);
+  }
+
+  /** An amine reboiler above 125 degC gives a warning, and one below the rich amine temperature gives an error. */
+  @ParameterizedTest
+  @CsvSource({"120.0,success,passed", "300.0,success,warning", "-69.0,error,failed"})
+  void amineReboilerTemperatureIsChecked(double reboilerC, String status, String expected) {
+    JsonObject response = parse(ProcessRunner.run(("{'fluid':{'model':'SRK','temperature':333.15,'pressure':2.0,"
+        + "'mixingRule':'classic','components':{'CO2':0.04,'water':0.78,'MDEA':0.18}},'process':["
+        + "{'type':'Stream','name':'rich','properties':{'flowRate':[50000.0,'kg/hr']}},"
+        + "{'type':'SimpleAmineRegenerator','name':'Regen','inlet':'rich','properties':{'reboilerTemperatureC':"
+        + reboilerC + "}}]}").replace('\'', '"')));
+    assertEquals(status, response.get("status").getAsString(), response::toString);
+    assertEquals(expected, verdict(response), response::toString);
+    assertEquals("warning".equals(expected), response.toString().contains("SOLVENT_DEGRADATION"), response::toString);
+    assertEquals("error".equals(status), response.toString().contains("colder than the rich amine"),
+        response::toString);
   }
 
   /** The feed is gas and only the outlet of the cooler is dense, so the outlets of the units must be checked. */

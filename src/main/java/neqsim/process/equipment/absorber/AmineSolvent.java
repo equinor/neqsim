@@ -1,7 +1,9 @@
 package neqsim.process.equipment.absorber;
 
 import java.util.Locale;
+import java.util.Optional;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.util.SolventDegradationCheck;
 import neqsim.thermo.util.amines.AmineHeatOfAbsorption;
 import neqsim.thermo.util.amines.AmineKentEisenberg;
 
@@ -115,6 +117,16 @@ enum AmineSolvent {
     double loading = Math.min(MAX_CORRELATION_LOADING, Math.max(0.0, co2Loading));
     AmineHeatOfAbsorption heat = new AmineHeatOfAbsorption(heatType, amineMassFraction, loading, temperatureK);
     return Math.abs(heat.calcHeatOfAbsorptionCO2()) * co2Moles + Math.abs(heat.calcHeatOfAbsorptionH2S()) * h2sMoles;
+  }
+
+  /**
+   * Compares a reboiler temperature with the limit of this solvent. A blend has the limit of its main amine.
+   *
+   * @param reboilerTemperatureC reboiler temperature in degC
+   * @return the finding, or empty when the temperature is within the limit
+   */
+  Optional<SolventDegradationCheck.Finding> degradationAt(double reboilerTemperatureC) {
+    return SolventDegradationCheck.find(componentNames[0], reboilerTemperatureC);
   }
 
   /**

@@ -111,4 +111,37 @@ class SolidFormationCheckTest extends neqsim.NeqSimTest {
     fluid.init(1);
     assertEquals(enthalpy, fluid.getGibbsEnergy(), 1.0e-8 * Math.abs(enthalpy));
   }
+
+  /** One prepared solid serves many states of a fluid. Pure CO2 sublimes at -78.5 C and 1 atm. */
+  @Test
+  void saturationRatioPassesOneAtTheSublimationPoint() {
+    for (String model : new String[] {"SRK", "PR", "GERG2008"}) {
+      SolidFormationCheck.SaturationRatio ratio = new SolidFormationCheck.SaturationRatio(
+          flash(model, 0.0, 1.01325, "CO2=1.0"), "CO2");
+      assertTrue(ratio.of(flash(model, -79.0, 1.01325, "CO2=1.0")) > 1.0, model);
+      assertTrue(ratio.of(flash(model, -77.5, 1.01325, "CO2=1.0")) < 1.0, model);
+      // At low pressure the ratio is the partial pressure divided by the sublimation pressure.
+      double low = ratio.of(flash(model, -110.0, 1.0, "CO2=0.001;nitrogen=0.999"));
+      double high = ratio.of(flash(model, -110.0, 1.0, "CO2=0.01;nitrogen=0.99"));
+      assertEquals(10.0, high / low, 0.05, model);
+    }
+  }
+
+  /** A component that is absent gives no value, and a state that already has the solid is not below 1. */
+  @Test
+  void saturationRatioTellsWhatItCannotCalculate() {
+    SystemInterface methane = flash("SRK", -120.0, 10.0, "methane=1.0");
+    assertTrue(Double.isNaN(new SolidFormationCheck.SaturationRatio(methane, "CO2").of(methane)));
+
+    SystemInterface frozen = new SystemSrkEos(273.15 - 120.0, 20.0);
+    frozen.addComponent("methane", 0.9);
+    frozen.addComponent("CO2", 0.1);
+    frozen.setMixingRule("classic");
+    frozen.setSolidPhaseCheck("CO2");
+    new ThermodynamicOperations(frozen).TPSolidflash();
+    frozen.init(1);
+    assertTrue(frozen.hasPhaseType("solid"));
+    double ratio = new SolidFormationCheck.SaturationRatio(frozen, "CO2").of(frozen);
+    assertTrue(ratio >= 1.0 && ratio < 1.01, "ratio " + ratio);
+  }
 }

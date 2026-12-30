@@ -4,12 +4,15 @@ import neqsim.process.mechanicaldesign.absorber.AbsorberMechanicalDesign;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.util.SolventDegradationCheck;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
@@ -42,7 +45,9 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * <h2>Design Parameters</h2>
  * <ul>
  * <li><b>Lean loading target:</b> residual mol acid gas per mol amine after regeneration (typically 0.01-0.20)</li>
- * <li><b>Reboiler temperature:</b> typically 110-125 degC for MDEA, limited by amine degradation</li>
+ * <li><b>Reboiler temperature:</b> typically 110-125 degC for MDEA, limited by amine degradation. A higher value is
+ * calculated with a warning, see {@link #getDegradationFinding()}. A value below the rich amine temperature is
+ * refused.</li>
  * <li><b>Regeneration efficiency:</b> fraction of the strippable acid gas actually removed</li>
  * </ul>
  *
@@ -64,6 +69,9 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
 
   /** Latent heat of vaporization of water in kJ/mol (approximate, near reboiler conditions). */
   private static final double WATER_LATENT_HEAT_KJ_PER_MOL = 40.7;
+
+  /** Rich amine may be this much warmer than the reboiler, in K, because of rounding between K and degC. */
+  private static final double TEMPERATURE_TOLERANCE_K = 0.01;
 
   /** Representative specific heat capacity of aqueous amine solution in kJ/(kg K). */
   private static final double AMINE_CP_KJ_PER_KG_K = 3.8;
@@ -301,11 +309,16 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Sets the reboiler temperature.
+   * Sets the reboiler temperature. It must not be below the temperature of the rich amine, which is checked in the run.
    *
    * @param temperatureC reboiler temperature in degrees Celsius
+   * @throws IllegalArgumentException if the temperature is not a finite number above absolute zero
    */
   public void setReboilerTemperatureC(double temperatureC) {
+    if (!Double.isFinite(temperatureC) || temperatureC <= -273.15) {
+      throw new IllegalArgumentException(
+          "Reboiler temperature must be a finite number above -273.15 degC, got " + temperatureC);
+    }
     this.reboilerTemperatureC = temperatureC;
   }
 
@@ -316,6 +329,16 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
    */
   public double getReboilerTemperatureC() {
     return reboilerTemperatureC;
+  }
+
+  /**
+   * Compares the reboiler temperature with the limit of the amine type. The model has no degradation reactions, so
+   * loadings and duty look normal also far above the limit.
+   *
+   * @return the amine, the temperature and the limit, or empty when the reboiler is within the limit
+   */
+  public Optional<SolventDegradationCheck.Finding> getDegradationFinding() {
+    return AmineSolvent.fromName(amineType).degradationAt(reboilerTemperatureC);
   }
 
   /**
@@ -457,6 +480,22 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
   // ============================================================================
 
   /**
+   * Stops when the reboiler is colder than the rich amine. Such a reboiler would have to cool the solvent, and the
+   * heating duty would be reported as zero.
+   *
+   * @throws IllegalStateException if the reboiler is colder than the rich amine
+   */
+  private void requireReboilerAboveFeed() {
+    double feedTemperatureC = richAmineInStream.getThermoSystem().getTemperature() - 273.15;
+    if (reboilerTemperatureC < feedTemperatureC - TEMPERATURE_TOLERANCE_K) {
+      throw new IllegalStateException(String.format(Locale.ROOT,
+          "%s: the reboiler at %.1f degC is colder than the rich amine at %.1f degC. "
+              + "Set a higher reboiler temperature or cool the rich amine.",
+          getName(), reboilerTemperatureC, feedTemperatureC));
+    }
+  }
+
+  /**
    * Counts the total moles of molecular amine present in the system.
    *
    * @param system thermodynamic system to inspect
@@ -566,13 +605,19 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
   // RUN
   // ============================================================================
 
-  /** {@inheritDoc} */
+  /**
+   * {@inheritDoc}
+   *
+   * @throws IllegalStateException if the reboiler is colder than the rich amine
+   */
   @Override
   public void run(UUID id) {
     if (richAmineInStream == null) {
       setCalculationIdentifier(id);
       return;
     }
+    requireReboilerAboveFeed();
+    getDegradationFinding().ifPresent(finding -> logger.warn("{}: {}", getName(), finding.describe()));
 
     SystemInterface richSystem = richAmineInStream.getThermoSystem().clone();
     richSystem.init(0);
@@ -664,6 +709,7 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
     sb.append("=================================\n");
     sb.append(String.format("Amine type: %s at %.1f wt%%\n", amineType, amineConcentrationWtPct));
     sb.append(String.format("Reboiler temperature: %.1f degC\n", reboilerTemperatureC));
+    getDegradationFinding().ifPresent(finding -> sb.append("WARNING: ").append(finding.describe()).append('\n'));
     sb.append(String.format("Rich amine loading: %.3f mol/mol\n", richLoading));
     sb.append(String.format("Lean amine loading: %.3f mol/mol\n", leanLoading));
     sb.append(String.format("Regeneration efficiency: %.1f%%\n", regenerationEfficiency * 100.0));

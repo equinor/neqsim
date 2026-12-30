@@ -35,6 +35,7 @@ import neqsim.process.equipment.compressor.SafeSplineSurgeCurve;
 import neqsim.process.equipment.distillation.DistillationColumn;
 import neqsim.process.equipment.ejector.Ejector;
 import neqsim.process.equipment.heatexchanger.HeatExchanger;
+import neqsim.process.equipment.refrigeration.RefrigerationSystem;
 import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchanger2;
 import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchangerInterface;
 import neqsim.process.equipment.manifold.Manifold;
@@ -273,7 +274,7 @@ public class JsonProcessBuilder {
         // Non-stream units without inlet/inlets still need properties applied
         // (e.g. Adjuster which references other equipment, not streams).
         ProcessEquipmentInterface eq = namedEquipment.get(name);
-        if (eq != null) {
+        if (eq != null && !(eq instanceof RefrigerationSystem)) {
           JsonObject props = unitDef.getAsJsonObject("properties");
           if (eq instanceof Adjuster && (props.has("adjustedEquipment") || props.has("targetEquipment"))) {
             wireAdjuster((Adjuster) eq, props);
@@ -388,6 +389,17 @@ public class JsonProcessBuilder {
         validateRecycleCalculator((Calculator) unit);
       }
     }
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (unit instanceof RefrigerationSystem) {
+        for (ProcessEquipmentInterface source : ((RefrigerationSystem) unit).getSignalSources()) {
+          if (namedEquipment.get(source.getName()) != source) {
+            errors.add(new SimulationResult.ErrorDetail("INVALID_REFRIGERATION_CONFIGURATION",
+                "Heat load source '" + source.getName() + "' is missing or was replaced during process wiring",
+                unit.getName(), "Check the load reference and its material inlet connections"));
+          }
+        }
+      }
+    }
     // Only fail on critical errors (MISSING_PROCESS, MISSING_TYPE,
     // JSON_PARSE_ERROR).
     // Wiring and unit-creation issues are downgraded to warnings for partial
@@ -476,6 +488,23 @@ public class JsonProcessBuilder {
         if (problem != null) {
           errors.add(new SimulationResult.ErrorDetail("INVALID_TRANSITION_MAPPING", problem, transition.getName(),
               "Include every flowing inlet component in the receiving fluid"));
+        }
+      }
+      if (!errors.isEmpty()) {
+        return SimulationResult.failure(process, errors, warnings);
+      }
+      for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+        if (unit instanceof RefrigerationSystem) {
+          RefrigerationSystem refrigeration = (RefrigerationSystem) unit;
+          if (!refrigeration.solved()) {
+            errors.add(new SimulationResult.ErrorDetail("REFRIGERATION_NOT_SOLVED",
+                "Native refrigeration system '" + unit.getName() + "' did not solve", unit.getName(),
+                "Review temperatures, duties and the process run warnings"));
+          } else {
+            for (String warning : refrigeration.getWarnings()) {
+              warnings.add(unit.getName() + ": " + warning);
+            }
+          }
         }
       }
       if (!errors.isEmpty()) {
@@ -632,7 +661,7 @@ public class JsonProcessBuilder {
         process.run();
         return true;
       } catch (Exception e) {
-        warnings.add("process.run() threw: " + e.getMessage() + " — partial results may still be available");
+        warnings.add("process.run() threw: " + describeRunFailure(e) + " — partial results may still be available");
         return false;
       }
     }
@@ -642,7 +671,7 @@ public class JsonProcessBuilder {
         process.run();
         lastRunError = null;
       } catch (Exception e) {
-        lastRunError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+        lastRunError = describeRunFailure(e);
       }
       if (process.solved()) {
         break;
@@ -653,6 +682,19 @@ public class JsonProcessBuilder {
           .add("process.run() threw on the final pass: " + lastRunError + " — partial results may still be available");
     }
     return lastRunError == null;
+  }
+
+  /**
+   * Describes a failed run. The process names only the unit that failed, and the reason is in the cause, so both are
+   * given.
+   *
+   * @param failure exception from the run
+   * @return message with the reason, or the class name when the exception has no message
+   */
+  private static String describeRunFailure(Exception failure) {
+    String message = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
+    String reason = failure.getCause() == null ? null : failure.getCause().getMessage();
+    return reason == null || message.contains(reason) ? message : message + ": " + reason;
   }
 
   /**
@@ -1917,6 +1959,8 @@ public class JsonProcessBuilder {
 
       if ("Stream".equalsIgnoreCase(type)) {
         equipment = createStream(name, unitDef, defaultFluid);
+      } else if (JsonRefrigerationSystem.isRefrigerationType(type)) {
+        equipment = JsonRefrigerationSystem.create(name, unitDef, namedEquipment);
       } else if ("StreamTransition".equalsIgnoreCase(type)) {
         String ref = unitDef.has("fluidRef") ? unitDef.get("fluidRef").getAsString() : "";
         SystemInterface destination = namedFluids.get(ref);
@@ -2027,7 +2071,8 @@ public class JsonProcessBuilder {
         namedEquipment.put(name, equipment);
       }
     } catch (Exception e) {
-      errors.add(new SimulationResult.ErrorDetail("UNIT_ERROR",
+      errors.add(new SimulationResult.ErrorDetail(
+          JsonRefrigerationSystem.isRefrigerationType(type) ? "INVALID_REFRIGERATION_CONFIGURATION" : "UNIT_ERROR",
           "Failed to create unit '" + name + "' (type: " + type + "): " + e.getMessage(), name,
           "Check the unit definition and ensure all required fields are present"));
     }

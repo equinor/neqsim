@@ -481,8 +481,13 @@ The reflux multiplier must be finite and greater than one. Invalid multipliers n
 calculated reflux at or below minimum, a Gilliland result rounded to its infinite-stage limit,
 and a stage count above the supported integer tray range. Such a run throws
 `IllegalStateException` and leaves `isSolved()` false. Increase reflux above minimum before
-retrying; no fallback stage count or feed tray is published. Ordinary finite designs retain the
-same FUG correlations and results. These checks validate the shortcut's numerical domain;
+retrying; no fallback stage count or feed tray is published. Two-phase feed designs retain
+the same FUG correlations and equilibrium basis. Single-liquid and single-vapor feeds use
+EOS bubble- and dew-point reference phases, respectively, with a sensible-enthalpy
+correction to Underwood quality rather than Wilson volatilities. The JSON results and Java
+getters `getVolatilityBasis()` and `getFeedQuality()` expose those assumptions. See the
+[shortcut feed equilibrium basis](equipment/distillation.md#shortcut-feed-equilibrium-basis)
+for the validity limits and saturation failure behavior. These checks validate the shortcut's numerical domain;
 they do not establish rigorous-column convergence or hydraulic feasibility.
 
 ### Results Provided

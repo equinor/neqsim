@@ -13,6 +13,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import neqsim.process.costestimation.heatexchanger.BAHXCostEstimator;
 import neqsim.process.equipment.stream.Stream;
@@ -1133,5 +1134,186 @@ class LNGHeatExchangerTest {
     exchanger.run();
     assertEquals(0.0, exchanger.getComputedStreamDP()[1], 0.0);
     return exchanger.getComputedStreamDP()[0];
+  }
+
+  /**
+   * Cool natural gas with CO2 against nitrogen.
+   *
+   * @param co2 mole fraction of CO2 in the natural gas
+   * @param pressureBara pressure of the natural gas in bara
+   * @param outletC outlet temperature of the natural gas in degrees Celsius
+   * @return solved exchanger with 20 zones; the natural gas is stream 0
+   */
+  private static LNGHeatExchanger gasWithCo2(double co2, double pressureBara, double outletC) {
+    Stream gas = srkStream(30.0, pressureBara, 1.0e5, new String[] {"methane", "ethane", "propane", "CO2"},
+        new double[] {0.92 - co2, 0.05, 0.03, co2});
+    Stream nitrogen = srkStream(outletC - 5.0, 10.0, 9.0e5, new String[] {"nitrogen"}, PURE);
+    return solvedExchanger(nitrogen, 20, new double[] {outletC}, gas);
+  }
+
+  /** LNG with 50 ppm CO2 is far below the triple point and still holds the CO2. 0.1 % CO2 is too much for it. */
+  @Test
+  void freezeOutDependsOnTheCo2Content() {
+    LNGHeatExchanger clean = gasWithCo2(5.0e-5, 50.0, -155.0);
+    assertFalse(clean.hasFreezeOutRisk());
+    assertTrue(Double.isNaN(clean.getCO2FreezeOutTemperatureC(0)));
+    double[] ratio = clean.getCO2SaturationRatioPerZone();
+    assertEquals(20, ratio.length);
+    assertEquals(0.105, ratio[0], 0.01);
+    assertEquals(0.0, ratio[19], 0.0);
+
+    LNGHeatExchanger dirty = gasWithCo2(1.0e-3, 50.0, -155.0);
+    assertTrue(dirty.getFreezeOutRiskPerZone()[0]);
+    assertFalse(dirty.getFreezeOutRiskPerZone()[19]);
+    assertTrue(Double.isNaN(dirty.getCO2FreezeOutTemperatureC(1)));
+    // At low content the liquid is saturated in proportion to the CO2 it holds.
+    assertEquals(20.0, dirty.getCO2SaturationRatioPerZone()[0] / ratio[0], 0.5);
+    assertThrows(IndexOutOfBoundsException.class, () -> dirty.getCO2FreezeOutTemperatureC(2));
+    assertThrows(IndexOutOfBoundsException.class, () -> new LNGHeatExchanger("new").getCO2FreezeOutTemperatureC(0));
+  }
+
+  /** The reported freezing temperature is where a flash that looks for solid CO2 starts to find it. */
+  @ParameterizedTest
+  @CsvSource({"0.02, 50.0, -155.0", "0.001, 50.0, -155.0", "0.002, 5.0, -138.0"})
+  void freezingTemperatureAgreesWithTheFlashForSolids(double co2, double pressureBara, double outletC) {
+    LNGHeatExchanger exchanger = gasWithCo2(co2, pressureBara, outletC);
+    double freezing = exchanger.getCO2FreezeOutTemperatureC(0);
+    for (double offset : new double[] {-0.5, 0.5}) {
+      SystemInterface fluid = exchanger.getInStream(0).getFluid().clone();
+      fluid.setTemperature(freezing + offset, "C");
+      fluid.setSolidPhaseCheck("CO2");
+      new ThermodynamicOperations(fluid).TPSolidflash();
+      assertEquals(offset < 0.0, fluid.hasPhaseType("solid"), "at " + (freezing + offset) + " C");
+    }
+  }
+
+  /** Here CO2 freezes from the gas at -130 C and dissolves again in the liquid that condenses below it. */
+  @Test
+  void findsFreezeOutInsideTheExchangerWhenTheColdEndIsFree() {
+    boolean[] risk = gasWithCo2(0.002, 5.0, -138.0).getFreezeOutRiskPerZone();
+    assertFalse(risk[0]);
+    int flagged = 0;
+    for (boolean zoneRisk : risk) {
+      flagged += zoneRisk ? 1 : 0;
+    }
+    assertTrue(flagged > 0 && flagged < 6, "flagged zones: " + flagged);
+  }
+
+  /**
+   * Solve an exchanger with a core of known thermal mass.
+   *
+   * @return exchanger with 4,500 kJ/K and a UA of about 109 kW/K
+   */
+  private static LNGHeatExchanger exchangerWithCore() {
+    LNGHeatExchanger exchanger = solvedExchanger(srkStream(-150.0, 12.0, 3.0e5, new String[] {"nitrogen"}, PURE), 20,
+        new double[] {-60.0}, srkStream(30.0, 55.0, 1.0e5, new String[] {"nitrogen", "methane", "ethane", "propane"},
+            new double[] {0.01, 0.90, 0.06, 0.03}));
+    exchanger.setCoreThermalMass(4500.0);
+    return exchanger;
+  }
+
+  /**
+   * Cooling gas for the core.
+   *
+   * @param massFlowKgPerHour mass flow in kg/h
+   * @return nitrogen at -150 C and 12 bara
+   */
+  private static Stream coolingNitrogen(double massFlowKgPerHour) {
+    return srkStream(-150.0, 12.0, massFlowKgPerHour, new String[] {"nitrogen"}, PURE);
+  }
+
+  /**
+   * A small flow leaves as warm as the metal, so the time follows from the heat balance alone. The number of reported
+   * steps must not matter.
+   */
+  @ParameterizedTest
+  @ValueSource(ints = {1, 7, 1000})
+  void smallCoolingFlowSetsTheCooldownTime(int steps) {
+    LNGHeatExchanger exchanger = exchangerWithCore();
+    Stream gas = coolingNitrogen(1000.0);
+    exchanger.runCooldownTransient(gas, -140.0, 20.0, steps, 24.0);
+
+    // Time = integral of thermal mass / (flow * enthalpy rise of the gas) over the metal temperature, by midpoints.
+    int parts = 400;
+    double expectedHours = 0.0;
+    double inletEnthalpy = gas.getFluid().getEnthalpy("kJ/kg");
+    for (int part = 0; part < parts; part++) {
+      SystemInterface fluid = gas.getFluid().clone();
+      fluid.setTemperature(-140.0 + 160.0 * (part + 0.5) / parts, "C");
+      new ThermodynamicOperations(fluid).TPflash();
+      fluid.initThermoProperties();
+      expectedHours += 4500.0 * 160.0 / parts / (1000.0 * (fluid.getEnthalpy("kJ/kg") - inletEnthalpy));
+    }
+    assertEquals(expectedHours, exchanger.getCooldownTimeHours(), 2.0e-3 * expectedHours);
+    assertEquals(10.7, exchanger.getCooldownTimeHours(), 0.1);
+
+    List<LNGHeatExchanger.TransientPoint> points = exchanger.getTransientResults();
+    LNGHeatExchanger.TransientPoint last = points.get(points.size() - 1);
+    assertEquals(-140.0, last.metalTempC, 1.0e-9);
+    assertEquals(exchanger.getCooldownTimeHours(), last.timeHours, 0.0);
+    assertEquals(20.0, points.get(0).fluidOutTempC, 1.0e-3);
+  }
+
+  /** Heat taken up by the gas equals the heat that leaves the metal, and nothing gets colder than the gas. */
+  @Test
+  void cooldownClosesTheHeatBalance() {
+    LNGHeatExchanger exchanger = exchangerWithCore();
+    exchanger.runCooldownTransient(coolingNitrogen(3.0e5), -149.0, 20.0, 2000, 0.2);
+    List<LNGHeatExchanger.TransientPoint> points = exchanger.getTransientResults();
+    double heat = 0.0;
+    for (int i = 1; i < points.size(); i++) {
+      LNGHeatExchanger.TransientPoint before = points.get(i - 1);
+      LNGHeatExchanger.TransientPoint after = points.get(i);
+      heat += 0.5 * (before.dutyKW + after.dutyKW) * (after.timeHours - before.timeHours) * 3600.0;
+      assertTrue(after.metalTempC < before.metalTempC);
+      assertTrue(after.fluidOutTempC <= after.metalTempC && after.fluidOutTempC >= -150.0);
+    }
+    assertEquals(4500.0 * 169.0, heat, 1.0e-3 * 4500.0 * 169.0);
+  }
+
+  /** With a very large flow the gas stays cold, which is the case that the method without a stream assumes. */
+  @Test
+  void largeCoolingFlowApproachesTheUnlimitedCase() {
+    LNGHeatExchanger exchanger = exchangerWithCore();
+    exchanger.runCooldownTransient(coolingNitrogen(3.0e8), -140.0, 20.0, 10, 24.0);
+    double uaKWPerK = Arrays.stream(exchanger.getUAPerZone()).sum() / 1000.0;
+    double unlimitedHours = 4500.0 / uaKWPerK * Math.log(170.0 / 10.0) / 3600.0;
+    assertEquals(unlimitedHours, exchanger.getCooldownTimeHours(), 2.0e-3 * unlimitedHours);
+  }
+
+  /** A target that is not reached is not reported as reached. The gas temperature itself is only approached. */
+  @Test
+  void reportsATargetThatIsNotReached() {
+    LNGHeatExchanger exchanger = exchangerWithCore();
+    exchanger.runCooldownTransient(coolingNitrogen(1000.0), -140.0, 20.0, 5, 1.0);
+    assertTrue(Double.isNaN(exchanger.getCooldownTimeHours()));
+    assertEquals(6, exchanger.getTransientResults().size());
+    assertEquals(1.0, exchanger.getTransientResults().get(5).timeHours, 1.0e-12);
+    assertTrue(exchanger.getTransientResults().get(5).metalTempC > -20.0);
+
+    exchanger.runCooldownTransient(coolingNitrogen(3.0e5), -150.0, 20.0, 5, 24.0);
+    assertTrue(Double.isNaN(exchanger.getCooldownTimeHours()));
+    assertEquals(-150.0, exchanger.getTransientResults().get(5).metalTempC, 1.0e-6);
+  }
+
+  /** Input that cannot give a cool-down is refused, and no result of an earlier run is left. */
+  @Test
+  void refusesACooldownThatIsNotPossible() {
+    LNGHeatExchanger exchanger = exchangerWithCore();
+    Stream gas = coolingNitrogen(1000.0);
+    exchanger.runCooldownTransient(gas, -140.0, 20.0, 5, 24.0);
+    assertThrows(IllegalArgumentException.class, () -> exchanger.runCooldownTransient(gas, -160.0, 20.0, 5, 24.0));
+    assertTrue(exchanger.getTransientResults().isEmpty());
+    assertTrue(Double.isNaN(exchanger.getCooldownTimeHours()));
+    assertThrows(IllegalArgumentException.class, () -> exchanger.runCooldownTransient(gas, 20.0, 20.0, 5, 24.0));
+    assertThrows(IllegalArgumentException.class,
+        () -> exchanger.runCooldownTransient(gas, -140.0, Double.NaN, 5, 24.0));
+    assertThrows(IllegalArgumentException.class, () -> exchanger.runCooldownTransient(gas, -140.0, 20.0, 0, 24.0));
+    assertThrows(IllegalArgumentException.class, () -> exchanger.runCooldownTransient(gas, -140.0, 20.0, 5, 0.0));
+    exchanger.setCoreThermalMass(0.0);
+    assertThrows(IllegalStateException.class, () -> exchanger.runCooldownTransient(gas, -140.0, 20.0, 5, 24.0));
+    LNGHeatExchanger notSolved = new LNGHeatExchanger("not solved");
+    notSolved.setCoreThermalMass(4500.0);
+    assertThrows(IllegalStateException.class, () -> notSolved.runCooldownTransient(gas, -140.0, 20.0, 5, 24.0));
   }
 }

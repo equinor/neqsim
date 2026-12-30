@@ -669,6 +669,13 @@ double specificDuty = regenerator.getSpecificReboilerDutyMJperKgAcidGas();
 The heating term is there whenever amine flows, also when nothing is stripped. Without a heat exchanger between lean and
 rich amine it is much larger than in a real plant. `getSpecificReboilerDutyMJperKgCO2()` is NaN when no CO2 is stripped.
 
+The model has no amine degradation, so loadings and duty look normal at any reboiler temperature. Above 125 °C the
+regenerator logs a warning, and `getDesignSummary()` and `getDegradationFinding()` give it too. A reboiler that is colder
+than the rich amine stops the run with an `IllegalStateException`. `ProcessValidator` reports the warning as
+`SOLVENT_DEGRADATION`, also for amine and TEG in a `DistillationColumn`, a `Heater` or a glycol module. The limits are
+the top of the normal reboiler range: 125 °C for MEA, DEA and MDEA, and 204.4 °C (400 °F) for TEG. They are screening
+values and not degradation rates. Amines degrade slowly below the limit too.
+
 Water that leaves with the acid gas is taken from the lean amine, 0.10 mol per mol acid gas by default. A closed solvent
 loop therefore needs make-up water. Without make-up, call `setOverheadWaterMolRatio(0.0)`, which means that the overhead
 condenser returns all water. Otherwise the loop loses water in each pass and the recycle does not converge.

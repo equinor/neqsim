@@ -192,6 +192,8 @@ The extra solve applies only to requests for generated maps.
   `COMPRESSOR_PRESSURE_NOT_MET`, and the compressor report shows
   `requestedDischargePressure` next to `dischargePressure`. Leave out `outletPressure`
   when the speed is the specification.
+  Without `speed` too, the compressor runs at its default speed, which can be far outside the map.
+  `getSchema(run_process,input)` describes these inputs under the equipment `properties`.
 - `numberOfSpeeds` defaults to 5 and accepts integers from 1 to 100. The options
   are `normal curves` (default) and `mid range`. Only `operating` is supported as
   the design point. The generator includes a rated line even for uneven spacing.

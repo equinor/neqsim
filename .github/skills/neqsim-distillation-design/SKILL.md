@@ -423,6 +423,14 @@ $$
 R_{min} = \frac{1}{\alpha - 1}\left(\frac{x_D}{\alpha - \theta} - \frac{1 - x_D}{1 - \theta}\right)
 $$
 
+For `ShortcutDistillationColumn`, inspect the EOS volatility and Underwood feed-quality basis
+before using stage/reflux estimates: `getVolatilityBasis()` reports feed VLE, the feed bubble
+point for a single liquid, or the feed dew point for a single vapor. `getFeedQuality()` is
+the liquid molar fraction in two phases and uses a local saturation-enthalpy correction for
+single-phase feed, so it may be outside 0–1. A missing saturation reference must not be
+replaced with a Wilson estimate. These are conceptual feed-based values, not rigorous
+tray-by-tray predictions. See [Shortcut initialization](../../../docs/process/equipment/distillation.md#shortcut-initialization-and-tray-optimization).
+
 ### Design Heuristics
 
 - Actual stages ≈ 2 × minimum stages (Gilliland correlation)

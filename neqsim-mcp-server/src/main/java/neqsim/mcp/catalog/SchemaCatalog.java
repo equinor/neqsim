@@ -301,6 +301,7 @@ public final class SchemaCatalog {
             + "Separator entrainment takes an array of objects: value (fraction 0-1), specType (mole/mass/volume, default volume), "
             + "specifiedStream (feed/product, default product, shared), phaseFrom and phaseTo. "
             + "ThreePhaseSeparator uses distinct gas/oil/aqueous phases; use oil to aqueous for oil carry-over, not efficiency.");
+    propsObj.put("properties", compressorSpeedProperties());
     unitProps.put("properties", propsObj);
     processItems.put("properties", unitProps);
     processItems.put("required", Arrays.asList("type", "name"));
@@ -418,16 +419,25 @@ public final class SchemaCatalog {
     subsea.put("SubseaJumper", "inlet, properties.length as metres or [value,unit]");
     subsea.put("FlexiblePipe", "inlet, properties.length as metres or [value,unit]");
     schema.put("x-subseaEquipment", subsea);
-    Map<String, Object> mappedCompressor = new LinkedHashMap<>();
-    mappedCompressor.put("solveSpeed",
-        "true: the speed is found so that the map gives outletPressure. false (default): speed is fixed, the map gives "
-            + "the outlet pressure, and an outletPressure that is not met gives the warning COMPRESSOR_PRESSURE_NOT_MET");
-    mappedCompressor.put("speed", "Shaft speed in rpm, or the first guess with solveSpeed");
-    mappedCompressor.put("compressorChart",
-        "speeds in rpm, and one list per speed in flows (inlet m3/hr), heads (in headUnit) and polytropicEfficiencies "
-            + "(percent). headUnit is kJ/kg or meter. chartType is simple, interpolate or interpolate and extrapolate. "
-            + "Optional surgeCurve and stoneWallCurve with flow and head lists. Or use generate or template");
-    schema.put("x-mappedCompressor", mappedCompressor);
+    schema.put("x-mappedCompressor", mappedCompressorGuide());
+    Map<String, Object> refrigeration = new LinkedHashMap<>();
+    refrigeration.put("type", "RefrigerationSystem: one native refrigerant per unit; no material inlet");
+    refrigeration.put("properties",
+        "refrigerant (name or ASHRAE ID), condensingTemperature_C OR condenserCoolingMedium "
+            + "{supplyTemperature_C, returnTemperature_C, approach_K, optional heatCapacity_J_per_kg_K}, "
+            + "isentropicEfficiency (fraction), levels array; optional subcooling_K, condenserPressureDrop_bar, "
+            + "driverEfficiency, economizerType (FLASH_TANK or NONE), interstageCooling (NONE or FLASH_INTERCOOLER), "
+            + "minimumApproach_K");
+    refrigeration.put("levels",
+        "Each level: name, evaporatingTemperature_C, loads array; optional superheat_K, suctionPressureDrop_bar, "
+            + "isentropicEfficiency, approachToProcess_K. Empty loads denote an economizer.");
+    refrigeration.put("loads",
+        "Exactly one of {name,duty_kW, optional processOutletTemperature_C}, {cooler: preceding Heater name}, "
+            + "{cascadeCondenserOf: preceding RefrigerationSystem name}. Each live source can be linked only once.");
+    refrigeration.put("cascade",
+        "Put the cold circuit first and the warm circuit second. Their coupled condenser load is calculated natively. "
+            + "A process consisting only of refrigeration systems does not need a common fluid block.");
+    schema.put("x-refrigerationSystem", refrigeration);
     schema.put("x-wellNetworkSchema", "getSchema(well_network,input) for fluid, nodes and elements");
     schema.put("x-recommendedWorkflow", Arrays.asList("getCapabilities", "getSchema(run_process,input)",
         "getExample(process,...)", "validateInput", "runProcess", "inspect convergence and balance evidence"));
@@ -437,6 +447,11 @@ public final class SchemaCatalog {
     Map<String, Object> processSystemRequired = new LinkedHashMap<String, Object>();
     processSystemRequired.put("required", Arrays.asList("fluid", "process"));
     alternatives.add(processSystemRequired);
+    Map<String, Object> refrigerationOnly = new LinkedHashMap<>();
+    refrigerationOnly.put("required", Collections.singletonList("process"));
+    refrigerationOnly.put("properties", Map.of("process", Map.of("type", "array", "minItems", 1, "items", Map.of("type",
+        "object", "required", List.of("type"), "properties", Map.of("type", Map.of("const", "RefrigerationSystem"))))));
+    alternatives.add(refrigerationOnly);
     Map<String, Object> processModelRequired = new LinkedHashMap<String, Object>();
     processModelRequired.put("required", Collections.singletonList("areas"));
     alternatives.add(processModelRequired);
@@ -446,6 +461,41 @@ public final class SchemaCatalog {
     schema.put("anyOf", alternatives);
 
     return GSON.toJson(schema);
+  }
+
+  /**
+   * Explains the inputs of a compressor with a performance map.
+   *
+   * @return one description for each input
+   */
+  private static Map<String, Object> mappedCompressorGuide() {
+    Map<String, Object> guide = new LinkedHashMap<>();
+    guide.put("solveSpeed",
+        "true: the speed is found so that the map gives outletPressure. false (default): speed is fixed, the map gives "
+            + "the outlet pressure, and an outletPressure that is not met gives the warning COMPRESSOR_PRESSURE_NOT_MET");
+    guide.put("speed", "Shaft speed in rpm, or the first guess with solveSpeed");
+    guide.put("compressorChart",
+        "speeds in rpm, and one list per speed in flows (inlet m3/hr), heads (in headUnit) and polytropicEfficiencies "
+            + "(percent). headUnit is kJ/kg or meter. chartType is simple, interpolate or interpolate and extrapolate. "
+            + "Optional surgeCurve and stoneWallCurve with flow and head lists. Or use generate or template");
+    return guide;
+  }
+
+  /**
+   * Lists the equipment properties that decide the outlet pressure of a compressor with a map. They are declared where
+   * a schema-driven client looks for them, with the same text as {@code x-mappedCompressor}. No type is given, because
+   * most equipment properties accept both a number and a value with unit. Other properties remain allowed.
+   *
+   * @return property schemas for the {@code properties} object of a unit
+   */
+  private static Map<String, Object> compressorSpeedProperties() {
+    Map<String, Object> declared = new LinkedHashMap<>();
+    declared.put("outletPressure", Map.of("description", "Outlet pressure as [value, unit]. For a Compressor with a "
+        + "compressorChart it is not a target unless solveSpeed is true"));
+    for (Map.Entry<String, Object> entry : mappedCompressorGuide().entrySet()) {
+      declared.put(entry.getKey(), Map.of("description", "Compressor with a map: " + entry.getValue()));
+    }
+    return declared;
   }
 
   /**

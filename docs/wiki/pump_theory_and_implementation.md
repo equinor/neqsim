@@ -453,6 +453,10 @@ print(f"Efficiency correction: {viscous_pump.getPumpChart().getEfficiencyCorrect
 ## ESP Pump (Electric Submersible Pump)
 
 The `ESPPump` class extends `Pump` for handling multiphase gas-liquid flows commonly encountered in oil well production.
+It uses the combined liquid mass divided by the corrected liquid volume for pressure rise, so oil and water both
+contribute without counting free gas twice. See [pump equipment documentation](../process/equipment/pumps.md)
+for the head-density relation and its assumptions. The last used density is available through
+`getLiquidDensityForHead()` (kg/m³) and the pump response. Gas separator efficiency is a finite fraction, 0–1.
 
 ### Key Features
 
