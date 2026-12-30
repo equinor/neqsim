@@ -19,6 +19,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -42,6 +43,7 @@ public class ThermodynamicWorkflowsDocumentationTest {
 
   /** Verifies units, model boundaries, and the single-program contract. */
   @Test
+  @Tag("documentation")
   void buildFlashAndReadExample() throws Exception {
     String guide = readGuide();
 
@@ -61,6 +63,7 @@ public class ThermodynamicWorkflowsDocumentationTest {
 
   /** Compiles the exact Markdown fence for Java 17 and executes it with assertions enabled. */
   @Test
+  @Tag("documentation")
   void cloneSweepKeepsOriginalState() throws Exception {
     Matcher fence = EXECUTABLE_JAVA.matcher(readGuide());
     assertTrue(fence.find(), "Executable thermodynamic workflow is missing");

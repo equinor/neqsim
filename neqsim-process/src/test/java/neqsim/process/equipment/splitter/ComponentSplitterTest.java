@@ -21,6 +21,7 @@ import javax.tools.ToolProvider;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.process.equipment.compressor.Compressor;
@@ -406,6 +407,7 @@ class ComponentSplitterTest {
 
   /** Compiles the exact mixer/splitter guide fence for Java 17 and executes its assertions. */
   @Test
+  @Tag("documentation")
   public void mixersAndSplittersGuideCompilesAndRuns() throws Exception {
     Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
     String guide = new String(Files.readAllBytes(repositoryRoot.resolve(MIXER_SPLITTER_GUIDE)), StandardCharsets.UTF_8)

@@ -13,6 +13,7 @@ import java.io.ObjectOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.pipeline.IdealGasPiggingModel.Location;
 import neqsim.process.equipment.pipeline.IdealGasPiggingModel.State;
@@ -33,6 +34,7 @@ class IdealGasPiggingModelTest {
    * @throws Exception if source or documentation cannot be read
    */
   @Test
+  @Tag("documentation")
   void documentedCoupledExampleMatchesGuide() throws Exception {
     // COUPLED_DOC_START
     SystemInterface gas = new SystemSrkEos(293.15, 5.0);

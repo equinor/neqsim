@@ -20,6 +20,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.NeqSimTest;
@@ -38,6 +39,7 @@ public class EnGasQualityDocumentationTest extends NeqSimTest {
   Path temporaryDirectory;
 
   @Test
+  @Tag("documentation")
   void guideMatchesCurrentApisAndImplementationBoundaries() throws Exception {
     Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
     Path guidePath = repositoryRoot.resolve(GUIDE);
@@ -79,6 +81,7 @@ public class EnGasQualityDocumentationTest extends NeqSimTest {
   }
 
   @Test
+  @Tag("documentation")
   void publishedProgramCompilesAndRunsWithAssertions() throws Exception {
     Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve(GUIDE));

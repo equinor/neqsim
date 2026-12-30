@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.thermo.system.SystemGERGwaterEos;
@@ -95,6 +96,7 @@ class DewPointStandardsDocumentationTest extends neqsim.NeqSimTest {
    * @throws Exception if the example cannot be extracted, compiled, or executed
    */
   @Test
+  @Tag("documentation")
   void documentedAnalyserSampleSystemWorkflowCompilesAndRuns() throws Exception {
     String source = markedSampleSystemSource();
     assertFalse(source.contains("System.out"));

@@ -171,11 +171,23 @@ Save time during development by skipping tests:
 ./mvnw package -DskipTests
 ```
 
-### Include Slow Tests
-By default, tests tagged with `@Tag("slow")` are excluded. To run all tests:
+### Include excluded test groups
+
+The core module excludes `slow`, `benchmark`, and `documentation` tags by default.
+Tests that read Markdown under `docs/` use the `documentation` tag; mixed-purpose
+classes tag only those methods so their other tests remain in the default suite.
+To run all groups:
 ```bash
 ./mvnw test -DexcludedTestGroups=
 ```
+
+To run only documentation-tagged core tests:
+```bash
+./mvnw -pl :neqsim-process test -Dgroups=documentation -DexcludedTestGroups=
+```
+
+The documentation CI job also runs the audited classes in
+`.github/scripts/documentation-junit-tests.txt`, including untagged example tests.
 
 ### Clean Build
 Remove all generated files and rebuild from scratch:

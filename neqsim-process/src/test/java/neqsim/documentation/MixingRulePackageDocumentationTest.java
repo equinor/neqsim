@@ -15,6 +15,7 @@ import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -58,6 +59,7 @@ class MixingRulePackageDocumentationTest {
    * @throws Exception if compilation, loading, or execution fails
    */
   @Test
+  @Tag("documentation")
   void mixingRuleProgramCompilesAndRuns() throws Exception {
     String guide = guide();
     assertTrue(guide.contains("[`MixingRulePackageDocumentationTest`]" + "(../../../src/test/java/neqsim/documentation/"
