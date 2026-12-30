@@ -181,9 +181,11 @@ requests. These limitations are returned as explicit warnings; they are never si
 
 A `runDynamic` block with a wrong JSON shape returns `INPUT_ERROR` before the solve, with the field name in `message`
 and the right shape in `remediation`. `boundarySchedule` is one object with parallel lists or a list of points. A field
-that is not read adds a warning and sets the quality gate to `warning`. `antiSurgeSystems` is bound in the steady state
-only: `data.antiSurgeSystems.appliedInTransient` is false, and there is a warning for each compressor without an
-automatic `surgeMargin` loop in `controlPhilosophy`.
+that is not read adds a warning and sets the quality gate to `warning`. `antiSurgeSystems` controls its recycle
+valves in a run with one process area: `data.antiSurgeSystems.loops` holds `surgeMargin`,
+`recycleValveOpening_percent` and `recycleFlow_kg_h` on the time grid. An automatic `surgeMargin` loop in
+`controlPhilosophy` replaces it for its compressor. `appliedInTransient` is false, with a warning for each compressor
+without surge control, when the block cannot act. This includes every multi-area run.
 
 `initialLevels` gives the oil and interface level of three-phase separators at time zero. `controlPhilosophy.alarms`
 and `controlPhilosophy.trips` give `data.alarms` and `data.trips`. An unknown field in one of these three lists returns

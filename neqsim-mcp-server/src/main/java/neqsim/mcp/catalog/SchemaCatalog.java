@@ -2514,7 +2514,7 @@ public final class SchemaCatalog {
                 + "share the liquid volume in the ratio of their flows.",
             level, Arrays.asList("separator", "oilLevel_m", "interfaceLevel_m")));
     properties.put("antiSurgeSystems", typedArraySchema(
-        "Same block as in runProcess. The equipment names are checked, but the block does not act in the transient and gives a warning. For surge protection add a controlPhilosophy loop with measurement surgeMargin to processJson."));
+        "Same block as in runProcess. Each stage opens and closes its recycle valve to keep the surge margin at recycleDesign.controlMargin (default 0.1), with valveStrokeTimes as valve speed. data.antiSurgeSystems.loops gives margin, opening and recycle flow against time. Use a timeStep_seconds of about 0.25. A controlPhilosophy loop with measurement surgeMargin replaces it, for other tuning. Not for several areas."));
     properties.put("duration_seconds", numberProp("Total dynamic simulation duration (seconds)"));
     properties.put("timeStep_seconds", numberProp("Time step (seconds)"));
 

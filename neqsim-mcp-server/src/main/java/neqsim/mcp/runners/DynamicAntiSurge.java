@@ -6,14 +6,16 @@ import com.google.gson.JsonObject;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import neqsim.process.processmodel.ProcessSystem;
 
 /**
  * Reports what a dynamic run does with an antiSurgeSystems block.
  *
  * <p>
- * The block binds equipment names and checks a design in the steady-state solve. It does not move a recycle valve
- * during the transient. A surgeMargin loop in controlPhilosophy does that. This class therefore looks for a compressor
- * that has a block but no such loop, and says that the run has no surge protection for it.
+ * The steady-state solve binds the equipment names and checks the design. {@link DynamicAntiSurgeLoops} then moves the
+ * recycle valves during the transient. A surgeMargin loop in controlPhilosophy takes the place of the loop of the block
+ * for its compressor. This class puts both in the reply, and names each compressor that has a block but no surge
+ * control in the run.
  * </p>
  *
  * @author NeqSim
@@ -48,18 +50,44 @@ final class DynamicAntiSurge {
   }
 
   /**
-   * Adds the binding result to the reply, with a warning for each problem.
+   * Connects the loops of the block before the first time step.
+   *
+   * @param process solved process, with the controllers of controlPhilosophy already connected
+   * @param definition solved process definition
+   * @param steadyState reply of the steady-state solve
+   * @return loops of the block, empty without a block
+   */
+  static DynamicAntiSurgeLoops connect(ProcessSystem process, JsonObject definition, JsonObject steadyState) {
+    return new DynamicAntiSurgeLoops(process, definition, binding(steadyState), controlledCompressors(definition));
+  }
+
+  /**
+   * Reads the binding report of the steady-state solve.
+   *
+   * @param steadyState reply of the steady-state solve
+   * @return binding report, or null when the solve did not report one
+   */
+  private static JsonObject binding(JsonObject steadyState) {
+    return steadyState.has("antiSurgeSystems") && steadyState.get("antiSurgeSystems").isJsonObject()
+        ? steadyState.getAsJsonObject("antiSurgeSystems")
+        : null;
+  }
+
+  /**
+   * Adds the binding result and the recorded loops to the reply, with a warning for each problem.
    *
    * @param definition solved process definition
    * @param steadyState reply of the steady-state solve
+   * @param loops loops of this run, or null for a model with several areas, where the block does not act
    * @param data dynamic result
    * @param warnings receives the problems
    */
-  static void addResults(JsonObject definition, JsonObject steadyState, JsonObject data, JsonArray warnings) {
+  static void addResults(JsonObject definition, JsonObject steadyState, DynamicAntiSurgeLoops loops, JsonObject data,
+      JsonArray warnings) {
     if (!definition.has("antiSurgeSystems") || definition.getAsJsonArray("antiSurgeSystems").size() == 0) {
       return;
     }
-    Set<String> controlled = controlledCompressors(definition);
+    Set<String> controlled = loops == null ? controlledCompressors(definition) : loops.controlled();
     Set<String> unprotected = new LinkedHashSet<String>();
     for (JsonElement system : definition.getAsJsonArray("antiSurgeSystems")) {
       for (String compressor : compressors(system)) {
@@ -68,21 +96,38 @@ final class DynamicAntiSurge {
         }
       }
     }
-    if (!unprotected.isEmpty()) {
-      warnings.add("antiSurgeSystems does not act in a dynamic run. This run has no surge protection for "
-          + String.join(", ", unprotected) + ". "
-          + (definition.has("areas") ? "Use a single process area and add" : "Add")
-          + " a controlPhilosophy loop with measurement surgeMargin, the compressor as source and the recycle valve as "
-          + "actuator.");
+    for (String compressor : unprotected) {
+      warnings.add(missingControl(compressor, loops));
     }
     JsonObject result = new JsonObject();
-    result.addProperty("appliedInTransient", false);
-    if (steadyState.has("antiSurgeSystems") && steadyState.get("antiSurgeSystems").isJsonObject()) {
-      JsonObject binding = steadyState.getAsJsonObject("antiSurgeSystems");
+    result.addProperty("appliedInTransient", loops != null && loops.hasLoops() && unprotected.isEmpty());
+    if (loops != null && loops.hasLoops()) {
+      result.add("loops", loops.results(warnings));
+    }
+    JsonObject binding = binding(steadyState);
+    if (binding != null) {
       result.add("steadyStateBinding", binding);
       addBindingErrors(binding, warnings);
     }
     data.add("antiSurgeSystems", result);
+  }
+
+  /**
+   * Says that a compressor has no surge control, with the reason and what to do.
+   *
+   * @param compressor name of the compressor or of a system without a readable stage
+   * @param loops loops of this run, or null for a model with several areas
+   * @return warning
+   */
+  private static String missingControl(String compressor, DynamicAntiSurgeLoops loops) {
+    String text = "This run has no surge protection for " + compressor;
+    if (loops == null) {
+      return text + ". Use a single process area, because antiSurgeSystems does not act in a dynamic run with areas.";
+    }
+    String reason = loops.reason(compressor);
+    return text + (reason == null ? ". Correct its antiSurgeSystems stage" : ": " + reason + ". Correct this")
+        + ", or add a controlPhilosophy loop with measurement surgeMargin, the compressor as source and the recycle "
+        + "valve as actuator.";
   }
 
   /**

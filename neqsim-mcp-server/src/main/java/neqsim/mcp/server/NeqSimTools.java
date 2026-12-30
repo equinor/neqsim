@@ -1544,8 +1544,8 @@ public class NeqSimTools {
       + "separators ([{separator: 'V-101', oilLevel_m: 1.2, interfaceLevel_m: 0.6}]) and 'dynamicPreparation' "
       + "({autoSize, proposeControls, ...}). Put controlPhilosophy (loops, alarms, trips, pressureProtection) and "
       + "highPressureTrip inside processJson. "
-      + "antiSurgeSystems does not act in a dynamic run; add a controlPhilosophy loop with measurement surgeMargin "
-      + "for surge protection. A field that is not read gives a warning.") String dynamicJson) {
+      + "antiSurgeSystems (as in runProcess) controls the recycle valves during the run; use a step of about 0.25 s "
+      + "and read data.antiSurgeSystems.loops. A field that is not read gives a warning.") String dynamicJson) {
     String policyBlocked = enforceToolAccess("runDynamic");
     if (policyBlocked != null) {
       return policyBlocked;
