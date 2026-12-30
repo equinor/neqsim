@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
@@ -112,22 +111,16 @@ class PipelineFractureScreeningTest extends NeqSimTest {
   }
 
   /**
-   * Reads a small public regression fixture with Java 8-compatible APIs.
+   * Reads a small public regression fixture.
    *
    * @param name fixture filename
    * @return UTF-8 JSON text
    * @throws Exception if the fixture is missing or cannot be read
    */
   private String resource(String name) throws Exception {
-    try (InputStream input = getClass().getResourceAsStream("/pipeline/" + name);
-        ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+    try (InputStream input = getClass().getResourceAsStream("/pipeline/" + name)) {
       assertNotNull(input, "fixture must be packaged");
-      byte[] buffer = new byte[1024];
-      int read;
-      while ((read = input.read(buffer)) != -1) {
-        output.write(buffer, 0, read);
-      }
-      return new String(output.toByteArray(), StandardCharsets.UTF_8);
+      return new String(input.readAllBytes(), StandardCharsets.UTF_8);
     }
   }
 }

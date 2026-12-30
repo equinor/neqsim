@@ -634,7 +634,7 @@ class IndustrialPlantOptimizationBaselineTest {
     result.addProperty("availableProcessors", Runtime.getRuntime().availableProcessors());
     result.addProperty("maximumHeapBytes", Runtime.getRuntime().maxMemory());
     result.addProperty("inputArguments", ManagementFactory.getRuntimeMXBean().getInputArguments().toString());
-    result.add("cpuModel", unavailable("not exposed by a portable Java 8 runtime API; capture in run ledger"));
+    result.add("cpuModel", unavailable("not exposed by a portable Java runtime API; capture in run ledger"));
     return result;
   }
 
@@ -650,7 +650,7 @@ class IndustrialPlantOptimizationBaselineTest {
     result.add("areaExecutionCounts", unavailable("no public ProcessSystem area counter"));
     result.add("flashAndPropertyWork", unavailable("no public attributable counter"));
     result.add("cacheHitsMissesInvalidations", unavailable("optimizer cache is not used by this solve-only baseline"));
-    result.add("allocatedBytes", unavailable("no portable Java 8 per-run allocation counter configured"));
+    result.add("allocatedBytes", unavailable("no portable per-run allocation counter configured"));
     result.add("peakUsedHeap",
         unavailable("no sampling profiler configured; before/after used heap is retained as proxy"));
     return result;

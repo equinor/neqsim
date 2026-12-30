@@ -128,7 +128,7 @@ jobs:
         with:
           name: documentation-junit-reports
           path: |
-            target/surefire-reports/
+            neqsim-process/target/surefire-reports/
             neqsim-mcp-server/target/surefire-reports/
           if-no-files-found: warn
 
@@ -235,7 +235,7 @@ jobs:
         with:
           name: fast-test-reports-${{ matrix.platform }}
           path: |
-            target/surefire-reports/
+            neqsim-process/target/surefire-reports/
             neqsim-mcp-server/target/surefire-reports/
           if-no-files-found: warn
       - name: Retain JVM crash logs
@@ -517,7 +517,7 @@ jobs:
         with:
           name: slow-test-reports-${{ matrix.shard }}
           path: |
-            target/surefire-reports/
+            neqsim-process/target/surefire-reports/
             neqsim-mcp-server/target/surefire-reports/
           if-no-files-found: warn
       - name: Collect electrolyte assessment evidence

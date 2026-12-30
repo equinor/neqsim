@@ -33,7 +33,7 @@ public final class HuronVidalClonePerformanceBenchmark {
   private static SystemInterface last;
   /** Optional HotSpot allocation counter, independent of elapsed wall time. */
   private static java.lang.reflect.Method allocationReader;
-  /** Allocation bean accessed reflectively so the harness compiles against Java 8 APIs. */
+  /** Optional allocation bean accessed reflectively for portability. */
   private static final Object ALLOCATIONS = allocationCounter();
 
   /** Prevents construction. */

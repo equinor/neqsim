@@ -187,8 +187,8 @@ public class MechanicalDesignReport implements java.io.Serializable {
     }
 
     StringBuilder sb = new StringBuilder();
-    String separator = repeat("=", 70);
-    String subSeparator = repeat("-", 70);
+    String separator = "=".repeat(70);
+    String subSeparator = "-".repeat(70);
 
     sb.append(separator).append("\n");
     sb.append("MECHANICAL DESIGN WEIGHT REPORT\n");
@@ -268,8 +268,8 @@ public class MechanicalDesignReport implements java.io.Serializable {
     }
 
     StringBuilder sb = new StringBuilder();
-    String separator = repeat("=", 60);
-    String subSeparator = repeat("-", 60);
+    String separator = "=".repeat(60);
+    String subSeparator = "-".repeat(60);
 
     sb.append(separator).append("\n");
     sb.append("EQUIPMENT DATA SHEETS\n");
@@ -564,21 +564,6 @@ public class MechanicalDesignReport implements java.io.Serializable {
     } else {
       return type;
     }
-  }
-
-  /**
-   * Repeat a string n times (Java 8 compatible).
-   *
-   * @param str string to repeat
-   * @param count number of times
-   * @return repeated string
-   */
-  private static String repeat(String str, int count) {
-    StringBuilder sb = new StringBuilder();
-    for (int i = 0; i < count; i++) {
-      sb.append(str);
-    }
-    return sb.toString();
   }
 
   // ============================================================================

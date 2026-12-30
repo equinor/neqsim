@@ -105,8 +105,8 @@ public class DemulsifierDoseResponseModel implements Serializable {
    * Calibrates the model parameters to paired dose and OIW field or bottle-test data.
    *
    * <p>
-   * The calibration uses a deterministic grid search so it remains dependency-free and Java 8 compatible. It is
-   * suitable for initial model fitting before a more advanced external optimizer is used.
+   * The calibration uses a deterministic grid search so it remains dependency-free. It is suitable for initial model
+   * fitting before a more advanced external optimizer is used.
    * </p>
    *
    * @param dosePpm demulsifier doses in ppm

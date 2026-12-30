@@ -238,8 +238,9 @@ a selector that matches no tests in its owning module must fail.
 
 ### Test Output
 - **Console**: Test results printed to terminal
-- **Reports**: `target/surefire-reports/` (HTML and XML)
-- **Coverage**: `target/site/jacoco/` (if jacoco enabled)
+- **Reports**: `neqsim-process/target/surefire-reports/` for core tests and
+  `neqsim-mcp-server/target/surefire-reports/` for MCP server tests (text and XML)
+- **Coverage**: `neqsim-process/target/site/jacoco/` (if jacoco enabled)
 
 ---
 
@@ -418,13 +419,13 @@ Copy-Item target\neqsim-3.5.0-shaded.jar <path-to-python-neqsim> -Force
 ```bash
 ./mvnw javadoc:javadoc
 ```
-Output: `target/site/apidocs/index.html`
+Output: `neqsim-process/target/reports/apidocs/index.html`
 
 ### Generate Test Coverage Report
 ```bash
 ./mvnw clean verify
 ```
-Output: `target/site/jacoco/index.html`
+Output: `neqsim-process/target/site/jacoco/index.html`
 
 ### Run Specific Build Phase
 ```bash

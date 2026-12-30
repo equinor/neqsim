@@ -345,9 +345,7 @@ public class JcaFrmsWorkflowTest extends neqsim.NeqSimTest {
   }
 
   /**
-   * Creates a deterministic, insertion-order map of fluid type indices to names. Java 8-compatible replacement for
-   * Map.of used to maintain compatibility with older runtime environments. Returns an unmodifiable view to discourage
-   * accidental mutation.
+   * Creates an unmodifiable, insertion-order map of fluid type indices to names.
    */
   private static Map<Integer, String> createFluidMap() {
     LinkedHashMap<Integer, String> map = new LinkedHashMap<>();

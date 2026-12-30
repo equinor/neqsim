@@ -21,6 +21,7 @@ class EngineeringPidRendererTest(unittest.TestCase):
     def test_reads_and_renders_native_dexpi_fixture(self):
         fixture = (
             ROOT
+            / "neqsim-process"
             / "src"
             / "test"
             / "resources"

@@ -184,8 +184,20 @@ def update_csv(filepath):
 if __name__ == "__main__":
     base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     print("Updating liquid conductivity parameters...")
-    update_csv(os.path.join(base, "src", "main", "resources", "data", "COMP.csv"))
     update_csv(
-        os.path.join(base, "src", "main", "resources", "data", "COMP_EXT.csv.gz")
+        os.path.join(
+            base, "neqsim-process", "src", "main", "resources", "data", "COMP.csv"
+        )
+    )
+    update_csv(
+        os.path.join(
+            base,
+            "neqsim-process",
+            "src",
+            "main",
+            "resources",
+            "data",
+            "COMP_EXT.csv.gz",
+        )
     )
     print("Done. Backups saved as .bak files.")
