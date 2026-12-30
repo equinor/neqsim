@@ -71,6 +71,8 @@
 										<exclude>META-INF/*.SF</exclude>
 										<exclude>META-INF/*.DSA</exclude>
 										<exclude>META-INF/*.RSA</exclude>
+										<!-- The manifest transformer above writes the manifest. -->
+										<exclude>META-INF/MANIFEST.MF</exclude>
 									</excludes>
 								</filter>
 							</filters>
@@ -98,6 +100,27 @@
 								</transformer>
 								<transformer
 									implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer" />
+								<!-- Keep every dependency's licence and notice text instead of the first one found. -->
+								<transformer
+									implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
+									<resource>META-INF/LICENSE</resource>
+								</transformer>
+								<transformer
+									implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
+									<resource>META-INF/LICENSE.txt</resource>
+								</transformer>
+								<transformer
+									implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
+									<resource>META-INF/NOTICE</resource>
+								</transformer>
+								<transformer
+									implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
+									<resource>META-INF/NOTICE.txt</resource>
+								</transformer>
+								<transformer
+									implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
+									<resource>META-INF/DEPENDENCIES</resource>
+								</transformer>
 							</transformers>
 							<filters>
 								<filter>
@@ -106,6 +129,11 @@
 										<exclude>META-INF/*.SF</exclude>
 										<exclude>META-INF/*.DSA</exclude>
 										<exclude>META-INF/*.RSA</exclude>
+										<!-- The manifest transformer above writes the manifest. -->
+										<exclude>META-INF/MANIFEST.MF</exclude>
+										<!-- A combined JAR is not a named module. -->
+										<exclude>module-info.class</exclude>
+										<exclude>META-INF/versions/*/module-info.class</exclude>
 									</excludes>
 								</filter>
 							</filters>
@@ -128,7 +156,7 @@
 						</goals>
 						<configuration>
 							<outputDirectory>${project.basedir}/../target</outputDirectory>
-							<overwrite>true</overwrite>
+							<changeDetection>always</changeDetection>
 							<resources>
 								<resource>
 									<directory>${project.build.directory}</directory>
@@ -161,7 +189,7 @@
 								</goals>
 								<configuration>
 									<outputDirectory>${project.build.directory}</outputDirectory>
-									<overwrite>true</overwrite>
+									<changeDetection>always</changeDetection>
 									<resources>
 										<resource>
 											<directory>${project.basedir}/../neqsim-process/target</directory>

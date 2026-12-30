@@ -25,7 +25,7 @@ import neqsim.NeqSimTest;
 /** Compiles and runs the bow-tie examples as they are published in the guide and in the process safety skill. */
 class BowTieDocumentationTest extends NeqSimTest {
   private static final Pattern JAVA_FENCE = Pattern.compile("(?m)^```java\\r?\\n([\\s\\S]*?)^```[ \\t]*$");
-  private static final Path ROOT = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+  private static final Path ROOT = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
 
   @TempDir
   Path outputDirectory;

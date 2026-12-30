@@ -46,7 +46,7 @@ public class DataSmootherTest {
   @Test
   @Tag("documentation")
   void documentationExampleCompilesAndRuns() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     Path guidePath = repositoryRoot.resolve("docs/statistics/data_analysis.md");
     String guide = new String(Files.readAllBytes(guidePath), StandardCharsets.UTF_8);
     String source = new String(

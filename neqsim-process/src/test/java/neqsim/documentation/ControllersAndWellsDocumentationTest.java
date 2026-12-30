@@ -57,7 +57,7 @@ public class ControllersAndWellsDocumentationTest extends neqsim.NeqSimTest {
   private void compileAndRun(String document, int expectedExamples) throws Exception {
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
     assertNotNull(compiler, "Documentation examples require a JDK compiler");
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String markdown = new String(Files.readAllBytes(repositoryRoot.resolve(document)), StandardCharsets.UTF_8);
     Matcher fences = JAVA_FENCE.matcher(markdown);
     List<String> classNames = new ArrayList<String>();

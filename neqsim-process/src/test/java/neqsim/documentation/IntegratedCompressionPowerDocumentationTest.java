@@ -39,7 +39,7 @@ class IntegratedCompressionPowerDocumentationTest {
   @Test
   @Tag("documentation")
   void exactPublishedExampleCompilesAndRuns() throws Exception {
-    Path root = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path root = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = new String(
         Files.readAllBytes(root.resolve("docs/process/equipment/integrated_compression_power.md")),
         StandardCharsets.UTF_8);

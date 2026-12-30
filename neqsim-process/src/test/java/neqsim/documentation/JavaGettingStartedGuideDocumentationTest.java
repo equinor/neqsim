@@ -47,7 +47,7 @@ public class JavaGettingStartedGuideDocumentationTest extends neqsim.NeqSimTest 
   @Test
   @Tag("documentation")
   void guideMatchesStableReleaseAndCurrentApis() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/java-getting-started.md"));
     String quickstart = read(repositoryRoot.resolve("docs/quickstart/java-quickstart.md"));
     String heaterSource = read(
@@ -74,7 +74,7 @@ public class JavaGettingStartedGuideDocumentationTest extends neqsim.NeqSimTest 
   @Test
   @Tag("documentation")
   void everyJavaProgramCompilesAndRunsWithAssertions() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/java-getting-started.md"));
 
     Matcher fences = JAVA_FENCE.matcher(guide);
@@ -98,7 +98,7 @@ public class JavaGettingStartedGuideDocumentationTest extends neqsim.NeqSimTest 
   @Test
   @Tag("documentation")
   void documentedSeparatorTestSelectorsExist() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String separatorTestSource = read(
         repositoryRoot.resolve("neqsim-process/src/test/java/neqsim/process/equipment/separator/SeparatorTest.java"));
 

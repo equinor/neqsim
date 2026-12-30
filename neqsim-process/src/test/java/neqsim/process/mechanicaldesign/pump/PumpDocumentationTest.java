@@ -107,7 +107,7 @@ public class PumpDocumentationTest {
   @Test
   @Tag("documentation")
   public void testQuickReferenceProgramCompilesAndRunsWithAssertions() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve(QUICK_REFERENCE));
     Matcher fences = JAVA_FENCE.matcher(guide);
 

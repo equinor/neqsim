@@ -47,7 +47,7 @@ public class AlarmSystemDocumentationTest extends NeqSimTest {
   @Test
   @Tag("documentation")
   void publishedAlarmLifecycleProgramCompilesAndRunsWithAssertions() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/safety/alarm_system_guide.md"));
     Matcher exactExample = EXACT_EXAMPLE.matcher(guide);
 
@@ -73,7 +73,7 @@ public class AlarmSystemDocumentationTest extends NeqSimTest {
   @Test
   @Tag("documentation")
   void alarmPagesRespectSafetyBoundary() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/safety/alarm_system_guide.md"));
     String integration = read(repositoryRoot.resolve("docs/safety/alarm_triggered_logic_example.md"));
     // Markdown soft line breaks must not change the required safety statements.
