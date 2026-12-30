@@ -141,13 +141,24 @@ public final class SolidFormationCheck {
     if (!(candidate.getz() > SMALLEST_FRACTION) || !(fluid.getTemperature() < candidate.getTriplePointTemperature())) {
       return false;
     }
+    return !hasSolid(fluid, component);
+  }
+
+  /**
+   * Tells whether the state already has the component as a solid.
+   *
+   * @param fluid flashed fluid
+   * @param component component name
+   * @return true when a solid phase is mostly this component
+   */
+  private static boolean hasSolid(SystemInterface fluid, String component) {
     for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
       PhaseInterface phase = fluid.getPhase(i);
       if (phase.getType() == PhaseType.SOLID && phase.getComponent(component).getx() > 0.5) {
-        return false;
+        return true;
       }
     }
-    return true;
+    return false;
   }
 
   /**
@@ -158,26 +169,81 @@ public final class SolidFormationCheck {
    * @return ratio, or NaN when the model has no solid for the component
    */
   private static double saturationRatio(SystemInterface fluid, String component) {
-    int largest = -1;
-    for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
-      if (isFluid(fluid.getPhase(i).getType()) && (largest < 0 || fluid.getBeta(i) > fluid.getBeta(largest))) {
-        largest = i;
+    return new SaturationRatio(fluid, component).of(fluid);
+  }
+
+  /**
+   * Tells how close the states of one fluid are to freezing out a component.
+   *
+   * <p>
+   * The value is the fugacity of the component in the fluid divided by the fugacity of its pure solid. Solid forms at
+   * 1. At 0.5 the fluid can hold about twice as much of a component that is present in a small amount. Use the value
+   * only below the triple point temperature of the component, because no solid exists above it at moderate pressure.
+   * </p>
+   *
+   * <p>
+   * The fugacity of the pure solid depends on temperature and pressure only. The solid is therefore prepared once,
+   * which takes most of the time, and is used again for every state of the same fluid. An object must not be shared
+   * between threads.
+   * </p>
+   */
+  public static final class SaturationRatio {
+    private final String component;
+    /** Phase with the pure solid, or null when the model has none. */
+    private final PhaseInterface solid;
+
+    /**
+     * Prepares the solid.
+     *
+     * @param fluid fluid with the components and the model of the states to check; it is not changed
+     * @param component component name, for example CO2
+     */
+    public SaturationRatio(SystemInterface fluid, String component) {
+      this.component = component;
+      PhaseInterface prepared = null;
+      if (fluid.hasComponent(component)) {
+        try {
+          prepared = copyWithSolidCheck(fluid, component).getPhases()[3];
+          int number = fluid.getPhase(0).getComponent(component).getComponentNumber();
+          for (int i = 0; i < prepared.getNumberOfComponents(); i++) {
+            prepared.getComponent(i).setx(i == number ? 1.0 : 1.0e-50);
+          }
+        } catch (RuntimeException ex) {
+          prepared = null;
+          logger.debug("No solid {} in {}", component, fluid.getModelName(), ex);
+        }
       }
+      this.solid = prepared;
     }
-    if (largest < 0) {
-      return Double.NaN;
-    }
-    try {
-      ComponentInterface dissolved = fluid.getPhase(largest).getComponent(component);
-      PhaseInterface solid = copyWithSolidCheck(fluid, component).getPhases()[3];
-      for (int i = 0; i < solid.getNumberOfComponents(); i++) {
-        solid.getComponent(i).setx(i == dissolved.getComponentNumber() ? 1.0 : 1.0e-50);
+
+    /**
+     * Calculates the ratio for one state.
+     *
+     * @param fluid flashed fluid with calculated fugacity coefficients; it is not changed
+     * @return ratio, at least 1 when the state already has the solid, or NaN when the model has no solid for the
+     * component
+     */
+    public double of(SystemInterface fluid) {
+      int largest = -1;
+      for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
+        if (isFluid(fluid.getPhase(i).getType()) && (largest < 0 || fluid.getBeta(i) > fluid.getBeta(largest))) {
+          largest = i;
+        }
       }
-      return dissolved.getx() * dissolved.getFugacityCoefficient()
-          / solid.getComponent(dissolved.getComponentNumber()).fugcoef(solid);
-    } catch (RuntimeException ex) {
-      logger.debug("No solid fugacity for {} in {}", component, fluid.getModelName(), ex);
-      return Double.NaN;
+      if (largest < 0 || solid == null) {
+        return Double.NaN;
+      }
+      try {
+        ComponentInterface dissolved = fluid.getPhase(largest).getComponent(component);
+        solid.setTemperature(fluid.getTemperature());
+        solid.setPressure(fluid.getPressure());
+        double ratio = dissolved.getx() * dissolved.getFugacityCoefficient()
+            / solid.getComponent(dissolved.getComponentNumber()).fugcoef(solid);
+        return hasSolid(fluid, component) ? Math.max(1.0, ratio) : ratio;
+      } catch (RuntimeException ex) {
+        logger.debug("No solid fugacity for {} in {}", component, fluid.getModelName(), ex);
+        return Double.NaN;
+      }
     }
   }
 

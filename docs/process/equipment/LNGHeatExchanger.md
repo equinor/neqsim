@@ -29,9 +29,9 @@ The `LNGHeatExchanger` class provides a production-grade model for **brazed alum
 | Adaptive zone refinement | P4 | Adds zones and flashes where the enthalpy of a stream changes fast |
 | Manglik-Bergles correlations | P5 | Offset-strip fin j-factor and f-factor |
 | Two-phase pressure drop | P6 | Lockhart-Martinelli separated flow model |
-| Dynamic cool-down transient | P7 | Lumped thermal mass model for start-up |
+| Dynamic cool-down transient | P7 | Lumped thermal mass, limited by the flow of the cooling gas |
 | Core sizing | P8 | BAHX L × W × H from duty and fin geometry |
-| Freeze-out detection | P9 | Temperature screen for CO₂-bearing passages |
+| Freeze-out detection | P9 | Solid CO₂ at the composition, temperature and pressure of each stream |
 | Flow maldistribution | P10 | MITA correction factor for non-uniform distribution |
 | Thermal stress assessment | — | Gradient-based fatigue warning per API 662 Part II |
 | Mercury risk assessment | — | LME risk check for aluminium BAHX |
@@ -182,7 +182,7 @@ Holds the core dimensions from sizing or manual input.
 
 ### TransientPoint
 
-Immutable snapshot from cool-down transient analysis. The lumped core approaches the imposed utility temperature analytically at constant UA. Duty is instantaneous at the reported time. The outlet temperature is a screening estimate without a coolant flow or utility capacity calculation.
+Immutable snapshot from cool-down transient analysis. Duty is instantaneous at the reported time. With a cooling gas stream, the outlet temperature and the duty follow from its flow. Without a stream, the outlet temperature is set equal to the metal temperature.
 
 | Field | Unit | Description |
 |-------|------|-------------|
@@ -262,7 +262,30 @@ Reduces effective UA and MITA. A factor of 0.90 means 10% performance loss due t
 | Method | Description |
 |--------|-------------|
 | `setCoreThermalMass(double kJ/K)` | Set metal thermal mass |
-| `runCooldownTransient(targetC, ambientC, steps, hours)` | Run transient |
+| `runCooldownTransient(coolingGas, targetC, ambientC, steps, hours)` | Cool the core with a stream of limited flow |
+| `runCooldownTransient(targetC, ambientC, steps, hours)` | Unlimited cooling flow; the time is a lower bound and a warning is logged |
+
+The gas enters at the temperature of its stream, warms up along the core and leaves at most as warm as the metal. Its heat capacity is taken from flashes between the inlet and the ambient temperature. The calculation stops when the metal reaches the target.
+
+```java
+exchanger.run();
+exchanger.sizeCore(); // or setCoreThermalMass(...)
+exchanger.runCooldownTransient(coolingNitrogen, -140.0, 20.0, 100, 24.0);
+double hours = exchanger.getCooldownTimeHours(); // NaN when the target is not reached
+```
+
+Example: a core of 4,500 kJ/K with a UA of 109 kW/K is cooled from 20 to -140 °C with nitrogen of -150 °C and 12 bara.
+
+| Cooling gas | Time |
+|-------------|------|
+| 500 kg/h | 21.4 h |
+| 1,000 kg/h | 10.7 h |
+| 5,000 kg/h | 2.1 h |
+| 20,000 kg/h | 32 min |
+| 300,000 kg/h (design flow) | 3.2 min |
+| Unlimited flow | 1.9 min |
+
+The metal has one temperature, the UA is that of the solved exchanger, and the thermal mass is constant. Heat leakage, the other passages and the largest allowed cooling rate of the core are not included. A cool-down procedure from the vendor normally limits the rate, so the real time can be longer.
 
 ### Thermal Stress
 
@@ -318,11 +341,15 @@ The rows are the zone boundaries. The curves can come closer between two rows, a
 
 ### Freeze-Out (P9)
 
-This temperature screen checks each CO₂-bearing passage. It does not solve solid equilibrium or establish a safe CO₂ concentration.
+The check compares the fugacity of CO₂ in each stream with that of solid CO₂ at the same temperature and pressure. Solid forms where the ratio is 1 or more. A stream with 50 ppm CO₂ can therefore reach -155 °C without a warning, and one with 2 % at 50 bara gets a warning below about -113 °C. CO₂ can also freeze from the gas and dissolve again in liquid that condenses at a lower temperature, so every zone is searched and not only the cold end.
+
+The flag has no margin. Use the ratio to add one: at 0.5 the stream could hold about twice as much CO₂. When the fluid model has no solid CO₂, zones below the triple point (-56.6 °C) are flagged and a warning is logged. Heavy hydrocarbons, water and hydrate are not checked.
 
 | Method | Returns | Description |
 |--------|---------|-------------|
-| `getFreezeOutRiskPerZone()` | `boolean[]` | True if a flowing CO₂-bearing passage is below -56.6 °C |
+| `getFreezeOutRiskPerZone()` | `boolean[]` | True if solid CO₂ is stable somewhere in the zone |
+| `getCO2SaturationRatioPerZone()` | `double[]` | Largest ratio in the zone; 0 when no stream with CO₂ is below the triple point, NaN when unknown |
+| `getCO2FreezeOutTemperatureC(streamIndex)` | `double` | Warmest temperature with solid CO₂ in °C, or NaN |
 | `hasFreezeOutRisk()` | `boolean` | True if any zone has risk |
 
 ### Temperature Profiles
@@ -351,6 +378,7 @@ This temperature screen checks each CO₂-bearing passage. It does not solve sol
 | Method | Returns | Description |
 |--------|---------|-------------|
 | `getTransientResults()` | `List<TransientPoint>` | Time-series data |
+| `getCooldownTimeHours()` | `double` | Time to the target with a cooling gas stream, or NaN |
 
 ---
 

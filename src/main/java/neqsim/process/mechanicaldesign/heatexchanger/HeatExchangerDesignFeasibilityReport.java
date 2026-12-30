@@ -479,9 +479,8 @@ public class HeatExchangerDesignFeasibilityReport {
 
     // Freeze-out risk
     if (lngHX.hasFreezeOutRisk()) {
-      issues.add(new FeasibilityIssue(IssueSeverity.WARNING, "FREEZE_OUT",
-          "CO2 or heavy hydrocarbon freeze-out risk detected in one or more zones. "
-              + "Review feed composition and consider upstream removal."));
+      issues.add(new FeasibilityIssue(IssueSeverity.WARNING, "FREEZE_OUT", "Solid CO2 can form in one or more zones. "
+          + "Review the CO2 content and consider upstream removal. Heavy hydrocarbons and water are not checked."));
     }
 
     // Thermal stress
