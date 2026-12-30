@@ -11,8 +11,8 @@ description: Run and interpret NeqSim's test-source ESD, HIPPS, PSV, blowdown, f
 > establish a project design basis.
 
 The maintained entry point is
-[`IntegratedSafetySystemExample.java`](../../src/test/java/neqsim/process/util/example/IntegratedSafetySystemExample.java).
-It is under `src/test`, so its controllers, setpoints, scenario resets, and printed SIL labels
+[`IntegratedSafetySystemExample.java`](../../neqsim-process/src/test/java/neqsim/process/util/example/IntegratedSafetySystemExample.java).
+It is under `neqsim-process/src/test`, so its controllers, setpoints, scenario resets, and printed SIL labels
 are illustrative test software rather than production safety-system implementations.
 
 ## Run the maintained example

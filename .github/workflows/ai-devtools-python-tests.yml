@@ -12,23 +12,23 @@ on:
       - ".github/skills/neqsim-process-scale/scripts/**"
       - ".github/hooks/run_uv.sh"
       - ".pre-commit-config.yaml"
-      - "src/main/java/neqsim/pvtsimulation/util/CompositionalReservoirHistory.java"
-      - "src/main/java/neqsim/pvtsimulation/util/CalibratedPvtModel.java"
-      - "src/test/resources/neqsim/pvtsimulation/gas-lab-tank/**"
-      - "src/test/resources/neqsim/pvtsimulation/binary-tank/**"
-      - "src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/independent-series/**"
-      - "src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/gravity-energy/**"
-      - "src/test/resources/neqsim/process/equipment/pipeline/rusanov-total-energy/**"
-      - "src/test/resources/neqsim/thermo/mixingrule/hv-co2-source/**"
-      - "src/test/resources/neqsim/thermo/mixingrule/hv-selected-pair-performance/**"
-      - "src/test/resources/neqsim/thermo/mixingrule/hv-row-performance/**"
-      - "src/test/resources/neqsim/thermo/mixingrule/hv-phase-scratch/**"
-      - "src/test/resources/neqsim/thermo/mixingrule/hv-co2-meg-receipts/**"
-      - "src/test/resources/neqsim/thermo/mixingrule/hv-meg-methane/**"
-      - "src/test/resources/data/chemistry_benchmarks/structure_h_jin2023_digitized.*"
+      - "neqsim-process/src/main/java/neqsim/pvtsimulation/util/CompositionalReservoirHistory.java"
+      - "neqsim-process/src/main/java/neqsim/pvtsimulation/util/CalibratedPvtModel.java"
+      - "neqsim-process/src/test/resources/neqsim/pvtsimulation/gas-lab-tank/**"
+      - "neqsim-process/src/test/resources/neqsim/pvtsimulation/binary-tank/**"
+      - "neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/independent-series/**"
+      - "neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/gravity-energy/**"
+      - "neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/rusanov-total-energy/**"
+      - "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-co2-source/**"
+      - "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-selected-pair-performance/**"
+      - "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-row-performance/**"
+      - "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-phase-scratch/**"
+      - "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-co2-meg-receipts/**"
+      - "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-meg-methane/**"
+      - "neqsim-process/src/test/resources/data/chemistry_benchmarks/structure_h_jin2023_digitized.*"
       - "docs/thermo/structure_h_parameter_qualification.md"
-      - "src/test/resources/data/chemistry_benchmarks/co2_kcl_solubility_mousavi_chapoy_burgass2024.md"
-      - "src/test/resources/data/chemistry_benchmarks/electrolyte_cpa_mm_mousavi_loading_kernel_matrix.md"
+      - "neqsim-process/src/test/resources/data/chemistry_benchmarks/co2_kcl_solubility_mousavi_chapoy_burgass2024.md"
+      - "neqsim-process/src/test/resources/data/chemistry_benchmarks/electrolyte_cpa_mm_mousavi_loading_kernel_matrix.md"
       - "docs/thermo/co2_kcl_interaction_provenance.md"
       - "examples/mechanical_design_json_to_mesh.py"
       - ".github/workflows/ai-devtools-python-tests.yml"
@@ -43,23 +43,23 @@ on:
       - ".github/skills/neqsim-process-scale/scripts/**"
       - ".github/hooks/run_uv.sh"
       - ".pre-commit-config.yaml"
-      - "src/main/java/neqsim/pvtsimulation/util/CompositionalReservoirHistory.java"
-      - "src/main/java/neqsim/pvtsimulation/util/CalibratedPvtModel.java"
-      - "src/test/resources/neqsim/pvtsimulation/gas-lab-tank/**"
-      - "src/test/resources/neqsim/pvtsimulation/binary-tank/**"
-      - "src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/independent-series/**"
-      - "src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/gravity-energy/**"
-      - "src/test/resources/neqsim/process/equipment/pipeline/rusanov-total-energy/**"
-      - "src/test/resources/neqsim/thermo/mixingrule/hv-co2-source/**"
-      - "src/test/resources/neqsim/thermo/mixingrule/hv-selected-pair-performance/**"
-      - "src/test/resources/neqsim/thermo/mixingrule/hv-row-performance/**"
-      - "src/test/resources/neqsim/thermo/mixingrule/hv-phase-scratch/**"
-      - "src/test/resources/neqsim/thermo/mixingrule/hv-co2-meg-receipts/**"
-      - "src/test/resources/neqsim/thermo/mixingrule/hv-meg-methane/**"
-      - "src/test/resources/data/chemistry_benchmarks/structure_h_jin2023_digitized.*"
+      - "neqsim-process/src/main/java/neqsim/pvtsimulation/util/CompositionalReservoirHistory.java"
+      - "neqsim-process/src/main/java/neqsim/pvtsimulation/util/CalibratedPvtModel.java"
+      - "neqsim-process/src/test/resources/neqsim/pvtsimulation/gas-lab-tank/**"
+      - "neqsim-process/src/test/resources/neqsim/pvtsimulation/binary-tank/**"
+      - "neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/independent-series/**"
+      - "neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/gravity-energy/**"
+      - "neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/rusanov-total-energy/**"
+      - "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-co2-source/**"
+      - "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-selected-pair-performance/**"
+      - "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-row-performance/**"
+      - "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-phase-scratch/**"
+      - "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-co2-meg-receipts/**"
+      - "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-meg-methane/**"
+      - "neqsim-process/src/test/resources/data/chemistry_benchmarks/structure_h_jin2023_digitized.*"
       - "docs/thermo/structure_h_parameter_qualification.md"
-      - "src/test/resources/data/chemistry_benchmarks/co2_kcl_solubility_mousavi_chapoy_burgass2024.md"
-      - "src/test/resources/data/chemistry_benchmarks/electrolyte_cpa_mm_mousavi_loading_kernel_matrix.md"
+      - "neqsim-process/src/test/resources/data/chemistry_benchmarks/co2_kcl_solubility_mousavi_chapoy_burgass2024.md"
+      - "neqsim-process/src/test/resources/data/chemistry_benchmarks/electrolyte_cpa_mm_mousavi_loading_kernel_matrix.md"
       - "docs/thermo/co2_kcl_interaction_provenance.md"
       - "examples/mechanical_design_json_to_mesh.py"
       - ".github/workflows/ai-devtools-python-tests.yml"
@@ -153,23 +153,23 @@ jobs:
         env:
           NEQSIM_TEST_RESERVOIR_JAVA: "1"
         run: |
-          uv run --project devtools --locked --group test python -m unittest discover -s src/test/resources/neqsim/pvtsimulation/binary-tank -p 'test_*.py' -v
+          uv run --project devtools --locked --group test python -m unittest discover -s neqsim-process/src/test/resources/neqsim/pvtsimulation/binary-tank -p 'test_*.py' -v
           uv run --project devtools --locked --group test python -m pytest -q -s devtools/tests/reservoir/test_binary_reservoir_java.py
 
       - name: Verify SRK local-flux receipts and rejection controls
         run: |
-          uv run --project devtools --locked --group test python -m unittest discover -s src/test/resources/neqsim/process/equipment/pipeline/rusanov-total-energy -p test_srk_receipts.py -v
-          uv run --project devtools --locked --group test python -O -m unittest discover -s src/test/resources/neqsim/process/equipment/pipeline/rusanov-total-energy -p test_srk_receipts.py -v
+          uv run --project devtools --locked --group test python -m unittest discover -s neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/rusanov-total-energy -p test_srk_receipts.py -v
+          uv run --project devtools --locked --group test python -O -m unittest discover -s neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/rusanov-total-energy -p test_srk_receipts.py -v
 
       - name: Verify gravity-energy receipt guards
         run: |
-          uv run --project devtools --locked --group test python -m unittest discover -s src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/gravity-energy -p test_energy_receipts.py -v
-          uv run --project devtools --locked --group test python -O -m unittest discover -s src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/gravity-energy -p test_energy_receipts.py -v
+          uv run --project devtools --locked --group test python -m unittest discover -s neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/gravity-energy -p test_energy_receipts.py -v
+          uv run --project devtools --locked --group test python -O -m unittest discover -s neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/gravity-energy -p test_energy_receipts.py -v
 
       - name: Verify pressure-moment auditor guards
         run: |
-          uv run --project devtools --locked --group test python -m unittest discover -s src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/independent-series -p test_audit.py -v
-          uv run --project devtools --locked --group test python -O -m unittest discover -s src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/independent-series -p test_audit.py -v
+          uv run --project devtools --locked --group test python -m unittest discover -s neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/independent-series -p test_audit.py -v
+          uv run --project devtools --locked --group test python -O -m unittest discover -s neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/independent-series -p test_audit.py -v
 
       - name: Run hermetic pytest suites
         run: |
@@ -348,18 +348,18 @@ jobs:
 
       - name: Verify SRK local-flux receipts and rejection controls
         run: |
-          uv run --project devtools --locked --group test python -m unittest discover -s src/test/resources/neqsim/process/equipment/pipeline/rusanov-total-energy -p test_srk_receipts.py -v
-          uv run --project devtools --locked --group test python -O -m unittest discover -s src/test/resources/neqsim/process/equipment/pipeline/rusanov-total-energy -p test_srk_receipts.py -v
+          uv run --project devtools --locked --group test python -m unittest discover -s neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/rusanov-total-energy -p test_srk_receipts.py -v
+          uv run --project devtools --locked --group test python -O -m unittest discover -s neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/rusanov-total-energy -p test_srk_receipts.py -v
 
       - name: Verify gravity-energy receipt guards
         run: |
-          uv run --project devtools --locked --group test python -m unittest discover -s src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/gravity-energy -p test_energy_receipts.py -v
-          uv run --project devtools --locked --group test python -O -m unittest discover -s src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/gravity-energy -p test_energy_receipts.py -v
+          uv run --project devtools --locked --group test python -m unittest discover -s neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/gravity-energy -p test_energy_receipts.py -v
+          uv run --project devtools --locked --group test python -O -m unittest discover -s neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/gravity-energy -p test_energy_receipts.py -v
 
       - name: Verify pressure-moment auditor guards
         run: |
-          uv run --project devtools --locked --group test python -m unittest discover -s src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/independent-series -p test_audit.py -v
-          uv run --project devtools --locked --group test python -O -m unittest discover -s src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/independent-series -p test_audit.py -v
+          uv run --project devtools --locked --group test python -m unittest discover -s neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/independent-series -p test_audit.py -v
+          uv run --project devtools --locked --group test python -O -m unittest discover -s neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/independent-series -p test_audit.py -v
 
       - name: Run toolkit smoke tests on the minimum supported Python
         run: |

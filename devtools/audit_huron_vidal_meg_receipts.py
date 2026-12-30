@@ -16,7 +16,7 @@ from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / (
-    "src/test/resources/neqsim/thermo/mixingrule/hv-co2-meg-receipts"
+    "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-co2-meg-receipts"
 )
 NS = {"t": "http://www.iupac.org/namespaces/ThermoML"}
 DOI = "10.1021/acs.jced.7b00537"

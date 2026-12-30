@@ -164,7 +164,7 @@ balance entries. Convergence still uses the full unscaled Newton step, including
 the Lagrange multiplier changes. Adaptive, Armijo, regularized and adiabatic
 runs keep their existing treatment.
 
-The [steam reforming regression](../../src/test/java/neqsim/process/equipment/reactor/GibbsReactorTraceReformingTest.java)
+The [steam reforming regression](../../neqsim-process/src/test/java/neqsim/process/equipment/reactor/GibbsReactorTraceReformingTest.java)
 checks a 3e-5 tolerance at 25 bara and independently counts C, H, O and N atoms
 in both streams. A small step alone does not establish agreement with experimental
 equilibrium compositions.
@@ -574,7 +574,7 @@ The two-stage pathway uses the RT-corrected Jacobian (now always enabled) on bot
 
 ### 5.1 Data Source
 
-The reactor reads species thermodynamic data from `GibbsReactDatabase.csv` in `src/main/resources/data/`. Each entry provides:
+The reactor reads species thermodynamic data from `GibbsReactDatabase.csv` in `neqsim-process/src/main/resources/data/`. Each entry provides:
 
 - Gibbs energy of formation $G_f^{\circ}(T)$ via polynomial coefficients
 - Enthalpy of formation $H_f^{\circ}(T)$ via polynomial coefficients

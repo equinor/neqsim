@@ -8,17 +8,17 @@ ROOT = Path(__file__).resolve().parent.parent
 GUIDE = ROOT / "docs/integration/dexpi-reader.md"
 BUILDER = (
     ROOT
-    / "src/main/java/neqsim/process/processmodel/dexpi"
+    / "neqsim-process/src/main/java/neqsim/process/processmodel/dexpi"
     / "DexpiSimulationBuilder.java"
 )
 BINDING_READER = (
     ROOT
-    / "src/main/java/neqsim/process/engineering/dexpi"
+    / "neqsim-process/src/main/java/neqsim/process/engineering/dexpi"
     / "Dexpi201DynamicBindingReader.java"
 )
 PROTEUS_WRITER = (
     ROOT
-    / "src/main/java/neqsim/process/processmodel/dexpi"
+    / "neqsim-process/src/main/java/neqsim/process/processmodel/dexpi"
     / "DexpiXmlWriter.java"
 )
 

@@ -88,7 +88,7 @@ The full constructor is
 <!-- differential-pressure-example: transient-orifice-uuid -->
 
 The repository regression
-[`DifferentialPressureDocumentationTest`](../../../src/test/java/neqsim/documentation/DifferentialPressureDocumentationTest.java)
+[`DifferentialPressureDocumentationTest`](../../../neqsim-process/src/test/java/neqsim/documentation/DifferentialPressureDocumentationTest.java)
 extracts this exact fence, compiles it with Java 17 source/target settings, enables assertions, and
 runs `main`. Run it with:
 

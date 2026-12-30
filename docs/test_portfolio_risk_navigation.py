@@ -53,9 +53,9 @@ class PortfolioRiskNavigationTest(unittest.TestCase):
     def test_portfolio_evidence_links_resolve(self):
         overview = OVERVIEW.read_text(encoding="utf-8")
         paths = (
-            "src/main/java/neqsim/process/safety/risk/portfolio/PortfolioRiskAnalyzer.java",
-            "src/main/java/neqsim/process/safety/risk/portfolio/PortfolioRiskResult.java",
-            "src/test/java/neqsim/process/safety/risk/portfolio/PortfolioRiskTest.java",
+            "neqsim-process/src/main/java/neqsim/process/safety/risk/portfolio/PortfolioRiskAnalyzer.java",
+            "neqsim-process/src/main/java/neqsim/process/safety/risk/portfolio/PortfolioRiskResult.java",
+            "neqsim-process/src/test/java/neqsim/process/safety/risk/portfolio/PortfolioRiskTest.java",
         )
         for path in paths:
             with self.subTest(path=path):

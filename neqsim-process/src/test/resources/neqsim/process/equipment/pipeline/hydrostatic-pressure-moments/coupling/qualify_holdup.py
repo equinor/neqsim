@@ -15,7 +15,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parent
 REPO = next(path for path in ROOT.parents if (path / "pom.xml").is_file())
-SOURCE = REPO / "src/main/java/neqsim/process/equipment/pipeline/twophasepipe/closure/GeometryCalculator.java"
+SOURCE = REPO / "neqsim-process/src/main/java/neqsim/process/equipment/pipeline/twophasepipe/closure/GeometryCalculator.java"
 FIELDS = ["diameter_m", "gas_holdup", "liquid_holdup", "liquid_m3", "gas_m3", "liquid_m2", "gas_m2"]
 DIAMETERS = [0.001, 0.01, 0.2, 1.0148, 3.0, 10.0]
 MINORITIES = [1e-30, 1e-24, 1e-20, 1e-16, 1e-14, 1e-12, 1e-10, 1e-8, 1e-6, 0.01, 0.1, 0.25]

@@ -13,7 +13,7 @@ RELEASE_GUIDE = DOCS_DIR / "process/safety/release-flow-models.md"
 STATUS_GUIDE = DOCS_DIR / "process/safety/source-term-platform-status.md"
 DECISION_SOURCE = (
     ROOT
-    / "src/main/java/neqsim/process/safety/release/ReleaseQualificationDecision.java"
+    / "neqsim-process/src/main/java/neqsim/process/safety/release/ReleaseQualificationDecision.java"
 )
 REPOSITORY_README = ROOT / "README.md"
 

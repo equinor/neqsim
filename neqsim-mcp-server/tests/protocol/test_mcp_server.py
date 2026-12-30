@@ -2444,7 +2444,7 @@ def test_capabilities():
         and risk_matrix.get("benchmarkApplicability")
         == "NOT_APPLICABLE_BOUNDED_GENERIC_RISK_SCREENING_SOFTWARE_CONTRACT"
         and risk_matrix.get("contractEvidenceCount") == 7
-        and "src/main/java/neqsim/process/safety/risk/RiskMatrix.java"
+        and "neqsim-process/src/main/java/neqsim/process/safety/risk/RiskMatrix.java"
         in risk_matrix.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/RiskMatrixRunnerTest.java"
         in risk_matrix.get("contractEvidenceSources", [])
@@ -2464,7 +2464,7 @@ def test_capabilities():
         and lopa.get("benchmarkApplicability")
         == "NOT_APPLICABLE_BOUNDED_LOPA_SCREENING_SOFTWARE_CONTRACT"
         and lopa.get("contractEvidenceCount") == 7
-        and "src/main/java/neqsim/process/safety/risk/sis/SafetyInstrumentedFunction.java"
+        and "neqsim-process/src/main/java/neqsim/process/safety/risk/sis/SafetyInstrumentedFunction.java"
         in lopa.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/LOPARunnerTest.java"
         in lopa.get("contractEvidenceSources", [])
@@ -2485,9 +2485,9 @@ def test_capabilities():
         and sil.get("contractEvidenceCount") == 8
         and "neqsim-mcp-server/src/main/java/neqsim/mcp/runners/SILRunner.java"
         in sil.get("contractEvidenceSources", [])
-        and "src/main/java/neqsim/process/safety/risk/sis/SafetyInstrumentedFunction.java"
+        and "neqsim-process/src/main/java/neqsim/process/safety/risk/sis/SafetyInstrumentedFunction.java"
         in sil.get("contractEvidenceSources", [])
-        and "src/main/java/neqsim/process/safety/risk/sis/SILVerificationResult.java"
+        and "neqsim-process/src/main/java/neqsim/process/safety/risk/sis/SILVerificationResult.java"
         in sil.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/SILRunnerTest.java"
         in sil.get("contractEvidenceSources", [])

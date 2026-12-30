@@ -7,9 +7,9 @@ on:
   pull_request:
     paths:
       - "examples/combustion/**"
-      - "src/main/java/neqsim/process/equipment/reactor/FiniteRateCombustionReactor.java"
-      - "src/main/java/neqsim/process/equipment/reactor/MultiBurnerFiredHeater.java"
-      - "src/main/java/neqsim/process/util/combustion/**"
+      - "neqsim-process/src/main/java/neqsim/process/equipment/reactor/FiniteRateCombustionReactor.java"
+      - "neqsim-process/src/main/java/neqsim/process/equipment/reactor/MultiBurnerFiredHeater.java"
+      - "neqsim-process/src/main/java/neqsim/process/util/combustion/**"
       - ".github/workflows/examples-optional-combustion-physics.yml"
   workflow_dispatch:
 

@@ -338,7 +338,7 @@ The documentation regression compiles this exact fence with `-source 8 -target 8
 enabled. The example uses pressure only to make isolation and governing-case selection explicit; a real design basis
 normally includes flow, composition, ambient, utilities, equipment limits, and credible accidental scenarios.
 The exact example and the policy boundaries below are covered by
-[EngineeringCaseRunnerTest](../../src/test/java/neqsim/process/engineering/designcase/EngineeringCaseRunnerTest.java).
+[EngineeringCaseRunnerTest](../../neqsim-process/src/test/java/neqsim/process/engineering/designcase/EngineeringCaseRunnerTest.java).
 
 ## Minimum controlled case definition
 

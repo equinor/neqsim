@@ -146,7 +146,7 @@ uniform property basis for a selected section; the native Java API permits a
 different basis for each span. All three return JSON text through the unchanged
 generic MCP static execution policy.
 
-The executable compact example is `src/test/resources/pipeline/hydrotest_hold.json`.
+The executable compact example is `neqsim-process/src/test/resources/pipeline/hydrotest_hold.json`.
 Native adapter tests verify summary, pagination and thermal response. Generic MCP
 tests invoke the real static route. These tests establish numerical and interface
 behavior; licensed-table verification and accountable test-procedure approval

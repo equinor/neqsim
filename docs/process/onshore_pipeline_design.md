@@ -128,7 +128,7 @@ class and method and parse the returned JSON text; do not widen MCP reflection
 permissions to accept an unsupported return type.
 
 The complete, executable input example is
-`src/test/resources/pipeline/onshore_project_basis.json`. It labels every numerical
+`neqsim-process/src/test/resources/pipeline/onshore_project_basis.json`. It labels every numerical
 factor `PROJECT` and is tested by both the native adapter tests and
 `OnshorePipelineCapabilityTest`. Input is limited to 16,384 characters. Unknown,
 duplicate, missing or mistyped fields, numeric strings, nonfinite values, trailing

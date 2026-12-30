@@ -321,10 +321,11 @@ def test_reused_mcp_runner_rejects_classes_rebuilt_after_start(monkeypatch, tmp_
         neqsim_dev_setup._verify_mcp_runner_source(classes, reused=True)
 
 
-@pytest.mark.parametrize("pom_name", ["pom.xml", "pom-process.xml"])
+@pytest.mark.parametrize("pom_name", ["pom.xml", "neqsim-process/pom.xml"])
 def test_dependency_classpath_cache(tmp_path, monkeypatch, pom_name):
     """A changed process module POM or missing dependency triggers cache regeneration."""
     pom = tmp_path / pom_name
+    pom.parent.mkdir(parents=True, exist_ok=True)
     pom.write_text("original", encoding="utf-8")
     first = tmp_path / "first.jar"
     second = tmp_path / "second.jar"

@@ -1,6 +1,6 @@
 """Screen the NeqSim pure-component database for internal inconsistencies.
 
-Reads ``src/main/resources/data/COMP.csv`` and reports rows whose columns
+Reads ``neqsim-process/src/main/resources/data/COMP.csv`` and reports rows whose columns
 disagree with one another or carry values that cannot be measurements. It is a
 triage aid, not an authority: a finding means two fields disagree, not which one
 is wrong. The ``FORMULA`` column in particular is unreliable for some rows, so a
@@ -14,7 +14,7 @@ components than physical coincidence explains, so a template introduced by a
 future import is caught without changing this script.
 
 Findings are emitted as ``category<TAB>subject`` with ``--tsv`` so they can be
-diffed against the baseline in ``src/test/resources/data/comp_known_issues.tsv``.
+diffed against the baseline in ``neqsim-process/src/test/resources/data/comp_known_issues.tsv``.
 Every subject is a raw string taken from the CSV rather than a formatted number,
 so this script and the Java gate cannot disagree over rounding.
 ``ComponentDatabaseIntegrityTest`` applies the same checks and is the CI gate;

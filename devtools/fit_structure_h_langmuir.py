@@ -10,7 +10,7 @@ from collections import defaultdict
 from pathlib import Path
 from statistics import mean
 
-DATA = Path(__file__).resolve().parents[1] / "src/test/resources/data/chemistry_benchmarks/structure_h_methane_promoters.csv"
+DATA = Path(__file__).resolve().parents[1] / "neqsim-process/src/test/resources/data/chemistry_benchmarks/structure_h_methane_promoters.csv"
 # Critical T (K), critical P (bar), acentric factor from NeqSim COMP.
 PROPERTIES = {
     "methane": (190.56, 45.99, 0.0115),

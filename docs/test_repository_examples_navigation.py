@@ -51,7 +51,7 @@ class RepositoryExamplesNavigationTest(unittest.TestCase):
         for target in (
             "../docs/tutorials/solve-engineering-task.md",
             "../docs/java-getting-started.md",
-            "../src/main/java/neqsim/",
+            "../neqsim-process/src/main/java/neqsim/",
             "../docs/examples/index.md",
         ):
             with self.subTest(target=target):

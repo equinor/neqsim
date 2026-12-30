@@ -35,7 +35,7 @@ happens at 150 °C. Two things move, by different amounts:
   **pH 5.85 at 150 °C**.
 
 So the meaningful quantity is the **alkaline margin**, $\text{pH}(T) - \text{pH}_{neutral}(T)$,
-not the raw pH. Use [`AmineBufferedPH`](../../../src/main/java/neqsim/process/corrosion/AmineBufferedPH.java).
+not the raw pH. Use [`AmineBufferedPH`](../../../neqsim-process/src/main/java/neqsim/process/corrosion/AmineBufferedPH.java).
 
 **2. Do not confuse FAC with erosion-corrosion.** They occur at the same
 locations and need *different* mitigation:

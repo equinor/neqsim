@@ -46,7 +46,7 @@ or mark it as a gap.
 | 3 |  | — | ❌ Gap |
 | 4 |  | `neqsim.process.util.fielddevelopment.DCFCalculator` | ✅ Covered |
 
-**Search method used:** `grep_search` on `src/main/java/neqsim/...`,
+**Search method used:** `grep_search` on `neqsim-process/src/main/java/neqsim/...`,
 `@capability-scout` agent, `neqsim-capability-map` skill.
 
 ## 4. Skills to Load

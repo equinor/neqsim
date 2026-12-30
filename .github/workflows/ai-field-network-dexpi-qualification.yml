@@ -13,10 +13,10 @@ on:
       - "devtools/pfd_layout_check.py"
       - "devtools/tests/diagrams/test_field_network_dexpi_acceptance.py"
       - "devtools/tests/diagrams/test_pfd_layout_check.py"
-      - "src/main/java/neqsim/process/equipment/network/**"
-      - "src/main/java/neqsim/process/processmodel/diagram/**"
-      - "src/main/java/neqsim/process/processmodel/dexpi/**"
-      - "src/main/java/neqsim/process/engineering/model/**"
+      - "neqsim-process/src/main/java/neqsim/process/equipment/network/**"
+      - "neqsim-process/src/main/java/neqsim/process/processmodel/diagram/**"
+      - "neqsim-process/src/main/java/neqsim/process/processmodel/dexpi/**"
+      - "neqsim-process/src/main/java/neqsim/process/engineering/model/**"
       - "docs/fielddevelopment/SURF_NETWORK_INTEGRATION.md"
   push:
     branches: [master]
@@ -27,10 +27,10 @@ on:
       - "devtools/pfd_layout_check.py"
       - "devtools/tests/diagrams/test_field_network_dexpi_acceptance.py"
       - "devtools/tests/diagrams/test_pfd_layout_check.py"
-      - "src/main/java/neqsim/process/equipment/network/**"
-      - "src/main/java/neqsim/process/processmodel/diagram/**"
-      - "src/main/java/neqsim/process/processmodel/dexpi/**"
-      - "src/main/java/neqsim/process/engineering/model/**"
+      - "neqsim-process/src/main/java/neqsim/process/equipment/network/**"
+      - "neqsim-process/src/main/java/neqsim/process/processmodel/diagram/**"
+      - "neqsim-process/src/main/java/neqsim/process/processmodel/dexpi/**"
+      - "neqsim-process/src/main/java/neqsim/process/engineering/model/**"
       - "docs/fielddevelopment/SURF_NETWORK_INTEGRATION.md"
 
 concurrency:

@@ -317,7 +317,7 @@ depend on salt and pressure. Concentrated and cold drilling fluids still require
 Run `PitzerHydrateSalinityValidationTest` with `-DexcludedTestGroups=benchmark` to include these
 slower tests. It writes every outcome to `target/pitzer-hydrate-reference-assessment.csv` and
 `target/pitzer-hydrate-concentration-grid.csv`. The data and transcription notes are in
-`src/test/resources/data/chemistry_benchmarks/pitzer_co2_hydrate_dissociation.csv` and
+`neqsim-process/src/test/resources/data/chemistry_benchmarks/pitzer_co2_hydrate_dissociation.csv` and
 `pitzer_co2_hydrate_references.md`. A passing regression run preserves the documented accuracy
 gaps; it does not mean that all reference rows passed scientific validation.
 

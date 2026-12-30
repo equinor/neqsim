@@ -101,7 +101,7 @@ TUTORIAL_INDEX = DOCS / "tutorials/index.md"
 TROUBLESHOOTING_GUIDE = DOCS / "troubleshooting/index.md"
 TROUBLESHOOTING_RUNTIME_TEST = (
     DOCS.parent
-    / "src/test/java/neqsim/troubleshooting/TroubleshootingDocumentationTest.java"
+    / "neqsim-process/src/test/java/neqsim/troubleshooting/TroubleshootingDocumentationTest.java"
 )
 TROUBLESHOOTING_EXAMPLES = (
     (
@@ -145,25 +145,25 @@ DEVTOOLS_PYPROJECT = DOCS.parent / "devtools/pyproject.toml"
 NEQSIM_CLI = DOCS.parent / "devtools/neqsim_cli.py"
 PROCESS_COMPARISON_PAGE = DOCS / "examples/comparesimulations_quickstart.md"
 COMBINED_MODELS_TEST = (
-    DOCS.parent / "src/test/java/neqsim/process/processmodel/CombinedModelsTest.java"
+    DOCS.parent / "neqsim-process/src/test/java/neqsim/process/processmodel/CombinedModelsTest.java"
 )
 
 NORWEGIAN_COMPARISON_PAGE = DOCS / "examples/NorwegianEmissionMethods_Comparison.md"
 PRODUCED_WATER_GUIDE = DOCS / "process/equipment/util/produced_water_degassing.md"
 EMISSIONS_SOURCE = (
-    DOCS.parent / "src/main/java/neqsim/process/equipment/util/EmissionsCalculator.java"
+    DOCS.parent / "neqsim-process/src/main/java/neqsim/process/equipment/util/EmissionsCalculator.java"
 )
 PRODUCED_WATER_SOURCE = (
     DOCS.parent
-    / "src/main/java/neqsim/process/equipment/util/ProducedWaterDegassingSystem.java"
+    / "neqsim-process/src/main/java/neqsim/process/equipment/util/ProducedWaterDegassingSystem.java"
 )
 EMISSIONS_TEST = (
     DOCS.parent
-    / "src/test/java/neqsim/process/equipment/util/EmissionsCalculatorTest.java"
+    / "neqsim-process/src/test/java/neqsim/process/equipment/util/EmissionsCalculatorTest.java"
 )
 PRODUCED_WATER_DOC_TEST = (
     DOCS.parent
-    / "src/test/java/neqsim/process/equipment/util/ProducedWaterDegassingDocumentationTest.java"
+    / "neqsim-process/src/test/java/neqsim/process/equipment/util/ProducedWaterDegassingDocumentationTest.java"
 )
 
 

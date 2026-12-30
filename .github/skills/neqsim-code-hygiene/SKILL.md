@@ -51,7 +51,7 @@ the JDK prerequisite diagnostic.
 
 - AI-generated Java is **not** auto-formatted; a single unformatted file fails the whole CI build.
 - Profile: Eclipse `.config/neqsim_formatter.xml` (root and MCP POMs), applied to
-  `src/main/java` and `src/test/java` in both modules. Root goals cover core by
+  `neqsim-process/src/main/java` and `neqsim-process/src/test/java` in both modules. Root goals cover core by
   default; use the standalone MCP POM commands above for consolidated runner/server sources.
 - `spotless:apply` fixes: indentation (2 spaces), trailing whitespace, blank lines,
   brace placement, line wrapping of long method chains and string concatenations.
@@ -130,7 +130,7 @@ list has no matching `<p>` and breaks HTML5 JavaDoc ("unexpected end tag: </p>")
 
 Find them fast across a file/tree:
 ```bash
-grep -rnE '^\s*\*\s*</p>' src/main/java src/test/java
+grep -rnE '^\s*\*\s*</p>' neqsim-process/src/main/java neqsim-process/src/test/java
 ```
 
 ## Checkstyle: Single-Line `@param` / `@return` JavaDoc
@@ -236,7 +236,7 @@ Find deprecated usages across the tree:
 # every call site the compiler warned about
 ./mvnw -q compile 2>&1 | grep -i deprecat
 # or search for a specific retired method by name
-grep -rn "getThermoSystem(" src/main/java src/test/java
+grep -rn "getThermoSystem(" neqsim-process/src/main/java neqsim-process/src/test/java
 ```
 
 Rules and cautions:

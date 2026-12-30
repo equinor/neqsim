@@ -12,7 +12,7 @@ import jpype
 
 FIXTURE = (
     Path(__file__).resolve().parents[1]
-    / "src/test/resources/data/hydrate/semenov_2023_charges.csv"
+    / "neqsim-process/src/test/resources/data/hydrate/semenov_2023_charges.csv"
 )
 MOLAR_MASS = {"water": 18.01528, "methanol": 32.04186, "MEG": 62.06784}  # g/mol
 CELL_M3 = 0.000600

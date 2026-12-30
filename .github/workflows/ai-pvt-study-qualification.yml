@@ -15,9 +15,9 @@ on:
       - "devtools/neqsim_dev_setup.py"
       - "devtools/examples/pvt_examples/**"
       - "devtools/examples/pvt_proxy/**"
-      - "src/main/java/neqsim/pvtsimulation/**"
-      - "src/main/java/neqsim/thermodynamicoperations/flashops/TPflash.java"
-      - "src/main/java/neqsim/physicalproperties/methods/commonphasephysicalproperties/viscosity/LBCViscosityMethod.java"
+      - "neqsim-process/src/main/java/neqsim/pvtsimulation/**"
+      - "neqsim-process/src/main/java/neqsim/thermodynamicoperations/flashops/TPflash.java"
+      - "neqsim-process/src/main/java/neqsim/physicalproperties/methods/commonphasephysicalproperties/viscosity/LBCViscosityMethod.java"
   push:
     branches: [master]
     paths:
@@ -29,9 +29,9 @@ on:
       - "devtools/neqsim_dev_setup.py"
       - "devtools/examples/pvt_examples/**"
       - "devtools/examples/pvt_proxy/**"
-      - "src/main/java/neqsim/pvtsimulation/**"
-      - "src/main/java/neqsim/thermodynamicoperations/flashops/TPflash.java"
-      - "src/main/java/neqsim/physicalproperties/methods/commonphasephysicalproperties/viscosity/LBCViscosityMethod.java"
+      - "neqsim-process/src/main/java/neqsim/pvtsimulation/**"
+      - "neqsim-process/src/main/java/neqsim/thermodynamicoperations/flashops/TPflash.java"
+      - "neqsim-process/src/main/java/neqsim/physicalproperties/methods/commonphasephysicalproperties/viscosity/LBCViscosityMethod.java"
 
 concurrency:
   group: pvt-study-${{ github.workflow }}-${{ github.ref }}

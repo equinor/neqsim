@@ -38,9 +38,9 @@ liquefaction literature. Always cite the band you validate against.
 
 ## Verified builder contract (Java and Python)
 
-Inspect `src/main/java/neqsim/process/lng/LNGProcessBuilder.java` and the executable
+Inspect `neqsim-process/src/main/java/neqsim/process/lng/LNGProcessBuilder.java` and the executable
 `LNGProcessBuilderTest` / `LNGProcessBuilderRefrigerantTest` under
-`src/test/java/neqsim/process/lng/` before building the model.
+`neqsim-process/src/test/java/neqsim/process/lng/` before building the model.
 
 - Construct `LNGProcessBuilder` with no arguments, then set its name and select
   an `LNGProcessCycle`: SMR, DMR, C3MR or NITROGEN_EXPANDER. The current enum

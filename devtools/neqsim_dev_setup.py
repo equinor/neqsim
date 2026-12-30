@@ -112,7 +112,7 @@ def _is_source_checkout(root):
     return (
         root is not None
         and (Path(root) / "pom.xml").is_file()
-        and (Path(root) / "src/main/java").is_dir()
+        and (Path(root) / "neqsim-process/src/main/java").is_dir()
     )
 
 
@@ -462,7 +462,7 @@ def _build_dependency_classpath(root):
     inputs_file = target_dir / "neqsim-dev-classpath.inputs"
     inputs = [
         root / "pom.xml",
-        root / "pom-process.xml",
+        root / "neqsim-process" / "pom.xml",
         root / "neqsim-mcp-server" / "pom.xml",
         root / ".mvn" / "wrapper" / "maven-wrapper.properties",
         root / "mvnw",

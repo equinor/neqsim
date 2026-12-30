@@ -41,8 +41,8 @@ Use existing `neqsim-in-writing` markers for high-value NeqSim-backed content:
 
 ```markdown
 <!-- @neqsim:claim
-  test: src/test/java/neqsim/book/<book_slug>/<TestName>.java
-  baseline: src/test/resources/baselines/book/<book_slug>/<baseline>.json
+  test: neqsim-process/src/test/java/neqsim/book/<book_slug>/<TestName>.java
+  baseline: neqsim-process/src/test/resources/baselines/book/<book_slug>/<baseline>.json
 -->
 ```
 

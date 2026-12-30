@@ -29,7 +29,7 @@ NeqSim Python integration has four distinct boundaries:
 | Direct Java access | Use released NeqSim classes | Preferred for standard simulations |
 | Python composition wrapper | Add Python ergonomics, validation, or tabular results around Java objects | Does not become a NeqSim process unit or thermodynamic model |
 | Narrow Java-interface proxy | Supply callbacks to an API that explicitly accepts a small interface | Must implement every abstract method; validate lifetime and threading |
-| Java extension | Add process equipment, thermodynamic models, or physical-property methods | Implement and test in `src/main/java` and `src/test/java` |
+| Java extension | Add process equipment, thermodynamic models, or physical-property methods | Implement and test in `neqsim-process/src/main/java` and `neqsim-process/src/test/java` |
 
 ### When to use each approach
 
