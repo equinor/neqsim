@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import neqsim.mcp.catalog.ExampleCatalog;
@@ -509,6 +510,13 @@ class ProcessRunnerTest {
     assertFalse(result.has("fullReport"));
     JsonObject areas = result.getAsJsonObject("operatingReport");
     assertTrue(areas.getAsJsonObject("separation").getAsJsonObject("streams").has("feed"));
+    JsonArray phases = areas.getAsJsonObject("separation").getAsJsonObject("streams").getAsJsonObject("feed")
+        .getAsJsonArray("phases");
+    for (JsonElement phase : phases) {
+      // Subcritical hydrocarbon at separator pressure: a phase is dense exactly when it is not gas.
+      assertEquals(!"gas".equals(phase.getAsJsonObject().get("type").getAsString()),
+          phase.getAsJsonObject().get("denseFluid").getAsBoolean());
+    }
     assertTrue(areas.getAsJsonObject("compression").getAsJsonObject("streams").size() > 0);
     assertEquals(areas, result.getAsJsonObject("data").get("operatingReport"));
   }

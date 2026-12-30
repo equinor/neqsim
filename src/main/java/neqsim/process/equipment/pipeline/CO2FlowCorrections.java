@@ -170,8 +170,14 @@ public final class CO2FlowCorrections {
   }
 
   /**
-   * Checks whether the fluid conditions are in the dense phase region (supercritical but liquid-like). In this region,
-   * single-phase flow is expected but properties differ from conventional gas.
+   * Checks whether the temperature and pressure are above the critical point of pure CO2. In this region, single-phase
+   * flow is expected but properties differ from conventional gas.
+   *
+   * <p>
+   * The density is not checked. Hot CO2 at 100 °C and 100 bara gives true, although it is a light gas (189 kg/m3), and
+   * cold dense liquid gives false. Use {@link neqsim.thermo.util.DensePhaseClassifier} to find out whether a phase is
+   * dense like a liquid.
+   * </p>
    *
    * @param system the thermodynamic system
    * @return true if T is above Tc and P is above Pc (supercritical/dense phase)

@@ -18,6 +18,7 @@ import neqsim.mcp.server.NeqSimTools;
 import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.FlashRequest;
 import neqsim.mcp.model.FlashResult;
+import neqsim.mcp.model.ValueWithUnit;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -606,6 +607,38 @@ class FlashRunnerTest {
       assertTrue(props.getAsJsonObject("conductivityModel").getAsJsonArray("enum").toString().contains("\"CO2Model\""));
       assertFalse(schema.getAsJsonArray("required").toString().contains("viscosityModel"));
     }
+  }
+
+  @Test
+  void denseFluidFollowsTheDensityWhenTheNameOfCo2ChangesToGas() {
+    // Name and density of pure CO2 at 100 bara: liquid 818, gas 756 and gas 189 kg/m3
+    String[][] cases = {{"25.0", "liquid", "true"}, {"31.5", "gas", "true"}, {"100.0", "gas", "false"}};
+    for (String[] state : cases) {
+      JsonObject result = json(FlashRunner
+          .run("{\"model\":\"GERG2008\",\"components\":{\"CO2\":1.0}," + "\"temperature\":{\"value\":" + state[0]
+              + ",\"unit\":\"C\"}," + "\"pressure\":{\"value\":100.0,\"unit\":\"bara\"},\"flashType\":\"TP\"}"));
+      JsonObject flash = result.getAsJsonObject("flash");
+      assertEquals("[\"" + state[1] + "\"]", flash.get("phases").toString());
+      assertEquals("[" + state[2] + "]", flash.get("denseFluid").toString());
+      // The flag is information. It does not change the verdict.
+      assertEquals("passed", result.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    }
+    assertTrue(SchemaCatalog.flashOutputSchema().contains("denseFluid"));
+    assertTrue(SchemaCatalog.propertyTableOutputSchema().contains("denseFluid"));
+  }
+
+  @Test
+  void typedFlashAndPropertyTableHaveTheSameFlag() {
+    FlashRequest request = new FlashRequest().setModel("GERG2008").setComponents(Collections.singletonMap("CO2", 1.0))
+        .setTemperature(new ValueWithUnit(40.0, "C")).setPressure(new ValueWithUnit(100.0, "bara")).setFlashType("TP");
+    assertEquals(Collections.singletonList(true), FlashRunner.runTyped(request).getData().getDenseFluid());
+
+    JsonObject table = json(PropertyTableRunner.run("{\"model\":\"GERG2008\",\"components\":{\"CO2\":1.0},"
+        + "\"sweep\":\"temperature\",\"sweepFrom\":{\"value\":25.0,\"unit\":\"C\"},"
+        + "\"sweepTo\":{\"value\":100.0,\"unit\":\"C\"},\"points\":2,"
+        + "\"fixedPressure\":{\"value\":100.0,\"unit\":\"bara\"},\"properties\":[\"density\"]}"));
+    assertEquals("[true]", table.getAsJsonArray("table").get(0).getAsJsonObject().get("denseFluid").toString());
+    assertEquals("[false]", table.getAsJsonArray("table").get(1).getAsJsonObject().get("denseFluid").toString());
   }
 
   /**

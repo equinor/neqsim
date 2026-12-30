@@ -169,7 +169,8 @@ fields used by existing clients:
     "flashType": "TP",
     "numberOfPhases": 1,
     "multiPhaseCheck": true,
-    "phases": ["gas"]
+    "phases": ["gas"],
+    "denseFluid": [false]
   },
   "fluid": {
     "conditions": {

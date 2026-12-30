@@ -184,6 +184,7 @@ public final class SchemaCatalog {
     phases.put("items", phaseItems);
     phases.put("description", "Phase type names");
     flashProps.put("phases", phases);
+    flashProps.put("denseFluid", denseFluidSchema());
     flashProps.put("transportModels", transportModelSchema());
     flash.put("properties", flashProps);
     properties.put("flash", flash);
@@ -897,7 +898,7 @@ public final class SchemaCatalog {
     table.put("description", "Array of data rows, one per sweep point, each containing requested properties");
     Map<String, Object> rowItem = new LinkedHashMap<String, Object>();
     rowItem.put("type", "object");
-    rowItem.put("properties", Map.of("transportModels", transportModelSchema()));
+    rowItem.put("properties", Map.of("denseFluid", denseFluidSchema(), "transportModels", transportModelSchema()));
     table.put("items", rowItem);
     properties.put("table", table);
 
@@ -905,6 +906,18 @@ public final class SchemaCatalog {
     schema.put("required", Arrays.asList("status", "table"));
 
     return GSON.toJson(schema);
+  }
+
+  /**
+   * Describes the density flag reported for each phase.
+   *
+   * @return schema for the array of flags
+   */
+  private static Map<String, Object> denseFluidSchema() {
+    return Map.of("type", "array", "items", Map.of("type", "boolean"), "description",
+        "One flag per phase, in the order of phases. True when the density is above the estimated critical density, "
+            + "so the phase is dense like a liquid. A dense phase above the critical temperature, such as CO2 at 40 C "
+            + "and 100 bara, is named gas but has true here");
   }
 
   /**

@@ -23,6 +23,7 @@ public class FlashResult {
   private final List<String> phases;
   private final FluidResponse fluidResponse;
   private final boolean multiPhaseCheck;
+  private final List<Boolean> denseFluid;
 
   /**
    * Creates a flash result.
@@ -50,12 +51,29 @@ public class FlashResult {
    */
   public FlashResult(String model, String flashType, int numberOfPhases, List<String> phases,
       FluidResponse fluidResponse, boolean multiPhaseCheck) {
+    this(model, flashType, numberOfPhases, phases, fluidResponse, multiPhaseCheck, null);
+  }
+
+  /**
+   * Creates a flash result that also tells which phases are dense like a liquid.
+   *
+   * @param model the thermodynamic model name
+   * @param flashType the flash type performed
+   * @param numberOfPhases the number of phases found
+   * @param phases the list of phase names
+   * @param fluidResponse the full fluid response
+   * @param multiPhaseCheck true when the flash looked for more than two phases
+   * @param denseFluid one flag per phase in the order of the phase names, or null when not known
+   */
+  public FlashResult(String model, String flashType, int numberOfPhases, List<String> phases,
+      FluidResponse fluidResponse, boolean multiPhaseCheck, List<Boolean> denseFluid) {
     this.model = model;
     this.flashType = flashType;
     this.numberOfPhases = numberOfPhases;
     this.phases = phases != null ? phases : new ArrayList<String>();
     this.fluidResponse = fluidResponse;
     this.multiPhaseCheck = multiPhaseCheck;
+    this.denseFluid = denseFluid != null ? denseFluid : new ArrayList<Boolean>();
   }
 
   /**
@@ -92,6 +110,15 @@ public class FlashResult {
    */
   public List<String> getPhases() {
     return phases;
+  }
+
+  /**
+   * Tells which phases are dense like a liquid, whatever their names are.
+   *
+   * @return one flag per phase in the order of {@link #getPhases()}, empty when not known
+   */
+  public List<Boolean> getDenseFluid() {
+    return denseFluid;
   }
 
   /**
