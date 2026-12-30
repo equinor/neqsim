@@ -41,6 +41,43 @@ Set all inputs before calling `calculate()`. These mutable calculators retain th
 state and results. Create separate instances for independent cases, or reset every case-defining
 input explicitly.
 
+## MCP pipeline cooldown input
+
+Use `runFlowAssurance` with `analysis: pipelineCooldown`. Give the fluid (components, model,
+temperature and absolute pressure) and the thermal inputs as **top-level** fields:
+
+```json
+{
+  "analysis": "pipelineCooldown",
+  "model": "CPA",
+  "components": {"methane": 0.82, "ethane": 0.06, "propane": 0.03, "nC10": 0.04, "water": 0.05},
+  "temperature_C": 45.0,
+  "pressure_bara": 110.0,
+  "internalDiameter_m": 0.254,
+  "wallThickness_m": 0.0127,
+  "insulationThickness_m": 0.05,
+  "overallUValue_W_m2K": 20.0,
+  "ambientTemperature_C": 4.0,
+  "targetTemperature_C": 20.0
+}
+```
+
+The optional `analysisConfig` object accepts the same thermal fields, but not fluid fields.
+Do not repeat a thermal input at both levels or under two aliases. The response names
+`overallUValue_Wm2K`, `wallThickness_mm`, and `insulationThickness_mm` are also accepted as
+input aliases (millimetres are converted to metres). Unknown fields and physically invalid
+thermal numbers are rejected instead of silently substituted with defaults.
+
+An explicit positive overall U is referenced to the outer diameter and bypasses the layer
+resistance calculation; thickness still affects outer area and thermal mass. To derive U
+from layers, specify insulation thickness and optionally its conductivity, without an
+explicit U. The runner lists assumed geometry/ambient values. A supplied
+`targetTemperature_C` gives the time to that user-selected temperature if reached; it is
+not an automatically calculated hydrate threshold. The five-minute time grid is bounded
+to at most 8760 hours and refuses cases whose time constant is shorter than the step.
+This is a constant-property lumped screening model, not a qualified no-touch time or
+shutdown/restart procedure.
+
 ## Executable Java 17 screening example
 
 The following program executes cooldown, simplified corrosion, and mineral-scale screens. The

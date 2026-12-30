@@ -43,6 +43,11 @@ public final class WaterHammerStudy {
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
   private static final double DEFAULT_MINOR_LOSS_FRICTION_FACTOR = 0.02;
   private static final int MAX_TIME_STEPS = 100000;
+  /** Smaller pressure rises are rounding in the conversion between head and pressure, bar. */
+  private static final double PRESSURE_ROUNDING_BAR = 1.0e-9;
+  /** Tells the reader what the surge fields are measured against. */
+  private static final String PRESSURE_SURGE_BASIS = "largest rise at one location above the pressure there before "
+      + "the event; pressureSurgeLocation_m is measured from the inlet";
   /** Valve closure time in seconds when the input gives neither events nor a closure time. */
   private static final double DEFAULT_CLOSURE_DURATION = 0.2;
   /** Fields read from an event, and free text fields that are accepted. */
@@ -113,7 +118,8 @@ public final class WaterHammerStudy {
     double[] initialCellPressure = pipe.getCellPressureProfile();
     checkSoundSpeed(input, pipe, feed, warnings);
 
-    double initialOutletPressureBar = last(pipe.getPressureProfile("bar"));
+    double[] initialPressureBar = pipe.getPressureProfile("bar");
+    double initialOutletPressureBar = last(initialPressureBar);
     double initialVelocity = last(pipe.getVelocityProfile());
     double stableTimeStep = pipe.getMaxStableTimeStep();
     double requestedTimeStep = getDoubleAny(input, stableTimeStep, "timeStep_s", "dt_s");
@@ -177,7 +183,7 @@ public final class WaterHammerStudy {
         if (pipe.getPumpBoundary() == null && pipe.getLiftCheckValve() == null) {
           throw exception;
         }
-        return failedBoundaryStudy(input, pipe, time, simulationTime, initialOutletPressureBar, warnings, exception);
+        return failedBoundaryStudy(input, pipe, time, simulationTime, initialPressureBar, warnings, exception);
       }
       if (Double.isNaN(boilingTime) && pipe.getMinPressure("bar") < bubblePointBar) {
         boilingTime = time;
@@ -201,7 +207,7 @@ public final class WaterHammerStudy {
     result.addProperty("calculation", "Method of Characteristics single-line acoustic transient");
     result.add("inputSummary", buildInputSummary(events, geometry, pipe, feed));
     result.add("keyResults",
-        buildKeyResults(input, events, pipe, initialOutletPressureBar, initialVelocity, timeStep, simulationTime));
+        buildKeyResults(input, events, pipe, initialPressureBar, initialVelocity, timeStep, simulationTime));
     result.add("timeSeries", buildTimeSeries(sampledTime, sampledOutletPressure, sampledValveOpening));
     if (pipe.getPumpBoundary() != null) {
       JsonObject series = result.getAsJsonObject("timeSeries");
@@ -357,13 +363,14 @@ public final class WaterHammerStudy {
    * @param pipe last accepted acoustic state
    * @param requestedEnd rejected external request endpoint, s
    * @param simulationTime planned study duration, s
-   * @param initialOutletPressureBar outlet pressure at initialization, bara
+   * @param initialPressureBar pressure at each node at initialization, inlet first, bara
    * @param warnings diagnostics collected before the rejection
    * @param failure interval failure with physical endpoint in its message
    * @return explicit error with partial accepted state and unqualified physics flags
    */
   private static JsonObject failedBoundaryStudy(JsonObject input, WaterHammerPipe pipe, double requestedEnd,
-      double simulationTime, double initialOutletPressureBar, List<String> warnings, IllegalStateException failure) {
+      double simulationTime, double[] initialPressureBar, List<String> warnings, IllegalStateException failure) {
+    double initialOutletPressureBar = last(initialPressureBar);
     JsonObject result = new JsonObject();
     result.addProperty("status", "error");
     result.addProperty("studyName", getString(input, "studyName", "Safety Shutdown dynamic acoustic boundary"));
@@ -405,11 +412,10 @@ public final class WaterHammerStudy {
     partial.add("timeSeries", series);
     partial.add("pressureEnvelope", buildPressureEnvelope(pipe));
     JsonObject metrics = new JsonObject();
-    double maxPressureBar = pipe.getMaxPressure("bar");
     metrics.addProperty("initialOutletPressure_bara", initialOutletPressureBar);
-    metrics.addProperty("maxPressure_bara", maxPressureBar);
+    metrics.addProperty("maxPressure_bara", pipe.getMaxPressure("bar"));
     metrics.addProperty("minPressure_bara", pipe.getMinPressure("bar"));
-    metrics.addProperty("pressureSurge_bar", maxPressureBar - initialOutletPressureBar);
+    addPressureSurge(metrics, pipe, initialPressureBar);
     partial.add("keyResults", metrics);
     result.add("partialResults", partial);
     JsonObject state = new JsonObject();
@@ -1139,23 +1145,22 @@ public final class WaterHammerStudy {
    * @param input original study, including any prescribed wave speed
    * @param events checked events
    * @param pipe simulated pipe
-   * @param initialOutletPressureBar initial outlet pressure in bar
+   * @param initialPressureBar initial pressure at each node in bar, inlet first
    * @param initialVelocity initial pipe velocity in meters per second
    * @param timeStep time step used in seconds
    * @param simulationTime simulated duration in seconds
    * @return key results JSON object
    */
   private static JsonObject buildKeyResults(JsonObject input, JsonArray events, WaterHammerPipe pipe,
-      double initialOutletPressureBar, double initialVelocity, double timeStep, double simulationTime) {
+      double[] initialPressureBar, double initialVelocity, double timeStep, double simulationTime) {
     JsonObject key = new JsonObject();
     double maxPressureBar = pipe.getMaxPressure("bar");
     double minPressureBar = pipe.getMinPressure("bar");
-    double surgeBar = maxPressureBar - initialOutletPressureBar;
     double joukowskyBar = pipe.calcJoukowskyPressureSurge(initialVelocity, "bar");
-    key.addProperty("initialOutletPressure_bara", initialOutletPressureBar);
+    key.addProperty("initialOutletPressure_bara", last(initialPressureBar));
     key.addProperty("maxPressure_bara", maxPressureBar);
     key.addProperty("minPressure_bara", minPressureBar);
-    key.addProperty("pressureSurge_bar", surgeBar);
+    addPressureSurge(key, pipe, initialPressureBar);
     key.addProperty("joukowskySurgeEstimate_bar", joukowskyBar);
     key.addProperty("waveSpeed_m_s", pipe.getWaveSpeed());
     key.addProperty("fluidSoundSpeed_m_s", pipe.getFluidSoundSpeed());
@@ -1168,6 +1173,39 @@ public final class WaterHammerStudy {
     key.addProperty("simulationTime_s", simulationTime);
     key.addProperty("closureRegime", getClosureRegime(events, pipe.getWaveRoundTripTime()));
     return key;
+  }
+
+  /**
+   * Adds the pressure surge, which is how far the pressure rose above its own starting value at one location.
+   *
+   * <p>
+   * The starting pressure differs along the line by static head and friction. Each node is therefore compared with its
+   * own start, and the largest of these rises is the surge. The place of the highest pressure is not used: in a line
+   * that climbs, it is upstream of the outlet, where the pressure was higher before the event but rose less.
+   * </p>
+   *
+   * @param metrics results that receive the surge fields
+   * @param pipe simulated pipe
+   * @param initialPressureBar pressure at each node before the event in bar, inlet first
+   */
+  private static void addPressureSurge(JsonObject metrics, WaterHammerPipe pipe, double[] initialPressureBar) {
+    double[] highestPressureBar = pipe.getMaxPressureEnvelope("bar");
+    int surgeNode = -1;
+    double surgeBar = 0.0;
+    for (int node = 0; node < initialPressureBar.length; node++) {
+      double riseBar = highestPressureBar[node] - initialPressureBar[node];
+      if (riseBar > Math.max(surgeBar, PRESSURE_ROUNDING_BAR)) {
+        surgeBar = riseBar;
+        surgeNode = node;
+      }
+    }
+    metrics.addProperty("pressureSurge_bar", surgeBar);
+    metrics.addProperty("pressureSurgeBasis", PRESSURE_SURGE_BASIS);
+    if (surgeNode >= 0) {
+      metrics.addProperty("pressureSurgeLocation_m", surgeNode * pipe.getLength() / (initialPressureBar.length - 1));
+    }
+    double outletRiseBar = last(highestPressureBar) - last(initialPressureBar);
+    metrics.addProperty("outletPressureSurge_bar", outletRiseBar > PRESSURE_ROUNDING_BAR ? outletRiseBar : 0.0);
   }
 
   /**

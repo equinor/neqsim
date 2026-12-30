@@ -125,6 +125,13 @@ NeqSim process model plus documentation and plant data:
      pressure, the route contains important branches, or support loads and stress
      checks are required.
 
+`pressureSurge_bar` is the largest rise at one location above the pressure there before
+the event, and `pressureSurgeLocation_m` is the distance from the inlet to that location.
+`outletPressureSurge_bar` is the rise at the outlet. Static head and friction along the
+line are not counted, so the surge is zero when no pressure rises. Use `maxPressure_bara`
+for the check against the design pressure, because the highest pressure and the largest
+rise can be at different places.
+
 ### MCP `runWaterHammer` Input
 
 MCP clients can call `runWaterHammer` directly. `runPipeline` also dispatches to

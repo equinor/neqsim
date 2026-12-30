@@ -646,6 +646,86 @@ class FlowAssuranceRunnerTest {
     assertTrue(gasLine.get("warnings").toString().contains("sandRate_kg_day"));
   }
 
+  /** The original wet-feed reproducer varies U inversely and accepts aliases and the thermal config object. */
+  @Test
+  void cooldownReadsActualGeometryAndHeatTransfer() {
+    String wet = "analysis:'pipelineCooldown',model:'CPA',temperature_C:45,pressure_bara:110,"
+        + "components:{methane:0.82,ethane:0.06,propane:0.03,nC10:0.04,water:0.05}";
+    JsonObject defaults = analyse(wet);
+    assertEquals("success", defaults.get("status").getAsString(), defaults.toString());
+    double tau = defaults.getAsJsonObject("data").get("timeConstant_hours").getAsDouble();
+    assertEquals(8.41978144, tau, 0.001);
+    for (double u : new double[] {1.0, 6.0, 20.0}) {
+      JsonObject changed = analyse(wet + ",analysisConfig:{overallUValue_Wm2K:" + u + "}");
+      assertEquals("success", changed.get("status").getAsString(), changed.toString());
+      JsonObject data = changed.getAsJsonObject("data");
+      assertEquals(u, data.get("overallUValue_Wm2K").getAsDouble(), 1e-12);
+      assertEquals(tau * 3.0 / u, data.get("timeConstant_hours").getAsDouble(), 1e-10);
+    }
+    JsonObject flat = analyse(wet + ",overallUValue_W_m2K:20").getAsJsonObject("data");
+    assertEquals(tau * 3.0 / 20.0, flat.get("timeConstant_hours").getAsDouble(), 1e-10);
+    JsonObject geometry = analyse(wet + ",analysisConfig:{internalDiameter_m:0.6,wallThickness_mm:40,"
+        + "insulationThickness_mm:200,ambientTemperature_C:-10,targetTemperature_C:20,overallUValue_Wm2K:3}");
+    assertEquals("success", geometry.get("status").getAsString(), geometry.toString());
+    JsonObject data = geometry.getAsJsonObject("data");
+    assertEquals(0.6, data.get("internalDiameter_m").getAsDouble(), 1e-12);
+    assertEquals(40.0, data.get("wallThickness_mm").getAsDouble(), 1e-12);
+    assertEquals(200.0, data.get("insulationThickness_mm").getAsDouble(), 1e-12);
+    assertEquals(-10.0, data.get("ambientTemperature_C").getAsDouble(), 1e-12);
+    assertTrue(data.get("timeConstant_hours").getAsDouble() > tau);
+    assertTrue(data.get("timeToTargetTemperature_hours").getAsDouble() > 0.0);
+    for (String field : new String[] {"internalDiameter_m", "wallThickness_m", "insulationThickness_m",
+        "ambientTemperature_C", "overallUValue_W_m2K"}) {
+      assertTrue(!geometry.toString().contains(field + " is not given"), geometry.toString());
+    }
+  }
+
+  /** Layer resistance is evaluated when insulation thickness is supplied instead of U. */
+  @Test
+  void cooldownUsesLayerResistanceForInsulationSweep() {
+    String fluid = "analysis:'pipelineCooldown',temperature_C:45,fluidDensity_kg_m3:100,fluidSpecificHeat_J_kgK:2500";
+    JsonObject thin = analyse(fluid + ",insulationThickness_mm:10").getAsJsonObject("data");
+    JsonObject thick = analyse(fluid + ",analysisConfig:{insulationThickness_mm:200}").getAsJsonObject("data");
+    assertEquals(10.0, thin.get("insulationThickness_mm").getAsDouble(), 1e-12);
+    assertEquals(200.0, thick.get("insulationThickness_mm").getAsDouble(), 1e-12);
+    assertTrue(thick.get("timeConstant_hours").getAsDouble() > thin.get("timeConstant_hours").getAsDouble());
+    assertTrue(thick.get("overallUValue_Wm2K").getAsDouble() < thin.get("overallUValue_Wm2K").getAsDouble());
+  }
+
+  /** A misspelling, impossible value or ambiguous location must fail before reporting any cooldown curve. */
+  @Test
+  void cooldownRejectsInvalidAndAmbiguousThermalInput() {
+    String fluid = "analysis:'pipelineCooldown',temperature_C:45,fluidDensity_kg_m3:100,fluidSpecificHeat_J_kgK:2500";
+    String[][] invalid = {{"analysisConfig:{bananaThickness_mm:7}", "bananaThickness_mm"},
+        {"analysisConfig:{overallUValue_Wm2K:-5}", "overallUValue_Wm2K"},
+        {"overallUValue_W_m2K:0", "overallUValue_W_m2K"}, {"internalDiameter_m:-1", "internalDiameter_m"},
+        {"wallThickness_mm:0", "wallThickness_mm"}, {"insulationThickness_mm:-1", "insulationThickness_mm"},
+        {"ambientTemperature_C:-274", "ambientTemperature_C"}, {"overallUValue_Wm2K:'20'", "overallUValue_Wm2K"},
+        {"overallUValue_Wm2K:3,analysisConfig:{overallUValue_W_m2K:20}", "Duplicate"},
+        {"pipe:{overallUValue_Wm2K:20}", "pipe"}, {"cooldown:{overallUValue_Wm2K:20}", "cooldown"},
+        {"analysisConfig:[]", "analysisConfig"}, {"totalTimeHours:1000000", "totalTimeHours"},
+        {"overallUValue_W_m2K:1e100", "five-minute"}};
+    for (String[] pair : invalid) {
+      JsonObject failed = analyse(fluid + "," + pair[0]);
+      assertEquals("error", failed.get("status").getAsString(), failed.toString());
+      assertTrue(failed.toString().contains(pair[1]), failed.toString());
+      assertTrue(!failed.toString().contains("cooldownProfile"), failed.toString());
+    }
+  }
+
+  /** The schema exposes both input forms and the existing output-unit aliases. */
+  @Test
+  void cooldownSchemaDescribesConsumedFields() {
+    JsonObject fields = JsonParser.parseString(SchemaCatalog.flowAssuranceInputSchema()).getAsJsonObject()
+        .getAsJsonObject("properties");
+    JsonObject config = fields.getAsJsonObject("analysisConfig");
+    assertTrue(!config.get("additionalProperties").getAsBoolean());
+    for (String field : new String[] {"overallUValue_W_m2K", "overallUValue_Wm2K", "wallThickness_mm",
+        "insulationThickness_mm", "internalDiameter_m", "ambientTemperature_C", "targetTemperature_C"}) {
+      assertTrue(fields.has(field) && config.getAsJsonObject("properties").has(field), field);
+    }
+  }
+
   /**
    * Finds a number by the start of its name.
    *

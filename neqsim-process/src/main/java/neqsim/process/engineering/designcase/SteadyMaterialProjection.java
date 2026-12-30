@@ -44,12 +44,13 @@ final class SteadyMaterialProjection {
   private final Map<String, String> lineStreams = new HashMap<>();
   private final Map<String, String> segmentLinks = new HashMap<>();
   private final Map<String, Set<String>> controlledLines = new HashMap<>();
+  private final Map<String, String> materialSources = new HashMap<>();
   private final JsonObject paths = new JsonObject();
 
   /**
-   * Indexes the equipment list before any case value is applied.
+   * Indexes the equipment list for projection or verification of explicitly supplied inlets.
    *
-   * @param model detached canonical template
+   * @param model detached canonical template or resolved model
    * @param graph merged register
    */
   SteadyMaterialProjection(JsonObject model, EngineeringGraph graph) {
@@ -90,9 +91,8 @@ final class SteadyMaterialProjection {
     }
     check(!paths.entrySet().isEmpty(), "No material paths");
     evidence.add("materialPaths", paths);
-    JsonObject details = new JsonObject();
-    evidence.add("measurements", measurements(details));
-    evidence.add("measurementEvidence", details);
+    evidence.addProperty("wiringSource", "REGISTER");
+    recordMeasurements(evidence);
     JsonObject resolved = sheet.resolve(model);
     for (JsonElement row : resolved.getAsJsonArray("process")) {
       JsonObject unit = row.getAsJsonObject();
@@ -102,6 +102,68 @@ final class SteadyMaterialProjection {
       }
     }
     return resolved;
+  }
+
+  /**
+   * Checks the supplied subset of a register against already validated canonical inlets. Unlike projection, this route
+   * does not require a drawing owner for every unit and never creates or replaces a connection.
+   *
+   * @param evidence detached case bindings and omissions to augment with verified measurements
+   * @param inlets canonical inlet references by runtime name
+   */
+  void verifyExplicit(JsonObject evidence, Map<String, List<String>> inlets) {
+    JsonObject bindings = evidence.getAsJsonObject("bindings");
+    indexLinks();
+    Set<String> claimed = new HashSet<>();
+    for (EngineeringEdge edge : graph.getEdges().values()) {
+      if (edge.getKind() == EngineeringEdge.Kind.MEASURES && bindings.has(edge.getTargetId())) {
+        // A measured line must select one stream even when neither adjacent unit was registered.
+        String id = edge.getTargetId();
+        JsonArray targets = bindings.getAsJsonArray(id);
+        check(targets.size() == 1, id + ": ambiguous line binding");
+        String name = targets.get(0).getAsString();
+        check("Stream".equals(text(units.get(name), "type")), id + ": expected a stream line");
+        runtime.put(id, name);
+      } else if (edge.getKind() == EngineeringEdge.Kind.CONNECTS_TO) {
+        String ref = matchInlet(edge, bindings, inlets);
+        // The steady profile allows each material reference to be consumed only once, including mixer inlets.
+        check(claimed.add(ref), edge.getId() + ": duplicate material link for " + ref);
+        materialSources.put(edge.getId(), ref);
+      }
+    }
+    evidence.addProperty("wiringSource", "EXPLICIT_INLETS");
+    recordMeasurements(evidence);
+  }
+
+  /**
+   * Identifies the stream selected by a registered direct connection. An asset may represent several units, so count
+   * matches across all source and consumer bindings instead of choosing the first name.
+   *
+   * @param edge supplied connection with an indexed source port
+   * @param bindings case-local runtime names by registered ID
+   * @param inlets validated canonical connections
+   * @return unique canonical stream reference
+   */
+  private String matchInlet(EngineeringEdge edge, JsonObject bindings, Map<String, List<String>> inlets) {
+    JsonArray sources = bindings.getAsJsonArray(edge.getSourceId());
+    JsonArray consumers = bindings.getAsJsonArray(edge.getTargetId());
+    check(sources != null && consumers != null, edge.getId() + ": unmapped material endpoint");
+    String port = sourcePorts.get(edge.getId());
+    String match = null;
+    for (JsonElement source : sources) {
+      String name = source.getAsString();
+      boolean feed = "Stream".equals(text(units.get(name), "type"));
+      check(!feed || "outlet".equals(port), edge.getId() + ": expected stream outlet");
+      String ref = feed ? name : name + "." + port;
+      for (JsonElement consumer : consumers) {
+        if (inlets.get(consumer.getAsString()).contains(ref)) {
+          check(match == null, edge.getId() + ": ambiguous material link");
+          match = ref;
+        }
+      }
+    }
+    check(match != null, edge.getId() + ": missing material link");
+    return match;
   }
 
   /**
@@ -273,7 +335,10 @@ final class SteadyMaterialProjection {
    */
   private EngineeringNode endpoint(EngineeringNode segment, String portId, String key, String direction) {
     EngineeringNode port = graph.getNode(portId);
-    check(port != null && (port.getKind() == Kind.PORT || port.getKind() == Kind.NOZZLE) && owners.containsKey(portId)
+    if (port == null) {
+      throw new IllegalArgumentException(segment.getId() + ": missing " + key);
+    }
+    check((port.getKind() == Kind.PORT || port.getKind() == Kind.NOZZLE) && owners.containsKey(portId)
         && portId.equals(segment.getProperties().get(key))
         && "MATERIAL".equals(segment.getProperties().get("connectionType"))
         && "MATERIAL".equals(port.getProperties().get("connectionType"))
@@ -351,7 +416,12 @@ final class SteadyMaterialProjection {
         String ref = stream ? name : name + "." + port;
         Collections.reverse(route);
         JsonArray links = new JsonArray();
-        route.forEach(links::add);
+        for (String link : route) {
+          links.add(link);
+          if (!controlledLines.isEmpty()) {
+            materialSources.put(link, ref);
+          }
+        }
         JsonObject path = new JsonObject();
         path.addProperty("source", ref);
         path.addProperty("consumer", consumer);
@@ -381,21 +451,12 @@ final class SteadyMaterialProjection {
   /**
    * Associates excluded indicators with a material stream without adding a consumer or inventing a controller.
    *
-   * @param details measurement provenance by registered instrument id
-   * @return instrument id to canonical stream
+   * @param evidence detached preparation record for either inlet source
    */
-  private JsonObject measurements(JsonObject details) {
+  private void recordMeasurements(JsonObject evidence) {
+    JsonObject details = new JsonObject();
     // A line number can cover several segments. Resolve the material state of every associated segment,
     // since a measurement spanning both sides of a pressure change has no unique physical interpretation.
-    Map<String, String> sources = new HashMap<>();
-    if (!controlledLines.isEmpty()) {
-      for (JsonElement item : paths.asMap().values()) {
-        JsonObject path = item.getAsJsonObject();
-        for (JsonElement link : path.getAsJsonArray("edges")) {
-          sources.put(link.getAsString(), path.get("source").getAsString());
-        }
-      }
-    }
     JsonObject result = new JsonObject();
     Set<String> taps = new HashSet<>();
     for (EngineeringEdge edge : graph.getEdges().values()) {
@@ -410,8 +471,12 @@ final class SteadyMaterialProjection {
       JsonArray materialEdges = new JsonArray();
       for (String segment : controlledLines.getOrDefault(line, Collections.emptySet())) {
         String link = segmentLinks.get(segment);
-        String source = sources.get(link);
+        String source = materialSources.get(link);
         check(source != null, segment + ": missing material source");
+        // An omitted line used exclusively as tap evidence must also represent a passive connection.
+        if (!runtime.containsKey(line)) {
+          verifyPassive(graph.getNode(line), graph.getEdges().get(link));
+        }
         check(ref == null || ref.equals(source), line + ": conflicting stream at segment " + segment);
         ref = source;
         segments.add(segment);
@@ -441,6 +506,7 @@ final class SteadyMaterialProjection {
         check(taps.contains(node.getId()), node.getId() + ": disconnected measurement tap");
       }
     }
-    return result;
+    evidence.add("measurements", result);
+    evidence.add("measurementEvidence", details);
   }
 }
