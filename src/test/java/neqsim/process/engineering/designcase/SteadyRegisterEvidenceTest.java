@@ -142,18 +142,6 @@ class SteadyRegisterEvidenceTest {
     return SteadyStateIntake.prepareFromGraph(model, sheet, graph, omissions);
   }
 
-  /**
-   * Ensures a failed check never publishes a partially built process.
-   *
-   * @param detail expected evidence in the diagnostic
-   */
-  private void blocked(String detail) {
-    SimulationResult result = prepare();
-    assertFalse(result.isSuccess());
-    assertNull(result.getProcessSystem());
-    assertTrue(result.getErrors().toString().contains(detail), () -> result.getErrors().toString());
-  }
-
   /** Resolve a registered downstream line without adding a third material connection. */
   @Test
   void tracesControlledLineAcrossPressureLetdown() {
@@ -201,7 +189,7 @@ class SteadyRegisterEvidenceTest {
   void rejectsMisplacedLineAssociation() {
     measure(feed);
     edge("wrong", valve.getId(), feed.getId(), Kind.PART_OF_LINE, "controlledLine");
-    blocked("invalid controlled line");
+    rejectBoth("invalid controlled line");
   }
 
   /** A line spanning two pressure states cannot locate a single measurement. */
@@ -211,7 +199,7 @@ class SteadyRegisterEvidenceTest {
     measure(line);
     edge("first", "up", line.getId(), Kind.PART_OF_LINE, "controlledLine");
     edge("second", "down", line.getId(), Kind.PART_OF_LINE, "controlledLine");
-    blocked("conflicting stream");
+    rejectBoth("conflicting stream");
   }
 
   /** A direct binding cannot hide a conflicting segment association. */
@@ -219,7 +207,7 @@ class SteadyRegisterEvidenceTest {
   void rejectsConflictingDirectAndDetailedSources() {
     measure(feed);
     edge("wrong", "down", feed.getId(), Kind.PART_OF_LINE, "controlledLine");
-    blocked("conflicting stream");
+    rejectBoth("conflicting stream");
   }
 
   /** A declared specialized valve cannot be silently replaced by a generic throttling function. */
@@ -227,7 +215,7 @@ class SteadyRegisterEvidenceTest {
   void checksDeclaredEquipmentClass() {
     measure(feed);
     valve.putProperty("javaClass", "example.ShutdownValve");
-    blocked("example.ShutdownValve");
+    rejectBoth("example.ShutdownValve");
     valve.putProperty("javaClass", ThrottlingValve.class.getName());
     assertTrue(prepare().isSuccess());
   }
@@ -237,14 +225,14 @@ class SteadyRegisterEvidenceTest {
   void rejectsStaleTapAndPortTags() {
     measure(feed);
     tap.putProperty("instrumentTag", "PI-other");
-    blocked("instrumentTag");
+    rejectBoth("instrumentTag");
     tap.putProperty("instrumentTag", "PI-20").putProperty("streamTag", "L-other");
-    blocked("streamTag");
+    rejectBoth("streamTag");
     tap.putProperty("streamTag", "L-10").putProperty("direction", "OUTLET");
-    blocked("direction");
+    rejectBoth("direction");
     tap.putProperty("direction", "SENSE");
     graph.getNode("down-out").putProperty("equipmentTag", "V-other");
-    blocked("equipmentTag");
+    rejectBoth("equipmentTag");
   }
 
   /** A disconnected signal declaration is still outside the steady material profile. */
@@ -252,7 +240,7 @@ class SteadyRegisterEvidenceTest {
   void rejectsUnwiredSignalConnections() {
     measure(feed);
     graph.addNode(new EngineeringNode("sig", EngineeringNode.Kind.SIGNAL_CONNECTION, "sig", "signal"));
-    blocked("unsupported coupling");
+    rejectBoth("unsupported coupling");
   }
 
   /**
@@ -265,10 +253,20 @@ class SteadyRegisterEvidenceTest {
     if (projectLinks) {
       return prepare();
     }
+    return prepareExplicit(graph);
+  }
+
+  /**
+   * Retains the canonical wiring even when the register covers only a subset of the plant.
+   *
+   * @param register supplied register
+   * @return detached preparation result
+   */
+  private SimulationResult prepareExplicit(EngineeringGraph register) {
     JsonObject wired = model.deepCopy();
     wired.getAsJsonArray("process").get(1).getAsJsonObject().addProperty("inlet", "feed");
     wired.getAsJsonArray("process").get(2).getAsJsonObject().addProperty("inlet", "letdown.outlet");
-    return SteadyStateIntake.prepare(wired, sheet, graph, omissions);
+    return SteadyStateIntake.prepare(wired, sheet, register, omissions);
   }
 
   /**
@@ -285,6 +283,117 @@ class SteadyRegisterEvidenceTest {
       assertTrue(result.getErrors().toString().contains(detail), () -> result.getErrors().toString());
     }
     assertEquals(original, graph.toJson());
+  }
+
+  /** An upstream pressure indication requires neither an LP register entry nor an inferred drawing connection. */
+  @Test
+  void checksPartialRegisterWithoutInventingPaths() {
+    measure(feed);
+    EngineeringGraph partial = new EngineeringGraph("public", "B").addNode(feed).addNode(indicator).addNode(tap)
+        .addEdge(graph.getEdges().get("owner")).addEdge(graph.getEdges().get("reading"));
+    String original = partial.toJson();
+    SimulationResult result = prepareExplicit(partial);
+    assertTrue(result.isSuccess(), result::toString);
+    JsonObject evidence = result.getMetadata().getAsJsonObject("engineeringIntake");
+    assertTrue(evidence.has("wiringSource"));
+    assertEquals("EXPLICIT_INLETS", evidence.get("wiringSource").getAsString());
+    assertFalse(evidence.has("materialPaths"));
+    assertEquals("feed", evidence.getAsJsonObject("measurements").get(indicator.getId()).getAsString());
+    assertEquals(0, evidence.getAsJsonObject("measurementEvidence").getAsJsonObject(indicator.getId())
+        .getAsJsonArray("segmentIds").size());
+    assertEquals(original, partial.toJson());
+    assertFalse(SteadyStateIntake.prepareFromGraph(model, sheet, partial, omissions).isSuccess());
+  }
+
+  /** A missing instrument connection cannot be treated as a verified site on an otherwise valid line. */
+  @Test
+  void rejectsDisconnectedTapOnBothRoutes() {
+    rejectBoth("disconnected measurement tap");
+  }
+
+  /** Omission does not allow a shutdown valve to serve as the measured line of a controlled segment. */
+  @Test
+  void rejectsConflictingMeasuredLineRole() {
+    EngineeringNode line = asset("L-20", EngineeringNode.Kind.LINE, null).putProperty("pidElementType",
+        "SHUTDOWN_VALVE");
+    measure(line);
+    edge("drawing", "down", line.getId(), Kind.PART_OF_LINE, "controlledLine");
+    rejectBoth("down-link");
+  }
+
+  /** The explicit register cannot treat a unit name as a measured stream. */
+  @Test
+  void rejectsEquipmentBoundAsMeasuredStream() {
+    measure(asset("L-20", EngineeringNode.Kind.LINE, "letdown"));
+    SimulationResult result = prepareRoute(false);
+    assertFalse(result.isSuccess());
+    assertNull(result.getProcessSystem());
+    assertTrue(result.getErrors().toString().contains("expected a stream line"));
+  }
+
+  /** A tap may not repeat a measurement or belong to two instruments. */
+  @Test
+  void rejectsRepeatedMeasurementsAndOwners() {
+    measure(feed);
+    edge("duplicate", "tap", feed.getId(), Kind.MEASURES, "processMeasurement");
+    rejectBoth("ambiguous measurement");
+    EngineeringNode other = asset("PI-21", EngineeringNode.Kind.INSTRUMENT, null);
+    edge("second-owner", other.getId(), "tap", Kind.HAS_PORT, "processTap");
+    rejectBoth("multiple port owners");
+  }
+
+  /** A canonical inlet cannot make a contradictory detailed segment or endpoint disappear. */
+  @Test
+  void rejectsValveHiddenInExplicitConnection() {
+    measure(feed);
+    graph.getNode("down").putProperty("pidElementType", "SHUTDOWN_VALVE");
+    rejectBoth("down-link");
+    graph.getNode("down").putProperty("pidElementType", null);
+    graph.getNode("up-in").putProperty("NormalPosition", "Closed");
+    rejectBoth("up-link");
+  }
+
+  /** Two direct records for the same canonical inlet are ambiguous even without detailed segments. */
+  @Test
+  void rejectsRepeatedDirectEvidence() {
+    EngineeringGraph partial = new EngineeringGraph("public", "B").addNode(feed).addNode(valve).addNode(indicator)
+        .addEdge(graph.getEdges().get("up-link"));
+    SimulationResult accepted = prepareExplicit(partial);
+    assertTrue(accepted.isSuccess(), accepted::toString);
+    assertEquals(0, accepted.getMetadata().getAsJsonObject("engineeringIntake").getAsJsonObject("measurements").size());
+    partial
+        .addEdge(new EngineeringEdge("copy", feed.getId(), valve.getId(), Kind.CONNECTS_TO, "MATERIAL:outlet:inlet"));
+    SimulationResult result = prepareExplicit(partial);
+    assertFalse(result.isSuccess());
+    assertNull(result.getProcessSystem());
+    assertTrue(result.getErrors().toString().contains("duplicate material link"));
+  }
+
+  /** The measured stream and segment identities must be independent of the source of inlet definitions. */
+  @Test
+  void verifiesBothSidesOfLetdownAgainstExplicitInlets() {
+    EngineeringNode line = asset("L-20", EngineeringNode.Kind.LINE, null);
+    measure(line);
+    edge("drawing", "down", line.getId(), Kind.PART_OF_LINE, "controlledLine");
+    for (int pressure : new int[] {10, 12}) {
+      model.getAsJsonArray("process").get(1).getAsJsonObject().getAsJsonObject("properties")
+          .addProperty("outletPressure", pressure);
+      SimulationResult projected = prepare();
+      SimulationResult explicit = prepareRoute(false);
+      assertTrue(projected.isSuccess(), projected::toString);
+      assertTrue(explicit.isSuccess(), explicit::toString);
+      JsonObject derived = projected.getMetadata().getAsJsonObject("engineeringIntake");
+      JsonObject wired = explicit.getMetadata().getAsJsonObject("engineeringIntake");
+      assertTrue(derived.has("wiringSource"));
+      assertEquals("REGISTER", derived.get("wiringSource").getAsString());
+      assertEquals(derived.get("measurementEvidence"), wired.get("measurementEvidence"));
+      assertEquals(derived.get("measurements"), wired.get("measurements"));
+      assertEquals("letdown.outlet", wired.getAsJsonObject("measurements").get(indicator.getId()).getAsString());
+      explicit.getProcessSystem().run();
+      ThrottlingValve throttle = (ThrottlingValve) explicit.getProcessSystem().getUnit("letdown");
+      assertEquals(40.0, throttle.getInletStreams().get(0).getPressure("bara"), 1e-9);
+      assertEquals(pressure, throttle.getOutletStream().getPressure("bara"), 1e-9);
+    }
   }
 
   /** A class conflict must also block a caller that supplies its own material inlets. */
