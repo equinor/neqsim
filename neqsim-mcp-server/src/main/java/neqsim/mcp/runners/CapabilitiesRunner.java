@@ -933,8 +933,12 @@ public class CapabilitiesRunner {
     commonProperties.add("Compressor",
         toJsonArray(Arrays.asList("outletPressure", "isentropicEfficiency", "polytropicEfficiency")));
     commonProperties.add("Pump", toJsonArray(Arrays.asList("outletPressure", "isentropicEfficiency")));
-    commonProperties.add("Heater", toJsonArray(Arrays.asList("outTemperature", "energyInput")));
-    commonProperties.add("Cooler", toJsonArray(Arrays.asList("outTemperature", "energyInput")));
+    for (String type : Arrays.asList("Heater", "Cooler")) {
+      commonProperties.add(type,
+          toJsonArray(
+              Arrays.asList("outTemperature", "energyInput", "utilitySupplyTemperature", "utilityReturnTemperature",
+                  "utilityApproachTemperature", "utilityOverallHeatTransferCoefficient", "heatExchangerType")));
+    }
     commonProperties.add("ThrottlingValve", toJsonArray(Arrays.asList("outletPressure", "percentValveOpening")));
     commonProperties.add("Separator", toJsonArray(Arrays.asList("entrainment", "mechanicalDesign")));
     commonProperties.add("Splitter", toJsonArray(Arrays.asList("splitFactors")));

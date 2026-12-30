@@ -28,6 +28,7 @@ import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.instrumentdesign.heatexchanger.HeatExchangerInstrumentDesign;
 import neqsim.process.mechanicaldesign.heatexchanger.HeatExchangerMechanicalDesign;
+import neqsim.process.mechanicaldesign.heatexchanger.HeatExchangerType;
 import neqsim.process.util.monitor.HeaterResponse;
 import neqsim.process.util.report.ReportConfig;
 import neqsim.process.util.report.ReportConfig.DetailLevel;
@@ -134,6 +135,8 @@ public class Heater extends TwoPortEquipment
   /** Lazy instrument-design object. */
   HeatExchangerInstrumentDesign instrumentDesign;
   private UtilityStreamSpecification utilitySpecification = new UtilityStreamSpecification();
+  /** Exchanger type for the mechanical design, or null for the automatic selection. */
+  private HeatExchangerType heatExchangerType;
 
   /**
    * Constructor for Heater.
@@ -200,6 +203,9 @@ public class Heater extends TwoPortEquipment
   @Override
   public void initMechanicalDesign() {
     mechanicalDesign = new HeatExchangerMechanicalDesign(this);
+    if (heatExchangerType != null) {
+      mechanicalDesign.setManualSelection(heatExchangerType);
+    }
   }
 
   /** {@inheritDoc} */
@@ -308,6 +314,26 @@ public class Heater extends TwoPortEquipment
    */
   public void setUtilityOverallHeatTransferCoefficient(double u) {
     utilitySpecification.setOverallHeatTransferCoefficient(u);
+  }
+
+  /**
+   * Selects the exchanger type for the mechanical design, instead of the type with the smallest area.
+   *
+   * @param type SHELL_AND_TUBE, PLATE_AND_FRAME, AIR_COOLER, DOUBLE_PIPE or PLATE_FIN
+   * @throws IllegalArgumentException if the type is unknown
+   */
+  public void setHeatExchangerType(String type) {
+    HeatExchangerType selected;
+    try {
+      selected = HeatExchangerType.valueOf(type == null ? "" : type.trim().toUpperCase(Locale.ROOT));
+    } catch (IllegalArgumentException unknownType) {
+      throw new IllegalArgumentException("Unknown heat exchanger type '" + type + "'. Use one of "
+          + java.util.Arrays.toString(HeatExchangerType.values()) + ".", unknownType);
+    }
+    heatExchangerType = selected;
+    if (mechanicalDesign != null) {
+      mechanicalDesign.setManualSelection(selected);
+    }
   }
 
   /** {@inheritDoc} */
@@ -1196,6 +1222,7 @@ public class Heater extends TwoPortEquipment
       if (mechanicalDesign != null) {
         report.put("maxDesignDuty_kW", mechanicalDesign.maxDesignDuty / 1000.0);
         report.put("dutyUtilization", Math.abs(duty) / mechanicalDesign.maxDesignDuty);
+        report.put("thermalDesign", mechanicalDesign.getThermalDesignSummary());
       }
     }
 
