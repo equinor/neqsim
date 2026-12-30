@@ -225,20 +225,21 @@ Physical zeros are distinct from invalid inputs or an unrepresentable positive
 conversion; do not turn a conversion exception into a zero-support scenario.
 
 For radial support, the infinite-acting pressure/analytic derivative use a
-qualified mathematical spectral kernel. The finite-radius maximum-policy option
-remains an unqualified transient approximation, despite sharing the improved
-infinite branch. Preserve its explicit zero-time/finite-radius limitations in
-`docs/pvtsimulation/reservoir_material_balance.md#aquifer-influx`; do not use it
-as independently validated bounded radial support or equate it with segregated
-Fetkovich coupling. Carter–Tracy timestep convergence does not remove its intrinsic
+qualified mathematical spectral kernel. A finite
+`reD` (outer/inner radius ratio, 1.01 to 1e12) gives the diffusion response of an
+aquifer with a sealed outer boundary; up to NeqSim 4.0.0-alpha.1 it was an
+approximation with too little influx at early time. See
+`docs/pvtsimulation/reservoir_material_balance.md#sealed-annulus-response`, and do not
+equate it with segregated Fetkovich coupling. Carter–Tracy timestep convergence does
+not remove its intrinsic
 approximation error. Mathematical references are not measured field acceptance. The current
 `infinite-radial/initialization65/` fixture records initialization-only identity,
 concurrent first fallback and cold/warm/deferred runtime tradeoffs. Its parent
 `optimization64/` retains the positive-tail correction and complete numerical
 boundary controls. The current `scaling66/` receipt qualifies normalized CT
 arithmetic across scales, analytic step/ramp limits, signed cumulative projection
-and explicit invalid/unrepresentable histories. Its bounded numerical controls
-do not admit finite-annulus physics. Preserve all historical receipts at their
+and explicit invalid/unrepresentable histories. Its numerical controls do not test
+the sealed annulus. Preserve all historical receipts at their
 exact revisions; current CT values are checked against original independent
 criteria rather than claimed bit-identical to the earlier recurrence evaluation.
 

@@ -2189,7 +2189,7 @@
         "src/test/java/neqsim/pvtsimulation/reservoirproperties/materialbalance/FiniteRadialAquiferInfluenceTest.java",
         "src/test/java/neqsim/pvtsimulation/reservoirproperties/materialbalance/VanEverdingenHurstAquiferTest.java"
       ],
-      "limitations": "Discovery and inspectApi only; prepare one immutable Java/Python response per radius ratio in [2, 10]. Constant terminal rate at the inner wall, initially uniform homogeneous aquifer, sealing outer boundary, slightly compressible fixed properties. Dimensionless pressure and derivative, pressure table and AQUTAB export, and approximate Carter\u2013Tracy withdrawal-history influx on a reservoir m3 basis. Independent Laplace and conservative finite-volume mathematical references. The legacy finite double-radius overload uses a separate unqualified maximum policy. Field accuracy, unit-pressure convolution equivalence, water mixing, compositional coupling and recoverable reserves remain outside this model."
+      "limitations": "Discovery and inspectApi only; one immutable Java/Python response per radius ratio in [1.01, 1e12], prepared by the caller or by the overloads that take a finite radius ratio. Constant terminal rate at the inner wall, initially uniform homogeneous aquifer, sealing outer boundary, slightly compressible fixed properties. Dimensionless pressure and derivative, pressure table and AQUTAB export, and approximate Carter\u2013Tracy withdrawal-history influx on a reservoir m3 basis. Independent Laplace and conservative finite-volume mathematical references.  Field accuracy, unit-pressure convolution equivalence, water mixing, compositional coupling and recoverable reserves remain outside this model."
     },
     {
       "id": "reservoir-history-discrete-posterior",

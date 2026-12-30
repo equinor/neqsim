@@ -518,8 +518,9 @@ String aqutab = VanEverdingenHurstAquifer.exportAqutab(tD, Double.POSITIVE_INFIN
 
 The returned `We` array is the aquifer term consumed by
 `GasMaterialBalance.fitHavlenaOdeh` and `OilMaterialBalance.fitWaterDrive`. Use
-`Double.POSITIVE_INFINITY` for an infinite-acting aquifer or the prepared
-`FiniteRadialAquiferInfluence` for a sealed annulus in the supported radius range.
+`Double.POSITIVE_INFINITY` for an infinite-acting aquifer, or the ratio of the
+outer to the inner radius (1.01 to 1e12) for an aquifer with a sealed outer
+boundary. A ratio between 0 and 1.01 is refused.
 
 Physical input conversion uses the **inner reservoir/aquifer radius** in metres;
 the outer/inner radius ratio is a separate influence-function argument.
@@ -560,8 +561,18 @@ a NaN radius argument are rejected.
 
 ### Sealed annulus response
 
-Prepare a `FiniteRadialAquiferInfluence` for an outer/inner radius ratio from 2
-through 10. The homogeneous radial domain starts from constant pressure. A unit
+The methods with a `reD` argument calculate a sealed annulus when `reD` is finite.
+They prepare a `FiniteRadialAquiferInfluence` for that ratio and keep the last one
+for the next call. Prepare it yourself when several ratios are used in turn, because
+one preparation takes 0.3 to 1 ms. Ratios from 1.01 through 1e12 are supported.
+
+Until the pressure signal has returned from the outer boundary, a bounded aquifer
+behaves as an infinite one, and its size does not matter. Up to 4.0.0-alpha.1 the
+`reD` argument used the larger of the infinite-acting pressure and
+$2t_D/(r_{eD}^2-1)+\ln r_{eD}-3/4$ instead. At $t_D=0.1$ that is 1.555 for
+$r_{eD}=10$, where 0.314 is right, so the calculated influx was too low at early time.
+
+The homogeneous radial domain starts from constant pressure. A unit
 rate at the inner wall produces a pressure perturbation against the sealed
 outer wall. Pressure and time are dimensionless. The finite storage per unit
 inner flux is $C=(R^2-1)/2$. At late time the wall pressure tends to
@@ -586,9 +597,8 @@ Use the scalar methods to read pressure and its dimensionless time derivative.
 The derivative has a zero bookkeeping value at the origin and a divergent
 physical right limit. Reuse the prepared object for any history with the same
 radius ratio. Use a positive starting time and a grid resolved at the AQUTAB
-export's six-decimal time precision. The finite `double reD` overload retains
-the legacy maximum policy with an incorrect initial right limit at some radii
-and an inaccurate late intercept.
+export's six-decimal time precision. The `double reD` overloads
+return the same numbers.
 
 The [finite radial qualification](../../src/test/resources/neqsim/pvtsimulation/finite-radial/README.md)
 compares pressure and derivative with independent inverse-Laplace values and

@@ -5,17 +5,31 @@ package neqsim.pvtsimulation.reservoirproperties.materialbalance;
  *
  * <p>
  * The dimensionless inner radius is one, the initial pressure perturbation is zero and the imposed inner wall flux is
- * unity. The outer wall has zero flux. For outer/inner radius ratios from 2 to 10, the response uses the
- * infinite-domain spectrum before the outer reflection becomes significant and the finite radial diffusion eigenmodes
- * thereafter. One immutable instance may be shared across histories at the same radius ratio.
+ * unity. The outer wall has zero flux. For outer/inner radius ratios from {@value #MIN_RADIUS_RATIO} to
+ * {@value #MAX_RADIUS_RATIO}, the response uses the infinite-domain spectrum before the outer reflection becomes
+ * significant and the finite radial diffusion eigenmodes thereafter. One immutable instance may be shared across
+ * histories at the same radius ratio.
+ * </p>
+ *
+ * <p>
+ * The same two expressions serve the whole range, because both the hand-over time and the decay rates of the modes
+ * scale with the squared width of the annulus. The lower limit keeps the rounding error of the late intercept, a small
+ * difference between two large terms in a thin ring, below about 1e-10 of the pressure. At the upper limit the outer
+ * wall is felt only after a dimensionless time of about 1e22, which no reservoir reaches.
  * </p>
  *
  * @author NeqSim
  * @version 1.0
  */
 public final class FiniteRadialAquiferInfluence {
+  /** Smallest supported ratio of the outer to the inner radius. */
+  static final double MIN_RADIUS_RATIO = 1.01;
+  /** Largest supported ratio of the outer to the inner radius. */
+  static final double MAX_RADIUS_RATIO = 1.0e12;
   /** Number of positive modes, excluding the separately integrated constant storage mode. */
   private static final int MODE_COUNT = 16;
+  /** Outer radius divided by inner radius. */
+  private final double radiusRatio;
   /** Steady pressure rate for closed storage. */
   private final double storageSlope;
   /** Pseudo-steady wall excess above the mean pressure. */
@@ -30,20 +44,23 @@ public final class FiniteRadialAquiferInfluence {
   /**
    * Prepares the finite response for one dimensionless annulus.
    *
-   * @param outerRadiusRatio outer radius divided by inner radius, from 2 through 10 inclusive
+   * @param outerRadiusRatio outer radius divided by inner radius, from {@value #MIN_RADIUS_RATIO} through
+   * {@value #MAX_RADIUS_RATIO} inclusive
    * @throws IllegalArgumentException if the ratio is nonfinite or outside the supported interval
    */
   public FiniteRadialAquiferInfluence(double outerRadiusRatio) {
-    if (!Double.isFinite(outerRadiusRatio) || outerRadiusRatio < 2.0 || outerRadiusRatio > 10.0) {
-      throw new IllegalArgumentException("Sealed radial response requires an outer/inner radius ratio in [2, 10]");
+    if (!(outerRadiusRatio >= MIN_RADIUS_RATIO && outerRadiusRatio <= MAX_RADIUS_RATIO)) {
+      throw new IllegalArgumentException("Sealed radial response requires an outer/inner radius ratio in ["
+          + MIN_RADIUS_RATIO + ", " + MAX_RADIUS_RATIO + "], but was " + outerRadiusRatio);
     }
+    radiusRatio = outerRadiusRatio;
     double width = outerRadiusRatio - 1.0;
     double radiusSquared = outerRadiusRatio * outerRadiusRatio;
     double storageArea = radiusSquared - 1.0;
     storageSlope = 2.0 / storageArea;
     intercept = Math.log(outerRadiusRatio) * radiusSquared * radiusSquared / (storageArea * storageArea)
         - (3.0 * radiusSquared - 1.0) / (4.0 * storageArea);
-    earlyTime = width * width / 64.0;
+    earlyTime = infiniteActingUntil(outerRadiusRatio);
     for (int i = 0; i < MODE_COUNT; i++) {
       double frequency = frequency(i + 1, outerRadiusRatio, width);
       eigenvalues[i] = frequency * frequency;
@@ -53,6 +70,32 @@ public final class FiniteRadialAquiferInfluence {
         throw new IllegalStateException("Invalid wall weight for sealed radial mode " + (i + 1));
       }
     }
+  }
+
+  /**
+   * Returns the time until which the sealed outer wall cannot be noticed at the inner wall.
+   *
+   * <p>
+   * The pressure signal must travel to the outer wall and back, a distance of twice the width w. Its relative strength
+   * is of the order exp(-w^2/t), which is exp(-64) at the returned time w^2/64. Until then the response is that of an
+   * infinite aquifer to double precision, whatever the radius ratio is.
+   * </p>
+   *
+   * @param outerRadiusRatio outer radius divided by inner radius, above one
+   * @return last dimensionless time with an infinite-acting response
+   */
+  static double infiniteActingUntil(double outerRadiusRatio) {
+    double width = outerRadiusRatio - 1.0;
+    return width * width / 64.0;
+  }
+
+  /**
+   * Returns the radius ratio that this response was prepared for.
+   *
+   * @return outer radius divided by inner radius
+   */
+  double getRadiusRatio() {
+    return radiusRatio;
   }
 
   /**
