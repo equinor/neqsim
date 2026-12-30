@@ -284,11 +284,13 @@ final class OperatingReport {
     } else if (unit instanceof Electrolyzer) {
       Electrolyzer stack = (Electrolyzer) unit;
       addFinite(row, "stackPower_kW", stack.getStackPower() / 1000.0);
+      addFinite(row, "cellVoltage_V", stack.getCellVoltage());
       if (!stack.getOutletStreams().isEmpty()) {
         addFinite(row, "hydrogenFlow_kg_h", stack.getHydrogenOutStream().getFlowRate("kg/hr"));
         addFinite(row, "oxygenFlow_kg_h", stack.getOxygenOutStream().getFlowRate("kg/hr"));
         if (stack.getHydrogenOutStream().getFlowRate("kg/hr") > 0.0) {
           addFinite(row, "specificEnergy_kWh_per_kg_H2", stack.getSpecificEnergyConsumption_kWh_per_kg_H2());
+          addFinite(row, "stackEfficiencyHHV_percent", 100.0 * stack.getStackEfficiencyHHV());
         }
       }
     } else if (unit instanceof Calculator) {

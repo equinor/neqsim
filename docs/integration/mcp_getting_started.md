@@ -234,6 +234,10 @@ not have. The default model is still SRK.
 the top of the normal reboiler range. The message names the hottest unit. The models have no degradation, so the other
 results look normal. A `SimpleAmineRegenerator` with a reboiler colder than the rich amine stops with an error.
 
+`ELECTROLYZER_NEEDS_HEAT` gives `warning` when the cell voltage of an `Electrolyzer` is below the thermoneutral voltage
+(1.48 V for liquid water). The reaction then takes up heat that is not in the stack power. A fixed voltage below the
+reversible voltage (1.23 V at 25 °C) cannot split water, and the run stops with an error.
+
 `SOLID_EXPECTED` gives `warning` when ice or dry ice would form in a stream, but the calculation has no solid. The
 temperature after a valve is then too low, and the liquid in the result does not exist. `runFlash` gives the same
 warning. Set `solidPhaseCheck` to `"CO2"` or `"water"` in the fluid, for one component only. The isentropic step of
