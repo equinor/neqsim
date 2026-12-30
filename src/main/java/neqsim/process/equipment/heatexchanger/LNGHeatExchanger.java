@@ -12,6 +12,7 @@ import org.apache.logging.log4j.Logger;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.util.SolidFormationCheck;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
@@ -28,9 +29,9 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * <li><b>Adaptive zone refinement</b> &mdash; auto-refines near phase boundaries (P4).</li>
  * <li><b>Manglik-Bergles fin correlations</b> &mdash; offset-strip j/f factors (P5).</li>
  * <li><b>Two-phase pressure drop</b> &mdash; Lockhart-Martinelli separated flow (P6).</li>
- * <li><b>Dynamic cool-down transient</b> &mdash; lumped thermal mass model (P7).</li>
+ * <li><b>Dynamic cool-down transient</b> &mdash; lumped thermal mass, limited by the cooling gas flow (P7).</li>
  * <li><b>Core sizing</b> &mdash; BAHX L x W x H from duty and fin geometry (P8).</li>
- * <li><b>Freeze-out detection</b> &mdash; CO2 and heavy HC solid risk per zone (P9).</li>
+ * <li><b>Freeze-out detection</b> &mdash; solid CO2 per zone at the composition of the stream (P9).</li>
  * <li><b>Flow maldistribution</b> &mdash; MITA correction factor (P10).</li>
  * </ol>
  *
@@ -44,8 +45,14 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
   /** Default reference temperature for exergy calculations: 15 deg C (288.15 K). */
   private static final double DEFAULT_REFERENCE_TEMP_K = 288.15;
 
-  /** CO2 triple point temperature in deg C (-56.6 deg C). */
-  private static final double CO2_FREEZE_TEMP_C = -56.6;
+  /** CO2 triple point temperature in deg C. No fluid gives solid CO2 above it at the pressures of an exchanger. */
+  private static final double CO2_TRIPLE_POINT_C = -56.6;
+
+  /** Largest share of the temperature difference to the cooling gas that one cool-down substep removes. */
+  private static final double LARGEST_COOLDOWN_SUBSTEP = 0.05;
+
+  /** Temperature difference in kelvin at which the core counts as being as cold as the cooling gas. */
+  private static final double COOLDOWN_FINISHED_K = 1.0e-9;
 
   /** Temperature step in kelvin at which the search for a phase boundary along a stream stops. */
   private static final double PHASE_BOUNDARY_TOLERANCE_K = 0.05;
@@ -322,6 +329,8 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
     private final String phases;
     /** Phase split and transport properties, or null when the pressure drop is not calculated. */
     private final PassageFluid passageFluid;
+    /** Fugacity of CO2 divided by that of solid CO2. Solid forms at 1. NaN when it is not calculated. */
+    private final double co2SaturationRatio;
 
     /**
      * Read the state from an initialized fluid.
@@ -330,13 +339,16 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
      * @param temperatureC temperature in degrees Celsius
      * @param fluid initialized fluid
      * @param passageFluid phase split and transport properties, or null
+     * @param co2SaturationRatio fugacity of CO2 divided by that of solid CO2, or NaN
      */
-    private StreamState(double position, double temperatureC, SystemInterface fluid, PassageFluid passageFluid) {
+    private StreamState(double position, double temperatureC, SystemInterface fluid, PassageFluid passageFluid,
+        double co2SaturationRatio) {
       this.position = position;
       this.temperatureC = temperatureC;
       this.enthalpy = fluid.getEnthalpy("kJ/kg");
       this.entropy = fluid.getEntropy("kJ/kgK");
       this.passageFluid = passageFluid;
+      this.co2SaturationRatio = co2SaturationRatio;
       StringBuilder types = new StringBuilder();
       for (int phase = 0; phase < fluid.getNumberOfPhases(); phase++) {
         types.append(fluid.getPhase(phase).getPhaseTypeName()).append(';');
@@ -580,6 +592,12 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
   /** Per-zone CO2 freeze-out risk flag (P9). */
   private boolean[] freezeOutRiskPerZone;
 
+  /** Largest ratio of the CO2 fugacity to that of solid CO2 per zone (P9). */
+  private double[] co2SaturationRatioPerZone;
+
+  /** Warmest temperature per stream at which solid CO2 forms, in deg C (P9). */
+  private double[] co2FreezeOutTemperatureC;
+
   /** Per-zone temperature in deg C for freeze-out assessment (P9). */
   private double[] zoneTempProfileHotC;
 
@@ -603,6 +621,9 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
 
   /** Cool-down transient results (P7). */
   private List<TransientPoint> transientResults = new ArrayList<>();
+
+  /** Time at which the last cool-down with a cooling gas reached its target in hours, or NaN (P7). */
+  private double cooldownTimeHours = Double.NaN;
 
   /** Mercury risk assessment result. */
   private boolean mercuryRiskPresent = false;
@@ -1166,6 +1187,12 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
   /**
    * Get the per-zone CO2 freeze-out risk flags (P9).
    *
+   * <p>
+   * A zone is flagged when solid CO2 is stable somewhere in it, at the composition, temperature and pressure of a
+   * stream with CO2. There is no margin in this flag. {@link #getCO2SaturationRatioPerZone()} tells how close the other
+   * zones are.
+   * </p>
+   *
    * @return boolean array; true if freeze-out risk exists in that zone
    */
   public boolean[] getFreezeOutRiskPerZone() {
@@ -1187,6 +1214,39 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
       }
     }
     return false;
+  }
+
+  /**
+   * Get how close each zone is to forming solid CO2 (P9).
+   *
+   * <p>
+   * The value is the fugacity of CO2 in the stream divided by the fugacity of solid CO2, at the worst place in the
+   * zone. Solid forms at 1. At 0.5 a stream with little CO2 could hold about twice as much. Zero means that no stream
+   * with CO2 is below the triple point there. NaN means that the fluid model could not give a value. Such a zone is
+   * flagged by {@link #getFreezeOutRiskPerZone()} because it is colder than the triple point.
+   * </p>
+   *
+   * @return array of ratios, one per zone from the cold end
+   */
+  public double[] getCO2SaturationRatioPerZone() {
+    return co2SaturationRatioPerZone != null ? co2SaturationRatioPerZone.clone() : new double[0];
+  }
+
+  /**
+   * Get the temperature at which solid CO2 starts to form when a stream is cooled along the exchanger (P9).
+   *
+   * @param streamIndex index of the stream (0-based, in order of registration)
+   * @return warmest temperature with solid CO2 in deg C, or NaN when none forms between inlet and outlet or the fluid
+   * model could not tell
+   * @throws IndexOutOfBoundsException if the exchanger has not been run or has no such stream
+   */
+  public double getCO2FreezeOutTemperatureC(int streamIndex) {
+    int streams = co2FreezeOutTemperatureC == null ? 0 : co2FreezeOutTemperatureC.length;
+    if (streamIndex < 0 || streamIndex >= streams) {
+      throw new IndexOutOfBoundsException(
+          getName() + " has CO2 results for " + streams + " streams, not for stream index " + streamIndex);
+    }
+    return co2FreezeOutTemperatureC[streamIndex];
   }
 
   /**
@@ -1246,6 +1306,15 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
    */
   public List<TransientPoint> getTransientResults() {
     return new ArrayList<>(transientResults);
+  }
+
+  /**
+   * Get the time at which the last cool-down with a cooling gas reached its target (P7).
+   *
+   * @return time in hours, or NaN when the target was not reached or no such cool-down was calculated
+   */
+  public double getCooldownTimeHours() {
+    return cooldownTimeHours;
   }
 
   /**
@@ -1403,6 +1472,8 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
     private final SystemInterface scratch;
     /** Flash operations of the scratch fluid, or null. */
     private final ThermodynamicOperations scratchOperations;
+    /** Closeness to solid CO2, or null when the stream has no CO2 or stays above the CO2 triple point. */
+    private final SolidFormationCheck.SaturationRatio co2Saturation;
     /** Number of flashes spent on phase boundaries. */
     private int phaseBoundaryFlashes = 0;
 
@@ -1418,6 +1489,10 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
       this.inlet = getInletFluidForCalculation(index);
       this.scratch = reuseZoneFlashState ? inlet.clone() : null;
       this.scratchOperations = reuseZoneFlashState ? new ThermodynamicOperations(scratch) : null;
+      boolean co2CanFreeze = getMassFlowForCalculation(index) > 0.0 && inlet.hasComponent("CO2")
+          && inlet.getComponent("CO2").getz() > 0.0
+          && Math.min(getInTemperature(index), getOutTemperature(index)) < CO2_TRIPLE_POINT_C;
+      this.co2Saturation = co2CanFreeze ? new SolidFormationCheck.SaturationRatio(inlet, "CO2") : null;
     }
 
     /**
@@ -1429,7 +1504,8 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
     private StreamState stateAt(double position) {
       double temperature = getInTemperature(index) + position * (getOutTemperature(index) - getInTemperature(index));
       SystemInterface fluid = fluidAt(position, temperature);
-      return new StreamState(position, temperature, fluid, withPassageFluid ? PassageFluid.of(fluid) : null);
+      double co2Ratio = co2Saturation == null ? Double.NaN : co2Saturation.of(fluid);
+      return new StreamState(position, temperature, fluid, withPassageFluid ? PassageFluid.of(fluid) : null, co2Ratio);
     }
 
     /**
@@ -1536,9 +1612,12 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
     }
 
     List<List<StreamState>> streamStates = new ArrayList<>();
+    Co2FreezeOutCurve[] freezeOutCurves = new Co2FreezeOutCurve[streamCount];
     for (int i = 0; i < streamCount; i++) {
       boolean hasFins = i < streamFinGeometry.size() && streamFinGeometry.get(i) != null;
-      streamStates.add(new StreamSampler(i, hasFins).statesAt(positions));
+      StreamSampler sampler = new StreamSampler(i, hasFins);
+      streamStates.add(sampler.statesAt(positions));
+      freezeOutCurves[i] = sampler.co2Saturation != null ? freezeOutCurve(streamStates.get(i)) : null;
     }
 
     StreamHeatProfile[] profiles = new StreamHeatProfile[streamCount];
@@ -1550,7 +1629,7 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
     readCurvesAtZoneBoundaries(hotCurve, coldCurve, zones);
     calculateApproachAndUA(hotCurve, coldCurve, zones);
     calculateExergy(streamStates, hotCurve, coldCurve, zones);
-    screenFreezeOut(profiles, zones);
+    screenFreezeOut(freezeOutCurves, zones);
     screenThermalStress(zones);
     checkCurveClosure(profilesMatchSolvedLoads);
     computeDetailedPressureDrop(streamStates);
@@ -1796,32 +1875,60 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
   }
 
   /**
-   * Flag zones where a stream with CO2 is colder than the CO2 triple point (P9).
+   * Collect the CO2 saturation of one stream against its temperature.
    *
-   * @param profiles heat profiles per stream, null for a stream without heat
+   * @param states states in flow direction
+   * @return curve from the cold end to the warm end
+   */
+  private static Co2FreezeOutCurve freezeOutCurve(List<StreamState> states) {
+    List<StreamState> fromColdEnd = new ArrayList<>(states);
+    if (states.get(0).temperatureC > states.get(states.size() - 1).temperatureC) {
+      Collections.reverse(fromColdEnd);
+    }
+    double[] temperature = new double[fromColdEnd.size()];
+    double[] ratio = new double[fromColdEnd.size()];
+    for (int point = 0; point < temperature.length; point++) {
+      temperature[point] = fromColdEnd.get(point).temperatureC;
+      ratio[point] = fromColdEnd.get(point).co2SaturationRatio;
+    }
+    return new Co2FreezeOutCurve(temperature, ratio, CO2_TRIPLE_POINT_C);
+  }
+
+  /**
+   * Flag zones where solid CO2 is stable at the composition, temperature and pressure of a stream (P9).
+   *
+   * <p>
+   * A stream with little CO2 freezes far below the triple point, and one with much CO2 close to it. The fugacities of
+   * the calculated states already contain that, so no extra flash is needed. When the fluid model has no solid CO2, the
+   * triple point is used instead, because freezing cannot be excluded below it.
+   * </p>
+   *
+   * @param curves CO2 saturation per stream, null for a stream that cannot freeze
    * @param zones number of zones with equal heat
    */
-  private void screenFreezeOut(StreamHeatProfile[] profiles, int zones) {
+  private void screenFreezeOut(Co2FreezeOutCurve[] curves, int zones) {
     freezeOutRiskPerZone = new boolean[zones];
+    co2SaturationRatioPerZone = new double[zones];
+    co2FreezeOutTemperatureC = new double[streamCount];
+    Arrays.fill(co2FreezeOutTemperatureC, Double.NaN);
     for (int i = 0; i < streamCount; i++) {
-      SystemInterface inlet = getInletFluidForCalculation(i);
-      if (getMassFlowForCalculation(i) <= 0.0 || !inlet.hasComponent("CO2")
-          || inlet.getComponent("CO2").getz() <= 0.0) {
+      if (curves[i] == null) {
         continue;
       }
-      if (profiles[i] == null) {
-        // Without heat the stream has the same temperature in all zones.
-        if (getInTemperature(i) < CO2_FREEZE_TEMP_C) {
-          Arrays.fill(freezeOutRiskPerZone, true);
-        }
-        continue;
+      co2FreezeOutTemperatureC[i] = curves[i].getFreezeOutTemperatureC();
+      if (!curves[i].isComplete()) {
+        logger.warn("{}: the fluid model of stream {} gives no value for solid CO2. Zones below the triple point at "
+            + "{} C are flagged without a calculation", getName(), i, CO2_TRIPLE_POINT_C);
       }
+      boolean withoutHeat = getStreamLoadForCalculationKW(i) == 0.0;
       double[] side = getStreamLoadForCalculationKW(i) < 0.0 ? zoneTempProfileHotC : zoneTempProfileColdC;
       for (int zone = 0; zone < zones; zone++) {
-        // The stream is present where its own temperature range overlaps the range of the zone.
-        double coldest = Math.max(side[zone], profiles[i].getColdEndTemperatureC());
-        boolean present = coldest <= Math.min(side[zone + 1], profiles[i].getWarmEndTemperatureC());
-        freezeOutRiskPerZone[zone] |= present && coldest < CO2_FREEZE_TEMP_C;
+        // Without heat the stream has the same temperature in all zones.
+        double ratio = withoutHeat ? curves[i].largestRatio(Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY)
+            : curves[i].largestRatio(side[zone], side[zone + 1]);
+        // Math.max keeps NaN, so one stream without a value is not hidden by another one.
+        co2SaturationRatioPerZone[zone] = Math.max(co2SaturationRatioPerZone[zone], ratio);
+        freezeOutRiskPerZone[zone] = !(co2SaturationRatioPerZone[zone] < 1.0);
       }
     }
   }
@@ -2125,7 +2232,9 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
    *
    * <p>
    * The constant-utility balance is integrated analytically. The core thermal mass and UA must be set before calling
-   * this method. The utility temperature is imposed and the model does not calculate coolant flow or pressure.
+   * this method. The utility temperature is imposed everywhere in the core, as if the cooling flow had no limit. The
+   * time is therefore a lower bound, often seconds where the real cool-down takes hours. Use
+   * {@link #runCooldownTransient(StreamInterface, double, double, int, double)} to include the flow.
    * </p>
    *
    * @param targetTempC target metal temperature in deg C
@@ -2135,6 +2244,7 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
    */
   public void runCooldownTransient(double targetTempC, double ambientTempC, int timeSteps, double totalTimeHours) {
     transientResults.clear();
+    cooldownTimeHours = Double.NaN;
 
     if (timeSteps <= 0 || !Double.isFinite(totalTimeHours) || totalTimeHours <= 0.0 || !Double.isFinite(targetTempC)
         || !Double.isFinite(ambientTempC) || targetTempC > ambientTempC) {
@@ -2160,6 +2270,8 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
       return;
     }
 
+    logger.warn("{}: this cool-down assumes an unlimited flow of cooling gas, so the time is a lower bound. "
+        + "Give the cooling gas stream to include its flow", getName());
     double totalUA_kWK = totalUA_WK / 1000.0;
     double dtHours = totalTimeHours / timeSteps;
     double dtSeconds = dtHours * 3600.0;
@@ -2183,6 +2295,112 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
         break; // Converged to target
       }
     }
+  }
+
+  /**
+   * Cool the core with a gas of limited flow (P7).
+   *
+   * <p>
+   * The gas enters at its own temperature, warms up along the core and leaves at most as warm as the metal. The heat it
+   * takes up cools the metal:
+   * </p>
+   *
+   * <pre>
+   *   m_metal * Cp_metal * dT_metal/dt = -m_gas * (h_gas,out - h_gas,in)
+   * </pre>
+   *
+   * <p>
+   * The metal has one temperature, the pressure of the gas is constant, and the heat transfer capacity is the UA of the
+   * last solved exchanger. A cool-down flow is normally much smaller than the design flow. UA then matters little,
+   * because the gas leaves almost as warm as the metal. Heat leakage, the other passages and the limit for the cooling
+   * rate of the core are not included.
+   * </p>
+   *
+   * <p>
+   * The calculation stops when the metal reaches the target. {@link #getCooldownTimeHours()} gives that time, and
+   * {@link #getTransientResults()} the points until then.
+   * </p>
+   *
+   * @param coolingGas calculated stream of cooling gas, with its flow rate, inlet temperature and pressure
+   * @param targetTempC metal temperature at which the cool-down is finished in deg C, not below the gas temperature
+   * @param ambientTempC initial metal temperature in deg C, above the gas temperature
+   * @param timeSteps number of reported time steps; the accuracy does not depend on it
+   * @param totalTimeHours longest time in hours
+   * @throws IllegalArgumentException if the temperatures, the time or the flow of the gas cannot give a cool-down
+   * @throws IllegalStateException if the thermal mass or a valid UA is missing
+   */
+  public void runCooldownTransient(StreamInterface coolingGas, double targetTempC, double ambientTempC, int timeSteps,
+      double totalTimeHours) {
+    transientResults.clear();
+    cooldownTimeHours = Double.NaN;
+    SystemInterface gas = coolingGas.getFluid();
+    double inletC = gas.getTemperature("C");
+    double massFlow = gas.getFlowRate("kg/sec");
+    if (timeSteps <= 0 || !Double.isFinite(totalTimeHours) || totalTimeHours <= 0.0) {
+      throw new IllegalArgumentException("Cool-down requires a positive time and at least one time step");
+    }
+    if (!Double.isFinite(ambientTempC) || !(inletC <= targetTempC) || !(targetTempC < ambientTempC)) {
+      throw new IllegalArgumentException(String.format(java.util.Locale.ROOT,
+          "Cool-down from %.1f to %.1f C is not possible with gas of %.1f C", ambientTempC, targetTempC, inletC));
+    }
+    if (!Double.isFinite(massFlow) || massFlow <= 0.0) {
+      throw new IllegalArgumentException("Cool-down requires a flow of cooling gas in " + coolingGas.getName());
+    }
+    double totalUA = uaPerZone == null ? 0.0 : Arrays.stream(uaPerZone).sum() / 1000.0;
+    if (!Double.isFinite(coreThermalMassKJK) || coreThermalMassKJK <= 0.0 || !Double.isFinite(totalUA)
+        || totalUA <= 0.0) {
+      throw new IllegalStateException(
+          "Cool-down of " + getName() + " needs a core thermal mass above zero, now " + coreThermalMassKJK
+              + " kJ/K, and the UA of a solved exchanger without temperature cross, now " + totalUA + " kW/K");
+    }
+
+    CoolingGasHeatCurve curve = CoolingGasHeatCurve.of(gas, massFlow, ambientTempC);
+    double metalC = ambientTempC;
+    double stepSeconds = totalTimeHours * 3600.0 / timeSteps;
+    addCooldownPoint(curve, 0.0, metalC, totalUA);
+    for (int step = 1; step <= timeSteps && Double.isNaN(cooldownTimeHours); step++) {
+      double elapsed = 0.0;
+      while (elapsed < stepSeconds && metalC > targetTempC && metalC - inletC > COOLDOWN_FINISHED_K) {
+        double difference = metalC - inletC;
+        // The heat flow is written as rate * difference. The rate changes slowly, so an exponential step is stable.
+        double rate = curve.outletAt(metalC, totalUA)[1] / difference / coreThermalMassKJK;
+        double substep = Math.min(stepSeconds - elapsed, LARGEST_COOLDOWN_SUBSTEP / rate);
+        double middleC = inletC + difference * Math.exp(-0.5 * rate * substep);
+        rate = curve.outletAt(middleC, totalUA)[1] / (middleC - inletC) / coreThermalMassKJK;
+        double nextC = inletC + difference * Math.exp(-rate * substep);
+        if (nextC <= targetTempC) {
+          // Find the moment inside the substep at which the target is reached.
+          substep = targetTempC > inletC ? Math.log(difference / (targetTempC - inletC)) / rate : substep;
+          nextC = targetTempC;
+        }
+        metalC = nextC;
+        elapsed += substep;
+      }
+      double hours = ((step - 1) * stepSeconds + Math.min(elapsed, stepSeconds)) / 3600.0;
+      if (metalC <= targetTempC) {
+        cooldownTimeHours = hours;
+      } else {
+        hours = step * stepSeconds / 3600.0;
+      }
+      addCooldownPoint(curve, hours, metalC, totalUA);
+    }
+    if (Double.isNaN(cooldownTimeHours)) {
+      logger.warn("{}: the core is at {} C after {} hours and has not reached the target of {} C", getName(), metalC,
+          totalTimeHours, targetTempC);
+    }
+  }
+
+  /**
+   * Store one point of a cool-down with a cooling gas.
+   *
+   * @param curve heat curve of the cooling gas
+   * @param hours time in hours
+   * @param metalC metal temperature in deg C
+   * @param totalUA heat transfer capacity in kW/K
+   */
+  private void addCooldownPoint(CoolingGasHeatCurve curve, double hours, double metalC, double totalUA) {
+    double[] outlet = curve.outletAt(metalC, totalUA);
+    transientResults.add(new TransientPoint(hours, metalC, outlet[0], outlet[1]));
   }
 
   // ════════════════════════════════════════════════════════════════════
