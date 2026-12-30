@@ -787,6 +787,13 @@ element and charge rows. The final phase, mass, charge and reaction acceptance c
 - Master before the end of December 2026 could still return gas and two oils for a live oil with CaCl2 or MgCl2 brine
   over the whole pressure range. The second oil had not converged, and the brine was missing. In 4000 random states at
   270 to 360 K and 1.5 to 122 bara this happened in 343, and in none after the correction.
+- The same versions could return oil and brine without the gas, with an oil supersaturated with methane. In random states
+  of live oil and brine at 235 to 350 K and 2 to 300 bara this happened in 38 of 3000 without inhibitor, 51 of 3000 with
+  methanol and 327 of 3000 with MEG. The converged oil is now tested for a gas phase, and 3 of the 9000 states are
+  left. Six more states, before and after, give brine only although a gas should form. Most of these nine have two
+  aqueous phases or more than 200 bara. The hydrate temperature follows the gas, so it could be some kelvin too high,
+  or missing. For 7.22 wt% MgCl2 and 17.05 wt% methanol with live oil at 48.94 bara it
+  goes from 274.2 to 271.1 K.
 
 ## References
 

@@ -86,6 +86,8 @@ Phase-set fixes of 29 Nov 2026 that also affect e-CPA and Pitzer: e-CPA returned
 aqueous for some gas/oil/brine feeds (3.5 wt% NaCl or MEG brine at 40 °C), and `SystemPitzer` threw
 `Hybrid EOS-GE TPflash did not produce an acceptable state` for gas with ethane/propane and no oil. Both are fixed;
 after any brine flash compare the phase count with salt-free `SystemSrkCPAstatoil` on the same feed.
+Up to 4.0.0-alpha.2 a flash of live oil and brine could also return oil and brine without the gas (11 % of random states
+with MEG, 1-2 % with methanol or salt alone), which gave a wrong or missing hydrate temperature. This is corrected.
 
 Do not use it for bromide, bicarbonate or other ions: one such ion in automatic mode switches the whole fluid to the
 short-range form (`getIonSolventModel()` returns `SHORT_RANGE`), its parameters are unchecked and the brine density
