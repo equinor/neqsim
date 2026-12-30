@@ -2,7 +2,7 @@ package neqsim.thermo.component;
 
 import neqsim.thermo.ThermodynamicModelSettings;
 import neqsim.thermo.phase.PhaseInterface;
-import neqsim.thermo.phase.PhaseUMRCPAvolcor;
+import neqsim.thermo.phase.PhaseVolumeTranslatedInterface;
 
 /**
  * ComponentUMRCPAvolcor class.
@@ -25,7 +25,7 @@ import neqsim.thermo.phase.PhaseUMRCPAvolcor;
  * @author Even Solbraa
  * @version $Id: $Id
  */
-public class ComponentUMRCPAvolcor extends ComponentUMRCPA {
+public class ComponentUMRCPAvolcor extends ComponentUMRCPA implements ComponentVolumeTranslatedInterface {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
@@ -99,20 +99,14 @@ public class ComponentUMRCPAvolcor extends ComponentUMRCPA {
     cT = calccT();
   }
 
-  /**
-   * Getter for the volume translation parameter c.
-   *
-   * @return c [m^3/mol]
-   */
+  /** {@inheritDoc} */
+  @Override
   public double getc() {
     return c;
   }
 
-  /**
-   * Getter for the temperature derivative of the volume translation parameter.
-   *
-   * @return dc/dT
-   */
+  /** {@inheritDoc} */
+  @Override
   public double getcT() {
     return cT;
   }
@@ -121,43 +115,34 @@ public class ComponentUMRCPAvolcor extends ComponentUMRCPA {
   @Override
   public void Finit(PhaseInterface phase, double temp, double pres, double totMoles, double beta,
       int numberOfComponents, int initType) {
-    Ci = ((PhaseUMRCPAvolcor) phase).calcCi(componentNumber, phase, temp, pres, numberOfComponents);
+    PhaseVolumeTranslatedInterface translated = (PhaseVolumeTranslatedInterface) phase;
+    Ci = translated.calcCi(componentNumber, phase, temp, pres, numberOfComponents);
     if (initType >= 2) {
-      CiT = ((PhaseUMRCPAvolcor) phase).calcCiT(componentNumber, phase, temp, pres, numberOfComponents);
+      CiT = translated.calcCiT(componentNumber, phase, temp, pres, numberOfComponents);
     }
     if (initType >= 3) {
       for (int j = 0; j < numberOfComponents; j++) {
-        Cij[j] = ((PhaseUMRCPAvolcor) phase).calcCij(componentNumber, j, phase, temp, pres, numberOfComponents);
+        Cij[j] = translated.calcCij(componentNumber, j, phase, temp, pres, numberOfComponents);
       }
     }
     // The inherited partial molar volume evaluates dFdNdV, which consumes the current Ci.
     super.Finit(phase, temp, pres, totMoles, beta, numberOfComponents, initType);
   }
 
-  /**
-   * Getter for the first mole-number derivative of C.
-   *
-   * @return C_i
-   */
+  /** {@inheritDoc} */
+  @Override
   public double getCi() {
     return Ci;
   }
 
-  /**
-   * Getter for the cross temperature/mole-number derivative of C.
-   *
-   * @return C_iT
-   */
+  /** {@inheritDoc} */
+  @Override
   public double getCiT() {
     return CiT;
   }
 
-  /**
-   * Getter for the second mole-number derivative of C with respect to component j.
-   *
-   * @param j component index
-   * @return C_ij
-   */
+  /** {@inheritDoc} */
+  @Override
   public double getCij(int j) {
     return Cij[j];
   }
@@ -167,19 +152,21 @@ public class ComponentUMRCPAvolcor extends ComponentUMRCPA {
   public double dFdN(PhaseInterface phase, int numberOfComponents, double temperature, double pressure) {
     // super.dFdN() already contains the untranslated PR cubic term (Fn + FB*Bi + FD*Ai) plus the
     // CPA association contribution. Add the consistent volume-translation cross term FC*Ci.
-    return super.dFdN(phase, numberOfComponents, temperature, pressure) + ((PhaseUMRCPAvolcor) phase).FC() * getCi();
+    return super.dFdN(phase, numberOfComponents, temperature, pressure)
+        + ((PhaseVolumeTranslatedInterface) phase).FC() * getCi();
   }
 
   /** {@inheritDoc} */
   @Override
   public double dFdNdV(PhaseInterface phase, int numberOfComponents, double temperature, double pressure) {
-    return super.dFdNdV(phase, numberOfComponents, temperature, pressure) + ((PhaseUMRCPAvolcor) phase).FCV() * getCi();
+    return super.dFdNdV(phase, numberOfComponents, temperature, pressure)
+        + ((PhaseVolumeTranslatedInterface) phase).FCV() * getCi();
   }
 
   /** {@inheritDoc} */
   @Override
   public double dFdNdT(PhaseInterface phase, int numberOfComponents, double temperature, double pressure) {
-    PhaseUMRCPAvolcor pv = (PhaseUMRCPAvolcor) phase;
+    PhaseVolumeTranslatedInterface pv = (PhaseVolumeTranslatedInterface) phase;
     double locCT = pv.getCT();
     double locFnC = pv.FnC();
     double locFBC = pv.FBC();
@@ -195,14 +182,14 @@ public class ComponentUMRCPAvolcor extends ComponentUMRCPA {
   /** {@inheritDoc} */
   @Override
   public double dFdNdN(int j, PhaseInterface phase, int numberOfComponents, double temperature, double pressure) {
-    PhaseUMRCPAvolcor pv = (PhaseUMRCPAvolcor) phase;
+    PhaseVolumeTranslatedInterface pv = (PhaseVolumeTranslatedInterface) phase;
     double locFnC = pv.FnC();
     double locFBC = pv.FBC();
     double locFCD = pv.FCD();
     double locFC = pv.FC();
     double locFCC = pv.FCC();
     ComponentEosInterface[] compArray = (ComponentEosInterface[]) phase.getcomponentArray();
-    double locCj = ((ComponentUMRCPAvolcor) compArray[j]).getCi();
+    double locCj = ((ComponentVolumeTranslatedInterface) compArray[j]).getCi();
     double deltaC = locFnC * locCj + locFBC * locCj * getBi()
         + (locFnC + locFCC * locCj + locFBC * compArray[j].getBi() + locFCD * compArray[j].getAi()) * getCi()
         + locFC * getCij(j) + locFCD * locCj * getAi();

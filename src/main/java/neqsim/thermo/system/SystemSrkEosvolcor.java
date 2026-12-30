@@ -3,8 +3,8 @@ package neqsim.thermo.system;
 import neqsim.thermo.phase.PhaseSrkEosvolcor;
 
 /**
- * This class defines a thermodynamic system using the Peng-Robinson equation of state with volume correction (Pénéloux
- * shift).
+ * This class defines a thermodynamic system using the Soave-Redlich-Kwong (SRK) equation of state with volume
+ * correction (Pénéloux shift).
  *
  * <p>
  * The volume correction improves volumetric predictions (density, molar volume) without affecting phase equilibrium
@@ -18,8 +18,8 @@ import neqsim.thermo.phase.PhaseSrkEosvolcor;
  * </ul>
  *
  * <p>
- * The translation parameter is calculated using the correlation: c = (0.1154 - 0.4406 * (0.29056 - 0.08775 * ω)) * R *
- * Tc / Pc
+ * The default translation parameter uses the SRK Pénéloux correlation: {@code c = 0.40768 * (0.29441 - Z_RA) * R * Tc /
+ * Pc}.
  * </p>
  *
  * @author Even Solbraa
@@ -30,14 +30,14 @@ public class SystemSrkEosvolcor extends SystemSrkEos {
   private static final long serialVersionUID = 1000;
 
   /**
-   * Constructor for SystemPrEosvolcor.
+   * Constructor for SystemSrkEosvolcor.
    */
   public SystemSrkEosvolcor() {
     this(298.15, 1.0);
   }
 
   /**
-   * Constructor for SystemPrEosvolcor.
+   * Constructor for SystemSrkEosvolcor.
    *
    * @param T The temperature in unit Kelvin
    * @param P The pressure in unit bara (absolute pressure)
