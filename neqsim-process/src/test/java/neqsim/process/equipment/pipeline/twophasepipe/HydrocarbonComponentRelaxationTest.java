@@ -277,6 +277,7 @@ class HydrocarbonComponentRelaxationTest {
           "Source batch {}: legacy {} ns/cell, component-target {} ns/cell; checksum {}", batch, legacyNanos / 50000.0,
           targetNanos / 50000.0, checksum);
     }
+    java.nio.file.Files.createDirectories(java.nio.file.Paths.get("target"));
     java.nio.file.Files.write(java.nio.file.Paths.get("target/hydrocarbon-source-benchmark.csv"),
         timings.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
     assertTrue(Double.isFinite(checksum));

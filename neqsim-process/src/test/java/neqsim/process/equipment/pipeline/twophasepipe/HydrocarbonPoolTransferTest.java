@@ -257,6 +257,7 @@ class HydrocarbonPoolTransferTest {
       LogManager.getLogger(HydrocarbonPoolTransferTest.class)
           .info("Hydrocarbon-pool source batch {}: {} ns/cell; checksum {}", batch, nanosPerCell, checksum);
     }
+    java.nio.file.Files.createDirectories(java.nio.file.Paths.get("target"));
     java.nio.file.Files.write(java.nio.file.Paths.get("target/hydrocarbon-pool-source-benchmark.csv"),
         timings.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
     assertTrue(Double.isFinite(checksum));
