@@ -72,7 +72,16 @@ when that volume is far from the reported one. For the cases above with SRK it i
 the inlet. Use SRK-CPA when the temperature rise matters.
 
 The efficiency is a fraction, above 0 and at most 1. Any other value stops the run with an error,
-so 75 % must be given as 0.75. `ESPPump` is an exception and takes percent.
+so 75 % must be given as 0.75. `ESPPump` accepts the existing fraction or percent convention for pump efficiency.
+Its **gas separator efficiency** is always a finite fraction from 0 to 1.
+
+For an ESP, the pressure-rise screening relation is $\Delta p=\rho_L g H_{\mathrm{degraded}}$.
+For coexisting oil and aqueous liquids, $\rho_L=\sum_i m_i/\sum_i(m_i/\rho_i)$ (mass over corrected
+liquid volume, using reported phase densities). Gas is excluded from this density because the existing
+GVF degradation model accounts for free gas separately. A gas-only inlet cannot lift liquid, even
+with an idealized separator. `getLiquidDensityForHead()` and the optional pump result field
+`liquidDensityForHead` expose the actual density used in kg/m³; no value is reported when stalled.
+This is a homogeneous-liquid head model, not a vendor-qualified multiphase ESP map.
 
 The model is for liquid. In process JSON, a pump with more than 1 vol% gas at the inlet gives a warning.
 `getInletGasVolumeFraction()` returns the value.
