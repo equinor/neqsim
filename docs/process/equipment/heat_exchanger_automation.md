@@ -75,7 +75,7 @@ Each cell receives an equal fraction of the configured fluid volumes, wall mass
 and heat-transfer area; the film coefficients are the configured constant values.
 The nonlinear backward-Euler solve evaluates actual NeqSim enthalpy and Cp,
 using a bounded Newton iteration and EJML. The reported thermal ledger includes
-both fluid enthalpy inventories and the wall. It is a constant-pressure thermal
+both fluid enthalpy inventories and the wall. The default is a constant-pressure thermal
 model, with mass flow in kg/s, enthalpy in J/kg, wall Cp in J/(kg K), area in m²,
 film coefficients in W/(m² K), nominal volumes in m³ and time in seconds.
 
@@ -84,14 +84,48 @@ volume. Changing the cell count after initialization requires a new `run`.
 `getWallTemperature` reports the equal-mass wall-average temperature.
 The volumes are initialization inputs; constant geometric volume,
 thermal expansion and pressure evolution are not solved. Zero nominal fluid
-volume gives an algebraic fluid node. Both inlet flows must stay positive.
-Pressure, composition, salinity and supported thermodynamic model parameters
+volume gives an algebraic fluid node. Zero flow requires positive holdup on that side.
+By default pressure is fixed. Composition, salinity and supported thermodynamic model parameters
 remain fixed during transient execution. Reinitialize deliberately with `run`
 after changing the inventory basis. The audited fluid classes are `SystemSrkEos`,
 `SystemPrEos`, `SystemWaterIF97` and `SystemSeawater`, with classical cubic-EOS
 mixing for the EOS fluids. Other classes and mixing rules fail closed.
 Composition comparison accepts mole-fraction roundoff below 1e-9, which arises
 when the flow of a connected stream is reset every interval.
+
+### Imposed pump or header pressure
+
+Call `process.validateSetup()` before stepping. For direct stream connections
+from a dynamic pump to a fixed-pressure thermal exchanger, the warning names
+both units and the zero-based side. For other headers check the boundary
+manually. A pump operating at constant pressure remains compatible.
+
+For a single-phase circuit with an externally imposed pressure, configure
+the exchanger before initializing its inventory.
+
+```java
+hx.setDynamicModelEnabled(true);
+hx.setThermalVariablePressureEnabled(true);
+hx.run(); // Initialize at the original pressure before changing the pump target.
+UUID id = UUID.randomUUID();
+pump.runTransient(0.5, id);
+hx.runTransient(0.5, id);
+double pressureWorkJ = hx.getLastThermalBalance().getPressureWorkJ();
+```
+
+Each side follows its own inlet pressure uniformly. Equal inlet and outlet
+mass flows keep cell masses fixed. The effective cell volume follows density,
+so this model assumes a compliant inventory. For each cell the solver adds
+`(mass / startDensity) * (endPressurePa - startPressurePa)` to the enthalpy
+balance. This first-order approximation to the integral of V dP is positive
+for compression. The residual is the change in fluid enthalpy plus wall energy
+minus net advected enthalpy and minus this pressure term. Pump shaft work
+already enters through the inlet state.
+
+Refine the timestep for rapid changes. The model excludes pressure loss,
+rigid-volume mass redistribution and phase changes. Equilibrium cells are
+incompatible. Switching pressure mode requires reinitialization. The pump
+regression uses synthetic n-heptane data and checks numerical closure only.
 
 ### Second-order cells
 
@@ -147,7 +181,7 @@ as assumptions; numerical refinement does not establish field validation.
 
 ## Evidence, repeatability and restart
 
-`getLastThermalBalance` exposes interval accumulation, boundary energy and
+`getLastThermalBalance` exposes interval accumulation, boundary energy, pressure work and
 residual in joules. Reusing a physical UUID recomputes from that interval's
 retained start state and advances the clock once; use a new UUID for each next
 interval. Changing the duration for an existing UUID is rejected. Native
@@ -208,8 +242,8 @@ The first transient interval initializes inventory from the currently published 
 on the live inlet pressure/composition basis. To start instead from the thermal model's equilibrium,
 call `run()` after enabling. Disabling returns to the established steady calculation; a subsequent
 enable starts a new inventory. Thermal mode requires positive wall capacity, film coefficients and
-area, nonnegative nominal fluid volumes, positive flows, and fixed pressure/composition single-phase
-fluids. External or specified heat boundaries are rejected before changing the mode.
+area, nonnegative nominal fluid volumes, nonnegative flows and fixed composition.
+The default uses fixed pressure and a single phase on each side. External or specified heat boundaries are rejected before changing the mode.
 
 Snapshots cover the concrete enabled exchanger, both outlets, inherited heater specifications,
 utility specification and internal port result. Unsupported subclasses, mutable rating calculators,
