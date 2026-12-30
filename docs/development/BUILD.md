@@ -419,7 +419,7 @@ Copy-Item target\neqsim-3.5.0-shaded.jar <path-to-python-neqsim> -Force
 ```bash
 ./mvnw javadoc:javadoc
 ```
-Output: `target/site/apidocs/index.html`
+Output: `neqsim-process/target/reports/apidocs/index.html`
 
 ### Generate Test Coverage Report
 ```bash
