@@ -648,10 +648,10 @@ qualified `RefineryBinaryBlendEnvelope` endpoint. Input reversal preserves the p
 An infeasible problem, invalid property, non-finite solver result, failed mass closure, or failed
 property reconstruction stops without returning a recipe.
 
-The optimizer uses NeqSim's existing Apache Commons Math simplex dependency. It returns one
-minimum-cost feasible vertex; it does not claim that the recipe is unique when costs or constraints
-are degenerate. Costs must share one currency-per-mass basis, source properties must already be
-resolved on their documented bases, and all viscosities must refer to the supplied common
+The optimizer uses NeqSim's existing ojAlgo linear optimization dependency and accepts only a
+solver result reported as optimal. It does not claim that the recipe is unique when costs or
+constraints are degenerate. Costs must share one currency-per-mass basis, source properties must
+already be resolved on their documented bases, and all viscosities must refer to the supplied common
 temperature.
 
 The SG/API, sulfur, and nitrogen rules retain the existing public DOE/OEDI assay provenance. The

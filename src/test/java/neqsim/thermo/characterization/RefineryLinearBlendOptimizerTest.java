@@ -68,6 +68,45 @@ public class RefineryLinearBlendOptimizerTest {
         reversed.getViscosityBlend().getKinematicViscosityCSt(), 1.0e-9);
   }
 
+  /** A nonbinding quality envelope selects the cheapest source. */
+  @Test
+  public void nonbindingQualityConstraintsSelectCheapestSource() {
+    RefineryLinearBlendOptimizer.Result result = RefineryLinearBlendOptimizer.optimizeMinimumCost(
+        new double[] {2.0, 1.0, 3.0}, new double[] {0.85, 0.80, 0.75}, new double[] {0.03, 0.01, 0.002},
+        new double[] {0.003, 0.001, 0.0002}, new double[] {600.0, 300.0, 50.0}, 50.0, 0.0, 100.0, 0.1, 0.1, 1.0,
+        1000.0);
+    assertArrayEquals(new double[] {0.0, 1.0, 0.0}, result.getSourceMassFractions(), 1.0e-9);
+    assertEquals(1.0, result.getUnitCostPerMass(), 1.0e-9);
+  }
+
+  /** Equally cheap sources need not produce a unique recipe. */
+  @Test
+  public void alternateOptimaPreserveCostAndQuality() {
+    RefineryLinearBlendOptimizer.Result result = RefineryLinearBlendOptimizer.optimizeMinimumCost(
+        new double[] {1.0, 1.0, 2.0}, new double[] {0.85, 0.80, 0.75}, new double[] {0.03, 0.01, 0.002},
+        new double[] {0.003, 0.001, 0.0002}, new double[] {600.0, 300.0, 50.0}, 50.0, 0.0, 100.0, 0.1, 0.1, 1.0,
+        1000.0);
+    double[] fractions = result.getSourceMassFractions();
+    assertEquals(1.0, Arrays.stream(fractions).sum(), 1.0e-9);
+    assertTrue(Arrays.stream(fractions).allMatch(fraction -> fraction >= 0.0));
+    assertEquals(0.0, fractions[2], 1.0e-9);
+    assertEquals(1.0, result.getUnitCostPerMass(), 1.0e-9);
+    assertTrue(result.getAssayBlend().getSulfurMassFraction() <= 0.1);
+  }
+
+  /** Consistent changes of cost units preserve the sulfur-bound optimum. */
+  @Test
+  public void scaledCostsPreserveBindingOptimum() {
+    for (double scale : new double[] {1.0e-4, 1.0e6}) {
+      RefineryLinearBlendOptimizer.Result result = RefineryLinearBlendOptimizer.optimizeMinimumCost(
+          new double[] {scale, 2.0 * scale, 3.0 * scale}, new double[] {0.85, 0.80, 0.75},
+          new double[] {0.030, 0.010, 0.002}, new double[] {0.003, 0.001, 0.0002}, new double[] {600.0, 300.0, 50.0},
+          50.0, 30.0, 60.0, 0.015, 0.01, 50.0, 600.0);
+      assertEquals(1.75, result.getUnitCostPerMass() / scale, 1.0e-9);
+      assertEquals(0.015, result.getAssayBlend().getSulfurMassFraction(), 1.0e-9);
+    }
+  }
+
   @Test
   public void resultFractionsAreDefensive() {
     RefineryLinearBlendOptimizer.Result result = threeSourceResult(false);
