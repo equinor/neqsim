@@ -535,8 +535,10 @@ and returns actionable fix suggestions.
 - Composition sums are reasonable
 - Process equipment types are recognized
 - Duplicate equipment names detected
-- Fields that the tool does not read (`UNKNOWN_FIELD`, a warning with the closest known name), for the tools
-  listed in the [server guide](../../docs/integration/mcp_server_guide.md)
+- Fields that the tool does not read (`UNKNOWN_FIELD`, a warning with an unambiguous suggestion when available),
+  for the request routes listed in the [server guide](../../docs/integration/mcp_server_guide.md).
+  Other routes, including water hammer through `runPipeline`, disclose that the unknown-field check was skipped.
+  Schema violations, including `additionalProperties: false`, remain errors.
 - Number limits, array sizes, map values and component names for `{"tool": ..., "input": {...}}`
 - Unknown tool names (`UNKNOWN_TOOL`), and flash input without the temperature or pressure that the flash type
   needs (`MISSING_CONDITION`)

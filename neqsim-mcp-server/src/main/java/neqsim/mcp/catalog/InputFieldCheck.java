@@ -23,7 +23,7 @@ import neqsim.mcp.runners.FlatArguments;
  * <p>
  * A runner uses its default when a field is missing. A misspelled field therefore gives a result for another case than
  * the caller asked for. This check walks through the input and the input schema of the tool side by side, and reports
- * every field that the schema does not have, with the most similar known name.
+ * every field that the schema does not have, with a similar known name when the suggestion is unambiguous.
  * </p>
  *
  * <p>
@@ -91,6 +91,18 @@ public final class InputFieldCheck {
   }
 
   /**
+   * Tells whether unknown-field checking covers this particular request, not just the tool name. The water-hammer route
+   * of the pipeline tool uses a different schema and must not be reported as checked.
+   *
+   * @param toolName snake_case tool name
+   * @param arguments input of the tool
+   * @return true if the unknown-field check applies
+   */
+  public static boolean covers(String toolName, JsonObject arguments) {
+    return covers(toolName) && !(PIPELINE.equals(toolName) && isWaterHammer(arguments));
+  }
+
+  /**
    * Finds the fields that a tool does not read.
    *
    * @param toolName snake_case tool name
@@ -98,7 +110,7 @@ public final class InputFieldCheck {
    * @return unused fields in the order of the input, empty when there are none or when the tool is not covered
    */
   public static List<UnusedField> find(String toolName, JsonObject arguments) {
-    if (!covers(toolName) || PIPELINE.equals(toolName) && isWaterHammer(arguments)) {
+    if (!covers(toolName, arguments)) {
       return Collections.emptyList();
     }
     JsonObject schema = SCHEMAS.computeIfAbsent(toolName,
@@ -110,6 +122,49 @@ public final class InputFieldCheck {
         : Collections.emptySet();
     collect(schema, input, "", alsoKnown, unused);
     return unused;
+  }
+
+  /**
+   * Checks only the named fields of fluid definitions in a single process area. Component names, cut data and other
+   * nested objects are not field names at this level. The rest of the process input is not a complete schema.
+   *
+   * @param process single-area process definition
+   * @return unused top-level fluid fields, qualified by their input path
+   */
+  public static List<UnusedField> findProcessFluidFields(JsonObject process) {
+    JsonObject schema = SCHEMAS.computeIfAbsent("run_process",
+        name -> JsonParser.parseString(SchemaCatalog.getSchema(name, "input")).getAsJsonObject());
+    JsonObject properties = schema.getAsJsonObject("properties").getAsJsonObject("fluid").getAsJsonObject("properties");
+    List<UnusedField> unused = new ArrayList<>();
+    collectFluidFields(process.get("fluid"), "fluid", properties, Set.of("temperature_C", "pressure_bara"), unused);
+    if (process.has("fluids") && process.get("fluids").isJsonObject()) {
+      for (Map.Entry<String, JsonElement> named : process.getAsJsonObject("fluids").entrySet()) {
+        collectFluidFields(named.getValue(), "fluids." + named.getKey(), properties, Collections.emptySet(), unused);
+      }
+    }
+    return unused;
+  }
+
+  /**
+   * Checks the fields at one fluid definition level without inspecting its data-valued keys.
+   *
+   * @param definition fluid input
+   * @param path path to the definition
+   * @param properties advertised builder fields
+   * @param aliases additional accepted fields
+   * @param unused findings to append
+   */
+  private static void collectFluidFields(JsonElement definition, String path, JsonObject properties,
+      Set<String> aliases, List<UnusedField> unused) {
+    if (definition == null || !definition.isJsonObject()) {
+      return;
+    }
+    JsonObject input = definition.getAsJsonObject();
+    for (String name : input.keySet()) {
+      if (!properties.has(name) && !aliases.contains(name) && !NOTES.contains(name)) {
+        unused.add(new UnusedField(path + "." + name, name, suggest(name, properties, Collections.emptySet(), input)));
+      }
+    }
   }
 
   /**

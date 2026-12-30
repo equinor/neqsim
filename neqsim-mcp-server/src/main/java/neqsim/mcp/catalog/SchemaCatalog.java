@@ -227,6 +227,18 @@ public final class SchemaCatalog {
     fluid.put("type", "object");
     fluid.put("description", "Thermodynamic fluid definition with model, T, P, components, and mixing rule");
     Map<String, Object> petroleum = new LinkedHashMap<>();
+    petroleum.put("model", stringProp("Thermodynamic model"));
+    petroleum.put("temperature", Map.of("description", "Temperature in K, or a value with unit"));
+    petroleum.put("pressure", Map.of("description", "Pressure in bara, or a value with unit"));
+    petroleum.put("components", objectProp("Component-to-amount map"));
+    petroleum.put("mixingRule", Map.of("description", "Mixing rule name or number"));
+    petroleum.put("characterizedComponents", typedArraySchema("Characterized petroleum pseudo-components"));
+    petroleum.put("componentProperties", typedArraySchema("Overrides for existing component properties"));
+    petroleum.put("e300", objectProp("Embedded E300 deck and digest"));
+    petroleum.put("mercuryContent",
+        Map.of("type", "array", "description", "Mercury content and unit for an E300 UMR fluid"));
+    petroleum.put("useVolumeCorrection", boolProp("Enable the EOS volume correction"));
+    petroleum.put("multiPhaseCheck", boolProp("Enable multiphase equilibrium checking"));
     petroleum.put("tbpFractions", typedArraySchema("Cuts with name, moleFraction, molarMass_kg_mol and density_g_cm3"));
     petroleum.put("plusFraction", objectProp("Same cut fields plus groups for Pedersen PVT lumping. Include water"
         + " in components. All mole fractions including cuts must sum to one. Use model CPA and mixingRule 10 for SRK-CPA."));
