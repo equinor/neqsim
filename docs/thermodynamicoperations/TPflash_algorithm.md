@@ -402,7 +402,20 @@ $$\frac{dg}{d\beta} = -\sum_{i=1}^{N_c} \frac{z_i (K_i - 1)^2}{[1 + \beta(K_i - 
 NeqSim implements two Rachford-Rice solvers:
 
 1. **Michelsen (2001)**: Newton-Raphson with bisection fallback
-2. **Nielsen (2023)**: Robust reformulation avoiding round-off errors
+2. **Nielsen (2023)** uses a transformed equation to reduce round-off error. This is the default.
+
+The default solver can drop terms with an equilibrium ratio of exactly one because
+their contribution to the residual is zero. It uses a direct solution when the two
+remaining components have positive mole fractions and their nonionic equilibrium
+ratios lie on opposite sides of one.
+Writing $\Delta_i = K_i - 1$ and multiplying through by both denominators gives
+
+$$\beta = -\frac{z_1\Delta_1 + z_2\Delta_2}{(z_1+z_2)\Delta_1\Delta_2}.$$
+
+This avoids iteration and preserves small differences when both ratios approach
+one. The solver bounds the result by the configured minimum phase fraction.
+For both array-based solvers, `getBeta()` returns the vapor and liquid fractions
+in that order, including after a single-phase result.
 
 The method can be selected via:
 ```java
