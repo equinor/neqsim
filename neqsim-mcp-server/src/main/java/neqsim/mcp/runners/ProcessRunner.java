@@ -41,6 +41,7 @@ import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.util.report.ProcessValidator;
 import neqsim.process.processmodel.SimulationResult;
 import neqsim.process.processmodel.diagram.DrawioPfdExporter;
+import neqsim.process.mechanicaldesign.compressor.CompressorMechanicalDesign;
 
 /**
  * Stateless process simulation runner for MCP integration.
@@ -1319,7 +1320,7 @@ public class ProcessRunner {
           item.addProperty("status", "sized");
           item.addProperty("provenance", "generated_screening");
           if (unit instanceof Compressor) {
-            item.addProperty("warning", "Generated compressor map is a screening estimate, not vendor-certified.");
+            describeCompressorSizing((Compressor) unit, item);
           }
           if (hasSingleProcessStream(unit)) {
             item.add("thermalDesign", GSON.toJsonTree(((Heater) unit).getMechanicalDesign().getThermalDesignSummary()));
@@ -1342,6 +1343,35 @@ public class ProcessRunner {
     report.addProperty("failedCount", failedCount);
     report.add("equipment", equipment);
     return report;
+  }
+
+  /**
+   * Adds the result of compressor auto-sizing: the selected type and size, and what the sizing does not qualify.
+   *
+   * @param compressor sized compressor
+   * @param item report entry of the compressor
+   */
+  private static void describeCompressorSizing(Compressor compressor, JsonObject item) {
+    CompressorMechanicalDesign design = compressor.getMechanicalDesign();
+    if (compressor.getCompressorType() != null) {
+      item.addProperty("compressorType", design.getDesignedType().getLabel());
+      item.addProperty("compressorTypeReason", design.getCompressorTypeReason());
+    }
+    if (design.getPositiveDisplacementSizing() == null) {
+      item.addProperty("warning", "Generated compressor map is a screening estimate, not vendor-certified.");
+      return;
+    }
+    item.add("compressorDesign", GSON.toJsonTree(design.getPositiveDisplacementSizing().toMap()));
+    if (!design.isGeometryAndWeightValid()) {
+      item.addProperty("warning", design.getImpellerSizingWarning());
+      return;
+    }
+    item.addProperty("driverPower_kW", design.getDriverPower());
+    item.addProperty("packageWeight_kg", design.getWeightTotal());
+    item.addProperty("packageLength_m", design.getModuleLength());
+    item.addProperty("packageWidth_m", design.getModuleWidth());
+    item.addProperty("packageHeight_m", design.getModuleHeight());
+    item.addProperty("warning", "Size, weight and footprint are screening estimates, not a vendor selection.");
   }
 
   /**

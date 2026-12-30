@@ -428,6 +428,9 @@ public class Compressor extends TwoPortEquipment
   /** Previous polytropic head used as an initial estimate for chart convergence. */
   private double previousPolyHead = 0.0;
 
+  /** Compressor type for the mechanical design, or null for the centrifugal default. */
+  private String compressorType = null;
+
   /** Lazy mechanical-design model. */
   CompressorMechanicalDesign mechanicalDesign;
 
@@ -7929,6 +7932,32 @@ public class Compressor extends TwoPortEquipment
     initMechanicalDesign();
     getMechanicalDesign().calcDesign();
 
+    // Dynamic-machine curves with surge and stonewall do not describe a screw or reciprocating compressor
+    boolean centrifugal = getMechanicalDesign().getPositiveDisplacementSizing() == null;
+    if (centrifugal) {
+      attachTemplateMap(safetyFactor);
+    }
+    setDesignCapacity(safetyFactor);
+
+    if (centrifugal) {
+      // Enable speed solving - compressor will calculate speed from pressure ratio
+      setSolveSpeed(true);
+    }
+
+    // Reinitialize capacity constraints with updated design values
+    reinitializeCapacityConstraints();
+
+    autoSized = true;
+    logger.info("Compressor {} auto-sized as {}, safety factor {}", getName(), getMechanicalDesign().getDesignedType(),
+        safetyFactor);
+  }
+
+  /**
+   * Generate a map from the curve template at the operating point, attach it and set the speed limits from it.
+   *
+   * @param safetyFactor speed margin above the operating point
+   */
+  private void attachTemplateMap(double safetyFactor) {
     // Generate compressor curves from template scaled to current operating point
     CompressorChartGenerator chartGenerator = new CompressorChartGenerator(this);
     chartGenerator.setChartType("interpolate and extrapolate");
@@ -7961,7 +7990,14 @@ public class Compressor extends TwoPortEquipment
     if (!Double.isNaN(chartMinSpeed) && chartMinSpeed > 0 && chartMinSpeed < Double.MAX_VALUE) {
       setMinimumSpeed(chartMinSpeed);
     }
+  }
 
+  /**
+   * Set design power and design flow with a margin above the operating point.
+   *
+   * @param safetyFactor margin above the operating point
+   */
+  private void setDesignCapacity(double safetyFactor) {
     // Apply safety factor to power design value
     // This ensures the compressor is sized with margin above current operating
     // power
@@ -7999,16 +8035,6 @@ public class Compressor extends TwoPortEquipment
     getMechanicalDesign().setMaxDesignGassVolumeFlow(designFlowM3h);
     logger.debug("Set maxDesignVolumeFlow to {} m3/hr (current {} m3/hr * safety factor {})", designFlowM3h,
         currentFlowM3h, safetyFactor);
-
-    // Enable speed solving - compressor will calculate speed from pressure ratio
-    setSolveSpeed(true);
-
-    // Reinitialize capacity constraints with updated design values
-    reinitializeCapacityConstraints();
-
-    autoSized = true;
-    logger.info("Compressor {} auto-sized with {} template, {} speed curves, solveSpeed=true, safety factor {}",
-        getName(), curveTemplate, numberOfSpeedCurves, safetyFactor);
   }
 
   /** {@inheritDoc} */
@@ -8080,7 +8106,13 @@ public class Compressor extends TwoPortEquipment
       sb.append("\n--- Mechanical Design ---\n");
       CompressorMechanicalDesign mechDesign = getMechanicalDesign();
       sb.append("Number of Stages: ").append(mechDesign.getNumberOfStages()).append("\n");
-      sb.append("Impeller Diameter: ").append(String.format("%.0f mm", mechDesign.getImpellerDiameter())).append("\n");
+      if (mechDesign.getPositiveDisplacementSizing() != null) {
+        sb.append("Compressor Type: ").append(mechDesign.getDesignedType().getLabel()).append(", ")
+            .append(mechDesign.getPositiveDisplacementSizing().getFrame()).append("\n");
+      } else {
+        sb.append("Impeller Diameter: ").append(String.format("%.0f mm", mechDesign.getImpellerDiameter()))
+            .append("\n");
+      }
       sb.append("Driver Power: ").append(String.format("%.0f kW", mechDesign.getDriverPower())).append("\n");
     }
 
@@ -8112,12 +8144,38 @@ public class Compressor extends TwoPortEquipment
       CompressorMechanicalDesign mechDesign = getMechanicalDesign();
       Map<String, Object> mechReport = new LinkedHashMap<String, Object>();
       mechReport.put("numberOfStages", mechDesign.getNumberOfStages());
-      mechReport.put("impellerDiameter_mm", mechDesign.getImpellerDiameter());
+      if (mechDesign.getPositiveDisplacementSizing() != null) {
+        mechReport.put("compressorType", mechDesign.getDesignedType().getLabel());
+        mechReport.put("compressorTypeReason", mechDesign.getCompressorTypeReason());
+        mechReport.put("positiveDisplacementSizing", mechDesign.getPositiveDisplacementSizing().toMap());
+      } else {
+        mechReport.put("impellerDiameter_mm", mechDesign.getImpellerDiameter());
+      }
       mechReport.put("driverPower_kW", mechDesign.getDriverPower());
       report.put("mechanicalDesign", mechReport);
     }
 
     return new GsonBuilder().setPrettyPrinting().create().toJson(report);
+  }
+
+  /**
+   * Set the compressor type for mechanical design and auto-sizing. The process calculation does not depend on it.
+   *
+   * @param type auto, centrifugal, screw or reciprocating; null restores the centrifugal default
+   * @throws IllegalArgumentException if the type is unknown
+   */
+  public void setCompressorType(String type) {
+    compressorType = type == null ? null
+        : neqsim.process.mechanicaldesign.compressor.CompressorType.fromName(type).getLabel();
+  }
+
+  /**
+   * Get the compressor type that was asked for.
+   *
+   * @return auto, centrifugal, screw, reciprocating, or null when none was set
+   */
+  public String getCompressorType() {
+    return compressorType;
   }
 
   /**

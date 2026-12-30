@@ -301,7 +301,7 @@ public final class SchemaCatalog {
             + "Separator entrainment takes an array of objects: value (fraction 0-1), specType (mole/mass/volume, default volume), "
             + "specifiedStream (feed/product, default product, shared), phaseFrom and phaseTo. "
             + "ThreePhaseSeparator uses distinct gas/oil/aqueous phases; use oil to aqueous for oil carry-over, not efficiency.");
-    propsObj.put("properties", compressorSpeedProperties());
+    propsObj.put("properties", compressorProperties());
     unitProps.put("properties", propsObj);
     processItems.put("properties", unitProps);
     processItems.put("required", Arrays.asList("type", "name"));
@@ -482,19 +482,24 @@ public final class SchemaCatalog {
   }
 
   /**
-   * Lists the equipment properties that decide the outlet pressure of a compressor with a map. They are declared where
-   * a schema-driven client looks for them, with the same text as {@code x-mappedCompressor}. No type is given, because
-   * most equipment properties accept both a number and a value with unit. Other properties remain allowed.
+   * Lists the equipment properties that decide the outlet pressure of a compressor with a map, and its type. They are
+   * declared where a schema-driven client looks for them, with the same text as {@code x-mappedCompressor}. No type is
+   * given, because most equipment properties accept both a number and a value with unit. Other properties remain
+   * allowed.
    *
    * @return property schemas for the {@code properties} object of a unit
    */
-  private static Map<String, Object> compressorSpeedProperties() {
+  private static Map<String, Object> compressorProperties() {
     Map<String, Object> declared = new LinkedHashMap<>();
     declared.put("outletPressure", Map.of("description", "Outlet pressure as [value, unit]. For a Compressor with a "
         + "compressorChart it is not a target unless solveSpeed is true"));
     for (Map.Entry<String, Object> entry : mappedCompressorGuide().entrySet()) {
       declared.put(entry.getKey(), Map.of("description", "Compressor with a map: " + entry.getValue()));
     }
+    declared.put("compressorType", Map.of("description",
+        "Compressor: auto, centrifugal (default), screw or reciprocating. The machine that mechanical design, cost and "
+            + "autoSizing use, with weight, footprint and the reason for the choice. It does not change the calculated "
+            + "power or temperature"));
     return declared;
   }
 

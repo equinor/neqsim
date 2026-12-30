@@ -3029,6 +3029,16 @@ public class JsonProcessBuilder {
         }
         continue;
       }
+      if ("compressorType".equals(propName) && equipment instanceof Compressor) {
+        try {
+          ((Compressor) equipment).setCompressorType(entry.getValue().getAsString());
+        } catch (RuntimeException ex) {
+          errors.add(new SimulationResult.ErrorDetail("INVALID_COMPRESSOR_TYPE",
+              "Unknown compressorType on " + equipment.getName(), equipment.getName(),
+              "Use auto, centrifugal, screw or reciprocating."));
+        }
+        continue;
+      }
       if (handledProps.contains(propName)) {
         continue;
       }

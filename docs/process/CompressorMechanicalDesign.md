@@ -1,6 +1,6 @@
 ---
 title: Compressor Mechanical Design
-description: "Mechanical design calculations for centrifugal compressors in NeqSim: staging, impeller sizing, casing wall thickness per ASME VIII, flange rating per ASME B16.5, nozzle loads per API 617, NACE MR0175 compliance, thermal growth, split-line bolting, and barrel casing design."
+description: "Mechanical design calculations for compressors in NeqSim: centrifugal, screw or reciprocating type, staging, impeller sizing, casing wall thickness per ASME VIII, flange rating per ASME B16.5, nozzle loads per API 617, NACE MR0175 compliance, thermal growth, split-line bolting, and barrel casing design."
 ---
 
 # Compressor Mechanical Design
@@ -35,6 +35,75 @@ The mechanical design module provides sizing and design calculations for centrif
 | ASME B16.5 | Pipe Flanges and Flanged Fittings (NPS 1/2–24) |
 | ASME B16.47 | Large Diameter Steel Flanges (NPS 26–60) |
 | NACE MR0175 / ISO 15156 | Materials for Sour (H2S) Service |
+
+## Compressor Type
+
+The design is centrifugal by default. `Compressor.setCompressorType(...)`, or `compressorType` in
+the JSON properties of a compressor, selects another machine:
+
+| Value | Design |
+|-------|--------|
+| not set, `centrifugal` | Centrifugal, as described under Design Calculations |
+| `screw` | Oil-injected twin screw, one stage, direct-driven motor |
+| `reciprocating` | Balanced-opposed frame with double-acting cylinders |
+| `auto` | The first type that fits the duty |
+
+```java
+compressor.setCompressorType("auto");
+compressor.run();
+CompressorMechanicalDesign design = compressor.getMechanicalDesign();
+design.calcDesign();
+String type = design.getDesignedType().getLabel();
+String reason = design.getCompressorTypeReason();
+double weight = design.getWeightTotal();
+boolean usable = design.isGeometryAndWeightValid();
+```
+
+Below 1500 kW shaft power `auto` tries screw, reciprocating and centrifugal in that order. From
+1500 kW it tries centrifugal first. The limit is a screening value. A compressor with an active
+performance map stays centrifugal. `getCompressorTypeReason()` says why each other type was
+rejected. When no type fits, the centrifugal result and its warnings are shown.
+
+An example is an ethane refrigeration compressor, 10,760 kg/h from 2 to 15 bara at -75 °C suction
+(0.78 m³/s, 492 kW, isentropic efficiency 0.75):
+
+| Type | Size | Weight | Length x width of the package |
+|------|------|--------|-------------------------------|
+| `centrifugal` at 3000 rpm | Fails: flow coefficient 0.0016 | not valid | not valid |
+| `screw` (also `auto`) | 321 mm rotor, L/D 1.15, 3000 rpm | 7.5 t | 5.8 x 4.0 m |
+| `reciprocating` | 2 throws, 2 stages, 1000 rpm | 11.9 t | 4.8 x 7.3 m |
+
+**Screw.** The swept volume is $0.48 D^3 (L/D) N$. The method takes the smallest rotor diameter
+(163, 204, 255, 321 or 510 mm), and then the lowest motor speed (1500 or 3000 rpm), that sweeps
+the inlet flow with 85 % volumetric efficiency and a rotor length of 1.10 to 1.93 diameters.
+Limits: tip speed 54 m/s, pressure ratio 20, discharge 25 bara.
+
+**Reciprocating.** The number of stages is the lowest that keeps the ratio per stage at or below 4
+and each discharge at or below 135 °C. Cooling to 40 °C between the stages is assumed only when it
+is needed, and a note says so. Each bore follows from the stage flow and the volumetric efficiency
+$0.94 - 0.12 (r^{1/n} - 1)$. Two frames with 2, 4 or 6 throws are checked for bore, gas rod load
+and power, and the lightest that fits is used.
+
+**Data basis.** The screw data come from the
+[WRV 204 data sheet](https://souzimport.ru/upload/files/Product%20spec%20sheet%20-%20WRV%20204.pdf), the
+[WRVT 510 leaflet](https://files.chartindustries.com/Howden_ScrewCompressor_WRV510_Leaflet.pdf) and the
+[oil-injected screw brochure](https://www.cobey.com/Images/Howden%20Oil%20Injected%20Screw%20Compressor%20Brochure.pdf).
+The weight is fitted to the 204 mm machine within 3 % and scaled with $D^3$ to the other sizes,
+which is an assumption. The reciprocating frames use published data of the
+[140 mm](https://www.dayamitra.com.my/site/pdf/JGK-T.pdf) and
+[165 mm](https://www.arielcorp.com/compressors/compressor-landing-page/jgc-jgd-jgf.html) stroke
+machines of one vendor. The skid, piping, oil system and access space use the same factors as a
+centrifugal package. The total weight of a screw or reciprocating package includes the motor; the
+centrifugal weight does not.
+
+The type does not change the process calculation. A screw compressor with oil cooling, or a
+reciprocating compressor with intercoolers, has a lower discharge temperature than the process
+model gives. Oil separator, oil cooler and intercoolers are not separate units in the model.
+Integrally geared and oil-free screw compressors are not included. All sizes are screening
+results, not a vendor selection.
+
+`autoSize()` attaches no performance map to a screw or reciprocating compressor. Cost estimation
+uses the designed type unless `CompressorCostEstimate.setCompressorType(...)` is called.
 
 ## Design Calculations
 

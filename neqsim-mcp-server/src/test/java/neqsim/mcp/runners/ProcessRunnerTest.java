@@ -267,6 +267,31 @@ class ProcessRunnerTest {
     assertTrue(root.getAsJsonObject("data").has("bottleneckRanking"));
   }
 
+  /** The refrigeration duty of NeqSim-Colab issue 859 is sized as a screw compressor with weight and footprint. */
+  @Test
+  void testAutoSizingReportsTheSelectedCompressorType() {
+    String json = "{\"autoSizing\": {\"enabled\": true}, \"fluid\": {\"model\": \"PR\", \"temperature\": 198.15,"
+        + "\"pressure\": 2.0, \"components\": {\"ethane\": 1.0}}, \"process\": ["
+        + "{\"type\": \"Stream\", \"name\": \"feed\", \"properties\": {\"flowRate\": [10760.0, \"kg/hr\"]}},"
+        + "{\"type\": \"Compressor\", \"name\": \"K-1\", \"inlet\": \"feed\", \"properties\": {"
+        + "\"outletPressure\": [15.0, \"bara\"], \"isentropicEfficiency\": 0.75, \"compressorType\": \"TYPE\"}}]}";
+    JsonObject root = JsonParser.parseString(ProcessRunner.run(json.replace("TYPE", "auto"))).getAsJsonObject();
+    assertEquals("success", root.get("status").getAsString(), root.toString());
+    JsonObject item = root.getAsJsonObject("autoSizing").getAsJsonArray("equipment").get(0).getAsJsonObject();
+    assertEquals("sized", item.get("status").getAsString());
+    assertEquals("screw", item.get("compressorType").getAsString());
+    assertTrue(item.get("compressorTypeReason").getAsString().contains("first type that fits"));
+    assertEquals(321.0, item.getAsJsonObject("compressorDesign").get("rotorDiameter_mm").getAsDouble(), 1.0e-9);
+    assertTrue(item.get("packageWeight_kg").getAsDouble() > 3000.0);
+    assertTrue(item.get("packageLength_m").getAsDouble() >= 4.0);
+    assertFalse(root.toString().contains("impeller sizing failed"));
+
+    JsonObject refused = JsonParser.parseString(ProcessRunner.run(json.replace("TYPE", "scroll"))).getAsJsonObject();
+    assertEquals("error", refused.get("status").getAsString());
+    assertTrue(refused.toString().contains("INVALID_COMPRESSOR_TYPE"));
+    assertTrue(neqsim.mcp.catalog.SchemaCatalog.processInputSchema().contains("compressorType"));
+  }
+
   @Test
   void testAntiSurgeSystemBindsPhysicalColdRecycleTopology() {
     String json = "{" + "\"autoSizing\": {\"enabled\": true},"
