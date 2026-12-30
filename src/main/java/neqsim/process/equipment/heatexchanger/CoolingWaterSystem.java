@@ -24,7 +24,7 @@ import com.google.gson.GsonBuilder;
  * <pre>
  * {@code
  * CoolingWaterSystem cws = new CoolingWaterSystem();
- * cws.addCoolingRequirement("After-Cooler 1", 5000.0, 40.0, 30.0); // kW, outlet C, approach C
+ * cws.addCoolingRequirement("After-Cooler 1", 5000.0, 40.0, 10.0); // kW, outlet C, approach C
  * cws.addCoolingRequirement("Condenser", 3000.0, 55.0, 25.0);
  * cws.setCoolingWaterSupplyTemperature(25.0); // C
  * cws.setCoolingWaterReturnTemperature(35.0); // C
@@ -91,6 +91,8 @@ public class CoolingWaterSystem implements Serializable {
   private double annualOperatingCostDollars = 0.0;
   /** Whether results correspond to the current specifications. */
   private boolean calculated = false;
+  /** Cold-end approach warnings for the current result. */
+  private transient List<String> warnings;
 
   /**
    * Represents a single cooling requirement from a process cooler.
@@ -254,7 +256,10 @@ public class CoolingWaterSystem implements Serializable {
   }
 
   /**
-   * Runs the cooling water system design calculation.
+   * Runs the cooling water system design calculation. Checks the process outlet against supply water at the cold end
+   * and reports any minimum-approach shortfall. Circulation sizing uses the specified water supply and return.
+   *
+   * @throws IllegalArgumentException if an input is invalid or a positive duty has no cold-end temperature difference
    */
   public void calculate() {
     calculated = false;
@@ -263,9 +268,28 @@ public class CoolingWaterSystem implements Serializable {
     neqsim.thermo.util.steam.SeawaterProperties.validate(cwReturnTemperatureC + 273.15, coolingWaterPressure,
         coolingWaterSalinity);
     totalDutyKW = 0.0;
+    List<String> approachWarnings = new ArrayList<>();
     for (CoolingRequirement req : requirements) {
       if (!Double.isFinite(req.dutyKW) || req.dutyKW < 0.0) {
         throw new IllegalArgumentException("Cooling requirements must be finite non-negative duties in kW");
+      }
+      if (!Double.isFinite(req.processOutletTempC) || !Double.isFinite(req.approachDeltaTC)
+          || req.approachDeltaTC < 0.0) {
+        throw new IllegalArgumentException("Cooling requirement '" + req.name
+            + "' needs a finite outlet temperature and a finite non-negative minimum approach");
+      }
+      if (req.dutyKW > 0.0) {
+        if (req.processOutletTempC <= cwSupplyTemperatureC) {
+          throw new IllegalArgumentException("Cooling requirement '" + req.name + "' with outlet "
+              + req.processOutletTempC + " C needs a positive temperature difference above the cooling-water supply of "
+              + cwSupplyTemperatureC + " C");
+        }
+        double minimumOutletTempC = cwSupplyTemperatureC + req.approachDeltaTC;
+        if (req.processOutletTempC < minimumOutletTempC) {
+          approachWarnings.add("Cooling requirement '" + req.name + "' requests outlet " + req.processOutletTempC
+              + " C, below the minimum " + minimumOutletTempC + " C for a " + req.approachDeltaTC
+              + " C approach to the " + cwSupplyTemperatureC + " C supply");
+        }
       }
       totalDutyKW += req.dutyKW;
     }
@@ -299,7 +323,21 @@ public class CoolingWaterSystem implements Serializable {
     // Annual operating cost
     annualOperatingCostDollars = totalElectricalPowerKW * annualOperatingHours * electricityCost;
 
+    warnings = List.copyOf(approachWarnings);
     calculated = true;
+  }
+
+  /**
+   * Returns warnings for positive cooling duties whose cold-end temperature difference falls below the requested
+   * minimum approach.
+   *
+   * @return immutable list of approach warnings
+   */
+  public List<String> getWarnings() {
+    if (!calculated) {
+      calculate();
+    }
+    return warnings;
   }
 
   /**
@@ -422,6 +460,7 @@ public class CoolingWaterSystem implements Serializable {
       reqList.add(m);
     }
     result.put("coolingRequirements", reqList);
+    result.put("warnings", getWarnings());
 
     Map<String, Object> results = new LinkedHashMap<>();
     results.put("totalDuty_kW", totalDutyKW);
