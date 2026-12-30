@@ -1414,19 +1414,36 @@ public final class SchemaCatalog {
     properties.put("mixtureDensity_kg_m3", numberProp("erosion: replaces the density of components"));
     properties.put("sandRate_kg_day", numberProp("erosion: without it, only the API RP 14E velocity is calculated"));
     properties.put("geometry", stringProp("erosion: straight, elbow, tee, blind_tee, reducer, choke or weld"));
-    properties.put("wallThickness_mm", numberProp("erosion"));
+    properties.put("wallThickness_mm", numberProp("erosion; pipelineCooldown alias for wallThickness_m (mm)"));
     properties.put("initialFluidTemperature_C", numberProp("pipelineCooldown: default is temperature_C"));
     properties.put("ambientTemperature_C", numberProp("pipelineCooldown"));
     properties.put("targetTemperature_C", numberProp("pipelineCooldown: gives the time to this temperature"));
-    properties.put("totalTimeHours", numberProp("pipelineCooldown: calculated time, default 48"));
+    properties.put("totalTimeHours",
+        numberProp("pipelineCooldown: positive calculated time, default 48, maximum 8760"));
     properties.put("internalDiameter_m", numberProp("pipelineCooldown"));
     properties.put("wallThickness_m", numberProp("pipelineCooldown"));
-    properties.put("overallUValue_W_m2K",
-        numberProp("pipelineCooldown: on the outer diameter. Replaces the insulation"));
-    properties.put("insulationThickness_m", numberProp("pipelineCooldown"));
+    properties.put("overallUValue_W_m2K", numberProp(
+        "pipelineCooldown: positive U on the outer diameter; bypasses layer resistance, not layer thermal mass"));
+    properties.put("overallUValue_Wm2K", numberProp("pipelineCooldown: alias for overallUValue_W_m2K"));
+    properties.put("insulationThickness_m", numberProp("pipelineCooldown: nonnegative, default 0.05 m"));
+    properties.put("insulationThickness_mm", numberProp("pipelineCooldown: alias for insulationThickness_m (mm)"));
     properties.put("insulationConductivity_W_mK", numberProp("pipelineCooldown"));
     properties.put("fluidDensity_kg_m3", numberProp("pipelineCooldown: replaces the density of components"));
     properties.put("fluidSpecificHeat_J_kgK", numberProp("pipelineCooldown: replaces the heat capacity of components"));
+    Map<String, Object> cooldownConfig = new LinkedHashMap<String, Object>();
+    cooldownConfig.put("type", "object");
+    cooldownConfig.put("description", "Optional pipelineCooldown thermal parameters; prefer top-level fields, "
+        + "do not repeat any parameter or alias across locations. No pipe or cooldown wrapper.");
+    Map<String, Object> cooldownProperties = new LinkedHashMap<String, Object>();
+    for (String name : Arrays.asList("initialFluidTemperature_C", "ambientTemperature_C", "targetTemperature_C",
+        "totalTimeHours", "internalDiameter_m", "wallThickness_m", "wallThickness_mm", "insulationThickness_m",
+        "insulationThickness_mm", "insulationConductivity_W_mK", "overallUValue_W_m2K", "overallUValue_Wm2K",
+        "fluidDensity_kg_m3", "fluidSpecificHeat_J_kgK")) {
+      cooldownProperties.put(name, properties.get(name));
+    }
+    cooldownConfig.put("properties", cooldownProperties);
+    cooldownConfig.put("additionalProperties", false);
+    properties.put("analysisConfig", cooldownConfig);
     properties.put("SARA", objectProp("asphalteneStability: saturates, aromatics, resins and asphaltenes, "
         + "either mass fractions summing to 1.0 or wt% summing to 100 (1% total tolerance)"));
     properties.put("reservoirPressure_bara", numberProp("asphalteneStability: default is pressure_bara"));

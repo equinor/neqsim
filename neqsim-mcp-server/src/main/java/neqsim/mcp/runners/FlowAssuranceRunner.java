@@ -60,6 +60,17 @@ public class FlowAssuranceRunner {
   private static final List<String> HYDRATE_STATION_FIELDS = Collections
       .unmodifiableList(Arrays.asList("km", "pressure_bara", "temperature_C"));
 
+  /** Thermal input names for the lumped pipeline cooldown study, including output-unit aliases. */
+  private static final List<String> COOLDOWN_FIELDS = Arrays.asList("initialFluidTemperature_C", "ambientTemperature_C",
+      "targetTemperature_C", "totalTimeHours", "internalDiameter_m", "wallThickness_m", "wallThickness_mm",
+      "insulationThickness_m", "insulationThickness_mm", "insulationConductivity_W_mK", "overallUValue_W_m2K",
+      "overallUValue_Wm2K", "fluidDensity_kg_m3", "fluidSpecificHeat_J_kgK");
+  /** Non-thermal fields consumed by fluid construction and the shared request. */
+  private static final List<String> COOLDOWN_FLUID_FIELDS = Arrays.asList("analysis", "model", "mixingRule",
+      "components", "temperature_C", "temperature", "pressure_bara", "pressure");
+  /** Longest admitted lumped cooldown screening duration (one year), bounding the five-minute time grid. */
+  private static final double COOLDOWN_MAX_HOURS = 8760.0;
+
   /** Liquid water per mole of gas in the corrosion model. */
   private static final double CORROSION_LIQUID_WATER = 0.05;
 
@@ -86,7 +97,7 @@ public class FlowAssuranceRunner {
     Map<String, String[][]> assumed = new java.util.HashMap<>();
     assumed.put("CO2Corrosion", new String[][] {{"pipeDiameter_m", "0.254 m"}});
     assumed.put("pipelineCooldown", new String[][] {{"internalDiameter_m", "0.254 m"}, {"wallThickness_m", "0.0127 m"},
-        {"ambientTemperature_C", "4 C"}});
+        {"ambientTemperature_C", "4 C"}, {"insulationThickness_m", "0.05 m"}});
     assumed.put("scalePrediction",
         new String[][] {{"temperature_C", "80 C"}, {"pressure_bara", "100 bara"}, {"calcium_mgL", "1000 mg/L"},
             {"barium_mgL", "0 mg/L"}, {"strontium_mgL", "0 mg/L"}, {"iron_mgL", "0 mg/L"},
@@ -168,6 +179,8 @@ public class FlowAssuranceRunner {
       }
       if ("scalePrediction".equals(analysis)) {
         input = WaterAnalysisInput.forFlowAssurance(input);
+      } else if ("pipelineCooldown".equals(analysis)) {
+        input = normalizeCooldownInput(input);
       }
       JsonObject result = new JsonObject();
       result.addProperty("status", "success");
@@ -1199,6 +1212,82 @@ public class FlowAssuranceRunner {
   }
 
   /**
+   * Normalizes the existing top-level cooldown contract and the optional thermal-only analysisConfig object. Unknown or
+   * duplicate fields are rejected before any flash rather than silently replaced by defaults.
+   *
+   * @param input the supplied request
+   * @return canonical flat input using metres and W/(m2 K)
+   */
+  private static JsonObject normalizeCooldownInput(JsonObject input) {
+    JsonObject normalized = new JsonObject();
+    for (Map.Entry<String, JsonElement> entry : input.entrySet()) {
+      String field = entry.getKey();
+      if (COOLDOWN_FLUID_FIELDS.contains(field)) {
+        normalized.add(field, entry.getValue());
+      } else if (!"analysisConfig".equals(field)) {
+        addCooldownField(normalized, field, entry.getValue());
+      }
+    }
+    if (input.has("analysisConfig")) {
+      if (!input.get("analysisConfig").isJsonObject()) {
+        throw new IllegalArgumentException("pipelineCooldown analysisConfig must be a thermal-parameter object");
+      }
+      for (Map.Entry<String, JsonElement> entry : input.getAsJsonObject("analysisConfig").entrySet()) {
+        addCooldownField(normalized, entry.getKey(), entry.getValue());
+      }
+    }
+    if (normalized.has("insulationConductivity_W_mK")
+        && (normalized.has("overallUValue_W_m2K") || !normalized.has("insulationThickness_m"))) {
+      throw new IllegalArgumentException(
+          "insulationConductivity_W_mK requires insulationThickness_m and no explicit overallUValue_W_m2K");
+    }
+    return normalized;
+  }
+
+  /**
+   * Validates and inserts one thermal input, converting the documented output-unit aliases.
+   *
+   * @param normalized destination using canonical names
+   * @param field supplied field name
+   * @param value supplied JSON number
+   */
+  private static void addCooldownField(JsonObject normalized, String field, JsonElement value) {
+    if (!COOLDOWN_FIELDS.contains(field)) {
+      throw new IllegalArgumentException("Unknown pipelineCooldown field '" + field
+          + "'. Supply thermal parameters at the top level or in analysisConfig (not pipe or cooldown)");
+    }
+    if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber() || !Double.isFinite(value.getAsDouble())) {
+      throw new IllegalArgumentException(field + " must be a finite number");
+    }
+    String canonical = field;
+    double number = value.getAsDouble();
+    if ("overallUValue_Wm2K".equals(field)) {
+      canonical = "overallUValue_W_m2K";
+    } else if ("wallThickness_mm".equals(field) || "insulationThickness_mm".equals(field)) {
+      canonical = field.replace("_mm", "_m");
+      number *= 0.001;
+    }
+    if (normalized.has(canonical)) {
+      throw new IllegalArgumentException("Duplicate pipelineCooldown field '" + canonical + "' (including aliases)");
+    }
+    if (canonical.endsWith("Temperature_C")) {
+      if (number <= -273.15) {
+        throw new IllegalArgumentException(field + " must be above absolute zero");
+      }
+    } else if ("insulationThickness_m".equals(canonical)) {
+      if (number < 0.0) {
+        throw new IllegalArgumentException(field + " must be nonnegative");
+      }
+    } else if (number <= 0.0) {
+      throw new IllegalArgumentException(field + " must be positive");
+    }
+    if ("totalTimeHours".equals(canonical) && number > COOLDOWN_MAX_HOURS) {
+      throw new IllegalArgumentException(field + " must not exceed " + COOLDOWN_MAX_HOURS);
+    }
+    normalized.addProperty(canonical, number);
+  }
+
+  /**
    * Runs pipeline cooldown calculation.
    *
    * @param input the JSON input with pipeline thermal parameters
@@ -1209,6 +1298,9 @@ public class FlowAssuranceRunner {
     double startTemperatureC = input.has("initialFluidTemperature_C")
         ? input.get("initialFluidTemperature_C").getAsDouble()
         : suppliedTemperature(input);
+    if (!Double.isFinite(startTemperatureC) || startTemperatureC <= -273.15) {
+      throw new IllegalArgumentException("Initial fluid temperature must be finite and above absolute zero");
+    }
     neqsim.pvtsimulation.flowassurance.PipelineCooldownCalculator calc = new neqsim.pvtsimulation.flowassurance.PipelineCooldownCalculator();
     if (input.has("internalDiameter_m")) {
       calc.setInternalDiameter(input.get("internalDiameter_m").getAsDouble());
@@ -1248,10 +1340,18 @@ public class FlowAssuranceRunner {
         : fluid.getDensity("kg/m3");
     double specificHeat = input.has("fluidSpecificHeat_J_kgK") ? input.get("fluidSpecificHeat_J_kgK").getAsDouble()
         : fluid.getCp("J/kgK");
+    if (!Double.isFinite(density) || density <= 0.0 || !Double.isFinite(specificHeat) || specificHeat <= 0.0) {
+      throw new IllegalArgumentException("pipelineCooldown needs finite positive fluid density and specific heat");
+    }
     calc.setFluidDensity(density);
     calc.setFluidSpecificHeat(specificHeat);
     if (input.has("totalTimeHours")) {
       calc.setTotalTimeHours(input.get("totalTimeHours").getAsDouble());
+    }
+    double tau = calc.getTimeConstantHours();
+    if (!Double.isFinite(tau) || tau < 5.0 / 60.0) {
+      throw new IllegalArgumentException("pipelineCooldown time constant is below the five-minute screening step "
+          + "or not finite; use a resolved transient thermal model for this geometry");
     }
     calc.calculate();
     JsonObject data = JsonParser.parseString(calc.toJson()).getAsJsonObject();
