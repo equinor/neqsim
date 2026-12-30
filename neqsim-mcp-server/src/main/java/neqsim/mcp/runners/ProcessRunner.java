@@ -80,6 +80,7 @@ public class ProcessRunner {
       Map.entry(Validator.PIPE_NOT_CONVERGED, "pipeConvergence"),
       Map.entry(ProcessValidator.MISSING_HEAT_CAPACITY, "heatCapacity"),
       Map.entry(ProcessValidator.DENSE_CO2_DENSITY, "denseCo2Density"),
+      Map.entry(ProcessValidator.SOLVENT_DEGRADATION, "solventTemperature"),
       Map.entry(ProcessValidator.SOLID_EXPECTED, "solidFormation"));
 
   /**

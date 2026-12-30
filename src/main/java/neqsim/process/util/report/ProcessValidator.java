@@ -15,6 +15,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.google.gson.GsonBuilder;
 import neqsim.process.equipment.ProcessEquipmentInterface;
+import neqsim.process.equipment.absorber.SimpleAmineRegenerator;
 import neqsim.process.equipment.heatexchanger.AirCooler;
 import neqsim.process.equipment.ejector.Ejector;
 import neqsim.process.equipment.compressor.Compressor;
@@ -36,6 +37,7 @@ import neqsim.process.equipment.separator.TwoPhaseSeparator;
 import neqsim.process.equipment.splitter.Splitter;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.valve.ThrottlingValve;
+import neqsim.process.processmodel.ModuleInterface;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.phase.StateOfMatter;
@@ -45,6 +47,7 @@ import neqsim.thermo.util.DenseCo2DensityCheck;
 import neqsim.thermo.util.IdealGasHeatCapacityCheck;
 import neqsim.thermo.util.SaltBalanceCheck;
 import neqsim.thermo.util.SolidFormationCheck;
+import neqsim.thermo.util.SolventDegradationCheck;
 
 /**
  * Validates a process system for mass balance closure, energy balance closure, and operating limit violations.
@@ -130,6 +133,8 @@ public class ProcessValidator implements Serializable {
   public static final String SOLID_EXPECTED = "SOLID_EXPECTED";
   /** Code for a flash result whose phases do not hold all salt, or not the feed of a fluid with salt. */
   public static final String SALT_NOT_IN_PHASES = "SALT_NOT_IN_PHASES";
+  /** An amine or TEG is warmer than the highest normal reboiler temperature. */
+  public static final String SOLVENT_DEGRADATION = "SOLVENT_DEGRADATION";
   /** Code for a separator that does not close its energy balance. */
   public static final String SEPARATOR_ENERGY_BALANCE = "SEPARATOR_ENERGY_BALANCE";
   /** Separators that split the feed at its own temperature. Other types have their own energy model. */
@@ -147,6 +152,8 @@ public class ProcessValidator implements Serializable {
   private static final double PRESSURE_REQUEST_TOLERANCE = 0.005;
   /** Mass fraction of liquid at a compressor inlet that gives an error. */
   private static final double LIQUID_ERROR = 0.05;
+  /** Temperature difference that is only rounding between units with the same solvent, in K. */
+  private static final double SAME_TEMPERATURE_K = 0.01;
   /** Discharge temperature that gives a warning in Celsius. */
   private static final double HIGH_DISCHARGE_TEMPERATURE_C = 180.0;
   /** Distance to surge that gives a note. */
@@ -299,6 +306,7 @@ public class ProcessValidator implements Serializable {
     issues.addAll(denseCo2DensityIssues(processSystem));
     issues.addAll(solidFormationIssues(processSystem));
     issues.addAll(saltBalanceIssues(processSystem));
+    issues.addAll(solventDegradationIssues(processSystem));
     int issuesBeforeMassBalance = issues.size();
     checkMassBalance();
     if (issues.size() > issuesBeforeMassBalance) {
@@ -987,6 +995,66 @@ public class ProcessValidator implements Serializable {
       }
     }
     return issues;
+  }
+
+  /**
+   * Finds amine and TEG above the highest normal reboiler temperature. All units are checked, also inside modules,
+   * because a regenerator can be a {@link SimpleAmineRegenerator}, a distillation column or a heater with a separator.
+   *
+   * @param process solved process
+   * @return one warning for each solvent, at the first unit with the highest temperature, or an empty list
+   */
+  public static List<ValidationIssue> solventDegradationIssues(ProcessSystem process) {
+    // The hot solvent passes several units after the reboiler. Only the hottest place is worth a message.
+    Map<String, ValidationIssue> hottest = new LinkedHashMap<>();
+    collectSolventDegradation(process, hottest);
+    return new ArrayList<>(hottest.values());
+  }
+
+  /**
+   * Adds the findings of a process and of the modules in it.
+   *
+   * @param process solved process
+   * @param hottest hottest finding for each solvent, with the temperature in degC as value
+   */
+  private static void collectSolventDegradation(ProcessSystem process, Map<String, ValidationIssue> hottest) {
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (unit instanceof ModuleInterface && ((ModuleInterface) unit).getOperations() != null) {
+        collectSolventDegradation(((ModuleInterface) unit).getOperations(), hottest);
+      }
+      for (SolventDegradationCheck.Finding finding : solventFindings(unit)) {
+        ValidationIssue previous = hottest.get(finding.getSolvent());
+        if (previous == null || finding.getTemperatureC() > previous.value + SAME_TEMPERATURE_K) {
+          hottest.put(finding.getSolvent(), new ValidationIssue(Severity.WARNING, unit.getName(),
+              unit.getName() + ": " + finding.describe(), finding.getTemperatureC(), SOLVENT_DEGRADATION));
+        }
+      }
+    }
+  }
+
+  /**
+   * Finds solvent above its limit in one unit.
+   *
+   * @param unit unit in a solved process
+   * @return findings of the unit, or an empty list
+   */
+  private static List<SolventDegradationCheck.Finding> solventFindings(ProcessEquipmentInterface unit) {
+    List<SolventDegradationCheck.Finding> findings = new ArrayList<>();
+    if (unit instanceof SimpleAmineRegenerator) {
+      // The unit knows its amine type, also when the fluid holds little amine.
+      SimpleAmineRegenerator regenerator = (SimpleAmineRegenerator) unit;
+      StreamInterface feed = regenerator.getRichAmineInStream();
+      if (feed != null && feed.getThermoSystem() != null && hasFlow(feed)) {
+        regenerator.getDegradationFinding().ifPresent(findings::add);
+      }
+      return findings;
+    }
+    for (StreamInterface stream : streamsOf(unit)) {
+      if (stream != null && stream.getThermoSystem() != null && hasFlow(stream)) {
+        SolventDegradationCheck.find(stream.getThermoSystem()).ifPresent(findings::add);
+      }
+    }
+    return findings;
   }
 
   /**
