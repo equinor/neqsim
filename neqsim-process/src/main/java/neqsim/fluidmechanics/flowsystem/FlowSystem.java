@@ -6,7 +6,7 @@ import neqsim.fluidmechanics.flownode.FlowNodeInterface;
 import neqsim.fluidmechanics.flowsolver.AdvectionScheme;
 import neqsim.fluidmechanics.flowsolver.FlowSolverInterface;
 import neqsim.fluidmechanics.geometrydefinitions.GeometryDefinitionInterface;
-import neqsim.fluidmechanics.util.fluidmechanicsvisualization.flowsystemvisualization.FlowSystemVisualizationInterface;
+import neqsim.fluidmechanics.util.visualization.flowsystem.FlowSystemVisualizationInterface;
 import neqsim.fluidmechanics.util.timeseries.TimeSeries;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
