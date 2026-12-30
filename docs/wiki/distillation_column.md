@@ -548,6 +548,8 @@ the inlet vapor from the tray below, and $E_{MV}$ is the Murphree tray efficienc
 The reboiler and condenser (when present) are always treated as equilibrium stages.
 
 - Supported solvers: `DIRECT_SUBSTITUTION`, `INSIDE_OUT`
+- The liquid of the tray is not corrected. A stripper without a condenser then misses a part of the reboiler duty, and
+  `solved()` is `false`
 - Typical values: 0.7–0.9 for sieve trays, 0.5–0.7 for bubble-cap trays
 
 ### Newton-Raphson solver details

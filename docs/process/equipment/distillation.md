@@ -808,6 +808,11 @@ double stageEfficiency = column.getMurphreeEfficiency(3);
 column.clearPerStageMurphreeEfficiency();
 ```
 
+Check `solved()` after a run with a Murphree efficiency below one. The sequential solvers correct the vapour of a tray
+and not its liquid. For a stripper without a condenser the products then do not close the energy balance: for 50 t/h of
+light hydrocarbons, 14 trays and efficiency 0.8, 27 % of the reboiler duty is missing. Such a column ends with status
+`FAILED`. Use ideal stages, with fewer trays, in that case.
+
 Use mechanical-design classes and `calcColumnInternals()` for actual-tray counts, HETP-style
 height estimates, flooding, weeping, entrainment, downcomer backup, and pressure-drop checks. The
 `findEconomicOptimalTrayConfiguration` methods also use tray efficiency to convert theoretical
@@ -963,6 +968,7 @@ conservation regression remains unresolved in #4094.
 | `getLastMassResidual()` | Relative mass-balance residual. |
 | `getLastEnergyResidual()` | Relative enthalpy-balance residual. |
 | `getEnergyBalanceError()` | Maximum tray/column enthalpy imbalance, including external side draws, pumparound draw/return duty, and excluding zero-flow phase templates. |
+| `getExternalEnergyBalanceError()`, `getExternalEnergyImbalance()` | Products minus feeds and duties for the whole column, relative to the duties and in W. `NaN` before a run, with reactions, and with a separate condenser liquid product. |
 | `getLastTopSpecificationResidual()`, `getLastBottomSpecificationResidual()` | Endpoint spec errors. |
 | `getLastSpecificationResidual()` | Maximum absolute endpoint spec error. |
 | `getSpecificationHomotopySteps()` | Configured number of staged continuation targets for adjustable product specifications. |
@@ -989,6 +995,16 @@ side-draw, pumparound, or hydraulic tear stops or exhausts its iteration budget 
 `solved()` returns `false`, `getLastSolveStatus()` returns `FAILED`, and
 `getLastSolveStatusReason()` reports the outer residual, tolerance, and iteration count. Product
 streams remain available for diagnostics but must not be treated as a converged process result.
+
+The streams that leave the column must also fit with what enters it. `solved()` is `false`, with status `FAILED` and the
+numbers in `getLastSolveStatusReason()`, in these two cases:
+
+- Products, feeds and duties miss the energy balance by more than 2 % of the sum of the absolute duties. The tray check
+  in `getEnergyBalanceError()` cannot show this, because the duty of a condenser or reboiler is calculated from its own
+  tray. With little or no duty, the scale is the heat that changes the feeds by 100 K.
+- The condenser reflux ratio is more than 2 % from the specified one.
+
+A looser value in `setEnthalpyBalanceTolerance` or `setMassBalanceTolerance` also applies to these two checks.
 
 The MESH residual gate is diagnostic-only for legacy sequential solvers by default. It is effective
 by default for `NAPHTALI_SANDHOLM` and `MESH_RESIDUAL`; call

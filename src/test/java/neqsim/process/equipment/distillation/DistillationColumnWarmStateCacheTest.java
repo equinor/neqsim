@@ -952,7 +952,11 @@ public class DistillationColumnWarmStateCacheTest {
     replaceDirectFeedFluid(mutated, createIdentityTestFluid(false, "i-butane", 2));
     mutated.column.run();
 
-    assertTrue(mutated.column.solved(), mutated.column.getConvergenceDiagnostics());
+    // The two feeds now have different component lists. The column mixes them up and misses about 9 % of the duty,
+    // so it must not report a solved state. The cache behaviour is still checked against a cold solve below.
+    assertFalse(mutated.column.solved(), mutated.column.getConvergenceDiagnostics());
+    assertTrue(mutated.column.getLastSolveStatusReason().contains("energy balance"),
+        mutated.column.getLastSolveStatusReason());
     assertEquals(initialInitializationCount + 1, mutated.column.getInitializationCount(),
         "a direct side-feed identity change must rebuild the sequential initialization exactly once");
     assertEquals(20.0, mutated.registeredFeed.getTemperature("C"), 1.0e-9,
@@ -962,7 +966,7 @@ public class DistillationColumnWarmStateCacheTest {
 
     DirectFeedColumnCase coldReference = buildDirectFeedColumnCase(createIdentityTestFluid(false, "i-butane", 2));
     coldReference.column.run();
-    assertTrue(coldReference.column.solved(), coldReference.column.getConvergenceDiagnostics());
+    assertFalse(coldReference.column.solved(), coldReference.column.getConvergenceDiagnostics());
     assertColdReferenceEquivalent(coldReference.column, mutated.column);
     assertPhysicalStream(mutated.column.getGasOutStream());
     assertPhysicalStream(mutated.column.getLiquidOutStream());

@@ -12,7 +12,9 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.process.equipment.separator.Separator;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.process.util.report.ProcessValidator;
 
 /**
  * Checks that the study tools reject the same impossible solutions as runProcess (NeqSim-Colab issue 707).
@@ -342,6 +344,36 @@ class SolvedProcessChecksTest {
     assertTrue(checks.getSummary().endsWith("mixer (1.25 %), tank (5.00 %)"), checks.getSummary());
     JsonElement code = checks.issuesToJson().get(0).getAsJsonObject().get("code");
     assertEquals(SolvedProcessChecks.MASS_BALANCE_FAILED, code.getAsString());
+  }
+
+  /** Gas that leaves a separator 60 C warmer than the feed carries energy from nowhere (NeqSim-Colab issue 726). */
+  @Test
+  void openEnergyBalanceOfASeparatorIsInvalid() {
+    ProcessSystem process = ProcessSystem.fromJsonAndRun((WET_FEED.replaceAll(",$", "") + "]}").replace('\'', '"'))
+        .getProcessSystem();
+    assertTrue(SolvedProcessChecks.of(process).isValid(), SolvedProcessChecks.of(process).getSummary());
+
+    Separator scrubber = (Separator) process.getUnit("Scrubber");
+    scrubber.getGasOutStream().setTemperature(100.0, "C");
+    scrubber.getGasOutStream().run();
+    SolvedProcessChecks checks = SolvedProcessChecks.of(process);
+    assertEquals("failed", checks.getVerdict());
+    assertTrue(checks.issuesToJson().toString().contains(ProcessValidator.SEPARATOR_ENERGY_BALANCE));
+  }
+
+  /** The separator finds the water that the feed was told not to look for, so runProcess gives a warning. */
+  @Test
+  void hiddenWaterInTheFeedOfASeparatorGivesAWarning() {
+    String model = ("{'fluid':{'model':'SRK','temperature':313.15,'pressure':45.0,'mixingRule':'classic',"
+        + "'multiPhaseCheck':false,'components':{'methane':0.6,'propane':0.2,'n-heptane':0.1,'water':0.1}},'process':["
+        + "{'type':'Stream','name':'feed','properties':{'flowRate':[10000.0,'kg/hr']}},"
+        + "{'type':'ThreePhaseSeparator','name':'separator','inlet':'feed'}]}").replace('\'', '"');
+    JsonObject hidden = parse(ProcessRunner.run(model));
+    assertEquals("warning", verdict(hidden), hidden.getAsJsonObject("qualityGate")::toString);
+    assertTrue(hidden.getAsJsonObject("validation").toString().contains(ProcessValidator.SEPARATOR_ENERGY_BALANCE));
+
+    JsonObject found = parse(ProcessRunner.run(model.replace("\"multiPhaseCheck\":false,", "")));
+    assertEquals("passed", verdict(found), found.getAsJsonObject("qualityGate")::toString);
   }
 
   /** A process without findings passes and adds nothing to a trial. */
