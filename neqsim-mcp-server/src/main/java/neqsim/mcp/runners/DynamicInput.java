@@ -23,7 +23,7 @@ final class DynamicInput {
   /** Fields that runDynamic reads beside the process definition. */
   private static final List<String> FIELDS = Collections
       .unmodifiableList(Arrays.asList("processJson", "duration_seconds", "timeStep_seconds", "tuning",
-          "boundarySchedule", "events", "dynamicPreparation", "antiSurgeSystems"));
+          "boundarySchedule", "events", "initialLevels", "dynamicPreparation", "antiSurgeSystems"));
 
   /** Fields that belong in the process definition, where they are read. */
   private static final List<String> PROCESS_FIELDS = Collections
@@ -111,6 +111,9 @@ final class DynamicInput {
         requireObject(event, "events entry", EVENTS_SHAPE);
       }
     }
+    if (input.has("initialLevels")) {
+      DynamicInitialLevels.checkShape(input);
+    }
     if (input.has("dynamicPreparation")) {
       object(input, "dynamicPreparation", "dynamicPreparation",
           "Give an object, for example {\"autoSize\": true, \"proposeControls\": true}.");
@@ -184,6 +187,23 @@ final class DynamicInput {
       if (!known.contains(field) && !NOTES.contains(field)) {
         warnings.add("'" + label + "." + field + "' is not a known field and was not used. The fields are "
             + String.join(", ", known) + ".");
+      }
+    }
+  }
+
+  /**
+   * Refuses an entry with an unknown field. Used where a misspelled field would change the study without notice.
+   *
+   * @param entry entry to check
+   * @param label path of the entry
+   * @param known fields that are read
+   * @param shape the right shape
+   */
+  static void requireKnownFields(JsonObject entry, String label, List<String> known, String shape) {
+    for (String field : entry.keySet()) {
+      if (!known.contains(field) && !NOTES.contains(field)) {
+        throw new InvalidField(
+            label + "." + field + " is not a known field. The fields are " + String.join(", ", known), shape);
       }
     }
   }

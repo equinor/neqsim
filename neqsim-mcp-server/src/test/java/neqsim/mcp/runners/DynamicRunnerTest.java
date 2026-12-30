@@ -399,4 +399,180 @@ class DynamicRunnerTest {
     assertEquals("error", reply.get("status").getAsString());
     assertTrue(reply.toString().contains("Add a Splitter"), reply::toString);
   }
+
+  /**
+   * Runs the documented three-phase separator, which starts at 1.2 m oil level and 0.6 m interface.
+   *
+   * @param change edits the process definition before the run
+   * @param extra request fields with single quotes, with a trailing comma
+   * @return parsed reply
+   */
+  private static JsonObject threePhase(java.util.function.UnaryOperator<String> change, String extra) {
+    String process;
+    try {
+      process = new String(java.nio.file.Files
+          .readAllBytes(java.nio.file.Paths.get("examples/process-json/three-phase-separator-control.json")));
+    } catch (java.io.IOException e) {
+      throw new java.io.UncheckedIOException(e);
+    }
+    return JsonParser.parseString(DynamicRunner.run(
+        ("{" + extra + "'initialLevels':[{'separator':'V-101','oilLevel_m':1.2,'interfaceLevel_m':0.6}],'processJson':")
+            .replace('\'', '"') + change.apply(process) + "}"))
+        .getAsJsonObject();
+  }
+
+  /**
+   * Gives the samples of a transmitter.
+   *
+   * @param reply dynamic reply
+   * @param tag transmitter tag
+   * @return samples on the time grid
+   */
+  private static double[] samples(JsonObject reply, String tag) {
+    JsonArray values = reply.getAsJsonObject("data").getAsJsonObject("transmitters").getAsJsonObject(tag)
+        .getAsJsonArray("values");
+    double[] samples = new double[values.size()];
+    for (int i = 0; i < samples.length; i++) {
+      samples[i] = values.get(i).getAsDouble();
+    }
+    return samples;
+  }
+
+  /** Separate oil and interface loops hold both levels through a feed disturbance (NeqSim-Colab issue 972). */
+  @Test
+  void oilAndInterfaceLoopsHoldBothLevels() {
+    String schedule = "'boundarySchedule':{'stream':'Feed','time_seconds':[0,20,60,120],"
+        + "'pressure_bara':[60,60,64,57]},'duration_seconds':200,";
+    JsonObject reply = threePhase(process -> process, schedule + "'timeStep_seconds':1,");
+    assertEquals("success", reply.get("status").getAsString(), reply::toString);
+    assertEquals("passed", reply.getAsJsonObject("qualityGate").get("verdict").getAsString(), reply::toString);
+    double[] oil = samples(reply, "LIC-101-PV");
+    double[] water = samples(reply, "LIC-102-PV");
+    double[] pressure = samples(reply, "PIC-101-PV");
+    assertEquals(1.2, oil[0], 1.0e-3);
+    assertEquals(0.6, water[0], 1.0e-3);
+    double movement = 0.0;
+    for (int i = 0; i < oil.length; i++) {
+      assertEquals(1.2, oil[i], 0.08);
+      assertEquals(0.6, water[i], 0.02);
+      assertEquals(50.0, pressure[i], 2.0);
+      movement = Math.max(movement, Math.abs(oil[i] - 1.2));
+    }
+    assertTrue(movement > 0.01, "the disturbance must reach the vessel");
+    assertEquals(0, reply.getAsJsonObject("data").getAsJsonObject("alarms").getAsJsonArray("events").size());
+
+    // Half the time step must give the same trend.
+    double[] fine = samples(threePhase(process -> process, schedule + "'timeStep_seconds':0.5,"), "LIC-101-PV");
+    for (int i = 0; i < oil.length; i++) {
+      assertEquals(fine[2 * i], oil[i], 2.0e-3);
+    }
+  }
+
+  /** A blocked oil outlet raises the alarms in order and then trips the inlet valve, which stays closed. */
+  @Test
+  void highOilLevelRaisesAlarmsAndTripsTheInlet() {
+    JsonObject reply = threePhase(
+        process -> process.replace("\"high\": 1.5, \"highHigh\": 1.7", "\"high\": 1.25, \"highHigh\": 1.3")
+            .replace("\"high\": 1.8", "\"high\": 1.35"),
+        "'duration_seconds':150,'timeStep_seconds':1,"
+            + "'events':[{'time_seconds':10,'unit':'LV-101','property':'percentValveOpening','value':0}],");
+    assertEquals("success", reply.get("status").getAsString(), reply::toString);
+    JsonObject data = reply.getAsJsonObject("data");
+    double[] oil = samples(reply, "LT-101");
+    JsonArray events = data.getAsJsonObject("alarms").getAsJsonArray("events");
+    assertEquals("high", events.get(0).getAsJsonObject().get("level").getAsString());
+    int raised = (int) events.get(0).getAsJsonObject().get("time_seconds").getAsDouble();
+    // The native alarm counts the step in which the limit is passed, so a delay of 2 s is two samples past the limit.
+    assertTrue(oil[raised] >= 1.25 && oil[raised - 1] >= 1.25 && oil[raised - 2] < 1.25, events::toString);
+    assertEquals("highHigh", data.getAsJsonObject("alarms").getAsJsonArray("activeAtEnd").get(0).getAsJsonObject()
+        .get("level").getAsString());
+
+    JsonObject trip = data.getAsJsonArray("trips").get(0).getAsJsonObject();
+    assertTrue(trip.get("tripped").getAsBoolean(), trip::toString);
+    int reached = (int) trip.get("limitReached_seconds").getAsDouble();
+    int tripped = (int) trip.get("tripTime_seconds").getAsDouble();
+    assertEquals(3, tripped - reached);
+    assertTrue(oil[reached] >= 1.35 && oil[reached - 1] < 1.35);
+    assertEquals(oil[tripped], trip.get("valueAtTrip").getAsDouble(), 1.0e-9);
+    JsonArray opening = trip.getAsJsonObject("opening_percent").getAsJsonArray("XV-101");
+    assertEquals(100.0, opening.get(tripped).getAsDouble(), 1.0e-9);
+    assertEquals(60.0, opening.get(tripped + 2).getAsDouble(), 1.0e-9);
+    for (int i = tripped + 5; i < opening.size(); i++) {
+      assertEquals(0.0, opening.get(i).getAsDouble(), 1.0e-9);
+    }
+    assertTrue(!data.getAsJsonArray("trips").get(1).getAsJsonObject().get("tripped").getAsBoolean());
+  }
+
+  /** A low interface trip takes the water valve from its controller, and a later command cannot open it again. */
+  @Test
+  void lowInterfaceTripKeepsTheWaterValveClosed() {
+    JsonObject reply = threePhase(process -> process.replace("\"low\": 0.2", "\"low\": 0.58"),
+        "'duration_seconds':160,'timeStep_seconds':1,"
+            + "'events':[{'time_seconds':5,'unit':'LV-102','property':'percentValveOpening','value':100},"
+            + "{'time_seconds':150,'unit':'LV-102','property':'percentValveOpening','value':80}],");
+    assertEquals("success", reply.get("status").getAsString(), reply::toString);
+    JsonObject trip = reply.getAsJsonObject("data").getAsJsonArray("trips").get(1).getAsJsonObject();
+    assertTrue(trip.get("tripped").getAsBoolean(), trip::toString);
+    int tripped = (int) trip.get("tripTime_seconds").getAsDouble();
+    assertTrue(tripped < 145, trip::toString);
+    JsonArray opening = trip.getAsJsonObject("opening_percent").getAsJsonArray("LV-102");
+    for (int i = tripped; i < opening.size(); i++) {
+      assertEquals(0.0, opening.get(i).getAsDouble(), 0.0);
+    }
+    assertEquals(opening.get(155),
+        reply.getAsJsonObject("data").getAsJsonObject("eventOpening_percent").getAsJsonArray("LV-102").get(155));
+    double[] water = samples(reply, "LT-102");
+    assertTrue(water[water.length - 1] > water[tripped], "the interface must rise after the trip");
+  }
+
+  /** A trip on a valve that fails open would not protect anything, so it is refused. */
+  @Test
+  void tripOnAValveThatCannotCloseIsRefused() {
+    JsonObject reply = threePhase(
+        process -> process.replace("\"strokeTime\": 5.0", "\"strokeTime\": 5.0, \"failSafePosition\": 100.0"),
+        "'duration_seconds':5,'timeStep_seconds':1,");
+    assertEquals("error", reply.get("status").getAsString());
+    assertTrue(reply.toString().contains("A trip cannot close XV-101"), reply::toString);
+  }
+
+  /** A loop on the fraction gives the same run as a loop in metres with the gains scaled by the diameter. */
+  @Test
+  void levelFractionsMatchMetres() {
+    String run = "'duration_seconds':60,'timeStep_seconds':1,"
+        + "'boundarySchedule':{'stream':'Feed','time_seconds':[0,20],'pressure_bara':[60,64]},";
+    JsonObject metres = threePhase(process -> process, run);
+    JsonObject fraction = threePhase(process -> process
+        .replaceFirst("oilLevel_m(\"[^}]*\"setpoint\": )1.2, \"kp\": 100.0", "oilLevelFraction$10.5, \"kp\": 240.0")
+        .replaceFirst("interfaceLevel_m(\"[^}]*\"setpoint\": )0.6, \"kp\": 100.0",
+            "interfaceLevelFraction$10.25, \"kp\": 240.0"),
+        run);
+    double[] oil = samples(metres, "LIC-101-PV");
+    double[] oilFraction = samples(fraction, "LIC-101-PV");
+    double[] water = samples(metres, "LIC-102-PV");
+    double[] waterFraction = samples(fraction, "LIC-102-PV");
+    for (int i = 0; i < oil.length; i++) {
+      assertEquals(oil[i], 2.4 * oilFraction[i], 1.0e-6);
+      assertEquals(water[i], 2.4 * waterFraction[i], 1.0e-6);
+    }
+  }
+
+  /** The automatic interface loop holds the interface of the start, and not zero. */
+  @Test
+  void automaticInterfaceLoopStartsAtTheRealInterface() {
+    JsonObject reply = train("",
+        "'multiPhaseCheck':true,'temperature':313.15,'pressure':50.0,"
+            + "'components':{'methane':0.6,'propane':0.1,'nC10':0.15,'water':0.15}",
+        "{'type':'Stream','name':'feed','properties':{'flowRate':[100000.0,'kg/hr']}},{'type':'ThreePhaseSeparator',"
+            + "'name':'V','inlet':'feed','properties':{'internalDiameter':2.4,'separatorLength':12.0}}"
+            + valve("PV", "V.gasOut", "'outletPressure':40.0") + valve("LV", "V.oilOut", "'outletPressure':15.0")
+            + valve("WV", "V.waterOut", "'outletPressure':5.0"),
+        "");
+    assertEquals("passed", reply.getAsJsonObject("qualityGate").get("verdict").getAsString(), reply::toString);
+    double[] water = samples(reply, "WLT-V");
+    JsonObject loop = reply.getAsJsonObject("data").getAsJsonArray("controllers").get(2).getAsJsonObject();
+    assertEquals("WLC-V", loop.get("tag").getAsString());
+    assertTrue(water[0] > 0.1, "interface at the start: " + water[0]);
+    assertEquals(water[0], loop.get("setPoint").getAsDouble(), 1.0e-9);
+    assertEquals(water[0], water[water.length - 1], 0.01);
+  }
 }

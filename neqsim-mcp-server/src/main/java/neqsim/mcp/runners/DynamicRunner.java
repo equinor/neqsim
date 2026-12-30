@@ -16,6 +16,7 @@ import neqsim.process.equipment.separator.Separator;
 import neqsim.process.measurementdevice.LevelTransmitter;
 import neqsim.process.measurementdevice.MeasurementDeviceInterface;
 import neqsim.process.measurementdevice.PressureTransmitter;
+import neqsim.process.measurementdevice.WaterLevelTransmitter;
 import neqsim.process.processmodel.ProcessModel;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.util.DynamicProcessHelper;
@@ -69,6 +70,10 @@ public class DynamicRunner {
       }
       if (device instanceof LevelTransmitter && (value >= 0.9 || value < 0 || (initial > 0 && value == 0))) {
         warnings.add(tag + ": liquid level reached 90% or vessel emptied");
+        return;
+      }
+      if (device instanceof WaterLevelTransmitter && initial > 0 && value == 0) {
+        warnings.add(tag + ": the water layer is gone, so oil or gas can leave through the water outlet");
         return;
       }
     }
@@ -145,6 +150,7 @@ public class DynamicRunner {
    * <li>"tuning" (optional) — controller tuning parameters</li>
    * <li>"boundarySchedule" (optional) — pressure or mass flow of a feed against time</li>
    * <li>"events" (optional) — list of valve commands</li>
+   * <li>"initialLevels" (optional) — oil and interface level of three-phase separators at the start</li>
    * <li>"dynamicPreparation" (optional) — sizing before the run</li>
    * </ul>
    *
@@ -246,6 +252,8 @@ public class DynamicRunner {
           ((Separator) unit).prepareDryGasStartup();
         }
       }
+      DynamicInitialLevels initialLevels = new DynamicInitialLevels(input, process);
+      JsonArray startLevels = initialLevels.startLevels();
       DynamicProcessHelper helper = new DynamicProcessHelper(process);
       helper.setDefaultTimeStep(timeStep);
 
@@ -262,7 +270,8 @@ public class DynamicRunner {
       DynamicValveEvents events = new DynamicValveEvents(process,
           input.has("events") ? input.getAsJsonArray("events") : new JsonArray(), timeGrid);
       timeGrid = events.times();
-      events.sample(0);
+      philosophy.protection().sample(0.0);
+      events.sample(0, philosophy.protection().latchedValves());
       scenario.sample(0.0);
       philosophy.record();
       loops.record();
@@ -300,7 +309,8 @@ public class DynamicRunner {
         }
         previousTime = t;
         reachedTime = t;
-        events.sample(t);
+        philosophy.protection().sample(t);
+        events.sample(t, philosophy.protection().latchedValves());
         scenario.sample(t);
         philosophy.record();
         loops.record();
@@ -318,6 +328,9 @@ public class DynamicRunner {
       data.addProperty("totalSteps", steps);
       data.add("time_seconds", timeArr);
       scenario.addResults(data);
+      if (input.has("initialLevels")) {
+        data.add("initialLevels", startLevels);
+      }
       philosophy.addResults(data);
       if (preparation != null) {
         data.add("dynamicPreparation", preparation);

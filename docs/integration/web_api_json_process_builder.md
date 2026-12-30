@@ -961,7 +961,8 @@ Without `controlPhilosophy`, pressure and level controllers are added on the sep
 outlet valves. A valve without `percentValveOpening`, Cv or Kv is then sized for 50%
 opening at the steady flow, so that the controller can act both ways. `data.controllers`
 gives set point, measured value, output, Cv and valve opening (start, end, minimum,
-maximum). There is a warning when a pressure ends more than 1% from its set point, a level
+maximum). A `ThreePhaseSeparator` gets a level controller on the oil valve and an interface controller
+(`WLC-`) on the water valve, with the levels of the start as set points. There is a warning when a pressure ends more than 1% from its set point, a level
 more than 0.05 of the vessel, or a valve is fully open for more than five samples in a row.
 
 Each valve needs its own inlet stream. Use a `Splitter` for a control valve and a blowdown
@@ -1000,8 +1001,14 @@ for each compressor without an automatic `surgeMargin` loop.
 | Measurement | Source | Setpoint unit |
 | --- | --- | --- |
 | `pressure_bara`, `temperature_K`, `massFlow_kg_h` | Exact material port, e.g. `HP.gasOut` | bara, K, kg/h respectively |
-| `levelFraction` | Separator name | Fraction of vessel level |
+| `levelFraction` | Separator name | Fraction of vessel level, for all liquid together |
+| `oilLevel_m`, `oilLevelFraction` | `ThreePhaseSeparator` name | Height of the oil surface above the vessel bottom, in m or as a fraction |
+| `interfaceLevel_m`, `interfaceLevelFraction` | `ThreePhaseSeparator` name | Height of the oil/water interface above the vessel bottom, in m or as a fraction |
 | `surgeMargin` | Compressor with an active surge curve | Actual inlet volume flow divided by native surge flow, minus one |
+
+The two fractions are the height divided by the largest liquid height: the diameter of a horizontal
+vessel and the length of a vertical one. The gain `kp` is in percent opening per unit of the
+measurement, so a loop in metres needs another gain than a loop on the fraction.
 
 The actuator can be a throttling or control valve (opening in percent), a mapped
 compressor (speed in rpm), or a cooler (utility valve in percent). For cooler actuation,
@@ -1019,6 +1026,56 @@ For a steady-state calculator-driven split, declare a `Calculator` with
 and the two-outlet splitter in `calculatorOutput`. Route the second outlet to the
 recycle branch. The operating report exposes the requested flow and unit when the
 calculator has set a flow target. Select a single controller for each final element.
+
+### Three-phase separator: levels, alarms and trips
+
+The [three-phase separator example](https://github.com/equinor/neqsim/blob/master/examples/process-json/three-phase-separator-control.json)
+has a gas valve on pressure, an oil valve on the oil level and a water valve on the interface. This
+command creates a `runDynamic` input that starts at an oil level of 1.2 m and an interface of 0.6 m,
+and closes the oil valve after 60 s:
+
+```sh
+jq '{processJson: ., duration_seconds: 600, timeStep_seconds: 1,
+     initialLevels: [{separator: "V-101", oilLevel_m: 1.2, interfaceLevel_m: 0.6}],
+     events: [{time_seconds: 60, unit: "LV-101", property: "percentValveOpening", value: 0}]}' \
+  examples/process-json/three-phase-separator-control.json > dynamic-request.json
+```
+
+`initialLevels` stands beside `processJson`. Without it, oil and water share the liquid volume in the
+ratio of their flows, so the interface can start far from its set point. `data.initialLevels` gives the
+levels that the run started with.
+
+`controlPhilosophy.alarms` reports and moves no valve. Give at least one of `lowLow`, `low`, `high` and
+`highHigh`, and optionally `deadband` and `delay_seconds`:
+
+```json
+{"tag": "LT-101", "measurement": "oilLevel_m", "source": "V-101",
+ "lowLow": 0.8, "low": 0.9, "high": 1.5, "highHigh": 1.7, "deadband": 0.05, "delay_seconds": 2}
+```
+
+`data.alarms.events` lists each alarm that was raised (`ACTIVATED`) or cleared (`CLEARED`) with time and
+value, and `data.alarms.activeAtEnd` lists what is still active. A change from high to high-high clears
+the first and raises the second.
+
+`controlPhilosophy.trips` closes valves. Give either `low` or `high`, and the valves in `close`:
+
+```json
+{"tag": "LAHH-103", "measurement": "oilLevel_m", "source": "V-101",
+ "high": 1.8, "delay_seconds": 3, "close": ["XV-101"]}
+```
+
+Each trip has its own transmitter, separate from the control loop. The delay counts from the first
+sample past the limit and starts again when the value comes back. The trip is latched: the valves stay
+closed for the rest of the run, also when the level returns or `events` asks for another opening. An
+`ESDValve` moves with its stroke time, and a throttling or control valve closes at once. `data.trips`
+gives `limitReached_seconds`, `tripTime_seconds`, `valueAtTrip` and the actual valve openings.
+
+Alarms and trips are tested once for each time step, so use a step that is short compared with the
+delay. The alarm delay also counts the step in which the limit was passed, so an alarm can come one
+step earlier than a trip with the same limit and delay. An unknown field in an alarm, a trip or
+`initialLevels` stops the run before the solve, because a misspelled limit would leave the vessel
+without protection. The result shows the simulated response. It does not show the reliability or the
+independence of a safety function.
 
 ### Shutdown and relief studies
 

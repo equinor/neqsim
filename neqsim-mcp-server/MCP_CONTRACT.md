@@ -185,6 +185,10 @@ that is not read adds a warning and sets the quality gate to `warning`. `antiSur
 only: `data.antiSurgeSystems.appliedInTransient` is false, and there is a warning for each compressor without an
 automatic `surgeMargin` loop in `controlPhilosophy`.
 
+`initialLevels` gives the oil and interface level of three-phase separators at time zero. `controlPhilosophy.alarms`
+and `controlPhilosophy.trips` give `data.alarms` and `data.trips`. An unknown field in one of these three lists returns
+`INPUT_ERROR`. A trip that was demanded does not change the quality gate; read `data.trips[].tripped`.
+
 ## Experimental Tools
 
 Functional but interfaces may evolve between minor versions. Includes

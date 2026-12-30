@@ -295,4 +295,22 @@ class ThreePhaseInterfaceLevelTransmitterPhysicalScanTest extends neqsim.NeqSimT
       this.oil = oil;
     }
   }
+
+  /** The fraction is the height divided by the maximum liquid height, for direct and held values. */
+  @Test
+  void fractionIsThePartOfTheMaximumLiquidHeight() {
+    LevelPair pair = createPair(0.4, 1.2);
+    double top = pair.separator.getMaxLiquidHeight();
+    pair.water.setUnit("fraction");
+    pair.oil.setUnit("fraction");
+    assertEquals(0.4 / top, pair.water.getMeasuredValue(), 1.0e-12);
+    assertEquals(1.2 / top, pair.oil.getMeasuredValue(), 1.0e-12);
+    assertEquals(0.4, pair.water.getMeasuredValue("m"), 0.0);
+    pair.water.setTransientSamplingEnabled(true);
+    pair.oil.setTransientSamplingEnabled(true);
+    sample(pair, 1.0, step("fraction", 0));
+    assertEquals(0.4 / top, pair.water.getTransientSample(), 1.0e-12);
+    assertEquals(1.2, pair.oil.getTransientSample("m"), 0.0);
+    assertThrows(RuntimeException.class, () -> pair.oil.getMeasuredValue("%"));
+  }
 }
