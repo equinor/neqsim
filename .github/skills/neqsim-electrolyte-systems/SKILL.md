@@ -59,8 +59,8 @@ components, `setMixingRule(10)`, `setMultiPhaseCheck(true)`; `setHydrateCheck(tr
   within 1 K to about 20 wt% salt and 2-3 K low at 27 wt%.
 - NaCl activity and osmotic coefficients to 3 mol/kg: 2-5 % and 1-3 % at 273-423 K. Brine density: 0.1-0.4 %.
 - 10 wt% NaCl lowers methane solubility by 43-52 % (e-CPA: 19 %).
-- `calcSaltSaturation` gives NaCl solubility within 3 % at 25-60 °C and KCl within 5 % at 20-40 °C. Above about 50 °C
-  KCl is too high (12 % at 60 °C). Up to 4.0.0-alpha.2 NaCl was 9-12 % too low.
+- `calcSaltSaturation` gives NaCl solubility within 3 % at 25-60 °C and KCl within 5 % at 0-60 °C (12 % low
+  at 100 °C; `SystemPitzer` is within 5 % to 100 °C). Up to builds of 29 Dec 2026 KCl was 12 % too high at 60 °C. Up to 4.0.0-alpha.2 NaCl was 9-12 % too low.
 
 Choose CPA-MM options by property before the flash. The 26 Dec 2026 comparison in
 `docs/thermo/electrolyte_cpa_mm.md` used the original screening unless stated otherwise.
@@ -92,8 +92,9 @@ short-range form (`getIonSolventModel()` returns `SHORT_RANGE`), its parameters 
 drops by 1-3 %. A warning is logged and `getUncheckedShortRangeIons()` names the ions. Sr++, Ba++ and SO4-- also use the
 short-range form, but were refitted on 29 Dec 2026: SrCl2, BaCl2 and Na2SO4 are within 3-8 % in activity and 4-5 % in
 osmotic coefficient at 25 °C, and the barite saturation index in 1 and 3 mol/kg NaCl is 0.06 and 0.19 above Pitzer. Prefer
-`SystemPitzer` for a sulfate brine without gas or oil. Do not use `calcSaltSaturation("Na2SO4")`: its solubility product is
-too high below about 80 °C (6.8 against 3.2 mol/kg at 60 °C). For a reactive calculation, inspect `getReactiveEquilibriumQualification()` after
+`SystemPitzer` for a sulfate brine without gas or oil. `calcSaltSaturation("Na2SO4")` is the
+anhydrous salt; use `"Na2SO4-10H2O"` below 32.4 °C. With `SystemPitzer` both are within 7 % at 0-100 °C. Older builds have
+a wrong solubility product (6.8 against 3.2 mol/kg at 60 °C) and no decahydrate. For a reactive calculation, inspect `getReactiveEquilibriumQualification()` after
 `chemicalReactionInit()`: reaction ions change automatic model selection and the result remains unqualified.
 The reaction-initialization warning and `requireQualifiedForReactiveEquilibrium()` expose that limit;
 numerical convergence does not establish reactive CO2/H2S solubility or pH accuracy. Retain the reaction data and
