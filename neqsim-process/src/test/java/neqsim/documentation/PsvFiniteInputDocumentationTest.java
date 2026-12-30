@@ -41,7 +41,7 @@ class PsvFiniteInputDocumentationTest {
   void finiteInputProgramCompilesAndRuns() throws Exception {
     String guide = guide();
     assertTrue(guide.contains(
-        "[`PsvFiniteInputDocumentationTest`](../../src/test/java/neqsim/documentation/PsvFiniteInputDocumentationTest.java)"));
+        "[`PsvFiniteInputDocumentationTest`](../../neqsim-process/src/test/java/neqsim/documentation/PsvFiniteInputDocumentationTest.java)"));
     assertTrue(guide.contains("./mvnw -Dtest=PsvFiniteInputDocumentationTest test"));
 
     java.nio.file.Path directory = Files.createTempDirectory("psv-finite-input-");

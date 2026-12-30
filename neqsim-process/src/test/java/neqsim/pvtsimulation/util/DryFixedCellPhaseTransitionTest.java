@@ -254,6 +254,7 @@ class DryFixedCellPhaseTransitionTest {
     metrics.put("maxCompositionError", compositionError);
     metrics.put("maxRelativeVolumeError", volumeError);
     metrics.put("elapsedSeconds", (System.nanoTime() - started) / 1e9);
+    Files.createDirectories(Paths.get("target"));
     Files.write(Paths.get("target/dry-fixed-cell-transition-metrics.json"),
         new Gson().toJson(metrics).getBytes(StandardCharsets.UTF_8));
   }
@@ -336,11 +337,11 @@ class DryFixedCellPhaseTransitionTest {
     assertFalse(Pattern.compile("(?m)^#\\s+").matcher(guide).find(),
         "Front matter owns the guide title; do not add a duplicate H1");
     assertTrue(guide.contains(
-        "[`DepletionPvtHistoryGenerator.replayNativeDryPhaseChangingFixedCell`](../../src/main/java/neqsim/pvtsimulation/util/DepletionPvtHistoryGenerator.java)"));
+        "[`DepletionPvtHistoryGenerator.replayNativeDryPhaseChangingFixedCell`](../../neqsim-process/src/main/java/neqsim/pvtsimulation/util/DepletionPvtHistoryGenerator.java)"));
     assertTrue(guide.contains(
-        "[`ConstantVolumeDepletion.runDryPhaseChangingFixedCellDepletion`](../../src/main/java/neqsim/pvtsimulation/simulation/ConstantVolumeDepletion.java)"));
+        "[`ConstantVolumeDepletion.runDryPhaseChangingFixedCellDepletion`](../../neqsim-process/src/main/java/neqsim/pvtsimulation/simulation/ConstantVolumeDepletion.java)"));
     assertTrue(guide.contains(
-        "[`DryFixedCellPhaseTransitionTest`](../../src/test/java/neqsim/pvtsimulation/util/DryFixedCellPhaseTransitionTest.java)"));
+        "[`DryFixedCellPhaseTransitionTest`](../../neqsim-process/src/test/java/neqsim/pvtsimulation/util/DryFixedCellPhaseTransitionTest.java)"));
     assertTrue(guide.contains("./mvnw -Dtest=DryFixedCellPhaseTransitionTest#literalGuideExampleCompilesAndRuns test"));
     for (String malformed : Arrays.asList("n-butane275K", "covers500", "than1e-8", "bounds are1e-8",
         "closure is1e-10mol", "separator closure1e-8mol", "Its108", "original216synthetic", "across72complete",

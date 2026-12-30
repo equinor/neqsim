@@ -61,7 +61,7 @@ public class EntryPointExamplesDocumentationTest extends NeqSimTest {
     assertFalse(pythonGuide.contains("includes Peneloux correction"));
     assertTrue(pythonGuide.contains("./mvnw -Dtest=EntryPointExamplesDocumentationTest test"));
     assertTrue(pythonGuide.contains(
-        "[`EntryPointExamplesDocumentationTest`](../../src/test/java/neqsim/documentation/EntryPointExamplesDocumentationTest.java)"));
+        "[`EntryPointExamplesDocumentationTest`](../../neqsim-process/src/test/java/neqsim/documentation/EntryPointExamplesDocumentationTest.java)"));
   }
 
   @Test

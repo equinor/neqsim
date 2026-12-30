@@ -1,7 +1,10 @@
 """Tests for documentation test selection and CI path routing."""
 
+import contextlib
 import fnmatch
+import io
 import re
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -193,6 +196,21 @@ class SelectionTest(unittest.TestCase):
                         selection.verify_reports(["pkg.ExampleTest"], root)
             report.write_text('<testsuite tests="2" skipped="1"/>', encoding="utf-8")
             selection.verify_reports(["pkg.ExampleTest"], root)
+
+    def test_report_verification_reads_each_module_build_directory(self):
+        for module, test_root in selection.TEST_ROOTS.items():
+            with (
+                self.subTest(module=module),
+                patch.object(sys, "argv", ["selection", module, "--verify-reports"]),
+                patch.object(selection, "verify_reports") as verify,
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                selection.main()
+                module_root = test_root.parents[2]
+                self.assertTrue((module_root / "pom.xml").is_file())
+                self.assertEqual(
+                    module_root / "target/surefire-reports", verify.call_args.args[1]
+                )
 
 
 if __name__ == "__main__":

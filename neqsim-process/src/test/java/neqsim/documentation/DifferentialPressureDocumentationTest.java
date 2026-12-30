@@ -81,8 +81,9 @@ class DifferentialPressureDocumentationTest {
   @Tag("documentation")
   void differentialPressureProgramCompilesAndRuns() throws Exception {
     String guideText = guide();
-    assertTrue(guideText.contains("[`DifferentialPressureDocumentationTest`]"
-        + "(../../../src/test/java/neqsim/documentation/" + "DifferentialPressureDocumentationTest.java)"));
+    assertTrue(guideText.contains(
+        "[`DifferentialPressureDocumentationTest`]" + "(../../../neqsim-process/src/test/java/neqsim/documentation/"
+            + "DifferentialPressureDocumentationTest.java)"));
     assertEquals(1, countOccurrences(guideText, "./mvnw -Dtest=DifferentialPressureDocumentationTest test"));
 
     Path outputDirectory = Files.createTempDirectory("differential-pressure-docs");

@@ -62,8 +62,8 @@ class MixingRulePackageDocumentationTest {
   @Tag("documentation")
   void mixingRuleProgramCompilesAndRuns() throws Exception {
     String guide = guide();
-    assertTrue(guide.contains("[`MixingRulePackageDocumentationTest`]" + "(../../../src/test/java/neqsim/documentation/"
-        + "MixingRulePackageDocumentationTest.java)"));
+    assertTrue(guide.contains("[`MixingRulePackageDocumentationTest`]"
+        + "(../../../neqsim-process/src/test/java/neqsim/documentation/" + "MixingRulePackageDocumentationTest.java)"));
     assertTrue(guide.contains("./mvnw -Dtest=MixingRulePackageDocumentationTest test"));
 
     java.nio.file.Path directory = Files.createTempDirectory("mixing-rule-package-");
