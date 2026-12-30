@@ -1376,7 +1376,7 @@ from individual equipment.
 |-------------|---------|---------------|----------------|
 | `SeparationTrainModule` | Multi-stage HP/MP/LP separation | `"feed stream"` | `"gas exit stream"`, `"oil exit stream"` |
 | `SeparationTrainModuleSimple` | Simplified 2-stage separation | `"feed stream"` | `"gas exit stream"`, `"oil exit stream"` |
-| `GlycolDehydrationlModule` | Once-through TEG estimate. Set designStandardGasFlowRate in Sm3/day. Check product water and getRegenerationWarning(). No solvent recycle or dew-point guarantee. | `"gasStreamToAbsorber"`, `"strippingGas"` | `"gasStreamFromAbsorber"`, `"liquidFromStripper"` |
+| `GlycolDehydrationlModule` | TEG plant with closed glycol loop. Adjusts the circulation to the water dew point. Check isDewPointSpecificationMet() and getDewPointWarning(). Stripping gas is optional. One-stage regenerator, so the glycol loss is high. | `"gasStreamToAbsorber"`, `"strippingGas"` | `"gasStreamFromAbsorber"`, `"liquidFromStripper"` |
 | `CO2RemovalModule` | CO2 absorption/stripping | `"streamToAbsorber"` | `"streamFromAbsorber"` |
 | `AdsorptionDehydrationlModule` | Adsorption dehydration with multiple beds | `"gasStreamToAdsorber"` | `"gasStreamFromAdsorber"` |
 | `DPCUModule` | Dew Point Control Unit (expander + column) | `"feed stream"` | `"gas exit stream"`, `"oil exit stream"` |
