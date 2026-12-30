@@ -26,13 +26,20 @@ and response-size guard. A successful response preserves the requested title, au
 
 `NeqSimTools.bridgeTaskWorkflow` delegates to `TaskWorkflowBridge.run(bridgeJson)` and applies the same transport guard.
 `getSchema` exposes the task-solve `results.json` fields. `toResultsJson` maps supported source-runner fields into
-`key_results`, carries the supplied validation, preserves approach and conclusions, creates the standard
-empty reporting placeholders, and records MCP source metadata. Unsupported source runners receive only a generic status
-handoff. Neither route invokes a simulation or persists a file.
+`key_results`, and PVT curves into `tables`, carries the supplied validation, preserves approach and conclusions, writes
+`taskTitle` to `task_title`, creates the standard empty reporting placeholders, and records MCP source metadata. When
+`sourceRunner` is absent, the `tool` field of the output is used. Unsupported source runners receive only a generic
+status handoff. Neither route invokes a simulation or persists a file.
+
+`runProcess` results are named `unit.quantity_unit`, with the area first in a plant. Both the full `report` and the
+compact `operatingReport` are read, and so are the nodes and elements of a network. Inlet conditions are left out,
+because they are the outlet of the unit upstream. A number whose unit is not known is left out too.
 
 The bridge takes its verdict from the source. Its `qualityGate` is `failed` for a failed or refused calculation and for
 a failed or blocked source gate, and `warning` for any other source gate that is not passed, a validation that is not
-valid, a calculation that has not converged, a status other than success, or an output that states none of these.
+valid, a calculation that has not converged, a status other than success, or an output that states none of these. It is
+also `warning` when the source passed but no number was found in its output. Then `warnings` and the default conclusion
+say so, and `acceptance_criteria_met` still describes the source.
 `validation.acceptance_criteria_met` is always present and is true only for the verdict `passed`; otherwise
 `acceptance_note` has the reason. A conclusion that the caller does not give says the same. The `status` stays
 `success`, because it describes the conversion. Source warnings are copied to `warnings`.
@@ -61,9 +68,8 @@ efficiency above 1, is written as `not stated`. The report then has a warning wi
 is `warning`. This is presentation of stated units, not unit conversion or dimensional validation. Callers remain
 responsible for the values. Lists of numbers in `chartData` and in Markdown columns carry no unit check.
 
-The `runFlash` bridge converts `temperature_K` to `temperature_C` and renames selected existing fields; other supported
-runner mappings copy selected values under their documented labels. The bridge does not independently recompute or
-validate them.
+The bridge converts K to C, W to kW and the rate of return from a fraction to per cent, and renames selected existing
+fields. The other values are copied. The bridge does not independently recompute or validate them.
 
 Array order, table traversal, schema content and bridge output are deterministic for a fixed request. `generatedAt` and
 the Markdown date use the host clock and are intentionally nondeterministic metadata; qualification checks their shape,
@@ -74,6 +80,8 @@ not an exact value. JSON object insertion order controls table row order.
 - `ReportRunnerTest` covers structured report metadata, units (names that state one, names that do not or can be read in
   two ways, missing units and units of the caller), chart extraction, request flags, summary counts, report failures,
   bridge extraction, schema shape, provenance and bridge failures.
+- `TaskWorkflowBridgeTest` sends real replies of all six supported tools through the bridge, so that a changed reply that
+  would empty the key results is found.
 - `tests/protocol/test_reporting_protocol.py` repeats those boundaries through the real packaged STDIO server and proves inventory 1.42
   retains both promoted tools with complete evidence records and zero pending candidates.
 - `tests/protocol/test_mcp_server.py` retains the broad real-protocol calls and the 71-tool registration/accounting checks.
