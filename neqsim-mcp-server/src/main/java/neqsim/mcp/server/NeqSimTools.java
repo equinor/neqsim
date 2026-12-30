@@ -351,7 +351,9 @@ public class NeqSimTools {
           + "top-level 'areas' containing named process-area JSON objects, or fluid, nodes and elements for a network. "
           + "See getSchema(well_network,input) and getExample(category='well-network', name='two-wells'). "
           + "Use getExample(category='process', name='simple-separation') for a basic template or "
-          + "name='mixer-splitter-recycle' for plural inlets, ports, forward references, and recycle wiring.") String processJson) {
+          + "name='mixer-splitter-recycle' for plural inlets, ports, forward references, and recycle wiring. "
+          + "For a Compressor with a compressorChart, outletPressure is a target only with solveSpeed=true in its "
+          + "properties. Without it the speed is fixed and the map sets the pressure.") String processJson) {
     String policyBlocked = enforceToolAccess("runProcess");
     if (policyBlocked != null) {
       return policyBlocked;

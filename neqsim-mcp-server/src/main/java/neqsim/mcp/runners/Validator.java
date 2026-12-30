@@ -1298,14 +1298,37 @@ public class Validator {
   static List<Issue> equipmentDutyIssues(ProcessSystem process) {
     // Outside the map, head and temperature are extended values, so that finding comes first.
     List<ProcessValidator.ValidationIssue> found = ProcessValidator.compressorMapIssues(process);
-    found.addAll(ProcessValidator.equipmentDutyIssues(process));
+    List<ProcessValidator.ValidationIssue> duty = ProcessValidator.equipmentDutyIssues(process);
+    Map<String, String> missedPressures = missedPressures(duty);
+    found.addAll(duty);
     List<Issue> issues = new ArrayList<>();
     for (ProcessValidator.ValidationIssue issue : found) {
       String severity = issue.severity == ProcessValidator.Severity.ERROR ? "error"
           : issue.severity == ProcessValidator.Severity.INFO ? "info" : "warning";
-      issues.add(new Issue(severity, issue.code, issue.message, DUTY_REMEDIATION.get(issue.code)));
+      // A summary shows only the first finding of a unit, so that one also has to tell about the missed pressure.
+      String missed = ProcessValidator.COMPRESSOR_OUTSIDE_MAP.equals(issue.code)
+          ? missedPressures.remove(issue.location)
+          : null;
+      String message = missed == null ? issue.message : issue.message + ". " + missed;
+      issues.add(new Issue(severity, issue.code, message, DUTY_REMEDIATION.get(issue.code)));
     }
     return issues;
+  }
+
+  /**
+   * Collects the compressors that do not deliver the outlet pressure that was asked for.
+   *
+   * @param duty findings from the duty check
+   * @return modifiable map from compressor name to the message with the requested and the delivered pressure
+   */
+  private static Map<String, String> missedPressures(List<ProcessValidator.ValidationIssue> duty) {
+    Map<String, String> missed = new HashMap<>();
+    for (ProcessValidator.ValidationIssue issue : duty) {
+      if (ProcessValidator.COMPRESSOR_PRESSURE_NOT_MET.equals(issue.code)) {
+        missed.put(issue.location, issue.message);
+      }
+    }
+    return missed;
   }
 
   /**
