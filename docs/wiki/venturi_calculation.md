@@ -14,7 +14,7 @@ NeqSim implements Venturi flow calculations primarily in the `DifferentialPressu
 1. **Flow from dP**: Calculate mass flow rate given differential pressure
 2. **dP from Flow**: Calculate differential pressure given mass flow rate (inverse calculation)
 
-**Location:** [DifferentialPressureFlowCalculator.java](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/process/equipment/diffpressure/DifferentialPressureFlowCalculator.java)
+**Location:** [DifferentialPressureFlowCalculator.java](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/process/equipment/diffpressure/DifferentialPressureFlowCalculator.java)
 
 ## Supported Flow Meter Types
 
@@ -337,5 +337,5 @@ The implementations are based on:
 
 ## Related Classes
 
-- [Orifice.java](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/process/equipment/diffpressure/Orifice.java) - Equipment class for orifice calculations in process simulations
-- [VirtualFlowMeter.java](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/process/measurementdevice/vfm/VirtualFlowMeter.java) - Virtual flow meter using differential pressure
+- [Orifice.java](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/process/equipment/diffpressure/Orifice.java) - Equipment class for orifice calculations in process simulations
+- [VirtualFlowMeter.java](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/process/measurementdevice/vfm/VirtualFlowMeter.java) - Virtual flow meter using differential pressure

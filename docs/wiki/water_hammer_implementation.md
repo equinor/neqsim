@@ -297,7 +297,7 @@ split at delay/travel knots, including a final partial interval. The boundary ow
 clock or mutable actuator state; Java serialization/restart reuses the pipe clock.
 It does not provide model-wide transaction rollback or physical UUID idempotency.
 
-The [public synthetic input and executed evidence](../../src/test/resources/neqsim/process/pipeline/safety-shutdown-valve/README.md)
+The [public synthetic input and executed evidence](../../neqsim-process/src/test/resources/neqsim/process/pipeline/safety-shutdown-valve/README.md)
 are verified by `AcousticValveBoundaryTest.studyInputAndOutput` and the full boundary
 qualification suite. `WaterHammerStudy.run` accepts a `valveBoundary` object with:
 
@@ -988,7 +988,7 @@ An unsupported transition returns study status `error`; it is not a successful
 completed trip. A successful bounded study retains Safety Shutdown qualification
 `NOT_EVALUATED`.
 
-The [public input, full output and analytical refinement evidence](../../src/test/resources/neqsim/process/pipeline/safety-shutdown-pump/README.md)
+The [public input, full output and analytical refinement evidence](../../neqsim-process/src/test/resources/neqsim/process/pipeline/safety-shutdown-pump/README.md)
 are produced by `AcousticPumpBoundaryTest.publicStudyExample` and its independent
 quadratic, conservation, work, wave/refinement and restart tests. No calibration
 was performed. The reference curve and speed history are openly declared
@@ -1036,7 +1036,7 @@ orifice flow and perfectly inelastic seat/upper-stop contact. Existing `CheckVal
 and calibrated/prescribed valve modes retain their behavior. This increment does
 not qualify a swing disc, a vendor lift valve, cavitation or a full pump trip.
 
-The [complete executed public input, output, oracles and refinement evidence](../../src/test/resources/neqsim/process/pipeline/safety-shutdown-lift/README.md)
+The [complete executed public input, output, oracles and refinement evidence](../../neqsim-process/src/test/resources/neqsim/process/pipeline/safety-shutdown-lift/README.md)
 uses synthetic parameters, actual SRK/classic liquid-water properties, a 100 m
 line and inlet isolation. There is no asset calibration. The existing forward
 pump boundary still rejects stopped/reverse states; attaching a check valve does

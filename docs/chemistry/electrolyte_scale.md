@@ -212,7 +212,7 @@ depletes dissolved ions and tracks suspended and deposited solid.
 ## Validation
 
 The class is regression-tested in
-[`ChemistryAdvancedModelsTest`](../../src/test/java/neqsim/process/chemistry/ChemistryAdvancedModelsTest.java)
+[`ChemistryAdvancedModelsTest`](../../neqsim-process/src/test/java/neqsim/process/chemistry/ChemistryAdvancedModelsTest.java)
 against the NACE TM0374 reference brines and synthetic mixing cases.
 
 ## Related

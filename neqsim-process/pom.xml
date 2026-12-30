@@ -8,7 +8,7 @@
 		<groupId>com.equinor.neqsim</groupId>
 		<artifactId>neqsim-parent</artifactId>
 		<version>${revision}</version>
-		<relativePath>pom.xml</relativePath>
+		<relativePath>../pom.xml</relativePath>
 	</parent>
 	<groupId>com.equinor.neqsim</groupId>
 	<artifactId>neqsim-process</artifactId>
@@ -29,7 +29,7 @@
 		<project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 		<!-- Core language level; the build runs on JDK 21 or newer. -->
 		<neqsim.java.release>17</neqsim.java.release>
-		<checkstyle.config.location>.config/checkstyle_neqsim.xml</checkstyle.config.location>
+		<checkstyle.config.location>../.config/checkstyle_neqsim.xml</checkstyle.config.location>
 		<!-- Checkstyle 13+ requires JDK 21 (https://checkstyle.org/#JRE_and_JDK). -->
 		<!-- Keep in sync with java.checkstyle.version in .vscode/settings.json -->
 		<checkstyle.version>14.5.0</checkstyle.version>
@@ -113,7 +113,7 @@
 		</dependency>
 		<dependency>
 			<!-- Layering rules for the planned module split; see
-			src/test/java/neqsim/ArchitectureLayeringTest.java. -->
+			neqsim-process/src/test/java/neqsim/ArchitectureLayeringTest.java. -->
 			<groupId>com.tngtech.archunit</groupId>
 			<artifactId>archunit</artifactId>
 			<version>1.5.1</version>
@@ -174,10 +174,10 @@
 		<profile>
 			<id>code-health-source</id>
 			<properties>
-				<checkstyle.config.location>.config/checkstyle-code-health-checks.xml</checkstyle.config.location>
+				<checkstyle.config.location>../.config/checkstyle-code-health-checks.xml</checkstyle.config.location>
 				<checkstyle.failOnViolation>true</checkstyle.failOnViolation>
 				<checkstyle.violationSeverity>warning</checkstyle.violationSeverity>
-				<pmd.ruleset>.config/pmd-unused-locals.xml</pmd.ruleset>
+				<pmd.ruleset>../.config/pmd-unused-locals.xml</pmd.ruleset>
 				<pmd.failOnViolation>true</pmd.failOnViolation>
 				<pmd.typeResolution>false</pmd.typeResolution>
 				<pmd.printFailingErrors>true</pmd.printFailingErrors>
@@ -205,7 +205,7 @@
 		<profile>
 			<id>code-health-blocking</id>
 			<properties>
-				<spotbugs.includeFilterFile>.config/spotbugs-code-health-checks.xml</spotbugs.includeFilterFile>
+				<spotbugs.includeFilterFile>../.config/spotbugs-code-health-checks.xml</spotbugs.includeFilterFile>
 				<spotbugs.threshold>Low</spotbugs.threshold>
 			</properties>
 			<build>
@@ -284,7 +284,7 @@
 						</goals>
 						<configuration>
 							<target>
-								<ant antfile="${project.basedir}/devtools/s8-compat.xml"
+								<ant antfile="${project.basedir}/../devtools/s8-compat.xml"
 									inheritAll="false">
 									<property name="source"
 										location="${project.basedir}/src/main/java/neqsim/process/equipment/reactor" />
@@ -538,7 +538,7 @@
 					<java>
 						<eclipse>
 							<version>4.35</version>
-							<file>.config/neqsim_formatter.xml</file>
+							<file>../.config/neqsim_formatter.xml</file>
 							<p2Mirrors>
 								<p2Mirror>
 									<prefix>https://download.eclipse.org/eclipse/updates/4.35/</prefix>

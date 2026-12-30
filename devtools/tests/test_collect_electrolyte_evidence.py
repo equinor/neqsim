@@ -651,7 +651,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         )
         self.assertEqual(
             item["provenance"]["path"],
-            "src/test/resources/data/chemistry_benchmarks/"
+            "neqsim-process/src/test/resources/data/chemistry_benchmarks/"
             "electrolyte_cpa_mm_mousavi_loading_kernel_matrix.md",
         )
 

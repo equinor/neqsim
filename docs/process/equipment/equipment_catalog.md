@@ -3,7 +3,7 @@ title: "Complete Process Equipment Catalog"
 description: "Source-backed catalog of every concrete NeqSim ProcessEquipmentInterface implementation, grouped by Java package and linked to its maintained guide."
 ---
 
-This catalog is generated from `src/main/java/neqsim/process/equipment`. It lists every public,
+This catalog is generated from `neqsim-process/src/main/java/neqsim/process/equipment`. It lists every public,
 non-abstract class that implements `ProcessEquipmentInterface`, directly or through an equipment
 base class. Helper classes, result records, strategies, enums, and interfaces are intentionally
 excluded from the equipment count.

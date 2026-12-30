@@ -814,7 +814,7 @@ missing something, you add it mid-task — new methods, equipment, or models.
 1. Type: `@solve-task add JT coefficient method` (or run `neqsim new-task` for manual control)
 2. Work through all 3 steps — the agent flags API gaps as it goes
 3. Add the missing Java code, rebuild, and the notebook picks it up immediately
-4. Promote reusable code back into `src/main/`, `src/test/`, or `examples/`
+4. Promote reusable code back into `neqsim-process/src/main/`, `neqsim-process/src/test/`, or `examples/`
 
 ### Path C: Researcher (I need a technical assessment)
 
@@ -1042,7 +1042,7 @@ Add a task log entry to `docs/development/TASK_LOG.md`.
 Copy your notebook to `examples/notebooks/`.
 
 ### Full (if you extended the API)
-Write a test in `src/test/java/neqsim/` and run `mvnw.cmd test`.
+Write a test in `neqsim-process/src/test/java/neqsim/` and run `mvnw.cmd test`.
 
 ### Create a Pull Request (if you want to contribute code or examples)
 
@@ -1054,7 +1054,7 @@ documentation — create a PR directly from the task:
 git checkout -b task/your-task-name
 
 # 2. Stage the files you want to contribute
-git add src/test/java/neqsim/...             # tests
+git add neqsim-process/src/test/java/neqsim/...             # tests
 git add examples/notebooks/your_notebook.ipynb # notebook
 
 # 3. Commit and push
@@ -1371,9 +1371,9 @@ matplotlib images if latex2mathml/lxml/MML2OMML.XSL are unavailable.
 When your task is done, promote valuable work back into the repo so others
 benefit. Check what applies:
 
-- [ ] **Test** - Copy simulation to `src/test/java/neqsim/` (proves it keeps working)
+- [ ] **Test** - Copy simulation to `neqsim-process/src/test/java/neqsim/` (proves it keeps working)
 - [ ] **Notebook** - Copy notebook to `examples/notebooks/` (others can rerun it)
-- [ ] **API extension** - New methods added to `src/main/java/neqsim/`
+- [ ] **API extension** - New methods added to `neqsim-process/src/main/java/neqsim/`
 - [ ] **Documentation** - Guide or recipe added to `docs/`
 - [ ] **Task log** - Entry added to `docs/development/TASK_LOG.md`
 
@@ -1390,7 +1390,7 @@ contribute them back:
 git checkout -b task/[SHORT_NAME]
 
 # Stage reusable outputs (pick what applies)
-git add src/test/java/neqsim/...              # new tests
+git add neqsim-process/src/test/java/neqsim/...              # new tests
 git add examples/notebooks/...                 # example notebooks
 git add docs/...                               # documentation
 git add docs/development/TASK_LOG.md           # task log entry

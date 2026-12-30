@@ -13,7 +13,7 @@ repos:
         name: PMD Unused Java Locals
         entry: bash ./mvnw -B -ntp -pl :neqsim-process -Pcode-health-source pmd:check
         language: system
-        files: ^src/(main|test)/java/.*\.java$
+        files: ^neqsim-process/src/(main|test)/java/.*\.java$
         pass_filenames: false
         stages: [pre-commit]
       - id: pmd-unused-locals-mcp
@@ -56,7 +56,7 @@ repos:
         name: Documentation Search Coverage
         entry: bash .github/hooks/run_uv.sh run --project devtools --locked devtools/check_documentation_search.py
         language: system
-        files: ^(docs/|devtools/(check_documentation_search|generate_equipment_documentation_catalog)\.py|src/main/java/neqsim/process/equipment/|\.github/workflows/docs-documentation-search-coverage\.yml|\.pre-commit-config\.yaml)
+        files: ^(docs/|devtools/(check_documentation_search|generate_equipment_documentation_catalog)\.py|neqsim-process/src/main/java/neqsim/process/equipment/|\.github/workflows/docs-documentation-search-coverage\.yml|\.pre-commit-config\.yaml)
         pass_filenames: false
         stages: [pre-push]
         verbose: true

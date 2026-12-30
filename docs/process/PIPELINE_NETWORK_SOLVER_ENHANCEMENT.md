@@ -13,9 +13,9 @@ The Hardy Cross looped network solver has been implemented in NeqSim. See the [e
 
 | Class | Location | Purpose |
 |-------|----------|---------|
-| `LoopedPipeNetwork` | [network/LoopedPipeNetwork.java](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/process/equipment/network/LoopedPipeNetwork.java) | Main network class with Hardy Cross solver |
-| `LoopDetector` | [network/LoopDetector.java](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/process/equipment/network/LoopDetector.java) | DFS spanning tree loop detection |
-| `NetworkLoop` | [network/NetworkLoop.java](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/process/equipment/network/NetworkLoop.java) | Loop representation with member pipes |
+| `LoopedPipeNetwork` | [network/LoopedPipeNetwork.java](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/process/equipment/network/LoopedPipeNetwork.java) | Main network class with Hardy Cross solver |
+| `LoopDetector` | [network/LoopDetector.java](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/process/equipment/network/LoopDetector.java) | DFS spanning tree loop detection |
+| `NetworkLoop` | [network/NetworkLoop.java](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/process/equipment/network/NetworkLoop.java) | Loop representation with member pipes |
 
 ### Key Features
 
@@ -33,8 +33,8 @@ NeqSim currently has two network classes:
 
 | Class | Location | Capabilities |
 |-------|----------|--------------|
-| `PipeFlowNetwork` | [network/PipeFlowNetwork.java](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/process/equipment/network/PipeFlowNetwork.java) | Tree topology, TDMA solver, compositional tracking |
-| `WellFlowlineNetwork` | [network/WellFlowlineNetwork.java](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/process/equipment/network/WellFlowlineNetwork.java) | Well-flowline gathering, Beggs-Brill |
+| `PipeFlowNetwork` | [network/PipeFlowNetwork.java](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/process/equipment/network/PipeFlowNetwork.java) | Tree topology, TDMA solver, compositional tracking |
+| `WellFlowlineNetwork` | [network/WellFlowlineNetwork.java](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/process/equipment/network/WellFlowlineNetwork.java) | Well-flowline gathering, Beggs-Brill |
 
 ### Current Limitations
 

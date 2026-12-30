@@ -2301,7 +2301,7 @@ Short-time conservation, refinement and CPA equilibrium tests do not qualify 10 
 Use the existing `GeometryCalculator.StratifiedPressureMoments` derived centre-referenced phase
 first moments [m3] and `getGravityPotentialEnergyPerLength(gasDensity, liquidDensity, normalGravity)`
 [J/m] for an explicit static normal-gravity budget. No solver state or serialized field is added.
-See [the executed analytical/high-precision energy record](../../../src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/gravity-energy/README.md).
+See [the executed analytical/high-precision energy record](../../../neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/gravity-energy/README.md).
 This does not resolve the documented dry/wet pressure impulse or qualify dynamic pools, inlet refill
 or hydrocarbon evaporation; those still require conservative phase-front transport/work and heat/mass transfer.
 
@@ -2315,7 +2315,7 @@ Its dissipated energy is `alpha * (rho * H - p)` with total specific enthalpy;
 exact absence ignores unused properties and positive traces retain the same formula.
 SRK gas/oil controls distinguish EOS-volume internal energy from physical-density mechanical
 energy using explicit pressure-volume work; do not mix these API conventions in a reference.
-See the [executed conservative-flux evidence](../../../src/test/resources/neqsim/process/equipment/pipeline/rusanov-total-energy/README.md).
+See the [executed conservative-flux evidence](../../../neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/rusanov-total-energy/README.md).
 Forward and reverse donor streams remain separate through Runge-Kutta staging, pressure work and
 transactional component transport; their difference must reproduce the hydrodynamic net. The
 combined-liquid split, pressure interpolation, reconstructed slug faces and one-direction unsplit

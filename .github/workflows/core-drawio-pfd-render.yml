@@ -8,9 +8,9 @@ on:
   pull_request:
     paths:
       - ".github/workflows/core-drawio-pfd-render.yml"
-      - "src/main/java/neqsim/process/processmodel/diagram/Drawio*.java"
-      - "src/main/resources/neqsim/process/processmodel/diagram/neqsim-iso10628-pfd-symbols.xml"
-      - "src/test/java/neqsim/process/processmodel/diagram/DrawioPfdExporterTest.java"
+      - "neqsim-process/src/main/java/neqsim/process/processmodel/diagram/Drawio*.java"
+      - "neqsim-process/src/main/resources/neqsim/process/processmodel/diagram/neqsim-iso10628-pfd-symbols.xml"
+      - "neqsim-process/src/test/java/neqsim/process/processmodel/diagram/DrawioPfdExporterTest.java"
 
 permissions:
   contents: read

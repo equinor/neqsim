@@ -116,8 +116,8 @@ public final class McpEvidenceInventory {
         "Runtime capability discovery/execution, canonical replayable ProcessSystem/ProcessModel definitions, design/capacity evidence, and typed two-fluid pipeline results",
         new String[] {"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/GeneralCapabilityRunner.java",
             "neqsim-mcp-server/src/main/java/neqsim/mcp/runners/ProcessRunner.java",
-            "src/main/java/neqsim/process/processmodel/JsonProcessBuilder.java",
-            "src/main/java/neqsim/process/util/monitor/TwoFluidPipeResponse.java"},
+            "neqsim-process/src/main/java/neqsim/process/processmodel/JsonProcessBuilder.java",
+            "neqsim-process/src/main/java/neqsim/process/util/monitor/TwoFluidPipeResponse.java"},
         new String[] {"neqsim-mcp-server/src/test/java/neqsim/mcp/runners/CapabilitiesRunnerTest.java",
             "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/ProcessRunnerTest.java"},
         "Execution is narrower than discovery; stateful calculations use curated runners; domain validation remains authoritative"));
@@ -437,7 +437,7 @@ public final class McpEvidenceInventory {
     case "listSimulationUnits":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_AUTOMATION_UNIT_DISCOVERY";
       evidenceSources = new String[] {"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/AutomationRunner.java",
-          "src/main/java/neqsim/process/automation/ProcessAutomation.java",
+          "neqsim-process/src/main/java/neqsim/process/automation/ProcessAutomation.java",
           "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/AutomationReadContractTest.java",
           "neqsim-mcp-server/tests/protocol/test_automation_read_protocol.py",
           "neqsim-mcp-server/docs/evidence/AUTOMATION_READ_CONTRACT.md"};
@@ -446,7 +446,7 @@ public final class McpEvidenceInventory {
     case "listUnitVariables":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_AUTOMATION_VARIABLE_DISCOVERY";
       evidenceSources = new String[] {"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/AutomationRunner.java",
-          "src/main/java/neqsim/process/automation/ProcessAutomation.java",
+          "neqsim-process/src/main/java/neqsim/process/automation/ProcessAutomation.java",
           "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/AutomationReadContractTest.java",
           "neqsim-mcp-server/tests/protocol/test_automation_read_protocol.py",
           "neqsim-mcp-server/docs/evidence/AUTOMATION_READ_CONTRACT.md"};
@@ -455,7 +455,7 @@ public final class McpEvidenceInventory {
     case "getSimulationVariable":
       benchmarkApplicability = "NOT_APPLICABLE_SOFTWARE_CONTRACT_AUTOMATION_VARIABLE_READ";
       evidenceSources = new String[] {"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/AutomationRunner.java",
-          "src/main/java/neqsim/process/automation/ProcessAutomation.java",
+          "neqsim-process/src/main/java/neqsim/process/automation/ProcessAutomation.java",
           "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/AutomationReadContractTest.java",
           "neqsim-mcp-server/tests/protocol/test_automation_read_protocol.py",
           "neqsim-mcp-server/docs/evidence/AUTOMATION_READ_CONTRACT.md"};
@@ -464,7 +464,7 @@ public final class McpEvidenceInventory {
     case "setSimulationVariable":
       benchmarkApplicability = "NOT_APPLICABLE_SOFTWARE_CONTRACT_AUTOMATION_VARIABLE_MUTATION";
       evidenceSources = new String[] {"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/AutomationRunner.java",
-          "src/main/java/neqsim/process/automation/ProcessAutomation.java",
+          "neqsim-process/src/main/java/neqsim/process/automation/ProcessAutomation.java",
           "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/AutomationVariableWriteContractTest.java",
           "src/test/java/neqsim/process/automation/ProcessAutomationTest.java",
           "neqsim-mcp-server/tests/protocol/test_simulation_variable_write_protocol.py",
@@ -475,7 +475,7 @@ public final class McpEvidenceInventory {
     case "saveSimulationState":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_CANONICAL_PROCESS_STATE_SNAPSHOT";
       evidenceSources = new String[] {"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/AutomationRunner.java",
-          "src/main/java/neqsim/process/processmodel/lifecycle/ProcessSystemState.java",
+          "neqsim-process/src/main/java/neqsim/process/processmodel/lifecycle/ProcessSystemState.java",
           "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/McpRunnerContractTest.java",
           "src/test/java/neqsim/process/processmodel/lifecycle/ProcessSystemStateTest.java",
           "neqsim-mcp-server/tests/protocol/test_simulation_state_snapshot_protocol.py",
@@ -486,7 +486,7 @@ public final class McpEvidenceInventory {
     case "compareSimulationStates":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_PROCESS_STATE_SNAPSHOT_COMPARISON";
       evidenceSources = new String[] {"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/AutomationRunner.java",
-          "src/main/java/neqsim/process/processmodel/lifecycle/ProcessSystemState.java",
+          "neqsim-process/src/main/java/neqsim/process/processmodel/lifecycle/ProcessSystemState.java",
           "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/McpRunnerContractTest.java",
           "src/test/java/neqsim/process/processmodel/lifecycle/ProcessSystemStateTest.java",
           "neqsim-mcp-server/tests/protocol/test_simulation_state_snapshot_protocol.py",
@@ -568,7 +568,7 @@ public final class McpEvidenceInventory {
     case "runRiskMatrix":
       benchmarkApplicability = "NOT_APPLICABLE_BOUNDED_GENERIC_RISK_SCREENING_SOFTWARE_CONTRACT";
       evidenceSources = new String[] {"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/RiskMatrixRunner.java",
-          "src/main/java/neqsim/process/safety/risk/RiskMatrix.java",
+          "neqsim-process/src/main/java/neqsim/process/safety/risk/RiskMatrix.java",
           "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/RiskMatrixRunnerTest.java",
           "neqsim-mcp-server/src/main/java/neqsim/mcp/server/NeqSimTools.java",
           "neqsim-mcp-server/tests/protocol/test_risk_matrix_protocol.py",
@@ -579,7 +579,7 @@ public final class McpEvidenceInventory {
     case "runLOPA":
       benchmarkApplicability = "NOT_APPLICABLE_BOUNDED_LOPA_SCREENING_SOFTWARE_CONTRACT";
       evidenceSources = new String[] {"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/LOPARunner.java",
-          "src/main/java/neqsim/process/safety/risk/sis/SafetyInstrumentedFunction.java",
+          "neqsim-process/src/main/java/neqsim/process/safety/risk/sis/SafetyInstrumentedFunction.java",
           "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/LOPARunnerTest.java",
           "neqsim-mcp-server/src/main/java/neqsim/mcp/server/NeqSimTools.java",
           "neqsim-mcp-server/tests/protocol/test_lopa_protocol.py",
@@ -590,8 +590,8 @@ public final class McpEvidenceInventory {
     case "runSIL":
       benchmarkApplicability = "NOT_APPLICABLE_BOUNDED_SIF_PFD_SCREENING_SOFTWARE_CONTRACT";
       evidenceSources = new String[] {"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/SILRunner.java",
-          "src/main/java/neqsim/process/safety/risk/sis/SafetyInstrumentedFunction.java",
-          "src/main/java/neqsim/process/safety/risk/sis/SILVerificationResult.java",
+          "neqsim-process/src/main/java/neqsim/process/safety/risk/sis/SafetyInstrumentedFunction.java",
+          "neqsim-process/src/main/java/neqsim/process/safety/risk/sis/SILVerificationResult.java",
           "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/SILRunnerTest.java",
           "neqsim-mcp-server/src/main/java/neqsim/mcp/server/NeqSimTools.java",
           "neqsim-mcp-server/tests/protocol/test_sil_protocol.py",
@@ -602,11 +602,11 @@ public final class McpEvidenceInventory {
     case "runBarrierRegister":
       benchmarkApplicability = "NOT_APPLICABLE_BOUNDED_BARRIER_REGISTER_SCREENING_SOFTWARE_CONTRACT";
       evidenceSources = new String[] {"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/BarrierRegisterRunner.java",
-          "src/main/java/neqsim/process/safety/barrier/BarrierRegister.java",
-          "src/main/java/neqsim/process/safety/barrier/SafetyBarrier.java",
-          "src/main/java/neqsim/process/safety/barrier/PerformanceStandard.java",
-          "src/main/java/neqsim/process/safety/barrier/SafetyCriticalElement.java",
-          "src/main/java/neqsim/process/safety/barrier/DocumentEvidence.java",
+          "neqsim-process/src/main/java/neqsim/process/safety/barrier/BarrierRegister.java",
+          "neqsim-process/src/main/java/neqsim/process/safety/barrier/SafetyBarrier.java",
+          "neqsim-process/src/main/java/neqsim/process/safety/barrier/PerformanceStandard.java",
+          "neqsim-process/src/main/java/neqsim/process/safety/barrier/SafetyCriticalElement.java",
+          "neqsim-process/src/main/java/neqsim/process/safety/barrier/DocumentEvidence.java",
           "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/BarrierRegisterRunnerTest.java",
           "neqsim-mcp-server/src/main/java/neqsim/mcp/server/NeqSimTools.java",
           "neqsim-mcp-server/tests/protocol/test_barrier_register_protocol.py",
@@ -617,7 +617,7 @@ public final class McpEvidenceInventory {
     case "runRelief":
       benchmarkApplicability = "NOT_APPLICABLE_BOUNDED_PRESSURE_RELIEF_SIZING_SCREENING_SOFTWARE_CONTRACT";
       evidenceSources = new String[] {"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/ReliefRunner.java",
-          "src/main/java/neqsim/process/util/fire/ReliefValveSizing.java",
+          "neqsim-process/src/main/java/neqsim/process/util/fire/ReliefValveSizing.java",
           "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/ReliefRunnerTest.java",
           "neqsim-mcp-server/src/main/java/neqsim/mcp/server/NeqSimTools.java",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
@@ -681,7 +681,7 @@ public final class McpEvidenceInventory {
     case "runProcessLoop":
       benchmarkApplicability = "NOT_APPLICABLE_BOUNDED_CANONICAL_PROCESS_LOOP_ORCHESTRATION_SOFTWARE_CONTRACT";
       evidenceSources = new String[] {"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/AutomationRunner.java",
-          "src/main/java/neqsim/process/automation/ProcessAutomation.java",
+          "neqsim-process/src/main/java/neqsim/process/automation/ProcessAutomation.java",
           "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/AutomationLoopRunnerTest.java",
           "neqsim-mcp-server/src/main/java/neqsim/mcp/server/NeqSimTools.java",
           "neqsim-mcp-server/tests/protocol/test_process_loop_protocol.py",
@@ -703,7 +703,7 @@ public final class McpEvidenceInventory {
       benchmarkApplicability = "NOT_APPLICABLE_BOUNDED_NORSOK_S001_CLAUSE10_REVIEW_SOFTWARE_CONTRACT";
       evidenceSources = new String[] {
           "neqsim-mcp-server/src/main/java/neqsim/mcp/runners/NorsokS001Clause10ReviewRunner.java",
-          "src/main/java/neqsim/process/safety/processsafetysystem/ProcessSafetySystemReviewEngine.java",
+          "neqsim-process/src/main/java/neqsim/process/safety/processsafetysystem/ProcessSafetySystemReviewEngine.java",
           "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/NorsokS001Clause10ReviewRunnerTest.java",
           "src/test/java/neqsim/process/safety/processsafetysystem/ProcessSafetySystemReviewEngineTest.java",
           "neqsim-mcp-server/src/main/java/neqsim/mcp/server/NeqSimTools.java",
@@ -715,7 +715,7 @@ public final class McpEvidenceInventory {
     case "runOpenDrainReview":
       benchmarkApplicability = "NOT_APPLICABLE_BOUNDED_OPEN_DRAIN_REVIEW_SOFTWARE_CONTRACT";
       evidenceSources = new String[] {"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/OpenDrainReviewRunner.java",
-          "src/main/java/neqsim/process/safety/opendrain/OpenDrainReviewEngine.java",
+          "neqsim-process/src/main/java/neqsim/process/safety/opendrain/OpenDrainReviewEngine.java",
           "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/OpenDrainReviewRunnerTest.java",
           "neqsim-mcp-server/src/main/java/neqsim/mcp/server/NeqSimTools.java",
           "neqsim-mcp-server/tests/protocol/test_open_drain_review_protocol.py",
@@ -727,7 +727,7 @@ public final class McpEvidenceInventory {
       benchmarkApplicability = "NOT_APPLICABLE_BOUNDED_SAFETY_SYSTEM_PERFORMANCE_SOFTWARE_CONTRACT";
       evidenceSources = new String[] {
           "neqsim-mcp-server/src/main/java/neqsim/mcp/runners/SafetySystemPerformanceRunner.java",
-          "src/main/java/neqsim/process/safety/barrier/SafetySystemPerformanceAnalyzer.java",
+          "neqsim-process/src/main/java/neqsim/process/safety/barrier/SafetySystemPerformanceAnalyzer.java",
           "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/SafetySystemPerformanceRunnerTest.java",
           "src/test/java/neqsim/process/safety/barrier/SafetySystemPerformanceAnalyzerTest.java",
           "neqsim-mcp-server/src/main/java/neqsim/mcp/server/NeqSimTools.java",
@@ -749,7 +749,7 @@ public final class McpEvidenceInventory {
     case "runHazopScenario":
       benchmarkApplicability = "NOT_APPLICABLE_SIMULATION_BACKED_HAZOP_SCENARIO_SOFTWARE_CONTRACT";
       evidenceSources = new String[] {"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/HazopScenarioRunner.java",
-          "src/main/java/neqsim/process/safety/hazid/HazopConsequenceAutoPopulator.java",
+          "neqsim-process/src/main/java/neqsim/process/safety/hazid/HazopConsequenceAutoPopulator.java",
           "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/HazopScenarioRunnerTest.java",
           "neqsim-mcp-server/src/main/java/neqsim/mcp/server/NeqSimTools.java",
           "neqsim-mcp-server/tests/protocol/test_hazop_scenario_protocol.py",
@@ -765,7 +765,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_flare_radiation_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/FLARE_RADIATION_SCREENING_CONTRACT.md",
-          "src/main/java/neqsim/process/equipment/flare/Flare.java"};
+          "neqsim-process/src/main/java/neqsim/process/equipment/flare/Flare.java"};
       evidenceBoundary = "Bounded caller-supplied flare heat duty and distance admission, canonical NeqSim Flare delegation, deterministic radiation profiles and reference-threshold contours, stable failure codes, MCP access enforcement, advisory metadata and packaged transport tested; does not establish source-term or design-basis completeness, dispersion, weather, terrain, shielding, multi-flare interaction, mechanical design, safe siting or operating limits, standards or regulatory compliance, plant or control authority, certification or accountable engineering approval";
       break;
     case "runChemistry":
@@ -782,7 +782,7 @@ public final class McpEvidenceInventory {
     case "diagnoseAutomation":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_AUTOMATION_DIAGNOSTIC_ADVISORY";
       evidenceSources = new String[] {"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/AutomationRunner.java",
-          "src/main/java/neqsim/process/automation/AutomationDiagnostics.java",
+          "neqsim-process/src/main/java/neqsim/process/automation/AutomationDiagnostics.java",
           "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/AutomationReadContractTest.java",
           "neqsim-mcp-server/tests/protocol/test_automation_read_protocol.py",
           "neqsim-mcp-server/docs/evidence/AUTOMATION_READ_CONTRACT.md"};
@@ -791,7 +791,7 @@ public final class McpEvidenceInventory {
     case "getAutomationLearningReport":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_AUTOMATION_LEARNING_REPORT";
       evidenceSources = new String[] {"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/AutomationRunner.java",
-          "src/main/java/neqsim/process/automation/AutomationDiagnostics.java",
+          "neqsim-process/src/main/java/neqsim/process/automation/AutomationDiagnostics.java",
           "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/AutomationReadContractTest.java",
           "neqsim-mcp-server/tests/protocol/test_automation_read_protocol.py",
           "neqsim-mcp-server/docs/evidence/AUTOMATION_READ_CONTRACT.md"};

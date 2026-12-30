@@ -10,8 +10,8 @@ remain traceable to their owners.
 
 For a runnable starting point, use the Java 17/Log4j2
 [`PvtSeparatorQuickStart`](README.md#runnable-multi-stage-separator-example) and its enabled
-[documentation regression](../../src/test/java/neqsim/pvtsimulation/PvtSimulationDocumentationTest.java).
-The enabled [PVT regression tests](../../src/test/java/neqsim/pvtsimulation/regression/PVTRegressionTest.java)
+[documentation regression](../../neqsim-process/src/test/java/neqsim/pvtsimulation/PvtSimulationDocumentationTest.java).
+The enabled [PVT regression tests](../../neqsim-process/src/test/java/neqsim/pvtsimulation/regression/PVTRegressionTest.java)
 exercise the current regression surface. This page intentionally contains no second code example.
 
 For executable sample/analysis QC, characterization, supported bounded CCE
@@ -31,10 +31,10 @@ The workflow is bounded by current repository sources:
 
 | Responsibility | Maintained evidence |
 | --- | --- |
-| Experiment registration, weights, parameters, and optimization | [`PVTRegression`](../../src/main/java/neqsim/pvtsimulation/regression/PVTRegression.java) |
-| Available tuning parameters and library defaults | [`RegressionParameter`](../../src/main/java/neqsim/pvtsimulation/regression/RegressionParameter.java) |
-| Optimized fluid, objectives, parameter values, and uncertainty accessors | [`RegressionResult`](../../src/main/java/neqsim/pvtsimulation/regression/RegressionResult.java) |
-| PVT report assembly and exports | [`PVTReportGenerator`](../../src/main/java/neqsim/pvtsimulation/util/PVTReportGenerator.java) |
+| Experiment registration, weights, parameters, and optimization | [`PVTRegression`](../../neqsim-process/src/main/java/neqsim/pvtsimulation/regression/PVTRegression.java) |
+| Available tuning parameters and library defaults | [`RegressionParameter`](../../neqsim-process/src/main/java/neqsim/pvtsimulation/regression/RegressionParameter.java) |
+| Optimized fluid, objectives, parameter values, and uncertainty accessors | [`RegressionResult`](../../neqsim-process/src/main/java/neqsim/pvtsimulation/regression/RegressionResult.java) |
+| PVT report assembly and exports | [`PVTReportGenerator`](../../neqsim-process/src/main/java/neqsim/pvtsimulation/util/PVTReportGenerator.java) |
 | Laboratory-test model setup | [PVT laboratory-test guide](pvt_lab_tests.md) |
 | Characterization equations and parameter meanings | [Fluid characterization mathematics](fluid_characterization_mathematics.md) |
 
@@ -190,7 +190,7 @@ Weights divide the standard deviation, so doubling a positive experiment weight
 quadruples its contribution to the least-squares sum. This preserves the existing
 weight convention. The per-experiment objective summaries remain separate diagnostics;
 they are not the weighted chi-square reported by the optimizer. The enabled
-[`PVTRegressionWeightingTest`](../../src/test/java/neqsim/pvtsimulation/regression/PVTRegressionWeightingTest.java)
+[`PVTRegressionWeightingTest`](../../neqsim-process/src/test/java/neqsim/pvtsimulation/regression/PVTRegressionWeightingTest.java)
 checks the registered sample scales, near-zero floor and weight convention.
 
 Keep the base-fluid revision, data-preparation revision, parameter configuration, optimizer

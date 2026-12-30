@@ -1759,7 +1759,7 @@ nonfinite result. Returned properties correspond to the final accepted state.
 The SRK and PR five-component reference in
 `TPgradientFlashTest.reservoirGasGradientMatchesIndependentReference` is reproduced
 independently with standard-library Python Decimal arithmetic at 60 and 80 digits
-in `src/test/resources/neqsim/thermodynamicoperations/flashops/gradient-cubic-reference/`.
+in `neqsim-process/src/test/resources/neqsim/thermodynamicoperations/flashops/gradient-cubic-reference/`.
 It qualifies the implemented 20-step discretization; it is not a continuous-depth
 integration or a thermal-diffusion (Soret) model.
 

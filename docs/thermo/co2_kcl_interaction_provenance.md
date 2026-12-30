@@ -422,7 +422,7 @@ that this choice does not control the resulting solubility or pressure. Every
 trial verifies component inventory, aqueous-ion closure and molecular fugacity
 equality. The CSV records actual KCl molality and numerical residuals, preserving
 completed rows if a later case fails. See the
-[benchmark notes](../../src/test/resources/data/chemistry_benchmarks/co2_kcl_hydrate_dholabhai1993.md)
+[benchmark notes](../../neqsim-process/src/test/resources/data/chemistry_benchmarks/co2_kcl_hydrate_dholabhai1993.md)
 for the exact numerical gates. Historical runs using fixed feed water are not
 like-for-like evaluations of the final aqueous source molality.
 
@@ -458,7 +458,7 @@ not choose a preferred mapping, fit a parameter, or impose an accuracy
 tolerance. The calculation uses reported total pressure, one final aqueous
 kilogram of water, a verified finite gas reservoir, mixing rule 10, and records
 water activity, CO2 partial pressure, inventory and fugacity residuals. See the
-[benchmark notes](../../src/test/resources/data/chemistry_benchmarks/co2_brine_solubility_burgass_tohidi1995.md)
+[benchmark notes](../../neqsim-process/src/test/resources/data/chemistry_benchmarks/co2_brine_solubility_burgass_tohidi1995.md)
 for the exact source and observable boundary.
 
 This corrects the assessment boundary conditions and failure reporting. It does
@@ -584,7 +584,7 @@ select a tolerance.
 This high-temperature holdout isolates the dissolved-CO2/water-activity path
 from hydrate guest occupancy. It does not replace the Dholabhai K10/K15 hydrate
 matrix or establish how the 1995 Burgass MSc converted its measurements. See
-the [source and reproduction notes](../../src/test/resources/data/chemistry_benchmarks/co2_kcl_solubility_mousavi_chapoy_burgass2024.md).
+the [source and reproduction notes](../../neqsim-process/src/test/resources/data/chemistry_benchmarks/co2_kcl_solubility_mousavi_chapoy_burgass2024.md).
 
 ## Dense-CO2 root-selection discriminator
 
@@ -667,7 +667,7 @@ Experimental residuals are reported without fitting or converting the source
 uncertainty into an acceptance tolerance. The assessment changes no production
 equation, parameter, hydrate term, solver tolerance, empirical offset or
 accuracy qualification. See the
-[source and reproduction notes](../../src/test/resources/data/chemistry_benchmarks/co2_mixed_brine_solubility_mousavi_chapoy_burgass2024_table_a24.md).
+[source and reproduction notes](../../neqsim-process/src/test/resources/data/chemistry_benchmarks/co2_mixed_brine_solubility_mousavi_chapoy_burgass2024_table_a24.md).
 
 On the pinned benchmark, the default molecular-CO2 AAD is 161.9804% at
 323.15 K, 138.1925% at 373.15 K and 106.8022% at 423.15 K, with positive
@@ -714,7 +714,7 @@ Electrolyte-CPA residuals, default/constrained roots, matched pure-water water
 activity, guest fugacity and effective aqueous `f/x`. It does not recalibrate
 the Onda KCl coefficient or use the already inspected mixed-brine/hydrate
 holdouts for selection. See the
-[source notes](../../src/test/resources/data/chemistry_benchmarks/co2_water_nacl_solubility_mousavi_chapoy_burgass2024.md).
+[source notes](../../neqsim-process/src/test/resources/data/chemistry_benchmarks/co2_water_nacl_solubility_mousavi_chapoy_burgass2024.md).
 
 On the pinned benchmark, the constrained pure-water AAD is 5.6652% (eight A1
 rows), with a -2.7607% signed bias. The corresponding NaCl AADs are 21.9058%
@@ -773,7 +773,7 @@ They do not identify high-concentration curvature. Electroneutral NaCl data iden
 `Wk_Na + Wk_Cl` for each temperature-polynomial coefficient; they cannot allocate individual Na+ and Cl- terms. They also
 cannot separate CPA binary interactions from Furst short-range `Wij` terms without layer-isolation controls. No
 coefficient is fitted or selected here. Table A24 and all hydrate measurements remain frozen holdouts. See the
-[source and selection notes](../../src/test/resources/data/chemistry_benchmarks/co2_water_nacl_solubility_liu2021.md).
+[source and selection notes](../../neqsim-process/src/test/resources/data/chemistry_benchmarks/co2_water_nacl_solubility_liu2021.md).
 
 ## Divalent single-salt identifiability screen
 
@@ -801,7 +801,7 @@ source records that contradict the aggregate salting-out trend: seven salt rows 
 salinity sequences and three of 24 pressure sequences fail the expected monotonic direction. They cannot enter a fit
 unless an objective source-only quality rule is declared before model selection. The Table A.24 mixed-brine series and independent hydrate families
 remain frozen holdouts. This increment changes no production parameter, equation, tolerance or temperature offset. See
-the [source notes](../../src/test/resources/data/chemistry_benchmarks/co2_water_cacl2_mgcl2_solubility_liu2021.md).
+the [source notes](../../neqsim-process/src/test/resources/data/chemistry_benchmarks/co2_water_cacl2_mgcl2_solubility_liu2021.md).
 
 
 
@@ -1428,7 +1428,7 @@ controls.
 Kamps et al. (2007), DOI `10.1021/je060430q`, supplies the independent
 single-salt check required above. The complete 102-row KCl ThermoML dataset is
 retained with its exact source checksum and semantics in the
-[benchmark notes](../../src/test/resources/data/chemistry_benchmarks/co2_kcl_solubility_kamps2007_thermoml.md).
+[benchmark notes](../../neqsim-process/src/test/resources/data/chemistry_benchmarks/co2_kcl_solubility_kamps2007_thermoml.md).
 The reported property is closed-cell **total equilibrium pressure**, not CO2
 partial pressure. `KClCO2Kamps2007IndependentTransferAssessmentTest` therefore
 imposes the source total pressure and explicit KCl molality on the same one-kilogram
@@ -2017,7 +2017,7 @@ fugacity equality, phase topology, the exact contribution identity, and timing.
 The producer assigns no empirical accuracy tolerance and changes no production
 equation, parameter, mixing rule, hydrate term, solver tolerance, or temperature
 offset. Exact source roles and the stop boundary are frozen in
-[the dedicated matrix note](../../src/test/resources/data/chemistry_benchmarks/electrolyte_cpa_mm_kamps_loading_shape_matrix.md).
+[the dedicated matrix note](../../neqsim-process/src/test/resources/data/chemistry_benchmarks/electrolyte_cpa_mm_kamps_loading_shape_matrix.md).
 
 ## Independent Markham-Kobe low-pressure KCl holdout
 
@@ -2026,7 +2026,7 @@ offset. Exact source roles and the stop boundary are frozen in
 Kobe (1941), DOI `10.1021/ja01847a025`, and independently checked against IUPAC-NIST Solubility Data Series volume 62.
 AquaSolDB v2.1, DOI `10.5281/zenodo.23470595`, was used for source discovery and provenance only; the pinned database
 commit, file hash and CC BY 4.0 compilation-license boundary are recorded in the
-[fixture notes](../../src/test/resources/data/chemistry_benchmarks/co2_kcl_solubility_markham_kobe1941.md).
+[fixture notes](../../neqsim-process/src/test/resources/data/chemistry_benchmarks/co2_kcl_solubility_markham_kobe1941.md).
 
 The source observable is the matched Kuenen-coefficient ratio $S(m_{\mathrm{KCl}})/S(0)$ at each temperature. The
 executable assessment solves the model total pressure to reproduce the source CO2 partial pressure and compares the

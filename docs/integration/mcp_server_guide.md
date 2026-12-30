@@ -32,7 +32,7 @@ to compute answers with rigorous thermodynamic models.
 neqsim-mcp-server/                         # Separate Maven project (Java 21+)
 ├── pom.xml                                 # Quarkus 3.33.1 + MCP Server 1.12.0
 ├── tests/protocol/test_mcp_server.py                      # Comprehensive integration test suite
-└── src/main/java/neqsim/mcp/server/
+└── neqsim-process/src/main/java/neqsim/mcp/server/
   ├── NeqSimTools.java                    # 71 @Tool MCP tools
     ├── NeqSimResources.java                # 7 @Resource + 6 @ResourceTemplate
     └── NeqSimPrompts.java                  # 9 @Prompt guided workflows

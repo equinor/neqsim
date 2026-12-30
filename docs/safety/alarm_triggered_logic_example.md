@@ -5,7 +5,7 @@ keywords: "alarm, process logic, HIPPS, ESD, voting, safeguard, simulation limit
 ---
 
 The repository includes an alarm-to-process-logic demonstration at
-`src/test/java/neqsim/process/util/example/ProcessLogicAlarmIntegratedExample.java`. It is test-source
+`neqsim-process/src/test/java/neqsim/process/util/example/ProcessLogicAlarmIntegratedExample.java`. It is test-source
 software for exploring API interactions and scenario sequencing. It is not a qualified design basis, a reusable
 industrial safeguard, or evidence that a protective function meets a required integrity level.
 

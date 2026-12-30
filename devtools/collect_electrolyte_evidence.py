@@ -21,24 +21,24 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 PACKAGE = "neqsim.thermodynamicoperations.flashops.saturationops."
-SOURCE_DIR = "src/test/java/neqsim/thermodynamicoperations/flashops/saturationops/"
-FIXTURE_DIR = "src/test/resources/data/chemistry_benchmarks/"
+SOURCE_DIR = "neqsim-process/src/test/java/neqsim/thermodynamicoperations/flashops/saturationops/"
+FIXTURE_DIR = "neqsim-process/src/test/resources/data/chemistry_benchmarks/"
 KAMPS_SENSITIVITY_CSV = "co2-kcl-kamps2007-furst-loading-sensitivity-assessment.csv"
 NEUTRAL_GAS_PRODUCER = "NeutralGasBrineQualificationAssessmentTest"
 METHANE_CANDIDATE_PRODUCER = "MethaneNaClCandidateAssessmentTest"
 METHANE_WATER_TEMPERATURE_PRODUCER = "MethaneWaterCpaTemperatureAssessmentTest"
 REFERENCE_CORRELATIONS_BY_OUTPUT = {
     "neutral-gas-pure-water-iapws-henry.csv": (
-        "src/main/java/neqsim/thermo/component/IapwsHenryLaw.java"
+        "neqsim-process/src/main/java/neqsim/thermo/component/IapwsHenryLaw.java"
     ),
     "neutral-gas-pure-water-iapws-henry-summary.csv": (
-        "src/main/java/neqsim/thermo/component/IapwsHenryLaw.java"
+        "neqsim-process/src/main/java/neqsim/thermo/component/IapwsHenryLaw.java"
     ),
     "methane-water-cpa-temperature-calibration.csv": (
-        "src/main/java/neqsim/thermo/component/IapwsHenryLaw.java"
+        "neqsim-process/src/main/java/neqsim/thermo/component/IapwsHenryLaw.java"
     ),
     "methane-water-cpa-temperature-calibration-summary.csv": (
-        "src/main/java/neqsim/thermo/component/IapwsHenryLaw.java"
+        "neqsim-process/src/main/java/neqsim/thermo/component/IapwsHenryLaw.java"
     ),
 }
 ASSESSMENTS = (
@@ -510,55 +510,55 @@ ASSESSMENTS = (
 PROVENANCE = "docs/thermo/co2_kcl_interaction_provenance.md"
 PROVENANCE_BY_PRODUCER = {
     NEUTRAL_GAS_PRODUCER: (
-        "src/test/resources/data/chemistry_benchmarks/"
+        "neqsim-process/src/test/resources/data/chemistry_benchmarks/"
         "neutral_gas_brine_qualification.md"
     ),
     METHANE_CANDIDATE_PRODUCER: (
-        "src/test/resources/data/chemistry_benchmarks/"
+        "neqsim-process/src/test/resources/data/chemistry_benchmarks/"
         "neutral_gas_brine_qualification.md"
     ),
     METHANE_WATER_TEMPERATURE_PRODUCER: (
-        "src/test/resources/data/chemistry_benchmarks/"
+        "neqsim-process/src/test/resources/data/chemistry_benchmarks/"
         "neutral_gas_brine_qualification.md"
     ),
     "PitzerPureWaterFourPhaseReferenceAssessmentTest": (
-        "src/test/resources/data/chemistry_benchmarks/"
+        "neqsim-process/src/test/resources/data/chemistry_benchmarks/"
         "co2_water_four_phase_q1_melnikov2023.md"
     ),
     "PitzerPureWaterHydrateCurveAssessmentTest": (
-        "src/test/resources/data/chemistry_benchmarks/"
+        "neqsim-process/src/test/resources/data/chemistry_benchmarks/"
         "co2_water_hydrate_semenov2022.md"
     ),
     "PitzerKClHydrateDomainAssessmentTest": (
-        "src/test/resources/data/chemistry_benchmarks/"
+        "neqsim-process/src/test/resources/data/chemistry_benchmarks/"
         "co2_kcl_hydrate_dholabhai1993.md"
     ),
     "PitzerKClLatrach2025TransferAssessmentTest": (
-        "src/test/resources/data/chemistry_benchmarks/"
+        "neqsim-process/src/test/resources/data/chemistry_benchmarks/"
         "pitzer_kcl_latrach2025_transfer_matrix.md"
     ),
     "PitzerCo2PureWaterPressureAssessmentTest": (
-        "src/test/resources/data/chemistry_benchmarks/"
+        "neqsim-process/src/test/resources/data/chemistry_benchmarks/"
         "co2_water_guo2014_pressure_holdout.md"
     ),
     "ElectrolyteCPAMMMousaviLoadingKernelAssessmentTest": (
-        "src/test/resources/data/chemistry_benchmarks/"
+        "neqsim-process/src/test/resources/data/chemistry_benchmarks/"
         "electrolyte_cpa_mm_mousavi_loading_kernel_matrix.md"
     ),
     "KClCO2MackenzieWaterNormalizedAssessmentTest": (
-        "src/test/resources/data/chemistry_benchmarks/"
+        "neqsim-process/src/test/resources/data/chemistry_benchmarks/"
         "co2_water_bunsen_reference_nist.md"
     ),
     "ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest": (
-        "src/test/resources/data/chemistry_benchmarks/"
+        "neqsim-process/src/test/resources/data/chemistry_benchmarks/"
         "electrolyte_cpa_mm_co2_brine_holdout_matrix.md"
     ),
     "ElectrolyteCPAMMKampsLoadingShapeAssessmentTest": (
-        "src/test/resources/data/chemistry_benchmarks/"
+        "neqsim-process/src/test/resources/data/chemistry_benchmarks/"
         "electrolyte_cpa_mm_kamps_loading_shape_matrix.md"
     ),
     "ElectrolyteCPAMMPureWaterReferenceAssessmentTest": (
-        "src/test/resources/data/chemistry_benchmarks/"
+        "neqsim-process/src/test/resources/data/chemistry_benchmarks/"
         "electrolyte_cpa_mm_pure_water_reference_matrix.md"
     ),
 }

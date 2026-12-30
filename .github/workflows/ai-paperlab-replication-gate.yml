@@ -18,7 +18,7 @@ on:
     paths:
       - "neqsim-paperlab/papers/**"
       - "neqsim-paperlab/books/**"
-      - "src/main/java/neqsim/**"
+      - "neqsim-process/src/main/java/neqsim/**"
       - ".github/workflows/ai-paperlab-replication-gate.yml"
 
   workflow_dispatch:

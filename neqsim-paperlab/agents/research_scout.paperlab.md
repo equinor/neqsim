@@ -54,14 +54,14 @@ Scan these sources systematically:
 
 | Source | What to Look For |
 |--------|-----------------|
-| `git log --since=6months src/main/java/neqsim/` | New classes, major refactors, algorithm changes |
+| `git log --since=6months neqsim-process/src/main/java/neqsim/` | New classes, major refactors, algorithm changes |
 | `docs/development/TASK_LOG.md` | Solved engineering tasks with validated results |
-| `src/main/java/neqsim/thermo/` | EOS implementations, mixing rules, property models |
-| `src/main/java/neqsim/process/equipment/` | Equipment models, solvers, design methods |
-| `src/main/java/neqsim/pvtsimulation/` | PVT experiments and property calculations |
-| `src/main/java/neqsim/standards/` | Standards implementations (ISO, API, EN) |
-| `src/main/java/neqsim/chemicalreactions/` | Gibbs reactors, reaction kinetics |
-| `src/test/java/neqsim/` | Test coverage (tested = validated = more publishable) |
+| `neqsim-process/src/main/java/neqsim/thermo/` | EOS implementations, mixing rules, property models |
+| `neqsim-process/src/main/java/neqsim/process/equipment/` | Equipment models, solvers, design methods |
+| `neqsim-process/src/main/java/neqsim/pvtsimulation/` | PVT experiments and property calculations |
+| `neqsim-process/src/main/java/neqsim/standards/` | Standards implementations (ISO, API, EN) |
+| `neqsim-process/src/main/java/neqsim/chemicalreactions/` | Gibbs reactors, reaction kinetics |
+| `neqsim-process/src/test/java/neqsim/` | Test coverage (tested = validated = more publishable) |
 
 ### Phase 2: Novelty & Code Improvement Assessment
 
@@ -169,7 +169,7 @@ python paperflow.py suggest-refs papers/<topic>/
 
 Before recommending a paper, verify code quality:
 - Run `check-prose` on any existing documentation
-- Check test coverage: `grep -r "class.*Test" src/test/`
+- Check test coverage: `grep -r "class.*Test" neqsim-process/src/test/`
 - Verify API consistency: read class constructors and method signatures
 
 ## Output Format
@@ -212,7 +212,7 @@ Before recommending a paper, verify code quality:
         "recent_commits": 8,
         "last_changed": "2026-06-15"
       },
-      "source_path": "src/main/java/neqsim/...",
+      "source_path": "neqsim-process/src/main/java/neqsim/...",
       "commit_highlights": ["Fix LU solver convergence", "Add adaptive stepping"]
     }
   ]

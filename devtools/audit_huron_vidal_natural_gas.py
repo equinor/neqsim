@@ -15,7 +15,7 @@ from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / (
-    "src/test/resources/neqsim/thermo/mixingrule/hv-meg-natural-gas"
+    "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-meg-natural-gas"
 )
 DOI = "10.1021/acs.jced.8b00495"
 HASHES = {

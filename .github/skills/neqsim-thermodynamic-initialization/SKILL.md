@@ -173,7 +173,7 @@ allocation fell, but controlled Java17 small-PR initialization regressed. The
 current evaluator and its initialization contract remain unchanged. Use the
 same frozen harness, independent baseline controls and numerical endpoints
 when evaluating another performance change; allocation is not a latency gate.
-See `src/test/resources/neqsim/thermo/mixingrule/hv-phase-scratch/README.md`.
+See `neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-phase-scratch/README.md`.
 Benchmark JSON receipts now use atomic replacement: a failed next write must
 preserve the accepted prefix. This adds no automatic retry or resume authority.
 
@@ -188,4 +188,4 @@ and the 42-row `HuronVidalAqueousMegPressureAssessmentTest` (2026-11-26).
 Legacy traversal/reset behavior remains outside this repair. Numerical identity
 checks do not establish global stability or measured accuracy; retain Gibbs,
 phase-root and inventory evidence. See the owning [TP algorithm guide](../../../docs/thermodynamicoperations/TPflash_algorithm.md#enhanced-ordinary-trial-order)
-and [HV source assessment](../../../src/test/resources/neqsim/thermo/mixingrule/hv-meg-aqueous/README.md).
+and [HV source assessment](../../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-meg-aqueous/README.md).

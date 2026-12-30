@@ -45,7 +45,7 @@ input explicitly.
 
 The following program executes cooldown, simplified corrosion, and mineral-scale screens. The
 focused regression in
-`src/test/java/neqsim/pvtsimulation/flowassurance/FlowAssuranceDocumentationTest.java`
+`neqsim-process/src/test/java/neqsim/pvtsimulation/flowassurance/FlowAssuranceDocumentationTest.java`
 exercises the same APIs and result bounds.
 
 ```java

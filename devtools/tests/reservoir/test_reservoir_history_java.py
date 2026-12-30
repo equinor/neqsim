@@ -46,7 +46,7 @@ def java():
 
 
 def reference():
-    path = ROOT / "src/test/resources/neqsim/pvtsimulation/gas-lab-tank/reference.json"
+    path = ROOT / "neqsim-process/src/test/resources/neqsim/pvtsimulation/gas-lab-tank/reference.json"
     return json.loads(path.read_text(), parse_float=Decimal)
 
 

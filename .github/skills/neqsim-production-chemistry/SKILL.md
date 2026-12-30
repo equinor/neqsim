@@ -771,4 +771,4 @@ carbonate pH work and keep NeqSim only for the MEG/water ratio.
 - [docs/chemistry/packed_bed_scavenger.md](../../../docs/chemistry/packed_bed_scavenger.md)
 - Notebooks: `examples/notebooks/chemical_integrity_digital_twin.ipynb`,
   `chemistry_corrosion_inhibitor_design.ipynb`
-- Tests / regression baseline: `src/test/java/neqsim/process/chemistry/`
+- Tests / regression baseline: `neqsim-process/src/test/java/neqsim/process/chemistry/`

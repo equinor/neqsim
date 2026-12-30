@@ -16,22 +16,22 @@ matching tests; these are navigation anchors, not a blanket model qualification.
 
 ## Read executable usage before constructing the model
 
-- Canonical graph and live well coupling: `src/test/java/neqsim/process/equipment/network/FieldWellNetworkCouplerTest.java`
+- Canonical graph and live well coupling: `neqsim-process/src/test/java/neqsim/process/equipment/network/FieldWellNetworkCouplerTest.java`
   and `FieldWellNetworkProcessUnitTest.java` in that directory. Inspect `FieldNetworkTopology`
   and edge-local hydraulic model selection; do not infer transient/thermal qualification
   from a steady graph solve.
-- Legacy reservoir/wells/network example: `src/test/java/neqsim/process/equipment/network/WellFlowlineNetworkTest.java`
-  and `src/test/java/neqsim/process/equipment/reservoir/WellFlowLiquidInjectionTest.java`.
-- Deliverability/depletion scope: `src/test/java/neqsim/process/fielddevelopment/integrated/IntegratedProductionTest.java`.
+- Legacy reservoir/wells/network example: `neqsim-process/src/test/java/neqsim/process/equipment/network/WellFlowlineNetworkTest.java`
+  and `neqsim-process/src/test/java/neqsim/process/equipment/reservoir/WellFlowLiquidInjectionTest.java`.
+- Deliverability/depletion scope: `neqsim-process/src/test/java/neqsim/process/fielddevelopment/integrated/IntegratedProductionTest.java`.
 - Multiphase/transient validity: `docs/process/dynamic-capability-contract.md`,
-  `src/test/java/neqsim/process/equipment/pipeline/TwoFluidPipeMassBalanceTest.java`
+  `neqsim-process/src/test/java/neqsim/process/equipment/pipeline/TwoFluidPipeMassBalanceTest.java`
   and the selected regime's benchmark tests. Follow current open qualification gaps.
-- Area composition: `src/test/java/neqsim/process/processmodel/ProcessModelRunUntilConvergedTest.java`
+- Area composition: `neqsim-process/src/test/java/neqsim/process/processmodel/ProcessModelRunUntilConvergedTest.java`
   and `ProcessModelSerializationTest.java` in the same directory.
-- Utility links: `src/test/java/neqsim/process/equipment/energy/UtilityEnergyNetworkTest.java`,
-  `src/test/java/neqsim/process/util/utilitydesign/UtilityComponentsTest.java`
+- Utility links: `neqsim-process/src/test/java/neqsim/process/equipment/energy/UtilityEnergyNetworkTest.java`,
+  `neqsim-process/src/test/java/neqsim/process/util/utilitydesign/UtilityComponentsTest.java`
   and the selected supply-demand balance tests.
-- Black-oil exchange: `src/test/java/neqsim/blackoil/BlackOilPackageDocumentationTest.java`.
+- Black-oil exchange: `neqsim-process/src/test/java/neqsim/blackoil/BlackOilPackageDocumentationTest.java`.
 - Property models: `docs/physical_properties/README.md` and its verified examples;
   match EOS, transport and interfacial models to each relevant fluid/phase pair.
 - Downstream equipment: read the selected `neqsim-acid-gas-treating`,

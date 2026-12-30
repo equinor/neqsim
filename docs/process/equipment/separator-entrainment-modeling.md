@@ -490,11 +490,11 @@ interfacial tension between oil and water phases.
 **Class:** `SeparatorInternalsDatabase`
 
 A CSV-backed database of separator internals specifications, loaded as a
-singleton from `src/main/resources/designdata/`:
+singleton from `neqsim-process/src/main/resources/designdata/`:
 
-- [SeparatorInternals.csv](https://github.com/equinor/neqsim/blob/master/src/main/resources/designdata/SeparatorInternals.csv) — 70+ records covering wire mesh (19 variants incl. Monel, Hastelloy, PTFE, Duplex), vane pack (12 variants), axial cyclone (10 variants), plate pack (13 variants), and gravity (10 variants)
-- [SeparatorInletDevices.csv](https://github.com/equinor/neqsim/blob/master/src/main/resources/designdata/SeparatorInletDevices.csv) — 31 records covering all inlet device types (elbow inlets, distributors, vanes, cyclones, deflector plates, schoepentoeter, impingement plates)
-- [SeparatorVendorCurves.csv](https://github.com/equinor/neqsim/blob/master/src/main/resources/designdata/SeparatorVendorCurves.csv) — 25 vendor-certified grade efficiency curves from factory acceptance tests (FAT), covering wire mesh, vane pack, axial cyclone, and plate pack; includes atmospheric and high-pressure (50 bar) test data
+- [SeparatorInternals.csv](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/resources/designdata/SeparatorInternals.csv) — 70+ records covering wire mesh (19 variants incl. Monel, Hastelloy, PTFE, Duplex), vane pack (12 variants), axial cyclone (10 variants), plate pack (13 variants), and gravity (10 variants)
+- [SeparatorInletDevices.csv](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/resources/designdata/SeparatorInletDevices.csv) — 31 records covering all inlet device types (elbow inlets, distributors, vanes, cyclones, deflector plates, schoepentoeter, impingement plates)
+- [SeparatorVendorCurves.csv](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/resources/designdata/SeparatorVendorCurves.csv) — 25 vendor-certified grade efficiency curves from factory acceptance tests (FAT), covering wire mesh, vane pack, axial cyclone, and plate pack; includes atmospheric and high-pressure (50 bar) test data
 
 ### Internals Records
 
@@ -800,7 +800,7 @@ Fit calibration factors across multiple operating points from a CSV file:
 // Load calibration cases from CSV
 List<SeparatorPerformanceCalculator.CalibrationCase> cases =
     SeparatorPerformanceCalculator.loadCalibrationCasesFromCsv(
-        "src/main/resources/designdata/SeparatorCalibrationCasesTemplate.csv");
+        "neqsim-process/src/main/resources/designdata/SeparatorCalibrationCasesTemplate.csv");
 
 // Fit (finds median ratio across all cases)
 SeparatorPerformanceCalculator.BatchCalibrationSummary fit =
@@ -889,7 +889,7 @@ perf.calibrateFromGroupedMeasurements(
 // Optional: batch calibration from a field-case library CSV
 List<SeparatorPerformanceCalculator.CalibrationCase> cases =
     SeparatorPerformanceCalculator.loadCalibrationCasesFromCsv(
-        "src/main/resources/designdata/SeparatorCalibrationCasesTemplate.csv");
+        "neqsim-process/src/main/resources/designdata/SeparatorCalibrationCasesTemplate.csv");
 SeparatorPerformanceCalculator.BatchCalibrationSummary fit =
     perf.calibrateFromCaseLibrary(cases, 1e-12);
 ```

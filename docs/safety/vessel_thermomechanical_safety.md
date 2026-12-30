@@ -193,7 +193,7 @@ positive, and the heat-capacity ratio must exceed one. The stateless partial-lif
 clamps finite lift commands to [0, 1]. Invalid inputs raise `IllegalArgumentException`.
 
 The literal program below is compiled and executed by
-[`PsvFiniteInputDocumentationTest`](../../src/test/java/neqsim/documentation/PsvFiniteInputDocumentationTest.java).
+[`PsvFiniteInputDocumentationTest`](../../neqsim-process/src/test/java/neqsim/documentation/PsvFiniteInputDocumentationTest.java).
 Run it directly with `./mvnw -Dtest=PsvFiniteInputDocumentationTest test`.
 
 <!-- psv-example: finite-input-contract -->

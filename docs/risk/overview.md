@@ -124,7 +124,7 @@ Understanding topology enables:
 ## Portfolio risk analysis
 
 The advanced framework's P5 capability uses
-[PortfolioRiskAnalyzer](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/process/safety/risk/portfolio/PortfolioRiskAnalyzer.java)
+[PortfolioRiskAnalyzer](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/process/safety/risk/portfolio/PortfolioRiskAnalyzer.java)
 to aggregate asset availability losses and shared common-cause scenarios. Use it
 for production-loss screening, not as a safety acceptance or financial valuation
 model.
@@ -136,7 +136,7 @@ simulation period is in years, with a **365-day year**. Common-cause event count
 are sampled from a Poisson distribution; their losses are added to the baseline
 availability losses.
 
-[PortfolioRiskResult](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/process/safety/risk/portfolio/PortfolioRiskResult.java)
+[PortfolioRiskResult](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/process/safety/risk/portfolio/PortfolioRiskResult.java)
 reports production rates in boe/day and accumulated losses in boe over the
 simulation period. Its P10/P50/P90/P99 values are ascending **loss percentiles**:
 a higher percentile means a larger loss, not a higher production forecast.
@@ -148,7 +148,7 @@ individual asset availability and does not deduct common-cause losses. Shared
 scenarios are not a general asset-correlation matrix. Validate the input basis,
 avoid double counting, and obtain independent engineering review before using
 these screening results for decisions. The
-[portfolio regression tests](https://github.com/equinor/neqsim/blob/master/src/test/java/neqsim/process/safety/risk/portfolio/PortfolioRiskTest.java)
+[portfolio regression tests](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/test/java/neqsim/process/safety/risk/portfolio/PortfolioRiskTest.java)
 show the implemented API and software checks; they are not independent field
 qualification.
 

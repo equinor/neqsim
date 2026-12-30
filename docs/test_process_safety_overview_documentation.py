@@ -7,20 +7,20 @@ DOCS_DIR = Path(__file__).resolve().parent
 REPOSITORY_ROOT = DOCS_DIR.parent
 OVERVIEW = DOCS_DIR / "process" / "safety" / "README.md"
 SAFETY_VALVE = REPOSITORY_ROOT / (
-    "src/main/java/neqsim/process/equipment/valve/SafetyValve.java"
+    "neqsim-process/src/main/java/neqsim/process/equipment/valve/SafetyValve.java"
 )
 RUPTURE_DISK = REPOSITORY_ROOT / (
-    "src/main/java/neqsim/process/equipment/valve/RuptureDisk.java"
+    "neqsim-process/src/main/java/neqsim/process/equipment/valve/RuptureDisk.java"
 )
 BLOWDOWN_VALVE = REPOSITORY_ROOT / (
-    "src/main/java/neqsim/process/equipment/valve/BlowdownValve.java"
+    "neqsim-process/src/main/java/neqsim/process/equipment/valve/BlowdownValve.java"
 )
 ESD_VALVE = REPOSITORY_ROOT / (
-    "src/main/java/neqsim/process/equipment/valve/ESDValve.java"
+    "neqsim-process/src/main/java/neqsim/process/equipment/valve/ESDValve.java"
 )
-ESD_LOGIC = REPOSITORY_ROOT / ("src/main/java/neqsim/process/logic/esd/ESDLogic.java")
+ESD_LOGIC = REPOSITORY_ROOT / ("neqsim-process/src/main/java/neqsim/process/logic/esd/ESDLogic.java")
 HIPPS_LOGIC = REPOSITORY_ROOT / (
-    "src/main/java/neqsim/process/logic/hipps/HIPPSLogic.java"
+    "neqsim-process/src/main/java/neqsim/process/logic/hipps/HIPPSLogic.java"
 )
 
 
