@@ -1,8 +1,9 @@
 """Execute the Python fences in the production and compressor optimization guides.
 
 Run after compiling Java and writing Maven's dependency classpath to
-target/optimization-classpath.txt. Uses the selected Python environment's JPype,
-neqsim, NumPy and SciPy installations; does not install or change any dependencies.
+neqsim-process/target/optimization-classpath.txt. Uses the selected Python
+environment's JPype, neqsim, NumPy and SciPy installations; does not install or
+change any dependencies.
 """
 
 import re
@@ -11,7 +12,8 @@ from pathlib import Path
 
 import jpype
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[4]
+BUILD = ROOT / "neqsim-process/target"
 DOCS = [
     ROOT / "docs/examples/PRODUCTION_OPTIMIZATION_GUIDE.md",
     ROOT / "docs/process/optimization/COMPRESSOR_OPTIMIZATION_GUIDE.md",
@@ -117,19 +119,19 @@ def production_context():
         "installed gas rate",
         "executable documentation fixture",
     )
-    return dict(
-        jneqsim=jneqsim,
-        jpype=jpype,
-        process=process,
-        feed=feed,
-        comp=comp,
-        OptConfig=config_class,
-        ProductionOptimizer=optimizer_class,
-        SearchMode=optimizer_class.SearchMode,
-        config=config_class(1000.0, 20000.0).tolerance(10.0),
-        optimizer=optimizer_class(),
-        transactional_evaluator=transactional_evaluator,
-    )
+    return {
+        "jneqsim": jneqsim,
+        "jpype": jpype,
+        "process": process,
+        "feed": feed,
+        "comp": comp,
+        "OptConfig": config_class,
+        "ProductionOptimizer": optimizer_class,
+        "SearchMode": optimizer_class.SearchMode,
+        "config": config_class(1000.0, 20000.0).tolerance(10.0),
+        "optimizer": optimizer_class(),
+        "transactional_evaluator": transactional_evaluator,
+    }
 
 
 def compressor_context():
@@ -160,27 +162,27 @@ def compressor_context():
         compressor.setSolveSpeed(True)
         compressor.reinitializeCapacityConstraints()
     process.run()
-    return dict(
-        process=process,
-        process_system=process,
-        feed=feed,
-        inlet_stream=feed,
-        comp1=compressors[0],
-        comp2=compressors[1],
-        comp3=compressors[2],
-        compressor=compressors[0],
-        current_flow=100000.0,
-        low_flow=90000.0,
-        high_flow=110000.0,
-    )
+    return {
+        "process": process,
+        "process_system": process,
+        "feed": feed,
+        "inlet_stream": feed,
+        "comp1": compressors[0],
+        "comp2": compressors[1],
+        "comp3": compressors[2],
+        "compressor": compressors[0],
+        "current_flow": 100000.0,
+        "low_flow": 90000.0,
+        "high_flow": 110000.0,
+    }
 
 
 def main():
     if not jpype.isJVMStarted():
-        dependency_file = ROOT / "target/optimization-classpath.txt"
+        dependency_file = BUILD / "optimization-classpath.txt"
         dependencies = dependency_file.read_text().strip().split(":")
         jpype.startJVM(
-            classpath=[str(ROOT / "target/classes")] + dependencies, convertStrings=True
+            classpath=[str(BUILD / "classes")] + dependencies, convertStrings=True
         )
     executed = 0
     failures = []
@@ -192,18 +194,21 @@ def main():
                 elif page == 1:
                     context = compressor_context()
                 else:
-                    process, feed, compressor = create_process(
+                    process, _feed, _compressor = create_process(
                         "Well Feed", "Export Compressor"
                     )
-                    context = dict(process=process)
-                exec(compile(code, f"{path.name}:python:{number}", "exec"), context)
+                    context = {"process": process}
+                # Executing the published fence is the purpose of this check.
+                exec(  # noqa: S102
+                    compile(code, f"{path.name}:python:{number}", "exec"), context
+                )
                 if "result" in context and hasattr(context["result"], "isFeasible"):
                     assert context["result"].isFeasible(), context[
                         "result"
                     ].getInfeasibilityDiagnosis()
                 print(f"PASS {path.name} Python block {number}", flush=True)
                 executed += 1
-            except Exception:
+            except Exception:  # noqa: BLE001 - report every failing fence
                 detail = traceback.format_exc()
                 print(f"FAIL {path.name} Python block {number}\n{detail}", flush=True)
                 failures.append((path.name, number, detail))

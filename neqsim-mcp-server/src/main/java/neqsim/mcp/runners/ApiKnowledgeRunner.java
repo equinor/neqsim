@@ -246,7 +246,7 @@ public final class ApiKnowledgeRunner {
    */
   static String sourcePath(String className) {
     String topLevelName = className.split("\\$")[0];
-    String module = "";
+    String module = "neqsim-process/";
     if (isMcpServerClass(topLevelName)) {
       module = "neqsim-mcp-server/";
     }

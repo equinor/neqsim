@@ -127,7 +127,7 @@ class ProcessDesignProvenanceTest extends neqsim.NeqSimTest {
   void registeredCsvCompaniesRetainTheirOwnLimitsAndExplicitProcessSources() {
     SeparatorMechanicalDesign design = new SeparatorMechanicalDesign(new Separator("separator"));
     design.setDesignDataSource(new neqsim.process.mechanicaldesign.data.CsvMechanicalDesignDataSource(
-        java.nio.file.Paths.get("src", "test", "resources", "design_limits_test.csv")));
+        java.nio.file.Paths.get("neqsim-process", "src", "test", "resources", "design_limits_test.csv")));
     design.setCompanySpecificDesignStandards("TestCo");
     design.readDesignSpecifications();
     assertEquals("TestCo", design.getCompanySpecificDesignStandards());

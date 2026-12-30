@@ -30,7 +30,8 @@ import neqsim.thermo.system.SystemSrkEos;
  * Integration style regression test for the Graphviz export of a complex process model.
  */
 public class ProcessSystemGraphvizExportTest extends neqsim.NeqSimTest {
-  private static final Path FIXTURE_DIR = Paths.get("src", "test", "java", "neqsim", "process", "processmodel");
+  private static final Path FIXTURE_DIR = Paths.get("neqsim-process", "src", "test", "java", "neqsim", "process",
+      "processmodel");
 
   @Test
   public void exportGraphvizForComplexOilProcess(@TempDir Path tempDir) throws IOException {

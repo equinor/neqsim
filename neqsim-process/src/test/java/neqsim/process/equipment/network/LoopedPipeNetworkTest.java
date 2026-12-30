@@ -3174,7 +3174,7 @@ class LoopedPipeNetworkTest {
     LoopedPipeNetwork network = new LoopedPipeNetwork("e300");
 
     // Use an existing E300 test file
-    String e300Path = "src/test/java/neqsim/thermo/util/readwrite/fluid1.e300";
+    String e300Path = "neqsim-process/src/test/java/neqsim/thermo/util/readwrite/fluid1.e300";
     java.io.File f = new java.io.File(e300Path);
     if (!f.exists()) {
       // Skip if test file not available

@@ -5,12 +5,16 @@ import subprocess
 import sys
 from datetime import date, timedelta
 
+import pytest
+
 DEVTOOLS = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 REPO_ROOT = os.path.dirname(DEVTOOLS)
 SCRIPT = os.path.join(DEVTOOLS, "verify_skill_api_refs.py")
 
 sys.path.insert(0, DEVTOOLS)
 import verify_skill_api_refs as checker  # noqa: E402
+
+pytestmark = pytest.mark.ci
 
 
 def test_extract_references_finds_fully_qualified_classes():

@@ -19,6 +19,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -32,11 +33,13 @@ public class ManifoldGuideDocumentationTest extends neqsim.NeqSimTest {
   Path temporaryDirectory;
 
   @Test
+  @Tag("documentation")
   void productionManifoldExampleCompilesAndRunsWithAssertions() throws Exception {
     Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
     Path guidePath = repositoryRoot.resolve("docs/process/equipment/manifolds.md");
     String guide = new String(Files.readAllBytes(guidePath), StandardCharsets.UTF_8);
-    Path sourcePath = repositoryRoot.resolve("src/main/java/neqsim/process/equipment/manifold/Manifold.java");
+    Path sourcePath = repositoryRoot
+        .resolve("neqsim-process/src/main/java/neqsim/process/equipment/manifold/Manifold.java");
     String source = new String(Files.readAllBytes(sourcePath), StandardCharsets.UTF_8);
 
     assertTrue(guide.contains("not a vibration qualification"));

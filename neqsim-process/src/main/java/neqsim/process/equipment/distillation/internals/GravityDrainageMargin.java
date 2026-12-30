@@ -47,13 +47,13 @@ public class GravityDrainageMargin implements Serializable {
    * @throws IllegalArgumentException if any argument is not finite or outside its valid range
    */
   public GravityDrainageMargin(double liquidDensity, double availableStaticHead, double gasPressureDrop) {
-    if (!isFinite(liquidDensity) || liquidDensity <= 0.0) {
+    if (!Double.isFinite(liquidDensity) || liquidDensity <= 0.0) {
       throw new IllegalArgumentException("liquidDensity must be finite and positive");
     }
-    if (!isFinite(availableStaticHead) || availableStaticHead < 0.0) {
+    if (!Double.isFinite(availableStaticHead) || availableStaticHead < 0.0) {
       throw new IllegalArgumentException("availableStaticHead must be finite and non-negative");
     }
-    if (!isFinite(gasPressureDrop) || gasPressureDrop < 0.0) {
+    if (!Double.isFinite(gasPressureDrop) || gasPressureDrop < 0.0) {
       throw new IllegalArgumentException("gasPressureDrop must be finite and non-negative");
     }
     this.liquidDensity = liquidDensity;
@@ -173,10 +173,10 @@ public class GravityDrainageMargin implements Serializable {
    * @throws IllegalArgumentException if an argument is not finite or outside its valid range
    */
   public static double criticalPressureDrop(double liquidDensity, double staticHead) {
-    if (!isFinite(liquidDensity) || liquidDensity <= 0.0) {
+    if (!Double.isFinite(liquidDensity) || liquidDensity <= 0.0) {
       throw new IllegalArgumentException("liquidDensity must be finite and positive");
     }
-    if (!isFinite(staticHead) || staticHead < 0.0) {
+    if (!Double.isFinite(staticHead) || staticHead < 0.0) {
       throw new IllegalArgumentException("staticHead must be finite and non-negative");
     }
     return liquidDensity * STANDARD_GRAVITY * staticHead;
@@ -191,23 +191,13 @@ public class GravityDrainageMargin implements Serializable {
    * @throws IllegalArgumentException if an argument is not finite or outside its valid range
    */
   public static double criticalStaticHead(double liquidDensity, double gasPressureDrop) {
-    if (!isFinite(liquidDensity) || liquidDensity <= 0.0) {
+    if (!Double.isFinite(liquidDensity) || liquidDensity <= 0.0) {
       throw new IllegalArgumentException("liquidDensity must be finite and positive");
     }
-    if (!isFinite(gasPressureDrop) || gasPressureDrop < 0.0) {
+    if (!Double.isFinite(gasPressureDrop) || gasPressureDrop < 0.0) {
       throw new IllegalArgumentException("gasPressureDrop must be finite and non-negative");
     }
     return gasPressureDrop / (liquidDensity * STANDARD_GRAVITY);
-  }
-
-  /**
-   * Java 8 compatible finiteness test.
-   *
-   * @param value value to check
-   * @return true when the value is neither NaN nor infinite
-   */
-  private static boolean isFinite(double value) {
-    return !Double.isNaN(value) && !Double.isInfinite(value);
   }
 
   /** {@inheritDoc} */

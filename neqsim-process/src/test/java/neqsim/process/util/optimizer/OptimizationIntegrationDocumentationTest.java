@@ -25,6 +25,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.process.equipment.ProcessEquipmentInterface;
@@ -54,6 +55,7 @@ class OptimizationIntegrationDocumentationTest {
   Path documentationOutput;
 
   @Test
+  @Tag("documentation")
   void utilityApiFragmentsCompileAndCompleteVfpExampleRuns() throws Exception {
     List<String> utility = javaBlocks("docs/util/optimizer_guide.md");
     assertEquals(34, utility.size(), "Cover every Java API example in the utility guide");

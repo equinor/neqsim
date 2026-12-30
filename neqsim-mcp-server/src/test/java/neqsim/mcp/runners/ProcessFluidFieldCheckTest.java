@@ -145,10 +145,7 @@ class ProcessFluidFieldCheckTest {
    */
   @Test
   void advertisedFluidFieldNamesMatchBuilder() throws IOException {
-    Path builder = Path.of("src/main/java/neqsim/process/processmodel/JsonProcessBuilder.java");
-    if (!Files.isRegularFile(builder)) {
-      builder = Path.of("..").resolve(builder);
-    }
+    Path builder = Path.of("neqsim-process/src/main/java/neqsim/process/processmodel/JsonProcessBuilder.java");
     String source = Files.readString(builder);
     Matcher matcher = Pattern.compile("fluidDef\\.(?:has|get|getAsJsonArray|getAsJsonObject)\\(\"([^\"]+)\"\\)")
         .matcher(source);

@@ -271,6 +271,26 @@ class LinearAlgebraOperationsContractTest {
     assertArrayEquals(new double[] {0.5, -1.0}, algebra.scale(new double[] {1.0, -2.0}, 0.5), 1.0e-12);
   }
 
+  /**
+   * Verify rectangular results have independent rows and do not share input storage.
+   *
+   * @param algebra backend under test
+   */
+  @ParameterizedTest
+  @MethodSource("backends")
+  void rectangularMatrixResultsAreIndependent(LinearAlgebraOperations algebra) {
+    double[][] input = {{1.0, 2.0, 3.0}, {4.0, 5.0, 6.0}};
+    double[][] result = algebra.scale(input, 1.0);
+
+    assertEquals(2, result.length);
+    assertArrayEquals(new double[] {1.0, 2.0, 3.0}, result[0], 0.0);
+    assertArrayEquals(new double[] {4.0, 5.0, 6.0}, result[1], 0.0);
+    input[0][0] = -1.0;
+    result[1][0] = -2.0;
+    assertEquals(1.0, result[0][0], 0.0);
+    assertEquals(4.0, input[1][0], 0.0);
+  }
+
   @ParameterizedTest
   @MethodSource("backends")
   void buildsIdentityMatrix(LinearAlgebraOperations algebra) {

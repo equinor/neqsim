@@ -20,6 +20,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.NeqSimTest;
@@ -44,6 +45,7 @@ class OptimizationEntryDocumentationTest extends NeqSimTest {
       + "import neqsim.process.util.optimizer.ProcessOptimizationEngine.OptimizationResult;\n";
 
   @Test
+  @Tag("documentation")
   void entryAndArchitectureExamplesCompileAndExecute() throws Exception {
     List<File> files = new ArrayList<File>();
     List<String> names = new ArrayList<String>();

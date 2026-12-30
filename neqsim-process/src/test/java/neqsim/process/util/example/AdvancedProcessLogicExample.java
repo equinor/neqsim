@@ -37,31 +37,14 @@ public class AdvancedProcessLogicExample {
   private static final Logger logger = LogManager.getLogger(AdvancedProcessLogicExample.class);
 
   /**
-   * Java 8 compatible method to repeat a string.
-   *
-   * @param str the string to repeat
-   * @param count the number of times to repeat
-   * @return the repeated string
-   */
-  private static String repeat(String str, int count) {
-    if (count <= 0)
-      return "";
-    StringBuilder sb = new StringBuilder();
-    for (int i = 0; i < count; i++) {
-      sb.append(str);
-    }
-    return sb.toString();
-  }
-
-  /**
    * Main method to run the advanced logic example.
    *
    * @param args command line arguments
    */
   public static void main(String[] args) {
-    logger.info(repeat("=", 80));
+    logger.info("=".repeat(80));
     logger.info("ADVANCED PROCESS LOGIC FEATURES EXAMPLE");
-    logger.info(repeat("=", 80));
+    logger.info("=".repeat(80));
 
     // Create process equipment
     SystemInterface fluid = new SystemSrkEos(298.15, 10.0);
@@ -91,9 +74,9 @@ public class AdvancedProcessLogicExample {
     // ======================================================================================
     // FEATURE 1: VOTING LOGIC FOR REDUNDANT SENSORS
     // ======================================================================================
-    logger.info(repeat("=", 80));
+    logger.info("=".repeat(80));
     logger.info("FEATURE 1: VOTING LOGIC (2oo3 for Pressure Sensors)");
-    logger.info(repeat("=", 80));
+    logger.info("=".repeat(80));
 
     // Simulate 3 redundant pressure transmitters
     double actualPressure = feedStream.getPressure();
@@ -135,9 +118,9 @@ public class AdvancedProcessLogicExample {
     // ======================================================================================
     // FEATURE 2: STARTUP LOGIC WITH PERMISSIVES
     // ======================================================================================
-    logger.info(repeat("=", 80));
+    logger.info("=".repeat(80));
     logger.info("FEATURE 2: STARTUP LOGIC WITH PERMISSIVE CHECKS");
-    logger.info(repeat("=", 80));
+    logger.info("=".repeat(80));
 
     StartupLogic startupLogic = new StartupLogic("Separator Startup");
 
@@ -182,7 +165,7 @@ public class AdvancedProcessLogicExample {
     double totalTime = 15.0;
 
     logger.info("Time (s) | Status");
-    logger.info("---------|" + repeat("-", 70));
+    logger.info("---------|" + "-".repeat(70));
 
     for (double time = 0.0; time <= totalTime; time += timeStep) {
       warmupTime.update(timeStep);
@@ -204,9 +187,9 @@ public class AdvancedProcessLogicExample {
     // ======================================================================================
     // FEATURE 3: CONDITIONAL BRANCHING
     // ======================================================================================
-    logger.info(repeat("=", 80));
+    logger.info("=".repeat(80));
     logger.info("FEATURE 3: CONDITIONAL BRANCHING (If-Then-Else Logic)");
-    logger.info(repeat("=", 80));
+    logger.info("=".repeat(80));
 
     // Scenario: If pressure > 12 bara, reduce flow; else increase flow
     PressureCondition highPressure = new PressureCondition(feedStream, 12.0, ">");
@@ -236,9 +219,9 @@ public class AdvancedProcessLogicExample {
     // ======================================================================================
     // FEATURE 4: PARALLEL ACTION EXECUTION
     // ======================================================================================
-    logger.info(repeat("=", 80));
+    logger.info("=".repeat(80));
     logger.info("FEATURE 4: PARALLEL ACTION EXECUTION");
-    logger.info(repeat("=", 80));
+    logger.info("=".repeat(80));
 
     // Create multiple actions to execute in parallel
     ParallelActionGroup parallelActions = new ParallelActionGroup("Open all valves");
@@ -274,9 +257,9 @@ public class AdvancedProcessLogicExample {
     // ======================================================================================
     // FEATURE 5: CONTROLLED SHUTDOWN WITH RAMP-DOWN
     // ======================================================================================
-    logger.info(repeat("=", 80));
+    logger.info("=".repeat(80));
     logger.info("FEATURE 5: CONTROLLED SHUTDOWN WITH RAMP-DOWN");
-    logger.info(repeat("=", 80));
+    logger.info("=".repeat(80));
 
     ShutdownLogic shutdownLogic = new ShutdownLogic("Separator Shutdown");
     shutdownLogic.setRampDownTime(10.0); // 10 second controlled shutdown
@@ -314,7 +297,7 @@ public class AdvancedProcessLogicExample {
     logger.info("Shutdown activated...\n");
 
     logger.info("Time (s) | Valve (%) | Progress | Status");
-    logger.info("---------|-----------|----------|" + repeat("-", 50));
+    logger.info("---------|-----------|----------|" + "-".repeat(50));
 
     for (double time = 0.0; time <= 12.0; time += timeStep) {
       shutdownLogic.execute(timeStep);
@@ -337,9 +320,9 @@ public class AdvancedProcessLogicExample {
     // ======================================================================================
     // FEATURE 6: EMERGENCY SHUTDOWN (FASTER)
     // ======================================================================================
-    logger.info(repeat("=", 80));
+    logger.info("=".repeat(80));
     logger.info("FEATURE 6: EMERGENCY SHUTDOWN (Accelerated Timing)");
-    logger.info(repeat("=", 80));
+    logger.info("=".repeat(80));
 
     // Reset valve
     feedValve.setPercentValveOpening(100.0);
@@ -384,9 +367,9 @@ public class AdvancedProcessLogicExample {
     // ======================================================================================
     // SUMMARY
     // ======================================================================================
-    logger.info(repeat("=", 80));
+    logger.info("=".repeat(80));
     logger.info("FEATURES DEMONSTRATED");
-    logger.info(repeat("=", 80));
+    logger.info("=".repeat(80));
     logger.info("✓ Voting Logic: 2oo3 digital and analog voting for redundant sensors");
     logger.info("✓ Startup Logic: Permissive checks with temperature, pressure, and timer");
     logger.info("✓ Conditional Branching: If-then-else logic for dynamic decision making");
@@ -394,9 +377,9 @@ public class AdvancedProcessLogicExample {
     logger.info("✓ Controlled Shutdown: Gradual ramp-down over configurable time");
     logger.info("✓ Emergency Shutdown: Accelerated shutdown with scaled timing");
 
-    logger.info(repeat("=", 80));
+    logger.info("=".repeat(80));
     logger.info("EXAMPLE COMPLETED");
-    logger.info(repeat("=", 80));
+    logger.info("=".repeat(80));
   }
 
   /**

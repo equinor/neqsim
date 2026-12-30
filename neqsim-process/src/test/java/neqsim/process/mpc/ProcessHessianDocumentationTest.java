@@ -18,12 +18,14 @@ import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /** Compiles and executes the actual Hessian example in the industrial MPC guide. */
 class ProcessHessianDocumentationTest extends neqsim.NeqSimTest {
   @Test
+  @Tag("documentation")
   void documentedScalarHessianExampleRuns(@TempDir Path output) throws Exception {
     String guide = new String(Files.readAllBytes(Paths.get("docs/integration/neqsim_industrial_mpc_integration.md")),
         StandardCharsets.UTF_8);

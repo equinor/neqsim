@@ -19,6 +19,7 @@ import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -59,6 +60,7 @@ class ProcessEnergyExactSourceDocumentationTest {
    * @throws Exception if an example cannot be extracted, compiled, or executed
    */
   @Test
+  @Tag("documentation")
   void processEnergyExamplesCompileAndRun() throws Exception {
     assertEquals(MARKERS.size(), CLASS_NAMES.size());
     for (int exampleIndex = 0; exampleIndex < MARKERS.size(); exampleIndex++) {

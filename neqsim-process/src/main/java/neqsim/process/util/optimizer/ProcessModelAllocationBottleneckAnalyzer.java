@@ -129,7 +129,7 @@ public final class ProcessModelAllocationBottleneckAnalyzer {
     }
     CandidateSetEvaluationResult evaluation = candidate.getEvaluation();
     if (evaluation == null || !evaluation.isCandidateSimulationConverged() || !evaluation.isBaselineRestored()
-        || !evaluation.isBaselineSimulationConverged() || !isFinite(candidate.getRawObjective())) {
+        || !evaluation.isBaselineSimulationConverged() || !Double.isFinite(candidate.getRawObjective())) {
       return null;
     }
 
@@ -146,7 +146,7 @@ public final class ProcessModelAllocationBottleneckAnalyzer {
         installedCapacityEvidence);
     List<ConstraintReliefEvidence> violations = new ArrayList<ConstraintReliefEvidence>();
     for (CandidateConstraintEvidence constraint : evaluation.getConstraintEvidence()) {
-      if (constraint.isHard() && isFinite(constraint.getMargin()) && constraint.getMargin() < 0.0) {
+      if (constraint.isHard() && Double.isFinite(constraint.getMargin()) && constraint.getMargin() < 0.0) {
         violations.add(createConstraintRelief(constraint, installedCapacityByAddress));
       }
     }
@@ -179,7 +179,7 @@ public final class ProcessModelAllocationBottleneckAnalyzer {
       return new ConstraintReliefEvidence(constraint, -constraint.getMargin(), constraint.getUnit(), false, null);
     }
     InstalledEquipmentCapacityEvidence matching = installedCapacityByAddress.get(capacityAddress(constraint));
-    if (matching == null || !matching.hasFiniteEvidence() || !isFinite(matching.getRequiredRelief())) {
+    if (matching == null || !matching.hasFiniteEvidence() || !Double.isFinite(matching.getRequiredRelief())) {
       return new ConstraintReliefEvidence(constraint, Double.NaN,
           matching == null ? constraint.getPhysicalUnit() : matching.getPhysicalUnit(), false, matching);
     }
@@ -273,7 +273,7 @@ public final class ProcessModelAllocationBottleneckAnalyzer {
   private static boolean isUsableBaseline(CandidateRecord baseline) {
     return baseline != null && baseline.getEvaluation() != null && baseline.getEvaluation().isFeasible()
         && baseline.getEvaluation().isBaselineRestored() && baseline.getEvaluation().isBaselineSimulationConverged()
-        && isFinite(baseline.getRawObjective());
+        && Double.isFinite(baseline.getRawObjective());
   }
 
   /** Validates and trims required text. */
@@ -282,11 +282,6 @@ public final class ProcessModelAllocationBottleneckAnalyzer {
       throw new IllegalArgumentException(description + " must not be blank");
     }
     return value.trim();
-  }
-
-  /** Returns true for a finite scalar on Java 8. */
-  private static boolean isFinite(double value) {
-    return !Double.isNaN(value) && !Double.isInfinite(value);
   }
 
   /** Terminal analysis classification. */

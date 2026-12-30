@@ -161,6 +161,7 @@ class WaterHammerConservationTest {
       row.addProperty("passivity", "PASS");
       rows.add(row);
     }
+    Files.createDirectories(Paths.get("target"));
     Files.write(Paths.get("target", "ss-conservative-standing-wave.json"),
         rows.toString().getBytes(StandardCharsets.UTF_8));
   }
@@ -338,6 +339,7 @@ class WaterHammerConservationTest {
         rows.add(row);
       }
     }
+    Files.createDirectories(Paths.get("target"));
     Files.write(Paths.get("target", "ss-conservative-nearby.json"), rows.toString().getBytes(StandardCharsets.UTF_8));
   }
 }

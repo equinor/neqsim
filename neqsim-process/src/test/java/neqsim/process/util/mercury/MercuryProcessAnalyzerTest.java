@@ -434,7 +434,7 @@ class MercuryProcessAnalyzerTest {
 
   @Test
   void jsonProcessConvertsAnE300FluidForTheMercuryStudy() {
-    String json = "{\"fluid\":{\"e300FilePath\":\"src/test/java/neqsim/thermo/util/readwrite/fluid1.e300\","
+    String json = "{\"fluid\":{\"e300FilePath\":\"neqsim-process/src/test/java/neqsim/thermo/util/readwrite/fluid1.e300\","
         + "\"model\":\"UMRPRU\",\"mercuryContent\":[100.0,\"ug/Sm3\"],\"temperature\":333.15,\"pressure\":60.0},"
         + "\"process\":["
         + "{\"type\":\"Stream\",\"name\":\"feed\",\"properties\":{\"flowRate\":[200000.0,\"kg/hr\"]}},"

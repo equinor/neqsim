@@ -326,7 +326,8 @@ public class DexpiTopologyResolverTest extends NeqSimTest {
   @Test
   public void testReferenceExampleC01V04() throws Exception {
     DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-    Document doc = factory.newDocumentBuilder().parse(new File("src/test/resources/dexpi/C01V04-VER.EX01.xml"));
+    Document doc = factory.newDocumentBuilder()
+        .parse(new File("neqsim-process/src/test/resources/dexpi/C01V04-VER.EX01.xml"));
     ResolvedTopology topology = DexpiTopologyResolver.resolve(doc);
     assertEquals(5, topology.getEquipmentElements().size(), topology.getEquipmentElements().keySet().toString());
     assertFalse(topology.getEdges().isEmpty(), "C01V04 should resolve equipment edges");
