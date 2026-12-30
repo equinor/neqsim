@@ -3632,14 +3632,37 @@ public final class SchemaCatalog {
         + "a water in mg/L: those that its ions can form"));
     properties.put("model",
         enumProp("Electrolyte model; default pitzer", neqsim.mcp.runners.ChemistryRunner.SCALE_MODELS));
+    List<String> scaleDatasets = neqsim.mcp.runners.ChemistryRunner.SCALE_DATASETS;
+    List<String> qualificationDatasets = neqsim.mcp.runners.ChemistryRunner.PITZER_QUALIFICATION_DATASETS;
+    List<String> datasets = new ArrayList<>(scaleDatasets);
+    for (String dataset : qualificationDatasets) {
+      if (!datasets.contains(dataset)) {
+        datasets.add(dataset);
+      }
+    }
     properties.put("dataset",
-        enumProp("Pitzer parameters for the equilibrium analyses. Default phreeqc-scale-sulfate for a water with Ba or "
-            + "Sr, otherwise phreeqc-catalog", neqsim.mcp.runners.ChemistryRunner.SCALE_DATASETS));
+        enumProp("Pitzer parameters selected by analysis: scale equilibrium accepts " + scaleDatasets
+            + " (default phreeqc-scale-sulfate for Ba or Sr, otherwise phreeqc-catalog); pitzerQualification accepts "
+            + qualificationDatasets + " (default auto)", datasets));
     properties.put("validationTarget", stringProp("Qualification target name (pitzerQualification)"));
     neqsim.mcp.runners.ChemistryRunner.WATER_FIELD_ALIASES
         .forEach((alias, field) -> properties.put(alias, sameAs(field)));
     schema.put("properties", properties);
     schema.put("required", Collections.singletonList("analysis"));
+    schema
+        .put("allOf",
+            Arrays
+                .asList(
+                    Map.of("if",
+                        Map.of("required", List.of("analysis"), "properties",
+                            Map.of("analysis",
+                                Map.of("enum",
+                                    List.of("electrolyteScaleEquilibrium", "electrolyteMultiScaleEquilibrium")))),
+                        "then", Map.of("properties", Map.of("dataset", Map.of("enum", scaleDatasets)))),
+                    Map.of("if",
+                        Map.of("required", List.of("analysis"), "properties",
+                            Map.of("analysis", Map.of("const", "pitzerQualification"))),
+                        "then", Map.of("properties", Map.of("dataset", Map.of("enum", qualificationDatasets))))));
     return GSON.toJson(schema);
   }
 

@@ -511,17 +511,35 @@ class ChemistryRunnerTest {
     assertFalse(scale("", "NaCl", 363.15, brine).getAsJsonObject("data").get("precipitatedSolid").getAsBoolean());
   }
 
-  /** Each model and each parameter set in the schema is accepted by the tool. */
+  /** Every advertised selector must agree with preflight and execution for its analysis. */
   @Test
   void schemaOnlyOffersNamesThatWork() {
     JsonObject properties = JsonParser.parseString(neqsim.mcp.catalog.SchemaCatalog.chemistryInputSchema())
         .getAsJsonObject().getAsJsonObject("properties");
-    for (String field : new String[] {"model", "dataset"}) {
-      for (com.google.gson.JsonElement name : properties.getAsJsonObject(field).getAsJsonArray("enum")) {
-        JsonObject result = scale("\"" + field + "\":\"" + name.getAsString() + "\",", "CaSO4_A", 353.15,
-            "\"Na+\":1.0,\"Ca++\":0.1,\"Cl-\":1.0,\"SO4--\":0.1");
-        assertEquals("success", result.get("status").getAsString(), name + ": " + result);
+    String ions = "\"Na+\":1.0,\"Ca++\":0.1,\"Cl-\":1.0,\"SO4--\":0.1";
+    for (com.google.gson.JsonElement model : properties.getAsJsonObject("model").getAsJsonArray("enum")) {
+      JsonObject result = scale("\"model\":\"" + model.getAsString() + "\",", "CaSO4_A", 353.15, ions);
+      assertEquals("success", result.get("status").getAsString(), model + ": " + result);
+    }
+    for (com.google.gson.JsonElement dataset : properties.getAsJsonObject("dataset").getAsJsonArray("enum")) {
+      String name = dataset.getAsString();
+      String scaleInput = "{\"analysis\":\"electrolyteScaleEquilibrium\",\"temperature_K\":353.15,"
+          + "\"pressure_bara\":150,\"mineral\":\"CaSO4_A\",\"dataset\":\"" + name
+          + "\",\"components\":{\"water\":55.508," + ions + "}}";
+      String qualificationIons = "phreeqc-co2-na2so4".equals(name) ? "\"CO2\":0.6,\"Na+\":2.0,\"SO4--\":1.0"
+          : "\"Na+\":0.5,\"K+\":0.5,\"Cl-\":1.0";
+      String qualificationInput = "{\"analysis\":\"pitzerQualification\",\"temperature_K\":298.15,"
+          + "\"pressure_bara\":1.01325,\"dataset\":\"" + name + "\",\"components\":{\"water\":55.508,"
+          + qualificationIons + "}}";
+      boolean accepted = false;
+      for (String input : new String[] {scaleInput, qualificationInput}) {
+        boolean valid = neqsim.mcp.catalog.SchemaChecker.checkToolInput("run_chemistry", JsonParser.parseString(input))
+            .isEmpty();
+        JsonObject result = JsonParser.parseString(ChemistryRunner.run(input)).getAsJsonObject();
+        assertEquals(valid ? "success" : "error", result.get("status").getAsString(), name + ": " + result);
+        accepted |= valid;
       }
+      assertTrue(accepted, "Advertised selector not accepted by either analysis: " + name);
     }
   }
 
