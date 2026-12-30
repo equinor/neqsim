@@ -61,7 +61,8 @@ class MavenResolutionRetryTest(unittest.TestCase):
             )
             (root / "failure.log").write_text(failure_log, encoding="utf-8")
             (root / "calls").write_text("0", encoding="utf-8")
-            (binaries / "mvn").write_text(
+            wrapper = root / "mvnw"
+            wrapper.write_text(
                 "#!/usr/bin/env bash\n"
                 'count=$(cat "$RUNNER_TEMP/calls")\n'
                 "count=$((count + 1))\n"
@@ -79,7 +80,7 @@ class MavenResolutionRetryTest(unittest.TestCase):
                 'printf "%s\\n" "$*" >> "$RUNNER_TEMP/sleeps"\n',
                 encoding="utf-8",
             )
-            for executable in binaries.iterdir():
+            for executable in (wrapper, binaries / "sleep"):
                 executable.chmod(0o755)
             environment = dict(
                 os.environ,

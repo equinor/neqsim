@@ -23,6 +23,7 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+          cache-read-only: true
       - name: Check source contracts and unused locals
         run: |
           ./mvnw -B -ntp -Pcode-health-source -pl :neqsim-process validate checkstyle:check pmd:check
@@ -65,6 +66,7 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+          cache-read-only: true
       - name: Compile classes
         env:
           MAVEN_OPTS: -Xmx3072m

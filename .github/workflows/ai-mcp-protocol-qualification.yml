@@ -44,6 +44,7 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+          cache-read-only: true
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -55,15 +56,15 @@ jobs:
 
       - name: Install exact core and qualify safety and monitor contracts
         run: |
-          mvn -B -pl :neqsim-process -am clean install \
+          ./mvnw -B -pl :neqsim-process -am clean install \
             -Dtest="$CORE_CONTRACT_TEST" \
             -Djacoco.skip=true -Dmaven.javadoc.skip=true -Dsurefire.failIfNoSpecifiedTests=true -ntp
 
       - name: Build MCP server and run its Java test suite
         shell: bash
         run: |
-          NEQSIM_VERSION=$(mvn -N help:evaluate -Dexpression=project.version -q -DforceStdout)
-          mvn -B -f neqsim-mcp-server/pom.xml clean package \
+          NEQSIM_VERSION=$(./mvnw -N help:evaluate -Dexpression=project.version -q -DforceStdout)
+          ./mvnw -B -f neqsim-mcp-server/pom.xml clean package \
             -DexcludedTestGroups= \
             -Dneqsim.version="$NEQSIM_VERSION" \
             -Djacoco.skip=true -Dmaven.javadoc.skip=true -ntp
@@ -102,8 +103,8 @@ jobs:
 
       - name: Verify slim and standalone process distributions
         run: |
-          mvn -B -pl :neqsim -am package -DskipTests -Djacoco.skip=true -Dmaven.javadoc.skip=true -ntp
-          NEQSIM_VERSION=$(mvn -N help:evaluate -Dexpression=project.version -q -DforceStdout)
+          ./mvnw -B -pl :neqsim -am package -DskipTests -Djacoco.skip=true -Dmaven.javadoc.skip=true -ntp
+          NEQSIM_VERSION=$(./mvnw -N help:evaluate -Dexpression=project.version -q -DforceStdout)
           NEQSIM_DISTRIBUTION_VERSION="$NEQSIM_VERSION" python neqsim-mcp-server/tests/protocol/test_distribution_artifacts.py
 
       - name: Run focused real-MCP API-inspection qualification

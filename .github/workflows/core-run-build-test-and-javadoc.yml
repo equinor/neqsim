@@ -107,6 +107,9 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
+          # Only test_java_matrix saves the shared Maven cache: it resolves the
+          # most dependencies, and an exact-key hit is never saved again.
+          cache-read-only: true
       - name: Run documentation-reading JUnit tests
         shell: bash
         run: |
@@ -148,8 +151,9 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
+          cache-read-only: true
       - name: Generate javadoc
-        run: mvn -Pserver compile javadoc:javadoc -ntp
+        run: ./mvnw -Pserver compile javadoc:javadoc -ntp
 
   test_java_matrix:
     name: Assert tests with Java 21 on ${{ matrix.platform }}
@@ -202,7 +206,7 @@ jobs:
             (github.event_name == 'workflow_dispatch' ||
              (github.event_name == 'push' && github.ref == 'refs/heads/master'))
           }}
-        run: mvn -B -Pserver test -ntp -DskipITs -Dsurefire.forkCount=3
+        run: ./mvnw -B -Pserver test -ntp -DskipITs -Dsurefire.forkCount=3
       - name: Run fast tests on Ubuntu without JaCoCo report
         if: >-
           ${{
@@ -210,7 +214,7 @@ jobs:
             !(github.event_name == 'workflow_dispatch' ||
               (github.event_name == 'push' && github.ref == 'refs/heads/master'))
           }}
-        run: mvn -B -Pserver test -ntp -DskipITs "-Djacoco.skip=true" -Dsurefire.forkCount=3
+        run: ./mvnw -B -Pserver test -ntp -DskipITs "-Djacoco.skip=true" -Dsurefire.forkCount=3
       - name: Run fast tests on Windows
         if: ${{ !matrix.verify_jacoco }}
         # PR #4484: Temurin 21.0.12.1 on Windows crashed with an access violation
@@ -226,7 +230,7 @@ jobs:
         # Public windows-latest runners have 4 vCPU and 16 GB; three forks at
         # -Xmx3g match the Ubuntu fast-test parallelism. PowerShell splits the
         # unquoted -Dsurefire.forkCount=3 argument, so quote it like jacoco skip.
-        run: mvn -B -Pserver test -ntp -DskipITs "-Djacoco.skip=true" "-Dsurefire.forkCount=3"
+        run: ./mvnw -B -Pserver test -ntp -DskipITs "-Djacoco.skip=true" "-Dsurefire.forkCount=3"
       - name: Retain fast-test reports
         if: always()
         uses: actions/upload-artifact@v7
@@ -276,6 +280,7 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
+          cache-read-only: true
       - name: Build distribution with JDK 21
         run: ./mvnw -B -ntp -Drevision=runtime-smoke -Dmaven.test.skip=true -Dmaven.javadoc.skip=true -Djacoco.skip=true clean package
       - uses: actions/setup-java@v6
@@ -326,13 +331,14 @@ jobs:
           distribution: 'temurin'
           java-version: ${{ matrix.java }}
           cache: 'maven'
+          cache-read-only: true
       - name: Run numerical and absence contracts
         shell: bash
         run: |
           set -o pipefail
           for attempt in 1 2 3 4; do
             # -U also rechecks missing releases cached by a failed download.
-            if mvn -B -U test -ntp -f ${{ matrix.pom }} -pl :neqsim-process -DskipITs -Djacoco.skip=true \
+            if ./mvnw -B -U test -ntp -f ${{ matrix.pom }} -pl :neqsim-process -DskipITs -Djacoco.skip=true \
               "-Dtest=ModelSpec*Test,ComponentCorrelationSpecTest" \
               -DfailIfNoTests=true -Dsurefire.failIfNoSpecifiedTests=true \
               2>&1 | tee "$RUNNER_TEMP/model-spec-maven-$attempt.log"; then
@@ -396,10 +402,11 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
+          cache-read-only: true
       - name: Install MCP server and process dependency for agentic benchmarks
-        run: mvn -B -ntp -Pserver -pl :neqsim-mcp-server -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
+        run: ./mvnw -B -ntp -Pserver -pl :neqsim-mcp-server -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
       - name: Run AgentBenchmarkRunner accuracy gate
-        run: mvn -B -f neqsim-mcp-server/pom.xml test -ntp "-Dtest=AgentBenchmark*Test" "-DfailIfNoTests=true" "-Dsurefire.failIfNoSpecifiedTests=true" "-Djacoco.skip=true"
+        run: ./mvnw -B -f neqsim-mcp-server/pom.xml test -ntp "-Dtest=AgentBenchmark*Test" "-DfailIfNoTests=true" "-Dsurefire.failIfNoSpecifiedTests=true" "-Djacoco.skip=true"
       - name: Publish benchmark summary
         if: always()
         run: |
@@ -456,6 +463,7 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
+          cache-read-only: true
       - name: Run slow-test shard without JaCoCo
         shell: bash
         env:
@@ -485,7 +493,7 @@ jobs:
           set -o pipefail
           for attempt in 1 2 3 4; do
             # -U also rechecks missing releases cached by a failed download.
-            if mvn -B -U -Pserver test -ntp -Dtest="$test_pattern" -Dgroups=slow \
+            if ./mvnw -B -U -Pserver test -ntp -Dtest="$test_pattern" -Dgroups=slow \
               "-DexcludedTestGroups=" "-Djacoco.skip=true" "-Dsurefire.failIfNoSpecifiedTests=false" \
               2>&1 | tee "$RUNNER_TEMP/slow-test-maven-$SHARD_INDEX-$attempt.log"; then
               exit 0

@@ -99,12 +99,13 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
+          cache-read-only: true
       - name: Regenerate engineering capability inventory for this commit
         run: python3 devtools/build_engineering_coverage.py
       - name: Test Java 17 process flash
-        run: mvn -B -ntp -pl :neqsim-process test '-Dtest=ThermodynamicOperationsTest#testFlash' -Dsurefire.failIfNoSpecifiedTests=true -Djacoco.skip=true
+        run: ./mvnw -B -ntp -pl :neqsim-process test '-Dtest=ThermodynamicOperationsTest#testFlash' -Dsurefire.failIfNoSpecifiedTests=true -Djacoco.skip=true
       - name: Build the Java 17 release JARs
-        run: mvn -B -ntp package -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
+        run: ./mvnw -B -ntp package -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
       - name: Copy jar file to staging
         run: |
           mkdir staging
@@ -132,16 +133,17 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
+          cache-read-only: true
       - name: Regenerate engineering capability inventory for this commit
         run: python3 devtools/build_engineering_coverage.py
       - name: Install MCP server and process dependency
-        run: mvn -B -Pserver -pl :neqsim-mcp-server -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true -ntp
+        run: ./mvnw -B -Pserver -pl :neqsim-mcp-server -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true -ntp
       - name: Test MCP runner
-        run: mvn -B -f neqsim-mcp-server/pom.xml test -Dtest=GeneralCapabilityRunnerTest -Dsurefire.failIfNoSpecifiedTests=true -Djacoco.skip=true
+        run: ./mvnw -B -f neqsim-mcp-server/pom.xml test -Dtest=GeneralCapabilityRunnerTest -Dsurefire.failIfNoSpecifiedTests=true -Djacoco.skip=true
       - name: Build MCP server uber-jar
         run: |
-          NEQSIM_VERSION=$(mvn -N help:evaluate -Dexpression=project.version -q -DforceStdout)
-          cd neqsim-mcp-server && mvn -B package -Dneqsim.version="$NEQSIM_VERSION" -DskipTests -Dmaven.javadoc.skip=true -ntp
+          NEQSIM_VERSION=$(./mvnw -N help:evaluate -Dexpression=project.version -q -DforceStdout)
+          cd neqsim-mcp-server && ../mvnw -B package -Dneqsim.version="$NEQSIM_VERSION" -DskipTests -Dmaven.javadoc.skip=true -ntp
       - name: Verify the packaged engineering capability inventory
         working-directory: neqsim-mcp-server
         run: python3 tests/protocol/test_capability_protocol.py

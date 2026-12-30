@@ -351,9 +351,7 @@ class ReleaseVersionGateTest(unittest.TestCase):
             "</revision></properties></project>",
             encoding="utf-8",
         )
-        fake_bin = self.repo / "bin"
-        fake_bin.mkdir()
-        maven = fake_bin / "mvn"
+        maven = self.repo / "mvnw"
         maven.write_text(
             '#!/bin/sh\ncase "$*" in *neqsim-mcp-server/pom.xml*) echo "$SERVER_VERSION";; '
             '*) echo "$CORE_VERSION";; esac\n'
@@ -371,7 +369,6 @@ class ReleaseVersionGateTest(unittest.TestCase):
                 cwd=self.repo,
                 env=dict(
                     os.environ,
-                    PATH=f"{fake_bin}:{os.environ['PATH']}",
                     GITHUB_OUTPUT=str(output),
                     GITHUB_EVENT_NAME="workflow_dispatch",
                     GITHUB_REF_TYPE=ref_type,
@@ -471,7 +468,7 @@ class ReleaseVersionGateTest(unittest.TestCase):
         for job in ("compile_java", "compile_mcp_server"):
             for step in self.jobs[job]["steps"]:
                 command = step.get("run", "")
-                if "mvn -B" in command and "cd neqsim-mcp-server" not in command:
+                if "mvnw -B" in command and "cd neqsim-mcp-server" not in command:
                     with self.subTest(job=job, step=step.get("name")):
                         self.assertIn("-Djacoco.skip=true", command)
 

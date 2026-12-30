@@ -45,6 +45,7 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
+          cache-read-only: true
 
       # Package an inventory that matches this commit; the generator is stdlib-only.
       - name: Regenerate engineering capability inventory for this commit
@@ -54,8 +55,8 @@ jobs:
         id: mcp_version
         run: |
           python3 .github/scripts/release_versions.py
-          core=$(mvn -N help:evaluate -Dexpression=project.version -q -DforceStdout)
-          server=$(mvn -N -f neqsim-mcp-server/pom.xml help:evaluate -Dexpression=project.version -q -DforceStdout)
+          core=$(./mvnw -N help:evaluate -Dexpression=project.version -q -DforceStdout)
+          server=$(./mvnw -N -f neqsim-mcp-server/pom.xml help:evaluate -Dexpression=project.version -q -DforceStdout)
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF_TYPE" != tag ]]; then
             echo "::error::Select the MCP release tag for a manual publication."
             exit 1
@@ -71,7 +72,7 @@ jobs:
         env:
           VERSION: ${{ steps.mcp_version.outputs.core_version }}
         run: |
-          mvn -B -ntp -Pserver clean package -Dneqsim.version="$VERSION" \
+          ./mvnw -B -ntp -Pserver clean package -Dneqsim.version="$VERSION" \
             -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
           for jar in "target/neqsim-process-$VERSION.jar" \
                      "neqsim-distribution/target/neqsim-$VERSION.jar" \
