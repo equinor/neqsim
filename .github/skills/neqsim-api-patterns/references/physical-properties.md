@@ -82,8 +82,9 @@ for it. Never select `friction theory` viscosity for gas with hydrogen or helium
 156% too high for hydrogen at 25 °C and 700 bara. Hydrogen mixtures have no reference
 correlation in NeqSim, so check them against data.
 Read `getViscosityModelWarning()` in the same way: `setViscosityModel` keeps the current
-model when the name is unknown. For pure CO2 use `CO2Model`; it takes a reference density
-with every EOS. Do not use `friction theory` viscosity with GERG, EOS-CG or another
+model when the name is unknown. Pure CO2 uses the `CO2Model` reference viscosity by default,
+with a reference density for every EOS; do not select a model for it. A CO2 mixture gets
+corresponding states, also with 1 % impurity. Do not use `friction theory` viscosity with GERG, EOS-CG or another
 multiparameter EOS (43 to 59 % low for CO2 at 10 °C and 80 to 200 bara). `CO2Model`
 conductivity is for temperatures below 320 K outside the critical region.
 

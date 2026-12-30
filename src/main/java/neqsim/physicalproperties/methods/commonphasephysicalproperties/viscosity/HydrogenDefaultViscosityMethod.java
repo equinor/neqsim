@@ -6,15 +6,14 @@ import neqsim.physicalproperties.system.PhysicalProperties;
  * Default viscosity method for a phase that was set up as pure hydrogen.
  *
  * <p>
- * Pure hydrogen uses the reference correlation in {@link MuznyViscosityMethod}. The corresponding-states method of the
- * base class is used in two other cases. The first is a phase that received more components after the method was
- * selected. The second is a user who tuned the correction factors of the corresponding-states method.
+ * Pure hydrogen uses the reference correlation in {@link MuznyViscosityMethod}. The base class describes when
+ * corresponding states is used instead.
  * </p>
  *
  * @author Even Solbraa
- * @version 1.0
+ * @version 1.1
  */
-public class HydrogenDefaultViscosityMethod extends PFCTViscosityMethodHeavyOil {
+public class HydrogenDefaultViscosityMethod extends PureFluidDefaultViscosityMethod {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
@@ -29,26 +28,13 @@ public class HydrogenDefaultViscosityMethod extends PFCTViscosityMethodHeavyOil 
 
   /** {@inheritDoc} */
   @Override
-  public double calcViscosity() {
-    if (!MuznyViscosityMethod.isPureHydrogen(phase.getPhase()) || isTuned()) {
-      return super.calcViscosity();
-    }
-    double viscosity = new MuznyViscosityMethod(phase).calcViscosity();
-    pureComponentViscosity = new double[] {viscosity * 1.0e3}; // stored in mPa s, as in the base class
-    return viscosity;
+  protected boolean isReferenceFluid() {
+    return MuznyViscosityMethod.isPureHydrogen(phase.getPhase());
   }
 
-  /**
-   * Tells whether a correction factor of the corresponding-states method was changed.
-   *
-   * @return true if a factor differs from one
-   */
-  private boolean isTuned() {
-    for (double factor : getCspViscosityCorrectionFactors()) {
-      if (factor != 1.0) {
-        return true;
-      }
-    }
-    return false;
+  /** {@inheritDoc} */
+  @Override
+  protected double calcReferenceViscosity() {
+    return new MuznyViscosityMethod(phase).calcViscosity();
   }
 }

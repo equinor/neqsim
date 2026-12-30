@@ -86,11 +86,14 @@ public class ReferenceEquationWaterPropertiesTest extends neqsim.NeqSimTest {
     assertEquals(water.getViscosity("cP"), fluid.clone().getPhase(1).getViscosity("cP"), 1.0e-12);
   }
 
-  /** Liquid methane, propane and carbon dioxide keep the oil property family and their previous viscosity. */
+  /**
+   * Liquid methane, propane and carbon dioxide keep the oil property family and its viscosity. Pure carbon dioxide uses
+   * its reference correlation there; CoolProp 8.2.0 gives 0.0941 cP.
+   */
   @Test
   void waterFreeLiquidsKeepTheirProperties() {
     String[] names = {"methane", "propane", "CO2"};
-    double[][] states = {{112.0, 1.1, 0.11292}, {300.0, 20.0, 0.08582}, {280.0, 60.0, 0.07909}};
+    double[][] states = {{112.0, 1.1, 0.11292}, {300.0, 20.0, 0.08582}, {280.0, 60.0, 0.09408}};
     for (int i = 0; i < names.length; i++) {
       PhaseInterface liquid = flash(new SystemGERG2008Eos(states[i][0], states[i][1]), new String[] {names[i]}, 1.0)
           .getPhase(0);
