@@ -1,9 +1,10 @@
 package neqsim.mathlib.linearalgebra;
 
+import org.ejml.data.DMatrixRMaj;
 import org.ejml.simple.SimpleMatrix;
 
 /**
- * Defensive conversions at EJML matrix and primitive-array API boundaries, including EJML 0.41 on Java 8.
+ * Defensive conversions at EJML matrix and primitive-array API boundaries.
  *
  * @author Even Solbraa
  * @version 1.0
@@ -20,11 +21,12 @@ public final class EjmlMatrixUtils {
    * @return independent values indexed by row and column
    */
   public static double[][] toArray(SimpleMatrix matrix) {
-    double[][] values = new double[matrix.numRows()][matrix.numCols()];
+    DMatrixRMaj dense = matrix.getDDRM();
+    int columns = dense.getNumCols();
+    double[][] values = new double[dense.getNumRows()][columns];
+    double[] data = dense.getData();
     for (int row = 0; row < values.length; row++) {
-      for (int column = 0; column < values[row].length; column++) {
-        values[row][column] = matrix.get(row, column);
-      }
+      System.arraycopy(data, row * columns, values[row], 0, columns);
     }
     return values;
   }

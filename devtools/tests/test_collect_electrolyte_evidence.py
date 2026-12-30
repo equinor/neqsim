@@ -58,7 +58,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         producer = producer or self.producer
         class_name = evidence.PACKAGE + producer
         return self.write(
-            "target/surefire-reports/TEST-" + class_name + ".xml",
+            evidence.SUREFIRE_DIR + "/TEST-" + class_name + ".xml",
             f'<testsuite name="{class_name}" tests="{tests}" failures="{failures}" '
             f'errors="{errors}" skipped="{skipped}"/>',
         )
@@ -1079,7 +1079,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
 
     def test_corrupt_xml_is_recorded_and_manifest_survives(self):
         self.write(
-            "target/surefire-reports/TEST-" + evidence.PACKAGE + self.producer + ".xml",
+            f"{evidence.SUREFIRE_DIR}/TEST-{evidence.PACKAGE}{self.producer}.xml",
             "<not-closed",
         )
         manifest, errors = self.collect()
@@ -1105,7 +1105,9 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
     def test_symlink_output_is_rejected_without_copying_target(self):
         self.report()
         secret = self.write("not-an-assessment.txt", "private\n")
-        (self.root / "target" / self.filename).symlink_to(secret)
+        link = self.root / "target" / self.filename
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(secret)
         _, errors = self.collect()
         self.assertIn("symlink", errors[0])
         self.assertFalse((self.output / self.filename).exists())

@@ -29,7 +29,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "src" / "main" / "resources" / "data"
+DATA = ROOT / "neqsim-process" / "src" / "main" / "resources" / "data"
 OUT = Path(__file__).resolve().parent / "output"
 
 # Subgroups NeqSim uses differently from DDBST. A DDBST assignment touching these
