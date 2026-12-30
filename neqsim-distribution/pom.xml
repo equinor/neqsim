@@ -164,7 +164,7 @@
 									<overwrite>true</overwrite>
 									<resources>
 										<resource>
-											<directory>${project.basedir}/../target</directory>
+											<directory>${project.basedir}/../neqsim-process/target</directory>
 											<includes>
 												<include>neqsim-process-${project.version}-sources.jar</include>
 												<include>neqsim-process-${project.version}-javadoc.jar</include>
