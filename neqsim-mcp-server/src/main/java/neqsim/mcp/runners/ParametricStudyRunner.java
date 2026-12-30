@@ -937,7 +937,7 @@ public class ParametricStudyRunner {
         stats.addProperty("range", max - min);
         stats.addProperty("rangePct", mean != 0 ? Math.round(((max - min) / Math.abs(mean)) * 10000.0) / 100.0 : 0);
         stats.addProperty("sampleCount", values.size());
-        stats.addProperty("unit", out.unit);
+        stats.addProperty("unit", out.unitUsed);
         summary.add(out.address, stats);
       }
     }

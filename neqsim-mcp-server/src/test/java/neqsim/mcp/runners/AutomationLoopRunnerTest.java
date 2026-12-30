@@ -279,12 +279,26 @@ class AutomationLoopRunnerTest {
       assertEquals(1000.0 * kilowatt, powerIn("", "W"), 1.0e-6 * kilowatt);
     }
 
+    /** A sweep in percent is physically the same as one in fractional efficiency. */
+    @Test
+    void percentEfficiencySweepMatchesFraction() {
+      JsonObject percent = study(250000.0, "K.isentropicEfficiency", "%", "80,120", POWER);
+      JsonObject fraction = study(250000.0, "K.isentropicEfficiency", "fraction", "0.8,1.2", POWER);
+      assertTrue(caseOf(percent, 0).get("converged").getAsBoolean(), percent.toString());
+      assertFalse(caseOf(percent, 1).get("converged").getAsBoolean(), percent.toString());
+      assertEquals(caseOf(fraction, 0).getAsJsonObject("outputs"), caseOf(percent, 0).getAsJsonObject("outputs"));
+      assertEquals(1,
+          percent.getAsJsonObject("outputSummary").getAsJsonObject("K.power").get("sampleCount").getAsInt());
+    }
+
     /** Runs a study with a power output and checks the unit that the reply names. */
     private static double powerIn(String unit, String expectedUnit) {
       JsonObject study = study(250000.0, "K.outletPressure", "bara", "60",
           "{'address':'K.power','unit':'" + unit + "'}");
       assertEquals("success", study.get("status").getAsString(), study.toString());
       assertEquals(expectedUnit, study.getAsJsonObject("outputUnits").get("K.power").getAsString());
+      assertEquals(expectedUnit,
+          study.getAsJsonObject("outputSummary").getAsJsonObject("K.power").get("unit").getAsString());
       return caseOf(study, 0).getAsJsonObject("outputs").get("K.power").getAsDouble();
     }
 

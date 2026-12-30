@@ -1075,5 +1075,6 @@ was read. A swept value outside the physical limits of `runProcessLoop` fails it
 
 A `unit` that does not belong to its output or sweep, such as `bar` for a power, stops the study with
 `UNSUPPORTED_UNIT` and no cases. `outputUnits` maps each output that was read to its unit, also when no unit was
-requested. `getSimulationVariable` refuses such a unit with the category `UNKNOWN_UNIT`, or with
+requested. Each `outputSummary` entry uses that same unit. Efficiency and valve-opening bounds are evaluated
+in the explicit fraction or percentage unit (for example, 80% and 0.8 are equivalent). `getSimulationVariable` refuses such a unit with the category `UNKNOWN_UNIT`, or with
 `INVALID_ADDRESS_OR_UNIT` in a batch, and evaluation trials list the read-back in `readbackErrors`.

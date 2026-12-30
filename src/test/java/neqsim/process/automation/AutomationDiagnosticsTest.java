@@ -149,6 +149,21 @@ class AutomationDiagnosticsTest {
     assertNotNull(result, "negative pressure should be out of bounds");
   }
 
+  /** Efficiency and opening bounds must be expressed in the same unit as the input. */
+  @Test
+  void testPhysicalBoundsForFractionAndPercent() {
+    assertNull(diagnostics.validatePhysicalBounds("isentropicEfficiency", 80.0, "%"));
+    assertNull(diagnostics.validatePhysicalBounds("isentropicEfficiency", 0.8, "fraction"));
+    assertNotNull(diagnostics.validatePhysicalBounds("isentropicEfficiency", 120.0, "%"));
+    assertNotNull(diagnostics.validatePhysicalBounds("isentropicEfficiency", 1.2, "fraction"));
+    assertNull(diagnostics.validatePhysicalBounds("percentValveOpening", 80.0, "%"));
+    assertNull(diagnostics.validatePhysicalBounds("percentValveOpening", 0.8, "fraction"));
+    assertNotNull(diagnostics.validatePhysicalBounds("percentValveOpening", 120.0, "%"));
+    assertNotNull(diagnostics.validatePhysicalBounds("percentValveOpening", 1.2, "fraction"));
+    assertNull(diagnostics.validatePhysicalBounds("isentropicEfficiency", 80.0, "bara"),
+        "The unit converter must reject a unit of another quantity, not a numerical bound");
+  }
+
   @Test
   void testPhysicalBoundsUnusualWarning() {
     // Unusual but not impossible temperature (soft bounds)

@@ -261,7 +261,9 @@ mass balances and estimated column products:
 An address uses `outletPressure` and `outletTemperature`, also where process JSON accepts `outPressure` and
 `outTemperature`.
 
-`outputUnits` names the unit of each output. Accepted units are:
+`outputUnits` names the unit of each output, including the default when omitted; the corresponding
+`outputSummary` uses the same unit. For efficiency and valve-opening sweeps, explicit
+fraction and percent inputs are checked against equivalent physical bounds. Accepted units are:
 
 | Output | Units |
 |--------|-------|
