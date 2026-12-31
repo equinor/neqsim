@@ -19,6 +19,9 @@ import neqsim.thermo.mixingrule.EosMixingRuleType;
  */
 public final class FluidDefaults {
 
+  /**
+   * Prevents instantiation of this utility class.
+   */
   private FluidDefaults() {
   }
 

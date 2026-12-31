@@ -33,6 +33,7 @@ public final class EngineeringValidator {
   /** Largest accepted mass balance error as a fraction, the same limit as in the process mass balance check. */
   private static final double MASS_BALANCE_LIMIT = 1.0e-3;
 
+  /** Shared Gson instance used to parse simulation results and serialize findings. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /**

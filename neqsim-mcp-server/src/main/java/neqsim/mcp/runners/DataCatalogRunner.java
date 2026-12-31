@@ -29,6 +29,7 @@ import neqsim.util.database.NeqSimProcessDesignDataBase;
  */
 public final class DataCatalogRunner {
 
+  /** Shared Gson instance used to serialize data catalog results. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /**

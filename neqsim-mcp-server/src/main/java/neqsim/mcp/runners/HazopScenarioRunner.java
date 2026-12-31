@@ -51,6 +51,7 @@ import neqsim.process.safety.hazid.HazopQuantificationLimits;
  * @version 1.0
  */
 public final class HazopScenarioRunner {
+  /** Shared Gson instance used to parse HAZOP inputs and serialize review results. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /** Schema version of the JSON contract returned by this runner. */
