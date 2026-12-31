@@ -15,6 +15,9 @@ import neqsim.mcp.catalog.ExampleCatalog;
  * {@code ProcessModel}, and a generated 150+ unit recycle facility so later Phase 0 measurements can use stable,
  * public, reproducible inputs.
  * </p>
+ *
+ * @author NeqSim Team
+ * @version 1.0
  */
 public final class McpAcceptanceFixtureCatalog {
 
@@ -61,12 +64,20 @@ public final class McpAcceptanceFixtureCatalog {
     return catalog;
   }
 
-  /** Returns the single-calculation flash input. */
+  /**
+   * Returns the single-calculation flash input.
+   *
+   * @return canonical input for a simple gas flash
+   */
   public static String singleCalculationInput() {
     return ExampleCatalog.flashTPSimpleGas();
   }
 
-  /** Returns the small recycle-train process input. */
+  /**
+   * Returns the small recycle-train process input.
+   *
+   * @return canonical input for a mixer-splitter recycle process
+   */
   public static String smallTrainInput() {
     return ExampleCatalog.processMixerSplitterRecycle();
   }
@@ -142,7 +153,21 @@ public final class McpAcceptanceFixtureCatalog {
     return root.toString();
   }
 
-  /** Builds one fixture descriptor. */
+  /**
+   * Builds one fixture descriptor.
+   *
+   * @param id stable fixture identifier
+   * @param scale fixture scale classification
+   * @param tool MCP execution tool for the fixture
+   * @param modelKind process or thermodynamic model type
+   * @param input serialized fixture input
+   * @param areaCount number of process areas
+   * @param unitCount number of process units
+   * @param recycleCount number of recycle units
+   * @param checks expected acceptance checks
+   * @param boundary interpretation or qualification boundary
+   * @return machine-readable fixture descriptor
+   */
   private static JsonObject fixture(String id, String scale, String tool, String modelKind, String input, int areaCount,
       int unitCount, int recycleCount, String[] checks, String boundary) {
     JsonObject fixture = new JsonObject();
@@ -160,7 +185,11 @@ public final class McpAcceptanceFixtureCatalog {
     return fixture;
   }
 
-  /** Builds the stable natural-gas fluid used by the generated large fixture. */
+  /**
+   * Builds the stable natural-gas fluid used by the generated large fixture.
+   *
+   * @return canonical natural-gas fluid definition
+   */
   private static JsonObject baseFluid() {
     JsonObject fluid = new JsonObject();
     fluid.addProperty("model", "SRK");
@@ -175,7 +204,15 @@ public final class McpAcceptanceFixtureCatalog {
     return fluid;
   }
 
-  /** Builds one process unit. */
+  /**
+   * Builds one process unit.
+   *
+   * @param type unit-operation type
+   * @param name unit-operation name
+   * @param inlet inlet stream reference, or {@code null} when not applicable
+   * @param properties unit-operation properties, or {@code null} when none are required
+   * @return machine-readable process unit
+   */
   private static JsonObject unit(String type, String name, String inlet, JsonObject properties) {
     JsonObject unit = new JsonObject();
     unit.addProperty("type", type);
@@ -189,14 +226,25 @@ public final class McpAcceptanceFixtureCatalog {
     return unit;
   }
 
-  /** Builds stream flow properties. */
+  /**
+   * Builds stream flow properties.
+   *
+   * @param flowRateKgHr mass flow rate in kg/hr
+   * @return stream flow-property object
+   */
   private static JsonObject flowProperties(double flowRateKgHr) {
     JsonObject properties = new JsonObject();
     properties.add("flowRate", valueWithUnit(flowRateKgHr, "kg/hr"));
     return properties;
   }
 
-  /** Builds the builder's two-element value/unit array. */
+  /**
+   * Builds the builder's two-element value/unit array.
+   *
+   * @param value numeric property value
+   * @param unit unit name
+   * @return JSON array containing the value and unit
+   */
   private static JsonArray valueWithUnit(double value, String unit) {
     JsonArray result = new JsonArray();
     result.add(value);
@@ -204,7 +252,12 @@ public final class McpAcceptanceFixtureCatalog {
     return result;
   }
 
-  /** Converts strings to an ordered JSON array. */
+  /**
+   * Converts strings to an ordered JSON array.
+   *
+   * @param values ordered strings
+   * @return JSON array containing the strings
+   */
   private static JsonArray toJsonArray(String[] values) {
     JsonArray result = new JsonArray();
     for (String value : Arrays.asList(values)) {

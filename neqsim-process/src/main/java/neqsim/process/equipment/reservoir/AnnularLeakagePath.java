@@ -40,7 +40,10 @@ import neqsim.thermo.system.SystemInterface;
  * @version 1.0
  */
 public class AnnularLeakagePath extends ProcessEquipmentBaseClass {
+  /** Serialization version identifier. */
   private static final long serialVersionUID = 1000L;
+
+  /** Logger for this leakage-path model. */
   private static final Logger logger = LogManager.getLogger(AnnularLeakagePath.class);
 
   /**
@@ -55,33 +58,49 @@ public class AnnularLeakagePath extends ProcessEquipmentBaseClass {
     COMBINED
   }
 
+  /** Leakage mechanism used for the rate calculation. */
   private LeakageMechanism mechanism = LeakageMechanism.COMBINED;
 
   // Path geometry
+  /** Top depth of the leakage path in metres. */
   private double depthTop = 0.0; // m - top of leakage path
+  /** Bottom depth of the leakage path in metres. */
   private double depthBottom = 0.0; // m - bottom of leakage path
+  /** Total leakage-path length in metres. */
   private double pathLength = 0.0; // m - total path length (depthBottom - depthTop)
+  /** Circumferential width of the micro-annulus channel in metres. */
   private double channelWidth = 0.0; // m - circumferential width of channel
+  /** Radial aperture of the micro-annulus channel in metres. */
   private double channelGap = 0.0; // m - radial aperture of micro-annulus
 
   // Cement properties
+  /** Cement permeability in millidarcies. */
   private double cementPermeability = 1e-6; // mD (intact cement ~0.001 mD, degraded ~0.1-10 mD)
+  /** Cross-sectional area of the cement path in square metres. */
   private double cementCrossSectionArea = 0.0; // m² - cement cross-section area
 
   // Fluid properties (fallback if no SystemInterface set)
+  /** Fallback fluid viscosity in centipoise. */
   private double fluidViscosity = 1.0; // cP
+  /** Fallback fluid density in kilograms per cubic metre. */
   private double fluidDensity = 1000.0; // kg/m³
 
   // Pressure conditions
+  /** Source pressure in bara. */
   private double sourcePressure = 0.0; // bara
+  /** Sink pressure in bara. */
   private double sinkPressure = 0.0; // bara
 
   // Results
+  /** Calculated channel-flow leakage rate in cubic metres per second. */
   private double channelLeakageRate = 0.0; // m³/s
+  /** Calculated cement-flow leakage rate in cubic metres per second. */
   private double cementLeakageRate = 0.0; // m³/s
+  /** Total calculated leakage rate in cubic metres per second. */
   private double totalLeakageRate = 0.0; // m³/s
 
   // NeqSim fluid
+  /** Optional NeqSim fluid used to calculate fluid properties. */
   private SystemInterface fluid = null;
 
   /**

@@ -27,10 +27,12 @@ import neqsim.thermodynamicoperations.phaseenvelopeops.multicomponentenvelopeops
  * <pre>{@code { "model": "SRK", "components": {"methane": 0.85, "ethane": 0.10, "propane": 0.05},
  * "mixingRule": "classic" } }</pre>
  *
- * @author Even Solbraa @version 1.0
+ * @author Even Solbraa
+ * @version 1.0
  */
 public class PhaseEnvelopeRunner {
 
+  /** JSON serializer used for phase-envelope responses. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /**

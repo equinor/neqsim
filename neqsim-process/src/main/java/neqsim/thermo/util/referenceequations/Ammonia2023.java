@@ -13,6 +13,7 @@ import neqsim.thermo.phase.PhaseType;
  * @version 1.0
  */
 public class Ammonia2023 {
+  /** Thermodynamic phase whose state is evaluated by this reference equation. */
   private PhaseInterface phase;
 
   /** Universal gas constant [J/(mol*K)]. */
@@ -25,46 +26,71 @@ public class Ammonia2023 {
   private static final double RHO_CRIT = 13696.0;
 
   // --- Ideal part parameters -------------------------------------------------
+  /** Constant coefficient for the ideal Helmholtz-energy expression. */
   private static final double A1 = -6.59406093943886;
+  /** Logarithmic coefficient for the ideal Helmholtz-energy expression. */
   private static final double A2 = 5.601011519879;
+  /** Constant ideal-gas heat-capacity contribution. */
   private static final double C0 = 3.0;
+  /** Amplitudes of the ideal-gas temperature-dependent terms. */
   private static final double[] IDEAL_N = {2.224, 3.148, 0.9579};
+  /** Exponents of the ideal-gas temperature-dependent terms. */
   private static final double[] IDEAL_T = {4.0585856593352405, 9.776605187888352, 17.829667620080876};
 
   // --- Residual part parameters ---------------------------------------------
   // coefficients for polynomial/exponential/gaussian terms
+  /** Amplitudes of the polynomial, exponential, and Gaussian residual terms. */
   private static final double[] N = {0.006132232, 1.7395866, -2.2261792, -0.30127553, 0.08967023, -0.076387037,
       -0.84063963, -0.27026327, 6.212578, -5.7844357, 2.4817542, -2.3739168, 0.01493697, -3.7749264, 0.0006254348,
       -1.7359e-05, -0.13462033, 0.07749072839};
+  /** Temperature exponents for the residual terms. */
   private static final double[] T = {1.0, 0.382, 1.0, 1.0, 0.677, 2.915, 3.51, 1.063, 0.655, 1.3, 3.1, 1.4395, 1.623,
       0.643, 1.13, 4.5, 1.0, 4.0};
+  /** Density exponents for the residual terms. */
   private static final double[] D = {4, 1, 1, 2, 3, 3, 2, 3, 1, 1, 1, 2, 2, 1, 3, 3, 1, 1};
   // exponential terms c_i and g_i
+  /** Density damping exponents for the exponential residual terms. */
   private static final double[] L = {2, 2, 1};
+  /** Additional damping exponents for the exponential residual terms. */
   private static final double[] G = {1, 1, 1};
   // gaussian terms parameters
+  /** Density locations for the Gaussian residual terms. */
   private static final double[] ETA = {0.42776, 0.6424, 0.8175, 0.7995, 0.91, 0.3574, 1.21, 4.14, 22.56, 22.68};
+  /** Temperature locations for the Gaussian residual terms. */
   private static final double[] BETA = {1.708, 1.4865, 2.0915, 2.43, 0.488, 1.1, 0.85, 1.14, 945.64, 993.85};
+  /** Density widths for the Gaussian residual terms. */
   private static final double[] GAMMA = {1.036, 1.2777, 1.083, 1.2906, 0.928, 0.934, 0.919, 1.852, 1.05897, 1.05277};
+  /** Temperature widths for the Gaussian residual terms. */
   private static final double[] EPS = {-0.0726, -0.1274, 0.7527, 0.57, 2.2, -0.243, 2.96, 3.02, 0.9574, 0.9576};
   // Gao-B terms
+  /** Amplitudes of the Gao-B residual terms. */
   private static final double[] GAOB_N = {-1.6909858, 0.93739074};
+  /** Temperature exponents of the Gao-B residual terms. */
   private static final double[] GAOB_T = {4.3315, 4.015};
+  /** Density exponents of the Gao-B residual terms. */
   private static final double[] GAOB_D = {1.0, 1.0};
+  /** Density locations of the Gao-B residual terms. */
   private static final double[] GAOB_ETA = {-2.8452, -2.8342};
+  /** Temperature locations of the Gao-B residual terms. */
   private static final double[] GAOB_BETA = {0.3696, 0.2962};
+  /** Density widths of the Gao-B residual terms. */
   private static final double[] GAOB_GAMMA = {1.108, 1.313};
+  /** Temperature widths of the Gao-B residual terms. */
   private static final double[] GAOB_EPS = {0.4478, 0.44689};
+  /** Exponential density dampings of the Gao-B residual terms. */
   private static final double[] GAOB_B = {1.244, 0.6826};
 
   // Saturated-liquid density ancillary used only to select the dense EOS root.
+  /** Amplitudes in the saturated-liquid density ancillary correlation. */
   private static final double[] SAT_LIQ_N = {2.447, 5.8341, -25.944, 53.383, -54.411, 22.771};
+  /** Temperature exponents in the saturated-liquid density ancillary correlation. */
   private static final double[] SAT_LIQ_T = {0.384, 1.65, 2.2, 2.75, 3.35, 4.0};
 
   /** Collision diameter in nm, Monogenidou et al. (2018), Table 2. */
   private static final double SIGMA_NM = 0.2957;
 
   // state holder for density evaluation
+  /** Molar density currently used by the reference-equation evaluation [mol/m^3]. */
   private double rhoMolar; // mol/m3
 
   /**
@@ -428,14 +454,31 @@ public class Ammonia2023 {
     return ar;
   }
 
-  /** Container for residual Helmholtz derivatives. */
+  /**
+   * Container for residual Helmholtz derivatives.
+   *
+   * @author NeqSim Team
+   * @version 1.0
+   */
   private static class ResidualDerivs {
+    /** Residual dimensionless Helmholtz energy. */
     double alpha;
+    /** First derivative of residual energy with respect to reduced density. */
     double dalpha_dDelta;
+    /** Second derivative of residual energy with respect to reduced density. */
     double d2alpha_dDelta2;
+    /** First derivative of residual energy with respect to inverse reduced temperature. */
     double dalpha_dTau;
+    /** Second derivative of residual energy with respect to inverse reduced temperature. */
     double d2alpha_dTau2;
+    /** Mixed second derivative of residual energy with respect to reduced density and inverse temperature. */
     double d2alpha_dDelta_dTau;
+
+    /**
+     * Creates an empty derivative container.
+     */
+    private ResidualDerivs() {
+    }
   }
 
   /**
@@ -520,11 +563,25 @@ public class Ammonia2023 {
     return r;
   }
 
-  /** Container for ideal Helmholtz derivatives. */
+  /**
+   * Container for ideal Helmholtz derivatives.
+   *
+   * @author NeqSim Team
+   * @version 1.0
+   */
   private static class IdealDerivs {
+    /** Ideal dimensionless Helmholtz energy. */
     double alpha0;
+    /** First derivative of ideal energy with respect to inverse reduced temperature. */
     double dalpha_dTau;
+    /** Second derivative of ideal energy with respect to inverse reduced temperature. */
     double d2alpha_dTau2;
+
+    /**
+     * Creates an empty derivative container.
+     */
+    private IdealDerivs() {
+    }
   }
 
   /**

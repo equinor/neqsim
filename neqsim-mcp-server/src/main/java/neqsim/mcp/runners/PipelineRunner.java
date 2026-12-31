@@ -60,15 +60,18 @@ public class PipelineRunner {
   // arrays, so a name cannot be read without also being known to the check.
   private static final String[] LENGTH = {"length_m", "length"};
   private static final String[] SECTION_LENGTHS = {"sectionLengths_m", "lengthProfile_m", "sectionLengths"};
+  /** Accepted input names for pipe diameter. */
   private static final String[] DIAMETER = {"diameter_m", "diameter"};
   private static final String[] ROUGHNESS = {"pipeWallRoughness_m", "roughness_m", "roughness"};
   private static final String[] SECTIONS = {"numberOfSections", "numberOfSegments", "numberOfIncrements",
       "numberOfNodes"};
   private static final String[] INCREMENTS = {"numberOfSegments", "numberOfIncrements", "numberOfNodes"};
+  /** Accepted input names for a pipe elevation change. */
   private static final String[] ELEVATION_CHANGE = {"elevation_m", "elevationChange_m"};
   private static final String[] INLET_ELEVATION = {"inletElevation_m"};
   private static final String[] OUTLET_ELEVATION = {"outletElevation_m"};
   private static final String[] ELEVATION_PROFILE = {"elevationProfile_m", "heightProfile_m", "elevationProfile"};
+  /** Accepted input names for pipe inclination in degrees. */
   private static final String[] ANGLE = {"angle_degrees", "angle_deg"};
   private static final String[] HEAT_TRANSFER_COEFFICIENT = {"heatTransferCoefficient_W_m2K", "uValue_W_m2K",
       "heatTransferCoefficient", "U_value"};
