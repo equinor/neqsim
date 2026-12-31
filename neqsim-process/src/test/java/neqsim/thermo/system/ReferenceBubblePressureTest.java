@@ -155,8 +155,8 @@ class ReferenceBubblePressureTest {
   }
 
   /**
-   * GERG must still delegate unsupported requests; the supported Span-Wagner inverse must reject
-   * a pressure outside its domain without mutating state.
+   * GERG must still delegate unsupported requests; the supported Span-Wagner inverse must reject a pressure outside its
+   * domain without mutating state.
    *
    * @throws Exception if delegation fails
    */
@@ -178,4 +178,3 @@ class ReferenceBubblePressureTest {
     assertEquals(5.0, spanWagner.getPressure(), 0.0);
   }
 }
-
