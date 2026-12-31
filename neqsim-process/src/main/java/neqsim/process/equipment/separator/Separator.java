@@ -1425,7 +1425,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     if (liquidIssue != null) {
       return "liquid outlet: " + liquidIssue;
     }
-    String mixerIssue = inletStreamMixer.getTransientStateCoverageIssue();
+    String mixerIssue = inletStreamMixer.getInternalMixerCoverageIssue();
     if (mixerIssue != null) {
       return "inlet mixer: " + mixerIssue;
     }
@@ -1504,7 +1504,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       thermoSystem2 = cloneSystem(source.thermoSystem2);
       gasOutState = captureStreamState(source.gasOutStream);
       liquidOutState = captureStreamState(source.liquidOutStream);
-      mixerState = source.inletStreamMixer.captureTransientState();
+      mixerState = source.inletStreamMixer.captureInternalMixerState();
       initTransient = source.isInitTransient;
       liquidLevel = source.liquidLevel;
       operatingLevelSpecified = source.operatingLevelSpecified;
