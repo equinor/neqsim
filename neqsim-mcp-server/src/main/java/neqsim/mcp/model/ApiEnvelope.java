@@ -33,15 +33,24 @@ public class ApiEnvelope<T> {
   /** Contract version emitted by MCP runners. */
   public static final String API_VERSION = "1.0";
 
+  /** Serializer used to emit formatted response JSON. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
+  /** Response status, either success or error. */
   private final String status;
+  /** Response payload, or null when the request failed. */
   private final T data;
+  /** Errors associated with the response. */
   private final List<DiagnosticIssue> errors;
+  /** Non-fatal warnings associated with the response. */
   private final List<String> warnings;
+  /** Name of the MCP tool that produced the response. */
   private String tool;
+  /** Provenance for the returned result. */
   private ResultProvenance provenance;
+  /** Input validation details, when available. */
   private JsonObject validation;
+  /** Quality-gate details, when available. */
   private JsonObject qualityGate;
 
   /**

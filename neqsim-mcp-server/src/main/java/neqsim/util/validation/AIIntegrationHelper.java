@@ -50,10 +50,14 @@ import neqsim.util.annotation.AISchemaDiscovery;
  * @version 1.0
  */
 public class AIIntegrationHelper implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
+  /** Process system wrapped by this helper. */
   private final ProcessSystem process;
+  /** Component that discovers the process schema. */
   private final AISchemaDiscovery schemaDiscovery;
+  /** Most recent validation result, when available. */
   private transient ValidationResult lastValidation;
 
   /**
@@ -213,18 +217,38 @@ public class AIIntegrationHelper implements Serializable {
    * Result of a safe execution.
    */
   public static class ExecutionResult implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
 
     /** Execution status. */
     public enum Status {
-      SUCCESS, WARNING, FAILURE, ERROR
+      /** Process execution completed successfully. */
+      SUCCESS,
+      /** Process execution completed with validation warnings. */
+      WARNING,
+      /** Process execution failed validation. */
+      FAILURE,
+      /** Process execution encountered an error. */
+      ERROR
     }
 
+    /** Status of the execution. */
     private final Status status;
+    /** Human-readable execution message. */
     private final String message;
+    /** Validation result associated with the execution, if available. */
     private final transient ValidationResult validation;
+    /** Exception raised during execution, if any. */
     private final Exception exception;
 
+    /**
+     * Creates an execution result.
+     *
+     * @param status execution status
+     * @param message human-readable result message
+     * @param validation validation result, if available
+     * @param exception exception raised during execution, if any
+     */
     private ExecutionResult(Status status, String message, ValidationResult validation, Exception exception) {
       this.status = status;
       this.message = message;

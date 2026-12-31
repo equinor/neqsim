@@ -34,16 +34,25 @@ import neqsim.process.safety.barrier.SafetyCriticalElement;
  * @version 1.0
  */
 public final class BarrierRegisterRunner {
+  /** Serializer used for barrier-register responses. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
+  /** Maximum accepted request payload size in bytes. */
   private static final int MAX_REQUEST_BYTES = 65536;
+  /** Maximum number of items accepted in a collection. */
   private static final int MAX_COLLECTION_ITEMS = 100;
+  /** Maximum number of properties accepted in a JSON object. */
   private static final int MAX_OBJECT_MEMBERS = 256;
+  /** Maximum length accepted for text values. */
   private static final int MAX_TEXT_CHARS = 4096;
+  /** Maximum nested JSON object and array depth accepted. */
   private static final int MAX_NESTING_DEPTH = 12;
+  /** Request properties whose values must be arrays of JSON objects. */
   private static final Set<String> OBJECT_ARRAY_FIELDS = new HashSet<String>(
       Arrays.asList("evidence", "performanceStandards", "barriers", "safetyCriticalElements"));
+  /** Request properties whose values must be arrays of strings. */
   private static final Set<String> STRING_ARRAY_FIELDS = new HashSet<String>(Arrays.asList("acceptanceCriteria",
       "evidenceRefs", "equipmentTags", "linkedEquipmentTags", "hazardIds", "linkedHazardIds", "barrierRefs"));
+  /** Request properties whose values must be numeric. */
   private static final Set<String> NUMERIC_FIELDS = new HashSet<String>(Arrays.asList("page", "confidence", "targetPfd",
       "requiredAvailability", "proofTestIntervalHours", "responseTimeSeconds", "pfd", "effectiveness"));
 
@@ -1176,17 +1185,31 @@ public final class BarrierRegisterRunner {
 
   /** Parsed register context and lookup maps. */
   static class ParsedRegister {
+    /** Parsed barrier register. */
     BarrierRegister register;
+    /** Evidence records indexed by identifier. */
     final Map<String, DocumentEvidence> evidenceById = new LinkedHashMap<String, DocumentEvidence>();
+    /** Performance standards indexed by identifier. */
     final Map<String, PerformanceStandard> standardsById = new LinkedHashMap<String, PerformanceStandard>();
+    /** Safety barriers indexed by identifier. */
     final Map<String, SafetyBarrier> barriersById = new LinkedHashMap<String, SafetyBarrier>();
+
+    /**
+     * Creates an empty parsed-register context.
+     */
+    ParsedRegister() {
+    }
   }
 
   /** Hazard-level screening adjustment. */
   private static class HazardAdjustment {
+    /** Identifier of the hazard being adjusted. */
     private final String hazardId;
+    /** Multiplier applied to the top-event frequency. */
     private double topEventFrequencyMultiplier = 1.0;
+    /** Multiplier applied to the consequence. */
     private double consequenceMultiplier = 1.0;
+    /** Credited barriers applied to this hazard. */
     private final JsonArray creditedBarriers = new JsonArray();
 
     /**

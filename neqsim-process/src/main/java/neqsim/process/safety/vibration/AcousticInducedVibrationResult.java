@@ -19,14 +19,22 @@ import java.util.Map;
  */
 public class AcousticInducedVibrationResult implements Serializable {
 
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1L;
 
+  /** Identifier of the screened circuit. */
   private final String circuitName;
+  /** Calculated sound power level in decibels. */
   private final double pwlDb;
+  /** Allowable sound power level in decibels. */
   private final double allowablePwlDb;
+  /** Margin between the allowable and calculated sound power levels in decibels. */
   private final double marginDb;
+  /** Qualitative flow-induced vibration likelihood. */
   private final PipingFivLikelihood likelihood;
+  /** Factors contributing to the screening result. */
   private final Map<String, Double> contributingFactors;
+  /** Recommended action based on the screening result. */
   private final String recommendation;
 
   /**
