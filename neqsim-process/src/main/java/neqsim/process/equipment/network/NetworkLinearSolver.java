@@ -13,21 +13,8 @@ import org.ejml.sparse.csc.factory.LinearSolverFactory_DSCC;
  * Sparse and dense linear system solvers for pipeline network equations.
  *
  * <p>
- * Replaces the O(n³) Gaussian elimination in the Newton-Raphson GGA solver with efficient alternatives from the EJML
- * library (already a NeqSim dependency):
- * </p>
- * <ul>
- * <li><b>Sparse LU</b>: For large networks (&gt;50 nodes), uses compressed sparse column (CSC) format with EJML sparse
- * LU. Complexity depends on the number of non-zeros in the Schur complement matrix.</li>
- * <li><b>Dense LU</b>: For small-to-medium networks (&le;50 nodes), uses EJML's optimized dense LU with partial
- * pivoting. Faster than hand-coded Gaussian for n &gt; 10.</li>
- * </ul>
- *
- * <p>
- * The Schur complement matrix in the Todini-Pilati GGA is structurally sparse: entry (i,j) is nonzero only if nodes i
- * and j are connected by at least one pipe. For a gas gathering network with n=100 nodes and average degree 3, matrix
- * density is ~6%, making sparse solvers 10–50x faster than dense Gaussian.
- * </p>
+ * The hydraulic Newton loop owns a workspace for one solve. Independent callers can use the one-shot methods below.
+ * Small systems use Gaussian elimination, medium systems use dense LU and large sparse systems use CSC LU.
  *
  * @author Even Solbraa
  * @version 1.0
@@ -48,6 +35,115 @@ public class NetworkLinearSolver {
    * Threshold for switching from dense to sparse EJML solver within the EJML path.
    */
   private static final int SPARSE_THRESHOLD = 100;
+
+  /**
+   * Scratch storage for consecutive Newton corrections with a fixed number of free nodes. No factors or sparsity
+   * patterns are assumed to survive a change of coefficients. Instances belong to one hydraulic solve only.
+   *
+   * @author Even Solbraa
+   * @version 1.0
+   */
+  static final class Workspace {
+    private final int size;
+    private DMatrixRMaj rhs;
+    private DMatrixRMaj solution;
+    private DMatrixRMaj dense;
+    private DMatrixSparseCSC sparse;
+    private LinearSolverDense<DMatrixRMaj> denseSolver;
+    private LinearSolverSparse<DMatrixSparseCSC, DMatrixRMaj> sparseSolver;
+
+    /**
+     * Create a workspace. Defer allocation until the first correction.
+     *
+     * @param size number of unknown pressures
+     */
+    Workspace(int size) {
+      this.size = size;
+    }
+
+    /**
+     * Solve the current system without modifying either input. Retry the original dispatch on factorization failure.
+     *
+     * @param matrix current Schur complement
+     * @param vector current right-hand side
+     * @return independent pressure correction
+     */
+    double[] solve(double[][] matrix, double[] vector) {
+      if (size <= EJML_THRESHOLD) {
+        return NetworkLinearSolver.solve(matrix, vector, size);
+      }
+      try {
+        if (rhs == null) {
+          rhs = new DMatrixRMaj(size, 1);
+          solution = new DMatrixRMaj(size, 1);
+        }
+        System.arraycopy(vector, 0, rhs.data, 0, size);
+        if (size > SPARSE_THRESHOLD) {
+          if (!packSparse(matrix)) {
+            return NetworkLinearSolver.solve(matrix, vector, size);
+          }
+          if (sparseSolver == null) {
+            sparseSolver = LinearSolverFactory_DSCC.lu(org.ejml.sparse.FillReducing.NONE);
+          }
+          if (sparseSolver.setA(sparse)) {
+            sparseSolver.solve(rhs, solution);
+            return solution.data.clone();
+          }
+          sparseSolver = null;
+        } else {
+          if (denseSolver == null) {
+            dense = new DMatrixRMaj(size, size);
+            denseSolver = LinearSolverFactory_DDRM.lu(size);
+          }
+          for (int row = 0; row < size; row++) {
+            System.arraycopy(matrix[row], 0, dense.data, row * size, size);
+          }
+          if (denseSolver.setA(dense)) {
+            denseSolver.solve(rhs, solution);
+            return solution.data.clone();
+          }
+          denseSolver = null;
+        }
+      } catch (RuntimeException failure) {
+        logger.debug("Discarding network LU workspace after failed correction", failure);
+        denseSolver = null;
+        sparseSolver = null;
+        sparse = null;
+      }
+      return NetworkLinearSolver.solve(matrix, vector, size);
+    }
+
+    /**
+     * Write sorted CSC columns directly. Reserve five entries per row for low-degree networks. Denser systems delegate
+     * to the original dispatch, including its density check, without growing scratch storage.
+     *
+     * @param matrix current Schur complement
+     * @return true if the matrix was packed for sparse LU
+     */
+    private boolean packSparse(double[][] matrix) {
+      if (sparse == null) {
+        sparse = new DMatrixSparseCSC(size, size, 5 * size);
+      }
+      int count = 0;
+      for (int column = 0; column < size; column++) {
+        sparse.col_idx[column] = count;
+        for (int row = 0; row < size; row++) {
+          double value = matrix[row][column];
+          if (Math.abs(value) > 1e-30) {
+            if (count == sparse.nz_values.length) {
+              return false;
+            }
+            sparse.nz_rows[count] = row;
+            sparse.nz_values[count++] = value;
+          }
+        }
+      }
+      sparse.col_idx[size] = count;
+      sparse.nz_length = count;
+      sparse.indicesSorted = true;
+      return true;
+    }
+  }
 
   /**
    * Solve the linear system Ax = b using the most appropriate method.
