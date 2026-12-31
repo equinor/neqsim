@@ -18,6 +18,12 @@ import jakarta.enterprise.context.ApplicationScoped;
 public class NeqSimPrompts {
 
   /**
+   * Creates the MCP prompt provider.
+   */
+  public NeqSimPrompts() {
+  }
+
+  /**
    * Guide for designing a gas processing facility.
    *
    * @param feedGasDescription natural language description of the feed gas
