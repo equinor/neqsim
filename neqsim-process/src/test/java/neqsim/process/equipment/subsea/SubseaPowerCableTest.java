@@ -176,7 +176,7 @@ public class SubseaPowerCableTest extends neqsim.NeqSimTest {
     assertEquals(2.0 * Math.PI * 50.0 * 0.4e-3, lineModel.getReactanceOhmPerKm(), 1.0e-6);
     assertEquals(lineModel.getLoadCurrentA(), cable.getOperatingCurrent(), 1.0e-6);
     // This class adds a fixed 2 % to the resistance for the skin effect, the line model uses the IEC 60287 formula
-    double coreResistance = cable.getResistiveLoss() * 1.0e6 / (3.0 * Math.pow(cable.getOperatingCurrent(), 2.0));
+    double coreResistance = coreResistanceAt90C(240.0, 40.0);
     assertEquals(1.0, coreResistance / (40.0 * lineModel.getAcResistanceOhmPerKm()), 0.015);
     assertEquals(1.0, cable.getVoltageDrop() / lineModel.getVoltageDropPercent(), 0.01);
   }
@@ -187,7 +187,7 @@ public class SubseaPowerCableTest extends neqsim.NeqSimTest {
     SubseaPowerCable cable = createStepOutCable(240.0);
     cable.setPowerFactor(1.0);
     cable.run();
-    double coreResistance = cable.getResistiveLoss() * 1.0e6 / (3.0 * Math.pow(cable.getOperatingCurrent(), 2.0));
+    double coreResistance = coreResistanceAt90C(240.0, 40.0);
     double resistiveDrop = 100.0 * Math.sqrt(3.0) * cable.getOperatingCurrent() * coreResistance / 33000.0;
     assertTrue(cable.getVoltageDrop() > resistiveDrop);
     assertEquals(resistiveDrop, cable.getVoltageDrop(), 0.3);
@@ -204,5 +204,128 @@ public class SubseaPowerCableTest extends neqsim.NeqSimTest {
     assertEquals(poleCurrent, cable.getOperatingCurrent(), 1.0e-9);
     assertEquals(100.0 * poleCurrent * poleResistance / 33000.0, cable.getVoltageDrop(), 1.0e-9);
     assertEquals(0.0, cable.getReactivePower(), 0.0);
+  }
+
+  /**
+   * AC resistance of one copper core at 90 C, with the 2 % skin effect that the class uses.
+   *
+   * @param areaMm2 conductor cross section in mm2
+   * @param lengthKm cable length in km
+   * @return resistance over the whole length in ohm
+   */
+  private static double coreResistanceAt90C(double areaMm2, double lengthKm) {
+    return 0.01724 * lengthKm * 1000.0 / areaMm2 * (1.0 + 0.00393 * 70.0) * 1.02;
+  }
+
+  /**
+   * Creates a 50 MW, 132 kV cable with power factor 1.
+   *
+   * @param lengthKm cable length in km
+   * @return AC cable that is not yet calculated
+   */
+  private static SubseaPowerCable createLongCable(double lengthKm) {
+    SubseaPowerCable cable = new SubseaPowerCable("Long cable");
+    cable.setVoltage(132.0);
+    cable.setPowerRating(50.0);
+    cable.setPowerFactor(1.0);
+    cable.setLength(lengthKm);
+    cable.setConductorArea(400.0);
+    return cable;
+  }
+
+  /** The conductor grows with the length, because each kilometre adds charging current. */
+  @Test
+  public void testLongCableNeedsThickerConductorForChargingCurrent() {
+    double[] sizes = {95.0, 150.0, 240.0, 300.0, 400.0, 500.0, 630.0, 800.0};
+    double[] lengths = {50.0, 120.0, 200.0, 300.0};
+    double[] expectedCurrent = {249.0, 361.0, 526.0, 751.0};
+    double[] expectedArea = {95.0, 240.0, 400.0, 800.0};
+    for (int i = 0; i < lengths.length; i++) {
+      SubseaPowerCable cable = createLongCable(lengths[i]);
+      cable.run();
+      double chargingCurrent = 2.0 * Math.PI * 50.0 * 0.2e-6 * lengths[i] * 132000.0 / Math.sqrt(3.0);
+      assertEquals(218.7, cable.getOperatingCurrent(), 0.1);
+      assertEquals(chargingCurrent, cable.getChargingCurrent(), 1.0e-6);
+      assertEquals(expectedCurrent[i], cable.getMaximumCurrent(), 1.0);
+      assertEquals(expectedArea[i], cable.selectConductorArea(sizes, 1.0, 100.0), 0.0, lengths[i] + " km");
+    }
+  }
+
+  /** The conductor loss is the integral of the squared current, checked by adding up short pieces. */
+  @Test
+  public void testLossAndHighestCurrentFollowTheCurrentProfile() {
+    for (double share : new double[] {0.0, 0.3, 0.5, 1.0}) {
+      for (double powerFactor : new double[] {0.8, 1.0}) {
+        SubseaPowerCable cable = createLongCable(120.0);
+        cable.setPowerFactor(powerFactor);
+        cable.setChargingCurrentShareFromSupplyEnd(share);
+        cable.run();
+        double lagging = cable.getOperatingCurrent() * Math.sqrt(1.0 - powerFactor * powerFactor);
+        double inPhase = cable.getOperatingCurrent() * powerFactor;
+        int pieces = 2000;
+        double sumOfSquares = 0.0;
+        double highest = 0.0;
+        for (int i = 0; i < pieces; i++) {
+          double position = (i + 0.5) / pieces;
+          double current = Math.hypot(inPhase, cable.getChargingCurrent() * (share - position) - lagging);
+          sumOfSquares += current * current;
+          highest = Math.max(highest, current);
+        }
+        double expectedLoss = 3.0 * coreResistanceAt90C(400.0, 120.0) * sumOfSquares / pieces / 1.0e6;
+        assertEquals(expectedLoss, cable.getResistiveLoss(), 1.0e-5 * expectedLoss);
+        assertEquals(highest, cable.getMaximumCurrent(), 1.0e-3 * highest);
+      }
+    }
+  }
+
+  /** The exact long-line equations give the same supply current and loss when the supply end delivers all charging. */
+  @Test
+  public void testCurrentAndLossAgainstLongLineModel() {
+    double conductorArea = 400.0;
+    double conductorDiameter = UmbilicalElectricalCalculator.conductorDiameterMm(conductorArea);
+    double coreSpacing = 0.3894 * conductorDiameter * Math.exp(0.4e-6 / 2.0e-7);
+    double insulationThickness = 0.5 * (coreSpacing - conductorDiameter);
+    // Capacitance is proportional to permittivity, so one call gives the value that corresponds to 0.2 uF/km
+    double permittivity = 0.2 / UmbilicalElectricalCalculator
+        .threePhase(conductorArea, insulationThickness, 1.0, 132000.0, 60000.0, 50.0, 90.0, 50.0, 1.0)
+        .getCapacitanceUfPerKm();
+    UmbilicalElectricalCalculator.PowerResult lineModel = UmbilicalElectricalCalculator.threePhase(conductorArea,
+        insulationThickness, permittivity, 132000.0, 60000.0, 50.0, 90.0, 50.0, 1.0);
+
+    SubseaPowerCable cable = createLongCable(60.0);
+    cable.setChargingCurrentShareFromSupplyEnd(1.0);
+    cable.run();
+    assertEquals(1.0, cable.getChargingCurrent() / lineModel.getChargingCurrentA(), 1.0e-3);
+    assertEquals(1.0, cable.getMaximumCurrent() / lineModel.getSendingCurrentA(), 0.02);
+    assertEquals(1.0, cable.getResistiveLoss() / lineModel.getLossMW(), 0.03);
+  }
+
+  /** The message must tell if the current or the voltage drop rules out all conductors. */
+  @Test
+  public void testMessageNamesTheLimitThatFails() {
+    SubseaPowerCable cable = createLongCable(300.0);
+    String current = assertThrows(IllegalStateException.class,
+        () -> cable.selectConductorArea(new double[] {95.0, 630.0}, 1.0, 100.0)).getMessage();
+    assertTrue(current.contains("can carry the current") && current.contains("751 A"), current);
+    String voltage = assertThrows(IllegalStateException.class,
+        () -> createStepOutCable(95.0).selectConductorArea(new double[] {400.0}, 1.1, 6.0)).getMessage();
+    assertTrue(voltage.contains("voltage drop is 6.6 %"), voltage);
+  }
+
+  /** The share setting refuses values without a meaning, and direct current has no charging current. */
+  @Test
+  public void testChargingShareLimitsAndDirectCurrent() {
+    SubseaPowerCable cable = createLongCable(120.0);
+    for (double share : new double[] {-0.01, 1.01, Double.NaN}) {
+      assertThrows(IllegalArgumentException.class, () -> cable.setChargingCurrentShareFromSupplyEnd(share));
+    }
+    assertEquals(0.5, cable.getChargingCurrentShareFromSupplyEnd(), 0.0);
+    cable.run();
+    assertTrue(cable.getChargingCurrent() > 0.0);
+    cable.setCableType(SubseaPowerCable.CableType.XLPE_HVDC);
+    cable.run();
+    assertEquals(0.0, cable.getChargingCurrent(), 0.0);
+    assertEquals(cable.getOperatingCurrent(), cable.getMaximumCurrent(), 0.0);
+    assertEquals(cable.getMaximumCurrent(), cable.getDesignResults().get("maximumCurrent_A"));
   }
 }

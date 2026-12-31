@@ -150,7 +150,10 @@ parallel cables from typical values instead of the cable geometry:
 | Topic | Basis for `XLPE_AC` | Basis for `XLPE_HVDC` and `MI_HVDC` |
 |-------|---------------------|-------------------------------------|
 | Voltage, `setVoltage` in kV | Between two cores | From one pole to earth |
-| Current | `P / (sqrt(3) V cos(phi))` | `P / (2 V)`, two poles |
+| Load current, `getOperatingCurrent()` | `P / (sqrt(3) V cos(phi))` | `P / (2 V)`, two poles |
+| Charging current, `getChargingCurrent()` | `2 pi f C V / sqrt(3)` for each core | None |
+| Highest current, `getMaximumCurrent()` | Load and charging current at the end where the sum is highest | Load current |
+| Conductor loss | Integral of the squared current along the cable, with load and charging current | Load current in two poles |
 | Voltage drop | Supply voltage minus load voltage, in % of the load voltage. The voltages of one core are added as complex numbers, with 0.4 mH/km | Resistive drop of one pole, in % of the pole voltage |
 | Charging power | `2 pi f C V^2` for the three cores together, with 0.2 uF/km for each core | None |
 | Insulation loss | Charging power times a loss tangent of 0.001 | None |
@@ -167,11 +170,27 @@ Example: 15 MW, 33 kV, 40 km, power factor 0.9, copper at 90 C.
 `selectConductorArea` therefore chooses 240 mm2 for a limit of 10 %. The charging power is
 2.74 MVAr and the insulation loss is 2.7 kW.
 
-The charging power is reported, but its current is not included in the operating current, the
-conductor loss, the voltage drop or the choice of conductor. Check it for long cables at high
-voltage: the charging current is `Qc / (sqrt(3) V)` for each cable. When it is not small compared with
-the ampacity, use the long-line model above (`UmbilicalElectricalCalculator.threePhase`) with the
-cable data from the supplier.
+The charging current grows with the length and takes a part of the ampacity. `selectConductorArea`
+therefore compares the ampacity with the highest current along the cable. Example: 50 MW, 132 kV, power
+factor 1, a load current of 219 A, and conductors from 95 to 800 mm2:
+
+| Length, km | Charging current, A | Highest current, A | Conductor, mm2 |
+|---|---|---|---|
+| 50 | 239 | 249 | 95 |
+| 120 | 575 | 361 | 240 |
+| 200 | 958 | 526 | 400 |
+| 300 | 1437 | 751 | 800 |
+
+By default each end delivers half of the charging current. That is the lowest possible current at power
+factor 1, and it needs a shunt reactor or similar compensation at the load end. Use
+`setChargingCurrentShareFromSupplyEnd(1.0)` for a cable without compensation there. When no offered conductor
+can carry the current, `selectConductorArea` stops with a message that gives the required and the largest
+available ampacity. This is what limits the length of AC cables.
+
+The charging current is calculated with the rated voltage along the whole cable, and it is not included in
+the voltage drop. NeqSim 3.32.0 leaves it out of the conductor loss and the choice of conductor too. For the
+voltage along a long cable, use the long-line model above (`UmbilicalElectricalCalculator.threePhase`) with
+the cable data from the supplier.
 
 ---
 
