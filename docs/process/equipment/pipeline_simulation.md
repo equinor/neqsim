@@ -84,12 +84,10 @@ velocity profiles for computed hydraulic results. See Examples 2 and 3.
 
 ### AdiabaticPipe
 
-`AdiabaticPipe` is a lightweight single-phase hydraulic model. Despite its name,
-the current `run()` keeps inlet temperature unless an outlet temperature is
-specified, then performs a TP flash at the calculated outlet pressure. It does
-**not** solve an adiabatic energy balance. Constant temperature is an isothermal
-assumption; adiabatic flow can change temperature. Example 1 demonstrates this
-class's actual behavior.
+`AdiabaticPipe` is a lightweight single-phase hydraulic model. By default, it
+balances enthalpy, kinetic energy and potential energy at the outlet pressure.
+The outlet temperature can therefore differ from the inlet temperature.
+Example 1 explicitly disables the energy balance to model isothermal flow.
 
 **Do not use it for gas and liquid together.** It then treats all phases as one
 mixed fluid at equal velocity, without slip or flow regime. For a gas and oil
@@ -331,6 +329,7 @@ inlet.setFlowRate(10.0, "MSm3/day"); // Standard volume, not actual pipe volume
 inlet.run();
 
 AdiabaticPipe pipeline = new AdiabaticPipe("Export Pipeline", inlet);
+pipeline.setEnergyBalanceEnabled(false); // Hold the inlet temperature for this isothermal example
 pipeline.setLength(100000.0); // m
 pipeline.setDiameter(0.762); // m, assumed inner diameter
 pipeline.setPipeWallRoughness(0.0001); // m
@@ -343,9 +342,8 @@ logger.info("Temperature change: {} K",
     pipeline.getOutletTemperature("K") - inlet.getTemperature("K"));
 ```
 
-Expect positive pressure drop and unchanged temperature for this class's
-constant-temperature calculation. This does not establish an adiabatic heat
-balance.
+Expect a positive pressure drop and unchanged temperature. Remove the
+`setEnergyBalanceEnabled(false)` call to run the default adiabatic calculation.
 
 ### Example 2: Subsea Multiphase Flowline
 
