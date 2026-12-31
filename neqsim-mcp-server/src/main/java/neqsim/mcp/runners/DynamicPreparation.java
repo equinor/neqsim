@@ -24,16 +24,27 @@ import neqsim.process.processmodel.ProcessSystem;
  * @version 1.0
  */
 final class DynamicPreparation {
+  /** Warnings generated while preparing the dynamic process. */
   private final JsonArray warnings = new JsonArray();
+  /** Proposed and configured control loops. */
   private final JsonArray loops = new JsonArray();
+  /** Calculated design sizes for process equipment. */
   private final JsonObject sizes = new JsonObject();
+  /** Equipment items available for preparation. */
   private final Map<String, EquipmentListItem> register = new HashMap<>();
+  /** Factor applied to the design flow basis. */
   private final double factor;
+  /** Target valve opening percentage for sizing. */
   private final double opening;
+  /** Target residence time for equipment sizing, in seconds. */
   private final double residence;
+  /** Target liquid-level fraction for separator sizing. */
   private final double level;
+  /** Whether equipment sizes were calculated. */
   private final boolean sized;
+  /** Whether automatic sizing was requested. */
   private final boolean auto;
+  /** Whether control proposals were requested. */
   private final boolean propose;
 
   /**
