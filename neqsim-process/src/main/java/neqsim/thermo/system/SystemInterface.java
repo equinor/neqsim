@@ -2806,6 +2806,9 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
   /**
    * method to set mixing rule used for the fluid.
    *
+   * For SRK-CPA and electrolyte-CPA EOS models, use CPA rule 10 (CLASSIC_TX_CPA) unless a study has qualified CPA rule
+   * 7 or 9. Other cubic rules are accepted with a compatibility warning; parameters are not substituted.
+   *
    * @param emrt MixingRuleTypeInterface enum
    */
   public void setMixingRule(MixingRuleTypeInterface emrt);

@@ -1,5 +1,6 @@
 package neqsim.thermo.mixingrule;
 
+import java.util.Locale;
 import neqsim.util.exception.InvalidInputException;
 
 /**
@@ -88,6 +89,26 @@ public enum EosMixingRuleType implements MixingRuleTypeInterface {
       return HV;
     }
     return CLASSIC;
+  }
+
+  /**
+   * Describe a non-CPA rule explicitly selected for a model parameterized with SRK-CPA rules.
+   *
+   * @param modelName canonical system model name
+   * @param rule configured mixing rule, or null if none is available
+   * @return diagnostic text, or null when this check does not apply
+   */
+  public static String cpaCompatibilityWarning(String modelName, MixingRuleTypeInterface rule) {
+    if (!(rule instanceof EosMixingRuleType) || rule == CPA_MIX || rule == CLASSIC_T_CPA || rule == CLASSIC_TX_CPA
+        || modelName == null) {
+      return null;
+    }
+    String model = modelName.toUpperCase(Locale.ROOT);
+    if (!model.startsWith("CPA-SRK-") && !model.startsWith("CPAS-SRK-") && !model.startsWith("ELECTROLYTE-CPA-EOS")) {
+      return null;
+    }
+    return modelName + " uses " + rule + " (" + rule.getValue()
+        + "), without the CPA binary interaction parameters. Use CLASSIC_TX_CPA (10) unless another CPA rule was qualified.";
   }
 
   /**

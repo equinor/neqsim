@@ -671,6 +671,14 @@ wsRule.setKijWongSandler(0, 1, 0.1);
 
 For Cubic-Plus-Association (CPA) equations of state, specialized mixing rules handle both the cubic EoS part and the association term.
 
+Selecting a non-CPA rule explicitly on an SRK-CPA or electrolyte-CPA EOS
+fluid emits a compatibility warning. The selection is preserved. Use
+`CLASSIC_TX_CPA` (10) unless rule 7 or 9 has been qualified for the study.
+A rule such as `classic` (2) can shift the predicted water dropout in
+CO₂-rich streams. Check `conditions.overall["mixing rule"]` in fluid JSON
+when the rule is known. MCP `runFlash` also returns the compatibility
+warning and records the requested rule in provenance.
+
 ### 6.1 CPA_MIX - Type 7
 
 Classic mixing rule with CPA-specific binary interaction parameters from the database.

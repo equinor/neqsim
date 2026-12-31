@@ -21,6 +21,7 @@ import neqsim.mcp.model.FlashResult;
 import neqsim.mcp.model.ResultProvenance;
 import neqsim.mcp.model.ValueWithUnit;
 import neqsim.thermo.component.ComponentInterface;
+import neqsim.thermo.mixingrule.EosMixingRuleType;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.util.readwrite.FluidResponse;
@@ -721,6 +722,10 @@ public class FlashRunner {
   static List<String> modelWarnings(SystemInterface fluid) {
     List<String> warnings = associationWarnings(fluid);
     warnings.addAll(salinityWarnings(fluid));
+    String mixingRuleWarning = EosMixingRuleType.cpaCompatibilityWarning(fluid.getModelName(), fluid.getMixingRule());
+    if (mixingRuleWarning != null) {
+      warnings.add(mixingRuleWarning);
+    }
     if (fluid instanceof SystemGERG2008Eos) {
       warnings.addAll(ReferenceFluidMapping.checkGergCoverage(fluid, ((SystemGERG2008Eos) fluid).getGergModelType()));
     }
