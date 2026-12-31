@@ -204,6 +204,12 @@ public abstract class SystemThermo implements SystemInterface {
   protected String fluidName = "DefaultName";
   /** Whether phase types are forced. */
   private boolean forcePhaseTypes = false;
+
+  /** Type of the only phase while {@link #setForceSinglePhase(PhaseType)} is in force, otherwise null. */
+  private PhaseType forcedSinglePhaseType = null;
+
+  /** Phase limit that is restored when the forced single phase is released. */
+  private int phaseLimitAfterRelease = 2;
   /** Whether hydrate formation is checked. */
   protected boolean hydrateCheck = false;
 
@@ -1764,9 +1770,14 @@ public abstract class SystemThermo implements SystemInterface {
     System.arraycopy(this.phaseType, 0, clonedSystem.phaseType, 0, phaseType.length);
     System.arraycopy(this.phaseIndex, 0, clonedSystem.phaseIndex, 0, phaseIndex.length);
 
+    // A held fluid uses one phase, but adding moles changes its unused slots too. Copy them as well, or a change of the
+    // copy would leak into the original and show up when one of them is released.
+    int copiedSlots = forcedSinglePhaseType != null ? phaseArray.length : getMaxNumberOfPhases();
     clonedSystem.phaseArray = phaseArray.clone();
-    for (int i = 0; i < getMaxNumberOfPhases(); i++) {
-      clonedSystem.phaseArray[i] = phaseArray[i].clone();
+    for (int i = 0; i < copiedSlots; i++) {
+      if (i < getMaxNumberOfPhases() || phaseArray[i] != null) {
+        clonedSystem.phaseArray[i] = phaseArray[i].clone();
+      }
     }
 
     if (interfaceProp != null) {
@@ -4339,13 +4350,19 @@ public abstract class SystemThermo implements SystemInterface {
   public void initAnalytic(int type) {
     if (type == 0) {
       reInitPhaseInformation();
+      boolean singlePhaseForced = forcedSinglePhaseType != null;
+      if (singlePhaseForced) {
+        // The reset above starts a new search for two phases. A forced fluid keeps its only phase instead.
+        phaseType[0] = forcedSinglePhaseType;
+        setPhaseLimit(1);
+      }
       for (int i = 0; i < getMaxNumberOfPhases(); i++) {
         if (isPhase(i)) {
           getPhase(i).init(getTotalNumberOfMoles(), numberOfComponents, type, phaseType[phaseIndex[i]],
               beta[phaseIndex[i]]);
         }
       }
-      setNumberOfPhases(2);
+      setNumberOfPhases(singlePhaseForced ? 1 : 2);
     }
 
     if (type > 0) {
@@ -4810,6 +4827,12 @@ public abstract class SystemThermo implements SystemInterface {
   @Override
   public boolean isForcePhaseTypes() {
     return forcePhaseTypes;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public PhaseType getForcedSinglePhaseType() {
+    return forcedSinglePhaseType;
   }
 
   /** {@inheritDoc} */
@@ -5661,6 +5684,57 @@ public abstract class SystemThermo implements SystemInterface {
   @Override
   public void setForcePhaseTypes(boolean forcePhaseTypes) {
     this.forcePhaseTypes = forcePhaseTypes;
+    if (!forcePhaseTypes && forcedSinglePhaseType != null) {
+      releaseForcedSinglePhase();
+    }
+  }
+
+  /**
+   * Lets a fluid that was held as one phase split again.
+   *
+   * <p>
+   * While the fluid was held, temperature, pressure and component changes reached only the held phase. The other slots
+   * are therefore brought up to date before the next flash can use them. The final {@code init(0)} then starts from two
+   * phases, as for a new fluid.
+   * </p>
+   */
+  private void releaseForcedSinglePhase() {
+    forcedSinglePhaseType = null;
+    phaseIndex = new int[] {0, 1, 2, 3, 4, 5};
+    for (int i = 1; i < phaseArray.length; i++) {
+      if (phaseArray[i] != null) {
+        phaseArray[i] = updatedInactivePhase(phaseArray[i]);
+      }
+    }
+    setMaxNumberOfPhases(phaseLimitAfterRelease);
+    init(0);
+  }
+
+  /**
+   * Gives an unused phase slot the state of the held phase.
+   *
+   * @param inactive phase in the unused slot
+   * @return a copy of the held phase when both use the same model, otherwise the same phase with the temperature,
+   * pressure and component amounts of the held phase
+   * @throws IllegalStateException if a component was added while the fluid was held and the slot uses another model
+   */
+  private PhaseInterface updatedInactivePhase(PhaseInterface inactive) {
+    PhaseInterface held = phaseArray[0];
+    if (inactive.getClass() == held.getClass()) {
+      return held.clone();
+    }
+    if (inactive.getNumberOfComponents() != held.getNumberOfComponents()) {
+      throw new IllegalStateException(
+          "Components were added while the fluid was forced to one phase. Add all components before setForceSinglePhase.");
+    }
+    inactive.setTemperature(held.getTemperature());
+    inactive.setPressure(held.getPressure());
+    for (int i = 0; i < held.getNumberOfComponents(); i++) {
+      ComponentInterface source = held.getComponent(i);
+      inactive.getComponent(i).setNumberOfmoles(source.getNumberOfmoles());
+      inactive.getComponent(i).setNumberOfMolesInPhase(source.getNumberOfmoles());
+    }
+    return inactive;
   }
 
   /** {@inheritDoc} */
@@ -6080,7 +6154,12 @@ public abstract class SystemThermo implements SystemInterface {
   /** {@inheritDoc} */
   @Override
   public void setMultiPhaseCheck(boolean multiPhaseCheck) {
-    if (getMaxNumberOfPhases() < 3) {
+    if (forcedSinglePhaseType != null) {
+      // One phase stays the limit. The check takes effect when the forced phase is released.
+      if (phaseLimitAfterRelease < 3) {
+        phaseLimitAfterRelease = multiPhaseCheck ? 3 : 2;
+      }
+    } else if (getMaxNumberOfPhases() < 3) {
       if (multiPhaseCheck) {
         // The third phase template is created below, so the limit is set without allocating it twice.
         setPhaseLimit(3);
@@ -6728,11 +6807,17 @@ public abstract class SystemThermo implements SystemInterface {
   /** {@inheritDoc} */
   @Override
   public void setForceSinglePhase(PhaseType phasetype) {
+    if (forcedSinglePhaseType == null) {
+      phaseLimitAfterRelease = Math.max(2, getMaxNumberOfPhases());
+    }
     this.init(0);
     this.setNumberOfPhases(1);
     this.setMaxNumberOfPhases(1);
     this.setForcePhaseTypes(true);
     this.setPhaseType(0, phasetype);
+    // Read the type back, because setPhaseType changes nothing while phase shifts are not allowed.
+    forcedSinglePhaseType = phaseType[phaseIndex[0]];
+    getPhase(0).setType(forcedSinglePhaseType);
   }
 
   /** {@inheritDoc} */

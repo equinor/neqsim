@@ -261,6 +261,9 @@ public final class SchemaCatalog {
     petroleum.put("e300FilePath", stringProp("Alternative E300 fluid file on the server"));
     petroleum.put("solidPhaseCheck", stringProp(SOLID_PHASE_CHECK
         + " A separator can not separate the solid. Set multiPhaseCheck to true when the mixture can form two liquids."));
+    petroleum.put("forceSinglePhase", stringProp("Hold the fluid as one phase through all units: gas, liquid, oil or"
+        + " aqueous. Use aqueous for an amine solvent whose CO2 is chemically bound but modelled without reactions. A mixer"
+        + " with an inlet that is not held, a column tray and the acid gas of an amine regenerator flash freely."));
     fluid.put("properties", petroleum);
     properties.put("fluid", fluid);
 

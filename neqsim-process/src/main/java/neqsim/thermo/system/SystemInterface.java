@@ -2402,6 +2402,15 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
   public boolean isForcePhaseTypes();
 
   /**
+   * Get the phase type that the whole fluid is held in after {@link #setForceSinglePhase(PhaseType)}.
+   *
+   * @return type of the only phase, or null when the fluid can split into several phases
+   */
+  public default PhaseType getForcedSinglePhaseType() {
+    return null;
+  }
+
+  /**
    * isImplementedCompositionDeriativesofFugacity.
    *
    * @return a boolean
@@ -2740,7 +2749,7 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
   public void setFluidName(String fluidName);
 
   /**
-   * setForcePhaseTypes.
+   * setForcePhaseTypes. The value false also releases a fluid that is held by {@link #setForceSinglePhase(PhaseType)}.
    *
    * @param forcePhaseTypes a boolean
    */
@@ -3343,6 +3352,12 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
 
   /**
    * setForceSinglePhase - force the fluid to be single phase of type as spesified by phasetype input.
+   *
+   * <p>
+   * The fluid stays in this phase through {@code init(0)}, clones and flashes until
+   * {@link #setForcePhaseTypes(boolean)} is called with false. Bubble and dew points need a second phase, so release
+   * the fluid before they are calculated. Add all components and set the mixing rule first.
+   * </p>
    *
    * @param phasetype a {@link neqsim.thermo.phase.PhaseType} object
    */

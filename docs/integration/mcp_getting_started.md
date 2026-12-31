@@ -249,6 +249,9 @@ temperature after a valve is then too low, and the liquid in the result does not
 warning. Set `solidPhaseCheck` to `"CO2"` or `"water"` in the fluid, for one component only. `runFlash` takes it
 with flash type `TP`, `PH` and `PS`. A separator cannot separate the solid, and hydrate is not checked.
 
+Set `forceSinglePhase` to `"aqueous"` in the fluid of an amine solvent to keep it liquid through `runProcess`. The
+default models have no amine reactions, and would flash the bound CO2 out of the hot lean amine.
+
 `EMPTY_FEED` names a feed stream without flow while other units carry flow. It is given only when a unit did not
 converge or a mass balance is open, and it does not change the gate. Check the `flowRate` of that stream first,
 because an empty feed is a more likely cause than the recycles. A negative `flowRate` is refused with `status` `error`.

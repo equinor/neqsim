@@ -669,6 +669,12 @@ double specificDuty = regenerator.getSpecificReboilerDutyMJperKgAcidGas();
 The heating term is there whenever amine flows, also when nothing is stripped. Without a heat exchanger between lean and
 rich amine it is much larger than in a real plant. `getSpecificReboilerDutyMJperKgCO2()` is NaN when no CO2 is stripped.
 
+A fluid model without the amine reactions flashes the bound CO2 out of the hot lean amine as free gas. A pump after the
+regenerator then has two-phase suction. Call `fluid.setForceSinglePhase("AQUEOUS")` on the solvent after the mixing rule
+is set to keep it liquid through the loop, or set `"forceSinglePhase": "aqueous"` in a JSON fluid. The acid gas outlet of
+the regenerator is not held. The [JSON guide](../../integration/web_api_json_process_builder.md) lists the units that
+flash freely again.
+
 The model has no amine degradation, so loadings and duty look normal at any reboiler temperature. Above 125 °C the
 regenerator logs a warning, and `getDesignSummary()` and `getDegradationFinding()` give it too. A reboiler that is colder
 than the rich amine stops the run with an `IllegalStateException`. `ProcessValidator` reports the warning as
