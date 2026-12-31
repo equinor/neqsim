@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.EnumMap;
 import java.util.Map;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.thermodynamicoperations.flashops.saturationops.ClosedCalciteBrine.Salt;
 
@@ -61,6 +62,7 @@ class ClosedCalciteBrineTest {
     assertTrue(result.getFinalSaturationIndices().get("CaSO4_G") > result.getInitialSaturationIndices().get("CaSO4_G"));
   }
 
+  @Tag("slow")
   @Test
   void simultaneousMineralsShareCalciumAndSulfate() {
     Map<Salt, Double> feed = salts();

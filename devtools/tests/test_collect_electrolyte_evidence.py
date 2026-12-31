@@ -1251,6 +1251,48 @@ class EvidenceWorkflowContractTest(unittest.TestCase):
             ],
         )
 
+    @unittest.skipUnless(shutil.which("bash"), "Bash is required for workflow tests")
+    def test_slow_shards_discover_tests_from_each_module(self):
+        steps = self.workflow["jobs"]["test_java_slow"]["steps"]
+        run = next(
+            step["run"]
+            for step in steps
+            if step.get("name") == "Run slow-test shard without JaCoCo"
+        )
+        discovery = run[: run.index("test_pattern=")].replace(
+            "mapfile -t slow_files < <(",
+            'slow_files=()\nwhile IFS= read -r file; do slow_files+=("$file"); done < <(',
+        )
+        expected = set()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for module in ("neqsim-thermo", "neqsim-process", "neqsim-mcp-server"):
+                name = module.replace("-", "_") + "Test"
+                path = root / module / "src/test/java/neqsim" / (name + ".java")
+                path.parent.mkdir(parents=True)
+                path.write_text('@Tag("slow")\n')
+                expected.add("neqsim." + name)
+
+            selected = []
+            for shard in range(2):
+                subprocess.run(
+                    ["bash", "-c", discovery],
+                    cwd=root,
+                    env=dict(
+                        os.environ,
+                        SHARD_INDEX=str(shard),
+                        SHARD_COUNT="2",
+                        RUNNER_TEMP=tmp,
+                    ),
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+                selected.extend(
+                    (root / "slow-selected-tests.txt").read_text().splitlines()
+                )
+            self.assertCountEqual(selected, expected)
+
     def test_changes_trigger_full_existing_matrix_and_keep_required_gate(self):
         steps = self.workflow["jobs"]["changes"]["steps"]
         filter_step = next(step for step in steps if step.get("id") == "filter")

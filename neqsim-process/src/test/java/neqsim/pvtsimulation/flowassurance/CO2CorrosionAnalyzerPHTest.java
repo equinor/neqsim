@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.List;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -151,6 +152,7 @@ class CO2CorrosionAnalyzerPHTest {
    * @param pressureBara pressure in bara
    * @param expectedWarnings number of warnings
    */
+  @Tag("slow")
   @ParameterizedTest
   @CsvSource({"120, 1, 0", "100, 1, 1", "120, 2, 1"})
   void saltInHotDryGasGivesNoFreeWater(double temperatureC, double pressureBara, int expectedWarnings) {
@@ -189,6 +191,7 @@ class CO2CorrosionAnalyzerPHTest {
    * The pH of dilute CO2 in pure water rises by 0.5 when the CO2 pressure falls ten times. The ionization of water
    * itself makes the rise slightly smaller at the lowest CO2 content.
    */
+  @Tag("slow")
   @Test
   void pHOfDiluteCO2FollowsTheSquareRootOfPressure() {
     double reference = analyze(25.0, 100.0, 1.0e-4, 0.2).getAqueousPH();

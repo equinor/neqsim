@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.component.ComponentSAFTVRMie;
 import neqsim.thermo.phase.PhaseInterface;
@@ -2259,6 +2260,7 @@ public class SystemSAFTVRMieTest {
   /**
    * Calculate a PT phase envelope for a methane-propane binary using SAFT-VR Mie.
    */
+  @Tag("slow")
   @Test
   void testMethaneProplanePhaseEnvelope() {
     SystemSAFTVRMie fluid = new SystemSAFTVRMie(200.0, 10.0);

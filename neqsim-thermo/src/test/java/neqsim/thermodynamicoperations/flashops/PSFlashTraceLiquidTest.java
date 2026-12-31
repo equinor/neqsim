@@ -3,6 +3,7 @@ package neqsim.thermodynamicoperations.flashops;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -100,6 +101,7 @@ class PSFlashTraceLiquidTest {
    * @param outletPressure discharge pressure in bara
    * @param amount total amount in mol
    */
+  @Tag("slow")
   @ParameterizedTest
   @MethodSource("compressionCases")
   void traceLiquidSweepClosesEntropy(double temperature, double inletPressure, double outletPressure, double amount) {

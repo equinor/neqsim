@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.pipeline.TwoFluidMassBalanceReport.Phase;
 import neqsim.process.equipment.pipeline.twophasepipe.numerics.TimeIntegrator;
@@ -27,6 +28,7 @@ class TwoFluidPipeInternalStepConvergenceTest {
   private static final double BLOWDOWN_SECONDS = 7200.0;
 
   /** Halving the internal step changes liquid amounts by less than 1 % and the mass out by less than 0.1 %. */
+  @Tag("slow")
   @Test
   void halvingTheInternalStepDoesNotChangeTheBlowdown() {
     double[] coarse = blowdown(0.3);

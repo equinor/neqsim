@@ -55,7 +55,8 @@ jobs:
         run: |
           bash devtools/run_spotless.sh check
           ./mvnw -B -ntp -pl :neqsim-thermo -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
-          ./mvnw -B -ntp -pl :neqsim-process -Dtest="$SOURCE_TERM_TESTS" -Dsurefire.failIfNoSpecifiedTests=true test
+          # Run slow-tagged members of the selected classes as well; they are part of this contract.
+          ./mvnw -B -ntp -pl :neqsim-process -Dtest="$SOURCE_TERM_TESTS" -DexcludedTestGroups= -Dsurefire.failIfNoSpecifiedTests=true test
           python3 - <<'PY'
           import os
           import pathlib

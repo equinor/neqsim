@@ -15,6 +15,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -247,6 +248,7 @@ class ReleaseInventoryTest extends neqsim.NeqSimTest {
     balanced(vessel);
   }
 
+  @Tag("slow")
   @Test
   void gasWithdrawalFromTwoPhaseInventoryIsSelectiveConservativeAndConvergent() throws Exception {
     double[] finalPressurePa = new double[3];

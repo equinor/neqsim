@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Collections;
 import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -91,6 +92,7 @@ class SimpleReservoirInitialVolumeTest {
     return pressures;
   }
 
+  @Tag("slow")
   @ParameterizedTest
   @ValueSource(doubles = {0.0, 1.0e7, 1.0e9})
   void gasVolumeWithoutGasDoesNotChangeTheOilTank(double gasVolume) {

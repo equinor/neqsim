@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Arrays;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrEos;
@@ -66,6 +67,7 @@ class DewTurnEnvelopeTest {
    *
    * @throws Exception if a dew-temperature flash fails
    */
+  @Tag("slow")
   @Test
   void retainsDewBranchWithoutClaimingClosure() throws Exception {
     SystemInterface gas = feed(new SystemUMRPRUMCEos(298.15, 1.01325));

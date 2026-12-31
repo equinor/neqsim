@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import neqsim.process.equipment.distillation.DoeBigHillVacuumFractionationCase.OperatingInputs;
@@ -99,6 +100,7 @@ public class DoeBigHillAtmosphericVacuumIntegrationTest {
    * This connected screen solves one atmospheric column and two independent vacuum columns with a bounded timeout.
    * </p>
    */
+  @Tag("slow")
   @Test
   @Timeout(value = 600, unit = TimeUnit.SECONDS)
   public void connectedVacuumSensitivityQualifiesIndependentPoints() {

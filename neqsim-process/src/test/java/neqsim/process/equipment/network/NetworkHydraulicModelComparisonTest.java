@@ -13,6 +13,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.network.FieldNetworkTopology.EdgeRole;
 import neqsim.process.equipment.network.FieldNetworkTopology.FlowDirection;
@@ -188,6 +189,7 @@ class NetworkHydraulicModelComparisonTest {
   }
 
   /** Compare pressure, temperature, holdup and phase velocities without mutating topology. */
+  @Tag("slow")
   @Test
   void comparesProfilesAndInitializesTransientState() {
     FieldNetworkTopology topology = topology(2.0);
@@ -272,6 +274,7 @@ class NetworkHydraulicModelComparisonTest {
   }
 
   /** Compare the same undulating route at three detached meshes without changing its definition. */
+  @Tag("slow")
   @Test
   void aggregatesTerrainProfilesAndReportsMeshSensitivity() {
     FieldNetworkTopology topology = topology(2.0);
@@ -331,6 +334,7 @@ class NetworkHydraulicModelComparisonTest {
   }
 
   /** Bound observed production and injection discrepancies without promoting unresolved sequences to convergence. */
+  @Tag("slow")
   @Test
   void boundsObservedProductionAndInjectionMeshDiscrepancies() {
     FieldNetworkTopology[] topologies = new FieldNetworkTopology[] {topology(2.0), injectionTopology(1.0)};
@@ -381,6 +385,7 @@ class NetworkHydraulicModelComparisonTest {
   }
 
   /** Localize every mesh discrepancy at two nearby rate/diameter operating points. */
+  @Tag("slow")
   @Test
   void localizesSpatialDiscrepanciesAcrossOperatingEnvelope() {
     double[] ratesKgS = new double[] {1.5, 2.5};
@@ -401,6 +406,7 @@ class NetworkHydraulicModelComparisonTest {
   }
 
   /** Continue the localized production and injection receipts on a finer three-grid sequence. */
+  @Tag("slow")
   @Test
   void continuesLocalizedSpatialRefinementOnFinerMeshes() {
     FieldNetworkTopology[] topologies = new FieldNetworkTopology[] {topology(2.0), injectionTopology(1.0)};
@@ -453,6 +459,7 @@ class NetworkHydraulicModelComparisonTest {
   }
 
   /** Continue the finer receipt across lean gas, liquid-rich and CO2-rich fluids. */
+  @Tag("slow")
   @Test
   void continuesFinerSpatialRefinementAcrossFluidCompositions() {
     FieldNetworkTopology leanProduction = topology(2.0);
@@ -525,6 +532,7 @@ class NetworkHydraulicModelComparisonTest {
   }
 
   /** Retain named case-specific mesh screens across both models without hiding unresolved sequences. */
+  @Tag("slow")
   @Test
   void screensNamedFluidEnvelopeWithoutPromotingNonMonotonicCases() {
     FieldNetworkTopology leanProduction = topology(2.0);
@@ -581,6 +589,7 @@ class NetworkHydraulicModelComparisonTest {
   }
 
   /** Cooling at high pressure crosses a diagnostic root label while the SRK fluid stays homogeneous. */
+  @Tag("slow")
   @Test
   void coldCarbonDioxideInjectionChangesLabelWithoutPhaseSplit() {
     FieldNetworkTopology topology = carbonDioxideInjectionTopology(277.15);
@@ -607,6 +616,7 @@ class NetworkHydraulicModelComparisonTest {
   }
 
   /** Compare both hydraulic models while a CO2-rich injection stream condenses along the route. */
+  @Tag("slow")
   @Test
   void comparesCarbonDioxideInjectionAcrossPhaseBoundary() {
     SystemInterface sourceFluid = carbonDioxideFluid(0.85, 293.15, 70.0);
@@ -710,6 +720,7 @@ class NetworkHydraulicModelComparisonTest {
   }
 
   /** The same comparison and steady-to-transient handoff accepts a typed injection route. */
+  @Tag("slow")
   @Test
   void comparesInjectionTopologyAndInitializesRateStep() {
     FieldNetworkTopology topology = injectionTopology(1.0);

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.UUID;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.pipeline.TwoFluidComponentConservationReport.Phase;
 import neqsim.process.equipment.pipeline.twophasepipe.NonEquilibriumFilmTransfer;
@@ -186,6 +187,7 @@ class TwoFluidPipeFilmDryingTest {
    * creating liquid of a film that hardly moves.
    * </p>
    */
+  @Tag("slow")
   @Test
   void residualFilmHoldsPurgeFlowOnCoarseMeshAndForThinFilm() {
     for (double thickness : new double[] {1.0e-4, 1.0e-5}) {
