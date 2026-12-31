@@ -49,6 +49,7 @@ import com.google.gson.GsonBuilder;
  * @version 1.0
  */
 public class AgentFeedbackCollector implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
   /**
@@ -69,7 +70,9 @@ public class AgentFeedbackCollector implements Serializable {
     OTHER
   }
 
+  /** Recorded summaries of completed agent sessions. */
   private final List<SessionSummary> sessions;
+  /** API gaps discovered during agent sessions. */
   private final List<APIGap> discoveredGaps;
 
   /**
@@ -469,6 +472,7 @@ public class AgentFeedbackCollector implements Serializable {
    * Summary of a recorded session (lightweight copy for storage).
    */
   public static class SessionSummary implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
 
     /** Session ID. */
@@ -513,6 +517,7 @@ public class AgentFeedbackCollector implements Serializable {
    * Record of a discovered API gap.
    */
   public static class APIGap implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
 
     /** Description of what is missing. */
