@@ -1376,14 +1376,19 @@ public class NeqSimTools {
       + "a uniform heat-transfer coefficient and surface temperature and return a profile along the pipe. "
       + "Without a coefficient Beggs & Brill is isothermal and two-fluid is adiabatic; data.thermal states the "
       + "model used. Only the two-fluid solver accepts nonuniform length, elevation, heat-transfer, and "
-      + "ambient-temperature profiles. Settings that the solver ignores are named in 'warnings'.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Run pipeline", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
+      + "ambient-temperature profiles. With 'transient' it also runs a rate change over time (ramp-up, turndown) and "
+      + "returns time series of outlet flow, inlet pressure and liquid inventory. "
+      + "Settings that the solver ignores are named in 'warnings'.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Run pipeline", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runPipeline(@ToolArg(description = "JSON specification with: 'components' (composition map), "
       + "'model' (SRK/PR), 'temperature_C', 'pressure_bara', "
       + "'flowRate' ({value, unit}), optional 'solver' (beggsBrill/twoFluid), "
       + "optional 'detailLevel' (FULL/SUMMARY/MINIMUM/HIDE), and 'pipe' ({diameter_m, length_m, "
-      + "elevation_m or elevationProfile_m, roughness_m, numberOfIncrements or sectionLengths_m, "
+      + "elevation_m, elevationProfile_m or cellFaceElevationProfile_m, roughness_m, "
+      + "numberOfIncrements or sectionLengths_m, "
       + "heatTransferCoefficient_W_m2K and surfaceTemperature_C/K (both solvers), or "
-      + "heatTransferProfile_W_m2K and surfaceTemperatureProfile_C/K (twoFluid only)}).") String pipelineJson) {
+      + "heatTransferProfile_W_m2K and surfaceTemperatureProfile_C/K (twoFluid only)}), "
+      + "optional 'transient' (twoFluid only: {duration_s, timeStep_s, sampleInterval_s, outletPressure_bara, "
+      + "boundarySchedule: [{time_s, massFlow_kg_h}, ...]}).") String pipelineJson) {
     String policyBlocked = enforceToolAccess("runPipeline");
     if (policyBlocked != null) {
       return policyBlocked;

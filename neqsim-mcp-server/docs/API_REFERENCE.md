@@ -875,6 +875,85 @@ fluid with hydrocarbons from C7. A temperature outside 100 to 500 K returns an e
 `beggsBrill` has no such comparison and names both settings as ignored. A `TwoFluidPipe` in `runProcess` gives the
 same fields, and reads `"hydrateFormationTemperature": [20.8, "C"]` in `properties`, but gives no warning.
 
+### Rate change over time with `twoFluid`
+
+`transient` beside `pipe` runs a ramp-up or a turndown. The line starts from the steady state at the first rate of
+`boundarySchedule`, and the outlet pressure is constant.
+
+```json
+{
+  "solver": "twoFluid",
+  "model": "SRK",
+  "components": {"methane": 0.85, "propane": 0.07, "n-heptane": 0.08},
+  "temperature_C": 60.0,
+  "pressure_bara": 110.0,
+  "pipe": {
+    "diameter_m": 0.30,
+    "length_m": 2400.0,
+    "roughness_m": 4.5e-5,
+    "numberOfSections": 8,
+    "cellFaceElevationProfile_m": [0, 7, 10, 7, 0, -7, -10, -7, 0]
+  },
+  "transient": {
+    "duration_s": 900,
+    "timeStep_s": 1.0,
+    "sampleInterval_s": 30,
+    "boundarySchedule": [
+      {"time_s": 0, "massFlow_kg_h": 125000},
+      {"time_s": 300, "massFlow_kg_h": 125000},
+      {"time_s": 600, "massFlow_kg_h": 175000}
+    ],
+    "outletPressure_bara": 98
+  }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `duration_s` | Simulated time, required |
+| `boundarySchedule` | Feed rate, required. Linear between the points. The first point is at `time_s` 0. Two points with the same time make a step, and the last rate holds to the end |
+| `timeStep_s` | Step at which the feed rate changes, 1 s by default. The solver divides it further by itself |
+| `sampleInterval_s` | Interval of the time series. The default gives about 100 samples |
+| `profileInterval_s` | Interval of the holdup and pressure profiles. Without it only the first and the last profile are returned, with `detailLevel` `FULL` |
+| `outletPressure_bara` | Constant outlet pressure. The inlet pressure is then calculated, and `pressure_bara` only sets the state of the feed. Without it the outlet keeps the pressure of the steady state |
+| `maxWallClockTime_s` | Calculation time after which the run stops, 90 s by default. Raise it only when the client waits longer |
+
+Both intervals must be multiples of `timeStep_s`. `flowRate` is not needed; when it is given, it must be equal to the
+first rate. A wrong or unknown field is refused, and so is `transient` with `beggsBrill`, which only gives a steady state.
+Composition and temperature of the feed do not change.
+
+The other fields in `data` are for the end of the run. `data.transient` holds:
+
+- `timeSeries`: `time_s`, `inletMassFlow_kg_h`, outlet flow of gas, oil and water, `inletPressure_bara` and
+  `liquidInventory_m3` and `_kg`. A flow is the mean since the previous sample, so no slug is lost between two samples.
+- `peakOutletLiquid`: the largest outlet liquid flow of one time step. **The peak depends on the mesh.** Repeat the run with
+  about 1.5 times as many sections before using it. A shorter time step does not replace this check.
+- `checks`: the solver diagnostics behind the verdict.
+
+| `qualityGate` | Reason |
+| --- | --- |
+| `failed` | The run stopped early. `completed` is `false`, and `reachedTime_s` and `stopReason` tell where and why. The results cover the finished part |
+| `failed` | A phase wanted to flow back into the outlet. This also happens when the feed stops |
+| `failed` | The state of the line is not valid, or the mass balance is open by more than 0.1 % |
+| `warning` | The pressure correction was limited, substeps were rejected, or the mass balance is open by more than 0.0001 % |
+| `warning` | The outlet liquid moved by more than 5 % of the feed rate before the rate changed |
+
+The steady solve and the time-dependent equations use different closures, so a line can move although the rate is
+constant. Keep the first rate constant until the outflow has settled; `outletLiquidDriftBeforeChange_kg_h` tells how far it
+moved. Without a constant period at the start this movement cannot be seen.
+
+The example gives these values (synthetic line, 8 sections, 5 s calculation time):
+
+| `time_s` | Feed, t/h | Outlet gas, t/h | Outlet oil, t/h | Inlet pressure, bara | Liquid, m³ |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 125.0 | 83.6 | 41.4 | 99.21 | 19.71 |
+| 300 | 125.0 | 83.7 | 40.8 | 99.20 | 19.84 |
+| 600 | 172.5 | 114.0 | 58.3 | 100.80 | 19.92 |
+| 900 | 175.0 | 117.1 | 57.5 | 100.88 | 19.77 |
+
+`cellFaceElevationProfile_m` in `pipe` gives the elevations at the ends of the sections, one more value than there are
+sections, for a steady state too. Use it for a riser: the solver then takes the whole height into account.
+
 ## Pipeline control replay evidence
 
 For `runPipeline` with `analysis="wellToTopsideSlugControl"`, the runner returns

@@ -741,6 +741,11 @@ For workflow-style agents, the same runner can be reached through `runPipeline`
 when the payload sets `analysis` or `mode` to `waterHammer`,
 `liquidHammer`, or `hydraulicTransient`.
 
+A rate change over time (ramp-up, turndown) of a pipeline runs with `solver: "twoFluid"`
+and a `transient` object with `duration_s` and `boundarySchedule`. The reply has time
+series of outlet flow, inlet pressure and liquid inventory. Fields, checks and an example:
+[API reference](../../neqsim-mcp-server/docs/API_REFERENCE.md#rate-change-over-time-with-twofluid).
+
 The synthetic wellhead-choke/riser/inlet-separator replay is selected with
 `analysis: "wellToTopsideSlugControl"`. The response contains both open-loop
 and regulated metrics plus sampled time series. Use the committed input in
