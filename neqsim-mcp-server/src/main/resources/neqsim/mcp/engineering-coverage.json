@@ -2543,6 +2543,37 @@
       }
     },
     {
+      "id": "pitzer-amine-co2-removal",
+      "title": "CO2 absorption and regeneration in aqueous MEA and MDEA",
+      "domain": "chemistry",
+      "tool": "inspectApi",
+      "apis": [
+        "neqsim.thermo.util.amines.PitzerAmineEquilibrium",
+        "neqsim.thermo.util.amines.AmineSystem",
+        "neqsim.process.equipment.absorber.SimpleAmineAbsorber",
+        "neqsim.process.equipment.absorber.SimpleAmineRegenerator"
+      ],
+      "skills": [
+        "neqsim-electrolyte-systems",
+        "neqsim-acid-gas-treating"
+      ],
+      "agents": [
+        "thermo-fluid",
+        "gas-processing-refining"
+      ],
+      "testSources": [
+        "neqsim-process/src/test/java/neqsim/thermo/util/amines/PitzerAmineEquilibriumTest.java",
+        "neqsim-process/src/test/java/neqsim/process/equipment/absorber/PitzerAmineProcessTest.java"
+      ],
+      "limitations": "Opt-in single equilibrium contact with dry gas and imposed CO2 stripping fugacity. Only CO2 transfers. Use full water reflux. Rich concentrated MDEA needs additional high-pressure validation. No H2S, promoters or rate-based column.",
+      "evidence": {
+        "route": "declared",
+        "testSources": "present",
+        "execution": "not_recorded",
+        "engineeringQualification": "not_assessed"
+      }
+    },
+    {
       "id": "process-compression",
       "title": "Compressor in a process model",
       "domain": "rotating-equipment",
@@ -3430,6 +3461,7 @@
     {"id":"neqsim.chemicalreactions.chemicalequilibrium.ChemicalEquilibrium","kind":"class","source":"neqsim-process/src/main/java/neqsim/chemicalreactions/chemicalequilibrium/ChemicalEquilibrium.java","domain":"chemicalreactions","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.chemicalreactions.chemicalequilibrium.LinearProgrammingChemicalEquilibrium","kind":"class","source":"neqsim-process/src/main/java/neqsim/chemicalreactions/chemicalequilibrium/LinearProgrammingChemicalEquilibrium.java","domain":"chemicalreactions","skills":["neqsim-optimization-and-doe"],"agents":["capacity-increase-screening","optimize","optimize-processmodel","pvt-forward-proxy"],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.chemicalreactions.chemicalequilibrium.ReferencePotComparator","kind":"class","source":"neqsim-process/src/main/java/neqsim/chemicalreactions/chemicalequilibrium/ReferencePotComparator.java","domain":"chemicalreactions","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.chemicalreactions.chemicalreaction.AmineReactionCoverage","kind":"class","source":"neqsim-process/src/main/java/neqsim/chemicalreactions/chemicalreaction/AmineReactionCoverage.java","domain":"chemicalreactions","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.chemicalreactions.chemicalreaction.ChemicalReaction","kind":"class","source":"neqsim-process/src/main/java/neqsim/chemicalreactions/chemicalreaction/ChemicalReaction.java","domain":"chemicalreactions","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.chemicalreactions.chemicalreaction.ChemicalReactionConcentrationBasis","kind":"enum","source":"neqsim-process/src/main/java/neqsim/chemicalreactions/chemicalreaction/ChemicalReactionConcentrationBasis.java","domain":"chemicalreactions","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.chemicalreactions.chemicalreaction.ChemicalReactionDataSource","kind":"enum","source":"neqsim-process/src/main/java/neqsim/chemicalreactions/chemicalreaction/ChemicalReactionDataSource.java","domain":"chemicalreactions","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
@@ -4350,8 +4382,8 @@
     {"id":"neqsim.process.equipment.absorber.H2SScavenger","kind":"class","source":"neqsim-process/src/main/java/neqsim/process/equipment/absorber/H2SScavenger.java","domain":"process","skills":["neqsim-acid-gas-treating","neqsim-capability-map","neqsim-production-chemistry"],"agents":["capability-scout","ccs-hydrogen","emulsion-separation","engineering-deliverables","gas-processing-refining","mechanical-design","process-scale","production-chemistry","solve-task"],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.equipment.absorber.RateBasedAbsorber","kind":"class","source":"neqsim-process/src/main/java/neqsim/process/equipment/absorber/RateBasedAbsorber.java","domain":"process","skills":["neqsim-acid-gas-treating","neqsim-capability-map"],"agents":["capability-scout","ccs-hydrogen","engineering-deliverables","gas-processing-refining","mechanical-design","solve-task"],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.equipment.absorber.SimpleAbsorber","kind":"class","source":"neqsim-process/src/main/java/neqsim/process/equipment/absorber/SimpleAbsorber.java","domain":"process","skills":["neqsim-acid-gas-treating","neqsim-capability-map","process-study-report"],"agents":["capability-scout","ccs-hydrogen","engineering-deliverables","flow-assurance-study-report","gas-processing-refining","mechanical-design","process-study-report","solve-task","surf-design-study","utilities-design-report"],"capabilities":[],"disposition":"review_required"},
-    {"id":"neqsim.process.equipment.absorber.SimpleAmineAbsorber","kind":"class","source":"neqsim-process/src/main/java/neqsim/process/equipment/absorber/SimpleAmineAbsorber.java","domain":"process","skills":["neqsim-acid-gas-treating","neqsim-capability-map","neqsim-process-extraction","neqsim-process-modeling"],"agents":["capability-scout","capacity-increase-screening","ccs-hydrogen","choke-valve","drawio-pfd","dynamic-equipment","emulsion-separation","engineering-deliverables","extract-process","gas-processing-refining","lng-value-chain","mechanical-design","mercury-distribution","neqsim-test","network-energy-systems","notebook-example","process-model","process-study-report","pvt-forward-proxy","solve-process","solve-task","unisim-reader"],"capabilities":[],"disposition":"review_required"},
-    {"id":"neqsim.process.equipment.absorber.SimpleAmineRegenerator","kind":"class","source":"neqsim-process/src/main/java/neqsim/process/equipment/absorber/SimpleAmineRegenerator.java","domain":"process","skills":["neqsim-acid-gas-treating","neqsim-capability-map","neqsim-process-extraction"],"agents":["capability-scout","ccs-hydrogen","engineering-deliverables","extract-process","gas-processing-refining","mechanical-design","solve-task","unisim-reader"],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.process.equipment.absorber.SimpleAmineAbsorber","kind":"class","source":"neqsim-process/src/main/java/neqsim/process/equipment/absorber/SimpleAmineAbsorber.java","domain":"process","skills":["neqsim-acid-gas-treating","neqsim-capability-map","neqsim-process-extraction","neqsim-process-modeling"],"agents":["capability-scout","capacity-increase-screening","ccs-hydrogen","choke-valve","drawio-pfd","dynamic-equipment","emulsion-separation","engineering-deliverables","extract-process","gas-processing-refining","lng-value-chain","mechanical-design","mercury-distribution","neqsim-test","network-energy-systems","notebook-example","process-model","process-study-report","pvt-forward-proxy","solve-process","solve-task","unisim-reader"],"capabilities":["pitzer-amine-co2-removal"],"disposition":"registered_anchor"},
+    {"id":"neqsim.process.equipment.absorber.SimpleAmineRegenerator","kind":"class","source":"neqsim-process/src/main/java/neqsim/process/equipment/absorber/SimpleAmineRegenerator.java","domain":"process","skills":["neqsim-acid-gas-treating","neqsim-capability-map","neqsim-process-extraction"],"agents":["capability-scout","ccs-hydrogen","engineering-deliverables","extract-process","gas-processing-refining","mechanical-design","solve-task","unisim-reader"],"capabilities":["pitzer-amine-co2-removal"],"disposition":"registered_anchor"},
     {"id":"neqsim.process.equipment.absorber.SimpleTEGAbsorber","kind":"class","source":"neqsim-process/src/main/java/neqsim/process/equipment/absorber/SimpleTEGAbsorber.java","domain":"process","skills":["neqsim-acid-gas-treating","neqsim-capability-map","neqsim-process-extraction","neqsim-process-modeling","process-study-report"],"agents":["capability-scout","capacity-increase-screening","ccs-hydrogen","choke-valve","drawio-pfd","dynamic-equipment","emulsion-separation","engineering-deliverables","extract-process","flow-assurance-study-report","gas-processing-refining","lng-value-chain","mechanical-design","mercury-distribution","neqsim-test","network-energy-systems","notebook-example","process-model","process-study-report","pvt-forward-proxy","solve-process","solve-task","surf-design-study","unisim-reader","utilities-design-report"],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.equipment.absorber.StrippingColumn","kind":"class","source":"neqsim-process/src/main/java/neqsim/process/equipment/absorber/StrippingColumn.java","domain":"process","skills":["neqsim-acid-gas-treating","neqsim-capability-map"],"agents":["capability-scout","ccs-hydrogen","engineering-deliverables","gas-processing-refining","mechanical-design","solve-task"],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.equipment.absorber.WaterStripperColumn","kind":"class","source":"neqsim-process/src/main/java/neqsim/process/equipment/absorber/WaterStripperColumn.java","domain":"process","skills":["neqsim-acid-gas-treating","neqsim-capability-map","process-study-report"],"agents":["capability-scout","ccs-hydrogen","engineering-deliverables","flow-assurance-study-report","gas-processing-refining","mechanical-design","process-study-report","solve-task","surf-design-study","utilities-design-report"],"capabilities":[],"disposition":"review_required"},
@@ -6966,8 +6998,9 @@
     {"id":"neqsim.thermo.util.Vega.Vega","kind":"class","source":"neqsim-process/src/main/java/neqsim/thermo/util/Vega/Vega.java","domain":"thermo","skills":["neqsim-thermodynamic-initialization"],"agents":["pvt-fluid-study-report","pvt-forward-proxy","thermo-fluid"],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.thermo.util.WellstreamRecombiner","kind":"class","source":"neqsim-process/src/main/java/neqsim/thermo/util/WellstreamRecombiner.java","domain":"thermo","skills":["neqsim-production-system-modeling"],"agents":["network-energy-systems"],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.thermo.util.amines.AmineHeatOfAbsorption","kind":"class","source":"neqsim-process/src/main/java/neqsim/thermo/util/amines/AmineHeatOfAbsorption.java","domain":"thermo","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
-    {"id":"neqsim.thermo.util.amines.AmineKentEisenberg","kind":"class","source":"neqsim-process/src/main/java/neqsim/thermo/util/amines/AmineKentEisenberg.java","domain":"thermo","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
-    {"id":"neqsim.thermo.util.amines.AmineSystem","kind":"class","source":"neqsim-process/src/main/java/neqsim/thermo/util/amines/AmineSystem.java","domain":"thermo","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.thermo.util.amines.AmineKentEisenberg","kind":"class","source":"neqsim-process/src/main/java/neqsim/thermo/util/amines/AmineKentEisenberg.java","domain":"thermo","skills":["neqsim-acid-gas-treating"],"agents":["ccs-hydrogen","gas-processing-refining"],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.thermo.util.amines.AmineSystem","kind":"class","source":"neqsim-process/src/main/java/neqsim/thermo/util/amines/AmineSystem.java","domain":"thermo","skills":[],"agents":[],"capabilities":["pitzer-amine-co2-removal"],"disposition":"registered_anchor"},
+    {"id":"neqsim.thermo.util.amines.PitzerAmineEquilibrium","kind":"class","source":"neqsim-process/src/main/java/neqsim/thermo/util/amines/PitzerAmineEquilibrium.java","domain":"thermo","skills":[],"agents":[],"capabilities":["pitzer-amine-co2-removal"],"disposition":"registered_anchor"},
     {"id":"neqsim.thermo.util.benchmark.TPflash_benchmark","kind":"class","source":"neqsim-process/src/main/java/neqsim/thermo/util/benchmark/TPflash_benchmark.java","domain":"thermo","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.thermo.util.benchmark.TPflash_benchmark_UMR","kind":"class","source":"neqsim-process/src/main/java/neqsim/thermo/util/benchmark/TPflash_benchmark_UMR.java","domain":"thermo","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.thermo.util.benchmark.TPflash_benchmark_fullcomp","kind":"class","source":"neqsim-process/src/main/java/neqsim/thermo/util/benchmark/TPflash_benchmark_fullcomp.java","domain":"thermo","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
