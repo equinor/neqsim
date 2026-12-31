@@ -761,6 +761,10 @@ public class TPflash extends Flash {
     traceWaterAqueousRepairAttempted = false;
     validateCharacterizedFluidParameters();
     if (system.isForcePhaseTypes() && system.getMaxNumberOfPhases() == 1) {
+      if (system.getForcedSinglePhaseType() != null) {
+        // There is nothing to split, but the phase must take over component amounts that changed since the last flash.
+        system.init(0);
+      }
       system.setNumberOfPhases(1);
       return;
     }

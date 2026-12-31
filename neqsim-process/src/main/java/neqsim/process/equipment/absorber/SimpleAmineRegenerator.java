@@ -670,6 +670,10 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
 
     // --- Acid gas overhead: stripped CO2/H2S plus some water vapour ---
     SystemInterface acidSystem = richAmineInStream.getThermoSystem().clone();
+    if (acidSystem.getForcedSinglePhaseType() != null) {
+      // Only the solvent is held as liquid. The stripped gas leaves as vapour.
+      acidSystem.setForcePhaseTypes(false);
+    }
     acidSystem.setEmptyFluid();
     if (acidSystem.hasComponent("CO2") && co2ToStrip > 0.0) {
       acidSystem.addComponent("CO2", co2ToStrip);
