@@ -134,5 +134,5 @@ From the test simulation with 5000 kg/hr feed:
 ## See Also
 
 - Test implementation: `SafetyValveDynamicSizingTest.java`
-- SafetyValve class: `src/main/java/neqsim/process/equipment/valve/SafetyValve.java`
+- SafetyValve class: `neqsim-process/src/main/java/neqsim/process/equipment/valve/SafetyValve.java`
 - API 520 - Sizing, Selection, and Installation of Pressure-relieving Devices

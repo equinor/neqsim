@@ -5,11 +5,11 @@ on:
   pull_request:
     paths:
       - 'examples/relief/**'
-      - 'src/test/java/neqsim/process/safety/scenario/AdvancedV101PsvStudy.java'
-      - 'src/main/java/neqsim/process/equipment/separator/Separator.java'
-      - 'src/main/java/neqsim/process/safety/depressurization/DepressurizationSimulator.java'
-      - 'src/main/java/neqsim/process/safety/depressurization/SteadyFlareGasNetwork.java'
-      - 'src/main/java/neqsim/process/equipment/flare/network/**'
+      - 'neqsim-process/src/test/java/neqsim/process/safety/scenario/AdvancedV101PsvStudy.java'
+      - 'neqsim-process/src/main/java/neqsim/process/equipment/separator/Separator.java'
+      - 'neqsim-process/src/main/java/neqsim/process/safety/depressurization/DepressurizationSimulator.java'
+      - 'neqsim-process/src/main/java/neqsim/process/safety/depressurization/SteadyFlareGasNetwork.java'
+      - 'neqsim-process/src/main/java/neqsim/process/equipment/flare/network/**'
       - '.github/workflows/core-v101-relief-and-blowdown-benchmark.yml'
 
 permissions:
@@ -36,10 +36,10 @@ jobs:
           enable-cache: true
           cache-dependency-glob: devtools/uv.lock
       - name: Compile the native reference and resolve dependencies
-        run: ./mvnw -B -ntp test-compile dependency:build-classpath -Dmdep.outputFile=target/relief-classpath.txt
+        run: ./mvnw -B -ntp -pl :neqsim-process test-compile dependency:build-classpath -Dmdep.outputFile=target/relief-classpath.txt
       - name: Replay the relief and blowdown benchmarks
         run: |
-          export NEQSIM_CLASSPATH="$PWD/target/test-classes:$PWD/target/classes:$(cat target/relief-classpath.txt)"
+          export NEQSIM_CLASSPATH="$PWD/neqsim-process/target/test-classes:$PWD/neqsim-process/target/classes:$(cat neqsim-process/target/relief-classpath.txt)"
           run_python() { uv run --project devtools --locked python "$@"; }
           run_python examples/relief/verify_v101_disposal.py v101-results --revision "$(git rev-parse HEAD)" --run > v101-verification.json
           run_python examples/relief/steady_disposal_limit.py > v101-results/steady-limit.json

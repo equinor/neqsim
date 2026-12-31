@@ -191,7 +191,7 @@ def _parse_git_log(repo_root, since_days=180):
         "--numstat",
         "--diff-filter=AMR",
         "--",
-        "src/main/java/neqsim/",
+        "neqsim-process/src/main/java/neqsim/",
     ]
     try:
         result = subprocess.run(
@@ -200,6 +200,7 @@ def _parse_git_log(repo_root, since_days=180):
             text=True,
             cwd=str(repo_root),
             timeout=30,
+            check=False,
         )
         if result.returncode != 0:
             return []
@@ -236,7 +237,7 @@ def _parse_git_log(repo_root, since_days=180):
     return commits
 
 
-def _find_java_classes(repo_root, subdir="src/main/java/neqsim"):
+def _find_java_classes(repo_root, subdir="neqsim-process/src/main/java/neqsim"):
     """List all Java source files under the given subdir."""
     root = Path(repo_root) / subdir
     if not root.exists():
@@ -246,7 +247,7 @@ def _find_java_classes(repo_root, subdir="src/main/java/neqsim"):
 
 def _find_test_files(repo_root):
     """Return set of tested class names (from test file naming convention)."""
-    test_root = Path(repo_root) / "src" / "test" / "java" / "neqsim"
+    test_root = Path(repo_root) / "neqsim-process" / "src" / "test" / "java" / "neqsim"
     tested = set()
     if test_root.exists():
         for p in test_root.rglob("*Test.java"):

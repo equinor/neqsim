@@ -300,7 +300,7 @@ Read `docs/pvtsimulation/depletion_pvt_generation.md#dry-phase-changing-fixed-ce
 
 For independently predicted two-phase surface GOR, produced composition and
 bounded pore-volume matching, use `devtools/tests/reservoir/test_binary_reservoir_java.py` and
-`src/test/resources/neqsim/pvtsimulation/binary-tank/SCOPE.md` through
+`neqsim-process/src/test/resources/neqsim/pvtsimulation/binary-tank/SCOPE.md` through
 `docs/pvtsimulation/reservoir_phase_production.md`. The binary PR oracle and
 native comparison freeze separate laboratory calibration/whole-CCE holdout and
 reservoir calibration/holdout roles. Its 1/2/4/8/16-substep checks compare the
@@ -342,7 +342,7 @@ basis. `allowsWetGasPhaseChanges()` is distinct from the dry protocol flag.
 No wet-dew inference, saturation-normalized CVD, black-oil extrapolation,
 reservoir-volume fitting or measured-accuracy claim follows from this route.
 Read `WetGasFixedCellHandoffTest` and the frozen independent reference at
-`src/test/resources/neqsim/pvtsimulation/wet-gas-fixed-cell/`.
+`neqsim-process/src/test/resources/neqsim/pvtsimulation/wet-gas-fixed-cell/`.
 Read `OFFGRID_SCOPE.md` and `OFFGRID_VALIDATION.md` in that reference folder for
 27 additional 20-pressure paths, unchanged bounds and separately labeled
 current-master compatibility. Numerical case counts are not independent

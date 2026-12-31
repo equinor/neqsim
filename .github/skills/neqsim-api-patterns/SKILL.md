@@ -119,8 +119,7 @@ Do not guess field names such as `flowRate_kg_hr` or `setPressure_barg`:
    on the covered request routes (see the server guide). Fix those too: the warning alone does not
    invalidate the request, but a schema violation (including a field forbidden by `additionalProperties: false`)
    does. Do not infer a pressure or temperature basis from an ambiguous hint. A skipped-field caveat
-   means the check was not performed for this request, including water-hammer requests through
-   `runPipeline`; use the dedicated `runWaterHammer` schema. Flash and process JSON may also be passed bare
+   means the check was not performed for this request. Flash and process JSON may also be passed bare
    (auto-detected).
 3. Run, then read `status`, `qualityGate`, `provenance.converged` and `warnings`.
 

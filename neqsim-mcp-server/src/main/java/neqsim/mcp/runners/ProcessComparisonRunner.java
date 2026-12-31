@@ -11,6 +11,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.model.ApiEnvelope;
 
 /**
  * Runs bounded process cases through the canonical {@link ProcessRunner} and compares their reports.
@@ -146,12 +147,63 @@ public final class ProcessComparisonRunner {
         }
         result.add("errors", errorArray);
       }
+      addGate(result, caseNames, caseResults);
       result.addProperty("executionBoundary",
           "Each case uses canonical ProcessRunner; completeness does not establish case comparability or engineering validity");
       return GSON.toJson(result);
     } catch (Exception exception) {
       return errorJson("Process comparison input is invalid");
     }
+  }
+
+  /**
+   * Gives the comparison the worst quality gate of its cases, and repeats the warnings with the name of the case. A
+   * comparison is not better than the case with the most doubtful numbers.
+   *
+   * @param result reply to extend
+   * @param names case names
+   * @param caseResults process replies in the same order
+   */
+  private static void addGate(JsonObject result, List<String> names, List<JsonObject> caseResults) {
+    JsonArray warnings = new JsonArray();
+    List<String> warned = new ArrayList<String>();
+    List<String> failed = new ArrayList<String>();
+    for (int index = 0; index < caseResults.size(); index++) {
+      JsonObject caseResult = caseResults.get(index);
+      String verdict = hasError(caseResult) ? "failed" : verdict(caseResult);
+      if ("failed".equals(verdict)) {
+        failed.add(names.get(index));
+      } else if (!"passed".equals(verdict)) {
+        warned.add(names.get(index));
+      }
+      if (caseResult.has("warnings") && caseResult.get("warnings").isJsonArray()) {
+        for (JsonElement warning : caseResult.getAsJsonArray("warnings")) {
+          warnings.add(names.get(index) + ": " + (warning.isJsonPrimitive() ? warning.getAsString() : warning));
+        }
+      }
+    }
+    result.add("warnings", warnings);
+    if (!failed.isEmpty()) {
+      result.add("qualityGate",
+          ApiEnvelope.qualityGate("failed", "Cases that failed: " + String.join(", ", failed), true));
+    } else if (!warned.isEmpty()) {
+      result.add("qualityGate",
+          ApiEnvelope.qualityGate("warning", "Cases with warnings: " + String.join(", ", warned), true));
+    }
+  }
+
+  /**
+   * Reads the quality gate of one case.
+   *
+   * @param caseResult process reply
+   * @return verdict, or {@code passed} when the reply has no gate
+   */
+  private static String verdict(JsonObject caseResult) {
+    if (!caseResult.has("qualityGate") || !caseResult.get("qualityGate").isJsonObject()) {
+      return "passed";
+    }
+    JsonElement verdict = caseResult.getAsJsonObject("qualityGate").get("verdict");
+    return verdict == null || !verdict.isJsonPrimitive() ? "passed" : verdict.getAsString();
   }
 
   private static String caseName(JsonObject caseObject, int index) {

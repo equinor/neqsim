@@ -9,17 +9,17 @@ ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/pvtsimulation/flow_assurance_overview.md"
 JAVA_TEST = (
     ROOT
-    / "src/test/java/neqsim/pvtsimulation/flowassurance/"
+    / "neqsim-process/src/test/java/neqsim/pvtsimulation/flowassurance/"
     / "FlowAssuranceDocumentationTest.java"
 )
 DE_BOER_SOURCE = (
     ROOT
-    / "src/main/java/neqsim/pvtsimulation/flowassurance/"
+    / "neqsim-process/src/main/java/neqsim/pvtsimulation/flowassurance/"
     / "DeBoerAsphalteneScreening.java"
 )
 SCALE_SOURCE = (
     ROOT
-    / "src/main/java/neqsim/pvtsimulation/flowassurance/"
+    / "neqsim-process/src/main/java/neqsim/pvtsimulation/flowassurance/"
     / "ScalePredictionCalculator.java"
 )
 

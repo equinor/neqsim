@@ -9,6 +9,7 @@ import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import neqsim.mcp.catalog.InputFieldCheck;
 import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.ResultProvenance;
 import neqsim.process.equipment.ProcessEquipmentInterface;
@@ -216,9 +217,12 @@ public class DynamicRunner {
         return GSON.toJson(ssResponse);
       }
 
+      java.util.List<String> fluidWarnings = InputFieldCheck
+          .processFluidWarnings(JsonParser.parseString(normalizedProcessJson).getAsJsonObject());
       ProcessModel processModel = initializedModel.get();
       if (processModel != null) {
         JsonArray areaWarnings = new JsonArray();
+        fluidWarnings.forEach(areaWarnings::add);
         JsonObject areaResults = new JsonObject();
         DynamicAntiSurge.addResults(JsonParser.parseString(normalizedProcessJson).getAsJsonObject(), ssResponse,
             areaResults, areaWarnings);
@@ -347,6 +351,7 @@ public class DynamicRunner {
       JsonArray warnings = philosophy.recycleWarnings();
       scenario.addWarnings(warnings);
       DynamicInput.warnUnusedFields(input, warnings);
+      fluidWarnings.forEach(warnings::add);
       DynamicAntiSurge.addResults(definition, ssResponse, data, warnings);
       JsonObject capabilities = new JsonObject();
       for (ProcessEquipmentInterface unit : process.getUnitOperations()) {

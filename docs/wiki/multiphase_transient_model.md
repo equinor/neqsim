@@ -92,7 +92,7 @@ Where $C_0$ is the distribution parameter and $v_{drift}$ is the drift velocity 
 ## Proposed Class Structure
 
 ```
-src/main/java/neqsim/process/equipment/pipeline/
+neqsim-process/src/main/java/neqsim/process/equipment/pipeline/
 ├── MultiphasePipe.java              # Main transient solver
 ├── MultiphasePipeSection.java       # Single pipe section state
 ├── transient/

@@ -951,6 +951,12 @@ functions separately. It does not infer trip settings or SIL.
 For steady `runProcess`, root `autoSizing: {"enabled":true,"safetyFactor":1.2}`
 instead requests general native sizing (including screening compressor maps).
 
+A compressor is sized as centrifugal unless its `properties.compressorType` is `screw`, `reciprocating` or
+`auto`. `autoSizing.equipment[]` then holds `compressorType`, `compressorTypeReason` and, for a screw or
+reciprocating machine, `compressorDesign`, `packageWeight_kg` and the package dimensions. Such a machine gets no
+performance map. The method and its limits are in the
+[compressor guide](../process/CompressorMechanicalDesign.md#compressor-type).
+
 A `Heater` or `Cooler` gets an area only when its utility side is given:
 
 ```json

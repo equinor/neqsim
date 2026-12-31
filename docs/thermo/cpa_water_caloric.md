@@ -226,7 +226,7 @@ uv run --project devtools --locked devtools/generate_water_caloric_alpha_referen
 ./mvnw -Dtest=CPAWaterCaloricTest,ElectrolyteCPAWaterCaloricTest,SystemSrkCPAstatoilTest,PHFlashCPATest test
 ```
 
-The checked-in `src/test/resources/thermo/water_caloric_alpha_fit.json` records
+The checked-in `neqsim-process/src/test/resources/thermo/water_caloric_alpha_fit.json` records
 coefficients, fixed parameters, training data, independent holdouts, objective,
 optimizer configuration and package versions. The adjacent
 `water_caloric_alpha_iapws95_reference.csv` supplies the Java reference tests.

@@ -27,7 +27,7 @@ assignees: ''
 
 <!-- Files to read, existing patterns to follow, or similar past work. -->
 
-- Relevant file(s): `src/main/java/neqsim/...`
+- Relevant file(s): `neqsim-process/src/main/java/neqsim/...`
 - Similar example: ...
 - Docs: ...
 
@@ -40,7 +40,7 @@ assignees: ''
 - [ ] Agent definition (`.github/agents/*.agent.md`)
 - [ ] Notebook example (`examples/notebooks/`)
 - [ ] Documentation (`docs/`)
-- [ ] Test (`src/test/java/neqsim/`)
+- [ ] Test (`neqsim-process/src/test/java/neqsim/`)
 
 ## Acceptance criteria
 

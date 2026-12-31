@@ -232,13 +232,13 @@ component source or sink. It has no name-bearing constructor and no
 
 ## Source contracts
 
-- [Calculator.java](../../../../src/main/java/neqsim/process/equipment/util/Calculator.java)
-- [CalculatorLibrary.java](../../../../src/main/java/neqsim/process/equipment/util/CalculatorLibrary.java)
-- [Setter.java](../../../../src/main/java/neqsim/process/equipment/util/Setter.java)
-- [SetPoint.java](../../../../src/main/java/neqsim/process/equipment/util/SetPoint.java)
-- [MoleFractionControllerUtil.java](../../../../src/main/java/neqsim/process/equipment/util/MoleFractionControllerUtil.java)
-- [ProcessGraphBuilder.java](../../../../src/main/java/neqsim/process/processmodel/graph/ProcessGraphBuilder.java)
-- [Calculator/recycle regression](../../../../src/test/java/neqsim/process/processmodel/CalculatorRecycleHybridExecutionTest.java)
+- [Calculator.java](../../../../neqsim-process/src/main/java/neqsim/process/equipment/util/Calculator.java)
+- [CalculatorLibrary.java](../../../../neqsim-process/src/main/java/neqsim/process/equipment/util/CalculatorLibrary.java)
+- [Setter.java](../../../../neqsim-process/src/main/java/neqsim/process/equipment/util/Setter.java)
+- [SetPoint.java](../../../../neqsim-process/src/main/java/neqsim/process/equipment/util/SetPoint.java)
+- [MoleFractionControllerUtil.java](../../../../neqsim-process/src/main/java/neqsim/process/equipment/util/MoleFractionControllerUtil.java)
+- [ProcessGraphBuilder.java](../../../../neqsim-process/src/main/java/neqsim/process/processmodel/graph/ProcessGraphBuilder.java)
+- [Calculator/recycle regression](../../../../neqsim-process/src/test/java/neqsim/process/processmodel/CalculatorRecycleHybridExecutionTest.java)
 
 ## Related documentation
 

@@ -450,7 +450,7 @@ Explicit viscosity volumes take precedence over that estimate without changing
 component EOS properties. For a qualified delivery, compare the effective array,
 LBC coefficients and actual gas/oil viscosity over the declared replay grid;
 file-read success alone does not establish prediction fidelity. Regression
-coverage is in [LbcFluidRoundTripTest](../../src/test/java/neqsim/thermo/util/readwrite/LbcFluidRoundTripTest.java).
+coverage is in [LbcFluidRoundTripTest](../../neqsim-process/src/test/java/neqsim/thermo/util/readwrite/LbcFluidRoundTripTest.java).
 
 ## Reading E300 Files in NeqSim
 

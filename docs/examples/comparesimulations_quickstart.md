@@ -111,4 +111,4 @@ Tips when translating the notebook to Java:
   `ProcessModel` (`getReport_json()`), which you can compare directly against the
   notebook outputs.
 
-The focused documentation regression compiles and executes this exact marked Java 17 fence. The retained [CombinedModelsTest](https://github.com/equinor/neqsim/blob/master/src/test/java/neqsim/process/processmodel/CombinedModelsTest.java) independently checks representative flow, temperature, and report values.
+The focused documentation regression compiles and executes this exact marked Java 17 fence. The retained [CombinedModelsTest](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/test/java/neqsim/process/processmodel/CombinedModelsTest.java) independently checks representative flow, temperature, and report values.

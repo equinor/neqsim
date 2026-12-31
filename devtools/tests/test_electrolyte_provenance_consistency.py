@@ -6,7 +6,7 @@ from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 BENCHMARK_DIRECTORY = (
-    REPOSITORY_ROOT / "src/test/resources/data/chemistry_benchmarks"
+    REPOSITORY_ROOT / "neqsim-process/src/test/resources/data/chemistry_benchmarks"
 )
 CANONICAL_SOURCE_NOTE = (
     BENCHMARK_DIRECTORY / "co2_kcl_solubility_mousavi_chapoy_burgass2024.md"

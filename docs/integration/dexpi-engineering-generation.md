@@ -391,9 +391,9 @@ the tool. Supply a local checkout pinned to commit
 
 ```text
 uv run --project devtools --locked devtools/validate_dexpi_interoperability.py . \
-  --native-file src/test/resources/dexpi/2.0/golden/branching-process.dexpi.xml \
+  --native-file neqsim-process/src/test/resources/dexpi/2.0/golden/branching-process.dexpi.xml \
   --dexpi-viewer /absolute/path/to/DEXPIViewer \
-  --dexpi-viewer-baseline src/test/resources/dexpi/2.0/golden/dexpi-viewer-baseline.json \
+  --dexpi-viewer-baseline neqsim-process/src/test/resources/dexpi/2.0/golden/dexpi-viewer-baseline.json \
   --require-dexpi-viewer \
   --require-dexpi-viewer-baseline \
   --output dexpi-viewer-report.json
@@ -723,7 +723,7 @@ shutdown actions, tag allocation and maintainability reviews before controlled i
 native drawing-representation completion are also required before controlled issue. Native schema and supported-profile semantic
 validation are automatic. pyDEXPI import is exercised by the interoperability tool. Round-trip qualification in a
 named commercial CAE product remains controlled external evidence and is never reported as passed without its test
-record. The committed golden regression pair is under `src/test/resources/dexpi/2.0/golden/`.
+record. The committed golden regression pair is under `neqsim-process/src/test/resources/dexpi/2.0/golden/`.
 
 Accordingly, the generated package can be used to begin and continuously reconcile a real engineering P&amp;ID, and it
 can carry significantly more design evidence than a topology-only export. It must not be labelled issued for design,

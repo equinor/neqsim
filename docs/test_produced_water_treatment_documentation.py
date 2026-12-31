@@ -8,14 +8,14 @@ ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/process/equipment/water_treatment.md"
 AUDIT = ROOT / "docs/BROKEN_API_AUDIT_REPORT.md"
 TRAIN_SOURCE = (
-    ROOT / "src/main/java/neqsim/process/equipment/watertreatment/"
+    ROOT / "neqsim-process/src/main/java/neqsim/process/equipment/watertreatment/"
     "ProducedWaterTreatmentTrain.java"
 )
 SEPARATOR_SOURCE = (
-    ROOT / "src/main/java/neqsim/process/equipment/separator/ThreePhaseSeparator.java"
+    ROOT / "neqsim-process/src/main/java/neqsim/process/equipment/separator/ThreePhaseSeparator.java"
 )
 JAVA_TEST = (
-    ROOT / "src/test/java/neqsim/process/equipment/watertreatment/"
+    ROOT / "neqsim-process/src/test/java/neqsim/process/equipment/watertreatment/"
     "ProducedWaterTreatmentTrainTest.java"
 )
 

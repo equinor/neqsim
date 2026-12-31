@@ -73,6 +73,10 @@ public class ChemistryRunner {
   public static final List<String> SCALE_MODELS = Collections
       .unmodifiableList(Arrays.asList("pitzer", "electrolyte-cpa"));
 
+  /** Other accepted names of the water fields, such as {@code calcium_mgL}, with the name in this tool. */
+  public static final Map<String, String> WATER_FIELD_ALIASES = Collections
+      .unmodifiableMap(WaterAnalysisInput.otherNames());
+
   /** Highest ionic strength in mol/kg where electrolyte CPA is used without a warning. */
   private static final double CPA_HIGHEST_IONIC_STRENGTH = 4.0;
 

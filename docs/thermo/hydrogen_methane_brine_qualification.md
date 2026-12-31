@@ -67,7 +67,7 @@ not a flash-convergence or concentration-denominator artifact.
 | Eucken and Hertzberg (1950) | Seven CH4 points including two pure-water controls; 273.15 and 293.15 K; 0–2.77 molal NaCl | Absolute Ostwald concentration ratio and volume-based salt effect |
 | IAPWS G7-04 | H2 and CH4 at 298.15, 323.15, 373.15 and 423.15 K, in e-CPA and SRK-CPA | Infinite-dilution Henry constant at the solvent saturation pressure |
 
-The [source and conversion record](../../src/test/resources/data/chemistry_benchmarks/neutral_gas_brine_qualification.md)
+The [source and conversion record](../../neqsim-process/src/test/resources/data/chemistry_benchmarks/neutral_gas_brine_qualification.md)
 links each source, states its pressure and concentration convention, and
 identifies known calibration overlap. In particular, the H2 salt coefficient
 at 303.15 K is already a default-parameter calibration point.
@@ -190,7 +190,7 @@ or mixed-salt coverage by fitting the existing diagnostic rows.
 Two separate studies used the same source checkout and native system-scoped
 interaction setters. They leave the production defaults, the three frozen
 fixtures and the diagnostic test's source roles unchanged. The
-[provenance record](../../src/test/resources/data/chemistry_benchmarks/neutral_gas_brine_qualification.md#candidate-study-reproduction)
+[provenance record](../../neqsim-process/src/test/resources/data/chemistry_benchmarks/neutral_gas_brine_qualification.md#candidate-study-reproduction)
 specifies their fitting grids, objectives and evaluation split.
 
 **H2–water alone was rejected as a gas–brine correction.** A two-parameter

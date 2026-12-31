@@ -10,15 +10,15 @@ GUIDE = ROOT / "docs/process/equipment/measurement_devices.md"
 REFERENCE_INDEX = ROOT / "docs/REFERENCE_MANUAL_INDEX.md"
 OIL_SOURCE = (
     ROOT
-    / "src/main/java/neqsim/process/measurementdevice/OilLevelTransmitter.java"
+    / "neqsim-process/src/main/java/neqsim/process/measurementdevice/OilLevelTransmitter.java"
 )
 WATER_SOURCE = (
     ROOT
-    / "src/main/java/neqsim/process/measurementdevice/WaterLevelTransmitter.java"
+    / "neqsim-process/src/main/java/neqsim/process/measurementdevice/WaterLevelTransmitter.java"
 )
 JAVA_TEST = (
     ROOT
-    / "src/test/java/neqsim/process/measurementdevice/"
+    / "neqsim-process/src/test/java/neqsim/process/measurementdevice/"
     "ThreePhaseInterfaceLevelTransmitterPhysicalScanTest.java"
 )
 

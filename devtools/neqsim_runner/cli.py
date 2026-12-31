@@ -27,7 +27,7 @@ def _detect_project_root():
     p = Path(__file__).resolve().parent
     for _ in range(5):
         if (p / "pom.xml").exists() and (
-            p / "src" / "main" / "java" / "neqsim"
+            p / "neqsim-process" / "src" / "main" / "java" / "neqsim"
         ).exists():
             return str(p)
         p = p.parent

@@ -1,8 +1,10 @@
 package neqsim.mcp.runners;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -439,6 +441,7 @@ class DynamicRunnerTest {
   }
 
   /** Separate oil and interface loops hold both levels through a feed disturbance (NeqSim-Colab issue 972). */
+  @Tag("slow")
   @Test
   void oilAndInterfaceLoopsHoldBothLevels() {
     String schedule = "'boundarySchedule':{'stream':'Feed','time_seconds':[0,20,60,120],"
@@ -536,6 +539,7 @@ class DynamicRunnerTest {
   }
 
   /** A loop on the fraction gives the same run as a loop in metres with the gains scaled by the diameter. */
+  @Tag("slow")
   @Test
   void levelFractionsMatchMetres() {
     String run = "'duration_seconds':60,'timeStep_seconds':1,"
@@ -574,5 +578,21 @@ class DynamicRunnerTest {
     assertTrue(water[0] > 0.1, "interface at the start: " + water[0]);
     assertEquals(water[0], loop.get("setPoint").getAsDouble(), 1.0e-9);
     assertEquals(water[0], water[water.length - 1], 0.01);
+  }
+
+  /** The run starts from 1.01325 bara when the pressure is misspelled, so the reply must say it. */
+  @Test
+  void reportsAFluidFieldThatIsNotRead() {
+    String request = "{\"duration_seconds\":2,\"timeStep_seconds\":1,\"processJson\":{\"fluid\":"
+        + "{\"model\":\"SRK\",\"temperature\":298.15,\"%s\":50.0,\"mixingRule\":\"classic\","
+        + "\"components\":{\"methane\":0.9,\"ethane\":0.1}}"
+        + ",\"process\":[{\"type\":\"Stream\",\"name\":\"feed\",\"properties\":{\"flowRate\":[1000.0,\"kg/hr\"]}},"
+        + "{\"type\":\"Separator\",\"name\":\"sep\",\"inlet\":\"feed\"}]}}";
+    JsonObject right = JsonParser.parseString(DynamicRunner.run(String.format(request, "pressure"))).getAsJsonObject();
+    JsonObject wrong = JsonParser.parseString(DynamicRunner.run(String.format(request, "pressur"))).getAsJsonObject();
+    assertFalse(right.get("warnings").toString().contains("is not used by"), right.get("warnings").toString());
+    assertEquals("success", wrong.get("status").getAsString());
+    assertEquals("warning", wrong.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertTrue(wrong.get("warnings").toString().contains("Did you mean 'pressure'?"), wrong.get("warnings").toString());
   }
 }

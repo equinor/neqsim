@@ -15,7 +15,7 @@ from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-FIXTURE = ROOT / "src/test/resources/neqsim/thermo/mixingrule/hv-co2-source"
+FIXTURE = ROOT / "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-co2-source"
 PRIMARY_HASHES = {
     "gas-primary.csv": "bf167a41c6801daa0f0acfdb1e8bc20e92d87af8a0a192f729ed3ea780714472",
     "reverse-primary.csv": "f25ce91f0a25d5552cd98882b47a64e8e151e501bf86ebca99eda88e70808916",

@@ -189,10 +189,10 @@ existing generic MCP `runCapability` static-method contract. Callers can use the
 same Java APIs from Python through the JVM bridge.
 
 The complete small fixture is
-`src/test/resources/pipeline/class-location-static.json`. Required root fields are
+`neqsim-process/src/test/resources/pipeline/class-location-static.json`. Required root fields are
 `routeLengthM`, `rules` and `buildings`. Optional fields are `plannedBuildings`,
 `queryStationsM`, `designCases` and `facilities`. A design case uses the complete
-schema in `src/test/resources/pipeline/onshore_project_basis.json`, including
+schema in `neqsim-process/src/test/resources/pipeline/onshore_project_basis.json`, including
 source-labelled factors. Facilities require design cases. With both development
 and design inputs, the facade returns existing and future wall receipts and a
 tonnage change, or null when either total is unresolved.

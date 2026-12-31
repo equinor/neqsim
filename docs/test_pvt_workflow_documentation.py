@@ -9,17 +9,17 @@ ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
 GUIDE = DOCS / "pvtsimulation" / "pvt_workflow.md"
 INDEX = DOCS / "REFERENCE_MANUAL_INDEX.md"
-REGRESSION = ROOT / "src/main/java/neqsim/pvtsimulation/regression/PVTRegression.java"
+REGRESSION = ROOT / "neqsim-process/src/main/java/neqsim/pvtsimulation/regression/PVTRegression.java"
 PARAMETER = (
-    ROOT / "src/main/java/neqsim/pvtsimulation/regression/RegressionParameter.java"
+    ROOT / "neqsim-process/src/main/java/neqsim/pvtsimulation/regression/RegressionParameter.java"
 )
-RESULT = ROOT / "src/main/java/neqsim/pvtsimulation/regression/RegressionResult.java"
-REPORT = ROOT / "src/main/java/neqsim/pvtsimulation/util/PVTReportGenerator.java"
+RESULT = ROOT / "neqsim-process/src/main/java/neqsim/pvtsimulation/regression/RegressionResult.java"
+REPORT = ROOT / "neqsim-process/src/main/java/neqsim/pvtsimulation/util/PVTReportGenerator.java"
 REGRESSION_TEST = (
-    ROOT / "src/test/java/neqsim/pvtsimulation/regression/PVTRegressionTest.java"
+    ROOT / "neqsim-process/src/test/java/neqsim/pvtsimulation/regression/PVTRegressionTest.java"
 )
 DOCUMENTATION_TEST = (
-    ROOT / "src/test/java/neqsim/pvtsimulation/PvtSimulationDocumentationTest.java"
+    ROOT / "neqsim-process/src/test/java/neqsim/pvtsimulation/PvtSimulationDocumentationTest.java"
 )
 PVT_OVERVIEW = DOCS / "pvtsimulation" / "README.md"
 

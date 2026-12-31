@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.io.IOException;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -91,6 +92,7 @@ class RootCauseMassBalanceTest {
    * @throws IOException when the guide cannot be read
    */
   @Test
+  @Tag("documentation")
   void executesPublishedSharedMeterExample() throws IOException {
     String guide = new String(Files.readAllBytes(Paths.get("docs/diagnostics/root_cause_analysis.md")),
         StandardCharsets.UTF_8);

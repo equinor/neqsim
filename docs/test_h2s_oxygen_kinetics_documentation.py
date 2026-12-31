@@ -8,52 +8,52 @@ GUIDE = ROOT / "docs/chemicalreactions/h2s_oxygen_kinetics.md"
 PACKAGE_INDEX = ROOT / "docs/chemicalreactions/README.md"
 IMPLEMENTATION = (
     ROOT
-    / "src/main/java/neqsim/process/equipment/reactor/"
+    / "neqsim-process/src/main/java/neqsim/process/equipment/reactor/"
     / "AqueousHydrogenSulfideOxidationKinetics.java"
 )
 JAVA_TEST = (
     ROOT
-    / "src/test/java/neqsim/process/equipment/reactor/"
+    / "neqsim-process/src/test/java/neqsim/process/equipment/reactor/"
     / "AqueousHydrogenSulfideOxidationKineticsTest.java"
 )
 TRAJECTORY = (
     ROOT
-    / "src/main/java/neqsim/process/equipment/reactor/"
+    / "neqsim-process/src/main/java/neqsim/process/equipment/reactor/"
     / "AqueousHydrogenSulfideOxidationTrajectory.java"
 )
 TRAJECTORY_TEST = (
     ROOT
-    / "src/test/java/neqsim/process/equipment/reactor/"
+    / "neqsim-process/src/test/java/neqsim/process/equipment/reactor/"
     / "AqueousHydrogenSulfideOxidationTrajectoryTest.java"
 )
 WATER_INVENTORY_PROJECTION = (
     ROOT
-    / "src/main/java/neqsim/process/equipment/reactor/"
+    / "neqsim-process/src/main/java/neqsim/process/equipment/reactor/"
     / "AqueousHydrogenSulfideOxidationWaterInventoryProjection.java"
 )
 WATER_INVENTORY_PROJECTION_TEST = (
     ROOT
-    / "src/test/java/neqsim/process/equipment/reactor/"
+    / "neqsim-process/src/test/java/neqsim/process/equipment/reactor/"
     / "AqueousHydrogenSulfideOxidationWaterInventoryProjectionTest.java"
 )
 ELEMENTAL_SULFUR_ALLOCATION = (
     ROOT
-    / "src/main/java/neqsim/process/equipment/reactor/"
+    / "neqsim-process/src/main/java/neqsim/process/equipment/reactor/"
     / "AqueousHydrogenSulfideOxidationElementalSulfurAllocation.java"
 )
 ELEMENTAL_SULFUR_ALLOCATION_TEST = (
     ROOT
-    / "src/test/java/neqsim/process/equipment/reactor/"
+    / "neqsim-process/src/test/java/neqsim/process/equipment/reactor/"
     / "AqueousHydrogenSulfideOxidationElementalSulfurAllocationTest.java"
 )
 S8_TRANSFER = (
     ROOT
-    / "src/main/java/neqsim/process/equipment/reactor/"
+    / "neqsim-process/src/main/java/neqsim/process/equipment/reactor/"
     / "AqueousHydrogenSulfideOxidationS8Transfer.java"
 )
 S8_TRANSFER_TEST = (
     ROOT
-    / "src/test/java/neqsim/process/equipment/reactor/"
+    / "neqsim-process/src/test/java/neqsim/process/equipment/reactor/"
     / "AqueousHydrogenSulfideOxidationS8TransferTest.java"
 )
 

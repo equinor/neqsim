@@ -1112,7 +1112,7 @@ A column close to the feasibility limit, such as the second solve of the 95 °C 
 the iteration limit: its overall balance is open by less than the stationarity tolerance, which a
 few sweeps cannot tell from slow convergence. An accumulating column is in every case a
 specification error, and the fix is a feasible specification, not a faster failure.
-[`DistillationColumnInternalFlowStationarityTest`](../../../src/test/java/neqsim/process/equipment/distillation/DistillationColumnInternalFlowStationarityTest.java)
+[`DistillationColumnInternalFlowStationarityTest`](../../../neqsim-process/src/test/java/neqsim/process/equipment/distillation/DistillationColumnInternalFlowStationarityTest.java)
 covers the infeasible still, the repeated solve and the well-posed still.
 
 ## Common Workflows
@@ -1137,7 +1137,7 @@ Use `setSeedTemperature` for initial tray temperatures so they do not become ter
 specifications. Specifying both terminal temperatures can make the overhead unable to remove
 the water entering the column.
 
-[`MegVacuumRegenerationTest`](../../../src/test/java/neqsim/process/equipment/distillation/MegVacuumRegenerationTest.java)
+[`MegVacuumRegenerationTest`](../../../neqsim-process/src/test/java/neqsim/process/equipment/distillation/MegVacuumRegenerationTest.java)
 checks a feed tray between a reboiler and partial condenser at 1.30 MW, a nearby 1.32 MW
 point from both retained and cold states, and a three-tray case with 0.46 kg/h residual
 methane at 1.25 MW. The direct solver must report `RIGOROUS_CONVERGED`, satisfy the active
@@ -1149,7 +1149,7 @@ interior tray energy residual observed on 3.29.0.
 #### Water–MEG equilibrium and vapor carryover
 
 At fixed measured temperature and liquid composition,
-[`MegWaterVacuumVleAssessmentTest`](../../../src/test/java/neqsim/thermodynamicoperations/flashops/saturationops/MegWaterVacuumVleAssessmentTest.java)
+[`MegWaterVacuumVleAssessmentTest`](../../../neqsim-process/src/test/java/neqsim/thermodynamicoperations/flashops/saturationops/MegWaterVacuumVleAssessmentTest.java)
 evaluates the default SRK–CPA model with mixing rule 10 against selected binary data from
 [Lancia, Musmarra and Pepe (1996), tables 1, 4 and 7](https://doi.org/10.1252/jcej.29.449).
 The source reports water mole fractions in both phases. MEG vapor concentration is the

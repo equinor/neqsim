@@ -12,7 +12,7 @@ The native four-port exchanger drawing keeps the process and utility circuits
 separate, including actual upstream valves and stream-mounted measurements.
 
 The complete executable natural-gas/reference-water example is
-[`HeatExchangerAutomationWorkflowTest`](../../../src/test/java/neqsim/process/engineering/HeatExchangerAutomationWorkflowTest.java).
+[`HeatExchangerAutomationWorkflowTest`](../../../neqsim-process/src/test/java/neqsim/process/engineering/HeatExchangerAutomationWorkflowTest.java).
 Its tests build, instrument, export, reload, tune and revise the public example;
 the test data are illustrative study inputs.
 

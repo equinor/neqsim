@@ -145,7 +145,7 @@ applied before standards, and round line, relief, driver and vessel sizes to sta
 (`neqsim-standard-equipment-sizes`; company or project datasheet sizes take precedence).
 
 After building any process simulation, identify and check applicable design standards.
-NeqSim's standards database (`src/main/resources/designdata/standards/`) provides design
+NeqSim's standards database (`neqsim-process/src/main/resources/designdata/standards/`) provides design
 limits for common equipment. Load the `neqsim-standards-lookup` skill for lookup patterns.
 
 Identify equipment-specific standards through the current project basis and

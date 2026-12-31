@@ -184,7 +184,7 @@ class RowReuseEvidenceTest(unittest.TestCase):
     def test_held_sources_and_diagnostic_parts_retain_identity(self):
         """Archive hashes connect the assessed binaries to held source snapshots."""
         root = Path(__file__).resolve().parents[3] / (
-            "src/test/resources/neqsim/thermo/mixingrule/hv-row-performance"
+            "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-row-performance"
         )
         index = json.loads((root / "index.json").read_text())
         for key in ("held", "compiler_diagnostics"):
@@ -231,7 +231,7 @@ class RowReuseEvidenceTest(unittest.TestCase):
     def test_retained_independent_jvm_matrix(self):
         """Reconstruct every real process hash, round, phase and binary comparison."""
         root = Path(__file__).resolve().parents[3] / (
-            "src/test/resources/neqsim/thermo/mixingrule/hv-row-performance"
+            "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-row-performance"
         )
         with zipfile.ZipFile(root / "raw.zip") as archive:
             manifest = json.loads(archive.read("execution.json"))
@@ -262,7 +262,7 @@ class ScratchTrialEvidenceTest(unittest.TestCase):
 
     def test_retained_negative_trials(self):
         root = Path(__file__).resolve().parents[3] / (
-            "src/test/resources/neqsim/thermo/mixingrule/hv-phase-scratch"
+            "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-phase-scratch"
         )
         report = json.loads((root / "validation.json").read_text(encoding="utf-8"))
         raw = (root / "raw.zip").read_bytes()

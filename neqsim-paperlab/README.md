@@ -134,7 +134,7 @@ command   routing                  (via tools)     (EOS/ref)                   r
 |-------------|-------------------|
 | **Scan** (discover opportunities) | Identifies untested code, missing validations, novel but undocumented features |
 | **Plan** (design study) | Defines what NeqSim needs to compute — gaps become implementation tickets |
-| **Algorithm** (propose improvements) | New Java classes, solver improvements, bug fixes written into `src/main/java/` |
+| **Algorithm** (propose improvements) | New Java classes, solver improvements, bug fixes written into `neqsim-process/src/main/java/` |
 | **Benchmark** (run experiments) | Exercises NeqSim at scale — catches edge cases and performance issues |
 | **Validation** (verify claims) | Compares NeqSim output to literature/experiments — calibrates model accuracy |
 | **Paper accepted** | Validated code is merged; the paper serves as permanent documentation |

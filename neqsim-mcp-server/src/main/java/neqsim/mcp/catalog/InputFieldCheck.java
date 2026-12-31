@@ -37,8 +37,8 @@ import neqsim.mcp.runners.FlatArguments;
 public final class InputFieldCheck {
   /** Tools with an input schema that lists every field the runner reads. */
   static final Set<String> COMPLETE_SCHEMAS = Set.of("run_flash", "get_property_table", "get_phase_envelope",
-      "run_pipeline", "run_relief", "design_utilities", "run_field_economics", "run_bioprocess", "run_sil", "run_lopa",
-      "run_flare_network");
+      "run_pipeline", "run_water_hammer", "run_chemistry", "run_relief", "design_utilities", "run_field_economics",
+      "run_bioprocess", "run_sil", "run_lopa", "run_flare_network");
 
   /** Notes that callers add for themselves. They never change a calculation, so they give no warning. */
   private static final Set<String> NOTES = Set.of("name", "id", "tag", "description", "comment", "title", "note",
@@ -48,6 +48,7 @@ public final class InputFieldCheck {
   private static final Set<String> WATER_HAMMER = Set.of("waterhammer", "liquidhammer", "hydraulictransient");
 
   private static final String PIPELINE = "run_pipeline";
+  private static final String HAMMER = "run_water_hammer";
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /** Parsed schemas by tool name. Building the text of a schema again for every call would be a waste of time. */
@@ -91,18 +92,6 @@ public final class InputFieldCheck {
   }
 
   /**
-   * Tells whether unknown-field checking covers this particular request, not just the tool name. The water-hammer route
-   * of the pipeline tool uses a different schema and must not be reported as checked.
-   *
-   * @param toolName snake_case tool name
-   * @param arguments input of the tool
-   * @return true if the unknown-field check applies
-   */
-  public static boolean covers(String toolName, JsonObject arguments) {
-    return covers(toolName) && !(PIPELINE.equals(toolName) && isWaterHammer(arguments));
-  }
-
-  /**
    * Finds the fields that a tool does not read.
    *
    * @param toolName snake_case tool name
@@ -110,18 +99,72 @@ public final class InputFieldCheck {
    * @return unused fields in the order of the input, empty when there are none or when the tool is not covered
    */
   public static List<UnusedField> find(String toolName, JsonObject arguments) {
-    if (!covers(toolName, arguments)) {
+    if (!covers(toolName)) {
       return Collections.emptyList();
     }
-    JsonObject schema = SCHEMAS.computeIfAbsent(toolName,
-        name -> JsonParser.parseString(SchemaCatalog.getSchema(name, "input")).getAsJsonObject());
-    JsonObject input = withoutUsedUnits(arguments, FlatArguments.toRunnerInput(arguments));
     List<UnusedField> unused = new ArrayList<>();
+    if (HAMMER.equals(toolName) || PIPELINE.equals(toolName) && isWaterHammer(arguments)) {
+      // The pipeline tool hands this input over, so the fields of the water hammer tool count. The field that selects
+      // the analysis has done its work by then.
+      Set<String> selector = isWaterHammer(arguments) ? Set.of("analysis", "mode") : Collections.emptySet();
+      collect(schemaOf(HAMMER), arguments, "", selector, unused);
+      return unused;
+    }
+    JsonObject schema = schemaOf(toolName);
+    JsonObject input = withoutUsedUnits(arguments, FlatArguments.toRunnerInput(arguments));
     Set<String> alsoKnown = PIPELINE.equals(toolName)
         ? schema.getAsJsonObject("properties").getAsJsonObject("pipe").getAsJsonObject("properties").keySet()
         : Collections.emptySet();
     collect(schema, input, "", alsoKnown, unused);
     return unused;
+  }
+
+  /**
+   * Returns the parsed input schema of a tool.
+   *
+   * @param toolName snake_case tool name
+   * @return input schema
+   */
+  private static JsonObject schemaOf(String toolName) {
+    return SCHEMAS.computeIfAbsent(toolName,
+        name -> JsonParser.parseString(SchemaCatalog.getSchema(name, "input")).getAsJsonObject());
+  }
+
+  /**
+   * Describes every unread field in the fluids of a process definition, for tools that solve a process as a part of
+   * their work. Such a tool must repeat the warning, since its reply does not show the reply of the process run.
+   *
+   * @param definition process definition, with one area or with {@code areas}
+   * @return one warning for each field, empty when all are read
+   */
+  public static List<String> processFluidWarnings(JsonObject definition) {
+    List<String> warnings = new ArrayList<>();
+    if (definition.has("areas") && definition.get("areas").isJsonObject()) {
+      for (Map.Entry<String, JsonElement> area : definition.getAsJsonObject("areas").entrySet()) {
+        if (area.getValue().isJsonObject()) {
+          for (UnusedField field : findProcessFluidFields(area.getValue().getAsJsonObject())) {
+            String path = "areas." + area.getKey() + "." + field.path();
+            warnings.add(defaultWarning(new UnusedField(path, field.name(), field.suggestion()), "run_process"));
+          }
+        }
+      }
+      return warnings;
+    }
+    for (UnusedField field : findProcessFluidFields(definition)) {
+      warnings.add(defaultWarning(field, "run_process"));
+    }
+    return warnings;
+  }
+
+  /**
+   * Writes the warning for the reply of a tool.
+   *
+   * @param field field that was not read
+   * @param toolName name of the tool
+   * @return warning text
+   */
+  private static String defaultWarning(UnusedField field, String toolName) {
+    return field.message(toolName) + " A default value may be used instead.";
   }
 
   /**
@@ -132,9 +175,8 @@ public final class InputFieldCheck {
    * @return unused top-level fluid fields, qualified by their input path
    */
   public static List<UnusedField> findProcessFluidFields(JsonObject process) {
-    JsonObject schema = SCHEMAS.computeIfAbsent("run_process",
-        name -> JsonParser.parseString(SchemaCatalog.getSchema(name, "input")).getAsJsonObject());
-    JsonObject properties = schema.getAsJsonObject("properties").getAsJsonObject("fluid").getAsJsonObject("properties");
+    JsonObject properties = schemaOf("run_process").getAsJsonObject("properties").getAsJsonObject("fluid")
+        .getAsJsonObject("properties");
     List<UnusedField> unused = new ArrayList<>();
     collectFluidFields(process.get("fluid"), "fluid", properties, Set.of("temperature_C", "pressure_bara"), unused);
     if (process.has("fluids") && process.get("fluids").isJsonObject()) {
@@ -189,17 +231,13 @@ public final class InputFieldCheck {
         ? result.getAsJsonArray("warnings")
         : new JsonArray();
     String reported = warnings.toString();
-    boolean added = false;
     for (UnusedField field : unused) {
       if (!reported.contains("'" + field.name() + "'") && !reported.contains("'" + field.path() + "'")) {
-        warnings.add(field.message(toolName) + " A default value may be used instead.");
-        added = true;
+        warnings.add(defaultWarning(field, toolName));
       }
     }
-    if (!added) {
-      return reply;
-    }
     result.add("warnings", warnings);
+    // The gate is lowered for a field that the runner has named too: its default was still used.
     if (!hasGateBelowPassed(result)) {
       result.add("qualityGate",
           ApiEnvelope.qualityGate("warning", "Calculation completed, but some of the input was not used", true));
@@ -323,6 +361,23 @@ public final class InputFieldCheck {
     Set<String> candidates = new LinkedHashSet<>(properties.keySet());
     candidates.addAll(alsoKnown);
     candidates.removeAll(input.keySet());
-    return FieldNames.similar(name, candidates);
+    String similar = FieldNames.similar(name, candidates);
+    if (similar == null) {
+      // Several names of one quantity, such as length and length_m, are no real ambiguity. Suggest the main name.
+      candidates.removeIf(candidate -> isOtherName(properties.get(candidate)));
+      similar = FieldNames.similar(name, candidates);
+    }
+    return similar;
+  }
+
+  /**
+   * Tells whether a field is only another name for a field of the schema.
+   *
+   * @param field property schema, or null for a field outside the schema
+   * @return true when the description points to the main name
+   */
+  private static boolean isOtherName(JsonElement field) {
+    return field != null && field.getAsJsonObject().has("description")
+        && field.getAsJsonObject().get("description").getAsString().startsWith("Same as ");
   }
 }

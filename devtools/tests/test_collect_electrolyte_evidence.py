@@ -58,7 +58,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         producer = producer or self.producer
         class_name = evidence.PACKAGE + producer
         return self.write(
-            "target/surefire-reports/TEST-" + class_name + ".xml",
+            evidence.SUREFIRE_DIR + "/TEST-" + class_name + ".xml",
             f'<testsuite name="{class_name}" tests="{tests}" failures="{failures}" '
             f'errors="{errors}" skipped="{skipped}"/>',
         )
@@ -651,7 +651,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         )
         self.assertEqual(
             item["provenance"]["path"],
-            "src/test/resources/data/chemistry_benchmarks/"
+            "neqsim-process/src/test/resources/data/chemistry_benchmarks/"
             "electrolyte_cpa_mm_mousavi_loading_kernel_matrix.md",
         )
 
@@ -1079,7 +1079,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
 
     def test_corrupt_xml_is_recorded_and_manifest_survives(self):
         self.write(
-            "target/surefire-reports/TEST-" + evidence.PACKAGE + self.producer + ".xml",
+            f"{evidence.SUREFIRE_DIR}/TEST-{evidence.PACKAGE}{self.producer}.xml",
             "<not-closed",
         )
         manifest, errors = self.collect()
@@ -1105,7 +1105,9 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
     def test_symlink_output_is_rejected_without_copying_target(self):
         self.report()
         secret = self.write("not-an-assessment.txt", "private\n")
-        (self.root / "target" / self.filename).symlink_to(secret)
+        link = self.root / "target" / self.filename
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(secret)
         _, errors = self.collect()
         self.assertIn("symlink", errors[0])
         self.assertFalse((self.output / self.filename).exists())
@@ -1216,7 +1218,10 @@ class EvidenceWorkflowContractTest(unittest.TestCase):
         self.assertNotIn("continue-on-error", collector)
         self.assertCountEqual(
             by_name["Retain slow-test reports"]["with"]["path"].splitlines(),
-            ["target/surefire-reports/", "neqsim-mcp-server/target/surefire-reports/"],
+            [
+                "neqsim-process/target/surefire-reports/",
+                "neqsim-mcp-server/target/surefire-reports/",
+            ],
         )
 
     def test_changes_trigger_full_existing_matrix_and_keep_required_gate(self):

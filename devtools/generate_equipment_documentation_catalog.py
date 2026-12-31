@@ -11,7 +11,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE_ROOT = ROOT / "src" / "main" / "java" / "neqsim" / "process" / "equipment"
+SOURCE_ROOT = (
+    ROOT / "neqsim-process" / "src" / "main" / "java" / "neqsim" / "process" / "equipment"
+)
 CATALOG = ROOT / "docs" / "process" / "equipment" / "equipment_catalog.md"
 
 
@@ -162,6 +164,8 @@ IMPORT = re.compile(r"^import\s+([\w.]+);", re.MULTILINE)
 def read_java_types() -> dict[str, JavaType]:
     """Read public top-level classes and interfaces under the equipment package."""
 
+    if not SOURCE_ROOT.is_dir():
+        raise FileNotFoundError(f"Equipment source directory not found: {SOURCE_ROOT}")
     types: dict[str, JavaType] = {}
     for path in sorted(SOURCE_ROOT.rglob("*.java")):
         # The \\?\ prefix lets Windows open paths longer than MAX_PATH.
@@ -271,7 +275,7 @@ def render_catalog(equipment: Sequence[JavaType]) -> str:
         'description: "Source-backed catalog of every concrete NeqSim ProcessEquipmentInterface implementation, grouped by Java package and linked to its maintained guide."',
         "---",
         "",
-        "This catalog is generated from `src/main/java/neqsim/process/equipment`. It lists every public,",
+        "This catalog is generated from `neqsim-process/src/main/java/neqsim/process/equipment`. It lists every public,",
         "non-abstract class that implements `ProcessEquipmentInterface`, directly or through an equipment",
         "base class. Helper classes, result records, strategies, enums, and interfaces are intentionally",
         "excluded from the equipment count.",
