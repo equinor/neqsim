@@ -61,10 +61,16 @@ The initial blocking rules were selected against clean results for those rules.
 Expand their rulesets once existing findings for the additional rules have been
 fixed or specifically suppressed with a reviewed reason. Do not use global warning
 count allowances. The optional pre-commit hook uses the same blocking PMD rule for
-core and MCP production and test sources. Run it with
-`pre-commit run pmd-unused-locals --all-files`. Core Maven PMD analysis uses the
+core and MCP production and test sources. Run them with
+`pre-commit run pmd-unused-locals --all-files` and
+`pre-commit run pmd-unused-locals-mcp --all-files`. Core Maven PMD analysis uses the
 same Java 17 language level as the core compiler. The MCP POM's code-health profile
 scans the consolidated MCP sources.
+The MCP pre-commit hook uses the dependency-free `.config/pmd-mcp-hook.xml` to
+scan the same production and test sources without building or installing core.
+Its PMD cache is stored under `neqsim-mcp-server/target/pmd-hook` and is rebuilt
+after a clean. Keep its PMD version and rule configuration aligned with the MCP
+POM's `code-health-source` profile; CI continues to run the full source gate.
 
 ## NeqSim thermodynamic-state rules
 
