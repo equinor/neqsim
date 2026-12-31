@@ -45,8 +45,12 @@ public final class SILRunner {
   /** Component type labels admitted by the public tool contract. */
   private static final Set<String> SUPPORTED_COMPONENT_TYPES = new HashSet<String>(
       Arrays.asList("sensor", "logic", "finalelement"));
+  /** JSON serializer configured for readable output. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
+  /**
+   * Creates a utility class with static operations only.
+   */
   private SILRunner() {
   }
 
@@ -324,7 +328,14 @@ public final class SILRunner {
     return value;
   }
 
-  /** Computes component PFD with the canonical NeqSim formulas. */
+  /**
+   * Computes component PFD with the canonical NeqSim formulas.
+   *
+   * @param architecture admitted voting architecture
+   * @param lambdaDu dangerous-undetected failure rate per hour
+   * @param testInterval proof-test interval in hours
+   * @return average probability of failure on demand
+   */
   private static double computePfdForArchitecture(String architecture, double lambdaDu, double testInterval) {
     if ("1oo2".equals(architecture)) {
       return SafetyInstrumentedFunction.calculatePfd1oo2(lambdaDu, testInterval);
@@ -335,13 +346,25 @@ public final class SILRunner {
     return SafetyInstrumentedFunction.calculatePfd1oo1(lambdaDu, testInterval);
   }
 
-  /** Rounds a value for deterministic presentation. */
+  /**
+   * Rounds a value for deterministic presentation.
+   *
+   * @param value value to round
+   * @param decimals number of decimal places
+   * @return rounded value
+   */
   private static double round(double value, int decimals) {
     double factor = Math.pow(10, decimals);
     return Math.round(value * factor) / factor;
   }
 
-  /** Returns a stable fail-closed error response. */
+  /**
+   * Returns a stable fail-closed error response.
+   *
+   * @param code machine-readable error code
+   * @param message human-readable error message
+   * @return JSON error response
+   */
   private static String errorJson(String code, String message) {
     JsonObject error = new JsonObject();
     error.addProperty("status", "error");

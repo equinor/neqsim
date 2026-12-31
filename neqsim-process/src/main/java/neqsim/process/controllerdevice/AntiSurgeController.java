@@ -738,6 +738,7 @@ public class AntiSurgeController extends ControllerDeviceBaseClass {
 
   /** Immutable anti-surge state appended to the base controller rollback snapshot. */
   private static final class AntiSurgeTransientState implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
 
     /** Compressor associated with the controller. */
@@ -787,6 +788,33 @@ public class AntiSurgeController extends ControllerDeviceBaseClass {
     /** Recycle valve's requested opening. */
     private final double recycleValveTarget;
 
+    /**
+     * Creates a snapshot of the anti-surge controller and recycle-valve state.
+     *
+     * @param compressor compressor associated with the controller
+     * @param recycleValve recycle valve associated with the controller
+     * @param surgeMarginMeasurement configured held margin measurement
+     * @param surgeMarginSetPoint configured margin set point
+     * @param proportionalGain configured proportional gain
+     * @param integralTime configured integral time
+     * @param minOpening configured minimum valve opening
+     * @param maxOpening configured maximum valve opening
+     * @param valveOpening controller valve-opening output
+     * @param integralState accumulated integral term
+     * @param lastMargin last measured surge margin
+     * @param predictiveActionEnabled whether predictive control is enabled
+     * @param predictionHorizon configured prediction horizon
+     * @param marginRateFilterTime configured margin-rate filter time
+     * @param filteredMarginRate filtered margin approach rate
+     * @param predictedMargin predicted surge margin
+     * @param targetValveOpening requested opening before actuator dynamics
+     * @param valveRateLimit configured valve movement rate limit
+     * @param actuatorTimeConstant configured actuator time constant
+     * @param emergencyMargin configured emergency margin
+     * @param emergencyOpening configured emergency valve opening
+     * @param recycleValveOpening physical recycle-valve opening
+     * @param recycleValveTarget requested recycle-valve opening
+     */
     private AntiSurgeTransientState(Compressor compressor, ThrottlingValve recycleValve,
         MeasurementDeviceInterface surgeMarginMeasurement, double surgeMarginSetPoint, double proportionalGain,
         double integralTime, double minOpening, double maxOpening, double valveOpening, double integralState,

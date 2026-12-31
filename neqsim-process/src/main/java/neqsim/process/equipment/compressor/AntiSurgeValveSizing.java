@@ -280,13 +280,21 @@ public class AntiSurgeValveSizing implements Serializable {
   public static class SurgePoint implements Serializable {
     /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
+    /** Compressor speed at the evaluated surge point in rpm. */
     private final double speed;
+    /** Compressor surge flow at the inlet in cubic metres per hour. */
     private final double surgeFlow;
+    /** Compressor mass flow at the surge point in kilograms per hour. */
     private final double massFlow;
+    /** Recycle-valve inlet pressure in bara. */
     private final double valveInletPressure;
+    /** Recycle-valve inlet temperature in degrees Celsius. */
     private final double valveInletTemperature;
+    /** Recycle-valve outlet pressure in bara. */
     private final double valveOutletPressure;
+    /** Whether the recycle-valve flow is choked. */
     private final boolean choked;
+    /** Required valve coefficient in metric Kv units. */
     private final double requiredKv;
 
     /**
@@ -392,8 +400,11 @@ public class AntiSurgeValveSizing implements Serializable {
     private static final long serialVersionUID = 1000L;
     /** US Cv per metric Kv, as used by {@link ThrottlingValve}. */
     private static final double CV_PER_KV = 1.156;
+    /** Evaluated surge-point requirements, one for each speed line. */
     private final List<SurgePoint> points;
+    /** Surge point that determines the largest required valve coefficient. */
     private final SurgePoint governingPoint;
+    /** Capacity multiplier applied to the governing surge-point requirement. */
     private final double capacityFactor;
 
     /**
