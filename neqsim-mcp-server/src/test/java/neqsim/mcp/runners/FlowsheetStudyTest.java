@@ -228,6 +228,15 @@ class FlowsheetStudyTest {
     assertTrue(row(result, "waterDew_C").get("note").getAsString().contains("no water component"));
   }
 
+  /** A dry-carrier cricondenbar cannot satisfy a limit on the wet product. */
+  @Test
+  void reducedCompositionCannotPassCricondenbarLimit() {
+    JsonObject result = blendStudy(0.2, 1.4, "constraints:[{path:'feed',method:'CCB_bara',max:500}]");
+    assertEquals("error", result.get("status").getAsString(), result.toString());
+    assertTrue(result.get("reason").getAsString().contains("excludes aqueous components"));
+    assertFalse(result.has("onSpec"));
+  }
+
   /** The quality gate does not say passed for a product that is off specification. */
   @Test
   void offSpecificationProductGetsWarning() {

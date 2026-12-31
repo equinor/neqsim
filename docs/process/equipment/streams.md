@@ -476,6 +476,10 @@ active. Replacing an attractive-term object also invalidates the result. Custom 
 terms with more than three indexed coefficients should override `getNumberOfParameters()`
 so all coefficients participate in this check.
 
+For wet feeds, `isCricondenEnvelopeAqueousSeparated()` identifies extrema traced
+on a reduced carrier composition. Use those values for screening and retain the
+full-composition basis when evaluating a product specification.
+
 ### Vapor Pressure
 
 ```java

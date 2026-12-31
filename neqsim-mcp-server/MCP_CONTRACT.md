@@ -1000,6 +1000,11 @@ mass-balance gates. Unknown fields, constraints without a numeric `min` or `max`
 and units that do not fit the method are refused before the first trial. Use
 `"readOnly": true` to read a value without a limit.
 
+The `CCT_C` and `CCB_bara` product checks require extrema from the product
+composition. When the envelope trace excluded aqueous components, the
+corresponding row is uncalculated. A fixed-pressure hydrocarbon dew point
+can still establish that a `CCT_C` upper limit is exceeded.
+
 Inventory 1.52 classifies the two process tools as `CONTRACT_TESTED` software
 contracts; neither has a qualified engineering-accuracy benchmark. Inventory
 1.53 separately classifies `characterizeFluid` as `CONTRACT_TESTED` against one

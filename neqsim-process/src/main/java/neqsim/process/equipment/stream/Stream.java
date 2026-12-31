@@ -35,6 +35,7 @@ import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.tracer.AqueousTracerState;
 import neqsim.thermo.tracer.AqueousTracerPartition;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.thermodynamicoperations.phaseenvelopeops.multicomponentenvelopeops.PTPhaseEnvelopeMichelsen;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
 import neqsim.util.exception.InvalidInputException;
 import neqsim.util.unit.PressureUnit;
@@ -74,6 +75,8 @@ public class Stream extends ProcessEquipmentBaseClass
   private transient double[] cachedCricondenTherm = null;
   /** Cached cricondenbar as temperature in Kelvin and pressure in bara. */
   private transient double[] cachedCricondenBar = null;
+  /** Whether the cached envelope extrema exclude traceable aqueous components. */
+  private transient boolean cachedCricondenAqueousSeparated;
 
   protected SystemInterface thermoSystem;
 
@@ -381,6 +384,7 @@ public class Stream extends ProcessEquipmentBaseClass
     hasCachedCricondenEnvelope = false;
     cachedCricondenTherm = null;
     cachedCricondenBar = null;
+    cachedCricondenAqueousSeparated = false;
     cachedRvpStandard = null;
     cachedRvpFluid = null;
     cachedRvpComposition = null;
@@ -1027,6 +1031,8 @@ public class Stream extends ProcessEquipmentBaseClass
           sourcePressureBara);
       cachedCricondenBar = validateCricondenPoint(ops.get("cricondenbar"), "cricondenbar", sourceTemperatureK,
           sourcePressureBara);
+      cachedCricondenAqueousSeparated = ops.getOperation() instanceof PTPhaseEnvelopeMichelsen
+          && ((PTPhaseEnvelopeMichelsen) ops.getOperation()).isAqueousDewLineSeparated();
       cachedCricondenInputSignature = inputSignature;
       hasCachedCricondenEnvelope = cachedCricondenTherm != null && cachedCricondenBar != null;
     }
@@ -1230,6 +1236,18 @@ public class Stream extends ProcessEquipmentBaseClass
   @Override
   public double CCT(String unit) {
     return convertCricondenPoint(calcCricondenPoint("cricondentherm"), unit);
+  }
+
+  /**
+   * Reports whether the current criconden envelope is for a reduced carrier composition after separating the aqueous
+   * dew line. A finite criconden value on this basis is suitable for screening, but does not confirm a wet product
+   * specification. The envelope trace is shared with {@link #CCT(String)} and {@link #CCB(String)}.
+   *
+   * @return true if the trace excluded one or more components from the envelope used for the extrema
+   */
+  public synchronized boolean isCricondenEnvelopeAqueousSeparated() {
+    calcCricondenPoint("cricondentherm");
+    return cachedCricondenAqueousSeparated;
   }
 
   /** {@inheritDoc} */
