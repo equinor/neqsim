@@ -1646,6 +1646,9 @@ public final class SchemaCatalog {
         numberArraySchema("Per-section lengths in metres; values define the twoFluid mesh and must sum to length_m"));
     pipeProps.put("elevationProfile_m",
         numberArraySchema("Per-section elevations in metres for twoFluid; length must match the mesh"));
+    pipeProps.put("cellFaceElevationProfile_m",
+        numberArraySchema("Elevations in metres at the ends of the sections for twoFluid, from inlet to outlet: one "
+            + "value more than there are sections. Use it instead of elevationProfile_m"));
     pipeProps.put("heatTransferCoefficient_W_m2K",
         numberProp("Uniform overall heat-transfer coefficient in W/(m2 K), both solvers. Without it beggsBrill is "
             + "isothermal and twoFluid adiabatic; 0 gives an adiabatic pipe"));
@@ -1676,6 +1679,7 @@ public final class SchemaCatalog {
     PIPE_ALIASES.forEach((alias, field) -> pipeProps.put(alias, Map.of("description", "Same as " + field)));
     pipe.put("properties", pipeProps);
     properties.put("pipe", pipe);
+    properties.put("transient", rateChangeSchema());
 
     schema.put("properties", properties);
     Map<String, Object> replayRoute = new LinkedHashMap<String, Object>();
@@ -1690,6 +1694,51 @@ public final class SchemaCatalog {
     schema.put("anyOf", Arrays.asList(replayRoute, ordinaryRoute));
 
     return GSON.toJson(schema);
+  }
+
+  /**
+   * Describes the rate change over time of a two-fluid pipeline.
+   *
+   * @return schema of the {@code transient} object
+   */
+  private static Map<String, Object> rateChangeSchema() {
+    Map<String, Object> point = new LinkedHashMap<String, Object>();
+    point.put("type", "object");
+    Map<String, Object> pointFields = new LinkedHashMap<String, Object>();
+    pointFields.put("time_s", numberProp("Time in seconds; 0 for the first point"));
+    pointFields.put("massFlow_kg_h", numberProp("Feed rate in kg/h at that time"));
+    point.put("properties", pointFields);
+    point.put("required", Arrays.asList("time_s", "massFlow_kg_h"));
+    point.put("additionalProperties", false);
+    Map<String, Object> schedule = new LinkedHashMap<String, Object>();
+    schedule.put("type", "array");
+    schedule.put("minItems", 1);
+    schedule.put("description",
+        "Feed rate over time, linear between the points. The first point gives the steady start. "
+            + "Two points with the same time make a step");
+    schedule.put("items", point);
+
+    Map<String, Object> fields = new LinkedHashMap<String, Object>();
+    fields.put("duration_s", numberProp("Simulated time in seconds"));
+    fields.put("boundarySchedule", schedule);
+    fields.put("timeStep_s",
+        numberProp("Step in seconds at which the feed rate changes (default 1). The solver divides " + "it further"));
+    fields.put("sampleInterval_s", numberProp(
+        "Interval of the time series in seconds, a multiple of timeStep_s. The " + "default gives about 100 samples"));
+    fields.put("profileInterval_s", numberProp("Interval of the holdup and pressure profiles in seconds, a multiple of "
+        + "timeStep_s. Without it only the first and last profile are returned, with detailLevel FULL"));
+    fields.put("outletPressure_bara", numberProp("Constant outlet pressure in bara. The inlet pressure is then "
+        + "calculated, and pressure_bara only sets the state of the feed. Without it the outlet keeps the pressure of "
+        + "the steady state"));
+    fields.put("maxWallClockTime_s", numberProp(
+        "Calculation time in seconds after which the run stops and returns the " + "finished part (default 90)"));
+    Map<String, Object> change = new LinkedHashMap<String, Object>();
+    change.put("type", "object");
+    change.put("description", "Rate change over time, such as a ramp-up or a turndown, twoFluid only");
+    change.put("properties", fields);
+    change.put("required", Arrays.asList("duration_s", "boundarySchedule"));
+    change.put("additionalProperties", false);
+    return change;
   }
 
   /**

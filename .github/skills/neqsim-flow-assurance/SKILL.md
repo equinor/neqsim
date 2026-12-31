@@ -930,7 +930,12 @@ for (double qgMSm3d : gasRates) {
 > and `waxRiskAssessed` are false and there is no risk result: report "not assessed",
 > never "no risk". NeqSim 3.32.0 and older give 0 sections and `hasWaxRisk: false`
 > there, and ignore both temperatures; compare `temperatureC` with the threshold. Bound expensive solves with
-> `steadyStateMaxWallClockTime_s`. Request `detailLevel: FULL` for spatial
+> `steadyStateMaxWallClockTime_s`. For a ramp-up or turndown add `transient` with `duration_s` and
+> `boundarySchedule` (`time_s`, `massFlow_kg_h`): keep the first rate constant until the outflow has
+> settled, read `qualityGate` and `data.transient.checks`, and quote `peakOutletLiquid` only after a run
+> with about 1.5 times as many sections gives the same peak. NeqSim 4.0.0-alpha.2 and older ignore
+> `transient` without a warning and return the steady state. For a riser give
+> `cellFaceElevationProfile_m` instead of `elevationProfile_m`. Request `detailLevel: FULL` for spatial
 > profiles, `SUMMARY` for engineering KPIs without profiles, or `MINIMUM` for
 > the compact core result. The authoritative object is `TwoFluidPipeResponse`
 > (a `BaseResponse`): preserve it through MCP/report handoffs instead of

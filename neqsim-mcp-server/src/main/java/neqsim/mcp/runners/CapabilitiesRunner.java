@@ -350,7 +350,7 @@ public class CapabilitiesRunner {
         Arrays.asList("components", "pipe"),
         Arrays.asList("solver", "flowRate", "model", "temperature_C", "pressure_bara", "detailLevel",
             "pipe.sectionLengths_m", "pipe.elevationProfile_m", "pipe.heatTransferProfile_W_m2K",
-            "pipe.surfaceTemperatureProfile_C"),
+            "pipe.surfaceTemperatureProfile_C", "pipe.cellFaceElevationProfile_m", "transient"),
         eosModels(), processUnits(), "pipeline-flow",
         Arrays.asList("Beggs and Brill correlation validity depends on flow regime and inclination",
             "Two-fluid predictions require mesh, closure-model, convergence, and timestep review"));

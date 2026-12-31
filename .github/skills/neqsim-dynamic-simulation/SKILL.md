@@ -1,7 +1,7 @@
 ---
 name: neqsim-dynamic-simulation
 description: "Dynamic simulation guidance for NeqSim. USE WHEN: running transient simulations, modeling startup/shutdown, tuning PID controllers, analyzing pressure/level dynamics, performing blowdown/depressurization, or setting up measurement devices and control loops. Covers runTransient, DynamicProcessHelper, controller tuning, and dynamic equipment configuration."
-last_verified: "2026-12-29"
+last_verified: "2026-12-31"
 ---
 
 # Dynamic Simulation Guidance
@@ -54,6 +54,11 @@ shutdown, use `WellToExportDynamics(wellCount, trainCount)` and advance the asse
 `runTransient(dt)`. Use the live area and train accessors for disturbances and observations.
 The [qualification case](../../../docs/simulation/dynamic_simulation_guide.md#well-to-export-control-and-shutdown)
 covers 12 wells and two packages with quasi-steady gathering and fixed disposal pressure.
+
+For a feed-rate change in one line (ramp-up, turndown) call `runPipeline` with `solver: "twoFluid"` and a
+`transient` object; no Java is needed. See the
+[fields and checks](../../../neqsim-mcp-server/docs/API_REFERENCE.md#rate-change-over-time-with-twofluid).
+It has a constant outlet pressure, so use Java for shut-in, line packing and a moving outlet pressure.
 
 For the canonical synthetic wellhead-choke, two-fluid riser and three-phase
 inlet-separator control replay, call `runPipeline` with analysis

@@ -70,6 +70,7 @@ public class PipelineRunner {
   private static final String[] INLET_ELEVATION = {"inletElevation_m"};
   private static final String[] OUTLET_ELEVATION = {"outletElevation_m"};
   private static final String[] ELEVATION_PROFILE = {"elevationProfile_m", "heightProfile_m", "elevationProfile"};
+  private static final String[] FACE_ELEVATION_PROFILE = {"cellFaceElevationProfile_m"};
   private static final String[] ANGLE = {"angle_degrees", "angle_deg"};
   private static final String[] HEAT_TRANSFER_COEFFICIENT = {"heatTransferCoefficient_W_m2K", "uValue_W_m2K",
       "heatTransferCoefficient", "U_value"};
@@ -104,10 +105,10 @@ public class PipelineRunner {
 
   /** Pipe settings that the two-fluid route uses. */
   private static final Set<String> TWO_FLUID_SETTINGS = settingNames(LENGTH, SECTION_LENGTHS, DIAMETER, ROUGHNESS,
-      SECTIONS, ELEVATION_CHANGE, INLET_ELEVATION, OUTLET_ELEVATION, ELEVATION_PROFILE, HEAT_TRANSFER_COEFFICIENT,
-      HEAT_TRANSFER_PROFILE, SURFACE_TEMPERATURE_C, SURFACE_TEMPERATURE_K, SURFACE_TEMPERATURE_PROFILE_C,
-      SURFACE_TEMPERATURE_PROFILE_K, WALL_CLOCK_LIMIT, HYDRATE_TEMPERATURE_C, HYDRATE_TEMPERATURE_K, WAX_TEMPERATURE_C,
-      WAX_TEMPERATURE_K);
+      SECTIONS, ELEVATION_CHANGE, INLET_ELEVATION, OUTLET_ELEVATION, ELEVATION_PROFILE, FACE_ELEVATION_PROFILE,
+      HEAT_TRANSFER_COEFFICIENT, HEAT_TRANSFER_PROFILE, SURFACE_TEMPERATURE_C, SURFACE_TEMPERATURE_K,
+      SURFACE_TEMPERATURE_PROFILE_C, SURFACE_TEMPERATURE_PROFILE_K, WALL_CLOCK_LIMIT, HYDRATE_TEMPERATURE_C,
+      HYDRATE_TEMPERATURE_K, WAX_TEMPERATURE_C, WAX_TEMPERATURE_K);
 
   /** Descriptive entries of a pipe object that never affect a calculation. */
   private static final Set<String> DESCRIPTIVE_ENTRIES = settingNames(
@@ -174,6 +175,7 @@ public class PipelineRunner {
       if (wrongInput != null) {
         return errorJson("INPUT_ERROR", wrongInput, "Correct the value and run again");
       }
+      PipelineRateChange rateChange = readRateChange(input, isTwoFluidSolver(solver));
       SystemInterface fluid = createFluidFromInput(input);
 
       // --- Create feed stream ---
@@ -181,10 +183,16 @@ public class PipelineRunner {
       if (input.has("flowRate")) {
         JsonObject fr = input.getAsJsonObject("flowRate");
         feed.setFlowRate(fr.get("value").getAsDouble(), fr.has("unit") ? fr.get("unit").getAsString() : "kg/hr");
+        if (rateChange != null) {
+          rateChange.checkFeedFlow(feed.getFlowRate("kg/hr"));
+        }
+      }
+      if (rateChange != null) {
+        feed.setFlowRate(rateChange.initialFlow(), "kg/hr");
       }
 
       if (isTwoFluidSolver(solver)) {
-        return runTwoFluid(input, feed, startTime, solvedOutlet);
+        return runTwoFluid(input, feed, startTime, solvedOutlet, rateChange);
       }
 
       // --- Create pipeline ---
@@ -247,6 +255,8 @@ public class PipelineRunner {
       result.add("provenance", GSON.toJsonTree(provenance));
 
       return GSON.toJson(result);
+    } catch (DynamicInput.InvalidField e) {
+      return errorJson("INPUT_ERROR", e.getMessage(), e.getRemediation());
     } catch (Exception e) {
       Throwable cause = e;
       while (cause.getCause() != null && cause.getCause() != cause && cause.getCause().getMessage() != null) {
@@ -259,6 +269,28 @@ public class PipelineRunner {
       return errorJson("PIPELINE_ERROR", "Pipeline simulation failed: " + cause.getMessage(),
           "Check fluid definition and pipeline parameters");
     }
+  }
+
+  /**
+   * Reads the rate change over time. A request that cannot be run in time is refused, because the steady result would
+   * otherwise look like the answer.
+   *
+   * @param input pipeline input
+   * @param twoFluid true when the two-fluid solver is chosen
+   * @return settings of the rate change, or null for a steady state
+   * @throws DynamicInput.InvalidField if the settings are wrong or the solver has no transient
+   */
+  private static PipelineRateChange readRateChange(JsonObject input, boolean twoFluid) {
+    JsonObject pipeInput = getPipeInput(input);
+    if (pipeInput != input && PipelineRateChange.isRequested(pipeInput)) {
+      throw new DynamicInput.InvalidField("transient is inside pipe, where it is not read",
+          "Put transient beside pipe, at the top level of the request");
+    }
+    if (PipelineRateChange.isRequested(input) && !twoFluid) {
+      throw new DynamicInput.InvalidField("The solver beggsBrill has no transient. It only gives a steady state",
+          "Use solver twoFluid, or leave out transient");
+    }
+    return PipelineRateChange.read(input);
   }
 
   /**
@@ -470,12 +502,16 @@ public class PipelineRunner {
    * @param feed configured inlet stream
    * @param startTime calculation start time in epoch milliseconds
    * @param solvedOutlet receiver for the solved outlet stream, or {@code null}
-   * @return response envelope containing a {@link TwoFluidPipeResponse}
+   * @param rateChange rate change to run after the steady state, or {@code null}
+   * @return response envelope containing a {@link TwoFluidPipeResponse}, for the end of the run with a rate change
    */
   private static String runTwoFluid(JsonObject input, Stream feed, long startTime,
-      Consumer<StreamInterface> solvedOutlet) {
+      Consumer<StreamInterface> solvedOutlet, PipelineRateChange rateChange) {
     TwoFluidPipe pipe = new TwoFluidPipe("Pipeline", feed);
     applyTwoFluidConfiguration(pipe, input);
+    if (rateChange != null) {
+      rateChange.configure(pipe);
+    }
     List<String> warnings = twoFluidInputWarnings(pipe, input);
     warnings.addAll(FlashRunner.modelWarnings(feed.getFluid()));
 
@@ -487,8 +523,17 @@ public class PipelineRunner {
     if (pipe.isSteadyStatePressureFloorLimited()) {
       return noPressureLeft(input, pipe);
     }
+    List<String> failures = new ArrayList<String>();
+    if (rateChange != null) {
+      if (!pipe.isSteadyStateConverged()) {
+        warnings.add("The steady state at the start did not converge. Part of the change over time comes from that");
+      }
+      rateChange.run(pipe, startTime);
+      warnings.addAll(rateChange.warnings(pipe));
+      failures.addAll(rateChange.failures(pipe));
+    }
     warnings.addAll(denseCo2Warnings(process));
-    if (solvedOutlet != null) {
+    if (solvedOutlet != null && failures.isEmpty()) {
       solvedOutlet.accept(pipe.getOutletStream());
     }
 
@@ -504,14 +549,28 @@ public class PipelineRunner {
     if (detailLevel != DetailLevel.HIDE) {
       data.add("thermal", describeTwoFluidThermalModel(pipe));
     }
+    if (rateChange != null) {
+      data.add("transient", rateChange.results(pipe, detailLevel == DetailLevel.FULL));
+    }
     result.add("data", data);
 
     ResultProvenance provenance = new ResultProvenance();
     provenance.setCalculationType("pipeline simulation (finite-volume two-fluid model)");
     provenance.setThermodynamicModel(getString(input, "model", "SRK"));
-    provenance.setConverged(pipe.isSteadyStateConverged());
+    provenance.setConverged(pipe.isSteadyStateConverged() && failures.isEmpty());
     provenance.setComputationTimeMs(System.currentTimeMillis() - startTime);
-    publishWarnings(result, warnings, provenance);
+    if (rateChange != null) {
+      provenance.setCalculationType("pipeline rate change over time (finite-volume two-fluid model)");
+      provenance
+          .addAssumption("The outlet pressure is constant, and the composition and temperature of the feed do not "
+              + "change with the rate.");
+      provenance.addLimitation(PipelineRateChange.meshCheck());
+    }
+    failures.addAll(warnings);
+    publishWarnings(result, failures, provenance);
+    if (failures.size() > warnings.size()) {
+      result.add("qualityGate", ApiEnvelope.qualityGate("failed", failures.get(0), true));
+    }
     result.add("provenance", GSON.toJsonTree(provenance));
     return GSON.toJson(result);
   }
@@ -617,7 +676,19 @@ public class PipelineRunner {
         : sectionLengths.length;
 
     double[] elevations = getOptionalDoubleArray(input, pipeInput, ELEVATION_PROFILE);
-    if (elevations == null) {
+    double[] faceElevations = getOptionalDoubleArray(input, pipeInput, FACE_ELEVATION_PROFILE);
+    if (faceElevations != null) {
+      if (elevations != null || getOptionalElement(input, ELEVATION_CHANGE) != null
+          || getOptionalElement(pipeInput, ELEVATION_CHANGE) != null) {
+        throw new IllegalArgumentException(
+            "Give cellFaceElevationProfile_m alone, without elevationProfile_m or elevation_m");
+      }
+      validateProfileLength("cellFaceElevationProfile_m", faceElevations, numberOfSections + 1);
+      if (sectionLengths == null) {
+        pipe.setNumberOfSections(numberOfSections);
+      }
+      pipe.setCellFaceElevationProfile(faceElevations);
+    } else if (elevations == null) {
       elevations = linearElevationProfile(input, pipeInput, numberOfSections);
     }
     if (elevations != null) {
