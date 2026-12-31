@@ -42,6 +42,10 @@ Malformed/non-object report JSON returns `status: error` with `REPORT_ERROR`. A 
 malformed/non-object input, unknown actions, or a missing/non-object `toolOutput`. These errors remain structured through
 the packaged STDIO MCP transport.
 
+`toolOutput` and the `data` of a report are an object or the JSON text of one, with the same result. Text that is cut off
+or that holds something else is refused. The `qualityGate` and `validation` of a refused request name the argument and
+say that no calculation was judged. Only `SOURCE_FAILED` has the gate summary `Calculation failed`.
+
 ## Units, assumptions and determinism
 
 The unit column of `tables` and of the Markdown results is never guessed. The unit comes from the first of these:

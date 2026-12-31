@@ -410,6 +410,44 @@ def test_bridge_schema(client):
     require(result.get("schema") == fields, "schema alias drifted", result)
 
 
+def test_reply_as_json_text(client):
+    """A tool reply means the same as an object and as its JSON text."""
+    source = {"status": "success", "temperature_K": 300.0}
+    source["qualityGate"] = {"verdict": "passed"}
+    request = {"action": "toResultsJson", "sourceRunner": "runFlash"}
+    require(
+        payload(client.bridge({**request, "toolOutput": json.dumps(source)}))
+        == payload(client.bridge({**request, "toolOutput": source})),
+        "bridge result depends on the form of toolOutput",
+        source,
+    )
+    from_text = payload(client.report({"data": json.dumps(source)}))
+    from_object = payload(client.report({"data": source}))
+    require(
+        from_text.get("status") == "success"
+        and from_text.get("tables") == from_object.get("tables"),
+        "report depends on the form of data",
+        from_text,
+    )
+
+
+def test_unreadable_reply_is_not_a_failed_calculation(client):
+    """A cut-off argument is named, and the calculation is not blamed."""
+    for reply, name in (
+        (client.bridge({"toolOutput": '{"status": "succ'}), "toolOutput"),
+        (client.report({"data": '{"status": "succ'}), "data"),
+    ):
+        text = json.dumps(reply)
+        require(
+            reply.get("status") == "error"
+            and f"{name} is not valid JSON" in reply["qualityGate"]["summary"]
+            and "Calculation failed" not in text
+            and "com.google.gson" not in text,
+            "unreadable argument is reported as a failed calculation",
+            reply,
+        )
+
+
 def test_bridge_fail_closed_input(client):
     for request in (
         "{bad json}",
@@ -490,6 +528,11 @@ def main():
         ("results.json bridge", test_bridge_results_json),
         ("bridge repeats source verdict", test_bridge_repeats_source_verdict),
         ("bridge schema", test_bridge_schema),
+        ("reply as JSON text", test_reply_as_json_text),
+        (
+            "unreadable reply is not a failed calculation",
+            test_unreadable_reply_is_not_a_failed_calculation,
+        ),
         ("bridge fail-closed input", test_bridge_fail_closed_input),
         (
             "Phase 0 reporting promotion",

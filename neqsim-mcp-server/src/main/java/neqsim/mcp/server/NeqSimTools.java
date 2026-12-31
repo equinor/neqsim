@@ -1874,8 +1874,8 @@ public class NeqSimTools {
       + "flow_assurance, equipment_design, custom.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Generate report", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String generateReport(@ToolArg(description = "JSON with: 'reportType' (process_summary|pvt_study|"
       + "parametric_sweep|flow_assurance|equipment_design|custom), 'title' (report "
-      + "title), 'data' (the whole reply of runProcess, runPVT, runFlash or another NeqSim tool), "
-      + "optional 'units' (field name to unit; else the unit is read from the end of the field name, "
+      + "title), 'data' (the whole reply of runProcess, runPVT, runFlash or another NeqSim tool, as a "
+      + "JSON object or as its JSON text), optional 'units' (field name to unit; else the unit is read from the end of the field name, "
       + "such as _K, _bara or _kg_s, and is never guessed), 'inputs', 'conclusions', 'author', "
       + "'includeValidation' (true/false), 'includeChartData' (true/false).") String reportJson) {
     String policyBlocked = enforceToolAccess("generateReport");
@@ -1903,7 +1903,7 @@ public class NeqSimTools {
    */
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Convert any MCP tool output into the task_solve results.json format "
-      + "for professional engineering report generation. Takes raw output from any tool "
+      + "for professional engineering report generation. Takes raw output, as a JSON object or as its JSON text, from any tool "
       + "(runFlash, runProcess, runPVT, runPipeline, calculateStandard, runFieldEconomics, etc.), "
       + "extracts key results, validation status, and produces the results.json schema "
       + "consumed by generate_report.py. Use action 'getSchema' for the full schema reference. "

@@ -712,6 +712,10 @@ results, but it repeats what the source says about them:
 The `status` of the reply is `success` when the conversion worked, also for a failed source. Your own `conclusions`
 are used unchanged, so write them yourself for anything that goes into a report.
 
+`toolOutput`, and `data` of `generateReport`, can be the reply as a JSON object or the JSON text of that object. When
+the request cannot be read, the `status` is `error` and the `qualityGate` names the argument and says that no
+calculation was judged.
+
 ---
 
 ## Session Management

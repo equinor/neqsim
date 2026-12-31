@@ -3802,6 +3802,12 @@ def test_bridge_task_workflow_convert():
         r.get("status") == "success",
         r.get("message", ""),
     )
+    check(
+        "bridge convert reads a reply given as JSON text",
+        r.get("qualityGate", {}).get("verdict")
+        == flash_r.get("qualityGate", {}).get("verdict"),
+        str(r.get("qualityGate")),
+    )
 
 
 # --- Plugin tools ---
