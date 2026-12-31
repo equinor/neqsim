@@ -27,7 +27,18 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
 
 /**
- * Splitter class.
+ * Divides one stream into several outlets with the same composition, temperature and pressure.
+ *
+ * <p>
+ * Give the split with {@link #setSplitFactors(double[])} or {@link #setFlowRates(double[], String)}. Without either,
+ * the feed is divided evenly over the outlets, so that no parallel leg runs without flow unnoticed.
+ * {@link #isEvenSplitAssumed()} and {@link #validateSetup()} tell when that default is in use.
+ * </p>
+ *
+ * <pre>{@code
+ * Splitter splitter = new Splitter("compressor trains", gas, 2); // 50 % to each outlet
+ * splitter.setSplitFactors(new double[] {0.7, 0.3}); // 70 % to outlet 0 and 30 % to outlet 1
+ * }</pre>
  *
  * @author Even Solbraa
  * @version $Id: $Id
@@ -102,7 +113,14 @@ public class Splitter extends ProcessEquipmentBaseClass implements SplitterInter
   /** Number of configured outlets. */
   protected int splitNumber = 1;
   /** Fractions of inlet flow directed to the outlets. */
-  double[] splitFactor = new double[1];
+  double[] splitFactor = evenSplit(1);
+  /**
+   * True while the split factors are the even default. False in files saved before this field existed, whose factors
+   * are then taken as given.
+   */
+  private boolean evenSplitAssumed = true;
+  /** Whether the use of the even default has been logged, so that repeated runs do not repeat the message. */
+  private transient boolean evenSplitLogged = false;
   /** Configured outlet flow rates, including any remainder marker. */
   double[] flowRates;
   /** Unit used for configured outlet flow rates. */
@@ -165,14 +183,13 @@ public class Splitter extends ProcessEquipmentBaseClass implements SplitterInter
   }
 
   /**
-   * Constructor for Splitter.
+   * Creates a splitter that divides the inlet evenly until split factors or outlet flow rates are set.
    *
+   * @param name name of splitter
    *
-   * @param name a {@link java.lang.String} object
+   * @param inletStream stream to divide
    *
-   * @param inletStream a {@link neqsim.process.equipment.stream.StreamInterface} object
-   *
-   * @param number_of_splits an int
+   * @param number_of_splits number of outlets, at least one
    */
   public Splitter(String name, StreamInterface inletStream, int number_of_splits) {
     this(name);
@@ -180,24 +197,58 @@ public class Splitter extends ProcessEquipmentBaseClass implements SplitterInter
     this.setInletStream(inletStream);
   }
 
-  /** {@inheritDoc} */
+  /**
+   * Creates split factors that give every outlet the same share of the feed.
+   *
+   * @param outlets number of outlets, at least one
+   * @return one factor per outlet, with the sum 1.0
+   */
+  private static double[] evenSplit(int outlets) {
+    double[] factors = new double[outlets];
+    Arrays.fill(factors, 1.0 / outlets);
+    return factors;
+  }
+
+  /**
+   * Tells whether the outlets share the feed evenly only because no split has been given.
+   *
+   * @return true if there are several outlets and neither split factors nor outlet flow rates have been set for them
+   */
+  public boolean isEvenSplitAssumed() {
+    return evenSplitAssumed && splitNumber > 1;
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * A split that was given for the same number of outlets is kept. With a new number of outlets the earlier split no
+   * longer applies, and the feed is divided evenly until a new split is set.
+   * </p>
+   *
+   * @throws IllegalArgumentException if the number of outlets is less than one
+   */
   @Override
   public void setSplitNumber(int number_of_splits) {
-    if (flowRates != null && flowRates.length != number_of_splits) {
-      flowRates = null;
+    if (number_of_splits < 1) {
+      throw new IllegalArgumentException(
+          "Splitter '" + getName() + "' needs at least one outlet, but got " + number_of_splits);
     }
-    splitNumber = number_of_splits;
-    splitFactor = new double[splitNumber];
-    splitFactor[0] = 1.0;
+    if (number_of_splits != splitNumber || evenSplitAssumed) {
+      flowRates = null;
+      splitNumber = number_of_splits;
+      splitFactor = evenSplit(number_of_splits);
+      evenSplitAssumed = true;
+    }
     if (inletStream != null) {
       setInletStream(inletStream);
     }
   }
 
   /**
-   * setSplitFactors.
+   * Sets the share of the feed that goes to each outlet. The values are weights and are normalized to the sum 1.0.
    *
-   * @param splitFact an array of type double
+   * @param splitFact one weight per outlet; negative values are set to zero
    */
   public void setSplitFactors(double[] splitFact) {
     double sum = 0.0;
@@ -213,6 +264,7 @@ public class Splitter extends ProcessEquipmentBaseClass implements SplitterInter
     }
     splitNumber = splitFact.length;
     flowRates = null;
+    evenSplitAssumed = false;
     setInletStream(inletStream);
   }
 
@@ -230,6 +282,7 @@ public class Splitter extends ProcessEquipmentBaseClass implements SplitterInter
     // The placeholder fractions may match the previous solution even when the new targets do not.
     oldSplitFactor = null;
 
+    evenSplitAssumed = false;
     splitNumber = flowRates.length;
     splitFactor = new double[flowRates.length];
     splitFactor[0] = 1.0;
@@ -439,6 +492,12 @@ public class Splitter extends ProcessEquipmentBaseClass implements SplitterInter
       return;
     }
     double totSplit = 0.0;
+    if (isEvenSplitAssumed() && !evenSplitLogged) {
+      logger.warn(
+          "Splitter '{}' has no split factors or outlet flow rates. The feed is divided evenly over {} outlets.",
+          getName(), splitNumber);
+      evenSplitLogged = true;
+    }
 
     if (flowRates != null) {
       calcSplitFactors();
@@ -563,6 +622,7 @@ public class Splitter extends ProcessEquipmentBaseClass implements SplitterInter
         splits[i] = branchFlows[i] / totalFlow;
       }
       splitFactor = splits;
+      evenSplitAssumed = false; // the downstream units have now decided the split
     }
 
     oldSplitFactor = Arrays.copyOf(splitFactor, splitFactor.length);
@@ -678,6 +738,7 @@ public class Splitter extends ProcessEquipmentBaseClass implements SplitterInter
     thermoSystemCloned = systems[4];
     splitNumber = state.branches.length;
     splitFactor = copy(state.splitFactor);
+    evenSplitAssumed = state.evenSplitAssumed;
     flowRates = copy(state.flowRates);
     oldSplitFactor = copy(state.oldSplitFactor);
     lastComposition = copy(state.lastComposition);
@@ -734,6 +795,8 @@ public class Splitter extends ProcessEquipmentBaseClass implements SplitterInter
     private final int[] aliases;
     /** Captured outlet split factors. */
     private final double[] splitFactor;
+    /** Captured flag for split factors that are the even default. */
+    private final boolean evenSplitAssumed;
     /** Captured configured outlet flow rates. */
     private final double[] flowRates;
     /** Captured split factors used for recalculation checks. */
@@ -783,6 +846,7 @@ public class Splitter extends ProcessEquipmentBaseClass implements SplitterInter
         systems[i] = aliases[i] == -1 && current[i] != null ? current[i].clone() : null;
       }
       splitFactor = copy(source.splitFactor);
+      evenSplitAssumed = source.evenSplitAssumed;
       flowRates = copy(source.flowRates);
       oldSplitFactor = copy(source.oldSplitFactor);
       lastComposition = copy(source.lastComposition);
@@ -835,9 +899,9 @@ public class Splitter extends ProcessEquipmentBaseClass implements SplitterInter
   }
 
   /**
-   * getSplitFactors.
+   * Gets the share of the feed that goes to each outlet. With outlet flow rates, the shares are known after a run.
    *
-   * @return an array of type double
+   * @return one fraction per outlet; the same fraction for all outlets if no split has been set
    */
   public double[] getSplitFactors() {
     return splitFactor;
@@ -896,6 +960,7 @@ public class Splitter extends ProcessEquipmentBaseClass implements SplitterInter
    * <li>Inlet stream is connected</li>
    * <li>Split factors are valid (sum to 1.0, all non-negative)</li>
    * <li>At least one split outlet is defined</li>
+   * <li>A split has been given; otherwise a warning says that the feed is divided evenly</li>
    * </ul>
    *
    * @return validation result with errors and warnings
@@ -923,6 +988,13 @@ public class Splitter extends ProcessEquipmentBaseClass implements SplitterInter
     if (splitNumber <= 0) {
       result.addError("split", "No split outlets defined (splitNumber=" + splitNumber + ")",
           "Set number of splits: splitter.setSplitNumber(2)");
+    }
+
+    // Check: The user has decided the split
+    if (isEvenSplitAssumed()) {
+      result.addWarning("split",
+          "No split factors or outlet flow rates are set; the feed is divided evenly over " + splitNumber + " outlets",
+          "Set the split: splitter.setSplitFactors(new double[]{0.5, 0.5}) or splitter.setFlowRates(...)");
     }
 
     // Check: Split factors are valid

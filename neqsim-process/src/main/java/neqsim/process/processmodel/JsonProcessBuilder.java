@@ -2454,6 +2454,9 @@ public class JsonProcessBuilder {
         }
         ((Splitter) equipment).setSplitFactors(splitFact);
       }
+      if (equipment instanceof Splitter && props.has("splitNumber")) {
+        checkSplitNumber((Splitter) equipment, props);
+      }
       if (equipment instanceof ComponentSplitter && props.has("splitFactors")) {
         JsonArray factors = props.getAsJsonArray("splitFactors");
         double[] splitFact = new double[factors.size()];
@@ -2511,27 +2514,29 @@ public class JsonProcessBuilder {
       applyProperties(equipment, props);
     }
 
-    // If a Splitter was configured with only a splitNumber (no explicit split
-    // factors or per-outlet flow rates), default to an EQUAL split across all
-    // outlets. setSplitNumber alone leaves the factors as [1, 0, ...], sending
-    // 100% of the flow to the first outlet and starving the other branches —
-    // which starves recycle-tear streams and makes cross-connected loops
-    // diverge (runaway flow). An equal split conserves mass and keeps every
-    // branch alive. Applied after applyProperties so it is not overwritten by
-    // the generic reflection handling of the "splitNumber" property.
-    if (equipment instanceof Splitter && unitDef.has("properties")) {
-      JsonObject sp = unitDef.getAsJsonObject("properties");
-      if (sp.has("splitNumber") && !sp.has("splitFactors") && !sp.has("flowRates")) {
-        int nSplits = sp.get("splitNumber").getAsInt();
-        if (nSplits > 0) {
-          double[] equalFactors = new double[nSplits];
-          java.util.Arrays.fill(equalFactors, 1.0 / nSplits);
-          ((Splitter) equipment).setSplitFactors(equalFactors);
-        }
-      }
-    }
-
     return true;
+  }
+
+  /**
+   * Reports a splitNumber that contradicts the number of split factors or outlet flow rates. Applying it would discard
+   * the split that the user gave.
+   *
+   * @param splitter splitter with its factors or flow rates already applied
+   * @param props properties of the splitter, with a splitNumber
+   */
+  private void checkSplitNumber(Splitter splitter, JsonObject props) {
+    String splitField = props.has("flowRates") ? "flowRates" : "splitFactors";
+    if (!props.has(splitField) || !props.get("splitNumber").isJsonPrimitive()
+        || !props.getAsJsonPrimitive("splitNumber").isNumber()) {
+      return;
+    }
+    int outlets = props.getAsJsonArray(splitField).size();
+    if (props.get("splitNumber").getAsDouble() != outlets) {
+      errors.add(new SimulationResult.ErrorDetail("SPLIT_NUMBER_MISMATCH",
+          "Splitter '" + splitter.getName() + "' has splitNumber " + props.get("splitNumber").getAsString() + " but "
+              + outlets + " values in " + splitField,
+          splitter.getName(), "Give one value per outlet in " + splitField + ", or leave out splitNumber"));
+    }
   }
 
   /**
