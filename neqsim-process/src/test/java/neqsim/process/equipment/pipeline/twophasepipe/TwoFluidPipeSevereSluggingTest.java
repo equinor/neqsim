@@ -395,4 +395,19 @@ class TwoFluidPipeSevereSluggingTest {
     pipe.runTransient(5.0, UUID.randomUUID());
     assertThrows(IllegalArgumentException.class, () -> pipe.analyzeSevereSlugging(6.0));
   }
+
+  /**
+   * A caller that divides a study in equal parts can ask for a call that is longer than the largest step by a rounding
+   * error. The remainder is below the resolution of the clock and stopped the run before.
+   */
+  @Test
+  void callLongerThanTheLargestStepByARoundingErrorCompletes() {
+    TwoFluidPipe pipe = pipe(16, GAS_SPACE_M3);
+    pipe.runTransient(8.0, UUID.randomUUID());
+    double call = 0.05000000000000071;
+    pipe.runTransient(call, UUID.randomUUID());
+    assertEquals(1, pipe.getLastMassBalanceReport().getAcceptedSubsteps());
+    assertEquals(call, pipe.getLastMassBalanceReport().getElapsedTimeSeconds(), 0.0);
+    assertEquals(8.05, pipe.getSimulationTime(), 1.0e-12);
+  }
 }

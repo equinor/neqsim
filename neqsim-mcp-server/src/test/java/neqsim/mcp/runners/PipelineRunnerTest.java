@@ -1066,4 +1066,347 @@ class PipelineRunnerTest {
       assertFalse(reply.contains("warnings"), reply);
     }
   }
+
+  /**
+   * Tests for severe slugging in runPipeline, from EvenSol/NeqSim-Colab#1088. The dimensions are those of a laboratory
+   * riser. The oil is n-hexadecane, so the results are not a comparison with its measurements.
+   */
+  @Nested
+  class SevereSlugging {
+    /** The example in neqsim-mcp-server/docs/API_REFERENCE.md. */
+    private static final String DOCUMENTED_REQUEST = """
+        {
+          "solver": "twoFluid",
+          "model": "SRK",
+          "components": {"nitrogen": 0.022, "nC16": 0.978},
+          "temperature_C": 25.0,
+          "pressure_bara": 1.8,
+          "flowRate": {"value": 7000, "unit": "kg/hr"},
+          "pipe": {
+            "diameter_m": 0.0762,
+            "roughness_m": 1.5e-6,
+            "sectionLengths_m": [2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5],
+            "cellFaceElevationProfile_m": [0, -0.125, -0.25, -0.375, -0.5, -0.625, -0.75, -0.875, -1,
+              1.5, 4, 6.5, 9, 11.5, 14]
+          },
+          "severeSlugging": {
+            "upstreamGasVolume_m3": 0.08,
+            "outletPressure_bara": 1.01325,
+            "duration_s": 600,
+            "warmUp_s": 60
+          }
+        }""";
+
+    private static JsonObject request() {
+      return JsonParser.parseString(DOCUMENTED_REQUEST).getAsJsonObject();
+    }
+
+    private static JsonObject settings(JsonObject request) {
+      return request.getAsJsonObject("severeSlugging");
+    }
+
+    private static JsonObject solve(JsonObject request) {
+      return JsonParser.parseString(PipelineRunner.run(request.toString())).getAsJsonObject();
+    }
+
+    private static JsonObject result(JsonObject reply) {
+      assertEquals("success", reply.get("status").getAsString(), reply.toString());
+      return reply.getAsJsonObject("data").getAsJsonObject("severeSlugging");
+    }
+
+    private static double number(JsonObject object, String name) {
+      return object.get(name).getAsDouble();
+    }
+
+    private static void assertRefused(JsonObject request, String text) {
+      JsonObject reply = solve(request);
+      assertEquals("error", reply.get("status").getAsString(), text);
+      assertTrue(reply.toString().contains("INPUT_ERROR"), reply.toString());
+      assertTrue(reply.toString().contains(text), text + " is not in " + reply);
+    }
+
+    /** The riser fills and blows out again and again, and all mass is accounted for. */
+    @Test
+    void documentedRequestCyclesAndConservesMass() {
+      JsonObject request = request();
+      request.getAsJsonObject("pipe").addProperty("waxAppearanceTemperature_C", 0.0);
+      JsonObject reply = solve(request);
+      JsonObject result = result(reply);
+      assertFalse(reply.has("qualityGate") && !"passed".equals(verdict(reply)), reply.get("warnings") + "");
+      assertTrue(result.get("completed").getAsBoolean());
+
+      JsonObject cycles = result.getAsJsonObject("cycles");
+      assertTrue(cycles.get("repeatedUnloading").getAsBoolean(), cycles.toString());
+      assertTrue(number(cycles, "completedCycles") >= 5);
+      assertTrue(number(cycles, "swingToRiserHead") > 0.5, cycles.toString());
+      assertTrue(number(cycles, "minimumOutletLiquid_kg_h") < 0.1 * 7000.0);
+      assertTrue(number(cycles, "maximumOutletLiquid_kg_h") > 2.0 * 7000.0);
+
+      // Recalculated here from the reply: feed = outflow + change in the line + change in the gas space.
+      JsonObject balance = result.getAsJsonObject("massBalance");
+      double explained = number(balance, "upstreamGasChange_kg");
+      for (String phase : new String[] {"gas", "oil", "water"}) {
+        JsonObject masses = balance.getAsJsonObject(phase);
+        explained += number(masses, "outlet_kg") + number(masses, "final_kg") - number(masses, "initial_kg");
+      }
+      assertEquals(7000.0 / 6.0, explained, 1.0e-6);
+      assertTrue(number(balance, "largestRelativeResidual") < 1.0e-9);
+
+      // The samples hold the whole outflow, although they are much longer than a solver step.
+      JsonArray oil = result.getAsJsonObject("timeSeries").getAsJsonArray("outletOilMassFlow_kg_h");
+      assertEquals(200, oil.size());
+      double produced = 0.0;
+      for (JsonElement sample : oil) {
+        produced += sample.getAsDouble() * 3.0 / 3600.0;
+      }
+      assertEquals(number(balance.getAsJsonObject("oil"), "outlet_kg"), produced, 1.0e-2);
+      assertFalse(result.has("profiles"));
+      assertTrue(reply.getAsJsonObject("provenance").getAsJsonArray("limitations").toString().contains("mesh"));
+    }
+
+    /** One long call of the Java API gives the same cycle as the short calls of the JSON route. */
+    @Test
+    void agreesWithTheJavaApi() {
+      JsonObject cycles = result(solve(request())).getAsJsonObject("cycles");
+
+      SystemSrkEos fluid = new SystemSrkEos(298.15, 1.8);
+      fluid.addComponent("nitrogen", 0.022);
+      fluid.addComponent("nC16", 0.978);
+      fluid.setMixingRule("classic");
+      fluid.setMultiPhaseCheck(true);
+      Stream feed = new Stream("feed", fluid);
+      feed.setFlowRate(7000.0, "kg/hr");
+      feed.run();
+      TwoFluidPipe pipe = new TwoFluidPipe("pipe", feed);
+      pipe.setLength(35.0);
+      pipe.setDiameter(0.0762);
+      pipe.setRoughness(1.5e-6);
+      double[] lengths = new double[14];
+      java.util.Arrays.fill(lengths, 2.5);
+      pipe.setSectionLengths(lengths);
+      pipe.setCellFaceElevationProfile(
+          new double[] {0, -0.125, -0.25, -0.375, -0.5, -0.625, -0.75, -0.875, -1, 1.5, 4, 6.5, 9, 11.5, 14});
+      pipe.setOutletPressure(1.01325, "bara");
+      pipe.configureSevereSlugging(0.08);
+      pipe.run();
+      pipe.runTransient(600.0, UUID.randomUUID());
+      TwoFluidPipe.SluggingCycleReport expected = pipe.analyzeSevereSlugging(60.0);
+
+      double period = expected.inletPressure().getPeriodSeconds();
+      double swing = expected.inletPressure().getMedianCyclePeakToPeak() / 1.0e5;
+      assertEquals(period, number(cycles, "period_s"), 0.02 * period);
+      assertEquals(swing, number(cycles, "medianPeakToPeakInletPressure_bar"), 0.02 * swing);
+      assertEquals(expected.peakLiquidSurgeKg(), number(cycles, "peakLiquidSurge_kg"),
+          0.05 * expected.peakLiquidSurgeKg());
+    }
+
+    /** Without gas behind the liquid there is nothing to blow the riser out, and small waves are not called slugs. */
+    @Test
+    void lineWithoutUpstreamGasSettles() {
+      JsonObject request = request();
+      settings(request).addProperty("upstreamGasVolume_m3", 0);
+      JsonObject cycles = result(solve(request)).getAsJsonObject("cycles");
+      assertFalse(cycles.get("repeatedUnloading").getAsBoolean(), cycles.toString());
+      assertEquals(0, cycles.get("liquidBlowouts").getAsInt());
+      assertFalse(cycles.has("period_s"), cycles.toString());
+      assertTrue(!cycles.has("swingToRiserHead") || number(cycles, "swingToRiserHead") < 0.05, cycles.toString());
+    }
+
+    /** The statistics come from the solver steps, so one long sample does not hide the cycle. */
+    @Test
+    void sampleIntervalDoesNotChangeTheCycle() {
+      JsonObject request = request();
+      double period = number(result(solve(request)).getAsJsonObject("cycles"), "period_s");
+      settings(request).addProperty("sampleInterval_s", 1000);
+      JsonObject result = result(solve(request));
+      assertEquals(1, result.getAsJsonObject("timeSeries").getAsJsonArray("time_s").size());
+      assertEquals(period, number(result.getAsJsonObject("cycles"), "period_s"), 1.0e-6 * period);
+    }
+
+    @Test
+    void profilesAreAtTheirInterval() {
+      JsonObject request = request();
+      settings(request).addProperty("duration_s", 25);
+      settings(request).addProperty("warmUp_s", 0);
+      settings(request).addProperty("profileInterval_s", 10);
+      JsonObject result = result(solve(request));
+      JsonArray profiles = result.getAsJsonArray("profiles");
+      double[] times = {0.0, 10.0, 20.0, 25.0};
+      assertEquals(times.length, profiles.size());
+      for (int i = 0; i < times.length; i++) {
+        JsonObject profile = profiles.get(i).getAsJsonObject();
+        assertEquals(times[i], number(profile, "time_s"), 1.0e-6);
+        assertEquals(14, profile.getAsJsonArray("liquidHoldup").size());
+        assertEquals(14, profile.getAsJsonArray("pressure_bara").size());
+      }
+      assertEquals(14, result.getAsJsonArray("position_m").size());
+    }
+
+    /** Two or fewer cycles are not enough to say that they repeat. */
+    @Test
+    void shortRunSaysThatTheCycleIsNotKnown() {
+      JsonObject request = request();
+      settings(request).addProperty("duration_s", 100);
+      settings(request).addProperty("warmUp_s", 10);
+      JsonObject reply = solve(request);
+      assertFalse(result(reply).getAsJsonObject("cycles").get("repeatedUnloading").getAsBoolean());
+      assertTrue(reply.get("warnings").toString().contains("Use a longer severeSlugging.duration_s"), reply + "");
+      assertEquals("warning", verdict(reply));
+    }
+
+    /** The time limit gives the finished part, a failed gate and no invented statistics. */
+    @Test
+    void timeLimitReturnsTheFinishedPart() {
+      JsonObject request = request();
+      settings(request).addProperty("maxWallClockTime_s", 1.0e-6);
+      JsonObject reply = solve(request);
+      JsonObject result = result(reply);
+      assertFalse(result.get("completed").getAsBoolean());
+      assertEquals(3.0, number(result, "reachedTime_s"), 1.0e-9);
+      assertTrue(result.get("stopReason").getAsString().contains("maxWallClockTime_s"));
+      assertTrue(result.getAsJsonObject("cycles").has("notAvailable"));
+      assertFalse(result.getAsJsonObject("cycles").has("period_s"));
+      assertEquals("failed", verdict(reply));
+      assertFalse(reply.getAsJsonObject("provenance").get("converged").getAsBoolean());
+    }
+
+    /** A solver that stops inside a call keeps the accepted steps, and the balance covers them. */
+    @Test
+    void solverFailureReturnsTheAcceptedPart() {
+      PipelineSevereSlugging study = PipelineSevereSlugging.read(request());
+      SystemSrkEos fluid = new SystemSrkEos(298.15, 1.8);
+      fluid.addComponent("nitrogen", 0.022);
+      fluid.addComponent("nC16", 0.978);
+      fluid.setMixingRule("classic");
+      Stream feed = new Stream("feed", fluid);
+      feed.setFlowRate(7000.0, "kg/hr");
+      study.prepareFeed(feed, true);
+      TwoFluidPipe pipe = new TwoFluidPipe("pipe", feed);
+      pipe.setLength(35.0);
+      pipe.setDiameter(0.0762);
+      pipe.setNumberOfSections(14);
+      pipe.setCellFaceElevationProfile(
+          new double[] {0, -0.125, -0.25, -0.375, -0.5, -0.625, -0.75, -0.875, -1, 1.5, 4, 6.5, 9, 11.5, 14});
+      study.configure(pipe);
+      pipe.run();
+      pipe.setMaximumTransientSubsteps(3);
+      study.run(pipe, System.currentTimeMillis());
+
+      JsonObject result = study.results(pipe, true);
+      double reached = number(result, "reachedTime_s");
+      assertTrue(reached > 0.0 && reached < 3.0, "reached " + reached);
+      assertEquals(pipe.getSimulationTime(), reached, 1.0e-9);
+      assertTrue(number(result.getAsJsonObject("massBalance"), "largestRelativeResidual") < 1.0e-9);
+      assertTrue(study.failures(pipe).get(0).contains("The solver stopped"), study.failures(pipe).toString());
+    }
+
+    /** The outlet at the end is one moment of the cycle, so no next calculation can start from it. */
+    @Test
+    void outletIsNotHandedToTheNextStep() {
+      JsonObject request = request();
+      settings(request).addProperty("duration_s", 10);
+      settings(request).remove("warmUp_s");
+      AtomicInteger outlets = new AtomicInteger();
+      String reply = PipelineRunner.run(request.toString(), outlet -> outlets.incrementAndGet());
+      assertTrue(result(JsonParser.parseString(reply).getAsJsonObject()).get("completed").getAsBoolean());
+      assertEquals(0, outlets.get());
+    }
+
+    /** The gas amount is fixed at the feed pressure, so a feed pressure far from the line pressure is reported. */
+    @Test
+    void feedPressureFarFromTheLinePressureIsReported() {
+      JsonObject request = request();
+      request.add("components", JsonParser.parseString("{'methane':0.1,'propane':0.3,'nC16':0.6}"));
+      settings(request).addProperty("duration_s", 10);
+      settings(request).remove("warmUp_s");
+      request.addProperty("pressure_bara", 4.0);
+      JsonObject reply = solve(request);
+      assertTrue(result(reply).get("completed").getAsBoolean());
+      assertTrue(reply.get("warnings").toString().contains("keeps the phase split of the feed at 4 bara"), reply + "");
+      assertFalse(solve(request()).toString().contains("keeps the phase split of the feed at"));
+    }
+
+    @Test
+    void otherSolverWrongPlaceAndMixedStudiesAreRefused() {
+      JsonObject request = request();
+      request.remove("solver");
+      assertRefused(request, "beggsBrill has no severeSlugging");
+
+      request = request();
+      request.getAsJsonObject("pipe").add("severeSlugging", request.remove("severeSlugging"));
+      assertRefused(request, "severeSlugging is inside pipe");
+
+      request = request();
+      request.add("transient", JsonParser.parseString("{'duration_s':10}"));
+      assertRefused(request, "can not be used in one request");
+    }
+
+    @Test
+    void feedAndHeatTransferThatDoNotFitAreRefused() {
+      JsonObject request = request();
+      request.remove("flowRate");
+      assertRefused(request, "needs a flowRate above zero");
+
+      request = request();
+      request.getAsJsonObject("flowRate").addProperty("value", 0);
+      assertRefused(request, "needs a flowRate above zero");
+
+      request = request();
+      request.add("components", JsonParser.parseString("{'nitrogen':1.0}"));
+      assertRefused(request, "The feed is not gas with liquid at 1.8 bara");
+
+      request = request();
+      request.add("components", JsonParser.parseString("{'nC16':1.0}"));
+      assertRefused(request, "The feed is not gas with liquid");
+
+      for (String name : new String[] {"heatTransferCoefficient_W_m2K", "uValue_W_m2K", "surfaceTemperature_C"}) {
+        request = request();
+        request.getAsJsonObject("pipe").addProperty(name, 5.0);
+        assertRefused(request, "can not be used with severeSlugging");
+      }
+    }
+
+    @Test
+    void wrongSettingsAreRefused() {
+      String[][] cases = {{"upstreamGasVolume_m3", null, "it is missing"},
+          {"upstreamGasVolume_m3", "-1", "can not be negative"}, {"outletPressure_bara", null, "it is missing"},
+          {"outletPressure_bara", "0", "must be above zero"}, {"duration_s", null, "it is missing"},
+          {"duration_s", "-5", "must be above zero"}, {"duration_s", "'long'", "a finite number"},
+          {"warmUp_s", "600", "must be between 0 and duration_s"},
+          {"warmUp_s", "-1", "must be between 0 and duration_s"}, {"sampleInterval_s", "0", "must be above zero"},
+          {"sampleInterval_s", "0.1", "more than 2000 samples"}, {"profileInterval_s", "0.1", "more than 2000 samples"},
+          {"profileInterval_s", "1", "more than 200 profiles"}, {"maxWallClockTime_s", "0", "must be above zero"},
+          {"duration_seconds", "600", "duration_seconds"}};
+      for (String[] wrong : cases) {
+        JsonObject request = request();
+        settings(request).remove(wrong[0]);
+        if (wrong[1] != null) {
+          settings(request).add(wrong[0], JsonParser.parseString(wrong[1]));
+        }
+        assertRefused(request, wrong[2]);
+      }
+      JsonObject request = request();
+      settings(request).addProperty("sampleInterval_s", 4);
+      settings(request).addProperty("profileInterval_s", 10);
+      assertRefused(request, "must be a multiple of sampleInterval_s");
+
+      request = request();
+      request.addProperty("severeSlugging", true);
+      assertRefused(request, "severeSlugging");
+    }
+
+    /** The published schema knows every field that the runner reads. */
+    @Test
+    void schemaHasTheFields() {
+      String checked = InputFieldCheck.addWarnings("run_pipeline", DOCUMENTED_REQUEST, "{\"status\":\"success\"}");
+      assertFalse(checked.contains("severeSlugging"), checked);
+      JsonObject schema = JsonParser.parseString(SchemaCatalog.pipelineInputSchema()).getAsJsonObject();
+      JsonObject fields = schema.getAsJsonObject("properties").getAsJsonObject("severeSlugging")
+          .getAsJsonObject("properties");
+      assertEquals(7, fields.size());
+      for (String name : settings(request()).keySet()) {
+        assertTrue(fields.has(name), name);
+      }
+    }
+  }
 }

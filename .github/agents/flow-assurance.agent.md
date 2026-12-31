@@ -221,7 +221,8 @@ section-length, elevation, U-value, and ambient-temperature arrays and request
 `hydrateFormationTemperature_C` and `waxAppearanceTemperature_C`; `hydrateRiskAssessed: false`
 means that nothing was checked, not that the line is safe. For a ramp-up or turndown add
 `transient` with `boundarySchedule` to the `twoFluid` request, and confirm the outflow peak
-on a finer mesh. Preserve the returned
+on a finer mesh. For a flowline and riser that may cycle, add `severeSlugging` instead and answer from
+`cycles`, not from `screening`. Preserve the returned
 `TwoFluidPipeResponse` as the agent-to-report handoff; do not create a parallel
 response schema. Gate the result on convergence, pressure-floor, and wall-clock
 findings, then apply the steady/transient limitations in the loaded

@@ -1377,7 +1377,8 @@ public class NeqSimTools {
       + "Without a coefficient Beggs & Brill is isothermal and two-fluid is adiabatic; data.thermal states the "
       + "model used. Only the two-fluid solver accepts nonuniform length, elevation, heat-transfer, and "
       + "ambient-temperature profiles. With 'transient' it also runs a rate change over time (ramp-up, turndown) and "
-      + "returns time series of outlet flow, inlet pressure and liquid inventory. "
+      + "returns time series of outlet flow, inlet pressure and liquid inventory. With 'severeSlugging' it finds out if a "
+      + "flowline and riser cycle by severe slugging, and returns period, pressure swing and liquid surge. "
       + "Settings that the solver ignores are named in 'warnings'.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Run pipeline", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runPipeline(@ToolArg(description = "JSON specification with: 'components' (composition map), "
       + "'model' (SRK/PR), 'temperature_C', 'pressure_bara', "
@@ -1388,7 +1389,9 @@ public class NeqSimTools {
       + "heatTransferCoefficient_W_m2K and surfaceTemperature_C/K (both solvers), or "
       + "heatTransferProfile_W_m2K and surfaceTemperatureProfile_C/K (twoFluid only)}), "
       + "optional 'transient' (twoFluid only: {duration_s, timeStep_s, sampleInterval_s, outletPressure_bara, "
-      + "boundarySchedule: [{time_s, massFlow_kg_h}, ...]}).") String pipelineJson) {
+      + "boundarySchedule: [{time_s, massFlow_kg_h}, ...]}), "
+      + "optional 'severeSlugging' (twoFluid only: {upstreamGasVolume_m3, outletPressure_bara, duration_s, warmUp_s, "
+      + "sampleInterval_s, profileInterval_s}).") String pipelineJson) {
     String policyBlocked = enforceToolAccess("runPipeline");
     if (policyBlocked != null) {
       return policyBlocked;

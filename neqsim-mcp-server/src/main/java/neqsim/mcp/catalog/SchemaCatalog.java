@@ -1680,6 +1680,7 @@ public final class SchemaCatalog {
     pipe.put("properties", pipeProps);
     properties.put("pipe", pipe);
     properties.put("transient", rateChangeSchema());
+    properties.put("severeSlugging", severeSluggingSchema());
 
     schema.put("properties", properties);
     Map<String, Object> replayRoute = new LinkedHashMap<String, Object>();
@@ -1739,6 +1740,37 @@ public final class SchemaCatalog {
     change.put("required", Arrays.asList("duration_s", "boundarySchedule"));
     change.put("additionalProperties", false);
     return change;
+  }
+
+  /**
+   * Describes the severe-slugging calculation of a flowline and riser.
+   *
+   * @return schema of the {@code severeSlugging} object
+   */
+  private static Map<String, Object> severeSluggingSchema() {
+    Map<String, Object> fields = new LinkedHashMap<String, Object>();
+    fields.put("upstreamGasVolume_m3", numberProp("Gas space in m3 that is connected to the inlet and is not part of "
+        + "the pipe, at line conditions; 0 for none. It has a large influence on the cycle"));
+    fields.put("outletPressure_bara", numberProp("Constant pressure of the separator in bara"));
+    fields.put("duration_s", numberProp("Simulated time in seconds. Cover the warm-up and at least three cycles"));
+    fields.put("warmUp_s",
+        numberProp("Time in seconds at the start that the statistics leave out (default 20 % of duration_s)"));
+    fields.put("sampleInterval_s", numberProp("Interval of the time series in seconds (default about 200 samples). It "
+        + "has no influence on the cycle statistics"));
+    fields.put("profileInterval_s", numberProp("Interval of the holdup and pressure profiles in seconds, a multiple of "
+        + "sampleInterval_s. Without it no profiles are returned"));
+    fields.put("maxWallClockTime_s",
+        numberProp("Calculation time in seconds after which the run stops and returns the finished part (default 90)"));
+    Map<String, Object> slugging = new LinkedHashMap<String, Object>();
+    slugging.put("type", "object");
+    slugging.put("description",
+        "Severe slugging of a flowline and riser at a constant feed rate, twoFluid only. Gives "
+            + "a screening, the cycle (period, pressure swing, liquid surge) and the mass balance. Give the riser with "
+            + "pipe.sectionLengths_m and pipe.cellFaceElevationProfile_m");
+    slugging.put("properties", fields);
+    slugging.put("required", Arrays.asList("upstreamGasVolume_m3", "outletPressure_bara", "duration_s"));
+    slugging.put("additionalProperties", false);
+    return slugging;
   }
 
   /**

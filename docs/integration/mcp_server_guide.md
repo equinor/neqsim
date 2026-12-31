@@ -746,6 +746,10 @@ and a `transient` object with `duration_s` and `boundarySchedule`. The reply has
 series of outlet flow, inlet pressure and liquid inventory. Fields, checks and an example:
 [API reference](../../neqsim-mcp-server/docs/API_REFERENCE.md#rate-change-over-time-with-twofluid).
 
+Severe slugging of a flowline and riser runs with a `severeSlugging` object instead. The reply has a
+screening, the cycle (period, pressure swing, liquid surge) and the mass balance. See the
+[API reference](../../neqsim-mcp-server/docs/API_REFERENCE.md#severe-slugging-with-twofluid).
+
 The synthetic wellhead-choke/riser/inlet-separator replay is selected with
 `analysis: "wellToTopsideSlugControl"`. The response contains both open-loop
 and regulated metrics plus sampled time series. Use the committed input in
