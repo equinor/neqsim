@@ -26,9 +26,15 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  *
  * <p>
  * Single-pressure pinch-point model. Steam, saturated-liquid and feedwater enthalpies are calculated with IAPWS-IF97.
- * The superheater and evaporator can only cool the gas to the steam saturation temperature plus the pinch temperature;
- * that duty (times the effectiveness) sets the steam flow. The economiser then heats the feedwater to saturation, but
- * the gas is never cooled below the feedwater temperature plus the approach temperature.
+ * The superheater and evaporator cool the gas to the steam saturation temperature plus the pinch temperature; that duty
+ * sets the steam flow. The economiser then heats the feedwater to saturation, but the gas is never cooled below the
+ * feedwater temperature plus the approach temperature.
+ * </p>
+ *
+ * <p>
+ * The temperature differences alone set the design by default. An effectiveness below 1.0 makes the boiler take up only
+ * that fraction of the heat above the pinch, so the gas leaves the evaporator warmer than the pinch that was set.
+ * {@link #getActualPinchTemperature()} returns the difference that was obtained.
  * </p>
  *
  * <pre>
@@ -54,7 +60,8 @@ public class HRSG extends TwoPortEquipment implements CapacityConstrainedEquipme
   private double steamTemperature = 673.15; // Kelvin (400 C)
   private double feedWaterTemperature = 333.15; // Kelvin (60 C)
   private double approachTemperature = 15.0; // K (minimum approach at pinch)
-  private double effectiveness = 0.85; // heat transfer effectiveness
+  /** Fraction of the heat available down to the temperature limits that is taken up by the steam. */
+  private double effectiveness = 1.0;
   private double heatTransferred = 0.0; // Watts
   private double steamFlowRate = 0.0; // kg/sec
   private double gasOutletTemperature = 0.0; // Kelvin
@@ -64,6 +71,8 @@ public class HRSG extends TwoPortEquipment implements CapacityConstrainedEquipme
   private volatile double steamSaturationTemperature = Double.NaN;
   /** Steam outlet temperature used in the last run, K. */
   private volatile double effectiveSteamTemperature = Double.NaN;
+  /** Gas temperature leaving the evaporator minus steam saturation temperature from the last run, K. */
+  private volatile double actualPinchTemperature = Double.NaN;
   /** Whether the last run was limited by the evaporator pinch. */
   private volatile boolean pinchLimited = false;
   /** Critical pressure of water in MPa. */
@@ -107,6 +116,7 @@ public class HRSG extends TwoPortEquipment implements CapacityConstrainedEquipme
     double pMPa = steamPressure / 10.0;
     boolean supercritical = pMPa >= CRITICAL_PRESSURE_MPA;
     steamSaturationTemperature = supercritical ? Double.NaN : Iapws_if97.tsat_p(pMPa);
+    actualPinchTemperature = Double.NaN;
     pinchLimited = false;
 
     // Steam outlet temperature: at least saturated vapour, at most gas inlet minus approach
@@ -155,6 +165,7 @@ public class HRSG extends TwoPortEquipment implements CapacityConstrainedEquipme
           steamFlowRate = heatTransferred / totalSteamRise;
           pinchLimited = false;
         }
+        actualPinchTemperature = calculateActualPinch(gasIn, gasInletEnthalpy, steamFlowRate * hotSteamRise);
       }
     }
 
@@ -175,6 +186,40 @@ public class HRSG extends TwoPortEquipment implements CapacityConstrainedEquipme
   }
 
   /**
+   * Temperature difference between the gas leaving the evaporator and the boiling water.
+   *
+   * <p>
+   * With full effectiveness and the pinch in control, the hot section duty was calculated from the pinch itself, so the
+   * pinch that was set is returned without another flash. Otherwise the superheater and evaporator took up less heat
+   * than the pinch allows, and the gas temperature follows from its remaining enthalpy.
+   * </p>
+   *
+   * @param gasIn inlet gas used as template (not modified)
+   * @param gasInletEnthalpy total enthalpy of the inlet gas in W
+   * @param hotDuty heat taken up in superheater and evaporator in W
+   * @return temperature difference in K, or NaN without steam production or when the flash fails
+   */
+  private double calculateActualPinch(SystemInterface gasIn, double gasInletEnthalpy, double hotDuty) {
+    if (!(hotDuty > 0.0)) {
+      return Double.NaN;
+    }
+    if (pinchLimited && effectiveness == 1.0) {
+      return pinchTemperature;
+    }
+    SystemInterface gasAfterEvaporator = gasIn.clone();
+    // The answer is above the pinch that was set, so start the search there instead of at the hot inlet
+    gasAfterEvaporator.setTemperature(steamSaturationTemperature + pinchTemperature);
+    try {
+      new ThermodynamicOperations(gasAfterEvaporator).PHflash(gasInletEnthalpy - hotDuty);
+    } catch (Exception ex) {
+      logger.warn("HRSG {}: no actual pinch, the flash of the gas after the evaporator failed: {}", getName(),
+          ex.getMessage());
+      return Double.NaN;
+    }
+    return gasAfterEvaporator.getTemperature() - steamSaturationTemperature;
+  }
+
+  /**
    * Total gas enthalpy at a given temperature and the inlet pressure.
    *
    * @param gas gas system used as template (not modified)
@@ -191,21 +236,37 @@ public class HRSG extends TwoPortEquipment implements CapacityConstrainedEquipme
 
   /**
    * Set the evaporator pinch temperature difference (gas temperature leaving the evaporator minus steam saturation
-   * temperature).
+   * temperature). The boiler reaches this pinch unless the stack limit governs or the effectiveness is below 1.0.
    *
-   * @param pinch pinch temperature difference in K
+   * @param pinch pinch temperature difference in K, zero or higher
+   * @throws IllegalArgumentException if the pinch is negative or not finite
    */
   public void setPinchTemperature(double pinch) {
+    if (!Double.isFinite(pinch) || pinch < 0.0) {
+      throw new IllegalArgumentException("HRSG pinch temperature difference must be zero or higher, got " + pinch);
+    }
     this.pinchTemperature = pinch;
   }
 
   /**
-   * Get the evaporator pinch temperature difference.
+   * Get the evaporator pinch temperature difference that was set. See {@link #getActualPinchTemperature()} for the
+   * result.
    *
    * @return pinch temperature difference in K
    */
   public double getPinchTemperature() {
     return pinchTemperature;
+  }
+
+  /**
+   * Get the evaporator pinch temperature difference obtained in the last run. It is larger than
+   * {@link #getPinchTemperature()} when the stack limit governs or when the effectiveness is below 1.0.
+   *
+   * @return gas temperature leaving the evaporator minus steam saturation temperature in K, or NaN before the first
+   * run, without steam production and for supercritical steam pressure
+   */
+  public double getActualPinchTemperature() {
+    return actualPinchTemperature;
   }
 
   /**
@@ -219,7 +280,9 @@ public class HRSG extends TwoPortEquipment implements CapacityConstrainedEquipme
 
   /**
    * Whether the steam production in the last run was limited by the evaporator pinch point (true) rather than by the
-   * minimum stack temperature (feedwater temperature plus approach) or no steam production (false).
+   * minimum stack temperature (feedwater temperature plus approach) or no steam production (false). With an
+   * effectiveness below 1.0 the steam production is that fraction of what the pinch allows, and this method still
+   * returns true.
    *
    * @return true if the evaporator pinch limits steam production
    */
@@ -365,12 +428,28 @@ public class HRSG extends TwoPortEquipment implements CapacityConstrainedEquipme
   }
 
   /**
-   * Set heat transfer effectiveness.
+   * Set the fraction of the available heat that the steam takes up. The available heat is the heat released when the
+   * gas is cooled to saturation plus pinch, or to feedwater plus approach at supercritical pressure. The default of 1.0
+   * gives the temperature differences that were set. A lower value gives less steam and a larger actual pinch. The
+   * remaining heat stays in the gas, so this is not a heat loss to the surroundings.
    *
-   * @param effectiveness effectiveness factor (0 to 1)
+   * @param effectiveness fraction from 0 to 1
+   * @throws IllegalArgumentException if the value is not finite or outside 0 to 1
    */
   public void setEffectiveness(double effectiveness) {
+    if (!Double.isFinite(effectiveness) || effectiveness < 0.0 || effectiveness > 1.0) {
+      throw new IllegalArgumentException("HRSG effectiveness must be between 0 and 1, got " + effectiveness);
+    }
     this.effectiveness = effectiveness;
+  }
+
+  /**
+   * Get the fraction of the available heat that the steam takes up.
+   *
+   * @return effectiveness from 0 to 1
+   */
+  public double getEffectiveness() {
+    return effectiveness;
   }
 
   /**

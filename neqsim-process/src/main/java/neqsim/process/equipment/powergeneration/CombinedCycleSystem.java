@@ -67,7 +67,7 @@ public class CombinedCycleSystem extends TwoPortEquipment implements CapacityCon
   private double steamPressure = 40.0; // bara
   private double steamTemperature = 673.15; // K (400 C)
   private double hrsgApproachTemperature = 15.0; // K
-  private double hrsgEffectiveness = 0.85;
+  private double hrsgEffectiveness = 1.0; // the HRSG pinch and approach set the steam production
 
   // Steam turbine parameters
   private double steamTurbineEfficiency = 0.85;
@@ -339,11 +339,16 @@ public class CombinedCycleSystem extends TwoPortEquipment implements CapacityCon
   }
 
   /**
-   * Set HRSG heat transfer effectiveness.
+   * Set the fraction of the available exhaust heat that the HRSG takes up. The default of 1.0 lets the HRSG reach its
+   * pinch, see {@link HRSG#setEffectiveness(double)}.
    *
-   * @param effectiveness effectiveness (0 to 1)
+   * @param effectiveness fraction from 0 to 1
+   * @throws IllegalArgumentException if the value is not finite or outside 0 to 1
    */
   public void setHrsgEffectiveness(double effectiveness) {
+    if (!Double.isFinite(effectiveness) || effectiveness < 0.0 || effectiveness > 1.0) {
+      throw new IllegalArgumentException("HRSG effectiveness must be between 0 and 1, got " + effectiveness);
+    }
     this.hrsgEffectiveness = effectiveness;
   }
 

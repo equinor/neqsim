@@ -2,6 +2,7 @@ package neqsim.process.equipment.powergeneration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -161,8 +162,8 @@ class HRSGTest {
     double hSat = Iapws_if97.h_pt(2.5, tsat) * 1000.0;
     double hIn = gasEnthalpy(gas, gas.getTemperature());
     // Unlimited (old) model: cool gas to feedwater + approach
-    double unlimitedSteam = (hIn - gasEnthalpy(gas, 323.15 + 15.0)) * 0.85 / (hSteam - hFw);
-    double pinchSteam = (hIn - gasEnthalpy(gas, tsat + 12.0)) * 0.85 / (hSteam - hSat);
+    double unlimitedSteam = (hIn - gasEnthalpy(gas, 323.15 + 15.0)) / (hSteam - hFw);
+    double pinchSteam = (hIn - gasEnthalpy(gas, tsat + 12.0)) / (hSteam - hSat);
     assertTrue(hrsg.getSteamFlowRate() < unlimitedSteam);
     assertEquals(pinchSteam, hrsg.getSteamFlowRate(), 1.0e-6 * pinchSteam);
     assertTrue(hrsg.getGasOutletTemperature() >= 323.15 + 15.0 - 1.0e-6);
@@ -201,6 +202,116 @@ class HRSGTest {
     assertEquals(0.0, hrsg.getHeatTransferred(), 1.0e-12);
     assertEquals(gas.getTemperature(), hrsg.getGasOutletTemperature(), 0.01);
     assertFalse(hrsg.getPinchLimited());
+  }
+
+  /**
+   * Run the 30 bara, 400 C boiler of EvenSol/NeqSim-Colab#1060 with a 15 K pinch.
+   *
+   * @param gas exhaust gas stream
+   * @param effectiveness effectiveness to set, or null to keep the default
+   * @return HRSG after the run
+   */
+  private HRSG runBoilerWithPinch(Stream gas, Double effectiveness) {
+    HRSG hrsg = new HRSG("HRSG", gas);
+    hrsg.setSteamPressure(30.0);
+    hrsg.setSteamTemperature(400.0, "C");
+    hrsg.setFeedWaterTemperature(45.0, "C");
+    hrsg.setPinchTemperature(15.0);
+    if (effectiveness != null) {
+      hrsg.setEffectiveness(effectiveness);
+    }
+    hrsg.run();
+    return hrsg;
+  }
+
+  /**
+   * Pinch calculated outside the HRSG: remove the superheater and evaporator duty from the gas and flash it.
+   *
+   * @param gas exhaust gas stream
+   * @param hrsg HRSG after the run
+   * @return gas temperature after the evaporator minus boiling temperature in K
+   */
+  private double pinchFromHeatBalance(Stream gas, HRSG hrsg) {
+    double pressureMPa = 3.0;
+    double boiling = Iapws_if97.tsat_p(pressureMPa);
+    double enthalpyRise = Iapws_if97.h_pt(pressureMPa, 673.15) - Iapws_if97.h_pt(pressureMPa, boiling - 1.0e-3);
+    neqsim.thermo.system.SystemInterface sys = gas.getThermoSystem().clone();
+    sys.init(2);
+    new ThermodynamicOperations(sys).PHflash(sys.getEnthalpy() - hrsg.getSteamFlowRate() * enthalpyRise * 1000.0);
+    return sys.getTemperature() - boiling;
+  }
+
+  /** The default boiler reaches the pinch that was set. */
+  @Test
+  void defaultReachesThePinchThatWasSet() {
+    Stream gas = flueGas(520.0);
+    HRSG hrsg = runBoilerWithPinch(gas, null);
+
+    assertEquals(1.0, hrsg.getEffectiveness(), 0.0);
+    assertTrue(hrsg.getPinchLimited());
+    assertEquals(15.0, pinchFromHeatBalance(gas, hrsg), 0.05);
+    assertEquals(15.0, hrsg.getActualPinchTemperature(), 1.0e-9);
+  }
+
+  /** A lower effectiveness gives proportionally less steam, and the actual pinch shows it. */
+  @Test
+  void lowerEffectivenessReportsTheLargerPinch() {
+    Stream gas = flueGas(520.0);
+    HRSG full = runBoilerWithPinch(gas, null);
+    HRSG reduced = runBoilerWithPinch(gas, 0.85);
+
+    assertEquals(0.85 * full.getSteamFlowRate(), reduced.getSteamFlowRate(), 1.0e-9 * full.getSteamFlowRate());
+    assertEquals(15.0, reduced.getPinchTemperature(), 0.0);
+    assertTrue(reduced.getActualPinchTemperature() > 50.0);
+    assertEquals(pinchFromHeatBalance(gas, reduced), reduced.getActualPinchTemperature(), 0.05);
+  }
+
+  /** When the stack limit governs, the steam flow is lower than the pinch allows, so the pinch opens. */
+  @Test
+  void stackLimitOpensThePinch() {
+    HRSG hrsg = new HRSG("LP boiler", flueGas(520.0));
+    hrsg.setSteamPressure(2.0);
+    hrsg.setSteamTemperature(150.0, "C");
+    hrsg.setFeedWaterTemperature(110.0, "C");
+    hrsg.setPinchTemperature(5.0);
+    hrsg.run();
+
+    assertFalse(hrsg.getPinchLimited());
+    assertTrue(hrsg.getSteamFlowRate() > 0.0);
+    assertEquals(110.0 + 15.0, hrsg.getGasOutletTemperature() - 273.15, 0.05);
+    assertTrue(hrsg.getActualPinchTemperature() > 5.0);
+  }
+
+  /** There is no pinch to report before a run, without steam, or without boiling. A rerun clears the old value. */
+  @Test
+  void actualPinchIsNaNWithoutAnEvaporator() {
+    assertTrue(Double.isNaN(new HRSG("not run").getActualPinchTemperature()));
+
+    HRSG hrsg = runBoilerWithPinch(flueGas(520.0), null);
+    hrsg.setSteamPressure(250.0);
+    hrsg.setSteamTemperature(480.0, "C");
+    hrsg.run();
+    assertTrue(hrsg.getSteamFlowRate() > 0.0);
+    assertTrue(Double.isNaN(hrsg.getActualPinchTemperature()));
+
+    assertTrue(Double.isNaN(runBoilerWithPinch(flueGas(200.0), null).getActualPinchTemperature()));
+    assertTrue(Double.isNaN(runBoilerWithPinch(flueGas(520.0), 0.0).getActualPinchTemperature()));
+  }
+
+  /** Values that would cool the gas below the boiling water or create heat are refused. */
+  @Test
+  void impossibleInputsAreRefused() {
+    HRSG hrsg = new HRSG("HRSG");
+    CombinedCycleSystem plant = new CombinedCycleSystem("CCGT");
+    for (double bad : new double[] {-0.1, 1.1, Double.NaN, Double.POSITIVE_INFINITY}) {
+      assertThrows(IllegalArgumentException.class, () -> hrsg.setEffectiveness(bad));
+      assertThrows(IllegalArgumentException.class, () -> plant.setHrsgEffectiveness(bad));
+    }
+    for (double bad : new double[] {-1.0, Double.NaN, Double.POSITIVE_INFINITY}) {
+      assertThrows(IllegalArgumentException.class, () -> hrsg.setPinchTemperature(bad));
+    }
+    assertEquals(1.0, hrsg.getEffectiveness(), 0.0);
+    assertEquals(10.0, hrsg.getPinchTemperature(), 0.0);
   }
 
   @Test
