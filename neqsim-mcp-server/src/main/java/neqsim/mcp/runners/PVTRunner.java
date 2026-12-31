@@ -51,8 +51,10 @@ import neqsim.thermo.util.readwrite.EclipseFluidReadWrite;
  */
 public class PVTRunner {
 
+  /** JSON serializer configured for readable output. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
+  /** Experiment types supported by the PVT runner. */
   private static final List<String> SUPPORTED_EXPERIMENTS = Collections
       .unmodifiableList(Arrays.asList("CME", "CVD", "differentialLiberation", "saturationPressure",
           "saturationTemperature", "separatorTest", "swellingTest", "GOR", "viscosity"));
@@ -296,6 +298,7 @@ public class PVTRunner {
 
   /** Signals that a saturation point was the requested answer and does not exist in the searched range. */
   private static final class NoSaturationPointException extends RuntimeException {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1L;
 
     /**

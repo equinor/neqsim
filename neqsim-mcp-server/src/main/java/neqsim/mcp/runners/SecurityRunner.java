@@ -40,6 +40,7 @@ import com.google.gson.JsonParser;
  */
 public final class SecurityRunner {
 
+  /** JSON serializer configured for readable output and special floating-point values. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /** Registered API keys (in production, these would come from a database or vault). */
@@ -513,6 +514,12 @@ public final class SecurityRunner {
 
     /** Creation timestamp. */
     String createdAt = "";
+
+    /**
+     * Creates an empty user context with the declared defaults.
+     */
+    UserContext() {
+    }
   }
 
   /**
@@ -521,6 +528,12 @@ public final class SecurityRunner {
   static class RateState {
     /** Timestamps of recent requests. */
     private final List<Long> requests = Collections.synchronizedList(new ArrayList<Long>());
+
+    /**
+     * Creates an empty request history.
+     */
+    RateState() {
+    }
 
     /**
      * Attempts to make a request within the rate limit.
@@ -583,6 +596,12 @@ public final class SecurityRunner {
 
     /** Tool invoked. */
     String tool = "";
+
+    /**
+     * Creates an audit entry with the declared defaults.
+     */
+    AuditEntry() {
+    }
 
     /** Result: allowed, denied, rate_limited. */
     String result = "";

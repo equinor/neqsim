@@ -51,15 +51,22 @@ public class AntiSurgeValveSizing implements Serializable {
   /** Upper end of the usual range for installed capacity relative to the surge-point coefficient. */
   public static final double MAX_CAPACITY_FACTOR = 2.2;
 
+  /** Compressor whose surge points define the recycle-valve requirements. */
   private final Compressor compressor;
+  /** Installed valve-capacity multiplier applied to the largest surge-point coefficient. */
   private double capacityFactor = 2.0;
   /** Valve inlet temperature in K; NaN means hot recycle at the compressor discharge temperature. */
   private double valveInletTemperatureK = Double.NaN;
+  /** Pressure drop between the compressor discharge and recycle-valve inlet in bar. */
   private double upstreamPressureDrop = 0.0;
+  /** Pressure drop between the recycle-valve outlet and compressor suction in bar. */
   private double downstreamPressureDrop = 0.0;
+  /** Assumed ratio of valve differential pressure to upstream absolute pressure. */
   private double pressureDropRatioFactor = 0.70;
+  /** Maximum valve opening time used to assess the actuation requirement in seconds. */
   private double maximumOpeningTime = 2.0;
 
+  /** Result of the most recent sizing calculation, or null before sizing. */
   private Result result;
 
   /**
@@ -273,13 +280,21 @@ public class AntiSurgeValveSizing implements Serializable {
   public static class SurgePoint implements Serializable {
     /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
+    /** Compressor speed at the evaluated surge point in rpm. */
     private final double speed;
+    /** Compressor surge flow at the inlet in cubic metres per hour. */
     private final double surgeFlow;
+    /** Compressor mass flow at the surge point in kilograms per hour. */
     private final double massFlow;
+    /** Recycle-valve inlet pressure in bara. */
     private final double valveInletPressure;
+    /** Recycle-valve inlet temperature in degrees Celsius. */
     private final double valveInletTemperature;
+    /** Recycle-valve outlet pressure in bara. */
     private final double valveOutletPressure;
+    /** Whether the recycle-valve flow is choked. */
     private final boolean choked;
+    /** Required valve coefficient in metric Kv units. */
     private final double requiredKv;
 
     /**
@@ -385,8 +400,11 @@ public class AntiSurgeValveSizing implements Serializable {
     private static final long serialVersionUID = 1000L;
     /** US Cv per metric Kv, as used by {@link ThrottlingValve}. */
     private static final double CV_PER_KV = 1.156;
+    /** Evaluated surge-point requirements, one for each speed line. */
     private final List<SurgePoint> points;
+    /** Surge point that determines the largest required valve coefficient. */
     private final SurgePoint governingPoint;
+    /** Capacity multiplier applied to the governing surge-point requirement. */
     private final double capacityFactor;
 
     /**

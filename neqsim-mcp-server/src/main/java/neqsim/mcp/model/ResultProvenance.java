@@ -95,7 +95,9 @@ public class ResultProvenance {
    * @version 1.0
    */
   public static class Convergence {
+    /** Whether the calculation converged. */
     private final boolean converged;
+    /** Human-readable convergence summary. */
     private final String message;
 
     /**

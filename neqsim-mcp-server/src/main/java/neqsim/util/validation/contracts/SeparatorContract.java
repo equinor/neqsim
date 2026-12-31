@@ -33,6 +33,9 @@ public class SeparatorContract implements ModuleContract<Separator> {
   /** Singleton instance. */
   private static final SeparatorContract INSTANCE = new SeparatorContract();
 
+  /**
+   * Creates the singleton contract instance.
+   */
   private SeparatorContract() {
   }
 
