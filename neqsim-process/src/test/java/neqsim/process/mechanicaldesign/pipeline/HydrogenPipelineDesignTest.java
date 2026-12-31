@@ -100,6 +100,14 @@ public class HydrogenPipelineDesignTest extends neqsim.NeqSimTest {
     assertEquals(thickness, design(grade, hydrogen, pressure).getRequiredWallThickness(), 0.012 * thickness);
   }
 
+  /** The strength limit is for hydrogen, so it starts at 0.1 bar hydrogen (NeqSim-Colab issue 1096). */
+  @ParameterizedTest
+  @CsvSource({"X70, 0.0, true", "X80, 0.0, true", "X80, 0.0009, true", "X80, 0.0011, false", "X70, 0.05, false",
+      "X70, 1.0, false", "X52, 1.0, true"})
+  void strengthLimitNeedsHydrogen(String grade, double hydrogenFraction, boolean compatible) {
+    assertEquals(compatible, design(grade, hydrogenFraction, 100.0).isMaterialCompatible());
+  }
+
   @ParameterizedTest
   @CsvSource({"X80, 552", "API 5L X65, 448", "x65, 448", "API 5L X52M PSL2, 358"})
   void gradeIsFoundInTheText(String grade, double strength) {

@@ -394,4 +394,4 @@ double totalPower = comp1.getPower("kW") + comp2.getPower("kW")
 | CO2 injection below fracture P | Check bottomhole P vs formation fracture gradient |
 | Ignoring JT cooling in CO2 expansion | CO2 expands significantly — can cause solid CO2 below -56.6°C. Set `fluid.setSolidPhaseCheck("CO2")` (JSON: `"solidPhaseCheck": "CO2"`); without it a let-down below 5.18 bara gives liquid CO2 that cannot exist, reported as `SOLID_EXPECTED` |
 | Choosing a gas or liquid rule from the phase name | Above 31 °C CO2 is named `gas` at any density. Use `DensePhaseClassifier.isDense(phase)` (MCP: `flash.denseFluid`), which is true for CO2 at 40 °C and 100 bara and false at 100 °C and 100 bara. `CO2FlowCorrections.isDensePhase` only checks temperature and pressure, and is true for both |
-| Hydrogen embrittlement not flagged | Use ASME B31.12 for H2 service; flag H2 partial pressure > limits |
+| Hydrogen embrittlement not flagged | Use ASME B31.12 for H2 service; flag H2 partial pressure > limits. `HydrogenMaterialAssessment` rates austenitic steel (316L, 304L) by its own rules and warns when it uses carbon steel rules for another alloy |
