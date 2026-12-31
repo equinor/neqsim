@@ -17,6 +17,12 @@ import jakarta.enterprise.context.ApplicationScoped;
 public class JsonArgumentGuardrail implements ToolInputGuardrail {
 
   /**
+   * Creates a guardrail for JSON-text MCP arguments.
+   */
+  public JsonArgumentGuardrail() {
+  }
+
+  /**
    * Encodes only the native container shape advertised for each JSON-text argument.
    *
    * @param context the tool call being prepared

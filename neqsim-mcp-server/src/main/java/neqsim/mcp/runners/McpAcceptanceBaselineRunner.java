@@ -34,7 +34,10 @@ import com.google.gson.JsonParser;
  */
 public final class McpAcceptanceBaselineRunner {
 
+  /** Gson serializer configured to retain non-finite values in acceptance evidence. */
   private static final Gson GSON = new GsonBuilder().serializeSpecialFloatingPointValues().create();
+
+  /** Number of executions used to check fixture determinism. */
   private static final int REPEAT_RUN_COUNT = 2;
 
   /** Private constructor for utility class. */
@@ -127,7 +130,12 @@ public final class McpAcceptanceBaselineRunner {
     return baseline;
   }
 
-  /** Executes and measures one catalog fixture. */
+  /**
+   * Executes a catalog fixture twice and records its acceptance measurements.
+   *
+   * @param fixture catalog fixture containing the runner input and expected metadata
+   * @return measured fixture result
+   */
   private static JsonObject measureFixture(JsonObject fixture) {
     String fixtureId = fixture.get("id").getAsString();
     String toolName = fixture.get("executionTool").getAsString();
@@ -208,7 +216,13 @@ public final class McpAcceptanceBaselineRunner {
     return result;
   }
 
-  /** Executes one production runner call and records elapsed wall time. */
+  /**
+   * Executes one production runner call and records elapsed wall time.
+   *
+   * @param toolName name of the runner to execute
+   * @param input serialized runner input
+   * @return runner response and elapsed time
+   */
   private static Observation execute(String toolName, String input) {
     long started = System.nanoTime();
     String responseText = "runFlash".equals(toolName) ? FlashRunner.run(input) : ProcessRunner.run(input);
@@ -217,7 +231,11 @@ public final class McpAcceptanceBaselineRunner {
     return new Observation(response, elapsedMillis);
   }
 
-  /** Builds environment identity for interpreting non-portable measurements. */
+  /**
+   * Builds environment identity for interpreting non-portable measurements.
+   *
+   * @return runtime and operating-system metadata
+   */
   private static JsonObject buildEnvironment() {
     Runtime runtime = Runtime.getRuntime();
     JsonObject environment = new JsonObject();
@@ -233,7 +251,13 @@ public final class McpAcceptanceBaselineRunner {
     return environment;
   }
 
-  /** Builds structural report coverage without claiming subjective usefulness. */
+  /**
+   * Builds structural report coverage without claiming subjective usefulness.
+   *
+   * @param response runner response to inspect
+   * @param toolName name of the runner that produced the response
+   * @return report-coverage evidence
+   */
   private static JsonObject buildReportEvidence(JsonObject response, String toolName) {
     JsonElement reportElement = findReport(response);
     JsonObject evidence = new JsonObject();
@@ -248,7 +272,13 @@ public final class McpAcceptanceBaselineRunner {
     return evidence;
   }
 
-  /** Builds explicit numerical balance coverage and never infers closure from success. */
+  /**
+   * Builds explicit numerical balance coverage and never infers closure from success.
+   *
+   * @param response runner response to inspect
+   * @param toolName name of the runner that produced the response
+   * @return balance-coverage evidence
+   */
   private static JsonObject buildBalanceEvidence(JsonObject response, String toolName) {
     JsonObject evidence = new JsonObject();
     if ("runFlash".equals(toolName)) {
@@ -270,7 +300,13 @@ public final class McpAcceptanceBaselineRunner {
     return evidence;
   }
 
-  /** Recursively finds explicitly named mass, component, or energy balance members. */
+  /**
+   * Recursively finds explicitly named mass, component, or energy balance members.
+   *
+   * @param element JSON value to inspect
+   * @param path path to the current value
+   * @param paths destination list for matching response paths
+   */
   private static void collectBalanceEvidencePaths(JsonElement element, String path, List<String> paths) {
     if (element == null || element.isJsonNull()) {
       return;
@@ -293,13 +329,23 @@ public final class McpAcceptanceBaselineRunner {
     }
   }
 
-  /** Returns a stable fingerprint after removing run-identity metadata and sorting object keys. */
+  /**
+   * Returns a stable fingerprint after removing run-identity metadata and sorting object keys.
+   *
+   * @param response runner response to fingerprint
+   * @return stable SHA-256 fingerprint
+   */
   private static String stableOutcomeFingerprint(JsonObject response) {
     JsonElement normalized = normalizeForFingerprint(response);
     return sha256(GSON.toJson(normalized));
   }
 
-  /** Recursively removes volatile metadata and sorts JSON object keys. */
+  /**
+   * Recursively removes volatile metadata and sorts JSON object keys.
+   *
+   * @param element JSON element to normalize
+   * @return normalized JSON element
+   */
   private static JsonElement normalizeForFingerprint(JsonElement element) {
     if (element == null || element.isJsonNull()) {
       return JsonNull.INSTANCE;
@@ -327,7 +373,12 @@ public final class McpAcceptanceBaselineRunner {
     return JsonParser.parseString(element.toString());
   }
 
-  /** Identifies temporal and correlation metadata excluded from deterministic engineering output comparison. */
+  /**
+   * Identifies temporal and correlation metadata excluded from deterministic engineering output comparison.
+   *
+   * @param fieldName JSON field name to inspect
+   * @return {@code true} if the field is volatile metadata
+   */
   private static boolean isVolatileMetadata(String fieldName) {
     String normalized = fieldName.replace("_", "").replace("-", "").toLowerCase(java.util.Locale.ROOT);
     return "timestamp".equals(normalized) || "generatedat".equals(normalized) || "computationtimems".equals(normalized)
@@ -335,23 +386,43 @@ public final class McpAcceptanceBaselineRunner {
         || "correlationid".equals(normalized);
   }
 
-  /** Returns whether a response reports success. */
+  /**
+   * Returns whether a response reports success.
+   *
+   * @param response runner response to inspect
+   * @return {@code true} if the response status is successful
+   */
   private static boolean isSuccessful(JsonObject response) {
     return response.has("status") && "success".equals(response.get("status").getAsString());
   }
 
-  /** Returns whether response provenance explicitly declares convergence. */
+  /**
+   * Returns whether response provenance explicitly declares convergence.
+   *
+   * @param response runner response to inspect
+   * @return {@code true} if provenance contains a convergence declaration
+   */
   private static boolean hasDeclaredConvergence(JsonObject response) {
     return response.has("provenance") && response.get("provenance").isJsonObject()
         && response.getAsJsonObject("provenance").has("converged");
   }
 
-  /** Returns convergence only from explicit provenance, never from status alone. */
+  /**
+   * Returns convergence only from explicit provenance, never from status alone.
+   *
+   * @param response runner response to inspect
+   * @return {@code true} if provenance declares the response converged
+   */
   private static boolean isConverged(JsonObject response) {
     return hasDeclaredConvergence(response) && response.getAsJsonObject("provenance").get("converged").getAsBoolean();
   }
 
-  /** Returns the runner-reported computation time, or -1 when absent. */
+  /**
+   * Returns the runner-reported computation time, or -1 when absent.
+   *
+   * @param response runner response to inspect
+   * @return computation time in milliseconds, or {@code -1} when absent
+   */
   private static long provenanceComputationTime(JsonObject response) {
     if (response.has("provenance") && response.get("provenance").isJsonObject()
         && response.getAsJsonObject("provenance").has("computationTimeMs")) {
@@ -360,7 +431,12 @@ public final class McpAcceptanceBaselineRunner {
     return -1L;
   }
 
-  /** Returns quality-gate status or an explicit absence marker. */
+  /**
+   * Returns quality-gate status or an explicit absence marker.
+   *
+   * @param response runner response to inspect
+   * @return quality-gate status, or {@code NOT_DECLARED} when absent
+   */
   private static String qualityGateStatus(JsonObject response) {
     if (response.has("qualityGate") && response.get("qualityGate").isJsonObject()
         && response.getAsJsonObject("qualityGate").has("status")) {
@@ -369,7 +445,12 @@ public final class McpAcceptanceBaselineRunner {
     return "NOT_DECLARED";
   }
 
-  /** Finds a top-level or canonical data-block report. */
+  /**
+   * Finds a top-level or canonical data-block report.
+   *
+   * @param response runner response to inspect
+   * @return report element, or {@code null} when none is present
+   */
   private static JsonElement findReport(JsonObject response) {
     if (response.has("report")) {
       return response.get("report");
@@ -380,29 +461,54 @@ public final class McpAcceptanceBaselineRunner {
     return null;
   }
 
-  /** Returns whether a guarded response explains selective retrieval. */
+  /**
+   * Returns whether a guarded response explains selective retrieval.
+   *
+   * @param guarded guarded response to inspect
+   * @return {@code true} if retrieval guidance is present
+   */
   private static boolean hasRetrievalGuidance(JsonObject guarded) {
     return guarded.has("truncation") && guarded.get("truncation").isJsonObject()
         && guarded.getAsJsonObject("truncation").has("howToRetrieve");
   }
 
-  /** Returns an array member size or zero. */
+  /**
+   * Returns an array member size or zero.
+   *
+   * @param object JSON object to inspect
+   * @param field field name containing the array
+   * @return array size, or zero when the field is absent or is not an array
+   */
   private static int arraySize(JsonObject object, String field) {
     return object.has(field) && object.get(field).isJsonArray() ? object.getAsJsonArray(field).size() : 0;
   }
 
-  /** Returns current used-heap proxy without forcing garbage collection. */
+  /**
+   * Returns current used-heap proxy without forcing garbage collection.
+   *
+   * @return current used heap in bytes
+   */
   private static long usedHeapBytes() {
     Runtime runtime = Runtime.getRuntime();
     return runtime.totalMemory() - runtime.freeMemory();
   }
 
-  /** Returns serialized UTF-8 byte size. */
+  /**
+   * Returns serialized UTF-8 byte size.
+   *
+   * @param element JSON element to serialize
+   * @return serialized UTF-8 size in bytes
+   */
   private static int serializedSize(JsonElement element) {
     return GSON.toJson(element).getBytes(StandardCharsets.UTF_8).length;
   }
 
-  /** Calculates a SHA-256 hex digest. */
+  /**
+   * Calculates a SHA-256 hex digest.
+   *
+   * @param value string to digest
+   * @return lowercase hexadecimal SHA-256 digest
+   */
   private static String sha256(String value) {
     try {
       MessageDigest digest = MessageDigest.getInstance("SHA-256");
@@ -420,14 +526,24 @@ public final class McpAcceptanceBaselineRunner {
     }
   }
 
-  /** Converts strings to JSON. */
+  /**
+   * Converts strings to JSON.
+   *
+   * @param values ordered string values
+   * @return JSON array containing the strings
+   */
   private static JsonArray toJsonArray(String[] values) {
     List<String> ordered = new ArrayList<String>();
     Collections.addAll(ordered, values);
     return toJsonArray(ordered);
   }
 
-  /** Converts ordered strings to JSON. */
+  /**
+   * Converts ordered strings to JSON.
+   *
+   * @param values ordered string values
+   * @return JSON array containing the strings
+   */
   private static JsonArray toJsonArray(Iterable<String> values) {
     JsonArray array = new JsonArray();
     for (String value : values) {
@@ -436,11 +552,26 @@ public final class McpAcceptanceBaselineRunner {
     return array;
   }
 
-  /** One production-runner observation. */
+  /**
+   * One production-runner observation.
+   *
+   * @author NeqSim Team
+   * @version 1.0
+   */
   private static final class Observation {
+
+    /** Runner response for this observation. */
     private final JsonObject response;
+
+    /** Elapsed execution time, in milliseconds. */
     private final double elapsedMillis;
 
+    /**
+     * Creates an observation from a runner response and its elapsed time.
+     *
+     * @param response runner response
+     * @param elapsedMillis elapsed execution time in milliseconds
+     */
     private Observation(JsonObject response, double elapsedMillis) {
       this.response = response;
       this.elapsedMillis = elapsedMillis;

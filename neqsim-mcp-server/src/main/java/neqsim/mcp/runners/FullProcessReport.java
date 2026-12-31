@@ -23,7 +23,10 @@ import neqsim.process.costestimation.equipmentlist.PackedColumnSpecification;
  * @version 1.0
  */
 final class FullProcessReport {
+  /** JSON serializer used to build portable process reports. */
   private static final Gson GSON = new GsonBuilder().serializeSpecialFloatingPointValues().create();
+
+  /** Process-result sections retained in the portable report. */
   private static final List<String> SECTIONS = Arrays.asList("processSystemName", "processModelName", "metadata",
       "status", "qualityGate", "validation", "warnings", "errors", "provenance", "areas", "convergenceSummary",
       "convergenceReport", "report", "operatingReport", "reliefCases", "autoSizing", "antiSurgeSystems", "designReport",

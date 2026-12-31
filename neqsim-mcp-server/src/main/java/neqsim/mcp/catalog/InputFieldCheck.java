@@ -47,8 +47,13 @@ public final class InputFieldCheck {
   /** Values of the pipeline analysis that hand the input over to the water hammer tool, in lower case. */
   private static final Set<String> WATER_HAMMER = Set.of("waterhammer", "liquidhammer", "hydraulictransient");
 
+  /** Name of the pipeline runner. */
   private static final String PIPELINE = "run_pipeline";
+
+  /** Name of the water-hammer runner. */
   private static final String HAMMER = "run_water_hammer";
+
+  /** JSON serializer used for schema and input handling. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /** Parsed schemas by tool name. Building the text of a schema again for every call would be a waste of time. */

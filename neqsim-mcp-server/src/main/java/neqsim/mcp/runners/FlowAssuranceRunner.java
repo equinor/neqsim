@@ -50,13 +50,16 @@ import neqsim.thermodynamicoperations.WaterPhaseBoundaryResult.BoundaryResult;
  */
 public class FlowAssuranceRunner {
 
+  /** JSON serializer used for flow-assurance responses. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
   /** Strict JSON for boundary results: unavailable numerical fields remain explicit nulls. */
   private static final Gson BOUNDARY_GSON = new GsonBuilder().setPrettyPrinting().serializeNulls().create();
 
-  // These are the fields consumed by the map, not the union of options for every flow assurance analysis.
+  /** Fields consumed by hydrate-profile mapping, not the union of all flow-assurance options. */
   private static final List<String> HYDRATE_MAP_FIELDS = Collections.unmodifiableList(Arrays.asList("analysis",
       "analysisConfig", "model", "mixingRule", "components", "pressure_bara", "temperature_C", "profilePoints"));
+
+  /** Fields consumed by each hydrate-profile station. */
   private static final List<String> HYDRATE_STATION_FIELDS = Collections
       .unmodifiableList(Arrays.asList("km", "pressure_bara", "temperature_C"));
 
@@ -1100,6 +1103,7 @@ public class FlowAssuranceRunner {
    * Runs scale prediction calculation.
    *
    * @param input the JSON input with water chemistry
+   * @param warnings warnings collected during the flow-assurance calculation
    * @return JSON object with scale saturation indices
    */
   private static JsonObject runScalePrediction(JsonObject input, List<String> warnings) {
